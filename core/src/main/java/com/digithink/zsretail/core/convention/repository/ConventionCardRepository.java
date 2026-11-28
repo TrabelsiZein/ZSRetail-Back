@@ -26,6 +26,10 @@ public interface ConventionCardRepository extends _BaseRepository<ConventionCard
 	/** The number as stored (the service trims and upper-cases it first); unique in the whole installation. */
 	Optional<ConventionCard> findByCardNumber(String cardNumber);
 
+	/** Step 3, part C1: the held tickets' cards and their conventions in one query, on the primary key. */
+	@Query("select c from ConventionCard c join fetch c.convention where c.id in :ids")
+	List<ConventionCard> findWithConventionByIdIn(@Param("ids") Collection<Long> ids);
+
 	/**
 	 * Step 2, part B2: the card and its convention in one query (the till's price calls: ConventionResolver), on
 	 * uk_convention_card_number; the number as stored (trimmed and upper-cased first).

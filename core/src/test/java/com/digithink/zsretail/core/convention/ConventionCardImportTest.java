@@ -167,6 +167,17 @@ class ConventionCardImportTest {
 	}
 
 	@Test
+	@DisplayName("Step 3, C1: a number in the loyalty cards' range (LYL-..., any case) refused as LOYALTY_RANGE, even with"
+			+ " no loyalty member yet; LYLA-1 kept")
+	void loyaltyRange() {
+		long id = bed.create(ConventionTestBed.form("MIN"));
+		Map<String, Object> answer = run(id, xlsx(HEADER, row("lyl-000500"), row("LYL-S01-000001"), row("LYLA-1")));
+		assertEquals(1, answer.get("accepted"));
+		assertEquals(Arrays.asList("2 LOYALTY_RANGE", "3 LOYALTY_RANGE"), reasons(answer));
+		assertEquals(Collections.singletonList("LYLA-1"), numbers(id));
+	}
+
+	@Test
 	@DisplayName("A second run of the same file: every line refused as a card already there; a generation then skips the"
 			+ " numbers imported")
 	void againAndGeneration() {

@@ -1,9 +1,16 @@
 package com.digithink.zsretail.store.service;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -100,6 +107,28 @@ public class ConventionResolver {
 			return Resolution.refused(new ConventionRefusalDTO(CARD_UNKNOWN, null, null, null, null, null));
 		}
 		return judge(found.get(), found.get().getCardNumber());
+	}
+
+	/**
+	 * Step 3, part C1: the cards stored on held tickets (sales_header.convention_card_id), for the till to put back on
+	 * recall: card id to {cardNumber, convention id, code, name}, not judged (the till asks /conventions/till-card again).
+	 * Nothing, and no query, with the module off (the card is ignored, as by the price calls) or without a card id; else
+	 * one query for all of them.
+	 */
+	public Map<Long, ConventionPriceInfoDTO> heldCards(Collection<Long> cardIds) {
+		if (!enabled() || cardIds == null) {
+			return Collections.emptyMap();
+		}
+		Set<Long> ids = cardIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
+		if (ids.isEmpty()) {
+			return Collections.emptyMap();
+		}
+		Map<Long, ConventionPriceInfoDTO> held = new HashMap<>();
+		for (ConventionCard card : cards.findWithConventionByIdIn(ids)) {
+			Convention c = card.getConvention();
+			held.put(card.getId(), new ConventionPriceInfoDTO(card.getCardNumber(), c.getId(), c.getCode(), c.getName()));
+		}
+		return held;
 	}
 
 	/** The card's status, then its convention's state today (the server's date). */

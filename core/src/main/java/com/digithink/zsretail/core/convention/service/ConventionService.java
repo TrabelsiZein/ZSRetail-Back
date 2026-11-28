@@ -259,6 +259,13 @@ public class ConventionService {
 			throw ConventionException.refused("CONVENTION_CARD_DIGITS", "A generated card number has " + MIN_CARD_DIGITS
 					+ " to " + MAX_CARD_DIGITS + " digits.", "min", MIN_CARD_DIGITS, "max", MAX_CARD_DIGITS);
 		}
+		// Step 3, C1: the numbers it would generate must not start with LYL-, kept for the loyalty cards (the prefix in
+		// effect: empty is the code); with cards the prefix is fixed, the generation checks again
+		String inEffect = prefix == null ? c.getCode() : prefix;
+		if (!hasCards && recognition == ConventionRecognition.CARDS && ConventionNumbers.prefixInLoyaltyRange(inEffect)) {
+			throw ConventionException.refused("CONVENTION_PREFIX_RESERVED", "The card numbers of the prefix '" + inEffect
+					+ "' would start with LYL-, kept for the loyalty cards: choose another prefix.", "prefix", inEffect);
+		}
 		if (hasCards) {
 			if (recognition != c.getRecognition()) {
 				throw settingsFixed(c, "recognition");

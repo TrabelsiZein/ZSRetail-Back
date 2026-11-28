@@ -176,6 +176,33 @@ class ConventionServiceTest {
 		assertEquals(20, c.getMaxUsesPerMonth());
 	}
 
+	@Test
+	@DisplayName("Step 3, C1: a prefix in effect whose numbers would start with LYL- (kept for the loyalty cards) is"
+			+ " refused, the code standing for an empty prefix; LYLA or a NO_CARD convention coded LYL are fine; a"
+			+ " convention switched to CARDS is checked then")
+	void prefixInTheLoyaltyRange() {
+		assertEquals("LYL", createRefused("CONVENTION_PREFIX_RESERVED", f -> f.cardPrefix = " lyl ").getParams()
+				.get("prefix"));
+		createRefused("CONVENTION_PREFIX_RESERVED", f -> f.cardPrefix = "LYL-HO");
+		Form coded = ConventionTestBed.form("LYL");
+		assertEquals("LYL", refused("CONVENTION_PREFIX_RESERVED", () -> bed.create(coded)).getParams().get("prefix"));
+		assertEquals(0, bed.conventions.count());
+
+		Form other = ConventionTestBed.form("LYL");
+		other.cardPrefix = "LY";
+		assertEquals("LY", bed.row(bed.create(other)).getCardPrefix());
+		Form lyla = ConventionTestBed.form("LYLA");
+		bed.create(lyla); // its numbers start with LYLA-, not LYL-
+		Form noCard = ConventionTestBed.form("LYL-NC");
+		noCard.recognition = "NO_CARD";
+		long id = bed.create(noCard); // no card, no number
+		assertEquals("LYL-NC", refused("CONVENTION_PREFIX_RESERVED", () -> update(id, f -> {
+			f.code = null;
+			f.recognition = "CARDS";
+		})).getParams().get("prefix"));
+		assertEquals(ConventionRecognition.NO_CARD, bed.row(id).getRecognition());
+	}
+
 	// ─── Update ──────────────────────────────────────────────────────
 
 	@Test

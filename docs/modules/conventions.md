@@ -108,6 +108,12 @@ the rules and the events). Every change goes through `core.convention.service.Co
 - **Limits**: each empty (no limit) or above 0.
 - **Recognition**: `CARDS` (default) or `NO_CARD`. **Card prefix**: empty (= the code) or A-Z, 0-9, `-`, at most 30.
   **Card digits**: 4 to 9, default 5 (prefix 30 + `-` + 9 = the 40 of a card number).
+- **The loyalty cards' range** (step 3, C1): a `CARDS` convention whose prefix in effect would make numbers starting
+  with `LYL-` (the prefix `LYL` or `LYL-...`, or the code `LYL` with no prefix) is refused,
+  `CONVENTION_PREFIX_RESERVED`. The server numbers every loyalty card there by itself (`LYL-000001`, the network's
+  `LYL-<store>-000001`, `LYL-HO-000001`; nobody types one, editing never changes it), so a convention card in that
+  range could one day be the next loyalty card made, and a refusal at the enrolment would block it for good.
+  Checked when the convention has no card (with cards the prefix is fixed; the generation checks again).
 - **With a card** (active or blocked): recognition, prefix in effect (empty and the code are the same prefix) and digits
   can no longer change; the other fields can.
 - **Delete**: only a convention without any card (decision 9) and without a promotion reserved to it (step 2, B1);
@@ -130,6 +136,7 @@ the rules and the events). Every change goes through `core.convention.service.Co
 | 400 | `CONVENTION_LIMIT_INVALID` | `field` (`maxUsesPerDay`, `maxUsesPerMonth`, `maxAmountPerMonth`) |
 | 400 | `CONVENTION_RECOGNITION_UNKNOWN`, `CONVENTION_STATUS_UNKNOWN` (`PUT …/status`), `CONVENTION_STATE_UNKNOWN` (the list) | `value` |
 | 400 | `CONVENTION_PREFIX_INVALID` | `prefix` |
+| 400 | `CONVENTION_PREFIX_RESERVED` (step 3, C1; also the generation) | `prefix` (the prefix in effect) |
 | 400 | `CONVENTION_CARD_DIGITS` | `min`, `max` |
 | 400 | `CONVENTION_CARD_SETTINGS_FIXED` | `field` (`recognition`, `cardPrefix`, `cardDigits`), `code` |
 | 400 | `CONVENTION_HAS_CARDS` | `code`, `cards` |
@@ -196,7 +203,8 @@ with its id, and nothing changes.
 
 The number typed: trimmed, upper-cased, A-Z, 0-9 and `-`, at most 40. Refused: empty, other characters, too long, a
 card of any convention (`CONVENTION_CARD_NUMBER_TAKEN`, with its convention's code), a number the till already reads
-(`CONVENTION_CARD_NUMBER_RESERVED`, `kind` `ITEM_CODE`, `ITEM_BARCODE` or `LOYALTY_CARD`; any case). The counter does
+(`CONVENTION_CARD_NUMBER_RESERVED`, `kind` `ITEM_CODE`, `ITEM_BARCODE` or `LOYALTY_CARD`; any case), or a number of
+the loyalty cards' range, `LYL-...` (`kind` `LOYALTY_RANGE`, step 3, C1, before any query). The counter does
 not move: a later generation skips that number. The holder's three fields may come with it.
 
 ### Block, unblock, the holder
@@ -276,6 +284,7 @@ accented text is kept as typed.
 | `HOLDER_NAME_TOO_LONG`, `HOLDER_PHONE_TOO_LONG`, `HOLDER_EMPLOYEE_NO_TOO_LONG` (`max`) | over 150, 30, 50 characters |
 | `CARD_TAKEN` (`convention`) | already a card, of this convention or another |
 | `ITEM_CODE`, `ITEM_BARCODE`, `LOYALTY_CARD` | a number the till already reads: an item code, an item barcode (both columns), a loyalty card number (any case) |
+| `LOYALTY_RANGE` | step 3, C1: a number starting with `LYL-`, kept for the loyalty cards (even with no such member yet) |
 
 A line is never refused for a missing holder name (decision 5). The other numbers are read once per run, each column
 whole, and looked up in memory: an `upper(x) in (1,000 values)` on those varchar columns compared every row with every
@@ -502,6 +511,36 @@ paid or saved again sends it again (it is stored on the held ticket for the till
   what is sent and what stops the save, the choices' text, the filter, the form's address from a convention's page, the
   tab's kind and value, the page's payload read from its source, the labels in fr / en / ar).
 
+## The till (step 3)
+
+The decisions and the parts (C1-C7, L1-L5): `docs/roadmap/conventions.md`, "Step 3 — the till".
+
+### The card check and the held tickets (part C1, back end)
+
+- **`GET /conventions/till-card?number=`** (`ConventionTillAPI`, store, `Installation.CONVENTION`: off, no bean, 404;
+  any logged-in user, no right). The card read as the price calls and the sale check read it
+  (`ConventionResolver.resolveCard`: trimmed, upper-cased, one query on `uk_convention_card_number`, the server's
+  date), so the till's window never accepts a card the save would refuse that day. Nothing written, no event.
+  - Accepted: 200 `{accepted: true, cardId, cardNumber, maskedNumber, conventionId, conventionCode, conventionName}`.
+    `maskedNumber` (`ConventionNumbers.masked`): three bullets and the last 4 characters, `MIN-SANTE-00001` gives
+    `•••0001` (half of a number shorter than 8).
+  - Refused: a 200 answer, not an error: `{accepted: false, code, error, params}`, the codes of the price answers'
+    `conventionRefusal`: `CARD_UNKNOWN` (`cardNumber`), `CARD_BLOCKED`, `CONVENTION_SUSPENDED` (`cardNumber`,
+    `conventionCode`, `conventionName`), `CONVENTION_NOT_STARTED` (+ `startDate`), `CONVENTION_EXPIRED` (+ `endDate`).
+    `error` is the English sentence; the till shows its own by the code (part C2).
+  - No number (missing, blank): 400 `CONVENTION_CARD_NUMBER_REQUIRED`, no query.
+  - Beside `ConventionAPI`'s `/conventions/{id}` (a store has both): the literal path wins.
+- **The held tickets** (`GET /sales-header/pending-sales`, and `GET /sales-header/table-tickets`, the table tickets
+  recalled the same way) gain, on a ticket held with a card (`sales_header.convention_card_id`),
+  `conventionCardNumber`, `conventionCode`, `conventionName`, for the till to put the card back on recall (it checks
+  the card again through `till-card`, part C4). `ConventionResolver.heldCards`: one query for the whole list
+  (`ConventionCardRepository.findWithConventionByIdIn`, the primary key, the convention fetched with it); none when no
+  listed ticket has a card, or with the module off (the card ignored, as by the price calls). The other fields are
+  unchanged.
+- **The loyalty cards' range** (`LYL-...`): refused for a convention's prefix, a card by hand and an imported line
+  (above). A guard at the enrolment was weighed and left out: nobody types a loyalty number, so a refusal there would
+  block the enrolment at that number for good.
+
 ## Tests
 
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
@@ -532,8 +571,15 @@ paid or saved again sends it again (it is stored on the held ticket for the till
 - Step 2, B1: `PromotionReservedTest`, `PromotionConventionColumnTest`, F1 `PromotionConventionFilterTest` (core), `HoPromotionServiceTest`
   (`reservedNeverDown`, `reservedRefusedAtHeadOffice`), `PromotionDownHandlerTest.neverReserved`
   (`docs/modules/promotion.md`, "Réservée à").
-- `InstallationBeansProofTest` (network-tests): "decided 147"; the shapes "store, conventions on", "head office,
-  conventions on", "store, promotions from the head office, conventions on" (the beans are there: the reads stay).
+- `InstallationBeansProofTest` (network-tests): "decided 148" (step 3, C1: `ConventionTillAPI` in the two store
+  shapes); the shapes "store, conventions on", "head office, conventions on", "store, promotions from the head office,
+  conventions on" (the beans are there: the reads stay).
+- Step 3, C1: `ConventionNumbersTest` (core: the masked number, the loyalty range), `ConventionServiceTest.prefixInTheLoyaltyRange`,
+  `ConventionCardsTest.loyaltyRange`, `ConventionCardImportTest.loyaltyRange`; `ConventionTillAPITest` (store: accepted,
+  each refusal with its code, sentence and values, the server's date, no number, one query per call);
+  `HeldTicketCardTest` (store: the two held lists with and without a card, one query per list, none without a card
+  or with the module off, a card no longer found). Broken on purpose (the range always false, the held card not
+  written): 5 of these tests fail.
 
 ## Real checks (store B, `pos_store_b`, port 555, `-Set 'convention.enabled=true','eventlog.enabled=true'`)
 

@@ -18,6 +18,15 @@ public final class LoyaltyCardNumbers {
 	private LoyaltyCardNumbers() {
 	}
 
+	/**
+	 * 3.6.0, conventions step 3 (C1): true for a number of the loyalty cards' range, LYL-... (a store's LYL-000001, the
+	 * network's LYL-&lt;code&gt;-000001 and LYL-HO-000001): every loyalty card number is made by the server in it, so no
+	 * convention card may take one (ConventionNumbers.inLoyaltyRange). An uppercase number; null is not.
+	 */
+	public static boolean inRange(String number) {
+		return number != null && number.startsWith(START);
+	}
+
 	/** LYL-&lt;code&gt;-, the code trimmed and uppercase. */
 	public static String prefixOf(String code) {
 		return START + code.trim().toUpperCase(Locale.ROOT) + "-";

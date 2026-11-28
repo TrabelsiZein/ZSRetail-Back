@@ -163,6 +163,11 @@ public class ConventionCards {
 		}
 		Convention c = conventions.lockById(conventionId).orElseThrow(() -> ConventionException.notFound(conventionId));
 		cardsAllowed(c, today.get());
+		if (ConventionNumbers.prefixInLoyaltyRange(c.prefixInEffect())) { // step 3, C1: the form refuses it already
+			throw ConventionException.refused("CONVENTION_PREFIX_RESERVED", "The card numbers of the prefix '"
+					+ c.prefixInEffect() + "' would start with LYL-, kept for the loyalty cards: choose another prefix.",
+					"prefix", c.prefixInEffect());
+		}
 		String start = c.prefixInEffect() + "-";
 		int digits = c.getCardDigits();
 		long max = (long) Math.pow(10, digits) - 1;
@@ -221,6 +226,11 @@ public class ConventionCards {
 		if (!ConventionNumbers.wellFormed(number)) {
 			throw ConventionException.refused("CONVENTION_CARD_NUMBER_INVALID", "The card number '" + number + "' may only"
 					+ " hold the letters A to Z, the digits 0 to 9 and '-'.", "number", number);
+		}
+		if (ConventionNumbers.inLoyaltyRange(number)) { // step 3, C1: before any query
+			throw ConventionException.refused("CONVENTION_CARD_NUMBER_RESERVED", "The number " + number + " starts with"
+					+ " LYL-, kept for the loyalty cards: the till would read it as one.", "number", number, "kind",
+					"LOYALTY_RANGE");
 		}
 		cards.findByCardNumber(number).ifPresent(existing -> {
 			throw numberTaken(number, existing.getConvention().getCode());

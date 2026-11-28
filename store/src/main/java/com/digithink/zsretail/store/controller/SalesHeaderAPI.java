@@ -22,6 +22,7 @@ import com.digithink.zsretail.core.repository.PaymentRepository;
 import com.digithink.zsretail.core.repository.SalesLineRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.store.dto.ChangePaymentMethodRequestDTO;
+import com.digithink.zsretail.store.dto.ConventionPriceInfoDTO;
 import com.digithink.zsretail.store.dto.PrepareInvoiceRequestDTO;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
 import com.digithink.zsretail.store.dto.SplitBillRequestDTO;
@@ -61,6 +62,10 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 	/** 3.2.0, POS machines step 2: the POS machine of each ticket's session (the history's column). */
 	@Autowired
 	private SessionPosMachineService sessionPosMachineService;
+
+	/** 3.6.0, conventions step 3, part C1: the held tickets' cards, put back by the till on recall. */
+	@Autowired
+	private com.digithink.zsretail.store.service.ConventionResolver conventionResolver;
 
 	/**
 	 * Change the payment method of a single payment on a completed ticket, without
@@ -279,6 +284,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			});
 
 			// Fetch sales lines for each pending sale
+			Map<Long, ConventionPriceInfoDTO> heldCards = heldCards(pendingSales);
 			java.util.List<Map<String, Object>> result = new java.util.ArrayList<>();
 			for (SalesHeader sale : pendingSales) {
 				java.util.List<SalesLine> salesLines = salesLineRepository.findBySalesHeader(sale);
@@ -299,6 +305,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 				saleMap.put("createdByUser", sale.getCreatedByUser());
 				saleMap.put("customer", sale.getCustomer());
 				saleMap.put("salesLines", salesLines);
+				putHeldCard(saleMap, sale, heldCards);
 
 				result.add(saleMap);
 			}
@@ -331,6 +338,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 			java.util.List<SalesHeader> tableTickets = service.getTableTicketsForSession(currentSessionOpt.get());
 
+			Map<Long, ConventionPriceInfoDTO> heldCards = heldCards(tableTickets);
 			java.util.List<Map<String, Object>> result = new java.util.ArrayList<>();
 			for (SalesHeader sale : tableTickets) {
 				java.util.List<SalesLine> salesLines = salesLineRepository.findBySalesHeader(sale);
@@ -347,6 +355,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 				saleMap.put("totalAmount", sale.getTotalAmount());
 				saleMap.put("customer", sale.getCustomer());
 				saleMap.put("salesLines", salesLines);
+				putHeldCard(saleMap, sale, heldCards);
 				result.add(saleMap);
 			}
 			return ResponseEntity.ok(result);
@@ -354,6 +363,33 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			log.error("SalesHeaderAPI::getTableTickets:error: " + getDetailedMessage(e), e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 					.body(createErrorResponse(getDetailedMessage(e)));
+		}
+	}
+
+	/**
+	 * 3.6.0, conventions step 3, part C1: the cards of the held tickets listed (pending-sales, table-tickets), read in
+	 * one query; none, and no query, with the module off or when no ticket has a card.
+	 */
+	private Map<Long, ConventionPriceInfoDTO> heldCards(java.util.List<SalesHeader> tickets) {
+		java.util.List<Long> ids = new java.util.ArrayList<>();
+		for (SalesHeader ticket : tickets) {
+			if (ticket.getConventionCardId() != null) {
+				ids.add(ticket.getConventionCardId());
+			}
+		}
+		return ids.isEmpty() ? java.util.Collections.emptyMap() : conventionResolver.heldCards(ids);
+	}
+
+	/**
+	 * C1: a held ticket's card for the till to put back on recall (it checks the card again then):
+	 * conventionCardNumber, conventionCode, conventionName; nothing without a card (or with the module off).
+	 */
+	static void putHeldCard(Map<String, Object> saleMap, SalesHeader sale, Map<Long, ConventionPriceInfoDTO> heldCards) {
+		ConventionPriceInfoDTO card = sale.getConventionCardId() == null ? null : heldCards.get(sale.getConventionCardId());
+		if (card != null) {
+			saleMap.put("conventionCardNumber", card.getCardNumber());
+			saleMap.put("conventionCode", card.getCode());
+			saleMap.put("conventionName", card.getName());
 		}
 	}
 

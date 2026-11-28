@@ -41,6 +41,8 @@ CHANGELOGs. **The decisions below are the reference**: where an older plan says 
      the convention has a card. At most 5,000 per generation. No check digit.
    - Generation, import and the card added by hand refuse a number equal to an existing item code, item barcode or
      loyalty card number (the till's scan must never hesitate).
+   - Step 3, C1 (2026-11-28): and any number of the loyalty cards' range, `LYL-...` (a prefix making such numbers is
+     refused too): every loyalty card number is made there by the server, so no convention card may take one.
 7. **Import (Excel)**: the good lines are kept; the refused lines are answered with their reason. Columns: number,
    then optional holder name, phone, employee number.
 8. **Export (Excel, for the card printer)**: writes one event. `exported_at` on the card, and the option "only the
@@ -52,11 +54,15 @@ CHANGELOGs. **The decisions below are the reference**: where an older plan says 
     `read:admin-communication`; no `admin-headoffice-` twin key).
 12. **Limits** (for the later steps, written now), counted per card (per member number with `NO_CARD`):
     - max uses per day, max uses per month, max amount per month; empty = no limit.
-    - "Max amount per month" = the total paid of the validated tickets that carry the card; a return gives its amount
-      back; parked tickets do not count.
-    - When the head office owns the conventions, the limits hold for the network: the store asks the head office when
-      it answers, otherwise it uses its own count. A sale is never blocked because the head office is unreachable; the
-      overruns go to a report.
+    - **Corrected 2026-11-28 (step 3):** "max amount per month" = the amount paid on the **convention lines only**
+      (`sales_line.convention_id`), after the ticket discount, of the validated tickets that carry the card, minus the
+      returns, each given back to the month of its original sale. Public lines never count. Held tickets do not count.
+    - **One use** = a validated ticket with at least one convention line (a ticket carrying the card with public lines
+      only is not a use). A return never gives a use back.
+    - **Step 3: the limits are counted in the store database.** The network count (the head office owns the
+      conventions, the limits hold for the network: the store asks the head office when it answers, otherwise it uses
+      its own count; a sale is never blocked because the head office is unreachable; the overruns go to a report) comes
+      with step 6.
 13. **"Buy N, get M free" is not offered with conventions**: the form does not offer it and the back end refuses it.
     Built only if a customer asks.
 14. **The convention line keeps the PROMOTION discount source**; the convention and the card are kept on the ticket.
@@ -275,11 +281,88 @@ the checks in `tools/conventions-check.mjs` (every reason, file code, event code
 - The Journal's names of the new codes (`admin.eventLog.codes`), `libs/conventions.js` and `tools/conventions-check.mjs`,
   CHANGELOG.
 
+## Step 3 — the till (agreed 2026-11-28)
+
+Step 2 (the promotion's condition, the engine, the sale check) is built: `docs/modules/conventions.md`. Step 3 puts the
+card on the till's ticket. The card flow first (C1-C7), the limits second (L1-L5), each part testable alone, little code
+changed, no refactor.
+
+### Decisions of step 3
+
+1. **One door for the card**: no scan shortcut on the items screen, no new button. One button where loyalty or the
+   convention module is on: loyalty only, "Fidélité" as today; convention only, "Convention"; both, "Carte client";
+   neither, no button.
+   - "Carte client": one field (Enter, so a scanner works); an exact convention card first (one indexed query), then
+     the loyalty search as today.
+2. **Loyalty and convention on one ticket**: the convention gives the discount, loyalty still earns its points.
+3. **A card accepted**: the window closes by itself; a badge (the convention's name and the card number partly hidden)
+   on a second row under the cart's header, beside the loyalty member, the name cut by an ellipsis, the "x" always
+   visible; the "x" removes the card (prices back to public); the lines re-price by themselves with the promotion
+   marker of today. The removal is allowed until the first payment and locked after; also locked on a held table
+   ticket that already has a part paid apart (split).
+   - **A card refused** (unknown, blocked, convention suspended / not started / ended): the window stays open with one
+     clear sentence, the ticket does not change.
+4. **The card is kept in the till's pos store** beside `appliedCodes`, cleared with them (a reload loses the cart
+   anyway).
+5. **Held ticket**: the card stays with it and comes back on recall, checked again; no longer valid: the card is
+   removed, the prices go public, one message, never an error.
+6. **Convention without a card** (`NO_CARD`): in the same window, a short list (only those conventions, in force) and a
+   required member number; the badge shows the member number; the list is hidden when no such convention exists.
+7. **Returns**: the convention line keeps the PROMOTION source, `BLOCK_RETURN_FOR_PROMOTION` unchanged; allowed, the
+   line is returned at the price paid (as today: `ReturnHeaderService` refunds the original line's paid share).
+8. **Limits** (decision 12 as corrected above), the second part:
+   - uses reached: no convention price, and the reason;
+   - amount partly left: the member gets what is left, the rest at the public price. **The cap is proportional**, in
+     the cart pass: R left this month, C the reserved lines' total at the convention price; C > R: each reserved line
+     keeps the share R / C of its convention discount (= R of goods at the convention price, the rest public, without
+     splitting a line), rounded to 3 decimals, the last line taking the remainder;
+   - the save counts again **under a lock** (the card's row, `UPDLOCK`; with `NO_CARD` an application lock on the
+     convention and the member number) and answers **409** when the till's price no longer holds (another till used
+     the card meanwhile): the till re-prices. **Never a silent change of the total**;
+   - counted in the store database (decision 12); a filtered index on `sales_header` for the counts, in Part 2.
+9. **The convention on the printed ticket and in the ticket history**; an event log line when a card is set or
+   removed (the convention's code and the card partly hidden, never the phone).
+
+### Part 1 — the card flow
+
+- **C1 (back end)**: `GET /conventions/till-card?number=` (store only, any logged-in user, `ConventionResolver`): the
+  convention's code and name, the card's id and its masked number, or the refusal's code and its sentence. The held
+  tickets' list (`pending-sales`, and `table-tickets`, recalled the same way) gains the card number, the convention code
+  and name. The guard against a convention card equal to a loyalty card: **decided 2026-11-28 (Zein), the range
+  `LYL-...` is kept for the loyalty cards** on the convention side (a prefix making such numbers, a card by hand, an
+  imported line refused with their reason), not a refusal at the enrolment: the server numbers every loyalty card by
+  itself (nobody types one, editing never changes it), so a refusal there would block the enrolment at that number
+  for good. The three sentences of the admin pages in fr / en / ar (a locale-only front change). Tests, no change to
+  prices, no till change.
+- **C2 (front)**: the button (the four cases), the window's card mode (field, Enter, the refusal sentence), the card in
+  the pos store, the badge with its "x". No pricing yet.
+- **C3 (front)**: the card in every price call (`callPriceCalculate`, the cart pass, the promo code, `free-pieces.js`),
+  the re-price on set and on removal, Payment's own price calls and its saves (`process-sale`, `complete-pending`,
+  `save-pending`, `update-pending`), the lock after the first payment.
+- **C4 (front)**: the held ticket (saved with the card; on recall put back and checked again through C1), the split
+  lock. The split itself sends nothing: the server uses the held ticket's card (step 2, B3).
+- **C5 (back end + front)**: the sale's answer carries the convention's name and the masked card; an element
+  "Convention" in the ticket's INFO block (on by default); the ticket history's detail.
+- **C6 (back end + front)**: the events `CONVENTION_CARD_SET` / `CONVENTION_CARD_REMOVED` from the till (`FROM_TILL`).
+- **C7 (back end + front)**: `NO_CARD`: `sales_header.convention_member_number`, the convention and member number in
+  the price and sale requests, their resolution and sale check, the till's list of the `NO_CARD` conventions in force,
+  the window's list and member number.
+
+### Part 2 — the limits (after the card flow works)
+
+- **L1 (back end)**: the counts, read-only (uses per day and per month, amount per month minus the returns given back
+  to the original month), and the filtered index script; tests and a timing on store B.
+- **L2 (back end)**: the cart pass applies them: uses reached, public prices and the reason; amount partly left, the
+  proportional cap, said in the answer.
+- **L3 (back end)**: the save counts again under the lock, 409 when it differs.
+- **L4 (front)**: the reason and cap messages, the cap applied on ItemSelection and Payment, the re-price on 409.
+- **L5**: returns, tests only (the amount given back, never the use).
+
 ## The later steps (to be detailed when they start)
 
-- Step 2: the promotion's condition "reserved to convention X" (decisions 13, 16).
-- The till: the convention and the card (or the member number) on the ticket, the limits (decision 12).
-- Step 4: returns (`BLOCK_RETURN_FOR_PROMOTION`, the amount given back).
+- Step 2: the promotion's condition "reserved to convention X" (decisions 13, 16). Built.
+- Step 3: the till (above).
+- Step 4: returns (`BLOCK_RETURN_FOR_PROMOTION`, the amount given back): decided in step 3 (decision 7, L5).
 - The "Relevé" tab: the usage read from the tickets.
 - Step 6: the head office owns the conventions where it owns the promotions (copies down, the stores' read-only pages,
   the network's limits, decision 16's sales copy).

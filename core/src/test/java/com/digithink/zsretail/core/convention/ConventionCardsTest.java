@@ -27,6 +27,7 @@ import org.junit.jupiter.api.function.Executable;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import com.digithink.zsretail.core.convention.enumeration.ConventionCardStatus;
+import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.core.convention.model.ConventionCard;
 import com.digithink.zsretail.core.convention.service.ConventionCards;
 import com.digithink.zsretail.core.convention.service.ConventionCards.CardForm;
@@ -342,6 +343,29 @@ class ConventionCardsTest {
 				.getParams().get("field"));
 		assertEquals(Collections.emptyList(), numbers(id));
 		assertFalse(bed.log.codes().contains("CONVENTION_CARD_ADDED"));
+	}
+
+	@Test
+	@DisplayName("Step 3, C1: LYL-... is kept for the loyalty cards (the server numbers them all by itself): a card by"
+			+ " hand there is refused (kind LOYALTY_RANGE, any case), LYLA-1 is not; a generation whose prefix would make"
+			+ " LYL- numbers is refused (a convention saved before the form's rule)")
+	void loyaltyRange() {
+		long id = convention("MIN");
+		ConventionException range = refused("CONVENTION_CARD_NUMBER_RESERVED", () -> add(id, " lyl-000500 ", null, null,
+				null));
+		assertEquals("LOYALTY_RANGE", range.getParams().get("kind"));
+		assertEquals("LYL-000500", range.getParams().get("number"));
+		refused("CONVENTION_CARD_NUMBER_RESERVED", () -> add(id, "LYL-HO-000001", null, null, null));
+		add(id, "LYLA-1", null, null, null);
+		assertEquals(Collections.singletonList("LYLA-1"), numbers(id));
+
+		bed.tx(() -> {
+			Convention c = bed.conventions.findById(id).get();
+			c.setCardPrefix("LYL");
+			return bed.conventions.save(c);
+		});
+		assertEquals("LYL", refused("CONVENTION_PREFIX_RESERVED", () -> generate(id, 3)).getParams().get("prefix"));
+		assertEquals(Collections.singletonList("LYLA-1"), numbers(id));
 	}
 
 	// ─── Block, unblock, the holder ──────────────────────────────────

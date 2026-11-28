@@ -106,6 +106,18 @@ step 1's parts).
   convention of its promotion; the split payment copies them. A ticket without a card and without a promotion costs no
   query. `SalesHeaderService` computes a decimal line's discount with `LineDiscounts.money` (one formula; a sale without
   a card stored exactly as before: `SaleSaveGoldenTest`).
+- Conventions, step 3 (the till), part C1 (`docs/modules/conventions.md`, "The till"): `GET /conventions/till-card?number=`
+  (`ConventionTillAPI`, a store with `convention.enabled=true`, any logged-in user): the card read as the price calls
+  and the sale check read it; 200 `{accepted: true, cardId, cardNumber, maskedNumber, conventionId, conventionCode,
+  conventionName}`, or 200 `{accepted: false, code, error, params}` with the price answers' refusal codes
+  (`CARD_UNKNOWN`, `CARD_BLOCKED`, `CONVENTION_SUSPENDED`, `CONVENTION_NOT_STARTED`, `CONVENTION_EXPIRED`); 400
+  `CONVENTION_CARD_NUMBER_REQUIRED` without a number. The held tickets (`pending-sales`, `table-tickets`) gain
+  `conventionCardNumber`, `conventionCode`, `conventionName` on a ticket held with a card (one query for the list, none
+  without a card or with the module off). The loyalty cards' range `LYL-...` is kept from the convention cards: a
+  prefix making such numbers (`CONVENTION_PREFIX_RESERVED`, the form and the generation), a card by hand
+  (`CONVENTION_CARD_NUMBER_RESERVED`, `kind` `LOYALTY_RANGE`), an imported line (`LOYALTY_RANGE`). No price changes.
+  The step 3 decisions and the corrected decision 12 (the amount per month counts the convention lines only; one use =
+  a validated ticket with a convention line; counted in the store database until step 6): `docs/roadmap/conventions.md`.
 
 ### Fixes
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"

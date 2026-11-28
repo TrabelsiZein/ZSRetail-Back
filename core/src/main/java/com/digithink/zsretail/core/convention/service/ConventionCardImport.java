@@ -112,6 +112,8 @@ public class ConventionCardImport {
 				refused.add(refusal(line, "NUMBER_TOO_LONG", "max", ConventionCard.NUMBER_LENGTH));
 			} else if (!ConventionNumbers.wellFormed(number)) {
 				refused.add(refusal(line, "NUMBER_INVALID"));
+			} else if (ConventionNumbers.inLoyaltyRange(number)) {
+				refused.add(refusal(line, "LOYALTY_RANGE")); // step 3, C1: LYL-... is kept for the loyalty cards
 			} else if (firstRow.containsKey(number)) {
 				refused.add(refusal(line, "DUPLICATE_IN_FILE", "firstRow", firstRow.get(number)));
 			} else if (line.holderName.length() > ConventionCard.HOLDER_NAME_LENGTH) {
