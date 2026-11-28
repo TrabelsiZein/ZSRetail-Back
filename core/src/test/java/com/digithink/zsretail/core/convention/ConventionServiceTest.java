@@ -230,6 +230,31 @@ class ConventionServiceTest {
 		assertTrue((Boolean) bed.tx(() -> bed.service.get(id)).get("cardSettingsFixed"));
 	}
 
+	@Test
+	@DisplayName("F3: each convention gives its counter and the number it gives next (the prefix in effect, the digits);"
+			+ " none without cards")
+	void nextCardNumber() {
+		long id = bed.create(ConventionTestBed.form("MIN"));
+		Map<String, Object> fresh = bed.tx(() -> bed.service.get(id));
+		assertEquals(0L, ((Number) fresh.get("lastCardSeq")).longValue());
+		assertEquals("MIN-00001", fresh.get("nextCardNumber"));
+		bed.tx(() -> bed.cardService.generate(id, 3, "admin"));
+		assertEquals("MIN-00004", bed.tx(() -> bed.service.get(id)).get("nextCardNumber"));
+
+		Form other = ConventionTestBed.form("CLINIQUE");
+		other.cardPrefix = "clt";
+		other.cardDigits = 7;
+		long withPrefix = bed.create(other);
+		assertEquals("CLT-0000001", bed.tx(() -> bed.service.get(withPrefix)).get("nextCardNumber"));
+
+		Form none = ConventionTestBed.form("BANQUE");
+		none.recognition = "NO_CARD";
+		long noCard = bed.create(none);
+		Map<String, Object> row = bed.tx(() -> bed.service.get(noCard));
+		assertTrue(row.containsKey("nextCardNumber"));
+		assertNull(row.get("nextCardNumber"));
+	}
+
 	// ─── Status and delete ───────────────────────────────────────────
 
 	@Test

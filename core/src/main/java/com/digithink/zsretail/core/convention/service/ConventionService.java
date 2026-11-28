@@ -441,6 +441,13 @@ public class ConventionService {
 		m.put("cardsActive", active);
 		m.put("cardsBlocked", blocked);
 		m.put("cardSettingsFixed", active + blocked > 0);
+		// F3 (the front's generation window): the counter, and the number it gives next (a number already used is skipped
+		// at the generation: its answer's first is the real one); null without cards
+		long seq = c.getLastCardSeq() == null ? 0 : c.getLastCardSeq();
+		boolean cards = c.getRecognition() != ConventionRecognition.NO_CARD;
+		m.put("lastCardSeq", seq);
+		m.put("nextCardNumber", cards && c.getCardDigits() != null
+				? c.prefixInEffect() + "-" + ConventionCards.pad(seq + 1, c.getCardDigits()) : null);
 		m.put("createdAt", c.getCreatedAt());
 		m.put("createdBy", c.getCreatedBy());
 		m.put("updatedAt", c.getUpdatedAt());

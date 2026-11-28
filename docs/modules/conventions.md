@@ -8,8 +8,8 @@ steps: `docs/roadmap/conventions.md`. This file says what is built.
 Built: the whole back end of step 1, parts B1 (the switch), B2 (the tables), B3 (the conventions' API, rights and
 events), B4 (the cards: list, generation, one by hand, block / unblock, the holder), B5 (Excel: the template, the
 import, the export for the card printer); the front's parts F1 (the switch, the menus, the Roles pages, the list) and
-F2 (the convention's page, "Informations"): "The front" below. To come in step 1: F3 and F4 (the cards, import and
-export). The later steps (the promotion
+F2 (the convention's page, "Informations") and F3 (the "Cartes" tab): "The front" below. To come in step 1: F4 (import
+and export, the Journal's names). The later steps (the promotion
 reserved to a convention, the till, the returns, the statement, the head office's ownership): the roadmap.
 
 All the calls in one place:
@@ -85,7 +85,10 @@ the rules and the events). Every change goes through `core.convention.service.Co
   the name or the organisation, any case, `%` and `_` as typed.
 - A row: the stored values, plus `state` (`ACTIVE`, `SUSPENDED`, `EXPIRED`, `UPCOMING`), `cardsActive`,
   `cardsBlocked` (one GROUP BY over `ix_convention_card_convention` for the whole page), `cardSettingsFixed` (the
-  convention has a card: recognition, prefix and digits locked), `createdAt` / `createdBy` / `updatedAt` / `updatedBy`.
+  convention has a card: recognition, prefix and digits locked), `lastCardSeq` and `nextCardNumber` (F3: the counter
+  and the number it gives next, the prefix in effect and the digits, `MIN-SANTE-00027`; null with `NO_CARD`; a
+  generation skips a number already used, its answer gives the real first), `createdAt` / `createdBy` / `updatedAt` /
+  `updatedBy`.
 - **The state is worked out on the server** (`Convention.stateOn`, the server's date): SUSPENDED as stored, else
   UPCOMING before the start, EXPIRED after the end, ACTIVE within them, both days included. One rule for the list, the
   page and, later, the till (a convention applies only in state ACTIVE); never the browser's clock, never stored.
@@ -309,7 +312,7 @@ The French names are the screen's (`ConventionEvents.describe`); the Journal's n
 holder's phone is never in an event** (decision 15): its change is written "Téléphone : modifié", without the value.
 `CONVENTION_CARD_ADDED` is in the roadmap (a lost card replaced is worth its line) though not in the B4 brief.
 
-## The front (`ZSRetail-Front`, parts F1 and F2)
+## The front (`ZSRetail-Front`, parts F1 to F3)
 
 - **The switch.** `GET /config` `conventionEnabled` into the app-config store (false when absent or when the call
   fails). Two getters: `appConfig/conventionEnabled` (the module on, a store or a head office) and
@@ -353,6 +356,21 @@ holder's phone is never in an event** (decision 15): its change is written "Tél
   (`fieldOfRefusal`), the others above the form. The consult right alone: the same page read only with a notice, no
   button (`/new` goes back to the list). Unsaved changes: leaving the page (a link, the back button, Actualiser) asks
   first in the app's dialog; closing or reloading the browser tab gets the browser's own question.
+- **The cards (F3).** The tab "Cartes" (`ConventionCardsTab.vue`, `?tab=cards`), only on a saved convention with
+  cards (`TABS`: the server's recognition), its title with the count (active and blocked). At the top the figures:
+  active, blocked (the convention's counts) and never exported (`GET …/cards?exported=false&size=1`, its total); a
+  click on one filters the list. The list by the server, 20 a page (10 to 100): number, status, holder, employee
+  number, phone, exported (dd/MM/yyyy or "Jamais"); the status (all / active / blocked) and exported (all /
+  exported / never) filters and the search (number, holder, employee number) on one row, no browser suggestions.
+  With the write right: "Générer des cartes" (a small window, one field 1 to 5,000, the first and last numbers from
+  `nextCardNumber` before confirming, "not enough numbers" when the digits run out; after it, how many with the first
+  and last and the numbers skipped), "Ajouter une carte" (the number in capitals, 40 at most, and the holder's three
+  optional fields; a number the till reads named by its kind), the holder of a card (three optional fields), block /
+  unblock one card or a selection (1 to 500, kept across the pages, cleared by a filter), each confirmed with the
+  count; the cards already in that status left as they are (said). An expired convention: "Générer" and "Ajouter"
+  off with one sentence, the rest possible. The consult right: the tab read only, no checkbox nor action. After a
+  change: the list and the figures read again, the page reads the convention again (the banner, the tab's count,
+  the next number, the locked card settings); the list of conventions reads its counts at each visit.
 - **Checks.** `tools/store-menu-check.mjs` (the page only with `conventionShown` and its right, after Promotions, the
   search bar; F2 the new routes guarded, in no menu), `tools/headoffice-menu-check.mjs` (the twins, their keys the
   API's, their guard, the menu's rule, its place; `/new` before `/:id`), `tools/admin-labels-check.mjs`,

@@ -59,6 +59,9 @@ step 1's parts).
   convention code, name, organisation, holder name, employee number; never the phone), the active cards by default.
   Events `CONVENTION_CARDS_IMPORTED` and `CONVENTION_CARDS_EXPORTED`, the count as amount. The module doc
   `docs/modules/conventions.md` complete for the back end.
+- Conventions, step 1, part F3 (the front's cards): every convention of the API (list, one, create, edit, status)
+  carries `lastCardSeq` and `nextCardNumber` (the number the counter gives next: the prefix in effect, the digits;
+  null without cards), read only, for the generation window's first and last numbers. No schema change.
 - Conventions, step 1, part F1 (the front's list page): `AdminLabels` names the two rights as the Roles page does
   ("Conventions (consulter)", "Conventions (créer, modifier, gérer les cartes)"), written by the front's
   `tools/admin-labels-check.mjs --write`: the events of a role's rights name them.

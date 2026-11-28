@@ -247,7 +247,14 @@ search on one row, and the browser's typed-values list off on every list page's 
   address (`?tab=cards`), so a later step adds one component and one entry.
 - `ConventionInfoTab.vue`: sections in two columns (identity, period and status, recognition, limits).
 
-### F3 — "Cartes"
+### F3 — "Cartes" (done 2026-11-28)
+
+Built as below; what it does is in `docs/modules/conventions.md`, "The front". Where it differs from this plan: the
+generation is a small window inside `ConventionCardsTab.vue` (one field: no component of its own); the window shows
+the first and last numbers from two new read-only fields of every convention, `lastCardSeq` and `nextCardNumber` (the
+back end lacked them: core `ConventionService.view`, no schema change); the figures (active, blocked, never exported)
+above the list, a click filters it; the selection of up to 500 cards kept across the pages; an expired convention
+keeps the tab with "Générer" and "Ajouter" off and one sentence; the tab's title carries the count.
 
 - `ConventionCardsTab.vue`: the table paged by the server, filters (status, never exported) and the search; several
   cards selected → Bloquer / Débloquer; the holder in a small modal (three fields); "Ajouter une carte";

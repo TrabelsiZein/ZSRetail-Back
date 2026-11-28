@@ -440,7 +440,7 @@ public class ConventionCards {
 		}
 	}
 
-	private static String pad(long seq, int digits) {
+	static String pad(long seq, int digits) {
 		String s = Long.toString(seq);
 		StringBuilder b = new StringBuilder(digits);
 		for (int i = s.length(); i < digits; i++) {
