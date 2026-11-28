@@ -8,8 +8,8 @@ steps: `docs/roadmap/conventions.md`. This file says what is built.
 Built: the whole back end of step 1, parts B1 (the switch), B2 (the tables), B3 (the conventions' API, rights and
 events), B4 (the cards: list, generation, one by hand, block / unblock, the holder), B5 (Excel: the template, the
 import, the export for the card printer); the front's parts F1 (the switch, the menus, the Roles pages, the list) and
-F2 (the convention's page, "Informations") and F3 (the "Cartes" tab): "The front" below. To come in step 1: F4 (import
-and export, the Journal's names). The later steps (the promotion
+F2 (the convention's page, "Informations"), F3 (the "Cartes" tab) and F4 (import, export, the Journal's names): "The
+front" below. Step 1 is complete; the later steps are in the roadmap. The later steps (the promotion
 reserved to a convention, the till, the returns, the statement, the head office's ownership): the roadmap.
 
 All the calls in one place:
@@ -308,11 +308,11 @@ as the label), a card's `CONVENTION_CARD` (the id; the number as the label).
 | `CONVENTION_CARDS_IMPORTED` | convention | one per import run (a run that keeps nothing too; not a file refused whole) | the cards kept in the amount column: "12 cartes importées pour la convention MIN-SANTE depuis « min-sante-30.xlsx » (17 lignes refusées)." |
 | `CONVENTION_CARDS_EXPORTED` | convention | one per export (an empty one too) | the cards written in the amount column: "5000 cartes exportées pour la convention CLINIQUE-TEST (cartes actives, jamais exportées)." |
 
-The French names are the screen's (`ConventionEvents.describe`); the Journal's names of the codes come with F4. **The
+The French names are the screen's (`ConventionEvents.describe`); the Journal names the codes, the subjects and the values in fr / en / ar (F4: `admin.eventLog.codes`, `subjects`, `values`). **The
 holder's phone is never in an event** (decision 15): its change is written "Téléphone : modifié", without the value.
 `CONVENTION_CARD_ADDED` is in the roadmap (a lost card replaced is worth its line) though not in the B4 brief.
 
-## The front (`ZSRetail-Front`, parts F1 to F3)
+## The front (`ZSRetail-Front`, parts F1 to F4)
 
 - **The switch.** `GET /config` `conventionEnabled` into the app-config store (false when absent or when the call
   fails). Two getters: `appConfig/conventionEnabled` (the module on, a store or a head office) and
@@ -371,6 +371,20 @@ holder's phone is never in an event** (decision 15): its change is written "Tél
   off with one sentence, the rest possible. The consult right: the tab read only, no checkbox nor action. After a
   change: the list and the figures read again, the page reads the convention again (the banner, the tab's count,
   the next number, the locked card settings); the list of conventions reads its counts at each visit.
+- **Import and export (F4).** On the Cartes tab, with the write right. "Importer des cartes" opens a panel on the
+  page (`ConventionCardsImport.vue`): the limits said (5,000 lines, 2 MB, .xlsx), the template in the screen's
+  language (`GET …/cards/template?lang=`: French on an Arabic screen, the server makes French or English headers
+  only, said beside the link), the file checked before it is sent (extension, size, empty) and its state while it is
+  sent; then on the page: lines read, cards added, lines refused, and the refused lines (line, number read, the reason
+  in words with what to correct, `admin.conventions.import.reasons`) scrolled in their frame, to copy (tabs) or
+  download (a ";" .csv with a BOM, for Excel). A file refused whole (`CONVENTION_IMPORT_*`) says it in one sentence;
+  an expired convention has no import (the tab's sentence). "Exporter les cartes" (a small window): active (default)
+  or all, "only the cards never exported" on by default with the sentence that they then count as exported; the file
+  saved only with a card (`X-Cards-Count`, its name from `Content-Disposition`), "nothing to export" otherwise; the
+  figures and the list read again. The file requests read a refusal from the blob (`libs/conventions.js`).
+- **The Journal (F4).** `admin.eventLog.codes.CONVENTION_*` (the 12 codes), `subjects.CONVENTION` /
+  `CONVENTION_CARD`, `values.ACTIVE` / `SUSPENDED` / `BLOCKED`, fr / en / ar; the Journal's filters list them from
+  the server's catalogue as every module's. The holder's phone is never in an event (the back end, decision 15).
 - **Checks.** `tools/store-menu-check.mjs` (the page only with `conventionShown` and its right, after Promotions, the
   search bar; F2 the new routes guarded, in no menu), `tools/headoffice-menu-check.mjs` (the twins, their keys the
   API's, their guard, the menu's rule, its place; `/new` before `/:id`), `tools/admin-labels-check.mjs`,

@@ -260,7 +260,13 @@ keeps the tab with "Générer" and "Ajouter" off and one sentence; the tab's tit
   cards selected → Bloquer / Débloquer; the holder in a small modal (three fields); "Ajouter une carte";
   `ConventionGenerateModal.vue` (the count, the first and last numbers shown).
 
-### F4 — import, export, the Journal
+### F4 — import, export, the Journal (done 2026-11-28; step 1 complete)
+
+Built as below; what it does is in `docs/modules/conventions.md`, "The front". Where it differs from this plan: the
+import is a panel on the Cartes tab with its result on the page (`ConventionCardsImport.vue`, not a modal: the
+refused lines can be thousands), copied or downloaded as a .csv; the export offers active / all (not blocked alone);
+the template in French on an Arabic screen; no `libs/conventions.js` of its own for the files (the calls joined it);
+the checks in `tools/conventions-check.mjs` (every reason, file code, event code, subject read from the Java).
 
 - `ConventionImportModal.vue` (the file, then the accepted count and the refused lines with their reasons, each
   reason code in the three languages; the template from `GET /conventions/cards/template?lang=`), the export (a POST
