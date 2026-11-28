@@ -346,7 +346,9 @@ holder's phone is never in an event** (decision 15): its change is written "Tél
   creation, then fixed), period and status (the end empty = "Sans fin"; the stored status "Active" / "Suspendue"
   beside the state), recognition (with cards / no card; the prefix, empty = the code, and the digits 4 to 9 with an
   example, MIN-SANTE-00001; disabled with one sentence once `cardSettingsFixed`), the limits (empty = no limit, said;
-  counted per card; the amount in TND, 3 decimals). The page checks the obvious (`formErrors`: the server's rules)
+  counted per card; the amount in TND, 3 decimals; a warning, never blocking, when the uses per month are below the
+  uses per day). The dates through `b-form-datepicker` in the screen's language (dd/MM/yyyy, as the list). The banner
+  stays in view under the navbar while the form scrolls (large screens); no "Actualiser" on a new convention. The page checks the obvious (`formErrors`: the server's rules)
   once a field is left or a save tried; the server stays the judge: a refusal that names a field shows beside it
   (`fieldOfRefusal`), the others above the form. The consult right alone: the same page read only with a notice, no
   button (`/new` goes back to the list). Unsaved changes: leaving the page (a link, the back button, Actualiser) asks
