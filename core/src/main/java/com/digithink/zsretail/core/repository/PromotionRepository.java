@@ -146,4 +146,13 @@ public interface PromotionRepository extends _BaseRepository<Promotion, Long> {
 		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today) "
 		+ "ORDER BY p.priority DESC")
 	List<Promotion> findActiveCrossProductPromotions(@Param("today") LocalDate today);
+
+	/**
+	 * 3.6.0, conventions step 2, part B2: the active promotions reserved to a convention, valid today (on
+	 * ix_promotion_convention). None: the engine's run 2 is skipped (the ticket priced as without the convention).
+	 */
+	@Query("SELECT count(p) FROM Promotion p WHERE p.active = true AND p.conventionId = :conventionId "
+		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
+		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today)")
+	long countActiveReservedTo(@Param("conventionId") Long conventionId, @Param("today") LocalDate today);
 }

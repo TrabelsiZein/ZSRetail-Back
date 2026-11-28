@@ -26,6 +26,13 @@ public interface ConventionCardRepository extends _BaseRepository<ConventionCard
 	/** The number as stored (the service trims and upper-cases it first); unique in the whole installation. */
 	Optional<ConventionCard> findByCardNumber(String cardNumber);
 
+	/**
+	 * Step 2, part B2: the card and its convention in one query (the till's price calls: ConventionResolver), on
+	 * uk_convention_card_number; the number as stored (trimmed and upper-cased first).
+	 */
+	@Query("select c from ConventionCard c join fetch c.convention where c.cardNumber = :number")
+	Optional<ConventionCard> findWithConventionByCardNumber(@Param("number") String number);
+
 	/** Part B3: the convention has a card, of any status (its card settings are fixed, it cannot be deleted). */
 	boolean existsByConventionId(Long conventionId);
 

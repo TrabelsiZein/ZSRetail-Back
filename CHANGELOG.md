@@ -83,6 +83,18 @@ step 1's parts).
   `convention=public|reserved|<convention id>` (the Promotions page's "Réservation" filter, the convention page's
   Promotions tab), with `search` and `active`; ignored while `convention.enabled` is off; another value answers 400
   `CONVENTION_PROMOTION_FILTER` (`value`). `PromotionConventionFilterTest`.
+- Conventions, step 2, part B2 (the engine, `docs/modules/promotion.md`, "The engine: two runs"): `POST /price-calculate`
+  and `POST /price-calculate/cart` take `conventionCardNumber`. `ConventionResolver` turns it into the convention or a
+  refusal (`CARD_UNKNOWN`, `CARD_BLOCKED`, `CONVENTION_SUSPENDED`, `CONVENTION_NOT_STARTED`, `CONVENTION_EXPIRED`); the
+  module off: ignored, no query. Run 1, for every ticket: the public promotions, exactly as before (a reserved promotion
+  never reaches a ticket without a valid card). Run 2, with a resolved convention that has an active reserved
+  promotion: its reserved promotions only, each with all its conditions. The lines of a public free promotion and of a
+  public cross-product benefit keep run 1 and are not counted in run 2; per line and for the ticket discount, run 2
+  wins only when strictly bigger in money (`LineDiscounts`, the sale save's formula). The answers: `conventionId` /
+  `conventionCode` per line from run 2, `convention` or `conventionRefusal` at the top, every field only when set: a
+  call without a card answers the JSON of before (`PromotionEngineGoldenTest`, recorded before the change).
+  `GET /price-calculate/promo-code/{code}?conventionCardNumber=`: a reserved promotion's code without its convention's
+  card answers `valid: false`, `RESERVED_TO_CONVENTION`. No sale check yet (B3); the till sends no card yet.
 
 ### Fixes
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"

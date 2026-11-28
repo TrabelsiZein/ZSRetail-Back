@@ -29,6 +29,9 @@ public class CartCalculateRequestDTO {
 	 */
 	private List<String> appliedCodes = new ArrayList<>();
 
+	/** 3.6.0, conventions step 2, part B2: the convention card of the ticket, as on POST /price-calculate. */
+	private String conventionCardNumber;
+
 	@Data
 	@NoArgsConstructor
 	@AllArgsConstructor

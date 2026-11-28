@@ -33,4 +33,11 @@ public class PriceCalculateRequestDTO {
 	 * the line is priced alone, as before (a till of before sends none).
 	 */
 	private List<CartCalculateRequestDTO.CartItemDTO> cartLines = new ArrayList<>();
+
+	/**
+	 * 3.6.0, conventions step 2, part B2: the card of a convention member shown at the till (trimmed and upper-cased by
+	 * the server). Absent, or the module off: priced as before. Its convention's reserved promotions compete with the
+	 * public ones (docs/modules/promotion.md, "Réservée à").
+	 */
+	private String conventionCardNumber;
 }

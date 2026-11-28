@@ -1,5 +1,6 @@
 package com.digithink.zsretail.store.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -46,4 +47,18 @@ public class CartCalculateResponseDTO {
 	 * before ignores it.
 	 */
 	private List<PriceCalculateResponseDTO> lineResults = new ArrayList<>();
+
+	// 3.6.0, conventions step 2, part B2: each field only when set (a call without a card answers the JSON of before)
+
+	/** The ticket discount above is a promotion reserved to this convention (it beat the public one). */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Long conventionId;
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String conventionCode;
+	/** The convention of the card sent, when resolved. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private ConventionPriceInfoDTO convention;
+	/** Why the card sent gives nothing (the cart priced as without it). */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private ConventionRefusalDTO conventionRefusal;
 }

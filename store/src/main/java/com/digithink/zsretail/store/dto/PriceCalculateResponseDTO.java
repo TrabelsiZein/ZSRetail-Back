@@ -1,5 +1,6 @@
 package com.digithink.zsretail.store.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -73,4 +74,18 @@ public class PriceCalculateResponseDTO {
 	 * false when it does not; null when the line was priced alone (no cart lines sent).
 	 */
 	private Boolean acrossLines;
+
+	// 3.6.0, conventions step 2, part B2: each field only when set (a call without a card answers the JSON of before)
+
+	/** This line's price comes from a promotion reserved to this convention (run 2 beat the public price). */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Long conventionId;
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String conventionCode;
+	/** POST /price-calculate: the convention of the card sent, when resolved (absent in a cart pass's lineResults). */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private ConventionPriceInfoDTO convention;
+	/** POST /price-calculate: why the card sent gives nothing (the line priced as without it). */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private ConventionRefusalDTO conventionRefusal;
 }

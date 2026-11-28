@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -36,6 +37,7 @@ import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.PricingService;
+import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
 import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
@@ -70,6 +72,17 @@ import lombok.extern.log4j.Log4j2;
  *
  * 3.1.0, rule 6a (2026-10-23): with the cart's other lines (POST /price-calculate cartLines, the cart pass) a quantity
  * promotion counts the whole pieces of every line of its target, level by level (resolveCart); alone, as above.
+ *
+ * 3.6.0, conventions step 2, part B2 ("Réservée à", docs/modules/promotion.md): two runs.
+ *   - Run 1, for EVERY ticket: the promotions for everybody (no convention), exactly as before. A reserved promotion
+ *     never reaches a ticket without a valid card.
+ *   - Run 2, only with a card resolved by ConventionResolver and an active promotion reserved to its convention: the
+ *     promotions of that convention only, each with all its own conditions (dates, days, hours, quantity, its promo
+ *     code). Never a free-piece or a cross-product promotion (refused at the save: CONVENTION_PROMOTION_KIND).
+ *   - Lines kept on run 1 and left out of run 2's cart (their pieces not counted there): the lines a public free
+ *     promotion takes (the group line given 0 free included), the lines a public cross-product benefit reaches.
+ *   - Per line, in money on the line (LineDiscounts, the sale save's formula): run 2 wins only when strictly bigger; a
+ *     tie keeps the public price; run 1's free hint is kept. The ticket discount the same on the cart total.
  */
 @Service
 @Log4j2
@@ -89,6 +102,19 @@ public class PromotionCalculationService {
 
 	@Autowired
 	private PromotionRepository promotionRepository;
+
+	/** 3.6.0, conventions step 2, B2: the card of a price call; absent (a test of before): every ticket without one. */
+	@Autowired(required = false)
+	private ConventionResolver conventionResolver;
+
+	/** Run 1: the promotions for everybody (no convention). */
+	static final Predicate<Promotion> PUBLIC = p -> p.getConventionId() == null;
+
+	/** Run 2: the promotions reserved to one convention, never a free-piece or a cross-product one. */
+	static Predicate<Promotion> reservedTo(Long conventionId) {
+		return p -> conventionId.equals(p.getConventionId()) && p.getBenefitType() != PromotionBenefitType.FREE_QUANTITY
+				&& p.getGetItem() == null && p.getGetNavItemNo() == null;
+	}
 
 	// ─── Item Price Calculation ──────────────────────────────────────────────────
 
@@ -114,6 +140,16 @@ public class PromotionCalculationService {
 	 */
 	public PriceCalculateResponseDTO calculateItemPrice(Long itemId, BigDecimal quantity, Long customerId,
 			List<String> appliedCodes, List<CartCalculateRequestDTO.CartItemDTO> cartLines) {
+		return calculateItemPrice(itemId, quantity, customerId, appliedCodes, cartLines, null);
+	}
+
+	/**
+	 * 3.6.0, conventions step 2, B2: with the ticket's convention card (null: priced exactly as before). Run 1, then,
+	 * with a resolved convention that has an active reserved promotion, run 2 and the merge (class comment). The answer
+	 * carries the convention (or the refusal) at the top, and conventionId / conventionCode when run 2 priced the line.
+	 */
+	public PriceCalculateResponseDTO calculateItemPrice(Long itemId, BigDecimal quantity, Long customerId,
+			List<String> appliedCodes, List<CartCalculateRequestDTO.CartItemDTO> cartLines, String conventionCardNumber) {
 
 		// Load item
 		Item item = itemRepository.findById(itemId)
@@ -124,19 +160,43 @@ public class PromotionCalculationService {
 
 		BigDecimal qty = (quantity != null && quantity.signum() > 0) ? quantity : BigDecimal.ONE;
 		List<String> codes = (appliedCodes != null) ? appliedCodes : new ArrayList<>();
+		ConventionRun convention = conventionOf(conventionCardNumber);
+		Map<String, List<Promotion>> reads = new HashMap<>();
 
 		// Delegate SalesPrice / SalesDiscount to existing PricingService
 		PricingResult pricingResult = pricingService.calculateItemPrice(item, customer, qty, null);
 
 		List<CartLine> lines = cartLines(cartLines, item, qty);
 		if (lines == null) {
-			return price(item, qty, pricingResult, findBestItemPromotion(item, qty, codes));
+			ItemPromotions one = findBestItemPromotion(item, qty, codes, PUBLIC, reads);
+			PriceCalculateResponseDTO answer = price(item, qty, pricingResult, one);
+			if (convention.runsTwo) {
+				answer = merged(item, qty, answer, one,
+						() -> price(item, qty, pricingResult, findBestItemPromotion(item, qty, codes, convention.pool, reads)),
+						convention);
+			}
+			return convention.describe(answer);
 		}
 		CartLine self = lines.stream().filter(line -> line.self).findFirst().orElseThrow(IllegalStateException::new);
-		PriceCalculateResponseDTO answer = price(item, qty, pricingResult, resolveCart(lines, codes).get(self));
-		PriceCalculateResponseDTO alone = price(item, qty, pricingResult, findBestItemPromotion(item, qty, codes));
+		Map<CartLine, ItemPromotions> oneCart = resolveCart(lines, codes, PUBLIC, reads);
+		ItemPromotions oneAlone = findBestItemPromotion(item, qty, codes, PUBLIC, reads);
+		PriceCalculateResponseDTO answer = price(item, qty, pricingResult, oneCart.get(self));
+		PriceCalculateResponseDTO alone = price(item, qty, pricingResult, oneAlone);
+		if (convention.runsTwo) {
+			LocalDate today = LocalDate.now();
+			Set<CartLine> kept = keptLines(lines, oneCart, evaluateCrossProductPromotions(asCartItems(lines), codes, today,
+					LocalTime.now(), today.getDayOfWeek()));
+			if (!kept.contains(self)) {
+				List<CartLine> open = lines.stream().filter(line -> !kept.contains(line)).collect(Collectors.toList());
+				ItemPromotions two = resolveCart(open, codes, convention.pool, reads).get(self);
+				answer = merged(item, qty, answer, oneCart.get(self), () -> price(item, qty, pricingResult, two), convention);
+			}
+			alone = merged(item, qty, alone, oneAlone,
+					() -> price(item, qty, pricingResult, findBestItemPromotion(item, qty, codes, convention.pool, reads)),
+					convention);
+		}
 		answer.setAcrossLines(!sameAnswer(answer, alone));
-		return answer;
+		return convention.describe(answer);
 	}
 
 	/**
@@ -253,6 +313,16 @@ public class PromotionCalculationService {
 	 */
 	public CartCalculateResponseDTO calculateCartPromotion(Double cartTotal,
 			List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<String> appliedCodes) {
+		return cartPromotion(cartTotal, cartItems, appliedCodes, ConventionRun.NONE);
+	}
+
+	/**
+	 * The cart promotion and the cross-product adjustments (public only). 3.6.0, B2: with a resolved convention, the best
+	 * reserved CART promotion replaces the public one only when it gives strictly more money off the cart total (a tie
+	 * keeps the public one); the answer then names its convention (conventionId / conventionCode).
+	 */
+	private CartCalculateResponseDTO cartPromotion(Double cartTotal, List<CartCalculateRequestDTO.CartItemDTO> cartItems,
+			List<String> appliedCodes, ConventionRun convention) {
 		CartCalculateResponseDTO response = new CartCalculateResponseDTO();
 		response.setCartDiscountAmount(0.0);
 		response.setFinalTotal(cartTotal != null ? cartTotal : 0.0);
@@ -274,31 +344,33 @@ public class PromotionCalculationService {
 		List<Promotion> cartPromos = promotionRepository.findActiveByScope(PromotionScope.CART, today);
 
 		// Select best (highest priority; tiebreaker: highest discount value)
-		Optional<Promotion> best = cartPromos.stream()
-				.filter(p -> passesCodeFilter(p, codes))
-				.filter(p -> passesAmountFilter(p, cartTotal))
-				.filter(p -> passesTimeFilter(p, now))
-				.filter(p -> passesDayFilter(p, todayDay))
-				.max(Comparator
-						.comparingInt((Promotion p) -> p.getPriority() != null ? p.getPriority() : 0)
-						.thenComparingDouble(p -> p.getDiscountPercentage() != null ? p.getDiscountPercentage() : 0.0)
-						.thenComparingDouble(p -> p.getDiscountAmount() != null ? p.getDiscountAmount() : 0.0));
+		Optional<Promotion> best = bestCartPromotion(cartPromos, PUBLIC, codes, cartTotal, now, todayDay);
+		boolean reserved = false;
+		if (convention.runsTwo) {
+			// 3.6.0, B2: the reserved one only when it gives strictly more money off the cart (a tie keeps the public one)
+			Optional<Promotion> two = bestCartPromotion(cartPromos, convention.pool, codes, cartTotal, now, todayDay);
+			if (two.isPresent() && Quantities.roundAmount(cartDiscount(two.get(), cartTotal))
+					> Quantities.roundAmount(best.map(p -> cartDiscount(p, cartTotal)).orElse(0.0))) {
+				best = two;
+				reserved = true;
+			}
+		}
 
 		if (!best.isPresent()) {
 			return response;
 		}
 
 		Promotion promo = best.get();
-		double discount = 0.0;
+		double discount = cartDiscount(promo, cartTotal);
 		Double discountPct = null;
 
 		if (promo.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT
 				&& promo.getDiscountPercentage() != null) {
 			discountPct = promo.getDiscountPercentage();
-			discount = cartTotal * promo.getDiscountPercentage() / 100.0;
-		} else if (promo.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT
-				&& promo.getDiscountAmount() != null) {
-			discount = Math.min(promo.getDiscountAmount(), cartTotal);
+		}
+		if (reserved) {
+			response.setConventionId(convention.id());
+			response.setConventionCode(convention.code());
 		}
 
 		response.setPromotionId(promo.getId());
@@ -314,6 +386,32 @@ public class PromotionCalculationService {
 		return response;
 	}
 
+	/** The best CART promotion of a pool (highest priority; tiebreaker: highest discount value), as before 3.6.0. */
+	private Optional<Promotion> bestCartPromotion(List<Promotion> cartPromos, Predicate<Promotion> pool,
+			List<String> codes, Double cartTotal, LocalTime now, DayOfWeek todayDay) {
+		return cartPromos.stream()
+				.filter(pool)
+				.filter(p -> passesCodeFilter(p, codes))
+				.filter(p -> passesAmountFilter(p, cartTotal))
+				.filter(p -> passesTimeFilter(p, now))
+				.filter(p -> passesDayFilter(p, todayDay))
+				.max(Comparator
+						.comparingInt((Promotion p) -> p.getPriority() != null ? p.getPriority() : 0)
+						.thenComparingDouble(p -> p.getDiscountPercentage() != null ? p.getDiscountPercentage() : 0.0)
+						.thenComparingDouble(p -> p.getDiscountAmount() != null ? p.getDiscountAmount() : 0.0));
+	}
+
+	/** A CART promotion's money off the cart total: its percentage, else its fixed amount at most the total. */
+	private static double cartDiscount(Promotion promo, double cartTotal) {
+		if (promo.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT && promo.getDiscountPercentage() != null) {
+			return cartTotal * promo.getDiscountPercentage() / 100.0;
+		}
+		if (promo.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT && promo.getDiscountAmount() != null) {
+			return Math.min(promo.getDiscountAmount(), cartTotal);
+		}
+		return 0.0;
+	}
+
 	/**
 	 * The cart pass of the till (POST /price-calculate/cart): the cart promotion and the cross-product adjustments as
 	 * above, and 3.1.0 (rule 6a) each line priced with the cart around it (lineResults, acrossLines when it differs
@@ -321,8 +419,21 @@ public class PromotionCalculationService {
 	 */
 	public CartCalculateResponseDTO calculateCartPromotion(Double cartTotal,
 			List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<String> appliedCodes, Long customerId) {
-		CartCalculateResponseDTO response = calculateCartPromotion(cartTotal, cartItems, appliedCodes);
+		return calculateCartPromotion(cartTotal, cartItems, appliedCodes, customerId, null);
+	}
+
+	/**
+	 * 3.6.0, conventions step 2, B2: the cart pass with the ticket's convention card (null: exactly as before). The
+	 * ticket discount public against reserved, each line's two runs and their merge (class comment); the convention (or
+	 * the refusal) at the top of the answer.
+	 */
+	public CartCalculateResponseDTO calculateCartPromotion(Double cartTotal,
+			List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<String> appliedCodes, Long customerId,
+			String conventionCardNumber) {
+		ConventionRun convention = conventionOf(conventionCardNumber);
+		CartCalculateResponseDTO response = cartPromotion(cartTotal, cartItems, appliedCodes, convention);
 		List<String> codes = (appliedCodes != null) ? appliedCodes : new ArrayList<>();
+		Map<String, List<Promotion>> reads = new HashMap<>();
 		List<CartLine> lines = cartLines(cartItems, null, null);
 		if (lines == null) {
 			// One item left (a line removed, the cart's last one): each line priced alone, so the till never keeps the
@@ -338,25 +449,47 @@ public class PromotionCalculationService {
 					continue;
 				}
 				customer = customer != null ? customer : resolveCustomer(customerId);
-				PricingResult pricing = pricingService.calculateItemPrice(item.get(), customer, line.getQuantity(), null);
-				PriceCalculateResponseDTO alone = price(item.get(), line.getQuantity(), pricing,
-						findBestItemPromotion(item.get(), line.getQuantity(), codes));
+				Item lineItem = item.get();
+				BigDecimal quantity = line.getQuantity();
+				PricingResult pricing = pricingService.calculateItemPrice(lineItem, customer, quantity, null);
+				ItemPromotions one = findBestItemPromotion(lineItem, quantity, codes, PUBLIC, reads);
+				PriceCalculateResponseDTO alone = price(lineItem, quantity, pricing, one);
+				if (convention.runsTwo) {
+					alone = merged(lineItem, quantity, alone, one, () -> price(lineItem, quantity, pricing,
+							findBestItemPromotion(lineItem, quantity, codes, convention.pool, reads)), convention);
+				}
 				alone.setAcrossLines(false);
 				response.getLineResults().add(alone);
 			}
-			return response;
+			return convention.describe(response);
 		}
 		Customer customer = resolveCustomer(customerId);
-		Map<CartLine, ItemPromotions> resolved = resolveCart(lines, codes);
+		Map<CartLine, ItemPromotions> resolved = resolveCart(lines, codes, PUBLIC, reads);
+		// 3.6.0, B2: run 2 over the lines no public free promotion takes and no public cross-product benefit reaches
+		Set<CartLine> kept = convention.runsTwo ? keptLines(lines, resolved, response.getCrossProductAdjustments())
+				: java.util.Collections.emptySet();
+		Map<CartLine, ItemPromotions> reservedLines = convention.runsTwo
+				? resolveCart(lines.stream().filter(line -> !kept.contains(line)).collect(Collectors.toList()), codes,
+						convention.pool, reads)
+				: java.util.Collections.emptyMap();
 		for (CartLine line : lines) {
 			PricingResult pricing = pricingService.calculateItemPrice(line.item, customer, line.quantity, null);
 			PriceCalculateResponseDTO answer = price(line.item, line.quantity, pricing, resolved.get(line));
-			PriceCalculateResponseDTO alone = price(line.item, line.quantity, pricing,
-					findBestItemPromotion(line.item, line.quantity, codes));
+			ItemPromotions oneAlone = findBestItemPromotion(line.item, line.quantity, codes, PUBLIC, reads);
+			PriceCalculateResponseDTO alone = price(line.item, line.quantity, pricing, oneAlone);
+			if (convention.runsTwo) {
+				if (!kept.contains(line)) {
+					ItemPromotions two = reservedLines.get(line);
+					answer = merged(line.item, line.quantity, answer, resolved.get(line),
+							() -> price(line.item, line.quantity, pricing, two), convention);
+				}
+				alone = merged(line.item, line.quantity, alone, oneAlone, () -> price(line.item, line.quantity, pricing,
+						findBestItemPromotion(line.item, line.quantity, codes, convention.pool, reads)), convention);
+			}
 			answer.setAcrossLines(!sameAnswer(answer, alone));
 			response.getLineResults().add(answer);
 		}
-		return response;
+		return convention.describe(response);
 	}
 
 	/** Two answers give the line the same price, free pieces and promotion. */
@@ -381,6 +514,16 @@ public class PromotionCalculationService {
 	 * @return Map with valid=true/false and promotion details when valid
 	 */
 	public Map<String, Object> validatePromoCode(String code) {
+		return validatePromoCode(code, null);
+	}
+
+	/**
+	 * 3.6.0, conventions step 2, B2: the code of a promotion reserved to a convention is valid only with a card of that
+	 * convention (the answer of before, plus conventionId / conventionCode); without it (no card, another convention's,
+	 * a refused card, the module off): {valid: false, reason: RESERVED_TO_CONVENTION, conventionId, conventionCode}, the
+	 * shape of every refusal of before. A public promotion's code: exactly as before.
+	 */
+	public Map<String, Object> validatePromoCode(String code, String conventionCardNumber) {
 		Map<String, Object> result = new HashMap<>();
 
 		if (!StringUtils.hasText(code)) {
@@ -423,6 +566,21 @@ public class PromotionCalculationService {
 			result.put("valid", false);
 			result.put("reason", "EXPIRED");
 			return result;
+		}
+
+		// 3.6.0, B2: reserved to a convention: only with a card of that convention
+		if (p.getConventionId() != null) {
+			ConventionResolver.Resolution card = conventionResolver == null ? ConventionResolver.Resolution.NONE
+					: conventionResolver.resolveCard(conventionCardNumber);
+			if (card.convention == null || !p.getConventionId().equals(card.convention.getId())) {
+				result.put("valid", false);
+				result.put("reason", "RESERVED_TO_CONVENTION");
+				result.put("conventionId", p.getConventionId());
+				result.put("conventionCode", conventionResolver == null ? null : conventionResolver.codeOf(p.getConventionId()));
+				return result;
+			}
+			result.put("conventionId", card.convention.getId());
+			result.put("conventionCode", card.convention.getCode());
 		}
 
 		// Valid — return metadata so frontend can decide which items to re-calculate
@@ -488,6 +646,8 @@ public class PromotionCalculationService {
 		Set<String> targetedGetItems = new HashSet<>();
 
 		for (Promotion p : crossPromos) { // already ordered by priority DESC
+			// 3.6.0, B2: the cross-product pass is public only (a reserved one is refused at the save)
+			if (!PUBLIC.test(p)) continue;
 			if (p.getPromotionType() != com.digithink.zsretail.core.model.enumeration.PromotionType.QUANTITY_PROMOTION) continue;
 			if (p.getMinimumQuantity() == null || p.getMinimumQuantity() <= 0) continue;
 			// 3.1.0 (ZEN): the benefit on one item, or on any variant of an ERP item number
@@ -699,6 +859,150 @@ public class PromotionCalculationService {
 		return code == null || code.trim().isEmpty() ? null : code.trim();
 	}
 
+	// ─── 3.6.0, conventions step 2, part B2: run 2 and the merge ───────────────
+
+	/**
+	 * A request's convention: none (no card, the module off: exactly as before), a refusal (run 1 only, said in the
+	 * answer), or a resolved convention; run 2 runs only when it has an active reserved promotion today.
+	 */
+	static final class ConventionRun {
+
+		static final ConventionRun NONE = new ConventionRun(ConventionResolver.Resolution.NONE, false);
+
+		final ConventionResolver.Resolution resolution;
+		final boolean runsTwo;
+		final Predicate<Promotion> pool;
+
+		ConventionRun(ConventionResolver.Resolution resolution, boolean runsTwo) {
+			this.resolution = resolution;
+			this.runsTwo = runsTwo;
+			this.pool = resolution.convention != null ? reservedTo(resolution.convention.getId()) : p -> false;
+		}
+
+		Long id() {
+			return resolution.convention.getId();
+		}
+
+		String code() {
+			return resolution.convention.getCode();
+		}
+
+		/** The convention (or the refusal) at the top of a per-item answer; nothing without a card. */
+		PriceCalculateResponseDTO describe(PriceCalculateResponseDTO answer) {
+			answer.setConvention(resolution.convention);
+			answer.setConventionRefusal(resolution.refusal);
+			return answer;
+		}
+
+		CartCalculateResponseDTO describe(CartCalculateResponseDTO answer) {
+			answer.setConvention(resolution.convention);
+			answer.setConventionRefusal(resolution.refusal);
+			return answer;
+		}
+	}
+
+	/**
+	 * The ticket's convention from the card sent: no card, no resolver or the module off: NONE (no query); else the
+	 * resolver's answer, and with a resolved convention one count of its active reserved promotions (none: no run 2).
+	 */
+	private ConventionRun conventionOf(String conventionCardNumber) {
+		if (conventionResolver == null || !StringUtils.hasText(conventionCardNumber)) {
+			return ConventionRun.NONE;
+		}
+		ConventionResolver.Resolution resolution = conventionResolver.resolveCard(conventionCardNumber);
+		if (resolution.convention == null) {
+			return resolution.refusal == null ? ConventionRun.NONE : new ConventionRun(resolution, false);
+		}
+		boolean reserved = promotionRepository.countActiveReservedTo(resolution.convention.getId(), LocalDate.now()) > 0;
+		return new ConventionRun(resolution, reserved);
+	}
+
+	/**
+	 * Rule 6: a line's run 2 answer replaces run 1's only when it gives strictly more money off the line (in millimes;
+	 * a tie keeps the public price), and only a reserved promotion's (run 2's ERP answer never: run 1 holds it already).
+	 * A line run 1 gives to a free promotion keeps run 1 (rule 5a). The run-2 answer keeps run 1's free hint and names
+	 * the convention.
+	 */
+	private PriceCalculateResponseDTO merged(Item item, BigDecimal quantity, PriceCalculateResponseDTO one,
+			ItemPromotions oneFound, Supplier<PriceCalculateResponseDTO> twoAnswer, ConventionRun convention) {
+		if (takenByFree(oneFound)) {
+			return one;
+		}
+		PriceCalculateResponseDTO two = twoAnswer.get();
+		if (two == null || two.getPromotionId() == null || !"PROMOTION".equals(two.getSource())) {
+			return one;
+		}
+		if (Quantities.roundAmount(lineDiscount(two, item, quantity))
+				<= Quantities.roundAmount(lineDiscount(one, item, quantity))) {
+			return one;
+		}
+		two.setFreeQuantity(one.getFreeQuantity());
+		two.setFreeQuantityAvailable(one.getFreeQuantityAvailable());
+		two.setFreePromotionId(one.getFreePromotionId());
+		two.setFreePromotionName(one.getFreePromotionName());
+		two.setConventionId(convention.id());
+		two.setConventionCode(convention.code());
+		return two;
+	}
+
+	/** Run 1 gave the line to a free promotion (its free pieces, or 0 on a line of the group: decision C). */
+	private static boolean takenByFree(ItemPromotions found) {
+		return found != null && found.applied != null && found.applied.getBenefitType() == PromotionBenefitType.FREE_QUANTITY;
+	}
+
+	/**
+	 * An answer's discount in money on the line, as the till and the sale save compute it (LineDiscounts): the unit
+	 * price (before VAT) with the item's VAT, times the quantity, then its percentage, else its fixed amount at most
+	 * that gross.
+	 */
+	static double lineDiscount(PriceCalculateResponseDTO answer, Item item, BigDecimal quantity) {
+		double unit = answer.getUnitPrice() != null ? answer.getUnitPrice() : 0.0;
+		int vat = item.getDefaultVAT() != null ? item.getDefaultVAT() : 0;
+		double gross = Quantities.lineAmount(unit * (1 + (vat / 100.0)), quantity);
+		return LineDiscounts.money(gross, answer.getDiscountPercentage(), answer.getDiscountAmount());
+	}
+
+	/**
+	 * Rule 5: the lines that keep run 1 whatever run 2 says and are left out of run 2's cart: a line a public free
+	 * promotion takes (the group line given 0 free included), a line a public cross-product benefit reaches (free pieces
+	 * or entitled units given to it). One line, one discount.
+	 */
+	private static Set<CartLine> keptLines(List<CartLine> lines, Map<CartLine, ItemPromotions> one,
+			List<CrossProductAdjustmentDTO> cross) {
+		Set<Long> reached = reachedItems(cross);
+		Set<CartLine> kept = new HashSet<>();
+		for (CartLine line : lines) {
+			if (takenByFree(one.get(line)) || (line.item.getId() != null && reached.contains(line.item.getId()))) {
+				kept.add(line);
+			}
+		}
+		return kept;
+	}
+
+	/** The items a public cross-product benefit reaches: given free pieces or entitled units (more than 0). */
+	static Set<Long> reachedItems(List<CrossProductAdjustmentDTO> cross) {
+		Set<Long> reached = new HashSet<>();
+		for (CrossProductAdjustmentDTO adj : cross == null ? List.<CrossProductAdjustmentDTO>of() : cross) {
+			if (adj.getFreeByItemId() != null) {
+				adj.getFreeByItemId().forEach((id, units) -> {
+					if (units != null && units > 0) reached.add(id);
+				});
+			}
+			if (adj.getEntitledByItemId() != null) {
+				adj.getEntitledByItemId().forEach((id, units) -> {
+					if (units != null && units > 0) reached.add(id);
+				});
+			}
+		}
+		return reached;
+	}
+
+	/** The cart lines as the cross-product pass reads them (the line asked with its own quantity). */
+	private static List<CartCalculateRequestDTO.CartItemDTO> asCartItems(List<CartLine> lines) {
+		return lines.stream().map(line -> new CartCalculateRequestDTO.CartItemDTO(line.item.getId(), line.quantity, line.price))
+				.collect(Collectors.toList());
+	}
+
 	// ─── Private Helpers ────────────────────────────────────────────────────────
 
 	/**
@@ -810,7 +1114,8 @@ public class PromotionCalculationService {
 	 * first, then cart order, and the pieces still to scan to its last line only. Below N + 1 it takes no line, the
 	 * hint as before. Lines of one level that take another promotion of the same level still count in Q.
 	 */
-	private Map<CartLine, ItemPromotions> resolveCart(List<CartLine> lines, List<String> codes) {
+	private Map<CartLine, ItemPromotions> resolveCart(List<CartLine> lines, List<String> codes, Predicate<Promotion> pool,
+			Map<String, List<Promotion>> reads) {
 		LocalDate today = LocalDate.now();
 		LocalTime now = LocalTime.now();
 		DayOfWeek todayDay = today.getDayOfWeek();
@@ -825,7 +1130,7 @@ public class PromotionCalculationService {
 			if (open.isEmpty()) {
 				break;
 			}
-			Map<String, List<Promotion>> reads = new HashMap<>();
+			// 3.6.0: the reads shared by the request's runs (each level's keys its own): run 2 reads nothing more
 			Map<CartLine, List<Promotion>> candidates = new LinkedHashMap<>();
 			for (CartLine line : open) {
 				candidates.put(line, read(level, line.item, today, reads));
@@ -844,9 +1149,9 @@ public class PromotionCalculationService {
 						? BigDecimal.valueOf(counted.getOrDefault(p.getId(), 0)) : line.quantity;
 				List<Promotion> list = candidates.get(line);
 				ItemPromotions promotions = found.get(line);
-				Promotion applied = selectBestFromList(list, quantityOf, codes, now, todayDay, false);
+				Promotion applied = selectBestFromList(list, quantityOf, codes, now, todayDay, false, pool);
 				if (!hintDone.contains(line)) {
-					Promotion withZeroFree = selectBestFromList(list, quantityOf, codes, now, todayDay, true);
+					Promotion withZeroFree = selectBestFromList(list, quantityOf, codes, now, todayDay, true, pool);
 					if (withZeroFree != null) {
 						hintDone.add(line);
 						BigDecimal q = quantityOf.apply(withZeroFree);
@@ -975,58 +1280,30 @@ public class PromotionCalculationService {
 	 * once) also finds the winner had a free promotion with 0 free piece been allowed: when that winner is such a free
 	 * promotion, it is the hint.
 	 */
-	private ItemPromotions findBestItemPromotion(Item item, BigDecimal quantity, List<String> codes) {
+	private ItemPromotions findBestItemPromotion(Item item, BigDecimal quantity, List<String> codes,
+			Predicate<Promotion> pool, Map<String, List<Promotion>> reads) {
 		LocalDate today = LocalDate.now();
 		LocalTime now = LocalTime.now();
 		DayOfWeek todayDay = today.getDayOfWeek();
 
+		// The scopes, most specific first, read lazily and once per request (read(): the same queries as resolveCart):
+		// ITEM on its row, 3.1.0 (ZEN) ITEM on its NAV item number (every variant), ITEM_GROUP (its row's groups and its
+		// NAV number's), SECTION, ITEM_SUBFAMILY, ITEM_FAMILY, CATEGORY, ALL_ITEMS. A scope the item has nothing for
+		// (no NAV number, no section, no catégorie...) reads nothing: an item without them reads what it read before.
 		List<Supplier<List<Promotion>>> scopes = new ArrayList<>();
-		// 3.1.0 (ZEN): an item carrying a NAV item number also reads the promotions on that number (every variant): right
-		// after the ones on its own row, and its groups with NAV numbers at the level of its groups of rows (priority
-		// decides between them). An item without one (EMTOP, Happyness) reads exactly what it read before.
-		String navItemNo = blankToNull(item.getNavItemNo());
-		if (item.getId() != null) {
-			// ITEM scope (most specific), then ITEM_GROUP (curated set — more specific than taxonomy, less than direct item)
-			scopes.add(() -> promotionRepository.findActiveByItemId(item.getId(), today));
-			if (navItemNo != null) {
-				scopes.add(() -> promotionRepository.findActiveByNavItemNo(navItemNo, today));
-				scopes.add(() -> {
-					List<Promotion> groups = new ArrayList<>(promotionRepository.findActiveByGroupItemId(item.getId(), today));
-					groups.addAll(promotionRepository.findActiveByGroupNavItemNo(navItemNo, today));
-					return groups; // a group holding the row and its NAV number comes twice: same best, harmless
-				});
-			} else {
-				scopes.add(() -> promotionRepository.findActiveByGroupItemId(item.getId(), today));
-			}
+		for (Level level : Level.values()) {
+			scopes.add(() -> read(level, item, today, reads));
 		}
-		// SECTION (3.1.0, ZEN): below the sub-family, so before it; skipped for an item without a section code
-		String sectionCode = sectionCodeOf(item);
-		if (sectionCode != null) {
-			scopes.add(() -> promotionRepository.findActiveBySectionCode(sectionCode, today));
-		}
-		if (item.getItemSubFamily() != null) {
-			scopes.add(() -> promotionRepository.findActiveByItemSubFamilyId(item.getItemSubFamily().getId(), today));
-		}
-		if (item.getItemFamily() != null) {
-			scopes.add(() -> promotionRepository.findActiveByItemFamilyId(item.getItemFamily().getId(), today));
-		}
-		// CATEGORY (3.1.0, ZEN): above the family, so after it; skipped for an item without a catégorie
-		String categoryCode = categoryCodeOf(item);
-		if (categoryCode != null) {
-			scopes.add(() -> promotionRepository.findActiveByCategoryCode(categoryCode, today));
-		}
-		// ALL_ITEMS scope (least specific): fallback when no targeted promotion matched
-		scopes.add(() -> promotionRepository.findActiveByScope(PromotionScope.ALL_ITEMS, today));
 
 		ItemPromotions found = new ItemPromotions();
 		Promotion withZeroFree = null;
 		for (Supplier<List<Promotion>> scope : scopes) {
 			List<Promotion> candidates = scope.get();
 			if (found.applied == null) {
-				found.applied = selectBestFromList(candidates, quantity, codes, now, todayDay, false);
+				found.applied = selectBestFromList(candidates, quantity, codes, now, todayDay, false, pool);
 			}
 			if (withZeroFree == null) {
-				withZeroFree = selectBestFromList(candidates, quantity, codes, now, todayDay, true);
+				withZeroFree = selectBestFromList(candidates, quantity, codes, now, todayDay, true, pool);
 			}
 			if (found.applied != null && withZeroFree != null) {
 				break;
@@ -1046,14 +1323,18 @@ public class PromotionCalculationService {
 	 * 2026-10-12: a free promotion needs its N, and at least 1 free piece unless zeroFreeAllowed (the hint's cascade).
 	 */
 	private Promotion selectBestFromList(List<Promotion> candidates, BigDecimal quantity,
-			List<String> codes, LocalTime now, DayOfWeek todayDay, boolean zeroFreeAllowed) {
-		return selectBestFromList(candidates, p -> quantity, codes, now, todayDay, zeroFreeAllowed);
+			List<String> codes, LocalTime now, DayOfWeek todayDay, boolean zeroFreeAllowed, Predicate<Promotion> pool) {
+		return selectBestFromList(candidates, p -> quantity, codes, now, todayDay, zeroFreeAllowed, pool);
 	}
 
-	/** 3.1.0 (rule 6a): each promotion with its own quantity Q (the pieces of the cart lines it counts). */
+	/**
+	 * 3.1.0 (rule 6a): each promotion with its own quantity Q (the pieces of the cart lines it counts). 3.6.0, B2: only
+	 * the run's pool (PUBLIC, or reservedTo a convention), beside the code filter.
+	 */
 	private Promotion selectBestFromList(List<Promotion> candidates, Function<Promotion, BigDecimal> quantityOf,
-			List<String> codes, LocalTime now, DayOfWeek todayDay, boolean zeroFreeAllowed) {
+			List<String> codes, LocalTime now, DayOfWeek todayDay, boolean zeroFreeAllowed, Predicate<Promotion> pool) {
 		return candidates.stream()
+				.filter(pool)
 				// Cross-product promotions (getItem set) never discount the buy line
 				// itself — they are evaluated by the cart pass and applied to the
 				// get-item's line. Existing promotions all have getItem = null. 3.1.0: the same for a benefit on a NAV

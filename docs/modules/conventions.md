@@ -12,7 +12,8 @@ F2 (the convention's page, "Informations"), F3 (the "Cartes" tab) and F4 (import
 front" below. Step 1 is complete. Step 2 (the promotion reserved to a convention): part B1 built (the column
 `promotion.convention_id`, the save rules, the form's choices, the head office guards: "Promotions reserved to a
 convention" below and `docs/modules/promotion.md`, "Réservée à"), part F1 built (the promotion form's field, the
-list's badge and filter, the convention's Promotions tab); the engine (B2) and the sale check (B3) to come.
+list's badge and filter, the convention's Promotions tab), part B2 built (the engine's two runs with the card of a
+price call); the sale check (B3) to come.
 The later steps (the till, the returns, the statement, the head office's ownership): the roadmap.
 
 All the calls in one place:
@@ -412,6 +413,20 @@ The rules are in `docs/modules/promotion.md`, "Réservée à"; what touches this
 - A suspended, upcoming or expired convention keeps its promotions and may be chosen for the promotion it already
   has; the choice list offers only the conventions in force or to come.
 - `ConventionRepository` gains `countPromotions`, `findChoosable` and `findCodes`.
+
+### The engine (step 2, part B2)
+
+The till's price calls take the ticket's convention card (`conventionCardNumber`); the two runs, the kept lines, the
+merge and the answers: `docs/modules/promotion.md`, "The engine: two runs". What touches this module:
+
+- `ConventionResolver` (store, `store.service`): a card number → the convention, or a refusal: `CARD_UNKNOWN`,
+  `CARD_BLOCKED`, `CONVENTION_SUSPENDED`, `CONVENTION_NOT_STARTED`, `CONVENTION_EXPIRED` (the state of today, as the
+  list). The module off: nothing, no query. A blocked card or a convention not in force gives the public prices only.
+- `ConventionCardRepository.findWithConventionByCardNumber`: the card and its convention in one query.
+- The answers carry `convention {cardNumber, id, code, name}` or `conventionRefusal {code, cardNumber, conventionCode,
+  conventionName, startDate | endDate}`; the till shows them from step 3 (it sends no card yet).
+- The engine never reads a convention's limits (uses per day / month, amount per month) yet: the sale check (B3) and
+  later steps.
 
 ### The front (step 2, part F1)
 

@@ -486,8 +486,55 @@ A promotion may be reserved to one convention (`docs/modules/conventions.md`, `d
 members of that convention get it. Without a convention (null) it is for everybody, as before. Built so far: part B1,
 the column, the save rules, the form's choices and the head office guards; part F1, the field of the Promotions page,
 its badge and filter, the convention page's Promotions tab (`docs/modules/conventions.md`, "The front (step 2, part
-F1)"; the list's `?convention=` below). **The engine does not read it yet** (part
-B2): until then a reserved promotion is applied at the till like any other, and the sale check comes with part B3.
+F1)"; the list's `?convention=` below); part B2, the engine ("The engine: two runs" below). The sale check (the saved
+ticket keeps a reserved price only with a valid card) comes with part B3; the till sends no card yet (step 3).
+
+**The engine: two runs** (B2, `PromotionCalculationService`, `ConventionResolver`; store). A ticket without a card gets
+exactly the answers of before (`PromotionEngineGoldenTest`: 71 answers recorded before the change, compared as JSON).
+
+- **The card** (`conventionCardNumber` on `POST /price-calculate` and `POST /price-calculate/cart`, trimmed and
+  upper-cased): `ConventionResolver.resolveCard` turns it into a convention or a refusal; the engine depends only on
+  that (step 3 adds a convention picked and a member's number for the `NO_CARD` conventions through the same
+  service). Module off (`convention.enabled`): the card is ignored, no query, the answer of before. Module on: one
+  query (the card and its convention, on `uk_convention_card_number`), no cache. Refusals (never an error, never a
+  failed price call; the ticket priced with run 1 only, `conventionRefusal` in the answer): `CARD_UNKNOWN`,
+  `CARD_BLOCKED`, `CONVENTION_SUSPENDED`, `CONVENTION_NOT_STARTED` (its `startDate`), `CONVENTION_EXPIRED` (its
+  `endDate`); "in force" is the rule of the Conventions list (`Convention.stateOn`, the server's date).
+- **Run 1**, for every ticket: the promotions with no convention, exactly as before (the pool beside the code filter in
+  `findBestItemPromotion`, `resolveCart`, `selectBestFromList`, the CART choice). A reserved promotion never reaches a
+  ticket without a valid card. The cross-product pass ("buy A, get B") is public only.
+- **Run 2**, only with a resolved convention that has an active reserved promotion today
+  (`PromotionRepository.countActiveReservedTo`, on `ix_promotion_convention`; none: no run 2): the promotions of that
+  convention only, never a free-piece or a cross-product one. Each keeps all its conditions: active, dates, days,
+  hours, quantity, its promo code (the card AND the code). Run 2 reads the same promotion lists as run 1 (one read
+  cache per request): no other query.
+- **Lines kept on run 1** whatever run 2 says, and left out of run 2's cart (their pieces not counted in a reserved
+  "from N pieces"): a line a public free promotion takes (the group line given 0 free included), a line a public
+  cross-product benefit reaches (free pieces or entitled units given to it). One line, one discount: the till applies
+  a cross-product discount only to a line without its own discount, and keeps the larger free count, never the sum.
+- **The merge, per line**, in money on the line (`LineDiscounts.money`, the formula of the sale save and of the till: a
+  percentage of the line's gross including VAT, else the fixed amount for the line at most the gross): run 2's
+  reserved promotion wins only when strictly bigger, to the millime; a tie keeps the public price. Inside each run
+  nothing changes (a promotion against the ERP sales discount as before; the clearance price is the starting price of
+  both). Run 1's free hint (`freeQuantityAvailable`, `freePromotionId`) is kept on a run-2 answer. `acrossLines`
+  compares the merged answers.
+- **The ticket discount** (CART): the best public one against the best reserved one, in money on the cart total; a tie
+  keeps the public one.
+- **The answers** (every new field only when set: a call without a card answers the JSON of before, byte for byte):
+  per line `conventionId`, `conventionCode` when the line's price comes from run 2; at the top `convention`
+  `{cardNumber, id, code, name}` when resolved, else `conventionRefusal` `{code, cardNumber, conventionCode,
+  conventionName, startDate | endDate}`; on the cart answer `conventionId`, `conventionCode` when the reserved ticket
+  discount wins. A cart pass's `lineResults` carry only the per-line fields.
+- **Promo codes**: `GET /price-calculate/promo-code/{code}?conventionCardNumber=`. A reserved promotion's code is valid
+  only with a card of its convention (the answer of before plus `conventionId`, `conventionCode`); otherwise `{valid:
+  false, reason: RESERVED_TO_CONVENTION, conventionId, conventionCode}`, the shape of every refusal of before. A public
+  code: as before.
+
+Tests: `PromotionEngineGoldenTest`, `PromotionConventionRunsTest` (each refusal, each run alone, public bigger, reserved
+bigger, a tie, a percentage against a fixed amount, the ERP discount and the clearance price, the ticket discount both
+ways, the free group and its 0-free line, a cross-product benefit, the kept lines not counted, two families, two
+conventions, a reserved code, days and hours, the card's case and spaces, the module off, no active reserved promotion,
+the golden set with reserved promotions in the data and with a refused card, a 20-line cart).
 
 **Column**: `promotion.convention_id` (`bigint`, nullable; entity `Promotion.conventionId`, a plain `Long`, no
 relation), its index `ix_promotion_convention` and its foreign key `fk_promotion_convention` to `convention`

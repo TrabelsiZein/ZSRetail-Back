@@ -31,8 +31,8 @@ import com.fasterxml.jackson.databind.SerializationFeature;
  * 3.6.0, conventions step 2, part B2: the engine's answers to a ticket without a convention are EXACTLY those of
  * before. The answers of a fixed set of promotions and carts (item, family and all-items scopes, priorities, an ERP
  * discount, a clearance price, a free group, two cross-products, cart promotions, promo codes) were recorded with the
- * engine of before the change (promotion-engine-golden.json, written with -Dgolden.write=true at commit fbf90746's
- * engine) and are compared as JSON, every field (the nulls too: a field added to the answers must stay out of them
+ * engine of before the change (promotion-engine-golden.json, written with -Dgolden.write=true and committed alone,
+ * d97c3e12, before the engine changed) and are compared as JSON, every field (the nulls too: a field added to the answers must stay out of them
  * without a convention). The convention variants (module off, module on without a card) are in
  * PromotionConventionRunsTest.goldenUnchanged.
  */

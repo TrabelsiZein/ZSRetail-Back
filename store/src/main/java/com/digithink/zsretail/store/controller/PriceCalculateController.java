@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
@@ -59,7 +60,8 @@ public class PriceCalculateController {
 					request.getQuantity(),
 					request.getCustomerId(),
 					request.getAppliedCodes(),
-					request.getCartLines());
+					request.getCartLines(),
+					request.getConventionCardNumber());
 
 			return ResponseEntity.ok(response);
 
@@ -90,7 +92,8 @@ public class PriceCalculateController {
 					request.getCartTotal(),
 					request.getCartItems(),
 					request.getAppliedCodes(),
-					request.getCustomerId());
+					request.getCustomerId(),
+					request.getConventionCardNumber());
 
 			return ResponseEntity.ok(response);
 
@@ -113,10 +116,12 @@ public class PriceCalculateController {
 	 *   { valid: false, reason: "NOT_FOUND" | "INACTIVE" | "EXPIRED" | "NOT_A_PROMO_CODE" | ... }
 	 */
 	@GetMapping("/promo-code/{code}")
-	public ResponseEntity<?> validatePromoCode(@PathVariable String code) {
+	public ResponseEntity<?> validatePromoCode(@PathVariable String code,
+			@RequestParam(required = false) String conventionCardNumber) {
 		try {
 			log.info("PriceCalculateController::validatePromoCode: code={}", code);
-			Map<String, Object> result = promotionCalculationService.validatePromoCode(code);
+			// 3.6.0, B2: a reserved promotion's code is valid only with a card of its convention (RESERVED_TO_CONVENTION)
+			Map<String, Object> result = promotionCalculationService.validatePromoCode(code, conventionCardNumber);
 			return ResponseEntity.ok(result);
 		} catch (Exception e) {
 			log.error("PriceCalculateController::validatePromoCode:error: {}", e.getMessage(), e);
