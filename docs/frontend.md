@@ -250,3 +250,8 @@
   `conventionFieldShown` (module on, conventions made here, not a head office); whatever it shows, `buildPayload`
   sends `conventionId` (`conventionIdToSend`): the API takes the whole promotion, so a field left out would make a
   reserved promotion public. A coded refusal of the page shows `data.error` (its sentence), not the answer object.
+- **3.6.0, promotions "Dupliquer"** (`modules/promotion.md`, "Dupliquer"): the promotion form's empty state and its load
+  from a promotion live in `libs/promotion-form.js` (`emptyPromotionForm`, `promotionFormOf`, `searchTextsOf`), used by
+  the edit and by the duplicate (`duplicatePromotion` → `duplicateFormOf`). A new field of the form goes into
+  `emptyPromotionForm` and `promotionFormOf`; `tools/promotions-check.mjs` fails otherwise, and fails if the duplicate
+  drops it.

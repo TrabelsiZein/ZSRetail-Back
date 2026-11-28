@@ -452,6 +452,34 @@ The page is read-only when `ownership.PROMOTIONS` from `GET /config` is `HEAD_OF
 
 **Back end hardened (3.1.0, 2026-10-22)**: the group no longer depends on what the caller sends nor on `Item` equality (made by id since, step 3 of the promotions for variants, see **Every variant of a NAV item**). `Promotion.groupItems` is read by `GroupItemsDeserializer` (`core.utils`): one entry per distinct id, an element `{ id, ... }` or a bare id, an element without an id refused (400). `PromotionService.save` (`loadGroupItems`, before `normalise`) loads those ids with `ItemRepository.findAllById` and refuses an unknown id ("Unknown item id(s) in the group: [..]"), so `POST /promotion`, `PUT /promotion/{id}` and the head office create (`PromotionWithTargetsDTO`) all give the same group for `{ id }`, `{ id, itemCode }` or full items. The store's copy from the head office is unchanged (group items by code, loaded by `PromotionDownHandler`). Test: `PromotionGroupItemsTest`.
 
+### Dupliquer (3.6.0)
+
+A "Dupliquer" button (copy icon) among each row's actions on the Promotions page, beside Modifier. It opens the
+promotion form as a **new** promotion filled from the original: the title "Ajouter une Promotion", the "Créer" button,
+the checks of a new one, no field locked (the "used in a sale" lock is the original's). Nothing is saved before
+"Créer"; Cancel leaves nothing; the original is never written (its row is only read). Front only: the list's row holds
+every field the form needs (no new call).
+
+- **Copied**: every field of the form (the kind, the value, every target: item or "all variants", family, sub-family,
+  category, section, the group's items and NAV item numbers, the benefit item; the quantities and amounts; the days and
+  hours; the dates; the priority; the description; "requires a code"), and at a head office the original's stores
+  (changeable before "Créer").
+- **Not copied**: the id; the code (unique, the promo code typed at the till: empty and required again, its generate
+  button as for a new promotion); what records use in sales (counted from the sales, never a field of the form). The
+  name is the original's + " (copie)" / " (copy)" / " (نسخة)", the original cut so that the whole fits the column's 255.
+  The copy starts **inactive**.
+- **"Réservée à"**: kept only when the field is shown and the original's convention is among the choices
+  (`GET /promotion/convention-choices`: in force or to come). A suspended or expired convention: the copy is "Tout le
+  monde", one line says why. Module off: the field is hidden and the copy is for everybody, said in the same way (the
+  server never stores a convention on a new promotion while the module is off; the copy starts inactive, so it gives
+  nothing until someone activates it).
+- **Where**: wherever promotions are written (a store, a head office); not on a store whose promotions are its head
+  office's (read only: no button). The rights and the event log are those of a creation (`PROMOTION_SAVED`).
+- **How**: the edit and the duplicate load the form through one function (`libs/promotion-form.js` `promotionFormOf`;
+  `duplicateFormOf` changes only `DUPLICATE_RESET`: id, code, name, active, and the reservation as above).
+  `tools/promotions-check.mjs` fails when the form's load misses a field of the form, or when the duplicate drops or
+  changes another field.
+
 ### Réservée à (3.6.0, conventions step 2)
 
 A promotion may be reserved to one convention (`docs/modules/conventions.md`, `docs/roadmap/conventions.md`): only the
