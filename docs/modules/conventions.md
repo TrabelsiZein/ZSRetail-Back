@@ -541,3 +541,15 @@ merge and the answers: `docs/modules/promotion.md`, "The engine: two runs". What
   form kept `convention_id` 1 (the database) and the form sends it (`buildPayload`). Module on again: the badges back.
   Left on `pos_store_b`: `CONV-MS-PEINT` (family PEINTURE, 10 %) and `CONV-MS-SANIT` (family SANITAIRE, 15 %), both
   inactive, reserved to `MIN-SANTE`; `CONV-BT-TEST` deleted.
+- Step 2, B2, 2026-11-28 (store B on 22b2418d, the price calls of the logged-in front). The data set, left active: two
+  PEINTURE items inserted in the database (store B's items come from its head office: the item API answers 409),
+  `B2-PEINT-01` (id 3188, 50.000 HT) and `B2-PEINT-02` (id 3189, 20.000 HT); `B2-PUB-PEINT5` (public, 5 % on
+  B2-PEINT-01), `CONV-MS-PEINT` and `CONV-MS-SANIT` activated, `B2-PUB-QUINC21` (public, buy 2 get 1 free on
+  `3801711010002`), `B2-PUB-TICKET5` (public ticket 5 %), `B2-MS-TICKET8` (ticket 8 %, MIN-SANTE). Cards: `MIN-SANTE-00001`
+  (active), `MIN-SANTE-00003` (blocked); `ESSAI-AVENIR` created (cards, starts 2026-12-15) with `ESSAI-AVENIR-00001`;
+  `PT-000001` on `POSTE` (its end moved to 2026-12-31 for the generation, then back to 2026-11-27). One cart (B2-PEINT-01
+  x1, B2-PEINT-02 x2, `3801716010001` x1, `3801711010002` x3): no card: public 5 % on B2-PEINT-01, the free piece, ticket
+  5 %, no new field; `MIN-SANTE-00001` (and " min-sante-00001 "): 10 % on both PEINTURE lines, 15 % on SANITAIRE, the
+  free line kept public (1 free), ticket 8 % MIN-SANTE (56 against 35); blocked, unknown, `ESSAI-AVENIR-00001`
+  (`CONVENTION_NOT_STARTED`, 2026-12-15), `PT-000001` (`CONVENTION_EXPIRED`, 2026-11-27): the no-card answer and the
+  refusal. A 20-line cart, 20 runs each (browser to store B): median 91.0 ms without a card, 95.9 ms with it.
