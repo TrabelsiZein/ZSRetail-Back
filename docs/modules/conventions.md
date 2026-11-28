@@ -541,6 +541,36 @@ The decisions and the parts (C1-C7, L1-L5): `docs/roadmap/conventions.md`, "Step
   (above). A guard at the enrolment was weighed and left out: nobody types a loyalty number, so a refusal there would
   block the enrolment at that number for good.
 
+### The till's card door (part C2, front)
+
+`ZSRetail-Front`: `src/libs/convention-card.js` (pure rules, `tools/conventions-check.mjs`), `src/views/pos/ItemSelection.vue`,
+the pos store's `conventionCard`. No pricing yet (C3): the card is shown and kept, never sent.
+
+- **One button** on the items screen (`cardDoor`): loyalty alone, "Fidélité" exactly as before; the conventions alone,
+  "Convention"; both, "Carte client"; neither, none. "The conventions" = `appConfig/conventionShown` (the module on and
+  the store owning its promotions: a store whose promotions are the head office's has no reserved promotion until step
+  6, a card would give nothing there).
+- **The window** (the loyalty window, `#loyalty-modal`):
+  - the conventions alone: one card field; Enter (a scanner sends it) or "Valider" asks `GET /conventions/till-card`.
+    Accepted: the card kept, the window closes, a toast. Refused: the window stays open with the sentence of the code
+    (`pos.convention.refusals.<code>`, fr / en / ar), the ticket unchanged. The call failing: `pos.convention.checkFailed`;
+  - both: today's loyalty window and its one field (typing = the loyalty search as before; the create form stays).
+    Enter = the convention card first; `CARD_UNKNOWN` goes on to the loyalty search at once; another refusal shows its
+    sentence under the field;
+  - loyalty alone: untouched (Enter does nothing, as before).
+  - The ticket's card shown at the top of the window with its "x".
+- **A loyalty member and a card on one ticket**: setting one never removes the other.
+- **The pos store** (`src/store/pos/index.js`): `conventionCard` `{cardId, cardNumber, maskedNumber, conventionId,
+  conventionCode, conventionName}` beside `appliedCodes`, cleared by `CLEAR_APPLIED_CODES` (a sale, a held ticket saved
+  from Payment, the cart emptied, a split paid); `setConventionCard`, `clearConventionCard`. Also cleared when a held
+  ticket is taken back (`retrievePendingTicket`) and when a table is opened (`TableSelection.vue`): never another
+  ticket's card (C4 puts the held ticket's own back).
+- **The badge row** (`.cart-card-row`, under `.cart-summary-header`), only with the conventions on and a loyalty member
+  or a card: the loyalty pill (moved from the header there; without the conventions it stays in the header as
+  before) and the card's pill: the convention's name cut by an ellipsis, the masked number, the "x" outside the
+  ellipsis (`flex-shrink: 0`), the full name and number in its tooltip. Each pill at most 60 % of the row. The "x"
+  removes the card from the store (C3 prices again).
+
 ## Tests
 
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
