@@ -589,3 +589,20 @@ paid or saved again sends it again (it is stored on the held ticket for the till
   free line kept public (1 free), ticket 8 % MIN-SANTE (56 against 35); blocked, unknown, `ESSAI-AVENIR-00001`
   (`CONVENTION_NOT_STARTED`, 2026-12-15), `PT-000001` (`CONVENTION_EXPIRED`, 2026-11-27): the no-card answer and the
   refusal. A 20-line cart, 20 runs each (browser to store B): median 91.0 ms without a card, 95.9 ms with it.
+- Step 2, B3, 2026-11-28 (store B on 0c7c55af, the 3.6.0 script run again on `pos_store_b` and `pos_headoffice`: the
+  three columns, no index). The data set's promotions copied with "Dupliquer" (`B3-DUP-MS-PEINT`, `B3-DUP-MS-TICKET8`,
+  `B3-DUP-PUB-PEINT5`, active) and only the copies sold: the originals have no use (0). A session opened for admin.
+  Real sales refused with each code: no card on a reserved line and on a reserved ticket discount
+  (`CONVENTION_SALE_CARD_REQUIRED`), `MIN-SANTE-00003` (`_CARD_BLOCKED`), `NOPE-99999` (`_CARD_UNKNOWN`),
+  `ESSAI-AVENIR-00001` (`_NOT_IN_FORCE`, UPCOMING), `PT-000001` (`_NOT_IN_FORCE`, EXPIRED), `ESSAI-IMPORT-I001` on a
+  MIN-SANTE line (`_WRONG_CONVENTION`); nothing written. Saved: " min-sante-00001 " with the reserved line and ticket
+  discount (the ticket keeps convention 1 and the card, the line convention 1), a valid card with nothing reserved. A
+  held ticket: held, updated and paid without the card refused, with it accepted; its split payment, the public line,
+  then the reserved one (its line keeps convention 1, the parts the card). After the sales the copy's reservation is
+  locked (409 `[conventionId]`). Throwaway `B3-TMP-CODE` (reserved, code): the code alone and with another
+  convention's card `RESERVED_TO_CONVENTION`, with the MIN-SANTE card valid, priced at 25 % only with the card and the
+  code. Throwaway `B3-TMP-QUINC` (reserved 30 % on QUINC): `3801711010002` x3 keeps the public free piece with the card,
+  the other QUINC line takes 30 %; one piece of `3801711010002` alone takes 30 %. Both throwaways deleted. The sale save
+  (20 lines, 20 runs, median, browser to store B): before B3 162.8 ms without a card (183.9 with the card field, which
+  the WAR of before ignored), after 165.8 ms without a card, 155.4 ms with a card and two reserved lines, 158.8 ms with a
+  card and nothing reserved; in memory (500 sales) 729 ms without, 1,084 ms with.

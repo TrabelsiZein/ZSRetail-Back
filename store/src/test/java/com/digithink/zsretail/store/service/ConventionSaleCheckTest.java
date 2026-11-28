@@ -268,6 +268,44 @@ class ConventionSaleCheckTest {
 		assertEquals(1L, f.linesOf(reservedPart).get(0).getConventionId());
 	}
 
+	// ─── Speed ──────────────────────────────────────────────────────
+
+	@Test
+	@DisplayName("Speed: a 20-line sale saved, without a card against with a card and two reserved lines (in memory; store B's in the report)")
+	void speed() throws Exception {
+		Item[] items = new Item[20];
+		for (int i = 0; i < 20; i++) {
+			items[i] = f.item("S" + i, 10 + i);
+		}
+		java.util.function.Function<Boolean, ProcessSaleRequestDTO> sale = card -> {
+			ProcessSaleRequestDTO.SaleLineDTO[] lines = new ProcessSaleRequestDTO.SaleLineDTO[20];
+			for (int i = 0; i < 20; i++) {
+				lines[i] = card && i < 2 ? promoted(items[i], "1", 71, 10) : line(items[i], String.valueOf(1 + i % 2));
+			}
+			ProcessSaleRequestDTO r = f.request(lines);
+			if (card) {
+				r.setConventionCardNumber("MS-0001");
+			}
+			return r;
+		};
+		for (int i = 0; i < 200; i++) { // warm up
+			f.sales.processCompleteSale(sale.apply(false), f.cashier);
+			f.sales.processCompleteSale(sale.apply(true), f.cashier);
+		}
+		long without = timeSales(sale, false);
+		long with = timeSales(sale, true);
+		System.out.printf("B3 speed (in memory, 500 sales of 20 lines): without a card %d ms, with a card %d ms%n", without, with);
+		assertEquals(1L, f.sales.processCompleteSale(sale.apply(true), f.cashier).getConventionId());
+	}
+
+	private long timeSales(java.util.function.Function<Boolean, ProcessSaleRequestDTO> sale, boolean card) throws Exception {
+		long start = System.nanoTime();
+		for (int i = 0; i < 500; i++) {
+			f.sales.processCompleteSale(sale.apply(card), f.cashier);
+		}
+		return (System.nanoTime() - start) / 1_000_000;
+	}
+
 	// ─── Helpers ────────────────────────────────────────────────────
 
 	private SalesHeader assertSaved(ProcessSaleRequestDTO r) {
