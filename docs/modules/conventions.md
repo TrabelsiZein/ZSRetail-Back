@@ -7,8 +7,9 @@ steps: `docs/roadmap/conventions.md`. This file says what is built.
 
 Built: the whole back end of step 1, parts B1 (the switch), B2 (the tables), B3 (the conventions' API, rights and
 events), B4 (the cards: list, generation, one by hand, block / unblock, the holder), B5 (Excel: the template, the
-import, the export for the card printer); the front's part F1 (the switch, the menus, the Roles pages, the list: "The
-front" below). To come in step 1: F2 to F4 (the convention's page, the cards, import and export). The later steps (the promotion
+import, the export for the card printer); the front's parts F1 (the switch, the menus, the Roles pages, the list) and
+F2 (the convention's page, "Informations"): "The front" below. To come in step 1: F3 and F4 (the cards, import and
+export). The later steps (the promotion
 reserved to a convention, the till, the returns, the statement, the head office's ownership): the roadmap.
 
 All the calls in one place:
@@ -308,7 +309,7 @@ The French names are the screen's (`ConventionEvents.describe`); the Journal's n
 holder's phone is never in an event** (decision 15): its change is written "Téléphone : modifié", without the value.
 `CONVENTION_CARD_ADDED` is in the roadmap (a lost card replaced is worth its line) though not in the B4 brief.
 
-## The front (`ZSRetail-Front`, part F1)
+## The front (`ZSRetail-Front`, parts F1 and F2)
 
 - **The switch.** `GET /config` `conventionEnabled` into the app-config store (false when absent or when the call
   fails). Two getters: `appConfig/conventionEnabled` (the module on, a store or a head office) and
@@ -320,7 +321,9 @@ holder's phone is never in an event** (decision 15): its change is written "Tél
   (`/headoffice/conventions`, `twinOf`, `meta.conventions`, guard `byConvention`) at the head office, the same
   component `views/admin/conventions/ConventionsList.vue`; both with the store's keys (`resource: 'admin-conventions'`,
   the API's). Elsewhere (`CONVENTION_ROUTES`, `navigation/store-mode-routes.js`) the route goes home and the search bar
-  hides it. The menu entry "Conventions" is in Catalogue, just after Promotions, on both. `F2` adds `/new` and `/:id`.
+  hides it. The menu entry "Conventions" is in Catalogue, just after Promotions, on both. F2: `admin-convention-new`
+  (`/admin/conventions/new`) and `admin-convention` (`/admin/conventions/:id`), their head office twins
+  (`/headoffice/conventions/new`, `/:id`), the same guard and keys, `ConventionPage.vue`; no menu entry.
 - **The Roles pages.** The two rights under "Conventions" (store: `CONVENTION_PERMISSIONS`, its own group; head office:
   the Catalogue group, from the route's `writePermission`), named "Conventions (consulter)" and "Conventions (créer,
   modifier, gérer les cartes)" (fr / en / ar). `AdminLabels` (the event log's names of the rights) is written from the
@@ -330,12 +333,29 @@ holder's phone is never in an event** (decision 15): its change is written "Tél
   `libs/right-labels.js`, as `COMM_FORBIDDEN`). Columns: code, name, organisation, start, end ("Sans fin"), the state as a
   badge (the row's `state`, never worked out in the browser), recognition, active and blocked cards ("—" with
   `NO_CARD`). Above the table, always in view: the state filter (En vigueur by default, Suspendues, Expirées, À venir,
-  Toutes) and the search (code, name, organisation, after 400 ms); 10 rows a page (the server's limit 100). The empty
-  state says why (no convention, none in this state, none for the search) and offers every convention. No
-  "Nouvelle convention" and no link on the rows until F2.
+  Toutes) and the search (code, name, organisation, after 400 ms), on one row (the search below on a narrow screen);
+  10 rows a page (the server's limit 100). The empty state says why (no convention, none in this state, none for the
+  search) and offers every convention. F2: "Nouvelle convention" in the banner (write right), a row opens its page,
+  the card counts grouped by thousands (5 000; 5,000 in English).
+- **The convention's page (F2).** `ConventionPage.vue`, a full page. The banner (`AdminPageHeader`): the name, the
+  code and the organisation, the state of today as a badge, "Retour à la liste" as its button; with the write right
+  Suspendre / Réactiver (each confirmed in the app's dialog), Supprimer (only with no card; the server's
+  `CONVENTION_HAS_CARDS` shown if it refuses) and Enregistrer (Créer la convention on `/new`). The tabs from one list
+  (`libs/convention-form.js` `TABS`), the tab in the address (`?tab=info`): "Informations" only (F3 adds "Cartes",
+  hidden with `NO_CARD`). `ConventionInfoTab.vue`, four sections in two columns: identity (the code required at the
+  creation, then fixed), period and status (the end empty = "Sans fin"; the stored status "Active" / "Suspendue"
+  beside the state), recognition (with cards / no card; the prefix, empty = the code, and the digits 4 to 9 with an
+  example, MIN-SANTE-00001; disabled with one sentence once `cardSettingsFixed`), the limits (empty = no limit, said;
+  counted per card; the amount in TND, 3 decimals). The page checks the obvious (`formErrors`: the server's rules)
+  once a field is left or a save tried; the server stays the judge: a refusal that names a field shows beside it
+  (`fieldOfRefusal`), the others above the form. The consult right alone: the same page read only with a notice, no
+  button (`/new` goes back to the list). Unsaved changes: leaving the page (a link, the back button, Actualiser) asks
+  first in the app's dialog; closing or reloading the browser tab gets the browser's own question.
 - **Checks.** `tools/store-menu-check.mjs` (the page only with `conventionShown` and its right, after Promotions, the
-  search bar), `tools/headoffice-menu-check.mjs` (the twin, its keys the API's, its guard, the menu's rule, its place),
-  `tools/admin-labels-check.mjs`.
+  search bar; F2 the new routes guarded, in no menu), `tools/headoffice-menu-check.mjs` (the twins, their keys the
+  API's, their guard, the menu's rule, its place; `/new` before `/:id`), `tools/admin-labels-check.mjs`,
+  `tools/conventions-check.mjs` (F2: the form's checks, what is sent, the unsaved question, the example, the field of a
+  refusal, the tabs, the routes, the counts; the labels in fr / en / ar and every refusal code of the convention).
 
 ## Tests
 

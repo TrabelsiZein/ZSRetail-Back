@@ -231,7 +231,14 @@ in `libs/conventions.js` from F1 (the list); no "Nouvelle convention" button and
 - fr / en / ar; `store-menu-check`, `headoffice-menu-check`, `admin-labels-check` (the two rights on the Roles pages,
   then `--write`: `AdminLabels.java` gets their names, a back end commit with F1).
 
-### F2 — the convention page and "Informations"
+### F2 — the convention page and "Informations" (done 2026-11-28)
+
+Built as below; what it does is in `docs/modules/conventions.md`, "The front". Where it differs from this plan: the
+tabs' list holds only "Informations" (no tab listed and not shown: F3 adds "Cartes", hidden with `NO_CARD`, one
+entry); the banner also carries the state badge (a new `AdminPageHeader` slot, `title-badges`) and the save button;
+the form's rules in `libs/convention-form.js` (no import, `tools/conventions-check.mjs` runs them); a consult right
+alone opens the same page read only, and `/new` sends it back to the list. With F2, Zein: the list's state filter and
+search on one row, and the browser's typed-values list off on every list page's searches (`AdminListPage`).
 
 - `ConventionPage.vue`, a full page (`/admin/conventions/:id` and `/new`), never a popup. The `AdminPageHeader` banner
   carries the back button and Suspendre / Réactiver / Supprimer; no back link between the banner and the first card.
