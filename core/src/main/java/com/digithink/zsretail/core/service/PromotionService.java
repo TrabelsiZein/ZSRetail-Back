@@ -427,6 +427,14 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	 * the inactive ones, null = all.
 	 */
 	public Page<Promotion> findAllPaginated(int page, int size, String searchTerm, Boolean active) {
+		return findAllPaginated(page, size, searchTerm, active, null);
+	}
+
+	/**
+	 * 3.6.0, conventions step 2, part F1: also by "Réservée à" (byConvention), null or blank for every promotion. The
+	 * caller passes it only while the module is on (PromotionAPI).
+	 */
+	public Page<Promotion> findAllPaginated(int page, int size, String searchTerm, Boolean active, String convention) {
 		Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "priority").and(Sort.by(Sort.Direction.DESC, "createdAt")));
 
 		Specification<Promotion> spec = StringUtils.hasText(searchTerm) ? buildSearchSpecification(searchTerm) : null;
@@ -436,7 +444,32 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 					: cb.isFalse(root.get("active"));
 			spec = spec == null ? byActive : spec.and(byActive);
 		}
+		if (StringUtils.hasText(convention)) {
+			Specification<Promotion> reserved = byConvention(convention);
+			spec = spec == null ? reserved : spec.and(reserved);
+		}
 		return spec == null ? promotionRepository.findAll(pageable) : promotionRepository.findAll(spec, pageable);
+	}
+
+	/**
+	 * 3.6.0: "public" (for everybody: no convention), "reserved" (to any convention) or a convention's id (its
+	 * promotions: the convention page's Promotions tab). Another value: CONVENTION_PROMOTION_FILTER (400).
+	 */
+	static Specification<Promotion> byConvention(String convention) {
+		String value = convention.trim();
+		if ("public".equalsIgnoreCase(value)) {
+			return (root, query, cb) -> cb.isNull(root.get("conventionId"));
+		}
+		if ("reserved".equalsIgnoreCase(value)) {
+			return (root, query, cb) -> cb.isNotNull(root.get("conventionId"));
+		}
+		if (value.matches("\\d{1,18}")) {
+			long id = Long.parseLong(value);
+			return (root, query, cb) -> cb.equal(root.get("conventionId"), id);
+		}
+		throw com.digithink.zsretail.core.convention.ConventionException.refused("CONVENTION_PROMOTION_FILTER",
+				"Unknown filter of the promotions by convention '" + value + "': public, reserved or a convention's id.",
+				"value", value);
 	}
 
 	/**

@@ -11,7 +11,8 @@ import, the export for the card printer); the front's parts F1 (the switch, the 
 F2 (the convention's page, "Informations"), F3 (the "Cartes" tab) and F4 (import, export, the Journal's names): "The
 front" below. Step 1 is complete. Step 2 (the promotion reserved to a convention): part B1 built (the column
 `promotion.convention_id`, the save rules, the form's choices, the head office guards: "Promotions reserved to a
-convention" below and `docs/modules/promotion.md`, "Réservée à"); the engine (B2) and the sale check (B3) to come.
+convention" below and `docs/modules/promotion.md`, "Réservée à"), part F1 built (the promotion form's field, the
+list's badge and filter, the convention's Promotions tab); the engine (B2) and the sale check (B3) to come.
 The later steps (the till, the returns, the statement, the head office's ownership): the roadmap.
 
 All the calls in one place:
@@ -26,6 +27,7 @@ All the calls in one place:
 | `GET /conventions/cards/template?lang=fr\|en` | read | B5 |
 | `POST /conventions/{id}/cards/import` (multipart `file`) | write | B5 |
 | `POST /conventions/{id}/cards/export {status, onlyNeverExported}` | write | B5 |
+| `GET /promotion/convention-choices?promotionId=`, `GET /promotion/paginated?convention=public\|reserved\|<id>` | the promotion API's | step 2, B1 / F1 |
 
 Five beans, only with `convention.enabled=true`: `ConventionAPI`, `ConventionService`, `ConventionCards`,
 `ConventionCardImport`, `ConventionEvents` (`ConventionCardExcel` reads and writes the files: no bean).
@@ -411,6 +413,44 @@ The rules are in `docs/modules/promotion.md`, "Réservée à"; what touches this
   has; the choice list offers only the conventions in force or to come.
 - `ConventionRepository` gains `countPromotions`, `findChoosable` and `findCodes`.
 
+### The front (step 2, part F1)
+
+- **The promotion form** (`views/admin/PromotionsManagement.vue`, its rules in `libs/promotion-convention.js`):
+  "Réservée à" just under the kind picker, at the top of the form: "Tout le monde" (default) or "Une convention" and a
+  select from `GET /promotion/convention-choices?promotionId=` (the edited promotion's id, so that its convention is
+  listed whatever its state). Each choice reads "CODE — Name", and "(À venir)", "(Suspendue)", "(Expirée)" when not in
+  force, with a warning under the field: the promotion gives nothing while the convention is not in force. A `NO_CARD`
+  convention is listed like the others.
+- **Shown only** with `conventionShown` (the module on, the conventions made here) and not at a head office
+  (`conventionFieldShown`). Hidden or shown, the form sends back the convention it loaded (`conventionIdToSend`):
+  `PUT /promotion/{id}` takes the whole promotion, and a field left out would make a reserved promotion public. The
+  list's pause button sends the whole row back (the field with it).
+- **Kinds**: "Achetez X obtenez Y gratuit" (`FREE_QUANTITY`) and a benefit on another product ("buy A, get B") cannot
+  be reserved: "Une convention" is not offered for them, with one line saying why. A reserved promotion switched to
+  such a kind says it in red, at the top and beside the benefit fields, and the save stays off until "Tout le monde" or
+  another benefit is chosen. "Une convention" without one chosen also keeps the save off. Once the promotion is used in
+  a sale, the field is locked like the form's other locked fields.
+- **The list**: a badge with the convention's code on a reserved promotion (its title "Réservée à …") and a filter
+  "Réservation: Toutes / Publiques / Réservées" beside the status filter (`GET /promotion/paginated?convention=public |
+  reserved`). Nothing of it while the module is off (nor the filter's parameter sent).
+- **The convention's page, tab "Promotions"** (`ConventionPromotionsTab.vue`, `?tab=promotions`, after Cartes; every
+  saved convention, `NO_CARD` too; not at a head office: `TABS`): the Cartes tab's look. The figures (promotions,
+  active, inactive: a click filters), the search, the list (code, name, type, benefit, validity, active), its pages,
+  from `GET /promotion/paginated?convention=<id>`. A row opens its promotion's form on the Promotions page
+  (`/admin/promotions?promotion=<id>&convention=<id>`); "Nouvelle promotion" opens a new one already reserved to the
+  convention (`?promotion=new`), offered only for a convention in force or to come (the form's choices). Once the form
+  is closed, saved or not, the page goes back to the convention's Promotions tab. A convention not in force says that
+  its promotions give nothing until it is.
+- **Refusals**: `serverErrors.CONVENTION_PROMOTION_UNKNOWN`, `_KIND`, `_HEAD_OFFICE`, `CONVENTION_HAS_PROMOTIONS` (the
+  convention's delete: its banner shows the sentence), `CONVENTION_PROMOTION_FILTER`, in fr / en / ar. A coded refusal
+  of the promotion form shows its sentence (`data.error`), no longer the raw answer.
+- **The read call**: `GET /promotion/paginated` gains `convention=public|reserved|<convention id>`
+  (`PromotionService.byConvention`, `PromotionConventionFilterTest`). It is read only and ignored while the module is
+  off; another value answers 400 `CONVENTION_PROMOTION_FILTER` (`value`).
+- **Checks**: `tools/conventions-check.mjs`, step 2 (when the field shows, the kinds against `PromotionConventionRule`,
+  what is sent and what stops the save, the choices' text, the filter, the form's address from a convention's page, the
+  tab's kind and value, the page's payload read from its source, the labels in fr / en / ar).
+
 ## Tests
 
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
@@ -438,7 +478,7 @@ The rules are in `docs/modules/promotion.md`, "Réservée à"; what touches this
   `convention.enabled=true` (false, blank, a wrong value, no line: none).
 - `ZZDataInitializerRolesTest.conventionRightsGivenToAdmin`; `ConventionKeyTest`, `AppConfigAPITest` (B1);
   `ConventionTableTest` (B2).
-- Step 2, B1: `PromotionReservedTest`, `PromotionConventionColumnTest` (core), `HoPromotionServiceTest`
+- Step 2, B1: `PromotionReservedTest`, `PromotionConventionColumnTest`, F1 `PromotionConventionFilterTest` (core), `HoPromotionServiceTest`
   (`reservedNeverDown`, `reservedRefusedAtHeadOffice`), `PromotionDownHandlerTest.neverReserved`
   (`docs/modules/promotion.md`, "Réservée à").
 - `InstallationBeansProofTest` (network-tests): "decided 147"; the shapes "store, conventions on", "head office,
@@ -475,3 +515,14 @@ The rules are in `docs/modules/promotion.md`, "Réservée à"; what touches this
   reservation taken off. The event log: "Réservée à" at the creation, each change before → after, "MIN-SANTE → —" taken
   off. Found: the delete's event said "convention 2" (the deleted promotion not labelled), fixed in `PromotionAPI.deleteById`
   (`PromotionReservedTest.apiEvents`). The three test promotions deleted: store B has no promotion, as before.
+- Step 2, F1, 2026-11-28, on screen in French (front 8082): a promotion reserved to `MIN-SANTE` created from the form
+  (the badge in the list), reopened (still `MIN-SANTE`), changed to "Tout le monde" (no badge) and back; "Une
+  convention" without one keeps "Enregistrer" off; the second one created from `MIN-SANTE`'s Promotions tab ("Nouvelle
+  promotion" arrives set to it, back to the tab after the save, both listed; a row opens its form, Cancel comes back);
+  `BANQUE-BT` reads "(À venir)" with the warning; a reserved promotion switched to "Achetez X obtenez Y gratuit": the red
+  sentence and "Créer" off, "Tout le monde" then leaves "Une convention" not offered with its line; the filter
+  Publiques / Réservées; `BANQUE-BT`'s delete refused, its sentence in the page's banner. Module off (a restart): no
+  field, no badge, no filter, no Conventions menu, the convention page goes home; a reserved promotion saved from the
+  form kept `convention_id` 1 (the database) and the form sends it (`buildPayload`). Module on again: the badges back.
+  Left on `pos_store_b`: `CONV-MS-PEINT` (family PEINTURE, 10 %) and `CONV-MS-SANIT` (family SANITAIRE, 15 %), both
+  inactive, reserved to `MIN-SANTE`; `CONV-BT-TEST` deleted.

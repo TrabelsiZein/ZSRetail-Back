@@ -456,7 +456,9 @@ The page is read-only when `ownership.PROMOTIONS` from `GET /config` is `HEAD_OF
 
 A promotion may be reserved to one convention (`docs/modules/conventions.md`, `docs/roadmap/conventions.md`): only the
 members of that convention get it. Without a convention (null) it is for everybody, as before. Built so far: part B1,
-the column, the save rules, the form's choices and the head office guards. **The engine does not read it yet** (part
+the column, the save rules, the form's choices and the head office guards; part F1, the field of the Promotions page,
+its badge and filter, the convention page's Promotions tab (`docs/modules/conventions.md`, "The front (step 2, part
+F1)"; the list's `?convention=` below). **The engine does not read it yet** (part
 B2): until then a reserved promotion is applied at the till like any other, and the sale check comes with part B3.
 
 **Column**: `promotion.convention_id` (`bigint`, nullable; entity `Promotion.conventionId`, a plain `Long`, no
@@ -479,6 +481,10 @@ front's `serverErrors.<code>`):
 | A suspended, upcoming or expired convention | Accepted, nothing special stored (the engine and the sale check judge on the day of the sale) |
 | `convention.enabled` off | The value sent is ignored and the stored one kept (a new promotion: none). A full `PUT` from a form without the field never clears a reservation |
 | The promotion used in a sale (the usage lock) | `conventionId` is a locked field: 409 with `[conventionId]` among the violations, as the other locked fields. With the module off, the stored value passes |
+
+**The list by reservation** (F1, read only): `GET /promotion/paginated?convention=public` (for everybody), `reserved`
+(to any convention) or a convention's id (its promotions: the convention page's tab), with `search` and `active` as
+before; ignored while the module is off; another value answers 400 `CONVENTION_PROMOTION_FILTER` (`value`).
 
 **Choices of the form**: `GET /promotion/convention-choices?promotionId=` (the promotion API's rights: a logged user;
 404 while `convention.enabled` is off): the conventions that may be chosen, in force today or to come (status ACTIVE,

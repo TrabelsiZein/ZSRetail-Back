@@ -42,20 +42,29 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 	/**
 	 * Get paginated promotions with optional search.
 	 * GET /promotion/paginated?page=0&size=20&search=term&active=true|false (no active: all)
+	 * &convention=public|reserved|<convention id> (3.6.0, only while convention.enabled; none: all)
 	 */
 	@GetMapping("/paginated")
 	public ResponseEntity<?> getAllPaginated(
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size,
 			@RequestParam(required = false) String search,
-			@RequestParam(required = false) Boolean active) {
+			@RequestParam(required = false) Boolean active,
+			@RequestParam(required = false) String convention) {
 		try {
-			log.info("PromotionAPI::getAllPaginated::page={}, size={}, search={}, active={}", page, size, search, active);
-			Page<Promotion> promotions = promotionService.findAllPaginated(page, size, search, active);
-			if (promotionService.getConventionRule() != null) {
-				promotionService.getConventionRule().label(promotions.getContent()); // 3.6.0: "Réservée à" shown
+			log.info("PromotionAPI::getAllPaginated::page={}, size={}, search={}, active={}, convention={}", page, size,
+					search, active, convention);
+			// 3.6.0, conventions step 2, F1: convention=public|reserved|<id>, only while the module is on (else ignored)
+			PromotionConventionRule rule = promotionService.getConventionRule();
+			String byConvention = rule != null && rule.enabled() ? convention : null;
+			Page<Promotion> promotions = promotionService.findAllPaginated(page, size, search, active, byConvention);
+			if (rule != null) {
+				rule.label(promotions.getContent()); // 3.6.0: "Réservée à" shown
 			}
 			return ResponseEntity.ok(promotions);
+		} catch (ConventionException e) {
+			log.warn("PromotionAPI::getAllPaginated:refused: {} {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (Exception e) {
 			String detailedMessage = getDetailedMessage(e);
 			log.error("PromotionAPI::getAllPaginated:error: " + detailedMessage, e);

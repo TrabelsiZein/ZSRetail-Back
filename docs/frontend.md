@@ -242,3 +242,11 @@
   nothing sent) or picked in the calendar (the field's button). `touch`: the POS variant (the payment screen's due date:
   44 px days; the screen's `data-*`, `@focus`, `@blur`, `@click` go to the text input, so the till keypad's path is
   unchanged). `clear-label`: the clear button's words.
+- **3.6.0, conventions step 2, F1: "Réservée à" on the promotion form** (`PromotionsManagement.vue`,
+  `libs/promotion-convention.js`; the rules: `modules/conventions.md`, "The front (step 2, part F1)"). The form is a
+  modal of the Promotions page; another page opens it by address: `/admin/promotions?promotion=<id>` (that promotion)
+  or `?promotion=new`, with `&convention=<id>` (a new one reserved to it, and the page goes back to that convention's
+  Promotions tab once the form is closed; the address is cleared on arrival). The field follows
+  `conventionFieldShown` (module on, conventions made here, not a head office); whatever it shows, `buildPayload`
+  sends `conventionId` (`conventionIdToSend`): the API takes the whole promotion, so a field left out would make a
+  reserved promotion public. A coded refusal of the page shows `data.error` (its sentence), not the answer object.

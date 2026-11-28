@@ -79,6 +79,10 @@ step 1's parts).
   The head office never sends a reserved promotion down (`HoPromotionService.load` skips it: its code goes as
   removed). Event log: `PROMOTION_SAVED` has "Réservée à: <code>" only for a reserved promotion. **The engine does not
   read it yet** (part B2), nor the sale (B3).
+- Conventions, step 2, part F1 (the back end's share, read only): `GET /promotion/paginated` takes
+  `convention=public|reserved|<convention id>` (the Promotions page's "Réservation" filter, the convention page's
+  Promotions tab), with `search` and `active`; ignored while `convention.enabled` is off; another value answers 400
+  `CONVENTION_PROMOTION_FILTER` (`value`). `PromotionConventionFilterTest`.
 
 ### Fixes
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"
