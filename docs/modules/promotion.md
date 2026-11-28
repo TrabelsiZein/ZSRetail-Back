@@ -494,7 +494,7 @@ hand): it never goes down, its code goes to the stores as removed, so a store ow
 reserved promotion, nor that promotion for everybody. `PromotionCopyDTO` has no convention, and `PromotionDownHandler`
 builds each received promotion field by field: a `conventionId` in a copy is ignored.
 
-**Event log**: `PROMOTION_SAVED` gets the line "Réservée à: <code>" only for a reserved promotion (`AdminEvents.describe`);
+**Event log**: `PROMOTION_SAVED` and `PROMOTION_DELETED` get the line "Réservée à: <code>" only for a reserved promotion (`AdminEvents.describe`);
 a change of the convention shows as that line's before → after, a reservation taken off too (`AdminEvents.changes`
 lists a detail of before that the after no longer has: "Réservée à : MIN-SANTE → —").
 

@@ -354,6 +354,22 @@ class PromotionReservedTest {
 		assertEquals(404, api.conventionChoices(saved.getId()).getStatusCodeValue());
 	}
 
+	@Test
+	@DisplayName("API events: created, changed and deleted name the convention by its code (store B, 2026-11-28: the delete said \"convention 2\")")
+	void apiEvents() throws Exception {
+		PromotionAPI api = api();
+		InMemoryEventLog log = new InMemoryEventLog();
+		inject(api, PromotionAPI.class, "adminEvents", new AdminEvents(log.eventLog()));
+		Promotion saved = (Promotion) api.create(promotion(null, minSante, "")).getBody();
+		api.update(saved.getId(), promotion(saved.getId(), poste, ""));
+		assertEquals(204, api.deleteById(saved.getId()).getStatusCodeValue());
+		List<String> details = log.rows.stream().map(r -> r.getDetails()).collect(Collectors.toList());
+		assertEquals(3, details.size(), details.toString());
+		assertTrue(details.get(0).contains("Réservée à MIN-SANTE"), details.get(0));
+		assertTrue(details.get(1).contains("Réservée à : MIN-SANTE → POSTE"), details.get(1));
+		assertTrue(details.get(2).contains("supprimé") && details.get(2).contains("Réservée à POSTE"), details.get(2));
+	}
+
 	@SuppressWarnings("unchecked")
 	private static List<Map<String, Object>> choicesOf(ResponseEntity<?> answer) {
 		return (List<Map<String, Object>>) answer.getBody();
@@ -426,6 +442,9 @@ class PromotionReservedTest {
 					return Optional.ofNullable(table.get(args[0]));
 				case "countUsages":
 					return usages;
+				case "deleteById":
+					table.remove(args[0]);
+					return null;
 				case "save": {
 					Promotion saved = (Promotion) args[0];
 					if (saved.getId() == null) {

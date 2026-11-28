@@ -138,7 +138,7 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 						.body("This promotion has been used in " + usageCount
 								+ " sale(s) and cannot be deleted. Deactivate it instead.");
 			}
-			Promotion gone = adminEvents != null ? promotionService.findById(id).orElse(null) : null; // 3.4.0
+			Promotion gone = adminEvents != null ? promotionService.findById(id).map(this::labelled).orElse(null) : null; // 3.4.0; 3.6.0 its convention's code
 			promotionService.deleteById(id);
 			if (gone != null) adminEvents.promotionDeleted(gone); // 3.4.0, event log step 9
 			return ResponseEntity.noContent().build();

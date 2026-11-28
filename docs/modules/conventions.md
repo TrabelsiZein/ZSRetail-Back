@@ -464,3 +464,14 @@ The rules are in `docs/modules/promotion.md`, "Réservée à"; what touches this
   `CLINIQUE-TEST` exported twice with "never exported": 5,000 cards (117 KB, its six columns, one stamp), then 0 (the
   header only); `MIN-SANTE`'s active cards: 36 lines, the Arabic name intact in the file. Left in the database:
   `MIN-SANTE` 38 cards (36 exported), `CLINIQUE-TEST` 5,000 (exported), `IMPORT-TEST` and `IMPORT-TEST-2` 5,000 each.
+- Step 2, B1, 2026-11-28 (the 3.6.0 script run again on `pos_store_b` and `pos_headoffice`: the column, the index and
+  the foreign key added; a second run changed nothing). Through the API, the test promotions inactive: the choices (the
+  six conventions in force or to come, `POSTE` expired left out); a promotion reserved to `MIN-SANTE` created, changed to
+  `ESSAI-IMPORT` and back (a `conventionCode` sent ignored); 999 refused (`CONVENTION_PROMOTION_UNKNOWN`), a free-piece
+  and a buy A, get B promotion refused (`CONVENTION_PROMOTION_KIND`, `FREE_QUANTITY` / `CROSS_PRODUCT`); `MIN-SANTE`'s
+  delete refused by its cards first (`CONVENTION_HAS_CARDS`), `BANQUE-BT` (no card) with one promotion reserved to it
+  refused (`CONVENTION_HAS_PROMOTIONS`, 1); module off (a restart): a full PUT without the field and one with another
+  convention kept `MIN-SANTE`, a new promotion stored none, the choices and `/conventions` 404; module on again: the
+  reservation taken off. The event log: "Réservée à" at the creation, each change before → after, "MIN-SANTE → —" taken
+  off. Found: the delete's event said "convention 2" (the deleted promotion not labelled), fixed in `PromotionAPI.deleteById`
+  (`PromotionReservedTest.apiEvents`). The three test promotions deleted: store B has no promotion, as before.
