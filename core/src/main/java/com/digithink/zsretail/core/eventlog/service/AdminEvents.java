@@ -356,6 +356,11 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		m.put("De", p.getTimeStart() == null ? null : p.getTimeStart().toString());
 		m.put("À", p.getTimeEnd() == null ? null : p.getTimeEnd().toString());
 		m.put("Active", Boolean.FALSE.equals(p.getActive()) ? "non" : "oui");
+		// 3.6.0, conventions step 2: only for a promotion reserved to a convention (the details unchanged otherwise); its
+		// code (PromotionConventionRule.label), else its number
+		if (p.getConventionId() != null) {
+			m.put("Réservée à", p.getConventionCode() != null ? p.getConventionCode() : "convention " + p.getConventionId());
+		}
 		return m;
 	}
 
@@ -570,7 +575,10 @@ public class AdminEvents implements GeneralSetupChangeListener {
 				.details(what + " supprimé" + (before.isEmpty() ? "." : " : " + String.join(" ; ", values(before)) + ".")));
 	}
 
-	/** "Field : before → after" for each value that changed. */
+	/**
+	 * "Field : before → after" for each value that changed. 3.6.0: a detail of before that the after no longer has (a
+	 * line written only when set, as a promotion's "Réservée à") is a change to "—", after the others.
+	 */
 	public static List<String> changes(Map<String, String> before, Map<String, String> after) {
 		List<String> out = new ArrayList<>();
 		for (Map.Entry<String, String> e : after.entrySet()) {
@@ -578,6 +586,12 @@ public class AdminEvents implements GeneralSetupChangeListener {
 			String now = norm(e.getValue());
 			if (!Objects.equals(old, now)) {
 				out.add(e.getKey() + " : " + text(old) + " → " + text(now));
+			}
+		}
+		for (Map.Entry<String, String> e : before.entrySet()) {
+			String old = norm(e.getValue());
+			if (!after.containsKey(e.getKey()) && old != null) {
+				out.add(e.getKey() + " : " + text(old) + " → " + text(null));
 			}
 		}
 		return out;

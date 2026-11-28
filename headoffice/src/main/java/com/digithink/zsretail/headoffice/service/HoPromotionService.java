@@ -98,6 +98,12 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 		Map<Long, StoreTargets> targetsById = targetsOf(found.stream().map(Promotion::getId).collect(Collectors.toList()));
 		Map<String, JsonNode> copies = new LinkedHashMap<>();
 		for (Promotion promotion : found) {
+			// 3.6.0, conventions step 2 (second guard; the save refuses it at a head office): a promotion reserved to a
+			// convention never goes down before step 6, the conventions do not. Not loaded, its code goes as removed: a
+			// store never keeps it, never as a promotion for everybody (PromotionCopyDTO has no convention)
+			if (promotion.getConventionId() != null) {
+				continue;
+			}
 			if (targetsById.get(promotion.getId()).includes(store.getId())) {
 				copies.put(promotion.getCode(), COPY_MAPPER.valueToTree(PromotionCopyDTO.of(promotion)));
 			}

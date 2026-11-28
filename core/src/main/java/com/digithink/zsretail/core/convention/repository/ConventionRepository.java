@@ -29,4 +29,20 @@ public interface ConventionRepository extends _BaseRepository<Convention, Long> 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select c from Convention c where c.id = :id")
 	Optional<Convention> lockById(@Param("id") Long id);
+
+	/** Step 2, part B1: the promotions reserved to this convention (a convention with any cannot be deleted). */
+	@Query("select count(p) from Promotion p where p.conventionId = :id")
+	long countPromotions(@Param("id") Long id);
+
+	/**
+	 * Step 2, part B1, the promotion form's choices: the conventions not suspended and not over on this day (in force or
+	 * to come), by code. The state of each is worked out by Convention.stateOn, the list's rule.
+	 */
+	@Query("select c from Convention c where c.status = com.digithink.zsretail.core.convention.enumeration.ConventionStatus.ACTIVE"
+			+ " and (c.endDate is null or c.endDate >= :day) order by c.code")
+	java.util.List<Convention> findChoosable(@Param("day") java.time.LocalDate day);
+
+	/** Step 2, part B1: the codes of these conventions, [id, code] (the promotions' list and the event log). */
+	@Query("select c.id, c.code from Convention c where c.id in :ids")
+	java.util.List<Object[]> findCodes(@Param("ids") java.util.Collection<Long> ids);
 }

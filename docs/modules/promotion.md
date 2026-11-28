@@ -451,3 +451,54 @@ The page is read-only when `ownership.PROMOTIONS` from `GET /config` is `HEAD_OF
 **Item groups saved with one item (fixed 2026-10-03, found at L2 of step 3)**: the promotions page sent each group item as `{id}` only. `Promotion.groupItems` is a `Set<Item>` and `Item` uses `@EqualsAndHashCode(callSuper = false)`, which leaves out the id (it is in `_BaseEntity`): items with only an id are all equal, so the set kept one item. Every ITEM_GROUP promotion created or edited from the page before the fix holds one item (two such promotions in `pos_db_prod`, ids from 1.10.0 on). The page now sends `{id, itemCode}` (frontend `PromotionsManagement.vue`). An existing group promotion is corrected by editing it and saving its items again.
 
 **Back end hardened (3.1.0, 2026-10-22)**: the group no longer depends on what the caller sends nor on `Item` equality (made by id since, step 3 of the promotions for variants, see **Every variant of a NAV item**). `Promotion.groupItems` is read by `GroupItemsDeserializer` (`core.utils`): one entry per distinct id, an element `{ id, ... }` or a bare id, an element without an id refused (400). `PromotionService.save` (`loadGroupItems`, before `normalise`) loads those ids with `ItemRepository.findAllById` and refuses an unknown id ("Unknown item id(s) in the group: [..]"), so `POST /promotion`, `PUT /promotion/{id}` and the head office create (`PromotionWithTargetsDTO`) all give the same group for `{ id }`, `{ id, itemCode }` or full items. The store's copy from the head office is unchanged (group items by code, loaded by `PromotionDownHandler`). Test: `PromotionGroupItemsTest`.
+
+### Réservée à (3.6.0, conventions step 2)
+
+A promotion may be reserved to one convention (`docs/modules/conventions.md`, `docs/roadmap/conventions.md`): only the
+members of that convention get it. Without a convention (null) it is for everybody, as before. Built so far: part B1,
+the column, the save rules, the form's choices and the head office guards. **The engine does not read it yet** (part
+B2): until then a reserved promotion is applied at the till like any other, and the sale check comes with part B3.
+
+**Column**: `promotion.convention_id` (`bigint`, nullable; entity `Promotion.conventionId`, a plain `Long`, no
+relation), its index `ix_promotion_convention` and its foreign key `fk_promotion_convention` to `convention`
+(`db/3.6.0/update.sql`, on a store and on a head office; `PromotionConventionColumnTest` keeps the column in Hibernate's
+form). The promotion's JSON also carries `conventionCode` (read only, never a column: `@Transient`, filled by
+`PromotionConventionRule.label` on `GET /promotion/paginated` and on the answers of `POST` / `PUT`). It is not a
+`@Formula`: many tests build Hibernate over `core.model` without the convention tables.
+
+**Save rules** (`PromotionConventionRule.apply`, called by `PromotionService.save`, so by `POST /promotion`,
+`PUT /promotion/{id}` and the head office's create with its stores). A refusal answers 400 `{error, code, params}` (the
+front's `serverErrors.<code>`):
+
+| Case | Answer |
+|---|---|
+| The convention does not exist | `CONVENTION_PROMOTION_UNKNOWN` (`id`) |
+| A "buy N, get M free" promotion (`benefitType` `FREE_QUANTITY`) | `CONVENTION_PROMOTION_KIND` (`kind` `FREE_QUANTITY`) |
+| A "buy A, get B" promotion (a benefit item `getItem` or a benefit ERP item number `getNavItemNo`) | `CONVENTION_PROMOTION_KIND` (`kind` `CROSS_PRODUCT`) |
+| A head office (before step 6: its promotions go down to stores that do not know the conventions) | `CONVENTION_PROMOTION_HEAD_OFFICE` |
+| A suspended, upcoming or expired convention | Accepted, nothing special stored (the engine and the sale check judge on the day of the sale) |
+| `convention.enabled` off | The value sent is ignored and the stored one kept (a new promotion: none). A full `PUT` from a form without the field never clears a reservation |
+| The promotion used in a sale (the usage lock) | `conventionId` is a locked field: 409 with `[conventionId]` among the violations, as the other locked fields. With the module off, the stored value passes |
+
+**Choices of the form**: `GET /promotion/convention-choices?promotionId=` (the promotion API's rights: a logged user;
+404 while `convention.enabled` is off): the conventions that may be chosen, in force today or to come (status ACTIVE,
+not ended), by code, plus the promotion's own convention whatever its state, so that the form shows it. Each with `id`,
+`code`, `name`, `organisation`, `recognition` and `state` (`ACTIVE`, `SUSPENDED`, `EXPIRED`, `UPCOMING`: the state of
+today, as the Conventions list).
+
+**Delete of a convention**: refused while promotions are reserved to it (`CONVENTION_HAS_PROMOTIONS`, `code`,
+`promotions`: the count), after the cards' refusal (`CONVENTION_HAS_CARDS`).
+
+**Head office**: besides the save's refusal, `HoPromotionService.load` skips a reserved promotion (a row written by
+hand): it never goes down, its code goes to the stores as removed, so a store owned by its head office never holds a
+reserved promotion, nor that promotion for everybody. `PromotionCopyDTO` has no convention, and `PromotionDownHandler`
+builds each received promotion field by field: a `conventionId` in a copy is ignored.
+
+**Event log**: `PROMOTION_SAVED` gets the line "Réservée à: <code>" only for a reserved promotion (`AdminEvents.describe`);
+a change of the convention shows as that line's before → after, a reservation taken off too (`AdminEvents.changes`
+lists a detail of before that the after no longer has: "Réservée à : MIN-SANTE → —").
+
+Tests: `PromotionReservedTest` (core, the real rule over `ConventionTestBed` and the real `PromotionService` and
+`PromotionAPI`: each refusal, the module off, the lock, the delete refused, the choices, the codes, the event line),
+`PromotionConventionColumnTest`, `HoPromotionServiceTest` (`reservedNeverDown`, `reservedRefusedAtHeadOffice`),
+`PromotionDownHandlerTest.neverReserved`.

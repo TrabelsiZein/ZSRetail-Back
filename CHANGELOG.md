@@ -12,6 +12,8 @@ step 1's parts).
 ### Before deployment
 - A database at 3.5.0: `db/3.6.0/update.sql`, then the 3.6.0 WAR (`AppVersionGuard`). The script stops, changing
   nothing, while APP_VERSION is not 3.5.0 or 3.6.0; it may run again. Same script on a store and a head office.
+- A database already at 3.6.0 (the dev and test installations): run the 3.6.0 script again before each new 3.6.0 WAR
+  (step 2, B1 added `promotion.convention_id`, its index and its foreign key).
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):
@@ -65,6 +67,23 @@ step 1's parts).
 - Conventions, step 1, part F1 (the front's list page): `AdminLabels` names the two rights as the Roles page does
   ("Conventions (consulter)", "Conventions (créer, modifier, gérer les cartes)"), written by the front's
   `tools/admin-labels-check.mjs --write`: the events of a role's rights name them.
+- Conventions, step 2, part B1 ("Réservée à", `docs/modules/promotion.md`): a promotion may be reserved to one
+  convention (`Promotion.conventionId`; `conventionCode` read only in its JSON). `PromotionConventionRule` (a bean on
+  every installation) checks it at each save: an unknown convention (`CONVENTION_PROMOTION_UNKNOWN`), a "buy N, get M
+  free" or a "buy A, get B" promotion (`CONVENTION_PROMOTION_KIND`), a head office (`CONVENTION_PROMOTION_HEAD_OFFICE`,
+  `PUT /promotion/{id}` and the create with stores) are refused with 400 `{error, code, params}`; module off, the value
+  sent is ignored and the stored one kept; once the promotion is used in a sale `conventionId` is locked (409). A
+  suspended, upcoming or expired convention stores nothing special. `GET /promotion/convention-choices?promotionId=`
+  (the promotion API's rights, 404 while the module is off): the conventions in force or to come, plus the promotion's
+  own whatever its state. A convention with promotions reserved to it is not deleted (`CONVENTION_HAS_PROMOTIONS`).
+  The head office never sends a reserved promotion down (`HoPromotionService.load` skips it: its code goes as
+  removed). Event log: `PROMOTION_SAVED` has "Réservée à: <code>" only for a reserved promotion. **The engine does not
+  read it yet** (part B2), nor the sale (B3).
+
+### Fixes
+- Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"
+  (`AdminEvents.changes`): a promotion's "Réservée à" taken off is written. Before, such a detail was left out (and a
+  change of only that detail wrote no event). The details that are always present are unchanged.
 
 ### Build
 - Lombok 1.18.36 set in the parent pom (`lombok.version`, over Spring Boot 2.3.9's 1.18.18, which does not compile on
@@ -83,6 +102,12 @@ step 1's parts).
   (`convention_id`, `status`); defaults `df_*` for a row inserted by hand. Each statement guarded: a second run, and a
   database already at 3.6.0, are fine. Run it **before** the first start of this code (otherwise `ddl-auto=update`
   creates the tables in its own form). No data written.
+- Conventions, step 2, part B1: the column `promotion.convention_id` (`bigint`, nullable: null is everybody), in
+  Hibernate's form (`PromotionConventionColumnTest`), its index `ix_promotion_convention` and its foreign key
+  `fk_promotion_convention` to `convention`, guarded (a GO between the column and its index). **A database already at
+  3.6.0 (store B, the dev head office) runs the 3.6.0 script again before the new WAR**: it adds only what it lacks. A
+  start before the script adds the column through `ddl-auto=update` (the same column); the script then adds the index
+  and the foreign key. No data written.
 
 ## 3.5.0 — released 2026-11-27 (branch `release/3.5.0`, tag `v3.5.0`, opened from `release/3.4.0` on 2026-11-26)
 

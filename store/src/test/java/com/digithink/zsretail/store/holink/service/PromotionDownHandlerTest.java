@@ -263,6 +263,22 @@ class PromotionDownHandlerTest {
 	}
 
 	@Test
+	@DisplayName("3.6.0: a store owned by its head office never stores a reserved promotion: the copy has no convention, a sent one is ignored")
+	void neverReserved() throws Exception {
+		Promotion reserved = hoPromotion("RES", PromotionScope.ALL_ITEMS);
+		reserved.setConventionId(5L);
+		JsonNode plain = copy(reserved);
+		assertFalse(plain.has("conventionId"), "PromotionCopyDTO carries no convention");
+		ObjectNode sent = (ObjectNode) plain.deepCopy(); // a head office of later that would send it anyway
+		sent.put("conventionId", 5L);
+		sent.put("conventionCode", "MIN-SANTE");
+		assertEquals(1, handler.apply(Collections.singletonList(sent), Collections.emptyList()).getApplied());
+		assertNull(stored("RES").getConventionId(), "stored for everybody would be wrong: never stored reserved");
+		assertEquals(1, handler.apply(Collections.singletonList(sent), Collections.emptyList()).getUnchanged(),
+				"the field is no part of the copy: unchanged");
+	}
+
+	@Test
 	@DisplayName("The same copy twice changes nothing: no save; a changed copy updates the same row")
 	void sameCopyTwice() throws Exception {
 		Promotion group = hoPromotion("GRP", PromotionScope.ITEM_GROUP);

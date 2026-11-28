@@ -212,6 +212,13 @@ public class ConventionService {
 					+ (held > 1 ? " cards" : " card") + ": it cannot be deleted. Suspend it instead.", "code", c.getCode(),
 					"cards", held);
 		}
+		// Step 2, part B1: nor while promotions are reserved to it (fk_promotion_convention would refuse it anyway)
+		long promotions = conventions.countPromotions(c.getId());
+		if (promotions > 0) {
+			throw ConventionException.refused("CONVENTION_HAS_PROMOTIONS", "The convention " + c.getCode() + " has "
+					+ promotions + (promotions > 1 ? " promotions" : " promotion") + " reserved to it: it cannot be deleted."
+					+ " Change or delete them first, or suspend it.", "code", c.getCode(), "promotions", promotions);
+		}
 		conventions.delete(c);
 		events.deleted(c);
 		Map<String, Object> answer = new LinkedHashMap<>();

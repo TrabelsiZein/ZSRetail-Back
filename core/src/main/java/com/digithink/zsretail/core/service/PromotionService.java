@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import com.digithink.zsretail.core.convention.service.PromotionConventionRule;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
@@ -54,6 +55,14 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	/** Task 3.3: present on a head office only. */
 	@Autowired
 	private ObjectProvider<PromotionHeadOfficeHooks> headOfficeHooks;
+
+	/** 3.6.0, conventions step 2, part B1: the rules of "Réservée à" (always present; null in the older unit tests). */
+	@Autowired(required = false)
+	private PromotionConventionRule conventionRule;
+
+	public PromotionConventionRule getConventionRule() {
+		return conventionRule;
+	}
 
 	@Override
 	protected _BaseRepository<Promotion, Long> getRepository() {
@@ -98,6 +107,12 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	public Promotion save(Promotion promotion) throws Exception {
 		loadGroupItems(promotion);
 		normalise(promotion);
+		// 3.6.0, conventions step 2, part B1: "Réservée à", its rules (PromotionConventionRule); the stored value kept
+		// while convention.enabled is off
+		if (conventionRule != null) {
+			conventionRule.apply(promotion, promotion.getId() == null ? null
+					: promotionRepository.findById(promotion.getId()).orElse(null));
+		}
 		PromotionHeadOfficeHooks hooks = headOfficeHooks();
 		String previousCode = hooks == null || promotion.getId() == null ? null
 				: promotionRepository.findById(promotion.getId()).map(Promotion::getCode).orElse(null);
@@ -312,7 +327,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	 * Locked fields (when used): promotionType, benefitType, discountPercentage,
 	 * discountAmount, freeQuantity, scope, item, itemFamily, itemSubFamily, itemCategory, itemSection (3.1.0),
 	 * groupItems, getItem, navItemNo, groupNavItemNos, getNavItemNo (3.1.0), minimumQuantity, minimumAmount,
-	 * requiresCode, code.
+	 * requiresCode, code, conventionId (3.6.0: "Réservée à", as the save gives it).
 	 *
 	 * Allowed fields (always): name, description, startDate, endDate, active,
 	 * priority, timeStart, timeEnd, dayOfWeek.
@@ -366,6 +381,11 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			violations.add("requiresCode");
 		if (!Objects.equals(existing.getCode(), updated.getCode()))
 			violations.add("code");
+		// 3.6.0, conventions step 2: "Réservée à", as the save gives it (the stored value while the module is off)
+		Long wantedConvention = conventionRule == null ? updated.getConventionId()
+				: conventionRule.wanted(updated.getConventionId(), existing.getConventionId());
+		if (!Objects.equals(existing.getConventionId(), wantedConvention))
+			violations.add("conventionId");
 
 		if (!violations.isEmpty()) {
 			throw new IllegalStateException(

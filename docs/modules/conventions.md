@@ -9,8 +9,10 @@ Built: the whole back end of step 1, parts B1 (the switch), B2 (the tables), B3 
 events), B4 (the cards: list, generation, one by hand, block / unblock, the holder), B5 (Excel: the template, the
 import, the export for the card printer); the front's parts F1 (the switch, the menus, the Roles pages, the list) and
 F2 (the convention's page, "Informations"), F3 (the "Cartes" tab) and F4 (import, export, the Journal's names): "The
-front" below. Step 1 is complete; the later steps are in the roadmap. The later steps (the promotion
-reserved to a convention, the till, the returns, the statement, the head office's ownership): the roadmap.
+front" below. Step 1 is complete. Step 2 (the promotion reserved to a convention): part B1 built (the column
+`promotion.convention_id`, the save rules, the form's choices, the head office guards: "Promotions reserved to a
+convention" below and `docs/modules/promotion.md`, "Réservée à"); the engine (B2) and the sale check (B3) to come.
+The later steps (the till, the returns, the statement, the head office's ownership): the roadmap.
 
 All the calls in one place:
 
@@ -105,7 +107,8 @@ the rules and the events). Every change goes through `core.convention.service.Co
   **Card digits**: 4 to 9, default 5 (prefix 30 + `-` + 9 = the 40 of a card number).
 - **With a card** (active or blocked): recognition, prefix in effect (empty and the code are the same prefix) and digits
   can no longer change; the other fields can.
-- **Delete**: only a convention without any card (decision 9); otherwise suspend it.
+- **Delete**: only a convention without any card (decision 9) and without a promotion reserved to it (step 2, B1);
+  otherwise suspend it.
 - A save that changes nothing writes nothing (no event, `updated_by` kept).
 
 ### Refusals
@@ -127,6 +130,7 @@ the rules and the events). Every change goes through `core.convention.service.Co
 | 400 | `CONVENTION_CARD_DIGITS` | `min`, `max` |
 | 400 | `CONVENTION_CARD_SETTINGS_FIXED` | `field` (`recognition`, `cardPrefix`, `cardDigits`), `code` |
 | 400 | `CONVENTION_HAS_CARDS` | `code`, `cards` |
+| 400 | `CONVENTION_HAS_PROMOTIONS` (step 2, B1; after the cards) | `code`, `promotions` (their count) |
 | 403 | `CONVENTION_FORBIDDEN` | `permission` |
 | 404 | `CONVENTION_NOT_FOUND` | `id` |
 | 409 | `CONVENTION_OWNED_BY_HEAD_OFFICE` | |
@@ -391,6 +395,22 @@ holder's phone is never in an event** (decision 15): its change is written "Tél
   `tools/conventions-check.mjs` (F2: the form's checks, what is sent, the unsaved question, the example, the field of a
   refusal, the tabs, the routes, the counts; the labels in fr / en / ar and every refusal code of the convention).
 
+## Promotions reserved to a convention (step 2, part B1)
+
+The rules are in `docs/modules/promotion.md`, "Réservée à"; what touches this module:
+
+- `PromotionConventionRule` (`core.convention.service`, a bean on every installation, the switch read at each call):
+  the save rules of a promotion's `conventionId`, the codes shown, the form's choices. It is not one of the five beans
+  above: the promotion API calls it whether the module is on or off (off: the stored value kept).
+- Its refusals come from `ConventionException`, answered by the promotion API (`POST /promotion`, `PUT /promotion/{id}`)
+  and by the head office's create with stores: 400 `CONVENTION_PROMOTION_UNKNOWN` (`id`), `CONVENTION_PROMOTION_KIND`
+  (`kind`: `FREE_QUANTITY`, `CROSS_PRODUCT`), `CONVENTION_PROMOTION_HEAD_OFFICE`.
+- `GET /promotion/convention-choices?promotionId=`: the promotion API's rights, not this module's (a promotion editor
+  without `read:admin-conventions` still chooses); 404 while the module is off.
+- A suspended, upcoming or expired convention keeps its promotions and may be chosen for the promotion it already
+  has; the choice list offers only the conventions in force or to come.
+- `ConventionRepository` gains `countPromotions`, `findChoosable` and `findCodes`.
+
 ## Tests
 
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
@@ -418,6 +438,9 @@ holder's phone is never in an event** (decision 15): its change is written "Tél
   `convention.enabled=true` (false, blank, a wrong value, no line: none).
 - `ZZDataInitializerRolesTest.conventionRightsGivenToAdmin`; `ConventionKeyTest`, `AppConfigAPITest` (B1);
   `ConventionTableTest` (B2).
+- Step 2, B1: `PromotionReservedTest`, `PromotionConventionColumnTest` (core), `HoPromotionServiceTest`
+  (`reservedNeverDown`, `reservedRefusedAtHeadOffice`), `PromotionDownHandlerTest.neverReserved`
+  (`docs/modules/promotion.md`, "Réservée à").
 - `InstallationBeansProofTest` (network-tests): "decided 147"; the shapes "store, conventions on", "head office,
   conventions on", "store, promotions from the head office, conventions on" (the beans are there: the reads stay).
 

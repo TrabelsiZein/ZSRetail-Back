@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -25,6 +26,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
+import com.digithink.zsretail.core.convention.ConventionException;
+import com.digithink.zsretail.core.convention.repository.ConventionRepository;
+import com.digithink.zsretail.core.convention.service.PromotionConventionRule;
 import com.digithink.zsretail.core.link.dto.CopiesDownAnswerDTO;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
@@ -235,6 +239,55 @@ class HoPromotionServiceTest {
 		CopiesDownAnswerDTO answer = pull(a, cursor);
 		assertEquals(Collections.singletonList("P1"), answer.getRemoved());
 		assertEquals(Collections.singletonList("P1X"), codes(answer));
+	}
+
+	@Test
+	@DisplayName("3.6.0: a promotion reserved to a convention never goes down (load skips it): a store gets its removal, never a copy for everybody")
+	void reservedNeverDown() throws Exception {
+		Promotion p = create("P1");
+		String cursorA = pull(a, "").getCursor();
+		// a reserved row (the save refuses it at a head office: a row written by hand, or a later step's)
+		Promotion reserved = promotion(p.getId(), "P1");
+		reserved.setConventionId(7L);
+		promotionService.save(reserved); // no PromotionConventionRule here: the value is stored as given
+		assertEquals(7L, promotions.get(p.getId()).getConventionId());
+		CopiesDownAnswerDTO answer = pull(a, cursorA);
+		assertTrue(answer.getRecords().isEmpty(), "records " + answer.getRecords());
+		assertEquals(Collections.singletonList("P1"), answer.getRemoved());
+		assertTrue(codes(pull(b, "")).isEmpty(), "a first pull: nothing");
+		assertTrue(service.load(a, Collections.singletonList("P1")).isEmpty());
+
+		Promotion everybody = promotion(p.getId(), "P1"); // back to everybody: it goes down again
+		promotionService.save(everybody);
+		assertEquals(Collections.singletonList("P1"), codes(pull(a, answer.getCursor())));
+	}
+
+	@Test
+	@DisplayName("3.6.0: \"Réservée à\" refused at a head office (CONVENTION_PROMOTION_HEAD_OFFICE): created with its stores, or edited")
+	void reservedRefusedAtHeadOffice() throws Exception {
+		ConventionRepository conventions = InMemoryDownTables.proxy(ConventionRepository.class, (method, args) -> {
+			throw new UnsupportedOperationException("a head office never reads a convention for this: " + method);
+		});
+		inject(promotionService, PromotionService.class, "conventionRule",
+				new PromotionConventionRule(conventions, () -> true, () -> true, LocalDate::now));
+		PromotionWithTargetsDTO body = new PromotionWithTargetsDTO();
+		Promotion reserved = promotion(null, "R1");
+		reserved.setConventionId(1L);
+		body.setPromotion(reserved);
+		body.setAllStores(true);
+		ConventionException refused = assertThrows(ConventionException.class, () -> service.createWithTargets(body));
+		assertEquals("CONVENTION_PROMOTION_HEAD_OFFICE", refused.getCode());
+		assertEquals(400, refused.getStatus());
+		assertTrue(promotions.isEmpty(), "nothing saved");
+		assertTrue(targetRows.isEmpty(), "no targets");
+		assertNothing(pull(a, ""));
+
+		Promotion p = create("P1"); // everybody: as before
+		Promotion edit = promotion(p.getId(), "P1");
+		edit.setConventionId(1L);
+		assertEquals("CONVENTION_PROMOTION_HEAD_OFFICE",
+				assertThrows(ConventionException.class, () -> promotionService.save(edit)).getCode());
+		assertNull(promotions.get(p.getId()).getConventionId());
 	}
 
 	@Test

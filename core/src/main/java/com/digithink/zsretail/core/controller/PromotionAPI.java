@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.config.ApplicationModeService;
+import com.digithink.zsretail.core.convention.ConventionException;
+import com.digithink.zsretail.core.convention.service.PromotionConventionRule;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.service.PromotionService;
 
@@ -50,6 +52,9 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 		try {
 			log.info("PromotionAPI::getAllPaginated::page={}, size={}, search={}, active={}", page, size, search, active);
 			Page<Promotion> promotions = promotionService.findAllPaginated(page, size, search, active);
+			if (promotionService.getConventionRule() != null) {
+				promotionService.getConventionRule().label(promotions.getContent()); // 3.6.0: "Réservée à" shown
+			}
 			return ResponseEntity.ok(promotions);
 		} catch (Exception e) {
 			String detailedMessage = getDetailedMessage(e);
@@ -94,10 +99,15 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 			Optional<Promotion> existing = promotion.getId() == null ? Optional.empty()
 					: promotionService.findById(promotion.getId());
 			promotion.setOrigin(existing.map(Promotion::getOrigin).orElse(null)); // new: local
-			java.util.Map<String, String> before = existing.map(com.digithink.zsretail.core.eventlog.service.AdminEvents::describe).orElse(null); // 3.4.0
-			Promotion saved = promotionService.save(promotion);
+			java.util.Map<String, String> before = existing.map(this::labelled)
+					.map(com.digithink.zsretail.core.eventlog.service.AdminEvents::describe).orElse(null); // 3.4.0
+			Promotion saved = labelled(promotionService.save(promotion));
 			if (adminEvents != null) adminEvents.promotionSaved(before, saved); // 3.4.0, event log step 9
 			return ResponseEntity.status(HttpStatus.CREATED).body(saved);
+		} catch (ConventionException e) {
+			// 3.6.0, conventions step 2: "Réservée à" refused ({error, code, params}, the front's serverErrors.<code>)
+			log.warn("PromotionAPI::create:refused: {} {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (IllegalArgumentException e) {
 			// 3.1.0: a target refused by the save rules (PromotionService.normalise), as the head office answers it
 			log.warn("PromotionAPI::create:refused: {}", e.getMessage());
@@ -158,12 +168,16 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 				return conflict(OWNED_BY_HEAD_OFFICE);
 			}
 			promotionService.validateUpdateAllowed(id, promotion);
-			java.util.Map<String, String> before = com.digithink.zsretail.core.eventlog.service.AdminEvents.describe(existing.get()); // 3.4.0: before the merge
+			java.util.Map<String, String> before = com.digithink.zsretail.core.eventlog.service.AdminEvents.describe(labelled(existing.get())); // 3.4.0: before the merge
 			promotion.setId(id);
 			promotion.setOrigin(existing.get().getOrigin());
-			Promotion updated = promotionService.save(promotion);
+			Promotion updated = labelled(promotionService.save(promotion));
 			if (adminEvents != null) adminEvents.promotionSaved(before, updated); // 3.4.0, event log step 9
 			return ResponseEntity.ok(updated);
+		} catch (ConventionException e) {
+			// 3.6.0, conventions step 2: "Réservée à" refused ({error, code, params})
+			log.warn("PromotionAPI::update:refused for id={}: {} {}", id, e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (IllegalStateException e) {
 			log.warn("PromotionAPI::update: locked field violation for id={}: {}", id, e.getMessage());
 			return ResponseEntity.status(HttpStatus.CONFLICT).body(e.getMessage());
@@ -175,6 +189,29 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 			log.error("PromotionAPI::update:error: " + detailedMessage, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createErrorResponse(detailedMessage));
 		}
+	}
+
+	/**
+	 * 3.6.0, conventions step 2, part B1: GET /promotion/convention-choices?promotionId= — the conventions the promotion
+	 * form offers for "Réservée à" (PromotionConventionRule.choices: in force or to come, then the promotion's own whatever
+	 * its state). The promotion API's rights (a logged user), not the Conventions page's. 404 while convention.enabled is
+	 * off (the field is not shown).
+	 */
+	@GetMapping("/convention-choices")
+	public ResponseEntity<?> conventionChoices(@RequestParam(required = false) Long promotionId) {
+		PromotionConventionRule rule = promotionService.getConventionRule();
+		if (rule == null || !rule.enabled()) {
+			return ResponseEntity.notFound().build();
+		}
+		Long current = promotionId == null ? null
+				: promotionService.findById(promotionId).map(Promotion::getConventionId).orElse(null);
+		return ResponseEntity.ok(rule.choices(current));
+	}
+
+	/** The promotion with its convention's code (read only: the list, the event log). */
+	private Promotion labelled(Promotion promotion) {
+		PromotionConventionRule rule = promotionService.getConventionRule();
+		return rule == null ? promotion : rule.label(promotion);
 	}
 
 	private static ResponseEntity<?> conflict(String message) {

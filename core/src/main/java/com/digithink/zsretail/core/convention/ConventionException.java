@@ -19,7 +19,9 @@ import com.digithink.zsretail.core.exception.CodedRefusal;
  * CONVENTION_EXPIRED (code, end), CONVENTION_GENERATE_COUNT (min, max), CONVENTION_NUMBERS_EXHAUSTED (code, left,
  * digits), CONVENTION_CARD_NUMBER_REQUIRED, CONVENTION_CARD_NUMBER_INVALID (number), CONVENTION_CARD_NUMBER_TAKEN
  * (number, convention), CONVENTION_CARD_NUMBER_RESERVED (number, kind), CONVENTION_CARD_IDS (min, max),
- * CONVENTION_CARD_STATUS_UNKNOWN (value);</li>
+ * CONVENTION_CARD_STATUS_UNKNOWN (value); step 2, part B1, "Réservée à" (PromotionConventionRule):
+ * CONVENTION_PROMOTION_UNKNOWN (id), CONVENTION_PROMOTION_KIND (kind: FREE_QUANTITY, CROSS_PRODUCT),
+ * CONVENTION_PROMOTION_HEAD_OFFICE, CONVENTION_HAS_PROMOTIONS (code, promotions);</li>
  * <li>403: CONVENTION_FORBIDDEN (permission); 404: CONVENTION_NOT_FOUND (id), CONVENTION_CARD_NOT_FOUND (ids); 409:
  * CONVENTION_OWNED_BY_HEAD_OFFICE (a store whose promotions are the head office's: decision 2), CONVENTION_CARDS_BUSY
  * (code: a number taken during a generation, try again).</li>

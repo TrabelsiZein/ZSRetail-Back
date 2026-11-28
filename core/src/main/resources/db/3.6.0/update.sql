@@ -1,6 +1,6 @@
 -- ============================================================
 -- Version 3.6.0 (in progress) — conventions (docs/roadmap/conventions.md): the tables convention and convention_card
--- (step 1, part B2)
+-- (step 1, part B2); the column promotion.convention_id (step 2, part B1: "Réservée à")
 -- ============================================================
 -- Deployment order (a database at 3.5.0; CHANGELOG.md, 3.6.0, "Before deployment"):
 --   1) Bring the database to 3.5.0 first (db/3.5.0/update.sql). This script stops, without changing anything, while
@@ -72,6 +72,22 @@ IF OBJECT_ID(N'fk_convention_card_convention', N'F') IS NULL
 		references convention;
 IF OBJECT_ID(N'df_convention_card_status', N'D') IS NULL
 	ALTER TABLE convention_card ADD CONSTRAINT df_convention_card_status DEFAULT N'ACTIVE' FOR status;
+GO
+
+-- Conventions, step 2, part B1 (docs/modules/promotion.md, "Réservée à"): a promotion may be reserved to one convention.
+-- One column, nullable (null: everybody, as before), on a store and on a head office. The column in Hibernate's form
+-- (Promotion.conventionId; PromotionConventionColumnTest): a start with ddl-auto=update before this script adds the same
+-- column, and this script then adds only its index and its foreign key. Run this script again on a database already at
+-- 3.6.0 (store B, the dev head office): it adds what it lacks. No data written.
+IF COL_LENGTH(N'promotion', N'convention_id') IS NULL
+	alter table promotion add convention_id bigint;
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_promotion_convention'
+	AND object_id = OBJECT_ID(N'promotion'))
+	create index ix_promotion_convention on promotion (convention_id);
+IF OBJECT_ID(N'fk_promotion_convention', N'F') IS NULL
+	alter table promotion add constraint fk_promotion_convention foreign key (convention_id)
+		references convention;
 GO
 
 UPDATE APP_VERSION SET version = '3.6.0';

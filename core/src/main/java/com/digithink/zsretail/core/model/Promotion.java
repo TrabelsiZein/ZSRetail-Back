@@ -273,4 +273,25 @@ public class Promotion extends _BaseEntity {
 	@Column(length = 20)
 	@com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
 	private RecordOrigin origin;
+
+	// ─── Réservée à (3.6.0, conventions step 2, part B1) ─────────────────────
+
+	/**
+	 * The convention this promotion is reserved to (docs/modules/promotion.md, "Réservée à"); null: everybody, as before.
+	 * A plain id, not a relation: the promotion's JSON stays flat and the engine compares ids only. The foreign key
+	 * fk_promotion_convention and the index ix_promotion_convention are the script's (db/3.6.0/update.sql). Its save rules:
+	 * PromotionConventionRule (the convention exists; never a free or a cross-product promotion; never on a head office
+	 * before step 6; ignored, the stored value kept, while convention.enabled is off; locked once the promotion is used).
+	 */
+	@Column(name = "convention_id")
+	private Long conventionId;
+
+	/**
+	 * The convention's code, for reading only (the list, the event log): filled by PromotionConventionRule.label where a
+	 * promotion is shown, never stored, never read from a request. Not a @Formula: core's other tables are read without
+	 * the convention tables in many tests and screens.
+	 */
+	@javax.persistence.Transient
+	@com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
+	private String conventionCode;
 }
