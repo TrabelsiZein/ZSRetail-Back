@@ -237,4 +237,8 @@
   picked or cleared (never for a value the screen sets), `min` / `max` / `size` / `state` / `disabled` / `id`;
   `required` (always a day: no clear button), `placeholder`, `decade-nav` (ten-year jumps: a birth date). The calendar
   and the written day in fr / en-GB / ar-TN, dd/MM/yyyy. `tools/date-fields-check.mjs` fails on a browser date field
-  outside its `NATIVE_LEFT` list (today only the POS payment screen's due date, kept until tried on a POS machine).
+  outside its `NATIVE_LEFT` list (none) and on a `b-form-datepicker` used directly (only the unused `BcFormField.vue`).
+  The day is typed (dd/mm/yyyy, Arabic digits read; a day that does not exist or out of min / max said under the field,
+  nothing sent) or picked in the calendar (the field's button). `touch`: the POS variant (the payment screen's due date:
+  44 px days; the screen's `data-*`, `@focus`, `@blur`, `@click` go to the text input, so the till keypad's path is
+  unchanged). `clear-label`: the clear button's words.
