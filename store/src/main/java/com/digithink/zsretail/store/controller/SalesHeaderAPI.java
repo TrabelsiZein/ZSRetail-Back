@@ -25,6 +25,7 @@ import com.digithink.zsretail.store.dto.ChangePaymentMethodRequestDTO;
 import com.digithink.zsretail.store.dto.PrepareInvoiceRequestDTO;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
 import com.digithink.zsretail.store.dto.SplitBillRequestDTO;
+import com.digithink.zsretail.store.exception.ConventionSaleRefusal;
 import com.digithink.zsretail.store.exception.TillRightRequiredException;
 import com.digithink.zsretail.store.service.SalesHeaderService;
 import com.digithink.zsretail.store.service.SessionReportService;
@@ -160,6 +161,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 			return ResponseEntity.ok(saleResponse);
 
+		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI: convention refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(ConventionSaleRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::processSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Vente");
@@ -218,6 +222,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 			return ResponseEntity.ok(saleResponse);
 
+		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI: convention refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(ConventionSaleRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::savePendingSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Mise en attente");
@@ -396,6 +403,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			UserAccount currentUser = currentUserProvider.getCurrentUser();
 			SalesHeader updatedSale = service.updatePendingSale(id, request, currentUser);
 			return ResponseEntity.ok(updatedSale);
+		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI: convention refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(ConventionSaleRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::updatePendingSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Ticket en attente mis à jour");
@@ -473,6 +483,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 			return ResponseEntity.ok(saleResponse);
 
+		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI: convention refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(ConventionSaleRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::completePendingSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Ticket en attente encaissé");
@@ -546,6 +559,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			// 3.5.0, ticket templates step 2: the VAT by rate, for the block "TVA par taux" of the split bill
 			response.put("vatLines", SessionReportService.ticketVatLines(splitSale, lines));
 			return ResponseEntity.ok(response);
+		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: the held ticket's card at the split
+			log.warn("SalesHeaderAPI::splitAndPay: convention refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(ConventionSaleRefusal.STATUS).body(e.body());
 		} catch (IllegalStateException e) {
 			log.warn("SalesHeaderAPI::splitAndPay:conflict: " + e.getMessage());
 			return ResponseEntity.status(HttpStatus.CONFLICT).body(createErrorResponse(e.getMessage()));

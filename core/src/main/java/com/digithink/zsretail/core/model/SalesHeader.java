@@ -134,6 +134,19 @@ public class SalesHeader extends _BaseEntity {
 	private Promotion promotion;
 
 	/**
+	 * 3.6.0, conventions step 2, part B3: the convention of the card on the ticket and the card (ConventionSaleCheck,
+	 * written by the server at the save; null without a card, and while the module is off). Plain ids, no relation, no
+	 * index (no query reads them yet); in the JSON only when set (a ticket without a card answers as before).
+	 */
+	@Column(name = "convention_id")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Long conventionId;
+
+	@Column(name = "convention_card_id")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Long conventionCardId;
+
+	/**
 	 * Table number assigned to this ticket (used when table management is enabled).
 	 * Null when table management is disabled or not applicable.
 	 */

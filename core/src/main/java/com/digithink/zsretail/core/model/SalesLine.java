@@ -98,6 +98,14 @@ public class SalesLine extends _BaseEntity {
 	@JsonIgnoreProperties({"groupItems", "getItem"})
 	private Promotion promotion;
 
+	/**
+	 * 3.6.0, conventions step 2, part B3: the convention of the line's promotion when it is reserved to one (written by
+	 * the server from the promotion at the save); null otherwise. In the JSON only when set.
+	 */
+	@Column(name = "convention_id")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Long conventionId;
+
 	/** The quantity without trailing zeros (the column has 3 decimals): 2.000 is 2, 0.200 is 0.2. */
 	public BigDecimal getQuantity() {
 		return Quantities.normalize(quantity);

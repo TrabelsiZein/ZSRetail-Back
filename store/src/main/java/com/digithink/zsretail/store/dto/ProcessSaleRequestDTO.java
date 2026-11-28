@@ -54,6 +54,13 @@ public class ProcessSaleRequestDTO {
 	 */
 	private String cartId;
 
+	/**
+	 * 3.6.0, conventions step 2, part B3: the convention card shown at the till (trimmed and upper-cased by the server).
+	 * Checked at the save (ConventionSaleCheck); ignored while the module is off. A held ticket paid or saved again
+	 * sends it again, as its lines.
+	 */
+	private String conventionCardNumber;
+
 	private List<SaleLineDTO> lines;
 	private List<PaymentDTO> payments;
 	

@@ -1,6 +1,7 @@
 -- ============================================================
 -- Version 3.6.0 (in progress) — conventions (docs/roadmap/conventions.md): the tables convention and convention_card
--- (step 1, part B2); the column promotion.convention_id (step 2, part B1: "Réservée à")
+-- (step 1, part B2); the column promotion.convention_id (step 2, part B1: "Réservée à"); the ticket's card and the
+-- lines' convention on sales_header / sales_line (step 2, part B3: the sale check)
 -- ============================================================
 -- Deployment order (a database at 3.5.0; CHANGELOG.md, 3.6.0, "Before deployment"):
 --   1) Bring the database to 3.5.0 first (db/3.5.0/update.sql). This script stops, without changing anything, while
@@ -88,6 +89,20 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_promotion_convention'
 IF OBJECT_ID(N'fk_promotion_convention', N'F') IS NULL
 	alter table promotion add constraint fk_promotion_convention foreign key (convention_id)
 		references convention;
+GO
+
+-- Conventions, step 2, part B3 (docs/modules/conventions.md, "The sale check"): a ticket keeps its card's convention
+-- and the card (sales_header), a line the convention of its reserved promotion (sales_line), written by the server at
+-- the save (ConventionSaleCheck). Plain bigint, nullable (null: no card / no reserved promotion, every ticket of
+-- before): no backfill, no default. No foreign key and no index: no query reads them yet (the statement of a later
+-- step adds what it needs); a card is never deleted and a convention with cards cannot be. In Hibernate's form
+-- (SaleConventionColumnsTest). Guarded per table and column: a second run changes nothing.
+IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL AND COL_LENGTH(N'sales_header', N'convention_id') IS NULL
+	alter table sales_header add convention_id bigint;
+IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL AND COL_LENGTH(N'sales_header', N'convention_card_id') IS NULL
+	alter table sales_header add convention_card_id bigint;
+IF OBJECT_ID(N'sales_line', N'U') IS NOT NULL AND COL_LENGTH(N'sales_line', N'convention_id') IS NULL
+	alter table sales_line add convention_id bigint;
 GO
 
 UPDATE APP_VERSION SET version = '3.6.0';

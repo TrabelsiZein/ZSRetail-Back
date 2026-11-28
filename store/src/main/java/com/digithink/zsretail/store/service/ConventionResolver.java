@@ -70,6 +70,15 @@ public class ConventionResolver {
 		if (!enabled()) {
 			return Resolution.NONE;
 		}
+		return lookupCard(cardNumber);
+	}
+
+	/**
+	 * B3: the card itself, whatever the module's switch (the caller decides when it applies): trimmed and upper-cased,
+	 * nothing for a blank number, else one query (the card and its convention) and the same answer as resolveCard. The
+	 * price calls and the sale check (ConventionSaleCheck) read a card through here only, so they never disagree.
+	 */
+	public Resolution lookupCard(String cardNumber) {
 		String number = ConventionNumbers.normalise(cardNumber);
 		if (number == null) {
 			return Resolution.NONE;
@@ -78,7 +87,23 @@ public class ConventionResolver {
 		if (!found.isPresent()) {
 			return Resolution.refused(new ConventionRefusalDTO(CARD_UNKNOWN, number, null, null, null, null));
 		}
-		ConventionCard card = found.get();
+		return judge(found.get(), number);
+	}
+
+	/** B3, a held ticket's stored card (split payment): the card by its id, judged as lookupCard does. */
+	public Resolution lookupCardById(Long cardId) {
+		if (cardId == null) {
+			return Resolution.NONE;
+		}
+		Optional<ConventionCard> found = cards.findById(cardId);
+		if (!found.isPresent()) {
+			return Resolution.refused(new ConventionRefusalDTO(CARD_UNKNOWN, null, null, null, null, null));
+		}
+		return judge(found.get(), found.get().getCardNumber());
+	}
+
+	/** The card's status, then its convention's state today (the server's date). */
+	private Resolution judge(ConventionCard card, String number) {
 		Convention convention = card.getConvention();
 		if (card.getStatus() == ConventionCardStatus.BLOCKED) {
 			return Resolution.refused(refusal(CARD_BLOCKED, number, convention));
@@ -99,11 +124,12 @@ public class ConventionResolver {
 			}
 			default:
 				return Resolution.resolved(
-						new ConventionPriceInfoDTO(number, convention.getId(), convention.getCode(), convention.getName()));
+						new ConventionPriceInfoDTO(number, convention.getId(), convention.getCode(), convention.getName()),
+						card.getId());
 		}
 	}
 
-	/** A convention's code (a reserved promo code typed without its card: the answer names it); null when unknown. */
+	/** A convention's code (a reserved promotion refused without its card: the answer names it); null when unknown. */
 	public String codeOf(Long conventionId) {
 		return conventionId == null ? null : conventions.findById(conventionId).map(Convention::getCode).orElse(null);
 	}
@@ -115,22 +141,25 @@ public class ConventionResolver {
 	/** Nothing (no card, the module off), a resolved convention, or a refusal: one of the two set at most. */
 	public static final class Resolution {
 
-		public static final Resolution NONE = new Resolution(null, null);
+		public static final Resolution NONE = new Resolution(null, null, null);
 
 		public final ConventionPriceInfoDTO convention;
 		public final ConventionRefusalDTO refusal;
+		/** B3: the card's id when resolved (stored on the ticket), null otherwise. */
+		public final Long cardId;
 
-		private Resolution(ConventionPriceInfoDTO convention, ConventionRefusalDTO refusal) {
+		private Resolution(ConventionPriceInfoDTO convention, ConventionRefusalDTO refusal, Long cardId) {
 			this.convention = convention;
 			this.refusal = refusal;
+			this.cardId = cardId;
 		}
 
-		static Resolution resolved(ConventionPriceInfoDTO convention) {
-			return new Resolution(convention, null);
+		static Resolution resolved(ConventionPriceInfoDTO convention, Long cardId) {
+			return new Resolution(convention, null, cardId);
 		}
 
 		static Resolution refused(ConventionRefusalDTO refusal) {
-			return new Resolution(null, refusal);
+			return new Resolution(null, refusal, null);
 		}
 	}
 }

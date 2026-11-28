@@ -95,6 +95,17 @@ step 1's parts).
   call without a card answers the JSON of before (`PromotionEngineGoldenTest`, recorded before the change).
   `GET /price-calculate/promo-code/{code}?conventionCardNumber=`: a reserved promotion's code without its convention's
   card answers `valid: false`, `RESERVED_TO_CONVENTION`. No sale check yet (B3); the till sends no card yet.
+- Conventions, step 2, part B3 (the sale check, `docs/modules/conventions.md`, "The sale check"): `ConventionSaleCheck`
+  runs at every save of a ticket (the sale, the held ticket saved, updated and paid, right after the till rights; the
+  split payment against the held ticket's card), at the server's date, nothing written on a refusal. A line or the
+  ticket discount carrying a promotion reserved to a convention needs a card of that convention valid now; a card on
+  the ticket must be valid even when nothing is reserved. 409 `{error, code, params}`: `CONVENTION_SALE_CARD_REQUIRED`,
+  `CONVENTION_SALE_CARD_UNKNOWN`, `CONVENTION_SALE_CARD_BLOCKED`, `CONVENTION_SALE_NOT_IN_FORCE`,
+  `CONVENTION_SALE_WRONG_CONVENTION`. With the module off a card sent is ignored (no query) and a reserved promotion is
+  refused. `ProcessSaleRequestDTO.conventionCardNumber`; the ticket keeps the card and its convention, a line the
+  convention of its promotion; the split payment copies them. A ticket without a card and without a promotion costs no
+  query. `SalesHeaderService` computes a decimal line's discount with `LineDiscounts.money` (one formula; a sale without
+  a card stored exactly as before: `SaleSaveGoldenTest`).
 
 ### Fixes
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"
@@ -124,6 +135,10 @@ step 1's parts).
   3.6.0 (store B, the dev head office) runs the 3.6.0 script again before the new WAR**: it adds only what it lacks. A
   start before the script adds the column through `ddl-auto=update` (the same column); the script then adds the index
   and the foreign key. No data written.
+- Conventions, step 2, part B3: `sales_header.convention_id`, `sales_header.convention_card_id`,
+  `sales_line.convention_id` (`bigint`, nullable, no default, no backfill, no foreign key, no index), in Hibernate's form
+  (`SaleConventionColumnsTest`), each guarded. Run the 3.6.0 script again on a database already at 3.6.0 before the
+  new WAR.
 
 ## 3.5.0 — released 2026-11-27 (branch `release/3.5.0`, tag `v3.5.0`, opened from `release/3.4.0` on 2026-11-26)
 

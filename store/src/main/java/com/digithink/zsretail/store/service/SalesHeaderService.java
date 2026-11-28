@@ -52,6 +52,7 @@ import com.digithink.zsretail.core.service.StockMovementService;
 import com.digithink.zsretail.core.service.StockService;
 import com.digithink.zsretail.core.service.TaxStampRule;
 import com.digithink.zsretail.core.service._BaseService;
+import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.ChangePaymentMethodRequestDTO;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
@@ -111,6 +112,14 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	/** Step D (3.1.0): the till rights of the manual discounts, checked on the request. */
 	@Autowired
 	private TillRightsGuard tillRightsGuard;
+
+	/**
+	 * 3.6.0, conventions step 2, part B3: the convention rules of the ticket, right after the till rights, at each save
+	 * (sale, held ticket saved and updated, its payment, the split payment). Always a bean on a store; absent only in
+	 * the tests that build this service by hand (then no ticket carries a card).
+	 */
+	@Autowired(required = false)
+	private ConventionSaleCheck conventionSaleCheck;
 
 	@Autowired
 	private StockService stockService;
@@ -174,6 +183,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 
 		// Step D: the manual discounts need the role's right or a badge's grant (403 otherwise, nothing written)
 		tillRightsGuard.checkSale(request, currentUser, currentSession, null, "SALE " + salesNumber);
+		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 
 		// Create sales header
 		SalesHeader salesHeader = new SalesHeader();
@@ -191,6 +201,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		salesHeader.setChangeAmount(request.getChangeAmount());
 		salesHeader.setNotes(request.getNotes());
 		salesHeader.setCompletedDate(LocalDateTime.now());
+		stampConvention(salesHeader, convention);
 
 		// Discount source tracking (header level)
 		if (request.getDiscountSource() != null) {
@@ -297,6 +308,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 						lineDTO.getDiscountAmount());
 			}
 
+			stampConvention(salesLine); // 3.6.0, B3: the convention of its promotion
 			salesLine = salesLineService.save(salesLine);
 			salesLines.add(salesLine);
 			addLineTags(lineTags, salesLine, lineDTO);
@@ -322,6 +334,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 					promotionRepository.findById(lineDTO.getPromotionId())
 							.ifPresent(freeLine::setPromotion);
 				}
+				stampConvention(freeLine);
 				freeLine = salesLineService.save(freeLine);
 				salesLines.add(freeLine);
 				log.info("Free line created for FREE_QUANTITY promotion: item={}, freeQty={}", item.getId(), lineDTO.getFreeQuantity());
@@ -383,6 +396,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 
 		// Step D: the manual discounts need the role's right or a badge's grant (403 otherwise, nothing written)
 		tillRightsGuard.checkSale(request, currentUser, currentSession, null, "PENDING " + salesNumber);
+		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 
 		// Create sales header with PENDING status
 		SalesHeader salesHeader = new SalesHeader();
@@ -401,6 +415,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		salesHeader.setNotes(request.getNotes());
 		salesHeader.setTableNumber(request.getTableNumber());
 		keepDiscountSource(salesHeader, request); // the till's rights: a recalled ticket keeps its sources
+		stampConvention(salesHeader, convention);
 		// completedDate is null for pending sales
 
 		// Set customer - use provided customer or passenger customer
@@ -455,6 +470,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			applyPricingToSalesLine(salesLine, item, customer, lineDTO);
 			keepDiscountSource(salesLine, lineDTO);
 
+			stampConvention(salesLine); // 3.6.0, B3: the convention of its promotion
 			salesLine = salesLineService.save(salesLine);
 			salesLines.add(salesLine);
 			addLineTags(lineTags, salesLine, lineDTO);
@@ -498,6 +514,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				.findByCashierAndStatus(currentUser, com.digithink.zsretail.core.model.enumeration.SessionStatus.OPENED)
 				.orElse(null);
 		tillRightsGuard.checkSale(request, currentUser, openSession, salesHeader, "PENDING " + salesHeader.getSalesNumber());
+		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 
 		// Update header totals
 		salesHeader.setSubtotal(request.getSubtotal());
@@ -513,6 +530,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			customerRepository.findById(request.getCustomerId()).ifPresent(salesHeader::setCustomer);
 		}
 		keepDiscountSource(salesHeader, request); // the till's rights: a recalled ticket keeps its sources
+		stampConvention(salesHeader, convention);
 
 		salesHeader = save(salesHeader);
 
@@ -531,6 +549,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			salesLine.setQuantity(lineDTO.getQuantity());
 			applyPricingToSalesLine(salesLine, item, customer, lineDTO);
 			keepDiscountSource(salesLine, lineDTO);
+			stampConvention(salesLine); // 3.6.0, B3: the convention of its promotion
 			salesLineService.save(salesLine);
 			addLineTags(lineTags, salesLine, lineDTO);
 		}
@@ -576,8 +595,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// Step D: a manual discount the ticket did not hold needs the role's right or a badge's grant; read before the
 		// header and the lines are replaced (what the ticket held passes)
 		tillRightsGuard.checkSale(request, currentUser, currentSession, salesHeader, "SALE " + salesHeader.getSalesNumber());
+		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 
 		// Update totals (in case they changed)
+		stampConvention(salesHeader, convention);
 		salesHeader.setSubtotal(request.getSubtotal());
 		salesHeader.setTaxAmount(request.getTaxAmount());
 		salesHeader.setDiscountAmount(request.getDiscountAmount() != null ? request.getDiscountAmount() : 0.0);
@@ -642,6 +663,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				}
 			}
 
+			stampConvention(salesLine); // 3.6.0, B3: the convention of its promotion
 			salesLine = salesLineService.save(salesLine);
 			salesLines.add(salesLine);
 			addLineTags(lineTags, salesLine, lineDTO);
@@ -667,6 +689,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 					promotionRepository.findById(lineDTO.getPromotionId())
 							.ifPresent(freeLine::setPromotion);
 				}
+				stampConvention(freeLine);
 				freeLine = salesLineService.save(freeLine);
 				salesLines.add(freeLine);
 				log.info("Created free line (qty={}) for pending sale completion, item={}", lineDTO.getFreeQuantity(), item.getId());
@@ -757,6 +780,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		if (selectedLines.isEmpty()) {
 			throw new IllegalArgumentException("None of the selected line IDs found on this ticket");
 		}
+		// 3.6.0, B3: the lines paid now against the held ticket's card, at the split (refused before anything is written)
+		ConventionSaleCheck.Result convention = conventionSaleCheck == null ? ConventionSaleCheck.Result.NONE
+				: conventionSaleCheck.checkSplit(original, selectedLines);
 
 		// 2. Resolve customer
 		Customer customer = original.getCustomer();
@@ -787,6 +813,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		splitHeader.setCompletedDate(LocalDateTime.now());
 		splitHeader.setNotes("Split from " + original.getSalesNumber());
 		splitHeader.setTableNumber(original.getTableNumber());
+		stampConvention(splitHeader, convention); // 3.6.0, B3: the held ticket's card, checked above
 		splitHeader = save(splitHeader);
 
 		// 4. Copy selected lines to the new header
@@ -807,6 +834,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			newLine.setLineTotalIncludingVat(origLine.getLineTotalIncludingVat());
 			newLine.setDiscountSource(origLine.getDiscountSource());
 			newLine.setPromotion(origLine.getPromotion());
+			newLine.setConventionId(origLine.getConventionId()); // 3.6.0, B3: as stored at the hold
 			splitLines.add(salesLineService.save(newLine));
 		}
 
@@ -1858,12 +1886,8 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		int vat = vatPercent != null ? vatPercent : 0;
 		double unitTtc = unitHt * (1 + (vat / 100.0));
 		double grossTtc = Quantities.lineAmount(unitTtc, line.getQuantity());
-		double discount = 0.0;
-		if (discountPercentage != null && discountPercentage > 0) {
-			discount = grossTtc * (discountPercentage / 100);
-		} else if (discountAmount != null && discountAmount > 0) {
-			discount = Math.min(discountAmount, grossTtc); // 2.2.2: never more than the line (nothing stored below 0)
-		}
+		// 2.2.2: never more than the line (nothing stored below 0); 3.6.0, B3: the one formula (the engine's too)
+		double discount = LineDiscounts.money(grossTtc, discountPercentage, discountAmount);
 		double netTtc = Math.max(0, grossTtc - discount);
 		double netHt = netTtc / (1 + (vat / 100.0));
 		line.setUnitPrice(unitHt);
@@ -1874,6 +1898,22 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		line.setLineTotal(netHt);
 		line.setVatAmount(netTtc - netHt);
 		line.setLineTotalIncludingVat(netTtc);
+	}
+
+	/** 3.6.0, B3: the convention rules of a request (ConventionSaleCheck); nothing without the bean. */
+	private ConventionSaleCheck.Result checkConvention(ProcessSaleRequestDTO request) {
+		return conventionSaleCheck == null ? ConventionSaleCheck.Result.NONE : conventionSaleCheck.check(request);
+	}
+
+	/** 3.6.0, B3: the ticket's card and its convention (null without a card, and while the module is off). */
+	private static void stampConvention(SalesHeader salesHeader, ConventionSaleCheck.Result convention) {
+		salesHeader.setConventionId(convention.conventionId);
+		salesHeader.setConventionCardId(convention.cardId);
+	}
+
+	/** 3.6.0, B3: a line's convention, from the promotion the save has just read (no query). */
+	private static void stampConvention(SalesLine salesLine) {
+		salesLine.setConventionId(salesLine.getPromotion() != null ? salesLine.getPromotion().getConventionId() : null);
 	}
 
 	/**

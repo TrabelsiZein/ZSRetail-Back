@@ -486,8 +486,9 @@ A promotion may be reserved to one convention (`docs/modules/conventions.md`, `d
 members of that convention get it. Without a convention (null) it is for everybody, as before. Built so far: part B1,
 the column, the save rules, the form's choices and the head office guards; part F1, the field of the Promotions page,
 its badge and filter, the convention page's Promotions tab (`docs/modules/conventions.md`, "The front (step 2, part
-F1)"; the list's `?convention=` below); part B2, the engine ("The engine: two runs" below). The sale check (the saved
-ticket keeps a reserved price only with a valid card) comes with part B3; the till sends no card yet (step 3).
+F1)"; the list's `?convention=` below); part B2, the engine ("The engine: two runs" below); part B3, the sale check (a
+ticket keeps a reserved price or ticket discount only with a valid card of its convention at the save:
+`docs/modules/conventions.md`, "The sale check"). The till sends no card yet (step 3).
 
 **The engine: two runs** (B2, `PromotionCalculationService`, `ConventionResolver`; store). A ticket without a card gets
 exactly the answers of before (`PromotionEngineGoldenTest`: 71 answers recorded before the change, compared as JSON).

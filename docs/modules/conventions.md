@@ -13,7 +13,7 @@ front" below. Step 1 is complete. Step 2 (the promotion reserved to a convention
 `promotion.convention_id`, the save rules, the form's choices, the head office guards: "Promotions reserved to a
 convention" below and `docs/modules/promotion.md`, "Réservée à"), part F1 built (the promotion form's field, the
 list's badge and filter, the convention's Promotions tab), part B2 built (the engine's two runs with the card of a
-price call); the sale check (B3) to come.
+price call), part B3 built (the sale check: "The sale check (step 2, part B3)" below).
 The later steps (the till, the returns, the statement, the head office's ownership): the roadmap.
 
 All the calls in one place:
@@ -427,6 +427,42 @@ merge and the answers: `docs/modules/promotion.md`, "The engine: two runs". What
   conventionName, startDate | endDate}`; the till shows them from step 3 (it sends no card yet).
 - The engine never reads a convention's limits (uses per day / month, amount per month) yet: the sale check (B3) and
   later steps.
+
+### The sale check (step 2, part B3)
+
+`ConventionSaleCheck` (store) runs at every save of a ticket, right after the till rights (`TillRightsGuard.checkSale`)
+and before anything is written: the sale, the held ticket saved and updated, its payment
+(`SalesHeaderService.processCompleteSale`, `savePendingSale`, `updatePendingSale`, `completePendingSale`), and the split
+payment (`splitAndPay`: the lines paid against the held ticket's stored card, at the split). The date is the server's at
+the save. The card comes from the request (`ProcessSaleRequestDTO.conventionCardNumber`), as the lines do: a held ticket
+paid or saved again sends it again (it is stored on the held ticket for the till to put back, step 3).
+
+| Case | Refusal (409, `{error, code, params}`; nothing written) |
+|---|---|
+| A line or the ticket discount carries a promotion reserved to a convention, no card on the ticket | `CONVENTION_SALE_CARD_REQUIRED` (`conventionCode`) |
+| The card is no card | `CONVENTION_SALE_CARD_UNKNOWN` (`cardNumber`) |
+| The card is blocked | `CONVENTION_SALE_CARD_BLOCKED` (`cardNumber`, `conventionCode`) |
+| The card's convention is suspended, not started or ended at the save (a ticket held while in force, paid after: the cashier prices it again) | `CONVENTION_SALE_NOT_IN_FORCE` (`cardNumber`, `conventionCode`, `state` SUSPENDED / UPCOMING / EXPIRED, `startDate` or `endDate`) |
+| A reserved promotion of another convention than the card's (also two conventions on one ticket) | `CONVENTION_SALE_WRONG_CONVENTION` (`conventionCode`, `cardConventionCode`) |
+
+- A card on the ticket must be valid even when nothing on it is reserved (the cashier removes it otherwise).
+- The card is read by `ConventionResolver.lookupCard` (trimmed, upper-cased), the price calls' own reading: they never
+  disagree. With the module off a card sent is ignored (not checked, not stored, no query); a reserved promotion is
+  then refused (`CONVENTION_SALE_CARD_REQUIRED`), so a promotion reserved before the module was turned off is never
+  used without a card.
+- **Stored** (columns of `db/3.6.0/update.sql`, nullable, no default, no backfill, no foreign key, no index: no query
+  reads them yet): `sales_header.convention_id` and `convention_card_id` (the card's), `sales_line.convention_id` (its
+  promotion's, written by the server from the promotion the save has loaded). The split payment copies the card and
+  each line's convention. The copy of the sales to the head office and the ERP export are unchanged (they name their
+  fields).
+- **Cost**: a ticket without a card and without a promotion returns at once, before any database call. Otherwise the
+  promotions are the save's own reads (`findById`: loaded already by the till rights guard in the same transaction,
+  and read by the save right after), each distinct convention is checked once, and the card costs one indexed query
+  with its convention; a convention's code is read only to word a refusal.
+- **The till**: it sends no card yet (step 3); the sentences are `serverErrors.CONVENTION_SALE_*` in fr / en / ar.
+- **One formula**: `SalesHeaderService.applyDecimalLineAmounts` uses `LineDiscounts.money`, the engine's
+  (`SaleSaveGoldenTest`, recorded before the change: a sale without a card is stored exactly as before).
+- The limits (uses per day and month, amount per month) are not checked yet: step 3 (the till).
 
 ### The front (step 2, part F1)
 
