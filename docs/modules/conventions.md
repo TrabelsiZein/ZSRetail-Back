@@ -571,6 +571,41 @@ the pos store's `conventionCard`. No pricing yet (C3): the card is shown and kep
   ellipsis (`flex-shrink: 0`), the full name and number in its tooltip. Each pill at most 60 % of the row. The "x"
   removes the card from the store (C3 prices again).
 
+### The card in the prices and the saves (part C3, front)
+
+- **Every price call carries `conventionCardNumber`** (left out of the JSON without a card: a ticket without a card is
+  asked exactly as before, `cardNumberToSend`): the items screen's `callPriceCalculate` (a scan, a tile, a quantity, the
+  bulk popup), its cart pass (`refreshCartPromotion`, and the one before the payment page), the promo code
+  (`GET /price-calculate/promo-code/{code}?conventionCardNumber=`: a code reserved to a convention is refused without
+  its card, `pos.itemSelection.promoCode.reason.RESERVED_TO_CONVENTION` names it), `libs/free-pieces.js`
+  (`askFreeAnswer`, `repriceFreePieces`; the held tickets' list asks each with its own card, given by C1), and the
+  payment page's own calls (`callPriceCalculate`, `refreshCartPromotion`, the promo code). `SplitBillModal` sends
+  none: its price call only looks for free pieces, the split itself pays with the held ticket's stored card.
+- **The saves carry it**: `process-sale`, `complete-pending`, `save-pending`, `update-pending` (Payment) and the table
+  ticket saved on the way back to the tables (`update-pending`, `save-pending` on the items screen). The server checks
+  it (`ConventionSaleCheck`).
+- **Set or removed: every line priced again** (`recalculateCartWithNewCustomer(customerId, { keepManual: true })`,
+  then the cart pass): a line with a manual discount keeps it (as the cart pass does); the customer change itself is
+  unchanged. The convention's lines show the promotion's marker as any promotion.
+- **The payment page**: the card's pill in the ticket row (name, masked number), its "x" while no payment is typed
+  (`filledPaymentCards` empty: a blank payment card does not count), hidden after; the "x" there prices every line
+  again (a manual discount and a cross-product's line left alone), the total, then the cart pass.
+- **A price answer refusing the card** (`conventionRefusal`: blocked, or its convention suspended, not started, ended
+  since it was set; the answer is priced without it), on either screen: the card dropped, one toast "Carte de
+  convention retirée" with the refusal's sentence, every line priced again. Never an error; said once (the card is gone
+  for the next answers; an answer about another card is ignored: `droppedCardRefusal`).
+- **The window**: the field takes the focus on the window's `shown` (on `show` the first characters of a scan were
+  lost); the "no member found" text is hidden while a card refusal is said; the "Carte client" placeholder shortened
+  ("Carte, nom ou téléphone").
+- **Tables**: opening a table (`TableSelection.vue`) clears the promo codes and the card before its lines are priced:
+  neither follows the cashier from one table to the next (before 3.6.0 the codes did). A code applied to a table is
+  not kept with its ticket (as before): the cashier types it again.
+- Checked on store B (2026-11-29): B2-PEINT-01 and -02 public (5 % on 01, public ticket 5 %, 76.309 TND); with
+  MIN-SANTE-00001 both lines at CONV-MS-PEINT's 10 % and the ticket at 8 % (68.972); the "x" back to 76.309; paid:
+  STORE-B261129001 COMPLETED, `convention_id` 1, `convention_card_id` 2, both lines `convention_id` 1, promotion 4; the
+  payment page's "x" hidden once the amount was typed; the card blocked meanwhile (admin API), a quantity raised: the
+  card dropped, one toast, public prices, no console error (the card unblocked after).
+
 ## Tests
 
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
