@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -113,34 +114,40 @@ class ConventionTillAPITest {
 	}
 
 	@Test
-	@DisplayName("Refused, a 200 answer: accepted false, the code of the price answers, its sentence, its values")
+	@DisplayName("Refused, a 200 answer: accepted false, the code of the price answers, its sentence, its values; the card"
+			+ " partly hidden in the sentence and the values, never the whole number (C6b)")
 	void refused() {
 		Map<String, Object> unknown = ask("fid-001", 200);
 		assertEquals(false, unknown.get("accepted"));
 		assertEquals("CARD_UNKNOWN", unknown.get("code"));
-		assertEquals("No convention card FID-001.", unknown.get("error"));
-		assertEquals("FID-001", params(unknown).get("cardNumber"));
+		assertEquals("No convention card " + DOTS + "001.", unknown.get("error"));
+		assertEquals(DOTS + "001", params(unknown).get("cardNumber"));
 		assertFalse(params(unknown).containsKey("conventionCode"));
 
 		Map<String, Object> blocked = ask("MIN-SANTE-00003", 200);
 		assertEquals("CARD_BLOCKED", blocked.get("code"));
-		assertEquals("The card MIN-SANTE-00003 of the convention MIN-SANTE is blocked.", blocked.get("error"));
+		assertEquals("The card " + DOTS + "0003 of the convention MIN-SANTE is blocked.", blocked.get("error"));
+		assertEquals(DOTS + "0003", params(blocked).get("cardNumber"));
 		assertEquals("MIN-SANTE", params(blocked).get("conventionCode"));
 		assertEquals("Convention MIN-SANTE", params(blocked).get("conventionName"));
 
 		Map<String, Object> suspended = ask("BANQUE-00001", 200);
 		assertEquals("CONVENTION_SUSPENDED", suspended.get("code"));
-		assertEquals("The convention BANQUE of the card BANQUE-00001 is suspended.", suspended.get("error"));
+		assertEquals("The convention BANQUE of the card " + DOTS + "0001 is suspended.", suspended.get("error"));
 
 		Map<String, Object> upcoming = ask("AVENIR-00001", 200);
 		assertEquals("CONVENTION_NOT_STARTED", upcoming.get("code"));
 		assertEquals("2026-12-01", params(upcoming).get("startDate"));
-		assertEquals("The convention AVENIR of the card AVENIR-00001 starts on 2026-12-01.", upcoming.get("error"));
+		assertEquals("The convention AVENIR of the card " + DOTS + "0001 starts on 2026-12-01.", upcoming.get("error"));
 
 		Map<String, Object> ended = ask("PT-000001", 200);
 		assertEquals("CONVENTION_EXPIRED", ended.get("code"));
 		assertEquals("2026-11-27", params(ended).get("endDate"));
 		assertFalse(params(ended).containsKey("startDate"));
+		for (Map<String, Object> body : Arrays.asList(unknown, blocked, suspended, upcoming, ended)) {
+			assertFalse(String.valueOf(body).matches("(?s).*(FID-001|MIN-SANTE-00003|BANQUE-00001|AVENIR-00001|PT-000001).*"),
+					String.valueOf(body));
+		}
 		assertEquals(5, queries.size(), "one card query per call");
 	}
 

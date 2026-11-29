@@ -298,7 +298,7 @@ after the gesture: a scan, online or offline, waits for nothing.
 | `CART_LINE_ADDED` (Step) | `ItemSelection.addToCart`: every scan, tile, search, kit component, RFID read and bulk line (`pickItem(item, via)`) | the item, the quantity added, the line's quantity and amount, how |
 | `CART_QTY_RAISED` (Step) / `CART_QTY_LOWERED` (Notable) | `increaseQuantity`, `decreaseQuantity`, `setQuantity` (typed) | old → new quantity, the line's amount |
 | `CART_LINE_DELETED` (Notable) | `removeFromCart` (its bin, or − at the last piece) | the quantity, the amount |
-| `CART_CLEARED` (Notable) | `confirmClearCart` | lines, amount |
+| `CART_CLEARED` (Notable) | `confirmClearCart` | lines, amount (the total shown, `effectiveTotal`, since 3.6.0 C6b) |
 | `LINE_DISCOUNT` (Notable) | `applyLineDiscount` | old → new (percent and amount), on the line's amount |
 | `CART_DISCOUNT` (Notable) | `Payment.applyHeaderDiscount`, `clearHeaderDiscount` | old → new, on the total |
 | `PENDING_TAKEN_BACK` (Step) | `ItemSelection.retrievePendingTicket`, `TableSelection` (a table's ticket) | the ticket, lines, amount; a cart with lines it replaced |
@@ -340,7 +340,11 @@ after the gesture: a scan, online or offline, waits for nothing.
 **The cart's ID** (`src/libs/till-cart.js`, localStorage `zsrCart`).
 
 - Made at the first line and kept by the pos store at every `SET_CART` / `CLEAR_CART`, with the lines count; the amount
-  comes from the till's `totalAmount` watcher.
+  comes from the till's `effectiveTotal` watcher: the total shown (the lines, their promotions, the convention's
+  prices and the line discounts, less the cart's promotion). 3.6.0 C6b: it was `totalAmount` (the lines alone), so
+  `CART_CLEARED`, `CART_LEFT_AT_LOGOUT`, `CART_LOST_ON_RELOAD` and the cart a taken-back ticket replaced wrote the
+  amount before a cart-wide promotion (a public "ticket" promotion, a promo code's cart discount, a convention's
+  reserved ticket promotion); `tools/till-cart-check.mjs` checks both reads.
 - Sent as `cartId` with process-sale, complete-pending, save-pending and update-pending (`Payment`, and
   `ItemSelection.backToTables` for a table).
 - Ended when the cart is emptied in memory (a sale, a pending save, the button, the last line deleted) and after a

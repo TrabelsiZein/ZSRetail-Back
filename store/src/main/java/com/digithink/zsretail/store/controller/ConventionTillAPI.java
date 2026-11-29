@@ -87,7 +87,7 @@ public class ConventionTillAPI {
 
 	static Map<String, Object> refused(ConventionRefusalDTO refusal) {
 		Map<String, Object> params = new LinkedHashMap<>();
-		put(params, "cardNumber", refusal.getCardNumber());
+		put(params, "cardNumber", ConventionNumbers.masked(refusal.getCardNumber())); // C6b: never the whole number
 		put(params, "conventionCode", refusal.getConventionCode());
 		put(params, "conventionName", refusal.getConventionName());
 		put(params, "startDate", refusal.getStartDate() == null ? null : refusal.getStartDate().toString());
@@ -100,9 +100,12 @@ public class ConventionTillAPI {
 		return body;
 	}
 
-	/** The refusal in words (English, as the server's other sentences; the till shows its own by the code). */
+	/**
+	 * The refusal in words (English, as the server's other sentences; the till shows its own by the code). C6b: the card
+	 * partly hidden.
+	 */
 	static String sentence(ConventionRefusalDTO r) {
-		String card = r.getCardNumber();
+		String card = ConventionNumbers.masked(r.getCardNumber());
 		switch (r.getCode()) {
 			case ConventionResolver.CARD_BLOCKED:
 				return "The card " + card + " of the convention " + r.getConventionCode() + " is blocked.";

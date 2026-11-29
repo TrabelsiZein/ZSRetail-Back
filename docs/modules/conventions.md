@@ -687,8 +687,16 @@ the pos store's `conventionCard`. No pricing yet (C3): the card is shown and kep
   card (only `PENDING_SAVED` / `PENDING_TAKEN_BACK`), the payment page's pill "x" (one REMOVED); a sale without a
   card, a sale with one and a cart emptied with one (no card line, no REMOVED); no whole number in any row; the events
   page in French and Arabic (the three names, the action filter, the masked details).
-- Open: a refused sale's message (`ConventionSaleCheck`, C3) still holds the whole number, in its answer's text and
-  in `backend.log` (`SalesHeaderAPI` WARN); left as it is, to be decided.
+- C6b (2026-11-29): a refused sale (`ConventionSaleCheck`: `CONVENTION_SALE_CARD_UNKNOWN`, `_CARD_BLOCKED`,
+  `_NOT_IN_FORCE`) and a card refused in the window (`GET /conventions/till-card`) name the card partly hidden, in the
+  `error` sentence and in `params.cardNumber`: never the whole number in these answers nor in `backend.log`
+  (`SalesHeaderAPI`'s WARN prints the message). The till words them from the code, "La carte •••0003 …".
+  Kept whole, on purpose: the accepted till-card answer's `cardNumber` and a held ticket's `conventionCardNumber` (the
+  till sends the number again with its price and save calls), the price answers' `conventionRefusal.cardNumber` (the
+  number the till itself sent, compared to tell its own card's refusal), and the admin pages (cards list, export).
+- Left as it is (Zein, 2026-11-29; `roadmap/open-points.md`): `GET /conventions/till-card?number=…` carries the number
+  in its address, which a Tomcat access log (`AccessLogValve`, on by default in `server.xml`) writes whole; move to
+  POST if a customer asks.
 
 ### The split's ticket discount (S1)
 

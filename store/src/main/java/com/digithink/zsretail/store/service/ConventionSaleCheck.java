@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import com.digithink.zsretail.core.convention.ConventionNumbers;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
@@ -139,22 +140,25 @@ public class ConventionSaleCheck {
 		return new Result(cardConvention, resolution.cardId);
 	}
 
-	/** The card's refusal of the price calls, as the sale's. */
+	/**
+	 * The card's refusal of the price calls, as the sale's. C6b: the card partly hidden (ConventionNumbers.masked) in the
+	 * message and in params.cardNumber: never the whole number in the answer nor in backend.log (SalesHeaderAPI's WARN).
+	 */
 	private static ConventionSaleRefusal refused(ConventionRefusalDTO refusal) {
+		String card = ConventionNumbers.masked(refusal.getCardNumber());
 		switch (refusal.getCode()) {
 			case ConventionResolver.CARD_UNKNOWN:
-				return new ConventionSaleRefusal(CARD_UNKNOWN, "No convention card " + refusal.getCardNumber() + ".",
-						"cardNumber", refusal.getCardNumber());
+				return new ConventionSaleRefusal(CARD_UNKNOWN, "No convention card " + card + ".", "cardNumber", card);
 			case ConventionResolver.CARD_BLOCKED:
-				return new ConventionSaleRefusal(CARD_BLOCKED, "The card " + refusal.getCardNumber() + " of the convention "
-						+ refusal.getConventionCode() + " is blocked.", "cardNumber", refusal.getCardNumber(), "conventionCode",
+				return new ConventionSaleRefusal(CARD_BLOCKED, "The card " + card + " of the convention "
+						+ refusal.getConventionCode() + " is blocked.", "cardNumber", card, "conventionCode",
 						refusal.getConventionCode());
 			default: {
 				String state = ConventionResolver.CONVENTION_SUSPENDED.equals(refusal.getCode()) ? "SUSPENDED"
 						: ConventionResolver.CONVENTION_NOT_STARTED.equals(refusal.getCode()) ? "UPCOMING" : "EXPIRED";
 				return new ConventionSaleRefusal(NOT_IN_FORCE, "The convention " + refusal.getConventionCode()
-						+ " of the card " + refusal.getCardNumber() + " is not in force today (" + state + ").", "cardNumber",
-						refusal.getCardNumber(), "conventionCode", refusal.getConventionCode(), "state", state, "startDate",
+						+ " of the card " + card + " is not in force today (" + state + ").", "cardNumber",
+						card, "conventionCode", refusal.getConventionCode(), "state", state, "startDate",
 						refusal.getStartDate() != null ? refusal.getStartDate().toString() : null, "endDate",
 						refusal.getEndDate() != null ? refusal.getEndDate().toString() : null);
 			}

@@ -39,3 +39,10 @@ Logged 2026-11-02. `Item.costPrice` (the CMP) has no `@JsonIgnore`: every item t
 each ticket line) carries it. The line cost (`SalesLine.unitCost`) is hidden and sent apart behind
 `read:admin-margins`; the item's own cost is not. Hiding it touches the admin item pages, the imports and the head
 office copies, which read it.
+
+## Convention card number in the till-card lookup's URL
+
+Logged 2026-11-29 (3.6.0 C6b, Zein's decision: no code change). The convention card number is in the URL of the
+till-card lookup (`GET /conventions/till-card?number=…`), so a Tomcat access log (`AccessLogValve`, on by default in
+`server.xml`) records it. Move to POST if a customer asks. Every other answer and log line of the till shows the card
+partly hidden (C6, C6b).

@@ -143,6 +143,9 @@ step 1's parts).
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"
   (`AdminEvents.changes`): a promotion's "Réservée à" taken off is written. Before, such a detail was left out (and a
   change of only that detail wrote no event). The details that are always present are unchanged.
+- Conventions (C6b): a sale refused for its card (`CONVENTION_SALE_CARD_UNKNOWN`, `_CARD_BLOCKED`, `_NOT_IN_FORCE`)
+  and a card refused by `GET /conventions/till-card` name the card partly hidden ("•••0003") in their sentence and
+  `params.cardNumber`; the whole number is no longer in these answers nor in `backend.log`.
 
 ### Build
 - Lombok 1.18.36 set in the parent pom (`lombok.version`, over Spring Boot 2.3.9's 1.18.18, which does not compile on

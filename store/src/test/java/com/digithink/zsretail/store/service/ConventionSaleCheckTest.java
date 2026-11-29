@@ -6,6 +6,7 @@ import static com.digithink.zsretail.core.support.InMemoryStock.set;
 import static com.digithink.zsretail.store.service.SaleFixture.line;
 import static com.digithink.zsretail.store.service.SaleFixture.promoted;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -321,7 +322,10 @@ class ConventionSaleCheckTest {
 		r.setConventionCardNumber(card);
 		ConventionSaleRefusal refused = assertThrows(ConventionSaleRefusal.class, () -> f.sales.processCompleteSale(r, f.cashier));
 		assertEquals(code, refused.getCode(), card);
-		assertEquals(card, refused.getParams().get("cardNumber"));
+		String masked = com.digithink.zsretail.core.convention.ConventionNumbers.masked(card);
+		assertEquals(masked, refused.getParams().get("cardNumber"), "C6b: the card partly hidden");
+		assertTrue(refused.getMessage().contains(masked), refused.getMessage());
+		assertFalse(String.valueOf(refused.body()).contains(card), "C6b: never the whole number: " + refused.body());
 		if (state != null) {
 			assertEquals(state, refused.getParams().get("state"), card);
 		}
