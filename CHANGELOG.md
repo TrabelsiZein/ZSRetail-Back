@@ -156,6 +156,16 @@ step 1's parts).
   (replaces decision 12's "never"): the return that closes a ticket's last counted line gives its use back
   (`convention_use` false; a split table's once all its parts are returned); a partial return gives nothing back. A
   ticket without a card runs none of it and makes no query more.
+- Conventions, step 3, part 2, L2: the price calls apply a card's **configured** limits (a convention without a limit,
+  and a card without an active reserved promotion today: nothing counted, the answers of before). A limit reached
+  (uses of the day, of the month, nothing left of the amount): public prices on every price call, the card kept on
+  the ticket, `conventionLimit {code USES_PER_DAY_REACHED | USES_PER_MONTH_REACHED | AMOUNT_PER_MONTH_REACHED, the
+  maxima, the counts, remaining}` in the answer (`ConventionLimitDTO`); a reserved promo code then `{valid: false,
+  reason: <code>}`; `GET /conventions/till-card` gains `limit`. Within the limits, the cart pass gives each counted
+  line its `conventionAmount` (TTC after the ticket discount). Less left (R) than the convention gives (C): the cart
+  pass caps with g = R / C, each convention line's discount D1 + g (D2 - D1) in money, a reserved ticket discount
+  T1 + g (T2 - T1), the lines' amounts adding up to R, `conventionLimit.code AMOUNT_CAPPED` and `share` g. The save
+  does not check them yet (L3).
 
 ### Fixes
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"

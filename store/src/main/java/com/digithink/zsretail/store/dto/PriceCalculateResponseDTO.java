@@ -88,4 +88,19 @@ public class PriceCalculateResponseDTO {
 	/** POST /price-calculate: why the card sent gives nothing (the line priced as without it). */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private ConventionRefusalDTO conventionRefusal;
+
+	/**
+	 * 3.6.0, limits L2, POST /price-calculate: the card against its convention's configured limits (none configured:
+	 * absent). A limit reached: the line priced public, the card kept on the ticket.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private ConventionLimitDTO conventionLimit;
+
+	/**
+	 * 3.6.0, limits L2, in a cart pass's lineResults: what this line counts toward the card's amount per month (TTC,
+	 * after the ticket discount; its share g when capped), for the till to send back with the sale (L3). Only for a
+	 * card whose convention has a limit, on a line that counts.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionAmount;
 }

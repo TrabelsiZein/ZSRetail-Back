@@ -61,4 +61,12 @@ public class CartCalculateResponseDTO {
 	/** Why the card sent gives nothing (the cart priced as without it). */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private ConventionRefusalDTO conventionRefusal;
+
+	/**
+	 * 3.6.0, limits L2: the card against its convention's configured limits (none configured: absent): reached (the
+	 * cart priced public, the card kept), or AMOUNT_CAPPED (the convention lines and a reserved ticket discount given the
+	 * share g of their benefit; the lines' conventionAmount add up to what was left).
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private ConventionLimitDTO conventionLimit;
 }

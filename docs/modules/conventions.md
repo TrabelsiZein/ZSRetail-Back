@@ -781,7 +781,7 @@ chosen by Zein on 2026-11-29: the **marginal share**.
 ## The limits (step 3, part 2)
 
 The decisions: `docs/roadmap/conventions.md`, decision 12 as decided again on 2026-11-29, and "Step 3", decision 8.
-L1 stores and counts; nothing applies a limit yet (L2 the price calls, L3 the save's recount, L4 the till).
+L1 stores and counts; L2 applies the limits to the price calls; L3 (the save's recount) and L4 (the till) to come.
 
 ### The limits: what a ticket counts (L1)
 
@@ -837,6 +837,54 @@ L1 stores and counts; nothing applies a limit yet (L2 the price calls, L3 the sa
   from a JDBC client (median of 2,000); the lines of 20 of its tickets, 20 seeks on `ix_sales_line_sales_header` (141
   lines, 323 logical reads), 0.8 to 1.4 ms. The returns subquery scans `return_line` there (27 rows: the optimizer's
   choice on so few rows). Store B is small: the plans, not the times, are the evidence.
+
+### The limits: the price calls (L2)
+
+Decisions (Zein, 2026-11-29): a limit applies only if it is configured; a reserved ticket discount is capped like the
+lines (A = 1); the save trusts the till's counted amounts within bounds (B = 1, L3).
+
+- **The limits travel with the card**: `ConventionResolver.Resolution.limits` (`maxUsesPerDay`, `maxUsesPerMonth`,
+  `maxAmountPerMonth`), read from the convention the card's query loads (no query more); null when none is configured.
+- **Counted once per price call** (`PromotionCalculationService.conventionOf`): only for a resolved card whose
+  convention has a configured limit **and** an active reserved promotion today; then `ConventionUsage.limitOf` (the two
+  queries of L1). A card without a limit, a convention without a reserved promotion today, no card: nothing counted,
+  the answers of before (`conventionLimit` and `conventionAmount` absent: `NON_NULL`).
+- **A limit reached** (in this order: the uses of the day `>=` its max, of the month, nothing left of the amount):
+  no run 2, so every line and the ticket discount are public, on every price call (the line's own call, the cart pass,
+  Payment's calls); the card stays on the ticket (no `conventionRefusal`: the till would drop the card); the answer
+  says it in `conventionLimit` (`ConventionLimitDTO`): `code` `USES_PER_DAY_REACHED` / `USES_PER_MONTH_REACHED` /
+  `AMOUNT_PER_MONTH_REACHED`, the maxima, the counts (`usesToday`, `usesThisMonth`, `amountThisMonth`) and `remaining`
+  (TTC; null without an amount limit). Nothing is counted on such a ticket: not a use.
+  - A reserved promo code typed meanwhile: `{valid: false, reason: <the code>, conventionLimit}`.
+  - `GET /conventions/till-card`: the accepted answer gains `limit` (the same object) for a convention with a limit;
+    a reached limit is said there, the card still accepted.
+- **Within the limits** (the cart pass): `conventionLimit` without a code, and each counted line's `conventionAmount`
+  in `lineResults`: its paid TTC (its free pieces left out) times the ticket's factor (`1 - ticket discount / cart
+  total`), rounded to the millime; the lines priced by a reserved promotion, or every line when the ticket discount is
+  the reserved one. The till sends them back with the sale (L3, L4).
+- **Less left than the convention gives** (the cart pass only; C, the counted lines' sum, above R, what is left): g =
+  R / C;
+  - each convention line's discount becomes **D1 + g (D2 - D1)** in money (`discountAmount`, no percentage; D1 its
+    public answer's discount, D2 its convention one's; `acrossLines` true); the line keeps its reserved promotion and
+    `conventionId` (the ticket is a use);
+  - a reserved ticket discount becomes **T1 + g (T2 - T1)** (T1 the best public ticket discount on the same cart, 0
+    without one; no percentage; `finalTotal` follows); it keeps its promotion and `conventionId`;
+  - each counted line's `conventionAmount` = g times its value, rounded to the millime, the last line taking what is
+    left (they add up to R exactly), never more than what the line pays;
+  - `conventionLimit.code` `AMOUNT_CAPPED`, `share` g (6 decimals).
+  - The line's own price call (a scan) is never capped: the line shows the convention price until the cart pass that
+    follows (400 ms) caps it, as the cart pass already corrects the quantity promotions. A capped line's discount is
+    an amount: the ERP export derives its percentage (`TicketExportService`, as for a fixed-amount promotion).
+- **Until L3**: the save still stamps L1's figures (a capped ticket's lines counted at their whole TTC). Only a test
+  database can hold such a ticket before L3.
+- A split table's rest at a uses limit is priced public even when a part of it took the use (table management is used
+  by no customer: left as it is).
+- Tests: `ConventionLimitsPriceTest` (store, the engine over `PromotionEngineFixture`, the real resolver and `limitOf`
+  over scripted counts): a card with no limit, every answer the same JSON as without `ConventionUsage` and no count; no
+  card, no count; each reached code (public, the card kept); within the limits, the amounts, after a public ticket
+  discount; the cap on percentage lines (D1 10 %, D2 30 %), on a fixed-amount line, on a reserved ticket discount (T1
+  5 %, T2 10 %), the amounts adding up exactly (3.333 + 3.333 + 3.334), R = C not capped; the promo code; the card
+  window. `PromotionConventionRunsTest` and the engine golden unchanged.
 
 ## Tests
 

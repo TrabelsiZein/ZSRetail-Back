@@ -1,5 +1,6 @@
 package com.digithink.zsretail.store.controller;
 
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -16,6 +17,7 @@ import com.digithink.zsretail.core.convention.ConventionNumbers;
 import com.digithink.zsretail.store.dto.ConventionPriceInfoDTO;
 import com.digithink.zsretail.store.dto.ConventionRefusalDTO;
 import com.digithink.zsretail.store.service.ConventionResolver;
+import com.digithink.zsretail.store.service.ConventionUsage;
 import com.digithink.zsretail.store.service.ConventionResolver.Resolution;
 
 import lombok.extern.log4j.Log4j2;
@@ -47,6 +49,10 @@ public class ConventionTillAPI {
 
 	private final ConventionResolver resolver;
 
+	/** 3.6.0, limits L2: the card's counts, only for a convention with a configured limit (absent in tests by hand). */
+	@Autowired(required = false)
+	private ConventionUsage usage;
+
 	@Autowired
 	public ConventionTillAPI(ConventionResolver resolver) {
 		this.resolver = resolver;
@@ -63,7 +69,13 @@ public class ConventionTillAPI {
 		}
 		Resolution resolution = resolver.resolveCard(number);
 		if (resolution.convention != null) {
-			return ResponseEntity.ok(accepted(resolution.convention, resolution.cardId));
+			Map<String, Object> body = accepted(resolution.convention, resolution.cardId);
+			// limits L2: where the card stands against its convention's configured limits (none configured: no field, no
+			// query); a limit reached is said here, the card still accepted (its tickets are priced public)
+			if (resolution.limits != null && usage != null) {
+				body.put("limit", usage.limitOf(resolution.cardId, resolution.limits, LocalDateTime.now()));
+			}
+			return ResponseEntity.ok(body);
 		}
 		ConventionRefusalDTO refusal = resolution.refusal != null ? resolution.refusal
 				: new ConventionRefusalDTO(ConventionResolver.CARD_UNKNOWN, ConventionNumbers.normalise(number), null,

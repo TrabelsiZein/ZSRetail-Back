@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -41,6 +42,7 @@ import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
 import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
+import com.digithink.zsretail.store.dto.ConventionLimitDTO;
 import com.digithink.zsretail.store.dto.CrossProductAdjustmentDTO;
 import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
 
@@ -106,6 +108,10 @@ public class PromotionCalculationService {
 	/** 3.6.0, conventions step 2, B2: the card of a price call; absent (a test of before): every ticket without one. */
 	@Autowired(required = false)
 	private ConventionResolver conventionResolver;
+
+	/** 3.6.0, conventions limits L2: a card's counts, only for a convention with a configured limit. */
+	@Autowired(required = false)
+	private ConventionUsage conventionUsage;
 
 	/** Run 1: the promotions for everybody (no convention). */
 	static final Predicate<Promotion> PUBLIC = p -> p.getConventionId() == null;
@@ -313,16 +319,18 @@ public class PromotionCalculationService {
 	 */
 	public CartCalculateResponseDTO calculateCartPromotion(Double cartTotal,
 			List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<String> appliedCodes) {
-		return cartPromotion(cartTotal, cartItems, appliedCodes, ConventionRun.NONE);
+		return cartPromotion(cartTotal, cartItems, appliedCodes, ConventionRun.NONE, null);
 	}
 
 	/**
 	 * The cart promotion and the cross-product adjustments (public only). 3.6.0, B2: with a resolved convention, the best
 	 * reserved CART promotion replaces the public one only when it gives strictly more money off the cart total (a tie
-	 * keeps the public one); the answer then names its convention (conventionId / conventionCode).
+	 * keeps the public one); the answer then names its convention (conventionId / conventionCode). Limits L2:
+	 * {@code publicDiscount[0]}, when given, receives the best public one's money off (0 without one), the T1 of a capped
+	 * reserved ticket discount.
 	 */
 	private CartCalculateResponseDTO cartPromotion(Double cartTotal, List<CartCalculateRequestDTO.CartItemDTO> cartItems,
-			List<String> appliedCodes, ConventionRun convention) {
+			List<String> appliedCodes, ConventionRun convention, double[] publicDiscount) {
 		CartCalculateResponseDTO response = new CartCalculateResponseDTO();
 		response.setCartDiscountAmount(0.0);
 		response.setFinalTotal(cartTotal != null ? cartTotal : 0.0);
@@ -345,6 +353,9 @@ public class PromotionCalculationService {
 
 		// Select best (highest priority; tiebreaker: highest discount value)
 		Optional<Promotion> best = bestCartPromotion(cartPromos, PUBLIC, codes, cartTotal, now, todayDay);
+		if (publicDiscount != null) {
+			publicDiscount[0] = best.map(p -> cartDiscount(p, cartTotal)).orElse(0.0);
+		}
 		boolean reserved = false;
 		if (convention.runsTwo) {
 			// 3.6.0, B2: the reserved one only when it gives strictly more money off the cart (a tie keeps the public one)
@@ -431,9 +442,12 @@ public class PromotionCalculationService {
 			List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<String> appliedCodes, Long customerId,
 			String conventionCardNumber) {
 		ConventionRun convention = conventionOf(conventionCardNumber);
-		CartCalculateResponseDTO response = cartPromotion(cartTotal, cartItems, appliedCodes, convention);
+		double[] publicDiscount = { 0.0 }; // limits L2: T1, the public ticket discount, for a capped reserved one
+		CartCalculateResponseDTO response = cartPromotion(cartTotal, cartItems, appliedCodes, convention, publicDiscount);
 		List<String> codes = (appliedCodes != null) ? appliedCodes : new ArrayList<>();
 		Map<String, List<Promotion>> reads = new HashMap<>();
+		// limits L2: each line's public answer beside the one given (only with a configured limit: the cap's D1)
+		List<Priced> priced = convention.limit != null ? new ArrayList<>() : null;
 		List<CartLine> lines = cartLines(cartItems, null, null);
 		if (lines == null) {
 			// One item left (a line removed, the cart's last one): each line priced alone, so the till never keeps the
@@ -454,13 +468,18 @@ public class PromotionCalculationService {
 				PricingResult pricing = pricingService.calculateItemPrice(lineItem, customer, quantity, null);
 				ItemPromotions one = findBestItemPromotion(lineItem, quantity, codes, PUBLIC, reads);
 				PriceCalculateResponseDTO alone = price(lineItem, quantity, pricing, one);
+				PriceCalculateResponseDTO publicAlone = alone;
 				if (convention.runsTwo) {
 					alone = merged(lineItem, quantity, alone, one, () -> price(lineItem, quantity, pricing,
 							findBestItemPromotion(lineItem, quantity, codes, convention.pool, reads)), convention);
 				}
 				alone.setAcrossLines(false);
 				response.getLineResults().add(alone);
+				if (priced != null) {
+					priced.add(new Priced(lineItem, quantity, publicAlone, alone));
+				}
 			}
+			applyLimit(response, priced, cartTotal, publicDiscount[0], convention);
 			return convention.describe(response);
 		}
 		Customer customer = resolveCustomer(customerId);
@@ -475,6 +494,7 @@ public class PromotionCalculationService {
 		for (CartLine line : lines) {
 			PricingResult pricing = pricingService.calculateItemPrice(line.item, customer, line.quantity, null);
 			PriceCalculateResponseDTO answer = price(line.item, line.quantity, pricing, resolved.get(line));
+			PriceCalculateResponseDTO publicAnswer = answer;
 			ItemPromotions oneAlone = findBestItemPromotion(line.item, line.quantity, codes, PUBLIC, reads);
 			PriceCalculateResponseDTO alone = price(line.item, line.quantity, pricing, oneAlone);
 			if (convention.runsTwo) {
@@ -488,8 +508,113 @@ public class PromotionCalculationService {
 			}
 			answer.setAcrossLines(!sameAnswer(answer, alone));
 			response.getLineResults().add(answer);
+			if (priced != null) {
+				priced.add(new Priced(line.item, line.quantity, publicAnswer, answer));
+			}
 		}
+		applyLimit(response, priced, cartTotal, publicDiscount[0], convention);
 		return convention.describe(response);
+	}
+
+	/** Limits L2: a line of the cart pass, its public answer (run 1) and the one given (run 2 when it won). */
+	private static final class Priced {
+
+		final Item item;
+		final BigDecimal quantity;
+		final PriceCalculateResponseDTO publicAnswer;
+		final PriceCalculateResponseDTO answer;
+
+		Priced(Item item, BigDecimal quantity, PriceCalculateResponseDTO publicAnswer, PriceCalculateResponseDTO answer) {
+			this.item = item;
+			this.quantity = quantity;
+			this.publicAnswer = publicAnswer;
+			this.answer = answer;
+		}
+	}
+
+	/**
+	 * Limits L2 (docs/modules/conventions.md, "The limits: the price calls (L2)"): with a configured limit, what each
+	 * counted line counts toward the card's amount per month (conventionAmount), and the proportional cap when less is
+	 * left than the convention would give. Nothing without a limit ({@code priced} null), nor when a limit is reached
+	 * (no run 2 then: no convention benefit, nothing counted), nor on a cart without a convention benefit.
+	 * <ul>
+	 * <li>Counted: the lines priced by a reserved promotion (conventionId), or every line when the ticket discount is
+	 * the reserved one. Each counts its paid TTC at the convention price times the ticket's factor (1 - the ticket
+	 * discount over the cart total, as the save's ConventionUsage.ticketFactor): C is their sum.</li>
+	 * <li>C at most what is left (R), or no amount limit: g = 1, each line counts its value.</li>
+	 * <li>C above R: g = R / C. Each convention line's discount becomes D1 + g (D2 - D1) in money (D1 its public answer's,
+	 * D2 the convention's; no percentage), a reserved ticket discount T1 + g (T2 - T1) (T1 the best public one, 0 without
+	 * one); each counted line counts g times its value, rounded to the millime, the last one taking what is left so they
+	 * add up to R; the answer's limit says AMOUNT_CAPPED and the share g.</li>
+	 * </ul>
+	 */
+	private static void applyLimit(CartCalculateResponseDTO response, List<Priced> priced, Double cartTotal,
+			double publicTicketDiscount, ConventionRun convention) {
+		ConventionLimitDTO limit = convention.limit;
+		if (priced == null || limit == null || limit.reached()) {
+			return;
+		}
+		boolean reservedTicket = response.getConventionId() != null;
+		List<Priced> counted = new ArrayList<>();
+		for (Priced p : priced) {
+			if (reservedTicket || p.answer.getConventionId() != null) {
+				counted.add(p);
+			}
+		}
+		if (counted.isEmpty()) {
+			return; // no convention benefit on this cart: not a use, nothing counted
+		}
+		double total = cartTotal != null ? cartTotal : 0.0;
+		double ticket = response.getCartDiscountAmount() != null ? response.getCartDiscountAmount() : 0.0;
+		double factor = total > 0 ? Math.max(0.0, 1.0 - ticket / total) : 1.0;
+		double[] value = new double[counted.size()];
+		double c = 0.0;
+		for (int i = 0; i < counted.size(); i++) {
+			value[i] = paidTtc(counted.get(i).answer, counted.get(i).item, counted.get(i).quantity) * factor;
+			c += value[i];
+		}
+		Double remaining = limit.getRemaining();
+		if (remaining == null || Quantities.roundAmount(c) <= remaining) {
+			for (int i = 0; i < counted.size(); i++) {
+				counted.get(i).answer.setConventionAmount(Quantities.roundAmount(value[i]));
+			}
+			return;
+		}
+		double g = remaining / c;
+		double given = 0.0;
+		for (int i = 0; i < counted.size(); i++) {
+			Priced p = counted.get(i);
+			if (p.answer.getConventionId() != null) { // a convention line: D1 + g (D2 - D1)
+				double d1 = lineDiscount(p.publicAnswer, p.item, p.quantity);
+				double d2 = lineDiscount(p.answer, p.item, p.quantity);
+				p.answer.setDiscountPercentage(null);
+				p.answer.setDiscountAmount(Quantities.roundAmount(d1 + g * (d2 - d1)));
+				p.answer.setAcrossLines(true); // not what the line alone would get
+			}
+			double amount = i < counted.size() - 1 ? Quantities.roundAmount(g * value[i])
+					: Quantities.roundAmount(remaining - given); // the last line: the amounts add up to R
+			amount = Math.max(0.0, Math.min(amount, paidTtc(p.answer, p.item, p.quantity)));
+			p.answer.setConventionAmount(amount);
+			given += amount;
+		}
+		if (reservedTicket) { // T1 + g (T2 - T1)
+			double blended = Quantities.roundAmount(publicTicketDiscount + g * (ticket - publicTicketDiscount));
+			response.setCartDiscountAmount(blended);
+			response.setDiscountPercentage(null);
+			response.setFinalTotal(total - blended);
+		}
+		limit.setCode(ConventionLimitDTO.AMOUNT_CAPPED);
+		limit.setShare(Math.round(g * 1_000_000d) / 1_000_000d);
+	}
+
+	/** What the line pays, TTC: its paid pieces (the free ones left out) at its unit price with VAT, less its discount. */
+	static double paidTtc(PriceCalculateResponseDTO answer, Item item, BigDecimal quantity) {
+		double unit = answer.getUnitPrice() != null ? answer.getUnitPrice() : 0.0;
+		int vat = item.getDefaultVAT() != null ? item.getDefaultVAT() : 0;
+		int free = answer.getFreeQuantity() != null && answer.getFreeQuantity() > 0 ? answer.getFreeQuantity() : 0;
+		BigDecimal paid = free > 0 ? quantity.subtract(BigDecimal.valueOf(free)).max(BigDecimal.ZERO) : quantity;
+		double gross = Quantities.lineAmount(unit * (1 + (vat / 100.0)), paid);
+		return Math.max(0.0, gross - LineDiscounts.money(gross, answer.getDiscountPercentage(), answer.getDiscountAmount()));
 	}
 
 	/** Two answers give the line the same price, free pieces and promotion. */
@@ -581,6 +706,16 @@ public class PromotionCalculationService {
 			}
 			result.put("conventionId", card.convention.getId());
 			result.put("conventionCode", card.convention.getCode());
+			// limits L2: the card's limit reached, the code gives nothing (only with a configured limit: else no query)
+			if (card.limits != null && conventionUsage != null) {
+				ConventionLimitDTO limit = conventionUsage.limitOf(card.cardId, card.limits, LocalDateTime.now());
+				if (limit.reached()) {
+					result.put("valid", false);
+					result.put("reason", limit.getCode());
+					result.put("conventionLimit", limit);
+					return result;
+				}
+			}
 		}
 
 		// Valid — return metadata so frontend can decide which items to re-calculate
@@ -872,11 +1007,18 @@ public class PromotionCalculationService {
 		final ConventionResolver.Resolution resolution;
 		final boolean runsTwo;
 		final Predicate<Promotion> pool;
+		/** Limits L2: the card against its convention's configured limits; null without a limit (nothing counted). */
+		final ConventionLimitDTO limit;
 
 		ConventionRun(ConventionResolver.Resolution resolution, boolean runsTwo) {
+			this(resolution, runsTwo, null);
+		}
+
+		ConventionRun(ConventionResolver.Resolution resolution, boolean runsTwo, ConventionLimitDTO limit) {
 			this.resolution = resolution;
 			this.runsTwo = runsTwo;
 			this.pool = resolution.convention != null ? reservedTo(resolution.convention.getId()) : p -> false;
+			this.limit = limit;
 		}
 
 		Long id() {
@@ -891,12 +1033,14 @@ public class PromotionCalculationService {
 		PriceCalculateResponseDTO describe(PriceCalculateResponseDTO answer) {
 			answer.setConvention(resolution.convention);
 			answer.setConventionRefusal(resolution.refusal);
+			answer.setConventionLimit(limit);
 			return answer;
 		}
 
 		CartCalculateResponseDTO describe(CartCalculateResponseDTO answer) {
 			answer.setConvention(resolution.convention);
 			answer.setConventionRefusal(resolution.refusal);
+			answer.setConventionLimit(limit);
 			return answer;
 		}
 	}
@@ -914,7 +1058,12 @@ public class PromotionCalculationService {
 			return resolution.refusal == null ? ConventionRun.NONE : new ConventionRun(resolution, false);
 		}
 		boolean reserved = promotionRepository.countActiveReservedTo(resolution.convention.getId(), LocalDate.now()) > 0;
-		return new ConventionRun(resolution, reserved);
+		if (!reserved || resolution.limits == null || conventionUsage == null) {
+			return new ConventionRun(resolution, reserved); // no limit configured: exactly as before L2, nothing counted
+		}
+		// Limits L2: the card's counts (two queries); a limit reached: no run 2, the ticket priced public, said
+		ConventionLimitDTO limit = conventionUsage.limitOf(resolution.cardId, resolution.limits, LocalDateTime.now());
+		return new ConventionRun(resolution, !limit.reached(), limit);
 	}
 
 	/**

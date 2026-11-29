@@ -389,7 +389,13 @@ amount given back), already decided in step 3 (decision 7, L5). A prompt that sa
   counts (L1)". The counts are two queries (the card's tickets of the month on the filtered index, then their lines by
   id), never a join that may scan the lines: the first shape, one join, scanned `sales_line` on store B.
 - **L2 (back end)**: the cart pass applies them: uses reached, public prices and the reason; amount partly left, the
-  proportional cap, said in the answer.
+  proportional cap, said in the answer. **Built 2026-11-29** (A = 1: a reserved ticket discount blended T1 + g (T2 -
+  T1); the answers carry each counted line's `conventionAmount` for B = 1): module doc, "The limits: the price calls
+  (L2)".
+- **L3, decided 2026-11-29 (B = 1, "trust and bound")**: the till sends each line's `conventionAmount` and the R it was
+  priced with; under the card lock the server recounts R' and answers 409 when a uses limit is now reached or the sum
+  of the sent amounts is above R'; each sent amount must be between 0 and its line's TTC, else refused; otherwise the
+  sent amounts are stored.
 - **L3 (back end)**: the save counts again under the lock, 409 when it differs.
 - **L4 (front)**: the reason and cap messages, the cap applied on ItemSelection and Payment, the re-price on 409.
 - **L5**: returns, tests only (the amount given back; the use given back by a full return, option B: its code is in L1).

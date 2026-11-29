@@ -21,6 +21,7 @@ import com.digithink.zsretail.core.repository.ReturnLineRepository;
 import com.digithink.zsretail.core.repository.SalesHeaderRepository;
 import com.digithink.zsretail.core.repository.SalesLineRepository;
 import com.digithink.zsretail.core.utils.Quantities;
+import com.digithink.zsretail.store.dto.ConventionLimitDTO;
 
 /**
  * 3.6.0, conventions limits, part L1 (docs/modules/conventions.md, "The limits: what a ticket counts"): what a ticket
@@ -121,6 +122,36 @@ public class ConventionUsage {
 			}
 		}
 		return new Usage(usesToday, usesThisMonth, Quantities.roundAmount(amount));
+	}
+
+	/**
+	 * Limits L2: the card against its convention's configured limits at now (the counts of {@link #of}); null, and no
+	 * query, without a limit. Reached, in this order: the uses of the day, of the month, nothing left of the amount
+	 * (the code set: the ticket is priced public); otherwise no code, the remaining amount for the cart pass's cap.
+	 */
+	public ConventionLimitDTO limitOf(Long cardId, ConventionResolver.Limits limits, LocalDateTime now) {
+		if (limits == null || cardId == null) {
+			return null;
+		}
+		Usage usage = of(cardId, now);
+		ConventionLimitDTO limit = new ConventionLimitDTO();
+		limit.setMaxUsesPerDay(limits.maxUsesPerDay);
+		limit.setMaxUsesPerMonth(limits.maxUsesPerMonth);
+		limit.setMaxAmountPerMonth(limits.maxAmountPerMonth);
+		limit.setUsesToday(usage.usesToday);
+		limit.setUsesThisMonth(usage.usesThisMonth);
+		limit.setAmountThisMonth(usage.amountThisMonth);
+		if (limits.maxAmountPerMonth != null) {
+			limit.setRemaining(Math.max(0.0, Quantities.roundAmount(limits.maxAmountPerMonth - usage.amountThisMonth)));
+		}
+		if (limits.maxUsesPerDay != null && usage.usesToday >= limits.maxUsesPerDay) {
+			limit.setCode(ConventionLimitDTO.USES_PER_DAY_REACHED);
+		} else if (limits.maxUsesPerMonth != null && usage.usesThisMonth >= limits.maxUsesPerMonth) {
+			limit.setCode(ConventionLimitDTO.USES_PER_MONTH_REACHED);
+		} else if (limit.getRemaining() != null && limit.getRemaining() <= 0.0) {
+			limit.setCode(ConventionLimitDTO.AMOUNT_PER_MONTH_REACHED);
+		}
+		return limit;
 	}
 
 	/** What a line still counts once its returns took their quantity back (all of it: 0). */

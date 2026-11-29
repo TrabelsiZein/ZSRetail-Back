@@ -169,7 +169,31 @@ public class ConventionResolver {
 			default:
 				return Resolution.resolved(
 						new ConventionPriceInfoDTO(number, convention.getId(), convention.getCode(), convention.getName()),
-						card.getId());
+						card.getId(), Limits.of(convention));
+		}
+	}
+
+	/**
+	 * Limits L2: a convention's configured limits, read from the convention the card's query has loaded (no query
+	 * more); null when none is configured (the card then answers exactly as before L2: nothing counted).
+	 */
+	public static final class Limits {
+
+		public final Integer maxUsesPerDay;
+		public final Integer maxUsesPerMonth;
+		public final Double maxAmountPerMonth;
+
+		public Limits(Integer maxUsesPerDay, Integer maxUsesPerMonth, Double maxAmountPerMonth) {
+			this.maxUsesPerDay = maxUsesPerDay;
+			this.maxUsesPerMonth = maxUsesPerMonth;
+			this.maxAmountPerMonth = maxAmountPerMonth;
+		}
+
+		static Limits of(Convention c) {
+			if (c.getMaxUsesPerDay() == null && c.getMaxUsesPerMonth() == null && c.getMaxAmountPerMonth() == null) {
+				return null;
+			}
+			return new Limits(c.getMaxUsesPerDay(), c.getMaxUsesPerMonth(), c.getMaxAmountPerMonth());
 		}
 	}
 
@@ -185,25 +209,28 @@ public class ConventionResolver {
 	/** Nothing (no card, the module off), a resolved convention, or a refusal: one of the two set at most. */
 	public static final class Resolution {
 
-		public static final Resolution NONE = new Resolution(null, null, null);
+		public static final Resolution NONE = new Resolution(null, null, null, null);
 
 		public final ConventionPriceInfoDTO convention;
 		public final ConventionRefusalDTO refusal;
 		/** B3: the card's id when resolved (stored on the ticket), null otherwise. */
 		public final Long cardId;
+		/** Limits L2: its convention's configured limits when resolved; null without any. */
+		public final Limits limits;
 
-		private Resolution(ConventionPriceInfoDTO convention, ConventionRefusalDTO refusal, Long cardId) {
+		private Resolution(ConventionPriceInfoDTO convention, ConventionRefusalDTO refusal, Long cardId, Limits limits) {
 			this.convention = convention;
 			this.refusal = refusal;
 			this.cardId = cardId;
+			this.limits = limits;
 		}
 
-		static Resolution resolved(ConventionPriceInfoDTO convention, Long cardId) {
-			return new Resolution(convention, null, cardId);
+		static Resolution resolved(ConventionPriceInfoDTO convention, Long cardId, Limits limits) {
+			return new Resolution(convention, null, cardId, limits);
 		}
 
 		static Resolution refused(ConventionRefusalDTO refusal) {
-			return new Resolution(null, refusal, null);
+			return new Resolution(null, refusal, null, null);
 		}
 	}
 }
