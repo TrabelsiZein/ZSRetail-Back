@@ -643,6 +643,33 @@ the pos store's `conventionCard`. No pricing yet (C3): the card is shown and kep
   refused (`pos.convention.locked`), the rest paid with the card; a held ticket and table 5 without a card: no
   `till-card` call, no card field, 76.309 each, as before.
 
+### The convention on the ticket and in the history (part C5)
+
+- **The answers** a receipt or the history print from carry, for a ticket sold with a card, `conventionName` and
+  `conventionCardMasked` (`ConventionNumbers.masked`, never the whole number): `process-sale`, `complete-pending`,
+  `split-and-pay` (the part's receipt) and `GET /sales-header/{id}/details` (the history's detail and its reprint).
+  `SalesHeaderAPI.putConvention` reads the card and its convention once (`ConventionResolver.ticketCard`, whatever
+  the switch: a ticket keeps the convention it was sold with); a ticket without a card: no field, no query.
+- **The printed ticket**: the sale template's element `INFO.CONVENTION` (back `TicketBlocks`, label "Convention" in
+  `TicketBlockLabels`; front `SALE_SECTIONS`), on by default, after "Code client"; `sale-ticket.js` `info()` prints
+  "Convention : <name> •••0001" when the sale has a convention and the element is on. A template saved before it
+  has no such element: its default (on) applies. An admin switches it off on the templates page (where the store
+  manages its templates; a store whose templates are the head office's: on the head office). The element's name in
+  the page: fr "Convention", en "Convention", ar "الاتفاقية". **The ticket itself prints in French** (every label of
+  the receipt is French, whatever the screen's language): "Convention :" as "Caissier :" and "Code client :".
+- **The history** (`TicketsHistory.vue`): the detail shows "Convention : <name> (•••0001)" after the loyalty
+  member (`admin.ticketsHistory.modal.convention`, fr / en / ar).
+- Tests: `TicketConventionTest` (store: the detail's fields, never the whole number, nothing and no query without
+  a card, the module off since the sale, the catalogue's element on by default after the customer code);
+  `tools/ticket-render-check.mjs` (the 13 sale fixtures still the same; the line on by default, off on request, on
+  for a template saved before C5, none without a convention).
+- Checked on store B (2026-11-29): a sale with MIN-SANTE-00001 (STORE-B261129032) printed "Convention : Personnel de
+  santé publique •••0001" after "Code client", its answer without the whole number; the history's detail and its
+  duplicate the same; a sale without a card (STORE-B261129033): no line, no field; in Arabic the detail reads
+  "الاتفاقية: …" and the templates page lists "الاتفاقية" after "رمز العميل", the receipt stays French. Not
+  checked live: the element switched off (store B's templates are the head office's, read-only there; the render
+  check covers it).
+
 ### The split's ticket discount (S1)
 
 A bug found in the step 3 regression pass (a part paid apart got no ticket discount, the rest got it again). Rule

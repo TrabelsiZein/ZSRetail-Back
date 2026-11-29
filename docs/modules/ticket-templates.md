@@ -66,7 +66,7 @@ front's default (`src/libs/ticket/sale-template.js`) is the same, proved by `too
 |---|---|---|
 | En-tête (HEADER) | first, locked | Logo (`width` 20-100 % of the printable width, null = today's 100 px; `maxHeight` 5-60 mm, null = today's 40 px; `align` LEFT / CENTER / RIGHT) · Nom du magasin 🔒 (`size` SMALL / MEDIUM / LARGE) · Adresse (off) · Titre « REÇU DE VENTE » · DUPLICATA 🔒 (reprints) |
 | Texte d'en-tête (TOP_TEXT) | new, empty | Lignes (`text`: 3 lines of 48 characters, "" by default) |
-| Informations du ticket (INFO) | locked | Numéro de vente 🔒 · Date et heure 🔒 · Caissier · Code client (`passenger` SHOW / HIDE) |
+| Informations du ticket (INFO) | locked | Numéro de vente 🔒 · Date et heure 🔒 · Caissier · Code client (`passenger` SHOW / HIDE) · Convention (3.6.0, on: a sale with a convention card prints "Convention : <name> •••0001", never the whole number; no line without a card; a template saved before 3.6.0 has it on, its default) |
 | Articles (ITEMS) | locked | Lignes 🔒 (`name` WRAP / CUT) · Code article (off) · Code-barres de l'article (off: its number, the item card's) · Prix unitaire (off: « 2 x 45.000 TND ») · Remise de la ligne · Nom de la promotion (in the discount row) · TVA de la ligne (off only with « TVA par taux » on) |
 | Totaux (TOTALS) | locked | Remise totale · Total TVA 🔒 · TOTAL 🔒 (`size`) |
 | TVA par taux (VAT_BY_RATE) | off | — |

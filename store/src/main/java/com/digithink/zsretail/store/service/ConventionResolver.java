@@ -131,6 +131,21 @@ public class ConventionResolver {
 		return held;
 	}
 
+	/**
+	 * C5: the card of a sold ticket (sales_header.convention_card_id) and its convention, for its receipt and the
+	 * history: not judged, whatever the switch (the ticket was sold with it); one query; null when it is gone.
+	 */
+	public ConventionPriceInfoDTO ticketCard(Long cardId) {
+		if (cardId == null) {
+			return null;
+		}
+		for (ConventionCard card : cards.findWithConventionByIdIn(Collections.singleton(cardId))) {
+			Convention c = card.getConvention();
+			return new ConventionPriceInfoDTO(card.getCardNumber(), c.getId(), c.getCode(), c.getName());
+		}
+		return null;
+	}
+
 	/** The card's status, then its convention's state today (the server's date). */
 	private Resolution judge(ConventionCard card, String number) {
 		Convention convention = card.getConvention();

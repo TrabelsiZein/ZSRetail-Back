@@ -130,6 +130,10 @@ step 1's parts).
   /sales-header/split-preview/{id}` {selectedLineIds} answers {linesTotal, discount, total, tableDiscount,
   promotionName}; `split-and-pay` refuses (409) a part with a share whose total differs from it. A table without a
   ticket discount: split exactly as before.
+- Conventions, step 3, part C5: the answers a receipt and the history print from (`process-sale`, `complete-pending`,
+  `split-and-pay`, `GET /sales-header/{id}/details`) carry `conventionName` and `conventionCardMasked` for a ticket
+  sold with a card (`ConventionResolver.ticketCard`, never the whole number; nothing and no query without a card). The
+  sale template's element `INFO.CONVENTION` ("Convention", on by default) in `TicketBlocks` and `TicketBlockLabels`.
 
 ### Fixes
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"

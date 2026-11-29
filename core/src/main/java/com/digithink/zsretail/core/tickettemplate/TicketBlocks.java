@@ -224,7 +224,8 @@ public final class TicketBlocks {
 					on("TEXT").with(text("text", "", 3, 48))),
 			section("INFO", true, Lock.LEGAL, null, false,
 					locked("NUMBER", Lock.LEGAL), locked("DATE", Lock.LEGAL), on("CASHIER"),
-					on("CUSTOMER_CODE").with(choice("passenger", "SHOW", "SHOW", "HIDE"))),
+					on("CUSTOMER_CODE").with(choice("passenger", "SHOW", "SHOW", "HIDE")),
+					on("CONVENTION")), // 3.6.0, conventions C5: the convention and its card partly hidden (a sale with a card)
 			section("ITEMS", true, Lock.LEGAL, null, false,
 					locked("LINES", Lock.LEGAL).with(choice("name", "WRAP", "WRAP", "CUT")), off("ITEM_CODE"),
 					off("ITEM_BARCODE"), off("UNIT_PRICE"), on("DISCOUNT"), on("PROMOTION_NAME"),

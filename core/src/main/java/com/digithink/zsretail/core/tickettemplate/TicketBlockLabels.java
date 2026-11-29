@@ -38,6 +38,7 @@ public final class TicketBlockLabels {
 		l.put("INFO.DATE", "Date et heure");
 		l.put("INFO.CASHIER", "Caissier");
 		l.put("INFO.CUSTOMER_CODE", "Code client");
+		l.put("INFO.CONVENTION", "Convention"); // 3.6.0, conventions C5
 		l.put("INFO.ORIGINAL_TICKET", "Ticket original");
 		l.put("INFO.VALID_UNTIL", "Valide jusqu'au");
 		// step 3 part 2: the warranty's info

@@ -161,6 +161,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			saleResponse.put("loyaltyPointsEarned", salesHeader.getLoyaltyPointsEarned());
 			saleResponse.put("loyaltyPointsRedeemed", salesHeader.getLoyaltyPointsRedeemed());
 			saleResponse.put("loyaltyDeductionAmount", salesHeader.getLoyaltyDeductionAmount());
+			putConvention(saleResponse, salesHeader); // 3.6.0 C5: the receipt's convention (absent without a card)
 			// 3.5.0, ticket templates step 2: the VAT by rate, for the block "TVA par taux"
 			saleResponse.put("vatLines", SessionReportService.ticketVatLines(salesHeader, salesLines));
 
@@ -385,6 +386,22 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 	}
 
 	/**
+	 * 3.6.0, conventions C5: a sold ticket's convention for its receipt, its reprint and the history: conventionName and
+	 * conventionCardMasked (the card number partly hidden, never the whole number). Nothing, and no query, for a ticket
+	 * without a card: its answer as before. Read whatever the module's switch (a ticket sold with a card keeps it).
+	 */
+	private void putConvention(Map<String, Object> answer, SalesHeader ticket) {
+		if (ticket == null || ticket.getConventionCardId() == null || conventionResolver == null) {
+			return;
+		}
+		ConventionPriceInfoDTO card = conventionResolver.ticketCard(ticket.getConventionCardId());
+		if (card != null) {
+			answer.put("conventionName", card.getName());
+			answer.put("conventionCardMasked", com.digithink.zsretail.core.convention.ConventionNumbers.masked(card.getCardNumber()));
+		}
+	}
+
+	/**
 	 * C1: a held ticket's card for the till to put back on recall (it checks the card again then):
 	 * conventionCardNumber, conventionCode, conventionName; nothing without a card (or with the module off).
 	 */
@@ -518,6 +535,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			saleResponse.put("loyaltyPointsEarned", salesHeader.getLoyaltyPointsEarned());
 			saleResponse.put("loyaltyPointsRedeemed", salesHeader.getLoyaltyPointsRedeemed());
 			saleResponse.put("loyaltyDeductionAmount", salesHeader.getLoyaltyDeductionAmount());
+			putConvention(saleResponse, salesHeader); // 3.6.0 C5: the receipt's convention (absent without a card)
 			// 3.5.0, ticket templates step 2: the VAT by rate, for the block "TVA par taux"
 			saleResponse.put("vatLines", SessionReportService.ticketVatLines(salesHeader, salesLines));
 
@@ -626,6 +644,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			response.put("customer", splitSale.getCustomer());
 			java.util.List<SalesLine> lines = salesLineRepository.findBySalesHeader(splitSale);
 			response.put("salesLines", lines);
+			putConvention(response, splitSale); // 3.6.0 C5: the part's receipt
 			// 3.5.0, ticket templates step 2: the VAT by rate, for the block "TVA par taux" of the split bill
 			response.put("vatLines", SessionReportService.ticketVatLines(splitSale, lines));
 			return ResponseEntity.ok(response);
@@ -861,6 +880,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			ticketMap.put("loyaltyPointsRedeemed", ticket.getLoyaltyPointsRedeemed());
 			ticketMap.put("loyaltyPointsEarned", ticket.getLoyaltyPointsEarned());
 			ticketMap.put("loyaltyMember", ticket.getLoyaltyMember());
+			putConvention(ticketMap, ticket); // 3.6.0 C5: the history's detail and its reprint
 			// 3.5.0, ticket templates step 2: the VAT by rate, for the block "TVA par taux" of the duplicate
 			ticketMap.put("vatLines", SessionReportService.ticketVatLines(ticket, salesLines));
 			// 3.1.2: the unit cost frozen on each line, by line id, only for a user with the margins right
