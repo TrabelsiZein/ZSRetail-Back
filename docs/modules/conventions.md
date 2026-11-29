@@ -597,6 +597,13 @@ the pos store's `conventionCard`. No pricing yet (C3): the card is shown and kep
 - **The window**: the field takes the focus on the window's `shown` (on `show` the first characters of a scan were
   lost); the "no member found" text is hidden while a card refusal is said; the "Carte client" placeholder shortened
   ("Carte, nom ou téléphone").
+- **A scanner at the window's opening** (fix of 2026-11-29): the scan field keeps the focus until the window is shown
+  (3.1.1, `onTillMouseDown`), and a scanner sends the whole card and its Enter in those 150-300 ms: the keys went to the
+  scan field ("Code-barres introuvable", an empty window). From the click on the button (`openLoyaltyModal`) until
+  `shown`, `onCardWindowKey` (document, keydown and keyup, capture) holds the characters, Backspace and Enter and keeps
+  them from every other listener; on `shown` the text goes to the window's field and a held Enter runs there (the
+  conventions alone: the card checked; both: the card first, then the loyalty search; loyalty alone: the search, as
+  typed). Escape, Tab, arrows and shortcuts pass. Every door (the loyalty window had the same hole).
 - **Tables**: opening a table (`TableSelection.vue`) clears the promo codes and the card before its lines are priced:
   neither follows the cashier from one table to the next (before 3.6.0 the codes did). A code applied to a table is
   not kept with its ticket (as before): the cashier types it again.
