@@ -61,6 +61,13 @@ public class ProcessSaleRequestDTO {
 	 */
 	private String conventionCardNumber;
 
+	/**
+	 * 3.6.0, conventions limits L3: what was left of the card's amount per month when the till priced the ticket (the
+	 * cart pass's conventionLimit.remaining); told back in a 409 (remainingWhenPriced), never a reason for one. Null:
+	 * no amount limit, or a till of before.
+	 */
+	private Double conventionRemaining;
+
 	private List<SaleLineDTO> lines;
 	private List<PaymentDTO> payments;
 	
@@ -96,6 +103,13 @@ public class ProcessSaleRequestDTO {
 		 * the logged user's role does not hold the right; null otherwise (TillRightsGuard).
 		 */
 		private String tillGrant;
+
+		/**
+		 * 3.6.0, conventions limits L3: what this line counts toward the card's amount per month (TTC), as the cart pass
+		 * answered it (lineResults' conventionAmount). Sent by the till for a card whose convention has a limit, on each
+		 * line that counts; null otherwise (the save then counts the line itself, as L1). Between 0 and the line's TTC.
+		 */
+		private Double conventionAmount;
 	}
 	
 	@Data

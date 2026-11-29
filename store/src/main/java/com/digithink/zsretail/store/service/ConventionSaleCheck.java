@@ -1,5 +1,6 @@
 package com.digithink.zsretail.store.service;
 
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
@@ -60,14 +61,24 @@ public class ConventionSaleCheck {
 	/** What the ticket keeps: its card's convention and the card (both null without a card). */
 	public static final class Result {
 
-		public static final Result NONE = new Result(null, null);
+		public static final Result NONE = new Result(null, null, null, Collections.emptySet(), false);
 
 		public final Long conventionId;
 		public final Long cardId;
+		/** Limits L3: the card's convention's configured limits (null: none, the save as in L1). */
+		public final ConventionResolver.Limits limits;
+		/** Limits L3: the request's promotions reserved to the card's convention (its lines' and its ticket discount's). */
+		public final Set<Long> reservedPromotionIds;
+		/** Limits L3: the ticket discount's promotion is reserved (every goods line then counts). */
+		public final boolean reservedTicketDiscount;
 
-		Result(Long conventionId, Long cardId) {
+		Result(Long conventionId, Long cardId, ConventionResolver.Limits limits, Set<Long> reservedPromotionIds,
+				boolean reservedTicketDiscount) {
 			this.conventionId = conventionId;
 			this.cardId = cardId;
+			this.limits = limits;
+			this.reservedPromotionIds = reservedPromotionIds;
+			this.reservedTicketDiscount = reservedTicketDiscount;
 		}
 	}
 
@@ -79,10 +90,17 @@ public class ConventionSaleCheck {
 			return Result.NONE; // a ticket without a card nor a promotion: no database call
 		}
 		Set<Long> reserved = new LinkedHashSet<>();
+		Set<Long> reservedPromotions = new LinkedHashSet<>();
 		for (Long id : promotionIds) { // the save's own reads (one per distinct promotion, already loaded)
-			promotions.findById(id).map(Promotion::getConventionId).ifPresent(reserved::add);
+			promotions.findById(id).map(Promotion::getConventionId).ifPresent(conventionId -> {
+				reserved.add(conventionId);
+				reservedPromotions.add(id);
+			});
 		}
-		return decide(reserved, cardSent ? () -> resolver.lookupCard(request.getConventionCardNumber()) : null);
+		boolean reservedTicket = PROMOTION.equals(request.getDiscountSource()) && request.getPromotionId() != null
+				&& reservedPromotions.contains(request.getPromotionId());
+		return decide(reserved, cardSent ? () -> resolver.lookupCard(request.getConventionCardNumber()) : null,
+				reservedPromotions, reservedTicket);
 	}
 
 	/**
@@ -111,11 +129,13 @@ public class ConventionSaleCheck {
 		if (cardId == null && reserved.isEmpty()) {
 			return Result.NONE;
 		}
-		return decide(reserved, cardId != null ? () -> resolver.lookupCardById(cardId) : null);
+		return decide(reserved, cardId != null ? () -> resolver.lookupCardById(cardId) : null, Collections.emptySet(),
+				ticketDiscountConventionId != null);
 	}
 
 	/** reserved: the distinct conventions the ticket's promotions are reserved to; card: null when none was sent. */
-	private Result decide(Set<Long> reserved, Supplier<ConventionResolver.Resolution> card) {
+	private Result decide(Set<Long> reserved, Supplier<ConventionResolver.Resolution> card, Set<Long> reservedPromotions,
+			boolean reservedTicket) {
 		if (card == null || !resolver.enabled()) { // no card, or the module off: a card sent is ignored, no query
 			if (reserved.isEmpty()) {
 				return Result.NONE;
@@ -137,7 +157,7 @@ public class ConventionSaleCheck {
 						"cardConventionCode", resolution.convention.getCode());
 			}
 		}
-		return new Result(cardConvention, resolution.cardId);
+		return new Result(cardConvention, resolution.cardId, resolution.limits, reservedPromotions, reservedTicket);
 	}
 
 	/**

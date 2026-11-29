@@ -395,7 +395,10 @@ amount given back), already decided in step 3 (decision 7, L5). A prompt that sa
 - **L3, decided 2026-11-29 (B = 1, "trust and bound")**: the till sends each line's `conventionAmount` and the R it was
   priced with; under the card lock the server recounts R' and answers 409 when a uses limit is now reached or the sum
   of the sent amounts is above R'; each sent amount must be between 0 and its line's TTC, else refused; otherwise the
-  sent amounts are stored.
+  sent amounts are stored. **Built 2026-11-29** (`ConventionSaleLimit`): the lock and the recount right after the sale
+  check, before anything is written (inserted first, two saves could deadlock under read committed with locks); an
+  amount outside 0..TTC or on a line that does not count answered 400, the limits 409; no amount sent, the save's own
+  (L1) checked; module doc, "The limits: the save's recount (L3)".
 - **L3 (back end)**: the save counts again under the lock, 409 when it differs.
 - **L4 (front)**: the reason and cap messages, the cap applied on ItemSelection and Payment, the re-price on 409.
 - **L5**: returns, tests only (the amount given back; the use given back by a full return, option B: its code is in L1).

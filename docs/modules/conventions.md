@@ -781,7 +781,8 @@ chosen by Zein on 2026-11-29: the **marginal share**.
 ## The limits (step 3, part 2)
 
 The decisions: `docs/roadmap/conventions.md`, decision 12 as decided again on 2026-11-29, and "Step 3", decision 8.
-L1 stores and counts; L2 applies the limits to the price calls; L3 (the save's recount) and L4 (the till) to come.
+L1 stores and counts; L2 applies the limits to the price calls; L3 recounts at the save under the card's lock; L4
+(the till) to come.
 
 ### The limits: what a ticket counts (L1)
 
@@ -875,8 +876,8 @@ lines (A = 1); the save trusts the till's counted amounts within bounds (B = 1, 
   - The line's own price call (a scan) is never capped: the line shows the convention price until the cart pass that
     follows (400 ms) caps it, as the cart pass already corrects the quantity promotions. A capped line's discount is
     an amount: the ERP export derives its percentage (`TicketExportService`, as for a fixed-amount promotion).
-- **Until L3**: the save still stamps L1's figures (a capped ticket's lines counted at their whole TTC). Only a test
-  database can hold such a ticket before L3.
+- **Until L4** (the till sends no amount yet): the save counts and checks L1's figures (a capped ticket's lines at their
+  whole TTC), so a capped ticket is refused at its save by L3's amount check until the till sends its amounts.
 - A split table's rest at a uses limit is priced public even when a part of it took the use (table management is used
   by no customer: left as it is).
 - Tests: `ConventionLimitsPriceTest` (store, the engine over `PromotionEngineFixture`, the real resolver and `limitOf`
@@ -885,6 +886,52 @@ lines (A = 1); the save trusts the till's counted amounts within bounds (B = 1, 
   discount; the cap on percentage lines (D1 10 %, D2 30 %), on a fixed-amount line, on a reserved ticket discount (T1
   5 %, T2 10 %), the amounts adding up exactly (3.333 + 3.333 + 3.334), R = C not capped; the promo code; the card
   window. `PromotionConventionRunsTest` and the engine golden unchanged.
+
+### The limits: the save's recount (L3)
+
+Decision B = 1 ("trust and bound", Zein 2026-11-29): the server trusts the till's counted amounts as it trusts its
+prices, within bounds, and recounts under a lock.
+
+- **Where**: `ConventionSaleLimit` (store bean), called by `processCompleteSale` and `completePendingSale` right after
+  `ConventionSaleCheck`, and by `splitAndPay` right after `checkSplit`: **before the save writes anything**. Not the
+  held tickets' saves (`savePendingSale`, `updatePendingSale`): no lock, no count.
+- **Only** for a card whose convention has a configured limit (`ConventionSaleCheck.Result.limits`, from the card's
+  own query) and a ticket with a convention benefit (a line priced by a promotion reserved to the card's convention,
+  or the ticket discount reserved: every line then counts; `Result.reservedPromotionIds`, `reservedTicketDiscount`,
+  from the reads the sale check makes anyway). Anything else: L1 exactly (no card: no new code, no query; a card
+  without a limit: no lock; amounts sent by the till ignored, the save's own stored).
+- **The request**: each line's `conventionAmount` (the cart pass's) and `conventionRemaining` (the R it was priced
+  with, told back only: never a reason to refuse). A line without an amount is counted by the save itself (L1: its TTC
+  times the ticket's factor), so a till of before L4 is checked on the save's own figures.
+- **The checks**, in this order:
+  1. each sent amount on a line that counts, between 0 and the line's TTC (rounded to the millime): else **400**
+     `CONVENTION_SALE_AMOUNT_INVALID` (`amount`, `lineTotal`, `reason` `OUT_OF_RANGE` / `NOT_COUNTED`), before the
+     lock;
+  2. the card's row locked (`ConventionCardRepository.lockById`, `PESSIMISTIC_WRITE`: SQL Server's `with (updlock,
+     holdlock, rowlock)` on its primary key), held until the save's transaction ends; the card counted again
+     (`ConventionUsage.of`, the server's clock);
+  3. the ticket would be a use (not a later part of a split table, asked under the lock) and the uses of the day
+     (or of the month) already at their max: **409** `CONVENTION_SALE_LIMIT_USES_PER_DAY` (`_USES_PER_MONTH`);
+  4. what the lines count above what is left now (R') plus one millime: **409** `CONVENTION_SALE_LIMIT_AMOUNT`.
+  - The 409's params: `max`, `used` (uses, or the amount this month), `remaining` (R' now; null without an amount
+    limit), `remainingWhenPriced` (the till's R), `amount` (what the ticket counts, for `_AMOUNT`). Nothing is written.
+    The till prices again and logs the event (`AT_SAVE`, L4); the server writes no event for it.
+  - A return since the price only raises R': never a refusal. Only a price that no longer holds is.
+- **Stored**: the sent amounts in `sales_line.convention_amount` (the lines without one: L1's), `convention_use` as L1.
+- **Why the lock comes first**: store B and the customers' databases read committed with locks (no snapshot). A save
+  that inserted its header before taking the card's lock would hold that row in `ix_sales_header_convention_card`
+  while a second save, holding the lock, counts through it: a deadlock. Locked first, the second save waits on the
+  card's row only, then counts the first one's committed ticket.
+- **A split part** sends no amount (the split request has none): its lines are counted by the save (its share of the
+  ticket discount); the first part with a benefit is the table's use, a later one is checked on the amount only.
+- Tests: `ConventionSaleLimitSaveTest` (store, the real save over `SaleFixture` with the real sale check, the counts
+  scripted, the card repository's calls recorded): no limit, no lock and the save's own amount; no card, no call; a
+  held ticket saved, no lock; no benefit, no lock; within the limits, one lock and the sent amount stored; the uses of
+  the day and of the month reached at the save; the amount above what is left (every param); the millime's tolerance;
+  a return in between; amounts out of range and on a public line (400, before the lock); none sent (L1's checked); a
+  held ticket paid refused then paid; a split table's later part. `ConventionSaleLimitLockTest` (store, H2, two
+  sessions on two threads): two saves of one card at once, 60.000 each of 100.000: the second waits for the first's
+  commit and is refused; exactly one passes. Broken on purpose: see the CHANGELOG's L3 line.
 
 ## Tests
 
@@ -1013,3 +1060,7 @@ lines (A = 1); the save trusts the till's counted amounts within bounds (B = 1, 
   JDBC client over the store's driver (Hibernate's SQL, JDBC's parameter types), plans read with `STATISTICS PROFILE`:
   module doc, "The limits: what a ticket counts (L1)". No store B ticket has the new figures yet (sold before L1, no
   backfill); store B still runs the WAR of `5d0a31cd` (no rebuild, no restart for L1).
+- Step 3, L3, 2026-11-29, store B, nothing written: Hibernate's SQL of `lockById` with `SQLServer2012Dialect`
+  (`... from convention_card convention0_ with (updlock, holdlock, rowlock) where convention0_.id=?`) run on card 2
+  in a transaction: the session held a `U` lock on the card's key (`IU` on its page, `IX` on the table); a second
+  session's plain read passed, its locked select failed after 1.5 s (`LOCK_TIMEOUT`, Msg 1222); both rolled back.

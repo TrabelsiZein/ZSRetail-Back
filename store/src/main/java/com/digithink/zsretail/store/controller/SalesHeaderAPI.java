@@ -169,7 +169,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: convention refusal {}: {}", e.getCode(), e.getMessage());
-			return ResponseEntity.status(ConventionSaleRefusal.STATUS).body(e.body());
+			return ResponseEntity.status(e.status()).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::processSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Vente");
@@ -230,7 +230,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: convention refusal {}: {}", e.getCode(), e.getMessage());
-			return ResponseEntity.status(ConventionSaleRefusal.STATUS).body(e.body());
+			return ResponseEntity.status(e.status()).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::savePendingSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Mise en attente");
@@ -462,7 +462,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			return ResponseEntity.ok(updatedSale);
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: convention refusal {}: {}", e.getCode(), e.getMessage());
-			return ResponseEntity.status(ConventionSaleRefusal.STATUS).body(e.body());
+			return ResponseEntity.status(e.status()).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::updatePendingSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Ticket en attente mis à jour");
@@ -543,7 +543,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: convention refusal {}: {}", e.getCode(), e.getMessage());
-			return ResponseEntity.status(ConventionSaleRefusal.STATUS).body(e.body());
+			return ResponseEntity.status(e.status()).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::completePendingSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Ticket en attente encaissé");
@@ -650,7 +650,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			return ResponseEntity.ok(response);
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: the held ticket's card at the split
 			log.warn("SalesHeaderAPI::splitAndPay: convention refusal {}: {}", e.getCode(), e.getMessage());
-			return ResponseEntity.status(ConventionSaleRefusal.STATUS).body(e.body());
+			return ResponseEntity.status(e.status()).body(e.body());
 		} catch (IllegalStateException e) {
 			log.warn("SalesHeaderAPI::splitAndPay:conflict: " + e.getMessage());
 			return ResponseEntity.status(HttpStatus.CONFLICT).body(createErrorResponse(e.getMessage()));

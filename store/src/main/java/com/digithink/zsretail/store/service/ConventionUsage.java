@@ -195,7 +195,9 @@ public class ConventionUsage {
 		}
 		double factor = ticketFactor(ticket, goods(ticketLines));
 		for (SalesLine line : counted) {
-			line.setConventionAmount(Quantities.roundAmount(ttc(line) * factor));
+			if (line.getConventionAmount() == null) { // L3: an amount the till sent (checked by ConventionSaleLimit) kept
+				line.setConventionAmount(Quantities.roundAmount(ttc(line) * factor));
+			}
 		}
 		boolean taken = useTakenBySplit(ticket); // asked before the ticket says it holds the use (a flush could see it)
 		ticket.setConventionUse(!taken);
@@ -214,11 +216,16 @@ public class ConventionUsage {
 	 * amount over the goods; 1 without a ticket discount. The loyalty points are a payment: not in it.
 	 */
 	static double ticketFactor(SalesHeader ticket, double goods) {
-		if (positive(ticket.getDiscountPercentage())) {
-			return Math.max(0.0, 1.0 - ticket.getDiscountPercentage() / 100.0);
+		return ticketFactor(ticket.getDiscountPercentage(), ticket.getDiscountAmount(), goods);
+	}
+
+	/** L3: the same from a request's ticket discount (its percentage, its amount) and its goods. */
+	static double ticketFactor(Double discountPercentage, Double discountAmount, double goods) {
+		if (positive(discountPercentage)) {
+			return Math.max(0.0, 1.0 - discountPercentage / 100.0);
 		}
-		if (positive(ticket.getDiscountAmount()) && goods > 0) {
-			return Math.max(0.0, goods - ticket.getDiscountAmount()) / goods;
+		if (positive(discountAmount) && goods > 0) {
+			return Math.max(0.0, goods - discountAmount) / goods;
 		}
 		return 1.0;
 	}
@@ -245,9 +252,9 @@ public class ConventionUsage {
 	/**
 	 * S1, decision 4: the parts of one split table count as one use. A part paid apart (notes "Split from <the table's
 	 * number>") or what is left of a table (a table ticket): another part of the same table already holding the use.
-	 * Any other ticket: no query.
+	 * Any other ticket: no query. L3 asks it of the held table ticket before a part or its rest is written.
 	 */
-	private boolean useTakenBySplit(SalesHeader ticket) {
+	public boolean useTakenBySplit(SalesHeader ticket) {
 		String key = splitKey(ticket);
 		if (key == null) {
 			return false;

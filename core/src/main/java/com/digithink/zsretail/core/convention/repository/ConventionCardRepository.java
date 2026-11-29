@@ -53,6 +53,15 @@ public interface ConventionCardRepository extends _BaseRepository<ConventionCard
 
 	Optional<ConventionCard> findByIdAndConventionId(Long id, Long conventionId);
 
+	/**
+	 * 3.6.0, conventions limits L3: the card's row locked until the transaction ends (PESSIMISTIC_WRITE: SQL Server's
+	 * updlock, holdlock, rowlock), by its primary key: two saves of one card count and write one after the other.
+	 * Taken before the sale writes anything (a header inserted first could deadlock two saves on the filtered index).
+	 */
+	@org.springframework.data.jpa.repository.Lock(javax.persistence.LockModeType.PESSIMISTIC_WRITE)
+	@Query("select c from ConventionCard c where c.id = :id")
+	Optional<ConventionCard> lockById(@Param("id") Long id);
+
 	// ─── Part B4: the numbers already used, by LIKE pattern ──────────
 
 	/** The cards of every convention. */

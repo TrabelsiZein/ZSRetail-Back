@@ -166,6 +166,19 @@ step 1's parts).
   pass caps with g = R / C, each convention line's discount D1 + g (D2 - D1) in money, a reserved ticket discount
   T1 + g (T2 - T1), the lines' amounts adding up to R, `conventionLimit.code AMOUNT_CAPPED` and `share` g. The save
   does not check them yet (L3).
+- Conventions, step 3, part 2, L3: the completing saves (`processCompleteSale`, `completePendingSale`, `splitAndPay`)
+  recount a card whose convention has a configured limit, on a ticket with a convention benefit only
+  (`ConventionSaleLimit`), before anything is written: the card's row locked until the save commits
+  (`ConventionCardRepository.lockById`, `with (updlock, holdlock, rowlock)`), the card counted again; 409
+  `CONVENTION_SALE_LIMIT_USES_PER_DAY` / `_USES_PER_MONTH` when the ticket would be a use and the limit is now
+  reached, `CONVENTION_SALE_LIMIT_AMOUNT` when its lines count more than is left now (one millime of tolerance), with
+  `max`, `used`, `remaining`, `remainingWhenPriced`, `amount`; nothing written. A return since the price is never a
+  refusal. `ProcessSaleRequestDTO` gains `conventionRemaining` and each line's `conventionAmount` (the till's, L4):
+  each between 0 and its line's TTC and on a counted line, else 400 `CONVENTION_SALE_AMOUNT_INVALID`; stored as sent;
+  none sent, the save's own (L1) checked and stored. A held ticket's saves, a card without a limit, no card: as L1, no
+  lock. `ConventionSaleRefusal.badRequest` (400); the sale endpoints answer the refusal's own status. Broken on
+  purpose: the lock removed (the two saves at once both pass), the sum bound ignored, the per-line bound ignored, a
+  split part taking a second use: each caught.
 
 ### Fixes
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"

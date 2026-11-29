@@ -132,6 +132,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	@Autowired(required = false)
 	private ConventionUsage conventionUsage;
 
+	/** 3.6.0, conventions limits L3: the card locked and counted again at a completing save (absent in tests by hand). */
+	@Autowired(required = false)
+	private ConventionSaleLimit conventionSaleLimit;
+
 	@Autowired
 	private StockService stockService;
 
@@ -195,6 +199,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// Step D: the manual discounts need the role's right or a badge's grant (403 otherwise, nothing written)
 		tillRightsGuard.checkSale(request, currentUser, currentSession, null, "SALE " + salesNumber);
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
+		boolean limitAmountsSent = checkLimits(convention, request, null); // 3.6.0, limits L3: locked, counted again
 
 		// Create sales header
 		SalesHeader salesHeader = new SalesHeader();
@@ -319,6 +324,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 						lineDTO.getDiscountAmount());
 			}
 
+			if (limitAmountsSent) { // 3.6.0, limits L3: the till's amount, checked under the card's lock
+				salesLine.setConventionAmount(lineDTO.getConventionAmount());
+			}
 			stampConvention(salesLine); // 3.6.0, B3: the convention of its promotion
 			salesLine = salesLineService.save(salesLine);
 			salesLines.add(salesLine);
@@ -608,6 +616,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// header and the lines are replaced (what the ticket held passes)
 		tillRightsGuard.checkSale(request, currentUser, currentSession, salesHeader, "SALE " + salesHeader.getSalesNumber());
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
+		// 3.6.0, limits L3: the card locked and counted again, before anything is written (a later part of a split
+		// table is not a use)
+		boolean limitAmountsSent = checkLimits(convention, request, salesHeader);
 
 		// Update totals (in case they changed)
 		stampConvention(salesHeader, convention);
@@ -675,6 +686,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				}
 			}
 
+			if (limitAmountsSent) { // 3.6.0, limits L3: the till's amount, checked under the card's lock
+				salesLine.setConventionAmount(lineDTO.getConventionAmount());
+			}
 			stampConvention(salesLine); // 3.6.0, B3: the convention of its promotion
 			salesLine = salesLineService.save(salesLine);
 			salesLines.add(salesLine);
@@ -815,6 +829,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// S1: and the ticket discount's promotion when it is reserved to a convention, as a sale's
 		ConventionSaleCheck.Result convention = conventionSaleCheck == null ? ConventionSaleCheck.Result.NONE
 				: conventionSaleCheck.checkSplit(original, selectedLines, share.any() ? share.conventionId : null);
+		checkSplitLimits(convention, original, selectedLines, share); // 3.6.0, limits L3: before anything is written
 
 		// 2. Resolve customer
 		Customer customer = original.getCustomer();
@@ -1994,6 +2009,72 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			salesLineService.save(line);
 		}
 		return true;
+	}
+
+	/**
+	 * 3.6.0, conventions limits L3: a sale or a held ticket paid, for a card whose convention has a limit (the sale
+	 * check's result): its lines as the save stores them (TTC, counted when priced by a promotion reserved to the card's
+	 * convention or when the ticket discount is reserved, the till's amount) and its ticket factor, recounted under the
+	 * card's lock (ConventionSaleLimit). {@code heldTable}: the held ticket being paid (a table's rest is not a use once a
+	 * part holds it); null for a sale. Returns true when the lines store the till's amounts. No card, no limit: false at
+	 * once, nothing else runs.
+	 */
+	private boolean checkLimits(ConventionSaleCheck.Result convention, ProcessSaleRequestDTO request, SalesHeader heldTable) {
+		if (conventionSaleLimit == null || convention.cardId == null || convention.limits == null) {
+			return false;
+		}
+		boolean reservedTicket = convention.reservedTicketDiscount && (positive(request.getDiscountAmount())
+				|| positive(request.getDiscountPercentage()));
+		double goods = 0.0;
+		for (ProcessSaleRequestDTO.SaleLineDTO line : request.getLines()) {
+			goods += lineTtc(line);
+		}
+		List<ConventionSaleLimit.Line> lines = new ArrayList<>();
+		for (ProcessSaleRequestDTO.SaleLineDTO line : request.getLines()) {
+			double ttc = lineTtc(line);
+			boolean counted = ttc > 0 && (reservedTicket || "PROMOTION".equals(line.getDiscountSource())
+					&& line.getPromotionId() != null && convention.reservedPromotionIds.contains(line.getPromotionId()));
+			lines.add(new ConventionSaleLimit.Line(ttc, counted, line.getConventionAmount()));
+		}
+		double factor = ConventionUsage.ticketFactor(request.getDiscountPercentage(), request.getDiscountAmount(), goods);
+		return conventionSaleLimit.check(convention, lines, factor, () -> heldTable == null
+				|| heldTable.getTableNumber() == null || conventionUsage == null
+				|| !conventionUsage.useTakenBySplit(heldTable), request.getConventionRemaining());
+	}
+
+	/**
+	 * Limits L3: a part of a split table (its lines as stored at the hold, its share of the ticket discount), recounted
+	 * under the card's lock with the save's own amounts (the split sends none); the first part with a benefit is the
+	 * table's use, a later one is checked on the amount only.
+	 */
+	private void checkSplitLimits(ConventionSaleCheck.Result convention, SalesHeader original, List<SalesLine> selected,
+			SplitTicketDiscount.Share share) {
+		if (conventionSaleLimit == null || convention.cardId == null || convention.limits == null) {
+			return;
+		}
+		boolean reservedTicket = share.any() && share.conventionId != null;
+		double goods = SplitTicketDiscount.ttc(selected);
+		List<ConventionSaleLimit.Line> lines = new ArrayList<>();
+		for (SalesLine line : selected) {
+			double ttc = line.getLineTotalIncludingVat() != null ? line.getLineTotalIncludingVat() : 0.0;
+			lines.add(new ConventionSaleLimit.Line(ttc, ttc > 0 && (reservedTicket || line.getConventionId() != null), null));
+		}
+		double factor = share.any() ? ConventionUsage.ticketFactor(share.discountPercentage, share.discount, goods) : 1.0;
+		conventionSaleLimit.check(convention, lines, factor,
+				() -> conventionUsage == null || !conventionUsage.useTakenBySplit(original), null);
+	}
+
+	/** A request line's TTC, as the save stores it for a whole quantity. */
+	private static double lineTtc(ProcessSaleRequestDTO.SaleLineDTO line) {
+		if (line.getLineTotalIncludingVat() != null) {
+			return line.getLineTotalIncludingVat();
+		}
+		double ht = line.getLineTotal() != null ? line.getLineTotal() : 0.0;
+		return ht + (line.getVatAmount() != null ? line.getVatAmount() : 0.0);
+	}
+
+	private static boolean positive(Double value) {
+		return value != null && value > 0;
 	}
 
 	/** 3.6.0, B3: a line's convention, from the promotion the save has just read (no query). */
