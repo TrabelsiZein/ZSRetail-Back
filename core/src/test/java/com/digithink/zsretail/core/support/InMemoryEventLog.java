@@ -59,6 +59,11 @@ public final class InMemoryEventLog {
 		return rows.stream().map(EventLogEntry::getCode).collect(Collectors.toList());
 	}
 
+	/** The rows of this code, in their order (none: empty). */
+	public List<EventLogEntry> all(String code) {
+		return rows.stream().filter(row -> code.equals(row.getCode())).collect(Collectors.toList());
+	}
+
 	/** The one row of this code; fails when there is none or more than one. */
 	public EventLogEntry only(String code) {
 		List<EventLogEntry> found = rows.stream().filter(row -> code.equals(row.getCode())).collect(Collectors.toList());

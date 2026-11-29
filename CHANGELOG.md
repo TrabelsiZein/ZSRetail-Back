@@ -179,6 +179,10 @@ step 1's parts).
   lock. `ConventionSaleRefusal.badRequest` (400); the sale endpoints answer the refusal's own status. Broken on
   purpose: the lock removed (the two saves at once both pass), the sum bound ignored, the per-line bound ignored, a
   split part taking a second use: each caught.
+- Conventions, step 3, part 2, L4b: the event code `CONVENTION_LIMIT_REACHED` (subject the cart, Notable, "Plafond de
+  convention atteint à la caisse"), sent by the till (`EventCode.FROM_TILL`, 23 codes), its reason in `newValue`
+  (`USES_PER_DAY`, `USES_PER_MONTH`, `AMOUNT_PER_MONTH`, `AMOUNT_CAPPED`, `AT_SAVE`); a whole card number in it masked
+  as in the card events (`TillEventBatch.CARD_EVENTS`). The till's side: `ZSRetail-Front/CHANGELOG.md`.
 
 ### Fixes
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"

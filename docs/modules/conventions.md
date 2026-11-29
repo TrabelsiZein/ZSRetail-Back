@@ -781,8 +781,8 @@ chosen by Zein on 2026-11-29: the **marginal share**.
 ## The limits (step 3, part 2)
 
 The decisions: `docs/roadmap/conventions.md`, decision 12 as decided again on 2026-11-29, and "Step 3", decision 8.
-L1 stores and counts; L2 applies the limits to the price calls; L3 recounts at the save under the card's lock; L4
-(the till) to come.
+L1 stores and counts; L2 applies the limits to the price calls; L3 recounts at the save under the card's lock; L4a
+(the till's logic) and L4b (what the cashier sees) in the front; L5 (returns, tests) to come.
 
 ### The limits: what a ticket counts (L1)
 
@@ -932,6 +932,50 @@ prices, within bounds, and recounts under a lock.
   held ticket paid refused then paid; a split table's later part. `ConventionSaleLimitLockTest` (store, H2, two
   sessions on two threads): two saves of one card at once, 60.000 each of 100.000: the second waits for the first's
   commit and is refused; exactly one passes. Broken on purpose: see the CHANGELOG's L3 line.
+
+### The limits at the till: the logic (L4a, front)
+
+`ZSRetail-Front`: `src/libs/convention-limit.js` (pure rules, `tools/conventions-check.mjs`), the pos store,
+`ItemSelection.vue`, `Payment.vue`. Without a card nothing of it runs: the state stays empty, nothing is sent.
+
+- **The pos store** keeps, while the ticket has a card, `conventionLimit` (the last price answer's or cart pass's) and
+  `conventionRemaining` (the R the last cart pass priced with); each cart line its `conventionAmount` (from the cart
+  pass; a line's own price call clears it, the pass that follows gives it back). All cleared with the card (a card set,
+  changed or removed; the promo codes cleared: a sale, a held ticket saved, the cart emptied).
+- **The sale** (`process-sale`, `complete-pending`) sends each line's `conventionAmount` and `conventionRemaining` as
+  kept, never computed nor rounded; left out without a card or a value. A held ticket saved sends none.
+- **The payment page applies its cart pass's lines** with a card (the cap and the amounts), then one pass more on the
+  total they give (before L4a it took only the ticket discount: a price asked again there, the card's "x", a promo
+  code, lost the cap). The cart pass before the payment page applies them too (a Pay within 400 ms of a scan).
+- **A 409 `CONVENTION_SALE_LIMIT_*`**: not paid; the ticket, its summary and the payments typed kept; every line
+  priced again (`repriceForCard`, then the cart pass caps it anew), the new amount to pay shown (the difference to
+  collect), one warning "Le plafond de la carte a changé : les prix ont été recalculés". A 400
+  `CONVENTION_SALE_AMOUNT_INVALID`: its sentence (`serverErrors`, `libs/error-text.js`), priced again once.
+- **A capped table is not split** (`splitBlocked`: the split request carries no amount, the server would count the
+  part's lines whole and refuse it or count it too high): one warning, the table paid at once. An uncapped table
+  splits as before.
+- The payment page's re-price after the card's "x" (and the 409's) kept the fiscal stamp out of the total: fixed.
+
+### The limits at the till: what the cashier sees (L4b, front)
+
+- **Toasts** (warning, once per ticket and per reason: `pos.conventionLimitSaid`, cleared with the ticket and the
+  card), on either screen, from the price answers and the cart passes: the uses of the day reached ("Plafond atteint
+  (2/2 utilisations aujourd'hui) : prix publics"), of the month, the month's amount reached ("Plafond mensuel atteint
+  (300.000 TND) : prix publics"), capped ("Plafond mensuel : remise sur les 42.500 TND restants"). A card set from the
+  window while a limit is already reached: said in the card's own toast (the `till-card` answer's `limit`). Money as
+  the till writes it (`formatTunCurrency`). After a 409 its one warning only (the re-price's state said in the event,
+  not in a second toast).
+- **The pill** (items screen and payment page): amber when capped, grey when a limit is reached, with a small icon
+  (`AlertTriangleIcon`, `SlashIcon`); never a figure in it (the sentence in its tooltip).
+- **The card window's card row**: the figures of the limits configured ("Reste ce mois : 42.500 TND · aujourd'hui
+  2/3 · ce mois 5/20") and the reached or capped sentence.
+- **The event** `CONVENTION_LIMIT_REACHED` (Notable, subject the cart, sent by the till: `EventCode.FROM_TILL`, the
+  card masked by `TillEventBatch` as the C6 card events), its reason in `newValue`: `USES_PER_DAY`, `USES_PER_MONTH`,
+  `AMOUNT_PER_MONTH`, `AMOUNT_CAPPED`, `AT_SAVE` (the 409); once per ticket and per reason; the figures in its details
+  (x/y, or what is left). Name in the events page fr / en / ar.
+- **Retour**: the ticket discount taken off on the items screen (C6c) is said once, "Remise du ticket retirée : elle se
+  donne sur la page de paiement".
+- The promo code's add and remove on the payment page keep the fiscal stamp in the total (as the card's "x").
 
 ## Tests
 

@@ -39,6 +39,12 @@ public enum EventCode {
 	CONVENTION_CARD_REMOVED(EventSubject.CART, NOTABLE, "Carte de convention retirée du ticket"),
 	/** C6, sent by the till: a convention card refused in the window (blocked, its convention not in force), its reason. */
 	CONVENTION_CARD_REFUSED(EventSubject.CART, NOTABLE, "Carte de convention refusée à la caisse"),
+	/**
+	 * 3.6.0, conventions limits L4b, sent by the till: the card's limit reached or the ticket capped (newValue the reason:
+	 * USES_PER_DAY, USES_PER_MONTH, AMOUNT_PER_MONTH, AMOUNT_CAPPED; AT_SAVE for the save's 409), once per ticket and per
+	 * reason. The convention's code and the card partly hidden only, as the card events.
+	 */
+	CONVENTION_LIMIT_REACHED(EventSubject.CART, NOTABLE, "Plafond de convention atteint à la caisse"),
 
 	// ── Tickets ──
 	PENDING_SAVED(EventSubject.TICKET, STEP, "Ticket mis en attente"),
@@ -204,7 +210,8 @@ public enum EventCode {
 	public static final java.util.Set<EventCode> FROM_TILL = java.util.Collections.unmodifiableSet(java.util.EnumSet.of(
 			CART_LINE_ADDED, CART_QTY_RAISED, CART_QTY_LOWERED, CART_LINE_DELETED, CART_CLEARED, LINE_DISCOUNT,
 			CART_DISCOUNT, CART_LEFT_AT_LOGOUT, CART_LOST_ON_RELOAD, PROMO_CODE_ADDED, PROMO_CODE_REMOVED,
-			CART_CUSTOMER_CHANGED, CONVENTION_CARD_SET, CONVENTION_CARD_REMOVED, CONVENTION_CARD_REFUSED, PENDING_TAKEN_BACK,
+			CART_CUSTOMER_CHANGED, CONVENTION_CARD_SET, CONVENTION_CARD_REMOVED, CONVENTION_CARD_REFUSED,
+			CONVENTION_LIMIT_REACHED, PENDING_TAKEN_BACK,
 			RECEIPT_REPRINTED,
 			RETURN_VOUCHER_REPRINTED, TICKET_X_PRINTED,
 			TICKET_Z_PRINTED, SESSION_TICKET_PRINTED, EVENTLOG_EVENTS_DROPPED));

@@ -133,9 +133,9 @@ public class TillEventBatch {
 	 */
 	private Function<Collection<String>, Collection<String>> cardNumbersAmong = words -> Collections.emptyList();
 
-	/** C6: the till's card events; their texts never keep a whole card number (cardNumbersAmong). */
+	/** C6: the till's card events; their texts never keep a whole card number (cardNumbersAmong). L4b: and the limit's. */
 	static final Set<EventCode> CARD_EVENTS = Collections.unmodifiableSet(java.util.EnumSet.of(EventCode.CONVENTION_CARD_SET,
-			EventCode.CONVENTION_CARD_REMOVED, EventCode.CONVENTION_CARD_REFUSED));
+			EventCode.CONVENTION_CARD_REMOVED, EventCode.CONVENTION_CARD_REFUSED, EventCode.CONVENTION_LIMIT_REACHED));
 
 	/** The words of a text that could be a card number: A-Z, 0-9 and "-", as ConventionNumbers allows. */
 	private static final java.util.regex.Pattern WORD = java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{2,39}");

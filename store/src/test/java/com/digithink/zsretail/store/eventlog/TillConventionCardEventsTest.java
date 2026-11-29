@@ -116,6 +116,31 @@ class TillConventionCardEventsTest {
 	}
 
 	@Test
+	@DisplayName("Limits L4b: CONVENTION_LIMIT_REACHED accepted from the till, Notable, subject the cart, its reason kept;"
+			+ " a whole card number in it masked as in the card events")
+	void limitReached() {
+		TillEventBatch.Event capped = event("l-1", "CONVENTION_LIMIT_REACHED", 1, "MIN-SANTE " + BULLETS + "0001",
+				"Plafond de convention, carte MIN-SANTE " + BULLETS + "0001 : remise limitée à ce qui reste ce mois-ci"
+						+ " (reste 50.000 TND) [AMOUNT_CAPPED].");
+		capped.setNewValue("AMOUNT_CAPPED");
+		TillEventBatch.Event wrong = event("l-2", "CONVENTION_LIMIT_REACHED", 2, "MIN-SANTE-00001",
+				"Plafond de convention, carte MIN-SANTE-00001 : le plafond a changé à l'encaissement [AT_SAVE].");
+		wrong.setNewValue("AT_SAVE");
+		TillEventBatch.Answer answer = batch.receive(request(capped, wrong), base.amine, "192.168.1.21");
+		assertEquals(Arrays.asList("l-1", "l-2"), answer.getStored());
+		assertTrue(EventCode.FROM_TILL.contains(EventCode.CONVENTION_LIMIT_REACHED));
+		for (EventLogEntry row : base.log.all("CONVENTION_LIMIT_REACHED")) {
+			assertEquals(EventImportance.NOTABLE, row.getImportance());
+			assertEquals(EventSubject.CART.name(), row.getSubjectType());
+			assertEquals("c-9", row.getCartId());
+			String all = String.join(" | ", row.getSubjectLabel(), row.getNewValue(), row.getDetails());
+			assertFalse(all.toUpperCase().contains("MIN-SANTE-00001"), all);
+		}
+		assertEquals(Arrays.asList("AMOUNT_CAPPED", "AT_SAVE"), base.log.all("CONVENTION_LIMIT_REACHED").stream()
+				.map(EventLogEntry::getNewValue).collect(Collectors.toList()));
+	}
+
+	@Test
 	@DisplayName("A group without a card event: no card lookup (the cart's events cost nothing more)")
 	void noLookupWithoutCardEvent() {
 		TillEventBatch.Event line = event("l-1", "CART_LINE_ADDED", 1, "Article A", "Ligne ajoutée MIN-SANTE-00001.");
