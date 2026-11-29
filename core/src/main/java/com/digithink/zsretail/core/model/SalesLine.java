@@ -106,6 +106,15 @@ public class SalesLine extends _BaseEntity {
 	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 	private Long conventionId;
 
+	/**
+	 * 3.6.0, conventions limits L1 (ConventionUsage): what the line counts toward its card's "amount per month", TTC,
+	 * after the ticket discount: the part given at the convention price (the line's TTC x the ticket's factor; L2's cap
+	 * keeps its share). Null on a line that does not count (no card, a public line, the fiscal stamp, a held ticket).
+	 */
+	@Column(name = "convention_amount")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Double conventionAmount;
+
 	/** The quantity without trailing zeros (the column has 3 decimals): 2.000 is 2, 0.200 is 0.2. */
 	public BigDecimal getQuantity() {
 		return Quantities.normalize(quantity);

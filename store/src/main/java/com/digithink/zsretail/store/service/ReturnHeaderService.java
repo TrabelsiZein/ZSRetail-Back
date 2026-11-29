@@ -100,6 +100,10 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 	@Autowired(required = false)
 	private ObjectProvider<SaleTagHooks> saleTagHooks;
 
+	/** 3.6.0, conventions limits L1 (option B): the full return gives the card's use back (absent in the tests by hand). */
+	@Autowired(required = false)
+	private ConventionUsage conventionUsage;
+
 	@Autowired
 	private ScannedTicketPaymentRepository scannedTicketPaymentRepository;
 
@@ -525,6 +529,20 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 		for (ReturnLine returnLine : returnLines) {
 			returnLine.setReturnHeader(returnHeader);
 			returnLineRepository.save(returnLine);
+		}
+
+		// 3.6.0, conventions limits L1 (option B): the return that closes the ticket's last counted line gives the card's
+		// use back. Only a ticket with a convention benefit (convention_use set): any other ticket, nothing more runs.
+		if (conventionUsage != null && originalSalesHeader.getConventionUse() != null) {
+			conventionUsage.returned(originalSalesHeader, originalSalesLines, lineId -> {
+				BigDecimal back = returned.quantity(lineId);
+				for (ReturnLine now : returnLines) {
+					if (lineId.equals(now.getOriginalSalesLine().getId()) && now.getQuantity() != null) {
+						back = back.add(now.getQuantity());
+					}
+				}
+				return back;
+			});
 		}
 
 		// Update stock for all return types — goods always come back to stock regardless of refund method.

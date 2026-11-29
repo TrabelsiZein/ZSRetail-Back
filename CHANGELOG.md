@@ -14,6 +14,12 @@ step 1's parts).
   nothing, while APP_VERSION is not 3.5.0 or 3.6.0; it may run again. Same script on a store and a head office.
 - A database already at 3.6.0 (the dev and test installations): run the 3.6.0 script again before each new 3.6.0 WAR
   (step 2, B1 added `promotion.convention_id`, its index and its foreign key).
+- **sqlcmd needs `-I` on `sales_header` from 3.6.0** (step 3, L1): the script creates a filtered index on it
+  (`ix_sales_header_convention_card`, `WHERE convention_card_id IS NOT NULL`). SQL Server then refuses every INSERT,
+  UPDATE or DELETE of `sales_header` from a session with `QUOTED_IDENTIFIER` OFF (error 1934), and sqlcmd starts with it
+  OFF. The application (JDBC) and SSMS have it ON: nothing changes for them. A fix run by hand at a customer with
+  sqlcmd (an UPDATE of `sales_header`) passes `-I`, or begins with `SET QUOTED_IDENTIFIER ON;`. The 3.6.0 script sets
+  it itself. As `ho_store` (2.1.0) and `user_account` (3.1.0) already are.
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):
@@ -138,6 +144,18 @@ step 1's parts).
   `CONVENTION_CARD_REFUSED` (Notable, subject the cart), sent by the till (`FROM_TILL`); `TillEventBatch` masks any
   whole convention card number in their texts before storing (one card query per group holding one). The till-card
   refusal's line in `backend.log` shows the card masked.
+- Conventions, step 3, part 2 (the limits), L1: what a ticket with a card counts, written at the completing saves
+  (`processCompleteSale`, `completePendingSale`, `splitAndPay`; a held ticket writes nothing), limits or not
+  (`ConventionUsage`, a store bean): `sales_line.convention_amount`, the line's TTC after the ticket discount (its
+  percentage, else its amount over the goods; the loyalty points, vouchers and meal tickets are payments and do not
+  change it), on a line priced by a reserved promotion, or on every goods line when the ticket discount is reserved;
+  `sales_header.convention_use`, true on a ticket with such a benefit, false on a later part of the same split table
+  (the parts of one table count as one use), null without a benefit. `ConventionUsage.of(cardId, now)`: the card's
+  uses of the calendar day and month and its amount of the month (by `completedDate`, the server's clock), the
+  returns giving their share back to the month of the original sale; read only, nothing applies it yet (L2). Option B
+  (replaces decision 12's "never"): the return that closes a ticket's last counted line gives its use back
+  (`convention_use` false; a split table's once all its parts are returned); a partial return gives nothing back. A
+  ticket without a card runs none of it and makes no query more.
 
 ### Fixes
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"
@@ -174,6 +192,14 @@ step 1's parts).
   `sales_line.convention_id` (`bigint`, nullable, no default, no backfill, no foreign key, no index), in Hibernate's form
   (`SaleConventionColumnsTest`), each guarded. Run the 3.6.0 script again on a database already at 3.6.0 before the
   new WAR.
+- Conventions, step 3, part 2, L1: `sales_header.convention_use` (`bit`) and `sales_line.convention_amount` (`float`),
+  nullable, no default, no backfill, in Hibernate's form (`SaleConventionColumnsTest`); `ix_return_line_original_sales_line`
+  (`return_line.original_sales_line_id`, Hibernate's index of `ReturnLine`, created only when no index of `return_line`
+  starts with that column); the filtered index `ix_sales_header_convention_card` (`convention_card_id`,
+  `completed_date`) INCLUDE (`status`, `convention_use`) WHERE `convention_card_id IS NOT NULL` (the script's own,
+  through EXEC; a ticket without a card is not in it). Each guarded; run **before the first start** of this code, and
+  again on a database already at 3.6.0. See "Before deployment" for sqlcmd's `-I`. Run on `pos_store_b` 2026-11-29
+  (twice).
 
 ## 3.5.0 — released 2026-11-27 (branch `release/3.5.0`, tag `v3.5.0`, opened from `release/3.4.0` on 2026-11-26)
 

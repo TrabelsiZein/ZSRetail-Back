@@ -147,6 +147,16 @@ public class SalesHeader extends _BaseEntity {
 	private Long conventionCardId;
 
 	/**
+	 * 3.6.0, conventions limits L1 (ConventionUsage): the card's use. Null: no card, or no convention benefit (no
+	 * convention line, no reserved ticket discount), and every held ticket; true: this ticket is the card's use; false: a
+	 * convention benefit that is not a use (another part of its split table holds it, or a full return gave it back).
+	 * Written by the server at the completing saves; counted on ix_sales_header_convention_card.
+	 */
+	@Column(name = "convention_use")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Boolean conventionUse;
+
+	/**
 	 * Table number assigned to this ticket (used when table management is enabled).
 	 * Null when table management is disabled or not applicable.
 	 */

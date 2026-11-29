@@ -37,4 +37,17 @@ public interface SalesLineRepository extends _BaseRepository<SalesLine, Long> {
 			+ " WHERE sh.status NOT IN :excluded AND sh.salesDate >= :from AND sh.salesDate < :to")
 	List<Object[]> findCostLinesOfFinishedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
 			@Param("excluded") List<TransactionStatus> excluded);
+
+	/**
+	 * 3.6.0, conventions limits L1 (ConventionUsage): one row per counted line of these tickets (a card's month, read by
+	 * SalesHeaderRepository.conventionTickets): {its convention amount, its quantity, the quantity its returns took back
+	 * (returns of the returned status, whatever their date: given back to the month of the original sale)}. By the
+	 * tickets' ids on ix_sales_line_sales_header (never a scan of the lines), the returns on
+	 * ix_return_line_original_sales_line (db/3.6.0).
+	 */
+	@Query("SELECT l.conventionAmount, l.quantity, (SELECT COALESCE(SUM(rl.quantity), 0) FROM ReturnLine rl"
+			+ " WHERE rl.originalSalesLine = l AND rl.returnHeader.status = :returned) FROM SalesLine l"
+			+ " WHERE l.salesHeader.id IN :ticketIds AND l.conventionAmount IS NOT NULL")
+	List<Object[]> conventionLines(@Param("ticketIds") java.util.Collection<Long> ticketIds,
+			@Param("returned") TransactionStatus returned);
 }

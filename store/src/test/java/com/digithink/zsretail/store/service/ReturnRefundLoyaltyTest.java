@@ -758,6 +758,57 @@ class ReturnRefundLoyaltyTest {
 		return returns.processReturn(request, cashier);
 	}
 
+	// ─── 3.6.0, conventions limits L1: option B through processReturn ──
+
+	/** The real ConventionUsage over stubs that record the header saves (any other call fails the test). */
+	private List<SalesHeader> withConventionUsage() throws Exception {
+		List<SalesHeader> saved = new ArrayList<>();
+		inject(returns, ReturnHeaderService.class, "conventionUsage", new ConventionUsage(
+				stub(SalesHeaderRepository.class, (m, a) -> {
+					if (!"save".equals(m)) return UNHANDLED;
+					saved.add((SalesHeader) a[0]);
+					return a[0];
+				}), stub(SalesLineRepository.class, (m, a) -> UNHANDLED),
+				stub(ReturnHeaderRepository.class, (m, a) -> UNHANDLED), stub(ReturnLineRepository.class, (m, a) -> UNHANDLED)));
+		return saved;
+	}
+
+	@Test
+	@DisplayName("Limits L1, option B: the return that closes the ticket's last counted line gives the use back (one save);"
+			+ " a partial return before it gives nothing")
+	void conventionUseGivenBack() throws Exception {
+		List<SalesHeader> saved = withConventionUsage();
+		SalesHeader sale = sale(null, 0.0, 0, 0.0, 30.0, 10.0);
+		sale.setConventionCardId(2L);
+		sale.setConventionUse(true);
+		SalesLine counted = linesBySale.get(sale).get(0);
+		counted.setQuantity(new BigDecimal("2"));
+		counted.setConventionAmount(30.0); // the second article is public: not counted, never returned here
+
+		returnQuantity(sale, 0, "1");
+		assertEquals(Boolean.TRUE, sale.getConventionUse(), "a partial return: the use stays");
+		assertTrue(saved.isEmpty());
+		returnQuantity(sale, 0, "1");
+		assertEquals(Boolean.FALSE, sale.getConventionUse(), "the last piece: the use given back");
+		assertEquals(1, saved.size());
+		assertSame(sale, saved.get(0));
+	}
+
+	@Test
+	@DisplayName("Limits L1, option B: a ticket without a convention benefit (no card, or a card and public lines) makes no"
+			+ " call to ConventionUsage, its return unchanged")
+	void noConventionNoCall() throws Exception {
+		withConventionUsage(); // any call would fail
+		SalesHeader sale = sale(null, 0.0, 0, 0.0, 20.0);
+		ReturnHeader done = returnLines(sale, ReturnType.SIMPLE_RETURN, 0);
+		assertEquals(20.0, done.getTotalReturnAmount(), EPS);
+		assertNull(sale.getConventionUse());
+		SalesHeader withCard = sale(null, 0.0, 0, 0.0, 20.0);
+		withCard.setConventionCardId(2L); // the card, no benefit: convention_use null
+		returnLines(withCard, ReturnType.SIMPLE_RETURN, 0);
+		assertNull(withCard.getConventionUse());
+	}
+
 	// ─── Fixtures ────────────────────────────────────────────────────
 
 	/**

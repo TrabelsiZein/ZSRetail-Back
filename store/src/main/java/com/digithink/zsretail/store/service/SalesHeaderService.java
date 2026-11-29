@@ -128,6 +128,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	@Autowired(required = false)
 	private SplitTicketDiscount splitTicketDiscount;
 
+	/** 3.6.0, conventions limits L1: what a completed ticket with a card counts (absent in the tests built by hand). */
+	@Autowired(required = false)
+	private ConventionUsage conventionUsage;
+
 	@Autowired
 	private StockService stockService;
 
@@ -351,6 +355,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// Tax stamp (timbre fiscal) - add one line per receipt when enabled (e.g. Tunisia 100 millimes)
 		double taxStampAmount = addTaxStampLineIfEnabled(salesHeader, salesLines);
 		warnIfDecimalLinesDifferFromTotals(salesHeader, salesLines);
+		stampConventionUse(salesHeader, salesLines); // 3.6.0, limits L1 (the header saved below)
 
 		// Attach loyalty member if provided
 		LoyaltyMember loyaltyMember = attachLoyaltyMember(salesHeader, request);
@@ -706,6 +711,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// Tax stamp line, as for a direct sale (the ticket's previous lines were deleted above)
 		double taxStampAmount = addTaxStampLineIfEnabled(salesHeader, salesLines);
 		warnIfDecimalLinesDifferFromTotals(salesHeader, salesLines);
+		stampConventionUse(salesHeader, salesLines); // 3.6.0, limits L1 (the header saved below)
 
 		// Attach the loyalty card sent at payment, as for a direct sale
 		LoyaltyMember loyaltyMember = attachLoyaltyMember(salesHeader, request);
@@ -869,6 +875,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			newLine.setPromotion(origLine.getPromotion());
 			newLine.setConventionId(origLine.getConventionId()); // 3.6.0, B3: as stored at the hold
 			splitLines.add(salesLineService.save(newLine));
+		}
+		if (stampConventionUse(splitHeader, splitLines)) { // 3.6.0, limits L1: the part's amounts and its use
+			splitHeader = save(splitHeader);
 		}
 
 		// 3.6.0, S1: a part with a share of the ticket discount gets its HT and VAT from what it pays, as a sale (I-48)
@@ -1970,6 +1979,21 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	private static void stampConvention(SalesHeader salesHeader, ConventionSaleCheck.Result convention) {
 		salesHeader.setConventionId(convention.conventionId);
 		salesHeader.setConventionCardId(convention.cardId);
+	}
+
+	/**
+	 * 3.6.0, conventions limits L1: a completed ticket with a card gets what it counts (ConventionUsage: each counted
+	 * line's amount, saved here; the header's use, saved by the caller). A ticket without a card: false at once, nothing
+	 * else runs. Held tickets never come here.
+	 */
+	private boolean stampConventionUse(SalesHeader salesHeader, List<SalesLine> salesLines) throws Exception {
+		if (salesHeader.getConventionCardId() == null || conventionUsage == null) {
+			return false;
+		}
+		for (SalesLine line : conventionUsage.stamp(salesHeader, salesLines)) {
+			salesLineService.save(line);
+		}
+		return true;
 	}
 
 	/** 3.6.0, B3: a line's convention, from the promotion the save has just read (no query). */

@@ -471,7 +471,8 @@ paid or saved again sends it again (it is stored on the held ticket for the till
 - **The till**: it sends no card yet (step 3); the sentences are `serverErrors.CONVENTION_SALE_*` in fr / en / ar.
 - **One formula**: `SalesHeaderService.applyDecimalLineAmounts` uses `LineDiscounts.money`, the engine's
   (`SaleSaveGoldenTest`, recorded before the change: a sale without a card is stored exactly as before).
-- The limits (uses per day and month, amount per month) are not checked yet: step 3 (the till).
+- The limits (uses per day and month, amount per month) are not checked yet: step 3, part 2 (L1 stores and counts what
+  they read, "The limits" below; L2 and L3 apply them).
 
 ### The front (step 2, part F1)
 
@@ -777,6 +778,66 @@ chosen by Zein on 2026-11-29: the **marginal share**.
   Payment. A bug, decided 2026-11-29 (proportional share, stored like a sale, one use per split table): its own part
   after C4, `docs/roadmap/conventions.md` and `open-points.md`. C4 does not change the split pricing.
 
+## The limits (step 3, part 2)
+
+The decisions: `docs/roadmap/conventions.md`, decision 12 as decided again on 2026-11-29, and "Step 3", decision 8.
+L1 stores and counts; nothing applies a limit yet (L2 the price calls, L3 the save's recount, L4 the till).
+
+### The limits: what a ticket counts (L1)
+
+`ConventionUsage` (store, `store.service`, a plain bean on every store: it does nothing without a card).
+
+- **Written at the completing saves** (`processCompleteSale`, `completePendingSale`, `splitAndPay`), once the lines are
+  saved and before the header's last save, for a ticket with a card (`convention_card_id`, set by the sale check:
+  never with the module off), **limits or not** (a limit set in the middle of a month counts that month right; the
+  Relevé tab will read the same figures). A held ticket (`savePendingSale`, `updatePendingSale`) writes nothing; a held
+  ticket's lines are made again when it is paid.
+  - **A benefit**: a line priced by a promotion reserved to the card's convention (`sales_line.convention_id`), or a
+    ticket discount whose promotion is reserved (`discountSource` PROMOTION, the header's promotion reserved, a
+    discount above 0: the sale check has matched its convention with the card). With a reserved ticket discount every
+    goods line counts, its own price public or not.
+  - **`sales_line.convention_amount`** (float, TTC): a counted line's TTC times the ticket's factor, rounded to the
+    millime. The factor: `1 - discountPercentage / 100` when the header has a percentage (the returns' own rule), else
+    `(goods - discountAmount) / goods` (goods: the ticket's lines TTC, the fiscal stamp left out), else 1. The loyalty
+    points (`loyaltyDeductionAmount`), the return vouchers and the meal tickets are payments: they do not change it. The
+    fiscal stamp and a line of 0 (a free line) never count; any other line of a ticket with a card: null. (L2's cap
+    will keep its share g of it.)
+  - **`sales_header.convention_use`** (bit): **true** on a ticket with a benefit; **false** on a benefit that is not a
+    use (a later part of the same split table, and what is left of the table once a part holds it: the parts of one
+    table count as one use, S1 decision 4; or a use given back by a full return); **null** without a benefit (no card,
+    or a card with public lines only) and on every held ticket. The split table is told by its note: a part's
+    `notes` "Split from <the table's number>", the table's own ticket by its `tableNumber`; one query
+    (`existsByCashierSessionAndNotesAndConventionUse`) only for such a ticket with a benefit.
+- **`ConventionUsage.of(cardId, now)`** (read only): `usesToday`, `usesThisMonth`, `amountThisMonth` (TTC, rounded to the
+  millime). Only the card's sold tickets (`COMPLETED`, `REFUNDED`: never a held or cancelled one), by `completedDate`
+  in now's calendar day and calendar month (the server's clock: a ticket parked at 23:50 and paid at 00:10 is a use of
+  the new day). The uses: the tickets whose `convention_use` is true. The amount: their lines' `convention_amount`
+  (the false ones' too: a later part of a split table pays its lines), less what the returns took back of each line
+  (its share by quantity), **whatever the return's date**: a return gives its share back to the month of the original
+  sale.
+  - Two queries at most (one for a card without a ticket this month): `SalesHeaderRepository.conventionTickets` (id,
+    use, date of the card's month tickets with a benefit, a seek on the filtered index alone), then
+    `SalesLineRepository.conventionLines` by those ids (`sales_header_id IN (...)` on `ix_sales_line_sales_header`,
+    1,000 ids a query at most), the returned quantity a subquery on `ix_return_line_original_sales_line`. Not one join:
+    joined, SQL Server scanned `sales_line` on store B (1.5 to 2.7 ms there, growing with the whole table).
+- **Option B, the use given back** (Zein, 2026-11-29; replaces decision 12's "never"): `ReturnHeaderService.processReturn`,
+  once the return lines are saved, for an original ticket with a benefit (`convention_use` not null; any other ticket:
+  nothing more runs, no query), calls `ConventionUsage.returned`: when every line with a convention amount is returned
+  in full (this return included), `convention_use` becomes false (one UPDATE). A partial return gives nothing back (its
+  amount comes back through the count). A split table's use comes back only when all its tickets with a benefit (the
+  parts and what was left) are returned in full, whichever is returned last; the ticket holding it is then set to false.
+- **The indexes** (`db/3.6.0/update.sql`): `ix_sales_header_convention_card` (`convention_card_id`, `completed_date`)
+  INCLUDE (`status`, `convention_use`) WHERE `convention_card_id IS NOT NULL`: only the tickets with a card are in it,
+  a ticket without one costs nothing more to write. It is the script's own (an entity cannot declare a filter;
+  Hibernate never drops it). A filtered index needs `QUOTED_IDENTIFIER` ON for every write of `sales_header`: JDBC and
+  SSMS have it, sqlcmd needs `-I` (CHANGELOG, "Before deployment"). `ix_return_line_original_sales_line` is declared on
+  `ReturnLine` (Hibernate's form in the script, made only when no index of `return_line` starts with the column).
+- Measured on store B (2026-11-29, `pos_store_b`, 236 tickets, 2,271 lines, 27 return lines; card 2, 61 tickets with
+  it, none stamped yet): the tickets query a seek on `ix_sales_header_convention_card`, 2 logical reads, 0.2 to 0.4 ms
+  from a JDBC client (median of 2,000); the lines of 20 of its tickets, 20 seeks on `ix_sales_line_sales_header` (141
+  lines, 323 logical reads), 0.8 to 1.4 ms. The returns subquery scans `return_line` there (27 rows: the optimizer's
+  choice on so few rows). Store B is small: the plans, not the times, are the evidence.
+
 ## Tests
 
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
@@ -816,6 +877,17 @@ chosen by Zein on 2026-11-29: the **marginal share**.
   `HeldTicketCardTest` (store: the two held lists with and without a card, one query per list, none without a card
   or with the module off, a card no longer found). Broken on purpose (the range always false, the held card not
   written): 5 of these tests fail.
+- Step 3, L1: `ConventionUsageSaveTest` (store, the real save over `SaleFixture` with the real sale check: a convention
+  line, after a percentage and an amount ticket discount, a reserved ticket discount, a card without a benefit, a held
+  ticket then paid, a split table's one use, its first part public; no card: the save's calls the same, in the same
+  order, as without `ConventionUsage`); `ConventionUsageTest` (store, Hibernate over H2, the real JPQL: the counts, a
+  card without a ticket, the month's boundary 30 Nov 23:59:59 / 1 Dec 00:00, a November sale returned in December,
+  option B in full and in part, a split table returned in three times); `ReturnRefundLoyaltyTest`
+  (`conventionUseGivenBack`, `noConventionNoCall`: option B through `processReturn`); `SaleConventionColumnsTest` (the
+  columns and the indexes). `SaleFixture` has the real `ConventionUsage` on every fixture: `SaleSaveGoldenTest`
+  unchanged. Broken on purpose, one at a time: the reserved ticket discount ignored, every split part a use, the
+  returns not given back, the month's end a second late, option B blind to the split table: each fails its tests (1,
+  1, 4, 1, 1).
 
 ## Real checks (store B, `pos_store_b`, port 555, `-Set 'convention.enabled=true','eventlog.enabled=true'`)
 
@@ -888,3 +960,8 @@ chosen by Zein on 2026-11-29: the **marginal share**.
   (20 lines, 20 runs, median, browser to store B): before B3 162.8 ms without a card (183.9 with the card field, which
   the WAR of before ignored), after 165.8 ms without a card, 155.4 ms with a card and two reserved lines, 158.8 ms with a
   card and nothing reserved; in memory (500 sales) 729 ms without, 1,084 ms with.
+- Step 3, L1, 2026-11-29: `db/3.6.0/update.sql` run twice on `pos_store_b` (the columns, `ix_return_line_original_sales_line`,
+  the filtered `ix_sales_header_convention_card`; the second run changed nothing). The two count queries timed from a
+  JDBC client over the store's driver (Hibernate's SQL, JDBC's parameter types), plans read with `STATISTICS PROFILE`:
+  module doc, "The limits: what a ticket counts (L1)". No store B ticket has the new figures yet (sold before L1, no
+  backfill); store B still runs the WAR of `5d0a31cd` (no rebuild, no restart for L1).

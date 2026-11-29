@@ -1,7 +1,8 @@
 -- ============================================================
 -- Version 3.6.0 (in progress) — conventions (docs/roadmap/conventions.md): the tables convention and convention_card
 -- (step 1, part B2); the column promotion.convention_id (step 2, part B1: "Réservée à"); the ticket's card and the
--- lines' convention on sales_header / sales_line (step 2, part B3: the sale check)
+-- lines' convention on sales_header / sales_line (step 2, part B3: the sale check); what a ticket with a card counts
+-- and the indexes of the counts (step 3, part 2, L1: the limits)
 -- ============================================================
 -- Deployment order (a database at 3.5.0; CHANGELOG.md, 3.6.0, "Before deployment"):
 --   1) Bring the database to 3.5.0 first (db/3.5.0/update.sql). This script stops, without changing anything, while
@@ -103,6 +104,36 @@ IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL AND COL_LENGTH(N'sales_header', 
 	alter table sales_header add convention_card_id bigint;
 IF OBJECT_ID(N'sales_line', N'U') IS NOT NULL AND COL_LENGTH(N'sales_line', N'convention_id') IS NULL
 	alter table sales_line add convention_id bigint;
+GO
+
+-- Conventions, the limits, part L1 (docs/modules/conventions.md, "The limits: what a ticket counts"): what a ticket
+-- with a card counts, written by the server at the completing saves (ConventionUsage). sales_header.convention_use:
+-- null (no card or no convention benefit, every held ticket and every ticket of before), 1 (the card's use), 0 (a
+-- benefit that is not a use: another part of its split table holds it, or a full return gave it back);
+-- sales_line.convention_amount: the TTC the line counts toward the card's amount per month, after the ticket discount
+-- (null: not counted). Nullable, no default, no backfill. In Hibernate's form (SaleConventionColumnsTest).
+IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL AND COL_LENGTH(N'sales_header', N'convention_use') IS NULL
+	alter table sales_header add convention_use bit;
+IF OBJECT_ID(N'sales_line', N'U') IS NOT NULL AND COL_LENGTH(N'sales_line', N'convention_amount') IS NULL
+	alter table sales_line add convention_amount double precision;
+-- The returns of a sales line (the amount a return gives back to the month of its original sale): Hibernate's index of
+-- ReturnLine, created only when no index of return_line starts with the column already.
+IF OBJECT_ID(N'return_line', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_return_line_original_sales_line' AND object_id = OBJECT_ID(N'return_line'))
+	AND NOT EXISTS (SELECT 1 FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+		WHERE ic.object_id = OBJECT_ID(N'return_line') AND ic.key_ordinal = 1 AND c.name = N'original_sales_line_id')
+	create index ix_return_line_original_sales_line on return_line (original_sales_line_id);
+GO
+
+-- The counts of a card (ConventionUsage): its uses of the day and of the month, its lines of the month, by the card and
+-- the completed date. Filtered: only the tickets with a card are in it, a ticket without one costs nothing more to
+-- write. Not Hibernate's (an entity cannot declare a filter): written here only, Hibernate never drops it.
+-- A filtered index needs QUOTED_IDENTIFIER and ANSI_NULLS ON for every INSERT or UPDATE of sales_header: JDBC and SSMS
+-- have them; sqlcmd needs -I (CHANGELOG.md, 3.6.0, "Before deployment"). EXEC: compiled only when run.
+IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_sales_header_convention_card' AND object_id = OBJECT_ID(N'sales_header'))
+	EXEC(N'CREATE INDEX ix_sales_header_convention_card ON sales_header (convention_card_id, completed_date)
+		INCLUDE (status, convention_use) WHERE convention_card_id IS NOT NULL');
 GO
 
 UPDATE APP_VERSION SET version = '3.6.0';

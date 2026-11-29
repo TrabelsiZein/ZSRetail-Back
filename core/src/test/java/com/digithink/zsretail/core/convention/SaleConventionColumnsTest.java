@@ -36,7 +36,9 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
  * 3.6.0, conventions step 2, part B3: sales_header.convention_id, sales_header.convention_card_id and
  * sales_line.convention_id in db/3.6.0/update.sql are the columns Hibernate writes (SQLServer2012Dialect, Spring's
  * naming): a start before the script adds the same columns, the script then adds nothing. Nullable, no default, no
- * foreign key, no index (none is written by Hibernate for a plain Long, and the script adds none).
+ * foreign key, no index on them from Hibernate (none for a plain Long). Limits L1 adds sales_header.convention_use,
+ * sales_line.convention_amount, Hibernate's index of the return lines, and the script's own filtered index of the
+ * counts (ix_sales_header_convention_card).
  */
 class SaleConventionColumnsTest {
 
@@ -61,8 +63,30 @@ class SaleConventionColumnsTest {
 				+ "n'convention_card_id') is null alter table sales_header add convention_card_id bigint;"));
 		assertTrue(script.contains("if object_id(n'sales_line', n'u') is not null and col_length(n'sales_line', "
 				+ "n'convention_id') is null alter table sales_line add convention_id bigint;"));
-		assertFalse(script.contains("on sales_header (convention"), "no index on sales_header");
 		assertFalse(script.contains("on sales_line (convention"), "no index on sales_line");
+	}
+
+	@Test
+	@DisplayName("Limits L1: convention_use (bit) and convention_amount (float) as Hibernate writes them, the return lines'"
+			+ " index in Hibernate's form, the filtered index of the counts written by the script only")
+	void limitsColumnsAndIndexes() throws Exception {
+		List<String> ddl = hibernateDdl();
+		assertEquals("convention_use bit", column(table(ddl, "sales_header"), "convention_use"));
+		assertEquals("convention_amount double precision", column(table(ddl, "sales_line"), "convention_amount"));
+		assertTrue(ddl.contains("create index ix_return_line_original_sales_line on return_line (original_sales_line_id);"),
+				"Hibernate's index of ReturnLine");
+		assertTrue(ddl.stream().noneMatch(s -> s.contains("ix_sales_header_convention_card")), "not Hibernate's");
+
+		String script = normalised(script());
+		assertTrue(script.contains("if object_id(n'sales_header', n'u') is not null and col_length(n'sales_header', "
+				+ "n'convention_use') is null alter table sales_header add convention_use bit;"));
+		assertTrue(script.contains("if object_id(n'sales_line', n'u') is not null and col_length(n'sales_line', "
+				+ "n'convention_amount') is null alter table sales_line add convention_amount double precision;"));
+		assertTrue(script.contains("create index ix_return_line_original_sales_line on return_line (original_sales_line_id);"));
+		assertTrue(script.contains("not exists (select 1 from sys.indexes where name = n'ix_sales_header_convention_card'"
+				+ " and object_id = object_id(n'sales_header'))"), "guarded by name");
+		assertTrue(script.contains("create index ix_sales_header_convention_card on sales_header (convention_card_id,"
+				+ " completed_date) include (status, convention_use) where convention_card_id is not null"), "filtered");
 	}
 
 	private static String column(String createTable, String name) {

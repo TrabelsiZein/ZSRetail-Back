@@ -20,7 +20,10 @@ import lombok.NoArgsConstructor;
  */
 @Entity
 // 3.2.0: the lines of a return (the Journal), by an index (db/3.2.0/update.sql step 19; Hibernate creates it on a new database)
-@Table(indexes = @Index(name = "ix_return_line_return_header", columnList = "return_header_id"))
+// 3.6.0, conventions limits L1: the returns of a sales line (ConventionUsage gives a card's returned amounts back to
+// the month of the original sale), by an index (db/3.6.0/update.sql)
+@Table(indexes = { @Index(name = "ix_return_line_return_header", columnList = "return_header_id"),
+		@Index(name = "ix_return_line_original_sales_line", columnList = "original_sales_line_id") })
 @Data
 @EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor

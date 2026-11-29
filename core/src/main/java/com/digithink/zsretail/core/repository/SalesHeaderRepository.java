@@ -35,6 +35,29 @@ public interface SalesHeaderRepository extends _BaseRepository<SalesHeader, Long
 	 */
 	long countByCashierSessionAndStatusAndNotes(CashierSession cashierSession, TransactionStatus status, String notes);
 
+	/** 3.6.0, conventions limits L1: the parts of a split table paid apart (option B: its other tickets). */
+	List<SalesHeader> findByCashierSessionAndStatusAndNotes(CashierSession cashierSession, TransactionStatus status,
+			String notes);
+
+	/**
+	 * 3.6.0, conventions limits L1: a part of this split table (notes "Split from <its number>", in its session) already
+	 * holds the card's use (the parts of one split table count as one use).
+	 */
+	boolean existsByCashierSessionAndNotesAndConventionUse(CashierSession cashierSession, String notes, Boolean conventionUse);
+
+	/**
+	 * 3.6.0, conventions limits L1 (ConventionUsage): {id, convention_use, completed date} of a card's tickets with a
+	 * convention benefit (convention_use not null), sold (statuses), completed in [from, to): a seek on
+	 * ix_sales_header_convention_card (db/3.6.0), which covers it (the id is the clustered key). A card's month: a few
+	 * dozen rows; the uses are counted from them, the ids read the lines.
+	 */
+	@Query("SELECT sh.id, sh.conventionUse, sh.completedDate FROM SalesHeader sh WHERE sh.conventionCardId = :cardId"
+			+ " AND sh.conventionUse IS NOT NULL AND sh.status IN :statuses AND sh.completedDate >= :from"
+			+ " AND sh.completedDate < :to")
+	List<Object[]> conventionTickets(@Param("cardId") Long cardId,
+			@Param("statuses") Collection<TransactionStatus> statuses, @Param("from") LocalDateTime from,
+			@Param("to") LocalDateTime to);
+
 	/** Regular pending tickets only — excludes table-linked tickets (tableNumber IS NULL). */
 	List<SalesHeader> findByCashierSessionAndStatusAndTableNumberIsNull(CashierSession cashierSession, TransactionStatus status);
 

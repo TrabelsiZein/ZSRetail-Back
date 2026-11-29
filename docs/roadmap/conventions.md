@@ -58,7 +58,18 @@ CHANGELOGs. **The decisions below are the reference**: where an older plan says 
       (`sales_line.convention_id`), after the ticket discount, of the validated tickets that carry the card, minus the
       returns, each given back to the month of its original sale. Public lines never count. Held tickets do not count.
     - **One use** = a validated ticket with at least one convention line (a ticket carrying the card with public lines
-      only is not a use). A return never gives a use back.
+      only is not a use). ~~A return never gives a use back.~~
+    - **Decided 2026-11-29 (Zein, before L1), replacing the above where they differ:**
+      - the amount counted is the part given at the **convention price** (g × C after the ticket discount; g = 1 until
+        L2's cap), VAT included; the loyalty points, vouchers and meal tickets count as paid (they are payments);
+      - a ticket discount **reserved** to the convention also makes the ticket a use, and its goods count like
+        convention lines;
+      - the parts of one split table count as **one** use (S1, decision 4);
+      - a card with no limit still gets its figures stored;
+      - **option B**: the return that closes a ticket's last counted line gives its use back; a partial return gives
+        nothing back;
+      - the day and the month: the calendar day and month of `completedDate`, the server's clock; a return goes back to
+        the month of the original sale.
     - **Step 3: the limits are counted in the store database.** The network count (the head office owns the
       conventions, the limits hold for the network: the store asks the head office when it answers, otherwise it uses
       its own count; a sale is never blocked because the head office is unreachable; the overruns go to a report) comes
@@ -368,19 +379,27 @@ doc, "The split's ticket discount (S1)".
 
 ### Part 2 — the limits (after the card flow works)
 
+The limits are **step 3, part 2** (L1-L5), not step 4: step 4 below is the returns (`BLOCK_RETURN_FOR_PROMOTION`, the
+amount given back), already decided in step 3 (decision 7, L5). A prompt that says "step 4, the limits" means this part.
+
 - **L1 (back end)**: the counts, read-only (uses per day and per month, amount per month minus the returns given back
   to the original month), and the filtered index script; tests and a timing on store B.
+  **Built 2026-11-29**, with what the counts read written at the completing saves (`sales_line.convention_amount`,
+  `sales_header.convention_use`, `ConventionUsage`) and option B in the returns: module doc, "The limits: what a ticket
+  counts (L1)". The counts are two queries (the card's tickets of the month on the filtered index, then their lines by
+  id), never a join that may scan the lines: the first shape, one join, scanned `sales_line` on store B.
 - **L2 (back end)**: the cart pass applies them: uses reached, public prices and the reason; amount partly left, the
   proportional cap, said in the answer.
 - **L3 (back end)**: the save counts again under the lock, 409 when it differs.
 - **L4 (front)**: the reason and cap messages, the cap applied on ItemSelection and Payment, the re-price on 409.
-- **L5**: returns, tests only (the amount given back, never the use).
+- **L5**: returns, tests only (the amount given back; the use given back by a full return, option B: its code is in L1).
 
 ## The later steps (to be detailed when they start)
 
 - Step 2: the promotion's condition "reserved to convention X" (decisions 13, 16). Built.
 - Step 3: the till (above).
-- Step 4: returns (`BLOCK_RETURN_FOR_PROMOTION`, the amount given back): decided in step 3 (decision 7, L5).
+- Step 4: returns (`BLOCK_RETURN_FOR_PROMOTION`, the amount given back): decided in step 3 (decision 7, L5). Not the
+  limits: they are step 3, part 2.
 - The "Relevé" tab: the usage read from the tickets.
 - Step 6: the head office owns the conventions where it owns the promotions (copies down, the stores' read-only pages,
   the network's limits, decision 16's sales copy).

@@ -69,6 +69,9 @@ class SaleFixture {
 	final Map<Long, Promotion> promotions = new HashMap<>();
 	/** The calls of the promotion repository, by method (the sale check's "no query" proofs). */
 	final Map<String, Integer> promotionCalls = new HashMap<>();
+	/** 3.6.0, limits L1: the calls of the sales header repository, in order (the "no query added" proofs). */
+	final List<String> headerCalls = new ArrayList<>();
+	final SalesHeaderRepository headerRepository;
 	private long nextId = 1000;
 
 	SaleFixture() {
@@ -122,7 +125,8 @@ class SaleFixture {
 			promotionCalls.merge(m, 1, Integer::sum);
 			return "findById".equals(m) ? Optional.ofNullable(promotions.get(a[0])) : UNHANDLED;
 		}));
-		set(sales, SalesHeaderService.class, "salesHeaderRepository", proxy(SalesHeaderRepository.class, (m, a) -> {
+		headerRepository = proxy(SalesHeaderRepository.class, (m, a) -> {
+			headerCalls.add(m);
 			switch (m) {
 				case "save": {
 					SalesHeader h = (SalesHeader) a[0];
@@ -136,10 +140,20 @@ class SaleFixture {
 					return Optional.ofNullable(headers.get(a[0]));
 				case "countBySalesDateGreaterThanEqual":
 					return 0L;
+				case "existsByCashierSessionAndNotesAndConventionUse": // limits L1: a part of the split table holds the use
+					return headers.values().stream().anyMatch(h -> h.getCashierSession() == a[0]
+							&& a[1].equals(h.getNotes()) && a[2].equals(h.getConventionUse()));
 				default:
 					return UNHANDLED;
 			}
-		}));
+		});
+		set(sales, SalesHeaderService.class, "salesHeaderRepository", headerRepository);
+		// 3.6.0, limits L1: the real ConventionUsage on every fixture (the goldens run with it: a ticket without a card is
+		// saved exactly as before); its other repositories are never asked at a save
+		set(sales, SalesHeaderService.class, "conventionUsage", new ConventionUsage(headerRepository,
+				proxy(SalesLineRepository.class, (m, a) -> UNHANDLED),
+				proxy(com.digithink.zsretail.core.repository.ReturnHeaderRepository.class, (m, a) -> UNHANDLED),
+				proxy(com.digithink.zsretail.core.repository.ReturnLineRepository.class, (m, a) -> UNHANDLED)));
 		set(sales, SalesHeaderService.class, "salesLineRepository", proxy(SalesLineRepository.class, (m, a) -> {
 			switch (m) {
 				case "deleteBySalesHeader":
