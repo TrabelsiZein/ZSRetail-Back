@@ -257,7 +257,7 @@
       "paidAmount" : 45.22,
       "changeAmount" : 0.0,
       "customerId" : 5,
-      "notes" : "Split from LOC001261128001",
+      "notes" : "Split from <sales number>",
       "tableNumber" : null
     },
     "lines" : [ {

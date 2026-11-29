@@ -116,7 +116,9 @@ class SaleSaveGoldenTest {
 		header.put("paidAmount", h.getPaidAmount());
 		header.put("changeAmount", h.getChangeAmount());
 		header.put("customerId", h.getCustomer() != null ? h.getCustomer().getId() : null);
-		header.put("notes", h.getNotes());
+		// 2026-11-29: a split ticket's note names the ticket's number, which holds the date: masked as the number is
+		header.put("notes", h.getNotes() == null ? null
+				: h.getNotes().replaceAll("^Split from [A-Z0-9-]+$", "Split from <sales number>"));
 		header.put("tableNumber", h.getTableNumber());
 		List<Map<String, Object>> lines = new ArrayList<>();
 		for (SalesLine l : f.linesOf(h)) {
