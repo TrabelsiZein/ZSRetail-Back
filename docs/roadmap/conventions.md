@@ -348,6 +348,16 @@ changed, no refactor.
   the price and sale requests, their resolution and sale check, the till's list of the `NO_CARD` conventions in force,
   the window's list and member number.
 
+### The split's ticket discount (decided 2026-11-29, its own part after C4)
+
+Found in the step 3 regression pass: a split pays its lines without the ticket discount (the part paid apart and the
+ticket left both stored with `discountAmount` 0; the rest gets it back from the cart pass on Payment), a bug, not a
+rule. Zein's decision: (1) each part gets the ticket discount in proportion to its share of the lines; (2) the part
+stores it like a sale (discount, source PROMOTION, promotion), so the sale check covers a reserved ticket promotion;
+(3) the rest is recomputed as today (the minimum-amount case noted); (4) **the parts of one split table count as one
+use** for the limits (decision 12, L1-L3). Built as its own part after C4 is tested, with its own tests; C4 does not
+touch the split pricing. Details: `docs/roadmap/open-points.md`, "Split bill of a table ticket".
+
 ### Part 2 — the limits (after the card flow works)
 
 - **L1 (back end)**: the counts, read-only (uses per day and per month, amount per month minus the returns given back

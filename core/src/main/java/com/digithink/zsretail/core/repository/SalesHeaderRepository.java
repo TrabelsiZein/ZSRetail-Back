@@ -29,6 +29,12 @@ public interface SalesHeaderRepository extends _BaseRepository<SalesHeader, Long
 	/** 3.1.1: the tickets of a session in these statuses, counted (ix_sales_header_session_status, db/3.1.1). */
 	long countByCashierSessionAndStatusIn(CashierSession cashierSession, Collection<TransactionStatus> statuses);
 
+	/**
+	 * 3.6.0, conventions step 3 (C4): the parts of a table ticket paid apart (split-and-pay: COMPLETED, notes "Split from
+	 * <its number>", in its session), counted on ix_sales_header_session_status.
+	 */
+	long countByCashierSessionAndStatusAndNotes(CashierSession cashierSession, TransactionStatus status, String notes);
+
 	/** Regular pending tickets only — excludes table-linked tickets (tableNumber IS NULL). */
 	List<SalesHeader> findByCashierSessionAndStatusAndTableNumberIsNull(CashierSession cashierSession, TransactionStatus status);
 

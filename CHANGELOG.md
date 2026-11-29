@@ -118,6 +118,9 @@ step 1's parts).
   (`CONVENTION_CARD_NUMBER_RESERVED`, `kind` `LOYALTY_RANGE`), an imported line (`LOYALTY_RANGE`). No price changes.
   The step 3 decisions and the corrected decision 12 (the amount per month counts the convention lines only; one use =
   a validated ticket with a convention line; counted in the store database until step 6): `docs/roadmap/conventions.md`.
+- Conventions, step 3, part C4: `table-tickets` gives `splitPartsPaid` on a table ticket held with a card (its parts
+  already paid apart, `SalesHeaderService.splitPartsPaid`, counted in its session on `ix_sales_header_session_status`;
+  none for a ticket without a card): the till locks that card. `SalesHeaderService.SPLIT_FROM` names the split note.
 
 ### Fixes
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"

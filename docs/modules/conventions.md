@@ -613,6 +613,41 @@ the pos store's `conventionCard`. No pricing yet (C3): the card is shown and kep
   payment page's "x" hidden once the amount was typed; the card blocked meanwhile (admin API), a quantity raised: the
   card dropped, one toast, public prices, no console error (the card unblocked after).
 
+### The held and table tickets' card (part C4)
+
+- **Saved with the card** since C3 (`save-pending`, `update-pending`, the table saved on the way back to the grid).
+- **Taken back** (a held ticket, `retrievePendingTicket`; a table reopened, `TableSelection.loadOccupiedTable`): the
+  card of the `pending-sales` / `table-tickets` answer (C1) put back and checked again through `GET
+  /conventions/till-card` (`recheckHeldCard`, `libs/convention-card.js`): still valid, the card as the server answers
+  it and the prices as saved (the cart pass gives the ticket discount back); no longer valid (blocked, suspended, not
+  in force), the card left off, one message "Carte de convention retirée" with the reason, every line priced again
+  without it (a manual discount kept); never an error, the ticket is not lost. The check failing (network): the card
+  back unchecked, the next price answer or the save judges it (C3). Lines priced by a reserved promotion and no card
+  back (the conventions off since): priced again too. A table reopened from the grid hands the message and the
+  price over to the items screen (`pos/conventionNotice`, read once at its mount).
+- **The list of held tickets** shows the convention of a ticket held with a card (a green badge, its card in the
+  tooltip).
+- **The split lock**: `table-tickets` gives `splitPartsPaid` on a table ticket with a card (the parts already paid
+  apart: COMPLETED tickets of its session noted "Split from <its number>", `SalesHeaderService.splitPartsPaid`, one
+  count per such ticket, none for a ticket without a card). Above 0 the card is locked (`pos/conventionCardLocked`):
+  no "x" on the items screen, in the window, nor on Payment, and the window refuses another card
+  (`pos.convention.locked`). Cleared with the card.
+- **A reserved promo code with the conventions off** (finding 3 of the regression pass): its own sentence,
+  `RESERVED_TO_CONVENTION_OFF`, never "add a card".
+- Checked on store B (2026-11-29, tables on): held with MIN-SANTE-00001 (STORE-B261129010, 68.972, card 2), the list
+  showing "Personnel de santé publique", taken back: the card checked (`till-card`), the same prices, paid with the
+  card; held with the card, MIN-SANTE suspended, taken back: the card left off, one message ("… est suspendue …"),
+  76.309, the ticket kept and paid without the card (MIN-SANTE active again after); table 3 with the card left and
+  reopened: the card back, 68.972, paid with it; table 4 with the card, the grey paint paid apart (21.420, "Split from
+  STORE-B261129013"), reopened: locked, no "x" on the items screen, in the window or on Payment, MIN-SANTE-00002
+  refused (`pos.convention.locked`), the rest paid with the card; a held ticket and table 5 without a card: no
+  `till-card` call, no card field, 76.309 each, as before.
+- **Open (finding 2, 2026-11-29)**: a split pays its lines at their line totals (`SplitBillModal.selectedTotal`) and
+  `splitAndPay` stores the part, and what is left, with `discountAmount` 0: a ticket discount (the cart's offer, a
+  convention's included) is not given to the part paid apart; the rest gets it again from the cart pass when paid on
+  Payment. A bug, decided 2026-11-29 (proportional share, stored like a sale, one use per split table): its own part
+  after C4, `docs/roadmap/conventions.md` and `open-points.md`. C4 does not change the split pricing.
+
 ## Tests
 
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:

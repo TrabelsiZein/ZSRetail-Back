@@ -356,6 +356,10 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 				saleMap.put("customer", sale.getCustomer());
 				saleMap.put("salesLines", salesLines);
 				putHeldCard(saleMap, sale, heldCards);
+				// 3.6.0, conventions C4: a table ticket with a card tells its parts already paid apart (the till locks its card)
+				if (saleMap.containsKey("conventionCardNumber")) {
+					saleMap.put("splitPartsPaid", service.splitPartsPaid(sale));
+				}
 				result.add(saleMap);
 			}
 			return ResponseEntity.ok(result);

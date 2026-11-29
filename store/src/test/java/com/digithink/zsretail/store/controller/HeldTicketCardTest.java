@@ -46,6 +46,7 @@ class HeldTicketCardTest {
 	private final List<Collection<Long>> cardQueries = new ArrayList<>();
 	private final List<SalesHeader> held = new ArrayList<>();
 	private boolean enabled = true;
+	private final List<String> splitCounts = new ArrayList<>();
 	private SalesHeaderAPI api;
 
 	@BeforeEach
@@ -94,6 +95,12 @@ class HeldTicketCardTest {
 			@Override
 			public List<SalesHeader> getTableTicketsForSession(CashierSession session) {
 				return new ArrayList<>(held);
+			}
+
+			@Override
+			public long splitPartsPaid(SalesHeader tableTicket) {
+				splitCounts.add(tableTicket.getSalesNumber());
+				return "V-003".equals(tableTicket.getSalesNumber()) ? 2 : 0;
 			}
 		});
 		inject(api, SalesHeaderAPI.class, "currentUserProvider", new CurrentUserProvider() {
@@ -169,6 +176,25 @@ class HeldTicketCardTest {
 		ticket(1L, "V-001", 99L);
 		assertFalse(rows(api.getPendingSales()).get(0).containsKey("conventionCardNumber"));
 		assertEquals(1, cardQueries.size());
+	}
+
+	@Test
+	@DisplayName("C4: a table ticket with a card tells its parts paid apart (splitPartsPaid), counted only for those;"
+			+ " a ticket without a card, and the held tickets list, carry no such field and cost no count")
+	void splitPartsPaid() {
+		ticket(1L, "V-001", 11L);
+		ticket(2L, "V-002", null);
+		ticket(3L, "V-003", 11L);
+		List<Map<String, Object>> tables = rows(api.getTableTickets());
+		assertEquals(0L, tables.get(0).get("splitPartsPaid"));
+		assertFalse(tables.get(1).containsKey("splitPartsPaid"));
+		assertEquals(2L, tables.get(2).get("splitPartsPaid"));
+		assertEquals(Arrays.asList("V-001", "V-003"), splitCounts);
+		splitCounts.clear();
+		for (Map<String, Object> row : rows(api.getPendingSales())) {
+			assertFalse(row.containsKey("splitPartsPaid"));
+		}
+		assertEquals(0, splitCounts.size());
 	}
 
 	private static void inject(Object target, Class<?> declaringClass, String fieldName, Object value) throws Exception {

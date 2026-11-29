@@ -67,6 +67,9 @@ import lombok.extern.log4j.Log4j2;
 @Log4j2
 public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 
+	/** The notes of a part of a table ticket paid apart (splitAndPay), followed by the table ticket's number. */
+	public static final String SPLIT_FROM = "Split from ";
+
 	@Autowired
 	private SalesHeaderRepository salesHeaderRepository;
 
@@ -747,6 +750,15 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	 * Get table-linked pending tickets for current session (tableNumber IS NOT NULL).
 	 * Used by the table selection grid to show occupied tables and their totals.
 	 */
+	/**
+	 * 3.6.0, conventions C4: the parts of a table ticket already paid apart (split-and-pay), counted in its session:
+	 * the till locks the ticket's convention card once one is paid (those parts were paid with it).
+	 */
+	public long splitPartsPaid(SalesHeader tableTicket) {
+		return salesHeaderRepository.countByCashierSessionAndStatusAndNotes(tableTicket.getCashierSession(),
+				TransactionStatus.COMPLETED, SPLIT_FROM + tableTicket.getSalesNumber());
+	}
+
 	public List<SalesHeader> getTableTicketsForSession(CashierSession session) {
 		return salesHeaderRepository.findByCashierSessionAndStatusAndTableNumberIsNotNull(session, TransactionStatus.PENDING);
 	}
@@ -811,7 +823,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		double splitChange = request.getChangeAmount() != null ? request.getChangeAmount() : 0.0;
 		splitHeader.setChangeAmount((splitChange > 0 && splitHasCash) ? splitChange : 0.0);
 		splitHeader.setCompletedDate(LocalDateTime.now());
-		splitHeader.setNotes("Split from " + original.getSalesNumber());
+		splitHeader.setNotes(SPLIT_FROM + original.getSalesNumber());
 		splitHeader.setTableNumber(original.getTableNumber());
 		stampConvention(splitHeader, convention); // 3.6.0, B3: the held ticket's card, checked above
 		splitHeader = save(splitHeader);
