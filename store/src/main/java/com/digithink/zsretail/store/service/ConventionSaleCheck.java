@@ -89,7 +89,18 @@ public class ConventionSaleCheck {
 	 * ticket's card, judged at the split.
 	 */
 	public Result checkSplit(SalesHeader original, List<SalesLine> paid) {
+		return checkSplit(original, paid, null);
+	}
+
+	/**
+	 * S1: and the part's share of the ticket discount, whose promotion is reserved to ticketDiscountConventionId (null:
+	 * public, or no share): judged as a sale's ticket discount.
+	 */
+	public Result checkSplit(SalesHeader original, List<SalesLine> paid, Long ticketDiscountConventionId) {
 		Set<Long> reserved = new LinkedHashSet<>();
+		if (ticketDiscountConventionId != null) {
+			reserved.add(ticketDiscountConventionId);
+		}
 		for (SalesLine line : paid) {
 			if (line.getConventionId() != null) {
 				reserved.add(line.getConventionId());

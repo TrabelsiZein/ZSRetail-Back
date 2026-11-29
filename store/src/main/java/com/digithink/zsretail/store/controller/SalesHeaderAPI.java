@@ -575,6 +575,36 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 	}
 
 	/**
+	 * 3.6.0, S1: the split window's preview of a part, before it is paid: {linesTotal, discount (its share of the ticket
+	 * discount, the marginal share), total (what it pays), tableDiscount, promotionName}. Reads only; the split itself
+	 * computes the same and refuses (409) a total that changed since.
+	 */
+	@PostMapping("/split-preview/{id}")
+	public ResponseEntity<?> splitPreview(@PathVariable Long id, @RequestBody SplitBillRequestDTO request) {
+		try {
+			if (request.getSelectedLineIds() == null || request.getSelectedLineIds().isEmpty()) {
+				return ResponseEntity.badRequest().body(createErrorResponse("At least one line must be selected"));
+			}
+			com.digithink.zsretail.store.service.SplitTicketDiscount.Share share = service.splitPreview(id,
+					request.getSelectedLineIds());
+			Map<String, Object> body = new java.util.LinkedHashMap<>();
+			body.put("linesTotal", share.linesTotal);
+			body.put("discount", share.discount);
+			body.put("total", share.total);
+			body.put("tableDiscount", share.tableDiscount);
+			body.put("promotionName", share.promotionName);
+			return ResponseEntity.ok(body);
+		} catch (IllegalStateException e) {
+			return ResponseEntity.status(HttpStatus.CONFLICT).body(createErrorResponse(e.getMessage()));
+		} catch (IllegalArgumentException e) {
+			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
+		} catch (Exception e) {
+			log.error("SalesHeaderAPI::splitPreview:error: " + getDetailedMessage(e), e);
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createErrorResponse(getDetailedMessage(e)));
+		}
+	}
+
+	/**
 	 * Split-bill: pay for a subset of lines on a pending table ticket. Creates a
 	 * new completed sale for the selected lines, removes them from the original.
 	 * Returns the new completed SalesHeader for receipt printing.

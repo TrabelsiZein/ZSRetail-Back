@@ -121,6 +121,15 @@ step 1's parts).
 - Conventions, step 3, part C4: `table-tickets` gives `splitPartsPaid` on a table ticket held with a card (its parts
   already paid apart, `SalesHeaderService.splitPartsPaid`, counted in its session on `ix_sales_header_session_status`;
   none for a ticket without a card): the till locks that card. `SalesHeaderService.SPLIT_FROM` names the split note.
+- S1, the split's ticket discount (a bug found in the step 3 regression pass; rule chosen by Zein 2026-11-29): a part
+  of a table paid apart gets the marginal share of the ticket discount, the cart pass on the table before it leaves
+  minus the cart pass on what stays, with the table's customer and card (`SplitTicketDiscount`); stored as a sale
+  (`discountAmount`, `discountSource` PROMOTION, the promotion, its percentage when exactly the offer's, HT and VAT
+  from what is paid, the convention and card of a reserved offer, which `ConventionSaleCheck.checkSplit` judges as a
+  sale's). The rest is priced as before when paid; the parts and the rest add up to the table paid at once. `POST
+  /sales-header/split-preview/{id}` {selectedLineIds} answers {linesTotal, discount, total, tableDiscount,
+  promotionName}; `split-and-pay` refuses (409) a part with a share whose total differs from it. A table without a
+  ticket discount: split exactly as before.
 
 ### Fixes
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"

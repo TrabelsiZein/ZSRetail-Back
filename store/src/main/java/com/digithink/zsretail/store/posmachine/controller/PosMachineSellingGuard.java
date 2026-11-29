@@ -52,7 +52,8 @@ public class PosMachineSellingGuard implements HandlerInterceptor {
 
 	/** The other mapped methods (the reads aside): after the sale, or the generic CRUD the till does not use. */
 	public static final Map<Class<?>, Set<String>> NOT_RESTRICTED = classes(
-			SalesHeaderAPI.class, names("changePaymentMethod", "prepareInvoice", "create", "update", "deleteById"),
+			SalesHeaderAPI.class, names("changePaymentMethod", "prepareInvoice", "create", "update", "deleteById",
+					"splitPreview"), // 3.6.0, S1: the split window's preview, a read (the split itself is RESTRICTED)
 			ReturnHeaderAPI.class, names("create", "update", "deleteById"),
 			CashMovementAPI.class, names());
 

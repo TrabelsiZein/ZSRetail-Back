@@ -124,6 +124,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	@Autowired(required = false)
 	private ConventionSaleCheck conventionSaleCheck;
 
+	/** 3.6.0, S1: the ticket discount of a part of a table ticket paid apart (the marginal share). */
+	@Autowired(required = false)
+	private SplitTicketDiscount splitTicketDiscount;
+
 	@Autowired
 	private StockService stockService;
 
@@ -792,9 +796,19 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		if (selectedLines.isEmpty()) {
 			throw new IllegalArgumentException("None of the selected line IDs found on this ticket");
 		}
-		// 3.6.0, B3: the lines paid now against the held ticket's card, at the split (refused before anything is written)
+		// 3.6.0, S1: the part's share of the ticket discount (the cart pass on the table before and after the part leaves);
+		// the total the split window showed must be the one saved (the offer may have changed since: refused, nothing written)
+		SplitTicketDiscount.Share share = splitShare(original, allLines, request.getSelectedLineIds());
+		// (only with a share: a table without a ticket discount is split exactly as before, its totals as sent)
+		if (share.any() && (request.getTotalAmount() == null || Math.abs(request.getTotalAmount() - share.total) > 0.0005)) {
+			throw new IllegalStateException("Le montant de cette partie a changé (" + String.format(java.util.Locale.ROOT, "%.3f", share.total)
+					+ " TND au lieu de " + (request.getTotalAmount() == null ? "—" : String.format(java.util.Locale.ROOT, "%.3f", request.getTotalAmount())) + ") : rouvrez le partage et confirmez"
+					+ " le nouveau montant.");
+		}
+		// 3.6.0, B3: the lines paid now against the held ticket's card, at the split (refused before anything is written);
+		// S1: and the ticket discount's promotion when it is reserved to a convention, as a sale's
 		ConventionSaleCheck.Result convention = conventionSaleCheck == null ? ConventionSaleCheck.Result.NONE
-				: conventionSaleCheck.checkSplit(original, selectedLines);
+				: conventionSaleCheck.checkSplit(original, selectedLines, share.any() ? share.conventionId : null);
 
 		// 2. Resolve customer
 		Customer customer = original.getCustomer();
@@ -815,6 +829,13 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		splitHeader.setTaxAmount(request.getTaxAmount());
 		splitHeader.setDiscountAmount(0.0);
 		splitHeader.setTotalAmount(request.getTotalAmount());
+		if (share.any()) { // 3.6.0, S1: its share of the ticket discount, stored as a sale's (HT and VAT below, I-48)
+			splitHeader.setDiscountAmount(share.discount);
+			splitHeader.setDiscountPercentage(share.discountPercentage);
+			splitHeader.setDiscountSource("PROMOTION");
+			splitHeader.setPromotion(share.promotionId == null ? null : promotionRepository.findById(share.promotionId).orElse(null));
+			splitHeader.setTotalAmount(share.total);
+		}
 		splitHeader.setPaidAmount(request.getPaidAmount());
 		boolean splitHasCash = request.getPayments() != null && request.getPayments().stream().anyMatch(p -> {
 			PaymentMethod pm = paymentMethodRepository.findById(p.getPaymentMethodId()).orElse(null);
@@ -848,6 +869,11 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			newLine.setPromotion(origLine.getPromotion());
 			newLine.setConventionId(origLine.getConventionId()); // 3.6.0, B3: as stored at the hold
 			splitLines.add(salesLineService.save(newLine));
+		}
+
+		// 3.6.0, S1: a part with a share of the ticket discount gets its HT and VAT from what it pays, as a sale (I-48)
+		if (share.any() && applyTicketReductionToTotals(splitHeader, splitLines)) {
+			splitHeader = save(splitHeader);
 		}
 
 		// The stock of the lines paid now, with their SALE movements (the lines left go out when they are paid)
@@ -902,6 +928,29 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		log.info("Split-bill completed: new ticket {}, original {}", splitHeader.getSalesNumber(), original.getSalesNumber());
 		if (tillEvents != null) tillEvents.saleValidated(splitHeader, selectedLines.size(), null, null, false, original.getSalesNumber());
 		return splitHeader;
+	}
+
+	/**
+	 * 3.6.0, S1: the split window's preview of a part: its lines' TTC, its share of the ticket discount, what it pays.
+	 * Reads only. The same computation as the split itself.
+	 */
+	public SplitTicketDiscount.Share splitPreview(Long originalId, List<Long> selectedLineIds) {
+		SalesHeader original = findById(originalId)
+				.orElseThrow(() -> new IllegalArgumentException("Ticket not found: " + originalId));
+		if (original.getStatus() != TransactionStatus.PENDING) {
+			throw new IllegalStateException("Only PENDING tickets can be split");
+		}
+		return splitShare(original, salesLineRepository.findBySalesHeader(original), selectedLineIds);
+	}
+
+	/** S1: the share, or none (no ticket discount computed: the split as before 3.6.0). */
+	private SplitTicketDiscount.Share splitShare(SalesHeader original, List<SalesLine> allLines, List<Long> selectedLineIds) {
+		if (splitTicketDiscount != null) {
+			return splitTicketDiscount.of(original, allLines, selectedLineIds);
+		}
+		java.util.Set<Long> ids = new java.util.HashSet<>(selectedLineIds);
+		List<SalesLine> part = allLines.stream().filter(l -> ids.contains(l.getId())).collect(java.util.stream.Collectors.toList());
+		return SplitTicketDiscount.none(SplitTicketDiscount.ttc(part));
 	}
 
 	/**

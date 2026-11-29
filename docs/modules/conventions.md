@@ -642,6 +642,53 @@ the pos store's `conventionCard`. No pricing yet (C3): the card is shown and kep
   STORE-B261129013"), reopened: locked, no "x" on the items screen, in the window or on Payment, MIN-SANTE-00002
   refused (`pos.convention.locked`), the rest paid with the card; a held ticket and table 5 without a card: no
   `till-card` call, no card field, 76.309 each, as before.
+
+### The split's ticket discount (S1)
+
+A bug found in the step 3 regression pass (a part paid apart got no ticket discount, the rest got it again). Rule
+chosen by Zein on 2026-11-29: the **marginal share**.
+
+- `SplitTicketDiscount.of(table, its lines, the part's line ids)`: the cart pass on the whole table before the part
+  leaves (D before) and on what stays (D after), each with the table's customer and its stored card (the card number
+  from `ConventionResolver.lookupCardById` when the module is on), each taken **as the till charges it**: lines -
+  round(lines - offer), not the offer rounded alone (they differ by a millime on a half millime: store B, 415.310 at
+  5 %, the rest paid 394.545, a discount of 20.765, not 20.766); the part's share =
+  D before - D after (0 or more). The rest is priced by the cart pass when it is paid, as before, and gets D after: the
+  parts and the rest add up exactly to the table paid at once, for a percentage (the share is the offer's percentage
+  of the part), a fixed amount (a part that leaves the rest above the minimum gets 0, the rest keeps the amount; the
+  part that brings it below takes what the rest loses), a minimum amount, a convention's offer; never given twice,
+  never lost.
+- **Stored as a sale**: `discountAmount` the share, `discountSource` PROMOTION, the table offer's promotion,
+  `discountPercentage` the offer's when the share is exactly that percentage of the part's lines (else null: a return
+  uses the ratio paid / lines), `totalAmount` lines - share, HT and VAT from what is paid (I-48,
+  `applyTicketReductionToTotals`). A reserved offer: `ConventionSaleCheck.checkSplit(original, lines, its convention)`
+  judges it as a sale's ticket discount (no card: `CONVENTION_SALE_CARD_REQUIRED`), the part keeps the convention and
+  the card.
+- **The window** (`SplitBillModal.vue`) asks `POST /sales-header/split-preview/{id}` {selectedLineIds} at each
+  selection (0.2 s pause) and shows the lines, "Remise du ticket" and what the part pays; it is confirmed only on a
+  fresh answer and sends that total. `split-and-pay` computes the same and refuses (409, nothing written) a part with a
+  share whose total is not the one sent (the offer changed meanwhile).
+- **A table without a ticket discount**: no share, the part stored exactly as before (its totals as sent, no
+  discount, no source): `SplitBillStockTest` and `SaleSaveGoldenTest` unchanged.
+- Tests: `SplitTicketDiscountTest` (store, the real split save over `SaleFixture`, a scripted cart pass): a
+  percentage, three parts with awkward amounts (no millime lost), no ticket discount, a fixed amount with a minimum in
+  both orders, a manual line, a reserved offer with and without the card, a total changed, the preview = the save.
+  Broken on purpose (the share proportional; the reserved offer not checked): `fixedWithMinimum` and
+  `reservedTicketDiscount` fail.
+- Checked on store B (2026-11-29, tables on, B2-PUB-TICKET5 5 %, MIN-SANTE 8 %):
+  - table 1, the two paints, the grey one apart: the window "Articles 23.800, Remise du ticket -1.190, À payer
+    22.610"; the part stored 1.190, 5 %, PROMOTION, promotion 16, HT 19.000 + VAT 3.610; the rest 53.699; 76.309 =
+    the table at once;
+  - table 2 with MIN-SANTE-00001: the part 21.420 - 1.714 = 19.706 (promotion 17, convention 1, card 2), the rest
+    49.266 (card 2): 68.972;
+  - table 3, B2-PUB-TICKET5 inactive for the test: no discount row, the part 23.800 with the HT and VAT sent (20.000 +
+    3.800), no source, as before; the promotion active again after;
+  - table 5, three parts (the paints and item 3801701010001): 22.610 + 53.698 + 394.545 = 470.853 = the table at once
+    (the first build, rounding the offer alone, gave 470.854 on table 4: fixed, `halfMillimeTie`);
+  - table 6, a manual 8 % on the grey paint: the part 21.896 - 1.095 = 20.801, the line kept MANUAL 8 %; the rest
+    53.699; 74.500 = at once;
+  - returns of two parts as vouchers: 22.610 (percentage 5 stored) and 53.698 (no percentage stored, the ratio
+    paid): the price paid each time.
 - **Open (finding 2, 2026-11-29)**: a split pays its lines at their line totals (`SplitBillModal.selectedTotal`) and
   `splitAndPay` stores the part, and what is left, with `discountAmount` 0: a ticket discount (the cart's offer, a
   convention's included) is not given to the part paid apart; the rest gets it again from the cart pass when paid on

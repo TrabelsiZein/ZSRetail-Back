@@ -358,6 +358,11 @@ stores it like a sale (discount, source PROMOTION, promotion), so the sale check
 use** for the limits (decision 12, L1-L3). Built as its own part after C4 is tested, with its own tests; C4 does not
 touch the split pricing. Details: `docs/roadmap/open-points.md`, "Split bill of a table ticket".
 
+**Built as S1 (2026-11-29)** with the **marginal share** (Zein's choice over the proportional one, which gave a fixed
+amount twice and missed a millime per part): the part's discount = the cart pass on the table before it leaves minus
+the cart pass on what stays; the parts and the rest add up exactly to the table paid at once, for every offer. Module
+doc, "The split's ticket discount (S1)".
+
 ### Part 2 — the limits (after the card flow works)
 
 - **L1 (back end)**: the counts, read-only (uses per day and per month, amount per month minus the returns given back
