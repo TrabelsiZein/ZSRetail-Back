@@ -261,8 +261,9 @@ stateless: the token stays valid until it expires and the browser drops it.
   - 200 `{stored, duplicates, refused: [{uuid, reason}]}`: the till drops all three;
   - 503 when the database refused the group: the till keeps it.
 - A logged user is needed. The licence is not: `LicenseFilter` lets `/event-log/batch` and `/logout` pass, as `/login`.
-- **Codes.** Only `EventCode.FROM_TILL` is accepted: the cart events, the discount gestures, `PENDING_TAKEN_BACK`, the
-  reprints, the tickets X / Z, the session tickets and `EVENTLOG_EVENTS_DROPPED`.
+- **Codes.** Only `EventCode.FROM_TILL` is accepted: the cart events, the discount gestures, the convention card's
+  three events (3.6.0), `PENDING_TAKEN_BACK`, the reprints, the tickets X / Z, the session tickets and
+  `EVENTLOG_EVENTS_DROPPED`.
   - Any other code is refused `NOT_FROM_TILL` (a money event above all), an unknown one `UNKNOWN_CODE`, a missing UUID
     `NO_UUID`; each refusal is one WARN in `backend.log`.
   - The importance and the subject type come from the catalogue.
@@ -309,6 +310,32 @@ after the gesture: a scan, online or offline, waits for nothing.
 | `CART_LOST_ON_RELOAD` (Notable, new) | `main.js`, when the app opens | lines, amount, started at; a pending ticket it came from stays pending |
 | `PROMO_CODE_ADDED` / `PROMO_CODE_REMOVED` (Notable, step 5b) | `applyPromoCode`, `removePromoCode` (`ItemSelection` and `Payment`) | the code, the cart's total before → after |
 | `CART_CUSTOMER_CHANGED` (Notable, step 5b) | the till when it finds the customer changed with lines in the cart (it prices them again), and `Payment.onCustomerChange` | old → new customer (names read in the background), the cart's total before → after |
+| `CONVENTION_CARD_SET` (Notable, 3.6.0 C6) | `ItemSelection.setConventionCard`: a card accepted in the card window (the conventions' door or both doors) | subject the convention's code, the card masked (`MIN-SANTE •••0001`); replacing another card: one event, old → new masked card; the same card again: none |
+| `CONVENTION_CARD_REMOVED` (Notable, 3.6.0 C6) | the card's "x": the items screen's badge and the window's card row (`ItemSelection.removeConventionCard`), the payment page's pill (`Payment.removeConventionCard`) | the convention's code, the card masked |
+| `CONVENTION_CARD_REFUSED` (Notable, 3.6.0 C6) | `ItemSelection.refuseConventionCard`: a number that is a card refused in the window (`CARD_BLOCKED`, `CONVENTION_SUSPENDED`, `CONVENTION_NOT_STARTED`, `CONVENTION_EXPIRED`); an unknown number (`CARD_UNKNOWN`): none | the convention's code, the card masked, the reason's code (new value and text) |
+
+**The convention card's events (3.6.0, conventions step 3, part C6).**
+
+- Built in `libs/convention-card.js` (`cardSetEvent`, `cardRemovedEvent`, `cardRefusedEvent`), sent by
+  `services/tillEvents.js` (`tillConventionCardSet`, `...Removed`, `...Refused`) through `logEvent` with the cart's ID,
+  as the promo codes: the same subject shape, user, session and POS machine, the same queue. The log off: `logEvent`
+  returns at once (no code in `eventLogTillCodes`), nothing is sent, no query.
+- Notable, all three: the rule of the till's gestures is that every gesture changing the price is Notable (the promo
+  codes, the customer, the discounts, a line deleted); Step is only for a line added and a quantity raised.
+- Only the convention's code and the card partly hidden (`maskedNumber`, as `ConventionNumbers.masked`), never the whole
+  number. The guard on the server: `TillEventBatch.maskCardNumbers` replaces any whole card number found in the texts
+  of these three events (one query on `convention_card` per group, only when the group holds one of them; the cart's
+  other events cost nothing more), so an old or a wrong till cannot store one either. The refusal's line in
+  `backend.log` (`ConventionTillAPI`) masks it too.
+- No event for what is not a gesture: a held or table ticket taken back with its card (C4), the card dropped by a price
+  answer (C3, `dropRefusedCard`) or by the recall's check (`dropHeldCard`), the cart emptied or the sale ended (the card
+  goes with the cart), the window refusing a second card on a table part paid (the split lock, C4).
+- A card set before the first line: the event has no cart ID (the cart's ID is made at the first line), as a promo
+  code there.
+- Tests: `TillConventionCardEventsTest` (store: Notable, the cart, user, session, machine kept; a whole number masked;
+  no lookup without a card event; the log off), `TillEventBatchTest.tillCodes` (22 till codes);
+  `tools/conventions-check.mjs` (the three payloads, never the whole number, an unknown number not logged, the codes
+  in `EventCode` and `FROM_TILL`, the names in fr / en / ar).
 
 **The cart's ID** (`src/libs/till-cart.js`, localStorage `zsrCart`).
 

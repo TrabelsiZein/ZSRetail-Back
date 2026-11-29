@@ -343,7 +343,10 @@ changed, no refactor.
   lock. The split itself sends nothing: the server uses the held ticket's card (step 2, B3).
 - **C5 (back end + front)**: the sale's answer carries the convention's name and the masked card; an element
   "Convention" in the ticket's INFO block (on by default); the ticket history's detail.
-- **C6 (back end + front)**: the events `CONVENTION_CARD_SET` / `CONVENTION_CARD_REMOVED` from the till (`FROM_TILL`).
+- **C6 (back end + front)**: the events `CONVENTION_CARD_SET` / `CONVENTION_CARD_REMOVED` from the till (`FROM_TILL`),
+  and `CONVENTION_CARD_REFUSED` (a number that is a card, refused, with its reason; an unknown number not logged).
+  Done 2026-11-29: all three Notable (the rule of the till's gestures that change the price), the card masked only,
+  the server masking any whole number in them (`docs/modules/event-log.md`, "The convention card's events").
 - **C7 (back end + front)**: `NO_CARD`: `sales_header.convention_member_number`, the convention and member number in
   the price and sale requests, their resolution and sale check, the till's list of the `NO_CARD` conventions in force,
   the window's list and member number.

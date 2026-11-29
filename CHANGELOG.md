@@ -134,6 +134,10 @@ step 1's parts).
   `split-and-pay`, `GET /sales-header/{id}/details`) carry `conventionName` and `conventionCardMasked` for a ticket
   sold with a card (`ConventionResolver.ticketCard`, never the whole number; nothing and no query without a card). The
   sale template's element `INFO.CONVENTION` ("Convention", on by default) in `TicketBlocks` and `TicketBlockLabels`.
+- Conventions, step 3, part C6: the event log's codes `CONVENTION_CARD_SET`, `CONVENTION_CARD_REMOVED` and
+  `CONVENTION_CARD_REFUSED` (Notable, subject the cart), sent by the till (`FROM_TILL`); `TillEventBatch` masks any
+  whole convention card number in their texts before storing (one card query per group holding one). The till-card
+  refusal's line in `backend.log` shows the card masked.
 
 ### Fixes
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"

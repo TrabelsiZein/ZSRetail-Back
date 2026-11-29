@@ -670,6 +670,26 @@ the pos store's `conventionCard`. No pricing yet (C3): the card is shown and kep
   checked live: the element switched off (store B's templates are the head office's, read-only there; the render
   check covers it).
 
+### The card's events in the event log (part C6)
+
+- Three till events, all Notable, subject the cart (`EventCode`, `FROM_TILL`): `CONVENTION_CARD_SET` (a card accepted in
+  the window; replacing another card, one event naming the previous one), `CONVENTION_CARD_REMOVED` (the "x" of the
+  badge, of the window's card row, of the payment page's pill), `CONVENTION_CARD_REFUSED` (a number that is a card,
+  refused: `CARD_BLOCKED`, `CONVENTION_SUSPENDED`, `CONVENTION_NOT_STARTED`, `CONVENTION_EXPIRED`, the code in the
+  event). An unknown number, a held ticket taken back, the card dropped by a price answer or a recall check, the cart
+  emptied or sold: no event. Names in the events page: fr / en / ar (`admin.eventLog.codes`).
+- Only the convention's code and the card partly hidden; `TillEventBatch` masks any whole card number in them on the
+  server. The till-card refusal's line in `backend.log` is masked too. Details: `docs/modules/event-log.md`, "The
+  convention card's events".
+- Checked on store B (2026-11-29): MIN-SANTE-00001 set (one SET), its "x" (one REMOVED), set again (one SET), the same
+  card again (nothing), CLT-00001 over it (one SET, "à la place de la carte MIN-SANTE •••0001", no REMOVED),
+  MIN-SANTE-00003 (one REFUSED, `CARD_BLOCKED`), an unknown number (nothing); the ticket held and taken back with its
+  card (only `PENDING_SAVED` / `PENDING_TAKEN_BACK`), the payment page's pill "x" (one REMOVED); a sale without a
+  card, a sale with one and a cart emptied with one (no card line, no REMOVED); no whole number in any row; the events
+  page in French and Arabic (the three names, the action filter, the masked details).
+- Open: a refused sale's message (`ConventionSaleCheck`, C3) still holds the whole number, in its answer's text and
+  in `backend.log` (`SalesHeaderAPI` WARN); left as it is, to be decided.
+
 ### The split's ticket discount (S1)
 
 A bug found in the step 3 regression pass (a part paid apart got no ticket discount, the rest got it again). Rule

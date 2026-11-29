@@ -68,7 +68,8 @@ public class ConventionTillAPI {
 		ConventionRefusalDTO refusal = resolution.refusal != null ? resolution.refusal
 				: new ConventionRefusalDTO(ConventionResolver.CARD_UNKNOWN, ConventionNumbers.normalise(number), null,
 						null, null, null);
-		log.info("ConventionTillAPI: card {} refused at the till: {}", refusal.getCardNumber(), refusal.getCode());
+		log.info("ConventionTillAPI: card {} refused at the till: {}", ConventionNumbers.masked(refusal.getCardNumber()),
+				refusal.getCode()); // C6: never the whole number, the application's log included
 		return ResponseEntity.ok(refused(refusal));
 	}
 

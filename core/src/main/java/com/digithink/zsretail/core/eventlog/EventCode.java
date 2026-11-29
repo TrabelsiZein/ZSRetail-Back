@@ -30,6 +30,15 @@ public enum EventCode {
 	PROMO_CODE_REMOVED(EventSubject.CART, NOTABLE, "Code promo retiré"),
 	/** Step 5b, sent by the till: the cart's customer chosen or changed (old -> new, the total before -> after). */
 	CART_CUSTOMER_CHANGED(EventSubject.CART, NOTABLE, "Client du panier changé"),
+	/**
+	 * 3.6.0, conventions C6, sent by the till: a convention card set on the ticket from the card window (one line when it
+	 * replaces another card, the previous one named). The convention's code and the card partly hidden, never its number.
+	 */
+	CONVENTION_CARD_SET(EventSubject.CART, NOTABLE, "Carte de convention mise sur le ticket"),
+	/** C6, sent by the till: the card taken off the ticket with its "x" (the badge, the window, Payment). */
+	CONVENTION_CARD_REMOVED(EventSubject.CART, NOTABLE, "Carte de convention retirée du ticket"),
+	/** C6, sent by the till: a convention card refused in the window (blocked, its convention not in force), its reason. */
+	CONVENTION_CARD_REFUSED(EventSubject.CART, NOTABLE, "Carte de convention refusée à la caisse"),
 
 	// ── Tickets ──
 	PENDING_SAVED(EventSubject.TICKET, STEP, "Ticket mis en attente"),
@@ -195,7 +204,8 @@ public enum EventCode {
 	public static final java.util.Set<EventCode> FROM_TILL = java.util.Collections.unmodifiableSet(java.util.EnumSet.of(
 			CART_LINE_ADDED, CART_QTY_RAISED, CART_QTY_LOWERED, CART_LINE_DELETED, CART_CLEARED, LINE_DISCOUNT,
 			CART_DISCOUNT, CART_LEFT_AT_LOGOUT, CART_LOST_ON_RELOAD, PROMO_CODE_ADDED, PROMO_CODE_REMOVED,
-			CART_CUSTOMER_CHANGED, PENDING_TAKEN_BACK, RECEIPT_REPRINTED,
+			CART_CUSTOMER_CHANGED, CONVENTION_CARD_SET, CONVENTION_CARD_REMOVED, CONVENTION_CARD_REFUSED, PENDING_TAKEN_BACK,
+			RECEIPT_REPRINTED,
 			RETURN_VOUCHER_REPRINTED, TICKET_X_PRINTED,
 			TICKET_Z_PRINTED, SESSION_TICKET_PRINTED, EVENTLOG_EVENTS_DROPPED));
 

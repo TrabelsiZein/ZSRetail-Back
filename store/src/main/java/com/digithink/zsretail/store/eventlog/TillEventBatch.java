@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -127,6 +128,17 @@ public class TillEventBatch {
 	private final Function<Collection<Long>, List<PosMachine>> machinesById;
 	private final Function<String, Optional<PosMachine>> machineAt;
 	private final Supplier<LocalDateTime> clock;
+	/**
+	 * 3.6.0, conventions C6: of these words, the ones that are convention card numbers (one query); none when not wired.
+	 */
+	private Function<Collection<String>, Collection<String>> cardNumbersAmong = words -> Collections.emptyList();
+
+	/** C6: the till's card events; their texts never keep a whole card number (cardNumbersAmong). */
+	static final Set<EventCode> CARD_EVENTS = Collections.unmodifiableSet(java.util.EnumSet.of(EventCode.CONVENTION_CARD_SET,
+			EventCode.CONVENTION_CARD_REMOVED, EventCode.CONVENTION_CARD_REFUSED));
+
+	/** The words of a text that could be a card number: A-Z, 0-9 and "-", as ConventionNumbers allows. */
+	private static final java.util.regex.Pattern WORD = java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{2,39}");
 
 	@Autowired
 	public TillEventBatch(EventLog eventLog, EventLogWriter writer, EventLogEntryRepository entries,
@@ -151,6 +163,24 @@ public class TillEventBatch {
 		this.machinesById = machinesById;
 		this.machineAt = machineAt;
 		this.clock = clock;
+	}
+
+	/** C6: the card numbers lookup (Spring: the card repository; the tests: their own). */
+	@Autowired
+	public void setCardNumbers(com.digithink.zsretail.core.convention.repository.ConventionCardRepository cards) {
+		withCardNumbers(words -> {
+			List<String> found = new ArrayList<>();
+			for (Object[] row : cards.cardsIn(words)) {
+				found.add(String.valueOf(row[0]));
+			}
+			return found;
+		});
+	}
+
+	/** C6: the card numbers lookup given (the tests). */
+	public TillEventBatch withCardNumbers(Function<Collection<String>, Collection<String>> lookup) {
+		this.cardNumbersAmong = lookup;
+		return this;
 	}
 
 	public boolean isOn() {
@@ -219,6 +249,7 @@ public class TillEventBatch {
 				? safely(() -> machineAt.apply(address).orElse(null))
 				: null;
 
+		maskCardNumbers(accepted); // 3.6.0, conventions C6: never a whole card number stored
 		accepted.sort(Comparator.comparing(Event::getSeq, Comparator.nullsLast(Comparator.naturalOrder())));
 		List<EventLogEntry> rows = new ArrayList<>();
 		LocalDateTime now = clock.get();
@@ -228,6 +259,59 @@ public class TillEventBatch {
 		}
 		store(rows, answer);
 		return answer;
+	}
+
+	/**
+	 * C6: the card events of the group (CARD_EVENTS) keep no whole card number: the words of their texts that are card
+	 * numbers (one query for the group, only when it holds such an event) are replaced by the number partly hidden
+	 * (ConventionNumbers.masked). The till sends only the hidden number; this is the guard against an old or a wrong
+	 * till. Never a reason to refuse the event.
+	 */
+	void maskCardNumbers(List<Event> accepted) {
+		List<Event> cardEvents = new ArrayList<>();
+		Set<String> words = new HashSet<>();
+		for (Event event : accepted) {
+			if (CARD_EVENTS.contains(codeOf(event.getCode()))) {
+				cardEvents.add(event);
+				for (String text : java.util.Arrays.asList(event.getSubjectId(), event.getSubjectLabel(), event.getOldValue(),
+						event.getNewValue(), event.getDetails())) {
+					if (text != null) {
+						java.util.regex.Matcher m = WORD.matcher(text);
+						while (m.find()) {
+							words.add(m.group().toUpperCase(java.util.Locale.ROOT));
+						}
+					}
+				}
+			}
+		}
+		if (cardEvents.isEmpty() || words.isEmpty()) {
+			return;
+		}
+		Collection<String> numbers = safely(() -> cardNumbersAmong.apply(words));
+		if (numbers == null || numbers.isEmpty()) {
+			return;
+		}
+		for (Event event : cardEvents) {
+			event.setSubjectId(masked(event.getSubjectId(), numbers));
+			event.setSubjectLabel(masked(event.getSubjectLabel(), numbers));
+			event.setOldValue(masked(event.getOldValue(), numbers));
+			event.setNewValue(masked(event.getNewValue(), numbers));
+			event.setDetails(masked(event.getDetails(), numbers));
+		}
+	}
+
+	/** The text with each of these card numbers (any case, a whole word) partly hidden. */
+	static String masked(String text, Collection<String> numbers) {
+		if (text == null) {
+			return null;
+		}
+		String result = text;
+		for (String number : numbers) {
+			result = java.util.regex.Pattern.compile("(?i)(?<![A-Za-z0-9-])" + java.util.regex.Pattern.quote(number)
+					+ "(?![A-Za-z0-9-])").matcher(result).replaceAll(java.util.regex.Matcher.quoteReplacement(
+							com.digithink.zsretail.core.convention.ConventionNumbers.masked(number.toUpperCase(java.util.Locale.ROOT))));
+		}
+		return result;
 	}
 
 	/** Without the UUIDs stored already; tried again once when the database refuses the group (a UUID stored meanwhile). */
