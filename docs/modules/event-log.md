@@ -300,7 +300,7 @@ after the gesture: a scan, online or offline, waits for nothing.
 | `CART_LINE_DELETED` (Notable) | `removeFromCart` (its bin, or − at the last piece) | the quantity, the amount |
 | `CART_CLEARED` (Notable) | `confirmClearCart` | lines, amount (the total shown, `effectiveTotal`, since 3.6.0 C6b) |
 | `LINE_DISCOUNT` (Notable) | `applyLineDiscount` | old → new (percent and amount), on the line's amount |
-| `CART_DISCOUNT` (Notable) | `Payment.applyHeaderDiscount`, `clearHeaderDiscount` | old → new, on the total |
+| `CART_DISCOUNT` (Notable) | `Payment.applyHeaderDiscount`, `clearHeaderDiscount`; since 3.6.0 C6c also `ItemSelection.dropTicketDiscount` (a ticket discount found back on the items screen is taken off: "→ aucune") | old → new, on the total |
 | `PENDING_TAKEN_BACK` (Step) | `ItemSelection.retrievePendingTicket`, `TableSelection` (a table's ticket) | the ticket, lines, amount; a cart with lines it replaced |
 | `RECEIPT_REPRINTED` (Alert) | `TicketsHistory.printTicketData` (the till's and the back office's page) | the ticket, its amount, from the till or the back office |
 | `RETURN_VOUCHER_REPRINTED` (Alert) | `ReturnsManagement.printVoucher` | the voucher, its amount |

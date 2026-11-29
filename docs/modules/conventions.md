@@ -698,6 +698,33 @@ the pos store's `conventionCard`. No pricing yet (C3): the card is shown and kep
   in its address, which a Tomcat access log (`AccessLogValve`, on by default in `server.xml`) writes whole; move to
   POST if a customer asks.
 
+### The screen pass of step 3 (C6c, front only)
+
+- **A refused call's sentence, never its object** (`src/libs/error-text.js`, `errorText(err, fallback)`): a coded
+  refusal's `error` (already in the screen's language), Spring's own answer's `message`, a text answer, else the page's
+  fallback. Used by the till's toasts that passed `error.response.data` as it was: the sale and the held ticket on the
+  payment page, the voucher check, a held ticket deleted, the session closed, the split, a table moved
+  (`tools/error-text-check.mjs`). A refused sale now reads "La carte •••0003 de la convention MIN-SANTE est bloquée.
+  Retirez-la du ticket." (was `Erreur { "error": …, "code": …, "params": … }`).
+- **A ticket discount lives on the payment page only** (Zein, 2026-11-29, "drop it on Retour"): the payment page set
+  its summary anew when opened, so a ticket discount given there was lost after Retour and back, while the items screen
+  still showed its "Remise" row (and a held ticket taken back showed its own, lost the same way). Now the items screen
+  takes off any ticket discount it finds (`ItemSelection.dropTicketDiscount`, one `CART_DISCOUNT` "→ aucune"), so its
+  "Total" is the amount to pay, the payment page's "À payer" when it opens; "Panier vidé" and the kept cart amount read
+  that Total (C6b). `tools/till-cart-check.mjs`.
+- Checked on store B (2026-11-29, entered from the admin's POS button): a refused sale's toast (the sentence only); a
+  10 % ticket discount (À payer 134,820), Retour (no Remise row, Total 149,800, `CART_DISCOUNT` "→ aucune"), Paiement
+  again (À payer 149,800); B2-PUB-TICKET5 paused for it and switched back on (`PROMOTION_SAVED` both ways); a cart with
+  no card and no promotion emptied: 149,800. The refusals in the Journal's data (`GET /event-log`): CLINIQUE-TEST
+  suspended for it then reactivated (`CONVENTION_SUSPENDED` / `CONVENTION_REACTIVATED`), `CONVENTION_SUSPENDED`,
+  `CONVENTION_EXPIRED` (POSTE), `CONVENTION_NOT_STARTED` (ESSAI-AVENIR), each with the masked card. A split part of
+  table 3 with MIN-SANTE-00001 (store B started with `pos.table-management.enabled=true` for it, then again without):
+  its receipt prints "Convention : Personnel de santé publique •••0001", the rest's too.
+- Not checked: the till at 1024 px (the Chrome window could not be resized); the Journal page itself (leaving the POS
+  mode asks the admin password, not typed: its data read through its API).
+- Seen, left as they are: the split part's receipt has no date value, cashier, "Remise totale", total VAT or payments
+  (the rest's receipt has them), and two receipt windows opened for one part.
+
 ### The split's ticket discount (S1)
 
 A bug found in the step 3 regression pass (a part paid apart got no ticket discount, the rest got it again). Rule
