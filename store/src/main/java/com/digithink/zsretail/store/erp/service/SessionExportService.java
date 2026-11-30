@@ -264,6 +264,16 @@ private final PaymentHeaderRepository paymentHeaderRepository;
 	}
 
 	/**
+	 * 3.6.0, "already in the ERP with a different amount": our receipts of the session's closing, the sum of the payment
+	 * lines it sends ({@link #wholeClosing}), the figure ErpAmountConflict compared with the ERP's. Read only for a session
+	 * in conflict (the Sessions list and the session window show it next to the ERP's).
+	 */
+	@Transactional(readOnly = true)
+	public java.math.BigDecimal closingPaymentsSum(CashierSession session) {
+		return ErpAmountConflict.paymentsSum(wholeClosing(session).dto.getPayments());
+	}
+
+	/**
 	 * 3.6.0: the session as one closing with its payments. The tickets: those of the session but the pending and
 	 * cancelled ones (ticketCount, as EMTOP's nber_ticket); the returns: every return of the session (returnCount). One
 	 * payment line per Payment of those tickets, in the tickets' order, with its ticket number, but a split-bill ticket's

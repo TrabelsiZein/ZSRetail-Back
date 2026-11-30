@@ -1077,6 +1077,9 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 				returnsCount, totalReturnsAmount, simpleReturnsAmount, voucherReturnsAmount, realCash,
 				scannedFaceGap(session) + cashMovementNet(session)); // 3.2.0: the list's computation, movements included
 		sessionDto.setPosMachineName(sessionPosMachineService.nameOf(session.getId())); // 3.2.0, POS machines step 2
+		if (sessionFiguresService != null) {
+			sessionFiguresService.addErpOurAmount(sessionDto, session); // 3.6.0: in conflict with the ERP, our receipts
+		}
 		if (drawerHandoverService != null) { // 3.2.0, the opening amount: the écart d'ouverture, as the list
 			sessionDto.setOpeningGap(drawerHandoverService.openingGapsBySession(java.util.Collections.singletonList(
 					session.getId())).get(session.getId()));

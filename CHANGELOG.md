@@ -275,6 +275,9 @@ step 1's parts).
   `erp_conflict_amount`. A ticket in conflict is never invoiced: the job asks no invoice, "invoice now" answers
   `ERP_CONFLICT` with `erpAmount` / `ourAmount`, prepare-invoice refuses it. `erpConflictAmount` in the tickets, returns
   and sessions answers for the screens (part 2). EMTOP and ZEN, and a matching amount: as before.
+- Part 2's figure for a session: `SessionDashboardDTO.erpOurAmount` (the Sessions list and the session window), our
+  receipts, the sum of the payment lines the closing sends (`SessionExportService.closingPaymentsSum`, the figure the
+  rule compared), read only for a session with `erpConflictAmount` set.
 
 ### Fixes
 - Return export: `ErpReturnDTO.originalSalesNumber` is filled whatever the original sale's customer (it was left

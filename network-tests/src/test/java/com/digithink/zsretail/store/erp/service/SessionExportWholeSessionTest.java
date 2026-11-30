@@ -314,6 +314,9 @@ class SessionExportWholeSessionTest {
 				org.mockito.ArgumentMatchers.contains("already in the ERP with a different amount: ERP 1048.500, ours"
 						+ " 140.500, ERP 11 payment lines, ours 2"));
 		verify(communications, never()).logCalls(any(), any(), eq(ErpCommunicationStatus.SUCCESS), any());
+		// our receipts for the screens (SessionDashboardDTO.erpOurAmount): the figure the rule compared
+		assertEquals(0, new java.math.BigDecimal("140.5").compareTo(service.closingPaymentsSum(session)),
+				String.valueOf(service.closingPaymentsSum(session)));
 	}
 
 	@Test

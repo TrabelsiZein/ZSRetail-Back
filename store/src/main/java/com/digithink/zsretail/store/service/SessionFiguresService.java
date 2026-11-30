@@ -50,6 +50,20 @@ public class SessionFiguresService {
 	@Autowired(required = false)
 	private DrawerHandoverService drawerHandoverService;
 
+	/** 3.6.0: our receipts of a session in conflict with the ERP (absent in the tests that build this by hand). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.erp.service.SessionExportService sessionExportService;
+
+	/**
+	 * 3.6.0: a session the ERP already held with other receipts (erpConflictAmount): our receipts beside them, the figure
+	 * the rule compared. Nothing read for any other session.
+	 */
+	public void addErpOurAmount(SessionDashboardDTO dto, CashierSession session) {
+		if (dto != null && session != null && session.getErpConflictAmount() != null && sessionExportService != null) {
+			dto.setErpOurAmount(sessionExportService.closingPaymentsSum(session).doubleValue());
+		}
+	}
+
 	/** A session's sums, as getSessionDetails adds them up. */
 	public static final class Figures {
 		private final List<Double> sales = new ArrayList<>();
@@ -158,6 +172,7 @@ public class SessionFiguresService {
 					f.returnsOf(ReturnType.RETURN_VOUCHER), null, f.systemExtra());
 			dto.setPosMachineName(machines.get(session.getId()));
 			dto.setOpeningGap(gaps.get(session.getId()));
+			addErpOurAmount(dto, session); // 3.6.0
 			dtos.add(dto);
 		}
 		return dtos;

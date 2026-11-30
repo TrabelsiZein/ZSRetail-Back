@@ -40,6 +40,11 @@ public class SessionDashboardDTO {
 	private String erpNo;
 	/** 3.6.0: the ERP's receipts when the closing it held under this session number is not ours; null otherwise. */
 	private Double erpConflictAmount;
+	/**
+	 * 3.6.0, with erpConflictAmount: our receipts, the sum of the payment lines the closing sends
+	 * (SessionExportService.closingPaymentsSum); null when there is no conflict.
+	 */
+	private Double erpOurAmount;
 	/** 3.2.0, POS machines step 2: the POS machine the session was opened on; null without one. */
 	private String posMachineName;
 	/** 3.2.0, the opening amount: opening cash - the float proposed; null when no float was proposed. */
