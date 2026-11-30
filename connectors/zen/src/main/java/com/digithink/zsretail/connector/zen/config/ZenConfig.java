@@ -18,6 +18,7 @@ import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
+import com.digithink.zsretail.erp.api.ErpCallRecorder;
 import com.digithink.zsretail.connector.zen.ZenConnectorDescriptor;
 import com.digithink.zsretail.connector.zen.mapper.ZenOrderFields;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
@@ -51,6 +52,8 @@ public class ZenConfig {
 		factory.setReadTimeout(properties.getReadTimeoutSeconds() * 1000);
 		RestTemplate template = new RestTemplate(factory);
 		template.getInterceptors().add(new GetOnly(ZenOrderFields.SALES_ORDERS_PAGE));
+		// 3.6.0: each call sent recorded in the communications log (inside an operation)
+		template.getInterceptors().add(new ErpCallRecorder());
 		return template;
 	}
 

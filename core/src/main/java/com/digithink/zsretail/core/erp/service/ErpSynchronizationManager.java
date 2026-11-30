@@ -12,7 +12,9 @@ import org.springframework.web.client.HttpStatusCodeException;
 
 import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
+import com.digithink.zsretail.erp.api.ErpCallTrace;
 import com.digithink.zsretail.erp.api.ErpConnector;
+import com.digithink.zsretail.erp.api.ErpHttpCall;
 import com.digithink.zsretail.erp.api.dto.ErpCustomerDTO;
 import com.digithink.zsretail.erp.api.dto.ErpDeletionLogEntryDTO;
 import com.digithink.zsretail.erp.api.dto.ErpInvoiceResult;
@@ -316,8 +318,20 @@ public class ErpSynchronizationManager {
 	private <T> List<T> executePullOperation(ErpSyncOperation operation, ErpSyncFilter filter,
 			OperationExecutor<List<T>> executor, boolean quietWhenNothingRead) {
 		LocalDateTime start = LocalDateTime.now();
+		// 3.6.0: the HTTP calls of this operation, one row each when the connector records them (ErpCallRecorder)
+		List<ErpHttpCall> outer = ErpCallTrace.start();
+		List<ErpHttpCall> calls = null;
 		try {
-			List<T> result = executor.execute();
+			List<T> result;
+			try {
+				result = executor.execute();
+			} finally {
+				calls = ErpCallTrace.stop(outer);
+			}
+			if (!calls.isEmpty()) {
+				communicationService.logCalls(operation, calls, ErpCommunicationStatus.SUCCESS, null);
+				return result;
+			}
 
 			// Get metadata from connector (similar to how push operations get
 			// ErpOperationResult)
@@ -367,8 +381,12 @@ public class ErpSynchronizationManager {
 			// null
 			Object requestPayload = null;
 
-			communicationService.logOperation(operation, requestPayload, errorResponse, ErpCommunicationStatus.ERROR,
-					cleanUrl, ex.getMessage(), start, LocalDateTime.now());
+			if (calls != null && !calls.isEmpty()) {
+				communicationService.logCalls(operation, calls, ErpCommunicationStatus.ERROR, ex.getMessage());
+			} else {
+				communicationService.logOperation(operation, requestPayload, errorResponse,
+						ErpCommunicationStatus.ERROR, cleanUrl, ex.getMessage(), start, LocalDateTime.now());
+			}
 
 			throw ex;
 		} finally {
@@ -381,10 +399,23 @@ public class ErpSynchronizationManager {
 	private ErpOperationResult executePushOperation(ErpSyncOperation operation, Object payload,
 			OperationExecutor<ErpOperationResult> executor) {
 		LocalDateTime start = LocalDateTime.now();
+		// 3.6.0: the HTTP calls of this operation, one row each when the connector records them (ErpCallRecorder); the
+		// last row carries the operation's outcome
+		List<ErpHttpCall> outer = ErpCallTrace.start();
+		List<ErpHttpCall> calls = null;
 		try {
-			ErpOperationResult result = executor.execute();
+			ErpOperationResult result;
+			try {
+				result = executor.execute();
+			} finally {
+				calls = ErpCallTrace.stop(outer);
+			}
 			ErpCommunicationStatus status = result.isSuccess() ? ErpCommunicationStatus.SUCCESS
 					: ErpCommunicationStatus.ERROR;
+			if (!calls.isEmpty()) {
+				communicationService.logCalls(operation, calls, status, result.getMessage());
+				return result;
+			}
 
 			// Use actual request payload from result if available, otherwise use the
 			// abstract payload
@@ -410,8 +441,12 @@ public class ErpSynchronizationManager {
 			// Use the abstract payload as fallback for request
 			// Try to extract URL from exception if it's an HTTP exception
 			String url = extractUrlFromException(ex);
-			communicationService.logOperation(operation, payload, errorResponse, ErpCommunicationStatus.ERROR, url,
-					cleanErrorMessage, start, LocalDateTime.now());
+			if (calls != null && !calls.isEmpty()) {
+				communicationService.logCalls(operation, calls, ErpCommunicationStatus.ERROR, cleanErrorMessage);
+			} else {
+				communicationService.logOperation(operation, payload, errorResponse, ErpCommunicationStatus.ERROR, url,
+						cleanErrorMessage, start, LocalDateTime.now());
+			}
 			throw ex;
 		}
 	}

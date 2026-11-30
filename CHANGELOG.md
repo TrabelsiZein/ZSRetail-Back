@@ -237,6 +237,14 @@ step 1's parts).
   connection, no answer or 412: QUEUED (the job does it again). Job and invoice now alike (lock and short timeouts as
   before). Part 4a's 409 `ALREADY_IN_ERP` and its local check removed. The write guard allows that one PATCH.
 
+### Enhancements
+- ERP communications log, every connector: **one row per HTTP call** (lookups, reads, POST, PATCH, re-read, the
+  invoice and its PDF) with its method, url, HTTP status and duration, the bodies as text cut at 64 KiB (a binary body
+  described, `<N bytes, type>`). The interceptor `ErpCallRecorder` (erp-api, now on spring-web) is on every connector's
+  RestTemplates; `ErpSynchronizationManager` and `ErpSyncJobRunner` write the calls; the last row of an operation
+  carries its outcome and message. An operation without a call keeps its one row of before. The admin list API gives
+  `httpMethod` / `httpStatus` (`docs/modules/erp-sync.md`, "The communications log, one row per HTTP call").
+
 ### Fixes (ParaFendri, 3.6.0 branch `feature/parafendri-returns`)
 - Invoice now / the job: when BC made the invoice but its PDF could not be written here, the invoice number is kept and
   the answer is `INVOICED` (it was `QUEUED`, the invoice asked again at every run); the PDF is fetched again when opened.
@@ -291,6 +299,9 @@ step 1's parts).
   through EXEC; a ticket without a card is not in it). Each guarded; run **before the first start** of this code, and
   again on a database already at 3.6.0. See "Before deployment" for sqlcmd's `-I`. Run on `pos_store_b` 2026-11-29
   (twice).
+- ERP communications log: `erp_communication.http_method` (`varchar(16)`) and `http_status` (`int`), nullable, in
+  Hibernate's form; `url` widened from `varchar(512)` to `varchar(2048)` (Hibernate never widens it). Each guarded; run
+  again on a database already at 3.6.0.
 
 ## 3.5.0 — released 2026-11-27 (branch `release/3.5.0`, tag `v3.5.0`, opened from `release/3.4.0` on 2026-11-26)
 

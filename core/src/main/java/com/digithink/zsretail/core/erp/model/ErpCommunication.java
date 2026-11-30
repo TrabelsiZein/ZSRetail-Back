@@ -20,6 +20,9 @@ import com.digithink.zsretail.core.model._BaseEntity;
 @Table(name = "ERP_COMMUNICATION")
 public class ErpCommunication extends _BaseEntity {
 
+	/** The length of the url column (db/3.6.0/update.sql). */
+	public static final int URL_MAX = 2048;
+
 	@Enumerated(EnumType.STRING)
 	@Column(name = "operation", nullable = false, length = 64)
 	private ErpSyncOperation operation;
@@ -36,8 +39,17 @@ public class ErpCommunication extends _BaseEntity {
 	@Column(name = "response_payload")
 	private String responsePayload;
 
-	@Column(name = "url", length = 512)
+	/** 3.6.0: 2048 (512 before): the url of one HTTP call, its query included. */
+	@Column(name = "url", length = URL_MAX)
 	private String url;
+
+	/** 3.6.0: the HTTP method of the call (GET, POST, PATCH...); null: a row that is not one call (a warning, a summary). */
+	@Column(name = "http_method", length = 16)
+	private String httpMethod;
+
+	/** 3.6.0: the HTTP status the ERP answered; null: no answer (not reachable, timeout) or a row that is not one call. */
+	@Column(name = "http_status")
+	private Integer httpStatus;
 
 	@Column(name = "started_at")
 	private LocalDateTime startedAt;
@@ -90,6 +102,22 @@ public class ErpCommunication extends _BaseEntity {
 
 	public void setUrl(String url) {
 		this.url = url;
+	}
+
+	public String getHttpMethod() {
+		return httpMethod;
+	}
+
+	public void setHttpMethod(String httpMethod) {
+		this.httpMethod = httpMethod;
+	}
+
+	public Integer getHttpStatus() {
+		return httpStatus;
+	}
+
+	public void setHttpStatus(Integer httpStatus) {
+		this.httpStatus = httpStatus;
 	}
 
 	public LocalDateTime getStartedAt() {

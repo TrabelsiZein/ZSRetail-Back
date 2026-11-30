@@ -124,6 +124,8 @@ public class ErpCommunicationAdminController {
 		dto.setOperation(entity.getOperation());
 		dto.setStatus(entity.getStatus());
 		dto.setUrl(entity.getUrl());
+		dto.setHttpMethod(entity.getHttpMethod());
+		dto.setHttpStatus(entity.getHttpStatus());
 		dto.setErrorMessage(entity.getErrorMessage());
 		dto.setStartedAt(entity.getStartedAt());
 		dto.setCompletedAt(entity.getCompletedAt());

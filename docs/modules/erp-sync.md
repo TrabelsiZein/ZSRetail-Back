@@ -200,6 +200,27 @@ startup step deletes them (`ErpSyncJobTypesUpgrade.DEAD_ROWS`: `erp_sync_job` ro
 - They run automatically as part of the `EXPORT_TICKETS` job execution
 - All operations are logged in `erp_communication` table with their specific operation type
 
+**The communications log, one row per HTTP call (3.6.0, ParaFendri step 4 part 1b, every connector):**
+- `ErpCallRecorder` (erp-api) is an interceptor on every connector's RestTemplates (EMTOP, Happyness, ZEN and its
+  products client, ParaFendri's two), put after the connector's write guard (a refused request is never sent, so never
+  recorded). Inside an `ErpCallTrace` it records each call: method, url (query included), HTTP status (null: no
+  answer, the exception kept), duration, the request and response bodies as text (UTF-8 or the type's charset), cut at
+  64 KiB with "… [cut: N characters in all]"; a body that is not text (a PDF, an image) is written `<N bytes, type>`.
+  Outside a trace it only passes the call on (the startup connection check, the connectors' own tests).
+- `ErpSynchronizationManager` starts a trace around each pull and push: when the connector made calls, one row per
+  call (`http_method`, `http_status`, its own start and duration); a call answered in 2xx is SUCCESS, any other ERROR.
+  The **last row carries the operation's outcome**: its status (an operation that failed after answers in 2xx, e.g.
+  "Business Central did not keep the values", or succeeded on an answer the connector accepts, e.g. a closing
+  "déjà reçue") and its message. An operation that made no call (refused before any, a connector without the
+  recorder) keeps its one row of before, `http_method` / `http_status` null.
+- `ErpSyncJobRunner` starts a trace around each job run: the calls made outside the manager's operations (the head
+  office's `SYNC_CATALOGUE`, its supply invoices) get their rows under the job's operation, the last one with the
+  job's outcome (WARNING for a skipped job). The catalogue's summary row stays as before.
+- The tracking level (`ERP_SYNC_TRACKING_LEVEL`) applies to each row. The WARNING rows of the runs (no-double guard,
+  lines left out) are unchanged. Columns: `http_method varchar(16)`, `http_status int`, `url` widened to 2048
+  (db/3.6.0/update.sql); the admin list API gives `httpMethod` / `httpStatus` (the front page does not show them yet).
+- Tests: `ErpCallTraceTest` (core).
+
 **Operation Usage:**
 - `ErpSynchronizationManager.pushTicketHeader()` uses `EXPORT_TICKET`
 - `ErpSynchronizationManager.pushTicketLine()` uses `EXPORT_TICKET_LINE`
@@ -697,7 +718,8 @@ dependency on another connector:
     | line `promotionNo` | the promotion's code, else "" |
     | line `amountIncludingVAT` | **computed by BC**, never sent (read-only, as the header's) |
 
-  - The communications log: one row per ticket (`EXPORT_TICKET`): the body sent, Business Central's answer, the
+  - The communications log (since 3.6.0 one row per HTTP call, the lookup and the POST, the last with the message:
+    "The communications log, one row per HTTP call" above): one row per ticket (`EXPORT_TICKET`): the body sent, Business Central's answer, the
     message with its number, `orderStatus` and the two totals ("ticket X posted as sales order N (orderStatus Entered,
     BC amountIncludingVAT 22.5, our total TTC 22.500)": BC's rounding of 18.90756 × 1.19 next to ours), "already in
     Business Central as ..."), Business Central's own error text on a refusal (`{"error":{"code","message"}}`). The
@@ -852,7 +874,9 @@ dependency on another connector:
     already invoiced is answered by the `shipAndInvoice` lookup first, never changed. Before 3.6.0 the invoice was made
     in the point de vente customer's name with a WARN "shipAndInvoice has no fiscal fields" (removed in part 4a).
   - The communications log: the request `{ orderNo }`, the answer without the PDF (`invoicePdfBase64`: its length), the
-    message with the invoice number or Business Central's own error text.
+    message with the invoice number or Business Central's own error text. Since 3.6.0 one row per HTTP call (the
+    lookup, the order read, the PATCH and its re-read, the `shipAndInvoice` POST), the answer with the PDF cut at
+    64 KiB, the message on the last row.
   - Tests: `ParafendriInvoiceTest` (the samples `shipAndInvoice-request.json` / `shipAndInvoice-answer.json`, a 49-byte
     PDF: posted with the fiscal warning, already invoiced, refused with BC's text, the lookup failing, no PDF, no
     invoice number, no order number), the guard in `ParafendriRestClientTest`, `TicketExportWholeTicketTest`

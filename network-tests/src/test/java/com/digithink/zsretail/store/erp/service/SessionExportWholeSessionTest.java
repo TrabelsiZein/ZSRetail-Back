@@ -33,6 +33,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -53,6 +54,7 @@ import com.digithink.zsretail.core.model.Payment;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
+import com.digithink.zsretail.erp.api.ErpHttpCall;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
 import com.digithink.zsretail.core.model.enumeration.ReturnType;
@@ -216,6 +218,15 @@ class SessionExportWholeSessionTest {
 		}
 	}
 
+	/** 3.6.0: the calls the closing logged (one row each) and its outcome: "METHOD url status" of the last call. */
+	@SuppressWarnings("unchecked")
+	private String lastCall(ErpCommunicationStatus outcome) {
+		ArgumentCaptor<List<ErpHttpCall>> calls = ArgumentCaptor.forClass(List.class);
+		verify(communications).logCalls(eq(ErpSyncOperation.EXPORT_SESSION), calls.capture(), eq(outcome), anyString());
+		ErpHttpCall last = calls.getValue().get(calls.getValue().size() - 1);
+		return last.getMethod() + " " + last.getUrl() + " " + last.getStatus();
+	}
+
 	private void expectNewClosing() {
 		server.expect(requestTo(LOOKUP)).andExpect(method(HttpMethod.GET))
 				.andRespond(withSuccess(NONE, MediaType.APPLICATION_JSON));
@@ -251,8 +262,8 @@ class SessionExportWholeSessionTest {
 		assertEquals(SynchronizationStatus.TOTALLY_SYNCHED, session.getSynchronizationStatus());
 		assertTrue(sent.stream().allMatch(Payment::getSynched), "every payment sent, synchronized");
 		verify(sessions).save(session);
-		verify(communications).logOperation(eq(ErpSyncOperation.EXPORT_SESSION), any(), any(),
-				eq(ErpCommunicationStatus.SUCCESS), eq(CLOSINGS), anyString(), any(), any());
+		// 3.6.0: one row per HTTP call (the two lookups, the POST), the last one with the outcome
+		assertEquals("POST " + CLOSINGS + " 201", lastCall(ErpCommunicationStatus.SUCCESS));
 	}
 
 	@Test
@@ -301,8 +312,7 @@ class SessionExportWholeSessionTest {
 		assertFalse(sent.stream().anyMatch(Payment::getSynched), "nothing marked");
 		verify(sessions, never()).save(any());
 		verify(payments, never()).save(any());
-		verify(communications).logOperation(eq(ErpSyncOperation.EXPORT_SESSION), any(), any(),
-				eq(ErpCommunicationStatus.ERROR), eq(CLOSINGS), anyString(), any(), any());
+		assertEquals("POST " + CLOSINGS + " 400", lastCall(ErpCommunicationStatus.ERROR));
 	}
 
 	@Test

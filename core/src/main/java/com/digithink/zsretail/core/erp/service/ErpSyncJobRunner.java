@@ -8,9 +8,13 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
+import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
 import com.digithink.zsretail.core.erp.model.ErpSyncJob;
+import com.digithink.zsretail.erp.api.ErpCallTrace;
 import com.digithink.zsretail.erp.api.ErpCatalogueSync;
+import com.digithink.zsretail.erp.api.ErpHttpCall;
 import com.digithink.zsretail.erp.api.ErpStoreOrderPosting;
 import com.digithink.zsretail.erp.api.ErpSupplyInvoiceImport;
 import com.digithink.zsretail.erp.api.ErpSyncWarningException;
@@ -60,7 +64,70 @@ public class ErpSyncJobRunner {
 	@Autowired
 	private ImportCatalogueJob catalogueImport;
 
+	/**
+	 * 3.6.0: the communications log, for the HTTP calls a job makes outside the operations of ErpSynchronizationManager
+	 * (the head office's catalogue, its supply invoices): one row per call. A field, as the ones above; null in the tests
+	 * that build the runner by hand.
+	 */
+	@Autowired(required = false)
+	private ErpCommunicationService communicationService;
+
+	/**
+	 * Runs the job. 3.6.0: inside an ErpCallTrace: each operation of the manager logs its own calls; the calls left (made
+	 * outside an operation) are logged here, under the job's operation, the last one with the job's outcome.
+	 */
 	public void run(ErpSyncJob job) {
+		List<ErpHttpCall> outer = ErpCallTrace.start();
+		ErpCommunicationStatus outcome = ErpCommunicationStatus.SUCCESS;
+		String message = null;
+		try {
+			runJob(job);
+		} catch (ErpSyncWarningException warning) {
+			outcome = ErpCommunicationStatus.WARNING;
+			message = warning.getMessage();
+			throw warning;
+		} catch (RuntimeException e) {
+			outcome = ErpCommunicationStatus.ERROR;
+			message = e.getMessage();
+			throw e;
+		} finally {
+			List<ErpHttpCall> calls = ErpCallTrace.stop(outer);
+			if (!calls.isEmpty() && communicationService != null && job.getJobType() != null) {
+				communicationService.logCalls(operationOf(job.getJobType()), calls, outcome, message);
+			}
+		}
+	}
+
+	/** The operation the calls of a job made outside the manager's operations are logged under. */
+	static ErpSyncOperation operationOf(ErpSyncJobType jobType) {
+		switch (jobType) {
+		case IMPORT_CATALOGUE:
+			return ErpSyncOperation.IMPORT_ITEMS;
+		case IMPORT_LOCATIONS:
+			return ErpSyncOperation.IMPORT_LOCATIONS;
+		case IMPORT_CUSTOMERS:
+			return ErpSyncOperation.IMPORT_CUSTOMERS;
+		case IMPORT_SALES_PRICES_AND_DISCOUNTS:
+			return ErpSyncOperation.IMPORT_SALES_PRICES;
+		case EXPORT_TICKETS:
+			return ErpSyncOperation.EXPORT_TICKET;
+		case EXPORT_RETURNS:
+			return ErpSyncOperation.EXPORT_RETURN;
+		case EXPORT_SESSIONS:
+			return ErpSyncOperation.EXPORT_SESSION;
+		case SYNC_ERP_DELETIONS:
+			return ErpSyncOperation.SYNC_ERP_DELETIONS;
+		case IMPORT_SUPPLY_INVOICES:
+			return ErpSyncOperation.IMPORT_SUPPLY_INVOICES;
+		case SYNC_CATALOGUE:
+			return ErpSyncOperation.SYNC_CATALOGUE;
+		case POST_STORE_ORDERS:
+		default:
+			return ErpSyncOperation.EXPORT_SALES_ORDER;
+		}
+	}
+
+	private void runJob(ErpSyncJob job) {
 		ErpSyncJobType jobType = job.getJobType();
 		if (jobType == null) {
 			LOGGER.warn("ERP sync job {} has no type defined", job.getJobType());
