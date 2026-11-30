@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import lombok.Getter;
@@ -37,7 +38,9 @@ public class ParafendriSalesOrder {
 	private BigDecimal ticketAmount;
 	@JsonProperty("discountPercent")
 	private BigDecimal discountPercent;
+	/** 3.6.0: never sent (null, left out of the body): it would win over invoiceDiscountPercent in Business Central. */
 	@JsonProperty("invoiceDiscountAmount")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private BigDecimal invoiceDiscountAmount;
 	@JsonProperty("invoiceDiscountPercent")
 	private BigDecimal invoiceDiscountPercent;

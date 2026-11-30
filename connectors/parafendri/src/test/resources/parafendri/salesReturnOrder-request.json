@@ -5,10 +5,9 @@
   "locationCode": "PV-GREMDA",
   "orderDate": "2026-11-02",
   "postingDate": "2026-11-02",
-  "ticketAmount": 69.041,
-  "discountPercent": 4.10959,
-  "invoiceDiscountAmount": 0,
-  "invoiceDiscountPercent": 0,
+  "ticketAmount": 73.3125,
+  "discountPercent": 4.16667,
+  "invoiceDiscountPercent": 4.16667,
   "fenceNo": "SES-0051",
   "salesReturnOrderLines": [
     { "lineNo": 10000, "itemNo": "COS-COF-PAR-0001", "quantity": 1, "unitPrice": 18.90756, "lineDiscountPercent": 0, "promotionNo": "" },

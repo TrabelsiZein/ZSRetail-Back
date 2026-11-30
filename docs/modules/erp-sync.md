@@ -683,14 +683,15 @@ dependency on another connector:
     | `ticketNo` | the ticket number |
     | `customerNo`, `locationCode` | the point de vente's customer, `DEFAULT_LOCATION` |
     | `orderDate`, `postingDate` | the ticket's date |
-    | `ticketAmount` | the total HT after the ticket-wide reduction (`SalesHeader.subtotal`) |
+    | `ticketAmount` | 3.6.0 (API v1.2 § 4.2): **the total TTC, stamp included** (`SalesHeader.totalAmount`); the HT (`subtotal`) before |
     | `amountIncludingVAT` | **computed by BC**, never sent (read-only: sent, BC answers HTTP 400 "Control 'amountIncludingVAT' is read-only"); read back from the answer and put in the log message next to our total TTC (`totalAmount`, stamp included) |
-    | `discountPercent` | the ticket-wide reduction (discount + loyalty points) as a % of the lines' TTC, 5 decimals: EMTOP's `Discount_Percent` |
-    | `invoiceDiscountAmount`, `invoiceDiscountPercent` | 0 |
+    | `invoiceDiscountPercent` | 3.6.0: the ticket-wide reduction (manual discount % or amount, cart promotion, loyalty points: `discountAmount` + `loyaltyDeductionAmount`, TTC) ÷ **the goods' TTC, the stamp's line left out** × 100, 5 decimals (`ParafendriMapper.reductionPercent`); 0 without one. Our reduction is spread over every VAT rate in proportion to the lines' TTC, so the same % holds on the HT: BC spreads it over the goods' lines and its `amountIncludingVAT` is our total (±0.001, BC rounds per line). Needs the stamp's item to refuse the invoice discount in BC ("Allow Invoice Disc." = No) |
+    | `discountPercent` | 3.6.0: the same % (information); before, a % of the lines' TTC stamp included (EMTOP's `Discount_Percent`, unchanged for EMTOP) |
+    | `invoiceDiscountAmount` | 3.6.0: **never sent** (left out of the body: it would win over the %); 0 before |
     | `fenceNo` | the cashier session number, as EMTOP's `Fence_No` (the ticket carries no till id) |
     | `orderStatus` | never sent (Entered, Posted, Error, Double: set by BC), shown in the log message |
     | line `lineNo` | 10000 × its position among the lines sent |
-    | line `itemNo` | the item's ERP code; the stamp's `TAX_STAMP_ERP_ITEM_CODE`, and without it no stamp line and one WARN per run |
+    | line `itemNo` | the item's ERP code; the stamp's `TAX_STAMP_ERP_ITEM_CODE` (its line flagged `ErpTicketLineDTO.taxStamp`), and without it no stamp line and one WARN per run, the ticket still sent (BC's total then 1.000 below `ticketAmount`) |
     | line `quantity`, `unitPrice` | decimals kept; the price before VAT as stored, never rounded |
     | line `lineDiscountPercent` | as EMTOP's (stored, else derived; a free line 100, its price kept) |
     | line `promotionNo` | the promotion's code, else "" |
@@ -706,8 +707,8 @@ dependency on another connector:
     (`ApplicationModeService.isWholeTicketExport`) `ZZDataInitializer` seeds `EXPORT_RETURNS` and `EXPORT_SESSIONS`
     disabled; `pushSession` (and the old `pushReturnHeader` / `Line` / `updateReturnStatus`) answer a failure.
 - **The returns (3.6.0, branch `feature/parafendri-returns`)**, API v1.1 § 4.4, `companies(<id>)/salesReturnOrders`: a
-  return and its lines (`salesReturnOrderLines`) in one POST, as a ticket. Not tried live: the page is not installed in
-  Business Central yet.
+  return and its lines (`salesReturnOrderLines`) in one POST, as a ticket. No live POST yet; the page answers a GET on
+  the test BC since 2026-11-30 (HTTP 200, no rows), as `posClosings`.
   - erp-api: `ErpConnector.pushReturn(ErpReturnDTO)` (default `ErpNotSupportedException`), part of
     `WHOLE_TICKET_EXPORT`; `ErpReturnLineDTO.promotionCode`. Core: `ErpSynchronizationManager.pushReturn`, logged as
     `EXPORT_RETURN` (the body sent, Business Central's answer, the message). Store: `ReturnExportService.exportReturn`
@@ -724,8 +725,10 @@ dependency on another connector:
     number (`ErpReturnDTO.originalSalesNumber`, now filled whatever the sale's customer); `customerNo` the point de
     vente's customer and `locationCode` `DEFAULT_LOCATION`, as a ticket; `orderDate` and `postingDate` the return's date;
     `fenceNo` the return's cashier session; `ticketAmount` **the return's TTC** (`ReturnHeader.totalReturnAmount`: the
-    lines' TTC after the sale's ticket-wide reduction, the amount refunded), as stored; `discountPercent` the return's
-    %; `invoiceDiscountAmount` / `Percent` 0. Lines: `lineNo` 10000 × position, `itemNo`, `quantity`, `unitPrice` (HT),
+    lines' TTC after the sale's ticket-wide reduction, the amount refunded), as stored; `invoiceDiscountPercent` and
+    `discountPercent` the reduction it carries, (1 − `ticketAmount` ÷ the returned lines' TTC) × 100 (derived from the
+    amounts: `ReturnHeader.discountPercentage` is null after a sale reduced by an amount only; a partial return gets the
+    sale's %), so BC's total is the refund; `invoiceDiscountAmount` never sent. Lines: `lineNo` 10000 × position, `itemNo`, `quantity`, `unitPrice` (HT),
     `lineDiscountPercent` the original line's as its ticket sent it (`TicketExportService.lineDiscountPercent`: the
     stored %, else 1 − line total ÷ (price × quantity) when it has a discount amount; EMTOP's return lines too, which
     sent no % before for such a line), `promotionNo` its promotion's code (else ""). **`returnReasonCode` not sent** (no
@@ -743,7 +746,10 @@ dependency on another connector:
     `ticketAmount` TTC, found, found twice with a Double and another location's row, answered Double, not filterable,
     lookup failing, refused with BC's text, no location), the guard in `ParafendriRestClientTest`,
     `ReturnExportWholeReturnTest` (network-tests: the branch, the lines' discount % stored or derived, Double with one
-    WARNING row, one warning per run, all or nothing, emtop and none unchanged). No live POST.
+    WARNING row, one warning per run, all or nothing, emtop and none unchanged), `ParafendriReductionTest`
+    (network-tests, from the stored ticket to the body: no reduction, a manual %, a manual amount, loyalty points, both,
+    the stamp left out of the base; a return of a reduced ticket, a partial return), `ParafendriSalesOrderMapperTest`
+    (the samples, `reductionPercent`). No live POST.
   - Tests: `ParafendriSalesOrderMapperTest` (the sample `salesOrder-request.json`, the stamp without its ERP code),
     `ParafendriTicketExportTest` (posted, already there, not filterable then posted with the warning, another lookup
     failure, refused with BC's text, `customerNo` once, none, no location), the guard and BC's error text in

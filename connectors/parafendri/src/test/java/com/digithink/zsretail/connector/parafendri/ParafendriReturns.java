@@ -8,8 +8,8 @@ import com.digithink.zsretail.erp.api.dto.ErpReturnLineDTO;
 
 /**
  * 3.6.0, the tests' return as ReturnExportService hands it: two lines of ticket PV-GREMDA251031001 returned (one with
- * a line discount and a promotion), the sale's ticket-wide reduction of 4.10959 %. totalReturnAmount is the TTC
- * refunded (the lines' TTC 72.0 less that reduction = 69.041), the HT of the lines being 60.504.
+ * a line discount and a promotion), the sale's ticket-wide reduction of 3 / 72 of its goods. totalReturnAmount is the TTC
+ * refunded: the returned lines' TTC 76.5 less that 4.16667 % = 73.3125.
  */
 public final class ParafendriReturns {
 
@@ -26,8 +26,8 @@ public final class ParafendriReturns {
 		ret.setCustomerExternalId("PASSAGER");
 		ret.setLocationExternalId("PV-GREMDA");
 		ret.setCashierSessionId("SES-0051");
-		ret.setTotalReturnAmount(new BigDecimal("69.041"));
-		ret.setDiscountPercentage(3.0 / 73.0 * 100.0);
+		ret.setTotalReturnAmount(new BigDecimal("73.3125"));
+		ret.setDiscountPercentage(3.0 / 72.0 * 100.0);
 		ret.getLines().add(line("COS-COF-PAR-0001", "1", "18.90756", "22.5", null, null));
 		ret.getLines().add(line("COS-PAR-HOM-0007", "2", "25.21008", "54.0", "10.0", "PROMO10"));
 		return ret;

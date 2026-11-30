@@ -100,7 +100,7 @@ class ParafendriReturnExportTest {
 		assertTrue(result.isSuccess(), result.getMessage());
 		assertEquals("CRV-000001", result.getExternalReference());
 		assertEquals("parafendri: return PV-GREMDA-RET-202611-000001 posted as sales return order CRV-000001 (orderStatus Entered,"
-				+ " BC amountIncludingVAT 69.04, our total TTC 69.041)", result.getMessage());
+				+ " BC amountIncludingVAT 73.31, our total TTC 73.3125)", result.getMessage());
 		assertEquals(RETURN_ORDERS, result.getUrl());
 		assertTrue(result.getActualRequestPayload() instanceof ParafendriSalesReturnOrder, "the body sent, for the log");
 		assertEquals("Entered", ((ParafendriSalesOrderRow) result.getActualResponsePayload()).getOrderStatus(),
@@ -138,7 +138,7 @@ class ParafendriReturnExportTest {
 		assertTrue(result.isSuccess());
 		assertEquals("CRV-000001", result.getExternalReference());
 		assertEquals("parafendri: return PV-GREMDA-RET-202611-000001 is already in Business Central as sales return order"
-				+ " CRV-000001 (orderStatus Posted, BC amountIncludingVAT 69.04, our total TTC 69.041): not posted again",
+				+ " CRV-000001 (orderStatus Posted, BC amountIncludingVAT 73.31, our total TTC 73.3125): not posted again",
 				result.getMessage());
 		assertTrue(result.getWarnings().isEmpty());
 	}

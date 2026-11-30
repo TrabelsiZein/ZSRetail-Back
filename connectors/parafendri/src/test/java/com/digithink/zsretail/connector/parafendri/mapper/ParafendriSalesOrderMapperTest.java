@@ -17,16 +17,21 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.skyscreamer.jsonassert.JSONAssert;
 
+import com.digithink.zsretail.connector.parafendri.ParafendriReturns;
 import com.digithink.zsretail.connector.parafendri.ParafendriTickets;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrder;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
+import com.digithink.zsretail.erp.api.dto.ErpReturnDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * ParaFendri, step 6: a ticket to the body of POST salesOrders (the sample salesOrder-request.json): the header, the
  * lines numbered 10000, 20000, ... by their position among the lines sent, the price before VAT as stored, the free line
- * at 100 %, the tax stamp's ERP code (without one: no stamp line, warned once), the ticket-wide reduction as
- * discountPercent (as EMTOP's Discount_Percent), invoiceDiscountAmount / invoiceDiscountPercent 0, fenceNo the session.
+ * at 100 %, the tax stamp's ERP code (without one: no stamp line, warned once), fenceNo the session. 3.6.0 (API v1.2
+ * § 4.2): ticketAmount the TTC, stamp included; the ticket-wide reduction as invoiceDiscountPercent (and discountPercent),
+ * its % of the goods' TTC without the stamp; invoiceDiscountAmount never in the body. The return's: the same %, derived
+ * from its refund and its lines' TTC.
  */
 class ParafendriSalesOrderMapperTest {
 
@@ -48,18 +53,20 @@ class ParafendriSalesOrderMapperTest {
 		JSONAssert.assertEquals(sample("salesOrder-request.json"), body, true);
 		assertEquals(Collections.emptyList(), warnings);
 		assertTrue(!body.contains("amountIncludingVAT"), "read-only in BC (HTTP 400 when sent), header or line");
+		assertTrue(!body.contains("invoiceDiscountAmount"), "never sent: it would win over the %");
 	}
 
 	@Test
-	@DisplayName("The fields one by one: dates, totals, the reduction as discountPercent, the lines' numbers and price")
+	@DisplayName("The fields one by one: dates, totals, the reduction as invoiceDiscountPercent, the lines' numbers and price")
 	void fields() {
 		ParafendriSalesOrder order = mapper.salesOrder(ParafendriTickets.ticket(), "C-GREMDA", "PV-GREMDA", null);
 		assertEquals("2026-10-31", order.getOrderDate());
 		assertEquals("2026-10-31", order.getPostingDate());
-		assertEquals(new BigDecimal("58.983"), order.getTicketAmount(), "HT after the ticket-wide reduction");
-		assertEquals(new BigDecimal("4.10959"), order.getDiscountPercent(), "3 / 73 of the lines' TTC, 5 decimals");
-		assertEquals(0, BigDecimal.ZERO.compareTo(order.getInvoiceDiscountAmount()));
-		assertEquals(0, BigDecimal.ZERO.compareTo(order.getInvoiceDiscountPercent()));
+		assertEquals(new BigDecimal("70.0"), order.getTicketAmount(), "the TTC paid, stamp included");
+		assertEquals(new BigDecimal("4.16667"), order.getInvoiceDiscountPercent(),
+				"3 / 72: the goods' TTC without the stamp, 5 decimals");
+		assertEquals(order.getInvoiceDiscountPercent(), order.getDiscountPercent(), "the same %");
+		assertNull(order.getInvoiceDiscountAmount());
 		assertEquals("SES-0042", order.getFenceNo());
 		assertEquals(4, order.getSalesOrderLines().size());
 		ParafendriSalesOrder.Line free = order.getSalesOrderLines().get(2);
@@ -78,7 +85,37 @@ class ParafendriSalesOrderMapperTest {
 		ticket.setCashierSessionId(" ");
 		ParafendriSalesOrder order = mapper.salesOrder(ticket, "C-GREMDA", "PV-GREMDA", null);
 		assertEquals(0, BigDecimal.ZERO.compareTo(order.getDiscountPercent()));
+		assertEquals(0, BigDecimal.ZERO.compareTo(order.getInvoiceDiscountPercent()));
 		assertNull(order.getFenceNo());
+	}
+
+	@Test
+	@DisplayName("reductionPercent: none / zero / no base: 0; 5 decimals; never above 100")
+	void reductionPercent() {
+		assertEquals(0, BigDecimal.ZERO.compareTo(ParafendriMapper.reductionPercent(null, new BigDecimal("72"))));
+		assertEquals(0, BigDecimal.ZERO.compareTo(ParafendriMapper.reductionPercent(BigDecimal.ZERO, new BigDecimal("72"))));
+		assertEquals(0, BigDecimal.ZERO.compareTo(ParafendriMapper.reductionPercent(new BigDecimal("-1"), new BigDecimal("72"))));
+		assertEquals(0, BigDecimal.ZERO.compareTo(ParafendriMapper.reductionPercent(new BigDecimal("3"), BigDecimal.ZERO)));
+		assertEquals(new BigDecimal("6.94444"), ParafendriMapper.reductionPercent(new BigDecimal("5"), new BigDecimal("72")));
+		assertEquals(new BigDecimal("100"), ParafendriMapper.reductionPercent(new BigDecimal("80"), new BigDecimal("72")));
+	}
+
+	@Test
+	@DisplayName("A return of a reduced ticket: the % from its refund and lines' TTC; invoiceDiscountAmount not sent")
+	void returnOfAReducedTicket() throws Exception {
+		ParafendriSalesReturnOrder order = mapper.salesReturnOrder(ParafendriReturns.ret(), "PV-GREMDA-RET-1", "C-GREMDA",
+				"PV-GREMDA");
+		assertEquals(new BigDecimal("73.3125"), order.getTicketAmount(), "the TTC refunded");
+		assertEquals(new BigDecimal("4.16667"), order.getInvoiceDiscountPercent(), "1 - 73.3125 / 76.5");
+		assertEquals(order.getInvoiceDiscountPercent(), order.getDiscountPercent());
+		assertNull(order.getInvoiceDiscountAmount());
+		assertTrue(!new ObjectMapper().writeValueAsString(order).contains("invoiceDiscountAmount"));
+
+		// Not reduced: 0
+		ErpReturnDTO plain = ParafendriReturns.ret();
+		plain.setTotalReturnAmount(new BigDecimal("76.5"));
+		plain.setDiscountPercentage(null);
+		assertEquals(0, BigDecimal.ZERO.compareTo(mapper.salesReturnOrder(plain, "X", "C", "L").getInvoiceDiscountPercent()));
 	}
 
 	@Test
@@ -95,5 +132,8 @@ class ParafendriSalesOrderMapperTest {
 				.stream().map(line -> line.getLineNo() + " " + line.getItemNo()).collect(Collectors.joining(", ")));
 		assertEquals(Collections.singletonList(ParafendriMapper.NO_TAX_STAMP_ITEM), warnings);
 		assertTrue(ParafendriMapper.NO_TAX_STAMP_ITEM.contains("TAX_STAMP_ERP_ITEM_CODE"));
+		// Not blocked: the reduction's base still leaves the local stamp out, ticketAmount still the TTC with it
+		assertEquals(new BigDecimal("4.16667"), order.getInvoiceDiscountPercent());
+		assertEquals(new BigDecimal("70.0"), order.getTicketAmount());
 	}
 }

@@ -8,11 +8,11 @@
   "locationCode": "PV-GREMDA",
   "orderDate": "2026-10-31",
   "postingDate": "2026-10-31",
-  "ticketAmount": 58.983,
+  "ticketAmount": 70.0,
   "amountIncludingVAT": 70,
-  "discountPercent": 4.10959,
-  "invoiceDiscountAmount": 0,
-  "invoiceDiscountPercent": 0,
+  "discountPercent": 4.16667,
+  "invoiceDiscountAmount": 3.0,
+  "invoiceDiscountPercent": 4.16667,
   "fenceNo": "SES-0042",
   "orderStatus": "Entered"
 }

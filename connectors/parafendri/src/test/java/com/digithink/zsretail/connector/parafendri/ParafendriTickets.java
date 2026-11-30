@@ -32,6 +32,7 @@ public final class ParafendriTickets {
 		ticket.getLines().add(line(2, "COS-PAR-HOM-0007", "1", "25.21008", "10.0", "27.0", "PROMO10"));
 		ticket.getLines().add(line(3, "COS-COF-PAR-0001", "1", "18.90756", "100.0", "0.0", "1ACHETE1OFFERT"));
 		ticket.getLines().add(line(4, "TIMBRE", "1", "1.0", null, "1.0", null));
+		ticket.getLines().get(3).setTaxStamp(true); // the stamp under its ERP code (TAX_STAMP_ERP_ITEM_CODE set)
 		return ticket;
 	}
 

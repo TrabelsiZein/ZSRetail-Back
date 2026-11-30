@@ -508,6 +508,7 @@ public class TicketExportService implements ErpExportJob {
 			// Tax stamp item: export using ERP code from GeneralSetup so ERP recognizes the
 			// line
 			if ("TAX_STAMP".equals(line.getItem().getItemCode())) {
+				dto.setTaxStamp(true); // 3.6.0: the ticket-wide reduction's base leaves it out (parafendri)
 				String erpCode = generalSetupService.findValueByCode("TAX_STAMP_ERP_ITEM_CODE");
 				dto.setItemExternalId(erpCode != null && !erpCode.isEmpty() ? erpCode : "TAX_STAMP");
 			} else {

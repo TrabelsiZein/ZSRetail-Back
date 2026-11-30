@@ -17,6 +17,19 @@ public class ErpTicketLineDTO {
 	private BigDecimal totalAmountIncludingVat;
 	/** 3.1.1 (a ticket posted whole): the code of the promotion the line got, null without one. */
 	private String promotionCode;
+	/**
+	 * 3.6.0 (a ticket posted whole): true on the fiscal stamp's line (the local item TAX_STAMP, sent under its ERP code
+	 * when TAX_STAMP_ERP_ITEM_CODE is set), never reduced by a ticket-wide reduction; null on the other lines.
+	 */
+	private Boolean taxStamp;
+
+	public Boolean getTaxStamp() {
+		return taxStamp;
+	}
+
+	public void setTaxStamp(Boolean taxStamp) {
+		this.taxStamp = taxStamp;
+	}
 
 	public Integer getLineNumber() {
 		return lineNumber;

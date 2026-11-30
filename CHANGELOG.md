@@ -193,7 +193,14 @@ step 1's parts).
   synchronized with that number, one WARNING row naming it. `ticketAmount` the return's TTC; `originalTicketNo` the
   sale's number; `promotionNo` the original line's promotion (`ErpReturnLineDTO.promotionCode`); no
   `returnReasonCode` yet. The connector's write guard lets a POST to `salesReturnOrders` through. `EXPORT_RETURNS`
-  stays seeded disabled for ParaFendri. EMTOP's returns unchanged. Not tried live (the page is not installed in BC).
+  stays seeded disabled for ParaFendri. EMTOP's returns unchanged. No live POST yet (the page answers a GET on the test BC since 2026-11-30).
+- ParaFendri tickets and returns, the amounts (API v1.2 § 4.2; EMTOP unchanged): a ticket's `ticketAmount` is now its
+  TTC, stamp included (`totalAmount`; the HT `subtotal` before); the ticket-wide reduction (discount % or amount, cart
+  promotion, loyalty points) goes as `invoiceDiscountPercent` = (discount + points) ÷ the goods' TTC without the stamp
+  × 100, `discountPercent` the same %, `invoiceDiscountAmount` no longer sent (was 0), so BC's `amountIncludingVAT` is
+  our total. A return: `invoiceDiscountPercent` = `discountPercent` = (1 − refund ÷ returned lines' TTC) × 100. The
+  stamp's line is flagged (`ErpTicketLineDTO.taxStamp`); without `TAX_STAMP_ERP_ITEM_CODE` one warning per run, the
+  ticket still sent. BC must have "Allow Invoice Disc." off on the stamp's item.
 
 ### Fixes
 - Return export: `ErpReturnDTO.originalSalesNumber` is filled whatever the original sale's customer (it was left

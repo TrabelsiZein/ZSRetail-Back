@@ -452,15 +452,20 @@ public class ParafendriMapper {
 	 */
 	public static final String LOCAL_TAX_STAMP = "TAX_STAMP";
 	public static final String NO_TAX_STAMP_ITEM = "no tax stamp line sent: the General Setup TAX_STAMP_ERP_ITEM_CODE is"
-			+ " empty (set it to the stamp's item in BC)";
+			+ " empty (set it to the stamp's item in BC); the ticket is sent, BC's amountIncludingVAT will be below"
+			+ " ticketAmount by the stamp";
 
 	/**
 	 * Step 6: one ticket to the body of POST salesOrders, its lines inside (all to confirm with Sayf, ParaFendri's BC
 	 * contact). The header: ticketNo the ticket number; customerNo the point de vente's customer (customerNo of its
-	 * stockPoints rows); locationCode DEFAULT_LOCATION; orderDate and postingDate the ticket's date; ticketAmount the total
-	 * excluding VAT after the ticket-wide reduction (SalesHeader.subtotal); amountIncludingVAT never sent, header or line
-	 * (Business Central computes it: read-only, its own in the answer); discountPercent the ticket-wide reduction (discount and loyalty points) as a % of the lines' TTC, the %
-	 * EMTOP sends as Discount_Percent, 0 without one; invoiceDiscountAmount and invoiceDiscountPercent 0; fenceNo the
+	 * stockPoints rows); locationCode DEFAULT_LOCATION; orderDate and postingDate the ticket's date; ticketAmount the
+	 * ticket's total TTC, stamp included (SalesHeader.totalAmount, 3.6.0: the HT before, API v1.2 § 4.2 asks the TTC);
+	 * amountIncludingVAT never sent, header or line (Business Central computes it: read-only, its own in the answer).
+	 * 3.6.0, the ticket-wide reduction (discount, cart promotion, loyalty points: ErpTicketDTO.ticketDiscountAmount, TTC)
+	 * goes as invoiceDiscountPercent, its % of the goods' TTC (the lines' TTC without the stamp's, which it never
+	 * reduces; {@link #reductionPercent}), so that Business Central's amountIncludingVAT is our total: the reduction is
+	 * spread over every VAT rate in proportion to the lines' TTC, so the same % holds on the HT; discountPercent the same
+	 * % (information); invoiceDiscountAmount never sent (it would win over the %); 0 without a reduction. fenceNo the
 	 * cashier session number, as EMTOP's Fence_No. Each line: lineNo 10000 × its position among the lines sent; itemNo the
 	 * item's ERP code (the tax stamp's TAX_STAMP_ERP_ITEM_CODE, as for EMTOP; without it no stamp line, warned once:
 	 * {@link #NO_TAX_STAMP_ITEM}); quantity (decimals kept); unitPrice before VAT as stored, never rounded;
@@ -476,11 +481,17 @@ public class ParafendriMapper {
 		String date = ticket.getSaleDate() == null ? null : ticket.getSaleDate().toLocalDate().toString();
 		order.setOrderDate(date);
 		order.setPostingDate(date);
-		order.setTicketAmount(orZero(ticket.getTotalAmountExcludingVat()));
-		order.setDiscountPercent(percent(ticket.getDiscountPercentage() == null ? null
-				: BigDecimal.valueOf(ticket.getDiscountPercentage())));
-		order.setInvoiceDiscountAmount(BigDecimal.ZERO);
-		order.setInvoiceDiscountPercent(BigDecimal.ZERO);
+		order.setTicketAmount(orZero(ticket.getTotalAmount()));
+		BigDecimal goods = BigDecimal.ZERO;
+		for (ErpTicketLineDTO line : ticket.getLines()) {
+			if (!isTaxStamp(line)) {
+				goods = goods.add(orZero(line.getTotalAmountIncludingVat()));
+			}
+		}
+		BigDecimal reduction = reductionPercent(ticket.getTicketDiscountAmount(), goods);
+		order.setInvoiceDiscountPercent(reduction);
+		order.setDiscountPercent(reduction);
+		order.setInvoiceDiscountAmount(null);
 		order.setFenceNo(blankToNull(ticket.getCashierSessionId()));
 		int position = 0;
 		for (ErpTicketLineDTO line : ticket.getLines()) {
@@ -509,8 +520,10 @@ public class ParafendriMapper {
 	 * as given (the connector's: the store's code, "-", the return number); originalTicketNo the number of the sale it returns (the ticketNo that sale was posted with);
 	 * customerNo the point de vente's customer and locationCode DEFAULT_LOCATION, as for a ticket; orderDate and
 	 * postingDate the return's date; fenceNo the cashier session of the return; ticketAmount the return's total TTC (the
-	 * amount refunded: the lines' TTC after the sale's ticket-wide reduction), as stored; discountPercent the return's
-	 * reduction % (the sale's, or the share of loyalty points); invoiceDiscountAmount and invoiceDiscountPercent 0. Each
+	 * amount refunded: the lines' TTC after the sale's ticket-wide reduction), as stored; 3.6.0: invoiceDiscountPercent
+	 * and discountPercent the reduction it carries, (1 − ticketAmount / the returned lines' TTC) × 100 (derived from the
+	 * amounts: ReturnHeader.discountPercentage is null after a sale reduced by an amount only), so that Business
+	 * Central's amountIncludingVAT is the amount refunded; invoiceDiscountAmount never sent. Each
 	 * line: lineNo 10000 × its position; itemNo the item's ERP code; quantity (decimals kept); unitPrice before VAT as
 	 * stored; lineDiscountPercent the original sales line's; promotionNo its promotion's code, else "" (as a ticket's).
 	 * returnReasonCode not sent. A missing amount or percentage is 0.
@@ -525,11 +538,16 @@ public class ParafendriMapper {
 		String date = ret.getReturnDate() == null ? null : ret.getReturnDate().toLocalDate().toString();
 		order.setOrderDate(date);
 		order.setPostingDate(date);
-		order.setTicketAmount(orZero(ret.getTotalReturnAmount()));
-		order.setDiscountPercent(percent(ret.getDiscountPercentage() == null ? null
-				: BigDecimal.valueOf(ret.getDiscountPercentage())));
-		order.setInvoiceDiscountAmount(BigDecimal.ZERO);
-		order.setInvoiceDiscountPercent(BigDecimal.ZERO);
+		BigDecimal refunded = orZero(ret.getTotalReturnAmount());
+		order.setTicketAmount(refunded);
+		BigDecimal lines = BigDecimal.ZERO;
+		for (ErpReturnLineDTO line : ret.getLines()) {
+			lines = lines.add(orZero(line.getLineTotalIncludingVat()));
+		}
+		BigDecimal reduction = reductionPercent(lines.subtract(refunded), lines);
+		order.setInvoiceDiscountPercent(reduction);
+		order.setDiscountPercent(reduction);
+		order.setInvoiceDiscountAmount(null);
 		order.setFenceNo(blankToNull(ret.getCashierSessionId()));
 		int position = 0;
 		for (ErpReturnLineDTO line : ret.getLines()) {
@@ -545,6 +563,25 @@ public class ParafendriMapper {
 		}
 		return order;
 	}
+
+	/** 3.6.0: the fiscal stamp's line, flagged by the export or still under the local item's code. */
+	static boolean isTaxStamp(ErpTicketLineDTO line) {
+		return Boolean.TRUE.equals(line.getTaxStamp()) || LOCAL_TAX_STAMP.equals(trimmed(line.getItemExternalId()));
+	}
+
+	/**
+	 * 3.6.0: a reduction as a % of its base, reduction ÷ base × 100 at {@link #PERCENT_DECIMALS} decimals, at most 100;
+	 * 0 when there is no reduction (none, zero or negative) or no base.
+	 */
+	static BigDecimal reductionPercent(BigDecimal reduction, BigDecimal base) {
+		if (reduction == null || base == null || reduction.signum() <= 0 || base.signum() <= 0) {
+			return BigDecimal.ZERO;
+		}
+		BigDecimal pct = reduction.multiply(HUNDRED).divide(base, 10, RoundingMode.HALF_UP);
+		return percent(pct.compareTo(HUNDRED) > 0 ? HUNDRED : pct);
+	}
+
+	private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
 	private static BigDecimal orZero(BigDecimal value) {
 		return value == null ? BigDecimal.ZERO : value;
