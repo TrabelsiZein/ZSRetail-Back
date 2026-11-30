@@ -419,10 +419,9 @@ public class ParafendriConnector implements ErpConnector {
 	 * ticket's ERP number). Looked up first, shipAndInvoice?$filter=orderNo eq 'X' (its key), so never made twice: a row
 	 * with its invoice number answers, nothing posted. Else one POST { orderNo }: Business Central ships and invoices the
 	 * order and answers the invoice number and the PDF in base64 (decoded here). 3.6.0, step 3 part 4a: the fiscal
-	 * registration and the name travel on the sales order (vatRegistrationNo, billToName, posted with the ticket); before
-	 * the POST the order is read and must carry them ({@link #orderWithoutInvoiceFields}): else nothing is posted, the
-	 * invoice refused (BC's order cannot be changed). A failed lookup posts nothing. The communications log gets the
-	 * answer without the PDF.
+	 * registration and the name travel on the sales order (vatRegistrationNo, billToName, posted with the ticket); part
+	 * 4b: before the POST the order is read and, without them, changed first ({@link #ensureOrderInvoiceFields}). A
+	 * failed lookup posts nothing. The communications log gets the answer without the PDF.
 	 */
 	@Override
 	public ErpInvoiceResult requestInvoice(String externalReference, String fiscalRegistration,
@@ -442,9 +441,9 @@ public class ParafendriConnector implements ErpConnector {
 						+ " is already invoiced in Business Central as " + known.getInvoiceNo().trim()
 						+ ": not asked again");
 			}
-			String refusal = orderWithoutInvoiceFields(orderNo, fiscalRegistration, invoiceCustomerName);
-			if (refusal != null) {
-				return ErpInvoiceResult.of(ErpOperationResult.failure(refusal, request, null, address)
+			InvoiceFields fields = ensureOrderInvoiceFields(orderNo, fiscalRegistration, invoiceCustomerName);
+			if (fields.refusal != null) {
+				return ErpInvoiceResult.of(ErpOperationResult.failure(fields.refusal, request, null, address)
 						.withFailure(ErpFailure.REFUSED));
 			}
 			ParafendriShipAndInvoiceRow made = client.postShipAndInvoice(orderNo);
@@ -454,42 +453,85 @@ public class ParafendriConnector implements ErpConnector {
 						made == null ? null : withoutPdf(made), address));
 			}
 			return invoiced(made, request, address, "parafendri: sales order " + orderNo + " shipped and invoiced as "
-					+ made.getInvoiceNo().trim());
+					+ made.getInvoiceNo().trim() + (fields.modified
+							? " (its invoice name and matricule set on the order first: " + fields.modifiedTo + ")"
+							: ""));
 		} catch (ParafendriReadException e) {
 			return ErpInvoiceResult.of(ErpOperationResult.failure(e.getMessage(), request, null, address)
 					.withFailure(e.getFailure()));
 		}
 	}
 
-	/**
-	 * 3.6.0, step 3 part 4a, THE place of the rule "an invoice only from an order posted with its invoice fields" (to
-	 * replace once BC lets an order be changed): null when the sales order carries the fiscal registration
-	 * (vatRegistrationNo) and, when one is asked, the name (billToName), both compared trimmed, case ignored; else why
-	 * the invoice is refused. Nothing asked (no fiscal registration, no name): null. The order read by its number
-	 * (salesOrders?$filter=number eq 'X'); not found: refused too.
-	 */
-	String orderWithoutInvoiceFields(String orderNo, String fiscalRegistration, String invoiceCustomerName) {
-		if (!notBlank(fiscalRegistration) && !notBlank(invoiceCustomerName)) {
-			return null;
-		}
-		ParafendriSalesOrderRow order = client.readSalesOrdersByNumber(orderNo).stream()
-				.filter(row -> notBlank(row.getNumber())).findFirst().orElse(null);
-		if (order == null) {
-			return "parafendri: not invoiced: sales order " + orderNo + " was not found in Business Central";
-		}
-		boolean fiscalOk = !notBlank(fiscalRegistration) || same(order.getVatRegistrationNo(), fiscalRegistration);
-		boolean nameOk = !notBlank(invoiceCustomerName) || same(order.getBillToName(), invoiceCustomerName);
-		if (fiscalOk && nameOk) {
-			return null;
-		}
-		return ORDER_WITHOUT_INVOICE_FIELDS + " (sales order " + orderNo + ": fiscal registration "
-				+ (notBlank(order.getVatRegistrationNo()) ? order.getVatRegistrationNo().trim() : "none") + ", name "
-				+ (notBlank(order.getBillToName()) ? order.getBillToName().trim() : "none") + ")";
+	/** 3.6.0, step 3 part 4b: what became of the order's invoice fields before shipAndInvoice. */
+	static final class InvoiceFields {
+		/** Why the invoice is refused (no shipAndInvoice); null: go on. */
+		String refusal;
+		/** True when the order was changed here first. */
+		boolean modified;
+		String modifiedTo;
 	}
 
-	/** 3.6.0: the refusal of an invoice whose order is in BC without its invoice fields. */
-	public static final String ORDER_WITHOUT_INVOICE_FIELDS = "this ticket is already in the ERP: the invoice name and"
-			+ " matricule cannot be sent yet";
+	/**
+	 * 3.6.0, step 3 part 4b, THE place of the rule on the order's invoice fields (salesOrders is Updatable since
+	 * 2026-11-30): the order read by its number (salesOrders?$filter=number eq 'X'); carrying the fiscal registration
+	 * (vatRegistrationNo) and, when one is asked, the name (billToName), compared trimmed, case ignored: go on. Else they
+	 * are set (PATCH salesOrders(id), If-Match its etag) and the order read again to confirm: kept, go on; not kept,
+	 * refused. Nothing asked: go on, nothing read. The order not found: refused. A refused PATCH throws REFUSED with BC's
+	 * text; no connection, no answer, or 412 (changed meanwhile) throws NOT_REACHABLE (QUEUED: the job does it again,
+	 * the change is safe to repeat).
+	 */
+	InvoiceFields ensureOrderInvoiceFields(String orderNo, String fiscalRegistration, String invoiceCustomerName) {
+		InvoiceFields fields = new InvoiceFields();
+		if (!notBlank(fiscalRegistration) && !notBlank(invoiceCustomerName)) {
+			return fields;
+		}
+		ParafendriSalesOrderRow order = readOrder(orderNo);
+		if (order == null) {
+			fields.refusal = "parafendri: not invoiced: sales order " + orderNo + " was not found in Business Central";
+			return fields;
+		}
+		if (carries(order, fiscalRegistration, invoiceCustomerName)) {
+			return fields;
+		}
+		if (!notBlank(order.getId())) {
+			fields.refusal = "parafendri: not invoiced: sales order " + orderNo + " has no id in Business Central's answer"
+					+ " (its invoice name and matricule cannot be set)";
+			return fields;
+		}
+		String before = invoiceFieldsOf(order);
+		client.patchSalesOrderInvoiceFields(order.getId(), order.getEtag(), trimmedOrNull(invoiceCustomerName),
+				trimmedOrNull(fiscalRegistration));
+		ParafendriSalesOrderRow after = readOrder(orderNo);
+		if (after == null || !carries(after, fiscalRegistration, invoiceCustomerName)) {
+			fields.refusal = "parafendri: not invoiced: Business Central did not keep the invoice name and matricule on"
+					+ " sales order " + orderNo + " (now " + (after == null ? "not found" : invoiceFieldsOf(after)) + ")";
+			return fields;
+		}
+		fields.modified = true;
+		fields.modifiedTo = invoiceFieldsOf(after) + ", before " + before;
+		log.info("ERP connector parafendri: sales order {}: invoice name and matricule set ({})", orderNo,
+				fields.modifiedTo);
+		return fields;
+	}
+
+	private ParafendriSalesOrderRow readOrder(String orderNo) {
+		return client.readSalesOrdersByNumber(orderNo).stream().filter(row -> notBlank(row.getNumber())).findFirst()
+				.orElse(null);
+	}
+
+	private static boolean carries(ParafendriSalesOrderRow order, String fiscalRegistration, String invoiceCustomerName) {
+		return (!notBlank(fiscalRegistration) || same(order.getVatRegistrationNo(), fiscalRegistration))
+				&& (!notBlank(invoiceCustomerName) || same(order.getBillToName(), invoiceCustomerName));
+	}
+
+	private static String invoiceFieldsOf(ParafendriSalesOrderRow order) {
+		return "matricule " + (notBlank(order.getVatRegistrationNo()) ? order.getVatRegistrationNo().trim() : "none")
+				+ ", name " + (notBlank(order.getBillToName()) ? order.getBillToName().trim() : "none");
+	}
+
+	private static String trimmedOrNull(String value) {
+		return notBlank(value) ? value.trim() : null;
+	}
 
 	private static boolean same(String a, String b) {
 		return notBlank(a) && notBlank(b) && a.trim().equalsIgnoreCase(b.trim());

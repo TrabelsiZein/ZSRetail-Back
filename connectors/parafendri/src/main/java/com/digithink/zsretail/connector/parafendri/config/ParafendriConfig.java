@@ -84,10 +84,11 @@ public class ParafendriConfig {
 		@Override
 		public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
 				throws IOException {
-			if (request.getMethod() != HttpMethod.GET && !postAllowed(request)) {
+			if (request.getMethod() != HttpMethod.GET && !postAllowed(request) && !patchAllowed(request)) {
 				throw new IllegalStateException("The parafendri connector only reads from the ERP (GET), apart from"
 						+ " posting the tickets to " + SALES_ORDERS + ", their invoices to " + SHIP_AND_INVOICE
-						+ ", the returns to " + SALES_RETURN_ORDERS + " and the closings to " + POS_CLOSINGS + ": "
+						+ ", the returns to " + SALES_RETURN_ORDERS + " and the closings to " + POS_CLOSINGS
+						+ ", and the invoice fields of one sales order (PATCH " + SALES_ORDERS + "(id)): "
 						+ request.getMethod() + " " + request.getURI() + " refused, nothing was sent.");
 			}
 			return execution.execute(request, body);
@@ -103,7 +104,21 @@ public class ParafendriConfig {
 					&& (path.endsWith("/" + SALES_ORDERS) || path.endsWith("/" + SHIP_AND_INVOICE)
 							|| path.endsWith("/" + SALES_RETURN_ORDERS) || path.endsWith("/" + POS_CLOSINGS));
 		}
+
+		/**
+		 * 3.6.0, step 3 part 4b: a PATCH of one sales order by its id (the address ends with /salesOrders(<guid>), no
+		 * query): its invoice name and fiscal registration (ParafendriRestClient.patchSalesOrderInvoiceFields).
+		 */
+		static boolean patchAllowed(HttpRequest request) {
+			String path = request.getURI().getPath();
+			return request.getMethod() == HttpMethod.PATCH && request.getURI().getQuery() == null && path != null
+					&& ONE_SALES_ORDER.matcher(path).find();
+		}
 	}
+
+	/** 3.6.0: the address of one sales order, .../salesOrders(<guid>) at its end. */
+	static final java.util.regex.Pattern ONE_SALES_ORDER = java.util.regex.Pattern
+			.compile("/" + "salesOrders" + "\\([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\)$");
 
 	/** Step 6: the sales orders page, the tickets posted with their lines (one of the connector's two writes). */
 	public static final String SALES_ORDERS = "salesOrders";

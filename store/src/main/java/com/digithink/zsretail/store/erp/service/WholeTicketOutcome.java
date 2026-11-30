@@ -11,9 +11,7 @@ package com.digithink.zsretail.store.erp.service;
 public final class WholeTicketOutcome {
 
 	public enum Kind {
-		SYNCHRONIZED, INVOICED, ALREADY_INVOICED, QUEUED, UNCERTAIN, REFUSED, BUSY, INVALID, NOT_FOUND,
-		/** 3.6.0, step 3 part 4a: the ticket's order is in the ERP without this invoice's name and matricule. */
-		ALREADY_IN_ERP
+		SYNCHRONIZED, INVOICED, ALREADY_INVOICED, QUEUED, UNCERTAIN, REFUSED, BUSY, INVALID, NOT_FOUND
 	}
 
 	private final Kind kind;

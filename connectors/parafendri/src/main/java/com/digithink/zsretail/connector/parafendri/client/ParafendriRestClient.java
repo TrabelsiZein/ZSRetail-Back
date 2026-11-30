@@ -46,6 +46,7 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockPointRow;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriMapper;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
 import com.digithink.zsretail.erp.api.ErpQuickCalls;
+import com.digithink.zsretail.erp.api.dto.ErpFailure;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -331,6 +332,44 @@ public class ParafendriRestClient {
 		URI uri = UriComponentsBuilder.fromHttpUrl(salesOrdersAddress())
 				.queryParam("$filter", "number eq '" + quoted(number) + "'").build().encode().toUri();
 		return readAll(ParafendriConfig.SALES_ORDERS, uri, SALES_ORDER_ROWS);
+	}
+
+	/**
+	 * 3.6.0, step 3 part 4b: the invoice fields of one sales order changed, PATCH salesOrders(<id>) {vatRegistrationNo[,
+	 * billToName]} with If-Match: its etag (read just before; none: "*"). Safe to repeat. A refusal throws
+	 * {@link ParafendriReadException} REFUSED with Business Central's text; 412 (the order changed meanwhile), no
+	 * answer or no connection: NOT_REACHABLE (nothing to fear in sending it again: the next run reads it again).
+	 */
+	public void patchSalesOrderInvoiceFields(String id, String etag, String billToName, String vatRegistrationNo) {
+		String page = ParafendriConfig.SALES_ORDERS;
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
+		headers.set(HttpHeaders.IF_MATCH, etag == null || etag.trim().isEmpty() ? "*" : etag.trim());
+		Map<String, String> body = new java.util.LinkedHashMap<>();
+		if (vatRegistrationNo != null && !vatRegistrationNo.trim().isEmpty()) {
+			body.put("vatRegistrationNo", vatRegistrationNo.trim());
+		}
+		if (billToName != null && !billToName.trim().isEmpty()) {
+			body.put("billToName", billToName.trim());
+		}
+		URI uri = URI.create(salesOrdersAddress() + "(" + id.trim() + ")");
+		try {
+			template().exchange(uri, HttpMethod.PATCH, new HttpEntity<>(body, headers), String.class);
+		} catch (HttpStatusCodeException e) {
+			ParafendriReadException failed = new ParafendriReadException(page, e.getRawStatusCode(),
+					"parafendri: changing the invoice name and matricule of sales order " + id + " failed: HTTP "
+							+ e.getRawStatusCode() + " " + e.getStatusText() + ": "
+							+ errorText(e.getResponseBodyAsString(java.nio.charset.StandardCharsets.UTF_8)), e);
+			throw e.getRawStatusCode() == 412 ? failed.withFailure(ErpFailure.NOT_REACHABLE) : failed;
+		} catch (ResourceAccessException e) {
+			throw new ParafendriReadException(page, null, "parafendri: changing the invoice name and matricule of sales"
+					+ " order " + id + " failed: no answer or timeout (" + e.getMessage() + "); asked again next run", e)
+					.withFailure(ErpFailure.NOT_REACHABLE);
+		} catch (RestClientException e) {
+			throw new ParafendriReadException(page, null, "parafendri: changing the invoice name and matricule of sales"
+					+ " order " + id + " failed: " + e.getMessage(), e);
+		}
 	}
 
 	/**

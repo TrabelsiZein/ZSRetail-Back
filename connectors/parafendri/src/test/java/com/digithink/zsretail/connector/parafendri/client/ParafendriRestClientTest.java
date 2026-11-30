@@ -188,7 +188,18 @@ class ParafendriRestClientTest {
 				() -> guarded.postForObject(COMPANIES, "{}", String.class));
 		assertEquals("The parafendri connector only reads from the ERP (GET), apart from posting the tickets to"
 				+ " salesOrders, their invoices to shipAndInvoice, the returns to salesReturnOrders and the closings to"
-				+ " posClosings: POST " + COMPANIES + " refused, nothing was sent.", refused.getMessage());
+				+ " posClosings, and the invoice fields of one sales order (PATCH salesOrders(id)): POST " + COMPANIES
+				+ " refused, nothing was sent.", refused.getMessage());
+		// 3.6.0, step 3 part 4b: a PATCH only on one sales order by its GUID, no query
+		String salesOrdersPage = COMPANIES + "(" + COMPANY_ID + ")/salesOrders";
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(salesOrdersPage, "{}", String.class),
+				"a PATCH of the page");
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(salesOrdersPage + "(CV-000001)", "{}",
+				String.class), "not a GUID");
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(salesOrdersPage
+				+ "(c0ffee00-0001-f111-9a06-00155d66bd01)?$expand=salesOrderLines", "{}", String.class), "a query");
+		assertThrows(IllegalStateException.class, () -> guarded.postForObject(salesOrdersPage
+				+ "(c0ffee00-0001-f111-9a06-00155d66bd01)", "{}", String.class), "a POST to one order");
 		String posClosings = COMPANIES + "(" + COMPANY_ID + ")/posClosings";
 		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(posClosings, "{}", String.class),
 				"a PATCH, even to posClosings");
@@ -221,10 +232,14 @@ class ParafendriRestClientTest {
 				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 		posts.expect(requestTo(posClosings)).andExpect(method(HttpMethod.POST))
 				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+		String oneOrder = salesOrders + "(c0ffee00-0001-f111-9a06-00155d66bd01)";
+		posts.expect(requestTo(oneOrder)).andExpect(method(HttpMethod.PATCH))
+				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 		guarded.postForObject(salesOrders, "{}", String.class);
 		guarded.postForObject(shipAndInvoice, "{}", String.class);
 		guarded.postForObject(salesReturnOrders, "{}", String.class);
 		guarded.postForObject(posClosings, "{}", String.class);
+		guarded.patchForObject(oneOrder, "{}", String.class);
 		posts.verify();
 	}
 

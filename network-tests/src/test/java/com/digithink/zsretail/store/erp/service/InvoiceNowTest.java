@@ -234,36 +234,30 @@ class InvoiceNowTest {
 	}
 
 	@Test
-	@DisplayName("Step 3 part 4a: the order already in the ERP without these fields: 409 ALREADY_IN_ERP, nothing saved, nothing sent")
-	void alreadyInErp() {
-		// Posted before any invoice was asked: the order has no matricule
+	@DisplayName("Step 3 part 4b: the order already in the ERP: prepared, the invoice asked with these fields (the connector updates the order); not reachable: QUEUED")
+	void orderAlreadyInErp() {
+		// Posted before any invoice was asked: the connector sets the fields on the order, then invoices
 		ticket.setErpNo("CV-000001");
 		ticket.setSynchronizationStatus(SynchronizationStatus.TOTALLY_SYNCHED);
+		when(manager.requestInvoice("CV-000001", "1234567A/M/000", "Société Test")).thenReturn(invoice("FV-000001"));
 		InvoiceNowService.Answer answer = service("parafendri").invoiceNow(7L, "1234567A/M/000", "Société Test");
-		assertEquals(HttpStatus.CONFLICT, answer.getStatus());
-		assertEquals("ALREADY_IN_ERP", answer.getBody().get("outcome"));
-		assertEquals("this ticket is already in the ERP: the invoice name and matricule cannot be sent yet",
-				answer.getBody().get("message"));
-		assertFalse(Boolean.TRUE.equals(ticket.getInvoiced()), "no local preparation");
-		assertNull(ticket.getFiscalRegistration());
-		assertEquals(SynchronizationStatus.TOTALLY_SYNCHED, ticket.getSynchronizationStatus());
-		verifyNoInteractions(manager);
-		verify(headers, never()).save(any());
+		assertEquals(HttpStatus.OK, answer.getStatus());
+		assertEquals("INVOICED", answer.getBody().get("outcome"));
+		assertTrue(ticket.getInvoiced());
+		assertEquals("1234567A/M/000", ticket.getFiscalRegistration());
+		verify(manager, never()).pushTicket(any());
 
-		// Posted with OLD (prepared first), the invoice failed: OTHER matricule refused; the same one sent again
-		ticket.setInvoiced(true);
-		ticket.setFiscalRegistration("OLD/M/000");
-		ticket.setInvoiceCustomerName("Ancien nom");
-		ticket.setSynchronizationStatus(SynchronizationStatus.PARTIALLY_SYNCHED);
-		assertEquals("ALREADY_IN_ERP", service("parafendri").invoiceNow(7L, "NEW/M/000", "Ancien nom").getBody()
-				.get("outcome"));
-		assertEquals("ALREADY_IN_ERP", service("parafendri").invoiceNow(7L, "OLD/M/000", "Autre nom").getBody()
-				.get("outcome"));
-		assertEquals("OLD/M/000", ticket.getFiscalRegistration(), "unchanged");
-		verifyNoInteractions(manager);
-		when(manager.requestInvoice(anyString(), any(), any())).thenReturn(invoice("FV-000001"));
-		assertEquals("INVOICED", service("parafendri").invoiceNow(7L, " old/m/000 ", "ancien nom").getBody().get("outcome"),
-				"the same matricule and name (case and spaces aside): sent");
+		// Another ticket in the ERP, the modification not reachable: QUEUED, prepared (the job does it again)
+		ticket.setInvoiceNumber(null);
+		ticket.setInvoiced(false);
+		ticket.setSynchronizationStatus(SynchronizationStatus.TOTALLY_SYNCHED);
+		when(manager.requestInvoice("CV-000001", "NEW/M/000", null)).thenReturn(ErpInvoiceResult.of(ErpOperationResult
+				.failure("parafendri: changing the invoice name and matricule of sales order ... no answer")
+				.withFailure(ErpFailure.NOT_REACHABLE)));
+		InvoiceNowService.Answer queued = service("parafendri").invoiceNow(7L, "NEW/M/000", null);
+		assertEquals("QUEUED", queued.getBody().get("outcome"));
+		assertEquals("NEW/M/000", ticket.getFiscalRegistration(), "prepared with the new matricule");
+		assertEquals(SynchronizationStatus.PARTIALLY_SYNCHED, ticket.getSynchronizationStatus());
 	}
 
 	@Test
@@ -363,7 +357,7 @@ class InvoiceNowTest {
 			assertEquals("CV-000001", ticket.getErpNo());
 
 			// The click is sending it (the invoice asked): the job leaves it, no error, no second call. The ticket was
-			// prepared with this matricule before its post (step 3 part 4a: else the click answers ALREADY_IN_ERP)
+			// prepared with this matricule (its order already in the ERP: the connector would set the fields first)
 			ticket.setInvoiced(true);
 			ticket.setFiscalRegistration("1234567A/M/000");
 			CountDownLatch inside2 = new CountDownLatch(1);

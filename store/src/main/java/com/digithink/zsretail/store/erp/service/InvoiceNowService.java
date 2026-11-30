@@ -94,7 +94,6 @@ public class InvoiceNowService {
 	static HttpStatus statusOf(WholeTicketOutcome.Kind kind) {
 		switch (kind) {
 		case BUSY:
-		case ALREADY_IN_ERP: // 3.6.0, step 3 part 4a: nothing saved, nothing sent
 			return HttpStatus.CONFLICT;
 		case NOT_FOUND:
 			return HttpStatus.NOT_FOUND;

@@ -231,6 +231,11 @@ step 1's parts).
   and matricule cannot be sent yet", by the job and by invoice now); invoice now answers 409 `ALREADY_IN_ERP` and saves
   nothing for a ticket already in the ERP without them, 400 for a matricule over 20. The "shipAndInvoice has no fiscal
   fields" warning is gone.
+- ParaFendri order changed before its invoice (step 3 part 4b; `salesOrders` now Updatable): an order in BC without the
+  invoice name / matricule asked is changed first (PATCH `salesOrders(<id>)` with If-Match its etag), read again, then
+  invoiced; already carrying them: invoiced at once. BC refusing the change: REFUSED with its text, no invoice; no
+  connection, no answer or 412: QUEUED (the job does it again). Job and invoice now alike (lock and short timeouts as
+  before). Part 4a's 409 `ALREADY_IN_ERP` and its local check removed. The write guard allows that one PATCH.
 
 ### Fixes (ParaFendri, 3.6.0 branch `feature/parafendri-returns`)
 - Invoice now / the job: when BC made the invoice but its PDF could not be written here, the invoice number is kept and

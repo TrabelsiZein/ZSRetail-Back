@@ -839,13 +839,18 @@ dependency on another connector:
     for an invoice (`ErpTicketDTO.posInvoice`) is posted with them (`ParafendriMapper.salesOrder`; a blank name left
     out); any other ticket without them. The matricule at most `ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX` (20,
     standard BC's VAT Registration No.; this BC's `$metadata` gives no MaxLength): longer, the ticket is not sent
-    (`REFUSED`). **An invoice only from an order posted with its fields** (one place,
-    `ParafendriConnector.orderWithoutInvoiceFields`, to replace when BC lets an order be changed): before the POST
-    `shipAndInvoice`, the order is read (`salesOrders?$filter=number eq 'X'`) and must carry the matricule and the name
-    asked (trimmed, case ignored); else nothing is posted and the invoice is refused, "this ticket is already in the
-    ERP: the invoice name and matricule cannot be sent yet (...)", the job counting it as an error at every run (an
-    order already invoiced is answered by the lookup first, never checked). Before 3.6.0 the invoice was made in the
-    point de vente customer's name and the run wrote a WARN "shipAndInvoice has no fiscal fields" (removed).
+    (`REFUSED`). **Part 4b, the order changed when needed** (`salesOrders` `Updatable` since 2026-11-30; one place,
+    `ParafendriConnector.ensureOrderInvoiceFields`): before the POST `shipAndInvoice`, the order is read
+    (`salesOrders?$filter=number eq 'X'`, filterable). It carries the matricule and the name asked (trimmed, case
+    ignored): straight to `shipAndInvoice`. Else **PATCH `salesOrders(<id>)`** `{vatRegistrationNo[, billToName]}` with
+    `If-Match` its `@odata.etag` (none: `*`), the order read again: kept, then `shipAndInvoice` (the message says
+    "set on the order first: ..., before ..."); not kept, or the order not found: `REFUSED`, no `shipAndInvoice`. BC
+    refusing the PATCH (e.g. the order already invoiced): `REFUSED` with its text. No connection, no answer, or 412
+    (the order changed meanwhile): `NOT_REACHABLE`, i.e. `QUEUED`, the job does it again (the change is safe to
+    repeat). The write guard lets a PATCH of `.../salesOrders(<guid>)` (no query) through. A ticket posted first then
+    prepared (also by the old `prepare-invoice`) is thus changed by the job instead of failing at every run. An order
+    already invoiced is answered by the `shipAndInvoice` lookup first, never changed. Before 3.6.0 the invoice was made
+    in the point de vente customer's name with a WARN "shipAndInvoice has no fiscal fields" (removed in part 4a).
   - The communications log: the request `{ orderNo }`, the answer without the PDF (`invoicePdfBase64`: its length), the
     message with the invoice number or Business Central's own error text.
   - Tests: `ParafendriInvoiceTest` (the samples `shipAndInvoice-request.json` / `shipAndInvoice-answer.json`, a 49-byte
@@ -898,12 +903,9 @@ dependency on another connector:
     PDF, or **another invoice number** than the ticket's: 502 (nothing written). JSON `{code, message}` on an error.
     The ticket is never changed; no lock (the file is written through a `.part` file). A read: not classed in
     `PosMachineSellingGuard` (it classes the writes only; its test refuses a read in its lists).
-  - **Order already in BC (step 3 part 4a)**: invoice now answers **409 `ALREADY_IN_ERP`** ("this ticket is already in
-    the ERP: the invoice name and matricule cannot be sent yet"), nothing saved, nothing sent, for a ticket with its
-    `erpNo` unless it was prepared with this very matricule and name (then its order carries them, e.g. a second click
-    after `QUEUED`): `TicketExportService.orderPostedWithoutTheseFields`. The connector's check above stays the
-    authority (the job, an order prepared by the old `prepare-invoice` after its post). The matricule over 20
-    characters: 400 on invoice now (the old `prepare-invoice` unchanged).
+  - **Order already in BC**: since part 4b invoice now prepares the ticket (a new matricule or name replaces the saved
+    one) and the connector changes the order before invoicing (above); part 4a's 409 `ALREADY_IN_ERP` and its local
+    check are gone. The matricule over 20 characters: 400 on invoice now (the old `prepare-invoice` unchanged).
   - **Still open**: `ticketNo` is not filterable in BC (checked 2026-11-30 on `salesOrders` and `salesReturnOrders`):
     after an `UNCERTAIN` post the job posts the ticket again and BC makes it `Double`, which `shipAndInvoice` refuses.
   - Tests: `InvoiceNowTest` (network-tests: invoiced with the quick mark, queued, uncertain on the post and on the

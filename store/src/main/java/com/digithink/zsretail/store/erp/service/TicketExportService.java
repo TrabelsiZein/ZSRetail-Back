@@ -354,10 +354,6 @@ public class TicketExportService implements ErpExportJob {
 			return new WholeTicketOutcome(WholeTicketOutcome.Kind.INVALID, ticket.getSalesNumber(), null, null,
 					"Ticket " + ticket.getSalesNumber() + " already has a local invoice", false);
 		}
-		if (orderPostedWithoutTheseFields(ticket, fiscalRegistration, invoiceCustomerName)) {
-			return new WholeTicketOutcome(WholeTicketOutcome.Kind.ALREADY_IN_ERP, ticket.getSalesNumber(),
-					ticket.getErpNo(), null, ALREADY_IN_ERP_MESSAGE, false);
-		}
 		ticket.setInvoiced(true);
 		ticket.setFiscalRegistration(fiscalRegistration.trim());
 		ticket.setInvoiceCustomerName(notBlank(invoiceCustomerName) ? invoiceCustomerName.trim() : null);
@@ -366,30 +362,6 @@ public class TicketExportService implements ErpExportJob {
 		}
 		salesHeaderRepository.save(ticket);
 		return null;
-	}
-
-	/** 3.6.0, step 3 part 4a: the answer of invoice now for a ticket whose order is in the ERP without these fields. */
-	static final String ALREADY_IN_ERP_MESSAGE = "this ticket is already in the ERP: the invoice name and matricule"
-			+ " cannot be sent yet";
-
-	/**
-	 * 3.6.0, step 3 part 4a (BC's sales order cannot be changed once posted; replace with the connector's rule once it
-	 * can): invoice now refuses a ticket already in the ERP unless it was prepared with this very matricule and name
-	 * (then its order carries them: posted after the preparation, e.g. a second click after QUEUED). The job needs no
-	 * such check here: the connector reads the order and refuses the invoice when it lacks them
-	 * (ParafendriConnector.orderWithoutInvoiceFields), so shipAndInvoice is never called for such an order.
-	 */
-	static boolean orderPostedWithoutTheseFields(SalesHeader ticket, String fiscalRegistration,
-			String invoiceCustomerName) {
-		if (!notBlank(ticket.getErpNo())) {
-			return false;
-		}
-		boolean prepared = Boolean.TRUE.equals(ticket.getInvoiced());
-		boolean sameFiscal = notBlank(fiscalRegistration) && notBlank(ticket.getFiscalRegistration())
-				&& fiscalRegistration.trim().equalsIgnoreCase(ticket.getFiscalRegistration().trim());
-		String asked = notBlank(invoiceCustomerName) ? invoiceCustomerName.trim() : "";
-		String saved = notBlank(ticket.getInvoiceCustomerName()) ? ticket.getInvoiceCustomerName().trim() : "";
-		return !(prepared && sameFiscal && asked.equalsIgnoreCase(saved));
 	}
 
 	/**
