@@ -266,6 +266,15 @@ step 1's parts).
 ### Fixes (ParaFendri, 3.6.0 branch `feature/parafendri-returns`)
 - Invoice now / the job: when BC made the invoice but its PDF could not be written here, the invoice number is kept and
   the answer is `INVOICED` (it was `QUEUED`, the invoice asked again at every run); the PDF is fetched again when opened.
+- "Already in the ERP with a different amount" (part 1, back end; `docs/modules/erp-sync.md`): a ticket, a return or a
+  closing found already in the ERP (never posted again, as before) is compared with ours by one rule of core
+  (`ErpAmountConflict`): the ERP's amount, given by the connector (`ErpOperationResult.alreadyInErp`: ParaFendri's
+  `amountIncludingVAT`, a closing's `receiptsAmount` and `receiptCount`), against our total (a closing: the sum and the
+  number of the payment lines sent). More than 10 millimes apart, or another count: the communications log row is a
+  WARNING with both amounts (was SUCCESS), written once; the document stays TOTALLY_SYNCHED with the ERP's amount in
+  `erp_conflict_amount`. A ticket in conflict is never invoiced: the job asks no invoice, "invoice now" answers
+  `ERP_CONFLICT` with `erpAmount` / `ourAmount`, prepare-invoice refuses it. `erpConflictAmount` in the tickets, returns
+  and sessions answers for the screens (part 2). EMTOP and ZEN, and a matching amount: as before.
 
 ### Fixes
 - Return export: `ErpReturnDTO.originalSalesNumber` is filled whatever the original sale's customer (it was left
@@ -334,6 +343,8 @@ step 1's parts).
 - ERP communications log: `erp_communication.http_method` (`varchar(16)`) and `http_status` (`int`), nullable, in
   Hibernate's form; `url` widened from `varchar(512)` to `varchar(2048)` (Hibernate never widens it). Each guarded; run
   again on a database already at 3.6.0.
+- "Already in the ERP with a different amount": `erp_conflict_amount` (`float`, nullable, no default, no backfill) on
+  `sales_header`, `return_header` and `cashier_session`, in Hibernate's form (`ErpConflictColumnsTest`); each guarded.
 
 ## 3.5.0 — released 2026-11-27 (branch `release/3.5.0`, tag `v3.5.0`, opened from `release/3.4.0` on 2026-11-26)
 

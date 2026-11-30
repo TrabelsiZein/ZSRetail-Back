@@ -756,6 +756,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 				ticketMap.put("paymentsCount", payments.size());
 				ticketMap.put("synchronizationStatus", ticket.getSynchronizationStatus());
 				ticketMap.put("erpNo", ticket.getErpNo());
+				ticketMap.put("erpConflictAmount", ticket.getErpConflictAmount()); // 3.6.0: the ERP's total when its ticket is not ours
 				ticketMap.put("invoiced", ticket.getInvoiced());
 				ticketMap.put("fiscalRegistration", ticket.getFiscalRegistration());
 
@@ -930,6 +931,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			ticketMap.put("customer", ticket.getCustomer());
 			ticketMap.put("synchronizationStatus", ticket.getSynchronizationStatus());
 			ticketMap.put("erpNo", ticket.getErpNo());
+			ticketMap.put("erpConflictAmount", ticket.getErpConflictAmount()); // 3.6.0: the ERP's total when its ticket is not ours
 			ticketMap.put("invoiced", ticket.getInvoiced());
 			ticketMap.put("fiscalRegistration", ticket.getFiscalRegistration());
 			// 3.6.0, ParaFendri step 3: the invoice the ticket window shows (an ERP invoice: a number, no local invoice)

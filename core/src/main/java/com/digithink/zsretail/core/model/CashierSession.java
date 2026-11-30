@@ -74,6 +74,14 @@ public class CashierSession extends _BaseEntity {
 	private String erpNo; // External reference from ERP (e.g., document number)
 
 	/**
+	 * 3.6.0: the ERP already held a closing under this session number with other receipts or another number of payment
+	 * lines (ErpAmountConflict): the ERP's receipts; null otherwise. The session stays TOTALLY_SYNCHED (never posted
+	 * again).
+	 */
+	@Column(name = "erp_conflict_amount")
+	private Double erpConflictAmount;
+
+	/**
 	 * 3.1.0 (test log I-07): the expected cash (realCash) is stored to the millime, half up ({@link
 	 * Quantities#roundAmount}), as the tickets and returns it adds up.
 	 */

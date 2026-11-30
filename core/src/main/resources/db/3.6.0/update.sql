@@ -149,6 +149,18 @@ IF OBJECT_ID(N'erp_communication', N'U') IS NOT NULL AND COL_LENGTH(N'erp_commun
 	alter table erp_communication alter column url varchar(2048);
 GO
 
+-- "Already in the ERP with a different amount" (docs/modules/erp-sync.md): the amount the ERP holds for a ticket, a
+-- return or a session closing it already had under the same number, when it is not ours (ErpAmountConflict); null
+-- otherwise. Nullable, no default, no backfill. In Hibernate's form (ErpConflictColumnsTest). sales_header is in every
+-- database (core); return_header and cashier_session too: each statement guarded all the same.
+IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL AND COL_LENGTH(N'sales_header', N'erp_conflict_amount') IS NULL
+	alter table sales_header add erp_conflict_amount double precision;
+IF OBJECT_ID(N'return_header', N'U') IS NOT NULL AND COL_LENGTH(N'return_header', N'erp_conflict_amount') IS NULL
+	alter table return_header add erp_conflict_amount double precision;
+IF OBJECT_ID(N'cashier_session', N'U') IS NOT NULL AND COL_LENGTH(N'cashier_session', N'erp_conflict_amount') IS NULL
+	alter table cashier_session add erp_conflict_amount double precision;
+GO
+
 UPDATE APP_VERSION SET version = '3.6.0';
 
 -- The release notes of 3.6.0 are written from CHANGELOG.md when the version is closed (nothing to tell the users yet).

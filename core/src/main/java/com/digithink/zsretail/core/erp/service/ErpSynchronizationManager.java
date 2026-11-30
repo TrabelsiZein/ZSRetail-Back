@@ -145,9 +145,12 @@ public class ErpSynchronizationManager {
 				() -> erpConnector.fetchDeletionLog(filter));
 	}
 
+	/** A ticket with all its lines in one call; 3.6.0: already in the ERP with another total, a WARNING row. */
 	public ErpOperationResult pushTicket(ErpTicketDTO ticketDTO) {
 		return executePushOperation(ErpSyncOperation.EXPORT_TICKET, ticketDTO,
-				() -> erpConnector.pushTicket(ticketDTO));
+				() -> erpConnector.pushTicket(ticketDTO),
+				result -> ErpAmountConflict.ofTicket(ticketDTO, result) == null ? null
+						: ErpAmountConflict.message(result, ticketDTO.getTotalAmount(), null));
 	}
 
 	public ErpOperationResult pushTicketHeader(ErpTicketDTO ticketDTO) {
@@ -243,10 +246,15 @@ public class ErpSynchronizationManager {
 				() -> erpConnector.pushPaymentLine(paymentHeaderDocNo, lineDTO));
 	}
 
-	/** 3.6.0: a return with all its lines in one call (a connector posting tickets whole), logged as EXPORT_RETURN. */
+	/**
+	 * 3.6.0: a return with all its lines in one call (a connector posting tickets whole), logged as EXPORT_RETURN; already
+	 * in the ERP with another total, a WARNING row.
+	 */
 	public ErpOperationResult pushReturn(ErpReturnDTO returnDTO) {
 		return executePushOperation(ErpSyncOperation.EXPORT_RETURN, returnDTO,
-				() -> erpConnector.pushReturn(returnDTO));
+				() -> erpConnector.pushReturn(returnDTO),
+				result -> ErpAmountConflict.ofReturn(returnDTO, result) == null ? null
+						: ErpAmountConflict.message(result, returnDTO.getTotalReturnAmount(), null));
 	}
 
 	public ErpOperationResult pushReturnHeader(ErpReturnDTO returnDTO) {
@@ -289,10 +297,16 @@ public class ErpSynchronizationManager {
 				() -> erpConnector.updateReturnStatus(externalReference, posOrder));
 	}
 
-	/** 3.6.0: a session and its payments in one call (a connector posting tickets whole), logged as EXPORT_SESSION. */
+	/**
+	 * 3.6.0: a session and its payments in one call (a connector posting tickets whole), logged as EXPORT_SESSION; already
+	 * in the ERP with other receipts or another number of payment lines, a WARNING row.
+	 */
 	public ErpOperationResult pushClosing(ErpSessionDTO sessionDTO) {
 		return executePushOperation(ErpSyncOperation.EXPORT_SESSION, sessionDTO,
-				() -> erpConnector.pushClosing(sessionDTO));
+				() -> erpConnector.pushClosing(sessionDTO),
+				result -> ErpAmountConflict.ofClosing(sessionDTO, result) == null ? null
+						: ErpAmountConflict.message(result, ErpAmountConflict.paymentsSum(sessionDTO.getPayments()),
+								sessionDTO.getPayments().size()));
 	}
 
 	public ErpOperationResult pushSession(ErpSessionDTO sessionDTO) {
@@ -398,6 +412,17 @@ public class ErpSynchronizationManager {
 
 	private ErpOperationResult executePushOperation(ErpSyncOperation operation, Object payload,
 			OperationExecutor<ErpOperationResult> executor) {
+		return executePushOperation(operation, payload, executor, null);
+	}
+
+	/**
+	 * 3.6.0: conflict, when given, says why a success is not ours (ErpAmountConflict: already in the ERP with a
+	 * different amount), else null. Then the row is a WARNING, its message the connector's followed by that sentence (the
+	 * result's message too). Written once: the document is then TOTALLY_SYNCHED, never posted again.
+	 */
+	private ErpOperationResult executePushOperation(ErpSyncOperation operation, Object payload,
+			OperationExecutor<ErpOperationResult> executor,
+			java.util.function.Function<ErpOperationResult, String> conflict) {
 		LocalDateTime start = LocalDateTime.now();
 		// 3.6.0: the HTTP calls of this operation, one row each when the connector records them (ErpCallRecorder); the
 		// last row carries the operation's outcome
@@ -412,6 +437,12 @@ public class ErpSynchronizationManager {
 			}
 			ErpCommunicationStatus status = result.isSuccess() ? ErpCommunicationStatus.SUCCESS
 					: ErpCommunicationStatus.ERROR;
+			String conflictText = conflict == null || !result.isSuccess() ? null : conflict.apply(result);
+			if (conflictText != null) {
+				status = ErpCommunicationStatus.WARNING;
+				result.setMessage(result.getMessage() == null ? conflictText : result.getMessage() + " - " + conflictText);
+				LOGGER.warn("ERP push operation {}: {}", operation, result.getMessage());
+			}
 			if (!calls.isEmpty()) {
 				communicationService.logCalls(operation, calls, status, result.getMessage());
 				return result;

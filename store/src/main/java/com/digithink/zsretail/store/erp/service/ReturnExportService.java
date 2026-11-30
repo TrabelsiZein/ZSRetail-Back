@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
+import com.digithink.zsretail.core.erp.service.ErpAmountConflict;
 import com.digithink.zsretail.core.erp.service.ErpCommunicationService;
 import com.digithink.zsretail.core.erp.service.ErpExportJob;
 import com.digithink.zsretail.core.erp.service.ErpSynchronizationManager;
@@ -204,7 +205,8 @@ public class ReturnExportService implements ErpExportJob {
 					returnHeader.getErpNo());
 			return;
 		}
-		ErpOperationResult result = synchronizationManager.pushReturn(toErpReturnDTO(returnHeader));
+		ErpReturnDTO sent = toErpReturnDTO(returnHeader);
+		ErpOperationResult result = synchronizationManager.pushReturn(sent);
 		keepWarnings(result);
 		if (!result.isSuccess() || !notBlank(result.getExternalReference())) {
 			String errorMsg = result.getMessage() != null ? result.getMessage()
@@ -219,6 +221,10 @@ public class ReturnExportService implements ErpExportJob {
 			}
 		}
 		returnHeader.setErpNo(result.getExternalReference().trim());
+		// 3.6.0: already in the ERP with another total (core's rule, ErpAmountConflict): that total kept, the return still
+		// TOTALLY_SYNCHED (never posted again; the WARNING row is written once by the synchronization manager)
+		java.math.BigDecimal conflict = ErpAmountConflict.ofReturn(sent, result);
+		returnHeader.setErpConflictAmount(conflict == null ? null : conflict.doubleValue());
 		returnHeader.setSynchronizationStatus(SynchronizationStatus.TOTALLY_SYNCHED);
 		returnHeaderRepository.save(returnHeader);
 		LOGGER.info("Return {} exported whole to ERP with document number: {}", returnHeader.getReturnNumber(),

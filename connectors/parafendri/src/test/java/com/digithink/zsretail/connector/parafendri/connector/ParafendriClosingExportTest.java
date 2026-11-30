@@ -136,6 +136,10 @@ class ParafendriClosingExportTest {
 		assertTrue(result.isSuccess());
 		assertEquals("SES-0051", result.getExternalReference());
 		assertTrue(result.getMessage().endsWith("): not posted again"), result.getMessage());
+		// 3.6.0: BC's receipts and their count (never its closingAmount), for core's comparison (ErpAmountConflict)
+		assertTrue(result.isAlreadyInErp());
+		assertEquals(0, new BigDecimal("140.5").compareTo(result.getErpAmount()), String.valueOf(result.getErpAmount()));
+		assertEquals(Integer.valueOf(2), result.getErpCount());
 	}
 
 	@Test

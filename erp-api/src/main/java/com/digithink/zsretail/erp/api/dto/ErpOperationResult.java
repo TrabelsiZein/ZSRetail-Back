@@ -1,5 +1,6 @@
 package com.digithink.zsretail.erp.api.dto;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -157,6 +158,58 @@ public class ErpOperationResult {
 		if (warning != null && !warning.trim().isEmpty()) {
 			warnings.add(warning.trim());
 		}
+		return this;
+	}
+
+	/**
+	 * 3.6.0: a success that posted nothing because the ERP already holds a document under this number (found by the
+	 * connector's lookup). Core then compares {@link #getErpAmount()} (and {@link #getErpCount()}) with its own
+	 * document's (ErpAmountConflict): a different amount is not a green success. False: posted now, or a connector that
+	 * does not say (EMTOP, ZEN).
+	 */
+	private boolean alreadyInErp;
+
+	/**
+	 * 3.6.0, with {@link #isAlreadyInErp()}: the amount the ERP holds for the document it found (a ticket's or a return's
+	 * total TTC, a closing's receipts); null: the connector does not know it (then nothing is compared).
+	 */
+	private BigDecimal erpAmount;
+
+	/** 3.6.0, with {@link #isAlreadyInErp()}: a count the ERP holds for it (a closing's payment lines); null: none. */
+	private Integer erpCount;
+
+	public boolean isAlreadyInErp() {
+		return alreadyInErp;
+	}
+
+	public void setAlreadyInErp(boolean alreadyInErp) {
+		this.alreadyInErp = alreadyInErp;
+	}
+
+	public BigDecimal getErpAmount() {
+		return erpAmount;
+	}
+
+	public void setErpAmount(BigDecimal erpAmount) {
+		this.erpAmount = erpAmount;
+	}
+
+	public Integer getErpCount() {
+		return erpCount;
+	}
+
+	public void setErpCount(Integer erpCount) {
+		this.erpCount = erpCount;
+	}
+
+	/**
+	 * 3.6.0: marks the result as a document already in the ERP, with what the ERP holds for it (each may be null);
+	 * returns this result.
+	 */
+	public ErpOperationResult alreadyInErp(BigDecimal amount, Integer count) {
+		this.alreadyInErp = true;
+		this.erpAmount = amount;
+		this.erpCount = count;
 		return this;
 	}
 }

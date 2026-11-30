@@ -97,6 +97,8 @@ class ParafendriTicketExportTest {
 		assertEquals("Entered", ((ParafendriSalesOrderRow) result.getActualResponsePayload()).getOrderStatus());
 		assertEquals(new BigDecimal("70"), ((ParafendriSalesOrderRow) result.getActualResponsePayload())
 				.getAmountIncludingVAT(), "read back from BC's answer");
+		assertFalse(result.isAlreadyInErp(), "3.6.0: posted now, nothing for core to compare");
+		assertEquals(null, result.getErpAmount());
 	}
 
 	@Test
@@ -111,6 +113,10 @@ class ParafendriTicketExportTest {
 		assertEquals("CV-000001", result.getExternalReference());
 		assertEquals("parafendri: ticket PV-GREMDA251031001 is already in Business Central as sales order CV-000001"
 				+ " (orderStatus Posted, BC amountIncludingVAT 70, our total TTC 70.0): not posted again", result.getMessage());
+		// 3.6.0: what BC holds, for core's comparison (ErpAmountConflict); no count for a ticket
+		assertTrue(result.isAlreadyInErp());
+		assertEquals(new BigDecimal("70"), result.getErpAmount());
+		assertEquals(null, result.getErpCount());
 	}
 
 	@Test

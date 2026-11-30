@@ -2252,6 +2252,13 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		if (Boolean.TRUE.equals(ticket.getInvoiced())) {
 			throw new IllegalArgumentException("Ticket is already marked as invoiced");
 		}
+		// 3.6.0: the ERP already holds another ticket under this number (erp_conflict_amount): its invoice would be the
+		// other one's. Refused, nothing changed (the export would not ask it either: TicketExportService)
+		if (ticket.getErpConflictAmount() != null) {
+			throw new IllegalArgumentException("Ticket " + ticket.getSalesNumber() + " is already in the ERP with a"
+					+ " different amount (ERP " + ticket.getErpConflictAmount() + ", ours " + ticket.getTotalAmount()
+					+ "): it cannot be invoiced, check it in the ERP");
+		}
 		ticket.setInvoiced(true);
 		ticket.setFiscalRegistration(fiscalRegistration.trim());
 		if (invoiceCustomerName != null && !invoiceCustomerName.trim().isEmpty()) {

@@ -38,6 +38,8 @@ public class SessionDashboardDTO {
 	private LocalDateTime verifiedAt;
 	private SynchronizationStatus synchronizationStatus;
 	private String erpNo;
+	/** 3.6.0: the ERP's receipts when the closing it held under this session number is not ours; null otherwise. */
+	private Double erpConflictAmount;
 	/** 3.2.0, POS machines step 2: the POS machine the session was opened on; null without one. */
 	private String posMachineName;
 	/** 3.2.0, the opening amount: opening cash - the float proposed; null when no float was proposed. */
@@ -124,6 +126,7 @@ public class SessionDashboardDTO {
 		
 		dto.setSynchronizationStatus(session.getSynchronizationStatus());
 		dto.setErpNo(session.getErpNo());
+		dto.setErpConflictAmount(session.getErpConflictAmount()); // 3.6.0
 		
 		return dto;
 	}

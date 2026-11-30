@@ -226,6 +226,39 @@ startup step deletes them (`ErpSyncJobTypesUpgrade.DEAD_ROWS`: `erp_sync_job` ro
 - `ErpSynchronizationManager.pushTicketLine()` uses `EXPORT_TICKET_LINE`
 - `ErpSynchronizationManager.updateTicketStatus()` uses `UPDATE_TICKET`
 
+### Already in the ERP with a different amount (3.6.0)
+
+A connector that posts a document whole (`pushTicket`, `pushReturn`, `pushClosing`) looks it up first and never posts it
+twice. Found, it answers a success and says so: `ErpOperationResult.alreadyInErp(amount, count)` (erp-api), with what the
+ERP holds for it. ParaFendri: a ticket's or a return's `amountIncludingVAT`; a closing's `receiptsAmount` and
+`receiptCount` (never its `closingAmount`). EMTOP and ZEN say nothing: nothing changes for them.
+
+The rule is core's, one for every connector (`core.erp.service.ErpAmountConflict`). Ours: a ticket's total TTC, a
+return's total, a closing's payment lines (their sum and their number). A conflict: the ERP's amount differs from ours by
+more than `TOLERANCE` (0.010 TND: BC works the TTC out again from each line, 0 or 1 millime on the Gremda log of
+2026-11-30), or, for a closing, the counts differ. A document posted now, a connector giving no amount, a failure: never
+compared.
+
+A conflict (the document in the ERP is most likely another store's under the same number):
+- `ErpSynchronizationManager` writes the operation's row as **WARNING** instead of SUCCESS, its message the connector's
+  followed by "already in the ERP with a different amount: ERP 152.001, ours 22.000" (a closing: both counts too). The
+  result's message says the same.
+- The document keeps the ERP's number (`erpNo`), stays **TOTALLY_SYNCHED** (the jobs pick "not TOTALLY_SYNCHED": never
+  posted again, the row written once) and keeps the ERP's amount in **`erp_conflict_amount`** (`sales_header`,
+  `return_header`, `cashier_session`; null: no conflict). Script `db/3.6.0/update.sql`; a new database gets the column
+  from the entities (`ErpConflictColumnsTest`).
+- A ticket in conflict is never invoiced (its `erpNo` is the other document's): the job asks no invoice (an invoice that
+  was due is dropped, the ticket TOTALLY_SYNCHED), "invoice now" answers `ERP_CONFLICT` (200, with `erpAmount` and
+  `ourAmount`, nothing prepared, nothing sent), `prepare-invoice` refuses it (400). Neither writes a row of the
+  communications log.
+- The screens read `erpConflictAmount`: the tickets list and ticket window (`/sales-header`), the returns list and return
+  window (`/return-header`), the sessions (`SessionDashboardDTO`).
+
+Not compared: BC's 400 "déjà reçue" of a closing (no row read back), a ticket or a return BC created as Double.
+
+Tests: `ErpAmountConflictTest`, `ErpConflictColumnsTest` (core); `Parafendri{Ticket,Return,Closing}ExportTest`
+(connector); `ErpConflictTicketTest`, `ReturnExportWholeReturnTest`, `SessionExportWholeSessionTest` (network-tests).
+
 
 ## ERP Abstraction Layer
 

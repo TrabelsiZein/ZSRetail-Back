@@ -141,6 +141,10 @@ class ParafendriReturnExportTest {
 				+ " CRV-000001 (orderStatus Posted, BC amountIncludingVAT 73.31, our total TTC 73.3125): not posted again",
 				result.getMessage());
 		assertTrue(result.getWarnings().isEmpty());
+		// 3.6.0: what BC holds, for core's comparison (ErpAmountConflict); no count for a return
+		assertTrue(result.isAlreadyInErp());
+		assertEquals(new BigDecimal("73.31"), result.getErpAmount());
+		assertEquals(null, result.getErpCount());
 	}
 
 	@Test

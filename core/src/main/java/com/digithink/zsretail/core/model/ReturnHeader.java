@@ -72,6 +72,13 @@ public class ReturnHeader extends _BaseEntity {
 
 	private String erpNo; // Document_No from Dynamics NAV
 
+	/**
+	 * 3.6.0: the ERP already held a return under this number with another total (ErpAmountConflict): that total; null
+	 * otherwise. The return stays TOTALLY_SYNCHED (never posted again).
+	 */
+	@Column(name = "erp_conflict_amount")
+	private Double erpConflictAmount;
+
 	private Double discountPercentage;
 
 	/**

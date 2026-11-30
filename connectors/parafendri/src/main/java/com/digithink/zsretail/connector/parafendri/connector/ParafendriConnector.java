@@ -380,7 +380,8 @@ public class ParafendriConnector implements ErpConnector {
 				result.setMessage("parafendri: ticket " + ticketNo + " is already in Business Central as sales order "
 						+ known.getNumber().trim() + " (orderStatus " + known.getOrderStatus() + amounts(known, ticket)
 						+ "): not posted again");
-				return result;
+				// 3.6.0: what BC holds for it, compared by core with our total (ErpAmountConflict)
+				return result.alreadyInErp(known.getAmountIncludingVAT(), null);
 			}
 			String customerNo = customerNo(location);
 			if (customerNo == null) {
@@ -688,7 +689,8 @@ public class ParafendriConnector implements ErpConnector {
 				result.setMessage("parafendri: return " + ticketNo + " is already in Business Central as sales return order "
 						+ known.getNumber().trim() + " (orderStatus " + known.getOrderStatus()
 						+ returnAmounts(known, returnDTO) + "): not posted again");
-				return result;
+				// 3.6.0: what BC holds for it, compared by core with our total (ErpAmountConflict)
+				return result.alreadyInErp(known.getAmountIncludingVAT(), null);
 			}
 			String customerNo = customerNo(location);
 			if (customerNo == null) {
@@ -823,7 +825,9 @@ public class ParafendriConnector implements ErpConnector {
 				ErpOperationResult result = ErpOperationResult.success(fenceNo, sessionDTO, known, address);
 				result.setMessage("parafendri: closing " + fenceNo + " of " + location + " is already in Business"
 						+ " Central (" + closingState(known) + "): not posted again");
-				return result;
+				// 3.6.0: its receipts and their count, compared by core with the payment lines we send (never its
+				// closingAmount)
+				return result.alreadyInErp(known.getReceiptsAmount(), known.getReceiptCount());
 			}
 			String customerNo = customerNo(location);
 			if (customerNo == null) {

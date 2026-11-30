@@ -100,6 +100,13 @@ public class SalesHeader extends _BaseEntity {
 
 	private String erpNo; // Document_No from Dynamics NAV
 
+	/**
+	 * 3.6.0: the ERP already held a ticket under this number with another total (ErpAmountConflict): that total; null
+	 * otherwise. The ticket stays TOTALLY_SYNCHED (never posted again) and is not invoiced (erpNo is not ours).
+	 */
+	@Column(name = "erp_conflict_amount")
+	private Double erpConflictAmount;
+
 	/** True when customer requested an invoice (Prepare Invoice) and fiscal registration was set */
 	private Boolean invoiced = false;
 

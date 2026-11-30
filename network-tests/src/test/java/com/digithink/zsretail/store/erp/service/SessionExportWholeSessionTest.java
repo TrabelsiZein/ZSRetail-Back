@@ -293,6 +293,27 @@ class SessionExportWholeSessionTest {
 		server.verify();
 		assertEquals("SES-0051", session.getErpNo());
 		assertEquals(SynchronizationStatus.TOTALLY_SYNCHED, session.getSynchronizationStatus());
+		assertNull(session.getErpConflictAmount(), "3.6.0: BC's receipts and count are ours (140.5 in 2): no conflict");
+	}
+
+	@Test
+	@DisplayName("3.6.0: found with other receipts and count (another store's closing): not posted, TOTALLY_SYNCHED, BC's"
+			+ " receipts kept in erp_conflict_amount, the log row a WARNING with both amounts and both counts")
+	void foundNotOurs() throws IOException {
+		cashAndCheque();
+		String theirs = sample("posClosing-answer.json").replace("\"receiptsAmount\": 140.5", "\"receiptsAmount\": 1048.5")
+				.replace("\"receiptCount\": 2", "\"receiptCount\": 11");
+		server.expect(requestTo(LOOKUP)).andRespond(withSuccess("{\"value\":[" + theirs + "]}", MediaType.APPLICATION_JSON));
+		service.exportSession(session);
+		server.verify(); // the lookup only: nothing posted, never twice
+
+		assertEquals("SES-0051", session.getErpNo());
+		assertEquals(SynchronizationStatus.TOTALLY_SYNCHED, session.getSynchronizationStatus(), "never picked again");
+		assertEquals(Double.valueOf(1048.5), session.getErpConflictAmount());
+		verify(communications).logCalls(eq(ErpSyncOperation.EXPORT_SESSION), any(), eq(ErpCommunicationStatus.WARNING),
+				org.mockito.ArgumentMatchers.contains("already in the ERP with a different amount: ERP 1048.500, ours"
+						+ " 140.500, ERP 11 payment lines, ours 2"));
+		verify(communications, never()).logCalls(any(), any(), eq(ErpCommunicationStatus.SUCCESS), any());
 	}
 
 	@Test

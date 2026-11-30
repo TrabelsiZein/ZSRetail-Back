@@ -23,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
+import com.digithink.zsretail.core.erp.service.ErpAmountConflict;
 import com.digithink.zsretail.core.erp.service.ErpCommunicationService;
 import com.digithink.zsretail.core.erp.service.ErpExportJob;
 import com.digithink.zsretail.core.erp.service.ErpSynchronizationManager;
@@ -346,6 +347,10 @@ public class TicketExportService implements ErpExportJob {
 							+ " is already invoiced: " + ticket.getInvoiceNumber().trim(),
 					false);
 		}
+		if (ticket.getErpConflictAmount() != null) {
+			// 3.6.0: the ERP's ticket under this number is not ours: nothing prepared, nothing sent
+			return erpConflict(ticket);
+		}
 		if (ticket.getStatus() != TransactionStatus.COMPLETED) {
 			return new WholeTicketOutcome(WholeTicketOutcome.Kind.INVALID, ticket.getSalesNumber(), null, null,
 					"Only completed tickets can be invoiced", false);
@@ -371,6 +376,11 @@ public class TicketExportService implements ErpExportJob {
 	 */
 	private WholeTicketOutcome sendWholeNow(SalesHeader ticket) {
 		if (notBlank(ticket.getErpNo())) {
+			if (ticket.getErpConflictAmount() != null) {
+				// 3.6.0: the ERP's ticket under this number is not ours: never invoiced, never asked again (no log row:
+				// the WARNING was written once, when it was found)
+				return erpConflict(ticket);
+			}
 			if (!invoiceDue(ticket)) {
 				ticket.setSynchronizationStatus(SynchronizationStatus.TOTALLY_SYNCHED);
 				salesHeaderRepository.save(ticket);
@@ -385,7 +395,8 @@ public class TicketExportService implements ErpExportJob {
 			// Counted as an error of the run when it fails; the ticket stays PARTIALLY_SYNCHED, asked again next run
 			return requestInvoice(ticket).countedAsError(true);
 		}
-		ErpOperationResult result = synchronizationManager.pushTicket(toErpTicketDTO(ticket));
+		ErpTicketDTO sent = toErpTicketDTO(ticket);
+		ErpOperationResult result = synchronizationManager.pushTicket(sent);
 		keepWarnings(result, ErpSyncOperation.EXPORT_TICKET);
 		if (!result.isSuccess() || result.getExternalReference() == null) {
 			String errorMsg = result.getMessage() != null ? result.getMessage()
@@ -400,18 +411,41 @@ public class TicketExportService implements ErpExportJob {
 			}
 		}
 		ticket.setErpNo(result.getExternalReference());
-		boolean invoiceDue = invoiceDue(ticket);
+		// 3.6.0: already in the ERP with another total (the rule of core, ErpAmountConflict): kept, TOTALLY_SYNCHED, never
+		// invoiced (the WARNING row is written by the synchronization manager, once)
+		BigDecimal conflict = ErpAmountConflict.ofTicket(sent, result);
+		ticket.setErpConflictAmount(conflict == null ? null : conflict.doubleValue());
+		boolean invoiceDue = conflict == null && invoiceDue(ticket);
 		ticket.setSynchronizationStatus(
 				invoiceDue ? SynchronizationStatus.PARTIALLY_SYNCHED : SynchronizationStatus.TOTALLY_SYNCHED);
 		salesHeaderRepository.save(ticket);
 		LOGGER.info("Ticket {} exported whole to ERP with document number: {}", ticket.getSalesNumber(),
 				result.getExternalReference());
+		if (conflict != null) {
+			return erpConflict(ticket);
+		}
 		if (invoiceDue) {
 			// Prepared for an invoice before it went: asked now; a failure keeps the post (not an error), asked next run
 			return requestInvoice(ticket).countedAsError(false);
 		}
 		return new WholeTicketOutcome(WholeTicketOutcome.Kind.SYNCHRONIZED, ticket.getSalesNumber(), ticket.getErpNo(),
 				null, null, false);
+	}
+
+	/**
+	 * 3.6.0: a ticket whose number the ERP already held with another total (erp_conflict_amount): TOTALLY_SYNCHED (an
+	 * invoice prepared for it is never asked: the job does not pick it again), answered ERP_CONFLICT with both totals; one
+	 * WARN line, no row of the communications log (written once, when it was found).
+	 */
+	private WholeTicketOutcome erpConflict(SalesHeader ticket) {
+		if (ticket.getSynchronizationStatus() != SynchronizationStatus.TOTALLY_SYNCHED) {
+			ticket.setSynchronizationStatus(SynchronizationStatus.TOTALLY_SYNCHED);
+			salesHeaderRepository.save(ticket);
+		}
+		WholeTicketOutcome outcome = WholeTicketOutcome.erpConflict(ticket.getSalesNumber(), ticket.getErpNo(),
+				ticket.getErpConflictAmount(), ticket.getTotalAmount());
+		LOGGER.warn("{}", outcome.getMessage());
+		return outcome;
 	}
 
 	/**

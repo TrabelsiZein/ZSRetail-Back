@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
+import com.digithink.zsretail.core.erp.service.ErpAmountConflict;
 import com.digithink.zsretail.core.erp.service.ErpCommunicationService;
 import com.digithink.zsretail.core.erp.service.ErpExportJob;
 import com.digithink.zsretail.core.erp.service.ErpSynchronizationManager;
@@ -244,6 +245,11 @@ private final PaymentHeaderRepository paymentHeaderRepository;
 			}
 		}
 		session.setErpNo(result.getExternalReference().trim());
+		// 3.6.0: already in the ERP with other receipts or another number of payment lines (core's rule,
+		// ErpAmountConflict): the ERP's receipts kept, the session still TOTALLY_SYNCHED (never posted again; the WARNING
+		// row is written once by the synchronization manager)
+		java.math.BigDecimal conflict = ErpAmountConflict.ofClosing(closing.dto, result);
+		session.setErpConflictAmount(conflict == null ? null : conflict.doubleValue());
 		session.setSynchronizationStatus(SynchronizationStatus.TOTALLY_SYNCHED);
 		cashierSessionRepository.save(session);
 		LOGGER.info("Session {} exported whole to ERP with its {} payments: {}", session.getSessionNumber(),

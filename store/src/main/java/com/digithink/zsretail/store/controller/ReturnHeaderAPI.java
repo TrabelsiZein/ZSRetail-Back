@@ -127,6 +127,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 		map.put("status", h.getStatus());
 		map.put("synchronizationStatus", h.getSynchronizationStatus());
 		map.put("erpNo", h.getErpNo());
+		map.put("erpConflictAmount", h.getErpConflictAmount()); // 3.6.0: the ERP's total when its return is not ours
 		map.put("discountPercentage", h.getDiscountPercentage());
 		map.put("createdByUser", cashierOf(h)); // 3.5.0, ticket templates step 3: the voucher reprint's cashier
 		if (h.getOriginalSalesHeader() != null) {
@@ -512,6 +513,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			returnHeaderInfo.put("status", returnHeader.getStatus());
 			returnHeaderInfo.put("synchronizationStatus", returnHeader.getSynchronizationStatus());
 			returnHeaderInfo.put("erpNo", returnHeader.getErpNo());
+			returnHeaderInfo.put("erpConflictAmount", returnHeader.getErpConflictAmount()); // 3.6.0
 			returnHeaderInfo.put("discountPercentage", returnHeader.getDiscountPercentage());
 			returnHeaderInfo.put("createdByUser", cashierOf(returnHeader)); // 3.5.0, ticket templates step 3
 

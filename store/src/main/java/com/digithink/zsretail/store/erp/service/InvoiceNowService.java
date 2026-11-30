@@ -87,6 +87,11 @@ public class InvoiceNowService {
 		body.put("erpNo", outcome.getErpNo());
 		body.put("invoiceNumber", outcome.getInvoiceNumber());
 		body.put("message", outcome.getMessage());
+		if (outcome.getKind() == WholeTicketOutcome.Kind.ERP_CONFLICT) {
+			// 3.6.0: the ERP already holds another ticket under this number: its total and ours, for the front's sentence
+			body.put("erpAmount", outcome.getErpAmount());
+			body.put("ourAmount", outcome.getOurAmount());
+		}
 		if (outcome.getInvoiceNumber() != null && pdfFiles != null) {
 			body.put("pdfAvailable", pdfFiles.has(outcome.getInvoiceNumber()));
 		}

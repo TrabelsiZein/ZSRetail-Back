@@ -143,6 +143,26 @@ class ReturnExportWholeReturnTest {
 		assertNull(dto.getLines().get(0).getPromotionCode());
 		assertEquals("PROMO10", dto.getLines().get(1).getPromotionCode(), "the original sales line's promotion");
 		assertEquals(new BigDecimal("18.90756"), dto.getLines().get(0).getUnitPrice(), "HT, as stored");
+		assertNull(ret.getErpConflictAmount(), "3.6.0: posted now, nothing compared");
+	}
+
+	@Test
+	@DisplayName("3.6.0: already in the ERP with another total (152.001, ours 69.041): kept as the ERP's number,"
+			+ " TOTALLY_SYNCHED (never posted again), the ERP's total in erp_conflict_amount; within 10 millimes: none")
+	void alreadyInErpNotOurs() {
+		when(manager.pushReturn(any())).thenReturn(ErpOperationResult.success("RT-0001")
+				.alreadyInErp(new BigDecimal("152.001"), null));
+		service("parafendri").exportReturn(ret);
+		assertEquals("RT-0001", ret.getErpNo());
+		assertEquals(SynchronizationStatus.TOTALLY_SYNCHED, ret.getSynchronizationStatus());
+		assertEquals(Double.valueOf(152.001), ret.getErpConflictAmount());
+
+		ret.setErpNo(null);
+		ret.setSynchronizationStatus(SynchronizationStatus.NOT_SYNCHED);
+		when(manager.pushReturn(any())).thenReturn(ErpOperationResult.success("CRV-000001")
+				.alreadyInErp(new BigDecimal("69.04"), null));
+		service("parafendri").exportReturn(ret);
+		assertNull(ret.getErpConflictAmount(), "BC's rounding: the same return");
 	}
 
 	@Test
