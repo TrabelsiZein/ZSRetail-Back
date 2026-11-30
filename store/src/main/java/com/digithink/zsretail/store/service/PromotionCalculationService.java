@@ -113,6 +113,15 @@ public class PromotionCalculationService {
 	@Autowired(required = false)
 	private ConventionUsage conventionUsage;
 
+	/** 3.6.0: pos.customer-selection.enabled; absent only in the tests built by hand (the selection on, as before). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.core.config.ApplicationModeService applicationModeService;
+
+	/** 3.6.0: the cashier picks no customer, every price is the default customer's. */
+	private boolean customerSelectionOff() {
+		return applicationModeService != null && !applicationModeService.isPosCustomerSelectionEnabled();
+	}
+
 	/** Run 1: the promotions for everybody (no convention). */
 	static final Predicate<Promotion> PUBLIC = p -> p.getConventionId() == null;
 
@@ -1562,9 +1571,13 @@ public class PromotionCalculationService {
 		}
 	}
 
-	/** Load customer by ID; fall back to default customer if not found. */
+	/**
+	 * Load customer by ID; fall back to default customer if not found. 3.6.0: the customer selection off
+	 * (pos.customer-selection.enabled), the default customer whatever the call names: a price call only reads, nothing
+	 * to refuse (the save refuses another customer, SalesHeaderService).
+	 */
 	private Customer resolveCustomer(Long customerId) {
-		if (customerId != null) {
+		if (customerId != null && !customerSelectionOff()) {
 			Optional<Customer> customer = customerRepository.findById(customerId);
 			if (customer.isPresent()) return customer.get();
 		}

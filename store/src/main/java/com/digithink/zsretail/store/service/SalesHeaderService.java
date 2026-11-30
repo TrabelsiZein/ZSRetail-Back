@@ -142,6 +142,68 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	@Autowired(required = false)
 	private Environment environment;
 
+	/**
+	 * 3.6.0: pos.customer-selection.enabled, read at each save ({@link #tillCustomerWhenSelectionOff}). Always a bean;
+	 * absent only in the tests that build this service by hand (then the cashier picks the customer, as before 3.6.0).
+	 */
+	@Autowired(required = false)
+	private com.digithink.zsretail.core.config.ApplicationModeService applicationModeService;
+
+	/** 3.6.0: the refusal of a ticket with another customer than the default one while the till picks none. */
+	static final String CUSTOMER_SELECTION_OFF = "Le choix du client est désactivé sur ce magasin : la vente doit être"
+			+ " faite au client par défaut. Rechargez la caisse puis validez de nouveau.";
+
+	/**
+	 * 3.6.0: true when the cashier may not pick the ticket's customer (pos.customer-selection.enabled is not true): every
+	 * ticket of the till is the default customer's.
+	 */
+	boolean customerSelectionOff() {
+		return applicationModeService != null && !applicationModeService.isPosCustomerSelectionEnabled();
+	}
+
+	/**
+	 * 3.6.0, the customer selection off: the customer the ticket ends with, the default one. The request's customer when
+	 * it names one, else the one the ticket holds (a held ticket, the table split): another one than the default is
+	 * refused (409 {error}), before anything is written.
+	 */
+	Customer tillCustomerWhenSelectionOff(Long requestedId, Customer held) {
+		Customer byDefault = defaultCustomer();
+		Long defaultId = byDefault.getId();
+		Long endsWith = requestedId != null ? requestedId : held == null ? null : held.getId();
+		if (endsWith != null && !endsWith.equals(defaultId)) {
+			log.warn("Customer selection off: ticket with customer {} refused (default {})", endsWith, defaultId);
+			throw new IllegalStateException(CUSTOMER_SELECTION_OFF);
+		}
+		return byDefault;
+	}
+
+	/** The customer of a new ticket with the selection on: the request's when it exists, else the default one. */
+	private Customer requestedOrDefaultCustomer(Long requestedId) {
+		Customer requested = requestedId == null ? null : customerRepository.findById(requestedId).orElse(null);
+		return requested != null ? requested : defaultCustomer();
+	}
+
+	/**
+	 * The default customer, General setup PASSENGER_CUSTOMER (its customer code), never null. 3.6.0: a missing row, a
+	 * blank value or an unknown code is a clear refusal (409 {error}), no longer a NoSuchElementException (500) or
+	 * "Deafult customer not found".
+	 */
+	Customer defaultCustomer() {
+		GeneralSetup row = generalSetupRepository.findByCode("PASSENGER_CUSTOMER").orElseThrow(
+				() -> new IllegalStateException("Client par défaut introuvable : le paramètre PASSENGER_CUSTOMER n'existe"
+						+ " pas (Paramètres généraux › Comportement POS › Code client passager)."));
+		String code = row.getValeur() == null ? "" : row.getValeur().trim();
+		if (code.isEmpty()) {
+			throw new IllegalStateException("Client par défaut non renseigné : le paramètre PASSENGER_CUSTOMER est vide"
+					+ " (Paramètres généraux › Comportement POS › Code client passager).");
+		}
+		Customer customer = customerRepository.findByCustomerCode(row.getValeur()).orElseThrow(
+				() -> new IllegalStateException("Client par défaut introuvable : aucun client n'a le code '" + code
+						+ "' (Paramètres généraux › Comportement POS › Code client passager)."));
+		log.info("Using passenger customer: " + customer.getCustomerCode() + " - " + customer.getName());
+		return customer;
+	}
+
 	@Autowired
 	private StockService stockService;
 
@@ -203,6 +265,8 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		String salesNumber = generateSalesNumber();
 
 		// Step D: the manual discounts need the role's right or a badge's grant (403 otherwise, nothing written)
+		// 3.6.0: the customer selection off, another customer than the default one is refused first
+		Customer tillCustomer = customerSelectionOff() ? tillCustomerWhenSelectionOff(request.getCustomerId(), null) : null;
 		tillRightsGuard.checkSale(request, currentUser, currentSession, null, "SALE " + salesNumber);
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 		boolean limitAmountsSent = checkLimits(convention, request, null); // 3.6.0, limits L3: locked, counted again
@@ -234,36 +298,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			}
 		}
 
-		// Set customer - use provided customer or passenger customer
-		Customer customer = null;
-		if (request.getCustomerId() != null) {
-			customer = customerRepository.findById(request.getCustomerId()).orElse(null);
-		}
-
-		// If no customer provided, use passenger customer from GeneralSetup
-		if (customer == null) {
-			String passengerCustomerId = generalSetupRepository.findByCode("PASSENGER_CUSTOMER").get().getValeur();
-
-			if (passengerCustomerId != null) {
-				customer = customerRepository.findByCustomerCode(passengerCustomerId)
-						.orElseThrow(() -> new IllegalStateException("Deafult customer not found"));
-				if (customer != null) {
-					log.info("Using passenger customer: " + customer.getCustomerCode() + " - " + customer.getName());
-				} else {
-					log.warn("Passenger customer ID found in GeneralSetup but customer not found: "
-							+ passengerCustomerId);
-				}
-			} else {
-				log.warn("PASSENGER_CUSTOMER not found in GeneralSetup");
-			}
-		}
-
-		// Set customer (will be passenger customer if none provided)
-		if (customer != null) {
-			salesHeader.setCustomer(customer);
-		} else {
-			log.error("No customer assigned to sales header - customer was null and passenger customer not available");
-		}
+		// The request's customer, else the default one (PASSENGER_CUSTOMER); 3.6.0: the selection off, the default one
+		// (checked before the till rights)
+		Customer customer = tillCustomer != null ? tillCustomer : requestedOrDefaultCustomer(request.getCustomerId());
+		salesHeader.setCustomer(customer);
 
 		// Save sales header
 		salesHeader = save(salesHeader);
@@ -421,6 +459,8 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		String salesNumber = generateSalesNumber();
 
 		// Step D: the manual discounts need the role's right or a badge's grant (403 otherwise, nothing written)
+		// 3.6.0: the customer selection off, another customer than the default one is refused first
+		Customer tillCustomer = customerSelectionOff() ? tillCustomerWhenSelectionOff(request.getCustomerId(), null) : null;
 		tillRightsGuard.checkSale(request, currentUser, currentSession, null, "PENDING " + salesNumber);
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 
@@ -444,37 +484,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		stampConvention(salesHeader, convention);
 		// completedDate is null for pending sales
 
-		// Set customer - use provided customer or passenger customer
-		Customer customer = null;
-		if (request.getCustomerId() != null) {
-			customer = customerRepository.findById(request.getCustomerId()).orElse(null);
-		}
-
-		// If no customer provided, use passenger customer from GeneralSetup
-		if (customer == null) {
-			String passengerCustomerId = generalSetupRepository.findByCode("PASSENGER_CUSTOMER").get().getValeur();
-
-			if (passengerCustomerId != null) {
-				customer = customerRepository.findByCustomerCode(passengerCustomerId)
-						.orElseThrow(() -> new IllegalStateException("Deafult customer not found"));
-				if (customer != null) {
-					log.info("Using passenger customer: " + customer.getCustomerCode() + " - " + customer.getName());
-				} else {
-					log.warn("Passenger customer ID found in GeneralSetup but customer not found: "
-							+ passengerCustomerId);
-				}
-			} else {
-				log.warn("PASSENGER_CUSTOMER not found in GeneralSetup");
-			}
-		}
-
-		// Set customer (will be passenger customer if none provided)
-		if (customer != null) {
-			salesHeader.setCustomer(customer);
-		} else {
-			log.error(
-					"No customer assigned to pending sales header - customer was null and passenger customer not available");
-		}
+		// The request's customer, else the default one (PASSENGER_CUSTOMER); 3.6.0: the selection off, the default one
+		// (checked before the till rights)
+		Customer customer = tillCustomer != null ? tillCustomer : requestedOrDefaultCustomer(request.getCustomerId());
+		salesHeader.setCustomer(customer);
 
 		// Save sales header
 		salesHeader = save(salesHeader);
@@ -539,6 +552,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		CashierSession openSession = cashierSessionRepository
 				.findByCashierAndStatus(currentUser, com.digithink.zsretail.core.model.enumeration.SessionStatus.OPENED)
 				.orElse(null);
+		// 3.6.0: the customer selection off, the ticket ends with the default customer or is refused first (a ticket held
+		// with a customer before the switch: the till sends the default one, the ticket takes it)
+		Customer tillCustomer = customerSelectionOff()
+				? tillCustomerWhenSelectionOff(request.getCustomerId(), salesHeader.getCustomer()) : null;
 		tillRightsGuard.checkSale(request, currentUser, openSession, salesHeader, "PENDING " + salesHeader.getSalesNumber());
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 
@@ -552,7 +569,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		if (request.getTableNumber() != null) {
 			salesHeader.setTableNumber(request.getTableNumber());
 		}
-		if (request.getCustomerId() != null) {
+		if (tillCustomer != null) {
+			salesHeader.setCustomer(tillCustomer);
+		} else if (request.getCustomerId() != null) {
 			customerRepository.findById(request.getCustomerId()).ifPresent(salesHeader::setCustomer);
 		}
 		keepDiscountSource(salesHeader, request); // the till's rights: a recalled ticket keeps its sources
@@ -620,6 +639,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 
 		// Step D: a manual discount the ticket did not hold needs the role's right or a badge's grant; read before the
 		// header and the lines are replaced (what the ticket held passes)
+		// 3.6.0: the customer selection off, the ticket ends with the default customer or is refused first (the selection
+		// on: the held ticket's customer, as before)
+		Customer tillCustomer = customerSelectionOff()
+				? tillCustomerWhenSelectionOff(request.getCustomerId(), salesHeader.getCustomer()) : null;
 		tillRightsGuard.checkSale(request, currentUser, currentSession, salesHeader, "SALE " + salesHeader.getSalesNumber());
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 		// 3.6.0, limits L3: the card locked and counted again, before anything is written (a later part of a split
@@ -654,7 +677,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		salesLineRepository.deleteBySalesHeader(salesHeader);
 		log.info("Deleted all old sales lines for pending sale: " + salesHeader.getId());
 
-		// Get customer from existing sales header
+		// Get customer from existing sales header (3.6.0: the selection off, the default one)
+		if (tillCustomer != null) {
+			salesHeader.setCustomer(tillCustomer);
+		}
 		Customer customer = salesHeader.getCustomer();
 
 		// Create new sales lines based on current cart (may have changed)
@@ -814,6 +840,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		if (request.getSelectedLineIds() == null || request.getSelectedLineIds().isEmpty()) {
 			throw new IllegalArgumentException("At least one line must be selected for split payment");
 		}
+		// 3.6.0: the customer selection off, the part paid ends with the default customer or is refused first
+		Customer tillCustomer = customerSelectionOff()
+				? tillCustomerWhenSelectionOff(request.getCustomerId(), original.getCustomer()) : null;
 
 		List<SalesLine> allLines = salesLineRepository.findBySalesHeader(original);
 		List<SalesLine> selectedLines = allLines.stream()
@@ -839,7 +868,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 
 		// 2. Resolve customer
 		Customer customer = original.getCustomer();
-		if (request.getCustomerId() != null) {
+		if (tillCustomer != null) {
+			customer = tillCustomer;
+		} else if (request.getCustomerId() != null) {
 			customer = customerRepository.findById(request.getCustomerId()).orElse(customer);
 		}
 

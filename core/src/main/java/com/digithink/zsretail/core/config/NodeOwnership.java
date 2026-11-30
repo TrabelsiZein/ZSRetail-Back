@@ -79,6 +79,10 @@ import com.digithink.zsretail.erp.api.ErpAbility;
  * Event log (3.4.0): {@code eventlog.enabled}, the store's "Journal des événements", as warranty.enabled: true or false
  * (false when absent or blank); any other value stops the startup, and true on a head office too ({@link #isEventLogSet}).
  * <p>
+ * Customer selection (3.6.0): {@code pos.customer-selection.enabled}, the till's "Clients" button, as warranty.enabled:
+ * true or false (false when absent or blank); any other value stops the startup, and true on a head office too
+ * ({@link #isPosCustomerSelectionSet}).
+ * <p>
  * Communication (3.3.0, step 1): {@code communication.enabled}, true or false; absent or blank is false (the module does
  * nothing, as 3.2.0); any other value is one WARN and the module off since step 8e ({@link #isCommunicationSet}). A store
  * and a head office alike.
@@ -136,6 +140,12 @@ public final class NodeOwnership {
 	 * store type file). Version 1 of the module: never true on a head office (docs/modules/event-log.md).
 	 */
 	public static final String EVENT_LOG_KEY = "eventlog.enabled";
+	/**
+	 * 3.6.0: the till's "Clients" button, the cashier picks the ticket's customer (true) or not (false, the default,
+	 * stated in the store type file: every sale is the default customer's, PASSENGER_CUSTOMER). Never true on a head
+	 * office (docs/modules/customers.md).
+	 */
+	public static final String POS_CUSTOMER_SELECTION_KEY = "pos.customer-selection.enabled";
 	/** 3.3.0: the communication module is on (true) or off (false, absent or blank: the default). */
 	public static final String COMMUNICATION_KEY = "communication.enabled";
 	/** 3.6.0: the conventions module is on (true) or off (false, absent or blank: the default). */
@@ -376,7 +386,25 @@ public final class NodeOwnership {
 	}
 
 	/**
-	 * 3.5.0: a store module switch (rfid.enabled, warranty.enabled, eventlog.enabled, storeorders.enabled), trimmed and
+	 * 3.6.0: true on a store with pos.customer-selection.enabled=true, the cashier picks the ticket's customer (the till's
+	 * "Clients" button). False: every sale from the till is the default customer's, another customer is refused. Throws
+	 * like the startup on a value other than true or false, and on true on a head office (it has no till).
+	 */
+	public static boolean isPosCustomerSelectionSet(PropertyResolver env) {
+		if (!moduleSwitch(env, POS_CUSTOMER_SELECTION_KEY,
+				"true (the cashier picks the ticket's customer) or false (every sale is the default customer's)")) {
+			return false;
+		}
+		if (nodeTypeOf(env) == NodeType.HEAD_OFFICE) {
+			throw new IllegalStateException("Invalid value '" + env.getProperty(POS_CUSTOMER_SELECTION_KEY)
+					+ "' for property " + POS_CUSTOMER_SELECTION_KEY + ": a head office has no till. Remove the line.");
+		}
+		return true;
+	}
+
+	/**
+	 * 3.5.0: a store module switch (rfid.enabled, warranty.enabled, eventlog.enabled, storeorders.enabled; 3.6.0
+	 * pos.customer-selection.enabled), trimmed and
 	 * case-insensitive:
 	 * absent or blank (the line with nothing after the =) false; true; false. Any other value throws
 	 * {@link IllegalStateException} naming the key and the two meanings (the startup stops).
@@ -653,6 +681,7 @@ public final class NodeOwnership {
 		isRfidSet(env);
 		isWarrantySet(env);
 		isEventLogSet(env);
+		isPosCustomerSelectionSet(env); // 3.6.0
 		isCommunicationSet(env);
 		isConventionSet(env); // 3.6.0: a wrong value warns here, at the start, never stops it
 		if (headOffice) {

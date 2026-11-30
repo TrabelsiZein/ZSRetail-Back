@@ -20,6 +20,9 @@ step 1's parts).
   OFF. The application (JDBC) and SSMS have it ON: nothing changes for them. A fix run by hand at a customer with
   sqlcmd (an UPDATE of `sales_header`) passes `-I`, or begins with `SET QUOTED_IDENTIFIER ON;`. The 3.6.0 script sets
   it itself. As `ho_store` (2.1.0) and `user_account` (3.1.0) already are.
+- **A store whose cashiers pick the ticket's customer (EMTOP) adds `pos.customer-selection.enabled=true` to its outside
+  file.** From 3.6.0 the till's "Clients" button is off by default: without the line, every sale is the default
+  customer's and a sale with another customer is refused.
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):
@@ -236,6 +239,14 @@ step 1's parts).
   invoiced; already carrying them: invoiced at once. BC refusing the change: REFUSED with its text, no invoice; no
   connection, no answer or 412: QUEUED (the job does it again). Job and invoice now alike (lock and short timeouts as
   before). Part 4a's 409 `ALREADY_IN_ERP` and its local check removed. The write guard allows that one PATCH.
+- The till's "Clients" button optional: the store switch `pos.customer-selection.enabled`
+  (`NodeOwnership.isPosCustomerSelectionSet`, `ApplicationModeService.isPosCustomerSelectionEnabled`, `GET /config`
+  `posCustomerSelectionEnabled`, last field), off by default. Off, every ticket of the till ends with the default customer
+  (General setup `PASSENGER_CUSTOMER`): a sale, a held ticket saved or updated, its payment or a split payment that ends
+  with another customer (the request's, else the one the held ticket holds) is refused, 409 `{error}` "Le choix du
+  client est désactivé sur ce magasin…", before anything is written; a ticket held with a customer before the switch
+  takes the default one the till sends. The price calls (`/price-calculate`, `/cart-calculate`) ignore the customer
+  they name and price for the default one. On: as before (`docs/modules/customers.md`).
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:
@@ -270,6 +281,9 @@ step 1's parts).
 - Conventions (C6b): a sale refused for its card (`CONVENTION_SALE_CARD_UNKNOWN`, `_CARD_BLOCKED`, `_NOT_IN_FORCE`)
   and a card refused by `GET /conventions/till-card` name the card partly hidden ("•••0003") in their sentence and
   `params.cardNumber`; the whole number is no longer in these answers nor in `backend.log`.
+- A sale or a held ticket while the default customer is missing: a clear refusal, 409 `{error}`, naming General setup
+  › Comportement POS › Code client passager (`PASSENGER_CUSTOMER` row missing, blank, or no customer with its code).
+  Before: a `NoSuchElementException` (500) for a missing row, "Deafult customer not found" otherwise.
 
 ### Build
 - Lombok 1.18.36 set in the parent pom (`lombok.version`, over Spring Boot 2.3.9's 1.18.18, which does not compile on
@@ -279,6 +293,10 @@ step 1's parts).
 - `convention.enabled`: `false` in core's `application.properties`; absent or blank is `false`; another value than
   `true` / `false` is one WARN and the module off, never a refused start. The commented line in
   `configs/machine-model.properties`; the configuration keys record "keys 124".
+- `pos.customer-selection.enabled` (store only): `false` in the store type file; absent or blank is `false`; another
+  value than `true` / `false` stops the start, and so does `true` on a head office (as `warranty.enabled`). `true` in the
+  EMTOP files (`configs/customers/erp-prod.properties`, `configs/dev/store-a.properties`, `store-a-erp.properties`,
+  `store-test-nav.properties`); in `docs/config/reference-store.properties`; the configuration keys record "keys 125".
 - **Reference outside files**: `docs/config/reference-store.properties` and `docs/config/reference-headoffice.properties`
   hold every configuration key of each type (database, server and logs, owners, head office link, each ERP connector,
   modules, communication), each with what it does, its values, its default and who needs it; mandatory keys active with

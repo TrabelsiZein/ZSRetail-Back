@@ -61,6 +61,9 @@ public class ApplicationModeService {
 	/** 3.4.0: a store with eventlog.enabled=true (NodeOwnership.isEventLogSet); false on a head office. */
 	private boolean eventLogEnabled;
 
+	/** 3.6.0: a store with pos.customer-selection.enabled=true (NodeOwnership.isPosCustomerSelectionSet). */
+	private boolean posCustomerSelectionEnabled;
+
 	/** 3.1.1: a head office with headoffice.storeorders.post=ERP (NodeOwnership.isStoreOrdersByErpSet); false on a store. */
 	private boolean storeOrdersByErp;
 
@@ -95,6 +98,7 @@ public class ApplicationModeService {
 		rfidEnabled = NodeOwnership.isRfidSet(environment);
 		warrantyEnabled = NodeOwnership.isWarrantySet(environment);
 		eventLogEnabled = NodeOwnership.isEventLogSet(environment);
+		posCustomerSelectionEnabled = NodeOwnership.isPosCustomerSelectionSet(environment);
 		storeOrdersEnabled = NodeOwnership.isStoreOrdersEnabledSet(environment); // after the ownership: it reads the supply
 		storeOrdersByErp = NodeOwnership.isStoreOrdersByErpSet(environment);
 		storeOrders = NodeOwnership.isStoreOrdersSet(environment);
@@ -156,6 +160,14 @@ public class ApplicationModeService {
 	/** 3.4.0: true on a store with eventlog.enabled=true, the event log is written (EventLog). */
 	public boolean isEventLogEnabled() {
 		return eventLogEnabled;
+	}
+
+	/**
+	 * 3.6.0: true on a store with pos.customer-selection.enabled=true, the cashier picks the ticket's customer; false: every
+	 * sale from the till is the default customer's (SalesHeaderService refuses another, the pricing ignores it).
+	 */
+	public boolean isPosCustomerSelectionEnabled() {
+		return posCustomerSelectionEnabled;
 	}
 
 	/** 3.3.0: communication.enabled=true. */

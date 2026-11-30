@@ -112,6 +112,11 @@ import com.digithink.zsretail.support.Installations;
  * 3.6.0, opened from 3.5.0: app.version=3.6.0 on every configuration; the conventions module, convention.enabled (core's
  * application.properties says false, no other file has the line): "keys 124" and one line per configuration, false on
  * every store and every head office; every other line unchanged.
+ * <p>
+ * 3.6.0, the till's "Clients" button optional: the record gained pos.customer-selection.enabled (the store type file
+ * says false; the EMTOP files configs/customers/erp-prod and dev/store-a, store-a-erp, store-test-nav say true): "keys
+ * 125" and one line per configuration, true on those four stores, false on the other stores, (none) on a head office;
+ * every other line unchanged.
  */
 class ConfigurationKeysProofTest {
 

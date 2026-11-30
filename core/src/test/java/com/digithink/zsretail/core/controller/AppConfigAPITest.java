@@ -62,13 +62,14 @@ class AppConfigAPITest {
 	 * the head office's points de stock (headOfficeStockPoints); then 3.3.0 the communication module (communication) and
 	 * the Warranties page (warrantyEnabled), then the store orders switch (storeOrdersEnabled); then 3.4.0 the event log
 	 * (eventLogEnabled), and the codes its till may send (eventLogTillCodes); 3.5.0's renderer switch gone
-	 * at step 6 (the new printing is the only one); then 3.6.0 the conventions module (conventionEnabled) and ParaFendri's invoice now (erpInvoiceNow). */
+	 * at step 6 (the new printing is the only one); then 3.6.0 the conventions module (conventionEnabled) and ParaFendri's invoice now (erpInvoiceNow), the
+	 * till's "Clients" button (posCustomerSelectionEnabled). */
 	private static final List<String> NEW_KEYS = Arrays.asList("nodeType", "ownership", "salesUpstreams",
 			"headOfficeLinked", "catalogueFromHeadOffice", "supplyFromHeadOffice", "headOfficeStock", "supplySource",
 			"allowDecimalQuantity", "taxStampActive", "posAmountsThreeDecimals", "rfidEnabled", "cashierClosingTicket",
 			"navItems", "itemCategories", "itemSections", "tillActions", "storeOrdersPost", "posCatalogueVisible",
 			"headOfficeStockPoints", "communication", "warrantyEnabled", "storeOrdersEnabled", "eventLogEnabled",
-			"eventLogTillCodes", "conventionEnabled", "erpInvoiceNow");
+			"eventLogTillCodes", "conventionEnabled", "erpInvoiceNow", "posCustomerSelectionEnabled");
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -532,6 +533,23 @@ class AppConfigAPITest {
 		assertTrue(config(new MockEnvironment().withProperty("convention.enabled", "true"), false, true)
 				.isConventionEnabled(), "a store with an ERP: the switch alone decides");
 		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("conventionEnabled").toString());
+	}
+
+	@Test
+	@DisplayName("3.6.0: posCustomerSelectionEnabled false without the line, blank or false, and on a head office; true"
+			+ " with pos.customer-selection.enabled=true on a store, with or without an ERP")
+	void posCustomerSelectionEnabled() throws Exception {
+		String key = "pos.customer-selection.enabled";
+		assertFalse(standalone().isPosCustomerSelectionEnabled(), "no line");
+		assertFalse(headOffice().isPosCustomerSelectionEnabled(), "a head office");
+		assertFalse(config(new MockEnvironment().withProperty(key, " "), true, true).isPosCustomerSelectionEnabled(),
+				"blank");
+		assertFalse(config(new MockEnvironment().withProperty(key, "false"), true, true).isPosCustomerSelectionEnabled());
+		assertTrue(config(new MockEnvironment().withProperty(key, " TRUE "), true, true).isPosCustomerSelectionEnabled(),
+				"a store");
+		assertTrue(config(new MockEnvironment().withProperty(key, "true"), false, true).isPosCustomerSelectionEnabled(),
+				"a store with an ERP (EMTOP)");
+		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("posCustomerSelectionEnabled").toString());
 	}
 
 	private static void inject(Object target, Class<?> declaringClass, String fieldName, Object value) throws Exception {

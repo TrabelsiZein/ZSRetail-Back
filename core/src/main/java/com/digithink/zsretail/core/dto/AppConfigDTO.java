@@ -252,4 +252,11 @@ public class AppConfigDTO {
 	 * PDF on it; a missing field (an older backend) reads as false.
 	 */
 	private boolean erpInvoiceNow;
+
+	/**
+	 * 3.6.0: true on a store with pos.customer-selection.enabled=true, the cashier picks the ticket's customer (the till's
+	 * "Clients" button, the payment screen's customer chip); false elsewhere: every sale is the default customer's. A
+	 * missing field (an older backend) reads as true on the front: the button stays, as before.
+	 */
+	private boolean posCustomerSelectionEnabled;
 }
