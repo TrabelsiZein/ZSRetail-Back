@@ -221,6 +221,9 @@ step 1's parts).
   inline, named after its number; a missing file is asked again from BC (short timeouts) and written. 503 when BC is
   not reachable ("invoice exists, PDF not available now"), 502 refused or another number, 404 without an ERP invoice,
   409 for another connector, 403 without `read:prepare-invoice`.
+- ParaFendri step 3 part 3 (for the front): `GET /config` `erpInvoiceNow` (last field; true on a store whose connector
+  invoices at once); `GET /sales-header/{id}/details` also gives `invoiceNumber`, `invoiceCustomerName` and
+  `localInvoice` (a local invoice exists).
 
 ### Fixes (ParaFendri, 3.6.0 branch `feature/parafendri-returns`)
 - Invoice now / the job: when BC made the invoice but its PDF could not be written here, the invoice number is kept and

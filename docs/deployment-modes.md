@@ -445,7 +445,8 @@ the "Connect a store" procedure: `docs/modules/head-office.md`, "Head office lin
   - `rfidEnabled` (RFID step 2, last field): `true` on a store with `rfid.enabled=true`; the frontend shows the RFID pages and buttons only then (a missing field reads as `false`).
   - `warrantyEnabled` (3.3.0, last field): `true` on a store with `warranty.enabled=true`; the frontend shows the Warranties page only then (a missing field reads as `false`; `docs/modules/warranties.md`).
   - `eventLogEnabled` (3.4.0): `true` on a store with `eventlog.enabled=true`, the event log is written (a missing field reads as `false`; `docs/modules/event-log.md`).
-  - `conventionEnabled` (3.6.0, last field): `true` with `convention.enabled=true`, on a store and on a head office alike (a missing field reads as `false`; `docs/roadmap/conventions.md`).
+  - `conventionEnabled` (3.6.0): `true` with `convention.enabled=true`, on a store and on a head office alike (a missing field reads as `false`; `docs/roadmap/conventions.md`).
+  - `erpInvoiceNow` (3.6.0, ParaFendri step 3, last field): `true` on a store whose ERP connector posts tickets whole and makes their invoices (`WHOLE_TICKET_EXPORT`: `POST /sales-header/{id}/invoice-now`, `GET .../erp-invoice-pdf`); `false` for EMTOP, no ERP and a head office (a missing field reads as `false`).
 - **Frontend store** (`store/app-config/index.js`, task 0.5): state `nodeType` (default `'STORE'`), `ownership` (default `{}`), `salesUpstreams` (default `[]`). Getters `nodeType`, `ownerOf(domain)` (owner name, `null` when unknown) and `salesUpstreams`. Defaults when talking to an older backend, or when the call fails: a missing or unknown `nodeType` gives `'STORE'`, a missing or non-object `ownership` gives `{}`, a missing or non-array `salesUpstreams` gives `[]`. No component, route or menu reads them yet.
 
 ## 6. Frontend

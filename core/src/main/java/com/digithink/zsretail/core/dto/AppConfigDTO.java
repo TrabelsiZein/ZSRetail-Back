@@ -244,4 +244,12 @@ public class AppConfigDTO {
 	 * and reads a missing field as false (an older backend).
 	 */
 	private boolean conventionEnabled;
+
+	/**
+	 * 3.6.0, ParaFendri step 3: true on a store whose ERP connector posts tickets whole and makes their invoices
+	 * (ErpAbility.WHOLE_TICKET_EXPORT: POST /sales-header/{id}/invoice-now and GET .../erp-invoice-pdf answer); false
+	 * elsewhere (EMTOP, no ERP, a head office). The ticket window shows "Préparer et facturer dans l'ERP" and the invoice's
+	 * PDF on it; a missing field (an older backend) reads as false.
+	 */
+	private boolean erpInvoiceNow;
 }

@@ -62,13 +62,13 @@ class AppConfigAPITest {
 	 * the head office's points de stock (headOfficeStockPoints); then 3.3.0 the communication module (communication) and
 	 * the Warranties page (warrantyEnabled), then the store orders switch (storeOrdersEnabled); then 3.4.0 the event log
 	 * (eventLogEnabled), and the codes its till may send (eventLogTillCodes); 3.5.0's renderer switch gone
-	 * at step 6 (the new printing is the only one); then 3.6.0 the conventions module (conventionEnabled). */
+	 * at step 6 (the new printing is the only one); then 3.6.0 the conventions module (conventionEnabled) and ParaFendri's invoice now (erpInvoiceNow). */
 	private static final List<String> NEW_KEYS = Arrays.asList("nodeType", "ownership", "salesUpstreams",
 			"headOfficeLinked", "catalogueFromHeadOffice", "supplyFromHeadOffice", "headOfficeStock", "supplySource",
 			"allowDecimalQuantity", "taxStampActive", "posAmountsThreeDecimals", "rfidEnabled", "cashierClosingTicket",
 			"navItems", "itemCategories", "itemSections", "tillActions", "storeOrdersPost", "posCatalogueVisible",
 			"headOfficeStockPoints", "communication", "warrantyEnabled", "storeOrdersEnabled", "eventLogEnabled",
-			"eventLogTillCodes", "conventionEnabled");
+			"eventLogTillCodes", "conventionEnabled", "erpInvoiceNow");
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -503,6 +503,16 @@ class AppConfigAPITest {
 		} finally {
 			COMMUNICATION_SETTINGS[0] = null;
 		}
+	}
+
+	@Test
+	@DisplayName("3.6.0, ParaFendri step 3: erpInvoiceNow false without a connector posting tickets whole (no ERP, a"
+			+ " head office, no connector seen by core); its true is ApplicationModeService.isWholeTicketExport on a store")
+	void erpInvoiceNow() throws Exception {
+		assertFalse(standalone().isErpInvoiceNow(), "no ERP");
+		assertFalse(dynamics().isErpInvoiceNow(), "an ERP store, no connector descriptor in core");
+		assertFalse(headOffice().isErpInvoiceNow(), "a head office");
+		assertFalse(new AppConfigDTO().isErpInvoiceNow(), "absent: false");
 	}
 
 	@Test

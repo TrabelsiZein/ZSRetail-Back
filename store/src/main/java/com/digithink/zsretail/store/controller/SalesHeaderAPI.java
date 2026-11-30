@@ -932,6 +932,10 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			ticketMap.put("erpNo", ticket.getErpNo());
 			ticketMap.put("invoiced", ticket.getInvoiced());
 			ticketMap.put("fiscalRegistration", ticket.getFiscalRegistration());
+			// 3.6.0, ParaFendri step 3: the invoice the ticket window shows (an ERP invoice: a number, no local invoice)
+			ticketMap.put("invoiceCustomerName", ticket.getInvoiceCustomerName());
+			ticketMap.put("invoiceNumber", ticket.getInvoiceNumber());
+			ticketMap.put("localInvoice", ticket.getInvoice() != null);
 			ticketMap.put("salesLines", salesLines);
 			ticketMap.put("payments", payments);
 			ticketMap.put("loyaltyDeductionAmount", ticket.getLoyaltyDeductionAmount());
