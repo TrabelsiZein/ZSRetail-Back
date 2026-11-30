@@ -210,6 +210,13 @@ step 1's parts).
   method (`SessionExportService.closingAmounts`). Looked up by `locationCode` + `fenceNo` first; BC's 400 "déjà reçue"
   = success. Success: `erpNo`, `TOTALLY_SYNCHED`, payments synced; failure: nothing changed. The write guard lets a POST
   to `posClosings` through. `EXPORT_SESSIONS` stays seeded disabled. No live POST yet.
+- ParaFendri "invoice now", back end (step 3 part 1): `POST /sales-header/{id}/invoice-now` prepares the ticket's
+  invoice (a second click replaces the matricule and name while there is no invoice number) and sends it at once with
+  the `EXPORT_TICKETS` job's code and short timeouts (5 s connect / 30 s answer): `INVOICED`, `ALREADY_INVOICED`,
+  `QUEUED` (ERP not reached, the job does it later), `UNCERTAIN` (no answer after sending, one WARN naming the ticket),
+  `REFUSED` (BC's text); 409 `BUSY` while the job sends it, 409 `NOT_SUPPORTED` for any other connector (EMTOP and
+  no-ERP unchanged), 403 without `read:prepare-invoice` (checked on this call only, given to ADMIN). The whole-ticket
+  branch of the job now sends each ticket under a lock shared with the click and in its own transaction.
 
 ### Fixes
 - Return export: `ErpReturnDTO.originalSalesNumber` is filled whatever the original sale's customer (it was left

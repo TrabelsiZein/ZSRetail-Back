@@ -388,8 +388,9 @@ public class ParafendriConnector implements ErpConnector {
 					+ " (orderStatus " + created.getOrderStatus() + amounts(created, ticket) + ")");
 			return warned(result, warnings);
 		} catch (ParafendriReadException e) {
-			return warned(ErpOperationResult.failure(e.getMessage(), order != null ? order : ticket, null, address),
-					warnings);
+			// 3.6.0: why (not reached, no answer after the POST, refused), for the "invoice now" click
+			return warned(ErpOperationResult.failure(e.getMessage(), order != null ? order : ticket, null, address)
+					.withFailure(e.getFailure()), warnings);
 		}
 	}
 
@@ -443,7 +444,8 @@ public class ParafendriConnector implements ErpConnector {
 			}
 			return result;
 		} catch (ParafendriReadException e) {
-			return ErpInvoiceResult.of(ErpOperationResult.failure(e.getMessage(), request, null, address));
+			return ErpInvoiceResult.of(ErpOperationResult.failure(e.getMessage(), request, null, address)
+					.withFailure(e.getFailure()));
 		}
 	}
 

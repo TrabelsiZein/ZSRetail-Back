@@ -851,6 +851,41 @@ dependency on another connector:
   - **Open with Sayf**: the fiscal fields on `shipAndInvoice` (or the customer's own `customerNo`); whether Business
     Central posts the sales orders itself (e.g. a batch at night: an order posted that way is deleted, and an invoice
     asked later would fail at every run); what `shipAndInvoice` answers for an order already shipped.
+- **"Invoice now" (3.6.0, ParaFendri step 3 part 1, back end; branch `feature/parafendri-returns`)**:
+  `POST /sales-header/{id}/invoice-now` `{fiscalRegistration, invoiceCustomerName}` prepares the ticket's invoice and
+  sends it at once, with the job's own code; the front's loading and confirmation are part 2.
+  - `InvoiceNowService`: the right **`read:prepare-invoice`** checked on this call only (403; in
+    `ZZDataInitializer.API_CHECKED_ADMIN_PERMISSIONS`, given to ADMIN; the old `prepare-invoice` still checks nothing);
+    a connector posting tickets whole (`WHOLE_TICKET_EXPORT`), else **409 `NOT_SUPPORTED`, nothing read or changed**
+    (EMTOP, no ERP); the fiscal registration required, the name ≤ 50 (400). `PosMachineSellingGuard.NOT_RESTRICTED`.
+  - `TicketExportService.invoiceNow`: an invoiced ticket (its `invoiceNumber`) answers `ALREADY_INVOICED` with it,
+    nothing changed; else, while it has no invoice number, the fiscal registration and the name **replace** the saved
+    ones (a second click after a refusal), `invoiced` true, `TOTALLY_SYNCHED` back to `PARTIALLY_SYNCHED`, **saved in
+    its own transaction first** (whatever happens next, the job asks the invoice later); then the whole-ticket work
+    with `ErpQuickCalls` (the connector's short timeouts). A ticket not completed or with a local invoice: 400 `INVALID`.
+  - **The outcomes** (`WholeTicketOutcome`, the whole-ticket branch refactored to return one; HTTP 200 with
+    `{outcome, ticketNumber, erpNo, invoiceNumber, message}`): `INVOICED` (posted if needed, invoiced, the PDF written),
+    `QUEUED` (the ERP not reached: nothing sent, `ErpFailure.NOT_REACHABLE`), **`UNCERTAIN`** (sent, no answer in time:
+    it may be in BC, `ErpFailure.NO_ANSWER`; **one WARN "Ticket X: UNCERTAIN ..."** naming the ticket, on the click and
+    on the job), `REFUSED` (BC's own text); 409 `BUSY` while the ticket is being sent, 404 not found. The job keeps its
+    rules (a failed post, or a failed invoice of a ticket already in BC: an error of the run; posted now and the invoice
+    failed: not an error), and a read timeout leaves it to the next run as before.
+  - **One ticket at a time**: a lock in memory per ticket number (`TicketExportService.sending`; one store is one
+    JVM), shared by the job and the click: the click answers BUSY, the job leaves the ticket to its next run. **Each
+    ticket of the whole-ticket branch in its own transaction** (`TransactionTemplate`, `REQUIRES_NEW`): the ticket read
+    again from the database after the lock is taken, saved before it is let go (the job's run is one transaction:
+    without this the click would not see what the job sent, nor the job what the click sent). EMTOP's path unchanged.
+  - **The short timeouts** (`ErpQuickCalls`, erp-api: a mark on the thread): ParaFendri's `parafendriQuickRestTemplate`
+    (5 s to connect, 30 s to answer; `ParafendriConfig.QUICK_*`), the job's 30 s / 600 s otherwise. Why a call failed
+    (`ErpOperationResult.getFailure`, `ParafendriReadException.getFailure`): an HTTP answer = `REFUSED`; a read (GET) with
+    no answer = `NOT_REACHABLE` (nothing sent); a POST whose connection failed (refused, connection timeout, unknown
+    host) = `NOT_REACHABLE`, any other lost answer (read timeout, connection cut) = `NO_ANSWER`.
+  - **Still open**: `ticketNo` is not filterable in BC (checked 2026-11-30 on `salesOrders` and `salesReturnOrders`):
+    after an `UNCERTAIN` post the job posts the ticket again and BC makes it `Double`, which `shipAndInvoice` refuses.
+  - Tests: `InvoiceNowTest` (network-tests: invoiced with the quick mark, queued, uncertain on the post and on the
+    invoice with its WARN, refused then a second click replacing the matricule and name, already invoiced, 409 for
+    emtop and none, 403 without the right, the lock both ways, the job not quick), `ParafendriQuickCallsTest` (the
+    quick RestTemplate chosen, the failures of a POST and of a read, `ofPost`).
 - **The locations and the point de vente's customer (2026-11-01)**, the two reads the till relies on (without them a
   sale fails with "Default customer not found" and the Emplacements page is empty):
   - `fetchLocations` (job `IMPORT_LOCATIONS`): every location of the company, the page the connection check reads

@@ -7,12 +7,18 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
@@ -29,6 +35,8 @@ import com.digithink.zsretail.core.repository.SalesLineRepository;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.erp.api.ErpAbilities;
 import com.digithink.zsretail.erp.api.ErpAbility;
+import com.digithink.zsretail.erp.api.ErpQuickCalls;
+import com.digithink.zsretail.erp.api.dto.ErpFailure;
 import com.digithink.zsretail.erp.api.dto.ErpInvoiceResult;
 import com.digithink.zsretail.erp.api.dto.ErpOperationResult;
 import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
@@ -52,6 +60,11 @@ public class TicketExportService implements ErpExportJob {
 	private final ErpCommunicationService communicationService;
 	/** 3.1.1 (step 7): the ERP's invoices of the tickets, as PDF files. */
 	private final ErpInvoicePdfFiles invoicePdfFiles;
+	/**
+	 * 3.6.0: each ticket of the whole-ticket branch in its own transaction (TransactionTemplate, REQUIRES_NEW); null in
+	 * unit tests (the work done at once, on the ticket given).
+	 */
+	private final PlatformTransactionManager transactionManager;
 
 	@Override
 	public ErpSyncJobType jobType() {
@@ -239,20 +252,138 @@ public class TicketExportService implements ErpExportJob {
 	 * its ERP number and nothing due (back to PARTIALLY_SYNCHED with no invoice to ask) is TOTALLY_SYNCHED again.
 	 */
 	private void exportWholeTicket(SalesHeader ticket) {
+		WholeTicketOutcome outcome = sendWhole(ticket, null, null);
+		if (outcome.getKind() == WholeTicketOutcome.Kind.BUSY) {
+			// 3.6.0: the "invoice now" click is sending it: this run leaves it (not an error), the next one sees its state
+			LOGGER.info("Ticket {} is being sent by an \"invoice now\" click: left to the next run",
+					ticket.getSalesNumber());
+			return;
+		}
+		if (outcome.isError()) {
+			throw new RuntimeException(outcome.getMessage());
+		}
+	}
+
+	// ─── 3.6.0: one ticket at a time, each in its own transaction; the "invoice now" click ────────────
+
+	/**
+	 * 3.6.0: the tickets being sent whole now (their numbers), by the job or by the "invoice now" click: one at a time per
+	 * ticket. One store is one application (one JVM), so a lock in memory is enough.
+	 */
+	private final Set<String> sending = ConcurrentHashMap.newKeySet();
+
+	/**
+	 * 3.6.0 (the "invoice now" click, ErpAbility.WHOLE_TICKET_EXPORT only, checked by its caller): the ticket prepared
+	 * for an invoice with this fiscal registration and name (a ticket already prepared but not invoiced takes them
+	 * instead of its saved ones), then sent as the job sends it, with the short timeouts of ErpQuickCalls; the outcome
+	 * said at once. A ticket with its invoice number is answered already invoiced, nothing changed. A ticket the job is
+	 * sending answers busy, nothing changed. The preparation is saved first, in its own transaction: whatever the outcome,
+	 * the job asks the invoice later.
+	 */
+	public WholeTicketOutcome invoiceNow(Long ticketId, String fiscalRegistration, String invoiceCustomerName) {
+		SalesHeader ticket = ticketId == null ? null : salesHeaderRepository.findById(ticketId).orElse(null);
+		if (ticket == null) {
+			return new WholeTicketOutcome(WholeTicketOutcome.Kind.NOT_FOUND, null, null, null,
+					"Ticket not found: " + ticketId, false);
+		}
+		return sendWhole(ticket, fiscalRegistration, invoiceCustomerName == null ? "" : invoiceCustomerName);
+	}
+
+	/**
+	 * 3.6.0: the ticket sent whole under its lock, in its own transaction(s): read again from the database once the lock
+	 * is taken (its erpNo and invoiceNumber as saved by the other one), saved before the lock is let go. From the click
+	 * (invoiceCustomerName not null): prepared first (its own transaction), then sent with the quick timeouts.
+	 */
+	private WholeTicketOutcome sendWhole(SalesHeader given, String fiscalRegistration, String invoiceCustomerName) {
+		String key = given.getSalesNumber() != null ? given.getSalesNumber() : "id:" + given.getId();
+		if (!sending.add(key)) {
+			return new WholeTicketOutcome(WholeTicketOutcome.Kind.BUSY, given.getSalesNumber(), null, null,
+					"Ticket " + given.getSalesNumber() + " is already being sent to the ERP", false);
+		}
+		try {
+			if (invoiceCustomerName == null) {
+				return inOwnTransaction(given, this::sendWholeNow);
+			}
+			WholeTicketOutcome notPrepared = inOwnTransaction(given,
+					ticket -> prepareForInvoice(ticket, fiscalRegistration, invoiceCustomerName));
+			if (notPrepared != null) {
+				return notPrepared;
+			}
+			return ErpQuickCalls.run(() -> inOwnTransaction(given, this::sendWholeNow));
+		} finally {
+			sending.remove(key);
+		}
+	}
+
+	/**
+	 * 3.6.0: the work on the ticket read again, in a new transaction committed at its end (the job's run is one
+	 * transaction: without this the click would not see what the job sent, nor the job what the click sent). Without a
+	 * transaction manager (unit tests): on the ticket given, at once.
+	 */
+	private WholeTicketOutcome inOwnTransaction(SalesHeader given, Function<SalesHeader, WholeTicketOutcome> work) {
+		if (transactionManager == null) {
+			return work.apply(given);
+		}
+		TransactionTemplate template = new TransactionTemplate(transactionManager);
+		template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		return template.execute(status -> {
+			SalesHeader ticket = given.getId() == null ? given
+					: salesHeaderRepository.findById(given.getId()).orElse(given);
+			return work.apply(ticket);
+		});
+	}
+
+	/**
+	 * 3.6.0, the click's preparation: null when prepared (saved) and to send; else why not: already invoiced (its
+	 * number, nothing changed), not completed or with a local invoice (invalid). The fiscal registration and the name
+	 * replace the saved ones while the ticket has no invoice number (an empty name clears it).
+	 */
+	private WholeTicketOutcome prepareForInvoice(SalesHeader ticket, String fiscalRegistration,
+			String invoiceCustomerName) {
+		if (notBlank(ticket.getInvoiceNumber())) {
+			return new WholeTicketOutcome(WholeTicketOutcome.Kind.ALREADY_INVOICED, ticket.getSalesNumber(),
+					ticket.getErpNo(), ticket.getInvoiceNumber().trim(), "Ticket " + ticket.getSalesNumber()
+							+ " is already invoiced: " + ticket.getInvoiceNumber().trim(),
+					false);
+		}
+		if (ticket.getStatus() != TransactionStatus.COMPLETED) {
+			return new WholeTicketOutcome(WholeTicketOutcome.Kind.INVALID, ticket.getSalesNumber(), null, null,
+					"Only completed tickets can be invoiced", false);
+		}
+		if (ticket.getInvoice() != null) {
+			return new WholeTicketOutcome(WholeTicketOutcome.Kind.INVALID, ticket.getSalesNumber(), null, null,
+					"Ticket " + ticket.getSalesNumber() + " already has a local invoice", false);
+		}
+		ticket.setInvoiced(true);
+		ticket.setFiscalRegistration(fiscalRegistration.trim());
+		ticket.setInvoiceCustomerName(notBlank(invoiceCustomerName) ? invoiceCustomerName.trim() : null);
+		if (ticket.getSynchronizationStatus() == SynchronizationStatus.TOTALLY_SYNCHED) {
+			ticket.setSynchronizationStatus(SynchronizationStatus.PARTIALLY_SYNCHED);
+		}
+		salesHeaderRepository.save(ticket);
+		return null;
+	}
+
+	/**
+	 * The whole-ticket branch's work (3.1.1, its outcome since 3.6.0), on a ticket read under its lock. In the ERP
+	 * already: nothing due, synchronized; an invoice due, asked (a failure counted as an error of the run). Else posted
+	 * whole (a failure counted as an error); then its invoice when due (a failure keeps the post: not an error).
+	 */
+	private WholeTicketOutcome sendWholeNow(SalesHeader ticket) {
 		if (notBlank(ticket.getErpNo())) {
 			if (!invoiceDue(ticket)) {
 				ticket.setSynchronizationStatus(SynchronizationStatus.TOTALLY_SYNCHED);
 				salesHeaderRepository.save(ticket);
 				LOGGER.info("Ticket {} already in the ERP as {}, nothing due: synchronized", ticket.getSalesNumber(),
 						ticket.getErpNo());
-				return;
+				return notBlank(ticket.getInvoiceNumber())
+						? new WholeTicketOutcome(WholeTicketOutcome.Kind.ALREADY_INVOICED, ticket.getSalesNumber(),
+								ticket.getErpNo(), ticket.getInvoiceNumber().trim(), null, false)
+						: new WholeTicketOutcome(WholeTicketOutcome.Kind.SYNCHRONIZED, ticket.getSalesNumber(),
+								ticket.getErpNo(), null, null, false);
 			}
-			if (!requestInvoice(ticket)) {
-				// Counted as an error of the run; the ticket stays PARTIALLY_SYNCHED, asked again next run
-				throw new RuntimeException("The invoice of ticket " + ticket.getSalesNumber() + " (" + ticket.getErpNo()
-						+ " in the ERP) was not made: asked again next run");
-			}
-			return;
+			// Counted as an error of the run when it fails; the ticket stays PARTIALLY_SYNCHED, asked again next run
+			return requestInvoice(ticket).countedAsError(true);
 		}
 		ErpOperationResult result = synchronizationManager.pushTicket(toErpTicketDTO(ticket));
 		keepWarnings(result, ErpSyncOperation.EXPORT_TICKET);
@@ -260,7 +391,7 @@ public class TicketExportService implements ErpExportJob {
 			String errorMsg = result.getMessage() != null ? result.getMessage()
 					: "Failed to get document number from ERP response";
 			LOGGER.error("Failed to export ticket {}: {}", ticket.getSalesNumber(), errorMsg);
-			throw new RuntimeException(errorMsg);
+			return failed(ticket, result, errorMsg, "its sales order").countedAsError(true);
 		}
 		for (SalesLine line : salesLineRepository.findBySalesHeader(ticket)) {
 			if (!Boolean.TRUE.equals(line.getSynched())) {
@@ -277,8 +408,31 @@ public class TicketExportService implements ErpExportJob {
 				result.getExternalReference());
 		if (invoiceDue) {
 			// Prepared for an invoice before it went: asked now; a failure keeps the post (not an error), asked next run
-			requestInvoice(ticket);
+			return requestInvoice(ticket).countedAsError(false);
 		}
+		return new WholeTicketOutcome(WholeTicketOutcome.Kind.SYNCHRONIZED, ticket.getSalesNumber(), ticket.getErpNo(),
+				null, null, false);
+	}
+
+	/**
+	 * 3.6.0: a failed call as an outcome, by the connector's reason: the ERP not reached, queued (nothing sent, the job
+	 * does it later); no answer in time after sending, uncertain (it may be in the ERP: one WARN naming the ticket, to
+	 * find these tickets later); else refused, with the ERP's text.
+	 */
+	private WholeTicketOutcome failed(SalesHeader ticket, ErpOperationResult result, String message, String what) {
+		ErpFailure failure = result.getFailure();
+		if (failure == ErpFailure.NOT_REACHABLE) {
+			return new WholeTicketOutcome(WholeTicketOutcome.Kind.QUEUED, ticket.getSalesNumber(), ticket.getErpNo(),
+					null, message, false);
+		}
+		if (failure == ErpFailure.NO_ANSWER) {
+			LOGGER.warn("Ticket {}: UNCERTAIN, the ERP got {} but did not answer in time: it may be in the ERP, check"
+					+ " it there ({})", ticket.getSalesNumber(), what, message);
+			return new WholeTicketOutcome(WholeTicketOutcome.Kind.UNCERTAIN, ticket.getSalesNumber(), ticket.getErpNo(),
+					null, message, false);
+		}
+		return new WholeTicketOutcome(WholeTicketOutcome.Kind.REFUSED, ticket.getSalesNumber(), ticket.getErpNo(), null,
+				message, false);
 	}
 
 	/**
@@ -295,9 +449,9 @@ public class TicketExportService implements ErpExportJob {
 	 * given). A success: the PDF written ({@link ErpInvoicePdfFiles}, its place derived from the number), then the
 	 * ticket's invoice number and TOTALLY_SYNCHED. Anything else (a refusal, no answer, the PDF not written) leaves the
 	 * ticket PARTIALLY_SYNCHED, asked again next run (the connector answers an invoice already made without making
-	 * another). True when the ticket has its invoice now.
+	 * another). 3.6.0: its outcome, invoiced with the number, or why not (queued, uncertain, refused).
 	 */
-	private boolean requestInvoice(SalesHeader ticket) {
+	private WholeTicketOutcome requestInvoice(SalesHeader ticket) {
 		ErpInvoiceResult result;
 		try {
 			result = synchronizationManager.requestInvoice(ticket.getErpNo(),
@@ -305,14 +459,17 @@ public class TicketExportService implements ErpExportJob {
 		} catch (Exception ex) {
 			LOGGER.error("Failed to request the invoice of ticket {} ({}): {}", ticket.getSalesNumber(),
 					ticket.getErpNo(), ex.getMessage(), ex);
-			return false;
+			return new WholeTicketOutcome(WholeTicketOutcome.Kind.REFUSED, ticket.getSalesNumber(), ticket.getErpNo(),
+					null, "The invoice of ticket " + ticket.getSalesNumber() + " was not made: " + ex.getMessage(),
+					false);
 		}
 		keepWarnings(result, ErpSyncOperation.REQUEST_INVOICE);
 		if (!result.isSuccess() || !notBlank(result.getInvoiceNo())) {
+			String message = result.getMessage() != null ? result.getMessage() : "no invoice number in the ERP's answer";
 			LOGGER.error("Failed to request the invoice of ticket {} ({}): {}", ticket.getSalesNumber(),
-					ticket.getErpNo(),
-					result.getMessage() != null ? result.getMessage() : "no invoice number in the ERP's answer");
-			return false;
+					ticket.getErpNo(), message);
+			return failed(ticket, result, "The invoice of ticket " + ticket.getSalesNumber() + " (" + ticket.getErpNo()
+					+ " in the ERP) was not made: " + message, "the invoice request");
 		}
 		String invoiceNo = result.getInvoiceNo().trim();
 		if (result.getPdf() != null && result.getPdf().length > 0) {
@@ -322,7 +479,11 @@ public class TicketExportService implements ErpExportJob {
 			} catch (IOException | RuntimeException ex) {
 				LOGGER.error("Ticket {}: the PDF of invoice {} could not be written ({}): asked again next run",
 						ticket.getSalesNumber(), invoiceNo, ex.getMessage(), ex);
-				return false;
+				// The invoice is in the ERP; asked again next run (the ERP answers it, never a second one)
+				return new WholeTicketOutcome(WholeTicketOutcome.Kind.QUEUED, ticket.getSalesNumber(),
+						ticket.getErpNo(), null, "Invoice " + invoiceNo + " was made by the ERP but its PDF could not be"
+								+ " written here (" + ex.getMessage() + "): asked again by the next run",
+						false);
 			}
 		} else {
 			LOGGER.warn("Ticket {}: the ERP made invoice {} without its PDF", ticket.getSalesNumber(), invoiceNo);
@@ -332,7 +493,8 @@ public class TicketExportService implements ErpExportJob {
 		salesHeaderRepository.save(ticket);
 		LOGGER.info("Ticket {} ({} in the ERP) invoiced by the ERP: {}", ticket.getSalesNumber(), ticket.getErpNo(),
 				invoiceNo);
-		return true;
+		return new WholeTicketOutcome(WholeTicketOutcome.Kind.INVOICED, ticket.getSalesNumber(), ticket.getErpNo(),
+				invoiceNo, null, false);
 	}
 
 	private static boolean notBlank(String value) {

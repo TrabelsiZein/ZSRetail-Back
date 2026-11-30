@@ -115,7 +115,7 @@ class ParafendriReductionTest {
 
 	private ParafendriSalesOrder sent(SalesHeader ticket) {
 		new TicketExportService(manager, headers, lines, setup, parafendri(), mock(ErpCommunicationService.class),
-				new ErpInvoicePdfFiles(uploads.toString())).exportTicket(ticket);
+				new ErpInvoicePdfFiles(uploads.toString()), null).exportTicket(ticket);
 		ArgumentCaptor<ErpTicketDTO> dto = ArgumentCaptor.forClass(ErpTicketDTO.class);
 		verify(manager).pushTicket(dto.capture());
 		List<String> warnings = new ArrayList<>();

@@ -40,12 +40,30 @@ public class ParafendriConfig {
 		return restTemplate(properties);
 	}
 
+	/**
+	 * 3.6.0: the RestTemplate of a call someone waits for (the "invoice now" click, ErpQuickCalls): the same login and
+	 * guard, {@link #QUICK_CONNECT_SECONDS} s to connect and {@link #QUICK_READ_SECONDS} s to answer.
+	 */
+	public static final String QUICK_REST_TEMPLATE = "parafendriQuickRestTemplate";
+	public static final int QUICK_CONNECT_SECONDS = 5;
+	public static final int QUICK_READ_SECONDS = 30;
+
+	@Bean(QUICK_REST_TEMPLATE)
+	public RestTemplate parafendriQuickRestTemplate(ParafendriProperties properties) {
+		return restTemplate(properties, QUICK_CONNECT_SECONDS, QUICK_READ_SECONDS);
+	}
+
 	/** The RestTemplate of these settings (also used by the tests). */
 	public static RestTemplate restTemplate(ParafendriProperties properties) {
+		return restTemplate(properties, properties.getConnectTimeoutSeconds(), properties.getReadTimeoutSeconds());
+	}
+
+	/** The RestTemplate of these settings with these timeouts, in seconds. */
+	public static RestTemplate restTemplate(ParafendriProperties properties, int connectSeconds, int readSeconds) {
 		HttpComponentsClientHttpRequestFactory factory = new HttpComponentsClientHttpRequestFactory(
 				HttpClientBuilder.create().setDefaultCredentialsProvider(credentials(properties)).build());
-		factory.setConnectTimeout(properties.getConnectTimeoutSeconds() * 1000);
-		factory.setReadTimeout(properties.getReadTimeoutSeconds() * 1000);
+		factory.setConnectTimeout(connectSeconds * 1000);
+		factory.setReadTimeout(readSeconds * 1000);
 		RestTemplate template = new RestTemplate(factory);
 		template.getInterceptors().add(new GetOnly());
 		return template;

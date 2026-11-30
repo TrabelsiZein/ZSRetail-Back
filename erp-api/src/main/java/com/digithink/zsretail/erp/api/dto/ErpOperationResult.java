@@ -132,6 +132,26 @@ public class ErpOperationResult {
 		return warnings;
 	}
 
+	/**
+	 * 3.6.0: why a failure failed, when the connector knows it (null otherwise, and on a success): the ERP not reached
+	 * (nothing sent), no answer in time after sending (it may have been done), or the ERP's refusal.
+	 */
+	private ErpFailure failure;
+
+	public ErpFailure getFailure() {
+		return failure;
+	}
+
+	public void setFailure(ErpFailure failure) {
+		this.failure = failure;
+	}
+
+	/** Sets {@link #getFailure()}; returns this result. */
+	public ErpOperationResult withFailure(ErpFailure failure) {
+		this.failure = failure;
+		return this;
+	}
+
 	/** Adds a warning (a blank one is ignored); returns this result. */
 	public ErpOperationResult addWarning(String warning) {
 		if (warning != null && !warning.trim().isEmpty()) {

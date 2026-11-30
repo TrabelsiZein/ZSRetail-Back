@@ -28,6 +28,7 @@ public class ErpInvoiceResult extends ErpOperationResult {
 		typed.setActualRequestPayload(result.getActualRequestPayload());
 		typed.setActualResponsePayload(result.getActualResponsePayload());
 		result.getWarnings().forEach(typed::addWarning);
+		typed.setFailure(result.getFailure());
 		return typed;
 	}
 

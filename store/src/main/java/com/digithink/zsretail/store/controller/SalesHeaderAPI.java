@@ -50,6 +50,10 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 	@Autowired
 	private CurrentUserProvider currentUserProvider;
 
+	/** 3.6.0: "invoice now" (ParaFendri step 3). */
+	@Autowired
+	private com.digithink.zsretail.store.erp.service.InvoiceNowService invoiceNowService;
+
 	@Autowired
 	private SalesLineRepository salesLineRepository;
 
@@ -831,6 +835,28 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
 		} catch (Exception e) {
 			log.error("SalesHeaderAPI::prepareInvoice:error: " + getDetailedMessage(e), e);
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body(createErrorResponse(getDetailedMessage(e)));
+		}
+	}
+
+	/**
+	 * 3.6.0, ParaFendri step 3: prepare the ticket's invoice and send it to the ERP at once (a connector posting tickets
+	 * whole and making their invoices; else 409, nothing changed). The right read:prepare-invoice is checked here. The
+	 * body says the outcome: INVOICED, ALREADY_INVOICED, QUEUED (the ERP not reachable: the job sends it later),
+	 * UNCERTAIN (no answer in time: it may be in the ERP), REFUSED (the ERP's text); 409 BUSY while it is being sent.
+	 * InvoiceNowService.
+	 */
+	@PostMapping("/{id}/invoice-now")
+	public ResponseEntity<?> invoiceNow(@PathVariable Long id, @RequestBody PrepareInvoiceRequestDTO request) {
+		log.info("SalesHeaderAPI::invoiceNow: " + id);
+		try {
+			com.digithink.zsretail.store.erp.service.InvoiceNowService.Answer answer = invoiceNowService.invoiceNow(id,
+					request == null ? null : request.getFiscalRegistration(),
+					request == null ? null : request.getInvoiceCustomerName());
+			return ResponseEntity.status(answer.getStatus()).body(answer.getBody());
+		} catch (Exception e) {
+			log.error("SalesHeaderAPI::invoiceNow:error: " + getDetailedMessage(e), e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 					.body(createErrorResponse(getDetailedMessage(e)));
 		}

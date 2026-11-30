@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
@@ -44,6 +45,7 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriShipAndInvoiceR
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockPointRow;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriMapper;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
+import com.digithink.zsretail.erp.api.ErpQuickCalls;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -92,12 +94,26 @@ public class ParafendriRestClient {
 			};
 
 	private final RestTemplate restTemplate;
+	/** 3.6.0: the short timeouts, inside ErpQuickCalls.run (the "invoice now" click). */
+	private final RestTemplate quickTemplate;
 	private final ParafendriProperties properties;
 
+	/** One RestTemplate for every call (the tests). */
+	public ParafendriRestClient(RestTemplate restTemplate, ParafendriProperties properties) {
+		this(restTemplate, restTemplate, properties);
+	}
+
+	@Autowired
 	public ParafendriRestClient(@Qualifier(ParafendriConfig.REST_TEMPLATE) RestTemplate restTemplate,
-			ParafendriProperties properties) {
+			@Qualifier(ParafendriConfig.QUICK_REST_TEMPLATE) RestTemplate quickTemplate, ParafendriProperties properties) {
 		this.restTemplate = restTemplate;
+		this.quickTemplate = quickTemplate;
 		this.properties = properties;
+	}
+
+	/** 3.6.0: the job's timeouts, or the short ones inside ErpQuickCalls.run. */
+	private RestTemplate template() {
+		return ErpQuickCalls.active() ? quickTemplate : restTemplate;
 	}
 
 	/** Every company of the API: GET base-url/api-path/companies. */
@@ -318,7 +334,7 @@ public class ParafendriRestClient {
 		headers.setContentType(MediaType.APPLICATION_JSON);
 		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
 		try {
-			return restTemplate.exchange(URI.create(salesOrdersAddress()), HttpMethod.POST,
+			return template().exchange(URI.create(salesOrdersAddress()), HttpMethod.POST,
 					new HttpEntity<>(order, headers), ParafendriSalesOrderRow.class).getBody();
 		} catch (HttpStatusCodeException e) {
 			throw new ParafendriReadException(page, e.getRawStatusCode(), "parafendri: posting the ticket "
@@ -327,7 +343,7 @@ public class ParafendriRestClient {
 		} catch (ResourceAccessException e) {
 			throw new ParafendriReadException(page, null, "parafendri: posting the ticket " + order.getTicketNo()
 					+ " to " + page + " failed: no answer or timeout (" + e.getMessage() + "); the next run looks it up"
-					+ " before posting again", e);
+					+ " before posting again", e).withFailure(ParafendriReadException.ofPost(e));
 		} catch (RestClientException e) {
 			throw new ParafendriReadException(page, null, "parafendri: posting the ticket " + order.getTicketNo()
 					+ " to " + page + " failed: " + e.getMessage(), e);
@@ -363,7 +379,7 @@ public class ParafendriRestClient {
 		headers.setContentType(MediaType.APPLICATION_JSON);
 		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
 		try {
-			return restTemplate.exchange(URI.create(salesReturnOrdersAddress()), HttpMethod.POST,
+			return template().exchange(URI.create(salesReturnOrdersAddress()), HttpMethod.POST,
 					new HttpEntity<>(order, headers), ParafendriSalesOrderRow.class).getBody();
 		} catch (HttpStatusCodeException e) {
 			throw new ParafendriReadException(page, e.getRawStatusCode(), "parafendri: posting the return "
@@ -372,7 +388,7 @@ public class ParafendriRestClient {
 		} catch (ResourceAccessException e) {
 			throw new ParafendriReadException(page, null, "parafendri: posting the return " + order.getTicketNo()
 					+ " to " + page + " failed: no answer or timeout (" + e.getMessage() + "); the next run looks it up"
-					+ " before posting again", e);
+					+ " before posting again", e).withFailure(ParafendriReadException.ofPost(e));
 		} catch (RestClientException e) {
 			throw new ParafendriReadException(page, null, "parafendri: posting the return " + order.getTicketNo()
 					+ " to " + page + " failed: " + e.getMessage(), e);
@@ -413,7 +429,7 @@ public class ParafendriRestClient {
 		headers.setContentType(MediaType.APPLICATION_JSON);
 		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
 		try {
-			return restTemplate.exchange(URI.create(posClosingsAddress()), HttpMethod.POST,
+			return template().exchange(URI.create(posClosingsAddress()), HttpMethod.POST,
 					new HttpEntity<>(closing, headers), ParafendriClosingRow.class).getBody();
 		} catch (HttpStatusCodeException e) {
 			throw new ParafendriReadException(page, e.getRawStatusCode(), "parafendri: posting the closing "
@@ -424,7 +440,7 @@ public class ParafendriRestClient {
 		} catch (ResourceAccessException e) {
 			throw new ParafendriReadException(page, null, "parafendri: posting the closing " + closing.getFenceNo()
 					+ " of " + closing.getLocationCode() + " to " + page + " failed: no answer or timeout ("
-					+ e.getMessage() + "); the next run looks it up before posting again", e);
+					+ e.getMessage() + "); the next run looks it up before posting again", e).withFailure(ParafendriReadException.ofPost(e));
 		} catch (RestClientException e) {
 			throw new ParafendriReadException(page, null, "parafendri: posting the closing " + closing.getFenceNo()
 					+ " of " + closing.getLocationCode() + " to " + page + " failed: " + e.getMessage(), e);
@@ -476,7 +492,7 @@ public class ParafendriRestClient {
 		headers.setContentType(MediaType.APPLICATION_JSON);
 		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
 		try {
-			return restTemplate.exchange(URI.create(shipAndInvoiceAddress()), HttpMethod.POST,
+			return template().exchange(URI.create(shipAndInvoiceAddress()), HttpMethod.POST,
 					new HttpEntity<>(shipAndInvoiceRequest(orderNo), headers), ParafendriShipAndInvoiceRow.class)
 					.getBody();
 		} catch (HttpStatusCodeException e) {
@@ -486,7 +502,7 @@ public class ParafendriRestClient {
 		} catch (ResourceAccessException e) {
 			throw new ParafendriReadException(page, null, "parafendri: asking the invoice of sales order " + orderNo
 					+ " from " + page + " failed: no answer or timeout (" + e.getMessage() + "); the next run looks it up"
-					+ " before asking again", e);
+					+ " before asking again", e).withFailure(ParafendriReadException.ofPost(e));
 		} catch (RestClientException e) {
 			throw new ParafendriReadException(page, null, "parafendri: asking the invoice of sales order " + orderNo
 					+ " from " + page + " failed: " + e.getMessage(), e);
@@ -596,7 +612,7 @@ public class ParafendriRestClient {
 	private <T> ParafendriCollection<T> get(String page, URI uri,
 			ParameterizedTypeReference<ParafendriCollection<T>> type) {
 		try {
-			return restTemplate.exchange(uri, HttpMethod.GET, null, type).getBody();
+			return template().exchange(uri, HttpMethod.GET, null, type).getBody();
 		} catch (HttpStatusCodeException e) {
 			throw new ParafendriReadException(page, e.getRawStatusCode(), "parafendri: reading the page " + page
 					+ " failed: HTTP " + e.getRawStatusCode() + " " + e.getStatusText() + " (" + uri + ")", e);
