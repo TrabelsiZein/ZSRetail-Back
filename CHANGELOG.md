@@ -201,6 +201,8 @@ step 1's parts).
 - Return export (EMTOP and ParaFendri): a return line's discount % is its original sales line's as the ticket sent it,
   the stored % or, without one, derived from the line total vs price × quantity (`TicketExportService.lineDiscountPercent`,
   one rule for both). Before, a line sold with a fixed-amount discount (no stored %) was returned with no %.
+  **EMTOP: its returns now also send `Line_Discount_Percent` for a line sold with a fixed-amount discount** (decided
+  2026-11-30: one rule for every connector).
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"
   (`AdminEvents.changes`): a promotion's "Réservée à" taken off is written. Before, such a detail was left out (and a
   change of only that detail wrote no event). The details that are always present are unchanged.

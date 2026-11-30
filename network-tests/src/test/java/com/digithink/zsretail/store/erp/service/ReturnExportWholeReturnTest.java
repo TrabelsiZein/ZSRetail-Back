@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.env.MockEnvironment;
 
+import com.digithink.zsretail.connector.emtop.mapper.DynamicsNavMapper;
 import com.digithink.zsretail.connector.parafendri.connector.ParafendriConnector;
 import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
@@ -45,6 +46,7 @@ import com.digithink.zsretail.core.repository.ReturnLineRepository;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.erp.api.dto.ErpOperationResult;
 import com.digithink.zsretail.erp.api.dto.ErpReturnDTO;
+import com.digithink.zsretail.erp.api.dto.ErpReturnLineDTO;
 import com.digithink.zsretail.support.Installations;
 
 /**
@@ -169,6 +171,52 @@ class ReturnExportWholeReturnTest {
 		// Neither a stored % nor a discount amount: none
 		derived.setDiscountAmount(null);
 		assertNull(TicketExportService.lineDiscountPercent(derived));
+	}
+
+	@Test
+	@DisplayName("A partial return (1 of 3): the % comes from the ORIGINAL sales line, not from the returned quantity's amounts")
+	void partialReturnDiscountFromOriginalLine() {
+		SalesLine sold = returnLines.get(1).getOriginalSalesLine();
+		sold.setUnitPrice(25.0);
+		sold.setQuantity(new BigDecimal("3"));
+		sold.setDiscountAmount(15.0);
+		sold.setLineTotal(60.0); // 75 gross HT, 15 off: 20 %
+		ReturnLine returned = returnLines.get(1);
+		returned.setQuantity(BigDecimal.ONE);
+		returned.setUnitPrice(25.0);
+		returned.setLineTotal(25.0); // the returned line's own amounts would say 0 %: never read for the %
+		when(manager.pushReturn(any())).thenReturn(ErpOperationResult.success("CRV-000001"));
+		service("parafendri").exportReturn(ret);
+
+		ArgumentCaptor<ErpReturnDTO> sent = ArgumentCaptor.forClass(ErpReturnDTO.class);
+		verify(manager).pushReturn(sent.capture());
+		assertEquals(0, BigDecimal.ONE.compareTo(sent.getValue().getLines().get(1).getQuantity()), "1 returned");
+		assertEquals(20.0, sent.getValue().getLines().get(1).getDiscountPercentage().doubleValue(), 1e-9,
+				"1 - 60 / (25 x 3), the original line's");
+	}
+
+	@Test
+	@DisplayName("EMTOP: a line sold with a fixed-amount discount now goes with its % (pushReturnLine, Line_Discount_Percent)")
+	void emtopLineDiscountFallback() {
+		SalesLine sold = returnLines.get(1).getOriginalSalesLine();
+		sold.setUnitPrice(25.0);
+		sold.setQuantity(new BigDecimal("2"));
+		sold.setDiscountAmount(5.0);
+		sold.setLineTotal(45.0); // no stored %: 10 % derived
+		when(manager.pushReturnHeader(any())).thenReturn(ErpOperationResult.success("RO-000001"));
+		when(manager.pushReturnLine(any(), anyString(), any())).thenReturn(ErpOperationResult.success("RO-000001"));
+		when(manager.updateReturnStatus("RO-000001", true)).thenReturn(ErpOperationResult.success("RO-000001"));
+		service("emtop").exportReturn(ret);
+
+		verify(manager, never()).pushReturn(any());
+		ArgumentCaptor<ErpReturnLineDTO> sent = ArgumentCaptor.forClass(ErpReturnLineDTO.class);
+		verify(manager, times(2)).pushReturnLine(any(), eq("RO-000001"), sent.capture());
+		assertNull(sent.getAllValues().get(0).getDiscountPercentage(), "no discount at all: none, as before");
+		assertEquals(10.0, sent.getAllValues().get(1).getDiscountPercentage().doubleValue(), 1e-9);
+		// NAV's body: Line_Discount_Percent
+		assertEquals(10.0, new DynamicsNavMapper().toReturnLineDTO(sent.getAllValues().get(1), "RO-000001")
+				.getLineDiscountPercent(), 1e-9);
+		assertEquals(SynchronizationStatus.TOTALLY_SYNCHED, ret.getSynchronizationStatus());
 	}
 
 	@Test
