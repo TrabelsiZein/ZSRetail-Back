@@ -72,10 +72,9 @@ public class InvoiceNowService {
 		if (fiscalRegistration == null || fiscalRegistration.trim().isEmpty()) {
 			return answer(HttpStatus.BAD_REQUEST, "INVALID", "Fiscal Registration is mandatory");
 		}
-		if (fiscalRegistration.trim().length() > ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX) {
-			return answer(HttpStatus.BAD_REQUEST, "INVALID", "Fiscal Registration must not exceed "
-					+ ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX + " characters (ERP limit). Current length: "
-					+ fiscalRegistration.trim().length());
+		String tooLong = fiscalRegistrationRefusal(environment, fiscalRegistration);
+		if (tooLong != null) {
+			return answer(HttpStatus.BAD_REQUEST, "INVALID", tooLong);
 		}
 		if (invoiceCustomerName != null && invoiceCustomerName.trim().length() > NAME_MAX) {
 			return answer(HttpStatus.BAD_REQUEST, "INVALID", "Invoice customer name must not exceed " + NAME_MAX
@@ -92,6 +91,27 @@ public class InvoiceNowService {
 			body.put("pdfAvailable", pdfFiles.has(outcome.getInvoiceNumber()));
 		}
 		return new Answer(statusOf(outcome.getKind()), body);
+	}
+
+	/**
+	 * 3.6.0: the matricule limit the connector in effect declares: a connector making the tickets' invoices
+	 * (ErpAbility.WHOLE_TICKET_EXPORT, ParaFendri) takes ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX; another (EMTOP, no
+	 * ERP) declares none. Used by invoice-now and prepare-invoice alike, so both refuse with the same message.
+	 */
+	public static Integer fiscalRegistrationMax(Environment environment) {
+		return environment != null && ErpAbilities.has(environment, ErpAbility.WHOLE_TICKET_EXPORT)
+				? ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX
+				: null;
+	}
+
+	/** The refusal of a matricule longer than the connector's limit; null: within it, or no limit declared. */
+	public static String fiscalRegistrationRefusal(Environment environment, String fiscalRegistration) {
+		Integer max = fiscalRegistrationMax(environment);
+		int length = fiscalRegistration == null ? 0 : fiscalRegistration.trim().length();
+		if (max == null || length <= max) {
+			return null;
+		}
+		return "Fiscal Registration must not exceed " + max + " characters (ERP limit). Current length: " + length;
 	}
 
 	/**

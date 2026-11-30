@@ -935,7 +935,9 @@ dependency on another connector:
     `PosMachineSellingGuard` (it classes the writes only; its test refuses a read in its lists).
   - **Order already in BC**: since part 4b invoice now prepares the ticket (a new matricule or name replaces the saved
     one) and the connector changes the order before invoicing (above); part 4a's 409 `ALREADY_IN_ERP` and its local
-    check are gone. The matricule over 20 characters: 400 on invoice now (the old `prepare-invoice` unchanged).
+    check are gone. The matricule over 20 characters: 400 on invoice now and, since the matricule gap fix, on `prepare-invoice` too
+    with the same message (`InvoiceNowService.fiscalRegistrationMax`: the limit of a connector with
+    `WHOLE_TICKET_EXPORT`; EMTOP and no ERP declare none and keep any length).
   - **Still open**: `ticketNo` is not filterable in BC (checked 2026-11-30 on `salesOrders` and `salesReturnOrders`):
     after an `UNCERTAIN` post the job posts the ticket again and BC makes it `Double`, which `shipAndInvoice` refuses.
   - Tests: `InvoiceNowTest` (network-tests: invoiced with the quick mark, queued, uncertain on the post and on the

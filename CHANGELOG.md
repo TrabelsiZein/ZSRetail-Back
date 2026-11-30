@@ -238,6 +238,10 @@ step 1's parts).
   before). Part 4a's 409 `ALREADY_IN_ERP` and its local check removed. The write guard allows that one PATCH.
 
 ### Enhancements
+- Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:
+  a connector making the tickets' invoices, `WHOLE_TICKET_EXPORT`, takes `ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX`,
+  20): a longer value is refused (400) with invoice-now's message instead of being stored and refused later by the
+  ticket export. EMTOP and no ERP declare none: unchanged (`PrepareInvoiceLimitTest`).
 - Invoice now: the answer gains `pdfAvailable` (with an invoice number: its PDF is here, `ErpInvoicePdfFiles.has`), so
   the screen opens the PDF only when there is one. ParaFendri: "sales order X was not found in Business Central" now
   says "(already invoiced there, or deleted)" instead of "not invoiced" (an invoiced order leaves BC's orders).
