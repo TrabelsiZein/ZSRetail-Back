@@ -2,9 +2,11 @@ package com.digithink.zsretail.store.erp.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -12,11 +14,15 @@ import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
+import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
+import com.digithink.zsretail.core.erp.service.ErpCommunicationService;
 import com.digithink.zsretail.core.erp.service.ErpExportJob;
 import com.digithink.zsretail.core.erp.service.ErpSynchronizationManager;
 import com.digithink.zsretail.core.model.CashierSession;
@@ -24,7 +30,13 @@ import com.digithink.zsretail.core.model.Payment;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
+import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
+import com.digithink.zsretail.core.model.enumeration.ReturnType;
+import com.digithink.zsretail.core.utils.Quantities;
+import com.digithink.zsretail.erp.api.ErpAbilities;
+import com.digithink.zsretail.erp.api.ErpAbility;
+import com.digithink.zsretail.erp.api.dto.ErpClosingPaymentDTO;
 import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.core.model.enumeration.SynchronizationStatus;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
@@ -58,6 +70,10 @@ public class SessionExportService implements ErpExportJob {
 	private final PaymentRepository paymentRepository;
 private final PaymentHeaderRepository paymentHeaderRepository;
 	private final PaymentLineRepository paymentLineRepository;
+	/** 3.6.0: the connector in effect's abilities are read from it (ErpAbilities); null in some tests (today's path). */
+	private final Environment environment;
+	/** 3.6.0: the warnings of a run (a connector posting sessions whole), once each. */
+	private final ErpCommunicationService communicationService;
 
 	@Override
 	public ErpSyncJobType jobType() {
@@ -92,17 +108,56 @@ private final PaymentHeaderRepository paymentHeaderRepository;
 		int successCount = 0;
 		int errorCount = 0;
 
-		for (CashierSession session : sessionsToSync) {
-			try {
-				exportSession(session);
-				successCount++;
-			} catch (Exception ex) {
-				LOGGER.error("Failed to export session {}: {}", session.getSessionNumber(), ex.getMessage(), ex);
-				errorCount++;
+		// 3.6.0: the warnings of this run, each written once at its end
+		runWarnings.set(new LinkedHashSet<>());
+		try {
+			for (CashierSession session : sessionsToSync) {
+				try {
+					exportSession(session);
+					successCount++;
+				} catch (Exception ex) {
+					LOGGER.error("Failed to export session {}: {}", session.getSessionNumber(), ex.getMessage(), ex);
+					errorCount++;
+				}
 			}
+		} finally {
+			Set<String> warnings = runWarnings.get();
+			runWarnings.remove();
+			writeWarnings(warnings);
 		}
 
 		LOGGER.info("Session export completed. Success: {}, Errors: {}", successCount, errorCount);
+	}
+
+	/** 3.6.0: the warnings of the current export run (exportSessions); none outside a run. */
+	private final ThreadLocal<Set<String>> runWarnings = new ThreadLocal<>();
+
+	/** 3.6.0: warnings kept for the end of the run, or written now when the session is exported alone. */
+	private void keepWarnings(List<String> warnings) {
+		if (warnings == null || warnings.isEmpty()) {
+			return;
+		}
+		Set<String> run = runWarnings.get();
+		Set<String> these = run != null ? run : new LinkedHashSet<>();
+		these.addAll(warnings);
+		if (run == null) {
+			writeWarnings(these);
+		}
+	}
+
+	/** 3.6.0: each warning once, a WARN line and a WARNING row of the communications log (operation EXPORT_SESSION). */
+	private void writeWarnings(Set<String> warnings) {
+		if (warnings == null) {
+			return;
+		}
+		warnings.forEach(warning -> {
+			LOGGER.warn("Session export: {}", warning);
+			if (communicationService != null) {
+				LocalDateTime now = LocalDateTime.now();
+				communicationService.logOperation(ErpSyncOperation.EXPORT_SESSION, null, null,
+						ErpCommunicationStatus.WARNING, null, warning, now, now);
+			}
+		});
 	}
 
 	/**
@@ -111,6 +166,13 @@ private final PaymentHeaderRepository paymentHeaderRepository;
 	@Transactional
 	public void exportSession(CashierSession session) {
 		LOGGER.info("Exporting session: {}", session.getSessionNumber());
+
+		// 3.6.0: a connector that posts a ticket whole (ErpAbility.WHOLE_TICKET_EXPORT) posts a session whole too, its
+		// payments inside (ParaFendri's posClosings)
+		if (environment != null && ErpAbilities.has(environment, ErpAbility.WHOLE_TICKET_EXPORT)) {
+			exportWholeSession(session);
+			return;
+		}
 
 		// Check if session is already partially synched - if so, skip session sync and
 		// go directly to payments
@@ -148,6 +210,153 @@ private final PaymentHeaderRepository paymentHeaderRepository;
 			LOGGER.error("Failed to export session {}: {}", session.getSessionNumber(), errorMsg);
 			throw new RuntimeException(errorMsg);
 		}
+	}
+
+	/**
+	 * 3.6.0 (ErpAbility.WHOLE_TICKET_EXPORT, ParaFendri's posClosings): the session and its payments in one call
+	 * (pushClosing), all or nothing. A session with its ERP reference is never posted again. Success: the reference as
+	 * erpNo, the session TOTALLY_SYNCHED and every payment sent marked synchronized (a payment method change is then
+	 * refused, as after EMTOP's export). Failure: nothing changed, counted as an error, retried next run. The
+	 * payment_header / payment_line rows (EMTOP's, built after each sale) are not read here.
+	 */
+	private void exportWholeSession(CashierSession session) {
+		if (notBlank(session.getErpNo())) {
+			session.setSynchronizationStatus(SynchronizationStatus.TOTALLY_SYNCHED);
+			cashierSessionRepository.save(session);
+			LOGGER.info("Session {} already in the ERP as {}: synchronized", session.getSessionNumber(),
+					session.getErpNo());
+			return;
+		}
+		WholeClosing closing = wholeClosing(session);
+		keepWarnings(closing.warnings);
+		ErpOperationResult result = synchronizationManager.pushClosing(closing.dto);
+		keepWarnings(result.getWarnings());
+		if (!result.isSuccess() || !notBlank(result.getExternalReference())) {
+			String errorMsg = result.getMessage() != null ? result.getMessage()
+					: "Failed to get a reference from the ERP response";
+			LOGGER.error("Failed to export session {}: {}", session.getSessionNumber(), errorMsg);
+			throw new RuntimeException(errorMsg);
+		}
+		for (Payment payment : closing.sent) {
+			if (!Boolean.TRUE.equals(payment.getSynched())) {
+				payment.setSynched(true);
+				paymentRepository.save(payment);
+			}
+		}
+		session.setErpNo(result.getExternalReference().trim());
+		session.setSynchronizationStatus(SynchronizationStatus.TOTALLY_SYNCHED);
+		cashierSessionRepository.save(session);
+		LOGGER.info("Session {} exported whole to ERP with its {} payments: {}", session.getSessionNumber(),
+				closing.sent.size(), session.getErpNo());
+	}
+
+	/** 3.6.0: a session as a whole closing: what is sent, the payments it carries, the warnings of its lines. */
+	static final class WholeClosing {
+		final ErpSessionDTO dto = new ErpSessionDTO();
+		final List<Payment> sent = new ArrayList<>();
+		final List<String> warnings = new ArrayList<>();
+	}
+
+	/**
+	 * 3.6.0: the session as one closing with its payments. The tickets: those of the session but the pending and
+	 * cancelled ones (ticketCount, as EMTOP's nber_ticket); the returns: every return of the session (returnCount). One
+	 * payment line per Payment of those tickets, in the tickets' order, with its ticket number, but a split-bill ticket's
+	 * (never in the ERP's payment export: {@link #isSplitTicket}), a return voucher's and a method's whose "send to the
+	 * ERP" is off ({@link #sentToErp}). Cash (CLIENT_ESPECES): received minus the ticket's change (taken off its cash
+	 * payments in order); a line of 0 or less is left out, one warning naming the ticket. Title number, due date and
+	 * drawer's name when stored. The cashier and the responsible, their names and counted amounts. The totals:
+	 * {@link #closingAmounts}.
+	 */
+	WholeClosing wholeClosing(CashierSession session) {
+		WholeClosing closing = new WholeClosing();
+		ErpSessionDTO dto = closing.dto;
+		dto.setSessionNumber(session.getSessionNumber());
+		dto.setLocationCode(generalSetupService.findValueByCode("DEFAULT_LOCATION"));
+		dto.setPostingDate(session.getClosedAt() == null ? null : session.getClosedAt().toLocalDate());
+		dto.setCashierName(nameOf(session.getCashier()));
+		dto.setCashierClosingAmount(session.getPosUserClosureCash());
+		dto.setResponsibleName(nameOf(session.getVerifiedBy()));
+		dto.setResponsibleClosingAmount(session.getResponsibleClosureCash());
+
+		List<SalesHeader> sales = salesHeaderRepository.findByCashierSession(session).stream()
+				.filter(sale -> sale.getStatus() != TransactionStatus.PENDING
+						&& sale.getStatus() != TransactionStatus.CANCELLED)
+				.collect(Collectors.toList());
+		dto.setTicketCount(sales.size());
+		List<ReturnHeader> returns = returnHeaderRepository.findByCashierSession(session);
+		dto.setReturnCount(returns.size());
+
+		for (SalesHeader sale : sales) {
+			if (isSplitTicket(sale)) {
+				continue;
+			}
+			double change = sale.getChangeAmount() == null ? 0.0 : sale.getChangeAmount();
+			for (Payment payment : paymentRepository.findBySalesHeader(sale)) {
+				PaymentMethod method = payment.getPaymentMethod();
+				if (!sentToErp(method)) {
+					continue;
+				}
+				double amount = payment.getTotalAmount() == null ? 0.0 : payment.getTotalAmount();
+				if (method.getType() == PaymentMethodType.CLIENT_ESPECES && change > 0) {
+					double received = amount;
+					amount = received - change;
+					change = Math.max(0.0, change - received);
+				}
+				amount = Quantities.roundAmount(amount);
+				if (amount <= 0) {
+					closing.warnings.add("closing " + session.getSessionNumber() + ": the " + method.getCode()
+							+ " payment of ticket " + sale.getSalesNumber() + " is left out, its amount after the change is "
+							+ BigDecimal.valueOf(amount).setScale(3, java.math.RoundingMode.HALF_UP).toPlainString()
+							+ " (the ERP takes only amounts above 0)");
+					continue;
+				}
+				ErpClosingPaymentDTO line = new ErpClosingPaymentDTO();
+				line.setPaymentClass(method.getCode());
+				line.setAmount(BigDecimal.valueOf(amount));
+				line.setTicketNo(sale.getSalesNumber());
+				line.setTitleNo(blankToNull(payment.getTitleNumber()));
+				line.setDueDate(payment.getDueDate());
+				line.setDrawerName(blankToNull(payment.getDrawerName()));
+				dto.getPayments().add(line);
+				closing.sent.add(payment);
+			}
+		}
+		closingAmounts(dto, returns);
+		return closing;
+	}
+
+	/**
+	 * 3.6.0, the closing's totals, in one place (the rule is to confirm with ParaFendri's BC contact): closingAmount the
+	 * sum of the payments sent; cashedReturnCount and cashedReturnAmount the session's returns refunded in cash
+	 * (ReturnType.SIMPLE_RETURN) and the sum of their refunds. Business Central justifies closingAmount −
+	 * cashedReturnAmount against the payments received.
+	 */
+	static void closingAmounts(ErpSessionDTO dto, List<ReturnHeader> returns) {
+		BigDecimal paid = BigDecimal.ZERO;
+		for (ErpClosingPaymentDTO payment : dto.getPayments()) {
+			paid = paid.add(payment.getAmount());
+		}
+		dto.setClosingAmount(Quantities.roundAmount(paid.doubleValue()));
+		List<ReturnHeader> cashed = returns.stream().filter(ret -> ret.getReturnType() == ReturnType.SIMPLE_RETURN)
+				.collect(Collectors.toList());
+		dto.setReturnCashedCount(cashed.size());
+		dto.setReturnCashedAmount(Quantities.roundAmount(cashed.stream()
+				.mapToDouble(ret -> ret.getTotalReturnAmount() == null ? 0.0 : ret.getTotalReturnAmount()).sum()));
+	}
+
+	private static String nameOf(UserAccount user) {
+		if (user == null) {
+			return null;
+		}
+		return notBlank(user.getFullName()) ? user.getFullName().trim() : blankToNull(user.getUsername());
+	}
+
+	private static boolean notBlank(String value) {
+		return value != null && !value.trim().isEmpty();
+	}
+
+	private static String blankToNull(String value) {
+		return notBlank(value) ? value.trim() : null;
 	}
 
 	/**

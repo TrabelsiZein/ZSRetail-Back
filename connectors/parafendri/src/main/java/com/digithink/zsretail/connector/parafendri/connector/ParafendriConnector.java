@@ -17,6 +17,8 @@ import com.digithink.zsretail.connector.parafendri.ParafendriConnectorDescriptor
 import com.digithink.zsretail.connector.parafendri.client.ParafendriReadException;
 import com.digithink.zsretail.connector.parafendri.client.ParafendriRestClient;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriBarcodeRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriClosing;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriClosingRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriCustomerRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrderRow;
@@ -702,5 +704,103 @@ public class ParafendriConnector implements ErpConnector {
 	@Override
 	public ErpOperationResult pushSession(ErpSessionDTO sessionDTO) {
 		return ErpOperationResult.failure(NOT_YET);
+	}
+
+	/**
+	 * 3.6.0: a cash session and its payments posted in one call (API v1.2 § 5: posClosings with its list payments, all
+	 * or nothing). Never twice: looked up first by the point de vente and the session number (posClosings?$filter=
+	 * locationCode eq 'L' and fenceNo eq 'F'); found, a success and nothing posted. Business Central refusing a second
+	 * closing ("La clôture … a déjà été reçue", HTTP 400, e.g. after a timeout whose closing went in) is a success too:
+	 * the call is all or nothing, so its payments went in with it. The reference kept (the session's erpNo) is the
+	 * session number, as EMTOP's; Business Central's id and justification are in the message. Every payment's customer:
+	 * the point de vente's (customerNo of its stockPoints rows), as the tickets'. A refusal (an unknown payment class,
+	 * an amount of 0...) answers Business Central's own error text, nothing kept.
+	 */
+	@Override
+	public ErpOperationResult pushClosing(ErpSessionDTO sessionDTO) {
+		String address = client.posClosingsAddress();
+		String fenceNo = sessionDTO == null || sessionDTO.getSessionNumber() == null ? ""
+				: sessionDTO.getSessionNumber().trim();
+		String location = storeLocation.defaultLocationCode();
+		location = location == null ? "" : location.trim();
+		if (fenceNo.isEmpty() || location.isEmpty()) {
+			return ErpOperationResult.failure("parafendri: the closing was not sent: "
+					+ (fenceNo.isEmpty() ? "the session has no number" : "DEFAULT_LOCATION is not configured"),
+					sessionDTO, null, address);
+		}
+		ParafendriClosing closing = null;
+		List<String> warnings = new ArrayList<>();
+		try {
+			ParafendriClosingRow known = null;
+			try {
+				known = client.readClosings(location, fenceNo).stream().findFirst().orElse(null);
+			} catch (ParafendriReadException e) {
+				if (!notFilterable(e)) {
+					throw e;
+				}
+				warnings.add(NO_CLOSING_DOUBLE_GUARD);
+			}
+			if (known != null) {
+				ErpOperationResult result = ErpOperationResult.success(fenceNo, sessionDTO, known, address);
+				result.setMessage("parafendri: closing " + fenceNo + " of " + location + " is already in Business"
+						+ " Central (" + closingState(known) + "): not posted again");
+				return result;
+			}
+			String customerNo = customerNo(location);
+			if (customerNo == null) {
+				return warned(ErpOperationResult.failure("parafendri: the closing " + fenceNo + " was not sent: no"
+						+ " customerNo on the stockPoints rows of location " + location, sessionDTO, null, address),
+						warnings);
+			}
+			closing = mapper.closing(sessionDTO, customerNo, location);
+			ParafendriClosingRow created;
+			try {
+				created = client.postClosing(closing);
+			} catch (ParafendriReadException e) {
+				if (!alreadyReceived(e)) {
+					throw e;
+				}
+				ErpOperationResult result = ErpOperationResult.success(fenceNo, closing, errorBody(e), address);
+				result.setMessage("parafendri: closing " + fenceNo + " of " + location + " already received by"
+						+ " Business Central (HTTP 400 \"déjà reçue\"): kept as sent, with its payments");
+				return warned(result, warnings);
+			}
+			ErpOperationResult result = ErpOperationResult.success(fenceNo, closing, created, address);
+			result.setMessage("parafendri: closing " + fenceNo + " of " + location + " posted with "
+					+ closing.getPayments().size() + " payments (" + closingState(created) + ")");
+			return warned(result, warnings);
+		} catch (ParafendriReadException e) {
+			return warned(ErpOperationResult.failure(e.getMessage(), closing != null ? closing : sessionDTO,
+					errorBody(e), address), warnings);
+		}
+	}
+
+	/** 3.6.0: said once per export run when Business Central does not let the lookup filter on the closing. */
+	public static final String NO_CLOSING_DOUBLE_GUARD = "no-double guard unavailable for closings: locationCode or"
+			+ " fenceNo is not filterable on posClosings in BC — the closing is posted, BC refuses a second one";
+
+	/** 3.6.0: Business Central's answer to a closing already received (API v1.2 § 5.5): HTTP 400 "… a déjà été reçue". */
+	static boolean alreadyReceived(ParafendriReadException e) {
+		if (!Integer.valueOf(400).equals(e.getStatus())) {
+			return false;
+		}
+		String body = String.valueOf(errorBody(e));
+		String text = String.valueOf(e.getMessage()) + " " + body;
+		return text.contains("déjà été reçue") || text.contains("deja ete recue");
+	}
+
+	/** Business Central's error body of a refused call (UTF-8 when it names no charset), for the log; null without one. */
+	private static String errorBody(ParafendriReadException e) {
+		return e.getCause() instanceof HttpStatusCodeException
+				? ((HttpStatusCodeException) e.getCause()).getResponseBodyAsString(java.nio.charset.StandardCharsets.UTF_8)
+				: null;
+	}
+
+	/** 3.6.0: what Business Central says of a closing: its id, justification, receipts. */
+	private static String closingState(ParafendriClosingRow row) {
+		return "id " + row.getId() + ", justification " + row.getJustification() + ", receipts "
+				+ (row.getReceiptsAmount() == null ? "-" : row.getReceiptsAmount().toPlainString()) + " in "
+				+ (row.getReceiptCount() == null ? "-" : row.getReceiptCount()) + " payments, net to justify "
+				+ (row.getNetClosingAmount() == null ? "-" : row.getNetClosingAmount().toPlainString());
 	}
 }

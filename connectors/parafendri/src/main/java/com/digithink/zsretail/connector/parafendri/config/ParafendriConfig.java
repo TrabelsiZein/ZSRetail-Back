@@ -26,7 +26,7 @@ import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
  * settings, but the login given to the host of base-url only (its port when it names one), never to any host that asks
  * (a next link elsewhere gets no login). An interceptor refuses any method other than GET before it leaves, but a POST
  * to the page salesOrders (step 6, the tickets), to the page shipAndInvoice (step 7, a ticket's invoice) or to the page
- * salesReturnOrders (3.6.0, the returns): the connector writes nothing else to the ERP. Exists only with erp.connector=parafendri; its own bean name, so no other RestTemplate
+ * salesReturnOrders (3.6.0, the returns) or to the page posClosings (3.6.0, a session and its payments): the connector writes nothing else to the ERP. Exists only with erp.connector=parafendri; its own bean name, so no other RestTemplate
  * is affected.
  */
 @Configuration
@@ -69,21 +69,21 @@ public class ParafendriConfig {
 			if (request.getMethod() != HttpMethod.GET && !postAllowed(request)) {
 				throw new IllegalStateException("The parafendri connector only reads from the ERP (GET), apart from"
 						+ " posting the tickets to " + SALES_ORDERS + ", their invoices to " + SHIP_AND_INVOICE
-						+ " and the returns to " + SALES_RETURN_ORDERS + ": "
+						+ ", the returns to " + SALES_RETURN_ORDERS + " and the closings to " + POS_CLOSINGS + ": "
 						+ request.getMethod() + " " + request.getURI() + " refused, nothing was sent.");
 			}
 			return execution.execute(request, body);
 		}
 
 		/**
-		 * Step 6: a POST to the page salesOrders, step 7 to the page shipAndInvoice, 3.6.0 to the page salesReturnOrders
-		 * (the address ends with /salesOrders, /shipAndInvoice or /salesReturnOrders, no query), the only writes.
+		 * Step 6: a POST to the page salesOrders, step 7 to the page shipAndInvoice, 3.6.0 to the pages salesReturnOrders and posClosings
+		 * (the address ends with /salesOrders, /shipAndInvoice, /salesReturnOrders or /posClosings, no query), the only writes.
 		 */
 		static boolean postAllowed(HttpRequest request) {
 			String path = request.getURI().getPath();
 			return request.getMethod() == HttpMethod.POST && request.getURI().getQuery() == null && path != null
 					&& (path.endsWith("/" + SALES_ORDERS) || path.endsWith("/" + SHIP_AND_INVOICE)
-							|| path.endsWith("/" + SALES_RETURN_ORDERS));
+							|| path.endsWith("/" + SALES_RETURN_ORDERS) || path.endsWith("/" + POS_CLOSINGS));
 		}
 	}
 
@@ -95,4 +95,7 @@ public class ParafendriConfig {
 
 	/** 3.6.0: the sales return orders page, the returns posted with their lines (deep insert, the third write). */
 	public static final String SALES_RETURN_ORDERS = "salesReturnOrders";
+
+	/** 3.6.0: the closings page, a cash session posted with its payments (the fourth write). */
+	public static final String POS_CLOSINGS = "posClosings";
 }

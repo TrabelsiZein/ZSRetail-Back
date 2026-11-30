@@ -29,7 +29,8 @@ public enum ErpAbility {
 	 * ticket export sends each ticket whole (all or nothing) instead of the header, the lines one by one, then the
 	 * status (TicketExportService). Step 7: such a connector also makes the invoice of a ticket prepared for one
 	 * (ErpConnector.requestInvoice), asked by the same export. 3.6.0: it posts a return whole too
-	 * (ErpConnector.pushReturn, ReturnExportService).
+	 * (ErpConnector.pushReturn, ReturnExportService), and a session with its payments (ErpConnector.pushClosing,
+	 * SessionExportService).
 	 */
 	WHOLE_TICKET_EXPORT
 }

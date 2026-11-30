@@ -1,0 +1,18 @@
+{
+  "@odata.context": "http://bc.test:7048/BC280/api/sat/zsretail/v1.0/$metadata#companies(6b29fc40-ca47-1067-b31d-00dd010662da)/posClosings/$entity",
+  "id": "c0ffee00-0003-f111-9a06-00155d66bd01",
+  "locationCode": "PV-GREMDA",
+  "fenceNo": "SES-0051",
+  "postingDate": "2026-11-30",
+  "closingAmount": 140.5,
+  "ticketCount": 2,
+  "returnCount": 1,
+  "cashedReturnCount": 1,
+  "cashedReturnAmount": 20,
+  "netClosingAmount": 120.5,
+  "receiptsAmount": 140.5,
+  "receiptCount": 2,
+  "validatedTicketCount": 0,
+  "justification": "Exceeded",
+  "lastModifiedDateTime": "2026-11-30T18:30:00Z"
+}

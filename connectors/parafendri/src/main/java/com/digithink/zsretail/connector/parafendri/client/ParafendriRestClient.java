@@ -30,6 +30,8 @@ import com.digithink.zsretail.connector.parafendri.ParafendriConnectorDescriptor
 import com.digithink.zsretail.connector.parafendri.config.ParafendriConfig;
 import com.digithink.zsretail.connector.parafendri.config.ParafendriProperties;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriBarcodeRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriClosing;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriClosingRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriCollection;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriCompanyRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriCustomerRow;
@@ -374,6 +376,58 @@ public class ParafendriRestClient {
 		} catch (RestClientException e) {
 			throw new ParafendriReadException(page, null, "parafendri: posting the return " + order.getTicketNo()
 					+ " to " + page + " failed: " + e.getMessage(), e);
+		}
+	}
+
+	// ─── 3.6.0: a cash session and its payments, posClosings ────────────
+
+	private static final ParameterizedTypeReference<ParafendriCollection<ParafendriClosingRow>> CLOSING_ROWS =
+			new ParameterizedTypeReference<ParafendriCollection<ParafendriClosingRow>>() {
+			};
+
+	/** 3.6.0: base-url / api-path / companies(company-id) / posClosings. */
+	public String posClosingsAddress() {
+		return properties.companyAddress() + ParafendriConfig.POS_CLOSINGS;
+	}
+
+	/**
+	 * 3.6.0: the closing of one point de vente and number, GET posClosings?$filter=locationCode eq 'L' and fenceNo eq
+	 * 'F' (quotes doubled; the filter of API v1.2 § 5.2).
+	 */
+	public List<ParafendriClosingRow> readClosings(String locationCode, String fenceNo) {
+		URI uri = UriComponentsBuilder.fromHttpUrl(posClosingsAddress())
+				.queryParam("$filter", "locationCode eq '" + quoted(locationCode) + "' and fenceNo eq '"
+						+ quoted(fenceNo) + "'")
+				.build().encode().toUri();
+		return readAll(ParafendriConfig.POS_CLOSINGS, uri, CLOSING_ROWS);
+	}
+
+	/**
+	 * 3.6.0: one closing posted with its payments (one call, all or nothing); Business Central's answer, the closing's
+	 * row. A refusal throws {@link ParafendriReadException} naming the status and Business Central's own error text (the
+	 * connector reads "déjà reçue" there); no answer (a timeout) too: the next run looks it up before posting again.
+	 */
+	public ParafendriClosingRow postClosing(ParafendriClosing closing) {
+		String page = ParafendriConfig.POS_CLOSINGS;
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
+		try {
+			return restTemplate.exchange(URI.create(posClosingsAddress()), HttpMethod.POST,
+					new HttpEntity<>(closing, headers), ParafendriClosingRow.class).getBody();
+		} catch (HttpStatusCodeException e) {
+			throw new ParafendriReadException(page, e.getRawStatusCode(), "parafendri: posting the closing "
+					+ closing.getFenceNo() + " of " + closing.getLocationCode() + " to " + page + " failed: HTTP "
+					+ e.getRawStatusCode() + " " + e.getStatusText() + ": "
+					// BC's French text ("déjà reçue") read as UTF-8 when the answer names no charset
+					+ errorText(e.getResponseBodyAsString(java.nio.charset.StandardCharsets.UTF_8)), e);
+		} catch (ResourceAccessException e) {
+			throw new ParafendriReadException(page, null, "parafendri: posting the closing " + closing.getFenceNo()
+					+ " of " + closing.getLocationCode() + " to " + page + " failed: no answer or timeout ("
+					+ e.getMessage() + "); the next run looks it up before posting again", e);
+		} catch (RestClientException e) {
+			throw new ParafendriReadException(page, null, "parafendri: posting the closing " + closing.getFenceNo()
+					+ " of " + closing.getLocationCode() + " to " + page + " failed: " + e.getMessage(), e);
 		}
 	}
 

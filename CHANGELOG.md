@@ -201,6 +201,15 @@ step 1's parts).
   our total. A return: `invoiceDiscountPercent` = `discountPercent` = (1 − refund ÷ returned lines' TTC) × 100. The
   stamp's line is flagged (`ErpTicketLineDTO.taxStamp`); without `TAX_STAMP_ERP_ITEM_CODE` one warning per run, the
   ticket still sent. BC must have "Allow Invoice Disc." off on the stamp's item.
+- ParaFendri closings with their payments (API v1.2 § 5; EMTOP unchanged): `EXPORT_SESSIONS` posts a TERMINATED
+  session and its payments in ONE POST `posClosings` (`ErpConnector.pushClosing`, logged as `EXPORT_SESSION`), all or
+  nothing: one line per payment with its ticket, the method's code as `paymentClass`, the point de vente's customer,
+  title number / due date / drawer when stored; cash = received minus change; return vouchers, methods not sent to the
+  ERP, pending, cancelled and split-bill tickets left out, and a line of 0 or less (one warning naming the ticket).
+  `closingAmount` = the payments sent, `cashedReturnCount` / `Amount` = the cash refunds (`SIMPLE_RETURN`), in one
+  method (`SessionExportService.closingAmounts`). Looked up by `locationCode` + `fenceNo` first; BC's 400 "déjà reçue"
+  = success. Success: `erpNo`, `TOTALLY_SYNCHED`, payments synced; failure: nothing changed. The write guard lets a POST
+  to `posClosings` through. `EXPORT_SESSIONS` stays seeded disabled. No live POST yet.
 
 ### Fixes
 - Return export: `ErpReturnDTO.originalSalesNumber` is filled whatever the original sale's customer (it was left

@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriBarcodeRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriClosing;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriCustomerRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriItemCategoryRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriLocationRow;
@@ -24,6 +25,7 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockPointRow;
 import com.digithink.zsretail.erp.api.ErpBarcodeRow;
 import com.digithink.zsretail.erp.api.ErpCategories;
 import com.digithink.zsretail.erp.api.ErpRead;
+import com.digithink.zsretail.erp.api.dto.ErpClosingPaymentDTO;
 import com.digithink.zsretail.erp.api.dto.ErpCustomerDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemBarcodeDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemCategoryDTO;
@@ -34,6 +36,7 @@ import com.digithink.zsretail.erp.api.dto.ErpItemSubFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpLocationDTO;
 import com.digithink.zsretail.erp.api.dto.ErpReturnDTO;
 import com.digithink.zsretail.erp.api.dto.ErpReturnLineDTO;
+import com.digithink.zsretail.erp.api.dto.ErpSessionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketLineDTO;
 
@@ -562,6 +565,45 @@ public class ParafendriMapper {
 			order.getSalesReturnOrderLines().add(orderLine);
 		}
 		return order;
+	}
+
+	/**
+	 * 3.6.0: one session to the body of POST posClosings (API v1.2 § 5.2), its payments inside (§ 5.3). The store gives
+	 * the closing as it is sent (SessionExportService.wholeClosing: the totals, the cashier and the responsible, one line
+	 * per payment with its ticket); here: locationCode and fenceNo (the session number), the dates as yyyy-MM-dd, the
+	 * amounts as decimals, and every payment's customerNo the point de vente's customer (the account the tickets are
+	 * invoiced to). Blank texts are left out.
+	 */
+	public ParafendriClosing closing(ErpSessionDTO session, String customerNo, String locationCode) {
+		ParafendriClosing closing = new ParafendriClosing();
+		closing.setLocationCode(trimmed(locationCode));
+		closing.setFenceNo(trimmed(session.getSessionNumber()));
+		closing.setPostingDate(session.getPostingDate() == null ? null : session.getPostingDate().toString());
+		closing.setClosingAmount(decimal(session.getClosingAmount()));
+		closing.setTicketCount(session.getTicketCount());
+		closing.setReturnCount(session.getReturnCount());
+		closing.setCashedReturnCount(session.getReturnCashedCount());
+		closing.setCashedReturnAmount(decimal(session.getReturnCashedAmount()));
+		closing.setCashierName(blankToNull(session.getCashierName()));
+		closing.setCashierClosingAmount(decimal(session.getCashierClosingAmount()));
+		closing.setResponsibleName(blankToNull(session.getResponsibleName()));
+		closing.setResponsibleClosingAmount(decimal(session.getResponsibleClosingAmount()));
+		for (ErpClosingPaymentDTO payment : session.getPayments()) {
+			ParafendriClosing.Payment line = new ParafendriClosing.Payment();
+			line.setPaymentClass(trimmed(payment.getPaymentClass()));
+			line.setCustomerNo(trimmed(customerNo));
+			line.setAmount(payment.getAmount());
+			line.setTitleNo(blankToNull(payment.getTitleNo()));
+			line.setDueDate(payment.getDueDate() == null ? null : payment.getDueDate().toString());
+			line.setDrawerName(blankToNull(payment.getDrawerName()));
+			line.setTicketNo(blankToNull(payment.getTicketNo()));
+			closing.getPayments().add(line);
+		}
+		return closing;
+	}
+
+	private static BigDecimal decimal(Double value) {
+		return value == null ? null : BigDecimal.valueOf(value);
 	}
 
 	/** 3.6.0: the fiscal stamp's line, flagged by the export or still under the local item's code. */

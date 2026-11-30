@@ -703,9 +703,50 @@ dependency on another connector:
     Business Central as ..."), Business Central's own error text on a refusal (`{"error":{"code","message"}}`). The
     connector's writes: `GetOnly` lets a POST to `.../salesOrders` (no query) through, since step 7 one to
     `.../shipAndInvoice`, since 3.6.0 one to `.../salesReturnOrders`, nothing else.
-  - Sessions are not exported yet (waiting for Sayf's v1.2 of `posClosings`): with a connector posting tickets whole
-    (`ApplicationModeService.isWholeTicketExport`) `ZZDataInitializer` seeds `EXPORT_RETURNS` and `EXPORT_SESSIONS`
-    disabled; `pushSession` (and the old `pushReturnHeader` / `Line` / `updateReturnStatus`) answer a failure.
+  - With a connector posting tickets whole (`ApplicationModeService.isWholeTicketExport`) `ZZDataInitializer` seeds
+    `EXPORT_RETURNS` and `EXPORT_SESSIONS` disabled (switched on by hand); the old `pushSession`, `pushReturnHeader` /
+    `Line` / `updateReturnStatus` answer a failure (the whole calls `pushReturn` and `pushClosing` replace them).
+- **The closings with their payments (3.6.0, branch `feature/parafendri-returns`)**, API v1.2 § 5,
+  `companies(<id>)/posClosings`: a TERMINATED cash session and **all its payments in one POST** (the list `payments`),
+  all or nothing. No live POST yet.
+  - erp-api: `ErpConnector.pushClosing(ErpSessionDTO)` (default `ErpNotSupportedException`), part of
+    `WHOLE_TICKET_EXPORT`; `ErpSessionDTO` gains `postingDate`, `cashierName` / `ClosingAmount`, `responsibleName` /
+    `ClosingAmount` and `payments` (`ErpClosingPaymentDTO`: `paymentClass`, `amount`, `ticketNo`, `titleNo`, `dueDate`,
+    `drawerName`). Core: `ErpSynchronizationManager.pushClosing`, logged as `EXPORT_SESSION` (body sent, BC's answer,
+    message). Store: `SessionExportService.exportSession` takes one branch with the ability (`exportWholeSession`):
+    a session with its `erpNo` is never posted again (`TOTALLY_SYNCHED`); else `pushClosing`; success = `erpNo`, the
+    session `TOTALLY_SYNCHED`, every payment sent `synched` (a payment method change is then refused, as after EMTOP's
+    export); failure = nothing changed, counted as an error, retried next run. The warnings of a run written once
+    (WARN line, WARNING row `EXPORT_SESSION`). EMTOP keeps the session, then the payment headers and lines; the
+    `payment_header` / `payment_line` rows (built after each sale) are not read by the whole branch.
+  - The closing (`SessionExportService.wholeClosing`): `fenceNo` the session number (the tickets' and returns'
+    `fenceNo`); `locationCode` `DEFAULT_LOCATION`; `postingDate` the cashier's closing day (`closedAt`);
+    `ticketCount` the session's tickets but the pending and cancelled; `returnCount` its returns; `cashierName` /
+    `cashierClosingAmount` the cashier (`fullName`, else username) and `posUserClosureCash`; `responsibleName` /
+    `responsibleClosingAmount` the final closing's `verifiedBy` and `responsibleClosureCash`.
+  - The payments: **one line per `Payment`** of those tickets, in order, with its ticket number; `paymentClass` the
+    method's `code`; `customerNo` the point de vente's customer (as the tickets: the account they are invoiced to);
+    `titleNo`, `dueDate`, `drawerName` when stored (`issuingBank` has no field). **Cash** (`CLIENT_ESPECES`): received
+    minus the ticket's change (taken off its cash payments in order). **Left out**: return vouchers and methods whose
+    "send to the ERP" is off (`sentToErp`), pending and cancelled tickets, split-bill tickets (`splitAndPay` never made
+    payment export rows: open point, table mode unused), and **a line of 0 or less** after the change (e.g. 5 cash +
+    a 30 voucher on a 25 ticket), with one WARNING naming the ticket (BC refuses an amount ≤ 0).
+  - **The totals, one method** (`SessionExportService.closingAmounts`, the rule to confirm with Sayf): `closingAmount`
+    = the sum of the payments sent; `cashedReturnCount` / `cashedReturnAmount` = the session's returns refunded in cash
+    (`ReturnType.SIMPLE_RETURN`) and their refunds (EMTOP's `nber_return_cashed` counts the vouchers spent instead).
+    BC justifies `closingAmount − cashedReturnAmount` against the payments: with a cash refund it reads Exceeded.
+  - **Never twice** (`ParafendriConnector.pushClosing`): `GET posClosings?$filter=locationCode eq 'L' and fenceNo eq
+    'F'` first; found: success, nothing posted. Posted again after a lost answer, BC's HTTP 400 "La clôture … a déjà été
+    reçue" is a success too (its payments went in with it; its body read as UTF-8 when it names no charset). The
+    reference kept is the session number (as EMTOP's); BC's id, justification and receipts are in the message. Any
+    other refusal (an unknown or disabled payment class...) answers BC's own text and nothing is marked.
+  - The write guard lets a POST to `.../posClosings` (no query) through.
+  - Tests: `ParafendriClosingExportTest` (mock server, the samples `posClosing-request.json` / `-answer.json`: cash +
+    cheque, found by the lookup, "déjà reçue", an unknown payment class, the lookup failing, no location), the guard in
+    `ParafendriRestClientTest`, `SessionExportWholeSessionTest` (network-tests, end to end: the store's service, the real
+    manager and the connector on a mock server: cash with change + cheque + a cash refund = the sample body and every
+    mark; the same closing twice; an unknown payment class refused, nothing marked; the lines left out with their
+    warnings; `closingAmounts`; EMTOP unchanged).
 - **The returns (3.6.0, branch `feature/parafendri-returns`)**, API v1.1 § 4.4, `companies(<id>)/salesReturnOrders`: a
   return and its lines (`salesReturnOrderLines`) in one POST, as a ticket. No live POST yet; the page answers a GET on
   the test BC since 2026-11-30 (HTTP 200, no rows), as `posClosings`.

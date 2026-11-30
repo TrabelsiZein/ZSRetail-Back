@@ -287,6 +287,12 @@ public class ErpSynchronizationManager {
 				() -> erpConnector.updateReturnStatus(externalReference, posOrder));
 	}
 
+	/** 3.6.0: a session and its payments in one call (a connector posting tickets whole), logged as EXPORT_SESSION. */
+	public ErpOperationResult pushClosing(ErpSessionDTO sessionDTO) {
+		return executePushOperation(ErpSyncOperation.EXPORT_SESSION, sessionDTO,
+				() -> erpConnector.pushClosing(sessionDTO));
+	}
+
 	public ErpOperationResult pushSession(ErpSessionDTO sessionDTO) {
 		return executePushOperation(ErpSyncOperation.EXPORT_SESSION, sessionDTO,
 				() -> erpConnector.pushSession(sessionDTO));

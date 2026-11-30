@@ -187,8 +187,13 @@ class ParafendriRestClientTest {
 		IllegalStateException refused = assertThrows(IllegalStateException.class,
 				() -> guarded.postForObject(COMPANIES, "{}", String.class));
 		assertEquals("The parafendri connector only reads from the ERP (GET), apart from posting the tickets to"
-				+ " salesOrders, their invoices to shipAndInvoice and the returns to salesReturnOrders: POST " + COMPANIES
-				+ " refused, nothing was sent.", refused.getMessage());
+				+ " salesOrders, their invoices to shipAndInvoice, the returns to salesReturnOrders and the closings to"
+				+ " posClosings: POST " + COMPANIES + " refused, nothing was sent.", refused.getMessage());
+		String posClosings = COMPANIES + "(" + COMPANY_ID + ")/posClosings";
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(posClosings, "{}", String.class),
+				"a PATCH, even to posClosings");
+		assertThrows(IllegalStateException.class,
+				() -> guarded.postForObject(posClosings + "?$expand=payments", "{}", String.class), "a query");
 		String salesReturnOrders = COMPANIES + "(" + COMPANY_ID + ")/salesReturnOrders";
 		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(salesReturnOrders, "{}", String.class),
 				"a PATCH, even to salesReturnOrders");
@@ -205,7 +210,7 @@ class ParafendriRestClientTest {
 				() -> guarded.postForObject(salesOrders + "?$expand=salesOrderLines", "{}", String.class), "a query");
 		assertThrows(IllegalStateException.class,
 				() -> guarded.postForObject(COMPANIES + "(" + COMPANY_ID + ")/salesOrdersX", "{}", String.class));
-		// The three writes: a POST to .../salesOrders, .../shipAndInvoice and .../salesReturnOrders pass (answered by
+		// The four writes: a POST to .../salesOrders, .../shipAndInvoice, .../salesReturnOrders and .../posClosings pass (answered by
 		// the mock server)
 		MockRestServiceServer posts = MockRestServiceServer.bindTo(guarded).build();
 		posts.expect(requestTo(salesOrders)).andExpect(method(HttpMethod.POST))
@@ -214,9 +219,12 @@ class ParafendriRestClientTest {
 				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 		posts.expect(requestTo(salesReturnOrders)).andExpect(method(HttpMethod.POST))
 				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+		posts.expect(requestTo(posClosings)).andExpect(method(HttpMethod.POST))
+				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 		guarded.postForObject(salesOrders, "{}", String.class);
 		guarded.postForObject(shipAndInvoice, "{}", String.class);
 		guarded.postForObject(salesReturnOrders, "{}", String.class);
+		guarded.postForObject(posClosings, "{}", String.class);
 		posts.verify();
 	}
 
