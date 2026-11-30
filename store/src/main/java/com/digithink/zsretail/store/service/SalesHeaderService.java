@@ -13,6 +13,7 @@ import java.util.TreeMap;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,6 +58,7 @@ import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.ChangePaymentMethodRequestDTO;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
 import com.digithink.zsretail.store.dto.SplitBillRequestDTO;
+import com.digithink.zsretail.store.erp.service.InvoiceNowService;
 import com.digithink.zsretail.store.model.PaymentChangeLog;
 import com.digithink.zsretail.store.repository.PaymentChangeLogRepository;
 import com.digithink.zsretail.store.posmachine.service.SessionPosMachineService;
@@ -135,6 +137,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	/** 3.6.0, conventions limits L3: the card locked and counted again at a completing save (absent in tests by hand). */
 	@Autowired(required = false)
 	private ConventionSaleLimit conventionSaleLimit;
+
+	/** 3.6.0: the connector in effect, for its matricule limit at prepare-invoice (absent in tests built by hand). */
+	@Autowired(required = false)
+	private Environment environment;
 
 	@Autowired
 	private StockService stockService;
@@ -2194,6 +2200,12 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	public SalesHeader prepareInvoice(Long ticketId, String fiscalRegistration, String invoiceCustomerName) {
 		if (fiscalRegistration == null || fiscalRegistration.trim().isEmpty()) {
 			throw new IllegalArgumentException("Fiscal Registration is mandatory for preparing an invoice");
+		}
+		// 3.6.0: the matricule limit the connector declares (ParaFendri 20), as invoice-now: refused here rather than
+		// stored and refused later by the ticket export; a connector declaring none (EMTOP) keeps any length
+		String tooLong = InvoiceNowService.fiscalRegistrationRefusal(environment, fiscalRegistration);
+		if (tooLong != null) {
+			throw new IllegalArgumentException(tooLong);
 		}
 		// NAV limits Bill_to_Name_2 (invoice customer name) to 50 characters
 		if (invoiceCustomerName != null && invoiceCustomerName.trim().length() > 50) {

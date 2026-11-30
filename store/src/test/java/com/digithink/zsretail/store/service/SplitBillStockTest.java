@@ -191,7 +191,7 @@ class SplitBillStockTest {
 			}
 		});
 		inject(sales, SalesHeaderService.class, "sessionExportService",
-				new SessionExportService(null, null, null, null, null, null, null, null) {
+				new SessionExportService(null, null, null, null, null, null, null, null, null, null) {
 					@Override
 					public void createPaymentHeadersAndLinesAsync(List<Payment> payments, SalesHeader salesHeader) {
 						// not under test here

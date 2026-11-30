@@ -413,7 +413,7 @@ class ZZDataInitializerRolesTest {
 	/** 3.1.2: the keys the API checks on the users and on saving the company information; 3.2.0: on the roles' writes. */
 	private static final Set<String> API_CHECKED = new HashSet<>(java.util.Arrays.asList("read:admin-users", "write:admin-users",
 			"delete:admin-users", "read:admin-company-information", "write:admin-company-information", "write:admin-roles",
-			"delete:admin-roles"));
+			"delete:admin-roles", "read:prepare-invoice"));
 
 	@Test
 	@DisplayName("3.1.2: the keys the API checks reach the ADMIN of a store of before at its start, once, so no administrator is"

@@ -183,8 +183,87 @@ step 1's parts).
   convention atteint à la caisse"), sent by the till (`EventCode.FROM_TILL`, 23 codes), its reason in `newValue`
   (`USES_PER_DAY`, `USES_PER_MONTH`, `AMOUNT_PER_MONTH`, `AMOUNT_CAPPED`, `AT_SAVE`); a whole card number in it masked
   as in the card events (`TillEventBatch.CARD_EVENTS`). The till's side: `ZSRetail-Front/CHANGELOG.md`.
+- ParaFendri returns (branch `feature/parafendri-returns`, API v1.1 § 4.4): with a connector posting tickets whole
+  (`WHOLE_TICKET_EXPORT`), `EXPORT_RETURNS` posts each return whole, one POST `salesReturnOrders` with its lines
+  (`ErpConnector.pushReturn`, `ErpSynchronizationManager.pushReturn` logged as `EXPORT_RETURN`), all or nothing: the
+  ERP's number as `erpNo`, the return and its lines `TOTALLY_SYNCHED` at once. `ticketNo` in BC = the store's code,
+  "-", the return number (`PV-GREMDA-RET-202611-000001`: each store counts its own returns), at most 30 characters (else
+  not sent, the failure says why); the store's number unchanged. Looked up first by that `ticketNo`: found, its number
+  kept and nothing posted. Business Central answering `Double`: kept
+  synchronized with that number, one WARNING row naming it. `ticketAmount` the return's TTC; `originalTicketNo` the
+  sale's number; `promotionNo` the original line's promotion (`ErpReturnLineDTO.promotionCode`); no
+  `returnReasonCode` yet. The connector's write guard lets a POST to `salesReturnOrders` through. `EXPORT_RETURNS`
+  stays seeded disabled for ParaFendri. EMTOP's returns unchanged. No live POST yet (the page answers a GET on the test BC since 2026-11-30).
+- ParaFendri tickets and returns, the amounts (API v1.2 § 4.2; EMTOP unchanged): a ticket's `ticketAmount` is now its
+  TTC, stamp included (`totalAmount`; the HT `subtotal` before); the ticket-wide reduction (discount % or amount, cart
+  promotion, loyalty points) goes as `invoiceDiscountPercent` = (discount + points) ÷ the goods' TTC without the stamp
+  × 100, `discountPercent` the same %, `invoiceDiscountAmount` no longer sent (was 0), so BC's `amountIncludingVAT` is
+  our total. A return: `invoiceDiscountPercent` = `discountPercent` = (1 − refund ÷ returned lines' TTC) × 100. The
+  stamp's line is flagged (`ErpTicketLineDTO.taxStamp`); without `TAX_STAMP_ERP_ITEM_CODE` one warning per run, the
+  ticket still sent. BC must have "Allow Invoice Disc." off on the stamp's item.
+- ParaFendri closings with their payments (API v1.2 § 5; EMTOP unchanged): `EXPORT_SESSIONS` posts a TERMINATED
+  session and its payments in ONE POST `posClosings` (`ErpConnector.pushClosing`, logged as `EXPORT_SESSION`), all or
+  nothing: one line per payment with its ticket, the method's code as `paymentClass`, the point de vente's customer,
+  title number / due date / drawer when stored; cash = received minus change; return vouchers, methods not sent to the
+  ERP, pending, cancelled and split-bill tickets left out, and a line of 0 or less (one warning naming the ticket).
+  `closingAmount` = the payments sent, `cashedReturnCount` / `Amount` = the cash refunds (`SIMPLE_RETURN`), in one
+  method (`SessionExportService.closingAmounts`). Looked up by `locationCode` + `fenceNo` first; BC's 400 "déjà reçue"
+  = success. Success: `erpNo`, `TOTALLY_SYNCHED`, payments synced; failure: nothing changed. The write guard lets a POST
+  to `posClosings` through. `EXPORT_SESSIONS` stays seeded disabled. No live POST yet.
+- ParaFendri "invoice now", back end (step 3 part 1): `POST /sales-header/{id}/invoice-now` prepares the ticket's
+  invoice (a second click replaces the matricule and name while there is no invoice number) and sends it at once with
+  the `EXPORT_TICKETS` job's code and short timeouts (5 s connect / 30 s answer): `INVOICED`, `ALREADY_INVOICED`,
+  `QUEUED` (ERP not reached, the job does it later), `UNCERTAIN` (no answer after sending, one WARN naming the ticket),
+  `REFUSED` (BC's text); 409 `BUSY` while the job sends it, 409 `NOT_SUPPORTED` for any other connector (EMTOP and
+  no-ERP unchanged), 403 without `read:prepare-invoice` (checked on this call only, given to ADMIN). The whole-ticket
+  branch of the job now sends each ticket under a lock shared with the click and in its own transaction.
+- ParaFendri invoice PDF, back end (step 3 part 2): `GET /sales-header/{id}/erp-invoice-pdf` answers the ERP's invoice
+  inline, named after its number; a missing file is asked again from BC (short timeouts) and written. 503 when BC is
+  not reachable ("invoice exists, PDF not available now"), 502 refused or another number, 404 without an ERP invoice,
+  409 for another connector, 403 without `read:prepare-invoice`.
+- ParaFendri step 3 part 3 (for the front): `GET /config` `erpInvoiceNow` (last field; true on a store whose connector
+  invoices at once); `GET /sales-header/{id}/details` also gives `invoiceNumber`, `invoiceCustomerName` and
+  `localInvoice` (a local invoice exists).
+- ParaFendri invoice fields (step 3 part 4a): a ticket prepared for an invoice is posted to `salesOrders` with
+  `billToName` (the invoice name) and `vatRegistrationNo` (the matricule, at most 20 characters, else not sent); any
+  other ticket without them. BC's order cannot be changed: an invoice is asked (`shipAndInvoice`) only when the order
+  carries the matricule and name asked (read first; else refused, "this ticket is already in the ERP: the invoice name
+  and matricule cannot be sent yet", by the job and by invoice now); invoice now answers 409 `ALREADY_IN_ERP` and saves
+  nothing for a ticket already in the ERP without them, 400 for a matricule over 20. The "shipAndInvoice has no fiscal
+  fields" warning is gone.
+- ParaFendri order changed before its invoice (step 3 part 4b; `salesOrders` now Updatable): an order in BC without the
+  invoice name / matricule asked is changed first (PATCH `salesOrders(<id>)` with If-Match its etag), read again, then
+  invoiced; already carrying them: invoiced at once. BC refusing the change: REFUSED with its text, no invoice; no
+  connection, no answer or 412: QUEUED (the job does it again). Job and invoice now alike (lock and short timeouts as
+  before). Part 4a's 409 `ALREADY_IN_ERP` and its local check removed. The write guard allows that one PATCH.
+
+### Enhancements
+- Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:
+  a connector making the tickets' invoices, `WHOLE_TICKET_EXPORT`, takes `ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX`,
+  20): a longer value is refused (400) with invoice-now's message instead of being stored and refused later by the
+  ticket export. EMTOP and no ERP declare none: unchanged (`PrepareInvoiceLimitTest`).
+- Invoice now: the answer gains `pdfAvailable` (with an invoice number: its PDF is here, `ErpInvoicePdfFiles.has`), so
+  the screen opens the PDF only when there is one. ParaFendri: "sales order X was not found in Business Central" now
+  says "(already invoiced there, or deleted)" instead of "not invoiced" (an invoiced order leaves BC's orders).
+- ERP communications log, every connector: **one row per HTTP call** (lookups, reads, POST, PATCH, re-read, the
+  invoice and its PDF) with its method, url, HTTP status and duration, the bodies as text cut at 64 KiB (a binary body
+  described, `<N bytes, type>`). The interceptor `ErpCallRecorder` (erp-api, now on spring-web) is on every connector's
+  RestTemplates; `ErpSynchronizationManager` and `ErpSyncJobRunner` write the calls; the last row of an operation
+  carries its outcome and message. An operation without a call keeps its one row of before. The admin list API gives
+  `httpMethod` / `httpStatus` (`docs/modules/erp-sync.md`, "The communications log, one row per HTTP call").
+
+### Fixes (ParaFendri, 3.6.0 branch `feature/parafendri-returns`)
+- Invoice now / the job: when BC made the invoice but its PDF could not be written here, the invoice number is kept and
+  the answer is `INVOICED` (it was `QUEUED`, the invoice asked again at every run); the PDF is fetched again when opened.
 
 ### Fixes
+- Return export: `ErpReturnDTO.originalSalesNumber` is filled whatever the original sale's customer (it was left
+  empty for a sale without a customer); EMTOP does not send it.
+- Return export (EMTOP and ParaFendri): a return line's discount % is its original sales line's as the ticket sent it,
+  the stored % or, without one, derived from the line total vs price × quantity (`TicketExportService.lineDiscountPercent`,
+  one rule for both). Before, a line sold with a fixed-amount discount (no stored %) was returned with no %.
+  **EMTOP: its returns now also send `Line_Discount_Percent` for a line sold with a fixed-amount discount** (decided
+  2026-11-30: one rule for every connector).
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"
   (`AdminEvents.changes`): a promotion's "Réservée à" taken off is written. Before, such a detail was left out (and a
   change of only that detail wrote no event). The details that are always present are unchanged.
@@ -227,6 +306,9 @@ step 1's parts).
   through EXEC; a ticket without a card is not in it). Each guarded; run **before the first start** of this code, and
   again on a database already at 3.6.0. See "Before deployment" for sqlcmd's `-I`. Run on `pos_store_b` 2026-11-29
   (twice).
+- ERP communications log: `erp_communication.http_method` (`varchar(16)`) and `http_status` (`int`), nullable, in
+  Hibernate's form; `url` widened from `varchar(512)` to `varchar(2048)` (Hibernate never widens it). Each guarded; run
+  again on a database already at 3.6.0.
 
 ## 3.5.0 — released 2026-11-27 (branch `release/3.5.0`, tag `v3.5.0`, opened from `release/3.4.0` on 2026-11-26)
 

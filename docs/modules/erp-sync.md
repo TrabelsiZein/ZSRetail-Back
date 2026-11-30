@@ -200,6 +200,27 @@ startup step deletes them (`ErpSyncJobTypesUpgrade.DEAD_ROWS`: `erp_sync_job` ro
 - They run automatically as part of the `EXPORT_TICKETS` job execution
 - All operations are logged in `erp_communication` table with their specific operation type
 
+**The communications log, one row per HTTP call (3.6.0, ParaFendri step 4 part 1b, every connector):**
+- `ErpCallRecorder` (erp-api) is an interceptor on every connector's RestTemplates (EMTOP, Happyness, ZEN and its
+  products client, ParaFendri's two), put after the connector's write guard (a refused request is never sent, so never
+  recorded). Inside an `ErpCallTrace` it records each call: method, url (query included), HTTP status (null: no
+  answer, the exception kept), duration, the request and response bodies as text (UTF-8 or the type's charset), cut at
+  64 KiB with "… [cut: N characters in all]"; a body that is not text (a PDF, an image) is written `<N bytes, type>`.
+  Outside a trace it only passes the call on (the startup connection check, the connectors' own tests).
+- `ErpSynchronizationManager` starts a trace around each pull and push: when the connector made calls, one row per
+  call (`http_method`, `http_status`, its own start and duration); a call answered in 2xx is SUCCESS, any other ERROR.
+  The **last row carries the operation's outcome**: its status (an operation that failed after answers in 2xx, e.g.
+  "Business Central did not keep the values", or succeeded on an answer the connector accepts, e.g. a closing
+  "déjà reçue") and its message. An operation that made no call (refused before any, a connector without the
+  recorder) keeps its one row of before, `http_method` / `http_status` null.
+- `ErpSyncJobRunner` starts a trace around each job run: the calls made outside the manager's operations (the head
+  office's `SYNC_CATALOGUE`, its supply invoices) get their rows under the job's operation, the last one with the
+  job's outcome (WARNING for a skipped job). The catalogue's summary row stays as before.
+- The tracking level (`ERP_SYNC_TRACKING_LEVEL`) applies to each row. The WARNING rows of the runs (no-double guard,
+  lines left out) are unchanged. Columns: `http_method varchar(16)`, `http_status int`, `url` widened to 2048
+  (db/3.6.0/update.sql); the admin list API gives `httpMethod` / `httpStatus` (the front page does not show them yet).
+- Tests: `ErpCallTraceTest` (core).
+
 **Operation Usage:**
 - `ErpSynchronizationManager.pushTicketHeader()` uses `EXPORT_TICKET`
 - `ErpSynchronizationManager.pushTicketLine()` uses `EXPORT_TICKET_LINE`
@@ -683,28 +704,115 @@ dependency on another connector:
     | `ticketNo` | the ticket number |
     | `customerNo`, `locationCode` | the point de vente's customer, `DEFAULT_LOCATION` |
     | `orderDate`, `postingDate` | the ticket's date |
-    | `ticketAmount` | the total HT after the ticket-wide reduction (`SalesHeader.subtotal`) |
+    | `ticketAmount` | 3.6.0 (API v1.2 § 4.2): **the total TTC, stamp included** (`SalesHeader.totalAmount`); the HT (`subtotal`) before |
     | `amountIncludingVAT` | **computed by BC**, never sent (read-only: sent, BC answers HTTP 400 "Control 'amountIncludingVAT' is read-only"); read back from the answer and put in the log message next to our total TTC (`totalAmount`, stamp included) |
-    | `discountPercent` | the ticket-wide reduction (discount + loyalty points) as a % of the lines' TTC, 5 decimals: EMTOP's `Discount_Percent` |
-    | `invoiceDiscountAmount`, `invoiceDiscountPercent` | 0 |
+    | `invoiceDiscountPercent` | 3.6.0: the ticket-wide reduction (manual discount % or amount, cart promotion, loyalty points: `discountAmount` + `loyaltyDeductionAmount`, TTC) ÷ **the goods' TTC, the stamp's line left out** × 100, 5 decimals (`ParafendriMapper.reductionPercent`); 0 without one. Our reduction is spread over every VAT rate in proportion to the lines' TTC, so the same % holds on the HT: BC spreads it over the goods' lines and its `amountIncludingVAT` is our total (±0.001, BC rounds per line). Needs the stamp's item to refuse the invoice discount in BC ("Allow Invoice Disc." = No) |
+    | `discountPercent` | 3.6.0: the same % (information); before, a % of the lines' TTC stamp included (EMTOP's `Discount_Percent`, unchanged for EMTOP) |
+    | `invoiceDiscountAmount` | 3.6.0: **never sent** (left out of the body: it would win over the %); 0 before |
     | `fenceNo` | the cashier session number, as EMTOP's `Fence_No` (the ticket carries no till id) |
     | `orderStatus` | never sent (Entered, Posted, Error, Double: set by BC), shown in the log message |
     | line `lineNo` | 10000 × its position among the lines sent |
-    | line `itemNo` | the item's ERP code; the stamp's `TAX_STAMP_ERP_ITEM_CODE`, and without it no stamp line and one WARN per run |
+    | line `itemNo` | the item's ERP code; the stamp's `TAX_STAMP_ERP_ITEM_CODE` (its line flagged `ErpTicketLineDTO.taxStamp`), and without it no stamp line and one WARN per run, the ticket still sent (BC's total then 1.000 below `ticketAmount`) |
     | line `quantity`, `unitPrice` | decimals kept; the price before VAT as stored, never rounded |
     | line `lineDiscountPercent` | as EMTOP's (stored, else derived; a free line 100, its price kept) |
     | line `promotionNo` | the promotion's code, else "" |
     | line `amountIncludingVAT` | **computed by BC**, never sent (read-only, as the header's) |
 
-  - The communications log: one row per ticket (`EXPORT_TICKET`): the body sent, Business Central's answer, the
+  - The communications log (since 3.6.0 one row per HTTP call, the lookup and the POST, the last with the message:
+    "The communications log, one row per HTTP call" above): one row per ticket (`EXPORT_TICKET`): the body sent, Business Central's answer, the
     message with its number, `orderStatus` and the two totals ("ticket X posted as sales order N (orderStatus Entered,
     BC amountIncludingVAT 22.5, our total TTC 22.500)": BC's rounding of 18.90756 × 1.19 next to ours), "already in
     Business Central as ..."), Business Central's own error text on a refusal (`{"error":{"code","message"}}`). The
-    connector's writes: `GetOnly` lets a POST to `.../salesOrders` (no query) through, and since step 7 one to
-    `.../shipAndInvoice`, nothing else.
-  - Returns and sessions are not exported yet (later, with Sayf's pages): with a connector posting tickets whole
-    (`ApplicationModeService.isWholeTicketExport`) `ZZDataInitializer` seeds `EXPORT_RETURNS` and `EXPORT_SESSIONS`
-    disabled; `pushReturnHeader` / `Line` and `pushSession` answer a failure.
+    connector's writes: `GetOnly` lets a POST to `.../salesOrders` (no query) through, since step 7 one to
+    `.../shipAndInvoice`, since 3.6.0 one to `.../salesReturnOrders`, nothing else.
+  - With a connector posting tickets whole (`ApplicationModeService.isWholeTicketExport`) `ZZDataInitializer` seeds
+    `EXPORT_RETURNS` and `EXPORT_SESSIONS` disabled (switched on by hand); the old `pushSession`, `pushReturnHeader` /
+    `Line` / `updateReturnStatus` answer a failure (the whole calls `pushReturn` and `pushClosing` replace them).
+- **The closings with their payments (3.6.0, branch `feature/parafendri-returns`)**, API v1.2 § 5,
+  `companies(<id>)/posClosings`: a TERMINATED cash session and **all its payments in one POST** (the list `payments`),
+  all or nothing. No live POST yet.
+  - erp-api: `ErpConnector.pushClosing(ErpSessionDTO)` (default `ErpNotSupportedException`), part of
+    `WHOLE_TICKET_EXPORT`; `ErpSessionDTO` gains `postingDate`, `cashierName` / `ClosingAmount`, `responsibleName` /
+    `ClosingAmount` and `payments` (`ErpClosingPaymentDTO`: `paymentClass`, `amount`, `ticketNo`, `titleNo`, `dueDate`,
+    `drawerName`). Core: `ErpSynchronizationManager.pushClosing`, logged as `EXPORT_SESSION` (body sent, BC's answer,
+    message). Store: `SessionExportService.exportSession` takes one branch with the ability (`exportWholeSession`):
+    a session with its `erpNo` is never posted again (`TOTALLY_SYNCHED`); else `pushClosing`; success = `erpNo`, the
+    session `TOTALLY_SYNCHED`, every payment sent `synched` (a payment method change is then refused, as after EMTOP's
+    export); failure = nothing changed, counted as an error, retried next run. The warnings of a run written once
+    (WARN line, WARNING row `EXPORT_SESSION`). EMTOP keeps the session, then the payment headers and lines; the
+    `payment_header` / `payment_line` rows (built after each sale) are not read by the whole branch.
+  - The closing (`SessionExportService.wholeClosing`): `fenceNo` the session number (the tickets' and returns'
+    `fenceNo`); `locationCode` `DEFAULT_LOCATION`; `postingDate` the cashier's closing day (`closedAt`);
+    `ticketCount` the session's tickets but the pending and cancelled; `returnCount` its returns; `cashierName` /
+    `cashierClosingAmount` the cashier (`fullName`, else username) and `posUserClosureCash`; `responsibleName` /
+    `responsibleClosingAmount` the final closing's `verifiedBy` and `responsibleClosureCash`.
+  - The payments: **one line per `Payment`** of those tickets, in order, with its ticket number; `paymentClass` the
+    method's `code`; `customerNo` the point de vente's customer (as the tickets: the account they are invoiced to);
+    `titleNo`, `dueDate`, `drawerName` when stored (`issuingBank` has no field). **Cash** (`CLIENT_ESPECES`): received
+    minus the ticket's change (taken off its cash payments in order). **Left out**: return vouchers and methods whose
+    "send to the ERP" is off (`sentToErp`), pending and cancelled tickets, split-bill tickets (`splitAndPay` never made
+    payment export rows: open point, table mode unused), and **a line of 0 or less** after the change (e.g. 5 cash +
+    a 30 voucher on a 25 ticket), with one WARNING naming the ticket (BC refuses an amount ≤ 0).
+  - **The totals, one method** (`SessionExportService.closingAmounts`, the rule to confirm with Sayf): `closingAmount`
+    = the sum of the payments sent; `cashedReturnCount` / `cashedReturnAmount` = the session's returns refunded in cash
+    (`ReturnType.SIMPLE_RETURN`) and their refunds (EMTOP's `nber_return_cashed` counts the vouchers spent instead).
+    BC justifies `closingAmount − cashedReturnAmount` against the payments: with a cash refund it reads Exceeded.
+  - **Never twice** (`ParafendriConnector.pushClosing`): `GET posClosings?$filter=locationCode eq 'L' and fenceNo eq
+    'F'` first; found: success, nothing posted. Posted again after a lost answer, BC's HTTP 400 "La clôture … a déjà été
+    reçue" is a success too (its payments went in with it; its body read as UTF-8 when it names no charset). The
+    reference kept is the session number (as EMTOP's); BC's id, justification and receipts are in the message. Any
+    other refusal (an unknown or disabled payment class...) answers BC's own text and nothing is marked.
+  - The write guard lets a POST to `.../posClosings` (no query) through.
+  - Tests: `ParafendriClosingExportTest` (mock server, the samples `posClosing-request.json` / `-answer.json`: cash +
+    cheque, found by the lookup, "déjà reçue", an unknown payment class, the lookup failing, no location), the guard in
+    `ParafendriRestClientTest`, `SessionExportWholeSessionTest` (network-tests, end to end: the store's service, the real
+    manager and the connector on a mock server: cash with change + cheque + a cash refund = the sample body and every
+    mark; the same closing twice; an unknown payment class refused, nothing marked; the lines left out with their
+    warnings; `closingAmounts`; EMTOP unchanged).
+- **The returns (3.6.0, branch `feature/parafendri-returns`)**, API v1.1 § 4.4, `companies(<id>)/salesReturnOrders`: a
+  return and its lines (`salesReturnOrderLines`) in one POST, as a ticket. No live POST yet; the page answers a GET on
+  the test BC since 2026-11-30 (HTTP 200, no rows), as `posClosings`.
+  - erp-api: `ErpConnector.pushReturn(ErpReturnDTO)` (default `ErpNotSupportedException`), part of
+    `WHOLE_TICKET_EXPORT`; `ErpReturnLineDTO.promotionCode`. Core: `ErpSynchronizationManager.pushReturn`, logged as
+    `EXPORT_RETURN` (the body sent, Business Central's answer, the message). Store: `ReturnExportService.exportReturn`
+    takes one branch with the ability (`exportWholeReturn`): a return with its `erpNo` is never posted again
+    (`TOTALLY_SYNCHED`); else `pushReturn`; success = the number as `erpNo`, every line synchronized, the return
+    `TOTALLY_SYNCHED`; failure = nothing changed, counted as an error, retried next run. The connector's warnings are
+    written once per run, a WARN line and a WARNING row (`EXPORT_RETURN`). EMTOP keeps the header, the lines, then
+    `POS_Order`.
+  - The mapping (`ParafendriMapper.salesReturnOrder`): `ticketNo` **the store's code, "-" and the return number**
+    (`ParafendriConnector.returnTicketNo`: `PV-GREMDA-RET-202611-000001`; each store counts its own returns, so
+    `RET-202611-000001` alone is every point de vente's first November return, and the second would be created `Double`
+    in BC; the store keeps its own number, EMTOP unchanged). At most 30 characters (BC's Code 30): a location code of
+    BC's 10 at most gives 28; longer, the return is not sent and the failure names it; `originalTicketNo` the sale's
+    number (`ErpReturnDTO.originalSalesNumber`, now filled whatever the sale's customer); `customerNo` the point de
+    vente's customer and `locationCode` `DEFAULT_LOCATION`, as a ticket; `orderDate` and `postingDate` the return's date;
+    `fenceNo` the return's cashier session; `ticketAmount` **the return's TTC** (`ReturnHeader.totalReturnAmount`: the
+    lines' TTC after the sale's ticket-wide reduction, the amount refunded), as stored; `invoiceDiscountPercent` and
+    `discountPercent` the reduction it carries, (1 − `ticketAmount` ÷ the returned lines' TTC) × 100 (derived from the
+    amounts: `ReturnHeader.discountPercentage` is null after a sale reduced by an amount only; a partial return gets the
+    sale's %), so BC's total is the refund; `invoiceDiscountAmount` never sent. Lines: `lineNo` 10000 × position, `itemNo`, `quantity`, `unitPrice` (HT),
+    `lineDiscountPercent` the original line's as its ticket sent it (`TicketExportService.lineDiscountPercent`: the
+    stored %, else 1 − line total ÷ (price × quantity) when it has a discount amount; EMTOP's return lines too, which
+    sent no % before for such a line), `promotionNo` its promotion's code (else ""). **`returnReasonCode` not sent** (no
+    reason in the till, no list of codes from FENDRI yet).
+  - **Never twice** (`ParafendriConnector.pushReturn`): first `GET salesReturnOrders?$filter=ticketNo eq
+    '<store code>-<return>'` (the value posted); a row of another location is left out. Found: its first number not in
+    `Double` (else the first) answers, nothing posted. Not filterable (400): posted anyway, one WARN per run
+    (`NO_RETURN_DOUBLE_GUARD`). Any other lookup failure: not posted.
+  - **Double**: Business Central does not refuse a `ticketNo` already received, it creates the return in status
+    `Double` (never received in stock). Answered so, the return is a success with that number (never posted again) and
+    one WARNING row names it, with the prefixed `ticketNo` (`ParafendriConnector.doubleWarning`): to check in Business
+    Central. `ZZDataInitializer` still seeds `EXPORT_RETURNS` disabled.
+  - Tests: `ParafendriReturnExportTest` (mock server, the samples `salesReturnOrder-request.json` /
+    `-answer.json`: posted, the prefixed `ticketNo` in the lookup and the POST, a store code making it longer than 30,
+    `ticketAmount` TTC, found, found twice with a Double and another location's row, answered Double, not filterable,
+    lookup failing, refused with BC's text, no location), the guard in `ParafendriRestClientTest`,
+    `ReturnExportWholeReturnTest` (network-tests: the branch, the lines' discount % stored or derived, Double with one
+    WARNING row, one warning per run, all or nothing, emtop and none unchanged), `ParafendriReductionTest`
+    (network-tests, from the stored ticket to the body: no reduction, a manual %, a manual amount, loyalty points, both,
+    the stamp left out of the base; a return of a reduced ticket, a partial return), `ParafendriSalesOrderMapperTest`
+    (the samples, `reductionPercent`). No live POST.
   - Tests: `ParafendriSalesOrderMapperTest` (the sample `salesOrder-request.json`, the stamp without its ERP code),
     `ParafendriTicketExportTest` (posted, already there, not filterable then posted with the warning, another lookup
     failure, refused with BC's text, `customerNo` once, none, no location), the guard and BC's error text in
@@ -730,8 +838,9 @@ dependency on another connector:
     - prepared before it went: posted whole, saved `PARTIALLY_SYNCHED` with its `erpNo`, then the invoice asked at once;
       a failure keeps the post (not counted as an error), the invoice asked again next run;
     - success: the PDF written, then `invoiceNumber` = Business Central's number and `TOTALLY_SYNCHED`. A PDF that cannot
-      be written fails the step (asked again next run: the lookup answers the same invoice); an answer without a PDF is
-      kept with a WARN line;
+      be written: since 3.6.0 the number is kept all the same (`INVOICED`, an ERROR line), the PDF fetched again when it
+      is opened (`GET .../erp-invoice-pdf`); before, the step failed and was asked again next run. An answer without a
+      PDF is kept with a WARN line;
     - in the ERP with nothing due (e.g. `PARTIALLY_SYNCHED` and not invoiced): `TOTALLY_SYNCHED` again, nothing sent.
       Before step 7 such a ticket would have been posted a second time (the `ticketNo` lookup does not filter).
   - `prepareInvoice` is unchanged; EMTOP's path is unchanged (POS_Invoice through `updateTicketStatus`, never
@@ -747,13 +856,27 @@ dependency on another connector:
     `.../pos-images/erp-invoices/`.
   - **Never twice** (`ParafendriConnector.requestInvoice`): first `GET shipAndInvoice?$filter=orderNo eq '<erpNo>'`; a
     row with its `invoiceNo` answers (its PDF decoded), nothing posted. A failed lookup posts nothing.
-  - **Fiscal registration and name: not sendable** (`shipAndInvoice` has no field for them, **open with Sayf**): they
-    are written in the message of the `REQUEST_INVOICE` row ("...; not sent (shipAndInvoice has no field for them):
-    fiscal registration X, invoice name Y"), and the run writes **one** WARN, in the log and as a WARNING row
-    (operation `REQUEST_INVOICE`): "shipAndInvoice has no fiscal fields — ask the BC contact". Until Sayf adds them, the
-    invoice Business Central makes is in the name of the point de vente's customer (`customerNo` of the sales order).
+  - **Fiscal registration and name, 3.6.0 (step 3 part 4a)**: `shipAndInvoice` has no field for them, but
+    `salesOrders` now has **`vatRegistrationNo`** and **`billToName`** (Insertable, **not Updatable**). A ticket prepared
+    for an invoice (`ErpTicketDTO.posInvoice`) is posted with them (`ParafendriMapper.salesOrder`; a blank name left
+    out); any other ticket without them. The matricule at most `ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX` (20,
+    standard BC's VAT Registration No.; this BC's `$metadata` gives no MaxLength): longer, the ticket is not sent
+    (`REFUSED`). **Part 4b, the order changed when needed** (`salesOrders` `Updatable` since 2026-11-30; one place,
+    `ParafendriConnector.ensureOrderInvoiceFields`): before the POST `shipAndInvoice`, the order is read
+    (`salesOrders?$filter=number eq 'X'`, filterable). It carries the matricule and the name asked (trimmed, case
+    ignored): straight to `shipAndInvoice`. Else **PATCH `salesOrders(<id>)`** `{vatRegistrationNo[, billToName]}` with
+    `If-Match` its `@odata.etag` (none: `*`), the order read again: kept, then `shipAndInvoice` (the message says
+    "set on the order first: ..., before ..."); not kept, or the order not found: `REFUSED`, no `shipAndInvoice`. BC
+    refusing the PATCH (e.g. the order already invoiced): `REFUSED` with its text. No connection, no answer, or 412
+    (the order changed meanwhile): `NOT_REACHABLE`, i.e. `QUEUED`, the job does it again (the change is safe to
+    repeat). The write guard lets a PATCH of `.../salesOrders(<guid>)` (no query) through. A ticket posted first then
+    prepared (also by the old `prepare-invoice`) is thus changed by the job instead of failing at every run. An order
+    already invoiced is answered by the `shipAndInvoice` lookup first, never changed. Before 3.6.0 the invoice was made
+    in the point de vente customer's name with a WARN "shipAndInvoice has no fiscal fields" (removed in part 4a).
   - The communications log: the request `{ orderNo }`, the answer without the PDF (`invoicePdfBase64`: its length), the
-    message with the invoice number or Business Central's own error text.
+    message with the invoice number or Business Central's own error text. Since 3.6.0 one row per HTTP call (the
+    lookup, the order read, the PATCH and its re-read, the `shipAndInvoice` POST), the answer with the PDF cut at
+    64 KiB, the message on the last row.
   - Tests: `ParafendriInvoiceTest` (the samples `shipAndInvoice-request.json` / `shipAndInvoice-answer.json`, a 49-byte
     PDF: posted with the fiscal warning, already invoiced, refused with BC's text, the lookup failing, no PDF, no
     invoice number, no order number), the guard in `ParafendriRestClientTest`, `TicketExportWholeTicketTest`
@@ -765,6 +888,62 @@ dependency on another connector:
   - **Open with Sayf**: the fiscal fields on `shipAndInvoice` (or the customer's own `customerNo`); whether Business
     Central posts the sales orders itself (e.g. a batch at night: an order posted that way is deleted, and an invoice
     asked later would fail at every run); what `shipAndInvoice` answers for an order already shipped.
+- **"Invoice now" (3.6.0, ParaFendri step 3 part 1, back end; branch `feature/parafendri-returns`)**:
+  `POST /sales-header/{id}/invoice-now` `{fiscalRegistration, invoiceCustomerName}` prepares the ticket's invoice and
+  sends it at once, with the job's own code; the front's loading and confirmation are part 2.
+  - `InvoiceNowService`: the right **`read:prepare-invoice`** checked on this call only (403; in
+    `ZZDataInitializer.API_CHECKED_ADMIN_PERMISSIONS`, given to ADMIN; the old `prepare-invoice` still checks nothing);
+    a connector posting tickets whole (`WHOLE_TICKET_EXPORT`), else **409 `NOT_SUPPORTED`, nothing read or changed**
+    (EMTOP, no ERP); the fiscal registration required, the name ≤ 50 (400). `PosMachineSellingGuard.NOT_RESTRICTED`.
+  - `TicketExportService.invoiceNow`: an invoiced ticket (its `invoiceNumber`) answers `ALREADY_INVOICED` with it,
+    nothing changed; else, while it has no invoice number, the fiscal registration and the name **replace** the saved
+    ones (a second click after a refusal), `invoiced` true, `TOTALLY_SYNCHED` back to `PARTIALLY_SYNCHED`, **saved in
+    its own transaction first** (whatever happens next, the job asks the invoice later); then the whole-ticket work
+    with `ErpQuickCalls` (the connector's short timeouts). A ticket not completed or with a local invoice: 400 `INVALID`.
+  - **The outcomes** (`WholeTicketOutcome`, the whole-ticket branch refactored to return one; HTTP 200 with
+    `{outcome, ticketNumber, erpNo, invoiceNumber, message}`, and with an invoice number `pdfAvailable`: its PDF is
+    here, so the screen opens it; false, as on the test BC whose `invoicePdfBase64` is empty, the screen shows the
+    invoice made without asking the PDF): `INVOICED` (posted if needed, invoiced, the PDF written),
+    `QUEUED` (the ERP not reached: nothing sent, `ErpFailure.NOT_REACHABLE`), **`UNCERTAIN`** (sent, no answer in time:
+    it may be in BC, `ErpFailure.NO_ANSWER`; **one WARN "Ticket X: UNCERTAIN ..."** naming the ticket, on the click and
+    on the job), `REFUSED` (BC's own text); 409 `BUSY` while the ticket is being sent, 404 not found. The job keeps its
+    rules (a failed post, or a failed invoice of a ticket already in BC: an error of the run; posted now and the invoice
+    failed: not an error), and a read timeout leaves it to the next run as before.
+  - **One ticket at a time**: a lock in memory per ticket number (`TicketExportService.sending`; one store is one
+    JVM), shared by the job and the click: the click answers BUSY, the job leaves the ticket to its next run. **Each
+    ticket of the whole-ticket branch in its own transaction** (`TransactionTemplate`, `REQUIRES_NEW`): the ticket read
+    again from the database after the lock is taken, saved before it is let go (the job's run is one transaction:
+    without this the click would not see what the job sent, nor the job what the click sent). EMTOP's path unchanged.
+  - **The short timeouts** (`ErpQuickCalls`, erp-api: a mark on the thread): ParaFendri's `parafendriQuickRestTemplate`
+    (5 s to connect, 30 s to answer; `ParafendriConfig.QUICK_*`), the job's 30 s / 600 s otherwise. Why a call failed
+    (`ErpOperationResult.getFailure`, `ParafendriReadException.getFailure`): an HTTP answer = `REFUSED`; a read (GET) with
+    no answer = `NOT_REACHABLE` (nothing sent); a POST whose connection failed (refused, connection timeout, unknown
+    host) = `NOT_REACHABLE`, any other lost answer (read timeout, connection cut) = `NO_ANSWER`.
+  - **The PDF** (step 3 part 2): `GET /sales-header/{id}/erp-invoice-pdf` (`ErpInvoicePdfService`) answers the ERP's
+    invoice inline (`application/pdf`, file name `<invoice number>.pdf`). 403 without `read:prepare-invoice`; 409
+    `NOT_SUPPORTED` for another connector; 404 `NO_ERP_INVOICE` without an ERP invoice number (or with a local invoice).
+    The file of `<app.upload.dir>/erp-invoices` when it is there; missing (or unreadable), the invoice asked again with
+    the short timeouts (`requestInvoice` on the ticket's `erpNo`: the connector's lookup, else `shipAndInvoice`, which
+    answers the invoice made, never a second one), written, answered. The ERP not reachable or silent: **503
+    `ERP_NOT_REACHABLE`** "Invoice X exists but its PDF is not available now ... try again later"; the ERP refusing, no
+    PDF, or **another invoice number** than the ticket's: 502 (nothing written). JSON `{code, message}` on an error.
+    The tickets page shows one plain, translated message (the global error popup skipped): 503 "the ERP does not
+    answer", `NO_ERP_INVOICE` "no invoice in the ERP", any other "invoice X: the PDF is not available in the ERP for
+    now"; the technical text stays in the log and the trace. ParaFendri: an order invoiced in BC leaves its orders, so
+    "sales order X was not found" says "(already invoiced there, or deleted)", no longer "not invoiced".
+    The ticket is never changed; no lock (the file is written through a `.part` file). A read: not classed in
+    `PosMachineSellingGuard` (it classes the writes only; its test refuses a read in its lists).
+  - **Order already in BC**: since part 4b invoice now prepares the ticket (a new matricule or name replaces the saved
+    one) and the connector changes the order before invoicing (above); part 4a's 409 `ALREADY_IN_ERP` and its local
+    check are gone. The matricule over 20 characters: 400 on invoice now and, since the matricule gap fix, on `prepare-invoice` too
+    with the same message (`InvoiceNowService.fiscalRegistrationMax`: the limit of a connector with
+    `WHOLE_TICKET_EXPORT`; EMTOP and no ERP declare none and keep any length).
+  - **Still open**: `ticketNo` is not filterable in BC (checked 2026-11-30 on `salesOrders` and `salesReturnOrders`):
+    after an `UNCERTAIN` post the job posts the ticket again and BC makes it `Double`, which `shipAndInvoice` refuses.
+  - Tests: `InvoiceNowTest` (network-tests: invoiced with the quick mark, queued, uncertain on the post and on the
+    invoice with its WARN, refused then a second click replacing the matricule and name, already invoiced, 409 for
+    emtop and none, 403 without the right, the lock both ways, the job not quick), `ParafendriQuickCallsTest` (the
+    quick RestTemplate chosen, the failures of a POST and of a read, `ofPost`).
 - **The locations and the point de vente's customer (2026-11-01)**, the two reads the till relies on (without them a
   sale fails with "Default customer not found" and the Emplacements page is empty):
   - `fetchLocations` (job `IMPORT_LOCATIONS`): every location of the company, the page the connection check reads

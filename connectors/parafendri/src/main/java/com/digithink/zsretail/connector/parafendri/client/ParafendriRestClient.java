@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
@@ -30,6 +31,8 @@ import com.digithink.zsretail.connector.parafendri.ParafendriConnectorDescriptor
 import com.digithink.zsretail.connector.parafendri.config.ParafendriConfig;
 import com.digithink.zsretail.connector.parafendri.config.ParafendriProperties;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriBarcodeRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriClosing;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriClosingRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriCollection;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriCompanyRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriCustomerRow;
@@ -37,10 +40,13 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriItemCategoryRow
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriLocationRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrderRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriShipAndInvoiceRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockPointRow;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriMapper;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
+import com.digithink.zsretail.erp.api.ErpQuickCalls;
+import com.digithink.zsretail.erp.api.dto.ErpFailure;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -89,12 +95,26 @@ public class ParafendriRestClient {
 			};
 
 	private final RestTemplate restTemplate;
+	/** 3.6.0: the short timeouts, inside ErpQuickCalls.run (the "invoice now" click). */
+	private final RestTemplate quickTemplate;
 	private final ParafendriProperties properties;
 
+	/** One RestTemplate for every call (the tests). */
+	public ParafendriRestClient(RestTemplate restTemplate, ParafendriProperties properties) {
+		this(restTemplate, restTemplate, properties);
+	}
+
+	@Autowired
 	public ParafendriRestClient(@Qualifier(ParafendriConfig.REST_TEMPLATE) RestTemplate restTemplate,
-			ParafendriProperties properties) {
+			@Qualifier(ParafendriConfig.QUICK_REST_TEMPLATE) RestTemplate quickTemplate, ParafendriProperties properties) {
 		this.restTemplate = restTemplate;
+		this.quickTemplate = quickTemplate;
 		this.properties = properties;
+	}
+
+	/** 3.6.0: the job's timeouts, or the short ones inside ErpQuickCalls.run. */
+	private RestTemplate template() {
+		return ErpQuickCalls.active() ? quickTemplate : restTemplate;
 	}
 
 	/** Every company of the API: GET base-url/api-path/companies. */
@@ -305,6 +325,54 @@ public class ParafendriRestClient {
 	}
 
 	/**
+	 * 3.6.0, step 3 part 4a: the sales order of this number, GET salesOrders?$filter=number eq 'X' (number filters in
+	 * BC), to read the invoice fields it was posted with.
+	 */
+	public List<ParafendriSalesOrderRow> readSalesOrdersByNumber(String number) {
+		URI uri = UriComponentsBuilder.fromHttpUrl(salesOrdersAddress())
+				.queryParam("$filter", "number eq '" + quoted(number) + "'").build().encode().toUri();
+		return readAll(ParafendriConfig.SALES_ORDERS, uri, SALES_ORDER_ROWS);
+	}
+
+	/**
+	 * 3.6.0, step 3 part 4b: the invoice fields of one sales order changed, PATCH salesOrders(<id>) {vatRegistrationNo[,
+	 * billToName]} with If-Match: its etag (read just before; none: "*"). Safe to repeat. A refusal throws
+	 * {@link ParafendriReadException} REFUSED with Business Central's text; 412 (the order changed meanwhile), no
+	 * answer or no connection: NOT_REACHABLE (nothing to fear in sending it again: the next run reads it again).
+	 */
+	public void patchSalesOrderInvoiceFields(String id, String etag, String billToName, String vatRegistrationNo) {
+		String page = ParafendriConfig.SALES_ORDERS;
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
+		headers.set(HttpHeaders.IF_MATCH, etag == null || etag.trim().isEmpty() ? "*" : etag.trim());
+		Map<String, String> body = new java.util.LinkedHashMap<>();
+		if (vatRegistrationNo != null && !vatRegistrationNo.trim().isEmpty()) {
+			body.put("vatRegistrationNo", vatRegistrationNo.trim());
+		}
+		if (billToName != null && !billToName.trim().isEmpty()) {
+			body.put("billToName", billToName.trim());
+		}
+		URI uri = URI.create(salesOrdersAddress() + "(" + id.trim() + ")");
+		try {
+			template().exchange(uri, HttpMethod.PATCH, new HttpEntity<>(body, headers), String.class);
+		} catch (HttpStatusCodeException e) {
+			ParafendriReadException failed = new ParafendriReadException(page, e.getRawStatusCode(),
+					"parafendri: changing the invoice name and matricule of sales order " + id + " failed: HTTP "
+							+ e.getRawStatusCode() + " " + e.getStatusText() + ": "
+							+ errorText(e.getResponseBodyAsString(java.nio.charset.StandardCharsets.UTF_8)), e);
+			throw e.getRawStatusCode() == 412 ? failed.withFailure(ErpFailure.NOT_REACHABLE) : failed;
+		} catch (ResourceAccessException e) {
+			throw new ParafendriReadException(page, null, "parafendri: changing the invoice name and matricule of sales"
+					+ " order " + id + " failed: no answer or timeout (" + e.getMessage() + "); asked again next run", e)
+					.withFailure(ErpFailure.NOT_REACHABLE);
+		} catch (RestClientException e) {
+			throw new ParafendriReadException(page, null, "parafendri: changing the invoice name and matricule of sales"
+					+ " order " + id + " failed: " + e.getMessage(), e);
+		}
+	}
+
+	/**
 	 * Step 6: one ticket posted, its lines in the same POST (deep insert); Business Central's answer, the header with its
 	 * number and orderStatus. A refusal throws {@link ParafendriReadException} naming the status and Business Central's
 	 * own error text; no answer (a timeout) too: the ticket may have been created, which the next run's lookup finds.
@@ -315,7 +383,7 @@ public class ParafendriRestClient {
 		headers.setContentType(MediaType.APPLICATION_JSON);
 		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
 		try {
-			return restTemplate.exchange(URI.create(salesOrdersAddress()), HttpMethod.POST,
+			return template().exchange(URI.create(salesOrdersAddress()), HttpMethod.POST,
 					new HttpEntity<>(order, headers), ParafendriSalesOrderRow.class).getBody();
 		} catch (HttpStatusCodeException e) {
 			throw new ParafendriReadException(page, e.getRawStatusCode(), "parafendri: posting the ticket "
@@ -324,10 +392,107 @@ public class ParafendriRestClient {
 		} catch (ResourceAccessException e) {
 			throw new ParafendriReadException(page, null, "parafendri: posting the ticket " + order.getTicketNo()
 					+ " to " + page + " failed: no answer or timeout (" + e.getMessage() + "); the next run looks it up"
-					+ " before posting again", e);
+					+ " before posting again", e).withFailure(ParafendriReadException.ofPost(e));
 		} catch (RestClientException e) {
 			throw new ParafendriReadException(page, null, "parafendri: posting the ticket " + order.getTicketNo()
 					+ " to " + page + " failed: " + e.getMessage(), e);
+		}
+	}
+
+	// ─── 3.6.0: the returns, posted as sales return orders ────────────
+
+	/** 3.6.0: base-url / api-path / companies(company-id) / salesReturnOrders. */
+	public String salesReturnOrdersAddress() {
+		return properties.companyAddress() + ParafendriConfig.SALES_RETURN_ORDERS;
+	}
+
+	/**
+	 * 3.6.0: the sales return orders of one return, GET salesReturnOrders?$filter=ticketNo eq 'X' (a quote doubled), X
+	 * the return's ticketNo in Business Central (the store's code, "-", the return number).
+	 */
+	public List<ParafendriSalesOrderRow> readSalesReturnOrdersOfTicket(String ticketNo) {
+		URI uri = UriComponentsBuilder.fromHttpUrl(salesReturnOrdersAddress())
+				.queryParam("$filter", "ticketNo eq '" + quoted(ticketNo) + "'").build().encode().toUri();
+		return readAll(ParafendriConfig.SALES_RETURN_ORDERS, uri, SALES_ORDER_ROWS);
+	}
+
+	/**
+	 * 3.6.0: one return posted, its lines in the same POST (deep insert); Business Central's answer, the header with its
+	 * number and orderStatus (Entered, or Double for a ticketNo already received). A refusal throws {@link
+	 * ParafendriReadException} naming the status and Business Central's own error text; no answer (a timeout) too: the
+	 * return may have been created, which the next run's lookup finds.
+	 */
+	public ParafendriSalesOrderRow postSalesReturnOrder(ParafendriSalesReturnOrder order) {
+		String page = ParafendriConfig.SALES_RETURN_ORDERS;
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
+		try {
+			return template().exchange(URI.create(salesReturnOrdersAddress()), HttpMethod.POST,
+					new HttpEntity<>(order, headers), ParafendriSalesOrderRow.class).getBody();
+		} catch (HttpStatusCodeException e) {
+			throw new ParafendriReadException(page, e.getRawStatusCode(), "parafendri: posting the return "
+					+ order.getTicketNo() + " to " + page + " failed: HTTP " + e.getRawStatusCode() + " "
+					+ e.getStatusText() + ": " + errorText(e.getResponseBodyAsString()), e);
+		} catch (ResourceAccessException e) {
+			throw new ParafendriReadException(page, null, "parafendri: posting the return " + order.getTicketNo()
+					+ " to " + page + " failed: no answer or timeout (" + e.getMessage() + "); the next run looks it up"
+					+ " before posting again", e).withFailure(ParafendriReadException.ofPost(e));
+		} catch (RestClientException e) {
+			throw new ParafendriReadException(page, null, "parafendri: posting the return " + order.getTicketNo()
+					+ " to " + page + " failed: " + e.getMessage(), e);
+		}
+	}
+
+	// ─── 3.6.0: a cash session and its payments, posClosings ────────────
+
+	private static final ParameterizedTypeReference<ParafendriCollection<ParafendriClosingRow>> CLOSING_ROWS =
+			new ParameterizedTypeReference<ParafendriCollection<ParafendriClosingRow>>() {
+			};
+
+	/** 3.6.0: base-url / api-path / companies(company-id) / posClosings. */
+	public String posClosingsAddress() {
+		return properties.companyAddress() + ParafendriConfig.POS_CLOSINGS;
+	}
+
+	/**
+	 * 3.6.0: the closing of one point de vente and number, GET posClosings?$filter=locationCode eq 'L' and fenceNo eq
+	 * 'F' (quotes doubled; the filter of API v1.2 § 5.2).
+	 */
+	public List<ParafendriClosingRow> readClosings(String locationCode, String fenceNo) {
+		URI uri = UriComponentsBuilder.fromHttpUrl(posClosingsAddress())
+				.queryParam("$filter", "locationCode eq '" + quoted(locationCode) + "' and fenceNo eq '"
+						+ quoted(fenceNo) + "'")
+				.build().encode().toUri();
+		return readAll(ParafendriConfig.POS_CLOSINGS, uri, CLOSING_ROWS);
+	}
+
+	/**
+	 * 3.6.0: one closing posted with its payments (one call, all or nothing); Business Central's answer, the closing's
+	 * row. A refusal throws {@link ParafendriReadException} naming the status and Business Central's own error text (the
+	 * connector reads "déjà reçue" there); no answer (a timeout) too: the next run looks it up before posting again.
+	 */
+	public ParafendriClosingRow postClosing(ParafendriClosing closing) {
+		String page = ParafendriConfig.POS_CLOSINGS;
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
+		try {
+			return template().exchange(URI.create(posClosingsAddress()), HttpMethod.POST,
+					new HttpEntity<>(closing, headers), ParafendriClosingRow.class).getBody();
+		} catch (HttpStatusCodeException e) {
+			throw new ParafendriReadException(page, e.getRawStatusCode(), "parafendri: posting the closing "
+					+ closing.getFenceNo() + " of " + closing.getLocationCode() + " to " + page + " failed: HTTP "
+					+ e.getRawStatusCode() + " " + e.getStatusText() + ": "
+					// BC's French text ("déjà reçue") read as UTF-8 when the answer names no charset
+					+ errorText(e.getResponseBodyAsString(java.nio.charset.StandardCharsets.UTF_8)), e);
+		} catch (ResourceAccessException e) {
+			throw new ParafendriReadException(page, null, "parafendri: posting the closing " + closing.getFenceNo()
+					+ " of " + closing.getLocationCode() + " to " + page + " failed: no answer or timeout ("
+					+ e.getMessage() + "); the next run looks it up before posting again", e).withFailure(ParafendriReadException.ofPost(e));
+		} catch (RestClientException e) {
+			throw new ParafendriReadException(page, null, "parafendri: posting the closing " + closing.getFenceNo()
+					+ " of " + closing.getLocationCode() + " to " + page + " failed: " + e.getMessage(), e);
 		}
 	}
 
@@ -376,7 +541,7 @@ public class ParafendriRestClient {
 		headers.setContentType(MediaType.APPLICATION_JSON);
 		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
 		try {
-			return restTemplate.exchange(URI.create(shipAndInvoiceAddress()), HttpMethod.POST,
+			return template().exchange(URI.create(shipAndInvoiceAddress()), HttpMethod.POST,
 					new HttpEntity<>(shipAndInvoiceRequest(orderNo), headers), ParafendriShipAndInvoiceRow.class)
 					.getBody();
 		} catch (HttpStatusCodeException e) {
@@ -386,7 +551,7 @@ public class ParafendriRestClient {
 		} catch (ResourceAccessException e) {
 			throw new ParafendriReadException(page, null, "parafendri: asking the invoice of sales order " + orderNo
 					+ " from " + page + " failed: no answer or timeout (" + e.getMessage() + "); the next run looks it up"
-					+ " before asking again", e);
+					+ " before asking again", e).withFailure(ParafendriReadException.ofPost(e));
 		} catch (RestClientException e) {
 			throw new ParafendriReadException(page, null, "parafendri: asking the invoice of sales order " + orderNo
 					+ " from " + page + " failed: " + e.getMessage(), e);
@@ -496,7 +661,7 @@ public class ParafendriRestClient {
 	private <T> ParafendriCollection<T> get(String page, URI uri,
 			ParameterizedTypeReference<ParafendriCollection<T>> type) {
 		try {
-			return restTemplate.exchange(uri, HttpMethod.GET, null, type).getBody();
+			return template().exchange(uri, HttpMethod.GET, null, type).getBody();
 		} catch (HttpStatusCodeException e) {
 			throw new ParafendriReadException(page, e.getRawStatusCode(), "parafendri: reading the page " + page
 					+ " failed: HTTP " + e.getRawStatusCode() + " " + e.getStatusText() + " (" + uri + ")", e);

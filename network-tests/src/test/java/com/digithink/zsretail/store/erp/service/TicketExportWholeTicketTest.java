@@ -112,7 +112,7 @@ class TicketExportWholeTicketTest {
 		MockEnvironment env = Installations.type("store");
 		env.setProperty("erp.connector", connector);
 		return new TicketExportService(manager, headers, lines, setup, env, communications,
-				new ErpInvoicePdfFiles(uploads.toString()));
+				new ErpInvoicePdfFiles(uploads.toString()), null);
 	}
 
 	@Test

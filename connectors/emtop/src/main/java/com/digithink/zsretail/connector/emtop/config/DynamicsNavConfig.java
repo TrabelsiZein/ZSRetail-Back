@@ -14,6 +14,7 @@ import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.web.client.RestTemplate;
 
+import com.digithink.zsretail.erp.api.ErpCallRecorder;
 import com.digithink.zsretail.connector.emtop.EmtopConnectorDescriptor;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -45,6 +46,8 @@ public class DynamicsNavConfig {
 		requestFactory.setReadTimeout(properties.getReadTimeoutSeconds() * 1000);
 
 		RestTemplate restTemplate = new RestTemplate(requestFactory);
+		// 3.6.0: each call to NAV recorded in the communications log (inside an operation)
+		restTemplate.getInterceptors().add(new ErpCallRecorder());
 		
 		// Configure ObjectMapper for RestTemplate to handle LocalDate correctly
 		// and exclude null fields

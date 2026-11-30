@@ -16,6 +16,9 @@ public class ErpCommunicationViewDTO {
 	private ErpSyncOperation operation;
 	private ErpCommunicationStatus status;
 	private String url;
+	/** 3.6.0: the HTTP method and status of one call; null on a row that is not one call. */
+	private String httpMethod;
+	private Integer httpStatus;
 	private String errorMessage;
 	private LocalDateTime startedAt;
 	private LocalDateTime completedAt;

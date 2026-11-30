@@ -162,7 +162,7 @@ class SessionExportNavSimulationTest {
 		});
 		ErpSynchronizationManager manager = new ErpSynchronizationManager(nav, tracking);
 		service = new SessionExportService(manager, sessionRepository, setup, salesRepository, returnRepository,
-				paymentRepository, headerRepository, lineRepository);
+				paymentRepository, headerRepository, lineRepository, null, null);
 	}
 
 	/** A completed sale of the session, its payments made, then the rows the till makes after it. */

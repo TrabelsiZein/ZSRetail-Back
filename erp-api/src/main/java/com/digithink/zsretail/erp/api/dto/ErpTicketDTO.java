@@ -7,6 +7,13 @@ import java.util.List;
 
 public class ErpTicketDTO {
 
+	/**
+	 * 3.6.0 (ParaFendri step 3, part 4a): the longest fiscal registration an ERP invoice takes, BC's VAT Registration No.
+	 * (Text[20] in standard Business Central; this BC's $metadata gives no MaxLength: the standard assumed). Checked by
+	 * "invoice now" and by the connector before posting a ticket prepared for an invoice.
+	 */
+	public static final int INVOICE_FISCAL_REGISTRATION_MAX = 20;
+
 	private String externalId;
 	private String ticketNumber;
 	private LocalDateTime saleDate;

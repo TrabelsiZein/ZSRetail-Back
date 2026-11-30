@@ -202,6 +202,20 @@ class ParafendriTicketExportTest {
 	}
 
 	@Test
+	@DisplayName("Step 3 part 4a: prepared for an invoice with a matricule over 20 characters: refused, nothing sent")
+	void fiscalRegistrationTooLong() {
+		ErpTicketDTO ticket = ParafendriTickets.ticket();
+		ticket.setPosInvoice(true);
+		ticket.setFiscalRegistration("123456789012345678901"); // 21
+		ErpOperationResult result = connector.pushTicket(ticket);
+		server.verify(); // no call at all
+		assertFalse(result.isSuccess());
+		assertEquals(com.digithink.zsretail.erp.api.dto.ErpFailure.REFUSED, result.getFailure());
+		assertEquals("parafendri: the ticket PV-GREMDA251031001 was not sent: its fiscal registration"
+				+ " 123456789012345678901 has 21 characters, the ERP takes 20", result.getMessage());
+	}
+
+	@Test
 	@DisplayName("No DEFAULT_LOCATION: a failure, nothing sent")
 	void noLocation() {
 		ParafendriConnector without = connector(() -> null);

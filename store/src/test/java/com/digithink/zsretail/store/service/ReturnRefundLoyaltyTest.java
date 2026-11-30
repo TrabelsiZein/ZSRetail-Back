@@ -696,7 +696,7 @@ class ReturnRefundLoyaltyTest {
 		ReturnLineRepository lineRepository = stub(ReturnLineRepository.class, (m, a) ->
 				"findByReturnHeader".equals(m) ? lines : UNHANDLED);
 		com.digithink.zsretail.store.erp.service.ReturnExportService export =
-				new com.digithink.zsretail.store.erp.service.ReturnExportService(null, null, lineRepository, setup);
+				new com.digithink.zsretail.store.erp.service.ReturnExportService(null, null, lineRepository, setup, null, null);
 		java.lang.reflect.Method toHeader = export.getClass().getDeclaredMethod("toErpReturnDTO", ReturnHeader.class);
 		toHeader.setAccessible(true);
 		java.lang.reflect.Method toLine = export.getClass().getDeclaredMethod("toErpReturnLineDTO", ReturnLine.class);

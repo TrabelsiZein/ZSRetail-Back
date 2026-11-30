@@ -17,9 +17,12 @@ import com.digithink.zsretail.connector.parafendri.ParafendriConnectorDescriptor
 import com.digithink.zsretail.connector.parafendri.client.ParafendriReadException;
 import com.digithink.zsretail.connector.parafendri.client.ParafendriRestClient;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriBarcodeRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriClosing;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriClosingRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriCustomerRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrderRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriShipAndInvoiceRow;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriMapper;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
@@ -30,6 +33,7 @@ import com.digithink.zsretail.erp.api.ErpStoreLocation;
 import com.digithink.zsretail.erp.api.ErpSyncWarningException;
 import com.digithink.zsretail.erp.api.dto.ErpCustomerDTO;
 import com.digithink.zsretail.erp.api.dto.ErpDeletionLogEntryDTO;
+import com.digithink.zsretail.erp.api.dto.ErpFailure;
 import com.digithink.zsretail.erp.api.dto.ErpInvoiceResult;
 import com.digithink.zsretail.erp.api.dto.ErpItemBarcodeDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemCategoryDTO;
@@ -64,7 +68,8 @@ import lombok.extern.log4j.Log4j2;
  * ticket and its lines posted in one call as a sales order ({@link #pushTicket}), looked up first so never twice. Step
  * 7: the invoice of a ticket prepared for one, shipAndInvoice ({@link #requestInvoice}), looked up first too. The
  * locations of the company ({@link #fetchLocations}) and the one customer of the point de vente ({@link
- * #fetchCustomers}), which the till needs as its default customer (PASSENGER_CUSTOMER). Every
+ * #fetchCustomers}), which the till needs as its default customer (PASSENGER_CUSTOMER). 3.6.0: a return and its lines
+ * posted in one call as a sales return order ({@link #pushReturn}), looked up first too. Every
  * other fetch answers an empty list, every other push or update a failure, so the store's file keeps
  * erp.sync.enabled=false until the jobs are written.
  */
@@ -345,6 +350,15 @@ public class ParafendriConnector implements ErpConnector {
 					+ (ticketNo.isEmpty() ? "it has no number" : "DEFAULT_LOCATION is not configured"), ticket, null,
 					address);
 		}
+		// 3.6.0, step 3 part 4a: the fiscal registration the order carries, at most BC's length (else BC refuses the whole
+		// ticket at every run): refused here, nothing sent
+		if (Boolean.TRUE.equals(ticket.getPosInvoice()) && ticket.getFiscalRegistration() != null
+				&& ticket.getFiscalRegistration().trim().length() > ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX) {
+			return ErpOperationResult.failure("parafendri: the ticket " + ticketNo + " was not sent: its fiscal registration "
+					+ ticket.getFiscalRegistration().trim() + " has " + ticket.getFiscalRegistration().trim().length()
+					+ " characters, the ERP takes " + ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX, ticket, null, address)
+					.withFailure(ErpFailure.REFUSED);
+		}
 		ParafendriSalesOrder order = null;
 		List<String> warnings = new ArrayList<>();
 		try {
@@ -384,8 +398,9 @@ public class ParafendriConnector implements ErpConnector {
 					+ " (orderStatus " + created.getOrderStatus() + amounts(created, ticket) + ")");
 			return warned(result, warnings);
 		} catch (ParafendriReadException e) {
-			return warned(ErpOperationResult.failure(e.getMessage(), order != null ? order : ticket, null, address),
-					warnings);
+			// 3.6.0: why (not reached, no answer after the POST, refused), for the "invoice now" click
+			return warned(ErpOperationResult.failure(e.getMessage(), order != null ? order : ticket, null, address)
+					.withFailure(e.getFailure()), warnings);
 		}
 	}
 
@@ -403,9 +418,10 @@ public class ParafendriConnector implements ErpConnector {
 	 * Step 7: the invoice of a ticket already in Business Central (externalReference: its sales order number, the
 	 * ticket's ERP number). Looked up first, shipAndInvoice?$filter=orderNo eq 'X' (its key), so never made twice: a row
 	 * with its invoice number answers, nothing posted. Else one POST { orderNo }: Business Central ships and invoices the
-	 * order and answers the invoice number and the PDF in base64 (decoded here). The page has no field for the fiscal
-	 * registration or the invoice name: they are said in the message of the result and in one warning per export run
-	 * ({@link #NO_FISCAL_FIELDS}). A failed lookup posts nothing. The communications log gets the answer without the PDF.
+	 * order and answers the invoice number and the PDF in base64 (decoded here). 3.6.0, step 3 part 4a: the fiscal
+	 * registration and the name travel on the sales order (vatRegistrationNo, billToName, posted with the ticket); part
+	 * 4b: before the POST the order is read and, without them, changed first ({@link #ensureOrderInvoiceFields}). A
+	 * failed lookup posts nothing. The communications log gets the answer without the PDF.
 	 */
 	@Override
 	public ErpInvoiceResult requestInvoice(String externalReference, String fiscalRegistration,
@@ -425,26 +441,103 @@ public class ParafendriConnector implements ErpConnector {
 						+ " is already invoiced in Business Central as " + known.getInvoiceNo().trim()
 						+ ": not asked again");
 			}
+			InvoiceFields fields = ensureOrderInvoiceFields(orderNo, fiscalRegistration, invoiceCustomerName);
+			if (fields.refusal != null) {
+				return ErpInvoiceResult.of(ErpOperationResult.failure(fields.refusal, request, null, address)
+						.withFailure(ErpFailure.REFUSED));
+			}
 			ParafendriShipAndInvoiceRow made = client.postShipAndInvoice(orderNo);
 			if (made == null || !notBlank(made.getInvoiceNo())) {
 				return ErpInvoiceResult.of(ErpOperationResult.failure("parafendri: Business Central answered the invoice"
 						+ " of sales order " + orderNo + " without an invoice number", request,
 						made == null ? null : withoutPdf(made), address));
 			}
-			ErpInvoiceResult result = invoiced(made, request, address, "parafendri: sales order " + orderNo
-					+ " shipped and invoiced as " + made.getInvoiceNo().trim()
-					+ notSent(fiscalRegistration, invoiceCustomerName));
-			if (notBlank(fiscalRegistration) || notBlank(invoiceCustomerName)) {
-				result.addWarning(NO_FISCAL_FIELDS);
-			}
-			return result;
+			return invoiced(made, request, address, "parafendri: sales order " + orderNo + " shipped and invoiced as "
+					+ made.getInvoiceNo().trim() + (fields.modified
+							? " (its invoice name and matricule set on the order first: " + fields.modifiedTo + ")"
+							: ""));
 		} catch (ParafendriReadException e) {
-			return ErpInvoiceResult.of(ErpOperationResult.failure(e.getMessage(), request, null, address));
+			return ErpInvoiceResult.of(ErpOperationResult.failure(e.getMessage(), request, null, address)
+					.withFailure(e.getFailure()));
 		}
 	}
 
-	/** Step 7: said once per export run when an invoice was asked with a fiscal registration or name not sendable. */
-	public static final String NO_FISCAL_FIELDS = "shipAndInvoice has no fiscal fields — ask the BC contact";
+	/** 3.6.0, step 3 part 4b: what became of the order's invoice fields before shipAndInvoice. */
+	static final class InvoiceFields {
+		/** Why the invoice is refused (no shipAndInvoice); null: go on. */
+		String refusal;
+		/** True when the order was changed here first. */
+		boolean modified;
+		String modifiedTo;
+	}
+
+	/**
+	 * 3.6.0, step 3 part 4b, THE place of the rule on the order's invoice fields (salesOrders is Updatable since
+	 * 2026-11-30): the order read by its number (salesOrders?$filter=number eq 'X'); carrying the fiscal registration
+	 * (vatRegistrationNo) and, when one is asked, the name (billToName), compared trimmed, case ignored: go on. Else they
+	 * are set (PATCH salesOrders(id), If-Match its etag) and the order read again to confirm: kept, go on; not kept,
+	 * refused. Nothing asked: go on, nothing read. The order not found: refused. A refused PATCH throws REFUSED with BC's
+	 * text; no connection, no answer, or 412 (changed meanwhile) throws NOT_REACHABLE (QUEUED: the job does it again,
+	 * the change is safe to repeat).
+	 */
+	InvoiceFields ensureOrderInvoiceFields(String orderNo, String fiscalRegistration, String invoiceCustomerName) {
+		InvoiceFields fields = new InvoiceFields();
+		if (!notBlank(fiscalRegistration) && !notBlank(invoiceCustomerName)) {
+			return fields;
+		}
+		ParafendriSalesOrderRow order = readOrder(orderNo);
+		if (order == null) {
+			// 3.6.0: an order invoiced in Business Central leaves its orders: not found is no proof of "not invoiced"
+			fields.refusal = "parafendri: sales order " + orderNo + " was not found in Business Central (already invoiced"
+					+ " there, or deleted): its invoice cannot be asked or read through the API";
+			return fields;
+		}
+		if (carries(order, fiscalRegistration, invoiceCustomerName)) {
+			return fields;
+		}
+		if (!notBlank(order.getId())) {
+			fields.refusal = "parafendri: not invoiced: sales order " + orderNo + " has no id in Business Central's answer"
+					+ " (its invoice name and matricule cannot be set)";
+			return fields;
+		}
+		String before = invoiceFieldsOf(order);
+		client.patchSalesOrderInvoiceFields(order.getId(), order.getEtag(), trimmedOrNull(invoiceCustomerName),
+				trimmedOrNull(fiscalRegistration));
+		ParafendriSalesOrderRow after = readOrder(orderNo);
+		if (after == null || !carries(after, fiscalRegistration, invoiceCustomerName)) {
+			fields.refusal = "parafendri: not invoiced: Business Central did not keep the invoice name and matricule on"
+					+ " sales order " + orderNo + " (now " + (after == null ? "not found" : invoiceFieldsOf(after)) + ")";
+			return fields;
+		}
+		fields.modified = true;
+		fields.modifiedTo = invoiceFieldsOf(after) + ", before " + before;
+		log.info("ERP connector parafendri: sales order {}: invoice name and matricule set ({})", orderNo,
+				fields.modifiedTo);
+		return fields;
+	}
+
+	private ParafendriSalesOrderRow readOrder(String orderNo) {
+		return client.readSalesOrdersByNumber(orderNo).stream().filter(row -> notBlank(row.getNumber())).findFirst()
+				.orElse(null);
+	}
+
+	private static boolean carries(ParafendriSalesOrderRow order, String fiscalRegistration, String invoiceCustomerName) {
+		return (!notBlank(fiscalRegistration) || same(order.getVatRegistrationNo(), fiscalRegistration))
+				&& (!notBlank(invoiceCustomerName) || same(order.getBillToName(), invoiceCustomerName));
+	}
+
+	private static String invoiceFieldsOf(ParafendriSalesOrderRow order) {
+		return "matricule " + (notBlank(order.getVatRegistrationNo()) ? order.getVatRegistrationNo().trim() : "none")
+				+ ", name " + (notBlank(order.getBillToName()) ? order.getBillToName().trim() : "none");
+	}
+
+	private static String trimmedOrNull(String value) {
+		return notBlank(value) ? value.trim() : null;
+	}
+
+	private static boolean same(String a, String b) {
+		return notBlank(a) && notBlank(b) && a.trim().equalsIgnoreCase(b.trim());
+	}
 
 	/** Step 7: a row with its invoice number as a success, the PDF decoded (none, or not readable: said, no PDF). */
 	private static ErpInvoiceResult invoiced(ParafendriShipAndInvoiceRow row, Object request, String address,
@@ -475,16 +568,6 @@ public class ParafendriConnector implements ErpConnector {
 				? row.getInvoicePdfBase64().trim().length() + " characters, not logged"
 				: null);
 		return logged;
-	}
-
-	/** Step 7: the fiscal registration and invoice name that shipAndInvoice cannot take, for the message. */
-	private static String notSent(String fiscalRegistration, String invoiceCustomerName) {
-		if (!notBlank(fiscalRegistration) && !notBlank(invoiceCustomerName)) {
-			return "";
-		}
-		return "; not sent (shipAndInvoice has no field for them): fiscal registration "
-				+ (notBlank(fiscalRegistration) ? fiscalRegistration.trim() : "-") + ", invoice name "
-				+ (notBlank(invoiceCustomerName) ? invoiceCustomerName.trim() : "-");
 	}
 
 	/** Step 6: said once per export run when Business Central does not let the lookup filter on ticketNo. */
@@ -557,6 +640,131 @@ public class ParafendriConnector implements ErpConnector {
 		return ErpOperationResult.failure(NOT_YET);
 	}
 
+	/**
+	 * 3.6.0: a return and its lines posted in one call as a sales return order (API v1.1, § 4.4), the shape of {@link
+	 * #pushTicket}. Its ticketNo in Business Central is the store's code, "-" and the return number ({@link
+	 * #returnTicketNo}, PV-GREMDA-RET-202611-000001): a store's return numbers are its own, the same RET-yyyyMM-n is
+	 * another point de vente's return too; longer than Business Central's Code (30), nothing is sent. Never twice: looked
+	 * up first by that ticketNo (salesReturnOrders?$filter=ticketNo eq 'X'); found, its first number answers (a row not
+	 * in Double first, never a row of another location) and nothing is posted. Business Central refusing the filter: posted
+	 * anyway, the run warned once ({@link #NO_RETURN_DOUBLE_GUARD}); any other failure of the lookup: not posted. Business
+	 * Central does not refuse a number already received: it creates the return in status Double (never received in
+	 * stock). Answered so, the return is a success with that number (it must never be posted again) and carries a
+	 * warning naming it ({@link #doubleWarning}), written once as a WARNING row of the communications log.
+	 */
+	@Override
+	public ErpOperationResult pushReturn(ErpReturnDTO returnDTO) {
+		String address = client.salesReturnOrdersAddress();
+		String returnNo = returnDTO == null || returnDTO.getReturnNumber() == null ? ""
+				: returnDTO.getReturnNumber().trim();
+		String location = storeLocation.defaultLocationCode();
+		location = location == null ? "" : location.trim();
+		if (returnNo.isEmpty() || location.isEmpty()) {
+			return ErpOperationResult.failure("parafendri: the return was not sent: "
+					+ (returnNo.isEmpty() ? "it has no number" : "DEFAULT_LOCATION is not configured"), returnDTO, null,
+					address);
+		}
+		String ticketNo = returnTicketNo(location, returnNo);
+		if (ticketNo.length() > TICKET_NO_MAX) {
+			return ErpOperationResult.failure("parafendri: the return " + returnNo + " was not sent: its ticketNo "
+					+ ticketNo + " has " + ticketNo.length() + " characters, Business Central takes " + TICKET_NO_MAX,
+					returnDTO, null, address);
+		}
+		ParafendriSalesReturnOrder order = null;
+		List<String> warnings = new ArrayList<>();
+		try {
+			ParafendriSalesOrderRow known = null;
+			try {
+				known = firstReturnOrder(client.readSalesReturnOrdersOfTicket(ticketNo), location);
+			} catch (ParafendriReadException e) {
+				if (!notFilterable(e)) {
+					throw e;
+				}
+				warnings.add(NO_RETURN_DOUBLE_GUARD);
+			}
+			if (known != null) {
+				ErpOperationResult result = ErpOperationResult.success(known.getNumber().trim(), returnDTO, known,
+						address);
+				result.setMessage("parafendri: return " + ticketNo + " is already in Business Central as sales return order "
+						+ known.getNumber().trim() + " (orderStatus " + known.getOrderStatus()
+						+ returnAmounts(known, returnDTO) + "): not posted again");
+				return result;
+			}
+			String customerNo = customerNo(location);
+			if (customerNo == null) {
+				return warned(ErpOperationResult.failure("parafendri: the return " + ticketNo + " was not sent: no"
+						+ " customerNo on the stockPoints rows of location " + location, returnDTO, null, address),
+						warnings);
+			}
+			order = mapper.salesReturnOrder(returnDTO, ticketNo, customerNo, location);
+			ParafendriSalesOrderRow created = client.postSalesReturnOrder(order);
+			if (created == null || !notBlank(created.getNumber())) {
+				return warned(ErpOperationResult.failure("parafendri: Business Central answered the return " + ticketNo
+						+ " without a sales return order number", order, created, address), warnings);
+			}
+			String number = created.getNumber().trim();
+			ErpOperationResult result = ErpOperationResult.success(number, order, created, address);
+			result.setMessage("parafendri: return " + ticketNo + " posted as sales return order " + number
+					+ " (orderStatus " + created.getOrderStatus() + returnAmounts(created, returnDTO) + ")");
+			if (isDouble(created)) {
+				warnings.add(doubleWarning(ticketNo, number));
+			}
+			return warned(result, warnings);
+		} catch (ParafendriReadException e) {
+			return warned(ErpOperationResult.failure(e.getMessage(), order != null ? order : returnDTO, null, address),
+					warnings);
+		}
+	}
+
+	/** 3.6.0: Business Central's status of a return (or ticket) number received a second time. */
+	static final String DOUBLE = "Double";
+
+	/** 3.6.0: the length of ticketNo in Business Central (Code 30, API v1.1 § 4.4). */
+	static final int TICKET_NO_MAX = 30;
+
+	/**
+	 * 3.6.0: the ticketNo of a return in Business Central, the store's code (DEFAULT_LOCATION), "-" and the return
+	 * number: PV-GREMDA-RET-202611-000001. The return keeps its number in the store.
+	 */
+	public static String returnTicketNo(String location, String returnNumber) {
+		return location.trim() + "-" + returnNumber.trim();
+	}
+
+	/** 3.6.0: said once per export run when Business Central does not let the lookup filter on ticketNo. */
+	public static final String NO_RETURN_DOUBLE_GUARD = "no-double guard unavailable for returns: ticketNo is not"
+			+ " filterable on salesReturnOrders in BC — ask the BC contact to make ticketNo a stored, filterable field";
+
+	/** 3.6.0: the warning of a return Business Central created in status Double. */
+	public static String doubleWarning(String returnNo, String number) {
+		return "return " + returnNo + " answered Double by Business Central (sales return order " + number
+				+ ", not received in stock): kept as synchronized with that number, never posted again — check it in BC";
+	}
+
+	private static boolean isDouble(ParafendriSalesOrderRow row) {
+		return row.getOrderStatus() != null && DOUBLE.equalsIgnoreCase(row.getOrderStatus().trim());
+	}
+
+	/**
+	 * 3.6.0: of the rows found for a return number, those of this point de vente (a row of another location is never
+	 * this store's return, also when Business Central left the location out of its filter), the first with a number not
+	 * in Double, else the first numbered.
+	 */
+	static ParafendriSalesOrderRow firstReturnOrder(List<ParafendriSalesOrderRow> rows, String location) {
+		List<ParafendriSalesOrderRow> numbered = rows.stream().filter(row -> notBlank(row.getNumber()))
+				.filter(row -> row.getLocationCode() == null || row.getLocationCode().trim().isEmpty()
+						|| row.getLocationCode().trim().equalsIgnoreCase(location))
+				.collect(Collectors.toList());
+		return numbered.stream().filter(row -> !isDouble(row)).findFirst()
+				.orElse(numbered.isEmpty() ? null : numbered.get(0));
+	}
+
+	/** 3.6.0: Business Central's total TTC of the return next to ours (the amount refunded), as for a ticket. */
+	static String returnAmounts(ParafendriSalesOrderRow row, ErpReturnDTO returnDTO) {
+		return ", BC amountIncludingVAT " + (row.getAmountIncludingVAT() == null ? "-"
+				: row.getAmountIncludingVAT().toPlainString()) + ", our total TTC "
+				+ (returnDTO.getTotalReturnAmount() == null ? "-" : returnDTO.getTotalReturnAmount().toPlainString());
+	}
+
 	@Override
 	public ErpOperationResult pushReturnHeader(ErpReturnDTO returnDTO) {
 		return ErpOperationResult.failure(NOT_YET);
@@ -575,5 +783,103 @@ public class ParafendriConnector implements ErpConnector {
 	@Override
 	public ErpOperationResult pushSession(ErpSessionDTO sessionDTO) {
 		return ErpOperationResult.failure(NOT_YET);
+	}
+
+	/**
+	 * 3.6.0: a cash session and its payments posted in one call (API v1.2 § 5: posClosings with its list payments, all
+	 * or nothing). Never twice: looked up first by the point de vente and the session number (posClosings?$filter=
+	 * locationCode eq 'L' and fenceNo eq 'F'); found, a success and nothing posted. Business Central refusing a second
+	 * closing ("La clôture … a déjà été reçue", HTTP 400, e.g. after a timeout whose closing went in) is a success too:
+	 * the call is all or nothing, so its payments went in with it. The reference kept (the session's erpNo) is the
+	 * session number, as EMTOP's; Business Central's id and justification are in the message. Every payment's customer:
+	 * the point de vente's (customerNo of its stockPoints rows), as the tickets'. A refusal (an unknown payment class,
+	 * an amount of 0...) answers Business Central's own error text, nothing kept.
+	 */
+	@Override
+	public ErpOperationResult pushClosing(ErpSessionDTO sessionDTO) {
+		String address = client.posClosingsAddress();
+		String fenceNo = sessionDTO == null || sessionDTO.getSessionNumber() == null ? ""
+				: sessionDTO.getSessionNumber().trim();
+		String location = storeLocation.defaultLocationCode();
+		location = location == null ? "" : location.trim();
+		if (fenceNo.isEmpty() || location.isEmpty()) {
+			return ErpOperationResult.failure("parafendri: the closing was not sent: "
+					+ (fenceNo.isEmpty() ? "the session has no number" : "DEFAULT_LOCATION is not configured"),
+					sessionDTO, null, address);
+		}
+		ParafendriClosing closing = null;
+		List<String> warnings = new ArrayList<>();
+		try {
+			ParafendriClosingRow known = null;
+			try {
+				known = client.readClosings(location, fenceNo).stream().findFirst().orElse(null);
+			} catch (ParafendriReadException e) {
+				if (!notFilterable(e)) {
+					throw e;
+				}
+				warnings.add(NO_CLOSING_DOUBLE_GUARD);
+			}
+			if (known != null) {
+				ErpOperationResult result = ErpOperationResult.success(fenceNo, sessionDTO, known, address);
+				result.setMessage("parafendri: closing " + fenceNo + " of " + location + " is already in Business"
+						+ " Central (" + closingState(known) + "): not posted again");
+				return result;
+			}
+			String customerNo = customerNo(location);
+			if (customerNo == null) {
+				return warned(ErpOperationResult.failure("parafendri: the closing " + fenceNo + " was not sent: no"
+						+ " customerNo on the stockPoints rows of location " + location, sessionDTO, null, address),
+						warnings);
+			}
+			closing = mapper.closing(sessionDTO, customerNo, location);
+			ParafendriClosingRow created;
+			try {
+				created = client.postClosing(closing);
+			} catch (ParafendriReadException e) {
+				if (!alreadyReceived(e)) {
+					throw e;
+				}
+				ErpOperationResult result = ErpOperationResult.success(fenceNo, closing, errorBody(e), address);
+				result.setMessage("parafendri: closing " + fenceNo + " of " + location + " already received by"
+						+ " Business Central (HTTP 400 \"déjà reçue\"): kept as sent, with its payments");
+				return warned(result, warnings);
+			}
+			ErpOperationResult result = ErpOperationResult.success(fenceNo, closing, created, address);
+			result.setMessage("parafendri: closing " + fenceNo + " of " + location + " posted with "
+					+ closing.getPayments().size() + " payments (" + closingState(created) + ")");
+			return warned(result, warnings);
+		} catch (ParafendriReadException e) {
+			return warned(ErpOperationResult.failure(e.getMessage(), closing != null ? closing : sessionDTO,
+					errorBody(e), address), warnings);
+		}
+	}
+
+	/** 3.6.0: said once per export run when Business Central does not let the lookup filter on the closing. */
+	public static final String NO_CLOSING_DOUBLE_GUARD = "no-double guard unavailable for closings: locationCode or"
+			+ " fenceNo is not filterable on posClosings in BC — the closing is posted, BC refuses a second one";
+
+	/** 3.6.0: Business Central's answer to a closing already received (API v1.2 § 5.5): HTTP 400 "… a déjà été reçue". */
+	static boolean alreadyReceived(ParafendriReadException e) {
+		if (!Integer.valueOf(400).equals(e.getStatus())) {
+			return false;
+		}
+		String body = String.valueOf(errorBody(e));
+		String text = String.valueOf(e.getMessage()) + " " + body;
+		return text.contains("déjà été reçue") || text.contains("deja ete recue");
+	}
+
+	/** Business Central's error body of a refused call (UTF-8 when it names no charset), for the log; null without one. */
+	private static String errorBody(ParafendriReadException e) {
+		return e.getCause() instanceof HttpStatusCodeException
+				? ((HttpStatusCodeException) e.getCause()).getResponseBodyAsString(java.nio.charset.StandardCharsets.UTF_8)
+				: null;
+	}
+
+	/** 3.6.0: what Business Central says of a closing: its id, justification, receipts. */
+	private static String closingState(ParafendriClosingRow row) {
+		return "id " + row.getId() + ", justification " + row.getJustification() + ", receipts "
+				+ (row.getReceiptsAmount() == null ? "-" : row.getReceiptsAmount().toPlainString()) + " in "
+				+ (row.getReceiptCount() == null ? "-" : row.getReceiptCount()) + " payments, net to justify "
+				+ (row.getNetClosingAmount() == null ? "-" : row.getNetClosingAmount().toPlainString());
 	}
 }

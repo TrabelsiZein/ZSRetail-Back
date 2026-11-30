@@ -1,0 +1,19 @@
+{
+  "@odata.context": "http://bc.test:7048/BC280/api/sat/zsretail/v1.0/$metadata#companies(6b29fc40-ca47-1067-b31d-00dd010662da)/salesReturnOrders/$entity",
+  "@odata.etag": "W/\"JzE5OzUwMjsn\"",
+  "id": "c0ffee00-0002-f111-9a06-00155d66bd01",
+  "number": "CRV-000001",
+  "ticketNo": "PV-GREMDA-RET-202611-000001",
+  "originalTicketNo": "PV-GREMDA251031001",
+  "customerNo": "C-GREMDA",
+  "locationCode": "PV-GREMDA",
+  "orderDate": "2026-11-02",
+  "postingDate": "2026-11-02",
+  "ticketAmount": 73.3125,
+  "amountIncludingVAT": 73.31,
+  "discountPercent": 4.16667,
+  "invoiceDiscountAmount": 3.188,
+  "invoiceDiscountPercent": 4.16667,
+  "fenceNo": "SES-0051",
+  "orderStatus": "Entered"
+}

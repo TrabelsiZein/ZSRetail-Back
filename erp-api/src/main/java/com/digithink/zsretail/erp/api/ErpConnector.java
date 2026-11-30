@@ -222,6 +222,25 @@ public interface ErpConnector {
 	}
 
 	/**
+	 * 3.6.0 (ParaFendri returns): a return with all its lines in one call, all or nothing; success carries the ERP's
+	 * document number (the external reference). Part of ErpAbility.WHOLE_TICKET_EXPORT (a connector posting tickets
+	 * whole posts returns whole too); every other one throws {@link ErpNotSupportedException} (EMTOP sends the header,
+	 * the lines one by one, then the status).
+	 */
+	default ErpOperationResult pushReturn(ErpReturnDTO returnDTO) {
+		throw new ErpNotSupportedException("The ERP connector in effect does not post a return whole.");
+	}
+
+	/**
+	 * 3.6.0 (ParaFendri's posClosings): a session and its payments (ErpSessionDTO.payments) in one call, all or
+	 * nothing; success carries the external reference. Part of ErpAbility.WHOLE_TICKET_EXPORT; every other connector
+	 * throws {@link ErpNotSupportedException} (EMTOP sends the session, then the payment headers and lines).
+	 */
+	default ErpOperationResult pushClosing(ErpSessionDTO sessionDTO) {
+		throw new ErpNotSupportedException("The ERP connector in effect does not post a session whole.");
+	}
+
+	/**
 	 * Update return header status in ERP (e.g. POS_Order = true after all lines are synched).
 	 */
 	ErpOperationResult updateReturnStatus(String externalReference, boolean posOrder);

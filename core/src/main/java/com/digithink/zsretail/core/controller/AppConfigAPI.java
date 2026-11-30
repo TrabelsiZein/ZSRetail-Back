@@ -195,7 +195,9 @@ public class AppConfigAPI {
 				applicationModeService.isStoreOrdersEnabled(), // 3.3.0: storeorders.enabled
 				applicationModeService.isEventLogEnabled(), // 3.4.0: eventlog.enabled
 				eventLogTillCodes(), // 3.4.0, event log step 4
-				applicationModeService.isConventionEnabled() // 3.6.0: convention.enabled
+				applicationModeService.isConventionEnabled(), // 3.6.0: convention.enabled
+				// 3.6.0, ParaFendri step 3: a store whose connector invoices at once (invoice-now, erp-invoice-pdf)
+				!applicationModeService.isHeadOffice() && applicationModeService.isWholeTicketExport()
 		));
 	}
 

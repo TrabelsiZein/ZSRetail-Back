@@ -25,4 +25,10 @@ public class ParafendriSalesOrderRow {
 	private String locationCode;
 	private String orderStatus;
 	private BigDecimal amountIncludingVAT;
+	/** 3.6.0: the invoice's name and fiscal registration the order was posted with (blank: none). */
+	private String billToName;
+	private String vatRegistrationNo;
+	/** 3.6.0, step 3 part 4b: the row's version, sent as If-Match when the order is modified. */
+	@com.fasterxml.jackson.annotation.JsonProperty("@odata.etag")
+	private String etag;
 }

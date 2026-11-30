@@ -2,7 +2,8 @@
 -- Version 3.6.0 (in progress) — conventions (docs/roadmap/conventions.md): the tables convention and convention_card
 -- (step 1, part B2); the column promotion.convention_id (step 2, part B1: "Réservée à"); the ticket's card and the
 -- lines' convention on sales_header / sales_line (step 2, part B3: the sale check); what a ticket with a card counts
--- and the indexes of the counts (step 3, part 2, L1: the limits)
+-- and the indexes of the counts (step 3, part 2, L1: the limits); the ERP communications log's http_method,
+-- http_status and wider url (one row per HTTP call, ParaFendri step 4)
 -- ============================================================
 -- Deployment order (a database at 3.5.0; CHANGELOG.md, 3.6.0, "Before deployment"):
 --   1) Bring the database to 3.5.0 first (db/3.5.0/update.sql). This script stops, without changing anything, while
@@ -134,6 +135,18 @@ IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL
 	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_sales_header_convention_card' AND object_id = OBJECT_ID(N'sales_header'))
 	EXEC(N'CREATE INDEX ix_sales_header_convention_card ON sales_header (convention_card_id, completed_date)
 		INCLUDE (status, convention_use) WHERE convention_card_id IS NOT NULL');
+GO
+
+-- The ERP communications log, one row per HTTP call (docs/modules/erp-sync.md, "The communications log"): the call's
+-- method and HTTP status (null on the rows of before, and on a row that is not one call); the url widened from 512 to
+-- 2048 (a read of 20 items' barcodes is longer). Every database (core: both applications). In Hibernate's form
+-- (ErpCommunication): a start before this script adds the two columns, and this script then only widens the url.
+IF OBJECT_ID(N'erp_communication', N'U') IS NOT NULL AND COL_LENGTH(N'erp_communication', N'http_method') IS NULL
+	alter table erp_communication add http_method varchar(16);
+IF OBJECT_ID(N'erp_communication', N'U') IS NOT NULL AND COL_LENGTH(N'erp_communication', N'http_status') IS NULL
+	alter table erp_communication add http_status int;
+IF OBJECT_ID(N'erp_communication', N'U') IS NOT NULL AND COL_LENGTH(N'erp_communication', N'url') < 2048
+	alter table erp_communication alter column url varchar(2048);
 GO
 
 UPDATE APP_VERSION SET version = '3.6.0';

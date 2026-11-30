@@ -1,0 +1,19 @@
+{
+  "locationCode": "PV-GREMDA",
+  "fenceNo": "SES-0051",
+  "postingDate": "2026-11-30",
+  "closingAmount": 140.5,
+  "ticketCount": 2,
+  "returnCount": 1,
+  "cashedReturnCount": 1,
+  "cashedReturnAmount": 20.0,
+  "cashierName": "Caissier 1",
+  "cashierClosingAmount": 120.5,
+  "responsibleName": "Responsable 1",
+  "responsibleClosingAmount": 120.5,
+  "payments": [
+    { "paymentClass": "CLT-ESP", "customerNo": "C-GREMDA", "amount": 90.0, "ticketNo": "PV-GREMDA251130001" },
+    { "paymentClass": "CLT-CHQ", "customerNo": "C-GREMDA", "amount": 50.5, "titleNo": "CHQ123456",
+      "dueDate": "2026-12-15", "drawerName": "Nom du tireur", "ticketNo": "PV-GREMDA251130002" }
+  ]
+}

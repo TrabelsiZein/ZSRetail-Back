@@ -95,7 +95,7 @@ class SessionExportMethodWithoutTypeTest {
 		});
 		SessionExportService service = new SessionExportService(mock(ErpSynchronizationManager.class), sessions, setup,
 				mock(SalesHeaderRepository.class), mock(ReturnHeaderRepository.class), mock(PaymentRepository.class),
-				headerRepository, lineRepository);
+				headerRepository, lineRepository, null, null);
 
 		PaymentMethod admins = method("TR-SERVIMAX", null);
 		PaymentMethod cash = method("CLIENT_ESPECES", PaymentMethodType.CLIENT_ESPECES);

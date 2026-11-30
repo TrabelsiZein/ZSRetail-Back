@@ -1,14 +1,21 @@
 package com.digithink.zsretail.store.erp.service;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
+import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
+import com.digithink.zsretail.core.erp.service.ErpCommunicationService;
 import com.digithink.zsretail.core.erp.service.ErpExportJob;
 import com.digithink.zsretail.core.erp.service.ErpSynchronizationManager;
 import com.digithink.zsretail.core.model.ReturnHeader;
@@ -18,6 +25,8 @@ import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
 import com.digithink.zsretail.core.repository.ReturnHeaderRepository;
 import com.digithink.zsretail.core.repository.ReturnLineRepository;
 import com.digithink.zsretail.core.service.GeneralSetupService;
+import com.digithink.zsretail.erp.api.ErpAbilities;
+import com.digithink.zsretail.erp.api.ErpAbility;
 import com.digithink.zsretail.erp.api.dto.ErpOperationResult;
 import com.digithink.zsretail.erp.api.dto.ErpReturnDTO;
 import com.digithink.zsretail.erp.api.dto.ErpReturnLineDTO;
@@ -34,6 +43,10 @@ public class ReturnExportService implements ErpExportJob {
 	private final ReturnHeaderRepository returnHeaderRepository;
 	private final ReturnLineRepository returnLineRepository;
 	private final GeneralSetupService generalSetupService;
+	/** 3.6.0: the connector in effect's abilities are read from it (ErpAbilities). */
+	private final Environment environment;
+	/** 3.6.0: the warnings of a run (a connector posting returns whole), once each. */
+	private final ErpCommunicationService communicationService;
 
 	@Override
 	public ErpSyncJobType jobType() {
@@ -68,17 +81,54 @@ public class ReturnExportService implements ErpExportJob {
 		int successCount = 0;
 		int errorCount = 0;
 
-		for (ReturnHeader returnHeader : returnsToSync) {
-			try {
-				exportReturn(returnHeader);
-				successCount++;
-			} catch (Exception ex) {
-				LOGGER.error("Failed to export return {}: {}", returnHeader.getReturnNumber(), ex.getMessage(), ex);
-				errorCount++;
+		// 3.6.0: the connector's warnings of this run, each written once at its end
+		runWarnings.set(new LinkedHashSet<>());
+		try {
+			for (ReturnHeader returnHeader : returnsToSync) {
+				try {
+					exportReturn(returnHeader);
+					successCount++;
+				} catch (Exception ex) {
+					LOGGER.error("Failed to export return {}: {}", returnHeader.getReturnNumber(), ex.getMessage(), ex);
+					errorCount++;
+				}
 			}
+		} finally {
+			Set<String> warnings = runWarnings.get();
+			runWarnings.remove();
+			writeWarnings(warnings);
 		}
 
 		LOGGER.info("Return export completed. Success: {}, Errors: {}", successCount, errorCount);
+	}
+
+	/** 3.6.0: the connector's warnings of the current export run (exportReturns); none outside a run. */
+	private final ThreadLocal<Set<String>> runWarnings = new ThreadLocal<>();
+
+	/** 3.6.0: a result's warnings kept for the end of the run, or written now when the return is exported alone. */
+	private void keepWarnings(ErpOperationResult result) {
+		if (result.getWarnings().isEmpty()) {
+			return;
+		}
+		Set<String> run = runWarnings.get();
+		Set<String> these = run != null ? run : new LinkedHashSet<>();
+		these.addAll(result.getWarnings());
+		if (run == null) {
+			writeWarnings(these);
+		}
+	}
+
+	/** 3.6.0: each warning once, a WARN line and a WARNING row of the communications log (operation EXPORT_RETURN). */
+	private void writeWarnings(Set<String> warnings) {
+		if (warnings == null) {
+			return;
+		}
+		warnings.forEach(warning -> {
+			LOGGER.warn("Return export: {}", warning);
+			LocalDateTime now = LocalDateTime.now();
+			communicationService.logOperation(ErpSyncOperation.EXPORT_RETURN, null, null,
+					ErpCommunicationStatus.WARNING, null, warning, now, now);
+		});
 	}
 
 	/**
@@ -87,6 +137,12 @@ public class ReturnExportService implements ErpExportJob {
 	@Transactional
 	public void exportReturn(ReturnHeader returnHeader) {
 		LOGGER.info("Exporting return: {}", returnHeader.getReturnNumber());
+
+		// 3.6.0: a connector that posts a ticket whole (ErpAbility.WHOLE_TICKET_EXPORT) posts a return whole too
+		if (ErpAbilities.has(environment, ErpAbility.WHOLE_TICKET_EXPORT)) {
+			exportWholeReturn(returnHeader);
+			return;
+		}
 
 		// If not synched at all, create header first
 		if (returnHeader.getSynchronizationStatus() == SynchronizationStatus.NOT_SYNCHED) {
@@ -131,6 +187,46 @@ public class ReturnExportService implements ErpExportJob {
 			returnHeaderRepository.save(returnHeader);
 			LOGGER.info("Return {} partially synchronized", returnHeader.getReturnNumber());
 		}
+	}
+
+	/**
+	 * 3.6.0 (ErpAbility.WHOLE_TICKET_EXPORT): the return with all its lines in one call (pushReturn), all or nothing, as
+	 * TicketExportService's whole ticket. A success gives the ERP's document number: the return and every line are
+	 * synchronized at once (also when the ERP answered it Double: the connector's warning says so, written once). A
+	 * failure leaves the return as it was, retried at the next run, counted as an error. A return with its ERP number is
+	 * never posted again. The connector looks a return up before posting it.
+	 */
+	private void exportWholeReturn(ReturnHeader returnHeader) {
+		if (notBlank(returnHeader.getErpNo())) {
+			returnHeader.setSynchronizationStatus(SynchronizationStatus.TOTALLY_SYNCHED);
+			returnHeaderRepository.save(returnHeader);
+			LOGGER.info("Return {} already in the ERP as {}: synchronized", returnHeader.getReturnNumber(),
+					returnHeader.getErpNo());
+			return;
+		}
+		ErpOperationResult result = synchronizationManager.pushReturn(toErpReturnDTO(returnHeader));
+		keepWarnings(result);
+		if (!result.isSuccess() || !notBlank(result.getExternalReference())) {
+			String errorMsg = result.getMessage() != null ? result.getMessage()
+					: "Failed to get document number from ERP response";
+			LOGGER.error("Failed to export return {}: {}", returnHeader.getReturnNumber(), errorMsg);
+			throw new RuntimeException(errorMsg);
+		}
+		for (ReturnLine line : returnLineRepository.findByReturnHeader(returnHeader)) {
+			if (!Boolean.TRUE.equals(line.getSynched())) {
+				line.setSynched(true);
+				returnLineRepository.save(line);
+			}
+		}
+		returnHeader.setErpNo(result.getExternalReference().trim());
+		returnHeader.setSynchronizationStatus(SynchronizationStatus.TOTALLY_SYNCHED);
+		returnHeaderRepository.save(returnHeader);
+		LOGGER.info("Return {} exported whole to ERP with document number: {}", returnHeader.getReturnNumber(),
+				returnHeader.getErpNo());
+	}
+
+	private static boolean notBlank(String value) {
+		return value != null && !value.trim().isEmpty();
 	}
 
 	/**
@@ -223,6 +319,9 @@ public class ReturnExportService implements ErpExportJob {
 		if (returnHeader.getOriginalSalesHeader() != null
 				&& returnHeader.getOriginalSalesHeader().getCustomer() != null) {
 			dto.setCustomerExternalId(returnHeader.getOriginalSalesHeader().getCustomer().getCustomerCode());
+		}
+		// 3.6.0: the original sale's number whatever its customer (ParaFendri's originalTicketNo; EMTOP does not send it)
+		if (returnHeader.getOriginalSalesHeader() != null) {
 			dto.setOriginalSalesNumber(returnHeader.getOriginalSalesHeader().getSalesNumber());
 		}
 
@@ -274,9 +373,13 @@ public class ReturnExportService implements ErpExportJob {
 		dto.setLineTotal(BigDecimal.valueOf(line.getLineTotal()));
 		dto.setLineTotalIncludingVat(BigDecimal.valueOf(line.getLineTotalIncludingVat()));
 
-		// Set discount percentage from original sales line if available
-		if (line.getOriginalSalesLine() != null && line.getOriginalSalesLine().getDiscountPercentage() != null) {
-			dto.setDiscountPercentage(BigDecimal.valueOf(line.getOriginalSalesLine().getDiscountPercentage()));
+		// The original sales line's discount %, as its ticket sent it: stored, else derived from its line total vs its
+		// price × quantity (3.6.0: before, a line with no stored % was returned with none)
+		dto.setDiscountPercentage(TicketExportService.lineDiscountPercent(line.getOriginalSalesLine()));
+
+		// 3.6.0 (a return posted whole): the original sales line's promotion code, as a ticket's line sends it
+		if (line.getOriginalSalesLine() != null && line.getOriginalSalesLine().getPromotion() != null) {
+			dto.setPromotionCode(line.getOriginalSalesLine().getPromotion().getCode());
 		}
 
 		// Set original sales line number if available

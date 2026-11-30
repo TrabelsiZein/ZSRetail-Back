@@ -180,14 +180,36 @@ class ParafendriRestClientTest {
 	}
 
 	@Test
-	@DisplayName("GET only, but a POST to salesOrders (step 6) or shipAndInvoice (step 7): anything else refused before it leaves")
+	@DisplayName("GET only, but a POST to salesOrders (step 6), shipAndInvoice (step 7) or salesReturnOrders (3.6.0):"
+			+ " anything else refused before it leaves")
 	void getOnly() {
 		RestTemplate guarded = ParafendriConfig.restTemplate(properties);
 		IllegalStateException refused = assertThrows(IllegalStateException.class,
 				() -> guarded.postForObject(COMPANIES, "{}", String.class));
 		assertEquals("The parafendri connector only reads from the ERP (GET), apart from posting the tickets to"
-				+ " salesOrders and their invoices to shipAndInvoice: POST " + COMPANIES + " refused, nothing was sent.",
-				refused.getMessage());
+				+ " salesOrders, their invoices to shipAndInvoice, the returns to salesReturnOrders and the closings to"
+				+ " posClosings, and the invoice fields of one sales order (PATCH salesOrders(id)): POST " + COMPANIES
+				+ " refused, nothing was sent.", refused.getMessage());
+		// 3.6.0, step 3 part 4b: a PATCH only on one sales order by its GUID, no query
+		String salesOrdersPage = COMPANIES + "(" + COMPANY_ID + ")/salesOrders";
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(salesOrdersPage, "{}", String.class),
+				"a PATCH of the page");
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(salesOrdersPage + "(CV-000001)", "{}",
+				String.class), "not a GUID");
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(salesOrdersPage
+				+ "(c0ffee00-0001-f111-9a06-00155d66bd01)?$expand=salesOrderLines", "{}", String.class), "a query");
+		assertThrows(IllegalStateException.class, () -> guarded.postForObject(salesOrdersPage
+				+ "(c0ffee00-0001-f111-9a06-00155d66bd01)", "{}", String.class), "a POST to one order");
+		String posClosings = COMPANIES + "(" + COMPANY_ID + ")/posClosings";
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(posClosings, "{}", String.class),
+				"a PATCH, even to posClosings");
+		assertThrows(IllegalStateException.class,
+				() -> guarded.postForObject(posClosings + "?$expand=payments", "{}", String.class), "a query");
+		String salesReturnOrders = COMPANIES + "(" + COMPANY_ID + ")/salesReturnOrders";
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(salesReturnOrders, "{}", String.class),
+				"a PATCH, even to salesReturnOrders");
+		assertThrows(IllegalStateException.class,
+				() -> guarded.postForObject(salesReturnOrders + "?$filter=x", "{}", String.class), "a query");
 		String shipAndInvoice = COMPANIES + "(" + COMPANY_ID + ")/shipAndInvoice";
 		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(shipAndInvoice, "{}", String.class),
 				"a PATCH, even to shipAndInvoice");
@@ -199,14 +221,25 @@ class ParafendriRestClientTest {
 				() -> guarded.postForObject(salesOrders + "?$expand=salesOrderLines", "{}", String.class), "a query");
 		assertThrows(IllegalStateException.class,
 				() -> guarded.postForObject(COMPANIES + "(" + COMPANY_ID + ")/salesOrdersX", "{}", String.class));
-		// The two writes: a POST to .../salesOrders and to .../shipAndInvoice pass (answered by the mock server)
+		// The four writes: a POST to .../salesOrders, .../shipAndInvoice, .../salesReturnOrders and .../posClosings pass (answered by
+		// the mock server)
 		MockRestServiceServer posts = MockRestServiceServer.bindTo(guarded).build();
 		posts.expect(requestTo(salesOrders)).andExpect(method(HttpMethod.POST))
 				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 		posts.expect(requestTo(shipAndInvoice)).andExpect(method(HttpMethod.POST))
 				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+		posts.expect(requestTo(salesReturnOrders)).andExpect(method(HttpMethod.POST))
+				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+		posts.expect(requestTo(posClosings)).andExpect(method(HttpMethod.POST))
+				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+		String oneOrder = salesOrders + "(c0ffee00-0001-f111-9a06-00155d66bd01)";
+		posts.expect(requestTo(oneOrder)).andExpect(method(HttpMethod.PATCH))
+				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 		guarded.postForObject(salesOrders, "{}", String.class);
 		guarded.postForObject(shipAndInvoice, "{}", String.class);
+		guarded.postForObject(salesReturnOrders, "{}", String.class);
+		guarded.postForObject(posClosings, "{}", String.class);
+		guarded.patchForObject(oneOrder, "{}", String.class);
 		posts.verify();
 	}
 
