@@ -901,7 +901,9 @@ dependency on another connector:
     its own transaction first** (whatever happens next, the job asks the invoice later); then the whole-ticket work
     with `ErpQuickCalls` (the connector's short timeouts). A ticket not completed or with a local invoice: 400 `INVALID`.
   - **The outcomes** (`WholeTicketOutcome`, the whole-ticket branch refactored to return one; HTTP 200 with
-    `{outcome, ticketNumber, erpNo, invoiceNumber, message}`): `INVOICED` (posted if needed, invoiced, the PDF written),
+    `{outcome, ticketNumber, erpNo, invoiceNumber, message}`, and with an invoice number `pdfAvailable`: its PDF is
+    here, so the screen opens it; false, as on the test BC whose `invoicePdfBase64` is empty, the screen shows the
+    invoice made without asking the PDF): `INVOICED` (posted if needed, invoiced, the PDF written),
     `QUEUED` (the ERP not reached: nothing sent, `ErpFailure.NOT_REACHABLE`), **`UNCERTAIN`** (sent, no answer in time:
     it may be in BC, `ErpFailure.NO_ANSWER`; **one WARN "Ticket X: UNCERTAIN ..."** naming the ticket, on the click and
     on the job), `REFUSED` (BC's own text); 409 `BUSY` while the ticket is being sent, 404 not found. The job keeps its
@@ -925,6 +927,10 @@ dependency on another connector:
     answers the invoice made, never a second one), written, answered. The ERP not reachable or silent: **503
     `ERP_NOT_REACHABLE`** "Invoice X exists but its PDF is not available now ... try again later"; the ERP refusing, no
     PDF, or **another invoice number** than the ticket's: 502 (nothing written). JSON `{code, message}` on an error.
+    The tickets page shows one plain, translated message (the global error popup skipped): 503 "the ERP does not
+    answer", `NO_ERP_INVOICE` "no invoice in the ERP", any other "invoice X: the PDF is not available in the ERP for
+    now"; the technical text stays in the log and the trace. ParaFendri: an order invoiced in BC leaves its orders, so
+    "sales order X was not found" says "(already invoiced there, or deleted)", no longer "not invoiced".
     The ticket is never changed; no lock (the file is written through a `.part` file). A read: not classed in
     `PosMachineSellingGuard` (it classes the writes only; its test refuses a read in its lists).
   - **Order already in BC**: since part 4b invoice now prepares the ticket (a new matricule or name replaces the saved

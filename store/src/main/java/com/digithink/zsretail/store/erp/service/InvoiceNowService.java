@@ -17,7 +17,8 @@ import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
  * checked here (this call only); a connector posting tickets whole and making their invoices
  * (ErpAbility.WHOLE_TICKET_EXPORT) else 409, nothing changed (EMTOP, no ERP); the fiscal registration required and the
  * name at most 50 characters, as prepare-invoice; then TicketExportService.invoiceNow. The answer: the HTTP status and
- * the body {outcome, ticketNumber, erpNo, invoiceNumber, message}.
+ * the body {outcome, ticketNumber, erpNo, invoiceNumber, message}; with an invoice number, pdfAvailable: its PDF is here
+ * (ErpInvoicePdfFiles), so the screen opens it, else shows the invoice made without asking the PDF.
  */
 @Service
 public class InvoiceNowService {
@@ -30,12 +31,15 @@ public class InvoiceNowService {
 	private final TicketExportService tickets;
 	private final CurrentUserProvider currentUserProvider;
 	private final Environment environment;
+	/** 3.6.0: the ERP invoices' PDFs (pdfAvailable); null: never said. */
+	private final ErpInvoicePdfFiles pdfFiles;
 
 	public InvoiceNowService(TicketExportService tickets, CurrentUserProvider currentUserProvider,
-			Environment environment) {
+			Environment environment, ErpInvoicePdfFiles pdfFiles) {
 		this.tickets = tickets;
 		this.currentUserProvider = currentUserProvider;
 		this.environment = environment;
+		this.pdfFiles = pdfFiles;
 	}
 
 	/** The call's answer: its HTTP status and body. */
@@ -84,6 +88,9 @@ public class InvoiceNowService {
 		body.put("erpNo", outcome.getErpNo());
 		body.put("invoiceNumber", outcome.getInvoiceNumber());
 		body.put("message", outcome.getMessage());
+		if (outcome.getInvoiceNumber() != null && pdfFiles != null) {
+			body.put("pdfAvailable", pdfFiles.has(outcome.getInvoiceNumber()));
+		}
 		return new Answer(statusOf(outcome.getKind()), body);
 	}
 

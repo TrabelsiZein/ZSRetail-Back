@@ -35,6 +35,16 @@ public class ErpInvoicePdfFiles {
 		return Paths.get(uploadDir, FOLDER, name + ".pdf");
 	}
 
+	/** 3.6.0: the PDF of this invoice is here (a file, not empty); false for a number that cannot name a file. */
+	public boolean has(String invoiceNo) {
+		try {
+			Path path = pathOf(invoiceNo);
+			return Files.isRegularFile(path) && Files.size(path) > 0;
+		} catch (IOException | IllegalArgumentException e) {
+			return false;
+		}
+	}
+
 	/** Writes the PDF (an earlier file of the same number replaced), through a file beside it; its place. */
 	public Path write(String invoiceNo, byte[] pdf) throws IOException {
 		Path target = pathOf(invoiceNo);

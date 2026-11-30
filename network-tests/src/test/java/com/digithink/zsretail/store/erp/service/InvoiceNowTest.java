@@ -131,7 +131,7 @@ class InvoiceNowTest {
 		TicketExportService tickets = "parafendri".equals(connector) ? exports
 				: new TicketExportService(manager, headers, lines, mock(GeneralSetupService.class), env(connector),
 						mock(ErpCommunicationService.class), new ErpInvoicePdfFiles(uploads.toString()), null);
-		return new InvoiceNowService(tickets, users, env(connector));
+		return new InvoiceNowService(tickets, users, env(connector), new ErpInvoicePdfFiles(uploads.toString()));
 	}
 
 	private static ErpInvoiceResult invoice(String number) {
@@ -163,6 +163,21 @@ class InvoiceNowTest {
 		assertEquals("FV-000001", ticket.getInvoiceNumber());
 		assertEquals(SynchronizationStatus.TOTALLY_SYNCHED, ticket.getSynchronizationStatus());
 		assertTrue(uploads.resolve("erp-invoices").resolve("FV-000001.pdf").toFile().exists());
+		assertEquals(Boolean.TRUE, answer.getBody().get("pdfAvailable"), "the PDF here: the screen opens it");
+	}
+
+	@Test
+	@DisplayName("3.6.0: invoiced without a PDF (the test BC's empty invoicePdfBase64): pdfAvailable false, no file")
+	void invoicedWithoutPdf() {
+		when(manager.pushTicket(any())).thenReturn(ErpOperationResult.success("CV-000001"));
+		when(manager.requestInvoice(anyString(), any(), any()))
+				.thenReturn(ErpInvoiceResult.invoiced("FV-000002", new byte[0], null, null, null));
+		InvoiceNowService.Answer answer = service("parafendri").invoiceNow(7L, "1234567A/M/000", null);
+
+		assertEquals("INVOICED", answer.getBody().get("outcome"));
+		assertEquals("FV-000002", answer.getBody().get("invoiceNumber"));
+		assertEquals(Boolean.FALSE, answer.getBody().get("pdfAvailable"), "no PDF: the screen does not ask it");
+		assertFalse(uploads.resolve("erp-invoices").resolve("FV-000002.pdf").toFile().exists());
 	}
 
 	@Test
@@ -282,13 +297,14 @@ class InvoiceNowTest {
 				mock(ErpCommunicationService.class), new ErpInvoicePdfFiles(notADirectory.toString()), null);
 		when(manager.pushTicket(any())).thenReturn(ErpOperationResult.success("CV-000001"));
 		when(manager.requestInvoice(anyString(), any(), any())).thenReturn(invoice("FV-000001"));
-		InvoiceNowService.Answer answer = new InvoiceNowService(broken, users, env("parafendri")).invoiceNow(7L,
-				"1234567A/M/000", null);
+		InvoiceNowService.Answer answer = new InvoiceNowService(broken, users, env("parafendri"),
+				new ErpInvoicePdfFiles(notADirectory.toString())).invoiceNow(7L, "1234567A/M/000", null);
 
 		assertEquals("INVOICED", answer.getBody().get("outcome"));
 		assertEquals("FV-000001", answer.getBody().get("invoiceNumber"));
 		assertTrue(String.valueOf(answer.getBody().get("message")).contains("fetched again from the ERP when it is opened"));
 		assertEquals("FV-000001", ticket.getInvoiceNumber(), "the number kept");
+		assertEquals(Boolean.FALSE, answer.getBody().get("pdfAvailable"), "not written here: not opened at once");
 		assertEquals(SynchronizationStatus.TOTALLY_SYNCHED, ticket.getSynchronizationStatus());
 	}
 
@@ -305,6 +321,7 @@ class InvoiceNowTest {
 		assertEquals("ALREADY_INVOICED", answer.getBody().get("outcome"));
 		assertEquals("FV-000001", answer.getBody().get("invoiceNumber"));
 		assertEquals("KEPT/M/000", ticket.getFiscalRegistration(), "unchanged");
+		assertEquals(Boolean.FALSE, answer.getBody().get("pdfAvailable"), "no file of FV-000001 here");
 		verifyNoInteractions(manager);
 		verify(headers, never()).save(any());
 	}

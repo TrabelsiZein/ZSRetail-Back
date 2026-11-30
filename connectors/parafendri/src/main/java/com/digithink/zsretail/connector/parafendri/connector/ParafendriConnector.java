@@ -487,7 +487,9 @@ public class ParafendriConnector implements ErpConnector {
 		}
 		ParafendriSalesOrderRow order = readOrder(orderNo);
 		if (order == null) {
-			fields.refusal = "parafendri: not invoiced: sales order " + orderNo + " was not found in Business Central";
+			// 3.6.0: an order invoiced in Business Central leaves its orders: not found is no proof of "not invoiced"
+			fields.refusal = "parafendri: sales order " + orderNo + " was not found in Business Central (already invoiced"
+					+ " there, or deleted): its invoice cannot be asked or read through the API";
 			return fields;
 		}
 		if (carries(order, fiscalRegistration, invoiceCustomerName)) {

@@ -238,6 +238,9 @@ step 1's parts).
   before). Part 4a's 409 `ALREADY_IN_ERP` and its local check removed. The write guard allows that one PATCH.
 
 ### Enhancements
+- Invoice now: the answer gains `pdfAvailable` (with an invoice number: its PDF is here, `ErpInvoicePdfFiles.has`), so
+  the screen opens the PDF only when there is one. ParaFendri: "sales order X was not found in Business Central" now
+  says "(already invoiced there, or deleted)" instead of "not invoiced" (an invoiced order leaves BC's orders).
 - ERP communications log, every connector: **one row per HTTP call** (lookups, reads, POST, PATCH, re-read, the
   invoice and its PDF) with its method, url, HTTP status and duration, the bodies as text cut at 64 KiB (a binary body
   described, `<N bytes, type>`). The interceptor `ErpCallRecorder` (erp-api, now on spring-web) is on every connector's

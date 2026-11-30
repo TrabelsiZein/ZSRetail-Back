@@ -199,7 +199,8 @@ class ParafendriInvoiceTest {
 		server.expect(requestTo(ORDER)).andRespond(withSuccess(NONE, MediaType.APPLICATION_JSON));
 		ErpInvoiceResult missing = connector.requestInvoice("CV-000001", "1234567A/M/000", null);
 		server.verify();
-		assertEquals("parafendri: not invoiced: sales order CV-000001 was not found in Business Central",
+		assertEquals("parafendri: sales order CV-000001 was not found in Business Central (already invoiced there, or"
+				+ " deleted): its invoice cannot be asked or read through the API",
 				missing.getMessage());
 	}
 
