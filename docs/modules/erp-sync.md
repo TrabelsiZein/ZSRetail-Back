@@ -816,8 +816,9 @@ dependency on another connector:
     - prepared before it went: posted whole, saved `PARTIALLY_SYNCHED` with its `erpNo`, then the invoice asked at once;
       a failure keeps the post (not counted as an error), the invoice asked again next run;
     - success: the PDF written, then `invoiceNumber` = Business Central's number and `TOTALLY_SYNCHED`. A PDF that cannot
-      be written fails the step (asked again next run: the lookup answers the same invoice); an answer without a PDF is
-      kept with a WARN line;
+      be written: since 3.6.0 the number is kept all the same (`INVOICED`, an ERROR line), the PDF fetched again when it
+      is opened (`GET .../erp-invoice-pdf`); before, the step failed and was asked again next run. An answer without a
+      PDF is kept with a WARN line;
     - in the ERP with nothing due (e.g. `PARTIALLY_SYNCHED` and not invoiced): `TOTALLY_SYNCHED` again, nothing sent.
       Before step 7 such a ticket would have been posted a second time (the `ticketNo` lookup does not filter).
   - `prepareInvoice` is unchanged; EMTOP's path is unchanged (POS_Invoice through `updateTicketStatus`, never
@@ -880,6 +881,16 @@ dependency on another connector:
     (`ErpOperationResult.getFailure`, `ParafendriReadException.getFailure`): an HTTP answer = `REFUSED`; a read (GET) with
     no answer = `NOT_REACHABLE` (nothing sent); a POST whose connection failed (refused, connection timeout, unknown
     host) = `NOT_REACHABLE`, any other lost answer (read timeout, connection cut) = `NO_ANSWER`.
+  - **The PDF** (step 3 part 2): `GET /sales-header/{id}/erp-invoice-pdf` (`ErpInvoicePdfService`) answers the ERP's
+    invoice inline (`application/pdf`, file name `<invoice number>.pdf`). 403 without `read:prepare-invoice`; 409
+    `NOT_SUPPORTED` for another connector; 404 `NO_ERP_INVOICE` without an ERP invoice number (or with a local invoice).
+    The file of `<app.upload.dir>/erp-invoices` when it is there; missing (or unreadable), the invoice asked again with
+    the short timeouts (`requestInvoice` on the ticket's `erpNo`: the connector's lookup, else `shipAndInvoice`, which
+    answers the invoice made, never a second one), written, answered. The ERP not reachable or silent: **503
+    `ERP_NOT_REACHABLE`** "Invoice X exists but its PDF is not available now ... try again later"; the ERP refusing, no
+    PDF, or **another invoice number** than the ticket's: 502 (nothing written). JSON `{code, message}` on an error.
+    The ticket is never changed; no lock (the file is written through a `.part` file). A read: not classed in
+    `PosMachineSellingGuard` (it classes the writes only; its test refuses a read in its lists).
   - **Still open**: `ticketNo` is not filterable in BC (checked 2026-11-30 on `salesOrders` and `salesReturnOrders`):
     after an `UNCERTAIN` post the job posts the ticket again and BC makes it `Double`, which `shipAndInvoice` refuses.
   - Tests: `InvoiceNowTest` (network-tests: invoiced with the quick mark, queued, uncertain on the post and on the

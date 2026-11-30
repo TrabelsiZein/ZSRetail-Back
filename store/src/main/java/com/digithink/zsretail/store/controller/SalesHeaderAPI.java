@@ -54,6 +54,10 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 	@Autowired
 	private com.digithink.zsretail.store.erp.service.InvoiceNowService invoiceNowService;
 
+	/** 3.6.0: the ERP's invoice as a PDF (ParaFendri step 3 part 2). */
+	@Autowired
+	private com.digithink.zsretail.store.erp.service.ErpInvoicePdfService erpInvoicePdfService;
+
 	@Autowired
 	private SalesLineRepository salesLineRepository;
 
@@ -857,6 +861,34 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			return ResponseEntity.status(answer.getStatus()).body(answer.getBody());
 		} catch (Exception e) {
 			log.error("SalesHeaderAPI::invoiceNow:error: " + getDetailedMessage(e), e);
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body(createErrorResponse(getDetailedMessage(e)));
+		}
+	}
+
+	/**
+	 * 3.6.0, ParaFendri step 3 part 2: the ERP's invoice of the ticket as a PDF, inline, named after its number; the file
+	 * missing, asked again from the ERP. 403 without read:prepare-invoice, 409 NOT_SUPPORTED for another connector, 404
+	 * without an ERP invoice, 503 the ERP not reachable, 502 the ERP refusing (JSON {code, message}).
+	 * ErpInvoicePdfService.
+	 */
+	@GetMapping("/{id}/erp-invoice-pdf")
+	public ResponseEntity<?> erpInvoicePdf(@PathVariable Long id) {
+		try {
+			com.digithink.zsretail.store.erp.service.ErpInvoicePdfService.Answer answer = erpInvoicePdfService.pdfOf(id);
+			if (answer.getPdf() == null) {
+				Map<String, Object> body = new HashMap<>();
+				body.put("code", answer.getCode());
+				body.put("message", answer.getMessage());
+				return ResponseEntity.status(answer.getStatus()).body(body);
+			}
+			return ResponseEntity.ok().contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+					.header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+							org.springframework.http.ContentDisposition.builder("inline").filename(answer.getFileName()).build()
+									.toString())
+					.body(answer.getPdf());
+		} catch (Exception e) {
+			log.error("SalesHeaderAPI::erpInvoicePdf:error: " + getDetailedMessage(e), e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 					.body(createErrorResponse(getDetailedMessage(e)));
 		}

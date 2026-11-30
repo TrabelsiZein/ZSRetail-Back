@@ -472,18 +472,18 @@ public class TicketExportService implements ErpExportJob {
 					+ " in the ERP) was not made: " + message, "the invoice request");
 		}
 		String invoiceNo = result.getInvoiceNo().trim();
+		String pdfNote = null;
 		if (result.getPdf() != null && result.getPdf().length > 0) {
 			try {
 				Path file = invoicePdfFiles.write(invoiceNo, result.getPdf());
 				LOGGER.info("Ticket {}: invoice {} written to {}", ticket.getSalesNumber(), invoiceNo, file);
 			} catch (IOException | RuntimeException ex) {
-				LOGGER.error("Ticket {}: the PDF of invoice {} could not be written ({}): asked again next run",
+				// 3.6.0: the invoice is in the ERP: its number kept (INVOICED); the PDF is fetched again when it is
+				// opened (ErpInvoicePdfService: the ERP answers the same invoice, never a second one)
+				LOGGER.error("Ticket {}: the PDF of invoice {} could not be written ({}): fetched again when opened",
 						ticket.getSalesNumber(), invoiceNo, ex.getMessage(), ex);
-				// The invoice is in the ERP; asked again next run (the ERP answers it, never a second one)
-				return new WholeTicketOutcome(WholeTicketOutcome.Kind.QUEUED, ticket.getSalesNumber(),
-						ticket.getErpNo(), null, "Invoice " + invoiceNo + " was made by the ERP but its PDF could not be"
-								+ " written here (" + ex.getMessage() + "): asked again by the next run",
-						false);
+				pdfNote = "Invoice " + invoiceNo + " made; its PDF could not be written here (" + ex.getMessage()
+						+ "): fetched again from the ERP when it is opened";
 			}
 		} else {
 			LOGGER.warn("Ticket {}: the ERP made invoice {} without its PDF", ticket.getSalesNumber(), invoiceNo);
@@ -494,7 +494,7 @@ public class TicketExportService implements ErpExportJob {
 		LOGGER.info("Ticket {} ({} in the ERP) invoiced by the ERP: {}", ticket.getSalesNumber(), ticket.getErpNo(),
 				invoiceNo);
 		return new WholeTicketOutcome(WholeTicketOutcome.Kind.INVOICED, ticket.getSalesNumber(), ticket.getErpNo(),
-				invoiceNo, null, false);
+				invoiceNo, pdfNote, false);
 	}
 
 	private static boolean notBlank(String value) {

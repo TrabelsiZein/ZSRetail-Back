@@ -217,6 +217,14 @@ step 1's parts).
   `REFUSED` (BC's text); 409 `BUSY` while the job sends it, 409 `NOT_SUPPORTED` for any other connector (EMTOP and
   no-ERP unchanged), 403 without `read:prepare-invoice` (checked on this call only, given to ADMIN). The whole-ticket
   branch of the job now sends each ticket under a lock shared with the click and in its own transaction.
+- ParaFendri invoice PDF, back end (step 3 part 2): `GET /sales-header/{id}/erp-invoice-pdf` answers the ERP's invoice
+  inline, named after its number; a missing file is asked again from BC (short timeouts) and written. 503 when BC is
+  not reachable ("invoice exists, PDF not available now"), 502 refused or another number, 404 without an ERP invoice,
+  409 for another connector, 403 without `read:prepare-invoice`.
+
+### Fixes (ParaFendri, 3.6.0 branch `feature/parafendri-returns`)
+- Invoice now / the job: when BC made the invoice but its PDF could not be written here, the invoice number is kept and
+  the answer is `INVOICED` (it was `QUEUED`, the invoice asked again at every run); the PDF is fetched again when opened.
 
 ### Fixes
 - Return export: `ErpReturnDTO.originalSalesNumber` is filled whatever the original sale's customer (it was left

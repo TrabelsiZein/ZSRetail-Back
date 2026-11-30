@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -228,6 +229,27 @@ class InvoiceNowTest {
 		assertEquals("NEW/M/000", ticket.getFiscalRegistration(), "replaced");
 		assertEquals("Nouveau nom", ticket.getInvoiceCustomerName(), "replaced");
 		verify(manager, times(1)).pushTicket(any());
+	}
+
+	@Test
+	@DisplayName("The invoice made but its PDF not written here: INVOICED with its number kept (fetched again when opened)")
+	void pdfNotWritten() throws Exception {
+		// app.upload.dir is a plain file: the folder erp-invoices cannot be made under it
+		Path notADirectory = Files.createFile(uploads.resolve("not-a-directory"));
+		GeneralSetupService setup = mock(GeneralSetupService.class);
+		when(setup.findValueByCode("DEFAULT_LOCATION")).thenReturn("PV-GREMDA");
+		TicketExportService broken = new TicketExportService(manager, headers, lines, setup, env("parafendri"),
+				mock(ErpCommunicationService.class), new ErpInvoicePdfFiles(notADirectory.toString()), null);
+		when(manager.pushTicket(any())).thenReturn(ErpOperationResult.success("CV-000001"));
+		when(manager.requestInvoice(anyString(), any(), any())).thenReturn(invoice("FV-000001"));
+		InvoiceNowService.Answer answer = new InvoiceNowService(broken, users, env("parafendri")).invoiceNow(7L,
+				"1234567A/M/000", null);
+
+		assertEquals("INVOICED", answer.getBody().get("outcome"));
+		assertEquals("FV-000001", answer.getBody().get("invoiceNumber"));
+		assertTrue(String.valueOf(answer.getBody().get("message")).contains("fetched again from the ERP when it is opened"));
+		assertEquals("FV-000001", ticket.getInvoiceNumber(), "the number kept");
+		assertEquals(SynchronizationStatus.TOTALLY_SYNCHED, ticket.getSynchronizationStatus());
 	}
 
 	@Test
