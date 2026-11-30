@@ -700,11 +700,50 @@ dependency on another connector:
     message with its number, `orderStatus` and the two totals ("ticket X posted as sales order N (orderStatus Entered,
     BC amountIncludingVAT 22.5, our total TTC 22.500)": BC's rounding of 18.90756 × 1.19 next to ours), "already in
     Business Central as ..."), Business Central's own error text on a refusal (`{"error":{"code","message"}}`). The
-    connector's writes: `GetOnly` lets a POST to `.../salesOrders` (no query) through, and since step 7 one to
-    `.../shipAndInvoice`, nothing else.
-  - Returns and sessions are not exported yet (later, with Sayf's pages): with a connector posting tickets whole
+    connector's writes: `GetOnly` lets a POST to `.../salesOrders` (no query) through, since step 7 one to
+    `.../shipAndInvoice`, since 3.6.0 one to `.../salesReturnOrders`, nothing else.
+  - Sessions are not exported yet (waiting for Sayf's v1.2 of `posClosings`): with a connector posting tickets whole
     (`ApplicationModeService.isWholeTicketExport`) `ZZDataInitializer` seeds `EXPORT_RETURNS` and `EXPORT_SESSIONS`
-    disabled; `pushReturnHeader` / `Line` and `pushSession` answer a failure.
+    disabled; `pushSession` (and the old `pushReturnHeader` / `Line` / `updateReturnStatus`) answer a failure.
+- **The returns (3.6.0, branch `feature/parafendri-returns`)**, API v1.1 § 4.4, `companies(<id>)/salesReturnOrders`: a
+  return and its lines (`salesReturnOrderLines`) in one POST, as a ticket. Not tried live: the page is not installed in
+  Business Central yet.
+  - erp-api: `ErpConnector.pushReturn(ErpReturnDTO)` (default `ErpNotSupportedException`), part of
+    `WHOLE_TICKET_EXPORT`; `ErpReturnLineDTO.promotionCode`. Core: `ErpSynchronizationManager.pushReturn`, logged as
+    `EXPORT_RETURN` (the body sent, Business Central's answer, the message). Store: `ReturnExportService.exportReturn`
+    takes one branch with the ability (`exportWholeReturn`): a return with its `erpNo` is never posted again
+    (`TOTALLY_SYNCHED`); else `pushReturn`; success = the number as `erpNo`, every line synchronized, the return
+    `TOTALLY_SYNCHED`; failure = nothing changed, counted as an error, retried next run. The connector's warnings are
+    written once per run, a WARN line and a WARNING row (`EXPORT_RETURN`). EMTOP keeps the header, the lines, then
+    `POS_Order`.
+  - The mapping (`ParafendriMapper.salesReturnOrder`): `ticketNo` **the store's code, "-" and the return number**
+    (`ParafendriConnector.returnTicketNo`: `PV-GREMDA-RET-202611-000001`; each store counts its own returns, so
+    `RET-202611-000001` alone is every point de vente's first November return, and the second would be created `Double`
+    in BC; the store keeps its own number, EMTOP unchanged). At most 30 characters (BC's Code 30): a location code of
+    BC's 10 at most gives 28; longer, the return is not sent and the failure names it; `originalTicketNo` the sale's
+    number (`ErpReturnDTO.originalSalesNumber`, now filled whatever the sale's customer); `customerNo` the point de
+    vente's customer and `locationCode` `DEFAULT_LOCATION`, as a ticket; `orderDate` and `postingDate` the return's date;
+    `fenceNo` the return's cashier session; `ticketAmount` **the return's TTC** (`ReturnHeader.totalReturnAmount`: the
+    lines' TTC after the sale's ticket-wide reduction, the amount refunded), as stored; `discountPercent` the return's
+    %; `invoiceDiscountAmount` / `Percent` 0. Lines: `lineNo` 10000 × position, `itemNo`, `quantity`, `unitPrice` (HT),
+    `lineDiscountPercent` the original line's as its ticket sent it (`TicketExportService.lineDiscountPercent`: the
+    stored %, else 1 − line total ÷ (price × quantity) when it has a discount amount; EMTOP's return lines too, which
+    sent no % before for such a line), `promotionNo` its promotion's code (else ""). **`returnReasonCode` not sent** (no
+    reason in the till, no list of codes from FENDRI yet).
+  - **Never twice** (`ParafendriConnector.pushReturn`): first `GET salesReturnOrders?$filter=ticketNo eq
+    '<store code>-<return>'` (the value posted); a row of another location is left out. Found: its first number not in
+    `Double` (else the first) answers, nothing posted. Not filterable (400): posted anyway, one WARN per run
+    (`NO_RETURN_DOUBLE_GUARD`). Any other lookup failure: not posted.
+  - **Double**: Business Central does not refuse a `ticketNo` already received, it creates the return in status
+    `Double` (never received in stock). Answered so, the return is a success with that number (never posted again) and
+    one WARNING row names it, with the prefixed `ticketNo` (`ParafendriConnector.doubleWarning`): to check in Business
+    Central. `ZZDataInitializer` still seeds `EXPORT_RETURNS` disabled.
+  - Tests: `ParafendriReturnExportTest` (mock server, the samples `salesReturnOrder-request.json` /
+    `-answer.json`: posted, the prefixed `ticketNo` in the lookup and the POST, a store code making it longer than 30,
+    `ticketAmount` TTC, found, found twice with a Double and another location's row, answered Double, not filterable,
+    lookup failing, refused with BC's text, no location), the guard in `ParafendriRestClientTest`,
+    `ReturnExportWholeReturnTest` (network-tests: the branch, the lines' discount % stored or derived, Double with one
+    WARNING row, one warning per run, all or nothing, emtop and none unchanged). No live POST.
   - Tests: `ParafendriSalesOrderMapperTest` (the sample `salesOrder-request.json`, the stamp without its ERP code),
     `ParafendriTicketExportTest` (posted, already there, not filterable then posted with the warning, another lookup
     failure, refused with BC's text, `customerNo` once, none, no location), the guard and BC's error text in

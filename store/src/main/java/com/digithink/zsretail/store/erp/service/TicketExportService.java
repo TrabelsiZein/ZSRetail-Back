@@ -204,6 +204,30 @@ public class TicketExportService implements ErpExportJob {
 	}
 
 	/**
+	 * A sales line's discount % for the ERP: the stored % when there is one; otherwise derived from lineTotal vs the
+	 * gross HT, unitPrice × quantity (fixed-amount promotions store discount_amount only, % stays null); none when
+	 * neither gives a % in (0, 100]. 3.6.0: also the % of a returned line (ReturnExportService, its original sales line).
+	 */
+	static BigDecimal lineDiscountPercent(SalesLine line) {
+		if (line == null) {
+			return null;
+		}
+		if (line.getDiscountPercentage() != null) {
+			return BigDecimal.valueOf(line.getDiscountPercentage());
+		}
+		if (line.getDiscountAmount() != null && line.getDiscountAmount() > 0 && line.getUnitPrice() != null
+				&& line.getUnitPrice() > 0 && line.getQuantity() != null && line.getQuantity().signum() > 0
+				&& line.getLineTotal() != null) {
+			double grossHT = line.getUnitPrice() * line.getQuantity().doubleValue();
+			double pct = (1.0 - line.getLineTotal() / grossHT) * 100.0;
+			if (pct > 0 && pct <= 100) {
+				return BigDecimal.valueOf(pct);
+			}
+		}
+		return null;
+	}
+
+	/**
 	 * 3.1.1 (ErpAbility.WHOLE_TICKET_EXPORT): the ticket with all its lines in one call (pushTicket), all or nothing. A
 	 * success gives the ERP's document number: the ticket and every line are synchronized at once. A failure leaves the
 	 * ticket as it was (nothing partial, no status update afterwards), retried at the next run; it is counted as an error
@@ -494,19 +518,7 @@ public class TicketExportService implements ErpExportJob {
 		dto.setQuantity(line.getQuantity()); // 2.2.1: normalized, 2 stays 2 (scale 0) as with BigDecimal.valueOf(int)
 		dto.setUnitPrice(BigDecimal.valueOf(line.getUnitPrice()));
 
-		// Use stored discount % when available; otherwise derive it from lineTotal vs
-		// grossHT (fixed-amount promotions store discount_amount only, % stays null)
-		if (line.getDiscountPercentage() != null) {
-			dto.setDiscountPercentage(BigDecimal.valueOf(line.getDiscountPercentage()));
-		} else if (line.getDiscountAmount() != null && line.getDiscountAmount() > 0 && line.getUnitPrice() != null
-				&& line.getUnitPrice() > 0 && line.getQuantity() != null && line.getQuantity().signum() > 0
-				&& line.getLineTotal() != null) {
-			double grossHT = line.getUnitPrice() * line.getQuantity().doubleValue();
-			double pct = (1.0 - line.getLineTotal() / grossHT) * 100.0;
-			if (pct > 0 && pct <= 100) {
-				dto.setDiscountPercentage(BigDecimal.valueOf(pct));
-			}
-		}
+		dto.setDiscountPercentage(lineDiscountPercent(line));
 
 		if (line.getDiscountAmount() != null) {
 			dto.setDiscountAmount(BigDecimal.valueOf(line.getDiscountAmount()));

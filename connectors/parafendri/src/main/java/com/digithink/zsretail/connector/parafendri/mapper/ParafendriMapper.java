@@ -19,6 +19,7 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriCustomerRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriItemCategoryRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriLocationRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrder;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockPointRow;
 import com.digithink.zsretail.erp.api.ErpBarcodeRow;
 import com.digithink.zsretail.erp.api.ErpCategories;
@@ -31,6 +32,8 @@ import com.digithink.zsretail.erp.api.dto.ErpItemFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSectionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSubFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpLocationDTO;
+import com.digithink.zsretail.erp.api.dto.ErpReturnDTO;
+import com.digithink.zsretail.erp.api.dto.ErpReturnLineDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketLineDTO;
 
@@ -497,6 +500,48 @@ public class ParafendriMapper {
 			orderLine.setLineDiscountPercent(percent(line.getDiscountPercentage()));
 			orderLine.setPromotionNo(trimmed(line.getPromotionCode()));
 			order.getSalesOrderLines().add(orderLine);
+		}
+		return order;
+	}
+
+	/**
+	 * 3.6.0: one return to the body of POST salesReturnOrders, its lines inside (API v1.1, § 4.4). The header: ticketNo
+	 * as given (the connector's: the store's code, "-", the return number); originalTicketNo the number of the sale it returns (the ticketNo that sale was posted with);
+	 * customerNo the point de vente's customer and locationCode DEFAULT_LOCATION, as for a ticket; orderDate and
+	 * postingDate the return's date; fenceNo the cashier session of the return; ticketAmount the return's total TTC (the
+	 * amount refunded: the lines' TTC after the sale's ticket-wide reduction), as stored; discountPercent the return's
+	 * reduction % (the sale's, or the share of loyalty points); invoiceDiscountAmount and invoiceDiscountPercent 0. Each
+	 * line: lineNo 10000 × its position; itemNo the item's ERP code; quantity (decimals kept); unitPrice before VAT as
+	 * stored; lineDiscountPercent the original sales line's; promotionNo its promotion's code, else "" (as a ticket's).
+	 * returnReasonCode not sent. A missing amount or percentage is 0.
+	 */
+	public ParafendriSalesReturnOrder salesReturnOrder(ErpReturnDTO ret, String ticketNo, String customerNo,
+			String locationCode) {
+		ParafendriSalesReturnOrder order = new ParafendriSalesReturnOrder();
+		order.setTicketNo(trimmed(ticketNo));
+		order.setOriginalTicketNo(blankToNull(ret.getOriginalSalesNumber()));
+		order.setCustomerNo(trimmed(customerNo));
+		order.setLocationCode(trimmed(locationCode));
+		String date = ret.getReturnDate() == null ? null : ret.getReturnDate().toLocalDate().toString();
+		order.setOrderDate(date);
+		order.setPostingDate(date);
+		order.setTicketAmount(orZero(ret.getTotalReturnAmount()));
+		order.setDiscountPercent(percent(ret.getDiscountPercentage() == null ? null
+				: BigDecimal.valueOf(ret.getDiscountPercentage())));
+		order.setInvoiceDiscountAmount(BigDecimal.ZERO);
+		order.setInvoiceDiscountPercent(BigDecimal.ZERO);
+		order.setFenceNo(blankToNull(ret.getCashierSessionId()));
+		int position = 0;
+		for (ErpReturnLineDTO line : ret.getLines()) {
+			position++;
+			ParafendriSalesOrder.Line orderLine = new ParafendriSalesOrder.Line();
+			orderLine.setLineNo(position * LINE_NO_STEP);
+			orderLine.setItemNo(trimmed(line.getItemExternalId()));
+			orderLine.setQuantity(line.getQuantity());
+			orderLine.setUnitPrice(orZero(line.getUnitPrice()));
+			orderLine.setLineDiscountPercent(percent(line.getDiscountPercentage()));
+			orderLine.setPromotionNo(trimmed(line.getPromotionCode()));
+			order.getSalesReturnOrderLines().add(orderLine);
 		}
 		return order;
 	}

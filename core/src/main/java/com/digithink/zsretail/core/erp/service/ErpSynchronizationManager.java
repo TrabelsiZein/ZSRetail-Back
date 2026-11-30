@@ -241,6 +241,12 @@ public class ErpSynchronizationManager {
 				() -> erpConnector.pushPaymentLine(paymentHeaderDocNo, lineDTO));
 	}
 
+	/** 3.6.0: a return with all its lines in one call (a connector posting tickets whole), logged as EXPORT_RETURN. */
+	public ErpOperationResult pushReturn(ErpReturnDTO returnDTO) {
+		return executePushOperation(ErpSyncOperation.EXPORT_RETURN, returnDTO,
+				() -> erpConnector.pushReturn(returnDTO));
+	}
+
 	public ErpOperationResult pushReturnHeader(ErpReturnDTO returnDTO) {
 		return executePushOperation(ErpSyncOperation.EXPORT_RETURN, returnDTO,
 				() -> erpConnector.pushReturnHeader(returnDTO));

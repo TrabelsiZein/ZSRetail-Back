@@ -183,8 +183,24 @@ step 1's parts).
   convention atteint à la caisse"), sent by the till (`EventCode.FROM_TILL`, 23 codes), its reason in `newValue`
   (`USES_PER_DAY`, `USES_PER_MONTH`, `AMOUNT_PER_MONTH`, `AMOUNT_CAPPED`, `AT_SAVE`); a whole card number in it masked
   as in the card events (`TillEventBatch.CARD_EVENTS`). The till's side: `ZSRetail-Front/CHANGELOG.md`.
+- ParaFendri returns (branch `feature/parafendri-returns`, API v1.1 § 4.4): with a connector posting tickets whole
+  (`WHOLE_TICKET_EXPORT`), `EXPORT_RETURNS` posts each return whole, one POST `salesReturnOrders` with its lines
+  (`ErpConnector.pushReturn`, `ErpSynchronizationManager.pushReturn` logged as `EXPORT_RETURN`), all or nothing: the
+  ERP's number as `erpNo`, the return and its lines `TOTALLY_SYNCHED` at once. `ticketNo` in BC = the store's code,
+  "-", the return number (`PV-GREMDA-RET-202611-000001`: each store counts its own returns), at most 30 characters (else
+  not sent, the failure says why); the store's number unchanged. Looked up first by that `ticketNo`: found, its number
+  kept and nothing posted. Business Central answering `Double`: kept
+  synchronized with that number, one WARNING row naming it. `ticketAmount` the return's TTC; `originalTicketNo` the
+  sale's number; `promotionNo` the original line's promotion (`ErpReturnLineDTO.promotionCode`); no
+  `returnReasonCode` yet. The connector's write guard lets a POST to `salesReturnOrders` through. `EXPORT_RETURNS`
+  stays seeded disabled for ParaFendri. EMTOP's returns unchanged. Not tried live (the page is not installed in BC).
 
 ### Fixes
+- Return export: `ErpReturnDTO.originalSalesNumber` is filled whatever the original sale's customer (it was left
+  empty for a sale without a customer); EMTOP does not send it.
+- Return export (EMTOP and ParaFendri): a return line's discount % is its original sales line's as the ticket sent it,
+  the stored % or, without one, derived from the line total vs price × quantity (`TicketExportService.lineDiscountPercent`,
+  one rule for both). Before, a line sold with a fixed-amount discount (no stored %) was returned with no %.
 - Event log: a change lists a detail of before that the after no longer has as "<detail> : <before> → —"
   (`AdminEvents.changes`): a promotion's "Réservée à" taken off is written. Before, such a detail was left out (and a
   change of only that detail wrote no event). The details that are always present are unchanged.

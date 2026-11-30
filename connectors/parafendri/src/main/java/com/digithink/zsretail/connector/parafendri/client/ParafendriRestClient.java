@@ -37,6 +37,7 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriItemCategoryRow
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriLocationRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrderRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriShipAndInvoiceRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockPointRow;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriMapper;
@@ -327,6 +328,51 @@ public class ParafendriRestClient {
 					+ " before posting again", e);
 		} catch (RestClientException e) {
 			throw new ParafendriReadException(page, null, "parafendri: posting the ticket " + order.getTicketNo()
+					+ " to " + page + " failed: " + e.getMessage(), e);
+		}
+	}
+
+	// ─── 3.6.0: the returns, posted as sales return orders ────────────
+
+	/** 3.6.0: base-url / api-path / companies(company-id) / salesReturnOrders. */
+	public String salesReturnOrdersAddress() {
+		return properties.companyAddress() + ParafendriConfig.SALES_RETURN_ORDERS;
+	}
+
+	/**
+	 * 3.6.0: the sales return orders of one return, GET salesReturnOrders?$filter=ticketNo eq 'X' (a quote doubled), X
+	 * the return's ticketNo in Business Central (the store's code, "-", the return number).
+	 */
+	public List<ParafendriSalesOrderRow> readSalesReturnOrdersOfTicket(String ticketNo) {
+		URI uri = UriComponentsBuilder.fromHttpUrl(salesReturnOrdersAddress())
+				.queryParam("$filter", "ticketNo eq '" + quoted(ticketNo) + "'").build().encode().toUri();
+		return readAll(ParafendriConfig.SALES_RETURN_ORDERS, uri, SALES_ORDER_ROWS);
+	}
+
+	/**
+	 * 3.6.0: one return posted, its lines in the same POST (deep insert); Business Central's answer, the header with its
+	 * number and orderStatus (Entered, or Double for a ticketNo already received). A refusal throws {@link
+	 * ParafendriReadException} naming the status and Business Central's own error text; no answer (a timeout) too: the
+	 * return may have been created, which the next run's lookup finds.
+	 */
+	public ParafendriSalesOrderRow postSalesReturnOrder(ParafendriSalesReturnOrder order) {
+		String page = ParafendriConfig.SALES_RETURN_ORDERS;
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
+		try {
+			return restTemplate.exchange(URI.create(salesReturnOrdersAddress()), HttpMethod.POST,
+					new HttpEntity<>(order, headers), ParafendriSalesOrderRow.class).getBody();
+		} catch (HttpStatusCodeException e) {
+			throw new ParafendriReadException(page, e.getRawStatusCode(), "parafendri: posting the return "
+					+ order.getTicketNo() + " to " + page + " failed: HTTP " + e.getRawStatusCode() + " "
+					+ e.getStatusText() + ": " + errorText(e.getResponseBodyAsString()), e);
+		} catch (ResourceAccessException e) {
+			throw new ParafendriReadException(page, null, "parafendri: posting the return " + order.getTicketNo()
+					+ " to " + page + " failed: no answer or timeout (" + e.getMessage() + "); the next run looks it up"
+					+ " before posting again", e);
+		} catch (RestClientException e) {
+			throw new ParafendriReadException(page, null, "parafendri: posting the return " + order.getTicketNo()
 					+ " to " + page + " failed: " + e.getMessage(), e);
 		}
 	}

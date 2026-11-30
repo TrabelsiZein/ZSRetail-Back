@@ -13,6 +13,16 @@ public class ErpReturnLineDTO {
 	private BigDecimal discountPercentage; // Discount percentage from original sales line
 	private String originalSalesLineNumber; // Reference to original sales line
 	private String locationCode;
+	/** 3.6.0 (a return posted whole, ParaFendri): the code of the original sales line's promotion, null without one. */
+	private String promotionCode;
+
+	public String getPromotionCode() {
+		return promotionCode;
+	}
+
+	public void setPromotionCode(String promotionCode) {
+		this.promotionCode = promotionCode;
+	}
 
 	public String getItemExternalId() {
 		return itemExternalId;

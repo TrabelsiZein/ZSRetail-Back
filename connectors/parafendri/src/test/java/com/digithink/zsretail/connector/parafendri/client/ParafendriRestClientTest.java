@@ -180,14 +180,20 @@ class ParafendriRestClientTest {
 	}
 
 	@Test
-	@DisplayName("GET only, but a POST to salesOrders (step 6) or shipAndInvoice (step 7): anything else refused before it leaves")
+	@DisplayName("GET only, but a POST to salesOrders (step 6), shipAndInvoice (step 7) or salesReturnOrders (3.6.0):"
+			+ " anything else refused before it leaves")
 	void getOnly() {
 		RestTemplate guarded = ParafendriConfig.restTemplate(properties);
 		IllegalStateException refused = assertThrows(IllegalStateException.class,
 				() -> guarded.postForObject(COMPANIES, "{}", String.class));
 		assertEquals("The parafendri connector only reads from the ERP (GET), apart from posting the tickets to"
-				+ " salesOrders and their invoices to shipAndInvoice: POST " + COMPANIES + " refused, nothing was sent.",
-				refused.getMessage());
+				+ " salesOrders, their invoices to shipAndInvoice and the returns to salesReturnOrders: POST " + COMPANIES
+				+ " refused, nothing was sent.", refused.getMessage());
+		String salesReturnOrders = COMPANIES + "(" + COMPANY_ID + ")/salesReturnOrders";
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(salesReturnOrders, "{}", String.class),
+				"a PATCH, even to salesReturnOrders");
+		assertThrows(IllegalStateException.class,
+				() -> guarded.postForObject(salesReturnOrders + "?$filter=x", "{}", String.class), "a query");
 		String shipAndInvoice = COMPANIES + "(" + COMPANY_ID + ")/shipAndInvoice";
 		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(shipAndInvoice, "{}", String.class),
 				"a PATCH, even to shipAndInvoice");
@@ -199,14 +205,18 @@ class ParafendriRestClientTest {
 				() -> guarded.postForObject(salesOrders + "?$expand=salesOrderLines", "{}", String.class), "a query");
 		assertThrows(IllegalStateException.class,
 				() -> guarded.postForObject(COMPANIES + "(" + COMPANY_ID + ")/salesOrdersX", "{}", String.class));
-		// The two writes: a POST to .../salesOrders and to .../shipAndInvoice pass (answered by the mock server)
+		// The three writes: a POST to .../salesOrders, .../shipAndInvoice and .../salesReturnOrders pass (answered by
+		// the mock server)
 		MockRestServiceServer posts = MockRestServiceServer.bindTo(guarded).build();
 		posts.expect(requestTo(salesOrders)).andExpect(method(HttpMethod.POST))
 				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 		posts.expect(requestTo(shipAndInvoice)).andExpect(method(HttpMethod.POST))
 				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+		posts.expect(requestTo(salesReturnOrders)).andExpect(method(HttpMethod.POST))
+				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 		guarded.postForObject(salesOrders, "{}", String.class);
 		guarded.postForObject(shipAndInvoice, "{}", String.class);
+		guarded.postForObject(salesReturnOrders, "{}", String.class);
 		posts.verify();
 	}
 

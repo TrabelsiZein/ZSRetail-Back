@@ -20,6 +20,7 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriBarcodeRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriCustomerRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrderRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriShipAndInvoiceRow;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriMapper;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
@@ -64,7 +65,8 @@ import lombok.extern.log4j.Log4j2;
  * ticket and its lines posted in one call as a sales order ({@link #pushTicket}), looked up first so never twice. Step
  * 7: the invoice of a ticket prepared for one, shipAndInvoice ({@link #requestInvoice}), looked up first too. The
  * locations of the company ({@link #fetchLocations}) and the one customer of the point de vente ({@link
- * #fetchCustomers}), which the till needs as its default customer (PASSENGER_CUSTOMER). Every
+ * #fetchCustomers}), which the till needs as its default customer (PASSENGER_CUSTOMER). 3.6.0: a return and its lines
+ * posted in one call as a sales return order ({@link #pushReturn}), looked up first too. Every
  * other fetch answers an empty list, every other push or update a failure, so the store's file keeps
  * erp.sync.enabled=false until the jobs are written.
  */
@@ -555,6 +557,131 @@ public class ParafendriConnector implements ErpConnector {
 	@Override
 	public ErpOperationResult pushPaymentLine(String paymentHeaderDocNo, ErpPaymentLineDTO lineDTO) {
 		return ErpOperationResult.failure(NOT_YET);
+	}
+
+	/**
+	 * 3.6.0: a return and its lines posted in one call as a sales return order (API v1.1, § 4.4), the shape of {@link
+	 * #pushTicket}. Its ticketNo in Business Central is the store's code, "-" and the return number ({@link
+	 * #returnTicketNo}, PV-GREMDA-RET-202611-000001): a store's return numbers are its own, the same RET-yyyyMM-n is
+	 * another point de vente's return too; longer than Business Central's Code (30), nothing is sent. Never twice: looked
+	 * up first by that ticketNo (salesReturnOrders?$filter=ticketNo eq 'X'); found, its first number answers (a row not
+	 * in Double first, never a row of another location) and nothing is posted. Business Central refusing the filter: posted
+	 * anyway, the run warned once ({@link #NO_RETURN_DOUBLE_GUARD}); any other failure of the lookup: not posted. Business
+	 * Central does not refuse a number already received: it creates the return in status Double (never received in
+	 * stock). Answered so, the return is a success with that number (it must never be posted again) and carries a
+	 * warning naming it ({@link #doubleWarning}), written once as a WARNING row of the communications log.
+	 */
+	@Override
+	public ErpOperationResult pushReturn(ErpReturnDTO returnDTO) {
+		String address = client.salesReturnOrdersAddress();
+		String returnNo = returnDTO == null || returnDTO.getReturnNumber() == null ? ""
+				: returnDTO.getReturnNumber().trim();
+		String location = storeLocation.defaultLocationCode();
+		location = location == null ? "" : location.trim();
+		if (returnNo.isEmpty() || location.isEmpty()) {
+			return ErpOperationResult.failure("parafendri: the return was not sent: "
+					+ (returnNo.isEmpty() ? "it has no number" : "DEFAULT_LOCATION is not configured"), returnDTO, null,
+					address);
+		}
+		String ticketNo = returnTicketNo(location, returnNo);
+		if (ticketNo.length() > TICKET_NO_MAX) {
+			return ErpOperationResult.failure("parafendri: the return " + returnNo + " was not sent: its ticketNo "
+					+ ticketNo + " has " + ticketNo.length() + " characters, Business Central takes " + TICKET_NO_MAX,
+					returnDTO, null, address);
+		}
+		ParafendriSalesReturnOrder order = null;
+		List<String> warnings = new ArrayList<>();
+		try {
+			ParafendriSalesOrderRow known = null;
+			try {
+				known = firstReturnOrder(client.readSalesReturnOrdersOfTicket(ticketNo), location);
+			} catch (ParafendriReadException e) {
+				if (!notFilterable(e)) {
+					throw e;
+				}
+				warnings.add(NO_RETURN_DOUBLE_GUARD);
+			}
+			if (known != null) {
+				ErpOperationResult result = ErpOperationResult.success(known.getNumber().trim(), returnDTO, known,
+						address);
+				result.setMessage("parafendri: return " + ticketNo + " is already in Business Central as sales return order "
+						+ known.getNumber().trim() + " (orderStatus " + known.getOrderStatus()
+						+ returnAmounts(known, returnDTO) + "): not posted again");
+				return result;
+			}
+			String customerNo = customerNo(location);
+			if (customerNo == null) {
+				return warned(ErpOperationResult.failure("parafendri: the return " + ticketNo + " was not sent: no"
+						+ " customerNo on the stockPoints rows of location " + location, returnDTO, null, address),
+						warnings);
+			}
+			order = mapper.salesReturnOrder(returnDTO, ticketNo, customerNo, location);
+			ParafendriSalesOrderRow created = client.postSalesReturnOrder(order);
+			if (created == null || !notBlank(created.getNumber())) {
+				return warned(ErpOperationResult.failure("parafendri: Business Central answered the return " + ticketNo
+						+ " without a sales return order number", order, created, address), warnings);
+			}
+			String number = created.getNumber().trim();
+			ErpOperationResult result = ErpOperationResult.success(number, order, created, address);
+			result.setMessage("parafendri: return " + ticketNo + " posted as sales return order " + number
+					+ " (orderStatus " + created.getOrderStatus() + returnAmounts(created, returnDTO) + ")");
+			if (isDouble(created)) {
+				warnings.add(doubleWarning(ticketNo, number));
+			}
+			return warned(result, warnings);
+		} catch (ParafendriReadException e) {
+			return warned(ErpOperationResult.failure(e.getMessage(), order != null ? order : returnDTO, null, address),
+					warnings);
+		}
+	}
+
+	/** 3.6.0: Business Central's status of a return (or ticket) number received a second time. */
+	static final String DOUBLE = "Double";
+
+	/** 3.6.0: the length of ticketNo in Business Central (Code 30, API v1.1 § 4.4). */
+	static final int TICKET_NO_MAX = 30;
+
+	/**
+	 * 3.6.0: the ticketNo of a return in Business Central, the store's code (DEFAULT_LOCATION), "-" and the return
+	 * number: PV-GREMDA-RET-202611-000001. The return keeps its number in the store.
+	 */
+	public static String returnTicketNo(String location, String returnNumber) {
+		return location.trim() + "-" + returnNumber.trim();
+	}
+
+	/** 3.6.0: said once per export run when Business Central does not let the lookup filter on ticketNo. */
+	public static final String NO_RETURN_DOUBLE_GUARD = "no-double guard unavailable for returns: ticketNo is not"
+			+ " filterable on salesReturnOrders in BC — ask the BC contact to make ticketNo a stored, filterable field";
+
+	/** 3.6.0: the warning of a return Business Central created in status Double. */
+	public static String doubleWarning(String returnNo, String number) {
+		return "return " + returnNo + " answered Double by Business Central (sales return order " + number
+				+ ", not received in stock): kept as synchronized with that number, never posted again — check it in BC";
+	}
+
+	private static boolean isDouble(ParafendriSalesOrderRow row) {
+		return row.getOrderStatus() != null && DOUBLE.equalsIgnoreCase(row.getOrderStatus().trim());
+	}
+
+	/**
+	 * 3.6.0: of the rows found for a return number, those of this point de vente (a row of another location is never
+	 * this store's return, also when Business Central left the location out of its filter), the first with a number not
+	 * in Double, else the first numbered.
+	 */
+	static ParafendriSalesOrderRow firstReturnOrder(List<ParafendriSalesOrderRow> rows, String location) {
+		List<ParafendriSalesOrderRow> numbered = rows.stream().filter(row -> notBlank(row.getNumber()))
+				.filter(row -> row.getLocationCode() == null || row.getLocationCode().trim().isEmpty()
+						|| row.getLocationCode().trim().equalsIgnoreCase(location))
+				.collect(Collectors.toList());
+		return numbered.stream().filter(row -> !isDouble(row)).findFirst()
+				.orElse(numbered.isEmpty() ? null : numbered.get(0));
+	}
+
+	/** 3.6.0: Business Central's total TTC of the return next to ours (the amount refunded), as for a ticket. */
+	static String returnAmounts(ParafendriSalesOrderRow row, ErpReturnDTO returnDTO) {
+		return ", BC amountIncludingVAT " + (row.getAmountIncludingVAT() == null ? "-"
+				: row.getAmountIncludingVAT().toPlainString()) + ", our total TTC "
+				+ (returnDTO.getTotalReturnAmount() == null ? "-" : returnDTO.getTotalReturnAmount().toPlainString());
 	}
 
 	@Override
