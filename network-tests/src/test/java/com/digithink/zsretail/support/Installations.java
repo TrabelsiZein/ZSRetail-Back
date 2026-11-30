@@ -217,7 +217,7 @@ public final class Installations {
 		return env;
 	}
 
-	/** Every machine file (the model and configs/local excluded), as paths relative to configs/. */
+	/** Every machine file (configs/local excluded), as paths relative to configs/. */
 	public static List<String> machineFiles() {
 		return propertiesFiles(MACHINES).stream().filter(file -> !file.startsWith(LOCAL)).collect(Collectors.toList());
 	}
@@ -225,7 +225,6 @@ public final class Installations {
 	private static List<String> propertiesFiles(Path folder) {
 		try (Stream<Path> files = Files.walk(folder)) {
 			return files.filter(p -> p.toString().endsWith(".properties"))
-					.filter(p -> !p.getFileName().toString().equals("machine-model.properties"))
 					.map(p -> folder.relativize(p).toString().replace('\\', '/')).sorted().collect(Collectors.toList());
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);

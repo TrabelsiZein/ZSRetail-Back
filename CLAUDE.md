@@ -74,6 +74,10 @@ without one the type file applies. Step 8: a `spring.profiles.active` or `node.t
 - **Controllers are named `<Entity>API.java`**, not `*Controller`.
 - **A new class goes to its project**: used by both applications, core; only by a store, store; only by a head office,
   headoffice; under that project's package root.
+- **A new configuration key goes into the reference files.** Every key the code reads is in
+  `docs/config/reference-store.properties` and/or `docs/config/reference-headoffice.properties` (what it does, its
+  values, its default, who needs it); `ReferenceConfigFilesTest` (network-tests) fails until it is added, and fails on a
+  key no code reads any more. Those two files are the models of a new installation's outside file.
 - **DB changes ship as a numbered SQL script** under `core/src/main/resources/db/<next version>/`
   and are reflected in the matching module doc. Never edit a released script. A statement on a table of one
   application only is guarded (`IF OBJECT_ID(...)`): a store database has no head office table, and the reverse.

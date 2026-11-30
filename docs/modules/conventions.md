@@ -40,7 +40,7 @@ Five beans, only with `convention.enabled=true`: `ConventionAPI`, `ConventionSer
 | `convention.enabled` | `true` \| `false`, trimmed, any case | `false` |
 
 - A store and a head office alike. `false` in core's `application.properties`; the commented line in
-  `configs/machine-model.properties`.
+  `docs/config/reference-store.properties` and `reference-headoffice.properties`.
 - Blank is `false`. Any other value is one WARN at the start (`Conventions: convention.enabled='…' is neither true nor
   false: the conventions module is off`) and the module off: never a refused start (`NodeOwnership.isConventionSet`,
   as `communication.enabled`). Seen live on 2026-11-28 (a value `true,eventlog.enabled=true` given by mistake).

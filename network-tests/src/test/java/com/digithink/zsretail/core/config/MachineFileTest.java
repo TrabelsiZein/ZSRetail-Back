@@ -27,6 +27,7 @@ import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 import com.digithink.zsretail.headoffice.HeadOfficeApplication;
+import com.digithink.zsretail.core.support.Repo;
 import com.digithink.zsretail.support.Installations;
 import com.digithink.zsretail.support.Starts;
 
@@ -288,9 +289,12 @@ class MachineFileTest {
 				"happyness-from-scratch/headoffice.properties", "rehearsal/headoffice.properties"), headOffices);
 		assertEquals("headoffice", Installations.typeOf("local/test_happyness_ho.properties"));
 		assertEquals("store", Installations.typeOf("local/test_happyness_store.properties"));
-		java.util.Properties model = Installations.file(Installations.MACHINES.resolve("machine-model.properties"));
-		assertNull(model.getProperty("spring.profiles.active"));
-		assertNull(model.getProperty("node.type"));
+		// 3.6.0: the reference outside files (they replaced configs/machine-model.properties) name no type
+		for (String reference : java.util.Arrays.asList("reference-store.properties", "reference-headoffice.properties")) {
+			java.util.Properties model = Installations.file(Repo.ROOT.resolve("docs/config").resolve(reference));
+			assertNull(model.getProperty("spring.profiles.active"), reference);
+			assertNull(model.getProperty("node.type"), reference);
+		}
 	}
 
 	@Test

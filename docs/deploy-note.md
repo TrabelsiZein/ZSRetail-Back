@@ -27,6 +27,9 @@ On this PC `devenv\build.ps1` does the same for the dev instances (`C:\zsretail-
   `<Tomcat>\conf\zsretail\zsretailws.properties`.
 - **A head office**: `headoffice/zsretailws.war` into its own Tomcat's `webapps\`; the same outside file convention.
 - A store and a head office cannot share a Tomcat (both are `zsretailws`); each has its own, as on every site today.
+- **The outside file of a new installation**: copied from `docs/config/reference-store.properties` or
+  `docs/config/reference-headoffice.properties` (3.6.0: every key of that type, mandatory ones active, optional ones
+  commented with their default; they replaced `configs/machine-model.properties`).
 - **The outside file names no type** (code cleanup step 8): the application is the type, and a `spring.profiles.active`
   or `node.type` line stops the start (below, "Upgrade from 2.2.2 to 2.3.0"). With the old lines changed, every key resolves as
   before (`ConfigurationKeysProofTest`).

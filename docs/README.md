@@ -12,6 +12,7 @@ repositories.
 | `projects.md` | The Maven projects (erp-api, the connectors, core, store, headoffice, network-tests), where a class goes, the guards |
 | `deploy-note.md` | The two applications and their WARs: what is built, how each is delivered and deployed as `zsretailws` |
 | `deployment-modes.md` | With or without an ERP, ownership settings, the two types, the configuration files and the outside file (`configs/`) |
+| `config/reference-store.properties`, `config/reference-headoffice.properties` | Every configuration key of a store / a head office, the models of a new outside file (`ReferenceConfigFilesTest` keeps them complete) |
 | `backend.md` | Backend behaviour notes and recent changes |
 | `frontend.md` | Frontend behaviour notes and recent changes |
 | `generics.md` | `_BaseEntity` / `_BaseService` / `_BaseController` CRUD scaffolding |

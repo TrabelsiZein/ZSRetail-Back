@@ -44,7 +44,7 @@ class OldKeysGuardTest {
 			folders.add(project + "/src/main/java");
 			folders.add(project + "/src/main/resources");
 		}
-		folders.addAll(Arrays.asList("configs", "eclipse", "devenv"));
+		folders.addAll(Arrays.asList("configs", "eclipse", "devenv", "docs/config"));
 		return folders;
 	}
 
@@ -166,7 +166,8 @@ class OldKeysGuardTest {
 		assertFalse(scanned("core/src/main/resources/db/2.2.0/update.sql"), "a released script is never edited");
 		assertFalse(scanned("configs/local/test_happyness_ho.properties"), "Zein's own files");
 		assertTrue(scanned("configs/dev/store-b.properties"));
-		assertTrue(files().contains("configs/machine-model.properties"));
+		assertTrue(files().contains("docs/config/reference-store.properties"));
+		assertTrue(files().contains("docs/config/reference-headoffice.properties"));
 		// The shared Eclipse launches left the repository (2026-10-11): each developer's own, still scanned when there
 		assertTrue(folders().contains("eclipse"));
 		assertTrue(files().contains("devenv/common.ps1"));

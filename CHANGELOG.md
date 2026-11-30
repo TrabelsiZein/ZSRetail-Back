@@ -279,6 +279,13 @@ step 1's parts).
 - `convention.enabled`: `false` in core's `application.properties`; absent or blank is `false`; another value than
   `true` / `false` is one WARN and the module off, never a refused start. The commented line in
   `configs/machine-model.properties`; the configuration keys record "keys 124".
+- **Reference outside files**: `docs/config/reference-store.properties` and `docs/config/reference-headoffice.properties`
+  hold every configuration key of each type (database, server and logs, owners, head office link, each ERP connector,
+  modules, communication), each with what it does, its values, its default and who needs it; mandatory keys active with
+  CHANGE_ME, optional ones commented with their default. They **replace `configs/machine-model.properties`** (deleted;
+  README, `configs/README.txt`, `docs/deployment-modes.md`, `docs/deploy-note.md`, the module docs and the startup
+  message of a missing outside file point to them). `ReferenceConfigFilesTest` (network-tests) fails on a key the code
+  reads that a file lacks, on a key a file has that no code reads, and on a key of the wrong type. No behaviour change.
 
 ### DB script
 - `db/3.6.0/update.sql`: the version check (3.5.0 / 3.6.0) and `APP_VERSION` 3.6.0.

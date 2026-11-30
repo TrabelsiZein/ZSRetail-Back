@@ -27,6 +27,7 @@ import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.mock.env.MockEnvironment;
 
+import com.digithink.zsretail.core.support.Repo;
 import com.digithink.zsretail.support.Installations;
 import com.digithink.zsretail.support.Starts;
 
@@ -233,7 +234,9 @@ class ErpConnectorTest {
 	void existingFilesStart() throws IOException {
 		List<Path> files = new ArrayList<>();
 		Installations.machineFiles().forEach(file -> files.add(Installations.MACHINES.resolve(file)));
-		files.add(Installations.MACHINES.resolve("machine-model.properties"));
+		// 3.6.0: the two reference outside files (they replaced configs/machine-model.properties) start too
+		files.add(Repo.ROOT.resolve("docs/config/reference-store.properties"));
+		files.add(Repo.ROOT.resolve("docs/config/reference-headoffice.properties"));
 		for (String local : Installations.configFiles()) {
 			Path upgraded = folder.resolve(Installations.CONFIGS.resolve(local).getFileName());
 			try (OutputStream out = Files.newOutputStream(upgraded)) {

@@ -45,7 +45,7 @@ included). Below, "the POS machines page" is that page.
 | `rfid.enabled` | `true` \| `false`, trimmed, any case; blank (3.5.0) = `false` | `false` |
 
 - The store type file states `rfid.enabled=false`; an installation turns it on in its outside file
-  (`configs/machine-model.properties` shows the line, commented).
+  (`docs/config/reference-store.properties` shows the line, commented).
 - Blank (the line with nothing after the `=`, 3.5.0) is `false`, as a missing line (`NodeOwnership.moduleSwitch`,
   the rule of the three store module switches: `rfid.enabled`, `warranty.enabled`, `eventlog.enabled`).
 - Any other value stops the startup: `Invalid value '<v>' for property rfid.enabled: true (this store

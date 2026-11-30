@@ -13,8 +13,10 @@ head office address and key; it may change an owner. It names no type: the appli
 names it stops the startup, as does any line of 2.2.2 that is no longer read (code cleanup step 8; what to change:
 docs/deploy-note.md, "Upgrade from 2.2.2 to 2.3.0: the outside file"). Its keys win over the three files above.
 
+The models of a new installation (3.6.0, they replaced machine-model.properties): docs/config/reference-store.properties
+and docs/config/reference-headoffice.properties, every key of that type with what it does, its values and its default.
+
 This folder holds every such file of the repository (code cleanup step 7: deploy/ joined it):
-  machine-model.properties   the model: copy it for a new installation
   dev\                       this PC's dev instances (store A, store B, store C, the dev head office, with NAV)
   rehearsal\                 the rehearsal pair (devenv\rehearsal.ps1)
   customers\                 customers' values without their passwords; happyness-headoffice: the Happyness head

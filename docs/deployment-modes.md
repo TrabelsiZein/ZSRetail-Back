@@ -39,8 +39,9 @@ store, and `HeadOfficeApplication` as a head office.
 ## 2. The outside file (optional)
 
 Usually only the "where it runs" block of a real installation; it may also change any mode line, never the type.
-Model:
-`configs/machine-model.properties`. Loaded by `core/config/MachineFileEnvironmentPostProcessor`, before Spring reads its
+Models (3.6.0, they replaced `configs/machine-model.properties`): `docs/config/reference-store.properties` and
+`docs/config/reference-headoffice.properties`, every key the application of that type reads, with what it does, its values,
+its default and who needs it (`ReferenceConfigFilesTest` keeps them complete). Loaded by `core/config/MachineFileEnvironmentPostProcessor`, before Spring reads its
 configuration files, when:
 1. `-Dzsretail.machine-file=<path>` names it (dev scripts, IDE, or to override the Tomcat convention); a path that does not
    exist stops the startup (`Outside file not found: <path> ...`);
@@ -192,7 +193,6 @@ from the type file, a file states the mode lines that preset gave, so every key 
 
 | File | Type + mode lines | Was |
 |---|---|---|
-| `machine-model.properties` | — | the model |
 | `dev/headoffice.properties` | `headoffice` | devenv instance headoffice (888) |
 | `dev/headoffice-erp.properties` | `headoffice` + catalogue, customers, supply `ERP`, `erp.connector=emtop` | TEST NAV head office |
 | `dev/store-a.properties` | `store` + sales to `HEAD_OFFICE` | store A (`pos_db_prod`) |
@@ -227,7 +227,7 @@ outside file of `configs/` like the application; it keeps the six shapes of task
 
 **New installation**
 1. Create the empty SQL Server database.
-2. Copy `configs/machine-model.properties`: database, log file and image folder (their own per installation), no type
+2. Copy `docs/config/reference-store.properties` (a store) or `reference-headoffice.properties` (a head office): database, log file and image folder (their own per installation), no type
    (the application is the type), and the mode lines when the installation is not a plain store or head office (a store on
    NAV, a store of a network: the variants in `application-store.properties`), with the NAV connection or the head office link.
    The ERP connector with `erp.connector` (section 2), the only line that chooses it.

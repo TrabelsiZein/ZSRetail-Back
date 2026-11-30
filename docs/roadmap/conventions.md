@@ -98,7 +98,7 @@ Back end first, then the front. Each part is testable alone and has its commit.
   "conventions on".
 - `GET /config` `conventionEnabled` (`AppConfigDTO`, last field).
 - `convention.enabled=false` in core's `application.properties` (both applications read it), the commented line in
-  `configs/machine-model.properties`.
+  `docs/config/reference-store.properties` and `reference-headoffice.properties` (configs/machine-model.properties until 2026-11-30).
 - `db/3.6.0/update.sql`: the version step only (refuses a database not at 3.5.0 or 3.6.0; a second run is harmless).
 - Tests: `ConventionKeyTest`, `AppConfigAPITest`, the configuration keys record ("keys 124"). No bean depends on the
   switch yet: the installation beans record is unchanged.

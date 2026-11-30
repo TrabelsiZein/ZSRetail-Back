@@ -13,7 +13,7 @@ them (ACTIVE, EXPIRED, USED), marks one used and prints its slip. Pages `Warrant
 | `warranty.enabled` | `true` \| `false`, trimmed, any case; blank (3.5.0) = `false` | `false` |
 
 - A store only. The store type file states `warranty.enabled=false`; an installation turns it on in its outside file
-  (`configs/machine-model.properties` has the line, commented).
+  (`docs/config/reference-store.properties` has the line, commented).
 - Blank (the line with nothing after the `=`, 3.5.0) is `false`, as a missing line (`NodeOwnership.moduleSwitch`, as
   `rfid.enabled` and `eventlog.enabled`).
 - Any other value stops the startup: `Invalid value '<v>' for property warranty.enabled: true (this
