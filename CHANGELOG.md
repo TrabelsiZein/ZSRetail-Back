@@ -224,6 +224,13 @@ step 1's parts).
 - ParaFendri step 3 part 3 (for the front): `GET /config` `erpInvoiceNow` (last field; true on a store whose connector
   invoices at once); `GET /sales-header/{id}/details` also gives `invoiceNumber`, `invoiceCustomerName` and
   `localInvoice` (a local invoice exists).
+- ParaFendri invoice fields (step 3 part 4a): a ticket prepared for an invoice is posted to `salesOrders` with
+  `billToName` (the invoice name) and `vatRegistrationNo` (the matricule, at most 20 characters, else not sent); any
+  other ticket without them. BC's order cannot be changed: an invoice is asked (`shipAndInvoice`) only when the order
+  carries the matricule and name asked (read first; else refused, "this ticket is already in the ERP: the invoice name
+  and matricule cannot be sent yet", by the job and by invoice now); invoice now answers 409 `ALREADY_IN_ERP` and saves
+  nothing for a ticket already in the ERP without them, 400 for a matricule over 20. The "shipAndInvoice has no fiscal
+  fields" warning is gone.
 
 ### Fixes (ParaFendri, 3.6.0 branch `feature/parafendri-returns`)
 - Invoice now / the job: when BC made the invoice but its PDF could not be written here, the invoice number is kept and

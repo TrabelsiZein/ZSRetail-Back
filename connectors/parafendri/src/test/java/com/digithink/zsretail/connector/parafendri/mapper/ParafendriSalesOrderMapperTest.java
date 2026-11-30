@@ -90,6 +90,37 @@ class ParafendriSalesOrderMapperTest {
 	}
 
 	@Test
+	@DisplayName("Step 3 part 4a: a ticket prepared for an invoice sends billToName and vatRegistrationNo; any other none")
+	void invoiceFields() throws Exception {
+		ErpTicketDTO invoiced = ParafendriTickets.ticket();
+		invoiced.setPosInvoice(true);
+		invoiced.setFiscalRegistration(" 1234567A/M/000 ");
+		invoiced.setInvoiceCustomerName(" Société Test ");
+		ParafendriSalesOrder order = mapper.salesOrder(invoiced, "C-GREMDA", "PV-GREMDA", null);
+		assertEquals("1234567A/M/000", order.getVatRegistrationNo());
+		assertEquals("Société Test", order.getBillToName());
+		String body = new ObjectMapper().writeValueAsString(order);
+		assertTrue(body.contains("\"vatRegistrationNo\":\"1234567A/M/000\""), body);
+		assertTrue(body.contains("\"billToName\":\"Société Test\""), body);
+
+		// Prepared without a name: the matricule alone
+		invoiced.setInvoiceCustomerName(" ");
+		String noName = new ObjectMapper().writeValueAsString(mapper.salesOrder(invoiced, "C-GREMDA", "PV-GREMDA", null));
+		assertTrue(noName.contains("\"vatRegistrationNo\""));
+		assertTrue(!noName.contains("billToName"), noName);
+
+		// Not prepared (no invoice asked), even with a matricule left on the ticket: neither field
+		for (Boolean posInvoice : new Boolean[] { null, false }) {
+			ErpTicketDTO plain = ParafendriTickets.ticket();
+			plain.setPosInvoice(posInvoice);
+			plain.setFiscalRegistration("1234567A/M/000");
+			plain.setInvoiceCustomerName("Société Test");
+			String json = new ObjectMapper().writeValueAsString(mapper.salesOrder(plain, "C-GREMDA", "PV-GREMDA", null));
+			assertTrue(!json.contains("vatRegistrationNo") && !json.contains("billToName"), json);
+		}
+	}
+
+	@Test
 	@DisplayName("reductionPercent: none / zero / no base: 0; 5 decimals; never above 100")
 	void reductionPercent() {
 		assertEquals(0, BigDecimal.ZERO.compareTo(ParafendriMapper.reductionPercent(null, new BigDecimal("72"))));

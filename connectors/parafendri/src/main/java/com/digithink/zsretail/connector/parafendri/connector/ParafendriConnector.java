@@ -33,6 +33,7 @@ import com.digithink.zsretail.erp.api.ErpStoreLocation;
 import com.digithink.zsretail.erp.api.ErpSyncWarningException;
 import com.digithink.zsretail.erp.api.dto.ErpCustomerDTO;
 import com.digithink.zsretail.erp.api.dto.ErpDeletionLogEntryDTO;
+import com.digithink.zsretail.erp.api.dto.ErpFailure;
 import com.digithink.zsretail.erp.api.dto.ErpInvoiceResult;
 import com.digithink.zsretail.erp.api.dto.ErpItemBarcodeDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemCategoryDTO;
@@ -349,6 +350,15 @@ public class ParafendriConnector implements ErpConnector {
 					+ (ticketNo.isEmpty() ? "it has no number" : "DEFAULT_LOCATION is not configured"), ticket, null,
 					address);
 		}
+		// 3.6.0, step 3 part 4a: the fiscal registration the order carries, at most BC's length (else BC refuses the whole
+		// ticket at every run): refused here, nothing sent
+		if (Boolean.TRUE.equals(ticket.getPosInvoice()) && ticket.getFiscalRegistration() != null
+				&& ticket.getFiscalRegistration().trim().length() > ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX) {
+			return ErpOperationResult.failure("parafendri: the ticket " + ticketNo + " was not sent: its fiscal registration "
+					+ ticket.getFiscalRegistration().trim() + " has " + ticket.getFiscalRegistration().trim().length()
+					+ " characters, the ERP takes " + ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX, ticket, null, address)
+					.withFailure(ErpFailure.REFUSED);
+		}
 		ParafendriSalesOrder order = null;
 		List<String> warnings = new ArrayList<>();
 		try {
@@ -408,9 +418,11 @@ public class ParafendriConnector implements ErpConnector {
 	 * Step 7: the invoice of a ticket already in Business Central (externalReference: its sales order number, the
 	 * ticket's ERP number). Looked up first, shipAndInvoice?$filter=orderNo eq 'X' (its key), so never made twice: a row
 	 * with its invoice number answers, nothing posted. Else one POST { orderNo }: Business Central ships and invoices the
-	 * order and answers the invoice number and the PDF in base64 (decoded here). The page has no field for the fiscal
-	 * registration or the invoice name: they are said in the message of the result and in one warning per export run
-	 * ({@link #NO_FISCAL_FIELDS}). A failed lookup posts nothing. The communications log gets the answer without the PDF.
+	 * order and answers the invoice number and the PDF in base64 (decoded here). 3.6.0, step 3 part 4a: the fiscal
+	 * registration and the name travel on the sales order (vatRegistrationNo, billToName, posted with the ticket); before
+	 * the POST the order is read and must carry them ({@link #orderWithoutInvoiceFields}): else nothing is posted, the
+	 * invoice refused (BC's order cannot be changed). A failed lookup posts nothing. The communications log gets the
+	 * answer without the PDF.
 	 */
 	@Override
 	public ErpInvoiceResult requestInvoice(String externalReference, String fiscalRegistration,
@@ -430,27 +442,58 @@ public class ParafendriConnector implements ErpConnector {
 						+ " is already invoiced in Business Central as " + known.getInvoiceNo().trim()
 						+ ": not asked again");
 			}
+			String refusal = orderWithoutInvoiceFields(orderNo, fiscalRegistration, invoiceCustomerName);
+			if (refusal != null) {
+				return ErpInvoiceResult.of(ErpOperationResult.failure(refusal, request, null, address)
+						.withFailure(ErpFailure.REFUSED));
+			}
 			ParafendriShipAndInvoiceRow made = client.postShipAndInvoice(orderNo);
 			if (made == null || !notBlank(made.getInvoiceNo())) {
 				return ErpInvoiceResult.of(ErpOperationResult.failure("parafendri: Business Central answered the invoice"
 						+ " of sales order " + orderNo + " without an invoice number", request,
 						made == null ? null : withoutPdf(made), address));
 			}
-			ErpInvoiceResult result = invoiced(made, request, address, "parafendri: sales order " + orderNo
-					+ " shipped and invoiced as " + made.getInvoiceNo().trim()
-					+ notSent(fiscalRegistration, invoiceCustomerName));
-			if (notBlank(fiscalRegistration) || notBlank(invoiceCustomerName)) {
-				result.addWarning(NO_FISCAL_FIELDS);
-			}
-			return result;
+			return invoiced(made, request, address, "parafendri: sales order " + orderNo + " shipped and invoiced as "
+					+ made.getInvoiceNo().trim());
 		} catch (ParafendriReadException e) {
 			return ErpInvoiceResult.of(ErpOperationResult.failure(e.getMessage(), request, null, address)
 					.withFailure(e.getFailure()));
 		}
 	}
 
-	/** Step 7: said once per export run when an invoice was asked with a fiscal registration or name not sendable. */
-	public static final String NO_FISCAL_FIELDS = "shipAndInvoice has no fiscal fields — ask the BC contact";
+	/**
+	 * 3.6.0, step 3 part 4a, THE place of the rule "an invoice only from an order posted with its invoice fields" (to
+	 * replace once BC lets an order be changed): null when the sales order carries the fiscal registration
+	 * (vatRegistrationNo) and, when one is asked, the name (billToName), both compared trimmed, case ignored; else why
+	 * the invoice is refused. Nothing asked (no fiscal registration, no name): null. The order read by its number
+	 * (salesOrders?$filter=number eq 'X'); not found: refused too.
+	 */
+	String orderWithoutInvoiceFields(String orderNo, String fiscalRegistration, String invoiceCustomerName) {
+		if (!notBlank(fiscalRegistration) && !notBlank(invoiceCustomerName)) {
+			return null;
+		}
+		ParafendriSalesOrderRow order = client.readSalesOrdersByNumber(orderNo).stream()
+				.filter(row -> notBlank(row.getNumber())).findFirst().orElse(null);
+		if (order == null) {
+			return "parafendri: not invoiced: sales order " + orderNo + " was not found in Business Central";
+		}
+		boolean fiscalOk = !notBlank(fiscalRegistration) || same(order.getVatRegistrationNo(), fiscalRegistration);
+		boolean nameOk = !notBlank(invoiceCustomerName) || same(order.getBillToName(), invoiceCustomerName);
+		if (fiscalOk && nameOk) {
+			return null;
+		}
+		return ORDER_WITHOUT_INVOICE_FIELDS + " (sales order " + orderNo + ": fiscal registration "
+				+ (notBlank(order.getVatRegistrationNo()) ? order.getVatRegistrationNo().trim() : "none") + ", name "
+				+ (notBlank(order.getBillToName()) ? order.getBillToName().trim() : "none") + ")";
+	}
+
+	/** 3.6.0: the refusal of an invoice whose order is in BC without its invoice fields. */
+	public static final String ORDER_WITHOUT_INVOICE_FIELDS = "this ticket is already in the ERP: the invoice name and"
+			+ " matricule cannot be sent yet";
+
+	private static boolean same(String a, String b) {
+		return notBlank(a) && notBlank(b) && a.trim().equalsIgnoreCase(b.trim());
+	}
 
 	/** Step 7: a row with its invoice number as a success, the PDF decoded (none, or not readable: said, no PDF). */
 	private static ErpInvoiceResult invoiced(ParafendriShipAndInvoiceRow row, Object request, String address,
@@ -481,16 +524,6 @@ public class ParafendriConnector implements ErpConnector {
 				? row.getInvoicePdfBase64().trim().length() + " characters, not logged"
 				: null);
 		return logged;
-	}
-
-	/** Step 7: the fiscal registration and invoice name that shipAndInvoice cannot take, for the message. */
-	private static String notSent(String fiscalRegistration, String invoiceCustomerName) {
-		if (!notBlank(fiscalRegistration) && !notBlank(invoiceCustomerName)) {
-			return "";
-		}
-		return "; not sent (shipAndInvoice has no field for them): fiscal registration "
-				+ (notBlank(fiscalRegistration) ? fiscalRegistration.trim() : "-") + ", invoice name "
-				+ (notBlank(invoiceCustomerName) ? invoiceCustomerName.trim() : "-");
 	}
 
 	/** Step 6: said once per export run when Business Central does not let the lookup filter on ticketNo. */

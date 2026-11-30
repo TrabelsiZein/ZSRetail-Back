@@ -324,6 +324,16 @@ public class ParafendriRestClient {
 	}
 
 	/**
+	 * 3.6.0, step 3 part 4a: the sales order of this number, GET salesOrders?$filter=number eq 'X' (number filters in
+	 * BC), to read the invoice fields it was posted with.
+	 */
+	public List<ParafendriSalesOrderRow> readSalesOrdersByNumber(String number) {
+		URI uri = UriComponentsBuilder.fromHttpUrl(salesOrdersAddress())
+				.queryParam("$filter", "number eq '" + quoted(number) + "'").build().encode().toUri();
+		return readAll(ParafendriConfig.SALES_ORDERS, uri, SALES_ORDER_ROWS);
+	}
+
+	/**
 	 * Step 6: one ticket posted, its lines in the same POST (deep insert); Business Central's answer, the header with its
 	 * number and orderStatus. A refusal throws {@link ParafendriReadException} naming the status and Business Central's
 	 * own error text; no answer (a timeout) too: the ticket may have been created, which the next run's lookup finds.

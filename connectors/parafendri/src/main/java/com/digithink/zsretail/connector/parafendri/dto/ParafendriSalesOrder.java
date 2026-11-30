@@ -46,6 +46,16 @@ public class ParafendriSalesOrder {
 	private BigDecimal invoiceDiscountPercent;
 	@JsonProperty("fenceNo")
 	private String fenceNo;
+	/**
+	 * 3.6.0 (step 3, part 4a): a ticket prepared for an invoice carries the invoice's name and fiscal registration (BC's
+	 * order cannot be updated afterwards: Insertable, not Updatable); left out of the body otherwise.
+	 */
+	@JsonProperty("billToName")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String billToName;
+	@JsonProperty("vatRegistrationNo")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String vatRegistrationNo;
 	@JsonProperty("salesOrderLines")
 	private List<Line> salesOrderLines = new ArrayList<>();
 

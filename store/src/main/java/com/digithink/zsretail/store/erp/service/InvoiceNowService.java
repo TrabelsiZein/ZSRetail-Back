@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.erp.api.ErpAbilities;
 import com.digithink.zsretail.erp.api.ErpAbility;
+import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
 
 /**
  * 3.6.0, ParaFendri step 3: "invoice now" (POST /sales-header/{id}/invoice-now). The right read:prepare-invoice,
@@ -67,6 +68,11 @@ public class InvoiceNowService {
 		if (fiscalRegistration == null || fiscalRegistration.trim().isEmpty()) {
 			return answer(HttpStatus.BAD_REQUEST, "INVALID", "Fiscal Registration is mandatory");
 		}
+		if (fiscalRegistration.trim().length() > ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX) {
+			return answer(HttpStatus.BAD_REQUEST, "INVALID", "Fiscal Registration must not exceed "
+					+ ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX + " characters (ERP limit). Current length: "
+					+ fiscalRegistration.trim().length());
+		}
 		if (invoiceCustomerName != null && invoiceCustomerName.trim().length() > NAME_MAX) {
 			return answer(HttpStatus.BAD_REQUEST, "INVALID", "Invoice customer name must not exceed " + NAME_MAX
 					+ " characters (ERP limit). Current length: " + invoiceCustomerName.trim().length());
@@ -88,6 +94,7 @@ public class InvoiceNowService {
 	static HttpStatus statusOf(WholeTicketOutcome.Kind kind) {
 		switch (kind) {
 		case BUSY:
+		case ALREADY_IN_ERP: // 3.6.0, step 3 part 4a: nothing saved, nothing sent
 			return HttpStatus.CONFLICT;
 		case NOT_FOUND:
 			return HttpStatus.NOT_FOUND;

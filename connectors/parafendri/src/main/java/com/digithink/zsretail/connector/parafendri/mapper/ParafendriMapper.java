@@ -496,6 +496,12 @@ public class ParafendriMapper {
 		order.setDiscountPercent(reduction);
 		order.setInvoiceDiscountAmount(null);
 		order.setFenceNo(blankToNull(ticket.getCashierSessionId()));
+		// 3.6.0, step 3 part 4a: a ticket prepared for an invoice carries its name and fiscal registration (the order
+		// cannot be changed once in BC); else neither is sent
+		if (Boolean.TRUE.equals(ticket.getPosInvoice())) {
+			order.setBillToName(blankToNull(ticket.getInvoiceCustomerName()));
+			order.setVatRegistrationNo(blankToNull(ticket.getFiscalRegistration()));
+		}
 		int position = 0;
 		for (ErpTicketLineDTO line : ticket.getLines()) {
 			if (LOCAL_TAX_STAMP.equals(trimmed(line.getItemExternalId()))) {

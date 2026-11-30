@@ -25,4 +25,7 @@ public class ParafendriSalesOrderRow {
 	private String locationCode;
 	private String orderStatus;
 	private BigDecimal amountIncludingVAT;
+	/** 3.6.0: the invoice's name and fiscal registration the order was posted with (blank: none). */
+	private String billToName;
+	private String vatRegistrationNo;
 }

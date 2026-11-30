@@ -213,22 +213,68 @@ class InvoiceNowTest {
 	@Test
 	@DisplayName("Refused: the ERP's own text; a second click with another matricule and name replaces them, then invoiced")
 	void refusedThenSecondClick() {
-		when(manager.pushTicket(any())).thenReturn(ErpOperationResult.success("CV-000001"));
-		when(manager.requestInvoice(anyString(), any(), any())).thenReturn(ErpInvoiceResult.of(ErpOperationResult
-				.failure("parafendri: asking the invoice ... failed: HTTP 400 : Le client est bloqué.")
-				.withFailure(ErpFailure.REFUSED)));
+		// The order refused (not in the ERP): a second click replaces the matricule and the name, then sends
+		when(manager.pushTicket(any())).thenReturn(ErpOperationResult
+				.failure("parafendri: posting the ticket ... failed: HTTP 400 : Le client est bloqué.")
+				.withFailure(ErpFailure.REFUSED));
 		InvoiceNowService.Answer refused = service("parafendri").invoiceNow(7L, "OLD/M/000", "Ancien nom");
 		assertEquals(HttpStatus.OK, refused.getStatus());
 		assertEquals("REFUSED", refused.getBody().get("outcome"));
 		assertTrue(String.valueOf(refused.getBody().get("message")).endsWith("Le client est bloqué."));
 		assertEquals("OLD/M/000", ticket.getFiscalRegistration());
+		assertNull(ticket.getErpNo());
 
+		when(manager.pushTicket(any())).thenReturn(ErpOperationResult.success("CV-000001"));
 		when(manager.requestInvoice("CV-000001", "NEW/M/000", "Nouveau nom")).thenReturn(invoice("FV-000009"));
 		InvoiceNowService.Answer second = service("parafendri").invoiceNow(7L, "NEW/M/000", "Nouveau nom");
 		assertEquals("INVOICED", second.getBody().get("outcome"));
 		assertEquals("NEW/M/000", ticket.getFiscalRegistration(), "replaced");
 		assertEquals("Nouveau nom", ticket.getInvoiceCustomerName(), "replaced");
-		verify(manager, times(1)).pushTicket(any());
+		verify(manager, times(2)).pushTicket(any());
+	}
+
+	@Test
+	@DisplayName("Step 3 part 4a: the order already in the ERP without these fields: 409 ALREADY_IN_ERP, nothing saved, nothing sent")
+	void alreadyInErp() {
+		// Posted before any invoice was asked: the order has no matricule
+		ticket.setErpNo("CV-000001");
+		ticket.setSynchronizationStatus(SynchronizationStatus.TOTALLY_SYNCHED);
+		InvoiceNowService.Answer answer = service("parafendri").invoiceNow(7L, "1234567A/M/000", "Société Test");
+		assertEquals(HttpStatus.CONFLICT, answer.getStatus());
+		assertEquals("ALREADY_IN_ERP", answer.getBody().get("outcome"));
+		assertEquals("this ticket is already in the ERP: the invoice name and matricule cannot be sent yet",
+				answer.getBody().get("message"));
+		assertFalse(Boolean.TRUE.equals(ticket.getInvoiced()), "no local preparation");
+		assertNull(ticket.getFiscalRegistration());
+		assertEquals(SynchronizationStatus.TOTALLY_SYNCHED, ticket.getSynchronizationStatus());
+		verifyNoInteractions(manager);
+		verify(headers, never()).save(any());
+
+		// Posted with OLD (prepared first), the invoice failed: OTHER matricule refused; the same one sent again
+		ticket.setInvoiced(true);
+		ticket.setFiscalRegistration("OLD/M/000");
+		ticket.setInvoiceCustomerName("Ancien nom");
+		ticket.setSynchronizationStatus(SynchronizationStatus.PARTIALLY_SYNCHED);
+		assertEquals("ALREADY_IN_ERP", service("parafendri").invoiceNow(7L, "NEW/M/000", "Ancien nom").getBody()
+				.get("outcome"));
+		assertEquals("ALREADY_IN_ERP", service("parafendri").invoiceNow(7L, "OLD/M/000", "Autre nom").getBody()
+				.get("outcome"));
+		assertEquals("OLD/M/000", ticket.getFiscalRegistration(), "unchanged");
+		verifyNoInteractions(manager);
+		when(manager.requestInvoice(anyString(), any(), any())).thenReturn(invoice("FV-000001"));
+		assertEquals("INVOICED", service("parafendri").invoiceNow(7L, " old/m/000 ", "ancien nom").getBody().get("outcome"),
+				"the same matricule and name (case and spaces aside): sent");
+	}
+
+	@Test
+	@DisplayName("Step 3 part 4a: a matricule over 20 characters: 400, nothing read")
+	void fiscalRegistrationTooLong() {
+		InvoiceNowService.Answer answer = service("parafendri").invoiceNow(7L, "123456789012345678901", null);
+		assertEquals(HttpStatus.BAD_REQUEST, answer.getStatus());
+		assertTrue(String.valueOf(answer.getBody().get("message")).startsWith("Fiscal Registration must not exceed 20"));
+		verify(headers, never()).findById(any());
+		assertEquals(HttpStatus.NOT_FOUND, service("parafendri").invoiceNow(99L, "12345678901234567890", null).getStatus(),
+				"20 characters pass the check (then an unknown ticket: 404)");
 	}
 
 	@Test
@@ -316,7 +362,10 @@ class InvoiceNowTest {
 			job.get(10, TimeUnit.SECONDS);
 			assertEquals("CV-000001", ticket.getErpNo());
 
-			// The click is sending it (the invoice asked): the job leaves it, no error, no second call
+			// The click is sending it (the invoice asked): the job leaves it, no error, no second call. The ticket was
+			// prepared with this matricule before its post (step 3 part 4a: else the click answers ALREADY_IN_ERP)
+			ticket.setInvoiced(true);
+			ticket.setFiscalRegistration("1234567A/M/000");
 			CountDownLatch inside2 = new CountDownLatch(1);
 			CountDownLatch release2 = new CountDownLatch(1);
 			when(manager.requestInvoice(anyString(), any(), any())).thenAnswer(call -> {

@@ -834,11 +834,18 @@ dependency on another connector:
     `.../pos-images/erp-invoices/`.
   - **Never twice** (`ParafendriConnector.requestInvoice`): first `GET shipAndInvoice?$filter=orderNo eq '<erpNo>'`; a
     row with its `invoiceNo` answers (its PDF decoded), nothing posted. A failed lookup posts nothing.
-  - **Fiscal registration and name: not sendable** (`shipAndInvoice` has no field for them, **open with Sayf**): they
-    are written in the message of the `REQUEST_INVOICE` row ("...; not sent (shipAndInvoice has no field for them):
-    fiscal registration X, invoice name Y"), and the run writes **one** WARN, in the log and as a WARNING row
-    (operation `REQUEST_INVOICE`): "shipAndInvoice has no fiscal fields — ask the BC contact". Until Sayf adds them, the
-    invoice Business Central makes is in the name of the point de vente's customer (`customerNo` of the sales order).
+  - **Fiscal registration and name, 3.6.0 (step 3 part 4a)**: `shipAndInvoice` has no field for them, but
+    `salesOrders` now has **`vatRegistrationNo`** and **`billToName`** (Insertable, **not Updatable**). A ticket prepared
+    for an invoice (`ErpTicketDTO.posInvoice`) is posted with them (`ParafendriMapper.salesOrder`; a blank name left
+    out); any other ticket without them. The matricule at most `ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX` (20,
+    standard BC's VAT Registration No.; this BC's `$metadata` gives no MaxLength): longer, the ticket is not sent
+    (`REFUSED`). **An invoice only from an order posted with its fields** (one place,
+    `ParafendriConnector.orderWithoutInvoiceFields`, to replace when BC lets an order be changed): before the POST
+    `shipAndInvoice`, the order is read (`salesOrders?$filter=number eq 'X'`) and must carry the matricule and the name
+    asked (trimmed, case ignored); else nothing is posted and the invoice is refused, "this ticket is already in the
+    ERP: the invoice name and matricule cannot be sent yet (...)", the job counting it as an error at every run (an
+    order already invoiced is answered by the lookup first, never checked). Before 3.6.0 the invoice was made in the
+    point de vente customer's name and the run wrote a WARN "shipAndInvoice has no fiscal fields" (removed).
   - The communications log: the request `{ orderNo }`, the answer without the PDF (`invoicePdfBase64`: its length), the
     message with the invoice number or Business Central's own error text.
   - Tests: `ParafendriInvoiceTest` (the samples `shipAndInvoice-request.json` / `shipAndInvoice-answer.json`, a 49-byte
@@ -891,6 +898,12 @@ dependency on another connector:
     PDF, or **another invoice number** than the ticket's: 502 (nothing written). JSON `{code, message}` on an error.
     The ticket is never changed; no lock (the file is written through a `.part` file). A read: not classed in
     `PosMachineSellingGuard` (it classes the writes only; its test refuses a read in its lists).
+  - **Order already in BC (step 3 part 4a)**: invoice now answers **409 `ALREADY_IN_ERP`** ("this ticket is already in
+    the ERP: the invoice name and matricule cannot be sent yet"), nothing saved, nothing sent, for a ticket with its
+    `erpNo` unless it was prepared with this very matricule and name (then its order carries them, e.g. a second click
+    after `QUEUED`): `TicketExportService.orderPostedWithoutTheseFields`. The connector's check above stays the
+    authority (the job, an order prepared by the old `prepare-invoice` after its post). The matricule over 20
+    characters: 400 on invoice now (the old `prepare-invoice` unchanged).
   - **Still open**: `ticketNo` is not filterable in BC (checked 2026-11-30 on `salesOrders` and `salesReturnOrders`):
     after an `UNCERTAIN` post the job posts the ticket again and BC makes it `Double`, which `shipAndInvoice` refuses.
   - Tests: `InvoiceNowTest` (network-tests: invoiced with the quick mark, queued, uncertain on the post and on the
