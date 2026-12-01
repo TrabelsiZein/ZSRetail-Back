@@ -172,6 +172,40 @@ class CopiesDownPullerTest {
 	}
 
 	@Test
+	@DisplayName("3.6.0, conventions step 6, D2: CONVENTIONS pulled before PROMOTIONS, with its handler's page size (500); the others 100")
+	void conventionsFirstWithTheirPageSize() {
+		DownHandler conventions = new DownHandler() {
+			@Override
+			public DataDomain getDomain() {
+				return DataDomain.CONVENTIONS;
+			}
+
+			@Override
+			public int pageSize() {
+				return 500;
+			}
+
+			@Override
+			public DownApplyResult apply(List<JsonNode> records, List<String> removed) {
+				return DownApplyResult.none();
+			}
+		};
+		job = job(Arrays.asList(handler(), conventions)); // given in any order
+		ObjectNode empty = mapper.createObjectNode();
+		empty.putArray("records");
+		empty.putArray("removed");
+		empty.put("cursor", "0");
+		empty.put("more", false);
+		server.expect(requestTo(startsWith("http://localhost:888/zsretail/api/ho/down/conventions?")))
+				.andExpect(queryParam("limit", "500"))
+				.andRespond(withSuccess(empty.put("domain", "CONVENTIONS").toString(), MediaType.APPLICATION_JSON));
+		expect("", page("1", false, Collections.emptyList()));
+		puller.runCycle();
+		server.verify();
+		assertEquals(Arrays.asList(DataDomain.CONVENTIONS, DataDomain.PROMOTIONS), puller.getDomains());
+	}
+
+	@Test
 	@DisplayName("The cursor is saved exactly as the head office sent it and sent back unchanged at the next pull")
 	void cursorSentBackUnchanged() {
 		expect("", page("41", false, Arrays.asList(record("P1", "Summer"), record("P2", "Winter"))));

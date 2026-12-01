@@ -15,6 +15,9 @@ $DevInstances = [ordered]@{
 	'headoffice' = @{ Type = 'headoffice'; Machine = 'dev\headoffice.properties'; Port = 888; Db = 'pos_headoffice'; Code = $null;     Log = 'C:\zsretail-headoffice\backend.log' }
 	'store-b'    = @{ Type = 'store';      Machine = 'dev\store-b.properties';    Port = 555; Db = 'pos_store_b';    Code = 'STORE-B'; Log = 'C:\zsretail-store-b\backend.log' }
 	'store-c'    = @{ Type = 'store';      Machine = 'dev\store-c.properties';    Port = 556; Db = 'pos_store_c';    Code = 'STORE-C'; Log = 'C:\zsretail-store-c\backend.log' }
+	# 3.6.0, conventions step 6 (D2): a new installation whose promotions (and conventions) are the head office's; not in
+	# the default list of start.ps1: started with -Instance store-d
+	'store-d'    = @{ Type = 'store';      Machine = 'dev\store-d.properties';    Port = 559; Db = 'pos_store_d';    Code = 'STORE-D'; Log = 'C:\zsretail-store-d\backend.log' }
 	# Rehearsal environment (devenv\rehearsal.ps1): beside the L2 instances, never started by start.ps1 without -Instance
 	'reh-headoffice' = @{ Type = 'headoffice'; Machine = 'rehearsal\headoffice.properties'; Port = 889; Db = 'pos_rehearsal_ho'; Code = $null;     Log = 'C:\zsretail-rehearsal\headoffice\backend.log' }
 	'reh-store-1'    = @{ Type = 'store';      Machine = 'rehearsal\store-1.properties';    Port = 557; Db = 'pos_rehearsal_s1'; Code = 'STORE-1'; Log = 'C:\zsretail-rehearsal\store-1\backend.log' }

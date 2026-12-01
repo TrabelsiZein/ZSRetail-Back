@@ -1,5 +1,9 @@
 package com.digithink.zsretail.store.holink.service;
 
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -17,6 +21,7 @@ import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
@@ -52,6 +57,68 @@ public class DownRecordLog {
 	public DownRecordLog(DownRecordRepository repository, Supplier<LocalDateTime> clock) {
 		this.repository = repository;
 		this.clock = clock;
+	}
+
+	/** 3.6.0, conventions step 6, part D2: the new rows of a page in JDBC batches (none in the tests: saveAll). */
+	private JdbcTemplate jdbc;
+
+	@Autowired(required = false)
+	public void setJdbc(JdbcTemplate jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	static final String INSERT = "insert into hol_down_record (active, created_at, created_by, updated_at, updated_by,"
+			+ " domain, record_code, record_name, status, reason, info, payload, received_at, status_since)"
+			+ " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+	/**
+	 * 3.6.0, conventions step 6, part D2: the rows of records that have none yet (the caller read the page's rows with
+	 * {@link #rowsOf}: these codes are not there), inserted in the caller's transaction in JDBC batches (the id is an
+	 * identity: JPA would insert them one by one, a first copy of 5,000 cards is 5,000 round trips). The same row as
+	 * {@link #track} writes for a new record. Each row: domain, code, name, status, reason, info, payload.
+	 */
+	public void insertNew(List<DownRecord> rows) {
+		if (rows.isEmpty()) {
+			return;
+		}
+		LocalDateTime now = clock.get();
+		for (DownRecord row : rows) {
+			row.setReason(cut(row.getReason()));
+			row.setInfo(cut(row.getInfo()));
+			row.setReceivedAt(now);
+			row.setStatusSince(now);
+		}
+		if (jdbc == null) {
+			repository.saveAll(rows);
+			return;
+		}
+		jdbc.batchUpdate(INSERT, rows, 1000, (ps, row) -> bind(ps, row, now));
+	}
+
+	private static void bind(PreparedStatement ps, DownRecord row, LocalDateTime now) throws SQLException {
+		Timestamp at = Timestamp.valueOf(now);
+		ps.setBoolean(1, true);
+		ps.setTimestamp(2, at);
+		ps.setString(3, "System");
+		ps.setTimestamp(4, at);
+		ps.setNull(5, Types.VARCHAR);
+		ps.setString(6, row.getDomain().name());
+		ps.setString(7, row.getRecordCode());
+		text(ps, 8, row.getRecordName());
+		ps.setString(9, row.getStatus().name());
+		text(ps, 10, row.getReason());
+		text(ps, 11, row.getInfo());
+		text(ps, 12, row.getPayload());
+		ps.setTimestamp(13, at);
+		ps.setTimestamp(14, at);
+	}
+
+	private static void text(PreparedStatement ps, int i, String value) throws SQLException {
+		if (value == null) {
+			ps.setNull(i, Types.NVARCHAR);
+		} else {
+			ps.setString(i, value);
+		}
 	}
 
 	/**

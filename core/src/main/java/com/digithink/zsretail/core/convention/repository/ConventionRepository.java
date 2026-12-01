@@ -52,4 +52,25 @@ public interface ConventionRepository extends _BaseRepository<Convention, Long> 
 	/** Step 6, part D1: every code, in creation order (the copies down's startup backfill). */
 	@Query("select c.code from Convention c order by c.id")
 	java.util.List<String> allCodes();
+
+	/**
+	 * Step 6, part D2 (a store whose promotions are the head office's): its own conventions still active (origin LOCAL or
+	 * null), suspended at each pull.
+	 */
+	@Query("select c from Convention c where c.status = com.digithink.zsretail.core.convention.enumeration.ConventionStatus.ACTIVE"
+			+ " and (c.origin is null or c.origin <> com.digithink.zsretail.core.model.enumeration.RecordOrigin.HEAD_OFFICE)")
+	java.util.List<Convention> findActiveLocal();
+
+	/**
+	 * Step 6, part D2: a convention removed at the head office is deleted here only when no ticket ever used it: its
+	 * tickets (the card's convention, or a NO_CARD ticket), the tickets of its cards, the lines priced by its promotions.
+	 * Read once per convention removed (rare: the head office deletes only a convention without card or promotion); the
+	 * columns have no index of their own, the tickets of a card are on ix_sales_header_convention_card.
+	 */
+	@Query("select count(h) from SalesHeader h where h.conventionId = :id or h.conventionCardId in"
+			+ " (select k.id from ConventionCard k where k.convention.id = :id)")
+	long countTickets(@Param("id") Long id);
+
+	@Query("select count(l) from SalesLine l where l.conventionId = :id")
+	long countTicketLines(@Param("id") Long id);
 }

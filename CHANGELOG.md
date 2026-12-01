@@ -23,6 +23,10 @@ step 1's parts).
 - **A store whose cashiers pick the ticket's customer (EMTOP) adds `pos.customer-selection.enabled=true` to its outside
   file.** From 3.6.0 the till's "Clients" button is off by default: without the line, every sale is the default
   customer's and a sale with another customer is refused.
+- **Conventions of a head office** (step 6): `convention.enabled=true` on the head office and on each store whose
+  `ownership.promotions` is `HEAD_OFFICE`. Such a store takes the head office's conventions and cards (module on or
+  off) and suspends its own at its first pull (kept, with their cards); a code or card number equal to one of its own
+  is an `ERROR` on the received record (the "Données échangées" page), the store's own row untouched.
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):
@@ -266,6 +270,16 @@ step 1's parts).
   suspended, reactivated or deleted; the cards of a generation, an import, a block / unblock (the cards changed only)
   in one bulk record, a holder's name or employee number. The startup backfill gives a row to the conventions, then the
   cards, that exist. No store pulls the domain yet (part D2). The plan: `docs/roadmap/conventions.md`, "Step 6".
+- Conventions, step 6, part D2: a store whose promotions are the head office's receives its conventions and cards
+  (`ConventionDownHandler`, the module on or off; a store that owns its promotions has none and pulls nothing new). A
+  convention by code (origin `HEAD_OFFICE`, its card counter never touched), a card by number (status, holder name,
+  employee number; never the phone nor `exported_at`); a card before its convention waits (retried, not an error); a
+  code or number of a local one: `ERROR` on that record, the local row untouched; the local conventions still active
+  suspended before each pull; a convention removed at the head office deleted when nothing here uses it, otherwise
+  suspended; no event. 500 codes per page for this domain (`DownHandler.pageSize`, the others 100), a page in one
+  transaction, the new cards and tracking rows in JDBC batches (`DownRecordLog.insertNew`); a page refused, applied
+  record by record. Live: 5,000 cards to a new store in 12.1 s. The `convention.enabled` comments of the two reference
+  files say it. Dev: the devenv instance `store-d` (port 559, `pos_store_d`, `configs/dev/store-d.properties`).
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:

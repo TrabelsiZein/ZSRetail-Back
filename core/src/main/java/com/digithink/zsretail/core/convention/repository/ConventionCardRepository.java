@@ -119,6 +119,13 @@ public interface ConventionCardRepository extends _BaseRepository<ConventionCard
 			+ " join c.convention v where c.cardNumber in :numbers")
 	List<Object[]> copiesOf(@Param("numbers") Collection<String> numbers);
 
+	/**
+	 * Step 6, part D2 (a store): the cards of these numbers with their convention, one query for a page of the copies
+	 * down (at most 500, on uk_convention_card_number).
+	 */
+	@Query("select c from ConventionCard c join fetch c.convention where c.cardNumber in :numbers")
+	List<ConventionCard> findWithConventionByCardNumberIn(@Param("numbers") Collection<String> numbers);
+
 	/** Step 6, part D1: every card number, in creation order (the copies down's startup backfill). */
 	@Query("select c.cardNumber from ConventionCard c order by c.id")
 	List<String> allNumbers();

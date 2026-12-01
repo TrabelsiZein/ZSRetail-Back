@@ -1071,8 +1071,47 @@ office owns the promotions it owns the conventions; they reach its stores as cop
   (`ConventionRepository.allCodes`, `ConventionCardRepository.allNumbers`), gets its row when it has none, in chunks of
   500 (one update of the sequence per chunk): the conventions get the lower numbers, so a store's first pull brings
   them first.
-- A store does not pull the domain yet (part D2: its handler). Measured in the tests (H2, the change tables in memory):
-  5,000 cards generated and recorded in 0.36 s, pulled in 10 pages of 500 in 0.26 s.
+- Measured in the tests (H2, the change tables in memory): 5,000 cards generated and recorded in 0.36 s, pulled in 10
+  pages of 500 in 0.26 s. On SQL Server: part D2's live check below.
+
+### The store receives them (part D2)
+
+`ConventionDownHandler` (store, `@ConditionalOnInstallation(PROMOTIONS_FROM_HEAD_OFFICE)`): only a store whose
+promotions are the head office's (the conventions follow `ownership.promotions`), **the module on or off** (decision 3:
+the data stays in sync; the engine ignores reserved promotions while the module is off). A store that owns its promotions
+has no such bean: it never pulls nor applies `CONVENTIONS` (store B; the installation beans record).
+
+| Record | At the store |
+|---|---|
+| `CONV:<code>` | The convention saved by code, `origin` `HEAD_OFFICE`, audit user `HEAD_OFFICE`; every field of the copy; the generation counter `last_card_seq` never touched (0 when created). The same copy again: nothing written |
+| `CONV:<code>` of a local convention (`origin` `LOCAL` or null) | `ERROR` `code already used by a local convention of this store`; the local row untouched; retried every cycle |
+| `CARD:<number>` | The card saved by number under its convention: status, holder name, employee number. **The phone and `exported_at` are never written** (a phone already there is left as it is). The same copy again: nothing written |
+| `CARD:<number>` before its convention | `WAITING` `not in this store: convention <code>` (not an error), retried every cycle; a later page of the same cycle brings the convention: the cycle's retry applies it |
+| `CARD:<number>` of a card of a local convention | `ERROR` `card number already used by a card of a local convention of this store`; the local card untouched |
+| `CONV:<code>` removed (deleted at the head office: only possible without card or promotion) | Deleted when no card, promotion, ticket (`sales_header.convention_id`, the tickets of its cards) or line (`sales_line.convention_id`) of this store uses it; otherwise `SUSPENDED`. A local convention of that code: nothing |
+| `CARD:<number>` removed (never sent today: a card is never deleted) | The head office's card `BLOCKED`, kept: it must not give a benefit the head office no longer knows |
+
+- **Before each pull** (`deactivateLocal`, decision 6): the local conventions still `ACTIVE` are suspended, kept with
+  their cards (the till then refuses their cards: `CONVENTION_SUSPENDED`); one exchange log row with how many, as for
+  the promotions. Their writes already answer 409 on such a store (decision 2).
+- **A page in bulk**: the handler asks **500 codes per page** (`DownHandler.pageSize`, the head office's most; the other
+  domains keep 100): 5,000 cards in one cycle of 10 pages. A page is one transaction: its conventions, cards and
+  tracking rows read in one query each (`findByCodeIn`, `findWithConventionByCardNumberIn`, `DownRecordLog.rowsOf`), the
+  conventions first (a card of the page finds its convention), the new cards inserted in JDBC batches
+  (`ConventionCardBatchInsert`'s statement, with the received status), the new tracking rows too
+  (`DownRecordLog.insertNew`); a changed card or row is updated by JPA. A page the database refuses is applied again
+  record by record, each in its own transaction (one bad record never stops the others).
+- **No event** (decision 16): the copies received are not admin gestures.
+- The retry skips only the records the cycle's pulls applied: a record `WAITING` on an earlier page is retried in the
+  same cycle.
+- **Live check** (2026-12-01, SQL Server, the dev head office 888 with `convention.enabled=true` and store D: port 559,
+  `pos_store_d`, a new installation, `ownership.promotions=HEAD_OFFICE`, `devenv` instance `store-d`): `D2-SANTE`, 5,000
+  cards generated at the head office in 0.7 s (5,002 change rows, every store); store D's pull, 10 pages of 500 in 12.1 s
+  (0.4 to 2.3 s a page: the tracking rows' read scans `hol_down_record`, a varchar column read with nvarchar), the last
+  2 records 5 s later; 5,000 cards, none with a phone or `exported_at`, the holder's name and employee number of the one
+  given; then a card blocked, the convention edited and an unused convention deleted: one pull of 0.2 s, all three
+  there (the deleted one gone with its tracking row). Store B (it owns its promotions): no cursor, no record, no
+  convention of the head office.
 
 ## Tests
 
@@ -1084,6 +1123,15 @@ office owns the promotions it owns the conventions; they reach its stores as cop
   `recordChange` each); `ConventionsDomainTest` (core: no key, not an ownership domain, before `PROMOTIONS`);
   `InstallationBeansProofTest`: "decided 149", `HoConventionService` on every head office shape (module on or off),
   none on a store.
+- Step 6, D2: `ConventionDownHandlerTest` (store: the real handler, repositories and `DownRecordLog` over H2, the new
+  cards by `ConventionCardBatchInsert`'s statement on the session's connection): a convention created and updated (its
+  counter untouched), a card created and updated (no phone, no `exported_at`), a card waiting for its convention then
+  applied by the same cycle's retry, the two clashes (the local rows untouched, the page going on), the local
+  conventions suspended, the removals (deleted, suspended for a ticket or a card, a local code left alone), a removed
+  card blocked, a page of 500 in one batch and the same page twice unchanged, a page refused then saved record by
+  record, no event; `CopiesDownPullerTest.conventionsFirstWithTheirPageSize`; `InstallationBeansProofTest`: "decided
+  150", `ConventionDownHandler` only in the shapes whose promotions are the head office's (`zen-store`, the Happyness
+  stores from scratch, "store, promotions from the head office, conventions on"), none on store B or C.
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
   Hibernate over H2 with core's entities, the event log in memory): the code and its uniqueness, the code fixed, the
   texts, the dates, the limits, recognition / prefix / digits and their lock with a card, suspend / reactivate, delete

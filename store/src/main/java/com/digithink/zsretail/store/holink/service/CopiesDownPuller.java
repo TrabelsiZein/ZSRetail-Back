@@ -53,7 +53,7 @@ import lombok.ToString;
 @ConditionalOnInstallation(Installation.LINKED_TO_HEAD_OFFICE)
 public class CopiesDownPuller {
 
-	/** Codes per page asked from the head office. */
+	/** Codes per page asked from the head office, unless the domain's handler asks another size (DownHandler.pageSize). */
 	static final int PAGE_SIZE = 100;
 
 	/** Pages per domain in one cycle; more waits for the next cycle, 5 s later. */
@@ -183,7 +183,7 @@ public class CopiesDownPuller {
 		long started = System.nanoTime();
 		run.pages++;
 		run.more = false;
-		PullAnswer answer = client.pull(domain, cursor, PAGE_SIZE);
+		PullAnswer answer = client.pull(domain, cursor, handler.pageSize());
 		run.state = answer.getState();
 		if (!answer.isDelivered()) {
 			run.failure = "not delivered, the store keeps its last copy (" + answer.getState() + ": "

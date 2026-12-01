@@ -545,3 +545,24 @@ needs them (Zein's go: databases and starts).
 ### Built
 
 - **D1** (2026-12-01): as in the table; what it does is in `docs/modules/conventions.md`, "Step 6: the head office".
+- **D2** (2026-12-01): as in the table (the local conventions suspended here, decision 6); what it does is in
+  `docs/modules/conventions.md`, "The store receives them (part D2)". Where it differs from the plan: the handler asks
+  500 codes per page (`DownHandler.pageSize`, a new default method: 100 for the other domains), so 5,000 cards come in
+  one cycle of 10 pages; the new tracking rows are inserted in JDBC batches too (`DownRecordLog.insertNew`); the cycle's
+  retry skips only what applied (a card waiting on an earlier page is retried in the same cycle); a `CARD:` code
+  answered as removed (never sent today) blocks the card. Live on SQL Server (2026-12-01, the dev head office 888 and
+  the new store D 559, `pos_store_d`): 5,000 cards generated and recorded at the head office in 0.7 s; at store D, 10
+  pages of 500 in 12.1 s (0.4 s to 2.3 s a page), the last 2 records 5 s later; no phone, no `exported_at`; a card
+  blocked, the convention edited and an unused convention deleted arrived in one pull of 0.2 s.
+- **Found while building D2** (to decide, not part of D2):
+  - **A new 3.6.0 installation lacks `ix_sales_header_convention_card`**: a new database runs no script and an entity
+    cannot declare a filtered index, so its card counts (L1-L3) read `sales_header` without it (correct, slower). As
+    `StoreOrderDraftIndex` and `UserBadgeCodeIndex` do: a store bean creating it at the start when missing. Store D is
+    such an installation.
+  - **The tracking rows of a page are read by a scan**: `hol_down_record.record_code` and `domain` are varchar, the
+    driver sends nvarchar (`DownRecordLog.rowsOf`, every domain: the catalogue too): a page's read grows with the table
+    (store D: 0.4 s to 2.3 s a page over 5,000 cards). The open nvarchar audit (`docs/backend.md`); a native query that
+    casts its codes, or the columns made nvarchar.
+  - **No "Run now" without a licence**: `POST /admin/holink/jobs/{code}/run` answers 402 on a store without a valid
+    licence (`LicenseFilter`); store D has none (`LicenseGenerator/license.json` is another machine's). Its pulls in the
+    live check came from restarts (the job runs 25 s after a start).

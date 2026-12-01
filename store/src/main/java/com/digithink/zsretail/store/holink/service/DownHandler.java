@@ -25,6 +25,14 @@ public interface DownHandler {
 	}
 
 	/**
+	 * 3.6.0, conventions step 6, part D2: the codes asked per page (the head office answers at most 500). 100 by default;
+	 * the conventions ask 500: their cards are applied a page at a time, 5,000 cards in one cycle of 10 pages.
+	 */
+	default int pageSize() {
+		return CopiesDownPuller.PAGE_SIZE;
+	}
+
+	/**
 	 * Applies one page: saves each record by its business code and handles each removed code (a code the store does not
 	 * have is ignored). Each record on its own: one that cannot be applied is counted as waiting or in error and the
 	 * others go on. Applying the same page twice changes nothing. Throws only when the store cannot work at all (e.g.

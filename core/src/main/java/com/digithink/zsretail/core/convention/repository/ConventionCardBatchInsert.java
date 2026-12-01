@@ -55,6 +55,14 @@ public final class ConventionCardBatchInsert {
 	/** One card's values, in the order of {@link #SQL}. */
 	public static void bind(PreparedStatement ps, long conventionId, NewCard card, String user, LocalDateTime at)
 			throws SQLException {
+		bind(ps, conventionId, card, user, at, "ACTIVE");
+	}
+
+	/**
+	 * Step 6, part D2: the same values with the card's status (a card received from the head office may come blocked).
+	 */
+	public static void bind(PreparedStatement ps, long conventionId, NewCard card, String user, LocalDateTime at,
+			String status) throws SQLException {
 		ps.setBoolean(1, true);
 		ps.setTimestamp(2, Timestamp.valueOf(at));
 		ps.setString(3, user);
@@ -62,7 +70,7 @@ public final class ConventionCardBatchInsert {
 		ps.setString(5, user);
 		ps.setString(6, card.number); // nvarchar: the driver sends strings as Unicode
 		ps.setLong(7, conventionId);
-		ps.setString(8, "ACTIVE");
+		ps.setString(8, status);
 		text(ps, 9, card.holderName);
 		text(ps, 10, card.holderPhone);
 		text(ps, 11, card.holderEmployeeNo);

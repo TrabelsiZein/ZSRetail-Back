@@ -879,8 +879,9 @@ Data the head office owns reaches its stores as copies down (design 2.3): the st
 domain `CONVENTIONS` is a domain of the copies down only too (no ownership line: the conventions follow
 `ownership.promotions`), placed before `PROMOTIONS` so a store pulls a convention before the promotions reserved to it.
 `HoConventionService` serves it on every head office, the module on or off: `CONV:<code>` and `CARD:<number>`, every
-store; the cards of a generation, an import or a block recorded in one `recordChanges`. The store's handler comes with
-part D2.
+store; the cards of a generation, an import or a block recorded in one `recordChanges`. The store's
+`ConventionDownHandler` (part D2) exists where `ownership.promotions=HEAD_OFFICE`, the module on or off; it asks 500
+codes per page (`DownHandler.pageSize`; the other domains 100) and applies a page in one transaction.
 
 **`GET /ho/down/{domain}?cursor=&limit=`** (`HeadOfficeDownAPI`, `/ho/**` chain: store key, then license). `domain` any case (`promotions`). `cursor` blank for the first pull. `limit` codes per page, default 100, at most 500 (0 or less: 100).
 
