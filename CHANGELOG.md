@@ -186,6 +186,13 @@ step 1's parts).
   convention atteint à la caisse"), sent by the till (`EventCode.FROM_TILL`, 23 codes), its reason in `newValue`
   (`USES_PER_DAY`, `USES_PER_MONTH`, `AMOUNT_PER_MONTH`, `AMOUNT_CAPPED`, `AT_SAVE`); a whole card number in it masked
   as in the card events (`TillEventBatch.CARD_EVENTS`). The till's side: `ZSRetail-Front/CHANGELOG.md`.
+- Conventions, step 3, part 2, L5 (the returns: tests, no code change): `ConventionReturnTest` (store, H2, the real
+  JPQL, option B as `processReturn` calls it, the save's real recount under the card's lock): the full and the partial
+  return, two partials closing the last line, public lines left, a capped line giving back its stored amount, a third of
+  a line (the millime rounded on the month only), a reserved ticket discount, a return the next month (the original
+  month's counts change, not today's), a split table, no card / no benefit / no limit, a new sale priced and saved after
+  a use or an amount came back. A card whose convention has no limit still gives its use back (L1 stamps it limits or
+  not). Module doc: "The limits and the returns (L5 ...)"; the front's three fixes: `ZSRetail-Front/CHANGELOG.md`.
 - ParaFendri returns (branch `feature/parafendri-returns`, API v1.1 § 4.4): with a connector posting tickets whole
   (`WHOLE_TICKET_EXPORT`), `EXPORT_RETURNS` posts each return whole, one POST `salesReturnOrders` with its lines
   (`ErpConnector.pushReturn`, `ErpSynchronizationManager.pushReturn` logged as `EXPORT_RETURN`), all or nothing: the

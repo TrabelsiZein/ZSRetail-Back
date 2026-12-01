@@ -782,7 +782,7 @@ chosen by Zein on 2026-11-29: the **marginal share**.
 
 The decisions: `docs/roadmap/conventions.md`, decision 12 as decided again on 2026-11-29, and "Step 3", decision 8.
 L1 stores and counts; L2 applies the limits to the price calls; L3 recounts at the save under the card's lock; L4a
-(the till's logic) and L4b (what the cashier sees) in the front; L5 (returns, tests) to come.
+(the till's logic) and L4b (what the cashier sees) in the front; L5 (the returns, tests, three front fixes) below.
 
 ### The limits: what a ticket counts (L1)
 
@@ -976,6 +976,53 @@ prices, within bounds, and recounts under a lock.
 - **Retour**: the ticket discount taken off on the items screen (C6c) is said once, "Remise du ticket retirée : elle se
   donne sur la page de paiement".
 - The promo code's add and remove on the payment page keep the fiscal stamp in the total (as the card's "x").
+
+### The limits and the returns (L5, tests, three front fixes)
+
+What a return gives back, as L1 built it (no code changed for it):
+
+- **The use** (option B): given back by the return that closes the ticket's last counted line (every line with a
+  `convention_amount` returned in full, in one return or over several); a partial return keeps it; public lines left
+  unreturned do not matter; with a reserved ticket discount every goods line is counted, so every goods line must come
+  back (the fiscal stamp is no goods line); a split table's use only once every part with a benefit is returned in full.
+- **The amount**: each returned piece takes back its share of the line's **stored** `convention_amount` (a capped line
+  gives back its capped amount, never its TTC), to the month of the original sale, whatever the return's date. The share
+  is never rounded per return: only the month's total is rounded, once, to the millime, and the last piece always takes
+  the line to 0 (1 of 3 pieces of a 10.000 line: 3.333, then 3.334, then 3.333; nothing lost or made).
+- **A return the next month** (a 30 November sale returned on 1 December): November's uses and amount change; the
+  return is no ticket of December, so today's and December's counts do not.
+- **Nothing new runs** for a ticket without a card, or with a card but no benefit (`convention_use` null: no query). A
+  card whose convention has **no limit** still gives its use back (L1 stamps the use limits or not): one UPDATE, no lock,
+  no count; the price calls and the save count nothing for it.
+- **After a return** that frees a use or an amount, the next price is the convention's again and the save's recount
+  (L3, under the card's lock, the real counts) passes: a return only raises what is left.
+- Checked on store B (2026-12-01): STORE-B261201002's returned line (1 of 1 piece) stores 11.513, the amount given back
+  (its TTC 22.410); the ticket's `convention_use` stays 1 (its other line, 28.781, kept); STORE-B261201001, its one
+  counted line returned in full, `convention_use` 0; MIN-SANTE's month 60.000 - 28.781 = 31.219 left.
+- Not handled: `ReturnHeaderAPI` inherits the generic `DELETE /return-header/{id}` (any logged user); a return deleted
+  after it gave a use back would leave the use given back. Returns are never cancelled otherwise (`processReturn`
+  writes COMPLETED only). Left as the other generic CRUD endpoints (open list).
+
+The front, three fixes:
+
+- **One limit toast per ticket and per reason, whatever the screen**: each limit toast carries a stable id per reason
+  (`limitToastId`, vue-toastification keeps one toast per id: a second call replaces it instead of adding one), and the
+  pos store keeps what was said when the same card is set again (`SET_CONVENTION_CARD`: only another card, or none,
+  clears the list).
+- **The card window's figures read again** each time it opens with a card on the ticket (`refreshCardWindowLimit`: one
+  `GET /conventions/till-card`, its `limit`), for the window's figures only; the ticket's own state (capped or reached,
+  the prices, what the sale sends) stays the last price answer's. A failure keeps the figures of before.
+- **The events page**: the limit events' details write money as the other till events do ("reste 40,294": a comma, no
+  unit; `limitEvent`). The details are stored once, in French, for every language, as every event's; the event's name
+  is translated (fr / en / ar). Rows written before keep their text.
+
+Tests: `ConventionReturnTest` (store, H2, the real JPQL, option B as `processReturn` calls it, the real
+`ConventionSaleLimit.check` under the card's lock): the full return, the partial one, two partials closing the last
+line, public lines left, the capped line's stored amount, the thirds and the millime, the reserved ticket discount, the
+next month's return, the split table, no card / no benefit / no limit, a new sale priced and saved after a use and
+after an amount came back (refused before the return). Broken on purpose (option B never giving the use back): 10 of
+its 12 fail. Front: `tools/conventions-check.mjs` (L5 lines: the event's money, the toast id per reason, the screens'
+ids, the store's same-card rule, the window's refresh).
 
 ## Tests
 

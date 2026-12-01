@@ -401,7 +401,7 @@ amount given back), already decided in step 3 (decision 7, L5). A prompt that sa
   (L1) checked; module doc, "The limits: the save's recount (L3)".
 - **L3 (back end)**: the save counts again under the lock, 409 when it differs.
 - **L4 (front)**: the reason and cap messages, the cap applied on ItemSelection and Payment, the re-price on 409.
-- **L5**: returns, tests only (the amount given back; the use given back by a full return, option B: its code is in L1).
+- **L5** (done 2026-12-01): returns, tests only (the amount given back; the use given back by a full return, option B: its code is in L1), and three front fixes: module doc, "The limits and the returns (L5...)".
 
 ## The later steps (to be detailed when they start)
 
