@@ -14,6 +14,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -73,6 +74,19 @@ public class ConventionCardImport {
 		this.inserts = inserts;
 		this.ownedByHeadOffice = ownedByHeadOffice;
 		this.today = today;
+	}
+
+	/** Step 6, part D1: the head office's hooks (its stores get the cards imported, in one bulk record); none on a store. */
+	private Supplier<ConventionHeadOfficeHooks> headOfficeHooks = () -> null;
+
+	@Autowired(required = false)
+	public void setHeadOfficeHooks(ObjectProvider<ConventionHeadOfficeHooks> hooks) {
+		this.headOfficeHooks = ConventionHeadOfficeHooks.lookup(hooks);
+	}
+
+	/** The tests: these hooks (null: none). */
+	public void useHeadOfficeHooks(ConventionHeadOfficeHooks hooks) {
+		this.headOfficeHooks = () -> hooks;
 	}
 
 	/** A line kept so far: its row, its number, its holder's fields checked. */
@@ -164,6 +178,11 @@ public class ConventionCardImport {
 			} catch (DataIntegrityViolationException meanwhile) {
 				throw new ConventionException(409, "CONVENTION_CARDS_BUSY", "A card number was taken meanwhile: nothing"
 						+ " was imported, try again.", "code", c.getCode());
+			}
+			ConventionHeadOfficeHooks hooks = headOfficeHooks.get();
+			if (hooks != null) { // step 6: one bulk record for the cards imported
+				hooks.cardsChanged(accepted.stream().map(card -> card.number)
+						.collect(java.util.stream.Collectors.toList()));
 			}
 		}
 		refused.sort(java.util.Comparator.comparingInt(r -> (Integer) r.get("row")));

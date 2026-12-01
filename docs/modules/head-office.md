@@ -875,6 +875,13 @@ Data the head office owns reaches its stores as copies down (design 2.3): the st
 - The switch at the store: `TicketTemplatesManaged` (`LINKED_TO_HEAD_OFFICE`) saves it in `hol_link_right` (code `TICKET_TEMPLATES_MANAGED`), so it holds after a restart and while the head office is unreachable (never received: off; an answer without it, an older head office, keeps the saved value). Off → on: the cursor of `TICKET_TEMPLATES` deleted (everything pulled again) and the replacement marked waiting (`hol_link_right` code `TICKET_TEMPLATES_REPLACE`); the same heartbeat pulls the domain. Only when a page of the head office is in hand (`TicketTemplateDownHandler.apply`, an empty page too, before its records: `TicketTemplatesManaged.replaceIfWaiting`), in one transaction: each template of the store's own copied, dated, to `ticket_template_saved` (db/3.5.0; written, never read: a recovery by hand), deleted, the marker cleared, event `TICKET_TEMPLATES_MANAGED_ON` (Alert). Not delivered (head office unreachable): the store's own keep printing until the first pull delivered; turned off meanwhile: the marker dropped, nothing touched. While managed, `HeartbeatJob` pulls `TICKET_TEMPLATES` after each ONLINE answer (`CopiesDownPuller.runDomain`, same ho-link thread; nothing new: no exchange row), so a save or reset at the head office arrives within the heartbeat's rhythm; the other domains keep the copies down's. On → off: the templates received kept (no ticket changes), `origin` back to `LOCAL`, editable; event `TICKET_TEMPLATES_MANAGED_OFF`.
 - Versions: a store older than 3.5.0 never pulls the domain and ignores the heartbeat field; a 3.5.0 store pulls it only while its switch is on, which an older head office never sends.
 
+**Conventions** (3.6.0, conventions step 6, part D1; `docs/modules/conventions.md`, "Step 6: the head office"): the
+domain `CONVENTIONS` is a domain of the copies down only too (no ownership line: the conventions follow
+`ownership.promotions`), placed before `PROMOTIONS` so a store pulls a convention before the promotions reserved to it.
+`HoConventionService` serves it on every head office, the module on or off: `CONV:<code>` and `CARD:<number>`, every
+store; the cards of a generation, an import or a block recorded in one `recordChanges`. The store's handler comes with
+part D2.
+
 **`GET /ho/down/{domain}?cursor=&limit=`** (`HeadOfficeDownAPI`, `/ho/**` chain: store key, then license). `domain` any case (`promotions`). `cursor` blank for the first pull. `limit` codes per page, default 100, at most 500 (0 or less: 100).
 
 | Case | Answer |

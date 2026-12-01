@@ -29,6 +29,9 @@ public final class InMemoryDownTables {
 	final List<HoDownChange> changes = new ArrayList<>();
 	final Map<DataDomain, Long> sequences = new EnumMap<>(DataDomain.class);
 
+	/** 3.6.0, conventions step 6: every update of a domain's sequence (increment, incrementBy), counted. */
+	int sequenceUpdates;
+
 	public CopiesDownFeed feed(List<DownDomainProvider> providers) {
 		return new CopiesDownFeed(changeRepository(), sequenceRepository(), providers,
 				TransactionOperations.withoutTransaction(), TransactionOperations.withoutTransaction());
@@ -85,12 +88,14 @@ public final class InMemoryDownTables {
 		return proxy(HoDownSequenceRepository.class, (method, args) -> {
 			switch (method) {
 				case "increment":
+					sequenceUpdates++;
 					if (!sequences.containsKey(args[0])) {
 						return 0;
 					}
 					sequences.merge((DataDomain) args[0], 1L, Long::sum);
 					return 1;
 				case "incrementBy":
+					sequenceUpdates++;
 					if (!sequences.containsKey(args[0])) {
 						return 0;
 					}

@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import javax.persistence.criteria.Path;
 import javax.persistence.criteria.Predicate;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -36,6 +37,7 @@ import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
 import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.eventlog.service.AdminEvents;
+import com.digithink.zsretail.core.link.dto.ConventionCopyDTO;
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
 
 /**
@@ -50,6 +52,8 @@ import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
  * card, of any status.</li>
  * <li>Suspended and reactivated by their own call (never by the form); deleted only without a card (decision 9).</li>
  * <li>Decision 2: on a store whose promotions are the head office's every change answers 409; the reads stay.</li>
+ * <li>Step 6, part D1: at a head office, each change that the stores would see goes to them
+ * ({@link ConventionHeadOfficeHooks}, in the change's transaction).</li>
  * </ul>
  * The state shown (active, suspended, expired, upcoming) is worked out here from the server's date
  * ({@link Convention#stateOn}), so the list, the page and the till later read one rule.
@@ -82,6 +86,26 @@ public class ConventionService {
 		this.events = events;
 		this.ownedByHeadOffice = ownedByHeadOffice;
 		this.today = today;
+	}
+
+	/** Step 6, part D1: the head office's hooks (its stores get each change); none on a store. */
+	private Supplier<ConventionHeadOfficeHooks> headOfficeHooks = () -> null;
+
+	@Autowired(required = false)
+	public void setHeadOfficeHooks(ObjectProvider<ConventionHeadOfficeHooks> hooks) {
+		this.headOfficeHooks = ConventionHeadOfficeHooks.lookup(hooks);
+	}
+
+	/** The tests: these hooks (null: none). */
+	public void useHeadOfficeHooks(ConventionHeadOfficeHooks hooks) {
+		this.headOfficeHooks = () -> hooks;
+	}
+
+	private void changed(String code) {
+		ConventionHeadOfficeHooks hooks = headOfficeHooks.get();
+		if (hooks != null) {
+			hooks.conventionChanged(code);
+		}
 	}
 
 	/** The form of POST and PUT: every field (PUT replaces them all; an empty limit is no limit). */
@@ -162,6 +186,7 @@ public class ConventionService {
 		c.setUpdatedBy(user);
 		Convention saved = saveNew(c);
 		events.created(saved);
+		changed(saved.getCode());
 		return view(saved, null, today.get());
 	}
 
@@ -176,12 +201,16 @@ public class ConventionService {
 					+ " cannot be changed.", "code", c.getCode(), "asked", asked);
 		}
 		Map<String, String> before = ConventionEvents.describe(c);
+		ConventionCopyDTO copyBefore = ConventionCopyDTO.of(c);
 		apply(c, f, cards.existsByConventionId(c.getId()));
 		if (!AdminEvents.changes(before, ConventionEvents.describe(c)).isEmpty()) {
 			c.setUpdatedBy(user); // a save that changes nothing leaves the row as it was
 		}
 		Convention saved = conventions.save(c);
 		events.updated(before, saved);
+		if (!copyBefore.equals(ConventionCopyDTO.of(saved))) {
+			changed(saved.getCode()); // step 6: only what the stores would see differently
+		}
 		return get(saved.getId());
 	}
 
@@ -196,6 +225,7 @@ public class ConventionService {
 			c.setUpdatedBy(user);
 			conventions.save(c);
 			events.statusChanged(c, wanted == ConventionStatus.SUSPENDED);
+			changed(c.getCode());
 		}
 		return get(c.getId());
 	}
@@ -221,6 +251,7 @@ public class ConventionService {
 		}
 		conventions.delete(c);
 		events.deleted(c);
+		changed(c.getCode()); // step 6: its stores get the code as removed
 		Map<String, Object> answer = new LinkedHashMap<>();
 		answer.put("id", c.getId());
 		answer.put("code", c.getCode());

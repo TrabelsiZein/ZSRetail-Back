@@ -257,6 +257,15 @@ step 1's parts).
   client est désactivé sur ce magasin…", before anything is written; a ticket held with a customer before the switch
   takes the default one the till sends. The price calls (`/price-calculate`, `/cart-calculate`) ignore the customer
   they name and price for the default one. On: as before (`docs/modules/customers.md`).
+- Conventions, step 6 (the head office), part D1: the copies down domain `CONVENTIONS` (`DataDomain`, before
+  `PROMOTIONS`, no ownership line: the ownership code, `GET /config` and the heartbeat's report are unchanged). A head
+  office serves its conventions and cards to every store (`HoConventionService`, the module on or off): `CONV:<code>`
+  (`ConventionCopyDTO`) and `CARD:<number>` (`ConventionCardCopyDTO`: number, convention code, status, holder name,
+  employee number; never the phone, never `exported_at`). Each change is recorded in its transaction through
+  `ConventionHeadOfficeHooks` (core; none on a store): a convention created, edited (only when its copy changed),
+  suspended, reactivated or deleted; the cards of a generation, an import, a block / unblock (the cards changed only)
+  in one bulk record, a holder's name or employee number. The startup backfill gives a row to the conventions, then the
+  cards, that exist. No store pulls the domain yet (part D2). The plan: `docs/roadmap/conventions.md`, "Step 6".
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:

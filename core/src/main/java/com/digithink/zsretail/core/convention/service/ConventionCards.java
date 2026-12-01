@@ -16,6 +16,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -95,6 +96,26 @@ public class ConventionCards {
 		this.inserts = inserts;
 		this.ownedByHeadOffice = ownedByHeadOffice;
 		this.today = today;
+	}
+
+	/** Step 6, part D1: the head office's hooks (its stores get the cards changed, in one bulk record); none on a store. */
+	private Supplier<ConventionHeadOfficeHooks> headOfficeHooks = () -> null;
+
+	@Autowired(required = false)
+	public void setHeadOfficeHooks(ObjectProvider<ConventionHeadOfficeHooks> hooks) {
+		this.headOfficeHooks = ConventionHeadOfficeHooks.lookup(hooks);
+	}
+
+	/** The tests: these hooks (null: none). */
+	public void useHeadOfficeHooks(ConventionHeadOfficeHooks hooks) {
+		this.headOfficeHooks = () -> hooks;
+	}
+
+	private void cardsChanged(Collection<String> numbers) {
+		ConventionHeadOfficeHooks hooks = headOfficeHooks.get();
+		if (hooks != null && !numbers.isEmpty()) {
+			hooks.cardsChanged(numbers);
+		}
 	}
 
 	/** One card by hand: {number, holderName, holderPhone, holderEmployeeNo}; the holder's change: the three. */
@@ -197,6 +218,7 @@ public class ConventionCards {
 		c.setUpdatedBy(user);
 		conventions.save(c);
 		events.cardsGenerated(c, numbers.size(), numbers.get(0), numbers.get(numbers.size() - 1), skipped.size());
+		cardsChanged(numbers); // step 6: one bulk record for the whole generation
 		Map<String, Object> answer = new LinkedHashMap<>();
 		answer.put("conventionId", c.getId());
 		answer.put("generated", numbers.size());
@@ -257,6 +279,7 @@ public class ConventionCards {
 			throw numberTaken(number, null);
 		}
 		events.cardAdded(c, saved);
+		cardsChanged(java.util.Collections.singletonList(saved.getCardNumber()));
 		return view(saved);
 	}
 
@@ -289,6 +312,8 @@ public class ConventionCards {
 		cards.saveAll(changed);
 		changed.stream().sorted(java.util.Comparator.comparing(ConventionCard::getCardNumber))
 				.forEach(card -> events.cardStatusChanged(c, card, wanted == ConventionCardStatus.BLOCKED));
+		// step 6: the cards changed only (one bulk record), in number order
+		cardsChanged(changed.stream().map(ConventionCard::getCardNumber).sorted().collect(Collectors.toList()));
 		Map<String, Object> answer = new LinkedHashMap<>();
 		answer.put("status", wanted);
 		answer.put("changed", changed.size());
@@ -308,11 +333,15 @@ public class ConventionCards {
 		String phoneBefore = card.getHolderPhone();
 		applyHolder(card, form == null ? new CardForm() : form);
 		boolean phoneChanged = !Objects.equals(phoneBefore, card.getHolderPhone());
-		if (phoneChanged || !Objects.equals(nameBefore, card.getHolderName())
-				|| !Objects.equals(employeeNoBefore, card.getHolderEmployeeNo())) {
+		boolean copiedChanged = !Objects.equals(nameBefore, card.getHolderName())
+				|| !Objects.equals(employeeNoBefore, card.getHolderEmployeeNo());
+		if (phoneChanged || copiedChanged) {
 			card.setUpdatedBy(user);
 			cards.save(card);
 			events.holderChanged(c, card, nameBefore, employeeNoBefore, phoneChanged);
+		}
+		if (copiedChanged) { // step 6: the phone never goes to the stores, its change alone sends nothing
+			cardsChanged(java.util.Collections.singletonList(card.getCardNumber()));
 		}
 		return view(card);
 	}

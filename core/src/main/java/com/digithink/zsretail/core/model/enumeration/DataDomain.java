@@ -15,10 +15,17 @@ import java.util.stream.Collectors;
  * key (no ownership.&lt;x&gt; line); whether a store takes the head office's templates is a switch of its row on the head
  * office's Stores page ("Le siège gère les modèles de tickets"), sent with the heartbeat. The ownership code (reading the
  * lines, the summary, GET /config, the heartbeat's report) loops over {@link #ownershipDomains()} only.
+ * <p>
+ * 3.6.0, conventions step 6, part D1: {@link #CONVENTIONS} is a domain of the copies down only too: the conventions
+ * follow the promotions (ownership.promotions), no line of their own. It comes before PROMOTIONS: a store pulls its
+ * domains in this order (CopiesDownPuller), so a convention arrives before the promotions reserved to it. Every column
+ * holding a domain stores its name (EnumType.STRING), never its position.
  */
 public enum DataDomain {
 	CATALOGUE("ownership.catalogue", DataOwner.LOCAL, DataOwner.HEAD_OFFICE, DataOwner.ERP),
 	CUSTOMERS("ownership.customers", DataOwner.LOCAL, DataOwner.HEAD_OFFICE, DataOwner.ERP),
+	/** 3.6.0, step 6: the conventions and their cards, copied down where the promotions are; no ownership line. */
+	CONVENTIONS(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	PROMOTIONS("ownership.promotions", DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	LOYALTY("ownership.loyalty", DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	SUPPLY("ownership.supply", DataOwner.LOCAL, DataOwner.HEAD_OFFICE, DataOwner.ERP),
@@ -37,7 +44,7 @@ public enum DataDomain {
 		this.allowedOwners = Collections.unmodifiableSet(EnumSet.of(first, rest));
 	}
 
-	/** The ownership.&lt;x&gt; key; null for a domain of the copies down only (TICKET_TEMPLATES). */
+	/** The ownership.&lt;x&gt; key; null for a domain of the copies down only (CONVENTIONS, TICKET_TEMPLATES). */
 	public String getPropertyKey() {
 		return propertyKey;
 	}

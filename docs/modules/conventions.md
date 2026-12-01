@@ -1027,8 +1027,63 @@ after an amount came back (refused before the return). Broken on purpose (option
 its 12 fail. Front: `tools/conventions-check.mjs` (L5 lines: the event's money, the toast id per reason, the screens'
 ids, the store's same-card rule, the window's refresh).
 
+## Step 6: the head office
+
+The design, the decisions and the parts: `docs/roadmap/conventions.md`, "Step 6 — the head office". Where the head
+office owns the promotions it owns the conventions; they reach its stores as copies down.
+
+### The copies down of the conventions (part D1, head office side)
+
+- **The domain `CONVENTIONS`** (`DataDomain`), a domain of the copies down only, as `TICKET_TEMPLATES`: no
+  `ownership.<x>` line (the conventions follow `ownership.promotions`), not in `DataDomain.ownershipDomains()` (the
+  lines read, the startup summary, `GET /config`, the heartbeat's report are unchanged), `ownerOf` answers `LOCAL`. It
+  comes **before `PROMOTIONS`**: a store pulls its domains in `DataDomain` order (`CopiesDownPuller`), so a convention
+  arrives before the promotions reserved to it. Every column holding a domain stores its name (`EnumType.STRING`:
+  `ho_down_change`, `ho_down_sequence`, `hol_down_cursor`, `hol_down_record`), never its position.
+- **The records**, every store (`StoreTargets.all()`): a convention and its cards go to every store, the store choice
+  stays on the promotion.
+
+| Record code | Copy (`core.link.dto`) | Fields |
+|---|---|---|
+| `CONV:<code>` | `ConventionCopyDTO` (`kind` `CONVENTION`) | `code`, `name`, `organisation`, `startDate`, `endDate` (ISO dates), `status`, `recognition`, `maxUsesPerDay`, `maxUsesPerMonth`, `maxAmountPerMonth`, `cardPrefix`, `cardDigits`. Not the generation counter, the origin, the audit columns, any id |
+| `CARD:<number>` | `ConventionCardCopyDTO` (`kind` `CARD`) | `cardNumber`, `conventionCode`, `status`, `holderName`, `holderEmployeeNo`. **Never the holder's phone, never `exported_at`** |
+
+- **`HoConventionService`** (head office, `@ConditionalOnInstallation(HEAD_OFFICE)`, **the module on or off**): the
+  provider of the domain (`load`: the conventions by code with `ConventionRepository.findByCodeIn`, the cards in one
+  query `ConventionCardRepository.copiesOf`, which reads no phone; any other code is answered as removed), and the hooks
+  of the conventions' services. With the module off no service calls the hooks and the domain answers nothing new: a
+  store whose module is on never meets a 404 at each pull.
+- **The hooks** (`ConventionHeadOfficeHooks`, core; the services look them up at the call, none on a store and in the
+  tests built by hand: everything there behaves as before), called in the change's transaction, after it is written:
+
+| Change | Recorded |
+|---|---|
+| Convention created, suspended, reactivated, deleted (a deleted code is answered as removed) | `CONV:<code>` (`recordChange`) |
+| Convention edited | `CONV:<code>` only when its copy changed (a save that changes nothing records nothing) |
+| Cards generated (up to 5,000), imported (the accepted lines), one by hand | their `CARD:` codes in **one** `recordChanges` (one update of the domain's sequence) |
+| Cards blocked / unblocked | the cards whose status changed only, in one `recordChanges`; the others nothing |
+| The holder | when its name or employee number changed; the phone alone records nothing |
+| The export (`exported_at` stamped) | nothing |
+
+  Never one `recordChange` per card: each holds the domain's sequence row about 100 ms (3.1.1), 5,000 cards would
+  hold it about 8 minutes.
+- **The startup backfill** (`CopiesDownFeed.initialise`): every convention, then every card, each in creation order
+  (`ConventionRepository.allCodes`, `ConventionCardRepository.allNumbers`), gets its row when it has none, in chunks of
+  500 (one update of the sequence per chunk): the conventions get the lower numbers, so a store's first pull brings
+  them first.
+- A store does not pull the domain yet (part D2: its handler). Measured in the tests (H2, the change tables in memory):
+  5,000 cards generated and recorded in 0.36 s, pulled in 10 pages of 500 in 0.26 s.
+
 ## Tests
 
+- Step 6, D1: `HoConventionServiceTest` (head office: the real services and repositories over H2, `ConventionTestBed`,
+  their hooks given to the real `HoConventionService`, the real `CopiesDownFeed` over `InMemoryDownTables`): each change
+  of the table above by record code, the copies' fields, no phone and no `exported_at`, one sequence update per bulk,
+  the backfill's order, the domain answered empty, 5,000 cards in 10 pages; `CopiesDownFeedTest`
+  (`fiveThousandCardsInOneUpdate`, `conventionsBackfillByChunks`: 11 updates for 5,002 records, the same rows as one
+  `recordChange` each); `ConventionsDomainTest` (core: no key, not an ownership domain, before `PROMOTIONS`);
+  `InstallationBeansProofTest`: "decided 149", `HoConventionService` on every head office shape (module on or off),
+  none on a store.
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
   Hibernate over H2 with core's entities, the event log in memory): the code and its uniqueness, the code fixed, the
   texts, the dates, the limits, recognition / prefix / digits and their lock with a card, suspend / reactivate, delete

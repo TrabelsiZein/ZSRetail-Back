@@ -409,6 +409,139 @@ amount given back), already decided in step 3 (decision 7, L5). A prompt that sa
 - Step 3: the till (above).
 - Step 4: returns (`BLOCK_RETURN_FOR_PROMOTION`, the amount given back): decided in step 3 (decision 7, L5). Not the
   limits: they are step 3, part 2.
-- The "Relevé" tab: the usage read from the tickets.
-- Step 6: the head office owns the conventions where it owns the promotions (copies down, the stores' read-only pages,
-  the network's limits, decision 16's sales copy).
+- The "Relevé" tab: the usage read from the tickets (step 5); it also gets the page of the head office's overruns.
+- Step 6: the head office owns the conventions where it owns the promotions: below.
+
+## Step 6 — the head office (agreed 2026-12-01)
+
+Needed for ZEN (34 own stores) by 2027-01-01. Agreed with Zein on 2026-12-01 in two halves (the read-only plan, then
+its decisions); the parts are built in this order on `release/3.6.0`, each testable alone, back end first.
+
+### The design
+
+**Down.** Where the head office owns the promotions it owns the conventions too: the pages work at the head office, a
+store whose promotions are the head office's shows them read only (a store that owns its promotions keeps its own
+conventions exactly as today). Conventions and cards are copied to the stores like the promotions, a convention and its
+cards to **every** store (the store choice stays on the promotion). The step 2 refusal of a reserved promotion at a head
+office is lifted: the promotion goes down with its convention.
+
+**Up.** No new channel: the ticket copy sent to the head office carries the convention, the card and each line's
+counted amount; returns too. No usage table at the head office: the usage is read from the ticket copies.
+
+**Network limits.** When the card is set at the till, the store asks the head office for the card's usage in the
+**other** stores (uses today, this month, amount this month), then adds its own count from its own tickets. A short
+timeout; no answer = own count only; a sale is never blocked or slowed by the connection. The rules of step 3 hold (the
+calendar day and month of the payment; option B; the amount given back to the month of the sale; a limit reached =
+public prices and a reason code, never an error). A convention without a limit asks the head office nothing. The
+overruns (a card over its limit across the network) are listed by an API of the head office. A switch per store, set on
+the head office's Stores page, off by default: on, when the head office did not answer, a convention **with** limits
+gives public prices and a reason code, and the sale goes through.
+
+### The decisions (2026-12-01)
+
+1. **Domain `CONVENTIONS`** of the copies down, with no ownership line (as `TICKET_TEMPLATES`): the conventions follow
+   `ownership.promotions`. It comes **before `PROMOTIONS`** in `DataDomain` (a store pulls its domains in that order).
+   Records `CONV:<code>` (`ConventionCopyDTO`) and `CARD:<number>` (`ConventionCardCopyDTO`: number, convention code,
+   status, holder name, employee number; **never the phone, never `exported_at`**), every store; a card is never one
+   record with its convention (5,000 cards). Generate, import and block / unblock record their cards in **one** bulk
+   `recordChanges` (one update of the domain's sequence), never one `recordChange` per card (about 100 ms each with the
+   sequence row held).
+2. **A head office whose module is off still provides the domain** (empty): a store never meets a 404 at each pull.
+3. **A store whose module is off but whose promotions are the head office's still takes the conventions**: the data
+   stays in sync; the engine ignores reserved promotions while the module is off.
+4. **A reserved promotion waits for its convention**: missing at the store, the promotion is `WAITING` ("not in this
+   store: convention X") and inactive, retried every cycle (the existing mechanism of a missing item). The domain order
+   gives the speed, `WAITING` the guarantee.
+5. **Older stores**: a reserved promotion is answered as removed to a store whose `ho_store.app_version` is older than
+   3.6.0 or unknown (it would ignore the field and give the benefit to everyone); when a store's reported version reaches
+   3.6.0, its reserved promotions are recorded again for it.
+6. **A store's own conventions when the head office takes over**: suspended at the first pull, kept with their cards; a
+   code or card number clash is a plain `ERROR` on the received record, retried. Taking over an unused local card: later.
+7. **Blocked card**: the store pulls `CONVENTIONS` after each ONLINE heartbeat (about 3 minutes, as the ticket
+   templates), and the live answer carries the card's status at the head office. **The stricter status wins**: a card
+   blocked at the head office is refused at once; the live answer never unblocks a card the store holds blocked and never
+   writes the store's copy (the pull does).
+8. **The ticket copy up**: ticket `conventionCode`, `conventionCardNumber`, `conventionUse`, `conventionAmount` (the
+   lines' sum: the head office counts without reading lines), `conventionMemberNumber` with C7; line `conventionCode`,
+   `conventionAmount` (**not null = the line counts**: with a reserved ticket discount every goods line counts with no
+   convention of its own); return `conventionCardNumber`, `conventionCode`, `originalCompletedDate`, `conventionAmount`;
+   return line `conventionAmount` (its share of the original line's stored amount, unrounded). The use given back
+   (option B) travels with the ticket sent again (`ConventionUsage.returned` saves it: its `updated_at` moves). No
+   backfill: no network ticket with a card exists before this step.
+9. **Lag**: the head office reads copies the sales push brings (30 minutes by default). A completed sale that uses a
+   limited convention asks for an **early sales push**: a new non-blocking `LinkJobScheduler.runSoon`, called after the
+   commit, **35 s ahead** (the push skips documents changed less than 30 s ago), at most once a minute; it never slows or
+   fails the sale (`runNow` blocks up to 30 s: not from a sale).
+10. **The live question**: `GET /ho/conventions/usage?convention=&card=&day=` (`member=` after C7), the store's own day;
+    the other stores only, and only stores whose reported `owner_promotions` is `HEAD_OFFICE`; matched on the convention
+    code and the card number. Asked only by `GET /conventions/till-card` (card set, recall, the card window); never in a
+    cart pass nor at the save; no new ask within 30 s; skipped while the link is not ONLINE; timeouts 1 s connect, 2 s
+    read; the figures kept in memory per card for the store's day (no age limit inside the day: the save's recount uses
+    the figures the price was made with). The one seam: `ConventionUsage.of` (the cart pass, `till-card`, the promo
+    code, the save's recount under the lock).
+11. **The switch** `convention_requires_online` (`ho_store`), sent last in the heartbeat answer, kept at the store in
+    `hol_link_right` (it holds after a restart and while the head office is unreachable; an answer without it keeps the
+    saved value). On, with limits and no answer kept for the card: limit code `HEAD_OFFICE_UNREACHABLE`, public prices,
+    the sale goes through; the save stays consistent (409, the till prices again). `redeemRequiresOnline` and
+    `enrolRequiresOnline` move to `hol_link_right` too, as a separate last part.
+12. **One network per head office** (Zein: at ZEN the franchise stores have their own head office): each head office
+    has its own conventions, cards and counts; nothing crosses between two head offices. A store that does not send its
+    sales up is simply not counted.
+13. **Overruns**: `GET /admin/headoffice/conventions/overruns?month=yyyy-MM&conventionId=&storeId=&search=&page=&size=`
+    (rows `{month, conventionCode, conventionName, cardNumber | memberNumber, limit USES_PER_DAY (one row per day over) |
+    USES_PER_MONTH | AMOUNT_PER_MONTH, day, max, actual, over, stores: [{code, name, uses, amount}]}`) and
+    `/overruns/count?month=`; computed from the copies (nothing stored), judged by today's limits (each row says the
+    limit), stores whose `owner_promotions` is `HEAD_OFFICE` only; the API checks `read:admin-conventions` itself. The
+    page comes with step 5 (the Relevé).
+14. **`NO_CARD`**: the question is designed for (convention code, member number) now, built after C7.
+15. **A convention deleted at the head office** (only possible without card and promotion): the store deletes it when
+    unused there, otherwise suspends it.
+16. **The event log** (store only): the copies received write no event, nor the new switch (as the loyalty switches);
+    the local conventions suspended at the takeover give one exchange log row. The till's `CONVENTION_LIMIT_REACHED`
+    gains the reason `HEAD_OFFICE_UNREACHABLE`; a card refused by the head office is `CONVENTION_CARD_REFUSED` with
+    `CARD_BLOCKED`. No new code.
+17. **Rights**: no new key. On a store whose promotions are the head office's, ADMIN gets `read:admin-conventions` only.
+18. **No new configuration key**: the timeouts, the 30 s and the 35 s are constants; only the comments of
+    `convention.enabled` in the two reference files change (set it on the head office and on each store).
+19. **Branch**: `release/3.6.0` (step 6 completes 3.6.0's design: its script, decision 16, ZEN's go-live). A 3.6.0
+    release before step 6 ends is cut at a part boundary, never inside D4 (it lifts the head office's refusal together
+    with the older-store rule).
+
+### The parts
+
+| Part | What | Main files | Tests |
+|---|---|---|---|
+| **D1** | The domain `CONVENTIONS`; the head office's copies and changes (core hook), bulk for the cards; backfill; the domain provided with the module off | `DataDomain`, `ConventionCopyDTO`, `ConventionCardCopyDTO`, `ConventionHeadOfficeHooks`, `ConventionService`, `ConventionCards`, `ConventionCardImport`, `HoConventionService` | `HoConventionServiceTest`, `CopiesDownFeedTest` (5,000 cards), `ConventionsDomainTest`, the installation beans record |
+| **D2** | The store's `ConventionDownHandler` (promotions from the head office): a page in one transaction, a card waits for its convention, the local conventions suspended, clashes `ERROR`, a removed convention deleted or suspended | `ConventionDownHandler`, `ConventionCardRepository` | `ConventionDownHandlerTest`, `CopiesDownPullerTest` |
+| **D3** | `CONVENTIONS` pulled after each ONLINE heartbeat | `HeartbeatJob` | `HeartbeatJobTest` |
+| **D4** | Reserved promotions go down (decisions 4, 5) | `PromotionCopyDTO`, `PromotionConventionRule`, `HoPromotionService`, `StoreService.recordContact`, `PromotionDownHandler` | the four tests + `ConventionsRoundTripTest` |
+| **U1** | The ticket and return copies (decision 8); the head office's columns and indexes (`db/3.6.0/update.sql`, nvarchar, guarded) | the copy DTOs, `SalesCopyMapper`, `HoTicket*`, `HoReturn*`, `SalesCopyReceiver` | mapper, receiver, round trip, script test |
+| **U2** | The early push (decision 9) | `LinkJobScheduler`, `ConventionEarlyPush`, the completing saves | `LinkJobSchedulerTest`, the sale saved when the scheduler fails |
+| **N1** | The head office's live answer (decision 10) | `HeadOfficeConventionAPI`, `HoConventionUsageService` | service (H2), the `/ho/**` chain |
+| **N2** | The store's question, its figures, the seam (decision 10, the stricter status) | `HeadOfficeClient`, `ConventionNetworkCounts`, `ConventionUsage`, `ConventionTillAPI` | client, counts, price and save tests; no bean = the same JSON |
+| **S1** | The switch (decision 11) | `Store`, `StoreService`, `HeadOfficeHeartbeatAnswerDTO`, `HeartbeatJob`, `hol_link_right`, `ConventionLimitDTO` | heartbeat API, `HeartbeatJobTest`, a restart |
+| **R1** | The overruns API (decision 13) | `HoConventionOverrunService`, `HoConventionReportAPI` | service test |
+| **A1** | The right on a store whose promotions are the head office's | `ZZDataInitializer` | `ZZDataInitializerRolesTest` |
+| **F1** | The store's read-only pages (as the Promotions page's `promotionsFromHeadOffice`) | app-config, routes, guard, list, page, tabs, Roles | `conventions-check.mjs`, `store-menu-check` |
+| **F2** | Head office: "Réservée à" and the Promotions tab; the Stores page switch; "Conventions" on Jobs and Données échangées | `PromotionsManagement.vue`, `ConventionPage.vue`, the Stores and holink pages | `headoffice-menu-check`, `conventions-check.mjs` |
+| **F3** | The till: `HEAD_OFFICE_UNREACHABLE` | `convention-limit.js`, locales | `conventions-check.mjs` |
+| **L1** | The loyalty switches to `hol_link_right` (last, separate) | `HeadOfficeLinkStatus`, `StoreLoyaltyHooks`, `StoreLoyaltyNetwork`, `HeartbeatJob` | `SharedLoyaltyRoundTripTest`, a restart |
+
+**Before deployment** (CHANGELOG, as the parts land): `convention.enabled=true` on the head office and on each store;
+a store's own conventions suspended at its first pull; the stores upgraded to 3.6.0 before relying on reserved
+promotions; sqlcmd `-I` also for `ho_ticket` and `ho_return` at a head office (U1); the switch off by default; with L1
+the two loyalty switches hold across a restart.
+
+**Regression**: a store with no head office has none of the new beans (all need `headoffice.url`, most also the
+promotions from the head office), the ownership code loops `ownershipDomains()` only (the configuration keys and
+installation beans proofs), `ConventionUsage.of` keeps its figures without the new bean (`ConventionLimitsPriceTest`'s
+same JSON). A store that owns its conventions (store B) pulls nothing new and asks nothing; its copies up carry its
+local codes, which the head office never counts (`owner_promotions`).
+
+**Local tests**: store B stays untouched (the store that owns its conventions, linked to the dev head office 888).
+Two fresh store databases, store D and store E, `ownership.promotions=HEAD_OFFICE`, are created when the first live test
+needs them (Zein's go: databases and starts).
+
+### Built
+
+- **D1** (2026-12-01): as in the table; what it does is in `docs/modules/conventions.md`, "Step 6: the head office".

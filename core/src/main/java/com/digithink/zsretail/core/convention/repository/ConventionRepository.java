@@ -45,4 +45,11 @@ public interface ConventionRepository extends _BaseRepository<Convention, Long> 
 	/** Step 2, part B1: the codes of these conventions, [id, code] (the promotions' list and the event log). */
 	@Query("select c.id, c.code from Convention c where c.id in :ids")
 	java.util.List<Object[]> findCodes(@Param("ids") java.util.Collection<Long> ids);
+
+	/** Step 6, part D1: the conventions of these codes (a page of the copies down: at most 500 codes, on uk_convention_code). */
+	java.util.List<Convention> findByCodeIn(java.util.Collection<String> codes);
+
+	/** Step 6, part D1: every code, in creation order (the copies down's startup backfill). */
+	@Query("select c.code from Convention c order by c.id")
+	java.util.List<String> allCodes();
 }

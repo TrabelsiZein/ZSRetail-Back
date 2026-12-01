@@ -2,6 +2,7 @@ package com.digithink.zsretail.headoffice.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -48,6 +49,9 @@ class CopiesDownFeedTest {
 
 	private final List<HoDownChange> changes = new ArrayList<>();
 	private final Map<DataDomain, Long> sequences = new EnumMap<>(DataDomain.class);
+
+	/** 3.6.0, conventions step 6: the updates of a sequence (increment, incrementBy), counted. */
+	private int sequenceUpdates;
 
 	/** The head office records of the stub domain: code to targets; a code absent here is deleted. */
 	private final Map<String, StoreTargets> records = new LinkedHashMap<>();
@@ -350,6 +354,58 @@ class CopiesDownFeedTest {
 		assertEquals(new ArrayList<>(loyalty.keySet()), pulled);
 	}
 
+	@Test
+	@DisplayName("3.6.0, conventions step 6: 5,000 cards in one bulk record: one update of the sequence, one row each for every store, in order")
+	void fiveThousandCardsInOneUpdate() {
+		List<String> cards = new ArrayList<>();
+		for (int i = 1; i <= 5000; i++) {
+			cards.add(String.format("CARD:MIN-%05d", i));
+		}
+		sequences.put(DataDomain.CONVENTIONS, 7L); // a convention recorded before
+		sequenceUpdates = 0;
+
+		feed.recordChanges(DataDomain.CONVENTIONS, cards, StoreTargets.all());
+
+		assertEquals(1, sequenceUpdates, "never one update per card");
+		assertEquals(Long.valueOf(5007), sequences.get(DataDomain.CONVENTIONS));
+		assertEquals(5000, changes.size());
+		for (int i = 0; i < changes.size(); i++) {
+			HoDownChange row = changes.get(i);
+			assertEquals(cards.get(i), row.getRecordCode());
+			assertEquals(8L + i, row.getChangeVersion(), "each card its own number, in the order given");
+			assertNull(row.getStoreId(), "every store: one row per card, not one per store");
+		}
+	}
+
+	@Test
+	@DisplayName("3.6.0, conventions step 6: the backfill of 2 conventions and 5,000 cards: one update per chunk of 500, the rows of one recordChange each")
+	void conventionsBackfillByChunks() {
+		Map<String, StoreTargets> conventions = new LinkedHashMap<>();
+		conventions.put("CONV:MIN", StoreTargets.all());
+		conventions.put("CONV:POSTE", StoreTargets.all());
+		for (int i = 1; i <= 5000; i++) {
+			conventions.put(String.format("CARD:MIN-%05d", i), StoreTargets.all());
+		}
+
+		sequences.put(DataDomain.CONVENTIONS, 0L);
+		conventions.forEach((code, targets) -> feed.recordChange(DataDomain.CONVENTIONS, code, targets));
+		List<String> before = rows();
+
+		changes.clear();
+		sequences.clear();
+		sequenceUpdates = 0;
+		CopiesDownFeed chunked = new CopiesDownFeed(changeRepository(), sequenceRepository(),
+				Collections.singletonList(fixedProvider(DataDomain.CONVENTIONS, conventions)),
+				TransactionOperations.withoutTransaction(), TransactionOperations.withoutTransaction());
+		chunked.initialise();
+
+		assertEquals(11, sequenceUpdates, "5,002 records: 11 chunks of at most 500, one update each");
+		assertEquals(before, rows());
+		assertEquals(Long.valueOf(5002), sequences.get(DataDomain.CONVENTIONS));
+		CopiesDownAnswerDTO first = chunked.pull(a, "CONVENTIONS", "", 2);
+		assertEquals(Arrays.asList("CONV:MIN", "CONV:POSTE"), codes(first), "the conventions numbered first");
+	}
+
 	/** domain|code|store|number of every row, sorted. */
 	private List<String> rows() {
 		return changes.stream().map(c -> c.getDomain() + "|" + c.getRecordCode() + "|" + c.getStoreId() + "|"
@@ -446,6 +502,11 @@ class CopiesDownFeedTest {
 				case "findCodes":
 					return changes.stream().filter(c -> c.getDomain() == args[0]).map(HoDownChange::getRecordCode)
 							.distinct().collect(Collectors.toList());
+				case "findByDomainAndStoreIdAndRecordCodeIn": { // the bulk recording (recordChanges)
+					java.util.Set<?> wanted = new java.util.HashSet<>((java.util.Collection<?>) args[2]);
+					return changes.stream().filter(c -> c.getDomain() == args[0] && Objects.equals(c.getStoreId(), args[1])
+							&& wanted.contains(c.getRecordCode())).collect(Collectors.toList());
+				}
 				case "saveAll":
 					for (Object o : (Iterable<?>) args[0]) {
 						HoDownChange row = (HoDownChange) o;
@@ -463,12 +524,14 @@ class CopiesDownFeedTest {
 		return stub(HoDownSequenceRepository.class, (method, args) -> {
 			switch (method) {
 				case "increment":
+					sequenceUpdates++;
 					if (!sequences.containsKey(args[0])) {
 						return 0;
 					}
 					sequences.merge((DataDomain) args[0], 1L, Long::sum);
 					return 1;
 				case "incrementBy":
+					sequenceUpdates++;
 					if (!sequences.containsKey(args[0])) {
 						return 0;
 					}

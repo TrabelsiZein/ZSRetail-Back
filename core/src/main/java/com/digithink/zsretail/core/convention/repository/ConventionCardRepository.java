@@ -110,4 +110,16 @@ public interface ConventionCardRepository extends _BaseRepository<ConventionCard
 	@org.springframework.data.jpa.repository.Modifying
 	@Query("update ConventionCard c set c.exportedAt = :at where c.id in :ids and c.exportedAt is null")
 	int stampExported(@Param("ids") Collection<Long> ids, @Param("at") java.time.LocalDateTime at);
+
+	/**
+	 * Step 6, part D1, the copies down: [card number, its convention's code, status, holder name, holder employee
+	 * number] of these numbers (a page: at most 500, on uk_convention_card_number). Never the phone, never exported_at.
+	 */
+	@Query("select c.cardNumber, v.code, c.status, c.holderName, c.holderEmployeeNo from ConventionCard c"
+			+ " join c.convention v where c.cardNumber in :numbers")
+	List<Object[]> copiesOf(@Param("numbers") Collection<String> numbers);
+
+	/** Step 6, part D1: every card number, in creation order (the copies down's startup backfill). */
+	@Query("select c.cardNumber from ConventionCard c order by c.id")
+	List<String> allNumbers();
 }
