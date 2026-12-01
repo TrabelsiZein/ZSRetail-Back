@@ -70,6 +70,19 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 	private SessionPosMachineService sessionPosMachineService;
 
 	/**
+	 * 3.6.0, conventions L5: a return is never deleted. The generic DELETE of _BaseController answers 405 here and touches
+	 * nothing: a return gives back stock, money, loyalty points and a convention's use (option B), none of which a delete
+	 * would take back. The other generic endpoints are unchanged (docs/modules/conventions.md, L5).
+	 */
+	@Override
+	@org.springframework.web.bind.annotation.DeleteMapping("/{id}")
+	public ResponseEntity<?> deleteById(@org.springframework.web.bind.annotation.PathVariable Long id) {
+		log.warn("ReturnHeaderAPI: refused DELETE /return-header/" + id + " (a return is never deleted)");
+		return ResponseEntity.status(org.springframework.http.HttpStatus.METHOD_NOT_ALLOWED)
+				.body(createErrorResponse("A return is never deleted"));
+	}
+
+	/**
 	 * List all return headers as summary maps to avoid Jackson circular reference
 	 * when serializing entity graph (ReturnHeader -> SalesHeader -> ...).
 	 */

@@ -999,9 +999,12 @@ What a return gives back, as L1 built it (no code changed for it):
 - Checked on store B (2026-12-01): STORE-B261201002's returned line (1 of 1 piece) stores 11.513, the amount given back
   (its TTC 22.410); the ticket's `convention_use` stays 1 (its other line, 28.781, kept); STORE-B261201001, its one
   counted line returned in full, `convention_use` 0; MIN-SANTE's month 60.000 - 28.781 = 31.219 left.
-- Not handled: `ReturnHeaderAPI` inherits the generic `DELETE /return-header/{id}` (any logged user); a return deleted
-  after it gave a use back would leave the use given back. Returns are never cancelled otherwise (`processReturn`
-  writes COMPLETED only). Left as the other generic CRUD endpoints (open list).
+- A return is never deleted (step 4 closing, 2026-12-01): `ReturnHeaderAPI` overrides the generic
+  `DELETE /return-header/{id}` of `_BaseController` to answer **405** ("A return is never deleted") without reaching the
+  service (`ReturnDeleteClosedTest`); a deleted return would have left its use given back, and its stock, money and
+  points too. Returns are never cancelled otherwise (`processReturn` writes COMPLETED only). The return API's other
+  generic endpoints (`POST`, `PUT /{id}`, the reads) are unchanged for now, as the other generic CRUD endpoints (open
+  list).
 
 The front, three fixes:
 

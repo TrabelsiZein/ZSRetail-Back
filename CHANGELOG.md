@@ -193,6 +193,9 @@ step 1's parts).
   month's counts change, not today's), a split table, no card / no benefit / no limit, a new sale priced and saved after
   a use or an amount came back. A card whose convention has no limit still gives its use back (L1 stamps it limits or
   not). Module doc: "The limits and the returns (L5 ...)"; the front's three fixes: `ZSRetail-Front/CHANGELOG.md`.
+- A return is never deleted: `DELETE /return-header/{id}` (the generic one of `_BaseController`, any logged user)
+  answers 405 "A return is never deleted" and deletes nothing (`ReturnHeaderAPI`, `ReturnDeleteClosedTest`). The return
+  API's other generic endpoints unchanged.
 - ParaFendri returns (branch `feature/parafendri-returns`, API v1.1 § 4.4): with a connector posting tickets whole
   (`WHOLE_TICKET_EXPORT`), `EXPORT_RETURNS` posts each return whole, one POST `salesReturnOrders` with its lines
   (`ErpConnector.pushReturn`, `ErpSynchronizationManager.pushReturn` logged as `EXPORT_RETURN`), all or nothing: the
