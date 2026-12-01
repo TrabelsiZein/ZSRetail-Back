@@ -280,6 +280,11 @@ step 1's parts).
   transaction, the new cards and tracking rows in JDBC batches (`DownRecordLog.insertNew`); a page refused, applied
   record by record. Live: 5,000 cards to a new store in 12.1 s. The `convention.enabled` comments of the two reference
   files say it. Dev: the devenv instance `store-d` (port 559, `pos_store_d`, `configs/dev/store-d.properties`).
+- Conventions, step 6, part D3: each heartbeat answered ONLINE pulls `CONVENTIONS` (that domain only, where the store
+  has its handler), so a card blocked at the head office reaches the store within the heartbeat's rhythm (3 min by
+  default), not the copies down's (30). Never two pulls at once (a lock in `CopiesDownPuller`: the cycle waits, a
+  one-domain pull is skipped); a failed pull is one WARN line, never the heartbeat's result. Live: a block and an
+  unblock reached store D 162 s and 164 s after the change.
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:
@@ -313,6 +318,11 @@ step 1's parts).
   rule compared), read only for a session with `erpConflictAmount` set.
 
 ### Fixes
+- Conventions: a new 3.6.0 installation (an empty database: no script runs) now gets the three objects of
+  `db/3.6.0/update.sql` no entity declares, `ix_sales_header_convention_card` (the counts of a card),
+  `ix_promotion_convention` and `fk_promotion_convention`: made at the start when missing, with the script's
+  statements (`ConventionScriptObjects`, a store and a head office; nothing happens on a database that has them; a
+  failure is one WARN line). Found on store D (step 6, D2).
 - Return export: `ErpReturnDTO.originalSalesNumber` is filled whatever the original sale's customer (it was left
   empty for a sale without a customer); EMTOP does not send it.
 - Return export (EMTOP and ParaFendri): a return line's discount % is its original sales line's as the ticket sent it,

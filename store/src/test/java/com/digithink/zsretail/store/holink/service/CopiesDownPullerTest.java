@@ -3,6 +3,7 @@ package com.digithink.zsretail.store.holink.service;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -203,6 +204,56 @@ class CopiesDownPullerTest {
 		puller.runCycle();
 		server.verify();
 		assertEquals(Arrays.asList(DataDomain.CONVENTIONS, DataDomain.PROMOTIONS), puller.getDomains());
+	}
+
+	@Test
+	@DisplayName("3.6.0, conventions step 6, D3: a store without the conventions' handler: the heartbeat's pull of CONVENTIONS"
+			+ " does nothing, no request, no query")
+	void conventionsWithoutTheirHandler() {
+		assertNull(puller.runDomain(DataDomain.CONVENTIONS));
+		server.verify(); // no request expected, none made
+		assertFalse(puller.isRunning());
+	}
+
+	@Test
+	@DisplayName("3.6.0, conventions step 6, D3: never two pulls at once: the heartbeat's one-domain pull is skipped while a"
+			+ " cycle runs, and runs once it is over")
+	void neverTwoPullsAtOnce() throws Exception {
+		java.util.concurrent.CountDownLatch inPage = new java.util.concurrent.CountDownLatch(1);
+		java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+		DownHandler slow = new DownHandler() {
+			@Override
+			public DataDomain getDomain() {
+				return DataDomain.PROMOTIONS;
+			}
+
+			@Override
+			public DownApplyResult apply(List<JsonNode> records, List<String> removed) {
+				inPage.countDown();
+				try {
+					release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+				return DownApplyResult.none();
+			}
+		};
+		job = job(Collections.singletonList(slow));
+		expect("", page("1", false, Collections.emptyList()));
+		Thread cycle = new Thread(() -> puller.runCycle(), "ho-link-test");
+		cycle.start();
+		assertTrue(inPage.await(10, java.util.concurrent.TimeUnit.SECONDS));
+
+		assertTrue(puller.isRunning());
+		assertNull(puller.runDomain(DataDomain.PROMOTIONS), "skipped: the cycle running brings it");
+		release.countDown();
+		cycle.join(10000);
+		server.verify(); // the cycle's request only
+
+		server.reset();
+		expect("1", page("1", false, Collections.emptyList()));
+		assertNotNull(puller.runDomain(DataDomain.PROMOTIONS), "once the cycle is over");
+		server.verify();
 	}
 
 	@Test

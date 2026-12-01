@@ -102,30 +102,58 @@ public class CopiesDownPuller {
 
 	/** One cycle over every domain. Never throws for one domain: its failure is in its run. */
 	public Cycle runCycle() {
-		Cycle cycle = new Cycle();
-		long started = System.nanoTime();
-		for (DownHandler handler : handlers) {
-			// 3.5.0, step 5: a handler not active now (the ticket templates while the head office does not manage them)
-			// is not pulled: no request, no cursor
-			if (handler.active()) {
-				cycle.runs.add(runDomain(handler, started));
+		running.lock(); // 3.6.0, D3: a one-domain pull of the heartbeat in progress finishes first
+		try {
+			Cycle cycle = new Cycle();
+			long started = System.nanoTime();
+			for (DownHandler handler : handlers) {
+				// 3.5.0, step 5: a handler not active now (the ticket templates while the head office does not manage them)
+				// is not pulled: no request, no cursor
+				if (handler.active()) {
+					cycle.runs.add(runDomain(handler, started));
+				}
 			}
+			return cycle;
+		} finally {
+			running.unlock();
 		}
-		return cycle;
 	}
 
 	/**
-	 * 3.5.0, ticket templates step 5: one domain now, outside the cycle (HeartbeatJob for TICKET_TEMPLATES, on the same
-	 * ho-link thread); null when the domain has no handler or its handler is not active. The other domains keep their
-	 * rhythm.
+	 * 3.5.0, ticket templates step 5: one domain now, outside the cycle (HeartbeatJob for TICKET_TEMPLATES and, 3.6.0
+	 * step 6 part D3, CONVENTIONS, on the same ho-link thread); null when the domain has no handler (no request, no
+	 * query), its handler is not active, or (D3) a pull is already running: never two pulls at once. The other domains
+	 * keep their rhythm.
 	 */
 	public DomainRun runDomain(DataDomain domain) {
+		DownHandler found = null;
 		for (DownHandler handler : handlers) {
 			if (handler.getDomain() == domain) {
-				return handler.active() ? runDomain(handler, System.nanoTime()) : null;
+				found = handler;
 			}
 		}
-		return null;
+		if (found == null || !found.active()) {
+			return null;
+		}
+		if (!running.tryLock()) {
+			return null; // the cycle (or another one-domain pull) running brings it anyway
+		}
+		try {
+			return runDomain(found, System.nanoTime());
+		} finally {
+			running.unlock();
+		}
+	}
+
+	/**
+	 * 3.6.0, conventions step 6, part D3: held by a pull while it runs. Every pull runs on the ho-link thread today, so
+	 * two never meet; the lock keeps that true whatever calls the puller (a cycle waits, a one-domain pull is skipped).
+	 */
+	private final java.util.concurrent.locks.ReentrantLock running = new java.util.concurrent.locks.ReentrantLock();
+
+	/** Tests: whether a pull is running now. */
+	boolean isRunning() {
+		return running.isLocked();
 	}
 
 	private DomainRun runDomain(DownHandler handler, long cycleStarted) {

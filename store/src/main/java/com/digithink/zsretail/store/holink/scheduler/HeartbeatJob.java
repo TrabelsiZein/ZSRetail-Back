@@ -34,7 +34,9 @@ import lombok.extern.log4j.Log4j2;
  * state changes, DEBUG and no row otherwise. 3.5.0, ticket templates step 5: an ONLINE answer while the head office
  * manages the ticket templates also pulls that domain (CopiesDownPuller#runDomain), so the switch turned on and every
  * save or reset at the head office reach the store within this rhythm, not the copies down's (30 min by default); a
- * pull with nothing new writes no exchange row. The other domains keep the copies down's rhythm.
+ * pull with nothing new writes no exchange row. The other domains keep the copies down's rhythm. 3.6.0, conventions
+ * step 6, part D3: every ONLINE answer also pulls CONVENTIONS (a blocked card within this rhythm), where the store has
+ * their handler; a failure never changes the heartbeat's result.
  */
 @Component
 @ConditionalOnInstallation(Installation.LINKED_TO_HEAD_OFFICE)
@@ -115,6 +117,9 @@ public class HeartbeatJob implements LinkJob {
 			}
 			pullTicketTemplates(templates);
 		}
+		if (online) {
+			pullConventions();
+		}
 		String detail = online ? "head office time " + result.getServerTime() : result.getMessage();
 		if (previous != result.getState()) {
 			log.info("Head office link: {} -> {} ({})", previous, result.getState(), detail);
@@ -125,6 +130,26 @@ public class HeartbeatJob implements LinkJob {
 		}
 		return online ? LinkJobRun.success(HeadOfficeLinkState.ONLINE.name())
 				: LinkJobRun.error(result.getState() + ": " + result.getMessage());
+	}
+
+	/**
+	 * 3.6.0, conventions step 6, part D3: after an ONLINE answer, the conventions pulled now (CONVENTIONS only), so a card
+	 * blocked at the head office reaches the store within the heartbeat's rhythm (3 min), not the copies down's (30 min).
+	 * Only where the store has their handler (its promotions are the head office's): elsewhere runDomain finds none and
+	 * does nothing, no request, no query. Skipped while a pull runs (CopiesDownPuller). After the heartbeat's own call
+	 * and record: it never changes the heartbeat's state nor its result; a failure is the puller's exchange row, or one
+	 * WARN line here.
+	 */
+	private void pullConventions() {
+		CopiesDownPuller puller = copiesDown == null ? null : copiesDown.getIfAvailable();
+		if (puller == null) {
+			return;
+		}
+		try {
+			puller.runDomain(DataDomain.CONVENTIONS);
+		} catch (RuntimeException e) {
+			log.warn("Head office link: the conventions not pulled ({})", e.getMessage());
+		}
 	}
 
 	/** While managed: the ticket templates pulled now (a failure is the puller's exchange row; the heartbeat stays ONLINE). */

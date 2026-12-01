@@ -1,0 +1,84 @@
+package com.digithink.zsretail.core.convention;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+
+import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import com.digithink.zsretail.core.convention.service.ConventionScriptObjects;
+
+/**
+ * 3.6.0, conventions step 6 (found in D2): ConventionScriptObjects makes, on a new installation, the three objects of
+ * db/3.6.0/update.sql that no entity declares, with the script's own statements, each guarded; one failing never stops
+ * the others nor the start. (SQL Server's sys.indexes is not in H2: the statements are compared with the script, and
+ * the bean's runs recorded; the live check made them on store D, a new installation.)
+ */
+class ConventionScriptObjectsTest {
+
+	@Test
+	@DisplayName("Each statement is the script's, word for word (spaces and case aside), with its guard")
+	void theScriptsStatements() throws Exception {
+		String script = normalised(script());
+		for (String statement : statements()) {
+			String sql = normalised(statement);
+			assertTrue(sql.startsWith("if "), "guarded: " + sql);
+			String ddl = sql.substring(Math.max(sql.indexOf(" exec("), Math.max(sql.indexOf(" create index"),
+					sql.indexOf(" alter table"))) + 1);
+			assertTrue(script.contains(ddl), "in the script: " + ddl);
+		}
+		assertTrue(normalised(statements().get(0)).contains("not exists (select 1 from sys.indexes where name = "
+				+ "n'ix_sales_header_convention_card'"), "nothing done when the index is there");
+		assertTrue(normalised(statements().get(2)).contains("object_id(n'fk_promotion_convention', n'f') is null"));
+	}
+
+	@Test
+	@DisplayName("Each statement runs on its own: one refused is logged, the others still run, the start goes on")
+	void oneFailingNeverStopsTheOthers() throws Exception {
+		JdbcTemplate jdbc = mock(JdbcTemplate.class);
+		List<String> run = new ArrayList<>();
+		doAnswer(call -> {
+			String sql = call.getArgument(0);
+			run.add(sql);
+			if (sql.contains("ix_sales_header_convention_card")) {
+				throw new org.springframework.jdbc.UncategorizedSQLException("create", sql, new java.sql.SQLException("refused"));
+			}
+			return null;
+		}).when(jdbc).execute(anyString());
+		new ConventionScriptObjects(jdbc).ensure();
+		assertEquals(statements(), run, "the three, in the script's order");
+	}
+
+	@SuppressWarnings("unchecked")
+	private static List<String> statements() throws Exception {
+		Field field = ConventionScriptObjects.class.getDeclaredField("STATEMENTS");
+		field.setAccessible(true);
+		List<String> sql = new ArrayList<>();
+		for (String[] statement : (List<String[]>) field.get(null)) {
+			sql.add(statement[1]);
+		}
+		return sql;
+	}
+
+	private static String normalised(String sql) {
+		return sql.replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
+	}
+
+	private static String script() throws Exception {
+		try (InputStream in = ConventionScriptObjectsTest.class.getResourceAsStream("/db/3.6.0/update.sql")) {
+			assertTrue(in != null, "db/3.6.0/update.sql on the class path");
+			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		}
+	}
+}

@@ -288,7 +288,7 @@ class HeartbeatJobTest {
 
 		when(templates.managedByHeadOffice()).thenReturn(false);
 		beat(online("2026-11-27T18:00:00.000+01:00"));
-		verify(puller, never()).runDomain(any());
+		verify(puller, never()).runDomain(DataDomain.TICKET_TEMPLATES); // 3.6.0, D3: CONVENTIONS is pulled, see below
 
 		when(templates.managedByHeadOffice()).thenReturn(true);
 		beat(online("2026-11-27T18:03:00.000+01:00"));
@@ -301,5 +301,51 @@ class HeartbeatJobTest {
 		LinkJobRun run = beat(online("2026-11-27T18:09:00.000+01:00"));
 		verify(puller, times(2)).runDomain(DataDomain.TICKET_TEMPLATES);
 		assertEquals(LinkJobResult.SUCCESS, run.getResult());
+	}
+
+	@Test
+	@DisplayName("3.6.0, conventions step 6, D3: each ONLINE heartbeat pulls CONVENTIONS, that domain only, after its own"
+			+ " call; a heartbeat not ONLINE pulls nothing")
+	void conventionsPulledAfterEachOnlineHeartbeat() throws Exception {
+		CopiesDownPuller puller = mock(CopiesDownPuller.class);
+		provide("copiesDown", CopiesDownPuller.class, puller);
+		when(puller.runDomain(DataDomain.CONVENTIONS)).thenAnswer(call -> {
+			assertEquals(HeadOfficeLinkState.ONLINE, status.get().getState(), "after the heartbeat's call and record");
+			return null;
+		});
+
+		beat(online("2026-12-01T18:00:00.000+01:00"));
+		verify(puller, times(1)).runDomain(DataDomain.CONVENTIONS);
+		verify(puller, never()).runCycle();
+		verify(puller, never()).runDomain(DataDomain.PROMOTIONS);
+		verify(puller, never()).runDomain(DataDomain.CATALOGUE);
+
+		beat(refused());
+		verify(puller, times(1)).runDomain(DataDomain.CONVENTIONS);
+
+		beat(online("2026-12-01T18:06:00.000+01:00"));
+		verify(puller, times(2)).runDomain(DataDomain.CONVENTIONS);
+	}
+
+	@Test
+	@DisplayName("3.6.0, conventions step 6, D3: a failed pull never fails the heartbeat: ONLINE, SUCCESS, one WARN line")
+	void conventionsPullFailureNeverFailsTheHeartbeat() throws Exception {
+		CopiesDownPuller puller = mock(CopiesDownPuller.class);
+		provide("copiesDown", CopiesDownPuller.class, puller);
+		when(puller.runDomain(DataDomain.CONVENTIONS)).thenThrow(new IllegalStateException("database down"));
+
+		LinkJobRun run = beat(online("2026-12-01T18:00:00.000+01:00"));
+		assertEquals(LinkJobResult.SUCCESS, run.getResult());
+		assertEquals(HeadOfficeLinkState.ONLINE, status.get().getState());
+		assertEquals(Collections.singletonList("Head office link: the conventions not pulled (database down)"),
+				lines(Level.WARN));
+	}
+
+	@Test
+	@DisplayName("3.6.0, conventions step 6, D3: a store without copies down (no puller) beats as before")
+	void noPullerNothingNew() {
+		LinkJobRun run = beat(online("2026-12-01T18:00:00.000+01:00"));
+		assertEquals(LinkJobResult.SUCCESS, run.getResult());
+		assertTrue(lines(Level.WARN).isEmpty());
 	}
 }

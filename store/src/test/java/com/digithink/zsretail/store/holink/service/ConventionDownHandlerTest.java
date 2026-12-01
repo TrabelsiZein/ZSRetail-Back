@@ -426,13 +426,34 @@ class ConventionDownHandlerTest {
 		}
 	}
 
+	/** The handler's transactions opened, counted. */
+	private int transactionsOpened;
+
 	/** The handler's transactions: one session transaction each, as TransactionTemplate. */
 	private TransactionOperations transactions() {
 		return new TransactionOperations() {
 			@Override
 			public <T> T execute(TransactionCallback<T> action) throws TransactionException {
+				transactionsOpened++;
 				return tx(() -> action.doInTransaction(null));
 			}
 		};
+	}
+
+	@Test
+	@DisplayName("D3: the heartbeat's pull with nothing new: the empty page opens no transaction, writes nothing; the"
+			+ " retry one read; the local check one read")
+	void emptyPageIsCheap() {
+		handler.apply(Collections.singletonList(convention("MIN", "M")), none());
+		long rows = count("DownRecord");
+		transactionsOpened = 0;
+		DownApplyResult empty = handler.apply(Collections.emptyList(), none());
+		assertEquals(0, transactionsOpened, "an empty page: no transaction at all");
+		assertTrue(empty.isEmpty());
+		handler.retry();
+		assertEquals(1, transactionsOpened, "the retry: one read of the rows waiting or in error");
+		handler.deactivateLocal();
+		assertEquals(2, transactionsOpened, "the local conventions: one read");
+		assertEquals(rows, count("DownRecord"));
 	}
 }

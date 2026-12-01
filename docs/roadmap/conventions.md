@@ -555,14 +555,44 @@ needs them (Zein's go: databases and starts).
   pages of 500 in 12.1 s (0.4 s to 2.3 s a page), the last 2 records 5 s later; no phone, no `exported_at`; a card
   blocked, the convention edited and an unused convention deleted arrived in one pull of 0.2 s.
 - **Found while building D2** (to decide, not part of D2):
-  - **A new 3.6.0 installation lacks `ix_sales_header_convention_card`**: a new database runs no script and an entity
-    cannot declare a filtered index, so its card counts (L1-L3) read `sales_header` without it (correct, slower). As
-    `StoreOrderDraftIndex` and `UserBadgeCodeIndex` do: a store bean creating it at the start when missing. Store D is
-    such an installation.
-  - **The tracking rows of a page are read by a scan**: `hol_down_record.record_code` and `domain` are varchar, the
-    driver sends nvarchar (`DownRecordLog.rowsOf`, every domain: the catalogue too): a page's read grows with the table
-    (store D: 0.4 s to 2.3 s a page over 5,000 cards). The open nvarchar audit (`docs/backend.md`); a native query that
-    casts its codes, or the columns made nvarchar.
+  - **A new 3.6.0 installation lacked `ix_sales_header_convention_card`** (and `ix_promotion_convention`,
+    `fk_promotion_convention`): a new database runs no script and no entity declares them. Fixed with D3:
+    `ConventionScriptObjects` (below).
+  - **The tracking reads and nvarchar** (corrected with D3, measured on store D, `hol_down_record` 5,014 rows, SET
+    STATISTICS IO): D2's guess was wrong. A page's read of its 500 codes (`DownRecordLog.rowsOf`) scans the table
+    either way (36 logical reads with nvarchar or varchar values: the optimizer's choice for 500 values), and so does the
+    retry's read by domain and status (28 either way): the column type does not explain the pages slowing from 0.4 s to
+    2.3 s, whose cause is not measured. What the type does cost: **a read of one code**
+    (`findByDomainAndRecordCode`: `track` without the page's rows, `remove`) is a scan with nvarchar (36 reads, growing
+    with the table) and a seek with varchar (2 reads). Promotions, loyalty (one read per member), supply and every
+    removal read that way; the catalogue and the conventions read a page at once. Proposal (not built, Zein's call):
+    - (A, recommended) the one-code read as a native query that casts its value to the column's type
+      (`record_code = cast(:code as varchar(100))`, as `HoDownSequenceRepository` casts its domain): no schema change,
+      nothing changes in any customer's data, a query plan only;
+    - (B) `domain` and `record_code` made nvarchar (the script drops and rebuilds `uk_hol_down_record`, rewrites the
+      table at the upgrade, the entity declares nvarchar): every read seeks, at the price of a table rebuilt in every
+      store at its upgrade;
+    - (C) the driver's `sendStringParametersAsUnicode=false`: refused (the nvarchar columns' Arabic text would be sent
+      as varchar).
+    The gain on the catalogue is small (its page read is one scan either way; only its removals and its ERROR rows read
+    one code); the gain is on loyalty (a first pull of N members: N scans of a table holding the catalogue's rows too),
+    promotions, supply and every removal.
   - **No "Run now" without a licence**: `POST /admin/holink/jobs/{code}/run` answers 402 on a store without a valid
-    licence (`LicenseFilter`); store D has none (`LicenseGenerator/license.json` is another machine's). Its pulls in the
-    live check came from restarts (the job runs 25 s after a start).
+    licence (`LicenseFilter`); store D has none. Its pulls in the D2 live check came from restarts (the job runs 25 s
+    after a start). Without a licence a store answers 402 to everything but `/login`, `/config`, `/company-info`,
+    `/license`, `/admin/license` and the event batch: no sale, no price call, no admin page; the link's jobs
+    (heartbeat, pushes, pulls) run (they call the head office, whose licence is checked there). The licence of this
+    PC is `LicenseGenerator/license-local.json` ("ZS Retail Dev", installation id 039495CA…, store D's machine id,
+    valid until 2027-01-01): one upload makes store D licensed; nothing to generate. `license.json` is another
+    machine's (6DCFF512…).
+- **D3** (2026-12-01): as in the table. `CopiesDownPuller` gains a lock: a cycle waits for a one-domain pull in
+  progress, a one-domain pull is skipped while a pull runs (every pull is on the ho-link thread today: the lock keeps
+  it true whatever calls it). With it, `ConventionScriptObjects` (core, every start, store and head office): the three
+  objects of `db/3.6.0/update.sql` no entity declares, made when missing with the script's statements (checked live:
+  store D, a new installation, got them at its start; store B, upgraded by the script, unchanged). Live (SQL Server,
+  head office 888, store D 559, heartbeat every 180 s): a card blocked at the head office was blocked at store D 162 s
+  later, unblocked 164 s later, without a restart (the next heartbeat; the pull itself 117 ms, the heartbeat run with
+  it 209 ms); store B on the new build pulls nothing, its 8 conventions untouched. The head office stopped for 6
+  minutes: store D wrote one line and one exchange row when the link went OFFLINE, nothing at the next failed
+  heartbeat, no pull tried; started again, the first heartbeat ONLINE pulled by itself (a card blocked meanwhile
+  reached store D 125 s after the change).

@@ -1,0 +1,73 @@
+package com.digithink.zsretail.core.convention.service;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+import lombok.extern.log4j.Log4j2;
+
+/**
+ * 3.6.0, conventions step 6 (found in D2): the three objects of db/3.6.0/update.sql that no entity declares, made here
+ * at the start when missing, with the script's own statements. A new installation (an empty database) runs no script:
+ * its tables come from Hibernate, which cannot declare a filtered index nor a foreign key on a plain id column, so
+ * without this bean it never gets them (store D, 2026-12-01). As UserBadgeCodeIndex and StoreOrderDraftIndex do.
+ * <ul>
+ * <li>{@code ix_sales_header_convention_card}: the counts of a card (ConventionUsage, limits L1-L3), filtered on the
+ * tickets with a card;</li>
+ * <li>{@code ix_promotion_convention} and {@code fk_promotion_convention}: the promotions reserved to a convention.</li>
+ * </ul>
+ * Each statement is guarded (nothing happens on a database that has the object: every database upgraded by the script),
+ * runs on its own, and a failure is one WARN line: the start goes on, the application works without the object (the
+ * counts read the tickets without the index, a convention with promotions is refused at its delete by the service). A
+ * store and a head office alike (the script runs on both). JDBC sessions have QUOTED_IDENTIFIER and ANSI_NULLS on, which a
+ * filtered index needs.
+ */
+@Component
+@Log4j2
+public class ConventionScriptObjects {
+
+	static final String SALES_HEADER_CARD_INDEX = "IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL"
+			+ " AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_sales_header_convention_card'"
+			+ " AND object_id = OBJECT_ID(N'sales_header'))"
+			+ " EXEC(N'CREATE INDEX ix_sales_header_convention_card ON sales_header (convention_card_id, completed_date)"
+			+ " INCLUDE (status, convention_use) WHERE convention_card_id IS NOT NULL')";
+
+	static final String PROMOTION_CONVENTION_INDEX = "IF COL_LENGTH(N'promotion', N'convention_id') IS NOT NULL"
+			+ " AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_promotion_convention'"
+			+ " AND object_id = OBJECT_ID(N'promotion'))"
+			+ " create index ix_promotion_convention on promotion (convention_id)";
+
+	static final String PROMOTION_CONVENTION_KEY = "IF COL_LENGTH(N'promotion', N'convention_id') IS NOT NULL"
+			+ " AND OBJECT_ID(N'convention', N'U') IS NOT NULL AND OBJECT_ID(N'fk_promotion_convention', N'F') IS NULL"
+			+ " alter table promotion add constraint fk_promotion_convention foreign key (convention_id)"
+			+ " references convention";
+
+	/** The statements in the script's order, each with the name of what it makes. */
+	static final List<String[]> STATEMENTS = Collections.unmodifiableList(Arrays.asList(
+			new String[] { "ix_sales_header_convention_card", SALES_HEADER_CARD_INDEX },
+			new String[] { "ix_promotion_convention", PROMOTION_CONVENTION_INDEX },
+			new String[] { "fk_promotion_convention", PROMOTION_CONVENTION_KEY }));
+
+	private final JdbcTemplate jdbc;
+
+	public ConventionScriptObjects(JdbcTemplate jdbc) {
+		this.jdbc = jdbc;
+	}
+
+	@EventListener(ApplicationReadyEvent.class)
+	public void ensure() {
+		for (String[] statement : STATEMENTS) {
+			try {
+				jdbc.execute(statement[1]);
+			} catch (RuntimeException e) {
+				log.warn("{} could not be made ({}): run db/3.6.0/update.sql; the application works without it",
+						statement[0], e.getMessage());
+			}
+		}
+	}
+}

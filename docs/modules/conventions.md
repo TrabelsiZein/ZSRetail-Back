@@ -1104,11 +1104,41 @@ has no such bean: it never pulls nor applies `CONVENTIONS` (store B; the install
 - **No event** (decision 16): the copies received are not admin gestures.
 - The retry skips only the records the cycle's pulls applied: a record `WAITING` on an earlier page is retried in the
   same cycle.
+
+### After each heartbeat (part D3)
+
+- **Each heartbeat answered ONLINE pulls `CONVENTIONS`** (`HeartbeatJob`, `CopiesDownPuller.runDomain`), that domain
+  only, after the heartbeat's own call and record: a card blocked at the head office reaches the store within the
+  heartbeat's rhythm (3 minutes by default), not the copies down's (30). A heartbeat not ONLINE pulls nothing. A store
+  without the handler (it owns its promotions): `runDomain` finds none, no request, no query.
+- **Never two pulls at once**: a lock in `CopiesDownPuller`; the cycle (the 30-minute job, its "Run now") waits for a
+  one-domain pull in progress, a one-domain pull is skipped while a pull runs (the cycle brings the domain anyway).
+  Every pull runs on the ho-link thread today, so they never meet; the lock keeps it true whatever calls the puller.
+- **Never fails the heartbeat**: a pull that throws is one WARN line (`Head office link: the conventions not pulled
+  (...)`); the heartbeat's state, result and exchange row are those of its own call. A pull not delivered is the
+  puller's own exchange row, written once per failure episode.
+- **An empty pull** (nothing new at the head office): at the store, one read of the local conventions still active
+  (`deactivateLocal`), one of the cursor, the request, one read of the rows waiting or in error (`retry`); no write, no
+  exchange row (the page is empty: no transaction). At the head office: the store's key (one read), the licence (one
+  read), the domain's committed number and the changes after the cursor (two seeks, `ix_ho_down_change_pull`). Store
+  D: 117 ms for a pull of one card, 209 ms for the heartbeat with it.
+- **Live** (2026-12-01): a card blocked at the head office was blocked at store D 162 s later, unblocked 164 s later,
+  without a restart (the next heartbeat). Store B (it owns its promotions), on the new build: nothing pulled. The head
+  office stopped 6 minutes: one line and one exchange row at the change to OFFLINE, nothing more, no pull tried; back,
+  the first ONLINE heartbeat pulled by itself.
+
+### The script's objects on a new installation (with D3)
+
+`ConventionScriptObjects` (core, every start, a store and a head office): `ix_sales_header_convention_card` (the
+counts of a card), `ix_promotion_convention` and `fk_promotion_convention`, the three objects of `db/3.6.0/update.sql`
+no entity declares, made when missing with the script's own statements. A new installation runs no script, so before
+this bean it never had them (store D). Guarded: nothing happens on a database that has them; each runs on its own; a
+failure is one WARN line and the start goes on. Checked live: store D got the three at its start, store B unchanged.
 - **Live check** (2026-12-01, SQL Server, the dev head office 888 with `convention.enabled=true` and store D: port 559,
   `pos_store_d`, a new installation, `ownership.promotions=HEAD_OFFICE`, `devenv` instance `store-d`): `D2-SANTE`, 5,000
   cards generated at the head office in 0.7 s (5,002 change rows, every store); store D's pull, 10 pages of 500 in 12.1 s
-  (0.4 to 2.3 s a page: the tracking rows' read scans `hol_down_record`, a varchar column read with nvarchar), the last
-  2 records 5 s later; 5,000 cards, none with a phone or `exported_at`, the holder's name and employee number of the one
+  (0.4 to 2.3 s a page; the growth's cause is not measured: not the tracking read, which scans either way, see the
+  roadmap), the last 2 records 5 s later; 5,000 cards, none with a phone or `exported_at`, the holder's name and employee number of the one
   given; then a card blocked, the convention edited and an unused convention deleted: one pull of 0.2 s, all three
   there (the deleted one gone with its tracking row). Store B (it owns its promotions): no cursor, no record, no
   convention of the head office.
