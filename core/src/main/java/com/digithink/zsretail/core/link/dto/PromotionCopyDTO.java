@@ -84,6 +84,15 @@ public class PromotionCopyDTO {
 	private Integer priority;
 	private Boolean active;
 
+	/**
+	 * 3.6.0, conventions step 6, part D4: the code of the convention the promotion is reserved to (never an id), from
+	 * Promotion.conventionCode (filled by the head office before the copy, and by the store before comparing); null:
+	 * everybody, and then not written at all, so a public promotion's copy is the JSON of before. A store older than 3.6.0
+	 * would ignore it and give the benefit to everybody: the head office never sends it one (HoPromotionService).
+	 */
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private String conventionCode;
+
 	/** The copy of a promotion; reads its lazy group items and benefit item (call inside a transaction). */
 	public static PromotionCopyDTO of(Promotion promotion) {
 		PromotionCopyDTO copy = new PromotionCopyDTO();
@@ -118,6 +127,14 @@ public class PromotionCopyDTO {
 		copy.timeEnd = promotion.getTimeEnd();
 		copy.priority = promotion.getPriority();
 		copy.active = promotion.getActive();
+		if (promotion.getConventionId() != null) {
+			// never a reserved promotion's copy without its convention: it would travel as a public one
+			if (promotion.getConventionCode() == null || promotion.getConventionCode().trim().isEmpty()) {
+				throw new IllegalStateException("The promotion " + promotion.getCode() + " is reserved to a convention:"
+						+ " its copy needs the convention's code (PromotionConventionRule.label)");
+			}
+			copy.conventionCode = promotion.getConventionCode();
+		}
 		return copy;
 	}
 }

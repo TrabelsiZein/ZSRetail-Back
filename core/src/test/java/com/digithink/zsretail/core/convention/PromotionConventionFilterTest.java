@@ -59,7 +59,7 @@ class PromotionConventionFilterTest {
 		service = new PromotionService();
 		inject(service, PromotionService.class, "promotionRepository", promotions);
 		inject(service, PromotionService.class, "conventionRule",
-				new PromotionConventionRule(bed.conventions, () -> enabled, () -> false, () -> bed.today));
+				new PromotionConventionRule(bed.conventions, () -> enabled, () -> bed.today));
 		api = new PromotionAPI();
 		inject(api, _BaseController.class, "service", service);
 		inject(api, PromotionAPI.class, "promotionService", service);

@@ -32,10 +32,10 @@ import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
  * <li>the convention exists (CONVENTION_PROMOTION_UNKNOWN), whatever its state: a suspended, upcoming or expired one
  * keeps its promotions, the engine ignores them while it is not in force;</li>
  * <li>never a free promotion ("buy N, get M free": FREE_QUANTITY) nor a cross-product one ("buy A, get B": a benefit
- * item or ERP item number): CONVENTION_PROMOTION_KIND;</li>
- * <li>never on a head office before step 6 (its promotions go down to the stores, the conventions do not yet):
- * CONVENTION_PROMOTION_HEAD_OFFICE.</li>
+ * item or ERP item number): CONVENTION_PROMOTION_KIND.</li>
  * </ul>
+ * The same rules on a head office: step 6, part D4 lifted the refusal of steps 2 to 5 (CONVENTION_PROMOTION_HEAD_OFFICE,
+ * no longer answered): the reserved promotion goes down with its convention's code (HoPromotionService).
  * Locked once the promotion is used in a sale (PromotionService.validateUpdateAllowed, with {@link #wanted}). Also the
  * convention's code on promotions shown ({@link #label}) and the promotion form's choices ({@link #choices}).
  */
@@ -44,20 +44,17 @@ public class PromotionConventionRule {
 
 	private final ConventionRepository conventions;
 	private final BooleanSupplier enabled;
-	private final BooleanSupplier headOffice;
 	private final Supplier<LocalDate> today;
 
 	@Autowired
 	public PromotionConventionRule(ConventionRepository conventions, ApplicationModeService mode) {
-		this(conventions, mode::isConventionEnabled, mode::isHeadOffice, LocalDate::now);
+		this(conventions, mode::isConventionEnabled, LocalDate::now);
 	}
 
-	/** Tests: the module, the installation and the day given. */
-	public PromotionConventionRule(ConventionRepository conventions, BooleanSupplier enabled, BooleanSupplier headOffice,
-			Supplier<LocalDate> today) {
+	/** Tests: the module and the day given (step 6, D4: the installation no longer matters). */
+	public PromotionConventionRule(ConventionRepository conventions, BooleanSupplier enabled, Supplier<LocalDate> today) {
 		this.conventions = conventions;
 		this.enabled = enabled;
-		this.headOffice = headOffice;
 		this.today = today;
 	}
 
@@ -82,10 +79,6 @@ public class PromotionConventionRule {
 		promotion.setConventionCode(null);
 		if (wanted == null || !enabled()) {
 			return;
-		}
-		if (headOffice.getAsBoolean()) {
-			throw ConventionException.refused("CONVENTION_PROMOTION_HEAD_OFFICE", "A promotion of the head office cannot be"
-					+ " reserved to a convention yet: the conventions do not go down to the stores before step 6.");
 		}
 		Optional<Convention> convention = conventions.findById(wanted);
 		if (!convention.isPresent()) {

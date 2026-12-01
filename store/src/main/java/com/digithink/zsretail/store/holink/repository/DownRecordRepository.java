@@ -17,7 +17,22 @@ import com.digithink.zsretail.store.holink.model.DownRecord;
 
 public interface DownRecordRepository extends _BaseRepository<DownRecord, Long> {
 
-	Optional<DownRecord> findByDomainAndRecordCode(DataDomain domain, String recordCode);
+	/**
+	 * 3.6.0 (conventions step 6, D4): the query of {@link #findByDomainAndRecordCode}, native, the domain and the code
+	 * cast to the columns' varchar, as HoDownSequenceRepository does: the driver sends text as nvarchar, and a varchar
+	 * column compared with an nvarchar value was scanned (store D, 5,014 rows: 36 logical reads; cast, a seek on
+	 * uk_hol_down_record: 2). The reads of many codes (rowsOf) and of a domain (toRetry) scan either way at their sizes.
+	 */
+	String ONE_RECORD = "select r.* from hol_down_record r where r.domain = cast(:domain as varchar(20))"
+			+ " and r.record_code = cast(:code as varchar(100))";
+
+	@Query(value = ONE_RECORD, nativeQuery = true)
+	Optional<DownRecord> findOneOfDomain(@Param("domain") String domain, @Param("code") String recordCode);
+
+	/** The row of one record (track without the page's rows, remove, find): a seek on uk_hol_down_record. */
+	default Optional<DownRecord> findByDomainAndRecordCode(DataDomain domain, String recordCode) {
+		return findOneOfDomain(domain.name(), recordCode);
+	}
 
 	/** The rows of these codes, one query for a page of copies down (DownRecordLog.rowsOf). */
 	List<DownRecord> findByDomainAndRecordCodeIn(DataDomain domain, Collection<String> recordCodes);

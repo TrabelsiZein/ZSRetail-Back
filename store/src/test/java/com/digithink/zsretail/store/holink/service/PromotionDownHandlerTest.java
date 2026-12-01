@@ -262,20 +262,108 @@ class PromotionDownHandlerTest {
 		assertEquals(PromotionCopyDTO.of(gift), PromotionCopyDTO.of(stored("GIFT")), "same promotion, by codes");
 	}
 
+	// ─── 3.6.0, conventions step 6, D4: promotions reserved to a convention ─────
+
+	/** The store's conventions by code (origin as given), for the handler's link by code. */
+	private final Map<String, com.digithink.zsretail.core.convention.model.Convention> conventionRows = new HashMap<>();
+
+	private void convention(String code, long id, RecordOrigin origin) {
+		com.digithink.zsretail.core.convention.model.Convention c = new com.digithink.zsretail.core.convention.model.Convention();
+		c.setId(id);
+		c.setCode(code);
+		c.setOrigin(origin);
+		conventionRows.put(code, c);
+	}
+
+	private void withConventions() {
+		handler.setConventions((com.digithink.zsretail.core.convention.repository.ConventionRepository) java.lang.reflect.Proxy
+				.newProxyInstance(getClass().getClassLoader(),
+						new Class<?>[] { com.digithink.zsretail.core.convention.repository.ConventionRepository.class },
+						(proxy, method, args) -> {
+							switch (method.getName()) {
+								case "findByCode":
+									return java.util.Optional.ofNullable(conventionRows.get(args[0]));
+								case "findById":
+									return conventionRows.values().stream().filter(c -> c.getId().equals(args[0])).findFirst();
+								default:
+									throw new UnsupportedOperationException(method.getName());
+							}
+						}));
+	}
+
+	/** A head office promotion reserved to its convention: its copy carries the code, never an id. */
+	private static Promotion reserved(String code, String conventionCode) {
+		Promotion p = hoPromotion(code, PromotionScope.ALL_ITEMS);
+		p.setConventionId(900L); // the head office's id: never travels
+		p.setConventionCode(conventionCode);
+		return p;
+	}
+
 	@Test
-	@DisplayName("3.6.0: a store owned by its head office never stores a reserved promotion: the copy has no convention, a sent one is ignored")
-	void neverReserved() throws Exception {
-		Promotion reserved = hoPromotion("RES", PromotionScope.ALL_ITEMS);
-		reserved.setConventionId(5L);
-		JsonNode plain = copy(reserved);
-		assertFalse(plain.has("conventionId"), "PromotionCopyDTO carries no convention");
-		ObjectNode sent = (ObjectNode) plain.deepCopy(); // a head office of later that would send it anyway
-		sent.put("conventionId", 5L);
-		sent.put("conventionCode", "MIN-SANTE");
-		assertEquals(1, handler.apply(Collections.singletonList(sent), Collections.emptyList()).getApplied());
-		assertNull(stored("RES").getConventionId(), "stored for everybody would be wrong: never stored reserved");
-		assertEquals(1, handler.apply(Collections.singletonList(sent), Collections.emptyList()).getUnchanged(),
-				"the field is no part of the copy: unchanged");
+	@DisplayName("D4: a reserved copy is linked by code to the head office's convention at this store; the same copy twice"
+			+ " changes nothing; a public copy carries no convention, stored for everybody as before")
+	void reservedLinkedByCode() throws Exception {
+		withConventions();
+		convention("MIN-SANTE", 41L, RecordOrigin.HEAD_OFFICE);
+		JsonNode wireCopy = copy(reserved("RES", "MIN-SANTE"));
+		assertEquals("MIN-SANTE", wireCopy.get("conventionCode").asText());
+		assertFalse(wireCopy.has("conventionId"), "never an id");
+		assertEquals(1, apply(reserved("RES", "MIN-SANTE")).getApplied());
+		assertEquals(41L, stored("RES").getConventionId(), "the store's own id of the convention");
+		assertEquals(DownRecordStatus.APPLIED, tracked("RES").getStatus());
+		assertEquals(1, apply(reserved("RES", "MIN-SANTE")).getUnchanged(), "the same copy twice: nothing written");
+
+		Promotion everybody = hoPromotion("PUB", PromotionScope.ALL_ITEMS);
+		assertFalse(copy(everybody).has("conventionCode"), "a public copy: the JSON of before");
+		assertEquals(1, apply(everybody).getApplied());
+		assertNull(stored("PUB").getConventionId());
+	}
+
+	@Test
+	@DisplayName("D4: its convention not at the store yet: WAITING, never saved as public (a row the store has stops"
+			+ " applying); applied by the retry once the convention came")
+	void reservedWaitsForItsConvention() throws Exception {
+		withConventions();
+		apply(hoPromotion("RES", PromotionScope.ALL_ITEMS)); // public before: the store has it, active
+		DownApplyResult result = apply(reserved("RES", "NEW-CONV"));
+		assertEquals(1, result.getWaiting());
+		assertEquals(0, result.getApplied());
+		assertEquals("not in this store: convention NEW-CONV", tracked("RES").getReason());
+		assertNull(stored("RES").getConventionId(), "the old row kept as it was...");
+		assertFalse(stored("RES").getActive(), "...but inactive: it never gives the reserved benefit to everybody");
+		handler.retry(); // end of the pull's cycle
+
+		convention("NEW-CONV", 42L, RecordOrigin.HEAD_OFFICE);
+		assertEquals(1, handler.retry().getApplied());
+		assertEquals(42L, stored("RES").getConventionId());
+		assertTrue(stored("RES").getActive());
+	}
+
+	@Test
+	@DisplayName("D4: a local convention of that code is not the head office's: WAITING, never linked to it")
+	void localConventionNotLinked() throws Exception {
+		withConventions();
+		convention("MIN-SANTE", 43L, RecordOrigin.LOCAL);
+		assertEquals(1, apply(reserved("RES", "MIN-SANTE")).getWaiting());
+		assertNull(stored("RES"));
+	}
+
+	@Test
+	@DisplayName("D4: without the conventions (a handler built without them): a reserved copy waits, never applied as public")
+	void withoutTheConventionsWaits() throws Exception {
+		assertEquals(1, apply(reserved("RES", "MIN-SANTE")).getWaiting());
+		assertNull(stored("RES"));
+	}
+
+	@Test
+	@DisplayName("D4: made public at the head office (its copy without a convention): the store follows, for everybody")
+	void madePublicAtTheHeadOffice() throws Exception {
+		withConventions();
+		convention("MIN-SANTE", 41L, RecordOrigin.HEAD_OFFICE);
+		apply(reserved("RES", "MIN-SANTE"));
+		assertEquals(41L, stored("RES").getConventionId());
+		assertEquals(1, apply(hoPromotion("RES", PromotionScope.ALL_ITEMS)).getApplied());
+		assertNull(stored("RES").getConventionId());
 	}
 
 	@Test

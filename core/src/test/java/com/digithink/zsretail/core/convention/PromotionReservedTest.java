@@ -60,7 +60,6 @@ class PromotionReservedTest {
 	private final Map<Long, Promotion> table = new LinkedHashMap<>();
 	private ConventionTestBed bed;
 	private boolean enabled = true;
-	private boolean headOffice;
 	private long usages;
 	private long nextId = 1;
 	private PromotionConventionRule rule;
@@ -74,7 +73,7 @@ class PromotionReservedTest {
 		bed.tx(() -> bed.session.createQuery("delete from Promotion").executeUpdate());
 		minSante = bed.create(ConventionTestBed.form("MIN-SANTE"));
 		poste = bed.create(ConventionTestBed.form("POSTE"));
-		rule = new PromotionConventionRule(bed.conventions, () -> enabled, () -> headOffice, () -> bed.today);
+		rule = new PromotionConventionRule(bed.conventions, () -> enabled, () -> bed.today);
 		service = new PromotionService();
 		inject(service, PromotionService.class, "promotionRepository", promotions());
 		inject(service, PromotionService.class, "itemRepository", new InMemoryItems(10).itemRepository());
@@ -146,15 +145,17 @@ class PromotionReservedTest {
 	}
 
 	@Test
-	@DisplayName("A head office: CONVENTION_PROMOTION_HEAD_OFFICE (before step 6), every save; everybody as before")
+	@DisplayName("Step 6, D4: a head office saves a reserved promotion with the same rules as a store (no refusal of its own)")
 	void headOffice() throws Exception {
-		headOffice = true;
-		assertEquals("CONVENTION_PROMOTION_HEAD_OFFICE", assertThrows(ConventionException.class,
-				() -> service.save(promotion(null, minSante, ""))).getCode());
+		Promotion reserved = assertSaved(promotion(null, minSante, ""));
+		assertEquals(minSante, reserved.getConventionId());
 		Promotion everybody = service.save(promotion(null, null, ""));
-		assertEquals("CONVENTION_PROMOTION_HEAD_OFFICE", assertThrows(ConventionException.class,
-				() -> service.save(promotion(everybody.getId(), minSante, ""))).getCode());
-		assertNull(table.get(everybody.getId()).getConventionId());
+		assertEquals(poste, service.save(promotion(everybody.getId(), poste, "")).getConventionId(), "made reserved");
+		assertEquals("CONVENTION_PROMOTION_KIND", assertThrows(ConventionException.class, () -> service.save(promotion(null,
+				minSante, ",\"promotionType\":\"QUANTITY_PROMOTION\",\"benefitType\":\"FREE_QUANTITY\","
+						+ "\"minimumQuantity\":2,\"freeQuantity\":1"))).getCode(), "the kinds refused there too");
+		assertEquals("CONVENTION_PROMOTION_UNKNOWN", assertThrows(ConventionException.class,
+				() -> service.save(promotion(null, 999L, ""))).getCode());
 	}
 
 	@Test
@@ -179,8 +180,7 @@ class PromotionReservedTest {
 		assertEquals(minSante, table.get(saved.getId()).getConventionId(), "another one sent: ignored");
 		Promotion fresh = service.save(promotion(null, poste, ""));
 		assertNull(table.get(fresh.getId()).getConventionId(), "a new one: everybody");
-		// off at a head office: no refusal (nothing is taken), as before
-		headOffice = true;
+		// off: nothing is taken, a head office or a store alike
 		assertNull(service.save(promotion(null, minSante, "")).getConventionId());
 	}
 

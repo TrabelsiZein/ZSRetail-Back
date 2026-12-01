@@ -416,7 +416,8 @@ The rules are in `docs/modules/promotion.md`, "Réservée à"; what touches this
   above: the promotion API calls it whether the module is on or off (off: the stored value kept).
 - Its refusals come from `ConventionException`, answered by the promotion API (`POST /promotion`, `PUT /promotion/{id}`)
   and by the head office's create with stores: 400 `CONVENTION_PROMOTION_UNKNOWN` (`id`), `CONVENTION_PROMOTION_KIND`
-  (`kind`: `FREE_QUANTITY`, `CROSS_PRODUCT`), `CONVENTION_PROMOTION_HEAD_OFFICE`.
+  (`kind`: `FREE_QUANTITY`, `CROSS_PRODUCT`); `CONVENTION_PROMOTION_HEAD_OFFICE` until step 6, part D4 (no longer
+  answered: a head office saves a reserved promotion with the same rules).
 - `GET /promotion/convention-choices?promotionId=`: the promotion API's rights, not this module's (a promotion editor
   without `read:admin-conventions` still chooses); 404 while the module is off.
 - A suspended, upcoming or expired convention keeps its promotions and may be chosen for the promotion it already
@@ -1126,6 +1127,23 @@ has no such bean: it never pulls nor applies `CONVENTIONS` (store B; the install
   without a restart (the next heartbeat). Store B (it owns its promotions), on the new build: nothing pulled. The head
   office stopped 6 minutes: one line and one exchange row at the change to OFFLINE, nothing more, no pull tried; back,
   the first ONLINE heartbeat pulled by itself.
+
+### The reserved promotions go down (part D4)
+
+The rules: `docs/modules/promotion.md`, "Promotions reserved to a convention at a head office (D4)". In short: the
+head office saves "Réservée à" with the store's rules; the copy carries the convention's code (never an id), only to a
+store reporting 3.6.0 or later (the version of its heartbeat, `ho_store.app_version`; older or unknown: answered as
+removed; a store reaching 3.6.0 gets them recorded again); the store links it by code to the head office's convention
+it holds, `WAITING` while it is missing (never public); a convention removed while a promotion uses it is suspended at
+the store, never deleted; a store whose module is off holds them and gives them to nobody.
+
+- **Live** (2026-12-02, head office 888, store D 559): `D4-SANTE-20` (20 %, every item) reserved to `D2-SANTE`, made by
+  the head office's API for store D only: at store D after one pull, reserved to its `D2-SANTE` (origin `HEAD_OFFICE`),
+  its stored copy with `conventionCode` and no id. A new convention `D4-NEW` (3 cards) and `D4-NEW-15` (15 %) made
+  together: one cycle applied the convention (00:16:16.70), then the promotion (00:16:16.76). POS prices of a test
+  item (100.000, made through store D's item API, its catalogue being its own): card `D2-SANTE-00011` 20 %
+  (`D4-SANTE-20`, convention `D2-SANTE`); no card: no discount; blocked card `D2-SANTE-00007`: refused
+  (`CARD_BLOCKED`), no discount; card `D4-NEW-00001` 15 % (`D4-NEW-15`). Store B (it owns its promotions): nothing.
 
 ### The script's objects on a new installation (with D3)
 

@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.link.dto.PromotionCopyDTO;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
@@ -96,19 +97,99 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 	public Map<String, JsonNode> load(Store store, List<String> codes) {
 		List<Promotion> found = promotions.findByCodeIn(codes);
 		Map<Long, StoreTargets> targetsById = targetsOf(found.stream().map(Promotion::getId).collect(Collectors.toList()));
+		boolean reservedAllowed = receivesReserved(store.getAppVersion());
+		Map<Long, String> conventionCodes = reservedAllowed ? conventionCodesOf(found) : new HashMap<>();
 		Map<String, JsonNode> copies = new LinkedHashMap<>();
 		for (Promotion promotion : found) {
-			// 3.6.0, conventions step 2 (second guard; the save refuses it at a head office): a promotion reserved to a
-			// convention never goes down before step 6, the conventions do not. Not loaded, its code goes as removed: a
-			// store never keeps it, never as a promotion for everybody (PromotionCopyDTO has no convention)
-			if (promotion.getConventionId() != null) {
+			if (!targetsById.get(promotion.getId()).includes(store.getId())) {
 				continue;
 			}
-			if (targetsById.get(promotion.getId()).includes(store.getId())) {
-				copies.put(promotion.getCode(), COPY_MAPPER.valueToTree(PromotionCopyDTO.of(promotion)));
+			// 3.6.0, conventions step 6, part D4: a promotion reserved to a convention goes with its convention's code,
+			// only to a store of 3.6.0 or later (decision 5: an older store would ignore the code and give the benefit
+			// to everybody); an older store, a version not reported yet, or a convention not found: not loaded, its
+			// code goes as removed, so a store never keeps it as a promotion for everybody
+			if (promotion.getConventionId() != null) {
+				String conventionCode = conventionCodes.get(promotion.getConventionId());
+				if (conventionCode == null) {
+					continue;
+				}
+				promotion.setConventionCode(conventionCode); // read only: the copy's code
 			}
+			copies.put(promotion.getCode(), COPY_MAPPER.valueToTree(PromotionCopyDTO.of(promotion)));
 		}
 		return copies;
+	}
+
+	/** 3.6.0, D4: the first version that understands a reserved promotion's copy (decision 5 of step 6). */
+	static final int[] RESERVED_FROM_VERSION = { 3, 6, 0 };
+
+	/**
+	 * 3.6.0, D4: whether a store reporting this version (ho_store.app_version, from its heartbeat) may receive a
+	 * promotion reserved to a convention: 3.6.0 or later. Unknown (no heartbeat yet) or unreadable: no.
+	 */
+	static boolean receivesReserved(String version) {
+		if (version == null) {
+			return false;
+		}
+		List<Integer> parts = new ArrayList<>();
+		for (String part : version.trim().split("[^0-9]+")) {
+			if (!part.isEmpty() && parts.size() < RESERVED_FROM_VERSION.length) {
+				try {
+					parts.add(Integer.parseInt(part));
+				} catch (NumberFormatException e) {
+					return false;
+				}
+			}
+		}
+		if (parts.isEmpty()) {
+			return false;
+		}
+		for (int i = 0; i < RESERVED_FROM_VERSION.length; i++) {
+			int value = i < parts.size() ? parts.get(i) : 0;
+			if (value != RESERVED_FROM_VERSION[i]) {
+				return value > RESERVED_FROM_VERSION[i];
+			}
+		}
+		return true;
+	}
+
+	/** 3.6.0, D4: the conventions of these promotions, id to code, in one query; none without the repository. */
+	private Map<Long, String> conventionCodesOf(Collection<Promotion> found) {
+		List<Long> ids = found.stream().map(Promotion::getConventionId).filter(java.util.Objects::nonNull).distinct()
+				.collect(Collectors.toList());
+		Map<Long, String> codes = new HashMap<>();
+		if (!ids.isEmpty() && conventions != null) {
+			conventions.findCodes(ids).forEach(row -> codes.put(((Number) row[0]).longValue(), (String) row[1]));
+		}
+		return codes;
+	}
+
+	/**
+	 * 3.6.0, D4: a store whose reported version just reached 3.6.0 (StoreService.recordContact): every promotion reserved
+	 * to a convention and addressed to it is recorded again for it, so its next pull brings them (it got them as removed
+	 * while older). Inside the heartbeat's transaction.
+	 */
+	public void reservedForStore(Long storeId) {
+		List<Promotion> reserved = promotions.findAll().stream().filter(p -> p.getConventionId() != null)
+				.collect(Collectors.toList());
+		if (reserved.isEmpty()) {
+			return;
+		}
+		Map<Long, StoreTargets> targetsById = targetsOf(reserved.stream().map(Promotion::getId).collect(Collectors.toList()));
+		StoreTargets store = StoreTargets.of(java.util.Collections.singletonList(storeId));
+		for (Promotion promotion : reserved) {
+			if (targetsById.get(promotion.getId()).includes(storeId)) {
+				feed.get().recordChange(DataDomain.PROMOTIONS, promotion.getCode(), store);
+			}
+		}
+	}
+
+	/** 3.6.0, D4: the conventions' codes for the copies (core: on every head office); none in tests built without it. */
+	private ConventionRepository conventions;
+
+	@Autowired(required = false)
+	public void setConventions(ConventionRepository conventions) {
+		this.conventions = conventions;
 	}
 
 	@Override

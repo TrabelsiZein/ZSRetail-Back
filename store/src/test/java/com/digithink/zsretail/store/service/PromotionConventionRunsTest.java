@@ -215,6 +215,33 @@ class PromotionConventionRunsTest {
 		assertEquals(0, cardQueries);
 	}
 
+	@Test
+	@DisplayName("Step 6, D4: promotions received from the head office, reserved, at a store whose module is off: nobody gets"
+			+ " them, line or cart, with a card or not; the module on, only the card's holder")
+	void receivedReservedModuleOff() {
+		Promotion line = reserve(f.onFamily(f.percent("HO-R-F1-30", PromotionScope.ITEM_FAMILY, 30), f1), 1L);
+		Promotion cartWide = reserve(f.percent("HO-R-ALL25", PromotionScope.ALL_ITEMS, 25), 1L);
+		Promotion ticket = reserve(f.fixed("HO-R-CART20", PromotionScope.CART, 20), 1L);
+		for (Promotion p : Arrays.asList(line, cartWide, ticket)) {
+			p.setOrigin(com.digithink.zsretail.core.model.enumeration.RecordOrigin.HEAD_OFFICE);
+		}
+		enabled = false;
+		for (String card : new String[] { "MS-0001", "MS-0002", null }) {
+			PriceCalculateResponseDTO one = price(1, 1, card);
+			assertNull(one.getDiscountPercentage(), "line, card " + card);
+			assertNull(one.getConventionId());
+			CartCalculateResponseDTO cart = f.engine.calculateCartPromotion(150.0, Arrays.asList(line(1, 1, 100),
+					line(2, 1, 50)), codes(), null, card);
+			assertTrue(cart.getLineResults().stream().allMatch(l -> l.getConventionId() == null
+					&& l.getDiscountPercentage() == null), "cart lines, card " + card);
+			assertEquals(0.0, cart.getCartDiscountAmount(), "no ticket discount, card " + card);
+			assertNull(cart.getConventionId());
+		}
+		enabled = true;
+		assertEquals(30.0, price(1, 1, "MS-0001").getDiscountPercentage(), "the module on: the card's holder");
+		assertNull(price(1, 1, null).getDiscountPercentage(), "the module on, no card: nothing");
+	}
+
 	// ─── The merge, per line ────────────────────────────────────────
 
 	@Test

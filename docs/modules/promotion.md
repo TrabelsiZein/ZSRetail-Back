@@ -553,7 +553,7 @@ front's `serverErrors.<code>`):
 | The convention does not exist | `CONVENTION_PROMOTION_UNKNOWN` (`id`) |
 | A "buy N, get M free" promotion (`benefitType` `FREE_QUANTITY`) | `CONVENTION_PROMOTION_KIND` (`kind` `FREE_QUANTITY`) |
 | A "buy A, get B" promotion (a benefit item `getItem` or a benefit ERP item number `getNavItemNo`) | `CONVENTION_PROMOTION_KIND` (`kind` `CROSS_PRODUCT`) |
-| A head office (before step 6: its promotions go down to stores that do not know the conventions) | `CONVENTION_PROMOTION_HEAD_OFFICE` |
+| A head office | Accepted with the same rules since 3.6.0 step 6, part D4 (before it: `CONVENTION_PROMOTION_HEAD_OFFICE`, no longer answered). The promotion goes down with its convention's code: "Promotions reserved to a convention at a head office (D4)" below |
 | A suspended, upcoming or expired convention | Accepted, nothing special stored (the engine and the sale check judge on the day of the sale) |
 | `convention.enabled` off | The value sent is ignored and the stored one kept (a new promotion: none). A full `PUT` from a form without the field never clears a reservation |
 | The promotion used in a sale (the usage lock) | `conventionId` is a locked field: 409 with `[conventionId]` among the violations, as the other locked fields. With the module off, the stored value passes |
@@ -584,3 +584,35 @@ Tests: `PromotionReservedTest` (core, the real rule over `ConventionTestBed` and
 `PromotionAPI`: each refusal, the module off, the lock, the delete refused, the choices, the codes, the event line),
 `PromotionConventionColumnTest`, `HoPromotionServiceTest` (`reservedNeverDown`, `reservedRefusedAtHeadOffice`),
 `PromotionDownHandlerTest.neverReserved`.
+(These two head office tests and `neverReserved` were replaced by step 6's, below.)
+
+#### Promotions reserved to a convention at a head office (3.6.0, conventions step 6, part D4)
+
+- **The head office saves them** with the store's rules (`PromotionConventionRule`; `CONVENTION_PROMOTION_HEAD_OFFICE`
+  is no longer answered), through `POST /promotion`, `PUT /promotion/{id}` and the create with its stores
+  (`POST /admin/headoffice/promotions`). The store choice stays on the promotion, as before.
+- **The copy** (`PromotionCopyDTO`) carries `conventionCode`, the convention's code, never an id; absent from the JSON
+  for a public promotion, whose copy is the JSON of before. `PromotionCopyDTO.of` refuses a reserved promotion whose
+  code is not filled: it would travel as public.
+- **Older stores** (decision 5 of step 6): the head office answers a reserved promotion as removed to a store whose
+  `ho_store.app_version` (the version its heartbeat reports, `StoreService.recordContact`) is older than 3.6.0, unknown
+  (no heartbeat yet) or unreadable (`HoPromotionService.receivesReserved`): an older store would ignore the code and
+  give the benefit to everybody. When a heartbeat's version reaches 3.6.0, the store's reserved promotions are
+  recorded again for it (`HoPromotionService.reservedForStore`), so its next pull brings them.
+- **The store** (`PromotionDownHandler`) links the promotion by code to the head office's convention it holds (origin
+  `HEAD_OFFICE`; a local convention of that code is not it). Not there yet: `WAITING` `not in this store: convention
+  <code>`, retried every cycle; a promotion the store already has becomes inactive meanwhile, so it is never saved nor
+  kept as public. The domain `CONVENTIONS` is pulled before `PROMOTIONS`, so in practice the convention arrives first.
+- **A convention removed while a promotion uses it**: the head office refuses to delete a convention with promotions
+  (`CONVENTION_HAS_PROMOTIONS`); a suspended one keeps its promotions, which give nothing while it is not in force. At
+  the store, a convention removed while a received promotion uses it is suspended, never deleted (D2: a promotion
+  counts as a use; `fk_promotion_convention` refuses the delete anyway). The promotion keeps its convention: it never
+  becomes public. Only the head office making it public (its copy without a code) does.
+- **A store whose module is off** receives the reserved promotion and its convention; the engine gives it to nobody
+  (`PromotionConventionRunsTest.receivedReservedModuleOff`).
+
+Tests: `HoPromotionServiceTest` (`reservedGoesDownWithItsCode`, `reservedAcceptedAtHeadOffice`,
+`neverACopyWithoutItsCode`, `versions`, `reservedRecordedAgainForAStoreUpgraded`), `StoreServiceTest`
+(`versionReachingReservedPromotions`), `PromotionDownHandlerTest` (`reservedLinkedByCode`,
+`reservedWaitsForItsConvention`, `localConventionNotLinked`, `withoutTheConventionsWaits`, `madePublicAtTheHeadOffice`),
+`PromotionReservedTest.headOffice`, `PromotionConventionRunsTest.receivedReservedModuleOff`.

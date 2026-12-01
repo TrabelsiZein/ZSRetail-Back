@@ -51,4 +51,8 @@ public interface StoreRepository extends _BaseRepository<Store, Long> {
 			@Param("appVersion") String appVersion, @Param("catalogue") String catalogue,
 			@Param("customers") String customers, @Param("promotions") String promotions,
 			@Param("loyalty") String loyalty, @Param("supply") String supply, @Param("upstreams") String upstreams);
+
+	/** 3.6.0, conventions step 6, D4: the version the store reported last (null: never), read before a heartbeat's update. */
+	@Query("select s.appVersion from Store s where s.id = :id")
+	String findAppVersion(@Param("id") Long id);
 }

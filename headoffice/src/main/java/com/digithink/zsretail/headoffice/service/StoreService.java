@@ -439,11 +439,23 @@ public class StoreService extends _BaseService<Store, Long> {
 	@Transactional
 	public void recordContact(Long id, HeadOfficeHeartbeatDTO heartbeat, LocalDateTime when) {
 		Map<String, String> ownership = heartbeat == null ? null : heartbeat.getOwnership();
-		storeRepository.updateContact(id, when, normalizeVersion(heartbeat == null ? null : heartbeat.getAppVersion()),
+		String version = normalizeVersion(heartbeat == null ? null : heartbeat.getAppVersion());
+		HoPromotionService reserved = hoPromotions == null ? null : hoPromotions.getIfAvailable();
+		// 3.6.0, conventions step 6, D4: the version before this heartbeat, to see it reach 3.6.0 (one read)
+		String before = reserved == null ? null : storeRepository.findAppVersion(id);
+		storeRepository.updateContact(id, when, version,
 				owner(ownership, DataDomain.CATALOGUE), owner(ownership, DataDomain.CUSTOMERS),
 				owner(ownership, DataDomain.PROMOTIONS), owner(ownership, DataDomain.LOYALTY),
 				owner(ownership, DataDomain.SUPPLY), upstreams(heartbeat == null ? null : heartbeat.getSalesUpstreams()));
+		if (reserved != null && !HoPromotionService.receivesReserved(before) && HoPromotionService.receivesReserved(version)) {
+			// it got them as removed while older (or before its first heartbeat): its next pull brings them
+			reserved.reservedForStore(id);
+		}
 	}
+
+	/** 3.6.0, conventions step 6, D4: the promotions, for a store whose version reaches 3.6.0. */
+	@Autowired(required = false)
+	private ObjectProvider<HoPromotionService> hoPromotions;
 
 	/** The owner reported for a domain (key and value trimmed, any case), when the domain allows it; null otherwise. */
 	static String owner(Map<String, String> ownership, DataDomain domain) {

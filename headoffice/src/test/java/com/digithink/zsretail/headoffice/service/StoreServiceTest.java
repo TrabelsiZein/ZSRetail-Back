@@ -60,6 +60,17 @@ class StoreServiceTest {
 				case "deleteById":
 					table.remove(args[0]);
 					return null;
+				case "findAppVersion": // 3.6.0, D4
+					return table.containsKey(args[0]) ? table.get(args[0]).getAppVersion() : null;
+				case "updateContact": {
+					Store contacted = table.get(args[0]);
+					if (contacted == null) {
+						return 0;
+					}
+					contacted.setLastContact((LocalDateTime) args[1]);
+					contacted.setAppVersion((String) args[2]);
+					return 1;
+				}
 				default:
 					return UNHANDLED;
 			}
@@ -467,6 +478,32 @@ class StoreServiceTest {
 			}
 			return result;
 		});
+	}
+
+	@org.junit.jupiter.api.Test
+	@DisplayName("3.6.0, D4: a heartbeat whose version reaches 3.6.0 records the store's reserved promotions again, once;"
+			+ " the same version again, or an older one, nothing")
+	void versionReachingReservedPromotions() throws Exception {
+		Store store = service.create(input("RS01", "Tunis")).getStore();
+		HoPromotionService promotions = org.mockito.Mockito.mock(HoPromotionService.class);
+		inject(service, StoreService.class, "hoPromotions",
+				new org.springframework.beans.factory.support.StaticListableBeanFactory(
+						java.util.Collections.singletonMap("promotions", promotions)).getBeanProvider(HoPromotionService.class));
+		LocalDateTime now = LocalDateTime.now();
+
+		service.recordContact(store.getId(), "3.5.0", now); // never reported before, older
+		service.recordContact(store.getId(), "3.5.0", now);
+		org.mockito.Mockito.verify(promotions, org.mockito.Mockito.never()).reservedForStore(store.getId());
+		service.recordContact(store.getId(), "3.6.0", now); // reaches 3.6.0
+		org.mockito.Mockito.verify(promotions, org.mockito.Mockito.times(1)).reservedForStore(store.getId());
+		service.recordContact(store.getId(), "3.6.0", now);
+		service.recordContact(store.getId(), "3.6.1", now);
+		org.mockito.Mockito.verify(promotions, org.mockito.Mockito.times(1)).reservedForStore(store.getId());
+		assertEquals("3.6.1", table.get(store.getId()).getAppVersion());
+
+		Store fresh = service.create(input("RS02", "Sfax")).getStore();
+		service.recordContact(fresh.getId(), "3.6.0", now); // its first heartbeat, already 3.6.0
+		org.mockito.Mockito.verify(promotions, org.mockito.Mockito.times(1)).reservedForStore(fresh.getId());
 	}
 
 	private static void inject(Object target, Class<?> declaringClass, String fieldName, Object value) throws Exception {

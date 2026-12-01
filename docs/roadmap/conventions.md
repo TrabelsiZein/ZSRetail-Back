@@ -576,7 +576,11 @@ needs them (Zein's go: databases and starts).
       as varchar).
     The gain on the catalogue is small (its page read is one scan either way; only its removals and its ERROR rows read
     one code); the gain is on loyalty (a first pull of N members: N scans of a table holding the catalogue's rows too),
-    promotions, supply and every removal.
+    promotions, supply and every removal. **Option A built with D4** (Zein, 2026-12-02): `DownRecordRepository`'s
+    one-code read is the native `ONE_RECORD`, domain and code cast to varchar; checked on store D with the driver's
+    nvarchar parameters: an Index Seek of `uk_hol_down_record` on both columns, 2 logical reads (36 before). No schema
+    change. **Left as a note, cause unknown**: D2's pages slowing from 0.4 s to 2.3 s over 5,000 cards (not the tracking
+    read); not chased.
   - **No "Run now" without a licence**: `POST /admin/holink/jobs/{code}/run` answers 402 on a store without a valid
     licence (`LicenseFilter`); store D has none. Its pulls in the D2 live check came from restarts (the job runs 25 s
     after a start). Without a licence a store answers 402 to everything but `/login`, `/config`, `/company-info`,
@@ -584,7 +588,7 @@ needs them (Zein's go: databases and starts).
     (heartbeat, pushes, pulls) run (they call the head office, whose licence is checked there). The licence of this
     PC is `LicenseGenerator/license-local.json` ("ZS Retail Dev", installation id 039495CA…, store D's machine id,
     valid until 2027-01-01): one upload makes store D licensed; nothing to generate. `license.json` is another
-    machine's (6DCFF512…).
+    machine's (6DCFF512…). **Uploaded on 2026-12-02** (Zein's go): store D VALID, its API answers 200 (402 before).
 - **D3** (2026-12-01): as in the table. `CopiesDownPuller` gains a lock: a cycle waits for a one-domain pull in
   progress, a one-domain pull is skipped while a pull runs (every pull is on the ho-link thread today: the lock keeps
   it true whatever calls it). With it, `ConventionScriptObjects` (core, every start, store and head office): the three
@@ -596,3 +600,12 @@ needs them (Zein's go: databases and starts).
   minutes: store D wrote one line and one exchange row when the link went OFFLINE, nothing at the next failed
   heartbeat, no pull tried; started again, the first heartbeat ONLINE pulled by itself (a card blocked meanwhile
   reached store D 125 s after the change).
+- **D4** (2026-12-02): as in the table (decisions 4 and 5). What it does: `docs/modules/promotion.md`, "Promotions
+  reserved to a convention at a head office (D4)", and `docs/modules/conventions.md`, "The reserved promotions go down
+  (part D4)". Where it differs from the plan: `PromotionCopyDTO.of` refuses a reserved promotion without its
+  convention's code (it would travel as public), and the code is absent from a public promotion's JSON (its copy is
+  the JSON of before); the rule's head office argument is gone with the refusal (`CONVENTION_PROMOTION_HEAD_OFFICE`;
+  its three sentences in the front's locales go with F2); the version crossing is seen in `StoreService.recordContact`
+  (one read of the stored version per heartbeat). Live (head office 888, store D): two reserved promotions arrived,
+  linked by code, the new convention applied before its promotion in one cycle; POS prices: a valid card 20 % and
+  15 %, no card nothing, a blocked card refused; store B nothing.

@@ -73,8 +73,8 @@ public class HoPromotionTargetAPI {
 		try {
 			return ResponseEntity.status(HttpStatus.CREATED).body(service.createWithTargets(body));
 		} catch (com.digithink.zsretail.core.convention.ConventionException e) {
-			// 3.6.0, conventions step 2: a promotion of the head office is not reserved to a convention before step 6
-			// (CONVENTION_PROMOTION_HEAD_OFFICE), {error, code, params}
+			// 3.6.0, conventions: a refusal of "Réservée à" (step 6, D4: the store's rules, CONVENTION_PROMOTION_UNKNOWN,
+			// _KIND), {error, code, params}
 			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (IllegalArgumentException e) {
 			return error(HttpStatus.BAD_REQUEST, e.getMessage());

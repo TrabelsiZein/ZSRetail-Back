@@ -26,7 +26,9 @@ step 1's parts).
 - **Conventions of a head office** (step 6): `convention.enabled=true` on the head office and on each store whose
   `ownership.promotions` is `HEAD_OFFICE`. Such a store takes the head office's conventions and cards (module on or
   off) and suspends its own at its first pull (kept, with their cards); a code or card number equal to one of its own
-  is an `ERROR` on the received record (the "Données échangées" page), the store's own row untouched.
+  is an `ERROR` on the received record (the "Données échangées" page), the store's own row untouched. **A promotion
+  reserved to a convention reaches only a store reporting 3.6.0 or later** (its heartbeat's version): upgrade the
+  stores first; an older store gets it as removed, and once its heartbeat reports 3.6.0 its next pull brings it.
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):
@@ -285,6 +287,13 @@ step 1's parts).
   default), not the copies down's (30). Never two pulls at once (a lock in `CopiesDownPuller`: the cycle waits, a
   one-domain pull is skipped); a failed pull is one WARN line, never the heartbeat's result. Live: a block and an
   unblock reached store D 162 s and 164 s after the change.
+- Conventions, step 6, part D4: a head office saves a promotion reserved to a convention with the store's rules
+  (`CONVENTION_PROMOTION_HEAD_OFFICE` no longer answered); its copy carries `conventionCode` (never an id; absent from a
+  public promotion's JSON, which is the copy of before), sent only to a store whose reported version is 3.6.0 or later
+  (older or unknown: answered as removed; recorded again when a heartbeat's version reaches 3.6.0). The store links it
+  by code to the head office's convention it holds, `WAITING` while it is missing (never saved as public); a store with
+  the module off holds it and gives it to nobody. Live: store D priced a valid card at the reserved 20 %, no card and
+  a blocked card at the public price.
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:
@@ -323,6 +332,10 @@ step 1's parts).
   `ix_promotion_convention` and `fk_promotion_convention`: made at the start when missing, with the script's
   statements (`ConventionScriptObjects`, a store and a head office; nothing happens on a database that has them; a
   failure is one WARN line). Found on store D (step 6, D2).
+- Copies down at the store: the read of one tracked record (`hol_down_record`, by domain and code: a record tracked
+  without its page's rows, a removal) is a native query casting its values to the columns' varchar: an index seek (2
+  logical reads on store D) instead of a scan growing with the table (36 there). Loyalty members, promotions, supply
+  and every removal read that way. No schema change.
 - Return export: `ErpReturnDTO.originalSalesNumber` is filled whatever the original sale's customer (it was left
   empty for a sale without a customer); EMTOP does not send it.
 - Return export (EMTOP and ParaFendri): a return line's discount % is its original sales line's as the ticket sent it,

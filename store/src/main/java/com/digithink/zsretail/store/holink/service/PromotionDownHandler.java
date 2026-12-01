@@ -31,6 +31,8 @@ import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.repository.ItemSectionRepository;
 import com.digithink.zsretail.core.repository.ItemSubFamilyRepository;
 import com.digithink.zsretail.core.repository.PromotionRepository;
+import com.digithink.zsretail.core.convention.model.Convention;
+import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.service.PromotionService;
 import com.digithink.zsretail.store.holink.dto.DownApplyResult;
 import com.digithink.zsretail.store.holink.enumeration.DownRecordStatus;
@@ -106,6 +108,17 @@ public class PromotionDownHandler implements DownHandler {
 		this.categories = categories;
 		this.sections = sections;
 		this.transactions = transactions;
+	}
+
+	/**
+	 * 3.6.0, conventions step 6, part D4: the store's conventions, to link a reserved promotion by its convention's code
+	 * (core: on every store); none in the tests built without it: a reserved copy then waits, never applied as public.
+	 */
+	private ConventionRepository conventions;
+
+	@Autowired(required = false)
+	public void setConventions(ConventionRepository conventions) {
+		this.conventions = conventions;
 	}
 
 	private static TransactionTemplate timed(PlatformTransactionManager transactionManager) {
@@ -260,12 +273,25 @@ public class PromotionDownHandler implements DownHandler {
 				: "group items not in this store: " + String.join(", ", resolved.missingGroupItems);
 		Promotion candidate = build(copy, resolved, existing.map(Promotion::getId).orElse(null));
 		promotionService.normalise(candidate);
-		if (existing.isPresent() && PromotionCopyDTO.of(existing.get()).equals(PromotionCopyDTO.of(candidate))) {
+		if (existing.isPresent() && copyOf(existing.get()).equals(PromotionCopyDTO.of(candidate))) {
 			return new Outcome(DownRecordStatus.APPLIED, null, info, false);
 		}
 		logNumbersNotHere(copy);
 		promotionService.saveReceived(candidate);
 		return new Outcome(DownRecordStatus.APPLIED, null, info, true);
+	}
+
+	/**
+	 * The copy of the store's own row, for the comparison. 3.6.0, D4: a reserved one with its convention's code (read
+	 * here; a convention not found gives a code no copy has, so the row is written again, never taken as public).
+	 */
+	private PromotionCopyDTO copyOf(Promotion stored) {
+		if (stored.getConventionId() != null && stored.getConventionCode() == null) {
+			String code = conventions == null ? null : conventions.findById(stored.getConventionId()).map(Convention::getCode)
+					.orElse(null);
+			stored.setConventionCode(code == null ? "#" + stored.getConventionId() : code);
+		}
+		return PromotionCopyDTO.of(stored);
 	}
 
 	/**
@@ -326,6 +352,18 @@ public class PromotionDownHandler implements DownHandler {
 	/** The codes of the copy resolved to this store's records; what is missing, as "item X", "family Y"... */
 	Resolved resolve(PromotionCopyDTO copy) {
 		Resolved resolved = new Resolved();
+		// 3.6.0, conventions step 6, part D4: reserved to a convention, by its code: the head office's convention at this
+		// store (origin HEAD_OFFICE; a local one of that code is not it). Missing: WAITING, never saved as public
+		String conventionCode = copy.getConventionCode();
+		if (conventionCode != null) {
+			Convention convention = conventions == null ? null : conventions.findByCode(conventionCode)
+					.filter(c -> c.getOrigin() == RecordOrigin.HEAD_OFFICE).orElse(null);
+			if (convention == null) {
+				resolved.missing.add("convention " + conventionCode);
+			} else {
+				resolved.conventionId = convention.getId();
+			}
+		}
 		if (copy.getItemCode() != null) {
 			resolved.item = items.findByItemCode(copy.getItemCode()).orElse(null);
 			if (resolved.item == null) {
@@ -416,6 +454,9 @@ public class PromotionDownHandler implements DownHandler {
 		promotion.setTimeEnd(copy.getTimeEnd());
 		promotion.setPriority(copy.getPriority() == null ? 0 : copy.getPriority());
 		promotion.setActive(copy.getActive() == null ? Boolean.TRUE : copy.getActive());
+		// 3.6.0, D4: reserved to the store's copy of its convention (resolved by code); the code kept for the comparison
+		promotion.setConventionId(resolved.conventionId);
+		promotion.setConventionCode(resolved.conventionId == null ? null : copy.getConventionCode());
 		return promotion;
 	}
 
@@ -460,5 +501,7 @@ public class PromotionDownHandler implements DownHandler {
 		final Set<Item> groupItems = new HashSet<>();
 		final List<String> missingGroupItems = new ArrayList<>();
 		final List<String> missing = new ArrayList<>();
+		/** 3.6.0, D4: the store's id of the convention the promotion is reserved to; null: everybody. */
+		Long conventionId;
 	}
 }

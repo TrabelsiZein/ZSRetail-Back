@@ -27,6 +27,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 
 import com.digithink.zsretail.core.convention.ConventionException;
+import com.digithink.zsretail.core.convention.model.Convention;
+import com.digithink.zsretail.core.link.dto.PromotionCopyDTO;
 import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.convention.service.PromotionConventionRule;
 import com.digithink.zsretail.core.link.dto.CopiesDownAnswerDTO;
@@ -241,53 +243,144 @@ class HoPromotionServiceTest {
 		assertEquals(Collections.singletonList("P1X"), codes(answer));
 	}
 
-	@Test
-	@DisplayName("3.6.0: a promotion reserved to a convention never goes down (load skips it): a store gets its removal, never a copy for everybody")
-	void reservedNeverDown() throws Exception {
-		Promotion p = create("P1");
-		String cursorA = pull(a, "").getCursor();
-		// a reserved row (the save refuses it at a head office: a row written by hand, or a later step's)
-		Promotion reserved = promotion(p.getId(), "P1");
-		reserved.setConventionId(7L);
-		promotionService.save(reserved); // no PromotionConventionRule here: the value is stored as given
-		assertEquals(7L, promotions.get(p.getId()).getConventionId());
-		CopiesDownAnswerDTO answer = pull(a, cursorA);
-		assertTrue(answer.getRecords().isEmpty(), "records " + answer.getRecords());
-		assertEquals(Collections.singletonList("P1"), answer.getRemoved());
-		assertTrue(codes(pull(b, "")).isEmpty(), "a first pull: nothing");
-		assertTrue(service.load(a, Collections.singletonList("P1")).isEmpty());
-
-		Promotion everybody = promotion(p.getId(), "P1"); // back to everybody: it goes down again
-		promotionService.save(everybody);
-		assertEquals(Collections.singletonList("P1"), codes(pull(a, answer.getCursor())));
+	/** 3.6.0, D4: the head office's conventions, id to code, for the copies and the save rule. */
+	private ConventionRepository conventions(Map<Long, String> codes) {
+		return InMemoryDownTables.proxy(ConventionRepository.class, (method, args) -> {
+			switch (method) {
+				case "findCodes":
+					List<Object[]> rows = new ArrayList<>();
+					for (Object id : (java.util.Collection<?>) args[0]) {
+						if (codes.containsKey(id)) {
+							rows.add(new Object[] { id, codes.get(id) });
+						}
+					}
+					return rows;
+				case "findById": {
+					Convention c = null;
+					if (codes.containsKey(args[0])) {
+						c = new Convention();
+						c.setId((Long) args[0]);
+						c.setCode(codes.get(args[0]));
+					}
+					return java.util.Optional.ofNullable(c);
+				}
+				default:
+					throw new UnsupportedOperationException(method);
+			}
+		});
 	}
 
 	@Test
-	@DisplayName("3.6.0: \"Réservée à\" refused at a head office (CONVENTION_PROMOTION_HEAD_OFFICE): created with its stores, or edited")
-	void reservedRefusedAtHeadOffice() throws Exception {
-		ConventionRepository conventions = InMemoryDownTables.proxy(ConventionRepository.class, (method, args) -> {
-			throw new UnsupportedOperationException("a head office never reads a convention for this: " + method);
-		});
+	@DisplayName("3.6.0, D4: a reserved promotion goes down with its convention's code, never an id, to a store of 3.6.0 or"
+			+ " later; a store older, or whose version is not known yet, gets its removal, never a copy for everybody")
+	void reservedGoesDownWithItsCode() throws Exception {
+		service.setConventions(conventions(Collections.singletonMap(7L, "MIN-SANTE")));
+		a.setAppVersion("3.6.0");
+		b.setAppVersion("3.5.0");
+		Store unknown = store(3L, "RS03"); // no heartbeat yet
+		Promotion p = create("P1");
+		Promotion reserved = promotion(p.getId(), "P1");
+		reserved.setConventionId(7L);
+		promotionService.save(reserved); // no PromotionConventionRule here: the value is stored as given
+
+		CopiesDownAnswerDTO toA = pull(a, "");
+		assertEquals(Collections.singletonList("P1"), codes(toA));
+		JsonNode copy = toA.getRecords().get(0);
+		assertEquals("MIN-SANTE", copy.get("conventionCode").asText());
+		assertFalse(copy.has("conventionId"), "never an id");
+		for (Store older : new Store[] { b, unknown }) {
+			CopiesDownAnswerDTO answer = pull(older, "");
+			assertTrue(answer.getRecords().isEmpty(), older.getCode());
+			assertEquals(Collections.singletonList("P1"), answer.getRemoved(), older.getCode());
+		}
+
+		service.setConventions(null); // the convention not found (a head office without the repository): removed too
+		assertTrue(service.load(a, Collections.singletonList("P1")).isEmpty());
+	}
+
+	@Test
+	@DisplayName("3.6.0, D4: \"Réservée à\" accepted at a head office (the store's rules), created with its stores: the copy to"
+			+ " those stores only; a public promotion's copy is the JSON of before (no conventionCode key)")
+	void reservedAcceptedAtHeadOffice() throws Exception {
+		ConventionRepository conventions = conventions(Collections.singletonMap(1L, "MIN-SANTE"));
+		service.setConventions(conventions);
 		inject(promotionService, PromotionService.class, "conventionRule",
-				new PromotionConventionRule(conventions, () -> true, () -> true, LocalDate::now));
+				new PromotionConventionRule(conventions, () -> true, LocalDate::now));
+		a.setAppVersion("3.6.0");
+		b.setAppVersion("3.6.1");
 		PromotionWithTargetsDTO body = new PromotionWithTargetsDTO();
 		Promotion reserved = promotion(null, "R1");
 		reserved.setConventionId(1L);
 		body.setPromotion(reserved);
-		body.setAllStores(true);
-		ConventionException refused = assertThrows(ConventionException.class, () -> service.createWithTargets(body));
-		assertEquals("CONVENTION_PROMOTION_HEAD_OFFICE", refused.getCode());
-		assertEquals(400, refused.getStatus());
-		assertTrue(promotions.isEmpty(), "nothing saved");
-		assertTrue(targetRows.isEmpty(), "no targets");
+		body.setAllStores(false);
+		body.setStoreIds(Collections.singletonList(b.getId()));
+		Promotion saved = (Promotion) service.createWithTargets(body).get("promotion");
+		assertEquals(1L, promotions.get(saved.getId()).getConventionId());
 		assertNothing(pull(a, ""));
+		CopiesDownAnswerDTO toB = pull(b, "");
+		assertEquals("MIN-SANTE", toB.getRecords().get(0).get("conventionCode").asText());
 
-		Promotion p = create("P1"); // everybody: as before
-		Promotion edit = promotion(p.getId(), "P1");
-		edit.setConventionId(1L);
-		assertEquals("CONVENTION_PROMOTION_HEAD_OFFICE",
-				assertThrows(ConventionException.class, () -> promotionService.save(edit)).getCode());
-		assertNull(promotions.get(p.getId()).getConventionId());
+		Promotion everybody = create("P2");
+		JsonNode publicCopy = service.load(a, Collections.singletonList("P2")).get("P2");
+		assertFalse(publicCopy.has("conventionCode"), "a public promotion: the copy of before");
+		assertEquals(HoPromotionService.COPY_MAPPER.valueToTree(PromotionCopyDTO.of(promotions.get(everybody.getId()))),
+				publicCopy);
+		Promotion kind = promotion(null, "R2");
+		kind.setConventionId(1L);
+		kind.setBenefitType(PromotionBenefitType.FREE_QUANTITY);
+		kind.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+		kind.setMinimumQuantity(2);
+		kind.setFreeQuantity(1);
+		assertEquals("CONVENTION_PROMOTION_KIND",
+				assertThrows(ConventionException.class, () -> promotionService.save(kind)).getCode(), "the same rules");
+	}
+
+	@Test
+	@DisplayName("3.6.0, D4: a reserved promotion is never copied without its convention's code (it would travel as public)")
+	void neverACopyWithoutItsCode() {
+		Promotion reserved = promotion(5L, "R1");
+		reserved.setConventionId(7L);
+		IllegalStateException refused = assertThrows(IllegalStateException.class, () -> PromotionCopyDTO.of(reserved));
+		assertTrue(refused.getMessage().contains("R1"));
+	}
+
+	@Test
+	@DisplayName("3.6.0, D4: which versions receive a reserved promotion: 3.6.0 or later; older, unknown or unreadable, none")
+	void versions() {
+		for (String yes : new String[] { "3.6.0", "3.6.1", "3.7.0", "4.0.0", "3.6", " 3.6.0 ", "3.6.0-SNAPSHOT", "v3.6.0",
+				"3.10.0" }) {
+			assertTrue(HoPromotionService.receivesReserved(yes), yes);
+		}
+		for (String no : new String[] { "3.5.0", "3.5.9", "2.9.9", "1.12.0", "3", "", "  ", "unknown", null }) {
+			assertFalse(HoPromotionService.receivesReserved(no), String.valueOf(no));
+		}
+	}
+
+	@Test
+	@DisplayName("3.6.0, D4: a store whose version just reached 3.6.0 gets its reserved promotions recorded again (the"
+			+ " public ones and those of other stores not)")
+	void reservedRecordedAgainForAStoreUpgraded() throws Exception {
+		service.setConventions(conventions(Collections.singletonMap(7L, "MIN-SANTE")));
+		b.setAppVersion("3.5.0");
+		Promotion forAll = create("R-ALL");
+		Promotion reserved = promotion(forAll.getId(), "R-ALL");
+		reserved.setConventionId(7L);
+		promotionService.save(reserved);
+		Promotion forA = createFor("R-A", a.getId());
+		Promotion onlyA = promotion(forA.getId(), "R-A");
+		onlyA.setConventionId(7L);
+		promotionService.save(onlyA);
+		create("PUBLIC");
+		CopiesDownAnswerDTO before = pull(b, "");
+		assertTrue(codes(before).contains("PUBLIC"));
+		assertTrue(before.getRemoved().contains("R-ALL"), "older: removed");
+
+		b.setAppVersion("3.6.0"); // the heartbeat saved it
+		service.reservedForStore(b.getId());
+		CopiesDownAnswerDTO after = pull(b, before.getCursor());
+		assertEquals(Collections.singletonList("R-ALL"), codes(after), "only its reserved ones");
+		assertTrue(after.getRemoved().isEmpty());
+		assertNothing(pull(a, pull(a, "").getCursor()));
 	}
 
 	@Test
