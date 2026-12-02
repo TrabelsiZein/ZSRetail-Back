@@ -702,3 +702,13 @@ N1; 560 is the demo store), both licensed with `license-local.json`, devenv `sto
   loyalty switches and S1's) and its promotions API check no right at the API, a logged-in user is enough (the routes'
   rights are the front's), as most of the API. F1 needs no new answer (`GET /config`: `conventionEnabled`,
   `ownership.PROMOTIONS`). No native query touched.
+- **F1** (2026-12-02, front `bcd4546` + `b764468`): as in the table, and one gap found before coding (Zein: include
+  it): the till's card button, the recall's card and the reserved promo code's sentence read `conventionShown` (the
+  pages' "made here" rule) and were hidden at a store whose conventions are the head office's since D4; now the module
+  alone (`tillConventionsOn`), its own commit first. Then `conventionsFromHeadOffice`, the pages read-only there (the
+  Promotions page's note, `canWrite` false), the Roles page's read key only, the Promotions page's "Réservée à" shown
+  read-only. Each reader of `conventionShown`: the till's three → `conventionEnabled`; the store's routes, guard and
+  menu → `conventionEnabled` (`conventionPagesShown`); the Roles page → `conventionPermissionsShown`; the Promotions
+  field → `conventionShown` or `conventionsFromHeadOffice`; the head office's menu and guard → unchanged (equal at a
+  head office). What it does: `docs/modules/conventions.md`, "A store whose conventions are the head office's, in the
+  front (part F1)".

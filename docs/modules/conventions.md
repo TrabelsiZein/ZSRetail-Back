@@ -1517,6 +1517,29 @@ minute, a store selling while the head office did not answer. Read only, nothing
   Found on the way: SQL Server leaves an expression's column unnamed and Hibernate refuses two empty names (500 on the
   first try); H2 names them. Fixed (every column named) and guarded by a test.
 
+### A store whose conventions are the head office's, in the front (part F1)
+
+The front's rules (`ZSRetail-Front`, commits `bcd4546` the till, `b764468` the pages):
+
+- **The till** (`libs/convention-card.js`, `tillConventionsOn`, `recallsHeldCard`): the card button, the card put back
+  on a recalled held or table ticket, and the card sentence of a refused reserved promo code follow the module alone
+  (`GET /config` `conventionEnabled`). Before F1 they followed the pages' "made here" rule and were hidden at a store
+  whose conventions are the head office's, although it has the head office's reserved promotions since D4.
+- **The condition**: one getter, `conventionsFromHeadOffice` (module on, `ownership.PROMOTIONS` = `HEAD_OFFICE`, never a
+  head office); `conventionShown` keeps "the conventions made here"; `conventionEnabled` "the module on". No new back
+  end answer.
+- **The pages** (where `conventionsFromHeadOffice`): shown (before F1, hidden), read-only. The list, a convention's page
+  and its tabs carry the Promotions page's info note ("Les conventions sont gérées par le siège : …"); `canWrite` is
+  false whatever the role (no new, save, suspend, reactivate, delete; the Cartes tab without generate, add, import,
+  export or block; the Promotions tab without "Nouvelle promotion"); the fields disabled; `/new` goes back to the list.
+  The menu entry with `read:admin-conventions` (A1 gives it to ADMIN); the Roles page lists that key only. A change
+  still sent: the 409's sentence (`serverErrors.CONVENTION_OWNED_BY_HEAD_OFFICE`, fr / en / ar).
+- **The Promotions page**: a head office promotion's "Réservée à" shown read-only there (the form's read-only
+  fieldset), with the list's badge and filter.
+- Unchanged: a store making its conventions (store B), the head office, the module off (nothing shown, the till
+  included). Checks: `tools/conventions-check.mjs` (the till's three cases, the pages, the Promotions field, the
+  labels), `tools/store-menu-check.mjs` (the menu, the routes, the Roles keys). No browser test yet (after F3).
+
 ### The script's objects on a new installation (with D3)
 
 `ConventionScriptObjects` (core, every start, a store and a head office): `ix_sales_header_convention_card` (the
