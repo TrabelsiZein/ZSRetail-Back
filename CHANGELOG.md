@@ -309,6 +309,14 @@ step 1's parts).
   its copies (new columns); an older store's copies are accepted with them empty; an older head office ignores them.
   The use a full return gives back travels with the ticket sent again. Live: store D's card sales and returns arrived
   with their sums and line amounts, a ticket returned after its push was sent again with its use given back.
+- Conventions, step 6, part U2: a sale counting toward a convention with a limit asks for an early sales push after
+  its commit, at a store whose promotions are the head office's and whose link is ONLINE: the ticket reaches the head
+  office about 35 s later, not at the next push (30 minutes by default). At most one early run a minute; a sale
+  inside that minute gets the next one (the longest wait under 95 s). Never inside the sale's transaction, never
+  slowing or failing it (`LinkJobScheduler.runSoon` only plans the run on ho-link-1). No card, no limit, a return, a
+  store owning its promotions (store B): nothing new. No key, right or event code. Live: a card sale at the head office
+  after 36 s; two sales 20 s apart after 35 s and 75 s; the head office stopped: the sale done in 0.5 s, the early run
+  failing quietly (INFO lines), the ticket sent by the next push.
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:

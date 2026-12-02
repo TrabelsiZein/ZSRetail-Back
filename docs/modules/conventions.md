@@ -1215,6 +1215,46 @@ will be read from these rows (N1).
   logical reads each (a session with `QUOTED_IDENTIFIER` off, as sqlcmd without `-I`, scans: a filtered index needs it
   on; JDBC has it).
 
+### The early push (part U2)
+
+The head office reads a card's uses in the other stores from the copies the sales push brings (N1); the push runs
+every 30 minutes by default. A sale that counts toward a limited convention asks for an **early push**, so the other
+stores see it within about a minute and a half (decision 9).
+
+- **Who asks**: `ConventionEarlyPush` (store, `holink.service`), a bean only on a store whose promotions are the head
+  office's (`PROMOTIONS_FROM_HEAD_OFFICE`, a linked store): store B (owner `LOCAL`) and a store without a head office
+  have none, and their saves do what they did. The completing saves call it where they stamp the ticket's use
+  (`SalesHeaderService.stampConventionUse`: a sale, a held ticket paid, a part of a split table).
+- **When**: only a ticket with a convention benefit (`sales_header.convention_use` set: a counted line or a reserved
+  ticket discount) whose convention has at least one limit (uses per day, uses per month, amount per month). No card,
+  a card without a benefit, a convention without a limit: nothing, as before. Returns ask nothing (a give-back that
+  arrives late only makes the other stores' limit stricter for a while).
+- **After the commit**: inside the save it only registers a `TransactionSynchronization` (no query, nothing written);
+  `afterCommit` reads the convention by its key, checks the link is ONLINE (the last heartbeat: a head office known
+  down is not called, the push's cycle sends the sale later), then calls `LinkJobScheduler.runSoon(SALES_PUSH, 35 s)`.
+  A sale rolled back asks nothing. Everything is caught: nothing reaches the sale, which never waits for it.
+- **`runSoon`** (non-blocking; it only plans): the run comes `ConventionEarlyPush.DELAY` after the commit, the push's
+  settle delay (`SalesCopyFinder.SETTLE_DELAY`, 30 s: a document changed more recently is left for later) plus 5 s.
+  The run is an ordinary run of `SALES_PUSH` on ho-link-1 (queued behind a run in progress, recorded on the Jobs page,
+  its retries and its exchange row on a failure), and the job's next scheduled run comes from its end, as after "Run
+  now". **At most one early run a minute** (`LinkJobScheduler.EARLY_RUN_SPACING`) and at most one pending
+  (`EarlyRunPlan`): a sale ready by the pending run's time is covered by it; a sale ready after it is kept, and when
+  the pending run starts the next one is planned at the later of that sale's ready time and the start plus 60 s. So a
+  sale is never left to the 30-minute cycle.
+- **The longest wait**: under 95 s from the commit (35 s plus 60 s), plus the push's own duration. It is reached by a
+  sale committed just after another one's: its ready time is a moment after the pending run, which then cannot be
+  followed for 60 s (`EarlyRunPlanTest.longestWait`: 94 s at one-second steps). A sale alone: 35 s. Two sales 20 s
+  apart: the first at 35 s, the second at 95 s (75 s after it).
+- No configuration key, right or event code.
+- **Live** (2026-12-02, head office 888, store D 559, store B 555, no "Run now"; store D's push every 1,800 s): a sale
+  without a card, nothing early (not at the head office 110 s later); a card sale (`D2-SANTE-00012`) at the head office
+  36 s after its completion, by an early run (the cardless sale went with it: a push sends what is pending); two card
+  sales 20 s apart: 35 s and 75 s (the second one minute after the first run); the head office stopped, a card sale
+  answered in 0.5 s, its early run 35 s later failed quietly (two INFO lines, the run ERROR "not delivered, documents
+  stay pending"), a card sale once the heartbeat had seen the head office down asked nothing; both arrived with the
+  next regular push after the restart (10:56:48, 30 and 28 minutes after them). Store B, a sale with its local card:
+  no early run, at the head office with its regular push (after 1,775 s).
+
 ### The script's objects on a new installation (with D3)
 
 `ConventionScriptObjects` (core, every start, a store and a head office): `ix_sales_header_convention_card` (the
@@ -1259,7 +1299,16 @@ failure is one WARN line and the start goes on. Checked live: store D got the th
   `sentAgainGetsTheNewValues`); `SalesCopyRoundTripTest.conventionTicketAndItsUseGivenBack` (the real push, HTTP client
   and receiver: the use given back replaces the use, one row); `HoConventionColumnsTest` (head office: the script's
   columns are Hibernate's, nvarchar for the codes, each guarded; the two filtered indexes); `ConventionScriptObjectsTest`
-  (the five statements).
+  (the five statements). After U1: `ConventionCopyAmountsTest` (store: the head office's millime is the store's: 1 of 3,
+  a half-millime tie, 20,000 random tickets).
+- Step 6, U2: `EarlyRunPlanTest` (one sale, covered, two sales 20 s apart, a sale after a run, many sales in a minute,
+  a late start covering, the longest wait, not scheduled); `LinkJobSchedulerTest` (`runSoon`: false before the start
+  and after the stop, never blocking, the run on ho-link-1 and recorded; two runs the spacing apart, not three; a job
+  throwing recorded as ERROR); `ConventionEarlyPushTest` (a limit asks once after the commit and nothing before; no
+  limit, no card, no benefit, a rollback, the link not ONLINE, not linked: nothing; every failure swallowed; no
+  transaction: at once); `ConventionUsageSaveTest.earlyPushFailureNeverReachesTheSale` (the real save: a failing early
+  push leaves the sale saved and counted); `InstallationBeansProofTest` "decided 151", `ConventionEarlyPush` only in
+  the shapes whose promotions are the head office's.
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
   Hibernate over H2 with core's entities, the event log in memory): the code and its uniqueness, the code fixed, the
   texts, the dates, the limits, recognition / prefix / digits and their lock with a card, suspend / reactivate, delete

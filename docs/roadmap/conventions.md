@@ -630,3 +630,11 @@ needs them (Zein's go: databases and starts).
   cut at 9 decimals, half up to the millime): summed as doubles, a half-millime tie can be a millime low
   (`ConventionCopyAmountsTest`, module doc "The same millime on both sides"). The deployment order: the head office
   before its stores (`docs/deploy-note.md`).
+- **U2** (2026-12-02): as in the table (decision 9). What it does: `docs/modules/conventions.md`, "The early push (part
+  U2)". Where it differs from the plan or the prompt: the save calls `ConventionEarlyPush` where it stamps the
+  ticket's use (one place for the three completing saves) and only a ticket with a convention benefit asks (a card
+  without a benefit counts nothing); the convention's limits are read after the commit (a read inside the sale's
+  transaction could mark it rollback-only on a failure); nothing is asked while the link is not ONLINE; the early run is
+  an ordinary run of `SALES_PUSH` (recorded, its retries), after which the job's next run counts from its end, as after
+  "Run now". A second sale inside the minute: `EarlyRunPlan` keeps one pending run and plans the next for the ask it is
+  too early for; the longest wait is under 95 s (35 s + 60 s). Returns: no early push (agreed).

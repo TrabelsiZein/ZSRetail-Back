@@ -275,4 +275,59 @@ class ConventionUsageSaveTest {
 				"findById".equals(m) ? (1L == (Long) x[0] ? Optional.of(ms) : Optional.empty()) : UNHANDLED);
 		return new ConventionResolver(cards, conventions, () -> true, () -> TODAY);
 	}
+
+	// ─── 3.6.0, step 6, U2: the early push asked by the completing save ─────
+
+	/**
+	 * An early push whose convention has a limit and whose plan fails (the scheduler throws), on the fixture's save: the
+	 * runSoon calls made are counted.
+	 */
+	private static java.util.concurrent.atomic.AtomicInteger failingEarlyPush(SaleFixture fixture) {
+		Convention limited = new Convention();
+		limited.setId(1L);
+		limited.setMaxUsesPerDay(2);
+		ConventionRepository conventions = proxy(ConventionRepository.class,
+				(m, x) -> "findById".equals(m) ? Optional.of(limited) : UNHANDLED);
+		java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+		com.digithink.zsretail.store.holink.scheduler.LinkJobScheduler scheduler = org.mockito.Mockito
+				.mock(com.digithink.zsretail.store.holink.scheduler.LinkJobScheduler.class, call -> {
+					if ("runSoon".equals(call.getMethod().getName())) {
+						asked.incrementAndGet();
+						throw new IllegalStateException("head office down, scheduler stopped");
+					}
+					return null;
+				});
+		com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus link =
+				new com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus();
+		link.record(com.digithink.zsretail.store.holink.dto.HeadOfficeCallResult.online("2026-11-29T10:00:00+01:00"),
+				java.time.LocalDateTime.now());
+		org.springframework.beans.factory.support.StaticListableBeanFactory beans =
+				new org.springframework.beans.factory.support.StaticListableBeanFactory();
+		beans.addBean("scheduler", scheduler);
+		beans.addBean("push", org.mockito.Mockito.mock(com.digithink.zsretail.store.holink.scheduler.SalesPushJob.class));
+		beans.addBean("link", link);
+		set(fixture.sales, SalesHeaderService.class, "conventionEarlyPush",
+				new com.digithink.zsretail.store.holink.service.ConventionEarlyPush(conventions,
+						beans.getBeanProvider(com.digithink.zsretail.store.holink.scheduler.LinkJobScheduler.class),
+						beans.getBeanProvider(com.digithink.zsretail.store.holink.scheduler.SalesPushJob.class),
+						beans.getBeanProvider(com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus.class)));
+		return asked;
+	}
+
+	@Test
+	@DisplayName("U2: a sale counting toward a limited convention asks one early push; its failure never reaches the"
+			+ " sale (saved, counted, no exception); no card or a card without a benefit asks nothing")
+	void earlyPushFailureNeverReachesTheSale() throws Exception {
+		java.util.concurrent.atomic.AtomicInteger asked = failingEarlyPush(f);
+		SalesHeader sale = f.sales.processCompleteSale(withCard(f.request(promoted(a, "2", 40, 10), line(c, "1"))),
+				f.cashier);
+		assertEquals(Boolean.TRUE, sale.getConventionUse(), "saved and counted");
+		assertEquals(21.42, lineOf(sale, a).getConventionAmount(), 1e-9);
+		assertEquals(1, asked.get(), "asked once, and it failed");
+
+		f.sales.processCompleteSale(f.request(promoted(b, "1", 16, 5), line(c, "1")), f.cashier); // no card
+		ProcessSaleRequestDTO noBenefit = withCard(f.request(promoted(b, "1", 16, 5), line(c, "1")));
+		f.sales.processCompleteSale(noBenefit, f.cashier);
+		assertEquals(1, asked.get(), "no card, no benefit: nothing asked");
+	}
 }

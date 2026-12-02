@@ -134,6 +134,13 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	@Autowired(required = false)
 	private ConventionUsage conventionUsage;
 
+	/**
+	 * 3.6.0, conventions step 6, U2: a sale counting toward a limited convention asks for an early sales push after its
+	 * commit. Only on a store whose promotions are the head office's; absent elsewhere (store B) and in tests by hand.
+	 */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.holink.service.ConventionEarlyPush conventionEarlyPush;
+
 	/** 3.6.0, conventions limits L3: the card locked and counted again at a completing save (absent in tests by hand). */
 	@Autowired(required = false)
 	private ConventionSaleLimit conventionSaleLimit;
@@ -2044,6 +2051,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		}
 		for (SalesLine line : conventionUsage.stamp(salesHeader, salesLines)) {
 			salesLineService.save(line);
+		}
+		if (conventionEarlyPush != null) { // 3.6.0, step 6, U2: an early push after the commit (never throws)
+			conventionEarlyPush.saleCounted(salesHeader);
 		}
 		return true;
 	}

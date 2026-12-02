@@ -63,7 +63,7 @@ class LinkJobSchedulerTest {
 	private final FakeJob push = new FakeJob("SALES_PUSH", 120, 20);
 
 	/** A job whose run is chosen by the test; it remembers the thread it ran on. */
-	private static final class FakeJob implements LinkJob {
+	private static class FakeJob implements LinkJob {
 		final String code;
 		final long interval;
 		final long firstDelay;
@@ -400,5 +400,72 @@ class LinkJobSchedulerTest {
 		assertFalse(scheduler.views().get(0).isCustomInterval());
 		assertTrue(scheduler.job(" sales_push ").isPresent());
 		assertFalse(scheduler.job("PROMOTIONS").isPresent());
+	}
+
+	// --- 3.6.0, conventions step 6, U2: runSoon ---
+
+	private static void waitFor(java.util.function.BooleanSupplier condition, long millis) throws InterruptedException {
+		long end = System.currentTimeMillis() + millis;
+		while (!condition.getAsBoolean() && System.currentTimeMillis() < end) {
+			Thread.sleep(20);
+		}
+	}
+
+	@Test
+	@DisplayName("U2, runSoon: false before the start and after the stop (no run, nothing thrown); after the start it"
+			+ " returns at once, the run comes on ho-link-1 after the delay and is recorded")
+	void runSoon() throws Exception {
+		assertFalse(scheduler.runSoon(push, Duration.ofMillis(50)));
+
+		scheduler.start();
+		long before = System.nanoTime();
+		assertTrue(scheduler.runSoon(push, Duration.ofMillis(300)));
+		assertTrue(System.nanoTime() - before < 100_000_000L, "never blocks");
+		assertEquals(0, push.runs, "not before its delay");
+		waitFor(() -> push.runs == 1, 3000);
+
+		assertEquals(1, push.runs);
+		assertEquals("ho-link-1", push.thread);
+		assertEquals(LinkJobResult.SUCCESS, scheduler.view(push).getLastResult());
+		assertTrue(lines(Level.INFO).contains("Head office link: early run of SALES_PUSH"), lines(Level.INFO).toString());
+
+		scheduler.stop();
+		assertFalse(scheduler.runSoon(push, Duration.ofMillis(50)));
+	}
+
+	@Test
+	@DisplayName("U2, runSoon: two asks inside the spacing give two runs, the second one the spacing after the first;"
+			+ " an ask the pending run reaches gives none")
+	void runSoonSpacing() throws Exception {
+		scheduler.earlySpacing = Duration.ofMillis(800);
+		scheduler.start();
+		List<Long> starts = new java.util.concurrent.CopyOnWriteArrayList<>();
+		LinkJob timed = new FakeJob("SALES_PUSH", 120, 20) {
+			@Override
+			public LinkJobRun run() {
+				starts.add(System.nanoTime());
+				return super.run();
+			}
+		};
+		assertTrue(scheduler.runSoon(timed, Duration.ofMillis(200)));
+		assertTrue(scheduler.runSoon(timed, Duration.ofMillis(200)), "covered by the pending run");
+		Thread.sleep(50);
+		assertTrue(scheduler.runSoon(timed, Duration.ofMillis(200)), "ready after the pending run: kept for the next");
+		waitFor(() -> starts.size() == 2, 4000);
+		Thread.sleep(1200);
+
+		assertEquals(2, starts.size(), "two runs, not three");
+		long gapMs = (starts.get(1) - starts.get(0)) / 1_000_000L;
+		assertTrue(gapMs >= 780, "the spacing: " + gapMs + " ms");
+	}
+
+	@Test
+	@DisplayName("U2, runSoon: a job that throws in an early run is recorded as an ERROR run; nothing reaches the caller")
+	void runSoonJobThrows() throws Exception {
+		scheduler.start();
+		push.failure = new IllegalStateException("head office down");
+		assertTrue(scheduler.runSoon(push, Duration.ofMillis(100)));
+		waitFor(() -> scheduler.view(push).getLastResult() != null, 3000);
+		assertEquals(LinkJobResult.ERROR, scheduler.view(push).getLastResult());
 	}
 }
