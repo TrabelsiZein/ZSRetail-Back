@@ -246,7 +246,8 @@ public class HeadOfficeClient {
 						answer.body.getCanAdjustPoints(), answer.body.getRedeemRequiresOnline(),
 						answer.body.getEnrolRequiresOnline())
 						.withCatalogueRights(answer.body.getMayChangePrices(), answer.body.getCanPurchase())
-						.withTicketTemplatesManaged(answer.body.getTicketTemplatesManaged()); // 3.5.0, step 5
+						.withTicketTemplatesManaged(answer.body.getTicketTemplatesManaged()) // 3.5.0, step 5
+						.withConventionRequiresOnline(answer.body.getConventionRequiresOnline()); // 3.6.0, S1
 	}
 
 	HeadOfficeHeartbeatDTO heartbeatBody() {

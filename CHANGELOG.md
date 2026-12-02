@@ -36,6 +36,10 @@ step 1's parts).
   accepts the copies but drops those fields, the store marks them sent, and such a ticket is sent again only if it
   changes: its card's use would never be counted in the network's limits. The reverse is safe (a 3.6.0 head office
   takes a 3.5.0 store's copies with the new columns empty, and keeps reserved promotions from it).
+- **The conventions' "online only" switch is off for every store** (step 6, S1: `ho_store.convention_requires_online`,
+  null read as off): the stores count with what they have, as without it. Set it per store at the head office (PUT
+  `/admin/headoffice/stores/{id}` with `conventionRequiresOnline`; the Stores page's switch comes with F2) only where a
+  convention with limits must never be given without the head office's answer.
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):
@@ -335,6 +339,16 @@ step 1's parts).
   even when the store's copy says active (the copy is not written: the pull does it). The limit in the till's answer
   gains `network` (answered, note, the other stores' figures). A store owning its conventions (store B) asks nothing.
   No key, right or event code.
+- Conventions, step 6, part S1: the "online only" switch of the conventions, per store at the head office
+  (`conventionRequiresOnline` on the store, beside the loyalty switches; off by default), sent with each heartbeat
+  answer and saved at the store in `hol_link_right` (it holds after a restart and while the head office is
+  unreachable; a head office that does not send it leaves the saved value). On, a convention with at least one limit
+  gives its price only with a current answer of the head office on the card (the last question answered, and the link
+  ONLINE): otherwise public prices and the limit code `HEAD_OFFICE_UNREACHABLE` (card window, price calls, promo-code
+  check), never an error, the sale goes through. A limit reached keeps its own code first. A ticket priced with the
+  convention before the head office stopped keeps its price at the save (its recount on the kept figures). A
+  convention without a limit and a store owning its conventions are not affected. No key, right or event code; the
+  till's sentence for the code comes with F3.
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:
@@ -453,6 +467,9 @@ step 1's parts).
   `convention_use`, `convention_amount`, `store_id`) and `ix_ho_return_convention_card` (`convention_card_number`,
   `convention_code`, `original_completed_date`) INCLUDE (`status`, `convention_amount`, `store_id`), WHERE
   `convention_card_number IS NOT NULL`. Run on `pos_headoffice` 2026-12-02 (twice, `sqlcmd -I`).
+- Conventions, step 6, part S1 (a head office): `ho_store.convention_requires_online` (`bit`, nullable, no default, no
+  backfill: null is off), in Hibernate's form (`Store`), guarded by its table and column. Nothing at a store: the
+  value is a row of `hol_link_right` (code `CONVENTION_REQUIRES_ONLINE`) written when received.
 - "Already in the ERP with a different amount": `erp_conflict_amount` (`float`, nullable, no default, no backfill) on
   `sales_header`, `return_header` and `cashier_session`, in Hibernate's form (`ErpConflictColumnsTest`); each guarded.
 

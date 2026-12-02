@@ -20,6 +20,7 @@ import com.digithink.zsretail.store.holink.enumeration.ExchangeDirection;
 import com.digithink.zsretail.store.holink.enumeration.HeadOfficeLinkState;
 import com.digithink.zsretail.store.holink.enumeration.LinkJobResult;
 import com.digithink.zsretail.store.holink.service.CatalogueRights;
+import com.digithink.zsretail.store.holink.service.ConventionRequiresOnline;
 import com.digithink.zsretail.store.holink.service.CopiesDownPuller;
 import com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus;
 import com.digithink.zsretail.store.holink.service.LinkExchangeLog;
@@ -67,6 +68,10 @@ public class HeartbeatJob implements LinkJob {
 	/** 3.5.0, ticket templates step 5: the copies down, for the ticket templates' pull at each heartbeat. */
 	@Autowired(required = false)
 	private ObjectProvider<CopiesDownPuller> copiesDown;
+
+	/** 3.6.0, conventions S1: the conventions' "online only" switch saved, where the promotions are the head office's. */
+	@Autowired(required = false)
+	private ObjectProvider<ConventionRequiresOnline> conventionRequiresOnline;
 
 	public HeartbeatJob(HeadOfficeClient client, HeadOfficeLinkStatus status, LinkExchangeLog exchangeLog,
 			@Value("${headoffice.heartbeat-interval-seconds:" + HeartbeatJob.DEFAULT_INTERVAL_SECONDS + "}") long intervalSeconds) {
@@ -116,6 +121,15 @@ public class HeartbeatJob implements LinkJob {
 				log.warn("Head office link: the ticket templates switch not saved ({})", e.getMessage());
 			}
 			pullTicketTemplates(templates);
+		}
+		ConventionRequiresOnline conventionSwitch = conventionRequiresOnline == null ? null
+				: conventionRequiresOnline.getIfAvailable();
+		if (online && conventionSwitch != null) { // 3.6.0, conventions S1: saved, so it holds across a restart
+			try {
+				conventionSwitch.received(result.getConventionRequiresOnline(), at);
+			} catch (RuntimeException e) {
+				log.warn("Head office link: the conventions' \"online only\" switch not saved ({})", e.getMessage());
+			}
 		}
 		if (online) {
 			pullConventions();

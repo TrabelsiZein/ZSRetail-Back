@@ -28,6 +28,11 @@ public class ConventionLimitDTO {
 	public static final String USES_PER_MONTH_REACHED = "USES_PER_MONTH_REACHED";
 	public static final String AMOUNT_PER_MONTH_REACHED = "AMOUNT_PER_MONTH_REACHED";
 	public static final String AMOUNT_CAPPED = "AMOUNT_CAPPED";
+	/**
+	 * 3.6.0, part S1: the store's "online only" switch is on and the head office gave no current answer on the card: the
+	 * ticket priced public as for a limit reached (after the limits reached themselves: those come first).
+	 */
+	public static final String HEAD_OFFICE_UNREACHABLE = "HEAD_OFFICE_UNREACHABLE";
 
 	private String code;
 	private Integer maxUsesPerDay;
@@ -44,6 +49,6 @@ public class ConventionLimitDTO {
 	/** A limit is reached: the ticket is priced public. */
 	public boolean reached() {
 		return USES_PER_DAY_REACHED.equals(code) || USES_PER_MONTH_REACHED.equals(code)
-				|| AMOUNT_PER_MONTH_REACHED.equals(code);
+				|| AMOUNT_PER_MONTH_REACHED.equals(code) || HEAD_OFFICE_UNREACHABLE.equals(code);
 	}
 }

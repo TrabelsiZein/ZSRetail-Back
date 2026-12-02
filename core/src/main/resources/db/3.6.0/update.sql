@@ -4,7 +4,8 @@
 -- lines' convention on sales_header / sales_line (step 2, part B3: the sale check); what a ticket with a card counts
 -- and the indexes of the counts (step 3, part 2, L1: the limits); the ERP communications log's http_method,
 -- http_status and wider url (one row per HTTP call, ParaFendri step 4); at a head office, the convention card of the
--- ticket and return copies and the indexes of a card's counts across the network (step 6, part U1)
+-- ticket and return copies and the indexes of a card's counts across the network (step 6, part U1); at a head office,
+-- a store's "online only" switch of the conventions (step 6, part S1)
 -- ============================================================
 -- Deployment order (a database at 3.5.0; CHANGELOG.md, 3.6.0, "Before deployment"):
 --   1) Bring the database to 3.5.0 first (db/3.5.0/update.sql). This script stops, without changing anything, while
@@ -207,6 +208,15 @@ IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'conv
 	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_return_convention_card' AND object_id = OBJECT_ID(N'ho_return'))
 	EXEC(N'CREATE INDEX ix_ho_return_convention_card ON ho_return (convention_card_number, convention_code, original_completed_date)
 		INCLUDE (status, convention_amount, store_id) WHERE convention_card_number IS NOT NULL');
+GO
+
+-- Conventions, step 6, part S1 (docs/modules/conventions.md, "The 'online only' switch"): per store, set at the head
+-- office next to the loyalty switches, sent with each heartbeat answer. Head office table only (guarded: a store
+-- database has no ho_store since 2.3). Nullable, no default, no backfill: null is read as off (as today). In
+-- Hibernate's form (Store.conventionRequiresOnline). At the store the value is a row of hol_link_right (code
+-- CONVENTION_REQUIRES_ONLINE), written when received: no statement.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'convention_requires_online') IS NULL
+	alter table ho_store add convention_requires_online bit;
 GO
 
 UPDATE APP_VERSION SET version = '3.6.0';

@@ -98,6 +98,15 @@ public class Store extends _BaseEntity {
 	@Column(name = "enrol_requires_online")
 	private Boolean enrolRequiresOnline;
 
+	/**
+	 * 3.6.0, conventions step 6, part S1 (decision 11): "online only" for the conventions. On: at the store, a convention
+	 * with at least one limit gives its price only with a current answer of the head office on the card (N2); without
+	 * one, public prices (limit code HEAD_OFFICE_UNREACHABLE), the sale goes through. Off (default, null read as false):
+	 * the store counts with what it has (N2). Sent with each heartbeat answer; the store saves it (hol_link_right).
+	 */
+	@Column(name = "convention_requires_online")
+	private Boolean conventionRequiresOnline;
+
 	// ─── Catalogue and selling price settings (step 6) ────────────────────────
 	// Same rules as the loyalty switches: null read as false; a PUT without the field leaves it as it is.
 

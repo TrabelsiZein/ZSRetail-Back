@@ -1358,6 +1358,55 @@ head office answers (N1).
   `OFFLINE` (store E's heartbeat at 16:01:38), no question, 13 to 30 ms. A head office that accepts and never answers
   is left after 2 s (the read timeout, `HeadOfficeClientConventionTest`); then 30 s of reuse.
 
+### The "online only" switch (part S1)
+
+Per store, the head office decides whether a convention with limits may be used when the head office does not answer
+(the idea of loyalty's `redeemRequiresOnline`).
+
+- **Where it is set**: `ho_store.convention_requires_online` (`Store.conventionRequiresOnline`), beside the loyalty
+  switches: off on create unless sent, kept by a `PUT /admin/headoffice/stores/{id}` without it, null read as off. Read
+  by `GET /admin/headoffice/stores` and `/{id}`. The Stores page's switch: F2.
+- **How it travels**: last field of the heartbeat answer (`HeadOfficeHeartbeatAnswerDTO.conventionRequiresOnline`) →
+  `HeadOfficeCallResult` → `HeartbeatJob` → `ConventionRequiresOnline.received` (store, `PROMOTIONS_FROM_HEAD_OFFICE`).
+- **Where the store keeps it**: `hol_link_right`, one row, code `CONVENTION_REQUIRES_ONLINE` (`granted`,
+  `received_at`), written only when it changes (one INFO line), read once and then cached. It holds after a restart and
+  while the head office is unreachable; never received: off; an answer without it (an older head office) keeps the
+  saved value. An older store ignores the field. The loyalty switches stay in memory until L1.
+- **Off** (default): N2 exactly.
+- **On**: a convention with at least one limit needs a **current answer** of the head office on the card: the last
+  question of the day answered (an answered question, or its 30 s reuse), and the link `ONLINE` now
+  (`ConventionNetworkCounts.unreachable`). The age of the answer within the day is not judged: the price calls after
+  the card window never ask, and a ticket takes minutes. Otherwise (any mark of N2, nothing kept for the card today, the
+  link not `ONLINE`): the limit's code `HEAD_OFFICE_UNREACHABLE` (`ConventionUsage.limitOf`; `ConventionLimitDTO
+  .reached()` is true): public prices, the card kept, never an error, the sale goes through at public prices. A limit
+  reached keeps its own code first. Judged at the card window and at every price call after it (the per-item price,
+  the cart pass, the promo-code check, whose reason is the code).
+- **The save** (Zein's view, agreed): a ticket priced with the convention while the head office answered, the head
+  office stopping before the payment, keeps its convention price: the save does not judge the switch, its recount
+  (L3) uses the kept figures as in N2. The window is the time between the last price call and the payment; an item
+  added after the link went `OFFLINE` is priced public by its cart pass. This replaces decision 11's "the save
+  refuses (409)".
+- Not affected: a convention without a limit (no limit, nothing asked); a store owning its conventions (no bean,
+  store B). The till shows the public prices; its sentence for `HEAD_OFFICE_UNREACHABLE` comes with F3 (today the till
+  knows no reason for the code: no pill, no toast).
+- No configuration key, right or event code (decision 16: the switch writes no event).
+- **Live** (2026-12-02, head office 888 with the script run twice, store E 561 and store D 559 on the S1 build;
+  D2-SANTE's reserved promotion 20 % at both stores, D4-NEW's `S1-NEW-E` 15 % at store E; item 100.000 HT):
+
+  | Test | Result |
+  |---|---|
+  | 1. Switch off, head office stopped, card `00026` | own count ("no answer today"), 20 % (N2) |
+  | Switch set on for store E (PUT 16:44:23) | saved by store E's next heartbeat: `hol_link_right` `CONVENTION_REQUIRES_ONLINE` 1, 16:46:47 |
+  | 2. On, head office up, card `00027` | answered, 20 %; card `00020`: `USES_PER_DAY_REACHED` first (its own code) |
+  | 3. On, head office stopped (16:47:07), card `00028` | card window 200, accepted, `HEAD_OFFICE_UNREACHABLE` (72 ms); price public; sale `STORE-E261202003` at 119.0 with the card (200) |
+  | 3. Card `00027` answered at 16:46:58 | 20 % while store E's link was still ONLINE; public (`HEAD_OFFICE_UNREACHABLE`) after its heartbeat saw OFFLINE (16:49:47) |
+  | 5. On, head office stopped, `D4-NEW-00001` (no limit) | 15 %, no limit |
+  | 6. Store D (off), the same moment, card `00029` | own count, 20 % |
+  | 4. On, head office stopped, store E restarted | card window and price public, `HEAD_OFFICE_UNREACHABLE`; `D4-NEW` 15 %; sale `STORE-E261202004` (119.0) done |
+  | The save: on, card `00030` priced 20 % (answered 16:53:41), head office stopped, then paid | `STORE-E261202005` 95.2 kept its convention price (200) |
+
+  Then the switch set off again for store E (the dev default).
+
 ### The script's objects on a new installation (with D3)
 
 `ConventionScriptObjects` (core, every start, a store and a head office): `ix_sales_header_convention_card` (the
@@ -1434,6 +1483,16 @@ failure is one WARN line and the start goes on. Checked live: store D got the th
   the parameters and the key headers; a 5xx; the 1 s / 2 s transport; a head office that accepts and never answers
   left after 2 s; a timeout is OFFLINE, never thrown). Step 4's tests unchanged. `InstallationBeansProofTest`
   "decided 154" and its record (the bean at every store whose promotions are the head office's, never store B's shape).
+- Step 6, S1: `ConventionOnlineOnlyTest` (12, the real engine: off = N2; on with an answer, also minutes later; on with
+  "no answer today", with "last answer at ...", the link not `ONLINE` after an answer (and back), nothing kept: public,
+  `HEAD_OFFICE_UNREACHABLE`, the card kept, no refusal, the cart pass counting nothing; a limit reached first; a
+  convention without a limit; a store owning its conventions; the promo code's reason; the card window 200 and
+  accepted; the save keeping the price on the kept figures, never a call); `ConventionRequiresOnlineTest` (5, through
+  `HeartbeatJob` and the client: saved in `hol_link_right` when received, not written again; kept after a restart with
+  the head office unreachable; an older head office without the field; a field the store does not know; the bean's
+  condition); `HeadOfficeHeartbeatAPITest` (the field in the answer, false for null, sent to an older store too; the
+  answer's keys); `StoreServiceTest` (off by default, set on create and update, kept when absent).
+  `InstallationBeansProofTest` "decided 155". N2's and step 4's tests unchanged.
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
   Hibernate over H2 with core's entities, the event log in memory): the code and its uniqueness, the code fixed, the
   texts, the dates, the limits, recognition / prefix / digits and their lock with a card, suspend / reactivate, delete

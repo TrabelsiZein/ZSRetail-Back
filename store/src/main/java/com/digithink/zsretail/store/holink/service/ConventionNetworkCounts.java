@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
@@ -66,6 +67,10 @@ public class ConventionNetworkCounts {
 	private final Map<Long, Kept> kept = new ConcurrentHashMap<>();
 	private final Object[] stripes = new Object[STRIPES];
 
+	/** S1: the saved "online only" switch (the same condition as this bean); absent in the tests by hand: off. */
+	@Autowired(required = false)
+	private volatile ConventionRequiresOnline requiresOnline;
+
 	public ConventionNetworkCounts(ObjectProvider<HeadOfficeClient> client, ObjectProvider<HeadOfficeLinkStatus> link) {
 		this.client = client;
 		this.link = link;
@@ -102,6 +107,26 @@ public class ConventionNetworkCounts {
 			put(cardId, next);
 			return next;
 		}
+	}
+
+	/**
+	 * 3.6.0, part S1, the "online only" switch (decision 11): true when the switch is on and the card has no current
+	 * answer of the head office: nothing kept today, or the last question not answered (any mark), or the link not
+	 * ONLINE now. A current answer is an answered question, whatever its age in the day (its 30 s reuse included: the
+	 * price calls after the card window never ask). Off, or no switch bean: always false (N2's behaviour). Never asks.
+	 */
+	public boolean unreachable(Long cardId, LocalDate day) {
+		ConventionRequiresOnline requires = requiresOnline;
+		if (requires == null || !requires.on()) {
+			return false;
+		}
+		Kept k = kept(cardId, day);
+		return k == null || !k.answered || linkState() != HeadOfficeLinkState.ONLINE;
+	}
+
+	/** The tests: the switch set by hand. */
+	void setRequiresOnline(ConventionRequiresOnline requiresOnline) {
+		this.requiresOnline = requiresOnline;
 	}
 
 	/** The figures kept for the card on this day; null when none (nothing asked that day). Never asks. */

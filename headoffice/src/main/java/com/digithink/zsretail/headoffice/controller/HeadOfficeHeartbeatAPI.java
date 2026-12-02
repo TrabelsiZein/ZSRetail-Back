@@ -93,6 +93,8 @@ public class HeadOfficeHeartbeatAPI {
 				Boolean.TRUE.equals(store.getMayChangePrices()), Boolean.TRUE.equals(store.getCanPurchase()));
 		// 3.5.0, ticket templates step 5: the head office manages its ticket templates (null: false)
 		answer.setTicketTemplatesManaged(Boolean.TRUE.equals(store.getManagesTicketTemplates()));
+		// 3.6.0, conventions S1: the "online only" switch of the conventions with limits (null: false)
+		answer.setConventionRequiresOnline(Boolean.TRUE.equals(store.getConventionRequiresOnline()));
 		return answer;
 	}
 

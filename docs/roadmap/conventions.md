@@ -482,7 +482,9 @@ gives public prices and a reason code, and the sale goes through.
 11. **The switch** `convention_requires_online` (`ho_store`), sent last in the heartbeat answer, kept at the store in
     `hol_link_right` (it holds after a restart and while the head office is unreachable; an answer without it keeps the
     saved value). On, with limits and no answer kept for the card: limit code `HEAD_OFFICE_UNREACHABLE`, public prices,
-    the sale goes through; the save stays consistent (409, the till prices again). `redeemRequiresOnline` and
+    the sale goes through; ~~the save stays consistent (409, the till prices again)~~ (S1, Zein 2026-12-02: a ticket
+    priced with the convention keeps its price at the save, whose recount uses the kept figures as in N2; the switch
+    is judged at the card window and the price calls only). `redeemRequiresOnline` and
     `enrolRequiresOnline` move to `hol_link_right` too, as a separate last part.
 12. **One network per head office** (Zein: at ZEN the franchise stores have their own head office): each head office
     has its own conventions, cards and counts; nothing crosses between two head offices. A store that does not send its
@@ -664,3 +666,12 @@ N1; 560 is the demo store), both licensed with `license-local.json`, devenv `sto
   answer without figures (own count only), its statuses kept. Live: the module doc's table (store E refuses a card at
   its limit at store D, sees the amount left, keeps the limit and the block with the head office stopped; one question
   for two windows; nothing asked for a convention without a limit or at store B). S1 reads `answered`.
+- **S1** (2026-12-02): as in the table (decision 11). What it does: `docs/modules/conventions.md`, "The 'online only'
+  switch (part S1)". `ho_store.convention_requires_online` (off by default, the store PUT beside the loyalty switches,
+  `db/3.6.0` guarded), last in the heartbeat answer, saved at the store in `hol_link_right` (`CONVENTION_REQUIRES_ONLINE`,
+  `ConventionRequiresOnline`); on, a convention with a limit needs the last question of the day on the card answered
+  and the link ONLINE (`ConventionNetworkCounts.unreachable`), else `HEAD_OFFICE_UNREACHABLE` (public prices, the card
+  kept, never an error) at the card window and every price call after it. Where it differs from the plan: the save
+  does not refuse (decision 11 corrected, Zein's view); the answer's age in the day is not judged (price calls never
+  ask); a limit reached keeps its own code first; a "not found" answer counts as an answer. Nothing at the store's
+  script (`hol_link_right` exists since the head office plan's step 6). The loyalty switches stay for L1.

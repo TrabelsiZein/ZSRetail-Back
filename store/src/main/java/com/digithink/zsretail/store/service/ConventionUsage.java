@@ -195,6 +195,9 @@ public class ConventionUsage {
 			limit.setCode(ConventionLimitDTO.USES_PER_MONTH_REACHED);
 		} else if (limit.getRemaining() != null && limit.getRemaining() <= 0.0) {
 			limit.setCode(ConventionLimitDTO.AMOUNT_PER_MONTH_REACHED);
+		} else if (network != null && network.unreachable(cardId, now.toLocalDate())) {
+			// S1: the "online only" switch on and no current answer of the head office: public prices, the sale goes on
+			limit.setCode(ConventionLimitDTO.HEAD_OFFICE_UNREACHABLE);
 		}
 		return limit;
 	}

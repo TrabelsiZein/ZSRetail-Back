@@ -42,6 +42,12 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 	 */
 	private Boolean ticketTemplatesManaged;
 
+	/**
+	 * 3.6.0, conventions step 6, part S1: "online only" for the conventions with limits (ho_store's switch); null from an
+	 * older head office (the store keeps what it saved). An older store ignores it.
+	 */
+	private Boolean conventionRequiresOnline;
+
 	public HeadOfficeHeartbeatAnswerDTO(String storeCode, String serverTime, Boolean canEditMembers,
 			Boolean canAdjustPoints, Boolean redeemRequiresOnline, Boolean enrolRequiresOnline) {
 		this(storeCode, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline, enrolRequiresOnline, null,

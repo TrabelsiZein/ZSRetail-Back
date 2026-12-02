@@ -283,6 +283,25 @@ class StoreServiceTest {
 		assertFalse(service.update(99L, input).isPresent());
 	}
 
+	// --- The conventions' "online only" switch (3.6.0, conventions step 6, S1) ---
+
+	@Test
+	@DisplayName("3.6.0, S1: convention_requires_online off by default, set on create and update; absent: kept")
+	void conventionRequiresOnline() throws Exception {
+		Store created = service.create(input("RS01", "Store Sousse")).getStore();
+		assertFalse(created.getConventionRequiresOnline(), "off by default");
+		Store on = input("RS02", "Store Tunis");
+		on.setConventionRequiresOnline(true);
+		assertTrue(service.create(on).getStore().getConventionRequiresOnline());
+		Store strict = new Store();
+		strict.setConventionRequiresOnline(true);
+		assertTrue(service.update(created.getId(), strict).get().getConventionRequiresOnline());
+		assertTrue(service.update(created.getId(), new Store()).get().getConventionRequiresOnline(), "kept when absent");
+		assertFalse(service.update(created.getId(), new Store()).get().getRedeemRequiresOnline(), "loyalty's unchanged");
+		strict.setConventionRequiresOnline(false);
+		assertFalse(service.update(created.getId(), strict).get().getConventionRequiresOnline());
+	}
+
 	// --- Loyalty rights (step 4) ---
 
 	@Test
