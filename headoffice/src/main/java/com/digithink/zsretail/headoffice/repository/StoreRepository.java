@@ -55,4 +55,11 @@ public interface StoreRepository extends _BaseRepository<Store, Long> {
 	/** 3.6.0, conventions step 6, D4: the version the store reported last (null: never), read before a heartbeat's update. */
 	@Query("select s.appVersion from Store s where s.id = :id")
 	String findAppVersion(@Param("id") Long id);
+
+	/**
+	 * 3.6.0, conventions step 6, N1: the stores whose reported promotions are the head office's (ho_store.owner_promotions
+	 * HEAD_OFFICE, from their heartbeat): the only ones a card's network count reads. A few rows.
+	 */
+	@Query("select s.id from Store s where s.ownerPromotions = 'HEAD_OFFICE'")
+	List<Long> promotionsFromHeadOfficeIds();
 }

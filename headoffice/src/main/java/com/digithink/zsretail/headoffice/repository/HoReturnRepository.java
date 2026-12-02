@@ -40,4 +40,16 @@ public interface HoReturnRepository extends _BaseRepository<HoReturn, Long> {
 			+ " where r.returnDate >= :from and r.returnDate < :to and r.status in :statuses")
 	List<Object[]> returnsBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to,
 			@Param("statuses") Collection<String> statuses);
+
+	/**
+	 * 3.6.0, conventions step 6, N1 (HoConventionUsageService): the convention amount each COMPLETED return of a card
+	 * gives back to the month of its original sale (original_completed_date in [from, to)), in these stores. Native, on
+	 * the filtered index ix_ho_return_convention_card: one Index Seek. Never called with no store.
+	 */
+	@Query(value = "select r.convention_amount from ho_return r"
+			+ " where r.convention_card_number = :card and r.convention_code = :code"
+			+ " and r.original_completed_date >= :from and r.original_completed_date < :to"
+			+ " and r.status = 'COMPLETED' and r.store_id in (:stores)", nativeQuery = true)
+	List<Number> conventionReturns(@Param("card") String cardNumber, @Param("code") String conventionCode,
+			@Param("from") LocalDateTime from, @Param("to") LocalDateTime to, @Param("stores") Collection<Long> storeIds);
 }

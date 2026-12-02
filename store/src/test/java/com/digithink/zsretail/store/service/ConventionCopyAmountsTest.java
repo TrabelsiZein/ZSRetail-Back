@@ -63,7 +63,7 @@ class ConventionCopyAmountsTest {
 		ticket.setSalesNumber("T-1");
 		ticket.setConventionUse(Boolean.TRUE);
 		TicketCopyDTO copy = SalesCopyMapper.ticket(ticket, lines, null, CARD);
-		BigDecimal total = BigDecimal.valueOf(copy.getConventionAmount());
+		List<Double> returnsAmounts = new ArrayList<>();
 		long id = 1000;
 		for (List<BigDecimal> back : returnedPerReturn) {
 			ReturnHeader header = new ReturnHeader();
@@ -81,19 +81,9 @@ class ConventionCopyAmountsTest {
 				}
 			}
 			ReturnCopyDTO returnCopy = SalesCopyMapper.returnCopy(header, returnLines, CARD);
-			if (returnCopy.getConventionAmount() != null) {
-				total = total.subtract(BigDecimal.valueOf(returnCopy.getConventionAmount()));
-			}
+			returnsAmounts.add(returnCopy.getConventionAmount()); // the head office skips a null
 		}
-		return headOfficeRound(total);
-	}
-
-	/**
-	 * How the head office rounds a card's amount (the rule N1 implements): every float column read as the decimal it
-	 * prints as (BigDecimal.valueOf), summed exactly, the doubles' noise cut at 9 decimals, then half up to the millime.
-	 */
-	static double headOfficeRound(BigDecimal total) {
-		return total.setScale(9, RoundingMode.HALF_UP).setScale(3, RoundingMode.HALF_UP).doubleValue();
+		return Quantities.roundExactSum(Arrays.asList(copy.getConventionAmount()), returnsAmounts); // N1's own sum
 	}
 
 	private static List<BigDecimal> quantities(String... values) {

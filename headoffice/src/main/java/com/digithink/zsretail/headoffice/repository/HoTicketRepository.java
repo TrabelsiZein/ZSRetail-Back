@@ -73,4 +73,18 @@ public interface HoTicketRepository extends _BaseRepository<HoTicket, Long> {
 	List<HoTicket> findByStoreIdInAndSalesNumberIn(Collection<Long> storeIds, Collection<String> salesNumbers);
 
 	long countByStatus(String status);
+
+	/**
+	 * 3.6.0, conventions step 6, N1 (HoConventionUsageService): [convention_use, completed_date, convention_amount] of a
+	 * card's sold tickets (COMPLETED, REFUNDED) completed in [from, to) in these stores. Native, on the filtered index
+	 * ix_ho_ticket_convention_card (card number, convention code, completed date; the rest included): one Index Seek.
+	 * The status literals are varchar (the column's type); the codes are nvarchar as the driver sends them. Never called
+	 * with no store.
+	 */
+	@Query(value = "select t.convention_use, t.completed_date, t.convention_amount from ho_ticket t"
+			+ " where t.convention_card_number = :card and t.convention_code = :code"
+			+ " and t.completed_date >= :from and t.completed_date < :to"
+			+ " and t.status in ('COMPLETED', 'REFUNDED') and t.store_id in (:stores)", nativeQuery = true)
+	List<Object[]> conventionTickets(@Param("card") String cardNumber, @Param("code") String conventionCode,
+			@Param("from") LocalDateTime from, @Param("to") LocalDateTime to, @Param("stores") Collection<Long> storeIds);
 }

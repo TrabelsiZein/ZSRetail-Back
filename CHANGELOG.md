@@ -317,6 +317,14 @@ step 1's parts).
   store owning its promotions (store B): nothing new. No key, right or event code. Live: a card sale at the head office
   after 36 s; two sales 20 s apart after 35 s and 75 s; the head office stopped: the sale done in 0.5 s, the early run
   failing quietly (INFO lines), the ticket sent by the next push.
+- Conventions, step 6, part N1 (a head office): `GET /ho/conventions/usage?convention=&card=&day=` answers a store, by
+  its key, a card's use in the network's other stores: uses today, uses this month, amount this month, from the ticket
+  and return copies of the stores whose promotions are the head office's (never the asking store, never a store owning
+  its own), on the store's day; the card's and the convention's status at the head office; an unknown convention or
+  card is a 200 "not found" answer. Read only; the amount added in decimal, rounded once to the millime. Nothing asks
+  it yet (N2). Live: store D and the new store E see each other's use of `D2-SANTE-00011`; every read an Index Seek
+  (2 logical reads); one question 15 ms. Dev: the devenv instance `store-e` (port 561, `pos_store_e`,
+  `configs/dev/store-e.properties`).
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:

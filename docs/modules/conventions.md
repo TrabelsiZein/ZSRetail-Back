@@ -1255,6 +1255,58 @@ stores see it within about a minute and a half (decision 9).
   next regular push after the restart (10:56:48, 30 and 28 minutes after them). Store B, a sale with its local card:
   no early run, at the head office with its regular push (after 1,775 s).
 
+### The network's usage question (part N1, head office)
+
+A store asks the head office how much a card was used in the **other** stores; it adds its own count itself (N2).
+
+- **The question**: `GET /ho/conventions/usage?convention=<code>&card=<number>&day=<yyyy-MM-dd>` (`HeadOfficeConventionAPI`,
+  `HoConventionUsageService`), under `/ho/**`: the store's key authenticates it and the asking store is that
+  principal, never a parameter. Read only. C7 will add `member=` (a member number in place of a card), and the
+  answer `memberNumber`: not built.
+- **The answer** (`ConventionUsageAnswerDTO`, core): `found`; `notFound` `CONVENTION` (no such code) or `CARD` (the
+  convention known, no such card in it); the code and number as read (trimmed, upper-cased); `day`; `usesToday`,
+  `usesThisMonth`, `amountThisMonth`; `conventionStatus` (`ACTIVE`, `SUSPENDED`) and `cardStatus` (`ACTIVE`,
+  `BLOCKED`) at the head office, for N2's "the stricter status wins". Not found is a 200 answer without figures; a
+  missing parameter or a day that is not a date is 400 `{error}`. Fields only when set.
+- **Whose clock: the store's.** The store sends its own day (decision 10): "today" is that calendar day, "this month"
+  its calendar month. Each copy's `completed_date` is the selling store's clock, and the asking store counts its own
+  tickets with its own clock; the head office's clock may differ (another machine, a minute off), and at midnight or at
+  the month's end its date would put the question in another day or month than the store's own count. With the
+  store's day both halves of the figure use the same day and month boundaries (`[day 00:00, next day 00:00)`,
+  `[1st 00:00, next 1st 00:00)`, as `ConventionUsage.of`).
+- **What counts** (as the store's own count, limits L1): the copies only (U1's columns), nothing stored; only the stores
+  whose reported `owner_promotions` is `HEAD_OFFICE` (`StoreRepository.promotionsFromHeadOfficeIds`), never the asking
+  store; tickets `COMPLETED` or `REFUNDED` of the card (its number **and** its convention code) completed in the month;
+  a use while `convention_use` is 1 (a full return set it to 0); the amount: those tickets' `convention_amount` minus
+  the `COMPLETED` returns' `convention_amount` whose `original_completed_date` is in the month (a return goes back to
+  the month of its sale), added in decimal and rounded once (`Quantities.roundExactSum`: each value as the decimal it
+  prints as, exact, cut at 9 decimals, half up to the millime), never below 0. No other store: zeros, no copy read.
+- **Cost**: three small reads (the card with its convention by its number, `uk_convention_card_number`; the stores'
+  ids) and two seeks: the tickets on `ix_ho_ticket_convention_card` (card number, code, the month's range), the
+  returns on `ix_ho_return_convention_card`; the status and store filters are on included columns.
+- No configuration key, right, event code or script.
+- **Live** (2026-12-02, head office 888 with store D 559 and the new store E: port 561, `pos_store_e`, devenv
+  `store-e`, `ownership.promotions=HEAD_OFFICE`, licensed with `license-local.json`, its D2-SANTE pulled with the 5,003
+  cards; store B untouched), card `D2-SANTE-00011`, day 2026-12-02:
+
+  | Asked by | Card | Answer |
+  |---|---|---|
+  | store D (before any store E sale) | `D2-SANTE-00011` | found, 0 today, 0 this month, 0.0 (store E had sold nothing) |
+  | store E | `D2-SANTE-00011` | 1 today, 1 this month, 95.2: store D's (380.8 sold less 285.6 given back) |
+  | store D, after one store E sale (95.2, its early push 36 s) | `D2-SANTE-00011` | 1, 1, 95.2: store E's only |
+  | store E, the same moment | `D2-SANTE-00011` | 1, 1, 95.2: store D's only |
+  | store B (owner `LOCAL`) | `D2-SANTE-00011` | 2, 2, 190.4: stores D and E, never itself |
+  | store D, E or B | `MIN-SANTE-00001` (store B's own) | not found `CONVENTION`: unknown at the head office, its copies never counted |
+  | store E | `D2-SANTE-00007` | found, 0, 0, 0.0, card `BLOCKED` |
+  | store E | `D2-SANTE-99999` / `NOPE-00001` | not found `CARD` (convention `ACTIVE`) / not found `CONVENTION` |
+  | store D, day 2026-11-30 / 2026-12-01 | `D2-SANTE-00011` | 0, 0, 0.0 / 0 today, 1 this month, 95.2 |
+  | store D, day `02/12/2026` | | 400 `day is not a date (yyyy-MM-dd)` |
+
+  On SQL Server with the driver's parameters (nvarchar codes, datetime2, the stores as bigint): an Index Seek of
+  `ix_ho_ticket_convention_card` and of `ix_ho_return_convention_card`, 2 logical reads each; the card by
+  `uk_convention_card_number`, 2 reads; the store list a scan of `ho_store` (2 pages). One question over HTTP: 13 to 47
+  ms, median 15 ms (20 in a row; the first after a start 65 to 80 ms).
+
 ### The script's objects on a new installation (with D3)
 
 `ConventionScriptObjects` (core, every start, a store and a head office): `ix_sales_header_convention_card` (the
@@ -1309,6 +1361,16 @@ failure is one WARN line and the start goes on. Checked live: store D got the th
   transaction: at once); `ConventionUsageSaveTest.earlyPushFailureNeverReachesTheSale` (the real save: a failing early
   push leaves the sale saved and counted); `InstallationBeansProofTest` "decided 151", `ConventionEarlyPush` only in
   the shapes whose promotions are the head office's.
+- Step 6, N1: `HoConventionUsageServiceTest` (head office, H2 with the real repositories and their native queries):
+  the other stores only (the asking store, a `LOCAL` owner and a store that has not reported left out; a `LOCAL` store
+  asking gets the others), no other store, a full return, a partial return, a return in the next month (given back to
+  November, nothing taken from December), the statuses (`COMPLETED` and `REFUNDED` tickets, `COMPLETED` returns), another
+  card or code, the day and month edges (30 Nov 23:59:59.999, 1 Dec 00:00, 31 Dec, 1 Jan), the half-millime tie of A2
+  (69.287), not found (convention, card, a card of another convention), a blocked card and a suspended convention,
+  the parameters required, read only; `HeadOfficeConventionAPITest` (the principal, the JSON of a found and of a not
+  found answer, 400 for a day that is not a date or a missing parameter); `ConventionCopyAmountsTest` now through
+  `Quantities.roundExactSum`; `InstallationBeansProofTest` "decided 153" (the two beans on every head office shape) and
+  both proof records with `configs/dev/store-e.properties`.
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
   Hibernate over H2 with core's entities, the event log in memory): the code and its uniqueness, the code fixed, the
   texts, the dates, the limits, recognition / prefix / digits and their lock with a card, suspend / reactivate, delete

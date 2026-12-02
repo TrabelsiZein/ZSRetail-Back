@@ -540,7 +540,8 @@ local codes, which the head office never counts (`owner_promotions`).
 
 **Local tests**: store B stays untouched (the store that owns its conventions, linked to the dev head office 888).
 Two fresh store databases, store D and store E, `ownership.promotions=HEAD_OFFICE`, are created when the first live test
-needs them (Zein's go: databases and starts).
+needs them (Zein's go: databases and starts). Made: store D (559, `pos_store_d`, D2) and store E (561, `pos_store_e`,
+N1; 560 is the demo store), both licensed with `license-local.json`, devenv `store-d` and `store-e`.
 
 ### Built
 
@@ -638,3 +639,14 @@ needs them (Zein's go: databases and starts).
   an ordinary run of `SALES_PUSH` (recorded, its retries), after which the job's next run counts from its end, as after
   "Run now". A second sale inside the minute: `EarlyRunPlan` keeps one pending run and plans the next for the ask it is
   too early for; the longest wait is under 95 s (35 s + 60 s). Returns: no early push (agreed).
+- **N1** (2026-12-02): as in the table (decision 10, head office side). What it does: `docs/modules/conventions.md`,
+  "The network's usage question (part N1, head office)". `GET /ho/conventions/usage?convention=&card=&day=` answers
+  `ConventionUsageAnswerDTO` (core: N2's client reads it): found or not found (`CONVENTION`, `CARD`, a 200 answer), the
+  other stores' uses today, this month and amount this month, the card's and the convention's status. **The store's
+  day**, as decided: the copies' dates are each store's clock and the store counts its own with its own; the head
+  office's date could put a question near midnight or the month's end in another day or month. The amount through
+  `Quantities.roundExactSum` (core: the rule written after U1). Where it differs from the plan: none in substance; the
+  status and store filters ride on the indexes' included columns (store ids as a list: no join); the stores' list is
+  read at each question (a scan of `ho_store`, 2 pages). Live: store E made (port 561: 560 is the demo store), the
+  questions as store D, E and B (module doc's table); every read a seek, 2 logical reads; one question 15 ms (median
+  of 20 over HTTP).

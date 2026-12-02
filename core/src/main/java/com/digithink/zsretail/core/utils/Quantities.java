@@ -115,6 +115,28 @@ public final class Quantities {
 	}
 
 	/**
+	 * 3.6.0, conventions step 6, N1: amounts kept as floats (each a sum or a share, unrounded) added and taken away
+	 * exactly, then rounded once to the millime: each value read as the decimal it prints as ({@link BigDecimal#valueOf}),
+	 * added exactly, the floats' noise cut at 9 decimals, then half up to 3. Summed as doubles, a half-millime tie
+	 * (69.2865) can come out a millime low; this gives the store's own count (ConventionUsage) to the millime. Nulls are
+	 * skipped.
+	 */
+	public static double roundExactSum(Iterable<Double> added, Iterable<Double> takenAway) {
+		BigDecimal total = BigDecimal.ZERO;
+		for (Double amount : added) {
+			if (amount != null) {
+				total = total.add(BigDecimal.valueOf(amount));
+			}
+		}
+		for (Double amount : takenAway) {
+			if (amount != null) {
+				total = total.subtract(BigDecimal.valueOf(amount));
+			}
+		}
+		return total.setScale(9, RoundingMode.HALF_UP).setScale(3, RoundingMode.HALF_UP).doubleValue();
+	}
+
+	/**
 	 * The one place where a unit amount is multiplied by a quantity for a sale line. A whole quantity gives exactly the
 	 * product of 2.2.0 (unit amount times the whole number, not rounded); a decimal quantity gives the product rounded to
 	 * 3 decimals.
