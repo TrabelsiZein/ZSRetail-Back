@@ -711,4 +711,12 @@ N1; 560 is the demo store), both licensed with `license-local.json`, devenv `sto
   menu → `conventionEnabled` (`conventionPagesShown`); the Roles page → `conventionPermissionsShown`; the Promotions
   field → `conventionShown` or `conventionsFromHeadOffice`; the head office's menu and guard → unchanged (equal at a
   head office). What it does: `docs/modules/conventions.md`, "A store whose conventions are the head office's, in the
-  front (part F1)".
+  front (part F1)". Corrected with F2 (front `80c2831`): a reserved promotion clicked in the Promotions tab did not open
+  at such a store (the read-only form stopped the page); now its read-only view.
+- **F2** (2026-12-02, front `80c2831` F1 fix, `4ff4ef2` head office, `b34a59c` labels): as in the table, with Zein's
+  corrections before coding: nothing on the Jobs page (no convention job: the conventions travel in COPIES_DOWN and the
+  pull after the heartbeat); the switch in the store form's first section next to "Le siège gère les modèles de
+  tickets" (not inside the loyalty section, hidden for a store owning its loyalty); the labels on the store's "Données
+  échangées" (no head office page lists the domains), `CUSTOMERS` included so that no domain stays raw. The
+  `CONVENTION_PROMOTION_HEAD_OFFICE` sentences removed. What it does: `docs/modules/conventions.md`, "The head office,
+  in the front (part F2)".

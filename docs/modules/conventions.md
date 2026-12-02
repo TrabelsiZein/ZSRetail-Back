@@ -1536,9 +1536,39 @@ The front's rules (`ZSRetail-Front`, commits `bcd4546` the till, `b764468` the p
   still sent: the 409's sentence (`serverErrors.CONVENTION_OWNED_BY_HEAD_OFFICE`, fr / en / ar).
 - **The Promotions page**: a head office promotion's "Réservée à" shown read-only there (the form's read-only
   fieldset), with the list's badge and filter.
+- **Correction (F1 fix, front `80c2831`)**: as F1 was first pushed, a reserved promotion clicked in a convention's
+  Promotions tab at such a store did **not** open (the Promotions page stopped on its read-only form; F1's report said
+  it opened read-only, which was wrong). Since the fix it opens the promotion's read-only view and closing it goes back
+  to the convention's tab (`addressAction`, `conventionTabRoute`, the route names from `conventionRouteNames`).
 - Unchanged: a store making its conventions (store B), the head office, the module off (nothing shown, the till
   included). Checks: `tools/conventions-check.mjs` (the till's three cases, the pages, the Promotions field, the
-  labels), `tools/store-menu-check.mjs` (the menu, the routes, the Roles keys). No browser test yet (after F3).
+  labels, the tab's link to the opened view), `tools/store-menu-check.mjs` (the menu, the routes, the Roles keys). No
+  browser test yet (after F3).
+
+### The head office, in the front (part F2)
+
+Front commits `4ff4ef2` (the head office) and `b34a59c` (the domains' labels):
+
+- **The promotion form** at the head office, the module on: "Réservée à" (everybody by default, or one convention),
+  the list's badge and filter "Toutes / Publiques / Réservées", as at a store making its conventions
+  (`conventionFieldShown`: the conventions made here, a head office included since D4). A new promotion goes with its
+  stores (`POST /admin/headoffice/promotions`, the reservation in the promotion), an edit by `PUT /promotion/{id}`.
+- **The convention page's Promotions tab** at the head office: the promotions reserved to it; a click opens the
+  promotion's form on the head office's own Promotions page (`admin-headoffice-promotions`, `promotionFormRoute`
+  headOffice), "Nouvelle promotion" a new one already reserved to it; closing goes back to the head office's
+  convention page (`conventionTabRoute`, `conventionRouteNames`).
+- **The Stores page**: "Conventions : seulement avec la réponse du siège" (`conventionRequiresOnline`, S1), a switch in
+  the form's first section next to "Le siège gère les modèles de tickets" and in the details (saved at once, as the
+  loyalty switches), with its help: on, a convention with limits gives its price at that store only when the head
+  office answers as the card is set, else public prices and the sale goes on; off, the store counts with what it has.
+  Shown with the module on, for a store whose promotions are the head office's or not reported yet.
+- **"Données échangées"** (a store): every domain of `DataDomain` named in fr / en / ar (`CONVENTIONS` "Conventions et
+  cartes", `TICKET_TEMPLATES`, `CUSTOMERS` were raw codes).
+- The three obsolete sentences of `CONVENTION_PROMOTION_HEAD_OFFICE` removed (the code is no longer answered since D4).
+- Not built (head office places that could show a convention, left for later): the tickets and returns history at
+  the head office (the copies carry the convention card since U1), the overruns page (step 5).
+- Checks: `tools/conventions-check.mjs` (the field, the tab and its links, the head office route, the Stores switch,
+  the labels against `DataDomain`). No browser test yet.
 
 ### The script's objects on a new installation (with D3)
 
