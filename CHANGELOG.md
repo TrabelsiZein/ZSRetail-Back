@@ -349,6 +349,13 @@ step 1's parts).
   convention before the head office stopped keeps its price at the save (its recount on the kept figures). A
   convention without a limit and a store owning its conventions are not affected. No key, right or event code; the
   till's sentence for the code comes with F3.
+- Conventions, step 6, part R1 (a head office): `GET /admin/headoffice/conventions/overruns?month=&conventionId=&storeId=
+  &search=&page=&size=` lists the cards whose use in the network went over a limit of their convention (uses per day,
+  uses per month, amount per month), one row per card, limit and period, with the limit, the real figure, the excess
+  and each store's part; `/overruns/count?month=` counts them. Read only, computed from the ticket and return copies of
+  the stores whose promotions are the head office's (N1's rules), judged with today's limits, the amounts added in
+  decimal in SQL (proved against the stores' rule on SQL Server), sorted and paged in the query. The right
+  `read:admin-conventions`; 404 with the module off. No front yet (the page comes with step 5).
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:
@@ -470,6 +477,12 @@ step 1's parts).
 - Conventions, step 6, part S1 (a head office): `ho_store.convention_requires_online` (`bit`, nullable, no default, no
   backfill: null is off), in Hibernate's form (`Store`), guarded by its table and column. Nothing at a store: the
   value is a row of `hol_link_right` (code `CONVENTION_REQUIRES_ONLINE`) written when received.
+- Conventions, step 6, part R1 (a head office): the filtered indexes `ix_ho_ticket_convention_date` (`completed_date`)
+  INCLUDE (`convention_card_number`, `convention_code`, `status`, `convention_use`, `convention_amount`, `store_id`) and
+  `ix_ho_return_convention_date` (`original_completed_date`) INCLUDE (`convention_card_number`, `convention_code`,
+  `status`, `convention_amount`, `store_id`), WHERE `convention_card_number IS NOT NULL` (a month of every card for the
+  overruns), the script's own through EXEC and `ConventionScriptObjects`' on a new head office; guarded by the table,
+  the U1 column and the name. Run on `pos_headoffice` 2026-12-02 (twice, `sqlcmd -I`).
 - "Already in the ERP with a different amount": `erp_conflict_amount` (`float`, nullable, no default, no backfill) on
   `sales_header`, `return_header` and `cashier_session`, in Hibernate's form (`ErpConflictColumnsTest`); each guarded.
 

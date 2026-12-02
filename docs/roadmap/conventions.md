@@ -675,3 +675,22 @@ N1; 560 is the demo store), both licensed with `license-local.json`, devenv `sto
   does not refuse (decision 11 corrected, Zein's view); the answer's age in the day is not judged (price calls never
   ask); a limit reached keeps its own code first; a "not found" answer counts as an answer. Nothing at the store's
   script (`hol_link_right` exists since the head office plan's step 6). The loyalty switches stay for L1.
+- **R1** (2026-12-02): as in the table (decision 13). What it does: `docs/modules/conventions.md`, "The overruns (part
+  R1, head office)". `GET /admin/headoffice/conventions/overruns` and `/overruns/count` (`HoConventionReportAPI`, module
+  on, the right checked in the API; `HoConventionOverrunService`): one row per card, per limit, per period (the day,
+  the month), `conventionId`, `holderName`, `max`, `actual`, `over`, `stores` (each store's part of the real figure; a
+  return at the store that made it, a part may be negative). Zein's decisions before coding (2026-12-02): the amounts
+  in SQL, paging in SQL, the two date-led filtered indexes (`ix_ho_ticket_convention_date`, `ix_ho_return_convention_date`,
+  `db/3.6.0` guarded and `ConventionScriptObjects`), the tickets behind a row a second call with step 5. The decimal
+  rule proved on SQL Server (SQL Server rounds a float into a decimal; A2's 69.287; 20,000 random months: 0 differences).
+  Where it differs from the plan: each amount cast to 18 places, summed, then 9, then the millime (not 9 places each: a
+  constructed edge split 9 places from Java, never 18); the month's uses are the sum of the day groups (grouped by
+  card, SQL Server scanned U1's card-led index); the count has no filter (the list's total has them); `size` at most
+  100. N1 still seeks its own two indexes.
+- **The tickets behind an overrun row (planned with step 5's page, not built)**: `GET
+  /admin/headoffice/conventions/overruns/tickets?conventionCode=&cardNumber=&limit=&day=yyyy-MM-dd|month=yyyy-MM` (the
+  row's own fields; `day` for `USES_PER_DAY`, `month` otherwise), `read:admin-conventions`, same stores and rules as the
+  row: `{tickets: [{storeId, storeCode, storeName, salesNumber, completedDate, status, conventionUse, conventionAmount,
+  returns: [{returnNumber, returnDate, storeCode, conventionAmount}]}], returnsElsewhere: [...]}`, the tickets of the
+  period by completed date, each with its returns (a return made at another store listed under its ticket; a return
+  whose ticket is not in the period, none by construction). Read on U1's card-led indexes (one card, one period).

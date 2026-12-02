@@ -68,13 +68,33 @@ public class ConventionScriptObjects {
 			+ " original_completed_date) INCLUDE (status, convention_amount, store_id)"
 			+ " WHERE convention_card_number IS NOT NULL')";
 
+	/** Step 6, R1: a month of every card (the overruns), on the head office's ticket copies, by the completed date. */
+	static final String HO_TICKET_DATE_INDEX = "IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL"
+			+ " AND COL_LENGTH(N'ho_ticket', N'convention_card_number') IS NOT NULL"
+			+ " AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_convention_date'"
+			+ " AND object_id = OBJECT_ID(N'ho_ticket'))"
+			+ " EXEC(N'CREATE INDEX ix_ho_ticket_convention_date ON ho_ticket (completed_date)"
+			+ " INCLUDE (convention_card_number, convention_code, status, convention_use, convention_amount, store_id)"
+			+ " WHERE convention_card_number IS NOT NULL')";
+
+	/** Step 6, R1: the same on the return copies, by the original sale's completed date. */
+	static final String HO_RETURN_DATE_INDEX = "IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL"
+			+ " AND COL_LENGTH(N'ho_return', N'convention_card_number') IS NOT NULL"
+			+ " AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_return_convention_date'"
+			+ " AND object_id = OBJECT_ID(N'ho_return'))"
+			+ " EXEC(N'CREATE INDEX ix_ho_return_convention_date ON ho_return (original_completed_date)"
+			+ " INCLUDE (convention_card_number, convention_code, status, convention_amount, store_id)"
+			+ " WHERE convention_card_number IS NOT NULL')";
+
 	/** The statements in the script's order, each with the name of what it makes. */
 	static final List<String[]> STATEMENTS = Collections.unmodifiableList(Arrays.asList(
 			new String[] { "ix_sales_header_convention_card", SALES_HEADER_CARD_INDEX },
 			new String[] { "ix_promotion_convention", PROMOTION_CONVENTION_INDEX },
 			new String[] { "fk_promotion_convention", PROMOTION_CONVENTION_KEY },
 			new String[] { "ix_ho_ticket_convention_card", HO_TICKET_CARD_INDEX },
-			new String[] { "ix_ho_return_convention_card", HO_RETURN_CARD_INDEX }));
+			new String[] { "ix_ho_return_convention_card", HO_RETURN_CARD_INDEX },
+			new String[] { "ix_ho_ticket_convention_date", HO_TICKET_DATE_INDEX },
+			new String[] { "ix_ho_return_convention_date", HO_RETURN_DATE_INDEX }));
 
 	private final JdbcTemplate jdbc;
 

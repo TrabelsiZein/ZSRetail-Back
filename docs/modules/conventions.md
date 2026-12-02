@@ -1407,12 +1407,95 @@ Per store, the head office decides whether a convention with limits may be used 
 
   Then the switch set off again for store E (the dev default).
 
+### The overruns (part R1, head office)
+
+The cards whose use in the network went over a limit of their convention: two stores accepting a card in the same
+minute, a store selling while the head office did not answer. Read only, nothing stored (decision 13).
+
+- **The calls** (`HoConventionReportAPI`, `HoConventionOverrunService`; a head office with `convention.enabled=true`,
+  off: no bean, 404 as the other convention calls; the right `read:admin-conventions` checked in the API, 403
+  `CONVENTION_FORBIDDEN`):
+  - `GET /admin/headoffice/conventions/overruns?month=yyyy-MM&conventionId=&storeId=&search=&page=&size=` →
+    `{month, content, totalElements, totalPages, number, size}` (size 20 by default, at most 100); `month` the current
+    month when absent, 400 `CONVENTION_OVERRUN_MONTH_INVALID` when not `yyyy-MM`; `storeId` the rows this store took part
+    in (a counted ticket of it in the row's period; for the amount, a ticket or a return of it); `search` in the card
+    number and the holder's name (contained, case ignored, `%` `_` `[` taken as text);
+  - `GET /admin/headoffice/conventions/overruns/count?month=` → `{month, count}`: every row of the month, every
+    convention and store (the same rule, no filter).
+- **The row** (`ConventionOverrunDTO`), one per card, per limit, per period: the day for `USES_PER_DAY`, the month for
+  `USES_PER_MONTH` and `AMOUNT_PER_MONTH`:
+
+  ```json
+  {"conventionId":1,"conventionCode":"D2-SANTE","conventionName":"Convention santé (test D2, modifiée)",
+   "cardNumber":"D2-SANTE-00040","limit":"USES_PER_DAY","month":"2026-12","day":"2026-12-02","max":2,"actual":4,"over":2,
+   "stores":[{"storeId":7,"code":"STORE-D","name":"Store D","uses":2,"amount":19.040},
+             {"storeId":8,"code":"STORE-E","name":"Store E","uses":2,"amount":19.040}]}
+  ```
+
+  (the live row of test 1 below, as the API answered it)
+
+  `day` only for `USES_PER_DAY`; `holderName` when the card has one; `max` the limit it was judged with, `actual` the
+  network's figure, `over` the excess (uses, or TTC to the millime). `stores`: each store's part of the real figure in
+  the row's period (its uses, its amount), by store code; the excess is not shared out. **A return counts at the store
+  that made it**: a store that took back another store's sale has a negative amount (kept as it is). Order: convention
+  code, card number, limit (day, month uses, month amount), day.
+- **The rules** (N1's): only the stores whose reported `owner_promotions` is `HEAD_OFFICE`; tickets `COMPLETED` or
+  `REFUNDED`; a use while `convention_use` is 1; the calendar day and month of the payment (`completed_date`); a
+  `COMPLETED` return gives its amount back to the month (and day) of the original sale. **Today's limits** of the
+  convention (each row says the limit); a convention without limits never appears; exactly at the limit is not an
+  overrun.
+- **The amounts, in SQL**: each `convention_amount` (a float) cast to `decimal(38,18)`, summed exactly, rounded half up
+  to 9 decimals, then to the millime: `Quantities.roundExactSum`'s own steps. **SQL Server rounds** (it does not cut) when
+  it turns a float into a decimal, and it rounds the float's binary value (0.0000000019 gives 0.000000002 at 9 places;
+  0.0000000015, stored as 1.4999…e-9, gives 0.000000001); `ROUND` on a decimal is half away from zero, as Java's
+  `HALF_UP`. **Proved on SQL Server** (2026-12-02, the dev head office, SELECT only): 145,068 amounts read back bit for
+  bit; A2's example (384.925 for 4 with 3.28 back, 643.17408 all back) gives 69.287; 20,000 random months shaped as the
+  store sends them (1 to 6 tickets, 1 to 4 lines, whole and decimal quantities, millime and 5-decimal till amounts, 0 to 3
+  partial returns each) against `roundExactSum`: **0 differences**. A constructed edge (three amounts of 0.00049999983)
+  splits a cast to 9 places (0.002) from Java (0.001): the 18-place cast gives 0.001, hence 18 then 9.
+- **Paging in the query**: the candidate groups (a card's uses of a day, of a month, its amount of the month) in one
+  `UNION ALL`, joined to their convention and kept when over today's limit, sorted, `OFFSET` / `FETCH`; the total by
+  `count(*)` of the same. The page's stores: one more query for the page's cards (per store, card and day: uses and the
+  amount at 18 decimals), the day sums added in Java the same way (exact, 9, then the millime).
+- **Indexes**: `ix_ho_ticket_convention_date` (`completed_date`) INCLUDE (`convention_card_number`, `convention_code`,
+  `status`, `convention_use`, `convention_amount`, `store_id`) and `ix_ho_return_convention_date`
+  (`original_completed_date`) INCLUDE (card, code, `status`, `convention_amount`, `store_id`), both `WHERE
+  convention_card_number IS NOT NULL` (`db/3.6.0/update.sql`, guarded, and `ConventionScriptObjects`): U1's two start
+  with the card, so a month of every card would read them whole, every month kept. The month's uses are the sum of the
+  day groups, not a second grouping of the tickets by card: grouped by card, SQL Server chose a scan of U1's card-led
+  index (its order), every month kept.
+- **The plan** (SQL Server, the dev head office, the parameters as the driver sends them: `datetime2`, `bigint`,
+  `nvarchar`): the rows and the count, Index Seeks only: `ix_ho_ticket_convention_date` (the day groups, twice, and the
+  amounts), `ix_ho_return_convention_date`, `uk_convention_code` (one per group), `uk_convention_card_number` (the
+  holder); the page's stores: Index Seeks of U1's `ix_ho_ticket_convention_card` and `ix_ho_return_convention_card` (by
+  the page's cards). Page reads (27 convention tickets, 4 returns, 2 overruns): `ho_ticket` 6, `ho_return` 2,
+  `convention_card` 8, `convention` 156 (a seek per candidate group: SQL Server joins with a hash once the groups are
+  many); the stores' query 4 and 4. N1's question after the new indexes: still its own two (an Index Seek of
+  `ix_ho_ticket_convention_card` and of `ix_ho_return_convention_card`). One call over HTTP: 20 to 50 ms (the first
+  after a start 150 to 350 ms).
+- **The tickets behind a row**: a second call, with step 5's page (its planned shape in the roadmap, R1).
+- No configuration key, right or event code.
+- **Live** (2026-12-02, head office 888 with the script run twice, stores D 559 and E 561; D2-SANTE: 2 uses a day, 20 a
+  month, 300.000 a month; store E's switch off):
+
+  | Test | Result |
+  |---|---|
+  | 1. Card `00040` sold twice at store D (9.52 each), the head office stopped, twice at store E, started, both pushed | one row `USES_PER_DAY` 2026-12-02: max 2, actual 4, over 2; D 2 (19.040), E 2 (19.040) |
+  | 2. Card `00041`: 190.4 at store D, the head office stopped, 190.4 at store E | one row `AMOUNT_PER_MONTH` 2026-12: max 300.000, actual 380.800, over 80.800; D 1 (190.400), E 1 (190.400) |
+  | 3. Store E's `STORE-E261202006` returned in full (`RET-202612-000001`), pushed | the uses row: actual 3, over 1; E 1 use (9.520) |
+  | 4. `conventionId=1`; `=3` (D4-NEW); `storeId=7`, `=8`, `=5` (store B); `search=00040`, `sante-0004`; `size=1` pages 0 and 1; count | 2; 0; 2, 2, 0; 1, 2; one row each, total 2, 2 pages; `{"count":2}` (November: 0) |
+  | 5. Card `00020` (exactly 2 uses that day), `D4-NEW-00001` (3 sales of 202.3 at store E, no limit) | no row |
+
+  Found on the way: SQL Server leaves an expression's column unnamed and Hibernate refuses two empty names (500 on the
+  first try); H2 names them. Fixed (every column named) and guarded by a test.
+
 ### The script's objects on a new installation (with D3)
 
 `ConventionScriptObjects` (core, every start, a store and a head office): `ix_sales_header_convention_card` (the
 counts of a card), `ix_promotion_convention` and `fk_promotion_convention`, the three objects of `db/3.6.0/update.sql`
 no entity declares, made when missing with the script's own statements; U1 adds the head office's two
-(`ix_ho_ticket_convention_card`, `ix_ho_return_convention_card`, guarded by their table and the new column: nothing at a store, whose old empty `ho_` tables, if any, have no such column; the script adds them there, unused). A new installation runs no script, so before
+(`ix_ho_ticket_convention_card`, `ix_ho_return_convention_card`), R1 two more led by the date
+(`ix_ho_ticket_convention_date`, `ix_ho_return_convention_date`; all four guarded by their table and the new column: nothing at a store, whose old empty `ho_` tables, if any, have no such column; the script adds them there, unused). A new installation runs no script, so before
 this bean it never had them (store D). Guarded: nothing happens on a database that has them; each runs on its own; a
 failure is one WARN line and the start goes on. Checked live: store D got the three at its start, store B unchanged.
 - **Live check** (2026-12-01, SQL Server, the dev head office 888 with `convention.enabled=true` and store D: port 559,
@@ -1493,6 +1576,14 @@ failure is one WARN line and the start goes on. Checked live: store D got the th
   condition); `HeadOfficeHeartbeatAPITest` (the field in the answer, false for null, sent to an older store too; the
   answer's keys); `StoreServiceTest` (off by default, set on create and update, kept when absent).
   `InstallationBeansProofTest` "decided 155". N2's and step 4's tests unchanged.
+- Step 6, R1: `HoConventionOverrunServiceTest` (14, H2 with the real native SQL: each limit passed and exactly at it;
+  A2's half millime in the network (69.287 over 69.286, 0.001); a full return bringing the uses under; a partial return
+  bringing the amount under (300.000) or not (300.001); a return in the next month given back to the sale's; a return at
+  another store (its part negative); a LOCAL store and one that has not reported ignored; a convention without limits;
+  the order, paging and count; the filters (convention, store, card number, holder, `%` as text); the month default and
+  400; every result column named); `HoConventionReportAPITest` (403 without the right, nothing computed; the page and
+  the count; 400; only with the module on); `ConventionScriptObjectsTest` (the seven statements, the two new ones the
+  script's, filtered). `InstallationBeansProofTest` "decided 157". The decimal rule proved on SQL Server (above).
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
   Hibernate over H2 with core's entities, the event log in memory): the code and its uniqueness, the code fixed, the
   texts, the dates, the limits, recognition / prefix / digits and their lock with a card, suspend / reactivate, delete

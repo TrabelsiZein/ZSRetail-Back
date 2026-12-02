@@ -47,7 +47,13 @@ class ConventionScriptObjectsTest {
 		assertTrue(normalised(statements().get(3)).contains("where convention_card_number is not null"), "filtered");
 		assertTrue(normalised(statements().get(4)).startsWith("if object_id(n'ho_return', n'u') is not null"));
 		assertTrue(normalised(statements().get(4)).contains("name = n'ix_ho_return_convention_card'"));
-		assertEquals(5, statements().size());
+		// Step 6, R1: the two led by the date (the overruns read a month of every card), filtered as U1's
+		assertTrue(normalised(statements().get(5)).contains("name = n'ix_ho_ticket_convention_date'"));
+		assertTrue(normalised(statements().get(5)).contains("on ho_ticket (completed_date) include"));
+		assertTrue(normalised(statements().get(5)).contains("where convention_card_number is not null"), "filtered");
+		assertTrue(normalised(statements().get(6)).contains("name = n'ix_ho_return_convention_date'"));
+		assertTrue(normalised(statements().get(6)).contains("on ho_return (original_completed_date) include"));
+		assertEquals(7, statements().size());
 	}
 
 	@Test
@@ -64,7 +70,7 @@ class ConventionScriptObjectsTest {
 			return null;
 		}).when(jdbc).execute(anyString());
 		new ConventionScriptObjects(jdbc).ensure();
-		assertEquals(statements(), run, "the five, in the script's order");
+		assertEquals(statements(), run, "the seven, in the script's order");
 	}
 
 	@SuppressWarnings("unchecked")

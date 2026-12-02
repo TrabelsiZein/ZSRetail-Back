@@ -210,6 +210,19 @@ IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'conv
 		INCLUDE (status, convention_amount, store_id) WHERE convention_card_number IS NOT NULL');
 GO
 
+-- The overruns (part R1): a whole month of every card, by the date first (the two indexes above start with the card: a
+-- month would read them whole, every month kept). Filtered and included as above: the month's convention copies only,
+-- the overruns computed without reading the table. Written here and by ConventionScriptObjects on a new head office.
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'convention_card_number') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_convention_date' AND object_id = OBJECT_ID(N'ho_ticket'))
+	EXEC(N'CREATE INDEX ix_ho_ticket_convention_date ON ho_ticket (completed_date)
+		INCLUDE (convention_card_number, convention_code, status, convention_use, convention_amount, store_id) WHERE convention_card_number IS NOT NULL');
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'convention_card_number') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_return_convention_date' AND object_id = OBJECT_ID(N'ho_return'))
+	EXEC(N'CREATE INDEX ix_ho_return_convention_date ON ho_return (original_completed_date)
+		INCLUDE (convention_card_number, convention_code, status, convention_amount, store_id) WHERE convention_card_number IS NOT NULL');
+GO
+
 -- Conventions, step 6, part S1 (docs/modules/conventions.md, "The 'online only' switch"): per store, set at the head
 -- office next to the loyalty switches, sent with each heartbeat answer. Head office table only (guarded: a store
 -- database has no ho_store since 2.3). Nullable, no default, no backfill: null is read as off (as today). In
