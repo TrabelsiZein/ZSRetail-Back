@@ -597,4 +597,210 @@ class SalesCopyMapperTest {
 		assertEquals(WHOLE_TICKET_JSON_220, sorted);
 		assertEquals(WHOLE_TICKET_HASH_220, SalesPushService.hash(copy));
 	}
+
+	// --- 3.6.0, conventions step 6, U1: a return without a convention as before ---
+
+	/** A return of a ticket without a card, its lines linked to their sales lines (as the store reads them). */
+	private ReturnCopyDTO returnWithoutConvention() {
+		SalesHeader original = new SalesHeader();
+		original.setId(IDS[0]);
+		original.setSalesNumber("SHOWROOM-S-20261001-0003");
+		original.setCompletedDate(SOLD.minusDays(2));
+		ReturnHeader header = new ReturnHeader();
+		header.setId(IDS[1]);
+		header.setReturnNumber("RET-0006");
+		header.setReturnDate(SOLD);
+		header.setStatus(TransactionStatus.COMPLETED);
+		header.setReturnType(ReturnType.SIMPLE_RETURN);
+		header.setOriginalSalesHeader(original);
+		header.setTotalReturnAmount(20.0);
+		header.setDiscountPercentage(0.0);
+		header.setCreatedByUser(user(IDS[2], "cashier2", "Karim"));
+		header.setCashierSession(session(IDS[3], "SES-2026-0113"));
+		SalesLine sold = line(IDS[5], item(IDS[8], "ITM-100", "Soap"), 2, null, null);
+		ReturnLine back = new ReturnLine();
+		back.setId(IDS[6]);
+		back.setOriginalSalesLine(sold);
+		back.setItem(sold.getItem());
+		back.setQuantity(new BigDecimal("1.000"));
+		back.setUnitPrice(16.81);
+		back.setUnitPriceIncludingVat(20.0);
+		back.setLineTotal(16.81);
+		back.setLineTotalIncludingVat(20.0);
+		return SalesCopyMapper.returnCopy(header, Arrays.asList(back));
+	}
+
+	/** Its JSON as 3.5.0 sends it (sorted properties, as the copy hash reads it), taken before U1 changed the copies. */
+	private static final String RETURN_JSON_350 = "{\"cashierLogin\":\"cashier2\",\"cashierName\":\"Karim\",\"discountPercentage\":0.0,\"lines\":[{\"itemCode\":\"ITM-100\",\"itemName\":\"Soap\",\"lineNo\":1,\"lineTotal\":16.81,\"lineTotalIncludingVat\":20.0,\"notes\":null,\"quantity\":1,\"unitPrice\":16.81,\"unitPriceIncludingVat\":20.0}],\"notes\":null,\"originalSalesNumber\":\"SHOWROOM-S-20261001-0003\",\"returnDate\":\"2026-10-03T10:15:30\",\"returnNumber\":\"RET-0006\",\"returnType\":\"SIMPLE_RETURN\",\"sessionNumber\":\"SES-2026-0113\",\"status\":\"COMPLETED\",\"totalReturnAmount\":20.0,\"voucherAmount\":null,\"voucherExpiryDate\":null,\"voucherNumber\":null}";
+
+	private static final String RETURN_HASH_350 = "62cdfd87f731273a138b4597458330fc377227dbc3fba2899848e19a743d0246";
+
+	private String sorted(Object copy) throws Exception {
+		return mapper.copy().configure(com.fasterxml.jackson.databind.MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, true)
+				.writeValueAsString(copy);
+	}
+
+	@Test
+	@DisplayName("U1: a return without a convention gives the JSON and the copy hash of before (3.5.0), also through the"
+			+ " U1 signature without card names; a ticket without one keeps 2.2.0's (wholeQuantitiesAsIn220)")
+	void withoutConventionAsBefore() throws Exception {
+		ReturnCopyDTO copy = returnWithoutConvention();
+		assertEquals(RETURN_JSON_350, sorted(copy));
+		assertEquals(RETURN_HASH_350, SalesPushService.hash(copy));
+		TicketCopyDTO ticket = wholeTicketFromDecimalColumns();
+		assertEquals(WHOLE_TICKET_HASH_220, SalesPushService.hash(ticket));
+		assertFalse(sorted(ticket).contains("convention"), "no convention key without a card");
+	}
+
+	/** The card's names as the document source reads them. */
+	private static final SalesCopyMapper.CardNames CARD = new SalesCopyMapper.CardNames("ZEN-SANTE", "ZEN-SANTE-00011");
+
+	/** A ticket with a card: two lines priced by the reserved promotion, one public, the fiscal stamp. */
+	private SalesHeader cardTicket(List<SalesLine> lines) {
+		SalesHeader header = fullTicket();
+		header.setConventionId(IDS[13]);
+		header.setConventionCardId(IDS[14]);
+		header.setConventionUse(Boolean.TRUE);
+		Item soap = item(IDS[9], "ITM-100", "Soap");
+		Item shampoo = item(IDS[8], "ITM-200", "Shampoo 250 ml");
+		SalesLine first = line(IDS[6], soap, 2, "PROMOTION", promotion(IDS[10], "SANTE-20", "Santé -20%"));
+		first.setConventionId(IDS[13]);
+		first.setConventionAmount(32.0);
+		SalesLine second = line(IDS[7], shampoo, 1, "PROMOTION", promotion(IDS[10], "SANTE-20", "Santé -20%"));
+		second.setConventionId(IDS[13]);
+		second.setConventionAmount(16.0005);
+		SalesLine publicLine = line(IDS[11], item(IDS[12], "ITM-300", "Brush"), 1, null, null);
+		lines.addAll(Arrays.asList(first, second, publicLine));
+		return header;
+	}
+
+	@Test
+	@DisplayName("U1: a ticket with a card carries its convention code and card number (never an id), its use, the sum of"
+			+ " its lines' amounts rounded to the millime; each counted line its amount, a public line none")
+	void ticketWithCard() throws Exception {
+		List<SalesLine> lines = new ArrayList<>();
+		SalesHeader header = cardTicket(lines);
+
+		TicketCopyDTO copy = SalesCopyMapper.ticket(header, lines, null, CARD);
+
+		assertEquals("ZEN-SANTE", copy.getConventionCode());
+		assertEquals("ZEN-SANTE-00011", copy.getConventionCardNumber());
+		assertEquals(Boolean.TRUE, copy.getConventionUse());
+		assertEquals(48.001, copy.getConventionAmount(), 0.0, "32 + 16.0005, rounded to the millime");
+		assertEquals(32.0, copy.getLines().get(0).getConventionAmount());
+		assertEquals(16.0005, copy.getLines().get(1).getConventionAmount());
+		assertNull(copy.getLines().get(2).getConventionAmount(), "a public line does not count");
+		assertNoDatabaseId(copy, mapper);
+		String json = mapper.writeValueAsString(copy);
+		assertFalse(json.substring(json.indexOf("\"lines\"")).contains("\"conventionAmount\":null"), json);
+		assertEquals(copy, mapper.readValue(json, TicketCopyDTO.class), "read back equal");
+
+		header.setConventionUse(Boolean.FALSE); // a full return gave the use back: the ticket sent again says so
+		assertEquals(Boolean.FALSE, SalesCopyMapper.ticket(header, lines, null, CARD).getConventionUse());
+	}
+
+	@Test
+	@DisplayName("U1: a card without a benefit (no counted line): the card's names, no use and no amount in the JSON")
+	void cardWithoutBenefit() throws Exception {
+		SalesHeader header = fullTicket();
+		header.setConventionId(IDS[13]);
+		header.setConventionCardId(IDS[14]);
+		List<SalesLine> lines = Arrays.asList(line(IDS[6], item(IDS[9], "ITM-100", "Soap"), 1, null, null));
+
+		TicketCopyDTO copy = SalesCopyMapper.ticket(header, lines, null, CARD);
+
+		assertEquals("ZEN-SANTE-00011", copy.getConventionCardNumber());
+		assertNull(copy.getConventionUse());
+		assertNull(copy.getConventionAmount());
+		String json = mapper.writeValueAsString(copy);
+		assertFalse(json.contains("conventionUse") || json.contains("conventionAmount"), json);
+	}
+
+	/** A return of the card ticket: {@code soap} of its 2 soaps, its shampoo, its public brush. */
+	private ReturnCopyDTO cardReturn(String soap, boolean withCard) {
+		List<SalesLine> sold = new ArrayList<>();
+		SalesHeader original = cardTicket(sold);
+		ReturnHeader header = new ReturnHeader();
+		header.setId(IDS[15]);
+		header.setReturnNumber("RET-0007");
+		header.setReturnDate(SOLD.plusMonths(1));
+		header.setStatus(TransactionStatus.COMPLETED);
+		header.setReturnType(ReturnType.SIMPLE_RETURN);
+		header.setOriginalSalesHeader(original);
+		List<ReturnLine> lines = new ArrayList<>();
+		long id = 987100;
+		for (SalesLine line : sold) {
+			ReturnLine back = new ReturnLine();
+			back.setId(id++);
+			back.setOriginalSalesLine(line);
+			back.setItem(line.getItem());
+			back.setQuantity("ITM-100".equals(line.getItem().getItemCode()) ? new BigDecimal(soap) : line.getQuantity());
+			lines.add(back);
+		}
+		return SalesCopyMapper.returnCopy(header, lines, withCard ? CARD : null);
+	}
+
+	@Test
+	@DisplayName("U1: a return of a card ticket: the card's names, the original ticket's completed date, each line the"
+			+ " share of its original line's amount (unrounded), the header their sum; a public line gives nothing back")
+	void returnWithCard() throws Exception {
+		ReturnCopyDTO whole = cardReturn("2", true);
+		assertEquals("ZEN-SANTE", whole.getConventionCode());
+		assertEquals("ZEN-SANTE-00011", whole.getConventionCardNumber());
+		assertEquals(SOLD.plusMinutes(2), whole.getOriginalCompletedDate(), "the month the amount goes back to");
+		assertEquals(32.0, whole.getLines().get(0).getConventionAmount(), 0.0, "the whole amount: no division");
+		assertEquals(16.0005, whole.getLines().get(1).getConventionAmount(), 0.0);
+		assertNull(whole.getLines().get(2).getConventionAmount());
+		assertEquals(48.0005, whole.getConventionAmount(), 1e-9, "unrounded");
+
+		ReturnCopyDTO partial = cardReturn("1", true);
+		assertEquals(16.0, partial.getLines().get(0).getConventionAmount(), 0.0, "32 x 1 / 2");
+		ReturnCopyDTO third = cardReturn("0.3", true);
+		assertEquals(32.0 * 0.3 / 2.0, third.getLines().get(0).getConventionAmount(), 0.0, "unrounded share");
+		assertNoDatabaseId(partial, mapper);
+		String json = mapper.writeValueAsString(partial);
+		assertTrue(json.contains("\"originalCompletedDate\":\"2026-10-03T10:17:30\""), json);
+		assertEquals(partial, mapper.readValue(json, ReturnCopyDTO.class));
+
+		ReturnCopyDTO noCard = cardReturn("2", false);
+		assertFalse(sorted(noCard).contains("convention") || sorted(noCard).contains("originalCompletedDate"),
+				"without the card's names nothing is added");
+	}
+
+	@Test
+	@DisplayName("U1: a return of a card ticket with no counted line returned: the card's names, no amount")
+	void returnOfPublicLinesOnly() {
+		List<SalesLine> sold = new ArrayList<>();
+		SalesHeader original = cardTicket(sold);
+		ReturnHeader header = new ReturnHeader();
+		header.setReturnNumber("RET-0008");
+		header.setOriginalSalesHeader(original);
+		ReturnLine brush = new ReturnLine();
+		brush.setOriginalSalesLine(sold.get(2));
+		brush.setItem(sold.get(2).getItem());
+		brush.setQuantity(BigDecimal.ONE);
+
+		ReturnCopyDTO copy = SalesCopyMapper.returnCopy(header, Arrays.asList(brush), CARD);
+
+		assertEquals("ZEN-SANTE-00011", copy.getConventionCardNumber());
+		assertNull(copy.getConventionAmount());
+		assertNull(copy.getLines().get(0).getConventionAmount());
+	}
+
+	@Test
+	@DisplayName("U1, an older head office: the copies with their new fields are read by a strict mapper all the same"
+			+ " (@JsonIgnoreProperties(ignoreUnknown = true), on these classes since 2.2)")
+	void olderHeadOffice() throws Exception {
+		List<SalesLine> lines = new ArrayList<>();
+		String json = mapper.writeValueAsString(SalesCopyMapper.ticket(cardTicket(lines), lines, null, CARD))
+				.replace("\"conventionCode\"", "\"aFieldOfALaterVersion\"");
+		ObjectMapper strict = new ObjectMapper().findAndRegisterModules()
+				.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+		TicketCopyDTO read = strict.readValue(json, TicketCopyDTO.class);
+		assertEquals("SHOWROOM-S-20261003-0007", read.getSalesNumber());
+		assertNull(read.getConventionCode(), "an unknown field is ignored, not refused");
+		String returnJson = mapper.writeValueAsString(cardReturn("1", true)).replace("\"originalCompletedDate\"",
+				"\"anotherLaterField\"");
+		assertEquals("RET-0007", strict.readValue(returnJson, ReturnCopyDTO.class).getReturnNumber());
+	}
 }

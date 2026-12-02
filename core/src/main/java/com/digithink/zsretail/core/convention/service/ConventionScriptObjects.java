@@ -12,14 +12,17 @@ import org.springframework.stereotype.Component;
 import lombok.extern.log4j.Log4j2;
 
 /**
- * 3.6.0, conventions step 6 (found in D2): the three objects of db/3.6.0/update.sql that no entity declares, made here
+ * 3.6.0, conventions step 6 (found in D2; U1 adds two): the objects of db/3.6.0/update.sql that no entity declares, made here
  * at the start when missing, with the script's own statements. A new installation (an empty database) runs no script:
  * its tables come from Hibernate, which cannot declare a filtered index nor a foreign key on a plain id column, so
  * without this bean it never gets them (store D, 2026-12-01). As UserBadgeCodeIndex and StoreOrderDraftIndex do.
  * <ul>
  * <li>{@code ix_sales_header_convention_card}: the counts of a card (ConventionUsage, limits L1-L3), filtered on the
  * tickets with a card;</li>
- * <li>{@code ix_promotion_convention} and {@code fk_promotion_convention}: the promotions reserved to a convention.</li>
+ * <li>{@code ix_promotion_convention} and {@code fk_promotion_convention}: the promotions reserved to a convention;</li>
+ * <li>step 6, U1, a head office only (guarded by the table): {@code ix_ho_ticket_convention_card} and
+ * {@code ix_ho_return_convention_card}, a card's counts across the network (part N1), filtered on the copies with a
+ * card.</li>
  * </ul>
  * Each statement is guarded (nothing happens on a database that has the object: every database upgraded by the script),
  * runs on its own, and a failure is one WARN line: the start goes on, the application works without the object (the
@@ -47,11 +50,31 @@ public class ConventionScriptObjects {
 			+ " alter table promotion add constraint fk_promotion_convention foreign key (convention_id)"
 			+ " references convention";
 
+	/** Step 6, U1: a card's counts across the network, on the head office's ticket copies (guarded by the table and the U1 column). */
+	static final String HO_TICKET_CARD_INDEX = "IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL"
+			+ " AND COL_LENGTH(N'ho_ticket', N'convention_card_number') IS NOT NULL"
+			+ " AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_convention_card'"
+			+ " AND object_id = OBJECT_ID(N'ho_ticket'))"
+			+ " EXEC(N'CREATE INDEX ix_ho_ticket_convention_card ON ho_ticket (convention_card_number, convention_code,"
+			+ " completed_date) INCLUDE (status, convention_use, convention_amount, store_id)"
+			+ " WHERE convention_card_number IS NOT NULL')";
+
+	/** Step 6, U1: the amounts the returns give back, on the head office's return copies. */
+	static final String HO_RETURN_CARD_INDEX = "IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL"
+			+ " AND COL_LENGTH(N'ho_return', N'convention_card_number') IS NOT NULL"
+			+ " AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_return_convention_card'"
+			+ " AND object_id = OBJECT_ID(N'ho_return'))"
+			+ " EXEC(N'CREATE INDEX ix_ho_return_convention_card ON ho_return (convention_card_number, convention_code,"
+			+ " original_completed_date) INCLUDE (status, convention_amount, store_id)"
+			+ " WHERE convention_card_number IS NOT NULL')";
+
 	/** The statements in the script's order, each with the name of what it makes. */
 	static final List<String[]> STATEMENTS = Collections.unmodifiableList(Arrays.asList(
 			new String[] { "ix_sales_header_convention_card", SALES_HEADER_CARD_INDEX },
 			new String[] { "ix_promotion_convention", PROMOTION_CONVENTION_INDEX },
-			new String[] { "fk_promotion_convention", PROMOTION_CONVENTION_KEY }));
+			new String[] { "fk_promotion_convention", PROMOTION_CONVENTION_KEY },
+			new String[] { "ix_ho_ticket_convention_card", HO_TICKET_CARD_INDEX },
+			new String[] { "ix_ho_return_convention_card", HO_RETURN_CARD_INDEX }));
 
 	private final JdbcTemplate jdbc;
 

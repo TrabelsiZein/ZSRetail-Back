@@ -1,11 +1,13 @@
 package com.digithink.zsretail.store.holink.service;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import com.digithink.zsretail.core.link.dto.PaymentCopyDTO;
 import com.digithink.zsretail.core.link.dto.ReturnCopyDTO;
@@ -29,6 +31,7 @@ import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model._BaseEntity;
+import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.model.SessionCashCount;
 import com.digithink.zsretail.store.service.ScannedTicketsSummary;
 
@@ -45,7 +48,33 @@ public final class SalesCopyMapper {
 	private SalesCopyMapper() {
 	}
 
+	/**
+	 * 3.6.0, conventions step 6, U1: the codes of a ticket's convention card (sales_header.convention_id and
+	 * convention_card_id, read by the caller): the copies carry them, never the ids.
+	 */
+	public static final class CardNames {
+
+		public final String conventionCode;
+		public final String cardNumber;
+
+		public CardNames(String conventionCode, String cardNumber) {
+			this.conventionCode = conventionCode;
+			this.cardNumber = cardNumber;
+		}
+	}
+
+	/** A ticket without its card's names (a ticket without a card). */
 	public static TicketCopyDTO ticket(SalesHeader header, List<SalesLine> lines, List<Payment> payments) {
+		return ticket(header, lines, payments, null);
+	}
+
+	/**
+	 * U1: with the names of the ticket's convention card (null: the ticket has none). A ticket with a card carries them,
+	 * its use and the sum of its lines' amounts; each counted line its amount. Without a card nothing is added: the
+	 * same JSON as before.
+	 */
+	public static TicketCopyDTO ticket(SalesHeader header, List<SalesLine> lines, List<Payment> payments,
+			CardNames card) {
 		TicketCopyDTO copy = new TicketCopyDTO();
 		copy.setSalesNumber(header.getSalesNumber());
 		copy.setSalesDate(header.getSalesDate());
@@ -108,7 +137,14 @@ public final class SalesCopyMapper {
 			lineCopy.setPromotionCode(line.getPromotion() == null ? null : line.getPromotion().getCode());
 			lineCopy.setLineTotal(line.getLineTotal());
 			lineCopy.setLineTotalIncludingVat(line.getLineTotalIncludingVat());
+			lineCopy.setConventionAmount(line.getConventionAmount());
 			copy.getLines().add(lineCopy);
+		}
+		if (card != null) {
+			copy.setConventionCode(card.conventionCode);
+			copy.setConventionCardNumber(card.cardNumber);
+			copy.setConventionUse(header.getConventionUse());
+			copy.setConventionAmount(sum(copy.getLines().stream().map(TicketLineCopyDTO::getConventionAmount), true));
 		}
 		for (Payment payment : inStoreOrder(payments)) {
 			PaymentCopyDTO paymentCopy = new PaymentCopyDTO();
@@ -126,7 +162,18 @@ public final class SalesCopyMapper {
 		return copy;
 	}
 
+	/** A return without its original ticket's card names (a ticket without a card). */
 	public static ReturnCopyDTO returnCopy(ReturnHeader header, List<ReturnLine> lines) {
+		return returnCopy(header, lines, null);
+	}
+
+	/**
+	 * U1: with the names of the original ticket's convention card (null: it has none). Such a return carries them, the
+	 * original ticket's completed date and the amount it gives back: each line the share of its original line's
+	 * amount (that amount times the quantity returned over the quantity sold, unrounded, as ConventionUsage counts it),
+	 * the header their sum. Without a card nothing is added: the same JSON as before.
+	 */
+	public static ReturnCopyDTO returnCopy(ReturnHeader header, List<ReturnLine> lines, CardNames card) {
 		ReturnCopyDTO copy = new ReturnCopyDTO();
 		copy.setReturnNumber(header.getReturnNumber());
 		copy.setReturnDate(header.getReturnDate());
@@ -165,9 +212,52 @@ public final class SalesCopyMapper {
 			lineCopy.setLineTotal(line.getLineTotal());
 			lineCopy.setLineTotalIncludingVat(line.getLineTotalIncludingVat());
 			lineCopy.setNotes(line.getNotes());
+			if (card != null) {
+				lineCopy.setConventionAmount(givenBack(line));
+			}
 			copy.getLines().add(lineCopy);
 		}
+		if (card != null) {
+			SalesHeader original = header.getOriginalSalesHeader();
+			copy.setConventionCode(card.conventionCode);
+			copy.setConventionCardNumber(card.cardNumber);
+			copy.setOriginalCompletedDate(original == null ? null : original.getCompletedDate());
+			copy.setConventionAmount(sum(copy.getLines().stream().map(ReturnLineCopyDTO::getConventionAmount), false));
+		}
 		return copy;
+	}
+
+	/**
+	 * The part of its original line's convention amount a return line gives back; null when that line did not count.
+	 * A whole return gives the whole amount (no division).
+	 */
+	static Double givenBack(ReturnLine line) {
+		SalesLine sold = line.getOriginalSalesLine();
+		if (sold == null || sold.getConventionAmount() == null) {
+			return null;
+		}
+		BigDecimal soldQuantity = sold.getQuantity();
+		BigDecimal returned = line.getQuantity();
+		if (soldQuantity == null || soldQuantity.signum() <= 0 || returned == null || returned.compareTo(soldQuantity) >= 0) {
+			return sold.getConventionAmount();
+		}
+		return sold.getConventionAmount() * returned.doubleValue() / soldQuantity.doubleValue();
+	}
+
+	/** The sum of the amounts set; null when none is. Rounded to the millime when asked. */
+	private static Double sum(Stream<Double> amounts, boolean rounded) {
+		double total = 0.0;
+		boolean any = false;
+		for (Double amount : (Iterable<Double>) amounts::iterator) {
+			if (amount != null) {
+				total += amount;
+				any = true;
+			}
+		}
+		if (!any) {
+			return null;
+		}
+		return rounded ? Quantities.roundAmount(total) : total;
 	}
 
 	/** A session without scanned tickets (its scanned-tickets entries: only the methods declared at its closing). */

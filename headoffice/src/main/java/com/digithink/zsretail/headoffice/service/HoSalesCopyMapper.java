@@ -59,6 +59,10 @@ final class HoSalesCopyMapper {
 		target.setInvoiceNumber(copy.getInvoiceNumber());
 		target.setTableNumber(copy.getTableNumber());
 		target.setNotes(copy.getNotes());
+		target.setConventionCode(copy.getConventionCode()); // U1: null from an older store
+		target.setConventionCardNumber(copy.getConventionCardNumber());
+		target.setConventionUse(copy.getConventionUse());
+		target.setConventionAmount(copy.getConventionAmount());
 
 		target.getLines().clear();
 		int lineNo = 0;
@@ -79,6 +83,7 @@ final class HoSalesCopyMapper {
 			row.setPromotionCode(line.getPromotionCode());
 			row.setLineTotal(line.getLineTotal());
 			row.setLineTotalIncludingVat(line.getLineTotalIncludingVat());
+			row.setConventionAmount(line.getConventionAmount());
 			target.getLines().add(row);
 		}
 		target.getPayments().clear();
@@ -112,6 +117,10 @@ final class HoSalesCopyMapper {
 		target.setVoucherAmount(copy.getVoucherAmount());
 		target.setVoucherExpiryDate(copy.getVoucherExpiryDate());
 		target.setNotes(copy.getNotes());
+		target.setConventionCode(copy.getConventionCode()); // U1: null from an older store
+		target.setConventionCardNumber(copy.getConventionCardNumber());
+		target.setOriginalCompletedDate(copy.getOriginalCompletedDate());
+		target.setConventionAmount(copy.getConventionAmount());
 
 		target.getLines().clear();
 		int lineNo = 0;
@@ -126,6 +135,7 @@ final class HoSalesCopyMapper {
 			row.setUnitPriceIncludingVat(line.getUnitPriceIncludingVat());
 			row.setLineTotal(line.getLineTotal());
 			row.setLineTotalIncludingVat(line.getLineTotalIncludingVat());
+			row.setConventionAmount(line.getConventionAmount());
 			row.setNotes(line.getNotes());
 			target.getLines().add(row);
 		}

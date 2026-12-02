@@ -3,6 +3,7 @@ package com.digithink.zsretail.store.holink.repository;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,9 @@ import org.springframework.stereotype.Repository;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.convention.model.ConventionCard;
+import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
+import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
 import com.digithink.zsretail.core.repository.CashierSessionRepository;
 import com.digithink.zsretail.core.repository.PaymentRepository;
@@ -64,11 +68,15 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 	private final ScannedTicketPaymentRepository scannedTickets;
 	/** 3.2.0, POS machines step 5: the session copy's cash movements in and out. */
 	private final CashMovementRepository cashMovements;
+	/** 3.6.0, conventions step 6, U1: the names of a ticket's convention card. */
+	private final ConventionCardRepository cards;
 
 	public JpaSalesDocumentSource(SalesHeaderRepository salesHeaders, SalesLineRepository salesLines,
 			PaymentRepository payments, ReturnHeaderRepository returnHeaders, ReturnLineRepository returnLines,
 			CashierSessionRepository sessions, SessionCashCountRepository cashCounts,
-			ScannedTicketPaymentRepository scannedTickets, CashMovementRepository cashMovements) {
+			ScannedTicketPaymentRepository scannedTickets, CashMovementRepository cashMovements,
+			ConventionCardRepository cards) {
+		this.cards = cards;
 		this.cashMovements = cashMovements;
 		this.salesHeaders = salesHeaders;
 		this.salesLines = salesLines;
@@ -108,17 +116,36 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 		return refs;
 	}
 
+	/**
+	 * 3.6.0, conventions step 6, U1: the code and number of a ticket's convention card, read by the card's id (one query
+	 * on the primary key, the convention fetched with it); null, and no query, for a ticket without a card. A card is
+	 * never deleted (nor its convention while it has cards): not found would be a damaged database, sent without names
+	 * rather than holding the ticket back.
+	 */
+	SalesCopyMapper.CardNames cardNames(SalesHeader ticket) {
+		if (ticket == null || ticket.getConventionCardId() == null) {
+			return null;
+		}
+		List<ConventionCard> found = cards.findWithConventionByIdIn(Collections.singleton(ticket.getConventionCardId()));
+		if (found.isEmpty()) {
+			return new SalesCopyMapper.CardNames(null, null);
+		}
+		ConventionCard card = found.get(0);
+		return new SalesCopyMapper.CardNames(card.getConvention().getCode(), card.getCardNumber());
+	}
+
 	@Override
 	public Object loadCopy(SalesCopyType type, Long localId) {
 		switch (type) {
 			case TICKET:
 				return salesHeaders.findById(localId)
 						.map(header -> SalesCopyMapper.ticket(header, salesLines.findBySalesHeader(header),
-								payments.findBySalesHeader(header)))
+								payments.findBySalesHeader(header), cardNames(header)))
 						.orElse(null);
 			case RETURN:
 				return returnHeaders.findById(localId)
-						.map(header -> SalesCopyMapper.returnCopy(header, returnLines.findByReturnHeader(header)))
+						.map(header -> SalesCopyMapper.returnCopy(header, returnLines.findByReturnHeader(header),
+								cardNames(header.getOriginalSalesHeader())))
 						.orElse(null);
 			default:
 				return sessions.findById(localId)

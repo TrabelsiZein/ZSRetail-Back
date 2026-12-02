@@ -609,3 +609,17 @@ needs them (Zein's go: databases and starts).
   (one read of the stored version per heartbeat). Live (head office 888, store D): two reserved promotions arrived,
   linked by code, the new convention applied before its promotion in one cycle; POS prices: a valid card 20 % and
   15 %, no card nothing, a blocked card refused; store B nothing.
+- **U1** (2026-12-02): as in the table (decision 8). What it does: `docs/modules/conventions.md`, "The copies up (part
+  U1)". Where it differs from the plan: the ticket line carries `conventionAmount` only, no `conventionCode` (a counted
+  line's convention is always the ticket's card's); `conventionMemberNumber` waits for C7. The indexes N1 will read:
+  `ix_ho_ticket_convention_card` (`convention_card_number`, `convention_code`, `completed_date`) INCLUDE (`status`,
+  `convention_use`, `convention_amount`, `store_id`) and `ix_ho_return_convention_card` (`convention_card_number`,
+  `convention_code`, `original_completed_date`) INCLUDE (`status`, `convention_amount`, `store_id`), both filtered on the
+  copies with a card, in the script and in `ConventionScriptObjects`. Compatibility: an older store's copies accepted
+  with the columns null; a 3.6.0 store to an older head office: the fields ignored (every copy DTO ignores unknown
+  fields since task 2.2), the copy accepted; a ticket sent before U1 and sent again gets the new values on its row (the
+  receiver replaces the content), but it is sent again only when it changes (no backfill). Live (head office 888, store
+  D, store B): the three sales and two returns arrived with their card, use, sums and line amounts; a ticket sent with
+  use 1 then returned in full was sent again and its row became use 0; the sale without a card has every new column
+  null; store B's local card arrived (kept, never counted: `owner_promotions` `LOCAL`); the N1-shaped counts seek both
+  indexes (2 logical reads).

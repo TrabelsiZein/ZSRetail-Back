@@ -3,6 +3,7 @@ package com.digithink.zsretail.core.link.dto;
 import java.math.BigDecimal;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -34,4 +35,11 @@ public class ReturnLineCopyDTO {
 	private Double lineTotalIncludingVat;
 
 	private String notes;
+
+	/**
+	 * 3.6.0, conventions step 6, U1: the share of the original line's conventionAmount this line gives back (that amount
+	 * times the quantity returned over the quantity sold), unrounded; null when the original line did not count.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionAmount;
 }

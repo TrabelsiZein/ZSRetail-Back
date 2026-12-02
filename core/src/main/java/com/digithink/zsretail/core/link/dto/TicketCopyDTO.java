@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -78,6 +79,29 @@ public class TicketCopyDTO {
 	private Integer tableNumber;
 
 	private String notes;
+
+	// 3.6.0, conventions step 6, U1 (docs/modules/conventions.md, "The copies up"): the ticket's convention card, by
+	// code and number (never an id), and what the ticket counts toward the card's limits. Only in the JSON when set: a
+	// ticket without a card travels exactly as before (same JSON, same copy hash); an older head office ignores them.
+
+	/** The code of the card's convention. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String conventionCode;
+
+	/** The card's number. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String conventionCardNumber;
+
+	/**
+	 * The card's use (sales_header.convention_use): true, this ticket is a use; false, a benefit that is not a use
+	 * (another part of its split table holds it, or a full return gave it back); null, no benefit.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Boolean conventionUse;
+
+	/** The sum of the lines' conventionAmount, rounded to the millime (the head office counts without the lines). */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionAmount;
 
 	/** In the store's line order. */
 	private List<TicketLineCopyDTO> lines = new ArrayList<>();

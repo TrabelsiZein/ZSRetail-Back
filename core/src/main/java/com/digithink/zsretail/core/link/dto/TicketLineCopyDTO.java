@@ -3,6 +3,7 @@ package com.digithink.zsretail.core.link.dto;
 import java.math.BigDecimal;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -46,4 +47,11 @@ public class TicketLineCopyDTO {
 	private Double lineTotal;
 
 	private Double lineTotalIncludingVat;
+
+	/**
+	 * 3.6.0, conventions step 6, U1: what the line counts toward its card's amount per month, TTC after the ticket
+	 * discount (sales_line.convention_amount). Not null = the line counts. Only in the JSON when set.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionAmount;
 }

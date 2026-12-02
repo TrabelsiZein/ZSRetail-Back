@@ -19,7 +19,8 @@ step 1's parts).
   UPDATE or DELETE of `sales_header` from a session with `QUOTED_IDENTIFIER` OFF (error 1934), and sqlcmd starts with it
   OFF. The application (JDBC) and SSMS have it ON: nothing changes for them. A fix run by hand at a customer with
   sqlcmd (an UPDATE of `sales_header`) passes `-I`, or begins with `SET QUOTED_IDENTIFIER ON;`. The 3.6.0 script sets
-  it itself. As `ho_store` (2.1.0) and `user_account` (3.1.0) already are.
+  it itself. As `ho_store` (2.1.0) and `user_account` (3.1.0) already are. **At a head office, the same for `ho_ticket`
+  and `ho_return`** (step 6, U1: `ix_ho_ticket_convention_card`, `ix_ho_return_convention_card`, filtered).
 - **A store whose cashiers pick the ticket's customer (EMTOP) adds `pos.customer-selection.enabled=true` to its outside
   file.** From 3.6.0 the till's "Clients" button is off by default: without the line, every sale is the default
   customer's and a sale with another customer is refused.
@@ -294,6 +295,14 @@ step 1's parts).
   by code to the head office's convention it holds, `WAITING` while it is missing (never saved as public); a store with
   the module off holds it and gives it to nobody. Live: store D priced a valid card at the reserved 20 %, no card and
   a blocked card at the public price.
+- Conventions, step 6, part U1: the ticket and return copies sent to the head office carry the convention card by code
+  and number (never an id) and what they count: ticket `conventionCode`, `conventionCardNumber`, `conventionUse`,
+  `conventionAmount` (the lines' sum), line `conventionAmount`; return `conventionCode`, `conventionCardNumber`,
+  `originalCompletedDate`, `conventionAmount`, line `conventionAmount` (the original line's share, unrounded). Only in
+  the JSON when set: a document without a card is the same JSON and copy hash as before. The head office keeps them on
+  its copies (new columns); an older store's copies are accepted with them empty; an older head office ignores them.
+  The use a full return gives back travels with the ticket sent again. Live: store D's card sales and returns arrived
+  with their sums and line amounts, a ticket returned after its push was sent again with its use given back.
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:
@@ -402,6 +411,16 @@ step 1's parts).
 - ERP communications log: `erp_communication.http_method` (`varchar(16)`) and `http_status` (`int`), nullable, in
   Hibernate's form; `url` widened from `varchar(512)` to `varchar(2048)` (Hibernate never widens it). Each guarded; run
   again on a database already at 3.6.0.
+- Conventions, step 6, part U1 (a head office): `ho_ticket.convention_code` (`nvarchar(30)`), `convention_card_number`
+  (`nvarchar(40)`), `convention_use` (`bit`), `convention_amount` (`float`); `ho_ticket_line.convention_amount`;
+  `ho_return.convention_code`, `convention_card_number`, `original_completed_date` (`datetime2`), `convention_amount`;
+  `ho_return_line.convention_amount`. Nullable, no default, no backfill, in Hibernate's form (`HoConventionColumnsTest`),
+  each guarded by its table and column (an older store database's empty `ho_` tables get them too, unused). The
+  filtered indexes of a card's counts (part N1), the script's own and `ConventionScriptObjects`' on a new head office:
+  `ix_ho_ticket_convention_card` (`convention_card_number`, `convention_code`, `completed_date`) INCLUDE (`status`,
+  `convention_use`, `convention_amount`, `store_id`) and `ix_ho_return_convention_card` (`convention_card_number`,
+  `convention_code`, `original_completed_date`) INCLUDE (`status`, `convention_amount`, `store_id`), WHERE
+  `convention_card_number IS NOT NULL`. Run on `pos_headoffice` 2026-12-02 (twice, `sqlcmd -I`).
 - "Already in the ERP with a different amount": `erp_conflict_amount` (`float`, nullable, no default, no backfill) on
   `sales_header`, `return_header` and `cashier_session`, in Hibernate's form (`ErpConflictColumnsTest`); each guarded.
 

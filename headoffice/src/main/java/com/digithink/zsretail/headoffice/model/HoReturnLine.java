@@ -12,6 +12,7 @@ import javax.persistence.Table;
 import com.digithink.zsretail.core.model._BaseEntity;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -54,6 +55,11 @@ public class HoReturnLine extends _BaseEntity {
 
 	@Column(length = 1000)
 	private String notes;
+
+	/** 3.6.0, conventions step 6, U1: the share of its original line's amount it gives back. JSON only when set. */
+	@Column(name = "convention_amount")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionAmount;
 
 	public BigDecimal getQuantity() {
 		return Quantities.normalize(quantity);

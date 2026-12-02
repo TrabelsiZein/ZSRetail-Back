@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -50,6 +51,24 @@ public class ReturnCopyDTO {
 	private LocalDate voucherExpiryDate;
 
 	private String notes;
+
+	// 3.6.0, conventions step 6, U1: the return of a ticket with a convention card: the card by code and number, the
+	// original ticket's completed date (its month gets the amount back) and the amount given back. Only in the JSON when
+	// set: a return of a ticket without a card travels exactly as before.
+
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String conventionCode;
+
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String conventionCardNumber;
+
+	/** The original ticket's completedDate: its calendar month gets the amount back. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private LocalDateTime originalCompletedDate;
+
+	/** The sum of the lines' conventionAmount, unrounded; null when no returned line counted. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionAmount;
 
 	private List<ReturnLineCopyDTO> lines = new ArrayList<>();
 }

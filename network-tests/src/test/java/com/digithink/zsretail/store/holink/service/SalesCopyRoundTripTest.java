@@ -70,6 +70,9 @@ class SalesCopyRoundTripTest {
 
 	/** Store: tickets (id -> [status, updatedAt]) and the two hol_ tables. */
 	private final Map<Long, Object[]> tickets = new LinkedHashMap<>();
+
+	/** U1: the tickets with a convention card, with their sales_header.convention_use. */
+	private final Map<Long, Boolean> conventionUses = new LinkedHashMap<>();
 	private final Map<Long, SalesCopy> copyTable = new LinkedHashMap<>();
 	private final Map<SalesCopyType, SalesCopyCursor> cursorTable = new EnumMap<>(SalesCopyType.class);
 
@@ -177,6 +180,53 @@ class SalesCopyRoundTripTest {
 		assertEquals(2, sent.size(), "nothing more sent");
 	}
 
+	@Test
+	@DisplayName("U1: a ticket with a card arrives with its card and amounts; the use a full return gives back (the"
+			+ " ticket's updated_at moves) is sent again and replaces the use on the same row")
+	void conventionTicketAndItsUseGivenBack() {
+		ticket(1, TransactionStatus.COMPLETED, NOW.minusMinutes(5));
+		conventionUses.put(1L, Boolean.TRUE);
+
+		cycleAt(NOW);
+		HoTicket row = hoTicket("T-1");
+		assertEquals("D2-SANTE", row.getConventionCode());
+		assertEquals("D2-SANTE-00011", row.getConventionCardNumber());
+		assertEquals(Boolean.TRUE, row.getConventionUse());
+		assertEquals(80.0, row.getConventionAmount(), 0.0);
+		assertEquals(80.0, row.getLines().get(0).getConventionAmount(), 0.0);
+
+		ticket(1, TransactionStatus.REFUNDED, NOW.plusMinutes(1)); // the full return: REFUNDED, the use given back
+		conventionUses.put(1L, Boolean.FALSE);
+		cycleAt(NOW.plusMinutes(2));
+
+		assertEquals(1, hoTickets.size(), "replaced, not duplicated");
+		assertEquals(Boolean.FALSE, hoTicket("T-1").getConventionUse());
+		assertEquals("REFUNDED", hoTicket("T-1").getStatus());
+		assertEquals(80.0, hoTicket("T-1").getConventionAmount(), 0.0, "the amount stays: the return gives it back");
+		assertEquals(List.of("T-1:COMPLETED", "T-1:REFUNDED"), sent);
+	}
+
+	/** The copy of a card ticket as SalesCopyMapper builds it: its header fields, one counted line of 80. */
+	private static TicketCopyDTO conventionCopy(TicketCopyDTO plain, Boolean use) {
+		com.digithink.zsretail.core.model.SalesHeader header = new com.digithink.zsretail.core.model.SalesHeader();
+		header.setSalesNumber(plain.getSalesNumber());
+		header.setSalesDate(plain.getSalesDate());
+		header.setStatus(TransactionStatus.valueOf(plain.getStatus()));
+		header.setConventionId(7L);
+		header.setConventionCardId(11L);
+		header.setConventionUse(use);
+		com.digithink.zsretail.core.model.Item item = new com.digithink.zsretail.core.model.Item();
+		item.setItemCode("ITM-100");
+		com.digithink.zsretail.core.model.SalesLine line = new com.digithink.zsretail.core.model.SalesLine();
+		line.setItem(item);
+		line.setQuantity(BigDecimal.ONE);
+		line.setLineTotalIncludingVat(80.0);
+		line.setConventionId(7L);
+		line.setConventionAmount(80.0);
+		return SalesCopyMapper.ticket(header, List.of(line), null,
+				new SalesCopyMapper.CardNames("D2-SANTE", "D2-SANTE-00011"));
+	}
+
 	// --- Store side ---
 
 	private SalesDocumentSource storeTickets() {
@@ -208,6 +258,10 @@ class SalesCopyRoundTripTest {
 				line.setItemCode("ITM-100");
 				line.setQuantity(BigDecimal.ONE);
 				copy.getLines().add(line);
+				Boolean use = conventionUses.get(localId);
+				if (use != null) { // U1: a ticket with a card, built by the real mapper from the store's entities
+					return conventionCopy(copy, use);
+				}
 				return copy;
 			}
 		};

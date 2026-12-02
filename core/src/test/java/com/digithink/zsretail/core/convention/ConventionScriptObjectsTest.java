@@ -20,7 +20,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import com.digithink.zsretail.core.convention.service.ConventionScriptObjects;
 
 /**
- * 3.6.0, conventions step 6 (found in D2): ConventionScriptObjects makes, on a new installation, the three objects of
+ * 3.6.0, conventions step 6 (found in D2): ConventionScriptObjects makes, on a new installation, the objects of
  * db/3.6.0/update.sql that no entity declares, with the script's own statements, each guarded; one failing never stops
  * the others nor the start. (SQL Server's sys.indexes is not in H2: the statements are compared with the script, and
  * the bean's runs recorded; the live check made them on store D, a new installation.)
@@ -41,6 +41,13 @@ class ConventionScriptObjectsTest {
 		assertTrue(normalised(statements().get(0)).contains("not exists (select 1 from sys.indexes where name = "
 				+ "n'ix_sales_header_convention_card'"), "nothing done when the index is there");
 		assertTrue(normalised(statements().get(2)).contains("object_id(n'fk_promotion_convention', n'f') is null"));
+		// Step 6, U1: the head office's two, guarded by their table, the U1 column and their name
+		assertTrue(normalised(statements().get(3)).startsWith("if object_id(n'ho_ticket', n'u') is not null"));
+		assertTrue(normalised(statements().get(3)).contains("name = n'ix_ho_ticket_convention_card'"));
+		assertTrue(normalised(statements().get(3)).contains("where convention_card_number is not null"), "filtered");
+		assertTrue(normalised(statements().get(4)).startsWith("if object_id(n'ho_return', n'u') is not null"));
+		assertTrue(normalised(statements().get(4)).contains("name = n'ix_ho_return_convention_card'"));
+		assertEquals(5, statements().size());
 	}
 
 	@Test
@@ -57,7 +64,7 @@ class ConventionScriptObjectsTest {
 			return null;
 		}).when(jdbc).execute(anyString());
 		new ConventionScriptObjects(jdbc).ensure();
-		assertEquals(statements(), run, "the three, in the script's order");
+		assertEquals(statements(), run, "the five, in the script's order");
 	}
 
 	@SuppressWarnings("unchecked")

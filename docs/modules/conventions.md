@@ -1145,11 +1145,72 @@ the store, never deleted; a store whose module is off holds them and gives them 
   (`D4-SANTE-20`, convention `D2-SANTE`); no card: no discount; blocked card `D2-SANTE-00007`: refused
   (`CARD_BLOCKED`), no discount; card `D4-NEW-00001` 15 % (`D4-NEW-15`). Store B (it owns its promotions): nothing.
 
+### The copies up (part U1)
+
+No new channel (decision 8): the ticket and return copies the sales push already sends (`TicketCopyDTO`,
+`ReturnCopyDTO`, `SalesCopyMapper`) carry the convention card, by **code and number, never an id**, and what the
+document counts toward the card's limits; the head office keeps them on its copies. Nothing is stored apart: the usage
+will be read from these rows (N1).
+
+| Copy | Field | What |
+|---|---|---|
+| ticket | `conventionCode`, `conventionCardNumber` | the card's convention and number (a ticket with a card, even without a benefit) |
+| ticket | `conventionUse` | `sales_header.convention_use`: true the card's use, false a benefit that is not a use, null no benefit |
+| ticket | `conventionAmount` | the lines' amounts summed, rounded to the millime (the head office counts without the lines) |
+| ticket line | `conventionAmount` | `sales_line.convention_amount`: **not null = the line counts** |
+| return | `conventionCode`, `conventionCardNumber` | the original ticket's card |
+| return | `originalCompletedDate` | the original ticket's `completedDate`: its calendar month gets the amount back |
+| return | `conventionAmount` | the lines' amounts summed, unrounded; null when no returned line counted |
+| return line | `conventionAmount` | the original line's amount x the quantity returned / the quantity sold, unrounded (all of it: the whole amount) |
+
+- **Without a card nothing changes**: every new field is in the JSON only when set (`NON_NULL`), so a ticket or return
+  without a card is the same JSON and the same copy hash as before (`SalesCopyMapperTest.withoutConventionAsBefore`,
+  the 2.2.0 ticket hash and a 3.5.0 return's JSON taken before the change). The ticket's line has no `conventionCode`
+  (the plan had one): a counted line's convention is always the ticket's card's (the sale check matches them).
+- **The names** are read by the store's document source (`JpaSalesDocumentSource.cardNames`): one query by the card's
+  id, its convention fetched with it (`findWithConventionByIdIn`), only for a document with a card. A card is never
+  deleted, nor a convention with cards: a card not found would be a damaged database, and the copy goes without the
+  names rather than held back.
+- **The use given back** (option B) travels with the ticket: `ConventionUsage.returned` saves the ticket (its
+  `updated_at` moves), the push sends it again, its row's `convention_use` becomes 0.
+- **The head office** (`HoSalesCopyMapper`, `SalesCopyReceiver` unchanged otherwise): `ho_ticket.convention_code`
+  (`nvarchar(30)`), `convention_card_number` (`nvarchar(40)`), `convention_use` (`bit`), `convention_amount` (`float`);
+  `ho_ticket_line.convention_amount`; `ho_return.convention_code`, `convention_card_number`, `original_completed_date`
+  (`datetime2`), `convention_amount`; `ho_return_line.convention_amount`. nvarchar: the driver's parameters seek them. A
+  copy received again replaces its row's content as before, so a ticket sent before U1 and sent again gets the new
+  values. In the head office's own JSON only when set.
+- **The indexes of a card's counts** (N1: uses of a day and of a month, amount of a month), filtered on the copies
+  with a card, written by the script and by `ConventionScriptObjects` (a new head office):
+  `ix_ho_ticket_convention_card` on `ho_ticket (convention_card_number, convention_code, completed_date) INCLUDE
+  (status, convention_use, convention_amount, store_id)` and `ix_ho_return_convention_card` on `ho_return
+  (convention_card_number, convention_code, original_completed_date) INCLUDE (status, convention_amount, store_id)`.
+  The card first (the most selective), its convention (decision 10 matches both), then the date range; the included
+  columns answer the counts and the other-stores filter without reading the tables.
+- **Compatibility**: a store older than 3.6.0 sends none of the fields, its copies are accepted and the columns stay
+  empty. A 3.6.0 store sending to an older head office: every copy DTO has ignored unknown fields since task 2.2
+  (`@JsonIgnoreProperties(ignoreUnknown = true)`), the receiver checks only the fields of before: accepted, the fields
+  dropped, the copy marked SENT with its hash; such a copy is sent again only when the document changes. No backfill.
+- **A store that owns its promotions** (store B) sends its own conventions' codes and cards the same way: the head office
+  keeps them but never counts them (N1 reads only the stores whose `owner_promotions` is `HEAD_OFFICE`).
+- **Live** (2026-12-02, SQL Server; the script run twice on `pos_headoffice` with `sqlcmd -I`, the three instances on
+  the new build; "Run now" of `SALES_PUSH`). Store D, card `D2-SANTE-00011` (`D4-SANTE-20`, 20 %, item 100.000 HT):
+  sale 1 (95.2) returned in full, sale 2 (2 units, 190.4) returned by one, sale 3 without a card. At the head office:
+  sale 1 `D2-SANTE` / `D2-SANTE-00011`, use 0 (given back), 95.2, its line 95.2; sale 2 use 1, 190.4, its line 190.4;
+  the returns with the card, the original ticket's completed date and 95.2 (whole, and half of 190.4), their lines the
+  same; sale 3 every new column null. A sale 4 sent with use 1, then returned in full: the next push sent the ticket
+  again, the same row (id 1336) now use 0, beside its return. Store B (`owner_promotions` `LOCAL`), its own card
+  `MIN-SANTE-00001` (`CONV-MS-PEINT`, 10 %): arrived as `MIN-SANTE` / `MIN-SANTE-00001`, use 1, 21.42, kept but never
+  to be counted. An N1-shaped count with the driver's nvarchar parameters: an Index Seek of
+  `ix_ho_ticket_convention_card` and of `ix_ho_return_convention_card` on the card, the code and the date range, 2
+  logical reads each (a session with `QUOTED_IDENTIFIER` off, as sqlcmd without `-I`, scans: a filtered index needs it
+  on; JDBC has it).
+
 ### The script's objects on a new installation (with D3)
 
 `ConventionScriptObjects` (core, every start, a store and a head office): `ix_sales_header_convention_card` (the
 counts of a card), `ix_promotion_convention` and `fk_promotion_convention`, the three objects of `db/3.6.0/update.sql`
-no entity declares, made when missing with the script's own statements. A new installation runs no script, so before
+no entity declares, made when missing with the script's own statements; U1 adds the head office's two
+(`ix_ho_ticket_convention_card`, `ix_ho_return_convention_card`, guarded by their table and the new column: nothing at a store, whose old empty `ho_` tables, if any, have no such column; the script adds them there, unused). A new installation runs no script, so before
 this bean it never had them (store D). Guarded: nothing happens on a database that has them; each runs on its own; a
 failure is one WARN line and the start goes on. Checked live: store D got the three at its start, store B unchanged.
 - **Live check** (2026-12-01, SQL Server, the dev head office 888 with `convention.enabled=true` and store D: port 559,
@@ -1180,6 +1241,15 @@ failure is one WARN line and the start goes on. Checked live: store D got the th
   record, no event; `CopiesDownPullerTest.conventionsFirstWithTheirPageSize`; `InstallationBeansProofTest`: "decided
   150", `ConventionDownHandler` only in the shapes whose promotions are the head office's (`zen-store`, the Happyness
   stores from scratch, "store, promotions from the head office, conventions on"), none on store B or C.
+- Step 6, U1: `SalesCopyMapperTest` (store: `withoutConventionAsBefore`, the JSON and hash of before for a ticket and
+  a return without a card; `ticketWithCard`, `cardWithoutBenefit`, `returnWithCard` (whole, half, 0.3: the unrounded
+  share), `returnOfPublicLinesOnly`, `olderHeadOffice`: a strict mapper reads a copy with fields it does not know);
+  `SalesCopyCardNamesTest` (store: one query by the card's id, none without a card, a card not found);
+  `SalesCopyReceiverTest` (network-tests: `conventionCopiesArrive` store mapper, wire and receiver; `olderStoreCopyAccepted`;
+  `sentAgainGetsTheNewValues`); `SalesCopyRoundTripTest.conventionTicketAndItsUseGivenBack` (the real push, HTTP client
+  and receiver: the use given back replaces the use, one row); `HoConventionColumnsTest` (head office: the script's
+  columns are Hibernate's, nvarchar for the codes, each guarded; the two filtered indexes); `ConventionScriptObjectsTest`
+  (the five statements).
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
   Hibernate over H2 with core's entities, the event log in memory): the code and its uniqueness, the code fixed, the
   texts, the dates, the limits, recognition / prefix / digits and their lock with a card, suspend / reactivate, delete

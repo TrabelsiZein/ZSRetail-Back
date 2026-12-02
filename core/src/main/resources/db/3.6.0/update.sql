@@ -3,7 +3,8 @@
 -- (step 1, part B2); the column promotion.convention_id (step 2, part B1: "Réservée à"); the ticket's card and the
 -- lines' convention on sales_header / sales_line (step 2, part B3: the sale check); what a ticket with a card counts
 -- and the indexes of the counts (step 3, part 2, L1: the limits); the ERP communications log's http_method,
--- http_status and wider url (one row per HTTP call, ParaFendri step 4)
+-- http_status and wider url (one row per HTTP call, ParaFendri step 4); at a head office, the convention card of the
+-- ticket and return copies and the indexes of a card's counts across the network (step 6, part U1)
 -- ============================================================
 -- Deployment order (a database at 3.5.0; CHANGELOG.md, 3.6.0, "Before deployment"):
 --   1) Bring the database to 3.5.0 first (db/3.5.0/update.sql). This script stops, without changing anything, while
@@ -159,6 +160,53 @@ IF OBJECT_ID(N'return_header', N'U') IS NOT NULL AND COL_LENGTH(N'return_header'
 	alter table return_header add erp_conflict_amount double precision;
 IF OBJECT_ID(N'cashier_session', N'U') IS NOT NULL AND COL_LENGTH(N'cashier_session', N'erp_conflict_amount') IS NULL
 	alter table cashier_session add erp_conflict_amount double precision;
+GO
+
+-- Conventions, step 6, part U1 (docs/modules/conventions.md, "The copies up"): the ticket and return copies a store
+-- sends carry the convention card (by code and number, never an id) and what the document counts toward the card's
+-- limits; the head office keeps them on its copies. Head office tables: each statement guarded by its table (a store
+-- made since 2.3 has none; an older store database keeps them empty, gets the columns too, and nothing writes them).
+-- Nullable, no default, no backfill (every copy of before, and of an older store, keeps them null).
+-- nvarchar, as the driver sends its parameters (the counts of part N1 seek the indexes below). In Hibernate's form
+-- (HoTicket, HoTicketLine, HoReturn, HoReturnLine; HoConventionColumnsTest): a start before this script adds the same
+-- columns, the script then adds only the indexes.
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'convention_code') IS NULL
+	alter table ho_ticket add convention_code nvarchar(30);
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'convention_card_number') IS NULL
+	alter table ho_ticket add convention_card_number nvarchar(40);
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'convention_use') IS NULL
+	alter table ho_ticket add convention_use bit;
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'convention_amount') IS NULL
+	alter table ho_ticket add convention_amount double precision;
+IF OBJECT_ID(N'ho_ticket_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket_line', N'convention_amount') IS NULL
+	alter table ho_ticket_line add convention_amount double precision;
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'convention_code') IS NULL
+	alter table ho_return add convention_code nvarchar(30);
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'convention_card_number') IS NULL
+	alter table ho_return add convention_card_number nvarchar(40);
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'original_completed_date') IS NULL
+	alter table ho_return add original_completed_date datetime2;
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'convention_amount') IS NULL
+	alter table ho_return add convention_amount double precision;
+IF OBJECT_ID(N'ho_return_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return_line', N'convention_amount') IS NULL
+	alter table ho_return_line add convention_amount double precision;
+GO
+
+-- The counts of a card across the network (part N1): its uses of a day and of a month and its amount of the month, by
+-- the card's number and convention code and the completed date of the ticket (ho_ticket), the original ticket's
+-- completed date of a return (ho_return: the amount it gives back). Filtered: only the copies with a card are in them,
+-- a copy without one costs nothing more to write. The included columns answer the count without reading the table.
+-- Not Hibernate's (an entity cannot declare a filter): written here and by ConventionScriptObjects on a new head
+-- office; Hibernate never drops them. A filtered index needs QUOTED_IDENTIFIER and ANSI_NULLS ON for every INSERT or
+-- UPDATE of the table: JDBC and SSMS have them; sqlcmd needs -I. EXEC: compiled only when run.
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'convention_card_number') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_convention_card' AND object_id = OBJECT_ID(N'ho_ticket'))
+	EXEC(N'CREATE INDEX ix_ho_ticket_convention_card ON ho_ticket (convention_card_number, convention_code, completed_date)
+		INCLUDE (status, convention_use, convention_amount, store_id) WHERE convention_card_number IS NOT NULL');
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'convention_card_number') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_return_convention_card' AND object_id = OBJECT_ID(N'ho_return'))
+	EXEC(N'CREATE INDEX ix_ho_return_convention_card ON ho_return (convention_card_number, convention_code, original_completed_date)
+		INCLUDE (status, convention_amount, store_id) WHERE convention_card_number IS NOT NULL');
 GO
 
 UPDATE APP_VERSION SET version = '3.6.0';

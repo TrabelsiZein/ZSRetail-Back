@@ -523,4 +523,126 @@ class SalesCopyReceiverTest {
 		assertEquals("0.2", row.getLines().get(0).getQuantity().toPlainString());
 		assertEquals("1", row.getLines().get(2).getQuantity().toPlainString());
 	}
+
+	// --- 3.6.0, conventions step 6, U1: the convention card on the copies ---
+
+	private static final com.fasterxml.jackson.databind.ObjectMapper WIRE = new com.fasterxml.jackson.databind.ObjectMapper()
+			.findAndRegisterModules()
+			.disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+			.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+
+	private static final com.digithink.zsretail.store.holink.service.SalesCopyMapper.CardNames CARD =
+			new com.digithink.zsretail.store.holink.service.SalesCopyMapper.CardNames("D2-SANTE", "D2-SANTE-00011");
+
+	/** A store ticket with a card: one line at the convention price (20.0 counted), one public. */
+	private static com.digithink.zsretail.core.model.SalesHeader cardTicket(List<com.digithink.zsretail.core.model.SalesLine> lines) {
+		com.digithink.zsretail.core.model.SalesHeader header = new com.digithink.zsretail.core.model.SalesHeader();
+		header.setId(90L);
+		header.setSalesNumber("T-CONV-1");
+		header.setSalesDate(SOLD);
+		header.setCompletedDate(SOLD.plusMinutes(1));
+		header.setStatus(com.digithink.zsretail.core.model.enumeration.TransactionStatus.COMPLETED);
+		header.setConventionId(7L);
+		header.setConventionCardId(11L);
+		header.setConventionUse(Boolean.TRUE);
+		com.digithink.zsretail.core.model.SalesLine counted = storeLine(1L, "D4-TEST-ITEM", "1.000", 80.0);
+		counted.setConventionId(7L);
+		counted.setConventionAmount(80.0);
+		lines.add(counted);
+		lines.add(storeLine(2L, "ITM-PUBLIC", "2.000", 30.0));
+		return header;
+	}
+
+	@Test
+	@DisplayName("U1: a ticket and a return with a card arrive with the convention code, the card number, the use, the"
+			+ " sums and the lines' amounts as the store sent them")
+	void conventionCopiesArrive() throws Exception {
+		List<com.digithink.zsretail.core.model.SalesLine> lines = new ArrayList<>();
+		com.digithink.zsretail.core.model.SalesHeader sale = cardTicket(lines);
+		TicketCopyDTO sent = com.digithink.zsretail.store.holink.service.SalesCopyMapper.ticket(sale, lines, null, CARD);
+		TicketCopyDTO received = WIRE.readValue(WIRE.writeValueAsString(sent), TicketCopyDTO.class);
+
+		assertAllAccepted(receiver.receiveTickets(rs01, Arrays.asList(received)), "T-CONV-1");
+		HoTicket ticket = ticketTable.values().iterator().next();
+		assertEquals("D2-SANTE", ticket.getConventionCode());
+		assertEquals("D2-SANTE-00011", ticket.getConventionCardNumber());
+		assertEquals(Boolean.TRUE, ticket.getConventionUse());
+		assertEquals(80.0, ticket.getConventionAmount(), 0.0);
+		assertEquals(80.0, ticket.getLines().get(0).getConventionAmount(), 0.0);
+		assertNull(ticket.getLines().get(1).getConventionAmount(), "a public line does not count");
+
+		com.digithink.zsretail.core.model.ReturnHeader back = new com.digithink.zsretail.core.model.ReturnHeader();
+		back.setId(91L);
+		back.setReturnNumber("R-CONV-1");
+		back.setReturnDate(SOLD.plusMonths(1));
+		back.setStatus(com.digithink.zsretail.core.model.enumeration.TransactionStatus.COMPLETED);
+		back.setReturnType(com.digithink.zsretail.core.model.enumeration.ReturnType.SIMPLE_RETURN);
+		back.setOriginalSalesHeader(sale);
+		com.digithink.zsretail.core.model.ReturnLine returned = new com.digithink.zsretail.core.model.ReturnLine();
+		returned.setId(92L);
+		returned.setOriginalSalesLine(lines.get(0));
+		returned.setItem(lines.get(0).getItem());
+		returned.setQuantity(new BigDecimal("0.250"));
+		ReturnCopyDTO sentReturn = com.digithink.zsretail.store.holink.service.SalesCopyMapper.returnCopy(back,
+				Arrays.asList(returned), CARD);
+		assertAllAccepted(receiver.receiveReturns(rs01,
+				Arrays.asList(WIRE.readValue(WIRE.writeValueAsString(sentReturn), ReturnCopyDTO.class))), "R-CONV-1");
+		HoReturn row = returnTable.values().iterator().next();
+		assertEquals("D2-SANTE", row.getConventionCode());
+		assertEquals("D2-SANTE-00011", row.getConventionCardNumber());
+		assertEquals(SOLD.plusMinutes(1), row.getOriginalCompletedDate(), "the sale's month, not the return's");
+		assertEquals(20.0, row.getConventionAmount(), 0.0, "80 x 0.25 / 1");
+		assertEquals(20.0, row.getLines().get(0).getConventionAmount(), 0.0);
+	}
+
+	@Test
+	@DisplayName("U1: the copy of an older store (no new field) is accepted, the new columns stay empty; a copy without a"
+			+ " card adds no key to the head office's own JSON of the ticket")
+	void olderStoreCopyAccepted() throws Exception {
+		assertAllAccepted(receiver.receiveTickets(rs01, Arrays.asList(ticket("T-OLD", 30.0, "A"))), "T-OLD");
+		assertAllAccepted(receiver.receiveReturns(rs01, Arrays.asList(returnCopy("R-OLD", "A"))), "R-OLD");
+
+		HoTicket ticket = ticketTable.values().iterator().next();
+		assertNull(ticket.getConventionCode());
+		assertNull(ticket.getConventionCardNumber());
+		assertNull(ticket.getConventionUse());
+		assertNull(ticket.getConventionAmount());
+		assertNull(ticket.getLines().get(0).getConventionAmount());
+		HoReturn row = returnTable.values().iterator().next();
+		assertNull(row.getConventionCode());
+		assertNull(row.getConventionCardNumber());
+		assertNull(row.getOriginalCompletedDate());
+		assertNull(row.getConventionAmount());
+		assertNull(row.getLines().get(0).getConventionAmount());
+		assertFalse(WIRE.writeValueAsString(ticket).contains("convention"), "the head office's JSON as before");
+		assertFalse(WIRE.writeValueAsString(row).contains("convention"));
+	}
+
+	@Test
+	@DisplayName("U1: a ticket received before U1 (no field) and sent again by the store gets the new values on its row;"
+			+ " the use given back by a full return replaces the use")
+	void sentAgainGetsTheNewValues() throws Exception {
+		List<com.digithink.zsretail.core.model.SalesLine> lines = new ArrayList<>();
+		com.digithink.zsretail.core.model.SalesHeader sale = cardTicket(lines);
+		TicketCopyDTO before = com.digithink.zsretail.store.holink.service.SalesCopyMapper.ticket(sale, lines, null);
+		before.getLines().forEach(line -> line.setConventionAmount(null)); // as a store before U1 sent it
+		assertNull(before.getConventionCode());
+		assertNull(before.getConventionAmount());
+		receiver.receiveTickets(rs01, Arrays.asList(before));
+		HoTicket row = ticketTable.values().iterator().next();
+		assertNull(row.getConventionCardNumber());
+
+		receiver.receiveTickets(rs01,
+				Arrays.asList(com.digithink.zsretail.store.holink.service.SalesCopyMapper.ticket(sale, lines, null, CARD)));
+		assertSame(row, ticketTable.values().iterator().next(), "the same row");
+		assertEquals("D2-SANTE-00011", row.getConventionCardNumber());
+		assertEquals(Boolean.TRUE, row.getConventionUse());
+		assertEquals(80.0, row.getConventionAmount(), 0.0);
+		assertEquals(80.0, row.getLines().get(0).getConventionAmount(), 0.0);
+
+		sale.setConventionUse(Boolean.FALSE); // ConventionUsage.returned: the ticket's updated_at moves, it is sent again
+		receiver.receiveTickets(rs01,
+				Arrays.asList(com.digithink.zsretail.store.holink.service.SalesCopyMapper.ticket(sale, lines, null, CARD)));
+		assertEquals(Boolean.FALSE, row.getConventionUse());
+	}
 }

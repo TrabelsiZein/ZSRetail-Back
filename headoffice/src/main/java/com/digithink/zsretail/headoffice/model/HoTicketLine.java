@@ -12,6 +12,7 @@ import javax.persistence.Table;
 import com.digithink.zsretail.core.model._BaseEntity;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -64,6 +65,11 @@ public class HoTicketLine extends _BaseEntity {
 	private Double lineTotal;
 
 	private Double lineTotalIncludingVat;
+
+	/** 3.6.0, conventions step 6, U1: what the line counts toward its card (not null = it counts). JSON only when set. */
+	@Column(name = "convention_amount")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionAmount;
 
 	public BigDecimal getQuantity() {
 		return Quantities.normalize(quantity);

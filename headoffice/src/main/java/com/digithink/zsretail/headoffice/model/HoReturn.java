@@ -16,8 +16,13 @@ import javax.persistence.OrderBy;
 import javax.persistence.Table;
 import javax.persistence.UniqueConstraint;
 
+import org.hibernate.annotations.Nationalized;
+
+import com.digithink.zsretail.core.convention.model.Convention;
+import com.digithink.zsretail.core.convention.model.ConventionCard;
 import com.digithink.zsretail.core.model._BaseEntity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -74,6 +79,29 @@ public class HoReturn extends _BaseEntity {
 
 	@Column(length = 1000)
 	private String notes;
+
+	// 3.6.0, conventions step 6, U1: the return of a ticket with a convention card, as the store sent it (ReturnCopyDTO);
+	// null otherwise, and on every copy of an older store or of before U1. In the JSON only when set.
+
+	@Nationalized
+	@Column(name = "convention_code", length = Convention.CODE_LENGTH)
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String conventionCode;
+
+	@Nationalized
+	@Column(name = "convention_card_number", length = ConventionCard.NUMBER_LENGTH)
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String conventionCardNumber;
+
+	/** The original ticket's completed date: its calendar month gets the amount back. */
+	@Column(name = "original_completed_date")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private LocalDateTime originalCompletedDate;
+
+	/** The amount given back (the lines' sum, unrounded); null when no returned line counted. */
+	@Column(name = "convention_amount")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionAmount;
 
 	@OneToMany(mappedBy = "returnCopy", cascade = CascadeType.ALL, orphanRemoval = true)
 	@OrderBy("lineNo")
