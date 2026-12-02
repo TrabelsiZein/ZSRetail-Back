@@ -14,7 +14,8 @@ import lombok.NoArgsConstructor;
  * {@link #USES_PER_MONTH_REACHED}, {@link #AMOUNT_PER_MONTH_REACHED}: the ticket priced public, the card kept on it);
  * or {@link #AMOUNT_CAPPED} (the cart pass: less left this month than the convention would give, the convention
  * lines and a reserved ticket discount given the share {@code share} of their benefit).</li>
- * <li>The configured maxima (null: no such limit), the card's counts (this store's tickets) and what is left of the
+ * <li>The configured maxima (null: no such limit), the card's counts (this store's tickets; N2, at a store whose promotions are the head office's,
+ * plus the other stores' figures kept from the head office, {@code network}) and what is left of the
  * amount ({@code remaining}, TTC; null without an amount limit). {@code share}: g, only with {@code AMOUNT_CAPPED}.</li>
  * </ul>
  */
@@ -37,6 +38,8 @@ public class ConventionLimitDTO {
 	private Double amountThisMonth;
 	private Double remaining;
 	private Double share;
+	/** 3.6.0, N2: the other stores' part of the counts, as the store keeps it; null at a store asking nobody. */
+	private ConventionNetworkDTO network;
 
 	/** A limit is reached: the ticket is priced public. */
 	public boolean reached() {

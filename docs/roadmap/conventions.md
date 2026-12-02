@@ -650,3 +650,17 @@ N1; 560 is the demo store), both licensed with `license-local.json`, devenv `sto
   read at each question (a scan of `ho_store`, 2 pages). Live: store E made (port 561: 560 is the demo store), the
   questions as store D, E and B (module doc's table); every read a seek, 2 logical reads; one question 15 ms (median
   of 20 over HTTP).
+- **N2** (2026-12-02): as in the table (decision 10, store side). What it does: `docs/modules/conventions.md`, "The
+  network's counts at the store (part N2)". Only `GET /conventions/till-card` asks (connect 1 s, read 2 s), only at a
+  store whose promotions are the head office's (`ConventionNetworkCounts`), for a convention with a limit, while the
+  link is ONLINE, with the store's day; kept per card per day, no new question within 30 s (an answer or a failure);
+  `ConventionUsage.of` adds the kept figures to the own exact count (`Quantities.roundExactSum`) for the card window,
+  the price calls, the promo-code check and the save's recount, none of which calls the head office. Zein's decisions
+  before coding (2026-12-02): no answer keeps the day's last received figures and statuses, marked "not answered now,
+  last answer at HH:mm:ss" (own count only when nothing came that day); a failure is kept 30 s too; the stricter status
+  (card `BLOCKED`, convention `SUSPENDED`) applies from the kept answer too (a reuse, a failure), a new answer replaces
+  it, never written to the store's copy. Where it differs from the plan: the till's limit gains `network`
+  (`ConventionNetworkDTO`: answered, note, the other stores' figures, statuses; no front change); "not found" is an
+  answer without figures (own count only), its statuses kept. Live: the module doc's table (store E refuses a card at
+  its limit at store D, sees the amount left, keeps the limit and the block with the head office stopped; one question
+  for two windows; nothing asked for a convention without a limit or at store B). S1 reads `answered`.

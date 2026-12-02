@@ -2,6 +2,7 @@ package com.digithink.zsretail.store.holink.client;
 
 import java.net.SocketTimeoutException;
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -28,6 +29,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.link.dto.ConventionUsageAnswerDTO;
 import com.digithink.zsretail.core.link.dto.CopiesDownAnswerDTO;
 import com.digithink.zsretail.core.link.dto.DeliveryConfirmationDTO;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatAnswerDTO;
@@ -96,6 +98,10 @@ public class HeadOfficeClient {
 	/** 3.1.1: the orders to the head office; their two calls wait for NAV at the head office: connect 2 s, read 15 s. */
 	static final String ORDERS_PATH = "/ho/orders";
 	static final int ORDER_READ_TIMEOUT_MS = 15_000;
+	/** 3.6.0, conventions N1/N2: a card's use in the other stores; connect 1 s, read 2 s. */
+	static final String CONVENTION_USAGE_PATH = "/ho/conventions/usage";
+	public static final int CONVENTION_CONNECT_TIMEOUT_MS = 1_000;
+	public static final int CONVENTION_READ_TIMEOUT_MS = 2_000;
 
 	static final String KEY_REFUSED = "store code or key refused by the head office";
 	static final String NO_LICENSE = "the head office has no valid license";
@@ -117,6 +123,9 @@ public class HeadOfficeClient {
 	/** 3.1.1: the orders' live calls (variant stock, send), on a request thread: the head office asks NAV meanwhile. */
 	private final RestTemplate orderTemplate;
 
+	/** 3.6.0, conventions N2: the card window's question on the network's counts, which a cashier waits for: 1 s, 2 s. */
+	private final RestTemplate conventionTemplate;
+
 	private final GeneralSetupService generalSetupService;
 	private final String baseUrl;
 	private final String apiKey;
@@ -131,8 +140,8 @@ public class HeadOfficeClient {
 			@Value("${app.version:unknown}") String appVersion,
 			@Value("${" + DOWN_READ_TIMEOUT_KEY + ":" + DOWN_READ_TIMEOUT_SECONDS + "}") int downReadTimeoutSeconds) {
 		this(newRestTemplate(), newLiveRestTemplate(), newDownRestTemplate(downReadTimeoutSeconds),
-				positive(downReadTimeoutSeconds), newOrderRestTemplate(), generalSetupService, url, apiKey, appVersion,
-				applicationModeService);
+				positive(downReadTimeoutSeconds), newOrderRestTemplate(), newConventionRestTemplate(), generalSetupService,
+				url, apiKey, appVersion, applicationModeService);
 	}
 
 	/** With a given RestTemplate: used by the tests (MockRestServiceServer). The heartbeat sends the version only. */
@@ -147,13 +156,15 @@ public class HeadOfficeClient {
 	 */
 	public HeadOfficeClient(RestTemplate restTemplate, GeneralSetupService generalSetupService, String url,
 			String apiKey, String appVersion, ApplicationModeService ownership) {
-		this(restTemplate, restTemplate, restTemplate, DOWN_READ_TIMEOUT_SECONDS, restTemplate, generalSetupService, url,
-				apiKey, appVersion, ownership);
+		this(restTemplate, restTemplate, restTemplate, DOWN_READ_TIMEOUT_SECONDS, restTemplate, restTemplate,
+				generalSetupService, url, apiKey, appVersion, ownership);
 	}
 
 	private HeadOfficeClient(RestTemplate restTemplate, RestTemplate liveTemplate, RestTemplate downTemplate,
-			int downReadTimeoutSeconds, RestTemplate orderTemplate, GeneralSetupService generalSetupService, String url,
-			String apiKey, String appVersion, ApplicationModeService ownership) {
+			int downReadTimeoutSeconds, RestTemplate orderTemplate, RestTemplate conventionTemplate,
+			GeneralSetupService generalSetupService, String url, String apiKey, String appVersion,
+			ApplicationModeService ownership) {
+		this.conventionTemplate = conventionTemplate;
 		this.ownership = ownership;
 		this.restTemplate = restTemplate;
 		this.liveTemplate = liveTemplate;
@@ -184,6 +195,11 @@ public class HeadOfficeClient {
 	/** 3.1.1: the orders' live calls: connect 2 s, read 15 s (the head office answers after asking NAV). */
 	static RestTemplate newOrderRestTemplate() {
 		return newRestTemplate(LIVE_CONNECT_TIMEOUT_MS, ORDER_READ_TIMEOUT_MS);
+	}
+
+	/** 3.6.0, conventions N2: the card window's question: connect 1 s, read 2 s (a cashier waits for it). */
+	static RestTemplate newConventionRestTemplate() {
+		return newRestTemplate(CONVENTION_CONNECT_TIMEOUT_MS, CONVENTION_READ_TIMEOUT_MS);
 	}
 
 	private static int positive(int seconds) {
@@ -470,6 +486,28 @@ public class HeadOfficeClient {
 		try {
 			URI uri = UriComponentsBuilder.fromHttpUrl(baseUrl + ORDERS_PATH).build().toUri();
 			return live(orderTemplate, HttpMethod.POST, uri, order, SalesCopyResultDTO.class);
+		} catch (RuntimeException e) {
+			return LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.ERROR,
+					"head office call failed (" + cause(e) + ")"));
+		}
+	}
+
+	// ─── Conventions (3.6.0) ─────────────────────────────────────
+
+	/**
+	 * 3.6.0, conventions N2, live question: a card's use in the other stores of the network on the store's day, GET
+	 * /ho/conventions/usage?convention=&card=&day= (N1; the head office reads the asking store from X-Store-Code and
+	 * never counts it). Its own timeouts: connect 1 s, read 2 s.
+	 */
+	public LiveAnswer<ConventionUsageAnswerDTO> conventionUsage(String conventionCode, String cardNumber,
+			LocalDate day) {
+		try {
+			URI uri = UriComponentsBuilder.fromHttpUrl(baseUrl + CONVENTION_USAGE_PATH)
+					.queryParam("convention", "{convention}").queryParam("card", "{card}").queryParam("day", "{day}")
+					.encode().buildAndExpand(conventionCode == null ? "" : conventionCode,
+							cardNumber == null ? "" : cardNumber, day == null ? "" : day.toString())
+					.toUri();
+			return live(conventionTemplate, HttpMethod.GET, uri, null, ConventionUsageAnswerDTO.class);
 		} catch (RuntimeException e) {
 			return LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.ERROR,
 					"head office call failed (" + cause(e) + ")"));

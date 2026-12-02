@@ -325,6 +325,16 @@ step 1's parts).
   it yet (N2). Live: store D and the new store E see each other's use of `D2-SANTE-00011`; every read an Index Seek
   (2 logical reads); one question 15 ms. Dev: the devenv instance `store-e` (port 561, `pos_store_e`,
   `configs/dev/store-e.properties`).
+- Conventions, step 6, part N2 (a store whose promotions are the head office's): a convention's limits count the whole
+  network. When the till sets a card (`GET /conventions/till-card`) of a convention with a limit, the store asks the
+  head office for the card's use in the other stores (connect 1 s, read 2 s; not again for 30 s; only while the link
+  is ONLINE) and keeps the figures for the day; the card window, the price calls, the promo-code check and the save's
+  recount add them to the store's own exact count (the save never calls the head office). No answer: the day's last
+  figures kept and marked "not answered now, last answer at HH:mm:ss", or the own count alone when nothing came that
+  day; the sale is never blocked. A card blocked or a convention suspended at the head office is refused at the till
+  even when the store's copy says active (the copy is not written: the pull does it). The limit in the till's answer
+  gains `network` (answered, note, the other stores' figures). A store owning its conventions (store B) asks nothing.
+  No key, right or event code.
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:

@@ -16,6 +16,7 @@ import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.convention.ConventionNumbers;
 import com.digithink.zsretail.store.dto.ConventionPriceInfoDTO;
 import com.digithink.zsretail.store.dto.ConventionRefusalDTO;
+import com.digithink.zsretail.store.holink.service.ConventionNetworkCounts;
 import com.digithink.zsretail.store.service.ConventionResolver;
 import com.digithink.zsretail.store.service.ConventionUsage;
 import com.digithink.zsretail.store.service.ConventionResolver.Resolution;
@@ -37,6 +38,10 @@ import lombok.extern.log4j.Log4j2;
  * CONVENTION_EXPIRED (endDate); the front's sentence by its code (part C2);</li>
  * <li>no number: 400 {error, code: CONVENTION_CARD_NUMBER_REQUIRED}.</li>
  * </ul>
+ * 3.6.0, step 6, part N2: at a store whose promotions are the head office's, a card of a convention with a limit asks
+ * the head office for its use in the other stores (ConventionNetworkCounts, the only caller), the limit counting the
+ * whole network; the kept answer's stricter status (card BLOCKED, convention SUSPENDED) refuses the card even when the
+ * store's copy says active, never writing that copy.
  * Mapped beside ConventionAPI's /conventions/{id}: the literal path wins (Spring's most specific match).
  */
 @RestController
@@ -53,6 +58,10 @@ public class ConventionTillAPI {
 	@Autowired(required = false)
 	private ConventionUsage usage;
 
+	/** 3.6.0, N2: the network's counts, at a store whose promotions are the head office's only (absent elsewhere). */
+	@Autowired(required = false)
+	private ConventionNetworkCounts network;
+
 	@Autowired
 	public ConventionTillAPI(ConventionResolver resolver) {
 		this.resolver = resolver;
@@ -68,21 +77,44 @@ public class ConventionTillAPI {
 			return ResponseEntity.badRequest().body(body);
 		}
 		Resolution resolution = resolver.resolveCard(number);
+		ConventionRefusalDTO stricter = null;
 		if (resolution.convention != null) {
-			Map<String, Object> body = accepted(resolution.convention, resolution.cardId);
-			// limits L2: where the card stands against its convention's configured limits (none configured: no field, no
-			// query); a limit reached is said here, the card still accepted (its tickets are priced public)
-			if (resolution.limits != null && usage != null) {
-				body.put("limit", usage.limitOf(resolution.cardId, resolution.limits, LocalDateTime.now()));
+			LocalDateTime now = LocalDateTime.now();
+			// N2: the other stores' figures asked (or reused) for a convention with a limit, at a store whose promotions
+			// are the head office's; the kept answer's stricter status wins over the store's copy (never written here)
+			if (resolution.limits != null && usage != null && network != null) {
+				stricter = stricter(resolution, network.ask(resolution.cardId, resolution.convention.getCode(),
+						resolution.convention.getCardNumber(), resolution.limits, now));
 			}
-			return ResponseEntity.ok(body);
+			if (stricter == null) {
+				Map<String, Object> body = accepted(resolution.convention, resolution.cardId);
+				// limits L2: where the card stands against its convention's configured limits (none configured: no
+				// field, no query); a limit reached is said here, the card still accepted (its tickets are priced public)
+				if (resolution.limits != null && usage != null) {
+					body.put("limit", usage.limitOf(resolution.cardId, resolution.limits, now));
+				}
+				return ResponseEntity.ok(body);
+			}
 		}
-		ConventionRefusalDTO refusal = resolution.refusal != null ? resolution.refusal
+		ConventionRefusalDTO refusal = stricter != null ? stricter : resolution.refusal != null ? resolution.refusal
 				: new ConventionRefusalDTO(ConventionResolver.CARD_UNKNOWN, ConventionNumbers.normalise(number), null,
 						null, null, null);
 		log.info("ConventionTillAPI: card {} refused at the till: {}", ConventionNumbers.masked(refusal.getCardNumber()),
 				refusal.getCode()); // C6: never the whole number, the application's log included
 		return ResponseEntity.ok(refused(refusal));
+	}
+
+	/**
+	 * N2, "the stricter status wins": the card accepted by the store's copy, refused when the kept answer of the head
+	 * office says its card is blocked (CARD_BLOCKED) or its convention suspended (CONVENTION_SUSPENDED); null otherwise.
+	 */
+	static ConventionRefusalDTO stricter(Resolution resolution, ConventionNetworkCounts.Kept kept) {
+		String code = kept == null ? null : kept.stricterRefusal();
+		if (code == null) {
+			return null;
+		}
+		ConventionPriceInfoDTO c = resolution.convention;
+		return new ConventionRefusalDTO(code, c.getCardNumber(), c.getCode(), c.getName(), null, null);
 	}
 
 	static Map<String, Object> accepted(ConventionPriceInfoDTO convention, Long cardId) {

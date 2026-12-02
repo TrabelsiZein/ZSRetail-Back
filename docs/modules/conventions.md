@@ -1307,6 +1307,57 @@ A store asks the head office how much a card was used in the **other** stores; i
   `uk_convention_card_number`, 2 reads; the store list a scan of `ho_store` (2 pages). One question over HTTP: 13 to 47
   ms, median 15 ms (20 in a row; the first after a start 65 to 80 ms).
 
+### The network's counts at the store (part N2)
+
+The limits of a convention count the whole network: the store's own exact count plus the other stores' figures the
+head office answers (N1).
+
+- **Who asks, when**: only `GET /conventions/till-card` (the card set at the till), only at a store whose promotions are
+  the head office's (`ConventionNetworkCounts`, `@ConditionalOnInstallation(PROMOTIONS_FROM_HEAD_OFFICE)`: store B has
+  no bean and asks nothing), only for a convention with at least one limit, only while the link is `ONLINE` (the last
+  heartbeat), with the store's day. The price calls, the promo-code check and the save's recount (L3) never call the
+  head office: they read the kept figures through the one seam, `ConventionUsage.of`.
+- **The question**: `HeadOfficeClient.conventionUsage(code, number, day)`, N1's `GET /ho/conventions/usage` with the
+  store's key; its own transport: connect 1 s, read 2 s (`CONVENTION_CONNECT_TIMEOUT_MS`, `CONVENTION_READ_TIMEOUT_MS`).
+- **Kept per card per day** (in memory): the other stores' uses today, this month, amount this month, the card's and
+  the convention's status of the last answer, whether the last question was answered, the time of the last answer. A
+  new day starts empty (yesterday's entries dropped). No new question for the same card within 30 s of the last one,
+  answered or not (`REUSE`): a head office that stopped makes a card wait for the timeouts at most once every 30 s. Two
+  tills asking for one card at once: one question.
+- **The count**: `ConventionUsage.of` = the store's own exact count (its tickets, as L1) + the kept figures; uses added,
+  amounts added in decimal (`Quantities.roundExactSum`). The store's own part never comes from the head office.
+- **No answer** (timeout, error, refusal, the link not `ONLINE`): the day's last received figures and statuses are
+  kept, marked `"not answered now, last answer at HH:mm:ss"` (Zein, 2026-12-02: a card at its limit elsewhere is not
+  given the convention again because one question failed; other stores' uses only grow during a day); nothing received
+  that day: the own count only (`"not answered now, no answer today"`). "Not found" (`CONVENTION`, `CARD`) is an answer
+  without figures: own count only. The sale is never blocked, the cashier sees no error. S1 ("online only") will read
+  `answered`.
+- **The stricter status wins** (at the card window): the kept answer's card `BLOCKED` refuses the card
+  (`CARD_BLOCKED`), else its convention `SUSPENDED` (`CONVENTION_SUSPENDED`), even when the store's copy says active;
+  also from a reused or a not-answered entry (the last answer's statuses); a new answer replaces them. It never
+  unblocks a card and never writes the store's copy: the pull after the heartbeat does (D3).
+- **What the till receives**: the limit's counts are the network's; `limit.network` (`ConventionNetworkDTO`, only once
+  the card window asked) says `answered`, `note`, `lastAnswerAt`, `notFound`, the other stores' three figures and the
+  statuses. No front change: the till reads the limit as before.
+- No configuration key, right, event code or script.
+- **Live** (2026-12-02, head office 888, store D 559, store E 561, store B 555, all on the N2 build; convention
+  D2-SANTE: 2 uses a day, 20 a month, 300.000 a month; store E's question log at DEBUG for the test):
+
+  | Test | Result |
+  |---|---|
+  | 1. Card `00020` sold twice at store D (15:58:54), early push 15:59:29 | store E's card window: `USES_PER_DAY_REACHED`, today 2 (others 2, own 0); its price call: public price, the limit's reason; card `00030`: 20 % (`N1-SANTE-E`) |
+  | 2. Card `00021`: 190.4 sold at store D | store E: within its limits, 109.6 left of 300 (others 190.4); store D: its own 190.4, others 0 |
+  | 5. Two card windows for `00020` within 30 s | one question (one DEBUG line), the second answer 13 ms |
+  | 6. `D4-NEW-00001` (no limit) at store E; `MIN-SANTE-00001` at store B | no question, no log line; store B: its own count, no `network` part |
+  | 4. Card `00023` blocked at the head office 16:00:54.205 | store E's window at 16:00:54: refused `CARD_BLOCKED`; store E's copy read at 16:00:54.392: `ACTIVE` (the pull blocked it after the head office came back) |
+  | Added: `00020` at its limit, the head office stopped (16:01:03), asked again 16:01:33 | still `USES_PER_DAY_REACHED`, `answered` false, "not answered now, last answer at 16:00:43"; `00023` still refused (kept status) |
+  | 3. Head office stopped, card `00022` never asked today | own count only ("no answer today"); sale `STORE-E261202002` (95.2) done; then today 1, 204.8 left |
+
+  Card window times: head office up, a question 22 to 30 ms (141 ms the first after a start), a reuse 13 ms; head
+  office stopped with the link still `ONLINE`, the question refused at once (connection refused) 38 to 75 ms; the link
+  `OFFLINE` (store E's heartbeat at 16:01:38), no question, 13 to 30 ms. A head office that accepts and never answers
+  is left after 2 s (the read timeout, `HeadOfficeClientConventionTest`); then 30 s of reuse.
+
 ### The script's objects on a new installation (with D3)
 
 `ConventionScriptObjects` (core, every start, a store and a head office): `ix_sales_header_convention_card` (the
@@ -1371,6 +1422,18 @@ failure is one WARN line and the start goes on. Checked live: store D got the th
   found answer, 400 for a day that is not a date or a missing parameter); `ConventionCopyAmountsTest` now through
   `Quantities.roundExactSum`; `InstallationBeansProofTest` "decided 153" (the two beans on every head office shape) and
   both proof records with `configs/dev/store-e.properties`.
+- Step 6, N2: `ConventionNetworkCountsTest` (13: an answer kept on the store's day; the 30 s reuse; no answer with
+  nothing received that day: own count only, marked; a failure after an answer the same day: figures and statuses
+  kept, marked with the last answer's time; a failure kept 30 s; the link not `ONLINE`: no question; back `ONLINE`; a
+  new day starts empty and asks again; not found; a 400 or a client that throws; no limit; the stricter status kept
+  through a reuse and a failure, replaced by a new answer; the bean's condition); `ConventionNetworkUsageTest` (15:
+  the sum with the other stores; the decimal sum; each limit reached by the network: uses per day, per month, amount;
+  no answer; the card window asking, reusing, refusing by the stricter status (the store's card untouched, never
+  saved), kept after the head office stops, no question without a limit, not `ONLINE`, at a store owning its
+  conventions; the save's recount on the kept figures, never a call); `HeadOfficeClientConventionTest` (5: the path,
+  the parameters and the key headers; a 5xx; the 1 s / 2 s transport; a head office that accepts and never answers
+  left after 2 s; a timeout is OFFLINE, never thrown). Step 4's tests unchanged. `InstallationBeansProofTest`
+  "decided 154" and its record (the bean at every store whose promotions are the head office's, never store B's shape).
 - `ConventionServiceTest` (core): the rules above over the real repositories and their JPQL (`ConventionTestBed`:
   Hibernate over H2 with core's entities, the event log in memory): the code and its uniqueness, the code fixed, the
   texts, the dates, the limits, recognition / prefix / digits and their lock with a card, suspend / reactivate, delete

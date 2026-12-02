@@ -22,6 +22,8 @@ import com.digithink.zsretail.core.repository.SalesHeaderRepository;
 import com.digithink.zsretail.core.repository.SalesLineRepository;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.ConventionLimitDTO;
+import com.digithink.zsretail.store.dto.ConventionNetworkDTO;
+import com.digithink.zsretail.store.holink.service.ConventionNetworkCounts;
 
 /**
  * 3.6.0, conventions limits, part L1 (docs/modules/conventions.md, "The limits: what a ticket counts"): what a ticket
@@ -40,6 +42,11 @@ import com.digithink.zsretail.store.dto.ConventionLimitDTO;
  * its share of the amount back to the month of the original sale.</li>
  * </ul>
  * A ticket without a card never reaches this class (SalesHeaderService and ReturnHeaderService test the card first).
+ * <p>
+ * 3.6.0, step 6, part N2: at a store whose promotions are the head office's, {@link #of} adds to the store's own exact
+ * count the other stores' figures the card window kept from the head office (ConventionNetworkCounts; never a call from
+ * here): the card window, the price calls, the promo-code check and the save's recount (ConventionSaleLimit) count the
+ * whole network alike.
  */
 @Service
 public class ConventionUsage {
@@ -72,16 +79,51 @@ public class ConventionUsage {
 		/** TTC, the returns given back to their original month, rounded to the millime. */
 		public final double amountThisMonth;
 
+		/** N2: the other stores' figures kept from the head office, included above; null when none is kept. */
+		public final ConventionNetworkCounts.Kept network;
+
 		Usage(long usesToday, long usesThisMonth, double amountThisMonth) {
+			this(usesToday, usesThisMonth, amountThisMonth, null);
+		}
+
+		Usage(long usesToday, long usesThisMonth, double amountThisMonth, ConventionNetworkCounts.Kept network) {
 			this.usesToday = usesToday;
 			this.usesThisMonth = usesThisMonth;
 			this.amountThisMonth = amountThisMonth;
+			this.network = network;
+		}
+
+		/**
+		 * N2: this store's own exact count plus the other stores' kept figures (none: the own count as it is). The
+		 * amounts added exactly (Quantities.roundExactSum), as the head office adds its copies.
+		 */
+		static Usage withNetwork(Usage own, ConventionNetworkCounts.Kept network) {
+			if (network == null) {
+				return own;
+			}
+			return new Usage(own.usesToday + network.usesToday, own.usesThisMonth + network.usesThisMonth,
+					Quantities.roundExactSum(Arrays.asList(own.amountThisMonth, network.amountThisMonth),
+							Collections.emptyList()),
+					network);
 		}
 
 		@Override
 		public String toString() {
-			return "uses today " + usesToday + ", this month " + usesThisMonth + ", amount this month " + amountThisMonth;
+			return "uses today " + usesToday + ", this month " + usesThisMonth + ", amount this month " + amountThisMonth
+					+ (network == null ? "" : " (with the other stores: " + network + ")");
 		}
+	}
+
+	/**
+	 * 3.6.0, conventions N2: the other stores' figures kept from the head office (a store whose promotions are the
+	 * head office's: the bean exists); absent elsewhere and in the tests by hand (the own count alone, as before).
+	 */
+	@Autowired(required = false)
+	private ConventionNetworkCounts network;
+
+	/** The tests: the kept figures to add. */
+	void setNetwork(ConventionNetworkCounts network) {
+		this.network = network;
 	}
 
 	// ─── The counts (read only) ──────────────────────────────────────
@@ -121,7 +163,9 @@ public class ConventionUsage {
 				amount += kept(((Number) line[0]).doubleValue(), decimal(line[1]), decimal(line[2]));
 			}
 		}
-		return new Usage(usesToday, usesThisMonth, Quantities.roundAmount(amount));
+		Usage own = new Usage(usesToday, usesThisMonth, Quantities.roundAmount(amount));
+		// N2: plus the other stores' figures kept by the card window's question (never a call from here)
+		return network == null ? own : Usage.withNetwork(own, network.kept(cardId, day));
 	}
 
 	/**
@@ -141,6 +185,7 @@ public class ConventionUsage {
 		limit.setUsesToday(usage.usesToday);
 		limit.setUsesThisMonth(usage.usesThisMonth);
 		limit.setAmountThisMonth(usage.amountThisMonth);
+		limit.setNetwork(network(usage.network));
 		if (limits.maxAmountPerMonth != null) {
 			limit.setRemaining(Math.max(0.0, Quantities.roundAmount(limits.maxAmountPerMonth - usage.amountThisMonth)));
 		}
@@ -152,6 +197,25 @@ public class ConventionUsage {
 			limit.setCode(ConventionLimitDTO.AMOUNT_PER_MONTH_REACHED);
 		}
 		return limit;
+	}
+
+	/** N2: the kept part of the counts, said in the limit; null without one. */
+	static ConventionNetworkDTO network(ConventionNetworkCounts.Kept kept) {
+		if (kept == null) {
+			return null;
+		}
+		ConventionNetworkDTO dto = new ConventionNetworkDTO();
+		dto.setAnswered(kept.answered);
+		dto.setNote(kept.note());
+		dto.setLastAnswerAt(kept.lastAnswerAt == null ? null
+				: kept.lastAnswerAt.truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString());
+		dto.setNotFound(kept.notFound);
+		dto.setOtherStoresUsesToday(kept.usesToday);
+		dto.setOtherStoresUsesThisMonth(kept.usesThisMonth);
+		dto.setOtherStoresAmountThisMonth(kept.amountThisMonth);
+		dto.setCardStatus(kept.cardStatus);
+		dto.setConventionStatus(kept.conventionStatus);
+		return dto;
 	}
 
 	/** What a line still counts once its returns took their quantity back (all of it: 0). */
