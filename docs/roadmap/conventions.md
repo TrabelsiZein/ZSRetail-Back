@@ -409,7 +409,10 @@ amount given back), already decided in step 3 (decision 7, L5). A prompt that sa
 - Step 3: the till (above).
 - Step 4: returns (`BLOCK_RETURN_FOR_PROMOTION`, the amount given back): decided in step 3 (decision 7, L5). Not the
   limits: they are step 3, part 2.
-- The "Relevé" tab: the usage read from the tickets (step 5); it also gets the page of the head office's overruns.
+- The "Relevé" tab: the usage read from the tickets (step 5); it also gets the page of the head office's overruns, its
+  second call for the tickets behind a row (R1, below), and (Zein, 2026-12-02, after F2) the convention card shown on
+  the head office's tickets history and returns history (the copies carry it since U1: `convention_code`,
+  `convention_card_number`, `convention_use`, `convention_amount`).
 - Step 6: the head office owns the conventions where it owns the promotions: below.
 
 ## Step 6 — the head office (agreed 2026-12-01)
@@ -720,3 +723,10 @@ N1; 560 is the demo store), both licensed with `license-local.json`, devenv `sto
   échangées" (no head office page lists the domains), `CUSTOMERS` included so that no domain stays raw. The
   `CONVENTION_PROMOTION_HEAD_OFFICE` sentences removed. What it does: `docs/modules/conventions.md`, "The head office,
   in the front (part F2)".
+- **F3** (2026-12-02, front `eb3321d`): as in the table (decisions 11, 16). `HEAD_OFFICE_UNREACHABLE` is a reason of its
+  own in `libs/convention-limit.js`: its sentence, a blue pill with a wifi-off icon, no figure in the card window, the
+  event's reason; every place of the till says it. Where it differs from the plan: a recalled held or table ticket's
+  card keeps the card window's limit (`recheckHeldCard`), said at once on the items screen; a reserved promo code
+  refused for a limit now says the limit's sentence (the L2 codes showed raw before, found with F3). Not built
+  (proposed only): a hint at a store not "online only" when the head office does not answer. What it does:
+  `docs/modules/conventions.md`, "The till's reason when the head office does not answer (part F3)".

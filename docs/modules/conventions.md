@@ -1570,6 +1570,26 @@ Front commits `4ff4ef2` (the head office) and `b34a59c` (the domains' labels):
 - Checks: `tools/conventions-check.mjs` (the field, the tab and its links, the head office route, the Stores switch,
   the labels against `DataDomain`). No browser test yet.
 
+### The till's reason when the head office does not answer (part F3)
+
+Front commit `eb3321d`. At a store "online only" (S1) with no current answer of the head office, the price answers'
+`conventionLimit.code` is `HEAD_OFFICE_UNREACHABLE`: a reason of its own in `libs/convention-limit.js`, never a limit
+reached.
+
+- **The sentence** (`pos.convention.limit.unreachable`): fr "Plafonds non vérifiés auprès du siège : vente aux prix
+  publics", en "Limits not checked with the head office: sale at public prices", ar "تعذّر التحقق من السقوف لدى
+  المقر: البيع بالأسعار العامة". The "limit reached" sentences unchanged.
+- **Where the cashier sees it**: the card set (the card's toast, its text), each price answer and cart pass on the items
+  and payment screens (a warning toast with a wifi-off icon, once per ticket), the card pill (blue, a wifi-off icon, the
+  sentence in its tooltip), the card window's line (the sentence, no figure: the store's own count alone would read as
+  the network's), a recalled held ticket (said at once) or table ticket (its pill), a reserved promo code refused
+  (`promoRefusalSaid`, the limit's sentence; before F3 the L2 codes `USES_PER_DAY_REACHED`… showed raw there). The
+  save does not judge the switch (S1): no 409 for it. The event `CONVENTION_LIMIT_REACHED`, reason
+  `HEAD_OFFICE_UNREACHABLE`, "plafonds non vérifiés (siège injoignable), prix publics".
+- **A store not "online only"** whose head office does not answer: N2 (own count, or the day's last figures); the till
+  says nothing. A hint was proposed, not built.
+- Checks: `tools/conventions-check.mjs` (the rules, each place, the three sentences, their length).
+
 ### The script's objects on a new installation (with D3)
 
 `ConventionScriptObjects` (core, every start, a store and a head office): `ix_sales_header_convention_card` (the
