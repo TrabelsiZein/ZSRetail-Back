@@ -2,6 +2,7 @@ package com.digithink.zsretail.core.service;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -234,6 +235,8 @@ public class ZZDataInitializer {
 			}
 			if (applicationModeService.isConventionManagedHere()) {
 				wanted.addAll(CONVENTION_ADMIN_PERMISSIONS); // 3.6.0: the Conventions pages (promotions owned here)
+			} else if (applicationModeService.isConventionEnabled()) {
+				wanted.addAll(CONVENTION_READ_PERMISSIONS); // 3.6.0, A1: the head office's conventions, read only
 			}
 			if (applicationModeService.keepsOwnStock()) {
 				wanted.addAll(COST_ADMIN_PERMISSIONS); // CMP: "Ajuster le CMP", a store that keeps its own stock
@@ -315,6 +318,8 @@ public class ZZDataInitializer {
 		}
 		if (applicationModeService.isConventionManagedHere()) {
 			permissions.addAll(CONVENTION_ADMIN_PERMISSIONS); // 3.6.0: the Conventions pages (promotions owned here)
+		} else if (applicationModeService.isConventionEnabled()) {
+			permissions.addAll(CONVENTION_READ_PERMISSIONS); // 3.6.0, A1: the head office's conventions, read only
 		}
 		if (applicationModeService.keepsOwnStock()) {
 			permissions.addAll(COST_ADMIN_PERMISSIONS); // CMP: "Ajuster le CMP"
@@ -488,6 +493,15 @@ public class ZZDataInitializer {
 	static final Set<String> CONVENTION_ADMIN_PERMISSIONS = new HashSet<>(Arrays.asList(
 			com.digithink.zsretail.core.convention.controller.ConventionAPI.READ,
 			com.digithink.zsretail.core.convention.controller.ConventionAPI.WRITE));
+
+	/**
+	 * 3.6.0, conventions step 6, part A1 (decision 17): a store whose promotions, and so conventions, are the head
+	 * office's, with the module on: ADMIN reads them (the read-only pages of F1), never the write key (every change there
+	 * is refused 409 CONVENTION_OWNED_BY_HEAD_OFFICE anyway). In ADMIN's set of a new database, given to ADMIN at every
+	 * start (a store of before); a write key ticked by hand earlier is left as it is (nothing is removed).
+	 */
+	static final Set<String> CONVENTION_READ_PERMISSIONS = Collections
+			.singleton(com.digithink.zsretail.core.convention.controller.ConventionAPI.READ);
 
 	/**
 	 * 3.2.0, POS machines step 1: the POS machines page, on every store (RFID or not; docs/modules/pos-machines.md). The key

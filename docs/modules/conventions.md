@@ -156,6 +156,34 @@ Roles page, F1). The labels of the Roles page and of `AdminLabels` come with F1:
 front's `tools/admin-labels-check.mjs --write` from the Roles page, so a key added by hand before the page has it would
 fail the front's check; until then an event names the key itself.
 
+**Step 6, part A1 (decision 17)**: at a store whose promotions, and so conventions, are the head office's, with the
+module on, ADMIN gets `read:admin-conventions` only (`ZZDataInitializer.CONVENTION_READ_PERMISSIONS`, a new database
+and every start; a write key ticked by hand earlier stays, nothing is removed): the read-only pages of F1. Module off:
+nothing. A new head office's ADMIN (module on): both keys, plus its head office pages; a new store owning its
+promotions: both. Live after a restart: stores D and E read only, store B and the head office both.
+
+Every call added or changed in step 6, who may call it and what is checked:
+
+| Call | Who | Checked | Test |
+|---|---|---|---|
+| `/conventions/**` at the head office: reads (list, one, cards, template) | a user | `read:admin-conventions` (403 `CONVENTION_FORBIDDEN`) | `ConventionAPITest` (rights, B4 cards' rights) |
+| `/conventions/**` at the head office: changes (create, edit, status, delete, cards, import, export) | a user | `write:admin-conventions` | `ConventionAPITest` |
+| `/conventions/**` at a store whose conventions are the head office's | a user | the reads as above; every change 409 `CONVENTION_OWNED_BY_HEAD_OFFICE` (after the write key) | `ConventionAPITest.ownedByHeadOffice` |
+| `GET /admin/headoffice/conventions/overruns`, `/overruns/count` (R1) | a user | `read:admin-conventions` | `HoConventionReportAPITest` |
+| `PUT /admin/headoffice/stores/{id}` with `conventionRequiresOnline` (S1) | a user | no right at the API, as the loyalty switches beside it (`redeemRequiresOnline`, `enrolRequiresOnline`): a logged-in user; the Stores page's route right is the front's | `StoreServiceTest.conventionRequiresOnline` (the rule of the field) |
+| `/admin/headoffice/promotions` with a reserved promotion (`conventionId`, D4) | a user | no convention right: the promotions API checks none of its own either | `HoPromotionRightsTest`, `HoPromotionServiceTest` (D4) |
+| `GET /ho/conventions/usage` (N1) | a store | the store's key (`X-Store-Code`, `X-Store-Key`); a user's token never passes | `StoreApiKeyFilterTest.conventionCallsNeedTheStoreKey`, `HeadOfficeConventionAPITest` (the principal) |
+| `GET /ho/down` domain `CONVENTIONS` (D1), `POST /ho/sales` with the card (U1), `POST /ho/heartbeat` with the switch (S1) | a store | the store's key | `StoreApiKeyFilterTest.conventionCallsNeedTheStoreKey` |
+| `GET /conventions/till-card` at a store (C1, N2, S1) | any logged-in user (the cashier) | no right | `ConventionTillAPITest` |
+
+F1 needs no new answer: `GET /config` gives `conventionEnabled` and `ownership.PROMOTIONS` (`HEAD_OFFICE`: the
+conventions are the head office's), read by the front's getters `conventionEnabled` and `conventionShown`.
+
+Live (2026-12-02): a head office user without `read:admin-conventions` (role `A1_NO_CONVENTIONS`): the overruns, the
+count and `/conventions` answer 403 `CONVENTION_FORBIDDEN` (the admin: 200); a store E user with both keys (role
+`A1_CONVENTIONS_WRITE`): `POST /conventions` 409 `CONVENTION_OWNED_BY_HEAD_OFFICE`, the list 200 (2 conventions); the
+usage question with no header, an admin's token only, or a wrong key: 401.
+
 ## The cards (part B4)
 
 `core.convention.service.ConventionCards`, on the same API, the same rights (the list: read; the rest: write), the same

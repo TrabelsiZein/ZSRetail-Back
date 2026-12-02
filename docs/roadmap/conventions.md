@@ -694,3 +694,11 @@ N1; 560 is the demo store), both licensed with `license-local.json`, devenv `sto
   returns: [{returnNumber, returnDate, storeCode, conventionAmount}]}], returnsElsewhere: [...]}`, the tickets of the
   period by completed date, each with its returns (a return made at another store listed under its ticket; a return
   whose ticket is not in the period, none by construction). Read on U1's card-led indexes (one card, one period).
+- **A1** (2026-12-02): as in the table (decision 17). `ZZDataInitializer.CONVENTION_READ_PERMISSIONS`: a store whose
+  promotions are the head office's, module on, ADMIN gets `read:admin-conventions` only (new database and every start;
+  nothing removed). The rights of every step 6 call, checked and tested: `docs/modules/conventions.md`, "The rights"
+  (the table). New tests: `ZZDataInitializerRolesTest` (the read-only case), `StoreApiKeyFilterTest
+  .conventionCallsNeedTheStoreKey`, `HoPromotionRightsTest`. Found, not changed: the head office's store PUT (the
+  loyalty switches and S1's) and its promotions API check no right at the API, a logged-in user is enough (the routes'
+  rights are the front's), as most of the API. F1 needs no new answer (`GET /config`: `conventionEnabled`,
+  `ownership.PROMOTIONS`). No native query touched.

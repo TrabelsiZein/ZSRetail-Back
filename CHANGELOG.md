@@ -356,6 +356,10 @@ step 1's parts).
   the stores whose promotions are the head office's (N1's rules), judged with today's limits, the amounts added in
   decimal in SQL (proved against the stores' rule on SQL Server), sorted and paged in the query. The right
   `read:admin-conventions`; 404 with the module off. No front yet (the page comes with step 5).
+- Conventions, step 6, part A1: at a store whose promotions (and so conventions) are the head office's, with
+  `convention.enabled=true`, the Administrateur role gets `read:admin-conventions` (a new database, and at the next
+  start of an existing one), never the write key: the coming read-only Conventions pages. Nothing is removed from a
+  role.
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:

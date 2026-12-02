@@ -296,6 +296,29 @@ class StoreApiKeyFilterTest {
 	}
 
 	@Test
+	@DisplayName("3.6.0, conventions step 6, A1: the store-to-head-office convention calls (the usage question, the"
+			+ " CONVENTIONS pull, the copies up, the heartbeat with the switch) need the store's key; a user token, even an"
+			+ " admin's, never passes")
+	void conventionCallsNeedTheStoreKey() throws Exception {
+		String jwt = JWT.create().withSubject("admin").sign(Algorithm.HMAC256(SecurityParams.SECRET));
+		for (String path : new String[] { "/ho/conventions/usage", "/ho/down", "/ho/sales", "/ho/heartbeat" }) {
+			SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("admin", null,
+					Collections.emptyList()));
+			MockHttpServletRequest request = request(path, null, null);
+			request.addHeader(SecurityParams.JWT_HEADER_NAME, SecurityParams.HEADER_PREFIX + jwt);
+			MockHttpServletResponse refused = new MockHttpServletResponse();
+			MockFilterChain chain = run(filter, request, refused);
+			assertRefused(refused, chain);
+
+			SecurityContextHolder.clearContext();
+			chain = run(filter, request(path, "RS01", key), new MockHttpServletResponse());
+			assertNotNull(chain.getRequest(), path);
+			assertSame(table.get(1L), SecurityContextHolder.getContext().getAuthentication().getPrincipal(), path);
+			SecurityContextHolder.clearContext();
+		}
+	}
+
+	@Test
 	@DisplayName("Control characters in the code are not written to the log")
 	void codeCleanedInLog() throws Exception {
 		run(filter, request("/ho/ping", "RS99\rFAKE LINE", key), new MockHttpServletResponse());

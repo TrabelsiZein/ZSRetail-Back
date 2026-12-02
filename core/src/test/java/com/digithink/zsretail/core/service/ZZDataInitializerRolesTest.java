@@ -512,8 +512,21 @@ class ZZDataInitializerRolesTest {
 		MockEnvironment promotionsUp = new MockEnvironment().withProperty("convention.enabled", "true")
 				.withProperty("ownership.promotions", "HEAD_OFFICE").withProperty("headoffice.url", "http://ho:888/zsretail/api")
 				.withProperty("headoffice.api-key", "k");
-		assertTrue(Collections.disjoint(CONVENTIONS, seedRoles(promotionsUp, false, Collections.emptyMap()).get("ADMIN")
-				.getPermissions()), "promotions from the head office: the conventions too, no page");
+		// 3.6.0, step 6, A1 (decision 17): promotions from the head office, the conventions too: ADMIN reads them only
+		Map<String, AppRole> readOnly = seedRoles(promotionsUp, false, Collections.emptyMap());
+		assertTrue(readOnly.get("ADMIN").getPermissions().contains("read:admin-conventions"), "the read-only pages");
+		assertFalse(readOnly.get("ADMIN").getPermissions().contains("write:admin-conventions"), "never the write key");
+		assertTrue(Collections.disjoint(CONVENTIONS, readOnly.get("RESPONSIBLE").getPermissions()));
+		assertTrue(Collections.disjoint(CONVENTIONS, readOnly.get("POS_USER").getPermissions()));
+		assertTrue(Collections.disjoint(CONVENTIONS, seedRoles(new MockEnvironment()
+				.withProperty("ownership.promotions", "HEAD_OFFICE").withProperty("headoffice.url", "http://ho:888/zsretail/api")
+				.withProperty("headoffice.api-key", "k"), false, Collections.emptyMap()).get("ADMIN").getPermissions()),
+				"promotions from the head office, the module off: nothing");
+		Map<String, AppRole> storeOfBefore = existingRoles("read:home", LICENSE);
+		seedRoles(promotionsUp, false, storeOfBefore);
+		assertTrue(storeOfBefore.get("ADMIN").getPermissions().contains("read:admin-conventions"), "a store of before");
+		assertFalse(storeOfBefore.get("ADMIN").getPermissions().contains("write:admin-conventions"));
+		assertEquals(Collections.singleton("read:admin-conventions"), staticSet("CONVENTION_READ_PERMISSIONS"));
 		Map<String, AppRole> headOffice = seedRoles(headOffice().withProperty("convention.enabled", "true"), false,
 				Collections.emptyMap());
 		assertTrue(headOffice.get("ADMIN").getPermissions().containsAll(CONVENTIONS), "head office, module on");
