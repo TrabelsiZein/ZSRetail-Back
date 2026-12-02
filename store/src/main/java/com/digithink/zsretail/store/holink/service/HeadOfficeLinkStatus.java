@@ -2,6 +2,7 @@ package com.digithink.zsretail.store.holink.service;
 
 import java.time.LocalDateTime;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
@@ -29,6 +30,30 @@ public class HeadOfficeLinkStatus {
 
 	public Snapshot get() {
 		return snapshot;
+	}
+
+	/** 3.6.0, L1: the two loyalty switches, saved (they hold across a restart); absent in the tests by hand. */
+	@Autowired(required = false)
+	private LoyaltySwitches loyaltySwitches;
+
+	/** The tests: the saved switches set by hand. */
+	void setLoyaltySwitches(LoyaltySwitches loyaltySwitches) {
+		this.loyaltySwitches = loyaltySwitches;
+	}
+
+	/**
+	 * L1: spending needs a fresh balance: the saved value (hol_link_right, every answer overwrites it), else the last
+	 * answer in memory; null when never received (not required, as before L1). Every reader asks here.
+	 */
+	public Boolean redeemRequiresOnline() {
+		Boolean saved = loyaltySwitches == null ? null : loyaltySwitches.redeemRequiresOnline();
+		return saved != null ? saved : snapshot.getRedeemRequiresOnline();
+	}
+
+	/** L1: enrolling needs the head office's answer: as {@link #redeemRequiresOnline()}. */
+	public Boolean enrolRequiresOnline() {
+		Boolean saved = loyaltySwitches == null ? null : loyaltySwitches.enrolRequiresOnline();
+		return saved != null ? saved : snapshot.getEnrolRequiresOnline();
 	}
 
 	/**

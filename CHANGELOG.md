@@ -349,6 +349,13 @@ step 1's parts).
   convention before the head office stopped keeps its price at the save (its recount on the kept figures). A
   convention without a limit and a store owning its conventions are not affected. No key, right or event code; the
   till's sentence for the code comes with F3.
+- Conventions, step 6, part L1 (a store linked to a head office): the two loyalty switches set per store on the head
+  office's Stores page, "spending points needs the head office" (`redeemRequiresOnline`) and "enrolling needs the head
+  office" (`enrolRequiresOnline`), are now saved at the store (`hol_link_right`, `REDEEM_REQUIRES_ONLINE`,
+  `ENROL_REQUIRES_ONLINE`) at each heartbeat answer: they hold after a restart and while the head office is
+  unreachable (before, a store restarted during an outage spent and enrolled offline until the head office answered).
+  Each answer overwrites them, in both directions. Nothing changes at the head office (its columns, the Stores page,
+  the answer); no script.
 - Conventions, step 6, part R1 (a head office): `GET /admin/headoffice/conventions/overruns?month=&conventionId=&storeId=
   &search=&page=&size=` lists the cards whose use in the network went over a limit of their convention (uses per day,
   uses per month, amount per month), one row per card, limit and period, with the limit, the real figure, the excess

@@ -139,7 +139,7 @@ public class StoreLoyaltyNetwork implements LoyaltyMemberNetwork {
 			if (!answer.isOk()) {
 				String why = answer.isAnswered() ? "HTTP " + answer.getStatus() : answer.getState() + ": " + answer.getMessage();
 				// Enrol switch (2026-10-04): this store enrols only with the head office's answer to the phone check
-				if (Boolean.TRUE.equals(linkStatus.get().getEnrolRequiresOnline())) {
+				if (Boolean.TRUE.equals(linkStatus.enrolRequiresOnline())) { // L1: saved
 					log.info("Loyalty: enrol refused, the head office did not answer the phone check ({})", why);
 					throw new NetworkException(503, ENROL_NEEDS_HEAD_OFFICE);
 				}
@@ -219,8 +219,8 @@ public class StoreLoyaltyNetwork implements LoyaltyMemberNetwork {
 		status.put("canAdjustPoints", snapshot.getCanAdjustPoints());
 		status.put("programEditable", false);
 		status.put("pointsAdjustable", Boolean.TRUE.equals(snapshot.getCanAdjustPoints()));
-		status.put("redeemRequiresOnline", snapshot.getRedeemRequiresOnline());
-		status.put("enrolRequiresOnline", snapshot.getEnrolRequiresOnline());
+		status.put("redeemRequiresOnline", linkStatus.redeemRequiresOnline()); // L1: the saved values
+		status.put("enrolRequiresOnline", linkStatus.enrolRequiresOnline());
 		status.put("freshWindowSeconds", LoyaltyFreshness.WINDOW.getSeconds());
 		return status;
 	}
@@ -262,7 +262,7 @@ public class StoreLoyaltyNetwork implements LoyaltyMemberNetwork {
 						+ "; the balance shown is this store's.";
 			}
 		}
-		boolean strict = Boolean.TRUE.equals(linkStatus.get().getRedeemRequiresOnline());
+		boolean strict = Boolean.TRUE.equals(linkStatus.redeemRequiresOnline()); // L1: saved
 		Map<String, Object> answer = new LinkedHashMap<>();
 		answer.put("member", loyaltyService.toMemberDTO(shown));
 		answer.put("fresh", refreshedAt != null);

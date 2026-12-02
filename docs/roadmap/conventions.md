@@ -727,6 +727,14 @@ N1; 560 is the demo store), both licensed with `license-local.json`, devenv `sto
   own in `libs/convention-limit.js`: its sentence, a blue pill with a wifi-off icon, no figure in the card window, the
   event's reason; every place of the till says it. Where it differs from the plan: a recalled held or table ticket's
   card keeps the card window's limit (`recheckHeldCard`), said at once on the items screen; a reserved promo code
-  refused for a limit now says the limit's sentence (the L2 codes showed raw before, found with F3). Not built
-  (proposed only): a hint at a store not "online only" when the head office does not answer. What it does:
-  `docs/modules/conventions.md`, "The till's reason when the head office does not answer (part F3)".
+  refused for a limit now says the limit's sentence (the L2 codes showed raw before, found with F3). What it does:
+  `docs/modules/conventions.md`, "The till's reason when the head office does not answer (part F3)". Zein: at a store
+  not "online only" the till stays silent when the head office does not answer. **Only if a customer asks**: a small
+  grey line in the card window ("Siège injoignable : plafonds comptés avec les chiffres du magasin"), shown when no
+  answer came that day; never a toast nor a pill state.
+- **L1** (2026-12-02): as in the table (decision 11), Zein's reading corrected before coding: a store-side save, no
+  head office change, no script, no front. `LoyaltySwitches` (every linked store) saves `redeemRequiresOnline` and
+  `enrolRequiresOnline` in `hol_link_right` at each heartbeat answer (both directions, S1's rule); `HeadOfficeLinkStatus`
+  answers them from the saved rows for every reader (`StoreLoyaltyHooks`, `StoreLoyaltyNetwork`, `HeadOfficeLinkAPI`).
+  `canEditMembers` and `canAdjustPoints` stay in memory. Unlinked: the rows stay unread; another head office: its
+  first answer overwrites them. What it does: `docs/modules/head-office.md`, "The two switches at the store".

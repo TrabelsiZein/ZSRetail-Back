@@ -24,6 +24,7 @@ import com.digithink.zsretail.store.holink.service.ConventionRequiresOnline;
 import com.digithink.zsretail.store.holink.service.CopiesDownPuller;
 import com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus;
 import com.digithink.zsretail.store.holink.service.LinkExchangeLog;
+import com.digithink.zsretail.store.holink.service.LoyaltySwitches;
 import com.digithink.zsretail.store.holink.service.TicketTemplatesManaged;
 
 import lombok.extern.log4j.Log4j2;
@@ -73,6 +74,10 @@ public class HeartbeatJob implements LinkJob {
 	@Autowired(required = false)
 	private ObjectProvider<ConventionRequiresOnline> conventionRequiresOnline;
 
+	/** 3.6.0, L1: the two loyalty switches saved (hol_link_right), on every linked store. */
+	@Autowired(required = false)
+	private ObjectProvider<LoyaltySwitches> loyaltySwitches;
+
 	public HeartbeatJob(HeadOfficeClient client, HeadOfficeLinkStatus status, LinkExchangeLog exchangeLog,
 			@Value("${headoffice.heartbeat-interval-seconds:" + HeartbeatJob.DEFAULT_INTERVAL_SECONDS + "}") long intervalSeconds) {
 		this.client = client;
@@ -121,6 +126,14 @@ public class HeartbeatJob implements LinkJob {
 				log.warn("Head office link: the ticket templates switch not saved ({})", e.getMessage());
 			}
 			pullTicketTemplates(templates);
+		}
+		LoyaltySwitches loyalty = loyaltySwitches == null ? null : loyaltySwitches.getIfAvailable();
+		if (online && loyalty != null) { // 3.6.0, L1: the two loyalty switches saved, so they hold across a restart
+			try {
+				loyalty.received(result.getRedeemRequiresOnline(), result.getEnrolRequiresOnline(), at);
+			} catch (RuntimeException e) {
+				log.warn("Head office link: the loyalty switches not saved ({})", e.getMessage());
+			}
 		}
 		ConventionRequiresOnline conventionSwitch = conventionRequiresOnline == null ? null
 				: conventionRequiresOnline.getIfAvailable();

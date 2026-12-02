@@ -56,7 +56,7 @@ public class StoreLoyaltyHooks implements LoyaltyNetworkHooks {
 	 */
 	@Override
 	public void beforeRedeem(LoyaltyMember member, int points) {
-		if (points > 0 && Boolean.TRUE.equals(linkStatus.get().getRedeemRequiresOnline())
+		if (points > 0 && Boolean.TRUE.equals(linkStatus.redeemRequiresOnline()) // L1: saved, holds across a restart
 				&& !freshness.isFresh(member.getCardNumber())) {
 			throw new IllegalStateException(FRESH_BALANCE_REQUIRED);
 		}
