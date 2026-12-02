@@ -657,6 +657,7 @@ class SharedLoyaltyRoundTripTest {
 		assertEquals(Boolean.FALSE, answer.get("fresh"));
 		assertNull(answer.get("refreshedAt"));
 		assertEquals(StoreLoyaltyNetwork.NOT_FRESH_UNREACHABLE, answer.get("message"));
+		assertEquals("LOYALTY_NOT_FRESH_UNREACHABLE", answer.get("messageCode"), "3.6.0: the till translates it");
 		assertEquals(240, ((LoyaltyMemberDTO) answer.get("member")).getLoyaltyPoints());
 		assertEquals(Boolean.TRUE, answer.get("canRedeem"), "a lenient store spends anyway");
 		linkStatus.record(HeadOfficeCallResult.online("t", false, false, true), NOW);
@@ -795,6 +796,7 @@ class SharedLoyaltyRoundTripTest {
 				() -> network.enrol(request("ALI", "22984935")));
 		assertEquals(503, refused.getStatus());
 		assertEquals(StoreLoyaltyNetwork.ENROL_NEEDS_HEAD_OFFICE, refused.getMessage());
+		assertEquals("LOYALTY_ENROL_NEEDS_HEAD_OFFICE", refused.getCode(), "3.6.0: its code");
 		assertTrue(db.members.values().stream().noneMatch(m -> "22984935".equals(m.getPhone())), "nothing created");
 		assertEquals(349, storeLoyalty.earnPoints(existing, sale(349.0, "S1"), null), "sales and earning go on");
 		assertEquals(1, storeLoyalty.searchMembers("2995").size(), "finding a member goes on");

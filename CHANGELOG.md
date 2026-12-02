@@ -349,6 +349,12 @@ step 1's parts).
   convention before the head office stopped keeps its price at the save (its recount on the kept figures). A
   convention without a limit and a store owning its conventions are not affected. No key, right or event code; the
   till's sentence for the code comes with F3.
+- Loyalty owned by the head office (step 6 screen tests): the messages that reach the till now carry a code beside
+  their text, so the till says them in its language: `GET /loyalty/member/{id}/fresh` adds `messageCode` (and
+  `messageParams`) to its reason (`LOYALTY_NOT_FRESH_UNREACHABLE`, `_UNKNOWN`, `_UNEXPECTED` {status}, `_NOT_SAVED`,
+  `LOYALTY_NOT_IN_REGISTER`); the enrol refused without the head office's answer (503) adds `code`
+  `LOYALTY_ENROL_NEEDS_HEAD_OFFICE`; the phone already taken (409) adds `code` `LOYALTY_PHONE_TAKEN` (or `_INACTIVE`) and
+  `params` {cardNumber, firstName, lastName}. The texts are unchanged (an older till shows them as before).
 - Conventions, step 6, part L1 (a store linked to a head office): the two loyalty switches set per store on the head
   office's Stores page, "spending points needs the head office" (`redeemRequiresOnline`) and "enrolling needs the head
   office" (`enrolRequiresOnline`), are now saved at the store (`hol_link_right`, `REDEEM_REQUIRES_ONLINE`,

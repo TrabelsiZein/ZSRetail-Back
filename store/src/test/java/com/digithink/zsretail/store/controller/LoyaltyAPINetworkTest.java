@@ -120,7 +120,10 @@ class LoyaltyAPINetworkTest {
 		InMemoryLoyalty.inject(api, "network", network(null));
 		ResponseEntity<?> answer = api.createMember(request("29954290"));
 		assertEquals(409, answer.getStatusCodeValue());
+		// 3.6.0: and its code with the values (the till says it in its own language)
 		assertEquals(Map.of("error", "Ce numéro est déjà utilisé par la carte LYL-STORE-B-000001 (SAMI BEN), carte désactivée",
+				"code", "LOYALTY_PHONE_TAKEN_INACTIVE",
+				"params", Map.of("cardNumber", "LYL-STORE-B-000001", "firstName", "SAMI", "lastName", "BEN"),
 				"existingCardNumber", "LYL-STORE-B-000001", "existingCardActive", false), answer.getBody());
 	}
 
@@ -137,6 +140,17 @@ class LoyaltyAPINetworkTest {
 		ResponseEntity<?> answer = api.createMember(request("29954290"));
 		assertEquals(503, answer.getStatusCodeValue());
 		assertEquals(Map.of("error", StoreLoyaltyNetwork.ENROL_NEEDS_HEAD_OFFICE), answer.getBody());
+		// 3.6.0: the store's refusal carries its code (the till's sentence in its language)
+		InMemoryLoyalty.inject(api, "network", new StoreLoyaltyNetwork(null, null, null, null, null, null, null, null,
+				org.springframework.transaction.support.TransactionOperations.withoutTransaction()) {
+			@Override
+			public LoyaltyMemberDTO enrol(CreateLoyaltyMemberRequestDTO request) {
+				throw new StoreLoyaltyNetwork.NetworkException(503, StoreLoyaltyNetwork.ENROL_NEEDS_HEAD_OFFICE,
+						StoreLoyaltyNetwork.ENROL_NEEDS_HEAD_OFFICE_CODE);
+			}
+		});
+		assertEquals(Map.of("error", StoreLoyaltyNetwork.ENROL_NEEDS_HEAD_OFFICE, "code", "LOYALTY_ENROL_NEEDS_HEAD_OFFICE"),
+				api.createMember(request("29954290")).getBody());
 	}
 
 	@Test

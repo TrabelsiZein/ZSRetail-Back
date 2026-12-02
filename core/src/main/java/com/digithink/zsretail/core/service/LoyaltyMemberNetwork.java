@@ -31,13 +31,34 @@ public interface LoyaltyMemberNetwork {
 
 		private static final long serialVersionUID = 1L;
 
+		/** 3.6.0: the codes of the answer (the front's serverErrors.<code>: the sentence in the screen's language). */
+		public static final String CODE = "LOYALTY_PHONE_TAKEN";
+		public static final String CODE_INACTIVE = "LOYALTY_PHONE_TAKEN_INACTIVE";
+
 		private final String cardNumber;
 		private final boolean cardActive;
+		private final String firstName;
+		private final String lastName;
 
 		public PhoneTakenException(String cardNumber, String firstName, String lastName, Boolean active) {
 			super(LoyaltyService.phoneTakenMessage(cardNumber, firstName, lastName, active));
 			this.cardNumber = cardNumber;
 			this.cardActive = Boolean.TRUE.equals(active);
+			this.firstName = firstName;
+			this.lastName = lastName;
+		}
+
+		/** 3.6.0: the code of the answer (an inactive card has its own sentence). */
+		public String getCode() {
+			return cardActive ? CODE : CODE_INACTIVE;
+		}
+
+		public String getFirstName() {
+			return firstName;
+		}
+
+		public String getLastName() {
+			return lastName;
 		}
 
 		public String getCardNumber() {
@@ -55,14 +76,25 @@ public interface LoyaltyMemberNetwork {
 		private static final long serialVersionUID = 1L;
 
 		private final int status;
+		/** 3.6.0: the refusal's code (the front's serverErrors.<code>); null for a message without one. */
+		private final String code;
 
 		public NetworkException(int status, String message) {
+			this(status, message, null);
+		}
+
+		public NetworkException(int status, String message, String code) {
 			super(message);
 			this.status = status;
+			this.code = code;
 		}
 
 		public int getStatus() {
 			return status;
+		}
+
+		public String getCode() {
+			return code;
 		}
 	}
 }

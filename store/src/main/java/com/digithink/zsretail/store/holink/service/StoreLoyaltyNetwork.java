@@ -3,6 +3,7 @@ package com.digithink.zsretail.store.holink.service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -68,6 +69,16 @@ public class StoreLoyaltyNetwork implements LoyaltyMemberNetwork {
 	public static final String ENROL_NEEDS_HEAD_OFFICE = "The head office cannot be reached: this store enrols a"
 			+ " member only after the head office has checked the phone number. Try again later; the sale can go on"
 			+ " without the card.";
+	/**
+	 * 3.6.0: the codes of these messages, sent beside them (the till says them in its own language: the front's
+	 * serverErrors.<code>; the English text stays for an older till and the logs).
+	 */
+	public static final String ENROL_NEEDS_HEAD_OFFICE_CODE = "LOYALTY_ENROL_NEEDS_HEAD_OFFICE";
+	public static final String NOT_FRESH_UNREACHABLE_CODE = "LOYALTY_NOT_FRESH_UNREACHABLE";
+	public static final String NOT_FRESH_UNKNOWN_CODE = "LOYALTY_NOT_FRESH_UNKNOWN";
+	public static final String NOT_FRESH_UNEXPECTED_CODE = "LOYALTY_NOT_FRESH_UNEXPECTED";
+	public static final String NOT_FRESH_NOT_SAVED_CODE = "LOYALTY_NOT_FRESH_NOT_SAVED";
+	public static final String NOT_IN_REGISTER_CODE = "LOYALTY_NOT_IN_REGISTER";
 	static final String NOT_FRESH_UNREACHABLE = "The head office does not answer: the balance shown is this store's.";
 	static final String NOT_FRESH_UNKNOWN = "The head office does not know this card yet: the balance shown is this"
 			+ " store's.";
@@ -141,7 +152,7 @@ public class StoreLoyaltyNetwork implements LoyaltyMemberNetwork {
 				// Enrol switch (2026-10-04): this store enrols only with the head office's answer to the phone check
 				if (Boolean.TRUE.equals(linkStatus.enrolRequiresOnline())) { // L1: saved
 					log.info("Loyalty: enrol refused, the head office did not answer the phone check ({})", why);
-					throw new NetworkException(503, ENROL_NEEDS_HEAD_OFFICE);
+					throw new NetworkException(503, ENROL_NEEDS_HEAD_OFFICE, ENROL_NEEDS_HEAD_OFFICE_CODE);
 				}
 				log.info("Loyalty: phone not checked at the head office, checked here only ({})", why);
 			}
@@ -239,8 +250,11 @@ public class StoreLoyaltyNetwork implements LoyaltyMemberNetwork {
 		LoyaltyMember shown = member;
 		LocalDateTime refreshedAt = null;
 		String message;
+		String messageCode = null; // 3.6.0: the till's sentence of the message (serverErrors.<code>)
+		Integer httpStatus = null;
 		if (member.getOrigin() != RecordOrigin.HEAD_OFFICE) {
 			message = NOT_IN_REGISTER;
+			messageCode = NOT_IN_REGISTER_CODE;
 		} else {
 			LiveAnswer<LoyaltyMemberCopyDTO> answer = client.fetchLoyaltyMember(member.getCardNumber());
 			if (answer.isOk()) {
@@ -252,14 +266,19 @@ public class StoreLoyaltyNetwork implements LoyaltyMemberNetwork {
 					message = null;
 				} else {
 					message = outcome == null ? "not saved" : outcome.getError();
+					messageCode = NOT_FRESH_NOT_SAVED_CODE;
 				}
 			} else if (!answer.isAnswered()) {
 				message = NOT_FRESH_UNREACHABLE;
+				messageCode = NOT_FRESH_UNREACHABLE_CODE;
 			} else if (answer.getStatus() == 404) {
 				message = NOT_FRESH_UNKNOWN;
+				messageCode = NOT_FRESH_UNKNOWN_CODE;
 			} else {
 				message = "Unexpected answer from the head office: HTTP " + answer.getStatus()
 						+ "; the balance shown is this store's.";
+				messageCode = NOT_FRESH_UNEXPECTED_CODE;
+				httpStatus = answer.getStatus();
 			}
 		}
 		boolean strict = Boolean.TRUE.equals(linkStatus.redeemRequiresOnline()); // L1: saved
@@ -268,6 +287,11 @@ public class StoreLoyaltyNetwork implements LoyaltyMemberNetwork {
 		answer.put("fresh", refreshedAt != null);
 		answer.put("refreshedAt", refreshedAt);
 		answer.put("message", message);
+		if (messageCode != null) { // 3.6.0: the till translates it (the English message kept for an older till)
+			answer.put("messageCode", messageCode);
+			answer.put("messageParams", httpStatus == null ? Collections.emptyMap()
+					: Collections.singletonMap("status", httpStatus));
+		}
 		answer.put("redeemRequiresOnline", strict);
 		answer.put("canRedeem", !strict || freshness.isFresh(shown.getCardNumber()));
 		return answer;

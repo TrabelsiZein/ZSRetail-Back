@@ -101,8 +101,18 @@ public class LoyaltyAPI {
 			return ResponseEntity.ok(created);
 		} catch (LoyaltyMemberNetwork.PhoneTakenException e) {
 			// Loyalty owned by the head office only: the card in fields beside today's message
-			return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage(),
-					"existingCardNumber", e.getCardNumber(), "existingCardActive", e.isCardActive()));
+			// 3.6.0: and its code with the values (the till says it in its own language: serverErrors.<code>)
+			Map<String, Object> params = new java.util.LinkedHashMap<>();
+			params.put("cardNumber", e.getCardNumber());
+			params.put("firstName", e.getFirstName() == null ? "" : e.getFirstName());
+			params.put("lastName", e.getLastName() == null ? "" : e.getLastName());
+			Map<String, Object> body = new java.util.LinkedHashMap<>();
+			body.put("error", e.getMessage());
+			body.put("code", e.getCode());
+			body.put("params", params);
+			body.put("existingCardNumber", e.getCardNumber());
+			body.put("existingCardActive", e.isCardActive());
+			return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
 		} catch (LoyaltyMemberNetwork.NetworkException e) {
 			return networkRefusal(e); // enrol switch: 503 when the head office did not answer the phone check
 		} catch (IllegalArgumentException e) {
@@ -374,7 +384,9 @@ public class LoyaltyAPI {
 
 	/** Step 4: a member change refused by (or without) the head office, with its status. */
 	private static ResponseEntity<?> networkRefusal(LoyaltyMemberNetwork.NetworkException e) {
-		return ResponseEntity.status(e.getStatus()).body(Map.of("error", e.getMessage()));
+		// 3.6.0: a refusal with a code also sends it (the front's serverErrors.<code>); the English text kept beside it
+		return ResponseEntity.status(e.getStatus()).body(e.getCode() == null ? Map.of("error", e.getMessage())
+				: Map.of("error", e.getMessage(), "code", e.getCode()));
 	}
 
 	/** Step 4: a write the head office owns (program, manual point adjustment): 409. */
