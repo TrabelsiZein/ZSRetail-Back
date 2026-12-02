@@ -128,7 +128,7 @@ public class HoTicket extends _BaseEntity {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Boolean conventionUse;
 
-	/** The lines' convention amounts summed (TTC), rounded to the millime. */
+	/** The lines' convention amounts summed (TTC), unrounded: a count rounds its total once. */
 	@Column(name = "convention_amount")
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double conventionAmount;

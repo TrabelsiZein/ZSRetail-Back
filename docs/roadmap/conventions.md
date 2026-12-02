@@ -528,7 +528,7 @@ gives public prices and a reason code, and the sale goes through.
 | **L1** | The loyalty switches to `hol_link_right` (last, separate) | `HeadOfficeLinkStatus`, `StoreLoyaltyHooks`, `StoreLoyaltyNetwork`, `HeartbeatJob` | `SharedLoyaltyRoundTripTest`, a restart |
 
 **Before deployment** (CHANGELOG, as the parts land): `convention.enabled=true` on the head office and on each store;
-a store's own conventions suspended at its first pull; the stores upgraded to 3.6.0 before relying on reserved
+a store's own conventions suspended at its first pull; the head office upgraded before its stores (U1: an older head office drops the card from the copies), the stores upgraded to 3.6.0 before relying on reserved
 promotions; sqlcmd `-I` also for `ho_ticket` and `ho_return` at a head office (U1); the switch off by default; with L1
 the two loyalty switches hold across a restart.
 
@@ -623,3 +623,10 @@ needs them (Zein's go: databases and starts).
   use 1 then returned in full was sent again and its row became use 0; the sale without a card has every new column
   null; store B's local card arrived (kept, never counted: `owner_promotions` `LOCAL`); the N1-shaped counts seek both
   indexes (2 logical reads).
+- **Checks after U1** (Zein, 2026-12-02): card `D2-SANTE-00011` counts 1 use and 95.2 this month at store D (its
+  till-card answer) and at the head office (380.8 of tickets less 285.6 of returns, 1 use): they agree (the report's
+  "190.4" was a mistake of the report, not of the data). The ticket's `conventionAmount` now travels unrounded, as the
+  returns' (a line may hold the till's amount as sent); **N1 must sum in decimal** (`BigDecimal.valueOf` of each value,
+  cut at 9 decimals, half up to the millime): summed as doubles, a half-millime tie can be a millime low
+  (`ConventionCopyAmountsTest`, module doc "The same millime on both sides"). The deployment order: the head office
+  before its stores (`docs/deploy-note.md`).

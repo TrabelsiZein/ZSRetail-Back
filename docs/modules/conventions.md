@@ -1156,7 +1156,7 @@ will be read from these rows (N1).
 |---|---|---|
 | ticket | `conventionCode`, `conventionCardNumber` | the card's convention and number (a ticket with a card, even without a benefit) |
 | ticket | `conventionUse` | `sales_header.convention_use`: true the card's use, false a benefit that is not a use, null no benefit |
-| ticket | `conventionAmount` | the lines' amounts summed, rounded to the millime (the head office counts without the lines) |
+| ticket | `conventionAmount` | the lines' amounts summed, unrounded (the head office counts without the lines; a count rounds once) |
 | ticket line | `conventionAmount` | `sales_line.convention_amount`: **not null = the line counts** |
 | return | `conventionCode`, `conventionCardNumber` | the original ticket's card |
 | return | `originalCompletedDate` | the original ticket's `completedDate`: its calendar month gets the amount back |
@@ -1192,6 +1192,16 @@ will be read from these rows (N1).
   dropped, the copy marked SENT with its hash; such a copy is sent again only when the document changes. No backfill.
 - **A store that owns its promotions** (store B) sends its own conventions' codes and cards the same way: the head office
   keeps them but never counts them (N1 reads only the stores whose `owner_promotions` is `HEAD_OFFICE`).
+- **The same millime on both sides** (checked after U1, `ConventionCopyAmountsTest`): the store counts a card's
+  amount as its lines' amounts kept after their returns, summed, rounded once (`ConventionUsage`); the head office will
+  count the tickets' `conventionAmount` minus the returns' `conventionAmount`. Both sums travel **unrounded** (a line
+  may hold the till's amount as sent, L3; a rounded ticket sum could then be a millime off), the head office's columns
+  are `float` (8 bytes, as the store's `sales_line.convention_amount`: no decimal scale, about 15 significant digits).
+  **N1 sums in decimal**: each column value as the decimal it prints as (`BigDecimal.valueOf`), added exactly, cut at
+  9 decimals, then half up to the millime. Summed as doubles, a half-millime tie can land a millime low: 384.925 for 4
+  units with 3.28 back and 643.17408 for 1.686 all back keep 69.2865, which is 69.287 at the store and 69.286 from
+  the doubles. In decimal, 500,000 random tickets (1 to 4 lines, whole and bulk quantities, millime and unrounded
+  amounts, 1 to 3 returns) give the store's millime every time. 1 of 3 units: 95.2 x 2 / 3 = 63.467 on both sides.
 - **Live** (2026-12-02, SQL Server; the script run twice on `pos_headoffice` with `sqlcmd -I`, the three instances on
   the new build; "Run now" of `SALES_PUSH`). Store D, card `D2-SANTE-00011` (`D4-SANTE-20`, 20 %, item 100.000 HT):
   sale 1 (95.2) returned in full, sale 2 (2 units, 190.4) returned by one, sale 3 without a card. At the head office:

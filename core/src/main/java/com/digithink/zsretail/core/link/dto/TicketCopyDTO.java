@@ -99,7 +99,7 @@ public class TicketCopyDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Boolean conventionUse;
 
-	/** The sum of the lines' conventionAmount, rounded to the millime (the head office counts without the lines). */
+	/** The sum of the lines' conventionAmount, unrounded (the head office counts without the lines, rounding once). */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double conventionAmount;
 

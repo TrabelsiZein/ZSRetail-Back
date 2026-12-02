@@ -31,7 +31,6 @@ import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model._BaseEntity;
-import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.model.SessionCashCount;
 import com.digithink.zsretail.store.service.ScannedTicketsSummary;
 
@@ -144,7 +143,9 @@ public final class SalesCopyMapper {
 			copy.setConventionCode(card.conventionCode);
 			copy.setConventionCardNumber(card.cardNumber);
 			copy.setConventionUse(header.getConventionUse());
-			copy.setConventionAmount(sum(copy.getLines().stream().map(TicketLineCopyDTO::getConventionAmount), true));
+			// Unrounded, as the returns': the store counts round(sum of the lines kept) once, and so must the head office
+			// (a line may hold the till's amount as sent, L3: a rounded header could then be a millime off)
+			copy.setConventionAmount(sum(copy.getLines().stream().map(TicketLineCopyDTO::getConventionAmount)));
 		}
 		for (Payment payment : inStoreOrder(payments)) {
 			PaymentCopyDTO paymentCopy = new PaymentCopyDTO();
@@ -222,7 +223,7 @@ public final class SalesCopyMapper {
 			copy.setConventionCode(card.conventionCode);
 			copy.setConventionCardNumber(card.cardNumber);
 			copy.setOriginalCompletedDate(original == null ? null : original.getCompletedDate());
-			copy.setConventionAmount(sum(copy.getLines().stream().map(ReturnLineCopyDTO::getConventionAmount), false));
+			copy.setConventionAmount(sum(copy.getLines().stream().map(ReturnLineCopyDTO::getConventionAmount)));
 		}
 		return copy;
 	}
@@ -244,8 +245,8 @@ public final class SalesCopyMapper {
 		return sold.getConventionAmount() * returned.doubleValue() / soldQuantity.doubleValue();
 	}
 
-	/** The sum of the amounts set; null when none is. Rounded to the millime when asked. */
-	private static Double sum(Stream<Double> amounts, boolean rounded) {
+	/** The sum of the amounts set, unrounded; null when none is. */
+	private static Double sum(Stream<Double> amounts) {
 		double total = 0.0;
 		boolean any = false;
 		for (Double amount : (Iterable<Double>) amounts::iterator) {
@@ -254,10 +255,7 @@ public final class SalesCopyMapper {
 				any = true;
 			}
 		}
-		if (!any) {
-			return null;
-		}
-		return rounded ? Quantities.roundAmount(total) : total;
+		return any ? total : null;
 	}
 
 	/** A session without scanned tickets (its scanned-tickets entries: only the methods declared at its closing). */

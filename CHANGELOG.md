@@ -28,8 +28,14 @@ step 1's parts).
   `ownership.promotions` is `HEAD_OFFICE`. Such a store takes the head office's conventions and cards (module on or
   off) and suspends its own at its first pull (kept, with their cards); a code or card number equal to one of its own
   is an `ERROR` on the received record (the "Données échangées" page), the store's own row untouched. **A promotion
-  reserved to a convention reaches only a store reporting 3.6.0 or later** (its heartbeat's version): upgrade the
-  stores first; an older store gets it as removed, and once its heartbeat reports 3.6.0 its next pull brings it.
+  reserved to a convention reaches only a store reporting 3.6.0 or later** (its heartbeat's version): rely on reserved
+  promotions once the stores run 3.6.0; an older store gets it as removed, and once its heartbeat reports 3.6.0 its
+  next pull brings it.
+- **In a network, upgrade the head office to 3.6.0 before its stores** (`docs/deploy-note.md`, "Upgrade from 3.5.0 to
+  3.6.0"). A 3.6.0 store sends the convention card on its ticket and return copies (step 6, U1); a 3.5.0 head office
+  accepts the copies but drops those fields, the store marks them sent, and such a ticket is sent again only if it
+  changes: its card's use would never be counted in the network's limits. The reverse is safe (a 3.6.0 head office
+  takes a 3.5.0 store's copies with the new columns empty, and keeps reserved promotions from it).
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):
@@ -297,7 +303,7 @@ step 1's parts).
   a blocked card at the public price.
 - Conventions, step 6, part U1: the ticket and return copies sent to the head office carry the convention card by code
   and number (never an id) and what they count: ticket `conventionCode`, `conventionCardNumber`, `conventionUse`,
-  `conventionAmount` (the lines' sum), line `conventionAmount`; return `conventionCode`, `conventionCardNumber`,
+  `conventionAmount` (the lines' sum, unrounded: N1 rounds once), line `conventionAmount`; return `conventionCode`, `conventionCardNumber`,
   `originalCompletedDate`, `conventionAmount`, line `conventionAmount` (the original line's share, unrounded). Only in
   the JSON when set: a document without a card is the same JSON and copy hash as before. The head office keeps them on
   its copies (new columns); an older store's copies are accepted with them empty; an older head office ignores them.

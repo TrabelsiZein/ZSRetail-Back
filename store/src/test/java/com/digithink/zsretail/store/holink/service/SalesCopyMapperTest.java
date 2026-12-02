@@ -676,7 +676,7 @@ class SalesCopyMapperTest {
 
 	@Test
 	@DisplayName("U1: a ticket with a card carries its convention code and card number (never an id), its use, the sum of"
-			+ " its lines' amounts rounded to the millime; each counted line its amount, a public line none")
+			+ " its lines' amounts (unrounded); each counted line its amount, a public line none")
 	void ticketWithCard() throws Exception {
 		List<SalesLine> lines = new ArrayList<>();
 		SalesHeader header = cardTicket(lines);
@@ -686,7 +686,7 @@ class SalesCopyMapperTest {
 		assertEquals("ZEN-SANTE", copy.getConventionCode());
 		assertEquals("ZEN-SANTE-00011", copy.getConventionCardNumber());
 		assertEquals(Boolean.TRUE, copy.getConventionUse());
-		assertEquals(48.001, copy.getConventionAmount(), 0.0, "32 + 16.0005, rounded to the millime");
+		assertEquals(48.0005, copy.getConventionAmount(), 1e-9, "32 + 16.0005, unrounded: a count rounds once");
 		assertEquals(32.0, copy.getLines().get(0).getConventionAmount());
 		assertEquals(16.0005, copy.getLines().get(1).getConventionAmount());
 		assertNull(copy.getLines().get(2).getConventionAmount(), "a public line does not count");
