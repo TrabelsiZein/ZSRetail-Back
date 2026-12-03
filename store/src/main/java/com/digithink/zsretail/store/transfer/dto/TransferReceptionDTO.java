@@ -9,8 +9,8 @@ import java.util.List;
 import lombok.Data;
 
 /**
- * 3.6.0, Réception transfert: a reception with its lines and its totals. {@code scannedLineId}: after a scan, the line
- * it counted (the page shows it); null otherwise. In the history (GET /transfer-receptions) the lines are left out:
+ * 3.6.0, Réception transfert: a reception with its lines and its totals (a scan or a reset answers with its one line
+ * only: TransferReceptionCountDTO). In the history (GET /transfer-receptions) the lines are left out:
  * {@code lineCount} and the totals only.
  */
 @Data
@@ -38,6 +38,5 @@ public class TransferReceptionDTO {
 	private int lineCount;
 	private BigDecimal totalInTransit = BigDecimal.ZERO;
 	private BigDecimal totalCounted = BigDecimal.ZERO;
-	private Long scannedLineId;
 	private List<TransferReceptionLineDTO> lines = new ArrayList<>();
 }

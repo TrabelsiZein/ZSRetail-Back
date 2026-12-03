@@ -94,6 +94,7 @@ public final class TransferTestBed implements AutoCloseable {
 							"jdbc:h2:mem:transferservice;DB_CLOSE_DELAY=-1;MODE=MSSQLServer;LOCK_TIMEOUT=20000")
 					.setProperty("hibernate.dialect", "org.hibernate.dialect.H2Dialect")
 					.setProperty("hibernate.connection.pool_size", "8")
+					.setProperty("hibernate.generate_statistics", "true") // F3: what a scan reads (TransferReceptionServiceTest)
 					.setProperty("hibernate.hbm2ddl.auto", "create").buildSessionFactory();
 		}
 		return sessions;

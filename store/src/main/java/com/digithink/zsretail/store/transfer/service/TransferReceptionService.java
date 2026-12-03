@@ -41,6 +41,7 @@ import com.digithink.zsretail.erp.api.dto.ErpTransferOrderDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTransferOrderLineDTO;
 import com.digithink.zsretail.store.transfer.TransferReceptionException;
 import com.digithink.zsretail.store.transfer.dto.TransferInTransitDTO;
+import com.digithink.zsretail.store.transfer.dto.TransferReceptionCountDTO;
 import com.digithink.zsretail.store.transfer.dto.TransferReceptionDTO;
 import com.digithink.zsretail.store.transfer.dto.TransferReceptionLineDTO;
 import com.digithink.zsretail.store.transfer.model.TransferReception;
@@ -195,7 +196,7 @@ public class TransferReceptionService {
 
 	/** A reception with its lines. 404 RECEPTION_NOT_FOUND. */
 	public TransferReceptionDTO get(Long id) {
-		return toDto(reception(id), null);
+		return toDto(reception(id));
 	}
 
 	// --- the history ---------------------------------------------------------------------------------------------
@@ -244,7 +245,7 @@ public class TransferReceptionService {
 
 	/** A reception of the history: its header, its line count and totals, no lines. */
 	private TransferReceptionDTO summary(TransferReception reception, Object[] totals) {
-		TransferReceptionDTO dto = header(reception, null);
+		TransferReceptionDTO dto = header(reception);
 		if (totals != null) {
 			dto.setLineCount(((Number) totals[1]).intValue());
 			dto.setTotalInTransit(totals[2] == null ? BigDecimal.ZERO : (BigDecimal) totals[2]);
@@ -259,8 +260,9 @@ public class TransferReceptionService {
 	 * One scan: the item of the code (an active barcode, else an item code) counts +1 on its first line of the reception
 	 * (ERP order) not full and scannable. Refused 400 with BARCODE_UNKNOWN, ITEM_NOT_ON_TRANSFER, UNIT_NOT_SCANNABLE or
 	 * LINE_FULL; 409 when the reception is not IN_PROGRESS. Always exactly one: no quantity is read from the request.
+	 * The answer: the line counted and the totals only (countAnswer), not the whole reception.
 	 */
-	public TransferReceptionDTO scan(Long id, String code, String user) {
+	public TransferReceptionCountDTO scan(Long id, String code, String user) {
 		TransferReception reception = reception(id);
 		requireInProgress(reception);
 		String scanned = code == null ? "" : code.trim();
@@ -291,7 +293,7 @@ public class TransferReceptionService {
 			Integer counted = tx.execute(status -> lines.countOne(id, line.getId(), TransferReceptionStatus.IN_PROGRESS,
 					user, now));
 			if (counted != null && counted == 1) {
-				return toDto(reception(id), line.getId());
+				return countAnswer(reception, line.getId(), item);
 			}
 		}
 		// Nothing counted: every line full, or the reception no longer open (the validation took it meanwhile)
@@ -301,8 +303,11 @@ public class TransferReceptionService {
 				item.getItemCode(), "itemName", item.getName());
 	}
 
-	/** A line of the reception back to 0. 404 LINE_NOT_FOUND; 409 when the reception is not IN_PROGRESS. */
-	public TransferReceptionDTO reset(Long id, Long lineId, String user) {
+	/**
+	 * A line of the reception back to 0. 404 LINE_NOT_FOUND; 409 when the reception is not IN_PROGRESS. The answer: the
+	 * line reset and the totals only (countAnswer).
+	 */
+	public TransferReceptionCountDTO reset(Long id, Long lineId, String user) {
 		TransferReception reception = reception(id);
 		requireInProgress(reception);
 		TransferReceptionLine line = lineId == null ? null : lines.findById(lineId).orElse(null);
@@ -318,7 +323,9 @@ public class TransferReceptionService {
 		}
 		LOGGER.info("Reception {} (transfer {}): line {} ({}) reset to 0 by {}", id, reception.getTransferNo(),
 				line.getLineNo(), line.getItemNo(), user);
-		return toDto(reception(id), null);
+		Item item = line.getItemId() == null ? null
+				: items.findByIdIn(Collections.singleton(line.getItemId())).stream().findFirst().orElse(null);
+		return countAnswer(reception, lineId, item);
 	}
 
 	/**
@@ -334,7 +341,7 @@ public class TransferReceptionService {
 			requireInProgress(reception(id));
 		}
 		LOGGER.info("Reception {} (transfer {}) cancelled by {}", id, reception.getTransferNo(), user);
-		return toDto(reception(id), null);
+		return toDto(reception(id));
 	}
 
 	// --- shared with the validation ---------------------------------------------------------------------------------
@@ -443,7 +450,7 @@ public class TransferReceptionService {
 	}
 
 	/** A reception's header fields (no lines, no totals). */
-	static TransferReceptionDTO header(TransferReception reception, Long scannedLineId) {
+	static TransferReceptionDTO header(TransferReception reception) {
 		TransferReceptionDTO dto = new TransferReceptionDTO();
 		dto.setId(reception.getId());
 		dto.setTransferNo(reception.getTransferNo());
@@ -463,12 +470,48 @@ public class TransferReceptionService {
 		dto.setLastErrorCode(reception.getLastErrorCode());
 		dto.setCreatedAt(reception.getCreatedAt());
 		dto.setCreatedBy(reception.getCreatedBy());
-		dto.setScannedLineId(scannedLineId);
+				return dto;
+	}
+
+	/**
+	 * The answer of a scan or a reset: the reception's id and status, the one line read again (the count's UPDATE cleared
+	 * the persistence context: its value of now) with its item, and the totals of all the lines in one query.
+	 */
+	TransferReceptionCountDTO countAnswer(TransferReception reception, Long lineId, Item item) {
+		TransferReceptionCountDTO dto = new TransferReceptionCountDTO();
+		dto.setId(reception.getId());
+		dto.setStatus(reception.getStatus().name());
+		lines.findById(lineId).ifPresent(row -> dto.setLine(lineDto(row, item)));
+		for (Object[] totals : lines.totals(Collections.singletonList(reception.getId()))) {
+			dto.setLineCount(((Number) totals[1]).intValue());
+			dto.setTotalInTransit(totals[2] == null ? BigDecimal.ZERO : (BigDecimal) totals[2]);
+			dto.setTotalCounted(totals[3] == null ? BigDecimal.ZERO : (BigDecimal) totals[3]);
+		}
 		return dto;
 	}
 
-	TransferReceptionDTO toDto(TransferReception reception, Long scannedLineId) {
-		TransferReceptionDTO dto = header(reception, scannedLineId);
+	/** One line as the page shows it: its local item's code and name, its state, full. */
+	static TransferReceptionLineDTO lineDto(TransferReceptionLine row, Item item) {
+		TransferReceptionLineDTO line = new TransferReceptionLineDTO();
+		line.setId(row.getId());
+		line.setLineNo(row.getLineNo());
+		line.setItemNo(row.getItemNo());
+		line.setVariantCode(row.getVariantCode());
+		line.setDescription(row.getDescription());
+		line.setUnitOfMeasureCode(row.getUnitOfMeasureCode());
+		line.setItemId(row.getItemId());
+		line.setItemCode(item == null ? null : item.getItemCode());
+		line.setItemName(item == null ? null : item.getName());
+		line.setQtyInTransit(row.getQtyInTransit());
+		line.setQtyCounted(row.getQtyCounted());
+		line.setState(item == null ? TransferReceptionLineDTO.ABSENT_ITEM
+				: scannable(row, item) ? TransferReceptionLineDTO.SCANNABLE : TransferReceptionLineDTO.UNIT_NOT_SCANNABLE);
+		line.setFull(row.getQtyCounted() != null && row.getQtyCounted().compareTo(row.getQtyInTransit()) >= 0);
+		return line;
+	}
+
+	TransferReceptionDTO toDto(TransferReception reception) {
+		TransferReceptionDTO dto = header(reception);
 		List<TransferReceptionLine> rows = lines.findByReception_IdOrderByLineNoAscIdAsc(reception.getId());
 		Set<Long> itemIds = rows.stream().map(TransferReceptionLine::getItemId).filter(java.util.Objects::nonNull)
 				.collect(Collectors.toSet());
@@ -478,22 +521,7 @@ public class TransferReceptionService {
 		BigDecimal counted = BigDecimal.ZERO;
 		for (TransferReceptionLine row : rows) {
 			Item item = row.getItemId() == null ? null : itemsById.get(row.getItemId());
-			TransferReceptionLineDTO line = new TransferReceptionLineDTO();
-			line.setId(row.getId());
-			line.setLineNo(row.getLineNo());
-			line.setItemNo(row.getItemNo());
-			line.setVariantCode(row.getVariantCode());
-			line.setDescription(row.getDescription());
-			line.setUnitOfMeasureCode(row.getUnitOfMeasureCode());
-			line.setItemId(row.getItemId());
-			line.setItemCode(item == null ? null : item.getItemCode());
-			line.setItemName(item == null ? null : item.getName());
-			line.setQtyInTransit(row.getQtyInTransit());
-			line.setQtyCounted(row.getQtyCounted());
-			line.setState(item == null ? TransferReceptionLineDTO.ABSENT_ITEM
-					: scannable(row, item) ? TransferReceptionLineDTO.SCANNABLE : TransferReceptionLineDTO.UNIT_NOT_SCANNABLE);
-			line.setFull(row.getQtyCounted() != null && row.getQtyCounted().compareTo(row.getQtyInTransit()) >= 0);
-			dto.getLines().add(line);
+			dto.getLines().add(lineDto(row, item));
 			inTransit = inTransit.add(row.getQtyInTransit());
 			counted = counted.add(row.getQtyCounted() == null ? BigDecimal.ZERO : row.getQtyCounted());
 		}

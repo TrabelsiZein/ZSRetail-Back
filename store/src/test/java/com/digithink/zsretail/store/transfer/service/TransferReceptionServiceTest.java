@@ -30,6 +30,7 @@ import org.springframework.http.HttpStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
 import com.digithink.zsretail.store.transfer.TransferReceptionException;
 import com.digithink.zsretail.store.transfer.dto.TransferInTransitDTO;
+import com.digithink.zsretail.store.transfer.dto.TransferReceptionCountDTO;
 import com.digithink.zsretail.store.transfer.dto.TransferReceptionDTO;
 import com.digithink.zsretail.store.transfer.dto.TransferReceptionLineDTO;
 import com.digithink.zsretail.store.transfer.model.TransferReceptionLine;
@@ -168,12 +169,18 @@ class TransferReceptionServiceTest {
 	void aScanCountsOne() {
 		Long id = service.open("TR-001", "ali").getId();
 
-		TransferReceptionDTO reception = service.scan(id, " 111 ", "sami");
+		TransferReceptionCountDTO answer = service.scan(id, " 111 ", "sami");
 
-		TransferReceptionLineDTO line = line(reception, 10000);
+		TransferReceptionLineDTO line = answer.getLine();
+		assertEquals(10000, line.getLineNo());
 		assertEquals(0, BigDecimal.ONE.compareTo(line.getQtyCounted()));
-		assertEquals(line.getId(), reception.getScannedLineId());
-		assertEquals(0, BigDecimal.ONE.compareTo(reception.getTotalCounted()));
+		assertEquals("A1", line.getItemCode());
+		assertEquals(TransferReceptionLineDTO.SCANNABLE, line.getState());
+		assertEquals(id, answer.getId());
+		assertEquals("IN_PROGRESS", answer.getStatus());
+		assertEquals(0, BigDecimal.ONE.compareTo(answer.getTotalCounted()));
+		assertEquals(service.get(id).getLineCount(), answer.getLineCount());
+		assertEquals(0, service.get(id).getTotalInTransit().compareTo(answer.getTotalInTransit()));
 		TransferReceptionLine row = bed.lines.findById(line.getId()).get();
 		assertEquals("sami", row.getUpdatedBy());
 		assertEquals(1, bed.logged(ErpSyncOperation.READ_TRANSFERS), "a scan calls no ERP");
@@ -183,8 +190,10 @@ class TransferReceptionServiceTest {
 	void anItemCodeScansWithoutABarcode() {
 		Long id = service.open("TR-001", "ali").getId();
 
-		assertEquals(0, BigDecimal.ONE.compareTo(line(service.scan(id, "G7", "ali"), 80000).getQtyCounted()));
-		assertEquals(0, BigDecimal.ONE.compareTo(line(service.scan(id, "777", "ali"), 90000).getQtyCounted()));
+		assertEquals(80000, service.scan(id, "G7", "ali").getLine().getLineNo());
+		assertEquals(0, BigDecimal.ONE.compareTo(line(service.get(id), 80000).getQtyCounted()));
+		assertEquals(90000, service.scan(id, "777", "ali").getLine().getLineNo());
+		assertEquals(0, BigDecimal.ONE.compareTo(line(service.get(id), 90000).getQtyCounted()));
 	}
 
 	@Test
@@ -236,7 +245,7 @@ class TransferReceptionServiceTest {
 
 		List<Long> counted = new ArrayList<>();
 		for (int i = 0; i < 5; i++) {
-			counted.add(service.scan(id, "111", "ali").getScannedLineId());
+			counted.add(service.scan(id, "111", "ali").getLine().getId());
 		}
 
 		assertEquals(java.util.Arrays.asList(first, first, first, second, second), counted);
@@ -248,7 +257,7 @@ class TransferReceptionServiceTest {
 
 		// the first line reset: the next scan fills it again before anything else
 		service.reset(id, first, "ali");
-		assertEquals(first, service.scan(id, "111", "ali").getScannedLineId());
+		assertEquals(first, service.scan(id, "111", "ali").getLine().getId());
 	}
 
 	@Test
@@ -318,6 +327,44 @@ class TransferReceptionServiceTest {
 		}
 	}
 
+	@Test
+	void aScanAndAResetReadTheirLineOnlyNotTheWholeReception() {
+		FakeBc.Transfer big = bed.bc.add("TR-BIG", TransferTestBed.LOCATION);
+		big.line(10000, "B2", "PCS", "5");
+		for (int i = 2; i <= 200; i++) {
+			big.line(i * 10000, "X" + i, "PCS", "5"); // 199 other lines (items absent here)
+		}
+		Long id = service.open("TR-BIG", "ali").getId();
+		org.hibernate.stat.Statistics stats = bed.session.getSessionFactory().getStatistics();
+		String lineEntity = TransferReceptionLine.class.getName();
+		String itemEntity = com.digithink.zsretail.core.model.Item.class.getName();
+		bed.session.clear(); // every read from the database, none from the session
+		stats.clear();
+		service.get(id);
+		assertTrue(stats.getEntityStatistics(lineEntity).getLoadCount() >= 200, "the counting works: GET /{id} reads them all");
+
+		bed.session.clear(); // every read from the database, none from the session
+		stats.clear();
+		TransferReceptionCountDTO scanned = service.scan(id, "222", "ali");
+		long linesRead = stats.getEntityStatistics(lineEntity).getLoadCount();
+		long itemsRead = stats.getEntityStatistics(itemEntity).getLoadCount();
+		assertEquals(10000, scanned.getLine().getLineNo());
+		assertEquals(200, scanned.getLineCount());
+		assertEquals(0, q("1000").compareTo(scanned.getTotalInTransit()));
+		assertEquals(0, BigDecimal.ONE.compareTo(scanned.getTotalCounted()));
+		assertTrue(linesRead <= 2, "the item's line and the same read again, not the 200: " + linesRead);
+		assertTrue(itemsRead <= 1, "the scanned item only: " + itemsRead);
+
+		bed.session.clear(); // every read from the database, none from the session
+		stats.clear();
+		TransferReceptionCountDTO reset = service.reset(id, scanned.getLine().getId(), "ali");
+		assertTrue(stats.getEntityStatistics(lineEntity).getLoadCount() <= 2,
+				"the line only: " + stats.getEntityStatistics(lineEntity).getLoadCount());
+		assertTrue(stats.getEntityStatistics(itemEntity).getLoadCount() <= 1, "its item only");
+		assertEquals(0, reset.getTotalCounted().signum());
+		assertEquals(0, reset.getLine().getQtyCounted().signum());
+	}
+
 	// --- reset, cancel, the reception not open ----------------------------------------------------------------------
 
 	@Test
@@ -327,9 +374,13 @@ class TransferReceptionServiceTest {
 		service.scan(id, "111", "ali");
 		Long lineId = line(service.get(id), 10000).getId();
 
-		TransferReceptionDTO reception = service.reset(id, lineId, "sami");
+		TransferReceptionCountDTO answer = service.reset(id, lineId, "sami");
 
-		assertEquals(0, line(reception, 10000).getQtyCounted().signum());
+		assertEquals(lineId, answer.getLine().getId());
+		assertEquals(0, answer.getLine().getQtyCounted().signum());
+		assertEquals("A1", answer.getLine().getItemCode());
+		assertEquals(0, answer.getTotalCounted().signum(), "the totals of now");
+		assertEquals(0, line(service.get(id), 10000).getQtyCounted().signum());
 		assertEquals("sami", bed.lines.findById(lineId).get().getUpdatedBy());
 		TransferReceptionException notOurs = refused(() -> service.reset(id, 999_999L, "ali"));
 		assertEquals(HttpStatus.NOT_FOUND, notOurs.getStatus());

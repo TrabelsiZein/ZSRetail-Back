@@ -285,7 +285,7 @@ public class TransferReceptionValidation {
 			});
 			LOGGER.info("Reception {} (transfer {}): received in the ERP, receipt {}, posted {}, by {}", id, number,
 					result.getReceiptNo(), postingDate, user);
-			return service.toDto(service.reception(id), null);
+			return service.toDto(service.reception(id));
 		}
 		ErpFailure failure = result == null ? null : result.getFailure();
 		String text = result == null || result.getMessage() == null ? "no answer" : result.getMessage();
@@ -326,7 +326,7 @@ public class TransferReceptionValidation {
 				backToInProgress(id, user, TransferReceptionException.NOT_RECEIVED,
 						"Verified: no receipt was sent to the ERP. Validate again.");
 				LOGGER.info("Reception {} (transfer {}) verified by {}: nothing sent, back to IN_PROGRESS", id, number, user);
-				return service.toDto(service.reception(id), null);
+				return service.toDto(service.reception(id));
 			}
 			ErpTransferOrderDTO fresh = TransferReceptionService
 					.readErp(() -> service.erp.pullTransferInTransit(number), "transfer " + number);
@@ -364,7 +364,7 @@ public class TransferReceptionValidation {
 				backToInProgress(id, user, TransferReceptionException.NOT_RECEIVED,
 						"Verified: the ERP did not receive transfer " + number + ". Validate again.");
 				LOGGER.info("Reception {} (transfer {}) verified by {}: not received, back to IN_PROGRESS", id, number, user);
-				return service.toDto(service.reception(id), null);
+				return service.toDto(service.reception(id));
 			}
 			String text = "Verified: the ERP's received quantities differ from the count (" + String.join("; ", differences)
 					+ "). Check transfer " + number + " in the ERP.";
@@ -379,7 +379,7 @@ public class TransferReceptionValidation {
 				return null;
 			});
 			LOGGER.warn("Reception {} (transfer {}) verified by {}: {}", id, number, user, text);
-			return service.toDto(service.reception(id), null);
+			return service.toDto(service.reception(id));
 		} finally {
 			RUNNING.remove(id);
 		}
@@ -426,7 +426,7 @@ public class TransferReceptionValidation {
 			return null;
 		});
 		LOGGER.warn("Reception {}: {}", id, text);
-		return service.toDto(service.reception(id), null);
+		return service.toDto(service.reception(id));
 	}
 
 	/** VALIDATED by reading the ERP: no receipt number known (bc_receipt_no empty), verified_by_reading. */
@@ -446,7 +446,7 @@ public class TransferReceptionValidation {
 			service.receptions.save(row);
 			return null;
 		});
-		return service.toDto(service.reception(id), null);
+		return service.toDto(service.reception(id));
 	}
 
 	// --- helpers ----------------------------------------------------------------------------------------------------

@@ -76,8 +76,11 @@ sqlcmd afterwards needs `-I` (the filtered index, as for `sales_header` from 3.6
    a line with a variant: the item of that NAV item number and variant. 409 `RECEPTION_ALREADY_OPEN {id}` while one is
    IN_PROGRESS or TO_VERIFY (also when two users open at once: the unique index refuses the second).
 3. **Count** (`POST /{id}/scan {code}`): the code's item (an active barcode, else an item code) gets +1 on its first line
-   not full, in the ERP's line order. Each line state in the answer: `SCANNABLE`, `ABSENT_ITEM`, `UNIT_NOT_SCANNABLE`;
-   `scannedLineId` names the line counted. **Reset** (`POST /{id}/lines/{lineId}/reset`): a line back to 0.
+   not full, in the ERP's line order. **Reset** (`POST /{id}/lines/{lineId}/reset`): a line back to 0. Both answer
+   with **the one line and the totals only** (`TransferReceptionCountDTO`: `id`, `status`, `line`, `lineCount`,
+   `totalInTransit`, `totalCounted`), never the whole reception: the server reads that line again, its item (a scan
+   knows it already) and the totals in one query, not every line and its item. A line's state: `SCANNABLE`,
+   `ABSENT_ITEM`, `UNIT_NOT_SCANNABLE`. Opening a reception and `GET /{id}` give the whole reception with its lines.
 4. **Validate** (`POST /{id}/validate`, no body), in this order:
    1. the reception is **taken**: one conditional UPDATE IN_PROGRESS → TO_VERIFY, committed. From here no scan, reset,
       cancel or second validation passes (409): the counts no longer change.

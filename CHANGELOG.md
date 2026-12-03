@@ -402,7 +402,8 @@ step 1's parts).
   supply is the ERP's (ParaFendri, BC 28) receives the transfers BC shipped to it. `/transfer-receptions`: the
   transfers in transit read from BC, a reception opened on one (its lines in transit copied at 0 with their local item),
   counted **by scan only** (+1 per scan on the item's first line not full, one conditional UPDATE: never above what is
-  in transit; a line can be reset to 0; no endpoint takes a quantity), cancelled (kept, nothing sent), validated and
+  in transit; a line can be reset to 0; no endpoint takes a quantity; a scan or a reset answers with its one line
+  and the totals only, `TransferReceptionCountDTO`), cancelled (kept, nothing sent), validated and
   verified, and the paged history (status, from, to; no BC call). The validation takes the reception (TO_VERIFY) first,
   reads the transfer again (409 `TRANSFER_CHANGED` when BC differs, the lines brought to BC's), keeps each line's
   `quantityReceived`, sets the posting date to the store's date of today, PATCHes every BC line's `qtyToReceive` to
