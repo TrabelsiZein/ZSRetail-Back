@@ -2048,7 +2048,7 @@ filter is by code:
   file is the page's): blank, `all` or not a number is no filter.
 - `GET /sales-header/history/conventions`: `[{id, code, name}]` by code, the store's conventions (its own and the head
   office's copies), every state; the history's access.
-- The return details (`/return-header/{id}/details`, in `returnHeaderInfo`) give the original ticket's convention and
+- The return details (`/return-header/{id}/details`, in `returnHeader`) give the original ticket's convention and
   masked card (`ConventionResolver.putTicketConvention`, the ticket detail's since C5).
 
 **The front** (F4, `src/libs/convention-history.js`, its pure rules checked by `tools/conventions-check.mjs`):

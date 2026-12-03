@@ -588,7 +588,8 @@ step 1's parts).
   `sales_date`) INCLUDE (`store_id`, `status`, `session_number`, `sales_number`) `WHERE convention_code IS NOT NULL`
   (the history's convention filter), guarded by its table and its definition (dropped and made again when it
   differs, nothing on a second run); the same statement in `ConventionScriptObjects`. 24.8 MB and 1 s at ZEN's
-  size.
+  size. Run 2026-12-03 (`sqlcmd -I`) on every local 3.6.0 database: `pos_headoffice`, `pos_store_b`, `pos_store_d`,
+  `pos_store_e`, `pos_franchise_customer`, `parafendri_ho`, `parafendri_gremda`.
 - "Already in the ERP with a different amount": `erp_conflict_amount` (`float`, nullable, no default, no backfill) on
   `sales_header`, `return_header` and `cashier_session`, in Hibernate's form (`ErpConflictColumnsTest`); each guarded.
 
