@@ -522,6 +522,16 @@ files), F4 (the histories).
   capped like sheet 2 and its total always comes from the totals query; the Tickets sheet is in the by-store file too.
   Measured: 20,000 rows + 20,000 tickets written in 0.75-1.4 s, 1.7 MB; the head office's SQL at ZEN's size, a month
   0.4-0.5 s, 366 days (first 20,000) 1.6 s. The Arabic file checked in Excel (two alignment / label fixes). Next: B5.
+- **F1 + F3** (2026-12-03, front, done together before the ZEN showing): the "Relevé" tab of the convention's page, at a
+  store (by card) and at a head office (by card or by store, one store or all): the period (current month by default,
+  "Ce mois" / "Mois précédent", the 366-day rule checked on screen first), the search, the rows net of the returns with
+  the totals call's total row and pages, the line on past periods, an empty state; a row opens its tickets in a wide
+  window ("Rendu", "Sans montants", the returns, the nets; by 50 at a head office); the Excel button (the filters and view
+  on screen, `lang` the screen's; busy while it comes; a refusal shown, nothing saved). What it does:
+  `docs/modules/conventions.md`, "The Relevé tab and its Excel button (parts F1 and F3, front)". Where it differs from
+  the plan: the view by store and the store filter only at a head office (a store refuses them; its rows are its own
+  sales); the tab on NO_CARD conventions too; the head office's store list is the stores taking its promotions. Not
+  checked on screen yet (no instance running): the screen tests come next. B5, F2 and F4 still to do.
 
 ## Step 6 — the head office (agreed 2026-12-01)
 

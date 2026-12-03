@@ -1618,8 +1618,8 @@ failure is one WARN line and the start goes on. Checked live: store D got the th
 
 The usage of a convention for a period, read from the tickets (no usage table). The decisions (2026-12-02/03) and the
 parts: `docs/roadmap/conventions.md`, "Step 5". B1 is the store's back end, B2 the copies' figures, B3 the head office's
-(read from the copies, by card and by store), B4 the Excel files (the Relevé's, the overruns'); B5 and the pages
-(F1-F4) follow.
+(read from the copies, by card and by store), B4 the Excel files (the Relevé's, the overruns'), F1 + F3 the Relevé tab and its Excel button; B5 and the pages
+(F2, F4) follow.
 
 ### The figures (part B1, `ConventionFigures`)
 
@@ -1919,6 +1919,50 @@ like its page (A1's right `read:admin-conventions`, 403 `CONVENTION_FORBIDDEN`; 
   empty period, the overruns' file = R1's rows with each store's share; every column named),
   `HoConventionReportAPITest` (the overruns' file: 403, name and headers, `lang` unknown → French, 400, 500 before any
   byte).
+
+### The Relevé tab and its Excel button (parts F1 and F3, front)
+
+The convention's page has a fourth tab, "Relevé" (`ZSRetail-Front/src/views/admin/conventions/ConventionStatementTab.vue`;
+its rules in `src/libs/convention-statement.js`; the calls `getStatement`, `getStatementTickets` and `downloadStatement`
+in `src/libs/conventions.js`). It appears on every saved convention, NO_CARD included, at a store and at a head office
+(`TABS` in `src/libs/convention-form.js`). The page itself needs `read:admin-conventions` and the module on (its routes
+and menu entry), as for the back end. A store whose conventions are the head office's shows its own sales.
+
+- **The period**: Du / Au (the app's date field), the current month by default, buttons "Ce mois" and "Mois
+  précédent". The screen checks the server's rule before any call: both days given, the end not before the start, at
+  most 366 days. It then shows its own warning and asks nothing. A refusal from the server shows its text
+  (`serverErrors.CONVENTION_STATEMENT_*`, the five codes in fr / en / ar).
+- **The views**: by card everywhere. At a head office, a switch "Par carte" / "Par magasin" and a store filter ("Tous
+  les magasins", or one of the stores taking its promotions: `ownership.PROMOTIONS = HEAD_OFFICE` in
+  `GET /admin/headoffice/stores`). A store never sends `view` or `store` (it would answer 400
+  `CONVENTION_STATEMENT_HEAD_OFFICE_ONLY`). The search covers the card or the holder (by store: the store's code or
+  name), sent 300 ms after the last key.
+- **The rows**: by card, the card number whole and the holder; by store, the code and the name. Then tickets (the limits'
+  uses), public price, discount and paid, all net of the returns, with 3 decimals. At a head office, a row with an older
+  store's copies says "N sans montants". The figures above the table and the **total row** come from the call's
+  `totals` (every row kept, never the page's sum); pages of 10 to 100. A line at the top says a past period can still
+  change. An empty period shows an empty state that names the period; an empty search offers to clear it.
+- **The tickets behind a row**: a click opens a wide window (`size="xl"`, scrollable), never a small popup. Its header
+  shows the row (card and holder, or store), the period and the row's totals. Each ticket shows its date, number,
+  store (head office), card (by store), cashier, use, paid with the public price under it, the returns (number, date,
+  − paid), and net public, net discount and net paid. A ticket returned in full is greyed and marked "Rendu"; an older
+  store's copy is marked "Sans montants". The call is `/statement/tickets`: by card, the card whole (at a head office
+  with a store chosen, that store too, so the tickets match the row); by store, the row's store. At a head office it is
+  paged by 50; a store answers whole.
+- **The Excel button** (F3): `GET /conventions/{id}/statement/export` with exactly the filters and the view on screen
+  (`exportParams`: the page's parameters without page and size) and `lang`, the screen's language (fr, en, ar; any other
+  French). The file is downloaded as a blob through the app's API client (the user's session, as the cards' export) and
+  saved under the server's name (`Content-Disposition`). The button spins and is disabled while the file comes. A
+  refusal (JSON before any byte) is read from the blob and shown with its text, and nothing is saved; an answer typed
+  JSON is never saved as a file either.
+- **Labels**: `admin.conventions.statement.*` and `admin.conventions.page.tabs.statement` in fr / en / ar. Numbers, codes
+  and dates are written left to right inside the Arabic page.
+- **Checks**: `tools/conventions-check.mjs`. It covers the tabs, the current month, the 366-day rule (a whole leap year
+  allowed, 367 days refused), each call's parameters at a store and at a head office (the card's leading zeros kept),
+  the export's parameters and language, the stores kept, that a JSON answer is never saved, the labels the tab builds,
+  and the five refusal codes, read from the back end's Java, in three languages.
+- **Not checked on screen yet**: no instance ran when it was built (2026-12-03). The screen tests (a store and a head
+  office, one file each, the tab in Arabic) come after.
 
 ## Tests
 
