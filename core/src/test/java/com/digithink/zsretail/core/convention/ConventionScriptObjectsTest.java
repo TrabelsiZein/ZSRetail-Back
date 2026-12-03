@@ -53,7 +53,11 @@ class ConventionScriptObjectsTest {
 		assertTrue(normalised(statements().get(5)).contains("where convention_card_number is not null"), "filtered");
 		assertTrue(normalised(statements().get(6)).contains("name = n'ix_ho_return_convention_date'"));
 		assertTrue(normalised(statements().get(6)).contains("on ho_return (original_completed_date) include"));
-		assertEquals(7, statements().size());
+		// Step 5, B1: the Relevé's, led by the convention, filtered on the tickets of a convention (C7 too)
+		assertTrue(normalised(statements().get(7)).contains("name = n'ix_sales_header_convention'"));
+		assertTrue(normalised(statements().get(7)).contains("on sales_header (convention_id, completed_date) include"));
+		assertTrue(normalised(statements().get(7)).contains("where convention_id is not null"), "filtered");
+		assertEquals(8, statements().size());
 	}
 
 	@Test
@@ -70,7 +74,7 @@ class ConventionScriptObjectsTest {
 			return null;
 		}).when(jdbc).execute(anyString());
 		new ConventionScriptObjects(jdbc).ensure();
-		assertEquals(statements(), run, "the seven, in the script's order");
+		assertEquals(statements(), run, "the eight, in their order");
 	}
 
 	@SuppressWarnings("unchecked")

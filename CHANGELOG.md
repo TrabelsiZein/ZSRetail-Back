@@ -373,6 +373,17 @@ step 1's parts).
   `convention.enabled=true`, the Administrateur role gets `read:admin-conventions` (a new database, and at the next
   start of an existing one), never the write key: the coming read-only Conventions pages. Nothing is removed from a
   role.
+- Conventions, step 5, part B1 (a store): the Relevé of a convention, read from the store's own tickets (no usage
+  table). `GET /conventions/{id}/statement?from=&to=&q=&page=&size=`: one row per card that bought in the period (the
+  current month by default, two days both included, at most 366), with its uses (the limits' `convention_use = 1`: a
+  full return gives it back), public price, amount paid and discount, net of the returns (a return goes back to the
+  period of its sale, whatever its date), and the totals; `GET /conventions/{id}/statement/tickets?card=&from=&to=`:
+  the tickets of one card with their cashier, use, returns, "returned in full" and net. The figures cover the counted
+  lines (a convention amount; never the fiscal stamp): public = quantity x unit price TTC, paid = line TTC x the
+  ticket's factor (points, vouchers and meal tickets are payments), discount = public - paid; each ticket and each
+  return rounded to the millime (a line capped at the month's amount counts whole: paid 90, not the limits' 40). The
+  right `read:admin-conventions`, also on a store whose conventions are the head office's (its own sales); 404 with
+  the module off, and at a head office until part B3 (`CONVENTION_STATEMENT_UNAVAILABLE`). No front yet (F1).
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:
@@ -500,6 +511,11 @@ step 1's parts).
   `status`, `convention_amount`, `store_id`), WHERE `convention_card_number IS NOT NULL` (a month of every card for the
   overruns), the script's own through EXEC and `ConventionScriptObjects`' on a new head office; guarded by the table,
   the U1 column and the name. Run on `pos_headoffice` 2026-12-02 (twice, `sqlcmd -I`).
+- Conventions, step 5, part B1 (a store): the filtered index `ix_sales_header_convention` (`convention_id`,
+  `completed_date`) INCLUDE (`convention_card_id`, `status`, `convention_use`) WHERE `convention_id IS NOT NULL` (a
+  convention's tickets of a period, the Relevé; C7's tickets without a card will be in it too), the script's own
+  through EXEC and `ConventionScriptObjects`' on a new installation; guarded by the table and the name.
+  `sqlcmd -I` as for L1's index.
 - "Already in the ERP with a different amount": `erp_conflict_amount` (`float`, nullable, no default, no backfill) on
   `sales_header`, `return_header` and `cashier_session`, in Hibernate's form (`ErpConflictColumnsTest`); each guarded.
 

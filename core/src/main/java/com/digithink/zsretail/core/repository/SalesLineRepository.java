@@ -50,4 +50,13 @@ public interface SalesLineRepository extends _BaseRepository<SalesLine, Long> {
 			+ " WHERE l.salesHeader.id IN :ticketIds AND l.conventionAmount IS NOT NULL")
 	List<Object[]> conventionLines(@Param("ticketIds") java.util.Collection<Long> ticketIds,
 			@Param("returned") TransactionStatus returned);
+
+	/**
+	 * 3.6.0, conventions step 5, part B1 (store.service.ConventionStatement): every line of these tickets (all the goods
+	 * give the ticket's factor): {ticket id, line id, item code, quantity, unit price TTC, line TTC, convention amount}.
+	 * By the tickets' ids on ix_sales_line_sales_header, at most 1,000 a call.
+	 */
+	@Query("SELECT l.salesHeader.id, l.id, i.itemCode, l.quantity, l.unitPriceIncludingVat, l.lineTotalIncludingVat,"
+			+ " l.conventionAmount FROM SalesLine l LEFT JOIN l.item i WHERE l.salesHeader.id IN :ticketIds")
+	List<Object[]> statementLines(@Param("ticketIds") java.util.Collection<Long> ticketIds);
 }

@@ -1,5 +1,6 @@
 package com.digithink.zsretail.core.convention.controller;
 
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.function.Supplier;
 
@@ -22,7 +23,14 @@ import org.springframework.web.multipart.MultipartFile;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.convention.ConventionException;
+import com.digithink.zsretail.core.convention.ConventionNumbers;
+import com.digithink.zsretail.core.convention.model.Convention;
+import com.digithink.zsretail.core.convention.model.ConventionCard;
+import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
+import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.convention.service.ConventionCardExcel;
+import com.digithink.zsretail.core.convention.service.ConventionStatementPeriod;
+import com.digithink.zsretail.core.convention.service.ConventionStatementSource;
 import com.digithink.zsretail.core.convention.service.ConventionCardImport;
 import com.digithink.zsretail.core.convention.service.ConventionCards;
 import com.digithink.zsretail.core.convention.service.ConventionCards.CardForm;
@@ -48,6 +56,10 @@ import lombok.extern.log4j.Log4j2;
  * <li>part B5: GET /conventions/cards/template?lang=fr|en (read), POST /conventions/{id}/cards/import (multipart
  * "file", write), POST /conventions/{id}/cards/export {status, onlyNeverExported} (write: it stamps exported_at and
  * gives the file that becomes cards).</li>
+ * <li>step 5, part B1: GET /conventions/{id}/statement?from=&amp;to=&amp;q=&amp;page=&amp;size= and GET
+ * /conventions/{id}/statement/tickets?card=&amp;from=&amp;to= (read): the Relevé, read from the tickets
+ * ({@link ConventionStatementSource}); 400 CONVENTION_STATEMENT_PERIOD_INVALID, CONVENTION_STATEMENT_CARD_REQUIRED; 404
+ * CONVENTION_CARD_NOT_FOUND, CONVENTION_STATEMENT_UNAVAILABLE (no source: a head office until part B3).</li>
  * </ul>
  * Without the right: 403 CONVENTION_FORBIDDEN. A change refused: 400 {error, code, params} (the front's
  * serverErrors.&lt;code&gt;), 404 CONVENTION_NOT_FOUND / CONVENTION_CARD_NOT_FOUND, 409 CONVENTION_OWNED_BY_HEAD_OFFICE on
@@ -75,6 +87,19 @@ public class ConventionAPI {
 
 	@Autowired
 	private CurrentUserProvider currentUserProvider;
+
+	/** Step 5: the Relevé's tickets (a store's own; a head office's copies with part B3); none: 404. */
+	@Autowired(required = false)
+	private ConventionStatementSource statements;
+
+	@Autowired
+	private ConventionRepository conventionRepository;
+
+	@Autowired
+	private ConventionCardRepository cardRepository;
+
+	public static final String STATEMENT_UNAVAILABLE = "CONVENTION_STATEMENT_UNAVAILABLE";
+	public static final String STATEMENT_CARD_REQUIRED = "CONVENTION_STATEMENT_CARD_REQUIRED";
 
 	// ─── The conventions (part B3) ───────────────────────────────────
 
@@ -185,6 +210,59 @@ public class ConventionAPI {
 	public ResponseEntity<?> export(@PathVariable long id, @RequestBody(required = false) ExportForm form) {
 		ExportForm f = form == null ? new ExportForm() : form;
 		return file(WRITE, () -> cards.export(id, f.status, Boolean.TRUE.equals(f.onlyNeverExported), user()));
+	}
+
+	// ─── The Relevé (step 5, part B1) ────────────────────────────────
+
+	/**
+	 * The convention's statement for a period (from, to: yyyy-MM-dd, both included; the current month by default; at
+	 * most 366 days): one row per card that bought in it, with the totals (ConventionStatementSource.statement). Read
+	 * right; also on a store whose conventions are the head office's (its own sales).
+	 */
+	@GetMapping("/{id}/statement")
+	public ResponseEntity<?> statement(@PathVariable long id, @RequestParam(required = false) String from,
+			@RequestParam(required = false) String to, @RequestParam(required = false) String q,
+			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+		return answer(READ, () -> source().statement(convention(id), period(from, to), q, page, size));
+	}
+
+	/** The tickets of one card (its number) in the period, each with its returns (read right). */
+	@GetMapping("/{id}/statement/tickets")
+	public ResponseEntity<?> statementTickets(@PathVariable long id, @RequestParam(required = false) String card,
+			@RequestParam(required = false) String from, @RequestParam(required = false) String to) {
+		return answer(READ, () -> {
+			Convention convention = convention(id);
+			ConventionStatementPeriod period = period(from, to);
+			return source().tickets(convention, card(convention, card), period);
+		});
+	}
+
+	private ConventionStatementSource source() {
+		if (statements == null) {
+			throw new ConventionException(HttpStatus.NOT_FOUND.value(), STATEMENT_UNAVAILABLE,
+					"No statement on this installation yet");
+		}
+		return statements;
+	}
+
+	private Convention convention(long id) {
+		return conventionRepository.findById(id).orElseThrow(() -> ConventionException.notFound(id));
+	}
+
+	private static ConventionStatementPeriod period(String from, String to) {
+		return ConventionStatementPeriod.of(from, to, LocalDate.now());
+	}
+
+	/** The card of this convention by its number (trimmed, upper-cased); 400 without one, 404 not found or another's. */
+	private ConventionCard card(Convention convention, String number) {
+		String normalised = ConventionNumbers.normalise(number);
+		if (normalised == null || normalised.isEmpty()) {
+			throw ConventionException.refused(STATEMENT_CARD_REQUIRED, "card: the card's number is required");
+		}
+		return cardRepository.findByCardNumber(normalised)
+				.filter(c -> c.getConvention() != null && convention.getId().equals(c.getConvention().getId()))
+				.orElseThrow(() -> new ConventionException(HttpStatus.NOT_FOUND.value(), "CONVENTION_CARD_NOT_FOUND",
+						"No card " + normalised + " in convention " + convention.getCode(), "number", normalised));
 	}
 
 	// ─── Rights and answers ──────────────────────────────────────────

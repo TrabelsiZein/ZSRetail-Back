@@ -409,11 +409,64 @@ amount given back), already decided in step 3 (decision 7, L5). A prompt that sa
 - Step 3: the till (above).
 - Step 4: returns (`BLOCK_RETURN_FOR_PROMOTION`, the amount given back): decided in step 3 (decision 7, L5). Not the
   limits: they are step 3, part 2.
-- The "Relevé" tab: the usage read from the tickets (step 5); it also gets the page of the head office's overruns, its
+- The "Relevé" tab: the usage read from the tickets (step 5, agreed 2026-12-03: its own section below); it also gets the page of the head office's overruns, its
   second call for the tickets behind a row (R1, below), and (Zein, 2026-12-02, after F2) the convention card shown on
   the head office's tickets history and returns history (the copies carry it since U1: `convention_code`,
   `convention_card_number`, `convention_use`, `convention_amount`).
 - Step 6: the head office owns the conventions where it owns the promotions: below.
+
+## Step 5 — the Relevé, the overruns page, the exports (agreed 2026-12-03)
+
+Agreed with Zein in two halves (the read-only plan of 2026-12-02, then its decisions); built on `release/3.6.0`, one
+part per prompt, back end first.
+
+### The decisions
+
+1. **The figures**: a counted line = `convention_amount` not null, never the fiscal stamp; public = quantity x unit price
+   TTC; paid = line TTC x the ticket's factor (`ConventionUsage.ticketFactor`; points, vouchers, meal tickets are
+   payments); discount = public - paid; all net of the returns. The limits' own figure (`convention_amount`) stays for
+   the overruns page only (a capped line: paid 90, the limits' 40).
+2. **The copies**: two head office columns, `convention_public_amount` and `convention_paid_amount` on `ho_ticket` and
+   `ho_return`, computed by the store when it builds the copy (`ConventionFigures`), `NON_NULL` (other copies keep their
+   JSON and hash). No column at the store, no table, no backfill.
+3. **Tickets** = the limits' uses (`convention_use = 1`, net of full returns); a ticket returned in full is still listed
+   behind its row, marked "rendu".
+4. **By store** (head office): a return counts at the store that made it (R1's rule).
+5. **Indexes**: at the store `ix_sales_header_convention` (`convention_id`, `completed_date`) filtered; R1's date-led
+   indexes rebuilt with the two new columns in INCLUDE and filtered on `convention_code` (C7).
+6. **H1**: the missing parent-id and history-date indexes (`ho_ticket_line`, `ho_return_line`, `ho_ticket_payment`,
+   `ho_ticket`, `ho_return`), its own part right after B2.
+7. **Overruns**: a sibling link "Dépassements" right after "Conventions"; the red count in the `@core` horizontal menu
+   only if the change is small, otherwise on the Conventions page (said before F2).
+8. **Excel** of the Relevé with a second sheet "Tickets" (the by-card view), at most 20,000.
+9. **The store's history** like the head office's: a "Convention" filter on the tickets history and the line in both
+   return details, hidden with the module off.
+10. **The period**: at most 366 days.
+
+Also agreed: the card masked in the head office's ticket detail, whole on the Relevé and the overruns pages; one tickets
+call, `/conventions/{id}/statement/tickets`, used by the overruns page too (no `/overruns/tickets`); one sentence on the
+page that a past period can still change (a later return goes back to its sale's period); the store's Relevé summed and
+paged in Java, the head office's paged in SQL with measured plans; the millime per ticket at the store so both sides
+agree; the rows carry an optional `memberNumber` for C7.
+
+### The parts
+
+B1 (the store's back end), B2 (the copies' two figures, the head office columns, the date-led indexes rebuilt), H1 (the
+head office's missing indexes), B3 (the head office's Relevé: by card, by store, in SQL), B4 (the exports' calls), B5
+(the head office's history: the detail and the filter), then F1 (the Relevé tab), F2 (the overruns page), F3 (the Excel
+files), F4 (the histories).
+
+### Built
+
+- **B1** (2026-12-03): the figures in one place (`ConventionFigures`, store), the store's Relevé (`ConventionStatement`,
+  behind the core interface `ConventionStatementSource`), `GET /conventions/{id}/statement` and `/statement/tickets` on
+  `ConventionAPI` (the read right; no source: 404), the period (`ConventionStatementPeriod`), the index
+  `ix_sales_header_convention`. What it does: `docs/modules/conventions.md`, "The Relevé (step 5)". Where it differs
+  from the plan: the two calls joined `ConventionAPI` (a bean already behind the switch: the installation beans record
+  unchanged) and the store's source is a plain bean (as `ConventionUsage`); a return's figures are its share by quantity
+  of the sold line's public and paid values (the paid value already carries the ticket's factor), so the store never
+  reads the return's own refund rule; each document rounded once, a return as the difference of the cumulative amounts
+  (a ticket returned in full nets exactly 0).
 
 ## Step 6 — the head office (agreed 2026-12-01)
 

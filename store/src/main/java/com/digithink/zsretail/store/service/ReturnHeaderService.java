@@ -190,8 +190,11 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 
 	/** True for the fiscal stamp item, which is never part of the goods. */
 	static boolean isTaxStamp(Item item) {
-		return item != null && "TAX_STAMP".equals(item.getItemCode());
+		return item != null && TAX_STAMP_CODE.equals(item.getItemCode());
 	}
+
+	/** The fiscal stamp's item code (3.6.0, conventions B1: ConventionFigures reads lines by their item code). */
+	static final String TAX_STAMP_CODE = "TAX_STAMP";
 
 	/** Goods TTC of a ticket (fiscal stamp lines excluded) and its stamp amount: {goods, stamp}. */
 	static double[] goodsAndStamp(List<SalesLine> ticketLines) {

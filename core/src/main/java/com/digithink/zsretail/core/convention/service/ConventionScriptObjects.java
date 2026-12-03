@@ -23,6 +23,8 @@ import lombok.extern.log4j.Log4j2;
  * <li>step 6, U1, a head office only (guarded by the table): {@code ix_ho_ticket_convention_card} and
  * {@code ix_ho_return_convention_card}, a card's counts across the network (part N1), filtered on the copies with a
  * card.</li>
+ * <li>step 5, B1: {@code ix_sales_header_convention}, a convention's tickets of a period (the Relevé), filtered on the
+ * tickets of a convention.</li>
  * </ul>
  * Each statement is guarded (nothing happens on a database that has the object: every database upgraded by the script),
  * runs on its own, and a failure is one WARN line: the start goes on, the application works without the object (the
@@ -86,7 +88,17 @@ public class ConventionScriptObjects {
 			+ " INCLUDE (convention_card_number, convention_code, status, convention_amount, store_id)"
 			+ " WHERE convention_card_number IS NOT NULL')";
 
-	/** The statements in the script's order, each with the name of what it makes. */
+	/**
+	 * Step 5, B1: a convention's tickets of a period (the store's Relevé, ConventionStatement), filtered on the tickets
+	 * of a convention (with a card, and C7's member number later).
+	 */
+	static final String SALES_HEADER_CONVENTION_INDEX = "IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL"
+			+ " AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_sales_header_convention'"
+			+ " AND object_id = OBJECT_ID(N'sales_header'))"
+			+ " EXEC(N'CREATE INDEX ix_sales_header_convention ON sales_header (convention_id, completed_date)"
+			+ " INCLUDE (convention_card_id, status, convention_use) WHERE convention_id IS NOT NULL')";
+
+	/** The statements, each with the name of what it makes (step 5's added last). */
 	static final List<String[]> STATEMENTS = Collections.unmodifiableList(Arrays.asList(
 			new String[] { "ix_sales_header_convention_card", SALES_HEADER_CARD_INDEX },
 			new String[] { "ix_promotion_convention", PROMOTION_CONVENTION_INDEX },
@@ -94,7 +106,8 @@ public class ConventionScriptObjects {
 			new String[] { "ix_ho_ticket_convention_card", HO_TICKET_CARD_INDEX },
 			new String[] { "ix_ho_return_convention_card", HO_RETURN_CARD_INDEX },
 			new String[] { "ix_ho_ticket_convention_date", HO_TICKET_DATE_INDEX },
-			new String[] { "ix_ho_return_convention_date", HO_RETURN_DATE_INDEX }));
+			new String[] { "ix_ho_return_convention_date", HO_RETURN_DATE_INDEX },
+			new String[] { "ix_sales_header_convention", SALES_HEADER_CONVENTION_INDEX }));
 
 	private final JdbcTemplate jdbc;
 

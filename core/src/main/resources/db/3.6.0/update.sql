@@ -139,6 +139,16 @@ IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL
 		INCLUDE (status, convention_use) WHERE convention_card_id IS NOT NULL');
 GO
 
+-- Step 5, part B1: the Relevé of a convention (store.service.ConventionStatement): its tickets of a period, by the
+-- convention and the completed date. Filtered on the tickets of a convention (convention_id is set with the card, and
+-- with C7's member number too: a convention without cards will be in it), so a ticket without one costs nothing more to
+-- write. QUOTED_IDENTIFIER as above (sqlcmd -I).
+IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_sales_header_convention' AND object_id = OBJECT_ID(N'sales_header'))
+	EXEC(N'CREATE INDEX ix_sales_header_convention ON sales_header (convention_id, completed_date)
+		INCLUDE (convention_card_id, status, convention_use) WHERE convention_id IS NOT NULL');
+GO
+
 -- The ERP communications log, one row per HTTP call (docs/modules/erp-sync.md, "The communications log"): the call's
 -- method and HTTP status (null on the rows of before, and on a row that is not one call); the url widened from 512 to
 -- 2048 (a read of 20 items' barcodes is longer). Every database (core: both applications). In Hibernate's form

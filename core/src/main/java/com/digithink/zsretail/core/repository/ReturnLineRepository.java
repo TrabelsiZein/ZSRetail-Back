@@ -30,4 +30,16 @@ public interface ReturnLineRepository extends _BaseRepository<ReturnLine, Long> 
 			+ " l.quantity, l.unitCost FROM ReturnLine l JOIN l.returnHeader r JOIN l.item i"
 			+ " WHERE r.returnDate >= :from AND r.returnDate < :to")
 	List<Object[]> findCostLinesOfReturnsBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+	/**
+	 * 3.6.0, conventions step 5, part B1 (store.service.ConventionStatement): the returned pieces of these sold lines,
+	 * by returns of this status (COMPLETED), whatever their date: {original line id, return id, return number, return
+	 * date, quantity}, in the order the returns were made. On ix_return_line_original_sales_line, at most 1,000 lines a
+	 * call.
+	 */
+	@Query("SELECT rl.originalSalesLine.id, r.id, r.returnNumber, r.returnDate, rl.quantity FROM ReturnLine rl"
+			+ " JOIN rl.returnHeader r WHERE rl.originalSalesLine.id IN :lineIds AND r.status = :status"
+			+ " ORDER BY r.id, rl.id")
+	List<Object[]> statementReturns(@Param("lineIds") java.util.Collection<Long> lineIds,
+			@Param("status") com.digithink.zsretail.core.model.enumeration.TransactionStatus status);
 }

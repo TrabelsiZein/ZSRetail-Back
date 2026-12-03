@@ -95,4 +95,21 @@ public interface SalesHeaderRepository extends _BaseRepository<SalesHeader, Long
 	@Query("SELECT sh.salesDate FROM SalesHeader sh WHERE sh.status = :status AND sh.salesDate >= :from AND sh.salesDate < :to")
 	List<LocalDateTime> findSalesDatesByStatusBetween(@Param("status") TransactionStatus status,
 			@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+	/**
+	 * 3.6.0, conventions step 5, part B1 (store.service.ConventionStatement): the convention's sold tickets with a
+	 * benefit (convention_use not null: never a held or cancelled one, never a card without a benefit) completed in
+	 * [from, to), one card's when cardId is not 0: {id, card id, use, completed date, discount percentage, discount
+	 * amount, sales number, status, the ticket's user (full name, login), its session's cashier (full name, login)}, by
+	 * completed date. On ix_sales_header_convention (convention_id, completed_date), db/3.6.0.
+	 */
+	@Query("SELECT sh.id, sh.conventionCardId, sh.conventionUse, sh.completedDate, sh.discountPercentage,"
+			+ " sh.discountAmount, sh.salesNumber, sh.status, u.fullName, u.username, c.fullName, c.username"
+			+ " FROM SalesHeader sh LEFT JOIN sh.createdByUser u LEFT JOIN sh.cashierSession s LEFT JOIN s.cashier c"
+			+ " WHERE sh.conventionId = :conventionId AND (:cardId = 0L OR sh.conventionCardId = :cardId)"
+			+ " AND sh.conventionUse IS NOT NULL AND sh.status IN :statuses"
+			+ " AND sh.completedDate >= :from AND sh.completedDate < :to ORDER BY sh.completedDate, sh.id")
+	List<Object[]> conventionStatementTickets(@Param("conventionId") Long conventionId, @Param("cardId") long cardId,
+			@Param("statuses") Collection<TransactionStatus> statuses, @Param("from") LocalDateTime from,
+			@Param("to") LocalDateTime to);
 }

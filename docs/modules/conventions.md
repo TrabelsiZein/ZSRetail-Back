@@ -14,7 +14,8 @@ front" below. Step 1 is complete. Step 2 (the promotion reserved to a convention
 convention" below and `docs/modules/promotion.md`, "Réservée à"), part F1 built (the promotion form's field, the
 list's badge and filter, the convention's Promotions tab), part B2 built (the engine's two runs with the card of a
 price call), part B3 built (the sale check: "The sale check (step 2, part B3)" below).
-The later steps (the till, the returns, the statement, the head office's ownership): the roadmap.
+The later steps (the till, the returns, the statement, the head office's ownership): the roadmap. Step 5 (the Relevé):
+part B1 built, the store's back end ("The Relevé (step 5)" below).
 
 All the calls in one place:
 
@@ -29,6 +30,7 @@ All the calls in one place:
 | `POST /conventions/{id}/cards/import` (multipart `file`) | write | B5 |
 | `POST /conventions/{id}/cards/export {status, onlyNeverExported}` | write | B5 |
 | `GET /promotion/convention-choices?promotionId=`, `GET /promotion/paginated?convention=public\|reserved\|<id>` | the promotion API's | step 2, B1 / F1 |
+| `GET /conventions/{id}/statement?from=&to=&q=&page=&size=`, `GET /conventions/{id}/statement/tickets?card=&from=&to=` | read | step 5, B1 |
 
 Five beans, only with `convention.enabled=true`: `ConventionAPI`, `ConventionService`, `ConventionCards`,
 `ConventionCardImport`, `ConventionEvents` (`ConventionCardExcel` reads and writes the files: no bean).
@@ -1607,6 +1609,86 @@ failure is one WARN line and the start goes on. Checked live: store D got the th
   given; then a card blocked, the convention edited and an unused convention deleted: one pull of 0.2 s, all three
   there (the deleted one gone with its tracking row). Store B (it owns its promotions): no cursor, no record, no
   convention of the head office.
+
+## The Relevé (step 5)
+
+The usage of a convention for a period, read from the tickets (no usage table). The decisions (2026-12-02/03) and the
+parts: `docs/roadmap/conventions.md`, "Step 5". B1 is the store's back end; the head office's (B3, read from the
+copies, which B2 gives the same figures), the exports (B4) and the pages (F1-F3) follow.
+
+### The figures (part B1, `ConventionFigures`)
+
+One rule, in one place (store, `store.service.ConventionFigures`): the store's Relevé reads it, and B2 copies its
+figures up so the head office shows the same millimes.
+
+- **A ticket in the Relevé**: the convention's (`sales_header.convention_id`), sold (`COMPLETED`, `REFUNDED`: never a held
+  or cancelled one), with a benefit (`convention_use` not null: a card on a ticket with public lines only is not
+  there), completed in the period.
+- **A counted line**: a line with a `convention_amount` (L1: a convention line, or every goods line under a reserved
+  ticket discount); never the fiscal stamp (`TAX_STAMP`). The amount itself is the limits' figure and is **not** used
+  here: it stays for the overruns.
+- **Public** = quantity x unit price TTC (the list price). **Paid** = the line's TTC x the ticket's factor
+  (`ConventionUsage.ticketFactor`: the ticket discount's percentage, else its amount over the goods, the stamp left
+  out); the loyalty points, vouchers and meal tickets are payments and change nothing. **Discount** = public - paid.
+  A line capped at the month's amount (L2) counts whole: 100.000 at 20 % with g = 0.5 is public 100, paid 90,
+  discount 10 (its limits' amount is 40).
+- **Tickets** = the limits' uses: the tickets whose `convention_use` is 1. A full return gives the use back (option B),
+  so a ticket returned in full is still listed behind its row, marked "rendu", but no longer counted.
+- **Returns**: a `COMPLETED` return takes back, of each counted line, its share by quantity of the public and of the
+  paid value, **whatever its date**: it goes back to the period of the sale (as the limits count; a past period can
+  still change). A return of public lines only is not listed.
+- **Rounding**: exact decimals (each value as it prints, products and shares at 18 places, then 9, then half up to the
+  millime, as `Quantities.roundExactSum`), **once per ticket and once per return**, a return as the cumulative amount
+  returned after it minus before it: the returns of a ticket returned in full add up to the ticket exactly (1 of 3
+  pieces of 10.000: 3.333, 3.334, 3.333). The sums of a row are sums of millimes: exact.
+
+### The Relevé at a store (part B1)
+
+- **The calls** (`ConventionAPI`, the module on: off, no bean, 404; the right `read:admin-conventions`, 403
+  `CONVENTION_FORBIDDEN`):
+  - `GET /conventions/{id}/statement?from=yyyy-MM-dd&to=yyyy-MM-dd&q=&page=&size=` → `{from, to, content: [row],
+    totalElements, totalPages, number, size, totals: {cards, tickets, publicAmount, paidAmount, discountAmount}}`. A row
+    (`ConventionStatementRowDTO`, core): `cardId`, `cardNumber`, `holderName` (when the card has one), `tickets`,
+    `publicAmount`, `paidAmount`, `discountAmount`, net of the returns; sorted by card number; `q` in the card number and
+    the holder's name (contained, case ignored); `size` 20 by default, at most 100; the totals are those of every row
+    the search keeps, not of the page.
+  - `GET /conventions/{id}/statement/tickets?card=<number>&from=&to=` → `{from, to, cardNumber, holderName, tickets,
+    totals}`; a ticket (`ConventionStatementTicketDTO`, core): `salesNumber`, `completedDate`, `status`, `cashier` (the
+    ticket's user, else its session's cashier, as the history), `use`, `returnedInFull`, its own `publicAmount`,
+    `paidAmount`, `discountAmount`, its `returns` (`returnNumber`, `returnDate`, `publicAmount`, `paidAmount`) and the
+    `net...` three; by completed date.
+  - **The period** (`ConventionStatementPeriod`, core): two calendar days, both included; none: the current month
+    (server's date); one: the month of the other. Refused 400 `CONVENTION_STATEMENT_PERIOD_INVALID` with `reason`
+    `FORMAT` (not yyyy-MM-dd), `ORDER` (the end before the start) or `TOO_LONG` (over 366 days, `max`). The tickets by
+    `completed_date` in [first day 00:00, the day after the last 00:00).
+  - Other refusals: 400 `CONVENTION_STATEMENT_CARD_REQUIRED` (no `card`), 404 `CONVENTION_NOT_FOUND`,
+    `CONVENTION_CARD_NOT_FOUND` (unknown, or a card of another convention; the number trimmed and upper-cased), 404
+    `CONVENTION_STATEMENT_UNAVAILABLE` where no source exists (a head office until B3).
+- **Where it reads** (`ConventionStatement`, store, a plain bean on every store as `ConventionUsage`: it does nothing
+  until the API calls it; the core interface `ConventionStatementSource`, which B3 implements at the head office):
+  the period's tickets (`SalesHeaderRepository.conventionStatementTickets`, on the new filtered index), then every line
+  of them by ids (`SalesLineRepository.statementLines`, `ix_sales_line_sales_header`, 1,000 ids a query: all the goods
+  give the factor), then the returned pieces of the counted lines (`ReturnLineRepository.statementReturns`,
+  `ix_return_line_original_sales_line`, in the order the returns were made); the cards' numbers and holders by ids.
+  Summed, sorted and paged in Java: a store's period of one convention is small (the head office pages in SQL, B3).
+- **The same at every store with the module on**: a store that owns its conventions reads its own tickets; a store
+  whose conventions are the head office's reads its own sales only, with the read right A1 gives (its local ids of
+  the copied convention and cards).
+- **The index** (`db/3.6.0/update.sql`, guarded, and `ConventionScriptObjects` on a new installation):
+  `ix_sales_header_convention` (`convention_id`, `completed_date`) INCLUDE (`convention_card_id`, `status`,
+  `convention_use`) WHERE `convention_id IS NOT NULL`: only the tickets of a convention are in it (a ticket without one
+  costs nothing more to write); C7's tickets without a card will be in it too (they carry the convention). sqlcmd needs
+  `-I`, as for L1's index.
+- **C7 not closed**: the row carries an optional `memberNumber` (unused today); a ticket of a convention without cards
+  will be grouped by its member number when C7 stores it.
+- No configuration key, right, event code or table; nothing at the POS, the engine or the limits.
+- Tests: `ConventionFiguresTest` (store: the capped line, payments, counted lines and the stamp, a ticket discount in
+  amount and in percentage, a partial return, a full return over two, the thirds, a return of a public line, bulk
+  quantities and a float's noise), `ConventionStatementTest` (store, H2, the real JPQL: one row per card, net of a
+  partial return and of a full return made the next month, the uses, the totals; nothing of a card without benefit, a
+  held or cancelled ticket, another convention, another month; the search, the page and the totals; a card's tickets
+  with the cashier, the returns, "rendu", the net), `ConventionStatementPeriodTest` (core), `ConventionAPITest` (the
+  rights, the refusals, no source), `ConventionScriptObjectsTest` (the eighth statement).
 
 ## Tests
 

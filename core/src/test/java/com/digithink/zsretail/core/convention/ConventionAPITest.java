@@ -59,6 +59,7 @@ class ConventionAPITest {
 	private final CurrentUserProvider current = mock(CurrentUserProvider.class);
 	private final Set<String> held = new HashSet<>();
 	private MockMvc mvc;
+	private ConventionAPI api;
 
 	/** Each request in a transaction of the bed's session, as the service's @Transactional. */
 	private final class InTransaction extends OncePerRequestFilter {
@@ -81,7 +82,7 @@ class ConventionAPITest {
 
 	@BeforeEach
 	void setUp() {
-		ConventionAPI api = new ConventionAPI();
+		api = new ConventionAPI();
 		ReflectionTestUtils.setField(api, "service", bed.service);
 		ReflectionTestUtils.setField(api, "cards", bed.cardService);
 		ReflectionTestUtils.setField(api, "cardImport", bed.cardImport);
@@ -362,6 +363,62 @@ class ConventionAPITest {
 		refusal(mvc.perform(get("/conventions/" + id + "/cards").param("status", "LOST")), 400,
 				"CONVENTION_CARD_STATUS_UNKNOWN");
 		assertEquals(1, bed.cards.count());
+	}
+
+	@Test
+	@DisplayName("Step 5, B1, the Relevé: the read right (403 without); no source 404; the period, the card required and"
+			+ " the card of this convention (400, 404); the source called with the convention, the period, the card")
+	void statement() throws Exception {
+		long id = createMin();
+		mvc.perform(json(post("/conventions/" + id + "/cards"), "{\"number\":\"MIN-77\"}")).andExpect(status().isOk());
+		mvc.perform(json(post("/conventions"), "{\"code\":\"OTHER\",\"name\":\"Other\",\"organisation\":\"O\","
+				+ "\"startDate\":\"2026-11-01\"}")).andExpect(status().isOk());
+		long other = bed.conventions.findByCode("OTHER").get().getId();
+		mvc.perform(json(post("/conventions/" + other + "/cards"), "{\"number\":\"OTHER-1\"}")).andExpect(status().isOk());
+		ReflectionTestUtils.setField(api, "conventionRepository", bed.conventions);
+		ReflectionTestUtils.setField(api, "cardRepository", bed.cards);
+		// No source (a head office until part B3): 404
+		refusal(mvc.perform(get("/conventions/" + id + "/statement")), 404, ConventionAPI.STATEMENT_UNAVAILABLE);
+		java.util.List<String> calls = new java.util.ArrayList<>();
+		ReflectionTestUtils.setField(api, "statements",
+				new com.digithink.zsretail.core.convention.service.ConventionStatementSource() {
+					@Override
+					public java.util.Map<String, Object> statement(
+							com.digithink.zsretail.core.convention.model.Convention convention,
+							com.digithink.zsretail.core.convention.service.ConventionStatementPeriod period, String search,
+							int page, int size) {
+						calls.add(convention.getCode() + " " + period.getFrom() + " " + period.getTo() + " " + search + " "
+								+ page + " " + size);
+						return java.util.Collections.singletonMap("from", period.getFrom().toString());
+					}
+
+					@Override
+					public java.util.Map<String, Object> tickets(
+							com.digithink.zsretail.core.convention.model.Convention convention,
+							com.digithink.zsretail.core.convention.model.ConventionCard card,
+							com.digithink.zsretail.core.convention.service.ConventionStatementPeriod period) {
+						calls.add(convention.getCode() + " " + card.getCardNumber() + " " + period.getFrom());
+						return java.util.Collections.singletonMap("cardNumber", card.getCardNumber());
+					}
+				});
+		mvc.perform(get("/conventions/" + id + "/statement").param("from", "2026-11-01").param("to", "2026-11-30")
+				.param("q", "amal").param("page", "1").param("size", "50")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.from").value("2026-11-01"));
+		mvc.perform(get("/conventions/" + id + "/statement/tickets").param("card", " min-77 ").param("from", "2026-11-01"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.cardNumber").value("MIN-77"));
+		assertEquals(Arrays.asList("MIN 2026-11-01 2026-11-30 amal 1 50", "MIN MIN-77 2026-11-01"), calls);
+		refusal(mvc.perform(get("/conventions/" + id + "/statement").param("from", "2026-01-01").param("to", "2027-01-02")),
+				400, "CONVENTION_STATEMENT_PERIOD_INVALID").andExpect(jsonPath("$.params.reason").value("TOO_LONG"));
+		refusal(mvc.perform(get("/conventions/" + id + "/statement/tickets")), 400,
+				ConventionAPI.STATEMENT_CARD_REQUIRED);
+		refusal(mvc.perform(get("/conventions/" + id + "/statement/tickets").param("card", "OTHER-1")), 404,
+				"CONVENTION_CARD_NOT_FOUND");
+		refusal(mvc.perform(get("/conventions/999999/statement")), 404, "CONVENTION_NOT_FOUND");
+		held.remove(ConventionAPI.READ);
+		refusal(mvc.perform(get("/conventions/" + id + "/statement")), 403, "CONVENTION_FORBIDDEN");
+		refusal(mvc.perform(get("/conventions/" + id + "/statement/tickets").param("card", "MIN-77")), 403,
+				"CONVENTION_FORBIDDEN");
+		assertEquals(2, calls.size());
 	}
 
 	@Test
