@@ -24,6 +24,7 @@ import com.digithink.zsretail.core.convention.enumeration.ConventionRecognition;
 import com.digithink.zsretail.core.convention.enumeration.ConventionState;
 import com.digithink.zsretail.core.convention.enumeration.ConventionStatus;
 import com.digithink.zsretail.core.convention.model.Convention;
+import com.digithink.zsretail.core.convention.service.ConventionService;
 import com.digithink.zsretail.core.convention.service.ConventionService.Form;
 import com.digithink.zsretail.core.eventlog.model.EventLogEntry;
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
@@ -142,8 +143,8 @@ class ConventionServiceTest {
 	}
 
 	@Test
-	@DisplayName("The three limits: empty (no limit) or above 0; recognition CARDS / NO_CARD; the prefix's characters; 4 to 9"
-			+ " digits")
+	@DisplayName("The three limits: empty (no limit) or above 0; recognition CARDS (NO_CARD refused since 3.6.0); the"
+			+ " prefix's characters; 4 to 9 digits")
 	void limitsAndCardSettings() {
 		assertEquals("maxUsesPerDay", createRefused("CONVENTION_LIMIT_INVALID", f -> f.maxUsesPerDay = 0).getParams()
 				.get("field"));
@@ -162,15 +163,15 @@ class ConventionServiceTest {
 		createRefused("CONVENTION_CARD_DIGITS", f -> f.cardDigits = 10);
 		assertEquals(0, bed.conventions.count());
 
-		Form f = ConventionTestBed.form("NOCARD");
-		f.recognition = "no_card";
+		Form f = ConventionTestBed.form("SETTINGS");
+		f.recognition = "cards";
 		f.maxUsesPerDay = 1;
 		f.maxUsesPerMonth = 20;
 		f.maxAmountPerMonth = 0.5;
 		f.cardPrefix = " ms ";
 		f.cardDigits = 9;
 		Convention c = bed.row(bed.create(f));
-		assertEquals(ConventionRecognition.NO_CARD, c.getRecognition());
+		assertEquals(ConventionRecognition.CARDS, c.getRecognition());
 		assertEquals("MS", c.getCardPrefix());
 		assertEquals(9, c.getCardDigits());
 		assertEquals(20, c.getMaxUsesPerMonth());
@@ -193,14 +194,46 @@ class ConventionServiceTest {
 		assertEquals("LY", bed.row(bed.create(other)).getCardPrefix());
 		Form lyla = ConventionTestBed.form("LYLA");
 		bed.create(lyla); // its numbers start with LYLA-, not LYL-
-		Form noCard = ConventionTestBed.form("LYL-NC");
-		noCard.recognition = "NO_CARD";
-		long id = bed.create(noCard); // no card, no number
+		long id = bed.createNoCard(ConventionTestBed.form("LYL-NC")); // no card, no number (saved before 3.6.0)
 		assertEquals("LYL-NC", refused("CONVENTION_PREFIX_RESERVED", () -> update(id, f -> {
 			f.code = null;
 			f.recognition = "CARDS";
 		})).getParams().get("prefix"));
 		assertEquals(ConventionRecognition.NO_CARD, bed.row(id).getRecognition());
+	}
+
+	@Test
+	@DisplayName("3.6.0 (Zein, 2026-12-03): \"without a card\" not offered: refused on a new convention and on a change to"
+			+ " it (CONVENTION_NO_CARD_UNAVAILABLE, field recognition), nothing saved, no event; a convention already NO_CARD"
+			+ " keeps it when edited, and may change to cards")
+	void noCardSwitchedOff() {
+		Form create = ConventionTestBed.form("BANQUE");
+		create.recognition = "NO_CARD";
+		ConventionException refusal = refused(ConventionService.NO_CARD_UNAVAILABLE, () -> bed.create(create));
+		assertEquals("CONVENTION_NO_CARD_UNAVAILABLE", refusal.getCode());
+		assertEquals("recognition", refusal.getParams().get("field"));
+		createRefused(ConventionService.NO_CARD_UNAVAILABLE, f -> f.recognition = " no_card ");
+		assertEquals(0, bed.conventions.count());
+		assertTrue(bed.log.rows.isEmpty(), "no event");
+
+		long cards = bed.create(ConventionTestBed.form("MIN"));
+		assertEquals("recognition", refused(ConventionService.NO_CARD_UNAVAILABLE,
+				() -> update(cards, f -> f.recognition = "NO_CARD")).getParams().get("field"));
+		assertEquals(ConventionRecognition.CARDS, bed.row(cards).getRecognition());
+
+		long old = bed.createNoCard(ConventionTestBed.form("BT"));
+		update(old, f -> {
+			f.code = null;
+			f.recognition = "NO_CARD";
+			f.name = "Employés BT";
+		});
+		assertEquals(ConventionRecognition.NO_CARD, bed.row(old).getRecognition(), "kept as it is");
+		assertEquals("Employés BT", bed.row(old).getName());
+		update(old, f -> {
+			f.code = null;
+			f.recognition = "CARDS";
+		});
+		assertEquals(ConventionRecognition.CARDS, bed.row(old).getRecognition(), "cards may still be chosen");
 	}
 
 	// ─── Update ──────────────────────────────────────────────────────
@@ -236,10 +269,9 @@ class ConventionServiceTest {
 			+ " the code are the same prefix")
 	void cardSettingsFixed() {
 		long id = bed.create(ConventionTestBed.form("MIN"));
-		update(id, f -> f.recognition = "NO_CARD"); // no card yet: free
-		update(id, f -> f.recognition = "CARDS");
 		bed.card(id, "MIN-00001", ConventionCardStatus.BLOCKED);
-		assertEquals("recognition", refused("CONVENTION_CARD_SETTINGS_FIXED", () -> update(id, f -> f.recognition = "NO_CARD"))
+		// 3.6.0: NO_CARD is no choice any more (refused before the card settings; the recognition stays fixed with cards)
+		assertEquals("recognition", refused(ConventionService.NO_CARD_UNAVAILABLE, () -> update(id, f -> f.recognition = "NO_CARD"))
 				.getParams().get("field"));
 		assertEquals("cardPrefix", refused("CONVENTION_CARD_SETTINGS_FIXED", () -> update(id, f -> f.cardPrefix = "SANTE"))
 				.getParams().get("field"));
@@ -274,9 +306,7 @@ class ConventionServiceTest {
 		long withPrefix = bed.create(other);
 		assertEquals("CLT-0000001", bed.tx(() -> bed.service.get(withPrefix)).get("nextCardNumber"));
 
-		Form none = ConventionTestBed.form("BANQUE");
-		none.recognition = "NO_CARD";
-		long noCard = bed.create(none);
+		long noCard = bed.createNoCard(ConventionTestBed.form("BANQUE")); // saved before 3.6.0 switched NO_CARD off
 		Map<String, Object> row = bed.tx(() -> bed.service.get(noCard));
 		assertTrue(row.containsKey("nextCardNumber"));
 		assertNull(row.get("nextCardNumber"));

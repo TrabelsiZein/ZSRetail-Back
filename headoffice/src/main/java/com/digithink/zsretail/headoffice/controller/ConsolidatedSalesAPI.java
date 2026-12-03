@@ -20,6 +20,7 @@ import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.dto.DashboardTodayDTO;
 import com.digithink.zsretail.headoffice.service.ConsolidatedSalesService;
 import com.digithink.zsretail.headoffice.service.ConsolidatedSalesService.HistoryQuery;
+import com.digithink.zsretail.headoffice.service.HoHistoryConventions;
 
 /**
  * Head office plan, task 2.5: the API of the head office pages Tickets history, Sessions history and Returns, the
@@ -33,9 +34,11 @@ import com.digithink.zsretail.headoffice.service.ConsolidatedSalesService.Histor
 public class ConsolidatedSalesAPI {
 
 	private final ConsolidatedSalesService service;
+	private final HoHistoryConventions conventions;
 
-	public ConsolidatedSalesAPI(ConsolidatedSalesService service) {
+	public ConsolidatedSalesAPI(ConsolidatedSalesService service, HoHistoryConventions conventions) {
 		this.service = service;
+		this.conventions = conventions;
 	}
 
 	@GetMapping("/tickets")
@@ -43,9 +46,12 @@ public class ConsolidatedSalesAPI {
 			@RequestParam(required = false) Integer size, @RequestParam(required = false) Long storeId,
 			@RequestParam(required = false) String dateFrom, @RequestParam(required = false) String dateTo,
 			@RequestParam(required = false) String salesNumber, @RequestParam(required = false) String status,
-			@RequestParam(required = false) String sessionNumber) {
-		return list(() -> service.tickets(
-				HistoryQuery.of(page, size, storeId, dateFrom, dateTo, salesNumber, status, sessionNumber)));
+			@RequestParam(required = false) String sessionNumber,
+			@RequestParam(required = false) String conventionCode) {
+		// 3.6.0, conventions B5: conventionCode, one convention's tickets (its code, as the copies carry it)
+		return list(() -> service.tickets(HistoryQuery
+				.of(page, size, storeId, dateFrom, dateTo, salesNumber, status, sessionNumber)
+				.withConvention(conventionCode)));
 	}
 
 	@GetMapping("/tickets/{id}")
@@ -86,6 +92,15 @@ public class ConsolidatedSalesAPI {
 	@GetMapping("/store-options")
 	public List<Map<String, Object>> storeOptions() {
 		return service.storeOptions();
+	}
+
+	/**
+	 * 3.6.0, conventions B5: the tickets history's "Convention" filter, [{code, name}] of the head office's conventions
+	 * by code; empty with the module off (the page hides the filter).
+	 */
+	@GetMapping("/convention-options")
+	public List<Map<String, Object>> conventionOptions() {
+		return conventions.options();
 	}
 
 	/** The home cards, all stores together; same fields as the store's GET admin/dashboard/today. */

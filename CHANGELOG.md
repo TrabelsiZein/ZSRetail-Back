@@ -44,6 +44,8 @@ step 1's parts).
   indexes on `ho_ticket`, `ho_ticket_line`, `ho_ticket_payment`, `ho_return`, `ho_return_line`: about 20 s at ZEN's
   size (3.1M tickets, 9.3M lines), seconds at Happyness's. On SQL Server Standard or Express an index build blocks
   the table's writes while it runs: stopped, no store's copy waits on it. A later run of the script does nothing.
+  Step 5, B5 adds a sixth on `ho_ticket` (`ix_ho_ticket_convention_history`, filtered on the tickets with a
+  convention): about 1 s at ZEN's size.
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):
@@ -417,6 +419,21 @@ step 1's parts).
   right to left). The same rights as the pages; no file with the module off. The file is written to the response as
   it is made; a download cut midway is logged with the file, convention, filters and user. No new configuration key,
   no script.
+- Conventions, step 5, part B5: the convention in the tickets histories. At the head office `GET
+  /admin/headoffice/tickets` takes `conventionCode` (the copies carry the code), and the ticket and return details
+  give `conventionCode`, `conventionName` (the head office's convention of that code; a store's own: none) and
+  `conventionCardMasked` ("•••" and the last digits, as the store); `GET /admin/headoffice/convention-options` lists
+  the code and name of each (`HoHistoryConventions`). At a store `GET /sales-header/history` and `/history/export`
+  take `conventionId` (`SalesHeaderService.ofConvention`), `GET /sales-header/history/conventions` lists the choices,
+  and the return details (`/return-header/{id}/details`) give the original ticket's convention and masked card.
+  The choices answer with the history's access (not `read:admin-conventions`); with the module off they are empty,
+  the filter and the details' fields absent. The head office's filter reads its own index (DB script): at ZEN's size
+  a page in 34 reads, a convention's whole count in 1,592 (on H1's indexes alone, a code without tickets read 9.5M
+  pages, 10.5 s). The list without a convention is unchanged.
+- Conventions: "without a card" switched off in this release (C7 is not built). A convention created with
+  recognition `NO_CARD`, or changed to it, is refused (400 `CONVENTION_NO_CARD_UNAVAILABLE`, field `recognition`),
+  at a store and at the head office. A convention already `NO_CARD` keeps it (its other changes are saved) and may
+  change to cards. The enum value and the code stay. Dev: one such convention, `BANQUE-BT` on `pos_store_b`.
 
 ### Enhancements
 - Head office, the tickets and returns histories (conventions step 5, part H1): their pages, counts, details and the
@@ -567,6 +584,11 @@ step 1's parts).
   column and its definition (dropped and made again when it differs, nothing on a second run); the same statements in
   `HoHistoryIndexes` at the start, the five in the entities' `@Index`. About 20 s at ZEN's size (3.1M tickets, 9.3M
   lines). Run on `pos_headoffice` 2026-12-03 (twice, `sqlcmd -I`).
+- Conventions, step 5, part B5 (a head office): `ix_ho_ticket_convention_history` on `ho_ticket` (`convention_code`,
+  `sales_date`) INCLUDE (`store_id`, `status`, `session_number`, `sales_number`) `WHERE convention_code IS NOT NULL`
+  (the history's convention filter), guarded by its table and its definition (dropped and made again when it
+  differs, nothing on a second run); the same statement in `ConventionScriptObjects`. 24.8 MB and 1 s at ZEN's
+  size.
 - "Already in the ERP with a different amount": `erp_conflict_amount` (`float`, nullable, no default, no backfill) on
   `sales_header`, `return_header` and `cashier_session`, in Hibernate's form (`ErpConflictColumnsTest`); each guarded.
 

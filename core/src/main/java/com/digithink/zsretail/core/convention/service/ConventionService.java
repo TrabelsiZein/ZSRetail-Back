@@ -64,6 +64,8 @@ public class ConventionService {
 
 	public static final int MIN_CARD_DIGITS = 4;
 	public static final int MAX_CARD_DIGITS = 9;
+	/** 3.6.0: "without a card" chosen, not built in this release (part C7). */
+	public static final String NO_CARD_UNAVAILABLE = "CONVENTION_NO_CARD_UNAVAILABLE";
 	static final int MAX_PAGE_SIZE = 100;
 
 	private final ConventionRepository conventions;
@@ -277,6 +279,13 @@ public class ConventionService {
 		positive("maxUsesPerMonth", f.maxUsesPerMonth == null ? null : f.maxUsesPerMonth.doubleValue());
 		positive("maxAmountPerMonth", f.maxAmountPerMonth);
 		ConventionRecognition recognition = recognitionOf(f.recognition);
+		// 3.6.0 (Zein, 2026-12-03): "without a card" (NO_CARD, the members' numbers of part C7) is not built in this
+		// release: refused when chosen, on a new convention or a change to it. A convention already NO_CARD keeps it
+		// (nothing deleted: the value, its rules and its rows stay for when C7 is built).
+		if (recognition == ConventionRecognition.NO_CARD && c.getRecognition() != ConventionRecognition.NO_CARD) {
+			throw ConventionException.refused(NO_CARD_UNAVAILABLE, "A convention without cards (members' numbers) is not"
+					+ " available in this version: choose cards.", "field", "recognition");
+		}
 		String prefix = ConventionNumbers.normalise(f.cardPrefix);
 		if (prefix != null && prefix.length() > Convention.PREFIX_LENGTH) {
 			throw tooLong("cardPrefix", Convention.PREFIX_LENGTH);

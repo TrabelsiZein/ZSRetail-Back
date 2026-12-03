@@ -27,7 +27,9 @@ import lombok.extern.log4j.Log4j2;
  * a month of every card, in step 5 B2's form (the Relevé's two figures included, filtered on the convention code):
  * guarded on that definition, so a head office of R1's first form gets them rebuilt once, then nothing;</li>
  * <li>step 5, B1: {@code ix_sales_header_convention}, a convention's tickets of a period (the Relevé), filtered on the
- * tickets of a convention.</li>
+ * tickets of a convention;</li>
+ * <li>step 5, B5, a head office only: {@code ix_ho_ticket_convention_history}, the tickets history of one convention,
+ * guarded on its definition.</li>
  * </ul>
  * Each statement is guarded (nothing happens on a database that has the object: every database upgraded by the script),
  * runs on its own, and a failure is one WARN line: the start goes on, the application works without the object (the
@@ -113,6 +115,28 @@ public class ConventionScriptObjects {
 			+ " EXEC(N'CREATE INDEX ix_sales_header_convention ON sales_header (convention_id, completed_date)"
 			+ " INCLUDE (convention_card_id, status, convention_use) WHERE convention_id IS NOT NULL')";
 
+	/**
+	 * Step 5, B5: the head office's tickets history of one convention (the copies' code), by the code then the sales
+	 * date, the list's other filters included, filtered on the convention copies. Guarded on the definition, as H1's
+	 * history indexes: made when missing, rebuilt when its keys, filter or included columns differ, nothing otherwise.
+	 */
+	static final String HO_TICKET_HISTORY_INDEX = "IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL"
+			+ " AND COL_LENGTH(N'ho_ticket', N'convention_code') IS NOT NULL"
+			+ " AND NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.name = N'ix_ho_ticket_convention_history'"
+			+ " AND i.object_id = OBJECT_ID(N'ho_ticket') AND i.filter_definition = N'([convention_code] IS NOT NULL)'"
+			+ " AND INDEX_COL(N'ho_ticket', i.index_id, 1) = N'convention_code'"
+			+ " AND INDEX_COL(N'ho_ticket', i.index_id, 2) = N'sales_date'"
+			+ " AND INDEX_COL(N'ho_ticket', i.index_id, 3) IS NULL"
+			+ " AND (SELECT COUNT(*) FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id"
+			+ " AND c.column_id = ic.column_id WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id"
+			+ " AND ic.is_included_column = 1"
+			+ " AND c.name IN (N'store_id', N'status', N'session_number', N'sales_number')) = 4)"
+			+ " BEGIN IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_convention_history'"
+			+ " AND object_id = OBJECT_ID(N'ho_ticket'))"
+			+ " EXEC(N'DROP INDEX ix_ho_ticket_convention_history ON ho_ticket');"
+			+ " EXEC(N'CREATE INDEX ix_ho_ticket_convention_history ON ho_ticket (convention_code, sales_date)"
+			+ " INCLUDE (store_id, status, session_number, sales_number) WHERE convention_code IS NOT NULL'); END";
+
 	/** The statements, each with the name of what it makes (step 5's added last). */
 	static final List<String[]> STATEMENTS = Collections.unmodifiableList(Arrays.asList(
 			new String[] { "ix_sales_header_convention_card", SALES_HEADER_CARD_INDEX },
@@ -122,7 +146,8 @@ public class ConventionScriptObjects {
 			new String[] { "ix_ho_return_convention_card", HO_RETURN_CARD_INDEX },
 			new String[] { "ix_ho_ticket_convention_date", HO_TICKET_DATE_INDEX },
 			new String[] { "ix_ho_return_convention_date", HO_RETURN_DATE_INDEX },
-			new String[] { "ix_sales_header_convention", SALES_HEADER_CONVENTION_INDEX }));
+			new String[] { "ix_sales_header_convention", SALES_HEADER_CONVENTION_INDEX },
+			new String[] { "ix_ho_ticket_convention_history", HO_TICKET_HISTORY_INDEX }));
 
 	private final JdbcTemplate jdbc;
 

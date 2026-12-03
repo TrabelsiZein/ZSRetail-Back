@@ -85,6 +85,8 @@ public class ConsolidatedSalesService {
 	/** I-24: the items' variants on the details (a field: the tests build the service without it). */
 	@Autowired(required = false)
 	private ItemRepository items;
+	/** 3.6.0, conventions B5: a copy's convention on the details (the tests set it, or go without). */
+	private HoHistoryConventions conventions;
 
 	public ConsolidatedSalesService(HoTicketRepository tickets, HoSessionRepository sessions,
 			HoReturnRepository returns, StoreRepository stores, PaymentMethodRepository paymentMethods) {
@@ -95,13 +97,23 @@ public class ConsolidatedSalesService {
 		this.paymentMethods = paymentMethods;
 	}
 
+	@Autowired(required = false)
+	void setConventions(HoHistoryConventions conventions) {
+		this.conventions = conventions;
+	}
+
 	// --- Lists ---
 
 	@Transactional(readOnly = true)
 	public Map<String, Object> tickets(HistoryQuery query) {
-		Page<HoTicket> page = tickets.search(query.getStoreId(), query.getDateFrom(), query.getDateTo(),
-				query.getNumber(), query.getStatus(), query.getSessionNumber(),
-				query.pageable(Sort.by(Sort.Order.desc("salesDate"), Sort.Order.desc("id"))));
+		Sort newestFirst = Sort.by(Sort.Order.desc("salesDate"), Sort.Order.desc("id"));
+		// 3.6.0, conventions B5: one convention's tickets through their own query (its index), else as before
+		Page<HoTicket> page = query.getConventionCode().isEmpty()
+				? tickets.search(query.getStoreId(), query.getDateFrom(), query.getDateTo(), query.getNumber(),
+						query.getStatus(), query.getSessionNumber(), query.pageable(newestFirst))
+				: tickets.searchByConvention(query.getConventionCode(), query.getStoreId(), query.getDateFrom(),
+						query.getDateTo(), query.getNumber(), query.getStatus(), query.getSessionNumber(),
+						query.pageable(newestFirst));
 		Map<Long, Store> storesById = storesById();
 		List<Long> ids = page.getContent().stream().map(HoTicket::getId).collect(Collectors.toList());
 		Map<Long, Long> lineCounts = ids.isEmpty() ? Collections.emptyMap() : counts(tickets.countLines(ids));
@@ -162,6 +174,8 @@ public class ConsolidatedSalesService {
 			detail.put("loyaltyPointsRedeemed", ticket.getLoyaltyPointsRedeemed());
 			detail.put("loyaltyDeductionAmount", ticket.getLoyaltyDeductionAmount());
 			detail.put("tableNumber", ticket.getTableNumber());
+			// 3.6.0, conventions B5: the ticket's convention and its card, masked (none without one)
+			putConvention(detail, ticket.getConventionCode(), ticket.getConventionCardNumber());
 			List<Map<String, Object>> lines = new ArrayList<>();
 			Map<String, String> variants = ItemVariantsByCode.of(items,
 					ticket.getLines().stream().map(HoTicketLine::getItemCode).collect(Collectors.toList()));
@@ -383,8 +397,11 @@ public class ConsolidatedSalesService {
 	public Optional<Map<String, Object>> returnDetail(Long id) {
 		return returns.findById(id).map(header -> {
 			Map<String, Object> detail = new LinkedHashMap<>();
-			detail.put("returnHeader",
-					returnRow(header, storesById(), originalTickets(Collections.singletonList(header))));
+			Map<String, Object> returnHeader = returnRow(header, storesById(),
+					originalTickets(Collections.singletonList(header)));
+			// 3.6.0, conventions B5: the original ticket's convention and card, masked (none without one)
+			putConvention(returnHeader, header.getConventionCode(), header.getConventionCardNumber());
+			detail.put("returnHeader", returnHeader);
 			List<Map<String, Object>> lines = new ArrayList<>();
 			Map<String, String> variants = ItemVariantsByCode.of(items,
 					header.getLines().stream().map(HoReturnLine::getItemCode).collect(Collectors.toList()));
@@ -431,6 +448,12 @@ public class ConsolidatedSalesService {
 		return new DashboardTodayDTO(longOf(sales[0]), doubleOf(sales[1]),
 				sessions.countByStatus(SessionStatus.OPENED.name()), longOf(returned[0]), doubleOf(returned[1]),
 				tickets.countByStatus(TransactionStatus.PENDING.name()));
+	}
+
+	private void putConvention(Map<String, Object> detail, String code, String cardNumber) {
+		if (conventions != null) {
+			conventions.put(detail, code, cardNumber);
+		}
 	}
 
 	// --- Rows ---
@@ -697,9 +720,17 @@ public class ConsolidatedSalesService {
 		private final String status;
 		/** Exact session number, or "" for any. */
 		private final String sessionNumber;
+		/** 3.6.0, conventions B5: the copies' exact convention code, or "" for any (the tickets list only). */
+		private final String conventionCode;
 
 		private HistoryQuery(int page, int size, long storeId, LocalDateTime dateFrom, LocalDateTime dateTo,
 				String number, String status, String sessionNumber) {
+			this(page, size, storeId, dateFrom, dateTo, number, status, sessionNumber, "");
+		}
+
+		private HistoryQuery(int page, int size, long storeId, LocalDateTime dateFrom, LocalDateTime dateTo,
+				String number, String status, String sessionNumber, String conventionCode) {
+			this.conventionCode = conventionCode;
 			this.page = page;
 			this.size = size;
 			this.storeId = storeId;
@@ -728,6 +759,12 @@ public class ConsolidatedSalesService {
 					date(dateFrom, "dateFrom", false), date(dateTo, "dateTo", true),
 					blank(number) ? "%" : "%" + number.trim().toLowerCase() + "%", statusValue,
 					blank(sessionNumber) ? "" : sessionNumber.trim());
+		}
+
+		/** 3.6.0, conventions B5: the same query for one convention's tickets (blank: any, as before). */
+		public HistoryQuery withConvention(String code) {
+			return new HistoryQuery(page, size, storeId, dateFrom, dateTo, number, status, sessionNumber,
+					blank(code) ? "" : code.trim());
 		}
 
 		PageRequest pageable(Sort sort) {

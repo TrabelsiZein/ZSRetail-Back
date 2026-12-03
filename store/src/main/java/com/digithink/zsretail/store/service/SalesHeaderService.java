@@ -1715,19 +1715,39 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 
 	/**
 	 * Get tickets history with filters. 3.2.0, POS machines step 2: posMachineIdStr, the tickets of the sessions opened
-	 * on that POS machine.
+	 * on that POS machine. 3.6.0, conventions B5: conventionIdStr, the tickets of that convention.
 	 */
 	public org.springframework.data.domain.Page<SalesHeader> getTicketsHistory(
 			String dateFromStr, String dateToStr, String statusStr,
 			String syncStatusStr, String paymentMethodIdStr, String searchStr,
 			String minPriceStr, String maxPriceStr, String familyIdStr, String subFamilyIdStr,
-			String cashierIdStr, String sessionNumberStr, String posMachineIdStr, int page, int size) {
+			String cashierIdStr, String sessionNumberStr, String posMachineIdStr, String conventionIdStr, int page,
+			int size) {
 		org.springframework.data.domain.PageRequest pageRequest = org.springframework.data.domain.PageRequest.of(
 				page, size, org.springframework.data.domain.Sort.by(
 						org.springframework.data.domain.Sort.Direction.DESC, "salesDate"));
 		return salesHeaderRepository.findAll(ticketsHistorySpec(dateFromStr, dateToStr, statusStr, syncStatusStr,
 				paymentMethodIdStr, searchStr, minPriceStr, maxPriceStr, familyIdStr, subFamilyIdStr, cashierIdStr,
-				sessionNumberStr).and(SessionPosMachineService.ofSessionOn(posMachineIdStr)), pageRequest);
+				sessionNumberStr).and(SessionPosMachineService.ofSessionOn(posMachineIdStr))
+				.and(ofConvention(conventionIdStr)), pageRequest);
+	}
+
+	/**
+	 * 3.6.0, conventions step 5, B5: the tickets history's "Convention" filter (the list's and its Excel export's), the
+	 * tickets sold with a card of this convention (sales_header.convention_id: ix_sales_header_convention); blank, "all"
+	 * or unreadable: no filter.
+	 */
+	public static org.springframework.data.jpa.domain.Specification<SalesHeader> ofConvention(String conventionIdStr) {
+		Long id = null;
+		if (conventionIdStr != null && !conventionIdStr.trim().isEmpty() && !conventionIdStr.trim().equalsIgnoreCase("all")) {
+			try {
+				id = Long.valueOf(conventionIdStr.trim());
+			} catch (NumberFormatException e) {
+				log.warn("Invalid conventionId: " + conventionIdStr);
+			}
+		}
+		final Long conventionId = id;
+		return (root, query, cb) -> conventionId == null ? null : cb.equal(root.get("conventionId"), conventionId);
 	}
 
 	/**

@@ -19,6 +19,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 
 import com.digithink.zsretail.core.convention.enumeration.ConventionCardStatus;
+import com.digithink.zsretail.core.convention.enumeration.ConventionRecognition;
 import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.core.convention.model.ConventionCard;
 import com.digithink.zsretail.core.convention.repository.ConventionCardBatchInsert;
@@ -159,6 +160,32 @@ public final class ConventionTestBed implements AutoCloseable {
 		f.organisation = "Ministère de la Santé";
 		f.startDate = LocalDate.of(2026, 11, 1);
 		return f;
+	}
+
+	/**
+	 * 3.6.0: a convention already "without a card" (NO_CARD), as one saved before the choice was switched off (the form
+	 * refuses it now, Zein 2026-12-03; store B's BANQUE-BT): the form's code, name, organisation, dates, limits, prefix
+	 * and digits saved on a row, no event. Its id.
+	 */
+	public long createNoCard(ConventionService.Form form) {
+		return tx(() -> {
+			Convention c = new Convention();
+			c.setCode(form.code);
+			c.setName(form.name);
+			c.setOrganisation(form.organisation);
+			c.setStartDate(form.startDate);
+			c.setEndDate(form.endDate);
+			c.setRecognition(ConventionRecognition.NO_CARD);
+			c.setMaxUsesPerDay(form.maxUsesPerDay);
+			c.setMaxUsesPerMonth(form.maxUsesPerMonth);
+			c.setMaxAmountPerMonth(form.maxAmountPerMonth);
+			c.setCardPrefix(form.cardPrefix);
+			if (form.cardDigits != null) {
+				c.setCardDigits(form.cardDigits);
+			}
+			session.persist(c);
+			return c.getId();
+		});
 	}
 
 	/** Created through the service; its id. */

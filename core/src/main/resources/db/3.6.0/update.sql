@@ -354,6 +354,31 @@ IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'conven
 	alter table ho_store add convention_requires_online bit;
 GO
 
+-- Conventions, step 5, part B5 (docs/modules/conventions.md, "The convention in the histories"): the head office's
+-- tickets history filtered on one convention (the copies' code), sorted by the sales date then the id, paged, and its
+-- count. Led by the code then the date, filtered on the convention copies (a copy without one costs nothing more to
+-- write), the list's other filters included so the count reads the index alone. Without it the list walks the
+-- network's date index (H1) and reads each ticket: at ZEN's size a convention without tickets took 9.5 million reads
+-- and 10.5 s; with it 3 reads, a page 34, the largest convention's whole count 1,592 (about 25 MB, made in 1 s).
+-- Head office table only; guarded on the definition (the two key columns, the filter, the four included columns):
+-- made when missing or different, nothing on a second run (nor at a start, where ConventionScriptObjects runs the same
+-- statement). QUOTED_IDENTIFIER as above (sqlcmd -I).
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'convention_code') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.name = N'ix_ho_ticket_convention_history'
+		AND i.object_id = OBJECT_ID(N'ho_ticket') AND i.filter_definition = N'([convention_code] IS NOT NULL)'
+		AND INDEX_COL(N'ho_ticket', i.index_id, 1) = N'convention_code' AND INDEX_COL(N'ho_ticket', i.index_id, 2) = N'sales_date'
+		AND INDEX_COL(N'ho_ticket', i.index_id, 3) IS NULL
+		AND (SELECT COUNT(*) FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+			WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 1
+			AND c.name IN (N'store_id', N'status', N'session_number', N'sales_number')) = 4)
+BEGIN
+	IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_convention_history' AND object_id = OBJECT_ID(N'ho_ticket'))
+		EXEC(N'DROP INDEX ix_ho_ticket_convention_history ON ho_ticket');
+	EXEC(N'CREATE INDEX ix_ho_ticket_convention_history ON ho_ticket (convention_code, sales_date)
+		INCLUDE (store_id, status, session_number, sales_number) WHERE convention_code IS NOT NULL');
+END
+GO
+
 UPDATE APP_VERSION SET version = '3.6.0';
 
 -- The release notes of 3.6.0 are written from CHANGELOG.md when the version is closed (nothing to tell the users yet).

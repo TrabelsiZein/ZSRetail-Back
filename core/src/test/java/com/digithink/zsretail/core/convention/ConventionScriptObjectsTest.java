@@ -69,7 +69,22 @@ class ConventionScriptObjectsTest {
 		assertTrue(normalised(statements().get(7)).contains("name = n'ix_sales_header_convention'"));
 		assertTrue(normalised(statements().get(7)).contains("on sales_header (convention_id, completed_date) include"));
 		assertTrue(normalised(statements().get(7)).contains("where convention_id is not null"), "filtered");
-		assertEquals(8, statements().size());
+		// Step 5, B5: the head office's history of one convention, the whole statement the script's, guarded on its
+		// definition (keys, filter, the four included columns), made last (after the U1 column it filters on)
+		String history = normalised(statements().get(8));
+		assertTrue(script.contains(history), "the whole statement in the script: " + history);
+		assertTrue(history.startsWith("if object_id(n'ho_ticket', n'u') is not null"));
+		assertTrue(history.contains("i.filter_definition = n'([convention_code] is not null)'"), "guard: the filter");
+		assertTrue(history.contains("index_col(n'ho_ticket', i.index_id, 1) = n'convention_code'")
+				&& history.contains("index_col(n'ho_ticket', i.index_id, 2) = n'sales_date'")
+				&& history.contains("index_col(n'ho_ticket', i.index_id, 3) is null"), "guard: the two keys alone");
+		assertTrue(history.contains("c.name in (n'store_id', n'status', n'session_number', n'sales_number')) = 4)"),
+				"guard: the four included");
+		assertTrue(history.contains("on ho_ticket (convention_code, sales_date) include (store_id, status, session_number,"
+				+ " sales_number) where convention_code is not null'); end"), "made led by the code, filtered");
+		assertTrue(script.indexOf("alter table ho_ticket add convention_code") < script.lastIndexOf(history),
+				"in the script, after the column");
+		assertEquals(9, statements().size());
 	}
 
 	@Test
@@ -86,7 +101,7 @@ class ConventionScriptObjectsTest {
 			return null;
 		}).when(jdbc).execute(anyString());
 		new ConventionScriptObjects(jdbc).ensure();
-		assertEquals(statements(), run, "the eight, in their order");
+		assertEquals(statements(), run, "the nine, in their order");
 	}
 
 	@SuppressWarnings("unchecked")

@@ -69,6 +69,10 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 	@Autowired
 	private SessionPosMachineService sessionPosMachineService;
 
+	/** 3.6.0, conventions B5: the original ticket's convention on the return's detail. */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.service.ConventionResolver conventionResolver;
+
 	/**
 	 * 3.6.0, conventions L5: a return is never deleted. The generic DELETE of _BaseController answers 405 here and touches
 	 * nothing: a return gives back stock, money, loyalty points and a convention's use (option B), none of which a delete
@@ -537,6 +541,11 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 				originalSalesHeaderInfo.put("salesDate", returnHeader.getOriginalSalesHeader().getSalesDate());
 				originalSalesHeaderInfo.put("totalAmount", returnHeader.getOriginalSalesHeader().getTotalAmount());
 				returnHeaderInfo.put("originalSalesHeader", originalSalesHeaderInfo);
+				// 3.6.0, conventions B5: the original ticket's convention and card, masked (nothing without a card)
+				if (conventionResolver != null && returnHeader.getOriginalSalesHeader().getConventionCardId() != null) {
+					conventionResolver.putTicketConvention(returnHeaderInfo,
+							returnHeader.getOriginalSalesHeader().getConventionCardId());
+				}
 			}
 
 			if (returnHeader.getReturnVoucher() != null) {

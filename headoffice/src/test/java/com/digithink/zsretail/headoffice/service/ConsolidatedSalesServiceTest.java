@@ -29,6 +29,8 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
+import com.digithink.zsretail.core.convention.model.Convention;
+import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.dto.DashboardTodayDTO;
 import com.digithink.zsretail.core.link.dto.SessionCashMovementsCopyDTO;
 import com.digithink.zsretail.core.link.dto.SessionCopyDTO;
@@ -68,6 +70,10 @@ class ConsolidatedSalesServiceTest {
 	private final List<HoSession> sessionTable = new ArrayList<>();
 	private final List<HoReturn> returnTable = new ArrayList<>();
 	private Pageable lastPageable;
+	/** B5: the tickets query the list used last (search, or searchByConvention with its code). */
+	private String lastTicketsQuery;
+	private final List<Convention> conventionTable = new ArrayList<>();
+	private boolean conventionsOn = true;
 	private ConsolidatedSalesService service;
 
 	@BeforeEach
@@ -75,9 +81,19 @@ class ConsolidatedSalesServiceTest {
 		HoTicketRepository tickets = stub(HoTicketRepository.class, (method, args) -> {
 			switch (method) {
 				case "search":
+					lastTicketsQuery = "search";
 					return page(ticketTable, args, HoTicket::getStore, HoTicket::getSalesDate, HoTicket::getSalesNumber,
 							HoTicket::getStatus, t -> args[5].equals("") || args[5].equals(t.getSessionNumber()),
 							(Pageable) args[6]);
+				case "searchByConvention": {
+					// B5: the convention first, then search's parameters
+					lastTicketsQuery = "searchByConvention " + args[0];
+					Object[] rest = Arrays.copyOfRange(args, 1, args.length);
+					return page(ticketTable, rest, HoTicket::getStore, HoTicket::getSalesDate, HoTicket::getSalesNumber,
+							HoTicket::getStatus, t -> args[0].equals(t.getConventionCode())
+									&& (rest[5].equals("") || rest[5].equals(t.getSessionNumber())),
+							(Pageable) rest[6]);
+				}
 				case "findById":
 					return ticketTable.stream().filter(t -> t.getId().equals(args[0])).findFirst();
 				case "countLines":
@@ -189,6 +205,20 @@ class ConsolidatedSalesServiceTest {
 			return UNHANDLED;
 		});
 		service = new ConsolidatedSalesService(tickets, sessions, returns, stores, paymentMethods);
+		// B5: the head office's conventions, read by code
+		ConventionRepository conventionRepository = stub(ConventionRepository.class, (method, args) -> {
+			if ("findByCode".equals(method)) {
+				return conventionTable.stream().filter(c -> c.getCode().equals(args[0])).findFirst();
+			}
+			if ("findAll".equals(method) && args.length == 1) {
+				assertEquals(Sort.by("code"), args[0]);
+				List<Convention> all = new ArrayList<>(conventionTable);
+				all.sort(Comparator.comparing(Convention::getCode));
+				return all;
+			}
+			return UNHANDLED;
+		});
+		service.setConventions(new HoHistoryConventions(conventionRepository, () -> conventionsOn));
 	}
 
 	/** The JPQL search, in memory: store (0 = all), dates inclusive, lower-case LIKE on the number, status ("" = any). */
@@ -772,6 +802,103 @@ class ConsolidatedSalesServiceTest {
 		List<Map<String, Object>> lines = (List<Map<String, Object>>) detail.get("returnLines");
 		assertEquals(map("itemCode", "ITM-1", "name", "Soap"), lines.get(0).get("item"));
 		assertFalse(service.returnDetail(42L).isPresent());
+	}
+
+	// --- 3.6.0, conventions step 5, B5 ---
+
+	private Convention convention(String code, String name) {
+		Convention c = new Convention();
+		c.setCode(code);
+		c.setName(name);
+		conventionTable.add(c);
+		return c;
+	}
+
+	@Test
+	@DisplayName("B5: one convention's tickets through their own query (its index), the other filters kept; blank or absent:"
+			+ " the list's query as before")
+	void ticketsOfOneConvention() {
+		HoTicket sante1 = ticket(rs01, "RS01-0001", LocalDateTime.of(2026, 11, 2, 10, 0), "COMPLETED", 10, "S1");
+		sante1.setConventionCode("SANTE");
+		HoTicket sante2 = ticket(rs02, "RS02-0001", LocalDateTime.of(2026, 11, 3, 10, 0), "COMPLETED", 20, "S9");
+		sante2.setConventionCode("SANTE");
+		ticket(rs01, "RS01-0002", LocalDateTime.of(2026, 11, 4, 10, 0), "COMPLETED", 30, "S1").setConventionCode("BANQUE");
+		ticket(rs01, "RS01-0003", LocalDateTime.of(2026, 11, 5, 10, 0), "COMPLETED", 40, "S1");
+
+		HistoryQuery all = query(null, null, null, null, null);
+		assertEquals(Arrays.asList("RS02-0001", "RS01-0001"),
+				column(service.tickets(all.withConvention(" SANTE ")), "salesNumber"), "the code trimmed, newest first");
+		assertEquals("searchByConvention SANTE", lastTicketsQuery);
+		assertEquals(Arrays.asList("RS01-0001"),
+				column(service.tickets(query(1L, "2026-11-01", "2026-11-30", null, "completed").withConvention("SANTE")),
+						"salesNumber"), "with the store, the dates and the status");
+		assertEquals(Arrays.asList(), column(service.tickets(all.withConvention("NONE")), "salesNumber"));
+		assertEquals(4, content(service.tickets(all.withConvention("  "))).size());
+		assertEquals("search", lastTicketsQuery, "blank: as before");
+		assertEquals(4, content(service.tickets(all.withConvention(null))).size());
+		assertEquals("", all.getConventionCode(), "absent: any");
+		assertEquals(Sort.by(Sort.Order.desc("salesDate"), Sort.Order.desc("id")), lastPageable.getSort());
+	}
+
+	@Test
+	@DisplayName("B5: a ticket's and a return's detail carry the convention (code, name, the card masked, never the whole"
+			+ " number); a store's own code keeps its code without a name; a copy without one has no field; the lists"
+			+ " unchanged")
+	void conventionOnTheDetails() {
+		convention("SANTE", "Personnel de santé");
+		HoTicket sold = ticket(rs01, "T-1", LocalDateTime.of(2026, 11, 2, 10, 0), "COMPLETED", 40, "S1");
+		sold.setConventionCode("SANTE");
+		sold.setConventionCardNumber("SANTE-00042");
+		HoTicket own = ticket(rs02, "T-2", LocalDateTime.of(2026, 11, 2, 11, 0), "COMPLETED", 40, "S9");
+		own.setConventionCode("MIN-SANTE");
+		own.setConventionCardNumber("MIN-SANTE-00001");
+		HoTicket plain = ticket(rs01, "T-3", LocalDateTime.of(2026, 11, 2, 12, 0), "COMPLETED", 40, "S1");
+		HoReturn back = returnCopy(rs01, "R-1", LocalDateTime.of(2026, 11, 3, 10, 0), "SIMPLE_RETURN", 20, "S2", "T-1");
+		back.setConventionCode("SANTE");
+		back.setConventionCardNumber("SANTE-00042");
+		HoReturn plainBack = returnCopy(rs01, "R-2", LocalDateTime.of(2026, 11, 3, 11, 0), "SIMPLE_RETURN", 5, "S2", "T-3");
+
+		Map<String, Object> detail = service.ticket(sold.getId()).get();
+		assertEquals("SANTE", detail.get("conventionCode"));
+		assertEquals("Personnel de santé", detail.get("conventionName"));
+		assertEquals("•••0042", detail.get("conventionCardMasked"));
+		assertFalse(detail.toString().contains("SANTE-00042"), "never the whole number");
+		Map<String, Object> ownDetail = service.ticket(own.getId()).get();
+		assertEquals("MIN-SANTE", ownDetail.get("conventionCode"));
+		assertTrue(ownDetail.containsKey("conventionName"));
+		assertNull(ownDetail.get("conventionName"), "not one of the head office's conventions");
+		assertEquals("•••0001", ownDetail.get("conventionCardMasked"));
+		Map<String, Object> plainDetail = service.ticket(plain.getId()).get();
+		assertFalse(plainDetail.containsKey("conventionCode") || plainDetail.containsKey("conventionName")
+				|| plainDetail.containsKey("conventionCardMasked"), "no field without a convention");
+
+		Map<?, ?> header = (Map<?, ?>) service.returnDetail(back.getId()).get().get("returnHeader");
+		assertEquals("SANTE", header.get("conventionCode"));
+		assertEquals("Personnel de santé", header.get("conventionName"));
+		assertEquals("•••0042", header.get("conventionCardMasked"));
+		assertFalse(((Map<?, ?>) service.returnDetail(plainBack.getId()).get().get("returnHeader"))
+				.containsKey("conventionCode"));
+		assertFalse(content(service.tickets(query(null, null, null, null, null))).get(0).containsKey("conventionCode"),
+				"the list's rows unchanged");
+	}
+
+	@Test
+	@DisplayName("B5: the filter's choices, code and name of the head office's conventions by code; none with the module off")
+	void conventionOptions() {
+		convention("SANTE", "Personnel de santé");
+		convention("BANQUE", "Employés de banque");
+		HoHistoryConventions options = new HoHistoryConventions(stub(ConventionRepository.class, (method, args) -> {
+			if ("findAll".equals(method) && args.length == 1) {
+				List<Convention> all = new ArrayList<>(conventionTable);
+				all.sort(Comparator.comparing(Convention::getCode));
+				return all;
+			}
+			return UNHANDLED;
+		}), () -> conventionsOn);
+		assertEquals(Arrays.asList(map("code", "BANQUE", "name", "Employés de banque"),
+				map("code", "SANTE", "name", "Personnel de santé")), options.options());
+		conventionsOn = false;
+		assertTrue(options.options().isEmpty(), "the module off: the page hides the filter");
 	}
 
 	// --- Store filter and home ---

@@ -110,6 +110,13 @@ the rules and the events). Every change goes through `core.convention.service.Co
 - **Limits**: each empty (no limit) or above 0.
 - **Recognition**: `CARDS` (default) or `NO_CARD`. **Card prefix**: empty (= the code) or A-Z, 0-9, `-`, at most 30.
   **Card digits**: 4 to 9, default 5 (prefix 30 + `-` + 9 = the 40 of a card number).
+- **`NO_CARD` switched off in 3.6.0** (Zein's decision, 2026-12-03: C7, the till's member number without a card, is
+  not built in this release). A creation with `NO_CARD`, or a change of a `CARDS` convention to it, is refused:
+  `CONVENTION_NO_CARD_UNAVAILABLE` (field `recognition`), checked before the card settings' rule. A convention already
+  `NO_CARD` keeps it (its other changes are saved) and may change to cards. Nothing is deleted: the enum value, the
+  rules and the screens of `NO_CARD` stay, for C7 later. The form offers cards only (`recognitionChoices` in the
+  front's `src/libs/convention-form.js`; a saved `NO_CARD` shows its choice greyed, with a hint). Dev, 2026-12-03:
+  one such convention, `BANQUE-BT` "Employés BT" on `pos_store_b` (id 2, local), left as it is.
 - **The loyalty cards' range** (step 3, C1): a `CARDS` convention whose prefix in effect would make numbers starting
   with `LYL-` (the prefix `LYL` or `LYL-...`, or the code `LYL` with no prefix) is refused,
   `CONVENTION_PREFIX_RESERVED`. The server numbers every loyalty card there by itself (`LYL-000001`, the network's
@@ -140,6 +147,7 @@ the rules and the events). Every change goes through `core.convention.service.Co
 | 400 | `CONVENTION_PREFIX_INVALID` | `prefix` |
 | 400 | `CONVENTION_PREFIX_RESERVED` (step 3, C1; also the generation) | `prefix` (the prefix in effect) |
 | 400 | `CONVENTION_CARD_DIGITS` | `min`, `max` |
+| 400 | `CONVENTION_NO_CARD_UNAVAILABLE` (3.6.0: `NO_CARD` chosen, not built; before the next) | `field` (`recognition`) |
 | 400 | `CONVENTION_CARD_SETTINGS_FIXED` | `field` (`recognition`, `cardPrefix`, `cardDigits`), `code` |
 | 400 | `CONVENTION_HAS_CARDS` | `code`, `cards` |
 | 400 | `CONVENTION_HAS_PROMOTIONS` (step 2, B1; after the cards) | `code`, `promotions` (their count) |
@@ -1619,7 +1627,8 @@ failure is one WARN line and the start goes on. Checked live: store D got the th
 The usage of a convention for a period, read from the tickets (no usage table). The decisions (2026-12-02/03) and the
 parts: `docs/roadmap/conventions.md`, "Step 5". B1 is the store's back end, B2 the copies' figures, B3 the head office's
 (read from the copies, by card and by store), B4 the Excel files (the Relevé's, the overruns'), F1 + F3 the Relevé tab and its Excel button, F2 the
-head office's overruns page and its Excel button; B5 and F4 follow.
+head office's overruns page and its Excel button, B5 and F4 the convention in the tickets histories (both
+applications). Step 5 is complete.
 
 ### The figures (part B1, `ConventionFigures`)
 
@@ -2007,7 +2016,65 @@ hides Conventions.
   guard and keys, no store twin, the entry just after Conventions).
 - **Not checked on screen yet** (2026-12-03, no instance running).
 
+### The convention in the histories (parts B5 and F4)
+
+The tickets histories and the return details of both applications show the convention a ticket was sold under, and
+the tickets histories filter on it. All of it only with the module on: off, the choices are empty, the filter is
+ignored and the details carry no convention field; the front hides the filter (its choices not even loaded) and the
+lines. The store's C5 detail line is hidden with the module off too since F4.
+
+**At the head office** (B5). The copies carry `convention_code` and `convention_card_number` (U1), never an id, so the
+filter is by code:
+- `GET /admin/headoffice/tickets?conventionCode=` (missing or blank: every ticket, the query of before). With a code,
+  `HoTicketRepository.searchByConvention`, `t.conventionCode = :conventionCode` and the other filters as `search`
+  (a separate query: `(:x = '' or col = :x)` would never seek the index). Sorted by sale date then id, newest first.
+- The index `ix_ho_ticket_convention_history` on `ho_ticket` (`convention_code`, `sales_date`) INCLUDE (`store_id`,
+  `status`, `session_number`, `sales_number`) `WHERE convention_code IS NOT NULL` (the 3.6.0 script, guarded on its
+  definition; the same statement in `ConventionScriptObjects`, the ninth). Measured on a copy of ZEN's size (3.1M
+  tickets) on H1's indexes alone: a code without tickets read 9,528,383 pages (10.5 s), `SANTE`'s page 644 and its count
+  31,634. With the index: the absent code 3 reads, the page 34, the whole count 1,592 (108 ms), a month and a store 37;
+  the list without a convention unchanged (41). 24.8 MB, built in 1 s.
+- `GET /admin/headoffice/convention-options`: `[{code, name}]` of the head office's conventions by code (every state:
+  an old ticket's convention may be expired), for the select. It answers with the history's access, not
+  `read:admin-conventions`: a user who sees the history may filter it.
+- The ticket detail (`/admin/headoffice/tickets/{id}`) and the return detail (`/returns/{id}`, in `returnHeader`) give
+  `conventionCode`, `conventionName` (the head office's convention of that code; a store's own convention, unknown at
+  the head office: null, the front shows the code) and `conventionCardMasked` ("•••" and the last digits,
+  `ConventionNumbers.masked`, as the store). `HoHistoryConventions` (head office only) answers both; nothing without a
+  code.
+
+**At a store** (B5, parity). The tickets carry `convention_id`:
+- `GET /sales-header/history?conventionId=` and `/history/export` (the same `ofConvention` specification, so the Excel
+  file is the page's): blank, `all` or not a number is no filter.
+- `GET /sales-header/history/conventions`: `[{id, code, name}]` by code, the store's conventions (its own and the head
+  office's copies), every state; the history's access.
+- The return details (`/return-header/{id}/details`, in `returnHeaderInfo`) give the original ticket's convention and
+  masked card (`ConventionResolver.putTicketConvention`, the ticket detail's since C5).
+
+**The front** (F4, `src/libs/convention-history.js`, its pure rules checked by `tools/conventions-check.mjs`):
+- The "Convention" select on the head office's "Historique des tickets" (`HeadOfficeTicketsHistory.vue`, sends
+  `conventionCode`) and the store's (`TicketsHistory.vue`, sends `conventionId` from `listParams`, so the list and the
+  Excel export alike): "Toutes les conventions" first (sends nothing), then "CODE — Name". It counts in the active
+  filters and is cleared by the reset.
+- The detail's line (`conventionLine`): the name, else the code, and the masked card as sent; on the two ticket details
+  and the two return details (`HeadOfficeReturns.vue`, `ReturnsManagement.vue`, after the original ticket).
+- Labels: `admin.ticketsHistory.convention`, `admin.ticketsHistory.allConventions`,
+  `admin.returnsManagement.modal.convention`, in fr / en / ar.
+- The filter is on the tickets only: the returns' pages have none (a return's convention is its ticket's).
+
 ## Tests
+
+- Step 5, B5 and the `NO_CARD` switch-off: `ConsolidatedSalesServiceTest` (head office: `ticketsOfOneConvention`, the
+  code passed to `searchByConvention` and no other query; `conventionOnTheDetails`, the ticket and the return, a
+  store's own code without a name, nothing with the module off; `conventionOptions`); `TicketConventionTest` (store:
+  `returnDetail`, `historyConventions`); `TicketsHistoryExportTest.conventionFilter` (the list and the export filter
+  alike; blank, `all` and a word are no filter); `ConventionScriptObjectsTest` (the ninth statement, word for word the
+  script's, after `ho_ticket.convention_code`); `ConventionServiceTest.noCardSwitchedOff` (creation and change refused
+  with the field, a saved `NO_CARD` kept on edit and changed to cards); the tests needing a `NO_CARD` convention make
+  it through `ConventionTestBed.createNoCard` (persisted directly, no event); `InstallationBeansProofTest`: "decided
+  160", `HoHistoryConventions` on every head office shape. Front: `tools/conventions-check.mjs` (the filter's rules and
+  parameters against the Java names, the pages, the four details, the labels, `recognitionChoices`, the refusal's field
+  and its sentence in fr / en / ar).
 
 - Step 6, D1: `HoConventionServiceTest` (head office: the real services and repositories over H2, `ConventionTestBed`,
   their hooks given to the real `HoConventionService`, the real `CopiesDownFeed` over `InMemoryDownTables`): each change

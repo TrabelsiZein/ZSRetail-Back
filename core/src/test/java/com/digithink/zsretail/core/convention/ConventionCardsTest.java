@@ -222,9 +222,7 @@ class ConventionCardsTest {
 	@DisplayName("Decisions 4 and B4's point 4: only with CARDS (NO_CARD refused, generated or by hand); expired refused;"
 			+ " suspended and upcoming allowed (the cards are prepared before)")
 	void whichConventions() {
-		Form noCard = ConventionTestBed.form("BANQUE");
-		noCard.recognition = "NO_CARD";
-		long bank = bed.create(noCard);
+		long bank = bed.createNoCard(ConventionTestBed.form("BANQUE")); // one saved before 3.6.0 switched NO_CARD off
 		refused("CONVENTION_NO_CARDS", () -> generate(bank, 1));
 		refused("CONVENTION_NO_CARDS", () -> add(bank, "BQ-1", null, null, null));
 

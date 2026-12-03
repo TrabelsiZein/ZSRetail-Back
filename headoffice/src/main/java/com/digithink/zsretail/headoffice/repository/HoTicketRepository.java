@@ -35,6 +35,22 @@ public interface HoTicketRepository extends _BaseRepository<HoTicket, Long> {
 			@Param("dateTo") LocalDateTime dateTo, @Param("number") String number, @Param("status") String status,
 			@Param("sessionNumber") String sessionNumber, Pageable page);
 
+	/**
+	 * 3.6.0, conventions step 5, B5: the tickets list of one convention (the copies' code), the other filters as
+	 * {@link #search}. Its own query, the convention never optional (no {@code :code = ''}), so SQL Server seeks
+	 * ix_ho_ticket_convention_history (convention_code, sales_date), filtered on the convention copies: measured at ZEN's
+	 * size, a convention without tickets in 3 reads (9.5 million and 10.5 s through the date index), a page 34, the
+	 * whole network's count of the largest convention 1,592 (docs/modules/conventions.md, "The convention in the
+	 * histories").
+	 */
+	@Query("select t from HoTicket t where t.conventionCode = :conventionCode and (:storeId = 0L or t.store.id = :storeId)"
+			+ " and t.salesDate >= :dateFrom and t.salesDate <= :dateTo and lower(t.salesNumber) like :number"
+			+ " and (:status = '' or t.status = :status) and (:sessionNumber = '' or t.sessionNumber = :sessionNumber)")
+	Page<HoTicket> searchByConvention(@Param("conventionCode") String conventionCode, @Param("storeId") long storeId,
+			@Param("dateFrom") LocalDateTime dateFrom, @Param("dateTo") LocalDateTime dateTo,
+			@Param("number") String number, @Param("status") String status,
+			@Param("sessionNumber") String sessionNumber, Pageable page);
+
 	/** Task 2.5: [ticket id, number of lines] for these tickets. Never called with an empty collection. */
 	@Query("select l.ticket.id, count(l) from HoTicketLine l where l.ticket.id in :ids group by l.ticket.id")
 	List<Object[]> countLines(@Param("ids") Collection<Long> ids);

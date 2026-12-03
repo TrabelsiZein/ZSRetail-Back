@@ -1,9 +1,12 @@
 package com.digithink.zsretail.store.service;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -13,6 +16,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import com.digithink.zsretail.core.config.ApplicationModeService;
@@ -144,6 +148,38 @@ public class ConventionResolver {
 			return new ConventionPriceInfoDTO(card.getCardNumber(), c.getId(), c.getCode(), c.getName());
 		}
 		return null;
+	}
+
+	/**
+	 * Step 5, B5: a sold document's convention on a detail (the tickets history's, C5; a return's, its original ticket's
+	 * card): conventionName and conventionCardMasked (never the whole number). Nothing, and no query, without a card;
+	 * read whatever the switch, as {@link #ticketCard} (the page hides the line with the module off).
+	 */
+	public void putTicketConvention(Map<String, Object> answer, Long cardId) {
+		ConventionPriceInfoDTO card = ticketCard(cardId);
+		if (card != null) {
+			answer.put("conventionName", card.getName());
+			answer.put("conventionCardMasked", ConventionNumbers.masked(card.getCardNumber()));
+		}
+	}
+
+	/**
+	 * Step 5, B5: the tickets history's "Convention" filter, [{id, code, name}] of the store's conventions (its own or
+	 * the head office's copies, any state), by code; none with the module off (the page hides the filter).
+	 */
+	public List<Map<String, Object>> historyOptions() {
+		List<Map<String, Object>> options = new ArrayList<>();
+		if (!enabled()) {
+			return options;
+		}
+		for (Convention c : conventions.findAll(Sort.by("code"))) {
+			Map<String, Object> option = new LinkedHashMap<>();
+			option.put("id", c.getId());
+			option.put("code", c.getCode());
+			option.put("name", c.getName());
+			options.add(option);
+		}
+		return options;
 	}
 
 	/** The card's status, then its convention's state today (the server's date). */

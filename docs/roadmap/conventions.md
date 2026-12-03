@@ -361,6 +361,8 @@ changed, no refactor.
 - **C7 (back end + front)**: `NO_CARD`: `sales_header.convention_member_number`, the convention and member number in
   the price and sale requests, their resolution and sale check, the till's list of the `NO_CARD` conventions in force,
   the window's list and member number.
+  **Not built in 3.6.0** (Zein, 2026-12-03): `NO_CARD` is switched off for now (step 5, "Without a card" switched
+  off, below); the mode is kept for a later version.
 
 ### The split's ticket discount (decided 2026-11-29, its own part after C4)
 
@@ -541,6 +543,29 @@ files), F4 (the histories).
   (part F2, front)". Where it differs from the plan: **the count is on the Conventions list** (a warning line with a
   link, at a head office, when above 0), not on the menu entry: the `@core` horizontal menu's links have no badge, so it
   would not have been a small change. Not checked on screen yet. B5 and F4 still to do.
+- **B5 + F4** (2026-12-03, done together; step 5 complete): the convention in the tickets histories of both
+  applications. Head office: `GET /admin/headoffice/tickets?conventionCode=` (its own query, `searchByConvention`),
+  `/convention-options`, the convention's code, name and masked card on the ticket and return details
+  (`HoHistoryConventions`). Store: `conventionId` on `/sales-header/history` and its export, `/history/conventions`,
+  the original ticket's convention on the return details. The front: the "Convention" filter on both tickets
+  histories, the line on the two ticket details and the two return details, hidden with the module off. What it does:
+  `docs/modules/conventions.md`, "The convention in the histories (parts B5 and F4)". Where it differs from the plan:
+  the head office filters by code (the copies carry no id), its choices are its own conventions (a store's own code
+  shows the code, no name); the choices come from two light calls answered with the history's access, not
+  `read:admin-conventions`; the filter is on the tickets only (a return's convention is its ticket's); the store's
+  C5 ticket line is now hidden with the module off too. **The plan checked against H1**: H1's indexes alone made a
+  convention filter scan (a code without tickets 9,528,383 reads / 10.5 s at ZEN's size; `SANTE`'s page 644, its count
+  31,634), so B5 adds `ix_ho_ticket_convention_history` (`convention_code`, `sales_date`) INCLUDE H1's four, filtered on
+  `convention_code` (the 3.6.0 script, guarded on its definition, and `ConventionScriptObjects`): the absent code 3
+  reads, the page 34, the whole count 1,592 / 108 ms, a month and a store 37; the list without a convention unchanged
+  (41); 24.8 MB, 1 s. Measured in a scratch database at ZEN's size (created and dropped). H1's open point (the count
+  without a date, 0.67 s) is left as it is: not part of B5.
+- **"Without a card" switched off** (Zein, 2026-12-03: C7 is not built in 3.6.0). The form offers cards only (create
+  and edit, store and head office; a saved `NO_CARD` shows its choice greyed with a hint); the back end refuses a
+  creation or a change to `NO_CARD` with `CONVENTION_NO_CARD_UNAVAILABLE` (field `recognition`; fr / en / ar), a
+  convention already `NO_CARD` keeps it and may change to cards. Nothing deleted (enum, rules, screens stay for C7).
+  The tests that made such conventions now persist them directly (`ConventionTestBed.createNoCard`). Found on the dev
+  databases: one, `BANQUE-BT` "Employés BT" on `pos_store_b` (id 2, local), left as it is.
 
 ## Step 6 — the head office (agreed 2026-12-01)
 

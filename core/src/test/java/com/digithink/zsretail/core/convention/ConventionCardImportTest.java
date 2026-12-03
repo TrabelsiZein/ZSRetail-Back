@@ -198,9 +198,7 @@ class ConventionCardImportTest {
 	@DisplayName("Only with CARDS and not expired (suspended and upcoming: yes); 404; 409 on a store whose promotions are"
 			+ " the head office's; a wrong file refused whole, without an event and without a card")
 	void whichConventionsAndWrongFiles() {
-		Form noCard = ConventionTestBed.form("BANQUE");
-		noCard.recognition = "NO_CARD";
-		long bank = bed.create(noCard);
+		long bank = bed.createNoCard(ConventionTestBed.form("BANQUE")); // one saved before 3.6.0 switched NO_CARD off
 		byte[] good = xlsx(HEADER, row("X-1"));
 		refused("CONVENTION_NO_CARDS", () -> run(bank, good));
 		Form ended = ConventionTestBed.form("OLD");

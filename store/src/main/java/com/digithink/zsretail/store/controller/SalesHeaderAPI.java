@@ -402,11 +402,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 		if (ticket == null || ticket.getConventionCardId() == null || conventionResolver == null) {
 			return;
 		}
-		ConventionPriceInfoDTO card = conventionResolver.ticketCard(ticket.getConventionCardId());
-		if (card != null) {
-			answer.put("conventionName", card.getName());
-			answer.put("conventionCardMasked", com.digithink.zsretail.core.convention.ConventionNumbers.masked(card.getCardNumber()));
-		}
+		conventionResolver.putTicketConvention(answer, ticket.getConventionCardId());
 	}
 
 	/**
@@ -715,12 +711,14 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			@org.springframework.web.bind.annotation.RequestParam(required = false) String cashierId,
 			@org.springframework.web.bind.annotation.RequestParam(required = false) String sessionNumber,
 			@org.springframework.web.bind.annotation.RequestParam(required = false) String posMachineId,
+			@org.springframework.web.bind.annotation.RequestParam(required = false) String conventionId,
 			@org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
 			@org.springframework.web.bind.annotation.RequestParam(defaultValue = "10") int size) {
 		try {
 			org.springframework.data.domain.Page<SalesHeader> ticketPage = service.getTicketsHistory(
 					dateFrom, dateTo, status, syncStatus, paymentMethodId, search,
-					minPrice, maxPrice, familyId, subFamilyId, cashierId, sessionNumber, posMachineId, page, size);
+					minPrice, maxPrice, familyId, subFamilyId, cashierId, sessionNumber, posMachineId, conventionId, page,
+					size);
 			// 3.2.0, POS machines step 2: the POS machine of each ticket's session, one query for the page
 			Map<Long, String> machineNames = sessionPosMachineService.namesBySession(ticketPage.getContent().stream()
 					.filter(t -> t.getCashierSession() != null).map(t -> t.getCashierSession().getId())
@@ -779,6 +777,16 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 	}
 
 	/**
+	 * 3.6.0, conventions step 5, B5: the tickets history's "Convention" filter, [{id, code, name}] of the store's
+	 * conventions by code; empty with the module off (the page hides the filter). The history's access (a logged user),
+	 * not the Conventions page's right: a name and a code to filter on.
+	 */
+	@GetMapping("/history/conventions")
+	public java.util.List<Map<String, Object>> historyConventions() {
+		return conventionResolver.historyOptions();
+	}
+
+	/**
 	 * 3.1.2, the Excel export of the tickets history: GET /sales-header/history/export with the list's filters (no page):
 	 * {totalTickets, truncated, limit, withCost, paymentMethods, tickets, lines}, the newest
 	 * {@link TicketsHistoryExport#MAX_TICKETS} tickets at most, the lines' unit cost only with read:admin-margins.
@@ -797,14 +805,16 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			@org.springframework.web.bind.annotation.RequestParam(required = false) String subFamilyId,
 			@org.springframework.web.bind.annotation.RequestParam(required = false) String cashierId,
 			@org.springframework.web.bind.annotation.RequestParam(required = false) String sessionNumber,
-			@org.springframework.web.bind.annotation.RequestParam(required = false) String posMachineId) {
+			@org.springframework.web.bind.annotation.RequestParam(required = false) String posMachineId,
+			@org.springframework.web.bind.annotation.RequestParam(required = false) String conventionId) {
 		try {
 			boolean withCost = currentUserProvider != null
 					&& currentUserProvider.currentUserHasPermission(MARGINS_PERMISSION);
 			// 3.2.0, POS machines step 2: the list's POS machine filter too
 			return ResponseEntity.ok(ticketsHistoryExport.export(SalesHeaderService.ticketsHistorySpec(dateFrom, dateTo,
 					status, syncStatus, paymentMethodId, search, minPrice, maxPrice, familyId, subFamilyId, cashierId,
-					sessionNumber).and(SessionPosMachineService.ofSessionOn(posMachineId)), withCost,
+					sessionNumber).and(SessionPosMachineService.ofSessionOn(posMachineId))
+					.and(SalesHeaderService.ofConvention(conventionId)), withCost, // 3.6.0 B5: the convention filter too
 					TicketsHistoryExport.MAX_TICKETS));
 		} catch (Exception e) {
 			log.error("SalesHeaderAPI::exportTicketsHistory:error: " + getDetailedMessage(e), e);

@@ -112,6 +112,8 @@ class TicketsHistoryExportTest {
 		line(old, bravo, "1", 5.0, null);
 		SalesHeader yesterday = ticket("T-2", TODAY.minusDays(1).atTime(18, 0), TransactionStatus.COMPLETED, 30.0, till);
 		line(yesterday, alpha, "1", 30.0, "12.5");
+		yesterday.setConventionId(7L); // 3.6.0, conventions B5: sold with a card of convention 7
+		yesterday.setConventionCardId(70L);
 		pay(yesterday, cash, 30.0);
 		SalesHeader today = ticket("T-3", TODAY.atTime(9, 30), TransactionStatus.COMPLETED, 70.0, till);
 		today.setCustomer(customer);
@@ -236,6 +238,22 @@ class TicketsHistoryExportTest {
 		assertEquals(Arrays.asList("T-2"),
 				numbers(export.export(filters(null, null, null, null, parfums.getId().toString()), false, 100)));
 		assertEquals(Arrays.asList("T-3", "T-2", "T-1"), numbers(export.export(filters(null, "all", "all", "", "all"), false, 100)));
+	}
+
+	@Test
+	@DisplayName("3.6.0, conventions B5: the Convention filter, the tickets of that convention (the list's and the export's);"
+			+ " blank, all or unreadable: no filter; with the others")
+	void conventionFilter() {
+		assertEquals(Arrays.asList("T-2"), numbers(export.export(filters(null, null, null, null, null)
+				.and(SalesHeaderService.ofConvention(" 7 ")), false, 100)));
+		assertEquals(Arrays.asList(), numbers(export.export(filters(null, "CANCELLED", null, null, null)
+				.and(SalesHeaderService.ofConvention("7")), false, 100)));
+		assertEquals(Arrays.asList(), numbers(export.export(filters(null, null, null, null, null)
+				.and(SalesHeaderService.ofConvention("8")), false, 100)));
+		for (String none : new String[] { null, "", "all", "x" }) {
+			assertEquals(Arrays.asList("T-3", "T-2", "T-1"), numbers(export.export(filters(null, null, null, null, null)
+					.and(SalesHeaderService.ofConvention(none)), false, 100)), "no filter: " + none);
+		}
 	}
 
 	@Test
