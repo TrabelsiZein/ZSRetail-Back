@@ -1,5 +1,7 @@
 package com.digithink.zsretail.erp.api;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +30,8 @@ import com.digithink.zsretail.erp.api.dto.ErpSupplyInvoiceDTO;
 import com.digithink.zsretail.erp.api.dto.ErpSyncFilter;
 import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketLineDTO;
+import com.digithink.zsretail.erp.api.dto.ErpTransferOrderDTO;
+import com.digithink.zsretail.erp.api.dto.ErpTransferReceiptResult;
 import com.digithink.zsretail.erp.api.dto.ErpVariantStockDTO;
 import com.digithink.zsretail.erp.api.dto.PullOperationResult;
 
@@ -251,5 +255,50 @@ public interface ErpConnector {
 	default ErpOperationResult pushSession(ErpSessionDTO sessionDTO) {
 		// Stub implementation - to be implemented with NAV later
 		return ErpOperationResult.failure("Session export not yet implemented");
+	}
+
+	// ─── 3.6.0, Réception transfert (ErpAbility.TRANSFER_RECEPTION) ────────────
+
+	/** 3.6.0 (Réception transfert): the text of the four defaults below. */
+	String TRANSFER_RECEPTION_NOT_SUPPORTED = "The ERP connector in effect does not receive transfers";
+
+	/**
+	 * 3.6.0 (Réception transfert): the ERP's transfers shipped to the store (its location, read by the connector) and not
+	 * fully received, their headers only (no lines), read now. A failed read throws (its message names the page).
+	 * Only a connector with ErpAbility.TRANSFER_RECEPTION reads them; every other one throws {@link
+	 * ErpNotSupportedException}.
+	 */
+	default List<ErpTransferOrderDTO> fetchTransfersInTransit() {
+		throw new ErpNotSupportedException(TRANSFER_RECEPTION_NOT_SUPPORTED + " (no transfers read).");
+	}
+
+	/**
+	 * 3.6.0 (Réception transfert): one transfer of this number shipped to the store, with every line the ERP gives, read
+	 * now; null when the ERP lists none (never shipped to this store, or fully received: gone). A failed read throws.
+	 * Only a connector with ErpAbility.TRANSFER_RECEPTION reads it; every other one throws {@link
+	 * ErpNotSupportedException}.
+	 */
+	default ErpTransferOrderDTO fetchTransferInTransit(String transferNo) {
+		throw new ErpNotSupportedException(TRANSFER_RECEPTION_NOT_SUPPORTED + " (no transfer read).");
+	}
+
+	/**
+	 * 3.6.0 (Réception transfert): the quantity the next reception receives on one line of a transfer (between 0 and its
+	 * quantity in transit), by the ERP's identities of the transfer and the line. Safe to repeat. The result carries the
+	 * ERP's refusal text and {@link ErpOperationResult#getFailure()}. Only a connector with
+	 * ErpAbility.TRANSFER_RECEPTION sets it; every other one throws {@link ErpNotSupportedException}.
+	 */
+	default ErpOperationResult setTransferLineQuantityToReceive(String transferId, String lineId, BigDecimal quantity) {
+		throw new ErpNotSupportedException(TRANSFER_RECEPTION_NOT_SUPPORTED + " (no quantity set).");
+	}
+
+	/**
+	 * 3.6.0 (Réception transfert): the transfer of this number received in the ERP on that date, each line for its
+	 * quantity to receive; all or nothing. NOT safe to repeat: after a failure NO_ANSWER the ERP may have received it, so
+	 * the transfer is read again first. Only a connector with ErpAbility.TRANSFER_RECEPTION receives; every other one
+	 * throws {@link ErpNotSupportedException}.
+	 */
+	default ErpTransferReceiptResult receiveTransfer(String transferNo, LocalDate postingDate) {
+		throw new ErpNotSupportedException(TRANSFER_RECEPTION_NOT_SUPPORTED + " (nothing received).");
 	}
 }

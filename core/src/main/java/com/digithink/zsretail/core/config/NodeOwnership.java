@@ -83,6 +83,11 @@ import com.digithink.zsretail.erp.api.ErpAbility;
  * true or false (false when absent or blank); any other value stops the startup, and true on a head office too
  * ({@link #isPosCustomerSelectionSet}).
  * <p>
+ * Réception transfert (3.6.0): {@code transferreception.enabled}, the store's reception of the ERP's transfers, as
+ * storeorders.enabled: true or false (false when absent or blank); any other value stops the startup, and true anywhere
+ * but a store whose supply is the ERP's with a connector that receives transfers (ErpAbility.TRANSFER_RECEPTION)
+ * ({@link #isTransferReceptionSet}).
+ * <p>
  * Communication (3.3.0, step 1): {@code communication.enabled}, true or false; absent or blank is false (the module does
  * nothing, as 3.2.0); any other value is one WARN and the module off since step 8e ({@link #isCommunicationSet}). A store
  * and a head office alike.
@@ -146,6 +151,12 @@ public final class NodeOwnership {
 	 * office (docs/modules/customers.md).
 	 */
 	public static final String POS_CUSTOMER_SELECTION_KEY = "pos.customer-selection.enabled";
+	/**
+	 * 3.6.0: a store that receives the ERP's transfers, "Réception transfert" (true) or not (false, the default, stated
+	 * in the store type file). True only on a store whose supply is the ERP's (ownership.supply=ERP) with a connector that
+	 * receives transfers (ErpAbility.TRANSFER_RECEPTION). docs/modules/transfer-reception.md.
+	 */
+	public static final String TRANSFER_RECEPTION_KEY = "transferreception.enabled";
 	/** 3.3.0: the communication module is on (true) or off (false, absent or blank: the default). */
 	public static final String COMMUNICATION_KEY = "communication.enabled";
 	/** 3.6.0: the conventions module is on (true) or off (false, absent or blank: the default). */
@@ -403,8 +414,38 @@ public final class NodeOwnership {
 	}
 
 	/**
+	 * 3.6.0, Réception transfert: true on a store with transferreception.enabled=true, the transfers of the ERP shipped
+	 * to it are counted and received here. Throws like the startup on a value other than true or false; on true on a head
+	 * office; on true on a store whose supply is not the ERP's; on true with a connector that does not receive transfers
+	 * (ErpAbility.TRANSFER_RECEPTION). Not called by {@link #resolve}: ApplicationModeService checks it at the start.
+	 */
+	public static boolean isTransferReceptionSet(PropertyResolver env) {
+		if (!moduleSwitch(env, TRANSFER_RECEPTION_KEY,
+				"true (this store receives the ERP's transfers) or false (no Réception transfert)")) {
+			return false;
+		}
+		if (nodeTypeOf(env) == NodeType.HEAD_OFFICE) {
+			throw new IllegalStateException("Invalid value '" + env.getProperty(TRANSFER_RECEPTION_KEY) + "' for property "
+					+ TRANSFER_RECEPTION_KEY + ": a head office receives no transfers (they are a store's). Remove the line.");
+		}
+		if (!resolve(env).isSupplyFromErp()) {
+			throw new IllegalStateException("Invalid combination: " + TRANSFER_RECEPTION_KEY + "=true on a store whose"
+					+ " supply is not the ERP's: only a store with ownership.supply=ERP receives the ERP's transfers."
+					+ " Remove the line or set false.");
+		}
+		if (!ErpAbilities.has(env, ErpAbility.TRANSFER_RECEPTION)) {
+			throw new IllegalStateException("Invalid combination: " + TRANSFER_RECEPTION_KEY + "=true without a connector"
+					+ " that receives transfers: "
+					+ ErpConnectorEnvironmentPostProcessor.howToChoose(
+							ErpAbilities.connectorsWith(ErpAbility.TRANSFER_RECEPTION))
+					+ ". Choose it, or remove the line or set false.");
+		}
+		return true;
+	}
+
+	/**
 	 * 3.5.0: a store module switch (rfid.enabled, warranty.enabled, eventlog.enabled, storeorders.enabled; 3.6.0
-	 * pos.customer-selection.enabled), trimmed and
+	 * pos.customer-selection.enabled, transferreception.enabled), trimmed and
 	 * case-insensitive:
 	 * absent or blank (the line with nothing after the =) false; true; false. Any other value throws
 	 * {@link IllegalStateException} naming the key and the two meanings (the startup stops).

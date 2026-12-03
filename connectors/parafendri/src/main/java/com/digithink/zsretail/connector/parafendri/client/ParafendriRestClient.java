@@ -1,7 +1,10 @@
 package com.digithink.zsretail.connector.parafendri.client;
 
+import java.math.BigDecimal;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -38,11 +41,14 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriCompanyRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriCustomerRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriItemCategoryRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriLocationRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriReceiveTransferRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrderRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriShipAndInvoiceRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockPointRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriTransferOrderLineRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriTransferOrderRow;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriMapper;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
 import com.digithink.zsretail.erp.api.ErpQuickCalls;
@@ -97,18 +103,28 @@ public class ParafendriRestClient {
 	private final RestTemplate restTemplate;
 	/** 3.6.0: the short timeouts, inside ErpQuickCalls.run (the "invoice now" click). */
 	private final RestTemplate quickTemplate;
+	/** 3.6.0, Réception transfert: the receipt's timeouts (POST receiveTransfer, ParafendriConfig.RECEIPT_READ_SECONDS). */
+	private final RestTemplate receiptTemplate;
 	private final ParafendriProperties properties;
 
 	/** One RestTemplate for every call (the tests). */
 	public ParafendriRestClient(RestTemplate restTemplate, ParafendriProperties properties) {
-		this(restTemplate, restTemplate, properties);
+		this(restTemplate, restTemplate, restTemplate, properties);
+	}
+
+	/** The job's and the quick RestTemplates, the receipt through the quick one (the tests). */
+	public ParafendriRestClient(RestTemplate restTemplate, RestTemplate quickTemplate, ParafendriProperties properties) {
+		this(restTemplate, quickTemplate, quickTemplate, properties);
 	}
 
 	@Autowired
 	public ParafendriRestClient(@Qualifier(ParafendriConfig.REST_TEMPLATE) RestTemplate restTemplate,
-			@Qualifier(ParafendriConfig.QUICK_REST_TEMPLATE) RestTemplate quickTemplate, ParafendriProperties properties) {
+			@Qualifier(ParafendriConfig.QUICK_REST_TEMPLATE) RestTemplate quickTemplate,
+			@Qualifier(ParafendriConfig.RECEIPT_REST_TEMPLATE) RestTemplate receiptTemplate,
+			ParafendriProperties properties) {
 		this.restTemplate = restTemplate;
 		this.quickTemplate = quickTemplate;
+		this.receiptTemplate = receiptTemplate;
 		this.properties = properties;
 	}
 
@@ -641,6 +657,188 @@ public class ParafendriRestClient {
 			}
 		}
 		return false;
+	}
+
+	// ─── 3.6.0, Réception transfert: transferOrders ────────────
+
+	private static final ParameterizedTypeReference<ParafendriCollection<ParafendriTransferOrderRow>> TRANSFER_ORDER_ROWS =
+			new ParameterizedTypeReference<ParafendriCollection<ParafendriTransferOrderRow>>() {
+			};
+
+	/** Réception transfert: base-url / api-path / companies(company-id) / transferOrders. */
+	public String transferOrdersAddress() {
+		return properties.companyAddress() + ParafendriConfig.TRANSFER_ORDERS;
+	}
+
+	/** transferOrders?$filter=transferToCode eq 'L' (a quote doubled): the headers only, no $expand. */
+	public URI transferOrdersUri(String locationCode) {
+		return UriComponentsBuilder.fromHttpUrl(transferOrdersAddress())
+				.queryParam("$filter", "transferToCode eq '" + quoted(locationCode) + "'").build().encode().toUri();
+	}
+
+	/**
+	 * transferOrders?$filter=number eq 'N' and transferToCode eq 'L'&$expand=transferOrderLines (quotes doubled): one
+	 * transfer of this store, with its lines.
+	 */
+	public URI transferOrderUri(String locationCode, String number) {
+		return UriComponentsBuilder.fromHttpUrl(transferOrdersAddress())
+				.queryParam("$filter", "number eq '" + quoted(number) + "' and transferToCode eq '" + quoted(locationCode)
+						+ "'")
+				.queryParam("$expand", ParafendriConfig.TRANSFER_ORDER_LINES).build().encode().toUri();
+	}
+
+	/**
+	 * Réception transfert: the transfers shipped to this location and not fully received, their headers only, next links
+	 * followed. A failed read throws {@link ParafendriReadException} naming the page.
+	 */
+	public List<ParafendriTransferOrderRow> readTransferOrders(String locationCode) {
+		return readAll(ParafendriConfig.TRANSFER_ORDERS, transferOrdersUri(locationCode), TRANSFER_ORDER_ROWS);
+	}
+
+	private static final ParameterizedTypeReference<ParafendriCollection<ParafendriTransferOrderLineRow>> TRANSFER_ORDER_LINE_ROWS =
+			new ParameterizedTypeReference<ParafendriCollection<ParafendriTransferOrderLineRow>>() {
+			};
+
+	/**
+	 * Réception transfert: the rows of one transfer number of this location, with ALL their lines (none: the transfer is
+	 * not listed, never shipped here or fully received). Business Central paging the expanded lines (a next link of the
+	 * lines, transferOrderLines@odata.nextLink): the next link is followed, and the next links of the pages it gives, to
+	 * the last page; a line given twice (same id) is kept once. A page of lines that cannot be read refuses the whole
+	 * transfer ({@link ParafendriReadException} on the page transferOrderLines): a transfer is never given in part.
+	 */
+	public List<ParafendriTransferOrderRow> readTransferOrder(String locationCode, String number) {
+		URI first = transferOrderUri(locationCode, number);
+		List<ParafendriTransferOrderRow> rows = readAll(ParafendriConfig.TRANSFER_ORDERS, first, TRANSFER_ORDER_ROWS);
+		for (ParafendriTransferOrderRow row : rows) {
+			String next = row.getTransferOrderLinesNextLink();
+			if (next == null || next.trim().isEmpty()) {
+				continue;
+			}
+			List<ParafendriTransferOrderLineRow> rest;
+			try {
+				rest = readAll(ParafendriConfig.TRANSFER_ORDER_LINES, first.resolve(next.trim()),
+						TRANSFER_ORDER_LINE_ROWS);
+			} catch (ParafendriReadException | IllegalArgumentException e) {
+				throw new ParafendriReadException(ParafendriConfig.TRANSFER_ORDER_LINES,
+						e instanceof ParafendriReadException ? ((ParafendriReadException) e).getStatus() : null,
+						"parafendri: reading the transfer " + number + " failed: its lines after the first page ("
+								+ next.trim() + ") could not be read: " + e.getMessage()
+								+ "; a transfer is never read in part",
+						e);
+			}
+			row.setTransferOrderLines(allLines(row.getTransferOrderLines(), rest));
+			row.setTransferOrderLinesNextLink(null);
+		}
+		return rows;
+	}
+
+	/** The lines of the first page then the others, a line of the same id (trimmed, case ignored) once. */
+	static List<ParafendriTransferOrderLineRow> allLines(List<ParafendriTransferOrderLineRow> firstPage,
+			List<ParafendriTransferOrderLineRow> rest) {
+		List<ParafendriTransferOrderLineRow> lines = new ArrayList<>();
+		Set<String> seen = new HashSet<>();
+		for (List<ParafendriTransferOrderLineRow> page : java.util.Arrays.asList(firstPage, rest)) {
+			if (page == null) {
+				continue;
+			}
+			for (ParafendriTransferOrderLineRow line : page) {
+				String id = line.getId() == null ? "" : line.getId().trim().toLowerCase();
+				if (id.isEmpty() || seen.add(id)) {
+					lines.add(line);
+				}
+			}
+		}
+		return lines;
+	}
+
+	/** Réception transfert: base-url / api-path / companies(company-id) / transferOrders(id) / transferOrderLines(lineId). */
+	public String transferOrderLineAddress(String transferId, String lineId) {
+		return transferOrdersAddress() + "(" + transferId.trim() + ")/" + ParafendriConfig.TRANSFER_ORDER_LINES + "("
+				+ lineId.trim() + ")";
+	}
+
+	/** Réception transfert: the body of the PATCH, { "qtyToReceive": n }. */
+	public static Map<String, Object> quantityToReceiveRequest(BigDecimal quantity) {
+		return Collections.singletonMap("qtyToReceive", quantity);
+	}
+
+	/**
+	 * Réception transfert: the quantity to receive of one line, PATCH transferOrders(id)/transferOrderLines(lineId) {
+	 * "qtyToReceive": n } with If-Match: * (API "Ordres de transfert" v1.0, § 5). Safe to repeat. Ids that are not GUIDs
+	 * are refused before anything is sent. A refusal (Business Central's 400, its French text) throws
+	 * {@link ParafendriReadException} REFUSED; no connection: NOT_REACHABLE; no answer after sending: NO_ANSWER (the
+	 * quantity may be set: it is read again and set again if need be).
+	 */
+	public void patchTransferOrderLine(String transferId, String lineId, BigDecimal quantity) {
+		String page = ParafendriConfig.TRANSFER_ORDER_LINES;
+		if (!ParafendriConfig.isGuid(transferId) || !ParafendriConfig.isGuid(lineId)) {
+			throw new ParafendriReadException(page, null, "parafendri: setting the quantity to receive failed: the"
+					+ " transfer id '" + transferId + "' or the line id '" + lineId + "' is not a Business Central id;"
+					+ " nothing was sent", null);
+		}
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
+		headers.set(HttpHeaders.IF_MATCH, "*");
+		URI uri = URI.create(transferOrderLineAddress(transferId, lineId));
+		String what = "parafendri: setting the quantity to receive of line " + lineId.trim() + " of transfer "
+				+ transferId.trim() + " to " + (quantity == null ? null : quantity.toPlainString()) + " failed: ";
+		try {
+			template().exchange(uri, HttpMethod.PATCH, new HttpEntity<>(quantityToReceiveRequest(quantity), headers),
+					String.class);
+		} catch (HttpStatusCodeException e) {
+			throw new ParafendriReadException(page, e.getRawStatusCode(), what + "HTTP " + e.getRawStatusCode() + " "
+					+ e.getStatusText() + ": " + errorText(e.getResponseBodyAsString(StandardCharsets.UTF_8)), e);
+		} catch (ResourceAccessException e) {
+			throw new ParafendriReadException(page, null, what + "no answer or timeout (" + e.getMessage() + ")", e)
+					.withFailure(ParafendriReadException.ofPost(e));
+		} catch (RestClientException e) {
+			throw new ParafendriReadException(page, null, what + e.getMessage(), e);
+		}
+	}
+
+	/** Réception transfert: base-url / api-path / companies(company-id) / receiveTransfer. */
+	public String receiveTransferAddress() {
+		return properties.companyAddress() + ParafendriConfig.RECEIVE_TRANSFER;
+	}
+
+	/** Réception transfert: the body of the POST, { "transferOrderNo": "N", "postingDate": "yyyy-MM-dd" } (no date: none). */
+	public static Map<String, String> receiveTransferRequest(String transferOrderNo, LocalDate postingDate) {
+		Map<String, String> body = new java.util.LinkedHashMap<>();
+		body.put("transferOrderNo", transferOrderNo == null ? null : transferOrderNo.trim());
+		if (postingDate != null) {
+			body.put("postingDate", postingDate.format(DateTimeFormatter.ISO_LOCAL_DATE));
+		}
+		return body;
+	}
+
+	/**
+	 * Réception transfert: one transfer received, POST receiveTransfer { transferOrderNo, postingDate } (API "Ordres de
+	 * transfert" v1.0, § 6), all or nothing, through the receipt's RestTemplate (5 s to connect, {@link
+	 * ParafendriConfig#RECEIPT_READ_SECONDS} s to answer) whoever calls; Business Central's answer, the receipt's row. NOT
+	 * safe to repeat. A refusal throws {@link ParafendriReadException} REFUSED with Business Central's French text; the
+	 * connection failed: NOT_REACHABLE (nothing sent); no answer after sending: NO_ANSWER (it may be received: the
+	 * transfer is read again before anything else).
+	 */
+	public ParafendriReceiveTransferRow postReceiveTransfer(String transferOrderNo, LocalDate postingDate) {
+		String page = ParafendriConfig.RECEIVE_TRANSFER;
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
+		String what = "parafendri: receiving the transfer " + transferOrderNo + " (" + page + ") failed: ";
+		try {
+			return receiptTemplate.exchange(URI.create(receiveTransferAddress()), HttpMethod.POST,
+					new HttpEntity<>(receiveTransferRequest(transferOrderNo, postingDate), headers),
+					ParafendriReceiveTransferRow.class).getBody();
+		} catch (HttpStatusCodeException e) {
+			throw new ParafendriReadException(page, e.getRawStatusCode(), what + "HTTP " + e.getRawStatusCode() + " "
+					+ e.getStatusText() + ": " + errorText(e.getResponseBodyAsString(StandardCharsets.UTF_8)), e);
+		} catch (ResourceAccessException e) {
+			throw new ParafendriReadException(page, null, what + "no answer or timeout (" + e.getMessage()
+					+ "); the transfer is read again before anything else", e).withFailure(ParafendriReadException.ofPost(e));
+		} catch (RestClientException e) {
+			throw new ParafendriReadException(page, null, what + e.getMessage(), e);
+		}
 	}
 
 	private <T> List<T> readAll(String page, URI first, ParameterizedTypeReference<ParafendriCollection<T>> type) {

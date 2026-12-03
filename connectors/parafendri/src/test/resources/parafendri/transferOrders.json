@@ -1,0 +1,36 @@
+{
+  "@odata.context": "http://bc.test:7048/BC280/api/sat/zsretail/v1.0/$metadata#companies(6b29fc40-ca47-1067-b31d-00dd010662da)/transferOrders",
+  "value": [
+    {
+      "@odata.etag": "W/\"JzE5OzEyMzsn\"",
+      "id": "5b2c0a11-0001-f111-9a06-00155d66bd01",
+      "number": "TO-000123",
+      "transferFromCode": "CENTRAL",
+      "transferFromName": "Dépôt central",
+      "transferToCode": "PV-GREMDA",
+      "transferToName": "Para Gremda",
+      "inTransitCode": "TRANSIT",
+      "postingDate": "2026-12-02",
+      "shipmentDate": "2026-12-02",
+      "receiptDate": "2026-12-03",
+      "externalDocumentNo": "",
+      "lastModifiedDateTime": "2026-12-02T08:30:00Z"
+    },
+    {
+      "@odata.etag": "W/\"JzE5OzEyNDsn\"",
+      "id": "5b2c0a12-0001-f111-9a06-00155d66bd01",
+      "number": "TO-000124",
+      "transferFromCode": "PV-TANIOUR",
+      "transferFromName": "Para Taniour",
+      "transferToCode": " pv-gremda ",
+      "transferToName": "Para Gremda",
+      "inTransitCode": "TRANSIT",
+      "postingDate": "2026-12-01",
+      "shipmentDate": "",
+      "receiptDate": "0001-01-01",
+      "externalDocumentNo": "REASSORT-12",
+      "lastModifiedDateTime": "2026-12-01T16:05:00Z"
+    }
+  ],
+  "@odata.nextLink": "http://bc.test:7048/BC280/api/sat/zsretail/v1.0/companies(6b29fc40-ca47-1067-b31d-00dd010662da)/transferOrders?$filter=transferToCode%20eq%20'PV-GREMDA'&$skiptoken=TO-000124"
+}

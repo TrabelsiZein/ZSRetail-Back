@@ -32,5 +32,13 @@ public enum ErpAbility {
 	 * (ErpConnector.pushReturn, ReturnExportService), and a session with its payments (ErpConnector.pushClosing,
 	 * SessionExportService).
 	 */
-	WHOLE_TICKET_EXPORT
+	WHOLE_TICKET_EXPORT,
+
+	/**
+	 * 3.6.0 (Réception transfert): reading the ERP's transfers shipped to the store and not fully received
+	 * (ErpConnector.fetchTransfersInTransit, fetchTransferInTransit), setting a line's quantity to receive
+	 * (setTransferLineQuantityToReceive) and receiving a transfer (receiveTransfer), so a store whose supply is the ERP's
+	 * may set transferreception.enabled=true. The ERP's page names are the connector's own.
+	 */
+	TRANSFER_RECEPTION
 }
