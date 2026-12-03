@@ -241,12 +241,23 @@ public class ZZDataInitializer {
 			if (applicationModeService.keepsOwnStock()) {
 				wanted.addAll(COST_ADMIN_PERMISSIONS); // CMP: "Ajuster le CMP", a store that keeps its own stock
 			}
+			if (applicationModeService.isTransferReceptionEnabled()) {
+				wanted.addAll(TRANSFER_RECEPTION_PERMISSIONS); // 3.6.0: "Réception transfert", the module turned on later
+			}
 			addMissingPermissions(adminRole, wanted);
 		}
 		// Release 2.2: a head office has no till and no store manager: only ADMIN is created there. A head office database
 		// that already has RESPONSIBLE and POS_USER keeps them as they are (nothing is deleted or changed).
 		if (!applicationModeService.isHeadOffice()) {
-			ensureRole("RESPONSIBLE", "Responsable", false, RESPONSIBLE_PERMISSIONS);
+			Set<String> responsible = new HashSet<>(RESPONSIBLE_PERMISSIONS);
+			if (applicationModeService.isTransferReceptionEnabled()) {
+				responsible.addAll(TRANSFER_RECEPTION_PERMISSIONS); // 3.6.0: a new database, the module on
+			}
+			AppRole responsibleRole = ensureRole("RESPONSIBLE", "Responsable", false, responsible);
+			if (applicationModeService.isTransferReceptionEnabled()) {
+				// 3.6.0: the one module given to RESPONSIBLE at every start (a database of before, the module turned on later)
+				addMissingPermissions(responsibleRole, TRANSFER_RECEPTION_PERMISSIONS);
+			}
 			ensureRole("POS_USER", "Caissier", true, POS_PERMISSIONS);
 		}
 		// Step E (3.1.0): the users of before without a role get the role of their enum's name by JDBC
@@ -323,6 +334,9 @@ public class ZZDataInitializer {
 		}
 		if (applicationModeService.keepsOwnStock()) {
 			permissions.addAll(COST_ADMIN_PERMISSIONS); // CMP: "Ajuster le CMP"
+		}
+		if (applicationModeService.isTransferReceptionEnabled()) {
+			permissions.addAll(TRANSFER_RECEPTION_PERMISSIONS); // 3.6.0: "Réception transfert"
 		}
 		if (applicationModeService.isHeadOfficeLinked()) {
 			permissions.addAll(HEAD_OFFICE_LINK_ADMIN_PERMISSIONS);
@@ -529,6 +543,18 @@ public class ZZDataInitializer {
 	public static final String TICKET_TEMPLATES_WRITE_PERMISSION = "write:admin-ticket-templates";
 	static final Set<String> TICKET_TEMPLATE_ADMIN_PERMISSIONS = new HashSet<>(
 			Arrays.asList(TICKET_TEMPLATES_READ_PERMISSION, TICKET_TEMPLATES_WRITE_PERMISSION));
+
+	/**
+	 * 3.6.0, Réception transfert: the pages "Transferts à recevoir" and "Réceptions de transferts" (read) and the count,
+	 * validation and cancel (write), the keys the API checks. Only on a store with transferreception.enabled=true: in the
+	 * ADMIN and RESPONSIBLE sets of a new database, and given to both at every start there (a database of before, the
+	 * module turned on later; RESPONSIBLE gets nothing else at a start). Off: nothing added, nothing removed. Never on a
+	 * head office (the switch stops its start). The cashier: the Roles page.
+	 */
+	public static final String TRANSFER_RECEPTIONS_READ_PERMISSION = "read:admin-transfer-receptions";
+	public static final String TRANSFER_RECEPTIONS_WRITE_PERMISSION = "write:admin-transfer-receptions";
+	static final Set<String> TRANSFER_RECEPTION_PERMISSIONS = Collections.unmodifiableSet(new HashSet<>(
+			Arrays.asList(TRANSFER_RECEPTIONS_READ_PERMISSION, TRANSFER_RECEPTIONS_WRITE_PERMISSION)));
 
 	static final Set<String> POS_MACHINES_ADMIN_PERMISSIONS = new HashSet<>(
 			Arrays.asList("read:admin-rfid-pos-machines"));

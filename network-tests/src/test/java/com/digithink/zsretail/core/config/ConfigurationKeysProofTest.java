@@ -117,6 +117,10 @@ import com.digithink.zsretail.support.Installations;
  * says false; the EMTOP files configs/customers/erp-prod and dev/store-a, store-a-erp, store-test-nav say true): "keys
  * 125" and one line per configuration, true on those four stores, false on the other stores, (none) on a head office;
  * every other line unchanged.
+ * <p>
+ * 3.6.0, Réception transfert: the record gained transferreception.enabled (the store type file says false, no other file
+ * has the line, the ParaFendri store included until its go-live): "keys 126" and one line per configuration, false on
+ * every store, (none) on a head office; every other line unchanged.
  */
 class ConfigurationKeysProofTest {
 

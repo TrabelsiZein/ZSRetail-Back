@@ -63,13 +63,14 @@ class AppConfigAPITest {
 	 * the Warranties page (warrantyEnabled), then the store orders switch (storeOrdersEnabled); then 3.4.0 the event log
 	 * (eventLogEnabled), and the codes its till may send (eventLogTillCodes); 3.5.0's renderer switch gone
 	 * at step 6 (the new printing is the only one); then 3.6.0 the conventions module (conventionEnabled) and ParaFendri's invoice now (erpInvoiceNow), the
-	 * till's "Clients" button (posCustomerSelectionEnabled). */
+	 * till's "Clients" button (posCustomerSelectionEnabled) and "Réception transfert" (transferReceptionEnabled). */
 	private static final List<String> NEW_KEYS = Arrays.asList("nodeType", "ownership", "salesUpstreams",
 			"headOfficeLinked", "catalogueFromHeadOffice", "supplyFromHeadOffice", "headOfficeStock", "supplySource",
 			"allowDecimalQuantity", "taxStampActive", "posAmountsThreeDecimals", "rfidEnabled", "cashierClosingTicket",
 			"navItems", "itemCategories", "itemSections", "tillActions", "storeOrdersPost", "posCatalogueVisible",
 			"headOfficeStockPoints", "communication", "warrantyEnabled", "storeOrdersEnabled", "eventLogEnabled",
-			"eventLogTillCodes", "conventionEnabled", "erpInvoiceNow", "posCustomerSelectionEnabled");
+			"eventLogTillCodes", "conventionEnabled", "erpInvoiceNow", "posCustomerSelectionEnabled",
+			"transferReceptionEnabled");
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -550,6 +551,20 @@ class AppConfigAPITest {
 		assertTrue(config(new MockEnvironment().withProperty(key, "true"), false, true).isPosCustomerSelectionEnabled(),
 				"a store with an ERP (EMTOP)");
 		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("posCustomerSelectionEnabled").toString());
+	}
+
+	@Test
+	@DisplayName("3.6.0: transferReceptionEnabled false without the line, blank or false, with or without an ERP and on a"
+			+ " head office (true needs a connector that receives transfers: network-tests, TransferReceptionKeyTest)")
+	void transferReceptionEnabled() throws Exception {
+		String key = "transferreception.enabled";
+		assertFalse(standalone().isTransferReceptionEnabled(), "no line");
+		assertFalse(dynamics().isTransferReceptionEnabled(), "no line, an ERP");
+		assertFalse(headOffice().isTransferReceptionEnabled(), "a head office");
+		assertFalse(config(new MockEnvironment().withProperty(key, " "), false, true).isTransferReceptionEnabled(),
+				"blank");
+		assertFalse(config(new MockEnvironment().withProperty(key, "false"), false, true).isTransferReceptionEnabled());
+		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("transferReceptionEnabled").toString());
 	}
 
 	private static void inject(Object target, Class<?> declaringClass, String fieldName, Object value) throws Exception {

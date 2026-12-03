@@ -259,4 +259,11 @@ public class AppConfigDTO {
 	 * missing field (an older backend) reads as true on the front: the button stays, as before.
 	 */
 	private boolean posCustomerSelectionEnabled;
+
+	/**
+	 * 3.6.0, Réception transfert: true on a store with transferreception.enabled=true (its supply the ERP's, its
+	 * connector receiving transfers): the menu entries and pages "Transferts à recevoir" and "Réceptions de transferts";
+	 * false elsewhere. A missing field (an older backend) reads as false.
+	 */
+	private boolean transferReceptionEnabled;
 }
