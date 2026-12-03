@@ -43,7 +43,8 @@ sqlcmd afterwards needs `-I` (the filtered index, as for `sales_header` from 3.6
 - `transfer_reception`: one reception of a transfer. `bc_transfer_id`, `transfer_no`, `transfer_from_code` /
   `_name`, `transfer_to_code` (the store's location), `shipment_date`, `receipt_date`, `status` (nvarchar(20), default
   `IN_PROGRESS`), `posting_date`, `validated_by`, `validated_at`, `bc_receipt_no`, `completely_received`,
-  `verified_by_reading`, `last_error` (1000), the `_BaseEntity` columns. `ix_transfer_reception_created` (the history).
+  `verified_by_reading`, `last_error` (1000), `last_error_code` (nvarchar(40), its code: see "The refusal codes"),
+  the `_BaseEntity` columns. `ix_transfer_reception_created` (the history).
   **`ux_transfer_reception_open`**: unique (`transfer_to_code`, `transfer_no`) `WHERE status IN ('IN_PROGRESS',
   'TO_VERIFY')`: one open reception per transfer.
 - `transfer_reception_line`: one line of the ERP in transit when the reception was opened (or added at validation,
@@ -167,6 +168,14 @@ Every refusal: `{error, code, params}` (`TransferReceptionException`).
 | `TRANSFER_CHANGED` | 409 | validate: the ERP's transfer changed (`newLines`, `changedLines`, `linesToReset`) |
 | `ERP_REFUSED` | 502 | the ERP refused a PATCH or the receipt (`message`: its text; `lineNo` for a PATCH) |
 | `ERP_UNREACHABLE` | 503 | the ERP could not be read, or a PATCH or the receipt could not be sent (`detail`) |
+
+**`last_error_code`** (the reception's `lastErrorCode`): the code of `last_error`, so that the page shows it in
+its language; both are emptied together. A failure of a validation leaves its refusal's code (`ERP_REFUSED`,
+`ERP_UNREACHABLE`, `TRANSFER_CHANGED`, `TRANSFER_NOT_FOUND`, `NOTHING_COUNTED`); a receipt without answer
+`TO_VERIFY`; a verification `NOT_RECEIVED` (nothing received, or nothing sent: back to IN_PROGRESS, validate again)
+or `RECEIVED_DIFFERENTLY` (stays TO_VERIFY; `last_error` lists the lines). These last two are never a refusal. With
+`ERP_REFUSED`, `last_error` is the ERP's own message as it came (the page shows it inside its sentence); otherwise
+an English text, shown only when there is no code (an unexpected failure, or a row from before the column).
 
 ## Known side effect
 

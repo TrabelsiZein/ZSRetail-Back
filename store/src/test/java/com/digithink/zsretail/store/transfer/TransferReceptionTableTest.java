@@ -140,7 +140,7 @@ class TransferReceptionTableTest {
 	void nvarcharAndNames() throws Exception {
 		String ddl = String.join("\n", hibernateDdl());
 		assertFalse(ddl.matches("(?s).*\\b(bc_transfer_id|transfer_no|transfer_from_code|transfer_from_name"
-				+ "|transfer_to_code|status|bc_receipt_no|last_error|bc_line_id|item_no|variant_code|description"
+				+ "|transfer_to_code|status|bc_receipt_no|last_error|last_error_code|bc_line_id|item_no|variant_code|description"
 				+ "|unit_of_measure_code) varchar.*"), ddl);
 		assertTrue(ddl.contains("validated_by varchar(255)"), ddl);
 		for (String name : new String[] { "create table transfer_reception (", "create table transfer_reception_line (",
@@ -224,6 +224,7 @@ class TransferReceptionTableTest {
 			assertNull(read.getCompletelyReceived());
 			assertNull(read.getVerifiedByReading());
 			assertNull(read.getLastError());
+			assertNull(read.getLastErrorCode());
 			assertEquals("Entrepôt central — المستودع", read.getTransferFromName(), "nvarchar");
 			TransferReceptionLine readLine = session.get(TransferReceptionLine.class, line.getId());
 			assertEquals(0, BigDecimal.ZERO.compareTo(readLine.getQtyCounted()));

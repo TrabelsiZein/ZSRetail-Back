@@ -42,6 +42,7 @@ public class TransferReception extends _BaseEntity {
 	public static final int LOCATION_CODE_LENGTH = 10;
 	public static final int LOCATION_NAME_LENGTH = 100;
 	public static final int LAST_ERROR_LENGTH = 1000;
+	public static final int LAST_ERROR_CODE_LENGTH = 40;
 
 	@Nationalized
 	@Column(name = "bc_transfer_id", nullable = false, length = ERP_ID_LENGTH)
@@ -101,4 +102,14 @@ public class TransferReception extends _BaseEntity {
 	@Nationalized
 	@Column(name = "last_error", length = LAST_ERROR_LENGTH)
 	private String lastError;
+
+	/**
+	 * The code of last_error (a TransferReceptionException code: ERP_REFUSED, ERP_UNREACHABLE, TO_VERIFY,
+	 * TRANSFER_CHANGED..., or NOT_RECEIVED, RECEIVED_DIFFERENTLY after a verification), for the page to show it in its
+	 * language; with ERP_REFUSED, last_error is the ERP's own message. Empty with last_error, and on a row without a code
+	 * (an unexpected failure): the page then shows last_error.
+	 */
+	@Nationalized
+	@Column(name = "last_error_code", length = LAST_ERROR_CODE_LENGTH)
+	private String lastErrorCode;
 }

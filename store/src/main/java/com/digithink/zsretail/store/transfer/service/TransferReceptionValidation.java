@@ -98,7 +98,7 @@ public class TransferReceptionValidation {
 			try {
 				fresh = prepare(service.reception(id), user, postingDate);
 			} catch (RuntimeException e) {
-				backToInProgress(id, user, e.getMessage());
+				backToInProgress(id, user, codeOf(e), textOf(e));
 				throw e;
 			}
 			return receive(service.reception(id), fresh, user, postingDate);
@@ -139,6 +139,7 @@ public class TransferReceptionValidation {
 			row.setCompletelyReceived(null);
 			row.setVerifiedByReading(null);
 			row.setLastError(null);
+			row.setLastErrorCode(null);
 			row.setUpdatedBy(user);
 			row.setUpdatedAt(now);
 			service.receptions.save(row);
@@ -261,8 +262,8 @@ public class TransferReceptionValidation {
 		try {
 			result = service.erp.receiveTransfer(number, postingDate);
 		} catch (RuntimeException e) {
-			return unknown(id, user, "The ERP did not answer the receipt of transfer " + number + " (" + e.getMessage()
-					+ "): it may have received it. Verify before anything else.");
+			return unknown(id, user, TransferReceptionException.TO_VERIFY, "The ERP did not answer the receipt of transfer "
+					+ number + " (" + e.getMessage() + "): it may have received it. Verify before anything else.");
 		}
 		if (result != null && result.isSuccess()) {
 			LocalDateTime now = now();
@@ -276,6 +277,7 @@ public class TransferReceptionValidation {
 				row.setVerifiedByReading(Boolean.FALSE);
 				row.setValidatedAt(now);
 				row.setLastError(null);
+				row.setLastErrorCode(null);
 				row.setUpdatedBy(user);
 				row.setUpdatedAt(now);
 				service.receptions.save(row);
@@ -288,18 +290,19 @@ public class TransferReceptionValidation {
 		ErpFailure failure = result == null ? null : result.getFailure();
 		String text = result == null || result.getMessage() == null ? "no answer" : result.getMessage();
 		if (failure == ErpFailure.REFUSED) {
-			backToInProgress(id, user, text);
+			backToInProgress(id, user, TransferReceptionException.ERP_REFUSED, text);
 			throw new TransferReceptionException(HttpStatus.BAD_GATEWAY, TransferReceptionException.ERP_REFUSED,
 					"The ERP refused the receipt of transfer " + number + ": " + text, "message", text);
 		}
 		if (failure == ErpFailure.NOT_REACHABLE) {
-			backToInProgress(id, user, "The ERP could not be reached (nothing received): " + text);
+			backToInProgress(id, user, TransferReceptionException.ERP_UNREACHABLE,
+					"The ERP could not be reached (nothing received): " + text);
 			throw new TransferReceptionException(HttpStatus.SERVICE_UNAVAILABLE, TransferReceptionException.ERP_UNREACHABLE,
 					"The ERP could not be reached for the receipt of transfer " + number + " (nothing received): " + text,
 					"detail", text);
 		}
-		return unknown(id, user, "The ERP did not answer the receipt of transfer " + number + " (" + text
-				+ "): it may have received it. Verify before anything else.");
+		return unknown(id, user, TransferReceptionException.TO_VERIFY, "The ERP did not answer the receipt of transfer "
+				+ number + " (" + text + "): it may have received it. Verify before anything else.");
 	}
 
 	// --- the verification -------------------------------------------------------------------------------------------
@@ -320,7 +323,8 @@ public class TransferReceptionValidation {
 			List<TransferReceptionLine> local = service.lines.findByReception_IdOrderByLineNoAscIdAsc(id);
 			if (local.stream().anyMatch(line -> line.getBcQtyReceivedBefore() == null)) {
 				// the validation stopped before its snapshots: no receipt was sent
-				backToInProgress(id, user, "Verified: no receipt was sent to the ERP. Validate again.");
+				backToInProgress(id, user, TransferReceptionException.NOT_RECEIVED,
+						"Verified: no receipt was sent to the ERP. Validate again.");
 				LOGGER.info("Reception {} (transfer {}) verified by {}: nothing sent, back to IN_PROGRESS", id, number, user);
 				return service.toDto(service.reception(id), null);
 			}
@@ -357,7 +361,8 @@ public class TransferReceptionValidation {
 				return validatedByReading(id, user, TransferReceptionService.inTransit(fresh).isEmpty());
 			}
 			if (nothing) {
-				backToInProgress(id, user, "Verified: the ERP did not receive transfer " + number + ". Validate again.");
+				backToInProgress(id, user, TransferReceptionException.NOT_RECEIVED,
+						"Verified: the ERP did not receive transfer " + number + ". Validate again.");
 				LOGGER.info("Reception {} (transfer {}) verified by {}: not received, back to IN_PROGRESS", id, number, user);
 				return service.toDto(service.reception(id), null);
 			}
@@ -367,6 +372,7 @@ public class TransferReceptionValidation {
 			service.tx.execute(status -> {
 				TransferReception row = service.reception(id);
 				row.setLastError(TransferReceptionService.cut(text, TransferReception.LAST_ERROR_LENGTH));
+				row.setLastErrorCode(TransferReceptionException.RECEIVED_DIFFERENTLY);
 				row.setUpdatedBy(user);
 				row.setUpdatedAt(now);
 				service.receptions.save(row);
@@ -381,8 +387,11 @@ public class TransferReceptionValidation {
 
 	// --- the reception's outcomes -----------------------------------------------------------------------------------
 
-	/** TO_VERIFY back to IN_PROGRESS: the text in last_error, no posting date, the snapshots forgotten. */
-	private void backToInProgress(Long id, String user, String text) {
+	/**
+	 * TO_VERIFY back to IN_PROGRESS: the text in last_error and its code in last_error_code (null: an unexpected
+	 * failure), no posting date, the snapshots forgotten.
+	 */
+	private void backToInProgress(Long id, String user, String code, String text) {
 		LocalDateTime now = now();
 		service.tx.execute(status -> {
 			TransferReception row = service.reception(id);
@@ -391,6 +400,7 @@ public class TransferReceptionValidation {
 			}
 			row.setStatus(TransferReceptionStatus.IN_PROGRESS);
 			row.setLastError(TransferReceptionService.cut(text, TransferReception.LAST_ERROR_LENGTH));
+			row.setLastErrorCode(code);
 			row.setPostingDate(null);
 			row.setValidatedBy(null);
 			row.setUpdatedBy(user);
@@ -403,12 +413,13 @@ public class TransferReceptionValidation {
 		LOGGER.info("Reception {}: back to IN_PROGRESS ({})", id, text);
 	}
 
-	/** The receipt's answer is not known: stays TO_VERIFY, the text in last_error. */
-	private TransferReceptionDTO unknown(Long id, String user, String text) {
+	/** The receipt's answer is not known: stays TO_VERIFY, the text in last_error, its code in last_error_code. */
+	private TransferReceptionDTO unknown(Long id, String user, String code, String text) {
 		LocalDateTime now = now();
 		service.tx.execute(status -> {
 			TransferReception row = service.reception(id);
 			row.setLastError(TransferReceptionService.cut(text, TransferReception.LAST_ERROR_LENGTH));
+			row.setLastErrorCode(code);
 			row.setUpdatedBy(user);
 			row.setUpdatedAt(now);
 			service.receptions.save(row);
@@ -429,6 +440,7 @@ public class TransferReceptionValidation {
 			row.setCompletelyReceived(completely);
 			row.setValidatedAt(now);
 			row.setLastError(null);
+			row.setLastErrorCode(null);
 			row.setUpdatedBy(user);
 			row.setUpdatedAt(now);
 			service.receptions.save(row);
@@ -438,6 +450,23 @@ public class TransferReceptionValidation {
 	}
 
 	// --- helpers ----------------------------------------------------------------------------------------------------
+
+	/** The code a failure leaves in last_error_code: its refusal's, else none (an unexpected failure). */
+	static String codeOf(RuntimeException e) {
+		return e instanceof TransferReceptionException ? ((TransferReceptionException) e).getCode() : null;
+	}
+
+	/** The text a failure leaves in last_error: with ERP_REFUSED the ERP's own message as it came, else the message. */
+	static String textOf(RuntimeException e) {
+		if (e instanceof TransferReceptionException
+				&& TransferReceptionException.ERP_REFUSED.equals(((TransferReceptionException) e).getCode())) {
+			Object message = ((TransferReceptionException) e).getParams().get("message");
+			if (message != null && !String.valueOf(message).trim().isEmpty()) {
+				return String.valueOf(message);
+			}
+		}
+		return e.getMessage();
+	}
 
 	private static void requireToVerify(TransferReception reception) {
 		if (reception.getStatus() != TransferReceptionStatus.TO_VERIFY) {

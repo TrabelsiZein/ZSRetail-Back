@@ -43,6 +43,10 @@ public class TransferReceptionException extends RuntimeException implements Code
 	public static final String ERP_REFUSED = "ERP_REFUSED";
 	public static final String ERP_UNREACHABLE = "ERP_UNREACHABLE";
 	public static final String FORBIDDEN = "TRANSFER_RECEPTION_FORBIDDEN";
+	/** last_error_code only, never a refusal: a verification found nothing received in the ERP (validate again). */
+	public static final String NOT_RECEIVED = "NOT_RECEIVED";
+	/** last_error_code only: a verification found the ERP's received quantities different from the count. */
+	public static final String RECEIVED_DIFFERENTLY = "RECEIVED_DIFFERENTLY";
 
 	private final HttpStatus status;
 	private final String code;

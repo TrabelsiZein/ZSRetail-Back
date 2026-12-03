@@ -460,6 +460,7 @@ public class TransferReceptionService {
 		dto.setCompletelyReceived(reception.getCompletelyReceived());
 		dto.setVerifiedByReading(reception.getVerifiedByReading());
 		dto.setLastError(reception.getLastError());
+		dto.setLastErrorCode(reception.getLastErrorCode());
 		dto.setCreatedAt(reception.getCreatedAt());
 		dto.setCreatedBy(reception.getCreatedBy());
 		dto.setScannedLineId(scannedLineId);

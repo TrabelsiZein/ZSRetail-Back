@@ -92,6 +92,7 @@ class TransferReceptionValidationTest {
 		assertEquals(Boolean.FALSE, reception.getVerifiedByReading());
 		assertEquals(Boolean.FALSE, reception.getCompletelyReceived(), "A1, C3 and the absent item stay in transit");
 		assertNull(reception.getLastError());
+		assertNull(reception.getLastErrorCode());
 		// fresh read, a PATCH for each line whose quantity to receive differs (0 on every line not counted; B2's is
 		// already 2), the POST last with the store's date of today
 		assertEquals(Arrays.asList("GET TR-001", "PATCH line-TR-001-10000 2", "PATCH line-TR-001-30000 0",
@@ -203,7 +204,7 @@ class TransferReceptionValidationTest {
 
 		assertEquals(HttpStatus.SERVICE_UNAVAILABLE, refusal.getStatus());
 		assertEquals(TransferReceptionException.ERP_UNREACHABLE, refusal.getCode());
-		assertBackInProgress(id, "Connect timed out");
+		assertBackInProgress(id, TransferReceptionException.ERP_UNREACHABLE, "Connect timed out");
 		assertEquals(Arrays.asList("GET TR-001"), bc.calls());
 	}
 
@@ -218,7 +219,7 @@ class TransferReceptionValidationTest {
 
 		assertEquals(TransferReceptionException.TRANSFER_NOT_FOUND, refusal.getCode());
 		assertEquals(HttpStatus.CONFLICT, refusal.getStatus());
-		assertBackInProgress(id, "no longer in transit");
+		assertBackInProgress(id, TransferReceptionException.TRANSFER_NOT_FOUND, "no longer in transit");
 	}
 
 	// --- e4: the transfer changed in BC ----------------------------------------------------------------------------
@@ -243,7 +244,7 @@ class TransferReceptionValidationTest {
 		assertEquals(Arrays.asList(10000, 20000), refusal.getParams().get("changedLines"));
 		assertEquals(Arrays.asList(10000), refusal.getParams().get("linesToReset"));
 		assertEquals(Arrays.asList("GET TR-001"), bc.calls(), "no PATCH, no POST");
-		assertBackInProgress(id, "changed in the ERP");
+		assertBackInProgress(id, TransferReceptionException.TRANSFER_CHANGED, "changed in the ERP");
 		TransferReceptionDTO reception = service.get(id);
 		assertEquals(0, line(reception, 50000).getQtyCounted().signum(), "the new line at 0");
 		assertEquals(0, q("1").compareTo(line(reception, 50000).getQtyInTransit()));
@@ -282,7 +283,8 @@ class TransferReceptionValidationTest {
 		assertEquals(TransferReceptionException.ERP_REFUSED, refusal.getCode());
 		assertEquals(30000, refusal.getParams().get("lineNo"));
 		assertEquals(Arrays.asList("GET TR-001", "PATCH line-TR-001-10000 2", "PATCH line-TR-001-30000 0"), bc.calls());
-		assertBackInProgress(id, "ne doit pas dépasser");
+		assertBackInProgress(id, TransferReceptionException.ERP_REFUSED, "ne doit pas dépasser");
+		assertFalse(stored(id).getLastError().startsWith("Transfer "), "the ERP's message as it came");
 		for (TransferReceptionLine line : bed.lines.findByReception_IdOrderByLineNoAscIdAsc(id)) {
 			assertNull(line.getBcQtyReceivedBefore(), "no receipt sent: the snapshot forgotten");
 		}
@@ -299,7 +301,7 @@ class TransferReceptionValidationTest {
 		assertEquals(HttpStatus.SERVICE_UNAVAILABLE, refusal.getStatus());
 		assertEquals(TransferReceptionException.ERP_UNREACHABLE, refusal.getCode());
 		assertFalse(bc.calls().stream().anyMatch(call -> call.startsWith("POST")));
-		assertBackInProgress(id, "Read timed out");
+		assertBackInProgress(id, TransferReceptionException.ERP_UNREACHABLE, "Read timed out");
 		assertEquals(1, bed.logged(ErpSyncOperation.RECEIVE_TRANSFER), "the failed PATCH is logged");
 	}
 
@@ -315,13 +317,15 @@ class TransferReceptionValidationTest {
 		assertEquals(HttpStatus.BAD_GATEWAY, refusal.getStatus());
 		assertEquals(TransferReceptionException.ERP_REFUSED, refusal.getCode());
 		assertEquals(FakeBc.REFUSAL_TEXT, refusal.getParams().get("message"));
-		assertBackInProgress(id, FakeBc.REFUSAL_TEXT);
+		assertBackInProgress(id, TransferReceptionException.ERP_REFUSED, FakeBc.REFUSAL_TEXT);
+		assertEquals(FakeBc.REFUSAL_TEXT, stored(id).getLastError(), "the ERP's message as it came");
 		assertEquals(0, bc.line("TR-001", 10000).received.signum());
 
 		bc.receipt = FakeBc.Receipt.POSTED;
 		TransferReceptionDTO again = validation.validate(id, "ali");
 		assertEquals("VALIDATED", again.getStatus());
 		assertNull(again.getLastError());
+		assertNull(again.getLastErrorCode());
 	}
 
 	@Test
@@ -332,7 +336,7 @@ class TransferReceptionValidationTest {
 		TransferReceptionException refusal = refused(() -> validation.validate(id, "ali"));
 
 		assertEquals(TransferReceptionException.ERP_UNREACHABLE, refusal.getCode());
-		assertBackInProgress(id, "Connection refused");
+		assertBackInProgress(id, TransferReceptionException.ERP_UNREACHABLE, "Connection refused");
 	}
 
 	@Test
@@ -344,6 +348,7 @@ class TransferReceptionValidationTest {
 
 		assertEquals("TO_VERIFY", reception.getStatus());
 		assertTrue(reception.getLastError().contains("Verify"), reception.getLastError());
+		assertEquals(TransferReceptionException.TO_VERIFY, reception.getLastErrorCode());
 		assertEquals(TransferTestBed.TODAY, reception.getPostingDate());
 		assertNull(reception.getBcReceiptNo());
 		Long lineId = line(reception, 10000).getId();
@@ -372,6 +377,7 @@ class TransferReceptionValidationTest {
 		assertEquals(Boolean.FALSE, reception.getCompletelyReceived());
 		assertEquals("ali", reception.getValidatedBy());
 		assertNull(reception.getLastError());
+		assertNull(reception.getLastErrorCode());
 		assertEquals(1, bc.calls().stream().filter(call -> call.startsWith("POST")).count(), "never posted twice");
 	}
 
@@ -383,6 +389,7 @@ class TransferReceptionValidationTest {
 		TransferReceptionDTO reception = validation.validate(id, "ali");
 		assertEquals("TO_VERIFY", reception.getStatus());
 		assertTrue(reception.getLastError().contains("Read timed out"));
+		assertEquals(TransferReceptionException.TO_VERIFY, reception.getLastErrorCode());
 
 		assertEquals("VALIDATED", validation.verify(id, "ali").getStatus());
 	}
@@ -412,6 +419,7 @@ class TransferReceptionValidationTest {
 
 		assertEquals("IN_PROGRESS", reception.getStatus());
 		assertTrue(reception.getLastError().contains("did not receive"), reception.getLastError());
+		assertEquals(TransferReceptionException.NOT_RECEIVED, reception.getLastErrorCode());
 		assertNull(reception.getPostingDate());
 		assertEquals(0, q("4").compareTo(reception.getTotalCounted()), "counts kept");
 		for (TransferReceptionLine line : bed.lines.findByReception_IdOrderByLineNoAscIdAsc(id)) {
@@ -433,6 +441,7 @@ class TransferReceptionValidationTest {
 
 		assertEquals("TO_VERIFY", reception.getStatus());
 		assertTrue(reception.getLastError().contains("line 20000: counted 2, received 0"), reception.getLastError());
+		assertEquals(TransferReceptionException.RECEIVED_DIFFERENTLY, reception.getLastErrorCode());
 		assertFalse(reception.getLastError().contains("line 10000"), reception.getLastError());
 		assertEquals("TO_VERIFY", validation.verify(id, "ali").getStatus(), "the same answer until BC changes");
 	}
@@ -447,6 +456,7 @@ class TransferReceptionValidationTest {
 		TransferReceptionDTO reception = validation.verify(id, "ali");
 
 		assertEquals("IN_PROGRESS", reception.getStatus());
+		assertEquals(TransferReceptionException.NOT_RECEIVED, reception.getLastErrorCode());
 		assertTrue(bc.calls().isEmpty(), "no BC call needed");
 	}
 
@@ -482,10 +492,15 @@ class TransferReceptionValidationTest {
 		return bed.receptions.findById(id).get().getStatus();
 	}
 
-	private void assertBackInProgress(Long id, String inLastError) {
+	private TransferReception stored(Long id) {
 		bed.session.clear();
-		TransferReception reception = bed.receptions.findById(id).get();
+		return bed.receptions.findById(id).get();
+	}
+
+	private void assertBackInProgress(Long id, String code, String inLastError) {
+		TransferReception reception = stored(id);
 		assertEquals(TransferReceptionStatus.IN_PROGRESS, reception.getStatus());
+		assertEquals(code, reception.getLastErrorCode(), "the code beside the text");
 		assertNotNull(reception.getLastError());
 		assertTrue(reception.getLastError().contains(inLastError), reception.getLastError());
 		assertNull(reception.getPostingDate());

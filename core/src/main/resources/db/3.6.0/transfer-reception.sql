@@ -44,9 +44,10 @@ GO
 IF OBJECT_ID(N'ho_store', N'U') IS NULL AND OBJECT_ID(N'transfer_reception', N'U') IS NULL
 	create table transfer_reception (id bigint identity not null, active bit, created_at datetime2,
 		created_by varchar(255), updated_at datetime2, updated_by varchar(255), bc_receipt_no nvarchar(20),
-		bc_transfer_id nvarchar(50) not null, completely_received bit, last_error nvarchar(1000), posting_date date,
-		receipt_date date, shipment_date date, status nvarchar(20) not null, transfer_from_code nvarchar(10),
-		transfer_from_name nvarchar(100), transfer_no nvarchar(20) not null, transfer_to_code nvarchar(10) not null,
+		bc_transfer_id nvarchar(50) not null, completely_received bit, last_error nvarchar(1000),
+		last_error_code nvarchar(40), posting_date date, receipt_date date, shipment_date date,
+		status nvarchar(20) not null, transfer_from_code nvarchar(10), transfer_from_name nvarchar(100),
+		transfer_no nvarchar(20) not null, transfer_to_code nvarchar(10) not null,
 		validated_at datetime2, validated_by varchar(255), verified_by_reading bit, primary key (id));
 GO
 IF OBJECT_ID(N'transfer_reception', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes

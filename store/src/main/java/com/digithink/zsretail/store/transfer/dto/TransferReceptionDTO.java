@@ -31,6 +31,8 @@ public class TransferReceptionDTO {
 	private Boolean completelyReceived;
 	private Boolean verifiedByReading;
 	private String lastError;
+	/** The code of lastError (TransferReception.lastErrorCode), null with it or on an older row. */
+	private String lastErrorCode;
 	private LocalDateTime createdAt;
 	private String createdBy;
 	private int lineCount;

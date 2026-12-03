@@ -409,7 +409,9 @@ step 1's parts).
   the count (0 on every line not counted), then POSTs `receiveTransfer`: `VALIDATED` with BC's receipt number; BC's
   refusal or no connection: back to `IN_PROGRESS` with BC's text; no answer: stays `TO_VERIFY` until verified by
   reading BC (received as counted or gone: `VALIDATED`, `verified_by_reading`; nothing received: `IN_PROGRESS`;
-  otherwise stays with the lines that differ). Every BC call in the communications log (`READ_TRANSFERS`,
+  otherwise stays with the lines that differ); the reason in `last_error` and its code in `last_error_code`
+  (`ERP_REFUSED` with BC's own message, `ERP_UNREACHABLE`, `TO_VERIFY`, `NOT_RECEIVED`, `RECEIVED_DIFFERENTLY`...)
+  for the page to translate. Every BC call in the communications log (`READ_TRANSFERS`,
   `RECEIVE_TRANSFER`). Refusals `{error, code, params}` with codes (`BARCODE_UNKNOWN`, `ITEM_NOT_ON_TRANSFER`,
   `LINE_FULL`, `UNIT_NOT_SCANNABLE`, ...). Rights `read:admin-transfer-receptions` /
   `write:admin-transfer-receptions`: ADMIN at every start, RESPONSIBLE once (General Setup row
@@ -504,7 +506,8 @@ step 1's parts).
 - `db/3.6.0/update.sql`: the version check (3.5.0 / 3.6.0) and `APP_VERSION` 3.6.0.
 - Réception transfert: `db/3.6.0/transfer-reception.sql` (a store only, guarded by `ho_store` absent; APP_VERSION
   3.5.0 or 3.6.0, not changed): the tables `transfer_reception` and `transfer_reception_line` in Hibernate's form
-  (`TransferReceptionTableTest`), nvarchar text columns, `ix_transfer_reception_created`,
+  (`TransferReceptionTableTest`), nvarchar text columns (`transfer_reception.last_error_code` among them),
+  `ix_transfer_reception_created`,
   `ux_transfer_reception_line`, `ix_transfer_reception_line_item`, `fk_transfer_reception_line_reception`, the
   filtered unique index `ux_transfer_reception_open` (`transfer_to_code`, `transfer_no`) WHERE status IN
   (IN_PROGRESS, TO_VERIFY), the defaults `df_transfer_reception_status` and `df_transfer_reception_line_qty_counted`.
