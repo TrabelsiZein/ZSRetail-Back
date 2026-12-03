@@ -43,6 +43,7 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrderRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriShipAndInvoiceRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockPointRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriTransferOrderRow;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriMapper;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
 import com.digithink.zsretail.erp.api.ErpQuickCalls;
@@ -641,6 +642,61 @@ public class ParafendriRestClient {
 			}
 		}
 		return false;
+	}
+
+	// ─── 3.6.0, Réception transfert: transferOrders ────────────
+
+	private static final ParameterizedTypeReference<ParafendriCollection<ParafendriTransferOrderRow>> TRANSFER_ORDER_ROWS =
+			new ParameterizedTypeReference<ParafendriCollection<ParafendriTransferOrderRow>>() {
+			};
+
+	/** Réception transfert: base-url / api-path / companies(company-id) / transferOrders. */
+	public String transferOrdersAddress() {
+		return properties.companyAddress() + ParafendriConfig.TRANSFER_ORDERS;
+	}
+
+	/** transferOrders?$filter=transferToCode eq 'L' (a quote doubled): the headers only, no $expand. */
+	public URI transferOrdersUri(String locationCode) {
+		return UriComponentsBuilder.fromHttpUrl(transferOrdersAddress())
+				.queryParam("$filter", "transferToCode eq '" + quoted(locationCode) + "'").build().encode().toUri();
+	}
+
+	/**
+	 * transferOrders?$filter=number eq 'N' and transferToCode eq 'L'&$expand=transferOrderLines (quotes doubled): one
+	 * transfer of this store, with its lines.
+	 */
+	public URI transferOrderUri(String locationCode, String number) {
+		return UriComponentsBuilder.fromHttpUrl(transferOrdersAddress())
+				.queryParam("$filter", "number eq '" + quoted(number) + "' and transferToCode eq '" + quoted(locationCode)
+						+ "'")
+				.queryParam("$expand", ParafendriConfig.TRANSFER_ORDER_LINES).build().encode().toUri();
+	}
+
+	/**
+	 * Réception transfert: the transfers shipped to this location and not fully received, their headers only, next links
+	 * followed. A failed read throws {@link ParafendriReadException} naming the page.
+	 */
+	public List<ParafendriTransferOrderRow> readTransferOrders(String locationCode) {
+		return readAll(ParafendriConfig.TRANSFER_ORDERS, transferOrdersUri(locationCode), TRANSFER_ORDER_ROWS);
+	}
+
+	/**
+	 * Réception transfert: the rows of one transfer number of this location, with their lines (none: the transfer is not
+	 * listed, never shipped here or fully received). Lines paged by Business Central (a next link of the lines) are
+	 * refused: a transfer is never read in part.
+	 */
+	public List<ParafendriTransferOrderRow> readTransferOrder(String locationCode, String number) {
+		List<ParafendriTransferOrderRow> rows = readAll(ParafendriConfig.TRANSFER_ORDERS,
+				transferOrderUri(locationCode, number), TRANSFER_ORDER_ROWS);
+		for (ParafendriTransferOrderRow row : rows) {
+			String next = row.getTransferOrderLinesNextLink();
+			if (next != null && !next.trim().isEmpty()) {
+				throw new ParafendriReadException(ParafendriConfig.TRANSFER_ORDERS, null, "parafendri: reading the transfer "
+						+ number + " failed: Business Central gave its lines in several pages (" + next.trim()
+						+ "); a transfer is never read in part", null);
+			}
+		}
+		return rows;
 	}
 
 	private <T> List<T> readAll(String page, URI first, ParameterizedTypeReference<ParafendriCollection<T>> type) {

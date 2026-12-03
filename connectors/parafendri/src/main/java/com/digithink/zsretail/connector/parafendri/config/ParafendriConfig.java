@@ -134,4 +134,10 @@ public class ParafendriConfig {
 
 	/** 3.6.0: the closings page, a cash session posted with its payments (the fourth write). */
 	public static final String POS_CLOSINGS = "posClosings";
+
+	/** 3.6.0, Réception transfert: the transfers shipped and not fully received (read only). */
+	public static final String TRANSFER_ORDERS = "transferOrders";
+
+	/** 3.6.0, Réception transfert: the lines of a transfer, under transferOrders(id) (read with $expand). */
+	public static final String TRANSFER_ORDER_LINES = "transferOrderLines";
 }

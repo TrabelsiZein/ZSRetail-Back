@@ -24,7 +24,10 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrderRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriShipAndInvoiceRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriTransferOrderRow;
+import com.digithink.zsretail.connector.parafendri.config.ParafendriConfig;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriMapper;
+import com.digithink.zsretail.connector.parafendri.mapper.ParafendriTransferMapper;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
 import com.digithink.zsretail.erp.api.ErpCategories;
 import com.digithink.zsretail.erp.api.ErpConnector;
@@ -53,6 +56,7 @@ import com.digithink.zsretail.erp.api.dto.ErpSessionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpSyncFilter;
 import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketLineDTO;
+import com.digithink.zsretail.erp.api.dto.ErpTransferOrderDTO;
 import com.digithink.zsretail.erp.api.dto.PullOperationResult;
 
 import lombok.extern.log4j.Log4j2;
@@ -69,7 +73,8 @@ import lombok.extern.log4j.Log4j2;
  * 7: the invoice of a ticket prepared for one, shipAndInvoice ({@link #requestInvoice}), looked up first too. The
  * locations of the company ({@link #fetchLocations}) and the one customer of the point de vente ({@link
  * #fetchCustomers}), which the till needs as its default customer (PASSENGER_CUSTOMER). 3.6.0: a return and its lines
- * posted in one call as a sales return order ({@link #pushReturn}), looked up first too. Every
+ * posted in one call as a sales return order ({@link #pushReturn}), looked up first too. 3.6.0, Réception transfert:
+ * the transfers shipped to the store, read now ({@link #fetchTransfersInTransit}, {@link #fetchTransferInTransit}). Every
  * other fetch answers an empty list, every other push or update a failure, so the store's file keeps
  * erp.sync.enabled=false until the jobs are written.
  */
@@ -877,6 +882,94 @@ public class ParafendriConnector implements ErpConnector {
 		return e.getCause() instanceof HttpStatusCodeException
 				? ((HttpStatusCodeException) e.getCause()).getResponseBodyAsString(java.nio.charset.StandardCharsets.UTF_8)
 				: null;
+	}
+
+	// ─── 3.6.0, Réception transfert (ErpAbility.TRANSFER_RECEPTION) ────────────
+
+	private final ParafendriTransferMapper transferMapper = new ParafendriTransferMapper();
+
+	/**
+	 * Réception transfert: the transfers shipped to the store's point de vente (General Setup DEFAULT_LOCATION) and not
+	 * fully received, transferOrders?$filter=transferToCode eq 'L', their headers only (no $expand). A row of another
+	 * point de vente (Business Central not filtering) is left out with a WARN line. No DEFAULT_LOCATION: refused, nothing
+	 * read. A failed read throws {@link ParafendriReadException} naming the page.
+	 */
+	@Override
+	public List<ErpTransferOrderDTO> fetchTransfersInTransit() {
+		String location = transferLocation();
+		String address = client.transferOrdersUri(location).toString();
+		LAST_PULL.set(new PullOperationResult<>(null, address, null));
+		List<ErpTransferOrderDTO> transfers = new ArrayList<>();
+		for (ParafendriTransferOrderRow row : ofLocation(client.readTransferOrders(location), location)) {
+			transfers.add(transferMapper.transfer(row, false));
+		}
+		Map<String, Object> summary = new LinkedHashMap<>();
+		summary.put("location", location);
+		summary.put("transfers", transfers.size());
+		LAST_PULL.set(new PullOperationResult<>(transfers, address, summary));
+		return transfers;
+	}
+
+	/**
+	 * Réception transfert: one transfer of the store's point de vente by its number, with its lines
+	 * (transferOrders?$filter=number eq 'N' and transferToCode eq 'L'&$expand=transferOrderLines); every line Business
+	 * Central gives, also one with nothing in transit. None listed: null (never shipped here, or fully received: Business
+	 * Central deleted it). Two rows of that number: refused (never a guess). Lines in several pages: refused. No
+	 * DEFAULT_LOCATION or no number: refused, nothing read.
+	 */
+	@Override
+	public ErpTransferOrderDTO fetchTransferInTransit(String transferNo) {
+		String location = transferLocation();
+		String number = transferNo == null ? "" : transferNo.trim();
+		if (number.isEmpty()) {
+			throw new IllegalArgumentException("parafendri: no transfer read: its number is missing");
+		}
+		String address = client.transferOrderUri(location, number).toString();
+		LAST_PULL.set(new PullOperationResult<>(null, address, null));
+		List<ParafendriTransferOrderRow> rows = new ArrayList<>();
+		for (ParafendriTransferOrderRow row : ofLocation(client.readTransferOrder(location, number), location)) {
+			if (row.getNumber() != null && row.getNumber().trim().equalsIgnoreCase(number)) {
+				rows.add(row);
+			}
+		}
+		if (rows.size() > 1) {
+			throw new ParafendriReadException(ParafendriConfig.TRANSFER_ORDERS, null, "parafendri: reading the transfer "
+					+ number + " failed: Business Central listed it " + rows.size() + " times for " + location, null);
+		}
+		ErpTransferOrderDTO transfer = rows.isEmpty() ? null : transferMapper.transfer(rows.get(0), true);
+		Map<String, Object> summary = new LinkedHashMap<>();
+		summary.put("location", location);
+		summary.put("number", number);
+		summary.put("found", transfer != null);
+		summary.put("lines", transfer == null ? 0 : transfer.getLines().size());
+		LAST_PULL.set(new PullOperationResult<>(
+				transfer == null ? Collections.emptyList() : Collections.singletonList(transfer), address, summary));
+		return transfer;
+	}
+
+	/** The store's point de vente, trimmed; none: refused (ErpSyncWarningException), nothing read or sent. */
+	private String transferLocation() {
+		String location = storeLocation.defaultLocationCode();
+		location = location == null ? "" : location.trim();
+		if (location.isEmpty()) {
+			throw new ErpSyncWarningException("parafendri: no transfer read or received: DEFAULT_LOCATION is not configured");
+		}
+		return location;
+	}
+
+	/** The rows whose transferToCode is this location (trimmed, case ignored); another one left out with a WARN line. */
+	private static List<ParafendriTransferOrderRow> ofLocation(List<ParafendriTransferOrderRow> rows, String location) {
+		List<ParafendriTransferOrderRow> kept = new ArrayList<>();
+		for (ParafendriTransferOrderRow row : rows) {
+			String to = row.getTransferToCode() == null ? "" : row.getTransferToCode().trim();
+			if (to.equalsIgnoreCase(location)) {
+				kept.add(row);
+			} else {
+				log.warn("ERP connector parafendri: transfer {} left out: shipped to '{}', not to this store ({})",
+						row.getNumber(), to, location);
+			}
+		}
+		return kept;
 	}
 
 	/** 3.6.0: what Business Central says of a closing: its id, justification, receipts. */
