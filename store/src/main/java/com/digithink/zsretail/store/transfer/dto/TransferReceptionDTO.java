@@ -10,7 +10,8 @@ import lombok.Data;
 
 /**
  * 3.6.0, Réception transfert: a reception with its lines and its totals. {@code scannedLineId}: after a scan, the line
- * it counted (the page shows it); null otherwise.
+ * it counted (the page shows it); null otherwise. In the history (GET /transfer-receptions) the lines are left out:
+ * {@code lineCount} and the totals only.
  */
 @Data
 public class TransferReceptionDTO {
@@ -32,6 +33,7 @@ public class TransferReceptionDTO {
 	private String lastError;
 	private LocalDateTime createdAt;
 	private String createdBy;
+	private int lineCount;
 	private BigDecimal totalInTransit = BigDecimal.ZERO;
 	private BigDecimal totalCounted = BigDecimal.ZERO;
 	private Long scannedLineId;

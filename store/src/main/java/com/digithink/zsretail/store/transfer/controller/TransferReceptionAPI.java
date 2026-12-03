@@ -1,8 +1,10 @@
 package com.digithink.zsretail.store.transfer.controller;
 
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.function.Supplier;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -10,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.config.ApplicationModeService;
@@ -28,6 +31,7 @@ import lombok.extern.log4j.Log4j2;
  * reads need read:admin-transfer-receptions, the changes write:admin-transfer-receptions (else 403
  * TRANSFER_RECEPTION_FORBIDDEN). A refusal: {error, code, params} (TransferReceptionException).
  * <ul>
+ * <li>GET /?status=&from=&to=&page=&size=: the history, the receptions of this store newest first (no ERP call);</li>
  * <li>GET /transfers: the transfers in transit, read now from the ERP, each with the reception open on it here;</li>
  * <li>POST / {transferNo}: opens a reception (409 RECEPTION_ALREADY_OPEN {id});</li>
  * <li>GET /{id}: a reception with its lines;</li>
@@ -58,6 +62,18 @@ public class TransferReceptionAPI {
 		this.validation = validation;
 		this.currentUser = currentUser;
 		this.mode = mode;
+	}
+
+	/**
+	 * The history: status (one of the four, any case), from and to (yyyy-MM-dd, the day opened, both included), each
+	 * optional; page from 0, size 20 (at most 100). Each reception without its lines (lineCount and totals).
+	 */
+	@GetMapping
+	public ResponseEntity<?> history(@RequestParam(required = false) String status,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+		return read(() -> ResponseEntity.ok(service.history(status, from, to, page, size)));
 	}
 
 	@GetMapping("/transfers")

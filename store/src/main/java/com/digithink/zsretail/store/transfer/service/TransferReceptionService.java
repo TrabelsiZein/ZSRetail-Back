@@ -2,6 +2,7 @@ package com.digithink.zsretail.store.transfer.service;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -21,6 +22,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -47,8 +51,8 @@ import com.digithink.zsretail.store.transfer.repository.TransferReceptionLineRep
 import com.digithink.zsretail.store.transfer.repository.TransferReceptionRepository;
 
 /**
- * 3.6.0, Réception transfert, step B3 (docs/modules/transfer-reception.md): the transfers the ERP shipped to this store,
- * a reception opened on one, counted by scan, a line reset, a reception cancelled. The validation and the verification
+ * 3.6.0, Réception transfert, steps B3 and B5 (docs/modules/transfer-reception.md): the transfers the ERP shipped to
+ * this store, a reception opened on one, counted by scan, a line reset, a reception cancelled; the history. The validation and the verification
  * are TransferReceptionValidation (step B4).
  * <ul>
  * <li>Every ERP call goes through ErpSynchronizationManager (the communications log), with the quick timeouts (someone
@@ -192,6 +196,61 @@ public class TransferReceptionService {
 	/** A reception with its lines. 404 RECEPTION_NOT_FOUND. */
 	public TransferReceptionDTO get(Long id) {
 		return toDto(reception(id), null);
+	}
+
+	// --- the history ---------------------------------------------------------------------------------------------
+
+	/** The history's widest dates (no date filter): SQL Server cannot type a null date. */
+	static final LocalDate HISTORY_FIRST_DAY = LocalDate.of(2000, 1, 1);
+	static final LocalDate HISTORY_LAST_DAY = LocalDate.of(9998, 12, 31);
+	static final int HISTORY_MAX_SIZE = 100;
+
+	/**
+	 * Step B5: the receptions of this store, newest opened first, a page of them without their lines (their totals
+	 * only). Filters, each optional: a status (IN_PROGRESS, TO_VERIFY, VALIDATED, CANCELLED, any case), the day opened
+	 * from and to (both included). Read here only: no ERP call. 400 INVALID_FILTER for an unknown status or from after to.
+	 */
+	public Page<TransferReceptionDTO> history(String status, LocalDate from, LocalDate to, int page, int size) {
+		Collection<TransferReceptionStatus> statuses = EnumSet.allOf(TransferReceptionStatus.class);
+		String wanted = blankToNull(status);
+		if (wanted != null) {
+			try {
+				statuses = EnumSet.of(TransferReceptionStatus.valueOf(wanted.trim().toUpperCase(Locale.ROOT)));
+			} catch (IllegalArgumentException e) {
+				throw TransferReceptionException.scan(TransferReceptionException.INVALID_FILTER,
+						"Unknown status " + wanted + " (IN_PROGRESS, TO_VERIFY, VALIDATED, CANCELLED)", "status", wanted);
+			}
+		}
+		LocalDate first = from == null ? HISTORY_FIRST_DAY : from;
+		LocalDate last = to == null ? HISTORY_LAST_DAY : to;
+		if (first.isAfter(last)) {
+			throw TransferReceptionException.scan(TransferReceptionException.INVALID_FILTER,
+					"The first day " + first + " is after the last day " + last, "from", first.toString(), "to",
+					last.toString());
+		}
+		PageRequest request = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), HISTORY_MAX_SIZE),
+				Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+		Page<TransferReception> found = receptions.history(statuses, first.atStartOfDay(),
+				last.plusDays(1).atStartOfDay(), request);
+		Map<Long, Object[]> totals = new HashMap<>();
+		List<Long> ids = found.getContent().stream().map(TransferReception::getId).collect(Collectors.toList());
+		if (!ids.isEmpty()) {
+			for (Object[] row : lines.totals(ids)) {
+				totals.put((Long) row[0], row);
+			}
+		}
+		return found.map(reception -> summary(reception, totals.get(reception.getId())));
+	}
+
+	/** A reception of the history: its header, its line count and totals, no lines. */
+	private TransferReceptionDTO summary(TransferReception reception, Object[] totals) {
+		TransferReceptionDTO dto = header(reception, null);
+		if (totals != null) {
+			dto.setLineCount(((Number) totals[1]).intValue());
+			dto.setTotalInTransit(totals[2] == null ? BigDecimal.ZERO : (BigDecimal) totals[2]);
+			dto.setTotalCounted(totals[3] == null ? BigDecimal.ZERO : (BigDecimal) totals[3]);
+		}
+		return dto;
 	}
 
 	// --- scan, reset, cancel --------------------------------------------------------------------------------------
@@ -383,7 +442,8 @@ public class TransferReceptionService {
 		return a == null || b == null || a.trim().equalsIgnoreCase(b.trim());
 	}
 
-	TransferReceptionDTO toDto(TransferReception reception, Long scannedLineId) {
+	/** A reception's header fields (no lines, no totals). */
+	static TransferReceptionDTO header(TransferReception reception, Long scannedLineId) {
 		TransferReceptionDTO dto = new TransferReceptionDTO();
 		dto.setId(reception.getId());
 		dto.setTransferNo(reception.getTransferNo());
@@ -403,6 +463,11 @@ public class TransferReceptionService {
 		dto.setCreatedAt(reception.getCreatedAt());
 		dto.setCreatedBy(reception.getCreatedBy());
 		dto.setScannedLineId(scannedLineId);
+		return dto;
+	}
+
+	TransferReceptionDTO toDto(TransferReception reception, Long scannedLineId) {
+		TransferReceptionDTO dto = header(reception, scannedLineId);
 		List<TransferReceptionLine> rows = lines.findByReception_IdOrderByLineNoAscIdAsc(reception.getId());
 		Set<Long> itemIds = rows.stream().map(TransferReceptionLine::getItemId).filter(java.util.Objects::nonNull)
 				.collect(Collectors.toSet());
@@ -431,6 +496,7 @@ public class TransferReceptionService {
 			inTransit = inTransit.add(row.getQtyInTransit());
 			counted = counted.add(row.getQtyCounted() == null ? BigDecimal.ZERO : row.getQtyCounted());
 		}
+		dto.setLineCount(rows.size());
 		dto.setTotalInTransit(inTransit);
 		dto.setTotalCounted(counted);
 		return dto;

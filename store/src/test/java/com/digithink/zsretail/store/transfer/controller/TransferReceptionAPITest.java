@@ -45,7 +45,7 @@ class TransferReceptionAPITest {
 	}
 
 	private List<Supplier<ResponseEntity<?>>> reads() {
-		return Arrays.asList(() -> api.transfers(), () -> api.get(1L));
+		return Arrays.asList(() -> api.history(null, null, null, 0, 20), () -> api.transfers(), () -> api.get(1L));
 	}
 
 	private List<Supplier<ResponseEntity<?>>> writes() {

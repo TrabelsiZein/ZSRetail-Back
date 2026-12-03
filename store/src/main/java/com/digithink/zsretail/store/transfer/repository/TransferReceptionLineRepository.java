@@ -26,6 +26,14 @@ public interface TransferReceptionLineRepository extends _BaseRepository<Transfe
 	/** The lines of one local item in a reception, in the ERP's order (a scan fills the first one not full). */
 	List<TransferReceptionLine> findByReception_IdAndItemIdOrderByLineNoAscIdAsc(Long receptionId, Long itemId);
 
+	/**
+	 * Step B5, the history: per reception of the page, {reception id, lines, total in transit, total counted}, one
+	 * query for the page.
+	 */
+	@Query("select l.reception.id, count(l), sum(l.qtyInTransit), sum(l.qtyCounted) from TransferReceptionLine l"
+			+ " where l.reception.id in :receptionIds group by l.reception.id")
+	List<Object[]> totals(@Param("receptionIds") java.util.Collection<Long> receptionIds);
+
 	/** One scan: +1 on the line if it stays within its quantity in transit; 1 when counted, 0 when not. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query("update TransferReceptionLine l set l.qtyCounted = l.qtyCounted + 1, l.updatedAt = :at, l.updatedBy = :user"
