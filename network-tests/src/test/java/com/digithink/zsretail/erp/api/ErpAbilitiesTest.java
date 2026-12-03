@@ -52,9 +52,11 @@ class ErpAbilitiesTest {
 		assertEquals(Arrays.asList("zen"), ErpAbilities.connectorsWith(ErpAbility.STORE_ORDERS));
 		// ParaFendri, step 6: a store connector posting a ticket whole (its lines in the same call); head office catalogue:
 		// the points de stock too (its engine beans only on a head office whose catalogue comes from the ERP)
-		assertEquals(EnumSet.of(ErpAbility.WHOLE_TICKET_EXPORT, ErpAbility.HEAD_OFFICE_STOCK_POINTS),
-				ErpAbilities.of("parafendri"));
+		// 3.6.0: the stock of every location, read live (locationstock.enabled)
+		assertEquals(EnumSet.of(ErpAbility.WHOLE_TICKET_EXPORT, ErpAbility.HEAD_OFFICE_STOCK_POINTS,
+				ErpAbility.LOCATION_STOCK), ErpAbilities.of("parafendri"));
 		assertEquals(Arrays.asList("parafendri"), ErpAbilities.connectorsWith(ErpAbility.WHOLE_TICKET_EXPORT));
+		assertEquals(Arrays.asList("parafendri"), ErpAbilities.connectorsWith(ErpAbility.LOCATION_STOCK));
 		assertThrows(IllegalArgumentException.class, () -> ErpAbilities.of("sap"));
 		assertEquals(Arrays.asList("happyness", "zen"), ErpAbilities.connectorsWith(ErpAbility.SUPPLY_INVOICES));
 		assertEquals(Arrays.asList("happyness", "parafendri", "zen"),

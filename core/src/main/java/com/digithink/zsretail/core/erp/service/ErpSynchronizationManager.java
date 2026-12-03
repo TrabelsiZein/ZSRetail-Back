@@ -25,6 +25,7 @@ import com.digithink.zsretail.erp.api.dto.ErpItemFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSectionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSubFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpLocationDTO;
+import com.digithink.zsretail.erp.api.dto.ErpLocationStockDTO;
 import com.digithink.zsretail.erp.api.dto.ErpOperationResult;
 import com.digithink.zsretail.erp.api.dto.ErpPaymentHeaderDTO;
 import com.digithink.zsretail.erp.api.dto.ErpPaymentLineDTO;
@@ -89,6 +90,16 @@ public class ErpSynchronizationManager {
 	public List<ErpLocationDTO> pullLocations(ErpSyncFilter filter) {
 		return executePullOperation(ErpSyncOperation.IMPORT_LOCATIONS, filter,
 				() -> erpConnector.fetchLocations(filter));
+	}
+
+	/**
+	 * 3.6.0, stock in all locations: one item's stock in every location of the ERP, read now, never stored. Logged in the
+	 * communications log as READ_LOCATION_STOCK on a failure only (a success writes nothing: the till asks often). A
+	 * failed read throws the connector's exception; a connector without the ability throws ErpNotSupportedException.
+	 */
+	public List<ErpLocationStockDTO> readLocationStock(String itemNo) {
+		return executePullOperation(ErpSyncOperation.READ_LOCATION_STOCK, new ErpSyncFilter(),
+				() -> erpConnector.fetchLocationStock(itemNo), false, true);
 	}
 
 	public List<ErpCustomerDTO> pullCustomers(ErpSyncFilter filter) {
@@ -331,6 +342,15 @@ public class ErpSynchronizationManager {
 	/** quietWhenNothingRead: no row in the log when the connector answered none and read nothing (no pull result). */
 	private <T> List<T> executePullOperation(ErpSyncOperation operation, ErpSyncFilter filter,
 			OperationExecutor<List<T>> executor, boolean quietWhenNothingRead) {
+		return executePullOperation(operation, filter, executor, quietWhenNothingRead, false);
+	}
+
+	/**
+	 * 3.6.0: errorsOnly, a read made while someone waits and repeated often (the stock by location): no row on a success,
+	 * the failure's rows as any other read.
+	 */
+	private <T> List<T> executePullOperation(ErpSyncOperation operation, ErpSyncFilter filter,
+			OperationExecutor<List<T>> executor, boolean quietWhenNothingRead, boolean errorsOnly) {
 		LocalDateTime start = LocalDateTime.now();
 		// 3.6.0: the HTTP calls of this operation, one row each when the connector records them (ErpCallRecorder)
 		List<ErpHttpCall> outer = ErpCallTrace.start();
@@ -341,6 +361,9 @@ public class ErpSynchronizationManager {
 				result = executor.execute();
 			} finally {
 				calls = ErpCallTrace.stop(outer);
+			}
+			if (errorsOnly) {
+				return result;
 			}
 			if (!calls.isEmpty()) {
 				communicationService.logCalls(operation, calls, ErpCommunicationStatus.SUCCESS, null);

@@ -14,6 +14,7 @@ import com.digithink.zsretail.erp.api.dto.ErpItemFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSectionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSubFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpLocationDTO;
+import com.digithink.zsretail.erp.api.dto.ErpLocationStockDTO;
 import com.digithink.zsretail.erp.api.dto.ErpOperationResult;
 import com.digithink.zsretail.erp.api.dto.ErpPaymentHeaderDTO;
 import com.digithink.zsretail.erp.api.dto.ErpPaymentLineDTO;
@@ -251,5 +252,19 @@ public interface ErpConnector {
 	default ErpOperationResult pushSession(ErpSessionDTO sessionDTO) {
 		// Stub implementation - to be implemented with NAV later
 		return ErpOperationResult.failure("Session export not yet implemented");
+	}
+
+	// ─── 3.6.0, stock in all locations (ErpAbility.LOCATION_STOCK) ────────────
+
+	/** 3.6.0 (stock in all locations): the text of the default below. */
+	String LOCATION_STOCK_NOT_SUPPORTED = "The ERP connector in effect does not read the stock of every location";
+
+	/**
+	 * 3.6.0 (stock in all locations): the ERP's stock of this item number in every location of the ERP, one row per
+	 * location, read now (never stored). A failed read throws. Only a connector with ErpAbility.LOCATION_STOCK reads it;
+	 * every other one throws {@link ErpNotSupportedException}.
+	 */
+	default List<ErpLocationStockDTO> fetchLocationStock(String itemNo) {
+		throw new ErpNotSupportedException(LOCATION_STOCK_NOT_SUPPORTED + ".");
 	}
 }

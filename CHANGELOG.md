@@ -442,6 +442,15 @@ bons d'achat are a separate topic, not part of this module.
   recognition `NO_CARD`, or changed to it, is refused (400 `CONVENTION_NO_CARD_UNAVAILABLE`, field `recognition`),
   at a store and at the head office. A convention already `NO_CARD` keeps it (its other changes are saved) and may
   change to cards. The enum value and the code stay. Dev: one such convention, `BANQUE-BT` on `pos_store_b`.
+- **Stock in all locations** (branch `feature/location-stock`, back end): `GET /location-stock/{itemId}` answers one
+  item's stock in every location of the ERP, read live, never stored: the location's code, its name from the store's
+  location table (null when unknown), the ERP's quantity, the store's own location (`DEFAULT_LOCATION`) marked and
+  first, then the others by code. A logged user, no right of its own. Refusals `{error, code, params}`: 404
+  `LOCATION_STOCK_OFF` / `ITEM_NOT_FOUND`, 409 `LOCATION_STOCK_PACK` / `LOCATION_STOCK_NO_ITEM_NO`, 503
+  `LOCATION_STOCK_ERP_UNREACHABLE`, 502 `LOCATION_STOCK_ERP_REFUSED`. erp-api: `ErpAbility.LOCATION_STOCK`,
+  `ErpConnector.fetchLocationStock` (default: not supported), `ErpLocationStockDTO`, `ErpCallFailure`. ParaFendri reads
+  its page `stockLevels` (`$filter=itemNo eq 'X'`, GET only) with the short timeouts. The communications log gets
+  `READ_LOCATION_STOCK` rows on a failure only. Other connectors unchanged. `docs/modules/location-stock.md`.
 
 ### Enhancements
 - Conventions, closing pass: the Excel files checked against the screens (D2-SANTE, December 2026, fr and ar: the
@@ -523,6 +532,10 @@ bons d'achat are a separate topic, not part of this module.
   value than `true` / `false` stops the start, and so does `true` on a head office (as `warranty.enabled`). `true` in the
   EMTOP files (`configs/customers/erp-prod.properties`, `configs/dev/store-a.properties`, `store-a-erp.properties`,
   `store-test-nav.properties`); in `docs/config/reference-store.properties`; the configuration keys record "keys 125".
+- `locationstock.enabled` (store only, stock in all locations): `false` in the store type file; absent or blank is
+  `false`; another value than `true` / `false` stops the start, and so do `true` on a head office and `true` without a
+  connector that has `LOCATION_STOCK` (today `parafendri`). `GET /config` gains `locationStockEnabled`. No file of
+  `configs/` turns it on; in `docs/config/reference-store.properties`; the configuration keys record "keys 126".
 - **Reference outside files**: `docs/config/reference-store.properties` and `docs/config/reference-headoffice.properties`
   hold every configuration key of each type (database, server and logs, owners, head office link, each ERP connector,
   modules, communication), each with what it does, its values, its default and who needs it; mandatory keys active with

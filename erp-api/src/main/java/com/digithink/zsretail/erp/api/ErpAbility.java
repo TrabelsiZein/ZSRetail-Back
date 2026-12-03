@@ -32,5 +32,11 @@ public enum ErpAbility {
 	 * (ErpConnector.pushReturn, ReturnExportService), and a session with its payments (ErpConnector.pushClosing,
 	 * SessionExportService).
 	 */
-	WHOLE_TICKET_EXPORT
+	WHOLE_TICKET_EXPORT,
+
+	/**
+	 * 3.6.0 (stock in all locations): reading one item's stock in every location of the ERP, live, on demand
+	 * (ErpConnector.fetchLocationStock), so a store may set locationstock.enabled=true. Nothing is stored.
+	 */
+	LOCATION_STOCK
 }

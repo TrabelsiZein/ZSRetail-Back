@@ -229,6 +229,30 @@ class ErpCallTraceTest {
 		assertEquals(ERP + "/b", rows.get(0).getUrl());
 	}
 
+	@Test
+	@DisplayName("3.6.0, stock in all locations: a read that succeeds writes no row; a read that fails writes its call as"
+			+ " READ_LOCATION_STOCK, ERROR, and throws")
+	void locationStockErrorsOnly() {
+		server.expect(requestTo(ERP + "/stockLevels")).andRespond(withSuccess("{\"value\":[]}", MediaType.APPLICATION_JSON));
+		server.expect(requestTo(ERP + "/stockLevels")).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE)
+				.contentType(MediaType.APPLICATION_JSON).body("{\"error\":{\"message\":\"down\"}}"));
+		ErpConnector connector = mock(ErpConnector.class);
+		when(connector.fetchLocationStock(any())).thenAnswer(call -> {
+			template.getForObject(ERP + "/stockLevels", String.class);
+			return new ArrayList<>();
+		});
+		ErpSynchronizationManager manager = new ErpSynchronizationManager(connector, communications);
+		assertTrue(manager.readLocationStock("ITM001").isEmpty());
+		assertEquals(0, rows.size(), "a success writes nothing");
+		assertThrows(org.springframework.web.client.HttpServerErrorException.class,
+				() -> manager.readLocationStock("ITM001"));
+		server.verify();
+		assertEquals(1, rows.size());
+		assertEquals(ErpSyncOperation.READ_LOCATION_STOCK, rows.get(0).getOperation());
+		assertEquals(ErpCommunicationStatus.ERROR, rows.get(0).getStatus());
+		assertEquals(503, rows.get(0).getHttpStatus());
+	}
+
 	private static HttpEntity<String> json(String body) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setContentType(MediaType.APPLICATION_JSON);

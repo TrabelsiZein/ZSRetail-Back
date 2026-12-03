@@ -64,6 +64,9 @@ public class ApplicationModeService {
 	/** 3.6.0: a store with pos.customer-selection.enabled=true (NodeOwnership.isPosCustomerSelectionSet). */
 	private boolean posCustomerSelectionEnabled;
 
+	/** 3.6.0: a store with locationstock.enabled=true, the stock by location (NodeOwnership.isLocationStockSet). */
+	private boolean locationStockEnabled;
+
 	/** 3.1.1: a head office with headoffice.storeorders.post=ERP (NodeOwnership.isStoreOrdersByErpSet); false on a store. */
 	private boolean storeOrdersByErp;
 
@@ -99,6 +102,7 @@ public class ApplicationModeService {
 		warrantyEnabled = NodeOwnership.isWarrantySet(environment);
 		eventLogEnabled = NodeOwnership.isEventLogSet(environment);
 		posCustomerSelectionEnabled = NodeOwnership.isPosCustomerSelectionSet(environment);
+		locationStockEnabled = NodeOwnership.isLocationStockSet(environment); // the connector's ability too
 		storeOrdersEnabled = NodeOwnership.isStoreOrdersEnabledSet(environment); // after the ownership: it reads the supply
 		storeOrdersByErp = NodeOwnership.isStoreOrdersByErpSet(environment);
 		storeOrders = NodeOwnership.isStoreOrdersSet(environment);
@@ -131,6 +135,14 @@ public class ApplicationModeService {
 		// The descriptor of the connector in effect (an unknown name is refused at startup; core's tests see none)
 		ErpConnectorDescriptor connector = ErpConnectors.descriptor(ErpAbilities.connectorInEffect(environment));
 		return connector != null && connector.abilities().contains(ErpAbility.WHOLE_TICKET_EXPORT);
+	}
+
+	/**
+	 * 3.6.0, stock in all locations: true on a store with locationstock.enabled=true (its connector reads it): the
+	 * Stock buttons and GET /location-stock/{itemId} exist.
+	 */
+	public boolean isLocationStockEnabled() {
+		return locationStockEnabled;
 	}
 
 	/** RFID step 2: true on a store with rfid.enabled=true, the RFID beans exist (Installation.RFID). */

@@ -77,7 +77,8 @@ class ParafendriCatalogueSourceTest {
 	@DisplayName("The ability HEAD_OFFICE_STOCK_POINTS declared (beside WHOLE_TICKET_EXPORT); changes only, no images; the"
 			+ " page labels and addresses")
 	void declared() {
-		assertEquals(java.util.EnumSet.of(ErpAbility.WHOLE_TICKET_EXPORT, ErpAbility.HEAD_OFFICE_STOCK_POINTS),
+		assertEquals(java.util.EnumSet.of(ErpAbility.WHOLE_TICKET_EXPORT, ErpAbility.HEAD_OFFICE_STOCK_POINTS,
+				ErpAbility.LOCATION_STOCK),
 				new ParafendriConnectorDescriptor().abilities());
 		assertTrue(source.readsChangesOnly());
 		assertFalse(source.readsItemImages());

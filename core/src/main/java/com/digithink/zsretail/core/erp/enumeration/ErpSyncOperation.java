@@ -15,5 +15,7 @@ public enum ErpSyncOperation {
 	/** 3.1.1: one store order posted into the ERP as a sales order (the job POST_STORE_ORDERS, or "retry now"). */
 	EXPORT_SALES_ORDER,
 	/** 3.1.1 (ParaFendri, step 7): the invoice of a ticket asked from the ERP (the job EXPORT_TICKETS). */
-	REQUEST_INVOICE
+	REQUEST_INVOICE,
+	/** 3.6.0 (stock in all locations): one item's stock in every location read live; logged on a failure only. */
+	READ_LOCATION_STOCK
 }

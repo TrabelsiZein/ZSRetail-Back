@@ -120,6 +120,10 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.6.0, conventions step 5 (H1's prompt): configs/dev/headoffice.properties says convention.enabled=true (the dev
  * head office, as stores D and E): its line true; every other line unchanged.
+ * <p>
+ * 3.6.0, stock in all locations: the record gained locationstock.enabled (the store type file says false, no other
+ * file has the line): "keys 126" and one line per configuration, false on every store, (none) on a head office; every
+ * other line unchanged.
  */
 class ConfigurationKeysProofTest {
 
