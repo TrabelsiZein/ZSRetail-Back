@@ -31,6 +31,8 @@ public final class FakeBc {
 		POSTED,
 		/** Refused (an HTTP 400 and BC's French text): nothing received. */
 		REFUSED,
+		/** Not reached (a connection refused): NOT_REACHABLE, nothing received. */
+		NOT_REACHABLE,
 		/** Received, but the answer was lost (a read timeout): NO_ANSWER. */
 		NO_ANSWER_POSTED,
 		/** Not received, and no answer: NO_ANSWER. */
@@ -148,6 +150,9 @@ public final class FakeBc {
 			return ErpTransferReceiptResult
 					.of(ErpOperationResult.failure(REFUSAL_TEXT, null, "{\"error\":{\"code\":\"BadRequest\"}}")
 							.withFailure(ErpFailure.REFUSED));
+		case NOT_REACHABLE:
+			return ErpTransferReceiptResult.of(ErpOperationResult.failure("I/O error on POST: Connection refused")
+					.withFailure(ErpFailure.NOT_REACHABLE));
 		case NO_ANSWER_NOT_POSTED:
 			return noAnswer();
 		case NO_ANSWER_POSTED:

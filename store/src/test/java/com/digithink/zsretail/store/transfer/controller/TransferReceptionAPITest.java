@@ -26,18 +26,20 @@ import com.digithink.zsretail.core.service.ZZDataInitializer;
 import com.digithink.zsretail.store.transfer.TransferReceptionException;
 import com.digithink.zsretail.store.transfer.dto.TransferReceptionDTO;
 import com.digithink.zsretail.store.transfer.service.TransferReceptionService;
+import com.digithink.zsretail.store.transfer.service.TransferReceptionValidation;
 
 /** 3.6.0, Réception transfert: the API's switch, rights and refusals (the service mocked). */
 class TransferReceptionAPITest {
 
 	private final TransferReceptionService service = mock(TransferReceptionService.class);
+	private final TransferReceptionValidation validation = mock(TransferReceptionValidation.class);
 	private final CurrentUserProvider user = mock(CurrentUserProvider.class);
 	private final ApplicationModeService mode = mock(ApplicationModeService.class);
 	private TransferReceptionAPI api;
 
 	@BeforeEach
 	void api() {
-		api = new TransferReceptionAPI(service, user, mode);
+		api = new TransferReceptionAPI(service, validation, user, mode);
 		when(mode.isTransferReceptionEnabled()).thenReturn(true);
 		when(user.getCurrentUserName()).thenReturn("ali");
 	}
@@ -52,7 +54,7 @@ class TransferReceptionAPITest {
 		TransferReceptionAPI.ScanRequest scan = new TransferReceptionAPI.ScanRequest();
 		scan.setCode("111");
 		return Arrays.asList(() -> api.open(open), () -> api.scan(1L, scan), () -> api.reset(1L, 2L),
-				() -> api.cancel(1L));
+				() -> api.cancel(1L), () -> api.validate(1L), () -> api.verify(1L));
 	}
 
 	@Test
@@ -64,7 +66,7 @@ class TransferReceptionAPITest {
 			assertEquals(HttpStatus.NOT_FOUND, answer.getStatusCode());
 			assertEquals(TransferReceptionAPI.OFF, ((Map<?, ?>) answer.getBody()).get("error"));
 		}
-		verifyNoInteractions(service);
+		verifyNoInteractions(service, validation);
 	}
 
 	@Test
@@ -76,6 +78,7 @@ class TransferReceptionAPITest {
 			assertEquals(TransferReceptionException.FORBIDDEN, ((Map<?, ?>) answer.getBody()).get("code"));
 		}
 		verify(service, never()).scan(anyLong(), any(), any());
+		verifyNoInteractions(validation);
 		for (Supplier<ResponseEntity<?>> call : reads()) {
 			assertEquals(HttpStatus.OK, call.get().getStatusCode());
 		}

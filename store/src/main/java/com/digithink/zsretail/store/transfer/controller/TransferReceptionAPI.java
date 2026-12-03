@@ -17,6 +17,7 @@ import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.ZZDataInitializer;
 import com.digithink.zsretail.store.transfer.TransferReceptionException;
 import com.digithink.zsretail.store.transfer.service.TransferReceptionService;
+import com.digithink.zsretail.store.transfer.service.TransferReceptionValidation;
 
 import lombok.Data;
 import lombok.extern.log4j.Log4j2;
@@ -32,7 +33,10 @@ import lombok.extern.log4j.Log4j2;
  * <li>GET /{id}: a reception with its lines;</li>
  * <li>POST /{id}/scan {code}: +1 on the item's line (no quantity is read: one scan, one piece);</li>
  * <li>POST /{id}/lines/{lineId}/reset: a line back to 0;</li>
- * <li>POST /{id}/cancel: the reception cancelled (nothing sent to the ERP).</li>
+ * <li>POST /{id}/cancel: the reception cancelled (nothing sent to the ERP);</li>
+ * <li>POST /{id}/validate (no body: the posting date is the store's date of today): the counts received in the ERP
+ * (TransferReceptionValidation);</li>
+ * <li>POST /{id}/verify: a reception TO_VERIFY compared with the ERP.</li>
  * </ul>
  */
 @RestController
@@ -44,12 +48,14 @@ public class TransferReceptionAPI {
 	static final String OFF = "Réception transfert is off on this store (transferreception.enabled=true turns it on).";
 
 	private final TransferReceptionService service;
+	private final TransferReceptionValidation validation;
 	private final CurrentUserProvider currentUser;
 	private final ApplicationModeService mode;
 
-	public TransferReceptionAPI(TransferReceptionService service, CurrentUserProvider currentUser,
-			ApplicationModeService mode) {
+	public TransferReceptionAPI(TransferReceptionService service, TransferReceptionValidation validation,
+			CurrentUserProvider currentUser, ApplicationModeService mode) {
 		this.service = service;
+		this.validation = validation;
 		this.currentUser = currentUser;
 		this.mode = mode;
 	}
@@ -84,6 +90,17 @@ public class TransferReceptionAPI {
 	@PostMapping("/{id}/cancel")
 	public ResponseEntity<?> cancel(@PathVariable("id") Long id) {
 		return write(() -> ResponseEntity.ok(service.cancel(id, userName())));
+	}
+
+	/** No body: nothing of the client is read (the posting date is the store's date of today, set here). */
+	@PostMapping("/{id}/validate")
+	public ResponseEntity<?> validate(@PathVariable("id") Long id) {
+		return write(() -> ResponseEntity.ok(validation.validate(id, userName())));
+	}
+
+	@PostMapping("/{id}/verify")
+	public ResponseEntity<?> verify(@PathVariable("id") Long id) {
+		return write(() -> ResponseEntity.ok(validation.verify(id, userName())));
 	}
 
 	// --- the module, the rights, the refusals ------------------------------------------------------------------------

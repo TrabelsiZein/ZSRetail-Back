@@ -164,6 +164,36 @@ public class ErpSynchronizationManager {
 		return found == null || found.isEmpty() ? null : found.get(0);
 	}
 
+	/**
+	 * 3.6.0, Réception transfert: the quantity the next reception receives on one line of a transfer (RECEIVE_TRANSFER in
+	 * the log). The result carries the ERP's refusal and its failure kind.
+	 */
+	public ErpOperationResult setTransferLineQuantityToReceive(String transferId, String lineId,
+			java.math.BigDecimal quantity) {
+		Map<String, Object> payload = new LinkedHashMap<>();
+		payload.put("transferId", transferId);
+		payload.put("lineId", lineId);
+		payload.put("qtyToReceive", quantity);
+		return executePushOperation(ErpSyncOperation.RECEIVE_TRANSFER, payload,
+				() -> erpConnector.setTransferLineQuantityToReceive(transferId, lineId, quantity));
+	}
+
+	/**
+	 * 3.6.0, Réception transfert: the transfer received in the ERP on that date (RECEIVE_TRANSFER in the log). Not safe
+	 * to repeat: after a failure NO_ANSWER, or a throw, the ERP may have received it.
+	 */
+	public com.digithink.zsretail.erp.api.dto.ErpTransferReceiptResult receiveTransfer(String transferNo,
+			java.time.LocalDate postingDate) {
+		Map<String, Object> payload = new LinkedHashMap<>();
+		payload.put("transferNo", transferNo);
+		payload.put("postingDate", postingDate == null ? null : postingDate.toString());
+		ErpOperationResult result = executePushOperation(ErpSyncOperation.RECEIVE_TRANSFER, payload,
+				() -> erpConnector.receiveTransfer(transferNo, postingDate));
+		return result instanceof com.digithink.zsretail.erp.api.dto.ErpTransferReceiptResult
+				? (com.digithink.zsretail.erp.api.dto.ErpTransferReceiptResult) result
+				: com.digithink.zsretail.erp.api.dto.ErpTransferReceiptResult.of(result);
+	}
+
 	public List<ErpDeletionLogEntryDTO> pullDeletionLog(ErpSyncFilter filter) {
 		return executePullOperation(ErpSyncOperation.SYNC_ERP_DELETIONS, filter,
 				() -> erpConnector.fetchDeletionLog(filter));

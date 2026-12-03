@@ -42,4 +42,21 @@ public interface TransferReceptionLineRepository extends _BaseRepository<Transfe
 	int resetCount(@Param("receptionId") Long receptionId, @Param("lineId") Long lineId,
 			@Param("open") TransferReceptionStatus open, @Param("zero") BigDecimal zero, @Param("user") String user,
 			@Param("at") LocalDateTime at);
+
+	/** Step B4, the validation: a line's quantity in transit as the ERP gives it now (its count kept). */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("update TransferReceptionLine l set l.qtyInTransit = :qty, l.updatedAt = :at, l.updatedBy = :user"
+			+ " where l.id = :lineId")
+	int setInTransit(@Param("lineId") Long lineId, @Param("qty") BigDecimal qty, @Param("user") String user,
+			@Param("at") LocalDateTime at);
+
+	/** Step B4, the validation: the ERP's quantityReceived of a line before the receipt is sent (the verification's). */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("update TransferReceptionLine l set l.bcQtyReceivedBefore = :qty where l.id = :lineId")
+	int setReceivedBefore(@Param("lineId") Long lineId, @Param("qty") BigDecimal qty);
+
+	/** Step B4: no receipt sent any more (back to IN_PROGRESS): the snapshots forgotten. */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("update TransferReceptionLine l set l.bcQtyReceivedBefore = null where l.reception.id = :receptionId")
+	int clearReceivedBefore(@Param("receptionId") Long receptionId);
 }

@@ -47,7 +47,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 /**
- * 3.6.0, Réception transfert, steps B3 and B4: the real TransferReceptionService (and validation) over the real
+ * 3.6.0, Réception transfert, steps B3 and B4: the real TransferReceptionService and TransferReceptionValidation over the real
  * repositories (their JPQL as it is), Hibernate over an in-memory H2 database (no Spring context; core's entities and
  * the transfer tables), the real ErpSynchronizationManager and communications log (its rows kept in {@link #log}) over a
  * fake Business Central ({@link FakeBc}: no network). One session per bed; {@link #tx} is one transaction, as the
@@ -69,6 +69,7 @@ public final class TransferTestBed implements AutoCloseable {
 	public final List<ErpCommunication> log;
 	public final ErpConnector connector = mock(ErpConnector.class);
 	public final TransferReceptionService service;
+	public final TransferReceptionValidation validation;
 	public String location = LOCATION;
 
 	private static synchronized SessionFactory sessions() {
@@ -153,6 +154,7 @@ public final class TransferTestBed implements AutoCloseable {
 		service = new TransferReceptionService(receptions, lines, items, barcodes, manager, store, operations);
 		service.clock = Clock.fixed(TODAY.atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant(),
 				ZoneId.systemDefault());
+		validation = new TransferReceptionValidation(service);
 		if (clean) {
 			tx(() -> {
 				for (String entity : new String[] { "TransferReceptionLine", "TransferReception", "ItemBarcode",

@@ -37,6 +37,8 @@ public class TransferReceptionException extends RuntimeException implements Code
 	public static final String LINE_NOT_FOUND = "LINE_NOT_FOUND";
 	public static final String TRANSFER_NOT_FOUND = "TRANSFER_NOT_FOUND";
 	public static final String TRANSFER_NUMBER_REQUIRED = "TRANSFER_NUMBER_REQUIRED";
+	public static final String NOT_TO_VERIFY = "NOT_TO_VERIFY";
+	public static final String VALIDATION_RUNNING = "VALIDATION_RUNNING";
 	public static final String ERP_REFUSED = "ERP_REFUSED";
 	public static final String ERP_UNREACHABLE = "ERP_UNREACHABLE";
 	public static final String FORBIDDEN = "TRANSFER_RECEPTION_FORBIDDEN";
