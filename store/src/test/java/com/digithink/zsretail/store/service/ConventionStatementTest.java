@@ -39,9 +39,11 @@ import com.digithink.zsretail.core.convention.dto.ConventionStatementTicketDTO;
 import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.core.convention.model.ConventionCard;
 import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
+import com.digithink.zsretail.core.convention.service.ConventionStatementExcel;
 import com.digithink.zsretail.core.convention.service.ConventionStatementPeriod;
 import com.digithink.zsretail.core.convention.service.ConventionStatementQuery;
 import com.digithink.zsretail.core.model.CashierSession;
+import com.digithink.zsretail.core.utils.ExportLabels;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.ReturnLine;
@@ -383,6 +385,76 @@ class ConventionStatementTest {
 		assertThrows(ConventionException.class, () -> tx(() -> statement.tickets(health, amal, 7L, november(), 0, 50)));
 		assertEquals(rows(tx(() -> statement.statement(health, november(), null, 0, 20))), rows(tx(
 				() -> statement.statement(health, november(), ConventionStatementQuery.of("CARD", null, null, 0, 20)))));
+	}
+
+	@Test
+	@DisplayName("B4, the store's file: sheet 1's total = the page's to the millime; the tickets of its cards by card"
+			+ " then date, the late return attached, \"rendu\", the tickets total = sheet 1's; the search; no store column;"
+			+ " the head office's forms refused")
+	void excelFile() throws Exception {
+		novemberData();
+		Map<String, Object> page = totals(tx(() -> statement.statement(health, november(), null, 0, 20)));
+		org.apache.poi.xssf.usermodel.XSSFWorkbook file = file(null);
+		org.apache.poi.ss.usermodel.Sheet rows = file.getSheetAt(0);
+		org.apache.poi.ss.usermodel.Row total = startingWith(rows, "Total");
+		assertEquals(3L, (long) total.getCell(2).getNumericCellValue());
+		money(page.get("publicAmount").toString(), BigDecimal.valueOf(total.getCell(3).getNumericCellValue()).setScale(3, java.math.RoundingMode.HALF_UP));
+		money(page.get("discountAmount").toString(), BigDecimal.valueOf(total.getCell(4).getNumericCellValue()).setScale(3, java.math.RoundingMode.HALF_UP));
+		money(page.get("paidAmount").toString(), BigDecimal.valueOf(total.getCell(5).getNumericCellValue()).setScale(3, java.math.RoundingMode.HALF_UP));
+		assertEquals(null, total.getCell(6), "no head office column at a store");
+		org.apache.poi.ss.usermodel.Sheet tickets = file.getSheet("Tickets");
+		org.apache.poi.ss.usermodel.Row header = startingWith(tickets, "Carte");
+		assertEquals("Date", header.getCell(2).getStringCellValue(), "no store column at a store");
+		List<String> order = new ArrayList<>();
+		for (int r = header.getRowNum() + 1; tickets.getRow(r) != null; r++) {
+			order.add(tickets.getRow(r).getCell(0).getStringCellValue());
+		}
+		assertEquals(Arrays.asList("SANTE-00001", "SANTE-00001", "SANTE-00002", "SANTE-00002"), order);
+		org.apache.poi.ss.usermodel.Row late = tickets.getRow(header.getRowNum() + 4);
+		assertEquals(november4ReturnNumber, late.getCell(9).getStringCellValue());
+		assertEquals("Oui", late.getCell(12).getStringCellValue());
+		org.apache.poi.ss.usermodel.Row ticketsTotal = startingWith(tickets, "Total");
+		assertEquals(3L, (long) ticketsTotal.getCell(5).getNumericCellValue());
+		money(page.get("publicAmount").toString(), BigDecimal.valueOf(ticketsTotal.getCell(13).getNumericCellValue()).setScale(3, java.math.RoundingMode.HALF_UP));
+		money(page.get("paidAmount").toString(), BigDecimal.valueOf(ticketsTotal.getCell(15).getNumericCellValue()).setScale(3, java.math.RoundingMode.HALF_UP));
+		file.close();
+		org.apache.poi.xssf.usermodel.XSSFWorkbook search = file("amal");
+		assertEquals("SANTE-00001", search.getSheetAt(0).getRow(startingWith(search.getSheetAt(0), "Carte").getRowNum() + 1)
+				.getCell(0).getStringCellValue());
+		assertEquals(null, startingWith(search.getSheet("Tickets"), "SANTE-00002"));
+		search.close();
+		ConventionException refused = assertThrows(ConventionException.class, () -> tx(() -> {
+			statement.export(health, november(), ConventionStatementQuery.of("store", null, null, 0, 1), 20000,
+					new ConventionStatementExcel(health, november(), ConventionStatementQuery.of("store", null, null, 0, 1),
+							ExportLabels.Lang.FR, LocalDateTime.now()));
+			return null;
+		}));
+		assertEquals(ConventionStatementQuery.HEAD_OFFICE_ONLY, refused.getCode());
+	}
+
+	private org.apache.poi.xssf.usermodel.XSSFWorkbook file(String search) throws Exception {
+		ConventionStatementQuery query = ConventionStatementQuery.of(null, null, search, 0, 1);
+		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+		try (ConventionStatementExcel excel = new ConventionStatementExcel(health, november(), query, ExportLabels.Lang.FR,
+				LocalDateTime.of(2026, 12, 3, 9, 0))) {
+			tx(() -> {
+				statement.export(health, november(), query, ConventionStatementExcel.LIMIT, excel);
+				return null;
+			});
+			excel.write(out);
+		}
+		return new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(out.toByteArray()));
+	}
+
+	private static org.apache.poi.ss.usermodel.Row startingWith(org.apache.poi.ss.usermodel.Sheet sheet, String text) {
+		for (org.apache.poi.ss.usermodel.Row row : sheet) {
+			org.apache.poi.ss.usermodel.Cell first = row.getCell(0);
+			if (first != null && first.getCellType() == org.apache.poi.ss.usermodel.CellType.STRING
+					&& text.equals(first.getStringCellValue())) {
+				return row;
+			}
+		}
+		return null;
 	}
 
 	@Test

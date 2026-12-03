@@ -22,6 +22,9 @@ import lombok.NoArgsConstructor;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class ConventionStatementTicketDTO {
 
+	/** Part B4, the Excel file's tickets only: the card (whole) and its holder. */
+	private String cardNumber;
+	private String holderName;
 	private Long storeId;
 	private String storeCode;
 	private String storeName;

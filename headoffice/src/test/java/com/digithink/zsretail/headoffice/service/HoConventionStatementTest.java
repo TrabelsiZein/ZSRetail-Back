@@ -7,10 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +23,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
@@ -40,9 +49,11 @@ import com.digithink.zsretail.core.convention.enumeration.ConventionCardStatus;
 import com.digithink.zsretail.core.convention.enumeration.ConventionStatus;
 import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.core.convention.model.ConventionCard;
+import com.digithink.zsretail.core.convention.service.ConventionStatementExcel;
 import com.digithink.zsretail.core.convention.service.ConventionStatementPeriod;
 import com.digithink.zsretail.core.convention.service.ConventionStatementQuery;
 import com.digithink.zsretail.core.convention.service.ConventionStatementSource;
+import com.digithink.zsretail.core.utils.ExportLabels;
 import com.digithink.zsretail.headoffice.dto.ConventionOverrunDTO;
 import com.digithink.zsretail.headoffice.model.HoReturn;
 import com.digithink.zsretail.headoffice.model.HoTicket;
@@ -578,7 +589,9 @@ class HoConventionStatementTest {
 				HoConventionStatement.ROWS_BY_STORE + HoConventionStatement.fromStores(false),
 				HoConventionStatement.storeViewCards(true), HoConventionStatement.ticketsTotals(true),
 				HoConventionStatement.ticketsPage(true), HoConventionStatement.pageReturns(true),
-				HoConventionStatement.documents(true) };
+				HoConventionStatement.documents(true), HoConventionStatement.rowsPage(false, true),
+				HoConventionStatement.rowsPage(true, true), HoConventionStatement.exportCount(true, true),
+				HoConventionStatement.exportTickets(false, true), HoConventionStatement.exportTickets(true, true) };
 		for (String sql : queries) {
 			List<String> names = new ArrayList<>();
 			for (String column : outerColumns(sql)) {
@@ -589,6 +602,202 @@ class HoConventionStatementTest {
 			}
 			assertEquals(names.size(), new HashSet<>(names).size(), "a name twice: " + names + " in " + sql);
 		}
+	}
+
+	// ─── Part B4: the Excel files ────────────────────────────────────
+
+	/** The Relevé's file of December (or a period) for the filters, read back. */
+	private XSSFWorkbook export(ConventionStatementPeriod period, String view, Long store, String search, int limit)
+			throws IOException {
+		ConventionStatementQuery query = ConventionStatementQuery.of(view, store, search, 0, 1);
+		try (ConventionStatementExcel excel = new ConventionStatementExcel(sante, period, query, ExportLabels.Lang.FR,
+				LocalDateTime.of(2026, 12, 3, 9, 30), limit)) {
+			tx(() -> {
+				statement.export(sante, period, query, limit, excel);
+				return null;
+			});
+			ByteArrayOutputStream out = new ByteArrayOutputStream();
+			excel.write(out);
+			return new XSSFWorkbook(new ByteArrayInputStream(out.toByteArray()));
+		}
+	}
+
+	private XSSFWorkbook export(String view, Long store, String search) throws IOException {
+		return export(december(), view, store, search, ConventionStatementExcel.LIMIT);
+	}
+
+	/** The first row whose first cell is this text (null: none). */
+	private static Row starting(Sheet sheet, String text) {
+		for (Row row : sheet) {
+			Cell first = row.getCell(0);
+			if (first != null && first.getCellType() == CellType.STRING && text.equals(first.getStringCellValue())) {
+				return row;
+			}
+		}
+		return null;
+	}
+
+	/** The rows under the header row (the one starting with {@code header}) up to the first empty row. */
+	private static List<Row> body(Sheet sheet, String header) {
+		List<Row> rows = new ArrayList<>();
+		int first = starting(sheet, header).getRowNum() + 1;
+		for (int r = first; sheet.getRow(r) != null; r++) {
+			rows.add(sheet.getRow(r));
+		}
+		return rows;
+	}
+
+	private static void cellMoney(Object expected, Cell cell) {
+		BigDecimal value = BigDecimal.valueOf(cell.getNumericCellValue()).setScale(3, java.math.RoundingMode.HALF_UP);
+		assertEquals(0, new BigDecimal(expected.toString()).compareTo(value), "expected " + expected + ", got " + value);
+	}
+
+	/** Sheet 1's total row against the page's totals, to the millime. */
+	private static void sameAsThePage(Sheet sheet, Map<String, Object> totals) {
+		Row total = starting(sheet, "Total");
+		assertEquals(((Number) totals.get("tickets")).longValue(), (long) total.getCell(2).getNumericCellValue());
+		cellMoney(totals.get("publicAmount"), total.getCell(3));
+		cellMoney(totals.get("discountAmount"), total.getCell(4));
+		cellMoney(totals.get("paidAmount"), total.getCell(5));
+	}
+
+	@Test
+	@DisplayName("B4, by card: sheet 1's total = the page's to the millime; a row per card (the card as text, the older"
+			+ " copy counted); the tickets sheet: each ticket, its store, returns, \"rendu\", net, and its total = sheet 1's")
+	void exportByCard() throws IOException {
+		decemberData();
+		Map<String, Object> page = totals(byCard(null, null, 0, 20));
+		try (XSSFWorkbook file = export("card", null, null)) {
+			Sheet rows = file.getSheetAt(0);
+			sameAsThePage(rows, page);
+			assertEquals(Arrays.asList("SANTE-001", "SANTE-002", "SANTE-003"),
+					body(rows, "Carte").stream().map(r -> r.getCell(0).getStringCellValue()).collect(Collectors.toList()));
+			Row karimRow = starting(rows, "SANTE-003");
+			assertEquals("Karim Trabelsi", karimRow.getCell(1).getStringCellValue());
+			assertEquals(1.0, karimRow.getCell(6).getNumericCellValue(), 0.0); // the older copy
+			assertEquals("Tous les magasins", starting(rows, "Magasin").getCell(1).getStringCellValue());
+			assertEquals(LocalDate.of(2026, 12, 1), starting(rows, "Du").getCell(1).getLocalDateTimeCellValue()
+					.toLocalDate());
+			Sheet tickets = file.getSheet("Tickets");
+			List<Row> lines = body(tickets, "Carte");
+			assertEquals(5, lines.size());
+			Row second = lines.get(1); // SANTE-001's second ticket, partly returned at D
+			assertEquals("STORE-D — Magasin D", second.getCell(2).getStringCellValue());
+			assertEquals(dec(5, 10), second.getCell(3).getLocalDateTimeCellValue());
+			assertEquals(t2, second.getCell(4).getStringCellValue());
+			assertEquals("Caissier D", second.getCell(5).getStringCellValue());
+			assertTrue(second.getCell(10).getStringCellValue().startsWith("STORE-D-R"));
+			cellMoney("10.100", second.getCell(11));
+			cellMoney("40.400", second.getCell(14));
+			Row t4Row = lines.get(3);
+			assertEquals("Non", t4Row.getCell(6).getStringCellValue());
+			assertEquals("Oui", t4Row.getCell(13).getStringCellValue()); // rendu (returned on 2 January)
+			assertEquals("Oui", lines.get(4).getCell(17).getStringCellValue()); // the older copy: no amounts
+			Row total = starting(tickets, "Total");
+			assertEquals(((Number) page.get("tickets")).longValue(), (long) total.getCell(6).getNumericCellValue());
+			cellMoney(page.get("publicAmount"), total.getCell(14));
+			cellMoney(page.get("discountAmount"), total.getCell(15));
+			cellMoney(page.get("paidAmount"), total.getCell(16));
+		}
+	}
+
+	@Test
+	@DisplayName("B4, by store and one store: each file's total = its page's; by card total = by store total; the store"
+			+ " filter in the header block and only its tickets")
+	void exportByStoreAndOneStore() throws IOException {
+		decemberData();
+		try (XSSFWorkbook stores = export("store", null, null); XSSFWorkbook cards = export("card", null, null);
+				XSSFWorkbook oneStore = export("card", d.getId(), null)) {
+			sameAsThePage(stores.getSheetAt(0), totals(byStore(null, null)));
+			sameAsThePage(cards.getSheetAt(0), totals(byStore(null, null)));
+			assertEquals(Arrays.asList("STORE-D", "STORE-E"), body(stores.getSheetAt(0), "Code magasin").stream()
+					.map(r -> r.getCell(0).getStringCellValue()).collect(Collectors.toList()));
+			assertEquals("Par magasin", starting(stores.getSheetAt(0), "Vue").getCell(1).getStringCellValue());
+			sameAsThePage(oneStore.getSheetAt(0), totals(byCard(d.getId(), null, 0, 20)));
+			assertEquals("STORE-D — Magasin D", starting(oneStore.getSheetAt(0), "Magasin").getCell(1)
+					.getStringCellValue());
+			for (Row line : body(oneStore.getSheet("Tickets"), "Carte")) {
+				if (line.getCell(2) != null) {
+					assertEquals("STORE-D — Magasin D", line.getCell(2).getStringCellValue());
+				}
+			}
+			// The tickets sheet in the view by store: by store code, then date
+			List<Row> lines = body(stores.getSheet("Tickets"), "Carte");
+			assertEquals("STORE-E — Magasin E", lines.get(3).getCell(2).getStringCellValue());
+		}
+	}
+
+	@Test
+	@DisplayName("B4: the cap (a line at the top of each sheet, sheet 1's total still the page's, no tickets total);"
+			+ " the search; an empty period; a card number with leading zeros kept whole")
+	void exportCapSearchEmpty() throws IOException {
+		decemberData();
+		card(sante, "00042", null);
+		sold(d, "00042", dec(10, 10), true, 5.0, 4.5, 4.5);
+		Map<String, Object> page = totals(byCard(null, null, 0, 20));
+		try (XSSFWorkbook cut = export(december(), "card", null, null, 2)) {
+			Sheet rows = cut.getSheetAt(0);
+			assertEquals("Fichier limité à 2 lignes : les 2 premières sur 4. Resserrez les filtres pour avoir le reste.",
+					rows.getRow(1).getCell(0).getStringCellValue());
+			assertEquals(2, body(rows, "Carte").size());
+			sameAsThePage(rows, page);
+			Sheet tickets = cut.getSheet("Tickets");
+			assertTrue(tickets.getRow(1).getCell(0).getStringCellValue().contains("sur 6"));
+			assertEquals(2, body(tickets, "Carte").size());
+			assertNull(starting(tickets, "Total"), "no tickets total when cut");
+			Cell zeros = starting(rows, "00042").getCell(0);
+			assertEquals(CellType.STRING, zeros.getCellType());
+		}
+		try (XSSFWorkbook search = export("card", null, "karim")) {
+			assertEquals(1, body(search.getSheetAt(0), "Carte").size());
+			sameAsThePage(search.getSheetAt(0), totals(byCard(null, "karim", 0, 20)));
+			assertEquals("SANTE-003", body(search.getSheet("Tickets"), "Carte").get(0).getCell(0).getStringCellValue());
+			assertEquals("karim", starting(search.getSheetAt(0), "Recherche").getCell(1).getStringCellValue());
+		}
+		try (XSSFWorkbook empty = export(period("2026-10-01", "2026-10-31"), "card", null, null, 20000)) {
+			Row total = starting(empty.getSheetAt(0), "Total");
+			assertEquals(0.0, total.getCell(3).getNumericCellValue(), 0.0);
+			assertNull(starting(empty.getSheetAt(0), "SANTE-001"));
+			assertEquals(0.0, starting(empty.getSheet("Tickets"), "Total").getCell(7).getNumericCellValue(), 0.0);
+		}
+	}
+
+	@Test
+	@DisplayName("B4, the overruns' file: R1's rows for the filters (limit, counted, overrun; each store's share in one"
+			+ " column), the count as the page's; a month that is not yyyy-MM refused before the file")
+	void overrunsFile() throws IOException {
+		decemberData();
+		HoConventionOverrunService overruns = new HoConventionOverrunService(session, storeRepository, () -> TODAY);
+		Map<String, Object> page = tx(() -> overruns.list(null, null, null, null, 0, 20));
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		try (ConventionOverrunExcel excel = new ConventionOverrunExcel(ExportLabels.Lang.EN)) {
+			tx(() -> {
+				overruns.export(null, sante.getId(), null, null, excel);
+				return null;
+			});
+			excel.write(out);
+		}
+		try (XSSFWorkbook file = new XSSFWorkbook(new ByteArrayInputStream(out.toByteArray()))) {
+			Sheet sheet = file.getSheetAt(0);
+			assertEquals("Overruns", sheet.getSheetName());
+			assertEquals("SANTE — Convention SANTE", starting(sheet, "Convention").getCell(1).getStringCellValue());
+			List<Row> lines = body(sheet, "Convention code");
+			assertEquals(((Number) page.get("totalElements")).longValue(), lines.size());
+			Row row = lines.get(0);
+			assertEquals("SANTE-001", row.getCell(2).getStringCellValue());
+			assertEquals("Amount per month", row.getCell(4).getStringCellValue());
+			cellMoney("100.000", row.getCell(6));
+			cellMoney("103.360", row.getCell(7));
+			cellMoney("3.360", row.getCell(8));
+			assertEquals("STORE-D 2 / 76.360 ; STORE-E 1 / 27.000", row.getCell(9).getStringCellValue());
+			Row total = starting(sheet, "Total");
+			assertEquals(((Number) page.get("totalElements")).longValue(), (long) total.getCell(1).getNumericCellValue());
+		}
+		ConventionOverrunExcel unused = new ConventionOverrunExcel(ExportLabels.Lang.FR);
+		ConventionException refused = assertThrows(ConventionException.class,
+				() -> overruns.export("2026-13", null, null, null, unused));
+		assertEquals(HoConventionOverrunService.MONTH_INVALID, refused.getCode());
+		unused.close();
 	}
 
 	/** The select list of the outer query (or of a union's first branch), split on its own commas. */

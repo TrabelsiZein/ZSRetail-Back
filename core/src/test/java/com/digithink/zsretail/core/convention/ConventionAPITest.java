@@ -2,6 +2,7 @@ package com.digithink.zsretail.core.convention;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -13,7 +14,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
@@ -23,6 +26,10 @@ import javax.servlet.ServletException;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -39,11 +46,17 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import com.digithink.zsretail.core.convention.controller.ConventionAPI;
+import com.digithink.zsretail.core.convention.dto.ConventionStatementRowDTO;
+import com.digithink.zsretail.core.convention.dto.ConventionStatementTicketDTO;
 import com.digithink.zsretail.core.convention.enumeration.ConventionCardStatus;
 import com.digithink.zsretail.core.convention.enumeration.ConventionStatus;
+import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.core.convention.service.ConventionCards;
 import com.digithink.zsretail.core.convention.service.ConventionEvents;
 import com.digithink.zsretail.core.convention.service.ConventionService;
+import com.digithink.zsretail.core.convention.service.ConventionStatementPeriod;
+import com.digithink.zsretail.core.convention.service.ConventionStatementQuery;
+import com.digithink.zsretail.core.convention.service.ConventionStatementSource;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.fasterxml.jackson.databind.SerializationFeature;
 
@@ -404,6 +417,14 @@ class ConventionAPITest {
 						return java.util.Collections.singletonMap("cardNumber",
 								card == null ? "none" : card.getCardNumber());
 					}
+
+					@Override
+					public void export(com.digithink.zsretail.core.convention.model.Convention convention,
+							com.digithink.zsretail.core.convention.service.ConventionStatementPeriod period,
+							com.digithink.zsretail.core.convention.service.ConventionStatementQuery query, int limit,
+							ExportSink sink) {
+						calls.add("export");
+					}
 				});
 		mvc.perform(get("/conventions/" + id + "/statement").param("from", "2026-11-01").param("to", "2026-11-30")
 				.param("q", "amal").param("page", "1").param("size", "50")).andExpect(status().isOk())
@@ -436,6 +457,123 @@ class ConventionAPITest {
 		refusal(mvc.perform(get("/conventions/" + id + "/statement/tickets").param("card", "MIN-77")), 403,
 				"CONVENTION_FORBIDDEN");
 		assertEquals(5, calls.size(), "no call refused reached the source");
+	}
+
+	@Test
+	@DisplayName("Step 5, B4, the Relevé's file: the read right (403); the statement's refusals in JSON before any byte;"
+			+ " the file of the source's rows (its name, the totals, a card number with leading zeros kept as text, the"
+			+ " dates as dates); an unknown lang in French, Arabic right to left; a failure before any byte: 500")
+	void statementExport() throws Exception {
+		long id = createMin();
+		ReflectionTestUtils.setField(api, "conventionRepository", bed.conventions);
+		java.util.List<String> calls = new java.util.ArrayList<>();
+		boolean[] fail = { false };
+		ReflectionTestUtils.setField(api, "statements", new ConventionStatementSource() {
+			@Override
+			public java.util.Map<String, Object> statement(Convention convention, ConventionStatementPeriod period,
+					ConventionStatementQuery query) {
+				throw new UnsupportedOperationException();
+			}
+
+			@Override
+			public java.util.Map<String, Object> tickets(Convention convention,
+					com.digithink.zsretail.core.convention.model.ConventionCard card, Long storeId,
+					ConventionStatementPeriod period, int page, int size) {
+				throw new UnsupportedOperationException();
+			}
+
+			@Override
+			public void export(Convention convention, ConventionStatementPeriod period, ConventionStatementQuery query,
+					int limit, ExportSink sink) {
+				calls.add(query.getView() + " " + query.getStoreId() + " " + query.getSearch() + " " + limit);
+				if (fail[0]) {
+					throw new IllegalStateException("the database went away");
+				}
+				java.util.Map<String, Object> totals = new java.util.LinkedHashMap<>();
+				totals.put("cards", 1);
+				totals.put("tickets", 1L);
+				totals.put("publicAmount", new BigDecimal("100.400"));
+				totals.put("paidAmount", new BigDecimal("90.360"));
+				totals.put("discountAmount", new BigDecimal("10.040"));
+				sink.begin(false, null, totals, 1, 1);
+				ConventionStatementRowDTO row = new ConventionStatementRowDTO();
+				row.setCardNumber("00042");
+				row.setHolderName("Amina Ben Salah");
+				row.setTickets(1);
+				row.setPublicAmount(new BigDecimal("100.400"));
+				row.setPaidAmount(new BigDecimal("90.360"));
+				row.setDiscountAmount(new BigDecimal("10.040"));
+				sink.row(row);
+				ConventionStatementTicketDTO ticket = new ConventionStatementTicketDTO();
+				ticket.setCardNumber("00042");
+				ticket.setSalesNumber("0001-T");
+				ticket.setCompletedDate(java.time.LocalDateTime.of(2026, 11, 3, 10, 15));
+				ticket.setUse(true);
+				ticket.setPublicAmount(new BigDecimal("100.400"));
+				ticket.setPaidAmount(new BigDecimal("90.360"));
+				ticket.setDiscountAmount(new BigDecimal("10.040"));
+				ticket.setNetPublicAmount(new BigDecimal("100.400"));
+				ticket.setNetPaidAmount(new BigDecimal("90.360"));
+				ticket.setNetDiscountAmount(new BigDecimal("10.040"));
+				sink.ticket(ticket);
+			}
+		});
+		org.springframework.test.web.servlet.MvcResult done = mvc.perform(get("/conventions/" + id + "/statement/export")
+				.param("from", "2026-11-01").param("to", "2026-11-30").param("q", " amina ").param("lang", "xx"))
+				.andExpect(status().isOk()).andReturn();
+		assertEquals("attachment; filename=\"releve-convention-MIN-2026-11-01-2026-11-30.xlsx\"",
+				done.getResponse().getHeader("Content-Disposition"));
+		try (XSSFWorkbook file = new XSSFWorkbook(new ByteArrayInputStream(done.getResponse().getContentAsByteArray()))) {
+			Sheet sheet = file.getSheetAt(0);
+			assertEquals("Relevé", sheet.getSheetName());
+			assertFalse(sheet.isRightToLeft());
+			Row card = rowStarting(sheet, "00042");
+			assertEquals(CellType.STRING, card.getCell(0).getCellType());
+			assertEquals(100.4, card.getCell(3).getNumericCellValue(), 0.0);
+			Row total = rowStarting(sheet, "Total");
+			assertEquals(1.0, total.getCell(2).getNumericCellValue(), 0.0);
+			assertEquals(100.4, total.getCell(3).getNumericCellValue(), 0.0);
+			assertEquals(10.04, total.getCell(4).getNumericCellValue(), 0.0);
+			assertEquals(90.36, total.getCell(5).getNumericCellValue(), 0.0);
+			Sheet tickets = file.getSheet("Tickets");
+			Row ticket = rowStarting(tickets, "00042");
+			assertEquals(java.time.LocalDateTime.of(2026, 11, 3, 10, 15), ticket.getCell(2).getLocalDateTimeCellValue());
+			assertEquals(CellType.STRING, ticket.getCell(3).getCellType());
+		}
+		mvc.perform(get("/conventions/" + id + "/statement/export").param("lang", "ar-TN")).andExpect(status().isOk())
+				.andDo(r -> {
+					try (XSSFWorkbook file = new XSSFWorkbook(
+							new ByteArrayInputStream(r.getResponse().getContentAsByteArray()))) {
+						assertEquals("الكشف", file.getSheetAt(0).getSheetName());
+						assertTrue(file.getSheetAt(0).isRightToLeft());
+						assertTrue(file.getSheetAt(1).isRightToLeft());
+					}
+				});
+		mvc.perform(get("/conventions/" + id + "/statement/export").param("view", "store").param("store", "7"))
+				.andExpect(status().isOk());
+		assertEquals(Arrays.asList("CARD null amina 20000", "CARD null null 20000", "STORE 7 null 20000"), calls);
+		refusal(mvc.perform(get("/conventions/" + id + "/statement/export").param("view", "month")), 400,
+				"CONVENTION_STATEMENT_VIEW_INVALID");
+		refusal(mvc.perform(get("/conventions/" + id + "/statement/export").param("from", "2026-01-01")
+				.param("to", "2027-01-02")), 400, "CONVENTION_STATEMENT_PERIOD_INVALID");
+		refusal(mvc.perform(get("/conventions/999999/statement/export")), 404, "CONVENTION_NOT_FOUND");
+		fail[0] = true;
+		mvc.perform(get("/conventions/" + id + "/statement/export")).andExpect(status().isInternalServerError())
+				.andExpect(jsonPath("$.error").value("the database went away"));
+		held.remove(ConventionAPI.READ);
+		refusal(mvc.perform(get("/conventions/" + id + "/statement/export")), 403, "CONVENTION_FORBIDDEN");
+		assertEquals(4, calls.size(), "no refused call reached the source");
+	}
+
+	/** The first row whose first cell is this text. */
+	private static Row rowStarting(Sheet sheet, String text) {
+		for (Row row : sheet) {
+			if (row.getCell(0) != null && row.getCell(0).getCellType() == CellType.STRING
+					&& text.equals(row.getCell(0).getStringCellValue())) {
+				return row;
+			}
+		}
+		throw new AssertionError("no row " + text + " in " + sheet.getSheetName());
 	}
 
 	@Test

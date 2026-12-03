@@ -1,8 +1,12 @@
 package com.digithink.zsretail.core.convention.controller;
 
+import java.io.IOException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.function.Supplier;
+
+import javax.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -29,6 +33,7 @@ import com.digithink.zsretail.core.convention.model.ConventionCard;
 import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
 import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.convention.service.ConventionCardExcel;
+import com.digithink.zsretail.core.convention.service.ConventionStatementExcel;
 import com.digithink.zsretail.core.convention.service.ConventionStatementPeriod;
 import com.digithink.zsretail.core.convention.service.ConventionStatementQuery;
 import com.digithink.zsretail.core.convention.service.ConventionStatementSource;
@@ -38,6 +43,8 @@ import com.digithink.zsretail.core.convention.service.ConventionCards.CardForm;
 import com.digithink.zsretail.core.convention.service.ConventionService;
 import com.digithink.zsretail.core.convention.service.ConventionService.Form;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.core.utils.ExportLabels;
+import com.digithink.zsretail.core.utils.ExportLabels.Lang;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -64,6 +71,8 @@ import lombok.extern.log4j.Log4j2;
  * <li>step 5, part B3: the statement also takes view=card|store (400 CONVENTION_STATEMENT_VIEW_INVALID) and
  * store=&lt;id&gt;, the tickets store=&lt;id&gt; (a store's tickets, no card needed), page and size; a store refuses the
  * view by store and a store filter (400 CONVENTION_STATEMENT_HEAD_OFFICE_ONLY).</li>
+ * <li>step 5, part B4: GET /conventions/{id}/statement/export?from=&amp;to=&amp;view=&amp;store=&amp;q=&amp;lang= (read): the
+ * Relevé's Excel file (ConventionStatementExcel), written to the response as it is made.</li>
  * </ul>
  * Without the right: 403 CONVENTION_FORBIDDEN. A change refused: 400 {error, code, params} (the front's
  * serverErrors.&lt;code&gt;), 404 CONVENTION_NOT_FOUND / CONVENTION_CARD_NOT_FOUND, 409 CONVENTION_OWNED_BY_HEAD_OFFICE on
@@ -254,6 +263,85 @@ public class ConventionAPI {
 			return source().tickets(convention, found, store, period, Math.max(0, page),
 					ConventionStatementQuery.ticketsSize(size));
 		});
+	}
+
+	/**
+	 * Part B4: the Relevé's Excel file for the filters on screen (period, view, store, search; {@code lang} fr, en or ar,
+	 * anything else French), read right. The statement's refusals answer in JSON before any byte; then the file is
+	 * written to the response as it is made (ConventionStatementExcel). A failure once the first bytes are sent cuts the
+	 * download: the log names the convention, the filters and the user.
+	 */
+	@GetMapping("/{id}/statement/export")
+	public ResponseEntity<?> statementExport(@PathVariable long id, @RequestParam(required = false) String from,
+			@RequestParam(required = false) String to, @RequestParam(required = false) String q,
+			@RequestParam(required = false) String view, @RequestParam(required = false) Long store,
+			@RequestParam(required = false) String lang, HttpServletResponse response) {
+		Lang language = ExportLabels.lang(lang);
+		ResponseEntity<?> made = answer(READ, () -> {
+			Convention convention = convention(id);
+			ConventionStatementPeriod period = period(from, to);
+			ConventionStatementQuery query = ConventionStatementQuery.of(view, store, q, 0, 1);
+			ConventionStatementSource source = source();
+			ConventionStatementExcel excel = new ConventionStatementExcel(convention, period, query, language,
+					LocalDateTime.now());
+			try {
+				source.export(convention, period, query, excel.getLimit(), excel);
+			} catch (RuntimeException refused) {
+				closeQuietly(excel);
+				throw refused;
+			}
+			return new StatementFile(ConventionStatementExcel.fileName(convention, period, language), excel);
+		});
+		if (!(made.getBody() instanceof StatementFile)) {
+			return made;
+		}
+		StatementFile file = (StatementFile) made.getBody();
+		try (ConventionStatementExcel excel = file.excel) {
+			response.setContentType(ConventionCardExcel.CONTENT_TYPE);
+			response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + file.name + "\"");
+			response.setHeader(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, HttpHeaders.CONTENT_DISPOSITION);
+			excel.write(response.getOutputStream());
+			response.flushBuffer();
+		} catch (IOException | RuntimeException e) {
+			log.error("ConventionAPI: the Relevé's file " + file.name + " of the convention " + id + " was cut"
+					+ (response.isCommitted() ? " after its first bytes" : " before any byte") + " (filters: from=" + from
+					+ " to=" + to + " view=" + view + " store=" + store + " q=" + q + " lang=" + language + "; user "
+					+ userForLog() + "): " + e.getMessage(), e);
+			if (!response.isCommitted()) {
+				response.reset();
+				return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+						.body(Collections.singletonMap("error", e.getMessage()));
+			}
+		}
+		return null; // the response is written
+	}
+
+	/** A Relevé file ready to be written (its rows in the workbook's temporary file). */
+	private static final class StatementFile {
+		final String name;
+		final ConventionStatementExcel excel;
+
+		StatementFile(String name, ConventionStatementExcel excel) {
+			this.name = name;
+			this.excel = excel;
+		}
+	}
+
+	/** The user's login for a log line (never a failure of its own). */
+	private String userForLog() {
+		try {
+			return currentUserProvider.getCurrentUserName();
+		} catch (RuntimeException none) {
+			return "?";
+		}
+	}
+
+	private static void closeQuietly(ConventionStatementExcel excel) {
+		try {
+			excel.close();
+		} catch (IOException ignored) {
+			// the temporary file only
+		}
 	}
 
 	private ConventionStatementSource source() {

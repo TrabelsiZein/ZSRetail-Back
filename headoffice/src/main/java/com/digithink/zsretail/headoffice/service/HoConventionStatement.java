@@ -6,11 +6,13 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import javax.persistence.EntityManager;
 import javax.persistence.PersistenceContext;
@@ -135,6 +137,12 @@ public class HoConventionStatement implements ConventionStatementSource {
 
 	static final String PAGE = " offset :offset rows fetch next :size rows only";
 
+	/** A page of the view's rows (by card number, or by store code). */
+	static String rowsPage(boolean byStore, boolean search) {
+		return byStore ? ROWS_BY_STORE + fromStores(search) + " order by s.code, g.store_id" + PAGE
+				: ROWS_BY_CARD + fromCards(search) + " order by g.card" + PAGE;
+	}
+
 	/** The cards of the by-store view's stores (a card counted once whatever its stores). */
 	static String storeViewCards(boolean search) {
 		return "select count(distinct d.card) cards from (" + documents(false) + ") d join ho_store s on s.id = d.store_id"
@@ -172,10 +180,8 @@ public class HoConventionStatement implements ConventionStatementSource {
 			cards = byStore ? number(bind(entities.createNativeQuery(storeViewCards(search)), convention, period, kept,
 					null, query.getSearch(), false).getSingleResult()) : total;
 			if (total > 0) {
-				String select = byStore ? ROWS_BY_STORE : ROWS_BY_CARD;
-				String order = byStore ? " order by s.code, g.store_id" : " order by g.card";
-				Query rows = bind(entities.createNativeQuery(select + from + order + PAGE), convention, period, kept,
-						null, query.getSearch(), !byStore);
+				Query rows = bind(entities.createNativeQuery(rowsPage(byStore, search)), convention, period, kept, null,
+						query.getSearch(), !byStore);
 				rows.setParameter("offset", (long) p * s);
 				rows.setParameter("size", s);
 				for (Object o : rows.getResultList()) {
@@ -409,6 +415,143 @@ public class HoConventionStatement implements ConventionStatementSource {
 		dto.setNetDiscountAmount(pub.subtract(paid));
 		dto.setReturnedInFull(!dto.getReturns().isEmpty() && pub.signum() == 0 && paid.signum() == 0
 				&& !Boolean.TRUE.equals(dto.getFiguresMissing()));
+	}
+
+	// ─── The Excel file (part B4) ────────────────────────────────────
+
+	/** The rows read by pages of this many. */
+	static final int EXPORT_CHUNK = 1000;
+
+	/**
+	 * The tickets of the export: the period's tickets of the stores kept and the search (by card: the card or its
+	 * holder; by store: the store's code or name), as the rows the view keeps.
+	 */
+	static String exportFrom(boolean byStore, boolean search) {
+		return " from ho_ticket t join ho_store s on s.id = t.store_id"
+				+ " left join convention_card cc on cc.card_number = t.convention_card_number"
+				+ " and cc.convention_id = :conventionId"
+				+ " where t.convention_code is not null and t.convention_code = :code"
+				+ " and t.completed_date >= :from and t.completed_date < :to"
+				+ " and t.status in ('COMPLETED', 'REFUNDED') and t.convention_use is not null and t.store_id in (:stores)"
+				+ (!search ? "" : byStore ? " and (upper(s.code) like upper(:pattern) escape '\\'"
+						+ " or upper(s.name) like upper(:pattern) escape '\\')"
+						: " and (upper(t.convention_card_number) like upper(:pattern) escape '\\'"
+								+ " or upper(cc.holder_name) like upper(:pattern) escape '\\')");
+	}
+
+	static String exportCount(boolean byStore, boolean search) {
+		return "select count(*) n" + exportFrom(byStore, search);
+	}
+
+	/**
+	 * The first {@code :size} tickets in the file's order (by card number, or by store code, then date), each joined to
+	 * its returns given back to the period (one row per return; none: one row): one query read as a stream, so no second
+	 * query runs while it is open (the driver would then load the rest of it in memory). The ticket's columns are those
+	 * of {@link #ticketsPage} (0 to 10), then the card (11), the holder (12), the store's code (13), the return's
+	 * number, date, public, paid and limits' figures (14 to 18).
+	 */
+	static String exportTickets(boolean byStore, boolean search) {
+		String order = byStore ? "sort_store, k.store_id" : "k.card";
+		return "select k.id, k.store_id, k.sales_number, k.completed_date, k.status, k.cashier_name, k.cashier_login,"
+				+ " k.convention_use, k.convention_public_amount, k.convention_paid_amount, k.convention_amount, k.card,"
+				+ " k.holder_name, k.sort_store, r.return_number, r.return_date, r.convention_public_amount r_pub,"
+				+ " r.convention_paid_amount r_paid, r.convention_amount r_lim from ("
+				+ "select t.id, t.store_id, t.sales_number, t.completed_date, t.status, t.cashier_name, t.cashier_login,"
+				+ " t.convention_use, t.convention_public_amount, t.convention_paid_amount, t.convention_amount,"
+				+ " t.convention_card_number card, cc.holder_name, s.code sort_store" + exportFrom(byStore, search)
+				+ " order by " + (byStore ? "s.code, t.store_id" : "t.convention_card_number")
+				+ ", t.completed_date, t.id offset 0 rows fetch next :size rows only) k"
+				+ " left join ho_return r on r.store_id = k.store_id and r.original_sales_number = k.sales_number"
+				+ " and r.convention_code is not null and r.convention_code = :code and r.status = 'COMPLETED'"
+				+ " and r.original_completed_date >= :from and r.original_completed_date < :to"
+				+ " order by " + order.replace("sort_store", "k.sort_store") + ", k.completed_date, k.id, r.return_date,"
+				+ " r.id";
+	}
+
+	/**
+	 * Part B4: the rows of the view (the statement's query, by pages of {@value #EXPORT_CHUNK}) with the statement's
+	 * totals, then the tickets behind them (one streamed query, the returns joined); at most {@code limit} of each.
+	 */
+	@Override
+	@Transactional(readOnly = true)
+	public void export(Convention convention, ConventionStatementPeriod period, ConventionStatementQuery query,
+			int limit, ExportSink sink) {
+		boolean byStore = query.getView() == ConventionStatementQuery.View.STORE;
+		boolean search = query.getSearch() != null;
+		List<Long> kept = kept(query.getStoreId());
+		Map<String, Object> page = statement(convention, period, query);
+		long rows = number(page.get("totalElements"));
+		long tickets = kept.isEmpty() ? 0 : number(bind(entities.createNativeQuery(exportCount(byStore, search)),
+				convention, period, kept, null, query.getSearch(), true).getSingleResult());
+		@SuppressWarnings("unchecked")
+		Map<String, Object> totals = (Map<String, Object>) page.get("totals");
+		sink.begin(true, storeLabel(query.getStoreId()), totals, rows, tickets);
+		for (int offset = 0; offset < Math.min(rows, limit); offset += EXPORT_CHUNK) {
+			Query q = bind(entities.createNativeQuery(rowsPage(byStore, search)), convention, period, kept, null,
+					query.getSearch(), !byStore);
+			q.setParameter("offset", (long) offset);
+			q.setParameter("size", Math.min(EXPORT_CHUNK, limit - offset));
+			for (Object o : q.getResultList()) {
+				sink.row(row((Object[]) o, byStore));
+			}
+		}
+		if (tickets == 0) {
+			return;
+		}
+		Map<Long, Store> named = new HashMap<>();
+		stores.findAllById(kept).forEach(st -> named.put(st.getId(), st));
+		Query q = bind(entities.createNativeQuery(exportTickets(byStore, search)), convention, period, kept, null,
+				query.getSearch(), true);
+		q.setParameter("size", (int) Math.min(tickets, limit));
+		ConventionStatementTicketDTO current = null;
+		long currentId = -1;
+		try (Stream<?> stream = q.getResultStream()) {
+			for (Iterator<?> it = stream.iterator(); it.hasNext();) {
+				Object[] r = (Object[]) it.next();
+				long id = number(r[0]);
+				if (current == null || id != currentId) {
+					if (current != null) {
+						exported(current, sink);
+					}
+					current = ticket(r);
+					current.setCardNumber((String) r[11]);
+					current.setHolderName((String) r[12]);
+					Store st = named.get(current.getStoreId());
+					if (st != null) {
+						current.setStoreCode(st.getCode());
+						current.setStoreName(st.getName());
+					}
+					currentId = id;
+				}
+				if (r[14] != null && !(r[16] == null && r[18] == null)) { // a return of no counted line: none
+					ConventionStatementTicketDTO.Returned returned = new ConventionStatementTicketDTO.Returned();
+					returned.setReturnNumber((String) r[14]);
+					returned.setReturnDate(dateTime(r[15]));
+					returned.setStoreCode(current.getStoreCode());
+					returned.setPublicAmount(money(r[16]));
+					returned.setPaidAmount(money(r[17]));
+					returned.setLimitAmount(r[18] == null ? null : money(r[18]));
+					current.getReturns().add(returned);
+				}
+			}
+		}
+		if (current != null) {
+			exported(current, sink);
+		}
+	}
+
+	private static void exported(ConventionStatementTicketDTO ticket, ExportSink sink) {
+		net(ticket);
+		sink.ticket(ticket);
+	}
+
+	/** "CODE — Name" of the store kept; null for every store. */
+	private String storeLabel(Long storeId) {
+		if (storeId == null) {
+			return null;
+		}
+		Store st = stores.findById(storeId).orElse(null);
+		return st == null ? "#" + storeId : st.getName() == null ? st.getCode() : st.getCode() + " — " + st.getName();
 	}
 
 	// ─── Helpers ─────────────────────────────────────────────────────

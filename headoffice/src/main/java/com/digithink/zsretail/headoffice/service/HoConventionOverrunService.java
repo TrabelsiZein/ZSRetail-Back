@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.convention.ConventionException;
+import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.headoffice.dto.ConventionOverrunDTO;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
@@ -98,13 +99,7 @@ public class HoConventionOverrunService {
 			total = ((Number) f.bind(entities.createNativeQuery("select count(*) " + FROM_ROWS)).getSingleResult())
 					.longValue();
 			if (total > 0) {
-				Query rows = f.bind(entities.createNativeQuery(SELECT_ROWS + FROM_ROWS + ORDER_ROWS));
-				rows.setParameter("offset", (long) p * s);
-				rows.setParameter("size", s);
-				for (Object row : rows.getResultList()) {
-					content.add(row(ym, (Object[]) row));
-				}
-				addStores(ym, headOffice, content);
+				content = rows(ym, f, headOffice, (long) p * s, s);
 			}
 		}
 		Map<String, Object> result = new LinkedHashMap<>();
@@ -115,6 +110,53 @@ public class HoConventionOverrunService {
 		result.put("number", p);
 		result.put("size", s);
 		return result;
+	}
+
+	/** A page of rows (the page's order), with each one's stores. */
+	private List<ConventionOverrunDTO> rows(YearMonth ym, Filters f, List<Long> headOffice, long offset, int size) {
+		Query rows = f.bind(entities.createNativeQuery(SELECT_ROWS + FROM_ROWS + ORDER_ROWS));
+		rows.setParameter("offset", offset);
+		rows.setParameter("size", size);
+		List<ConventionOverrunDTO> content = new ArrayList<>();
+		for (Object row : rows.getResultList()) {
+			content.add(row(ym, (Object[]) row));
+		}
+		addStores(ym, headOffice, content);
+		return content;
+	}
+
+	/** The rows read by pages of this many (each page's card numbers in one IN list). */
+	static final int EXPORT_CHUNK = 1000;
+
+	/**
+	 * Part B4: the Excel file of the filters on screen (as {@link #list}): the header block and the count, then every
+	 * row in the page's order by pages of {@value #EXPORT_CHUNK}, at most the file's limit.
+	 */
+	@Transactional(readOnly = true)
+	public void export(String month, Long conventionId, Long storeId, String search, ConventionOverrunExcel excel) {
+		YearMonth ym = month(month);
+		List<Long> headOffice = new ArrayList<>(stores.promotionsFromHeadOfficeIds());
+		Filters f = new Filters(ym, conventionId, storeId, search, headOffice);
+		long total = headOffice.isEmpty() ? 0
+				: ((Number) f.bind(entities.createNativeQuery("select count(*) " + FROM_ROWS)).getSingleResult())
+						.longValue();
+		String convention = null;
+		if (conventionId != null) {
+			Convention c = entities.find(Convention.class, conventionId);
+			convention = c == null ? "#" + conventionId : c.getCode() + " — " + c.getName();
+		}
+		String store = null;
+		if (storeId != null) {
+			Store st = stores.findById(storeId).orElse(null);
+			store = st == null ? "#" + storeId : st.getCode() + " — " + st.getName();
+		}
+		excel.begin(ym, convention, store, search, LocalDateTime.now(), total);
+		long last = Math.min(total, excel.getLimit());
+		for (long offset = 0; offset < last; offset += EXPORT_CHUNK) {
+			for (ConventionOverrunDTO row : rows(ym, f, headOffice, offset, (int) Math.min(EXPORT_CHUNK, last - offset))) {
+				excel.row(row);
+			}
+		}
 	}
 
 	/** The number of overrun rows of a month, every convention and store. */
@@ -131,7 +173,8 @@ public class HoConventionOverrunService {
 		return result;
 	}
 
-	YearMonth month(String month) {
+	/** The month asked ("yyyy-MM"; blank: the current one); 400 CONVENTION_OVERRUN_MONTH_INVALID otherwise. */
+	public YearMonth month(String month) {
 		if (month == null || month.trim().isEmpty()) {
 			return YearMonth.from(today.get());
 		}

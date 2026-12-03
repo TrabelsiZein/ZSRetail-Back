@@ -509,6 +509,19 @@ files), F4 (the histories).
   39 pages, 15-270 ms; 366 days 2.3 s. Live on D and E: equal to each store's own to the millime, per card, per ticket
   and in total; the two views' totals equal. The live check found a 500 that H2 hid (SQL Server names no expression;
   every column now named, tested). Next: B4.
+- **B4** (2026-12-03): the Excel files, back end. `GET /conventions/{id}/statement/export` (store and head office: sheet
+  1 the view asked with the page's total row, sheet 2 "Tickets" one row per ticket with its returns, "rendu" and net;
+  a header block with the period, store, search, export date and the "a past period can still change" sentence) and
+  `GET /admin/headoffice/conventions/overruns/export` (R1's rows, each store's share in one text column). 20,000 rows
+  per sheet, a line at the top when cut; amounts as numbers to the millime, dates as dates, card numbers as text;
+  `lang=fr|en|ar` (unknown: French; Arabic right to left), the labels in one class `ExportLabels`, the workbook helpers
+  in `ExcelSheets` (core `utils`, for the other exports later). The same rights as the pages; written to the response
+  as made; a cut download logged with the file, convention, filters and user. What it does: `docs/modules/conventions.md`,
+  "The Relevé's Excel file (part B4)". Where it differs from the plan: the head office's tickets come from one streamed
+  query that joins their returns (a second query while a stream is open would make the driver buffer it); sheet 1 is
+  capped like sheet 2 and its total always comes from the totals query; the Tickets sheet is in the by-store file too.
+  Measured: 20,000 rows + 20,000 tickets written in 0.75-1.4 s, 1.7 MB; the head office's SQL at ZEN's size, a month
+  0.4-0.5 s, 366 days (first 20,000) 1.6 s. The Arabic file checked in Excel (two alignment / label fixes). Next: B5.
 
 ## Step 6 — the head office (agreed 2026-12-01)
 

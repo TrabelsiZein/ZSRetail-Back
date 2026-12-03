@@ -2,6 +2,8 @@ package com.digithink.zsretail.core.convention.service;
 
 import java.util.Map;
 
+import com.digithink.zsretail.core.convention.dto.ConventionStatementRowDTO;
+import com.digithink.zsretail.core.convention.dto.ConventionStatementTicketDTO;
 import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.core.convention.model.ConventionCard;
 
@@ -38,6 +40,35 @@ public interface ConventionStatementSource {
 	 */
 	Map<String, Object> tickets(Convention convention, ConventionCard card, Long storeId, ConventionStatementPeriod period,
 			int page, int size);
+
+	/**
+	 * Part B4, the Excel file: what the export is given, in this order: {@link #begin} once (before any row), every row
+	 * of the statement ({@link #row}, the query's view, store and search, in the page's order, no page), then the
+	 * tickets behind those rows ({@link #ticket}: by card number then date in the view by card, by store then date in
+	 * the view by store); at most the limit of each.
+	 */
+	interface ExportSink {
+
+		/**
+		 * {@code headOffice}: the copies of a network (the store columns, the tickets without figures); {@code
+		 * storeFilter}: the store kept ("CODE — Name"), null for every store; {@code totals}: the statement's
+		 * (over every row, as the page's); {@code rows}, {@code tickets}: how many the filters give (more than the
+		 * limit: the file is cut).
+		 */
+		void begin(boolean headOffice, String storeFilter, Map<String, Object> totals, long rows, long tickets);
+
+		void row(ConventionStatementRowDTO row);
+
+		/** A ticket with its card number and holder, its returns and its net. */
+		void ticket(ConventionStatementTicketDTO ticket);
+	}
+
+	/**
+	 * Part B4: the statement and its tickets given to the sink (the view, store and search of the query; its page
+	 * unused), at most {@code limit} rows and {@code limit} tickets. The same refusals as {@link #statement}.
+	 */
+	void export(Convention convention, ConventionStatementPeriod period, ConventionStatementQuery query, int limit,
+			ExportSink sink);
 
 	/** Part B1's form: by card, every store. */
 	default Map<String, Object> statement(Convention convention, ConventionStatementPeriod period, String search,

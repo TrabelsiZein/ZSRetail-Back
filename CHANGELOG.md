@@ -406,6 +406,17 @@ step 1's parts).
   the store (current month, at most 366 days). At a store `view=store` and `store=` are refused (400
   `CONVENTION_STATEMENT_HEAD_OFFICE_ONLY`); an unknown view: 400 `CONVENTION_STATEMENT_VIEW_INVALID`. No new
   configuration key, no script.
+- Conventions, step 5, part B4: the Excel files. `GET /conventions/{id}/statement/export` (store and head office, the
+  page's filters: period, view, store, search) gives the Relevé: sheet 1 the view with the page's total row (equal to
+  the page to the millime), sheet 2 "Tickets" one row per ticket (card, holder, store at the head office, date, number,
+  cashier, use, public, discount, paid, returns, returned amounts, "rendu", net), and a header block (convention,
+  period, store, search, export date, "a past period can still change"). At the head office,
+  `GET /admin/headoffice/conventions/overruns/export` gives the overruns of the page's filters (limit, counted figure,
+  overrun, each store's share). At most 20,000 rows per sheet, with a line at the top when cut; amounts as numbers
+  with 3 decimals, dates as dates, card numbers as text. `lang=fr|en|ar` (missing or unknown: French; Arabic sheets
+  right to left). The same rights as the pages; no file with the module off. The file is written to the response as
+  it is made; a download cut midway is logged with the file, convention, filters and user. No new configuration key,
+  no script.
 
 ### Enhancements
 - Head office, the tickets and returns histories (conventions step 5, part H1): their pages, counts, details and the

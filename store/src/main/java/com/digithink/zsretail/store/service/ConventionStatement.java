@@ -5,10 +5,13 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -64,58 +67,12 @@ public class ConventionStatement implements ConventionStatementSource {
 	@Transactional(readOnly = true)
 	public Map<String, Object> statement(Convention convention, ConventionStatementPeriod period,
 			ConventionStatementQuery query) {
-		if (query.getView() == ConventionStatementQuery.View.STORE) {
-			throw ConventionStatementQuery.headOfficeOnly("view");
-		}
-		if (query.getStoreId() != null) {
-			throw ConventionStatementQuery.headOfficeOnly("store");
-		}
-		String search = query.getSearch();
+		refuseHeadOfficeForms(query);
 		int page = query.getPage();
 		int size = query.getSize();
-		List<Sold> tickets = tickets(convention, 0L, period);
-		// One row per card, in the order of the card numbers
-		Map<Long, ConventionStatementRowDTO> byCard = new LinkedHashMap<>();
-		for (Sold t : tickets) {
-			ConventionStatementRowDTO row = byCard.computeIfAbsent(t.cardId, id -> {
-				ConventionStatementRowDTO r = new ConventionStatementRowDTO();
-				r.setCardId(id);
-				return r;
-			});
-			add(row, t);
-		}
 		Map<Long, ConventionCard> named = new HashMap<>();
-		List<Long> cardIds = new ArrayList<>();
-		byCard.keySet().forEach(id -> {
-			if (id != null) {
-				cardIds.add(id);
-			}
-		});
-		for (int i = 0; i < cardIds.size(); i += IDS_PER_QUERY) {
-			cards.findAllById(cardIds.subList(i, Math.min(cardIds.size(), i + IDS_PER_QUERY)))
-					.forEach(c -> named.put(c.getId(), c));
-		}
-		String text = search == null ? "" : search.trim().toUpperCase(Locale.ROOT);
-		List<ConventionStatementRowDTO> rows = new ArrayList<>();
-		for (ConventionStatementRowDTO row : byCard.values()) {
-			ConventionCard card = row.getCardId() == null ? null : named.get(row.getCardId());
-			if (card != null) {
-				row.setCardNumber(card.getCardNumber());
-				row.setHolderName(card.getHolderName());
-			}
-			if (text.isEmpty() || contains(row.getCardNumber(), text) || contains(row.getHolderName(), text)) {
-				rows.add(row);
-			}
-		}
-		rows.sort(Comparator.comparing(r -> r.getCardNumber() == null ? "" : r.getCardNumber()));
-		// The totals of every row kept, then the page
-		ConventionStatementRowDTO totals = new ConventionStatementRowDTO();
-		for (ConventionStatementRowDTO row : rows) {
-			totals.setTickets(totals.getTickets() + row.getTickets());
-			totals.setPublicAmount(totals.getPublicAmount().add(row.getPublicAmount()));
-			totals.setPaidAmount(totals.getPaidAmount().add(row.getPaidAmount()));
-			totals.setDiscountAmount(totals.getDiscountAmount().add(row.getDiscountAmount()));
-		}
+		List<ConventionStatementRowDTO> rows = rows(tickets(convention, 0L, period), query.getSearch(), named);
+		ConventionStatementRowDTO totals = sum(rows);
 		int p = Math.max(0, page);
 		int s = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
 		int first = (int) Math.min((long) p * s, rows.size());
@@ -143,28 +100,7 @@ public class ConventionStatement implements ConventionStatementSource {
 		ConventionStatementRowDTO totals = new ConventionStatementRowDTO();
 		for (Sold t : tickets(convention, card.getId(), period)) {
 			add(totals, t);
-			ConventionStatementTicketDTO dto = new ConventionStatementTicketDTO();
-			dto.setSalesNumber(t.salesNumber);
-			dto.setCompletedDate(t.completedDate);
-			dto.setStatus(t.status);
-			dto.setCashier(t.cashier);
-			dto.setUse(t.use);
-			dto.setReturnedInFull(t.figures.returnedInFull);
-			dto.setPublicAmount(t.figures.publicAmount);
-			dto.setPaidAmount(t.figures.paidAmount);
-			dto.setDiscountAmount(t.figures.discountAmount());
-			for (ConventionFigures.Returned r : t.figures.returns) {
-				ConventionStatementTicketDTO.Returned returned = new ConventionStatementTicketDTO.Returned();
-				returned.setReturnNumber(r.returnNumber);
-				returned.setReturnDate(r.returnDate);
-				returned.setPublicAmount(r.publicAmount);
-				returned.setPaidAmount(r.paidAmount);
-				dto.getReturns().add(returned);
-			}
-			dto.setNetPublicAmount(t.figures.netPublicAmount());
-			dto.setNetPaidAmount(t.figures.netPaidAmount());
-			dto.setNetDiscountAmount(t.figures.netDiscountAmount());
-			list.add(dto);
+			list.add(dto(t));
 		}
 		Map<String, Object> result = new LinkedHashMap<>();
 		result.put("from", period.getFrom().toString());
@@ -176,6 +112,133 @@ public class ConventionStatement implements ConventionStatementSource {
 		result.put("tickets", list);
 		result.put("totals", totals(null, totals));
 		return result;
+	}
+
+	/**
+	 * Part B4, the Excel file: the period read once (as the page), its rows (the search kept) with the page's totals,
+	 * then the tickets of those rows' cards, by card number then date; at most {@code limit} of each.
+	 */
+	@Override
+	@Transactional(readOnly = true)
+	public void export(Convention convention, ConventionStatementPeriod period, ConventionStatementQuery query,
+			int limit, ExportSink sink) {
+		refuseHeadOfficeForms(query);
+		List<Sold> sold = tickets(convention, 0L, period);
+		Map<Long, ConventionCard> named = new HashMap<>();
+		List<ConventionStatementRowDTO> rows = rows(sold, query.getSearch(), named);
+		Set<Long> kept = new HashSet<>();
+		rows.forEach(r -> kept.add(r.getCardId()));
+		List<Sold> behind = new ArrayList<>();
+		for (Sold t : sold) {
+			if (kept.contains(t.cardId)) {
+				behind.add(t);
+			}
+		}
+		Function<Sold, String> number = t -> {
+			ConventionCard card = t.cardId == null ? null : named.get(t.cardId);
+			return card == null || card.getCardNumber() == null ? "" : card.getCardNumber();
+		};
+		behind.sort(Comparator.comparing(number).thenComparing(t -> t.completedDate,
+				Comparator.nullsFirst(Comparator.naturalOrder())).thenComparingLong(t -> t.id));
+		sink.begin(false, null, totals(rows.size(), sum(rows)), rows.size(), behind.size());
+		for (int i = 0; i < Math.min(limit, rows.size()); i++) {
+			sink.row(rows.get(i));
+		}
+		for (int i = 0; i < Math.min(limit, behind.size()); i++) {
+			Sold t = behind.get(i);
+			ConventionStatementTicketDTO dto = dto(t);
+			ConventionCard card = t.cardId == null ? null : named.get(t.cardId);
+			if (card != null) {
+				dto.setCardNumber(card.getCardNumber());
+				dto.setHolderName(card.getHolderName());
+			}
+			sink.ticket(dto);
+		}
+	}
+
+	/** A store answers its own statement by card only (part B3). */
+	private static void refuseHeadOfficeForms(ConventionStatementQuery query) {
+		if (query.getView() == ConventionStatementQuery.View.STORE) {
+			throw ConventionStatementQuery.headOfficeOnly("view");
+		}
+		if (query.getStoreId() != null) {
+			throw ConventionStatementQuery.headOfficeOnly("store");
+		}
+	}
+
+	/** One row per card, the search kept, by card number; {@code named} gets the cards read. */
+	private List<ConventionStatementRowDTO> rows(List<Sold> tickets, String search, Map<Long, ConventionCard> named) {
+		Map<Long, ConventionStatementRowDTO> byCard = new LinkedHashMap<>();
+		for (Sold t : tickets) {
+			ConventionStatementRowDTO row = byCard.computeIfAbsent(t.cardId, id -> {
+				ConventionStatementRowDTO r = new ConventionStatementRowDTO();
+				r.setCardId(id);
+				return r;
+			});
+			add(row, t);
+		}
+		List<Long> cardIds = new ArrayList<>();
+		byCard.keySet().forEach(id -> {
+			if (id != null) {
+				cardIds.add(id);
+			}
+		});
+		for (int i = 0; i < cardIds.size(); i += IDS_PER_QUERY) {
+			cards.findAllById(cardIds.subList(i, Math.min(cardIds.size(), i + IDS_PER_QUERY)))
+					.forEach(c -> named.put(c.getId(), c));
+		}
+		String text = search == null ? "" : search.trim().toUpperCase(Locale.ROOT);
+		List<ConventionStatementRowDTO> rows = new ArrayList<>();
+		for (ConventionStatementRowDTO row : byCard.values()) {
+			ConventionCard card = row.getCardId() == null ? null : named.get(row.getCardId());
+			if (card != null) {
+				row.setCardNumber(card.getCardNumber());
+				row.setHolderName(card.getHolderName());
+			}
+			if (text.isEmpty() || contains(row.getCardNumber(), text) || contains(row.getHolderName(), text)) {
+				rows.add(row);
+			}
+		}
+		rows.sort(Comparator.comparing(r -> r.getCardNumber() == null ? "" : r.getCardNumber()));
+		return rows;
+	}
+
+	/** The totals of every row kept (never of a page). */
+	private static ConventionStatementRowDTO sum(List<ConventionStatementRowDTO> rows) {
+		ConventionStatementRowDTO totals = new ConventionStatementRowDTO();
+		for (ConventionStatementRowDTO row : rows) {
+			totals.setTickets(totals.getTickets() + row.getTickets());
+			totals.setPublicAmount(totals.getPublicAmount().add(row.getPublicAmount()));
+			totals.setPaidAmount(totals.getPaidAmount().add(row.getPaidAmount()));
+			totals.setDiscountAmount(totals.getDiscountAmount().add(row.getDiscountAmount()));
+		}
+		return totals;
+	}
+
+	/** A ticket behind a row: its figures, returns and net. */
+	private static ConventionStatementTicketDTO dto(Sold t) {
+		ConventionStatementTicketDTO dto = new ConventionStatementTicketDTO();
+		dto.setSalesNumber(t.salesNumber);
+		dto.setCompletedDate(t.completedDate);
+		dto.setStatus(t.status);
+		dto.setCashier(t.cashier);
+		dto.setUse(t.use);
+		dto.setReturnedInFull(t.figures.returnedInFull);
+		dto.setPublicAmount(t.figures.publicAmount);
+		dto.setPaidAmount(t.figures.paidAmount);
+		dto.setDiscountAmount(t.figures.discountAmount());
+		for (ConventionFigures.Returned r : t.figures.returns) {
+			ConventionStatementTicketDTO.Returned returned = new ConventionStatementTicketDTO.Returned();
+			returned.setReturnNumber(r.returnNumber);
+			returned.setReturnDate(r.returnDate);
+			returned.setPublicAmount(r.publicAmount);
+			returned.setPaidAmount(r.paidAmount);
+			dto.getReturns().add(returned);
+		}
+		dto.setNetPublicAmount(t.figures.netPublicAmount());
+		dto.setNetPaidAmount(t.figures.netPaidAmount());
+		dto.setNetDiscountAmount(t.figures.netDiscountAmount());
+		return dto;
 	}
 
 	// ─── The tickets and their figures ───────────────────────────────

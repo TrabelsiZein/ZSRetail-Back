@@ -1618,7 +1618,8 @@ failure is one WARN line and the start goes on. Checked live: store D got the th
 
 The usage of a convention for a period, read from the tickets (no usage table). The decisions (2026-12-02/03) and the
 parts: `docs/roadmap/conventions.md`, "Step 5". B1 is the store's back end, B2 the copies' figures, B3 the head office's
-(read from the copies, by card and by store); the exports (B4) and the pages (F1-F3) follow.
+(read from the copies, by card and by store), B4 the Excel files (the Relevé's, the overruns'); B5 and the pages
+(F1-F4) follow.
 
 ### The figures (part B1, `ConventionFigures`)
 
@@ -1836,6 +1837,88 @@ figures the copies carry (B2) with R1's rule, in SQL, never a second rule.
   ticket and in total, with other stores' copies at the head office), `ConventionStatementTest` (store: the head office
   forms refused), `ConventionAPITest` (core: `view`, `store`, the tickets' paging and its cap, the refusals),
   `InstallationBeansProofTest` ("decided 159", `HoConventionStatement` on the head office shapes with the module on).
+
+### The Relevé's Excel file (part B4)
+
+Two downloads for the filters on screen, made with the app's POI (`SXSSFWorkbook`, no new library). Each call checks
+like its page (A1's right `read:admin-conventions`, 403 `CONVENTION_FORBIDDEN`; with the module off there is no bean, so
+404) and answers its refusals in JSON before any byte. Then it writes the file to the response as it is made.
+
+- **`GET /conventions/{id}/statement/export?from=&to=&view=card|store&store=<id>&q=&lang=`** (store and head office;
+  `ConventionAPI`, then `ConventionStatementSource.export` and `ConventionStatementExcel`, core). Same parameters and
+  refusals as `/statement` (the period: the current month by default, at most 366 days; at a store `view=store` and
+  `store=` are refused). File `releve-convention-<code>-<from>-<to>.xlsx` (English: `convention-statement-...`).
+  - **Sheet 1** ("Relevé"): the title (convention code and name), then Du / Au (date cells), the view, the store
+    ("Tous les magasins" or "CODE — Name"), the search ("—" when none), "Exporté le", and the sentence that a past period
+    can still change (a later return goes back to its sale's period). Then the view's rows: by card (card, holder, uses,
+    public, discount, paid) or by store (store code, store, the same figures). At the head office, a "tickets sans montants"
+    column follows (an older store's copies). The **total row** always comes from the page's totals query, never from
+    the rows written: it equals the page to the millime even when the file is cut ("Cartes : N", or by store
+    "Magasins : N · Cartes : N").
+  - **Sheet 2** ("Tickets", also by store): one row per ticket, sorted like the view (card then date, or store code then
+    date). Columns: card, holder, store ("CODE — Name", head office only), date and time, number, cashier, use (Oui /
+    Non), public, discount, paid, the returns' numbers (", "), public returned, paid returned, "Rendu", net public / net
+    discount / net paid, and "Sans montants" (head office). The total row (uses and every sum) appears only when no
+    ticket was cut.
+- **`GET /admin/headoffice/conventions/overruns/export?month=&conventionId=&storeId=&search=&lang=`** (head office only;
+  `HoConventionReportAPI`, `HoConventionOverrunService.export`, `ConventionOverrunExcel`). R1's rows for the same filters
+  (a month that is not yyyy-MM: 400 `CONVENTION_OVERRUN_MONTH_INVALID`). File `depassements-conventions-<yyyy-MM>.xlsx`.
+  Header block: month, convention, store, search, export date. One row per overrun: convention code and name, card
+  (text), holder, the limit (its label), the day (date cell, per-day limits), the cap, the counted figure, the overrun
+  (3-decimal amounts for the monthly amount limit, whole numbers otherwise), and each store's share in one text column
+  (`STORE-D 2 / 40.000 ; STORE-E 1 / 12.000`). Total row: the count of overruns.
+- **The cap**: 20,000 rows per sheet. When a sheet has more, a dark red line under its title says so ("Fichier limité à
+  20000 lignes : les 20000 premières sur N. Resserrez les filtres pour avoir le reste."); the file never cuts silently.
+- **Cells**: amounts are numbers (`#,##0.000`, set to the millime); dates and date-times are date cells (`dd/mm/yyyy`,
+  `dd/mm/yyyy hh:mm`); card numbers, ticket numbers and codes are text cells, so a card `00042` stays whole. An empty
+  period gives the header block, the headers and a total row of 0.
+- **`lang`** = `fr` | `en` | `ar` (a region allowed: `ar-TN`, `en_GB`); missing or unknown means French, never an error.
+  The front sends the user's language (F3). Arabic sheets are right to left, with text cells aligned right; numbers and
+  dates keep their formats (Western digits). The file name follows the language (French name for Arabic).
+  - **Checked in Excel** (2026-12-03, `releve-ar.xlsx` of `ConventionStatementExcelTest`, opened and printed to PDF):
+    both sheets right to left, the Arabic labels, the dates as dates (`01/01/2026`, `03/12/2026 09:00`), the amounts as
+    numbers (`100.000`, total `400.000`). The first look found two things, fixed the same day: Latin text (codes, names)
+    sat on the left of right-to-left cells (the text styles are now aligned right in Arabic), and the count labels read
+    badly ("البطاقات: 4" now).
+- **The labels** of every export language live in one class, `ExportLabels` (core `utils`: `lang(String)`,
+  `get`, `format`; an unknown key is a programming error). `ExcelSheets` (core `utils`) holds the workbook, its styles and
+  cell helpers. Both are meant for the other back-end exports later; those are not translated yet.
+- **Streaming**: the checks and the reading build the workbook first (POI keeps 100 rows in memory and writes the rest to
+  temporary files, removed on close). Then `workbook.write` zips straight to the response; the call returns no body. At a
+  store the period is read once (a store's period is small, as for B1). At the head office the rows are read by pages of
+  1,000 (the page's SQL). The tickets come from one streamed query that joins their returns
+  (`HoConventionStatement.exportTickets`: the first 20,000 tickets in a derived table, left joined to `ho_return`), so no
+  second query runs while the stream is open (the SQL Server driver would load the rest of it into memory). The overruns
+  are read by pages of 1,000.
+- **A failure while writing** goes to the log with the file name, the convention id, every filter (from, to, view,
+  store, q, lang; for the overruns: month, conventionId, storeId, search, lang) and the user, and says whether it came
+  "before any byte" (then 500 in JSON) or "after its first bytes" (the download is cut; nothing more can be sent).
+- **Measured**: the writer alone, 20,000 rows + 20,000 tickets (a head office file, every column), 0.75 to 1.4 s,
+  1.7 MB (`ConventionStatementExcelTest.twentyThousand`). The head office's new SQL in a scratch database at ZEN's size
+  (B3's: 34 stores, 3.1M tickets, SANTE 12,750 a month; created and dropped), reads and time with the rows sent:
+
+  | Query | Reads | Time |
+  |---|---|---|
+  | tickets count, a month / 366 days | ticket 336 / 4,057 | 34 / 353 ms |
+  | tickets by card or by store, a month (12,750) | ticket 39,454, card 373, return 2,719 | 424-464 ms |
+  | tickets by store, a month, one store | ticket 2,641, card 3,055, return 507 | 148 ms |
+  | tickets by card or by store, 366 days, first 20,000 | ticket 479,423, card 373, return 2,719 | 1.6 s |
+  | tickets by card, 366 days, card search | ticket 479,291 | 685 ms |
+
+  Every plan seeks B2's date-led index. The ticket reads above the count's come from looking up the cashier columns
+  that index does not include. With every store, `ho_return` (36 MB) and `convention_card` are scanned once and hashed.
+  A year's file is a rare call: not worth an index today.
+- No configuration key, right, event code, table or index.
+- Tests: `ExportLabelsTest` (the language rule, every label in three languages), `ConventionStatementExcelTest` (20,000
+  rows: no cut line, the totals, time and size; over the cap: the line on both sheets, sheet 1's total still every row's,
+  no tickets total; Arabic: right to left, labels, a date a date), `ConventionAPITest` (the file's name and headers, its
+  total = the page's, the card `00042` a text cell, `lang` unknown → French, `ar-TN` → right to left, view and store
+  passed, the 400s, 404, 403, 500 before any byte), `ConventionStatementTest` (store: the file's totals = the API's to
+  the millime, its tickets, the search), `HoConventionStatementTest` (head office, the real SQL: by card
+  and by store, sheet 1 = the page, by card total = by store total, one store, the cap with its lines, the search, an
+  empty period, the overruns' file = R1's rows with each store's share; every column named),
+  `HoConventionReportAPITest` (the overruns' file: 403, name and headers, `lang` unknown → French, 400, 500 before any
+  byte).
 
 ## Tests
 
