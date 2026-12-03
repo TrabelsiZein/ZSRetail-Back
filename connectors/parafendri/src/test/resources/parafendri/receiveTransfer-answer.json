@@ -1,0 +1,9 @@
+{
+  "@odata.context": "http://bc.test:7048/BC280/api/sat/zsretail/v1.0/$metadata#companies(6b29fc40-ca47-1067-b31d-00dd010662da)/receiveTransfer/$entity",
+  "@odata.etag": "W/\"JzE5OzU1NTsn\"",
+  "transferOrderNo": "TO-000123",
+  "postingDate": "2026-12-03",
+  "receiptNo": "PTR-000045",
+  "completelyReceived": true,
+  "lastModifiedDateTime": "2026-12-03T09:12:00Z"
+}

@@ -187,9 +187,35 @@ class ParafendriRestClientTest {
 		IllegalStateException refused = assertThrows(IllegalStateException.class,
 				() -> guarded.postForObject(COMPANIES, "{}", String.class));
 		assertEquals("The parafendri connector only reads from the ERP (GET), apart from posting the tickets to"
-				+ " salesOrders, their invoices to shipAndInvoice, the returns to salesReturnOrders and the closings to"
-				+ " posClosings, and the invoice fields of one sales order (PATCH salesOrders(id)): POST " + COMPANIES
-				+ " refused, nothing was sent.", refused.getMessage());
+				+ " salesOrders, their invoices to shipAndInvoice, the returns to salesReturnOrders, the closings to"
+				+ " posClosings and the transfers' receipts to receiveTransfer, the invoice fields of one sales order"
+				+ " (PATCH salesOrders(id)) and the quantity to receive of one transfer line (PATCH"
+				+ " transferOrders(id)/transferOrderLines(id)): POST " + COMPANIES + " refused, nothing was sent.",
+				refused.getMessage());
+		// 3.6.0, Réception transfert: a PATCH only on one line of one transfer by their GUIDs, no query; a POST to
+		// receiveTransfer only, no query; transferOrders itself is read only
+		String transferOrders = COMPANIES + "(" + COMPANY_ID + ")/transferOrders";
+		String transferId = "5b2c0a11-0001-f111-9a06-00155d66bd01";
+		String lineId = "9e41aa03-0001-f111-9a06-00155d66bd01";
+		String oneLine = transferOrders + "(" + transferId + ")/transferOrderLines(" + lineId + ")";
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(transferOrders, "{}", String.class),
+				"a PATCH of the page");
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(transferOrders + "(" + transferId + ")",
+				"{}", String.class), "a PATCH of one transfer");
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(transferOrders + "(" + transferId
+				+ ")/transferOrderLines(10000)", "{}", String.class), "a line id that is not a GUID");
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(oneLine + "?$select=id", "{}",
+				String.class), "a query");
+		assertThrows(IllegalStateException.class, () -> guarded.postForObject(oneLine, "{}", String.class),
+				"a POST to one line");
+		assertThrows(IllegalStateException.class, () -> guarded.postForObject(transferOrders, "{}", String.class),
+				"a POST to transferOrders");
+		String receiveTransfer = COMPANIES + "(" + COMPANY_ID + ")/receiveTransfer";
+		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(receiveTransfer, "{}", String.class),
+				"a PATCH, even to receiveTransfer");
+		assertThrows(IllegalStateException.class,
+				() -> guarded.postForObject(receiveTransfer + "?$filter=x", "{}", String.class), "a query");
+		assertThrows(IllegalStateException.class, () -> guarded.delete(oneLine), "a DELETE of one line");
 		// 3.6.0, step 3 part 4b: a PATCH only on one sales order by its GUID, no query
 		String salesOrdersPage = COMPANIES + "(" + COMPANY_ID + ")/salesOrders";
 		assertThrows(IllegalStateException.class, () -> guarded.patchForObject(salesOrdersPage, "{}", String.class),
@@ -235,11 +261,17 @@ class ParafendriRestClientTest {
 		String oneOrder = salesOrders + "(c0ffee00-0001-f111-9a06-00155d66bd01)";
 		posts.expect(requestTo(oneOrder)).andExpect(method(HttpMethod.PATCH))
 				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+		posts.expect(requestTo(receiveTransfer)).andExpect(method(HttpMethod.POST))
+				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+		posts.expect(requestTo(oneLine)).andExpect(method(HttpMethod.PATCH))
+				.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
 		guarded.postForObject(salesOrders, "{}", String.class);
 		guarded.postForObject(shipAndInvoice, "{}", String.class);
 		guarded.postForObject(salesReturnOrders, "{}", String.class);
 		guarded.postForObject(posClosings, "{}", String.class);
 		guarded.patchForObject(oneOrder, "{}", String.class);
+		guarded.postForObject(receiveTransfer, "{}", String.class);
+		guarded.patchForObject(oneLine, "{}", String.class);
 		posts.verify();
 	}
 

@@ -1,5 +1,7 @@
 package com.digithink.zsretail.connector.parafendri.connector;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -24,6 +26,7 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrderRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriShipAndInvoiceRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriReceiveTransferRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriTransferOrderRow;
 import com.digithink.zsretail.connector.parafendri.config.ParafendriConfig;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriMapper;
@@ -57,6 +60,7 @@ import com.digithink.zsretail.erp.api.dto.ErpSyncFilter;
 import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketLineDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTransferOrderDTO;
+import com.digithink.zsretail.erp.api.dto.ErpTransferReceiptResult;
 import com.digithink.zsretail.erp.api.dto.PullOperationResult;
 
 import lombok.extern.log4j.Log4j2;
@@ -74,7 +78,9 @@ import lombok.extern.log4j.Log4j2;
  * locations of the company ({@link #fetchLocations}) and the one customer of the point de vente ({@link
  * #fetchCustomers}), which the till needs as its default customer (PASSENGER_CUSTOMER). 3.6.0: a return and its lines
  * posted in one call as a sales return order ({@link #pushReturn}), looked up first too. 3.6.0, Réception transfert:
- * the transfers shipped to the store, read now ({@link #fetchTransfersInTransit}, {@link #fetchTransferInTransit}). Every
+ * the transfers shipped to the store, read now ({@link #fetchTransfersInTransit}, {@link #fetchTransferInTransit}), a
+ * line's quantity to receive set ({@link #setTransferLineQuantityToReceive}) and a transfer received
+ * ({@link #receiveTransfer}). Every
  * other fetch answers an empty list, every other push or update a failure, so the store's file keeps
  * erp.sync.enabled=false until the jobs are written.
  */
@@ -945,6 +951,70 @@ public class ParafendriConnector implements ErpConnector {
 		LAST_PULL.set(new PullOperationResult<>(
 				transfer == null ? Collections.emptyList() : Collections.singletonList(transfer), address, summary));
 		return transfer;
+	}
+
+	/**
+	 * Réception transfert: the quantity the next receipt receives on one line, PATCH transferOrders(id)/
+	 * transferOrderLines(lineId) { qtyToReceive } (If-Match: *). Success: the line id as the external reference. A
+	 * missing or negative quantity is refused before anything is sent (REFUSED); ids that are not GUIDs too. Business
+	 * Central's refusal (above the quantity in transit): REFUSED with its text; no connection: NOT_REACHABLE; no answer
+	 * after sending: NO_ANSWER (safe: the line is read again and set again).
+	 */
+	@Override
+	public ErpOperationResult setTransferLineQuantityToReceive(String transferId, String lineId, BigDecimal quantity) {
+		String address = transferId == null || lineId == null ? client.transferOrdersAddress()
+				: client.transferOrderLineAddress(transferId, lineId);
+		Map<String, Object> request = ParafendriRestClient.quantityToReceiveRequest(quantity);
+		if (quantity == null || quantity.signum() < 0) {
+			return ErpOperationResult.failure("parafendri: no quantity to receive set on line " + lineId + " of transfer "
+					+ transferId + ": the quantity " + (quantity == null ? "is missing" : quantity.toPlainString()
+							+ " is below 0") + "; nothing was sent", request, null, address)
+					.withFailure(ErpFailure.REFUSED);
+		}
+		try {
+			client.patchTransferOrderLine(transferId, lineId, quantity);
+			return ErpOperationResult.success(lineId.trim(), request, null, address);
+		} catch (ParafendriReadException e) {
+			return ErpOperationResult.failure(e.getMessage(), request, errorBody(e), address).withFailure(e.getFailure());
+		}
+	}
+
+	/**
+	 * Réception transfert: the transfer received in Business Central, POST receiveTransfer { transferOrderNo,
+	 * postingDate } (each line for its qtyToReceive, all or nothing). Success: the receipt number (the external
+	 * reference) and completelyReceived. No number: refused, nothing sent. A 201 without a receipt number: NO_ANSWER (it
+	 * may be received: read the transfer again). Business Central's refusal (400, French text): REFUSED; no connection:
+	 * NOT_REACHABLE (nothing sent); no answer after sending: NO_ANSWER. Never sent twice here.
+	 */
+	@Override
+	public ErpTransferReceiptResult receiveTransfer(String transferNo, LocalDate postingDate) {
+		String address = client.receiveTransferAddress();
+		String number = transferNo == null ? "" : transferNo.trim();
+		Map<String, String> request = ParafendriRestClient.receiveTransferRequest(number, postingDate);
+		if (number.isEmpty()) {
+			return ErpTransferReceiptResult.of(ErpOperationResult.failure(
+					"parafendri: no transfer received: its number is missing; nothing was sent", request, null, address)
+					.withFailure(ErpFailure.REFUSED));
+		}
+		try {
+			ParafendriReceiveTransferRow answer = client.postReceiveTransfer(number, postingDate);
+			if (answer == null || !notBlank(answer.getReceiptNo())) {
+				return ErpTransferReceiptResult.of(ErpOperationResult.failure("parafendri: Business Central answered the"
+						+ " receipt of transfer " + number + " without a receipt number: it may be received, the transfer"
+						+ " is read again before anything else", request, answer, address)
+						.withFailure(ErpFailure.NO_ANSWER));
+			}
+			ErpTransferReceiptResult result = ErpTransferReceiptResult.received(number, postingDate,
+					answer.getReceiptNo().trim(), answer.getCompletelyReceived(), request, answer, address);
+			result.setMessage("parafendri: transfer " + number + " received in Business Central as "
+					+ answer.getReceiptNo().trim() + (Boolean.TRUE.equals(answer.getCompletelyReceived())
+							? ", completely" : Boolean.FALSE.equals(answer.getCompletelyReceived())
+									? ", some still in transit" : ""));
+			return result;
+		} catch (ParafendriReadException e) {
+			return ErpTransferReceiptResult.of(ErpOperationResult.failure(e.getMessage(), request, errorBody(e), address)
+					.withFailure(e.getFailure()));
+		}
 	}
 
 	/** The store's point de vente, trimmed; none: refused (ErpSyncWarningException), nothing read or sent. */
