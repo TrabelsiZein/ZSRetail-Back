@@ -70,7 +70,11 @@ sqlcmd afterwards needs `-I` (the filtered index, as for `sales_header` from 3.6
 ## The flow
 
 1. **The transfers** (`GET /transfer-receptions/transfers`): read now from the ERP, each with the reception open on it
-   here (`openReceptionId`, `openReceptionStatus`).
+   here (`openReceptionId`, `openReceptionStatus`) and `validatedReceptions`, the number of its receptions this store
+   validated (a transfer still in transit after one was received in part: the list says "Reçu en partie" while no
+   reception is open on it; "Recevoir" stays). This store's table is read twice for the whole list (the open receptions,
+   then the validated counts by transfer number, `TransferReceptionRepository.countByTransfer`, at most 1,000 numbers
+   a statement), never once per transfer; no other ERP call.
 2. **Open** (`POST /transfer-receptions {transferNo}`, 201): the transfer read with its lines; every line with something
    in transit (> 0) copied at 0, with its local item: the item whose code is the ERP item number, else whose ERP id is;
    a line with a variant: the item of that NAV item number and variant. 409 `RECEPTION_ALREADY_OPEN {id}` while one is

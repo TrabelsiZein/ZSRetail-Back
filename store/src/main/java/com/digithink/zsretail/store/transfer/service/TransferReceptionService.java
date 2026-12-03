@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -106,18 +107,27 @@ public class TransferReceptionService {
 
 	// --- the transfers to receive ---------------------------------------------------------------------------------
 
-	/** The transfers the ERP shipped to this store, read now, each with the reception open on it here (if any). */
+	/**
+	 * The transfers the ERP shipped to this store, read now, each with the reception open on it here (if any) and the
+	 * number of its receptions this store validated (validatedReceptions: a transfer still in transit after one was
+	 * received in part). The ERP once; this store's table twice for the whole list, never once per transfer.
+	 */
 	public List<TransferInTransitDTO> transfersInTransit() {
 		List<ErpTransferOrderDTO> transfers = readErp(() -> erp.pullTransfersInTransit(), "the transfers to receive");
+		if (transfers == null) {
+			transfers = Collections.emptyList();
+		}
 		Map<String, TransferReception> open = new HashMap<>();
+		Map<String, Long> validated = new HashMap<>();
 		String location = location();
 		if (location != null) {
 			for (TransferReception reception : receptions.findByTransferToCodeAndStatusIn(location, OPEN)) {
 				open.put(reception.getTransferNo(), reception);
 			}
+			validated = validatedCounts(location, transfers);
 		}
 		List<TransferInTransitDTO> answer = new ArrayList<>();
-		for (ErpTransferOrderDTO transfer : transfers == null ? Collections.<ErpTransferOrderDTO>emptyList() : transfers) {
+		for (ErpTransferOrderDTO transfer : transfers) {
 			TransferInTransitDTO dto = new TransferInTransitDTO();
 			dto.setNumber(transfer.getNumber());
 			dto.setTransferFromCode(transfer.getTransferFromCode());
@@ -129,9 +139,27 @@ public class TransferReceptionService {
 				dto.setOpenReceptionId(reception.getId());
 				dto.setOpenReceptionStatus(reception.getStatus().name());
 			}
+			dto.setValidatedReceptions(validated.getOrDefault(transfer.getNumber(), 0L));
 			answer.add(dto);
 		}
 		return answer;
+	}
+
+	/** At most this many numbers in one IN list (SQL Server takes up to 2,100 parameters in a statement). */
+	static final int COUNT_CHUNK = 1000;
+
+	/** The validated receptions of these transfers at this location, by transfer number (none: absent). */
+	Map<String, Long> validatedCounts(String location, List<ErpTransferOrderDTO> transfers) {
+		List<String> numbers = transfers.stream().map(ErpTransferOrderDTO::getNumber).filter(Objects::nonNull).distinct()
+				.collect(Collectors.toList());
+		Map<String, Long> counts = new HashMap<>();
+		for (int from = 0; from < numbers.size(); from += COUNT_CHUNK) {
+			List<String> chunk = numbers.subList(from, Math.min(from + COUNT_CHUNK, numbers.size()));
+			for (Object[] row : receptions.countByTransfer(location, TransferReceptionStatus.VALIDATED, chunk)) {
+				counts.put((String) row[0], ((Number) row[1]).longValue());
+			}
+		}
+		return counts;
 	}
 
 	// --- open, get ------------------------------------------------------------------------------------------------
