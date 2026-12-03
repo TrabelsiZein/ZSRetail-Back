@@ -185,8 +185,9 @@ switch: `CHANGELOG.md`, 3.5.0, "Before deployment".
 ## Upgrade from 3.5.0 to 3.6.0: the head office before its stores
 
 Each database runs `core/src/main/resources/db/3.6.0/update.sql` (sqlcmd `-I -f 65001`: the script makes filtered
-indexes, and a session without `QUOTED_IDENTIFIER` then can no longer write those tables), then the 3.6.0 WAR. In a
-network, **the head office is upgraded to 3.6.0 before its stores**:
+indexes, and a session without `QUOTED_IDENTIFIER` then can no longer write those tables), then the 3.6.0 WAR. At a
+head office the script builds the history indexes (conventions step 5, H1: about 20 s at 3 million tickets): run it
+with the head office stopped. In a network, **the head office is upgraded to 3.6.0 before its stores**:
 
 - a 3.6.0 store sends the convention card on its ticket and return copies (conventions step 6, U1). A 3.5.0 head
   office accepts the copy but drops the fields it does not know, and the store marks the copy as sent: that ticket

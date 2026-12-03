@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.FetchType;
+import javax.persistence.Index;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
 import javax.persistence.Table;
@@ -21,7 +22,7 @@ import lombok.ToString;
 
 /** One line of a {@link HoTicket} (task 2.3). Replaced with its ticket. */
 @Entity
-@Table(name = "ho_ticket_line")
+@Table(name = "ho_ticket_line", indexes = @Index(name = "ix_ho_ticket_line_ticket", columnList = "ticket_id"))
 @Data
 @EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor

@@ -51,6 +51,10 @@ import com.digithink.zsretail.support.Installations;
  * (src/test/resources/config/installation-beans.txt). Written so that it runs unchanged before and after: it names no
  * annotation. -Dinstallation.proof.write=true writes the record again (only on the code before the change). Code cleanup
  * step 6: the beans are named as before the moves (support/ClassRenames), so the record stays as it was.
+ * <p>
+ * 3.6.0, conventions step 5 (H1's prompt): configs/dev/headoffice.properties says convention.enabled=true: its line gained
+ * the module's six beans (ConventionAPI, ConventionService, ConventionCards, ConventionCardImport, ConventionEvents,
+ * HoConventionReportAPI), 51 as the shape "head office, conventions on"; every other line unchanged.
  */
 class InstallationBeansProofTest {
 

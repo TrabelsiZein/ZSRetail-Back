@@ -282,6 +282,69 @@ BEGIN
 END
 GO
 
+-- Conventions, step 5, part H1: the head office's history indexes (none before 3.6.0 but the primary keys and the
+-- (store, number) unique keys). A document's lines and payments by their parent: the details, the history's line and
+-- payment counts, and every copy received again (it loads the old lines and payments to replace them) read the whole
+-- table without them. The tickets and returns history by date (range, sorted by date then id, paged) and its count,
+-- and the dashboard's day: led by the date (the history's store filter, (:storeId = 0 or store_id = :storeId), cannot
+-- seek a store-led index), the filter columns included so the count reads the index alone. In the entities as @Index
+-- (Hibernate makes them on a new database, the date ones without INCLUDE: HoHistoryIndexes gives them their final form
+-- at the start, with these statements). Guarded on the definition (the key column alone, no filter, the included
+-- columns): made when missing or different, nothing on a second run. Measured at ZEN's size (3.1M tickets, 9.3M lines,
+-- 3.4M payments): about 20 s for the five, the head office stopped (docs/roadmap/conventions.md, "Step 5", H1).
+IF OBJECT_ID(N'ho_ticket_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket_line', N'ticket_id') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.name = N'ix_ho_ticket_line_ticket'
+		AND i.object_id = OBJECT_ID(N'ho_ticket_line') AND i.has_filter = 0
+		AND INDEX_COL(N'ho_ticket_line', i.index_id, 1) = N'ticket_id' AND INDEX_COL(N'ho_ticket_line', i.index_id, 2) IS NULL)
+BEGIN
+	IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_line_ticket' AND object_id = OBJECT_ID(N'ho_ticket_line'))
+		EXEC(N'DROP INDEX ix_ho_ticket_line_ticket ON ho_ticket_line');
+	EXEC(N'CREATE INDEX ix_ho_ticket_line_ticket ON ho_ticket_line (ticket_id)');
+END
+IF OBJECT_ID(N'ho_ticket_payment', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket_payment', N'ticket_id') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.name = N'ix_ho_ticket_payment_ticket'
+		AND i.object_id = OBJECT_ID(N'ho_ticket_payment') AND i.has_filter = 0
+		AND INDEX_COL(N'ho_ticket_payment', i.index_id, 1) = N'ticket_id' AND INDEX_COL(N'ho_ticket_payment', i.index_id, 2) IS NULL)
+BEGIN
+	IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_payment_ticket' AND object_id = OBJECT_ID(N'ho_ticket_payment'))
+		EXEC(N'DROP INDEX ix_ho_ticket_payment_ticket ON ho_ticket_payment');
+	EXEC(N'CREATE INDEX ix_ho_ticket_payment_ticket ON ho_ticket_payment (ticket_id)');
+END
+IF OBJECT_ID(N'ho_return_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return_line', N'return_id') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.name = N'ix_ho_return_line_return'
+		AND i.object_id = OBJECT_ID(N'ho_return_line') AND i.has_filter = 0
+		AND INDEX_COL(N'ho_return_line', i.index_id, 1) = N'return_id' AND INDEX_COL(N'ho_return_line', i.index_id, 2) IS NULL)
+BEGIN
+	IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_return_line_return' AND object_id = OBJECT_ID(N'ho_return_line'))
+		EXEC(N'DROP INDEX ix_ho_return_line_return ON ho_return_line');
+	EXEC(N'CREATE INDEX ix_ho_return_line_return ON ho_return_line (return_id)');
+END
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'sales_date') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.name = N'ix_ho_ticket_sales_date'
+		AND i.object_id = OBJECT_ID(N'ho_ticket') AND i.has_filter = 0
+		AND INDEX_COL(N'ho_ticket', i.index_id, 1) = N'sales_date' AND INDEX_COL(N'ho_ticket', i.index_id, 2) IS NULL
+		AND (SELECT COUNT(*) FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+			WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 1
+			AND c.name IN (N'store_id', N'status', N'session_number', N'sales_number')) = 4)
+BEGIN
+	IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_sales_date' AND object_id = OBJECT_ID(N'ho_ticket'))
+		EXEC(N'DROP INDEX ix_ho_ticket_sales_date ON ho_ticket');
+	EXEC(N'CREATE INDEX ix_ho_ticket_sales_date ON ho_ticket (sales_date) INCLUDE (store_id, status, session_number, sales_number)');
+END
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'return_date') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.name = N'ix_ho_return_return_date'
+		AND i.object_id = OBJECT_ID(N'ho_return') AND i.has_filter = 0
+		AND INDEX_COL(N'ho_return', i.index_id, 1) = N'return_date' AND INDEX_COL(N'ho_return', i.index_id, 2) IS NULL
+		AND (SELECT COUNT(*) FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+			WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 1
+			AND c.name IN (N'store_id', N'status', N'session_number', N'return_number')) = 4)
+BEGIN
+	IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_return_return_date' AND object_id = OBJECT_ID(N'ho_return'))
+		EXEC(N'DROP INDEX ix_ho_return_return_date ON ho_return');
+	EXEC(N'CREATE INDEX ix_ho_return_return_date ON ho_return (return_date) INCLUDE (store_id, status, session_number, return_number)');
+END
+GO
+
 -- Conventions, step 6, part S1 (docs/modules/conventions.md, "The 'online only' switch"): per store, set at the head
 -- office next to the loyalty switches, sent with each heartbeat answer. Head office table only (guarded: a store
 -- database has no ho_store since 2.3). Nullable, no default, no backfill: null is read as off (as today). In

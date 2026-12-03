@@ -475,7 +475,26 @@ files), F4 (the histories).
   (part B2)". Where it differs from the plan: the figures ride on `SalesCopyMapper.CardNames` (`withFigures`); a card
   ticket without a benefit gets no figure (U1's JSON kept). B1's open point closed the same day: the 3.6.0 script run on
   `pos_store_d` (the store with the latest data), `ix_sales_header_convention` there, the Relevé's query seeks it.
-  Live: the head office's sums equal stores D's and E's Relevé to the millime. Next: H1.
+  Live: the head office's sums equal stores D's and E's Relevé to the millime.
+- **H1** (2026-12-03): the head office's history indexes, read from the real queries (`HoTicketRepository.search` and
+  `countLines` / `countPayments`, `HoReturnRepository.search`, the details' lines and payments, a copy received again
+  loading its old lines and payments, the dashboard's day): `ix_ho_ticket_line_ticket` (`ticket_id`),
+  `ix_ho_ticket_payment_ticket` (`ticket_id`), `ix_ho_return_line_return` (`return_id`), `ix_ho_ticket_sales_date`
+  (`sales_date`) INCLUDE (`store_id`, `status`, `session_number`, `sales_number`), `ix_ho_return_return_date`
+  (`return_date`) INCLUDE (`store_id`, `status`, `session_number`, `return_number`). The entities' `@Index`, the script's
+  guarded statements (the key column alone, no filter, the included columns: rebuilt when different, nothing on a
+  second run) and the same in `HoHistoryIndexes` at the start (Hibernate cannot say INCLUDE). Where it differs from the
+  plan: the date indexes are led by the date, not the store (the history's `(:storeId = 0 or store_id = :storeId)`
+  cannot seek a store-led index; a store-led one would be used by none of the queries), and they include the filter
+  columns so the count reads the index alone; nothing on the session queries (`salesBySession`, not in H1's list).
+  `salesDate` and `returnDate` gained `@Column(name = ...)` (the same column): an `@Index` names a column by its
+  logical name, which for a field without a name is the field's (`salesDate`), and Hibernate refuses `sales_date`.
+  Measured in a scratch database at ZEN's size (3.1M tickets, 9.3M lines, 3.4M payments, 62k returns; created and
+  dropped): every query of the list goes from a clustered scan to a seek (tickets page 106,541 reads / 3.7 s → 40 / 1 ms;
+  a page's line counts 185,697 → 30; a ticket's lines 186,069 → 12; the dashboard's day 106,949 → 26,132); the
+  five made in 9.9 s (about 20 s on one CPU), a second run 90 ms. Open: the histories open without a date, so their count
+  reads the whole network's range of the index each time (0.67 s at ZEN's size, 1.3 s before); a default period or no
+  `lower(number) like '%'` when the number is empty would end it (B5 / F4 to decide). Next: B3.
 
 ## Step 6 — the head office (agreed 2026-12-01)
 

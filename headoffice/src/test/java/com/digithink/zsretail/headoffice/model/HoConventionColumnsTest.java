@@ -37,7 +37,7 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
  * the script gets the same columns, the script then adds only the indexes. Each statement guarded by its table (a store
  * made since 2.3 has none) and its column (a second run changes nothing); the two filtered indexes are the script's only.
  */
-class HoConventionColumnsTest {
+public class HoConventionColumnsTest {
 
 	private static final String[][] COLUMNS = {
 			{ "ho_ticket", "convention_code", "nvarchar(30)" },
@@ -105,8 +105,8 @@ class HoConventionColumnsTest {
 		return found.get(0);
 	}
 
-	/** Hibernate's statements over the entities of core and of the head office, normalised. */
-	private static List<String> hibernateDdl() throws Exception {
+	/** Hibernate's statements over the entities of core and of the head office, normalised (also HoHistoryIndexesTest). */
+	public static List<String> hibernateDdl() throws Exception {
 		StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
 				.applySetting(AvailableSettings.DIALECT, "org.hibernate.dialect.SQLServer2012Dialect")
 				.applySetting("hibernate.temp.use_jdbc_metadata_defaults", "false").build();

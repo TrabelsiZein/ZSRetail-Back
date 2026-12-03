@@ -117,6 +117,9 @@ import com.digithink.zsretail.support.Installations;
  * says false; the EMTOP files configs/customers/erp-prod and dev/store-a, store-a-erp, store-test-nav say true): "keys
  * 125" and one line per configuration, true on those four stores, false on the other stores, (none) on a head office;
  * every other line unchanged.
+ * <p>
+ * 3.6.0, conventions step 5 (H1's prompt): configs/dev/headoffice.properties says convention.enabled=true (the dev
+ * head office, as stores D and E): its line true; every other line unchanged.
  */
 class ConfigurationKeysProofTest {
 

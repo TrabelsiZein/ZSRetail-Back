@@ -40,6 +40,10 @@ step 1's parts).
   null read as off): the stores count with what they have, as without it. Set it per store at the head office (PUT
   `/admin/headoffice/stores/{id}` with `conventionRequiresOnline`; the Stores page's switch comes with F2) only where a
   convention with limits must never be given without the head office's answer.
+- **A head office with a long history: run the 3.6.0 script with the head office stopped** (step 5, H1). It builds five
+  indexes on `ho_ticket`, `ho_ticket_line`, `ho_ticket_payment`, `ho_return`, `ho_return_line`: about 20 s at ZEN's
+  size (3.1M tickets, 9.3M lines), seconds at Happyness's. On SQL Server Standard or Express an index build blocks
+  the table's writes while it runs: stopped, no store's copy waits on it. A later run of the script does nothing.
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):
@@ -393,6 +397,10 @@ step 1's parts).
   to use the rebuilt indexes. No new configuration key.
 
 ### Enhancements
+- Head office, the tickets and returns histories (conventions step 5, part H1): their pages, counts, details and the
+  dashboard's day read indexes instead of whole tables; a copy received again finds its old lines and payments the
+  same way. At ZEN's size the tickets page goes from 3.7 s to 1 ms, a ticket's lines from 186k pages read to 12. No
+  result changes.
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:
   a connector making the tickets' invoices, `WHOLE_TICKET_EXPORT`, takes `ErpTicketDTO.INVOICE_FISCAL_REGISTRATION_MAX`,
   20): a longer value is refused (400) with invoice-now's message instead of being stored and refused later by the
@@ -530,6 +538,13 @@ step 1's parts).
   it differs, nothing on a second run), the same statements in `ConventionScriptObjects`. Run on `pos_headoffice`
   2026-12-03 (twice, `sqlcmd -I`). The stores' card documents of before B2 get the figures when sent again (dev:
   marked PENDING by SQL).
+- Conventions, step 5, part H1 (a head office): the history indexes `ix_ho_ticket_line_ticket` (`ticket_id`),
+  `ix_ho_ticket_payment_ticket` (`ticket_id`), `ix_ho_return_line_return` (`return_id`), `ix_ho_ticket_sales_date`
+  (`sales_date`) INCLUDE (`store_id`, `status`, `session_number`, `sales_number`) and `ix_ho_return_return_date`
+  (`return_date`) INCLUDE (`store_id`, `status`, `session_number`, `return_number`); each guarded by its table, its key
+  column and its definition (dropped and made again when it differs, nothing on a second run); the same statements in
+  `HoHistoryIndexes` at the start, the five in the entities' `@Index`. About 20 s at ZEN's size (3.1M tickets, 9.3M
+  lines). Run on `pos_headoffice` 2026-12-03 (twice, `sqlcmd -I`).
 - "Already in the ERP with a different amount": `erp_conflict_amount` (`float`, nullable, no default, no backfill) on
   `sales_header`, `return_header` and `cashier_session`, in Hibernate's form (`ErpConflictColumnsTest`); each guarded.
 

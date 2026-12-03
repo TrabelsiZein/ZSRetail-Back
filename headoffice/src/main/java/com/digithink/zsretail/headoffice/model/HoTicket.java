@@ -8,6 +8,7 @@ import javax.persistence.CascadeType;
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.FetchType;
+import javax.persistence.Index;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
 import javax.persistence.OneToMany;
@@ -36,7 +37,8 @@ import lombok.ToString;
  */
 @Entity
 @Table(name = "ho_ticket",
-		uniqueConstraints = @UniqueConstraint(name = "uk_ho_ticket_store_number", columnNames = { "store_id", "sales_number" }))
+		uniqueConstraints = @UniqueConstraint(name = "uk_ho_ticket_store_number", columnNames = { "store_id", "sales_number" }),
+		indexes = @Index(name = "ix_ho_ticket_sales_date", columnList = "sales_date"))
 @Data
 @EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor
@@ -52,6 +54,7 @@ public class HoTicket extends _BaseEntity {
 	@Column(name = "sales_number", nullable = false)
 	private String salesNumber;
 
+	@Column(name = "sales_date")
 	private LocalDateTime salesDate;
 
 	private LocalDateTime completedDate;
