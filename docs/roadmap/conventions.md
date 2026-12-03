@@ -532,6 +532,15 @@ files), F4 (the histories).
   the plan: the view by store and the store filter only at a head office (a store refuses them; its rows are its own
   sales); the tab on NO_CARD conventions too; the head office's store list is the stores taking its promotions. Not
   checked on screen yet (no instance running): the screen tests come next. B5, F2 and F4 still to do.
+- **F2** (2026-12-03, front `f21c6b0`): the head office's "Dépassements" page, in Catalogue just after "Conventions"
+  (`read:admin-conventions`, hidden with the module off, absent at a store): the current month at once, the convention,
+  store and search filters, the explaining sentence, the rows (limit, value, counted, excess, each store's share), an
+  empty month named; a row opens its tickets in the Relevé's window, made one shared component
+  (`ConventionTicketsWindow.vue`) for the tab and the page, with the limit's figure for an amount limit; the Excel button
+  through the same download helper. What it does: `docs/modules/conventions.md`, "The overruns page and its Excel button
+  (part F2, front)". Where it differs from the plan: **the count is on the Conventions list** (a warning line with a
+  link, at a head office, when above 0), not on the menu entry: the `@core` horizontal menu's links have no badge, so it
+  would not have been a small change. Not checked on screen yet. B5 and F4 still to do.
 
 ## Step 6 — the head office (agreed 2026-12-01)
 

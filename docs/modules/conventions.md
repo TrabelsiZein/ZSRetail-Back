@@ -1618,8 +1618,8 @@ failure is one WARN line and the start goes on. Checked live: store D got the th
 
 The usage of a convention for a period, read from the tickets (no usage table). The decisions (2026-12-02/03) and the
 parts: `docs/roadmap/conventions.md`, "Step 5". B1 is the store's back end, B2 the copies' figures, B3 the head office's
-(read from the copies, by card and by store), B4 the Excel files (the Relevé's, the overruns'), F1 + F3 the Relevé tab and its Excel button; B5 and the pages
-(F2, F4) follow.
+(read from the copies, by card and by store), B4 the Excel files (the Relevé's, the overruns'), F1 + F3 the Relevé tab and its Excel button, F2 the
+head office's overruns page and its Excel button; B5 and F4 follow.
 
 ### The figures (part B1, `ConventionFigures`)
 
@@ -1963,6 +1963,49 @@ and menu entry), as for the back end. A store whose conventions are the head off
   and the five refusal codes, read from the back end's Java, in three languages.
 - **Not checked on screen yet**: no instance ran when it was built (2026-12-03). The screen tests (a store and a head
   office, one file each, the tab in Arabic) come after.
+- **Since F2** the tickets window is one component, `ConventionTicketsWindow.vue`, shared with the overruns page (below);
+  the tab gives it the row's query (`ticketsQuery`), and the window adds the page at a head office (`pagedTickets`).
+
+### The overruns page and its Excel button (part F2, front)
+
+A head office page only: "Dépassements" (`ZSRetail-Front/src/views/admin/conventions/ConventionOverruns.vue`; its rules
+in `src/libs/convention-overruns.js`; the calls `listOverruns`, `countOverruns` and `downloadOverruns` in
+`src/libs/conventions.js`). Route `admin-headoffice-convention-overruns` (`/headoffice/conventions/overruns`), no store
+twin; `read:admin-conventions` and the module on (`byConvention`, `meta.conventions`), as the back end's
+`HoConventionReportAPI`. The menu entry is in Catalogue just after "Conventions"; the module off, the menu hides it as it
+hides Conventions.
+
+- **The filters**: the month (the current one at once; previous / next, never past the current month, and "Ce mois";
+  its name in the screen's language), a convention ("Toutes les conventions" or one, every state), a store (the stores
+  taking the head office's promotions, as the Relevé) and a search on the card or the holder (300 ms after the last
+  key). They are exactly `GET /admin/headoffice/conventions/overruns`'s parameters (`overrunsParams`: month,
+  conventionId, storeId, search trimmed, page from 0, size at most 100).
+- **The page**: one sentence says what an overrun is (stores sold while the head office could not be asked, and a card
+  went over a limit). A row: the convention (code and name), the card whole and its holder, the limit (its kind, with
+  its day for a per-day limit, its month otherwise), the limit's value, the counted figure, the excess (red, "+"),
+  and each store's share (its code, uses and amount). An amount limit's figures have 3 decimals; the others are counts
+  of uses. An empty month names the month; with filters, the empty state offers to clear them. A refusal shows its
+  text (`serverErrors.CONVENTION_OVERRUN_MONTH_INVALID` translated).
+- **The tickets behind a row**: the Relevé's window (`ConventionTicketsWindow.vue`) and the Relevé's call
+  (`/conventions/{id}/statement/tickets`, `overrunTicketsQuery`): the row's card over the row's day (a per-day limit)
+  or its month, every store (no store parameter: the store column says who sold what), by 50. For an amount limit the
+  window adds the "Compté (limite)" column and figure: the ticket's `limitAmount` net of its returns' (`netLimitAmount`).
+- **The Excel button**: `GET .../overruns/export` with exactly the filters on screen (never the page) and `lang`, the
+  screen's (`overrunsExportParams`), through the Relevé's helper (`downloadExport`): busy while the file comes, a
+  refusal shown as sent and nothing saved, a JSON answer never saved. Name when the answer gives none: the server's
+  pattern (`depassements-conventions-<yyyy-MM>.xlsx`, `convention-overruns-<yyyy-MM>.xlsx` in English).
+- **The count** (`/overruns/count` for the current month): a warning line on the Conventions list at a head office,
+  only when it is above 0 ("N dépassements de convention en décembre 2026", a link to the page). Not on the menu entry:
+  the horizontal menu's links carry no badge in `@core`, and a badge there would need a call after login and a refresh
+  inside a closed dropdown.
+- **Labels**: `admin.conventions.overruns.*` (30 keys, two plural forms of the count), `statement.figures.limit` and
+  `statement.ticketColumns.limit`, in fr / en / ar.
+- **Checks**: `tools/conventions-check.mjs` (the month helpers across a year and a leap February, the month in three
+  languages, the list's and the export's parameters and language, the tickets' query, the limits read from
+  `HoConventionOverrunService.java`, the stores' share, the page's calls, the count on the list, the labels in three
+  languages, the one download helper and the one tickets window) and `tools/headoffice-menu-check.mjs` (the route, its
+  guard and keys, no store twin, the entry just after Conventions).
+- **Not checked on screen yet** (2026-12-03, no instance running).
 
 ## Tests
 
