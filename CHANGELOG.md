@@ -395,6 +395,17 @@ step 1's parts).
   received and received again; an older store sends none (the columns stay empty, no error). Every other copy keeps its
   JSON and hash. The overruns (R1) give the same results; their month queries now say `convention_code is not null`
   to use the rebuilt indexes. No new configuration key.
+- Conventions, step 5, part B3: the head office answers the Relevé (`GET /conventions/{id}/statement` and
+  `/statement/tickets`, the store's DTOs), read from the copies' figures of the stores that take its promotions (none:
+  an empty page, not an error). Two views: by card (the card whole, the holder, uses, public, paid, discount) and by
+  store (`view=store`: a return counts at the store that made it); an optional store filter (`store=<id>`); the search
+  on the card or the holder, by store on the store's code or name; paged in SQL, the totals over every row kept. The
+  tickets behind a row, by card, by store or both (the overruns page will use it), paged (50, at most 200), with the
+  store, cashier, use, returns, "rendu", net and the limits' figure (`limitAmount`, equal to the overruns' sum). The
+  copies of an older store count their use and add 0 (`ticketsWithoutFigures`, `figuresMissing`). Same period rules as
+  the store (current month, at most 366 days). At a store `view=store` and `store=` are refused (400
+  `CONVENTION_STATEMENT_HEAD_OFFICE_ONLY`); an unknown view: 400 `CONVENTION_STATEMENT_VIEW_INVALID`. No new
+  configuration key, no script.
 
 ### Enhancements
 - Head office, the tickets and returns histories (conventions step 5, part H1): their pages, counts, details and the

@@ -2,12 +2,14 @@ package com.digithink.zsretail.store.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
@@ -31,12 +33,14 @@ import org.springframework.context.annotation.ClassPathScanningCandidateComponen
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 
+import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.dto.ConventionStatementRowDTO;
 import com.digithink.zsretail.core.convention.dto.ConventionStatementTicketDTO;
 import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.core.convention.model.ConventionCard;
 import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
 import com.digithink.zsretail.core.convention.service.ConventionStatementPeriod;
+import com.digithink.zsretail.core.convention.service.ConventionStatementQuery;
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ReturnHeader;
@@ -363,6 +367,22 @@ class ConventionStatementTest {
 				ConventionStatementPeriod.of("2026-10-01", "2026-10-31", TODAY), null, 0, 20));
 		assertTrue(rows(none).isEmpty());
 		assertEquals(0, totals(none).get("cards"));
+	}
+
+	@Test
+	@DisplayName("B3: a store refuses the head office's forms (the view by store, a store filter) with a code; the view"
+			+ " by card asked as such is B1's answer")
+	void headOfficeFormsRefused() {
+		novemberData();
+		for (ConventionStatementQuery query : Arrays.asList(ConventionStatementQuery.of("store", null, null, 0, 20),
+				ConventionStatementQuery.of("card", 7L, null, 0, 20))) {
+			ConventionException refused = assertThrows(ConventionException.class,
+					() -> tx(() -> statement.statement(health, november(), query)));
+			assertEquals(ConventionStatementQuery.HEAD_OFFICE_ONLY, refused.getCode());
+		}
+		assertThrows(ConventionException.class, () -> tx(() -> statement.tickets(health, amal, 7L, november(), 0, 50)));
+		assertEquals(rows(tx(() -> statement.statement(health, november(), null, 0, 20))), rows(tx(
+				() -> statement.statement(health, november(), ConventionStatementQuery.of("CARD", null, null, 0, 20)))));
 	}
 
 	@Test

@@ -8,27 +8,45 @@ import com.digithink.zsretail.core.convention.model.ConventionCard;
 /**
  * 3.6.0, conventions step 5 (docs/modules/conventions.md, "The Relevé"): where a convention's statement is read. A store
  * reads its own tickets (part B1, store.service.ConventionStatement); a head office the ticket and return copies of its
- * stores (part B3). ConventionAPI answers 404 CONVENTION_STATEMENT_UNAVAILABLE where no source exists.
+ * stores (part B3, headoffice.service.HoConventionStatement). ConventionAPI answers 404 CONVENTION_STATEMENT_UNAVAILABLE
+ * where no source exists.
  * <p>
  * The figures, everywhere: a counted line is a line with a convention amount (the fiscal stamp never); public = its
  * quantity x its unit price TTC; paid = its TTC x the ticket's factor (the ticket discount; points, vouchers and meal
  * tickets are payments); discount = public - paid; each rounded to the millime per ticket and per return; net of the
  * returns, which go back to the period of the sale. Tickets = the limits' uses (convention_use = 1).
+ * <p>
+ * Part B3: the query (ConventionStatementQuery) carries the view (by card, or by store at a head office), the store kept
+ * and the page; the tickets behind a row may be a store's (no card) and are paged at a head office. A store refuses the
+ * head office's forms (400 CONVENTION_STATEMENT_HEAD_OFFICE_ONLY).
  */
 public interface ConventionStatementSource {
 
 	/**
-	 * One row per card that bought in the period (ConventionStatementRowDTO), sorted by card number; {@code search} in
-	 * the card number and the holder's name (contained, case ignored). {from, to, content, totalElements, totalPages,
-	 * number, size, totals: {cards, tickets, publicAmount, paidAmount, discountAmount}} (the totals of every row the
-	 * search keeps).
+	 * One row per card (view CARD, sorted by card number; the search in the card number and the holder's name) or per
+	 * store (view STORE, a head office: sorted by store code; the search in the store's code and name) that bought in the
+	 * period, the store kept if any. {from, to, content, totalElements, totalPages, number, size, totals: {cards,
+	 * tickets, publicAmount, paidAmount, discountAmount}} (the totals of every row the filters keep, never of the page).
 	 */
-	Map<String, Object> statement(Convention convention, ConventionStatementPeriod period, String search, int page,
-			int size);
+	Map<String, Object> statement(Convention convention, ConventionStatementPeriod period, ConventionStatementQuery query);
 
 	/**
-	 * The tickets of one card in the period (ConventionStatementTicketDTO, by completed date), each with its returns:
-	 * {from, to, cardNumber, holderName, tickets, totals}.
+	 * The tickets of the period (ConventionStatementTicketDTO, by completed date), each with its returns: one card's
+	 * (card set), of the store kept if any (a head office); a store's whole (card null, a head office). {from, to,
+	 * cardNumber, holderName, tickets, totals}; at a head office also the store's fields and the page's (totalElements,
+	 * totalPages, number, size; the totals over every page).
 	 */
-	Map<String, Object> tickets(Convention convention, ConventionCard card, ConventionStatementPeriod period);
+	Map<String, Object> tickets(Convention convention, ConventionCard card, Long storeId, ConventionStatementPeriod period,
+			int page, int size);
+
+	/** Part B1's form: by card, every store. */
+	default Map<String, Object> statement(Convention convention, ConventionStatementPeriod period, String search,
+			int page, int size) {
+		return statement(convention, period, ConventionStatementQuery.byCard(search, page, size));
+	}
+
+	/** Part B1's form: one card, every store, the first page. */
+	default Map<String, Object> tickets(Convention convention, ConventionCard card, ConventionStatementPeriod period) {
+		return tickets(convention, card, null, period, 0, ConventionStatementQuery.TICKETS_DEFAULT_SIZE);
+	}
 }

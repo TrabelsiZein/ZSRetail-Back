@@ -38,6 +38,13 @@ public class ConventionStatementTicketDTO {
 	private BigDecimal netPublicAmount = BigDecimal.ZERO;
 	private BigDecimal netPaidAmount = BigDecimal.ZERO;
 	private BigDecimal netDiscountAmount = BigDecimal.ZERO;
+	/**
+	 * Part B3, a head office: the limits' own figure (convention_amount, as the overruns sum it), for the overruns page;
+	 * none at a store.
+	 */
+	private BigDecimal limitAmount;
+	/** Part B3, a head office: true when the copy carries no figures (a store build before step 5 B2): amounts 0. */
+	private Boolean figuresMissing;
 
 	/** A return of the ticket: what it took back of the counted lines (public, paid), whatever its date. */
 	@Data
@@ -49,5 +56,7 @@ public class ConventionStatementTicketDTO {
 		private String storeCode;
 		private BigDecimal publicAmount = BigDecimal.ZERO;
 		private BigDecimal paidAmount = BigDecimal.ZERO;
+		/** Part B3, a head office: the limits' figure it gave back (convention_amount). */
+		private BigDecimal limitAmount;
 	}
 }

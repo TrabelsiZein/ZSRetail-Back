@@ -30,4 +30,9 @@ public class ConventionStatementRowDTO {
 	private BigDecimal publicAmount = BigDecimal.ZERO;
 	private BigDecimal paidAmount = BigDecimal.ZERO;
 	private BigDecimal discountAmount = BigDecimal.ZERO;
+	/**
+	 * Part B3, a head office: the tickets counted with no figures (a card ticket copied from a store build before step 5
+	 * B2: its use counts, its amounts add 0); only when there are some.
+	 */
+	private Long ticketsWithoutFigures;
 }

@@ -30,6 +30,7 @@ import com.digithink.zsretail.core.convention.repository.ConventionCardRepositor
 import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.convention.service.ConventionCardExcel;
 import com.digithink.zsretail.core.convention.service.ConventionStatementPeriod;
+import com.digithink.zsretail.core.convention.service.ConventionStatementQuery;
 import com.digithink.zsretail.core.convention.service.ConventionStatementSource;
 import com.digithink.zsretail.core.convention.service.ConventionCardImport;
 import com.digithink.zsretail.core.convention.service.ConventionCards;
@@ -59,7 +60,10 @@ import lombok.extern.log4j.Log4j2;
  * <li>step 5, part B1: GET /conventions/{id}/statement?from=&amp;to=&amp;q=&amp;page=&amp;size= and GET
  * /conventions/{id}/statement/tickets?card=&amp;from=&amp;to= (read): the Relevé, read from the tickets
  * ({@link ConventionStatementSource}); 400 CONVENTION_STATEMENT_PERIOD_INVALID, CONVENTION_STATEMENT_CARD_REQUIRED; 404
- * CONVENTION_CARD_NOT_FOUND, CONVENTION_STATEMENT_UNAVAILABLE (no source: a head office until part B3).</li>
+ * CONVENTION_CARD_NOT_FOUND, CONVENTION_STATEMENT_UNAVAILABLE (no source).</li>
+ * <li>step 5, part B3: the statement also takes view=card|store (400 CONVENTION_STATEMENT_VIEW_INVALID) and
+ * store=&lt;id&gt;, the tickets store=&lt;id&gt; (a store's tickets, no card needed), page and size; a store refuses the
+ * view by store and a store filter (400 CONVENTION_STATEMENT_HEAD_OFFICE_ONLY).</li>
  * </ul>
  * Without the right: 403 CONVENTION_FORBIDDEN. A change refused: 400 {error, code, params} (the front's
  * serverErrors.&lt;code&gt;), 404 CONVENTION_NOT_FOUND / CONVENTION_CARD_NOT_FOUND, 409 CONVENTION_OWNED_BY_HEAD_OFFICE on
@@ -217,23 +221,38 @@ public class ConventionAPI {
 	/**
 	 * The convention's statement for a period (from, to: yyyy-MM-dd, both included; the current month by default; at
 	 * most 366 days): one row per card that bought in it, with the totals (ConventionStatementSource.statement). Read
-	 * right; also on a store whose conventions are the head office's (its own sales).
+	 * right; also on a store whose conventions are the head office's (its own sales). Part B3: view=card|store (by store
+	 * at a head office only), store=&lt;id&gt; (the store kept, a head office only).
 	 */
 	@GetMapping("/{id}/statement")
 	public ResponseEntity<?> statement(@PathVariable long id, @RequestParam(required = false) String from,
 			@RequestParam(required = false) String to, @RequestParam(required = false) String q,
+			@RequestParam(required = false) String view, @RequestParam(required = false) Long store,
 			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-		return answer(READ, () -> source().statement(convention(id), period(from, to), q, page, size));
-	}
-
-	/** The tickets of one card (its number) in the period, each with its returns (read right). */
-	@GetMapping("/{id}/statement/tickets")
-	public ResponseEntity<?> statementTickets(@PathVariable long id, @RequestParam(required = false) String card,
-			@RequestParam(required = false) String from, @RequestParam(required = false) String to) {
 		return answer(READ, () -> {
 			Convention convention = convention(id);
 			ConventionStatementPeriod period = period(from, to);
-			return source().tickets(convention, card(convention, card), period);
+			return source().statement(convention, period, ConventionStatementQuery.of(view, store, q, page, size));
+		});
+	}
+
+	/**
+	 * The tickets in the period, each with its returns (read right): one card's (its number), of the store kept if any;
+	 * or, at a head office, a store's whole (store without card). Neither: 400 CONVENTION_STATEMENT_CARD_REQUIRED. Paged
+	 * at a head office (size 50 by default, at most 200; the totals over every page).
+	 */
+	@GetMapping("/{id}/statement/tickets")
+	public ResponseEntity<?> statementTickets(@PathVariable long id, @RequestParam(required = false) String card,
+			@RequestParam(required = false) Long store, @RequestParam(required = false) String from,
+			@RequestParam(required = false) String to, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "50") int size) {
+		return answer(READ, () -> {
+			Convention convention = convention(id);
+			ConventionStatementPeriod period = period(from, to);
+			boolean noCard = card == null || card.trim().isEmpty();
+			ConventionCard found = store != null && noCard ? null : card(convention, card);
+			return source().tickets(convention, found, store, period, Math.max(0, page),
+					ConventionStatementQuery.ticketsSize(size));
 		});
 	}
 

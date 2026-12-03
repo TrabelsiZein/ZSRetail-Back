@@ -20,6 +20,7 @@ import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.core.convention.model.ConventionCard;
 import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
 import com.digithink.zsretail.core.convention.service.ConventionStatementPeriod;
+import com.digithink.zsretail.core.convention.service.ConventionStatementQuery;
 import com.digithink.zsretail.core.convention.service.ConventionStatementSource;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
 import com.digithink.zsretail.core.repository.ReturnLineRepository;
@@ -61,8 +62,17 @@ public class ConventionStatement implements ConventionStatementSource {
 
 	@Override
 	@Transactional(readOnly = true)
-	public Map<String, Object> statement(Convention convention, ConventionStatementPeriod period, String search,
-			int page, int size) {
+	public Map<String, Object> statement(Convention convention, ConventionStatementPeriod period,
+			ConventionStatementQuery query) {
+		if (query.getView() == ConventionStatementQuery.View.STORE) {
+			throw ConventionStatementQuery.headOfficeOnly("view");
+		}
+		if (query.getStoreId() != null) {
+			throw ConventionStatementQuery.headOfficeOnly("store");
+		}
+		String search = query.getSearch();
+		int page = query.getPage();
+		int size = query.getSize();
 		List<Sold> tickets = tickets(convention, 0L, period);
 		// One row per card, in the order of the card numbers
 		Map<Long, ConventionStatementRowDTO> byCard = new LinkedHashMap<>();
@@ -123,7 +133,12 @@ public class ConventionStatement implements ConventionStatementSource {
 
 	@Override
 	@Transactional(readOnly = true)
-	public Map<String, Object> tickets(Convention convention, ConventionCard card, ConventionStatementPeriod period) {
+	public Map<String, Object> tickets(Convention convention, ConventionCard card, Long storeId,
+			ConventionStatementPeriod period, int page, int size) {
+		if (storeId != null) {
+			throw ConventionStatementQuery.headOfficeOnly("store");
+		}
+		// One card's tickets of a period are few: not paged at a store (page and size unused)
 		List<ConventionStatementTicketDTO> list = new ArrayList<>();
 		ConventionStatementRowDTO totals = new ConventionStatementRowDTO();
 		for (Sold t : tickets(convention, card.getId(), period)) {

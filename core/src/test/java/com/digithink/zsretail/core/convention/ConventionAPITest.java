@@ -385,20 +385,24 @@ class ConventionAPITest {
 					@Override
 					public java.util.Map<String, Object> statement(
 							com.digithink.zsretail.core.convention.model.Convention convention,
-							com.digithink.zsretail.core.convention.service.ConventionStatementPeriod period, String search,
-							int page, int size) {
-						calls.add(convention.getCode() + " " + period.getFrom() + " " + period.getTo() + " " + search + " "
-								+ page + " " + size);
+							com.digithink.zsretail.core.convention.service.ConventionStatementPeriod period,
+							com.digithink.zsretail.core.convention.service.ConventionStatementQuery query) {
+						calls.add(convention.getCode() + " " + period.getFrom() + " " + period.getTo() + " "
+								+ query.getSearch() + " " + query.getPage() + " " + query.getSize() + " " + query.getView()
+								+ " " + query.getStoreId());
 						return java.util.Collections.singletonMap("from", period.getFrom().toString());
 					}
 
 					@Override
 					public java.util.Map<String, Object> tickets(
 							com.digithink.zsretail.core.convention.model.Convention convention,
-							com.digithink.zsretail.core.convention.model.ConventionCard card,
-							com.digithink.zsretail.core.convention.service.ConventionStatementPeriod period) {
-						calls.add(convention.getCode() + " " + card.getCardNumber() + " " + period.getFrom());
-						return java.util.Collections.singletonMap("cardNumber", card.getCardNumber());
+							com.digithink.zsretail.core.convention.model.ConventionCard card, Long storeId,
+							com.digithink.zsretail.core.convention.service.ConventionStatementPeriod period, int page,
+							int size) {
+						calls.add(convention.getCode() + " " + (card == null ? null : card.getCardNumber()) + " "
+								+ storeId + " " + period.getFrom() + " " + page + " " + size);
+						return java.util.Collections.singletonMap("cardNumber",
+								card == null ? "none" : card.getCardNumber());
 					}
 				});
 		mvc.perform(get("/conventions/" + id + "/statement").param("from", "2026-11-01").param("to", "2026-11-30")
@@ -406,7 +410,20 @@ class ConventionAPITest {
 				.andExpect(jsonPath("$.from").value("2026-11-01"));
 		mvc.perform(get("/conventions/" + id + "/statement/tickets").param("card", " min-77 ").param("from", "2026-11-01"))
 				.andExpect(status().isOk()).andExpect(jsonPath("$.cardNumber").value("MIN-77"));
-		assertEquals(Arrays.asList("MIN 2026-11-01 2026-11-30 amal 1 50", "MIN MIN-77 2026-11-01"), calls);
+		// B3: the view and the store go to the source; the tickets of a store need no card; page and size (at most 200)
+		mvc.perform(get("/conventions/" + id + "/statement").param("view", "Store").param("store", "7"))
+				.andExpect(status().isOk());
+		mvc.perform(get("/conventions/" + id + "/statement/tickets").param("store", "7").param("page", "2")
+				.param("size", "500")).andExpect(status().isOk()).andExpect(jsonPath("$.cardNumber").value("none"));
+		mvc.perform(get("/conventions/" + id + "/statement/tickets").param("card", "MIN-77").param("store", "7"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$.cardNumber").value("MIN-77"));
+		assertEquals(Arrays.asList("MIN 2026-11-01 2026-11-30 amal 1 50 CARD null", "MIN MIN-77 null 2026-11-01 0 50",
+				"MIN " + java.time.YearMonth.now().atDay(1) + " " + java.time.YearMonth.now().atEndOfMonth()
+						+ " null 0 20 STORE 7",
+				"MIN null 7 " + java.time.YearMonth.now().atDay(1) + " 2 200",
+				"MIN MIN-77 7 " + java.time.YearMonth.now().atDay(1) + " 0 50"), calls);
+		refusal(mvc.perform(get("/conventions/" + id + "/statement").param("view", "month")), 400,
+				"CONVENTION_STATEMENT_VIEW_INVALID").andExpect(jsonPath("$.params.view").value("month"));
 		refusal(mvc.perform(get("/conventions/" + id + "/statement").param("from", "2026-01-01").param("to", "2027-01-02")),
 				400, "CONVENTION_STATEMENT_PERIOD_INVALID").andExpect(jsonPath("$.params.reason").value("TOO_LONG"));
 		refusal(mvc.perform(get("/conventions/" + id + "/statement/tickets")), 400,
@@ -418,7 +435,7 @@ class ConventionAPITest {
 		refusal(mvc.perform(get("/conventions/" + id + "/statement")), 403, "CONVENTION_FORBIDDEN");
 		refusal(mvc.perform(get("/conventions/" + id + "/statement/tickets").param("card", "MIN-77")), 403,
 				"CONVENTION_FORBIDDEN");
-		assertEquals(2, calls.size());
+		assertEquals(5, calls.size(), "no call refused reached the source");
 	}
 
 	@Test

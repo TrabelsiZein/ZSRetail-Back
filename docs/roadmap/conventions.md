@@ -495,6 +495,20 @@ files), F4 (the histories).
   five made in 9.9 s (about 20 s on one CPU), a second run 90 ms. Open: the histories open without a date, so their count
   reads the whole network's range of the index each time (0.67 s at ZEN's size, 1.3 s before); a default period or no
   `lower(number) like '%'` when the number is empty would end it (B5 / F4 to decide). Next: B3.
+- **B3** (2026-12-03): the head office's Relevé (`HoConventionStatement`, headoffice, behind the module): the same two
+  calls and DTOs as the store, read in SQL from the copies' B2 figures with R1's sum, of the stores taking the head
+  office's promotions (none: an empty page). `view=card|store` (by store: a return at the store that made it; the
+  totals of the two views equal), `store=<id>`, the search (card or holder; store code or name), paged in SQL with the
+  totals over every page; the tickets behind a row by card, by store or both (the overruns page's call), paged (50, at
+  most 200), with the store and `limitAmount` (= R1's sum, tested); an older store's copies count their use and add 0
+  (`ticketsWithoutFigures`, `figuresMissing`). At a store `view=store` and `store=` are refused (400
+  `CONVENTION_STATEMENT_HEAD_OFFICE_ONLY`). What it does: `docs/modules/conventions.md`, "The Relevé at the head office
+  (part B3)". Where it differs from the plan: the head office's tickets call is paged (the store's stays whole); the
+  rows and tickets carry the store; a return in another store cannot happen today (written in the module document,
+  with how the two views would show it). Measured at ZEN's size: every call seeks B2's or U1's indexes, a month 336 +
+  39 pages, 15-270 ms; 366 days 2.3 s. Live on D and E: equal to each store's own to the millime, per card, per ticket
+  and in total; the two views' totals equal. The live check found a 500 that H2 hid (SQL Server names no expression;
+  every column now named, tested). Next: B4.
 
 ## Step 6 — the head office (agreed 2026-12-01)
 

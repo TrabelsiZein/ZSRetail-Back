@@ -1617,8 +1617,8 @@ failure is one WARN line and the start goes on. Checked live: store D got the th
 ## The Relevé (step 5)
 
 The usage of a convention for a period, read from the tickets (no usage table). The decisions (2026-12-02/03) and the
-parts: `docs/roadmap/conventions.md`, "Step 5". B1 is the store's back end; the head office's (B3, read from the
-copies, which B2 gives the same figures), the exports (B4) and the pages (F1-F3) follow.
+parts: `docs/roadmap/conventions.md`, "Step 5". B1 is the store's back end, B2 the copies' figures, B3 the head office's
+(read from the copies, by card and by store); the exports (B4) and the pages (F1-F3) follow.
 
 ### The figures (part B1, `ConventionFigures`)
 
@@ -1667,8 +1667,9 @@ figures up so the head office shows the same millimes.
     `completed_date` in [first day 00:00, the day after the last 00:00).
   - Other refusals: 400 `CONVENTION_STATEMENT_CARD_REQUIRED` (no `card`), 404 `CONVENTION_NOT_FOUND`,
     `CONVENTION_CARD_NOT_FOUND` (unknown, or a card of another convention; the number trimmed and upper-cased), 404
-    `CONVENTION_STATEMENT_UNAVAILABLE` where no source exists (a head office until B3; its figures arrive with the
-    copies since B2, below).
+    `CONVENTION_STATEMENT_UNAVAILABLE` where no source exists (none now: a head office answers since B3, below).
+    The head office's own parameters (`view`, `store`) are refused at a store: 400
+    `CONVENTION_STATEMENT_HEAD_OFFICE_ONLY` (`field`).
 - **Where it reads** (`ConventionStatement`, store, a plain bean on every store as `ConventionUsage`: it does nothing
   until the API calls it; the core interface `ConventionStatementSource`, which B3 implements at the head office):
   the period's tickets (`SalesHeaderRepository.conventionStatementTickets`, on the new filtered index), then every line
@@ -1739,6 +1740,102 @@ a card carries its Relevé figures, computed by `ConventionFigures` when the cop
   values; an older store's copy, columns empty), `HoConventionColumnsTest` (the four columns in Hibernate's form),
   `ConventionScriptObjectsTest` (the definition guard, word for word in the script), `HoConventionOverrunServiceTest`
   (R1's queries with and without the code condition give the same rows, per store and search).
+
+### The Relevé at the head office (part B3)
+
+The same two calls as the store, answered at a head office with the module on (`HoConventionStatement`, headoffice,
+`@ConditionalOnInstallation(CONVENTION)`: off, no bean, the API answers 404 as every convention call; the right
+`read:admin-conventions`, 403 `CONVENTION_FORBIDDEN`, as A1). The same DTOs, so the front has one shape. It sums the
+figures the copies carry (B2) with R1's rule, in SQL, never a second rule.
+
+- **Which tickets**: the copies (`ho_ticket`, `ho_return`) of the stores whose promotions come from the head office
+  (`StoreRepository.promotionsFromHeadOfficeIds`: a store that owns its promotions owns its conventions, its copies are
+  not read). None (a head office without such a store, or `store=` one that is not among them): an empty page, all
+  totals 0, not an error. A ticket: its `convention_code` is the convention's, `completed_date` in the period, `COMPLETED`
+  or `REFUNDED`, `convention_use` set; its figures as sold. A return: `COMPLETED`, `original_completed_date` in the period
+  (whatever its own date: it goes back to its sale's period, as at the store), less what it took back. Each figure cast to
+  `decimal(38,18)`, summed, rounded to 9 places then half up to the millime (R1's sum).
+- **`GET /conventions/{id}/statement?from=&to=&view=card|store&store=<id>&q=&page=&size=`** → the store's shape:
+  `{from, to, content: [row], totalElements, totalPages, number, size, totals}`.
+  - `view=card` (the default; case ignored; another word: 400 `CONVENTION_STATEMENT_VIEW_INVALID`, `field`): a row per
+    card number: `cardNumber` (whole), `cardId` and `holderName` when the head office knows the card, `tickets` (the
+    uses), `publicAmount`, `paidAmount`, `discountAmount`; sorted by card number; `q` in the card number or the holder's
+    name (contained, case ignored). `totals`: `cards`, `tickets`, `publicAmount`, `paidAmount`, `discountAmount`.
+  - `view=store`: a row per store: `storeId`, `storeCode`, `storeName` and the same four figures; sorted by store code;
+    `q` in the store's code or name. `totals`: `stores` (the rows), `cards` (the distinct cards with a ticket in those
+    stores: a card used in two stores counts once), then the same figures.
+  - `store=<id>` (both views): one store only.
+  - The totals are over every row the filters keep, never the page (`size` 20 by default, at most 100).
+- **`GET /conventions/{id}/statement/tickets?card=<number>&store=<id>&from=&to=&page=&size=`**: the tickets behind a row;
+  by card (`card`), by store (`store`) or both (the overruns page: card + month + store). At least one of the two (`card`
+  missing without a store: 400 `CONVENTION_STATEMENT_CARD_REQUIRED`). A ticket as at the store (`salesNumber`,
+  `completedDate`, `status`, `cashier`, `use`, `returnedInFull` "rendu", its figures, its `returns`, the `net...` three)
+  with, at the head office, `storeId`, `storeCode`, `storeName`, `limitAmount` (the limits' figure, `convention_amount`)
+  on the ticket and on each return. Sorted by completed date; paged in SQL (50 by default, at most 200: a store's month
+  may be thousands of tickets; the store's call stays unpaged). `totals` (over every page): `tickets` (the uses),
+  `publicAmount`, `paidAmount`, `discountAmount`, `limitAmount`; `cardNumber` / `holderName` and `storeId` /
+  `storeCode` / `storeName` at the top when given.
+  - **`limitAmount`** equals what the overruns (R1) sum for the same card and period, in total and per store: the
+    tickets' `convention_amount` less their returns', by the same rule (`HoConventionStatementTest.limitAmountIsR1s`).
+- **The period**: `ConventionStatementPeriod`, the store's class (the current month by default, at most 366 days).
+- **A return made in another store** cannot happen today: a return is always of a ticket of its own store
+  (`return_header.original_sales_header_id` is NOT NULL, the store looks the ticket up in its own database), and a
+  return's copy names its ticket by number only. The Relevé sums by R1's rule anyway, so that day it would show as
+  follows: by card, nothing changes (the card's row is the network's: the sale and the return both in it); by store, the
+  return is taken off the store that made it (store B's row lower, store A's row as sold), the two totals still equal;
+  behind a row, the return is in the sums of its store but under no ticket (the tickets call attaches a return by
+  store and number).
+- **An older store's copies** (sent before B2, or by a store before 3.6.0): no figures. Their use counts (`tickets`),
+  their amounts add 0; the row and the totals say how many with `ticketsWithoutFigures` (only when some), the ticket
+  with `figuresMissing: true` (its amounts 0, never "rendu"); `limitAmount` is there when the copy has it (U1). Never an
+  error. A store's documents sent again after its upgrade get the figures (B2).
+- **At a store** the two head office forms are refused: `view=store` or `store=`, 400
+  `CONVENTION_STATEMENT_HEAD_OFFICE_ONLY` (`field` `view` or `store`); `view=card` is accepted (the default).
+- **The SQL** (native, `EntityManager`; `ConventionStatementQuery`, core, carries view, store, search, page, size):
+  one union of the tickets and the returns, grouped by card (left join `convention_card` for the holder) or by store
+  (join `ho_store`), a `having` keeping a group with a ticket or a return with figures, paged with `offset / fetch`; a
+  totals query over the same groups. Every query says `convention_code is not null` so SQL Server seeks B2's filtered
+  date-led indexes (`ix_ho_ticket_convention_date`, `ix_ho_return_convention_date`); the tickets of one card seek U1's
+  card-led ones. Every column of a query has its own name: SQL Server names no expression and Hibernate refuses two
+  columns of one name (H2 names them by their text, so only the live check showed it;
+  `HoConventionStatementTest.everyColumnNamed`).
+- **Measured** in a scratch database at ZEN's size (34 stores, 3.1M tickets, 93k returns, 5 conventions, SANTE 12,750
+  tickets a month over 5,000 cards; created and dropped), a month of SANTE, reads per table and time:
+
+  | Call | Every store | Store 5 |
+  |---|---|---|
+  | by card, totals | ticket 336, return 39 / 21-201 ms | the same reads / 21 ms |
+  | by card, page 1 of 20 | + card 88 / 118 ms | + card 80 / 19 ms |
+  | by card, last page | + card 20,321 / 270 ms | |
+  | by card, holder search (totals) | + card 126 (scan) / 248 ms | |
+  | by card, 366 days, totals / page 1 | ticket 4,057, return 414 / 2.3 s / 1.3 s | |
+  | by store, totals / page | ticket 336, return 39, store 34 / 126-211 ms | store 2 / 15 ms |
+  | by store, the cards count | ticket 336 / 72 ms | |
+  | a card's tickets, totals / page / returns | ticket 12, return 3 / 1-8 ms | ticket 6 / 1-6 ms |
+  | a store's tickets, totals / page 1 / last page / returns | | ticket 336 / 189 / 1,415, return 507 / 7-18 ms |
+
+  Every plan seeks B2's date-led indexes (a month's SANTE tickets of the whole network: 336 pages) or U1's card-led
+  ones; no clustered scan of `ho_ticket` or `ho_return`. The holder search scans `convention_card` (126 pages: its
+  `like '%x%'` cannot seek). The last page of the by-card view joins every card before the offset (20k reads, 0.27 s);
+  not worth more today.
+- **Checked live (2026-12-03)**: `pos_headoffice` with stores D and E (ports 888, 559, 561, B3's build), December: for
+  each store and each convention, the head office's Relevé with `store=` equals the store's own to the millime, per
+  card, per ticket (use, "rendu", returns, net) and in total (D: D2-SANTE 11 cards, 14 uses, 1,475.600 public / 1,180.480
+  paid; E: D2-SANTE 5 cards, 606.900 / 485.520; D4-NEW 1 card, 714.000 / 606.900), and the head office's store tickets
+  call gives the same totals; with every store, the by-card total equals the by-store total (D2-SANTE 13 cards, 19 uses,
+  2,082.500 / 1,666.000: three cards used in both stores counted once). The first run found the unnamed columns above
+  (500 at the head office); fixed and checked again.
+- No configuration key, right, event code, table or index.
+- Tests: `HoConventionStatementTest` (head office, H2, the real native SQL: by card with the holder and an older
+  store's copy; by store, and both totals equal; no store of the head office's promotions: an empty page; a return
+  made at another store; the search on card and holder, and on store; paging with the totals over every page; the
+  tickets behind a row, by card and by store, with the store, cashier, returns, "rendu", net, a return of the next
+  month; `limitAmount` = R1's; the 366-day cap; the bean only with the module; every column named),
+  `ConventionStatementRoundTripTest` (network-tests: a store's tickets copied by the real `JpaSalesDocumentSource` and
+  received by the real `SalesCopyReceiver`, the head office's Relevé with that store = the store's own, per card, per
+  ticket and in total, with other stores' copies at the head office), `ConventionStatementTest` (store: the head office
+  forms refused), `ConventionAPITest` (core: `view`, `store`, the tickets' paging and its cap, the refusals),
+  `InstallationBeansProofTest` ("decided 159", `HoConventionStatement` on the head office shapes with the module on).
 
 ## Tests
 
