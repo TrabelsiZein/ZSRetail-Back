@@ -254,14 +254,35 @@ public class ZZDataInitializer {
 				responsible.addAll(TRANSFER_RECEPTION_PERMISSIONS); // 3.6.0: a new database, the module on
 			}
 			AppRole responsibleRole = ensureRole("RESPONSIBLE", "Responsable", false, responsible);
-			if (applicationModeService.isTransferReceptionEnabled()) {
-				// 3.6.0: the one module given to RESPONSIBLE at every start (a database of before, the module turned on later)
-				addMissingPermissions(responsibleRole, TRANSFER_RECEPTION_PERMISSIONS);
-			}
+			giveTransferReceptionRightsOnce(responsibleRole);
 			ensureRole("POS_USER", "Caissier", true, POS_PERMISSIONS);
 		}
 		// Step E (3.1.0): the users of before without a role get the role of their enum's name by JDBC
 		// (TillSchemaUpgrade.assignRolesOfLegacyUsers, called by init after this method), the enum being retired
+	}
+
+	/**
+	 * 3.6.0, Réception transfert: RESPONSIBLE gets the two rights once, at the first start with the module on (a new
+	 * database: already in its seed), and the read-only General Setup row {@link #TRANSFER_RECEPTION_RIGHTS_MARKER} is
+	 * written. Afterwards nothing: rights an admin removed from RESPONSIBLE on the Roles page stay removed (ADMIN is
+	 * topped up at every start, as for every module). Module off: nothing, no row.
+	 */
+	private void giveTransferReceptionRightsOnce(AppRole responsibleRole) {
+		if (!applicationModeService.isTransferReceptionEnabled()
+				|| generalSetupRepository.findByCode(TRANSFER_RECEPTION_RIGHTS_MARKER).isPresent()) {
+			return;
+		}
+		addMissingPermissions(responsibleRole, TRANSFER_RECEPTION_PERMISSIONS);
+		GeneralSetup marker = new GeneralSetup();
+		marker.setCode(TRANSFER_RECEPTION_RIGHTS_MARKER);
+		marker.setValeur(LocalDateTime.now().withNano(0).toString());
+		marker.setDescription("3.6.0: the Réception transfert rights were given to RESPONSIBLE, once (read only).");
+		marker.setReadOnly(true);
+		marker.setConfigType(ConfigType.STRING);
+		marker.setActive(true);
+		marker.setCreatedBy("System");
+		marker.setUpdatedBy("System");
+		generalSetupRepository.save(marker);
 	}
 
 	private AppRole ensureRole(String name, String label, boolean isPosRole, java.util.Set<String> permissions) {
@@ -547,14 +568,20 @@ public class ZZDataInitializer {
 	/**
 	 * 3.6.0, Réception transfert: the pages "Transferts à recevoir" and "Réceptions de transferts" (read) and the count,
 	 * validation and cancel (write), the keys the API checks. Only on a store with transferreception.enabled=true: in the
-	 * ADMIN and RESPONSIBLE sets of a new database, and given to both at every start there (a database of before, the
-	 * module turned on later; RESPONSIBLE gets nothing else at a start). Off: nothing added, nothing removed. Never on a
-	 * head office (the switch stops its start). The cashier: the Roles page.
+	 * ADMIN and RESPONSIBLE sets of a new database; ADMIN gets them at every start there, RESPONSIBLE once (the marker row
+	 * below: what an admin removes from RESPONSIBLE stays removed). Off: nothing added, nothing removed. Never on a head
+	 * office (the switch stops its start). The cashier: the Roles page.
 	 */
 	public static final String TRANSFER_RECEPTIONS_READ_PERMISSION = "read:admin-transfer-receptions";
 	public static final String TRANSFER_RECEPTIONS_WRITE_PERMISSION = "write:admin-transfer-receptions";
 	static final Set<String> TRANSFER_RECEPTION_PERMISSIONS = Collections.unmodifiableSet(new HashSet<>(
 			Arrays.asList(TRANSFER_RECEPTIONS_READ_PERMISSION, TRANSFER_RECEPTIONS_WRITE_PERMISSION)));
+
+	/**
+	 * 3.6.0: the read-only General Setup row written when RESPONSIBLE got the Réception transfert rights (once, at the
+	 * first start with the module on; its value: when). As TillRightsMigration.MARKER: delete it to give them again.
+	 */
+	public static final String TRANSFER_RECEPTION_RIGHTS_MARKER = "TRANSFER_RECEPTION_RIGHTS_GIVEN";
 
 	static final Set<String> POS_MACHINES_ADMIN_PERMISSIONS = new HashSet<>(
 			Arrays.asList("read:admin-rfid-pos-machines"));
