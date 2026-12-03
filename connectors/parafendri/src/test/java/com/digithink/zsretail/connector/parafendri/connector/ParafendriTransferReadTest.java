@@ -39,7 +39,8 @@ import com.digithink.zsretail.erp.api.dto.ErpTransferOrderLineDTO;
  * the API "Ordres de transfert" v1.0, § 4). The list: the store's point de vente filtered, headers only (no $expand),
  * next links followed, another point de vente left out. One transfer: its number and the point de vente filtered, its
  * lines expanded, every line kept (also one with nothing in transit), dates and texts as the plug gives them. None
- * listed: null. Refusals: no DEFAULT_LOCATION, no number, an HTTP error, lines in several pages, two rows of a number.
+ * listed: null. Lines in several pages: every page read, never one missed. Refusals: no DEFAULT_LOCATION, no number, an
+ * HTTP error, a page of lines that cannot be read, two rows of a number.
  */
 class ParafendriTransferReadTest {
 
@@ -197,16 +198,92 @@ class ParafendriTransferReadTest {
 				+ " PV-GREMDA", refused.getMessage());
 	}
 
+	static final String LINES = TRANSFERS + "(5b2c0a11-0001-f111-9a06-00155d66bd01)/transferOrderLines";
+
+	/** One transfer of the store whose expanded lines are these, with a next link of the lines when not null. */
+	private static String transferWithLines(String lines, String linesNextLink) {
+		return "{\"value\":[{\"id\":\"5b2c0a11-0001-f111-9a06-00155d66bd01\",\"number\":\"TO-000123\",\"transferToCode\":"
+				+ "\"PV-GREMDA\",\"transferOrderLines\":[" + lines + "]"
+				+ (linesNextLink == null ? "" : ",\"transferOrderLines@odata.nextLink\":\"" + linesNextLink + "\"") + "}]}";
+	}
+
+	private static String line(int lineNo) {
+		return "{\"id\":\"9e41aa" + String.format("%02d", lineNo) + "-0001-f111-9a06-00155d66bd01\",\"lineNo\":"
+				+ (lineNo * 10000) + ",\"itemNo\":\"I" + lineNo + "\",\"qtyInTransit\":1,\"qtyToReceive\":1}";
+	}
+
+	private static String linesPage(String lines, String nextLink) {
+		return "{\"value\":[" + lines + "]" + (nextLink == null ? "" : ",\"@odata.nextLink\":\"" + nextLink + "\"") + "}";
+	}
+
+	private static String lineNos(ErpTransferOrderDTO transfer) {
+		return transfer.getLines().stream().map(line -> String.valueOf(line.getLineNo())).collect(Collectors.joining(","));
+	}
+
 	@Test
-	@DisplayName("Its lines in several pages (a next link of the lines): refused, a transfer is never read in part")
-	void linesPaged() {
-		server.expect(requestTo(ONE)).andRespond(withSuccess("{\"value\":[{\"number\":\"TO-000123\",\"transferToCode\":"
-				+ "\"PV-GREMDA\",\"transferOrderLines\":[],\"transferOrderLines@odata.nextLink\":\"http://bc.test/next\"}]}",
+	@DisplayName("A transfer on two pages: the next link of its lines followed, every line read, in order")
+	void linesOnTwoPages() {
+		server.expect(requestTo(ONE)).andRespond(withSuccess(transferWithLines(line(1) + "," + line(2),
+				LINES + "?$skiptoken=20000"), MediaType.APPLICATION_JSON));
+		server.expect(requestTo(LINES + "?$skiptoken=20000")).andExpect(method(HttpMethod.GET))
+				.andRespond(withSuccess(linesPage(line(3) + "," + line(4), null), MediaType.APPLICATION_JSON));
+		ErpTransferOrderDTO transfer = connector.fetchTransferInTransit("TO-000123");
+		server.verify();
+		assertEquals("10000,20000,30000,40000", lineNos(transfer));
+		assertEquals(4, ((Map<?, ?>) connector.getLastPullOperationResult().getRawResponse()).get("lines"));
+	}
+
+	@Test
+	@DisplayName("Lines on three pages (the next link of a page of lines followed too); a line given twice kept once")
+	void linesOnThreePages() {
+		server.expect(requestTo(ONE)).andRespond(withSuccess(transferWithLines(line(1), LINES + "?$skiptoken=10000"),
+				MediaType.APPLICATION_JSON));
+		server.expect(requestTo(LINES + "?$skiptoken=10000")).andRespond(withSuccess(
+				linesPage(line(1) + "," + line(2), LINES + "?$skiptoken=20000"), MediaType.APPLICATION_JSON));
+		server.expect(requestTo(LINES + "?$skiptoken=20000"))
+				.andRespond(withSuccess(linesPage(line(3), null), MediaType.APPLICATION_JSON));
+		ErpTransferOrderDTO transfer = connector.fetchTransferInTransit("TO-000123");
+		server.verify();
+		assertEquals("10000,20000,30000", lineNos(transfer));
+	}
+
+	@Test
+	@DisplayName("A relative next link of the lines: resolved against the address read")
+	void linesRelativeLink() {
+		server.expect(requestTo(ONE)).andRespond(withSuccess(transferWithLines(line(1),
+				"transferOrders(5b2c0a11-0001-f111-9a06-00155d66bd01)/transferOrderLines?$skiptoken=10000"),
+				MediaType.APPLICATION_JSON));
+		server.expect(requestTo(LINES + "?$skiptoken=10000"))
+				.andRespond(withSuccess(linesPage(line(2), null), MediaType.APPLICATION_JSON));
+		assertEquals("10000,20000", lineNos(connector.fetchTransferInTransit("TO-000123")));
+		server.verify();
+	}
+
+	@Test
+	@DisplayName("A page of lines that cannot be read: the transfer refused, never given in part")
+	void linesPageFails() {
+		server.expect(requestTo(ONE)).andRespond(withSuccess(transferWithLines(line(1), LINES + "?$skiptoken=10000"),
+				MediaType.APPLICATION_JSON));
+		server.expect(requestTo(LINES + "?$skiptoken=10000")).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+		ParafendriReadException refused = assertThrows(ParafendriReadException.class,
+				() -> connector.fetchTransferInTransit("TO-000123"));
+		server.verify();
+		assertEquals("transferOrderLines", refused.getPage());
+		assertEquals(Integer.valueOf(500), refused.getStatus());
+		assertTrue(refused.getMessage().startsWith("parafendri: reading the transfer TO-000123 failed: its lines after the"
+				+ " first page (" + LINES + "?$skiptoken=10000) could not be read: "), refused.getMessage());
+		assertTrue(refused.getMessage().endsWith("; a transfer is never read in part"), refused.getMessage());
+	}
+
+	@Test
+	@DisplayName("A next link of the lines that is not an address: the transfer refused, never given in part")
+	void linesBadLink() {
+		server.expect(requestTo(ONE)).andRespond(withSuccess(transferWithLines(line(1), "http://bc test/ bad"),
 				MediaType.APPLICATION_JSON));
 		ParafendriReadException refused = assertThrows(ParafendriReadException.class,
 				() -> connector.fetchTransferInTransit("TO-000123"));
-		assertEquals("transferOrders", refused.getPage());
-		assertTrue(refused.getMessage().contains("in several pages (http://bc.test/next)"), refused.getMessage());
+		server.verify();
+		assertEquals("transferOrderLines", refused.getPage());
 	}
 
 	@Test

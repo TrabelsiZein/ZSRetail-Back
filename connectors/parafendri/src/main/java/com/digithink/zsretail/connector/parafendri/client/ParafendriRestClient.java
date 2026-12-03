@@ -47,6 +47,7 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrderRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriShipAndInvoiceRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockPointRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriTransferOrderLineRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriTransferOrderRow;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriMapper;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
@@ -694,23 +695,60 @@ public class ParafendriRestClient {
 		return readAll(ParafendriConfig.TRANSFER_ORDERS, transferOrdersUri(locationCode), TRANSFER_ORDER_ROWS);
 	}
 
+	private static final ParameterizedTypeReference<ParafendriCollection<ParafendriTransferOrderLineRow>> TRANSFER_ORDER_LINE_ROWS =
+			new ParameterizedTypeReference<ParafendriCollection<ParafendriTransferOrderLineRow>>() {
+			};
+
 	/**
-	 * Réception transfert: the rows of one transfer number of this location, with their lines (none: the transfer is not
-	 * listed, never shipped here or fully received). Lines paged by Business Central (a next link of the lines) are
-	 * refused: a transfer is never read in part.
+	 * Réception transfert: the rows of one transfer number of this location, with ALL their lines (none: the transfer is
+	 * not listed, never shipped here or fully received). Business Central paging the expanded lines (a next link of the
+	 * lines, transferOrderLines@odata.nextLink): the next link is followed, and the next links of the pages it gives, to
+	 * the last page; a line given twice (same id) is kept once. A page of lines that cannot be read refuses the whole
+	 * transfer ({@link ParafendriReadException} on the page transferOrderLines): a transfer is never given in part.
 	 */
 	public List<ParafendriTransferOrderRow> readTransferOrder(String locationCode, String number) {
-		List<ParafendriTransferOrderRow> rows = readAll(ParafendriConfig.TRANSFER_ORDERS,
-				transferOrderUri(locationCode, number), TRANSFER_ORDER_ROWS);
+		URI first = transferOrderUri(locationCode, number);
+		List<ParafendriTransferOrderRow> rows = readAll(ParafendriConfig.TRANSFER_ORDERS, first, TRANSFER_ORDER_ROWS);
 		for (ParafendriTransferOrderRow row : rows) {
 			String next = row.getTransferOrderLinesNextLink();
-			if (next != null && !next.trim().isEmpty()) {
-				throw new ParafendriReadException(ParafendriConfig.TRANSFER_ORDERS, null, "parafendri: reading the transfer "
-						+ number + " failed: Business Central gave its lines in several pages (" + next.trim()
-						+ "); a transfer is never read in part", null);
+			if (next == null || next.trim().isEmpty()) {
+				continue;
 			}
+			List<ParafendriTransferOrderLineRow> rest;
+			try {
+				rest = readAll(ParafendriConfig.TRANSFER_ORDER_LINES, first.resolve(next.trim()),
+						TRANSFER_ORDER_LINE_ROWS);
+			} catch (ParafendriReadException | IllegalArgumentException e) {
+				throw new ParafendriReadException(ParafendriConfig.TRANSFER_ORDER_LINES,
+						e instanceof ParafendriReadException ? ((ParafendriReadException) e).getStatus() : null,
+						"parafendri: reading the transfer " + number + " failed: its lines after the first page ("
+								+ next.trim() + ") could not be read: " + e.getMessage()
+								+ "; a transfer is never read in part",
+						e);
+			}
+			row.setTransferOrderLines(allLines(row.getTransferOrderLines(), rest));
+			row.setTransferOrderLinesNextLink(null);
 		}
 		return rows;
+	}
+
+	/** The lines of the first page then the others, a line of the same id (trimmed, case ignored) once. */
+	static List<ParafendriTransferOrderLineRow> allLines(List<ParafendriTransferOrderLineRow> firstPage,
+			List<ParafendriTransferOrderLineRow> rest) {
+		List<ParafendriTransferOrderLineRow> lines = new ArrayList<>();
+		Set<String> seen = new HashSet<>();
+		for (List<ParafendriTransferOrderLineRow> page : java.util.Arrays.asList(firstPage, rest)) {
+			if (page == null) {
+				continue;
+			}
+			for (ParafendriTransferOrderLineRow line : page) {
+				String id = line.getId() == null ? "" : line.getId().trim().toLowerCase();
+				if (id.isEmpty() || seen.add(id)) {
+					lines.add(line);
+				}
+			}
+		}
+		return lines;
 	}
 
 	/** Réception transfert: base-url / api-path / companies(company-id) / transferOrders(id) / transferOrderLines(lineId). */

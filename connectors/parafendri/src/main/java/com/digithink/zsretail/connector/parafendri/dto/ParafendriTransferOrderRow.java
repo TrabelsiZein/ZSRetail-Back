@@ -37,8 +37,9 @@ public class ParafendriTransferOrderRow {
 	private List<ParafendriTransferOrderLineRow> transferOrderLines;
 
 	/**
-	 * A next link of the expanded lines, when Business Central pages them: the lines were not all given, so the transfer
-	 * is refused rather than read in part (a line not seen would be received whole).
+	 * A next link of the expanded lines, when Business Central pages them: the lines were not all given, so the client
+	 * follows it to the last page (ParafendriRestClient.readTransferOrder); a page that cannot be read refuses the
+	 * transfer (a line not seen would be received whole).
 	 */
 	@JsonProperty("transferOrderLines@odata.nextLink")
 	private String transferOrderLinesNextLink;

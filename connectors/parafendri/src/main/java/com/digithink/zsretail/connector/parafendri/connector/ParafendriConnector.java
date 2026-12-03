@@ -920,8 +920,9 @@ public class ParafendriConnector implements ErpConnector {
 	 * Réception transfert: one transfer of the store's point de vente by its number, with its lines
 	 * (transferOrders?$filter=number eq 'N' and transferToCode eq 'L'&$expand=transferOrderLines); every line Business
 	 * Central gives, also one with nothing in transit. None listed: null (never shipped here, or fully received: Business
-	 * Central deleted it). Two rows of that number: refused (never a guess). Lines in several pages: refused. No
-	 * DEFAULT_LOCATION or no number: refused, nothing read.
+	 * Central deleted it). Two rows of that number: refused (never a guess). Lines in several pages: every page read
+	 * (ParafendriRestClient.readTransferOrder); one that cannot be read: refused, never in part. No DEFAULT_LOCATION or no
+	 * number: refused, nothing read.
 	 */
 	@Override
 	public ErpTransferOrderDTO fetchTransferInTransit(String transferNo) {
