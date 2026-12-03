@@ -1,4 +1,4 @@
-keys 126
+keys 127
 == configs/customers/erp-prod.properties
 profiles=store
 app.upload.dir=C:/uploads/pos-images
@@ -125,6 +125,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=false
 zsretail.machine-file.loaded=<repo>/configs/customers/erp-prod.properties
 == configs/customers/happyness-headoffice.properties
@@ -253,6 +254,7 @@ spring.profiles.active=headoffice
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=(none)
+transferreception.enabled=(none)
 warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/customers/happyness-headoffice.properties
 == configs/customers/parafendri-store.properties
@@ -381,6 +383,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=false
 zsretail.machine-file.loaded=<repo>/configs/customers/parafendri-store.properties
 == configs/customers/store-prod.properties
@@ -509,6 +512,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=false
 zsretail.machine-file.loaded=<repo>/configs/customers/store-prod.properties
 == configs/customers/zen-headoffice.properties
@@ -637,6 +641,7 @@ spring.profiles.active=headoffice
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=(none)
+transferreception.enabled=(none)
 warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/customers/zen-headoffice.properties
 == configs/customers/zen-store.properties
@@ -765,6 +770,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=true
+transferreception.enabled=false
 warranty.enabled=false
 zsretail.machine-file.loaded=<repo>/configs/customers/zen-store.properties
 == configs/dev/headoffice-erp.properties
@@ -893,6 +899,7 @@ spring.profiles.active=headoffice
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=(none)
+transferreception.enabled=(none)
 warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/dev/headoffice-erp.properties
 == configs/dev/headoffice.properties
@@ -1021,6 +1028,7 @@ spring.profiles.active=headoffice
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=(none)
+transferreception.enabled=(none)
 warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/dev/headoffice.properties
 == configs/dev/store-a-erp.properties
@@ -1149,6 +1157,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/dev/store-a-erp.properties
 == configs/dev/store-a.properties
@@ -1277,6 +1286,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/dev/store-a.properties
 == configs/dev/store-b.properties
@@ -1405,6 +1415,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/dev/store-b.properties
 == configs/dev/store-c.properties
@@ -1533,6 +1544,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/dev/store-c.properties
 == configs/dev/store-d.properties
@@ -1661,6 +1673,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=false
 zsretail.machine-file.loaded=<repo>/configs/dev/store-d.properties
 == configs/dev/store-e.properties
@@ -1789,6 +1802,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=false
 zsretail.machine-file.loaded=<repo>/configs/dev/store-e.properties
 == configs/dev/store-test-nav.properties
@@ -1917,6 +1931,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/dev/store-test-nav.properties
 == configs/happyness-from-scratch/headoffice.properties
@@ -2045,6 +2060,7 @@ spring.profiles.active=headoffice
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=(none)
+transferreception.enabled=(none)
 warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/happyness-from-scratch/headoffice.properties
 == configs/happyness-from-scratch/store-1.properties
@@ -2173,6 +2189,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/happyness-from-scratch/store-1.properties
 == configs/happyness-from-scratch/store-2.properties
@@ -2301,6 +2318,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/happyness-from-scratch/store-2.properties
 == configs/rehearsal/headoffice.properties
@@ -2429,6 +2447,7 @@ spring.profiles.active=headoffice
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=(none)
+transferreception.enabled=(none)
 warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/rehearsal/headoffice.properties
 == configs/rehearsal/store-1.properties
@@ -2557,6 +2576,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/rehearsal/store-1.properties
 == configs/rehearsal/store-2.properties
@@ -2685,6 +2705,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/rehearsal/store-2.properties
 == no outside file, store
@@ -2813,6 +2834,7 @@ spring.profiles.active=store
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=false
+transferreception.enabled=false
 warranty.enabled=false
 zsretail.machine-file.loaded=(none)
 == no outside file, headoffice
@@ -2941,5 +2963,6 @@ spring.profiles.active=headoffice
 spring.servlet.multipart.max-file-size=20MB
 spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=(none)
+transferreception.enabled=(none)
 warranty.enabled=(none)
 zsretail.machine-file.loaded=(none)

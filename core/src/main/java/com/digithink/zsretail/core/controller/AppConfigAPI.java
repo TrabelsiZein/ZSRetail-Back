@@ -199,6 +199,7 @@ public class AppConfigAPI {
 				// 3.6.0, ParaFendri step 3: a store whose connector invoices at once (invoice-now, erp-invoice-pdf)
 				!applicationModeService.isHeadOffice() && applicationModeService.isWholeTicketExport(),
 				applicationModeService.isPosCustomerSelectionEnabled(), // 3.6.0: pos.customer-selection.enabled
+				applicationModeService.isTransferReceptionEnabled(), // 3.6.0: transferreception.enabled
 				applicationModeService.isLocationStockEnabled() // 3.6.0: locationstock.enabled
 		));
 	}

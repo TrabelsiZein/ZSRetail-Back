@@ -295,13 +295,13 @@ abilities (`erp/api/ErpAbility`), read from the environment, so a condition uses
 cleanup step 7 each connector declares its abilities in its descriptor (`ErpConnectorDescriptor`); the table is what
 they declare today.
 
-| Connector | `HEAD_OFFICE_STOCK_POINTS` | `SUPPLY_INVOICES` | `STORE_ORDERS` | `WHOLE_TICKET_EXPORT` | `LOCATION_STOCK` |
-|---|---|---|---|---|---|
-| `none` | — | — | — | — | — |
-| `emtop` | — | — | — | — | — |
-| `happyness` | yes | yes | — | — | — |
-| `parafendri` (3.1.1: stores, and a head office whose catalogue comes from the ERP) | yes (head office catalogue) | — | — | yes | yes (3.6.0) |
-| `zen` (3.1.0, item variants step 8) | yes | yes (step 9) | yes (3.1.1) | — | — |
+| Connector | `HEAD_OFFICE_STOCK_POINTS` | `SUPPLY_INVOICES` | `STORE_ORDERS` | `WHOLE_TICKET_EXPORT` | `TRANSFER_RECEPTION` | `LOCATION_STOCK` |
+|---|---|---|---|---|---|---|
+| `none` | — | — | — | — | — | — |
+| `emtop` | — | — | — | — | — | — |
+| `happyness` | yes | yes | — | — | — | — |
+| `parafendri` (3.1.1: stores, and a head office whose catalogue comes from the ERP) | yes (head office catalogue) | — | — | yes | yes (3.6.0) | yes (3.6.0) |
+| `zen` (3.1.0, item variants step 8) | yes | yes (step 9) | yes (3.1.1) | — | — | — |
 
 - `HEAD_OFFICE_STOCK_POINTS` (was `CATALOGUE_BY_STOCK_POINTS`): the head office keeps several points de stock in its own
   tables (`ho_stock_point`, `ho_stock_point_item`, the points page), filled by the single catalogue job `SYNC_CATALOGUE`. Not

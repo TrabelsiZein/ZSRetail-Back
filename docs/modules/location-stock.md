@@ -3,7 +3,8 @@
 On an ERP store, a user who selects an item opens a small popup that shows the item's stock in **every location of the
 ERP**, read live when the popup opens. Nothing is synced or stored. First customer: ParaFendri (Business Central).
 
-Branch: `feature/location-stock`, cut from `release/3.6.0` (back end done; the front end comes in the second prompt).
+Branch: `feature/location-stock` in both repos, cut from `release/3.6.0`, with `release/3.6.0` merged in after the
+transfer reception (both features together: `transferreception.enabled` and `locationstock.enabled` are independent).
 
 ## The switch
 
@@ -94,7 +95,8 @@ read writes its HTTP calls as `ERROR`, as any other read (`ErpSynchronizationMan
   any call, 503 against 502, a connector without the ability, the short timeouts, the API's status and body.
 - `LocationStockKeyTest` (network-tests): values, refusals (another value, a head office, each connector without the
   ability, no connector), the ParaFendri store file off until the line is added. `ErpAbilitiesTest`,
-  `ReferenceConfigFilesTest` (a store module), `ConfigurationKeysProofTest` (the record: "keys 126").
+  `ReferenceConfigFilesTest` (a store module), `ConfigurationKeysProofTest` (the record: "keys 127", with
+  `transferreception.enabled`).
 
 ## Switching it on (a ParaFendri store)
 
@@ -107,7 +109,31 @@ locationstock.enabled=true
 The locations' names come from the locations import (`IMPORT_LOCATIONS`, the Emplacements page); without it the popup
 shows the codes.
 
-## Front end
+## Front end (ZSRetail-Front)
 
-The shared popup, the till's cart-line button and the Articles card button: the second prompt (ZSRetail-Front,
-`feature/location-stock`).
+- **The switch**: `GET /config locationStockEnabled` → store `appConfig` state `locationStockEnabled`, getter
+  `appConfig/locationStockEnabled` (false when the field is missing: an older back end, a head office).
+- **The rules** (`src/libs/location-stock.js`, pure, checked by `tools/location-stock-check.mjs`):
+  `locationStockShown(item, enabled)` (the switch on, an item with an id, not a pack), `orderedRows` (own first, then
+  by code), `locationStockTotal` (the known quantities; a null quantity is left out, never 0; null when none is
+  known), `locationLabel` (the name, else the code), `quantityClass` (negative red, zero and unknown grey),
+  `readTime` (HH:mm:ss of `readAt`).
+- **The popup** `src/components/stock/LocationStockModal.vue` (shared): open while its `item` prop
+  (`{ id, itemCode, name }`) is set, emits `hidden`. It reads `GET location-stock/{id}` at each opening and each
+  Refresh (an older answer is dropped), never caches. Content: the item's code and name; a table Location /
+  Quantity, the store's own row first, tinted, with the badge "Ce magasin", the code under the name when the store
+  knows the name; a Total line; the footer "Lu à HH:mm:ss", Refresh, Close. A refusal shows its text
+  (`serverErrors.<code>`, translated by the API client's interceptor) with Retry; an empty answer says the ERP gives
+  no stock for the item.
+- **The till** (`src/views/pos/ItemSelection.vue`): a map-pin button on each cart line, before Discount (tooltip
+  "Stock dans les autres emplacements"); the popup shows the line's code and label. A cart line is never a pack (a
+  pack explodes into its components).
+- **The Articles card** (`src/components/admin/items/StoreItemCard.vue`): "Stock par emplacement" in the card's
+  actions, after the item's actions (shown even when the item has none); the popup opens over the card. Not on a
+  pack. On a ParaFendri store the card has no Stock tab (the stock is the ERP's): this button is where it is seen.
+- **Texts** (fr, en, ar): `locationStock.*` (title, openCard, openTill, location, quantity, ownStore, total, readAt,
+  refresh, retry, loading, empty, failed) and `serverErrors.LOCATION_STOCK_OFF`, `ITEM_NOT_FOUND`,
+  `LOCATION_STOCK_PACK`, `LOCATION_STOCK_NO_ITEM_NO`, `LOCATION_STOCK_ERP_UNREACHABLE`, `LOCATION_STOCK_ERP_REFUSED`
+  (`{message}`: the connector's text).
+- **Rights**: none of its own; the till's button for every cashier with a session, the card's for whoever opens
+  Articles (`read:admin-item-management`).

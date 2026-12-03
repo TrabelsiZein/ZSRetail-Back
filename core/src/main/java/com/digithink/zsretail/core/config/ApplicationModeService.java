@@ -64,6 +64,8 @@ public class ApplicationModeService {
 	/** 3.6.0: a store with pos.customer-selection.enabled=true (NodeOwnership.isPosCustomerSelectionSet). */
 	private boolean posCustomerSelectionEnabled;
 
+	/** 3.6.0: a store with transferreception.enabled=true, "Réception transfert" (NodeOwnership.isTransferReceptionSet). */
+	private boolean transferReceptionEnabled;
 	/** 3.6.0: a store with locationstock.enabled=true, the stock by location (NodeOwnership.isLocationStockSet). */
 	private boolean locationStockEnabled;
 
@@ -104,6 +106,7 @@ public class ApplicationModeService {
 		posCustomerSelectionEnabled = NodeOwnership.isPosCustomerSelectionSet(environment);
 		locationStockEnabled = NodeOwnership.isLocationStockSet(environment); // the connector's ability too
 		storeOrdersEnabled = NodeOwnership.isStoreOrdersEnabledSet(environment); // after the ownership: it reads the supply
+		transferReceptionEnabled = NodeOwnership.isTransferReceptionSet(environment); // the supply and the connector too
 		storeOrdersByErp = NodeOwnership.isStoreOrdersByErpSet(environment);
 		storeOrders = NodeOwnership.isStoreOrdersSet(environment);
 		communicationEnabled = NodeOwnership.isCommunicationSet(environment);
@@ -167,6 +170,14 @@ public class ApplicationModeService {
 	 */
 	public boolean isStoreOrdersEnabled() {
 		return storeOrdersEnabled;
+	}
+
+	/**
+	 * 3.6.0, Réception transfert: true on a store with transferreception.enabled=true (its supply the ERP's, its
+	 * connector receiving transfers): the pages and the /transfer-receptions API exist.
+	 */
+	public boolean isTransferReceptionEnabled() {
+		return transferReceptionEnabled;
 	}
 
 	/** 3.4.0: true on a store with eventlog.enabled=true, the event log is written (EventLog). */

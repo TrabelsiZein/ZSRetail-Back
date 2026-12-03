@@ -54,6 +54,12 @@ bons d'achat are a separate topic, not part of this module.
   the table's writes while it runs: stopped, no store's copy waits on it. A later run of the script does nothing.
   Step 5, B5 adds a sixth on `ho_ticket` (`ix_ho_ticket_convention_history`, filtered on the tickets with a
   convention): about 1 s at ZEN's size.
+- **Réception transfert: before deployment, run `db/3.6.0/transfer-reception.sql` on the store database** (every
+  store; on a head office it changes nothing; `sqlcmd ... -f 65001`, the file is UTF-8), before or after the 3.6.0
+  WAR's first start: the filtered unique index `ux_transfer_reception_open` (one open reception per transfer) exists
+  only through it. A ParaFendri store that receives its transfers here then adds `transferreception.enabled=true` to
+  its outside file (`docs/modules/transfer-reception.md`). A fix of `transfer_reception` by hand with sqlcmd needs
+  `-I` (its filtered index).
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):
@@ -452,6 +458,29 @@ bons d'achat are a separate topic, not part of this module.
   its page `stockLevels` (`$filter=itemNo eq 'X'`, GET only) with the short timeouts. The communications log gets
   `READ_LOCATION_STOCK` rows on a failure only. Other connectors unchanged. `docs/modules/location-stock.md`.
 
+- Réception transfert (branch `feature/transfer-reception`, `docs/modules/transfer-reception.md`): a store whose
+  supply is the ERP's (ParaFendri, BC 28) receives the transfers BC shipped to it. `/transfer-receptions`: the
+  transfers in transit read from BC, a reception opened on one (its lines in transit copied at 0 with their local item),
+  counted **by scan only** (+1 per scan on the item's first line not full, one conditional UPDATE: never above what is
+  in transit; a line can be reset to 0; no endpoint takes a quantity; a scan or a reset answers with its one line
+  and the totals only, `TransferReceptionCountDTO`), cancelled (kept, nothing sent), validated and
+  verified, and the paged history (status, from, to; no BC call). The validation takes the reception (TO_VERIFY) first,
+  reads the transfer again (409 `TRANSFER_CHANGED` when BC differs, the lines brought to BC's), keeps each line's
+  `quantityReceived`, sets the posting date to the store's date of today, PATCHes every BC line's `qtyToReceive` to
+  the count (0 on every line not counted), then POSTs `receiveTransfer`: `VALIDATED` with BC's receipt number; BC's
+  refusal or no connection: back to `IN_PROGRESS` with BC's text; no answer: stays `TO_VERIFY` until verified by
+  reading BC (received as counted or gone: `VALIDATED`, `verified_by_reading`; nothing received: `IN_PROGRESS`;
+  otherwise stays with the lines that differ); the reason in `last_error` and its code in `last_error_code`
+  (`ERP_REFUSED` with BC's own message, `ERP_UNREACHABLE`, `TO_VERIFY`, `NOT_RECEIVED`, `RECEIVED_DIFFERENTLY`...)
+  for the page to translate. Every BC call in the communications log (`READ_TRANSFERS`,
+  `RECEIVE_TRANSFER`). Refusals `{error, code, params}` with codes (`BARCODE_UNKNOWN`, `ITEM_NOT_ON_TRANSFER`,
+  `LINE_FULL`, `UNIT_NOT_SCANNABLE`, ...). Rights `read:admin-transfer-receptions` /
+  `write:admin-transfer-receptions`: ADMIN at every start, RESPONSIBLE once (General Setup row
+  `TRANSFER_RECEPTION_RIGHTS_GIVEN`). Lines of an item absent here, in another unit or not whole stay at 0 (no BC
+  barcode lookup). Known side effect: after a validation stopped once its PATCHes were made, then a cancel, BC keeps
+  the quantities to receive the store set. The ERP plug gains `ErpAbility.TRANSFER_RECEPTION` and four connector
+  methods; ParaFendri implements them (`transferOrders`, the lines' PATCH, `receiveTransfer` with a 120 s timeout).
+
 ### Enhancements
 - Conventions, closing pass: the Excel files checked against the screens (D2-SANTE, December 2026, fr and ar: the
   head office's Relevé 15 cards / 21 uses / 2,106.300 / 421.260 / 1,685.040, store D's 13 / 16 / 1,499.400 / 299.880 /
@@ -525,6 +554,10 @@ bons d'achat are a separate topic, not part of this module.
   JDK 21): no `-Dlombok.version` flag any more, `devenv/build.ps1` no longer passes it.
 
 ### Config
+- `transferreception.enabled` (store only, Réception transfert): `false` in the store type file; absent or blank is
+  `false`; another value than `true` / `false` stops the start, and so does `true` on a head office, on a store whose
+  supply is not the ERP's, or with a connector without `ErpAbility.TRANSFER_RECEPTION` (today only parafendri has it).
+  In `docs/config/reference-store.properties`; the configuration keys record "keys 126".
 - `convention.enabled`: `false` in core's `application.properties`; absent or blank is `false`; another value than
   `true` / `false` is one WARN and the module off, never a refused start. The commented line in
   `configs/machine-model.properties`; the configuration keys record "keys 124".
@@ -535,7 +568,8 @@ bons d'achat are a separate topic, not part of this module.
 - `locationstock.enabled` (store only, stock in all locations): `false` in the store type file; absent or blank is
   `false`; another value than `true` / `false` stops the start, and so do `true` on a head office and `true` without a
   connector that has `LOCATION_STOCK` (today `parafendri`). `GET /config` gains `locationStockEnabled`. No file of
-  `configs/` turns it on; in `docs/config/reference-store.properties`; the configuration keys record "keys 126".
+  `configs/` turns it on; in `docs/config/reference-store.properties`; the configuration keys record "keys 127" (beside
+  `transferreception.enabled`).
 - **Reference outside files**: `docs/config/reference-store.properties` and `docs/config/reference-headoffice.properties`
   hold every configuration key of each type (database, server and logs, owners, head office link, each ERP connector,
   modules, communication), each with what it does, its values, its default and who needs it; mandatory keys active with
@@ -546,6 +580,14 @@ bons d'achat are a separate topic, not part of this module.
 
 ### DB script
 - `db/3.6.0/update.sql`: the version check (3.5.0 / 3.6.0) and `APP_VERSION` 3.6.0.
+- Réception transfert: `db/3.6.0/transfer-reception.sql` (a store only, guarded by `ho_store` absent; APP_VERSION
+  3.5.0 or 3.6.0, not changed): the tables `transfer_reception` and `transfer_reception_line` in Hibernate's form
+  (`TransferReceptionTableTest`), nvarchar text columns (`transfer_reception.last_error_code` among them),
+  `ix_transfer_reception_created`,
+  `ux_transfer_reception_line`, `ix_transfer_reception_line_item`, `fk_transfer_reception_line_reception`, the
+  filtered unique index `ux_transfer_reception_open` (`transfer_to_code`, `transfer_no`) WHERE status IN
+  (IN_PROGRESS, TO_VERIFY), the defaults `df_transfer_reception_status` and `df_transfer_reception_line_qty_counted`.
+  Each object guarded, re-runnable, no data written. Not run on any database yet.
 - Conventions, step 1, part B2: the tables `convention` and `convention_card` (core: a store and a head office), in
   Hibernate's form (`ConventionTableTest`), every text column nvarchar; `uk_convention_code`, `uk_convention_card_number`
   (the number unique over all conventions), `fk_convention_card_convention`, `ix_convention_card_convention`

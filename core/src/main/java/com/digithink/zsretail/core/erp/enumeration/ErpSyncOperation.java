@@ -16,6 +16,10 @@ public enum ErpSyncOperation {
 	EXPORT_SALES_ORDER,
 	/** 3.1.1 (ParaFendri, step 7): the invoice of a ticket asked from the ERP (the job EXPORT_TICKETS). */
 	REQUEST_INVOICE,
+	/** 3.6.0 (Réception transfert): the store's transfers in transit read from the ERP (the list, or one with its lines). */
+	READ_TRANSFERS,
+	/** 3.6.0 (Réception transfert): a transfer received in the ERP (its lines' quantities to receive set, then the receipt). */
+	RECEIVE_TRANSFER,
 	/** 3.6.0 (stock in all locations): one item's stock in every location read live; logged on a failure only. */
 	READ_LOCATION_STOCK
 }

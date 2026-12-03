@@ -1,0 +1,86 @@
+{
+  "@odata.context": "http://bc.test:7048/BC280/api/sat/zsretail/v1.0/$metadata#companies(6b29fc40-ca47-1067-b31d-00dd010662da)/transferOrders",
+  "value": [
+    {
+      "@odata.etag": "W/\"JzE5OzEyMzQ1Njc4OTAxMjM0NTY3ODkwMTswMDsn\"",
+      "id": "5b2c0a11-0001-f111-9a06-00155d66bd01",
+      "number": "TO-000123",
+      "transferFromCode": "CENTRAL",
+      "transferFromName": "Dépôt central",
+      "transferToCode": "PV-GREMDA",
+      "transferToName": "Para Gremda",
+      "inTransitCode": "TRANSIT",
+      "postingDate": "2026-12-02",
+      "shipmentDate": "2026-12-02",
+      "receiptDate": "0001-01-01",
+      "externalDocumentNo": "",
+      "lastModifiedDateTime": "2026-12-02T08:30:00Z",
+      "transferOrderLines": [
+        {
+          "@odata.etag": "W/\"JzE5OzExMTsn\"",
+          "id": "9e41aa01-0001-f111-9a06-00155d66bd01",
+          "documentNo": "TO-000123",
+          "lineNo": 10000,
+          "itemNo": "1000123",
+          "variantCode": "",
+          "description": "Crème hydratante 50 ml",
+          "unitOfMeasureCode": "PCS",
+          "quantity": 10,
+          "quantityShipped": 10,
+          "quantityReceived": 0,
+          "qtyInTransit": 10,
+          "qtyToReceive": 10,
+          "lastModifiedDateTime": "2026-12-02T08:30:00Z"
+        },
+        {
+          "@odata.etag": "W/\"JzE5OzIyMjsn\"",
+          "id": "9e41aa02-0001-f111-9a06-00155d66bd01",
+          "documentNo": "TO-000123",
+          "lineNo": 20000,
+          "itemNo": "1000456",
+          "variantCode": "",
+          "description": "Shampoing doux 250 ml",
+          "unitOfMeasureCode": "PCS",
+          "quantity": 6,
+          "quantityShipped": 6,
+          "quantityReceived": 6,
+          "qtyInTransit": 0,
+          "qtyToReceive": 0,
+          "lastModifiedDateTime": "2026-12-02T08:30:00Z"
+        },
+        {
+          "@odata.etag": "W/\"JzE5OzMzMzsn\"",
+          "id": "9e41aa03-0001-f111-9a06-00155d66bd01",
+          "documentNo": "TO-000123",
+          "lineNo": 30000,
+          "itemNo": "1000123",
+          "variantCode": "",
+          "description": "Crème hydratante 50 ml",
+          "unitOfMeasureCode": "PCS",
+          "quantity": 4,
+          "quantityShipped": 2,
+          "quantityReceived": 0,
+          "qtyInTransit": 2,
+          "qtyToReceive": 2,
+          "lastModifiedDateTime": "2026-12-02T08:30:00Z"
+        },
+        {
+          "@odata.etag": "W/\"JzE5OzQ0NDsn\"",
+          "id": "9e41aa04-0001-f111-9a06-00155d66bd01",
+          "documentNo": "TO-000123",
+          "lineNo": 40000,
+          "itemNo": "1000789",
+          "variantCode": " V01 ",
+          "description": "Argile verte vrac",
+          "unitOfMeasureCode": "KG",
+          "quantity": 2.5,
+          "quantityShipped": 2.5,
+          "quantityReceived": 0,
+          "qtyInTransit": 2.5,
+          "qtyToReceive": 2.5,
+          "lastModifiedDateTime": "2026-12-02T08:30:00Z"
+        }
+      ]
+    }
+  ]
+}
