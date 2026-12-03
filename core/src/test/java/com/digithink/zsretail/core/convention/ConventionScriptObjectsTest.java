@@ -47,12 +47,24 @@ class ConventionScriptObjectsTest {
 		assertTrue(normalised(statements().get(3)).contains("where convention_card_number is not null"), "filtered");
 		assertTrue(normalised(statements().get(4)).startsWith("if object_id(n'ho_return', n'u') is not null"));
 		assertTrue(normalised(statements().get(4)).contains("name = n'ix_ho_return_convention_card'"));
-		// Step 6, R1: the two led by the date (the overruns read a month of every card), filtered as U1's
+		// Step 6, R1: the two led by the date (the overruns read a month of every card), in step 5 B2's form: the two
+		// figures included, filtered on the convention code, guarded on that definition (rebuilt when it differs)
+		for (int i : new int[] { 5, 6 }) {
+			String sql = normalised(statements().get(i));
+			assertTrue(script.contains(sql), "the whole statement in the script: " + sql);
+			assertTrue(sql.contains("i.filter_definition = n'([convention_code] is not null)'"), "guard: the filter");
+			assertTrue(sql.contains("ic.is_included_column = 1 and c.name in (n'convention_public_amount',"
+					+ " n'convention_paid_amount')) = 2)"), "guard: the two figures included");
+			assertTrue(sql.contains(" begin if exists (select 1 from sys.indexes where name = "), "dropped when there");
+			assertTrue(sql.contains(" convention_public_amount, convention_paid_amount) where convention_code is not null');"
+					+ " end"), "made with the two figures, filtered on the code");
+		}
 		assertTrue(normalised(statements().get(5)).contains("name = n'ix_ho_ticket_convention_date'"));
 		assertTrue(normalised(statements().get(5)).contains("on ho_ticket (completed_date) include"));
-		assertTrue(normalised(statements().get(5)).contains("where convention_card_number is not null"), "filtered");
 		assertTrue(normalised(statements().get(6)).contains("name = n'ix_ho_return_convention_date'"));
 		assertTrue(normalised(statements().get(6)).contains("on ho_return (original_completed_date) include"));
+		assertTrue(script.indexOf("alter table ho_return add convention_paid_amount") < script.lastIndexOf(
+				normalised(statements().get(5))), "in the script, after the columns it includes");
 		// Step 5, B1: the Relevé's, led by the convention, filtered on the tickets of a convention (C7 too)
 		assertTrue(normalised(statements().get(7)).contains("name = n'ix_sales_header_convention'"));
 		assertTrue(normalised(statements().get(7)).contains("on sales_header (convention_id, completed_date) include"));

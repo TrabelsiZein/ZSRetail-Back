@@ -70,5 +70,15 @@ public class ReturnCopyDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double conventionAmount;
 
+	// 3.6.0, conventions step 5, part B2: what this return took back of the Relevé's figures of its ticket (ConventionFigures:
+	// its share of the counted lines, the cumulative difference to the millime, so a full return nets the ticket to 0).
+	// Fixed once the return is made (a later return never changes it). Only when it took back a counted line.
+
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionPublicAmount;
+
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionPaidAmount;
+
 	private List<ReturnLineCopyDTO> lines = new ArrayList<>();
 }

@@ -47,6 +47,10 @@ import com.digithink.zsretail.headoffice.repository.StoreRepository;
  * binary value), the sum exact, rounded half up to 9 decimals, then to the millime; proved on SQL Server against
  * roundExactSum (docs). The rows are sorted and paged in the query (OFFSET / FETCH). Each page row's stores: one more
  * query for the page's cards, their day sums at 18 decimals added in Java the same way.
+ * <p>
+ * Step 5, part B2: the month's queries also say {@code convention_code is not null}: the date-led indexes are filtered
+ * on it since B2 (SQL Server uses a filtered index only when the query implies its filter). The same rows as before: a
+ * copy with a card always carries its convention's code, and a row without a code never joined a convention.
  */
 @Service
 @ConditionalOnInstallation(Installation.HEAD_OFFICE)
@@ -149,7 +153,7 @@ public class HoConventionOverrunService {
 	static final String DAY_USES = "select t.convention_card_number card, t.convention_code code,"
 			+ " cast(t.completed_date as date) on_day, count(*) uses,"
 			+ " sum(case when t.store_id = :storeId then 1 else 0 end) mine"
-			+ " from ho_ticket t where t.convention_card_number is not null"
+			+ " from ho_ticket t where t.convention_card_number is not null and t.convention_code is not null"
 			+ " and t.completed_date >= :from and t.completed_date < :to"
 			+ " and t.status in ('COMPLETED', 'REFUNDED') and t.convention_use = 1 and t.store_id in (:stores)"
 			+ " group by t.convention_card_number, t.convention_code, cast(t.completed_date as date)";
@@ -169,14 +173,14 @@ public class HoConventionOverrunService {
 			+ " select t.convention_card_number card, t.convention_code code,"
 			+ " cast(t.convention_amount as decimal(38,18)) amount,"
 			+ " case when t.store_id = :storeId then 1 else 0 end mine"
-			+ " from ho_ticket t where t.convention_card_number is not null"
+			+ " from ho_ticket t where t.convention_card_number is not null and t.convention_code is not null"
 			+ " and t.completed_date >= :from and t.completed_date < :to"
 			+ " and t.status in ('COMPLETED', 'REFUNDED') and t.convention_amount is not null"
 			+ " and t.store_id in (:stores)"
 			+ " union all"
 			+ " select r.convention_card_number, r.convention_code, -cast(r.convention_amount as decimal(38,18)),"
 			+ " case when r.store_id = :storeId then 1 else 0 end"
-			+ " from ho_return r where r.convention_card_number is not null"
+			+ " from ho_return r where r.convention_card_number is not null and r.convention_code is not null"
 			+ " and r.original_completed_date >= :from and r.original_completed_date < :to"
 			+ " and r.status = 'COMPLETED' and r.convention_amount is not null and r.store_id in (:stores)"
 			+ ") a group by a.card, a.code";

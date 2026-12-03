@@ -103,6 +103,19 @@ public class TicketCopyDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double conventionAmount;
 
+	// 3.6.0, conventions step 5, part B2 (docs/modules/conventions.md, "The Relevé at the head office"): the Relevé's
+	// figures of the ticket as sold, computed by the store (ConventionFigures, the one rule), to the millime. Only on a
+	// ticket with a benefit (conventionUse set): every other copy keeps its JSON and its hash; an older store sends none
+	// (the head office then keeps them empty).
+
+	/** The counted lines at the public price (quantity x unit price TTC), to the millime. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionPublicAmount;
+
+	/** The counted lines as paid (their TTC x the ticket's discount factor), to the millime. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionPaidAmount;
+
 	/** In the store's line order. */
 	private List<TicketLineCopyDTO> lines = new ArrayList<>();
 

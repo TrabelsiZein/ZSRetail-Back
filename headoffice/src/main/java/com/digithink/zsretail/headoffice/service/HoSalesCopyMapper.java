@@ -63,6 +63,8 @@ final class HoSalesCopyMapper {
 		target.setConventionCardNumber(copy.getConventionCardNumber());
 		target.setConventionUse(copy.getConventionUse());
 		target.setConventionAmount(copy.getConventionAmount());
+		target.setConventionPublicAmount(copy.getConventionPublicAmount()); // B2: null from an older store
+		target.setConventionPaidAmount(copy.getConventionPaidAmount());
 
 		target.getLines().clear();
 		int lineNo = 0;
@@ -121,6 +123,8 @@ final class HoSalesCopyMapper {
 		target.setConventionCardNumber(copy.getConventionCardNumber());
 		target.setOriginalCompletedDate(copy.getOriginalCompletedDate());
 		target.setConventionAmount(copy.getConventionAmount());
+		target.setConventionPublicAmount(copy.getConventionPublicAmount()); // B2: null from an older store
+		target.setConventionPaidAmount(copy.getConventionPaidAmount());
 
 		target.getLines().clear();
 		int lineNo = 0;

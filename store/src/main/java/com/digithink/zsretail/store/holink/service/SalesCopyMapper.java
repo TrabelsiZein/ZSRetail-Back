@@ -55,10 +55,28 @@ public final class SalesCopyMapper {
 
 		public final String conventionCode;
 		public final String cardNumber;
+		/**
+		 * 3.6.0, conventions step 5, B2: the document's Relevé figures (store.service.ConventionFigures, read by the
+		 * caller): a ticket's as sold, a return's what it took back; null: none sent (no benefit, nothing counted taken
+		 * back).
+		 */
+		public final BigDecimal publicAmount;
+		public final BigDecimal paidAmount;
 
 		public CardNames(String conventionCode, String cardNumber) {
+			this(conventionCode, cardNumber, null, null);
+		}
+
+		public CardNames(String conventionCode, String cardNumber, BigDecimal publicAmount, BigDecimal paidAmount) {
 			this.conventionCode = conventionCode;
 			this.cardNumber = cardNumber;
+			this.publicAmount = publicAmount;
+			this.paidAmount = paidAmount;
+		}
+
+		/** The same names with the document's figures (both null: none). */
+		public CardNames withFigures(BigDecimal publicAmount, BigDecimal paidAmount) {
+			return new CardNames(conventionCode, cardNumber, publicAmount, paidAmount);
 		}
 	}
 
@@ -146,6 +164,8 @@ public final class SalesCopyMapper {
 			// Unrounded, as the returns': the store counts round(sum of the lines kept) once, and so must the head office
 			// (a line may hold the till's amount as sent, L3: a rounded header could then be a millime off)
 			copy.setConventionAmount(sum(copy.getLines().stream().map(TicketLineCopyDTO::getConventionAmount)));
+			copy.setConventionPublicAmount(amount(card.publicAmount)); // B2: the Relevé's figures as sold
+			copy.setConventionPaidAmount(amount(card.paidAmount));
 		}
 		for (Payment payment : inStoreOrder(payments)) {
 			PaymentCopyDTO paymentCopy = new PaymentCopyDTO();
@@ -224,8 +244,15 @@ public final class SalesCopyMapper {
 			copy.setConventionCardNumber(card.cardNumber);
 			copy.setOriginalCompletedDate(original == null ? null : original.getCompletedDate());
 			copy.setConventionAmount(sum(copy.getLines().stream().map(ReturnLineCopyDTO::getConventionAmount)));
+			copy.setConventionPublicAmount(amount(card.publicAmount)); // B2: what this return took back
+			copy.setConventionPaidAmount(amount(card.paidAmount));
 		}
 		return copy;
+	}
+
+	/** A millime figure as the copies' numbers travel (a double: 12.345 prints 12.345); null stays null. */
+	private static Double amount(BigDecimal value) {
+		return value == null ? null : value.doubleValue();
 	}
 
 	/**

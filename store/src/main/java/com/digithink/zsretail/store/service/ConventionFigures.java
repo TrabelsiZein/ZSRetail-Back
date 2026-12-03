@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.digithink.zsretail.core.model.SalesLine;
+
 /**
  * 3.6.0, conventions step 5, part B1 (docs/modules/conventions.md, "The Relevé (part B1, store)"): what a ticket with a
  * convention benefit gave, and what each of its returns took back. The one place of the rule: the store's Relevé reads
@@ -59,7 +61,7 @@ public final class ConventionFigures {
 			return ReturnHeaderService.TAX_STAMP_CODE.equals(itemCode);
 		}
 
-		boolean counted() {
+		public boolean counted() {
 			return conventionAmount != null && !stamp() && quantity != null && quantity.signum() > 0;
 		}
 
@@ -68,10 +70,22 @@ public final class ConventionFigures {
 		}
 	}
 
+	/** B2: a sold line as the copies read it (the entity, its item loaded), the same fields as statementLines'. */
+	public static Line line(SalesLine line) {
+		return new Line(line.getId() == null ? 0L : line.getId(), line.getItem() == null ? null : line.getItem().getItemCode(),
+				line.getQuantity(), line.getUnitPriceIncludingVat(), line.getLineTotalIncludingVat(), line.getConventionAmount());
+	}
+
+	/** A row of ReturnLineRepository.statementReturns: {sold line id, return id, number, date, quantity}. */
+	public static Piece piece(Object[] row) {
+		return new Piece(((Number) row[0]).longValue(), ((Number) row[1]).longValue(), (String) row[2],
+				(LocalDateTime) row[3], (BigDecimal) row[4]);
+	}
+
 	/** A piece of a return: the quantity it took back of one sold line. */
 	public static final class Piece {
-		final long lineId;
-		final long returnId;
+		public final long lineId;
+		public final long returnId;
 		final String returnNumber;
 		final LocalDateTime returnDate;
 		final BigDecimal quantity;

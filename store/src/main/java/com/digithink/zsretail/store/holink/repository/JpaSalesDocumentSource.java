@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,9 @@ import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.convention.model.ConventionCard;
 import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
+import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
+import com.digithink.zsretail.core.model.SalesLine;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
 import com.digithink.zsretail.core.repository.CashierSessionRepository;
 import com.digithink.zsretail.core.repository.PaymentRepository;
@@ -33,6 +36,8 @@ import com.digithink.zsretail.store.holink.service.SalesCopyMapper;
 import com.digithink.zsretail.store.holink.service.SalesDocumentSource;
 import com.digithink.zsretail.store.repository.ScannedTicketPaymentRepository;
 import com.digithink.zsretail.store.repository.SessionCashCountRepository;
+import com.digithink.zsretail.store.service.ConventionFigures;
+import com.digithink.zsretail.store.service.ConventionStatement;
 import com.digithink.zsretail.store.service.ScannedTicketsSummary;
 
 /**
@@ -134,18 +139,74 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 		return new SalesCopyMapper.CardNames(card.getConvention().getCode(), card.getCardNumber());
 	}
 
+	/**
+	 * 3.6.0, conventions step 5, B2: a ticket's card names with its Relevé figures as sold (ConventionFigures, the
+	 * Relevé's own rule, from the lines its copy is built of). Only for a ticket with a benefit (convention_use set): a
+	 * ticket without a card, or a card without a benefit, gets no figure (its JSON unchanged). No query of its own.
+	 */
+	SalesCopyMapper.CardNames ticketCard(SalesHeader ticket, List<SalesLine> lines) {
+		SalesCopyMapper.CardNames card = cardNames(ticket);
+		if (card == null || ticket.getConventionUse() == null) {
+			return card;
+		}
+		List<ConventionFigures.Line> figuresLines = new ArrayList<>();
+		lines.forEach(line -> figuresLines.add(ConventionFigures.line(line)));
+		ConventionFigures.Ticket figures = ConventionFigures.of(ticket.getDiscountPercentage(), ticket.getDiscountAmount(),
+				figuresLines, Collections.emptyList());
+		return card.withFigures(figures.publicAmount, figures.paidAmount);
+	}
+
+	/**
+	 * B2: a return's card names (its original ticket's) with what it took back of the ticket's Relevé figures: its entry
+	 * among the ticket's COMPLETED returns, each the difference of the cumulative amounts to the millime (as the Relevé
+	 * nets them). The returns are taken in the order made, so a later return never changes this one's figure (its copy
+	 * hash stays). None when the ticket had no benefit or this return took back no counted line (or is not COMPLETED).
+	 * Two queries: the original ticket's lines, the returned pieces of its counted lines.
+	 */
+	SalesCopyMapper.CardNames returnCard(ReturnHeader header) {
+		SalesHeader original = header.getOriginalSalesHeader();
+		SalesCopyMapper.CardNames card = cardNames(original);
+		if (card == null || original.getConventionUse() == null || header.getId() == null) {
+			return card;
+		}
+		List<ConventionFigures.Line> figuresLines = new ArrayList<>();
+		List<Long> counted = new ArrayList<>();
+		for (SalesLine line : salesLines.findBySalesHeader(original)) {
+			ConventionFigures.Line l = ConventionFigures.line(line);
+			figuresLines.add(l);
+			if (l.counted()) {
+				counted.add(line.getId());
+			}
+		}
+		List<ConventionFigures.Piece> pieces = new ArrayList<>();
+		for (int i = 0; i < counted.size(); i += ConventionStatement.IDS_PER_QUERY) {
+			returnLines.statementReturns(counted.subList(i, Math.min(counted.size(), i + ConventionStatement.IDS_PER_QUERY)),
+					TransactionStatus.COMPLETED).forEach(row -> pieces.add(ConventionFigures.piece(row)));
+		}
+		pieces.sort(Comparator.comparingLong((ConventionFigures.Piece p) -> p.returnId));
+		ConventionFigures.Ticket figures = ConventionFigures.of(original.getDiscountPercentage(),
+				original.getDiscountAmount(), figuresLines, pieces);
+		for (ConventionFigures.Returned returned : figures.returns) {
+			if (returned.returnId == header.getId()) {
+				return card.withFigures(returned.publicAmount, returned.paidAmount);
+			}
+		}
+		return card;
+	}
+
 	@Override
 	public Object loadCopy(SalesCopyType type, Long localId) {
 		switch (type) {
 			case TICKET:
-				return salesHeaders.findById(localId)
-						.map(header -> SalesCopyMapper.ticket(header, salesLines.findBySalesHeader(header),
-								payments.findBySalesHeader(header), cardNames(header)))
-						.orElse(null);
+				return salesHeaders.findById(localId).map(header -> {
+					List<SalesLine> lines = salesLines.findBySalesHeader(header);
+					return SalesCopyMapper.ticket(header, lines, payments.findBySalesHeader(header),
+							ticketCard(header, lines));
+				}).orElse(null);
 			case RETURN:
 				return returnHeaders.findById(localId)
 						.map(header -> SalesCopyMapper.returnCopy(header, returnLines.findByReturnHeader(header),
-								cardNames(header.getOriginalSalesHeader())))
+								returnCard(header)))
 						.orElse(null);
 			default:
 				return sessions.findById(localId)

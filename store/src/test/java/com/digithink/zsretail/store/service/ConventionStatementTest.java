@@ -45,9 +45,15 @@ import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
+import com.digithink.zsretail.core.link.dto.ReturnCopyDTO;
+import com.digithink.zsretail.core.link.dto.TicketCopyDTO;
+import com.digithink.zsretail.core.repository.PaymentRepository;
+import com.digithink.zsretail.core.repository.ReturnHeaderRepository;
 import com.digithink.zsretail.core.repository.ReturnLineRepository;
 import com.digithink.zsretail.core.repository.SalesHeaderRepository;
 import com.digithink.zsretail.core.repository.SalesLineRepository;
+import com.digithink.zsretail.store.holink.enumeration.SalesCopyType;
+import com.digithink.zsretail.store.holink.repository.JpaSalesDocumentSource;
 
 /**
  * 3.6.0, conventions step 5, part B1: the store's Relevé over the real repositories and their JPQL (Hibernate over an
@@ -400,5 +406,149 @@ class ConventionStatementTest {
 		assertEquals("REFUNDED", first.get(1).getStatus());
 		money("100.000", first.get(1).getPaidAmount());
 		assertTrue(new ArrayList<>(first.get(1).getReturns()).isEmpty());
+	}
+
+	// ─── Part B2: the copies' figures, the head office's sum ─────────────
+
+	/** The store's document source over the same repositories (what SALES_PUSH sends). */
+	private JpaSalesDocumentSource copies() {
+		JpaRepositoryFactory repositories = new JpaRepositoryFactory(session);
+		return new JpaSalesDocumentSource(repositories.getRepository(SalesHeaderRepository.class),
+				repositories.getRepository(SalesLineRepository.class), repositories.getRepository(PaymentRepository.class),
+				repositories.getRepository(ReturnHeaderRepository.class),
+				repositories.getRepository(ReturnLineRepository.class), null, null, null, null,
+				repositories.getRepository(ConventionCardRepository.class));
+	}
+
+	private TicketCopyDTO ticketCopy(SalesHeader ticket) {
+		return tx(() -> (TicketCopyDTO) copies().loadCopy(SalesCopyType.TICKET, ticket.getId()));
+	}
+
+	private ReturnCopyDTO returnCopy(String number) {
+		return tx(() -> {
+			Long id = session.createQuery("select r.id from ReturnHeader r where r.returnNumber = :n", Long.class)
+					.setParameter("n", number).getSingleResult();
+			return (ReturnCopyDTO) copies().loadCopy(SalesCopyType.RETURN, id);
+		});
+	}
+
+	/** A ticket of three, each returned alone: 3.333, 3.334, 3.333 of 10.000 (the returns' numbers). */
+	private List<String> thirds(SalesHeader[] ticket) {
+		ticket[0] = sold(health, amal, nov(20, 10), TransactionStatus.COMPLETED, true, null, false,
+				line("3", 3.3333333, 10.0, 10.0));
+		List<String> numbers = new ArrayList<>();
+		for (int day = 21; day <= 23; day++) {
+			numbers.add(returned(ticket[0], nov(day, 10), "1"));
+		}
+		return numbers;
+	}
+
+	/**
+	 * The head office's sum as B3 will make it (R1's rule): each copy's figure as SQL Server casts a float to
+	 * decimal(38,18), summed exactly, then 9 places, then half up to the millime.
+	 */
+	private static BigDecimal headOfficeSum(List<Double> figures) {
+		BigDecimal sum = BigDecimal.ZERO;
+		for (Double figure : figures) {
+			if (figure != null) {
+				sum = sum.add(new BigDecimal(figure).setScale(18, java.math.RoundingMode.HALF_UP));
+			}
+		}
+		return sum.setScale(9, java.math.RoundingMode.HALF_UP).setScale(3, java.math.RoundingMode.HALF_UP);
+	}
+
+	@Test
+	@DisplayName("B2: the store's Relevé = the sum of the copies at the head office, to the millime, for each card and in"
+			+ " all: tickets of the period (with a benefit, sold) less the returns given back to them (the next month's too,"
+			+ " a full return netting the ticket to exactly 0, three thirds of 10.000)")
+	void relevéEqualsTheCopiesSum() {
+		novemberData();
+		thirds(new SalesHeader[1]);
+		// Every document as SALES_PUSH sends it, of the whole database
+		List<TicketCopyDTO> tickets = new ArrayList<>();
+		for (Long id : tx(() -> session.createQuery("select h.id from SalesHeader h", Long.class).getResultList())) {
+			tickets.add(tx(() -> (TicketCopyDTO) copies().loadCopy(SalesCopyType.TICKET, id)));
+		}
+		List<ReturnCopyDTO> returns = new ArrayList<>();
+		for (Long id : tx(() -> session.createQuery("select r.id from ReturnHeader r", Long.class).getResultList())) {
+			returns.add(tx(() -> (ReturnCopyDTO) copies().loadCopy(SalesCopyType.RETURN, id)));
+		}
+		Map<String, Object> answer = tx(() -> statement.statement(health, november(), null, 0, 20));
+		LocalDateTime from = november().start();
+		LocalDateTime to = november().end();
+		for (ConventionStatementRowDTO row : rows(answer)) {
+			List<Double> publicIn = new ArrayList<>();
+			List<Double> paidIn = new ArrayList<>();
+			for (TicketCopyDTO t : tickets) {
+				if ("SANTE".equals(t.getConventionCode()) && row.getCardNumber().equals(t.getConventionCardNumber())
+						&& t.getConventionUse() != null && !t.getCompletedDate().isBefore(from)
+						&& t.getCompletedDate().isBefore(to)
+						&& ("COMPLETED".equals(t.getStatus()) || "REFUNDED".equals(t.getStatus()))) {
+					publicIn.add(t.getConventionPublicAmount());
+					paidIn.add(t.getConventionPaidAmount());
+				}
+			}
+			for (ReturnCopyDTO r : returns) {
+				if ("SANTE".equals(r.getConventionCode()) && row.getCardNumber().equals(r.getConventionCardNumber())
+						&& "COMPLETED".equals(r.getStatus()) && !r.getOriginalCompletedDate().isBefore(from)
+						&& r.getOriginalCompletedDate().isBefore(to) && r.getConventionPublicAmount() != null) {
+					publicIn.add(-r.getConventionPublicAmount());
+					paidIn.add(-r.getConventionPaidAmount());
+				}
+			}
+			assertEquals(row.getPublicAmount(), headOfficeSum(publicIn), row.getCardNumber() + " public");
+			assertEquals(row.getPaidAmount(), headOfficeSum(paidIn), row.getCardNumber() + " paid");
+		}
+		money("225.000", totals(answer).get("publicAmount")); // B1's, the thirds' ticket netted to exactly 0
+	}
+
+	@Test
+	@DisplayName("B2: a ticket's copy carries its figures as sold (sent again after a full return, the same); each return"
+			+ " its own share, fixed once made: a later return never changes an earlier one's copy (same JSON, same hash)")
+	void copiesFigures() throws Exception {
+		SalesHeader[] ticket = new SalesHeader[1];
+		ticket[0] = sold(health, amal, nov(20, 10), TransactionStatus.COMPLETED, true, null, false,
+				line("3", 3.3333333, 10.0, 10.0));
+		TicketCopyDTO sold = ticketCopy(ticket[0]);
+		assertEquals(10.0, sold.getConventionPublicAmount());
+		assertEquals(10.0, sold.getConventionPaidAmount());
+		String first = returned(ticket[0], nov(21, 10), "1");
+		ReturnCopyDTO firstCopy = returnCopy(first);
+		assertEquals(3.333, firstCopy.getConventionPublicAmount());
+		assertEquals(3.333, firstCopy.getConventionPaidAmount());
+		String second = returned(ticket[0], nov(22, 10), "1");
+		String third = returned(ticket[0], nov(23, 10), "1");
+		assertEquals(firstCopy, returnCopy(first), "fixed once made: the same copy, so the same JSON and hash");
+		assertEquals(3.334, returnCopy(second).getConventionPublicAmount());
+		assertEquals(3.333, returnCopy(third).getConventionPaidAmount());
+		tx(() -> {
+			session.get(SalesHeader.class, ticket[0].getId()).setConventionUse(Boolean.FALSE); // option B: use given back
+			return null;
+		});
+		TicketCopyDTO again = ticketCopy(ticket[0]);
+		assertEquals(Boolean.FALSE, again.getConventionUse());
+		assertEquals(10.0, again.getConventionPublicAmount(), "as sold, after the full return too");
+		assertEquals(10.0, again.getConventionPaidAmount());
+	}
+
+	@Test
+	@DisplayName("B2: a card ticket without a benefit, a return of it: no figure (the JSON of U1); the capped line's"
+			+ " ticket: 100.000 public, 90.000 paid (the limits' 40 never used)")
+	void noFigureWithoutBenefit() {
+		SalesHeader none = sold(health, amal, nov(11, 10), TransactionStatus.COMPLETED, null, null, false,
+				line("1", 10.0, 10.0, null));
+		TicketCopyDTO copy = ticketCopy(none);
+		assertEquals("SANTE-00001", copy.getConventionCardNumber());
+		assertEquals(null, copy.getConventionPublicAmount());
+		assertEquals(null, copy.getConventionPaidAmount());
+		ReturnCopyDTO back = returnCopy(returned(none, nov(12, 10), "1"));
+		assertEquals("SANTE-00001", back.getConventionCardNumber());
+		assertEquals(null, back.getConventionPublicAmount());
+		SalesHeader capped = sold(health, amal, nov(10, 10), TransactionStatus.COMPLETED, true, null, true,
+				line("1", 100.0, 90.0, 40.0));
+		TicketCopyDTO cappedCopy = ticketCopy(capped);
+		assertEquals(100.0, cappedCopy.getConventionPublicAmount());
+		assertEquals(90.0, cappedCopy.getConventionPaidAmount());
+		assertEquals(40.0, cappedCopy.getConventionAmount(), "the limits' own figure, unchanged");
 	}
 }

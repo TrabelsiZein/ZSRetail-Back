@@ -40,7 +40,7 @@ import com.digithink.zsretail.core.repository.SalesLineRepository;
 @Service
 public class ConventionStatement implements ConventionStatementSource {
 
-	static final int IDS_PER_QUERY = 1000;
+	public static final int IDS_PER_QUERY = 1000;
 	static final int MAX_PAGE_SIZE = 100;
 
 	private final SalesHeaderRepository headers;
@@ -220,10 +220,8 @@ public class ConventionStatement implements ConventionStatementSource {
 			for (Object[] r : returnLines.statementReturns(
 					countedLines.subList(i, Math.min(countedLines.size(), i + IDS_PER_QUERY)),
 					TransactionStatus.COMPLETED)) {
-				long lineId = ((Number) r[0]).longValue();
-				pieces.computeIfAbsent(ticketOfLine.get(lineId), k -> new ArrayList<>())
-						.add(new ConventionFigures.Piece(lineId, ((Number) r[1]).longValue(), (String) r[2],
-								(LocalDateTime) r[3], (BigDecimal) r[4]));
+				ConventionFigures.Piece piece = ConventionFigures.piece(r);
+				pieces.computeIfAbsent(ticketOfLine.get(piece.lineId), k -> new ArrayList<>()).add(piece);
 			}
 		}
 		List<Sold> result = new ArrayList<>(sold.values());

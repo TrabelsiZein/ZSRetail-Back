@@ -49,7 +49,12 @@ class HoConventionColumnsTest {
 			{ "ho_return", "convention_card_number", "nvarchar(40)" },
 			{ "ho_return", "original_completed_date", "datetime2" },
 			{ "ho_return", "convention_amount", "double precision" },
-			{ "ho_return_line", "convention_amount", "double precision" } };
+			{ "ho_return_line", "convention_amount", "double precision" },
+			// Step 5, part B2: the Relevé's figures of the ticket and return copies
+			{ "ho_ticket", "convention_public_amount", "double precision" },
+			{ "ho_ticket", "convention_paid_amount", "double precision" },
+			{ "ho_return", "convention_public_amount", "double precision" },
+			{ "ho_return", "convention_paid_amount", "double precision" } };
 
 	@Test
 	@DisplayName("Hibernate's columns (nvarchar for the codes) are the script's, each guarded by its table and column")

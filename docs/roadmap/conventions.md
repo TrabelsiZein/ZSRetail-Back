@@ -467,6 +467,15 @@ files), F4 (the histories).
   of the sold line's public and paid values (the paid value already carries the ticket's factor), so the store never
   reads the return's own refund rule; each document rounded once, a return as the difference of the cumulative amounts
   (a ticket returned in full nets exactly 0).
+- **B2** (2026-12-03): the copies carry the Relevé's two figures (`conventionPublicAmount`, `conventionPaidAmount`;
+  a ticket's as sold, only with a benefit; a return's what it took back, fixed once made), computed by the store with
+  `ConventionFigures`; the head office keeps them on `ho_ticket` and `ho_return` (received and received again); R1's
+  date-led indexes rebuilt with them in INCLUDE, filtered on `convention_code`, guarded on the definition; R1's queries
+  say `convention_code is not null` (the same rows). What it does: `docs/modules/conventions.md`, "The copies' figures
+  (part B2)". Where it differs from the plan: the figures ride on `SalesCopyMapper.CardNames` (`withFigures`); a card
+  ticket without a benefit gets no figure (U1's JSON kept). B1's open point closed the same day: the 3.6.0 script run on
+  `pos_store_d` (the store with the latest data), `ix_sales_header_convention` there, the Relevé's query seeks it.
+  Live: the head office's sums equal stores D's and E's Relevé to the millime. Next: H1.
 
 ## Step 6 — the head office (agreed 2026-12-01)
 

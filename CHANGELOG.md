@@ -384,6 +384,13 @@ step 1's parts).
   return rounded to the millime (a line capped at the month's amount counts whole: paid 90, not the limits' 40). The
   right `read:admin-conventions`, also on a store whose conventions are the head office's (its own sales); 404 with
   the module off, and at a head office until part B3 (`CONVENTION_STATEMENT_UNAVAILABLE`). No front yet (F1).
+- Conventions, step 5, part B2: the ticket and return copies of a card carry the Relevé's figures
+  (`conventionPublicAmount`, `conventionPaidAmount`, to the millime), computed by the store with the Relevé's own rule:
+  a ticket's as sold (only with a benefit), a return's what it took back (fixed once made, so its copy hash stays; a
+  full return nets the ticket to 0). The head office keeps them on its ticket and return copies, set when a copy is
+  received and received again; an older store sends none (the columns stay empty, no error). Every other copy keeps its
+  JSON and hash. The overruns (R1) give the same results; their month queries now say `convention_code is not null`
+  to use the rebuilt indexes. No new configuration key.
 
 ### Enhancements
 - Prepare-invoice: the matricule limit the connector declares applies there too (`InvoiceNowService.fiscalRegistrationMax`:
@@ -515,7 +522,14 @@ step 1's parts).
   `completed_date`) INCLUDE (`convention_card_id`, `status`, `convention_use`) WHERE `convention_id IS NOT NULL` (a
   convention's tickets of a period, the Relevé; C7's tickets without a card will be in it too), the script's own
   through EXEC and `ConventionScriptObjects`' on a new installation; guarded by the table and the name.
-  `sqlcmd -I` as for L1's index.
+  `sqlcmd -I` as for L1's index. Run on `pos_store_d` 2026-12-03.
+- Conventions, step 5, part B2 (a head office): `convention_public_amount` and `convention_paid_amount`
+  (`double precision`, nullable, no default, no backfill) on `ho_ticket` and `ho_return`, in Hibernate's form, each
+  guarded by its table and column. R1's `ix_ho_ticket_convention_date` and `ix_ho_return_convention_date` rebuilt with
+  the two in INCLUDE and `WHERE convention_code IS NOT NULL`, guarded on that definition (dropped and made again when
+  it differs, nothing on a second run), the same statements in `ConventionScriptObjects`. Run on `pos_headoffice`
+  2026-12-03 (twice, `sqlcmd -I`). The stores' card documents of before B2 get the figures when sent again (dev:
+  marked PENDING by SQL).
 - "Already in the ERP with a different amount": `erp_conflict_amount` (`float`, nullable, no default, no backfill) on
   `sales_header`, `return_header` and `cashier_session`, in Hibernate's form (`ErpConflictColumnsTest`); each guarded.
 

@@ -424,6 +424,35 @@ class HoConventionOverrunServiceTest {
 	}
 
 	@Test
+	@DisplayName("Step 5, B2: the month's queries say convention_code is not null (the re-filtered indexes); their rows are"
+			+ " R1's own, filter for filter (a card copy without a code, never sent by a store, never counted either way)")
+	void sameRowsWithTheCodeCondition() {
+		threeOverruns();
+		returned(e, "SANTE-002", on(12, 3, 9), on(12, 4, 10), 5.0);
+		sold(d, null, "SANTE-001", on(12, 2, 15), true, 99.0);
+		sold(d, null, "SANTE-001", on(12, 2, 16), true, 99.0);
+		String now = HoConventionOverrunService.SELECT_ROWS + HoConventionOverrunService.FROM_ROWS
+				+ " order by c.code, g.card, g.row_kind, g.on_day";
+		String before = now.replace(" and t.convention_code is not null", "").replace(" and r.convention_code is not null",
+				"");
+		assertEquals(4, (now.length() - now.replace("convention_code is not null", "").length())
+				/ "convention_code is not null".length(), "the two day-use groupings, the tickets' and the returns' amounts");
+		java.util.List<Long> network = java.util.Arrays.asList(d.getId(), e.getId());
+		for (Long store : new Long[] { null, d.getId(), e.getId() }) {
+			for (String search : new String[] { null, "ben salah" }) {
+				HoConventionOverrunService.Filters f = new HoConventionOverrunService.Filters(java.time.YearMonth.of(2026, 12),
+						null, store, search, network);
+				List<?> rowsBefore = tx(() -> f.bind(session.createNativeQuery(before)).getResultList());
+				List<?> rowsNow = tx(() -> f.bind(session.createNativeQuery(now)).getResultList());
+				assertEquals(rowsBefore.stream().map(r -> java.util.Arrays.deepToString((Object[]) r))
+						.collect(Collectors.toList()), rowsNow.stream().map(r -> java.util.Arrays.deepToString((Object[]) r))
+								.collect(Collectors.toList()), "store " + store + ", search " + search);
+			}
+		}
+		assertEquals(3, rows().size(), "the three overruns of R1, nothing from the copies without a code");
+	}
+
+	@Test
 	@DisplayName("Every column of the two result sets has its own name (SQL Server leaves an expression unnamed:"
 			+ " Hibernate refuses two empty names; H2 names them, so only this check catches it)")
 	void namedColumns() {

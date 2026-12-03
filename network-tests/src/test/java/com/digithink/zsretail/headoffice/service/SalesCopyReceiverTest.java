@@ -645,4 +645,70 @@ class SalesCopyReceiverTest {
 				Arrays.asList(com.digithink.zsretail.store.holink.service.SalesCopyMapper.ticket(sale, lines, null, CARD)));
 		assertEquals(Boolean.FALSE, row.getConventionUse());
 	}
+
+	// --- 3.6.0, conventions step 5, B2: the Relevé's figures on the copies ---
+
+	@Test
+	@DisplayName("B2: a ticket and a return sent by a U1 store (no figure), then sent again by a B2 store, then a third time"
+			+ " (received twice): the same rows, the figures set and kept; an older store's copies keep them empty")
+	void figuresReceivedAndReceivedAgain() throws Exception {
+		List<com.digithink.zsretail.core.model.SalesLine> lines = new ArrayList<>();
+		com.digithink.zsretail.core.model.SalesHeader sale = cardTicket(lines);
+		TicketCopyDTO u1 = com.digithink.zsretail.store.holink.service.SalesCopyMapper.ticket(sale, lines, null, CARD);
+		assertAllAccepted(receiver.receiveTickets(rs01, Arrays.asList(u1)), "T-CONV-1");
+		HoTicket row = ticketTable.values().iterator().next();
+		assertNull(row.getConventionPublicAmount(), "a U1 store sends none");
+		assertNull(row.getConventionPaidAmount());
+
+		com.digithink.zsretail.store.holink.service.SalesCopyMapper.CardNames withFigures = CARD.withFigures(
+				new BigDecimal("100.000"), new BigDecimal("80.000"));
+		TicketCopyDTO b2 = com.digithink.zsretail.store.holink.service.SalesCopyMapper.ticket(sale, lines, null,
+				withFigures);
+		String json = WIRE.writeValueAsString(b2);
+		assertTrue(json.contains("\"conventionPublicAmount\":100.0") && json.contains("\"conventionPaidAmount\":80.0"),
+				json);
+		for (int time = 0; time < 2; time++) {
+			assertAllAccepted(receiver.receiveTickets(rs01, Arrays.asList(WIRE.readValue(json, TicketCopyDTO.class))),
+					"T-CONV-1");
+			assertSame(row, ticketTable.values().iterator().next(), "the same row");
+			assertEquals(1, ticketTable.size());
+			assertEquals(100.0, row.getConventionPublicAmount(), 0.0);
+			assertEquals(80.0, row.getConventionPaidAmount(), 0.0);
+			assertEquals(80.0, row.getConventionAmount(), 0.0, "the limits' figure unchanged");
+		}
+
+		com.digithink.zsretail.core.model.ReturnHeader back = new com.digithink.zsretail.core.model.ReturnHeader();
+		back.setId(93L);
+		back.setReturnNumber("R-CONV-2");
+		back.setReturnDate(SOLD.plusDays(3));
+		back.setStatus(com.digithink.zsretail.core.model.enumeration.TransactionStatus.COMPLETED);
+		back.setReturnType(com.digithink.zsretail.core.model.enumeration.ReturnType.SIMPLE_RETURN);
+		back.setOriginalSalesHeader(sale);
+		com.digithink.zsretail.core.model.ReturnLine returned = new com.digithink.zsretail.core.model.ReturnLine();
+		returned.setId(94L);
+		returned.setOriginalSalesLine(lines.get(0));
+		returned.setItem(lines.get(0).getItem());
+		returned.setQuantity(new BigDecimal("1.000"));
+		assertAllAccepted(receiver.receiveReturns(rs01, Arrays.asList(
+				com.digithink.zsretail.store.holink.service.SalesCopyMapper.returnCopy(back, Arrays.asList(returned), CARD))),
+				"R-CONV-2");
+		HoReturn returnRow = returnTable.values().iterator().next();
+		assertNull(returnRow.getConventionPublicAmount());
+		ReturnCopyDTO b2Return = com.digithink.zsretail.store.holink.service.SalesCopyMapper.returnCopy(back,
+				Arrays.asList(returned), withFigures);
+		for (int time = 0; time < 2; time++) {
+			assertAllAccepted(receiver.receiveReturns(rs01, Arrays.asList(
+					WIRE.readValue(WIRE.writeValueAsString(b2Return), ReturnCopyDTO.class))), "R-CONV-2");
+			assertSame(returnRow, returnTable.values().iterator().next());
+			assertEquals(100.0, returnRow.getConventionPublicAmount(), 0.0);
+			assertEquals(80.0, returnRow.getConventionPaidAmount(), 0.0);
+		}
+
+		// An older store: no field, no error, the columns empty
+		assertAllAccepted(receiver.receiveTickets(rs01, Arrays.asList(ticket("T-OLD", 30.0, "A"))), "T-OLD");
+		HoTicket old = ticketTable.values().stream().filter(t -> "T-OLD".equals(t.getSalesNumber())).findFirst().get();
+		assertNull(old.getConventionPublicAmount());
+		assertNull(old.getConventionPaidAmount());
+		assertFalse(WIRE.writeValueAsString(old).contains("convention"), "the head office's JSON as before");
+	}
 }

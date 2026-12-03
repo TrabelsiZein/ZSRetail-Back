@@ -133,6 +133,17 @@ public class HoTicket extends _BaseEntity {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double conventionAmount;
 
+	// 3.6.0, conventions step 5, part B2: the Relevé's figures of the ticket as sold, to the millime, as the store computed
+	// them (TicketCopyDTO); null without a benefit and on every copy of an older store or sent before B2.
+
+	@Column(name = "convention_public_amount")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionPublicAmount;
+
+	@Column(name = "convention_paid_amount")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double conventionPaidAmount;
+
 	@OneToMany(mappedBy = "ticket", cascade = CascadeType.ALL, orphanRemoval = true)
 	@OrderBy("lineNo")
 	private List<HoTicketLine> lines = new ArrayList<>();

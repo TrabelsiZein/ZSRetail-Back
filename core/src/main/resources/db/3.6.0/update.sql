@@ -222,7 +222,8 @@ GO
 
 -- The overruns (part R1): a whole month of every card, by the date first (the two indexes above start with the card: a
 -- month would read them whole, every month kept). Filtered and included as above: the month's convention copies only,
--- the overruns computed without reading the table. Written here and by ConventionScriptObjects on a new head office.
+-- the overruns computed without reading the table. Step 5, part B2 (below) rebuilds both in their final form (its two
+-- figures included, filtered on the convention code); ConventionScriptObjects makes that form on a new head office.
 IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'convention_card_number') IS NOT NULL
 	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_convention_date' AND object_id = OBJECT_ID(N'ho_ticket'))
 	EXEC(N'CREATE INDEX ix_ho_ticket_convention_date ON ho_ticket (completed_date)
@@ -231,6 +232,54 @@ IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'conv
 	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_return_convention_date' AND object_id = OBJECT_ID(N'ho_return'))
 	EXEC(N'CREATE INDEX ix_ho_return_convention_date ON ho_return (original_completed_date)
 		INCLUDE (convention_card_number, convention_code, status, convention_amount, store_id) WHERE convention_card_number IS NOT NULL');
+GO
+
+-- Conventions, step 5, part B2 (docs/modules/conventions.md, "The Relevé at the head office"): the Relevé's figures of
+-- each ticket and return copy, computed by the store (ConventionFigures) and kept on the copies: a ticket's as sold, a
+-- return's what it took back, to the millime. Head office tables, guarded by table and column; nullable, no default, no
+-- backfill (a copy of before B2 or of an older store keeps them null; the stores send their card documents again). In
+-- Hibernate's form (HoTicket, HoReturn; HoConventionColumnsTest).
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'convention_public_amount') IS NULL
+	alter table ho_ticket add convention_public_amount double precision;
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'convention_paid_amount') IS NULL
+	alter table ho_ticket add convention_paid_amount double precision;
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'convention_public_amount') IS NULL
+	alter table ho_return add convention_public_amount double precision;
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'convention_paid_amount') IS NULL
+	alter table ho_return add convention_paid_amount double precision;
+GO
+
+-- B2: R1's two date-led indexes in their final form: the two figures included (the head office's Relevé, part B3, sums
+-- them without reading the table) and filtered on the convention code (every copy of a convention, a member number's of
+-- C7 too; R1's and B3's queries say convention_code IS NOT NULL so SQL Server can use them). Guarded on the definition:
+-- rebuilt when the filter or one of the two columns differs, nothing on a second run (nor at a start, where
+-- ConventionScriptObjects runs the same statements). QUOTED_IDENTIFIER as above (sqlcmd -I).
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'convention_paid_amount') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.name = N'ix_ho_ticket_convention_date'
+		AND i.object_id = OBJECT_ID(N'ho_ticket') AND i.filter_definition = N'([convention_code] IS NOT NULL)'
+		AND (SELECT COUNT(*) FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+			WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 1
+			AND c.name IN (N'convention_public_amount', N'convention_paid_amount')) = 2)
+BEGIN
+	IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_convention_date' AND object_id = OBJECT_ID(N'ho_ticket'))
+		EXEC(N'DROP INDEX ix_ho_ticket_convention_date ON ho_ticket');
+	EXEC(N'CREATE INDEX ix_ho_ticket_convention_date ON ho_ticket (completed_date)
+		INCLUDE (convention_card_number, convention_code, status, convention_use, convention_amount, store_id,
+		convention_public_amount, convention_paid_amount) WHERE convention_code IS NOT NULL');
+END
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'convention_paid_amount') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.name = N'ix_ho_return_convention_date'
+		AND i.object_id = OBJECT_ID(N'ho_return') AND i.filter_definition = N'([convention_code] IS NOT NULL)'
+		AND (SELECT COUNT(*) FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+			WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 1
+			AND c.name IN (N'convention_public_amount', N'convention_paid_amount')) = 2)
+BEGIN
+	IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_return_convention_date' AND object_id = OBJECT_ID(N'ho_return'))
+		EXEC(N'DROP INDEX ix_ho_return_convention_date ON ho_return');
+	EXEC(N'CREATE INDEX ix_ho_return_convention_date ON ho_return (original_completed_date)
+		INCLUDE (convention_card_number, convention_code, status, convention_amount, store_id,
+		convention_public_amount, convention_paid_amount) WHERE convention_code IS NOT NULL');
+END
 GO
 
 -- Conventions, step 6, part S1 (docs/modules/conventions.md, "The 'online only' switch"): per store, set at the head

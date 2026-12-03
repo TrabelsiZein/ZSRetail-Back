@@ -1493,7 +1493,11 @@ minute, a store selling while the head office did not answer. Read only, nothing
   convention_card_number IS NOT NULL` (`db/3.6.0/update.sql`, guarded, and `ConventionScriptObjects`): U1's two start
   with the card, so a month of every card would read them whole, every month kept. The month's uses are the sum of the
   day groups, not a second grouping of the tickets by card: grouped by card, SQL Server chose a scan of U1's card-led
-  index (its order), every month kept.
+  index (its order), every month kept. **Since step 5, part B2** both are in their final form: the Relevé's two figures
+  (`convention_public_amount`, `convention_paid_amount`) included and `WHERE convention_code IS NOT NULL`; the month's
+  queries say `convention_code is not null` too (a filtered index is used only when the query implies its filter; the
+  same rows: a card copy always carries its code, and a row without one never joined a convention). See "The copies'
+  figures (part B2)".
 - **The plan** (SQL Server, the dev head office, the parameters as the driver sends them: `datetime2`, `bigint`,
   `nvarchar`): the rows and the count, Index Seeks only: `ix_ho_ticket_convention_date` (the day groups, twice, and the
   amounts), `ix_ho_return_convention_date`, `uk_convention_code` (one per group), `uk_convention_card_number` (the
@@ -1663,7 +1667,8 @@ figures up so the head office shows the same millimes.
     `completed_date` in [first day 00:00, the day after the last 00:00).
   - Other refusals: 400 `CONVENTION_STATEMENT_CARD_REQUIRED` (no `card`), 404 `CONVENTION_NOT_FOUND`,
     `CONVENTION_CARD_NOT_FOUND` (unknown, or a card of another convention; the number trimmed and upper-cased), 404
-    `CONVENTION_STATEMENT_UNAVAILABLE` where no source exists (a head office until B3).
+    `CONVENTION_STATEMENT_UNAVAILABLE` where no source exists (a head office until B3; its figures arrive with the
+    copies since B2, below).
 - **Where it reads** (`ConventionStatement`, store, a plain bean on every store as `ConventionUsage`: it does nothing
   until the API calls it; the core interface `ConventionStatementSource`, which B3 implements at the head office):
   the period's tickets (`SalesHeaderRepository.conventionStatementTickets`, on the new filtered index), then every line
@@ -1689,6 +1694,51 @@ figures up so the head office shows the same millimes.
   held or cancelled ticket, another convention, another month; the search, the page and the totals; a card's tickets
   with the cashier, the returns, "rendu", the net), `ConventionStatementPeriodTest` (core), `ConventionAPITest` (the
   rights, the refusals, no source), `ConventionScriptObjectsTest` (the eighth statement).
+
+### The copies' figures (part B2)
+
+The head office's Relevé (part B3) sums figures the store computed, never a second rule: each ticket and return copy of
+a card carries its Relevé figures, computed by `ConventionFigures` when the copy is built.
+
+- **What travels** (`TicketCopyDTO`, `ReturnCopyDTO`, core; `NON_NULL`, numbers to the millime):
+  `conventionPublicAmount`, `conventionPaidAmount`.
+  - A ticket: its figures **as sold** (no return taken off). Only on a ticket with a benefit (`convention_use` set): a
+    card without a benefit, and every ticket without a card, travel exactly as before (same JSON, same copy hash). A
+    ticket sent again after a full return keeps them (its use alone changes).
+  - A return: **what it took back**, its entry among its ticket's COMPLETED returns in the order made (the cumulative
+    difference, so a full return nets the ticket to exactly 0; three thirds of 10.000: 3.333, 3.334, 3.333). A later
+    return never changes it: a return's copy keeps its hash. None when the ticket had no benefit or the return took
+    back no counted line.
+- **Where** (`JpaSalesDocumentSource`, store): `ticketCard` from the lines its copy is built of (no query of its own);
+  `returnCard` reads the original ticket's lines and the returned pieces of its counted lines
+  (`ReturnLineRepository.statementReturns`, as the Relevé). `SalesCopyMapper.CardNames` carries them
+  (`withFigures`). `ConventionFigures.line` and `ConventionFigures.piece` give the Relevé and the copies the same inputs.
+- **At the head office** (`HoTicket`, `HoReturn`): `convention_public_amount`, `convention_paid_amount`
+  (`double precision`, nullable, no default, no backfill), set by `HoSalesCopyMapper` when a copy is received and when
+  it is received again (the same row). A copy of an older store, or sent before B2, keeps them empty: no error. The
+  stores' card documents of before B2 get them when sent again (on the dev pair: marked PENDING in `hol_sales_copy` by
+  SQL, then one SALES_PUSH; nothing in the product).
+- **The indexes**: R1's two date-led ones rebuilt with the two figures in INCLUDE, filtered on `convention_code`
+  (`db/3.6.0/update.sql` and `ConventionScriptObjects`, the same statements). Guarded on the definition: made when
+  missing, dropped and made again when the filter or one of the two figures differs (R1's first form), nothing when it
+  has this form: a second run of the script, and every start, change nothing. `sqlcmd -I`.
+- **The sum** (B3's rule, R1's): each figure cast to `decimal(38,18)`, summed, rounded to 9 places then half up to the
+  millime; the tickets of the period (`completed_date`, COMPLETED or REFUNDED, `convention_use` set) less the COMPLETED
+  returns given back to them (`original_completed_date` in the period), each at the store that made it.
+- **Checked live (2026-12-03)**: `pos_headoffice` with stores D and E (port 888, 559, 561, the B2 build): the 3.6.0
+  script rebuilt the two indexes, its second run and the start left them alone; the card documents sent again (D: 19
+  sent, 1 unchanged; E: 10 sent, 2 unchanged: no figure); for December the head office's sums per store, convention and
+  card equal each store's Relevé to the millime (D 1,475.600 public / 1,180.480 paid over 11 cards; E 606.900 / 485.520
+  and 714.000 / 606.900), the uses too, full returns netting their ticket to 0; R1's month queries seek the rebuilt
+  indexes (no lookup).
+- Tests: `ConventionStatementTest` (store, H2: the store's Relevé = the copies' sum done as the head office does it,
+  per card, returns of the next month and three thirds included; a ticket's copy as sold, again after a full return;
+  a return's copy unchanged by later returns; no figure without a benefit; the capped line 100 / 90),
+  `SalesCopyMapperTest` (the figures in the JSON; the names alone add no key; the copies without a card keep 2.2.0's and
+  3.5.0's JSON and hash), `SalesCopyReceiverTest` (network: a U1 copy then a B2 copy, received twice, the same row and
+  values; an older store's copy, columns empty), `HoConventionColumnsTest` (the four columns in Hibernate's form),
+  `ConventionScriptObjectsTest` (the definition guard, word for word in the script), `HoConventionOverrunServiceTest`
+  (R1's queries with and without the code condition give the same rows, per store and search).
 
 ## Tests
 

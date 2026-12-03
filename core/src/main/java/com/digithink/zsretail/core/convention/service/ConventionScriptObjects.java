@@ -23,6 +23,9 @@ import lombok.extern.log4j.Log4j2;
  * <li>step 6, U1, a head office only (guarded by the table): {@code ix_ho_ticket_convention_card} and
  * {@code ix_ho_return_convention_card}, a card's counts across the network (part N1), filtered on the copies with a
  * card.</li>
+ * <li>step 6, R1, a head office only: {@code ix_ho_ticket_convention_date} and {@code ix_ho_return_convention_date},
+ * a month of every card, in step 5 B2's form (the Relevé's two figures included, filtered on the convention code):
+ * guarded on that definition, so a head office of R1's first form gets them rebuilt once, then nothing;</li>
  * <li>step 5, B1: {@code ix_sales_header_convention}, a convention's tickets of a period (the Relevé), filtered on the
  * tickets of a convention.</li>
  * </ul>
@@ -70,23 +73,35 @@ public class ConventionScriptObjects {
 			+ " original_completed_date) INCLUDE (status, convention_amount, store_id)"
 			+ " WHERE convention_card_number IS NOT NULL')";
 
-	/** Step 6, R1: a month of every card (the overruns), on the head office's ticket copies, by the completed date. */
-	static final String HO_TICKET_DATE_INDEX = "IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL"
-			+ " AND COL_LENGTH(N'ho_ticket', N'convention_card_number') IS NOT NULL"
-			+ " AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_convention_date'"
-			+ " AND object_id = OBJECT_ID(N'ho_ticket'))"
-			+ " EXEC(N'CREATE INDEX ix_ho_ticket_convention_date ON ho_ticket (completed_date)"
-			+ " INCLUDE (convention_card_number, convention_code, status, convention_use, convention_amount, store_id)"
-			+ " WHERE convention_card_number IS NOT NULL')";
+	/**
+	 * Step 6, R1, in step 5 B2's form: a month of every card (the overruns) and of a convention (B3's Relevé), on the head
+	 * office's ticket copies, by the completed date, the Relevé's two figures included, filtered on the convention code.
+	 * Guarded on the definition: made when missing, rebuilt when its filter or one of the two figures differs (R1's first
+	 * form, of before B2), nothing when it has this form.
+	 */
+	static final String HO_TICKET_DATE_INDEX = dateIndex("ho_ticket", "ix_ho_ticket_convention_date", "completed_date",
+			"convention_card_number, convention_code, status, convention_use, convention_amount, store_id,"
+					+ " convention_public_amount, convention_paid_amount");
 
-	/** Step 6, R1: the same on the return copies, by the original sale's completed date. */
-	static final String HO_RETURN_DATE_INDEX = "IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL"
-			+ " AND COL_LENGTH(N'ho_return', N'convention_card_number') IS NOT NULL"
-			+ " AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_return_convention_date'"
-			+ " AND object_id = OBJECT_ID(N'ho_return'))"
-			+ " EXEC(N'CREATE INDEX ix_ho_return_convention_date ON ho_return (original_completed_date)"
-			+ " INCLUDE (convention_card_number, convention_code, status, convention_amount, store_id)"
-			+ " WHERE convention_card_number IS NOT NULL')";
+	/** The same on the return copies, by the original sale's completed date. */
+	static final String HO_RETURN_DATE_INDEX = dateIndex("ho_return", "ix_ho_return_convention_date",
+			"original_completed_date", "convention_card_number, convention_code, status, convention_amount, store_id,"
+					+ " convention_public_amount, convention_paid_amount");
+
+	/** db/3.6.0/update.sql's B2 statement of one table (word for word, ConventionScriptObjectsTest). */
+	private static String dateIndex(String table, String index, String key, String included) {
+		String exists = "SELECT 1 FROM sys.indexes WHERE name = N'" + index + "' AND object_id = OBJECT_ID(N'" + table + "')";
+		return "IF OBJECT_ID(N'" + table + "', N'U') IS NOT NULL"
+				+ " AND COL_LENGTH(N'" + table + "', N'convention_paid_amount') IS NOT NULL"
+				+ " AND NOT EXISTS (SELECT 1 FROM sys.indexes i WHERE i.name = N'" + index + "'"
+				+ " AND i.object_id = OBJECT_ID(N'" + table + "') AND i.filter_definition = N'([convention_code] IS NOT NULL)'"
+				+ " AND (SELECT COUNT(*) FROM sys.index_columns ic JOIN sys.columns c ON c.object_id = ic.object_id"
+				+ " AND c.column_id = ic.column_id WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id"
+				+ " AND ic.is_included_column = 1 AND c.name IN (N'convention_public_amount', N'convention_paid_amount')) = 2)"
+				+ " BEGIN IF EXISTS (" + exists + ") EXEC(N'DROP INDEX " + index + " ON " + table + "');"
+				+ " EXEC(N'CREATE INDEX " + index + " ON " + table + " (" + key + ") INCLUDE (" + included + ")"
+				+ " WHERE convention_code IS NOT NULL'); END";
+	}
 
 	/**
 	 * Step 5, B1: a convention's tickets of a period (the store's Relevé, ConventionStatement), filtered on the tickets

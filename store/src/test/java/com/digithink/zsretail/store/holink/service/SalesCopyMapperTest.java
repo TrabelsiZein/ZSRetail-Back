@@ -714,6 +714,29 @@ class SalesCopyMapperTest {
 		assertNull(copy.getConventionAmount());
 		String json = mapper.writeValueAsString(copy);
 		assertFalse(json.contains("conventionUse") || json.contains("conventionAmount"), json);
+		assertFalse(json.contains("conventionPublicAmount") || json.contains("conventionPaidAmount"), "B2: no figure");
+	}
+
+	@Test
+	@DisplayName("B2: the Relevé's figures given with the card travel as numbers (to the millime); the names alone (U1's"
+			+ " CardNames) add no key: the card copies of before B2 keep their JSON")
+	void figuresWithTheCard() throws Exception {
+		List<SalesLine> lines = new ArrayList<>();
+		SalesHeader header = cardTicket(lines);
+		String before = sorted(SalesCopyMapper.ticket(header, lines, null, CARD));
+		assertFalse(before.contains("conventionPublicAmount") || before.contains("conventionPaidAmount"), before);
+
+		TicketCopyDTO copy = SalesCopyMapper.ticket(header, lines, null,
+				CARD.withFigures(new BigDecimal("60.000"), new BigDecimal("48.001")));
+		assertEquals(60.0, copy.getConventionPublicAmount());
+		assertEquals(48.001, copy.getConventionPaidAmount());
+		String json = mapper.writeValueAsString(copy);
+		assertTrue(json.contains("\"conventionPublicAmount\":60.0") && json.contains("\"conventionPaidAmount\":48.001"),
+				json);
+		assertEquals(before, sorted(copy).replace(",\"conventionPaidAmount\":48.001", "")
+				.replace(",\"conventionPublicAmount\":60.0", ""), "the rest unchanged");
+		ReturnCopyDTO back = cardReturn("1", true);
+		assertNull(back.getConventionPublicAmount(), "the names alone: no figure");
 	}
 
 	/** A return of the card ticket: {@code soap} of its 2 soaps, its shampoo, its public brush. */
