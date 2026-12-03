@@ -166,4 +166,30 @@ class ConventionStatementExcelTest {
 			assertEquals("من", file.getSheetAt(1).getRow(1).getCell(0).getStringCellValue(), "not cut: no line");
 		}
 	}
+
+	@Test
+	@DisplayName("The store line: in the head office's file (every store or the one chosen), never in a store's (its own"
+			+ " sales only)")
+	void storeLine() throws IOException {
+		for (boolean headOffice : new boolean[] { true, false }) {
+			ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+			try (ConventionStatementExcel excel = new ConventionStatementExcel(convention(), year(),
+					ConventionStatementQuery.of("card", null, null, 0, 1), Lang.FR, LocalDateTime.of(2026, 12, 3, 9, 0))) {
+				excel.begin(headOffice, null, totals(0, 0, "0.000", "0.000"), 0, 0);
+				excel.write(bytes);
+			}
+			try (XSSFWorkbook file = new XSSFWorkbook(new ByteArrayInputStream(bytes.toByteArray()))) {
+				Sheet rows = file.getSheetAt(0);
+				boolean storeLine = false;
+				for (Row row : rows) {
+					if (row.getCell(0) != null && row.getCell(0).getCellType() == CellType.STRING
+							&& "Magasin".equals(row.getCell(0).getStringCellValue())) {
+						storeLine = true;
+						assertEquals("Tous les magasins", row.getCell(1).getStringCellValue());
+					}
+				}
+				assertEquals(headOffice, storeLine, headOffice ? "head office: the store line" : "store: no store line");
+			}
+		}
+	}
 }

@@ -129,10 +129,10 @@ public final class ExportLabels {
 		put("overruns.allConventions", "Toutes les conventions", "Every convention", "كل الاتفاقيات");
 		put("overruns.limit", "Limite", "Limit", "الحدّ");
 		put("overruns.day", "Jour", "Day", "اليوم");
-		put("overruns.max", "Plafond", "Cap", "السقف");
-		put("overruns.actual", "Compté", "Counted", "المحسوب");
-		put("overruns.over", "Dépassement", "Overrun", "التجاوز");
-		put("overruns.stores", "Part de chaque magasin", "Each store's share", "حصة كل متجر");
+		put("overruns.max", "Autorisé", "Allowed", "المسموح");
+		put("overruns.actual", "Compté", "Counted", "المحتسب");
+		put("overruns.over", "Dépassement", "Over by", "التجاوز");
+		put("overruns.stores", "Part des magasins", "Stores' share", "حصة المتاجر");
 		put("overruns.USES_PER_DAY", "Utilisations par jour", "Uses per day", "الاستعمالات في اليوم");
 		put("overruns.USES_PER_MONTH", "Utilisations par mois", "Uses per month", "الاستعمالات في الشهر");
 		put("overruns.AMOUNT_PER_MONTH", "Montant par mois", "Amount per month", "المبلغ في الشهر");

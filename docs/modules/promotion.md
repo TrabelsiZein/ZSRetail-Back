@@ -495,8 +495,8 @@ exactly the answers of before (`PromotionEngineGoldenTest`: 71 answers recorded 
 
 - **The card** (`conventionCardNumber` on `POST /price-calculate` and `POST /price-calculate/cart`, trimmed and
   upper-cased): `ConventionResolver.resolveCard` turns it into a convention or a refusal; the engine depends only on
-  that (step 3 adds a convention picked and a member's number for the `NO_CARD` conventions through the same
-  service). Module off (`convention.enabled`): the card is ignored, no query, the answer of before. Module on: one
+  that (a convention picked with a member's number, for the `NO_CARD` conventions, is C7: not built in 3.6.0,
+  `NO_CARD` switched off). Module off (`convention.enabled`): the card is ignored, no query, the answer of before. Module on: one
   query (the card and its convention, on `uk_convention_card_number`), no cache. Refusals (never an error, never a
   failed price call; the ticket priced with run 1 only, `conventionRefusal` in the answer): `CARD_UNKNOWN`,
   `CARD_BLOCKED`, `CONVENTION_SUSPENDED`, `CONVENTION_NOT_STARTED` (its `startDate`), `CONVENTION_EXPIRED` (its

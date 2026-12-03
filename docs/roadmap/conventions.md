@@ -18,6 +18,25 @@ CHANGELOGs. **The decisions below are the reference**: where an older plan says 
 - **Nothing is deleted once used**: a convention is suspended, a card is blocked. No usage table: the usage is read
   from the tickets.
 
+## What 3.6.0 contains, and what it does not
+
+**In 3.6.0**: conventions with **cards** (made, imported, added by hand, blocked, exported for the printer), a
+promotion reserved to a convention (its benefit), the card at the till with the limits (per day, per month, amount per
+month), the returns giving a use back, the Relevé (store and head office, with its Excel file), the head office's
+overruns page (with its Excel file), the convention in the tickets histories and the return details, and a head office
+owning the conventions of the stores that take its promotions.
+
+**Not in 3.6.0**:
+- **"Sans carte" (`NO_CARD`, part C7) is not built and is switched off.** The admin offers cards only, and the back
+  end refuses a convention saved "without a card" (`CONVENTION_NO_CARD_UNAVAILABLE`). The enum value and its code
+  stay for a later version; a convention already `NO_CARD` keeps it and may change to cards.
+- **"Achetez N, obtenez M gratuit" is not available with a convention**: a promotion of that kind (or "buy A, get B")
+  cannot be reserved to a convention (`CONVENTION_PROMOTION_KIND`).
+- **No credit sale to the organisation**: the member pays the ticket at the till like any customer; nothing is
+  invoiced to the organisation or left to pay on its account.
+- **Bons d'achat are a separate topic**, not part of this module (a voucher used at the till is a payment, as
+  today).
+
 ## Decisions (2026-11-27)
 
 1. **Switch** `convention.enabled`, default `false`, on a store and on a head office. A blank value or a missing line is
@@ -30,7 +49,8 @@ CHANGELOGs. **The decisions below are the reference**: where an older plan says 
 4. **Recognition, a setting per convention**: `CARDS` (the default for a new convention) or `NO_CARD`.
    - `CARDS`: cards generated, imported, or one card added by hand (a lost card replaced).
    - `NO_CARD`: the cashier picks the convention and types the member's number, kept on the ticket; the limits count
-     per (convention, member number).
+     per (convention, member number). **Not in 3.6.0** (2026-12-03): C7 is not built, `NO_CARD` is switched off
+     (`CONVENTION_NO_CARD_UNAVAILABLE`).
 5. **No holder identity rule.** No `holder_identity` column, no `HolderIdentity` enum, no NOT_ASKED / OPTIONAL /
    REQUIRED, no refusal of a card without a name; the import never refuses a line for a missing name. The card alone
    gives the benefit. The holder's name, phone and employee number stay on the card as optional information, never
@@ -295,7 +315,7 @@ the checks in `tools/conventions-check.mjs` (every reason, file code, event code
 ## Step 3 — the till (agreed 2026-11-28)
 
 Step 2 (the promotion's condition, the engine, the sale check) is built: `docs/modules/conventions.md`. Step 3 puts the
-card on the till's ticket. The card flow first (C1-C7), the limits second (L1-L5), each part testable alone, little code
+card on the till's ticket. The card flow first (C1-C6; C7 is not built in 3.6.0), the limits second (L1-L5), each part testable alone, little code
 changed, no refactor.
 
 ### Decisions of step 3
@@ -449,7 +469,7 @@ Also agreed: the card masked in the head office's ticket detail, whole on the Re
 call, `/conventions/{id}/statement/tickets`, used by the overruns page too (no `/overruns/tickets`); one sentence on the
 page that a past period can still change (a later return goes back to its sale's period); the store's Relevé summed and
 paged in Java, the head office's paged in SQL with measured plans; the millime per ticket at the store so both sides
-agree; the rows carry an optional `memberNumber` for C7.
+agree; the rows carry an optional `memberNumber`, unused in 3.6.0 (C7 not built).
 
 ### The parts
 
@@ -566,6 +586,12 @@ files), F4 (the histories).
   convention already `NO_CARD` keeps it and may change to cards. Nothing deleted (enum, rules, screens stay for C7).
   The tests that made such conventions now persist them directly (`ConventionTestBed.createNoCard`). Found on the dev
   databases: one, `BANQUE-BT` "Employés BT" on `pos_store_b` (id 2, local), left as it is.
+- **Closing pass** (2026-12-03): French plurals (0 and 1 singular, the Relevé total "1 carte"), a toast when an Excel
+  download starts, and the three Excel files read by a script for D2-SANTE, December 2026, fr and ar (the head office's
+  Relevé, store D's, the overruns): every figure equal to the screens (head office 15 cards, 21 uses, 2,106.300 /
+  421.260 / 1,685.040; store D 13, 16, 1,499.400 / 299.880 / 1,199.520, equal to the head office's STORE-D row; the
+  two overruns). Fixed: the store line no longer in a store's file, the overruns columns in the page's words. The
+  scope of 3.6.0 written at the top of this file and of the module document.
 
 ## Step 6 — the head office (agreed 2026-12-01)
 
@@ -650,7 +676,7 @@ gives public prices and a reason code, and the sale goes through.
     `/overruns/count?month=`; computed from the copies (nothing stored), judged by today's limits (each row says the
     limit), stores whose `owner_promotions` is `HEAD_OFFICE` only; the API checks `read:admin-conventions` itself. The
     page comes with step 5 (the Relevé).
-14. **`NO_CARD`**: the question is designed for (convention code, member number) now, built after C7.
+14. **`NO_CARD`**: the question is designed for (convention code, member number); not built (C7 is not in 3.6.0).
 15. **A convention deleted at the head office** (only possible without card and promotion): the store deletes it when
     unused there, otherwise suspends it.
 16. **The event log** (store only): the copies received write no event, nor the new switch (as the loyalty switches);

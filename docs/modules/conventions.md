@@ -17,6 +17,25 @@ price call), part B3 built (the sale check: "The sale check (step 2, part B3)" b
 The later steps (the till, the returns, the statement, the head office's ownership): the roadmap. Step 5 (the Relevé):
 part B1 built, the store's back end ("The Relevé (step 5)" below).
 
+## What 3.6.0 contains, and what it does not
+
+**In 3.6.0**: conventions with **cards** (made, imported, added by hand, blocked, exported for the printer), a
+promotion reserved to a convention (its benefit), the card at the till with the limits (per day, per month, amount per
+month), the returns giving a use back, the Relevé (store and head office, with its Excel file), the head office's
+overruns page (with its Excel file), the convention in the tickets histories and the return details, and a head office
+owning the conventions of the stores that take its promotions.
+
+**Not in 3.6.0**:
+- **"Sans carte" (`NO_CARD`, part C7) is not built and is switched off.** The admin offers cards only, and the back
+  end refuses a convention saved "without a card" (`CONVENTION_NO_CARD_UNAVAILABLE`). The enum value and its code
+  stay for a later version; a convention already `NO_CARD` keeps it and may change to cards.
+- **"Achetez N, obtenez M gratuit" is not available with a convention**: a promotion of that kind (or "buy A, get B")
+  cannot be reserved to a convention (`CONVENTION_PROMOTION_KIND`).
+- **No credit sale to the organisation**: the member pays the ticket at the till like any customer; nothing is
+  invoiced to the organisation or left to pay on its account.
+- **Bons d'achat are a separate topic**, not part of this module (a voucher used at the till is a payment, as
+  today).
+
 All the calls in one place:
 
 | Call | Right | Part |
@@ -1299,8 +1318,8 @@ A store asks the head office how much a card was used in the **other** stores; i
 
 - **The question**: `GET /ho/conventions/usage?convention=<code>&card=<number>&day=<yyyy-MM-dd>` (`HeadOfficeConventionAPI`,
   `HoConventionUsageService`), under `/ho/**`: the store's key authenticates it and the asking store is that
-  principal, never a parameter. Read only. C7 will add `member=` (a member number in place of a card), and the
-  answer `memberNumber`: not built.
+  principal, never a parameter. Read only. No `member=` (a member number in place of a card): C7 is not built in
+  3.6.0 (`NO_CARD` switched off).
 - **The answer** (`ConventionUsageAnswerDTO`, core): `found`; `notFound` `CONVENTION` (no such code) or `CARD` (the
   convention known, no such card in it); the code and number as read (trimmed, upper-cased); `day`; `usesToday`,
   `usesThisMonth`, `amountThisMonth`; `conventionStatus` (`ACTIVE`, `SUSPENDED`) and `cardStatus` (`ACTIVE`,
@@ -1693,10 +1712,9 @@ figures up so the head office shows the same millimes.
 - **The index** (`db/3.6.0/update.sql`, guarded, and `ConventionScriptObjects` on a new installation):
   `ix_sales_header_convention` (`convention_id`, `completed_date`) INCLUDE (`convention_card_id`, `status`,
   `convention_use`) WHERE `convention_id IS NOT NULL`: only the tickets of a convention are in it (a ticket without one
-  costs nothing more to write); C7's tickets without a card will be in it too (they carry the convention). sqlcmd needs
+  costs nothing more to write). sqlcmd needs
   `-I`, as for L1's index.
-- **C7 not closed**: the row carries an optional `memberNumber` (unused today); a ticket of a convention without cards
-  will be grouped by its member number when C7 stores it.
+- **C7 not in 3.6.0**: the row carries an optional `memberNumber`, unused (`NO_CARD` is switched off in this release).
 - No configuration key, right, event code or table; nothing at the POS, the engine or the limits.
 - Tests: `ConventionFiguresTest` (store: the capped line, payments, counted lines and the stamp, a ticket discount in
   amount and in percentage, a partial return, a full return over two, the thirds, a return of a public line, bulk
@@ -1858,7 +1876,8 @@ like its page (A1's right `read:admin-conventions`, 403 `CONVENTION_FORBIDDEN`; 
   refusals as `/statement` (the period: the current month by default, at most 366 days; at a store `view=store` and
   `store=` are refused). File `releve-convention-<code>-<from>-<to>.xlsx` (English: `convention-statement-...`).
   - **Sheet 1** ("Relevé"): the title (convention code and name), then Du / Au (date cells), the view, the store
-    ("Tous les magasins" or "CODE — Name"), the search ("—" when none), "Exporté le", and the sentence that a past period
+    ("Tous les magasins" or "CODE — Name"; head office only since the closing pass: a store's file holds its own sales),
+    the search ("—" when none), "Exporté le", and the sentence that a past period
     can still change (a later return goes back to its sale's period). Then the view's rows: by card (card, holder, uses,
     public, discount, paid) or by store (store code, store, the same figures). At the head office, a "tickets sans montants"
     column follows (an older store's copies). The **total row** always comes from the page's totals query, never from
@@ -1873,8 +1892,9 @@ like its page (A1's right `read:admin-conventions`, 403 `CONVENTION_FORBIDDEN`; 
   `HoConventionReportAPI`, `HoConventionOverrunService.export`, `ConventionOverrunExcel`). R1's rows for the same filters
   (a month that is not yyyy-MM: 400 `CONVENTION_OVERRUN_MONTH_INVALID`). File `depassements-conventions-<yyyy-MM>.xlsx`.
   Header block: month, convention, store, search, export date. One row per overrun: convention code and name, card
-  (text), holder, the limit (its label), the day (date cell, per-day limits), the cap, the counted figure, the overrun
-  (3-decimal amounts for the monthly amount limit, whole numbers otherwise), and each store's share in one text column
+  (text), holder, the limit (its label), the day (date cell, per-day limits), "Autorisé", "Compté", "Dépassement" (the
+  page's words since the closing pass)
+  (3-decimal amounts for the monthly amount limit, whole numbers otherwise), and "Part des magasins" in one text column
   (`STORE-D 2 / 40.000 ; STORE-E 1 / 12.000`). Total row: the count of overruns.
 - **The cap**: 20,000 rows per sheet. When a sheet has more, a dark red line under its title says so ("Fichier limité à
   20000 lignes : les 20000 premières sur N. Resserrez les filtres pour avoir le reste."); the file never cuts silently.

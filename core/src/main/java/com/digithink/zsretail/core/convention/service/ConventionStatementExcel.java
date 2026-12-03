@@ -103,7 +103,10 @@ public final class ConventionStatementExcel implements ConventionStatementSource
 		r1 = x.pair(this.rows, r1, x.label("common.from"), period.getFrom());
 		r1 = x.pair(this.rows, r1, x.label("common.to"), period.getTo());
 		r1 = x.pair(this.rows, r1, x.label("statement.view"), x.label(byStore ? "statement.byStore" : "statement.byCard"));
-		r1 = x.pair(this.rows, r1, x.label("common.store"), storeFilter == null ? x.label("common.allStores") : storeFilter);
+		if (headOffice) {
+			// A store's file holds its own sales only: no store line there ("every store" would be wrong)
+			r1 = x.pair(this.rows, r1, x.label("common.store"), storeFilter == null ? x.label("common.allStores") : storeFilter);
+		}
 		r1 = x.pair(this.rows, r1, x.label("common.search"), query.getSearch() == null ? x.label("common.none")
 				: query.getSearch());
 		r1 = x.pair(this.rows, r1, x.label("common.exportedAt"), exportedAt);

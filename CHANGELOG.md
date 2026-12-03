@@ -9,6 +9,14 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 Topic: conventions (an organisation's members and their cards), `docs/roadmap/conventions.md` (the decisions and
 step 1's parts).
 
+**What 3.6.0 contains and what it does not** (`docs/modules/conventions.md`, "What 3.6.0 contains, and what it does
+not"). In: conventions with cards, the promotion reserved to a convention, the card and the limits at the till, the
+returns, the Relevé and the overruns (with their Excel files), the convention in the histories, a head office owning
+the conventions. **Not in 3.6.0**: the "without a card" recognition (`NO_CARD`, C7) is not built and is switched off
+in the admin (the back end refuses it with `CONVENTION_NO_CARD_UNAVAILABLE`); "buy N get M free" is not available with
+a convention (`CONVENTION_PROMOTION_KIND`); there is no credit sale to the organisation (the member pays the ticket);
+bons d'achat are a separate topic, not part of this module.
+
 ### Before deployment
 - A database at 3.5.0: `db/3.6.0/update.sql`, then the 3.6.0 WAR (`AppVersionGuard`). The script stops, changing
   nothing, while APP_VERSION is not 3.5.0 or 3.6.0; it may run again. Same script on a store and a head office.
@@ -436,6 +444,12 @@ step 1's parts).
   change to cards. The enum value and the code stay. Dev: one such convention, `BANQUE-BT` on `pos_store_b`.
 
 ### Enhancements
+- Conventions, closing pass: the Excel files checked against the screens (D2-SANTE, December 2026, fr and ar: the
+  head office's Relevé 15 cards / 21 uses / 2,106.300 / 421.260 / 1,685.040, store D's 13 / 16 / 1,499.400 / 299.880 /
+  1,199.520, the two overruns: every figure equal). Two wording fixes found there: a store's Relevé file no longer
+  writes the line "Magasin : Tous les magasins" (it holds that store's sales only; the head office's file keeps it),
+  and the overruns file's columns take the page's words ("Autorisé", "Part des magasins"; en "Allowed", "Over by",
+  "Stores' share"; ar likewise) instead of "Plafond" / "Part de chaque magasin". No figure, rule or data changed.
 - Head office, the tickets and returns histories (conventions step 5, part H1): their pages, counts, details and the
   dashboard's day read indexes instead of whole tables; a copy received again finds its old lines and payments the
   same way. At ZEN's size the tickets page goes from 3.7 s to 1 ms, a ticket's lines from 186k pages read to 12. No
