@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.controller._BaseController;
+import com.digithink.zsretail.core.exception.LoyaltyRedeemRefusal;
 import com.digithink.zsretail.core.model.Payment;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
@@ -182,6 +183,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			log.warn("SalesHeaderAPI::processSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Vente");
 			return e.response();
+		} catch (LoyaltyRedeemRefusal e) { // 3.6.0, loyalty rule D: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI::processSale: loyalty refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.badRequest().body(e.body());
 		} catch (IllegalArgumentException e) {
 			log.error("SalesHeaderAPI::processSale:validation error: " + e.getMessage(), e);
 			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
@@ -552,6 +556,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			log.warn("SalesHeaderAPI::completePendingSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Ticket en attente encaissé");
 			return e.response();
+		} catch (LoyaltyRedeemRefusal e) { // 3.6.0, loyalty rule D: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI::completePendingSale: loyalty refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.badRequest().body(e.body());
 		} catch (IllegalArgumentException e) {
 			log.error("SalesHeaderAPI::completePendingSale:validation error: " + e.getMessage(), e);
 			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));

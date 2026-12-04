@@ -30,6 +30,9 @@ public interface LoyaltyTransactionRepository extends _BaseRepository<LoyaltyTra
 
 	List<LoyaltyTransaction> findByLoyaltyMemberAndType(LoyaltyMember member, LoyaltyTransactionType type);
 
+	/** 3.6.0, loyalty rule D: whether the member has a row of this type here (REDEEMED: has converted points). */
+	boolean existsByLoyaltyMemberAndType(LoyaltyMember member, LoyaltyTransactionType type);
+
 	long countByLoyaltyProgram(LoyaltyProgram program);
 
 	/**

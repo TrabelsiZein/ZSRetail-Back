@@ -43,6 +43,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import com.digithink.zsretail.core.dto.CreateLoyaltyMemberRequestDTO;
 import com.digithink.zsretail.core.dto.LoyaltyMemberDTO;
+import com.digithink.zsretail.core.exception.LoyaltyRedeemRefusal;
 import com.digithink.zsretail.core.link.dto.LoyaltyMemberAnswerDTO;
 import com.digithink.zsretail.core.link.dto.LoyaltyMemberCopyDTO;
 import com.digithink.zsretail.core.link.dto.LoyaltyMemberEditDTO;
@@ -847,6 +848,77 @@ class SharedLoyaltyRoundTripTest {
 		LinkJobRun run = job.run();
 		link.exchangeLog().afterRun(job.getCode(), run.getResult(), NOW);
 		return run.getResult();
+	}
+
+	// ─── First conversion (3.6.0, loyalty rule D) ────────────────
+
+	@Test
+	@DisplayName("Rule D: the head office's minimum balance reaches the store; refused there below it; once the member"
+			+ " converted at another store (the head office's date, pulled), accepted below it with the normal minimum")
+	void firstConversionAtAnotherStore() {
+		LoyaltyMember atHo = ho.member("LYL-HO-000009", "SAMI", "BEN", "29954290", true, null);
+		atHo.setLoyaltyPoints(300);
+		atHo.setTotalPointsEarned(300);
+		LoyaltyProgram fid = ho.programs.values().stream().filter(p -> "FID".equals(p.getProgramCode())).findFirst().get();
+		LoyaltyProgram patch = new LoyaltyProgram();
+		patch.setFirstConversionMinBalance(1000);
+		hoLoyalty.updateProgram(fid.getId(), patch);
+		feed.initialise();
+		pull();
+		assertEquals(1000, storeLoyalty.getActiveProgram().get().getFirstConversionMinBalance(), "copied down");
+		LoyaltyMember local = db.card("LYL-HO-000009").get();
+		assertNull(local.getFirstConversionAt());
+
+		LoyaltyRedeemRefusal refused = assertThrows(LoyaltyRedeemRefusal.class,
+				() -> storeLoyalty.redeemPoints(local.getId(), 100, sale(101.0, "S1"), null));
+		assertEquals(LoyaltyRedeemRefusal.FIRST_CONVERSION_BALANCE, refused.getCode());
+		assertEquals(1000, refused.getParams().get("minBalance"));
+		assertEquals(300, refused.getParams().get("balance"));
+		assertTrue(db.transactions.isEmpty(), "nothing written");
+
+		LocalDateTime convertedAt = NOW.minusDays(1);
+		LoyaltyMovementCopyDTO elsewhere = movement("9", "LYL-HO-000009", -50);
+		elsewhere.setType("REDEEMED");
+		elsewhere.setPoints(50);
+		elsewhere.setDate(convertedAt);
+		receiver.receiveMovements(stores.get("RS02"), Collections.singletonList(elsewhere));
+		assertEquals(convertedAt, atHo.getFirstConversionAt(), "set at the head office by the REDEEMED movement");
+		LoyaltyMovementCopyDTO earned = movement("10", "LYL-HO-000009", 20);
+		earned.setDate(NOW);
+		receiver.receiveMovements(stores.get("RS02"), Collections.singletonList(earned));
+		assertEquals(convertedAt, atHo.getFirstConversionAt(), "an EARNED movement changes nothing");
+
+		pull();
+		assertEquals(convertedAt, local.getFirstConversionAt(), "pulled with the member");
+		assertEquals(270, local.getLoyaltyPoints());
+		assertEquals(1.0, storeLoyalty.redeemPoints(local.getId(), 100, sale(101.0, "S2"), null),
+				"270 < 1000: accepted, the normal minimum of 100");
+		assertEquals(convertedAt, local.getFirstConversionAt(), "the earliest kept");
+	}
+
+	@Test
+	@DisplayName("Rule D: a conversion here keeps its date through a copy without one (not applied at the head office yet,"
+			+ " /fresh included), the head office takes it from the movement, and it comes back down unchanged")
+	void firstConversionHereKeptThroughCopies() {
+		LoyaltyMember atHo = ho.member("LYL-HO-000009", "SAMI", "BEN", "29954290", true, null);
+		atHo.setLoyaltyPoints(500);
+		atHo.setTotalPointsEarned(500);
+		feed.initialise();
+		pull();
+		LoyaltyMember local = db.card("LYL-HO-000009").get();
+		storeLoyalty.redeemPoints(local.getId(), 100, sale(101.0, "S1"), null); // rule D off: as before
+		LocalDateTime here = local.getFirstConversionAt();
+		assertNotNull(here);
+
+		Map<String, Object> answer = network.refresh(local.getId()); // the head office's copy, without a date yet
+		assertEquals(here, local.getFirstConversionAt(), "never cleared by a copy without one");
+		assertEquals(here.toString(), ((LoyaltyMemberDTO) answer.get("member")).getFirstConversionAt());
+
+		push.runCycle();
+		assertNotNull(atHo.getFirstConversionAt(), "the head office took it from the movement");
+		pull();
+		network.refresh(local.getId());
+		assertEquals(LoyaltyCopyWriter.earliest(here, atHo.getFirstConversionAt()), local.getFirstConversionAt());
 	}
 
 	// ─── Helpers ─────────────────────────────────────────────────

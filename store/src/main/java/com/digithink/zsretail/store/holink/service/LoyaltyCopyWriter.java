@@ -1,6 +1,7 @@
 package com.digithink.zsretail.store.holink.service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -108,6 +109,9 @@ public class LoyaltyCopyWriter {
 		member.setActive(copy.getActive() == null ? Boolean.TRUE : copy.getActive());
 		// 3.3.0, communication step 5: the head office's consent as it is; none (an older head office) keeps ours
 		MessageConsent.copy(member, copy.getMessageConsent(), copy.getMessageConsentAt(), copy.getMessageConsentBy());
+		// 3.6.0, loyalty rule D: the head office's first conversion, or ours when it has none yet (our REDEEMED movement
+		// not applied there, or an older head office); the earliest of the two, never cleared
+		member.setFirstConversionAt(earliest(member.getFirstConversionAt(), copy.getFirstConversionAt()));
 		LoyaltyLedger.State state = balance(copy, member.getId());
 		member.setLoyaltyPoints(state.getBalance());
 		member.setTotalPointsEarned(state.getEarned());
@@ -207,6 +211,7 @@ public class LoyaltyCopyWriter {
 		program.setPointValueMillimes(copy.getPointValueMillimes() == null ? 0 : copy.getPointValueMillimes());
 		program.setMinimumRedemptionPoints(
 				copy.getMinimumRedemptionPoints() == null ? 0 : copy.getMinimumRedemptionPoints());
+		program.setFirstConversionMinBalance(copy.getFirstConversionMinBalance()); // 3.6.0, rule D (null: off)
 		program.setMaximumRedemptionPercentage(
 				copy.getMaximumRedemptionPercentage() == null ? 0.0 : copy.getMaximumRedemptionPercentage());
 		program.setPointsExpiryDays(copy.getPointsExpiryDays());
@@ -284,14 +289,22 @@ public class LoyaltyCopyWriter {
 				m.getMemberFunction() == null ? null : m.getMemberFunction().getId(),
 				m.getCustomer() == null ? null : m.getCustomer().getId(), m.getActive(), m.getLoyaltyPoints(),
 				m.getTotalPointsEarned(), m.getTotalPointsRedeemed(), m.getMessageConsent(), m.getMessageConsentAt(),
-				m.getMessageConsentBy());
+				m.getMessageConsentBy(), m.getFirstConversionAt());
+	}
+
+	/** The earlier of two dates; null when both are. */
+	static LocalDateTime earliest(LocalDateTime a, LocalDateTime b) {
+		if (a == null) {
+			return b;
+		}
+		return b == null || !b.isBefore(a) ? a : b;
 	}
 
 	private static List<Object> signature(LoyaltyProgram p) {
 		return Arrays.asList(p.getName(), p.getDescription(), p.getStartDate(), p.getEndDate(), p.getPointsPerDinar(),
 				p.getPointValueMillimes(), p.getMinimumRedemptionPoints(), p.getMaximumRedemptionPercentage(),
 				p.getPointsExpiryDays(), p.getEarningTiers() == null ? null : new ArrayList<>(p.getEarningTiers()),
-				p.getActive());
+				p.getActive(), p.getFirstConversionMinBalance());
 	}
 
 	/** What saving one copy gave. */

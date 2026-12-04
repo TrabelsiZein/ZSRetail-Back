@@ -24,6 +24,7 @@ import com.digithink.zsretail.core.dto.LoyaltyConfigDTO;
 import com.digithink.zsretail.core.dto.LoyaltyMemberDTO;
 import com.digithink.zsretail.core.dto.LoyaltyProgramDTO;
 import com.digithink.zsretail.core.dto.LoyaltyTransactionDTO;
+import com.digithink.zsretail.core.exception.LoyaltyRedeemRefusal;
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.LoyaltyEarningTier;
@@ -100,7 +101,8 @@ public class LoyaltyService {
 					p.getEndDate() != null ? p.getEndDate().toString() : null,
 					p.getPointsPerDinar(), p.getPointValueMillimes(),
 					p.getMinimumRedemptionPoints(), p.getMaximumRedemptionPercentage(),
-					p.getPointsExpiryDays(), sortedTierCopies(p)); // 3.1.1: the till's preview of the points earned
+					p.getPointsExpiryDays(), sortedTierCopies(p), // 3.1.1: the till's preview of the points earned
+					p.getFirstConversionMinBalance()); // 3.6.0, rule D
 		}
 
 		return new LoyaltyConfigDTO(enabled, programDTO);
@@ -414,6 +416,8 @@ public class LoyaltyService {
 		LoyaltyProgram program = getActiveProgram()
 				.orElseThrow(() -> new IllegalStateException("No active loyalty program found"));
 
+		checkFirstConversion(program, member); // 3.6.0, rule D; then the rules of before, unchanged
+
 		if (member.getLoyaltyPoints() < pointsToRedeem) {
 			throw new IllegalArgumentException(
 					"Insufficient points: member has " + member.getLoyaltyPoints() + " but " + pointsToRedeem + " requested");
@@ -442,6 +446,9 @@ public class LoyaltyService {
 
 		member.setLoyaltyPoints(balanceAfter);
 		member.setTotalPointsRedeemed(member.getTotalPointsRedeemed() + pointsToRedeem);
+		if (member.getFirstConversionAt() == null) {
+			member.setFirstConversionAt(LocalDateTime.now()); // 3.6.0, rule D: never cleared, a return included
+		}
 		member.setUpdatedBy("System");
 		loyaltyMemberRepository.save(member);
 
@@ -460,6 +467,24 @@ public class LoyaltyService {
 
 		log.info("Redeemed {} points ({} TND) for member {} on sale {}", pointsToRedeem, deductionTND, member.getCardNumber(), salesHeader.getSalesNumber());
 		return deductionTND;
+	}
+
+	/**
+	 * 3.6.0, loyalty rule D: a member who has never converted points cannot convert until the balance reaches the
+	 * programme's minimum balance for the first conversion (null or 0: off). "Never converted": no firstConversionAt and
+	 * no REDEEMED row here (the row is read only when the rule could refuse: a database whose backfill script was not run
+	 * keeps the behaviour of before for its converted members). Once converted, only minimumRedemptionPoints applies.
+	 */
+	private void checkFirstConversion(LoyaltyProgram program, LoyaltyMember member) {
+		int minBalance = program.getFirstConversionMinBalance() == null ? 0 : program.getFirstConversionMinBalance();
+		int balance = member.getLoyaltyPoints() == null ? 0 : member.getLoyaltyPoints();
+		if (minBalance <= 0 || balance >= minBalance || member.getFirstConversionAt() != null) {
+			return;
+		}
+		if (loyaltyTransactionRepository.existsByLoyaltyMemberAndType(member, LoyaltyTransactionType.REDEEMED)) {
+			return;
+		}
+		throw LoyaltyRedeemRefusal.firstConversionBalance(minBalance, balance);
 	}
 
 	/**
@@ -662,6 +687,7 @@ public class LoyaltyService {
 		// Validate tiers before any side effect (closing the current program)
 		List<LoyaltyEarningTier> tiers = normalizeTiers(newProgram.getEarningTiers());
 		newProgram.setEarningTiers(tiers != null ? tiers : new ArrayList<>());
+		checkFirstConversionMinBalance(newProgram.getFirstConversionMinBalance()); // 3.6.0, rule D
 
 		LocalDate today = LocalDate.now();
 
@@ -716,6 +742,11 @@ public class LoyaltyService {
 		}
 		existing.setDescription(patch.getDescription());
 		existing.setEndDate(patch.getEndDate());
+		// 3.6.0, rule D: never locked (the customer may change it at any time); absent = unchanged, 0 = off
+		if (patch.getFirstConversionMinBalance() != null) {
+			checkFirstConversionMinBalance(patch.getFirstConversionMinBalance());
+			existing.setFirstConversionMinBalance(patch.getFirstConversionMinBalance());
+		}
 
 		// Rate / policy fields — only when no transactions reference this program
 		if (canEditAll) {
@@ -806,6 +837,13 @@ public class LoyaltyService {
 		log.info("Deactivated loyalty program: {}", saved.getProgramCode());
 		if (adminEvents != null) adminEvents.loyaltyProgramSaved(before, saved); // 3.4.0, event log step 9
 		return toProgramDTO(saved, today);
+	}
+
+	/** 3.6.0, rule D: null (off) or 0 and more; a negative value is a request error (400). */
+	private static void checkFirstConversionMinBalance(Integer value) {
+		if (value != null && value < 0) {
+			throw new IllegalArgumentException("The minimum balance for the first conversion cannot be negative");
+		}
 	}
 
 	private void rejectLockedChange(String field, Object current, Object patched) {
@@ -908,6 +946,7 @@ public class LoyaltyService {
 		dto.setPointsPerDinar(p.getPointsPerDinar());
 		dto.setPointValueMillimes(p.getPointValueMillimes());
 		dto.setMinimumRedemptionPoints(p.getMinimumRedemptionPoints());
+		dto.setFirstConversionMinBalance(p.getFirstConversionMinBalance());
 		dto.setMaximumRedemptionPercentage(p.getMaximumRedemptionPercentage());
 		dto.setPointsExpiryDays(p.getPointsExpiryDays());
 		dto.setEarningTiers(sortedTierCopies(p));
@@ -1047,6 +1086,7 @@ public class LoyaltyService {
 		dto.setMessageConsent(MessageConsent.given(m));
 		dto.setMessageConsentAt(m.getMessageConsentAt() != null ? m.getMessageConsentAt().toString() : null);
 		dto.setMessageConsentBy(m.getMessageConsentBy());
+		dto.setFirstConversionAt(m.getFirstConversionAt() != null ? m.getFirstConversionAt().toString() : null); // 3.6.0, rule D
 		return dto;
 	}
 

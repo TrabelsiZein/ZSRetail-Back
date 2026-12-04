@@ -39,5 +39,7 @@ public class LoyaltyConfigDTO {
 		 * ticket will earn with the sale's rule (LoyaltyService.earnPoints).
 		 */
 		private List<LoyaltyEarningTier> earningTiers;
+		/** 3.6.0, loyalty rule D: the balance to reach before a member's first conversion; null or 0: off. */
+		private Integer firstConversionMinBalance;
 	}
 }

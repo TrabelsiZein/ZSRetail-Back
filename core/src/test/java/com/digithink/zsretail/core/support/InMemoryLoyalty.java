@@ -212,6 +212,8 @@ public final class InMemoryLoyalty {
 				case "findByLoyaltyMemberAndSalesHeaderAndType":
 					return transactions.stream().filter(t -> t.getLoyaltyMember() == a[0] && t.getSalesHeader() == a[1]
 							&& t.getType() == a[2]).collect(Collectors.toList());
+				case "existsByLoyaltyMemberAndType": // 3.6.0, loyalty rule D
+					return transactions.stream().anyMatch(t -> t.getLoyaltyMember() == a[0] && t.getType() == a[1]);
 				default:
 					return UNHANDLED;
 			}

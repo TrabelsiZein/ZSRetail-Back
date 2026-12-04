@@ -67,6 +67,14 @@ public class LoyaltyMember extends _BaseEntity {
 	@Column(name = "total_points_redeemed", nullable = false)
 	private Integer totalPointsRedeemed = 0;
 
+	/**
+	 * 3.6.0, loyalty rule D: when the member first converted points (the first REDEEMED movement); null: never. Set by
+	 * LoyaltyService.redeemPoints, at a head office by the REDEEMED movements the stores send, at a store whose loyalty
+	 * the head office owns by the copies down too (the earliest wins). Never cleared, a return included.
+	 */
+	@Column(name = "first_conversion_at")
+	private LocalDateTime firstConversionAt;
+
 	/** Reserved for future ERP synchronization */
 	@Column(name = "erp_external_id")
 	private String erpExternalId;

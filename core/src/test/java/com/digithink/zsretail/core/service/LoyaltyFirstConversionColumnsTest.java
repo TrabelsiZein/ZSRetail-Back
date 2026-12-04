@@ -1,0 +1,113 @@
+package com.digithink.zsretail.core.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import javax.persistence.Entity;
+
+import org.hibernate.boot.Metadata;
+import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.registry.StandardServiceRegistry;
+import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.tool.hbm2ddl.SchemaExport;
+import org.hibernate.tool.schema.TargetType;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.boot.orm.jpa.hibernate.SpringImplicitNamingStrategy;
+import org.springframework.boot.orm.jpa.hibernate.SpringPhysicalNamingStrategy;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.type.filter.AnnotationTypeFilter;
+
+/**
+ * 3.6.0, loyalty rule D: loyalty_program.first_conversion_min_balance and loyalty_member.first_conversion_at in
+ * db/3.6.0/loyalty-first-conversion.sql are the columns Hibernate writes (SQLServer2012Dialect, Spring's naming): a
+ * start before the script adds the same columns, the script then only fills the dates. Nullable, no default. The
+ * backfill touches only members without a date, from their REDEEMED rows (a second run changes nothing).
+ */
+class LoyaltyFirstConversionColumnsTest {
+
+	@Test
+	@DisplayName("Hibernate's two nullable columns; the script adds the same, guarded, and fills only empty dates")
+	void sameColumnsAndGuardedBackfill() throws Exception {
+		List<String> ddl = hibernateDdl();
+		assertEquals("first_conversion_min_balance int", column(table(ddl, "loyalty_program"), "first_conversion_min_balance"));
+		assertEquals("first_conversion_at datetime2", column(table(ddl, "loyalty_member"), "first_conversion_at"));
+
+		String script = normalised(script());
+		assertTrue(script.contains("if object_id(n'loyalty_program', n'u') is not null and col_length(n'loyalty_program', "
+				+ "n'first_conversion_min_balance') is null alter table loyalty_program add first_conversion_min_balance int;"));
+		assertTrue(script.contains("if object_id(n'loyalty_member', n'u') is not null and col_length(n'loyalty_member', "
+				+ "n'first_conversion_at') is null alter table loyalty_member add first_conversion_at datetime2;"));
+		assertTrue(script.contains("where type = ''redeemed'' and points > 0"), "from the REDEEMED rows");
+		assertTrue(script.contains("where m.first_conversion_at is null"), "only members without a date");
+		assertTrue(script.contains("where version in ('3.5.0', '3.6.0')"), "the version check");
+	}
+
+	private static String column(String createTable, String name) {
+		Matcher m = Pattern.compile("[(,] ?(" + name + " [^,)]*)").matcher(createTable);
+		assertTrue(m.find(), createTable);
+		return m.group(1).trim();
+	}
+
+	private static String table(List<String> ddl, String name) {
+		List<String> found = ddl.stream().filter(s -> s.startsWith("create table " + name + " ")).collect(Collectors.toList());
+		assertEquals(1, found.size(), name);
+		return found.get(0);
+	}
+
+	/** Hibernate's statements over every entity of core's model (their references), normalised. */
+	private static List<String> hibernateDdl() throws Exception {
+		StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
+				.applySetting(AvailableSettings.DIALECT, "org.hibernate.dialect.SQLServer2012Dialect")
+				.applySetting("hibernate.temp.use_jdbc_metadata_defaults", "false").build();
+		try {
+			MetadataSources sources = new MetadataSources(registry);
+			ClassPathScanningCandidateComponentProvider scan = new ClassPathScanningCandidateComponentProvider(false);
+			scan.addIncludeFilter(new AnnotationTypeFilter(Entity.class));
+			for (String base : new String[] { "com.digithink.zsretail.core.model",
+					"com.digithink.zsretail.core.convention.model" }) {
+				for (BeanDefinition entity : scan.findCandidateComponents(base)) {
+					sources.addAnnotatedClass(Class.forName(entity.getBeanClassName()));
+				}
+			}
+			Metadata metadata = sources.getMetadataBuilder().applyPhysicalNamingStrategy(new SpringPhysicalNamingStrategy())
+					.applyImplicitNamingStrategy(new SpringImplicitNamingStrategy()).build();
+			Path file = Files.createTempFile("loyalty-ddl", ".sql");
+			try {
+				new SchemaExport().setFormat(false).setDelimiter(";").setOutputFile(file.toString())
+						.createOnly(EnumSet.of(TargetType.SCRIPT), metadata);
+				return Files.readAllLines(file, StandardCharsets.UTF_8).stream()
+						.map(LoyaltyFirstConversionColumnsTest::normalised).collect(Collectors.toList());
+			} finally {
+				Files.deleteIfExists(file);
+			}
+		} finally {
+			StandardServiceRegistryBuilder.destroy(registry);
+		}
+	}
+
+	private static String normalised(String sql) {
+		return sql.replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
+	}
+
+	private static String script() throws Exception {
+		try (InputStream in = LoyaltyFirstConversionColumnsTest.class
+				.getResourceAsStream("/db/3.6.0/loyalty-first-conversion.sql")) {
+			assertTrue(in != null, "db/3.6.0/loyalty-first-conversion.sql on the class path");
+			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		}
+	}
+}

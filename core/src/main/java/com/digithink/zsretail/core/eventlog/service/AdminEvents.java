@@ -537,6 +537,9 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		m.put("Points par dinar", number(p.getPointsPerDinar()));
 		m.put("Valeur d'un point (millimes)", p.getPointValueMillimes() == null ? null : String.valueOf(p.getPointValueMillimes()));
 		m.put("Points minimum pour payer", p.getMinimumRedemptionPoints() == null ? null : String.valueOf(p.getMinimumRedemptionPoints()));
+		// 3.6.0, loyalty rule D: off (null or 0) is not written, so the events of a programme without it read as before
+		m.put("Solde minimum pour la 1re conversion", p.getFirstConversionMinBalance() == null
+				|| p.getFirstConversionMinBalance() <= 0 ? null : String.valueOf(p.getFirstConversionMinBalance()));
 		m.put("Part maximum payée en points (%)", number(p.getMaximumRedemptionPercentage()));
 		m.put("Expiration des points (jours)", p.getPointsExpiryDays() == null ? null : String.valueOf(p.getPointsExpiryDays()));
 		m.put("Paliers", p.getEarningTiers() == null ? null : p.getEarningTiers().stream()

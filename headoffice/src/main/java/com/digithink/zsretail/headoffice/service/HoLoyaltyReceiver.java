@@ -310,6 +310,13 @@ public class HoLoyaltyReceiver {
 		member.setLoyaltyPoints(state.getBalance());
 		member.setTotalPointsEarned(state.getEarned());
 		member.setTotalPointsRedeemed(state.getRedeemed());
+		if (type == LoyaltyTransactionType.REDEEMED && copy.getPoints() > 0) {
+			// 3.6.0, loyalty rule D: the member has converted, at this store; the earliest date wins, never cleared
+			LocalDateTime convertedAt = copy.getDate() != null ? copy.getDate() : LocalDateTime.now();
+			if (member.getFirstConversionAt() == null || convertedAt.isBefore(member.getFirstConversionAt())) {
+				member.setFirstConversionAt(convertedAt);
+			}
+		}
 		member.setUpdatedBy(storeUser(store));
 		members.save(member);
 

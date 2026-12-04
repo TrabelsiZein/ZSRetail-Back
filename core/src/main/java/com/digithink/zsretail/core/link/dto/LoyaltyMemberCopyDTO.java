@@ -55,6 +55,13 @@ public class LoyaltyMemberCopyDTO {
 	private LocalDateTime messageConsentAt;
 	private String messageConsentBy;
 
+	/**
+	 * 3.6.0, loyalty rule D: when the member first converted points anywhere in the network (the head office's value);
+	 * null: never, or an older sender. The store keeps the earliest of this and its own (LoyaltyCopyWriter), never clears
+	 * it.
+	 */
+	private LocalDateTime firstConversionAt;
+
 	/** The record code of a member in the LOYALTY copies down. */
 	public static String recordCode(String cardNumber) {
 		return CODE_PREFIX + cardNumber;
@@ -83,6 +90,7 @@ public class LoyaltyMemberCopyDTO {
 		copy.setMessageConsent(Boolean.TRUE.equals(member.getMessageConsent()));
 		copy.setMessageConsentAt(member.getMessageConsentAt());
 		copy.setMessageConsentBy(member.getMessageConsentBy());
+		copy.setFirstConversionAt(member.getFirstConversionAt());
 		return copy;
 	}
 }

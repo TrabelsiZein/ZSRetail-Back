@@ -40,4 +40,7 @@ public class LoyaltyMemberDTO {
 	private Boolean messageConsent;
 	private String messageConsentAt;
 	private String messageConsentBy;
+
+	/** 3.6.0, loyalty rule D: when the member first converted points (ISO date-time); null: never. */
+	private String firstConversionAt;
 }

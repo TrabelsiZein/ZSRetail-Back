@@ -60,6 +60,11 @@ bons d'achat are a separate topic, not part of this module.
   only through it. A ParaFendri store that receives its transfers here then adds `transferreception.enabled=true` to
   its outside file (`docs/modules/transfer-reception.md`). A fix of `transfer_reception` by hand with sqlcmd needs
   `-I` (its filtered index).
+- **Loyalty rule D: run `db/3.6.0/loyalty-first-conversion.sql` on every store and every head office** (`sqlcmd ... -I
+  -f 65001`), before or after the WAR's first start: it gives the members who already converted points the date of
+  their first conversion. Without it nothing is refused wrongly (the server reads the member's `REDEEMED` rows), but the
+  pages show those members as never converted. In a network run it on the head office too: a member who converted
+  before 3.6.0 at another store gets the date at a store with the member's next copy or its next selection at the till.
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):
@@ -481,6 +486,15 @@ bons d'achat are a separate topic, not part of this module.
   the quantities to receive the store set. The ERP plug gains `ErpAbility.TRANSFER_RECEPTION` and four connector
   methods; ParaFendri implements them (`transferOrders`, the lines' PATCH, `receiveTransfer` with a 120 s timeout).
 
+- Loyalty rule D, "minimum balance for the first conversion" (ZEN, `docs/modules/loyalty.md`, "Minimum balance for the
+  first conversion"): `loyalty_program.first_conversion_min_balance` (null or 0 = off, every programme of before;
+  never locked by the programme's transactions) and `loyalty_member.first_conversion_at` (set by the first conversion,
+  never cleared, a full return included). A member who has never converted cannot convert while the balance is below
+  it: 400 `{error, code: LOYALTY_FIRST_CONVERSION_BALANCE, params: {minBalance, balance}}` from the two completing sale
+  endpoints, nothing written; once converted only the minimum of before applies. With loyalty owned by the head office
+  the head office sets the date from the stores' `REDEEMED` movements and copies it down with the member (the store
+  keeps the earliest of the two); the programme's value is copied down too. Rules A, B and C come in later steps.
+
 ### Enhancements
 - Réception transfert, "Reçu en partie": `GET /transfer-receptions/transfers` gives each transfer `validatedReceptions`,
   the number of its receptions validated at this store (a transfer BC still lists after a partial receipt). One query
@@ -592,6 +606,10 @@ bons d'achat are a separate topic, not part of this module.
   filtered unique index `ux_transfer_reception_open` (`transfer_to_code`, `transfer_no`) WHERE status IN
   (IN_PROGRESS, TO_VERIFY), the defaults `df_transfer_reception_status` and `df_transfer_reception_line_qty_counted`.
   Each object guarded, re-runnable, no data written. Not run on any database yet.
+- Loyalty rule D: `db/3.6.0/loyalty-first-conversion.sql` (a store and a head office; APP_VERSION 3.5.0 or 3.6.0, not
+  changed): `loyalty_program.first_conversion_min_balance int` and `loyalty_member.first_conversion_at datetime2`,
+  nullable, in Hibernate's form (`LoyaltyFirstConversionColumnsTest`), each guarded; then the members without a date
+  get the date of their first `REDEEMED` row (only those: a second run changes nothing). Not run on any database yet.
 - Conventions, step 1, part B2: the tables `convention` and `convention_card` (core: a store and a head office), in
   Hibernate's form (`ConventionTableTest`), every text column nvarchar; `uk_convention_code`, `uk_convention_card_number`
   (the number unique over all conventions), `fk_convention_card_convention`, `ix_convention_card_convention`

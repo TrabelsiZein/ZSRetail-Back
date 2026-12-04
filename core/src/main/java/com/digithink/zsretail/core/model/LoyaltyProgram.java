@@ -63,6 +63,14 @@ public class LoyaltyProgram extends _BaseEntity {
 	@Column(name = "minimum_redemption_points", nullable = false)
 	private Integer minimumRedemptionPoints = 100;
 
+	/**
+	 * 3.6.0, loyalty rule D: the balance a member who has never converted points must reach before the first conversion
+	 * (LoyaltyMember.firstConversionAt null); after it, only minimumRedemptionPoints applies. Null or 0: off (every
+	 * programme of before). Not locked by the programme's transactions: it may change at any time.
+	 */
+	@Column(name = "first_conversion_min_balance")
+	private Integer firstConversionMinBalance;
+
 	/** Maximum percentage of the sale total that can be paid with loyalty points (e.g. 30.0 = 30%) */
 	@Column(name = "maximum_redemption_percentage", nullable = false)
 	private Double maximumRedemptionPercentage = 30.0;

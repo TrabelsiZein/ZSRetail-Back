@@ -27,6 +27,8 @@ public class LoyaltyProgramDTO {
 	private Double pointsPerDinar;
 	private Integer pointValueMillimes;
 	private Integer minimumRedemptionPoints;
+	/** 3.6.0, loyalty rule D: the balance to reach before a member's first conversion; null or 0: off. */
+	private Integer firstConversionMinBalance;
 	private Double maximumRedemptionPercentage;
 	private Integer pointsExpiryDays;
 	/** Earning tiers sorted by threshold. Empty = flat program (pointsPerDinar for every ticket). */

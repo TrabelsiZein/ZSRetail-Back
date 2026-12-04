@@ -15,12 +15,14 @@
 - `customer_id` (FK → `customer`, nullable — optional ERP link)
 - `loyalty_points` (current balance, DEFAULT 0), `total_points_earned`, `total_points_redeemed`
 - `erp_external_id` (for future ERP sync), `active`, audit fields
+- 3.6.0: `first_conversion_at` (null = never converted): see **Minimum balance for the first conversion**
 
 **`loyalty_program`**
 - `id` (PK), `program_code` (UNIQUE), `name`, `description`, `start_date`, `end_date`
 - `points_per_dinar` (e.g. 10 → 10 pts per 1 TND), `point_value_millimes` (e.g. 10 → 1 pt = 10 millimes = 0.010 TND)
 - `minimum_redemption_points`, `maximum_redemption_percentage` (caps redemption as % of the ticket amount after other discounts, before points, fiscal stamp excluded — e.g. 30% means max 30 TND can be paid with points on a 100 TND sale; see **Redemption limit**)
 - `points_expiry_days` (null = never expires), `active`
+- 3.6.0: `first_conversion_min_balance` (null or 0 = off): see **Minimum balance for the first conversion**
 - Only ONE row can have `active = true` at a time (enforced in service)
 
 **`loyalty_program_tier`** (optional earning tiers; created by Hibernate `ddl-auto=update`, no SQL script needed)
@@ -103,6 +105,52 @@
 - Before 2026-09 the server applied the percentage to the total net of the deduction: at 100%, any conversion over half the ticket was refused.
 - Edge case: with no fiscal stamp and points covering the whole ticket, nothing remains to pay and the POS cannot complete the sale; the cashier converts slightly fewer points.
 - Tests: `SaleCompletionLoyaltyStampTest` (conversion tests) and `LoyaltyEarningTiersTest#redeemWithoutStampOverload`.
+
+### Minimum balance for the first conversion (3.6.0, rule D)
+
+Asked by ZEN (2026-12): a member who has never converted points cannot convert until the balance reaches N points; after
+the first conversion the minimum of before (`minimum_redemption_points`, points spent per ticket) is the only rule. One
+of four loyalty rules asked together (A: lines with a promotion or discount, B: clearance lines, C: payment methods,
+D: this one), built one step at a time; D first. Off by default: nothing changes for an existing programme.
+- **Programme**: `loyalty_program.first_conversion_min_balance` (`LoyaltyProgram.firstConversionMinBalance`), null or 0
+  = off. Unlike the rates it is **never locked** by the programme's transactions: `PUT /loyalty/programs/{id}` changes it
+  at any time (absent = unchanged, 0 = off, negative = 400). In `LoyaltyProgramDTO`, `GET /loyalty/config`
+  (`activeProgram.firstConversionMinBalance`), the programme copied down (`LoyaltyProgramCopyDTO`, written by
+  `LoyaltyCopyWriter.saveProgram`) and the event log's description ("Solde minimum pour la 1re conversion", written only
+  when on).
+- **Member**: `loyalty_member.first_conversion_at` (`LoyaltyMember.firstConversionAt`), the first conversion's date;
+  null = never. Set by `redeemPoints` (the first `REDEEMED` row). **Never cleared**: a full return of the first converted
+  ticket gives the points back but the member stays "converted". In `LoyaltyMemberDTO.firstConversionAt` (the members
+  pages, the POS search, `GET /loyalty/member/{id}/fresh`).
+- **The check** (`LoyaltyService.redeemPoints`, `checkFirstConversion`, before the checks of before, which are
+  unchanged): when N > 0, the member has no `first_conversion_at` and **no `REDEEMED` row here**, and the balance is below
+  N, the conversion is refused: `LoyaltyRedeemRefusal` (core, an `IllegalArgumentException` with a code),
+  code `LOYALTY_FIRST_CONVERSION_BALANCE`, params `minBalance` (N) and `balance`. The sale endpoints
+  (`POST /sales-header/process-sale`, `POST /sales-header/complete-pending/{id}`) answer it **400** `{error, code,
+  params}`, nothing written (the sale rolls back as for every loyalty refusal); the till's error interceptor shows
+  `serverErrors.LOYALTY_FIRST_CONVERSION_BALANCE` in the screen's language. The `REDEEMED` row is read only when the rule
+  could refuse, so a database whose backfill was not run never refuses its members who converted before 3.6.0. Once the
+  balance reaches N, the normal minimum applies (N 1000, minimum 100: a member at 1000 converts 100).
+- **Loyalty owned by the head office**: the head office sets `first_conversion_at` from the first `REDEEMED` movement a
+  store sends (`HoLoyaltyReceiver`, the store's date of the movement; the earliest wins) and copies it down with the
+  member (`LoyaltyMemberCopyDTO.firstConversionAt`). The store keeps the earliest of the head office's date and its own
+  (`LoyaltyCopyWriter.saveMember`): a copy without a date (its own conversion not applied there yet, an older head
+  office) never clears it. A member who converted at another store is known here at the next pull or when selected at
+  the till (`/fresh`); offline, before that, the store sees "never converted" and may refuse: the rule only gets stricter,
+  never looser.
+- **Database**: `db/3.6.0/loyalty-first-conversion.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or
+  3.6.0, unchanged) adds both columns in Hibernate's form (`LoyaltyFirstConversionColumnsTest`) and gives the members
+  who already converted the date of their first `REDEEMED` row, only those without a date. A head office's backfilled
+  dates reach a store only with the member's next copy (a change of the member or a movement) or `/fresh`: the members
+  converted before 3.6.0 at another store may meet the rule at a store until then.
+- **Front**: the programme page (`LoyaltyProgramManagement.vue`) has the field in the "Spending" section (form, never
+  disabled by the lock of the rates; empty = 0 = off) and the details; read-only on a store whose loyalty the head
+  office owns, as the rest of the programme. The till's own message before the payment (the panel in `Payment.vue`)
+  comes with a later step.
+- Tests: `LoyaltyFirstConversionTest` (core: off by default, refused below N, accepted at N with the normal minimum,
+  second conversion, full return, a conversion of before without date, the programme field),
+  `LoyaltyFirstConversionColumnsTest` (core: the script), `SharedLoyaltyRoundTripTest` `firstConversionAtAnotherStore`
+  and `firstConversionHereKeptThroughCopies` (network-tests).
 
 ### Member phone number
 
