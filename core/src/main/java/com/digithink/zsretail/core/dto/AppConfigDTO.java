@@ -273,4 +273,11 @@ public class AppConfigDTO {
 	 * field (an older backend) reads as false: no button.
 	 */
 	private boolean locationStockEnabled;
+
+	/**
+	 * 3.6.0, "Gestion" from a POS machine: the three General setup choices of a store (the button shown to cashiers, the
+	 * badge accepted, the minutes before the automatic return); null on a head office (no till). A missing field (an
+	 * older backend) reads on the front as the button of before: never for a cashier.
+	 */
+	private PosManagementConfigDTO posManagement;
 }

@@ -18,9 +18,11 @@ import com.digithink.zsretail.core.communication.service.CommunicationSettings;
 import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.dto.AppConfigDTO;
 import com.digithink.zsretail.core.dto.CommunicationConfigDTO;
+import com.digithink.zsretail.core.dto.PosManagementConfigDTO;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.model.enumeration.SalesUpstream;
 import com.digithink.zsretail.core.model.enumeration.TillActions;
+import com.digithink.zsretail.core.posaccess.PosManagementSettings;
 import com.digithink.zsretail.core.service.DecimalColumnsCheck;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.service.ItemTreeService;
@@ -200,8 +202,15 @@ public class AppConfigAPI {
 				!applicationModeService.isHeadOffice() && applicationModeService.isWholeTicketExport(),
 				applicationModeService.isPosCustomerSelectionEnabled(), // 3.6.0: pos.customer-selection.enabled
 				applicationModeService.isTransferReceptionEnabled(), // 3.6.0: transferreception.enabled
-				applicationModeService.isLocationStockEnabled() // 3.6.0: locationstock.enabled
+				applicationModeService.isLocationStockEnabled(), // 3.6.0: locationstock.enabled
+				posManagement() // 3.6.0: "Gestion" from a POS machine
 		));
+	}
+
+	/** 3.6.0: the three POS_MANAGEMENT_* settings as they apply now; null on a head office (no till). */
+	PosManagementConfigDTO posManagement() {
+		return applicationModeService.isHeadOffice() ? null
+				: PosManagementSettings.read(generalSetupService::findValueByCode);
 	}
 
 	/** 3.4.0, event log step 4: the codes the till may send and their importance; none when the module is off. */

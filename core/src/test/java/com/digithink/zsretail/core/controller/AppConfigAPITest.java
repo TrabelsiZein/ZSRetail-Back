@@ -24,8 +24,10 @@ import com.digithink.zsretail.core.communication.service.CommunicationSettings;
 import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.dto.AppConfigDTO;
 import com.digithink.zsretail.core.dto.CommunicationConfigDTO;
+import com.digithink.zsretail.core.dto.PosManagementConfigDTO;
 import com.digithink.zsretail.core.model.enumeration.BadgePermission;
 import com.digithink.zsretail.core.model.enumeration.LicenseStatus;
+import com.digithink.zsretail.core.posaccess.PosManagementSettings;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.service.LicenseService;
 import com.digithink.zsretail.core.service.LoyaltyService;
@@ -63,15 +65,15 @@ class AppConfigAPITest {
 	 * the Warranties page (warrantyEnabled), then the store orders switch (storeOrdersEnabled); then 3.4.0 the event log
 	 * (eventLogEnabled), and the codes its till may send (eventLogTillCodes); 3.5.0's renderer switch gone
 	 * at step 6 (the new printing is the only one); then 3.6.0 the conventions module (conventionEnabled) and ParaFendri's invoice now (erpInvoiceNow), the
-	 * till's "Clients" button (posCustomerSelectionEnabled), "Réception transfert" (transferReceptionEnabled) and the
-	 * stock by location (locationStockEnabled). */
+	 * till's "Clients" button (posCustomerSelectionEnabled), "Réception transfert" (transferReceptionEnabled), the
+	 * stock by location (locationStockEnabled) and "Gestion" from a POS machine (posManagement). */
 	private static final List<String> NEW_KEYS = Arrays.asList("nodeType", "ownership", "salesUpstreams",
 			"headOfficeLinked", "catalogueFromHeadOffice", "supplyFromHeadOffice", "headOfficeStock", "supplySource",
 			"allowDecimalQuantity", "taxStampActive", "posAmountsThreeDecimals", "rfidEnabled", "cashierClosingTicket",
 			"navItems", "itemCategories", "itemSections", "tillActions", "storeOrdersPost", "posCatalogueVisible",
 			"headOfficeStockPoints", "communication", "warrantyEnabled", "storeOrdersEnabled", "eventLogEnabled",
 			"eventLogTillCodes", "conventionEnabled", "erpInvoiceNow", "posCustomerSelectionEnabled",
-			"transferReceptionEnabled", "locationStockEnabled");
+			"transferReceptionEnabled", "locationStockEnabled", "posManagement");
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -589,6 +591,35 @@ class AppConfigAPITest {
 					+ cause);
 		}
 		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("locationStockEnabled").toString());
+	}
+
+	@Test
+	@DisplayName("3.6.0: posManagement gives a store its three POS_MANAGEMENT_* settings (rows absent: not for cashiers,"
+			+ " the badge accepted, 5 minutes); null on a head office")
+	void posManagement() throws Exception {
+		try {
+			for (AppConfigDTO store : Arrays.asList(standalone(), dynamics(), linkedStore())) {
+				PosManagementConfigDTO settings = store.getPosManagement();
+				assertFalse(settings.isForCashiers(), "the row absent: the button of before, never for a cashier");
+				assertTrue(settings.isBadge(), "the row absent: the badge accepted");
+				assertEquals(5, settings.getIdleMinutes(), "the row absent: 5 minutes");
+			}
+			assertNull(headOffice().getPosManagement(), "a head office has no till");
+
+			SETUP_OVERRIDES.put(PosManagementSettings.FOR_CASHIERS, "true");
+			SETUP_OVERRIDES.put(PosManagementSettings.BADGE, "false");
+			SETUP_OVERRIDES.put(PosManagementSettings.IDLE_MINUTES, "12");
+			assertEquals(new PosManagementConfigDTO(true, false, 12), standalone().getPosManagement());
+			assertEquals("{\"forCashiers\":true,\"badge\":false,\"idleMinutes\":12}",
+					new ObjectMapper().valueToTree(standalone()).get("posManagement").toString());
+			assertNull(headOffice().getPosManagement(), "a head office: null whatever its rows say");
+			assertEquals("null", new ObjectMapper().valueToTree(headOffice()).get("posManagement").toString());
+
+			SETUP_OVERRIDES.put(PosManagementSettings.IDLE_MINUTES, "0");
+			assertEquals(5, standalone().getPosManagement().getIdleMinutes(), "a value that is no positive number: 5");
+		} finally {
+			SETUP_OVERRIDES.clear();
+		}
 	}
 
 	private static void inject(Object target, Class<?> declaringClass, String fieldName, Object value) throws Exception {

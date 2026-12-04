@@ -31,6 +31,7 @@ import com.digithink.zsretail.core.model.enumeration.ConfigType;
 import com.digithink.zsretail.core.model.enumeration.ItemType;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
+import com.digithink.zsretail.core.posaccess.PosManagementSettings;
 import com.digithink.zsretail.core.repository.AppReleaseNoteRepository;
 import com.digithink.zsretail.core.repository.AppRoleRepository;
 import com.digithink.zsretail.core.repository.AppVersionRepository;
@@ -1352,6 +1353,13 @@ public class ZZDataInitializer {
 			ensureConfig(AppConfigAPI.VERIFY_PREVIOUS_SESSION_BEFORE_OPENING, "false",
 					"If true, a session does not open while the previous session of its drawer (the POS machine or the cashier, as CASH_DRAWER_OWNER) is closed and its final closing not yet done.",
 					false, ConfigType.BOOLEAN);
+			// 3.6.0, "Gestion" from a POS machine (docs/modules/pos-management-access.md); a store only
+			ensureConfig(PosManagementSettings.FOR_CASHIERS, PosManagementSettings.FOR_CASHIERS_DEFAULT,
+					PosManagementSettings.FOR_CASHIERS_DESCRIPTION, false, ConfigType.BOOLEAN);
+			ensureConfig(PosManagementSettings.BADGE, PosManagementSettings.BADGE_DEFAULT,
+					PosManagementSettings.BADGE_DESCRIPTION, false, ConfigType.BOOLEAN);
+			ensureConfig(PosManagementSettings.IDLE_MINUTES, String.valueOf(PosManagementSettings.DEFAULT_IDLE_MINUTES),
+					PosManagementSettings.IDLE_MINUTES_DESCRIPTION, false, ConfigType.NUMBER);
 			// 3.4.0, event log step 8: the tab "Journal des événements" (shown where eventlog.enabled is on; a store only)
 			ensureConfigWithOptions(com.digithink.zsretail.core.eventlog.service.EventLogSettings.STORE_FROM, "STEP",
 					"Event log: STEP stores every event; NOTABLE stores only the Notables and the Alerts (the Steps are not written).",

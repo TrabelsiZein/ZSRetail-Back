@@ -538,6 +538,15 @@ bons d'achat are a separate topic, not part of this module.
   the role lost it), a badge's is its scan; `TILL_RIGHT_USED` / `TILL_RIGHT_REFUSED` name them in French
   (`AccessEvents.actionLabel`). Every role of a new store database holds both (`ZZDataInitializer.CART_PERMISSIONS`),
   ADMIN of every store gets them at each start, a database of before from `db/3.6.0/till-line-rights.sql`.
+- "Gestion" from a POS machine, step B1 (`docs/modules/pos-management-access.md`, the decisions in
+  `docs/roadmap/pos-management-access.md`): three General setup rows created at the start of a store, never on a head
+  office (`ZZDataInitializer`, constants and reading in `core.posaccess.PosManagementSettings`):
+  `POS_MANAGEMENT_FOR_CASHIERS` (BOOLEAN, default `false`: the till's "Gestion" button also for a cashier),
+  `POS_MANAGEMENT_BADGE` (BOOLEAN, default `true`: a badge alone opens the access) and `POS_MANAGEMENT_IDLE_MINUTES`
+  (NUMBER, default `5`: the minutes before a visit gives the POS back). `GET /config` gains `posManagement`
+  `{forCashiers, badge, idleMinutes}` (last field; `null` on a head office). No script: the rows are created by the
+  start. Nothing reads them on a screen yet (the General setup fields and the till's button come with the front's
+  steps): with the defaults an existing store changes nothing.
 
 ### Enhancements
 - Réception transfert, "Reçu en partie": `GET /transfer-receptions/transfers` gives each transfer `validatedReceptions`,
