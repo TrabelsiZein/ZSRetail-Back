@@ -376,6 +376,11 @@ change seen twice for one cart (the payment page, then the till) is told once.
   - A wrong one stays a `LOGIN_REFUSED` whose text adds "(retour à l'administration)". It still counts toward
     `LOGIN_REFUSED_REPEATED`.
   - The marker is the till's claim: it changes only the event, never the answer (a token as before).
+  - 3.6.0, "Gestion" from a POS machine: the store's `POST /pos-access` (password mode) writes the same two events
+    through `AccessEvents` with the same marker: `ADMIN_RETURN_VERIFIED` when the POS machine's own user gives his
+    password, `LOGIN_REFUSED` "(retour à l'administration)" for a wrong password, an unknown login or a deactivated
+    account. A visit of someone else writes no event until its step B4 (`POS_VISIT_STARTED`, `POS_VISIT_ENDED`,
+    `POS_ACCESS_REFUSED`): `pos-management-access.md`.
 - `SESSION_OPENED` says what the drawer's last clôture left: "fond 20,000 (tiroir laissé à 0,000 à la clôture de
   SESSION…)", via `DrawerHandoverService.lastClosingOf`, read only when the module is on. There is no gap event for
   it: the 3.2.0 écart is unchanged (nothing proposed when 0 was left).

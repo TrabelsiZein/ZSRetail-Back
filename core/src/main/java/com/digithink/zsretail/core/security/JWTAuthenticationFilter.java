@@ -16,8 +16,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
-import com.auth0.jwt.JWT;
-import com.auth0.jwt.algorithms.Algorithm;
 import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.eventlog.service.AccessEvents;
 import com.digithink.zsretail.core.model.UserAccount;
@@ -94,9 +92,10 @@ public class JWTAuthenticationFilter extends UsernamePasswordAuthenticationFilte
 			return;
 		}
 
-		Date expirationDate = new Date(System.currentTimeMillis() + SecurityParams.EXPIRATION);
-		String token = JWT.create().withIssuer(request.getRequestURI()).withSubject(user.getUsername())
-				.withExpiresAt(expirationDate).sign(Algorithm.HMAC256(SecurityParams.SECRET));
+		// 3.6.0: the token is made by JwtTokens (the same token as before; the store's /pos-access makes its own there)
+		JwtTokens.Issued issued = JwtTokens.login(request.getRequestURI(), user.getUsername());
+		Date expirationDate = issued.getExpiresAt();
+		String token = issued.getToken();
 
 		log.info("Expiration Time: {}", expirationDate);
 		response.addHeader(SecurityParams.JWT_HEADER_NAME, SecurityParams.HEADER_PREFIX + token);

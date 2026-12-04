@@ -46,3 +46,31 @@ Logged 2026-11-29 (3.6.0 C6b, Zein's decision: no code change). The convention c
 till-card lookup (`GET /conventions/till-card?number=…`), so a Tomcat access log (`AccessLogValve`, on by default in
 `server.xml`) records it. Move to POST if a customer asks. Every other answer and log line of the till shows the card
 partly hidden (C6, C6b).
+
+## "Gestion" from a POS machine: a badge visit and the sensitive changes (step B5, not built)
+
+Logged 2026-12-04 (3.6.0, Zein's decision: not now). A visit opened by a badge alone (`POS_MANAGEMENT_BADGE`, step B3 of
+`roadmap/pos-management-access.md`) gives the visitor all his rights for the visit: a badge found or lent is enough to
+create a user, change a role or reset a password. B5 would ask the visitor's password once before such a change during
+a badge visit: the visit token says how it was opened (the claim `via`), so the endpoints of the users, the roles and
+the passwords (`/user-account`, `/app-roles`) could refuse a `via: BADGE` token with a coded answer, and the front
+would ask the password and reopen the visit with `via: PASSWORD`. Until it is built, a store that does not accept this
+turns `POS_MANAGEMENT_BADGE` off (the password only).
+
+## `POST /cashier-session/{id}/close` asks no right
+
+Seen 2026-12-04 (3.6.0, during the analysis of "Gestion" from a POS machine; Zein's decision: not in that topic).
+`CashierSessionAPI.closeSessionById` (`store/controller/CashierSessionAPI.java`, "Close a session by ID (for admin
+users)") closes any open session by its id for any logged user: it checks no permission, no till right and not that
+the session is the caller's. No screen calls it today (the till closes its own session through `POST
+/cashier-session/close`), so only a hand-made call reaches it. A fix would check a permission of its own (or
+`read:verify-session`), or remove the endpoint if no flow needs it.
+
+## A token stays valid after its user is deactivated
+
+Seen 2026-12-04 (3.6.0, same analysis; Zein's decision: not in that topic). `JWTAuthorizationFilter` checks the
+token's signature and its end, never the account: a user deactivated (or whose role changed to a cashier's) keeps
+working with the token he holds until it ends, five months after his login. `POST /login` refuses a deactivated
+account, and `POST /pos-access` refuses one too (the host included), but every other endpoint accepts the old token. A
+fix would read the account in the filter (one query per request, or a short cache) and answer 403 when it is not
+active; a visit token (four hours) limits the same gap for a visitor.

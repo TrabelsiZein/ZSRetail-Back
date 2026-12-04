@@ -547,6 +547,20 @@ bons d'achat are a separate topic, not part of this module.
   `{forCashiers, badge, idleMinutes}` (last field; `null` on a head office). No script: the rows are created by the
   start. Nothing reads them on a screen yet (the General setup fields and the till's button come with the front's
   steps): with the defaults an existing store changes nothing.
+- "Gestion" from a POS machine, step B2: the store's `POST /pos-access`, password mode (`store.posaccess`), called with
+  the token of the POS machine's user (the host), body `{mode: "PASSWORD", username?, password}`. The server decides:
+  the host's own password is the "Retour à l'administration" of before (`sameUser: true`, a login's token,
+  `ADMIN_RETURN_VERIFIED`); another user who is not a cashier gets a **visit** (`sameUser: false`, his rights, a visit
+  token and `visit {host, via, expiresAt, idleMinutes}`). The visit token (`core.security.JwtTokens`, which now also
+  signs the login's, unchanged) has the visitor as subject, the claims `visit`, `host`, `via` and four hours of life.
+  Refusals are coded `{error, code, params}`, 400 or 403, never 401: `POS_MANAGEMENT_OFF_FOR_CASHIERS` (a cashier's POS
+  while `POS_MANAGEMENT_FOR_CASHIERS` is off, before anything is checked), `POS_ACCESS_MODE_INVALID`,
+  `POS_ACCESS_PASSWORD_REQUIRED`, `POS_ACCESS_WRONG_CREDENTIALS` (unknown login and wrong password, one answer),
+  and only after the right password `POS_ACCESS_ACCOUNT_INACTIVE`, `POS_ACCESS_CASHIER_ROLE`, `POS_ACCESS_NO_ROLE`;
+  `POS_ACCESS_HOST_UNKNOWN`. A wrong password and a deactivated account are a `LOGIN_REFUSED` "(retour à
+  l'administration)"; a visit that starts writes no event yet (step B4). No screen calls the endpoint yet: the till
+  works as before. Open points noted in `docs/roadmap/open-points.md`: a badge visit's sensitive changes (B5, not
+  built), `POST /cashier-session/{id}/close` without a right, a token after its user is deactivated.
 
 ### Enhancements
 - Réception transfert, "Reçu en partie": `GET /transfer-receptions/transfers` gives each transfer `validatedReceptions`,

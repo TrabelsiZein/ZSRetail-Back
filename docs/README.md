@@ -40,7 +40,10 @@ an organisation's members and their cards; `convention.enabled`, the tables, the
 and events; the cards and the pages to come) · `transfer-reception` (3.6.0: "Réception transfert", a ParaFendri store
 receives the ERP's transfers by scan; `transferreception.enabled`, the flow, the statuses, the refusal codes) ·
 `location-stock` (3.6.0: an item's stock in every location of the ERP, read live, `locationstock.enabled`,
-`GET /location-stock/{itemId}`, the till's and the Articles card's popup; ParaFendri first)
+`GET /location-stock/{itemId}`, the till's and the Articles card's popup; ParaFendri first) ·
+`pos-management-access` (3.6.0: "Gestion" from a POS machine, a responsible's visit of the admin pages from a cashier's
+POS; the three `POS_MANAGEMENT_*` settings, `posManagement` in `/config`, `POST /pos-access` and its refusal codes, the
+visit token; back end B1 and B2 built, the badge, the events and the screens to come)
 
 ## Specs and plans
 
@@ -51,7 +54,9 @@ receives the ERP's transfers by scan; `transferreception.enabled`, the flow, the
 - `roadmap/2.3-families-by-stock-point.md` — 2.3 analysis, not built
 - `roadmap/ticket-templates.md` — 3.5.0 ticket templates: today's tickets, the agreed design, the steps
 - `roadmap/conventions.md` — 3.6.0 conventions: the decisions (the reference), step 1's parts B1 to B5 and F1 to F4
-- `roadmap/open-points.md` — gaps seen and left for later (split bill, the item cost in the till's JSON)
+- `roadmap/pos-management-access.md` — 3.6.0 "Gestion" from a POS machine: the decisions, the steps B1 to B5 and F1 to F6
+- `roadmap/open-points.md` — gaps seen and left for later (split bill, the item cost in the till's JSON, a badge visit's
+  sensitive changes, the session close by id, a token after its user is deactivated)
 
 ## History — `history/`
 
