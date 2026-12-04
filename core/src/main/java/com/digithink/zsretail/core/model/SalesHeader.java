@@ -183,6 +183,16 @@ public class SalesHeader extends _BaseEntity {
 	private Double loyaltyDeductionAmount;
 
 	/**
+	 * 3.6.0, loyalty step 3: the goods money the member's points were earned on, written by LoyaltyService.earnPoints at
+	 * the sale (both completion paths): the total less the fiscal stamp, times the share paid with methods that give
+	 * points (rule C, step 4), to the millime. A flat programme also counts the stamp's share when it earns, as before.
+	 * Returns remove points on it (pointsRemovedAfterReturn). Null: no member, or a ticket of before 3.6.0 (the return
+	 * then reads the total less the stamp, as before).
+	 */
+	@Column(name = "loyalty_earn_base")
+	private Double loyaltyEarnBase;
+
+	/**
 	 * 3.1.0 (test log I-07): the ticket's money amounts are stored to the millime, half up ({@link
 	 * Quantities#roundAmount}), on every save; the discount percentage is not an amount and stays as sent.
 	 */

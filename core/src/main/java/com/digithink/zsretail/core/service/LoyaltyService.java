@@ -318,6 +318,8 @@ public class LoyaltyService {
 	 * Flat program (no tiers): points = floor(totalAmountTND × pointsPerDinar), unchanged.
 	 * Tiered program: amount = total minus the fiscal stamp; the rate of the tier the
 	 * amount is strictly above applies to the whole ticket; points = floor(amount × rate).
+	 * 3.6.0, loyalty step 3: the goods money earned on (the total less the stamp) is written on the ticket
+	 * (loyaltyEarnBase), saved by the caller, for the ticket's returns.
 	 */
 	@Transactional
 	public int earnPoints(Long memberId, SalesHeader salesHeader, CashierSession cashierSession,
@@ -339,16 +341,19 @@ public class LoyaltyService {
 		}
 
 		double saleAmount = salesHeader.getTotalAmount() != null ? salesHeader.getTotalAmount() : 0.0;
+		// 3.6.0, loyalty step 3: the goods money the points are earned on (the total less the stamp), kept on the
+		// ticket for its returns
+		double earnBase = roundToMillimes(Math.max(0.0, saleAmount - Math.max(0.0, taxStampAmount)));
+		salesHeader.setLoyaltyEarnBase(earnBase);
 		int earnedPoints;
 		Double tierRate = null;
 		if (sortedTierCopies(program).isEmpty()) {
-			// Flat program: base amount and formula unchanged
+			// Flat program: base amount and formula unchanged (the stamp included)
 			earnedPoints = (int) Math.floor(saleAmount * program.getPointsPerDinar());
 		} else {
-			double earnableAmount = roundToMillimes(Math.max(0.0, saleAmount - Math.max(0.0, taxStampAmount)));
-			tierRate = resolvePointsPerDinar(program, earnableAmount);
+			tierRate = resolvePointsPerDinar(program, earnBase);
 			// The epsilon only absorbs binary rounding (524.9999999999 must count as 525)
-			earnedPoints = (int) Math.floor(earnableAmount * tierRate + 1e-9);
+			earnedPoints = (int) Math.floor(earnBase * tierRate + 1e-9);
 		}
 
 		if (earnedPoints <= 0) return 0;
@@ -585,12 +590,19 @@ public class LoyaltyService {
 	 * earned). The money returned earns its points as a sale does, rounded down at the sale's rate (I-57:
 	 * 24.657 TND returned removes 24 points, not 25); a tiered program also removes what the money kept loses
 	 * when it falls to a lower tier. A full return removes everything earned.
+	 * 3.6.0, loyalty step 3: the goods money is the ticket's loyalty_earn_base, the amount the points were earned on;
+	 * a ticket without one (before 3.6.0) keeps the total less the stamp, as before.
 	 */
 	static int pointsRemovedAfterReturn(LoyaltyProgram program, SalesHeader sale, double returnedShare,
 			double stampAmount, int earned) {
 		if (program == null || returnedShare >= 1.0) return earned;
-		double total = sale.getTotalAmount() != null ? sale.getTotalAmount() : 0.0;
-		double goodsMoney = roundToMillimes(Math.max(0.0, total - Math.max(0.0, stampAmount)));
+		double goodsMoney;
+		if (sale.getLoyaltyEarnBase() != null) {
+			goodsMoney = roundToMillimes(Math.max(0.0, sale.getLoyaltyEarnBase()));
+		} else {
+			double total = sale.getTotalAmount() != null ? sale.getTotalAmount() : 0.0;
+			goodsMoney = roundToMillimes(Math.max(0.0, total - Math.max(0.0, stampAmount)));
+		}
 		double goodsMoneyKept = roundToMillimes(goodsMoney * (1.0 - returnedShare));
 		double goodsMoneyReturned = roundToMillimes(goodsMoney - goodsMoneyKept);
 		int removed;

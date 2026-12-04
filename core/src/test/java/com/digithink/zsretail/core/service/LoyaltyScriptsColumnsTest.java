@@ -32,12 +32,13 @@ import org.springframework.context.annotation.ClassPathScanningCandidateComponen
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 
 /**
- * 3.6.0, loyalty rule D: loyalty_program.first_conversion_min_balance and loyalty_member.first_conversion_at in
- * db/3.6.0/loyalty-first-conversion.sql are the columns Hibernate writes (SQLServer2012Dialect, Spring's naming): a
- * start before the script adds the same columns, the script then only fills the dates. Nullable, no default. The
- * backfill touches only members without a date, from their REDEEMED rows (a second run changes nothing).
+ * 3.6.0, the loyalty scripts of db/3.6.0 add the columns Hibernate writes (SQLServer2012Dialect, Spring's naming): a start
+ * before a script adds the same columns, the script then only fills what it fills. Nullable, no default.
+ * - loyalty-first-conversion.sql (rule D): loyalty_program.first_conversion_min_balance, loyalty_member.first_conversion_at;
+ *   the backfill touches only members without a date, from their REDEEMED rows (a second run changes nothing).
+ * - loyalty-earn-base.sql (step 3): sales_header.loyalty_earn_base, no data (null: the formula of before).
  */
-class LoyaltyFirstConversionColumnsTest {
+class LoyaltyScriptsColumnsTest {
 
 	@Test
 	@DisplayName("Hibernate's two nullable columns; the script adds the same, guarded, and fills only empty dates")
@@ -46,13 +47,24 @@ class LoyaltyFirstConversionColumnsTest {
 		assertEquals("first_conversion_min_balance int", column(table(ddl, "loyalty_program"), "first_conversion_min_balance"));
 		assertEquals("first_conversion_at datetime2", column(table(ddl, "loyalty_member"), "first_conversion_at"));
 
-		String script = normalised(script());
+		String script = normalised(script("loyalty-first-conversion.sql"));
 		assertTrue(script.contains("if object_id(n'loyalty_program', n'u') is not null and col_length(n'loyalty_program', "
 				+ "n'first_conversion_min_balance') is null alter table loyalty_program add first_conversion_min_balance int;"));
 		assertTrue(script.contains("if object_id(n'loyalty_member', n'u') is not null and col_length(n'loyalty_member', "
 				+ "n'first_conversion_at') is null alter table loyalty_member add first_conversion_at datetime2;"));
 		assertTrue(script.contains("where type = ''redeemed'' and points > 0"), "from the REDEEMED rows");
 		assertTrue(script.contains("where m.first_conversion_at is null"), "only members without a date");
+		assertTrue(script.contains("where version in ('3.5.0', '3.6.0')"), "the version check");
+	}
+
+	@Test
+	@DisplayName("Step 3: sales_header.loyalty_earn_base, Hibernate's form, guarded; no data")
+	void earnBaseColumn() throws Exception {
+		assertEquals("loyalty_earn_base double precision", column(table(hibernateDdl(), "sales_header"), "loyalty_earn_base"));
+		String script = normalised(script("loyalty-earn-base.sql"));
+		assertTrue(script.contains("if object_id(n'sales_header', n'u') is not null and col_length(n'sales_header', "
+				+ "n'loyalty_earn_base') is null alter table sales_header add loyalty_earn_base double precision;"));
+		assertTrue(!script.contains("update sales_header"), "no data");
 		assertTrue(script.contains("where version in ('3.5.0', '3.6.0')"), "the version check");
 	}
 
@@ -90,7 +102,7 @@ class LoyaltyFirstConversionColumnsTest {
 				new SchemaExport().setFormat(false).setDelimiter(";").setOutputFile(file.toString())
 						.createOnly(EnumSet.of(TargetType.SCRIPT), metadata);
 				return Files.readAllLines(file, StandardCharsets.UTF_8).stream()
-						.map(LoyaltyFirstConversionColumnsTest::normalised).collect(Collectors.toList());
+						.map(LoyaltyScriptsColumnsTest::normalised).collect(Collectors.toList());
 			} finally {
 				Files.deleteIfExists(file);
 			}
@@ -103,10 +115,9 @@ class LoyaltyFirstConversionColumnsTest {
 		return sql.replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
 	}
 
-	private static String script() throws Exception {
-		try (InputStream in = LoyaltyFirstConversionColumnsTest.class
-				.getResourceAsStream("/db/3.6.0/loyalty-first-conversion.sql")) {
-			assertTrue(in != null, "db/3.6.0/loyalty-first-conversion.sql on the class path");
+	private static String script(String name) throws Exception {
+		try (InputStream in = LoyaltyScriptsColumnsTest.class.getResourceAsStream("/db/3.6.0/" + name)) {
+			assertTrue(in != null, "db/3.6.0/" + name + " on the class path");
 			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
 		}
 	}

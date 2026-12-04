@@ -37,6 +37,7 @@
 **`sales_header`** — added columns:
 - `loyalty_member_id` (FK → `loyalty_member`, nullable)
 - `loyalty_points_earned`, `loyalty_points_redeemed`, `loyalty_deduction_amount`
+- 3.6.0: `loyalty_earn_base` (null = a ticket of before, or no member): see **The amount the points were earned on**
 
 ### Backend — New Files
 - **Entities**: `model/LoyaltyMember.java`, `model/LoyaltyProgram.java`, `model/LoyaltyTransaction.java`, `core/model/enumeration/LoyaltyTransactionType.java`
@@ -92,7 +93,7 @@
 
 `LoyaltyService.applyReturn` runs on every return of a ticket with a member card. It is cumulative over all returns of the ticket (it reads the ticket's EARNED / REDEEMED / ADJUSTED / REVERSED rows), so nothing is given back or removed twice:
 - **Converted points go back** in proportion to the goods returned so far (`ADJUSTED` row linked to the sale and the return). A full return gives all of them back.
-- **Earned points are removed** for the money returned, rounded down as a sale earns them, at the sale's rate (`pointsRemovedAfterReturn`, cumulative, never more than earned; a full return removes all). Test log I-57 (2026-10-17): a flat program removes floor(money returned x rate), so 24.657 TND returned of a 48.338 TND ticket (48 pts) removes 24 (it removed 25: the earned points minus the points of the money kept, rounded down). A tiered program also removes what the money kept loses when it falls to a lower tier: floor(returned x sale rate) + floor(kept x sale rate) - floor(kept x kept rate). Example: 650 TND ticket, 1300 pts; returning 200 TND keeps 450 TND at 1.5: 400 + 900 - 675 = 625 removed (`REVERSED`), as before. The balance never goes below 0 (unchanged).
+- **Earned points are removed** for the money returned, rounded down as a sale earns them, at the sale's rate (`pointsRemovedAfterReturn`, cumulative, never more than earned; a full return removes all). From 3.6.0 the money is the ticket's `loyalty_earn_base` (see **The amount the points were earned on**); a ticket without one keeps the total less the stamp. Test log I-57 (2026-10-17): a flat program removes floor(money returned x rate), so 24.657 TND returned of a 48.338 TND ticket (48 pts) removes 24 (it removed 25: the earned points minus the points of the money kept, rounded down). A tiered program also removes what the money kept loses when it falls to a lower tier: floor(returned x sale rate) + floor(kept x sale rate) - floor(kept x kept rate). Example: 650 TND ticket, 1300 pts; returning 200 TND keeps 450 TND at 1.5: 400 + 900 - 675 = 625 removed (`REVERSED`), as before. The balance never goes below 0 (unchanged).
 - **Money refund** (`ReturnHeaderService`): for a ticket with `loyaltyDeductionAmount > 0`, refund = returned goods TTC × (total − stamp) / goods TTC, i.e. only the money actually paid. The return's `discountPercentage` stores the combined rate (header discount + points share, 5 decimals) so NAV reconciles lines × (1 − pct) = refund, as the sales export already does. Tickets without points keep the previous pct / ratio rules unchanged.
 - Before 2026-09: any return removed all of the ticket's earned points (again on each later return), converted points were never given back, and with a percentage header discount the refund paid the points share back in money.
 - Tests: `network-tests/src/test/java/com/digithink/zsretail/store/service/ReturnRefundLoyaltyTest.java` (also pins the unchanged refunds of tickets without points).
@@ -139,7 +140,7 @@ D: this one), built one step at a time; D first. Off by default: nothing changes
   the till (`/fresh`); offline, before that, the store sees "never converted" and may refuse: the rule only gets stricter,
   never looser.
 - **Database**: `db/3.6.0/loyalty-first-conversion.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or
-  3.6.0, unchanged) adds both columns in Hibernate's form (`LoyaltyFirstConversionColumnsTest`) and gives the members
+  3.6.0, unchanged) adds both columns in Hibernate's form (`LoyaltyScriptsColumnsTest`) and gives the members
   who already converted the date of their first `REDEEMED` row, only those without a date. A head office's backfilled
   dates reach a store only with the member's next copy (a change of the member or a movement) or `/fresh`: the members
   converted before 3.6.0 at another store may meet the rule at a store until then.
@@ -149,8 +150,34 @@ D: this one), built one step at a time; D first. Off by default: nothing changes
   comes with a later step.
 - Tests: `LoyaltyFirstConversionTest` (core: off by default, refused below N, accepted at N with the normal minimum,
   second conversion, full return, a conversion of before without date, the programme field),
-  `LoyaltyFirstConversionColumnsTest` (core: the script), `SharedLoyaltyRoundTripTest` `firstConversionAtAnotherStore`
+  `LoyaltyScriptsColumnsTest` (core: the script), `SharedLoyaltyRoundTripTest` `firstConversionAtAnotherStore`
   and `firstConversionHereKeptThroughCopies` (network-tests).
+
+### The amount the points were earned on (3.6.0, step 3)
+
+Rules A, B and C (ZEN, see **Minimum balance for the first conversion**) make a ticket earn on less than its total; a
+return must then take back exactly what was given. Step 3 keeps that amount on the ticket, with no change of behaviour.
+- **Column**: `sales_header.loyalty_earn_base` (`SalesHeader.loyaltyEarnBase`, double precision, nullable), written by
+  `LoyaltyService.earnPoints` at the sale (both completion paths, `processCompleteSale` and `completePendingSale`, through
+  `processLoyaltyPoints`, which saves the ticket after) for a ticket with an active member and an active programme: the
+  **goods money** the points are earned on, the total less the fiscal stamp, to the millime. Null on a ticket without
+  member, and on every ticket of before 3.6.0 (no backfill).
+- **The sale's points are those of before**: a tiered programme earns on the base (its tier chosen on it); a flat
+  programme keeps `floor(total × points_per_dinar)`, the stamp included, as before. The base is the stamp-free money for
+  both because that is what a return has always used for both: the stored value is exactly the old return's
+  `total − stamp`.
+- **Returns**: `pointsRemovedAfterReturn` takes the goods money from `loyalty_earn_base` when the ticket has one, else
+  the total less the stamp (a ticket of before: the formula of before, exactly). Everything else in **Returns** is
+  unchanged (the share returned, the tier fall, the cumulative rows).
+- **The head office** shows a store ticket's points from its copy and never recomputes them: the base does not travel on
+  the ticket copies (`TicketCopyDTO` unchanged).
+- **Line mark**: no `sales_line` column yet. The step of rules A and B adds the per-line mark with the code that writes
+  it and the return's reading of it (the returned share of the eligible lines), in one script.
+- **Database**: `db/3.6.0/loyalty-earn-base.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or 3.6.0,
+  unchanged) adds the column in Hibernate's form (`LoyaltyScriptsColumnsTest`); no data.
+- Tests: `LoyaltyEarnBaseTest` (core: on a grid of totals, stamps, flat and tiered programmes and returned shares, the
+  sale's points and every return's points removed are those of before; a ticket without base; two partial returns
+  through `applyReturn`), and every loyalty test of before, unchanged.
 
 ### Member phone number
 

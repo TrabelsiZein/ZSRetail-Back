@@ -65,6 +65,8 @@ bons d'achat are a separate topic, not part of this module.
   their first conversion. Without it nothing is refused wrongly (the server reads the member's `REDEEMED` rows), but the
   pages show those members as never converted. In a network run it on the head office too: a member who converted
   before 3.6.0 at another store gets the date at a store with the member's next copy or its next selection at the till.
+- **Loyalty step 3: run `db/3.6.0/loyalty-earn-base.sql` on every store and every head office** (`sqlcmd ... -I -f
+  65001`), before or after the WAR's first start (the start adds the same column): no data.
 - **Till rights "Supprimer une ligne" and "Vider le panier": run `db/3.6.0/till-line-rights.sql` on every store**
   (`sqlcmd ... -f 65001`; on a head office it changes nothing), once, at the upgrade, before or after the WAR's first
   start. It gives both rights to every role, so nobody is asked a badge for them. Without it only ADMIN holds them
@@ -512,6 +514,12 @@ bons d'achat are a separate topic, not part of this module.
   endpoints, nothing written; once converted only the minimum of before applies. With loyalty owned by the head office
   the head office sets the date from the stores' `REDEEMED` movements and copies it down with the member (the store
   keeps the earliest of the two); the programme's value is copied down too. Rules A, B and C come in later steps.
+- Loyalty step 3, the amount a ticket's points were earned on (`docs/modules/loyalty.md`, "The amount the points were
+  earned on"): `sales_header.loyalty_earn_base`, written by `LoyaltyService.earnPoints` at the sale (both completion
+  paths) for a ticket with a member: the total less the fiscal stamp. A return removes points on it
+  (`pointsRemovedAfterReturn`); a ticket without one (before 3.6.0) keeps the total less the stamp. No change of
+  behaviour: the points of a sale and of every return are those of before (`LoyaltyEarnBaseTest`). The base rules A, B
+  and C will reduce; not on the ticket copies (the head office never recomputes points).
 
 - Two till rights (ZEN, `docs/modules/badge-permissions.md`, "Removing a line, emptying the cart"): `REMOVE_LINE`
   (`till:remove-line`, "Supprimer une ligne") and `EMPTY_CART` (`till:empty-cart`, "Vider le panier") join
@@ -637,8 +645,11 @@ bons d'achat are a separate topic, not part of this module.
   Each object guarded, re-runnable, no data written. Not run on any database yet.
 - Loyalty rule D: `db/3.6.0/loyalty-first-conversion.sql` (a store and a head office; APP_VERSION 3.5.0 or 3.6.0, not
   changed): `loyalty_program.first_conversion_min_balance int` and `loyalty_member.first_conversion_at datetime2`,
-  nullable, in Hibernate's form (`LoyaltyFirstConversionColumnsTest`), each guarded; then the members without a date
+  nullable, in Hibernate's form (`LoyaltyScriptsColumnsTest`), each guarded; then the members without a date
   get the date of their first `REDEEMED` row (only those: a second run changes nothing). Not run on any database yet.
+- Loyalty step 3: `db/3.6.0/loyalty-earn-base.sql` (a store and a head office; APP_VERSION 3.5.0 or 3.6.0, not changed):
+  `sales_header.loyalty_earn_base double precision`, nullable, in Hibernate's form (`LoyaltyScriptsColumnsTest`),
+  guarded; no data (null: a ticket of before, its returns as before). Not run on any database yet.
 - Conventions, step 1, part B2: the tables `convention` and `convention_card` (core: a store and a head office), in
   Hibernate's form (`ConventionTableTest`), every text column nvarchar; `uk_convention_code`, `uk_convention_card_number`
   (the number unique over all conventions), `fk_convention_card_convention`, `ix_convention_card_convention`
