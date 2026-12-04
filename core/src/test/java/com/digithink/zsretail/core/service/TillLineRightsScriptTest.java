@@ -19,7 +19,7 @@ import com.digithink.zsretail.core.model.enumeration.BadgePermission;
 /**
  * 3.6.0 (ZEN): db/3.6.0/till-line-rights.sql gives the two cart rights (BadgePermission.CART) to every role of a store,
  * where missing, and nothing else: the keys it inserts are exactly the registry's, no role is filtered by name, the
- * insert is guarded on a store (no ho_store) and on the right being absent.
+ * insert is guarded on a store (a role already holds a till right) and on the right being absent.
  */
 class TillLineRightsScriptTest {
 
@@ -44,7 +44,11 @@ class TillLineRightsScriptTest {
 		assertTrue(code.contains("INSERT INTO app_role_permission (role_id, permission_key)"), "one insert");
 		assertTrue(code.contains("FROM app_role r"), "from every role");
 		assertFalse(code.contains("r.name"), "no role filtered by name");
-		assertTrue(code.contains("OBJECT_ID(N'ho_store', N'U') IS NULL"), "a store only");
+		// a store is a database where a role holds a till right: never the ho_store table, which a store made before the
+		// two WARs (2.x) has, empty
+		assertTrue(code.contains("EXISTS (SELECT 1 FROM app_role_permission WHERE permission_key LIKE N'till:%')"),
+				"a store only");
+		assertFalse(code.contains("ho_store"), "not recognised by ho_store");
 		assertTrue(code.contains("WHERE NOT EXISTS (SELECT 1 FROM app_role_permission p WHERE p.role_id = r.id"
 				+ " AND p.permission_key = k.permission_key)"), "only where missing");
 		assertFalse(code.toUpperCase().contains("DELETE"), "nothing removed");

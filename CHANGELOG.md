@@ -665,9 +665,11 @@ bons d'achat are a separate topic, not part of this module.
 
 ### DB script
 - `db/3.6.0/update.sql`: the version check (3.5.0 / 3.6.0) and `APP_VERSION` 3.6.0.
-- Till rights: `db/3.6.0/till-line-rights.sql` (a store only, guarded by `ho_store` absent; APP_VERSION 3.5.0 or
+- Till rights: `db/3.6.0/till-line-rights.sql` (a store only: a database where a role already holds a `till:` right,
+  never `ho_store` absent, which a store made before the two WARs, EMTOP's among them, has empty; APP_VERSION 3.5.0 or
   3.6.0, not changed): `till:remove-line` and `till:empty-cart` inserted into `app_role_permission` for every role that
-  lacks them (`TillLineRightsScriptTest`). No other data changed. Not run on any database yet.
+  lacks them, the count printed (`TillLineRightsScriptTest`). No other data changed. Run on the local dev stores B, D
+  and E on 2026-12-04.
 - Réception transfert: `db/3.6.0/transfer-reception.sql` (a store only, guarded by `ho_store` absent; APP_VERSION
   3.5.0 or 3.6.0, not changed): the tables `transfer_reception` and `transfer_reception_line` in Hibernate's form
   (`TransferReceptionTableTest`), nvarchar text columns (`transfer_reception.last_error_code` among them),
