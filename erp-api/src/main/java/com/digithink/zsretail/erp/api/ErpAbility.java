@@ -40,5 +40,11 @@ public enum ErpAbility {
 	 * (setTransferLineQuantityToReceive) and receiving a transfer (receiveTransfer), so a store whose supply is the ERP's
 	 * may set transferreception.enabled=true. The ERP's page names are the connector's own.
 	 */
-	TRANSFER_RECEPTION
+	TRANSFER_RECEPTION,
+
+	/**
+	 * 3.6.0 (stock in all locations): reading one item's stock in every location of the ERP, live, on demand
+	 * (ErpConnector.fetchLocationStock), so a store may set locationstock.enabled=true. Nothing is stored.
+	 */
+	LOCATION_STOCK
 }

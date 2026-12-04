@@ -2,13 +2,15 @@ package com.digithink.zsretail.connector.parafendri.client;
 
 import org.springframework.web.client.ResourceAccessException;
 
+import com.digithink.zsretail.erp.api.ErpCallFailure;
 import com.digithink.zsretail.erp.api.dto.ErpFailure;
 
 /**
  * A read of a page failed (HTTP error, timeout, no answer) or did not give what was asked: the message names the page
- * and the HTTP status. No retry.
+ * and the HTTP status. No retry. 3.6.0: its failure read by the application through {@link ErpCallFailure} (stock in
+ * all locations: unreachable or refused).
  */
-public class ParafendriReadException extends RuntimeException {
+public class ParafendriReadException extends RuntimeException implements ErpCallFailure {
 
 	private static final long serialVersionUID = 1L;
 
@@ -30,6 +32,7 @@ public class ParafendriReadException extends RuntimeException {
 				: cause instanceof ResourceAccessException ? ErpFailure.NOT_REACHABLE : ErpFailure.REFUSED;
 	}
 
+	@Override
 	public ErpFailure getFailure() {
 		return failure;
 	}

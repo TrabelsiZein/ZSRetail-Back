@@ -295,13 +295,13 @@ abilities (`erp/api/ErpAbility`), read from the environment, so a condition uses
 cleanup step 7 each connector declares its abilities in its descriptor (`ErpConnectorDescriptor`); the table is what
 they declare today.
 
-| Connector | `HEAD_OFFICE_STOCK_POINTS` | `SUPPLY_INVOICES` | `STORE_ORDERS` |
-|---|---|---|---|
-| `none` | — | — | — |
-| `emtop` | — | — | — |
-| `happyness` | yes | yes | — |
-| `parafendri` (3.1.1: stores, and a head office whose catalogue comes from the ERP) | yes (head office catalogue) | — | — |
-| `zen` (3.1.0, item variants step 8) | yes | yes (step 9) | yes (3.1.1) |
+| Connector | `HEAD_OFFICE_STOCK_POINTS` | `SUPPLY_INVOICES` | `STORE_ORDERS` | `WHOLE_TICKET_EXPORT` | `TRANSFER_RECEPTION` | `LOCATION_STOCK` |
+|---|---|---|---|---|---|---|
+| `none` | — | — | — | — | — | — |
+| `emtop` | — | — | — | — | — | — |
+| `happyness` | yes | yes | — | — | — | — |
+| `parafendri` (3.1.1: stores, and a head office whose catalogue comes from the ERP) | yes (head office catalogue) | — | — | yes | yes (3.6.0) | yes (3.6.0) |
+| `zen` (3.1.0, item variants step 8) | yes | yes (step 9) | yes (3.1.1) | — | — | — |
 
 - `HEAD_OFFICE_STOCK_POINTS` (was `CATALOGUE_BY_STOCK_POINTS`): the head office keeps several points de stock in its own
   tables (`ho_stock_point`, `ho_stock_point_item`, the points page), filled by the single catalogue job `SYNC_CATALOGUE`. Not
@@ -314,6 +314,11 @@ they declare today.
   their external document number) and the variants' stock for a store is read (`fetchVariantStock`, with its code and ERP customer number), so a head office
   may set `headoffice.storeorders.post=ERP`; the job `POST_STORE_ORDERS` posts them (`docs/modules/store-orders.md`).
   Every other connector keeps the two defaults: not supported.
+- `LOCATION_STOCK` (3.6.0): one item's stock in every location of the ERP, read live on demand
+  (`ErpConnector.fetchLocationStock(itemNo)`, rows `ErpLocationStockDTO`), so a store may set `locationstock.enabled=true`
+  (the startup stops otherwise). Every other connector keeps the default: `ErpNotSupportedException`. A connector's read
+  exception may implement `ErpCallFailure` (erp-api) so the store tells "not reached" (503) from "refused" (502) without
+  naming it. See `docs/modules/location-stock.md`.
 
 `ErpAbilities.connectorInEffect(env)` (none, emtop, happyness, parafendri, zen) is the value of `erp.connector`;
 `hasConnector(env)` is true for any connector but none. A new ability is added there when the code needs it, never a test on
@@ -1070,6 +1075,15 @@ dependency on another connector:
   daemon thread); `ParafendriLiveConnectionTest`, skipped unless `-Dparafendri.live=true`, reads the companies and (step
   1) the locations of a real Business Central and checks `-Dparafendri.location` (PV-GREMDA by default), with the
   outside file named by `-Dparafendri.file` (no default; never the customer's production without Zein's word).
+- **Stock in all locations (3.6.0, `LOCATION_STOCK`)**: `fetchLocationStock(itemNo)` reads the page **`stockLevels`**
+  (GET only; fields `id`, `locationCode`, `itemNo`, `inventory`, `lastModifiedDateTime`; one row per item per location):
+  `companies(<id>)/stockLevels?$filter=itemNo eq 'X'` (a quote doubled), next links followed, no `$select`. Checked on
+  the ParaFendri test BC on 2026-12-03: six rows in about 50 to 80 ms. `ParafendriMapper.stockLevels` keeps the rows in
+  the ERP's order, leaves out a blank `locationCode`, a row of another `itemNo` and the same location twice (the first
+  kept), keeps the quantity as given (0, decimals, negatives; null stays null). Called live inside `ErpQuickCalls.run`
+  (5 s to connect, 30 s to answer); never stored. `ParafendriReadException` implements `ErpCallFailure`. Tests:
+  `ParafendriLocationStockTest` (the sample `stockLevels.json`, six locations), the ability in
+  `ParafendriCatalogueSourceTest.declared`. The feature: `docs/modules/location-stock.md`.
 - **Later step: the status on screen.** The connection check is a log line only. Showing it to the user means a small
   change in core: record it in the communications log (`erp_communication`, the admin page) or add a "test connection"
   button (an endpoint asking the connector through erp-api). In network-tests the pinned lists name it (`ErpConnectorTest`, `ThirdConnectorTest`, `OutsideFileUpgradeTest`,

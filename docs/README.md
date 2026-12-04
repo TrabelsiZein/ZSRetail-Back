@@ -38,7 +38,9 @@ the tables, the catalogue and the helper) · `ticket-templates` (3.5.0, released
 the blocks and their locks, the API, the page, the print's width, size and compact, VAT by rate) · `conventions` (3.6.0:
 an organisation's members and their cards; `convention.enabled`, the tables, the API `/conventions`, its rules, rights
 and events; the cards and the pages to come) · `transfer-reception` (3.6.0: "Réception transfert", a ParaFendri store
-receives the ERP's transfers by scan; `transferreception.enabled`, the flow, the statuses, the refusal codes)
+receives the ERP's transfers by scan; `transferreception.enabled`, the flow, the statuses, the refusal codes) ·
+`location-stock` (3.6.0: an item's stock in every location of the ERP, read live, `locationstock.enabled`,
+`GET /location-stock/{itemId}`, the till's and the Articles card's popup; ParaFendri first)
 
 ## Specs and plans
 

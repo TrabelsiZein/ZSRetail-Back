@@ -266,4 +266,11 @@ public class AppConfigDTO {
 	 * false elsewhere. A missing field (an older backend) reads as false.
 	 */
 	private boolean transferReceptionEnabled;
+
+	/**
+	 * 3.6.0: true on a store with locationstock.enabled=true (its connector reads the stock of every location): the till's
+	 * cart lines and the Articles card show a Stock button (GET /location-stock/{itemId}); false elsewhere, and a missing
+	 * field (an older backend) reads as false: no button.
+	 */
+	private boolean locationStockEnabled;
 }

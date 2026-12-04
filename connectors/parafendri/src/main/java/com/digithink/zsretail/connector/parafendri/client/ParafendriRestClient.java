@@ -46,6 +46,7 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrderRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriShipAndInvoiceRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockLevelRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockPointRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriTransferOrderLineRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriTransferOrderRow;
@@ -627,6 +628,28 @@ public class ParafendriRestClient {
 	/** Every customer of the company (when number cannot be filtered), next links followed. */
 	public List<ParafendriCustomerRow> readCustomers() {
 		return readAll(CUSTOMERS, URI.create(customersAddress()), CUSTOMER_ROWS);
+	}
+
+	// ─── 3.6.0, stock in all locations ───────
+
+	/** 3.6.0: one item's stock in every location of the company, under companies(company-id). GET only. */
+	static final String STOCK_LEVELS = "stockLevels";
+	private static final ParameterizedTypeReference<ParafendriCollection<ParafendriStockLevelRow>> STOCK_LEVEL_ROWS =
+			new ParameterizedTypeReference<ParafendriCollection<ParafendriStockLevelRow>>() {
+			};
+
+	/** 3.6.0: companies(company-id)/stockLevels?$filter=itemNo eq 'X' (a quote doubled). No $select. */
+	public URI stockLevelsUri(String itemNo) {
+		return UriComponentsBuilder.fromHttpUrl(properties.companyAddress() + STOCK_LEVELS)
+				.queryParam("$filter", "itemNo eq '" + quoted(itemNo) + "'").build().encode().toUri();
+	}
+
+	/**
+	 * 3.6.0: the rows of one item number, one per location, GET stockLevels?$filter=itemNo eq 'X', next links followed
+	 * (with the short timeouts inside ErpQuickCalls.run).
+	 */
+	public List<ParafendriStockLevelRow> readStockLevels(String itemNo) {
+		return readAll(STOCK_LEVELS, stockLevelsUri(itemNo), STOCK_LEVEL_ROWS);
 	}
 
 	/** Step 4: item numbers per GET of their barcodes (a short address). */

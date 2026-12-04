@@ -19,5 +19,7 @@ public enum ErpSyncOperation {
 	/** 3.6.0 (Réception transfert): the store's transfers in transit read from the ERP (the list, or one with its lines). */
 	READ_TRANSFERS,
 	/** 3.6.0 (Réception transfert): a transfer received in the ERP (its lines' quantities to receive set, then the receipt). */
-	RECEIVE_TRANSFER
+	RECEIVE_TRANSFER,
+	/** 3.6.0 (stock in all locations): one item's stock in every location read live; logged on a failure only. */
+	READ_LOCATION_STOCK
 }

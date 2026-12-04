@@ -63,6 +63,9 @@ public class InstallationSummary {
 		if (NodeOwnership.isTransferReceptionSet(env)) {
 			line.add("transfer reception on"); // 3.6.0: off says nothing
 		}
+		if (NodeOwnership.isLocationStockSet(env)) {
+			line.add("stock by location on"); // 3.6.0: off says nothing
+		}
 		if (NodeOwnership.isEventLogSet(env)) {
 			line.add("event log on"); // 3.4.0: off says nothing
 		}

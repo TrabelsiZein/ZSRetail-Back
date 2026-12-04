@@ -91,7 +91,7 @@ class ReferenceConfigFilesTest {
 		}
 		String storeModule = "a store module: true on a head office stops the startup";
 		for (String key : Arrays.asList("rfid.enabled", "warranty.enabled", "storeorders.enabled", "eventlog.enabled",
-				"pos.customer-selection.enabled", "transferreception.enabled")) {
+				"pos.customer-selection.enabled", "transferreception.enabled", "locationstock.enabled")) {
 			NOT_FOR_HEAD_OFFICE.put(key, storeModule);
 		}
 		String tables = "table service at the till: a head office never sells";

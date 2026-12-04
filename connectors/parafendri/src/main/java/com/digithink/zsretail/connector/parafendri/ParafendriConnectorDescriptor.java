@@ -14,7 +14,8 @@ import com.digithink.zsretail.erp.api.ErpConnectorDescriptor;
  * office catalogue: HEAD_OFFICE_STOCK_POINTS, the catalogue engine on a head office whose catalogue comes from the ERP
  * (its points de stock the points de vente); the first connector on stores and a head office: the engine's beans are
  * also gated by that installation, so a store keeps its job IMPORT_CATALOGUE. 3.6.0: TRANSFER_RECEPTION, the
- * transfers shipped to a store read, counted at the store and received (transferOrders, receiveTransfer).
+ * transfers shipped to a store read, counted at the store and received (transferOrders, receiveTransfer);
+ * LOCATION_STOCK, an item's stock in every location read live from the page stockLevels (locationstock.enabled).
  */
 public class ParafendriConnectorDescriptor implements ErpConnectorDescriptor {
 
@@ -29,7 +30,7 @@ public class ParafendriConnectorDescriptor implements ErpConnectorDescriptor {
 	@Override
 	public Set<ErpAbility> abilities() {
 		return EnumSet.of(ErpAbility.WHOLE_TICKET_EXPORT, ErpAbility.HEAD_OFFICE_STOCK_POINTS,
-				ErpAbility.TRANSFER_RECEPTION);
+				ErpAbility.TRANSFER_RECEPTION, ErpAbility.LOCATION_STOCK);
 	}
 
 	/** The startup summary: "BC" and the address of the Business Central instance. */

@@ -63,14 +63,15 @@ class AppConfigAPITest {
 	 * the Warranties page (warrantyEnabled), then the store orders switch (storeOrdersEnabled); then 3.4.0 the event log
 	 * (eventLogEnabled), and the codes its till may send (eventLogTillCodes); 3.5.0's renderer switch gone
 	 * at step 6 (the new printing is the only one); then 3.6.0 the conventions module (conventionEnabled) and ParaFendri's invoice now (erpInvoiceNow), the
-	 * till's "Clients" button (posCustomerSelectionEnabled) and "Réception transfert" (transferReceptionEnabled). */
+	 * till's "Clients" button (posCustomerSelectionEnabled), "Réception transfert" (transferReceptionEnabled) and the
+	 * stock by location (locationStockEnabled). */
 	private static final List<String> NEW_KEYS = Arrays.asList("nodeType", "ownership", "salesUpstreams",
 			"headOfficeLinked", "catalogueFromHeadOffice", "supplyFromHeadOffice", "headOfficeStock", "supplySource",
 			"allowDecimalQuantity", "taxStampActive", "posAmountsThreeDecimals", "rfidEnabled", "cashierClosingTicket",
 			"navItems", "itemCategories", "itemSections", "tillActions", "storeOrdersPost", "posCatalogueVisible",
 			"headOfficeStockPoints", "communication", "warrantyEnabled", "storeOrdersEnabled", "eventLogEnabled",
 			"eventLogTillCodes", "conventionEnabled", "erpInvoiceNow", "posCustomerSelectionEnabled",
-			"transferReceptionEnabled");
+			"transferReceptionEnabled", "locationStockEnabled");
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -565,6 +566,27 @@ class AppConfigAPITest {
 				"blank");
 		assertFalse(config(new MockEnvironment().withProperty(key, "false"), false, true).isTransferReceptionEnabled());
 		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("transferReceptionEnabled").toString());
+	}
+
+	@Test
+	@DisplayName("3.6.0: locationStockEnabled false without the line, blank or false, with or without an ERP and on a"
+			+ " head office; true refused here (no connector in core reads it; true with parafendri: network-tests,"
+			+ " LocationStockKeyTest)")
+	void locationStockEnabled() throws Exception {
+		String key = "locationstock.enabled";
+		assertFalse(standalone().isLocationStockEnabled(), "no line");
+		assertFalse(dynamics().isLocationStockEnabled(), "no line, an ERP");
+		assertFalse(headOffice().isLocationStockEnabled(), "a head office");
+		assertFalse(config(new MockEnvironment().withProperty(key, " "), false, true).isLocationStockEnabled(), "blank");
+		assertFalse(config(new MockEnvironment().withProperty(key, "false"), false, true).isLocationStockEnabled());
+		for (String value : Arrays.asList("true", "yes")) {
+			Exception refused = org.junit.jupiter.api.Assertions.assertThrows(Exception.class,
+					() -> config(new MockEnvironment().withProperty(key, value), false, true));
+			Throwable cause = refused.getCause() == null ? refused : refused.getCause();
+			assertTrue(cause instanceof IllegalStateException && cause.getMessage().contains(key), value + ": "
+					+ cause);
+		}
+		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("locationStockEnabled").toString());
 	}
 
 	private static void inject(Object target, Class<?> declaringClass, String fieldName, Object value) throws Exception {

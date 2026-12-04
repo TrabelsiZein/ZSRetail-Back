@@ -88,6 +88,11 @@ import com.digithink.zsretail.erp.api.ErpAbility;
  * but a store whose supply is the ERP's with a connector that receives transfers (ErpAbility.TRANSFER_RECEPTION)
  * ({@link #isTransferReceptionSet}).
  * <p>
+ * Stock in all locations (3.6.0): {@code locationstock.enabled}, an item's stock in every location of the ERP read live
+ * (the till and the Articles page), as storeorders.enabled: true or false (false when absent or blank); any other value
+ * stops the startup, and true anywhere but a store whose connector reads it (ErpAbility.LOCATION_STOCK)
+ * ({@link #isLocationStockSet}).
+ * <p>
  * Communication (3.3.0, step 1): {@code communication.enabled}, true or false; absent or blank is false (the module does
  * nothing, as 3.2.0); any other value is one WARN and the module off since step 8e ({@link #isCommunicationSet}). A store
  * and a head office alike.
@@ -157,6 +162,12 @@ public final class NodeOwnership {
 	 * receives transfers (ErpAbility.TRANSFER_RECEPTION). docs/modules/transfer-reception.md.
 	 */
 	public static final String TRANSFER_RECEPTION_KEY = "transferreception.enabled";
+	/**
+	 * 3.6.0: a store that shows an item's stock in every location of the ERP, read live (true), or not (false, the
+	 * default, stated in the store type file). True only on a store whose connector reads it (ErpAbility.LOCATION_STOCK).
+	 * docs/modules/location-stock.md.
+	 */
+	public static final String LOCATION_STOCK_KEY = "locationstock.enabled";
 	/** 3.3.0: the communication module is on (true) or off (false, absent or blank: the default). */
 	public static final String COMMUNICATION_KEY = "communication.enabled";
 	/** 3.6.0: the conventions module is on (true) or off (false, absent or blank: the default). */
@@ -444,8 +455,33 @@ public final class NodeOwnership {
 	}
 
 	/**
+	 * 3.6.0, stock in all locations: true on a store with locationstock.enabled=true, an item's stock in every location
+	 * of the ERP is read live (GET /location-stock/{itemId}). Throws like the startup on a value other than true or false;
+	 * on true on a head office; on true with no connector, or a connector that does not read it
+	 * (ErpAbility.LOCATION_STOCK). Not called by {@link #resolve}: ApplicationModeService checks it at the start.
+	 */
+	public static boolean isLocationStockSet(PropertyResolver env) {
+		if (!moduleSwitch(env, LOCATION_STOCK_KEY,
+				"true (an item's stock in every location of the ERP) or false (no stock by location)")) {
+			return false;
+		}
+		if (nodeTypeOf(env) == NodeType.HEAD_OFFICE) {
+			throw new IllegalStateException("Invalid value '" + env.getProperty(LOCATION_STOCK_KEY) + "' for property "
+					+ LOCATION_STOCK_KEY + ": a head office has no till (the stock by location is a store's). Remove the"
+					+ " line.");
+		}
+		if (!ErpAbilities.has(env, ErpAbility.LOCATION_STOCK)) {
+			throw new IllegalStateException("Invalid combination: " + LOCATION_STOCK_KEY + "=true without a connector"
+					+ " that reads the stock of every location: "
+					+ ErpConnectorEnvironmentPostProcessor.howToChoose(ErpAbilities.connectorsWith(ErpAbility.LOCATION_STOCK))
+					+ ". Choose it, or remove the line or set false.");
+		}
+		return true;
+	}
+
+	/**
 	 * 3.5.0: a store module switch (rfid.enabled, warranty.enabled, eventlog.enabled, storeorders.enabled; 3.6.0
-	 * pos.customer-selection.enabled, transferreception.enabled), trimmed and
+	 * pos.customer-selection.enabled, transferreception.enabled, locationstock.enabled), trimmed and
 	 * case-insensitive:
 	 * absent or blank (the line with nothing after the =) false; true; false. Any other value throws
 	 * {@link IllegalStateException} naming the key and the two meanings (the startup stops).
