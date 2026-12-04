@@ -217,6 +217,10 @@ public class AccessEvents {
 				return "Fermer la session avec écart";
 			case CASH_MOVEMENT:
 				return "Mouvement de caisse";
+			case REMOVE_LINE:
+				return "Supprimer une ligne";
+			case EMPTY_CART:
+				return "Vider le panier";
 			default:
 				return action.name();
 		}

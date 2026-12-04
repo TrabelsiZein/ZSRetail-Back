@@ -140,6 +140,7 @@ class ZZDataInitializerRolesTest {
 		expected.add(CASHIER_INTERFACE);
 		expected.addAll(TILL_RIGHTS);
 		expected.add(CASH_MOVEMENT); // 3.2.0, POS machines step 5
+		expected.addAll(CART_RIGHTS); // 3.6.0: removing a cart line, emptying the cart
 		expected.addAll(POS_MACHINES); // 3.2.0: the POS machines page, every store
 		expected.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		expected.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
@@ -308,6 +309,36 @@ class ZZDataInitializerRolesTest {
 		assertFalse(headOffice.get("ADMIN").getPermissions().contains(CASH_MOVEMENT), "head office");
 	}
 
+	/** 3.6.0 (ZEN): removing a cart line, emptying the cart. */
+	private static final Set<String> CART_RIGHTS = new HashSet<>(
+			java.util.Arrays.asList("till:remove-line", "till:empty-cart"));
+
+	@Test
+	@DisplayName("3.6.0: till:remove-line and till:empty-cart on every role of a new store, the cashier's too; ADMIN of a"
+			+ " store of before gets them at the start, the other roles of before do not (the script gives them); never"
+			+ " on a head office")
+	void cartRights() throws Exception {
+		assertEquals(CART_RIGHTS, staticSet("CART_PERMISSIONS"), "the keys of BadgePermission.CART");
+		assertTrue(Collections.disjoint(CART_RIGHTS, TILL_RIGHTS), "not among the five of step C (no migration)");
+		for (boolean[] flags : STORE_PROFILES) {
+			Map<String, AppRole> roles = seedRoles(new MockEnvironment(), flags[0], Collections.emptyMap());
+			for (String name : new String[] { "ADMIN", "RESPONSIBLE", "POS_USER" }) {
+				assertTrue(roles.get(name).getPermissions().containsAll(CART_RIGHTS), name);
+			}
+		}
+		Map<String, AppRole> before = existingRoles("read:home");
+		seedRoles(new MockEnvironment(), false, before, new ArrayList<>());
+		assertTrue(before.get("ADMIN").getPermissions().containsAll(CART_RIGHTS), "ADMIN of before, at the start");
+		for (String name : new String[] { "RESPONSIBLE", "POS_USER" }) {
+			assertTrue(Collections.disjoint(CART_RIGHTS, before.get(name).getPermissions()),
+					name + " of before: only db/3.6.0/till-line-rights.sql gives them");
+		}
+		Map<String, AppRole> headOffice = seedRoles(headOffice(), true, Collections.emptyMap());
+		assertTrue(Collections.disjoint(CART_RIGHTS, headOffice.get("ADMIN").getPermissions()), "head office");
+		assertTrue(Collections.disjoint(CART_RIGHTS, staticSet("ADMIN_PERMISSIONS")));
+		assertTrue(Collections.disjoint(CART_RIGHTS, staticSet("HEAD_OFFICE_ADMIN_PERMISSIONS")));
+	}
+
 	@Test
 	@DisplayName("Store linked to a head office (headoffice.url): ADMIN gets today's permissions plus read:admin-holink-status; other roles as today")
 	void linkedStoreAdminGetsHeadOfficeLink() throws Exception {
@@ -402,6 +433,7 @@ class ZZDataInitializerRolesTest {
 		before.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		before.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		before.add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		before.addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		assertEquals(before, store.get("ADMIN").getPermissions());
 
 		// A head office of before (as Happyness): read:admin-headoffice-license with the other missing head office pages
@@ -584,6 +616,7 @@ class ZZDataInitializerRolesTest {
 		rfidStore.get("ADMIN").getPermissions().addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		rfidStore.get("ADMIN").getPermissions().addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		rfidStore.get("ADMIN").getPermissions().add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		rfidStore.get("ADMIN").getPermissions().addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		List<String> saves = new ArrayList<>();
 		seedRoles(new MockEnvironment().withProperty("rfid.enabled", "true"), false, rfidStore, saves);
 		assertTrue(saves.isEmpty(), "saved: " + saves);
@@ -662,6 +695,7 @@ class ZZDataInitializerRolesTest {
 		expected.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		expected.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		expected.add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		expected.addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		expected.addAll(RFID);
 		assertEquals(expected, existing.get("ADMIN").getPermissions());
 		List<String> nextStart = new ArrayList<>();
@@ -676,6 +710,7 @@ class ZZDataInitializerRolesTest {
 		offStore.get("ADMIN").getPermissions().addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		offStore.get("ADMIN").getPermissions().addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		offStore.get("ADMIN").getPermissions().add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		offStore.get("ADMIN").getPermissions().addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		List<String> offSaves = new ArrayList<>();
 		seedRoles(new MockEnvironment(), false, offStore, offSaves);
 		assertTrue(offSaves.isEmpty(), "RFID off, saved: " + offSaves);
@@ -709,6 +744,7 @@ class ZZDataInitializerRolesTest {
 				expected.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 				expected.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 				expected.add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+				expected.addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 				if (flags[0]) {
 					expected.addAll(INVENTORY);
 					expected.addAll(COST);
@@ -762,6 +798,7 @@ class ZZDataInitializerRolesTest {
 		toppedUp.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		toppedUp.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		toppedUp.add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		toppedUp.addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		toppedUp.addAll(INVENTORY);
 		toppedUp.addAll(COST);
 		toppedUp.addAll(STORE_ORDERS);

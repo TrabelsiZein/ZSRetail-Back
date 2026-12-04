@@ -65,6 +65,11 @@ bons d'achat are a separate topic, not part of this module.
   their first conversion. Without it nothing is refused wrongly (the server reads the member's `REDEEMED` rows), but the
   pages show those members as never converted. In a network run it on the head office too: a member who converted
   before 3.6.0 at another store gets the date at a store with the member's next copy or its next selection at the till.
+- **Till rights "Supprimer une ligne" and "Vider le panier": run `db/3.6.0/till-line-rights.sql` on every store**
+  (`sqlcmd ... -f 65001`; on a head office it changes nothing), once, at the upgrade, before or after the WAR's first
+  start. It gives both rights to every role, so nobody is asked a badge for them. Without it only ADMIN holds them
+  (given at each start): every other user is asked an administrator's badge to remove a line or empty the cart. Run
+  again later, it gives the rights back to a role the store restricted since.
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):
@@ -495,6 +500,14 @@ bons d'achat are a separate topic, not part of this module.
   the head office sets the date from the stores' `REDEEMED` movements and copies it down with the member (the store
   keeps the earliest of the two); the programme's value is copied down too. Rules A, B and C come in later steps.
 
+- Two till rights (ZEN, `docs/modules/badge-permissions.md`, "Removing a line, emptying the cart"): `REMOVE_LINE`
+  (`till:remove-line`, "Supprimer une ligne") and `EMPTY_CART` (`till:empty-cart`, "Vider le panier") join
+  `BadgePermission` and `GET /config` `tillActions` (eight actions). Not checked on a request (the cart is the
+  browser's): as the customer list, the pass on the role's right is `POST /badge/pass` (403 `TILL_RIGHT_REQUIRED` when
+  the role lost it), a badge's is its scan; `TILL_RIGHT_USED` / `TILL_RIGHT_REFUSED` name them in French
+  (`AccessEvents.actionLabel`). Every role of a new store database holds both (`ZZDataInitializer.CART_PERMISSIONS`),
+  ADMIN of every store gets them at each start, a database of before from `db/3.6.0/till-line-rights.sql`.
+
 ### Enhancements
 - Réception transfert, "Reçu en partie": `GET /transfer-receptions/transfers` gives each transfer `validatedReceptions`,
   the number of its receptions validated at this store (a transfer BC still lists after a partial receipt). One query
@@ -598,6 +611,9 @@ bons d'achat are a separate topic, not part of this module.
 
 ### DB script
 - `db/3.6.0/update.sql`: the version check (3.5.0 / 3.6.0) and `APP_VERSION` 3.6.0.
+- Till rights: `db/3.6.0/till-line-rights.sql` (a store only, guarded by `ho_store` absent; APP_VERSION 3.5.0 or
+  3.6.0, not changed): `till:remove-line` and `till:empty-cart` inserted into `app_role_permission` for every role that
+  lacks them (`TillLineRightsScriptTest`). No other data changed. Not run on any database yet.
 - Réception transfert: `db/3.6.0/transfer-reception.sql` (a store only, guarded by `ho_store` absent; APP_VERSION
   3.5.0 or 3.6.0, not changed): the tables `transfer_reception` and `transfer_reception_line` in Hibernate's form
   (`TransferReceptionTableTest`), nvarchar text columns (`transfer_reception.last_error_code` among them),

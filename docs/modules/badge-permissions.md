@@ -4,10 +4,10 @@ The design of 3.1.0 (till authorisation, steps S to E). A till right belongs to 
 lends its owner's role rights at the till; the server checks the rights on the requests that do the actions, and logs
 every pass. The history of the steps is at the end.
 
-## The six actions
+## The eight actions
 
 Five since 3.1.0 (step C: `BadgePermission.STEP_C`), the sixth, `CASH_MOVEMENT`, since 3.2.0 (POS machines step 5:
-`cash-sessions.md`, "Cash movements").
+`cash-sessions.md`, "Cash movements"), `REMOVE_LINE` and `EMPTY_CART` since 3.6.0 (`BadgePermission.CART`, below).
 
 `BadgePermission` (core) is the one registry: the constant name is what the database stores and what the till sends,
 `key()` the role permission, `checkedOnRequest()` whether one request does the action (step D). `GET /config` serves
@@ -22,6 +22,39 @@ list of its own (labels: i18n `pos.badge.permissions.<code lower case>`).
 | `APPLY_TOTAL_DISCOUNT` | `till:apply-total-discount` | the total discount dialog (payment page) | the manual header discount of a sale or pending request |
 | `CLOSE_SESSION_WITH_DISCREPANCY` | `till:close-session-with-discrepancy` | closing a session whose counted cash differs from the expected cash | the close |
 | `CASH_MOVEMENT` (3.2.0) | `till:cash-movement` | the till's "Mouvement de caisse" (cash out of / into the drawer) | `POST /cash-movement` (`TillRightsGuard.checkCashMovement`: the role, else the grant; the movement keeps who authorised it) |
+| `REMOVE_LINE` (3.6.0) | `till:remove-line` | a cart line's bin; the minus button at a quantity of 1 or less (the line goes) | no |
+| `EMPTY_CART` (3.6.0) | `till:empty-cart` | "Vider le panier" (after its confirmation); a held ticket taken back while the cart has lines | no |
+
+### Removing a line, emptying the cart (3.6.0, ZEN)
+
+The cart is the browser's (Vuex): no request removes a line, so the two rights follow the customer list's pattern. A
+role holding the right passes, logged by `POST /badge/pass` (a ROLE row of `badge_scan_log` per line removed; 403
+`TILL_RIGHT_REQUIRED` when the role lost it since the login: the popup); otherwise the badge popup, its scan the pass
+(`TILL_RIGHT_USED` / `TILL_RIGHT_REFUSED` with the event log on). Refused or cancelled: nothing leaves the cart.
+`CART_LINE_DELETED` / `CART_CLEARED` are written only once the right passed.
+
+The ways a line leaves the till's cart (`ItemSelection.vue`), and what asks:
+
+| Way | Right |
+|---|---|
+| the bin of a line (any line: RFID and bulk lines too, which have no minus button) | `REMOVE_LINE` |
+| the minus button at a quantity of 1 or less (2.2.1: the line goes; above 1 it moves by 1, 1.5 to 0.5, nothing asked) | `REMOVE_LINE` |
+| "Vider le panier" (the cart header's bin, then its confirmation) | `EMPTY_CART`, after the confirmation |
+| "Tickets en attente" → "Continuer" while the cart has lines (the held ticket replaces the cart) | `EMPTY_CART`, the list staying open behind the popup; refused, the cart and the held ticket stay |
+| a quantity typed as 0 | none: refused as before (`parseQuantity`, the box back to the line's quantity), nothing leaves |
+| the sale validated, the ticket put on hold, the table's ticket saved, the logout | none: the system's (the logout is `CART_LEFT_AT_LOGOUT`) |
+| a page reload or the browser closed (the cart is in memory) | cannot be asked; `CART_LOST_ON_RELOAD` at the next opening |
+| a reprice (free pieces, promo code, customer, convention card), an RFID read, the payment page | none: they never remove a line (free pieces are inside their line; a read only adds) |
+
+No keyboard shortcut removes a line or empties the cart. Left out, and going around the rule: deleting a held ticket
+(its lines go with it; the ticket in the cart keeps its lines, only its pending number is dropped), and the table
+screens (opening a new table sets an empty cart, the split bill clears it; no customer uses tables).
+
+Every role of a new store database holds both (`ZZDataInitializer.CART_PERMISSIONS`, the cashier's too); ADMIN of every
+store gets them at each start (an administrator's badge opens them even where the script was not run; restricted on
+the Roles page, ADMIN gets them back at its next start); the roles of a database of before get them from
+`db/3.6.0/till-line-rights.sql` (every role lacking them; run again later, it gives them back to a role restricted
+since). A store restricts them on the Roles page ("Actions de caisse"). `TillRightsMigration` never gives them.
 
 ## The rights are the role's
 
@@ -35,7 +68,8 @@ list of its own (labels: i18n `pos.badge.permissions.<code lower case>`).
   `<key without "till:">`). A role edited takes effect at the user's next login; until then the server, which reads
   the role on each request, has the last word (a 403 asks for a badge).
 - A new store database gives the five rights to every role (ADMIN, RESPONSIBLE, POS_USER: `ZZDataInitializer`
-  `TILL_PERMISSIONS`); a store restricts them on the Roles page. A head office has none.
+  `TILL_PERMISSIONS`); a store restricts them on the Roles page. A head office has none. 3.6.0: the two cart rights
+  too (`CART_PERMISSIONS`; "Removing a line, emptying the cart" above).
 - 3.2.0, `till:cash-movement`: ADMIN and RESPONSIBLE of a new store database, never POS_USER (a cashier asks a badge);
   ADMIN of every store at each start (`CASH_MOVEMENT_PERMISSIONS`, `addMissingPermissions`); the roles ADMIN and
   RESPONSIBLE of a database of before from `db/3.2.0/update.sql` step 16. The migration of step C
@@ -160,7 +194,8 @@ Nothing changes for anyone on the day of the upgrade until an administrator edit
   role, grants per line and header, used, expired, other action, other session, unknown, a race, the discounts that
   need nothing, the pending credit, returns, the grant's issue and lifetime), `CashierSessionDiscrepancyRightTest`
   (the close), `BadgeServiceInactiveOwnerTest`, `UserRoleChangeRuleTest` (the administrator is the system role),
-  `ZZDataInitializerRolesTest` (the seed); helper `store.support.InMemoryTillRights` (the real guard over in-memory
+  `ZZDataInitializerRolesTest` (the seed; 3.6.0 `cartRights`), `TillLineRightsScriptTest` (the 3.6.0 script),
+  `AppConfigAPITest.tillActions` (the registry's order); helper `store.support.InMemoryTillRights` (the real guard over in-memory
   tables; `allowAll()` for the tests of something else).
 - Frontend: `tools/till-auth-check.mjs`.
 

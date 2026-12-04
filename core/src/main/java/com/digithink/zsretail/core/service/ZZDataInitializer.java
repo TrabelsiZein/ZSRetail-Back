@@ -215,6 +215,9 @@ public class ZZDataInitializer {
 			wanted.addAll(EVENT_LOG_ADMIN_PERMISSIONS); // 3.4.0, event log step 6: the Journal page
 			wanted.addAll(TICKET_TEMPLATE_ADMIN_PERMISSIONS); // 3.5.0, ticket templates step 2: "Modèles de tickets"
 			wanted.addAll(CASH_MOVEMENT_PERMISSIONS); // 3.2.0, POS machines step 5: the cash movements at the till
+			// 3.6.0: removing a cart line, emptying the cart (an administrator's badge opens them even where
+			// db/3.6.0/till-line-rights.sql was not run)
+			wanted.addAll(CART_PERMISSIONS);
 			// 3.1.1: the "Head office" pages (Jobs, Communications, Data exchanged) on a store linked after its database was
 			// created (its ADMIN role was made without them)
 			if (applicationModeService.isHeadOfficeLinked()) {
@@ -336,6 +339,7 @@ public class ZZDataInitializer {
 		permissions.add("read:cashier-interface");
 		permissions.addAll(TILL_PERMISSIONS); // step C: the five till rights, on every role of a new store
 		permissions.addAll(CASH_MOVEMENT_PERMISSIONS); // 3.2.0, POS machines step 5
+		permissions.addAll(CART_PERMISSIONS); // 3.6.0: removing a cart line, emptying the cart
 		permissions.addAll(POS_MACHINES_ADMIN_PERMISSIONS); // 3.2.0: the POS machines page, RFID or not
 		permissions.addAll(EVENT_LOG_ADMIN_PERMISSIONS); // 3.4.0, event log step 6: the Journal page
 		permissions.addAll(TICKET_TEMPLATE_ADMIN_PERMISSIONS); // 3.5.0, ticket templates step 2: "Modèles de tickets"
@@ -386,6 +390,14 @@ public class ZZDataInitializer {
 	 */
 	static final Set<String> CASH_MOVEMENT_PERMISSIONS = new HashSet<>(
 			Arrays.asList(BadgePermission.CASH_MOVEMENT.key()));
+
+	/**
+	 * 3.6.0 (ZEN): the two cart rights (till:remove-line, till:empty-cart), on every role of a new store database, the
+	 * cashier's included; ADMIN of every store at each start; the roles of a database of before from
+	 * db/3.6.0/till-line-rights.sql. The store restricts them on the Roles page. Never on a head office (no till).
+	 */
+	static final Set<String> CART_PERMISSIONS = BadgePermission.CART.stream().map(BadgePermission::key)
+			.collect(Collectors.toCollection(HashSet::new));
 
 	/**
 	 * Head office only: one permission per head office route, "read:" + the route's meta.resource in ZSRetail-Front
@@ -642,12 +654,14 @@ public class ZZDataInitializer {
 	static {
 		RESPONSIBLE_PERMISSIONS.addAll(TILL_PERMISSIONS); // step C: a role of a store only
 		RESPONSIBLE_PERMISSIONS.addAll(CASH_MOVEMENT_PERMISSIONS); // 3.2.0, POS machines step 5 (not the cashier's)
+		RESPONSIBLE_PERMISSIONS.addAll(CART_PERMISSIONS); // 3.6.0: removing a cart line, emptying the cart
 	}
 
 	private static final java.util.Set<String> POS_PERMISSIONS = new java.util.HashSet<>(
 			java.util.Arrays.asList("read:cashier-interface"));
 	static {
 		POS_PERMISSIONS.addAll(TILL_PERMISSIONS); // step C: the cashier's too; the store restricts them on the Roles page
+		POS_PERMISSIONS.addAll(CART_PERMISSIONS); // 3.6.0: the cashier's too, as the five
 	}
 
 	/**
