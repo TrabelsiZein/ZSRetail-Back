@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.convention.ConventionPaymentMethods;
 import com.digithink.zsretail.core.convention.enumeration.ConventionRecognition;
 import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.core.convention.model.ConventionCard;
@@ -56,6 +57,9 @@ public class ConventionEvents {
 		m.put("Montant max par mois", AdminEvents.money(c.getMaxAmountPerMonth()));
 		m.put("Préfixe des cartes", c.getCardPrefix());
 		m.put("Chiffres des cartes", c.getCardDigits() == null ? null : String.valueOf(c.getCardDigits()));
+		// 3.6.0 (ZEN): the accepted payment methods' codes; none (every method) is no value
+		List<String> methods = ConventionPaymentMethods.sorted(c.getAcceptedPaymentMethodCodes());
+		m.put("Modes de paiement acceptés", methods.isEmpty() ? null : String.join(", ", methods));
 		return m;
 	}
 

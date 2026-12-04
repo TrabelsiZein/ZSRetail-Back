@@ -114,6 +114,8 @@ class ConventionDownHandlerTest {
 		cards = repositories.getRepository(ConventionCardRepository.class);
 		recordRepository = repositories.getRepository(DownRecordRepository.class);
 		tx(() -> {
+			// 3.6.0 (ZEN): the accepted payment methods first (a bulk delete does not cascade to an element collection)
+			session.createNativeQuery("delete from convention_payment_method").executeUpdate();
 			for (String entity : new String[] { "DownRecord", "SalesHeader", "ConventionCard", "Convention" }) {
 				session.createQuery("delete from " + entity).executeUpdate();
 			}
@@ -158,6 +160,42 @@ class ConventionDownHandlerTest {
 		assertEquals(ConventionStatus.SUSPENDED, after.getStatus());
 		assertEquals(Integer.valueOf(3), after.getMaxUsesPerDay());
 		assertEquals(Long.valueOf(7), after.getLastCardSeq(), "the store's card counter never touched");
+	}
+
+	@Test
+	@DisplayName("3.6.0 (ZEN): the accepted payment methods come with the copy (a code unknown here kept), change, and empty again")
+	void acceptedPaymentMethods() {
+		DownApplyResult first = handler.apply(Collections.singletonList(convention("MIN", "Ministère")), none());
+		assertEquals(1, first.getApplied());
+		assertTrue(codesOf("MIN").isEmpty(), "a copy without the list (or of before): every method");
+
+		ObjectNode listed = convention("MIN", "Ministère");
+		listed.putArray("acceptedPaymentMethodCodes").add("TPE").add("CODE-INCONNU-ICI");
+		assertEquals(1, handler.apply(Collections.singletonList(listed), none()).getApplied());
+		assertEquals(Arrays.asList("CODE-INCONNU-ICI", "TPE"), codesOf("MIN"), "kept as received, the unknown code too");
+		Long minId = byCode("MIN").getId();
+		assertEquals(Arrays.asList("CODE-INCONNU-ICI", "TPE"),
+				tx(() -> conventions.findAcceptedPaymentMethodCodes(minId)).stream().sorted()
+						.collect(java.util.stream.Collectors.toList()), "the query the till and the sale read");
+
+		DownApplyResult again = handler.apply(Collections.singletonList(listed), none());
+		assertEquals(0, again.getApplied(), "the same copy again writes nothing");
+		assertEquals(1, again.getUnchanged());
+		assertEquals(Arrays.asList("CODE-INCONNU-ICI", "TPE"), codesOf("MIN"));
+
+		ObjectNode changed = convention("MIN", "Ministère");
+		changed.putArray("acceptedPaymentMethodCodes").add("ESP");
+		handler.apply(Collections.singletonList(changed), none());
+		assertEquals(Collections.singletonList("ESP"), codesOf("MIN"));
+
+		handler.apply(Collections.singletonList(convention("MIN", "Ministère")), none());
+		assertTrue(codesOf("MIN").isEmpty(), "emptied at the head office: every method again");
+	}
+
+	private List<String> codesOf(String code) {
+		// the codes are read eagerly with the convention (byCode's transaction)
+		return com.digithink.zsretail.core.convention.ConventionPaymentMethods
+				.sorted(byCode(code).getAcceptedPaymentMethodCodes());
 	}
 
 	@Test

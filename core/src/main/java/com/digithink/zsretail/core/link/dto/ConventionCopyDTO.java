@@ -1,7 +1,10 @@
 package com.digithink.zsretail.core.link.dto;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
+import com.digithink.zsretail.core.convention.ConventionPaymentMethods;
 import com.digithink.zsretail.core.convention.enumeration.ConventionRecognition;
 import com.digithink.zsretail.core.convention.enumeration.ConventionStatus;
 import com.digithink.zsretail.core.convention.model.Convention;
@@ -41,6 +44,11 @@ public class ConventionCopyDTO {
 	/** Null: the code is the prefix. Shown on the store's read-only page; a store never generates. */
 	private String cardPrefix;
 	private Integer cardDigits;
+	/**
+	 * 3.6.0 (ZEN): the accepted payment methods' codes, sorted (ConventionPaymentMethods); empty: every method. A copy of
+	 * before has none: empty, as the store reads it.
+	 */
+	private List<String> acceptedPaymentMethodCodes = new ArrayList<>();
 
 	/** The record code of a convention in the CONVENTIONS copies down. */
 	public static String recordCode(String code) {
@@ -61,6 +69,7 @@ public class ConventionCopyDTO {
 		copy.maxAmountPerMonth = convention.getMaxAmountPerMonth();
 		copy.cardPrefix = convention.getCardPrefix();
 		copy.cardDigits = convention.getCardDigits();
+		copy.acceptedPaymentMethodCodes = ConventionPaymentMethods.sorted(convention.getAcceptedPaymentMethodCodes());
 		return copy;
 	}
 }

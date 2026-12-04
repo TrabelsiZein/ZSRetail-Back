@@ -122,7 +122,8 @@ class ConventionTableTest {
 	@DisplayName("db/3.6.0/update.sql holds every statement Hibernate writes for the two tables (SQL Server), word for word")
 	void scriptIsHibernatesForm() throws Exception {
 		List<String> ddl = hibernateDdl();
-		assertEquals(6, ddl.size(), "two tables, two unique keys, the index and the foreign key: " + ddl);
+		// 3.6.0 (ZEN): and convention_payment_method (the accepted payment methods, an element collection) and its foreign key
+		assertEquals(8, ddl.size(), "three tables, two unique keys, the index and the two foreign keys: " + ddl);
 		String script = normalised(script());
 		for (String statement : ddl) {
 			assertTrue(script.contains(normalised(statement)), "not in db/3.6.0/update.sql: " + statement);
@@ -136,7 +137,10 @@ class ConventionTableTest {
 		assertFalse(ddl.matches("(?s).*\\b(code|name|organisation|status|recognition|card_prefix|origin|card_number"
 				+ "|holder_name|holder_phone|holder_employee_no) varchar.*"), ddl);
 		for (String name : new String[] { "uk_convention_code", "uk_convention_card_number", "fk_convention_card_convention",
-				"ix_convention_card_convention on convention_card (convention_id, status)" }) {
+				"ix_convention_card_convention on convention_card (convention_id, status)",
+				"create table convention_payment_method (convention_id bigint not null, payment_method_code nvarchar(255) not null,"
+						+ " primary key (convention_id, payment_method_code))",
+				"fk_convention_payment_method_convention foreign key (convention_id) references convention" }) {
 			assertTrue(ddl.contains(name), name);
 		}
 	}

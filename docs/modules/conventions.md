@@ -22,8 +22,8 @@ part B1 built, the store's back end ("The Relevé (step 5)" below).
 **In 3.6.0**: conventions with **cards** (made, imported, added by hand, blocked, exported for the printer), a
 promotion reserved to a convention (its benefit), the card at the till with the limits (per day, per month, amount per
 month), the returns giving a use back, the Relevé (store and head office, with its Excel file), the head office's
-overruns page (with its Excel file), the convention in the tickets histories and the return details, and a head office
-owning the conventions of the stores that take its promotions.
+overruns page (with its Excel file), the convention in the tickets histories and the return details, a head office
+owning the conventions of the stores that take its promotions, and the payment methods a convention accepts (ZEN).
 
 **Not in 3.6.0**:
 - **"Sans carte" (`NO_CARD`, part C7) is not built and is switched off.** The admin offers cards only, and the back
@@ -50,6 +50,7 @@ All the calls in one place:
 | `POST /conventions/{id}/cards/export {status, onlyNeverExported}` | write | B5 |
 | `GET /promotion/convention-choices?promotionId=`, `GET /promotion/paginated?convention=public\|reserved\|<id>` | the promotion API's | step 2, B1 / F1 |
 | `GET /conventions/{id}/statement?from=&to=&q=&page=&size=`, `GET /conventions/{id}/statement/tickets?card=&from=&to=` | read | step 5, B1 |
+| `GET /conventions/payment-method-choices` | read | accepted payment methods (ZEN) |
 
 Five beans, only with `convention.enabled=true`: `ConventionAPI`, `ConventionService`, `ConventionCards`,
 `ConventionCardImport`, `ConventionEvents` (`ConventionCardExcel` reads and writes the files: no bean).
@@ -101,9 +102,10 @@ the rules and the events). Every change goes through `core.convention.service.Co
 | `PUT /conventions/{id}` | `write:admin-conventions` | the whole form (an empty limit is no limit); the convention |
 | `PUT /conventions/{id}/status` `{status: SUSPENDED\|ACTIVE}` | `write:admin-conventions` | the convention; the same status again changes nothing |
 | `DELETE /conventions/{id}` | `write:admin-conventions` | `{id, code}`; only without a card |
+| `GET /conventions/payment-method-choices` | `read:admin-conventions` | `[{code, name, source}]`: the accepted payment methods' choices ("Accepted payment methods", below) |
 
 - The form: `code`, `name`, `organisation`, `startDate`, `endDate` (`yyyy-MM-dd`), `recognition`, `maxUsesPerDay`,
-  `maxUsesPerMonth`, `maxAmountPerMonth`, `cardPrefix`, `cardDigits`. Anything else (`status`, `origin`,
+  `maxUsesPerMonth`, `maxAmountPerMonth`, `cardPrefix`, `cardDigits`, `acceptedPaymentMethodCodes` (3.6.0, ZEN: below). Anything else (`status`, `origin`,
   `lastCardSeq`...) is ignored: the status has its own call, the origin and the counter are never read from a request.
 - `state` filters on the state of today (Zein, 2026-11-28: the front's radio filter): ACTIVE = in force today (the
   status ACTIVE and today within the dates), SUSPENDED, EXPIRED, UPCOMING, or all (empty, `all`); the same rule as
@@ -511,6 +513,7 @@ paid or saved again sends it again (it is stored on the held ticket for the till
 | The card is blocked | `CONVENTION_SALE_CARD_BLOCKED` (`cardNumber`, `conventionCode`) |
 | The card's convention is suspended, not started or ended at the save (a ticket held while in force, paid after: the cashier prices it again) | `CONVENTION_SALE_NOT_IN_FORCE` (`cardNumber`, `conventionCode`, `state` SUSPENDED / UPCOMING / EXPIRED, `startDate` or `endDate`) |
 | A reserved promotion of another convention than the card's (also two conventions on one ticket) | `CONVENTION_SALE_WRONG_CONVENTION` (`conventionCode`, `cardConventionCode`) |
+| A payment line's method not in the card's convention's accepted list (ZEN, "Accepted payment methods"; 409, `ConventionPaymentMethodCheck`) | `CONVENTION_SALE_PAYMENT_METHOD` (`conventionCode`, `conventionName`, `paymentMethodCode`, `paymentMethodName`) |
 
 - A card on the ticket must be valid even when nothing on it is reserved (the cashier removes it otherwise).
 - The card is read by `ConventionResolver.lookupCard` (trimmed, upper-cased), the price calls' own reading: they never
@@ -2082,8 +2085,93 @@ filter is by code:
   `admin.returnsManagement.modal.convention`, in fr / en / ar.
 - The filter is on the tickets only: the returns' pages have none (a return's convention is its ticket's).
 
+## Accepted payment methods (ZEN, 3.6.0)
+
+A convention may list the payment methods its tickets are paid with ("Modes de paiement acceptés"). Empty, the default
+and every convention of before: every method, as before. Filled: every payment line of a ticket carrying a card of that
+convention must be a listed method, a mixed payment included. A ticket without a card is never touched.
+
+**Stored by code, not id** (the copies down carry no store id): the child table `convention_payment_method`
+(`convention_id`, `payment_method_code` nvarchar(255), primary key on both, foreign key to `convention`), in
+`db/3.6.0/update.sql` in Hibernate's exact form (`ConventionTableTest`), on a store and a head office. The entity's
+`Convention.acceptedPaymentMethodCodes`, an `@ElementCollection` read eagerly (`@BatchSize(100)`: the store's copy
+down compares a convention outside a transaction). `core.convention.ConventionPaymentMethods` holds the rules:
+- codes compared **trimmed and case ignored** (`ESP` = ` esp `); the list deduplicated the same way, the first spelling
+  kept, sorted;
+- `accepts(list, code)`: true when the list is empty, else the code is in it.
+
+**The form and the API** (`ConventionAPI`, `ConventionService`):
+- `acceptedPaymentMethodCodes` (a list of codes) joins the form of `POST` / `PUT /conventions/{id}` and the row. Missing
+  or empty: every method. A code over 255 characters: `CONVENTION_TOO_LONG` (`field` `acceptedPaymentMethodCodes`,
+  `max` 255). The same list in another order or another case changes nothing (no event, `updated_by` kept); a change
+  is in `CONVENTION_UPDATED`'s description ("Modes de paiement acceptés": the codes, comma-separated).
+- `GET /conventions/payment-method-choices` (`read:admin-conventions`): `[{code, name, source}]`, for the form's
+  checkboxes. First the installation's own active `payment_method` rows by display order then name (`METHOD`). At a
+  head office, then the codes found in the stores' tickets that no own row has (`STORES`, the latest name seen;
+  `HoConventionPaymentMethodSource`): a walk of the distinct codes of `ho_ticket_payment`, one seek each on the new
+  index `ix_ho_ticket_payment_method` (`payment_method_code`), at most 500, never a GROUP BY over the payments (3.4M
+  rows at ZEN). The parameter is cast to `varchar(255)`, the column's type, so the index is sought, not scanned. The
+  index: in the 3.6.0 script (guarded by its table, its column and its name) and in `HoTicketPayment`'s `@Index`.
+- **A typed code** (head office only, Zein's decision: a new customer has no ticket yet): the form adds any code typed
+  as it is, with the hint that it must match the method's code in the stores exactly.
+- At a store that takes its conventions from the head office the form is read-only (as every field: 409
+  `CONVENTION_OWNED_BY_HEAD_OFFICE`).
+
+**The copy down** (D1 / D2): `ConventionCopyDTO.acceptedPaymentMethodCodes` (sorted). The store keeps the list as
+received (normalised before its "changed?" comparison, so the same list again writes nothing). A code the store does
+not know stays in the list: its form shows it "code inconnu ici", and the restriction still applies (that code's
+payments cannot exist there, so the other listed methods only).
+
+**The sale's save** (`store.service.ConventionPaymentMethodCheck`, called by `SalesHeaderService` right after
+`ConventionSaleCheck`, before anything is written): `POST /sales-header/process-sale`, the held ticket paid
+(`/complete-pending/{id}`) and the split payment of a held table ticket (`/split-and-pay/{id}`: each part's payments,
+against the part's convention). The held saves (`/save-pending`, `/update-pending/{id}`) carry no payment and are not
+judged. **Not judged either, an open point**: the admin's correction of a saved ticket's method
+(`POST /sales-header/{id}/change-payment-method`, behind `ENABLE_PAYMENT_METHOD_CHANGE`, off by default). With a card whose convention lists methods,
+each payment line's method is read; the first one not listed refuses the whole ticket:
+
+| Status | Code | Params |
+|---|---|---|
+| 409 | `CONVENTION_SALE_PAYMENT_METHOD` | `conventionCode`, `conventionName`, `paymentMethodCode`, `paymentMethodName` |
+
+- No card, or the module off (`ConventionSaleCheck`'s none): no query. An empty list: one query (the codes, on their
+  primary key), nothing else.
+- **Loyalty points are always accepted** (Zein's decision A, 2026-12-04): points are no payment line, the list never
+  restricts them, whatever it holds.
+- Returns, limits, the Relevé and loyalty are unchanged; no new event (the refused sale is the refusals' of before).
+- **A renamed code**: the list holds codes. A store admin who changes a payment method's code (`ESP` to `CASH`) leaves
+  every convention listing the old code refusing that method until the convention's list is corrected (at the head
+  office for its conventions). Choose the codes once; the head office's form shows the stores' codes it has seen.
+
+**The till** (`Payment.vue`, `src/libs/convention-card.js`): the till card's answer (`GET /conventions/till-card`, C1)
+gains `acceptedPaymentMethodCodes` (sorted; empty: every method), kept on the card (`cardOf`).
+`paymentMethodAccepted(card, method)` (trimmed, case ignored, as the server) drives the methods list:
+- a method not accepted stays shown, greyed (`payment-class-item--refused`), and a tap shows "Ce mode de paiement n'est
+  pas accepté pour la convention {name}." (`pos.convention.paymentMethodRefused`) and adds no line;
+- the automatic cash line (the payment screen's opening line, the keypad's amount without a method chosen) is skipped
+  when cash is not accepted: the cashier chooses the method;
+- the card is only set on the items screen and the payment lines are the payment screen's own, so a card set after a
+  payment line is not a case on screen (the save would refuse it anyway);
+- a card removed before the payment: no card, no restriction.
+- The save's refusal shows `serverErrors.CONVENTION_SALE_PAYMENT_METHOD` (fr / en / ar), the split payment's window
+  too (its `errorText`), with nothing else built there.
+
+**The admin form** (`ConventionInfoTab.vue`, `src/libs/convention-form.js`): the "Modes de paiement acceptés" section,
+a checkbox per choice (the methods, then the stores' codes at a head office, then the list's codes found in no choice:
+"code saisi" at the head office, "code inconnu ici" at a store), "Tous les modes de paiement" when none is ticked, and
+at the head office an input to add a typed code (at most 255). Labels `admin.conventions.form.paymentMethods.*`,
+`admin.conventions.form.sections.paymentMethods`, `admin.conventions.form.fields.acceptedPaymentMethodCodes`, in fr / en
+/ ar; the pure rules checked by `tools/conventions-check.mjs`.
+
 ## Tests
 
+- Accepted payment methods (ZEN): `ConventionPaymentMethodsTest` (core: the rule, the list normalised, created,
+  changed, the same list again writes nothing, too long, the copy, the event's description, the choices' order);
+  `ConventionTableTest` (the child table and its foreign key, word for word the script's); `HoHistoryIndexesTest`
+  (`ix_ho_ticket_payment_method`); `ConventionDownHandlerTest.acceptedPaymentMethods` (store: received, an unknown code
+  kept, the same copy again writes nothing, changed, emptied); `ConventionPaymentMethodSaleTest` (store, the sale's save:
+  no convention (no query), empty list, accepted (case ignored), refused (the params, nothing written), mixed payment,
+  the module off, the held ticket paid, the split payment). Front: `tools/conventions-check.mjs`.
 - Step 5, B5 and the `NO_CARD` switch-off: `ConsolidatedSalesServiceTest` (head office: `ticketsOfOneConvention`, the
   code passed to `searchByConvention` and no other query; `conventionOnTheDetails`, the ticket and the return, a
   store's own code without a name, nothing with the module off; `conventionOptions`); `TicketConventionTest` (store:

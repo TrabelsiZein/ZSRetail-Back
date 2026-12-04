@@ -3,7 +3,14 @@ package com.digithink.zsretail.core.convention.controller;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import javax.servlet.http.HttpServletResponse;
@@ -28,6 +35,7 @@ import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.ConventionNumbers;
+import com.digithink.zsretail.core.convention.ConventionPaymentMethods;
 import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.core.convention.model.ConventionCard;
 import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
@@ -42,6 +50,9 @@ import com.digithink.zsretail.core.convention.service.ConventionCards;
 import com.digithink.zsretail.core.convention.service.ConventionCards.CardForm;
 import com.digithink.zsretail.core.convention.service.ConventionService;
 import com.digithink.zsretail.core.convention.service.ConventionService.Form;
+import com.digithink.zsretail.core.convention.service.ConventionPaymentMethodSource;
+import com.digithink.zsretail.core.model.PaymentMethod;
+import com.digithink.zsretail.core.repository.PaymentMethodRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.utils.ExportLabels;
 import com.digithink.zsretail.core.utils.ExportLabels.Lang;
@@ -111,6 +122,14 @@ public class ConventionAPI {
 	@Autowired
 	private ConventionCardRepository cardRepository;
 
+	/** 3.6.0 (ZEN): the installation's payment methods, the accepted methods' choices (absent in a context without them). */
+	@Autowired(required = false)
+	private PaymentMethodRepository paymentMethodRepository;
+
+	/** 3.6.0 (ZEN): at a head office, the codes of the stores' ticket copies (none at a store). */
+	@Autowired(required = false)
+	private ConventionPaymentMethodSource storesPaymentMethods;
+
 	public static final String STATEMENT_UNAVAILABLE = "CONVENTION_STATEMENT_UNAVAILABLE";
 	public static final String STATEMENT_CARD_REQUIRED = "CONVENTION_STATEMENT_CARD_REQUIRED";
 
@@ -151,6 +170,56 @@ public class ConventionAPI {
 	@DeleteMapping("/{id}")
 	public ResponseEntity<?> delete(@PathVariable long id) {
 		return answer(WRITE, () -> service.delete(id));
+	}
+
+	// ─── The accepted payment methods' choices (3.6.0, ZEN) ──────────
+
+	/**
+	 * The convention form's payment methods (read right): [{code, name, source}], the installation's active methods first
+	 * (source METHOD, in the till's order), then, at a head office, the codes of the stores' ticket copies it does not
+	 * have as a row (source STORES, their latest name, by code). A code saved on a convention and in neither list is not
+	 * here: the form shows it as typed.
+	 */
+	@GetMapping("/payment-method-choices")
+	public ResponseEntity<?> paymentMethodChoices() {
+		return answer(READ, () -> paymentMethodChoices(
+				paymentMethodRepository == null ? Collections.<PaymentMethod>emptyList() : paymentMethodRepository.findAll(),
+				storesPaymentMethods == null ? Collections.emptyMap() : storesPaymentMethods.codesUsedInStores()));
+	}
+
+	public static List<Map<String, Object>> paymentMethodChoices(List<PaymentMethod> own, Map<String, String> fromStores) {
+		List<Map<String, Object>> choices = new ArrayList<>();
+		Set<String> seen = new HashSet<>();
+		List<PaymentMethod> active = new ArrayList<>();
+		for (PaymentMethod method : own) {
+			if (method != null && !Boolean.FALSE.equals(method.getActive()) && ConventionPaymentMethods.key(method.getCode()) != null) {
+				active.add(method);
+			}
+		}
+		active.sort(Comparator.comparing((PaymentMethod m) -> m.getDisplayOrder() == null ? 999 : m.getDisplayOrder())
+				.thenComparing(m -> m.getName() == null ? "" : m.getName(), String.CASE_INSENSITIVE_ORDER));
+		for (PaymentMethod method : active) {
+			if (seen.add(ConventionPaymentMethods.key(method.getCode()))) {
+				choices.add(choice(method.getCode().trim(), method.getName(), "METHOD"));
+			}
+		}
+		List<String> storeCodes = new ArrayList<>(fromStores.keySet());
+		storeCodes.sort(String.CASE_INSENSITIVE_ORDER);
+		for (String code : storeCodes) {
+			String key = ConventionPaymentMethods.key(code);
+			if (key != null && seen.add(key)) {
+				choices.add(choice(code.trim(), fromStores.get(code), "STORES"));
+			}
+		}
+		return choices;
+	}
+
+	private static Map<String, Object> choice(String code, String name, String source) {
+		Map<String, Object> m = new LinkedHashMap<>();
+		m.put("code", code);
+		m.put("name", name == null || name.trim().isEmpty() ? code : name.trim());
+		m.put("source", source);
+		return m;
 	}
 
 	// ─── The cards (part B4) ─────────────────────────────────────────

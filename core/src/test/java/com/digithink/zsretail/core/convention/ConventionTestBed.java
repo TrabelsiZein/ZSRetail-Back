@@ -96,6 +96,8 @@ public final class ConventionTestBed implements AutoCloseable {
 				() -> today);
 		if (clean) {
 			tx(() -> {
+				// 3.6.0 (ZEN): the accepted payment methods first (a bulk delete does not cascade to an element collection)
+				session.createNativeQuery("delete from convention_payment_method").executeUpdate();
 				for (String entity : new String[] { "ConventionCard", "Convention", "ItemBarcode", "Item",
 						"LoyaltyMember" }) {
 					session.createQuery("delete from " + entity).executeUpdate();

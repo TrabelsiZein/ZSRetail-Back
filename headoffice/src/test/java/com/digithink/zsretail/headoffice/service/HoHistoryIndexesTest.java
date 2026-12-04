@@ -9,7 +9,6 @@ import static org.mockito.Mockito.mock;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -131,7 +130,8 @@ class HoHistoryIndexesTest {
 		for (Index index : annotation.indexes()) {
 			found.add(index.name() + "(" + index.columnList() + ")");
 		}
-		assertEquals(Arrays.asList(name + "(" + column + ")"), found, entity.getSimpleName());
+		// 3.6.0 (ZEN): ho_ticket_payment also has ix_ho_ticket_payment_method (the accepted payment methods' choices)
+		assertTrue(found.contains(name + "(" + column + ")"), entity.getSimpleName() + ": " + found);
 		boolean inBean = false;
 		for (String[] statement : HoHistoryIndexes.STATEMENTS) {
 			inBean |= statement[0].equals(name) && statement[1].contains("CREATE INDEX " + name + " ON " + table

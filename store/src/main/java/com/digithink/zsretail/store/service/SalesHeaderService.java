@@ -126,6 +126,13 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	@Autowired(required = false)
 	private ConventionSaleCheck conventionSaleCheck;
 
+	/**
+	 * 3.6.0 (ZEN): the card's convention's accepted payment methods, at the completing saves (the sale, the held ticket
+	 * paid, the split payment), right after the convention check. Absent only in tests built by hand.
+	 */
+	@Autowired(required = false)
+	private ConventionPaymentMethodCheck conventionPaymentMethodCheck;
+
 	/** 3.6.0, S1: the ticket discount of a part of a table ticket paid apart (the marginal share). */
 	@Autowired(required = false)
 	private SplitTicketDiscount splitTicketDiscount;
@@ -276,6 +283,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		Customer tillCustomer = customerSelectionOff() ? tillCustomerWhenSelectionOff(request.getCustomerId(), null) : null;
 		tillRightsGuard.checkSale(request, currentUser, currentSession, null, "SALE " + salesNumber);
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
+		checkConventionPayments(convention, request.getPayments()); // 3.6.0 (ZEN): the convention's accepted methods
 		boolean limitAmountsSent = checkLimits(convention, request, null); // 3.6.0, limits L3: locked, counted again
 
 		// Create sales header
@@ -652,6 +660,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				? tillCustomerWhenSelectionOff(request.getCustomerId(), salesHeader.getCustomer()) : null;
 		tillRightsGuard.checkSale(request, currentUser, currentSession, salesHeader, "SALE " + salesHeader.getSalesNumber());
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
+		checkConventionPayments(convention, request.getPayments()); // 3.6.0 (ZEN): the convention's accepted methods
 		// 3.6.0, limits L3: the card locked and counted again, before anything is written (a later part of a split
 		// table is not a use)
 		boolean limitAmountsSent = checkLimits(convention, request, salesHeader);
@@ -871,6 +880,15 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// S1: and the ticket discount's promotion when it is reserved to a convention, as a sale's
 		ConventionSaleCheck.Result convention = conventionSaleCheck == null ? ConventionSaleCheck.Result.NONE
 				: conventionSaleCheck.checkSplit(original, selectedLines, share.any() ? share.conventionId : null);
+		if (conventionPaymentMethodCheck != null && request.getPayments() != null) { // 3.6.0 (ZEN): the accepted methods
+			List<Long> methodIds = new ArrayList<>();
+			for (SplitBillRequestDTO.PaymentDTO payment : request.getPayments()) {
+				if (payment != null) {
+					methodIds.add(payment.getPaymentMethodId());
+				}
+			}
+			conventionPaymentMethodCheck.check(convention.conventionId, methodIds);
+		}
 		checkSplitLimits(convention, original, selectedLines, share); // 3.6.0, limits L3: before anything is written
 
 		// 2. Resolve customer
@@ -2052,6 +2070,24 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	/** 3.6.0, B3: the convention rules of a request (ConventionSaleCheck); nothing without the bean. */
 	private ConventionSaleCheck.Result checkConvention(ProcessSaleRequestDTO request) {
 		return conventionSaleCheck == null ? ConventionSaleCheck.Result.NONE : conventionSaleCheck.check(request);
+	}
+
+	/**
+	 * 3.6.0 (ZEN): every payment line's method among the card's convention's accepted methods (ConventionPaymentMethodCheck;
+	 * no card, or an empty list: nothing judged). Refused before anything is written.
+	 */
+	private void checkConventionPayments(ConventionSaleCheck.Result convention,
+			List<ProcessSaleRequestDTO.PaymentDTO> payments) {
+		if (conventionPaymentMethodCheck == null || convention.conventionId == null || payments == null) {
+			return;
+		}
+		List<Long> methodIds = new ArrayList<>();
+		for (ProcessSaleRequestDTO.PaymentDTO payment : payments) {
+			if (payment != null) {
+				methodIds.add(payment.getPaymentMethodId());
+			}
+		}
+		conventionPaymentMethodCheck.check(convention.conventionId, methodIds);
 	}
 
 	/** 3.6.0, B3: the ticket's card and its convention (null without a card, and while the module is off). */

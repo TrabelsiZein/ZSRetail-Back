@@ -1,14 +1,22 @@
 package com.digithink.zsretail.core.convention.model;
 
 import java.time.LocalDate;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
+import javax.persistence.CollectionTable;
 import javax.persistence.Column;
+import javax.persistence.ElementCollection;
 import javax.persistence.Entity;
 import javax.persistence.EnumType;
 import javax.persistence.Enumerated;
+import javax.persistence.FetchType;
+import javax.persistence.ForeignKey;
+import javax.persistence.JoinColumn;
 import javax.persistence.Table;
 import javax.persistence.UniqueConstraint;
 
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Nationalized;
 
 import com.digithink.zsretail.core.convention.enumeration.ConventionRecognition;
@@ -16,11 +24,13 @@ import com.digithink.zsretail.core.convention.enumeration.ConventionState;
 import com.digithink.zsretail.core.convention.enumeration.ConventionStatus;
 import com.digithink.zsretail.core.model._BaseEntity;
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 /**
  * 3.6.0, conventions step 1 (docs/roadmap/conventions.md): an agreement with an organisation whose members get a
@@ -43,6 +53,8 @@ public class Convention extends _BaseEntity {
 	public static final int PREFIX_LENGTH = 30;
 	/** Decision 6: a generated number is the prefix, "-" and 5 digits. */
 	public static final int DEFAULT_CARD_DIGITS = 5;
+	/** 3.6.0, accepted payment methods: a payment method's code (payment_method.code holds 255). */
+	public static final int PAYMENT_METHOD_CODE_LENGTH = 255;
 
 	/** A-Z, 0-9 and "-" (checked by the service); fixed once created: the copies down go by code (step 6). */
 	@Nationalized
@@ -101,6 +113,25 @@ public class Convention extends _BaseEntity {
 	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
 	@Column(name = "last_card_seq", nullable = false)
 	private Long lastCardSeq = 0L;
+
+	/**
+	 * 3.6.0 (ZEN): the payment methods a ticket carrying a card of this convention may be paid with, by their code (never
+	 * an id: the list travels down to the stores with the convention). Empty: every method, as before. Compared trimmed,
+	 * case ignored ({@code ConventionPaymentMethods.accepts}). A code unknown at a store is kept and still applies.
+	 * <p>
+	 * Loaded with the convention (EAGER, by batches of 100 for a page of the list): the store applies the head office's
+	 * copies outside a transaction and compares them with ConventionCopyDTO.of. Not in toString / equals, never written
+	 * as a property (ConventionService's view and the copy say it).
+	 */
+	@ElementCollection(fetch = FetchType.EAGER)
+	@CollectionTable(name = "convention_payment_method", joinColumns = @JoinColumn(name = "convention_id"),
+			foreignKey = @ForeignKey(name = "fk_convention_payment_method_convention"))
+	@Column(name = "payment_method_code", nullable = false, columnDefinition = "nvarchar(255)")
+	@BatchSize(size = 100)
+	@JsonIgnore
+	@ToString.Exclude
+	@EqualsAndHashCode.Exclude
+	private Set<String> acceptedPaymentMethodCodes = new LinkedHashSet<>();
 
 	/** LOCAL, or HEAD_OFFICE for a copy received (step 6). Never read from a request. */
 	@JsonProperty(access = JsonProperty.Access.READ_ONLY)

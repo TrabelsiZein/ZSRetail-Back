@@ -29,6 +29,7 @@ import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.ConventionNumbers;
+import com.digithink.zsretail.core.convention.ConventionPaymentMethods;
 import com.digithink.zsretail.core.convention.enumeration.ConventionCardStatus;
 import com.digithink.zsretail.core.convention.enumeration.ConventionRecognition;
 import com.digithink.zsretail.core.convention.enumeration.ConventionState;
@@ -124,6 +125,11 @@ public class ConventionService {
 		public Double maxAmountPerMonth;
 		public String cardPrefix;
 		public Integer cardDigits;
+		/**
+		 * 3.6.0 (ZEN): the payment methods' codes a ticket with a card of this convention may be paid with; empty or
+		 * absent: every method (ConventionPaymentMethods).
+		 */
+		public List<String> acceptedPaymentMethodCodes;
 	}
 
 	// ─── Reads ───────────────────────────────────────────────────────
@@ -329,6 +335,17 @@ public class ConventionService {
 		c.setMaxAmountPerMonth(f.maxAmountPerMonth);
 		c.setCardPrefix(prefix);
 		c.setCardDigits(digits);
+		// 3.6.0 (ZEN): the accepted payment methods, by code (trimmed, each once, case ignored); empty: every method
+		List<String> methods = ConventionPaymentMethods.normalise(f.acceptedPaymentMethodCodes);
+		for (String code : methods) {
+			if (code.length() > Convention.PAYMENT_METHOD_CODE_LENGTH) {
+				throw tooLong("acceptedPaymentMethodCodes", Convention.PAYMENT_METHOD_CODE_LENGTH);
+			}
+		}
+		if (!new java.util.HashSet<>(methods).equals(new java.util.HashSet<>(c.getAcceptedPaymentMethodCodes()))) {
+			c.getAcceptedPaymentMethodCodes().clear(); // the managed collection kept (Hibernate's own set)
+			c.getAcceptedPaymentMethodCodes().addAll(methods);
+		}
 	}
 
 	/** Decision 2: the conventions follow the promotions. */
@@ -491,6 +508,8 @@ public class ConventionService {
 		m.put("maxAmountPerMonth", c.getMaxAmountPerMonth());
 		m.put("cardPrefix", c.getCardPrefix());
 		m.put("cardDigits", c.getCardDigits());
+		// 3.6.0 (ZEN): the accepted payment methods' codes, sorted; empty: every method
+		m.put("acceptedPaymentMethodCodes", ConventionPaymentMethods.sorted(c.getAcceptedPaymentMethodCodes()));
 		m.put("origin", c.getOrigin());
 		m.put("cardsActive", active);
 		m.put("cardsBlocked", blocked);

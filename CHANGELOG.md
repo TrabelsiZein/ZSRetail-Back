@@ -458,6 +458,19 @@ bons d'achat are a separate topic, not part of this module.
   recognition `NO_CARD`, or changed to it, is refused (400 `CONVENTION_NO_CARD_UNAVAILABLE`, field `recognition`),
   at a store and at the head office. A convention already `NO_CARD` keeps it (its other changes are saved) and may
   change to cards. The enum value and the code stay. Dev: one such convention, `BANQUE-BT` on `pos_store_b`.
+- Conventions, accepted payment methods (ZEN, `docs/modules/conventions.md`, "Accepted payment methods"): a convention
+  may list the payment methods its tickets are paid with (`acceptedPaymentMethodCodes`, by code: the copies down
+  carry it; empty = every method, every convention of before). With a card of such a convention every payment line of
+  the sale must be a listed method, a mixed payment included: the sale (`/process-sale`), the held ticket paid
+  (`/complete-pending/{id}`) and the split payment of a held table ticket refuse, nothing written, 409
+  `CONVENTION_SALE_PAYMENT_METHOD` (`conventionCode`, `conventionName`, `paymentMethodCode`, `paymentMethodName`;
+  `ConventionPaymentMethodCheck`). A ticket without a card is never touched; loyalty points are always accepted (no
+  payment line). Codes compared trimmed, case ignored. `GET /conventions/till-card` gives the card
+  `acceptedPaymentMethodCodes`; `GET /conventions/payment-method-choices` (read) the form's choices: the active
+  methods, and at a head office the codes of the stores' ticket payments not among them (latest name; a walk of
+  seeks on `ix_ho_ticket_payment_method`, at most 500). The list joins `CONVENTION_UPDATED`'s description. Not
+  judged: the admin's correction `/{id}/change-payment-method` (behind `ENABLE_PAYMENT_METHOD_CHANGE`, off by
+  default).
 - **Stock in all locations** (branch `feature/location-stock`, back end): `GET /location-stock/{itemId}` answers one
   item's stock in every location of the ERP, read live, never stored: the location's code, its name from the store's
   location table (null when unknown), the ERP's quantity, the store's own location (`DEFAULT_LOCATION`) marked and
@@ -697,6 +710,11 @@ bons d'achat are a separate topic, not part of this module.
   differs, nothing on a second run); the same statement in `ConventionScriptObjects`. 24.8 MB and 1 s at ZEN's
   size. Run 2026-12-03 (`sqlcmd -I`) on every local 3.6.0 database: `pos_headoffice`, `pos_store_b`, `pos_store_d`,
   `pos_store_e`, `pos_franchise_customer`, `parafendri_ho`, `parafendri_gremda`.
+- Conventions, accepted payment methods (ZEN): `convention_payment_method` (`convention_id`, `payment_method_code`
+  `nvarchar(255)`, primary key on both, `fk_convention_payment_method_convention` to `convention`), store and head
+  office, guarded, in Hibernate's form (`ConventionTableTest`). A head office: `ix_ho_ticket_payment_method` on
+  `ho_ticket_payment` (`payment_method_code`), guarded by its table, its column and its name (also in
+  `HoTicketPayment`'s `@Index`): the form's choices seek the distinct codes on it.
 - "Already in the ERP with a different amount": `erp_conflict_amount` (`float`, nullable, no default, no backfill) on
   `sales_header`, `return_header` and `cashier_session`, in Hibernate's form (`ErpConflictColumnsTest`); each guarded.
 

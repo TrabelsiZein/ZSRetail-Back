@@ -5,7 +5,8 @@
 -- and the indexes of the counts (step 3, part 2, L1: the limits); the ERP communications log's http_method,
 -- http_status and wider url (one row per HTTP call, ParaFendri step 4); at a head office, the convention card of the
 -- ticket and return copies and the indexes of a card's counts across the network (step 6, part U1); at a head office,
--- a store's "online only" switch of the conventions (step 6, part S1)
+-- a store's "online only" switch of the conventions (step 6, part S1); the accepted payment methods of a convention
+-- (convention_payment_method) and, at a head office, the index of the payment copies by method code (ZEN)
 -- ============================================================
 -- Deployment order (a database at 3.5.0; CHANGELOG.md, 3.6.0, "Before deployment"):
 --   1) Bring the database to 3.5.0 first (db/3.5.0/update.sql). This script stops, without changing anything, while
@@ -377,6 +378,29 @@ BEGIN
 	EXEC(N'CREATE INDEX ix_ho_ticket_convention_history ON ho_ticket (convention_code, sales_date)
 		INCLUDE (store_id, status, session_number, sales_number) WHERE convention_code IS NOT NULL');
 END
+GO
+
+-- Conventions, accepted payment methods (ZEN; docs/modules/conventions.md, "Accepted payment methods"): a convention's
+-- payment methods, by their code (never an id: the list goes down to the stores with the convention, and a code unknown
+-- at a store still applies). No row: every method, as before (no data written: no convention changes behaviour). On a
+-- store and on a head office (core). In Hibernate's form (Convention.acceptedPaymentMethodCodes, an element collection;
+-- ConventionTableTest): a start with ddl-auto=update adds nothing. The primary key serves the one read (by convention).
+IF OBJECT_ID(N'convention_payment_method', N'U') IS NULL
+	create table convention_payment_method (convention_id bigint not null, payment_method_code nvarchar(255) not null,
+		primary key (convention_id, payment_method_code));
+IF OBJECT_ID(N'fk_convention_payment_method_convention', N'F') IS NULL
+	alter table convention_payment_method add constraint fk_convention_payment_method_convention foreign key (convention_id)
+		references convention;
+GO
+
+-- The same, at a head office: the convention form's choices add the payment method codes of the stores' ticket copies,
+-- walked by one seek per code on this index (HoConventionPaymentMethodSource), never a GROUP BY over the table (ZEN:
+-- 3.4M payment copies). Head office table only (guarded; EXEC: a store database has no ho_ticket_payment). Also in the
+-- entity (HoTicketPayment): Hibernate makes it on a new database, a start with ddl-auto=update on an older one.
+IF OBJECT_ID(N'ho_ticket_payment', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket_payment', N'payment_method_code') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_payment_method'
+		AND object_id = OBJECT_ID(N'ho_ticket_payment'))
+	EXEC(N'CREATE INDEX ix_ho_ticket_payment_method ON ho_ticket_payment (payment_method_code)');
 GO
 
 UPDATE APP_VERSION SET version = '3.6.0';

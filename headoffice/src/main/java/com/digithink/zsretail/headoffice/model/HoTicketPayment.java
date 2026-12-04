@@ -21,7 +21,9 @@ import lombok.ToString;
 
 /** One payment of a {@link HoTicket} (task 2.3). Replaced with its ticket. */
 @Entity
-@Table(name = "ho_ticket_payment", indexes = @Index(name = "ix_ho_ticket_payment_ticket", columnList = "ticket_id"))
+// 3.6.0 (ZEN): ix_ho_ticket_payment_method, the distinct codes walked by seeks (HoConventionPaymentMethodSource)
+@Table(name = "ho_ticket_payment", indexes = { @Index(name = "ix_ho_ticket_payment_ticket", columnList = "ticket_id"),
+		@Index(name = "ix_ho_ticket_payment_method", columnList = "payment_method_code") })
 @Data
 @EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor
@@ -38,6 +40,7 @@ public class HoTicketPayment extends _BaseEntity {
 	@Column(nullable = false)
 	private Integer lineNo;
 
+	@Column(name = "payment_method_code")
 	private String paymentMethodCode;
 
 	private String paymentMethodName;

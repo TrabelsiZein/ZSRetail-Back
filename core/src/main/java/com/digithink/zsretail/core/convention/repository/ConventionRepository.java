@@ -30,6 +30,13 @@ public interface ConventionRepository extends _BaseRepository<Convention, Long> 
 	@Query("select c from Convention c where c.id = :id")
 	Optional<Convention> lockById(@Param("id") Long id);
 
+	/**
+	 * 3.6.0 (ZEN): the convention's accepted payment methods' codes (empty: every method), one query on the primary key of
+	 * convention_payment_method, without the convention's row (the till's card answer, the sale check).
+	 */
+	@Query("select m from Convention c join c.acceptedPaymentMethodCodes m where c.id = :id")
+	java.util.List<String> findAcceptedPaymentMethodCodes(@Param("id") Long id);
+
 	/** Step 2, part B1: the promotions reserved to this convention (a convention with any cannot be deleted). */
 	@Query("select count(p) from Promotion p where p.conventionId = :id")
 	long countPromotions(@Param("id") Long id);

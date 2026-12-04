@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.convention.ConventionNumbers;
+import com.digithink.zsretail.core.convention.ConventionPaymentMethods;
+import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.store.dto.ConventionPriceInfoDTO;
 import com.digithink.zsretail.store.dto.ConventionRefusalDTO;
 import com.digithink.zsretail.store.holink.service.ConventionNetworkCounts;
@@ -31,7 +33,8 @@ import lombok.extern.log4j.Log4j2;
  * written, no event (the card set on the ticket is the till's event, part C6).
  * <ul>
  * <li>GET /conventions/till-card?number= : 200 {accepted: true, cardId, cardNumber (trimmed, upper-cased),
- * maskedNumber (ConventionNumbers.masked), conventionId, conventionCode, conventionName};</li>
+ * maskedNumber (ConventionNumbers.masked), conventionId, conventionCode, conventionName, acceptedPaymentMethodCodes
+ * (3.6.0, ZEN: the methods the ticket may be paid with, sorted; empty: every method)};</li>
  * <li>a card refused is an answer, not an error: 200 {accepted: false, code, error (its sentence), params
  * {cardNumber, conventionCode, conventionName, startDate or endDate}}, the codes of the price answers'
  * conventionRefusal: CARD_UNKNOWN, CARD_BLOCKED, CONVENTION_SUSPENDED, CONVENTION_NOT_STARTED (startDate),
@@ -62,6 +65,10 @@ public class ConventionTillAPI {
 	@Autowired(required = false)
 	private ConventionNetworkCounts network;
 
+	/** 3.6.0 (ZEN): the convention's accepted payment methods (absent in tests by hand: none said). */
+	@Autowired(required = false)
+	private ConventionRepository conventions;
+
 	@Autowired
 	public ConventionTillAPI(ConventionResolver resolver) {
 		this.resolver = resolver;
@@ -88,6 +95,9 @@ public class ConventionTillAPI {
 			}
 			if (stricter == null) {
 				Map<String, Object> body = accepted(resolution.convention, resolution.cardId);
+				// 3.6.0 (ZEN): the methods the ticket may be paid with (empty: every method); the till greys the others
+				body.put("acceptedPaymentMethodCodes", conventions == null ? java.util.Collections.emptyList()
+						: ConventionPaymentMethods.sorted(conventions.findAcceptedPaymentMethodCodes(resolution.convention.getId())));
 				// limits L2: where the card stands against its convention's configured limits (none configured: no
 				// field, no query); a limit reached is said here, the card still accepted (its tickets are priced public)
 				if (resolution.limits != null && usage != null) {

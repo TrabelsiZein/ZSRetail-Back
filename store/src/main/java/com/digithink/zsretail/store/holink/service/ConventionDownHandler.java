@@ -22,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.convention.ConventionPaymentMethods;
 import com.digithink.zsretail.core.convention.enumeration.ConventionCardStatus;
 import com.digithink.zsretail.core.convention.enumeration.ConventionStatus;
 import com.digithink.zsretail.core.convention.model.Convention;
@@ -336,6 +337,8 @@ public class ConventionDownHandler implements DownHandler {
 		if (convention != null && convention.getOrigin() != RecordOrigin.HEAD_OFFICE) {
 			return new Outcome(copy, DownRecordStatus.ERROR, CODE_CLASH, false); // the local row untouched
 		}
+		// 3.6.0 (ZEN): the accepted payment methods as the store keeps them (a copy of before has none: every method)
+		received.setAcceptedPaymentMethodCodes(ConventionPaymentMethods.normalise(received.getAcceptedPaymentMethodCodes()));
 		if (convention != null && ConventionCopyDTO.of(convention).equals(received)) {
 			return new Outcome(copy, DownRecordStatus.APPLIED, null, false);
 		}
@@ -361,6 +364,9 @@ public class ConventionDownHandler implements DownHandler {
 		if (received.getCardDigits() != null) {
 			convention.setCardDigits(received.getCardDigits());
 		}
+		// 3.6.0 (ZEN): kept as received, a code unknown here included (it still applies at the sale)
+		convention.getAcceptedPaymentMethodCodes().clear();
+		convention.getAcceptedPaymentMethodCodes().addAll(received.getAcceptedPaymentMethodCodes());
 		convention.setUpdatedBy(USER);
 		byCode.put(received.getCode(), conventions.saveAndFlush(convention)); // flushed: the batch of cards needs its id
 		return new Outcome(copy, DownRecordStatus.APPLIED, null, true);
