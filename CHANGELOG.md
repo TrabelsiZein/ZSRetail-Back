@@ -675,14 +675,17 @@ bons d'achat are a separate topic, not part of this module.
   3.6.0, not changed): `till:remove-line` and `till:empty-cart` inserted into `app_role_permission` for every role that
   lacks them, the count printed (`TillLineRightsScriptTest`). No other data changed. Run on the local dev stores B, D
   and E on 2026-12-04.
-- Réception transfert: `db/3.6.0/transfer-reception.sql` (a store only, guarded by `ho_store` absent; APP_VERSION
-  3.5.0 or 3.6.0, not changed): the tables `transfer_reception` and `transfer_reception_line` in Hibernate's form
+- Réception transfert: `db/3.6.0/transfer-reception.sql` (a store only: a database where a role holds a `till:`
+  right, as `till-line-rights.sql`; first guarded by `ho_store` absent, which skipped a store made before the two WARs,
+  EMTOP's among them, whose `ho_store` is empty; APP_VERSION 3.5.0 or 3.6.0, not changed; it prints what it created,
+  or that everything was there): the tables `transfer_reception` and `transfer_reception_line` in Hibernate's form
   (`TransferReceptionTableTest`), nvarchar text columns (`transfer_reception.last_error_code` among them),
   `ix_transfer_reception_created`,
   `ux_transfer_reception_line`, `ix_transfer_reception_line_item`, `fk_transfer_reception_line_reception`, the
   filtered unique index `ux_transfer_reception_open` (`transfer_to_code`, `transfer_no`) WHERE status IN
   (IN_PROGRESS, TO_VERIFY), the defaults `df_transfer_reception_status` and `df_transfer_reception_line_qty_counted`.
-  Each object guarded, re-runnable, no data written. Not run on any database yet.
+  Each object guarded, re-runnable, no data written. Run on the local dev stores B, D and E on 2026-12-04 (B and E:
+  all nine objects; D, whose tables a start had made: the filtered index and the two defaults).
 - Loyalty rule D: `db/3.6.0/loyalty-first-conversion.sql` (a store and a head office; APP_VERSION 3.5.0 or 3.6.0, not
   changed): `loyalty_program.first_conversion_min_balance int` and `loyalty_member.first_conversion_at datetime2`,
   nullable, in Hibernate's form (`LoyaltyScriptsColumnsTest`), each guarded; then the members without a date

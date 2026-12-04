@@ -34,8 +34,9 @@ and keeps the store's stock. Nothing is written to the store's own stock or cost
 
 ## Database
 
-`db/3.6.0/transfer-reception.sql` (a store only: guarded by `ho_store` absent; after 3.5.0; may run again; every object
-guarded; UTF-8: `sqlcmd ... -f 65001`). **Run it on every store database**, before or after the first start of this
+`db/3.6.0/transfer-reception.sql` (a store only: a database where a role holds a `till:` right, never `ho_store` absent,
+which a store made before the two WARs has, empty; after 3.5.0; may run again; every object guarded; it prints what it
+created, or that everything was there; UTF-8: `sqlcmd ... -f 65001`). **Run it on every store database**, before or after the first start of this
 code (a start before it makes the same tables): the filtered unique index exists only through the script
 (`ddl-auto=update` cannot make it). It sets `QUOTED_IDENTIFIER ON` itself; a fix of `transfer_reception` by hand with
 sqlcmd afterwards needs `-I` (the filtered index, as for `sales_header` from 3.6.0).

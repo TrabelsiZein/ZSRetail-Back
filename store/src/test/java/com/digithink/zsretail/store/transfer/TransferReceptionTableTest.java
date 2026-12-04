@@ -154,14 +154,23 @@ class TransferReceptionTableTest {
 	}
 
 	@Test
-	@DisplayName("The script: a store only (no ho_store), after 3.5.0, re-runnable; the filtered unique index on the open"
-			+ " receptions of a transfer and the two defaults, each only when missing")
+	@DisplayName("The script: a store only (a role holds a till right, never ho_store absent), after 3.5.0, re-runnable,"
+			+ " what it did printed; the filtered unique index on the open receptions of a transfer and the two defaults,"
+			+ " each only when missing")
 	void scriptGuardsAndFilteredIndex() throws Exception {
 		String script = normalised(script());
+		// a store is a database where a role holds a till right: a store made before the two WARs (2.x) has an empty
+		// ho_store table, and was skipped when the script tested it
+		assertFalse(normalised(script().replaceAll("(?m)--.*$", "")).contains("ho_store"), "not recognised by ho_store");
 		for (String expected : new String[] {
 				"if not exists (select 1 from app_version where version in ('3.5.0', '3.6.0'))",
-				"if object_id(n'ho_store', n'u') is null and object_id(n'transfer_reception', n'u') is null",
-				"if object_id(n'ho_store', n'u') is null and object_id(n'transfer_reception_line', n'u') is null",
+				"if object_id(n'transfer_reception', n'u') is null and exists (select 1 from app_role_permission where"
+						+ " permission_key like n'till:%')",
+				"if object_id(n'transfer_reception_line', n'u') is null and exists (select 1 from app_role_permission where"
+						+ " permission_key like n'till:%')",
+				"print n'3.6.0 transfer-reception: created ' + @done + n'.'",
+				"print n'3.6.0 transfer-reception: everything was already there, nothing changed.'",
+				"print n'3.6.0 transfer-reception: no role holds a till right (a head office): nothing changed.'",
 				"create unique index ux_transfer_reception_open on transfer_reception (transfer_to_code, transfer_no)"
 						+ " where status in (n'in_progress', n'to_verify')",
 				"alter table transfer_reception add constraint df_transfer_reception_status default n'in_progress' for status",
