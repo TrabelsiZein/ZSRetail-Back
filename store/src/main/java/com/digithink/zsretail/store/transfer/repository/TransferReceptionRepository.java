@@ -27,6 +27,16 @@ public interface TransferReceptionRepository extends _BaseRepository<TransferRec
 			Collection<TransferReceptionStatus> statuses);
 
 	/**
+	 * The list of the transfers to receive, "Reçu en partie": for each of these transfers, the number of its receptions
+	 * in that status at this location ({transferNo, count}; a transfer with none is absent). One query for the whole
+	 * list; {@code numbers} is never empty (the caller asks nothing then).
+	 */
+	@Query("select r.transferNo, count(r) from TransferReception r where r.transferToCode = :location"
+			+ " and r.status = :status and r.transferNo in :numbers group by r.transferNo")
+	List<Object[]> countByTransfer(@Param("location") String location, @Param("status") TransferReceptionStatus status,
+			@Param("numbers") Collection<String> numbers);
+
+	/**
 	 * Step B5, the history: the receptions opened from {@code from} (included) to {@code to} (excluded) in these
 	 * statuses. No parameter is null (SQL Server cannot type a null date): the service gives every status and wide dates
 	 * when not filtered. The page's order is the caller's (newest first: ix_transfer_reception_created).

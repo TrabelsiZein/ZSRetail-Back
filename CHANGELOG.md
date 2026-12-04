@@ -482,6 +482,10 @@ bons d'achat are a separate topic, not part of this module.
   methods; ParaFendri implements them (`transferOrders`, the lines' PATCH, `receiveTransfer` with a 120 s timeout).
 
 ### Enhancements
+- Réception transfert, "Reçu en partie": `GET /transfer-receptions/transfers` gives each transfer `validatedReceptions`,
+  the number of its receptions validated at this store (a transfer BC still lists after a partial receipt). One query
+  for the whole list on `transfer_reception` (by transfer number, at most 1,000 numbers a statement), no BC call, no
+  call per row. No script, no configuration key.
 - Conventions, closing pass: the Excel files checked against the screens (D2-SANTE, December 2026, fr and ar: the
   head office's Relevé 15 cards / 21 uses / 2,106.300 / 421.260 / 1,685.040, store D's 13 / 16 / 1,499.400 / 299.880 /
   1,199.520, the two overruns: every figure equal). Two wording fixes found there: a store's Relevé file no longer

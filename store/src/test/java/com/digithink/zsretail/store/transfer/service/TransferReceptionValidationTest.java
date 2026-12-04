@@ -24,8 +24,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
+import com.digithink.zsretail.erp.api.dto.ErpTransferOrderDTO;
 import com.digithink.zsretail.store.transfer.TransferReceptionException;
 import com.digithink.zsretail.store.transfer.controller.TransferReceptionAPI;
+import com.digithink.zsretail.store.transfer.dto.TransferInTransitDTO;
 import com.digithink.zsretail.store.transfer.dto.TransferReceptionDTO;
 import com.digithink.zsretail.store.transfer.model.TransferReception;
 import com.digithink.zsretail.store.transfer.model.TransferReceptionLine;
@@ -73,6 +75,73 @@ class TransferReceptionValidationTest {
 		bc.calls.clear();
 		bc.quick.clear();
 		return id;
+	}
+
+	// --- the list: "Reçu en partie" -------------------------------------------------------------------------------
+
+	@Test
+	void theListCountsEachTransfersValidatedReceptionsHereInOneQuery() {
+		assertEquals(Arrays.asList(0L, 0L), validatedOnTheList(), "nothing received yet");
+
+		validation.validate(counted(), "sami"); // TR-001 received in part: still in transit in BC
+		assertEquals(Arrays.asList(1L, 0L), validatedOnTheList());
+		TransferInTransitDTO tr001 = row("TR-001");
+		assertNull(tr001.getOpenReceptionId(), "no reception open: the page says Reçu en partie");
+
+		Long second = service.open("TR-001", "ali").getId(); // the rest, in a second reception
+		assertEquals(second, row("TR-001").getOpenReceptionId());
+		assertEquals(1L, row("TR-001").getValidatedReceptions(), "kept while another reception is open");
+		service.cancel(second, "ali");
+		assertEquals(1L, row("TR-001").getValidatedReceptions(), "a cancelled reception is not counted");
+
+		// another store's reception of the same number is not this store's
+		bed.tx(() -> {
+			TransferReception elsewhere = new TransferReception();
+			elsewhere.setBcTransferId("b0a1c2d3-0000-4000-8000-000000000099");
+			elsewhere.setTransferNo("TR-001");
+			elsewhere.setTransferFromCode("CENTRAL");
+			elsewhere.setTransferToCode("TUNIS");
+			elsewhere.setStatus(TransferReceptionStatus.VALIDATED);
+			return bed.receptions.save(elsewhere);
+		});
+		assertEquals(Arrays.asList(1L, 0L), validatedOnTheList());
+
+		// the whole list: two statements on this store's table (the open receptions, the validated counts), none per row
+		org.hibernate.stat.Statistics stats = bed.session.getSessionFactory().getStatistics();
+		for (int i = 3; i < 30; i++) {
+			bc.add(String.format("TR-%03d", i), TransferTestBed.LOCATION).line(10000, "A1", "PCS", "1");
+		}
+		bed.session.clear();
+		stats.clear();
+		assertEquals(29, service.transfersInTransit().size());
+		assertEquals(2, stats.getPrepareStatementCount(), "the open receptions and the counts, for 29 transfers");
+	}
+
+	@Test
+	void theCountsAreAskedByChunksUnderSqlServersParameterLimit() {
+		validation.validate(counted(), "sami");
+		List<ErpTransferOrderDTO> many = new ArrayList<>();
+		for (int i = 0; i < TransferReceptionService.COUNT_CHUNK + 5; i++) {
+			ErpTransferOrderDTO transfer = new ErpTransferOrderDTO();
+			transfer.setNumber(i == TransferReceptionService.COUNT_CHUNK + 2 ? "TR-001" : "N-" + i); // TR-001 in the 2nd chunk
+			many.add(transfer);
+		}
+		org.hibernate.stat.Statistics stats = bed.session.getSessionFactory().getStatistics();
+		stats.clear();
+
+		java.util.Map<String, Long> counts = service.validatedCounts(TransferTestBed.LOCATION, many);
+
+		assertEquals(java.util.Collections.singletonMap("TR-001", 1L), counts);
+		assertEquals(2, stats.getPrepareStatementCount(), "1,005 numbers: two queries of at most 1,000");
+	}
+
+	private List<Long> validatedOnTheList() {
+		return Arrays.asList(row("TR-001").getValidatedReceptions(), row("TR-002").getValidatedReceptions());
+	}
+
+	private TransferInTransitDTO row(String number) {
+		return service.transfersInTransit().stream().filter(t -> number.equals(t.getNumber())).findFirst()
+				.orElseThrow(() -> new AssertionError(number + " not on the list"));
 	}
 
 	// --- validated -------------------------------------------------------------------------------------------------
