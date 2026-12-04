@@ -22,10 +22,13 @@ public final class JwtTokens {
 	/** The login of the user the POS machine is logged as (the cashier, or the user in till mode). */
 	public static final String CLAIM_HOST = "host";
 
-	/** How the visitor was recognised: {@link #VIA_PASSWORD} (the badge comes with step B3). */
+	/** How the visitor was recognised: {@link #VIA_PASSWORD} or {@link #VIA_BADGE}. */
 	public static final String CLAIM_VIA = "via";
 
 	public static final String VIA_PASSWORD = "PASSWORD";
+
+	/** 3.6.0, step B3: by his badge alone. */
+	public static final String VIA_BADGE = "BADGE";
 
 	/**
 	 * The life of a visit token. The screen gives the POS back after POS_MANAGEMENT_IDLE_MINUTES without activity; this

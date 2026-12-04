@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.time.Instant;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -76,6 +77,8 @@ class PosAccessServiceTest {
 	private final AccessEvents events = mock(AccessEvents.class);
 	private final PlainEncoder encoder = new PlainEncoder();
 	private UserAccount logged;
+	/** The clock of the tries (PosAccessTries). */
+	private Instant now = Instant.parse("2026-12-04T10:00:00Z");
 	private PosAccessService service;
 
 	private final AppRole adminRole = role(1L, "ADMIN", "Administrateur", false, "read:home", "write:admin-users");
@@ -124,7 +127,7 @@ class PosAccessServiceTest {
 				return setup.get(code);
 			}
 		};
-		service = new PosAccessService(current, users, encoder, generalSetup);
+		service = new PosAccessService(current, users, encoder, generalSetup, new PosAccessTries(() -> now));
 		service.setAccessEvents(events);
 		encoder.checks = 0;
 		logged = admin;
@@ -347,9 +350,9 @@ class PosAccessServiceTest {
 	}
 
 	@Test
-	@DisplayName("The mode must be PASSWORD (any case); the badge is not built yet; no body is no mode")
+	@DisplayName("The mode must be PASSWORD or BADGE (any case); no body is no mode")
 	void mode() {
-		for (String mode : Arrays.asList(null, "", "BADGE", "password2")) {
+		for (String mode : Arrays.asList(null, "", "CARD", "password2")) {
 			PosAccessRefusal refusal = assertThrows(PosAccessRefusal.class,
 					() -> service.open(new PosAccessRequest(mode, "resp", "resp-pw"), ISSUER, ADDRESS));
 			assertEquals(PosAccessRefusal.MODE_INVALID, refusal.getCode());

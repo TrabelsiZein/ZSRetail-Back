@@ -566,6 +566,18 @@ bons d'achat are a separate topic, not part of this module.
   l'administration)"; a visit that starts writes no event yet (step B4). No screen calls the endpoint yet: the till
   works as before. Open points noted in `docs/roadmap/open-points.md`: a badge visit's sensitive changes (B5, not
   built), `POST /cashier-session/{id}/close` without a right, a token after its user is deactivated.
+- "Gestion" from a POS machine, step B3: the badge mode of `POST /pos-access`, body `{mode: "BADGE", badgeCode}`, and
+  the block after five refusals. The badge's owner enters as a login and its password would: a badge that is nobody's,
+  revoked or past its date is refused (`POS_ACCESS_BADGE_UNKNOWN`, `POS_ACCESS_BADGE_REVOKED`,
+  `POS_ACCESS_BADGE_EXPIRED`), then a deactivated owner, then a cashier role (said only once the badge is valid). The
+  host's own badge answers `sameUser: true` with **no token**: he keeps the one he holds. `POS_MANAGEMENT_BADGE` off: a
+  badge body is refused 403 `POS_ACCESS_BADGE_NOT_ACCEPTED`, not looked up; `POS_ACCESS_BADGE_REQUIRED` (400) without a
+  code. The block (`PosAccessTries`, in memory, per address, password and badge tries together): every refusal once a
+  password or a badge was tested is counted, the 5th in a row blocks the address 5 minutes (it keeps its code, with
+  `blocked: true` and `minutes`), the calls during the block are 429 `POS_ACCESS_BLOCKED` with `minutes` and look
+  nothing up; an access given or 15 minutes without a refusal end the count. Each counted refusal and each block is a
+  WARN line of the server log (never the password, the login typed or the badge's code); their events come with step
+  B4.
 
 ### Enhancements
 - Réception transfert, "Reçu en partie": `GET /transfer-receptions/transfers` gives each transfer `validatedReceptions`,

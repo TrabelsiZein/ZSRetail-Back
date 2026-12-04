@@ -120,11 +120,18 @@ class PosAccessAPITest {
 		assertEquals("resp", body.getUsername());
 		assertEquals("S3cret-pw", body.getPassword());
 		assertFalse(body.toString().contains("S3cret-pw"), "the password is not in toString (a log line)");
+
+		PosAccessRequest scanned = mapper.readValue("{\"mode\":\"BADGE\",\"badgeCode\":\"BDG-0042-XYZ\"}", PosAccessRequest.class);
+		assertEquals("BADGE", scanned.getMode());
+		assertEquals("BDG-0042-XYZ", scanned.getBadgeCode());
+		assertFalse(scanned.toString().contains("BDG-0042-XYZ"), "nor the badge code");
+		assertEquals("BDG-1", PosAccessRequest.badge("BDG-1").getBadgeCode());
+		assertEquals("BADGE", PosAccessRequest.badge("BDG-1").getMode());
 		assertFalse(visitAnswer().toString().contains("the-token"), "nor the token");
 	}
 
 	@Test
-	@DisplayName("A refusal is answered {error, code, params} with its status: 400 or 403, never 401")
+	@DisplayName("A refusal is answered {error, code, params} with its status: 400, 403 or 429 (blocked), never 401")
 	void refusals() {
 		List<PosAccessRefusal> refusals = Arrays.asList(
 				new PosAccessRefusal(HttpStatus.FORBIDDEN, PosAccessRefusal.OFF_FOR_CASHIERS, "Off."),
@@ -134,7 +141,14 @@ class PosAccessAPITest {
 				new PosAccessRefusal(HttpStatus.FORBIDDEN, PosAccessRefusal.ACCOUNT_INACTIVE, "Inactive."),
 				new PosAccessRefusal(HttpStatus.FORBIDDEN, PosAccessRefusal.CASHIER_ROLE, "Cashier.", "role", "Caissier"),
 				new PosAccessRefusal(HttpStatus.FORBIDDEN, PosAccessRefusal.NO_ROLE, "No role."),
-				new PosAccessRefusal(HttpStatus.FORBIDDEN, PosAccessRefusal.HOST_UNKNOWN, "Host."));
+				new PosAccessRefusal(HttpStatus.FORBIDDEN, PosAccessRefusal.HOST_UNKNOWN, "Host."),
+				new PosAccessRefusal(HttpStatus.FORBIDDEN, PosAccessRefusal.BADGE_NOT_ACCEPTED, "Password only."),
+				new PosAccessRefusal(HttpStatus.BAD_REQUEST, PosAccessRefusal.BADGE_REQUIRED, "Badge."),
+				new PosAccessRefusal(HttpStatus.FORBIDDEN, PosAccessRefusal.BADGE_UNKNOWN, "Unknown."),
+				new PosAccessRefusal(HttpStatus.FORBIDDEN, PosAccessRefusal.BADGE_REVOKED, "Revoked."),
+				new PosAccessRefusal(HttpStatus.FORBIDDEN, PosAccessRefusal.BADGE_EXPIRED, "Expired.", "blocked", true,
+						"minutes", 5L),
+				new PosAccessRefusal(HttpStatus.TOO_MANY_REQUESTS, PosAccessRefusal.BLOCKED, "Blocked.", "minutes", 4L));
 		for (PosAccessRefusal refusal : refusals) {
 			PosAccessService refusing = mock(PosAccessService.class);
 			when(refusing.open(any(), eq("/zsretail/api/pos-access"), eq("192.168.1.20"))).thenThrow(refusal);
@@ -142,7 +156,8 @@ class PosAccessAPITest {
 
 			assertEquals(refusal.getStatus(), response.getStatusCode());
 			assertNotEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode(), refusal.getCode());
-			assertTrue(response.getStatusCode() == HttpStatus.FORBIDDEN || response.getStatusCode() == HttpStatus.BAD_REQUEST);
+			assertTrue(response.getStatusCode() == HttpStatus.FORBIDDEN || response.getStatusCode() == HttpStatus.BAD_REQUEST
+					|| (response.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS && PosAccessRefusal.BLOCKED.equals(refusal.getCode())));
 			Map<?, ?> body = (Map<?, ?>) response.getBody();
 			assertEquals(Arrays.asList("error", "code", "params"), new ArrayList<>(body.keySet()));
 			assertEquals(refusal.getMessage(), body.get("error"));

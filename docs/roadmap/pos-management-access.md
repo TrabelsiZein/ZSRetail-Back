@@ -43,8 +43,16 @@ Decided while building (Claude, to confirm or change):
 - A visitor without a role is refused (`POS_ACCESS_NO_ROLE`); the host himself without a role still gets his own
   return, as his login would.
 - The same-user answer in password mode gives a login's token, as the popup of before got from `POST /login` (fresh
-  rights). For the badge mode (B3) the same-user answer should give **no new token** (a badge alone must not make a
-  five-month token): the host keeps his own.
+  rights).
+- B3, the badge mode. The host's own return by badge gives **no new token** (confirmed by Zein, 2026-12-04: a badge
+  alone must not make a five-month token; he keeps his own). The body's field is `badgeCode`; the refusal of a badge
+  body while `POS_MANAGEMENT_BADGE` is off is `POS_ACCESS_BADGE_NOT_ACCEPTED` (the prefix of the other codes). A badge
+  unknown, revoked or expired has its own code each. No `badge_scan_log` row: its `functionality` is a till action.
+- B3, the block. Counted: every refusal once a password or a badge was tested (a cashier's badge and an account
+  without a role included); the refusals before are not. The 5th in a row blocks the address **5 minutes**
+  (`PosAccessTries`); the calls during the block are 429 `POS_ACCESS_BLOCKED`, look nothing up and do not make it
+  longer; a run ends at an access given or after 15 minutes without a refusal. In memory, per address: a restart
+  gives the tries back.
 
 ## Steps
 
@@ -54,8 +62,8 @@ Back end:
 |---|---|---|
 | B1 | The three General setup rows (store only), `posManagement` in `GET /config` | **built** 2026-12-04 |
 | B2 | `POST /pos-access`, password mode: same user, visit token, coded refusals | **built** 2026-12-04 |
-| B3 | Badge mode (`POS_MANAGEMENT_BADGE`), the block after 5 refusals | next |
-| B4 | The events `POS_VISIT_STARTED`, `POS_VISIT_ENDED`, `POS_ACCESS_REFUSED` in a new store class; `ADMIN_RETURN_VERIFIED` relabelled; `POST /pos-access/end` | |
+| B3 | Badge mode (`POS_MANAGEMENT_BADGE`), the block after 5 refusals | **built** 2026-12-04 |
+| B4 | The events `POS_VISIT_STARTED`, `POS_VISIT_ENDED`, `POS_ACCESS_REFUSED` in a new store class; `ADMIN_RETURN_VERIFIED` relabelled; `POST /pos-access/end` | next |
 | B5 | A badge visit asks the password before a sensitive change (users, roles, passwords) | **not built**: `open-points.md` |
 
 Front (after the back end; `ItemSelection.vue` and the locale files last):
@@ -71,11 +79,11 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
 
 ## To remember for the next steps
 
-- **B3**: the refusals of `/pos-access` are counted today with the login's (`AccessEvents.loginRefused`,
-  `LoginTries`); a visit that starts does not clear that run (only `loginOk` does). B3's own count must cover both
-  modes and be cleared by a visit that starts.
-- **B4**: until then a visit that starts leaves only a server log line; the wrong-password event says "(retour à
-  l'administration)" for a visit attempt too. The claims `visit`, `host`, `via` of the token are there for B4.
+- **B4**: the password refusals of `/pos-access` are still written as the login's (`AccessEvents.loginRefused`, counted
+  by `LoginTries` for `LOGIN_REFUSED_REPEATED`) beside B3's own count (`PosAccessTries`): B4's events replace them.
+- **B4**: until then a visit that starts leaves only a server log line, as a refusal by badge and a block; the
+  wrong-password event says "(retour à l'administration)" for a visit attempt too. The claims `visit`, `host`, `via`
+  of the token are there for B4.
 - **B4**: the server does not refuse a sale made with a visit token (decision 6 is the front's). If it must, the
   claim `visit` is what the store's sale endpoints would read.
 - **F1**: `/pos-access` is called with the host's token even during a visit's retry; the front never sends a visit
