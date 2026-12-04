@@ -2126,9 +2126,12 @@ payments cannot exist there, so the other listed methods only).
 `ConventionSaleCheck`, before anything is written): `POST /sales-header/process-sale`, the held ticket paid
 (`/complete-pending/{id}`) and the split payment of a held table ticket (`/split-and-pay/{id}`: each part's payments,
 against the part's convention). The held saves (`/save-pending`, `/update-pending/{id}`) carry no payment and are not
-judged. **Not judged either, an open point**: the admin's correction of a saved ticket's method
-(`POST /sales-header/{id}/change-payment-method`, behind `ENABLE_PAYMENT_METHOD_CHANGE`, off by default). With a card whose convention lists methods,
-each payment line's method is read; the first one not listed refuses the whole ticket:
+judged. **The admin's correction of a saved ticket's method** (`POST /sales-header/{id}/change-payment-method`, behind
+`ENABLE_PAYMENT_METHOD_CHANGE`, off by default) is judged too since 2026-12-04: the new method against the ticket's
+stored convention (`sales_header.convention_id`), after the change's own checks and before anything is written; a
+ticket without convention (no query) or a convention with an empty list changes as before (`ConventionPaymentMethodChangeTest`;
+the page's toast shows the refusal through `errorText`). With a card whose convention lists methods, each payment line's
+method is read; the first one not listed refuses the whole ticket:
 
 | Status | Code | Params |
 |---|---|---|

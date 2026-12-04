@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -1402,6 +1403,11 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		}
 		if (oldMethod != null && oldMethod.getId().equals(newMethod.getId())) {
 			throw new IllegalArgumentException("New payment method is the same as the current one");
+		}
+		// 3.6.0 (ZEN): the ticket's convention's accepted methods, as at the sale (CONVENTION_SALE_PAYMENT_METHOD); a
+		// ticket without a convention, or a convention with an empty list, is not judged. Before anything is written.
+		if (conventionPaymentMethodCheck != null && ticket.getConventionId() != null) {
+			conventionPaymentMethodCheck.check(ticket.getConventionId(), Collections.singletonList(newMethod.getId()));
 		}
 
 		// Validate the new method's required fields (title number, due date, drawer, bank).

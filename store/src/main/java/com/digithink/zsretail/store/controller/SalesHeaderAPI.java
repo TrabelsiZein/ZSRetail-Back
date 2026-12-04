@@ -96,6 +96,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 					updated.getPaymentMethod() != null ? updated.getPaymentMethod().getName() : null);
 			response.put("totalAmount", updated.getTotalAmount());
 			return ResponseEntity.ok(response);
+		} catch (ConventionSaleRefusal e) { // 3.6.0 (ZEN): a method the ticket's convention does not accept; nothing written
+			log.warn("SalesHeaderAPI::changePaymentMethod: convention refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.status()).body(e.body());
 		} catch (IllegalArgumentException e) {
 			log.error("SalesHeaderAPI::changePaymentMethod: " + e.getMessage(), e);
 			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));

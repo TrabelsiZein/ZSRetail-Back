@@ -530,6 +530,11 @@ bons d'achat are a separate topic, not part of this module.
   points) / (all − the change)); the tier is chosen on that amount; a ticket paid only with methods that give none
   earns 0 (no EARNED row). Returns remove points on the stored base (step 3). A payment's method changed after the sale
   does not recalculate the points. Every method on: the points of before.
+- Conventions, accepted payment methods: the admin's "change payment method" on a saved ticket
+  (`POST /sales-header/{id}/change-payment-method`, `ENABLE_PAYMENT_METHOD_CHANGE`) now refuses a method the ticket's
+  convention does not accept: 409 `{error, code: CONVENTION_SALE_PAYMENT_METHOD, params}`, before anything is written
+  (it was the convention module's open point). A ticket without convention, or a convention with an empty list, changes
+  as before (`ConventionPaymentMethodChangeTest`).
 
 - Two till rights (ZEN, `docs/modules/badge-permissions.md`, "Removing a line, emptying the cart"): `REMOVE_LINE`
   (`till:remove-line`, "Supprimer une ligne") and `EMPTY_CART` (`till:empty-cart`, "Vider le panier") join

@@ -84,7 +84,7 @@
 - Mapping: `@ElementCollection(fetch = EAGER)` + `@Fetch(FetchMode.SELECT)`, so tiers are never join-fetched with another collection (no `MultipleBagFetchException` at startup).
 - Tests: `core/src/test/java/com/digithink/zsretail/core/service/LoyaltyEarningTiersTest.java` (plain JUnit 5 with in-memory stubs, no Spring context).
 - 3.1.1, the till's preview: `GET /loyalty/config` sends the active program's `earningTiers` (sorted; `[]` for a flat
-  program), and the till's right rail (catalogue hidden) shows "Points fidélité +n pts" with a member on the ticket:
+  program), and the till's right rail (catalogue hidden) shows "Points fidélité +n pts" (3.6.0: "jusqu'à +n pts") with a member on the ticket:
   `@/libs/loyalty-points` `pointsEarned(program, total, stamp)` is this section's rule on the total shown, read once per
   screen (no call per scan); points spent at the payment lower what the sale finally earns. Proved by
   `tools/loyalty-points-check.mjs` on the cases of `LoyaltyEarningTiersTest`: a change of the rule changes both.
@@ -146,8 +146,14 @@ D: this one), built one step at a time; D first. Off by default: nothing changes
   converted before 3.6.0 at another store may meet the rule at a store until then.
 - **Front**: the programme page (`LoyaltyProgramManagement.vue`) has the field in the "Spending" section (form, never
   disabled by the lock of the rates; empty = 0 = off) and the details; read-only on a store whose loyalty the head
-  office owns, as the rest of the programme. The till's own message before the payment (the panel in `Payment.vue`)
-  comes with a later step.
+  office owns, as the rest of the programme.
+- **The till** (`Payment.vue`, the points panel): `GET /loyalty/config` gives `firstConversionMinBalance`; when it is
+  above 0, the member the page loaded (the one chosen on the items screen, then the fresh one with loyalty owned by
+  the head office) has no `firstConversionAt` and the balance is below it, the panel stays shown (as before: when the
+  balance reaches the normal minimum) with « Première conversion à partir de N points (solde actuel : X points) »
+  (`pos.loyalty.panel.firstConversion`), the field and "Appliquer déduction" disabled (`loyaltyFirstConversionBlocked`).
+  A balance below the normal minimum hides the panel, as before. The server stays the judge: a member converted before
+  3.6.0 whose date was not filled (backfill script not run) is shown blocked here while the server would accept.
 - Tests: `LoyaltyFirstConversionTest` (core: off by default, refused below N, accepted at N with the normal minimum,
   second conversion, full return, a conversion of before without date, the programme field),
   `LoyaltyScriptsColumnsTest` (core: the script), `SharedLoyaltyRoundTripTest` `firstConversionAtAnotherStore`
@@ -210,9 +216,11 @@ method gives points until the store switches one off.
 - **Changing a payment's method after the sale** (`SalesHeaderService.changePaymentMethod`, tickets of a session not
   yet sent to the ERP) **does not recalculate the points**: the ticket keeps the points and the base of the sale. A
   change of the switch counts for the sales made after it.
-- **The till**: the "+n pts" before the payment (`ItemSelection.vue`, `loyaltyPointsPreview`, the right rail) does not
-  know the payments yet and still shows the points of the whole ticket: with a method that gives none it shows more
-  than the sale gives, until the till's step. The ticket printed after the sale shows the server's points.
+- **The till**: the points before the payment (`ItemSelection.vue`, `loyaltyPointsPreview`, the right rail) do not know
+  the payments yet and count the whole ticket; since 3.6.0 they read « jusqu'à +n pts » (`pos.itemSelection.rail
+  .pointsValue`: a maximum, not a promise). The payment screen (`Payment.vue`) shows no number of points the ticket will
+  give (only the member's balance), so it has nothing to follow the payment lines. The ticket printed after the sale
+  shows the server's points.
 - **Front**: the Payment methods page (`PaymentMethodsManagement.vue`): a "Points fidélité" column (Oui / Non) and a
   "Fidélité" section in the form with the switch "Donne des points fidélité", both shown only with loyalty on (the
   switch is then not sent and the server keeps the value).
