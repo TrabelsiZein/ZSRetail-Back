@@ -454,6 +454,8 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		m.put("Actif", p.getActive() == null ? null : Boolean.FALSE.equals(p.getActive()) ? "non" : "oui");
 		m.put("Longueur du titre", p.getTitleNumberLength() == null ? null : String.valueOf(p.getTitleNumberLength()));
 		m.put("Description", p.getDescription());
+		// 3.6.0, loyalty rule C: null is yes
+		m.put("Donne des points fidélité", Boolean.FALSE.equals(p.getGivesLoyaltyPoints()) ? "non" : "oui");
 		return m;
 	}
 

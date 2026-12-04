@@ -160,8 +160,9 @@ return must then take back exactly what was given. Step 3 keeps that amount on t
 - **Column**: `sales_header.loyalty_earn_base` (`SalesHeader.loyaltyEarnBase`, double precision, nullable), written by
   `LoyaltyService.earnPoints` at the sale (both completion paths, `processCompleteSale` and `completePendingSale`, through
   `processLoyaltyPoints`, which saves the ticket after) for a ticket with an active member and an active programme: the
-  **goods money** the points are earned on, the total less the fiscal stamp, to the millime. Null on a ticket without
-  member, and on every ticket of before 3.6.0 (no backfill).
+  **goods money** the points are earned on, the total less the fiscal stamp, to the millime (from rule C, times the
+  share paid with methods that give points: **Payment methods that give points**). Null on a ticket without member, and
+  on every ticket of before 3.6.0 (no backfill).
 - **The sale's points are those of before**: a tiered programme earns on the base (its tier chosen on it); a flat
   programme keeps `floor(total × points_per_dinar)`, the stamp included, as before. The base is the stamp-free money for
   both because that is what a return has always used for both: the stored value is exactly the old return's
@@ -178,6 +179,49 @@ return must then take back exactly what was given. Step 3 keeps that amount on t
 - Tests: `LoyaltyEarnBaseTest` (core: on a grid of totals, stamps, flat and tiered programmes and returned shares, the
   sale's points and every return's points removed are those of before; a ticket without base; two partial returns
   through `applyReturn`), and every loyalty test of before, unchanged.
+
+### Payment methods that give points (3.6.0, rule C)
+
+Asked by ZEN (2026-12): the part of a ticket paid with some payment methods earns no points. Off by default: every
+method gives points until the store switches one off.
+- **The switch**: `payment_method.gives_loyalty_points` (`PaymentMethod.givesLoyaltyPoints`), null = yes, one setting
+  per store (the store's own methods; nothing travels to or from the head office). Yes for the seeded methods (the
+  entity's default) and for a method an admin creates (`PaymentMethodService.prepareCreate`); changed on any method on
+  update, the fixed ones, the return voucher and the scanned tickets included (absent from the request: unchanged). In
+  the event log's description of a method ("Donne des points fidélité : oui / non").
+- **The share** (`LoyaltyService.pointsPaymentShare`), computed on the server from the ticket's saved payments, never
+  from the till: (payments with methods that give points − the change when cash gives points) / (all payments − the
+  change), between 0 and 1. The change is given back from cash only (`SalesHeaderService.changeAmount`), so it comes off
+  the cash side, whichever side that is. Cancelled and refunded payments do not count. Exactly 1 when every payment's
+  method gives points: the sale of before, to the point. Points spent are not a payment: they already lower the total.
+  Both completion paths save the payments before `processLoyaltyPoints`, which reads them in the same transaction.
+- **The points**: `loyalty_earn_base` = the goods money (total less stamp) × the share; a tiered programme chooses its
+  tier on that base and earns on it; a flat programme earns `floor(round(total × share) × points_per_dinar)` (the stamp's
+  share included, as a flat programme always counted the stamp). The EARNED row adds "(N% paid with methods giving
+  points)". A ticket paid only with methods that give none earns 0: no EARNED row, the balance unchanged,
+  `loyalty_points_earned` left empty as for any ticket that earns nothing (the history shows 0, the printed ticket has
+  no "Points gagnés" line), the base 0.
+- **Example**: 100 TND paid 60 card + 50 cash, 10 given back. Cash off: 60 / 100 = 60%, 60 points at 1 pt/TND. Card off:
+  (50 − 10) / 100 = 40%. Tiered (1, 1.5 above 200, 2 above 500): 651 TND with a 1 TND stamp, half paid with a method
+  that gives none: base 325, 1.5 pts/TND, 487 points (1300 on the whole ticket).
+- **Returns**: nothing more than step 3: the share is inside the stored base, so a return removes points on the money
+  that earned them (half returned of the 60% ticket above: 30 points). A ticket of before (no base) keeps the total
+  less the stamp, whatever its methods' switches say now.
+- **Changing a payment's method after the sale** (`SalesHeaderService.changePaymentMethod`, tickets of a session not
+  yet sent to the ERP) **does not recalculate the points**: the ticket keeps the points and the base of the sale. A
+  change of the switch counts for the sales made after it.
+- **The till**: the "+n pts" before the payment (`ItemSelection.vue`, `loyaltyPointsPreview`, the right rail) does not
+  know the payments yet and still shows the points of the whole ticket: with a method that gives none it shows more
+  than the sale gives, until the till's step. The ticket printed after the sale shows the server's points.
+- **Front**: the Payment methods page (`PaymentMethodsManagement.vue`): a "Points fidélité" column (Oui / Non) and a
+  "Fidélité" section in the form with the switch "Donne des points fidélité", both shown only with loyalty on (the
+  switch is then not sent and the server keeps the value).
+- **Database**: `db/3.6.0/loyalty-payment-methods.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or
+  3.6.0, unchanged) adds the column in Hibernate's form (`LoyaltyScriptsColumnsTest`) and gives yes (1) to every method
+  without a value; a second run never undoes a "no".
+- Tests: `LoyaltyPaymentMethodsTest` (core: default unchanged, one method off, mixed payment with change from cash,
+  tiered with a mixed payment, all methods off, return of such a ticket partial and full, flat and tiered, a ticket of
+  before without base, cancelled payments, the event log), `PaymentMethodServiceTest.givesLoyaltyPoints` (store).
 
 ### Member phone number
 

@@ -67,6 +67,9 @@ bons d'achat are a separate topic, not part of this module.
   before 3.6.0 at another store gets the date at a store with the member's next copy or its next selection at the till.
 - **Loyalty step 3: run `db/3.6.0/loyalty-earn-base.sql` on every store and every head office** (`sqlcmd ... -I -f
   65001`), before or after the WAR's first start (the start adds the same column): no data.
+- **Loyalty rule C: run `db/3.6.0/loyalty-payment-methods.sql` on every store and every head office** (`sqlcmd ... -I
+  -f 65001`), before or after the WAR's first start: every payment method gives points until the store switches one
+  off on the Payment methods page.
 - **Till rights "Supprimer une ligne" and "Vider le panier": run `db/3.6.0/till-line-rights.sql` on every store**
   (`sqlcmd ... -f 65001`; on a head office it changes nothing), once, at the upgrade, before or after the WAR's first
   start. It gives both rights to every role, so nobody is asked a badge for them. Without it only ADMIN holds them
@@ -520,6 +523,13 @@ bons d'achat are a separate topic, not part of this module.
   (`pointsRemovedAfterReturn`); a ticket without one (before 3.6.0) keeps the total less the stamp. No change of
   behaviour: the points of a sale and of every return are those of before (`LoyaltyEarnBaseTest`). The base rules A, B
   and C will reduce; not on the ticket copies (the head office never recomputes points).
+- Loyalty rule C, "payment methods that give points" (ZEN, `docs/modules/loyalty.md`, "Payment methods that give
+  points"): `payment_method.gives_loyalty_points` (null = yes; yes for the seeded methods and those an admin creates,
+  changed on any method, the return voucher and the scanned tickets included). The sale earns on the goods money × the
+  share paid with methods that give points, from the ticket's saved payments ((theirs − the change when cash gives
+  points) / (all − the change)); the tier is chosen on that amount; a ticket paid only with methods that give none
+  earns 0 (no EARNED row). Returns remove points on the stored base (step 3). A payment's method changed after the sale
+  does not recalculate the points. Every method on: the points of before.
 
 - Two till rights (ZEN, `docs/modules/badge-permissions.md`, "Removing a line, emptying the cart"): `REMOVE_LINE`
   (`till:remove-line`, "Supprimer une ligne") and `EMPTY_CART` (`till:empty-cart`, "Vider le panier") join
@@ -650,6 +660,9 @@ bons d'achat are a separate topic, not part of this module.
 - Loyalty step 3: `db/3.6.0/loyalty-earn-base.sql` (a store and a head office; APP_VERSION 3.5.0 or 3.6.0, not changed):
   `sales_header.loyalty_earn_base double precision`, nullable, in Hibernate's form (`LoyaltyScriptsColumnsTest`),
   guarded; no data (null: a ticket of before, its returns as before). Not run on any database yet.
+- Loyalty rule C: `db/3.6.0/loyalty-payment-methods.sql` (a store and a head office; APP_VERSION 3.5.0 or 3.6.0, not
+  changed): `payment_method.gives_loyalty_points bit`, nullable, in Hibernate's form (`LoyaltyScriptsColumnsTest`),
+  guarded; then yes (1) for every method without a value (a second run never undoes a "no").
 - Conventions, step 1, part B2: the tables `convention` and `convention_card` (core: a store and a head office), in
   Hibernate's form (`ConventionTableTest`), every text column nvarchar; `uk_convention_code`, `uk_convention_card_number`
   (the number unique over all conventions), `fk_convention_card_convention`, `ix_convention_card_convention`

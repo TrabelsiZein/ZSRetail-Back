@@ -121,6 +121,9 @@ public class PaymentMethodService extends _BaseService<PaymentMethod, Long> {
 		if (method.getSendToErp() == null) {
 			method.setSendToErp(true);
 		}
+		if (method.getGivesLoyaltyPoints() == null) { // 3.6.0, loyalty rule C: yes by default
+			method.setGivesLoyaltyPoints(true);
+		}
 		check(method, null);
 		return method;
 	}
@@ -154,6 +157,10 @@ public class PaymentMethodService extends _BaseService<PaymentMethod, Long> {
 		}
 		if (stored.getType() == PaymentMethodType.RETURN_VOUCHER) {
 			stored.setSendToErp(false);
+		}
+		// 3.6.0, loyalty rule C: on every method, the fixed ones included (absent: unchanged); for the sales made after
+		if (incoming.getGivesLoyaltyPoints() != null) {
+			stored.setGivesLoyaltyPoints(incoming.getGivesLoyaltyPoints());
 		}
 		if (stored.getType() == null) {
 			stored.setRequireTitleNumber(Boolean.TRUE.equals(incoming.getRequireTitleNumber()));

@@ -37,6 +37,8 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
  * - loyalty-first-conversion.sql (rule D): loyalty_program.first_conversion_min_balance, loyalty_member.first_conversion_at;
  *   the backfill touches only members without a date, from their REDEEMED rows (a second run changes nothing).
  * - loyalty-earn-base.sql (step 3): sales_header.loyalty_earn_base, no data (null: the formula of before).
+ * - loyalty-payment-methods.sql (rule C): payment_method.gives_loyalty_points; yes (1) for every method without a value
+ *   (a second run changes nothing, a "no" set on the page stays).
  */
 class LoyaltyScriptsColumnsTest {
 
@@ -65,6 +67,18 @@ class LoyaltyScriptsColumnsTest {
 		assertTrue(script.contains("if object_id(n'sales_header', n'u') is not null and col_length(n'sales_header', "
 				+ "n'loyalty_earn_base') is null alter table sales_header add loyalty_earn_base double precision;"));
 		assertTrue(!script.contains("update sales_header"), "no data");
+		assertTrue(script.contains("where version in ('3.5.0', '3.6.0')"), "the version check");
+	}
+
+	@Test
+	@DisplayName("Rule C: payment_method.gives_loyalty_points, Hibernate's form, guarded; yes only where empty")
+	void givesLoyaltyPointsColumn() throws Exception {
+		assertEquals("gives_loyalty_points bit", column(table(hibernateDdl(), "payment_method"), "gives_loyalty_points"));
+		String script = normalised(script("loyalty-payment-methods.sql"));
+		assertTrue(script.contains("if object_id(n'payment_method', n'u') is not null and col_length(n'payment_method', "
+				+ "n'gives_loyalty_points') is null alter table payment_method add gives_loyalty_points bit;"));
+		assertTrue(script.contains("update payment_method set gives_loyalty_points = 1 where gives_loyalty_points is null"),
+				"yes only for the methods without a value");
 		assertTrue(script.contains("where version in ('3.5.0', '3.6.0')"), "the version check");
 	}
 

@@ -47,6 +47,13 @@ public class PaymentMethod extends _BaseEntity {
 	 */
 	private Boolean sendToErp = true;
 
+	/**
+	 * 3.6.0, loyalty rule C (ZEN): the part of a ticket paid with this method earns loyalty points. Null is true (every
+	 * method of before, the return voucher and the scanned tickets included: the store decides). Read at the sale only
+	 * (LoyaltyService.pointsPaymentShare): a later change of a ticket's payment method does not recalculate its points.
+	 */
+	private Boolean givesLoyaltyPoints = true;
+
 	private String description;
 
 	private Boolean requiresConfirmation = false;

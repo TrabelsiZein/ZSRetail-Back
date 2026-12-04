@@ -33,15 +33,20 @@ import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.LoyaltyTransaction;
 import com.digithink.zsretail.core.model.MemberFunction;
 import com.digithink.zsretail.core.model.MessageConsent;
+import com.digithink.zsretail.core.model.Payment;
+import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType;
+import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
+import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
 import com.digithink.zsretail.core.repository.CustomerRepository;
 import com.digithink.zsretail.core.repository.GeneralSetupRepository;
 import com.digithink.zsretail.core.repository.LoyaltyMemberRepository;
 import com.digithink.zsretail.core.repository.LoyaltyProgramRepository;
 import com.digithink.zsretail.core.repository.LoyaltyTransactionRepository;
 import com.digithink.zsretail.core.repository.MemberFunctionRepository;
+import com.digithink.zsretail.core.repository.PaymentRepository;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -73,6 +78,13 @@ public class LoyaltyService {
 	 */
 	@Autowired(required = false)
 	private LoyaltyNetworkHooks networkHooks;
+
+	/**
+	 * 3.6.0, loyalty rule C: the ticket's saved payments, read at the sale (pointsPaymentShare). Absent in the tests that
+	 * build this service by hand: every ticket then earns on all of it, as before.
+	 */
+	@Autowired(required = false)
+	private PaymentRepository paymentRepository;
 
 	// ───────────────────────────────────────────────────────────────
 	// Configuration
@@ -320,6 +332,8 @@ public class LoyaltyService {
 	 * amount is strictly above applies to the whole ticket; points = floor(amount × rate).
 	 * 3.6.0, loyalty step 3: the goods money earned on (the total less the stamp) is written on the ticket
 	 * (loyaltyEarnBase), saved by the caller, for the ticket's returns.
+	 * 3.6.0, loyalty rule C: the amount is the share paid with methods that give points ({@link #pointsPaymentShare});
+	 * the tier is chosen on it; 0 points: no EARNED row. A later change of a payment's method does not recalculate.
 	 */
 	@Transactional
 	public int earnPoints(Long memberId, SalesHeader salesHeader, CashierSession cashierSession,
@@ -342,14 +356,18 @@ public class LoyaltyService {
 
 		double saleAmount = salesHeader.getTotalAmount() != null ? salesHeader.getTotalAmount() : 0.0;
 		// 3.6.0, loyalty step 3: the goods money the points are earned on (the total less the stamp), kept on the
-		// ticket for its returns
-		double earnBase = roundToMillimes(Math.max(0.0, saleAmount - Math.max(0.0, taxStampAmount)));
+		// ticket for its returns. Rule C (step 4): times the share paid with methods that give points; exactly the
+		// amount of before when every method gives points (share 1)
+		double share = pointsPaymentShare(salesHeader);
+		double goodsMoney = roundToMillimes(Math.max(0.0, saleAmount - Math.max(0.0, taxStampAmount)));
+		double earnBase = share >= 1.0 ? goodsMoney : roundToMillimes(goodsMoney * share);
 		salesHeader.setLoyaltyEarnBase(earnBase);
 		int earnedPoints;
 		Double tierRate = null;
 		if (sortedTierCopies(program).isEmpty()) {
-			// Flat program: base amount and formula unchanged (the stamp included)
-			earnedPoints = (int) Math.floor(saleAmount * program.getPointsPerDinar());
+			// Flat program: base amount and formula unchanged (the stamp included); rule C: the share of that total
+			earnedPoints = share >= 1.0 ? (int) Math.floor(saleAmount * program.getPointsPerDinar())
+					: (int) Math.floor(roundToMillimes(saleAmount * share) * program.getPointsPerDinar() + 1e-9);
 		} else {
 			tierRate = resolvePointsPerDinar(program, earnBase);
 			// The epsilon only absorbs binary rounding (524.9999999999 must count as 525)
@@ -379,6 +397,9 @@ public class LoyaltyService {
 		if (tierRate != null) {
 			description += " (" + formatRate(tierRate) + " pts/TND)";
 		}
+		if (share < 1.0) { // 3.6.0, loyalty rule C
+			description += " (" + Math.round(share * 100.0) + "% paid with methods giving points)";
+		}
 		tx.setDescription(description);
 		tx.setCreatedBy("System");
 
@@ -389,6 +410,45 @@ public class LoyaltyService {
 		loyaltyTransactionRepository.save(tx);
 		log.info("Earned {} points for member {} from sale {}", earnedPoints, member.getCardNumber(), salesHeader.getSalesNumber());
 		return earnedPoints;
+	}
+
+	/**
+	 * 3.6.0, loyalty rule C (ZEN): the share of the ticket paid with methods that give points
+	 * ({@link PaymentMethod#getGivesLoyaltyPoints()}, null is yes), from its saved payments, never from the till:
+	 * (payments with such methods − the change when cash is one of them) / (all payments − the change), between 0 and 1.
+	 * The change is given back from cash only (SalesHeaderService.changeAmount). Cancelled and refunded payments do not
+	 * count. Exactly 1 when every payment's method gives points, without payments and without the payment table (a sale
+	 * as before). Points spent are not a payment: they already lower the total.
+	 */
+	double pointsPaymentShare(SalesHeader salesHeader) {
+		if (paymentRepository == null || salesHeader == null || salesHeader.getId() == null) return 1.0;
+		List<Payment> payments = paymentRepository.findBySalesHeader(salesHeader);
+		if (payments == null || payments.isEmpty()) return 1.0;
+		double paid = 0.0;
+		double eligible = 0.0;
+		boolean cashGivesPoints = false;
+		boolean every = true;
+		for (Payment payment : payments) {
+			if (payment == null || payment.getStatus() == TransactionStatus.CANCELLED
+					|| payment.getStatus() == TransactionStatus.REFUNDED) {
+				continue;
+			}
+			double amount = payment.getTotalAmount() == null ? 0.0 : Math.max(0.0, payment.getTotalAmount());
+			PaymentMethod method = payment.getPaymentMethod();
+			paid += amount;
+			if (method == null || !Boolean.FALSE.equals(method.getGivesLoyaltyPoints())) {
+				eligible += amount;
+				cashGivesPoints |= method != null && method.getType() == PaymentMethodType.CLIENT_ESPECES;
+			} else {
+				every = false;
+			}
+		}
+		if (every) return 1.0;
+		double change = salesHeader.getChangeAmount() == null ? 0.0 : Math.max(0.0, salesHeader.getChangeAmount());
+		double net = paid - change;
+		if (net <= 0.0) return 1.0; // nothing paid: nothing to share (and nothing earned)
+		double share = (eligible - (cashGivesPoints ? change : 0.0)) / net;
+		return Math.max(0.0, Math.min(1.0, share));
 	}
 
 	/**

@@ -258,6 +258,31 @@ class PaymentMethodServiceTest {
 	}
 
 	@Test
+	@DisplayName("3.6.0, loyalty rule C: gives points by default (a new method, a seeded one); changed on update on any"
+			+ " method, the fixed ones and the return voucher included; absent: kept")
+	void givesLoyaltyPoints() {
+		assertTrue(new PaymentMethod().getGivesLoyaltyPoints(), "a seeded method");
+		PaymentMethod sent = method(null, "TR-SERVIMAX", "Ticket", null);
+		sent.setGivesLoyaltyPoints(null);
+		assertTrue(service.prepareCreate(sent).getGivesLoyaltyPoints(), "a new method: yes");
+		PaymentMethod stored = method(20L, "TR-SERVIMAX", "Ticket", null);
+		PaymentMethod off = method(20L, "TR-SERVIMAX", "Ticket", null);
+		off.setGivesLoyaltyPoints(false);
+		assertFalse(service.prepareUpdate(stored, off).getGivesLoyaltyPoints());
+		PaymentMethod kept = method(20L, "TR-SERVIMAX", "Ticket", null);
+		kept.setGivesLoyaltyPoints(null);
+		assertFalse(service.prepareUpdate(stored, kept).getGivesLoyaltyPoints(), "not sent: kept");
+		PaymentMethod voucher = method(8L, "RETURN_VOUCHER", "Bon", PaymentMethodType.RETURN_VOUCHER);
+		when(repository.findByCode("RETURN_VOUCHER")).thenReturn(Optional.of(voucher));
+		PaymentMethod voucherOff = method(8L, "RETURN_VOUCHER", "Bon", null);
+		voucherOff.setGivesLoyaltyPoints(false);
+		assertFalse(service.prepareUpdate(voucher, voucherOff).getGivesLoyaltyPoints(), "the voucher too: the store decides");
+		PaymentMethod chequeOff = method(5L, "ENCAISS-CHEQUE", "Client Chèque", null);
+		chequeOff.setGivesLoyaltyPoints(false);
+		assertFalse(service.prepareUpdate(cheque, chequeOff).getGivesLoyaltyPoints(), "a fixed method too");
+	}
+
+	@Test
 	@DisplayName("Step 3b, the card's settings: the keys of the type, checked by type, saved as General setup saves them")
 	void settings() throws Exception {
 		PaymentMethod cash = method(1L, "CLIENT_ESPECES", "Espèces", PaymentMethodType.CLIENT_ESPECES);

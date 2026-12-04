@@ -95,6 +95,10 @@
   /payment-method/{id}/behaviour-locked`; `/payment-method/ticket-counts` gives `{total, active}` per method. Tests:
   `SessionExportNavSimulationTest` (the real export and sync manager, a recording NAV that can refuse a class),
   `DynamicsNavPaymentLineTest` (network-tests: the EMTOP line DTO), `PaymentMethodServiceTest`, `PaymentMethodsUpgradeTest`.
+- **Payment methods 3.6.0, loyalty rule C**: `PaymentMethod.givesLoyaltyPoints` (column `gives_loyalty_points`, null =
+  yes, on every method, the fixed ones and the return voucher included), the part of a ticket paid with a method that
+  gives none earns no points; read at the sale only (a payment change does not recalculate). `docs/modules/loyalty.md`,
+  "Payment methods that give points".
 - **Payment methods 3.2.0, step 4** (the sale path of scanned tickets; the till's scan card is step 5): a payment entry of a
   `SCANNED_TICKETS` method carries `barcodes` in scan order and no amount (one sent is ignored; the API no longer asks one
   there). `ScannedTicketService.pay` reads each barcode again (`TicketBarcodeParser`, today), then counted = face value -
