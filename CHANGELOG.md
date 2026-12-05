@@ -669,6 +669,12 @@ bons d'achat are a separate topic, not part of this module.
   rule compared), read only for a session with `erpConflictAmount` set.
 
 ### Fixes
+- A refused token answers 401 (test round 2 of 2026-12-05): `JWTAuthorizationFilter` answers a token it cannot verify
+  (expired, bad signature, not a JWT; a login's or a "Gestion" visit's) with 401, and `SecurityConfig.NO_TOKEN` answers
+  a protected path called without a token with 401; before, 403 in both cases (the filter's with an empty body), the
+  status of a signed-in user without the right, which stays 403, as the login's refusal and `/pos-access`'s coded
+  refusals. The `/ho/**` chain is unchanged. `TokenRefusalTest`; `JwtTokensTest`: an ended visit token is 401
+  (`docs/modules/pos-management-access.md`, "A refused token: 401").
 - Payment method change of a saved ticket (Chrome test round of 2026-12-05, point 7: 16 s on a session of 148 sales,
   about 25 s on the screen): `SalesHeaderService.changePaymentMethod` calls `SessionExportService.rebuildPaymentRowsForTicket`
   instead of the full rebuild sale by sale. The session's export rows are computed in memory in one pass

@@ -93,13 +93,13 @@ class JwtTokensTest {
 	}
 
 	@Test
-	@DisplayName("A visit token past its four hours is refused with 403 (never 401: the front would log the POS out)")
+	@DisplayName("A visit token past its four hours is refused with 401 (test round 2: the front ends the visit, the POS stays signed in)")
 	void anEndedVisitTokenIsRefused() throws Exception {
 		Date fiveHoursAgo = new Date(System.currentTimeMillis() - 5 * 3600_000L);
 		Authentication[] user = new Authentication[1];
 		MockHttpServletResponse response = filtered(
 				JwtTokens.visit(ISSUER, "responsable", "caissier1", JwtTokens.VIA_PASSWORD, fiveHoursAgo).getToken(), user);
-		assertEquals(403, response.getStatus());
+		assertEquals(401, response.getStatus());
 		assertNull(user[0], "no user");
 
 		// the same visit one minute before its end is still accepted

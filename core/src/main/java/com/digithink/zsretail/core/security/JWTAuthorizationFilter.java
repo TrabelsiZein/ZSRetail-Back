@@ -19,7 +19,11 @@ import com.auth0.jwt.interfaces.DecodedJWT;
 import lombok.extern.log4j.Log4j2;
 
 /**
- * JWT Authorization Filter - validates JWT tokens on each request
+ * JWT Authorization Filter - validates JWT tokens on each request.
+ * <p>
+ * 3.6.0 test round 2: a token it refuses (invalid, expired: a login's or a visit's) answers 401, the front's "sign in
+ * again"; before, 403. A request without a token goes on: on a protected path {@link SecurityConfig#NO_TOKEN} answers
+ * 401 too. 403 stays for a signed-in user without the right (said by the endpoints).
  */
 @Log4j2
 public class JWTAuthorizationFilter extends OncePerRequestFilter {
@@ -64,7 +68,7 @@ public class JWTAuthorizationFilter extends OncePerRequestFilter {
 
 		} catch (Exception e) {
 			log.error("Token verification failed: {}", e.getMessage());
-			response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+			response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
 			return;
 		}
 

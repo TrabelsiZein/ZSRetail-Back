@@ -2,6 +2,8 @@ package com.digithink.zsretail.core.security;
 
 import java.security.Principal;
 
+import javax.servlet.http.HttpServletResponse;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,6 +18,7 @@ import org.springframework.security.config.annotation.web.configuration.WebSecur
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import com.digithink.zsretail.core.config.ApplicationModeService;
@@ -26,6 +29,14 @@ import com.digithink.zsretail.core.eventlog.service.AccessEvents;
 @EnableWebSecurity
 @EnableGlobalMethodSecurity(prePostEnabled = true)
 public class SecurityConfig extends WebSecurityConfigurerAdapter {
+
+	/**
+	 * 3.6.0 test round 2: a request without a token on a protected path answers 401 ("sign in"), with the JSON error
+	 * body Spring wrote for the 403 of before. A token refused is 401 too ({@link JWTAuthorizationFilter}); 403 stays for
+	 * a signed-in user without the right.
+	 */
+	static final AuthenticationEntryPoint NO_TOKEN = (request, response, e) -> response
+			.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized");
 
 	@Autowired
 	private UserDetailsServiceImpl userDetailsService;
@@ -63,6 +74,8 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
 						// Image serving is public (browser loads directly, no auth header)
 						"/item-image/**")
 				.permitAll().anyRequest().authenticated().and()
+				// 3.6.0 test round 2: no token on a protected path is 401 (before, Spring's default 403)
+				.exceptionHandling().authenticationEntryPoint(NO_TOKEN).and()
 				.addFilter(new JWTAuthenticationFilter(authenticationManagerBean(), applicationModeService, accessEvents))
 				.addFilterBefore(new JWTAuthorizationFilter(), UsernamePasswordAuthenticationFilter.class);
 

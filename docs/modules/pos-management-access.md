@@ -61,8 +61,8 @@ cashier keeps it (`libs/pos-access.js`). Front and back end go together: the pop
 ## `POST /pos-access` (B2: password mode, B3: badge mode)
 
 Store only (`store.posaccess`: `PosAccessAPI`, `PosAccessService`, `PosAccessTries`, `PosAccessRefusal`,
-`PosAccessRequest`, `PosAccessAnswer`). **Not public**: it is called with the host's token (without a token Spring
-Security answers 403). The server decides whether the access is the host's own return or a visit; the front never
+`PosAccessRequest`, `PosAccessAnswer`). **Not public**: it is called with the host's token (without a token, or with
+a token refused, 401 since test round 2: "A refused token" below). The server decides whether the access is the host's own return or a visit; the front never
 chooses.
 
 Request body (never logged; `PosAccessRequest` has no `toString`), one of:
@@ -149,8 +149,8 @@ setting as it applies now.
 ### Refusals
 
 `{ "error": "<English text>", "code": "<CODE>", "params": { … } }` (`CodedRefusal`; the front shows
-`serverErrors.<code>`). **Never 401**: the front reads a 401 as "the login is over" and would log the POS machine's
-user out.
+`serverErrors.<code>`). **Never 401**: the front reads a 401 as "the login is over" and takes the POS machine to the
+login page ("A refused token" below); a 401 here only ever comes from the security filter (the host's token refused).
 
 | Code | Status | Params | When |
 |---|---|---|---|
@@ -195,7 +195,7 @@ he entered and since when come from the token (`JwtTokens.visitOf`), never from 
 - It writes the event `POS_VISIT_ENDED`, nothing else. **The server keeps no list of visits**: the token is still
   accepted until its four hours (`roadmap/open-points.md`); the front must forget it.
 - Called with a token that is not a visit's (the host's own): **400** `POS_ACCESS_NOT_A_VISIT`, no event. A visit
-  token past its end never reaches the endpoint (403 from the filter): such a visit has no `POS_VISIT_ENDED`, and
+  token past its end never reaches the endpoint (401 from the filter; 403 before test round 2): such a visit has no `POS_VISIT_ENDED`, and
   its start event bounds it (four hours at most).
 - Two calls for one visit write two events (nothing remembers the first).
 
@@ -208,11 +208,38 @@ events). It differs by:
 
 - its life: `JwtTokens.VISIT_MINUTES`, **four hours** (the login's is five months). The screen ends a visit long
   before (the idle minutes); four hours is the limit when the screen does not (a browser closed during a visit). Past
-  it the token is refused with 403, as any expired token;
+  it the token is refused with 401, as any expired token (403 before test round 2);
 - four claims: `visit` (true), `host` (the host's login), `via` (`PASSWORD` or `BADGE`), `since` (when it started,
   milliseconds since 1970; not the standard `iat`, which a verifier checks against its clock: a visit must not be
   refused because the server's clock was set back a second). `JwtTokens.visitOf(<Authorization header>)` reads them
   back (null for anything that is not a valid visit token); `POST /pos-access/end` is its one reader today.
+
+## A refused token: 401 (test round 2, 2026-12-05)
+
+Before, every token the server refused answered **403**, the same status as a signed-in user without the right: an
+expired token (`JWTAuthorizationFilter`, an empty body) or none at all (Spring's default entry point, its JSON error
+body). The front did nothing of it: the POS stayed on screen with every call refused (the fallback payment methods,
+the cart promotion missing from the total, "Failed to load item families").
+
+- **Back end**: `JWTAuthorizationFilter` answers a token it cannot verify (expired, bad signature, not a JWT: a login's
+  or a visit's) with **401**; `SecurityConfig.NO_TOKEN`, the entry point, answers a protected path called without a
+  token with **401** (the JSON error body of before). **403 stays for a signed-in user without the right** (said by
+  the endpoints), and for the coded refusals of `/pos-access`. The login's own refusal (a wrong password) is still
+  403 (`JWTAuthenticationFilter`). The `/ho/**` chain (a store's key) is unchanged. Tests: `TokenRefusalTest`,
+  `JwtTokensTest.anEndedVisitTokenIsRefused`.
+- **Front** (`libs/token-refused.js` says what a 401 means, `services/tokenRefused.js` acts on it; called by the axios
+  interceptor of `@core/auth/jwt/jwtService.js`, whose template token refresh, never served by this back end, is gone,
+  and by `askPosAccess`, `askPosBlock`):
+  - the token refused is **the visit's**: the visit ends as at its expiry (`returnToPos(router, 'EXPIRED')`); the
+    cashier stays signed in;
+  - the token refused is **the signed-in user's**: its token and data leave `localStorage` (no `POST /logout`: its
+    token is refused), a visit on top of it ends, and the app goes to the login page **without a reload**. The cart
+    stays in memory and the rule of the login applies (`Login.vue`, `tillSignIn`): the same user signs in again and
+    finds his cart; another user, the cart is logged `CART_LEFT_AT_LOGOUT` under the previous user and emptied;
+  - nothing for the login request itself, a request sent without a token, or with a token no longer in use (an answer
+    that comes after a new login). The request still fails: a screen's own message may show.
+  - `POST /pos-access/end` and the event log's silent calls (`quietGet`, `postLogout`) keep their silence: the end of a
+    visit already ended is not followed.
 
 The host's own login is never replaced by a visit: the front keeps the visit beside it (decision 1 of the roadmap).
 
@@ -315,7 +342,9 @@ Zein's five decisions of 2026-12-05.
   watcher).
 - **The route guard** (`router/index.js`, after the till mode's rule, before the session check): during a visit a
   till route (`meta.pos`) goes to the visitor's home, the admin home, without a message. A sale is never made under the
-  visitor's name. "Retour à la caisse" ends the visit before it goes to the till.
+  visitor's name. "Retour à la caisse" ends the visit before it goes to the till. A page the visitor has no right on
+  (test round 2) opens the admin home with a toast ("Page non autorisée", `pos.posVisit.noRightTitle`, `noRightText`),
+  the strip with it, never the bare "You are not authorized" page, which has neither; the visit goes on.
 - **Every logout during a visit is its end**: the navbar's "Déconnexion" (F2), the licence page's "Déconnexion"
   (`LicenseExpired.vue`) and the session opening's "Annuler et se déconnecter" (`OpenSession.vue`, a till route: only
   if the guard were passed). The till's own logout after a session's closing (`ItemSelection.vue`) is on a till route,
@@ -408,7 +437,10 @@ Zein's decisions of 2026-12-05.
 - **The reading is TillAuthPopup's**, no new method: a text field that has the focus, where the scanner (a keyboard
   wedge) types the code and Enter; the code hidden (`-webkit-text-security: disc`), no autofill. The field takes the
   focus when the popup opens and again after the modal's transition (150 ms), as TillAuthPopup's. "Entrer" sends a code
-  typed by hand.
+  typed by hand. Test round 2: the switch's buttons never take the focus from a click or a touch (`mousedown`
+  prevented), and choosing "Badge" or a refusal gives the field the focus at once and again 150 ms later
+  (`focusSoon`): a scan never goes to the tab. In the browsers without the masked text field, the password field is
+  `autocomplete="new-password"`.
 - **The call**: `POST /pos-access` `{mode: "BADGE", badgeCode}` (`badgeBody`: the code trimmed) with the signed-in
   user's token. The field is emptied as the call leaves: the code is kept nowhere. A visit starts as by password; **the
   host's own badge** is the same user (`sameUser: true`, no token): he keeps his own token and leaves the till mode for
@@ -503,7 +535,8 @@ server's label (`EventLogPage.codeLabel`). Since F2 the locale files name the fi
   `ZZDataInitializerPosManagementTest` (the three rows on every kind of store, none on a head office, an existing row
   kept), `AppConfigAPITest.posManagement` (the field, its defaults, `null` on a head office; the key is last in the
   JSON), `JwtTokensTest` (the login's token unchanged, the visit's claims and four hours, the filter reads the visitor,
-  an ended visit token is a 403, `visitOf` and what it refuses), `AccessEventsTest` (the relabelled sentence).
+  an ended visit token is a 401, `visitOf` and what it refuses), `TokenRefusalTest` (test round 2: 401 for a login
+  token expired, a token that does not verify, no token; a valid token goes on), `AccessEventsTest` (the relabelled sentence).
 - store: `PosAccessServiceTest` (the password mode: every rule above, the order of the checks, its events, no 401;
   the end of a visit: the token's claims, the minutes, the reason, not a visit's token, someone gone; the log off or
   failing), `PosAccessBadgeTest` (the badge mode: a visit, the host's return without a token, each badge refusal, the
