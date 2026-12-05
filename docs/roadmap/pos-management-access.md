@@ -91,7 +91,7 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
 | F1 | The identity module: the visit in `sessionStorage`, the token and the rights read through it | **built** 2026-12-05 (`src/auth/identity.js`, `tools/pos-visit-check.mjs`; no visible change) |
 | F2 | The popup "Accès à la gestion", password mode, replacing `TillAdminModal`; the bare end of a visit ("POS" and "Déconnexion" during a visit) | **built** 2026-12-05 (no screen test yet) |
 | F3 | The visit: the strip, "Retour à la caisse", the route guard, the navbar | **built** 2026-12-05 (screen test of F2 and F3 together, next) |
-| F4 | The automatic return: the idle minutes, the 30-second countdown, "Rester" | |
+| F4 | The automatic return: the idle minutes, the 30-second countdown, "Rester"; the token's end; the cashier's ticket kept for a reload | **built** 2026-12-05 (screen test with F2 and F3, next) |
 | F5 | The badge mode, the mode remembered per POS machine | |
 | F6 | The three fields on the General setup page, their labels (`AdminLabels` through `admin-labels-check.mjs`), the `serverErrors.*` texts in fr, en and ar, the user guide | |
 
@@ -112,7 +112,7 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
   active token) even during a visit's retry; the front never sends a visit token to it. A visit starts with
   `startVisit(answer)` then `ability.update(visit.user.abilities)`; the same user's answer is no visit (`startVisit`
   gives null): the return of before (a login's token by password, none by badge).
-- **F3, F4, the end of a visit**: `endVisit()` gives the record, `POST /pos-access/end` goes with its `token` (an
+- **F3, F4, the end of a visit** (F4: in `finishReturn`, called by the router's guard): `endVisit()` gives the record, `POST /pos-access/end` goes with its `token` (an
   explicit header: the axios default is the cashier's again once the record is gone), then `ability.update` with the
   signed-in user's abilities. Never `tillLogout`, `tillSignIn` or `pos/dropCart`: a visit is not a user change, the
   cashier's cart stays (`tools/pos-visit-check.mjs`, `event-log.md` "The cart at a user change").
@@ -134,9 +134,17 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
   ending a visit. F3's choices: the visit made reactive (`visitNow` in `services/posVisit.js`, read again at each route
   change): F2's navbar read it once at its mount, and the navbar stays mounted from the till to the admin pages; the
   strip sticky under the navbar, the header gradient; the names in `<bdi>` for Arabic.
-- **F4, to settle first: the cashier's cart at a reload during a visit.** The cart, held ticket, customer and table
-  live in memory (Vuex): a reload of the tab during a visit (the visit continues, decided) loses them, as a reload at
-  the till does (`CART_LOST_ON_RELOAD`). Ways: (a) keep the till's state in `sessionStorage` while a visit runs and put
-  it back at the start (the cart record then not "lost"); (b) a browser warning before a reload while the cashier's
-  cart has lines; (c) accept it as at the till.
+- **F4, built** (Zein's four decisions, 2026-12-05): (1) a reload during a visit puts the cashier's ticket back (way
+  a: `sessionStorage`, the signed-in cashier's only, dropped at the return and every sign-out, no
+  `CART_LOST_ON_RELOAD`; ready for a plain reload at the till behind `SNAPSHOT_AT_TILL`, off); (2) the idle return:
+  clicks, keys, touches, scrolling, not mouse moves, the setting's minutes, a centred 30-second countdown with "Rester"
+  and "Retour à la caisse", reason `IDLE`; (3) the token's end: the same countdown with its sentence, reason
+  `EXPIRED`; (4) unsaved work: answered in `modules/pos-management-access.md` (F4), proposals not built.
+- **F4's choices, for Zein's word**: (a) the return navigates first and the visit ends in the router's guard once the
+  page left agreed (before, a page refusing to be left stayed under the cashier's identity); an automatic return
+  passes `ConventionPage`'s and `TransferReceptionPage`'s leave guards; (b) the expiry fires 2 minutes before the
+  token stops (its end said with it) and its popup has no "Rester"; (c) the token's end on the browser's clock (the
+  token's life from the claim `since`); (d) while the countdown shows, only "Rester" keeps the visit; (e) "Retour à la
+  caisse" in the popup is `MANUAL`; (f) a visit found over at the start is ended at once (`REOPENED`) after its ticket
+  came back.
 - **F6**: the three rows have no label in `AdminLabels` until the page shows them.

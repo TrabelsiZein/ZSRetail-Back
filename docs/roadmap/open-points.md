@@ -80,10 +80,19 @@ active; a visit token (four hours) limits the same gap for a visitor.
 Logged 2026-12-05 (3.6.0, step F2, Zein: noted, no work now). A visit lives in the tab's `sessionStorage`; a browser
 copies it into a tab made by "Dupliquer l'onglet" (and into a tab a page opens itself). Both tabs are then the same
 visit: one returning to the POS ends it on the server and in its own tab, the other still holds the record and the
-visit's token until it is reloaded after its idle minutes, closed, or its own "POS" / "Déconnexion" is pressed. Not
+visit's token until its own idle minutes end it (F4: each tab counts its own activity), it is closed, or its own
+"Retour à la caisse" is pressed. Not
 a user change (the cashier's login is shared by every tab, unchanged); the second tab only keeps the visitor's pages a
 while longer. A fix, if it matters: a `storage` event on a localStorage key written at each visit end, read by the
 other tabs of the same visit.
+
+## "Gestion" from a POS machine: a list's column layout saved after the visit's end
+
+Logged 2026-12-05 (3.6.0, step F4). `List.vue` saves a changed column layout when the list is left
+(`beforeDestroy`). At a return to the POS the visit ends in the router's guard, before the list is destroyed: that
+call goes with the cashier's token, so a visitor's column changes on the last list are saved under the cashier, or
+refused. Harmless (a layout, no data). A fix, if it matters: `List.vue` saves in a `beforeRouteLeave` of its page, or
+`finishReturn` runs after the navigation (`router.afterEach`), the page then gone.
 
 ## "Gestion" from a POS machine: a visit token is accepted after the visit's end
 

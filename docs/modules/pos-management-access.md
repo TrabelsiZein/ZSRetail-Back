@@ -182,7 +182,7 @@ time, then forgets it), body:
 |---|---|
 | `MANUAL` | The visitor chose "Retour à la caisse" (or "Déconnexion", which is the return during a visit) |
 | `IDLE` | The idle minutes passed and nobody chose "Rester" |
-| `EXPIRED` | The visit reached its four hours (the front ends it just before the token's `expiresAt`) |
+| `EXPIRED` | The visit reached its four hours (the front ends it 2 minutes before its token stops, F4) |
 | `REOPENED` | The page was opened again with a visit left in the tab: it is ended, not resumed |
 
 Absent or anything else is kept as `UNKNOWN`, never as typed. **204**, no body. Who the visitor and the host are, how
@@ -220,7 +220,7 @@ nothing (it cannot reach a cart, a logout or the store) and runs in node on give
 | Word | Where | Read by |
 |---|---|---|
 | **signed-in user** | `userData` and `accessToken` in `localStorage`, written by `Login.vue` (and `TillAdminModal` for the same user); a visit never writes them | `signedInUser`, `signedInLogin`, `signedInToken`, `isSignedIn`; `isUserLoggedIn`, the cart's owner (`store/pos` `noteCart`), the event log's `postLogout` and its queue's sender |
-| **visit** | `posVisit` in `sessionStorage` (this tab): `{token, host, via, since, expiresAt, idleMinutes, lastActivity, user}`, `user` in the shape of `Login.vue`'s `userData` (abilities built from `permissions` as at the login) | `currentVisit`, `isVisit`, `visitState` |
+| **visit** | `posVisit` in `sessionStorage` (this tab): `{endsAt, token, host, via, since, expiresAt, idleMinutes, lastActivity, user}` (`endsAt`, F4: when its token stops, on this browser's clock), `user` in the shape of `Login.vue`'s `userData` (abilities built from `permissions` as at the login) | `currentVisit`, `isVisit`, `visitState` |
 | **active user** | the visitor during a visit, else the signed-in user | `activeUser`, `activeToken`; `getUserData`, the axios token (`useJwt` `getToken`), the abilities read at start (`libs/acl/ability.js`), the event log's silent GET |
 
 - A stored visit counts **only on top of its host's login** (`host` = the signed-in login, case and spaces ignored):
@@ -229,7 +229,7 @@ nothing (it cannot reach a cart, a logout or the store) and runs in node on give
 - `startVisit(answer)` keeps the record of a `/pos-access` answer that is a visit (not `sameUser`, a token, the terms),
   only when its host is the signed-in user; `noteVisitActivity()` moves `lastActivity`; `endVisit()` removes the record
   and returns it (its token is the one `POST /pos-access/end` needs). These three write `sessionStorage` only.
-- The reads never write. `visitState(now)` says `over: 'EXPIRED'` (the answer's `expiresAt` reached) or `'IDLE'` (no
+- The reads never write. `visitState(now)` says `over: 'EXPIRED'` (its `endsAt` reached) or `'IDLE'` (no
   activity for the idle minutes; 0: never) and acts on nothing: the screens (F3, F4) decide, call `/pos-access/end`,
   then `endVisit()` and give the cashier's abilities back (`ability.update`).
 - `isTillMode()` is false during a visit (the visitor is in the admin pages; the cashier's till mode comes back with
@@ -300,11 +300,77 @@ Zein's five decisions of 2026-12-05.
   (`LicenseExpired.vue`) and the session opening's "Annuler et se déconnecter" (`OpenSession.vue`, a till route: only
   if the guard were passed). The till's own logout after a session's closing (`ItemSelection.vue`) is on a till route,
   never reached during a visit; `UserDropdown.vue` (the template's) is mounted by no layout.
-- **The return touches nothing of the till**: `returnToPos` dispatches no store action; the cashier's cart, held
+- **The return touches nothing of the till**: the return (F4: `returnToPos`, `finishReturn`) dispatches no store action; the cashier's cart, held
   ticket, customer, table, session and till mode are as he left them (Vuex, in memory). No password to come back.
-- **Not covered: a reload during a visit.** The till's cart lives in memory (Vuex, not persisted): a reload of the tab
-  during a visit loses the cashier's cart as a reload at the till does (`CART_LOST_ON_RELOAD` at the start). The
-  visit itself continues (decided). To settle at F4, the start's check (`roadmap/pos-management-access.md`).
+- **A reload during a visit** keeps the cashier's ticket since F4 (below).
+
+## The front: the automatic return and the ticket kept for a reload (F4)
+
+Zein's four decisions of 2026-12-05.
+
+**The visit's clock** (`libs/visit-clock.js`, no import, node-tested; `components/pos/PosVisitWatch.vue` in `App.vue`,
+every layout). Each second it reads the tab's visit and where it stands (`visitPhase`):
+
+| Moment | What the screen does | Reason |
+|---|---|---|
+| No click, key, touch or scroll for the idle minutes less 30 s (`POS_MANAGEMENT_IDLE_MINUTES`, 5 by default; 0: never) | The countdown popup: "Toujours là ?", the sentence, 30 s counted down, a large "Rester" (64 px) and "Retour à la caisse" | |
+| The countdown reaches 0 | The visit ends and the POS comes back | `IDLE` |
+| 2 min 30 s before the visit token stops (four hours), **even while the visitor is active** | The same popup: "Fin de la visite", "La visite atteint sa durée maximale (4 h) : elle se termine et la caisse revient à {cashier}. Pour continuer, rouvrez « Gestion » depuis la caisse." No "Rester": the token cannot be made longer | |
+| Its countdown reaches 0 (2 minutes before the token stops: its end is still said with it) | The visit ends | `EXPIRED` |
+| The page starts with a visit already past its time (a reload) | The visit ends at once | `REOPENED` |
+| "Retour à la caisse" in the popup | As the strip's button | `MANUAL` |
+
+- **Activity**: clicks, keys, touches and scrolling on the page (capture listeners, passive), never a mouse move; written
+  to the visit (`noteVisitActivity`) at most every 5 s. While the countdown shows, the page's activity does not count:
+  only "Rester" keeps the visit. The idle return and the expiry share one popup; the nearer moment wins (the expiry on
+  a tie: staying cannot push it back).
+- **The token's end on this browser's clock**: `endsAt` = the start here plus the token's life (the answer's
+  `expiresAt` less the token's claim `since`, both the server's; `@/auth/identity` `visitEndsAt`). A POS machine
+  whose clock differs from the server's still ends the visit before its token stops.
+- The popup: centred, no close by the backdrop or Esc, the cashier's name in a `<bdi>`, texts in fr, en and ar
+  (`pos.posVisit.idleTitle`, `idleText`, `expiryTitle`, `expiryText`, `countdown`, `seconds`, `stay`).
+
+**The return, reworked** (`services/posVisit.js`): `returnToPos(router, reason)` navigates to the till
+(`pos-item-selection`); the router's guard ends the visit there (`finishReturn`: `endVisit()`, `POST /pos-access/end`
+with the visit's token and the reason, the kept ticket dropped, the signed-in user's rights) **once the page left
+agreed to go**. Before F4 the visit ended first: a page that refused to be left (below) then stayed on screen under the
+cashier's identity. Now a page that keeps its unsaved work keeps the visit too (a manual return asks it, as any
+navigation). An **automatic** return (`IDLE`, `EXPIRED`, `REOPENED`: `isAutomaticReturn()`) passes the two pages'
+leave guards; if a navigation is in the way, the watch tries again after 5 s.
+
+**The ticket kept for a reload** (`libs/till-snapshot.js`, node-tested; `services/tillSnapshot.js`; the store's
+`pos/RESTORE_TICKET`):
+
+- At a visit's start, and at each change of the pos store while it runs, the ticket is written to the tab's storage
+  (`posTicketSnapshot` in `sessionStorage`): the cart lines and summary, the codes, the convention card and its
+  limits, the held ticket, the customer, the table, the payments typed (`TICKET_FIELDS`); never the session (checked
+  again on the way to the till) or the till mode. Its owner is the signed-in login.
+- At the start of the page (`main.js`, before the lost-cart check): the signed-in user's own snapshot is put back
+  (`RESTORE_TICKET`: no cart note, the cart's record kept), so **no `CART_LOST_ON_RELOAD`**; a snapshot of another
+  login, or with nobody signed in, is dropped (the cart rule: the next user never finds the previous one's ticket).
+- Dropped at the return (the ticket is in memory again) and at every sign-out (the router's guard, nobody signed in).
+- **Ready for a plain reload at the till, not on**: the same code takes reason `TILL` when `SNAPSHOT_AT_TILL`
+  (`libs/till-snapshot.js`) is true; today it is false (Zein, 2026-12-05), and a reload at the till loses the cart as
+  before.
+
+**Unsaved work when the automatic return fires** (Zein's question 4; what the code does today):
+
+- **Most admin pages** (the lists, the cards, the edit popups, General setup, the items' and customers' cards…) have
+  no leave guard: any navigation drops what is typed and not saved, popups included. The automatic return does the
+  same. An active visitor never meets the idle return (each click, key or scroll moves it); the **expiry** can reach
+  active work, with 30 s of warning, once in four hours.
+- **`ConventionPage.vue`** asks before leaving a changed form (`beforeRouteLeave` `confirmLeave`, and the browser's
+  `beforeunload`): a manual return asks; an automatic one goes without asking (decided here: the visit must end; the
+  countdown said it), the changes are lost.
+- **`TransferReceptionPage.vue`** refuses to be left while a scan is being sent or the reception is locked: a manual
+  return is refused as before; an automatic one goes (every scan the server answered is saved; a scan still on its way
+  may be lost: scan it again at the next visit).
+- **`List.vue`** saves a changed column layout when it is left (`beforeDestroy`): after a return that call goes with
+  the cashier's token (the visit has ended), so a visitor's column changes on the last list may be saved under the
+  cashier or refused. Already so in F3; harmless, noted (`roadmap/open-points.md`).
+- **Proposed, not built**: (1) the countdown says "unsaved changes will be lost" when the page has a leave guard
+  (a page would declare it); (2) for the expiry, the popup's "Retour à la caisse" first saves what the page can save
+  (ConventionPage's own save) — each needs its page's work, so they wait for a request.
 
 ## Events
 
