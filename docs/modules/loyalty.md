@@ -279,8 +279,11 @@ default: every programme earns on every line until the switch is turned off.
   cart (each line's TTC, discount source, discount, clearance flag, public and unit prices), a cart promotion or a
   ticket discount taking the whole ticket with rule A off, the same base, tier and stamp rule as the sale. Both switches
   on: the share is exactly 1, the number of before. Rule C is still unknown there (a maximum). The server decides at the
-  sale; the till only previews. Proved by `tools/loyalty-points-check.mjs` (the cases of `LoyaltyEligibleLinesTest`
-  beside those of `LoyaltyEarningTiersTest`).
+  sale; the till only previews. A cart line that earns nothing because of rule A or B carries a small "0 pt" badge on
+  its title row (`lineEarnsNothing`; `pos.itemSelection.noPointsBadge` / `noPointsTitle`, fr / en / ar; the size of the
+  other title badges, so the line keeps its height): with rule A off and a discount on the total, every line; never
+  with both switches on, never without a member on the ticket. Proved by `tools/loyalty-points-check.mjs` (the cases of
+  `LoyaltyEligibleLinesTest` beside those of `LoyaltyEarningTiersTest`, and the hint's).
 - **Database**: `db/3.6.0/loyalty-eligible-lines.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or
   3.6.0, unchanged) adds the three columns in Hibernate's form (`LoyaltyScriptsColumnsTest`); no data (null: yes).
 - Tests: `LoyaltyEligibleLinesTest` (core: defaults unchanged and no line read; rule A with a promoted line, a manual
