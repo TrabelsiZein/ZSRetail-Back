@@ -21,8 +21,8 @@ import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
 
 /**
- * 3.6.0, "Gestion" from a POS machine, B2: the two tokens JwtTokens signs, and what JWTAuthorizationFilter makes of a
- * visit token (the visitor's calls, until it ends).
+ * 3.6.0, "Gestion" from a POS machine, B2 and B4: the two tokens JwtTokens signs, what JWTAuthorizationFilter makes of a
+ * visit token (the visitor's calls, until it ends), and what visitOf reads back from one.
  */
 class JwtTokensTest {
 
@@ -108,5 +108,41 @@ class JwtTokensTest {
 				almostFourHoursAgo).getToken(), user);
 		assertEquals(200, response.getStatus());
 		assertEquals("responsable", user[0].getPrincipal());
+	}
+
+	@Test
+	@DisplayName("B4: a visit token says when it started, and visitOf reads a visit back from the Authorization header")
+	void visitOf() {
+		Date now = new Date(System.currentTimeMillis() - 12 * 60_000L);
+		String token = JwtTokens.visit(ISSUER, "responsable", "caissier1", JwtTokens.VIA_BADGE, now).getToken();
+		assertEquals(Long.valueOf(now.getTime()), verified(token).getClaim(JwtTokens.CLAIM_SINCE).asLong());
+		assertNull(verified(token).getIssuedAt(), "no iat: a clock set back must not refuse a visit");
+
+		JwtTokens.Visit visit = JwtTokens.visitOf(SecurityParams.HEADER_PREFIX + token);
+		assertEquals("responsable", visit.getVisitor());
+		assertEquals("caissier1", visit.getHost());
+		assertEquals("BADGE", visit.getVia());
+		assertEquals(now, visit.getSince());
+		assertEquals((now.getTime() + 240 * 60_000L) / 1000, visit.getExpiresAt().getTime() / 1000);
+	}
+
+	@Test
+	@DisplayName("B4: visitOf is null for anything that is not a visit: no header, a login's token, a token past its end,"
+			+ " another signature, no Bearer prefix")
+	void visitOfNothing() {
+		assertNull(JwtTokens.visitOf(null));
+		assertNull(JwtTokens.visitOf(""));
+		assertNull(JwtTokens.visitOf(SecurityParams.HEADER_PREFIX + "not.a.token"));
+		assertNull(JwtTokens.visitOf(SecurityParams.HEADER_PREFIX + JwtTokens.login("/zsretail/api/login", "amal").getToken()),
+				"the host's own token is no visit");
+		String visit = JwtTokens.visit(ISSUER, "responsable", "caissier1", JwtTokens.VIA_PASSWORD).getToken();
+		assertNull(JwtTokens.visitOf(visit), "no Bearer prefix");
+		Date fiveHoursAgo = new Date(System.currentTimeMillis() - 5 * 3600_000L);
+		assertNull(JwtTokens.visitOf(SecurityParams.HEADER_PREFIX
+				+ JwtTokens.visit(ISSUER, "responsable", "caissier1", JwtTokens.VIA_PASSWORD, fiveHoursAgo).getToken()),
+				"past its four hours");
+		String forged = JWT.create().withSubject("responsable").withClaim(JwtTokens.CLAIM_VISIT, Boolean.TRUE)
+				.withClaim(JwtTokens.CLAIM_HOST, "caissier1").sign(Algorithm.HMAC256("another secret"));
+		assertNull(JwtTokens.visitOf(SecurityParams.HEADER_PREFIX + forged), "not signed by this application");
 	}
 }

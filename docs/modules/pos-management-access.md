@@ -9,10 +9,10 @@ POS comes back to the cashier at the end of the visit.
 A store only: a head office has no till. The decisions, the steps and what is still to build:
 `roadmap/pos-management-access.md`.
 
-**Built so far (back end only):** B1 the three settings and the `/config` field, B2 `POST /pos-access` in password
-mode, B3 its badge mode and the block after 5 refusals. **Not built yet:** the visit's own events and
-`POST /pos-access/end` (B4), every screen (F1 to F6): until the front calls it, nothing uses the endpoint and the till
-works as before 3.6.0.
+**Built so far (the back end, complete but B5):** B1 the three settings and the `/config` field, B2
+`POST /pos-access` in password mode, B3 its badge mode and the block after 5 refusals, B4 the events and
+`POST /pos-access/end`. **Not built yet:** every screen (F1 to F6): until the front calls them, nothing uses the two
+endpoints and the till works as before 3.6.0.
 
 ## Words
 
@@ -93,9 +93,8 @@ typed. In badge mode `username` and `password` are not read.
    `POS_ACCESS_ACCOUNT_INACTIVE`; a cashier role → `POS_ACCESS_CASHIER_ROLE` (the host himself included: a cashier
    has no admin pages; a cashier's badge is told so only once it is a valid badge).
 9. Who enters is the host (same `id`): **the return of before**. Answer `sameUser: true` and the login's fields.
-   By password: a login's token (five months, as `POST /login`), and the event `ADMIN_RETURN_VERIFIED`, as the login
-   request marked `TILL_ADMIN_RETURN` wrote it. **By badge: `token` is `null`**, the host keeps the token he holds
-   (a badge alone never makes a five-month token).
+   By password: a login's token (five months, as `POST /login`). **By badge: `token` is `null`**, the host keeps the
+   token he holds (a badge alone never makes a five-month token). The event `ADMIN_RETURN_VERIFIED` in both modes.
 10. Someone else: he must have a role (else `POS_ACCESS_NO_ROLE`: no page to open). **A visit**: answer
     `sameUser: false`, the visitor's fields, a visit token and the visit's terms.
 
@@ -115,7 +114,7 @@ tries together, in the store's memory (a restart forgets the counts and the bloc
 - An access given (the host's return or a visit) ends the run; so does a quarter of an hour without a refusal
   (`RUN_ENDS_AFTER`).
 - Each refusal is one WARN line of the server log (the address, the host, the mode, the code, its rank in the run),
-  never the password, the login typed or the badge's code. The events: below.
+  never the password, the login typed or the badge's code, and one event (below).
 - The table is bounded (`MAX_RUNS`, 10,000 addresses: past it the ended runs leave, then all).
 
 Behind a reverse proxy every POS machine would have the proxy's address and the count would be the store's, not the
@@ -161,9 +160,36 @@ user out.
 | `POS_ACCESS_ACCOUNT_INACTIVE` | 403 | | Right password or valid badge, the account is deactivated · counted |
 | `POS_ACCESS_CASHIER_ROLE` | 403 | `role` (the role's label) | Right password or valid badge, a cashier role · counted |
 | `POS_ACCESS_NO_ROLE` | 403 | | Right password or valid badge, a visitor without a role · counted |
+| `POS_ACCESS_NOT_A_VISIT` | 400 | | `POST /pos-access/end` only: the call is not made with a visit's token |
 
 A counted refusal that is the 5th of its run also carries `blocked: true` and `minutes` (the block's length): the
 front can say at once that the access is blocked.
+
+## `POST /pos-access/end` (B4)
+
+The visit is over, the POS goes back to its user. Called **with the visit's token** (the front sends it one last
+time, then forgets it), body:
+
+```json
+{ "reason": "MANUAL" }
+```
+
+| `reason` | When the front sends it |
+|---|---|
+| `MANUAL` | The visitor chose "Retour à la caisse" (or "Déconnexion", which is the return during a visit) |
+| `IDLE` | The idle minutes passed and nobody chose "Rester" |
+| `EXPIRED` | The visit reached its four hours (the front ends it just before the token's `expiresAt`) |
+| `REOPENED` | The page was opened again with a visit left in the tab: it is ended, not resumed |
+
+Absent or anything else is kept as `UNKNOWN`, never as typed. **204**, no body. Who the visitor and the host are, how
+he entered and since when come from the token (`JwtTokens.visitOf`), never from the body.
+
+- It writes the event `POS_VISIT_ENDED`, nothing else. **The server keeps no list of visits**: the token is still
+  accepted until its four hours (`roadmap/open-points.md`); the front must forget it.
+- Called with a token that is not a visit's (the host's own): **400** `POS_ACCESS_NOT_A_VISIT`, no event. A visit
+  token past its end never reaches the endpoint (403 from the filter): such a visit has no `POS_VISIT_ENDED`, and
+  its start event bounds it (four hours at most).
+- Two calls for one visit write two events (nothing remembers the first).
 
 ## The visit token
 
@@ -175,24 +201,62 @@ events). It differs by:
 - its life: `JwtTokens.VISIT_MINUTES`, **four hours** (the login's is five months). The screen ends a visit long
   before (the idle minutes); four hours is the limit when the screen does not (a browser closed during a visit). Past
   it the token is refused with 403, as any expired token;
-- three claims: `visit` (true), `host` (the host's login), `via` (`PASSWORD` or `BADGE`). Nothing reads them yet:
-  B4's events and `POST /pos-access/end` will.
+- four claims: `visit` (true), `host` (the host's login), `via` (`PASSWORD` or `BADGE`), `since` (when it started,
+  milliseconds since 1970; not the standard `iat`, which a verifier checks against its clock: a visit must not be
+  refused because the server's clock was set back a second). `JwtTokens.visitOf(<Authorization header>)` reads them
+  back (null for anything that is not a valid visit token); `POST /pos-access/end` is its one reader today.
 
 The host's own login is never replaced by a visit: the front keeps the visit beside it (decision 1 of the roadmap).
 
 ## Events
 
-B2 and B3 write only what existed before 3.6.0, through `AccessEvents` (not changed), in password mode:
+B4. Written by `store.posaccess.PosAccessEvents` (the event log: `event-log.md`), each at once (`writeNow`), in
+French sentences as the other events. Subject type `LOGIN` for all. Since B4 `/pos-access` writes no `LOGIN_REFUSED`
+any more: its refusals are its own.
 
-- the host's own return, right password: `ADMIN_RETURN_VERIFIED`;
-- a wrong password or an unknown login, and a deactivated account: `LOGIN_REFUSED` "(retour à l'administration)",
-  counted with the login's refusals (`LOGIN_REFUSED_REPEATED` from the fifth in a row).
+| Code | Importance | Label | When | User | New value |
+|---|---|---|---|---|---|
+| `ADMIN_RETURN_VERIFIED` | Step | "Accès à la gestion" | The host's own return, by password or by badge | the host | |
+| `POS_VISIT_STARTED` | Notable | "Visite de gestion commencée" | A visit starts | the visitor | `PASSWORD` or `BADGE` |
+| `POS_VISIT_ENDED` | Step | "Visite de gestion terminée" | `POST /pos-access/end` | the visitor | `MANUAL`, `IDLE`, `EXPIRED`, `REOPENED`, `UNKNOWN` |
+| `POS_ACCESS_REFUSED` | Notable | "Accès à la gestion refusé" | A refusal (below) | who was tried, when the login or the badge is his | the refusal's code |
+| `POS_ACCESS_BLOCKED` | Alert | "Accès à la gestion bloqué" | The 5th refusal of a run, and each call refused during the block | as above; nobody during the block | the refusal's code (`POS_ACCESS_BLOCKED` during the block) |
 
-A visit that starts writes **no event yet** (a server log line only); the host's return by badge, a refusal by badge,
-a cashier-role refusal, a block and the off-for-cashiers refusal write none either: each counted refusal and each
-block is a WARN line of the server log. Step B4 adds `POS_VISIT_STARTED`, `POS_VISIT_ENDED`, `POS_ACCESS_REFUSED`
-(an Alert when the address is blocked) and gives every refusal of `/pos-access` its own wording. An event that
-cannot be written never changes the answer.
+- **`ADMIN_RETURN_VERIFIED` is relabelled** "Accès à la gestion" (was "Retour à l'administration"; the code stays, the
+  rows of before keep their text). Its sentence: "Accès à la gestion — mot de passe vérifié pour {name}, depuis
+  {address}." or "… badge vérifié …". The login request marked `TILL_ADMIN_RETURN` (the popup of before, until the
+  front's F2 replaces it) writes the same code with the same wording.
+- **A visit is the visitor's**: he is the event's user and subject. The **session** of the three visit events and of
+  the refusals is the **host's open session** (the cashier's; none when the host has none), never the visitor's own on
+  another POS (`StoreEventContext` does not fill it for these codes); the POS machine is found from the address as for
+  every event. "Visite de gestion : {visitor} ({role}) entre par badge sur le poste de {host} (session {number}),
+  depuis {address}." · "Fin de la visite de gestion de {visitor} sur le poste de {host} : retour automatique après
+  inactivité, après 12 min, depuis {address}."
+- **Which refusals are events**: every counted refusal (wrong credentials, a badge unknown, revoked or expired, a
+  deactivated account, a cashier role, no role), each call refused during a block, and the two refusals that say the
+  store does not open this way (`POS_MANAGEMENT_OFF_FOR_CASHIERS`, `POS_ACCESS_BADGE_NOT_ACCEPTED`: no screen of ours
+  sends such a call; not counted, no group). **Not events**: a body that is not well made (mode, missing password or
+  badge), a host whose account is gone, `POS_ACCESS_NOT_A_VISIT`.
+- **Who a refusal names**: the user whose login or badge it is (the journal says more than the answer: "mot de passe
+  incorrect pour {name}"); a login that is nobody's is "Identifiant inconnu", a badge that is nobody's "Badge
+  inconnu", a call during a block "Accès bloqué" (nothing was looked up): no user. **Never written, in any column:**
+  the password, the login typed when it is nobody's (it may be a password typed in the wrong field), a badge's code.
+  A badge refusal of a known badge keeps its owner in `badge_owner_id`.
+- **One line per run on the Journal page**: the refusals of one run from one address share a `group_key`
+  (`"P" + address + "@" + the first refusal's time`, `PosAccessTries.Run.groupKey`), as the refused logins do. The
+  sentence counts from the second: "2e refus de suite depuis ce poste."; the 5th: "5e refus de suite depuis ce poste :
+  accès bloqué 5 min." with the count in the amount (`EventCode.AMOUNT_IS_COUNT`: shown as a number, never as money);
+  during the block: "accès bloqué encore 4 min après 5 refus de suite".
+- **The Alert has its own code** (`POS_ACCESS_BLOCKED`) because a code has one importance; it keeps the refusal's own
+  reason in the new value.
+- The event log off: nothing is written and nothing is looked up for it. An event that cannot be written is one WARN
+  line and never changes the answer.
+
+**On the Journal page** the action's name comes from the front's locale files when they know the code, else from the
+server's label (`EventLogPage.codeLabel`). Until the front's step (the locale files, last): the four new codes show
+the server's French label in every language, and `ADMIN_RETURN_VERIFIED` still shows the front's old name ("Retour à
+l'administration", "Back to administration", "العودة إلى الإدارة"); the event's sentence and the Excel file's server
+label already say "Accès à la gestion".
 
 ## Tests
 
@@ -200,9 +264,13 @@ cannot be written never changes the answer.
   `ZZDataInitializerPosManagementTest` (the three rows on every kind of store, none on a head office, an existing row
   kept), `AppConfigAPITest.posManagement` (the field, its defaults, `null` on a head office; the key is last in the
   JSON), `JwtTokensTest` (the login's token unchanged, the visit's claims and four hours, the filter reads the visitor,
-  an ended visit token is a 403).
-- store: `PosAccessServiceTest` (the password mode: every rule above, the order of the checks, the events, no 401),
-  `PosAccessBadgeTest` (the badge mode: a visit, the host's return without a token, each badge refusal, the cashier
-  refusal only after a valid badge, the setting off, the block over both modes, what is counted and what is not),
-  `PosAccessTriesTest` (the 5th refusal blocks, the block ends, an access given ends the run, addresses apart, the
-  bound), `PosAccessAPITest` (the answer's JSON, the two bodies, each refusal's status and body, the 429).
+  an ended visit token is a 403, `visitOf` and what it refuses), `AccessEventsTest` (the relabelled sentence).
+- store: `PosAccessServiceTest` (the password mode: every rule above, the order of the checks, its events, no 401;
+  the end of a visit: the token's claims, the minutes, the reason, not a visit's token, someone gone; the log off or
+  failing), `PosAccessBadgeTest` (the badge mode: a visit, the host's return without a token, each badge refusal, the
+  cashier refusal only after a valid badge, the setting off, the block over both modes, what is counted and what is
+  not, the events of each), `PosAccessTriesTest` (the 5th refusal blocks, the block ends, an access given ends the
+  run, addresses apart, the bound), `PosAccessEventsTest` (in the style of `AccessEventsTest`: each event's code,
+  importance, user, session, sentence; the run's group and count; nobody named for an unknown login or badge; off and
+  failures), `PosAccessAPITest` (the answer's JSON, the two bodies, each refusal's status and body, the 429, `/end`),
+  `StoreEventContextTest` (a visit's events never take the visitor's own session).

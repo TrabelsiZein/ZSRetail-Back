@@ -74,3 +74,15 @@ working with the token he holds until it ends, five months after his login. `POS
 account, and `POST /pos-access` refuses one too (the host included), but every other endpoint accepts the old token. A
 fix would read the account in the filter (one query per request, or a short cache) and answer 403 when it is not
 active; a visit token (four hours) limits the same gap for a visitor.
+
+## "Gestion" from a POS machine: a visit token is accepted after the visit's end
+
+Logged 2026-12-05 (3.6.0, step B4). `POST /pos-access/end` writes the event `POS_VISIT_ENDED` and nothing else: the
+server keeps no list of visits, so the visit token is still accepted until its four hours. The front forgets it (a
+visit lives in the tab's `sessionStorage`), which is enough against a cashier who takes the POS back; it is not
+against someone who copied the token during the visit. A fix: `/end` remembers the token (in memory, until its end)
+and `JWTAuthorizationFilter` refuses a remembered one with 403, the same list ending a visit twice only once (today
+two calls write two events). The same filter change would carry the point above (a deactivated user). Also not
+enforced by the server: a sale made with a visit token (decision 6 is the front's; the claim `visit` is what the
+store's sale endpoints would read), and a visit that ends by its four hours while the tab is closed leaves no
+`POS_VISIT_ENDED` (its start event bounds it).

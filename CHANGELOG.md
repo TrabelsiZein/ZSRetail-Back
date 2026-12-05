@@ -590,6 +590,21 @@ bons d'achat are a separate topic, not part of this module.
   nothing up; an access given or 15 minutes without a refusal end the count. Each counted refusal and each block is a
   WARN line of the server log (never the password, the login typed or the badge's code); their events come with step
   B4.
+- "Gestion" from a POS machine, step B4: the events and `POST /pos-access/end` (`store.posaccess.PosAccessEvents`).
+  A visit that starts is `POS_VISIT_STARTED` (Notable: the visitor, by password or by badge, the POS machine's user and
+  his open session); its end is `POS_VISIT_ENDED` (Step), written by the new `POST /pos-access/end`, called with the
+  visit's token, body `{reason: MANUAL | IDLE | EXPIRED | REOPENED}`, 204 (a token that is not a visit's: 400
+  `POS_ACCESS_NOT_A_VISIT`); the visit token gains the claim `since` and `JwtTokens.visitOf` reads a visit back. Each
+  refusal of `/pos-access` is `POS_ACCESS_REFUSED` (Notable) in place of the `LOGIN_REFUSED` of B2: it names the user
+  whose login or badge it is, never a login that is nobody's, a password or a badge's code; the refusals of one run
+  from one address are one line of the Journal. The 5th refusal and each call refused during the block are
+  `POS_ACCESS_BLOCKED` (Alert, the run's count as the amount). The POS machine's own user's return, by password or by
+  badge, stays `ADMIN_RETURN_VERIFIED`, **relabelled "Accès à la gestion"** (was "Retour à l'administration"; the old
+  popup's event too). The server keeps no list of visits: a visit token is accepted until its four hours after
+  `/end` (`docs/roadmap/open-points.md`). On the Journal page the new name shows in the sentence and in the Excel
+  file; the action's name itself comes from the front's locale files, which still say "Retour à l'administration"
+  until the front's step (the four new codes show the server's French label meanwhile). The back end of the topic is
+  complete but B5 (not built).
 
 ### Enhancements
 - Réception transfert, "Reçu en partie": `GET /transfer-receptions/transfers` gives each transfer `validatedReceptions`,

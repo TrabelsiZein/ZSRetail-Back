@@ -85,10 +85,28 @@ public enum EventCode {
 	// ── Logins ──
 	LOGIN_OK(EventSubject.LOGIN, STEP, "Connexion"),
 	/**
-	 * Fixes after the test round: the till's "Retour à l'administration" popup, its password right (the login request
-	 * marked login-purpose TILL_ADMIN_RETURN): not a login. Its wrong password stays a LOGIN_REFUSED (said in the text).
+	 * The user of a POS machine in till mode proved who he is and went back to his admin pages: not a login. Written by
+	 * the login request marked login-purpose TILL_ADMIN_RETURN (the popup of before 3.6.0; its wrong password stays a
+	 * LOGIN_REFUSED, said in the text) and, 3.6.0, by the store's POST /pos-access when who enters is the POS machine's
+	 * own user, by password or by badge (store.posaccess.PosAccessEvents). 3.6.0: named "Accès à la gestion", as the
+	 * till's button (was "Retour à l'administration"; the code stays).
 	 */
-	ADMIN_RETURN_VERIFIED(EventSubject.LOGIN, STEP, "Retour à l'administration"),
+	ADMIN_RETURN_VERIFIED(EventSubject.LOGIN, STEP, "Accès à la gestion"),
+	/**
+	 * 3.6.0, "Gestion" from a POS machine (store.posaccess.PosAccessEvents, docs/modules/pos-management-access.md): a
+	 * visit starts, someone who is not the POS machine's user enters the admin pages from it (the user: the visitor;
+	 * new value: PASSWORD or BADGE; the session: the POS machine's user's).
+	 */
+	POS_VISIT_STARTED(EventSubject.LOGIN, NOTABLE, "Visite de gestion commencée"),
+	/** The visit ends, the POS goes back to its user (new value: MANUAL, IDLE, EXPIRED, REOPENED or UNKNOWN). */
+	POS_VISIT_ENDED(EventSubject.LOGIN, STEP, "Visite de gestion terminée"),
+	/** POST /pos-access refused (new value: the refusal's code); the refusals of one run from one address share a group. */
+	POS_ACCESS_REFUSED(EventSubject.LOGIN, NOTABLE, "Accès à la gestion refusé"),
+	/**
+	 * The refusal that blocks the address (the 5th in a row) and each call refused while it is blocked: the Alert of
+	 * POS_ACCESS_REFUSED (a code has one importance), in the same group; the amount is the run's count of refusals.
+	 */
+	POS_ACCESS_BLOCKED(EventSubject.LOGIN, ALERT, "Accès à la gestion bloqué"),
 	/** Step 4 (Zein): Notable, a typo at the morning login is not an Alert. */
 	LOGIN_REFUSED(EventSubject.LOGIN, NOTABLE, "Connexion refusée"),
 	/** Step 4: the 5th refused login in a row on one login or from one address (and each one after it). */
@@ -221,7 +239,7 @@ public enum EventCode {
 	 * dropped): the Journal page and its Excel file show it as a count, never as an amount.
 	 */
 	public static final java.util.Set<EventCode> AMOUNT_IS_COUNT = java.util.Collections.unmodifiableSet(
-			java.util.EnumSet.of(LOGIN_REFUSED_REPEATED, EVENTLOG_EVENTS_DROPPED, EVENTLOG_CLEANUP,
+			java.util.EnumSet.of(LOGIN_REFUSED_REPEATED, POS_ACCESS_BLOCKED, EVENTLOG_EVENTS_DROPPED, EVENTLOG_CLEANUP,
 			EVENTLOG_CLEANUP_NIGHTLY, CONVENTION_CARDS_GENERATED, CONVENTION_CARDS_IMPORTED,
 			CONVENTION_CARDS_EXPORTED));
 

@@ -6,15 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
@@ -29,15 +23,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
-import com.digithink.zsretail.core.eventlog.service.AccessEvents;
+import com.digithink.zsretail.core.eventlog.EventImportance;
+import com.digithink.zsretail.core.eventlog.model.EventLogEntry;
+import com.digithink.zsretail.core.eventlog.service.EventLog;
 import com.digithink.zsretail.core.model.AppRole;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.posaccess.PosManagementSettings;
@@ -46,10 +40,11 @@ import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.security.JwtTokens;
 import com.digithink.zsretail.core.security.SecurityParams;
 import com.digithink.zsretail.core.service.GeneralSetupService;
+import com.digithink.zsretail.core.support.InMemoryEventLog;
 
 /**
- * 3.6.0, "Gestion" from a POS machine, B2: the rules of POST /pos-access in password mode. No Spring context: the
- * users, the settings and the encoder are in memory, the event writer is a mock.
+ * 3.6.0, "Gestion" from a POS machine, B2: the rules of POST /pos-access in password mode; B4: its events and POST
+ * /pos-access/end. No Spring context: the users, the settings, the encoder and the event log are in memory.
  */
 class PosAccessServiceTest {
 
@@ -74,7 +69,8 @@ class PosAccessServiceTest {
 
 	private final Map<String, String> setup = new HashMap<>();
 	private final UserAccountRepository users = mock(UserAccountRepository.class);
-	private final AccessEvents events = mock(AccessEvents.class);
+	private final InMemoryEventLog log = new InMemoryEventLog();
+	private final PosAccessEvents events = new PosAccessEvents(log.eventLog(), user -> Optional.empty());
 	private final PlainEncoder encoder = new PlainEncoder();
 	private UserAccount logged;
 	/** The clock of the tries (PosAccessTries). */
@@ -127,8 +123,7 @@ class PosAccessServiceTest {
 				return setup.get(code);
 			}
 		};
-		service = new PosAccessService(current, users, encoder, generalSetup, new PosAccessTries(() -> now));
-		service.setAccessEvents(events);
+		service = new PosAccessService(current, users, encoder, generalSetup, new PosAccessTries(() -> now), events);
 		encoder.checks = 0;
 		logged = admin;
 	}
@@ -169,8 +164,12 @@ class PosAccessServiceTest {
 			assertTrue(token.getExpiresAt().getTime() > System.currentTimeMillis() + SecurityParams.EXPIRATION - 60_000L,
 					"the login's five months");
 		}
-		verify(events, org.mockito.Mockito.times(5)).loginOk(admin, ADDRESS, AccessEvents.TILL_ADMIN_RETURN);
-		verifyNoMoreInteractions(events);
+		assertEquals(Collections.nCopies(5, "ADMIN_RETURN_VERIFIED"), log.codes());
+		EventLogEntry event = log.rows.get(0);
+		assertEquals("admin", event.getUserLogin());
+		assertEquals(ADDRESS, event.getClientAddress());
+		assertEquals("Accès à la gestion — mot de passe vérifié pour Amal Admin, depuis 192.168.1.20.",
+				event.getDetails());
 	}
 
 	@Test
@@ -218,8 +217,17 @@ class PosAccessServiceTest {
 		assertEquals("PASSWORD", token.getClaim(JwtTokens.CLAIM_VIA).asString());
 		assertEquals(answer.getVisit().getExpiresAt() / 1000, token.getExpiresAt().getTime() / 1000);
 
-		// step B4 writes the visit's own events: none yet, and never the "return verified" of the same user
-		verifyNoInteractions(events);
+		assertTrue(token.getClaim(JwtTokens.CLAIM_SINCE).asLong() >= before
+				&& token.getClaim(JwtTokens.CLAIM_SINCE).asLong() <= after, "when the visit started");
+
+		// B4: the visit's start, the visitor's; never the "return verified" of the same user
+		assertEquals(Arrays.asList("POS_VISIT_STARTED"), log.codes());
+		EventLogEntry event = log.rows.get(0);
+		assertEquals("resp", event.getUserLogin());
+		assertEquals("PASSWORD", event.getNewValue());
+		assertEquals(ADDRESS, event.getClientAddress());
+		assertEquals("Visite de gestion : Rim Responsable (Responsable) entre par mot de passe sur le poste de"
+				+ " Karim Caissier, depuis 192.168.1.20.", event.getDetails());
 	}
 
 	@Test
@@ -253,11 +261,24 @@ class PosAccessServiceTest {
 		}
 		assertEquals(0, encoder.checks, "no password is checked");
 		verify(users, never()).findByUsername("nobody");
-		verifyNoInteractions(events);
+
+		// B4: each is a refusal of the journal, nobody named but the POS machine's user; not counted, so no run
+		assertEquals(Collections.nCopies(20, "POS_ACCESS_REFUSED"), log.codes());
+		for (EventLogEntry event : log.rows) {
+			assertEquals(PosAccessRefusal.OFF_FOR_CASHIERS, event.getNewValue());
+			assertEquals("caissier1", event.getSubjectLabel());
+			assertNull(event.getUserLogin());
+			assertNull(event.getGroupKey());
+			assertEquals("Accès à la gestion refusé sur le poste de Karim Caissier (par mot de passe) : l'accès n'est pas"
+					+ " ouvert sur les postes des caissiers, depuis 192.168.1.20.", event.getDetails());
+		}
+		// not counted: the setting turned on, the first try is not blocked
+		setup.put(PosManagementSettings.FOR_CASHIERS, "true");
+		assertFalse(open("resp", "resp-pw").isSameUser());
 	}
 
 	@Test
-	@DisplayName("A wrong password and a login that is nobody's: one answer, one password check each, a LOGIN_REFUSED of the return")
+	@DisplayName("A wrong password and a login that is nobody's: one answer, one password check each, a POS_ACCESS_REFUSED each")
 	void wrongCredentials() {
 		when(users.findByUsername("nobody")).thenReturn(Optional.empty());
 
@@ -276,13 +297,29 @@ class PosAccessServiceTest {
 		assertEquals(1, afterWrongPassword, "a wrong password: one check");
 		assertEquals(2, afterNobody, "nobody's login: one check too (the same time to answer)");
 
-		verify(events).loginRefused(eq("resp"), any(BadCredentialsException.class), eq(ADDRESS),
-				eq(AccessEvents.TILL_ADMIN_RETURN));
-		verify(events).loginRefused(eq("nobody"), any(BadCredentialsException.class), eq(ADDRESS),
-				eq(AccessEvents.TILL_ADMIN_RETURN));
-		verify(events).loginRefused(eq("admin"), any(BadCredentialsException.class), eq(ADDRESS),
-				eq(AccessEvents.TILL_ADMIN_RETURN));
-		verifyNoMoreInteractions(events);
+		// B4: one event each, of the access (no more a LOGIN_REFUSED); the journal says more than the answer does
+		assertEquals(Collections.nCopies(3, "POS_ACCESS_REFUSED"), log.codes());
+		EventLogEntry ofResp = log.rows.get(0);
+		assertEquals(EventImportance.NOTABLE, ofResp.getImportance());
+		assertEquals("resp", ofResp.getUserLogin());
+		assertEquals(PosAccessRefusal.WRONG_CREDENTIALS, ofResp.getNewValue());
+		assertEquals("Accès à la gestion refusé sur le poste de Amal Admin (par mot de passe) : mot de passe incorrect"
+				+ " pour Rim Responsable, depuis 192.168.1.20.", ofResp.getDetails());
+
+		EventLogEntry ofNobody = log.rows.get(1);
+		assertEquals("Identifiant inconnu", ofNobody.getSubjectLabel());
+		assertNull(ofNobody.getUserLogin());
+		for (String column : Arrays.asList(ofNobody.getDetails(), ofNobody.getSubjectLabel(), ofNobody.getNewValue(),
+				String.valueOf(ofNobody.getSubjectId()), String.valueOf(ofNobody.getOldValue()))) {
+			assertFalse(column.contains("nobody"), "the login typed is in no column: " + column);
+			assertFalse(column.contains("resp-pw"), "nor the password: " + column);
+		}
+
+		assertEquals("admin", log.rows.get(2).getUserLogin(), "the POS machine's own user, his own wrong password");
+		assertEquals(ofResp.getGroupKey(), ofNobody.getGroupKey(), "one run from one address");
+		assertEquals(ofResp.getGroupKey(), log.rows.get(2).getGroupKey());
+		assertTrue(log.rows.get(2).getDetails().endsWith(" 3e refus de suite depuis ce poste."),
+				log.rows.get(2).getDetails());
 	}
 
 	@Test
@@ -303,8 +340,11 @@ class PosAccessServiceTest {
 		PosAccessRefusal refusal = refused("resp", "resp-pw");
 		assertEquals(PosAccessRefusal.ACCOUNT_INACTIVE, refusal.getCode());
 		assertEquals(HttpStatus.FORBIDDEN, refusal.getStatus());
-		verify(events).loginRefused(eq("resp"), any(DisabledException.class), eq(ADDRESS),
-				eq(AccessEvents.TILL_ADMIN_RETURN));
+		EventLogEntry event = log.rows.get(1);
+		assertEquals("POS_ACCESS_REFUSED", event.getCode());
+		assertEquals(PosAccessRefusal.ACCOUNT_INACTIVE, event.getNewValue());
+		assertEquals("resp", event.getUserLogin());
+		assertTrue(event.getDetails().contains(" : compte de Rim Responsable désactivé, depuis "), event.getDetails());
 
 		// active null (a row of an old import) is not active
 		responsible.setActive(null);
@@ -313,7 +353,7 @@ class PosAccessServiceTest {
 		// the POS machine's own user deactivated since his login (his token still works): no return either
 		admin.setActive(false);
 		assertEquals(PosAccessRefusal.ACCOUNT_INACTIVE, refused(null, "admin-pw").getCode());
-		verify(events, never()).loginOk(any(), anyString(), anyString());
+		assertTrue(log.all("ADMIN_RETURN_VERIFIED").isEmpty());
 	}
 
 	@Test
@@ -336,7 +376,13 @@ class PosAccessServiceTest {
 		// from the POS of a user in till mode too
 		logged = admin;
 		assertEquals(PosAccessRefusal.CASHIER_ROLE, refused("caissier1", "caisse-pw").getCode());
-		verify(events, never()).loginOk(any(), anyString(), anyString());
+		assertTrue(log.all("ADMIN_RETURN_VERIFIED").isEmpty());
+		EventLogEntry event = log.rows.get(1);
+		assertEquals("POS_ACCESS_REFUSED", event.getCode());
+		assertEquals(PosAccessRefusal.CASHIER_ROLE, event.getNewValue());
+		assertEquals("caissier2", event.getUserLogin());
+		assertTrue(event.getDetails().contains(" : Sami Caissier a un rôle de caissier (Caissier), depuis "),
+				event.getDetails());
 	}
 
 	@Test
@@ -374,7 +420,7 @@ class PosAccessServiceTest {
 			assertEquals(HttpStatus.BAD_REQUEST, refusal.getStatus());
 		}
 		assertEquals(0, encoder.checks);
-		verifyNoInteractions(events);
+		assertTrue(log.rows.isEmpty(), "a body that is not well made is no event");
 	}
 
 	@Test
@@ -389,20 +435,104 @@ class PosAccessServiceTest {
 	// ─── Events never change the answer ─────────────────────────────
 
 	@Test
-	@DisplayName("Without the event writer, or when it fails, the answers are the same")
+	@DisplayName("The event log off, or failing: the answers are the same")
 	void eventsNeverChangeTheAnswer() {
-		doThrow(new IllegalStateException("log down")).when(events).loginOk(any(), anyString(), anyString());
-		doThrow(new IllegalStateException("log down")).when(events).loginRefused(anyString(), any(), anyString(),
-				anyString());
-		assertTrue(open(null, "admin-pw").isSameUser());
-		assertEquals(PosAccessRefusal.WRONG_CREDENTIALS, refused("resp", "not-it").getCode());
+		log.on = false;
+		answersAreTheSame(service);
+		assertTrue(log.rows.isEmpty(), "off: nothing is written");
 
-		service.setAccessEvents(null);
-		assertTrue(open(null, "admin-pw").isSameUser());
-		assertFalse(open("resp", "resp-pw").isSameUser());
-		assertEquals(PosAccessRefusal.WRONG_CREDENTIALS, refused("resp", "not-it").getCode());
+		EventLog broken = mock(EventLog.class);
+		when(broken.isOn()).thenThrow(new IllegalStateException("log down"));
+		responsible.setActive(true);
+		answersAreTheSame(new PosAccessService(new CurrentUserProvider() {
+			@Override
+			public UserAccount getCurrentUser() {
+				return logged;
+			}
+		}, users, encoder, new GeneralSetupService() {
+			@Override
+			public String findValueByCode(String code) {
+				return setup.get(code);
+			}
+		}, new PosAccessTries(() -> now), new PosAccessEvents(broken, user -> Optional.empty())));
+	}
+
+	private void answersAreTheSame(PosAccessService tested) {
+		assertTrue(tested.open(new PosAccessRequest("PASSWORD", null, "admin-pw"), ISSUER, ADDRESS).isSameUser());
+		PosAccessAnswer visit = tested.open(new PosAccessRequest("PASSWORD", "resp", "resp-pw"), ISSUER, ADDRESS);
+		assertFalse(visit.isSameUser());
+		assertEquals(PosAccessRefusal.WRONG_CREDENTIALS, assertThrows(PosAccessRefusal.class,
+				() -> tested.open(new PosAccessRequest("PASSWORD", "resp", "not-it"), ISSUER, ADDRESS)).getCode());
 		responsible.setActive(false);
-		assertEquals(PosAccessRefusal.ACCOUNT_INACTIVE, refused("resp", "resp-pw").getCode());
+		assertEquals(PosAccessRefusal.ACCOUNT_INACTIVE, assertThrows(PosAccessRefusal.class,
+				() -> tested.open(new PosAccessRequest("PASSWORD", "resp", "resp-pw"), ISSUER, ADDRESS)).getCode());
+		tested.end(SecurityParams.HEADER_PREFIX + visit.getToken(), "MANUAL", ADDRESS);
+	}
+
+	// ─── B4: the end of a visit ─────────────────────────────────────
+
+	@Test
+	@DisplayName("POST /pos-access/end with the visit's token: POS_VISIT_ENDED, the visitor, the host and the minutes read"
+			+ " from the token, the reason from the body")
+	void endOfAVisit() {
+		setup.put(PosManagementSettings.FOR_CASHIERS, "true");
+		logged = cashier;
+		String token = open("resp", "resp-pw").getToken();
+		logged = responsible; // the call is made with the visit's token: the visitor's
+		now = Instant.now().plusSeconds(12 * 60 + 5);
+
+		service.end(SecurityParams.HEADER_PREFIX + token, "IDLE", ADDRESS);
+		assertEquals(Arrays.asList("POS_VISIT_STARTED", "POS_VISIT_ENDED"), log.codes());
+		EventLogEntry event = log.only("POS_VISIT_ENDED");
+		assertEquals(EventImportance.STEP, event.getImportance());
+		assertEquals("resp", event.getUserLogin());
+		assertEquals("IDLE", event.getNewValue());
+		assertEquals(ADDRESS, event.getClientAddress());
+		assertEquals("Fin de la visite de gestion de Rim Responsable sur le poste de Karim Caissier : retour automatique"
+				+ " après inactivité, après 12 min, depuis 192.168.1.20.", event.getDetails());
+
+		// a reason that is not one of the four is never kept as typed; a clock behind gives 0, never a negative time
+		now = Instant.now().minusSeconds(3600);
+		service.end(SecurityParams.HEADER_PREFIX + token, "<script>", ADDRESS);
+		EventLogEntry second = log.all("POS_VISIT_ENDED").get(1);
+		assertEquals("UNKNOWN", second.getNewValue());
+		assertTrue(second.getDetails().contains(" : motif non précisé, après 0 min, depuis "), second.getDetails());
+		assertFalse(second.getDetails().contains("script"));
+	}
+
+	@Test
+	@DisplayName("POST /pos-access/end without a visit's token (the host's own, none, a forged one): 400"
+			+ " POS_ACCESS_NOT_A_VISIT, no event, nobody looked up")
+	void endWithoutAVisit() {
+		String ownToken = open(null, "admin-pw").getToken();
+		log.rows.clear();
+		org.mockito.Mockito.clearInvocations(users);
+		String forged = JWT.create().withSubject("resp").withClaim(JwtTokens.CLAIM_VISIT, Boolean.TRUE)
+				.withClaim(JwtTokens.CLAIM_HOST, "admin").sign(Algorithm.HMAC256("another secret"));
+		for (String header : Arrays.asList(SecurityParams.HEADER_PREFIX + ownToken, null, "", "Bearer x",
+				SecurityParams.HEADER_PREFIX + forged)) {
+			PosAccessRefusal refusal = assertThrows(PosAccessRefusal.class, () -> service.end(header, "MANUAL", ADDRESS));
+			assertEquals(PosAccessRefusal.NOT_A_VISIT, refusal.getCode());
+			assertEquals(HttpStatus.BAD_REQUEST, refusal.getStatus());
+		}
+		assertTrue(log.rows.isEmpty());
+		org.mockito.Mockito.verifyNoInteractions(users);
+	}
+
+	@Test
+	@DisplayName("The end of a visit whose visitor or host is gone: no failure; the host named by the token's login")
+	void endWhenSomeoneIsGone() {
+		logged = responsible;
+		String token = open("admin", "admin-pw").getToken();
+		when(users.findByUsername("resp")).thenReturn(Optional.empty()); // the host's account deleted during the visit
+		service.end(SecurityParams.HEADER_PREFIX + token, "MANUAL", ADDRESS);
+		assertTrue(log.only("POS_VISIT_ENDED").getDetails().startsWith(
+				"Fin de la visite de gestion de Amal Admin sur le poste de resp : retour à la caisse par le visiteur"),
+				log.only("POS_VISIT_ENDED").getDetails());
+
+		when(users.findByUsername("admin")).thenReturn(Optional.empty()); // the visitor's too
+		service.end(SecurityParams.HEADER_PREFIX + token, "MANUAL", ADDRESS);
+		assertEquals(1, log.all("POS_VISIT_ENDED").size(), "nobody to name: a server log line only");
 	}
 
 	@Test

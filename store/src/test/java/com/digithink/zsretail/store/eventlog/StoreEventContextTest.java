@@ -192,4 +192,27 @@ class StoreEventContextTest {
 		assertEquals("Caisse 1", log.only("LOGIN_REFUSED").getPosMachineName());
 		assertEquals(Long.valueOf(3), log.only("LOGIN_OK").getSessionId(), "a login keeps the user's open session");
 	}
+
+	@Test
+	@DisplayName("3.6.0, \"Gestion\" from a POS machine: a visit's events never take the visitor's own open session; the"
+			+ " session their caller gives (the POS machine's user's) is kept, the machine found")
+	void posVisitEventsKeepNoSessionOfTheVisitor() {
+		request("192.168.1.22");
+		log.contexts.add(context());
+		UserAccount visitor = TillEventsTest.user(7L, "amira", "Amira", "RESPONSIBLE"); // session 3 is open in her name
+		for (EventCode code : java.util.Arrays.asList(EventCode.POS_VISIT_STARTED, EventCode.POS_VISIT_ENDED,
+				EventCode.POS_ACCESS_REFUSED, EventCode.POS_ACCESS_BLOCKED)) {
+			log.eventLog().writeNow(NewEvent.of(code).user(visitor));
+			assertNull(log.only(code.name()).getSessionId(), code + ": not the visitor's own session");
+			assertEquals("Caisse 2", log.only(code.name()).getPosMachineName());
+		}
+		log.eventLog().writeNow(NewEvent.of(EventCode.POS_VISIT_STARTED).user(visitor).session(9L, null));
+		EventLogEntry given = log.all("POS_VISIT_STARTED").get(1);
+		assertEquals(Long.valueOf(9), given.getSessionId());
+		assertEquals("SESSION261122004", given.getSessionNumber(), "the number of the session given is read");
+
+		log.eventLog().writeNow(NewEvent.of(EventCode.ADMIN_RETURN_VERIFIED).user(visitor));
+		assertEquals(Long.valueOf(3), log.only("ADMIN_RETURN_VERIFIED").getSessionId(),
+				"the POS machine's own user's return keeps his open session");
+	}
 }

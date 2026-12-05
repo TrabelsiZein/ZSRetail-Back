@@ -308,7 +308,7 @@ class AccessEventsTest {
 		EventLogEntry verified = log.only("ADMIN_RETURN_VERIFIED");
 		assertEquals(EventImportance.STEP, verified.getImportance());
 		assertEquals("amine", verified.getUserLogin());
-		assertEquals("Retour à l'administration — mot de passe vérifié pour Amine K., depuis 127.0.0.1.", verified.getDetails());
+		assertEquals("Accès à la gestion — mot de passe vérifié pour Amine K., depuis 127.0.0.1.", verified.getDetails());
 		assertTrue(!log.codes().contains("LOGIN_OK"));
 
 		for (int i = 1; i <= 5; i++) {

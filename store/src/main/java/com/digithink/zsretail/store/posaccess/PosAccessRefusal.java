@@ -30,6 +30,8 @@ import com.digithink.zsretail.core.exception.CodedRefusal;
  * </ul>
  * The refusals from WRONG_CREDENTIALS on are counted (PosAccessTries); the one that blocks the address says so in its
  * params (blocked: true, minutes).
+ * <p>
+ * Step B4, POST /pos-access/end: {@link #NOT_A_VISIT} (400), the call is not made with a visit's token.
  */
 public class PosAccessRefusal extends RuntimeException implements CodedRefusal {
 
@@ -49,6 +51,7 @@ public class PosAccessRefusal extends RuntimeException implements CodedRefusal {
 	public static final String CASHIER_ROLE = "POS_ACCESS_CASHIER_ROLE";
 	public static final String NO_ROLE = "POS_ACCESS_NO_ROLE";
 	public static final String HOST_UNKNOWN = "POS_ACCESS_HOST_UNKNOWN";
+	public static final String NOT_A_VISIT = "POS_ACCESS_NOT_A_VISIT";
 
 	private final HttpStatus status;
 	private final String code;

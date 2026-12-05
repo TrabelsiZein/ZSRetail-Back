@@ -53,6 +53,17 @@ Decided while building (Claude, to confirm or change):
   (`PosAccessTries`); the calls during the block are 429 `POS_ACCESS_BLOCKED`, look nothing up and do not make it
   longer; a run ends at an access given or after 15 minutes without a refusal. In memory, per address: a restart
   gives the tries back.
+- B4, the events. A fourth code, `POS_ACCESS_BLOCKED` (Alert), beside `POS_ACCESS_REFUSED` (Notable): a code has one
+  importance, so the Alert of a block needs its own. Since B4 `/pos-access` writes no `LOGIN_REFUSED`: every refusal
+  is its own event, and the journal names the user whose login or badge it is (the answer never does). The two
+  refusals that are not counted but say the store does not open this way (off for cashiers, badge not accepted) are
+  events too; a body that is not well made is not. The session of these events is the host's (the cashier's), the
+  user is the visitor. `ADMIN_RETURN_VERIFIED` keeps its code and is labelled "Accès à la gestion", for the old popup
+  too.
+- B4, `POST /pos-access/end`: called with the visit's token, which says who, from whose POS, how and since when (a
+  claim `since`, not `iat`); the body gives only the reason (`MANUAL`, `IDLE`, `EXPIRED`, `REOPENED`). It writes the
+  event and ends nothing on the server: the token is accepted until its four hours (`open-points.md`). A token that
+  is not a visit's: 400 `POS_ACCESS_NOT_A_VISIT`.
 
 ## Steps
 
@@ -63,7 +74,7 @@ Back end:
 | B1 | The three General setup rows (store only), `posManagement` in `GET /config` | **built** 2026-12-04 |
 | B2 | `POST /pos-access`, password mode: same user, visit token, coded refusals | **built** 2026-12-04 |
 | B3 | Badge mode (`POS_MANAGEMENT_BADGE`), the block after 5 refusals | **built** 2026-12-04 |
-| B4 | The events `POS_VISIT_STARTED`, `POS_VISIT_ENDED`, `POS_ACCESS_REFUSED` in a new store class; `ADMIN_RETURN_VERIFIED` relabelled; `POST /pos-access/end` | next |
+| B4 | The events `POS_VISIT_STARTED`, `POS_VISIT_ENDED`, `POS_ACCESS_REFUSED`, `POS_ACCESS_BLOCKED` in a new store class (`PosAccessEvents`); `ADMIN_RETURN_VERIFIED` relabelled; `POST /pos-access/end` | **built** 2026-12-05 |
 | B5 | A badge visit asks the password before a sensitive change (users, roles, passwords) | **not built**: `open-points.md` |
 
 Front (after the back end; `ItemSelection.vue` and the locale files last):
@@ -79,13 +90,17 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
 
 ## To remember for the next steps
 
-- **B4**: the password refusals of `/pos-access` are still written as the login's (`AccessEvents.loginRefused`, counted
-  by `LoginTries` for `LOGIN_REFUSED_REPEATED`) beside B3's own count (`PosAccessTries`): B4's events replace them.
-- **B4**: until then a visit that starts leaves only a server log line, as a refusal by badge and a block; the
-  wrong-password event says "(retour à l'administration)" for a visit attempt too. The claims `visit`, `host`, `via`
-  of the token are there for B4.
-- **B4**: the server does not refuse a sale made with a visit token (decision 6 is the front's). If it must, the
-  claim `visit` is what the store's sale endpoints would read.
+- **F1 to F4, `POST /pos-access/end`**: the front calls it **with the visit's token**, then forgets the visit. The
+  reasons: `MANUAL` ("Retour à la caisse", "Déconnexion"), `IDLE` (the countdown ran out), `EXPIRED` (a timer a little
+  before the answer's `expiresAt`: past it the token is refused and the end cannot be said), `REOPENED` (a visit found
+  in the tab at a reload: ended, not resumed). A failure of this call never keeps the POS from going back.
+- **F2, F5**: the same-user answer by badge has `token: null`: the front keeps the host's token and only leaves the
+  till mode. A counted refusal may carry `blocked: true` and `minutes`; 429 `POS_ACCESS_BLOCKED` carries `minutes`.
+- **Front, the locale files (last)**: the event codes' labels in fr, en and ar: `ADMIN_RETURN_VERIFIED` becomes
+  "Accès à la gestion", and the four new codes (`POS_VISIT_STARTED`, `POS_VISIT_ENDED`, `POS_ACCESS_REFUSED`,
+  `POS_ACCESS_BLOCKED`); the `serverErrors.*` texts of every `POS_ACCESS_*` code and `POS_MANAGEMENT_OFF_FOR_CASHIERS`.
+- The server does not refuse a sale made with a visit token (decision 6 is the front's). If it must, the claim
+  `visit` is what the store's sale endpoints would read (`JwtTokens.visitOf`).
 - **F1**: `/pos-access` is called with the host's token even during a visit's retry; the front never sends a visit
   token to it.
 - **F6**: the three rows have no label in `AdminLabels` until the page shows them.

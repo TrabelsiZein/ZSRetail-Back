@@ -3,10 +3,12 @@ package com.digithink.zsretail.store.posaccess;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -17,6 +19,8 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+
+import javax.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,7 +34,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * 3.6.0, "Gestion" from a POS machine, B2: what POST /pos-access answers (the rules themselves: PosAccessServiceTest).
+ * 3.6.0, "Gestion" from a POS machine, B2: what POST /pos-access answers (the rules themselves: PosAccessServiceTest);
+ * B4: POST /pos-access/end.
  */
 class PosAccessAPITest {
 
@@ -166,5 +171,41 @@ class PosAccessAPITest {
 		}
 		assertEquals("BADGE", refusals.get(1).getParams().get("mode"));
 		assertEquals("Caissier", refusals.get(5).getParams().get("role"));
+	}
+
+	// ─── B4: the end of a visit ─────────────────────────────────────
+
+	@Test
+	@DisplayName("B4: POST /pos-access/end gives the service the request's Authorization header (the visit's token), the"
+			+ " body's reason and the address; 204, no body")
+	void end() throws Exception {
+		assertEquals("end", PosAccessAPI.class.getMethod("end", PosAccessEndRequest.class, HttpServletRequest.class)
+				.getAnnotation(PostMapping.class).value()[0]);
+		MockHttpServletRequest request = new MockHttpServletRequest("POST", "/zsretail/api/pos-access/end");
+		request.setRemoteAddr("192.168.1.20");
+		request.addHeader("Authorization", "Bearer the-visit-token");
+
+		ResponseEntity<?> response = api.end(
+				new ObjectMapper().readValue("{\"reason\":\"IDLE\"}", PosAccessEndRequest.class), request);
+		assertEquals(HttpStatus.NO_CONTENT, response.getStatusCode());
+		assertNull(response.getBody());
+		verify(service).end("Bearer the-visit-token", "IDLE", "192.168.1.20");
+
+		// no body: no reason (the event says "motif non précisé")
+		assertEquals(HttpStatus.NO_CONTENT, api.end(null, request).getStatusCode());
+		verify(service).end("Bearer the-visit-token", null, "192.168.1.20");
+	}
+
+	@Test
+	@DisplayName("B4: POST /pos-access/end without a visit's token: 400 POS_ACCESS_NOT_A_VISIT, coded, never 401")
+	void endRefused() {
+		PosAccessRefusal refusal = new PosAccessRefusal(HttpStatus.BAD_REQUEST, PosAccessRefusal.NOT_A_VISIT,
+				"Not a visit.");
+		doThrow(refusal).when(service).end(any(), any(), any());
+		ResponseEntity<?> response = api.end(new PosAccessEndRequest("MANUAL"), request());
+		assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+		Map<?, ?> body = (Map<?, ?>) response.getBody();
+		assertEquals(Arrays.asList("error", "code", "params"), new ArrayList<>(body.keySet()));
+		assertEquals(PosAccessRefusal.NOT_A_VISIT, body.get("code"));
 	}
 }

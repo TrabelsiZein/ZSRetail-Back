@@ -42,8 +42,9 @@ receives the ERP's transfers by scan; `transferreception.enabled`, the flow, the
 `location-stock` (3.6.0: an item's stock in every location of the ERP, read live, `locationstock.enabled`,
 `GET /location-stock/{itemId}`, the till's and the Articles card's popup; ParaFendri first) ·
 `pos-management-access` (3.6.0: "Gestion" from a POS machine, a responsible's visit of the admin pages from a cashier's
-POS; the three `POS_MANAGEMENT_*` settings, `posManagement` in `/config`, `POST /pos-access` and its refusal codes, the
-visit token; back end B1 and B2 built, the badge, the events and the screens to come)
+POS; the three `POS_MANAGEMENT_*` settings, `posManagement` in `/config`, `POST /pos-access` by password or by badge and
+its refusal codes, the block after 5 refusals, the visit token, `POST /pos-access/end`, the events; back end B1 to B4
+built, the screens to come)
 
 ## Specs and plans
 

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -31,7 +30,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
-import com.digithink.zsretail.core.eventlog.service.AccessEvents;
+import com.digithink.zsretail.core.eventlog.EventImportance;
+import com.digithink.zsretail.core.eventlog.model.EventLogEntry;
 import com.digithink.zsretail.core.model.AppRole;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.posaccess.PosManagementSettings;
@@ -40,6 +40,7 @@ import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.security.JwtTokens;
 import com.digithink.zsretail.core.security.SecurityParams;
 import com.digithink.zsretail.core.service.GeneralSetupService;
+import com.digithink.zsretail.core.support.InMemoryEventLog;
 
 /**
  * 3.6.0, "Gestion" from a POS machine, B3: POST /pos-access by badge, the setting that closes it, and the block after
@@ -54,7 +55,8 @@ class PosAccessBadgeTest {
 
 	private final Map<String, String> setup = new HashMap<>();
 	private final UserAccountRepository users = mock(UserAccountRepository.class);
-	private final AccessEvents events = mock(AccessEvents.class);
+	private final InMemoryEventLog log = new InMemoryEventLog();
+	private final PosAccessEvents events = new PosAccessEvents(log.eventLog(), user -> Optional.empty());
 	private int passwordChecks;
 	private Instant now = Instant.parse("2026-12-04T10:00:00Z");
 	private UserAccount logged;
@@ -117,8 +119,7 @@ class PosAccessBadgeTest {
 				return encoded.equals("hash:" + raw);
 			}
 		};
-		service = new PosAccessService(current, users, encoder, generalSetup, new PosAccessTries(() -> now));
-		service.setAccessEvents(events);
+		service = new PosAccessService(current, users, encoder, generalSetup, new PosAccessTries(() -> now), events);
 		// a cashier's POS with the button on: the case the badge is made for
 		setup.put(PosManagementSettings.FOR_CASHIERS, "true");
 		logged = cashier;
@@ -167,6 +168,15 @@ class PosAccessBadgeTest {
 			assertEquals(answer.getVisit().getExpiresAt() / 1000, token.getExpiresAt().getTime() / 1000);
 		}
 		assertEquals(0, passwordChecks);
+
+		// B4: the visit's start says how he entered and whose badge it was
+		assertEquals(Arrays.asList("POS_VISIT_STARTED", "POS_VISIT_STARTED"), log.codes());
+		EventLogEntry event = log.rows.get(0);
+		assertEquals("resp", event.getUserLogin());
+		assertEquals("BADGE", event.getNewValue());
+		assertEquals(Long.valueOf(11), event.getBadgeOwnerId());
+		assertEquals("Visite de gestion : Rim Responsable (Responsable) entre par badge sur le poste de Karim Caissier,"
+				+ " depuis 192.168.1.20.", event.getDetails());
 	}
 
 	@Test
@@ -186,6 +196,15 @@ class PosAccessBadgeTest {
 
 		// by password he still gets the login's token of before
 		assertTrue(password(null, "admin-pw", POS_1).getToken().length() > 0);
+
+		// B4: one event each, the same code, saying by what
+		assertEquals(Arrays.asList("ADMIN_RETURN_VERIFIED", "ADMIN_RETURN_VERIFIED"), log.codes());
+		assertEquals("Accès à la gestion — badge vérifié pour Amal Admin, depuis 192.168.1.20.",
+				log.rows.get(0).getDetails());
+		assertEquals(Long.valueOf(10), log.rows.get(0).getBadgeOwnerId());
+		assertEquals("Accès à la gestion — mot de passe vérifié pour Amal Admin, depuis 192.168.1.20.",
+				log.rows.get(1).getDetails());
+		assertNull(log.rows.get(1).getBadgeOwnerId());
 	}
 
 	// ─── A badge that does not ──────────────────────────────────────
@@ -209,6 +228,26 @@ class PosAccessBadgeTest {
 		assertEquals(PosAccessRefusal.BADGE_EXPIRED, expired.getCode());
 		assertEquals(HttpStatus.FORBIDDEN, expired.getStatus());
 
+		// B4: a refusal each; a badge that is nobody's names nobody and its code is in no column
+		assertEquals(Arrays.asList("POS_ACCESS_REFUSED", "POS_ACCESS_REFUSED", "POS_ACCESS_REFUSED"), log.codes());
+		EventLogEntry ofNobody = log.rows.get(0);
+		assertEquals("Badge inconnu", ofNobody.getSubjectLabel());
+		assertNull(ofNobody.getUserLogin());
+		assertNull(ofNobody.getBadgeOwnerId());
+		for (EventLogEntry row : log.rows) {
+			for (String column : Arrays.asList(row.getDetails(), row.getSubjectLabel(), row.getNewValue(),
+					String.valueOf(row.getSubjectId()), String.valueOf(row.getOldValue()))) {
+				assertFalse(column.contains("BDG-"), "a badge's code is in no column: " + column);
+			}
+		}
+		assertEquals(PosAccessRefusal.BADGE_REVOKED, log.rows.get(1).getNewValue());
+		assertEquals("resp", log.rows.get(1).getUserLogin());
+		assertEquals(Long.valueOf(11), log.rows.get(1).getBadgeOwnerId());
+		assertTrue(log.rows.get(1).getDetails().contains("(par badge) : badge de Rim Responsable révoqué, depuis "),
+				log.rows.get(1).getDetails());
+		assertTrue(log.rows.get(2).getDetails().contains("(par badge) : badge de Rim Responsable expiré, depuis "),
+				log.rows.get(2).getDetails());
+
 		responsible.setBadgeExpirationDate(LocalDateTime.now().plusDays(1));
 		assertFalse(badge("BDG-RESP", POS_1).isSameUser(), "a date to come: the badge opens");
 		responsible.setBadgeExpirationDate(null);
@@ -222,8 +261,10 @@ class PosAccessBadgeTest {
 		PosAccessRefusal inactive = badgeRefused("BDG-RESP", POS_1);
 		assertEquals(PosAccessRefusal.ACCOUNT_INACTIVE, inactive.getCode());
 		assertEquals(HttpStatus.FORBIDDEN, inactive.getStatus());
-		// a badge refusal is not a refused login: the login's event is the password's
-		verify(events, never()).loginRefused(anyString(), any(), anyString(), anyString());
+		// B4: a refusal of the access, never a refused login
+		assertEquals(Arrays.asList("POS_ACCESS_REFUSED"), log.codes());
+		assertEquals(PosAccessRefusal.ACCOUNT_INACTIVE, log.rows.get(0).getNewValue());
+		assertEquals("resp", log.rows.get(0).getUserLogin());
 
 		// the badge's own state is said first: a revoked badge of a deactivated account is a revoked badge
 		responsible.setBadgeRevoked(true);
@@ -258,6 +299,16 @@ class PosAccessBadgeTest {
 			assertEquals(HttpStatus.FORBIDDEN, refusal.getStatus());
 		}
 		verify(users, never()).findByBadgeCode(anyString());
+
+		// B4: said in the journal (no screen of ours sends a badge then), nobody named, not counted
+		assertEquals(java.util.Collections.nCopies(4, "POS_ACCESS_REFUSED"), log.codes());
+		for (EventLogEntry row : log.rows) {
+			assertEquals(PosAccessRefusal.BADGE_NOT_ACCEPTED, row.getNewValue());
+			assertNull(row.getUserLogin());
+			assertNull(row.getGroupKey());
+			assertEquals("Accès à la gestion refusé sur le poste de Karim Caissier (par badge) : le badge n'est pas"
+					+ " accepté (mot de passe seulement), depuis 192.168.1.20.", row.getDetails());
+		}
 		assertFalse(password("resp", "resp-pw", POS_1).isSameUser());
 
 		// the row absent or anything but "false": the badge is accepted
@@ -315,6 +366,30 @@ class PosAccessBadgeTest {
 		now = now.plus(Duration.ofMinutes(4));
 		assertFalse(badge("BDG-RESP", POS_1).isSameUser());
 		verify(users, times(2)).findByBadgeCode("BDG-RESP"); // POS_2's scan and this one: none during the block
+
+		// B4: four refusals, the Alert of the fifth, an Alert for each call during the block; one run, one group
+		assertEquals(Arrays.asList("POS_ACCESS_REFUSED", "POS_ACCESS_REFUSED", "POS_ACCESS_REFUSED",
+				"POS_ACCESS_REFUSED", "POS_ACCESS_BLOCKED", "POS_ACCESS_BLOCKED", "POS_ACCESS_BLOCKED",
+				"POS_ACCESS_BLOCKED", "POS_VISIT_STARTED", "POS_VISIT_STARTED"), log.codes());
+		EventLogEntry fifthEvent = log.rows.get(4);
+		assertEquals(EventImportance.ALERT, fifthEvent.getImportance());
+		assertEquals(PosAccessRefusal.BADGE_UNKNOWN, fifthEvent.getNewValue());
+		assertEquals(Double.valueOf(5), fifthEvent.getAmount());
+		assertTrue(fifthEvent.getDetails().endsWith(" 5e refus de suite depuis ce poste : accès bloqué 5 min."),
+				fifthEvent.getDetails());
+		for (int i = 5; i <= 7; i++) {
+			EventLogEntry during = log.rows.get(i);
+			assertEquals(EventImportance.ALERT, during.getImportance());
+			assertEquals(PosAccessRefusal.BLOCKED, during.getNewValue());
+			assertNull(during.getUserLogin(), "nothing was looked at: the right badge's owner is not named");
+			assertTrue(during.getDetails().contains(" : accès bloqué encore 4 min après 5 refus de suite, depuis "),
+					during.getDetails());
+		}
+		for (int i = 0; i <= 7; i++) {
+			assertEquals(log.rows.get(0).getGroupKey(), log.rows.get(i).getGroupKey(), "row " + i);
+		}
+		assertEquals(POS_2, log.rows.get(8).getClientAddress());
+		assertNull(log.rows.get(8).getGroupKey());
 	}
 
 	@Test

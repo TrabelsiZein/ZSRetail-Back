@@ -88,7 +88,7 @@ public class AccessEvents {
 			tries.succeeded(LoginTries.loginKey(user.getId()), LoginTries.addressKey(address));
 			if (adminReturn(purpose)) {
 				eventLog.writeNow(NewEvent.of(EventCode.ADMIN_RETURN_VERIFIED).subject(user.getId(), user.getUsername())
-						.user(user).from(address).details(sentence("Retour à l'administration — mot de passe vérifié pour "
+						.user(user).from(address).details(sentence("Accès à la gestion — mot de passe vérifié pour "
 								+ who(user) + from(address))));
 				return;
 			}
