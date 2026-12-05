@@ -78,6 +78,17 @@ public class PosAccessTries {
 			}
 			return Math.max(1, (Duration.between(now, blockedUntil).getSeconds() + 59) / 60);
 		}
+
+		/**
+		 * The seconds left of the block at {@code now}, rounded up (at least 1 while blocked): the screens add them to
+		 * their own clock, so every refusal of one block shows the same end (3.6.0 test round, point 5).
+		 */
+		public long secondsLeft(Instant now) {
+			if (blockedUntil == null || !blockedUntil.isAfter(now)) {
+				return 0;
+			}
+			return Math.max(1, (Duration.between(now, blockedUntil).toMillis() + 999) / 1000);
+		}
 	}
 
 	private final Map<String, Run> runs = new HashMap<>();

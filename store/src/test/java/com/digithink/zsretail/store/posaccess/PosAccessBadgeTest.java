@@ -347,6 +347,9 @@ class PosAccessBadgeTest {
 		assertEquals(HttpStatus.FORBIDDEN, fifth.getStatus());
 		assertEquals(Boolean.TRUE, fifth.getParams().get("blocked"));
 		assertEquals(5L, fifth.getParams().get("minutes"));
+		assertEquals(300L, fifth.getParams().get("seconds"), "the exact end, for the screens' clock");
+		assertEquals(300L, service.blockedSeconds(POS_1), "GET /pos-access/block says it at once");
+		assertEquals(0L, service.blockedSeconds(POS_2), "another POS is not blocked");
 
 		int checksBefore = passwordChecks;
 		now = now.plusSeconds(61);
@@ -355,7 +358,9 @@ class PosAccessBadgeTest {
 			assertEquals(PosAccessRefusal.BLOCKED, blocked.getCode());
 			assertEquals(HttpStatus.TOO_MANY_REQUESTS, blocked.getStatus());
 			assertEquals(4L, blocked.getParams().get("minutes"), "3 min 59 s left, said 4");
+			assertEquals(239L, blocked.getParams().get("seconds"), "the same end as the fifth refusal's, never a new block");
 		}
+		assertEquals(239L, service.blockedSeconds(POS_1), "reading the block neither counts nor makes it longer");
 		assertEquals(checksBefore, passwordChecks, "no password is checked while blocked");
 		verify(users, never()).findByBadgeCode("BDG-RESP");
 

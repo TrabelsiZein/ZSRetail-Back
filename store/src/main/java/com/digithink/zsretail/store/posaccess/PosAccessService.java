@@ -1,6 +1,7 @@
 package com.digithink.zsretail.store.posaccess;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 
@@ -111,13 +112,14 @@ public class PosAccessService {
 		// Nothing is looked at while the address is blocked: not counted either, the block does not grow
 		PosAccessTries.Run block = tries.blocked(address);
 		if (block != null) {
-			long minutes = block.minutesLeft(tries.now());
+			Instant at = tries.now();
+			long minutes = block.minutesLeft(at);
 			log.warn("POS access refused from {} on the POS of {}: blocked for {} more minute(s)", address,
 					host.getUsername(), minutes);
 			events.refusedWhileBlocked(host, via, block, minutes, address);
 			throw new PosAccessRefusal(HttpStatus.TOO_MANY_REQUESTS, PosAccessRefusal.BLOCKED,
 					"Too many refusals from this POS: the access is blocked for " + minutes + " minute(s).", "minutes",
-					minutes);
+					minutes, "seconds", block.secondsLeft(at));
 		}
 
 		UserAccount entering = byBadge ? byBadge(badgeCode, host, address)
@@ -167,7 +169,17 @@ public class PosAccessService {
 	}
 
 	/**
-	 * POST /pos-access/end: the visit is over, the POS goes back to its user. Called with the visit's own token: who
+	 * GET /pos-access/block (3.6.0 test round, point 4): the seconds left of this address's block, 0 when it is not
+	 * blocked, so that the popup says the block as soon as it opens. A read only: nothing is counted, no event is
+	 * written, the block does not grow.
+	 */
+	public long blockedSeconds(String address) {
+		PosAccessTries.Run block = tries.blocked(address);
+		return block == null ? 0 : block.secondsLeft(tries.now());
+	}
+
+	/**
+	 * POST /pos-access/end:the visit is over, the POS goes back to its user. Called with the visit's own token: who
 	 * the visitor and the host are, how he entered and since when are read from it, never from the body. The server
 	 * keeps no list of visits: this only writes the event POS_VISIT_ENDED; the token stays accepted until its four
 	 * hours (docs/roadmap/open-points.md), the front forgets it.
@@ -249,11 +261,12 @@ public class PosAccessService {
 			events.refused(host, via, tried, refusal, run, 0, address);
 			return refusal;
 		}
-		long minutes = run.minutesLeft(tries.now());
+		Instant at = tries.now();
+		long minutes = run.minutesLeft(at);
 		log.warn("POS access blocked from {} for {} minute(s) after {} refusals in a row", address, minutes,
 				run.getCount());
 		events.refused(host, via, tried, refusal, run, minutes, address);
-		Object[] params = new Object[refusal.getParams().size() * 2 + 4];
+		Object[] params = new Object[refusal.getParams().size() * 2 + 6];
 		int i = 0;
 		for (java.util.Map.Entry<String, Object> param : refusal.getParams().entrySet()) {
 			params[i++] = param.getKey();
@@ -262,7 +275,9 @@ public class PosAccessService {
 		params[i++] = "blocked";
 		params[i++] = Boolean.TRUE;
 		params[i++] = "minutes";
-		params[i] = minutes;
+		params[i++] = minutes;
+		params[i++] = "seconds";
+		params[i] = run.secondsLeft(at);
 		return new PosAccessRefusal(refusal.getStatus(), refusal.getCode(), refusal.getMessage(), params);
 	}
 

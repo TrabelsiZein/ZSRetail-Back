@@ -1,8 +1,12 @@
 package com.digithink.zsretail.store.posaccess;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import javax.servlet.http.HttpServletRequest;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,6 +25,8 @@ import com.digithink.zsretail.core.security.SecurityParams;
  * and its token).</li>
  * <li>POST /pos-access/end (step B4): the visit is over. Called with the visit's token, body {reason: MANUAL, IDLE,
  * EXPIRED or REOPENED}. 204; it writes the event of the visit's end, nothing else.</li>
+ * <li>GET /pos-access/block (3.6.0 test round): whether the POS machine calling is blocked now, {blocked, seconds,
+ * minutes} (seconds and minutes left, rounded up; 0 when not blocked). Read only: nothing counted, no event.</li>
  * </ul>
  */
 @RestController
@@ -40,6 +46,16 @@ public class PosAccessAPI {
 		} catch (PosAccessRefusal e) {
 			return ResponseEntity.status(e.getStatus()).body(e.body());
 		}
+	}
+
+	@GetMapping("block")
+	public Map<String, Object> block(HttpServletRequest request) {
+		long seconds = service.blockedSeconds(request.getRemoteAddr());
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("blocked", seconds > 0);
+		body.put("seconds", seconds);
+		body.put("minutes", (seconds + 59) / 60);
+		return body;
 	}
 
 	@PostMapping("end")

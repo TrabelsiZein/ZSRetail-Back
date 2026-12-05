@@ -669,6 +669,13 @@ bons d'achat are a separate topic, not part of this module.
   rule compared), read only for a session with `erpConflictAmount` set.
 
 ### Fixes
+- "Gestion" from a POS machine, the block (Chrome test round of 2026-12-05, points 4 and 5): the block's refusals
+  (the 5th refusal and each 429 `POS_ACCESS_BLOCKED`) also give `seconds`, the exact time left
+  (`PosAccessTries.Run.secondsLeft`), so the popup shows one end for the whole block (it added the minutes rounded up
+  to "now" at each try: "10:22", then "5 min, 10:23"). New `GET /pos-access/block` `{blocked, seconds, minutes}` for
+  the calling address, read only (nothing counted, no event): the popup says the block as soon as it opens. The rule
+  is unchanged: 5 refusals in a row block the address 5 minutes; calls during the block are not counted and do not
+  make it longer. `PosAccessTriesTest`, `PosAccessBadgeTest.theBlock`, `PosAccessAPITest.theBlockRead`.
 - Session closing with nothing counted (follow-ups of 2026-12-05; `docs/modules/cash-sessions.md`, "Nothing
   counted"): `POST /cashier-session/close` with no counted row and no `actualCash` skipped the cash difference check
   and closed any session. It is now cash counted 0, checked as any count (same right, popup and log). The till allows

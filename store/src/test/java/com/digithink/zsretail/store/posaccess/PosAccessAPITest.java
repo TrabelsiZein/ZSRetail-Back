@@ -208,4 +208,20 @@ class PosAccessAPITest {
 		assertEquals(Arrays.asList("error", "code", "params"), new ArrayList<>(body.keySet()));
 		assertEquals(PosAccessRefusal.NOT_A_VISIT, body.get("code"));
 	}
+
+	@Test
+	@DisplayName("GET /pos-access/block: the caller's address, blocked or not, its seconds and minutes left (rounded up)")
+	void theBlockRead() {
+		when(service.blockedSeconds("192.168.1.20")).thenReturn(61L);
+		Map<String, Object> blocked = api.block(request());
+		assertEquals(Arrays.asList("blocked", "seconds", "minutes"), new ArrayList<>(blocked.keySet()));
+		assertEquals(Boolean.TRUE, blocked.get("blocked"));
+		assertEquals(61L, blocked.get("seconds"));
+		assertEquals(2L, blocked.get("minutes"));
+
+		when(service.blockedSeconds("192.168.1.20")).thenReturn(0L);
+		Map<String, Object> free = api.block(request());
+		assertEquals(Boolean.FALSE, free.get("blocked"));
+		assertEquals(0L, free.get("minutes"));
+	}
 }

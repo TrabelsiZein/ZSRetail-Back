@@ -54,6 +54,10 @@ class PosAccessTriesTest {
 		}
 		later(Duration.ofSeconds(1));
 		assertEquals(5, tries.blocked(POS_1).minutesLeft(now), "4 min 59 s left is said 5 minutes");
+		assertEquals(299, tries.blocked(POS_1).secondsLeft(now), "the seconds are exact");
+		later(Duration.ofMillis(500));
+		assertEquals(299, tries.blocked(POS_1).secondsLeft(now), "298.5 s left is said 299");
+		later(Duration.ofMillis(-500));
 		later(Duration.ofMinutes(4));
 		assertEquals(1, tries.blocked(POS_1).minutesLeft(now), "59 s left is said 1 minute");
 		later(Duration.ofSeconds(58));

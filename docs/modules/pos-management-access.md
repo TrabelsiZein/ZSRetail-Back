@@ -112,10 +112,13 @@ tries together, in the store's memory (a restart forgets the counts and the bloc
   revoked or expired, a deactivated account, a cashier role, no role. **Not counted**: the refusals before (off for
   cashiers, mode, badge not accepted, missing password or badge, host unknown): nothing was tried.
 - The **5th** refusal in a row (`PosAccessTries.BLOCK_AFTER`) blocks the address for **5 minutes** (`BLOCK_FOR`). It
-  keeps its own code and status, with two more params: `blocked: true`, `minutes: 5`.
+  keeps its own code and status, with three more params: `blocked: true`, `minutes: 5`, `seconds: 300`.
 - While blocked, every call from the address is answered **429** `POS_ACCESS_BLOCKED` with `minutes` (what is left,
-  rounded up). Nothing is looked up, the call is not counted and the block does not grow. After the block the count
-  starts again from zero.
+  rounded up) and `seconds` (what is left, exact to the second; test round of 2026-12-05). Nothing is looked up, the
+  call is not counted and the block does not grow: **the block ends 5 minutes after the 5th refusal, whatever is tried
+  meanwhile**. After the block the count starts again from zero.
+- `GET /pos-access/block` (test round of 2026-12-05) answers `{blocked, seconds, minutes}` for the calling address
+  (0 when it is not blocked): a read only, nothing counted, no event. The popup reads it when it opens.
 - An access given (the host's return or a visit) ends the run; so does a quarter of an hour without a refusal
   (`RUN_ENDS_AFTER`).
 - Each refusal is one WARN line of the server log (the address, the host, the mode, the code, its rank in the run),
@@ -157,7 +160,7 @@ user out.
 | `POS_ACCESS_BADGE_NOT_ACCEPTED` | 403 | | Badge mode while `POS_MANAGEMENT_BADGE` is off |
 | `POS_ACCESS_PASSWORD_REQUIRED` | 400 | | Password mode, no password |
 | `POS_ACCESS_BADGE_REQUIRED` | 400 | | Badge mode, no badge code |
-| `POS_ACCESS_BLOCKED` | 429 | `minutes` (left) | The address is blocked after 5 refusals in a row |
+| `POS_ACCESS_BLOCKED` | 429 | `minutes`, `seconds` (left) | The address is blocked after 5 refusals in a row |
 | `POS_ACCESS_WRONG_CREDENTIALS` | 403 | | Unknown login or wrong password (one answer) · counted |
 | `POS_ACCESS_BADGE_UNKNOWN` | 403 | | The badge is nobody's · counted |
 | `POS_ACCESS_BADGE_REVOKED` | 403 | | The badge was revoked · counted |
@@ -167,8 +170,8 @@ user out.
 | `POS_ACCESS_NO_ROLE` | 403 | | Right password or valid badge, a visitor without a role · counted |
 | `POS_ACCESS_NOT_A_VISIT` | 400 | | `POST /pos-access/end` only: the call is not made with a visit's token |
 
-A counted refusal that is the 5th of its run also carries `blocked: true` and `minutes` (the block's length): the
-front can say at once that the access is blocked.
+A counted refusal that is the 5th of its run also carries `blocked: true`, `minutes` and `seconds` (the block's
+length): the front can say at once that the access is blocked.
 
 ## `POST /pos-access/end` (B4)
 
@@ -269,8 +272,19 @@ nothing (it cannot reach a cart, a logout or the store) and runs in node on give
   `tillLogout`, `tillSignIn` or `pos/dropCart`.
 - **The refusals**, a full sentence in the popup: `serverErrors.<code>` for each code of `PosAccessRefusal` (fr, en,
   ar), never a code; no answer: "Le serveur ne répond pas…"; anything else: "L'accès n'a pas pu être vérifié…". A
-  blocked POS (the 429, or the refusal that blocked it: `blocked: true`) says when to try again: "Réessayez à
-  {time}" (now plus the server's minutes). The password is emptied after a refusal.
+  blocked POS (the 429, or the refusal that blocked it: `blocked: true`) says until when: "Trop d'essais refusés :
+  l'accès à la gestion est bloqué sur cette caisse. Réessayez à {time}." (`pos.posAccess.blockedUntil`). Test round
+  of 2026-12-05: {time} is the POS machine's clock plus the server's `seconds` (`libs/pos-access.js` `blockEndsAt`),
+  rounded up to the minute (`retryTime`), so every refusal of one block, password or badge, shows the same end; the
+  minutes rounded up and added to "now" at each try had made it drift by a minute. The popup reads
+  `GET /pos-access/block` when it opens: a blocked POS says it at once, in both modes; while blocked the fields and
+  "Entrer" are off ("Lecteur en pause" on the badge side), and they come back by themselves at the end. The password
+  is emptied after a refusal.
+- **No saved login** (test round of 2026-12-05): the password is typed in a text field masked by
+  `-webkit-text-security: disc` where the browser supports it (`CSS.supports`; else a password field), the fields
+  `autocomplete="off"` with the password managers' ignore marks: a browser offers its saved logins, and to save one,
+  only around a field of type password, so the responsible's saved login is never filled on a cashier's POS. Copy and
+  cut are off in the password field.
 - **The bare end of a visit** (Zein, 2026-12-05, until F3 renames them): during a visit the navbar's "POS" (shown
   whatever the visitor's rights) and "Déconnexion" call `returnToPos(router, 'MANUAL')`: `endVisit()`, `POST
   /pos-access/end {reason}` with the visit's token (own axios instance, never waited for, a failure ignored), the
@@ -291,6 +305,11 @@ Zein's five decisions of 2026-12-05.
 - **The navbar**: during a visit "POS" is labelled "Retour à la caisse" (shown whatever the visitor's rights);
   "Déconnexion" keeps its name and is the return (F2). The name and role shown follow the visit (the navbar stays
   mounted from the till to the admin pages: both use the vertical layout).
+- **The POS layout** (test round of 2026-12-05): `LayoutVertical`'s `posLayout` (no navbar, no menu) is true on every
+  POS route (`meta.pos`), whoever opens it, and on any page of a cashier role or of the till mode outside a visit; it
+  reads the route, `visitNow` and the till mode, so it is computed again at each route change and each start or end of
+  a visit. Before, a computed over the storages (which Vue does not watch) kept its first answer: the till drawn with
+  the admin bar after a return, the strip without the navbar right after a visit's start.
 - **The visit, reactive**: `services/posVisit.js` `visitNow` mirrors `currentVisit()` of `@/auth/identity` (the one
   source), read again by the start, the end and every route change (`refreshVisit()` in the layout's `$route`
   watcher).
