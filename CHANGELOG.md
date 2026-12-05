@@ -78,6 +78,13 @@ bons d'achat are a separate topic, not part of this module.
   start. It gives both rights to every role, so nobody is asked a badge for them. Without it only ADMIN holds them
   (given at each start): every other user is asked an administrator's badge to remove a line or empty the cart. Run
   again later, it gives the rights back to a role the store restricted since.
+- **"Gestion" from a POS machine for cashiers** (`docs/modules/pos-management-access.md`): off by default, a cashier's
+  till has no "Gestion" button. A store that lets a responsible enter the admin pages from a cashier's POS turns it on
+  (until the General setup page shows the row, step F6, by SQL on the store's database, after the WAR's first start
+  has made the row):
+  `UPDATE general_setup SET valeur = 'true', updated_at = SYSDATETIME(), updated_by = 'install' WHERE code = 'POS_MANAGEMENT_FOR_CASHIERS';`
+  (1 row). Read at each `GET /config`: the tills see it at their next reload. A user who is not a cashier has the
+  button whatever the row.
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):

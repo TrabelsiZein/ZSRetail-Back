@@ -89,7 +89,7 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
 | Step | What | State |
 |---|---|---|
 | F1 | The identity module: the visit in `sessionStorage`, the token and the rights read through it | **built** 2026-12-05 (`src/auth/identity.js`, `tools/pos-visit-check.mjs`; no visible change) |
-| F2 | The popup "Accès à la gestion", password mode, replacing `TillAdminModal` | |
+| F2 | The popup "Accès à la gestion", password mode, replacing `TillAdminModal`; the bare end of a visit ("POS" and "Déconnexion" during a visit) | **built** 2026-12-05 (no screen test yet) |
 | F3 | The visit: the strip, "Retour à la caisse", the route guard, the navbar | |
 | F4 | The automatic return: the idle minutes, the 30-second countdown, "Rester" | |
 | F5 | The badge mode, the mode remembered per POS machine | |
@@ -100,12 +100,12 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
 - **F1 to F4, `POST /pos-access/end`**: the front calls it **with the visit's token**, then forgets the visit. The
   reasons: `MANUAL` ("Retour à la caisse", "Déconnexion"), `IDLE` (the countdown ran out), `EXPIRED` (a timer a little
   before the answer's `expiresAt`: past it the token is refused and the end cannot be said), `REOPENED` (a visit found
-  in the tab at a reload: ended, not resumed). A failure of this call never keeps the POS from going back.
+  in the tab at a reload **after its time**: its idle minutes or its token's end passed; Zein, 2026-12-05: a reload
+  within the idle minutes continues the visit). A failure of this call never keeps the POS from going back.
 - **F2, F5**: the same-user answer by badge has `token: null`: the front keeps the host's token and only leaves the
   till mode. A counted refusal may carry `blocked: true` and `minutes`; 429 `POS_ACCESS_BLOCKED` carries `minutes`.
-- **Front, the locale files (last)**: the event codes' labels in fr, en and ar: `ADMIN_RETURN_VERIFIED` becomes
-  "Accès à la gestion", and the four new codes (`POS_VISIT_STARTED`, `POS_VISIT_ENDED`, `POS_ACCESS_REFUSED`,
-  `POS_ACCESS_BLOCKED`); the `serverErrors.*` texts of every `POS_ACCESS_*` code and `POS_MANAGEMENT_OFF_FOR_CASHIERS`.
+- **Front, the locale files**: done at F2 (Zein, 2026-12-05): the five event labels and the `serverErrors.*` of every
+  refusal code. F6 adds the General setup fields' texts.
 - The server does not refuse a sale made with a visit token (decision 6 is the front's). If it must, the claim
   `visit` is what the store's sale endpoints would read (`JwtTokens.visitOf`).
 - **F2**: `/pos-access` is called with the host's token (`signedInToken()`, not the axios default, which is the
@@ -116,8 +116,16 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
   explicit header: the axios default is the cashier's again once the record is gone), then `ability.update` with the
   signed-in user's abilities. Never `tillLogout`, `tillSignIn` or `pos/dropCart`: a visit is not a user change, the
   cashier's cart stays (`tools/pos-visit-check.mjs`, `event-log.md` "The cart at a user change").
-- **A reload during a visit, open**: the record survives a reload of its tab (`sessionStorage`), so at the start the
-  visitor is still the active user. Two readings to settle before F3/F4: the note above (`REOPENED`: a visit found at a
-  reload is ended, not resumed) or a visit resumed when its idle minutes have not run out (`visitState`). F1 serves
-  both.
+- **A reload during a visit, decided** (Zein, 2026-12-05): the visit goes on while its idle minutes have not run out
+  (the record survives the reload of its tab; `visitState` at the start); found after its time, it is ended with
+  `REOPENED` (F4 builds the start's check). A duplicated tab copies the visit: `open-points.md`, no work now.
+- **F2, built with the bare end** (Zein, 2026-12-05): without it the only way out of a visit was the navbar's
+  "Déconnexion", which signs the cashier out and empties his cart. During a visit "POS" and "Déconnexion" call
+  `returnToPos(router, 'MANUAL')` (`services/posVisit.js`). **F3** gives them their names ("Retour à la caisse"), adds
+  the strip and refuses the `meta.pos` routes during a visit (today a visitor who types a till address reaches it),
+  and the other logouts (`LicenseExpired`, `OpenSession`'s "Annuler et se déconnecter") during a visit.
+- **F2's choices**: the popup's rules without a screen in `libs/pos-access.js` (node-tested); the mode remembered under
+  `posAccessMode`; a non-cashier's own password sends an empty login (the server takes the signed-in user); the
+  same-user answer stores the login under the signed-in login's spelling; the popup's styles unscoped under
+  `.pos-access-modal`, the look of `TillAuthPopup` as it shows (its scoped `::v-deep` header rules never match).
 - **F6**: the three rows have no label in `AdminLabels` until the page shows them.

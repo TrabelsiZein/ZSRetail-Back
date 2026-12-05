@@ -75,6 +75,16 @@ account, and `POST /pos-access` refuses one too (the host included), but every o
 fix would read the account in the filter (one query per request, or a short cache) and answer 403 when it is not
 active; a visit token (four hours) limits the same gap for a visitor.
 
+## "Gestion" from a POS machine: a duplicated tab copies the visit
+
+Logged 2026-12-05 (3.6.0, step F2, Zein: noted, no work now). A visit lives in the tab's `sessionStorage`; a browser
+copies it into a tab made by "Dupliquer l'onglet" (and into a tab a page opens itself). Both tabs are then the same
+visit: one returning to the POS ends it on the server and in its own tab, the other still holds the record and the
+visit's token until it is reloaded after its idle minutes, closed, or its own "POS" / "Déconnexion" is pressed. Not
+a user change (the cashier's login is shared by every tab, unchanged); the second tab only keeps the visitor's pages a
+while longer. A fix, if it matters: a `storage` event on a localStorage key written at each visit end, read by the
+other tabs of the same visit.
+
 ## "Gestion" from a POS machine: a visit token is accepted after the visit's end
 
 Logged 2026-12-05 (3.6.0, step B4). `POST /pos-access/end` writes the event `POS_VISIT_ENDED` and nothing else: the

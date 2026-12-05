@@ -11,9 +11,10 @@ A store only: a head office has no till. The decisions, the steps and what is st
 
 **Built so far (the back end, complete but B5):** B1 the three settings and the `/config` field, B2
 `POST /pos-access` in password mode, B3 its badge mode and the block after 5 refusals, B4 the events and
-`POST /pos-access/end`. Front F1: the identity module (`src/auth/identity.js`), no visible change. **Not built yet:**
-every screen (F2 to F6): until the front calls them, nothing uses the two endpoints and the till works as before
-3.6.0.
+`POST /pos-access/end`. Front F1: the identity module (`src/auth/identity.js`). Front F2: the "Gestion" button and
+the "Accès à la gestion" popup in password mode, the visit's start, and its bare end ("POS" and "Déconnexion" during a
+visit). **Not built yet:** F3 (the strip, "Retour à la caisse", the route guard), F4 (the idle return), F5 (the badge
+mode), F6 (the settings on the General setup page, the user guide).
 
 ## Words
 
@@ -52,7 +53,8 @@ their defaults and no screen changes them.
 ```
 
 `null` on a head office. `/config` is public, so the front knows before the login whether the button exists for a
-cashier. A front that reads no `posManagement` (an older back end) keeps the button of before.
+cashier. Without `posManagement` (a failed `/config`) a cashier has no "Gestion" button; a user who is not a
+cashier keeps it (`libs/pos-access.js`). Front and back end go together: the popup calls `/pos-access` only.
 
 ## `POST /pos-access` (B2: password mode, B3: badge mode)
 
@@ -237,6 +239,42 @@ nothing (it cannot reach a cart, a logout or the store) and runs in node on give
   `tillLogout`, `tillSignIn` or `pos/dropCart`; the visit's "Déconnexion" (F3) is its end, not a logout.
 - The event queue is the machine's: sent with the signed-in user's token also during a visit (each event names its
   user; the server keeps the sender apart, `TillEventBatch`). A gesture's event takes the active user (`getUserData`).
+- **A reload during a visit** (Zein, 2026-12-05): the visit goes on while its idle minutes have not run out (the record
+  survives the reload of its tab; `visitState`); a visit found after its time is ended with `REOPENED` (F4). A
+  duplicated tab copies the visit (`roadmap/open-points.md`).
+
+## The front: the "Gestion" button and the popup (F2)
+
+- **The button**: on the till (`ItemSelection.vue`, the actions' column) and on the session's opening
+  (`OpenSession.vue`), where "Admin" was, the same gear icon: "Gestion", "Management", "الإدارة"
+  (`pos.posAccess.button`). Shown to a user who is not a cashier (as before), and to a cashier when
+  `posManagement.forCashiers` is true (`libs/pos-access.js` `managementButtonShown`; the store's getter
+  `appConfig/posManagement`).
+- **The popup** `components/pos/PosAccessPopup.vue` (`TillAdminModal.vue` is gone): large (`lg`), centred, 48 px
+  fields and buttons, the title with the gear icon. Under it the switch "Badge | Mot de passe" (`posAccessMode` in
+  localStorage: the mode last used on this POS machine), shown only when two modes are offered: until F5
+  (`BADGE_READY`) the password side alone. Its look is the badge popup's (`TillAuthPopup`) as it shows: the theme's
+  header and footer, a light card, a red-edged alert; the styles unscoped under `.pos-access-modal` (the dialog
+  renders in the body).
+- **The password side**: a signed-in user who is not a cashier sees his name and role and the password field only,
+  with "Un autre utilisateur ?" (then the login too, and "C'est moi, {name}" to go back); a cashier sees the login and
+  the password. "Annuler" and "Entrer" (the primary one); Enter sends.
+- **The call** (`services/posVisit.js` `askPosAccess`): `POST /pos-access` `{mode: "PASSWORD", username, password}`
+  (an empty login: the signed-in user's own) with the signed-in user's token, on an axios instance of its own (no
+  error popup, no refresh, no logout). **The same user** (`sameUser`): the return of before, his fresh token and
+  rights stored as `Login.vue` stores them (same login: no cart rule), out of till mode, the admin home. **Someone
+  else**: `startVisit(answer)`, the visitor's rights (`ability.update`), the admin home. Neither calls
+  `tillLogout`, `tillSignIn` or `pos/dropCart`.
+- **The refusals**, a full sentence in the popup: `serverErrors.<code>` for each code of `PosAccessRefusal` (fr, en,
+  ar), never a code; no answer: "Le serveur ne répond pas…"; anything else: "L'accès n'a pas pu être vérifié…". A
+  blocked POS (the 429, or the refusal that blocked it: `blocked: true`) says when to try again: "Réessayez à
+  {time}" (now plus the server's minutes). The password is emptied after a refusal.
+- **The bare end of a visit** (Zein, 2026-12-05, until F3 renames them): during a visit the navbar's "POS" (shown
+  whatever the visitor's rights) and "Déconnexion" call `returnToPos(router, 'MANUAL')`: `endVisit()`, `POST
+  /pos-access/end {reason}` with the visit's token (own axios instance, never waited for, a failure ignored), the
+  signed-in user's rights back, his home (the till). Never `tillLogout`: the cashier stays signed in, his cart stays.
+- **The event labels** in fr, en, ar: `ADMIN_RETURN_VERIFIED` "Accès à la gestion", `POS_VISIT_STARTED`,
+  `POS_VISIT_ENDED`, `POS_ACCESS_REFUSED`, `POS_ACCESS_BLOCKED` (French as the server names them).
 
 ## Events
 
@@ -283,10 +321,8 @@ any more: its refusals are its own.
   line and never changes the answer.
 
 **On the Journal page** the action's name comes from the front's locale files when they know the code, else from the
-server's label (`EventLogPage.codeLabel`). Until the front's step (the locale files, last): the four new codes show
-the server's French label in every language, and `ADMIN_RETURN_VERIFIED` still shows the front's old name ("Retour à
-l'administration", "Back to administration", "العودة إلى الإدارة"); the event's sentence and the Excel file's server
-label already say "Accès à la gestion".
+server's label (`EventLogPage.codeLabel`). Since F2 the locale files name the five codes in fr, en and ar
+(`ADMIN_RETURN_VERIFIED` "Accès à la gestion", "Access to management", "الدخول إلى الإدارة").
 
 ## Tests
 
@@ -307,4 +343,9 @@ label already say "Accès à la gestion".
 - front: `tools/pos-visit-check.mjs` (F1: the module on in-memory storages: nobody, the cashier, what an answer makes,
   a visit's start, activity and end leaving `localStorage` and the cart's record untouched, the host rule, `EXPIRED`
   and `IDLE`, storages that refuse; then the code: the readers go through the module, the module imports nothing,
-  `Login.vue` and the till's events never start or end a visit).
+  `Login.vue` and the till's events never start or end a visit). F2: who sees the button, the modes and the one
+  remembered, the body, a refusal's code and block, an answer's kind; then the code: `/pos-access` with the signed-in
+  token, every code of `PosAccessRefusal` with its sentence in fr, en and ar, the five event labels (French = the
+  server's), the end with the visit's token, the navbar's "POS" and "Déconnexion" ending a visit before any logout,
+  the popup without a raw code, `TillAdminModal` gone. `tools/till-cart-check.mjs`: the popup and the visit never
+  empty the cart.

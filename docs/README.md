@@ -44,7 +44,8 @@ receives the ERP's transfers by scan; `transferreception.enabled`, the flow, the
 `pos-management-access` (3.6.0: "Gestion" from a POS machine, a responsible's visit of the admin pages from a cashier's
 POS; the three `POS_MANAGEMENT_*` settings, `posManagement` in `/config`, `POST /pos-access` by password or by badge and
 its refusal codes, the block after 5 refusals, the visit token, `POST /pos-access/end`, the events; back end B1 to B4
-built; front F1, the identity module `src/auth/identity.js`; the screens to come)
+built; front F1, the identity module `src/auth/identity.js`; F2, the "Gestion" button and the "Accès à la gestion"
+popup in password mode; F3 to F6 to come)
 
 ## Specs and plans
 
