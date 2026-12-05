@@ -212,6 +212,8 @@ public class LoyaltyCopyWriter {
 		program.setMinimumRedemptionPoints(
 				copy.getMinimumRedemptionPoints() == null ? 0 : copy.getMinimumRedemptionPoints());
 		program.setFirstConversionMinBalance(copy.getFirstConversionMinBalance()); // 3.6.0, rule D (null: off)
+		program.setPromotionLinesEarnPoints(copy.getPromotionLinesEarnPoints()); // 3.6.0, rule A (null: yes)
+		program.setClearanceLinesEarnPoints(copy.getClearanceLinesEarnPoints()); // 3.6.0, rule B (null: yes)
 		program.setMaximumRedemptionPercentage(
 				copy.getMaximumRedemptionPercentage() == null ? 0.0 : copy.getMaximumRedemptionPercentage());
 		program.setPointsExpiryDays(copy.getPointsExpiryDays());
@@ -304,7 +306,8 @@ public class LoyaltyCopyWriter {
 		return Arrays.asList(p.getName(), p.getDescription(), p.getStartDate(), p.getEndDate(), p.getPointsPerDinar(),
 				p.getPointValueMillimes(), p.getMinimumRedemptionPoints(), p.getMaximumRedemptionPercentage(),
 				p.getPointsExpiryDays(), p.getEarningTiers() == null ? null : new ArrayList<>(p.getEarningTiers()),
-				p.getActive(), p.getFirstConversionMinBalance());
+				p.getActive(), p.getFirstConversionMinBalance(), p.getPromotionLinesEarnPoints(),
+				p.getClearanceLinesEarnPoints());
 	}
 
 	/** What saving one copy gave. */

@@ -29,6 +29,10 @@ public class LoyaltyProgramDTO {
 	private Integer minimumRedemptionPoints;
 	/** 3.6.0, loyalty rule D: the balance to reach before a member's first conversion; null or 0: off. */
 	private Integer firstConversionMinBalance;
+	/** 3.6.0, loyalty rule A: whether lines with a promotion or a discount earn points; null: yes. */
+	private Boolean promotionLinesEarnPoints;
+	/** 3.6.0, loyalty rule B: whether items at clearance price earn points; null: yes. */
+	private Boolean clearanceLinesEarnPoints;
 	private Double maximumRedemptionPercentage;
 	private Integer pointsExpiryDays;
 	/** Earning tiers sorted by threshold. Empty = flat program (pointsPerDinar for every ticket). */

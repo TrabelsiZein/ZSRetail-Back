@@ -193,6 +193,39 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 		return item != null && TAX_STAMP_CODE.equals(item.getItemCode());
 	}
 
+	/**
+	 * 3.6.0, loyalty rules A and B: for a ticket with lines that earned no points (SalesLine.loyaltyEligible false), the
+	 * goods TTC of the lines that earned and what was returned of them so far, this return included: {eligible,
+	 * returned}. Null when no line is marked (every line earned, every ticket of before).
+	 */
+	static double[] eligibleGoods(List<SalesLine> ticketLines, Returned returned, List<ReturnLine> returnLines) {
+		boolean marked = false;
+		for (SalesLine line : ticketLines) {
+			marked |= Boolean.FALSE.equals(line.getLoyaltyEligible());
+		}
+		if (!marked) {
+			return null;
+		}
+		double eligible = 0.0;
+		double returnedEligible = 0.0;
+		for (SalesLine line : ticketLines) {
+			if (isTaxStamp(line.getItem()) || Boolean.FALSE.equals(line.getLoyaltyEligible())) {
+				continue;
+			}
+			eligible += line.getLineTotalIncludingVat() != null ? line.getLineTotalIncludingVat() : 0.0;
+			returnedEligible += returned.lineTotalIncludingVat(line.getId());
+		}
+		for (ReturnLine returnLine : returnLines) {
+			SalesLine line = returnLine.getOriginalSalesLine();
+			if (line == null || isTaxStamp(line.getItem()) || Boolean.FALSE.equals(line.getLoyaltyEligible())
+					|| returnLine.getLineTotalIncludingVat() == null) {
+				continue;
+			}
+			returnedEligible += returnLine.getLineTotalIncludingVat();
+		}
+		return new double[] { eligible, returnedEligible };
+	}
+
 	/** The fiscal stamp's item code (3.6.0, conventions B1: ConventionFigures reads lines by their item code). */
 	static final String TAX_STAMP_CODE = "TAX_STAMP";
 
@@ -596,8 +629,15 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 					returnedGoodsNow += returnLine.getLineTotalIncludingVat();
 				}
 			}
-			loyaltyService.applyReturn(originalSalesHeader.getLoyaltyMember().getId(), originalSalesHeader,
-					returnHeader, goodsAndStamp[0], previouslyReturnedGoods + returnedGoodsNow, goodsAndStamp[1]);
+			double[] eligible = eligibleGoods(originalSalesLines, returned, returnLines);
+			if (eligible == null) { // every line earned (and every ticket of before): as before
+				loyaltyService.applyReturn(originalSalesHeader.getLoyaltyMember().getId(), originalSalesHeader,
+						returnHeader, goodsAndStamp[0], previouslyReturnedGoods + returnedGoodsNow, goodsAndStamp[1]);
+			} else { // 3.6.0, loyalty rules A and B: points removed only for the lines that earned
+				loyaltyService.applyReturn(originalSalesHeader.getLoyaltyMember().getId(), originalSalesHeader,
+						returnHeader, goodsAndStamp[0], previouslyReturnedGoods + returnedGoodsNow, goodsAndStamp[1],
+						eligible[0], eligible[1]);
+			}
 		}
 
 		if (tillEvents != null) tillEvents.returnDone(returnHeader, returnLines.size());

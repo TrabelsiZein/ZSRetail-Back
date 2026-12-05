@@ -70,6 +70,9 @@ bons d'achat are a separate topic, not part of this module.
 - **Loyalty rule C: run `db/3.6.0/loyalty-payment-methods.sql` on every store and every head office** (`sqlcmd ... -I
   -f 65001`), before or after the WAR's first start: every payment method gives points until the store switches one
   off on the Payment methods page.
+- **Loyalty rules A and B: run `db/3.6.0/loyalty-eligible-lines.sql` on every store and every head office** (`sqlcmd
+  ... -I -f 65001`), before or after the WAR's first start (the start adds the same columns): no data, every programme
+  earns on every line until a switch is turned off on the programme page.
 - **Till rights "Supprimer une ligne" and "Vider le panier": run `db/3.6.0/till-line-rights.sql` on every store**
   (`sqlcmd ... -f 65001`; on a head office it changes nothing), once, at the upgrade, before or after the WAR's first
   start. It gives both rights to every role, so nobody is asked a badge for them. Without it only ADMIN holds them
@@ -530,6 +533,15 @@ bons d'achat are a separate topic, not part of this module.
   points) / (all − the change)); the tier is chosen on that amount; a ticket paid only with methods that give none
   earns 0 (no EARNED row). Returns remove points on the stored base (step 3). A payment's method changed after the sale
   does not recalculate the points. Every method on: the points of before.
+- Loyalty rules A and B, "lines that earn points" (ZEN, `docs/modules/loyalty.md`, "Lines that earn points"): two
+  programme switches, `loyalty_program.promotion_lines_earn_points` and `clearance_lines_earn_points` (null = yes,
+  never locked, copied to the stores). Decided on the server from the saved lines (`LoyaltyEligibility`): rule A off,
+  a PROMOTION or SALES_DISCOUNT line, a MANUAL line with a discount and a convention line earn nothing (SALES_PRICE
+  earns), and a ticket discount makes the whole ticket earn 0; rule B off, a clearance item sold below its public price
+  earns nothing. Such lines get `sales_line.loyalty_eligible` = 0. The base is (total − stamp) × the share of the goods
+  that earn × rule C's share; the tier is chosen on it; a flat programme counts the stamp in the same share. Returns
+  remove points by the share returned of the lines that earned (a non-eligible line removes none); converted points
+  given back unchanged. Both switches on, and every ticket of before: the points and returns of before.
 - Conventions, accepted payment methods: the admin's "change payment method" on a saved ticket
   (`POST /sales-header/{id}/change-payment-method`, `ENABLE_PAYMENT_METHOD_CHANGE`) now refuses a method the ticket's
   convention does not accept: 409 `{error, code: CONVENTION_SALE_PAYMENT_METHOD, params}`, before anything is written
@@ -708,6 +720,9 @@ bons d'achat are a separate topic, not part of this module.
 - Loyalty rule C: `db/3.6.0/loyalty-payment-methods.sql` (a store and a head office; APP_VERSION 3.5.0 or 3.6.0, not
   changed): `payment_method.gives_loyalty_points bit`, nullable, in Hibernate's form (`LoyaltyScriptsColumnsTest`),
   guarded; then yes (1) for every method without a value (a second run never undoes a "no").
+- Loyalty rules A and B: `db/3.6.0/loyalty-eligible-lines.sql` (a store and a head office; APP_VERSION 3.5.0 or 3.6.0,
+  not changed): `loyalty_program.promotion_lines_earn_points bit`, `clearance_lines_earn_points bit`,
+  `sales_line.loyalty_eligible bit`, nullable, in Hibernate's form (`LoyaltyScriptsColumnsTest`), guarded; no data.
 - Conventions, step 1, part B2: the tables `convention` and `convention_card` (core: a store and a head office), in
   Hibernate's form (`ConventionTableTest`), every text column nvarchar; `uk_convention_code`, `uk_convention_card_number`
   (the number unique over all conventions), `fk_convention_card_convention`, `ix_convention_card_convention`

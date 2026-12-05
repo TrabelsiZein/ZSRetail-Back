@@ -41,5 +41,8 @@ public class LoyaltyConfigDTO {
 		private List<LoyaltyEarningTier> earningTiers;
 		/** 3.6.0, loyalty rule D: the balance to reach before a member's first conversion; null or 0: off. */
 		private Integer firstConversionMinBalance;
+		/** 3.6.0, loyalty rules A and B: whether promoted / discounted lines and clearance lines earn; null: yes. */
+		private Boolean promotionLinesEarnPoints;
+		private Boolean clearanceLinesEarnPoints;
 	}
 }

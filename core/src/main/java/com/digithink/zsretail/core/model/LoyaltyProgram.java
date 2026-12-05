@@ -71,6 +71,23 @@ public class LoyaltyProgram extends _BaseEntity {
 	@Column(name = "first_conversion_min_balance")
 	private Integer firstConversionMinBalance;
 
+	/**
+	 * 3.6.0, loyalty rule A: whether lines with a promotion or a discount earn points. Null or true: yes (every programme
+	 * of before). False: a line whose discount source is PROMOTION, MANUAL or SALES_DISCOUNT, or a convention line, earns
+	 * nothing (SALES_PRICE earns), and a ticket with a header discount earns nothing at all (LoyaltyEligibility). Not
+	 * locked by the programme's transactions.
+	 */
+	@Column(name = "promotion_lines_earn_points")
+	private Boolean promotionLinesEarnPoints;
+
+	/**
+	 * 3.6.0, loyalty rule B: whether items at clearance price earn points. Null or true: yes. False: a line of an item
+	 * flagged clearance sold below its public price earns nothing (LoyaltyEligibility). Not locked by the programme's
+	 * transactions.
+	 */
+	@Column(name = "clearance_lines_earn_points")
+	private Boolean clearanceLinesEarnPoints;
+
 	/** Maximum percentage of the sale total that can be paid with loyalty points (e.g. 30.0 = 30%) */
 	@Column(name = "maximum_redemption_percentage", nullable = false)
 	private Double maximumRedemptionPercentage = 30.0;

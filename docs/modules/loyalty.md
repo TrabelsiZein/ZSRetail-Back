@@ -178,8 +178,8 @@ return must then take back exactly what was given. Step 3 keeps that amount on t
   unchanged (the share returned, the tier fall, the cumulative rows).
 - **The head office** shows a store ticket's points from its copy and never recomputes them: the base does not travel on
   the ticket copies (`TicketCopyDTO` unchanged).
-- **Line mark**: no `sales_line` column yet. The step of rules A and B adds the per-line mark with the code that writes
-  it and the return's reading of it (the returned share of the eligible lines), in one script.
+- **Line mark**: `sales_line.loyalty_eligible`, written at the sale by rules A and B (**Lines that earn points**); the
+  return reads it for the share returned of the lines that earned.
 - **Database**: `db/3.6.0/loyalty-earn-base.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or 3.6.0,
   unchanged) adds the column in Hibernate's form (`LoyaltyScriptsColumnsTest`); no data.
 - Tests: `LoyaltyEarnBaseTest` (core: on a grid of totals, stamps, flat and tiered programmes and returned shares, the
@@ -230,6 +230,59 @@ method gives points until the store switches one off.
 - Tests: `LoyaltyPaymentMethodsTest` (core: default unchanged, one method off, mixed payment with change from cash,
   tiered with a mixed payment, all methods off, return of such a ticket partial and full, flat and tiered, a ticket of
   before without base, cancelled payments, the event log), `PaymentMethodServiceTest.givesLoyaltyPoints` (store).
+
+### Lines that earn points (3.6.0, rules A and B)
+
+Asked by ZEN (2026-12): lines with a promotion or a discount, and items at clearance price, may earn no points. Off by
+default: every programme earns on every line until the switch is turned off.
+- **The switches**, on the programme (`loyalty_program`, nullable, null = yes, never locked by the programme's
+  transactions, absent from an update = unchanged; copied to the stores with the programme, `LoyaltyProgramCopyDTO`; in
+  `/loyalty/config` and the programmes list; in the event log's description only when off, "Non"):
+  - `promotion_lines_earn_points` (rule A), "Les lignes en promotion ou remise donnent des points";
+  - `clearance_lines_earn_points` (rule B), "Les articles en prix de liquidation donnent des points".
+- **The lines** (`LoyaltyEligibility`, core), decided by `LoyaltyService.earnPoints` from the ticket's saved lines,
+  never from the till, and only when a switch is off (both on: no line is read, the sale of before):
+  - rule A off: a line whose discount source is `PROMOTION` (an item-level promo code included, a free line too) or
+    `SALES_DISCOUNT`, a `MANUAL` line with a discount, and a convention line (`convention_id`) earn nothing;
+    `SALES_PRICE` earns. A **ticket discount** (a positive `discount_amount` or `discount_percentage` on the header:
+    manual ticket discount, cart promotion, cart-level promo code, convention ticket discount) makes the **whole
+    ticket** earn 0: every line is marked;
+  - rule B off: a line of an item flagged `clearance` whose `public_price` is above the unit price sold (both before
+    VAT; what the till shows struck through) earns nothing; at the public price it earns;
+  - the fiscal stamp line is never marked and never counted in the goods.
+- **The mark**: `sales_line.loyalty_eligible` = 0 on each line that earns nothing (saved at the sale, in its
+  transaction); null on a line that earns, so with both switches on nothing is written.
+- **The points**: the eligible share = goods TTC of the lines that earn / goods TTC of all lines (stamp excluded; exactly 1
+  when nothing is marked). `loyalty_earn_base` = (total − stamp) × eligible share × rule C's payment share: the ticket
+  discount and the points spent reduce the eligible lines as they reduce the whole ticket. The tier is chosen on that
+  base. A flat programme earns `floor(round(total × eligible share × payment share) × points_per_dinar)`: **the stamp is
+  counted in the same share** as the goods that earn, as rule C already does (every line earning: `floor(total × rate)`,
+  the result of before exactly). The EARNED row adds "(N% of the goods earning points)". No line that earns: 0 points, no
+  EARNED row, the base 0.
+- **Example**: 200 TND, 100 plain, 50 promoted, 50 clearance below its public price, rules A and B off, 150 paid by card
+  and 50 by a method that gives none: eligible share 50%, payment share 75%, base 75, 75 points at 1 pt/TND. Tiered (1.5
+  above 200, 2 above 500): 600 TND of which 300 promoted, 1 TND stamp: base 300, 1.5 pts/TND, 450 points (1200 on the
+  whole ticket).
+- **Returns** (`ReturnHeaderService.eligibleGoods`, `LoyaltyService.applyReturn` with the two eligible amounts): on a
+  ticket with a marked line, the points removed follow the share returned of the lines that earned: returned TTC of
+  those lines (every return of the ticket, this one included) / their TTC, on the stored base (tier fall as before);
+  returning a line that earned nothing removes nothing. The converted points given back still follow the share of all
+  the goods. A ticket without a marked line (both switches on, every ticket of before, a null base): the return of
+  before, exactly (the 6-argument `applyReturn`).
+- **Changing a switch** counts for the sales made after it; the tickets already sold keep their marks and points.
+  Changing a payment's method after the sale recalculates nothing.
+- **Front**: the programme page (`LoyaltyProgramManagement.vue`): the two switches in the "Gagner des points" section of
+  the form (on by default for a new programme) and two Oui / Non lines in the details; a programme owned by the head
+  office is read-only at the store, as the rest of it. The till's "+n pts" line by line and the check tool are the
+  next step.
+- **Database**: `db/3.6.0/loyalty-eligible-lines.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or
+  3.6.0, unchanged) adds the three columns in Hibernate's form (`LoyaltyScriptsColumnsTest`); no data (null: yes).
+- Tests: `LoyaltyEligibleLinesTest` (core: defaults unchanged and no line read; rule A with a promoted line, a manual
+  line discount, a sales discount, SALES_PRICE, a ticket discount, a cart promotion, a convention ticket discount, an
+  item-level code, a convention line; rule B below and at the public price; A, B and C together; tiered; points spent
+  and stamp; no eligible line; returns of the eligible line, of the other, both, partial quantities, the converted
+  points; an old ticket; the switches), `ReturnEligibleGoodsTest` (store: the amounts a return gives, earlier returns
+  and partial quantities included), and every loyalty test of before, unchanged.
 
 ### Member phone number
 

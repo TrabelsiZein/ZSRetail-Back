@@ -39,6 +39,9 @@ public class LoyaltyProgramCopyDTO {
 	private Integer minimumRedemptionPoints;
 	/** 3.6.0, loyalty rule D: the balance to reach before a member's first conversion; null (an older head office) or 0: off. */
 	private Integer firstConversionMinBalance;
+	/** 3.6.0, loyalty rules A and B: null (an older head office) or true: yes. */
+	private Boolean promotionLinesEarnPoints;
+	private Boolean clearanceLinesEarnPoints;
 	private Double maximumRedemptionPercentage;
 	private Integer pointsExpiryDays;
 
@@ -62,6 +65,8 @@ public class LoyaltyProgramCopyDTO {
 		copy.setPointValueMillimes(program.getPointValueMillimes());
 		copy.setMinimumRedemptionPoints(program.getMinimumRedemptionPoints());
 		copy.setFirstConversionMinBalance(program.getFirstConversionMinBalance());
+		copy.setPromotionLinesEarnPoints(program.getPromotionLinesEarnPoints());
+		copy.setClearanceLinesEarnPoints(program.getClearanceLinesEarnPoints());
 		copy.setMaximumRedemptionPercentage(program.getMaximumRedemptionPercentage());
 		copy.setPointsExpiryDays(program.getPointsExpiryDays());
 		List<Tier> tiers = new ArrayList<>();

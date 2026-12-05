@@ -37,6 +37,7 @@ import com.digithink.zsretail.core.model.Payment;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
+import com.digithink.zsretail.core.model.SalesLine;
 import com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
@@ -47,6 +48,7 @@ import com.digithink.zsretail.core.repository.LoyaltyProgramRepository;
 import com.digithink.zsretail.core.repository.LoyaltyTransactionRepository;
 import com.digithink.zsretail.core.repository.MemberFunctionRepository;
 import com.digithink.zsretail.core.repository.PaymentRepository;
+import com.digithink.zsretail.core.repository.SalesLineRepository;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -86,6 +88,13 @@ public class LoyaltyService {
 	@Autowired(required = false)
 	private PaymentRepository paymentRepository;
 
+	/**
+	 * 3.6.0, loyalty rules A and B: the sale's saved lines, read at the sale only when a rule is off (LoyaltyEligibility).
+	 * Absent in the tests that build this service by hand: every line then earns, as before.
+	 */
+	@Autowired(required = false)
+	private SalesLineRepository salesLineRepository;
+
 	// ───────────────────────────────────────────────────────────────
 	// Configuration
 	// ───────────────────────────────────────────────────────────────
@@ -114,7 +123,8 @@ public class LoyaltyService {
 					p.getPointsPerDinar(), p.getPointValueMillimes(),
 					p.getMinimumRedemptionPoints(), p.getMaximumRedemptionPercentage(),
 					p.getPointsExpiryDays(), sortedTierCopies(p), // 3.1.1: the till's preview of the points earned
-					p.getFirstConversionMinBalance()); // 3.6.0, rule D
+					p.getFirstConversionMinBalance(), // 3.6.0, rule D
+					p.getPromotionLinesEarnPoints(), p.getClearanceLinesEarnPoints()); // 3.6.0, rules A and B
 		}
 
 		return new LoyaltyConfigDTO(enabled, programDTO);
@@ -334,6 +344,10 @@ public class LoyaltyService {
 	 * (loyaltyEarnBase), saved by the caller, for the ticket's returns.
 	 * 3.6.0, loyalty rule C: the amount is the share paid with methods that give points ({@link #pointsPaymentShare});
 	 * the tier is chosen on it; 0 points: no EARNED row. A later change of a payment's method does not recalculate.
+	 * 3.6.0, loyalty rules A and B: with a rule off, the lines that earn nothing are marked (LoyaltyEligibility) and the
+	 * amount is also times the share of the goods TTC that earns (the eligible lines; the ticket discount and the points
+	 * spent reduce them as they reduce the whole ticket); a flat programme counts the stamp in the same share. Every line
+	 * earning: exactly the amount of before.
 	 */
 	@Transactional
 	public int earnPoints(Long memberId, SalesHeader salesHeader, CashierSession cashierSession,
@@ -358,14 +372,17 @@ public class LoyaltyService {
 		// 3.6.0, loyalty step 3: the goods money the points are earned on (the total less the stamp), kept on the
 		// ticket for its returns. Rule C (step 4): times the share paid with methods that give points; exactly the
 		// amount of before when every method gives points (share 1)
-		double share = pointsPaymentShare(salesHeader);
+		double paymentShare = pointsPaymentShare(salesHeader);
+		// Rules A and B: the share of the goods that earns (1 when every line earns: share = paymentShare exactly)
+		double eligibleRatio = eligibleRatio(program, salesHeader);
+		double share = eligibleRatio >= 1.0 ? paymentShare : paymentShare * eligibleRatio;
 		double goodsMoney = roundToMillimes(Math.max(0.0, saleAmount - Math.max(0.0, taxStampAmount)));
 		double earnBase = share >= 1.0 ? goodsMoney : roundToMillimes(goodsMoney * share);
 		salesHeader.setLoyaltyEarnBase(earnBase);
 		int earnedPoints;
 		Double tierRate = null;
 		if (sortedTierCopies(program).isEmpty()) {
-			// Flat program: base amount and formula unchanged (the stamp included); rule C: the share of that total
+			// Flat program: base amount and formula unchanged (the stamp included); rules C, A, B: the share of that total
 			earnedPoints = share >= 1.0 ? (int) Math.floor(saleAmount * program.getPointsPerDinar())
 					: (int) Math.floor(roundToMillimes(saleAmount * share) * program.getPointsPerDinar() + 1e-9);
 		} else {
@@ -397,8 +414,11 @@ public class LoyaltyService {
 		if (tierRate != null) {
 			description += " (" + formatRate(tierRate) + " pts/TND)";
 		}
-		if (share < 1.0) { // 3.6.0, loyalty rule C
-			description += " (" + Math.round(share * 100.0) + "% paid with methods giving points)";
+		if (eligibleRatio < 1.0) { // 3.6.0, loyalty rules A and B
+			description += " (" + Math.round(eligibleRatio * 100.0) + "% of the goods earning points)";
+		}
+		if (paymentShare < 1.0) { // 3.6.0, loyalty rule C
+			description += " (" + Math.round(paymentShare * 100.0) + "% paid with methods giving points)";
 		}
 		tx.setDescription(description);
 		tx.setCreatedBy("System");
@@ -410,6 +430,24 @@ public class LoyaltyService {
 		loyaltyTransactionRepository.save(tx);
 		log.info("Earned {} points for member {} from sale {}", earnedPoints, member.getCardNumber(), salesHeader.getSalesNumber());
 		return earnedPoints;
+	}
+
+	/**
+	 * 3.6.0, loyalty rules A and B (ZEN): with a rule off, marks the sale's lines that earn nothing (saved here) and gives
+	 * the share of its goods TTC that earns; exactly 1, without reading a line, when both rules are on, without the line
+	 * table (hand-built tests) and for an unsaved ticket.
+	 */
+	double eligibleRatio(LoyaltyProgram program, SalesHeader salesHeader) {
+		if (LoyaltyEligibility.everyLineEarns(program) || salesLineRepository == null || salesHeader == null
+				|| salesHeader.getId() == null) {
+			return 1.0;
+		}
+		LoyaltyEligibility.Result result = LoyaltyEligibility.mark(program, salesHeader,
+				salesLineRepository.findBySalesHeader(salesHeader));
+		for (SalesLine line : result.marked()) {
+			salesLineRepository.save(line);
+		}
+		return result.ratio();
 	}
 
 	/**
@@ -567,6 +605,20 @@ public class LoyaltyService {
 	@Transactional
 	public void applyReturn(Long memberId, SalesHeader originalSale, ReturnHeader returnHeader,
 			double goodsGross, double returnedGross, double stampAmount) {
+		applyReturn(memberId, originalSale, returnHeader, goodsGross, returnedGross, stampAmount, null, null);
+	}
+
+	/**
+	 * 3.6.0, loyalty rules A and B: the same for a ticket with lines that earned no points ({@code eligibleGross} the goods
+	 * TTC of the lines that earned, {@code returnedEligibleGross} what was returned of them so far, this return included):
+	 * the points removed follow the share returned of the lines that earned (returning a line that earned nothing removes
+	 * nothing); the converted points given back still follow the share of all the goods. Null: every line earned (the
+	 * 6-argument form).
+	 */
+	@Transactional
+	public void applyReturn(Long memberId, SalesHeader originalSale, ReturnHeader returnHeader,
+			double goodsGross, double returnedGross, double stampAmount, Double eligibleGross,
+			Double returnedEligibleGross) {
 		if (!isLoyaltyEnabled()) return;
 
 		LoyaltyMember member = loyaltyMemberRepository.findById(memberId)
@@ -617,7 +669,13 @@ public class LoyaltyService {
 		int alreadyReversed = sumPoints(loyaltyTransactionRepository
 				.findByLoyaltyMemberAndSalesHeaderAndType(member, originalSale, LoyaltyTransactionType.REVERSED));
 		LoyaltyProgram program = earnedTxs.get(0).getLoyaltyProgram();
-		int removed = pointsRemovedAfterReturn(program, originalSale, returnedShare, stampAmount, earned);
+		// Rules A and B: the share returned of the lines that earned (the same share when every line earned)
+		double earnedShare = returnedShare;
+		if (eligibleGross != null && eligibleGross > 0) {
+			double returnedEligible = returnedEligibleGross == null ? 0.0 : returnedEligibleGross;
+			earnedShare = returnedEligible >= eligibleGross - 0.0005 ? 1.0 : Math.max(0.0, returnedEligible / eligibleGross);
+		}
+		int removed = pointsRemovedAfterReturn(program, originalSale, earnedShare, stampAmount, earned);
 		int toReverse = Math.max(0, removed - alreadyReversed);
 		if (toReverse <= 0) return;
 
@@ -819,6 +877,13 @@ public class LoyaltyService {
 			checkFirstConversionMinBalance(patch.getFirstConversionMinBalance());
 			existing.setFirstConversionMinBalance(patch.getFirstConversionMinBalance());
 		}
+		// 3.6.0, rules A and B: never locked either; absent = unchanged
+		if (patch.getPromotionLinesEarnPoints() != null) {
+			existing.setPromotionLinesEarnPoints(patch.getPromotionLinesEarnPoints());
+		}
+		if (patch.getClearanceLinesEarnPoints() != null) {
+			existing.setClearanceLinesEarnPoints(patch.getClearanceLinesEarnPoints());
+		}
 
 		// Rate / policy fields — only when no transactions reference this program
 		if (canEditAll) {
@@ -1019,6 +1084,8 @@ public class LoyaltyService {
 		dto.setPointValueMillimes(p.getPointValueMillimes());
 		dto.setMinimumRedemptionPoints(p.getMinimumRedemptionPoints());
 		dto.setFirstConversionMinBalance(p.getFirstConversionMinBalance());
+		dto.setPromotionLinesEarnPoints(p.getPromotionLinesEarnPoints());
+		dto.setClearanceLinesEarnPoints(p.getClearanceLinesEarnPoints());
 		dto.setMaximumRedemptionPercentage(p.getMaximumRedemptionPercentage());
 		dto.setPointsExpiryDays(p.getPointsExpiryDays());
 		dto.setEarningTiers(sortedTierCopies(p));

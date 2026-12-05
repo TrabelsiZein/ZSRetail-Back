@@ -39,6 +39,8 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
  * - loyalty-earn-base.sql (step 3): sales_header.loyalty_earn_base, no data (null: the formula of before).
  * - loyalty-payment-methods.sql (rule C): payment_method.gives_loyalty_points; yes (1) for every method without a value
  *   (a second run changes nothing, a "no" set on the page stays).
+ * - loyalty-eligible-lines.sql (rules A and B): loyalty_program.promotion_lines_earn_points, clearance_lines_earn_points,
+ *   sales_line.loyalty_eligible, no data (null: yes, the behaviour of before).
  */
 class LoyaltyScriptsColumnsTest {
 
@@ -79,6 +81,25 @@ class LoyaltyScriptsColumnsTest {
 				+ "n'gives_loyalty_points') is null alter table payment_method add gives_loyalty_points bit;"));
 		assertTrue(script.contains("update payment_method set gives_loyalty_points = 1 where gives_loyalty_points is null"),
 				"yes only for the methods without a value");
+		assertTrue(script.contains("where version in ('3.5.0', '3.6.0')"), "the version check");
+	}
+
+	@Test
+	@DisplayName("Rules A and B: the two programme switches and sales_line.loyalty_eligible, Hibernate's form, guarded; no data")
+	void eligibleLinesColumns() throws Exception {
+		List<String> ddl = hibernateDdl();
+		String program = table(ddl, "loyalty_program");
+		assertEquals("promotion_lines_earn_points bit", column(program, "promotion_lines_earn_points"));
+		assertEquals("clearance_lines_earn_points bit", column(program, "clearance_lines_earn_points"));
+		assertEquals("loyalty_eligible bit", column(table(ddl, "sales_line"), "loyalty_eligible"));
+		String script = normalised(script("loyalty-eligible-lines.sql"));
+		assertTrue(script.contains("if object_id(n'loyalty_program', n'u') is not null and col_length(n'loyalty_program', "
+				+ "n'promotion_lines_earn_points') is null alter table loyalty_program add promotion_lines_earn_points bit;"));
+		assertTrue(script.contains("if object_id(n'loyalty_program', n'u') is not null and col_length(n'loyalty_program', "
+				+ "n'clearance_lines_earn_points') is null alter table loyalty_program add clearance_lines_earn_points bit;"));
+		assertTrue(script.contains("if object_id(n'sales_line', n'u') is not null and col_length(n'sales_line', "
+				+ "n'loyalty_eligible') is null alter table sales_line add loyalty_eligible bit;"));
+		assertTrue(!script.contains("update loyalty_program") && !script.contains("update sales_line"), "no data");
 		assertTrue(script.contains("where version in ('3.5.0', '3.6.0')"), "the version check");
 	}
 

@@ -115,6 +115,16 @@ public class SalesLine extends _BaseEntity {
 	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 	private Double conventionAmount;
 
+	/**
+	 * 3.6.0, loyalty rules A and B: false when the line earned no loyalty points at the sale (a promotion or a discount
+	 * with rule A off, a clearance price with rule B off; LoyaltyEligibility), written by LoyaltyService.earnPoints;
+	 * null: the line earned (every line of a programme with both rules on, every ticket of before). Returns remove points
+	 * only for the lines that earned. In the JSON only when set.
+	 */
+	@Column(name = "loyalty_eligible")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Boolean loyaltyEligible;
+
 	/** The quantity without trailing zeros (the column has 3 decimals): 2.000 is 2, 0.200 is 0.2. */
 	public BigDecimal getQuantity() {
 		return Quantities.normalize(quantity);
