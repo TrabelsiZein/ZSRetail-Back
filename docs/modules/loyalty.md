@@ -273,8 +273,14 @@ default: every programme earns on every line until the switch is turned off.
   Changing a payment's method after the sale recalculates nothing.
 - **Front**: the programme page (`LoyaltyProgramManagement.vue`): the two switches in the "Gagner des points" section of
   the form (on by default for a new programme) and two Oui / Non lines in the details; a programme owned by the head
-  office is read-only at the store, as the rest of it. The till's "+n pts" line by line and the check tool are the
-  next step.
+  office is read-only at the store, as the rest of it.
+- **The till** (`@/libs/loyalty-points`: `eligibleShare`, `pointsEarned(program, total, stamp, share)`; used by
+  `ItemSelection.vue`'s `loyaltyPointsPreview`, the rail's « jusqu'à +n pts »): the same rules line by line on the
+  cart (each line's TTC, discount source, discount, clearance flag, public and unit prices), a cart promotion or a
+  ticket discount taking the whole ticket with rule A off, the same base, tier and stamp rule as the sale. Both switches
+  on: the share is exactly 1, the number of before. Rule C is still unknown there (a maximum). The server decides at the
+  sale; the till only previews. Proved by `tools/loyalty-points-check.mjs` (the cases of `LoyaltyEligibleLinesTest`
+  beside those of `LoyaltyEarningTiersTest`).
 - **Database**: `db/3.6.0/loyalty-eligible-lines.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or
   3.6.0, unchanged) adds the three columns in Hibernate's form (`LoyaltyScriptsColumnsTest`); no data (null: yes).
 - Tests: `LoyaltyEligibleLinesTest` (core: defaults unchanged and no line read; rule A with a promoted line, a manual
