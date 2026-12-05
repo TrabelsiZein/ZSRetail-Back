@@ -64,6 +64,13 @@ Decided while building (Claude, to confirm or change):
   claim `since`, not `iat`); the body gives only the reason (`MANUAL`, `IDLE`, `EXPIRED`, `REOPENED`). It writes the
   event and ends nothing on the server: the token is accepted until its four hours (`open-points.md`). A token that
   is not a visit's: 400 `POS_ACCESS_NOT_A_VISIT`.
+- F1, the identity module `src/auth/identity.js` (`modules/pos-management-access.md`, "The front"). A stored visit
+  counts only on top of its host's login: a sign-out or another user's sign-in ends it without anyone removing it. The
+  reads never write; `visitState` says `EXPIRED` or `IDLE` and the screens decide. `getUserData` and the axios token
+  are the active user's (the visitor's during a visit), `isUserLoggedIn` and the cart's owner the signed-in user's.
+  The event queue is sent with the signed-in user's token also during a visit (the machine's queue; each event names
+  its own user, the server keeps the sender apart). The visitor's rights are the answer's `permissions`, built into
+  abilities as `Login.vue` does.
 
 ## Steps
 
@@ -79,14 +86,14 @@ Back end:
 
 Front (after the back end; `ItemSelection.vue` and the locale files last):
 
-| Step | What |
-|---|---|
-| F1 | The identity module: the visit in `sessionStorage`, the token and the rights read through it |
-| F2 | The popup "Accès à la gestion", password mode, replacing `TillAdminModal` |
-| F3 | The visit: the strip, "Retour à la caisse", the route guard, the navbar |
-| F4 | The automatic return: the idle minutes, the 30-second countdown, "Rester" |
-| F5 | The badge mode, the mode remembered per POS machine |
-| F6 | The three fields on the General setup page, their labels (`AdminLabels` through `admin-labels-check.mjs`), the `serverErrors.*` texts in fr, en and ar, the user guide |
+| Step | What | State |
+|---|---|---|
+| F1 | The identity module: the visit in `sessionStorage`, the token and the rights read through it | **built** 2026-12-05 (`src/auth/identity.js`, `tools/pos-visit-check.mjs`; no visible change) |
+| F2 | The popup "Accès à la gestion", password mode, replacing `TillAdminModal` | |
+| F3 | The visit: the strip, "Retour à la caisse", the route guard, the navbar | |
+| F4 | The automatic return: the idle minutes, the 30-second countdown, "Rester" | |
+| F5 | The badge mode, the mode remembered per POS machine | |
+| F6 | The three fields on the General setup page, their labels (`AdminLabels` through `admin-labels-check.mjs`), the `serverErrors.*` texts in fr, en and ar, the user guide | |
 
 ## To remember for the next steps
 
@@ -101,6 +108,16 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
   `POS_ACCESS_BLOCKED`); the `serverErrors.*` texts of every `POS_ACCESS_*` code and `POS_MANAGEMENT_OFF_FOR_CASHIERS`.
 - The server does not refuse a sale made with a visit token (decision 6 is the front's). If it must, the claim
   `visit` is what the store's sale endpoints would read (`JwtTokens.visitOf`).
-- **F1**: `/pos-access` is called with the host's token even during a visit's retry; the front never sends a visit
-  token to it.
+- **F2**: `/pos-access` is called with the host's token (`signedInToken()`, not the axios default, which is the
+  active token) even during a visit's retry; the front never sends a visit token to it. A visit starts with
+  `startVisit(answer)` then `ability.update(visit.user.abilities)`; the same user's answer is no visit (`startVisit`
+  gives null): the return of before (a login's token by password, none by badge).
+- **F3, F4, the end of a visit**: `endVisit()` gives the record, `POST /pos-access/end` goes with its `token` (an
+  explicit header: the axios default is the cashier's again once the record is gone), then `ability.update` with the
+  signed-in user's abilities. Never `tillLogout`, `tillSignIn` or `pos/dropCart`: a visit is not a user change, the
+  cashier's cart stays (`tools/pos-visit-check.mjs`, `event-log.md` "The cart at a user change").
+- **A reload during a visit, open**: the record survives a reload of its tab (`sessionStorage`), so at the start the
+  visitor is still the active user. Two readings to settle before F3/F4: the note above (`REOPENED`: a visit found at a
+  reload is ended, not resumed) or a visit resumed when its idle minutes have not run out (`visitState`). F1 serves
+  both.
 - **F6**: the three rows have no label in `AdminLabels` until the page shows them.

@@ -11,8 +11,9 @@ A store only: a head office has no till. The decisions, the steps and what is st
 
 **Built so far (the back end, complete but B5):** B1 the three settings and the `/config` field, B2
 `POST /pos-access` in password mode, B3 its badge mode and the block after 5 refusals, B4 the events and
-`POST /pos-access/end`. **Not built yet:** every screen (F1 to F6): until the front calls them, nothing uses the two
-endpoints and the till works as before 3.6.0.
+`POST /pos-access/end`. Front F1: the identity module (`src/auth/identity.js`), no visible change. **Not built yet:**
+every screen (F2 to F6): until the front calls them, nothing uses the two endpoints and the till works as before
+3.6.0.
 
 ## Words
 
@@ -208,6 +209,35 @@ events). It differs by:
 
 The host's own login is never replaced by a visit: the front keeps the visit beside it (decision 1 of the roadmap).
 
+## The front: who is signed in, who is active (F1)
+
+`src/auth/identity.js` is the one place that answers "who is the signed-in user" and "is this a visit". It imports
+nothing (it cannot reach a cart, a logout or the store) and runs in node on given storages.
+
+| Word | Where | Read by |
+|---|---|---|
+| **signed-in user** | `userData` and `accessToken` in `localStorage`, written by `Login.vue` (and `TillAdminModal` for the same user); a visit never writes them | `signedInUser`, `signedInLogin`, `signedInToken`, `isSignedIn`; `isUserLoggedIn`, the cart's owner (`store/pos` `noteCart`), the event log's `postLogout` and its queue's sender |
+| **visit** | `posVisit` in `sessionStorage` (this tab): `{token, host, via, since, expiresAt, idleMinutes, lastActivity, user}`, `user` in the shape of `Login.vue`'s `userData` (abilities built from `permissions` as at the login) | `currentVisit`, `isVisit`, `visitState` |
+| **active user** | the visitor during a visit, else the signed-in user | `activeUser`, `activeToken`; `getUserData`, the axios token (`useJwt` `getToken`), the abilities read at start (`libs/acl/ability.js`), the event log's silent GET |
+
+- A stored visit counts **only on top of its host's login** (`host` = the signed-in login, case and spaces ignored):
+  a record left in the tab under another login, or with nobody signed in, is no visit, so a sign-out or another
+  user's sign-in ends it without anyone removing it.
+- `startVisit(answer)` keeps the record of a `/pos-access` answer that is a visit (not `sameUser`, a token, the terms),
+  only when its host is the signed-in user; `noteVisitActivity()` moves `lastActivity`; `endVisit()` removes the record
+  and returns it (its token is the one `POST /pos-access/end` needs). These three write `sessionStorage` only.
+- The reads never write. `visitState(now)` says `over: 'EXPIRED'` (the answer's `expiresAt` reached) or `'IDLE'` (no
+  activity for the idle minutes; 0: never) and acts on nothing: the screens (F3, F4) decide, call `/pos-access/end`,
+  then `endVisit()` and give the cashier's abilities back (`ability.update`).
+- `isTillMode()` is false during a visit (the visitor is in the admin pages; the cashier's till mode comes back with
+  the return).
+- **The cart at a user change** (`event-log.md`): the cart is the signed-in user's (`noteCart` writes
+  `signedInLogin()`), and only a sign-out (`tillLogout`) or the sign-in of another user (`Login.vue`, `tillSignIn`)
+  is a user change. A visit is not: its start, its activity and its end write `sessionStorage` only and never call
+  `tillLogout`, `tillSignIn` or `pos/dropCart`; the visit's "Déconnexion" (F3) is its end, not a logout.
+- The event queue is the machine's: sent with the signed-in user's token also during a visit (each event names its
+  user; the server keeps the sender apart, `TillEventBatch`). A gesture's event takes the active user (`getUserData`).
+
 ## Events
 
 B4. Written by `store.posaccess.PosAccessEvents` (the event log: `event-log.md`), each at once (`writeNow`), in
@@ -274,3 +304,7 @@ label already say "Accès à la gestion".
   importance, user, session, sentence; the run's group and count; nobody named for an unknown login or badge; off and
   failures), `PosAccessAPITest` (the answer's JSON, the two bodies, each refusal's status and body, the 429, `/end`),
   `StoreEventContextTest` (a visit's events never take the visitor's own session).
+- front: `tools/pos-visit-check.mjs` (F1: the module on in-memory storages: nobody, the cashier, what an answer makes,
+  a visit's start, activity and end leaving `localStorage` and the cart's record untouched, the host rule, `EXPIRED`
+  and `IDLE`, storages that refuse; then the code: the readers go through the module, the module imports nothing,
+  `Login.vue` and the till's events never start or end a visit).
