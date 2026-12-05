@@ -226,6 +226,25 @@ startup step deletes them (`ErpSyncJobTypesUpgrade.DEAD_ROWS`: `erp_sync_job` ro
 - `ErpSynchronizationManager.pushTicketLine()` uses `EXPORT_TICKET_LINE`
 - `ErpSynchronizationManager.updateTicketStatus()` uses `UPDATE_TICKET`
 
+### The session's payment rows and a payment method change (3.6.0)
+
+The payment export of a session (`payment_header` / `payment_line`, sent by `EXPORT_SESSIONS`) is built after each sale
+(`SessionExportService.createPaymentHeadersAndLinesAsync`): one header per payment class (the method's code, methods
+sent to the ERP only), its post date the latest payment date; a method of type `CLIENT_ESPECES` has **one line per
+customer, the session's total for him** (each sale's cash less its change), every other method one line per payment
+(title number, due date, drawer).
+
+The admin's change of a saved ticket's method (`POST /sales-header/{id}/change-payment-method`, allowed only while the
+session's payments are not synchronised) calls `rebuildPaymentRowsForTicket` (test round of 2026-12-05; before, the
+full rebuild `rebuildSessionPaymentRows`, sale by sale through the database: 16 s on a session of 148 sales). The rows
+of the whole session are computed **in memory in one pass** (`PaymentRowsPlan`, the full rebuild's rules in the same
+order) from three reads (the sales, their payments, the lines of each header); only a class whose rows in the database
+differ from that plan is deleted and written again, in practice the classes the ticket's payments were and are in (the
+cash class always when the ticket has cash: its total and the ticket's change move). Same rule as before: a session
+with a synchronised header is refused and nothing is written. `SessionExportTicketRebuildTest` builds one session
+twice, applies the same change, and compares the new rebuild's rows with the full rebuild's, row by row. The full
+rebuild stays for the tests and as the reference.
+
 ### Already in the ERP with a different amount (3.6.0)
 
 A connector that posts a document whole (`pushTicket`, `pushReturn`, `pushClosing`) looks it up first and never posts it

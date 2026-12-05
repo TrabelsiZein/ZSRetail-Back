@@ -1454,7 +1454,8 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 
 		// Rebuild the session's (all NOT_SYNCHED) ERP payment-export rows from current payments; 3.2.0, step 3b: this
 		// ticket too when it had none (paid only with a method not sent to the ERP, now changed to one that is).
-		sessionExportService.rebuildSessionPaymentRows(session, ticket);
+		// 3.6.0 test round: only the classes whose rows change are written again (the same rows as the full rebuild)
+		sessionExportService.rebuildPaymentRowsForTicket(session, ticket);
 
 		// For a CLOSED session the expected cash is frozen — recompute & persist it.
 		Double realCashNew = null;

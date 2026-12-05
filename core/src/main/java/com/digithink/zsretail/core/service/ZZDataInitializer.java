@@ -1342,7 +1342,7 @@ public class ZZDataInitializer {
 					false, ConfigType.SELECT, "Z,DECLARED");
 			// Step D (3.1.0): how long a badge scan's grant stays good (TillGrantService, docs/modules/badge-permissions.md)
 			ensureConfig("TILL_GRANT_MAX_MINUTES", "240",
-					"Minutes a badge scan's authorisation stays good at the till when no ticket used it (one action, once, while the cashier's session is open). Not a positive number: 240.",
+					"Minutes a badge scan's authorisation stays good at the till when no ticket used it (one action, once, while the cashier's session is open). A value that is not a positive number counts as 240.",
 					false, ConfigType.NUMBER);
 			// 3.2.0, POS machines step 2: who the cash drawer belongs to (docs/modules/pos-machines.md); a store only
 			ensureConfigWithOptions(AppConfigAPI.CASH_DRAWER_OWNER, "CASHIER",

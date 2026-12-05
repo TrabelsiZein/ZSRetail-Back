@@ -669,6 +669,15 @@ bons d'achat are a separate topic, not part of this module.
   rule compared), read only for a session with `erpConflictAmount` set.
 
 ### Fixes
+- Payment method change of a saved ticket (Chrome test round of 2026-12-05, point 7: 16 s on a session of 148 sales,
+  about 25 s on the screen): `SalesHeaderService.changePaymentMethod` calls `SessionExportService.rebuildPaymentRowsForTicket`
+  instead of the full rebuild sale by sale. The session's export rows are computed in memory in one pass
+  (`PaymentRowsPlan`, the full rebuild's rules) from three reads; only a payment class whose rows differ is written
+  again (in practice the ticket's classes; the cash class is one line per customer, a session total). Same rule: a
+  session with a synchronised header is refused. `SessionExportTicketRebuildTest` compares the rows with the full
+  rebuild's, row by row (`docs/modules/erp-sync.md`, "The session's payment rows and a payment method change").
+- General setup `TILL_GRANT_MAX_MINUTES`, the description of a new database's row: "A value that is not a positive number
+  counts as 240." (was "Not a positive number: 240."; an existing row keeps its text).
 - "Gestion" from a POS machine, the block (Chrome test round of 2026-12-05, points 4 and 5): the block's refusals
   (the 5th refusal and each 429 `POS_ACCESS_BLOCKED`) also give `seconds`, the exact time left
   (`PosAccessTries.Run.secondsLeft`), so the popup shows one end for the whole block (it added the minutes rounded up

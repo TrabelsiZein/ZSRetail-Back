@@ -832,6 +832,114 @@ private final PaymentHeaderRepository paymentHeaderRepository;
 	}
 
 	/**
+	 * The payment method change of one ticket (3.6.0 test round of 2026-12-05; it called the full rebuild above, 16 s
+	 * on a session of 148 sales: each sale a pass through the database). The same result as
+	 * {@link #rebuildSessionPaymentRows(CashierSession, SalesHeader)}, row by row, written only where it differs:
+	 * <ul>
+	 * <li>the same rule: refused (IllegalStateException) once a header of the session is synchronised, nothing written;
+	 * the same sales: the completed ones that had rows, and the changed ticket unless it is a split ticket;</li>
+	 * <li>the rows of the whole session computed in memory, in one pass ({@link PaymentRowsPlan}): a cash class
+	 * (CLIENT_ESPECES) is one line per customer, the session's total, so a ticket's change moves a total; the other
+	 * classes are one line per payment;</li>
+	 * <li>a class whose rows in the database are already these rows is left as it is; the others (in practice the classes
+	 * the ticket's payments were and are in) are deleted and written again, as the full rebuild writes them.</li>
+	 * </ul>
+	 * The reads: the session's sales, its payments and the lines of its headers, each in one query per header at most.
+	 */
+	@Transactional
+	public void rebuildPaymentRowsForTicket(CashierSession session, SalesHeader changedTicket) {
+		if (session == null) {
+			return;
+		}
+		lockSession(session.getId());
+
+		List<PaymentHeader> headers = paymentHeaderRepository.findByCashierSession(session);
+		boolean anySynced = headers.stream()
+				.anyMatch(h -> h.getSynchronizationStatus() != SynchronizationStatus.NOT_SYNCHED);
+		if (anySynced) {
+			throw new IllegalStateException("Cannot rebuild payment rows: session " + session.getSessionNumber()
+					+ " already has payment headers synchronized with the ERP");
+		}
+
+		// The sales and their payments first, in one query each (the lines' payments then come from memory)
+		List<SalesHeader> sessionSales = salesHeaderRepository.findByCashierSession(session);
+		List<TransactionStatus> notCompleted = java.util.Arrays.stream(TransactionStatus.values())
+				.filter(status -> status != TransactionStatus.COMPLETED).collect(Collectors.toList());
+		Map<Long, List<Payment>> paymentsBySale = paymentRepository.findByCashierSession(session, notCompleted).stream()
+				.filter(p -> p.getSalesHeader() != null && p.getSalesHeader().getId() != null)
+				.sorted(java.util.Comparator.comparing(Payment::getId))
+				.collect(Collectors.groupingBy(p -> p.getSalesHeader().getId(), java.util.LinkedHashMap::new,
+						Collectors.toList()));
+
+		// The sales that have rows now (the full rebuild's set), from the lines of every header
+		Map<PaymentHeader, List<PaymentLine>> linesOf = new java.util.HashMap<>();
+		Set<Long> exportedSaleIds = new HashSet<>();
+		for (PaymentHeader header : headers) {
+			List<PaymentLine> lines = paymentLineRepository.findByPaymentHeader(header);
+			linesOf.put(header, lines);
+			for (PaymentLine line : lines) {
+				for (Payment p : line.getPayments()) {
+					if (p.getSalesHeader() != null) {
+						exportedSaleIds.add(p.getSalesHeader().getId());
+					}
+				}
+				if (line.getPayment() != null && line.getPayment().getSalesHeader() != null) {
+					exportedSaleIds.add(line.getPayment().getSalesHeader().getId());
+				}
+			}
+		}
+		if (changedTicket != null && changedTicket.getId() != null && !isSplitTicket(changedTicket)) {
+			exportedSaleIds.add(changedTicket.getId());
+		}
+		List<SalesHeader> sales = sessionSales.stream()
+				.filter(s -> s.getStatus() == TransactionStatus.COMPLETED)
+				.filter(s -> exportedSaleIds.contains(s.getId()))
+				.collect(Collectors.toList());
+		Map<String, PaymentRowsPlan.Header> plan = PaymentRowsPlan.of(sales, paymentsBySale, session.getSessionNumber());
+
+		// Only the classes whose rows differ: deleted first, then written as planned
+		Map<String, List<PaymentHeader>> existingByClass = headers.stream().collect(Collectors.groupingBy(
+				h -> String.valueOf(h.getPaymentClass()), java.util.LinkedHashMap::new, Collectors.toList()));
+		Set<String> classes = new LinkedHashSet<>(existingByClass.keySet());
+		classes.addAll(plan.keySet());
+		List<String> rewritten = new ArrayList<>();
+		for (String paymentClass : classes) {
+			List<PaymentHeader> existing = existingByClass.getOrDefault(paymentClass, new ArrayList<>());
+			if (!PaymentRowsPlan.same(existing, linesOf, plan.get(paymentClass))) {
+				rewritten.add(paymentClass);
+			}
+		}
+		for (String paymentClass : rewritten) {
+			for (PaymentHeader header : existingByClass.getOrDefault(paymentClass, new ArrayList<>())) {
+				List<PaymentLine> lines = linesOf.getOrDefault(header, new ArrayList<>());
+				if (!lines.isEmpty()) {
+					paymentLineRepository.deleteAll(lines);
+				}
+			}
+		}
+		paymentLineRepository.flush();
+		List<PaymentHeader> oldHeaders = rewritten.stream()
+				.flatMap(c -> existingByClass.getOrDefault(c, new ArrayList<>()).stream()).collect(Collectors.toList());
+		if (!oldHeaders.isEmpty()) {
+			paymentHeaderRepository.deleteAll(oldHeaders);
+			paymentHeaderRepository.flush();
+		}
+		for (String paymentClass : rewritten) {
+			PaymentRowsPlan.Header planned = plan.get(paymentClass);
+			if (planned == null) {
+				continue;
+			}
+			PaymentHeader header = paymentHeaderRepository.save(PaymentRowsPlan.newHeader(planned, session));
+			for (PaymentRowsPlan.Line line : planned.lines) {
+				paymentLineRepository.save(PaymentRowsPlan.newLine(line, header));
+			}
+		}
+		LOGGER.info("Payment rows of session {} after the change of ticket {}: {} completed sales computed, classes "
+				+ "written again {} (of {})", session.getSessionNumber(),
+				changedTicket != null ? changedTicket.getSalesNumber() : null, sales.size(), rewritten, classes.size());
+	}
+
+	/**
 	 * Convert CashierSession to ErpSessionDTO
 	 */
 	private ErpSessionDTO toErpSessionDTO(CashierSession session) {

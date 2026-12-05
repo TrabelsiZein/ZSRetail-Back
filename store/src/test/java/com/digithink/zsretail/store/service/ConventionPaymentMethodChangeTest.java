@@ -129,7 +129,7 @@ class ConventionPaymentMethodChangeTest {
 		set(sales, SalesHeaderService.class, "sessionExportService",
 				new SessionExportService(null, null, null, null, null, null, null, null, null, null) {
 					@Override
-					public void rebuildSessionPaymentRows(CashierSession s, SalesHeader changedTicket) {
+					public void rebuildPaymentRowsForTicket(CashierSession s, SalesHeader changedTicket) {
 						// no ERP here
 					}
 				});
