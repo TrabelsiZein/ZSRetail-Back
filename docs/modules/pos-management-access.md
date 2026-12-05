@@ -13,8 +13,9 @@ A store only: a head office has no till. The decisions, the steps and what is st
 `POST /pos-access` in password mode, B3 its badge mode and the block after 5 refusals, B4 the events and
 `POST /pos-access/end`. Front F1: the identity module (`src/auth/identity.js`). Front F2: the "Gestion" button and
 the "Accès à la gestion" popup in password mode, the visit's start, and its bare end ("POS" and "Déconnexion" during a
-visit). **Not built yet:** F3 (the strip, "Retour à la caisse", the route guard), F4 (the idle return), F5 (the badge
-mode), F6 (the settings on the General setup page, the user guide).
+visit). Front F3: the visit's strip and "Retour à la caisse", the route guard, every logout of a visit its end.
+**Not built yet:** F4 (the idle return, a visit found at a reload), F5 (the badge mode), F6 (the settings on the
+General setup page, the user guide).
 
 ## Words
 
@@ -276,6 +277,35 @@ nothing (it cannot reach a cart, a logout or the store) and runs in node on give
 - **The event labels** in fr, en, ar: `ADMIN_RETURN_VERIFIED` "Accès à la gestion", `POS_VISIT_STARTED`,
   `POS_VISIT_ENDED`, `POS_ACCESS_REFUSED`, `POS_ACCESS_BLOCKED` (French as the server names them).
 
+## The front: the visit on the admin pages (F3)
+
+Zein's five decisions of 2026-12-05.
+
+- **The strip** (`components/pos/PosVisitStrip.vue`, in `layouts/vertical/LayoutVertical.vue` above the pages and the
+  licence banner): on every admin page during a visit, "{name} ({role}) · visite sur la caisse de {cashier}" (en
+  "visiting the POS of", ar "زيارة على صندوق"; each name in a `<bdi>`, so a Latin name keeps its place in Arabic) and
+  one 48 px button "Retour à la caisse" ("Back to the POS", "العودة إلى الصندوق"): `returnToPos(router, 'MANUAL')`, the
+  end of F2. The admin pages' header gradient (`AdminPageHeader`), sticky under the navbar (`top: 4.45rem`), logical
+  properties only (right to left in Arabic).
+- **The navbar**: during a visit "POS" is labelled "Retour à la caisse" (shown whatever the visitor's rights);
+  "Déconnexion" keeps its name and is the return (F2). The name and role shown follow the visit (the navbar stays
+  mounted from the till to the admin pages: both use the vertical layout).
+- **The visit, reactive**: `services/posVisit.js` `visitNow` mirrors `currentVisit()` of `@/auth/identity` (the one
+  source), read again by the start, the end and every route change (`refreshVisit()` in the layout's `$route`
+  watcher).
+- **The route guard** (`router/index.js`, after the till mode's rule, before the session check): during a visit a
+  till route (`meta.pos`) goes to the visitor's home, the admin home, without a message. A sale is never made under the
+  visitor's name. "Retour à la caisse" ends the visit before it goes to the till.
+- **Every logout during a visit is its end**: the navbar's "Déconnexion" (F2), the licence page's "Déconnexion"
+  (`LicenseExpired.vue`) and the session opening's "Annuler et se déconnecter" (`OpenSession.vue`, a till route: only
+  if the guard were passed). The till's own logout after a session's closing (`ItemSelection.vue`) is on a till route,
+  never reached during a visit; `UserDropdown.vue` (the template's) is mounted by no layout.
+- **The return touches nothing of the till**: `returnToPos` dispatches no store action; the cashier's cart, held
+  ticket, customer, table, session and till mode are as he left them (Vuex, in memory). No password to come back.
+- **Not covered: a reload during a visit.** The till's cart lives in memory (Vuex, not persisted): a reload of the tab
+  during a visit loses the cashier's cart as a reload at the till does (`CART_LOST_ON_RELOAD` at the start). The
+  visit itself continues (decided). To settle at F4, the start's check (`roadmap/pos-management-access.md`).
+
 ## Events
 
 B4. Written by `store.posaccess.PosAccessEvents` (the event log: `event-log.md`), each at once (`writeNow`), in
@@ -348,4 +378,7 @@ server's label (`EventLogPage.codeLabel`). Since F2 the locale files name the fi
   token, every code of `PosAccessRefusal` with its sentence in fr, en and ar, the five event labels (French = the
   server's), the end with the visit's token, the navbar's "POS" and "Déconnexion" ending a visit before any logout,
   the popup without a raw code, `TillAdminModal` gone. `tools/till-cart-check.mjs`: the popup and the visit never
-  empty the cart.
+  empty the cart. F3: the route guard and its place, the return without any store action or password, `visitNow`
+  mirroring identity.js, the strip (shown during a visit, its button the end of F2, the names in `<bdi>`, 48 px, the
+  header gradient, no left/right), the navbar's label and reactivity, each of the five `tillLogout()` callers either
+  ending a visit first or out of a visit's reach, the texts in fr, en, ar.

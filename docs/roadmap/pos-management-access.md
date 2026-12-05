@@ -90,7 +90,7 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
 |---|---|---|
 | F1 | The identity module: the visit in `sessionStorage`, the token and the rights read through it | **built** 2026-12-05 (`src/auth/identity.js`, `tools/pos-visit-check.mjs`; no visible change) |
 | F2 | The popup "Accès à la gestion", password mode, replacing `TillAdminModal`; the bare end of a visit ("POS" and "Déconnexion" during a visit) | **built** 2026-12-05 (no screen test yet) |
-| F3 | The visit: the strip, "Retour à la caisse", the route guard, the navbar | |
+| F3 | The visit: the strip, "Retour à la caisse", the route guard, the navbar | **built** 2026-12-05 (screen test of F2 and F3 together, next) |
 | F4 | The automatic return: the idle minutes, the 30-second countdown, "Rester" | |
 | F5 | The badge mode, the mode remembered per POS machine | |
 | F6 | The three fields on the General setup page, their labels (`AdminLabels` through `admin-labels-check.mjs`), the `serverErrors.*` texts in fr, en and ar, the user guide | |
@@ -128,4 +128,15 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
   `posAccessMode`; a non-cashier's own password sends an empty login (the server takes the signed-in user); the
   same-user answer stores the login under the signed-in login's spelling; the popup's styles unscoped under
   `.pos-access-modal`, the look of `TillAuthPopup` as it shows (its scoped `::v-deep` header rules never match).
+- **F3, built** (Zein's five decisions, 2026-12-05): the strip under the navbar ("{name} ({role}) · visite sur la
+  caisse de {cashier}", "Retour à la caisse"), the navbar's "POS" named "Retour à la caisse" during a visit, the till
+  routes refused during a visit (to the admin home, no message), the licence page's and the session opening's logouts
+  ending a visit. F3's choices: the visit made reactive (`visitNow` in `services/posVisit.js`, read again at each route
+  change): F2's navbar read it once at its mount, and the navbar stays mounted from the till to the admin pages; the
+  strip sticky under the navbar, the header gradient; the names in `<bdi>` for Arabic.
+- **F4, to settle first: the cashier's cart at a reload during a visit.** The cart, held ticket, customer and table
+  live in memory (Vuex): a reload of the tab during a visit (the visit continues, decided) loses them, as a reload at
+  the till does (`CART_LOST_ON_RELOAD`). Ways: (a) keep the till's state in `sessionStorage` while a visit runs and put
+  it back at the start (the cart record then not "lost"); (b) a browser warning before a reload while the cashier's
+  cart has lines; (c) accept it as at the till.
 - **F6**: the three rows have no label in `AdminLabels` until the page shows them.
