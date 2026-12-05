@@ -46,7 +46,8 @@ POS; the three `POS_MANAGEMENT_*` settings, `posManagement` in `/config`, `POST 
 its refusal codes, the block after 5 refusals, the visit token, `POST /pos-access/end`, the events; back end B1 to B4
 built; front F1, the identity module `src/auth/identity.js`; F2, the "Gestion" button and the "Accès à la gestion"
 popup in password mode; F3, the visit's strip, "Retour à la caisse" and the route guard; F4, the automatic return
-(idle, the token's end, the 30-second countdown) and the cashier's ticket kept for a reload; F5 and F6 to come)
+(idle, the token's end, the 30-second countdown) and the cashier's ticket kept for a reload; F5, the badge mode and
+the "Badge | Mot de passe" switch; F6 to come)
 
 ## Specs and plans
 

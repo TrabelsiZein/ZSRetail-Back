@@ -85,6 +85,11 @@ bons d'achat are a separate topic, not part of this module.
   `UPDATE general_setup SET valeur = 'true', updated_at = SYSDATETIME(), updated_by = 'install' WHERE code = 'POS_MANAGEMENT_FOR_CASHIERS';`
   (1 row). Read at each `GET /config`: the tills see it at their next reload. A user who is not a cashier has the
   button whatever the row.
+- **"Gestion" from a POS machine by badge** (`docs/modules/pos-management-access.md`, F5): on by default (the row is
+  made `true`), a badge alone opens the access and the popup opens on the badge. To be sure it is on (a store where
+  the row was set otherwise), by SQL on the store's database until the General setup page shows the row (F6):
+  `UPDATE general_setup SET valeur = 'true', updated_at = SYSDATETIME(), updated_by = 'install' WHERE code = 'POS_MANAGEMENT_BADGE';`
+  (1 row). `false`: the password only, no switch in the popup.
 
 ### To do at the closing of 3.6.0
 - Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):

@@ -92,7 +92,7 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
 | F2 | The popup "Accès à la gestion", password mode, replacing `TillAdminModal`; the bare end of a visit ("POS" and "Déconnexion" during a visit) | **built** 2026-12-05 (no screen test yet) |
 | F3 | The visit: the strip, "Retour à la caisse", the route guard, the navbar | **built** 2026-12-05 (screen test of F2 and F3 together, next) |
 | F4 | The automatic return: the idle minutes, the 30-second countdown, "Rester"; the token's end; the cashier's ticket kept for a reload | **built** 2026-12-05 (screen test with F2 and F3, next) |
-| F5 | The badge mode, the mode remembered per POS machine | |
+| F5 | The badge mode, the mode remembered per POS machine | **built** 2026-12-05 (screen test with F2 to F4, next; test data below) |
 | F6 | The three fields on the General setup page, their labels (`AdminLabels` through `admin-labels-check.mjs`), the `serverErrors.*` texts in fr, en and ar, the user guide | |
 
 ## To remember for the next steps
@@ -147,4 +147,31 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
   token's life from the claim `since`); (d) while the countdown shows, only "Rester" keeps the visit; (e) "Retour à la
   caisse" in the popup is `MANUAL`; (f) a visit found over at the start is ended at once (`REOPENED`) after its ticket
   came back.
-- **F6**: the three rows have no label in `AdminLabels` until the page shows them.
+- **F5, built** (Zein's six decisions, 2026-12-05): the badge side read as TillAuthPopup reads a badge, the switch
+  shown when the store accepts the badge and opening on the badge when nothing is remembered, a sentence for each badge
+  refusal, the field ready again at once. `POS_MANAGEMENT_BADGE` was already `true` on `pos_store_b` (its default since
+  B1): the install note's statement changes nothing where the default stayed. F5's choices: the switch remembers a
+  mode on a choice too, not only on an access given (so since F2); a touch anywhere on the scan zone gives the field its focus back
+  (the state says "Touchez ici" when it lost it); `BADGE_READY` is gone.
+- **F6**: the three rows have no label in `AdminLabels` until the page shows them. Also F6 (Zein, 2026-12-05): the
+  countdown warns that unsaved changes will be lost on a page that asks before being left (F4's proposal 1).
+
+## Test notes (dev data)
+
+`pos_store_b` (store B, port 555), made 2026-12-05 for F5's screen test (Zein: no backup, on the database directly).
+`POS_MANAGEMENT_FOR_CASHIERS` and `POS_MANAGEMENT_BADGE` are `true`, idle minutes 5. The users below are marked
+`created_by = 'test-f5'`; their password is the one of the seeded user of the same role (`responsible` for the four
+responsibles, `cashier` for the cashier: `ZZDataInitializer.initUsers`, the hash copied).
+
+| Login | Role | Account | Badge code | Badge | What a scan in "Gestion" answers |
+|---|---|---|---|---|---|
+| `f5.responsable` | Responsable | active | `F5RESP-4821` | valid until 2031-12-31 | a visit (host: the cashier signed in); signed in himself: the same user, his admin pages |
+| `f5.revoque` | Responsable | active | `F5REVOQUE-3307` | revoked | `POS_ACCESS_BADGE_REVOKED` |
+| `f5.expire` | Responsable | active | `F5EXPIRE-5914` | past its date (2026-11-30) | `POS_ACCESS_BADGE_EXPIRED` |
+| `f5.inactif` | Responsable | deactivated | `F5INACTIF-6158` | valid | `POS_ACCESS_ACCOUNT_INACTIVE` |
+| `f5.caissier` | Caissier | active | `F5CAISSIER-7462` | valid | `POS_ACCESS_CASHIER_ROLE` |
+
+Any other code: `POS_ACCESS_BADGE_UNKNOWN`. Five refused scans in a row from one POS block it 5 minutes
+(`POS_ACCESS_BLOCKED`, password included). The badge not accepted: set `POS_MANAGEMENT_BADGE` to `false` (no
+switch; a badge body is refused with `POS_ACCESS_BADGE_NOT_ACCEPTED`, which no screen sends). To remove the data:
+`DELETE FROM user_account WHERE created_by = 'test-f5'` once no row refers to them (events, sessions).

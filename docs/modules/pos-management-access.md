@@ -13,9 +13,10 @@ A store only: a head office has no till. The decisions, the steps and what is st
 `POST /pos-access` in password mode, B3 its badge mode and the block after 5 refusals, B4 the events and
 `POST /pos-access/end`. Front F1: the identity module (`src/auth/identity.js`). Front F2: the "Gestion" button and
 the "Accès à la gestion" popup in password mode, the visit's start, and its bare end ("POS" and "Déconnexion" during a
-visit). Front F3: the visit's strip and "Retour à la caisse", the route guard, every logout of a visit its end.
-**Not built yet:** F4 (the idle return, a visit found at a reload), F5 (the badge mode), F6 (the settings on the
-General setup page, the user guide).
+visit). Front F3: the visit's strip and "Retour à la caisse", the route guard, every logout of a visit its end. Front
+F4: the automatic return (idle, the token's end, a visit found at a reload) and the cashier's ticket kept for a reload.
+Front F5: the badge mode of the popup and the "Badge | Mot de passe" switch.
+**Not built yet:** F6 (the settings on the General setup page, the unsaved-work warning, the user guide).
 
 ## Words
 
@@ -253,8 +254,8 @@ nothing (it cannot reach a cart, a logout or the store) and runs in node on give
   `appConfig/posManagement`).
 - **The popup** `components/pos/PosAccessPopup.vue` (`TillAdminModal.vue` is gone): large (`lg`), centred, 48 px
   fields and buttons, the title with the gear icon. Under it the switch "Badge | Mot de passe" (`posAccessMode` in
-  localStorage: the mode last used on this POS machine), shown only when two modes are offered: until F5
-  (`BADGE_READY`) the password side alone. Its look is the badge popup's (`TillAuthPopup`) as it shows: the theme's
+  localStorage: the mode last used on this POS machine), shown only when two modes are offered (F5: when the store
+  accepts the badge). Its look is the badge popup's (`TillAuthPopup`) as it shows: the theme's
   header and footer, a light card, a red-edged alert; the styles unscoped under `.pos-access-modal` (the dialog
   renders in the body).
 - **The password side**: a signed-in user who is not a cashier sees his name and role and the password field only,
@@ -371,6 +372,34 @@ leave guards; if a navigation is in the way, the watch tries again after 5 s.
 - **Proposed, not built**: (1) the countdown says "unsaved changes will be lost" when the page has a leave guard
   (a page would declare it); (2) for the expiry, the popup's "Retour à la caisse" first saves what the page can save
   (ConventionPage's own save) — each needs its page's work, so they wait for a request.
+
+## The front: the badge mode (F5)
+
+Zein's decisions of 2026-12-05.
+
+- **The switch** "Badge | Mot de passe" (48 px, at the popup's top) when the store accepts the badge
+  (`POS_MANAGEMENT_BADGE`, `/config` `posManagement.badge`): it opens on the mode remembered on this POS machine
+  (`posAccessMode` in localStorage, written at each choice and each access given), and **on the badge when nothing is
+  remembered**. The badge off (or no `posManagement`): no switch, no badge side, the password alone
+  (`libs/pos-access.js` `accessModes`, `initialMode`).
+- **The badge side**: a large scan zone (240 px high, the whole of it a target): the card icon, "Scannez votre badge",
+  its state ("Lecteur prêt : passez le badge." while the field has the focus, with a slow pulse; "Vérification du
+  badge…" while the call runs; "Touchez ici, puis passez le badge." when the focus went elsewhere: a touch on the zone
+  gives it back).
+- **The reading is TillAuthPopup's**, no new method: a text field that has the focus, where the scanner (a keyboard
+  wedge) types the code and Enter; the code hidden (`-webkit-text-security: disc`), no autofill. The field takes the
+  focus when the popup opens and again after the modal's transition (150 ms), as TillAuthPopup's. "Entrer" sends a code
+  typed by hand.
+- **The call**: `POST /pos-access` `{mode: "BADGE", badgeCode}` (`badgeBody`: the code trimmed) with the signed-in
+  user's token. The field is emptied as the call leaves: the code is kept nowhere. A visit starts as by password; **the
+  host's own badge** is the same user (`sameUser: true`, no token): he keeps his own token and leaves the till mode for
+  his admin pages, as the back end answers.
+- **A refusal**: its full sentence in the popup (`serverErrors.<code>`, fr, en, ar): badge unknown, revoked, past its
+  date, its owner's account deactivated, a cashier role (with the role's name), the badge not accepted by the store,
+  the POS blocked (with "Réessayez à {time}"). The field is empty and focused at once: the next scan is read; its first
+  character takes the sentence away. A badge refusal counts towards the block of 5 as a wrong password does (B3).
+- The till's own key handlers (the bulk popup, the item card window) read keys only while their window is open: a
+  scan in this popup reaches its field only.
 
 ## Events
 
