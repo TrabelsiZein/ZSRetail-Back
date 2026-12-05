@@ -9,14 +9,15 @@ POS comes back to the cashier at the end of the visit.
 A store only: a head office has no till. The decisions, the steps and what is still to build:
 `roadmap/pos-management-access.md`.
 
-**Built so far (the back end, complete but B5):** B1 the three settings and the `/config` field, B2
+**Built (the topic is complete; B5 is not built, by decision):** B1 the three settings and the `/config` field, B2
 `POST /pos-access` in password mode, B3 its badge mode and the block after 5 refusals, B4 the events and
 `POST /pos-access/end`. Front F1: the identity module (`src/auth/identity.js`). Front F2: the "Gestion" button and
 the "Accès à la gestion" popup in password mode, the visit's start, and its bare end ("POS" and "Déconnexion" during a
 visit). Front F3: the visit's strip and "Retour à la caisse", the route guard, every logout of a visit its end. Front
 F4: the automatic return (idle, the token's end, a visit found at a reload) and the cashier's ticket kept for a reload.
-Front F5: the badge mode of the popup and the "Badge | Mot de passe" switch.
-**Not built yet:** F6 (the settings on the General setup page, the unsaved-work warning, the user guide).
+Front F5: the badge mode of the popup and the "Badge | Mot de passe" switch. Front F6: the three settings on the General
+setup page, the countdown's unsaved-work warning, the event labels of the settings. The user's guide, in French:
+`pos-management-access-guide.md`. Not screen-tested yet: the list "To test in Chrome" of the roadmap.
 
 ## Words
 
@@ -42,9 +43,8 @@ touched. Constants and reading: `core.posaccess.PosManagementSettings` (one read
 With the defaults an existing store changes nothing: no cashier sees the button, so no visit can start from a
 cashier's POS until an administrator turns `POS_MANAGEMENT_FOR_CASHIERS` on.
 
-The General setup page shows only the fields it names: the three fields and their labels come with step F6
-(`AdminLabels` is written from the page by the front tool `admin-labels-check.mjs`). Until then the rows exist with
-their defaults and no screen changes them.
+The General setup page shows them since F6 (below). No line of the properties files is read for this topic: the two
+reference files of `docs/config/` do not change.
 
 ### `GET /config`: `posManagement`
 
@@ -400,6 +400,35 @@ Zein's decisions of 2026-12-05.
   character takes the sentence away. A badge refusal counts towards the block of 5 as a wrong password does (B3).
 - The till's own key handlers (the bulk popup, the item card window) read keys only while their window is open: a
   scan in this popup reaches its field only.
+
+## The front: the settings, the unsaved-work warning (F6)
+
+Zein's decisions of 2026-12-05.
+
+- **The General setup page** (`GeneralSetupManagement.vue`): the three rows in the tab **"Caisse et clôture"** (beside
+  the badge authorisation's minutes, `TILL_GRANT_MAX_MINUTES`), under their own sub-heading **"Gestion depuis la
+  caisse"** ("Management from the POS", "الإدارة من الصندوق"), shown only where the rows exist (a store):
+
+| Row | Label (fr) | Help (fr) |
+|---|---|---|
+| `POS_MANAGEMENT_FOR_CASHIERS` | Bouton « Gestion » sur la caisse d'un caissier | Un responsable peut ouvrir la gestion depuis la caisse d'un caissier, avec son badge ou son mot de passe, sans déconnecter le caissier. Désactivé : le bouton « Gestion » n'apparaît pas pour un caissier. |
+| `POS_MANAGEMENT_BADGE` | Entrer dans « Gestion » avec un badge | Un badge seul ouvre la gestion depuis la caisse. Désactivé : le mot de passe seulement. |
+| `POS_MANAGEMENT_IDLE_MINUTES` | Retour automatique à la caisse après (minutes) | Sans aucune action pendant ce temps, la gestion se ferme et la caisse revient à son caissier, après un compte à rebours de 30 secondes. De 1 à 60 minutes. |
+
+- **The idle minutes, 1 to 60** (`RANGES` of the page): the field's arrows keep to them (`SetupField`'s optional
+  `min` and `max`; the other number fields keep 0 and no maximum) and the save refuses another value, the field named
+  with "La valeur doit être un nombre entier de 1 à 60." (`rangeError`). 0 would never return; past 60 the token's four
+  hours are the limit anyway. The server does not check the range (it reads a non-positive value as 5).
+- After a save the page reads `/config` again (as for every row): this browser's till sees the change at once, another
+  POS machine at its next reload.
+- **The event labels** (`AdminLabels.java`, written by `admin-labels-check.mjs --write` from the page): a change of
+  one of the rows is "Caisse et clôture › <its label>" in the Journal, as the other settings.
+- **The countdown's unsaved-work warning** (`PosVisitWatch.vue`): during the 30 seconds, "Les modifications non
+  enregistrées sur cette page seront perdues." (en, ar) when the page shown has some. A page says so by a method
+  `hasUnsavedChanges()`, read from the route's own component at each second of the countdown: **`ConventionPage`**
+  (its form differs from what was loaded, `dirty`) and **`TransferReceptionPage`** (scans still on their way,
+  `pending > 0`; the scans the server answered are saved). No other page has the method, so no warning elsewhere (a
+  page without a leave question loses its unsaved fields without one, as in F4). No save before the expiry (decided).
 
 ## Events
 

@@ -50,6 +50,9 @@ final class AdminLabels {
 		s.put("POS_CATALOGUE_VISIBLE", "Comportement POS › Catalogue visible par défaut dans l'écran de caisse");
 		s.put("POS_HIDE_EMPTY_FAMILIES", "Comportement POS › Masquer les familles vides dans l'écran de caisse");
 		s.put("POS_HIDE_EMPTY_SUB_FAMILIES", "Comportement POS › Masquer les sous-familles vides dans l'écran de caisse");
+		s.put("POS_MANAGEMENT_BADGE", "Caisse et clôture › Entrer dans « Gestion » avec un badge");
+		s.put("POS_MANAGEMENT_FOR_CASHIERS", "Caisse et clôture › Bouton « Gestion » sur la caisse d'un caissier");
+		s.put("POS_MANAGEMENT_IDLE_MINUTES", "Caisse et clôture › Retour automatique à la caisse après (minutes)");
 		s.put("POS_SHOW_IMAGES", "Comportement POS › Afficher les images dans le POS");
 		s.put("POS_SHOW_STOCK", "Comportement POS › Afficher le stock dans le POS");
 		s.put("TAX_STAMP_ERP_ITEM_CODE", "Timbre fiscal › Code article ERP du timbre");

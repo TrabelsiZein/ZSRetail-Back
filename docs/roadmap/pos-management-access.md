@@ -93,7 +93,7 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
 | F3 | The visit: the strip, "Retour à la caisse", the route guard, the navbar | **built** 2026-12-05 (screen test of F2 and F3 together, next) |
 | F4 | The automatic return: the idle minutes, the 30-second countdown, "Rester"; the token's end; the cashier's ticket kept for a reload | **built** 2026-12-05 (screen test with F2 and F3, next) |
 | F5 | The badge mode, the mode remembered per POS machine | **built** 2026-12-05 (screen test with F2 to F4, next; test data below) |
-| F6 | The three fields on the General setup page, their labels (`AdminLabels` through `admin-labels-check.mjs`), the `serverErrors.*` texts in fr, en and ar, the user guide | |
+| F6 | The three fields on the General setup page, their labels (`AdminLabels` through `admin-labels-check.mjs`), the countdown's unsaved-work warning, the user guide (the `serverErrors.*` texts came at F2) | **built** 2026-12-05 (screen test: "To test in Chrome" below) |
 
 ## To remember for the next steps
 
@@ -153,8 +153,63 @@ Front (after the back end; `ItemSelection.vue` and the locale files last):
   B1): the install note's statement changes nothing where the default stayed. F5's choices: the switch remembers a
   mode on a choice too, not only on an access given (so since F2); a touch anywhere on the scan zone gives the field its focus back
   (the state says "Touchez ici" when it lost it); `BADGE_READY` is gone.
-- **F6**: the three rows have no label in `AdminLabels` until the page shows them. Also F6 (Zein, 2026-12-05): the
-  countdown warns that unsaved changes will be lost on a page that asks before being left (F4's proposal 1).
+- **F6, built** (Zein's five decisions, 2026-12-05): the three rows in "Caisse et clôture" under "Gestion depuis la
+  caisse", the idle minutes 1 to 60 (the page only), the warning on `ConventionPage` and `TransferReceptionPage` when
+  they hold unsaved changes (simple on both: no page skipped), the guide `modules/pos-management-access-guide.md`
+  (French), no properties line (the reference files unchanged). F6's choices: the tab "Caisse et clôture" rather than
+  "Comportement POS" (the till's access and its badge authorisation sit there; the other tab is the till screen's
+  look), a sub-heading for the three; the warning read from the page's `hasUnsavedChanges()` (no registry).
+
+## The topic, closed (2026-12-05)
+
+**Built**: B1 to B4 (back end), F1 to F6 (front), all pushed on `release/3.6.0`. Back end: the three `general_setup`
+rows, `posManagement` in `/config`, `POST /pos-access` by password and by badge with its coded refusals and the block
+after 5 refusals, the visit token, `POST /pos-access/end`, the events. Front: the identity module, the "Gestion" button
+and the "Accès à la gestion" popup (badge and password), the visit's strip and return, the route guard, the automatic
+return (idle, the token's end, a reload after its time) with its countdown, the cashier's ticket kept for a reload, the
+settings on the General setup page. What it does: `modules/pos-management-access.md`; for the users, in French:
+`modules/pos-management-access-guide.md`. Before deployment: the back end's `CHANGELOG.md`.
+
+**Not built, by decision**: B5 (a badge visit and the sensitive changes); the save before the expiry; the till's ticket
+kept at a plain reload outside a visit (`SNAPSHOT_AT_TILL`, ready, off).
+
+**Open points** (`open-points.md`): a badge visit and the sensitive changes (B5); a duplicated tab copies the visit; a
+list's column layout saved after the visit's end; a visit token accepted after the visit's end (and a sale with a
+visit token not refused by the server); `POST /cashier-session/{id}/close` without a permission check and a token
+valid after its user is deactivated (decision 7). Also: the idle minutes' range is checked by the page only.
+
+## To test in Chrome (F2 to F6)
+
+Store B (`pos_store_b`, port 555, its front on 8082), the users of "Test notes" below; the cashier `cashier` signed in
+on the till, a session open, a ticket with lines, a customer and (if used) a table. Each language once (fr, en, ar:
+right to left). In the Journal des événements after each part: the events said.
+
+1. **The button (F2)**: the cashier sees "Gestion" (`POS_MANAGEMENT_FOR_CASHIERS` on); off on the General setup page
+   and the till reloaded: no button for him; a responsible signed in sees it whatever the row.
+2. **Password (F2)**: the switch on "Mot de passe": a wrong password, then `f5.responsable`'s: a visit, the admin home.
+   Signed in as `responsible` in till mode: his own password gives his pages back (no visit, the ticket kept).
+3. **Badge (F5)**: a fresh POS machine (no `posAccessMode`): the popup opens on "Badge", the zone ready. Type each code
+   of the test notes and Enter: `F5RESP-4821` a visit; `F5REVOQUE-3307` revoked; `F5EXPIRE-5914` expired;
+   `F5INACTIF-6158` account deactivated; `F5CAISSIER-7462` cashier role; an unknown code. Each sentence shows, the
+   field is empty and ready at once. Click outside the field: "Touchez ici…", touch the zone: ready again. The fifth
+   refusal in a row: blocked, "Réessayez à {time}"; a password try during the block: blocked too. Signed in as
+   `f5.responsable`, his own badge: his pages, no visit. `POS_MANAGEMENT_BADGE` off: no switch, password only. The mode
+   chosen is the one the next opening shows.
+4. **The visit (F3)**: the strip on every admin page, names right in Arabic; the navbar's "POS" says "Retour à la
+   caisse"; a till address typed: the admin home; "Retour à la caisse", "Déconnexion", the licence page's and the
+   session opening's logouts: the till comes back, the ticket, customer and table as left, no password, the cashier
+   still signed in. Something saved during the visit is under the visitor's name.
+5. **The automatic return (F4)**: idle minutes set to 1: after 30 s without a click, key, touch or scroll (a mouse
+   move does not count), "Toujours là ?" with 30 s; "Rester" goes on; at zero the till (event: IDLE). A reload during
+   the visit: the visit goes on, the cashier's ticket is back, no "panier perdu" event; a reload after the idle time:
+   the till at once (REOPENED). The expiry (4 h): not to wait for; set the visit's `endsAt` in sessionStorage
+   (`posVisit`) to 3 minutes ahead: "Fin de la visite", no "Rester", at zero the till (EXPIRED).
+6. **The unsaved-work warning (F6)**: a convention's form changed, not saved, then the countdown: the warning; saved:
+   none. A transfer reception with a scan on its way (the network slowed in the browser): the warning. Another page:
+   none. At zero the page is left without its own question.
+7. **The settings (F6)**: "Caisse et clôture" › "Gestion depuis la caisse": the three rows, their helps; idle minutes
+   0, 61, 2.5: refused with the range sentence; 3: saved, the next visit's countdown after 2.5 min; the Journal names
+   the change "Caisse et clôture › …". A head office: no such rows.
 
 ## Test notes (dev data)
 

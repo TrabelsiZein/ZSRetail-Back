@@ -80,14 +80,14 @@ bons d'achat are a separate topic, not part of this module.
   again later, it gives the rights back to a role the store restricted since.
 - **"Gestion" from a POS machine for cashiers** (`docs/modules/pos-management-access.md`): off by default, a cashier's
   till has no "Gestion" button. A store that lets a responsible enter the admin pages from a cashier's POS turns it on
-  (until the General setup page shows the row, step F6, by SQL on the store's database, after the WAR's first start
-  has made the row):
+  on the General setup page ("Caisse et clôture" › "Gestion depuis la caisse", since F6), or by SQL on the store's
+  database, after the WAR's first start has made the row:
   `UPDATE general_setup SET valeur = 'true', updated_at = SYSDATETIME(), updated_by = 'install' WHERE code = 'POS_MANAGEMENT_FOR_CASHIERS';`
   (1 row). Read at each `GET /config`: the tills see it at their next reload. A user who is not a cashier has the
   button whatever the row.
 - **"Gestion" from a POS machine by badge** (`docs/modules/pos-management-access.md`, F5): on by default (the row is
   made `true`), a badge alone opens the access and the popup opens on the badge. To be sure it is on (a store where
-  the row was set otherwise), by SQL on the store's database until the General setup page shows the row (F6):
+  the row was set otherwise), on the General setup page (F6) or by SQL on the store's database:
   `UPDATE general_setup SET valeur = 'true', updated_at = SYSDATETIME(), updated_by = 'install' WHERE code = 'POS_MANAGEMENT_BADGE';`
   (1 row). `false`: the password only, no switch in the popup.
 
@@ -617,6 +617,11 @@ bons d'achat are a separate topic, not part of this module.
   file; the action's name itself comes from the front's locale files, which still say "Retour à l'administration"
   until the front's step (the four new codes show the server's French label meanwhile). The back end of the topic is
   complete but B5 (not built).
+- "Gestion" from a POS machine, step F6: the event labels of the three settings (`AdminLabels`, written from the front's
+  General setup page by `admin-labels-check.mjs --write`): "Caisse et clôture › Bouton « Gestion » sur la caisse d'un
+  caissier", "… › Entrer dans « Gestion » avec un badge", "… › Retour automatique à la caisse après (minutes)". The
+  user's guide in French: `docs/modules/pos-management-access-guide.md`. The topic is closed
+  (`docs/roadmap/pos-management-access.md`, "The topic, closed", "To test in Chrome").
 
 ### Enhancements
 - Réception transfert, "Reçu en partie": `GET /transfer-receptions/transfers` gives each transfer `validatedReceptions`,
