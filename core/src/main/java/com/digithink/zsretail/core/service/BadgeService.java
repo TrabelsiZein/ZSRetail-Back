@@ -122,6 +122,17 @@ public class BadgeService {
 	 */
 	@Transactional
 	public BadgeScanResult scanBadge(String badgeCode, BadgePermission permission, UserAccount scannedBy, Long sessionId) {
+		return scanBadge(badgeCode, permission, scannedBy, sessionId, false);
+	}
+
+	/**
+	 * 3.6.0: the same, for a scan whose pass a request will log ({@code passLoggedByRequest}): an action not checked on
+	 * a request of its own (EMPTY_CART) that one request does all the same (a pending ticket cancelled). A successful
+	 * scan then writes no row, as for an action checked on its request; a refused one is logged as ever.
+	 */
+	@Transactional
+	public BadgeScanResult scanBadge(String badgeCode, BadgePermission permission, UserAccount scannedBy, Long sessionId,
+			boolean passLoggedByRequest) {
 		BadgeScanResult result = new BadgeScanResult();
 		result.setBadgeCode(badgeCode);
 		result.setPermission(permission);
@@ -174,7 +185,7 @@ public class BadgeService {
 		// uses the scan's grant (logBadgePass), not here: a scan whose action never happens leaves no pass
 		result.setSuccess(true);
 		result.setHasPermission(true);
-		if (!permission.checkedOnRequest()) {
+		if (!permission.checkedOnRequest() && !passLoggedByRequest) {
 			logBadgeScan(result, scannedBy, sessionId);
 		}
 

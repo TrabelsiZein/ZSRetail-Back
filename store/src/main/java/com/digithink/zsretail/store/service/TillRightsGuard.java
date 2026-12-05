@@ -168,6 +168,15 @@ public class TillRightsGuard {
 	}
 
 	/**
+	 * 3.6.0: a pending ticket cancelled (its lines go with it): EMPTY_CART, as the till's "Vider le panier". The role
+	 * holds it → logged (ROLE); else the grant of a scan asked for a request (BadgeAPI "forRequest") → used, logged
+	 * (BADGE); else 403.
+	 */
+	public void checkPendingCancel(String token, UserAccount user, CashierSession session, String ref) {
+		require(BadgePermission.EMPTY_CART, token, null, user, session, ref, EnumSet.noneOf(BadgePermission.class));
+	}
+
+	/**
 	 * 3.2.0, POS machines step 5: a cash movement. The logged user's role holds CASH_MOVEMENT → it passes, logged (ROLE),
 	 * authorised by the user; else a valid grant of a badge scan for this session → it passes, the grant used and the
 	 * pass logged (BADGE), authorised by the badge's owner; else {@link TillRightRequiredException} (403).

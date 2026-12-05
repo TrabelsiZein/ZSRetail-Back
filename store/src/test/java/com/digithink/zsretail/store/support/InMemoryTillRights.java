@@ -169,6 +169,12 @@ public final class InMemoryTillRights {
 		return issued == null ? null : issued.getToken();
 	}
 
+	/** 3.6.0: the grant of a scan asked for a request (POST /badge/scan "forRequest"): EMPTY_CART for a pending cancel. */
+	public String grantForRequest(BadgePermission action, Long sessionId, UserAccount scannedBy, UserAccount owner) {
+		TillGrantDTO issued = grantService.issue(action, scannedBy, owner, "B-" + owner.getUsername(), sessionId, true);
+		return issued == null ? null : issued.getToken();
+	}
+
 	/** The grant of a token's issue (the last one issued). */
 	public TillGrant last() {
 		TillGrant last = null;
@@ -189,6 +195,10 @@ public final class InMemoryTillRights {
 			@Override
 			public void checkReturn(ProcessReturnRequestDTO request, UserAccount user, CashierSession session,
 					String ref) {
+			}
+
+			@Override
+			public void checkPendingCancel(String token, UserAccount user, CashierSession session, String ref) {
 			}
 
 			@Override

@@ -579,20 +579,28 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 	}
 
 	/**
-	 * Cancel/Delete a pending sale
+	 * Cancel/Delete a pending sale. 3.6.0: it needs the till right EMPTY_CART (the ticket's lines go with it): the
+	 * user's role, else the grant of a badge scan in the optional body {tillGrant}; neither: 403 TILL_RIGHT_REQUIRED
+	 * and the ticket stays.
 	 */
 	@PostMapping("/cancel-pending/{id}")
-	public ResponseEntity<?> cancelPendingSale(@PathVariable Long id) {
+	public ResponseEntity<?> cancelPendingSale(@PathVariable Long id,
+			@RequestBody(required = false) Map<String, Object> body) {
 		try {
 			log.info("SalesHeaderAPI::cancelPendingSale: " + id);
 			UserAccount currentUser = currentUserProvider.getCurrentUser();
+			Object tillGrant = body == null ? null : body.get("tillGrant");
 
-			service.cancelPendingSale(id, currentUser);
+			service.cancelPendingSale(id, currentUser, tillGrant == null ? null : tillGrant.toString());
 
 			Map<String, Object> response = new HashMap<>();
 			response.put("message", "Pending ticket cancelled successfully");
 			return ResponseEntity.ok(response);
 
+		} catch (TillRightRequiredException e) {
+			log.warn("SalesHeaderAPI::cancelPendingSale:till right required: " + e.getMessage());
+			if (tillEvents != null) tillEvents.tillRightRefused(e, "Ticket en attente supprimé");
+			return e.response();
 		} catch (IllegalArgumentException e) {
 			log.error("SalesHeaderAPI::cancelPendingSale:validation error: " + e.getMessage(), e);
 			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));

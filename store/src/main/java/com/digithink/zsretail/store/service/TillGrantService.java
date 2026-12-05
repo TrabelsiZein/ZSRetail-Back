@@ -49,8 +49,18 @@ public class TillGrantService {
 	 */
 	public TillGrantDTO issue(BadgePermission action, UserAccount scannedBy, UserAccount badgeOwner, String badgeCode,
 			Long sessionId) {
-		if (action == null || !action.checkedOnRequest() || sessionId == null || scannedBy == null
-				|| badgeOwner == null) {
+		return issue(action, scannedBy, badgeOwner, badgeCode, sessionId, false);
+	}
+
+	/**
+	 * 3.6.0: the same, with {@code forRequest}: the till says a request will do the action, so a grant is given even
+	 * for an action not checked on a request of its own ({@link #grantedForRequest}: EMPTY_CART for the cancel of a
+	 * pending ticket). Still none without an open session.
+	 */
+	public TillGrantDTO issue(BadgePermission action, UserAccount scannedBy, UserAccount badgeOwner, String badgeCode,
+			Long sessionId, boolean forRequest) {
+		if (action == null || !(action.checkedOnRequest() || grantedForRequest(action, sessionId, forRequest))
+				|| sessionId == null || scannedBy == null || badgeOwner == null) {
 			return null;
 		}
 		String token = newToken();
@@ -68,6 +78,15 @@ public class TillGrantService {
 		grant.setUpdatedBy(scannedBy.getUsername());
 		tillGrantRepository.save(grant);
 		return new TillGrantDTO(token, action.name(), badgeOwner.getId(), now, grant.getExpiresAt());
+	}
+
+	/**
+	 * 3.6.0: whether a scan asked "for a request" gives a grant for an action that is not checked on a request of its
+	 * own: only EMPTY_CART (POST /sales-header/cancel-pending/{id} checks it), and only with an open session. Such a
+	 * scan writes no row: the request using the grant logs the pass.
+	 */
+	public static boolean grantedForRequest(BadgePermission action, Long sessionId, boolean forRequest) {
+		return forRequest && action == BadgePermission.EMPTY_CART && sessionId != null;
 	}
 
 	/** TILL_GRANT_MAX_MINUTES, else {@link #DEFAULT_MAX_MINUTES}. */

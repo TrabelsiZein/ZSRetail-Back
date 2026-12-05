@@ -112,6 +112,26 @@ class BadgeServiceInactiveOwnerTest {
 		assertTrue(logged.stream().allMatch(row -> row.getFunctionality() == BadgePermission.CONSULT_CUSTOMER_LIST));
 	}
 
+	@Test
+	@DisplayName("3.6.0, a scan whose pass a request logs (EMPTY_CART for a pending ticket's cancel): a success writes no row, a refusal is logged as ever; the plain EMPTY_CART scan still logs its success")
+	void scanLoggedByItsRequest() {
+		UserAccount holder = owner("B-CART", true);
+		holder.getAppRole().getPermissions().add(BadgePermission.EMPTY_CART.key());
+		owner("B-NOCART", true);
+
+		assertTrue(service.scanBadge("B-CART", BadgePermission.EMPTY_CART, cashier, 7L, true).isSuccess());
+		assertEquals(0, logged.size(), "the request using the grant logs the pass");
+
+		BadgeService.BadgeScanResult refused = service.scanBadge("B-NOCART", BadgePermission.EMPTY_CART, cashier, 7L, true);
+		assertEquals("BADGE_NO_ACCESS", refused.getFailureReason());
+		assertEquals(1, logged.size());
+		assertEquals(Boolean.FALSE, logged.get(0).getSuccess());
+
+		assertTrue(service.scanBadge("B-CART", BadgePermission.EMPTY_CART, cashier, 7L).isSuccess());
+		assertEquals(2, logged.size(), "emptying the cart: the scan is the pass");
+		assertEquals(Boolean.TRUE, logged.get(1).getSuccess());
+	}
+
 	// ─── Stub plumbing (as CashierSessionDiscrepancyRightTest) ─────────────
 
 	private interface Handler {

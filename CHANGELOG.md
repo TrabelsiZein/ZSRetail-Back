@@ -637,6 +637,19 @@ bons d'achat are a separate topic, not part of this module.
   rule compared), read only for a session with `erpConflictAmount` set.
 
 ### Fixes
+- Till rights, a pending ticket cancelled (screen tests of 2026-12-04; `docs/modules/badge-permissions.md`, "A pending
+  ticket cancelled"): a cashier without `EMPTY_CART` could park a cart, then cancel the pending ticket with no badge.
+  `POST /sales-header/cancel-pending/{id}` now needs `EMPTY_CART` on the server (`TillRightsGuard.checkPendingCancel`):
+  the role's right (a `ROLE` row of `badge_scan_log`), else the grant of a badge scan in the optional body
+  `{tillGrant}` (a `BADGE` row, `TILL_RIGHT_USED`, the grant used for "PENDING CANCEL <number>"), else 403
+  `TILL_RIGHT_REQUIRED` (`TILL_RIGHT_REFUSED`) and the ticket stays pending. `POST /badge/scan` accepts
+  `forRequest: true` for `EMPTY_CART` (with an open session): the scan gives a grant and its pass is logged by the
+  request, as for an action checked on its request; a plain `EMPTY_CART` scan is unchanged. A client that sends no
+  grant (an older front) is refused when the role lacks the right. Tests: `PendingCancelRightTest`,
+  `PendingCancelAPITest`, `BadgeServiceInactiveOwnerTest.scanLoggedByItsRequest`.
+- Badge scan history: `GET /badge/scan-history` (and `/badge/{code}/scan-history`) answers newest first (`timestamp`,
+  then `id`, descending). No order was asked before: the page sorted the 10 rows it received, so its first page showed
+  old rows while newer ones existed. `BadgeScanLogOrderTest`.
 - Conventions: a new 3.6.0 installation (an empty database: no script runs) now gets the three objects of
   `db/3.6.0/update.sql` no entity declares, `ix_sales_header_convention_card` (the counts of a card),
   `ix_promotion_convention` and `fk_promotion_convention`: made at the start when missing, with the script's

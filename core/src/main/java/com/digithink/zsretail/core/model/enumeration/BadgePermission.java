@@ -23,7 +23,9 @@ public enum BadgePermission {
 	REMOVE_LINE("till:remove-line", false),
 	/**
 	 * 3.6.0 (ZEN): the whole cart emptied by the cashier ("Vider le panier", or a held ticket taken back over a cart that
-	 * has lines). Not checked on a request, as REMOVE_LINE.
+	 * has lines). Not checked on a request, as REMOVE_LINE. One request does it all the same: a pending ticket cancelled
+	 * (POST /sales-header/cancel-pending/{id}), its lines going with it. That request checks the right itself
+	 * (TillRightsGuard.checkPendingCancel), with the grant of a scan asked "for a request" (POST /badge/scan forRequest).
 	 */
 	EMPTY_CART("till:empty-cart", false);
 

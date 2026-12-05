@@ -41,14 +41,30 @@ The ways a line leaves the till's cart (`ItemSelection.vue`), and what asks:
 | the minus button at a quantity of 1 or less (2.2.1: the line goes; above 1 it moves by 1, 1.5 to 0.5, nothing asked) | `REMOVE_LINE` |
 | "Vider le panier" (the cart header's bin, then its confirmation) | `EMPTY_CART`, after the confirmation |
 | "Tickets en attente" → "Continuer" while the cart has lines (the held ticket replaces the cart) | `EMPTY_CART`, the list staying open behind the popup; refused, the cart and the held ticket stay |
+| "Tickets en attente" → the red cross of a ticket (its lines go with it), then its confirmation | `EMPTY_CART`, after the confirmation, **checked by the server** on the request ("A pending ticket cancelled" below); the popup cancelled, the ticket stays pending |
 | a quantity typed as 0 | none: refused as before (`parseQuantity`, the box back to the line's quantity), nothing leaves |
 | the sale validated, the ticket put on hold, the table's ticket saved, the logout | none: the system's (the logout is `CART_LEFT_AT_LOGOUT`) |
 | a page reload or the browser closed (the cart is in memory) | cannot be asked; `CART_LOST_ON_RELOAD` at the next opening |
 | a reprice (free pieces, promo code, customer, convention card), an RFID read, the payment page | none: they never remove a line (free pieces are inside their line; a read only adds) |
 
-No keyboard shortcut removes a line or empties the cart. Left out, and going around the rule: deleting a held ticket
-(its lines go with it; the ticket in the cart keeps its lines, only its pending number is dropped), and the table
-screens (opening a new table sets an empty cart, the split bill clears it; no customer uses tables).
+No keyboard shortcut removes a line or empties the cart. Left out, and going around the rule: the table screens
+(opening a new table sets an empty cart, the split bill clears it; no customer uses tables). Leaving a table whose cart
+was emptied cancels its ticket, and asks `EMPTY_CART` as any cancel.
+
+**A pending ticket cancelled** (3.6.0, the screen tests of 2026-12-04: a cashier without `EMPTY_CART` could park a cart
+and cancel the ticket, with no badge). `POST /sales-header/cancel-pending/{id}` needs `EMPTY_CART`, on the server
+(`TillRightsGuard.checkPendingCancel`, before anything is written): the user's role holds it → cancelled, one `ROLE` row
+of `badge_scan_log`; else the body's `tillGrant`, the grant of a badge scan → cancelled, the grant used (`consumed_by_ref`
+"PENDING CANCEL <number>"), one `BADGE` row and `TILL_RIGHT_USED`; else **403** `TILL_RIGHT_REQUIRED` (`EMPTY_CART`),
+`TILL_RIGHT_REFUSED`, and the ticket stays pending. `PENDING_DELETED` names the badge's owner by itself. The same rows
+as "Vider le panier" writes. `EMPTY_CART` is otherwise not checked on a request and its scan gives no grant: the till
+asks this scan "for a request" (`POST /badge/scan {..., forRequest: true}`; `requireTillAction(..., {forRequest: true})`),
+which gives the grant and leaves the pass to be logged by the request, as for an action checked on its request. Only
+`EMPTY_CART` accepts `forRequest`, and only with an open session (`TillGrantService.grantedForRequest`); the ticket in
+the cart keeps its lines when its pending ticket is cancelled, only its pending number is dropped.
+
+A role change (a right ticked or removed on the Roles page) reaches a user at their next sign-in: the till's rights
+are the login's; until then the server, which reads the role on each request, has the last word.
 
 Every role of a new store database holds both (`ZZDataInitializer.CART_PERMISSIONS`, the cashier's too); ADMIN of every
 store gets them at each start (an administrator's badge opens them even where the script was not run; restricted on
@@ -140,6 +156,8 @@ since). A store restricts them on the Roles page ("Actions de caisse"). `TillRig
 - **A pending ticket keeps what it held**: saved again or completed, a discount not above the stored one (same item;
   not a larger percentage, or not a larger amount) passes: it was authorised, and logged, when stored (a ticket parked
   before the upgrade too). A new ticket is credited nothing.
+- **A pending ticket cancelled** (3.6.0, `cancel-pending/{id}`, the optional body `{tillGrant}`): `EMPTY_CART`, the
+  role's (ROLE) or a grant asked for the request (BADGE), else 403; "Removing a line, emptying the cart" above.
 - **Closing with a difference** (`CashierSessionService.checkCashDiscrepancy`, `ENABLE_CASH_DISCREPANCY_CHECK`, a
   difference above 0.01): a confirmation from a role holding the right (ROLE), or a grant (BADGE); neither: 400
   `CASH_DISCREPANCY` (the warning); a confirmation without the right or a grant not valid: 403.
@@ -151,12 +169,16 @@ since). A store restricts them on the Roles page ("Actions de caisse"). `TillRig
   right: no badge code, the owner is the user himself) or `BADGE` (a scan); the action, who, the owner, the session
   (the server's, never the till's), success or the refusal reason.
 - A successful scan of an action checked on its request writes no row; its pass is logged when the request uses the
-  grant (a scan whose action never happens leaves no pass). The customer list's scan is its pass.
+  grant (a scan whose action never happens leaves no pass). The customer list's scan is its pass. 3.6.0: the same for
+  an `EMPTY_CART` scan asked for a request (a pending ticket's cancel); a plain `EMPTY_CART` scan ("Vider le panier")
+  is its pass, as before.
 - 3.4.0, with the event log on (`docs/modules/event-log.md`, "Step 3"): each badge pass also writes `TILL_RIGHT_USED`,
   and each refused scan, each request refused 403 `TILL_RIGHT_REQUIRED` and each refused `POST /badge/pass` writes
   `TILL_RIGHT_REFUSED`. A pass on the role's own right writes no event. `badge_scan_log` is written as before.
 - The Badge scan history page (`read:admin-badge-scan-history`, else 403): flat rows (`BadgeScanLogDTO`, never a badge
-  code), filters by badge code, user, action, success, `grantedBy` and dates; an "Accordé par" column; CSV export. The
+  code), newest first (3.6.0: ordered by the server, `timestamp` then `id` descending; before, each page was sorted
+  alone and page 1 held the table's oldest rows), filters by badge code, user, action, success, `grantedBy` and dates;
+  an "Accordé par" column; CSV export. The
   statistics (`/badge/scan-statistics`, the tiles Total / Accordés / Refusés / taux) count every row of the period, ROLE
   and BADGE, as the list shows them.
 
@@ -195,6 +217,9 @@ Nothing changes for anyone on the day of the upgrade until an administrator edit
   need nothing, the pending credit, returns, the grant's issue and lifetime), `CashierSessionDiscrepancyRightTest`
   (the close), `BadgeServiceInactiveOwnerTest`, `UserRoleChangeRuleTest` (the administrator is the system role),
   `ZZDataInitializerRolesTest` (the seed; 3.6.0 `cartRights`), `TillLineRightsScriptTest` (the 3.6.0 script),
+  `PendingCancelRightTest` (3.6.0: the real sale service and guard: refused without the right, the role, a grant used
+  once, the grants that do not count, a grant only when asked for a request), `PendingCancelAPITest` (the 403 and the
+  body's grant), `BadgeScanLogOrderTest` (the history newest first),
   `AppConfigAPITest.tillActions` (the registry's order); helper `store.support.InMemoryTillRights` (the real guard over in-memory
   tables; `allowAll()` for the tests of something else).
 - Frontend: `tools/till-auth-check.mjs`.

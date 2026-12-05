@@ -99,7 +99,11 @@ public class BadgeAPI {
 			// Step C (3.1.0): the session logged is the scanning user's open session, read here (the till's sessionId,
 			// still sent, is not trusted)
 			Long sessionId = badgeService.openSessionId(scannedBy);
-			BadgeService.BadgeScanResult result = badgeService.scanBadge(badgeCode, permission, scannedBy, sessionId);
+			// 3.6.0: "forRequest" (the cancel of a pending ticket, EMPTY_CART): a grant for the request, which logs the pass
+			boolean forRequest = TillGrantService.grantedForRequest(permission, sessionId,
+					Boolean.TRUE.equals(request.get("forRequest")));
+			BadgeService.BadgeScanResult result = badgeService.scanBadge(badgeCode, permission, scannedBy, sessionId,
+					forRequest);
 
 			Map<String, Object> response = new HashMap<>();
 			response.put("success", result.isSuccess());
@@ -114,7 +118,7 @@ public class BadgeAPI {
 			// an open session
 			if (result.isSuccess()) {
 				response.put("grant", tillGrantService.issue(permission, scannedBy, result.getScannedUser(),
-						badgeCode.trim(), sessionId));
+						badgeCode.trim(), sessionId, forRequest));
 			}
 
 			if (result.isSuccess()) {

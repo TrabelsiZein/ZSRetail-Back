@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import com.digithink.zsretail.core.model.BadgeScanLog;
@@ -76,9 +77,14 @@ public class BadgeScanLogService extends _BaseService<BadgeScanLog, Long> {
 	 * Get paginated scan history with filters; step C (3.1.0): grantedBy ROLE (passes on the role's right), BADGE (scans)
 	 * or null (both)
 	 */
+	/** 3.6.0: the history's order, newest first (timestamp, then id). */
+	static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("timestamp"), Sort.Order.desc("id"));
+
 	public Page<BadgeScanLog> getScanHistoryPaginated(String badgeCode, Long userId, BadgePermission permission,
 			LocalDateTime fromDate, LocalDateTime toDate, Boolean success, GrantedBy grantedBy, int page, int size) {
-		Pageable pageable = PageRequest.of(page, size);
+		// 3.6.0: newest first, on the server (the page sorted only the rows it had received: page 1 held the oldest rows
+		// of the table); the id breaks a tie of two rows written in the same instant
+		Pageable pageable = PageRequest.of(page, size, NEWEST_FIRST);
 		return badgeScanLogRepository.findWithFilters(badgeCode, userId, permission, fromDate, toDate, success,
 				grantedBy, pageable);
 	}

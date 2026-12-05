@@ -1673,6 +1673,15 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	 */
 	@Transactional(rollbackFor = Exception.class)
 	public void cancelPendingSale(Long salesHeaderId, UserAccount currentUser) throws Exception {
+		cancelPendingSale(salesHeaderId, currentUser, null);
+	}
+
+	/**
+	 * 3.6.0: the same with the till right checked: the ticket's lines go with it, so it needs EMPTY_CART (the user's
+	 * role, else {@code tillGrant}, the grant of a badge scan; TillRightRequiredException, 403, and the ticket stays).
+	 */
+	@Transactional(rollbackFor = Exception.class)
+	public void cancelPendingSale(Long salesHeaderId, UserAccount currentUser, String tillGrant) throws Exception {
 		log.info("Cancelling pending sale: " + salesHeaderId + " for user: " + currentUser.getUsername());
 
 		// Get the pending sale
@@ -1693,6 +1702,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		if (!salesHeader.getCashierSession().getId().equals(currentSession.getId())) {
 			throw new IllegalStateException("Pending sale does not belong to current session");
 		}
+
+		// 3.6.0: the right "Vider le panier", before anything is written
+		tillRightsGuard.checkPendingCancel(tillGrant, currentUser, currentSession,
+				"PENDING CANCEL " + salesHeader.getSalesNumber());
 
 		// Change status to CANCELLED
 		salesHeader.setStatus(TransactionStatus.CANCELLED);
