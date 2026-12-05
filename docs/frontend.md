@@ -134,8 +134,10 @@
   caisse de 20.000 TND compris", `openingFloat` from the current session, `cashMethodId`: the `CLIENT_ESPECES` method;
   not shown at 0). The window closes by Cancel only: no closing on a click beside it, on Escape, no header cross (asked
   by Zein: a stray click lost the counting). The cashier fills what was
-  counted (Tab goes down the rows), a filled row is tinted; only the rows with an amount are sent (`countedLines`), at
-  least one and none negative to close. The rows are made before the window shows (methods loaded on the button), the
+  counted (Tab goes down the rows), a filled row is tinted; only the rows with an amount are sent (`countedLines`), none
+  negative to close (3.1.0 asked at least one; since 3.6.0 every amount at 0 closes after a confirmation, "Tous les
+  montants comptés sont à 0. Clôturer la session quand même ?", the button enabled once the rows are there, the cash
+  row sent at 0, `closeRequestLines`; the server checks the difference as for any count). The rows are made before the window shows (methods loaded on the button), the
   cursor in the first (`autofocus`). The total counted is in the footer, left of the buttons; notes on one line; 640
   px, fits a 768 px till without scrolling. The amounts the POS expects are never shown (blind count; the server
   compares, the cash difference check). The request is the same (one line per method counted). A first version (a

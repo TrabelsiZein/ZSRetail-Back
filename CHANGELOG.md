@@ -652,6 +652,15 @@ bons d'achat are a separate topic, not part of this module.
   rule compared), read only for a session with `erpConflictAmount` set.
 
 ### Fixes
+- Session closing with nothing counted (follow-ups of 2026-12-05; `docs/modules/cash-sessions.md`, "Nothing
+  counted"): `POST /cashier-session/close` with no counted row and no `actualCash` skipped the cash difference check
+  and closed any session. It is now cash counted 0, checked as any count (same right, popup and log). The till allows
+  closing with every amount at 0 after a confirmation and sends the cash row at 0. `CashMovementTest.nothingCounted`.
+- Copies down job message: `CONVENTIONS: nothing new (conventions also arrive with each heartbeat)` instead of
+  `CONVENTIONS: nothing new`, which read as "the change did not arrive" (wording only). `CopiesDownJobMessageTest`.
+- Till, the cart at a user change (front; `docs/modules/event-log.md`, "The cart at a user change"): emptied at every
+  logout and at a different user's sign-in after an expired session; `CART_LEFT_AT_LOGOUT` now says "vidé". Not on a
+  reload, the till's password check nor the "Gestion" visit.
 - Till rights, a pending ticket cancelled (screen tests of 2026-12-04; `docs/modules/badge-permissions.md`, "A pending
   ticket cancelled"): a cashier without `EMPTY_CART` could park a cart, then cancel the pending ticket with no badge.
   `POST /sales-header/cancel-pending/{id}` now needs `EMPTY_CART` on the server (`TillRightsGuard.checkPendingCancel`):

@@ -306,7 +306,7 @@ after the gesture: a scan, online or offline, waits for nothing.
 | `RETURN_VOUCHER_REPRINTED` (Alert) | `ReturnsManagement.printVoucher` | the voucher, its amount |
 | `TICKET_X_PRINTED` (Step) / `TICKET_Z_PRINTED` (Notable) | `StoreDay.print` | the day, the POS machine or the store |
 | `SESSION_TICKET_PRINTED` (Step) | `SessionDetailsModal.printReport` (X / Z of a session), the till's closing ticket | the session |
-| `CART_LEFT_AT_LOGOUT` (Notable, new) | every logout (`Navbar`, `UserDropdown`, `LicenseExpired`, `OpenSession`, after a closing) | lines, amount; the cart is not emptied (the gap kept for later) |
+| `CART_LEFT_AT_LOGOUT` (Notable, new) | every logout (`Navbar`, `UserDropdown`, `LicenseExpired`, `OpenSession`, after a closing); since 3.6.0 also a sign-in of another user over a cart left in memory (a session expired) | lines, amount; since 3.6.0 the cart is emptied ("vidé"; it was kept before) |
 | `CART_LOST_ON_RELOAD` (Notable, new) | `main.js`, when the app opens | lines, amount, started at; a pending ticket it came from stays pending |
 | `PROMO_CODE_ADDED` / `PROMO_CODE_REMOVED` (Notable, step 5b) | `applyPromoCode`, `removePromoCode` (`ItemSelection` and `Payment`) | the code, the cart's total before → after |
 | `CART_CUSTOMER_CHANGED` (Notable, step 5b) | the till when it finds the customer changed with lines in the cart (it prices them again), and `Payment.onCustomerChange` | old → new customer (names read in the background), the cart's total before → after |
@@ -356,6 +356,17 @@ after the gesture: a scan, online or offline, waits for nothing.
 
 **The logout.** `tillLogout()`, first in every logout: `CART_LEFT_AT_LOGOUT` when the cart has lines, then
 `POST /logout` with the leaving user's token, read before it is removed, never waited for.
+
+**The cart at a user change (3.6.0).** The next user never finds the previous user's cart. `tillLogout()` empties the
+ticket after its event (`pos/dropCart`: lines, summary, codes and card, held ticket, customer, table, payment draft;
+never the session). A session that expired without a logout leaves the cart in memory: at the next sign-in
+(`Login.vue`, `tillSignIn`, after the new token, before the new user's data) a cart with lines started by another user
+(`cartOfAnotherUser`: login compared without case and spaces; a record without user is another's) writes
+`CART_LEFT_AT_LOGOUT` under its user ("laissé sans déconnexion (session expirée) … vidé à la connexion de X") and is
+emptied; the same user signing in again finds it. Not on a page reload (`CART_LOST_ON_RELOAD`, unchanged), nor on the
+till's password check of the same user (`TillAdminModal`), nor on the "Gestion" visit from a POS machine
+(`pos-management-access.md`): the visit keeps the cashier's login, and its "Déconnexion" is the return to the till,
+which must not call `tillLogout()`. `tools/till-cart-check.mjs`.
 
 **The customer (step 5b).** The till prices the cart again when it comes back from the customers page: the event takes
 the total then and again 2.5 s later, keeps the gesture's time, and reads the two names with a silent GET. The same

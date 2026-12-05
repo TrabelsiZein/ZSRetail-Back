@@ -400,6 +400,11 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		// compare with all the sales
 		Double countedCash = request.getActualCash() != null ? request.getActualCash()
 				: countedCash(request.getCashCountLines());
+		// 3.6.0: nothing counted at all (no row, no actualCash: every amount at 0 on the till, or another client) is
+		// cash counted 0, checked against the expected cash as any count; it skipped the check before (null)
+		if (countedCash == null) {
+			countedCash = 0.0;
+		}
 		checkCashDiscrepancy(session, realCash, countedCash, request);
 
 		session.setPosUserClosureCash(posUserClosureCash);

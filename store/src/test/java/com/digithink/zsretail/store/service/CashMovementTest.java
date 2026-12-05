@@ -466,6 +466,37 @@ class CashMovementTest {
 	}
 
 	@Test
+	@DisplayName("3.6.0: nothing counted (no row, or every row at 0) is cash counted 0: the difference with the expected"
+			+ " cash is shown as for any count, then closed on the right; it skipped the check before")
+	void nothingCounted() throws Exception {
+		CloseSessionRequestDTO none = new CloseSessionRequestDTO();
+		none.setCashCountLines(new java.util.ArrayList<>());
+		CashDiscrepancyException difference = assertThrows(CashDiscrepancyException.class,
+				() -> sessionService.closeSessionWithCashCount(karimSession.getId(), none));
+		assertEquals(150.0, (Double) difference.getErrorData().get("expectedAmount"), 1e-9);
+		assertEquals(0.0, (Double) difference.getErrorData().get("actualAmount"), 1e-9);
+		assertEquals(SessionStatus.OPENED, karimSession.getStatus());
+
+		CloseSessionRequestDTO noList = new CloseSessionRequestDTO(); // no cashCountLines at all
+		assertThrows(CashDiscrepancyException.class,
+				() -> sessionService.closeSessionWithCashCount(karimSession.getId(), noList));
+
+		CloseSessionRequestDTO zero = new CloseSessionRequestDTO(); // the till's all-zero close: the cash row at 0
+		CloseSessionRequestDTO.CashCountLineDTO line = new CloseSessionRequestDTO.CashCountLineDTO();
+		line.setDenominationValue(0.0);
+		line.setQuantity(1);
+		line.setPaymentMethodId(cash.getId());
+		zero.setCashCountLines(Arrays.asList(line));
+		assertThrows(CashDiscrepancyException.class,
+				() -> sessionService.closeSessionWithCashCount(karimSession.getId(), zero));
+
+		zero.setDiscrepancyConfirmed(true); // karim's role holds the right
+		CashierSession closed = sessionService.closeSessionWithCashCount(karimSession.getId(), zero);
+		assertEquals(SessionStatus.CLOSED, closed.getStatus());
+		assertEquals(0.0, closed.getPosUserClosureCash(), 1e-9);
+	}
+
+	@Test
 	@DisplayName("3.4.0, event log step 2: a movement allowed by a badge (CASH_MOVEMENT, the badge's owner); a closing refused"
 			+ " writes nothing; a closing with a difference (SESSION_CLOSED_WITH_DIFFERENCE, the difference as the amount)")
 	void events() throws Exception {

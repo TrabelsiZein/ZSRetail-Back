@@ -401,6 +401,11 @@ day per POS machine".
 that called the transactional one from inside the service, outside its transaction: the closing's row lock (1.8.0)
 answered 500 "no transaction is in progress". That method is removed. `CloseSessionBodyTest`.
 
+**Nothing counted (3.6.0).** A closing with no counted row and no `actualCash` is cash counted 0: the cash difference
+check runs as for any count (same right `CLOSE_SESSION_WITH_DISCREPANCY`, same popup, same log). Before, such a body
+skipped the check (`countedCash` null), so a client sending nothing closed any session without a difference. The till
+sends the cash row at 0 when every amount is 0 (after its confirmation). `CashMovementTest.nothingCounted`.
+
 ## Cash movements (3.2.0, POS machines step 5)
 
 Cash taken out of the drawer or put into it during a session, so that the closing shows no false difference. Store only

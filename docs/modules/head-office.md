@@ -913,7 +913,7 @@ codes per page (`DownHandler.pageSize`; the other domains 100) and applies a pag
 | The handler cannot apply the page (database) | Cursor not moved; one `ERROR` row; the page comes again |
 | Cursor not saved | One `ERROR` row; the page comes again and applying it again changes nothing |
 
-- Job run: `SUCCESS`, `WARNING` (records waiting or in error) or `ERROR` (not delivered, not applied); message per domain, e.g. `PROMOTIONS: 3 applied, 1 unchanged, 1 removed, 0 waiting, 0 in error`, `PROMOTIONS: nothing new`, `PROMOTIONS: not delivered, the store keeps its last copy (OFFLINE: ...)`.
+- Job run: `SUCCESS`, `WARNING` (records waiting or in error) or `ERROR` (not delivered, not applied); message per domain, e.g. `PROMOTIONS: 3 applied, 1 unchanged, 1 removed, 0 waiting, 0 in error`, `PROMOTIONS: nothing new` (3.6.0: `CONVENTIONS: nothing new (conventions also arrive with each heartbeat)`, as the heartbeat pulls them after each ONLINE answer and this job usually finds them already received), `PROMOTIONS: not delivered, the store keeps its last copy (OFFLINE: ...)`.
 - Log (store): INFO when a pull brought something, when local records were set inactive and when delivery fails or comes back; DEBUG otherwise.
 
 **Settings** (store): `headoffice.pull.interval-seconds`, default `60`, a whole number of seconds at least 1, checked only when `headoffice.url` is set.
