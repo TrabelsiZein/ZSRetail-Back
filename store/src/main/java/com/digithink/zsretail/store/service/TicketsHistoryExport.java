@@ -44,9 +44,12 @@ public class TicketsHistoryExport {
 
 	static final String LINES = "SELECT l.salesHeader.id, i.itemCode, i.name, i.variantDescription, f.name, sf.name,"
 			+ " l.quantity, l.unitPrice, l.unitPriceIncludingVat, l.discountPercentage, l.discountAmount, l.vatPercent,"
-			+ " l.vatAmount, l.lineTotal, l.lineTotalIncludingVat, l.unitCost FROM SalesLine l LEFT JOIN l.item i"
+			+ " l.vatAmount, l.lineTotal, l.lineTotalIncludingVat, l.unitCost, l.sellerId FROM SalesLine l LEFT JOIN l.item i"
 			+ " LEFT JOIN i.itemFamily f LEFT JOIN i.itemSubFamily sf WHERE l.salesHeader.id IN (:ids)"
 			+ " ORDER BY l.salesHeader.id, l.id";
+
+	/** 3.7.0, sellers B7: the sellers the lines name, any state (read only when a line names one). */
+	static final String SELLERS = "SELECT s.id, s.code, s.name FROM Seller s WHERE s.id IN (:ids)";
 
 	static final String PAYMENTS = "SELECT p.salesHeader.id, m.name, p.totalAmount, m.displayOrder FROM Payment p"
 			+ " LEFT JOIN p.paymentMethod m WHERE p.salesHeader.id IN (:ids) ORDER BY p.id";
@@ -86,6 +89,7 @@ public class TicketsHistoryExport {
 				methodOrder.putIfAbsent(method, row[3] == null ? Integer.MAX_VALUE : ((Number) row[3]).intValue());
 			}
 		}
+		sellers(answer.getLines());
 		// The tickets come newest first and their lines by ticket id: the lines in the tickets' order
 		Map<Long, Integer> position = new HashMap<>();
 		for (int k = 0; k < ids.size(); k++) {
@@ -185,7 +189,30 @@ public class TicketsHistoryExport {
 		if (withCost) {
 			line.setUnitCost((BigDecimal) row[15]);
 		}
+		line.setSellerId(row[16] == null ? null : ((Number) row[16]).longValue());
 		return line;
+	}
+
+	/**
+	 * 3.7.0, sellers B7: each line's seller code and name (the Lignes sheet's column; none without a seller, so a store
+	 * without the module has no column). One query per block of sellers, none when no line names one.
+	 */
+	private void sellers(List<TicketsExportDTO.Line> lines) {
+		List<Long> ids = new ArrayList<>(lines.stream().map(TicketsExportDTO.Line::getSellerId)
+				.filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new)));
+		Map<Long, Object[]> byId = new HashMap<>();
+		for (int from = 0; from < ids.size(); from += BLOCK) {
+			for (Object[] row : rows(SELLERS, ids.subList(from, Math.min(from + BLOCK, ids.size())))) {
+				byId.put(((Number) row[0]).longValue(), row);
+			}
+		}
+		for (TicketsExportDTO.Line line : lines) {
+			Object[] seller = line.getSellerId() == null ? null : byId.get(line.getSellerId());
+			if (seller != null) {
+				line.setSellerCode((String) seller[1]);
+				line.setSellerName((String) seller[2]);
+			}
+		}
 	}
 
 	@SuppressWarnings("unchecked")

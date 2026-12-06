@@ -582,10 +582,11 @@ class ZZDataInitializerRolesTest {
 	}
 
 	@Test
-	@DisplayName("3.7.0, sellers: ADMIN of a new store with seller.enabled=true has the Sellers page (read and write); a"
+	@DisplayName("3.7.0, sellers: ADMIN of a new store with seller.enabled=true has the Sellers page (read and write) and its report; a"
 			+ " store of before gets them at its start, once; off, a wrong value or a head office: nothing; never another role")
 	void sellerRightsGivenToAdmin() throws Exception {
-		Set<String> sellers = new HashSet<>(java.util.Arrays.asList("read:admin-sellers", "write:admin-sellers"));
+		Set<String> sellers = new HashSet<>(java.util.Arrays.asList("read:admin-sellers", "write:admin-sellers",
+				"read:admin-report-sellers")); // B7: the report per seller
 		assertEquals(sellers, com.digithink.zsretail.core.seller.SellerSettings.ADMIN_PERMISSIONS);
 		MockEnvironment on = new MockEnvironment().withProperty("seller.enabled", "true");
 		for (boolean[] flags : STORE_PROFILES) {

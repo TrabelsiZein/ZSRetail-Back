@@ -105,7 +105,7 @@ GO
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.7.0';
 
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
-('3.7.0', 'NEW', N'Vendeurs (option, activée sur demande) : la liste des vendeurs du magasin avec leur carte, un vendeur sur chaque ligne du ticket choisi en caisse, facultatif ou obligatoire (Configuration générale), repris sur les retours et dans les copies envoyées au siège.');
+('3.7.0', 'NEW', N'Vendeurs (option, activée sur demande) : la liste des vendeurs du magasin avec leur carte, un vendeur sur chaque ligne du ticket choisi en caisse, facultatif ou obligatoire (Configuration générale), repris sur les retours et dans les copies envoyées au siège ; le rapport par vendeur (ventes, retours de la période, net, export Excel) et le vendeur dans l''export Excel des tickets.');
 GO
 -- <<< section release-notes
 

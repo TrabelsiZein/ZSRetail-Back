@@ -23,10 +23,13 @@ public final class SellerSettings {
 	public static final String MODE_DESCRIPTION = "Sellers: OPTIONAL = a ticket line may have no seller; MANDATORY = no"
 			+ " payment until every line has its seller (holding a ticket stays allowed). Only with seller.enabled=true.";
 
-	/** The Sellers page, the keys SellerAPI checks: given to ADMIN on a store with the module on. */
+	/** The Sellers page and the report per seller, the keys SellerAPI checks: given to ADMIN on a store with the module on. */
 	public static final String READ = "read:admin-sellers";
 	public static final String WRITE = "write:admin-sellers";
-	public static final Set<String> ADMIN_PERMISSIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(READ, WRITE)));
+	/** B7: the report per seller, its own read right (SellerAPI checks it). */
+	public static final String REPORT = "read:admin-report-sellers";
+	public static final Set<String> ADMIN_PERMISSIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(READ, WRITE,
+			REPORT)));
 
 	/** Every seller card number the server makes starts with it: VND-000001, VND-000002... */
 	public static final String CARD_START = "VND-";

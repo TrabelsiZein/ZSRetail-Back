@@ -7,7 +7,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.7.0 — in progress (branch `release/3.7.0`, opened from tag `v3.6.0` on 2026-12-06)
 
 Topic: sellers ("conseillers de vente"), `docs/modules/sellers.md`: a seller on each ticket line, set at the till; back
-end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) to come.
+end B1 to B7 and the screens (front F1 to F5, the report's page) built.
 
 ### Before deployment (a customer at 3.6.0)
 - Run `db/3.7.0/update.sql` on each database (the same script on a store and on a head office), then deploy. The
@@ -40,6 +40,12 @@ end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) 
 - Sellers, F1 (front): `AdminLabels` regenerated from the screens: `SELLER_MODE` is "Caisse et clôture › Vendeur sur
   chaque ligne" (its place on the General setup page), `read:admin-sellers` and `write:admin-sellers` named. The
   screens F1 to F5: `docs/modules/sellers.md`, "For the screens".
+- Sellers, B7: the report per seller `GET /sellers/report` (period, optional seller): per seller the tickets, quantity,
+  sales HT / TTC (the sales report's amounts: `SalesReportService.LINE_KEPT` shared, so the total row is the sales
+  report's total), average basket, the returns of the period on the seller of the sold line (at what was given back)
+  and the net; a "Sans vendeur" row and the store's total; a ticket with two sellers counts once for each. Its right
+  `read:admin-report-sellers` (given to ADMIN where the module is on, named in `AdminLabels`), the refusal
+  `SELLER_REPORT_PERIOD`. The tickets' Excel export carries each line's `sellerCode` and `sellerName`.
 
 ### Config
 - `seller.enabled` (store, default false; the store type file says false): `docs/config/reference-store.properties`,
@@ -54,7 +60,8 @@ end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) 
   every database (Hibernate adds it on both applications).
 - Section `ho-line-seller` (B6): `seller_code nvarchar(20)` and `seller_name nvarchar(100)` on `ho_ticket_line` and
   `ho_return_line`, guarded by those tables (a head office database).
-- Section `release-notes`: the French note of 3.7.0 (the sellers), written again at each run.
+- Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller), written
+  again at each run.
 
 ## 3.6.0 — released 2026-12-06 (branch `release/3.6.0`, tag `v3.6.0`, opened from tag `v3.5.0` on 2026-11-27)
 

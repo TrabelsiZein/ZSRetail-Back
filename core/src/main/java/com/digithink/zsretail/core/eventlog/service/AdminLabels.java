@@ -102,6 +102,7 @@ final class AdminLabels {
 		r.put("read:admin-report-promotions", "Rapport promotions");
 		r.put("read:admin-report-purchases", "Rapport achats");
 		r.put("read:admin-report-sales", "Rapport ventes");
+		r.put("read:admin-report-sellers", "Rapport vendeurs");
 		r.put("read:admin-report-sessions", "Rapport sessions");
 		r.put("read:admin-report-stock", "Rapport stock");
 		r.put("read:admin-report-stock-movements", "Rapport mouvements stock");

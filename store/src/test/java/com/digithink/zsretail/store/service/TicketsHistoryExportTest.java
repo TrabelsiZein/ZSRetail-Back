@@ -52,7 +52,8 @@ import com.digithink.zsretail.store.dto.TicketsExportDTO;
  * <li>every ticket newest first, the lines in the tickets' order, the line count and quantity, the payments by method in
  * the methods' display order, the cashier;</li>
  * <li>the list's filters: the period, the status, the payment method, the search, the family;</li>
- * <li>the limit: the newest tickets, truncated, the count of all; the unit cost only with the right.</li>
+ * <li>the limit: the newest tickets, truncated, the count of all; the unit cost only with the right;</li>
+ * <li>3.7.0, sellers B7: a line's seller code and name, none without a seller.</li>
  * </ul>
  */
 class TicketsHistoryExportTest {
@@ -73,6 +74,7 @@ class TicketsHistoryExportTest {
 		for (BeanDefinition entity : scan.findCandidateComponents("com.digithink.zsretail.core.model")) {
 			configuration.addAnnotatedClass(Class.forName(entity.getBeanClassName()));
 		}
+		configuration.addAnnotatedClass(com.digithink.zsretail.store.seller.model.Seller.class); // 3.7.0, sellers B7
 		configuration.setPhysicalNamingStrategy(new SpringPhysicalNamingStrategy());
 		configuration.setImplicitNamingStrategy(new SpringImplicitNamingStrategy());
 		sessions = configuration.setProperty("hibernate.connection.driver_class", "org.h2.Driver")
@@ -111,7 +113,13 @@ class TicketsHistoryExportTest {
 		SalesHeader old = ticket("T-1", TODAY.minusDays(40).atTime(10, 0), TransactionStatus.CANCELLED, 5.0, till);
 		line(old, bravo, "1", 5.0, null);
 		SalesHeader yesterday = ticket("T-2", TODAY.minusDays(1).atTime(18, 0), TransactionStatus.COMPLETED, 30.0, till);
-		line(yesterday, alpha, "1", 30.0, "12.5");
+		com.digithink.zsretail.store.seller.model.Seller sami = new com.digithink.zsretail.store.seller.model.Seller();
+		sami.setCode("S01");
+		sami.setName("Sami");
+		sami.setCardNumber("VND-000001");
+		sami.setActive(false); // 3.7.0: a seller deactivated since keeps his name on the lines
+		session.persist(sami);
+		line(yesterday, alpha, "1", 30.0, "12.5").setSellerId(sami.getId());
 		yesterday.setConventionId(7L); // 3.6.0, conventions B5: sold with a card of convention 7
 		yesterday.setConventionCardId(70L);
 		pay(yesterday, cash, 30.0);
@@ -167,7 +175,7 @@ class TicketsHistoryExportTest {
 		return ticket;
 	}
 
-	private static void line(SalesHeader ticket, Item item, String quantity, double total, String cost) {
+	private static SalesLine line(SalesHeader ticket, Item item, String quantity, double total, String cost) {
 		SalesLine line = new SalesLine();
 		line.setSalesHeader(ticket);
 		line.setItem(item);
@@ -178,6 +186,7 @@ class TicketsHistoryExportTest {
 		line.setLineTotalIncludingVat(total);
 		line.setUnitCost(cost == null ? null : new BigDecimal(cost));
 		session.persist(line);
+		return line;
 	}
 
 	private static void pay(SalesHeader ticket, PaymentMethod method, double amount) {
@@ -223,6 +232,11 @@ class TicketsHistoryExportTest {
 		assertEquals("A", parfum.getItemCode());
 		assertEquals("Parfums", parfum.getFamilyName());
 		assertNull(parfum.getUnitCost(), "the unit cost only with the margins right");
+		// 3.7.0, sellers B7: the line's seller, by code and name; none on the lines without one
+		assertEquals("S01", parfum.getSellerCode());
+		assertEquals("Sami", parfum.getSellerName());
+		assertNull(answer.getLines().get(0).getSellerCode());
+		assertNull(answer.getLines().get(0).getSellerName());
 		assertTrue(answer.getTickets().get(2).getPayments().isEmpty());
 	}
 

@@ -18,6 +18,7 @@ import com.digithink.zsretail.core.exception.CodedRefusal;
  * deactivated, never deleted;</li>
  * <li>at a sale (SalesHeaderAPI): 400 SELLER_UNKNOWN (sellerId): no such seller; 409 SELLER_REQUIRED (lines: the
  * 1-based positions of the lines without a seller): SELLER_MODE is MANDATORY.</li>
+ * <li>the report (B7): 400 SELLER_REPORT_PERIOD (from, to): the period ends before it starts.</li>
  * </ul>
  */
 public class SellerRefusal extends RuntimeException implements CodedRefusal {
@@ -36,6 +37,8 @@ public class SellerRefusal extends RuntimeException implements CodedRefusal {
 	public static final String USED = "SELLER_USED";
 	public static final String UNKNOWN = "SELLER_UNKNOWN";
 	public static final String REQUIRED = "SELLER_REQUIRED";
+	/** B7: the report's period ends before it starts (from, to). */
+	public static final String REPORT_PERIOD = "SELLER_REPORT_PERIOD";
 
 	private final int status;
 	private final String code;

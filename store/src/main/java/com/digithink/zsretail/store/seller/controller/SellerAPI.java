@@ -1,9 +1,11 @@
 package com.digithink.zsretail.store.seller.controller;
 
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.function.Supplier;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
@@ -20,6 +23,7 @@ import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.seller.SellerSettings;
 import com.digithink.zsretail.store.seller.SellerRefusal;
+import com.digithink.zsretail.store.seller.service.SellerReport;
 import com.digithink.zsretail.store.seller.service.SellerService;
 
 import lombok.extern.log4j.Log4j2;
@@ -32,7 +36,9 @@ import lombok.extern.log4j.Log4j2;
  * <li>GET /sellers, GET /sellers/{id} (read:admin-sellers): {id, code, name, cardNumber, active, used};</li>
  * <li>POST /sellers {code, name}, PUT /sellers/{id} {code, name}, PUT /sellers/{id}/active {active},
  * POST /sellers/{id}/new-card, DELETE /sellers/{id} (write:admin-sellers);</li>
- * <li>GET /sellers/till (any logged user: the till): the active sellers {id, code, name, cardNumber}, by name.</li>
+ * <li>GET /sellers/till (any logged user: the till): the active sellers {id, code, name, cardNumber}, by name;</li>
+ * <li>GET /sellers/report?dateFrom&amp;dateTo&amp;sellerId (read:admin-report-sellers, B7): the report per seller
+ * (SellerReport).</li>
  * </ul>
  * A refusal is {error, code, params} with its status (SellerRefusal); 403 SELLER_FORBIDDEN without the right.
  */
@@ -50,11 +56,22 @@ public class SellerAPI {
 	private SellerService service;
 
 	@Autowired
+	private SellerReport report;
+
+	@Autowired
 	private CurrentUserProvider currentUserProvider;
 
 	@GetMapping
 	public ResponseEntity<?> list() {
 		return answer(SellerSettings.READ, service::list);
+	}
+
+	@GetMapping("/report")
+	public ResponseEntity<?> report(
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
+			@RequestParam(required = false) Long sellerId) {
+		return answer(SellerSettings.REPORT, () -> report.report(dateFrom, dateTo, sellerId));
 	}
 
 	@GetMapping("/till")

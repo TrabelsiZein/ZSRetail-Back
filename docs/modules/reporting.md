@@ -4,6 +4,9 @@
 
 **Overview:**
 - 7 admin report pages accessible under the Reports menu (ADMIN role): Sales, Purchases, Stock, Stock Movements, Loyalty, Sessions, Promotions.
+- 3.7.0: an 8th, Vendeurs (the report per seller), on a store with `seller.enabled` only, its own right
+  `read:admin-report-sellers`: `docs/modules/sellers.md`, "The report per seller". Its sales use
+  `SalesReportService.LINE_KEPT`, the sales report's formula, so its total is the sales report's.
 - Each report page fetches aggregated data from backend, displays summary cards + chart + paginated table.
 - Configurable chart type (bar/line/area), sort order (value ↓ ↑, label A→Z Z→A), and pagination (per-page: 10/25/50/100).
 
@@ -252,4 +255,4 @@ Code cleanup step 5: the stock and stock-movement reports (a head office shows t
 
 ### Navigation & Router
 - Reports menu group in `navigation/vertical/index.js` with 7 entries (Sales, Purchases, Stock, StockMovements, Loyalty, Sessions, Promotions). 3.2.0: Purchases hidden from the menu and the search bar with ERP supply (`PURCHASE_REPORT_ROUTES`), as Historique des achats; its route stays.
-- Routes in `router/index.js`: `admin-report-sales`, `admin-report-purchases`, `admin-report-stock`, `admin-report-stock-movements`, `admin-report-loyalty`, `admin-report-sessions`, `admin-report-promotions`.
+- Routes in `router/index.js`: `admin-report-sales`, `admin-report-purchases`, `admin-report-stock`, `admin-report-stock-movements`, `admin-report-loyalty`, `admin-report-sessions`, `admin-report-promotions`; 3.7.0 `admin-report-sellers` (after Promotions, `SELLER_ROUTES`).

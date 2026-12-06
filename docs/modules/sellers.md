@@ -2,7 +2,7 @@
 
 A seller ("conseiller de vente") is a person of the store's staff who sells on the floor without logging in. The cashier
 puts a seller on each line of the ticket at the till (picked from a list or read from the seller's card). The back end
-B1 to B6 is built; the report per seller (B7) and the screens (front F1 to F5) are to come.
+B1 to B7 and the screens (front F1 to F5 and the report's page) are built.
 
 ## The decisions (accepted 2026-12-06)
 
@@ -145,6 +145,47 @@ written only when the event log stores it:
 - The head office stores them as sent in `ho_ticket_line` and `ho_return_line` (`seller_code nvarchar(20)`,
   `seller_name nvarchar(100)`, section `ho-line-seller`). It has no seller table and looks nothing up.
 
+## The report per seller (B7)
+
+The store's page Rapports › Vendeurs reads `GET /sellers/report?dateFrom=&dateTo=&sellerId=` (`SellerReport`, store,
+gated by `Installation.SELLER`). Every parameter is optional: `dateFrom` defaults to today, `dateTo` to `dateFrom`. A
+period that ends before it starts is 400 `SELLER_REPORT_PERIOD` (params `from`, `to`), an unknown seller 404
+`SELLER_NOT_FOUND`. The right is `read:admin-report-sellers` (`SellerSettings.REPORT`, given to ADMIN where the module
+is on); without it, 403 `SELLER_FORBIDDEN`.
+
+- **Sales**: the completed tickets of the period, with the sales report's amounts. `SalesReportService.LINE_KEPT` is
+  the one formula: each line × (1 − the ticket discount %) × the share the loyalty points left. So the total row is
+  the sales report's total for the same days. A row's tickets are the tickets with at least one of its lines: a
+  ticket with two sellers counts once for each. The total counts each ticket once, so the rows can add up to more.
+  Average basket = sales with VAT / tickets (null without a ticket).
+- **Returns**: the completed returns whose date is in the period, whatever the sale's date. Each line goes on the
+  seller of its original sales line, at what was given back: its share of the return's total (the lines are stored
+  before the ticket discount and the points, the header's total after them). Net = sales − returns.
+- **Rows**: every active seller (zeros included) and any seller with a sale or a return in the period, by sales with
+  VAT, then code; "Sans vendeur" (`noSeller`) for the lines without one; `total` the store's. With a seller asked:
+  that row only, no `noSeller`, and `total` stays the store's.
+- Four queries whatever the period: the sellers, the sales per seller, the store's sales, the return lines.
+
+The answer: `{ dateFrom, dateTo, sellerId, rows: [{ sellerId, code, name, active, tickets, quantity, salesHt,
+salesTtc, averageBasket, returnsQuantity, returnsHt, returnsTtc, netHt, netTtc }], noSeller, total }` (amounts rounded
+to 3 decimals).
+
+The page (`SellerReport.vue`, rules in `src/libs/seller-report.js`): the stock reports' frame (`AdminListPage`, the
+totals strip), the period (this month by default) and a seller (the till's list plus the sellers of the last answer),
+the sellers' rows, then "Sans vendeur" and "Total magasin" in the table's foot. A note under the totals says that a
+ticket with two sellers counts for each, with the count of tickets counted more than once in the period. Excel (every
+figure apart) and print. In Rapports after Promotions, hidden with the module off (`SELLER_ROUTES`), its right on the
+Roles page under the same rule.
+
+**The tickets' Excel export**: the Lignes sheet has the columns "Code vendeur" and "Vendeur" after the item when a line
+of the file has a seller (`TicketsHistoryExport` reads the names in one query per 1,000 sellers, none without one).
+
+**A head office report**, not built: the copies already carry each line's `sellerCode` and `sellerName`
+(`ho_ticket_line`, `ho_return_line`, B6). It would be one grouped query over the copies (by store and seller code,
+the returns by their date), an endpoint and a page with a store filter: about a day. Its limits: the amounts would be
+the copies' (the head office's sales report's), and a seller is known by code and name only (a renamed seller shows
+under each name it was sent with).
+
 ## The script (`db/3.7.0/update.sql`)
 
 | Section | What |
@@ -206,11 +247,14 @@ false on a head office too).
 | B4 | `SellerSaleTest` |
 | B5 | `SellerReadbackTest` |
 | B6 | `SalesCopyMapperTest.sellers`, `HoLineSellerColumnsTest` |
+| B7 | `SellerReportTest` (the figures, the returns, the total equal to the sales report's, the rows, one seller, the refusals), `TicketsHistoryExportTest` (the seller of a line), `ZZDataInitializerRolesTest.sellerRightsGivenToAdmin` |
 
-`InstallationBeansProofTest` records five beans decided by `Installation.SELLER` (161 to 166): `SellerAPI`,
-`SellerService`, `SellerCards`, `SellerEvents` and `SellerLines`.
+`InstallationBeansProofTest` records six beans decided by `Installation.SELLER` (161 to 167): `SellerAPI`,
+`SellerService`, `SellerCards`, `SellerEvents`, `SellerLines` and `SellerReport`. Front: `tools/sellers-check.mjs`
+(the report's rules, its place, its texts) and `tools/excel-exports-check.mjs` (the seller columns).
 
 ## Next
 
-- B7: the report per seller (and the seller in the tickets' Excel export, not added by F5).
+- The screen tests of F1 to F5 and of the report.
+- A head office report per seller, if asked (see "The report per seller").
 - Later, outside 3.7.0: the seller on the printed ticket, and correcting a line's seller after the sale.

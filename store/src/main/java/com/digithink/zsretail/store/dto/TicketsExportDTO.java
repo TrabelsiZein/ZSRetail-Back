@@ -88,5 +88,10 @@ public class TicketsExportDTO {
 		private Double lineTotalIncludingVat;
 		/** Only with withCost. */
 		private BigDecimal unitCost;
+		/** 3.7.0, sellers B7: the line's seller (null: none); its code and name for the Lignes sheet. */
+		@com.fasterxml.jackson.annotation.JsonIgnore
+		private Long sellerId;
+		private String sellerCode;
+		private String sellerName;
 	}
 }

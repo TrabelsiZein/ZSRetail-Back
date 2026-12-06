@@ -37,6 +37,22 @@ import lombok.extern.log4j.Log4j2;
 @SuppressWarnings("unchecked")
 public class SalesReportService {
 
+    /**
+     * The share of a sales line ({@code sl}) its ticket was paid for, a JPQL term: the ticket discount and the loyalty
+     * points spent, spread on the lines. The sales report's amounts; 3.7.0: the report per seller uses the same term, so
+     * its total is the sales report's.
+     * <p>
+     * Header-level discount is distributed proportionally to each line via discountPercentage (always stored: for
+     * fixed-amount discounts the frontend computes it). 3.1.0 (test log I-67): the loyalty points spent, spread the same
+     * way: the till's total is the lines after the ticket discount minus the points, so each line keeps
+     * total / (total + points) of it (1 without points). The THEN branch is in parentheses: Hibernate 5's HQL takes a
+     * single term after THEN, a bare division fails.
+     */
+    public static final String LINE_KEPT = "(1.0 - COALESCE(sl.salesHeader.discountPercentage, 0.0) / 100.0) * "
+            + "(CASE WHEN COALESCE(sl.salesHeader.loyaltyDeductionAmount, 0.0) > 0 "
+            + "THEN (sl.salesHeader.totalAmount / (sl.salesHeader.totalAmount + sl.salesHeader.loyaltyDeductionAmount)) "
+            + "ELSE 1.0 END)";
+
     @PersistenceContext
     private EntityManager em;
 
@@ -91,16 +107,7 @@ public class SalesReportService {
                 break;
         }
 
-        // Header-level discount is distributed proportionally to each line via discountPercentage.
-        // discountPercentage is always stored (for fixed-amount discounts the frontend computes it).
-        String hdrRate = "COALESCE(sl.salesHeader.discountPercentage, 0.0) / 100.0";
-        // 3.1.0 (test log I-67): the loyalty points spent, spread the same way: the till's total is the lines after the
-        // ticket discount minus the points, so each line keeps total / (total + points) of it (1 without points).
-        // The THEN branch is in parentheses: Hibernate 5's HQL takes a single term after THEN, a bare division fails.
-        String pointsKept = "(CASE WHEN COALESCE(sl.salesHeader.loyaltyDeductionAmount, 0.0) > 0 "
-                + "THEN (sl.salesHeader.totalAmount / (sl.salesHeader.totalAmount + sl.salesHeader.loyaltyDeductionAmount)) "
-                + "ELSE 1.0 END)";
-        String kept = "(1.0 - " + hdrRate + ") * " + pointsKept;
+        String kept = LINE_KEPT;
         String jpql =
                 "SELECT " + selectLabel + ", " +
                 "COUNT(DISTINCT sl.salesHeader.id), " +
