@@ -55,7 +55,7 @@ final class AdminLabels {
 		s.put("POS_MANAGEMENT_IDLE_MINUTES", "Caisse et clôture › Retour automatique à la caisse après (minutes)");
 		s.put("POS_SHOW_IMAGES", "Comportement POS › Afficher les images dans le POS");
 		s.put("POS_SHOW_STOCK", "Comportement POS › Afficher le stock dans le POS");
-		s.put("SELLER_MODE", "Vendeurs › Vendeur sur chaque ligne (facultatif ou obligatoire)"); // 3.7.0
+		s.put("SELLER_MODE", "Caisse et clôture › Vendeur sur chaque ligne");
 		s.put("TAX_STAMP_ERP_ITEM_CODE", "Timbre fiscal › Code article ERP du timbre");
 		s.put("TAX_STAMP_VALUE_MILLIMES", "Timbre fiscal › Montant (millimes)");
 		s.put("TILL_GRANT_MAX_MINUTES", "Caisse et clôture › Durée d'une autorisation par badge (minutes)");
@@ -115,6 +115,7 @@ final class AdminLabels {
 		r.put("read:admin-sales-discounts", "Remises");
 		r.put("read:admin-sales-prices", "Prix de vente");
 		r.put("read:admin-scanned-tickets", "Tickets resto / cadeau encaissés");
+		r.put("read:admin-sellers", "Vendeurs (lecture)");
 		r.put("read:admin-sessions-history", "Sessions et écarts de caisse");
 		r.put("read:admin-statistics", "Statistiques");
 		r.put("read:admin-store-orders", "Commandes centrale (consulter)");
@@ -147,6 +148,7 @@ final class AdminLabels {
 		r.put("write:admin-loyalty-programs", "Programmes fidélité (modifier)");
 		r.put("write:admin-payment-methods", "Modes de paiement (modifier)");
 		r.put("write:admin-roles", "Rôles (modifier)");
+		r.put("write:admin-sellers", "Vendeurs (modifier)");
 		r.put("write:admin-store-orders", "Commandes centrale (commander, envoyer)");
 		r.put("write:admin-ticket-templates", "Modèles de tickets (modifier)");
 		r.put("write:admin-transfer-receptions", "Réception transfert (scanner, valider, annuler)");
