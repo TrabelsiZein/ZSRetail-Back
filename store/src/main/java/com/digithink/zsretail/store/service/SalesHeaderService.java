@@ -164,6 +164,23 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	@Autowired(required = false)
 	private com.digithink.zsretail.core.config.ApplicationModeService applicationModeService;
 
+	/**
+	 * 3.7.0, sellers B4: the sellers of the lines (an unknown id refused; SELLER_MODE MANDATORY, one on each line at
+	 * payment). Only with seller.enabled=true on a store; absent when off (no seller stored) and in tests built by hand.
+	 */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.seller.service.SellerLines sellerLines;
+
+	/** 3.7.0, sellers B4: the line's seller, none when the module is off. */
+	private Long sellerOf(ProcessSaleRequestDTO.SaleLineDTO line) {
+		return sellerLines == null ? null : line.getSellerId();
+	}
+
+	private void checkSellers(ProcessSaleRequestDTO request, boolean completing) {
+		if (sellerLines != null) {
+			sellerLines.check(request.getLines(), completing);
+		}
+	}
 	/** 3.6.0: the refusal of a ticket with another customer than the default one while the till picks none. */
 	static final String CUSTOMER_SELECTION_OFF = "Le choix du client est désactivé sur ce magasin : la vente doit être"
 			+ " faite au client par défaut. Rechargez la caisse puis validez de nouveau.";
@@ -286,6 +303,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 		checkConventionPayments(convention, request.getPayments()); // 3.6.0 (ZEN): the convention's accepted methods
 		boolean limitAmountsSent = checkLimits(convention, request, null); // 3.6.0, limits L3: locked, counted again
+		checkSellers(request, true); // 3.7.0, sellers B4: before anything is written
 
 		// Create sales header
 		SalesHeader salesHeader = new SalesHeader();
@@ -335,6 +353,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			salesLine.setItem(item);
 			salesLine.setUnitCost(frozenCost(item));
 			salesLine.setQuantity(lineDTO.getQuantity());
+			salesLine.setSellerId(sellerOf(lineDTO)); // 3.7.0, sellers B4
 			salesLine.setUnitPrice(lineDTO.getUnitPrice());
 			salesLine.setLineTotal(lineDTO.getLineTotal());
 
@@ -400,6 +419,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				freeLine.setItem(item);
 				freeLine.setUnitCost(frozenCost(item));
 				freeLine.setQuantity(Quantities.of(lineDTO.getFreeQuantity()));
+				freeLine.setSellerId(sellerOf(lineDTO)); // 3.7.0, sellers B4: its paid line's
 				freeLine.setUnitPrice(lineDTO.getUnitPrice());
 				freeLine.setLineTotal(0.0);
 				freeLine.setDiscountPercentage(100.0);
@@ -480,6 +500,8 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		tillRightsGuard.checkSale(request, currentUser, currentSession, null, "PENDING " + salesNumber);
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 
+		checkSellers(request, false); // 3.7.0, sellers B4: a hold needs no seller, an unknown one is refused
+
 		// Create sales header with PENDING status
 		SalesHeader salesHeader = new SalesHeader();
 		salesHeader.setSalesNumber(salesNumber);
@@ -520,6 +542,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			salesLine.setSalesHeader(salesHeader);
 			salesLine.setItem(item);
 			salesLine.setQuantity(lineDTO.getQuantity());
+			salesLine.setSellerId(sellerOf(lineDTO)); // 3.7.0, sellers B4
 
 			// Apply pricing from PricingService (SalesPrice/SalesDiscount)
 			applyPricingToSalesLine(salesLine, item, customer, lineDTO);
@@ -574,6 +597,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				? tillCustomerWhenSelectionOff(request.getCustomerId(), salesHeader.getCustomer()) : null;
 		tillRightsGuard.checkSale(request, currentUser, openSession, salesHeader, "PENDING " + salesHeader.getSalesNumber());
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
+		checkSellers(request, false); // 3.7.0, sellers B4: a hold needs no seller, an unknown one is refused
 
 		// Update header totals
 		salesHeader.setSubtotal(request.getSubtotal());
@@ -608,6 +632,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			salesLine.setSalesHeader(salesHeader);
 			salesLine.setItem(item);
 			salesLine.setQuantity(lineDTO.getQuantity());
+			salesLine.setSellerId(sellerOf(lineDTO)); // 3.7.0, sellers B4
 			applyPricingToSalesLine(salesLine, item, customer, lineDTO);
 			keepDiscountSource(salesLine, lineDTO);
 			stampConvention(salesLine); // 3.6.0, B3: the convention of its promotion
@@ -665,6 +690,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// 3.6.0, limits L3: the card locked and counted again, before anything is written (a later part of a split
 		// table is not a use)
 		boolean limitAmountsSent = checkLimits(convention, request, salesHeader);
+		checkSellers(request, true); // 3.7.0, sellers B4: before anything is written
 
 		// Update totals (in case they changed)
 		stampConvention(salesHeader, convention);
@@ -712,6 +738,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			salesLine.setItem(item);
 			salesLine.setUnitCost(frozenCost(item)); // the ticket is completed now
 			salesLine.setQuantity(lineDTO.getQuantity());
+			salesLine.setSellerId(sellerOf(lineDTO)); // 3.7.0, sellers B4
 
 			// Apply pricing from PricingService (SalesPrice/SalesDiscount)
 			applyPricingToSalesLine(salesLine, item, customer, lineDTO);
@@ -751,6 +778,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				freeLine.setItem(item);
 				freeLine.setUnitCost(frozenCost(item));
 				freeLine.setQuantity(Quantities.of(lineDTO.getFreeQuantity()));
+				freeLine.setSellerId(sellerOf(lineDTO)); // 3.7.0, sellers B4: its paid line's
 				freeLine.setUnitPrice(lineDTO.getUnitPrice());
 				freeLine.setLineTotal(0.0);
 				freeLine.setDiscountPercentage(100.0);
@@ -891,6 +919,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			conventionPaymentMethodCheck.check(convention.conventionId, methodIds);
 		}
 		checkSplitLimits(convention, original, selectedLines, share); // 3.6.0, limits L3: before anything is written
+		if (sellerLines != null) { // 3.7.0, sellers B4: the lines paid now, each with its stored seller
+			sellerLines.checkSplit(selectedLines);
+		}
 
 		// 2. Resolve customer
 		Customer customer = original.getCustomer();
@@ -952,6 +983,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			newLine.setDiscountSource(origLine.getDiscountSource());
 			newLine.setPromotion(origLine.getPromotion());
 			newLine.setConventionId(origLine.getConventionId()); // 3.6.0, B3: as stored at the hold
+			newLine.setSellerId(origLine.getSellerId()); // 3.7.0, sellers B4: as stored at the hold
 			splitLines.add(salesLineService.save(newLine));
 		}
 		if (stampConventionUse(splitHeader, splitLines)) { // 3.6.0, limits L1: the part's amounts and its use

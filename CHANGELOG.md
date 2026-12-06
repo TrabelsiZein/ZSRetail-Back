@@ -20,6 +20,10 @@ end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) 
   card, a convention card or a badge already holds), a used seller's code fixed and never deleted (decision 7), the
   events `SELLER_*` (subject `SELLER`), `sales_line.seller_id` (the generic sales-line API never writes it), the
   convention side refusing `VND-` (`CONVENTION_PREFIX_SELLER_RANGE`, kind and reason `SELLER_RANGE`).
+- Sellers, B4: `sellerId` on each line of a sale, a held ticket saved, changed and paid (its free line takes the same,
+  the split payment copies the held line's); an id no seller has: 400 `SELLER_UNKNOWN` (an inactive seller passes);
+  `SELLER_MODE` MANDATORY: a payment with a line without a seller is refused, 409 `SELLER_REQUIRED` with the lines'
+  positions, the tax stamp line excepted, a hold never refused; the module off, the id is ignored.
 
 ### Config
 - `seller.enabled` (store, default false; the store type file says false): `docs/config/reference-store.properties`,

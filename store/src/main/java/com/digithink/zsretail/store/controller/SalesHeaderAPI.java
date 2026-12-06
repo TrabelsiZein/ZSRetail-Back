@@ -179,6 +179,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 			return ResponseEntity.ok(saleResponse);
 
+		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: convention refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.status()).body(e.body());
@@ -243,6 +246,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 			return ResponseEntity.ok(saleResponse);
 
+		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: convention refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.status()).body(e.body());
@@ -471,6 +477,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			UserAccount currentUser = currentUserProvider.getCurrentUser();
 			SalesHeader updatedSale = service.updatePendingSale(id, request, currentUser);
 			return ResponseEntity.ok(updatedSale);
+		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: convention refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.status()).body(e.body());
@@ -552,6 +561,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 			return ResponseEntity.ok(saleResponse);
 
+		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: convention refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.status()).body(e.body());
@@ -670,6 +682,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			// 3.5.0, ticket templates step 2: the VAT by rate, for the block "TVA par taux" of the split bill
 			response.put("vatLines", SessionReportService.ticketVatLines(splitSale, lines));
 			return ResponseEntity.ok(response);
+		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: the held ticket's card at the split
 			log.warn("SalesHeaderAPI::splitAndPay: convention refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.status()).body(e.body());

@@ -110,6 +110,13 @@ public class ProcessSaleRequestDTO {
 		 * line that counts; null otherwise (the save then counts the line itself, as L1). Between 0 and the line's TTC.
 		 */
 		private Double conventionAmount;
+
+		/**
+		 * 3.7.0, sellers B4: the seller of this line (GET /sellers/till's id), null for none. Ignored when the module is
+		 * off; an id no seller has: 400 SELLER_UNKNOWN; SELLER_MODE MANDATORY: a line without one is refused at payment
+		 * (409 SELLER_REQUIRED), never at a hold. Its free line (FREE_QUANTITY) takes the same seller.
+		 */
+		private Long sellerId;
 	}
 	
 	@Data
