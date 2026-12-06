@@ -43,6 +43,11 @@ import com.digithink.zsretail.store.service.SalesReportService;
  * before the ticket discount and the points; the header's total after them). Net = sales - returns.</li>
  * <li>Rows: every active seller (zeros included) and any seller with a sale or a return in the period; by sales with
  * VAT, then code. With a seller asked, that seller's row only, no "Sans vendeur" row; the total stays the store's.</li>
+ * <li>Rounding: each amount of the total is its sum rounded to 3 decimals, half up, as the sales report shows its
+ * total. The rows (every seller and "Sans vendeur", before a seller is picked out) share it exactly: each row its
+ * amount cut to the thousandth, the thousandths left to the rows with the largest remainders (allocate). A 5% discount
+ * on a ticket of 12.308 leaves 11.6926 on its row; three such rows rounded alone made 35.079 for a total of 35.078.
+ * So the rows always add up to the total row, the net (sales - returns) too.</li>
  * </ul>
  * Four queries, whatever the period: the sellers, the sales per seller, the store's sales, the return lines.
  */
@@ -54,7 +59,13 @@ public class SellerReport {
 	@PersistenceContext
 	private EntityManager em;
 
-	/** A row's figures; amounts rounded to 3 decimals, half up, when the answer is made. */
+	/** The four amounts of a row: summed unrounded, then given their share of the total to the thousandth (allocate). */
+	static final int SALES_HT = 0;
+	static final int SALES_TTC = 1;
+	static final int RETURNS_HT = 2;
+	static final int RETURNS_TTC = 3;
+
+	/** A row's figures: its amounts unrounded, then their share of the total to 3 decimals (rounded). */
 	public static class Figures {
 		public long tickets;
 		public BigDecimal quantity = BigDecimal.ZERO;
@@ -63,6 +74,16 @@ public class SellerReport {
 		public BigDecimal returnsQuantity = BigDecimal.ZERO;
 		public double returnsHt;
 		public double returnsTtc;
+		final BigDecimal[] rounded = new BigDecimal[4];
+
+		double raw(int amount) {
+			return amount == SALES_HT ? salesHt
+					: amount == SALES_TTC ? salesTtc : amount == RETURNS_HT ? returnsHt : returnsTtc;
+		}
+
+		BigDecimal amount(int amount) {
+			return rounded[amount] != null ? rounded[amount] : round(raw(amount));
+		}
 
 		void addReturn(BigDecimal quantity, double ht, double ttc) {
 			returnsQuantity = returnsQuantity.add(quantity == null ? BigDecimal.ZERO : quantity);
@@ -78,14 +99,15 @@ public class SellerReport {
 			Map<String, Object> row = new LinkedHashMap<>();
 			row.put("tickets", tickets);
 			row.put("quantity", quantity.stripTrailingZeros());
-			row.put("salesHt", round(salesHt));
-			row.put("salesTtc", round(salesTtc));
-			row.put("averageBasket", tickets == 0 ? null : round(salesTtc / tickets));
+			BigDecimal ttc = amount(SALES_TTC);
+			row.put("salesHt", amount(SALES_HT));
+			row.put("salesTtc", ttc);
+			row.put("averageBasket", tickets == 0 ? null : ttc.divide(BigDecimal.valueOf(tickets), 3, RoundingMode.HALF_UP));
 			row.put("returnsQuantity", returnsQuantity.stripTrailingZeros());
-			row.put("returnsHt", round(returnsHt));
-			row.put("returnsTtc", round(returnsTtc));
-			row.put("netHt", round(salesHt - returnsHt));
-			row.put("netTtc", round(salesTtc - returnsTtc));
+			row.put("returnsHt", amount(RETURNS_HT));
+			row.put("returnsTtc", amount(RETURNS_TTC));
+			row.put("netHt", amount(SALES_HT).subtract(amount(RETURNS_HT)));
+			row.put("netTtc", ttc.subtract(amount(RETURNS_TTC)));
 			return row;
 		}
 	}
@@ -106,17 +128,15 @@ public class SellerReport {
 			throw SellerRefusal.notFound(sellerId);
 		}
 
-		Map<Long, Figures> bySeller = new HashMap<>(); // the key null: the lines without a seller
+		// every seller and the lines without one (the key null), whatever the seller asked: each total is shared
+		// among all of them (allocate)
+		Map<Long, Figures> bySeller = new HashMap<>();
 		String kept = SalesReportService.LINE_KEPT;
 		String sales = "SELECT sl.sellerId, COUNT(DISTINCT sl.salesHeader.id), SUM(sl.quantity), "
 				+ "SUM(sl.lineTotal * " + kept + "), SUM(sl.lineTotalIncludingVat * " + kept + ") FROM SalesLine sl "
 				+ "WHERE sl.salesHeader.status = 'COMPLETED' AND sl.salesHeader.salesDate BETWEEN :from AND :to ";
-		Query perSeller = em.createQuery(sales + (sellerId != null ? "AND sl.sellerId = :seller " : "")
-				+ "GROUP BY sl.sellerId");
+		Query perSeller = em.createQuery(sales + "GROUP BY sl.sellerId");
 		period(perSeller, from, to);
-		if (sellerId != null) {
-			perSeller.setParameter("seller", sellerId);
-		}
 		for (Object[] r : (List<Object[]>) perSeller.getResultList()) {
 			Figures f = bySeller.computeIfAbsent(id(r[0]), k -> new Figures());
 			f.tickets = toLong(r[1]);
@@ -134,7 +154,8 @@ public class SellerReport {
 		total.salesHt = toDouble(t[2]);
 		total.salesTtc = toDouble(t[3]);
 
-		returns(from, to, sellerId, bySeller, total);
+		returns(from, to, bySeller, total);
+		allocate(bySeller, total);
 
 		List<Map<String, Object>> rows = new ArrayList<>();
 		List<Map.Entry<Seller, Figures>> shown = new ArrayList<>();
@@ -177,7 +198,7 @@ public class SellerReport {
 	 * The completed returns of the period, line by line, each at its share of its return's total (the header's total /
 	 * the sum of its lines with VAT; 1 when the lines sum to 0), on the seller of its original line.
 	 */
-	private void returns(LocalDate from, LocalDate to, Long sellerId, Map<Long, Figures> bySeller, Figures total) {
+	private void returns(LocalDate from, LocalDate to, Map<Long, Figures> bySeller, Figures total) {
 		Query q = em.createQuery("SELECT ol.sellerId, r.id, r.totalReturnAmount, rl.quantity, rl.lineTotal, "
 				+ "rl.lineTotalIncludingVat FROM ReturnLine rl JOIN rl.returnHeader r JOIN rl.originalSalesLine ol "
 				+ "WHERE r.status = 'COMPLETED' AND r.returnDate BETWEEN :from AND :to ORDER BY r.id");
@@ -195,10 +216,47 @@ public class SellerReport {
 			double ht = toDouble(l[4]) * share;
 			double ttc = toDouble(l[5]) * share;
 			total.addReturn(quantity, ht, ttc);
-			Long seller = id(l[0]);
-			if (sellerId == null || sellerId.equals(seller)) {
-				bySeller.computeIfAbsent(seller, k -> new Figures()).addReturn(quantity, ht, ttc);
+			bySeller.computeIfAbsent(id(l[0]), k -> new Figures()).addReturn(quantity, ht, ttc);
+		}
+	}
+
+	/**
+	 * Each amount of the total rounded to 3 decimals, half up (the sales report's total as shown), then shared among
+	 * the rows so that they add up to it exactly: each row its amount cut to the thousandth, then one thousandth more
+	 * to the rows with the largest remainders (on a tie, in the rows' order: no seller first, then by seller id) until
+	 * the total is reached. A row is never more than a thousandth from its own rounding.
+	 */
+	static void allocate(Map<Long, Figures> rows, Figures total) {
+		List<Map.Entry<Long, Figures>> ordered = new ArrayList<>(rows.entrySet());
+		ordered.sort(Comparator.comparing(Map.Entry::getKey, Comparator.nullsFirst(Comparator.naturalOrder())));
+		int n = ordered.size();
+		for (int a = 0; a < 4; a++) {
+			double sum = 0;
+			long[] base = new long[n];
+			double[] rest = new double[n];
+			long given = 0;
+			for (int i = 0; i < n; i++) {
+				double raw = ordered.get(i).getValue().raw(a);
+				sum += raw;
+				// cut to the thousandth; a hair under a whole thousandth (binary floating point) taken as that thousandth
+				double millimes = raw * 1000.0;
+				base[i] = (long) Math.floor(millimes + 1e-6);
+				rest[i] = millimes - base[i];
+				given += base[i];
 			}
+			long target = round(sum).movePointRight(3).longValueExact();
+			List<Integer> byRest = new ArrayList<>();
+			for (int i = 0; i < n; i++) {
+				byRest.add(i);
+			}
+			byRest.sort((x, y) -> Double.compare(rest[y], rest[x]));
+			for (int k = 0; given < target && k < n; k++, given++) {
+				base[byRest.get(k)]++;
+			}
+			for (int i = 0; i < n; i++) {
+				ordered.get(i).getValue().rounded[a] = BigDecimal.valueOf(base[i], 3);
+			}
+			total.rounded[a] = BigDecimal.valueOf(target, 3);
 		}
 	}
 

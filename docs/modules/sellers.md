@@ -164,6 +164,13 @@ is on); without it, 403 `SELLER_FORBIDDEN`.
 - **Rows**: every active seller (zeros included) and any seller with a sale or a return in the period, by sales with
   VAT, then code; "Sans vendeur" (`noSeller`) for the lines without one; `total` the store's. With a seller asked:
   that row only, no `noSeller`, and `total` stays the store's.
+- **Rounding** (fixed after the screen test): the rows always add up to the total row. Each amount of the total is
+  its sum rounded to 3 decimals, half up (the sales report's total as shown). The rows (every seller and "Sans
+  vendeur", before a seller is picked out) share it: each row its amount cut to the thousandth, then the thousandths
+  left to the rows with the largest remainders (`SellerReport.allocate`). A row is never more than 0.001 from its own
+  rounding, and a seller's row is the same whether or not that seller is asked. Before, each row was rounded alone: a
+  5% discount on a ticket of 12.308 left 11.6926 on its row, and the rows made 499.475 for a total of 499.474. The
+  net and the average basket come from the shared amounts.
 - Four queries whatever the period: the sellers, the sales per seller, the store's sales, the return lines.
 
 The answer: `{ dateFrom, dateTo, sellerId, rows: [{ sellerId, code, name, active, tickets, quantity, salesHt,
@@ -200,7 +207,9 @@ Every section is guarded, re-runnable and in Hibernate's form:
 - `run370.sh` ran it twice on the seven dev databases.
 
 Deployment order: the head office before its stores. A store at 3.7.0 sends `sellerCode` / `sellerName`; a 3.6.0 head
-office ignores them, because the DTOs ignore unknown fields, but the names would be lost.
+office ignores them, because the DTOs ignore unknown fields, but the names would be lost. After the upgrade every user
+signs out and in again: the screen reads the rights at sign-in, so the Sellers menu and the report stay hidden in a
+session opened before (`docs/deploy-note.md`, "Upgrade from 3.6.0 to 3.7.0").
 
 ## For the screens (front F1 to F5, built 2026-12-06)
 
@@ -229,8 +238,10 @@ false on a head office too).
   seller, amber in the mandatory mode), a tap changes that line only. No button added, no height changed.
 - **The payloads** (F4): `sellerId` on each line of the sale, the held ticket and the table's ticket; read back on a
   recall and a table reopened. Mandatory mode: the payment page does not open, and the sale is not sent, while a line
-  has none (its till numbers named); a `SELLER_REQUIRED` answer names `params.lines` as the till's numbers (the
-  request's order is the cart's). `SELLER_UNKNOWN`: the list read again, the lines of a seller gone left without one
+  has none; a `SELLER_REQUIRED` answer's `params.lines` (positions in the request, which is the cart's order) are
+  read back as cart lines. The lines are named by their items, short (cut with "…", three then "+N"), in the message
+  and in the seller list's title ("Vendeur de « CHEMISE — S / Noir »"), never by a position: the cart shows the
+  newest line on top, so the numbers read reversed (screen test, 2026-12-06). `SELLER_UNKNOWN`: the list read again, the lines of a seller gone left without one
   (`pos/forgetGoneSellers`), the ticket kept.
 - **Read back** (F5): a seller column in the ticket history (a store with the module on; the head office's history
   shows it when the store's lines carry one), the seller beside the item code on the return screen.
@@ -247,7 +258,7 @@ false on a head office too).
 | B4 | `SellerSaleTest` |
 | B5 | `SellerReadbackTest` |
 | B6 | `SalesCopyMapperTest.sellers`, `HoLineSellerColumnsTest` |
-| B7 | `SellerReportTest` (the figures, the returns, the total equal to the sales report's, the rows, one seller, the refusals), `TicketsHistoryExportTest` (the seller of a line), `ZZDataInitializerRolesTest.sellerRightsGivenToAdmin` |
+| B7 | `SellerReportTest` (the figures, the returns, the total equal to the sales report's, the rows, one seller, the refusals, the rows adding up to the total with a ticket discount), `TicketsHistoryExportTest` (the seller of a line), `ZZDataInitializerRolesTest.sellerRightsGivenToAdmin` |
 
 `InstallationBeansProofTest` records six beans decided by `Installation.SELLER` (161 to 167): `SellerAPI`,
 `SellerService`, `SellerCards`, `SellerEvents`, `SellerLines` and `SellerReport`. Front: `tools/sellers-check.mjs`

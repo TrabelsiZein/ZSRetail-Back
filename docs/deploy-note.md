@@ -210,6 +210,20 @@ it with the head office stopped. A store whose cashiers pick the ticket's custom
 
 Then upgrade the stores. What changes for each installation: `CHANGELOG.md`, 3.6.0, "Before deployment".
 
+## Upgrade from 3.6.0 to 3.7.0: the script, the head office first, everyone signs in again
+
+A database at 3.6.0 (a store or a head office) runs `core/src/main/resources/db/3.7.0/update.sql`, the only script of
+3.7.0, then the 3.7.0 WAR of the installation's type and the 3.7.0 front, together. **The head office before its
+stores**: a 3.7.0 store sends each line's seller in its ticket and return copies, which a 3.6.0 head office ignores (the
+names would be lost). The sellers stay off until `seller.enabled=true` is written in the store's outside file.
+
+**Every user signs out and signs in again after the upgrade.** The screen reads a user's rights when they sign in and
+keeps them until they sign out. The new rights of 3.7.0 (`read:admin-sellers`, `write:admin-sellers`,
+`read:admin-report-sellers`, given to ADMIN at the first start with the module on) are not seen by a session opened
+before: without a new sign-in, the Sellers menu (Utilisateurs › Vendeurs) and the report (Rapports › Vendeurs) stay
+hidden, and their pages send back to the home page. The same after giving a role one of these rights later on. What
+changes for each installation: `CHANGELOG.md`, 3.7.0, "Before deployment".
+
 ## Rollback from 2.3.0 to 2.2.2
 
 2.2.2 is the single WAR (`zsretailws.war`) and reads the outside file of 2.2.2. Stop Tomcat, then:

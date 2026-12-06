@@ -48,6 +48,7 @@ import com.digithink.zsretail.store.service.SalesReportService;
 class SellerReportTest {
 
 	private static final LocalDate D = LocalDate.now().minusDays(20);
+	private static final LocalDate ROUNDING = D.minusDays(40);
 
 	private static SessionFactory sessions;
 	private static Session session;
@@ -105,6 +106,12 @@ class SellerReportTest {
 		SalesLine sold = line(t6, s02, "2", 41.6667, 50.0);
 		giveBack(t6, sold, D.atTime(15, 0), "1", 20.8333, 25.0, 20.0);
 		giveBack(t6, sold, D.plusDays(3).atTime(9, 0), "1", 20.8333, 25.0, 20.0); // after the period
+		// The rounding day (ROUNDING): three tickets of 12.308 with a 5% ticket discount (11.693 paid each), one of
+		// S01, one of S02, one without a seller: each row keeps 11.6926, rounded alone 3 x 11.693 = 35.079, the
+		// total 35.0778 = 35.078
+		for (Seller s : new Seller[] { s01, s02, null }) {
+			line(ticket(ROUNDING.atTime(10, 0), TransactionStatus.COMPLETED, 5.0, 11.693, null), s, "1", 10.343, 12.308);
+		}
 		session.getTransaction().commit();
 
 		report = new SellerReport();
@@ -273,6 +280,31 @@ class SellerReportTest {
 		assertNull(answer.get("noSeller"));
 		assertEquals(amount("55.000"), part(answer, "total").get("salesTtc"));
 		assertEquals(1, rows(report.report(D, D.plusDays(1), s01.getId())).size());
+	}
+
+	@Test
+	@DisplayName("A ticket discount's thousandths: the rows always add up to the total row, the total the sales report's")
+	void rounding() {
+		Map<String, Object> answer = report.report(ROUNDING, ROUNDING, null);
+		Map<String, Object> total = part(answer, "total");
+		double salesReportTtc = salesReport.getSalesReport(ROUNDING, ROUNDING, "ITEM").stream()
+				.mapToDouble(SalesReportRowDTO::getTotalTtc).sum();
+		assertEquals(amount("35.078"), total.get("salesTtc")); // 3 x 12.308 x 0.95 = 35.0778
+		assertEquals(new BigDecimal(salesReportTtc).setScale(3, java.math.RoundingMode.HALF_UP), total.get("salesTtc"));
+		for (String key : new String[] { "salesTtc", "salesHt", "netTtc", "netHt", "returnsTtc" }) {
+			BigDecimal rows = rows(answer).stream().map(r -> (BigDecimal) r.get(key))
+					.reduce((BigDecimal) part(answer, "noSeller").get(key), BigDecimal::add);
+			assertEquals(total.get(key), rows, key);
+		}
+		// each row within a thousandth of its own rounding (11.693): two keep it, one gives a thousandth back
+		List<BigDecimal> ttc = new java.util.ArrayList<>();
+		rows(answer).stream().filter(r -> ((Long) r.get("tickets")) > 0).forEach(r -> ttc.add((BigDecimal) r.get("salesTtc")));
+		ttc.add((BigDecimal) part(answer, "noSeller").get("salesTtc"));
+		ttc.sort(null);
+		assertEquals(List.of(amount("11.692"), amount("11.693"), amount("11.693")), ttc);
+		// a seller asked: its row as in the whole report (the share made before the seller is picked out)
+		Map<String, Object> sami = row(answer, "S01");
+		assertEquals(sami.get("salesTtc"), rows(report.report(ROUNDING, ROUNDING, s01.getId())).get(0).get("salesTtc"));
 	}
 
 	@Test

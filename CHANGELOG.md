@@ -14,6 +14,9 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   head office before its stores: a 3.6.0 head office ignores the sellers of the copies (the names would be lost).
 - The sellers are off until `seller.enabled=true` is written in the store's outside file; then set `SELLER_MODE`
   (General setup) and create the sellers before the till uses them.
+- After the upgrade (and after turning the module on), every user signs out and signs in again: the rights are read
+  at sign-in, so a session opened before shows neither the Sellers menu nor the report (`docs/deploy-note.md`,
+  "Upgrade from 3.6.0 to 3.7.0").
 
 ### Features
 - Sellers, B1: the switch `seller.enabled` (a store only; absent, blank or false: off; another value, or true on a head
@@ -46,6 +49,12 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   and the net; a "Sans vendeur" row and the store's total; a ticket with two sellers counts once for each. Its right
   `read:admin-report-sellers` (given to ADMIN where the module is on, named in `AdminLabels`), the refusal
   `SELLER_REPORT_PERIOD`. The tickets' Excel export carries each line's `sellerCode` and `sellerName`.
+
+### Fixes
+- Sellers, report (screen test): the rows always add up to the total row. Each row was rounded on its own and the
+  total from the unrounded sum, so a ticket discount's thousandths could part them (a 5% discount on 12.308: rows
+  499.475, total 499.474). The total keeps the sales report's rounding; each row gets its share of it to the
+  thousandth (the rest to the largest remainders, before a seller is picked out); `SellerReportTest.rounding`.
 
 ### Config
 - `seller.enabled` (store, default false; the store type file says false): `docs/config/reference-store.properties`,
