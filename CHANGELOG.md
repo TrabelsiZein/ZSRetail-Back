@@ -72,8 +72,9 @@ bons d'achat are a separate topic, not part of this module.
    head office's Stores page only where a convention with limits must never be given without the head office's answer.
 8. **The ticket settings 3.5.0 kept are dropped.** The script drops the five `company_information` columns of the old
    ticket and deletes the `general_setup` rows `TICKET_RENDERER`, `TICKET_SHOW_LOYALTY_BALANCE` and
-   `TICKET_SHOW_LOYALTY_EARNED` (read by nothing since 3.5.0, their values carried into the ticket templates then). A
-   ticket prints the same. A database coming from 3.4.0 runs db/3.5.0 (the carry) before db/3.6.0.
+   `TICKET_SHOW_LOYALTY_EARNED` (read by nothing since 3.5.0, their values carried into the ticket templates then),
+   but for a row the General setup change log names (it keeps its history, hidden as since 3.5.0). A ticket prints
+   the same. A database coming from 3.4.0 runs db/3.5.0 (the carry) before db/3.6.0.
 9. **An installation that ran a 3.6.0 WAR before this release** (the dev and test databases): run this script again
    before the 3.6.0 WAR; it adds what it lacks, but gives no till right (the database is already at 3.6.0: a role
    without the two rights gets them on the Roles page).
@@ -758,7 +759,9 @@ bons d'achat are a separate topic, not part of this module.
   `ticket-settings-dropped`: the `company_information` columns `receipt_print_address`, `receipt_show_thank_you`,
   `receipt_thank_you_text`, `receipt_show_software_label`, `receipt_footer_text` dropped (a default on one dropped
   first) and the `general_setup` rows `TICKET_RENDERER`, `TICKET_SHOW_LOYALTY_BALANCE`, `TICKET_SHOW_LOYALTY_EARNED`
-  deleted, each guarded (3.5.0's "next release"; `invoice_footer_note` stays). The French release notes of 3.6.0, 27
+  deleted, each guarded; a row `general_setup_change_log` names is kept (its foreign key, `general_setup_id` not null,
+  refused the delete of the first version on `pos_franchise_customer`, whose `TICKET_RENDERER` had 11 changes; the
+  tag `v3.6.0` moved to the fix the same day, nobody had 3.6.0; `TicketSettingsDroppedScriptTest`) (3.5.0's "next release"; `invoice_footer_note` stays). The French release notes of 3.6.0, 27
   lines, written again on each run.
 - Till rights: section `till-line-rights` (`db/3.6.0/till-line-rights.sql` during the development; a store only: a database where a role already holds a `till:` right,
   never `ho_store` absent, which a store made before the two WARs, EMTOP's among them, has empty; APP_VERSION 3.5.0 or
