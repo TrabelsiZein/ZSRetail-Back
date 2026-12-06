@@ -666,11 +666,28 @@ BEGIN
 	ALTER TABLE company_information DROP COLUMN receipt_footer_text;
 	SET @dropped = @dropped + N' receipt_footer_text';
 END
+-- The three rows, but for a row the General setup change log names (general_setup_change_log.general_setup_id, not
+-- null, its foreign key refuses the delete): such a row stays, with its history, hidden as since 3.5.0
+-- (GeneralSetupService.RETIRED_CODES). EXEC: a database without the change log table compiles the other branch only.
 IF OBJECT_ID(N'general_setup', N'U') IS NOT NULL
 BEGIN
-	DELETE FROM general_setup WHERE code IN ('TICKET_RENDERER', 'TICKET_SHOW_LOYALTY_BALANCE', 'TICKET_SHOW_LOYALTY_EARNED');
+	DECLARE @deleted int, @kept int;
+	IF OBJECT_ID(N'general_setup_change_log', N'U') IS NOT NULL
+	BEGIN
+		EXEC(N'DELETE FROM general_setup WHERE code IN (''TICKET_RENDERER'', ''TICKET_SHOW_LOYALTY_BALANCE'', ''TICKET_SHOW_LOYALTY_EARNED'')
+			AND NOT EXISTS (SELECT 1 FROM general_setup_change_log l WHERE l.general_setup_id = general_setup.id)');
+		SET @deleted = @@ROWCOUNT;
+	END
+	ELSE
+	BEGIN
+		DELETE FROM general_setup WHERE code IN ('TICKET_RENDERER', 'TICKET_SHOW_LOYALTY_BALANCE', 'TICKET_SHOW_LOYALTY_EARNED');
+		SET @deleted = @@ROWCOUNT;
+	END
+	SELECT @kept = COUNT(*) FROM general_setup
+	WHERE code IN ('TICKET_RENDERER', 'TICKET_SHOW_LOYALTY_BALANCE', 'TICKET_SHOW_LOYALTY_EARNED');
 	PRINT CONCAT(N'3.6.0 ticket-settings-dropped: company_information columns dropped:',
-		CASE WHEN @dropped = N'' THEN N' none' ELSE @dropped END, N'; general_setup rows deleted: ', @@ROWCOUNT, N'.');
+		CASE WHEN @dropped = N'' THEN N' none' ELSE @dropped END, N'; general_setup rows deleted: ', @deleted,
+		N', kept (named in the change log): ', @kept, N'.');
 END
 GO
 -- <<< section ticket-settings-dropped
