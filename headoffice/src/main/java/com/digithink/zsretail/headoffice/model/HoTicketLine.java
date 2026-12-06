@@ -10,6 +10,8 @@ import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
 import javax.persistence.Table;
 
+import org.hibernate.annotations.Nationalized;
+
 import com.digithink.zsretail.core.model._BaseEntity;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -71,6 +73,20 @@ public class HoTicketLine extends _BaseEntity {
 	@Column(name = "convention_amount")
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double conventionAmount;
+
+	/**
+	 * 3.7.0, sellers B6 (decision 8): the seller's code and name of the line, as the store sent them; null without
+	 * a seller. Stored as sent, never looked up: the head office has no seller table.
+	 */
+	@Column(name = "seller_code", length = 20)
+	@Nationalized
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String sellerCode;
+
+	@Column(name = "seller_name", length = 100)
+	@Nationalized
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String sellerName;
 
 	public BigDecimal getQuantity() {
 		return Quantities.normalize(quantity);

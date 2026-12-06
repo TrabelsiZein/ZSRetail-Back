@@ -42,4 +42,15 @@ public class ReturnLineCopyDTO {
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double conventionAmount;
+
+	/**
+	 * 3.7.0, sellers B6 (decision 8): the seller of the sold line (decision 5: a return line has none of its own), its
+	 * code and its name as the store had them when the copy was sent; null without a seller (then not in the JSON: the
+	 * copy's hash is the one of before).
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String sellerCode;
+
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String sellerName;
 }

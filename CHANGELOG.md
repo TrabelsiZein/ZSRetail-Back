@@ -28,6 +28,9 @@ end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) 
   and the held ticket's answers, the held tickets, the table tickets, the split part, a ticket's details, the return
   screen's lines and a return's details (its sold line's seller, decision 5). One query per ticket, none without a
   seller; the names are read with the module off too (a ticket sold while it was on).
+- Sellers, B6 (decision 8): the head office copies of the tickets and returns carry each line's `sellerCode` and
+  `sellerName` (a return line its sold line's), stored in `ho_ticket_line` / `ho_return_line`; a line without a
+  seller writes no key, so the copies and their hashes of before are unchanged (nothing sent again).
 
 ### Config
 - `seller.enabled` (store, default false; the store type file says false): `docs/config/reference-store.properties`,
@@ -40,6 +43,8 @@ end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) 
   `uk_seller_card_number`, on a store database only (guarded by `quick_quantity`); prints the sellers' count.
 - Section `sales-line-seller` (B3): `sales_line.seller_id bigint` (no foreign key) and `ix_sales_line_seller`, on
   every database (Hibernate adds it on both applications).
+- Section `ho-line-seller` (B6): `seller_code nvarchar(20)` and `seller_name nvarchar(100)` on `ho_ticket_line` and
+  `ho_return_line`, guarded by those tables (a head office database).
 
 ## 3.6.0 — released 2026-12-06 (branch `release/3.6.0`, tag `v3.6.0`, opened from tag `v3.5.0` on 2026-11-27)
 

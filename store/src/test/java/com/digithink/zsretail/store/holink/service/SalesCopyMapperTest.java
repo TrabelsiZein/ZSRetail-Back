@@ -826,4 +826,46 @@ class SalesCopyMapperTest {
 				"\"anotherLaterField\"");
 		assertEquals("RET-0007", strict.readValue(returnJson, ReturnCopyDTO.class).getReturnNumber());
 	}
+
+	// --- 3.7.0, sellers B6 (decision 8): the seller's code and name in the copies ---
+
+	@Test
+	@DisplayName("B6: a line's seller code and name in the ticket copy, a return line its sold line's; a line without a"
+			+ " seller writes no seller key (the copies and hashes of before: withoutConventionAsBefore)")
+	void sellers() throws Exception {
+		SalesLine sami = line(IDS[5], item(IDS[8], "ITM-100", "Soap"), 2, null, null);
+		sami.setSellerId(3L);
+		sami.setSellerCode("S01");
+		sami.setSellerName("Sami Ben Ali");
+		SalesLine none = line(IDS[6], item(IDS[9], "ITM-200", "Shampoo"), 1, null, null);
+		TicketCopyDTO ticket = SalesCopyMapper.ticket(fullTicket(), Arrays.asList(sami, none), null);
+		assertEquals("S01", ticket.getLines().get(0).getSellerCode());
+		assertEquals("Sami Ben Ali", ticket.getLines().get(0).getSellerName());
+		assertNull(ticket.getLines().get(1).getSellerCode());
+		String json = sorted(ticket);
+		assertTrue(json.contains("\"sellerCode\":\"S01\",\"sellerName\":\"Sami Ben Ali\""), json);
+		assertEquals(1, json.split("\"sellerCode\"", -1).length - 1, "only the line with a seller: " + json);
+
+		ReturnHeader header = new ReturnHeader();
+		header.setId(IDS[1]);
+		header.setReturnNumber("RET-0008");
+		header.setReturnDate(SOLD);
+		header.setStatus(TransactionStatus.COMPLETED);
+		header.setReturnType(ReturnType.SIMPLE_RETURN);
+		ReturnLine back = new ReturnLine();
+		back.setId(IDS[7]);
+		back.setOriginalSalesLine(sami);
+		back.setItem(sami.getItem());
+		back.setQuantity(BigDecimal.ONE);
+		ReturnLine plain = new ReturnLine();
+		plain.setId(IDS[7] + 1);
+		plain.setOriginalSalesLine(none);
+		plain.setItem(none.getItem());
+		plain.setQuantity(BigDecimal.ONE);
+		ReturnCopyDTO returned = SalesCopyMapper.returnCopy(header, Arrays.asList(back, plain));
+		assertEquals("S01", returned.getLines().get(0).getSellerCode());
+		assertEquals("Sami Ben Ali", returned.getLines().get(0).getSellerName());
+		assertNull(returned.getLines().get(1).getSellerName());
+		assertFalse(mapper.writeValueAsString(returned.getLines().get(1)).contains("seller"));
+	}
 }

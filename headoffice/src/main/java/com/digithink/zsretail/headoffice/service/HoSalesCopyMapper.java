@@ -86,6 +86,8 @@ final class HoSalesCopyMapper {
 			row.setLineTotal(line.getLineTotal());
 			row.setLineTotalIncludingVat(line.getLineTotalIncludingVat());
 			row.setConventionAmount(line.getConventionAmount());
+			row.setSellerCode(line.getSellerCode()); // 3.7.0, sellers B6
+			row.setSellerName(line.getSellerName());
 			target.getLines().add(row);
 		}
 		target.getPayments().clear();
@@ -140,6 +142,8 @@ final class HoSalesCopyMapper {
 			row.setLineTotal(line.getLineTotal());
 			row.setLineTotalIncludingVat(line.getLineTotalIncludingVat());
 			row.setConventionAmount(line.getConventionAmount());
+			row.setSellerCode(line.getSellerCode()); // 3.7.0, sellers B6
+			row.setSellerName(line.getSellerName());
 			row.setNotes(line.getNotes());
 			target.getLines().add(row);
 		}

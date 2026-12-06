@@ -20,6 +20,7 @@ import com.digithink.zsretail.core.convention.model.ConventionCard;
 import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
+import com.digithink.zsretail.core.model.ReturnLine;
 import com.digithink.zsretail.core.model.SalesLine;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
 import com.digithink.zsretail.core.repository.CashierSessionRepository;
@@ -75,6 +76,10 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 	private final CashMovementRepository cashMovements;
 	/** 3.6.0, conventions step 6, U1: the names of a ticket's convention card. */
 	private final ConventionCardRepository cards;
+
+	/** 3.7.0, sellers B6: the lines' sellers, by code and name, in the copies (absent only in tests built by hand). */
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private com.digithink.zsretail.store.seller.service.SellerNames sellerNames;
 
 	public JpaSalesDocumentSource(SalesHeaderRepository salesHeaders, SalesLineRepository salesLines,
 			PaymentRepository payments, ReturnHeaderRepository returnHeaders, ReturnLineRepository returnLines,
@@ -194,18 +199,31 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 		return card;
 	}
 
+	/** 3.7.0, sellers B6 (decision 5): the sellers of the return lines' sold lines, filled in one query. */
+	private List<ReturnLine> soldSellers(List<ReturnLine> lines) {
+		if (sellerNames != null) {
+			List<SalesLine> sold = new ArrayList<>();
+			lines.forEach(l -> sold.add(l.getOriginalSalesLine()));
+			sellerNames.fill(sold);
+		}
+		return lines;
+	}
+
 	@Override
 	public Object loadCopy(SalesCopyType type, Long localId) {
 		switch (type) {
 			case TICKET:
 				return salesHeaders.findById(localId).map(header -> {
 					List<SalesLine> lines = salesLines.findBySalesHeader(header);
+					if (sellerNames != null) {
+						sellerNames.fill(lines); // 3.7.0, sellers B6
+					}
 					return SalesCopyMapper.ticket(header, lines, payments.findBySalesHeader(header),
 							ticketCard(header, lines));
 				}).orElse(null);
 			case RETURN:
 				return returnHeaders.findById(localId)
-						.map(header -> SalesCopyMapper.returnCopy(header, returnLines.findByReturnHeader(header),
+						.map(header -> SalesCopyMapper.returnCopy(header, soldSellers(returnLines.findByReturnHeader(header)),
 								returnCard(header)))
 						.orElse(null);
 			default:

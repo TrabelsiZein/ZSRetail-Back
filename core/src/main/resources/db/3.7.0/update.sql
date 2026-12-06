@@ -75,6 +75,30 @@ IF COL_LENGTH(N'sales_line', N'seller_id') IS NOT NULL
 GO
 -- <<< section sales-line-seller
 
+-- >>> section ho-line-seller
+-- Sellers, B6 (decision 8): the head office's copies of the ticket and return lines keep the seller's code and name as
+-- the store sent them (ho_ticket_line, ho_return_line: seller_code nvarchar(20), seller_name nvarchar(100), nullable;
+-- null: no seller, every copy of before). On a head office database only (guarded by its tables). In Hibernate's form
+-- (HoLineSellerColumnsTest).
+IF OBJECT_ID(N'ho_ticket_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket_line', N'seller_code') IS NULL
+	alter table ho_ticket_line add seller_code nvarchar(20);
+GO
+IF OBJECT_ID(N'ho_ticket_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket_line', N'seller_name') IS NULL
+	alter table ho_ticket_line add seller_name nvarchar(100);
+GO
+IF OBJECT_ID(N'ho_return_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return_line', N'seller_code') IS NULL
+	alter table ho_return_line add seller_code nvarchar(20);
+GO
+IF OBJECT_ID(N'ho_return_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return_line', N'seller_name') IS NULL
+	alter table ho_return_line add seller_name nvarchar(100);
+GO
+IF OBJECT_ID(N'ho_ticket_line', N'U') IS NULL
+	PRINT N'3.7.0 ho-line-seller: not a head office database, nothing to add.';
+ELSE IF COL_LENGTH(N'ho_ticket_line', N'seller_name') IS NOT NULL AND COL_LENGTH(N'ho_return_line', N'seller_name') IS NOT NULL
+	PRINT N'3.7.0 ho-line-seller: the seller columns of ho_ticket_line and ho_return_line are there.';
+GO
+-- <<< section ho-line-seller
+
 UPDATE APP_VERSION SET version = '3.7.0';
 
 -- The release notes of 3.7.0 are written from CHANGELOG.md when the version is closed (nothing to tell the users yet).

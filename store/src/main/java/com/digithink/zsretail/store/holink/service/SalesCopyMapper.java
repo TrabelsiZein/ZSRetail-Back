@@ -155,6 +155,9 @@ public final class SalesCopyMapper {
 			lineCopy.setLineTotal(line.getLineTotal());
 			lineCopy.setLineTotalIncludingVat(line.getLineTotalIncludingVat());
 			lineCopy.setConventionAmount(line.getConventionAmount());
+			// 3.7.0, sellers B6: the seller's code and name, as filled by SellerNames (null without a seller)
+			lineCopy.setSellerCode(line.getSellerCode());
+			lineCopy.setSellerName(line.getSellerName());
 			copy.getLines().add(lineCopy);
 		}
 		if (card != null) {
@@ -235,6 +238,12 @@ public final class SalesCopyMapper {
 			lineCopy.setNotes(line.getNotes());
 			if (card != null) {
 				lineCopy.setConventionAmount(givenBack(line));
+			}
+			// 3.7.0, sellers B6 (decision 5): the sold line's seller, as filled by SellerNames
+			SalesLine sold = line.getOriginalSalesLine();
+			if (sold != null) {
+				lineCopy.setSellerCode(sold.getSellerCode());
+				lineCopy.setSellerName(sold.getSellerName());
 			}
 			copy.getLines().add(lineCopy);
 		}
