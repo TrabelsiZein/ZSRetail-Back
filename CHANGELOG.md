@@ -14,6 +14,7 @@ end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) 
   office: off with one WARN, never a stop), `GET /config` `sellerEnabled` and `sellerMode`, the General setup row
   `SELLER_MODE` (OPTIONAL / MANDATORY, seeded OPTIONAL on a store with the module on), the rights
   `read:admin-sellers` / `write:admin-sellers` given to ADMIN there.
+- Sellers, B2: the store's table `seller` (code unique, name, card `VND-...` unique, active; no login).
 
 ### Config
 - `seller.enabled` (store, default false; the store type file says false): `docs/config/reference-store.properties`,
@@ -22,6 +23,8 @@ end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) 
 ### DB script
 - `db/3.7.0/update.sql`: the version check (3.6.0 / 3.7.0) and `APP_VERSION` 3.7.0. One script for the whole version:
   a step that needs the database adds its section there, never a file beside it.
+- Section `seller-table` (B2): `create table seller` in Hibernate's form with `uk_seller_code` and
+  `uk_seller_card_number`, on a store database only (guarded by `quick_quantity`); prints the sellers' count.
 
 ## 3.6.0 — released 2026-12-06 (branch `release/3.6.0`, tag `v3.6.0`, opened from tag `v3.5.0` on 2026-11-27)
 

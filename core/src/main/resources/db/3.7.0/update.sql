@@ -32,6 +32,32 @@ BEGIN
 END
 GO
 
+-- >>> section seller-table
+-- Sellers, B2 (docs/modules/sellers.md): the store's sellers ("conseillers de vente"), no login: a code (unique), a
+-- name, a card VND-000001 (unique, made by the server), active. A store's table only: created where quick_quantity (a
+-- store's table) is, never on a head office. In Hibernate's form (Seller; SellerTableTest checks that every statement
+-- Hibernate writes for it is here, word for word): a start with ddl-auto=update adds nothing. Created whether the
+-- module is on or off (Hibernate would make it at the start anyway); empty until the Sellers page is used. No data.
+IF OBJECT_ID(N'quick_quantity', N'U') IS NOT NULL AND OBJECT_ID(N'seller', N'U') IS NULL
+	create table seller (id bigint identity not null, active bit, created_at datetime2, created_by varchar(255),
+		updated_at datetime2, updated_by varchar(255), card_number nvarchar(30) not null, code nvarchar(20) not null,
+		name nvarchar(100) not null, primary key (id));
+GO
+IF OBJECT_ID(N'seller', N'U') IS NOT NULL AND OBJECT_ID(N'uk_seller_code', N'UQ') IS NULL
+	alter table seller add constraint uk_seller_code unique (code);
+IF OBJECT_ID(N'seller', N'U') IS NOT NULL AND OBJECT_ID(N'uk_seller_card_number', N'UQ') IS NULL
+	alter table seller add constraint uk_seller_card_number unique (card_number);
+IF OBJECT_ID(N'seller', N'U') IS NOT NULL
+BEGIN
+	DECLARE @sellers int;
+	SELECT @sellers = COUNT(*) FROM seller;
+	PRINT CONCAT(N'3.7.0 seller-table: seller is there, ', @sellers, N' seller(s).');
+END
+ELSE
+	PRINT N'3.7.0 seller-table: not a store database, no seller table.';
+GO
+-- <<< section seller-table
+
 UPDATE APP_VERSION SET version = '3.7.0';
 
 -- The release notes of 3.7.0 are written from CHANGELOG.md when the version is closed (nothing to tell the users yet).
