@@ -37,6 +37,9 @@ end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) 
 - Sellers, B6 (decision 8): the head office copies of the tickets and returns carry each line's `sellerCode` and
   `sellerName` (a return line its sold line's), stored in `ho_ticket_line` / `ho_return_line`; a line without a
   seller writes no key, so the copies and their hashes of before are unchanged (nothing sent again).
+- Sellers, F1 (front): `AdminLabels` regenerated from the screens: `SELLER_MODE` is "Caisse et clôture › Vendeur sur
+  chaque ligne" (its place on the General setup page), `read:admin-sellers` and `write:admin-sellers` named. The
+  screens F1 to F5: `docs/modules/sellers.md`, "For the screens".
 
 ### Config
 - `seller.enabled` (store, default false; the store type file says false): `docs/config/reference-store.properties`,

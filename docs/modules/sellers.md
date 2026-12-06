@@ -161,22 +161,40 @@ Every section is guarded, re-runnable and in Hibernate's form:
 Deployment order: the head office before its stores. A store at 3.7.0 sends `sellerCode` / `sellerName`; a 3.6.0 head
 office ignores them, because the DTOs ignore unknown fields, but the names would be lost.
 
-## For the screens (front F1 to F5)
+## For the screens (front F1 to F5, built 2026-12-06)
 
-- `/config`:
-  - `sellerEnabled` shows the Sellers page and the till's seller choice;
-  - `sellerMode` says whether a seller is required at payment.
-- The Sellers page reads `GET /sellers` and writes through the calls above (rights `read:admin-sellers` and
-  `write:admin-sellers`). A used seller has no Delete action, and its code cannot change.
-- The till loads `GET /sellers/till` once per session. It reads a card through the list's `cardNumber` and sends
-  `sellerId` on each line.
-- The till shows `SELLER_REQUIRED` against the positions in `params.lines`. On `SELLER_UNKNOWN`, the till reloads the
-  list.
-- The texts to add:
-  - every `SELLER_*` code above;
-  - `CONVENTION_PREFIX_SELLER_RANGE`;
-  - the kind and the reason `SELLER_RANGE` on the convention side;
-  - the subject `SELLER` and the six event codes in the Journal.
+The rules of a line's seller live in one front file, `src/libs/sellers.js`; `tools/sellers-check.mjs` proves them and
+their place in the code. With the module off nothing of this shows anywhere (the getter `appConfig/sellerEnabled` is
+false on a head office too).
+
+- **The config** (F1): `sellerEnabled` and `sellerMode` from `/config`, the getters `appConfig/sellerEnabled` and
+  `appConfig/sellerMandatory`.
+- **The Sellers page** (F1), `/admin/sellers`, `SellersManagement.vue`: in the store menu's Users group, after
+  Utilisateurs, hidden with the module off (`SELLER_ROUTES`; the route sends home too). The list is data (code, name,
+  card, state, used), filtered by state and searched; a row opens a wide window: the identity on the left (the code
+  locked once used, the active switch), the card on the right (its barcode, "Imprimer la carte", "Nouvelle carte").
+  Delete only for a seller never used. "Imprimer les cartes" prints the active sellers' cards (credit-card size,
+  CODE128, `src/libs/seller-cards.js`). The two rights on the Roles page, hidden with the module off. `SELLER_MODE` on
+  General setup, "Caisse et clôture" tab, its own sub-section (`AdminLabels`: "Caisse et clôture › Vendeur sur chaque
+  ligne").
+- **The till's sellers** (F1): `GET /sellers/till` read when the items screen opens (after `/config`), again when the
+  list opens and once for a card not in it. `currentSeller` in the POS state, kept in the reload snapshot; back to none
+  with the cart (`CLEAR_CART`: a sale, a held ticket, an emptied cart, a user change) and back to the tables.
+- **The scan** (F2): a `VND-` text in the existing scan field is read as a card before any item lookup; its seller
+  becomes the current one (a short toast "Vendeur : X"); a card of nobody is said like an unknown barcode. A new line
+  copies the current seller; a scan merges only into a line of the same item and the same seller.
+- **On the screen** (F3): the current seller in the info line after the cashier (cut with "…"), a tap opens the list
+  ("Sans vendeur" first); a seller mark on each cart line in its title row, like the "0 pt" badge (muted without a
+  seller, amber in the mandatory mode), a tap changes that line only. No button added, no height changed.
+- **The payloads** (F4): `sellerId` on each line of the sale, the held ticket and the table's ticket; read back on a
+  recall and a table reopened. Mandatory mode: the payment page does not open, and the sale is not sent, while a line
+  has none (its till numbers named); a `SELLER_REQUIRED` answer names `params.lines` as the till's numbers (the
+  request's order is the cart's). `SELLER_UNKNOWN`: the list read again, the lines of a seller gone left without one
+  (`pos/forgetGoneSellers`), the ticket kept.
+- **Read back** (F5): a seller column in the ticket history (a store with the module on; the head office's history
+  shows it when the store's lines carry one), the seller beside the item code on the return screen.
+- **The texts** (fr, en, ar): every `SELLER_*` refusal, `CONVENTION_PREFIX_SELLER_RANGE`, the reserved kind and the
+  import reason `SELLER_RANGE`, the Journal's subject `SELLER` and its six events.
 
 ## Tests
 
@@ -194,6 +212,5 @@ office ignores them, because the DTOs ignore unknown fields, but the names would
 
 ## Next
 
-- B7: the report per seller.
-- Front F1 to F5.
+- B7: the report per seller (and the seller in the tickets' Excel export, not added by F5).
 - Later, outside 3.7.0: the seller on the printed ticket, and correcting a line's seller after the sale.
