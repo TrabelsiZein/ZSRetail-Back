@@ -4,6 +4,14 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
+## 3.7.0 — in progress (branch `release/3.7.0`, opened from tag `v3.6.0` on 2026-12-06)
+
+No topic built yet. The next topic proposed: sellers' performance ("conseillers de vente"), read only so far.
+
+### DB script
+- `db/3.7.0/update.sql`: the version check (3.6.0 / 3.7.0) and `APP_VERSION` 3.7.0. One script for the whole version:
+  a step that needs the database adds its section there, never a file beside it.
+
 ## 3.6.0 — released 2026-12-06 (branch `release/3.6.0`, tag `v3.6.0`, opened from tag `v3.5.0` on 2026-11-27)
 
 Topics: conventions (an organisation's members and their cards), `docs/roadmap/conventions.md`; promotions
