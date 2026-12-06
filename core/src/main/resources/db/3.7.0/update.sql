@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.7.0 (in progress) — nothing yet but the version check and the version
+-- Version 3.7.0 (in progress) — the sellers: seller-table, sales-line-seller, ho-line-seller, release-notes
 -- ============================================================
 -- Deployment order (a database at 3.6.0; CHANGELOG.md, 3.7.0, "Before deployment"):
 --   1) Bring the database to 3.6.0 first (db/3.6.0/update.sql). This script stops, without changing anything, while
@@ -98,6 +98,16 @@ ELSE IF COL_LENGTH(N'ho_ticket_line', N'seller_name') IS NOT NULL AND COL_LENGTH
 	PRINT N'3.7.0 ho-line-seller: the seller columns of ho_ticket_line and ho_return_line are there.';
 GO
 -- <<< section ho-line-seller
+
+-- >>> section release-notes
+-- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens
+-- (front F1 to F5) and the report per seller (B7) are to come: this note is rewritten when the version is closed.
+DELETE FROM APP_RELEASE_NOTES WHERE version = '3.7.0';
+
+INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
+('3.7.0', 'NEW', N'Vendeurs (option, activée sur demande) : la liste des vendeurs du magasin avec leur carte, un vendeur sur chaque ligne du ticket choisi en caisse, facultatif ou obligatoire (Configuration générale), repris sur les retours et dans les copies envoyées au siège.');
+GO
+-- <<< section release-notes
 
 UPDATE APP_VERSION SET version = '3.7.0';
 

@@ -48,7 +48,10 @@ built; front F1, the identity module `src/auth/identity.js`; F2, the "Gestion" b
 popup in password mode; F3, the visit's strip, "Retour à la caisse" and the route guard; F4, the automatic return
 (idle, the token's end, the 30-second countdown) and the cashier's ticket kept for a reload; F5, the badge mode and
 the "Badge | Mot de passe" switch; F6, the settings on the General setup page and the unsaved-work warning: the topic
-is closed) · `pos-management-access-guide` (its user's guide, in French)
+is closed) · `pos-management-access-guide` (its user's guide, in French) · `sellers` (3.7.0: "Vendeurs", a seller on
+each ticket line set at the till; `seller.enabled`, `SELLER_MODE`, the table `seller`, the API `/sellers` and its
+refusal codes, the cards `VND-`, `sales_line.seller_id`, the head office copies; back end B1 to B6 built, the report
+B7 and the screens to come)
 
 ## Specs and plans
 

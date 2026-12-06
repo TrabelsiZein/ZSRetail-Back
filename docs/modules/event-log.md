@@ -102,6 +102,8 @@ Indexes:
   - `USER_ENABLED`, `USER_ROLE_CHANGED`
   - `ROLE_CREATED`, `ROLE_DELETED`
   - `ERP_SYNC_RUN`, `HEAD_OFFICE_SYNC_RUN`
+  - 3.7.0, sellers (subject `SELLER`, Notable; `modules/sellers.md`): `SELLER_CREATED`, `SELLER_UPDATED`,
+    `SELLER_DEACTIVATED`, `SELLER_REACTIVATED`, `SELLER_DELETED`, `SELLER_CARD_REPLACED`
 - `RECEIPT_REPRINTED` is an Alert, because the ticket printer opens the drawer on every print.
 
 ## The helper: `EventLog`

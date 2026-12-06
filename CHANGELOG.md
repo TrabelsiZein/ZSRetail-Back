@@ -9,6 +9,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 Topic: sellers ("conseillers de vente"), `docs/modules/sellers.md`: a seller on each ticket line, set at the till; back
 end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) to come.
 
+### Before deployment (a customer at 3.6.0)
+- Run `db/3.7.0/update.sql` on each database (the same script on a store and on a head office), then deploy. The
+  head office before its stores: a 3.6.0 head office ignores the sellers of the copies (the names would be lost).
+- The sellers are off until `seller.enabled=true` is written in the store's outside file; then set `SELLER_MODE`
+  (General setup) and create the sellers before the till uses them.
+
 ### Features
 - Sellers, B1: the switch `seller.enabled` (a store only; absent, blank or false: off; another value, or true on a head
   office: off with one WARN, never a stop), `GET /config` `sellerEnabled` and `sellerMode`, the General setup row
@@ -45,6 +51,7 @@ end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) 
   every database (Hibernate adds it on both applications).
 - Section `ho-line-seller` (B6): `seller_code nvarchar(20)` and `seller_name nvarchar(100)` on `ho_ticket_line` and
   `ho_return_line`, guarded by those tables (a head office database).
+- Section `release-notes`: the French note of 3.7.0 (the sellers), written again at each run.
 
 ## 3.6.0 — released 2026-12-06 (branch `release/3.6.0`, tag `v3.6.0`, opened from tag `v3.5.0` on 2026-11-27)
 
