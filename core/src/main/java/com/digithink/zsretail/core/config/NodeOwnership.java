@@ -172,6 +172,8 @@ public final class NodeOwnership {
 	public static final String COMMUNICATION_KEY = "communication.enabled";
 	/** 3.6.0: the conventions module is on (true) or off (false, absent or blank: the default). */
 	public static final String CONVENTION_KEY = "convention.enabled";
+	/** 3.7.0: the sellers module ("conseillers de vente") is on (true, a store only) or off (false, absent or blank). */
+	public static final String SELLER_KEY = "seller.enabled";
 
 	/**
 	 * Domains a store receives as copies down from its head office today (step 3: promotions; step 4: loyalty; step 6:
@@ -564,6 +566,39 @@ public final class NodeOwnership {
 	private static final Set<String> CONVENTION_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
 	/**
+	 * 3.7.0, sellers (docs/modules/sellers.md): seller.enabled, trimmed and case-insensitive. Absent or blank: false (the
+	 * module does nothing). Any value other than true or false is one WARN naming the key and the module off; true on a
+	 * head office (it never sells) is one WARN and the module off. Never a startup stop. Also used by
+	 * {@link Installation#SELLER}.
+	 */
+	public static boolean isSellerSet(PropertyResolver env) {
+		String raw = env.getProperty(SELLER_KEY);
+		String value = raw == null ? "" : raw.trim();
+		if (value.isEmpty() || "false".equalsIgnoreCase(value)) {
+			return false;
+		}
+		if (!"true".equalsIgnoreCase(value)) {
+			if (SELLER_WARNED.add(raw)) {
+				org.apache.logging.log4j.LogManager.getLogger(NodeOwnership.class).warn("Sellers: {}='{}' is neither true"
+						+ " nor false: the sellers module is off", SELLER_KEY, raw);
+			}
+			return false;
+		}
+		if (nodeTypeOf(env) == NodeType.HEAD_OFFICE) {
+			if (SELLER_WARNED.add(HEAD_OFFICE_WARNING)) {
+				org.apache.logging.log4j.LogManager.getLogger(NodeOwnership.class).warn("Sellers: {}=true is ignored on a"
+						+ " head office (it never sells): the sellers module is off. Remove the line.", SELLER_KEY);
+			}
+			return false;
+		}
+		return true;
+	}
+
+	/** The wrong values of seller.enabled already warned about (one WARN each), and true on a head office. */
+	private static final Set<String> SELLER_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+	private static final String HEAD_OFFICE_WARNING = "\u0000head office";
+
+	/**
 	 * 3.3.0, step 3: the module on, where the loyalty is owned: it makes and sends its own messages. Step 6: a store
 	 * alone, a store with loyalty LOCAL and a head office (the owner of its stores' loyalty); false on a store whose
 	 * loyalty is the head office's (it pushes its events up, {@link #isCommunicationPushedUp}). Also used by
@@ -761,6 +796,7 @@ public final class NodeOwnership {
 		isPosCustomerSelectionSet(env); // 3.6.0
 		isCommunicationSet(env);
 		isConventionSet(env); // 3.6.0: a wrong value warns here, at the start, never stops it
+		isSellerSet(env); // 3.7.0: the same, and true on a head office warns
 		if (headOffice) {
 			checkWholeSeconds(env, OFFLINE_AFTER_KEY);
 			headOfficeStockEnabled(env);

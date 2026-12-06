@@ -32,6 +32,7 @@ import com.digithink.zsretail.core.model.enumeration.ItemType;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
 import com.digithink.zsretail.core.posaccess.PosManagementSettings;
+import com.digithink.zsretail.core.seller.SellerSettings;
 import com.digithink.zsretail.core.repository.AppReleaseNoteRepository;
 import com.digithink.zsretail.core.repository.AppRoleRepository;
 import com.digithink.zsretail.core.repository.AppVersionRepository;
@@ -248,6 +249,9 @@ public class ZZDataInitializer {
 			if (applicationModeService.isTransferReceptionEnabled()) {
 				wanted.addAll(TRANSFER_RECEPTION_PERMISSIONS); // 3.6.0: "Réception transfert", the module turned on later
 			}
+			if (applicationModeService.isSellerEnabled()) {
+				wanted.addAll(SellerSettings.ADMIN_PERMISSIONS); // 3.7.0: the Sellers page, the module turned on later
+			}
 			addMissingPermissions(adminRole, wanted);
 		}
 		// Release 2.2: a head office has no till and no store manager: only ADMIN is created there. A head office database
@@ -363,6 +367,9 @@ public class ZZDataInitializer {
 		}
 		if (applicationModeService.isTransferReceptionEnabled()) {
 			permissions.addAll(TRANSFER_RECEPTION_PERMISSIONS); // 3.6.0: "Réception transfert"
+		}
+		if (applicationModeService.isSellerEnabled()) {
+			permissions.addAll(SellerSettings.ADMIN_PERMISSIONS); // 3.7.0: the Sellers page
 		}
 		if (applicationModeService.isHeadOfficeLinked()) {
 			permissions.addAll(HEAD_OFFICE_LINK_ADMIN_PERMISSIONS);
@@ -1370,6 +1377,11 @@ public class ZZDataInitializer {
 					"Event log: months the Notables are kept (empty: forever). The last 30 days are never deleted.", false, ConfigType.NUMBER);
 			ensureConfig(com.digithink.zsretail.core.eventlog.service.EventLogSettings.KEEP_ALERT_MONTHS, "24",
 					"Event log: months the Alerts are kept (empty: forever). The last 30 days are never deleted.", false, ConfigType.NUMBER);
+			// 3.7.0, sellers (docs/modules/sellers.md): the mode, only where the module is on (nothing shown elsewhere)
+			if (applicationModeService.isSellerEnabled()) {
+				ensureConfigWithOptions(SellerSettings.MODE, SellerSettings.OPTIONAL, SellerSettings.MODE_DESCRIPTION, false,
+						ConfigType.SELECT, SellerSettings.MODE_OPTIONS);
+			}
 			ensureConfig(com.digithink.zsretail.core.eventlog.service.EventLogSettings.AUTO_CLEANUP, "false",
 					"Event log: if true, each night at 03:30 the events older than their duration are deleted.", false, ConfigType.BOOLEAN);
 		}

@@ -6,7 +6,18 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.7.0 — in progress (branch `release/3.7.0`, opened from tag `v3.6.0` on 2026-12-06)
 
-No topic built yet. The next topic proposed: sellers' performance ("conseillers de vente"), read only so far.
+Topic: sellers ("conseillers de vente"), `docs/modules/sellers.md`: a seller on each ticket line, set at the till; back
+end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) to come.
+
+### Features
+- Sellers, B1: the switch `seller.enabled` (a store only; absent, blank or false: off; another value, or true on a head
+  office: off with one WARN, never a stop), `GET /config` `sellerEnabled` and `sellerMode`, the General setup row
+  `SELLER_MODE` (OPTIONAL / MANDATORY, seeded OPTIONAL on a store with the module on), the rights
+  `read:admin-sellers` / `write:admin-sellers` given to ADMIN there.
+
+### Config
+- `seller.enabled` (store, default false; the store type file says false): `docs/config/reference-store.properties`,
+  and in `reference-headoffice.properties` as ignored there.
 
 ### DB script
 - `db/3.7.0/update.sql`: the version check (3.6.0 / 3.7.0) and `APP_VERSION` 3.7.0. One script for the whole version:

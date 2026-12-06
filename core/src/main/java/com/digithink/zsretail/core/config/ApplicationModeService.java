@@ -87,6 +87,9 @@ public class ApplicationModeService {
 	/** 3.6.0: convention.enabled=true (NodeOwnership.isConventionSet), a store and a head office alike. */
 	private boolean conventionEnabled;
 
+	/** 3.7.0: a store with seller.enabled=true (NodeOwnership.isSellerSet); false on a head office. */
+	private boolean sellerEnabled;
+
 	/** Fails the startup when node.type, ownership.* or sales.upstream holds an invalid value. */
 	@PostConstruct
 	void initOwnership() {
@@ -112,6 +115,7 @@ public class ApplicationModeService {
 		communicationEnabled = NodeOwnership.isCommunicationSet(environment);
 		communicationSentHere = NodeOwnership.isCommunicationSentHere(environment);
 		conventionEnabled = NodeOwnership.isConventionSet(environment);
+		sellerEnabled = NodeOwnership.isSellerSet(environment);
 	}
 
 	/**
@@ -206,6 +210,11 @@ public class ApplicationModeService {
 	/** 3.6.0: convention.enabled=true, the conventions module is on (docs/roadmap/conventions.md). */
 	public boolean isConventionEnabled() {
 		return conventionEnabled;
+	}
+
+	/** 3.7.0: seller.enabled=true on a store, the sellers module is on (docs/modules/sellers.md). */
+	public boolean isSellerEnabled() {
+		return sellerEnabled;
 	}
 
 	/**

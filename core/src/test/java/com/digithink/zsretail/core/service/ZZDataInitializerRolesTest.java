@@ -581,6 +581,35 @@ class ZZDataInitializerRolesTest {
 		assertTrue(existingHeadOffice.get("ADMIN").getPermissions().containsAll(CONVENTIONS));
 	}
 
+	@Test
+	@DisplayName("3.7.0, sellers: ADMIN of a new store with seller.enabled=true has the Sellers page (read and write); a"
+			+ " store of before gets them at its start, once; off, a wrong value or a head office: nothing; never another role")
+	void sellerRightsGivenToAdmin() throws Exception {
+		Set<String> sellers = new HashSet<>(java.util.Arrays.asList("read:admin-sellers", "write:admin-sellers"));
+		assertEquals(sellers, com.digithink.zsretail.core.seller.SellerSettings.ADMIN_PERMISSIONS);
+		MockEnvironment on = new MockEnvironment().withProperty("seller.enabled", "true");
+		for (boolean[] flags : STORE_PROFILES) {
+			Map<String, AppRole> roles = seedRoles(on, flags[0], Collections.emptyMap());
+			Set<String> expected = storeAdminPermissions(flags[0]);
+			expected.addAll(sellers);
+			assertEquals(expected, roles.get("ADMIN").getPermissions(), "new store, module on");
+			assertTrue(Collections.disjoint(sellers, roles.get("RESPONSIBLE").getPermissions()));
+			assertTrue(Collections.disjoint(sellers, roles.get("POS_USER").getPermissions()));
+			assertEquals(storeAdminPermissions(flags[0]), seedRoles(new MockEnvironment().withProperty("seller.enabled",
+					"yes"), flags[0], Collections.emptyMap()).get("ADMIN").getPermissions(), "a wrong value: off");
+		}
+		assertTrue(Collections.disjoint(sellers, seedRoles(headOffice().withProperty("seller.enabled", "true"), false,
+				Collections.emptyMap()).get("ADMIN").getPermissions()), "a head office never sells");
+		Map<String, AppRole> existing = existingRoles("read:home", LICENSE);
+		List<String> saves = new ArrayList<>();
+		seedRoles(on, false, existing, saves);
+		assertEquals(Collections.singletonList("ADMIN"), saves);
+		assertTrue(existing.get("ADMIN").getPermissions().containsAll(sellers), "a store of before, the module turned on");
+		List<String> nextStart = new ArrayList<>();
+		seedRoles(on, false, existing, nextStart);
+		assertTrue(nextStart.isEmpty(), "next start, saved: " + nextStart);
+	}
+
 	/** The RFID pages (readers, tags, tag assignment): ADMIN of a store with rfid.enabled=true only. */
 	private static final Set<String> RFID = new HashSet<>(
 			java.util.Arrays.asList("read:admin-rfid-readers", "read:admin-rfid-tags", "read:admin-rfid-assignment"));

@@ -280,4 +280,16 @@ public class AppConfigDTO {
 	 * older backend) reads on the front as the button of before: never for a cashier.
 	 */
 	private PosManagementConfigDTO posManagement;
+
+	/**
+	 * 3.7.0, sellers: true on a store with seller.enabled=true (the seller label of the till, the mark on each cart line,
+	 * the Sellers page); false elsewhere, and a missing field (an older backend) reads as false: nothing shown.
+	 */
+	private boolean sellerEnabled;
+
+	/**
+	 * 3.7.0, sellers: the General setup row SELLER_MODE as it applies, OPTIONAL or MANDATORY (no payment until every line
+	 * has its seller); null when the module is off.
+	 */
+	private String sellerMode;
 }

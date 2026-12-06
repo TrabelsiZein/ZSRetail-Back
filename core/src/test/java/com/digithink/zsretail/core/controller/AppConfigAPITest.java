@@ -28,6 +28,7 @@ import com.digithink.zsretail.core.dto.PosManagementConfigDTO;
 import com.digithink.zsretail.core.model.enumeration.BadgePermission;
 import com.digithink.zsretail.core.model.enumeration.LicenseStatus;
 import com.digithink.zsretail.core.posaccess.PosManagementSettings;
+import com.digithink.zsretail.core.seller.SellerSettings;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.service.LicenseService;
 import com.digithink.zsretail.core.service.LoyaltyService;
@@ -73,7 +74,8 @@ class AppConfigAPITest {
 			"navItems", "itemCategories", "itemSections", "tillActions", "storeOrdersPost", "posCatalogueVisible",
 			"headOfficeStockPoints", "communication", "warrantyEnabled", "storeOrdersEnabled", "eventLogEnabled",
 			"eventLogTillCodes", "conventionEnabled", "erpInvoiceNow", "posCustomerSelectionEnabled",
-			"transferReceptionEnabled", "locationStockEnabled", "posManagement");
+			"transferReceptionEnabled", "locationStockEnabled", "posManagement",
+			"sellerEnabled", "sellerMode"); // 3.7.0
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -539,6 +541,33 @@ class AppConfigAPITest {
 		assertTrue(config(new MockEnvironment().withProperty("convention.enabled", "true"), false, true)
 				.isConventionEnabled(), "a store with an ERP: the switch alone decides");
 		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("conventionEnabled").toString());
+	}
+
+	@Test
+	@DisplayName("3.7.0, sellers: sellerEnabled only with seller.enabled=true on a store (blank, wrong or a head office:"
+			+ " off); sellerMode OPTIONAL by default, MANDATORY in any case, null when the module is off")
+	void sellers() throws Exception {
+		try {
+			assertFalse(standalone().isSellerEnabled(), "no line");
+			assertNull(standalone().getSellerMode(), "no line: no mode");
+			assertFalse(config(new MockEnvironment().withProperty("seller.enabled", " "), true, true).isSellerEnabled());
+			assertFalse(config(new MockEnvironment().withProperty("seller.enabled", "yes"), true, true).isSellerEnabled(),
+					"a wrong value: off, the configuration still answers");
+			assertFalse(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("seller.enabled",
+					"true"), true, true).isSellerEnabled(), "a head office never sells");
+			AppConfigDTO on = config(new MockEnvironment().withProperty("seller.enabled", " True "), true, true);
+			assertTrue(on.isSellerEnabled());
+			assertEquals(SellerSettings.OPTIONAL, on.getSellerMode(), "the row absent: OPTIONAL");
+			SETUP_OVERRIDES.put(SellerSettings.MODE, " mandatory ");
+			assertEquals(SellerSettings.MANDATORY, config(new MockEnvironment().withProperty("seller.enabled", "true"), false,
+					true).getSellerMode());
+			SETUP_OVERRIDES.put(SellerSettings.MODE, "anything");
+			assertEquals(SellerSettings.OPTIONAL, config(new MockEnvironment().withProperty("seller.enabled", "true"), true,
+					true).getSellerMode());
+			assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("sellerEnabled").toString());
+		} finally {
+			SETUP_OVERRIDES.clear();
+		}
 	}
 
 	@Test

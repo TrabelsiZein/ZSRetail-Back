@@ -128,6 +128,9 @@ import com.digithink.zsretail.support.Installations;
  * 3.6.0, stock in all locations: the record gained locationstock.enabled (the store type file says false, no other
  * file has the line): "keys 127" and one line per configuration, false on every store, (none) on a head office; every
  * other line unchanged.
+ * <p>
+ * 3.7.0, sellers: the record gained seller.enabled (the store type file says false, no other file has the line): "keys
+ * 128" and one line per configuration, false on every store, (none) on a head office; every other line unchanged.
  */
 class ConfigurationKeysProofTest {
 

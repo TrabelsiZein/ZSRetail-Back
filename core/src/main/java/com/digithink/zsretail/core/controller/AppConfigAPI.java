@@ -203,8 +203,18 @@ public class AppConfigAPI {
 				applicationModeService.isPosCustomerSelectionEnabled(), // 3.6.0: pos.customer-selection.enabled
 				applicationModeService.isTransferReceptionEnabled(), // 3.6.0: transferreception.enabled
 				applicationModeService.isLocationStockEnabled(), // 3.6.0: locationstock.enabled
-				posManagement() // 3.6.0: "Gestion" from a POS machine
+				posManagement(), // 3.6.0: "Gestion" from a POS machine
+				applicationModeService.isSellerEnabled(), // 3.7.0: seller.enabled
+				sellerMode() // 3.7.0: SELLER_MODE
 		));
+	}
+
+	/** 3.7.0: SELLER_MODE as it applies (OPTIONAL when the row is absent); null when the sellers module is off. */
+	String sellerMode() {
+		return applicationModeService.isSellerEnabled()
+				? com.digithink.zsretail.core.seller.SellerSettings.mode(generalSetupService.findValueByCode(
+						com.digithink.zsretail.core.seller.SellerSettings.MODE))
+				: null;
 	}
 
 	/** 3.6.0: the three POS_MANAGEMENT_* settings as they apply now; null on a head office (no till). */

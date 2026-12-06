@@ -99,6 +99,9 @@ public enum Installation {
 	/** A store that reads RFID tags (rfid.enabled=true): its readers, its POS machines, the reads (RFID step 2). */
 	RFID("A store that reads RFID tags: rfid.enabled=true.", NodeOwnership::isRfidSet),
 
+	/** 3.7.0: a store whose sellers module is on (seller.enabled=true); off when absent, blank, false, wrong or a head office. */
+	SELLER("A store whose sellers module is on: seller.enabled=true.", NodeOwnership::isSellerSet),
+
 	// ─── Store and head office ──────────────────────────────────
 
 	/** 3.3.0: the communication module is on (communication.enabled=true); off when absent, blank or false. */

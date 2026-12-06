@@ -55,6 +55,7 @@ final class AdminLabels {
 		s.put("POS_MANAGEMENT_IDLE_MINUTES", "Caisse et clôture › Retour automatique à la caisse après (minutes)");
 		s.put("POS_SHOW_IMAGES", "Comportement POS › Afficher les images dans le POS");
 		s.put("POS_SHOW_STOCK", "Comportement POS › Afficher le stock dans le POS");
+		s.put("SELLER_MODE", "Vendeurs › Vendeur sur chaque ligne (facultatif ou obligatoire)"); // 3.7.0
 		s.put("TAX_STAMP_ERP_ITEM_CODE", "Timbre fiscal › Code article ERP du timbre");
 		s.put("TAX_STAMP_VALUE_MILLIMES", "Timbre fiscal › Montant (millimes)");
 		s.put("TILL_GRANT_MAX_MINUTES", "Caisse et clôture › Durée d'une autorisation par badge (minutes)");
