@@ -139,7 +139,7 @@ D: this one), built one step at a time; D first. Off by default: nothing changes
   office) never clears it. A member who converted at another store is known here at the next pull or when selected at
   the till (`/fresh`); offline, before that, the store sees "never converted" and may refuse: the rule only gets stricter,
   never looser.
-- **Database**: `db/3.6.0/loyalty-first-conversion.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or
+- **Database**: the section `loyalty-first-conversion` of `db/3.6.0/update.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or
   3.6.0, unchanged) adds both columns in Hibernate's form (`LoyaltyScriptsColumnsTest`) and gives the members
   who already converted the date of their first `REDEEMED` row, only those without a date. A head office's backfilled
   dates reach a store only with the member's next copy (a change of the member or a movement) or `/fresh`: the members
@@ -180,7 +180,7 @@ return must then take back exactly what was given. Step 3 keeps that amount on t
   the ticket copies (`TicketCopyDTO` unchanged).
 - **Line mark**: `sales_line.loyalty_eligible`, written at the sale by rules A and B (**Lines that earn points**); the
   return reads it for the share returned of the lines that earned.
-- **Database**: `db/3.6.0/loyalty-earn-base.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or 3.6.0,
+- **Database**: the section `loyalty-earn-base` of `db/3.6.0/update.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or 3.6.0,
   unchanged) adds the column in Hibernate's form (`LoyaltyScriptsColumnsTest`); no data.
 - Tests: `LoyaltyEarnBaseTest` (core: on a grid of totals, stamps, flat and tiered programmes and returned shares, the
   sale's points and every return's points removed are those of before; a ticket without base; two partial returns
@@ -224,7 +224,7 @@ method gives points until the store switches one off.
 - **Front**: the Payment methods page (`PaymentMethodsManagement.vue`): a "Points fidélité" column (Oui / Non) and a
   "Fidélité" section in the form with the switch "Donne des points fidélité", both shown only with loyalty on (the
   switch is then not sent and the server keeps the value).
-- **Database**: `db/3.6.0/loyalty-payment-methods.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or
+- **Database**: the section `loyalty-payment-methods` of `db/3.6.0/update.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or
   3.6.0, unchanged) adds the column in Hibernate's form (`LoyaltyScriptsColumnsTest`) and gives yes (1) to every method
   without a value; a second run never undoes a "no".
 - Tests: `LoyaltyPaymentMethodsTest` (core: default unchanged, one method off, mixed payment with change from cash,
@@ -284,7 +284,7 @@ default: every programme earns on every line until the switch is turned off.
   other title badges, so the line keeps its height): with rule A off and a discount on the total, every line; never
   with both switches on, never without a member on the ticket. Proved by `tools/loyalty-points-check.mjs` (the cases of
   `LoyaltyEligibleLinesTest` beside those of `LoyaltyEarningTiersTest`, and the hint's).
-- **Database**: `db/3.6.0/loyalty-eligible-lines.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or
+- **Database**: the section `loyalty-eligible-lines` of `db/3.6.0/update.sql` (every store and head office; re-runnable; APP_VERSION 3.5.0 or
   3.6.0, unchanged) adds the three columns in Hibernate's form (`LoyaltyScriptsColumnsTest`); no data (null: yes).
 - Tests: `LoyaltyEligibleLinesTest` (core: defaults unchanged and no line read; rule A with a promoted line, a manual
   line discount, a sales discount, SALES_PRICE, a ticket discount, a cart promotion, a convention ticket discount, an

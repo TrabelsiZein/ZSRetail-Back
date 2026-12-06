@@ -182,12 +182,24 @@ into its ticket templates, so the store prints the same tickets. It stops, chang
 each followed by its version check. A new installation runs no script. What the customer sees and the head office's
 switch: `CHANGELOG.md`, 3.5.0, "Before deployment".
 
-## Upgrade from 3.5.0 to 3.6.0: the head office before its stores
+## Upgrade from 3.5.0 to 3.6.0: the script before the WAR, the head office before its stores
 
-Each database runs `core/src/main/resources/db/3.6.0/update.sql` (sqlcmd `-I -f 65001`: the script makes filtered
-indexes, and a session without `QUOTED_IDENTIFIER` then can no longer write those tables), then the 3.6.0 WAR. At a
-head office the script builds the history indexes (conventions step 5, H1: about 20 s at 3 million tickets): run it
-with the head office stopped. In a network, **the head office is upgraded to 3.6.0 before its stores**:
+A database at 3.5.0 (a store or a head office) runs `core/src/main/resources/db/3.6.0/update.sql`, **the only script of
+3.6.0** (sqlcmd `-I -f 65001`: the script makes filtered indexes, and a session without `QUOTED_IDENTIFIER` then can no
+longer write those tables; in SSMS open it as UTF-8), then `SELECT version FROM APP_VERSION` gives `3.6.0`; then the
+3.6.0 WAR of the installation's type and the 3.6.0 front, together. Run it **before the first start** of the 3.6.0 WAR
+(`AppVersionGuard` refuses to start before): on the pass from 3.5.0 it gives every role of a store the two new till
+rights, so nobody is asked a badge to remove a line or empty the cart. It prints what it did (the payment methods set
+to give points, the members given their first conversion's date, the till rights, Réception transfert's objects on a
+store, the ticket settings of 3.5.0 dropped). It stops, changing nothing, while `APP_VERSION` is not 3.5.0 or 3.6.0,
+and may run again (it adds only what is missing and writes the release notes again; never a till right a store took
+away). A database at 3.4.0 runs db/3.5.0, then db/3.6.0, each followed by its version check. A new installation runs
+no script: the first start creates the tables, the objects no entity declares and `APP_VERSION`.
+
+At a head office the script builds the history indexes (conventions step 5, H1: about 20 s at 3 million tickets): run
+it with the head office stopped. A store whose cashiers pick the ticket's customer (EMTOP) adds
+`pos.customer-selection.enabled=true` to its outside file before the start (the "Clients" button is off by default from
+3.6.0). In a network, **the head office is upgraded to 3.6.0 before its stores**:
 
 - a 3.6.0 store sends the convention card on its ticket and return copies (conventions step 6, U1). A 3.5.0 head
   office accepts the copy but drops the fields it does not know, and the store marks the copy as sent: that ticket

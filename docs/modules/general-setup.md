@@ -99,8 +99,8 @@ page "Modèles de tickets"). During 3.5.0 a store setting `TICKET_RENDERER` ("Im
 chose between the old print code and the templates' renderer; step 6 made the templates the only printing and retired
 it with `TICKET_SHOW_LOYALTY_BALANCE` and `_EARNED` (the upgrade carried the two loyalty rows into the sale ticket's
 template). The three are no longer created, not on the page, not in `GET /general-setup` nor found by code
-(`GeneralSetupService.RETIRED_CODES`, `GeneralSetupRetiredCodesTest`); an installation of before keeps the rows one
-release as source data, then they are dropped with the Company Information ticket columns. `GET /config` no longer
+(`GeneralSetupService.RETIRED_CODES`, `GeneralSetupRetiredCodesTest`); an installation of before kept the rows during
+3.5.0 as source data, and `db/3.6.0/update.sql` deletes them with the Company Information ticket columns. `GET /config` no longer
 sends `ticketRenderer`. `TOMBOLA_ENABLED` stays a
 feature setting.
 

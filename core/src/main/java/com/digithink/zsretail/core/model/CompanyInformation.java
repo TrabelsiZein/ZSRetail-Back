@@ -73,6 +73,6 @@ public class CompanyInformation extends _BaseEntity {
 
     // 3.5.0, ticket templates step 6: the 2.2.2 ticket fields (receipt_print_address, receipt_footer_text,
     // receipt_thank_you_text, receipt_show_thank_you, receipt_show_software_label) are no longer mapped: the ticket
-    // templates hold them (carried at the upgrade). Their columns stay in the table one release, then are dropped.
+    // templates hold them (carried at the upgrade). Their columns stayed in the table during 3.5.0; db/3.6.0/update.sql drops them.
 }
 

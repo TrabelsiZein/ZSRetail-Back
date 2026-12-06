@@ -1,26 +1,38 @@
 -- ============================================================
--- Version 3.6.0 (in progress) — conventions (docs/roadmap/conventions.md): the tables convention and convention_card
--- (step 1, part B2); the column promotion.convention_id (step 2, part B1: "Réservée à"); the ticket's card and the
--- lines' convention on sales_header / sales_line (step 2, part B3: the sale check); what a ticket with a card counts
--- and the indexes of the counts (step 3, part 2, L1: the limits); the ERP communications log's http_method,
--- http_status and wider url (one row per HTTP call, ParaFendri step 4); at a head office, the convention card of the
--- ticket and return copies and the indexes of a card's counts across the network (step 6, part U1); at a head office,
--- a store's "online only" switch of the conventions (step 6, part S1); the accepted payment methods of a convention
--- (convention_payment_method) and, at a head office, the index of the payment copies by method code (ZEN)
+-- Version 3.6.0 (released 2026-12-06) — conventions (docs/modules/conventions.md): the tables convention,
+-- convention_card and convention_payment_method, the promotion reserved to a convention, the ticket's card and what it
+-- counts, the head office's copies and indexes; the ERP communications log's one row per HTTP call; "already in the
+-- ERP with a different amount"; loyalty rules A to D and the amount the points were earned on; the till rights
+-- "Supprimer une ligne" and "Vider le panier"; Réception transfert (a store); the ticket settings 3.5.0 kept as source
+-- data dropped; the release notes
 -- ============================================================
 -- Deployment order (a database at 3.5.0; CHANGELOG.md, 3.6.0, "Before deployment"):
 --   1) Bring the database to 3.5.0 first (db/3.5.0/update.sql). This script stops, without changing anything, while
 --      APP_VERSION is not 3.5.0 or 3.6.0.
---   2) Run this script against the database (the same script on a store and on a head office):
---      sqlcmd ... -f 65001 -i update.sql (in SSMS open it as UTF-8).
+--   2) Run this script against the database (the same script on a store and on a head office; a head office with a
+--      long history stopped, its index builds block the tables' writes):
+--      sqlcmd ... -I -f 65001 -i update.sql (in SSMS open it as UTF-8).
 --   3) Deploy the WAR of the installation's type as zsretailws.war (docs/deploy-note.md).
 -- The application refuses to start while APP_VERSION differs from its own version, so step 2 must be done before 3.
 --
--- Re-runnable: each statement is guarded and changes nothing the second time. A database already at 3.6.0 (from the
--- version step of before) passes the check and gets what it lacks. APP_VERSION is set to 3.6.0 at the end.
+-- This is the only script of 3.6.0: the six scripts of the development (transfer-reception.sql, till-line-rights.sql,
+-- loyalty-earn-base.sql, loyalty-payment-methods.sql, loyalty-first-conversion.sql, loyalty-eligible-lines.sql) are
+-- its sections now, each between its ">>> section" and "<<< section" lines; a database that ran them gets nothing twice.
+--
+-- Re-runnable: each statement is guarded and changes nothing the second time; it prints what it did. The data written:
+-- the payment methods without a value give points, the members without a date get their first conversion's (only
+-- empty values, never one an admin set); the two till rights given to every role of a store only on the pass from
+-- 3.5.0 (APP_VERSION is set to 3.6.0 at the end, so a second run never gives back a right a store took away); the
+-- release notes written again on each run.
 
 SET QUOTED_IDENTIFIER ON;
 SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET NUMERIC_ROUNDABORT OFF;
+SET NOCOUNT ON; -- what it did is printed, no "(1 rows affected)" per statement
 GO
 
 -- 3.5.0 first. Otherwise the rest of the script is not executed (NOEXEC, reset at the end).
@@ -403,10 +415,302 @@ IF OBJECT_ID(N'ho_ticket_payment', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket_
 	EXEC(N'CREATE INDEX ix_ho_ticket_payment_method ON ho_ticket_payment (payment_method_code)');
 GO
 
+-- >>> section loyalty-earn-base
+-- Loyalty step 3 (docs/modules/loyalty.md, "The amount the points were earned on"): sales_header.loyalty_earn_base, the
+-- goods money (the total less the fiscal stamp) the member's points were earned on, times the share paid with methods
+-- that give points (rule C); written at the sale. Every database (a head office has the table without using the
+-- column). Nullable, in Hibernate's form (LoyaltyScriptsColumnsTest): a start before this script adds the same column.
+-- No data: the tickets of before keep null, and their returns compute the points to remove as before.
+IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL AND COL_LENGTH(N'sales_header', N'loyalty_earn_base') IS NULL
+	alter table sales_header add loyalty_earn_base double precision;
+GO
+-- <<< section loyalty-earn-base
+
+-- >>> section loyalty-payment-methods
+-- Loyalty rule C (docs/modules/loyalty.md, "Payment methods that give points"): payment_method.gives_loyalty_points,
+-- the part of a ticket paid with the method earns points; null is yes. Every database. Nullable, in Hibernate's form.
+IF OBJECT_ID(N'payment_method', N'U') IS NOT NULL AND COL_LENGTH(N'payment_method', N'gives_loyalty_points') IS NULL
+	alter table payment_method add gives_loyalty_points bit;
+GO
+
+-- Yes for every method without a value (the return voucher and the scanned tickets included): the store then switches
+-- off the ones it wants on the Payment methods page. Only the methods without a value: a second run never undoes a "no"
+-- set on the page. EXEC: compiled only when run, once the column exists.
+IF OBJECT_ID(N'payment_method', N'U') IS NOT NULL AND COL_LENGTH(N'payment_method', N'gives_loyalty_points') IS NOT NULL
+BEGIN
+	EXEC(N'UPDATE payment_method SET gives_loyalty_points = 1 WHERE gives_loyalty_points IS NULL');
+	PRINT CONCAT(N'3.6.0 loyalty-payment-methods: ', @@ROWCOUNT, N' payment method(s) set to give loyalty points.');
+END
+GO
+-- <<< section loyalty-payment-methods
+
+-- >>> section loyalty-first-conversion
+-- Loyalty rule D (docs/modules/loyalty.md, "Minimum balance for the first conversion"): loyalty_program.
+-- first_conversion_min_balance (null or 0 = off) and loyalty_member.first_conversion_at (null = never converted).
+-- Every database (both have the loyalty tables). Nullable, in Hibernate's form.
+IF OBJECT_ID(N'loyalty_program', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_program', N'first_conversion_min_balance') IS NULL
+	alter table loyalty_program add first_conversion_min_balance int;
+IF OBJECT_ID(N'loyalty_member', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_member', N'first_conversion_at') IS NULL
+	alter table loyalty_member add first_conversion_at datetime2;
+GO
+
+-- The members who converted before 3.6.0: the date of their first REDEEMED row (at a head office, the REDEEMED movements
+-- its stores sent are rows of loyalty_transaction too). Only members still without a date: a second run changes
+-- nothing and never touches a date the application wrote. Without it nothing is refused wrongly (the server reads the
+-- member's REDEEMED rows), but the pages would show those members as never converted. EXEC: compiled only when run.
+IF OBJECT_ID(N'loyalty_member', N'U') IS NOT NULL AND OBJECT_ID(N'loyalty_transaction', N'U') IS NOT NULL
+	AND COL_LENGTH(N'loyalty_member', N'first_conversion_at') IS NOT NULL
+BEGIN
+	EXEC(N'UPDATE m SET m.first_conversion_at = r.first_at
+		FROM loyalty_member m
+		JOIN (SELECT loyalty_member_id, MIN(created_at) AS first_at FROM loyalty_transaction
+			WHERE type = ''REDEEMED'' AND points > 0 AND created_at IS NOT NULL GROUP BY loyalty_member_id) r
+			ON r.loyalty_member_id = m.id
+		WHERE m.first_conversion_at IS NULL');
+	PRINT CONCAT(N'3.6.0 loyalty-first-conversion: ', @@ROWCOUNT, N' member(s) given the date of their first conversion.');
+END
+GO
+-- <<< section loyalty-first-conversion
+
+-- >>> section loyalty-eligible-lines
+-- Loyalty rules A and B (docs/modules/loyalty.md, "Lines that earn points"): loyalty_program.promotion_lines_earn_points
+-- (rule A) and clearance_lines_earn_points (rule B), null is yes; sales_line.loyalty_eligible, 0 when the line earned no
+-- points at the sale, null when it earned (every line of before). Every database. Nullable, in Hibernate's form. No
+-- data: every programme earns on every line until a switch is turned off on the programme page.
+IF OBJECT_ID(N'loyalty_program', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_program', N'promotion_lines_earn_points') IS NULL
+	alter table loyalty_program add promotion_lines_earn_points bit;
+GO
+IF OBJECT_ID(N'loyalty_program', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_program', N'clearance_lines_earn_points') IS NULL
+	alter table loyalty_program add clearance_lines_earn_points bit;
+GO
+IF OBJECT_ID(N'sales_line', N'U') IS NOT NULL AND COL_LENGTH(N'sales_line', N'loyalty_eligible') IS NULL
+	alter table sales_line add loyalty_eligible bit;
+GO
+-- <<< section loyalty-eligible-lines
+
+-- >>> section till-line-rights
+-- Two till rights (ZEN; docs/modules/badge-permissions.md, "Removing a line, emptying the cart"): "Supprimer une ligne"
+-- (till:remove-line) and "Vider le panier" (till:empty-cart), given to every role of the store (ADMIN, RESPONSIBLE,
+-- POS_USER and any role made on the Roles page) that lacks them: after the upgrade nobody is asked a badge to remove a
+-- line or empty the cart, as before; the store then restricts them on the Roles page. A new store database gets them
+-- from the application (ZZDataInitializer), the role ADMIN of every store at each start.
+-- A store only: a database where a role already holds a till right. Every store that passes the version check has some
+-- (ADMIN got the five at 3.1.0, till:cash-movement at each start since 3.2.0); a head office never has any. Not the
+-- ho_store table: a store database made before the two WARs (2.x, EMTOP's among them) has an empty one.
+-- Only on the pass from 3.5.0: a database already at 3.6.0 gets nothing here, so a second run never gives back a right a
+-- store took away on the Roles page. A run stopped before the end leaves 3.5.0: the next run gives what is missing only.
+IF EXISTS (SELECT 1 FROM APP_VERSION WHERE version = '3.5.0')
+	AND OBJECT_ID(N'app_role_permission', N'U') IS NOT NULL
+	AND EXISTS (SELECT 1 FROM app_role_permission WHERE permission_key LIKE N'till:%')
+BEGIN
+	INSERT INTO app_role_permission (role_id, permission_key)
+	SELECT r.id, k.permission_key FROM app_role r
+	CROSS JOIN (VALUES ('till:remove-line'), ('till:empty-cart')) AS k (permission_key)
+	WHERE NOT EXISTS (SELECT 1 FROM app_role_permission p WHERE p.role_id = r.id AND p.permission_key = k.permission_key);
+	PRINT N'3.6.0 till-line-rights: ' + CAST(@@ROWCOUNT AS nvarchar(10)) + N' role right(s) added.';
+END
+ELSE IF NOT EXISTS (SELECT 1 FROM APP_VERSION WHERE version = '3.5.0')
+	PRINT N'3.6.0 till-line-rights: the database was already at 3.6.0: no right given (the Roles page keeps its choices).';
+ELSE
+	PRINT N'3.6.0 till-line-rights: no role holds a till right (a head office): nothing changed.';
+GO
+-- <<< section till-line-rights
+
+-- >>> section transfer-reception
+-- Réception transfert (docs/modules/transfer-reception.md): the transfers the ERP ships to a store, counted by scan and
+-- received in the ERP. A store only: a database where a role holds a till right (as the till rights above, never the
+-- ho_store table). Only a store with transferreception.enabled=true uses them; they exist, empty, on every store.
+-- transfer_reception (one reception of a transfer) and transfer_reception_line (its lines, one per ERP line), in
+-- Hibernate's form (TransferReceptionTableTest checks that every statement Hibernate writes for them is here, word for
+-- word): a start with ddl-auto=update adds nothing, and a start before this script makes the same tables, the script
+-- then adds only what Hibernate cannot write:
+--   - ux_transfer_reception_open, the filtered unique index: at most one IN_PROGRESS or TO_VERIFY reception per
+--     transfer (two people opening the same transfer at once: the second insert is refused);
+--   - the defaults (named df_*), which only serve a row inserted by hand: the application writes every column.
+-- Every text column is nvarchar (the driver sends nvarchar parameters), but for the audit columns of _BaseEntity and
+-- validated_by (user names: varchar(255), as in every table). Each object only when missing; no data written.
+
+-- What this section created, printed at its end (a temporary table lives across the batches of one session).
+IF OBJECT_ID(N'tempdb..#transfer_reception_done') IS NOT NULL DROP TABLE #transfer_reception_done;
+CREATE TABLE #transfer_reception_done (seq int IDENTITY(1,1), what nvarchar(200));
+GO
+
+-- The receptions. ix_transfer_reception_created serves the history page (newest first).
+IF OBJECT_ID(N'transfer_reception', N'U') IS NULL
+	AND EXISTS (SELECT 1 FROM app_role_permission WHERE permission_key LIKE N'till:%')
+BEGIN
+	create table transfer_reception (id bigint identity not null, active bit, created_at datetime2,
+		created_by varchar(255), updated_at datetime2, updated_by varchar(255), bc_receipt_no nvarchar(20),
+		bc_transfer_id nvarchar(50) not null, completely_received bit, last_error nvarchar(1000),
+		last_error_code nvarchar(40), posting_date date, receipt_date date, shipment_date date,
+		status nvarchar(20) not null, transfer_from_code nvarchar(10), transfer_from_name nvarchar(100),
+		transfer_no nvarchar(20) not null, transfer_to_code nvarchar(10) not null,
+		validated_at datetime2, validated_by varchar(255), verified_by_reading bit, primary key (id));
+	INSERT INTO #transfer_reception_done (what) VALUES (N'table transfer_reception');
+END
+GO
+IF OBJECT_ID(N'transfer_reception', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+	WHERE name = N'ix_transfer_reception_created' AND object_id = OBJECT_ID(N'transfer_reception'))
+BEGIN
+	create index ix_transfer_reception_created on transfer_reception (created_at desc);
+	INSERT INTO #transfer_reception_done (what) VALUES (N'index ix_transfer_reception_created');
+END
+-- At most one open reception (IN_PROGRESS or TO_VERIFY) per transfer of this store's location.
+IF OBJECT_ID(N'transfer_reception', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+	WHERE name = N'ux_transfer_reception_open' AND object_id = OBJECT_ID(N'transfer_reception'))
+BEGIN
+	create unique index ux_transfer_reception_open on transfer_reception (transfer_to_code, transfer_no)
+		where status in (N'IN_PROGRESS', N'TO_VERIFY');
+	INSERT INTO #transfer_reception_done (what) VALUES (N'filtered unique index ux_transfer_reception_open');
+END
+IF OBJECT_ID(N'transfer_reception', N'U') IS NOT NULL AND OBJECT_ID(N'df_transfer_reception_status', N'D') IS NULL
+BEGIN
+	ALTER TABLE transfer_reception ADD CONSTRAINT df_transfer_reception_status DEFAULT N'IN_PROGRESS' FOR status;
+	INSERT INTO #transfer_reception_done (what) VALUES (N'default df_transfer_reception_status');
+END
+GO
+
+-- The lines: one row per reception and ERP line (ux_transfer_reception_line); ix_transfer_reception_line_item finds the
+-- lines of a scanned item.
+IF OBJECT_ID(N'transfer_reception_line', N'U') IS NULL
+	AND EXISTS (SELECT 1 FROM app_role_permission WHERE permission_key LIKE N'till:%')
+BEGIN
+	create table transfer_reception_line (id bigint identity not null, active bit, created_at datetime2,
+		created_by varchar(255), updated_at datetime2, updated_by varchar(255), bc_line_id nvarchar(50) not null,
+		bc_qty_received_before numeric(18,3), description nvarchar(100), item_id bigint, item_no nvarchar(20) not null,
+		line_no int, qty_counted numeric(18,3) not null, qty_in_transit numeric(18,3) not null,
+		unit_of_measure_code nvarchar(10), variant_code nvarchar(10), reception_id bigint not null, primary key (id));
+	INSERT INTO #transfer_reception_done (what) VALUES (N'table transfer_reception_line');
+END
+GO
+IF OBJECT_ID(N'transfer_reception_line', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+	WHERE name = N'ix_transfer_reception_line_item' AND object_id = OBJECT_ID(N'transfer_reception_line'))
+BEGIN
+	create index ix_transfer_reception_line_item on transfer_reception_line (reception_id, item_id);
+	INSERT INTO #transfer_reception_done (what) VALUES (N'index ix_transfer_reception_line_item');
+END
+IF OBJECT_ID(N'transfer_reception_line', N'U') IS NOT NULL AND OBJECT_ID(N'ux_transfer_reception_line', N'UQ') IS NULL
+BEGIN
+	alter table transfer_reception_line add constraint ux_transfer_reception_line unique (reception_id, bc_line_id);
+	INSERT INTO #transfer_reception_done (what) VALUES (N'unique key ux_transfer_reception_line');
+END
+IF OBJECT_ID(N'transfer_reception_line', N'U') IS NOT NULL
+	AND OBJECT_ID(N'fk_transfer_reception_line_reception', N'F') IS NULL
+BEGIN
+	alter table transfer_reception_line add constraint fk_transfer_reception_line_reception foreign key (reception_id)
+		references transfer_reception;
+	INSERT INTO #transfer_reception_done (what) VALUES (N'foreign key fk_transfer_reception_line_reception');
+END
+IF OBJECT_ID(N'transfer_reception_line', N'U') IS NOT NULL
+	AND OBJECT_ID(N'df_transfer_reception_line_qty_counted', N'D') IS NULL
+BEGIN
+	ALTER TABLE transfer_reception_line ADD CONSTRAINT df_transfer_reception_line_qty_counted DEFAULT 0 FOR qty_counted;
+	INSERT INTO #transfer_reception_done (what) VALUES (N'default df_transfer_reception_line_qty_counted');
+END
+GO
+
+-- What was done.
+IF NOT EXISTS (SELECT 1 FROM app_role_permission WHERE permission_key LIKE N'till:%')
+	PRINT N'3.6.0 transfer-reception: no role holds a till right (a head office): nothing changed.';
+ELSE IF NOT EXISTS (SELECT 1 FROM #transfer_reception_done)
+	PRINT N'3.6.0 transfer-reception: everything was already there, nothing changed.';
+ELSE
+BEGIN
+	DECLARE @done nvarchar(max); -- no STRING_AGG: SQL Server before 2017 lacks it
+	SELECT @done = COALESCE(@done + N', ', N'') + what FROM #transfer_reception_done ORDER BY seq;
+	PRINT N'3.6.0 transfer-reception: created ' + @done + N'.';
+END
+DROP TABLE #transfer_reception_done;
+GO
+-- <<< section transfer-reception
+
+-- >>> section ticket-settings-dropped
+-- Ticket templates (3.5.0, docs/roadmap/ticket-templates.md, step 6, "Next release"): what 3.5.0 kept one release as
+-- source data, read by nothing since (its script carried the values into ticket_template on the pass from 3.4.0): the
+-- company_information columns of the old ticket and the general_setup rows of the old printing (GeneralSetupService
+-- hid them). invoice_footer_note stays (the A4 invoices). Every database (a head office has both tables). Each column
+-- only when there (its default, if a database has one, dropped first); a second run changes nothing.
+DECLARE @defaults nvarchar(max) = N'';
+SELECT @defaults = @defaults + N'ALTER TABLE company_information DROP CONSTRAINT ' + QUOTENAME(dc.name) + N'; '
+FROM sys.default_constraints dc
+JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id
+WHERE dc.parent_object_id = OBJECT_ID(N'company_information')
+	AND c.name IN (N'receipt_print_address', N'receipt_show_thank_you', N'receipt_thank_you_text',
+		N'receipt_show_software_label', N'receipt_footer_text');
+IF @defaults <> N''
+	EXEC(@defaults);
+GO
+DECLARE @dropped nvarchar(max) = N'';
+IF COL_LENGTH(N'company_information', N'receipt_print_address') IS NOT NULL
+BEGIN
+	ALTER TABLE company_information DROP COLUMN receipt_print_address;
+	SET @dropped = @dropped + N' receipt_print_address';
+END
+IF COL_LENGTH(N'company_information', N'receipt_show_thank_you') IS NOT NULL
+BEGIN
+	ALTER TABLE company_information DROP COLUMN receipt_show_thank_you;
+	SET @dropped = @dropped + N' receipt_show_thank_you';
+END
+IF COL_LENGTH(N'company_information', N'receipt_thank_you_text') IS NOT NULL
+BEGIN
+	ALTER TABLE company_information DROP COLUMN receipt_thank_you_text;
+	SET @dropped = @dropped + N' receipt_thank_you_text';
+END
+IF COL_LENGTH(N'company_information', N'receipt_show_software_label') IS NOT NULL
+BEGIN
+	ALTER TABLE company_information DROP COLUMN receipt_show_software_label;
+	SET @dropped = @dropped + N' receipt_show_software_label';
+END
+IF COL_LENGTH(N'company_information', N'receipt_footer_text') IS NOT NULL
+BEGIN
+	ALTER TABLE company_information DROP COLUMN receipt_footer_text;
+	SET @dropped = @dropped + N' receipt_footer_text';
+END
+IF OBJECT_ID(N'general_setup', N'U') IS NOT NULL
+BEGIN
+	DELETE FROM general_setup WHERE code IN ('TICKET_RENDERER', 'TICKET_SHOW_LOYALTY_BALANCE', 'TICKET_SHOW_LOYALTY_EARNED');
+	PRINT CONCAT(N'3.6.0 ticket-settings-dropped: company_information columns dropped:',
+		CASE WHEN @dropped = N'' THEN N' none' ELSE @dropped END, N'; general_setup rows deleted: ', @@ROWCOUNT, N'.');
+END
+GO
+-- <<< section ticket-settings-dropped
+
 UPDATE APP_VERSION SET version = '3.6.0';
 
--- The release notes of 3.6.0 are written from CHANGELOG.md when the version is closed (nothing to tell the users yet).
+-- The notes of 3.6.0 are written again on each run (the script may run more than once). Written from CHANGELOG.md when
+-- the version was closed (2026-12-06).
+DELETE FROM APP_RELEASE_NOTES WHERE version = '3.6.0';
 
+INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
+('3.6.0', 'NEW', N'Conventions (option, activée sur demande) : les conventions d''un organisme et les cartes de ses membres (création, import et export Excel), les promotions « Réservées à » une convention, la carte lue en caisse, les plafonds par jour et par mois, les retours.'),
+('3.6.0', 'NEW', N'Conventions : le Relevé d''une convention (par carte, et par magasin au siège) et la page Dépassements du siège, chacun avec son fichier Excel ; la convention dans l''historique des tickets.'),
+('3.6.0', 'NEW', N'Conventions au siège : le siège gère les conventions et les cartes de ses magasins, les plafonds comptent les ventes de tout le réseau, et un magasin peut exiger la réponse du siège (« en ligne uniquement »).'),
+('3.6.0', 'NEW', N'Conventions : les modes de paiement acceptés par une convention.'),
+('3.6.0', 'NEW', N'Promotions : « Dupliquer » crée une nouvelle promotion remplie à partir d''une autre.'),
+('3.6.0', 'NEW', N'Fidélité, programme : les lignes en promotion ou en remise et les articles en prix de solde peuvent ne pas donner de points ; chaque mode de paiement donne ou non des points (page Modes de paiement) ; un solde minimum peut être exigé pour la première conversion de points.'),
+('3.6.0', 'NEW', N'Fidélité, caisse : les points gagnés s''affichent ligne par ligne (« +n pts », « 0 pt » pour une ligne qui n''en donne pas) et « jusqu''à +n pts » sur le paiement.'),
+('3.6.0', 'NEW', N'Droits de caisse « Supprimer une ligne » et « Vider le panier » (page Rôles) : sans le droit, le badge d''un responsable est demandé. À la mise à jour, tous les rôles les reçoivent.'),
+('3.6.0', 'NEW', N'« Gestion » depuis la caisse (option, Configuration générale › Caisse et clôture) : un responsable ouvre les pages d''administration depuis la caisse d''un caissier, par mot de passe ou par badge, puis revient à la caisse ; le ticket en cours est conservé.'),
+('3.6.0', 'NEW', N'Réception transfert (option, ERP ParaFendri) : les transferts envoyés au magasin sont comptés par scan puis réceptionnés dans l''ERP ; l''historique des réceptions.'),
+('3.6.0', 'NEW', N'Stock dans tous les emplacements (option, ERP ParaFendri) : depuis une ligne du panier ou la fiche d''un article, son stock dans chaque emplacement de l''ERP.'),
+('3.6.0', 'NEW', N'ERP ParaFendri : les retours, les clôtures de session avec leurs paiements, la facture immédiate d''un ticket et son PDF.'),
+('3.6.0', 'IMPROVE', N'Caisse : le bouton « Clients » devient une option du magasin, désactivée par défaut ; sans elle, chaque vente va au client par défaut.'),
+('3.6.0', 'IMPROVE', N'Dates : affichées et saisies en jj/mm/aaaa dans la langue de l''écran, au clavier ou au calendrier, sur toutes les pages.'),
+('3.6.0', 'IMPROVE', N'Caisse : avec le catalogue masqué, la recherche l''ouvre le temps de la recherche ; le bandeau défilant au-dessus du catalogue disparaît.'),
+('3.6.0', 'IMPROVE', N'Siège : l''historique des tickets et des retours et le tableau de bord s''ouvrent beaucoup plus vite sur un long historique.'),
+('3.6.0', 'IMPROVE', N'Journal des communications ERP : une ligne par appel, avec la méthode, l''adresse, le statut HTTP et la durée.'),
+('3.6.0', 'IMPROVE', N'ERP : un ticket, un retour ou une clôture déjà présent dans l''ERP avec un autre montant est signalé (badge orange) et n''est jamais facturé.'),
+('3.6.0', 'FIX', N'Un retour ne peut plus être supprimé.'),
+('3.6.0', 'FIX', N'Clôture de session sans aucun montant saisi : elle compte la caisse à 0 et vérifie l''écart comme tout comptage, après confirmation.'),
+('3.6.0', 'FIX', N'Caisse : le panier est vidé à la déconnexion et quand un autre utilisateur se connecte après une session expirée.'),
+('3.6.0', 'FIX', N'Caisse : annuler un ticket en attente demande le droit « Vider le panier ».'),
+('3.6.0', 'FIX', N'Une session expirée ramène à la page de connexion.'),
+('3.6.0', 'FIX', N'Historique des tickets : changer le mode de paiement d''un ticket est beaucoup plus rapide sur une longue session.'),
+('3.6.0', 'FIX', N'Historique des badges : les passages les plus récents en premier.'),
+('3.6.0', 'FIX', N'Retours envoyés à l''ERP : une ligne vendue avec une remise en montant est retournée avec son pourcentage de remise.'),
+('3.6.0', 'FIX', N'Vente sans client par défaut configuré : un message clair désigne le réglage « Code client passager » de la Configuration générale.');
+
+PRINT N'3.6.0: APP_VERSION is 3.6.0, release notes written.';
 GO
 
 SET NOEXEC OFF;

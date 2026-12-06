@@ -17,20 +17,30 @@ import org.junit.jupiter.api.Test;
 import com.digithink.zsretail.core.model.enumeration.BadgePermission;
 
 /**
- * 3.6.0 (ZEN): db/3.6.0/till-line-rights.sql gives the two cart rights (BadgePermission.CART) to every role of a store,
- * where missing, and nothing else: the keys it inserts are exactly the registry's, no role is filtered by name, the
- * insert is guarded on a store (a role already holds a till right) and on the right being absent.
+ * 3.6.0 (ZEN): the section till-line-rights of db/3.6.0/update.sql (a separate script during the development) gives the
+ * two cart rights (BadgePermission.CART) to every role of a store, where missing, and nothing else: the keys it inserts
+ * are exactly the registry's, no role is filtered by name, the insert is guarded on a store (a role already holds a
+ * till right), on the right being absent and on the pass from 3.5.0 (a second run never gives back a right a store took
+ * away).
  */
 class TillLineRightsScriptTest {
 
 	@Test
-	@DisplayName("3.6.0: till-line-rights.sql inserts exactly the keys of BadgePermission.CART, for every role, where missing, on a store only")
+	@DisplayName("3.6.0: the till-line-rights section inserts exactly the keys of BadgePermission.CART, for every role, where"
+			+ " missing, on a store only, on the pass from 3.5.0 only")
 	void scriptGivesTheCartRights() throws Exception {
-		String script;
-		try (InputStream in = TillLineRightsScriptTest.class.getResourceAsStream("/db/3.6.0/till-line-rights.sql")) {
-			assertTrue(in != null, "db/3.6.0/till-line-rights.sql on the class path");
-			script = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		String whole;
+		try (InputStream in = TillLineRightsScriptTest.class.getResourceAsStream("/db/3.6.0/update.sql")) {
+			assertTrue(in != null, "db/3.6.0/update.sql on the class path");
+			whole = new String(in.readAllBytes(), StandardCharsets.UTF_8);
 		}
+		int start = whole.indexOf("-- >>> section till-line-rights");
+		int end = whole.indexOf("-- <<< section till-line-rights");
+		assertTrue(start >= 0 && end > start, "the section till-line-rights in db/3.6.0/update.sql");
+		String script = whole.substring(start, end);
+		// the rights only on the pass from 3.5.0: APP_VERSION is set to 3.6.0 after the section
+		assertTrue(script.contains("IF EXISTS (SELECT 1 FROM APP_VERSION WHERE version = '3.5.0')"), "the pass from 3.5.0");
+		assertTrue(whole.indexOf("UPDATE APP_VERSION SET version = '3.6.0'") > end, "the version set after the section");
 		Set<String> inserted = new TreeSet<>();
 		Matcher keys = Pattern.compile("\\('(till:[a-z-]+)'\\)").matcher(script);
 		while (keys.find()) {

@@ -20,7 +20,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * 3.6.0, Réception transfert: one reception of a transfer the ERP shipped to this store (a store table only;
- * db/3.6.0/transfer-reception.sql, in Hibernate's form: TransferReceptionTableTest). The header is copied from the ERP
+ * db/3.6.0/update.sql, in Hibernate's form: TransferReceptionTableTest). The header is copied from the ERP
  * when the reception is opened; the counts are on its lines (TransferReceptionLine).
  * <p>
  * Every text column is nvarchar (the driver sends nvarchar parameters), but for the audit columns of _BaseEntity and

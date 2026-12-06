@@ -574,7 +574,7 @@ tickets' print functions without "New" (`printSessionTicket`...), the Journal's 
 store's own templates print when it has some (the store was switched off before the head office's arrived, or had
 carried rows), the French `APP_RELEASE_NOTES` of 3.5.0.
 
-**Next release (after 3.5.0), together:** drop the `company_information` columns `receipt_print_address`,
+**Done in 3.6.0** (`db/3.6.0/update.sql`, section `ticket-settings-dropped`). **Next release (after 3.5.0), together:** drop the `company_information` columns `receipt_print_address`,
 `receipt_show_thank_you`, `receipt_thank_you_text`, `receipt_show_software_label`, `receipt_footer_text` and the
 `general_setup` rows `TICKET_RENDERER`, `TICKET_SHOW_LOYALTY_BALANCE`, `TICKET_SHOW_LOYALTY_EARNED` (kept in 3.5.0 as
 source data, read by nothing). `invoice_footer_note` stays (the A4 invoices).

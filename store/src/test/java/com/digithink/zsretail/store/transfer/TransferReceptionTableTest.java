@@ -47,7 +47,7 @@ import com.digithink.zsretail.store.transfer.repository.TransferReceptionReposit
 /**
  * 3.6.0, Réception transfert, step B2: the two tables.
  * <ul>
- * <li>db/3.6.0/transfer-reception.sql creates them in Hibernate's form: every statement Hibernate itself writes for SQL
+ * <li>db/3.6.0/update.sql creates them in Hibernate's form: every statement Hibernate itself writes for SQL
  * Server (SQLServer2012Dialect, Spring's naming, as a start) is in the script, word for word. So a start with
  * ddl-auto=update finds every column and constraint and adds nothing; the script adds what Hibernate cannot write, the
  * filtered unique index ux_transfer_reception_open, and the defaults;</li>
@@ -57,7 +57,8 @@ import com.digithink.zsretail.store.transfer.repository.TransferReceptionReposit
  */
 class TransferReceptionTableTest {
 
-	private static final String SCRIPT = "/db/3.6.0/transfer-reception.sql";
+	/** The section transfer-reception of this script (transfer-reception.sql of its own during the development). */
+	private static final String SCRIPT = "/db/3.6.0/update.sql";
 
 	private static SessionFactory sessions;
 
@@ -123,8 +124,17 @@ class TransferReceptionTableTest {
 		}
 	}
 
+	/** The script's section transfer-reception, between its ">>> section" and "<<< section" lines. */
+	private static String section() throws Exception {
+		String script = script();
+		int start = script.indexOf("-- >>> section transfer-reception");
+		int end = script.indexOf("-- <<< section transfer-reception");
+		assertTrue(start >= 0 && end > start, "the section transfer-reception in " + SCRIPT);
+		return script.substring(start, end);
+	}
+
 	@Test
-	@DisplayName("db/3.6.0/transfer-reception.sql holds every statement Hibernate writes for the two tables (SQL Server),"
+	@DisplayName("db/3.6.0/update.sql holds every statement Hibernate writes for the two tables (SQL Server),"
 			+ " word for word")
 	void scriptIsHibernatesForm() throws Exception {
 		List<String> ddl = hibernateDdl();
@@ -161,7 +171,12 @@ class TransferReceptionTableTest {
 		String script = normalised(script());
 		// a store is a database where a role holds a till right: a store made before the two WARs (2.x) has an empty
 		// ho_store table, and was skipped when the script tested it
-		assertFalse(normalised(script().replaceAll("(?m)--.*$", "")).contains("ho_store"), "not recognised by ho_store");
+		assertFalse(normalised(section().replaceAll("(?m)--.*$", "")).contains("ho_store"), "not recognised by ho_store");
+		// every statement of the tables is in the section, under its guard
+		String section = normalised(section());
+		for (String statement : hibernateDdl()) {
+			assertTrue(section.contains(normalised(statement)), "not in the section: " + statement);
+		}
 		for (String expected : new String[] {
 				"if not exists (select 1 from app_version where version in ('3.5.0', '3.6.0'))",
 				"if object_id(n'transfer_reception', n'u') is null and exists (select 1 from app_role_permission where"

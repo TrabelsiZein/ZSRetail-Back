@@ -4,10 +4,13 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
-## 3.6.0 — in progress (branch `release/3.6.0`, opened from tag `v3.5.0` on 2026-11-27)
+## 3.6.0 — released 2026-12-06 (branch `release/3.6.0`, tag `v3.6.0`, opened from tag `v3.5.0` on 2026-11-27)
 
-Topic: conventions (an organisation's members and their cards), `docs/roadmap/conventions.md` (the decisions and
-step 1's parts).
+Topics: conventions (an organisation's members and their cards), `docs/roadmap/conventions.md`; promotions
+"Dupliquer"; ParaFendri returns, closings and invoice now (`feature/parafendri-returns`); Réception transfert and stock
+in all locations (ParaFendri); the till's "Clients" button optional; the till rights "Supprimer une ligne" and "Vider
+le panier", loyalty rules A to D (ZEN); "Gestion" from a POS machine; the dates in the screen's language; the fixes of
+the test rounds. The screens: `../ZSRetail-Front/CHANGELOG.md`, 3.6.0.
 
 **What 3.6.0 contains and what it does not** (`docs/modules/conventions.md`, "What 3.6.0 contains, and what it does
 not"). In: conventions with cards, the promotion reserved to a convention, the card and the limits at the till, the
@@ -17,86 +20,55 @@ in the admin (the back end refuses it with `CONVENTION_NO_CARD_UNAVAILABLE`); "b
 a convention (`CONVENTION_PROMOTION_KIND`); there is no credit sale to the organisation (the member pays the ticket);
 bons d'achat are a separate topic, not part of this module.
 
-### Before deployment
-- A database at 3.5.0: `db/3.6.0/update.sql`, then the 3.6.0 WAR (`AppVersionGuard`). The script stops, changing
-  nothing, while APP_VERSION is not 3.5.0 or 3.6.0; it may run again. Same script on a store and a head office.
-- A database already at 3.6.0 (the dev and test installations): run the 3.6.0 script again before each new 3.6.0 WAR
-  (step 2, B1 added `promotion.convention_id`, its index and its foreign key).
-- **sqlcmd needs `-I` on `sales_header` from 3.6.0** (step 3, L1): the script creates a filtered index on it
-  (`ix_sales_header_convention_card`, `WHERE convention_card_id IS NOT NULL`). SQL Server then refuses every INSERT,
-  UPDATE or DELETE of `sales_header` from a session with `QUOTED_IDENTIFIER` OFF (error 1934), and sqlcmd starts with it
-  OFF. The application (JDBC) and SSMS have it ON: nothing changes for them. A fix run by hand at a customer with
-  sqlcmd (an UPDATE of `sales_header`) passes `-I`, or begins with `SET QUOTED_IDENTIFIER ON;`. The 3.6.0 script sets
-  it itself. As `ho_store` (2.1.0) and `user_account` (3.1.0) already are. **At a head office, the same for `ho_ticket`
-  and `ho_return`** (step 6, U1: `ix_ho_ticket_convention_card`, `ix_ho_return_convention_card`, filtered).
-- **A store whose cashiers pick the ticket's customer (EMTOP) adds `pos.customer-selection.enabled=true` to its outside
-  file.** From 3.6.0 the till's "Clients" button is off by default: without the line, every sale is the default
-  customer's and a sale with another customer is refused.
-- **Conventions of a head office** (step 6): `convention.enabled=true` on the head office and on each store whose
-  `ownership.promotions` is `HEAD_OFFICE`. Such a store takes the head office's conventions and cards (module on or
-  off) and suspends its own at its first pull (kept, with their cards); a code or card number equal to one of its own
-  is an `ERROR` on the received record (the "Données échangées" page), the store's own row untouched. **A promotion
-  reserved to a convention reaches only a store reporting 3.6.0 or later** (its heartbeat's version): rely on reserved
-  promotions once the stores run 3.6.0; an older store gets it as removed, and once its heartbeat reports 3.6.0 its
-  next pull brings it.
-- **In a network, upgrade the head office to 3.6.0 before its stores** (`docs/deploy-note.md`, "Upgrade from 3.5.0 to
-  3.6.0"). A 3.6.0 store sends the convention card on its ticket and return copies (step 6, U1); a 3.5.0 head office
-  accepts the copies but drops those fields, the store marks them sent, and such a ticket is sent again only if it
-  changes: its card's use would never be counted in the network's limits. The reverse is safe (a 3.6.0 head office
-  takes a 3.5.0 store's copies with the new columns empty, and keeps reserved promotions from it).
-- **The conventions' "online only" switch is off for every store** (step 6, S1: `ho_store.convention_requires_online`,
-  null read as off): the stores count with what they have, as without it. Set it per store at the head office (PUT
-  `/admin/headoffice/stores/{id}` with `conventionRequiresOnline`; the Stores page's switch comes with F2) only where a
-  convention with limits must never be given without the head office's answer.
-- **A head office with a long history: run the 3.6.0 script with the head office stopped** (step 5, H1). It builds five
-  indexes on `ho_ticket`, `ho_ticket_line`, `ho_ticket_payment`, `ho_return`, `ho_return_line`: about 20 s at ZEN's
-  size (3.1M tickets, 9.3M lines), seconds at Happyness's. On SQL Server Standard or Express an index build blocks
-  the table's writes while it runs: stopped, no store's copy waits on it. A later run of the script does nothing.
-  Step 5, B5 adds a sixth on `ho_ticket` (`ix_ho_ticket_convention_history`, filtered on the tickets with a
-  convention): about 1 s at ZEN's size.
-- **Réception transfert: before deployment, run `db/3.6.0/transfer-reception.sql` on the store database** (every
-  store; on a head office it changes nothing; `sqlcmd ... -f 65001`, the file is UTF-8), before or after the 3.6.0
-  WAR's first start: the filtered unique index `ux_transfer_reception_open` (one open reception per transfer) exists
-  only through it. A ParaFendri store that receives its transfers here then adds `transferreception.enabled=true` to
-  its outside file (`docs/modules/transfer-reception.md`). A fix of `transfer_reception` by hand with sqlcmd needs
-  `-I` (its filtered index).
-- **Loyalty rule D: run `db/3.6.0/loyalty-first-conversion.sql` on every store and every head office** (`sqlcmd ... -I
-  -f 65001`), before or after the WAR's first start: it gives the members who already converted points the date of
-  their first conversion. Without it nothing is refused wrongly (the server reads the member's `REDEEMED` rows), but the
-  pages show those members as never converted. In a network run it on the head office too: a member who converted
-  before 3.6.0 at another store gets the date at a store with the member's next copy or its next selection at the till.
-- **Loyalty step 3: run `db/3.6.0/loyalty-earn-base.sql` on every store and every head office** (`sqlcmd ... -I -f
-  65001`), before or after the WAR's first start (the start adds the same column): no data.
-- **Loyalty rule C: run `db/3.6.0/loyalty-payment-methods.sql` on every store and every head office** (`sqlcmd ... -I
-  -f 65001`), before or after the WAR's first start: every payment method gives points until the store switches one
-  off on the Payment methods page.
-- **Loyalty rules A and B: run `db/3.6.0/loyalty-eligible-lines.sql` on every store and every head office** (`sqlcmd
-  ... -I -f 65001`), before or after the WAR's first start (the start adds the same columns): no data, every programme
-  earns on every line until a switch is turned off on the programme page.
-- **Till rights "Supprimer une ligne" and "Vider le panier": run `db/3.6.0/till-line-rights.sql` on every store**
-  (`sqlcmd ... -f 65001`; on a head office it changes nothing), once, at the upgrade, before or after the WAR's first
-  start. It gives both rights to every role, so nobody is asked a badge for them. Without it only ADMIN holds them
-  (given at each start): every other user is asked an administrator's badge to remove a line or empty the cart. Run
-  again later, it gives the rights back to a role the store restricted since.
-- **"Gestion" from a POS machine for cashiers** (`docs/modules/pos-management-access.md`): off by default, a cashier's
-  till has no "Gestion" button. A store that lets a responsible enter the admin pages from a cashier's POS turns it on
-  on the General setup page ("Caisse et clôture" › "Gestion depuis la caisse", since F6), or by SQL on the store's
-  database, after the WAR's first start has made the row:
-  `UPDATE general_setup SET valeur = 'true', updated_at = SYSDATETIME(), updated_by = 'install' WHERE code = 'POS_MANAGEMENT_FOR_CASHIERS';`
-  (1 row). Read at each `GET /config`: the tills see it at their next reload. A user who is not a cashier has the
-  button whatever the row.
-- **"Gestion" from a POS machine by badge** (`docs/modules/pos-management-access.md`, F5): on by default (the row is
-  made `true`), a badge alone opens the access and the popup opens on the badge. To be sure it is on (a store where
-  the row was set otherwise), on the General setup page (F6) or by SQL on the store's database:
-  `UPDATE general_setup SET valeur = 'true', updated_at = SYSDATETIME(), updated_by = 'install' WHERE code = 'POS_MANAGEMENT_BADGE';`
-  (1 row). `false`: the password only, no switch in the popup.
-
-### To do at the closing of 3.6.0
-- Drop what 3.5.0 kept as source data, read by nothing (`docs/roadmap/ticket-templates.md`, step 6, "Next release"):
-  the `company_information` columns `receipt_print_address`, `receipt_show_thank_you`, `receipt_thank_you_text`,
-  `receipt_show_software_label`, `receipt_footer_text` and the `general_setup` rows `TICKET_RENDERER`,
-  `TICKET_SHOW_LOYALTY_BALANCE`, `TICKET_SHOW_LOYALTY_EARNED` (`invoice_footer_note` stays: the A4 invoices). Not part of
-  the conventions work.
+### Before deployment (a customer at 3.5.0)
+1. **The script before the WAR**, on each installation (every store and the head office): `core/src/main/resources/db/3.6.0/update.sql`
+   (sqlcmd `-I -f 65001`; in SSMS open it as UTF-8), then `SELECT version FROM APP_VERSION` gives `3.6.0`; then the
+   3.6.0 WAR of the installation's type and the 3.6.0 front, together, and reload the till's pages. It is **the only
+   script of 3.6.0**: the six scripts of the development (`transfer-reception.sql`, `till-line-rights.sql`, the four
+   `loyalty-*.sql`) are its sections now. Run it **before the first start** of the 3.6.0 WAR: `AppVersionGuard` refuses
+   to start before, and the two till rights are given to every role only on the pass from 3.5.0. It stops, changing
+   nothing, while `APP_VERSION` is not 3.5.0 or 3.6.0 (a database older than 3.5.0 runs the scripts of the versions in
+   between first, in order, `docs/deploy-note.md`); it may run again (it adds only what is missing and writes the
+   release notes again). It prints what it did. A new installation (an empty database) runs no script.
+2. **In a network, the head office first** (`docs/deploy-note.md`, "Upgrade from 3.5.0 to 3.6.0"): a 3.6.0 store sends
+   the convention card on its ticket and return copies; a 3.5.0 head office would drop it, the copy marked sent, and
+   that card's use would never be counted in the network's limits. The reverse is safe. **A head office with a long
+   history runs the script stopped**: it builds the history indexes on `ho_ticket`, `ho_ticket_line`, `ho_ticket_payment`,
+   `ho_return`, `ho_return_line` (about 20 s at ZEN's size, 3.1M tickets; seconds at Happyness's), and on SQL Server
+   Standard or Express an index build blocks the table's writes.
+3. **sqlcmd needs `-I` on `sales_header` from 3.6.0** (and at a head office on `ho_ticket` and `ho_return`; at a store
+   with Réception transfert on `transfer_reception`): the script makes filtered indexes on them, and SQL Server then
+   refuses every INSERT, UPDATE or DELETE from a session with `QUOTED_IDENTIFIER` OFF (error 1934), as sqlcmd starts.
+   The application (JDBC) and SSMS have it ON: nothing changes for them. A fix by hand with sqlcmd passes `-I`.
+4. **The till's "Clients" button is off by default.** Without `pos.customer-selection.enabled=true` in the store's
+   outside file every sale is the default customer's (General setup "Code client passager") and a sale with another
+   customer is refused. **EMTOP adds the line** (its files in `configs/` have it); a store whose cashiers never pick a
+   customer sees no change but the button gone.
+5. **A customer who touches nothing sees no other change of behaviour.** Every new module is off until its line or
+   setting: `convention.enabled` (conventions; on the head office and on each store whose `ownership.promotions` is
+   `HEAD_OFFICE` to use the head office's), `transferreception.enabled` and `locationstock.enabled` (ParaFendri stores
+   only), General setup "Gestion depuis la caisse" for cashiers (`POS_MANAGEMENT_FOR_CASHIERS`, off; the badge mode
+   `POS_MANAGEMENT_BADGE` is on). The loyalty programme earns as before until a switch of rules A, B or D is changed on
+   the programme page, and every payment method gives points until one is switched off (the script sets them all to
+   yes). The two till rights are given to every role by the script: nobody is asked a badge to remove a line or empty
+   the cart until the store restricts a role on the Roles page; **then cancelling a pending ticket needs "Vider le
+   panier" too** (a cashier without it is asked a badge).
+6. **What changes for everybody:** a return can no longer be deleted (405); a session closed with nothing counted is
+   checked as cash 0; the cart is emptied at a logout; a refused or expired token answers 401 and the front goes to
+   the login page; EMTOP's returns now send `Line_Discount_Percent` for a line sold with a fixed-amount discount (one
+   rule for every connector, decided 2026-11-30); the dates are dd/mm/yyyy in the screen's language everywhere.
+7. **Conventions of a head office**: such a store takes the head office's conventions and cards and suspends its own at
+   its first pull (kept, with their cards); a code or card number equal to one of its own is an `ERROR` on the received
+   record ("Données échangées"). A promotion reserved to a convention reaches only a store reporting 3.6.0 or later.
+   The "online only" switch (`ho_store.convention_requires_online`) is off for every store: set it per store on the
+   head office's Stores page only where a convention with limits must never be given without the head office's answer.
+8. **The ticket settings 3.5.0 kept are dropped.** The script drops the five `company_information` columns of the old
+   ticket and deletes the `general_setup` rows `TICKET_RENDERER`, `TICKET_SHOW_LOYALTY_BALANCE` and
+   `TICKET_SHOW_LOYALTY_EARNED` (read by nothing since 3.5.0, their values carried into the ticket templates then). A
+   ticket prints the same. A database coming from 3.4.0 runs db/3.5.0 (the carry) before db/3.6.0.
+9. **An installation that ran a 3.6.0 WAR before this release** (the dev and test databases): run this script again
+   before the 3.6.0 WAR; it adds what it lacks, but gives no till right (the database is already at 3.6.0: a role
+   without the two rights gets them on the Roles page).
 
 ### Features
 - Conventions, step 1, part B1: the switch `convention.enabled` (`NodeOwnership.isConventionSet`,
@@ -566,7 +538,7 @@ bons d'achat are a separate topic, not part of this module.
   browser's): as the customer list, the pass on the role's right is `POST /badge/pass` (403 `TILL_RIGHT_REQUIRED` when
   the role lost it), a badge's is its scan; `TILL_RIGHT_USED` / `TILL_RIGHT_REFUSED` name them in French
   (`AccessEvents.actionLabel`). Every role of a new store database holds both (`ZZDataInitializer.CART_PERMISSIONS`),
-  ADMIN of every store gets them at each start, a database of before from `db/3.6.0/till-line-rights.sql`.
+  ADMIN of every store gets them at each start, a database of before from the 3.6.0 script (section `till-line-rights`).
 - "Gestion" from a POS machine, step B1 (`docs/modules/pos-management-access.md`, the decisions in
   `docs/roadmap/pos-management-access.md`): three General setup rows created at the start of a store, never on a head
   office (`ZZDataInitializer`, constants and reading in `core.posaccess.PosManagementSettings`):
@@ -770,12 +742,22 @@ bons d'achat are a separate topic, not part of this module.
 
 ### DB script
 - `db/3.6.0/update.sql`: the version check (3.5.0 / 3.6.0) and `APP_VERSION` 3.6.0.
-- Till rights: `db/3.6.0/till-line-rights.sql` (a store only: a database where a role already holds a `till:` right,
+- Closing (2026-12-06): **one script**. The six scripts of the development are folded into `update.sql` as its
+  sections (`-- >>> section <name>` ... `-- <<< section <name>`; the tests that read them, `LoyaltyScriptsColumnsTest`,
+  `TillLineRightsScriptTest`, `TransferReceptionTableTest`, read their section) and deleted. The till rights only on
+  the pass from 3.5.0 (a second run never gives back a right a store took away; the separate script did). The session
+  options of a filtered index set at the top, `NOCOUNT` on, each data step printing what it did. Section
+  `ticket-settings-dropped`: the `company_information` columns `receipt_print_address`, `receipt_show_thank_you`,
+  `receipt_thank_you_text`, `receipt_show_software_label`, `receipt_footer_text` dropped (a default on one dropped
+  first) and the `general_setup` rows `TICKET_RENDERER`, `TICKET_SHOW_LOYALTY_BALANCE`, `TICKET_SHOW_LOYALTY_EARNED`
+  deleted, each guarded (3.5.0's "next release"; `invoice_footer_note` stays). The French release notes of 3.6.0, 27
+  lines, written again on each run.
+- Till rights: section `till-line-rights` (`db/3.6.0/till-line-rights.sql` during the development; a store only: a database where a role already holds a `till:` right,
   never `ho_store` absent, which a store made before the two WARs, EMTOP's among them, has empty; APP_VERSION 3.5.0 or
   3.6.0, not changed): `till:remove-line` and `till:empty-cart` inserted into `app_role_permission` for every role that
   lacks them, the count printed (`TillLineRightsScriptTest`). No other data changed. Run on the local dev stores B, D
   and E on 2026-12-04.
-- Réception transfert: `db/3.6.0/transfer-reception.sql` (a store only: a database where a role holds a `till:`
+- Réception transfert: section `transfer-reception` (`db/3.6.0/transfer-reception.sql` during the development; a store only: a database where a role holds a `till:`
   right, as `till-line-rights.sql`; first guarded by `ho_store` absent, which skipped a store made before the two WARs,
   EMTOP's among them, whose `ho_store` is empty; APP_VERSION 3.5.0 or 3.6.0, not changed; it prints what it created,
   or that everything was there): the tables `transfer_reception` and `transfer_reception_line` in Hibernate's form
@@ -786,17 +768,17 @@ bons d'achat are a separate topic, not part of this module.
   (IN_PROGRESS, TO_VERIFY), the defaults `df_transfer_reception_status` and `df_transfer_reception_line_qty_counted`.
   Each object guarded, re-runnable, no data written. Run on the local dev stores B, D and E on 2026-12-04 (B and E:
   all nine objects; D, whose tables a start had made: the filtered index and the two defaults).
-- Loyalty rule D: `db/3.6.0/loyalty-first-conversion.sql` (a store and a head office; APP_VERSION 3.5.0 or 3.6.0, not
+- Loyalty rule D: section `loyalty-first-conversion` (a separate script during the development; a store and a head office; APP_VERSION 3.5.0 or 3.6.0, not
   changed): `loyalty_program.first_conversion_min_balance int` and `loyalty_member.first_conversion_at datetime2`,
   nullable, in Hibernate's form (`LoyaltyScriptsColumnsTest`), each guarded; then the members without a date
   get the date of their first `REDEEMED` row (only those: a second run changes nothing). Not run on any database yet.
-- Loyalty step 3: `db/3.6.0/loyalty-earn-base.sql` (a store and a head office; APP_VERSION 3.5.0 or 3.6.0, not changed):
+- Loyalty step 3: section `loyalty-earn-base` (a separate script during the development; a store and a head office; APP_VERSION 3.5.0 or 3.6.0, not changed):
   `sales_header.loyalty_earn_base double precision`, nullable, in Hibernate's form (`LoyaltyScriptsColumnsTest`),
   guarded; no data (null: a ticket of before, its returns as before). Not run on any database yet.
-- Loyalty rule C: `db/3.6.0/loyalty-payment-methods.sql` (a store and a head office; APP_VERSION 3.5.0 or 3.6.0, not
+- Loyalty rule C: section `loyalty-payment-methods` (a separate script during the development; a store and a head office; APP_VERSION 3.5.0 or 3.6.0, not
   changed): `payment_method.gives_loyalty_points bit`, nullable, in Hibernate's form (`LoyaltyScriptsColumnsTest`),
   guarded; then yes (1) for every method without a value (a second run never undoes a "no").
-- Loyalty rules A and B: `db/3.6.0/loyalty-eligible-lines.sql` (a store and a head office; APP_VERSION 3.5.0 or 3.6.0,
+- Loyalty rules A and B: section `loyalty-eligible-lines` (a separate script during the development; a store and a head office; APP_VERSION 3.5.0 or 3.6.0,
   not changed): `loyalty_program.promotion_lines_earn_points bit`, `clearance_lines_earn_points bit`,
   `sales_line.loyalty_eligible bit`, nullable, in Hibernate's form (`LoyaltyScriptsColumnsTest`), guarded; no data.
 - Conventions, step 1, part B2: the tables `convention` and `convention_card` (core: a store and a head office), in

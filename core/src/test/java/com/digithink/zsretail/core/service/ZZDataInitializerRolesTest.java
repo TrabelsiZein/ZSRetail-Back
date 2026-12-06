@@ -331,7 +331,7 @@ class ZZDataInitializerRolesTest {
 		assertTrue(before.get("ADMIN").getPermissions().containsAll(CART_RIGHTS), "ADMIN of before, at the start");
 		for (String name : new String[] { "RESPONSIBLE", "POS_USER" }) {
 			assertTrue(Collections.disjoint(CART_RIGHTS, before.get(name).getPermissions()),
-					name + " of before: only db/3.6.0/till-line-rights.sql gives them");
+					name + " of before: only db/3.6.0/update.sql gives them");
 		}
 		Map<String, AppRole> headOffice = seedRoles(headOffice(), true, Collections.emptyMap());
 		assertTrue(Collections.disjoint(CART_RIGHTS, headOffice.get("ADMIN").getPermissions()), "head office");

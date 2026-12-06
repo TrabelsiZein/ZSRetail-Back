@@ -39,7 +39,7 @@ public enum BadgePermission {
 
 	/**
 	 * 3.6.0 (ZEN): the two cart rights, given to every role: a new store database (ZZDataInitializer), a database of
-	 * before (db/3.6.0/till-line-rights.sql), ADMIN of every store at each start. A store restricts them on the Roles
+	 * before (db/3.6.0/update.sql), ADMIN of every store at each start. A store restricts them on the Roles
 	 * page (ADMIN gets them back at its next start).
 	 */
 	public static final java.util.Set<BadgePermission> CART = java.util.Collections.unmodifiableSet(

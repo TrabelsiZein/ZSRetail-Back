@@ -37,8 +37,9 @@ public class GeneralSetupService extends _BaseService<GeneralSetup, Long> {
 	private java.util.List<GeneralSetupChangeListener> changeListeners;
 
 	/**
-	 * 3.5.0, ticket templates step 6: rows no longer created, read or shown; an installation of before keeps them one
-	 * release as source data (their values were carried into the ticket templates), then the next release drops them.
+	 * 3.5.0, ticket templates step 6: rows no longer created, read or shown; an installation of before kept them during
+	 * 3.5.0 as source data (their values were carried into the ticket templates), and db/3.6.0/update.sql deletes them.
+	 * The filter stays: such a row, written by hand, is still never shown nor read.
 	 */
 	public static final java.util.Set<String> RETIRED_CODES = java.util.Collections.unmodifiableSet(new java.util.HashSet<>(
 			java.util.Arrays.asList("TICKET_RENDERER", "TICKET_SHOW_LOYALTY_BALANCE", "TICKET_SHOW_LOYALTY_EARNED")));

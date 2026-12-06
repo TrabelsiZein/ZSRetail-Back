@@ -49,6 +49,9 @@
 
 ## Sale ticket (2.2.2)
 
+**Retired.** Since 3.5.0 these settings are the ticket templates' (`modules/ticket-templates.md`; the 3.5.0 script
+carried them), and `db/3.6.0/update.sql` drops the five columns. The table below is the history of 2.2.2 to 3.4.0.
+
 Block "Sale ticket" of the Company Information page, five nullable columns of `company_information` (null = the ticket of
 2.2.1; added by `db/2.2.2/update.sql`, as Hibernate would at the first start; `varchar` like the other text columns, so
 Arabic text is not kept, as for the invoice footer note). Each store has its own; nothing travels to or from the head office.

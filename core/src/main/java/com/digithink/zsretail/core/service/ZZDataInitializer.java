@@ -217,7 +217,7 @@ public class ZZDataInitializer {
 			wanted.addAll(TICKET_TEMPLATE_ADMIN_PERMISSIONS); // 3.5.0, ticket templates step 2: "Modèles de tickets"
 			wanted.addAll(CASH_MOVEMENT_PERMISSIONS); // 3.2.0, POS machines step 5: the cash movements at the till
 			// 3.6.0: removing a cart line, emptying the cart (an administrator's badge opens them even where
-			// db/3.6.0/till-line-rights.sql was not run)
+			// db/3.6.0/update.sql was not run)
 			wanted.addAll(CART_PERMISSIONS);
 			// 3.1.1: the "Head office" pages (Jobs, Communications, Data exchanged) on a store linked after its database was
 			// created (its ADMIN role was made without them)
@@ -395,7 +395,7 @@ public class ZZDataInitializer {
 	/**
 	 * 3.6.0 (ZEN): the two cart rights (till:remove-line, till:empty-cart), on every role of a new store database, the
 	 * cashier's included; ADMIN of every store at each start; the roles of a database of before from
-	 * db/3.6.0/till-line-rights.sql. The store restricts them on the Roles page. Never on a head office (no till).
+	 * db/3.6.0/update.sql. The store restricts them on the Roles page. Never on a head office (no till).
 	 */
 	static final Set<String> CART_PERMISSIONS = BadgePermission.CART.stream().map(BadgePermission::key)
 			.collect(Collectors.toCollection(HashSet::new));
@@ -1428,7 +1428,7 @@ public class ZZDataInitializer {
 				false, ConfigType.BOOLEAN);
 		// 3.5.0, ticket templates step 6: the two loyalty ticket rows (and the renderer switch) are no longer created:
 		// the sale ticket's template decides (their values were carried at the upgrade); an old row stays in the table,
-		// hidden by GeneralSetupService.RETIRED_CODES, until the next release drops it
+		// hidden by GeneralSetupService.RETIRED_CODES, until db/3.6.0/update.sql deleted it
 		ensureConfig("TOMBOLA_ENABLED", "false",
 				"When enabled, a small tombola slip (ticket number + barcode + customer name + phone) is automatically printed alongside the main receipt for tickets attached to a loyalty member.",
 				false, ConfigType.BOOLEAN);

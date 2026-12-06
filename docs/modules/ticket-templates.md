@@ -32,8 +32,8 @@ No ticket setting is left in General setup or Company Information (step 6); `TOM
   ticket fields from the entity, the DTO, the service and the page; `TICKET_SHOW_LOYALTY_*` from `ZZDataInitializer`,
   `AdminLabels`, the General setup page and the sale's answer, `showLoyalty*`). In the database the five
   `company_information` columns and the three `general_setup` rows (`TICKET_RENDERER`, `TICKET_SHOW_LOYALTY_BALANCE`,
-  `_EARNED`) stay one release as source data, hidden (`GeneralSetupService.RETIRED_CODES`: not in `GET
-  /general-setup`, null by code), then are dropped together. The footer of a ticket is the template's: the invoice
+  `_EARNED`) stayed during 3.5.0 as source data, hidden (`GeneralSetupService.RETIRED_CODES`: not in `GET
+  /general-setup`, null by code); `db/3.6.0/update.sql` drops them together (its section `ticket-settings-dropped`). The footer of a ticket is the template's: the invoice
   footer note of Company Information is for the A4 invoices only.
 - The identity (name, MF, address, phone, fax, e-mail, website, logo image) stays in Company Information (the A4
   invoices use it, and a head office never sends one store's identity): the template owns whether and how each prints.

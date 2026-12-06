@@ -32,14 +32,16 @@ import org.springframework.context.annotation.ClassPathScanningCandidateComponen
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 
 /**
- * 3.6.0, the loyalty scripts of db/3.6.0 add the columns Hibernate writes (SQLServer2012Dialect, Spring's naming): a start
- * before a script adds the same columns, the script then only fills what it fills. Nullable, no default.
- * - loyalty-first-conversion.sql (rule D): loyalty_program.first_conversion_min_balance, loyalty_member.first_conversion_at;
+ * 3.6.0, the loyalty sections of db/3.6.0/update.sql (each between its ">>> section" and "<<< section" lines; four
+ * separate scripts during the development, folded into update.sql at the closing) add the columns Hibernate writes
+ * (SQLServer2012Dialect, Spring's naming): a start before the script adds the same columns, the script then only fills
+ * what it fills. Nullable, no default.
+ * - loyalty-first-conversion (rule D): loyalty_program.first_conversion_min_balance, loyalty_member.first_conversion_at;
  *   the backfill touches only members without a date, from their REDEEMED rows (a second run changes nothing).
- * - loyalty-earn-base.sql (step 3): sales_header.loyalty_earn_base, no data (null: the formula of before).
- * - loyalty-payment-methods.sql (rule C): payment_method.gives_loyalty_points; yes (1) for every method without a value
+ * - loyalty-earn-base (step 3): sales_header.loyalty_earn_base, no data (null: the formula of before).
+ * - loyalty-payment-methods (rule C): payment_method.gives_loyalty_points; yes (1) for every method without a value
  *   (a second run changes nothing, a "no" set on the page stays).
- * - loyalty-eligible-lines.sql (rules A and B): loyalty_program.promotion_lines_earn_points, clearance_lines_earn_points,
+ * - loyalty-eligible-lines (rules A and B): loyalty_program.promotion_lines_earn_points, clearance_lines_earn_points,
  *   sales_line.loyalty_eligible, no data (null: yes, the behaviour of before).
  */
 class LoyaltyScriptsColumnsTest {
@@ -51,7 +53,7 @@ class LoyaltyScriptsColumnsTest {
 		assertEquals("first_conversion_min_balance int", column(table(ddl, "loyalty_program"), "first_conversion_min_balance"));
 		assertEquals("first_conversion_at datetime2", column(table(ddl, "loyalty_member"), "first_conversion_at"));
 
-		String script = normalised(script("loyalty-first-conversion.sql"));
+		String script = normalised(script("loyalty-first-conversion"));
 		assertTrue(script.contains("if object_id(n'loyalty_program', n'u') is not null and col_length(n'loyalty_program', "
 				+ "n'first_conversion_min_balance') is null alter table loyalty_program add first_conversion_min_balance int;"));
 		assertTrue(script.contains("if object_id(n'loyalty_member', n'u') is not null and col_length(n'loyalty_member', "
@@ -65,7 +67,7 @@ class LoyaltyScriptsColumnsTest {
 	@DisplayName("Step 3: sales_header.loyalty_earn_base, Hibernate's form, guarded; no data")
 	void earnBaseColumn() throws Exception {
 		assertEquals("loyalty_earn_base double precision", column(table(hibernateDdl(), "sales_header"), "loyalty_earn_base"));
-		String script = normalised(script("loyalty-earn-base.sql"));
+		String script = normalised(script("loyalty-earn-base"));
 		assertTrue(script.contains("if object_id(n'sales_header', n'u') is not null and col_length(n'sales_header', "
 				+ "n'loyalty_earn_base') is null alter table sales_header add loyalty_earn_base double precision;"));
 		assertTrue(!script.contains("update sales_header"), "no data");
@@ -76,7 +78,7 @@ class LoyaltyScriptsColumnsTest {
 	@DisplayName("Rule C: payment_method.gives_loyalty_points, Hibernate's form, guarded; yes only where empty")
 	void givesLoyaltyPointsColumn() throws Exception {
 		assertEquals("gives_loyalty_points bit", column(table(hibernateDdl(), "payment_method"), "gives_loyalty_points"));
-		String script = normalised(script("loyalty-payment-methods.sql"));
+		String script = normalised(script("loyalty-payment-methods"));
 		assertTrue(script.contains("if object_id(n'payment_method', n'u') is not null and col_length(n'payment_method', "
 				+ "n'gives_loyalty_points') is null alter table payment_method add gives_loyalty_points bit;"));
 		assertTrue(script.contains("update payment_method set gives_loyalty_points = 1 where gives_loyalty_points is null"),
@@ -92,7 +94,7 @@ class LoyaltyScriptsColumnsTest {
 		assertEquals("promotion_lines_earn_points bit", column(program, "promotion_lines_earn_points"));
 		assertEquals("clearance_lines_earn_points bit", column(program, "clearance_lines_earn_points"));
 		assertEquals("loyalty_eligible bit", column(table(ddl, "sales_line"), "loyalty_eligible"));
-		String script = normalised(script("loyalty-eligible-lines.sql"));
+		String script = normalised(script("loyalty-eligible-lines"));
 		assertTrue(script.contains("if object_id(n'loyalty_program', n'u') is not null and col_length(n'loyalty_program', "
 				+ "n'promotion_lines_earn_points') is null alter table loyalty_program add promotion_lines_earn_points bit;"));
 		assertTrue(script.contains("if object_id(n'loyalty_program', n'u') is not null and col_length(n'loyalty_program', "
@@ -150,10 +152,21 @@ class LoyaltyScriptsColumnsTest {
 		return sql.replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
 	}
 
+	/**
+	 * The section of db/3.6.0/update.sql between "-- >>> section name" and "-- <<< section name", with the script's
+	 * version check in front (the section itself has none: the script's first batch stops it all).
+	 */
 	private static String script(String name) throws Exception {
-		try (InputStream in = LoyaltyScriptsColumnsTest.class.getResourceAsStream("/db/3.6.0/" + name)) {
-			assertTrue(in != null, "db/3.6.0/" + name + " on the class path");
-			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		String script;
+		try (InputStream in = LoyaltyScriptsColumnsTest.class.getResourceAsStream("/db/3.6.0/update.sql")) {
+			assertTrue(in != null, "db/3.6.0/update.sql on the class path");
+			script = new String(in.readAllBytes(), StandardCharsets.UTF_8);
 		}
+		String versionCheck = "IF NOT EXISTS (SELECT 1 FROM APP_VERSION WHERE version IN ('3.5.0', '3.6.0'))";
+		assertTrue(script.contains(versionCheck), "the version check");
+		int start = script.indexOf("-- >>> section " + name);
+		int end = script.indexOf("-- <<< section " + name);
+		assertTrue(start >= 0 && end > start, "the section " + name + " in db/3.6.0/update.sql");
+		return versionCheck + "\n" + script.substring(start, end);
 	}
 }

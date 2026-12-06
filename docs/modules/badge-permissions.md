@@ -68,9 +68,10 @@ are the login's; until then the server, which reads the role on each request, ha
 
 Every role of a new store database holds both (`ZZDataInitializer.CART_PERMISSIONS`, the cashier's too); ADMIN of every
 store gets them at each start (an administrator's badge opens them even where the script was not run; restricted on
-the Roles page, ADMIN gets them back at its next start); the roles of a database of before get them from
-`db/3.6.0/till-line-rights.sql` (every role lacking them; run again later, it gives them back to a role restricted
-since). A store restricts them on the Roles page ("Actions de caisse"). `TillRightsMigration` never gives them.
+the Roles page, ADMIN gets them back at its next start); the roles of a database of before get them from the section
+`till-line-rights` of `db/3.6.0/update.sql` (every role lacking them, only on the pass from 3.5.0: a later run never
+gives them back to a role restricted since). A store restricts them on the Roles page ("Actions de caisse").
+`TillRightsMigration` never gives them.
 
 ## The rights are the role's
 
