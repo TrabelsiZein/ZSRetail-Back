@@ -21,6 +21,7 @@ import com.digithink.zsretail.core.controller._BaseController;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.ReturnLine;
+import com.digithink.zsretail.store.seller.service.SellerNames;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
@@ -68,6 +69,19 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 	/** 3.2.0, POS machines step 2: the POS machine of each return's session (the history's column). */
 	@Autowired
 	private SessionPosMachineService sessionPosMachineService;
+
+	/** 3.7.0, sellers B5: the sellers' code and name of the sold lines (absent only in tests built by hand). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.seller.service.SellerNames sellerNames;
+
+	/** 3.7.0, sellers B5 (decision 5): a return line's seller is its sold line's, filled here; no column of its own. */
+	private void fillSellers(java.util.List<ReturnLine> returnLines) {
+		if (sellerNames != null) {
+			java.util.List<com.digithink.zsretail.core.model.SalesLine> sold = new java.util.ArrayList<>();
+			returnLines.forEach(l -> sold.add(l.getOriginalSalesLine()));
+			sellerNames.fill(sold);
+		}
+	}
 
 	/** 3.6.0, conventions B5: the original ticket's convention on the return's detail. */
 	@Autowired(required = false)
@@ -127,6 +141,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 		lineData.put("returnedQuantity", returnedQuantity);
 		lineData.put("remainingQuantity", 0);
 		lineData.put("returnable", false);
+		SellerNames.put(lineData, salesLine); // 3.7.0, sellers B5
 		lineData.put("notReturnableReason", Quantities.notAllowedInStore(
 				salesLine.getItem() == null ? null : salesLine.getItem().getItemCode(),
 				salesLine.getItem() == null ? null : salesLine.getItem().getName(), salesLine.getQuantity()));
@@ -306,6 +321,9 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			// Get sales lines
 			java.util.List<com.digithink.zsretail.core.model.SalesLine> salesLines = salesLineRepository
 					.findBySalesHeader(salesHeader);
+			if (sellerNames != null) {
+				sellerNames.fill(salesLines); // 3.7.0, sellers B5
+			}
 
 			// Get all return headers for this sales header (there can be multiple returns
 			// for the same ticket)
@@ -353,6 +371,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 								salesLine.getLineTotalIncludingVat() - returned.lineTotalIncludingVat(salesLine.getId()));
 					}
 					lineData.put("decimalReturned", returned.withDecimals(salesLine.getId()));
+					SellerNames.put(lineData, salesLine); // 3.7.0, sellers B5: the sold line's seller
 					lineData.put("discountSource", salesLine.getDiscountSource());
 					if (salesLine.getPromotion() != null) {
 						Map<String, Object> promoData = new HashMap<>();
@@ -437,6 +456,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 
 			// Fetch full return data including lines
 			java.util.List<ReturnLine> returnLines = returnLineRepository.findByReturnHeader(returnHeader);
+			fillSellers(returnLines); // 3.7.0, sellers B5
 
 			// Create response map with all return data (avoiding circular references)
 			Map<String, Object> returnResponse = new HashMap<>();
@@ -515,6 +535,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 
 			// Get return lines
 			java.util.List<ReturnLine> returnLines = returnLineRepository.findByReturnHeader(returnHeader);
+			fillSellers(returnLines); // 3.7.0, sellers B5
 
 			// Create response (avoiding circular references)
 			Map<String, Object> response = new HashMap<>();
@@ -621,6 +642,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			vatPercent = line.getItem().getDefaultVAT();
 		}
 		lineData.put("vatPercent", vatPercent);
+		SellerNames.put(lineData, line.getOriginalSalesLine()); // 3.7.0, sellers B5 (decision 5): the sold line's
 
 		// Add item details (absent, not null, when the line has no item, as before)
 		if (line.getItem() != null) {

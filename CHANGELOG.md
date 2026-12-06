@@ -24,6 +24,10 @@ end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) 
   the split payment copies the held line's); an id no seller has: 400 `SELLER_UNKNOWN` (an inactive seller passes);
   `SELLER_MODE` MANDATORY: a payment with a line without a seller is refused, 409 `SELLER_REQUIRED` with the lines'
   positions, the tax stamp line excepted, a hold never refused; the module off, the id is ignored.
+- Sellers, B5: the lines read back carry `sellerId`, `sellerCode`, `sellerName` (absent without a seller): the sale's
+  and the held ticket's answers, the held tickets, the table tickets, the split part, a ticket's details, the return
+  screen's lines and a return's details (its sold line's seller, decision 5). One query per ticket, none without a
+  seller; the names are read with the module off too (a ticket sold while it was on).
 
 ### Config
 - `seller.enabled` (store, default false; the store type file says false): `docs/config/reference-store.properties`,

@@ -72,6 +72,16 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 	@Autowired
 	private SessionPosMachineService sessionPosMachineService;
 
+	/** 3.7.0, sellers B5: the sellers' code and name on the lines read back (absent only in tests built by hand). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.seller.service.SellerNames sellerNames;
+
+	/** A ticket's lines as stored, each with its seller's code and name (3.7.0, sellers B5). */
+	private java.util.List<SalesLine> linesOf(SalesHeader ticket) {
+		java.util.List<SalesLine> lines = salesLineRepository.findBySalesHeader(ticket);
+		return sellerNames == null ? lines : sellerNames.fill(lines);
+	}
+
 	/** 3.6.0, conventions step 3, part C1: the held tickets' cards, put back by the till on recall. */
 	@Autowired
 	private com.digithink.zsretail.store.service.ConventionResolver conventionResolver;
@@ -147,7 +157,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			SalesHeader salesHeader = service.processCompleteSale(request, currentUser);
 
 			// Fetch full sale data including lines and payments for receipt printing
-			java.util.List<SalesLine> salesLines = salesLineRepository.findBySalesHeader(salesHeader);
+			java.util.List<SalesLine> salesLines = linesOf(salesHeader);
 			java.util.List<Payment> payments = paymentRepository.findBySalesHeader(salesHeader);
 
 			// Create response map with all sale data
@@ -225,7 +235,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			SalesHeader salesHeader = service.savePendingSale(request, currentUser);
 
 			// Fetch sales lines for response
-			java.util.List<SalesLine> salesLines = salesLineRepository.findBySalesHeader(salesHeader);
+			java.util.List<SalesLine> salesLines = linesOf(salesHeader);
 
 			// Create response map
 			Map<String, Object> saleResponse = new HashMap<>();
@@ -309,7 +319,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			Map<Long, ConventionPriceInfoDTO> heldCards = heldCards(pendingSales);
 			java.util.List<Map<String, Object>> result = new java.util.ArrayList<>();
 			for (SalesHeader sale : pendingSales) {
-				java.util.List<SalesLine> salesLines = salesLineRepository.findBySalesHeader(sale);
+				java.util.List<SalesLine> salesLines = linesOf(sale);
 
 				Map<String, Object> saleMap = new HashMap<>();
 				saleMap.put("id", sale.getId());
@@ -363,7 +373,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			Map<Long, ConventionPriceInfoDTO> heldCards = heldCards(tableTickets);
 			java.util.List<Map<String, Object>> result = new java.util.ArrayList<>();
 			for (SalesHeader sale : tableTickets) {
-				java.util.List<SalesLine> salesLines = salesLineRepository.findBySalesHeader(sale);
+				java.util.List<SalesLine> salesLines = linesOf(sale);
 
 				Map<String, Object> saleMap = new HashMap<>();
 				saleMap.put("id", sale.getId());
@@ -528,7 +538,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			SalesHeader salesHeader = service.completePendingSale(id, request, currentUser);
 
 			// Fetch full sale data including lines and payments for receipt printing
-			java.util.List<SalesLine> salesLines = salesLineRepository.findBySalesHeader(salesHeader);
+			java.util.List<SalesLine> salesLines = linesOf(salesHeader);
 			java.util.List<Payment> payments = paymentRepository.findBySalesHeader(salesHeader);
 
 			// Create response map with all sale data
@@ -676,7 +686,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			response.put("changeAmount", splitSale.getChangeAmount());
 			response.put("completedDate", splitSale.getCompletedDate());
 			response.put("customer", splitSale.getCustomer());
-			java.util.List<SalesLine> lines = salesLineRepository.findBySalesHeader(splitSale);
+			java.util.List<SalesLine> lines = linesOf(splitSale);
 			response.put("salesLines", lines);
 			putConvention(response, splitSale); // 3.6.0 C5: the part's receipt
 			// 3.5.0, ticket templates step 2: the VAT by rate, for the block "TVA par taux" of the split bill
@@ -759,7 +769,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 			java.util.List<Map<String, Object>> content = new java.util.ArrayList<>();
 			for (SalesHeader ticket : ticketPage.getContent()) {
-				java.util.List<SalesLine> salesLines = salesLineRepository.findBySalesHeader(ticket);
+				java.util.List<SalesLine> salesLines = salesLineRepository.findBySalesHeader(ticket); // counted only
 				java.util.List<Payment> payments = paymentRepository.findBySalesHeader(ticket);
 
 				Map<String, Object> ticketMap = new HashMap<>();
@@ -952,7 +962,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			}
 
 			SalesHeader ticket = ticketOpt.get();
-			java.util.List<SalesLine> salesLines = salesLineRepository.findBySalesHeader(ticket);
+			java.util.List<SalesLine> salesLines = linesOf(ticket);
 			java.util.List<Payment> payments = paymentRepository.findBySalesHeader(ticket);
 
 			Map<String, Object> ticketMap = new HashMap<>();
