@@ -24,7 +24,9 @@ import lombok.NoArgsConstructor;
  */
 @Entity
 // 3.2.0: the lines of a ticket (the Journal, the tickets X / Z, the discounts of the page Écarts de caisse), by an index (db/3.2.0/update.sql step 19; Hibernate creates it on a new database)
-@Table(indexes = @Index(name = "ix_sales_line_sales_header", columnList = "sales_header_id"))
+@Table(indexes = { @Index(name = "ix_sales_line_sales_header", columnList = "sales_header_id"),
+		// 3.7.0, sellers: is a seller used (never deleted then), the report per seller (db/3.7.0/update.sql, sales-line-seller)
+		@Index(name = "ix_sales_line_seller", columnList = "seller_id") })
 @Data
 @EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor
@@ -126,6 +128,26 @@ public class SalesLine extends _BaseEntity {
 	private Boolean loyaltyEligible;
 
 	/** The quantity without trailing zeros (the column has 3 decimals): 2.000 is 2, 0.200 is 0.2. */
+	/**
+	 * 3.7.0, sellers (docs/modules/sellers.md): the seller of the line ("conseiller de vente"), a row of the store's table
+	 * seller (no foreign key: core does not know that table; a seller a line names is never deleted). Null: no seller (the
+	 * module off, "Sans vendeur", every line of before). Written by the sale's save from the till's sellerId, only while
+	 * seller.enabled is on; never by the generic API. A return line takes its original line's.
+	 */
+	@Column(name = "seller_id")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Long sellerId;
+
+	/** 3.7.0: the seller's code, filled when a ticket is read back or copied up (store SellerNames); never stored. */
+	@javax.persistence.Transient
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private String sellerCode;
+
+	/** 3.7.0: the seller's name, as sellerCode. */
+	@javax.persistence.Transient
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private String sellerName;
+
 	public BigDecimal getQuantity() {
 		return Quantities.normalize(quantity);
 	}

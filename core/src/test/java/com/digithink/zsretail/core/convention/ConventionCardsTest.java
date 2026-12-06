@@ -366,6 +366,27 @@ class ConventionCardsTest {
 		assertEquals(Collections.singletonList("LYLA-1"), numbers(id));
 	}
 
+	@Test
+	@DisplayName("3.7.0: VND-... is kept for the seller cards (the till reads a VND- scan as a seller): a card by hand there"
+			+ " is refused (kind SELLER_RANGE, any case), VNDA-1 is not; a generation whose prefix would make VND- numbers too")
+	void sellerRange() {
+		long id = convention("MIN");
+		ConventionException range = refused("CONVENTION_CARD_NUMBER_RESERVED", () -> add(id, " vnd-000001 ", null, null,
+				null));
+		assertEquals("SELLER_RANGE", range.getParams().get("kind"));
+		assertEquals("VND-000001", range.getParams().get("number"));
+		add(id, "VNDA-1", null, null, null);
+		assertEquals(Collections.singletonList("VNDA-1"), numbers(id));
+
+		bed.tx(() -> {
+			Convention c = bed.conventions.findById(id).get();
+			c.setCardPrefix("VND");
+			return bed.conventions.save(c);
+		});
+		assertEquals("VND", refused("CONVENTION_PREFIX_SELLER_RANGE", () -> generate(id, 3)).getParams().get("prefix"));
+		assertEquals(Collections.singletonList("VNDA-1"), numbers(id));
+	}
+
 	// ─── Block, unblock, the holder ──────────────────────────────────
 
 	@Test

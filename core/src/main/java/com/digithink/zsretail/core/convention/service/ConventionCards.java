@@ -189,6 +189,11 @@ public class ConventionCards {
 					+ c.prefixInEffect() + "' would start with LYL-, kept for the loyalty cards: choose another prefix.",
 					"prefix", c.prefixInEffect());
 		}
+		if (ConventionNumbers.prefixInSellerRange(c.prefixInEffect())) { // 3.7.0: VND- is kept for the seller cards
+			throw ConventionException.refused("CONVENTION_PREFIX_SELLER_RANGE", "The card numbers of the prefix '"
+					+ c.prefixInEffect() + "' would start with VND-, kept for the seller cards: choose another prefix.",
+					"prefix", c.prefixInEffect());
+		}
 		String start = c.prefixInEffect() + "-";
 		int digits = c.getCardDigits();
 		long max = (long) Math.pow(10, digits) - 1;
@@ -253,6 +258,11 @@ public class ConventionCards {
 			throw ConventionException.refused("CONVENTION_CARD_NUMBER_RESERVED", "The number " + number + " starts with"
 					+ " LYL-, kept for the loyalty cards: the till would read it as one.", "number", number, "kind",
 					"LOYALTY_RANGE");
+		}
+		if (ConventionNumbers.inSellerRange(number)) { // 3.7.0: before any query
+			throw ConventionException.refused("CONVENTION_CARD_NUMBER_RESERVED", "The number " + number + " starts with"
+					+ " VND-, kept for the seller cards: the till would read it as one.", "number", number, "kind",
+					"SELLER_RANGE");
 		}
 		cards.findByCardNumber(number).ifPresent(existing -> {
 			throw numberTaken(number, existing.getConvention().getCode());

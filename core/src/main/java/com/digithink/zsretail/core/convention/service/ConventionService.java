@@ -308,6 +308,11 @@ public class ConventionService {
 		// Step 3, C1: the numbers it would generate must not start with LYL-, kept for the loyalty cards (the prefix in
 		// effect: empty is the code); with cards the prefix is fixed, the generation checks again
 		String inEffect = prefix == null ? c.getCode() : prefix;
+		// 3.7.0: nor with VND-, kept for the seller cards (the till reads a VND-... scan as a seller's card)
+		if (!hasCards && recognition == ConventionRecognition.CARDS && ConventionNumbers.prefixInSellerRange(inEffect)) {
+			throw ConventionException.refused("CONVENTION_PREFIX_SELLER_RANGE", "The card numbers of the prefix '" + inEffect
+					+ "' would start with VND-, kept for the seller cards: choose another prefix.", "prefix", inEffect);
+		}
 		if (!hasCards && recognition == ConventionRecognition.CARDS && ConventionNumbers.prefixInLoyaltyRange(inEffect)) {
 			throw ConventionException.refused("CONVENTION_PREFIX_RESERVED", "The card numbers of the prefix '" + inEffect
 					+ "' would start with LYL-, kept for the loyalty cards: choose another prefix.", "prefix", inEffect);

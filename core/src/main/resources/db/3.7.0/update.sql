@@ -58,6 +58,23 @@ ELSE
 GO
 -- <<< section seller-table
 
+-- >>> section sales-line-seller
+-- Sellers, B3 (docs/modules/sellers.md): the seller of a ticket line, sales_line.seller_id, nullable (null: no seller,
+-- every line of before), and its index (is a seller used, the report per seller). On every database that has sales_line
+-- (a head office has the table, empty: the same as Hibernate makes it). No foreign key: core's SalesLine does not know
+-- the store's table seller (a seller a line names is never deleted). In Hibernate's form (SalesLineSellerColumnTest).
+IF OBJECT_ID(N'sales_line', N'U') IS NOT NULL AND COL_LENGTH(N'sales_line', N'seller_id') IS NULL
+	alter table sales_line add seller_id bigint;
+GO
+IF OBJECT_ID(N'sales_line', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_sales_line_seller' AND object_id = OBJECT_ID(N'sales_line'))
+	create index ix_sales_line_seller on sales_line (seller_id);
+GO
+IF COL_LENGTH(N'sales_line', N'seller_id') IS NOT NULL
+	PRINT N'3.7.0 sales-line-seller: sales_line.seller_id and ix_sales_line_seller are there.';
+GO
+-- <<< section sales-line-seller
+
 UPDATE APP_VERSION SET version = '3.7.0';
 
 -- The release notes of 3.7.0 are written from CHANGELOG.md when the version is closed (nothing to tell the users yet).

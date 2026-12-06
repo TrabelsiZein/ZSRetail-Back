@@ -167,6 +167,16 @@ class ConventionCardImportTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0: a number in the seller cards' range (VND-..., any case) refused as SELLER_RANGE; VNDA-1 kept")
+	void sellerRange() {
+		long id = bed.create(ConventionTestBed.form("MIN"));
+		Map<String, Object> answer = run(id, xlsx(HEADER, row("vnd-000500"), row("VNDA-1")));
+		assertEquals(1, answer.get("accepted"));
+		assertEquals(Collections.singletonList("2 SELLER_RANGE"), reasons(answer));
+		assertEquals(Collections.singletonList("VNDA-1"), numbers(id));
+	}
+
+	@Test
 	@DisplayName("Step 3, C1: a number in the loyalty cards' range (LYL-..., any case) refused as LOYALTY_RANGE, even with"
 			+ " no loyalty member yet; LYLA-1 kept")
 	void loyaltyRange() {

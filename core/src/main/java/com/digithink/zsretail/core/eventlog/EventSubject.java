@@ -40,6 +40,8 @@ public enum EventSubject {
 	CONVENTION,
 	/** 3.6.0, part B4: a convention's card, identified by its id (its number as the label). */
 	CONVENTION_CARD,
+	/** 3.7.0: a seller of the store, identified by its id (its code as the label). */
+	SELLER,
 	/** The event log itself: its start, its settings, its cleanups. */
 	EVENT_LOG
 }

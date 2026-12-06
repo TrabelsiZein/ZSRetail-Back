@@ -56,6 +56,20 @@ public final class ConventionNumbers {
 		return HIDDEN + number.substring(number.length() - shown);
 	}
 
+	/**
+	 * 3.7.0, sellers: a number of the seller cards' range (VND-...), never a convention card's: the till reads a scanned
+	 * VND-... as a seller's card before anything else (SellerSettings.CARD_START). A normalised value.
+	 */
+	public static boolean inSellerRange(String normalised) {
+		return com.digithink.zsretail.core.seller.SellerSettings.inCardRange(normalised);
+	}
+
+	/** 3.7.0: a prefix whose generated numbers (prefix + "-" + digits) would be in the seller cards' range. */
+	public static boolean prefixInSellerRange(String prefix) {
+		String normalised = normalise(prefix);
+		return normalised != null && inSellerRange(normalised + "-");
+	}
+
 	/** Step 3, C1: a prefix whose generated numbers (prefix + "-" + digits) would be in the loyalty cards' range. */
 	public static boolean prefixInLoyaltyRange(String prefix) {
 		String normalised = normalise(prefix);

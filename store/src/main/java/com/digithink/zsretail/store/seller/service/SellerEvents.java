@@ -1,0 +1,103 @@
+package com.digithink.zsretail.store.seller.service;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.stereotype.Component;
+
+import com.digithink.zsretail.core.config.ConditionalOnInstallation;
+import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.eventlog.EventCode;
+import com.digithink.zsretail.core.eventlog.service.AdminEvents;
+import com.digithink.zsretail.core.eventlog.service.EventLog;
+import com.digithink.zsretail.core.eventlog.service.NewEvent;
+import com.digithink.zsretail.store.seller.model.Seller;
+
+import lombok.extern.log4j.Log4j2;
+
+/**
+ * 3.7.0, sellers: the Sellers page's gestures in the event log (EventCode SELLER_*, subject SELLER: the seller's id, its
+ * code as the label). Nothing when the event log is off; a mistake is one WARN, never the gesture's failure.
+ */
+@Component
+@ConditionalOnInstallation(Installation.SELLER)
+@Log4j2
+public class SellerEvents {
+
+	private final EventLog eventLog;
+
+	public SellerEvents(EventLog eventLog) {
+		this.eventLog = eventLog;
+	}
+
+	public static Map<String, String> describe(Seller s) {
+		Map<String, String> m = new LinkedHashMap<>();
+		if (s == null) {
+			return m;
+		}
+		m.put("Code", s.getCode());
+		m.put("Nom", s.getName());
+		m.put("Carte", s.getCardNumber());
+		return m;
+	}
+
+	public void created(Seller s) {
+		run(EventCode.SELLER_CREATED, () -> eventLog.write(NewEvent.of(EventCode.SELLER_CREATED).subject(s.getId(), s.getCode())
+				.details(label(s) + " créé : " + String.join(" ; ", values(describe(s))) + ".")));
+	}
+
+	public void updated(Map<String, String> before, Seller s) {
+		run(EventCode.SELLER_UPDATED, () -> {
+			List<String> changes = AdminEvents.changes(before, describe(s));
+			if (!changes.isEmpty()) {
+				eventLog.write(NewEvent.of(EventCode.SELLER_UPDATED).subject(s.getId(), s.getCode())
+						.details(label(s) + " modifié : " + String.join(" ; ", changes) + "."));
+			}
+		});
+	}
+
+	public void activeChanged(Seller s, boolean active) {
+		EventCode code = active ? EventCode.SELLER_REACTIVATED : EventCode.SELLER_DEACTIVATED;
+		run(code, () -> eventLog.write(NewEvent.of(code).subject(s.getId(), s.getCode())
+				.change(active ? "inactif" : "actif", active ? "actif" : "inactif")
+				.details(label(s) + (active ? " réactivé." : " désactivé."))));
+	}
+
+	public void deleted(Seller s) {
+		run(EventCode.SELLER_DELETED, () -> eventLog.write(NewEvent.of(EventCode.SELLER_DELETED).subject(s.getId(), s.getCode())
+				.details(label(s) + " supprimé : " + String.join(" ; ", values(describe(s))) + ".")));
+	}
+
+	public void cardReplaced(Seller s, String before) {
+		run(EventCode.SELLER_CARD_REPLACED, () -> eventLog.write(NewEvent.of(EventCode.SELLER_CARD_REPLACED)
+				.subject(s.getId(), s.getCode()).change(before, s.getCardNumber())
+				.details(label(s) + " : nouvelle carte " + s.getCardNumber() + ", l'ancienne " + before + " n'est plus lue.")));
+	}
+
+	private static String label(Seller s) {
+		return "Vendeur " + s.getCode() + (s.getName() == null ? "" : " « " + s.getName().trim() + " »");
+	}
+
+	private static List<String> values(Map<String, String> m) {
+		List<String> out = new ArrayList<>();
+		m.forEach((k, v) -> {
+			if (v != null && !v.trim().isEmpty()) {
+				out.add(k + " " + v.trim());
+			}
+		});
+		return out;
+	}
+
+	private void run(EventCode code, Runnable making) {
+		if (!eventLog.stores(code)) {
+			return;
+		}
+		try {
+			making.run();
+		} catch (RuntimeException e) {
+			log.warn("Event log: {} not written ({})", code, e.toString());
+		}
+	}
+}

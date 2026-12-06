@@ -128,6 +128,8 @@ public class ConventionCardImport {
 				refused.add(refusal(line, "NUMBER_INVALID"));
 			} else if (ConventionNumbers.inLoyaltyRange(number)) {
 				refused.add(refusal(line, "LOYALTY_RANGE")); // step 3, C1: LYL-... is kept for the loyalty cards
+			} else if (ConventionNumbers.inSellerRange(number)) {
+				refused.add(refusal(line, "SELLER_RANGE")); // 3.7.0: VND-... is kept for the seller cards
 			} else if (firstRow.containsKey(number)) {
 				refused.add(refusal(line, "DUPLICATE_IN_FILE", "firstRow", firstRow.get(number)));
 			} else if (line.holderName.length() > ConventionCard.HOLDER_NAME_LENGTH) {

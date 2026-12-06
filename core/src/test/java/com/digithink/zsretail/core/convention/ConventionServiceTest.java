@@ -178,6 +178,19 @@ class ConventionServiceTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0: a prefix in effect whose numbers would start with VND- (kept for the seller cards) is refused, the"
+			+ " code standing for an empty prefix; VNDA is fine")
+	void prefixInTheSellerRange() {
+		assertEquals("VND", createRefused("CONVENTION_PREFIX_SELLER_RANGE", f -> f.cardPrefix = " vnd ").getParams()
+				.get("prefix"));
+		Form coded = ConventionTestBed.form("VND");
+		assertEquals("VND", refused("CONVENTION_PREFIX_SELLER_RANGE", () -> bed.create(coded)).getParams().get("prefix"));
+		assertEquals(0, bed.conventions.count());
+		bed.create(ConventionTestBed.form("VNDA")); // its numbers start with VNDA-, not VND-
+		assertEquals(1, bed.conventions.count());
+	}
+
+	@Test
 	@DisplayName("Step 3, C1: a prefix in effect whose numbers would start with LYL- (kept for the loyalty cards) is"
 			+ " refused, the code standing for an empty prefix; LYLA or a NO_CARD convention coded LYL are fine; a"
 			+ " convention switched to CARDS is checked then")

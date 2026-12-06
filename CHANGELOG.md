@@ -15,6 +15,11 @@ end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) 
   `SELLER_MODE` (OPTIONAL / MANDATORY, seeded OPTIONAL on a store with the module on), the rights
   `read:admin-sellers` / `write:admin-sellers` given to ADMIN there.
 - Sellers, B2: the store's table `seller` (code unique, name, card `VND-...` unique, active; no login).
+- Sellers, B3: the Sellers page's API `/sellers` (list, one, create, change, active, new card, delete; the till's
+  `GET /sellers/till`), the card `VND-000001...` made by the server (skipping a number an item, a barcode, a loyalty
+  card, a convention card or a badge already holds), a used seller's code fixed and never deleted (decision 7), the
+  events `SELLER_*` (subject `SELLER`), `sales_line.seller_id` (the generic sales-line API never writes it), the
+  convention side refusing `VND-` (`CONVENTION_PREFIX_SELLER_RANGE`, kind and reason `SELLER_RANGE`).
 
 ### Config
 - `seller.enabled` (store, default false; the store type file says false): `docs/config/reference-store.properties`,
@@ -25,6 +30,8 @@ end B1 to B6 built, the report per seller (B7) and the screens (front F1 to F5) 
   a step that needs the database adds its section there, never a file beside it.
 - Section `seller-table` (B2): `create table seller` in Hibernate's form with `uk_seller_code` and
   `uk_seller_card_number`, on a store database only (guarded by `quick_quantity`); prints the sellers' count.
+- Section `sales-line-seller` (B3): `sales_line.seller_id bigint` (no foreign key) and `ix_sales_line_seller`, on
+  every database (Hibernate adds it on both applications).
 
 ## 3.6.0 — released 2026-12-06 (branch `release/3.6.0`, tag `v3.6.0`, opened from tag `v3.5.0` on 2026-11-27)
 

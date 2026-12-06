@@ -184,6 +184,18 @@ public enum EventCode {
 	CONVENTION_CARDS_IMPORTED(EventSubject.CONVENTION, NOTABLE, "Cartes de convention importées"),
 	/** One export for the card printer, the cards written in the amount (their first export stamped). */
 	CONVENTION_CARDS_EXPORTED(EventSubject.CONVENTION, NOTABLE, "Cartes de convention exportées"),
+	// ── Sellers (3.7.0, store.seller.service.SellerEvents; docs/modules/sellers.md) ──
+	/** A seller created on the Sellers page: its code, name and card. */
+	SELLER_CREATED(EventSubject.SELLER, NOTABLE, "Vendeur créé"),
+	/** Its code or name changed (each field before → after); nothing when nothing changed. */
+	SELLER_UPDATED(EventSubject.SELLER, NOTABLE, "Vendeur modifié"),
+	SELLER_DEACTIVATED(EventSubject.SELLER, NOTABLE, "Vendeur désactivé"),
+	SELLER_REACTIVATED(EventSubject.SELLER, NOTABLE, "Vendeur réactivé"),
+	/** Only a seller no ticket line names is deleted (a used one is deactivated): its values in the details. */
+	SELLER_DELETED(EventSubject.SELLER, NOTABLE, "Vendeur supprimé"),
+	/** A new card for a seller (a lost card): the old number and the new one; the old card no longer reads. */
+	SELLER_CARD_REPLACED(EventSubject.SELLER, NOTABLE, "Carte de vendeur remplacée"),
+
 
 	// ── Stock, inventory, purchases ──
 	STOCK_ADJUSTED(EventSubject.ITEM, ALERT, "Stock ajusté"),

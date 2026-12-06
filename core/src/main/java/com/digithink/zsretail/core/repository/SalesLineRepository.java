@@ -59,4 +59,11 @@ public interface SalesLineRepository extends _BaseRepository<SalesLine, Long> {
 	@Query("SELECT l.salesHeader.id, l.id, i.itemCode, l.quantity, l.unitPriceIncludingVat, l.lineTotalIncludingVat,"
 			+ " l.conventionAmount FROM SalesLine l LEFT JOIN l.item i WHERE l.salesHeader.id IN :ticketIds")
 	List<Object[]> statementLines(@Param("ticketIds") java.util.Collection<Long> ticketIds);
+
+	/** 3.7.0, sellers: the sellers among these that a ticket line names (used: deactivated, never deleted). */
+	@Query("select distinct l.sellerId from SalesLine l where l.sellerId in :ids")
+	List<Long> usedSellerIds(@Param("ids") java.util.Collection<Long> ids);
+
+	/** 3.7.0, sellers: a ticket line names this seller. */
+	boolean existsBySellerId(Long sellerId);
 }
