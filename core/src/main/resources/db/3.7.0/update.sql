@@ -1,5 +1,6 @@
 -- ============================================================
--- Version 3.7.0 (in progress) — the sellers: seller-table, sales-line-seller, ho-line-seller, release-notes
+-- Version 3.7.0 (in progress) — the sellers: seller-table, sales-line-seller, ho-line-seller; loyalty members:
+-- loyalty-members; release-notes
 -- ============================================================
 -- Deployment order (a database at 3.6.0; CHANGELOG.md, 3.7.0, "Before deployment"):
 --   1) Bring the database to 3.6.0 first (db/3.6.0/update.sql). This script stops, without changing anything, while
@@ -99,13 +100,56 @@ ELSE IF COL_LENGTH(N'ho_ticket_line', N'seller_name') IS NOT NULL AND COL_LENGTH
 GO
 -- <<< section ho-line-seller
 
+-- >>> section loyalty-members
+-- Loyalty members, step 1 (docs/modules/loyalty.md, "Members: indexes, names, search, numbering"): before the members
+-- import, on every store and head office (both have the loyalty tables). In Hibernate's form (LoyaltyMembersScriptTest):
+-- a start with ddl-auto=update creates the two indexes itself, the script then adds nothing; it never changes a column's
+-- type, hence the names below.
+--   ix_loyalty_member_phone: the phone uniqueness check reads the members by phone at each enrolment (a scan before).
+--   ix_loyalty_transaction_member: a member's movements (history, first conversion rule, returns; a scan before).
+--   first_name, last_name: nvarchar(100), an Arabic name was stored as "?". Each column keeps its nullability (NOT NULL
+--   as Hibernate made it); a column longer than 100 (never made by this application) is left as it is, with a message.
+IF OBJECT_ID(N'loyalty_member', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_loyalty_member_phone' AND object_id = OBJECT_ID(N'loyalty_member'))
+	create index ix_loyalty_member_phone on loyalty_member (phone);
+GO
+IF OBJECT_ID(N'loyalty_transaction', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_loyalty_transaction_member' AND object_id = OBJECT_ID(N'loyalty_transaction'))
+	create index ix_loyalty_transaction_member on loyalty_transaction (loyalty_member_id);
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'loyalty_member') AND name = N'first_name'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 100 AND is_nullable = 0)
+	alter table loyalty_member alter column first_name nvarchar(100) not null;
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'loyalty_member') AND name = N'first_name'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 100 AND is_nullable = 1)
+	alter table loyalty_member alter column first_name nvarchar(100) null;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'loyalty_member') AND name = N'last_name'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 100 AND is_nullable = 0)
+	alter table loyalty_member alter column last_name nvarchar(100) not null;
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'loyalty_member') AND name = N'last_name'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 100 AND is_nullable = 1)
+	alter table loyalty_member alter column last_name nvarchar(100) null;
+GO
+IF OBJECT_ID(N'loyalty_member', N'U') IS NULL
+	PRINT N'3.7.0 loyalty-members: no loyalty_member table, nothing to do.';
+ELSE IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'loyalty_member')
+	AND name IN (N'first_name', N'last_name') AND system_type_id = TYPE_ID(N'varchar'))
+	PRINT N'3.7.0 loyalty-members: WARNING, a name column of loyalty_member is still varchar (longer than 100): not changed.';
+ELSE IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_loyalty_member_phone' AND object_id = OBJECT_ID(N'loyalty_member'))
+	AND EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_loyalty_transaction_member' AND object_id = OBJECT_ID(N'loyalty_transaction'))
+	PRINT N'3.7.0 loyalty-members: the two indexes are there, the names are nvarchar.';
+GO
+-- <<< section loyalty-members
+
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens
 -- (front F1 to F5) and the report per seller (B7) are to come: this note is rewritten when the version is closed.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.7.0';
 
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
-('3.7.0', 'NEW', N'Vendeurs (option, activée sur demande) : la liste des vendeurs du magasin avec leur carte, un vendeur sur chaque ligne du ticket choisi en caisse, facultatif ou obligatoire (Configuration générale), repris sur les retours et dans les copies envoyées au siège ; le rapport par vendeur (ventes, retours de la période, net, export Excel) et le vendeur dans l''export Excel des tickets.');
+('3.7.0', 'NEW', N'Vendeurs (option, activée sur demande) : la liste des vendeurs du magasin avec leur carte, un vendeur sur chaque ligne du ticket choisi en caisse, facultatif ou obligatoire (Configuration générale), repris sur les retours et dans les copies envoyées au siège ; le rapport par vendeur (ventes, retours de la période, net, export Excel) et le vendeur dans l''export Excel des tickets.'),
+('3.7.0', 'IMPROVE', N'Fidélité : un numéro de carte complet, saisi ou scanné, trouve directement son adhérent (Entrée en caisse le sélectionne) ; la recherche en caisse affiche au plus 50 adhérents et le signale ; les noms en arabe sont enregistrés correctement ; recherche et historique plus rapides sur de grands fichiers d''adhérents.');
 GO
 -- <<< section release-notes
 

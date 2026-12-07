@@ -21,11 +21,25 @@ public interface LoyaltyMemberRepository extends _BaseRepository<LoyaltyMember, 
 	List<LoyaltyMember> findByCardNumberIn(Collection<String> cardNumbers);
 
 	/**
-	 * Step 4: card numbers matching a LIKE pattern whose escape character is '!' (the network numbering
-	 * LYL-&lt;code&gt;-000001 takes the highest sequence of its prefix).
+	 * 3.7.0 (loyalty members step 1): the highest sequence of the cards of a prefix, for the next card number
+	 * (LoyaltyCardNumbers.next): among the cards matching the LIKE pattern (escape '!'; any case, as the unique index), those
+	 * whose part after the prefix's {@code prefixLength} characters is 1 to 18 digits; null when there is none. Computed by
+	 * SQL Server: before, the network numbering read every card of its prefix into the application, and the store's
+	 * LYL-000001 cast to an int. The pattern is cast to the column's varchar: sent as nvarchar, the LIKE scanned the unique
+	 * index (seek with the cast; plans checked on pos_headoffice). A CASE guards the cast, as before.
 	 */
-	@Query("select m.cardNumber from LoyaltyMember m where m.cardNumber like :pattern escape '!'")
-	List<String> findCardNumbersLike(@Param("pattern") String pattern);
+	@Query(value = "SELECT MAX(CASE WHEN LEN(card_number) > :prefixLength AND LEN(card_number) <= :prefixLength + 18"
+			+ " AND SUBSTRING(card_number, :prefixLength + 1, 18) NOT LIKE '%[^0-9]%'"
+			+ " THEN CAST(SUBSTRING(card_number, :prefixLength + 1, 18) AS BIGINT) END)"
+			+ " FROM loyalty_member WHERE card_number LIKE CAST(:pattern AS VARCHAR(100)) ESCAPE '!'", nativeQuery = true)
+	Long findMaxCardSequence(@Param("pattern") String pattern, @Param("prefixLength") int prefixLength);
+
+	/**
+	 * 3.7.0 (loyalty members step 1): every card number, in creation order: the head office's copies down backfill reads
+	 * the codes only (before, every member as an entity, with its customer and function, at each start).
+	 */
+	@Query("select m.cardNumber from LoyaltyMember m order by m.id")
+	List<String> findAllCardNumbers();
 
 	/**
 	 * Step 4: active members not from this origin (null counts as LOCAL): on a store whose loyalty is owned by the head
@@ -40,17 +54,20 @@ public interface LoyaltyMemberRepository extends _BaseRepository<LoyaltyMember, 
 	List<LoyaltyMember> findByPhone(String phone);
 
 	/**
-	 * The POS and admin search (LoyaltyAPI GET /member/search): the card number, the first name, the last name, the phone,
-	 * and (3.5.0) the full name in both orders ("Test Tombola", "Tombola Test"), each holding the text, in any case.
+	 * The POS search (LoyaltyAPI GET /member/search): the card number, the first name, the last name, the phone, and
+	 * (3.5.0) the full name in both orders ("Test Tombola", "Tombola Test"), each holding the text, in any case. 3.7.0
+	 * (loyalty members step 1): the active members only, in the query (the service filtered them after), oldest first (the
+	 * order the rows came in before), as many as the page asks (the service asks one more than it shows, to know the list
+	 * is cut). A card number typed whole is found before, by {@link #findByCardNumber}.
 	 */
-	@Query("SELECT m FROM LoyaltyMember m WHERE " +
+	@Query("SELECT m FROM LoyaltyMember m WHERE m.active = true AND (" +
 		   "LOWER(m.cardNumber) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
 		   "LOWER(m.firstName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
 		   "LOWER(m.lastName) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
 		   "LOWER(CONCAT(m.firstName, ' ', m.lastName)) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
 		   "LOWER(CONCAT(m.lastName, ' ', m.firstName)) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
-		   "m.phone LIKE CONCAT('%', :query, '%')")
-	List<LoyaltyMember> searchMembers(@Param("query") String query);
+		   "m.phone LIKE CONCAT('%', :query, '%')) ORDER BY m.id")
+	List<LoyaltyMember> searchMembers(@Param("query") String query, Pageable page);
 
 	@Query("SELECT m FROM LoyaltyMember m WHERE " +
 		   "(:search IS NULL OR :search = '' OR " +
@@ -72,17 +89,6 @@ public interface LoyaltyMemberRepository extends _BaseRepository<LoyaltyMember, 
 
 	/** 3.3.0, communication step 5: the members (active or not) who accept to receive messages. */
 	long countByMessageConsentTrue();
-
-	/**
-	 * Highest number of today's LYL-000001 cards (loyalty LOCAL). Only cards whose part after LYL- is all digits count
-	 * (L2 of step 4: a store back to LOCAL after holding network cards LYL-HO-000001, LYL-STORE-B-000001 failed with
-	 * "Conversion failed"); the CASE keeps SQL Server from casting any other card. Same result for a store that only
-	 * ever had LYL-000001 cards.
-	 */
-	@Query(value = "SELECT COALESCE(MAX(CASE WHEN LEN(card_number) > 4 AND SUBSTRING(card_number, 5, LEN(card_number) - 4)"
-			+ " NOT LIKE '%[^0-9]%' THEN CAST(SUBSTRING(card_number, 5, LEN(card_number) - 4) AS INT) END), 0)"
-			+ " FROM loyalty_member WHERE card_number LIKE 'LYL-%'", nativeQuery = true)
-	Integer findMaxCardSequence();
 
 	/**
 	 * 3.3.0, communication step 7: the members a campaign may reach, after {@code afterId}, by id: active, with the

@@ -51,7 +51,7 @@ class LoyaltyMemberPhoneTest {
 				case "findById": return Optional.ofNullable(members.get(a[0]));
 				case "findByPhone":
 					return members.values().stream().filter(m -> a[0].equals(m.getPhone())).collect(Collectors.toList());
-				case "findMaxCardSequence": return 250;
+				case "findMaxCardSequence": return 250L; // 3.7.0: a Long (the BIGINT of the query)
 				case "save": {
 					LoyaltyMember m = (LoyaltyMember) a[0];
 					if (m.getId() == null) m.setId(nextId++);

@@ -44,7 +44,7 @@ class LoyaltyMemberFunctionTest {
 			switch (method) {
 				case "findById": return Optional.ofNullable(members.get(a[0]));
 				case "findByPhone": return new ArrayList<>();
-				case "findMaxCardSequence": return 250;
+				case "findMaxCardSequence": return 250L; // 3.7.0: a Long (the BIGINT of the query)
 				case "save": {
 					LoyaltyMember m = (LoyaltyMember) a[0];
 					if (m.getId() == null) m.setId(nextId++);

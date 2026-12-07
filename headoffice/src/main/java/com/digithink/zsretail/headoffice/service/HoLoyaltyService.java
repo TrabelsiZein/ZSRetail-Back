@@ -96,15 +96,18 @@ public class HoLoyaltyService implements DownDomainProvider, LoyaltyNetworkHooks
 		return copies;
 	}
 
-	/** The active programs and every member, each for every store. */
+	/**
+	 * The active programs and every member, each for every store. 3.7.0 (loyalty members step 1): the members' card
+	 * numbers only, in creation order (before, every member as an entity at each start of the head office).
+	 */
 	@Override
 	public Map<String, StoreTargets> currentTargets() {
 		Map<String, StoreTargets> result = new LinkedHashMap<>();
 		for (LoyaltyProgram program : programs.findByActiveTrue()) {
 			result.put(LoyaltyProgramCopyDTO.recordCode(program.getProgramCode()), StoreTargets.all());
 		}
-		for (LoyaltyMember member : members.findAll()) {
-			result.put(LoyaltyMemberCopyDTO.recordCode(member.getCardNumber()), StoreTargets.all());
+		for (String cardNumber : members.findAllCardNumbers()) {
+			result.put(LoyaltyMemberCopyDTO.recordCode(cardNumber), StoreTargets.all());
 		}
 		return result;
 	}
@@ -116,11 +119,10 @@ public class HoLoyaltyService implements DownDomainProvider, LoyaltyNetworkHooks
 
 	// ─── Hooks of LoyaltyService ─────────────────────────────────
 
-	/** LYL-HO-000001: the head office's own sequence. */
+	/** LYL-HO-000001: the head office's own sequence (3.7.0: its highest number asked to the database). */
 	@Override
 	public String nextCardNumber() {
-		return LoyaltyCardNumbers.next(CARD_PREFIX,
-				members.findCardNumbersLike(LoyaltyCardNumbers.likePattern(CARD_PREFIX)));
+		return LoyaltyCardNumbers.next(CARD_PREFIX, members);
 	}
 
 	/** The head office register is the network's: every member counts. */

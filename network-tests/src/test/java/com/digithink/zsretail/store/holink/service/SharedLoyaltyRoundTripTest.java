@@ -207,7 +207,7 @@ class SharedLoyaltyRoundTripTest {
 		assertEquals(RecordOrigin.HEAD_OFFICE, saved.getOrigin());
 		assertEquals(storeClient.getId(), saved.getMemberFunction().getId(), "the store's own function of that code");
 		assertTrue(link.memberCopies.isEmpty(), "no card created here");
-		assertEquals(1, storeLoyalty.searchMembers("2995").size(), "the cashier finds it");
+		assertEquals(1, storeLoyalty.searchMembers("2995").getMembers().size(), "the cashier finds it");
 	}
 
 	@Test
@@ -800,7 +800,7 @@ class SharedLoyaltyRoundTripTest {
 		assertEquals("LOYALTY_ENROL_NEEDS_HEAD_OFFICE", refused.getCode(), "3.6.0: its code");
 		assertTrue(db.members.values().stream().noneMatch(m -> "22984935".equals(m.getPhone())), "nothing created");
 		assertEquals(349, storeLoyalty.earnPoints(existing, sale(349.0, "S1"), null), "sales and earning go on");
-		assertEquals(1, storeLoyalty.searchMembers("2995").size(), "finding a member goes on");
+		assertEquals(1, storeLoyalty.searchMembers("2995").getMembers().size(), "finding a member goes on");
 		headOfficeDown = false;
 		assertEquals("LYL-RS01-000002", network.enrol(request("ALI", "22984935")).getCardNumber());
 		IllegalArgumentException badPhone = assertThrows(IllegalArgumentException.class,

@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.digithink.zsretail.core.dto.CreateLoyaltyMemberRequestDTO;
 import com.digithink.zsretail.core.dto.LoyaltyConfigDTO;
 import com.digithink.zsretail.core.dto.LoyaltyMemberDTO;
+import com.digithink.zsretail.core.dto.LoyaltyMemberSearchDTO;
 import com.digithink.zsretail.core.dto.LoyaltyProgramDTO;
 import com.digithink.zsretail.core.dto.LoyaltyTransactionDTO;
 import com.digithink.zsretail.core.exception.LoyaltyRedeemRefusal;
@@ -134,13 +136,32 @@ public class LoyaltyService {
 	// Member Management
 	// ───────────────────────────────────────────────────────────────
 
-	/** Active members only; 3.5.0: the spaces typed between two words count as one ("Test  Tombola"). */
-	public List<LoyaltyMemberDTO> searchMembers(String query) {
-		List<LoyaltyMember> members = loyaltyMemberRepository.searchMembers(query == null ? "" : query.trim().replaceAll("\\s+", " "));
-		return members.stream()
-				.filter(m -> Boolean.TRUE.equals(m.getActive()))
-				.map(this::toMemberDTO)
-				.collect(Collectors.toList());
+	/** 3.7.0 (loyalty members step 1): the most members the POS search answers (it says when there are more). */
+	public static final int SEARCH_LIMIT = 50;
+
+	/**
+	 * The POS member search. Active members only; 3.5.0: the spaces typed between two words count as one ("Test  Tombola").
+	 * 3.7.0 (loyalty members step 1): a text that is an active member's whole card number (typed or scanned, any case)
+	 * answers that member alone, read on the card's unique index (exactCard); otherwise the search on the card, the names
+	 * and the phone, at most {@value #SEARCH_LIMIT} members, oldest first, truncated when more hold the text.
+	 */
+	public LoyaltyMemberSearchDTO searchMembers(String query) {
+		String text = query == null ? "" : query.trim();
+		Optional<LoyaltyMember> card = exactCard(text);
+		if (card.isPresent() && Boolean.TRUE.equals(card.get().getActive())) {
+			return LoyaltyMemberSearchDTO.card(toMemberDTO(card.get()), SEARCH_LIMIT);
+		}
+		List<LoyaltyMember> members = loyaltyMemberRepository.searchMembers(text.replaceAll("\\s+", " "),
+				PageRequest.of(0, SEARCH_LIMIT + 1));
+		boolean truncated = members.size() > SEARCH_LIMIT;
+		return LoyaltyMemberSearchDTO.found(members.stream().limit(SEARCH_LIMIT).map(this::toMemberDTO)
+				.collect(Collectors.toList()), truncated, SEARCH_LIMIT);
+	}
+
+	/** 3.7.0: the member whose card number is this text, trimmed (blank: none). Any case in SQL Server (the index's). */
+	private Optional<LoyaltyMember> exactCard(String text) {
+		return text == null || text.trim().isEmpty() ? Optional.empty()
+				: loyaltyMemberRepository.findByCardNumber(text.trim());
 	}
 
 	public Optional<LoyaltyMemberDTO> getMemberByCardNumber(String cardNumber) {
@@ -155,9 +176,19 @@ public class LoyaltyService {
 
 	/**
 	 * 3.3.0, communication step 5: the members page with its consent filter, true or false (null: every member, as
-	 * {@link #getMembersPage(String, Pageable)}).
+	 * {@link #getMembersPage(String, Pageable)}). 3.7.0 (loyalty members step 1): a search that is a member's whole card
+	 * number (typed or scanned) answers that member alone, active or not, read on the card's index, when the consent
+	 * filter keeps it; otherwise the search of before.
 	 */
 	public Page<LoyaltyMemberDTO> getMembersPage(String search, Boolean consent, Pageable pageable) {
+		Optional<LoyaltyMember> card = exactCard(search)
+				.filter(m -> consent == null || consent.equals(Boolean.TRUE.equals(m.getMessageConsent())));
+		if (card.isPresent()) {
+			List<LoyaltyMemberDTO> content = pageable.getPageNumber() == 0
+					? java.util.Collections.singletonList(toMemberDTO(card.get()))
+					: java.util.Collections.emptyList();
+			return new PageImpl<>(content, pageable, 1);
+		}
 		if (consent == null) {
 			return getMembersPage(search, pageable);
 		}
@@ -1190,9 +1221,8 @@ public class LoyaltyService {
 		if (networkHooks != null) {
 			return networkHooks.nextCardNumber();
 		}
-		Integer maxSeq = loyaltyMemberRepository.findMaxCardSequence();
-		int next = (maxSeq != null ? maxSeq : 0) + 1;
-		return String.format("LYL-%06d", next);
+		// Loyalty LOCAL: LYL-000001 (3.7.0: the same query as the network numbering, the sequence read as a BIGINT)
+		return LoyaltyCardNumbers.next(LoyaltyCardNumbers.LOCAL_PREFIX, loyaltyMemberRepository);
 	}
 
 	public LoyaltyMemberDTO toMemberDTO(LoyaltyMember m) {

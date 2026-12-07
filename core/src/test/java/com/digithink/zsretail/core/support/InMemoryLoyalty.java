@@ -9,9 +9,12 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import org.springframework.data.domain.Pageable;
 
 import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.GeneralSetup;
@@ -27,6 +30,7 @@ import com.digithink.zsretail.core.repository.LoyaltyMemberRepository;
 import com.digithink.zsretail.core.repository.LoyaltyProgramRepository;
 import com.digithink.zsretail.core.repository.LoyaltyTransactionRepository;
 import com.digithink.zsretail.core.repository.MemberFunctionRepository;
+import com.digithink.zsretail.core.service.LoyaltyCardNumbers;
 import com.digithink.zsretail.core.service.LoyaltyNetworkHooks;
 import com.digithink.zsretail.core.service.LoyaltyService;
 
@@ -121,27 +125,33 @@ public final class InMemoryLoyalty {
 				}
 				case "findByPhone":
 					return members.values().stream().filter(m -> a[0].equals(m.getPhone())).collect(Collectors.toList());
-				case "findCardNumbersLike": {
-					Pattern pattern = like((String) a[0]);
-					return members.values().stream().map(LoyaltyMember::getCardNumber)
-							.filter(c -> c != null && pattern.matcher(c).matches()).collect(Collectors.toList());
+				case "findMaxCardSequence": { // 3.7.0: the query's rule (LoyaltyCardNumbers.sequenceOf), any case as the index
+					String pattern = (String) a[0]; // the prefix escaped, then %
+					String prefix = pattern.substring(0, pattern.length() - 1).replaceAll("!(.)", "$1");
+					if (prefix.length() != (Integer) a[1]) {
+						throw new IllegalArgumentException("prefix length " + a[1] + " for the pattern " + pattern);
+					}
+					return members.values().stream().map(m -> LoyaltyCardNumbers.sequenceOf(prefix, m.getCardNumber()))
+							.filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
 				}
+				case "findAllCardNumbers": // 3.7.0: the codes only, in creation order
+					return members.values().stream().sorted(Comparator.comparing(LoyaltyMember::getId))
+							.map(LoyaltyMember::getCardNumber).collect(Collectors.toList());
 				case "findActiveNotFrom":
 					return members.values().stream()
 							.filter(m -> Boolean.TRUE.equals(m.getActive()) && m.getOrigin() != a[0])
 							.collect(Collectors.toList());
 				case "findAll":
 					return new ArrayList<>(members.values());
-				case "searchMembers": {
+				case "searchMembers": { // 3.7.0: active members, oldest first, the page's size
 					String q = ((String) a[0]).toLowerCase();
-					return members.values().stream().filter(m -> m.getCardNumber().toLowerCase().contains(q)
-							|| m.getFirstName().toLowerCase().contains(q) || m.getLastName().toLowerCase().contains(q)
-							|| m.getPhone() != null && m.getPhone().contains(q)).collect(Collectors.toList());
+					return members.values().stream().filter(m -> Boolean.TRUE.equals(m.getActive()))
+							.filter(m -> m.getCardNumber().toLowerCase().contains(q)
+									|| m.getFirstName().toLowerCase().contains(q) || m.getLastName().toLowerCase().contains(q)
+									|| m.getPhone() != null && m.getPhone().contains(q))
+							.sorted(Comparator.comparing(LoyaltyMember::getId))
+							.limit(((Pageable) a[1]).getPageSize()).collect(Collectors.toList());
 				}
-				case "findMaxCardSequence":
-					return members.values().stream().map(LoyaltyMember::getCardNumber)
-							.filter(c -> c.matches("LYL-\\d+")).map(c -> Integer.parseInt(c.substring(4)))
-							.max(Comparator.naturalOrder()).orElse(0);
 				case "save": {
 					LoyaltyMember member = (LoyaltyMember) a[0];
 					assign(member);

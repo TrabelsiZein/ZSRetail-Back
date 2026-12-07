@@ -50,6 +50,19 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   `read:admin-report-sellers` (given to ADMIN where the module is on, named in `AdminLabels`), the refusal
   `SELLER_REPORT_PERIOD`. The tickets' Excel export carries each line's `sellerCode` and `sellerName`.
 
+### Enhancements
+- Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
+  numbering (3.7.0)"): the search finds a whole card number first (`findByCardNumber`, the unique index): the POS search
+  answers that active member alone, the Members page that member (active or not). `GET /loyalty/member/search` now
+  answers an object `{members, truncated, exactCard, limit}` (before: a list): at most 50 members
+  (`LoyaltyService.SEARCH_LIMIT`), oldest first, the active ones filtered in the query, `truncated` when more match.
+- Loyalty members, step 1: the next card number (`LYL-`, `LYL-HO-`, `LYL-<store>-`) by one SQL `MAX` over the prefix
+  (`LoyaltyMemberRepository.findMaxCardSequence(pattern, prefixLength)`, an index seek) instead of loading every card
+  of the prefix; the same numbers as before (checked read-only on the dev databases). The head office's start
+  (`HoLoyaltyService.currentTargets`) reads the card numbers only (`findAllCardNumbers`), not every member.
+- Loyalty members, step 1: `LoyaltyMember.firstName` / `lastName` `@Nationalized` (an Arabic name was saved as `?`);
+  indexes on `loyalty_member.phone` and `loyalty_transaction.loyalty_member_id` declared on the entities.
+
 ### Fixes
 - Sellers, report (screen test): the rows always add up to the total row. Each row was rounded on its own and the
   total from the unrounded sum, so a ticket discount's thousandths could part them (a 5% discount on 12.308: rows
@@ -72,8 +85,11 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   every database (Hibernate adds it on both applications).
 - Section `ho-line-seller` (B6): `seller_code nvarchar(20)` and `seller_name nvarchar(100)` on `ho_ticket_line` and
   `ho_return_line`, guarded by those tables (a head office database).
-- Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller), written
-  again at each run.
+- Section `loyalty-members` (loyalty members step 1): `ix_loyalty_member_phone` and `ix_loyalty_transaction_member`
+  (Hibernate's form, each guarded by its name), `loyalty_member.first_name` / `last_name` from `varchar` to
+  `nvarchar(100)` keeping their nullability (a name longer than 100: left, a WARNING printed); on every database.
+- Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
+  loyalty search improvements), written again at each run.
 
 ## 3.6.0 — released 2026-12-06 (branch `release/3.6.0`, tag `v3.6.0`, opened from tag `v3.5.0` on 2026-11-27)
 

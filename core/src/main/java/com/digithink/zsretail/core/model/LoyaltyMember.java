@@ -7,6 +7,7 @@ import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.EnumType;
 import javax.persistence.Enumerated;
+import javax.persistence.Index;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
 import javax.persistence.Table;
@@ -23,9 +24,11 @@ import lombok.NoArgsConstructor;
  * Loyalty member entity - represents loyalty cardholders.
  * Completely independent from Customer; any walk-in person can have a loyalty card.
  * Optionally linked to a formal Customer for reporting purposes.
+ * 3.7.0 (loyalty members step 1): the index ix_loyalty_member_phone (the phone uniqueness check reads the members by
+ * phone at each enrolment; before, it scanned the table), and the names in nvarchar (an Arabic name was stored as "?").
  */
 @Entity
-@Table(name = "loyalty_member")
+@Table(name = "loyalty_member", indexes = @Index(name = "ix_loyalty_member_phone", columnList = "phone"))
 @Data
 @EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor
@@ -34,9 +37,11 @@ public class LoyaltyMember extends _BaseEntity {
 	@Column(name = "card_number", nullable = false, unique = true, length = 50)
 	private String cardNumber;
 
+	@Nationalized
 	@Column(name = "first_name", nullable = false, length = 100)
 	private String firstName;
 
+	@Nationalized
 	@Column(name = "last_name", nullable = false, length = 100)
 	private String lastName;
 

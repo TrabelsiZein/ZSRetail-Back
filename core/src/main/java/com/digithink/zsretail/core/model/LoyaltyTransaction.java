@@ -6,6 +6,7 @@ import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.EnumType;
 import javax.persistence.Enumerated;
+import javax.persistence.Index;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
 import javax.persistence.Table;
@@ -20,9 +21,11 @@ import lombok.NoArgsConstructor;
 /**
  * Loyalty transaction entity - immutable audit log of every point movement.
  * Records are never updated or deleted; all adjustments create new rows.
+ * 3.7.0 (loyalty members step 1): the index of the member's movements, ix_loyalty_transaction_member (a member's history,
+ * the first conversion rule, the returns read them by member; before, every read scanned the table).
  */
 @Entity
-@Table(name = "loyalty_transaction")
+@Table(name = "loyalty_transaction", indexes = @Index(name = "ix_loyalty_transaction_member", columnList = "loyalty_member_id"))
 @Data
 @EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor

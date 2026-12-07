@@ -155,6 +155,25 @@ class HoLoyaltyRegisterTest {
 		assertTrue(page.getRemoved().isEmpty());
 	}
 
+	@Test
+	@DisplayName("3.7.0: the backfill's targets read the card numbers only, in creation order, never a member entity")
+	void targetsReadCardNumbersOnly() {
+		db.member("ZEN00000002", "ZEN", "CARD", "20000002", true, null);
+		db.member("LYL-HO-000001", "HEAD", "OFFICE", "20000003", false, null);
+		db.program("P1", 1.0, true, null);
+		com.digithink.zsretail.core.repository.LoyaltyMemberRepository members = db.memberRepository();
+		List<String> calls = new ArrayList<>();
+		HoLoyaltyService cardsOnly = new HoLoyaltyService(InMemoryLoyalty.proxy(
+				com.digithink.zsretail.core.repository.LoyaltyMemberRepository.class, (method, a) -> {
+					calls.add(method);
+					return "findAllCardNumbers".equals(method) ? members.findAllCardNumbers() : InMemoryLoyalty.UNHANDLED;
+				}), db.programRepository(), () -> feed);
+		assertEquals(Arrays.asList("PROGRAM:P1", "MEMBER:ZEN00000002", "MEMBER:LYL-HO-000001"),
+				new ArrayList<>(cardsOnly.currentTargets().keySet()));
+		assertEquals(Collections.singletonList("findAllCardNumbers"), calls);
+		assertTrue(cardsOnly.currentTargets().values().stream().allMatch(t -> t.isAllStores()));
+	}
+
 	// ─── Members up ──────────────────────────────────────────────
 
 	@Test

@@ -69,8 +69,8 @@ public class StoreLoyaltyHooks implements LoyaltyNetworkHooks {
 		if (code == null) {
 			throw new IllegalStateException(NO_STORE_CODE);
 		}
-		String prefix = LoyaltyCardNumbers.prefixOf(code);
-		return LoyaltyCardNumbers.next(prefix, members.findCardNumbersLike(LoyaltyCardNumbers.likePattern(prefix)));
+		// 3.7.0 (loyalty members step 1): the prefix's highest number asked to the database, no card read here
+		return LoyaltyCardNumbers.next(LoyaltyCardNumbers.prefixOf(code), members);
 	}
 
 	@Override

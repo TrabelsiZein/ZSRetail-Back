@@ -2,7 +2,6 @@ package com.digithink.zsretail.core.controller;
 
 import java.time.LocalDate;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +24,7 @@ import com.digithink.zsretail.core.dto.CreateLoyaltyMemberRequestDTO;
 import com.digithink.zsretail.core.dto.LoyaltyAdjustmentRequestDTO;
 import com.digithink.zsretail.core.dto.LoyaltyConfigDTO;
 import com.digithink.zsretail.core.dto.LoyaltyMemberDTO;
+import com.digithink.zsretail.core.dto.LoyaltyMemberSearchDTO;
 import com.digithink.zsretail.core.dto.LoyaltyProgramDTO;
 import com.digithink.zsretail.core.dto.LoyaltyTransactionDTO;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
@@ -66,14 +66,18 @@ public class LoyaltyAPI {
 	// Members — POS + Admin
 	// ───────────────────────────────────────────────────────────────
 
+	/**
+	 * The POS member search. 3.7.0 (loyalty members step 1): {members, truncated, exactCard, limit}
+	 * (LoyaltyMemberSearchDTO; before, the list alone): a whole card number answers its member alone, a search at most
+	 * LoyaltyService.SEARCH_LIMIT members. Fewer than 2 characters: no member, as before.
+	 */
 	@GetMapping("/member/search")
 	public ResponseEntity<?> searchMembers(@RequestParam String q) {
 		try {
 			if (q == null || q.trim().length() < 2) {
-				return ResponseEntity.ok(List.of());
+				return ResponseEntity.ok(LoyaltyMemberSearchDTO.none(LoyaltyService.SEARCH_LIMIT));
 			}
-			List<LoyaltyMemberDTO> results = loyaltyService.searchMembers(q.trim());
-			return ResponseEntity.ok(results);
+			return ResponseEntity.ok(loyaltyService.searchMembers(q.trim()));
 		} catch (Exception e) {
 			log.error("Error searching loyalty members", e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

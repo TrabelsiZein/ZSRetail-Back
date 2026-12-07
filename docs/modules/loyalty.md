@@ -41,12 +41,14 @@
 
 ### Backend — New Files
 - **Entities**: `model/LoyaltyMember.java`, `model/LoyaltyProgram.java`, `model/LoyaltyTransaction.java`, `core/model/enumeration/LoyaltyTransactionType.java`
-- **Repositories**: `LoyaltyMemberRepository` (with `findMaxCardSequence` native SQL Server query using `SUBSTRING(col, 5, LEN(col)-4)`), `LoyaltyProgramRepository`, `LoyaltyTransactionRepository` (with `findAllFiltered` JPQL cross-member query)
+- **Repositories**: `LoyaltyMemberRepository` (with `findMaxCardSequence(pattern, prefixLength)`, a native SQL Server `MAX` over the cards of one prefix, and `findAllCardNumbers`: see **Members: indexes, names, search, numbering (3.7.0)**), `LoyaltyProgramRepository`, `LoyaltyTransactionRepository` (with `findAllFiltered` JPQL cross-member query)
 - **DTOs**: `LoyaltyConfigDTO`, `LoyaltyMemberDTO` (includes `pointsValueDinars`), `CreateLoyaltyMemberRequestDTO`, `LoyaltyTransactionDTO` (includes `memberCardNumber`, `memberFullName` for cross-member queries), `LoyaltyAdjustmentRequestDTO`
 - **Service**: `LoyaltyService` — methods: `getLoyaltyConfig`, `searchMembers`, `createMember`, `updateMember`, `toggleActive`, `earnPoints`, `redeemPoints`, `applyReturn`, `adjustPoints`, `activateNewProgram`, `getAllPrograms`, `getTransactionHistory`, `getAllTransactionsFiltered`, `getPointsValueInDinars`
-- **Search** (`GET /loyalty/member/search?q=`, the POS popup): 2 characters at least (fewer: `[]`), active members only, the
+- **Search** (`GET /loyalty/member/search?q=`, the POS popup): 2 characters at least, active members only, the
   card number, the first name, the last name, the phone and (3.5.0) the full name in both orders ("Test Tombola",
   "Tombola Test"), each holding the text, any case; spaces between words count as one. `LoyaltyMemberSearchQueryTest`.
+  3.7.0: a whole card number first, the answer an object `{members, truncated, exactCard, limit}` cut at 50 (see
+  **Members: indexes, names, search, numbering (3.7.0)**).
 - **Controller**: `LoyaltyAPI` (`/loyalty/*`) — endpoints for config, member CRUD/search/toggle, balance, per-member transactions, cross-member transactions (paginated + filtered), adjustment, programs CRUD
 
 ### Backend — Modified Files
@@ -56,7 +58,7 @@
 - `ReturnHeaderService.processReturn()`: calls `applyReturn` (see **Returns**); for a ticket paid partly with points, refunds only the money paid (`loyaltyRefundFactor`). `ReturnHeaderAPI /ticket-details` sends `loyaltyPointsRedeemed`, `loyaltyDeductionAmount`, `loyaltyRefundFactor`, `loyaltyHeaderFactor` so `ReturnProducts.vue` shows the same refund, with the points share on its own line.
 - `ZZDataInitializer`: seeds `LOYALTY_ENABLED=false` in `GeneralSetup`
 - `AppConfigDTO` / `AppConfigAPI` (`GET /config`): exposes `loyaltyEnabled` flag
-- `LoyaltyTransactionRepository`: `findMaxCardSequence` uses **native SQL Server query** (`SUBSTRING(card_number, 5, LEN(card_number)-4)`) because SQL Server's `SUBSTRING` requires 3 arguments (unlike MySQL/H2) Since the L2 of steps 4 and 5 (2026-10-04) only cards whose part after `LYL-` is all digits count (a `CASE` guards the cast): a store back to local loyalty that holds network cards (`LYL-HO-000001`, `LYL-STORE-B-000001`) failed every enrol with "Conversion failed"; the result is unchanged for a store that only has `LYL-000001` cards (checked read-only on `pos_db_prod`: 250 with both queries).
+- `LoyaltyMemberRepository` (up to 3.6.0; 3.7.0 replaced the query by one `MAX` for every prefix, below): `findMaxCardSequence` uses **native SQL Server query** (`SUBSTRING(card_number, 5, LEN(card_number)-4)`) because SQL Server's `SUBSTRING` requires 3 arguments (unlike MySQL/H2) Since the L2 of steps 4 and 5 (2026-10-04) only cards whose part after `LYL-` is all digits count (a `CASE` guards the cast): a store back to local loyalty that holds network cards (`LYL-HO-000001`, `LYL-STORE-B-000001`) failed every enrol with "Conversion failed"; the result is unchanged for a store that only has `LYL-000001` cards (checked read-only on `pos_db_prod`: 250 with both queries).
 
 ### Frontend — New Files
 - `src/views/admin/LoyaltyMembersManagement.vue`: paginated member table with search + status filter; detail modal with member info, edit form, points summary, last 5 transactions + "View All" button; adjust points modal; create member modal
@@ -303,6 +305,57 @@ Requested by Groupe Hammami (2026-09): the phone is required when a member is cr
 - Frontend: phone marked `*`, `required` and `type="tel"` in the POS modal (`ItemSelection.vue`) and in the admin create and edit forms (`LoyaltyMembersManagement.vue`). The admin create button is disabled while the request runs.
 - No database constraint: members that already share a number would block a unique index. In Hammami production (2026-09-25, 250 members) 9 pairs share a number, almost all the same person entered twice. Merge them by hand: **Adjust points** to move the balance to the card being kept, then deactivate the other card. With loyalty `LOCAL` uniqueness holds per database only; members are not synced between installations. With loyalty owned by the head office (step 4) it holds across the network: see "Shared loyalty".
 - Tests: `core/src/test/java/com/digithink/zsretail/core/service/LoyaltyMemberPhoneTest.java`.
+- 3.7.0: an index on `loyalty_member(phone)` (still not unique, for the reason above): the duplicate check and the
+  search by phone read it.
+
+### Members: indexes, names, search, numbering (3.7.0)
+
+Loyalty members step 1, the prerequisites of the members import (ZEN: tens of thousands of members, their own card
+numbers). Nothing changes for an installation that does not use it: the same members found, the same next card number.
+
+**Database** (`db/3.7.0/update.sql`, section `loyalty-members`, re-runnable; `LoyaltyMembersScriptTest` compares it with
+Hibernate's DDL, so a start with `ddl-auto=update` and the script give the same indexes):
+- `ix_loyalty_member_phone` on `loyalty_member (phone)` (the phone check of each enrol and of the import, the search).
+- `ix_loyalty_transaction_member` on `loyalty_transaction (loyalty_member_id)` (a member's history, the balance totals;
+  before, a scan of the whole ledger).
+- `loyalty_member.first_name` and `last_name` in `nvarchar(100)` (`@Nationalized`): an Arabic name was stored as `?`.
+  `ddl-auto` never changes a column's type: the script does, keeping the column's nullability (a column longer than 100
+  is left and a WARNING printed). The card, phone and email stay `varchar`.
+- Where the names travel: the JSON of the API and of the copies down (`LoyaltyMemberCopyDTO`, UTF-8), the receipts
+  (printed by the front from that JSON), the event log and the communication tables (already `nvarchar`). Still
+  `varchar`, not changed in this step: `ho_ticket.loyalty_member_name` (255, the head office's ticket copies; also
+  `customer_name`, `cashier_name`), `hol_down_record.record_name` (255, the store's row of a member copied down), and the
+  message columns that may quote a name (`hol_down_record.reason`/`info`, `hol_loyalty_member_copy.last_error`,
+  `hol_exchange_log.error`). An Arabic name shows `?` there.
+
+**Search**
+- POS (`GET /loyalty/member/search?q=`, `LoyaltyService.searchMembers`): the text trimmed; a **whole card number**
+  (`findByCardNumber`, the unique index, any case) of an active member answers that member alone, `exactCard: true`.
+  Otherwise the search of before (fields above), now in the query: active members, oldest first, at most
+  `LoyaltyService.SEARCH_LIMIT` (50) — 51 asked, `truncated: true` when the 51st exists. The answer is an object
+  `{members, truncated, exactCard, limit}` (before: a list); under 2 characters, no member.
+- Members page (`GET /loyalty/members?search=`, `getMembersPage`): a whole card number (active or not, the consent filter
+  applied) is its member alone on page 0, total 1; otherwise the paged search of before (card, first name, last name,
+  phone).
+- Front: the POS window searches 400 ms after the last key as before; **Enter** (a scanner's last key) cancels the wait
+  and searches now, and an `exactCard` answer attaches its member (loyalty only; with conventions too, after the
+  convention card was not found). Under the list, "Liste limitée aux 50 premiers membres…" when `truncated`. Only the
+  last search's answer is shown. The Members page: Enter searches now.
+
+**Numbering**
+- `LoyaltyCardNumbers.next(prefix, repository)`: `findMaxCardSequence(likePattern(prefix), prefix.length())`, one native
+  `MAX` over the cards `LIKE prefix%` (the unique index, a seek: `CAST(:pattern AS VARCHAR)`, a `nvarchar` parameter
+  scanned it), counting only those whose rest is 1 to 18 digits, plus one, six digits at least. The same rule for
+  `LYL-` (loyalty `LOCAL`), `LYL-HO-` and `LYL-<store>-`: results checked read-only against the old queries on the dev
+  databases (`LYL-` 250, `LYL-HO-` 11, `LYL-STORE-B-` 32, `LYL-STORE-C-` 25). Before, the network prefixes loaded every
+  card of the prefix (`findCardNumbersLike`) and `LOCAL` had its own query.
+- `HoLoyaltyService.currentTargets()` (the head office's start, copies down backfill) reads the card numbers only
+  (`findAllCardNumbers`), not every member.
+- A card entered by hand or imported must not take the form of these sequences (`LYL-` + digits): the next number would
+  follow it. ZEN's own numbers (other prefixes) are never counted.
+
+Tests: `LoyaltyMembersScriptTest`, `LoyaltyMemberSearchTest`, `LoyaltyMemberSearchQueryTest` (active, order, page, an
+Arabic name, `findAllCardNumbers`), `LoyaltyCardNumbersTest` (`local`, `sequenceOf`), `HoLoyaltyRegisterTest.targetsReadCardNumbersOnly`.
 
 ### Shared loyalty (head office plan, step 4)
 
