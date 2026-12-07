@@ -59,6 +59,9 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
 ### Config
 - `seller.enabled` (store, default false; the store type file says false): `docs/config/reference-store.properties`,
   and in `reference-headoffice.properties` as ignored there.
+- The two reference files rewritten short: one comment line per key, every switch `true` where the type accepts it,
+  the others commented with their reason. `configs/customers/parafendri-store.properties` brought to 3.7.0 (jobs on,
+  head office link, every store module but store orders and tables); new `parafendri-headoffice.properties`.
 
 ### DB script
 - `db/3.7.0/update.sql`: the version check (3.6.0 / 3.7.0) and `APP_VERSION` 3.7.0. One script for the whole version:

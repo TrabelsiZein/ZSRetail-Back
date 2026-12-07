@@ -67,7 +67,9 @@ class ErpAbilityBeansTest {
 	void sameBeans() {
 		Map<String, MockEnvironment> environments = new LinkedHashMap<>();
 		// The ZEN head office (step 10) came after the old conditions: its beans are checked in stockPointBeansWithZen
-		Installations.machineFiles().stream().filter(file -> !file.equals(Installations.ZEN_HEAD_OFFICE))
+		// 3.7.0: so did the ParaFendri head office, checked in parafendriStoreAndHeadOffice
+		Installations.machineFiles().stream().filter(file -> !file.equals(Installations.ZEN_HEAD_OFFICE)
+				&& !file.equals(Installations.PARAFENDRI_HEAD_OFFICE))
 				.forEach(file -> environments.put(file, Installations.machine(file)));
 		Installations.configFiles().forEach(file -> environments.put(file, Installations.config(file)));
 		Installations.variants().forEach(variant -> environments.put(variant, Installations.preset(variant)));
@@ -198,7 +200,8 @@ class ErpAbilityBeansTest {
 		assertTrue(withBeans.contains("catalogue only, erp.connector=zen"), withBeans.toString());
 		assertTrue(withBeans.contains(Installations.ZEN_HEAD_OFFICE), withBeans.toString());
 		assertTrue(withBeans.contains("catalogue only, erp.connector=parafendri"), withBeans.toString());
-		assertEquals(5, withBeans.size(), withBeans.toString());
+		assertTrue(withBeans.contains(Installations.PARAFENDRI_HEAD_OFFICE), withBeans.toString());
+		assertEquals(6, withBeans.size(), withBeans.toString());
 	}
 
 	/** The catalogue engine's seven beans in core (ability HEAD_OFFICE_STOCK_POINTS and the installation). */

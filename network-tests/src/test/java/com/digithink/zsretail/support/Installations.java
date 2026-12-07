@@ -53,9 +53,12 @@ public final class Installations {
 	 */
 	public static final String ZEN_HEAD_OFFICE = "customers/zen-headoffice.properties";
 
-	/** The files of configs/ of a head office whose catalogue only comes from the ERP: Happyness's and ZEN's. */
+	/** 3.7.0: the ParaFendri head office, its catalogue from the ERP, supplying no store (supply source NONE). */
+	public static final String PARAFENDRI_HEAD_OFFICE = "customers/parafendri-headoffice.properties";
+
+	/** The files of configs/ of a head office whose catalogue only comes from the ERP: Happyness's, ZEN's, ParaFendri's. */
 	public static final java.util.List<String> ERP_CATALOGUE_HEAD_OFFICES = java.util.Arrays.asList(HAPPYNESS_HEAD_OFFICE,
-			ZEN_HEAD_OFFICE);
+			ZEN_HEAD_OFFICE, PARAFENDRI_HEAD_OFFICE);
 
 	/** configs/local: the files of this PC's installations, checked as committed (ERP catalogue, step 1). */
 	static final String LOCAL = "local/";

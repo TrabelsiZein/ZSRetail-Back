@@ -90,13 +90,13 @@ class LocationStockKeyTest {
 	}
 
 	@Test
-	@DisplayName("The real files: ParaFendri's store is off until the line is added; with it, on; the store type file"
+	@DisplayName("The real files: ParaFendri's store has the line (3.7.0), on; without it, off; the store type file"
 			+ " says false")
 	void files() {
 		MockEnvironment parafendri = Installations.machine("customers/parafendri-store.properties");
-		assertFalse(NodeOwnership.isLocationStockSet(parafendri), "off: switched on at the customer");
-		parafendri.setProperty(KEY, "true");
-		assertTrue(NodeOwnership.isLocationStockSet(parafendri));
+		assertTrue(NodeOwnership.isLocationStockSet(parafendri), "on: switched on in the customer file (3.7.0)");
+		parafendri.setProperty(KEY, "false");
+		assertFalse(NodeOwnership.isLocationStockSet(parafendri));
 		assertEquals("false", Installations.type("store").getProperty(KEY), "the store type file");
 		assertFalse(NodeOwnership.isLocationStockSet(Installations.type("store")));
 	}
