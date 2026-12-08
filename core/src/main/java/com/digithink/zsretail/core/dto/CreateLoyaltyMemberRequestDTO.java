@@ -8,6 +8,12 @@ import lombok.Data;
 @Data
 public class CreateLoyaltyMemberRequestDTO {
 
+	/**
+	 * 3.7.0, loyalty members step 2a: the card number typed or scanned at the creation; empty or blank, the number is
+	 * made as before (LoyaltyCardCheck). On an update: none or the member's own (any case); another one is refused.
+	 */
+	private String cardNumber;
+
 	private String firstName;
 	private String lastName;
 	private String phone;

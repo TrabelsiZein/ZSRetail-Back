@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -33,6 +34,8 @@ import com.digithink.zsretail.core.repository.LoyaltyMemberRepository;
 import com.digithink.zsretail.core.repository.LoyaltyProgramRepository;
 import com.digithink.zsretail.core.repository.LoyaltyTransactionRepository;
 import com.digithink.zsretail.core.repository.MemberFunctionRepository;
+import com.digithink.zsretail.core.service.LoyaltyCardCheck;
+import com.digithink.zsretail.core.service.LoyaltyCardRefusal;
 import com.digithink.zsretail.core.service.LoyaltyLedger;
 import com.digithink.zsretail.core.service.LoyaltyService;
 import com.digithink.zsretail.core.service.MemberFunctionCodes;
@@ -173,14 +176,34 @@ public class HoLoyaltyReceiver {
 		if (trim(copy.getLastName()) == null) {
 			return LoyaltyMemberResultDTO.rejected(card, "lastName is required");
 		}
+		// 3.7.0, loyalty members step 2a: a known card is this store's own member sent again (an answer lost): EXISTS, as
+		// before; a card any other store, or the head office itself (its page, an import), created is refused
 		Optional<LoyaltyMember> known = members.findByCardNumber(card);
 		if (known.isPresent()) {
+			if (!storeUser(store).equals(known.get().getCreatedBy())) {
+				return LoyaltyMemberResultDTO.rejected(card, LoyaltyCardRefusal.TAKEN, "The card " + card
+						+ " is already a loyalty member's card in the network.");
+			}
 			return accepted(card, LoyaltyMemberResultDTO.EXISTS, known.get());
 		}
 		Optional<HoLoyaltyAlias> alias = aliases.findByCardNumber(card);
 		if (alias.isPresent()) {
+			if (!Objects.equals(alias.get().getStoreId(), store.getId())) {
+				return LoyaltyMemberResultDTO.rejected(card, LoyaltyCardRefusal.MERGED, "The card " + card
+						+ " is already a card merged into another member's card in the network.");
+			}
 			return accepted(card, LoyaltyMemberResultDTO.MERGED, members.findById(alias.get().getMemberId())
 					.orElseThrow(() -> new IllegalStateException("alias of an unknown member")));
+		}
+		// 3.7.0: a card no numbering made (not LYL-...: typed at the store, which never lets a typed LYL- through): the
+		// whole shared check here too (its form, the convention cards, the item codes and barcodes, the badges, the
+		// merged cards of the head office). A LYL- card is a store's numbering, whatever store code it carries (a
+		// DEFAULT_LOCATION that differs from the head office's code for that store must not refuse its members).
+		if (!card.toUpperCase(Locale.ROOT).startsWith(LoyaltyCardCheck.LOYALTY_START)) {
+			LoyaltyCardRefusal refusal = loyaltyService.get().cardRefusal(card);
+			if (refusal != null) {
+				return LoyaltyMemberResultDTO.rejected(card, refusal.getCode(), refusal.getMessage());
+			}
 		}
 		String phone = LoyaltyService.normalizePhone(copy.getPhone());
 		Optional<LoyaltyMember> holder = phone.isEmpty() ? Optional.empty() : phoneHolder(phone, null);
@@ -230,7 +253,7 @@ public class HoLoyaltyReceiver {
 	private static LoyaltyMemberResultDTO accepted(String card, String outcome, LoyaltyMember member) {
 		return new LoyaltyMemberResultDTO(card, true, null, outcome,
 				LoyaltyMemberResultDTO.MERGED.equals(outcome) ? member.getCardNumber() : null,
-				LoyaltyMemberCopyDTO.of(member));
+				LoyaltyMemberCopyDTO.of(member), null);
 	}
 
 	// ─── Movements up ────────────────────────────────────────────

@@ -6,11 +6,15 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -30,7 +34,9 @@ import com.digithink.zsretail.core.repository.LoyaltyMemberRepository;
 import com.digithink.zsretail.core.repository.LoyaltyProgramRepository;
 import com.digithink.zsretail.core.repository.LoyaltyTransactionRepository;
 import com.digithink.zsretail.core.repository.MemberFunctionRepository;
+import com.digithink.zsretail.core.service.LoyaltyCardCheck;
 import com.digithink.zsretail.core.service.LoyaltyCardNumbers;
+import com.digithink.zsretail.core.service.LoyaltyCardPlaces;
 import com.digithink.zsretail.core.service.LoyaltyNetworkHooks;
 import com.digithink.zsretail.core.service.LoyaltyService;
 
@@ -48,6 +54,13 @@ public final class InMemoryLoyalty {
 	public final List<LoyaltyTransaction> transactions = new ArrayList<>();
 	public final Map<Long, MemberFunction> functions = new LinkedHashMap<>();
 	public final Map<Long, Customer> customers = new LinkedHashMap<>();
+	/**
+	 * 3.7.0, loyalty members step 2a: what the other places of the card check hold (convention cards, item codes,
+	 * barcodes, badges, merged cards), any case; the members' cards are the members above. Read by {@link #cardPlaces}.
+	 */
+	public final Map<LoyaltyCardPlaces.Place, Set<String>> heldElsewhere = new EnumMap<>(LoyaltyCardPlaces.Place.class);
+	/** The card lists the places were asked, place by place (one lookup per place for a whole list). */
+	public final List<String> placeLookups = new ArrayList<>();
 
 	/** Ids are given by the in-memory "database"; each installation numbers its own rows. */
 	private long nextId;
@@ -278,7 +291,35 @@ public final class InMemoryLoyalty {
 		inject(service, "generalSetupRepository", proxy(GeneralSetupRepository.class,
 				(method, a) -> "findByCode".equals(method) ? Optional.of(enabled) : UNHANDLED));
 		inject(service, "networkHooks", hooks);
+		inject(service, "cardCheck", new LoyaltyCardCheck(cardPlaces()));
 		return service;
+	}
+
+	/** 3.7.0: a value a place holds (LoyaltyCardCheck): a convention card, an item code, a badge... */
+	public void holdElsewhere(LoyaltyCardPlaces.Place place, String... values) {
+		Set<String> held = heldElsewhere.computeIfAbsent(place, p -> new HashSet<>());
+		for (String value : values) {
+			held.add(value);
+		}
+	}
+
+	/** 3.7.0: the card check's places over these tables: the members' cards, and {@link #heldElsewhere}; any case. */
+	public LoyaltyCardPlaces cardPlaces() {
+		return (place, cards) -> {
+			placeLookups.add(place + " " + cards);
+			Collection<String> source = place == LoyaltyCardPlaces.Place.MEMBER
+					? members.values().stream().map(LoyaltyMember::getCardNumber).collect(Collectors.toList())
+					: heldElsewhere.getOrDefault(place, new HashSet<>());
+			Set<String> asked = new HashSet<>();
+			cards.forEach(c -> asked.add(c.toUpperCase(Locale.ROOT)));
+			Set<String> held = new HashSet<>();
+			for (String value : source) {
+				if (value != null && asked.contains(value.toUpperCase(Locale.ROOT))) {
+					held.add(value.toUpperCase(Locale.ROOT));
+				}
+			}
+			return held;
+		};
 	}
 
 	// ─── Helpers ─────────────────────────────────────────────────

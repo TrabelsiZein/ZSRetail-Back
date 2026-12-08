@@ -60,8 +60,12 @@ import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
 import com.digithink.zsretail.core.service.GeneralSetupService;
+import com.digithink.zsretail.core.service.LoyaltyCardException;
+import com.digithink.zsretail.core.service.LoyaltyCardPlaces;
+import com.digithink.zsretail.core.service.LoyaltyCardRefusal;
 import com.digithink.zsretail.core.service.LoyaltyService;
 import com.digithink.zsretail.core.support.InMemoryLoyalty;
+import com.digithink.zsretail.headoffice.model.HoLoyaltyAlias;
 import com.digithink.zsretail.headoffice.model.HoLoyaltyMovement;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
@@ -72,6 +76,7 @@ import com.digithink.zsretail.headoffice.support.InMemoryHoLoyalty;
 import com.digithink.zsretail.store.holink.client.HeadOfficeClient;
 import com.digithink.zsretail.store.holink.dto.HeadOfficeCallResult;
 import com.digithink.zsretail.store.holink.dto.LinkJobRun;
+import com.digithink.zsretail.store.holink.enumeration.DownRecordStatus;
 import com.digithink.zsretail.store.holink.enumeration.HeadOfficeLinkState;
 import com.digithink.zsretail.store.holink.enumeration.LinkJobResult;
 import com.digithink.zsretail.store.holink.enumeration.SalesCopyStatus;
@@ -269,6 +274,147 @@ class SharedLoyaltyRoundTripTest {
 		push.runCycle();
 		assertEquals(SalesCopyStatus.SENT, row.getStatus());
 		assertTrue(ho.card("LYL-RS01-000001").isPresent());
+	}
+
+	// ─── 3.7.0, step 2a: a card number typed at the store ────────
+
+	private CreateLoyaltyMemberRequestDTO typed(String card, String first, String phone) {
+		CreateLoyaltyMemberRequestDTO r = request(first, phone);
+		r.setCardNumber(card);
+		return r;
+	}
+
+	private String refusedAtStore(String card, String phone, int status) {
+		LoyaltyCardException e = assertThrows(LoyaltyCardException.class,
+				() -> network.enrol(typed(card, "SAMI", phone)));
+		assertEquals(status, e.getRefusal().getStatus(), e.getRefusal().toString());
+		assertFalse(db.card(card).isPresent(), "nothing saved here");
+		assertTrue(link.memberCopies.isEmpty(), "nothing queued for the head office");
+		return e.getRefusal().getCode();
+	}
+
+	@Test
+	@DisplayName("3.7.0: a card typed at a network store is created at the head office first (by this store), then here;"
+			+ " the copy coming down is quiet (no LOCAL_CARD, no second member); the push answered EXISTS")
+	void typedCardOnline() {
+		pull();
+		LoyaltyMemberDTO created = network.enrol(typed(" ZEN00012345 ", "SAMI", "29954290"));
+		assertEquals("ZEN00012345", created.getCardNumber());
+		LoyaltyMember there = ho.card("ZEN00012345").get();
+		assertEquals("STORE:RS01", there.getCreatedBy(), "created at enrol, not by the job");
+		assertEquals(0, there.getLoyaltyPoints());
+		LoyaltyMember here = db.card("ZEN00012345").get();
+		assertEquals(RecordOrigin.HEAD_OFFICE, here.getOrigin());
+		assertEquals(SalesCopyStatus.PENDING, link.memberCopyOf("ZEN00012345").getStatus());
+
+		pull();
+		List<DownRecord> down = link.downRecords.values().stream()
+				.filter(r -> r.getDomain() == DataDomain.LOYALTY && r.getRecordCode().endsWith("ZEN00012345"))
+				.collect(Collectors.toList());
+		assertFalse(down.isEmpty(), "the head office's copy came down");
+		down.forEach(r -> assertEquals(DownRecordStatus.APPLIED, r.getStatus(), r.getReason()));
+		assertEquals(1, db.members.values().stream().filter(m -> "ZEN00012345".equals(m.getCardNumber())).count());
+		assertEquals(here.getId(), db.card("ZEN00012345").get().getId(), "the same member, updated in place");
+
+		push.runCycle();
+		LoyaltyMemberCopy row = link.memberCopyOf("ZEN00012345");
+		assertEquals(SalesCopyStatus.SENT, row.getStatus());
+		assertEquals(LoyaltyMemberResultDTO.EXISTS, row.getOutcome(), "this store's own card sent again");
+		assertEquals(1, ho.members.values().stream().filter(m -> "ZEN00012345".equals(m.getCardNumber())).count());
+	}
+
+	@Test
+	@DisplayName("3.7.0: a card typed with the head office unreachable: 503 LOYALTY_CARD_NEEDS_HEAD_OFFICE, nothing saved;"
+			+ " an empty card still works offline")
+	void typedCardOffline() {
+		headOfficeDown = true;
+		assertEquals(LoyaltyCardRefusal.NEEDS_HEAD_OFFICE, refusedAtStore("ZEN00012345", "29954290", 503));
+		assertEquals("LYL-RS01-000001", network.enrol(request("SAMI", "29954290")).getCardNumber());
+	}
+
+	@Test
+	@DisplayName("3.7.0, two stores: a card another store (or the head office) created is refused to this one,"
+			+ " LOYALTY_CARD_TAKEN; the store that created it sending it again gets EXISTS")
+	void typedCardTwoStores() {
+		LoyaltyMemberCopyDTO fromRs02 = new LoyaltyMemberCopyDTO();
+		fromRs02.setCardNumber("ZEN00012345");
+		fromRs02.setFirstName("AMEL");
+		fromRs02.setLastName("TRABELSI");
+		fromRs02.setPhone("22333444");
+		assertEquals(LoyaltyMemberResultDTO.CREATED,
+				receiver.receiveMembers(stores.get("RS02"), Collections.singletonList(fromRs02)).get(0).getOutcome());
+
+		calls.clear();
+		assertEquals(LoyaltyCardRefusal.TAKEN, refusedAtStore("ZEN00012345", "29954290", 409));
+		assertTrue(calls.contains("POST members"), "refused by the head office: " + calls);
+		pull();
+		calls.clear();
+		assertEquals(LoyaltyCardRefusal.TAKEN, refusedAtStore("zen00012345", "29954290", 409));
+		assertFalse(calls.contains("POST members"), "known here too once copied down, any case: " + calls);
+
+		LoyaltyMemberCopyDTO again = new LoyaltyMemberCopyDTO();
+		again.setCardNumber("ZEN00012345");
+		again.setFirstName("AMEL");
+		again.setLastName("TRABELSI");
+		LoyaltyMemberResultDTO fromRs01 = receiver.receiveMembers(stores.get("RS01"), Collections.singletonList(again))
+				.get(0);
+		assertFalse(fromRs01.isAccepted());
+		assertEquals(LoyaltyCardRefusal.TAKEN, fromRs01.getCode());
+		assertEquals(LoyaltyMemberResultDTO.EXISTS,
+				receiver.receiveMembers(stores.get("RS02"), Collections.singletonList(again)).get(0).getOutcome());
+
+		hoLoyalty.createMember(typedHo("HO0001", "ZED", "23333999"));
+		assertEquals(LoyaltyCardRefusal.TAKEN, refusedAtStore("HO0001", "29954290", 409),
+				"created at the head office: refused to every store");
+		assertEquals("ZED", ho.card("HO0001").get().getFirstName(), "untouched");
+	}
+
+	private CreateLoyaltyMemberRequestDTO typedHo(String card, String first, String phone) {
+		CreateLoyaltyMemberRequestDTO r = hoRequest(first, phone);
+		r.setCardNumber(card);
+		return r;
+	}
+
+	@Test
+	@DisplayName("3.7.0: the head office runs the whole check on a typed card: a card merged there by another store"
+			+ " (MERGED), a head office convention card, item code or badge, each refused with its code")
+	void typedCardCheckedAtHeadOffice() {
+		HoLoyaltyAlias alias = new HoLoyaltyAlias();
+		alias.setCardNumber("ZEN00077777");
+		alias.setMemberId(1L);
+		alias.setStoreId(stores.get("RS02").getId());
+		hoTables.aliasRepository().save(alias);
+		ho.holdElsewhere(LoyaltyCardPlaces.Place.CONVENTION, "CNV-0001");
+		ho.holdElsewhere(LoyaltyCardPlaces.Place.ITEM_CODE, "ART0001");
+		ho.holdElsewhere(LoyaltyCardPlaces.Place.BADGE, "BDG0001");
+		assertEquals(LoyaltyCardRefusal.MERGED, refusedAtStore("ZEN00077777", "29954290", 409));
+		assertEquals(LoyaltyCardRefusal.CONVENTION, refusedAtStore("CNV-0001", "29954290", 409));
+		assertEquals(LoyaltyCardRefusal.ITEM_CODE, refusedAtStore("ART0001", "29954290", 409));
+		assertEquals(LoyaltyCardRefusal.BADGE, refusedAtStore("BDG0001", "29954290", 409));
+		assertFalse(ho.card("CNV-0001").isPresent());
+
+		db.holdElsewhere(LoyaltyCardPlaces.Place.BARCODE, "6190000000017");
+		calls.clear();
+		assertEquals(LoyaltyCardRefusal.BARCODE, refusedAtStore("6190000000017", "29954290", 409));
+		assertEquals(LoyaltyCardRefusal.LOYALTY_RANGE, refusedAtStore("LYL-RS02-000001", "29954290", 400));
+		assertFalse(calls.contains("POST members"), "refused here, never sent: " + calls);
+	}
+
+	@Test
+	@DisplayName("3.7.0: a member change carrying another card: LOYALTY_CARD_IMMUTABLE, before any call; its own card"
+			+ " (any case) goes through")
+	void typedCardNeverChanges() {
+		stores.get("RS01").setCanEditMembers(true);
+		hoLoyalty.createMember(hoRequest("SAMI", "29954290"));
+		pull();
+		Long id = db.card("LYL-HO-000001").get().getId();
+		int before = calls.size();
+		LoyaltyCardException e = assertThrows(LoyaltyCardException.class,
+				() -> network.edit(id, typed("ZEN00012345", "SAMI", "29954290")));
+		assertEquals(LoyaltyCardRefusal.IMMUTABLE, e.getRefusal().getCode());
+		assertEquals(before, calls.size(), "no call");
+		network.edit(id, typed("lyl-ho-000001", "SAMIR", "29954290"));
+		assertEquals("SAMIR", ho.card("LYL-HO-000001").get().getFirstName());
 	}
 
 	// ─── Merge ───────────────────────────────────────────────────
@@ -1037,6 +1183,7 @@ class SharedLoyaltyRoundTripTest {
 			calls.add("GET by-phone " + decode(query.getFirst("phone")));
 			answer = receiver.checkPhone(decode(query.getFirst("phone")));
 		} else if (call.getMethod() == HttpMethod.POST && path.equals("/ho/loyalty/members")) {
+			calls.add("POST members");
 			List<LoyaltyMemberCopyDTO> sent = Arrays.asList(MAPPER.readValue(call.getBodyAsString(),
 					LoyaltyMemberCopyDTO[].class));
 			answer = new LoyaltyMemberAnswerDTO(rejectMembersWith == null ? receiver.receiveMembers(store, sent)

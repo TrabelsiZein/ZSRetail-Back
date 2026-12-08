@@ -171,6 +171,7 @@ public class StoreLoyaltyNetwork implements LoyaltyMemberNetwork {
 	/** PUT /loyalty/member/{id}: the edit form, through the head office. */
 	public LoyaltyMemberDTO edit(Long id, CreateLoyaltyMemberRequestDTO request) {
 		LoyaltyMember member = networkMember(id);
+		LoyaltyService.requireSameCard(member, request.getCardNumber()); // 3.7.0: the card never changes
 		// 2.2.2: the store's own rule (LoyaltyService.memberFunctionFor): required only when an active function exists
 		MemberFunction function;
 		if (request.getMemberFunctionId() == null) {

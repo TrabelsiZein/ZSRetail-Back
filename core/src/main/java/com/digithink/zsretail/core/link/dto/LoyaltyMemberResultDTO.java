@@ -32,7 +32,18 @@ public class LoyaltyMemberResultDTO {
 	private String survivingCardNumber;
 	private LoyaltyMemberCopyDTO member;
 
+	/**
+	 * 3.7.0, loyalty members step 2a: the code of a card refusal (LoyaltyCardRefusal: LOYALTY_CARD_TAKEN, ..._MERGED,
+	 * ..._CONVENTION...), shown by the store in its own language; null for another rejection, or from an older head
+	 * office.
+	 */
+	private String code;
+
 	public static LoyaltyMemberResultDTO rejected(String cardNumber, String message) {
-		return new LoyaltyMemberResultDTO(cardNumber, false, message, null, null, null);
+		return rejected(cardNumber, null, message);
+	}
+
+	public static LoyaltyMemberResultDTO rejected(String cardNumber, String code, String message) {
+		return new LoyaltyMemberResultDTO(cardNumber, false, message, null, null, null, code);
 	}
 }

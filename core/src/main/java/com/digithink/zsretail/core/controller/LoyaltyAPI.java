@@ -29,6 +29,8 @@ import com.digithink.zsretail.core.dto.LoyaltyProgramDTO;
 import com.digithink.zsretail.core.dto.LoyaltyTransactionDTO;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.core.service.LoyaltyCardException;
+import com.digithink.zsretail.core.service.LoyaltyCardRefusal;
 import com.digithink.zsretail.core.service.LoyaltyMemberNetwork;
 import com.digithink.zsretail.core.service.LoyaltyService;
 
@@ -103,6 +105,8 @@ public class LoyaltyAPI {
 			}
 			LoyaltyMemberDTO created = network != null ? network.enrol(request) : loyaltyService.createMember(request);
 			return ResponseEntity.ok(created);
+		} catch (LoyaltyCardException e) {
+			return cardRefusal(e); // 3.7.0: a typed card refused (step 2a)
 		} catch (LoyaltyMemberNetwork.PhoneTakenException e) {
 			// Loyalty owned by the head office only: the card in fields beside today's message
 			// 3.6.0: and its code with the values (the till says it in its own language: serverErrors.<code>)
@@ -177,6 +181,8 @@ public class LoyaltyAPI {
 			LoyaltyMemberDTO updated = network != null ? network.edit(id, request)
 					: loyaltyService.updateMember(id, request);
 			return ResponseEntity.ok(updated);
+		} catch (LoyaltyCardException e) {
+			return cardRefusal(e); // 3.7.0: another card than the member's own
 		} catch (LoyaltyMemberNetwork.NetworkException e) {
 			return networkRefusal(e);
 		} catch (IllegalArgumentException e) {
@@ -384,6 +390,20 @@ public class LoyaltyAPI {
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 					.body(Map.of("error", e.getMessage()));
 		}
+	}
+
+	/**
+	 * 3.7.0, loyalty members step 2a: a card number refused: its status, {error, code, params, field: cardNumber} (the
+	 * front shows serverErrors.&lt;code&gt; beside the card field).
+	 */
+	private static ResponseEntity<?> cardRefusal(LoyaltyCardException e) {
+		LoyaltyCardRefusal refusal = e.getRefusal();
+		Map<String, Object> body = new java.util.LinkedHashMap<>();
+		body.put("error", refusal.getMessage());
+		body.put("code", refusal.getCode());
+		body.put("params", refusal.getParams());
+		body.put("field", "cardNumber");
+		return ResponseEntity.status(refusal.getStatus()).body(body);
 	}
 
 	/** Step 4: a member change refused by (or without) the head office, with its status. */

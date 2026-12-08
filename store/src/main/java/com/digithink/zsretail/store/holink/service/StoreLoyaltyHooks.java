@@ -1,16 +1,27 @@
 package com.digithink.zsretail.store.holink.service;
 
+import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.Locale;
+
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.link.dto.LoyaltyMemberCopyDTO;
+import com.digithink.zsretail.core.link.dto.LoyaltyMemberResultDTO;
 import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
 import com.digithink.zsretail.core.repository.LoyaltyMemberRepository;
+import com.digithink.zsretail.core.service.LoyaltyCardCheck;
+import com.digithink.zsretail.core.service.LoyaltyCardException;
 import com.digithink.zsretail.core.service.LoyaltyCardNumbers;
+import com.digithink.zsretail.core.service.LoyaltyCardRefusal;
+import com.digithink.zsretail.core.service.LoyaltyMemberNetwork;
 import com.digithink.zsretail.core.service.LoyaltyNetworkHooks;
 import com.digithink.zsretail.store.holink.client.HeadOfficeClient;
+import com.digithink.zsretail.store.holink.dto.LoyaltyMemberPushAnswer;
 import com.digithink.zsretail.store.holink.model.LoyaltyMemberCopy;
 import com.digithink.zsretail.store.holink.repository.LoyaltyMemberCopyRepository;
 
@@ -81,6 +92,48 @@ public class StoreLoyaltyHooks implements LoyaltyNetworkHooks {
 	@Override
 	public void beforeMemberCreated(LoyaltyMember member) {
 		member.setOrigin(RecordOrigin.HEAD_OFFICE);
+		String card = member.getCardNumber();
+		if (card != null && !card.toUpperCase(Locale.ROOT).startsWith(LoyaltyCardCheck.LOYALTY_START)) {
+			enrolThroughHeadOffice(member, card);
+		}
+	}
+
+	/**
+	 * 3.7.0, loyalty members step 2a: a card typed here (never LYL-..., which only this store's numbering makes, and
+	 * those cannot meet another store's) is created at the head office first, before it is saved here: the head office
+	 * makes one member at a time and its card column is unique, so two stores never both get it. Its refusal (the card
+	 * is already a member's, a convention card...) comes back at once with its code; the head office not answering, the
+	 * enrolment is refused (an empty card still works offline). The member is then saved here as any member of the
+	 * register, its hol_loyalty_member_copy row sent again by LOYALTY_PUSH and answered EXISTS (this store created it).
+	 * A phone the head office already holds (MERGED: an enrolment elsewhere since the phone check): refused as the phone
+	 * check refuses it.
+	 */
+	private void enrolThroughHeadOffice(LoyaltyMember member, String card) {
+		LoyaltyMemberCopyDTO copy = LoyaltyMemberCopyDTO.of(member);
+		copy.setLoyaltyPoints(0);
+		copy.setTotalPointsEarned(0);
+		copy.setTotalPointsRedeemed(0);
+		if (copy.getEnrolledAt() == null) {
+			copy.setEnrolledAt(LocalDateTime.now());
+		}
+		LoyaltyMemberPushAnswer answer = client.pushLoyaltyMembers(Collections.singletonList(copy));
+		if (!answer.isDelivered()) {
+			throw new LoyaltyCardException(LoyaltyCardRefusal.needsHeadOffice(card,
+					answer.getState() + (answer.getMessage() == null ? "" : ": " + answer.getMessage())));
+		}
+		LoyaltyMemberResultDTO result = answer.getResults().stream()
+				.filter(r -> r != null && card.equalsIgnoreCase(r.getCardNumber())).findFirst().orElse(null);
+		if (result == null) {
+			throw new LoyaltyCardException(LoyaltyCardRefusal.needsHeadOffice(card, "no answer for this card"));
+		}
+		if (!result.isAccepted()) {
+			throw new LoyaltyCardException(LoyaltyCardRefusal.fromHeadOffice(result.getCode(), result.getMessage(), card));
+		}
+		if (LoyaltyMemberResultDTO.MERGED.equals(result.getOutcome()) && result.getMember() != null) {
+			LoyaltyMemberCopyDTO holder = result.getMember();
+			throw new LoyaltyMemberNetwork.PhoneTakenException(holder.getCardNumber(), holder.getFirstName(),
+					holder.getLastName(), holder.getActive());
+		}
 	}
 
 	/** A member created here is queued for the head office; a change goes through the head office (StoreLoyaltyNetwork). */

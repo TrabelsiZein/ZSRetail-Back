@@ -362,6 +362,56 @@ store: the `hol_*` DDL), `DownRecordLogTest.arabicTexts`, `LinkExchangeLogTest.a
 `SharedLoyaltyRoundTripTest.arabicNameThroughTheLink` (copied down, its down record's name, sent up, quoted in a
 rejection: the member copy's last error, the exchange log's error).
 
+### A card number typed in the member form (3.7.0, step 2a)
+
+Loyalty members step 2a: on creation the card may be typed or scanned (ZEN's own cards). Empty: the number is made as
+before (`LYL-...`). Typed: checked, then stored **as typed** (trimmed), compared in any case. It never changes after.
+
+**The check** (`core.service.LoyaltyCardCheck`, one class for the form and, step 2b, the Excel import's whole list):
+`check(List<String>)` answers each card's `LoyaltyCardRefusal` (or null) in the list's order, one lookup per place for the
+whole list (`LoyaltyCardPlaces`; `JpaLoyaltyCardPlaces`: by `in` lists of 1,000, the item, barcode and badge columns
+read whole above 50 cards, as the convention import does). In order, each with its code (front `serverErrors.<code>`,
+fr / en / ar) and status:
+- form, 400: more than 50 characters `LOYALTY_CARD_TOO_LONG` (`params.max`); a blank or a control character inside
+  (space, tab, no-break space, a scanner's GS) `LOYALTY_CARD_INVALID`; starting `LYL-`, any case, the whole prefix
+  (the application's numbering: `LYL-000001`, `LYL-HO-`, `LYL-<store>-`) `LOYALTY_CARD_LOYALTY_RANGE`; starting `VND-`
+  (the sellers' cards) `LOYALTY_CARD_SELLER_RANGE`; the same card twice in one list, the later lines
+  `LOYALTY_CARD_DUPLICATE`;
+- already something else, 409: a member's card (inactive too) `LOYALTY_CARD_TAKEN`; a card merged into another member
+  at the head office (`ho_loyalty_alias`, `HoLoyaltyAliasCards`) `LOYALTY_CARD_MERGED`; a convention card
+  `LOYALTY_CARD_CONVENTION`; an item code `LOYALTY_CARD_ITEM_CODE`; an item barcode (the item's own or `item_barcode`)
+  `LOYALTY_CARD_BARCODE`; a user's badge `LOYALTY_CARD_BADGE`.
+- The card never changes: an update (`PUT /loyalty/member/{id}`, the store's change through the head office) carrying
+  another card is refused, 409 `LOYALTY_CARD_IMMUTABLE`; none, or its own in any case, passes.
+- `LoyaltyAPI` answers a refusal `{error, code, params, field: "cardNumber"}`; the front shows it under the field.
+
+**Shared loyalty: two stores, one card.** Before, the head office answered `EXISTS` for any card it knew: two stores
+could put two people on one card (the second store's movements applied to the first one's person, the copy down
+refused at the second store as `LOCAL_CARD`). Now:
+- `HoLoyaltyReceiver` accepts a known card (`EXISTS`) only from the store that created it (`createdBy` =
+  `STORE:<code>`); any other sender, also for a card the head office made (its page, the import), gets it rejected
+  with the code `LOYALTY_CARD_TAKEN` (`LoyaltyMemberResultDTO.code`). A merged card is `MERGED` only for the store that
+  merged it, otherwise rejected `LOYALTY_CARD_MERGED`. A typed card (any card not starting `LYL-`, which
+  a store never lets through typed) runs the whole check there too (convention cards, item codes, barcodes, badges of
+  the head office); a `LYL-` card is a store's numbering, whatever store code it carries, and is not checked again.
+- A store whose loyalty is the head office's (`StoreLoyaltyHooks.beforeMemberCreated`) checks the card here, then
+  creates the member **at the head office first** (`POST /ho/loyalty/members`, one member, at enrol), and saves it here
+  only when accepted. A refusal comes back at once with its code (409, shown under the field). The head office not
+  answering: 503 `LOYALTY_CARD_NEEDS_HEAD_OFFICE` ("leave the field empty"); an empty card still works offline. The
+  member's `hol_loyalty_member_copy` row is sent again by `LOYALTY_PUSH` and answered `EXISTS` (this store created it);
+  the head office's copy coming down updates the member in place (origin `HEAD_OFFICE`): no `LOCAL_CARD`, no second
+  member.
+- A store with loyalty `LOCAL` (a franchise) makes no head office call: the check runs here only.
+- **Deploy the head office before its stores**: an older head office answers `EXISTS` to a typed card another store
+  holds, and has no code to send back.
+
+**Known limit**: an item code or barcode imported later (ERP, catalogue copies) may equal a member's card; nothing
+checks that direction in this step.
+
+Tests: `LoyaltyCardCheckTest` (each refusal, a list), `LoyaltyMemberTypedCardTest` (empty, typed, refused, update),
+`JpaLoyaltyCardPlacesQueryTest` (the queries over H2, by list and read whole), `SharedLoyaltyRoundTripTest.typedCard*`
+(online and the quiet copy down, offline, two stores, the head office's whole check, the change refused).
+
 ### Shared loyalty (head office plan, step 4)
 
 With `ownership.loyalty=HEAD_OFFICE` (store with `headoffice.url`), one member register for the network, held by the head office. Full description: `docs/modules/head-office.md`, "Shared loyalty (step 4)". With loyalty `LOCAL` (every existing install) nothing below applies and `LoyaltyService` runs exactly as described above.

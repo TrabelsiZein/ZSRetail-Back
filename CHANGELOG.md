@@ -65,6 +65,18 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
 - Loyalty members, step 1 clean-up: the other columns a member's name reaches `@Nationalized` (an Arabic name was
   saved as `?`): `HoTicket.customerName`, `cashierName`, `loyaltyMemberName`; the store's `DownRecord.recordName`,
   `reason`, `info`, `LoyaltyMemberCopy.lastError`, `LinkExchange.error`.
+- Loyalty members, step 2a (`docs/modules/loyalty.md`, "A card number typed in the member form"): `POST
+  /loyalty/member` takes an optional `cardNumber` (empty: made as before), stored as typed, trimmed, checked by
+  `LoyaltyCardCheck` (one check for the form and the import to come): 50 characters, no blank or control character,
+  not `LYL-...` nor `VND-...`, not already a member's card (any case, inactive too), a merged card, a convention card,
+  an item code, a barcode or a user's badge; each refusal its code `LOYALTY_CARD_*` and `field: "cardNumber"`. The card
+  never changes: an update carrying another one is refused, 409 `LOYALTY_CARD_IMMUTABLE`.
+- Loyalty members, step 2a, shared loyalty: the head office accepts a known card only from the store that created it
+  (before: `EXISTS` for any store, two people could share one card); other senders, a card the head office made
+  included, get it rejected `LOYALTY_CARD_TAKEN` (`LoyaltyMemberResultDTO.code`), a typed card runs the whole check
+  there too. A store creates a typed card at the head office first, at enrol: a refusal is shown at once, the head
+  office unreachable gives 503 `LOYALTY_CARD_NEEDS_HEAD_OFFICE` (an empty card still works offline). **Deploy the head
+  office before its stores.**
 
 ### Fixes
 - Sellers, report (screen test): the rows always add up to the total row. Each row was rounded on its own and the

@@ -97,6 +97,13 @@ public class LoyaltyService {
 	@Autowired(required = false)
 	private SalesLineRepository salesLineRepository;
 
+	/**
+	 * 3.7.0, loyalty members step 2a: the check of a card number typed at the creation (always in the application; the
+	 * tests that build this service by hand give one, InMemoryLoyalty, or type no card).
+	 */
+	@Autowired(required = false)
+	private LoyaltyCardCheck cardCheck;
+
 	// ───────────────────────────────────────────────────────────────
 	// Configuration
 	// ───────────────────────────────────────────────────────────────
@@ -234,8 +241,14 @@ public class LoyaltyService {
 
 		String phone = validatePhone(request.getPhone(), null);
 
+		// 3.7.0, loyalty members step 2a: a card typed or scanned is checked and kept as typed; none, made as before
+		String typed = LoyaltyCardCheck.normalise(request.getCardNumber());
+		if (typed != null) {
+			cardCheck().require(typed);
+		}
+
 		LoyaltyMember member = new LoyaltyMember();
-		member.setCardNumber(generateCardNumber());
+		member.setCardNumber(typed != null ? typed : generateCardNumber());
 		member.setFirstName(request.getFirstName());
 		member.setLastName(request.getLastName());
 		member.setPhone(phone);
@@ -275,6 +288,7 @@ public class LoyaltyService {
 	public LoyaltyMemberDTO updateMember(Long id, CreateLoyaltyMemberRequestDTO request) {
 		LoyaltyMember member = loyaltyMemberRepository.findById(id)
 				.orElseThrow(() -> new IllegalArgumentException("Loyalty member not found: " + id));
+		requireSameCard(member, request.getCardNumber()); // 3.7.0: the card never changes
 
 		MemberFunction memberFunction = memberFunctionFor(request.getMemberFunctionId());
 
@@ -1215,6 +1229,29 @@ public class LoyaltyService {
 	public static String phoneTakenMessage(String cardNumber, String firstName, String lastName, Boolean active) {
 		return "Ce numéro est déjà utilisé par la carte " + cardNumber + " (" + firstName + " " + lastName + ")"
 				+ (Boolean.TRUE.equals(active) ? "" : ", carte désactivée");
+	}
+
+	/**
+	 * 3.7.0, loyalty members step 2a: an update carrying a card other than the member's own (any case) is refused, never
+	 * ignored; none (blank) or the same passes.
+	 */
+	public static void requireSameCard(LoyaltyMember member, String requested) {
+		String card = LoyaltyCardCheck.normalise(requested);
+		if (card != null && !card.equalsIgnoreCase(member.getCardNumber())) {
+			throw new LoyaltyCardException(LoyaltyCardRefusal.immutable(card));
+		}
+	}
+
+	/** 3.7.0: the shared card check of this installation (the head office applies it to a typed card a store sends). */
+	public LoyaltyCardRefusal cardRefusal(String card) {
+		return cardCheck().refusalOf(card);
+	}
+
+	private LoyaltyCardCheck cardCheck() {
+		if (cardCheck == null) {
+			throw new IllegalStateException("The loyalty card check is not available.");
+		}
+		return cardCheck;
 	}
 
 	private String generateCardNumber() {
