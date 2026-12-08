@@ -9,14 +9,18 @@
 - Uses **Apache POI** (already in `pom.xml` at version 5.0.0) for Excel parsing
 - **Upsert logic**: updates existing records if the unique code already exists, creates new ones otherwise — safe for re-imports
 
-### The page: one place for the Excel imports (3.7.0)
+### The page and the other imports (3.7.0)
 
-Since 3.7.0 (loyalty members step 2d) `DataImport.vue` is the page of every Excel import: the admin pages' gradient
-banner, then a tab per kind of import. "Catalogue et prix" is the wizard below, unchanged, in
-`data-import/CatalogueImportWizard.vue`. "Adhérents fidélité" (head office, right `write:admin-loyalty-import`, its own
-route `admin-headoffice-loyalty-import`) is the loyalty members import: `docs/modules/loyalty.md`, "Members import",
-"The page". A tab is shown by its own right, so a user with one right sees only its tab; with one tab, no tab bar. A new
-import (the next ones for ZEN) is a new tab with its own component under `views/admin/data-import/`.
+`DataImport.vue` is the admin pages' gradient banner and the catalogue wizard below
+(`data-import/CatalogueImportWizard.vue`, before 3.7.0 all in `DataImport.vue`), no tabs. An import that does not follow
+the wizard's process (no entity choice, no field mapping) has its own page, and a card of the wizard's "Choose what to
+import" grid opens it: the card does not continue the wizard. The first one: "Adhérents fidélité" (head office, shown
+only with the right `write:admin-loyalty-import`) opens the loyalty members import, `/headoffice/loyalty/members-import`
+(`docs/modules/loyalty.md`, "Members import", "The page"). Step 2d (loyalty members) made it a tab of this page; the
+tabs were removed the same release.
+
+The stepper and the drop zone are shared components (`components/admin/import/ImportStepper.vue`, `ImportDropZone.vue`):
+a new import page uses them for the same look.
 
 ### UI — 4-Step Wizard (`data-import/CatalogueImportWizard.vue`, before 3.7.0 `DataImport.vue`)
 

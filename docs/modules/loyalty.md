@@ -494,18 +494,29 @@ A real run writes the event `LOYALTY_MEMBERS_IMPORTED` (Notable, subject Loyalty
 - `GET /runs/{id}/report`: the `.xlsx` report (a summary sheet, then every line with its level, card, column and
   reason, in the language asked; right to left in Arabic). `GET /template`: the empty import file.
 
-**The page** (step 2d, front `ZSRetail-Front`): the tab "Adhérents fidélité" of the Data import page
-(`DataImport.vue`), the one place for the Excel imports (a tab per kind: "Catalogue et prix" is the wizard of before,
-`data-import/CatalogueImportWizard.vue`; the imports to come are tabs). Head office only, with the right
-`write:admin-loyalty-import`; its own route `/headoffice/settings/data-import/loyalty-members`
-(`admin-headoffice-loyalty-import`), reached from Clients & fidélité › Import des adhérents and the Members page's
-"Importer" button (the Roles page lists the right with that menu link). In order: the template; the file and the
-function (required when an active one exists); "Vérifier le fichier" (a dry run: upload, then the phases read every
-second); the result (counts, the refused lines and warnings by pages of 50, line, card, column and reason in the
-screen's language, the report); "Importer N adhérents", enabled only after a check that ended `DONE` of that same file
-(name, size, date) and function, with a confirmation naming N; the runs' history (the last 50: date, user, file,
-check or import, status, counts; a run's result and report). A run going on that the tab did not start (another user,
-another tab) is shown with its progress and the starts wait. The "same file" rule is the screen's: the real run reads
+**The page** (front `ZSRetail-Front`, `views/admin/loyalty-import/LoyaltyMembersImport.vue`): its own page, not a tab of
+the Data import page (the members import has no entity choice and no field mapping). Head office only, with the right
+`write:admin-loyalty-import`; route `/headoffice/loyalty/members-import` (`admin-headoffice-loyalty-import`; the address
+of step 2d, `/headoffice/settings/data-import/loyalty-members`, sends there), reached from Clients & fidélité › Import des
+adhérents (the menu shows Clients & fidélité active), the Members page's "Importer" button and the card "Adhérents
+fidélité" of the Data import wizard's grid (the Roles page lists the right with the menu link). The header: title,
+subtitle and the way back to the members list. A wizard in the catalogue wizard's look (its stepper and drop zone
+shared, `components/admin/import/`), one step on screen at a time, a done step clicked to go back:
+1. **Modèle**: the explanation, "Télécharger le modèle", the nine columns (their header as in the file, mandatory or
+   optional, what is expected).
+2. **Fichier**: a drop zone (drag and drop or browse; the name and size once chosen; .xlsx, 100 MB) and the function
+   (required when an active one exists).
+3. **Vérification**: the file and function checked ("Changer de fichier" goes back), "Vérifier le fichier" (a dry run:
+   upload, then the phases read every second), the result (`LoyaltyImportResult.vue`: counter cards read / to import /
+   refused / warnings, All / Refused / Warnings, the lines by pages of 50, line, card, column and reason in the screen's
+   language, the report). A file or function changed sends the page back to step 2 and clears the result.
+4. **Import**: the summary (file, function, members to import, refused lines not imported), "Importer N adhérents",
+   enabled only after a check that ended `DONE` of that same file (name, size, date) and function, with a confirmation
+   naming N; then the outcome ("N adhérents importés", the result, "Voir les adhérents", "Importer un autre fichier").
+
+Under the wizard, the runs' history card (the last 50: date, user, file, check or import, status, counts, "—" imported
+for a check; a run's result, opened in step 3 or 4, and report). A run going on that the page did not start (another
+user, another tab) is shown with its progress and the starts wait. The "same file" rule is the screen's: the real run reads
 the whole file again and checks every line again, so a direct API call cannot import a line the checks refuse.
 Calls and rules: `src/libs/loyalty-import.js`.
 
