@@ -75,6 +75,14 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   PATCH while not shipped; then POST `shipAndInvoice`; no answer in time: looked up again; a PDF Business Central could
   not make (`pdfError`): invoiced without its PDF, said in the message. The connector's guard allows these three writes
   on an own store only; the startup line names them. The franchise head office is unchanged.
+- ZEN own stores, steps Z6 and Z7 (`docs/modules/erp-sync.md`, "ZEN own stores, steps Z6 and Z7"): a ZEN own store
+  sends its returns and its sessions' closings, as a ParaFendri store. A return: looked up by its ticketNo (the store's
+  code, "-", the return number) first, then one POST `salesReturnOrders` with its lines and `originalTicketNo`, each
+  code cut into `itemNo` and `variantCode`, `pricesIncludingVAT` false, no `returnReasonCode`; Double answered: kept,
+  warned. A closing: looked up by store and number first, then one POST `posClosings` with its payments (all or
+  nothing; BC's "déjà reçue" a success), the cash refunds in `cashedReturnCount` / `cashedReturnAmount`, each payment's
+  class the payment method's code. The guard allows these two POSTs on an own store only; the startup line names them.
+  The franchise head office is unchanged.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,

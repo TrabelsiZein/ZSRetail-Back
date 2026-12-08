@@ -93,7 +93,7 @@ class ZenStartupCheckTest {
 		MockEnvironment file = Installations.machine("customers/zen-own-store.properties");
 		ZenStartupCheck.check(file);
 		new ZenStartupCheck(file); // the bean checks and logs
-		assertEquals("ERP connector zen (GET; POST salesOrders, shipAndInvoice; PATCH salesOrders(id)): http://CHANGE_ME:7048/ZEN, API api/sat/zsretail/v1.0, company"
+		assertEquals("ERP connector zen (GET; POST salesOrders, shipAndInvoice, salesReturnOrders, posClosings; PATCH salesOrders(id)): http://CHANGE_ME:7048/ZEN, API api/sat/zsretail/v1.0, company"
 				+ " ESP, pages stockPoints, itemCategories, barCodes", ZenStartupCheck.summary(file));
 	}
 

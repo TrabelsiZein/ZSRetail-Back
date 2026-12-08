@@ -5,25 +5,32 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpStatusCodeException;
 
 import com.digithink.zsretail.connector.zen.ZenConnectorDescriptor;
 import com.digithink.zsretail.connector.zen.client.ZenReadException;
 import com.digithink.zsretail.connector.zen.client.ZenRestClient;
 import com.digithink.zsretail.connector.zen.config.ZenProperties;
 import com.digithink.zsretail.connector.zen.config.ZenStoreCondition;
+import com.digithink.zsretail.connector.zen.dto.ZenClosing;
+import com.digithink.zsretail.connector.zen.dto.ZenClosingRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceAnswerRow;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesOrder;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesOrderRow;
+import com.digithink.zsretail.connector.zen.dto.ZenSalesReturnOrder;
 import com.digithink.zsretail.connector.zen.mapper.ZenMapper;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
 import com.digithink.zsretail.erp.api.ErpStoreLocation;
 import com.digithink.zsretail.erp.api.dto.ErpFailure;
 import com.digithink.zsretail.erp.api.dto.ErpInvoiceResult;
 import com.digithink.zsretail.erp.api.dto.ErpOperationResult;
+import com.digithink.zsretail.erp.api.dto.ErpReturnDTO;
+import com.digithink.zsretail.erp.api.dto.ErpSessionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
 
 import lombok.extern.log4j.Log4j2;
@@ -33,8 +40,9 @@ import lombok.extern.log4j.Log4j2;
  * ParaFendri store's (copied from ParafendriConnector, adapted). A ticket is one POST salesOrders, header and lines,
  * looked up first by its ticketNo so never posted twice ({@link #pushTicket}); its invoice one POST shipAndInvoice,
  * looked up first in salesInvoices by its order number (Business Central does not keep the shipAndInvoice request),
- * the invoice fields set on the order first when it lacks them ({@link #requestInvoice}). Exists only on a ZEN own
- * store ({@link ZenStoreCondition}).
+ * the invoice fields set on the order first when it lacks them ({@link #requestInvoice}). Steps Z6 and Z7: a return is
+ * one POST salesReturnOrders ({@link #pushReturn}), a session's closing one POST posClosings with its payments
+ * ({@link #pushClosing}), each looked up first. Exists only on a ZEN own store ({@link ZenStoreCondition}).
  */
 @Component
 @ConditionalOnErpConnector(ZenConnectorDescriptor.NAME)
@@ -308,6 +316,222 @@ public class ZenStoreSales {
 				: null);
 		logged.put("pdfError", notBlank(row.getPdfError()) ? row.getPdfError().trim() : null);
 		return logged;
+	}
+
+	// ─── 3.7.0, step Z6: a return, as a sales return order ─
+
+	/** Business Central's status of a return (or ticket) number received a second time. */
+	static final String DOUBLE = "Double";
+
+	/** The length of ticketNo in Business Central (Code 30). */
+	static final int TICKET_NO_MAX = 30;
+
+	/** Said once per export run when Business Central does not let the lookup filter on ticketNo. */
+	public static final String NO_RETURN_DOUBLE_GUARD = "no-double guard unavailable for returns: ticketNo is not"
+			+ " filterable on salesReturnOrders in BC — ask the BC contact to make ticketNo a stored, filterable field";
+
+	/**
+	 * One return and its lines posted in one call as a sales return order, as ParaFendri's (ParafendriConnector
+	 * .pushReturn). Its ticketNo in Business Central is the store's code, "-" and the return number ({@link
+	 * #returnTicketNo}); longer than 30, nothing is sent. Never twice: looked up first by that ticketNo
+	 * (salesReturnOrders?$filter=ticketNo eq 'X'); found, its first number answers (a row not in Double first, never a
+	 * row of another location), core compares the amounts (ErpAmountConflict), nothing is posted. Business Central
+	 * refusing the filter: posted anyway, the run warned ({@link #NO_RETURN_DOUBLE_GUARD}); any other failure of the
+	 * lookup: not posted. A return answered Double is a success with that number (never posted again) with a warning
+	 * ({@link #doubleWarning}). The body: {@link ZenMapper#salesReturnOrder}.
+	 */
+	public ErpOperationResult pushReturn(ErpReturnDTO returnDTO) {
+		String address = client.salesReturnOrdersAddress();
+		String returnNo = returnDTO == null || returnDTO.getReturnNumber() == null ? ""
+				: returnDTO.getReturnNumber().trim();
+		String location = location();
+		if (returnNo.isEmpty() || location.isEmpty()) {
+			return ErpOperationResult.failure("zen: the return was not sent: "
+					+ (returnNo.isEmpty() ? "it has no number" : "DEFAULT_LOCATION is not configured"), returnDTO, null,
+					address);
+		}
+		String ticketNo = returnTicketNo(location, returnNo);
+		if (ticketNo.length() > TICKET_NO_MAX) {
+			return ErpOperationResult.failure("zen: the return " + returnNo + " was not sent: its ticketNo " + ticketNo
+					+ " has " + ticketNo.length() + " characters, Business Central takes " + TICKET_NO_MAX, returnDTO,
+					null, address);
+		}
+		ZenSalesReturnOrder order = null;
+		List<String> warnings = new ArrayList<>();
+		try {
+			ZenSalesOrderRow known = null;
+			try {
+				known = firstReturnOrder(client.readSalesReturnOrdersOfTicket(ticketNo), location);
+			} catch (ZenReadException e) {
+				if (!ZenStoreReads.notFilterable(e)) {
+					throw e;
+				}
+				warnings.add(NO_RETURN_DOUBLE_GUARD);
+			}
+			if (known != null) {
+				ErpOperationResult result = ErpOperationResult.success(known.getNumber().trim(), returnDTO, known,
+						address);
+				result.setMessage("zen: return " + ticketNo + " is already in Business Central as sales return order "
+						+ known.getNumber().trim() + " (orderStatus " + known.getOrderStatus()
+						+ returnAmounts(known, returnDTO) + "): not posted again");
+				return warned(result.alreadyInErp(known.getAmountIncludingVAT(), null), warnings);
+			}
+			String customerNo = customerNo(location);
+			if (customerNo == null) {
+				return warned(ErpOperationResult.failure("zen: the return " + ticketNo + " was not sent: location "
+						+ location + " has no customerNo in locations", returnDTO, null, address), warnings);
+			}
+			order = mapper.salesReturnOrder(returnDTO, ticketNo, customerNo, location);
+			ZenSalesOrderRow created = client.postSalesReturnOrder(order);
+			if (created == null || !notBlank(created.getNumber())) {
+				return warned(ErpOperationResult.failure("zen: Business Central answered the return " + ticketNo
+						+ " without a sales return order number", order, created, address), warnings);
+			}
+			String number = created.getNumber().trim();
+			ErpOperationResult result = ErpOperationResult.success(number, order, created, address);
+			result.setMessage("zen: return " + ticketNo + " posted as sales return order " + number + " (orderStatus "
+					+ created.getOrderStatus() + returnAmounts(created, returnDTO) + ")");
+			if (isDouble(created)) {
+				warnings.add(doubleWarning(ticketNo, number));
+			}
+			return warned(result, warnings);
+		} catch (ZenReadException e) {
+			return warned(ErpOperationResult.failure(e.getMessage(), order != null ? order : returnDTO, null, address)
+					.withFailure(e.getFailure()), warnings);
+		}
+	}
+
+	/** The ticketNo of a return in Business Central: the store's code (DEFAULT_LOCATION), "-", the return number. */
+	public static String returnTicketNo(String location, String returnNumber) {
+		return location.trim() + "-" + returnNumber.trim();
+	}
+
+	/** The warning of a return Business Central created in status Double. */
+	public static String doubleWarning(String returnNo, String number) {
+		return "return " + returnNo + " answered Double by Business Central (sales return order " + number
+				+ ", not received in stock): kept as synchronized with that number, never posted again — check it in BC";
+	}
+
+	private static boolean isDouble(ZenSalesOrderRow row) {
+		return row.getOrderStatus() != null && DOUBLE.equalsIgnoreCase(row.getOrderStatus().trim());
+	}
+
+	/**
+	 * Of the rows found for a return number, those of this store (a row of another location is never this store's
+	 * return), the first with a number not in Double, else the first numbered.
+	 */
+	static ZenSalesOrderRow firstReturnOrder(List<ZenSalesOrderRow> rows, String location) {
+		List<ZenSalesOrderRow> numbered = rows.stream().filter(row -> notBlank(row.getNumber()))
+				.filter(row -> !notBlank(row.getLocationCode()) || row.getLocationCode().trim().equalsIgnoreCase(location))
+				.collect(Collectors.toList());
+		return numbered.stream().filter(row -> !isDouble(row)).findFirst()
+				.orElse(numbered.isEmpty() ? null : numbered.get(0));
+	}
+
+	/** Business Central's total TTC of the return next to ours (the amount refunded). */
+	static String returnAmounts(ZenSalesOrderRow row, ErpReturnDTO returnDTO) {
+		return ", BC amountIncludingVAT " + (row.getAmountIncludingVAT() == null ? "-"
+				: row.getAmountIncludingVAT().toPlainString()) + ", our total TTC "
+				+ (returnDTO.getTotalReturnAmount() == null ? "-" : returnDTO.getTotalReturnAmount().toPlainString());
+	}
+
+	// ─── 3.7.0, step Z7: a session's closing and its payments ─
+
+	/** Said once per export run when Business Central does not let the lookup filter on the closing. */
+	public static final String NO_CLOSING_DOUBLE_GUARD = "no-double guard unavailable for closings: locationCode or"
+			+ " fenceNo is not filterable on posClosings in BC — the closing is posted, BC refuses a second one";
+
+	/**
+	 * A cash session and its payments posted in one call (posClosings with its list payments, all or nothing), as
+	 * ParaFendri's (ParafendriConnector.pushClosing). Never twice: looked up first by the store and the session number
+	 * (posClosings?$filter=locationCode eq 'L' and fenceNo eq 'F'); found, a success, core compares its receipts and
+	 * their count with the payments sent, nothing posted. Business Central refusing a second closing ("déjà été reçue",
+	 * HTTP 400, e.g. after a timeout whose closing went in) is a success too: the call is all or nothing, so its payments
+	 * went in with it. The reference kept is the session number. Every payment's customer: the store's (customerNo of
+	 * its row of locations), as the tickets'. A refusal (an unknown payment class, an amount of 0...) answers Business
+	 * Central's own error text, nothing kept.
+	 */
+	public ErpOperationResult pushClosing(ErpSessionDTO sessionDTO) {
+		String address = client.posClosingsAddress();
+		String fenceNo = sessionDTO == null || sessionDTO.getSessionNumber() == null ? ""
+				: sessionDTO.getSessionNumber().trim();
+		String location = location();
+		if (fenceNo.isEmpty() || location.isEmpty()) {
+			return ErpOperationResult.failure("zen: the closing was not sent: "
+					+ (fenceNo.isEmpty() ? "the session has no number" : "DEFAULT_LOCATION is not configured"),
+					sessionDTO, null, address);
+		}
+		ZenClosing closing = null;
+		List<String> warnings = new ArrayList<>();
+		try {
+			ZenClosingRow known = null;
+			try {
+				known = client.readClosings(location, fenceNo).stream().findFirst().orElse(null);
+			} catch (ZenReadException e) {
+				if (!ZenStoreReads.notFilterable(e)) {
+					throw e;
+				}
+				warnings.add(NO_CLOSING_DOUBLE_GUARD);
+			}
+			if (known != null) {
+				ErpOperationResult result = ErpOperationResult.success(fenceNo, sessionDTO, known, address);
+				result.setMessage("zen: closing " + fenceNo + " of " + location + " is already in Business Central ("
+						+ closingState(known) + "): not posted again");
+				return warned(result.alreadyInErp(known.getReceiptsAmount(), known.getReceiptCount()), warnings);
+			}
+			String customerNo = customerNo(location);
+			if (customerNo == null) {
+				return warned(ErpOperationResult.failure("zen: the closing " + fenceNo + " was not sent: location "
+						+ location + " has no customerNo in locations", sessionDTO, null, address), warnings);
+			}
+			closing = mapper.closing(sessionDTO, customerNo, location);
+			ZenClosingRow created;
+			try {
+				created = client.postClosing(closing);
+			} catch (ZenReadException e) {
+				if (!alreadyReceived(e)) {
+					throw e;
+				}
+				ErpOperationResult result = ErpOperationResult.success(fenceNo, closing, errorBody(e), address);
+				result.setMessage("zen: closing " + fenceNo + " of " + location + " already received by Business Central"
+						+ " (HTTP 400 \"déjà reçue\"): kept as sent, with its payments");
+				return warned(result, warnings);
+			}
+			ErpOperationResult result = ErpOperationResult.success(fenceNo, closing, created, address);
+			result.setMessage("zen: closing " + fenceNo + " of " + location + " posted with " + closing.getPayments().size()
+					+ " payments (" + closingState(created) + ")");
+			return warned(result, warnings);
+		} catch (ZenReadException e) {
+			return warned(ErpOperationResult.failure(e.getMessage(), closing != null ? closing : sessionDTO,
+					errorBody(e), address).withFailure(e.getFailure()), warnings);
+		}
+	}
+
+	/** Business Central's answer to a closing already received: HTTP 400 "… a déjà été reçue". */
+	static boolean alreadyReceived(ZenReadException e) {
+		if (!Integer.valueOf(400).equals(e.getStatus())) {
+			return false;
+		}
+		String text = String.valueOf(e.getMessage()) + " " + errorBody(e);
+		return text.contains("déjà été reçue") || text.contains("deja ete recue");
+	}
+
+	/** Business Central's error body of a refused call (UTF-8 when it names no charset), for the log; null without one. */
+	private static String errorBody(ZenReadException e) {
+		return e.getCause() instanceof HttpStatusCodeException
+				? ((HttpStatusCodeException) e.getCause()).getResponseBodyAsString(java.nio.charset.StandardCharsets.UTF_8)
+				: null;
+	}
+
+	/** What Business Central says of a closing: its id, justification, receipts (an empty answer: said so). */
+	static String closingState(ZenClosingRow row) {
+		if (row == null) {
+			return "no closing row in the answer";
+		}
+		return "id " + row.getId() + ", justification " + row.getJustification() + ", receipts "
+				+ (row.getReceiptsAmount() == null ? "-" : row.getReceiptsAmount().toPlainString()) + " in "
+				+ (row.getReceiptCount() == null ? "-" : row.getReceiptCount()) + " payments, net to justify "
+				+ (row.getNetClosingAmount() == null ? "-" : row.getNetClosingAmount().toPlainString());
 	}
 
 	/** DEFAULT_LOCATION, trimmed; "" when none. */

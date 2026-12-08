@@ -16,16 +16,19 @@ import java.util.Set;
 
 import com.digithink.zsretail.connector.zen.dto.ZenBarcodeRow;
 import com.digithink.zsretail.connector.zen.dto.ZenCategoryRow;
+import com.digithink.zsretail.connector.zen.dto.ZenClosing;
 import com.digithink.zsretail.connector.zen.dto.ZenCustomerRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceLineRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceRow;
 import com.digithink.zsretail.connector.zen.dto.ZenLocationRow;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesOrder;
+import com.digithink.zsretail.connector.zen.dto.ZenSalesReturnOrder;
 import com.digithink.zsretail.connector.zen.dto.ZenStockPointRow;
 import com.digithink.zsretail.erp.api.ErpBarcodeRow;
 import com.digithink.zsretail.erp.api.ErpCategories;
 import com.digithink.zsretail.erp.api.ErpQuantities;
 import com.digithink.zsretail.erp.api.ErpRead;
+import com.digithink.zsretail.erp.api.dto.ErpClosingPaymentDTO;
 import com.digithink.zsretail.erp.api.dto.ErpCustomerDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemBarcodeDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemCategoryDTO;
@@ -34,6 +37,9 @@ import com.digithink.zsretail.erp.api.dto.ErpItemFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSectionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSubFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpLocationDTO;
+import com.digithink.zsretail.erp.api.dto.ErpReturnDTO;
+import com.digithink.zsretail.erp.api.dto.ErpReturnLineDTO;
+import com.digithink.zsretail.erp.api.dto.ErpSessionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpSupplyInvoiceDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketLineDTO;
@@ -663,6 +669,98 @@ public class ZenMapper {
 
 	private static BigDecimal orZero(BigDecimal value) {
 		return value == null ? BigDecimal.ZERO : value;
+	}
+
+	// ─── 3.7.0, ZEN own stores (steps Z6 and Z7): a return, a closing ─
+
+	/**
+	 * Step Z6: one return to the body of POST salesReturnOrders, its lines inside, as ParaFendri's
+	 * (ParafendriMapper.salesReturnOrder): ticketNo as given (the store's code, "-", the return number); originalTicketNo
+	 * the number of the sale it returns (the ticketNo that sale was posted with); customerNo the store's customer and
+	 * locationCode DEFAULT_LOCATION; orderDate and postingDate the return's date; fenceNo its cashier session;
+	 * ticketAmount the return's total TTC (the amount refunded); invoiceDiscountPercent and discountPercent the
+	 * reduction it carries, (1 − ticketAmount / the returned lines' TTC) × 100, so that Business Central's
+	 * amountIncludingVAT is the amount refunded; invoiceDiscountAmount never sent. Each line: lineNo 10000 × its
+	 * position, quantity, unitPrice before VAT as stored, lineDiscountPercent the original line's, promotionNo (else "").
+	 * ZEN's differences: pricesIncludingVAT false, sent; each line's code cut into itemNo and variantCode ({@link
+	 * #itemParts}; no ~: no variantCode); returnReasonCode not sent. A missing amount or percentage is 0.
+	 */
+	public ZenSalesReturnOrder salesReturnOrder(ErpReturnDTO ret, String ticketNo, String customerNo,
+			String locationCode) {
+		ZenSalesReturnOrder order = new ZenSalesReturnOrder();
+		order.setTicketNo(trimmed(ticketNo));
+		order.setOriginalTicketNo(blankToNull(ret.getOriginalSalesNumber()));
+		order.setCustomerNo(trimmed(customerNo));
+		order.setLocationCode(trimmed(locationCode));
+		String date = ret.getReturnDate() == null ? null : ret.getReturnDate().toLocalDate().toString();
+		order.setOrderDate(date);
+		order.setPostingDate(date);
+		BigDecimal refunded = orZero(ret.getTotalReturnAmount());
+		order.setTicketAmount(refunded);
+		BigDecimal lines = BigDecimal.ZERO;
+		for (ErpReturnLineDTO line : ret.getLines()) {
+			lines = lines.add(orZero(line.getLineTotalIncludingVat()));
+		}
+		BigDecimal reduction = reductionPercent(lines.subtract(refunded), lines);
+		order.setInvoiceDiscountPercent(reduction);
+		order.setDiscountPercent(reduction);
+		order.setInvoiceDiscountAmount(null);
+		order.setFenceNo(blankToNull(ret.getCashierSessionId()));
+		order.setPricesIncludingVAT(Boolean.FALSE);
+		int position = 0;
+		for (ErpReturnLineDTO line : ret.getLines()) {
+			position++;
+			String[] parts = itemParts(line.getItemExternalId());
+			ZenSalesOrder.Line orderLine = new ZenSalesOrder.Line();
+			orderLine.setLineNo(position * LINE_NO_STEP);
+			orderLine.setItemNo(parts[0]);
+			orderLine.setVariantCode(parts[1]);
+			orderLine.setQuantity(line.getQuantity());
+			orderLine.setUnitPrice(orZero(line.getUnitPrice()));
+			orderLine.setLineDiscountPercent(percent(line.getDiscountPercentage()));
+			orderLine.setPromotionNo(trimmed(line.getPromotionCode()));
+			order.getSalesReturnOrderLines().add(orderLine);
+		}
+		return order;
+	}
+
+	/**
+	 * Step Z7: one session to the body of POST posClosings, its payments inside, copied as is from ParaFendri's
+	 * (ParafendriMapper.closing). The store gives the closing as it is sent (SessionExportService.wholeClosing: the
+	 * totals, the cashed returns, the cashier and the responsible, one line per payment with its ticket, its paymentClass
+	 * the payment method's code); here: locationCode and fenceNo (the session number), the dates as yyyy-MM-dd, the
+	 * amounts as decimals, and every payment's customerNo the store's customer. Blank texts are left out.
+	 */
+	public ZenClosing closing(ErpSessionDTO session, String customerNo, String locationCode) {
+		ZenClosing closing = new ZenClosing();
+		closing.setLocationCode(trimmed(locationCode));
+		closing.setFenceNo(trimmed(session.getSessionNumber()));
+		closing.setPostingDate(session.getPostingDate() == null ? null : session.getPostingDate().toString());
+		closing.setClosingAmount(decimal(session.getClosingAmount()));
+		closing.setTicketCount(session.getTicketCount());
+		closing.setReturnCount(session.getReturnCount());
+		closing.setCashedReturnCount(session.getReturnCashedCount());
+		closing.setCashedReturnAmount(decimal(session.getReturnCashedAmount()));
+		closing.setCashierName(blankToNull(session.getCashierName()));
+		closing.setCashierClosingAmount(decimal(session.getCashierClosingAmount()));
+		closing.setResponsibleName(blankToNull(session.getResponsibleName()));
+		closing.setResponsibleClosingAmount(decimal(session.getResponsibleClosingAmount()));
+		for (ErpClosingPaymentDTO payment : session.getPayments()) {
+			ZenClosing.Payment line = new ZenClosing.Payment();
+			line.setPaymentClass(trimmed(payment.getPaymentClass()));
+			line.setCustomerNo(trimmed(customerNo));
+			line.setAmount(payment.getAmount());
+			line.setTitleNo(blankToNull(payment.getTitleNo()));
+			line.setDueDate(payment.getDueDate() == null ? null : payment.getDueDate().toString());
+			line.setDrawerName(blankToNull(payment.getDrawerName()));
+			line.setTicketNo(blankToNull(payment.getTicketNo()));
+			closing.getPayments().add(line);
+		}
+		return closing;
+	}
+
+	private static BigDecimal decimal(Double value) {
+		return value == null ? null : BigDecimal.valueOf(value);
 	}
 
 	// ─── Invoices (step 9) ──────────────────────────────────────

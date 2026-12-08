@@ -33,7 +33,8 @@ import com.digithink.zsretail.erp.api.ErpConnectors;
  * writes nothing else to the ERP. Exists only with erp.connector=zen; its own bean name, so no other RestTemplate is
  * affected. 3.7.0, ZEN own stores (steps Z4 and Z5): on a ZEN own store only, also a POST to salesOrders (a ticket) and
  * to shipAndInvoice (its invoice), and a PATCH of one sales order by its id (its invoice fields); a short-timeout
- * RestTemplate for the calls someone waits for (ErpQuickCalls, the "invoice now" click).
+ * RestTemplate for the calls someone waits for (ErpQuickCalls, the "invoice now" click). Steps Z6 and Z7: also a POST
+ * to salesReturnOrders (a return) and to posClosings (a session's closing with its payments).
  */
 @Configuration
 @ConditionalOnErpConnector(ZenConnectorDescriptor.NAME)
@@ -93,7 +94,10 @@ public class ZenConfig {
 
 		/** The paths a POST may go to; null: none. */
 		private final Pattern posts;
-		/** 3.7.0: a ZEN own store's writes allowed too (salesOrders, shipAndInvoice, PATCH salesOrders(id)). */
+		/**
+		 * 3.7.0: a ZEN own store's writes allowed too (salesOrders, shipAndInvoice, PATCH salesOrders(id); Z6 and Z7:
+		 * salesReturnOrders, posClosings).
+		 */
 		private final boolean storeWrites;
 
 		/** GET only, no POST anywhere. */
@@ -127,7 +131,9 @@ public class ZenConfig {
 			if (request.getMethod() != HttpMethod.GET && !salesOrder && !storeWriteAllowed(request)) {
 				throw new IllegalStateException("The zen connector only reads from the ERP (GET), apart from posting the"
 						+ " stores' orders to their page" + (storeWrites ? ", a ZEN own store's tickets to " + ZenRestClient.SALES_ORDERS
-								+ ", their invoices to " + ZenRestClient.SHIP_AND_INVOICE + " and the invoice fields of one"
+								+ ", their invoices to " + ZenRestClient.SHIP_AND_INVOICE + ", its returns to "
+								+ ZenRestClient.SALES_RETURN_ORDERS + ", its closings to " + ZenRestClient.POS_CLOSINGS
+								+ " and the invoice fields of one"
 								+ " sales order (PATCH " + ZenRestClient.SALES_ORDERS + "(id))" : "") + ": " + request.getMethod() + " " + request.getURI()
 						+ " refused, nothing was sent.");
 			}
@@ -135,8 +141,8 @@ public class ZenConfig {
 		}
 
 		/**
-		 * 3.7.0, steps Z4 and Z5, a ZEN own store only: a POST to salesOrders or shipAndInvoice (the address ends with
-		 * the page, no query) or a PATCH of one sales order by its GUID (.../salesOrders(<guid>), no query).
+		 * 3.7.0, steps Z4 to Z7, a ZEN own store only: a POST to salesOrders, shipAndInvoice, salesReturnOrders or
+		 * posClosings (the address ends with the page, no query) or a PATCH of one sales order by its GUID (.../salesOrders(<guid>), no query).
 		 */
 		public boolean storeWriteAllowed(HttpRequest request) {
 			String path = request.getURI().getPath();
@@ -144,7 +150,9 @@ public class ZenConfig {
 				return false;
 			}
 			if (request.getMethod() == HttpMethod.POST) {
-				return path.endsWith("/" + ZenRestClient.SALES_ORDERS) || path.endsWith("/" + ZenRestClient.SHIP_AND_INVOICE);
+				return path.endsWith("/" + ZenRestClient.SALES_ORDERS) || path.endsWith("/" + ZenRestClient.SHIP_AND_INVOICE)
+						|| path.endsWith("/" + ZenRestClient.SALES_RETURN_ORDERS)
+						|| path.endsWith("/" + ZenRestClient.POS_CLOSINGS);
 			}
 			return request.getMethod() == HttpMethod.PATCH && ONE_SALES_ORDER.matcher(path).find();
 		}

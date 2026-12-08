@@ -423,14 +423,14 @@ class ZenStoreSalesTest {
 		assertTrue(store.storeWriteAllowed(request(HttpMethod.PATCH, ROOT + "salesOrders(" + ORDER_ID + ")")));
 		assertFalse(store.storeWriteAllowed(request(HttpMethod.PATCH, ROOT + "salesOrders(" + ORDER_ID + ")/salesOrderLines")));
 		assertFalse(store.storeWriteAllowed(request(HttpMethod.POST, ROOT + "salesOrders?x=1")));
-		assertFalse(store.storeWriteAllowed(request(HttpMethod.POST, ROOT + "salesReturnOrders")));
+		assertFalse(store.storeWriteAllowed(request(HttpMethod.POST, ROOT + "receiveTransfer")), "not a page of these steps");
 		assertFalse(store.storeWriteAllowed(request(HttpMethod.DELETE, ROOT + "salesOrders(" + ORDER_ID + ")")));
 		assertFalse(headOffice.storeWriteAllowed(request(HttpMethod.POST, ROOT + "salesOrders")));
 		assertFalse(headOffice.storeWriteAllowed(request(HttpMethod.POST, ROOT + "shipAndInvoice")));
 		assertFalse(headOffice.storeWriteAllowed(request(HttpMethod.PATCH, ROOT + "salesOrders(" + ORDER_ID + ")")));
 	}
 
-	private static org.springframework.http.HttpRequest request(HttpMethod method, String uri) {
+	static org.springframework.http.HttpRequest request(HttpMethod method, String uri) {
 		return new org.springframework.http.HttpRequest() {
 			@Override
 			public HttpMethod getMethod() {

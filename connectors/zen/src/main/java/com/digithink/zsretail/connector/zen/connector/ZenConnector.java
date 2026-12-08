@@ -47,7 +47,8 @@ import com.digithink.zsretail.erp.api.dto.PullOperationResult;
 
 /**
  * Item variants (ZEN), step 8: the ERP connector of ZEN's NAV. Read only on the franchise head office (but the stores'
- * orders, 3.1.1); 3.7.0, a ZEN own store posts its tickets and asks their invoices (steps Z4 and Z5). Exists only with
+ * orders, 3.1.1); 3.7.0, a ZEN own store posts its tickets and asks their invoices (steps Z4 and Z5), its returns and
+ * its closings with their payments (Z6 and Z7). Exists only with
  * erp.connector=zen, on a head office whose catalogue only comes from the ERP (ZenStartupCheck); then the only
  * ErpConnector bean. The catalogue is read by the engine's single job SYNC_CATALOGUE through
  * {@code ZenCatalogueSource}: the catalogue fetches of this interface answer none, as every other fetch but the
@@ -75,7 +76,7 @@ public class ZenConnector implements ErpConnector {
 	/** 3.7.0, steps Z2 and Z3: the reads of a ZEN own store; null on the franchise head office (none answered). */
 	private final ZenStoreReads storeReads;
 
-	/** 3.7.0, steps Z4 and Z5: a ZEN own store's tickets and invoices; null on the franchise head office (none). */
+	/** 3.7.0, steps Z4 to Z7: a ZEN own store's tickets, invoices, returns and closings; null on the franchise head office. */
 	private final ZenStoreSales storeSales;
 
 	/**
@@ -297,6 +298,24 @@ public class ZenConnector implements ErpConnector {
 	@Override
 	public ErpOperationResult pushPaymentLine(String paymentHeaderDocNo, ErpPaymentLineDTO lineDTO) {
 		return ErpOperationResult.failure(READ_ONLY);
+	}
+
+	/**
+	 * 3.7.0, step Z6: a ZEN own store's return, whole ({@link ZenStoreSales#pushReturn}); elsewhere as before (not
+	 * supported).
+	 */
+	@Override
+	public ErpOperationResult pushReturn(ErpReturnDTO returnDTO) {
+		return storeSales == null ? ErpConnector.super.pushReturn(returnDTO) : storeSales.pushReturn(returnDTO);
+	}
+
+	/**
+	 * 3.7.0, step Z7: a ZEN own store's closing with its payments ({@link ZenStoreSales#pushClosing}); elsewhere as
+	 * before (not supported).
+	 */
+	@Override
+	public ErpOperationResult pushClosing(ErpSessionDTO sessionDTO) {
+		return storeSales == null ? ErpConnector.super.pushClosing(sessionDTO) : storeSales.pushClosing(sessionDTO);
 	}
 
 	@Override

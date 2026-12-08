@@ -29,8 +29,9 @@ public class ZenStartupCheck {
 	/** A field or navigation property of an OData page: it goes into the URL as it is. */
 	static final String ODATA_NAME = "[A-Za-z_][A-Za-z0-9_]*";
 
-	/** 3.7.0, steps Z4 and Z5: what a ZEN own store writes, in its startup line. */
-	public static final String STORE_WRITES = " (GET; POST salesOrders, shipAndInvoice; PATCH salesOrders(id)): ";
+	/** 3.7.0, steps Z4 to Z7: what a ZEN own store writes, in its startup line. */
+	public static final String STORE_WRITES = " (GET; POST salesOrders, shipAndInvoice, salesReturnOrders, posClosings;"
+			+ " PATCH salesOrders(id)): ";
 
 	/** The refusal of any installation but the two of ZEN. */
 	public static final String WRONG_INSTALLATION = "Invalid value '" + ZenConnectorDescriptor.NAME
@@ -149,7 +150,7 @@ public class ZenStartupCheck {
 
 	/**
 	 * The startup line: address, company and pages (never a password); the invoices page with the ERP supply. 3.7.0,
-	 * steps Z4 and Z5: on a ZEN own store, its writes named instead of "read only".
+	 * steps Z4 to Z7: on a ZEN own store, its writes named instead of "read only".
 	 */
 	public static String summary(PropertyResolver env) {
 		return "ERP connector " + ZenConnectorDescriptor.NAME + (ErpConnectors.isErpStore(env) ? STORE_WRITES : " (read only, GET): ")

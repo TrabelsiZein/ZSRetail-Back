@@ -42,12 +42,15 @@ import com.digithink.zsretail.connector.zen.dto.ZenCategoryRow;
 import com.digithink.zsretail.connector.zen.dto.ZenCollection;
 import com.digithink.zsretail.connector.zen.dto.ZenCompanyRow;
 import com.digithink.zsretail.connector.zen.dto.ZenCustomerRow;
+import com.digithink.zsretail.connector.zen.dto.ZenClosing;
+import com.digithink.zsretail.connector.zen.dto.ZenClosingRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceAnswerRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceLineRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceRow;
 import com.digithink.zsretail.connector.zen.dto.ZenLocationRow;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesOrder;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesOrderRow;
+import com.digithink.zsretail.connector.zen.dto.ZenSalesReturnOrder;
 import com.digithink.zsretail.connector.zen.dto.ZenStockPointRow;
 import com.digithink.zsretail.connector.zen.mapper.ZenMapper;
 import com.digithink.zsretail.connector.zen.mapper.ZenOrderFields;
@@ -441,6 +444,68 @@ public class ZenRestClient implements ZenSource, ZenInvoiceSource {
 	public URI salesInvoicesUri(String orderNo) {
 		return page(SALES_INVOICES).queryParam("$filter", "orderNo eq '" + quoted(orderNo) + "'").build().encode()
 				.toUri();
+	}
+
+	// ─── 3.7.0, ZEN own stores (steps Z6 and Z7): returns and closings ─
+
+	/** The page of the returns, posted with their lines (a store's write). */
+	public static final String SALES_RETURN_ORDERS = "salesReturnOrders";
+	/** The page of the cash sessions' closings, posted with their payments (a store's write). */
+	public static final String POS_CLOSINGS = "posClosings";
+	private static final ParameterizedTypeReference<ZenCollection<ZenClosingRow>> CLOSING_ROWS =
+			new ParameterizedTypeReference<ZenCollection<ZenClosingRow>>() {
+			};
+
+	/** base-url / api-path / companies(id) / salesReturnOrders. */
+	public String salesReturnOrdersAddress() {
+		return page(SALES_RETURN_ORDERS).build().toUriString();
+	}
+
+	/**
+	 * The sales return orders of one return, GET salesReturnOrders?$filter=ticketNo eq 'X' (a quote doubled), X the
+	 * return's ticketNo in Business Central (the store's code, "-", the return number).
+	 */
+	public List<ZenSalesOrderRow> readSalesReturnOrdersOfTicket(String ticketNo) {
+		URI uri = page(SALES_RETURN_ORDERS).queryParam("$filter", "ticketNo eq '" + quoted(ticketNo) + "'").build()
+				.encode().toUri();
+		return readAll(SALES_RETURN_ORDERS, uri, SALES_ORDER_ROWS);
+	}
+
+	/**
+	 * One return posted, its lines in the same POST; Business Central's answer, the header with its number and
+	 * orderStatus (Entered, or Double for a ticketNo already received). A refusal throws {@link ZenReadException}
+	 * REFUSED with Business Central's text; no answer after sending: NO_ANSWER (the next run's lookup finds it).
+	 */
+	public ZenSalesOrderRow postSalesReturnOrder(ZenSalesReturnOrder order) {
+		return write(SALES_RETURN_ORDERS, URI.create(salesReturnOrdersAddress()), HttpMethod.POST, order, null,
+				ZenSalesOrderRow.class, "posting the return " + order.getTicketNo() + " to " + SALES_RETURN_ORDERS,
+				"the next run looks it up before posting again");
+	}
+
+	/** base-url / api-path / companies(id) / posClosings. */
+	public String posClosingsAddress() {
+		return page(POS_CLOSINGS).build().toUriString();
+	}
+
+	/** The closing of one store and number, GET posClosings?$filter=locationCode eq 'L' and fenceNo eq 'F'. */
+	public List<ZenClosingRow> readClosings(String locationCode, String fenceNo) {
+		URI uri = page(POS_CLOSINGS)
+				.queryParam("$filter", "locationCode eq '" + quoted(locationCode) + "' and fenceNo eq '"
+						+ quoted(fenceNo) + "'")
+				.build().encode().toUri();
+		return readAll(POS_CLOSINGS, uri, CLOSING_ROWS);
+	}
+
+	/**
+	 * One closing posted with its payments (one call, all or nothing); Business Central's answer, the closing's row. A
+	 * refusal throws REFUSED with Business Central's own text (read as UTF-8: "déjà reçue" is read there); no answer
+	 * after sending: NO_ANSWER (the next run looks it up before posting again).
+	 */
+	public ZenClosingRow postClosing(ZenClosing closing) {
+		return write(POS_CLOSINGS, URI.create(posClosingsAddress()), HttpMethod.POST, closing, null, ZenClosingRow.class,
+				"posting the closing " + closing.getFenceNo() + " of " + closing.getLocationCode() + " to "
+						+ POS_CLOSINGS,
+				"the next run looks it up before posting again");
 	}
 
 	/** One write with a JSON body (If-Match when given); its answer, or a {@link ZenReadException} saying why. */

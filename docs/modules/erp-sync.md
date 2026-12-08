@@ -714,7 +714,8 @@ it is absent: `pushTicket` answers a failure and `requestInvoice` "not supported
 - The guard (`ZenConfig.GetOnly`): on a ZEN own store only (`ErpConnectors.isErpStore`), a POST to `salesOrders` and
   to `shipAndInvoice` and a PATCH of `salesOrders(<guid>)`, no query; every other write refused before it leaves. The
   franchise head office's guard is unchanged (GET, and the stores' orders' POST to `commandesVente`). The startup line
-  says `(GET; POST salesOrders, shipAndInvoice; PATCH salesOrders(id))` on an own store, `(read only, GET)` elsewhere.
+  says `(GET; POST salesOrders, shipAndInvoice; PATCH salesOrders(id))` on an own store (steps Z6 and Z7 add
+  `salesReturnOrders, posClosings` to the POSTs), `(read only, GET)` elsewhere.
   Every call goes through `ErpCallRecorder` (the communications log), as before.
 - A ticket (`pushTicket`, the jobs' export and "invoice now"): looked up first by `salesOrders?$filter=ticketNo eq 'X'`
   (Business Central creates a ticket it already has with the status Double: the lookup avoids it); found, the order's
@@ -738,6 +739,41 @@ it is absent: `pushTicket` answers a failure and `requestInvoice` "not supported
   not make it (<pdfError>)`); the PDF re-fetch asks again later through the lookup.
 - Timeouts: the jobs use the connector's two keys; "invoice now" (`ErpQuickCalls`) a second template of 5 s / 30 s
   (`ZenConfig.QUICK_REST_TEMPLATE`), as ParaFendri's.
+- No new key.
+
+### ZEN own stores, steps Z6 and Z7 (3.7.0): returns and closings
+
+A ZEN own store's returns and cash sessions, copied from ParaFendri's (`ParafendriConnector.pushReturn` /
+`pushClosing`, its client and mapper) into `connectors/zen` and adapted (no ParaFendri file touched), in
+`sync/ZenStoreSales` (own store only). The store's export services already send them whole (`ErpAbility.
+WHOLE_TICKET_EXPORT`: `ReturnExportService.pushReturn`, `SessionExportService.exportWholeSession`); nothing changed in
+core or the store. On the franchise head office (no `ZenStoreSales`) `pushReturn` and `pushClosing` stay "not
+supported", nothing sent. The guard allows two more POSTs on an own store only: `salesReturnOrders` and `posClosings`
+(no query; no PATCH of either, no payment sent alone to `posClosings(id)/payments`). Every call is in the
+communications log (`ErpCallRecorder`).
+- A return (`pushReturn`): its ticketNo in Business Central is the store's code, `-` and the return number
+  (`MAG01-RET-202612-000001`, at most 30 characters, else nothing sent). Looked up first by
+  `salesReturnOrders?$filter=ticketNo eq 'X'`: a row of another location is never this store's, a row not in Double
+  comes first; found, its number answers with `alreadyInErp(amountIncludingVAT)` (core's "different amount" rule),
+  nothing posted. The filter refused: posted anyway, one warning (`ZenStoreSales.NO_RETURN_DOUBLE_GUARD`). Then one
+  POST, header and lines (`ZenMapper.salesReturnOrder`, ParaFendri's body): `originalTicketNo` the sale's number (the
+  ticketNo it was posted with), the store's customer and location, the return's date, `fenceNo` its session,
+  `ticketAmount` the amount refunded, the sale's ticket-wide reduction as `invoiceDiscountPercent` / `discountPercent`
+  ((1 − refunded / the lines' TTC) × 100). ZEN's differences: `pricesIncludingVAT: false`; each line's code cut by
+  `ZenMapper.itemParts` into `itemNo` and `variantCode` (no `~`: no `variantCode`); `returnReasonCode` never sent.
+  Answered Double: a success with that number, never posted again, one warning (`ZenStoreSales.doubleWarning`).
+- A closing (`pushClosing`): copied as is (the ZEN document gives ParaFendri v1.2's fields). Looked up first by
+  `posClosings?$filter=locationCode eq 'L' and fenceNo eq 'F'`; found: a success, its `receiptsAmount` and
+  `receiptCount` compared by core with the payments sent, nothing posted. The filter refused: posted, one warning
+  (`NO_CLOSING_DOUBLE_GUARD`). Then one POST with its payments, all or nothing; Business Central's 400 "déjà été
+  reçue" (a closing sent again after a lost answer) is a success. The reference kept is the session number. The body
+  (`ZenMapper.closing`): the totals, `cashedReturnCount` / `cashedReturnAmount` (the session's returns refunded in
+  cash), the cashier's and the responsible's names and amounts, one payment per ticket payment: `paymentClass` the
+  payment method's code in the store (`SessionExportService.wholeClosing`; no ZEN list in the code), `customerNo` the
+  store's (its row of `locations`), title number, due date and drawer when stored. A refusal (an unknown payment class,
+  an amount of 0) answers Business Central's own text, nothing kept, sent again next run.
+- Before installing: each payment method's code must be its payment class in ZEN's Business Central (ESPECES,
+  CHEQUES...), as on a ParaFendri store.
 - No new key.
 
 ## ParaFendri's connector (`erp.parafendri`, 3.1.1, step 0)
