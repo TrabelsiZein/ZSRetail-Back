@@ -705,6 +705,41 @@ as before (its catalogue is the engine's, `ZenCatalogueSource`, unchanged).
   item codes are the head office's).
 - No new key: the pages `locations` and `customers` are the connector's names (`ZenRestClient`).
 
+### ZEN own stores, steps Z4 and Z5 (3.7.0): tickets and invoices
+
+The first writes of a ZEN own store, copied from ParaFendri's (`ParafendriConnector.pushTicket` / `requestInvoice`,
+its client and mapper) into `connectors/zen` and adapted (no ParaFendri file touched). `sync/ZenStoreSales` holds them,
+a bean of the own store only (`ZenStoreCondition`); `ZenConnector` takes it when present. On the franchise head office
+it is absent: `pushTicket` answers a failure and `requestInvoice` "not supported", nothing sent, as before.
+- The guard (`ZenConfig.GetOnly`): on a ZEN own store only (`ErpConnectors.isErpStore`), a POST to `salesOrders` and
+  to `shipAndInvoice` and a PATCH of `salesOrders(<guid>)`, no query; every other write refused before it leaves. The
+  franchise head office's guard is unchanged (GET, and the stores' orders' POST to `commandesVente`). The startup line
+  says `(GET; POST salesOrders, shipAndInvoice; PATCH salesOrders(id))` on an own store, `(read only, GET)` elsewhere.
+  Every call goes through `ErpCallRecorder` (the communications log), as before.
+- A ticket (`pushTicket`, the jobs' export and "invoice now"): looked up first by `salesOrders?$filter=ticketNo eq 'X'`
+  (Business Central creates a ticket it already has with the status Double: the lookup avoids it); found, the order's
+  number is answered with `alreadyInErp(amountIncludingVAT)`, nothing posted (core's "already in the ERP with a
+  different amount" rule applies). Business Central refusing the filter: posted anyway, one warning
+  (`ZenStoreSales.NO_DOUBLE_GUARD`). Then one POST `salesOrders`, header and lines together (`ZenMapper.salesOrder`,
+  ParaFendri's body): the customer is the store location's `customerNo` (Z2), `pricesIncludingVAT: false` sent
+  explicitly (the API's default is the customer's), prices without VAT, a discount as `lineDiscountPercent` (5
+  decimals) and the ticket's reduction as `invoiceDiscountPercent`, the tax stamp as ParaFendri's; an invoice ticket
+  carries `billToName` and `vatRegistrationNo`. Each line's code is cut at its first `~` (`ZenMapper.itemParts`, the
+  reverse of `itemCode`): `itemNo` and `variantCode`; no `~` (the tax stamp, an item without variant): no
+  `variantCode` sent. A failure keeps its kind (`ZenReadException.getFailure`): refused (an HTTP status), not reachable
+  (no connection), no answer (sent, no answer in time: the next run's lookup finds it before posting again).
+- An invoice (`requestInvoice`, "invoice now" and the PDF re-fetch): looked up first in
+  `salesInvoices?$filter=orderNo eq 'X'` (the API keeps no shipAndInvoice request): found, it is answered with its PDF,
+  nothing posted. Else the order's invoice fields as ParaFendri's (read by number; lacking the asked `vatRegistrationNo`
+  / `billToName`: PATCH `salesOrders(id)`, `If-Match` its etag, else `*`, then read again; not kept: refused), then one
+  POST `shipAndInvoice {orderNo}`. No answer in time: `salesInvoices` read once more; the invoice there: invoiced; else
+  the failure (the next try looks it up first). A 201 with `pdfError` (Business Central could not make the PDF): the
+  invoice is done, without its PDF, the message says so (`... invoice done but its PDF is missing: Business Central could
+  not make it (<pdfError>)`); the PDF re-fetch asks again later through the lookup.
+- Timeouts: the jobs use the connector's two keys; "invoice now" (`ErpQuickCalls`) a second template of 5 s / 30 s
+  (`ZenConfig.QUICK_REST_TEMPLATE`), as ParaFendri's.
+- No new key.
+
 ## ParaFendri's connector (`erp.parafendri`, 3.1.1, step 0)
 
 ParaFendri: six points de vente of its own on Business Central 28 on-prem. Each runs a ZS Retail **store on the ERP as

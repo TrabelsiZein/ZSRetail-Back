@@ -11,12 +11,15 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
@@ -39,13 +42,18 @@ import com.digithink.zsretail.connector.zen.dto.ZenCategoryRow;
 import com.digithink.zsretail.connector.zen.dto.ZenCollection;
 import com.digithink.zsretail.connector.zen.dto.ZenCompanyRow;
 import com.digithink.zsretail.connector.zen.dto.ZenCustomerRow;
+import com.digithink.zsretail.connector.zen.dto.ZenInvoiceAnswerRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceLineRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceRow;
 import com.digithink.zsretail.connector.zen.dto.ZenLocationRow;
+import com.digithink.zsretail.connector.zen.dto.ZenSalesOrder;
+import com.digithink.zsretail.connector.zen.dto.ZenSalesOrderRow;
 import com.digithink.zsretail.connector.zen.dto.ZenStockPointRow;
 import com.digithink.zsretail.connector.zen.mapper.ZenMapper;
 import com.digithink.zsretail.connector.zen.mapper.ZenOrderFields;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
+import com.digithink.zsretail.erp.api.ErpQuickCalls;
+import com.digithink.zsretail.erp.api.dto.ErpFailure;
 import com.digithink.zsretail.erp.api.dto.ErpVariantStockDTO;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -84,8 +92,19 @@ public class ZenRestClient implements ZenSource, ZenInvoiceSource {
 	/** Step 10: the company's id, from company-id or looked up once by name, kept until the application stops. */
 	private volatile String companyId;
 
-	public ZenRestClient(@Qualifier(ZenConfig.REST_TEMPLATE) RestTemplate restTemplate, ZenProperties properties) {
+	/** 3.7.0, step Z5: the short timeouts, inside ErpQuickCalls.run (the "invoice now" click). */
+	private final RestTemplate quickTemplate;
+
+	/** One RestTemplate for every call (the tests). */
+	public ZenRestClient(RestTemplate restTemplate, ZenProperties properties) {
+		this(restTemplate, restTemplate, properties);
+	}
+
+	@Autowired
+	public ZenRestClient(@Qualifier(ZenConfig.REST_TEMPLATE) RestTemplate restTemplate,
+			@Qualifier(ZenConfig.QUICK_REST_TEMPLATE) RestTemplate quickTemplate, ZenProperties properties) {
 		this.restTemplate = restTemplate;
+		this.quickTemplate = quickTemplate;
 		this.properties = properties;
 	}
 
@@ -312,6 +331,156 @@ public class ZenRestClient implements ZenSource, ZenInvoiceSource {
 		return builder.queryParam("$select", ZenBarcodeRow.FIELDS).build().encode().toUri();
 	}
 
+	// ─── 3.7.0, ZEN own stores (steps Z4 and Z5): tickets and their invoices ─
+
+	/** The sales orders page: the tickets posted with their lines, the invoice fields changed (a store's writes). */
+	public static final String SALES_ORDERS = "salesOrders";
+	/** The page that ships and invoices a sales order ({ orderNo }); the request is not kept by Business Central. */
+	public static final String SHIP_AND_INVOICE = "shipAndInvoice";
+	/** The posted sales invoices of the tickets, with their PDF (read only). */
+	public static final String SALES_INVOICES = "salesInvoices";
+	private static final ParameterizedTypeReference<ZenCollection<ZenSalesOrderRow>> SALES_ORDER_ROWS =
+			new ParameterizedTypeReference<ZenCollection<ZenSalesOrderRow>>() {
+			};
+	private static final ParameterizedTypeReference<ZenCollection<ZenInvoiceAnswerRow>> SALES_INVOICE_ROWS =
+			new ParameterizedTypeReference<ZenCollection<ZenInvoiceAnswerRow>>() {
+			};
+
+	/** The job's timeouts, or the short ones inside ErpQuickCalls.run. */
+	private RestTemplate template() {
+		return ErpQuickCalls.active() ? quickTemplate : restTemplate;
+	}
+
+	/** base-url / api-path / companies(id) / salesOrders. */
+	public String salesOrdersAddress() {
+		return page(SALES_ORDERS).build().toUriString();
+	}
+
+	/** The sales orders of one ticket, GET salesOrders?$filter=ticketNo eq 'X' (a quote doubled). */
+	public List<ZenSalesOrderRow> readSalesOrdersOfTicket(String ticketNo) {
+		URI uri = page(SALES_ORDERS).queryParam("$filter", "ticketNo eq '" + quoted(ticketNo) + "'").build().encode()
+				.toUri();
+		return readAll(SALES_ORDERS, uri, SALES_ORDER_ROWS);
+	}
+
+	/** The sales order of this number, GET salesOrders?$filter=number eq 'X', to read its invoice fields. */
+	public List<ZenSalesOrderRow> readSalesOrdersByNumber(String number) {
+		URI uri = page(SALES_ORDERS).queryParam("$filter", "number eq '" + quoted(number) + "'").build().encode()
+				.toUri();
+		return readAll(SALES_ORDERS, uri, SALES_ORDER_ROWS);
+	}
+
+	/**
+	 * One ticket posted, its lines in the same POST; Business Central's answer, the header with its number and
+	 * orderStatus. A refusal throws {@link ZenReadException} REFUSED with Business Central's text; no answer after
+	 * sending: NO_ANSWER (the ticket may have been created: the next run's lookup finds it); no connection: NOT_REACHABLE.
+	 */
+	public ZenSalesOrderRow postSalesOrder(ZenSalesOrder order) {
+		return write(SALES_ORDERS, URI.create(salesOrdersAddress()), HttpMethod.POST, order, null,
+				ZenSalesOrderRow.class, "posting the ticket " + order.getTicketNo() + " to " + SALES_ORDERS,
+				"the next run looks it up before posting again");
+	}
+
+	/**
+	 * The invoice fields of one sales order changed, PATCH salesOrders(<id>) {vatRegistrationNo[, billToName]} with
+	 * If-Match its etag (read just before; none: "*"), as ParaFendri's. Safe to repeat. A refusal throws REFUSED with
+	 * Business Central's text; 412 (changed meanwhile), no answer or no connection: NOT_REACHABLE (asked again).
+	 */
+	public void patchSalesOrderInvoiceFields(String id, String etag, String billToName, String vatRegistrationNo) {
+		Map<String, String> body = new LinkedHashMap<>();
+		if (vatRegistrationNo != null && !vatRegistrationNo.trim().isEmpty()) {
+			body.put("vatRegistrationNo", vatRegistrationNo.trim());
+		}
+		if (billToName != null && !billToName.trim().isEmpty()) {
+			body.put("billToName", billToName.trim());
+		}
+		URI uri = URI.create(salesOrdersAddress() + "(" + id.trim() + ")");
+		String what = "changing the invoice name and matricule of sales order " + id;
+		try {
+			write(SALES_ORDERS, uri, HttpMethod.PATCH, body, etag == null || etag.trim().isEmpty() ? "*" : etag.trim(),
+					String.class, what, "asked again next run");
+		} catch (ZenReadException e) {
+			throw Integer.valueOf(412).equals(e.getStatus())
+					|| e.getCause() instanceof org.springframework.web.client.ResourceAccessException
+					? e.withFailure(ErpFailure.NOT_REACHABLE)
+					: e;
+		}
+	}
+
+	/** base-url / api-path / companies(id) / shipAndInvoice. */
+	public String shipAndInvoiceAddress() {
+		return page(SHIP_AND_INVOICE).build().toUriString();
+	}
+
+	/**
+	 * One sales order shipped and invoiced, POST { "orderNo": "X" }: the invoice number, its PDF in base64 and pdfError.
+	 * A refusal throws REFUSED with Business Central's text; no answer after sending: NO_ANSWER (the invoice may have
+	 * been made: looked up in salesInvoices).
+	 */
+	public ZenInvoiceAnswerRow postShipAndInvoice(String orderNo) {
+		return write(SHIP_AND_INVOICE, URI.create(shipAndInvoiceAddress()), HttpMethod.POST,
+				shipAndInvoiceRequest(orderNo), null, ZenInvoiceAnswerRow.class,
+				"asking the invoice of sales order " + orderNo + " from " + SHIP_AND_INVOICE,
+				"it is looked up in " + SALES_INVOICES + " before asking again");
+	}
+
+	/** The body of the POST, { "orderNo": "X" }. */
+	public static Map<String, String> shipAndInvoiceRequest(String orderNo) {
+		return Collections.singletonMap("orderNo", orderNo);
+	}
+
+	/**
+	 * The posted invoices of one sales order, GET salesInvoices?$filter=orderNo eq 'X' (always filtered: Business
+	 * Central makes the PDF for the first 10 invoices of a call only), with their PDF.
+	 */
+	public List<ZenInvoiceAnswerRow> readSalesInvoicesOfOrder(String orderNo) {
+		return readAll(SALES_INVOICES, salesInvoicesUri(orderNo), SALES_INVOICE_ROWS);
+	}
+
+	/** The address of the lookup of one sales order's invoices. */
+	public URI salesInvoicesUri(String orderNo) {
+		return page(SALES_INVOICES).queryParam("$filter", "orderNo eq '" + quoted(orderNo) + "'").build().encode()
+				.toUri();
+	}
+
+	/** One write with a JSON body (If-Match when given); its answer, or a {@link ZenReadException} saying why. */
+	private <T> T write(String page, URI uri, HttpMethod method, Object body, String ifMatch, Class<T> answer,
+			String what, String after) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.APPLICATION_JSON);
+		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
+		if (ifMatch != null) {
+			headers.set(HttpHeaders.IF_MATCH, ifMatch);
+		}
+		try {
+			return template().exchange(uri, method, new HttpEntity<>(body, headers), answer).getBody();
+		} catch (HttpStatusCodeException e) {
+			throw new ZenReadException(page, e.getRawStatusCode(), "zen: " + what + " failed: HTTP "
+					+ e.getRawStatusCode() + " " + e.getStatusText() + ": "
+					+ errorText(e.getResponseBodyAsString(java.nio.charset.StandardCharsets.UTF_8)), e);
+		} catch (ResourceAccessException e) {
+			throw new ZenReadException(page, null, "zen: " + what + " failed: no answer or timeout (" + e.getMessage()
+					+ "); " + after, e).withFailure(ZenReadException.ofPost(e));
+		} catch (RestClientException e) {
+			throw new ZenReadException(page, null, "zen: " + what + " failed: " + e.getMessage(), e);
+		}
+	}
+
+	/** Business Central's error text (error.code: error.message), else the body as it is (500 characters at most). */
+	static String errorText(String body) {
+		String text = body == null ? "" : body.trim();
+		try {
+			JsonNode error = JSON.readTree(text).path("error");
+			if (error.hasNonNull("message")) {
+				String code = error.path("code").asText("");
+				return (code.isEmpty() ? "" : code + ": ") + error.get("message").asText();
+			}
+		} catch (Exception e) {
+			// not JSON: the body as it is
+		}
+		return text.length() > 500 ? text.substring(0, 500) + "..." : text;
+	}
+
 	// ─── Step 9: the invoices (ZEN's franchise API) ──────────────
 
 	/** Invoice numbers per GET when they are read again by number (a short URL), as Happyness. */
@@ -507,7 +676,7 @@ public class ZenRestClient implements ZenSource, ZenInvoiceSource {
 
 	private <T> ZenCollection<T> get(String page, URI uri, ParameterizedTypeReference<ZenCollection<T>> type) {
 		try {
-			ResponseEntity<ZenCollection<T>> answer = restTemplate.exchange(uri, HttpMethod.GET, null, type);
+			ResponseEntity<ZenCollection<T>> answer = template().exchange(uri, HttpMethod.GET, null, type);
 			return answer.getBody();
 		} catch (HttpStatusCodeException e) {
 			throw new ZenReadException(page, "zen: reading the page " + page + " failed: HTTP " + e.getRawStatusCode() + " "
@@ -588,7 +757,7 @@ public class ZenRestClient implements ZenSource, ZenInvoiceSource {
 				headers.setContentType(MediaType.APPLICATION_JSON);
 				entity = new HttpEntity<>(JSON.writeValueAsString(body), headers);
 			}
-			ResponseEntity<String> answer = restTemplate.exchange(uri, method, entity, String.class);
+			ResponseEntity<String> answer = template().exchange(uri, method, entity, String.class);
 			String text = answer.getBody();
 			return text == null || text.trim().isEmpty() ? null : JSON.readTree(text);
 		} catch (HttpStatusCodeException e) {

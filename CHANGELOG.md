@@ -67,6 +67,14 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   store's import only when a ZEN own store's read gives it). The franchise head office reads as before (its fetches
   answer none; `ZenStoreReads` exists on the own store only). No item images on a ZEN own store yet. Still no write to
   Business Central.
+- ZEN own stores, steps Z4 and Z5 (`docs/modules/erp-sync.md`, "ZEN own stores, steps Z4 and Z5"): a ZEN own store
+  sends its tickets and asks their invoices, as a ParaFendri store. A ticket: looked up by `ticketNo` first (found: not
+  posted again, the "different amount" rule applies), then one POST `salesOrders` with its lines, each code cut at its
+  first `~` into `itemNo` and `variantCode` (none for the tax stamp), `pricesIncludingVAT` false, prices without VAT.
+  An invoice: looked up in `salesInvoices` by `orderNo` first; the order's `billToName` / `vatRegistrationNo` set by
+  PATCH while not shipped; then POST `shipAndInvoice`; no answer in time: looked up again; a PDF Business Central could
+  not make (`pdfError`): invoiced without its PDF, said in the message. The connector's guard allows these three writes
+  on an own store only; the startup line names them. The franchise head office is unchanged.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,

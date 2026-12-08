@@ -20,6 +20,7 @@ import com.digithink.zsretail.connector.zen.dto.ZenCustomerRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceLineRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceRow;
 import com.digithink.zsretail.connector.zen.dto.ZenLocationRow;
+import com.digithink.zsretail.connector.zen.dto.ZenSalesOrder;
 import com.digithink.zsretail.connector.zen.dto.ZenStockPointRow;
 import com.digithink.zsretail.erp.api.ErpBarcodeRow;
 import com.digithink.zsretail.erp.api.ErpCategories;
@@ -34,6 +35,8 @@ import com.digithink.zsretail.erp.api.dto.ErpItemSectionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSubFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpLocationDTO;
 import com.digithink.zsretail.erp.api.dto.ErpSupplyInvoiceDTO;
+import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
+import com.digithink.zsretail.erp.api.dto.ErpTicketLineDTO;
 
 /**
  * Item variants (ZEN), step 8: the rows of ZEN's API to the Erp*DTO classes, with the counts of each read. No Spring:
@@ -131,6 +134,20 @@ public class ZenMapper {
 		String item = trimmed(itemNo);
 		String variant = trimmed(variantCode);
 		return variant.isEmpty() ? item : item + SEPARATOR + variant;
+	}
+
+	/**
+	 * 3.7.0, ZEN own stores (step Z4): the reverse of {@link #itemCode}, an item code cut at its first ~ into { itemNo,
+	 * variantCode } (both trimmed); a code without ~ (an item without a variant, the tax stamp's) is { code, null }, a
+	 * blank variant after the ~ null too.
+	 */
+	public static String[] itemParts(String code) {
+		String text = trimmed(code);
+		int cut = text.indexOf(SEPARATOR);
+		if (cut < 0) {
+			return new String[] { text, null };
+		}
+		return new String[] { text.substring(0, cut).trim(), blankToNull(text.substring(cut + SEPARATOR.length())) };
 	}
 
 	/**
@@ -548,6 +565,104 @@ public class ZenMapper {
 	static boolean customerBlocked(String value) {
 		String text = trimmed(value);
 		return !text.isEmpty() && !NOT_BLOCKED.equals(text);
+	}
+
+	// ─── 3.7.0, ZEN own stores (step Z4): a ticket as a sales order ─
+
+	/** Business Central's line numbers: 10000, 20000, ... (the step of its own pages). */
+	public static final int LINE_NO_STEP = 10000;
+	/** Decimals of a percentage sent (Business Central keeps 5 on Line Discount %). */
+	static final int PERCENT_DECIMALS = 5;
+	/**
+	 * The item code TicketExportService gives the tax stamp when the General Setup TAX_STAMP_ERP_ITEM_CODE is empty (the
+	 * local item's code, unknown to Business Central).
+	 */
+	public static final String LOCAL_TAX_STAMP = "TAX_STAMP";
+	public static final String NO_TAX_STAMP_ITEM = "no tax stamp line sent: the General Setup TAX_STAMP_ERP_ITEM_CODE is"
+			+ " empty (set it to the stamp's item in BC); the ticket is sent, BC's amountIncludingVAT will be below"
+			+ " ticketAmount by the stamp";
+
+	/**
+	 * One ticket to the body of POST salesOrders, its lines inside, as ParaFendri's (ParafendriMapper.salesOrder): the
+	 * header's ticketNo, customerNo (the store's), locationCode (DEFAULT_LOCATION), orderDate and postingDate the ticket's
+	 * date, ticketAmount its total TTC, the ticket-wide reduction as invoiceDiscountPercent (and discountPercent, the
+	 * same %) of the goods' TTC (stamp left out), invoiceDiscountAmount never sent, fenceNo the cashier session, the
+	 * invoice's name and fiscal registration only on a ticket prepared for an invoice. ZEN's differences:
+	 * pricesIncludingVAT false, sent (the prices are before VAT); each line's item code cut into itemNo and variantCode
+	 * ({@link #itemParts}; no ~: no variantCode). Each line: lineNo 10000 × its position, quantity, unitPrice before VAT
+	 * as stored, lineDiscountPercent, promotionNo (else ""); the local stamp (no ERP item) left out, warned once.
+	 */
+	public ZenSalesOrder salesOrder(ErpTicketDTO ticket, String customerNo, String locationCode, List<String> warnings) {
+		ZenSalesOrder order = new ZenSalesOrder();
+		order.setTicketNo(trimmed(ticket.getTicketNumber()));
+		order.setCustomerNo(trimmed(customerNo));
+		order.setLocationCode(trimmed(locationCode));
+		String date = ticket.getSaleDate() == null ? null : ticket.getSaleDate().toLocalDate().toString();
+		order.setOrderDate(date);
+		order.setPostingDate(date);
+		order.setTicketAmount(orZero(ticket.getTotalAmount()));
+		BigDecimal goods = BigDecimal.ZERO;
+		for (ErpTicketLineDTO line : ticket.getLines()) {
+			if (!isTaxStamp(line)) {
+				goods = goods.add(orZero(line.getTotalAmountIncludingVat()));
+			}
+		}
+		BigDecimal reduction = reductionPercent(ticket.getTicketDiscountAmount(), goods);
+		order.setInvoiceDiscountPercent(reduction);
+		order.setDiscountPercent(reduction);
+		order.setInvoiceDiscountAmount(null);
+		order.setFenceNo(blankToNull(ticket.getCashierSessionId()));
+		order.setPricesIncludingVAT(Boolean.FALSE);
+		if (Boolean.TRUE.equals(ticket.getPosInvoice())) {
+			order.setBillToName(blankToNull(ticket.getInvoiceCustomerName()));
+			order.setVatRegistrationNo(blankToNull(ticket.getFiscalRegistration()));
+		}
+		int position = 0;
+		for (ErpTicketLineDTO line : ticket.getLines()) {
+			if (LOCAL_TAX_STAMP.equals(trimmed(line.getItemExternalId()))) {
+				if (warnings != null && !warnings.contains(NO_TAX_STAMP_ITEM)) {
+					warnings.add(NO_TAX_STAMP_ITEM);
+				}
+				continue;
+			}
+			position++;
+			String[] parts = itemParts(line.getItemExternalId());
+			ZenSalesOrder.Line orderLine = new ZenSalesOrder.Line();
+			orderLine.setLineNo(position * LINE_NO_STEP);
+			orderLine.setItemNo(parts[0]);
+			orderLine.setVariantCode(parts[1]);
+			orderLine.setQuantity(line.getQuantity());
+			orderLine.setUnitPrice(orZero(line.getUnitPrice()));
+			orderLine.setLineDiscountPercent(percent(line.getDiscountPercentage()));
+			orderLine.setPromotionNo(trimmed(line.getPromotionCode()));
+			order.getSalesOrderLines().add(orderLine);
+		}
+		return order;
+	}
+
+	static boolean isTaxStamp(ErpTicketLineDTO line) {
+		return Boolean.TRUE.equals(line.getTaxStamp()) || LOCAL_TAX_STAMP.equals(trimmed(line.getItemExternalId()));
+	}
+
+	/** The reduction as a % of the base, at most 100, {@link #PERCENT_DECIMALS} decimals; 0 without one. */
+	static BigDecimal reductionPercent(BigDecimal reduction, BigDecimal base) {
+		if (reduction == null || base == null || reduction.signum() <= 0 || base.signum() <= 0) {
+			return BigDecimal.ZERO;
+		}
+		BigDecimal pct = reduction.multiply(HUNDRED).divide(base, 10, RoundingMode.HALF_UP);
+		return percent(pct.compareTo(HUNDRED) > 0 ? HUNDRED : pct);
+	}
+
+	private static BigDecimal percent(BigDecimal value) {
+		if (value == null) {
+			return BigDecimal.ZERO;
+		}
+		BigDecimal rounded = value.setScale(PERCENT_DECIMALS, RoundingMode.HALF_UP).stripTrailingZeros();
+		return rounded.scale() < 0 ? rounded.setScale(0) : rounded;
+	}
+
+	private static BigDecimal orZero(BigDecimal value) {
+		return value == null ? BigDecimal.ZERO : value;
 	}
 
 	// ─── Invoices (step 9) ──────────────────────────────────────

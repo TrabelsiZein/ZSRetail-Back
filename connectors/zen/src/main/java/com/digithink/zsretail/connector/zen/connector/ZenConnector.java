@@ -13,6 +13,7 @@ import com.digithink.zsretail.connector.zen.ZenConnectorDescriptor;
 import com.digithink.zsretail.connector.zen.sync.ZenInvoices;
 import com.digithink.zsretail.connector.zen.sync.ZenStoreOrders;
 import com.digithink.zsretail.connector.zen.sync.ZenStoreReads;
+import com.digithink.zsretail.connector.zen.sync.ZenStoreSales;
 import com.digithink.zsretail.erp.api.CatalogueRun;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
 import com.digithink.zsretail.erp.api.ErpCategories;
@@ -24,6 +25,7 @@ import com.digithink.zsretail.erp.api.dto.ErpItemCategoryDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSectionDTO;
+import com.digithink.zsretail.erp.api.dto.ErpInvoiceResult;
 import com.digithink.zsretail.erp.api.dto.ErpItemSubFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpLocationDTO;
 import com.digithink.zsretail.erp.api.dto.ErpOperationResult;
@@ -44,7 +46,8 @@ import com.digithink.zsretail.erp.api.dto.ErpVariantStockDTO;
 import com.digithink.zsretail.erp.api.dto.PullOperationResult;
 
 /**
- * Item variants (ZEN), step 8: the ERP connector of ZEN's NAV. Read only: it never writes to the ERP. Exists only with
+ * Item variants (ZEN), step 8: the ERP connector of ZEN's NAV. Read only on the franchise head office (but the stores'
+ * orders, 3.1.1); 3.7.0, a ZEN own store posts its tickets and asks their invoices (steps Z4 and Z5). Exists only with
  * erp.connector=zen, on a head office whose catalogue only comes from the ERP (ZenStartupCheck); then the only
  * ErpConnector bean. The catalogue is read by the engine's single job SYNC_CATALOGUE through
  * {@code ZenCatalogueSource}: the catalogue fetches of this interface answer none, as every other fetch but the
@@ -58,7 +61,7 @@ import com.digithink.zsretail.erp.api.dto.PullOperationResult;
 @ConditionalOnErpConnector(ZenConnectorDescriptor.NAME)
 public class ZenConnector implements ErpConnector {
 
-	static final String READ_ONLY = "The zen ERP connector is read only: it sends nothing to the ERP.";
+	static final String READ_ONLY = "The zen ERP connector does not send this to the ERP: nothing was sent.";
 
 	/** Step 9: the supply invoices of ZEN's NAV (salesInvoices of its franchise API). */
 	private final ZenInvoices invoices;
@@ -72,14 +75,17 @@ public class ZenConnector implements ErpConnector {
 	/** 3.7.0, steps Z2 and Z3: the reads of a ZEN own store; null on the franchise head office (none answered). */
 	private final ZenStoreReads storeReads;
 
+	/** 3.7.0, steps Z4 and Z5: a ZEN own store's tickets and invoices; null on the franchise head office (none). */
+	private final ZenStoreSales storeSales;
+
 	/**
 	 * 3.7.0, step Z1: the supply invoices exist on the franchise head office only (ZenHeadOfficeCondition); a ZEN own
 	 * store has none, and answers none (the defaults of ErpConnector).
 	 */
 	@Autowired
 	public ZenConnector(ObjectProvider<ZenInvoices> invoices, ZenStoreOrders orders,
-			ObjectProvider<ZenStoreReads> storeReads) {
-		this(invoices.getIfAvailable(), orders, storeReads.getIfAvailable());
+			ObjectProvider<ZenStoreReads> storeReads, ObjectProvider<ZenStoreSales> storeSales) {
+		this(invoices.getIfAvailable(), orders, storeReads.getIfAvailable(), storeSales.getIfAvailable());
 	}
 
 	/** With the supply invoices given (null: none) and the stores' orders; no store reads (the head office). */
@@ -89,9 +95,16 @@ public class ZenConnector implements ErpConnector {
 
 	/** With the supply invoices (null: none), the stores' orders and a ZEN own store's reads (null: none). */
 	public ZenConnector(ZenInvoices invoices, ZenStoreOrders orders, ZenStoreReads storeReads) {
+		this(invoices, orders, storeReads, null);
+	}
+
+	/** With a ZEN own store's tickets and invoices too (null: none, every push a failure). */
+	public ZenConnector(ZenInvoices invoices, ZenStoreOrders orders, ZenStoreReads storeReads,
+			ZenStoreSales storeSales) {
 		this.invoices = invoices;
 		this.orders = orders;
 		this.storeReads = storeReads;
+		this.storeSales = storeSales;
 	}
 
 	/** Without the stores' orders: used by the tests of the invoices. */
@@ -245,9 +258,19 @@ public class ZenConnector implements ErpConnector {
 		return Collections.emptyList();
 	}
 
+	/** 3.7.0, step Z4: a ZEN own store's ticket, whole ({@link ZenStoreSales#pushTicket}); elsewhere a failure. */
 	@Override
 	public ErpOperationResult pushTicket(ErpTicketDTO ticket) {
-		return ErpOperationResult.failure(READ_ONLY);
+		return storeSales == null ? ErpOperationResult.failure(READ_ONLY) : storeSales.pushTicket(ticket);
+	}
+
+	/** 3.7.0, step Z5: a ZEN own store's ticket invoiced ({@link ZenStoreSales#requestInvoice}); elsewhere none. */
+	@Override
+	public ErpInvoiceResult requestInvoice(String externalReference, String fiscalRegistration,
+			String invoiceCustomerName) {
+		return storeSales == null
+				? ErpConnector.super.requestInvoice(externalReference, fiscalRegistration, invoiceCustomerName)
+				: storeSales.requestInvoice(externalReference, fiscalRegistration, invoiceCustomerName);
 	}
 
 	@Override

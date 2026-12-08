@@ -29,6 +29,9 @@ public class ZenStartupCheck {
 	/** A field or navigation property of an OData page: it goes into the URL as it is. */
 	static final String ODATA_NAME = "[A-Za-z_][A-Za-z0-9_]*";
 
+	/** 3.7.0, steps Z4 and Z5: what a ZEN own store writes, in its startup line. */
+	public static final String STORE_WRITES = " (GET; POST salesOrders, shipAndInvoice; PATCH salesOrders(id)): ";
+
 	/** The refusal of any installation but the two of ZEN. */
 	public static final String WRONG_INSTALLATION = "Invalid value '" + ZenConnectorDescriptor.NAME
 			+ "' for property erp.connector: this connector runs on ZEN's head office, whose catalogue only comes from the"
@@ -144,9 +147,12 @@ public class ZenStartupCheck {
 		checkRange(env, "invoices.page-size", 1, 1000);
 	}
 
-	/** The startup line: address, company and pages (never a password); the invoices page with the ERP supply. */
+	/**
+	 * The startup line: address, company and pages (never a password); the invoices page with the ERP supply. 3.7.0,
+	 * steps Z4 and Z5: on a ZEN own store, its writes named instead of "read only".
+	 */
 	public static String summary(PropertyResolver env) {
-		return "ERP connector " + ZenConnectorDescriptor.NAME + " (read only, GET): "
+		return "ERP connector " + ZenConnectorDescriptor.NAME + (ErpConnectors.isErpStore(env) ? STORE_WRITES : " (read only, GET): ")
 				+ trimmed(env.getProperty(P + "base-url")) + ", API " + env.getProperty(P + "api-path", "api/sat/zsretail/v1.0")
 				+ ", company " + company(env) + ", pages "
 				+ env.getProperty(P + "page.stock-points", "stockPoints") + ", "
