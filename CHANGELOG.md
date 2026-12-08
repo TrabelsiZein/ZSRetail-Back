@@ -115,6 +115,12 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   (ADMIN at the head office), the event `LOYALTY_MEMBERS_IMPORTED`.
 
 ### Fixes
+- Data import (`DataImportAPI`): `/admin/import/preview` and `/execute` checked no permission (any logged user, a
+  cashier included, could run an import). The preview now needs `read:admin-data-import`, the import
+  `write:admin-data-import` (403 naming the right); a head office's page key `read:admin-headoffice-data-import` opens
+  both there (its Roles page has no write key; no new right). The ERP's 403 stays first, the closed types' 409 after the
+  right. Both store keys join `API_CHECKED_ADMIN_PERMISSIONS`: a store's ADMIN gets them at each start (a database of
+  before included); every dev database's ADMIN already held them, no other role did. `DataImportApiAccessTest`.
 - Loyalty members, step 2c (`docs/modules/head-office.md`, "Copies down"): a store's first pull of a large domain
   (the 198,000 imported members) failed at the head office with `transaction timeout expired` (HTTP 500), then waited
   30 minutes. Two queries of each page cost more as the domain grew. (1) The page of changes (`HoDownChangeRepository.CHANGED`)

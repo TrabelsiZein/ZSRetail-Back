@@ -19,6 +19,15 @@ only with the right `write:admin-loyalty-import`) opens the loyalty members impo
 (`docs/modules/loyalty.md`, "Members import", "The page"). Step 2d (loyalty members) made it a tab of this page; the
 tabs were removed the same release.
 
+**Rights** (3.7.0, `DataImportAPI`): the page needs `read:admin-data-import` (store) or
+`read:admin-headoffice-data-import` (head office). The API checks them too: the preview needs `read:admin-data-import`,
+the import `write:admin-data-import` ("Import données (exécuter)"), else 403 naming the right; on a head office its page
+key opens both (its Roles page lists head office keys only, as for the roles' writes in `AppRoleAPI`). Order: the ERP's
+403 ("Data import is not available with an ERP."), then the right, then the closed types' 409 of a store whose
+catalogue is the head office's. The wizard hides "Exécuter l'Import" on a store without the write key and says why
+(`admin.dataImport.step4.noWriteRight`). A store's ADMIN gets both keys at each start (`API_CHECKED_ADMIN_PERMISSIONS`).
+Tests: `DataImportApiAccessTest`.
+
 The stepper and the drop zone are shared components (`components/admin/import/ImportStepper.vue`, `ImportDropZone.vue`):
 a new import page uses them for the same look.
 
