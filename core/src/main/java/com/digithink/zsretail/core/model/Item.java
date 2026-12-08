@@ -180,7 +180,9 @@ public class Item extends _BaseEntity {
 	/**
 	 * Item variants (ZEN), clearance (2026-10-17), a store only: true while the head office sends this item at the
 	 * clearance price of the store's point de stock (headOfficePrice is then that price); null otherwise, and on a head
-	 * office. The till shows publicPrice struck through. Written by the copies down only, never read from JSON.
+	 * office. The till shows publicPrice struck through. Written by the copies down only, never read from JSON; 3.7.0,
+	 * on a ZEN own store, by its ERP import while Business Central sells it at the location's clearance price
+	 * (unitPrice then that price; ErpItemBootstrapService.applyClearance).
 	 */
 	@Column(name = "clearance")
 	@JsonProperty(access = JsonProperty.Access.READ_ONLY)

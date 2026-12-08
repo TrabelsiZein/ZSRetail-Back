@@ -56,6 +56,17 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   `WHOLE_TICKET_EXPORT`, `TRANSFER_RECEPTION` and `LOCATION_STOCK` (nothing changes on the franchise head office or
   its stores). The franchise head office's beans (catalogue source and settings, supply invoices and their check) exist
   on it only. No call to Business Central yet: Z2 to Z10 follow, a ZEN own store is not to be installed before.
+- ZEN own stores, steps Z2 and Z3 (`docs/modules/erp-sync.md`, "ZEN own stores, steps Z2 and Z3"): every read of a ZEN
+  own store, GET only, as a ParaFendri store: the locations (the admin picks the store's own), the store's one customer
+  (`customerNo` of its row of `locations`, then `customers`; the default customer set by hand), and the catalogue of
+  IMPORT_CATALOGUE: the four levels of `itemCategories`, the `stockPoints` rows of the store's location mapped as on the
+  franchise head office (codes `itemNo~variantCode`, prices before VAT, VAT, blocked flags, a row of the old page
+  refused), from the checkpoint by `lastModifiedDateTime ge`, and `barCodes` with the variant (from the checkpoint,
+  plus those of the run's items). A row in clearance sells at its clearance price, the public price struck through at
+  the till, as on a franchise store (`ErpItemDTO.publicPrice`, written to `item.clearance` / `item.public_price` by the
+  store's import only when a ZEN own store's read gives it). The franchise head office reads as before (its fetches
+  answer none; `ZenStoreReads` exists on the own store only). No item images on a ZEN own store yet. Still no write to
+  Business Central.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,

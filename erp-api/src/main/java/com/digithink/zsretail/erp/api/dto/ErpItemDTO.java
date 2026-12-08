@@ -46,6 +46,13 @@ public class ErpItemDTO implements ErpTimestamped {
 	/** The point de stock row's clearance price, as read; null when none. */
 	private BigDecimal clearancePrice;
 	/**
+	 * 3.7.0, ZEN own stores (step Z3): set by a store connector only, when the item sells at its location's clearance
+	 * price (unitPrice is then that price): the public price before VAT, shown struck through at the till and never sold.
+	 * The store's import then marks the item in clearance (item.clearance, item.public_price) as a franchise store's copy
+	 * from its head office; null: not in clearance. Never set by the head office's catalogue reads.
+	 */
+	private BigDecimal publicPrice;
+	/**
 	 * 3.1.1 (ParaFendri, step 3): the unit of measure (item.unit_of_measure), optional; the import writes it only when
 	 * the ERP gives one, so a unit typed by hand is never erased by an ERP that has none.
 	 */
@@ -282,6 +289,14 @@ public class ErpItemDTO implements ErpTimestamped {
 
 	public void setClearancePrice(BigDecimal clearancePrice) {
 		this.clearancePrice = clearancePrice;
+	}
+
+	public BigDecimal getPublicPrice() {
+		return publicPrice;
+	}
+
+	public void setPublicPrice(BigDecimal publicPrice) {
+		this.publicPrice = publicPrice;
 	}
 
 	public String getUnitOfMeasure() {

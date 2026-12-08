@@ -145,4 +145,29 @@ class ErpItemImportLookupsTest {
 		assertEquals(18.90756, saved.get(1).getUnitPrice(), 0.0, "not rounded");
 		assertNull(saved.get(2).getUnitOfMeasure(), "no unit given, none made up");
 	}
+	@Test
+	@DisplayName("3.7.0, ZEN own stores: an item given with publicPrice sells at its clearance price, marked in clearance"
+			+ " with its public price; given again without, it leaves clearance; a row of any other connector (no"
+			+ " publicPrice) never touches clearance, even with the ERP's clearance flag and price (the head office's rows)")
+	void clearanceOfAZenOwnStore() {
+		ErpItemDTO sale = dto("70061~001", "CHEMISE S", "CHEM", null);
+		sale.setUnitPrice(new BigDecimal("5.88235"));
+		sale.setPublicPrice(new BigDecimal("16.38655"));
+		ErpItemDTO headOfficeRow = dto("14ZDU05~001", "CRAVATE", "CHEM", null);
+		headOfficeRow.setClearance(true);
+		headOfficeRow.setClearancePrice(new BigDecimal("7"));
+		List<Item> saved = imports.importItems(Arrays.asList(sale, headOfficeRow));
+
+		assertEquals(Boolean.TRUE, saved.get(0).getClearance());
+		assertEquals(5.88235, saved.get(0).getUnitPrice(), 0.0, "the clearance price is the price");
+		assertEquals(16.38655, saved.get(0).getPublicPrice(), 0.0, "the public price, struck through");
+		assertNull(saved.get(1).getClearance(), "no publicPrice: never in clearance");
+		assertNull(saved.get(1).getPublicPrice());
+		assertEquals(19.5, saved.get(1).getUnitPrice(), 0.0, "its own price, as before");
+
+		List<Item> again = imports.importItems(Arrays.asList(dto("70061~001", "CHEMISE S", "CHEM", null)));
+		assertNull(again.get(0).getClearance(), "out of clearance");
+		assertNull(again.get(0).getPublicPrice());
+		assertEquals(19.5, again.get(0).getUnitPrice(), 0.0);
+	}
 }

@@ -10,24 +10,29 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 import com.digithink.zsretail.connector.zen.dto.ZenBarcodeRow;
 import com.digithink.zsretail.connector.zen.dto.ZenCategoryRow;
+import com.digithink.zsretail.connector.zen.dto.ZenCustomerRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceLineRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceRow;
+import com.digithink.zsretail.connector.zen.dto.ZenLocationRow;
 import com.digithink.zsretail.connector.zen.dto.ZenStockPointRow;
 import com.digithink.zsretail.erp.api.ErpBarcodeRow;
 import com.digithink.zsretail.erp.api.ErpCategories;
 import com.digithink.zsretail.erp.api.ErpQuantities;
 import com.digithink.zsretail.erp.api.ErpRead;
+import com.digithink.zsretail.erp.api.dto.ErpCustomerDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemBarcodeDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemCategoryDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSectionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSubFamilyDTO;
+import com.digithink.zsretail.erp.api.dto.ErpLocationDTO;
 import com.digithink.zsretail.erp.api.dto.ErpSupplyInvoiceDTO;
 
 /**
@@ -401,22 +406,34 @@ public class ZenMapper {
 		for (ZenBarcodeRow row : rows) {
 			long position = position(row.getLastModifiedDateTime());
 			positions.add(position);
-			String barcode = trimmed(row.getBarCode());
-			if (barcode.isEmpty()) {
-				count(leftOut, BLANK_BARCODE);
-			} else if (trimmed(row.getItemNo()).isEmpty()) {
-				count(leftOut, BLANK_BARCODE_ITEM);
-			} else if (!readableDate(row.getLastModifiedDateTime())) {
-				count(leftOut, UNREADABLE_DATE);
-			} else {
-				ErpItemBarcodeDTO dto = new ErpItemBarcodeDTO();
-				dto.setExternalId(barcode);
-				dto.setBarcode(barcode);
-				dto.setItemExternalId(itemCode(row.getItemNo(), row.getVariantCode()));
+			ErpItemBarcodeDTO dto = barcode(row, leftOut);
+			if (dto != null) {
 				kept.add(new ErpBarcodeRow(dto, position));
 			}
 		}
 		return new ErpRead<>(kept, rows.size(), leftOut, positions);
+	}
+
+	/**
+	 * One barcode row (the head office's rule, 3.7.0 shared with a ZEN own store): null, counted in leftOut, for a blank
+	 * barCode or itemNo or a date not readable; else the barcode as its own external id, its item code with the variant.
+	 */
+	private static ErpItemBarcodeDTO barcode(ZenBarcodeRow row, Map<String, Integer> leftOut) {
+		String barcode = trimmed(row.getBarCode());
+		if (barcode.isEmpty()) {
+			count(leftOut, BLANK_BARCODE);
+		} else if (trimmed(row.getItemNo()).isEmpty()) {
+			count(leftOut, BLANK_BARCODE_ITEM);
+		} else if (!readableDate(row.getLastModifiedDateTime())) {
+			count(leftOut, UNREADABLE_DATE);
+		} else {
+			ErpItemBarcodeDTO dto = new ErpItemBarcodeDTO();
+			dto.setExternalId(barcode);
+			dto.setBarcode(barcode);
+			dto.setItemExternalId(itemCode(row.getItemNo(), row.getVariantCode()));
+			return dto;
+		}
+		return null;
 	}
 
 	/**
@@ -433,6 +450,104 @@ public class ZenMapper {
 	private static boolean readableDate(String value) {
 		String text = trimmed(value);
 		return text.isEmpty() || text.startsWith("0001-01-01") || modifiedAt(text) != null;
+	}
+
+	// ─── 3.7.0, ZEN own stores (step Z2): the store's reads ──────
+
+	public static final String SAME_CODE = "same code twice";
+	public static final String OTHER_CUSTOMER = "another customer than the store's";
+	/** Business Central's blank option of customers.blocked: not blocked. */
+	public static final String NOT_BLOCKED = "_x0020_";
+
+	/**
+	 * The barcodes for a store's import (IMPORT_CATALOGUE): the rows of {@link #barcodeRows}, the same ones kept and left
+	 * out for the same reasons, the item code built with the variant as the head office's; each with its
+	 * lastModifiedDateTime (the job's checkpoint), none for NAV's empty date (noted).
+	 */
+	public ErpRead<ErpItemBarcodeDTO> barcodes(List<ZenBarcodeRow> rows) {
+		Map<String, Integer> leftOut = new LinkedHashMap<>();
+		Map<String, Integer> notes = new LinkedHashMap<>();
+		List<ErpItemBarcodeDTO> barcodes = new ArrayList<>();
+		for (ZenBarcodeRow row : rows) {
+			ErpItemBarcodeDTO barcode = barcode(row, leftOut);
+			if (barcode == null) {
+				continue;
+			}
+			OffsetDateTime modified = modifiedAt(row.getLastModifiedDateTime());
+			if (modified == null) {
+				count(notes, NO_DATE);
+			}
+			barcode.setLastModifiedAt(modified);
+			barcodes.add(barcode);
+		}
+		return new ErpRead<>(barcodes, rows.size(), leftOut, notes, null);
+	}
+
+	/**
+	 * The stores of the API to locations: a blank code or the same code twice (case ignored) left out. None is marked as
+	 * the default: the admin picks the store's own on the Emplacements page, as for ParaFendri.
+	 */
+	public ErpRead<ErpLocationDTO> locations(List<ZenLocationRow> rows) {
+		Map<String, Integer> leftOut = new LinkedHashMap<>();
+		Set<String> seen = new HashSet<>();
+		List<ErpLocationDTO> locations = new ArrayList<>();
+		for (ZenLocationRow row : rows) {
+			String code = trimmed(row.getCode());
+			if (code.isEmpty()) {
+				count(leftOut, BLANK_CODE);
+				continue;
+			}
+			if (!seen.add(code.toUpperCase(Locale.ROOT))) {
+				count(leftOut, SAME_CODE);
+				continue;
+			}
+			ErpLocationDTO location = new ErpLocationDTO();
+			location.setExternalId(code);
+			location.setCode(code);
+			location.setName(trimmed(row.getName()));
+			locations.add(location);
+		}
+		return new ErpRead<>(locations, rows.size(), leftOut, new LinkedHashMap<>(), null);
+	}
+
+	/**
+	 * The store's customer: the one row of that number (case ignored); another number, the same number again or a blank
+	 * one left out. Blocked unless its block is blank or {@link #NOT_BLOCKED}: then not active.
+	 */
+	public ErpRead<ErpCustomerDTO> customer(String customerNo, List<ZenCustomerRow> rows) {
+		Map<String, Integer> leftOut = new LinkedHashMap<>();
+		Map<String, Integer> notes = new LinkedHashMap<>();
+		List<ErpCustomerDTO> customers = new ArrayList<>();
+		String wanted = trimmed(customerNo);
+		for (ZenCustomerRow row : rows) {
+			String number = trimmed(row.getNumber());
+			if (number.isEmpty()) {
+				count(leftOut, BLANK_NUMBER);
+				continue;
+			}
+			if (!number.equalsIgnoreCase(wanted) || !customers.isEmpty()) {
+				count(leftOut, number.equalsIgnoreCase(wanted) ? SAME_CODE : OTHER_CUSTOMER);
+				continue;
+			}
+			ErpCustomerDTO customer = new ErpCustomerDTO();
+			customer.setExternalId(number);
+			customer.setCode(number);
+			customer.setName(trimmed(row.getName()));
+			customer.setActive(!customerBlocked(row.getBlocked()));
+			OffsetDateTime modified = modifiedAt(row.getLastModifiedDateTime());
+			if (modified == null) {
+				count(notes, NO_DATE);
+			}
+			customer.setLastModifiedAt(modified);
+			customers.add(customer);
+		}
+		return new ErpRead<>(customers, rows.size(), leftOut, notes, null);
+	}
+
+	/** Blocked unless blank or {@link #NOT_BLOCKED} (Ship, Invoice and All all block the till's sale). */
+	static boolean customerBlocked(String value) {
+		String text = trimmed(value);
+		return !text.isEmpty() && !NOT_BLOCKED.equals(text);
 	}
 
 	// ─── Invoices (step 9) ──────────────────────────────────────

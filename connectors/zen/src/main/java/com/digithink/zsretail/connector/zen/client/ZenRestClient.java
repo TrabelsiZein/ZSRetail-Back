@@ -38,8 +38,10 @@ import com.digithink.zsretail.connector.zen.dto.ZenBarcodeRow;
 import com.digithink.zsretail.connector.zen.dto.ZenCategoryRow;
 import com.digithink.zsretail.connector.zen.dto.ZenCollection;
 import com.digithink.zsretail.connector.zen.dto.ZenCompanyRow;
+import com.digithink.zsretail.connector.zen.dto.ZenCustomerRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceLineRow;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceRow;
+import com.digithink.zsretail.connector.zen.dto.ZenLocationRow;
 import com.digithink.zsretail.connector.zen.dto.ZenStockPointRow;
 import com.digithink.zsretail.connector.zen.mapper.ZenMapper;
 import com.digithink.zsretail.connector.zen.mapper.ZenOrderFields;
@@ -217,6 +219,97 @@ public class ZenRestClient implements ZenSource, ZenInvoiceSource {
 	@Override
 	public String pageUrl(String page) {
 		return page(page).build().toUriString();
+	}
+
+	// ─── 3.7.0, ZEN own stores (step Z2): the store's reads ──────
+
+	/** The stores of the API (marked "magasin ZS Retail"), under companies(id). */
+	static final String LOCATIONS = "locations";
+	/** The customers of the API, under companies(id). */
+	static final String CUSTOMERS = "customers";
+	/** Business Central's barcodes per GET when those of some items are read (a short URL), as the engine's calls. */
+	public static final int ITEMS_PER_BARCODE_READ = 20;
+	private static final ParameterizedTypeReference<ZenCollection<ZenLocationRow>> LOCATION_ROWS =
+			new ParameterizedTypeReference<ZenCollection<ZenLocationRow>>() {
+			};
+	private static final ParameterizedTypeReference<ZenCollection<ZenCustomerRow>> CUSTOMER_ROWS =
+			new ParameterizedTypeReference<ZenCollection<ZenCustomerRow>>() {
+			};
+
+	/** The rows of one location as {@link #readStockPoints} asks them, for the communications log. */
+	public URI stockPointsUri(String locationCode, OffsetDateTime since) {
+		return page(properties.getPage().getStockPoints()).queryParam("$filter", stockPointsFilter(locationCode, since))
+				.build().encode().toUri();
+	}
+
+	/** Every store of the API, GET locations?$select=code,name,customerNo,lastModifiedDateTime, next links followed. */
+	public List<ZenLocationRow> readLocations() {
+		return readAll(LOCATIONS, locationsUri(), LOCATION_ROWS);
+	}
+
+	/** The address {@link #readLocations} reads. */
+	public URI locationsUri() {
+		return page(LOCATIONS).queryParam("$select", ZenLocationRow.FIELDS).build().encode().toUri();
+	}
+
+	/** One store, GET locations?$filter=code eq 'X' (a quote doubled), its fields selected. */
+	public URI locationUri(String code) {
+		return page(LOCATIONS).queryParam("$filter", "code eq '" + quoted(code) + "'")
+				.queryParam("$select", ZenLocationRow.FIELDS).build().encode().toUri();
+	}
+
+	/**
+	 * The store's customer in Business Central, customerNo of its row of locations ("Client ZS Retail du magasin"); null
+	 * when the location is not there (not marked "magasin ZS Retail") or has no customerNo.
+	 */
+	public String readCustomerNo(String locationCode) {
+		String code = locationCode == null ? "" : locationCode.trim();
+		for (ZenLocationRow row : readAll(LOCATIONS, locationUri(code), LOCATION_ROWS)) {
+			String rowCode = row.getCode() == null ? "" : row.getCode().trim();
+			String customerNo = row.getCustomerNo() == null ? "" : row.getCustomerNo().trim();
+			if (rowCode.equalsIgnoreCase(code) && !customerNo.isEmpty()) {
+				return customerNo;
+			}
+		}
+		return null;
+	}
+
+	/** One customer, GET customers?$filter=number eq 'X' (a quote doubled). */
+	public URI customerUri(String number) {
+		return page(CUSTOMERS).queryParam("$filter", "number eq '" + quoted(number) + "'").build().encode().toUri();
+	}
+
+	/** The rows of one customer number, next links followed. */
+	public List<ZenCustomerRow> readCustomer(String number) {
+		return readAll(CUSTOMERS, customerUri(number), CUSTOMER_ROWS);
+	}
+
+	/** The address of every customer (when number cannot be filtered). */
+	public URI customersUri() {
+		return page(CUSTOMERS).build().encode().toUri();
+	}
+
+	/** Every customer of the company (when number cannot be filtered), next links followed. */
+	public List<ZenCustomerRow> readCustomers() {
+		return readAll(CUSTOMERS, customersUri(), CUSTOMER_ROWS);
+	}
+
+	/**
+	 * The barcodes of the company (no location), every row without a checkpoint, else the rows with lastModifiedDateTime
+	 * ge its time in UTC (ge as stockPoints), next links followed.
+	 */
+	public List<ZenBarcodeRow> readBarcodes(OffsetDateTime since) {
+		return readAll(properties.getPage().getBarcodes(), barcodesUri(since), BARCODES);
+	}
+
+	/** barCodes[?$filter=lastModifiedDateTime ge <time in UTC>]&$select=id,itemNo,variantCode,barCode,... */
+	public URI barcodesUri(OffsetDateTime since) {
+		UriComponentsBuilder builder = page(properties.getPage().getBarcodes());
+		if (since != null) {
+			builder.queryParam("$filter", MODIFIED + " ge "
+					+ since.withOffsetSameInstant(ZoneOffset.UTC).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+		}
+		return builder.queryParam("$select", ZenBarcodeRow.FIELDS).build().encode().toUri();
 	}
 
 	// ─── Step 9: the invoices (ZEN's franchise API) ──────────────

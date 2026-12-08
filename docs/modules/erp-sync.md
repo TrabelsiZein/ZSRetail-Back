@@ -667,6 +667,44 @@ code shared with ParaFendri; what ZEN needs is copied from `connectors/parafendr
   `NOT_FOR_STORE`). A timeout written blank (`key=`) is its default (`ZenProperties`: it stopped the start before, on the
   head office too).
 
+### ZEN own stores, steps Z2 and Z3 (3.7.0): the reads
+
+Every read of a ZEN own store, GET only, copied from `ParafendriConnector` / `ParafendriRestClient` /
+`ParafendriMapper` into `connectors/zen` and adapted (no ParaFendri file touched). `sync/ZenStoreReads` holds them,
+a bean of the own store only (`ZenStoreCondition`, `ErpConnectors.isErpStore`); `ZenConnector` takes it when present.
+On the franchise head office it is absent and the connector's catalogue, location and customer fetches answer none,
+as before (its catalogue is the engine's, `ZenCatalogueSource`, unchanged).
+- Locations (`fetchLocations`): `locations?$select=code,name,customerNo,lastModifiedDateTime`, always whole (the core
+  keeps no checkpoint for them); a blank code or the same code twice left out; none marked default: the admin picks the
+  store's own (General Setup `DEFAULT_LOCATION`), as on a ParaFendri store.
+- Customer (`fetchCustomers`): one row, the account of the store's location: its `customerNo` from
+  `locations?$filter=code eq 'X'` (the API's "Client ZS Retail du magasin"; ParaFendri reads it from one `stockPoints`
+  row, `$top=1`: the same value, the page the API gives it on), then `customers?$filter=number eq 'X'`; Business
+  Central refusing the filter (400 "is not filterable"), the page read whole and that number kept. Blocked (`Ship`,
+  `Invoice`, `All`): not active. No `DEFAULT_LOCATION`, a location not in `locations` or without `customerNo`: no row,
+  one WARN. The till's default customer is set by hand, as on a ParaFendri store.
+- Catalogue, the job IMPORT_CATALOGUE (core's `ImportCatalogueJob`, unchanged): the four levels from `itemCategories`
+  read whole (`ZenMapper.categories`, as the head office); the items of the store's location (`DEFAULT_LOCATION`, none:
+  a warning) from `stockPoints?$filter=locationCode eq 'X' [and lastModifiedDateTime ge <checkpoint, UTC>]`, mapped by
+  `ZenMapper.items` as on the head office (codes `itemNo~variantCode`, a `~` in either part refused, prices before VAT,
+  `vatPercent` or `default-vat`, a price of 0 or one of the three blocked flags: inactive); a row of the old page
+  (`publicPrice` without `unitPrice`) fails the read (`ZenCatalogueSource.NO_UNIT_PRICE`). The barcodes: `barCodes`
+  from the checkpoint (`lastModifiedDateTime ge`), plus every barcode of the items the items part got from its own
+  checkpoint (20 items per GET), a row read twice kept once; `ZenMapper.barcodes` (the head office's rule, one helper
+  shared with `barcodeRows`), each with its date for the checkpoint.
+- Clearance, the head office's rule (`StockPointPrice`): a row in clearance with a clearance price above 0 sells at
+  `clearancePriceExclVAT`, the public price (`unitPrice`) in `ErpItemDTO.publicPrice` (`ZenStoreReads.sellAtClearance`).
+  The store's import (`ErpItemBootstrapService.applyClearance`) then sets `item.clearance` and `item.public_price` as a
+  franchise store's copy does (the till strikes the public price; loyalty's clearance rule applies); an item in
+  clearance that comes back without `publicPrice` leaves it. Only a ZEN own store's reads set `publicPrice`: the
+  head office's engine never does, and no other installation has an item in clearance through this import.
+- Images: not on a ZEN own store yet. `ItemImagesEngine` runs in the head office's catalogue job only, on head office
+  beans (`HeadOfficeImages`, `CatalogueState`, the source's `itemImages`); a store would need its own images writer
+  for `item_image`, its state (`images.since`) and an images hook in `ImportCatalogueJob` (or a new `ErpConnector`
+  method), more than a small change. The other way: the head office sends `item_image` down to the own stores (their
+  item codes are the head office's).
+- No new key: the pages `locations` and `customers` are the connector's names (`ZenRestClient`).
+
 ## ParaFendri's connector (`erp.parafendri`, 3.1.1, step 0)
 
 ParaFendri: six points de vente of its own on Business Central 28 on-prem. Each runs a ZS Retail **store on the ERP as

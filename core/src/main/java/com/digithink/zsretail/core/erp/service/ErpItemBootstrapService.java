@@ -834,6 +834,25 @@ public class ErpItemBootstrapService {
 		if (StringUtils.hasText(dto.getUnitOfMeasure())) {
 			entity.setUnitOfMeasure(dto.getUnitOfMeasure().trim());
 		}
+		applyClearance(entity, dto);
+	}
+
+	/**
+	 * 3.7.0, ZEN own stores (step Z3): an item a store connector gives at its location's clearance price (unitPrice that
+	 * price, publicPrice the public price) is marked in clearance as a franchise store's copy from its head office: the
+	 * till shows the public price struck through. An item in clearance from before that comes back without publicPrice
+	 * leaves it. Only a ZEN own store's reads set publicPrice: the item of any other installation is never in clearance
+	 * here (item.clearance is written by the head office's copies to a store, on items this import does not write), so
+	 * nothing changes for it.
+	 */
+	static void applyClearance(Item entity, ErpItemDTO dto) {
+		if (dto.getPublicPrice() != null) {
+			entity.setClearance(Boolean.TRUE);
+			entity.setPublicPrice(dto.getPublicPrice().doubleValue());
+		} else if (Boolean.TRUE.equals(entity.getClearance())) {
+			entity.setClearance(null);
+			entity.setPublicPrice(null);
+		}
 	}
 
 	private void applyBarcodeValues(ItemBarcode entity, ErpItemBarcodeDTO dto, Item item) {

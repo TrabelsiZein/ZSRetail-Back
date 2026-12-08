@@ -12,14 +12,18 @@ import org.springframework.stereotype.Component;
 import com.digithink.zsretail.connector.zen.ZenConnectorDescriptor;
 import com.digithink.zsretail.connector.zen.sync.ZenInvoices;
 import com.digithink.zsretail.connector.zen.sync.ZenStoreOrders;
+import com.digithink.zsretail.connector.zen.sync.ZenStoreReads;
 import com.digithink.zsretail.erp.api.CatalogueRun;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
+import com.digithink.zsretail.erp.api.ErpCategories;
 import com.digithink.zsretail.erp.api.ErpConnector;
 import com.digithink.zsretail.erp.api.dto.ErpCustomerDTO;
 import com.digithink.zsretail.erp.api.dto.ErpDeletionLogEntryDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemBarcodeDTO;
+import com.digithink.zsretail.erp.api.dto.ErpItemCategoryDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemFamilyDTO;
+import com.digithink.zsretail.erp.api.dto.ErpItemSectionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSubFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpLocationDTO;
 import com.digithink.zsretail.erp.api.dto.ErpOperationResult;
@@ -46,7 +50,9 @@ import com.digithink.zsretail.erp.api.dto.PullOperationResult;
  * {@code ZenCatalogueSource}: the catalogue fetches of this interface answer none, as every other fetch but the
  * invoices; every push or update answers a failure (3.1.1: but the stores' orders, {@link ZenStoreOrders}). Step 9: the supply invoices ({@link ZenInvoices}, run by the head
  * office's job IMPORT_SUPPLY_INVOICES when headoffice.supply.source=ERP), each run's summary kept for the
- * communications log as Happyness's.
+ * communications log as Happyness's. 3.7.0, ZEN own stores (steps Z2 and Z3): on a store on the ERP, the reads of the
+ * store's jobs, its locations, its customer and the catalogue of IMPORT_CATALOGUE ({@link ZenStoreReads}); on the
+ * franchise head office, those fetches answer none as before.
  */
 @Component
 @ConditionalOnErpConnector(ZenConnectorDescriptor.NAME)
@@ -63,19 +69,29 @@ public class ZenConnector implements ErpConnector {
 	/** 3.1.1: the stores' orders (variant stock, sales orders); null in the tests of the invoices. */
 	private final ZenStoreOrders orders;
 
+	/** 3.7.0, steps Z2 and Z3: the reads of a ZEN own store; null on the franchise head office (none answered). */
+	private final ZenStoreReads storeReads;
+
 	/**
 	 * 3.7.0, step Z1: the supply invoices exist on the franchise head office only (ZenHeadOfficeCondition); a ZEN own
 	 * store has none, and answers none (the defaults of ErpConnector).
 	 */
 	@Autowired
-	public ZenConnector(ObjectProvider<ZenInvoices> invoices, ZenStoreOrders orders) {
-		this(invoices.getIfAvailable(), orders);
+	public ZenConnector(ObjectProvider<ZenInvoices> invoices, ZenStoreOrders orders,
+			ObjectProvider<ZenStoreReads> storeReads) {
+		this(invoices.getIfAvailable(), orders, storeReads.getIfAvailable());
 	}
 
-	/** With the supply invoices given (null: none) and the stores' orders. */
+	/** With the supply invoices given (null: none) and the stores' orders; no store reads (the head office). */
 	public ZenConnector(ZenInvoices invoices, ZenStoreOrders orders) {
+		this(invoices, orders, null);
+	}
+
+	/** With the supply invoices (null: none), the stores' orders and a ZEN own store's reads (null: none). */
+	public ZenConnector(ZenInvoices invoices, ZenStoreOrders orders, ZenStoreReads storeReads) {
 		this.invoices = invoices;
 		this.orders = orders;
+		this.storeReads = storeReads;
 	}
 
 	/** Without the stores' orders: used by the tests of the invoices. */
@@ -146,39 +162,72 @@ public class ZenConnector implements ErpConnector {
 		LAST_PULL.remove();
 	}
 
-	/** The catalogue is read by the engine's single job, not through these fetches: none, no summary. */
+	/**
+	 * On the franchise head office the catalogue is read by the engine's single job, not through these fetches: none,
+	 * no summary. 3.7.0, step Z3: on a ZEN own store, the job IMPORT_CATALOGUE's reads ({@link ZenStoreReads}).
+	 */
+	@Override
+	public List<ErpItemCategoryDTO> fetchItemCategories(ErpSyncFilter filter) {
+		if (storeReads == null) {
+			return ErpConnector.super.fetchItemCategories(filter);
+		}
+		return storeReads.level("catégories", ErpCategories::getCategories, LAST_PULL::set);
+	}
+
 	@Override
 	public List<ErpItemFamilyDTO> fetchItemFamilies(ErpSyncFilter filter) {
-		LAST_PULL.remove(); // no run: nothing for the communications log
-		return Collections.emptyList();
+		if (storeReads == null) {
+			LAST_PULL.remove(); // no run: nothing for the communications log
+			return Collections.emptyList();
+		}
+		return storeReads.level("familles", ErpCategories::getFamilies, LAST_PULL::set);
 	}
 
 	@Override
 	public List<ErpItemSubFamilyDTO> fetchItemSubFamilies(ErpSyncFilter filter) {
-		LAST_PULL.remove(); // no run: nothing for the communications log
-		return Collections.emptyList();
+		if (storeReads == null) {
+			LAST_PULL.remove(); // no run: nothing for the communications log
+			return Collections.emptyList();
+		}
+		return storeReads.level("sous-familles", ErpCategories::getSubFamilies, LAST_PULL::set);
+	}
+
+	@Override
+	public List<ErpItemSectionDTO> fetchItemSections(ErpSyncFilter filter) {
+		if (storeReads == null) {
+			return ErpConnector.super.fetchItemSections(filter);
+		}
+		return storeReads.level("sections", ErpCategories::getSections, LAST_PULL::set);
 	}
 
 	@Override
 	public List<ErpItemDTO> fetchItems(ErpSyncFilter filter) {
-		LAST_PULL.remove(); // no run: nothing for the communications log
-		return Collections.emptyList();
+		if (storeReads == null) {
+			LAST_PULL.remove(); // no run: nothing for the communications log
+			return Collections.emptyList();
+		}
+		return storeReads.items(filter == null ? null : filter.getUpdatedAfter(), LAST_PULL::set);
 	}
 
 	@Override
 	public List<ErpItemBarcodeDTO> fetchItemBarcodes(ErpSyncFilter filter) {
-		LAST_PULL.remove(); // no run: nothing for the communications log
-		return Collections.emptyList();
+		if (storeReads == null) {
+			LAST_PULL.remove(); // no run: nothing for the communications log
+			return Collections.emptyList();
+		}
+		return storeReads.barcodes(filter == null ? null : filter.getUpdatedAfter(), LAST_PULL::set);
 	}
 
+	/** 3.7.0, step Z2: a ZEN own store's locations (the admin picks its own); none on the head office. */
 	@Override
 	public List<ErpLocationDTO> fetchLocations(ErpSyncFilter filter) {
-		return Collections.emptyList();
+		return storeReads == null ? Collections.emptyList() : storeReads.locations(LAST_PULL::set);
 	}
 
+	/** 3.7.0, step Z2: a ZEN own store's one customer (its location's); none on the head office. */
 	@Override
 	public List<ErpCustomerDTO> fetchCustomers(ErpSyncFilter filter) {
-		return Collections.emptyList();
+		return storeReads == null ? Collections.emptyList() : storeReads.customers(LAST_PULL::set);
 	}
 
 	@Override
