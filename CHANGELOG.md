@@ -11,7 +11,8 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
 
 ### Before deployment (a customer at 3.6.0)
 - Run `db/3.7.0/update.sql` on each database (the same script on a store and on a head office), then deploy. The
-  head office before its stores: a 3.6.0 head office ignores the sellers of the copies (the names would be lost).
+  head office before its stores: a 3.6.0 head office ignores the sellers of the copies (the names would be lost), and
+  answers `EXISTS` to a typed loyalty card another store already holds (loyalty members step 2a).
 - The sellers are off until `seller.enabled=true` is written in the store's outside file; then set `SELLER_MODE`
   (General setup) and create the sellers before the till uses them.
 - After the upgrade (and after turning the module on), every user signs out and signs in again: the rights are read
@@ -114,7 +115,9 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   `hol_loyalty_member_copy.last_error`, `hol_exchange_log.error` (1000); prints how many are still `varchar`. The whole
   script run twice on `pos_headoffice` and `pos_store_b`: the second run changes nothing.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
-  loyalty search improvements), written again at each run.
+  loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
+  office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops
+  the sellers of a 3.7.0 store's tickets).
 
 ## 3.6.0 — released 2026-12-06 (branch `release/3.6.0`, tag `v3.6.0`, opened from tag `v3.5.0` on 2026-11-27)
 
