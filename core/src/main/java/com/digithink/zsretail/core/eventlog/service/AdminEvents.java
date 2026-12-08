@@ -518,6 +518,22 @@ public class AdminEvents implements GeneralSetupChangeListener {
 	}
 
 	/** Points given or taken by hand on a loyalty member's account (money: an Alert). */
+	/**
+	 * 3.7.0, loyalty members step 2b: one real run of the members import (a dry run writes none): the members imported as
+	 * the amount, the lines read, refused and warned about, and the file, in the details. It runs in the background:
+	 * the user who started it is given.
+	 */
+	public void loyaltyMembersImported(UserAccount user, long runId, String fileName, int read, int imported,
+			int refused, int warned) {
+		run("LOYALTY_MEMBERS_IMPORTED", () -> eventLog.write(NewEvent.of(EventCode.LOYALTY_MEMBERS_IMPORTED).user(user)
+				.subject(runId, "Import n° " + runId).amount((double) imported)
+				.details("Import d'adhérents n° " + runId + (fileName == null ? "" : " depuis « " + fileName + " »") + " : "
+						+ read + (read > 1 ? " lignes lues, " : " ligne lue, ") + imported
+						+ (imported > 1 ? " adhérents importés, " : " adhérent importé, ") + refused
+						+ (refused > 1 ? " lignes refusées, " : " ligne refusée, ") + warned
+						+ (warned > 1 ? " lignes avec avertissement." : " ligne avec avertissement."))));
+	}
+
 	public void loyaltyPointsAdjusted(Object memberId, String memberLabel, Number before, Number after, String reason) {
 		if (Objects.equals(before == null ? null : before.doubleValue(), after == null ? null : after.doubleValue())) {
 			return;

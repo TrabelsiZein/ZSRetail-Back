@@ -104,6 +104,8 @@ Indexes:
   - `ERP_SYNC_RUN`, `HEAD_OFFICE_SYNC_RUN`
   - 3.7.0, sellers (subject `SELLER`, Notable; `modules/sellers.md`): `SELLER_CREATED`, `SELLER_UPDATED`,
     `SELLER_DEACTIVATED`, `SELLER_REACTIVATED`, `SELLER_DELETED`, `SELLER_CARD_REPLACED`
+  - 3.7.0, loyalty members import (subject `LOYALTY`, Notable, its amount the members imported; `modules/loyalty.md`,
+    "Members import"): `LOYALTY_MEMBERS_IMPORTED`, one per real run at the head office
 - `RECEIPT_REPRINTED` is an Alert, because the ticket printer opens the drawer on every print.
 
 ## The helper: `EventLog`

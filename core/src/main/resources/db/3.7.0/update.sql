@@ -1,6 +1,6 @@
 -- ============================================================
 -- Version 3.7.0 (in progress) — the sellers: seller-table, sales-line-seller, ho-line-seller; loyalty members:
--- loyalty-members, arabic-names; release-notes
+-- loyalty-members, arabic-names, loyalty-import; release-notes
 -- ============================================================
 -- Deployment order (a database at 3.6.0; CHANGELOG.md, 3.7.0, "Before deployment"):
 --   1) Bring the database to 3.6.0 first (db/3.6.0/update.sql). This script stops, without changing anything, while
@@ -218,6 +218,36 @@ ELSE
 	PRINT N'3.7.0 arabic-names: the name and message columns of this database are nvarchar.';
 GO
 -- <<< section arabic-names
+
+-- >>> section loyalty-import
+-- Loyalty members step 2b (docs/modules/loyalty.md, "Members import"): the record of each members import run
+-- (loyalty_import_run: who, when, the file, dry run or not, status, counts) and its lines refused or warned about
+-- (loyalty_import_line, per run and Excel row). On every database (the import is the head office's today; a store whose
+-- loyalty is its own may get it later), in Hibernate's form (LoyaltyImportTablesTest): a start adds nothing. No data.
+IF OBJECT_ID(N'loyalty_import_run', N'U') IS NULL
+	create table loyalty_import_run (id bigint identity not null, active bit, created_at datetime2,
+		created_by varchar(255), updated_at datetime2, updated_by varchar(255), dry_run bit not null, ended_at datetime2,
+		error_code varchar(60), error_params nvarchar(1000), file_name nvarchar(255), file_size bigint, imported int,
+		lines_read int, member_function_id bigint, member_function_name nvarchar(100), phase varchar(20),
+		progress_done int, progress_total int, refused int, started_at datetime2, status varchar(20) not null,
+		user_name nvarchar(100), warnings int, primary key (id));
+GO
+IF OBJECT_ID(N'loyalty_import_line', N'U') IS NULL
+	create table loyalty_import_line (id bigint identity not null, card_number nvarchar(100), code varchar(60) not null,
+		excel_column int, excel_row int not null, params nvarchar(1000), run_id bigint not null,
+		severity varchar(10) not null, primary key (id));
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_loyalty_import_line_run'
+		AND object_id = OBJECT_ID(N'loyalty_import_line'))
+	create index ix_loyalty_import_line_run on loyalty_import_line (run_id, excel_row);
+GO
+BEGIN
+	DECLARE @runs int;
+	SELECT @runs = COUNT(*) FROM loyalty_import_run;
+	PRINT CONCAT(N'3.7.0 loyalty-import: loyalty_import_run and loyalty_import_line are there, ', @runs, N' run(s).');
+END
+GO
+-- <<< section loyalty-import
 
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens

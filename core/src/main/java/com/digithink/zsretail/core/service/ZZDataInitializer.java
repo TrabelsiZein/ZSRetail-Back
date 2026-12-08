@@ -479,6 +479,8 @@ public class ZZDataInitializer {
 		}
 		// 3.5.0, ticket templates step 5: the save of "Modèles de tickets" (the page: read:admin-headoffice-ticket-templates)
 		permissions.add(TICKET_TEMPLATES_WRITE_PERMISSION);
+		// 3.7.0, loyalty members step 2b: the members import, checked by its API (LoyaltyImportAPI)
+		permissions.add(LOYALTY_IMPORT_PERMISSION);
 		return permissions;
 	}
 
@@ -524,6 +526,12 @@ public class ZZDataInitializer {
 	 * of a new database, given to ADMIN at the first start with RFID on for a database of before. With RFID off nothing is
 	 * added. The POS machines page left this set in 3.2.0 (POS_MACHINES_ADMIN_PERMISSIONS).
 	 */
+	/**
+	 * 3.7.0, loyalty members step 2b: the members import of the head office (LoyaltyImportAPI checks it on every call),
+	 * given to its ADMIN at every start (a database of before gets it); other roles are ticked on the Roles page.
+	 */
+	public static final String LOYALTY_IMPORT_PERMISSION = "write:admin-loyalty-import";
+
 	static final Set<String> RFID_ADMIN_PERMISSIONS = new HashSet<>(
 			Arrays.asList("read:admin-rfid-readers", "read:admin-rfid-tags", "read:admin-rfid-assignment"));
 

@@ -412,6 +412,91 @@ Tests: `LoyaltyCardCheckTest` (each refusal, a list), `LoyaltyMemberTypedCardTes
 `JpaLoyaltyCardPlacesQueryTest` (the queries over H2, by list and read whole), `SharedLoyaltyRoundTripTest.typedCard*`
 (online and the quiet copy down, offline, two stores, the head office's whole check, the change refused).
 
+### Members import (3.7.0, step 2b)
+
+Loyalty members step 2b: at the **head office**, the members of the Excel file ZEN fills are imported (built for
+200,000 lines). Back end only in this step (`core.loyaltyimport`, every bean `@ConditionalOnInstallation(HEAD_OFFICE)`);
+the front's tab comes next. A store whose loyalty is `LOCAL` (a franchise) does not have it yet: the service is in core
+and the head office's only part is its hook (`LoyaltyImportHooks`), so a store may get its own later.
+
+**The file** (`LoyaltyImportFile`, read as a stream with POI's SAX reader: the sheet is never held whole). The sheet
+`Adhérents` (any case, accents or not; any other sheet, "Instructions", ignored); its first row with content is the
+header, a contract: `Numéro de carte · Nom · Prénom · Téléphone · Email · Date de naissance · Date d'adhésion · Solde de
+points · A déjà converti des points`, in that order (compared without case, accents or the kind of apostrophe; a column
+after the ninth ignored). A wrong or missing column stops the import at once: `LOYALTY_IMPORT_HEADER` with the column,
+what was expected and what was found. A text cell is read as typed (leading zeros kept); a number cell as its plain
+digits (never `1.2E+9`; a format of zeros, `00012345`, padded as shown); a card in a number cell of more than 15 digits
+was already changed by Excel: refused `LOYALTY_IMPORT_CARD_CHANGED_BY_EXCEL`; a date cell as `JJ/MM/AAAA`; a boolean as
+Oui / Non. Empty rows are skipped; each line keeps its Excel row. Limits (constants, no config line): 100 MB
+(`MAX_BYTES`) and 500,000 lines (`MAX_ROWS`); above, refused with "split the file" (`LOYALTY_IMPORT_TOO_BIG`,
+`LOYALTY_IMPORT_TOO_MANY_ROWS`). Not a zip (an `.xls`, a `.csv` renamed): `LOYALTY_IMPORT_NOT_XLSX`, checked on the first
+bytes before POI opens it (POI keeps a handle on a file it cannot read, and Windows could not delete it).
+`GET /loyalty/import/template` gives the empty file (card, phone and names columns as text, an Instructions sheet).
+
+**Each line** (`LoyaltyImportChecks`), two levels (decision of 2026-12-08):
+- a mandatory field wrong: the line is **refused**, its first reason in the columns' order: card empty; nom or prénom
+  empty or over 100 characters; phone empty or not 8 digits (spaces, dots, `+216` / `00216` removed, as the member
+  form); solde empty or not a whole number of 0 or more (`1 200` and `12,0` pass, `12.5` and `-3` do not);
+- an optional field wrong: the member is **imported**, that field left empty, and the line gets a **warning** with its
+  reason: email badly formed or over 150 characters; birth date not `JJ/MM/AAAA` (from 1900) or in the future;
+  enrolment date not a date or in the future (today used); "A déjà converti" not Oui / Non (read Non). A line may have
+  several warnings.
+
+**The whole file**: the shared `LoyaltyCardCheck` on the whole list (the step 2a refusals, the same card twice in the
+file, any case, included); a card a former import created (`created_by` `IMPORT:<run>`) is refused
+`LOYALTY_IMPORT_ALREADY_IMPORTED` naming that run and its date, any other member's card `LOYALTY_CARD_TAKEN`. Then the
+phones: twice in the file `LOYALTY_IMPORT_PHONE_DUPLICATE` (the first row named), already a member's
+`LOYALTY_IMPORT_PHONE_TAKEN` (its card named): refused, never merged.
+
+**Writing** (a real run): chunks of 2,000, each its own transaction: the chunk's cards and phones asked again (a store's
+member may have arrived meanwhile: refused then, same codes), the members in one JDBC batch, their ids read back, one
+opening ledger row per balance above zero, then the hook. A member: `created_by` = `IMPORT:<run id>`, `created_at` = the
+enrolment date (start of the day) or the import's time, `loyalty_points` = `total_points_earned` = the balance,
+`total_points_redeemed` = 0, `first_conversion_at` = the import's date and time when "A déjà converti" is Oui (not the
+enrolment date: it would be false), active, no message consent, origin none, the run's function. The opening row:
+`loyalty_transaction` `ADJUSTED`, 0 → the balance, "Solde d'ouverture", `created_by` the same. The head office's hook
+(`HoLoyaltyImportHooks`): one `CopiesDownFeed.recordChanges(LOYALTY, codes, StoreTargets.all())` per chunk, in the
+chunk's transaction: the members reach every store by the normal copies down, as a member created on the page. A
+failure keeps the chunks already committed; the same file run again refuses them as ALREADY_IMPORTED and imports the
+rest.
+
+**The function** (decision of 2026-12-08): when the head office has at least one active member function, the run must
+name one (`memberFunctionId`): none `LOYALTY_IMPORT_FUNCTION_REQUIRED`, unknown or inactive
+`LOYALTY_IMPORT_FUNCTION_UNKNOWN`. No hidden default. No active function: imported without one.
+
+**The dry run** (`dryRun=true`, the default): the same reading and checks, the same counts and lines, nothing written
+but the run's record. Its `imported` is what would be imported.
+
+**One import at a time**: a second start while one runs (in this process, or a run `RUNNING` in the table) is refused
+409 `LOYALTY_IMPORT_BUSY` naming it. The run goes on in a background thread (`loyalty-import`); its phase (`READING`,
+`CHECKING`, `WRITING`, `DONE`) and progress are read live by `GET /runs/{id}`.
+
+**The record**: `loyalty_import_run` (who: login in `created_by`, name in `user_name`; when: `started_at`, `ended_at`;
+the file's name and size; dry run; the function; status `RUNNING` / `DONE` / `FAILED` / `INTERRUPTED`, its error code
+and values; `lines_read`, `imported`, `refused`, `warnings` = lines with a warning) and `loyalty_import_line` (per run
+and Excel row: level `REFUSED` / `WARNING`, column 1 to 9, card, code, values as JSON). The uploaded file is a
+temporary file (`java.io.tmpdir/zsretail-loyalty-import/run-<id>.xlsx`), deleted when its run ends; at the start of
+the application a run left `RUNNING` is marked `INTERRUPTED` (`LOYALTY_IMPORT_INTERRUPTED`) and the folder emptied.
+A real run writes the event `LOYALTY_MEMBERS_IMPORTED` (Notable, subject Loyalty, its amount the members imported).
+
+**The API** (`LoyaltyImportAPI`, `/loyalty/import`, head office). Every call needs `write:admin-loyalty-import`
+(`ZZDataInitializer.LOYALTY_IMPORT_PERMISSION`, given to ADMIN at the head office), else 403
+`LOYALTY_IMPORT_FORBIDDEN`. A refusal: `{error (in the language asked), code, params}`; `lang` fr (default), en, ar.
+- `POST /runs?dryRun=true|false&memberFunctionId=&fileName=`: the file as the request's raw body
+  (`application/octet-stream`; not multipart, so the 20 MB multipart limit does not apply). 202 with the run; the
+  whole-file refusals at once (400; 409 busy).
+- `GET /runs?limit=` (newest first), `GET /runs/current` (204 when none), `GET /runs/{id}`.
+- `GET /runs/{id}/lines?severity=REFUSED|WARNING&page=&size=`: `{content [row, severity, column, columnName, card,
+  code, params, message], page, size, totalElements}`, in the file's order.
+- `GET /runs/{id}/report`: the `.xlsx` report (a summary sheet, then every line with its level, card, column and
+  reason, in the language asked; right to left in Arabic). `GET /template`: the empty import file.
+
+Texts: `LoyaltyImportTexts`, each code in French, English and Arabic. Tests: `LoyaltyImportFileTest`,
+`LoyaltyImportChecksTest`, `LoyaltyImportTextsTest`, `LoyaltyImportTablesTest` (the script in Hibernate's form),
+`LoyaltyMemberImportTest` (H2: dry run, real run, the file's duplicates, phones and cards taken, the same file twice,
+chunks and a member arriving between two, the function, busy, wrong file, start clean-up, report, the right),
+`HoLoyaltyImportHooksTest`. Database: `db/3.7.0/update.sql`, section `loyalty-import`.
+
 ### Shared loyalty (head office plan, step 4)
 
 With `ownership.loyalty=HEAD_OFFICE` (store with `headoffice.url`), one member register for the network, held by the head office. Full description: `docs/modules/head-office.md`, "Shared loyalty (step 4)". With loyalty `LOCAL` (every existing install) nothing below applies and `LoyaltyService` runs exactly as described above.

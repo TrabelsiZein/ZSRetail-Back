@@ -78,6 +78,16 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   there too. A store creates a typed card at the head office first, at enrol: a refusal is shown at once, the head
   office unreachable gives 503 `LOYALTY_CARD_NEEDS_HEAD_OFFICE` (an empty card still works offline). **Deploy the head
   office before its stores.**
+- Loyalty members, step 2b (`docs/modules/loyalty.md`, "Members import"): the members import of the head office, back
+  end only (`core.loyaltyimport`, the API `/loyalty/import` for the front's tab to come). The file ZEN fills (sheet
+  `Adhérents`, the nine columns a contract, streamed: built for 200,000 lines; at most 100 MB and 500,000 lines); each
+  line a refusal (a mandatory field) or warnings (an optional field left empty), with its row and reason in fr / en /
+  ar; the shared `LoyaltyCardCheck` on the whole list, the phones unique (refused, never merged), a card of a former
+  import `LOYALTY_IMPORT_ALREADY_IMPORTED`; chunks of 2,000 in JDBC batches, `created_by` `IMPORT:<run>`, one opening
+  `ADJUSTED` row "Solde d'ouverture" per balance, one copies-down record per chunk; the run's function required when
+  an active one exists; dry run; one import at a time; the run's record and lines, the report file; the uploaded file
+  deleted at the run's end, a run left running marked `INTERRUPTED` at the start. The right `write:admin-loyalty-import`
+  (ADMIN at the head office), the event `LOYALTY_MEMBERS_IMPORTED`.
 
 ### Fixes
 - Sellers, report (screen test): the rows always add up to the total row. Each row was rounded on its own and the
@@ -114,6 +124,9 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   `loyalty_member_name` (255), `hol_down_record.record_name` (255), `reason`, `info` (1000),
   `hol_loyalty_member_copy.last_error`, `hol_exchange_log.error` (1000); prints how many are still `varchar`. The whole
   script run twice on `pos_headoffice` and `pos_store_b`: the second run changes nothing.
+- Section `loyalty-import` (loyalty members step 2b): `loyalty_import_run` and `loyalty_import_line` in Hibernate's
+  form, each created when absent, and `ix_loyalty_import_line_run (run_id, excel_row)`; on every database; prints the
+  runs' count. Run twice on `pos_headoffice` and `pos_store_b`.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops
