@@ -7,9 +7,11 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.connector.zen.ZenConnectorDescriptor;
+import com.digithink.zsretail.connector.zen.config.ZenHeadOfficeCondition;
 import com.digithink.zsretail.connector.zen.config.ZenProperties;
 import com.digithink.zsretail.connector.zen.dto.ZenStockPointRow;
 import com.digithink.zsretail.connector.zen.mapper.ZenMapper;
@@ -31,6 +33,7 @@ import com.digithink.zsretail.erp.api.dto.ErpItemImagesDTO;
  */
 @Component
 @ConditionalOnErpConnector(ZenConnectorDescriptor.NAME)
+@Conditional(ZenHeadOfficeCondition.class)
 public class ZenCatalogueSource implements ErpCatalogueSource {
 
 	public static final String NO_UNIT_PRICE = "zen: stockPoints has no unitPrice: update the page";

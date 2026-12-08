@@ -13,9 +13,11 @@ import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.connector.zen.ZenConnectorDescriptor;
+import com.digithink.zsretail.connector.zen.config.ZenHeadOfficeCondition;
 import com.digithink.zsretail.connector.zen.client.ZenInvoiceSource;
 import com.digithink.zsretail.connector.zen.config.ZenProperties;
 import com.digithink.zsretail.connector.zen.dto.ZenInvoiceRow;
@@ -41,6 +43,7 @@ import lombok.extern.log4j.Log4j2;
  */
 @Component
 @ConditionalOnErpConnector(ZenConnectorDescriptor.NAME)
+@Conditional(ZenHeadOfficeCondition.class)
 @Log4j2
 public class ZenInvoices {
 

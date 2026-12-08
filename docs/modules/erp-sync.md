@@ -642,6 +642,31 @@ GET (`ZenConfig`, `ZenRestClient`, following `@odata.nextLink`), the mapper (`Ze
   `ErpConnectorTest`, `OutsideFileUpgradeTest`, `ThirdConnectorTest`, `ErpAbilitiesTest`, `ErpAbilityBeansTest`
   (network-tests). `ConnectorNamesGuardTest` takes a connector's name as a whole word (no letter or digit around it).
 
+### ZEN own stores (3.7.0, step Z1: the installation)
+
+ZEN's own stores (not the franchise stores) work as a ParaFendri store: the store talks to ZEN's Business Central
+(extension "ZS Retail Textile", the same API `api/sat/zsretail/v1.0`), with the ZEN head office above. Decision: no
+code shared with ParaFendri; what ZEN needs is copied from `connectors/parafendri` into `connectors/zen` and adapted
+(variants), never a ParaFendri file touched. Steps Z2 to Z10 add the calls to Business Central, one API per step.
+- Installation: `ZenStartupCheck` accepts two, the franchise head office (catalogue only from the ERP) and a ZEN own
+  store, a store whose catalogue, customers and supply come from the ERP (`ErpConnectors.isErpStore`, answered by core's
+  `NodeOwnership.isErpStoreSet`); any other one stops the start (`ZenStartupCheck.WRONG_INSTALLATION`). The model:
+  `configs/customers/zen-own-store.properties` (promotions and loyalty the head office's).
+- Abilities: `WHOLE_TICKET_EXPORT`, `TRANSFER_RECEPTION`, `LOCATION_STOCK` added to `ZenConnectorDescriptor`. On the
+  franchise head office they change nothing: the export jobs are never run there (`HeadOfficeErpJobs`, a new database
+  seeds `EXPORT_RETURNS` / `EXPORT_SESSIONS` disabled instead of enabled, both switched off at each start anyway), the
+  invoice-now flag of `/config` is a store's, `transferreception.enabled` and `locationstock.enabled` stop a head office.
+  The franchise stores run with `erp.connector=none`. Until Z4 (tickets), Z8 (stock levels) and Z9 (transfers) a ZEN own
+  store's exports answer the connector's failure (read only): no store is to be installed before.
+- The franchise head office's beans stay there only (`ZenHeadOfficeCondition`, as ParaFendri's): `ZenCatalogueSource`,
+  `ZenCatalogueSettings`, `ZenInvoices` (it needs the head office's catalogue, `ErpInvoiceStart`, absent on a store)
+  and `ZenInvoiceSettingCheck`; `ZenConnector` takes the invoices when present (none on a store: no invoices).
+- Keys of a store (`docs/config/reference-store.properties`): `base-url`, `company` or `company-id`, `domain`,
+  `username`, `password`, `default-vat` (required, as on the head office), the two timeouts. The API path and the page
+  names are the connector's defaults, never in a store's file; the rest is the head office's (`ReferenceConfigFilesTest`
+  `NOT_FOR_STORE`). A timeout written blank (`key=`) is its default (`ZenProperties`: it stopped the start before, on the
+  head office too).
+
 ## ParaFendri's connector (`erp.parafendri`, 3.1.1, step 0)
 
 ParaFendri: six points de vente of its own on Business Central 28 on-prem. Each runs a ZS Retail **store on the ERP as

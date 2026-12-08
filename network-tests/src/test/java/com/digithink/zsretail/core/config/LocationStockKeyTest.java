@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Collections;
+import java.util.Arrays;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -73,7 +73,7 @@ class LocationStockKeyTest {
 		assertTrue(ho.getMessage().contains("a head office has no till"), ho.getMessage());
 		assertTrue(ho.getMessage().contains(KEY), ho.getMessage());
 
-		for (String connector : new String[] { "emtop", "zen", "happyness", "none" }) {
+		for (String connector : new String[] { "emtop", "happyness", "none" }) {
 			MockEnvironment env = on().withProperty("erp.connector", connector);
 			IllegalStateException noAbility = assertThrows(IllegalStateException.class,
 					() -> NodeOwnership.isLocationStockSet(env), connector);
@@ -84,7 +84,8 @@ class LocationStockKeyTest {
 		IllegalStateException noErp = assertThrows(IllegalStateException.class,
 				() -> NodeOwnership.isLocationStockSet(Installations.type("store").withProperty(KEY, "true")));
 		assertTrue(noErp.getMessage().contains("without a connector"), noErp.getMessage());
-		assertEquals(Collections.singletonList("parafendri"), ErpAbilities.connectorsWith(ErpAbility.LOCATION_STOCK));
+		// 3.7.0, step Z1: ZEN own stores too
+		assertEquals(Arrays.asList("parafendri", "zen"), ErpAbilities.connectorsWith(ErpAbility.LOCATION_STOCK));
 		// the same check stops the mode, so the application never starts
 		assertThrows(IllegalStateException.class, () -> TestModes.of(on().withProperty("erp.connector", "emtop")));
 	}

@@ -593,7 +593,7 @@ class ZenStoreOrdersTest {
 	@DisplayName("ZenConnector answers from here; without the orders (the invoices' tests) the defaults: not supported")
 	void connector() throws IOException {
 		server.expect(requestTo(LOOKUP)).andRespond(withSuccess(foundOurs(), MediaType.APPLICATION_JSON));
-		assertEquals("CV26000003", new ZenConnector(null, orders).postSalesOrder(order()).getExternalReference());
+		assertEquals("CV26000003", new ZenConnector((ZenInvoices) null, orders).postSalesOrder(order()).getExternalReference());
 		ZenConnector withoutOrders = new ZenConnector(null);
 		assertFalse(withoutOrders.postSalesOrder(order()).isSuccess());
 		assertThrows(ErpNotSupportedException.class, () -> withoutOrders.fetchVariantStock("70061", "B", "C-0001"));

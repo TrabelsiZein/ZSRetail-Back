@@ -21,4 +21,10 @@ public class ErpConnectorInEffect implements ErpConnectorResolver {
 	public boolean isErpCatalogueOnlyHeadOffice(PropertyResolver env) {
 		return NodeOwnership.isErpCatalogueOnlySet(env);
 	}
+
+	/** 3.7.0: a store whose catalogue, customers and supply are the ERP's ({@link NodeOwnership#isErpStoreSet}). */
+	@Override
+	public boolean isErpStore(PropertyResolver env) {
+		return NodeOwnership.isErpStoreSet(env);
+	}
 }

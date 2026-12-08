@@ -47,8 +47,9 @@ public class ZenProperties {
 	private int barcodePageSize = 1000;
 	/** The VAT of a row without vatPercent, a whole number from 0 to 100. */
 	private Integer defaultVat;
-	private int connectTimeoutSeconds = 10;
-	private int readTimeoutSeconds = 60;
+	/** 3.7.0, step Z1: a line written blank ("key=") binds null, then the default (a primitive refused the start). */
+	private Integer connectTimeoutSeconds;
+	private Integer readTimeoutSeconds;
 	/** Rows applied per transaction (the catalogue engine's packets). */
 	private int packetSize = 500;
 	/** Read, compare and log the summary only: nothing handed to the import, the state table not touched. */
@@ -198,6 +199,19 @@ public class ZenProperties {
 		}
 		return (base.endsWith("/") ? base : base + "/") + (path.isEmpty() ? "" : path.endsWith("/") ? path : path + "/");
 	}
+
+	/** The connect timeout in seconds, 10 when absent or blank. */
+	public int getConnectTimeoutSeconds() {
+		return connectTimeoutSeconds == null ? DEFAULT_CONNECT_TIMEOUT_SECONDS : connectTimeoutSeconds;
+	}
+
+	/** The read timeout in seconds, 60 when absent or blank. */
+	public int getReadTimeoutSeconds() {
+		return readTimeoutSeconds == null ? DEFAULT_READ_TIMEOUT_SECONDS : readTimeoutSeconds;
+	}
+
+	public static final int DEFAULT_CONNECT_TIMEOUT_SECONDS = 10;
+	public static final int DEFAULT_READ_TIMEOUT_SECONDS = 60;
 
 	private static String trimmed(String value) {
 		return value == null ? "" : value.trim();

@@ -244,6 +244,37 @@ class ErpAbilityBeansTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0, step Z1: a ZEN own store (configs/customers) keeps the connector and none of the franchise head"
+			+ " office's beans (engine, catalogue source and settings, supply invoices); that head office keeps them all")
+	void zenOwnStoreAndHeadOffice() {
+		List<Class<?>> headOfficeOnly = Arrays.asList(
+				com.digithink.zsretail.connector.zen.client.ZenCatalogueSource.class,
+				com.digithink.zsretail.connector.zen.config.ZenCatalogueSettings.class,
+				com.digithink.zsretail.connector.zen.config.ZenInvoiceSettingCheck.class,
+				com.digithink.zsretail.connector.zen.sync.ZenInvoices.class);
+		List<Class<?>> everywhere = Arrays.asList(com.digithink.zsretail.connector.zen.connector.ZenConnector.class,
+				com.digithink.zsretail.connector.zen.config.ZenStartupCheck.class,
+				com.digithink.zsretail.connector.zen.config.ZenProperties.class);
+		MockEnvironment store = Installations.machine("customers/zen-own-store.properties");
+		assertTrue(NodeOwnership.isErpStoreSet(store));
+		for (Class<?> bean : everywhere) {
+			assertTrue(registered(store, bean), "own store " + bean.getSimpleName());
+		}
+		for (List<Class<?>> beans : Arrays.asList(ENGINE_BEANS, STOCK_POINT_BEANS, headOfficeOnly)) {
+			for (Class<?> bean : beans) {
+				assertTrue(!registered(store, bean), "own store " + bean.getSimpleName());
+			}
+		}
+		MockEnvironment headOffice = Installations.machine(Installations.ZEN_HEAD_OFFICE);
+		assertTrue(!NodeOwnership.isErpStoreSet(headOffice));
+		for (List<Class<?>> beans : Arrays.asList(ENGINE_BEANS, STOCK_POINT_BEANS, headOfficeOnly, everywhere)) {
+			for (Class<?> bean : beans) {
+				assertTrue(registered(headOffice, bean), "head office " + bean.getSimpleName());
+			}
+		}
+	}
+
+	@Test
 	@DisplayName("headoffice.supply.source=ERP: accepted with the ability SUPPLY_INVOICES, by erp.connector")
 	void supplySource() {
 		for (MockEnvironment env : Arrays.asList(catalogueOnlyHeadOffice("erp.connector= HAPPYNESS "),

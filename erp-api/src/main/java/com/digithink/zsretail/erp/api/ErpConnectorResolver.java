@@ -20,4 +20,13 @@ public interface ErpConnectorResolver {
 	 * also serves stores, which keep their job IMPORT_CATALOGUE). Throws like the startup on an invalid configuration.
 	 */
 	boolean isErpCatalogueOnlyHeadOffice(PropertyResolver env);
+
+	/**
+	 * 3.7.0 (ZEN own stores, step Z1): true on a store whose catalogue, customers and supply come from the ERP (a store on
+	 * the ERP), as the startup resolves it. False by default (no application). Throws like the startup on an invalid
+	 * configuration.
+	 */
+	default boolean isErpStore(PropertyResolver env) {
+		return false;
+	}
 }

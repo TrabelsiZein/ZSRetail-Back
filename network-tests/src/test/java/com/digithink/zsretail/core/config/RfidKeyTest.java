@@ -25,6 +25,7 @@ class RfidKeyTest {
 	private static final String KEY = "rfid.enabled";
 	/** 3.7.0 (03dc6685): ParaFendri's store file says rfid.enabled=true, the one file of configs/ with RFID on. */
 	private static final String PARAFENDRI_STORE = "customers/parafendri-store.properties";
+	static final String ZEN_OWN_STORE = "customers/zen-own-store.properties";
 
 	private static MockEnvironment store() {
 		return Installations.type("store");
@@ -56,10 +57,10 @@ class RfidKeyTest {
 
 	@Test
 	@DisplayName("Every file of configs/ (EMTOP, Happyness, dev, rehearsal, customers): RFID off, no line, but ParaFendri's"
-			+ " store (3.7.0, rfid.enabled=true): on")
+			+ " store (3.7.0, rfid.enabled=true) and ZEN's own store (3.7.0, step Z1): on")
 	void everyFileOff() throws Exception {
 		for (String file : Installations.machineFiles()) {
-			if (PARAFENDRI_STORE.equals(file)) {
+			if (PARAFENDRI_STORE.equals(file) || ZEN_OWN_STORE.equals(file)) {
 				assertEquals("true", Installations.file(Installations.MACHINES.resolve(file)).getProperty(KEY), file);
 				MockEnvironment env = Installations.machine(file);
 				assertTrue(NodeOwnership.isRfidSet(env), file);

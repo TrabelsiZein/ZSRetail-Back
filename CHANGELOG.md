@@ -50,6 +50,12 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   and the net; a "Sans vendeur" row and the store's total; a ticket with two sellers counts once for each. Its right
   `read:admin-report-sellers` (given to ADMIN where the module is on, named in `AdminLabels`), the refusal
   `SELLER_REPORT_PERIOD`. The tickets' Excel export carries each line's `sellerCode` and `sellerName`.
+- ZEN own stores, step Z1 (`docs/modules/erp-sync.md`, "ZEN own stores"): the connector `zen` also runs on a ZEN own
+  store, a store whose catalogue, customers and supply come from the ERP (as a ParaFendri store); any other installation
+  but the franchise head office still stops the start, with a message naming both. Its abilities gain
+  `WHOLE_TICKET_EXPORT`, `TRANSFER_RECEPTION` and `LOCATION_STOCK` (nothing changes on the franchise head office or
+  its stores). The franchise head office's beans (catalogue source and settings, supply invoices and their check) exist
+  on it only. No call to Business Central yet: Z2 to Z10 follow, a ZEN own store is not to be installed before.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -121,6 +127,11 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   again (that folder's configurations gone; the stray key U+FEFF `#` of 03dc6685's record gone, "keys 128"),
   `MachineFileTest.deployFolder` (ParaFendri's head office in, that folder's out), `RfidKeyTest.everyFileOff` and
   `TransferReceptionKeyTest.files` (ParaFendri's store says true), `ErpAbilitiesTest.existingFiles` (two ParaFendri files).
+- `erp.zen.*` on a store (step Z1): `reference-store.properties` gains the ZEN own store's block (address, company or
+  company id, credentials, `default-vat`, the two timeouts; the API path and the page names stay the connector's
+  defaults); `erp.zen.connect-timeout-seconds` / `read-timeout-seconds` written blank are their default (a blank line
+  stopped the start, the head office's too). New `configs/customers/zen-own-store.properties`; the two proof records
+  gain its configuration only.
 
 ### DB script
 - `db/3.7.0/update.sql`: the version check (3.6.0 / 3.7.0) and `APP_VERSION` 3.7.0. One script for the whole version:

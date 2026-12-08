@@ -318,6 +318,21 @@ public final class NodeOwnership {
 	}
 
 	/**
+	 * 3.7.0, ZEN own stores (step Z1): a store whose catalogue, customers and supply are the ERP's (a store on the ERP, as
+	 * ParaFendri's and EMTOP's). False on a head office without resolving it. Throws like the startup on an invalid
+	 * configuration.
+	 */
+	public static boolean isErpStoreSet(PropertyResolver env) {
+		if (nodeTypeOf(env) != NodeType.STORE) {
+			return false;
+		}
+		NodeOwnership ownership = resolve(env);
+		return ownership.ownerOf(DataDomain.CATALOGUE) == DataOwner.ERP
+				&& ownership.ownerOf(DataDomain.CUSTOMERS) == DataOwner.ERP
+				&& ownership.ownerOf(DataDomain.SUPPLY) == DataOwner.ERP;
+	}
+
+	/**
 	 * True on a head office with headoffice.stock.enabled=false: it keeps no stock and makes no purchases (its BLs move no
 	 * stock). The key is read on a head office only: a store never reads it, whatever its value. Also used by
 	 * {@link Installation#HEAD_OFFICE_WITHOUT_STOCK}. Throws like the startup on a value other than true or false.

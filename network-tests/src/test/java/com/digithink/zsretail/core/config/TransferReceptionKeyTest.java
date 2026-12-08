@@ -106,7 +106,7 @@ class TransferReceptionKeyTest {
 					+ " supply is not the ERP's"), notErp.getMessage());
 		}
 
-		for (String connector : new String[] { "emtop", "zen", "happyness", "none" }) {
+		for (String connector : new String[] { "emtop", "happyness", "none" }) {
 			MockEnvironment env = on().withProperty("erp.connector", connector);
 			IllegalStateException noAbility = assertThrows(IllegalStateException.class,
 					() -> NodeOwnership.isTransferReceptionSet(env), connector);
@@ -114,7 +114,8 @@ class TransferReceptionKeyTest {
 					+ " connector that receives transfers"), noAbility.getMessage());
 			assertTrue(noAbility.getMessage().contains("parafendri"), noAbility.getMessage());
 		}
-		assertEquals(Collections.singletonList("parafendri"), ErpAbilities.connectorsWith(ErpAbility.TRANSFER_RECEPTION));
+		// 3.7.0, step Z1: ZEN own stores too
+		assertEquals(Arrays.asList("parafendri", "zen"), ErpAbilities.connectorsWith(ErpAbility.TRANSFER_RECEPTION));
 		// the same check stops the mode, so the application never starts
 		assertThrows(IllegalStateException.class, () -> TestModes.of(on().withProperty("erp.connector", "emtop")));
 	}

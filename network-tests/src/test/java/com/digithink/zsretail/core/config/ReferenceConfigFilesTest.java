@@ -89,6 +89,21 @@ class ReferenceConfigFilesTest {
 				"headoffice.storeorders.post", "headoffice.offline-after-seconds")) {
 			NOT_FOR_STORE.put(key, hoOnly);
 		}
+		// 3.7.0, ZEN own stores (step Z1): a ZEN store's file carries the address, the company, the credentials, the VAT
+		// and the timeouts only; the API path and the page names are the connector's defaults (never in a store's file);
+		// the rest is the franchise head office's (catalogue engine, supply invoices, store orders, item images)
+		String zenDefault = "a ZEN default (API path, page name): never written in a store's file";
+		for (String key : Arrays.asList("erp.zen.api-path", "erp.zen.page.stock-points", "erp.zen.page.categories",
+				"erp.zen.page.barcodes", "erp.zen.barcode-page-size")) {
+			NOT_FOR_STORE.put(key, zenDefault);
+		}
+		String zenHeadOffice = "a setting of ZEN's franchise head office: a ZEN own store never reads it";
+		for (String key : Arrays.asList("erp.zen.packet-size", "erp.zen.dry-run", "erp.zen.invoices.page",
+				"erp.zen.invoices.lines-expand", "erp.zen.invoices.api-path", "erp.zen.invoices.number-prefix",
+				"erp.zen.invoices.page-size", "erp.zen.invoices.seller-name", "erp.zen.order.mode",
+				"erp.zen.products.url", "erp.zen.products.api-key")) {
+			NOT_FOR_STORE.put(key, zenHeadOffice);
+		}
 		String storeModule = "a store module: true on a head office stops the startup";
 		for (String key : Arrays.asList("rfid.enabled", "warranty.enabled", "storeorders.enabled", "eventlog.enabled",
 				"pos.customer-selection.enabled", "transferreception.enabled", "locationstock.enabled")) {
@@ -112,7 +127,7 @@ class ReferenceConfigFilesTest {
 		// (tickets whole) and a head office (the catalogue of every point de stock).
 		CONNECTOR_TYPES.put("emtop", Arrays.asList(STORE));
 		CONNECTOR_TYPES.put("happyness", Arrays.asList(HEAD_OFFICE));
-		CONNECTOR_TYPES.put("zen", Arrays.asList(HEAD_OFFICE));
+		CONNECTOR_TYPES.put("zen", BOTH); // 3.7.0, step Z1: its own stores too (a store on the ERP)
 		CONNECTOR_TYPES.put("parafendri", BOTH);
 	}
 

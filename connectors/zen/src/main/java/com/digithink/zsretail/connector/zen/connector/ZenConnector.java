@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -62,7 +63,16 @@ public class ZenConnector implements ErpConnector {
 	/** 3.1.1: the stores' orders (variant stock, sales orders); null in the tests of the invoices. */
 	private final ZenStoreOrders orders;
 
+	/**
+	 * 3.7.0, step Z1: the supply invoices exist on the franchise head office only (ZenHeadOfficeCondition); a ZEN own
+	 * store has none, and answers none (the defaults of ErpConnector).
+	 */
 	@Autowired
+	public ZenConnector(ObjectProvider<ZenInvoices> invoices, ZenStoreOrders orders) {
+		this(invoices.getIfAvailable(), orders);
+	}
+
+	/** With the supply invoices given (null: none) and the stores' orders. */
 	public ZenConnector(ZenInvoices invoices, ZenStoreOrders orders) {
 		this.invoices = invoices;
 		this.orders = orders;
@@ -97,18 +107,24 @@ public class ZenConnector implements ErpConnector {
 	/** Step 9: erp.zen.invoices.seller-name, read by the head office through the connector. */
 	@Override
 	public String supplyInvoiceSellerName() {
-		return invoices.sellerName();
+		return invoices == null ? ErpConnector.super.supplyInvoiceSellerName() : invoices.sellerName();
 	}
 
 	/** Step 9: the stores' invoices after the highest number of each year ({@link ZenInvoices#invoices}). */
 	@Override
 	public List<ErpSupplyInvoiceDTO> fetchSupplyInvoices(Map<String, String> highestByYear) {
+		if (invoices == null) {
+			return ErpConnector.super.fetchSupplyInvoices(highestByYear);
+		}
 		return changes(() -> invoices.invoices(highestByYear));
 	}
 
 	/** Step 9: given invoices again, by number ({@link ZenInvoices#invoicesByNumbers}). */
 	@Override
 	public List<ErpSupplyInvoiceDTO> fetchSupplyInvoicesByNumbers(List<String> numbers) {
+		if (invoices == null) {
+			return ErpConnector.super.fetchSupplyInvoicesByNumbers(numbers);
+		}
 		return changes(() -> invoices.invoicesByNumbers(numbers));
 	}
 

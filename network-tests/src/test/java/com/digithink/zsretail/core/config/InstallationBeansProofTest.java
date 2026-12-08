@@ -60,6 +60,9 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.7.0: configs/happyness-from-scratch removed (its head office and two stores, kept in git's history): the record lost
  * their three lines; every other line unchanged.
+ * <p>
+ * 3.7.0, ZEN own stores (step Z1): configs/customers/zen-own-store.properties added: its line added (63 beans, a store
+ * on the ERP linked to its head office); every other line unchanged.
  */
 class InstallationBeansProofTest {
 

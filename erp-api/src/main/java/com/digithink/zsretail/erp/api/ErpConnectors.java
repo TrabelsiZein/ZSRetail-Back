@@ -63,6 +63,11 @@ public final class ErpConnectors {
 		return resolver().isErpCatalogueOnlyHeadOffice(env);
 	}
 
+	/** 3.7.0: a store whose catalogue, customers and supply come from the ERP ({@link ErpConnectorResolver#isErpStore}). */
+	public static boolean isErpStore(PropertyResolver env) {
+		return resolver().isErpStore(env);
+	}
+
 	/** The thread's class loader when it sees erp-api (a webapp, a test that adds a connector), else erp-api's. */
 	private static ClassLoader loader() {
 		ClassLoader own = ErpConnectors.class.getClassLoader();

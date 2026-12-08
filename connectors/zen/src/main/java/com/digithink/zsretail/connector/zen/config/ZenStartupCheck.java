@@ -29,18 +29,26 @@ public class ZenStartupCheck {
 	/** A field or navigation property of an OData page: it goes into the URL as it is. */
 	static final String ODATA_NAME = "[A-Za-z_][A-Za-z0-9_]*";
 
+	/** The refusal of any installation but the two of ZEN. */
+	public static final String WRONG_INSTALLATION = "Invalid value '" + ZenConnectorDescriptor.NAME
+			+ "' for property erp.connector: this connector runs on ZEN's head office, whose catalogue only comes from the"
+			+ " ERP (the head office application, ownership.catalogue=ERP, ownership.customers and ownership.supply not"
+			+ " ERP), or on a ZEN own store, whose catalogue, customers and supply come from the ERP (the store application,"
+			+ " ownership.catalogue, ownership.customers and ownership.supply=ERP).";
+
 	public ZenStartupCheck(Environment environment) {
 		check(environment);
 		log.info(summary(environment));
 	}
 
-	/** Throws {@link IllegalStateException} naming the key when the connector cannot start. */
+	/**
+	 * Throws {@link IllegalStateException} naming the key when the connector cannot start. Two installations: the
+	 * franchise head office (its catalogue only from the ERP) and, 3.7.0 step Z1, a ZEN own store (a store whose
+	 * catalogue, customers and supply come from the ERP, as a ParaFendri store); any other one is refused.
+	 */
 	public static void check(PropertyResolver env) {
-		if (!ErpConnectors.isErpCatalogueOnlyHeadOffice(env)) {
-			throw new IllegalStateException("Invalid value '" + ZenConnectorDescriptor.NAME
-					+ "' for property erp.connector: this connector only reads a catalogue, on a head office whose catalogue"
-					+ " only comes from the ERP (the head office application, ownership.catalogue=ERP, ownership.customers"
-					+ " and ownership.supply not ERP).");
+		if (!ErpConnectors.isErpCatalogueOnlyHeadOffice(env) && !ErpConnectors.isErpStore(env)) {
+			throw new IllegalStateException(WRONG_INSTALLATION);
 		}
 		for (String key : new String[] { "base-url", "username", "password" }) {
 			if (trimmed(env.getProperty(P + key)).isEmpty()) {
@@ -79,8 +87,13 @@ public class ZenStartupCheck {
 						+ "dry-run: true (read and compare only) or false");
 			}
 		}
-		checkRange(env, "connect-timeout-seconds", 1, Integer.MAX_VALUE);
-		checkRange(env, "read-timeout-seconds", 1, Integer.MAX_VALUE);
+		// 3.7.0, step Z1: a blank timeout is its default (ZenProperties), as absent
+		if (!trimmed(env.getProperty(P + "connect-timeout-seconds")).isEmpty()) {
+			checkRange(env, "connect-timeout-seconds", 1, Integer.MAX_VALUE);
+		}
+		if (!trimmed(env.getProperty(P + "read-timeout-seconds")).isEmpty()) {
+			checkRange(env, "read-timeout-seconds", 1, Integer.MAX_VALUE);
+		}
 		checkInvoices(env);
 		checkProducts(env);
 	}

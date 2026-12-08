@@ -1,5 +1,6 @@
 package com.digithink.zsretail.connector.zen.config;
 
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.connector.zen.ZenConnectorDescriptor;
@@ -15,6 +16,7 @@ import com.digithink.zsretail.erp.api.GeneralSetupValueCheck;
  */
 @Component
 @ConditionalOnErpConnector(ZenConnectorDescriptor.NAME)
+@Conditional(ZenHeadOfficeCondition.class)
 public class ZenInvoiceSettingCheck implements GeneralSetupValueCheck {
 
 	private final ZenProperties properties;

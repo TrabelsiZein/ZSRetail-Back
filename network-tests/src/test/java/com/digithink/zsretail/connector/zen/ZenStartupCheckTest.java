@@ -9,9 +9,11 @@ import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.env.MockPropertySource;
 
+import com.digithink.zsretail.connector.zen.config.ZenProperties;
 import com.digithink.zsretail.connector.zen.config.ZenStartupCheck;
 import com.digithink.zsretail.support.Installations;
 
@@ -70,15 +72,78 @@ class ZenStartupCheckTest {
 	}
 
 	@Test
-	@DisplayName("Only on a head office whose catalogue only comes from the ERP")
-	void onlyThatHeadOffice() {
-		String message = "Invalid value 'zen' for property erp.connector: this connector only reads a catalogue, on a head"
-				+ " office whose catalogue only comes from the ERP (the head office application, ownership.catalogue=ERP,"
-				+ " ownership.customers and ownership.supply not ERP).";
+	@DisplayName("3.7.0, step Z1: on the head office whose catalogue only comes from the ERP or on a store on the ERP (a"
+			+ " ZEN own store); every other installation refused")
+	void twoInstallations() {
+		String message = "Invalid value 'zen' for property erp.connector: this connector runs on ZEN's head office, whose"
+				+ " catalogue only comes from the ERP (the head office application, ownership.catalogue=ERP,"
+				+ " ownership.customers and ownership.supply not ERP), or on a ZEN own store, whose catalogue, customers"
+				+ " and supply come from the ERP (the store application, ownership.catalogue, ownership.customers and"
+				+ " ownership.supply=ERP).";
+		assertEquals(message, ZenStartupCheck.WRONG_INSTALLATION);
 		assertEquals(message, refusal(with("ownership.catalogue", "LOCAL")), "head office without an ERP");
 		MockEnvironment store = Installations.type("store");
 		store.setProperty("erp.connector", "zen");
-		assertEquals(message, refusal(store), "store");
+		assertEquals(message, refusal(store), "store without an ERP");
+		MockEnvironment franchise = Installations.machine("customers/zen-store.properties");
+		franchise.setProperty("erp.connector", "zen");
+		assertEquals(message, refusal(franchise), "franchise store (everything from the head office)");
+
+		ZenStartupCheck.check(ownStore());
+		MockEnvironment file = Installations.machine("customers/zen-own-store.properties");
+		ZenStartupCheck.check(file);
+		new ZenStartupCheck(file); // the bean checks and logs
+		assertEquals("ERP connector zen (read only, GET): http://CHANGE_ME:7048/ZEN, API api/sat/zsretail/v1.0, company"
+				+ " ESP, pages stockPoints, itemCategories, barCodes", ZenStartupCheck.summary(file));
+	}
+
+	/** A ZEN own store: a store on the ERP with the keys of ZEN's Business Central. */
+	static MockEnvironment ownStore() {
+		MockEnvironment env = Installations.type("store");
+		env.setProperty("ownership.catalogue", "ERP");
+		env.setProperty("ownership.customers", "ERP");
+		env.setProperty("ownership.supply", "ERP");
+		env.setProperty("erp.connector", "zen");
+		env.setProperty("erp.zen.base-url", BASE_URL);
+		env.setProperty("erp.zen.company", "ESP");
+		env.setProperty("erp.zen.username", "user");
+		env.setProperty("erp.zen.password", "secret");
+		env.setProperty("erp.zen.default-vat", "19");
+		return env;
+	}
+
+	@Test
+	@DisplayName("3.7.0, step Z1: a ZEN own store's required keys as the head office's; a blank optional key is its"
+			+ " default (no stop), bound as the default")
+	void ownStoreKeys() {
+		for (String key : new String[] { "base-url", "username", "password" }) {
+			MockEnvironment env = ownStore();
+			env.setProperty("erp.zen." + key, " ");
+			assertEquals("Missing value for property erp.zen." + key + ": required with erp.connector=zen.", refusal(env));
+		}
+		MockEnvironment byId = ownStore();
+		byId.setProperty("erp.zen.company", "");
+		byId.setProperty("erp.zen.company-id", "1d6c4f00-6ac9-f111-9db8-ad3d0c589c9c");
+		ZenStartupCheck.check(byId);
+
+		MockEnvironment blanks = ownStore();
+		for (String key : new String[] { "connect-timeout-seconds", "read-timeout-seconds", "company-id", "domain" }) {
+			blanks.setProperty("erp.zen." + key, ""); // a line "key=" (a properties file trims the spaces after =)
+		}
+		ZenStartupCheck.check(blanks);
+		ZenProperties bound = Binder.get(blanks).bind(ZenProperties.PREFIX, ZenProperties.class).get();
+		assertEquals(10, bound.getConnectTimeoutSeconds());
+		assertEquals(60, bound.getReadTimeoutSeconds());
+		assertEquals("api/sat/zsretail/v1.0", bound.getApiPath());
+		assertEquals("stockPoints", bound.getPage().getStockPoints());
+		assertEquals("Invalid value '0' for property erp.zen.read-timeout-seconds: a whole number, at least 1",
+				refusal(withOwn("erp.zen.read-timeout-seconds", "0")));
+	}
+
+	private static MockEnvironment withOwn(String key, String value) {
+		MockEnvironment env = ownStore();
+		env.setProperty(key, value);
+		return env;
 	}
 
 	@Test

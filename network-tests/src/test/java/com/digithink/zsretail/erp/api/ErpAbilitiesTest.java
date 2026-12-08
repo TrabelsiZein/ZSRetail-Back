@@ -47,7 +47,9 @@ class ErpAbilitiesTest {
 		assertEquals(EnumSet.of(ErpAbility.HEAD_OFFICE_STOCK_POINTS, ErpAbility.SUPPLY_INVOICES),
 				ErpAbilities.of("happyness"));
 		// Item variants (ZEN), step 8: the points de stock; step 9: its supply invoices; 3.1.1: the stores' orders
-		assertEquals(EnumSet.of(ErpAbility.HEAD_OFFICE_STOCK_POINTS, ErpAbility.SUPPLY_INVOICES, ErpAbility.STORE_ORDERS),
+		// 3.7.0, step Z1: its own stores, a store on the ERP as ParaFendri's
+		assertEquals(EnumSet.of(ErpAbility.HEAD_OFFICE_STOCK_POINTS, ErpAbility.SUPPLY_INVOICES, ErpAbility.STORE_ORDERS,
+				ErpAbility.WHOLE_TICKET_EXPORT, ErpAbility.TRANSFER_RECEPTION, ErpAbility.LOCATION_STOCK),
 				ErpAbilities.of("zen"));
 		assertEquals(Arrays.asList("zen"), ErpAbilities.connectorsWith(ErpAbility.STORE_ORDERS));
 		// ParaFendri, step 6: a store connector posting a ticket whole (its lines in the same call); head office catalogue:
@@ -56,9 +58,9 @@ class ErpAbilitiesTest {
 		// location, read live (locationstock.enabled)
 		assertEquals(EnumSet.of(ErpAbility.WHOLE_TICKET_EXPORT, ErpAbility.HEAD_OFFICE_STOCK_POINTS,
 				ErpAbility.TRANSFER_RECEPTION, ErpAbility.LOCATION_STOCK), ErpAbilities.of("parafendri"));
-		assertEquals(Arrays.asList("parafendri"), ErpAbilities.connectorsWith(ErpAbility.WHOLE_TICKET_EXPORT));
-		assertEquals(Arrays.asList("parafendri"), ErpAbilities.connectorsWith(ErpAbility.TRANSFER_RECEPTION));
-		assertEquals(Arrays.asList("parafendri"), ErpAbilities.connectorsWith(ErpAbility.LOCATION_STOCK));
+		assertEquals(Arrays.asList("parafendri", "zen"), ErpAbilities.connectorsWith(ErpAbility.WHOLE_TICKET_EXPORT));
+		assertEquals(Arrays.asList("parafendri", "zen"), ErpAbilities.connectorsWith(ErpAbility.TRANSFER_RECEPTION));
+		assertEquals(Arrays.asList("parafendri", "zen"), ErpAbilities.connectorsWith(ErpAbility.LOCATION_STOCK));
 		assertThrows(IllegalArgumentException.class, () -> ErpAbilities.of("sap"));
 		assertEquals(Arrays.asList("happyness", "zen"), ErpAbilities.connectorsWith(ErpAbility.SUPPLY_INVOICES));
 		assertEquals(Arrays.asList("happyness", "parafendri", "zen"),
@@ -140,12 +142,12 @@ class ErpAbilitiesTest {
 			withParafendri += parafendri ? 1 : 0;
 			assertEquals(pages || zen || parafendri, ErpAbilities.has(env, ErpAbility.HEAD_OFFICE_STOCK_POINTS), name);
 			assertEquals(pages || zen, ErpAbilities.has(env, ErpAbility.SUPPLY_INVOICES), name);
-			assertEquals(parafendri, ErpAbilities.has(env, ErpAbility.TRANSFER_RECEPTION), name);
+			assertEquals(parafendri || zen, ErpAbilities.has(env, ErpAbility.TRANSFER_RECEPTION), name); // 3.7.0: zen too
 			assertEquals(nav || pages || zen || parafendri, ErpAbilities.hasConnector(env), name);
 		}
 		assertEquals(2, withParafendri, "the ParaFendri store and head office (3.7.0) of configs/customers");
 		assertEquals(1, withPages, "the Happyness head office of configs/customers");
 		assertEquals(4, withNav, "the NAV files of configs/dev and configs/customers");
-		assertEquals(1, withZen, "the ZEN head office of configs/customers");
+		assertEquals(2, withZen, "the ZEN head office and own store (3.7.0) of configs/customers");
 	}
 }
