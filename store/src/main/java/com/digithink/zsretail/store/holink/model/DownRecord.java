@@ -9,6 +9,8 @@ import javax.persistence.Enumerated;
 import javax.persistence.Table;
 import javax.persistence.UniqueConstraint;
 
+import org.hibernate.annotations.Nationalized;
+
 import com.digithink.zsretail.core.model._BaseEntity;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.store.holink.enumeration.DownRecordStatus;
@@ -42,6 +44,7 @@ public class DownRecord extends _BaseEntity {
 
 	/** The record's name as received, for the list. */
 	@Column(name = "record_name")
+	@Nationalized // 3.7.0: an Arabic member name
 	private String recordName;
 
 	@Enumerated(EnumType.STRING)
@@ -50,10 +53,12 @@ public class DownRecord extends _BaseEntity {
 
 	/** Why it is WAITING or in ERROR; null when APPLIED. */
 	@Column(length = TEXT_LENGTH)
+	@Nationalized // 3.7.0: may quote a name
 	private String reason;
 
 	/** Information on an APPLIED record, e.g. the group items this store does not have. */
 	@Column(length = TEXT_LENGTH)
+	@Nationalized // 3.7.0
 	private String info;
 
 	/** The copy last received (JSON), applied again by the retries. */

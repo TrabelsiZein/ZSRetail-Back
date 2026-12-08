@@ -85,16 +85,19 @@ public class HoTicket extends _BaseEntity {
 
 	private String customerCode;
 
+	@Nationalized // 3.7.0: an Arabic name
 	private String customerName;
 
 	private String cashierLogin;
 
+	@Nationalized // 3.7.0
 	private String cashierName;
 
 	private String sessionNumber;
 
 	private String loyaltyCardNumber;
 
+	@Nationalized // 3.7.0: an Arabic member name
 	private String loyaltyMemberName;
 
 	private Integer loyaltyPointsEarned;

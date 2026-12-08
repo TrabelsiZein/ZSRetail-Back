@@ -10,6 +10,8 @@ import javax.persistence.Index;
 import javax.persistence.Table;
 import javax.persistence.UniqueConstraint;
 
+import org.hibernate.annotations.Nationalized;
+
 import com.digithink.zsretail.core.model._BaseEntity;
 import com.digithink.zsretail.store.holink.enumeration.SalesCopyStatus;
 
@@ -51,6 +53,7 @@ public class LoyaltyMemberCopy extends _BaseEntity {
 	private int attempts;
 
 	@Column(name = "last_error", length = LAST_ERROR_LENGTH)
+	@Nationalized // 3.7.0: may quote a name
 	private String lastError;
 
 	@Column(name = "last_push_date")

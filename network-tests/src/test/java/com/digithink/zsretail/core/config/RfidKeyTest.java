@@ -23,6 +23,8 @@ import com.digithink.zsretail.support.Installations;
 class RfidKeyTest {
 
 	private static final String KEY = "rfid.enabled";
+	/** 3.7.0 (03dc6685): ParaFendri's store file says rfid.enabled=true, the one file of configs/ with RFID on. */
+	private static final String PARAFENDRI_STORE = "customers/parafendri-store.properties";
 
 	private static MockEnvironment store() {
 		return Installations.type("store");
@@ -53,12 +55,22 @@ class RfidKeyTest {
 	}
 
 	@Test
-	@DisplayName("Every file of configs/ (EMTOP, Happyness, dev, rehearsal, customers): RFID off, no line in any file")
+	@DisplayName("Every file of configs/ (EMTOP, Happyness, dev, rehearsal, customers): RFID off, no line, but ParaFendri's"
+			+ " store (3.7.0, rfid.enabled=true): on")
 	void everyFileOff() throws Exception {
 		for (String file : Installations.machineFiles()) {
+			if (PARAFENDRI_STORE.equals(file)) {
+				assertEquals("true", Installations.file(Installations.MACHINES.resolve(file)).getProperty(KEY), file);
+				MockEnvironment env = Installations.machine(file);
+				assertTrue(NodeOwnership.isRfidSet(env), file);
+				assertTrue(Installation.RFID.isTrue(env), file);
+				assertTrue(TestModes.of(env).isRfidEnabled(), file);
+				continue;
+			}
 			assertFalse(Installations.file(Installations.MACHINES.resolve(file)).containsKey(KEY), file);
 			assertOff(Installations.machine(file), file);
 		}
+		assertTrue(Installations.machineFiles().contains(PARAFENDRI_STORE));
 		for (String variant : Installations.variants()) {
 			if (!variant.startsWith("network")) { // a network shape needs its head office link, given by the files above
 				assertOff(Installations.preset(variant), "shape " + variant);

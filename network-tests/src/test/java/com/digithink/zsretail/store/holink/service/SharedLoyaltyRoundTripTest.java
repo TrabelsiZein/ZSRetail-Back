@@ -75,6 +75,7 @@ import com.digithink.zsretail.store.holink.dto.LinkJobRun;
 import com.digithink.zsretail.store.holink.enumeration.HeadOfficeLinkState;
 import com.digithink.zsretail.store.holink.enumeration.LinkJobResult;
 import com.digithink.zsretail.store.holink.enumeration.SalesCopyStatus;
+import com.digithink.zsretail.store.holink.model.DownRecord;
 import com.digithink.zsretail.store.holink.model.LinkExchange;
 import com.digithink.zsretail.store.holink.model.LoyaltyMemberCopy;
 import com.digithink.zsretail.store.holink.model.LoyaltyMovementCopy;
@@ -122,6 +123,8 @@ class SharedLoyaltyRoundTripTest {
 	// The line between them
 	private boolean headOfficeDown;
 	private boolean loseNextMovementAnswer;
+	/** 3.7.0: when set, the head office rejects every member sent up with this message (as a message quoting a name). */
+	private String rejectMembersWith;
 	private final List<String> calls = new ArrayList<>();
 
 	@BeforeEach
@@ -208,6 +211,40 @@ class SharedLoyaltyRoundTripTest {
 		assertEquals(storeClient.getId(), saved.getMemberFunction().getId(), "the store's own function of that code");
 		assertTrue(link.memberCopies.isEmpty(), "no card created here");
 		assertEquals(1, storeLoyalty.searchMembers("2995").getMembers().size(), "the cashier finds it");
+	}
+
+	@Test
+	@DisplayName("3.7.0: an Arabic name through the link: copied down (the member, its down record's name), sent up, and"
+			+ " quoted in a head office rejection (the member copy's last error, the exchange log's error), every character kept")
+	void arabicNameThroughTheLink() {
+		CreateLoyaltyMemberRequestDTO arabic = hoRequest("سامي", "29954290");
+		arabic.setLastName("بن علي");
+		hoLoyalty.createMember(arabic);
+		pull();
+		LoyaltyMember here = db.card("LYL-HO-000001").get();
+		assertEquals("سامي", here.getFirstName());
+		assertEquals("بن علي", here.getLastName());
+		DownRecord row = link.downRecords.values().stream()
+				.filter(r -> r.getDomain() == DataDomain.LOYALTY && r.getRecordCode().endsWith("LYL-HO-000001")).findFirst()
+				.get();
+		assertEquals("سامي بن علي", row.getRecordName(), "hol_down_record.record_name");
+
+		CreateLoyaltyMemberRequestDTO up = request("ليلى", "22984935");
+		up.setLastName("الطرابلسي");
+		String card = network.enrol(up).getCardNumber();
+		String message = "Ce numéro est déjà utilisé par la carte LYL-HO-000001 (سامي بن علي)";
+		rejectMembersWith = message;
+		push.runCycle();
+		LoyaltyMemberCopy copy = link.memberCopyOf(card);
+		assertEquals(SalesCopyStatus.ERROR, copy.getStatus());
+		assertEquals(message, copy.getLastError(), "hol_loyalty_member_copy.last_error");
+		LinkExchange exchange = link.exchanges.get(link.exchanges.size() - 1);
+		assertEquals(card + ": " + message, exchange.getError(), "hol_exchange_log.error");
+
+		rejectMembersWith = null;
+		push.runCycle();
+		assertEquals("ليلى", ho.card(card).get().getFirstName(), "sent up as it is");
+		assertEquals("الطرابلسي", ho.card(card).get().getLastName());
 	}
 
 	@Test
@@ -1000,8 +1037,11 @@ class SharedLoyaltyRoundTripTest {
 			calls.add("GET by-phone " + decode(query.getFirst("phone")));
 			answer = receiver.checkPhone(decode(query.getFirst("phone")));
 		} else if (call.getMethod() == HttpMethod.POST && path.equals("/ho/loyalty/members")) {
-			answer = new LoyaltyMemberAnswerDTO(receiver.receiveMembers(store,
-					Arrays.asList(MAPPER.readValue(call.getBodyAsString(), LoyaltyMemberCopyDTO[].class))));
+			List<LoyaltyMemberCopyDTO> sent = Arrays.asList(MAPPER.readValue(call.getBodyAsString(),
+					LoyaltyMemberCopyDTO[].class));
+			answer = new LoyaltyMemberAnswerDTO(rejectMembersWith == null ? receiver.receiveMembers(store, sent)
+					: sent.stream().map(m -> LoyaltyMemberResultDTO.rejected(m.getCardNumber(), rejectMembersWith))
+							.collect(Collectors.toList()));
 		} else if (call.getMethod() == HttpMethod.POST && path.equals("/ho/loyalty/movements")) {
 			answer = new SalesCopyAnswerDTO(receiver.receiveMovements(store,
 					Arrays.asList(MAPPER.readValue(call.getBodyAsString(), LoyaltyMovementCopyDTO[].class))));

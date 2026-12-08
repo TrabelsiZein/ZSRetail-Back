@@ -131,6 +131,11 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.7.0, sellers: the record gained seller.enabled (the store type file says false, no other file has the line): "keys
  * 128" and one line per configuration, false on every store, (none) on a head office; every other line unchanged.
+ * <p>
+ * 3.7.0, after 03dc6685 (ParaFendri's files): configs/happyness-from-scratch removed, its three configurations gone from
+ * the record; the record written at 03dc6685 held a 129th key, U+FEFF then "#" (a byte order mark and a comment's #, read as a
+ * key from a file saved with a BOM on that machine; no file of the repository has one): gone, "keys 128" again, one line
+ * less per configuration; every other line unchanged.
  */
 class ConfigurationKeysProofTest {
 

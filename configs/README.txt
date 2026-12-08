@@ -26,8 +26,6 @@ This folder holds every such file of the repository (code cleanup step 7: deploy
                              its network (erp.connector=none), every value a CHANGE_ME placeholder;
                              parafendri-store (3.1.2): a store of a ParaFendri point de vente on the ERP as EMTOP's,
                              erp.connector=parafendri (step 0: erp.sync.enabled=false), placeholders
-  happyness-from-scratch\    the Happyness franchise as first set up on this PC on 2026-10-04: a head office and two
-                             stores without the ERP catalogue (ports 889, 557, 558)
   local\                     this PC's own files (e.g. test_happyness_ho.properties), never committed since
                              2026-10-11 (the Happyness head office moved to customers\happyness-headoffice); a file
                              committed here would be read by the tests, upgraded

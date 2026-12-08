@@ -113,7 +113,7 @@ Setup "Read ERP invoices after number" replaced them): they are under "remove" o
 keys: under either name, `invoices.start-number` and `deactivate-guard-percent` too, they stop the start ("remove the
 line"). Any other `erp.navpospages.*` line of the file (pages, packet size, timeouts, invoices) is renamed the same way.
 
-**A Happyness store** (a store of the network, no ERP; its 2.3 form: `configs/happyness-from-scratch/store-1.properties`):
+**A Happyness store** (a store of the network, no ERP; its 2.3 form was `configs/happyness-from-scratch/store-1.properties`, removed in 3.7.0, in git's history):
 
 ```properties
 # remove

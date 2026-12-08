@@ -9,6 +9,8 @@ import javax.persistence.Enumerated;
 import javax.persistence.Index;
 import javax.persistence.Table;
 
+import org.hibernate.annotations.Nationalized;
+
 import com.digithink.zsretail.core.model._BaseEntity;
 import com.digithink.zsretail.store.holink.enumeration.ExchangeDirection;
 import com.digithink.zsretail.store.holink.enumeration.LinkJobResult;
@@ -53,6 +55,7 @@ public class LinkExchange extends _BaseEntity {
 
 	/** First problem of the exchange; null when it fully succeeded. */
 	@Column(length = ERROR_LENGTH)
+	@Nationalized // 3.7.0: may quote a name
 	private String error;
 
 	@Column(name = "duration_ms")

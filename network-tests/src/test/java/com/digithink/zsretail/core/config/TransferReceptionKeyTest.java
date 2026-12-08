@@ -120,12 +120,12 @@ class TransferReceptionKeyTest {
 	}
 
 	@Test
-	@DisplayName("The real files: ParaFendri's store is off until the line is added; with it, on; no other file has it")
+	@DisplayName("The real files: ParaFendri's store says true (3.7.0): on; without the line, off; the store type file: false")
 	void files() {
 		MockEnvironment parafendri = Installations.machine("customers/parafendri-store.properties");
-		assertFalse(NodeOwnership.isTransferReceptionSet(parafendri), "off: the switch is turned on at the go-live");
-		parafendri.setProperty(KEY, "true");
-		assertTrue(NodeOwnership.isTransferReceptionSet(parafendri));
+		assertTrue(NodeOwnership.isTransferReceptionSet(parafendri), "3.7.0: the store file says transferreception.enabled=true");
+		parafendri.setProperty(KEY, "false");
+		assertFalse(NodeOwnership.isTransferReceptionSet(parafendri), "false: off");
 		assertFalse(NodeOwnership.isTransferReceptionSet(Installations.type("store")), "the store type file: false");
 	}
 

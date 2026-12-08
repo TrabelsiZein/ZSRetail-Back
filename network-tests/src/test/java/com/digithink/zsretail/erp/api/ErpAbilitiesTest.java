@@ -143,7 +143,7 @@ class ErpAbilitiesTest {
 			assertEquals(parafendri, ErpAbilities.has(env, ErpAbility.TRANSFER_RECEPTION), name);
 			assertEquals(nav || pages || zen || parafendri, ErpAbilities.hasConnector(env), name);
 		}
-		assertEquals(1, withParafendri, "the ParaFendri store of configs/customers");
+		assertEquals(2, withParafendri, "the ParaFendri store and head office (3.7.0) of configs/customers");
 		assertEquals(1, withPages, "the Happyness head office of configs/customers");
 		assertEquals(4, withNav, "the NAV files of configs/dev and configs/customers");
 		assertEquals(1, withZen, "the ZEN head office of configs/customers");

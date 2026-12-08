@@ -322,11 +322,12 @@ Hibernate's DDL, so a start with `ddl-auto=update` and the script give the same 
   `ddl-auto` never changes a column's type: the script does, keeping the column's nullability (a column longer than 100
   is left and a WARNING printed). The card, phone and email stay `varchar`.
 - Where the names travel: the JSON of the API and of the copies down (`LoyaltyMemberCopyDTO`, UTF-8), the receipts
-  (printed by the front from that JSON), the event log and the communication tables (already `nvarchar`). Still
-  `varchar`, not changed in this step: `ho_ticket.loyalty_member_name` (255, the head office's ticket copies; also
-  `customer_name`, `cashier_name`), `hol_down_record.record_name` (255, the store's row of a member copied down), and the
-  message columns that may quote a name (`hol_down_record.reason`/`info`, `hol_loyalty_member_copy.last_error`,
-  `hol_exchange_log.error`). An Arabic name shows `?` there.
+  (printed by the front from that JSON), the event log and the communication tables (already `nvarchar`). The step's
+  clean-up (section `arabic-names`, entities `@Nationalized`) moved the other columns a name reaches from `varchar` to
+  `nvarchar` of the same length, nullability kept: `ho_ticket.customer_name`, `cashier_name`, `loyalty_member_name` (255,
+  the head office's ticket copies), `hol_down_record.record_name` (255, the store's row of a member copied down),
+  `reason`, `info` (1000), `hol_loyalty_member_copy.last_error`, `hol_exchange_log.error` (1000, a head office message
+  may quote a name). Run twice on `pos_headoffice` and `pos_store_b` (2026-12-07): the second run changes nothing.
 
 **Search**
 - POS (`GET /loyalty/member/search?q=`, `LoyaltyService.searchMembers`): the text trimmed; a **whole card number**
@@ -355,7 +356,11 @@ Hibernate's DDL, so a start with `ddl-auto=update` and the script give the same 
   follow it. ZEN's own numbers (other prefixes) are never counted.
 
 Tests: `LoyaltyMembersScriptTest`, `LoyaltyMemberSearchTest`, `LoyaltyMemberSearchQueryTest` (active, order, page, an
-Arabic name, `findAllCardNumbers`), `LoyaltyCardNumbersTest` (`local`, `sequenceOf`), `HoLoyaltyRegisterTest.targetsReadCardNumbersOnly`.
+Arabic name, `findAllCardNumbers`), `LoyaltyCardNumbersTest` (`local`, `sequenceOf`), `HoLoyaltyRegisterTest.targetsReadCardNumbersOnly`;
+the Arabic names: `ArabicNameColumnsTest` (headoffice: `ho_ticket`'s DDL and a ticket copy's JSON to the `HoTicket`;
+store: the `hol_*` DDL), `DownRecordLogTest.arabicTexts`, `LinkExchangeLogTest.arabicError`,
+`SharedLoyaltyRoundTripTest.arabicNameThroughTheLink` (copied down, its down record's name, sent up, quoted in a
+rejection: the member copy's last error, the exchange log's error).
 
 ### Shared loyalty (head office plan, step 4)
 

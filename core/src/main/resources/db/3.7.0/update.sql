@@ -1,6 +1,6 @@
 -- ============================================================
 -- Version 3.7.0 (in progress) — the sellers: seller-table, sales-line-seller, ho-line-seller; loyalty members:
--- loyalty-members; release-notes
+-- loyalty-members, arabic-names; release-notes
 -- ============================================================
 -- Deployment order (a database at 3.6.0; CHANGELOG.md, 3.7.0, "Before deployment"):
 --   1) Bring the database to 3.6.0 first (db/3.6.0/update.sql). This script stops, without changing anything, while
@@ -141,6 +141,83 @@ ELSE IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_loyalty_member_phone
 	PRINT N'3.7.0 loyalty-members: the two indexes are there, the names are nvarchar.';
 GO
 -- <<< section loyalty-members
+-- >>> section arabic-names
+-- Loyalty members, step 1 clean-up (docs/modules/loyalty.md, "Members: indexes, names, search, numbering"): the
+-- columns a member's name reaches besides loyalty_member, from varchar to nvarchar of the same length, so an Arabic
+-- name is no longer stored as "?". The entities say @Nationalized (ArabicNameColumnsTest in headoffice and store):
+-- ddl-auto never changes a type, the script does. Each column keeps its nullability; a table this database does not
+-- have (ho_ticket on a store made since 2.3, hol_* on a head office) is passed; a column longer than its length here
+-- (never made by this application) is left as it is, with a message.
+--   ho_ticket: customer_name, cashier_name, loyalty_member_name (the head office's copies of the tickets).
+--   hol_down_record: record_name (a member copied down), reason, info (may quote a name).
+--   hol_loyalty_member_copy.last_error, hol_exchange_log.error (a head office message may quote a name).
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'ho_ticket') AND name = N'customer_name'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 255 AND is_nullable = 0)
+	alter table ho_ticket alter column customer_name nvarchar(255) not null;
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'ho_ticket') AND name = N'customer_name'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 255 AND is_nullable = 1)
+	alter table ho_ticket alter column customer_name nvarchar(255) null;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'ho_ticket') AND name = N'cashier_name'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 255 AND is_nullable = 0)
+	alter table ho_ticket alter column cashier_name nvarchar(255) not null;
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'ho_ticket') AND name = N'cashier_name'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 255 AND is_nullable = 1)
+	alter table ho_ticket alter column cashier_name nvarchar(255) null;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'ho_ticket') AND name = N'loyalty_member_name'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 255 AND is_nullable = 0)
+	alter table ho_ticket alter column loyalty_member_name nvarchar(255) not null;
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'ho_ticket') AND name = N'loyalty_member_name'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 255 AND is_nullable = 1)
+	alter table ho_ticket alter column loyalty_member_name nvarchar(255) null;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'hol_down_record') AND name = N'record_name'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 255 AND is_nullable = 0)
+	alter table hol_down_record alter column record_name nvarchar(255) not null;
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'hol_down_record') AND name = N'record_name'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 255 AND is_nullable = 1)
+	alter table hol_down_record alter column record_name nvarchar(255) null;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'hol_down_record') AND name = N'reason'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 1000 AND is_nullable = 0)
+	alter table hol_down_record alter column reason nvarchar(1000) not null;
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'hol_down_record') AND name = N'reason'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 1000 AND is_nullable = 1)
+	alter table hol_down_record alter column reason nvarchar(1000) null;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'hol_down_record') AND name = N'info'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 1000 AND is_nullable = 0)
+	alter table hol_down_record alter column info nvarchar(1000) not null;
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'hol_down_record') AND name = N'info'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 1000 AND is_nullable = 1)
+	alter table hol_down_record alter column info nvarchar(1000) null;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'hol_loyalty_member_copy') AND name = N'last_error'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 1000 AND is_nullable = 0)
+	alter table hol_loyalty_member_copy alter column last_error nvarchar(1000) not null;
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'hol_loyalty_member_copy') AND name = N'last_error'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 1000 AND is_nullable = 1)
+	alter table hol_loyalty_member_copy alter column last_error nvarchar(1000) null;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'hol_exchange_log') AND name = N'error'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 1000 AND is_nullable = 0)
+	alter table hol_exchange_log alter column error nvarchar(1000) not null;
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'hol_exchange_log') AND name = N'error'
+	AND system_type_id = TYPE_ID(N'varchar') AND max_length BETWEEN 1 AND 1000 AND is_nullable = 1)
+	alter table hol_exchange_log alter column error nvarchar(1000) null;
+GO
+DECLARE @left int = (SELECT COUNT(*) FROM sys.columns c
+	JOIN (VALUES (N'ho_ticket', N'customer_name'), (N'ho_ticket', N'cashier_name'), (N'ho_ticket', N'loyalty_member_name'),
+		(N'hol_down_record', N'record_name'), (N'hol_down_record', N'reason'), (N'hol_down_record', N'info'),
+		(N'hol_loyalty_member_copy', N'last_error'), (N'hol_exchange_log', N'error')) AS v(t, c)
+	ON c.object_id = OBJECT_ID(v.t) AND c.name = v.c WHERE c.system_type_id = TYPE_ID(N'varchar'));
+IF @left > 0
+	PRINT N'3.7.0 arabic-names: WARNING, ' + CAST(@left AS nvarchar(10)) + N' column(s) still varchar (longer than here): not changed.';
+ELSE
+	PRINT N'3.7.0 arabic-names: the name and message columns of this database are nvarchar.';
+GO
+-- <<< section arabic-names
 
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens

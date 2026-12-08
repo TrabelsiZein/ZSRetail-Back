@@ -283,10 +283,10 @@ class MachineFileTest {
 				headOffices.add(file);
 			}
 		}
-		assertEquals(Arrays.asList("customers/happyness-headoffice.properties", "customers/zen-headoffice.properties",
-				"dev/headoffice-erp.properties",
-				"dev/headoffice.properties",
-				"happyness-from-scratch/headoffice.properties", "rehearsal/headoffice.properties"), headOffices);
+		// 3.7.0: ParaFendri's head office added (03dc6685), configs/happyness-from-scratch removed
+		assertEquals(Arrays.asList("customers/happyness-headoffice.properties", "customers/parafendri-headoffice.properties",
+				"customers/zen-headoffice.properties", "dev/headoffice-erp.properties", "dev/headoffice.properties",
+				"rehearsal/headoffice.properties"), headOffices);
 		assertEquals("headoffice", Installations.typeOf("local/test_happyness_ho.properties"));
 		assertEquals("store", Installations.typeOf("local/test_happyness_store.properties"));
 		// 3.6.0: the reference outside files (they replaced configs/machine-model.properties) name no type

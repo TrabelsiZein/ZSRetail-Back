@@ -78,6 +78,20 @@ class DownRecordLogTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0: an Arabic name, and a reason and an information quoting one, kept as they are (nvarchar columns)")
+	void arabicTexts() {
+		String reason = "Ce numéro est déjà utilisé par la carte LYL-HO-000001 (سامي بن علي)";
+		assertTrue(log.track(DataDomain.LOYALTY, "MEMBER:LYL-HO-000002", "ليلى الطرابلسي", DownRecordStatus.ERROR, reason,
+				"بطاقة مدمجة", "{}"));
+		DownRecord row = table.get("MEMBER:LYL-HO-000002");
+		assertEquals("ليلى الطرابلسي", row.getRecordName());
+		assertEquals(reason, row.getReason());
+		assertEquals("بطاقة مدمجة", row.getInfo());
+		assertFalse(log.track(DataDomain.LOYALTY, "MEMBER:LYL-HO-000002", "ليلى الطرابلسي", DownRecordStatus.ERROR, reason,
+				"بطاقة مدمجة", "{}"), "the same Arabic texts: unchanged, nothing written");
+	}
+
+	@Test
 	@DisplayName("Written only when something changed; reception and status times move only with their own change")
 	void track() {
 		assertTrue(log.track(D, "P1", "Summer", DownRecordStatus.WAITING, "not in this store: item I9", null, "{\"v\":1}"));

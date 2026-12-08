@@ -62,6 +62,9 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   (`HoLoyaltyService.currentTargets`) reads the card numbers only (`findAllCardNumbers`), not every member.
 - Loyalty members, step 1: `LoyaltyMember.firstName` / `lastName` `@Nationalized` (an Arabic name was saved as `?`);
   indexes on `loyalty_member.phone` and `loyalty_transaction.loyalty_member_id` declared on the entities.
+- Loyalty members, step 1 clean-up: the other columns a member's name reaches `@Nationalized` (an Arabic name was
+  saved as `?`): `HoTicket.customerName`, `cashierName`, `loyaltyMemberName`; the store's `DownRecord.recordName`,
+  `reason`, `info`, `LoyaltyMemberCopy.lastError`, `LinkExchange.error`.
 
 ### Fixes
 - Sellers, report (screen test): the rows always add up to the total row. Each row was rounded on its own and the
@@ -75,6 +78,11 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
 - The two reference files rewritten short: one comment line per key, every switch `true` where the type accepts it,
   the others commented with their reason. `configs/customers/parafendri-store.properties` brought to 3.7.0 (jobs on,
   head office link, every store module but store orders and tables); new `parafendri-headoffice.properties`.
+- `configs/happyness-from-scratch/` removed (the Happyness franchise first set up on this PC, 2026-10-04; in git's
+  history). The tests that pin the files of `configs/` follow the files as they are now: the two proof records written
+  again (that folder's configurations gone; the stray key U+FEFF `#` of 03dc6685's record gone, "keys 128"),
+  `MachineFileTest.deployFolder` (ParaFendri's head office in, that folder's out), `RfidKeyTest.everyFileOff` and
+  `TransferReceptionKeyTest.files` (ParaFendri's store says true), `ErpAbilitiesTest.existingFiles` (two ParaFendri files).
 
 ### DB script
 - `db/3.7.0/update.sql`: the version check (3.6.0 / 3.7.0) and `APP_VERSION` 3.7.0. One script for the whole version:
@@ -88,6 +96,11 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
 - Section `loyalty-members` (loyalty members step 1): `ix_loyalty_member_phone` and `ix_loyalty_transaction_member`
   (Hibernate's form, each guarded by its name), `loyalty_member.first_name` / `last_name` from `varchar` to
   `nvarchar(100)` keeping their nullability (a name longer than 100: left, a WARNING printed); on every database.
+- Section `arabic-names` (loyalty members step 1 clean-up): from `varchar` to `nvarchar` of the same length, keeping
+  their nullability, each guarded by its table and type: `ho_ticket.customer_name`, `cashier_name`,
+  `loyalty_member_name` (255), `hol_down_record.record_name` (255), `reason`, `info` (1000),
+  `hol_loyalty_member_copy.last_error`, `hol_exchange_log.error` (1000); prints how many are still `varchar`. The whole
+  script run twice on `pos_headoffice` and `pos_store_b`: the second run changes nothing.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run.
 

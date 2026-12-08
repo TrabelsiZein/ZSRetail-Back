@@ -57,6 +57,9 @@ import com.digithink.zsretail.support.Installations;
  * HoConventionReportAPI), 51 as the shape "head office, conventions on"; every other line unchanged. Part B5: every head
  * office line gained HoHistoryConventions (HEAD_OFFICE). Accepted payment methods (ZEN): the head office lines with the
  * module on gained HoConventionPaymentMethodSource (CONVENTION).
+ * <p>
+ * 3.7.0: configs/happyness-from-scratch removed (its head office and two stores, kept in git's history): the record lost
+ * their three lines; every other line unchanged.
  */
 class InstallationBeansProofTest {
 

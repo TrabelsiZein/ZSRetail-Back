@@ -88,6 +88,21 @@ class LinkExchangeLogTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0: an error quoting an Arabic name kept as it is; cut at 1000 characters, not bytes")
+	void arabicError() {
+		String error = "LYL-RS01-000001: Ce numéro est déjà utilisé par la carte LYL-HO-000001 (سامي بن علي)";
+		log.record("LOYALTY_PUSH", ExchangeDirection.UP, 1, LinkJobResult.ERROR, error, NOW, 5);
+		assertEquals(error, table.get(table.size() - 1).getError());
+
+		StringBuilder arabic = new StringBuilder();
+		for (int i = 0; i < 1200; i++) {
+			arabic.append('س');
+		}
+		log.record("LOYALTY_PUSH", ExchangeDirection.UP, 1, LinkJobResult.ERROR, arabic.toString(), NOW, 5);
+		assertEquals(arabic.substring(0, 1000), table.get(table.size() - 1).getError());
+	}
+
+	@Test
 	@DisplayName("A row has date, job, direction, records, result, error (cut to 1000) and duration; a write failure is swallowed")
 	void record() {
 		StringBuilder longError = new StringBuilder();

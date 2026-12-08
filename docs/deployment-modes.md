@@ -204,7 +204,6 @@ from the type file, a file states the mode lines that preset gave, so every key 
 | `rehearsal/store-1.properties`, `store-2.properties` | `store` + the network lines | rehearsal (557, 558) |
 | `customers/erp-prod.properties` | `store` + the NAV lines | the customer on Dynamics NAV |
 | `customers/store-prod.properties` | `store` | the customer without an ERP |
-| `happyness-from-scratch/headoffice.properties`, `store-1.properties`, `store-2.properties` | `headoffice`, `store` + the network lines | the Happyness franchise first set up on this PC (889, 557, 558), without the ERP catalogue |
 | `customers/happyness-headoffice.properties` | `headoffice` + the catalogue only from the ERP, `erp.connector=happyness`, invoices from the ERP, no stock | the Happyness head office (was `local/happyness_ho.properties`, its own PC file, until 2026-10-11; `configs/local` is no longer in the repository) |
 | `customers/zen-headoffice.properties`, `customers/zen-store.properties` (3.1.0, item variants step 10) | `headoffice` as the Happyness head office with `erp.connector=zen` (supply `HEAD_OFFICE` until the live test of step 9b; the real installation `ERP`), `store` + the network lines with `erp.connector=none` | the ZEN head office and a store of its network, placeholders (`CHANGE_ME`) |
 | `customers/parafendri-store.properties` (3.1.1, ParaFendri step 0) | `store` + the NAV lines with `erp.connector=parafendri`, `erp.sync.enabled=false` | a store of a ParaFendri point de vente, placeholders (`CHANGE_ME`) |
