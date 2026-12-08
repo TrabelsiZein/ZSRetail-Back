@@ -456,7 +456,10 @@ enrolment date (start of the day) or the import's time, `loyalty_points` = `tota
 enrolment date: it would be false), active, no message consent, origin none, the run's function. The opening row:
 `loyalty_transaction` `ADJUSTED`, 0 → the balance, "Solde d'ouverture", `created_by` the same. The head office's hook
 (`HoLoyaltyImportHooks`): one `CopiesDownFeed.recordChanges(LOYALTY, codes, StoreTargets.all())` per chunk, in the
-chunk's transaction: the members reach every store by the normal copies down, as a member created on the page. A
+chunk's transaction: the members reach every store by the normal copies down, as a member created on the page. Step 2c: the head office
+reads a page's members with `LoyaltyMemberCardQueries.findByCardNumberIn` (native, each card cast to the column's
+`varchar(50)` and joined as a table of values: 1,000 cards in 16 ms with 198k members, against 1.3 s for the derived
+query's nvarchar list), and the page of changes by seek (`docs/modules/head-office.md`, `ho_down_change`). A
 failure keeps the chunks already committed; the same file run again refuses them as ALREADY_IMPORTED and imports the
 rest.
 

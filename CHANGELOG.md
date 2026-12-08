@@ -90,6 +90,21 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   (ADMIN at the head office), the event `LOYALTY_MEMBERS_IMPORTED`.
 
 ### Fixes
+- Loyalty members, step 2c (`docs/modules/head-office.md`, "Copies down"): a store's first pull of a large domain
+  (the 198,000 imported members) failed at the head office with `transaction timeout expired` (HTTP 500), then waited
+  30 minutes. Two queries of each page cost more as the domain grew. (1) The page of changes (`HoDownChangeRepository.CHANGED`)
+  grouped by code and sorted by the last number: SQL Server read and sorted every change left after the cursor at each
+  page (158,988 rows, 205 ms for a page of 100), a store's whole pull costing the square of its changes; now the rows
+  in the order of `ix_ho_down_change_pull`, no grouping (26 reads, 4 ms for 100; 33 reads, 3 ms for 1,000, whatever
+  is left), the feed keeping a code once per page. (2) The page's members (`LoyaltyMemberRepository.findByCardNumberIn`)
+  sent the cards as nvarchar against the varchar column: one range per card and a filter re-converting every card
+  (1,000 cards: 1.3 s, compiled in 0.4 s); now native, each card cast to varchar(50) and joined as a table of values
+  (`LoyaltyMemberCardQueries`; 1,000 cards: 16 ms, compiled in 0.3 s once, lists padded to 8 sizes). On this PC the
+  SQL Server process was being paged out every minute that morning: the slow queries met a stalled server and passed 15 s.
+- Loyalty members, step 2c, the store: a pull of copies down answered with an HTTP status of 500 or more (the head
+  office failed on its side) is retried in 10 s, up to 3 times, as a timeout already was (`CopiesDownJob.transientFailure`,
+  `HeadOfficeClient.isServerError`); before, the store waited for the job's frequency (30 minutes). A 4xx or a refusal
+  is not retried (the same call gets the same answer).
 - Sellers, report (screen test): the rows always add up to the total row. Each row was rounded on its own and the
   total from the unrounded sum, so a ticket discount's thousandths could part them (a 5% discount on 12.308: rows
   499.475, total 499.474). The total keeps the sales report's rounding; each row gets its share of it to the

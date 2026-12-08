@@ -604,7 +604,7 @@ class CopiesDownPullerTest {
 
 	@Test
 	@DisplayName("3.1.0: a read timeout is TIMEOUT \"head office answered too slowly (read timeout 60 s)\" and a run to"
-			+ " retry soon, as a refused connection (OFFLINE); an HTTP 503 is not retried")
+			+ " retry soon, as a refused connection (OFFLINE); 3.7.0 step 2c: an HTTP 500 or 503 too, a 4xx or a refusal not")
 	void readTimeoutRetried() {
 		cursors.put(DataDomain.PROMOTIONS, cursor("5"));
 		expect("5", request -> {
@@ -626,8 +626,31 @@ class CopiesDownPullerTest {
 		assertTrue(refused.isRetryable(), "an I/O error");
 		assertTrue(refused.getMessage().contains("(OFFLINE: head office unreachable"), refused.getMessage());
 
-		setUp(job);
-		expect("5", withStatus(HttpStatus.SERVICE_UNAVAILABLE));
-		assertFalse(job.run().isRetryable(), "an answer, not a timeout or an I/O error");
+		for (HttpStatus status : new HttpStatus[] { HttpStatus.INTERNAL_SERVER_ERROR, HttpStatus.SERVICE_UNAVAILABLE }) {
+			setUp(job);
+			expect("5", withStatus(status));
+			LinkJobRun failed = job.run();
+			assertTrue(failed.isRetryable(), "the head office failed on its side: " + status);
+			assertEquals("PROMOTIONS: not delivered, the store keeps its last copy (ERROR: unexpected answer from the"
+					+ " head office: HTTP " + status.value() + ")", failed.getMessage());
+			assertEquals("5", savedCursor(), "cursor unchanged");
+		}
+		for (HttpStatus status : new HttpStatus[] { HttpStatus.BAD_REQUEST, HttpStatus.NOT_FOUND,
+				HttpStatus.UNAUTHORIZED }) {
+			setUp(job);
+			expect("5", withStatus(status));
+			assertFalse(job.run().isRetryable(), "the same call would get the same answer: " + status);
+		}
+	}
+
+	@Test
+	@DisplayName("3.7.0 step 2c: a server error is a message of the head office client of status 500 or more")
+	void serverErrorMessages() {
+		assertTrue(HeadOfficeClient.isServerError("unexpected answer from the head office: HTTP 500"));
+		assertTrue(HeadOfficeClient.isServerError("unexpected answer from the head office: HTTP 503"));
+		assertFalse(HeadOfficeClient.isServerError("unexpected answer from the head office: HTTP 404"));
+		assertFalse(HeadOfficeClient.isServerError("unexpected answer from the head office: HTTP x"));
+		assertFalse(HeadOfficeClient.isServerError("store code or key refused by the head office"));
+		assertFalse(HeadOfficeClient.isServerError(null));
 	}
 }

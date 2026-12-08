@@ -101,10 +101,15 @@ public class CopiesDownJob implements LinkJob {
 		return retryable ? LinkJobRun.retryable(result, message) : LinkJobRun.of(result, message, cycle.isMore());
 	}
 
-	/** 3.1.0: the pull itself failed on a read timeout or an I/O error (the head office slow or not reachable). */
+	/**
+	 * 3.1.0: the pull itself failed on a read timeout or an I/O error (the head office slow or not reachable). 3.7.0,
+	 * loyalty members step 2c: or on an answer of status 500 or more (a page that failed on the head office's side,
+	 * e.g. a transaction timed out): tried again in 10 s rather than at the next cycle (30 minutes).
+	 */
 	static boolean transientFailure(CopiesDownPuller.DomainRun run) {
 		return run.getFailure() != null
-				&& (run.getState() == HeadOfficeLinkState.TIMEOUT || run.getState() == HeadOfficeLinkState.OFFLINE);
+				&& (run.getState() == HeadOfficeLinkState.TIMEOUT || run.getState() == HeadOfficeLinkState.OFFLINE
+						|| run.isServerError());
 	}
 
 	private static String message(CopiesDownPuller.DomainRun run) {

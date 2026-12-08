@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,19 +61,8 @@ public final class InMemoryDownTables {
 				case "findByDomainAndStoreIdAndRecordCodeIn": // stock points: the bulk recording
 					return changes.stream().filter(c -> c.getDomain() == args[0] && Objects.equals(c.getStoreId(), args[1])
 							&& ((java.util.Collection<?>) args[2]).contains(c.getRecordCode())).collect(Collectors.toList());
-				case "findChanged": {
-					long storeId = (Long) args[1];
-					Map<String, Long> max = new LinkedHashMap<>();
-					for (HoDownChange c : changes) {
-						if (c.getDomain() == args[0] && (c.getStoreId() == null || c.getStoreId() == storeId)
-								&& c.getChangeVersion() > (Long) args[2] && c.getChangeVersion() <= (Long) args[3]) {
-							max.merge(c.getRecordCode(), c.getChangeVersion(), Math::max);
-						}
-					}
-					return max.entrySet().stream().sorted(Map.Entry.comparingByValue(Comparator.naturalOrder()))
-							.limit(((Pageable) args[4]).getPageSize())
-							.map(e -> new Object[] { e.getKey(), e.getValue() }).collect(Collectors.toList());
-				}
+				case "findChanged": // 3.7.0 step 2c: the rows in the order of their numbers (HoDownChangeRepository.CHANGED)
+					return changedRows(changes, args);
 				case "findCodes":
 					return changes.stream().filter(c -> c.getDomain() == args[0]).map(HoDownChange::getRecordCode)
 							.distinct().collect(Collectors.toList());
@@ -116,6 +104,25 @@ public final class InMemoryDownTables {
 
 	interface Handler {
 		Object handle(String method, Object[] args);
+	}
+
+	/**
+	 * findChanged as HoDownChangeRepository.CHANGED answers it (3.7.0 step 2c): [code, number] of each row of the domain
+	 * for the store (its own and the every-store rows) after args[2] and up to args[3], by number, store (every-store
+	 * first) then code, at most the page's size.
+	 */
+	static List<Object[]> changedRows(List<HoDownChange> changes, Object[] args) {
+		long storeId = (Long) args[1];
+		long after = (Long) args[2];
+		long upTo = (Long) args[3];
+		return changes.stream()
+				.filter(c -> c.getDomain() == args[0] && (c.getStoreId() == null || c.getStoreId() == storeId)
+						&& c.getChangeVersion() > after && c.getChangeVersion() <= upTo)
+				.sorted(Comparator.comparingLong(HoDownChange::getChangeVersion)
+						.thenComparing(HoDownChange::getStoreId, Comparator.nullsFirst(Comparator.naturalOrder()))
+						.thenComparing(HoDownChange::getRecordCode))
+				.limit(((Pageable) args[4]).getPageSize())
+				.map(c -> new Object[] { c.getRecordCode(), c.getChangeVersion() }).collect(Collectors.toList());
 	}
 
 	@SuppressWarnings("unchecked")

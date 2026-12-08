@@ -216,6 +216,8 @@ public class CopiesDownPuller {
 		if (!answer.isDelivered()) {
 			run.failure = "not delivered, the store keeps its last copy (" + answer.getState() + ": "
 					+ answer.getMessage() + ")";
+			run.serverError = answer.getState() == HeadOfficeLinkState.ERROR
+					&& HeadOfficeClient.isServerError(answer.getMessage());
 			log(domain, 0, LinkJobResult.ERROR, answer.getState() + ": " + answer.getMessage(), at, started);
 			return null;
 		}
@@ -305,6 +307,9 @@ public class CopiesDownPuller {
 
 		/** Why the domain stopped early (not delivered, page not applied, cursor not saved); null otherwise. */
 		private String failure;
+
+		/** 3.7.0 step 2c: the last pull was answered with a status of 500 or more (the head office failed on its side). */
+		private boolean serverError;
 
 		private boolean more;
 

@@ -1,6 +1,5 @@
 package com.digithink.zsretail.core.repository;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -13,12 +12,11 @@ import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
 
-public interface LoyaltyMemberRepository extends _BaseRepository<LoyaltyMember, Long> {
+public interface LoyaltyMemberRepository extends _BaseRepository<LoyaltyMember, Long>, LoyaltyMemberCardQueries {
 
 	Optional<LoyaltyMember> findByCardNumber(String cardNumber);
 
-	/** Step 4: the members whose card number is one of these (head office copies down). */
-	List<LoyaltyMember> findByCardNumberIn(Collection<String> cardNumbers);
+	// Step 4: findByCardNumberIn (the head office's copies down): since 3.7.0 step 2c in LoyaltyMemberCardQueries
 
 	/**
 	 * 3.7.0 (loyalty members step 1): the highest sequence of the cards of a prefix, for the next card number

@@ -10,7 +10,6 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -239,6 +238,34 @@ class CopiesDownFeedTest {
 		assertEquals(Collections.singletonList("P1"), codes(third));
 		assertFalse(third.isMore());
 		assertEquals("6", third.getCursor());
+	}
+
+	@Test
+	@DisplayName("3.7.0 step 2c: a code with an every-store row and the store's own row comes once in a page;"
+			+ " in pages of one row each of its rows brings it, and the pull reaches the horizon")
+	void codeWithTwoRows() {
+		records.put("X", StoreTargets.of(Collections.singletonList(a.getId())));
+		records.put("Y", StoreTargets.all());
+		feed.recordChange(D, "X", StoreTargets.all()); // the every-store row (1)
+		feed.recordChange(D, "X", StoreTargets.of(Collections.singletonList(a.getId()))); // A's own row (2)
+		feed.recordChange(D, "Y", StoreTargets.all()); // (3)
+		assertEquals(2, changes.stream().filter(c -> c.getRecordCode().equals("X")).count(), "X has two rows");
+
+		CopiesDownAnswerDTO whole = pull(a, "");
+		assertEquals(Arrays.asList("X", "Y"), codes(whole), "X once");
+		assertEquals("3", whole.getCursor());
+
+		CopiesDownAnswerDTO first = feed.pull(a, "PROMOTIONS", "", 1);
+		assertEquals(Collections.singletonList("X"), codes(first));
+		assertTrue(first.isMore());
+		assertEquals("1", first.getCursor());
+		CopiesDownAnswerDTO second = feed.pull(a, "PROMOTIONS", first.getCursor(), 1);
+		assertEquals(Collections.singletonList("X"), codes(second), "again, at its second row: the same copy");
+		assertEquals("2", second.getCursor());
+		CopiesDownAnswerDTO third = feed.pull(a, "PROMOTIONS", second.getCursor(), 1);
+		assertEquals(Collections.singletonList("Y"), codes(third));
+		assertFalse(third.isMore());
+		assertEquals("3", third.getCursor());
 	}
 
 	@Test
@@ -484,21 +511,8 @@ class CopiesDownFeedTest {
 						changes.add(change);
 					}
 					return change;
-				case "findChanged": {
-					long storeId = (Long) args[1];
-					long after = (Long) args[2];
-					long upTo = (Long) args[3];
-					Map<String, Long> max = new LinkedHashMap<>();
-					for (HoDownChange c : changes) {
-						if (c.getDomain() == args[0] && (c.getStoreId() == null || c.getStoreId() == storeId)
-								&& c.getChangeVersion() > after && c.getChangeVersion() <= upTo) {
-							max.merge(c.getRecordCode(), c.getChangeVersion(), Math::max);
-						}
-					}
-					return max.entrySet().stream().sorted(Map.Entry.comparingByValue(Comparator.naturalOrder()))
-							.limit(((Pageable) args[4]).getPageSize())
-							.map(e -> new Object[] { e.getKey(), e.getValue() }).collect(Collectors.toList());
-				}
+				case "findChanged": // 3.7.0 step 2c: the rows in the order of their numbers (HoDownChangeRepository.CHANGED)
+					return InMemoryDownTables.changedRows(changes, args);
 				case "findCodes":
 					return changes.stream().filter(c -> c.getDomain() == args[0]).map(HoDownChange::getRecordCode)
 							.distinct().collect(Collectors.toList());

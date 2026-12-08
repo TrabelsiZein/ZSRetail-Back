@@ -712,8 +712,24 @@ public class HeadOfficeClient {
 			case 402:
 				return HeadOfficeCallResult.failure(HeadOfficeLinkState.REFUSED, NO_LICENSE);
 			default:
-				return HeadOfficeCallResult.failure(HeadOfficeLinkState.ERROR,
-						"unexpected answer from the head office: HTTP " + status);
+				return HeadOfficeCallResult.failure(HeadOfficeLinkState.ERROR, UNEXPECTED_STATUS + status);
+		}
+	}
+
+	static final String UNEXPECTED_STATUS = "unexpected answer from the head office: HTTP ";
+
+	/**
+	 * 3.7.0, loyalty members step 2c: the message of an answer of status 500 or more (the head office failed on its
+	 * side, e.g. a transaction timed out); a call worth trying again shortly, unlike a refusal or a 4xx.
+	 */
+	public static boolean isServerError(String message) {
+		if (message == null || !message.startsWith(UNEXPECTED_STATUS)) {
+			return false;
+		}
+		try {
+			return Integer.parseInt(message.substring(UNEXPECTED_STATUS.length()).trim()) >= 500;
+		} catch (NumberFormatException e) {
+			return false;
 		}
 	}
 

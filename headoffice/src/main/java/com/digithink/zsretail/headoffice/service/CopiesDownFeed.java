@@ -7,6 +7,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -325,10 +326,12 @@ public class CopiesDownFeed {
 		List<Object[]> rows = changes.findChanged(domain, store.getId(), from, horizon, PageRequest.of(0, size + 1));
 		boolean more = rows.size() > size;
 		List<Object[]> page = more ? rows.subList(0, size) : rows;
-		List<String> codes = new ArrayList<>();
+		// 3.7.0 step 2c: the rows, a code at each of its numbers (its every-store row and its own): once per page
+		Set<String> unique = new LinkedHashSet<>();
 		for (Object[] row : page) {
-			codes.add((String) row[0]);
+			unique.add((String) row[0]);
 		}
+		List<String> codes = new ArrayList<>(unique);
 		long next = more ? ((Number) page.get(page.size() - 1)[1]).longValue() : horizon;
 		Map<String, JsonNode> copies = codes.isEmpty() ? Collections.emptyMap() : provider.load(store, codes);
 		List<JsonNode> records = new ArrayList<>();

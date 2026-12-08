@@ -1,6 +1,7 @@
 package com.digithink.zsretail.headoffice.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
 import java.util.List;
@@ -72,18 +73,50 @@ class DownChangesQueryTest {
 	}
 
 	@Test
-	@DisplayName("The store's rows and the every-store rows, the highest number of a code, oldest first; the other"
-			+ " store's and the other domain's left out")
+	@DisplayName("The store's rows and the every-store rows, oldest first, a code at each of its rows (3.7.0 step 2c:"
+			+ " no grouping, the feed keeps a code once per page); the other store's and the other domain's left out")
 	void storeAndEveryStore() {
-		assertEquals(Arrays.asList("A:3", "B:5", "D:6"), changed(0, 10, 101));
+		assertEquals(Arrays.asList("D:2", "A:3", "B:5", "D:6"), changed(0, 10, 101));
 	}
 
 	@Test
-	@DisplayName("After the cursor and up to the horizon; the page bounds the number of codes")
+	@DisplayName("After the cursor and up to the horizon; the page bounds the number of rows")
 	void cursorHorizonAndPage() {
 		assertEquals(Arrays.asList("B:5", "D:6"), changed(3, 10, 101));
 		assertEquals(Arrays.asList("D:2", "A:3", "B:5"), changed(0, 5, 101), "D's store row (6) is past the horizon");
-		assertEquals(Arrays.asList("A:3", "B:5"), changed(0, 10, 2));
+		assertEquals(Arrays.asList("D:2", "A:3"), changed(0, 10, 2));
 		assertEquals(Arrays.asList(), changed(6, 10, 101));
+	}
+
+	@Test
+	@DisplayName("3.7.0 step 2c: the query reads rows in the order of ix_ho_down_change_pull (domain, change_version,"
+			+ " store_id, record_code) and stops at the page (no group by, no max, no sort): its cost is the page's, not"
+			+ " the rest of the changes'")
+	void indexOrder() {
+		String sql = HoDownChangeRepository.CHANGED.toLowerCase(java.util.Locale.ROOT);
+		assertEquals(-1, sql.indexOf("group by"), sql);
+		assertEquals(-1, sql.indexOf("max("), sql);
+		assertTrue(sql.endsWith("order by c.change_version, c.store_id, c.record_code"), sql);
+	}
+
+	@Test
+	@DisplayName("Two rows of one number (a code's every-store row and its store row): the every-store row first")
+	void sameNumber() {
+		try (Session session = sessions.openSession()) {
+			session.beginTransaction();
+			change(session, DataDomain.CATALOGUE, "E", null, 8);
+			change(session, DataDomain.CATALOGUE, "E", 1L, 8);
+			session.getTransaction().commit();
+		}
+		try {
+			assertEquals(Arrays.asList("E:8", "E:8"), changed(6, 10, 101));
+			assertEquals(Arrays.asList("E:8"), changed(6, 10, 1));
+		} finally {
+			try (Session session = sessions.openSession()) {
+				session.beginTransaction();
+				session.createQuery("delete from HoDownChange where recordCode = 'E'").executeUpdate();
+				session.getTransaction().commit();
+			}
+		}
 	}
 }
