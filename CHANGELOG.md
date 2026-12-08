@@ -128,6 +128,9 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   an active one exists; dry run; one import at a time; the run's record and lines, the report file; the uploaded file
   deleted at the run's end, a run left running marked `INTERRUPTED` at the start. The right `write:admin-loyalty-import`
   (ADMIN at the head office), the event `LOYALTY_MEMBERS_IMPORTED`.
+- ZEN own stores, step Z10 (Réception transfert): each line of a reception carries its local item's
+  `variantDescription` (`TransferReceptionLineDTO`), so the page can tell two variants of one item apart; null for an
+  item without variants and for a line without a local item (nothing changes for them).
 
 ### Fixes
 - Data import (`DataImportAPI`): `/admin/import/preview` and `/execute` checked no permission (any logged user, a
@@ -172,6 +175,11 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   defaults); `erp.zen.connect-timeout-seconds` / `read-timeout-seconds` written blank are their default (a blank line
   stopped the start, the head office's too). New `configs/customers/zen-own-store.properties`; the two proof records
   gain its configuration only.
+- ZEN own stores, step Z10: new `configs/customers/zen-own-headoffice.properties`, the head office of ZEN's own stores
+  (a second ZEN head office beside the franchise one, unchanged): catalogue from Business Central (connector zen, GET
+  only), promotions and loyalty its own, the stores' tickets received, `headoffice.supply.source=NONE`, no stock, no
+  store orders, as ParaFendri's head office (the same beans). Configuration only, no code; started on a new database
+  (2026-12-08). The two proof records gain its configuration only; `zen-own-store.properties` names it.
 
 ### DB script
 - `db/3.7.0/update.sql`: the version check (3.6.0 / 3.7.0) and `APP_VERSION` 3.7.0. One script for the whole version:

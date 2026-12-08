@@ -530,6 +530,7 @@ public class TransferReceptionService {
 		line.setItemId(row.getItemId());
 		line.setItemCode(item == null ? null : item.getItemCode());
 		line.setItemName(item == null ? null : item.getName());
+		line.setVariantDescription(item == null ? null : item.getVariantDescription());
 		line.setQtyInTransit(row.getQtyInTransit());
 		line.setQtyCounted(row.getQtyCounted());
 		line.setState(item == null ? TransferReceptionLineDTO.ABSENT_ITEM

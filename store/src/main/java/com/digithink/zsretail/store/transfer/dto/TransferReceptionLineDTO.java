@@ -25,6 +25,8 @@ public class TransferReceptionLineDTO {
 	private Long itemId;
 	private String itemCode;
 	private String itemName;
+	/** 3.7.0: the local item's variant description ("S / Noir"), null for an item without variants. */
+	private String variantDescription;
 	private BigDecimal qtyInTransit;
 	private BigDecimal qtyCounted;
 	private String state;

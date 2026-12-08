@@ -148,6 +148,6 @@ class ErpAbilitiesTest {
 		assertEquals(2, withParafendri, "the ParaFendri store and head office (3.7.0) of configs/customers");
 		assertEquals(1, withPages, "the Happyness head office of configs/customers");
 		assertEquals(4, withNav, "the NAV files of configs/dev and configs/customers");
-		assertEquals(2, withZen, "the ZEN head office and own store (3.7.0) of configs/customers");
+		assertEquals(3, withZen, "the ZEN head office, own store (3.7.0) and own stores' head office (step Z10) of configs/customers");
 	}
 }

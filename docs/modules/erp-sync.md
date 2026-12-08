@@ -803,6 +803,20 @@ supported" (no `ZenStoreReads`, no `ZenStoreTransfers`).
   `receiveTransfer`; the startup line names them. Every call is in the communications log (`ErpCallRecorder`).
 - No new key.
 
+### ZEN own stores, step Z10 (3.7.0): their head office, the live test's preparation
+
+- ZEN has two head offices: the franchise one (`configs/customers/zen-headoffice.properties`, unchanged) and the head
+  office of the own stores (`configs/customers/zen-own-headoffice.properties`): catalogue from Business Central
+  through the connector zen (GET only, as the franchise one), promotions and loyalty its own, the own stores' tickets
+  received, `headoffice.supply.source=NONE`, no stock, no store orders: the ParaFendri head office's shape, the same
+  beans (`InstallationBeansProofTest`). Configuration only: no code was needed; it started on a new database.
+- Item images: they stay at a head office (`ItemImagesEngine`, `JpaHeadOfficeImages`: an ERP-catalogue head office
+  only). An own store reads its catalogue from Business Central, so the head office's catalogue copies (which carry
+  the URL images, `CatalogueItemCopyDTO.images`) never reach it: nothing sends the images down yet. Two ways, each more
+  than a small change: the own store reads ZEN's products API itself (the images engine opened to an ERP store, its
+  part in the store's catalogue job), or a new head office to store message carrying only the images.
+- Transfer reception lines show "name — variant" (`docs/modules/transfer-reception.md`).
+
 ## ParaFendri's connector (`erp.parafendri`, 3.1.1, step 0)
 
 ParaFendri: six points de vente of its own on Business Central 28 on-prem. Each runs a ZS Retail **store on the ERP as

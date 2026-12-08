@@ -460,7 +460,7 @@ events, activation instant, module off then an older head office, "Run now" lift
 with the module on to send and its ADMIN to get the page (a head office always owns its loyalty: the start refuses
 `ownership.loyalty=HEAD_OFFICE` there, and loyalty has no ERP owner); `InstallationBeansProofTest` records 130 beans.
 
-Screen test (2026-11-20, the ZEN pair `configs/local/test_zen_store` + `test_zen_ho`, databases `zen_store` and
+Screen test (2026-11-20, the ZEN pair `configs/local/zen/test_zen_store` + `test_zen_ho` (in `configs/local/` until 3.7.0), databases `zen_store` and
 `zen_headoffice` brought from 3.1.1 to 3.3.0 by the scripts of 3.1.2, 3.2.0 and 3.3.0): the 7 points passed, 0 back-end
 ERROR, 0 console error. Run the WARs exploded (`WarLauncher`, as `devenv/start.ps1`): a WAR run packed with `java -jar`
 reads each first class lookup through its nested jars, and the first requests can take 30 to 45 s (a push timed out

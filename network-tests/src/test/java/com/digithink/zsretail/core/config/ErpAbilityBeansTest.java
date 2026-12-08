@@ -68,8 +68,9 @@ class ErpAbilityBeansTest {
 		Map<String, MockEnvironment> environments = new LinkedHashMap<>();
 		// The ZEN head office (step 10) came after the old conditions: its beans are checked in stockPointBeansWithZen
 		// 3.7.0: so did the ParaFendri head office, checked in parafendriStoreAndHeadOffice
+		// Step Z10: and the head office of ZEN's own stores, checked in stockPointBeansWithZen
 		Installations.machineFiles().stream().filter(file -> !file.equals(Installations.ZEN_HEAD_OFFICE)
-				&& !file.equals(Installations.PARAFENDRI_HEAD_OFFICE))
+				&& !file.equals(Installations.PARAFENDRI_HEAD_OFFICE) && !file.equals(Installations.ZEN_OWN_HEAD_OFFICE))
 				.forEach(file -> environments.put(file, Installations.machine(file)));
 		Installations.configFiles().forEach(file -> environments.put(file, Installations.config(file)));
 		Installations.variants().forEach(variant -> environments.put(variant, Installations.preset(variant)));
@@ -108,6 +109,9 @@ class ErpAbilityBeansTest {
 		environments.put("head office without an ERP, erp.connector=zen", chosen(Installations.type("headoffice"), "zen"));
 		// Step 10: the ZEN head office of configs/customers
 		environments.put("catalogue only, " + Installations.ZEN_HEAD_OFFICE, Installations.machine(Installations.ZEN_HEAD_OFFICE));
+		// 3.7.0, step Z10: the head office of ZEN's own stores
+		environments.put("catalogue only, " + Installations.ZEN_OWN_HEAD_OFFICE,
+				Installations.machine(Installations.ZEN_OWN_HEAD_OFFICE));
 		for (Map.Entry<String, MockEnvironment> entry : environments.entrySet()) {
 			boolean expected = entry.getKey().startsWith("catalogue only");
 			for (Class<?> bean : STOCK_POINT_BEANS) {
@@ -201,7 +205,8 @@ class ErpAbilityBeansTest {
 		assertTrue(withBeans.contains(Installations.ZEN_HEAD_OFFICE), withBeans.toString());
 		assertTrue(withBeans.contains("catalogue only, erp.connector=parafendri"), withBeans.toString());
 		assertTrue(withBeans.contains(Installations.PARAFENDRI_HEAD_OFFICE), withBeans.toString());
-		assertEquals(6, withBeans.size(), withBeans.toString());
+		assertTrue(withBeans.contains(Installations.ZEN_OWN_HEAD_OFFICE), withBeans.toString()); // 3.7.0, step Z10
+		assertEquals(7, withBeans.size(), withBeans.toString());
 	}
 
 	/** The catalogue engine's seven beans in core (ability HEAD_OFFICE_STOCK_POINTS and the installation). */

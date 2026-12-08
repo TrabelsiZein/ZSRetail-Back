@@ -139,6 +139,9 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.7.0, ZEN own stores (step Z1): configs/customers/zen-own-store.properties added (a store on the ERP, connector
  * zen): its configuration added to the record; every other line unchanged.
+ * <p>
+ * 3.7.0, ZEN own stores (step Z10): configs/customers/zen-own-headoffice.properties added (the head office of ZEN's own
+ * stores, connector zen, supply NONE): its configuration added to the record; every other line unchanged.
  */
 class ConfigurationKeysProofTest {
 

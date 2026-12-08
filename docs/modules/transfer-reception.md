@@ -69,6 +69,9 @@ sqlcmd afterwards needs `-I` (the filtered index, as for `sales_header` from 3.6
   `connectors/zen` (`ZenStoreTransfers`, `zenReceiptRestTemplate` 5 s / 120 s). Each line keeps its `itemNo` and
   `variantCode` apart, as ParaFendri's: the store finds its item by NAV item number and variant (`item.nav_item_no`,
   `item.variant_code`, written by the ZEN catalogue import), the same item as the code `itemNo~variantCode`.
+- 3.7.0 (step Z10): a line names its local item as the till does, "name — variant" (`variantDescription` on the line,
+  `itemLabel` on the page; the search finds it too), so two variants of one item read apart. An item without variants:
+  its name alone, as before.
 - The store's location is General Setup `DEFAULT_LOCATION`. A transfer no longer listed (nothing left in transit) is
   "gone". BC's default quantity to receive on a line is all that is in transit.
 

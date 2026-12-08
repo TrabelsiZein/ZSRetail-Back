@@ -63,6 +63,9 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.7.0, ZEN own stores (step Z1): configs/customers/zen-own-store.properties added: its line added (63 beans, a store
  * on the ERP linked to its head office); every other line unchanged.
+ * <p>
+ * 3.7.0, ZEN own stores (step Z10): configs/customers/zen-own-headoffice.properties added: its line added (the head
+ * office of ZEN's own stores, connector zen, supply NONE); every other line unchanged.
  */
 class InstallationBeansProofTest {
 
