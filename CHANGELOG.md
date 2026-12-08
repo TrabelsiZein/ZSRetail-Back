@@ -83,6 +83,13 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   nothing; BC's "déjà reçue" a success), the cash refunds in `cashedReturnCount` / `cashedReturnAmount`, each payment's
   class the payment method's code. The guard allows these two POSTs on an own store only; the startup line names them.
   The franchise head office is unchanged.
+- ZEN own stores, steps Z8 and Z9 (`docs/modules/erp-sync.md`, "ZEN own stores, steps Z8 and Z9"): a ZEN own store
+  reads an item's stock in every location live (`locationstock.enabled`), `stockLevels` filtered on `itemNo` and
+  `variantCode` cut from the item code (no `~`: `itemNo` only), and receives its transfers
+  (`transferreception.enabled`): `transferOrders` of its location with their lines, each line's `qtyToReceive` set by
+  PATCH on its own id, POST `receiveTransfer` (120 s), as a ParaFendri store; the local count and scans unchanged, each
+  line matched by NAV item number and variant. The guard allows the PATCH of a transfer line and the POST
+  `receiveTransfer` on an own store only; the startup line names them. The franchise head office is unchanged.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,

@@ -16,7 +16,7 @@ and keeps the store's stock. Nothing is written to the store's own stock or cost
 
 - A store's line; the store type file states `false`, `docs/config/reference-store.properties` has the commented line.
 - `true` is accepted only on a **store whose supply is the ERP's** (`ownership.supply=ERP`) with a connector that
-  receives transfers (`ErpAbility.TRANSFER_RECEPTION`: today **parafendri** only). Otherwise the start stops, naming the
+  receives transfers (`ErpAbility.TRANSFER_RECEPTION`: **parafendri**; 3.7.0: **zen** on a ZEN own store). Otherwise the start stops, naming the
   key: a head office (`a head office receives no transfers`), another supply, another connector, or a value other than
   true or false (`NodeOwnership.isTransferReceptionSet`, checked by `ApplicationModeService` at the start).
 - `GET /config` `transferReceptionEnabled`; the startup summary says `transfer reception on`.
@@ -65,6 +65,10 @@ sqlcmd afterwards needs `-I` (the filtered index, as for `sales_header` from 3.6
 - Every call goes through `ErpSynchronizationManager`: one row per HTTP call in the ERP communications log.
 - "Quick" = `ErpQuickCalls` (ParaFendri: 5 s to connect, 30 s to answer): someone waits at the screen. The receipt uses
   the connector's own `parafendriReceiptRestTemplate` (5 s / 120 s) whoever calls.
+- 3.7.0, a ZEN own store (step Z9): the same four calls on ZEN's Business Central (the same API), copied into
+  `connectors/zen` (`ZenStoreTransfers`, `zenReceiptRestTemplate` 5 s / 120 s). Each line keeps its `itemNo` and
+  `variantCode` apart, as ParaFendri's: the store finds its item by NAV item number and variant (`item.nav_item_no`,
+  `item.variant_code`, written by the ZEN catalogue import), the same item as the code `itemNo~variantCode`.
 - The store's location is General Setup `DEFAULT_LOCATION`. A transfer no longer listed (nothing left in transit) is
   "gone". BC's default quantity to receive on a line is all that is in transit.
 
@@ -199,6 +203,8 @@ Receive"). A cancel sends nothing to the ERP.
   `receiveTransfer`; `ErpTransferOrderDTO`, `ErpTransferOrderLineDTO`, `ErpTransferReceiptResult`; `ErpFailure`.
 - connectors/parafendri: the four calls, `ParafendriTransferMapper`, the receipt's RestTemplate; the descriptor declares
   `ErpAbility.TRANSFER_RECEPTION`.
+- connectors/zen (3.7.0, step Z9): `ZenStoreTransfers` (own store only), `ZenTransferMapper`, `ZenConfig`'s receipt
+  RestTemplate.
 - core: `ErpSyncOperation.READ_TRANSFERS`, `RECEIVE_TRANSFER`; `ErpSynchronizationManager.pullTransfersInTransit`,
   `pullTransferInTransit`, `setTransferLineQuantityToReceive`, `receiveTransfer`; the switch (`NodeOwnership`,
   `ApplicationModeService`) and the rights (`ZZDataInitializer`).

@@ -35,6 +35,7 @@ import com.digithink.zsretail.erp.api.dto.ErpCustomerDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemBarcodeDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemDTO;
 import com.digithink.zsretail.erp.api.dto.ErpLocationDTO;
+import com.digithink.zsretail.erp.api.dto.ErpLocationStockDTO;
 import com.digithink.zsretail.erp.api.dto.PullOperationResult;
 
 import lombok.extern.log4j.Log4j2;
@@ -198,6 +199,29 @@ public class ZenStoreReads {
 			log.warn("ERP connector zen: {} of itemCategories: {} read, {} kept, left out {}{}", label,
 					read.getRead(), read.getKept(), read.getLeftOut(),
 					read.getNotes().isEmpty() ? "" : ", noted " + read.getNotes());
+		}
+		return read.getRows();
+	}
+
+	/**
+	 * 3.7.0, step Z8 (stock in all locations, ErpAbility.LOCATION_STOCK): the stock of one store item in every location
+	 * of the company, read now from stockLevels, never stored, as ParaFendri's (ParafendriConnector.fetchLocationStock).
+	 * ZEN's difference: the filter is itemNo and variantCode, cut from the item code by {@link ZenMapper#itemParts}
+	 * (no ~: itemNo only). A blank code reads nothing. A failed read throws {@link ZenReadException} (not reached or
+	 * refused).
+	 */
+	public List<ErpLocationStockDTO> locationStock(String itemCode, Consumer<PullOperationResult<?>> report) {
+		String wanted = itemCode == null ? "" : itemCode.trim();
+		if (wanted.isEmpty()) {
+			return Collections.emptyList();
+		}
+		String address = client.stockLevelsUri(wanted).toString();
+		report.accept(new PullOperationResult<>(null, address, null));
+		ErpRead<ErpLocationStockDTO> read = mapper.stockLevels(wanted, client.readStockLevels(wanted));
+		report.accept(new PullOperationResult<>(read.getRows(), address, summary(read)));
+		if (!read.getLeftOut().isEmpty()) {
+			log.warn("ERP connector zen: stockLevels of {}: {} read, {} kept, left out {}", wanted, read.getRead(),
+					read.getKept(), read.getLeftOut());
 		}
 		return read.getRows();
 	}

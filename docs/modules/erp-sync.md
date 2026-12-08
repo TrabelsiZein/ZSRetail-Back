@@ -776,6 +776,33 @@ communications log (`ErpCallRecorder`).
   CHEQUES...), as on a ParaFendri store.
 - No new key.
 
+### ZEN own stores, steps Z8 and Z9 (3.7.0): stock in all locations, transfer reception
+
+Copied from ParaFendri's (`ParafendriConnector.fetchLocationStock` and its Réception transfert section, its client, its
+`ParafendriTransferMapper`) into `connectors/zen` and adapted (no ParaFendri file touched). Core and the store are
+unchanged: the keys `locationstock.enabled` and `transferreception.enabled` (store only) already accept `zen`, whose
+descriptor has `LOCATION_STOCK` and `TRANSFER_RECEPTION` since step Z1. On the franchise head office both stay "not
+supported" (no `ZenStoreReads`, no `ZenStoreTransfers`).
+- Stock in all locations (`ZenStoreReads.locationStock`, `docs/modules/location-stock.md`): read live when the popup
+  opens (the item card's Stock button, the till's cart line), never stored, inside `ErpQuickCalls` (5 s / 30 s). ZEN's
+  difference: `stockLevels?$filter=itemNo eq 'X' and variantCode eq 'V'`, cut from the store's item code `X~V`
+  (`ZenMapper.itemParts`); no `~`: `itemNo eq 'X'` only. `ZenMapper.stockLevels`: a blank location, a row of another
+  item or (with a variant asked) another variant, the same location twice (the first kept) left out; the quantity as
+  given (null: unknown).
+- Transfer reception (`ZenStoreTransfers`, `docs/modules/transfer-reception.md`): the transfers of the store's location
+  (`transferOrders?$filter=transferToCode eq 'L'`, a row of another location left out), one with all its lines
+  (`$expand=transferOrderLines`, the lines' next pages followed, a line given twice kept once, two rows of a number
+  refused), a line's quantity to receive by the line's own id (PATCH `transferOrders(id)/transferOrderLines(lineId)`
+  `{qtyToReceive}`, `If-Match: *`, ids that are not GUIDs or a negative quantity refused before sending), the receipt
+  (POST `receiveTransfer {transferOrderNo, postingDate}`, its own RestTemplate `zenReceiptRestTemplate`, 5 s / 120 s).
+  Each line keeps `itemNo` and `variantCode` apart (`ZenTransferMapper`, ParaFendri's): the store finds its item by NAV
+  item number and variant (`TransferReceptionService.localItems`; `item.nav_item_no` and `item.variant_code` are
+  written by the ZEN catalogue import, `ItemVariant.applyTo`), the same item as the code `itemNo~variantCode`; a line
+  without variant by its item code. The local count, the scans and the checks are the store's, unchanged.
+- The guard allows two more writes on an own store only: PATCH of one transfer line by its two GUIDs, POST
+  `receiveTransfer`; the startup line names them. Every call is in the communications log (`ErpCallRecorder`).
+- No new key.
+
 ## ParaFendri's connector (`erp.parafendri`, 3.1.1, step 0)
 
 ParaFendri: six points de vente of its own on Business Central 28 on-prem. Each runs a ZS Retail **store on the ERP as

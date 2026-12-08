@@ -34,7 +34,9 @@ import com.digithink.zsretail.erp.api.ErpConnectors;
  * affected. 3.7.0, ZEN own stores (steps Z4 and Z5): on a ZEN own store only, also a POST to salesOrders (a ticket) and
  * to shipAndInvoice (its invoice), and a PATCH of one sales order by its id (its invoice fields); a short-timeout
  * RestTemplate for the calls someone waits for (ErpQuickCalls, the "invoice now" click). Steps Z6 and Z7: also a POST
- * to salesReturnOrders (a return) and to posClosings (a session's closing with its payments).
+ * to salesReturnOrders (a return) and to posClosings (a session's closing with its payments). Steps Z8 and Z9: a PATCH
+ * of one transfer line by its ids (its qtyToReceive) and a POST to receiveTransfer (the receipt), through a receipt's
+ * RestTemplate of its own, as ParaFendri's.
  */
 @Configuration
 @ConditionalOnErpConnector(ZenConnectorDescriptor.NAME)
@@ -55,6 +57,19 @@ public class ZenConfig {
 	@Bean(QUICK_REST_TEMPLATE)
 	public RestTemplate zenQuickRestTemplate(ZenProperties properties, Environment environment) {
 		return restTemplate(properties, ErpConnectors.isErpStore(environment), QUICK_CONNECT_SECONDS, QUICK_READ_SECONDS);
+	}
+
+	/**
+	 * 3.7.0, step Z9: the RestTemplate of the receipt (POST receiveTransfer), whoever calls it, as ParaFendri's: the same
+	 * login and guard, {@link #QUICK_CONNECT_SECONDS} s to connect (nothing sent when it fails) and {@link
+	 * #RECEIPT_READ_SECONDS} s to answer (Business Central posts the whole receipt before it answers; someone waits).
+	 */
+	public static final String RECEIPT_REST_TEMPLATE = "zenReceiptRestTemplate";
+	public static final int RECEIPT_READ_SECONDS = 120;
+
+	@Bean(RECEIPT_REST_TEMPLATE)
+	public RestTemplate zenReceiptRestTemplate(ZenProperties properties, Environment environment) {
+		return restTemplate(properties, ErpConnectors.isErpStore(environment), QUICK_CONNECT_SECONDS, RECEIPT_READ_SECONDS);
 	}
 
 	/** The RestTemplate of these settings, the head office's guard (also used by the tests). */
@@ -96,7 +111,7 @@ public class ZenConfig {
 		private final Pattern posts;
 		/**
 		 * 3.7.0: a ZEN own store's writes allowed too (salesOrders, shipAndInvoice, PATCH salesOrders(id); Z6 and Z7:
-		 * salesReturnOrders, posClosings).
+		 * salesReturnOrders, posClosings; Z9: PATCH transferOrders(id)/transferOrderLines(id), receiveTransfer).
 		 */
 		private final boolean storeWrites;
 
@@ -133,6 +148,9 @@ public class ZenConfig {
 						+ " stores' orders to their page" + (storeWrites ? ", a ZEN own store's tickets to " + ZenRestClient.SALES_ORDERS
 								+ ", their invoices to " + ZenRestClient.SHIP_AND_INVOICE + ", its returns to "
 								+ ZenRestClient.SALES_RETURN_ORDERS + ", its closings to " + ZenRestClient.POS_CLOSINGS
+								+ ", its transfers' receipts to " + ZenRestClient.RECEIVE_TRANSFER
+								+ ", the quantity to receive of one transfer line (PATCH " + ZenRestClient.TRANSFER_ORDERS
+								+ "(id)/" + ZenRestClient.TRANSFER_ORDER_LINES + "(id))"
 								+ " and the invoice fields of one"
 								+ " sales order (PATCH " + ZenRestClient.SALES_ORDERS + "(id))" : "") + ": " + request.getMethod() + " " + request.getURI()
 						+ " refused, nothing was sent.");
@@ -141,8 +159,8 @@ public class ZenConfig {
 		}
 
 		/**
-		 * 3.7.0, steps Z4 to Z7, a ZEN own store only: a POST to salesOrders, shipAndInvoice, salesReturnOrders or
-		 * posClosings (the address ends with the page, no query) or a PATCH of one sales order by its GUID (.../salesOrders(<guid>), no query).
+		 * 3.7.0, steps Z4 to Z9, a ZEN own store only: a POST to salesOrders, shipAndInvoice, salesReturnOrders,
+		 * posClosings or receiveTransfer (the address ends with the page, no query) or a PATCH of one sales order by its GUID (.../salesOrders(<guid>), no query).
 		 */
 		public boolean storeWriteAllowed(HttpRequest request) {
 			String path = request.getURI().getPath();
@@ -152,13 +170,26 @@ public class ZenConfig {
 			if (request.getMethod() == HttpMethod.POST) {
 				return path.endsWith("/" + ZenRestClient.SALES_ORDERS) || path.endsWith("/" + ZenRestClient.SHIP_AND_INVOICE)
 						|| path.endsWith("/" + ZenRestClient.SALES_RETURN_ORDERS)
-						|| path.endsWith("/" + ZenRestClient.POS_CLOSINGS);
+						|| path.endsWith("/" + ZenRestClient.POS_CLOSINGS)
+						|| path.endsWith("/" + ZenRestClient.RECEIVE_TRANSFER);
 			}
-			return request.getMethod() == HttpMethod.PATCH && ONE_SALES_ORDER.matcher(path).find();
+			return request.getMethod() == HttpMethod.PATCH
+					&& (ONE_SALES_ORDER.matcher(path).find() || ONE_TRANSFER_LINE.matcher(path).find());
 		}
 	}
 
+	/** A GUID, as Business Central writes its ids. */
+	static final String GUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+
 	/** 3.7.0: the address of one sales order, .../salesOrders(<guid>) at its end. */
-	static final Pattern ONE_SALES_ORDER = Pattern.compile("/" + ZenRestClient.SALES_ORDERS
-			+ "\\([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\)$");
+	static final Pattern ONE_SALES_ORDER = Pattern.compile("/" + ZenRestClient.SALES_ORDERS + "\\(" + GUID + "\\)$");
+
+	/** 3.7.0, step Z9: the address of one line of one transfer, .../transferOrders(<guid>)/transferOrderLines(<guid>). */
+	static final Pattern ONE_TRANSFER_LINE = Pattern.compile("/" + ZenRestClient.TRANSFER_ORDERS + "\\(" + GUID + "\\)/"
+			+ ZenRestClient.TRANSFER_ORDER_LINES + "\\(" + GUID + "\\)$");
+
+	/** 3.7.0, step Z9: true for a Business Central id (a GUID, trimmed). */
+	public static boolean isGuid(String id) {
+		return id != null && id.trim().matches(GUID);
+	}
 }

@@ -13,11 +13,12 @@ transfer reception (both features together: `transferreception.enabled` and `loc
 | Value | Effect |
 |---|---|
 | absent, blank, `false` | off: no Stock button, `GET /location-stock/{itemId}` answers 404 `LOCATION_STOCK_OFF` |
-| `true` | on, only with a connector that has `ErpAbility.LOCATION_STOCK` (today `parafendri`) |
+| `true` | on, only with a connector that has `ErpAbility.LOCATION_STOCK` (`parafendri`; 3.7.0: `zen` on a ZEN own store) |
 | anything else | the startup stops, naming the key |
 
 - `true` on a head office stops the startup (a head office has no till).
-- `true` with no connector, or with `emtop`, `zen` or `happyness`, stops the startup, naming the connector to choose.
+- `true` with no connector, or with `emtop` or `happyness`, stops the startup, naming the connector to choose (`zen`
+  has the ability since 3.7.0, step Z1; on its franchise head office the key stops the start as on any head office).
 - It needs only the connector's ability, not `ownership.supply=ERP`: reading the stock does not depend on who supplies
   the store.
 - The store type file (`store/src/main/resources/application-store.properties`) says `false`. Reference:
@@ -36,6 +37,9 @@ transfer reception (both features together: `transferreception.enabled` and `loc
   connector. `ParafendriReadException` implements it.
 - ParaFendri: the page `stockLevels` of the custom API `api/sat/zsretail/v1.0/companies(<id>)/`, GET
   `stockLevels?$filter=itemNo eq 'X'`. Details in `erp-sync.md`, "ParaFendri's connector".
+- ZEN own store (3.7.0, step Z8): the same page, filtered on the item and its variant, `itemNo eq 'X' and
+  variantCode eq 'V'` cut from the item code `X~V` (`ZenMapper.itemParts`; no `~`: `itemNo` only), a row of another
+  variant left out. Details in `erp-sync.md`, "ZEN own stores, steps Z8 and Z9".
 
 ## The endpoint (store)
 

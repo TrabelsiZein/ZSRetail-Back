@@ -423,7 +423,7 @@ class ZenStoreSalesTest {
 		assertTrue(store.storeWriteAllowed(request(HttpMethod.PATCH, ROOT + "salesOrders(" + ORDER_ID + ")")));
 		assertFalse(store.storeWriteAllowed(request(HttpMethod.PATCH, ROOT + "salesOrders(" + ORDER_ID + ")/salesOrderLines")));
 		assertFalse(store.storeWriteAllowed(request(HttpMethod.POST, ROOT + "salesOrders?x=1")));
-		assertFalse(store.storeWriteAllowed(request(HttpMethod.POST, ROOT + "receiveTransfer")), "not a page of these steps");
+		assertFalse(store.storeWriteAllowed(request(HttpMethod.POST, ROOT + "stockPoints")), "a page no step writes");
 		assertFalse(store.storeWriteAllowed(request(HttpMethod.DELETE, ROOT + "salesOrders(" + ORDER_ID + ")")));
 		assertFalse(headOffice.storeWriteAllowed(request(HttpMethod.POST, ROOT + "salesOrders")));
 		assertFalse(headOffice.storeWriteAllowed(request(HttpMethod.POST, ROOT + "shipAndInvoice")));

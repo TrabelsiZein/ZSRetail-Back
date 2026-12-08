@@ -247,7 +247,7 @@ class ErpAbilityBeansTest {
 	@DisplayName("3.7.0, step Z1: a ZEN own store (configs/customers) keeps the connector and none of the franchise head"
 			+ " office's beans (engine, catalogue source and settings, supply invoices); that head office keeps them all;"
 			+ " steps Z2 and Z3: the store's reads (ZenStoreReads) on the own store only; steps Z4 and Z5: its tickets and"
-			+ " invoices (ZenStoreSales) too")
+			+ " invoices (ZenStoreSales) too; step Z9: its transfers (ZenStoreTransfers)")
 	void zenOwnStoreAndHeadOffice() {
 		List<Class<?>> headOfficeOnly = Arrays.asList(
 				com.digithink.zsretail.connector.zen.client.ZenCatalogueSource.class,
@@ -268,6 +268,9 @@ class ErpAbilityBeansTest {
 		// 3.7.0, steps Z4 and Z5: the store's tickets and invoices, on a ZEN own store only
 		Class<?> storeSales = com.digithink.zsretail.connector.zen.sync.ZenStoreSales.class;
 		assertTrue(registered(store, storeSales), "own store ZenStoreSales");
+		// 3.7.0, step Z9: the store's transfer reception, on a ZEN own store only
+		Class<?> storeTransfers = com.digithink.zsretail.connector.zen.sync.ZenStoreTransfers.class;
+		assertTrue(registered(store, storeTransfers), "own store ZenStoreTransfers");
 		for (List<Class<?>> beans : Arrays.asList(ENGINE_BEANS, STOCK_POINT_BEANS, headOfficeOnly)) {
 			for (Class<?> bean : beans) {
 				assertTrue(!registered(store, bean), "own store " + bean.getSimpleName());
@@ -277,6 +280,7 @@ class ErpAbilityBeansTest {
 		assertTrue(!NodeOwnership.isErpStoreSet(headOffice));
 		assertTrue(!registered(headOffice, storeReads), "head office ZenStoreReads");
 		assertTrue(!registered(headOffice, storeSales), "head office ZenStoreSales");
+		assertTrue(!registered(headOffice, storeTransfers), "head office ZenStoreTransfers");
 		for (List<Class<?>> beans : Arrays.asList(ENGINE_BEANS, STOCK_POINT_BEANS, headOfficeOnly, everywhere)) {
 			for (Class<?> bean : beans) {
 				assertTrue(registered(headOffice, bean), "head office " + bean.getSimpleName());

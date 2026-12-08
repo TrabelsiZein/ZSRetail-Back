@@ -1,5 +1,7 @@
 package com.digithink.zsretail.connector.zen.connector;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +16,7 @@ import com.digithink.zsretail.connector.zen.sync.ZenInvoices;
 import com.digithink.zsretail.connector.zen.sync.ZenStoreOrders;
 import com.digithink.zsretail.connector.zen.sync.ZenStoreReads;
 import com.digithink.zsretail.connector.zen.sync.ZenStoreSales;
+import com.digithink.zsretail.connector.zen.sync.ZenStoreTransfers;
 import com.digithink.zsretail.erp.api.CatalogueRun;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
 import com.digithink.zsretail.erp.api.ErpCategories;
@@ -28,6 +31,7 @@ import com.digithink.zsretail.erp.api.dto.ErpItemSectionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpInvoiceResult;
 import com.digithink.zsretail.erp.api.dto.ErpItemSubFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpLocationDTO;
+import com.digithink.zsretail.erp.api.dto.ErpLocationStockDTO;
 import com.digithink.zsretail.erp.api.dto.ErpOperationResult;
 import com.digithink.zsretail.erp.api.dto.ErpPaymentHeaderDTO;
 import com.digithink.zsretail.erp.api.dto.ErpPaymentLineDTO;
@@ -42,13 +46,16 @@ import com.digithink.zsretail.erp.api.dto.ErpSupplyInvoiceDTO;
 import com.digithink.zsretail.erp.api.dto.ErpSyncFilter;
 import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketLineDTO;
+import com.digithink.zsretail.erp.api.dto.ErpTransferOrderDTO;
+import com.digithink.zsretail.erp.api.dto.ErpTransferReceiptResult;
 import com.digithink.zsretail.erp.api.dto.ErpVariantStockDTO;
 import com.digithink.zsretail.erp.api.dto.PullOperationResult;
 
 /**
  * Item variants (ZEN), step 8: the ERP connector of ZEN's NAV. Read only on the franchise head office (but the stores'
  * orders, 3.1.1); 3.7.0, a ZEN own store posts its tickets and asks their invoices (steps Z4 and Z5), its returns and
- * its closings with their payments (Z6 and Z7). Exists only with
+ * its closings with their payments (Z6 and Z7), reads the stock of every location and receives its transfers (Z8 and
+ * Z9). Exists only with
  * erp.connector=zen, on a head office whose catalogue only comes from the ERP (ZenStartupCheck); then the only
  * ErpConnector bean. The catalogue is read by the engine's single job SYNC_CATALOGUE through
  * {@code ZenCatalogueSource}: the catalogue fetches of this interface answer none, as every other fetch but the
@@ -78,6 +85,8 @@ public class ZenConnector implements ErpConnector {
 
 	/** 3.7.0, steps Z4 to Z7: a ZEN own store's tickets, invoices, returns and closings; null on the franchise head office. */
 	private final ZenStoreSales storeSales;
+	/** 3.7.0, step Z9: a ZEN own store's transfer reception; null on the franchise head office. */
+	private final ZenStoreTransfers storeTransfers;
 
 	/**
 	 * 3.7.0, step Z1: the supply invoices exist on the franchise head office only (ZenHeadOfficeCondition); a ZEN own
@@ -85,8 +94,10 @@ public class ZenConnector implements ErpConnector {
 	 */
 	@Autowired
 	public ZenConnector(ObjectProvider<ZenInvoices> invoices, ZenStoreOrders orders,
-			ObjectProvider<ZenStoreReads> storeReads, ObjectProvider<ZenStoreSales> storeSales) {
-		this(invoices.getIfAvailable(), orders, storeReads.getIfAvailable(), storeSales.getIfAvailable());
+			ObjectProvider<ZenStoreReads> storeReads, ObjectProvider<ZenStoreSales> storeSales,
+			ObjectProvider<ZenStoreTransfers> storeTransfers) {
+		this(invoices.getIfAvailable(), orders, storeReads.getIfAvailable(), storeSales.getIfAvailable(),
+				storeTransfers.getIfAvailable());
 	}
 
 	/** With the supply invoices given (null: none) and the stores' orders; no store reads (the head office). */
@@ -102,10 +113,17 @@ public class ZenConnector implements ErpConnector {
 	/** With a ZEN own store's tickets and invoices too (null: none, every push a failure). */
 	public ZenConnector(ZenInvoices invoices, ZenStoreOrders orders, ZenStoreReads storeReads,
 			ZenStoreSales storeSales) {
+		this(invoices, orders, storeReads, storeSales, null);
+	}
+
+	/** With a ZEN own store's transfer reception too (null: none, not supported). */
+	public ZenConnector(ZenInvoices invoices, ZenStoreOrders orders, ZenStoreReads storeReads,
+			ZenStoreSales storeSales, ZenStoreTransfers storeTransfers) {
 		this.invoices = invoices;
 		this.orders = orders;
 		this.storeReads = storeReads;
 		this.storeSales = storeSales;
+		this.storeTransfers = storeTransfers;
 	}
 
 	/** Without the stores' orders: used by the tests of the invoices. */
@@ -230,6 +248,45 @@ public class ZenConnector implements ErpConnector {
 			return Collections.emptyList();
 		}
 		return storeReads.barcodes(filter == null ? null : filter.getUpdatedAfter(), LAST_PULL::set);
+	}
+
+	/**
+	 * 3.7.0, step Z8: a ZEN own store's item in every location, read now ({@link ZenStoreReads#locationStock}: itemNo
+	 * and variantCode); elsewhere as before (not supported).
+	 */
+	@Override
+	public List<ErpLocationStockDTO> fetchLocationStock(String itemNo) {
+		return storeReads == null ? ErpConnector.super.fetchLocationStock(itemNo)
+				: storeReads.locationStock(itemNo, LAST_PULL::set);
+	}
+
+	/** 3.7.0, step Z9: a ZEN own store's transfers in transit ({@link ZenStoreTransfers}); elsewhere not supported. */
+	@Override
+	public List<ErpTransferOrderDTO> fetchTransfersInTransit() {
+		return storeTransfers == null ? ErpConnector.super.fetchTransfersInTransit()
+				: storeTransfers.transfersInTransit(LAST_PULL::set);
+	}
+
+	/** 3.7.0, step Z9: one transfer with its lines ({@link ZenStoreTransfers}); elsewhere not supported. */
+	@Override
+	public ErpTransferOrderDTO fetchTransferInTransit(String transferNo) {
+		return storeTransfers == null ? ErpConnector.super.fetchTransferInTransit(transferNo)
+				: storeTransfers.transferInTransit(transferNo, LAST_PULL::set);
+	}
+
+	/** 3.7.0, step Z9: a line's quantity to receive, by its own id ({@link ZenStoreTransfers}); elsewhere not supported. */
+	@Override
+	public ErpOperationResult setTransferLineQuantityToReceive(String transferId, String lineId, BigDecimal quantity) {
+		return storeTransfers == null
+				? ErpConnector.super.setTransferLineQuantityToReceive(transferId, lineId, quantity)
+				: storeTransfers.setTransferLineQuantityToReceive(transferId, lineId, quantity);
+	}
+
+	/** 3.7.0, step Z9: the transfer received ({@link ZenStoreTransfers}); elsewhere not supported. */
+	@Override
+	public ErpTransferReceiptResult receiveTransfer(String transferNo, LocalDate postingDate) {
+		return storeTransfers == null ? ErpConnector.super.receiveTransfer(transferNo, postingDate)
+				: storeTransfers.receiveTransfer(transferNo, postingDate);
 	}
 
 	/** 3.7.0, step Z2: a ZEN own store's locations (the admin picks its own); none on the head office. */

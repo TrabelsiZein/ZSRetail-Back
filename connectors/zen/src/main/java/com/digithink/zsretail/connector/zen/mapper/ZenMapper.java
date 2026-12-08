@@ -23,6 +23,7 @@ import com.digithink.zsretail.connector.zen.dto.ZenInvoiceRow;
 import com.digithink.zsretail.connector.zen.dto.ZenLocationRow;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesOrder;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesReturnOrder;
+import com.digithink.zsretail.connector.zen.dto.ZenStockLevelRow;
 import com.digithink.zsretail.connector.zen.dto.ZenStockPointRow;
 import com.digithink.zsretail.erp.api.ErpBarcodeRow;
 import com.digithink.zsretail.erp.api.ErpCategories;
@@ -37,6 +38,7 @@ import com.digithink.zsretail.erp.api.dto.ErpItemFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSectionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemSubFamilyDTO;
 import com.digithink.zsretail.erp.api.dto.ErpLocationDTO;
+import com.digithink.zsretail.erp.api.dto.ErpLocationStockDTO;
 import com.digithink.zsretail.erp.api.dto.ErpReturnDTO;
 import com.digithink.zsretail.erp.api.dto.ErpReturnLineDTO;
 import com.digithink.zsretail.erp.api.dto.ErpSessionDTO;
@@ -761,6 +763,49 @@ public class ZenMapper {
 
 	private static BigDecimal decimal(Double value) {
 		return value == null ? null : BigDecimal.valueOf(value);
+	}
+
+	// ─── 3.7.0, ZEN own stores (step Z8): stock in all locations ─
+
+	/** A stockLevels row of another item, or of another variant than the one asked. */
+	public static final String OTHER_ITEM = "another itemNo or variantCode";
+	/** A stockLevels row of a location already given (the first kept). */
+	public static final String SAME_LOCATION = "same location twice";
+
+	/**
+	 * Step Z8: the stockLevels rows of one store item to its stock by location, in the ERP's order, as ParaFendri's
+	 * (ParafendriMapper.stockLevels). The item code is cut by {@link #itemParts}: rows of another itemNo, or, when the
+	 * code has a variant, of another variantCode (case ignored), are left out; a code without ~ keeps every row of its
+	 * itemNo. Also left out: a blank locationCode, the same location twice (the first kept). The quantity as given (null
+	 * stays null: unknown, never 0).
+	 */
+	public ErpRead<ErpLocationStockDTO> stockLevels(String itemCode, List<ZenStockLevelRow> rows) {
+		String[] parts = itemParts(itemCode);
+		String wantedItem = trimmed(parts[0]);
+		String wantedVariant = parts[1];
+		Map<String, Integer> leftOut = new LinkedHashMap<>();
+		Set<String> seen = new HashSet<>();
+		List<ErpLocationStockDTO> stock = new ArrayList<>();
+		for (ZenStockLevelRow row : rows) {
+			String code = trimmed(row.getLocationCode());
+			if (code.isEmpty()) {
+				count(leftOut, BLANK_CODE);
+				continue;
+			}
+			String rowItem = trimmed(row.getItemNo());
+			String rowVariant = trimmed(row.getVariantCode());
+			if ((!rowItem.isEmpty() && !rowItem.equalsIgnoreCase(wantedItem))
+					|| (wantedVariant != null && !rowVariant.isEmpty() && !rowVariant.equalsIgnoreCase(wantedVariant))) {
+				count(leftOut, OTHER_ITEM);
+				continue;
+			}
+			if (!seen.add(code.toUpperCase(Locale.ROOT))) {
+				count(leftOut, SAME_LOCATION);
+				continue;
+			}
+			stock.add(new ErpLocationStockDTO(code, row.getInventory(), modifiedAt(row.getLastModifiedDateTime())));
+		}
+		return new ErpRead<>(stock, rows.size(), leftOut, new LinkedHashMap<>(), null);
 	}
 
 	// ─── Invoices (step 9) ──────────────────────────────────────

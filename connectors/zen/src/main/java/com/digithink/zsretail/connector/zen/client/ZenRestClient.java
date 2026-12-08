@@ -1,8 +1,10 @@
 package com.digithink.zsretail.connector.zen.client;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -50,8 +52,12 @@ import com.digithink.zsretail.connector.zen.dto.ZenInvoiceRow;
 import com.digithink.zsretail.connector.zen.dto.ZenLocationRow;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesOrder;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesOrderRow;
+import com.digithink.zsretail.connector.zen.dto.ZenReceiveTransferRow;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesReturnOrder;
+import com.digithink.zsretail.connector.zen.dto.ZenStockLevelRow;
 import com.digithink.zsretail.connector.zen.dto.ZenStockPointRow;
+import com.digithink.zsretail.connector.zen.dto.ZenTransferOrderLineRow;
+import com.digithink.zsretail.connector.zen.dto.ZenTransferOrderRow;
 import com.digithink.zsretail.connector.zen.mapper.ZenMapper;
 import com.digithink.zsretail.connector.zen.mapper.ZenOrderFields;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
@@ -97,17 +103,26 @@ public class ZenRestClient implements ZenSource, ZenInvoiceSource {
 
 	/** 3.7.0, step Z5: the short timeouts, inside ErpQuickCalls.run (the "invoice now" click). */
 	private final RestTemplate quickTemplate;
+	/** 3.7.0, step Z9: the receipt's timeouts (POST receiveTransfer, ZenConfig.RECEIPT_READ_SECONDS). */
+	private final RestTemplate receiptTemplate;
 
 	/** One RestTemplate for every call (the tests). */
 	public ZenRestClient(RestTemplate restTemplate, ZenProperties properties) {
-		this(restTemplate, restTemplate, properties);
+		this(restTemplate, restTemplate, restTemplate, properties);
+	}
+
+	/** The job's and the quick RestTemplates, the receipt through the quick one (the tests). */
+	public ZenRestClient(RestTemplate restTemplate, RestTemplate quickTemplate, ZenProperties properties) {
+		this(restTemplate, quickTemplate, quickTemplate, properties);
 	}
 
 	@Autowired
 	public ZenRestClient(@Qualifier(ZenConfig.REST_TEMPLATE) RestTemplate restTemplate,
-			@Qualifier(ZenConfig.QUICK_REST_TEMPLATE) RestTemplate quickTemplate, ZenProperties properties) {
+			@Qualifier(ZenConfig.QUICK_REST_TEMPLATE) RestTemplate quickTemplate,
+			@Qualifier(ZenConfig.RECEIPT_REST_TEMPLATE) RestTemplate receiptTemplate, ZenProperties properties) {
 		this.restTemplate = restTemplate;
 		this.quickTemplate = quickTemplate;
+		this.receiptTemplate = receiptTemplate;
 		this.properties = properties;
 	}
 
@@ -508,9 +523,190 @@ public class ZenRestClient implements ZenSource, ZenInvoiceSource {
 				"the next run looks it up before posting again");
 	}
 
+	// ─── 3.7.0, ZEN own stores (step Z8): stock in all locations ─
+
+	/** One item's (and variant's) stock in every location of the company. GET only. */
+	public static final String STOCK_LEVELS = "stockLevels";
+	private static final ParameterizedTypeReference<ZenCollection<ZenStockLevelRow>> STOCK_LEVEL_ROWS =
+			new ParameterizedTypeReference<ZenCollection<ZenStockLevelRow>>() {
+			};
+
+	/**
+	 * stockLevels?$filter=itemNo eq 'X' and variantCode eq 'V' (quotes doubled), the item code cut by {@link
+	 * ZenMapper#itemParts}; a code without ~: itemNo eq 'X' only. No $select.
+	 */
+	public URI stockLevelsUri(String itemCode) {
+		return page(STOCK_LEVELS).queryParam("$filter", stockLevelsFilter(itemCode)).build().encode().toUri();
+	}
+
+	/** The filter of {@link #stockLevelsUri}. */
+	public static String stockLevelsFilter(String itemCode) {
+		String[] parts = ZenMapper.itemParts(itemCode);
+		return "itemNo eq '" + quoted(parts[0]) + "'"
+				+ (parts[1] == null ? "" : " and variantCode eq '" + quoted(parts[1]) + "'");
+	}
+
+	/** The rows of one item code, one per location, next links followed (short timeouts inside ErpQuickCalls.run). */
+	public List<ZenStockLevelRow> readStockLevels(String itemCode) {
+		return readAll(STOCK_LEVELS, stockLevelsUri(itemCode), STOCK_LEVEL_ROWS);
+	}
+
+	// ─── 3.7.0, ZEN own stores (step Z9): transferOrders, receiveTransfer ─
+
+	/** The transfers shipped and not fully received (GET; PATCH of a line's qtyToReceive). */
+	public static final String TRANSFER_ORDERS = "transferOrders";
+	/** The lines of a transfer, under it. */
+	public static final String TRANSFER_ORDER_LINES = "transferOrderLines";
+	/** The page that receives a transfer ({ transferOrderNo, postingDate }); the request is not kept. */
+	public static final String RECEIVE_TRANSFER = "receiveTransfer";
+	private static final ParameterizedTypeReference<ZenCollection<ZenTransferOrderRow>> TRANSFER_ORDER_ROWS =
+			new ParameterizedTypeReference<ZenCollection<ZenTransferOrderRow>>() {
+			};
+	private static final ParameterizedTypeReference<ZenCollection<ZenTransferOrderLineRow>> TRANSFER_ORDER_LINE_ROWS =
+			new ParameterizedTypeReference<ZenCollection<ZenTransferOrderLineRow>>() {
+			};
+
+	/** base-url / api-path / companies(id) / transferOrders. */
+	public String transferOrdersAddress() {
+		return page(TRANSFER_ORDERS).build().toUriString();
+	}
+
+	/** transferOrders?$filter=transferToCode eq 'L' (a quote doubled): the headers only, no $expand. */
+	public URI transferOrdersUri(String locationCode) {
+		return page(TRANSFER_ORDERS).queryParam("$filter", "transferToCode eq '" + quoted(locationCode) + "'").build()
+				.encode().toUri();
+	}
+
+	/**
+	 * transferOrders?$filter=number eq 'N' and transferToCode eq 'L'&$expand=transferOrderLines (quotes doubled): one
+	 * transfer of this store, with its lines.
+	 */
+	public URI transferOrderUri(String locationCode, String number) {
+		return page(TRANSFER_ORDERS)
+				.queryParam("$filter", "number eq '" + quoted(number) + "' and transferToCode eq '" + quoted(locationCode)
+						+ "'")
+				.queryParam("$expand", TRANSFER_ORDER_LINES).build().encode().toUri();
+	}
+
+	/** The transfers shipped to this location and not fully received, their headers only, next links followed. */
+	public List<ZenTransferOrderRow> readTransferOrders(String locationCode) {
+		return readAll(TRANSFER_ORDERS, transferOrdersUri(locationCode), TRANSFER_ORDER_ROWS);
+	}
+
+	/**
+	 * The rows of one transfer number of this location, with ALL their lines, as ParaFendri's: Business Central paging
+	 * the expanded lines (transferOrderLines@odata.nextLink), the next links are followed to the last page; a line given
+	 * twice (same id) is kept once. A page of lines that cannot be read refuses the whole transfer: never given in part.
+	 */
+	public List<ZenTransferOrderRow> readTransferOrder(String locationCode, String number) {
+		URI first = transferOrderUri(locationCode, number);
+		List<ZenTransferOrderRow> rows = readAll(TRANSFER_ORDERS, first, TRANSFER_ORDER_ROWS);
+		for (ZenTransferOrderRow row : rows) {
+			String next = row.getTransferOrderLinesNextLink();
+			if (next == null || next.trim().isEmpty()) {
+				continue;
+			}
+			List<ZenTransferOrderLineRow> rest;
+			try {
+				rest = readAll(TRANSFER_ORDER_LINES, first.resolve(next.trim()), TRANSFER_ORDER_LINE_ROWS);
+			} catch (ZenReadException | IllegalArgumentException e) {
+				throw new ZenReadException(TRANSFER_ORDER_LINES,
+						e instanceof ZenReadException ? ((ZenReadException) e).getStatus() : null,
+						"zen: reading the transfer " + number + " failed: its lines after the first page (" + next.trim()
+								+ ") could not be read: " + e.getMessage() + "; a transfer is never read in part",
+						e);
+			}
+			row.setTransferOrderLines(allLines(row.getTransferOrderLines(), rest));
+			row.setTransferOrderLinesNextLink(null);
+		}
+		return rows;
+	}
+
+	/** The lines of the first page then the others, a line of the same id (trimmed, case ignored) once. */
+	static List<ZenTransferOrderLineRow> allLines(List<ZenTransferOrderLineRow> firstPage,
+			List<ZenTransferOrderLineRow> rest) {
+		List<ZenTransferOrderLineRow> lines = new ArrayList<>();
+		Set<String> seen = new HashSet<>();
+		for (List<ZenTransferOrderLineRow> page : java.util.Arrays.asList(firstPage, rest)) {
+			if (page == null) {
+				continue;
+			}
+			for (ZenTransferOrderLineRow line : page) {
+				String id = line.getId() == null ? "" : line.getId().trim().toLowerCase(Locale.ROOT);
+				if (id.isEmpty() || seen.add(id)) {
+					lines.add(line);
+				}
+			}
+		}
+		return lines;
+	}
+
+	/** base-url / api-path / companies(id) / transferOrders(id) / transferOrderLines(lineId). */
+	public String transferOrderLineAddress(String transferId, String lineId) {
+		return transferOrdersAddress() + "(" + transferId.trim() + ")/" + TRANSFER_ORDER_LINES + "(" + lineId.trim() + ")";
+	}
+
+	/** The body of the PATCH, { "qtyToReceive": n }. */
+	public static Map<String, Object> quantityToReceiveRequest(BigDecimal quantity) {
+		return Collections.singletonMap("qtyToReceive", quantity);
+	}
+
+	/**
+	 * The quantity to receive of one line, PATCH transferOrders(id)/transferOrderLines(lineId) { "qtyToReceive": n }
+	 * with If-Match: * (the API's rule), as ParaFendri's. Safe to repeat. Ids that are not GUIDs are refused before
+	 * anything is sent. A refusal throws {@link ZenReadException} REFUSED with Business Central's text; no connection:
+	 * NOT_REACHABLE; no answer after sending: NO_ANSWER (the line is read again and set again if need be).
+	 */
+	public void patchTransferOrderLine(String transferId, String lineId, BigDecimal quantity) {
+		if (!ZenConfig.isGuid(transferId) || !ZenConfig.isGuid(lineId)) {
+			throw new ZenReadException(TRANSFER_ORDER_LINES, null, "zen: setting the quantity to receive failed: the"
+					+ " transfer id '" + transferId + "' or the line id '" + lineId + "' is not a Business Central id;"
+					+ " nothing was sent", null);
+		}
+		write(template(), TRANSFER_ORDER_LINES, URI.create(transferOrderLineAddress(transferId, lineId)),
+				HttpMethod.PATCH, quantityToReceiveRequest(quantity), "*", String.class,
+				"setting the quantity to receive of line " + lineId.trim() + " of transfer " + transferId.trim() + " to "
+						+ (quantity == null ? null : quantity.toPlainString()),
+				"read again and set again if need be");
+	}
+
+	/** base-url / api-path / companies(id) / receiveTransfer. */
+	public String receiveTransferAddress() {
+		return page(RECEIVE_TRANSFER).build().toUriString();
+	}
+
+	/** The body of the POST, { "transferOrderNo": "N", "postingDate": "yyyy-MM-dd" } (no date: none). */
+	public static Map<String, String> receiveTransferRequest(String transferOrderNo, LocalDate postingDate) {
+		Map<String, String> body = new LinkedHashMap<>();
+		body.put("transferOrderNo", transferOrderNo == null ? null : transferOrderNo.trim());
+		if (postingDate != null) {
+			body.put("postingDate", postingDate.format(DateTimeFormatter.ISO_LOCAL_DATE));
+		}
+		return body;
+	}
+
+	/**
+	 * One transfer received, POST receiveTransfer { transferOrderNo, postingDate }, all or nothing, through the receipt's
+	 * RestTemplate whoever calls, as ParaFendri's; Business Central's answer, the receipt's row. NOT safe to repeat. A
+	 * refusal throws REFUSED with Business Central's text; the connection failed: NOT_REACHABLE (nothing sent); no answer
+	 * after sending: NO_ANSWER (it may be received: the transfer is read again before anything else).
+	 */
+	public ZenReceiveTransferRow postReceiveTransfer(String transferOrderNo, LocalDate postingDate) {
+		return write(receiptTemplate, RECEIVE_TRANSFER, URI.create(receiveTransferAddress()), HttpMethod.POST,
+				receiveTransferRequest(transferOrderNo, postingDate), null, ZenReceiveTransferRow.class,
+				"receiving the transfer " + transferOrderNo + " (" + RECEIVE_TRANSFER + ")",
+				"the transfer is read again before anything else");
+	}
+
 	/** One write with a JSON body (If-Match when given); its answer, or a {@link ZenReadException} saying why. */
 	private <T> T write(String page, URI uri, HttpMethod method, Object body, String ifMatch, Class<T> answer,
 			String what, String after) {
+		return write(template(), page, uri, method, body, ifMatch, answer, what, after);
+	}
+
+	/** {@link #write} through this RestTemplate. */
+	private <T> T write(RestTemplate through, String page, URI uri, HttpMethod method, Object body, String ifMatch,
+			Class<T> answer, String what, String after) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setContentType(MediaType.APPLICATION_JSON);
 		headers.setAccept(Collections.singletonList(MediaType.APPLICATION_JSON));
@@ -518,7 +714,7 @@ public class ZenRestClient implements ZenSource, ZenInvoiceSource {
 			headers.set(HttpHeaders.IF_MATCH, ifMatch);
 		}
 		try {
-			return template().exchange(uri, method, new HttpEntity<>(body, headers), answer).getBody();
+			return through.exchange(uri, method, new HttpEntity<>(body, headers), answer).getBody();
 		} catch (HttpStatusCodeException e) {
 			throw new ZenReadException(page, e.getRawStatusCode(), "zen: " + what + " failed: HTTP "
 					+ e.getRawStatusCode() + " " + e.getStatusText() + ": "
