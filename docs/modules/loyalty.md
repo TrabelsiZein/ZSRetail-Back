@@ -415,8 +415,8 @@ Tests: `LoyaltyCardCheckTest` (each refusal, a list), `LoyaltyMemberTypedCardTes
 ### Members import (3.7.0, step 2b)
 
 Loyalty members step 2b: at the **head office**, the members of the Excel file ZEN fills are imported (built for
-200,000 lines). Back end only in this step (`core.loyaltyimport`, every bean `@ConditionalOnInstallation(HEAD_OFFICE)`);
-the front's tab comes next. A store whose loyalty is `LOCAL` (a franchise) does not have it yet: the service is in core
+200,000 lines). The back end in step 2b (`core.loyaltyimport`, every bean `@ConditionalOnInstallation(HEAD_OFFICE)`),
+the screen in step 2d (below, "The page"). A store whose loyalty is `LOCAL` (a franchise) does not have it yet: the service is in core
 and the head office's only part is its hook (`LoyaltyImportHooks`), so a store may get its own later.
 
 **The file** (`LoyaltyImportFile`, read as a stream with POI's SAX reader: the sheet is never held whole). The sheet
@@ -493,6 +493,21 @@ A real run writes the event `LOYALTY_MEMBERS_IMPORTED` (Notable, subject Loyalty
   code, params, message], page, size, totalElements}`, in the file's order.
 - `GET /runs/{id}/report`: the `.xlsx` report (a summary sheet, then every line with its level, card, column and
   reason, in the language asked; right to left in Arabic). `GET /template`: the empty import file.
+
+**The page** (step 2d, front `ZSRetail-Front`): the tab "Adhérents fidélité" of the Data import page
+(`DataImport.vue`), the one place for the Excel imports (a tab per kind: "Catalogue et prix" is the wizard of before,
+`data-import/CatalogueImportWizard.vue`; the imports to come are tabs). Head office only, with the right
+`write:admin-loyalty-import`; its own route `/headoffice/settings/data-import/loyalty-members`
+(`admin-headoffice-loyalty-import`), reached from Clients & fidélité › Import des adhérents and the Members page's
+"Importer" button (the Roles page lists the right with that menu link). In order: the template; the file and the
+function (required when an active one exists); "Vérifier le fichier" (a dry run: upload, then the phases read every
+second); the result (counts, the refused lines and warnings by pages of 50, line, card, column and reason in the
+screen's language, the report); "Importer N adhérents", enabled only after a check that ended `DONE` of that same file
+(name, size, date) and function, with a confirmation naming N; the runs' history (the last 50: date, user, file,
+check or import, status, counts; a run's result and report). A run going on that the tab did not start (another user,
+another tab) is shown with its progress and the starts wait. The "same file" rule is the screen's: the real run reads
+the whole file again and checks every line again, so a direct API call cannot import a line the checks refuse.
+Calls and rules: `src/libs/loyalty-import.js`.
 
 Texts: `LoyaltyImportTexts`, each code in French, English and Arabic. Tests: `LoyaltyImportFileTest`,
 `LoyaltyImportChecksTest`, `LoyaltyImportTextsTest`, `LoyaltyImportTablesTest` (the script in Hibernate's form),

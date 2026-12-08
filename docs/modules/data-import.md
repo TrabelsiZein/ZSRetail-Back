@@ -9,7 +9,16 @@
 - Uses **Apache POI** (already in `pom.xml` at version 5.0.0) for Excel parsing
 - **Upsert logic**: updates existing records if the unique code already exists, creates new ones otherwise — safe for re-imports
 
-### UI — 4-Step Wizard (`DataImport.vue`)
+### The page: one place for the Excel imports (3.7.0)
+
+Since 3.7.0 (loyalty members step 2d) `DataImport.vue` is the page of every Excel import: the admin pages' gradient
+banner, then a tab per kind of import. "Catalogue et prix" is the wizard below, unchanged, in
+`data-import/CatalogueImportWizard.vue`. "Adhérents fidélité" (head office, right `write:admin-loyalty-import`, its own
+route `admin-headoffice-loyalty-import`) is the loyalty members import: `docs/modules/loyalty.md`, "Members import",
+"The page". A tab is shown by its own right, so a user with one right sees only its tab; with one tab, no tab bar. A new
+import (the next ones for ZEN) is a new tab with its own component under `views/admin/data-import/`.
+
+### UI — 4-Step Wizard (`data-import/CatalogueImportWizard.vue`, before 3.7.0 `DataImport.vue`)
 
 **Step 1 — Entity Selection**
 - 5 responsive cards with Feather icons and descriptions

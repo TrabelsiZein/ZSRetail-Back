@@ -27,7 +27,8 @@ import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.ZZDataInitializer;
 
 /**
- * 3.7.0, loyalty members step 2b: the members import's API, at the head office (the front's tab comes next). Every call
+ * 3.7.0, loyalty members step 2b: the members import's API, at the head office (step 2d: the Data import page's tab
+ * "Adhérents fidélité"). Every call
  * needs the right {@value ZZDataInitializer#LOYALTY_IMPORT_PERMISSION} (403 LOYALTY_IMPORT_FORBIDDEN). A refusal:
  * {error (in the language asked), code, params}. lang: fr (default), en, ar.
  * <ul>

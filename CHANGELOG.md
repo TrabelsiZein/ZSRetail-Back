@@ -145,7 +145,7 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops
-  the sellers of a 3.7.0 store's tickets).
+  the sellers of a 3.7.0 store's tickets). Step 2d: the members import (the head office's Data import page).
 
 ## 3.6.0 — released 2026-12-06 (branch `release/3.6.0`, tag `v3.6.0`, opened from tag `v3.5.0` on 2026-11-27)
 
