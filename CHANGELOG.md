@@ -159,6 +159,12 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   499.475, total 499.474). The total keeps the sales report's rounding; each row gets its share of it to the
   thousandth (the rest to the largest remainders, before a seller is picked out); `SellerReportTest.rounding`.
 
+### Build
+- `xml-apis` excluded from `poi-ooxml` in `core/pom.xml` (it came through batik-all 1.13 → batik-dom): a duplicate of
+  the JDK's `java.xml` packages (`javax.xml.parsers`, `org.xml.sax`, `org.w3c.dom`), it broke the Eclipse build of
+  `LoyaltyImportFile` ("package accessible from more than one module"). No runtime change: the JDK's module always
+  wins on Java 9+; `xml-apis-ext` (SVG/SMIL interfaces, used by batik) stays.
+
 ### Config
 - `seller.enabled` (store, default false; the store type file says false): `docs/config/reference-store.properties`,
   and in `reference-headoffice.properties` as ignored there.
