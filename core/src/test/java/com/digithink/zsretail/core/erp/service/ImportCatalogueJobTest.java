@@ -4,9 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,6 +22,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
+import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
 import com.digithink.zsretail.erp.api.ErpSyncWarningException;
 import com.digithink.zsretail.erp.api.dto.ErpItemBarcodeDTO;
@@ -39,6 +43,7 @@ class ImportCatalogueJobTest {
 	private ErpSynchronizationManager manager;
 	private ErpItemBootstrapService bootstrap;
 	private ErpSyncCheckpointService checkpoints;
+	private ErpCommunicationService communications;
 	private ImportCatalogueJob job;
 
 	private final List<ErpItemCategoryDTO> categories = Arrays.asList(new ErpItemCategoryDTO());
@@ -58,7 +63,9 @@ class ImportCatalogueJobTest {
 		manager = mock(ErpSynchronizationManager.class);
 		bootstrap = mock(ErpItemBootstrapService.class);
 		checkpoints = mock(ErpSyncCheckpointService.class);
-		job = new ImportCatalogueJob(manager, bootstrap, checkpoints);
+		communications = mock(ErpCommunicationService.class);
+		job = new ImportCatalogueJob(manager, bootstrap, checkpoints, communications);
+		when(bootstrap.hasErpItem()).thenReturn(true);
 		when(checkpoints.createFilterForCataloguePart(ErpSyncOperation.IMPORT_ITEM_FAMILIES)).thenReturn(familiesFilter);
 		when(checkpoints.createFilterForCataloguePart(ErpSyncOperation.IMPORT_ITEM_SUBFAMILIES))
 				.thenReturn(subFamiliesFilter);
@@ -90,10 +97,32 @@ class ImportCatalogueJobTest {
 		order.verify(manager).pullItems(itemsFilter);
 		order.verify(bootstrap).importItems(items);
 		order.verify(checkpoints).updateLastSyncForCataloguePart(ErpSyncOperation.IMPORT_ITEMS, items);
+		order.verify(bootstrap).hasErpItem();
 		order.verify(manager).pullItemBarcodes(barcodesFilter);
 		order.verify(bootstrap).importItemBarcodes(barcodes);
 		order.verify(checkpoints).updateLastSyncForCataloguePart(ErpSyncOperation.IMPORT_ITEM_BARCODES, barcodes);
 		order.verifyNoMoreInteractions();
+		verify(communications, never()).logOperation(any(), any(), any(), any(), any(), any(), any(), any());
+	}
+
+	@Test
+	@DisplayName("3.7.0: no ERP item in the store yet: barcodes not read nor imported, their checkpoint not moved, one"
+			+ " WARNING row; the run ends normally, the parts before saved")
+	void noItemYet() {
+		when(bootstrap.hasErpItem()).thenReturn(false);
+		when(manager.pullItems(itemsFilter)).thenReturn(Collections.emptyList());
+
+		job.run();
+
+		verify(bootstrap).importItems(Collections.emptyList());
+		verify(manager, never()).pullItemBarcodes(any());
+		verify(bootstrap, never()).importItemBarcodes(any());
+		verify(checkpoints, never()).createFilterForCataloguePart(ErpSyncOperation.IMPORT_ITEM_BARCODES);
+		verify(checkpoints, never()).updateLastSyncForCataloguePart(eq(ErpSyncOperation.IMPORT_ITEM_BARCODES), any());
+		verify(communications).logOperation(eq(ErpSyncOperation.IMPORT_ITEM_BARCODES), isNull(), isNull(),
+				eq(ErpCommunicationStatus.WARNING), isNull(), eq("Barcodes not read: no item in this store yet"), any(),
+				any());
+		verify(communications, times(1)).logOperation(any(), any(), any(), any(), any(), any(), any(), any());
 	}
 
 	@Test

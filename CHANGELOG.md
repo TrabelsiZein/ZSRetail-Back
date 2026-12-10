@@ -138,6 +138,10 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   application log, one WARN line per window of 1,000 rows. The other imports unchanged.
 
 ### Fixes
+- ERP catalogue job (`IMPORT_CATALOGUE`): with no ERP item in the installation yet, the barcodes part reads nothing,
+  leaves the checkpoint `ERP_SYNC_LAST_ITEM_BARCODE` where it is and writes one WARNING row "Barcodes not read: no item
+  in this store yet". Before, a company-wide read (ZEN own stores, ParaFendri) left every barcode out and moved the
+  checkpoint past them, so the items imported later never got their barcodes.
 - Data import (`DataImportAPI`): `/admin/import/preview` and `/execute` checked no permission (any logged user, a
   cashier included, could run an import). The preview now needs `read:admin-data-import`, the import
   `write:admin-data-import` (403 naming the right); a head office's page key `read:admin-headoffice-data-import` opens

@@ -1,5 +1,6 @@
 package com.digithink.zsretail.core.erp.service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -7,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
 import com.digithink.zsretail.erp.api.ErpSyncWarningException;
 import com.digithink.zsretail.erp.api.dto.ErpItemBarcodeDTO;
@@ -26,7 +28,8 @@ import lombok.RequiredArgsConstructor;
  * import and the checkpoint of the job it replaced (IMPORT_ITEM_FAMILIES, IMPORT_ITEM_SUBFAMILIES, IMPORT_ITEMS,
  * IMPORT_ITEM_BARCODES; their General Setup checkpoints unchanged); the catégories and the sections, new, have no
  * checkpoint and are read whole (a connector without them answers none). The first failing part stops the run: the
- * parts before it are saved, the next run goes on, and barcodes never come before their items. Not the head office's
+ * parts before it are saved, the next run goes on, and barcodes never come before their items (3.7.0: nor are they
+ * read while the installation has no ERP item, {@link #noItemYet}). Not the head office's
  * SYNC_CATALOGUE (the catalogue engine, by points de stock).
  */
 @Service
@@ -47,9 +50,13 @@ public class ImportCatalogueJob {
 		}
 	}
 
+	/** 3.7.0: the message of the barcodes part when the installation has no ERP item yet ({@link #noItemYet}). */
+	static final String NO_ITEM_YET = "Barcodes not read: no item in this store yet";
+
 	private final ErpSynchronizationManager synchronizationManager;
 	private final ErpItemBootstrapService bootstrap;
 	private final ErpSyncCheckpointService checkpoints;
+	private final ErpCommunicationService communicationService;
 
 	/** One run: every part in order; the first that fails stops it, its message naming the part. */
 	public void run() {
@@ -89,6 +96,10 @@ public class ImportCatalogueJob {
 		});
 		part(read, Part.BARCODES, () -> {
 			ErpSyncOperation part = ErpSyncOperation.IMPORT_ITEM_BARCODES;
+			if (!bootstrap.hasErpItem()) {
+				noItemYet();
+				return 0;
+			}
 			List<ErpItemBarcodeDTO> rows = synchronizationManager
 					.pullItemBarcodes(checkpoints.createFilterForCataloguePart(part));
 			bootstrap.importItemBarcodes(rows);
@@ -96,6 +107,20 @@ public class ImportCatalogueJob {
 			return size(rows);
 		});
 		LOGGER.info("ERP catalogue import, rows read: {}", read);
+	}
+
+	/**
+	 * 3.7.0: the barcodes part of an installation without any ERP item yet (the items part read none, e.g. a location
+	 * with no row): no read, the checkpoint ERP_SYNC_LAST_ITEM_BARCODE left where it is, one WARNING row. Read then,
+	 * every barcode would be left out and the checkpoint would move past them all: once the items came (read whole, so
+	 * their barcodes not asked for), their barcodes would never be read again. The run is not stopped (barcodes are its
+	 * last part); its line counts 0 barcodes.
+	 */
+	private void noItemYet() {
+		LOGGER.warn("ERP catalogue import: {}", NO_ITEM_YET);
+		LocalDateTime now = LocalDateTime.now();
+		communicationService.logOperation(ErpSyncOperation.IMPORT_ITEM_BARCODES, null, null,
+				ErpCommunicationStatus.WARNING, null, NO_ITEM_YET, now, now);
 	}
 
 	/**

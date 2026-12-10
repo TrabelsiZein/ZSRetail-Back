@@ -447,6 +447,14 @@ public class ErpItemBootstrapService {
 	}
 
 	/**
+	 * 3.7.0: this installation holds at least one item of the ERP (an ERP id, not blank). Without one the job
+	 * IMPORT_CATALOGUE reads no barcode: they would all be left out, and their checkpoint would move past them.
+	 */
+	public boolean hasErpItem() {
+		return itemRepository.existsByErpExternalIdIsNotNullAndErpExternalIdNot("");
+	}
+
+	/**
 	 * The barcodes of one import (a run's barcodes part, or one packet of the catalogue engine). 3.7.0: one row in the
 	 * communications log per call, not one per barcode left out (a first ZEN own store run wrote about 172,000 WARNING
 	 * rows, its barCodes being company-wide): WARNING when a row was left out, else SUCCESS, from the start to the end of

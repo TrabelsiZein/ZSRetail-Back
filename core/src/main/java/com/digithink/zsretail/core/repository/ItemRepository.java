@@ -109,6 +109,12 @@ public interface ItemRepository extends _BaseRepository<Item, Long> {
 	/** 3.1.0 speed: the items of these ERP ids (one packet of the ERP import, at most 1,000 ids). */
 	List<Item> findByErpExternalIdIn(Collection<String> erpExternalIds);
 
+	/**
+	 * 3.7.0: at least one item has an ERP id other than the given one (called with "": the import writes "" for none);
+	 * the catalogue job reads no barcode before. A TOP 1 on ix_item_erp_external_id.
+	 */
+	boolean existsByErpExternalIdIsNotNullAndErpExternalIdNot(String none);
+
 	List<Item> findByType(ItemType type);
 
 	List<Item> findByStockQuantityLessThan(BigDecimal quantity);

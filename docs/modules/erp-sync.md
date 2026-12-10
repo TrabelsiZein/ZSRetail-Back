@@ -165,6 +165,17 @@ ERP and a head office whose ERP owns everything; a head office whose catalogue o
 (`HeadOfficeErpJobs`, it has `SYNC_CATALOGUE`). EMTOP (2026-10-31, accepted): one schedule, the cron of `IMPORT_ITEMS`
 (every 12 h), and a failing part (e.g. `FamilyList`) now stops the items until the next run.
 
+**No barcode before the first item (3.7.0, 2026-12-10)**: when the installation holds no ERP item
+(`ErpItemBootstrapService.hasErpItem`: no `item.erp_external_id` other than null or blank,
+`ItemRepository.existsByErpExternalIdIsNotNullAndErpExternalIdNot("")`), the barcodes part reads nothing, imports
+nothing, leaves `ERP_SYNC_LAST_ITEM_BARCODE` where it is and writes one WARNING row `IMPORT_ITEM_BARCODES` "Barcodes
+not read: no item in this store yet" (and a WARN in the application log). The run is not stopped (barcodes are its last
+part, the parts before are saved), its line counts 0 barcodes. Why: on a ZEN own store or a ParaFendri store,
+`barCodes` is company-wide; read while the store had no item (the items part read none, e.g. a location without rows),
+every barcode was left out and the checkpoint moved to the newest of them; the items, read whole on the next run (no
+checkpoint of their own), are not asked for by code (only a run from a checkpoint does that), so their barcodes were
+never read until the checkpoint was cleared by hand. Test: `ImportCatalogueJobTest.noItemYet`.
+
 **Conversion of the rows** (`core/erp/service/ErpSyncJobTypesUpgrade`): at startup, in JDBC, first thing in
 `ZZDataInitializer.init()` (before any JPA read of `erp_sync_job`: a row whose type the code no longer has would fail
 every read), when one of the four rows is there: `IMPORT_CATALOGUE` updated or inserted with the cron of `IMPORT_ITEMS`
