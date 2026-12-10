@@ -1,5 +1,7 @@
 package com.digithink.zsretail.core.erp.engine;
 
+import static org.mockito.Mockito.mock;
+
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -13,6 +15,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
+import com.digithink.zsretail.core.erp.service.ErpCommunicationService;
 import com.digithink.zsretail.core.erp.service.ErpItemBootstrapService;
 import com.digithink.zsretail.core.erp.service.ItemVariant;
 import com.digithink.zsretail.core.model.ItemBarcode;
@@ -85,7 +88,8 @@ final class CatalogueTestBed {
 			}
 		};
 		bootstrap = new ErpItemBootstrapService(tables.familyRepository(), tables.subFamilyRepository(),
-				tables.itemRepository(), tables.barcodeRepository(), null, null, null, null, null, setup,
+				tables.itemRepository(), tables.barcodeRepository(), null, null, null, null,
+				mock(ErpCommunicationService.class), setup, // 3.7.0: the barcode import writes its one row
 				tables.categoryRepository(), tables.sectionRepository());
 		points.points.add(new StockPoints.Point(1, ARGENTE, "Argente"));
 		points.points.add(new StockPoints.Point(2, FRANCHISE, "Franchise"));

@@ -217,7 +217,8 @@ startup step deletes them (`ErpSyncJobTypesUpgrade.DEAD_ROWS`: `erp_sync_job` ro
   office's `SYNC_CATALOGUE`, its supply invoices) get their rows under the job's operation, the last one with the
   job's outcome (WARNING for a skipped job). The catalogue's summary row stays as before.
 - The tracking level (`ERP_SYNC_TRACKING_LEVEL`) applies to each row. The WARNING rows of the runs (no-double guard,
-  lines left out) are unchanged. Columns: `http_method varchar(16)`, `http_status int`, `url` widened to 2048
+  lines left out) are unchanged (3.7.0: the barcodes import writes one row per import, not one per barcode left out,
+  "Barcodes import, one row per import" below). Columns: `http_method varchar(16)`, `http_status int`, `url` widened to 2048
   (db/3.6.0/update.sql); the admin list API gives `httpMethod` / `httpStatus` (the front page does not show them yet).
 - Tests: `ErpCallTraceTest` (core).
 
@@ -506,13 +507,28 @@ code, barcode by ERP id then by value), each auto-flushing a session that grew w
 ParaFendri barcodes ran more than 27 minutes in one transaction. It now takes the packet by windows of 1,000 rows
 (`IN_CHUNK`): per window, four reads (`ItemRepository.findByErpExternalIdIn` / `findByItemCodeIn`,
 `ItemBarcodeRepository.findByErpExternalIdIn` / `findByBarcodeIn`, both with their item joined), the rows in memory
-with the same rules and messages (one WARNING row per barcode left out; ERP id before value; the primary flag only when
+with the same rules (ERP id before value; the primary flag only when
 given; a later row of the same barcode finds the one just saved, and a barcode whose value changed is no longer found
 by its old one), the writes by JDBC batches of 100, then a flush and a clear, so each window's session holds only its
 own rows (a clear every 100 rows would make each later update of an already-read barcode a SELECT by `merge`). The
 lookup keys compare as SQL Server's collation does (case and trailing spaces ignored), so a barcode the per-row query
 found is found here too. Log: `ERP item barcodes import: N rows handed, W written (C new, U updated) in T ms`. Test:
 `ErpBarcodeImportLookupsTest` (2,000 rows: 8 reads).
+
+**Barcodes import, one row per import (3.7.0, 2026-12-10)**: a first run of a ZEN own store read `barCodes` whole
+(company-wide) and wrote about 172,000 WARNING rows "Skipping item barcode because parent item ... not found", one per
+barcode of an item the store does not hold, each of 0 ms. `importItemBarcodes` now writes **one row per call** in the
+communications log, operation `IMPORT_ITEM_BARCODES`: WARNING when a row was left out, else SUCCESS; its start and end
+those of the import; its response the counts as JSON (`ErpItemBootstrapService.BarcodeImportCounts`: `read` (the rows
+handed, an empty slot not counted), `saved`, `created`, `updated`, `skippedItemNotInStore`, `skippedEmptyBarcode`,
+`message`); its message, on a WARNING only (the page shows the message as an error), `Barcodes: 172,000 read, 1,240
+saved (310 new), 170,760 skipped: item not in this store, 0 skipped: empty barcode`. The barcodes left out are only in
+the application log, one WARN line per window of 1,000 rows (`ERP item barcodes import, rows 1 to 1000: N left out, item
+not in this store (item:barcode) [...]; M left out, empty barcode (item:ERP id) [...]`). An empty packet writes no
+row. One row per call: the job's barcodes part is one call; the head office's catalogue engine
+(`BootstrapCatalogueImport`) calls it once per packet, so one row per packet there. The tracking level applies as to
+every row (SUCCESS kept only at `ALL`). The other imports (items, families, ...) keep their WARNING row per row left out.
+Tests: `ErpBarcodeImportLookupsTest` (`warnings`, `nothingSkipped`, `everythingSkipped`, `emptyPacket`).
 
 **Clearance price at the till (2026-10-17, reverses step 11b's "no price logic")**: one rule,
 `headoffice/service/StockPointPrice.sellingPrice` / `clearanceApplies`: a row with clearance true and a clearance price

@@ -64,6 +64,7 @@ import com.digithink.zsretail.erp.api.dto.ErpLocationDTO;
 import com.digithink.zsretail.erp.api.dto.ErpSalesDiscountDTO;
 import com.digithink.zsretail.erp.api.dto.ErpSalesPriceDTO;
 
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -445,6 +446,14 @@ public class ErpItemBootstrapService {
 		return chunks;
 	}
 
+	/**
+	 * The barcodes of one import (a run's barcodes part, or one packet of the catalogue engine). 3.7.0: one row in the
+	 * communications log per call, not one per barcode left out (a first ZEN own store run wrote about 172,000 WARNING
+	 * rows, its barCodes being company-wide): WARNING when a row was left out, else SUCCESS, from the start to the end of
+	 * the import, the counts in its response ({@link BarcodeImportCounts}) and, on a WARNING, in its message. The barcodes
+	 * left out are only in the application log, one WARN line per window of {@value #IN_CHUNK} rows. An empty packet
+	 * writes no row.
+	 */
 	@Transactional
 	public List<ItemBarcode> importItemBarcodes(List<ErpItemBarcodeDTO> barcodes) {
 		if (barcodes == null || barcodes.isEmpty()) {
@@ -452,25 +461,26 @@ public class ErpItemBootstrapService {
 		}
 
 		long started = System.nanoTime();
+		LocalDateTime startedAt = LocalDateTime.now();
 		batchWrites();
 		List<ItemBarcode> persisted = new ArrayList<>();
-		int created = 0;
+		BarcodeImportCounts counts = new BarcodeImportCounts();
 		// 3.1.1 speed: one window of rows at a time, its items and barcodes read in four queries, then written and the
 		// session emptied (before: three lookups per row, each flushing the whole packet: 13,165 rows > 27 minutes)
 		for (int from = 0; from < barcodes.size(); from += IN_CHUNK) {
 			List<ErpItemBarcodeDTO> window = barcodes.subList(from, Math.min(from + IN_CHUNK, barcodes.size()));
 			BarcodeLookups lookups = new BarcodeLookups(window);
+			List<String> noItem = new ArrayList<>();
+			List<String> noValue = new ArrayList<>();
 			for (ErpItemBarcodeDTO dto : window) {
 				if (dto == null) {
 					continue;
 				}
+				counts.read++;
 				Optional<Item> itemOpt = lookups.item(dto.getItemExternalId());
 				if (!itemOpt.isPresent()) {
-					String message = String.format("Skipping item barcode because parent item %s not found",
-							dto.getItemExternalId());
-					LOGGER.warn("{}: {}", message, dto.getBarcode());
-					recordWarning(ErpSyncOperation.IMPORT_ITEM_BARCODES, dto,
-							resolveIdentifier(dto.getExternalId(), dto.getBarcode()), message);
+					counts.skippedItemNotInStore++;
+					noItem.add(dto.getItemExternalId() + ":" + dto.getBarcode());
 					continue;
 				}
 
@@ -480,29 +490,63 @@ public class ErpItemBootstrapService {
 				String valueBefore = entity.getBarcode();
 				applyBarcodeValues(entity, dto, itemOpt.get());
 				if (!StringUtils.hasText(entity.getBarcode())) {
-					String message = "Skipping item barcode import because no barcode value provided";
-					LOGGER.warn("{}: {}", message, dto);
-					recordWarning(ErpSyncOperation.IMPORT_ITEM_BARCODES, dto,
-							resolveIdentifier(dto.getExternalId(), dto.getBarcode()), message);
+					counts.skippedEmptyBarcode++;
+					noValue.add(dto.getItemExternalId() + ":" + resolveIdentifier(dto.getExternalId(), "?"));
 					continue;
 				}
 				if (isNew) {
 					entity.setCreatedBy(SYSTEM_USER);
 					entity.setCreatedAt(LocalDateTime.now());
-					created++;
+					counts.created++;
 				}
 				entity.setUpdatedBy(SYSTEM_USER);
 				entity.setUpdatedAt(LocalDateTime.now());
 				ItemBarcode saved = itemBarcodeRepository.save(entity);
 				lookups.saved(saved, externalIdBefore, valueBefore); // a later row of the window finds it as the DB would
 				persisted.add(saved);
+				counts.saved++;
 			}
 			flushAndClear();
+			if (!noItem.isEmpty() || !noValue.isEmpty()) {
+				LOGGER.warn("ERP item barcodes import, rows {} to {}: {} left out, item not in this store (item:barcode) {};"
+						+ " {} left out, empty barcode (item:ERP id) {}", from + 1, from + window.size(), noItem.size(),
+						noItem, noValue.size(), noValue);
+			}
 		}
 		LOGGER.info("ERP item barcodes import: {} rows handed, {} written ({} new, {} updated) in {} ms",
-				barcodes.size(), persisted.size(), created, persisted.size() - created,
+				barcodes.size(), persisted.size(), counts.created, persisted.size() - counts.created,
 				(System.nanoTime() - started) / 1_000_000);
+		boolean skipped = counts.skippedItemNotInStore > 0 || counts.skippedEmptyBarcode > 0;
+		counts.message = counts.message();
+		communicationService.logOperation(ErpSyncOperation.IMPORT_ITEM_BARCODES, null, counts,
+				skipped ? ErpCommunicationStatus.WARNING : ErpCommunicationStatus.SUCCESS, null,
+				skipped ? counts.message : null, startedAt, LocalDateTime.now());
 		return persisted;
+	}
+
+	/**
+	 * 3.7.0: what one barcode import did, the response of its row in the communications log (JSON). read: the rows handed
+	 * (an empty slot not counted); saved: written, new or updated (a barcode twice in the packet written twice).
+	 */
+	@Getter
+	public static final class BarcodeImportCounts {
+		private int read;
+		private int saved;
+		private int created;
+		private int skippedItemNotInStore;
+		private int skippedEmptyBarcode;
+		private String message;
+
+		public int getUpdated() {
+			return saved - created;
+		}
+
+		/** e.g. "Barcodes: 172,000 read, 1,240 saved (310 new), 170,760 skipped: item not in this store, 0 skipped: ..." */
+		String message() {
+			return String.format(Locale.ROOT, "Barcodes: %,d read, %,d saved (%,d new), %,d skipped: item not in this"
+					+ " store, %,d skipped: empty barcode", read, saved, created, skippedItemNotInStore,
+					skippedEmptyBarcode);
+		}
 	}
 
 	/**

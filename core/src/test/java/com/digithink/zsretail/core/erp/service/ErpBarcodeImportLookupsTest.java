@@ -8,11 +8,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -20,9 +22,11 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
+import com.digithink.zsretail.core.erp.service.ErpItemBootstrapService.BarcodeImportCounts;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ItemBarcode;
 import com.digithink.zsretail.core.repository.ItemBarcodeRepository;
@@ -34,7 +38,9 @@ import com.digithink.zsretail.erp.api.dto.ErpItemBarcodeDTO;
  * 3.1.1 speed (barcodes step of the ERP import): one window of 1,000 barcode rows reads its items in two queries (by ERP
  * id, by code) and its barcodes in two (by ERP id, by value), never one SELECT per row (each also flushed the packet:
  * 13,165 ParaFendri barcodes ran more than 27 minutes). The rows are written as before: the barcode found by ERP id then
- * by value, its item by ERP id then by code, one WARNING per row left out, the primary flag only when the ERP gives one.
+ * by value, its item by ERP id then by code, the primary flag only when the ERP gives one. 3.7.0: one row in the
+ * communications log per import (WARNING when a row was left out, else SUCCESS, the counts in its response), not one per
+ * barcode left out.
  */
 class ErpBarcodeImportLookupsTest {
 
@@ -162,19 +168,80 @@ class ErpBarcodeImportLookupsTest {
 		assertEquals(null, ErpItemBootstrapService.key(null));
 	}
 
+	/** The one row of the import: its status, its message, its counts (the response); never a second row. */
+	private BarcodeImportCounts onlyRow(ErpCommunicationStatus status, String message) {
+		ArgumentCaptor<Object> response = ArgumentCaptor.forClass(Object.class);
+		ArgumentCaptor<LocalDateTime> startedAt = ArgumentCaptor.forClass(LocalDateTime.class);
+		ArgumentCaptor<LocalDateTime> completedAt = ArgumentCaptor.forClass(LocalDateTime.class);
+		verify(communications).logOperation(eq(ErpSyncOperation.IMPORT_ITEM_BARCODES), isNull(), response.capture(),
+				eq(status), isNull(), eq(message), startedAt.capture(), completedAt.capture());
+		verify(communications, times(1)).logOperation(any(), any(), any(), any(), any(), any(), any(), any());
+		assertFalse(completedAt.getValue().isBefore(startedAt.getValue()), "the real start and end of the import");
+		return (BarcodeImportCounts) response.getValue();
+	}
+
 	@Test
-	@DisplayName("One WARNING row per barcode left out, with the same messages: no parent item, no value")
+	@DisplayName("3.7.0: rows left out (no parent item, no value) make one WARNING row for the import, its counts in the"
+			+ " message and the response, not one row per barcode")
 	void warnings() {
 		List<ItemBarcode> saved = imports.importItemBarcodes(Arrays.asList(dto("X-9", "NONE", "999", null),
-				dto(null, "E-SHIRT", " ", null), null, dto("X-8", "E-SHIRT", "888", null)));
+				dto(null, "E-SHIRT", " ", null), null, dto("X-8", "E-SHIRT", "888", null),
+				dto("X-7", "OTHER", "777", null)));
 
 		assertEquals(1, saved.size());
-		verify(communications).logOperation(eq(ErpSyncOperation.IMPORT_ITEM_BARCODES), any(), isNull(),
-				eq(ErpCommunicationStatus.WARNING), isNull(),
-				eq("Skipping item barcode because parent item NONE not found"), any(), any());
-		verify(communications).logOperation(eq(ErpSyncOperation.IMPORT_ITEM_BARCODES), any(), isNull(),
-				eq(ErpCommunicationStatus.WARNING), isNull(),
-				eq("Skipping item barcode import because no barcode value provided"), any(), any());
-		verify(communications, times(2)).logOperation(any(), any(), any(), any(), any(), any(), any(), any());
+		BarcodeImportCounts counts = onlyRow(ErpCommunicationStatus.WARNING, "Barcodes: 4 read, 1 saved (1 new), 2"
+				+ " skipped: item not in this store, 1 skipped: empty barcode");
+		assertEquals(4, counts.getRead(), "the empty slot not counted");
+		assertEquals(1, counts.getSaved());
+		assertEquals(1, counts.getCreated());
+		assertEquals(0, counts.getUpdated());
+		assertEquals(2, counts.getSkippedItemNotInStore());
+		assertEquals(1, counts.getSkippedEmptyBarcode());
+		assertEquals(counts.message(), counts.getMessage(), "the message in the response too");
+	}
+
+	@Test
+	@DisplayName("3.7.0: nothing left out: one SUCCESS row, no message, the counts (new and updated) in the response")
+	void nothingSkipped() {
+		ItemBarcode known = tables.barcode("111", shirt);
+		known.setErpExternalId("X-1");
+
+		imports.importItemBarcodes(Arrays.asList(dto("X-1", "E-SHIRT", "111", null), dto("X-2", "14ZDU05~001", "222",
+				null)));
+
+		BarcodeImportCounts counts = onlyRow(ErpCommunicationStatus.SUCCESS, null);
+		assertEquals(2, counts.getRead());
+		assertEquals(2, counts.getSaved());
+		assertEquals(1, counts.getCreated());
+		assertEquals(1, counts.getUpdated());
+		assertEquals(0, counts.getSkippedItemNotInStore());
+		assertEquals(0, counts.getSkippedEmptyBarcode());
+		assertEquals("Barcodes: 2 read, 2 saved (1 new), 0 skipped: item not in this store, 0 skipped: empty barcode",
+				counts.getMessage());
+	}
+
+	@Test
+	@DisplayName("3.7.0: every row left out (a store without these items, 2,500 rows in three windows): one WARNING row,"
+			+ " nothing written, thousands grouped in the message")
+	void everythingSkipped() {
+		List<ErpItemBarcodeDTO> packet = new ArrayList<>();
+		for (int i = 0; i < 2500; i++) {
+			packet.add(dto("B" + i, "ELSEWHERE-" + i, "619" + i, null));
+		}
+
+		List<ItemBarcode> saved = imports.importItemBarcodes(packet);
+
+		assertTrue(saved.isEmpty());
+		assertEquals(0, tables.barcodeSaves);
+		BarcodeImportCounts counts = onlyRow(ErpCommunicationStatus.WARNING, "Barcodes: 2,500 read, 0 saved (0 new),"
+				+ " 2,500 skipped: item not in this store, 0 skipped: empty barcode");
+		assertEquals(2500, counts.getSkippedItemNotInStore());
+	}
+
+	@Test
+	@DisplayName("3.7.0: an empty packet writes no row")
+	void emptyPacket() {
+		assertTrue(imports.importItemBarcodes(new ArrayList<>()).isEmpty());
+		verify(communications, never()).logOperation(any(), any(), any(), any(), any(), any(), any(), any());
 	}
 }

@@ -131,6 +131,11 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
 - ZEN own stores, step Z10 (Réception transfert): each line of a reception carries its local item's
   `variantDescription` (`TransferReceptionLineDTO`), so the page can tell two variants of one item apart; null for an
   item without variants and for a line without a local item (nothing changes for them).
+- ERP barcodes import: one row per import in the ERP communications log (`IMPORT_ITEM_BARCODES`), WARNING when a
+  barcode was left out, else SUCCESS, its real start and end, the counts (read, saved, new, updated, skipped: item not
+  in this store, skipped: empty barcode) as JSON in its response and, on a WARNING, in its message; no more one WARNING
+  row per barcode left out (a first ZEN own store run wrote about 172,000). The barcodes left out are only in the
+  application log, one WARN line per window of 1,000 rows. The other imports unchanged.
 
 ### Fixes
 - Data import (`DataImportAPI`): `/admin/import/preview` and `/execute` checked no permission (any logged user, a
