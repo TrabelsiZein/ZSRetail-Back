@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
+import com.digithink.zsretail.erp.api.ErpStoreLocationMissingException;
 import com.digithink.zsretail.erp.api.dto.ErpTransferOrderDTO;
 import com.digithink.zsretail.store.transfer.TransferReceptionException;
 import com.digithink.zsretail.store.transfer.controller.TransferReceptionAPI;
@@ -275,6 +276,27 @@ class TransferReceptionValidationTest {
 		assertEquals(TransferReceptionException.ERP_UNREACHABLE, refusal.getCode());
 		assertBackInProgress(id, TransferReceptionException.ERP_UNREACHABLE, "Connect timed out");
 		assertEquals(Arrays.asList("GET TR-001"), bc.calls());
+	}
+
+	@Test
+	void theStoreLocationNotSetStopsTheValidationAndTheVerificationWithItsOwnCode() {
+		Long id = counted();
+		bc.readFailure = new ErpStoreLocationMissingException(
+				"parafendri: no transfer read or received: DEFAULT_LOCATION is not configured");
+
+		TransferReceptionException refusal = refused(() -> validation.validate(id, "ali"));
+
+		assertEquals(HttpStatus.CONFLICT, refusal.getStatus());
+		assertEquals(TransferReceptionException.ERP_LOCATION_NOT_SET, refusal.getCode());
+		assertBackInProgress(id, TransferReceptionException.ERP_LOCATION_NOT_SET, "location is not set");
+		assertTrue(bc.calls().stream().noneMatch(call -> call.startsWith("POST")), "nothing sent");
+
+		bc.readFailure = null;
+		bc.receipt = FakeBc.Receipt.NO_ANSWER_POSTED;
+		validation.validate(id, "ali");
+		bc.readFailure = new ErpStoreLocationMissingException("DEFAULT_LOCATION is not configured");
+		assertEquals(TransferReceptionException.ERP_LOCATION_NOT_SET, refused(() -> validation.verify(id, "ali")).getCode());
+		assertEquals(TransferReceptionStatus.TO_VERIFY, status(id), "unchanged");
 	}
 
 	@Test

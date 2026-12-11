@@ -153,6 +153,14 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   BC without the page is refused ("ERP refused"). No change in core or in the front.
 
 ### Fixes
+- Réception transfert (ZEN, ParaFendri): the store's location not chosen yet (General setup `DEFAULT_LOCATION`) is no
+  longer answered "the ERP could not be reached" (503 `ERP_UNREACHABLE`) but 409 `ERP_LOCATION_NOT_SET` (`detail`: the
+  connector's text), on the list, the opening, the validation and the verification; nothing is read. The connectors
+  throw `ErpStoreLocationMissingException` (erp-api, a kind of `ErpSyncWarningException`). A real connection failure
+  is unchanged.
+- ERP operations: a warning (`ErpSyncWarningException`: nothing done, nothing wrong) is one WARN line of
+  `ErpSynchronizationManager` without a stack trace ("ERP pull operation X not done: ..."); before, an ERROR line with
+  the whole stack trace. Any other failure stays an ERROR line with its stack trace.
 - ERP catalogue job (`IMPORT_CATALOGUE`): with no ERP item in the installation yet, the barcodes part reads nothing,
   leaves the checkpoint `ERP_SYNC_LAST_ITEM_BARCODE` where it is and writes one WARNING row "Barcodes not read: no item
   in this store yet". Before, a company-wide read (ZEN own stores, ParaFendri) left every barcode out and moved the

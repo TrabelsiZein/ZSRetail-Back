@@ -39,7 +39,7 @@ import com.digithink.zsretail.connector.zen.connector.ZenConnector;
 import com.digithink.zsretail.connector.zen.mapper.ZenMapper;
 import com.digithink.zsretail.erp.api.ErpNotSupportedException;
 import com.digithink.zsretail.erp.api.ErpStoreLocation;
-import com.digithink.zsretail.erp.api.ErpSyncWarningException;
+import com.digithink.zsretail.erp.api.ErpStoreLocationMissingException;
 import com.digithink.zsretail.erp.api.dto.ErpFailure;
 import com.digithink.zsretail.erp.api.dto.ErpLocationStockDTO;
 import com.digithink.zsretail.erp.api.dto.ErpOperationResult;
@@ -299,7 +299,7 @@ class ZenStoreStockTransfersTest {
 			+ " none listed: null")
 	void readRefusals() {
 		location = " ";
-		assertThrows(ErpSyncWarningException.class, () -> transfers.transfersInTransit(reported::add));
+		assertThrows(ErpStoreLocationMissingException.class, () -> transfers.transfersInTransit(reported::add));
 		server.verify();
 
 		location = "MAG01";

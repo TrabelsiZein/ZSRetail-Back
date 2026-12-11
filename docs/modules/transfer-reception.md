@@ -183,10 +183,11 @@ Every refusal: `{error, code, params}` (`TransferReceptionException`).
 | `TRANSFER_CHANGED` | 409 | validate: the ERP's transfer changed (`newLines`, `changedLines`, `linesToReset`) |
 | `ERP_REFUSED` | 502 | the ERP refused a PATCH or the receipt (`message`: its text; `lineNo` for a PATCH) |
 | `ERP_UNREACHABLE` | 503 | the ERP could not be read, or a PATCH or the receipt could not be sent (`detail`) |
+| `ERP_LOCATION_NOT_SET` | 409 | 3.7.0: the store's location (General setup `DEFAULT_LOCATION`) is not chosen: the connector refused before any call (`ErpStoreLocationMissingException`), nothing read (`detail`: its text); the list page says to choose it in General setup, without "Try again" |
 
 **`last_error_code`** (the reception's `lastErrorCode`): the code of `last_error`, so that the page shows it in
 its language; both are emptied together. A failure of a validation leaves its refusal's code (`ERP_REFUSED`,
-`ERP_UNREACHABLE`, `TRANSFER_CHANGED`, `TRANSFER_NOT_FOUND`, `NOTHING_COUNTED`); a receipt without answer
+`ERP_UNREACHABLE`, `ERP_LOCATION_NOT_SET`, `TRANSFER_CHANGED`, `TRANSFER_NOT_FOUND`, `NOTHING_COUNTED`); a receipt without answer
 `TO_VERIFY`; a verification `NOT_RECEIVED` (nothing received, or nothing sent: back to IN_PROGRESS, validate again)
 or `RECEIVED_DIFFERENTLY` (stays TO_VERIFY; `last_error` lists the lines). These last two are never a refusal. With
 `ERP_REFUSED`, `last_error` is the ERP's own message as it came (the page shows it inside its sentence); otherwise

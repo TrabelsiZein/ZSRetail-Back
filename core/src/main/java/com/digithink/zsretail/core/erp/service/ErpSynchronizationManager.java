@@ -15,6 +15,7 @@ import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
 import com.digithink.zsretail.erp.api.ErpCallTrace;
 import com.digithink.zsretail.erp.api.ErpConnector;
 import com.digithink.zsretail.erp.api.ErpHttpCall;
+import com.digithink.zsretail.erp.api.ErpSyncWarningException;
 import com.digithink.zsretail.erp.api.dto.ErpCustomerDTO;
 import com.digithink.zsretail.erp.api.dto.ErpDeletionLogEntryDTO;
 import com.digithink.zsretail.erp.api.dto.ErpInvoiceResult;
@@ -453,7 +454,7 @@ public class ErpSynchronizationManager {
 
 			return result;
 		} catch (Exception ex) {
-			LOGGER.error("ERP pull operation {} failed: {}", operation, ex.getMessage(), ex);
+			logFailure("pull", operation, ex);
 
 			// Extract error response body if available (from HTTP exceptions)
 			Object errorResponse = extractErrorResponseBody(ex);
@@ -484,6 +485,18 @@ public class ErpSynchronizationManager {
 			// Always clean up ThreadLocal to prevent memory leaks and ensure thread-safety
 			// This ensures cleanup happens even if an exception occurs during logging
 			erpConnector.clearLastPullOperationResult();
+		}
+	}
+
+	/**
+	 * 3.7.0: a warning (ErpSyncWarningException: nothing done, nothing wrong, such as the store's location not chosen) is
+	 * one WARN line without its stack trace; any other failure an ERROR line with its stack trace, as before.
+	 */
+	static void logFailure(String kind, ErpSyncOperation operation, Exception ex) {
+		if (ex instanceof ErpSyncWarningException) {
+			LOGGER.warn("ERP {} operation {} not done: {}", kind, operation, ex.getMessage());
+		} else {
+			LOGGER.error("ERP {} operation {} failed: {}", kind, operation, ex.getMessage(), ex);
 		}
 	}
 
@@ -538,7 +551,7 @@ public class ErpSynchronizationManager {
 					result.getMessage(), start, LocalDateTime.now());
 			return result;
 		} catch (Exception ex) {
-			LOGGER.error("ERP push operation {} failed: {}", operation, ex.getMessage(), ex);
+			logFailure("push", operation, ex);
 
 			// Extract error response body if available (from HTTP exceptions)
 			Object errorResponse = extractErrorResponseBody(ex);

@@ -36,6 +36,7 @@ import com.digithink.zsretail.erp.api.ErpCategories;
 import com.digithink.zsretail.erp.api.ErpConnector;
 import com.digithink.zsretail.erp.api.ErpRead;
 import com.digithink.zsretail.erp.api.ErpStoreLocation;
+import com.digithink.zsretail.erp.api.ErpStoreLocationMissingException;
 import com.digithink.zsretail.erp.api.ErpSyncWarningException;
 import com.digithink.zsretail.erp.api.dto.ErpCustomerDTO;
 import com.digithink.zsretail.erp.api.dto.ErpDeletionLogEntryDTO;
@@ -1041,12 +1042,12 @@ public class ParafendriConnector implements ErpConnector {
 		}
 	}
 
-	/** The store's point de vente, trimmed; none: refused (ErpSyncWarningException), nothing read or sent. */
+	/** The store's point de vente, trimmed; none: refused (ErpStoreLocationMissingException, a warning), nothing read or sent. */
 	private String transferLocation() {
 		String location = storeLocation.defaultLocationCode();
 		location = location == null ? "" : location.trim();
 		if (location.isEmpty()) {
-			throw new ErpSyncWarningException("parafendri: no transfer read or received: DEFAULT_LOCATION is not configured");
+			throw new ErpStoreLocationMissingException("parafendri: no transfer read or received: DEFAULT_LOCATION is not configured");
 		}
 		return location;
 	}

@@ -28,6 +28,8 @@ import org.junit.jupiter.api.function.Executable;
 import org.springframework.http.HttpStatus;
 
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
+import com.digithink.zsretail.erp.api.ErpStoreLocationMissingException;
+import com.digithink.zsretail.erp.api.ErpSyncWarningException;
 import com.digithink.zsretail.store.transfer.TransferReceptionException;
 import com.digithink.zsretail.store.transfer.dto.TransferInTransitDTO;
 import com.digithink.zsretail.store.transfer.dto.TransferReceptionCountDTO;
@@ -161,6 +163,26 @@ class TransferReceptionServiceTest {
 		assertEquals(TransferReceptionException.ERP_UNREACHABLE, unreachable.getCode());
 		assertEquals(0, bed.receptions.count(), "nothing opened");
 		assertTrue(bed.logged(ErpSyncOperation.READ_TRANSFERS) >= 3, "the failed read is logged too");
+	}
+
+	@Test
+	void theStoreLocationNotSetIsItsOwnRefusalNotUnreachable() {
+		bed.bc.readFailure = new ErpStoreLocationMissingException(
+				"zen: no transfer read or received: DEFAULT_LOCATION is not configured");
+
+		TransferReceptionException list = refused(() -> service.transfersInTransit());
+		assertEquals(HttpStatus.CONFLICT, list.getStatus());
+		assertEquals(TransferReceptionException.ERP_LOCATION_NOT_SET, list.getCode());
+		assertEquals("zen: no transfer read or received: DEFAULT_LOCATION is not configured",
+				list.getParams().get("detail"));
+
+		TransferReceptionException open = refused(() -> service.open("TR-001", "ali"));
+		assertEquals(TransferReceptionException.ERP_LOCATION_NOT_SET, open.getCode());
+		assertEquals(0, bed.receptions.count(), "nothing opened");
+
+		bed.bc.readFailure = new ErpSyncWarningException("another warning");
+		assertEquals(TransferReceptionException.ERP_UNREACHABLE, refused(() -> service.transfersInTransit()).getCode(),
+				"another warning: as before");
 	}
 
 	// --- scan -------------------------------------------------------------------------------------------------------

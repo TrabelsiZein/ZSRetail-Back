@@ -23,7 +23,7 @@ import com.digithink.zsretail.connector.zen.dto.ZenTransferOrderRow;
 import com.digithink.zsretail.connector.zen.mapper.ZenTransferMapper;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
 import com.digithink.zsretail.erp.api.ErpStoreLocation;
-import com.digithink.zsretail.erp.api.ErpSyncWarningException;
+import com.digithink.zsretail.erp.api.ErpStoreLocationMissingException;
 import com.digithink.zsretail.erp.api.dto.PullOperationResult;
 import com.digithink.zsretail.erp.api.dto.ErpFailure;
 import com.digithink.zsretail.erp.api.dto.ErpOperationResult;
@@ -174,12 +174,12 @@ public class ZenStoreTransfers {
 		}
 	}
 
-	/** The store's location, trimmed; none: refused (ErpSyncWarningException), nothing read or sent. */
+	/** The store's location, trimmed; none: refused (ErpStoreLocationMissingException, a warning), nothing read or sent. */
 	private String transferLocation() {
 		String location = storeLocation.defaultLocationCode();
 		location = location == null ? "" : location.trim();
 		if (location.isEmpty()) {
-			throw new ErpSyncWarningException("zen: no transfer read or received: DEFAULT_LOCATION is not configured");
+			throw new ErpStoreLocationMissingException("zen: no transfer read or received: DEFAULT_LOCATION is not configured");
 		}
 		return location;
 	}

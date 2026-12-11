@@ -30,6 +30,7 @@ import com.digithink.zsretail.connector.parafendri.client.ParafendriReadExceptio
 import com.digithink.zsretail.connector.parafendri.client.ParafendriRestClient;
 import com.digithink.zsretail.connector.parafendri.config.ParafendriConfig;
 import com.digithink.zsretail.connector.parafendri.config.ParafendriProperties;
+import com.digithink.zsretail.erp.api.ErpStoreLocationMissingException;
 import com.digithink.zsretail.erp.api.ErpSyncWarningException;
 import com.digithink.zsretail.erp.api.dto.ErpTransferOrderDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTransferOrderLineDTO;
@@ -301,9 +302,9 @@ class ParafendriTransferReadTest {
 	@DisplayName("No DEFAULT_LOCATION, or no number: refused, nothing read")
 	void refusedBeforeReading() {
 		ParafendriConnector noLocation = connector(() -> " ");
-		ErpSyncWarningException list = assertThrows(ErpSyncWarningException.class, noLocation::fetchTransfersInTransit);
+		ErpSyncWarningException list = assertThrows(ErpStoreLocationMissingException.class, noLocation::fetchTransfersInTransit);
 		assertEquals("parafendri: no transfer read or received: DEFAULT_LOCATION is not configured", list.getMessage());
-		assertThrows(ErpSyncWarningException.class, () -> noLocation.fetchTransferInTransit("TO-000123"));
+		assertThrows(ErpStoreLocationMissingException.class, () -> noLocation.fetchTransferInTransit("TO-000123"));
 		ParafendriConnector nullLocation = connector(() -> null);
 		assertThrows(ErpSyncWarningException.class, nullLocation::fetchTransfersInTransit);
 		assertThrows(ErpSyncWarningException.class, () -> nullLocation.fetchTransferInTransit(null),

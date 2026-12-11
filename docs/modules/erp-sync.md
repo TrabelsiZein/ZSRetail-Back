@@ -399,7 +399,11 @@ logic is written once, in `core/erp/engine`, and exists with a connector that ha
 - `ErpBarcodeRow`: an `ErpItemBarcodeDTO` (unchanged) with its position, a number the ERP gives each barcode row and
   that only grows (navpospages: `Entry_No`). The engine keeps the highest position of the same barcode and moves its
   cursor over every row read, left-out ones included.
-- `ErpSyncWarningException` (`erp/api`): a run that waited or was refused.
+- `ErpSyncWarningException` (`erp/api`): a run that waited or was refused. `ErpSynchronizationManager` logs it as one
+  WARN line without a stack trace (3.7.0; any other failure: an ERROR line with its stack trace).
+  `ErpStoreLocationMissingException` (3.7.0), a kind of it: the store's location (`DEFAULT_LOCATION`) not chosen, thrown
+  by the ZEN and ParaFendri transfer reads, so that a screen reading live says "choose the store's location" instead
+  of "the ERP could not be reached".
 - Since code cleanup step 5 also in `erp/api`: `CatalogueSettings` (packet size, dry run, default VAT, given by the
   connector from its own keys), `CatalogueRun` (the result of one run) and `RunSummary` (the summary format, used by the
   engine and by a connector's own runs); `ErpInvoiceStart` (the General Setup `ERP_INVOICES_READ_AFTER`, answered by

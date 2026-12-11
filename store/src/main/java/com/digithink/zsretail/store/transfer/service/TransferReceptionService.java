@@ -38,6 +38,7 @@ import com.digithink.zsretail.core.model.ItemBarcode;
 import com.digithink.zsretail.core.repository.ItemBarcodeRepository;
 import com.digithink.zsretail.erp.api.ErpQuickCalls;
 import com.digithink.zsretail.erp.api.ErpStoreLocation;
+import com.digithink.zsretail.erp.api.ErpStoreLocationMissingException;
 import com.digithink.zsretail.erp.api.dto.ErpTransferOrderDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTransferOrderLineDTO;
 import com.digithink.zsretail.store.transfer.TransferReceptionException;
@@ -58,7 +59,8 @@ import com.digithink.zsretail.store.transfer.repository.TransferReceptionReposit
  * are TransferReceptionValidation (step B4).
  * <ul>
  * <li>Every ERP call goes through ErpSynchronizationManager (the communications log), with the quick timeouts (someone
- * waits). An ERP that cannot be read: ERP_UNREACHABLE, nothing changed here.</li>
+ * waits). An ERP that cannot be read: ERP_UNREACHABLE, nothing changed here; the store's location not chosen (General
+ * Setup DEFAULT_LOCATION, 3.7.0): ERP_LOCATION_NOT_SET, nothing read.</li>
  * <li>A count changes only by a scan (+1) or a reset (0), each one conditional statement
  * (TransferReceptionLineRepository): no count is typed or sent.</li>
  * <li>The reception copies the ERP lines in transit (quantity above 0) when it is opened, each with its local item found
@@ -395,10 +397,19 @@ public class TransferReceptionService {
 				reception.getStatus().name());
 	}
 
-	/** An ERP read (the quick timeouts); a failure: 503 ERP_UNREACHABLE, nothing changed. */
+	/**
+	 * An ERP read (the quick timeouts); a failure: 503 ERP_UNREACHABLE, nothing changed. 3.7.0: the store's location not
+	 * chosen (the connector refused before any call): 409 ERP_LOCATION_NOT_SET, no log line here (the manager wrote its
+	 * WARN line).
+	 */
 	static <T> T readErp(java.util.function.Supplier<T> read, String what) {
 		try {
 			return ErpQuickCalls.run(read);
+		} catch (ErpStoreLocationMissingException e) {
+			throw TransferReceptionException.conflict(TransferReceptionException.ERP_LOCATION_NOT_SET,
+					"The store's location is not set (General setup, DEFAULT_LOCATION): " + what
+							+ " cannot be read from the ERP",
+					"detail", e.getMessage());
 		} catch (RuntimeException e) {
 			LOGGER.warn("Réception transfert: {} could not be read from the ERP: {}", what, e.getMessage());
 			throw new TransferReceptionException(HttpStatus.SERVICE_UNAVAILABLE,
