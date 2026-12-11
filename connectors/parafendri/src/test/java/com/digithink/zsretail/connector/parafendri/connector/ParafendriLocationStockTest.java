@@ -30,7 +30,7 @@ import com.digithink.zsretail.connector.parafendri.client.ParafendriReadExceptio
 import com.digithink.zsretail.connector.parafendri.client.ParafendriRestClient;
 import com.digithink.zsretail.connector.parafendri.config.ParafendriConfig;
 import com.digithink.zsretail.connector.parafendri.config.ParafendriProperties;
-import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockLevelRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriStoreStockLevelRow;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriMapper;
 import com.digithink.zsretail.erp.api.ErpCallFailure;
 import com.digithink.zsretail.erp.api.ErpRead;
@@ -40,14 +40,14 @@ import com.digithink.zsretail.erp.api.dto.PullOperationResult;
 
 /**
  * 3.6.0 (stock in all locations): fetchLocationStock against a mock server (no live call): GET
- * stockLevels?$filter=itemNo eq 'X' (a quote doubled), one row per location of stockLevels.json in the ERP's order, the
+ * storeStockLevels?$filter=itemNo eq 'X' (a quote doubled), one row per location of storeStockLevels.json in the ERP's order, the
  * quantity as given (0, a decimal, a negative), the address in the communications log; the rows left out; a refusal and
  * no answer told apart through ErpCallFailure.
  */
 class ParafendriLocationStockTest {
 
-	static final String STOCK_LEVELS = ParafendriTicketExportTest.COMPANY + "stockLevels";
-	static final String ITM001 = STOCK_LEVELS + "?$filter=itemNo%20eq%20'ITM001'";
+	static final String STORE_STOCK_LEVELS = ParafendriTicketExportTest.COMPANY + "storeStockLevels";
+	static final String ITM001 = STORE_STOCK_LEVELS + "?$filter=itemNo%20eq%20'ITM001'";
 
 	private MockRestServiceServer server;
 	private ParafendriConnector connector;
@@ -72,11 +72,11 @@ class ParafendriLocationStockTest {
 	}
 
 	@Test
-	@DisplayName("One GET of stockLevels filtered by the item, its six locations in the ERP's order, the quantities as"
+	@DisplayName("One GET of storeStockLevels filtered by the item, its six locations in the ERP's order, the quantities as"
 			+ " given, the empty date as null; the address in the communications log")
 	void sixLocations() throws IOException {
 		server.expect(requestTo(ITM001)).andExpect(method(HttpMethod.GET))
-				.andRespond(withSuccess(ParafendriLocationsCustomersTest.sample("stockLevels.json"),
+				.andRespond(withSuccess(ParafendriLocationsCustomersTest.sample("storeStockLevels.json"),
 						MediaType.APPLICATION_JSON));
 		List<ErpLocationStockDTO> rows = connector.fetchLocationStock(" ITM001 ");
 		server.verify();
@@ -87,13 +87,13 @@ class ParafendriLocationStockTest {
 		assertEquals(OffsetDateTime.parse("2026-12-03T08:41:10.117Z"), rows.get(0).getLastModified());
 		assertNull(rows.get(4).getLastModified(), "Business Central's empty date");
 		PullOperationResult<?> pull = connector.getLastPullOperationResult();
-		assertTrue(pull.getUrl().contains("stockLevels?$filter=itemNo"), pull.getUrl());
+		assertTrue(pull.getUrl().contains("storeStockLevels?$filter=itemNo"), pull.getUrl());
 	}
 
 	@Test
 	@DisplayName("A quote in the item number doubled in the filter; a blank item number reads nothing")
 	void quotedAndBlank() {
-		server.expect(requestTo(STOCK_LEVELS + "?$filter=itemNo%20eq%20'O''NEIL'")).andExpect(method(HttpMethod.GET))
+		server.expect(requestTo(STORE_STOCK_LEVELS + "?$filter=itemNo%20eq%20'O''NEIL'")).andExpect(method(HttpMethod.GET))
 				.andRespond(withSuccess("{\"value\":[]}", MediaType.APPLICATION_JSON));
 		assertTrue(connector.fetchLocationStock("O'NEIL").isEmpty());
 		server.verify();
@@ -105,10 +105,10 @@ class ParafendriLocationStockTest {
 	@DisplayName("Left out: a blank location, a row of another item, the same location twice (the first kept); a null"
 			+ " quantity stays null")
 	void leftOut() {
-		List<ParafendriStockLevelRow> rows = Arrays.asList(row("PV-GREMDA", "ITM001", "5"), row(" ", "ITM001", "1"),
+		List<ParafendriStoreStockLevelRow> rows = Arrays.asList(row("PV-GREMDA", "ITM001", "5"), row(" ", "ITM001", "1"),
 				row("PV-NABEUL", "ITM002", "1"), row("pv-gremda", "itm001", "9"), row("DEPOT", "itm001", null),
 				row("PV-SOUSSE", null, "2"));
-		ErpRead<ErpLocationStockDTO> read = mapper.stockLevels("ITM001", rows);
+		ErpRead<ErpLocationStockDTO> read = mapper.storeStockLevels("ITM001", rows);
 		assertEquals(Arrays.asList("PV-GREMDA", "DEPOT", "PV-SOUSSE"),
 				read.getRows().stream().map(ErpLocationStockDTO::getLocationCode).collect(Collectors.toList()));
 		assertEquals(new BigDecimal("5"), read.getRows().get(0).getInventory());
@@ -128,7 +128,7 @@ class ParafendriLocationStockTest {
 				() -> connector.fetchLocationStock("ITM001"));
 		assertEquals(ErpFailure.REFUSED, ((ErpCallFailure) refused).getFailure());
 		assertEquals(Integer.valueOf(400), refused.getStatus());
-		assertTrue(refused.getMessage().contains("stockLevels"), refused.getMessage());
+		assertTrue(refused.getMessage().contains("storeStockLevels"), refused.getMessage());
 		server.verify();
 
 		server.reset();
@@ -141,8 +141,25 @@ class ParafendriLocationStockTest {
 		server.verify();
 	}
 
-	private static ParafendriStockLevelRow row(String location, String itemNo, String inventory) {
-		ParafendriStockLevelRow row = new ParafendriStockLevelRow();
+	@Test
+	@DisplayName("3.7.0: a Business Central without storeStockLevels (404): REFUSED, one GET only, never stockLevels;"
+			+ " the next click asks storeStockLevels again (nothing remembered)")
+	void pageMissing() {
+		for (int click = 0; click < 2; click++) {
+			server.reset();
+			server.expect(requestTo(ITM001)).andRespond(withStatus(HttpStatus.NOT_FOUND)
+					.contentType(MediaType.APPLICATION_JSON)
+					.body("{\"error\":{\"code\":\"BadRequest_NotFound\",\"message\":\"The request URI is not valid.\"}}"));
+			ParafendriReadException refused = assertThrows(ParafendriReadException.class,
+					() -> connector.fetchLocationStock("ITM001"));
+			assertEquals(ErpFailure.REFUSED, ((ErpCallFailure) refused).getFailure());
+			assertEquals(Integer.valueOf(404), refused.getStatus());
+			server.verify(); // an unexpected second GET (stockLevels) would fail here
+		}
+	}
+
+	private static ParafendriStoreStockLevelRow row(String location, String itemNo, String inventory) {
+		ParafendriStoreStockLevelRow row = new ParafendriStoreStockLevelRow();
 		row.setLocationCode(location);
 		row.setItemNo(itemNo);
 		row.setInventory(inventory == null ? null : new BigDecimal(inventory));

@@ -24,6 +24,7 @@ import com.digithink.zsretail.connector.zen.config.ZenProperties;
 import com.digithink.zsretail.connector.zen.config.ZenStoreCondition;
 import com.digithink.zsretail.connector.zen.dto.ZenBarcodeRow;
 import com.digithink.zsretail.connector.zen.dto.ZenCustomerRow;
+import com.digithink.zsretail.connector.zen.dto.ZenLocationRow;
 import com.digithink.zsretail.connector.zen.dto.ZenStockPointRow;
 import com.digithink.zsretail.connector.zen.mapper.ZenMapper;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
@@ -44,7 +45,8 @@ import lombok.extern.log4j.Log4j2;
  * 3.7.0, ZEN own stores (steps Z2 and Z3): what a ZEN own store reads of Business Central, GET only, for the store's
  * jobs, as a ParaFendri store (copied from ParafendriConnector, adapted): the locations (the admin picks the store's
  * own), the store's customer, and the catalogue of the job IMPORT_CATALOGUE: the four levels of itemCategories, the
- * stockPoints rows of the store's location (General Setup DEFAULT_LOCATION) and the barcodes, translated by
+ * stockPoints rows of the store's reference (3.7.0: stockPointLocationCode of the store's row of locations; blank, the
+ * store's own location, General Setup DEFAULT_LOCATION) and the barcodes, translated by
  * {@link ZenMapper} as on the franchise head office (item codes itemNo~variantCode, prices before VAT, VAT, clearance,
  * the three blocked flags; a row in clearance sold at its clearance price, {@link #sellAtClearance}). From a checkpoint, the rows modified at or after it (lastModifiedDateTime ge, as the head
  * office). Each read is handed to the communications log (the address before the read, then the counts and the
@@ -58,10 +60,18 @@ import lombok.extern.log4j.Log4j2;
 public class ZenStoreReads {
 
 	/**
-	 * The item codes the items part of the job's run got from its checkpoint, for the barcodes part that comes next on
-	 * the same thread (set by {@link #items}, taken and cleared by {@link #barcodes}).
+	 * What the items part of the job's run hands to the barcodes part that comes next on the same thread (set by
+	 * {@link #items}, taken and cleared by {@link #barcodes}).
 	 */
-	private static final ThreadLocal<List<String>> ITEMS_OF_THIS_RUN = new ThreadLocal<>();
+	private static final ThreadLocal<ItemsRun> ITEMS_OF_THIS_RUN = new ThreadLocal<>();
+
+	/** One run's items part, for its barcodes part. */
+	private static final class ItemsRun {
+		/** The item codes read from the checkpoint (their barcodes asked); null when the items were read whole. */
+		private List<String> items;
+		/** 3.7.0: the reference changed: the barcodes read whole too, and this reference saved once they are read. */
+		private String newReference;
+	}
 
 	private final ZenRestClient client;
 	private final ErpStoreLocation storeLocation;
@@ -83,10 +93,18 @@ public class ZenStoreReads {
 	}
 
 	/**
-	 * The items of the store's location (DEFAULT_LOCATION; none: a warning, as ParaFendri's), the page stockPoints from the
-	 * job's checkpoint (filter.updatedAfter, ERP_SYNC_LAST_ITEM: the newest lastModifiedDateTime of the items it got). A
-	 * row of the old page (publicPrice, no unitPrice) fails the read as on the head office
-	 * ({@link ZenCatalogueSource#NO_UNIT_PRICE}): its price with VAT would be sold as the price before VAT.
+	 * The items of the store, the page stockPoints of its reference from the job's checkpoint (filter.updatedAfter,
+	 * ERP_SYNC_LAST_ITEM: the newest lastModifiedDateTime of the items it got). A row of the old page (publicPrice, no
+	 * unitPrice) fails the read as on the head office ({@link ZenCatalogueSource#NO_UNIT_PRICE}): its price with VAT
+	 * would be sold as the price before VAT.
+	 * <p>
+	 * 3.7.0 (one reference point de stock): the reference is stockPointLocationCode of the store's own row of locations
+	 * (DEFAULT_LOCATION; none: a warning, as ParaFendri's), {@link #reference}; blank, or the store not in locations,
+	 * or an extension older than 1.0.0.4: the store's own code, as before. When it differs from the reference of the last
+	 * successful run (General Setup ERP_SYNC_ITEMS_REFERENCE through {@link ErpStoreLocation#lastItemsReference}; empty:
+	 * the store's own code), this run reads every item (the checkpoint ignored) and every barcode, and the new reference
+	 * is saved once the barcodes are read ({@link #barcodes}). Items of the old reference that the new one does not
+	 * carry stay as they are. The summary and the log name the reference.
 	 */
 	public List<ErpItemDTO> items(OffsetDateTime since, Consumer<PullOperationResult<?>> report) {
 		ITEMS_OF_THIS_RUN.remove();
@@ -95,29 +113,92 @@ public class ZenStoreReads {
 			throw new ErpSyncWarningException("DEFAULT_LOCATION is not configured");
 		}
 		location = location.trim();
-		String address = client.stockPointsUri(location, since).toString();
+		String reference = reference(location, report);
+		String saved = storeLocation.lastItemsReference();
+		String lastReference = saved == null || saved.trim().isEmpty() ? location : saved.trim();
+		boolean newReference = !reference.equalsIgnoreCase(lastReference);
+		OffsetDateTime from = newReference ? null : since;
+		String address = client.stockPointsUri(reference, from).toString();
 		report.accept(new PullOperationResult<>(null, address, null));
-		List<ZenStockPointRow> rows = client.readStockPoints(location, since);
+		List<ZenStockPointRow> rows = client.readStockPoints(reference, from);
 		if (rows.stream().anyMatch(row -> row.getPublicPrice() != null && row.getUnitPrice() == null)) {
 			throw new ZenReadException(properties.getPage().getStockPoints(), ZenCatalogueSource.NO_UNIT_PRICE, null);
 		}
-		ErpRead<ErpItemDTO> read = mapper.items(location, rows);
+		ErpRead<ErpItemDTO> read = mapper.items(reference, rows);
 		read.getRows().forEach(ZenStoreReads::sellAtClearance);
 		Map<String, Object> summary = summary(read);
 		summary.remove("rows");
 		summary.put("location", location);
-		summary.put("since", since == null ? null : since.toString());
+		summary.put("reference", reference);
+		summary.put("lastReference", lastReference);
+		summary.put("newReference", newReference);
+		summary.put("since", from == null ? null : from.toString());
 		report.accept(new PullOperationResult<>(read.getRows(), address, summary));
+		log.info("ERP connector zen: items of store {} read from the stockPoints of reference {}{}: {} read, {} kept",
+				location, reference, newReference ? " (new, was " + lastReference + ": every item and barcode read)"
+						: since == null ? " (every item)" : " (from " + since + ")",
+				read.getRead(), read.getKept());
 		if (!read.getLeftOut().isEmpty()) {
 			log.warn("ERP connector zen: items of stockPoints ({}): {} read, {} kept, left out {}{}",
-					location, read.getRead(), read.getKept(), read.getLeftOut(),
+					reference, read.getRead(), read.getKept(), read.getLeftOut(),
 					read.getNotes().isEmpty() ? "" : ", noted " + read.getNotes());
 		}
+		ItemsRun run = new ItemsRun();
 		// On a run from a checkpoint, the items it got have their barcodes read too (barcodes)
-		if (since != null) {
-			ITEMS_OF_THIS_RUN.set(read.getRows().stream().map(ErpItemDTO::getCode).collect(Collectors.toList()));
+		if (from != null) {
+			run.items = read.getRows().stream().map(ErpItemDTO::getCode).collect(Collectors.toList());
+		}
+		if (newReference) {
+			run.newReference = reference;
+		}
+		if (run.items != null || run.newReference != null) {
+			ITEMS_OF_THIS_RUN.set(run);
 		}
 		return read.getRows();
+	}
+
+	/**
+	 * 3.7.0: the store's reference point de stock, stockPointLocationCode of its row of locations (GET
+	 * locations?$filter=code eq 'X'&amp;$select=...,stockPointLocationCode). Blank: the store's own code (Business Central
+	 * answers it itself when nothing is set). The store not in locations: its own code, one WARN. An extension older than
+	 * 1.0.0.4 refusing the field (HTTP 400 naming it): its own code, one WARN. Any other failure fails the read.
+	 */
+	String reference(String location, Consumer<PullOperationResult<?>> report) {
+		report.accept(new PullOperationResult<>(null, client.locationReferenceUri(location).toString(), null));
+		List<ZenLocationRow> rows;
+		try {
+			rows = client.readLocationReference(location);
+		} catch (ZenReadException e) {
+			if (!unknownReferenceField(e)) {
+				throw e;
+			}
+			log.warn("ERP connector zen: locations has no field stockPointLocationCode (extension older than 1.0.0.4):"
+					+ " the items of store {} read from its own stockPoints", location);
+			return location;
+		}
+		for (ZenLocationRow row : rows) {
+			String code = row.getCode() == null ? "" : row.getCode().trim();
+			if (code.equalsIgnoreCase(location)) {
+				String reference = row.getStockPointLocationCode() == null ? "" : row.getStockPointLocationCode().trim();
+				return reference.isEmpty() ? location : reference;
+			}
+		}
+		log.warn("ERP connector zen: store {} is not in locations (not marked \"magasin ZS Retail\"): its items read"
+				+ " from its own stockPoints", location);
+		return location;
+	}
+
+	/**
+	 * Business Central's answer to the field stockPointLocationCode it does not know: HTTP 400 whose body names the field
+	 * (the body only: the exception's message holds the address, which names it too).
+	 */
+	static boolean unknownReferenceField(ZenReadException e) {
+		if (!(e.getCause() instanceof HttpStatusCodeException)) {
+			return false;
+		}
+		HttpStatusCodeException cause = (HttpStatusCodeException) e.getCause();
+		return cause.getRawStatusCode() == 400
+				&& String.valueOf(cause.getResponseBodyAsString()).contains("stockPointLocationCode");
 	}
 
 	/**
@@ -126,18 +207,33 @@ public class ZenStoreReads {
 	 * items the items part of this run got from its own checkpoint ({@link #items}, the same thread just before), 20
 	 * items per GET: an item added to the store's location later has its barcode read although that row did not change.
 	 * A row read twice is kept once. A barcode of an item this store does not have is kept: the import leaves it out.
+	 * 3.7.0: when this run's items part found a new reference ({@link #items}), every barcode is read (the checkpoint
+	 * ignored, as a first run) and the new reference is saved once the reads succeeded. If the import of these barcodes
+	 * fails after that, the next run reads the barcodes from their checkpoint again, not whole: an item new to the store
+	 * through the reference whose barcode row is older than that checkpoint gets it only from a full read (empty the
+	 * barcodes' checkpoint).
 	 */
 	public List<ErpItemBarcodeDTO> barcodes(OffsetDateTime since, Consumer<PullOperationResult<?>> report) {
-		List<String> runItems = ITEMS_OF_THIS_RUN.get();
+		ItemsRun run = ITEMS_OF_THIS_RUN.get();
 		ITEMS_OF_THIS_RUN.remove();
-		List<String> asked = since == null || runItems == null ? Collections.emptyList() : runItems;
-		String address = client.barcodesUri(since).toString();
+		// 3.7.0: the reference changed in this run's items part: every barcode, as a first run
+		String newReference = run == null ? null : run.newReference;
+		OffsetDateTime checkpoint = newReference != null ? null : since;
+		List<String> runItems = run == null ? null : run.items;
+		List<String> asked = checkpoint == null || runItems == null ? Collections.emptyList() : runItems;
+		String address = client.barcodesUri(checkpoint).toString();
 		report.accept(new PullOperationResult<>(null, address, null));
-		List<ZenBarcodeRow> fromCheckpoint = client.readBarcodes(since);
+		List<ZenBarcodeRow> fromCheckpoint = client.readBarcodes(checkpoint);
 		List<ZenBarcodeRow> forItems = new ArrayList<>();
 		for (int from = 0; from < asked.size(); from += ZenRestClient.ITEMS_PER_BARCODE_READ) {
 			forItems.addAll(client.readBarcodesOfItems(
 					asked.subList(from, Math.min(from + ZenRestClient.ITEMS_PER_BARCODE_READ, asked.size()))));
+		}
+		// 3.7.0: the new reference remembered only now, its items imported and its barcodes read: a failure before
+		// (items import, barcodes read) leaves the old one, and the next run reads everything again
+		if (newReference != null) {
+			storeLocation.saveLastItemsReference(newReference);
+			log.info("ERP connector zen: items' reference {} saved (ERP_SYNC_ITEMS_REFERENCE)", newReference);
 		}
 		Map<String, ZenBarcodeRow> rows = new LinkedHashMap<>();
 		int twice = 0;
@@ -154,7 +250,8 @@ public class ZenStoreReads {
 		ErpRead<ErpItemBarcodeDTO> read = mapper.barcodes(new ArrayList<>(rows.values()));
 		Map<String, Object> summary = summary(read);
 		summary.remove("rows");
-		summary.put("since", since == null ? null : since.toString());
+		summary.put("since", checkpoint == null ? null : checkpoint.toString());
+		summary.put("newReference", newReference);
 		summary.put("readFromCheckpoint", fromCheckpoint.size());
 		summary.put("itemsAsked", asked.size());
 		summary.put("readForItems", forItems.size());
@@ -205,7 +302,7 @@ public class ZenStoreReads {
 
 	/**
 	 * 3.7.0, step Z8 (stock in all locations, ErpAbility.LOCATION_STOCK): the stock of one store item in every location
-	 * of the company, read now from stockLevels, never stored, as ParaFendri's (ParafendriConnector.fetchLocationStock).
+	 * of the company, read now from storeStockLevels, never stored, as ParaFendri's (ParafendriConnector.fetchLocationStock).
 	 * ZEN's difference: the filter is itemNo and variantCode, cut from the item code by {@link ZenMapper#itemParts}
 	 * (no ~: itemNo only). A blank code reads nothing. A failed read throws {@link ZenReadException} (not reached or
 	 * refused).
@@ -215,12 +312,12 @@ public class ZenStoreReads {
 		if (wanted.isEmpty()) {
 			return Collections.emptyList();
 		}
-		String address = client.stockLevelsUri(wanted).toString();
+		String address = client.storeStockLevelsUri(wanted).toString();
 		report.accept(new PullOperationResult<>(null, address, null));
-		ErpRead<ErpLocationStockDTO> read = mapper.stockLevels(wanted, client.readStockLevels(wanted));
+		ErpRead<ErpLocationStockDTO> read = mapper.storeStockLevels(wanted, client.readStoreStockLevels(wanted));
 		report.accept(new PullOperationResult<>(read.getRows(), address, summary(read)));
 		if (!read.getLeftOut().isEmpty()) {
-			log.warn("ERP connector zen: stockLevels of {}: {} read, {} kept, left out {}", wanted, read.getRead(),
+			log.warn("ERP connector zen: storeStockLevels of {}: {} read, {} kept, left out {}", wanted, read.getRead(),
 					read.getKept(), read.getLeftOut());
 		}
 		return read.getRows();

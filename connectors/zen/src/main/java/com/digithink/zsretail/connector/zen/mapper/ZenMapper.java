@@ -23,7 +23,7 @@ import com.digithink.zsretail.connector.zen.dto.ZenInvoiceRow;
 import com.digithink.zsretail.connector.zen.dto.ZenLocationRow;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesOrder;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesReturnOrder;
-import com.digithink.zsretail.connector.zen.dto.ZenStockLevelRow;
+import com.digithink.zsretail.connector.zen.dto.ZenStoreStockLevelRow;
 import com.digithink.zsretail.connector.zen.dto.ZenStockPointRow;
 import com.digithink.zsretail.erp.api.ErpBarcodeRow;
 import com.digithink.zsretail.erp.api.ErpCategories;
@@ -767,26 +767,26 @@ public class ZenMapper {
 
 	// ─── 3.7.0, ZEN own stores (step Z8): stock in all locations ─
 
-	/** A stockLevels row of another item, or of another variant than the one asked. */
+	/** A storeStockLevels row of another item, or of another variant than the one asked. */
 	public static final String OTHER_ITEM = "another itemNo or variantCode";
-	/** A stockLevels row of a location already given (the first kept). */
+	/** A storeStockLevels row of a location already given (the first kept). */
 	public static final String SAME_LOCATION = "same location twice";
 
 	/**
-	 * Step Z8: the stockLevels rows of one store item to its stock by location, in the ERP's order, as ParaFendri's
-	 * (ParafendriMapper.stockLevels). The item code is cut by {@link #itemParts}: rows of another itemNo, or, when the
+	 * Step Z8: the storeStockLevels rows of one store item to its stock by location, in the ERP's order, as ParaFendri's
+	 * (ParafendriMapper.storeStockLevels). The item code is cut by {@link #itemParts}: rows of another itemNo, or, when the
 	 * code has a variant, of another variantCode (case ignored), are left out; a code without ~ keeps every row of its
 	 * itemNo. Also left out: a blank locationCode, the same location twice (the first kept). The quantity as given (null
 	 * stays null: unknown, never 0).
 	 */
-	public ErpRead<ErpLocationStockDTO> stockLevels(String itemCode, List<ZenStockLevelRow> rows) {
+	public ErpRead<ErpLocationStockDTO> storeStockLevels(String itemCode, List<ZenStoreStockLevelRow> rows) {
 		String[] parts = itemParts(itemCode);
 		String wantedItem = trimmed(parts[0]);
 		String wantedVariant = parts[1];
 		Map<String, Integer> leftOut = new LinkedHashMap<>();
 		Set<String> seen = new HashSet<>();
 		List<ErpLocationStockDTO> stock = new ArrayList<>();
-		for (ZenStockLevelRow row : rows) {
+		for (ZenStoreStockLevelRow row : rows) {
 			String code = trimmed(row.getLocationCode());
 			if (code.isEmpty()) {
 				count(leftOut, BLANK_CODE);

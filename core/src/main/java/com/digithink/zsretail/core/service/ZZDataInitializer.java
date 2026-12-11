@@ -1543,6 +1543,19 @@ public class ZZDataInitializer {
 			checkpoint.setUpdatedBy("System");
 			generalSetupRepository.save(checkpoint);
 		});
+		// 3.7.0: the last reference of the items (a text, not a timestamp), created as the checkpoints, empty
+		if (!generalSetupRepository.findByCode(ErpSyncCheckpointService.ITEMS_REFERENCE).isPresent()) {
+			GeneralSetup reference = new GeneralSetup();
+			reference.setCode(ErpSyncCheckpointService.ITEMS_REFERENCE);
+			reference.setValeur("");
+			reference.setDescription(ErpSyncCheckpointService.ITEMS_REFERENCE_DESCRIPTION);
+			reference.setReadOnly(true);
+			reference.setConfigType(ConfigType.STRING);
+			reference.setActive(true);
+			reference.setCreatedBy("System");
+			reference.setUpdatedBy("System");
+			generalSetupRepository.save(reference);
+		}
 	}
 
 	private void initErpSyncJobs() {

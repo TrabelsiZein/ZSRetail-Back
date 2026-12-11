@@ -18,6 +18,10 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
 - After the upgrade (and after turning the module on), every user signs out and signs in again: the rights are read
   at sign-in, so a session opened before shows neither the Sellers menu nor the report (`docs/deploy-note.md`,
   "Upgrade from 3.6.0 to 3.7.0").
+- ZEN own stores and ParaFendri stores: this version needs the Business Central extension with the page
+  `storeStockLevels` (ZEN 1.0.0.4; ParaFendri: to be confirmed by Sayf). Without it the stock popup ("stock in all
+  locations") shows the "ERP refused" error. ZEN's head office of the own stores: one stock point with the reference
+  code, assigned to the 34 stores (`docs/modules/erp-sync.md`, "ZEN own stores: one reference point de stock").
 
 ### Features
 - Sellers, B1: the switch `seller.enabled` (a store only; absent, blank or false: off; another value, or true on a head
@@ -136,6 +140,17 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   in this store, skipped: empty barcode) as JSON in its response and, on a WARNING, in its message; no more one WARNING
   row per barcode left out (a first ZEN own store run wrote about 172,000). The barcodes left out are only in the
   application log, one WARN line per window of 1,000 rows. The other imports unchanged.
+- ZEN own stores, one reference point de stock (BC extension 1.0.0.4): a store's catalogue reads the `stockPoints`
+  rows of its reference, `stockPointLocationCode` of its own row of `locations` (blank, the store not in `locations`, or
+  an older extension refusing the field: its own code, as before). A new reference reads every item and every barcode
+  once (the checkpoints ignored for that run) and is remembered in the General Setup row `ERP_SYNC_ITEMS_REFERENCE`
+  only once the barcodes are read (empty: the store's own code). Items the new reference does not carry stay as they
+  are. The run's summary and log name the reference. erp-api: `ErpStoreLocation.lastItemsReference()` /
+  `saveLastItemsReference()`, default methods (EMTOP, ParaFendri, the franchise side unchanged). Tickets, returns,
+  closings, transfers and the customer keep the store's own code.
+- Stock in all locations (ZEN own stores and ParaFendri): read from the page `storeStockLevels` (stock per store, the
+  stores marked "magasin ZS Retail" only; depots no longer listed), no longer `stockLevels`, same filter; no fallback, a
+  BC without the page is refused ("ERP refused"). No change in core or in the front.
 
 ### Fixes
 - ERP catalogue job (`IMPORT_CATALOGUE`): with no ERP item in the installation yet, the barcodes part reads nothing,
@@ -197,6 +212,8 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   (2026-12-08). The two proof records gain its configuration only; `zen-own-store.properties` names it.
 
 ### DB script
+- No script for `ERP_SYNC_ITEMS_REFERENCE`: created empty at start on an installation with an ERP, as the ERP
+  checkpoints (`ZZDataInitializer`).
 - `db/3.7.0/update.sql`: the version check (3.6.0 / 3.7.0) and `APP_VERSION` 3.7.0. One script for the whole version:
   a step that needs the database adds its section there, never a file beside it.
 - Section `seller-table` (B2): `create table seller` in Hibernate's form with `uk_seller_code` and

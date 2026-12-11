@@ -91,8 +91,37 @@ class ZenStoreReadsTest {
 			public List<String> defaultResponsibilityCenters() {
 				return Collections.emptyList();
 			}
+
+			@Override
+			public String lastItemsReference() {
+				return savedReference;
+			}
+
+			@Override
+			public void saveLastItemsReference(String locationCode) {
+				savedReference = locationCode;
+				referenceSaves.add(locationCode);
+			}
 		};
 		reads = new ZenStoreReads(client, location, properties);
+	}
+
+	/** 3.7.0: ERP_SYNC_ITEMS_REFERENCE of the test (null: empty row) and every save. */
+	private String savedReference;
+	private final List<String> referenceSaves = new ArrayList<>();
+
+	/** 3.7.0: the read of the store's own row of locations with its reference. */
+	static String referenceUri(String code) {
+		return ROOT + "locations?$filter=code%20eq%20'" + code + "'"
+				+ "&$select=code,name,customerNo,lastModifiedDateTime,stockPointLocationCode";
+	}
+
+	/** 3.7.0: the store's row of locations answering its reference (null: the field absent). */
+	private void expectReference(String code, String reference) {
+		server.expect(requestTo(referenceUri(code))).andExpect(method(HttpMethod.GET)).andRespond(withSuccess(
+				json("{\"code\":\"" + code + "\",\"name\":\"ZEN Lac\",\"customerNo\":\"C0001\""
+						+ (reference == null ? "" : ",\"stockPointLocationCode\":\"" + reference + "\"") + "}"),
+				MediaType.APPLICATION_JSON));
 	}
 
 	@AfterEach
@@ -122,6 +151,7 @@ class ZenStoreReadsTest {
 	@DisplayName("Items: the rows of the store's location (DEFAULT_LOCATION) mapped as on the head office, a row in"
 			+ " clearance sold at its clearance price with its public price kept; the read in the communications log")
 	void items() {
+		expectReference("MAG01", "MAG01");
 		server.expect(requestTo(ROOT + "stockPoints?$filter=locationCode%20eq%20'MAG01'")).andExpect(method(HttpMethod.GET))
 				.andRespond(withSuccess(json(stockPoint("001", "16.38655", true, "5.88235", "2026-12-02T08:00:00Z") + ","
 						+ stockPoint("002", "16.38655", true, "0", "2026-12-02T09:00:00Z") + ","
@@ -145,7 +175,11 @@ class ZenStoreReadsTest {
 		PullOperationResult<?> last = reported.get(reported.size() - 1);
 		assertEquals(ROOT + "stockPoints?$filter=locationCode%20eq%20'MAG01'", last.getUrl());
 		assertEquals("MAG01", ((Map<?, ?>) last.getRawResponse()).get("location"));
+		assertEquals("MAG01", ((Map<?, ?>) last.getRawResponse()).get("reference"));
+		assertEquals(false, ((Map<?, ?>) last.getRawResponse()).get("newReference"));
 		assertEquals(3, ((Map<?, ?>) last.getRawResponse()).get("kept"));
+		assertEquals(referenceUri("MAG01"), reported.get(0).getUrl(), "the reference's address reported first");
+		assertTrue(referenceSaves.isEmpty(), "the store's own code, as the empty row: nothing saved");
 	}
 
 	@Test
@@ -158,6 +192,7 @@ class ZenStoreReadsTest {
 		server.reset();
 
 		defaultLocation = "MAG01";
+		expectReference("MAG01", "MAG01");
 		server.expect(requestTo(ROOT + "stockPoints?$filter=locationCode%20eq%20'MAG01'%20and%20lastModifiedDateTime%20ge"
 				+ "%202026-12-01T10:00:00Z")).andRespond(withSuccess(
 						json("{\"locationCode\":\"MAG01\",\"itemNo\":\"A\",\"variantCode\":\"1\",\"publicPrice\":19.5}"),
@@ -200,6 +235,7 @@ class ZenStoreReadsTest {
 			rows.append(rows.length() == 0 ? "" : ",").append(stockPoint(String.format("%03d", i), "16.38655", false,
 					"0", "2026-12-02T08:00:00Z"));
 		}
+		expectReference("MAG01", null);
 		server.expect(requestTo(ROOT + "stockPoints?$filter=locationCode%20eq%20'MAG01'%20and%20lastModifiedDateTime%20ge"
 				+ "%202026-12-01T10:00:00Z")).andRespond(withSuccess(json(rows.toString()), MediaType.APPLICATION_JSON));
 		assertEquals(21, reads.items(SINCE, reported::add).size());
@@ -225,6 +261,125 @@ class ZenStoreReadsTest {
 		Map<?, ?> summary = (Map<?, ?>) reported.get(reported.size() - 1).getRawResponse();
 		assertEquals(21, summary.get("itemsAsked"));
 		assertEquals(1, summary.get("sameRowTwice"));
+	}
+
+	// ─── 3.7.0: one reference point de stock (stockPointLocationCode) ─
+
+	private static final String WHOLE_BARCODES = ROOT + "barCodes?$select=id,itemNo,variantCode,barCode,lastModifiedDateTime";
+	private static final String BARCODES_SINCE = ROOT + "barCodes?$filter=lastModifiedDateTime%20ge%202026-12-01T10:00:00Z"
+			+ "&$select=id,itemNo,variantCode,barCode,lastModifiedDateTime";
+
+	private static String stockPointOf(String location, String variant) {
+		return stockPoint(variant, "16.38655", false, "0", "2026-12-02T08:00:00Z").replace("\"MAG01\"",
+				"\"" + location + "\"");
+	}
+
+	@Test
+	@DisplayName("A new reference: its stockPoints read whole (the checkpoint ignored), the barcodes whole too, the"
+			+ " reference saved only once the barcodes are read; the summary names it")
+	void newReference() {
+		expectReference("MAG01", "ZREF");
+		server.expect(requestTo(ROOT + "stockPoints?$filter=locationCode%20eq%20'ZREF'")).andRespond(withSuccess(
+				json(stockPointOf("ZREF", "001") + "," + stockPointOf("MAG01", "002")), MediaType.APPLICATION_JSON));
+
+		List<ErpItemDTO> items = reads.items(SINCE, reported::add);
+
+		server.verify();
+		assertEquals(Collections.singletonList("14ZDU05~001"),
+				items.stream().map(ErpItemDTO::getCode).collect(Collectors.toList()), "the reference's rows only");
+		Map<?, ?> summary = (Map<?, ?>) reported.get(reported.size() - 1).getRawResponse();
+		assertEquals("MAG01", summary.get("location"));
+		assertEquals("ZREF", summary.get("reference"));
+		assertEquals("MAG01", summary.get("lastReference"), "the empty row: the store's own code");
+		assertEquals(true, summary.get("newReference"));
+		assertNull(summary.get("since"), "the checkpoint ignored");
+		assertTrue(referenceSaves.isEmpty(), "not saved before the barcodes are read");
+
+		server.reset();
+		server.expect(requestTo(WHOLE_BARCODES)).andRespond(withSuccess(
+				json(barcode("b1", "14ZDU05", "001", "6191234500017", "2025-01-02T08:00:00Z")), MediaType.APPLICATION_JSON));
+		List<ErpItemBarcodeDTO> barcodes = reads.barcodes(SINCE, reported::add);
+		server.verify();
+		assertEquals(1, barcodes.size(), "an old barcode of an item new to the store");
+		Map<?, ?> barcodeSummary = (Map<?, ?>) reported.get(reported.size() - 1).getRawResponse();
+		assertNull(barcodeSummary.get("since"));
+		assertEquals("ZREF", barcodeSummary.get("newReference"));
+		assertEquals(0, barcodeSummary.get("itemsAsked"));
+		assertEquals(Collections.singletonList("ZREF"), referenceSaves);
+	}
+
+	@Test
+	@DisplayName("The saved reference again (case and spaces ignored): from the checkpoints as before, nothing saved")
+	void sameReference() {
+		savedReference = "ZREF";
+		expectReference("MAG01", " zref ");
+		server.expect(requestTo(ROOT + "stockPoints?$filter=locationCode%20eq%20'zref'%20and%20lastModifiedDateTime%20ge"
+				+ "%202026-12-01T10:00:00Z")).andRespond(withSuccess(json(""), MediaType.APPLICATION_JSON));
+		assertTrue(reads.items(SINCE, reported::add).isEmpty());
+		server.verify();
+		server.reset();
+		server.expect(requestTo(BARCODES_SINCE)).andRespond(withSuccess(json(""), MediaType.APPLICATION_JSON));
+		reads.barcodes(SINCE, reported::add);
+		server.verify();
+		assertTrue(referenceSaves.isEmpty());
+	}
+
+	@Test
+	@DisplayName("A new reference whose barcodes read fails: nothing saved, the next run reads everything again")
+	void newReferenceBarcodesFail() {
+		for (int run = 0; run < 2; run++) {
+			server.reset();
+			expectReference("MAG01", "ZREF");
+			server.expect(requestTo(ROOT + "stockPoints?$filter=locationCode%20eq%20'ZREF'")).andRespond(withSuccess(
+					json(stockPointOf("ZREF", "001")), MediaType.APPLICATION_JSON));
+			server.expect(requestTo(WHOLE_BARCODES)).andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+			reads.items(SINCE, reported::add);
+			assertThrows(ZenReadException.class, () -> reads.barcodes(SINCE, reported::add));
+			server.verify();
+			assertTrue(referenceSaves.isEmpty(), "run " + run);
+		}
+	}
+
+	@Test
+	@DisplayName("Back to the store's own code (blank in BC) after a reference: read whole, the own code saved")
+	void backToOwnCode() {
+		savedReference = "ZREF";
+		expectReference("MAG01", " ");
+		server.expect(requestTo(ROOT + "stockPoints?$filter=locationCode%20eq%20'MAG01'")).andRespond(withSuccess(
+				json(stockPointOf("MAG01", "001")), MediaType.APPLICATION_JSON));
+		server.expect(requestTo(WHOLE_BARCODES)).andRespond(withSuccess(json(""), MediaType.APPLICATION_JSON));
+		assertEquals(1, reads.items(SINCE, reported::add).size());
+		reads.barcodes(SINCE, reported::add);
+		server.verify();
+		assertEquals(Collections.singletonList("MAG01"), referenceSaves);
+	}
+
+	@Test
+	@DisplayName("An extension older than 1.0.0.4 (400 naming stockPointLocationCode), or the store not in locations:"
+			+ " the store's own code from the checkpoint; another 400 fails the read")
+	void olderExtension() {
+		server.expect(requestTo(referenceUri("MAG01"))).andRespond(withStatus(HttpStatus.BAD_REQUEST)
+				.contentType(MediaType.APPLICATION_JSON).body("{\"error\":{\"code\":\"BadRequest\",\"message\":\"Could not"
+						+ " find a property named 'stockPointLocationCode' on type 'Microsoft.NAV.location'.\"}}"));
+		server.expect(requestTo(ROOT + "stockPoints?$filter=locationCode%20eq%20'MAG01'%20and%20lastModifiedDateTime%20ge"
+				+ "%202026-12-01T10:00:00Z")).andRespond(withSuccess(json(""), MediaType.APPLICATION_JSON));
+		reads.items(SINCE, reported::add);
+		server.verify();
+		assertEquals("MAG01", ((Map<?, ?>) reported.get(reported.size() - 1).getRawResponse()).get("reference"));
+		server.reset();
+
+		server.expect(requestTo(referenceUri("MAG01"))).andRespond(withSuccess(json(""), MediaType.APPLICATION_JSON));
+		server.expect(requestTo(ROOT + "stockPoints?$filter=locationCode%20eq%20'MAG01'%20and%20lastModifiedDateTime%20ge"
+				+ "%202026-12-01T10:00:00Z")).andRespond(withSuccess(json(""), MediaType.APPLICATION_JSON));
+		reads.items(SINCE, reported::add);
+		server.verify();
+		server.reset();
+
+		server.expect(requestTo(referenceUri("MAG01"))).andRespond(withStatus(HttpStatus.BAD_REQUEST)
+				.contentType(MediaType.APPLICATION_JSON).body("{\"error\":{\"message\":\"Something else\"}}"));
+		assertThrows(ZenReadException.class, () -> reads.items(SINCE, reported::add));
+		server.verify();
+		assertTrue(referenceSaves.isEmpty());
 	}
 
 	private static String ofItems(List<String> codes) {

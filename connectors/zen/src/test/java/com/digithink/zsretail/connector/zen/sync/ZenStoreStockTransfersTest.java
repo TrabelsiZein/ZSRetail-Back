@@ -50,7 +50,7 @@ import com.digithink.zsretail.erp.api.dto.PullOperationResult;
 
 /**
  * 3.7.0, ZEN own stores (steps Z8 and Z9) against a mock server (no live call): the stock of one store item in every
- * location (stockLevels filtered on itemNo and variantCode cut from the item code, on itemNo alone without ~; another
+ * location (storeStockLevels filtered on itemNo and variantCode cut from the item code, on itemNo alone without ~; another
  * variant, a blank or repeated location left out); a transfer read with its variant lines (itemNo and variantCode kept
  * apart, the lines' next page followed), each line's quantity to receive set by its own id (If-Match *), the receipt;
  * the refusals (ids that are not GUIDs, a negative quantity, Business Central's 400, no answer, no receipt number, no
@@ -100,21 +100,21 @@ class ZenStoreStockTransfersTest {
 		transfers = new ZenStoreTransfers(client, store);
 	}
 
-	// ─── Z8: stockLevels ─
+	// ─── Z8: storeStockLevels ─
 
 	@Test
 	@DisplayName("The filter: itemNo and variantCode cut from the item code; no ~: itemNo only; quotes doubled")
-	void stockLevelsFilter() {
-		assertEquals("itemNo eq '43ZCTUD00' and variantCode eq '003'", ZenRestClient.stockLevelsFilter("43ZCTUD00~003"));
-		assertEquals("itemNo eq 'TIMBRE'", ZenRestClient.stockLevelsFilter("TIMBRE"));
-		assertEquals("itemNo eq 'A''B' and variantCode eq 'C''D'", ZenRestClient.stockLevelsFilter("A'B~C'D"));
+	void storeStockLevelsFilter() {
+		assertEquals("itemNo eq '43ZCTUD00' and variantCode eq '003'", ZenRestClient.storeStockLevelsFilter("43ZCTUD00~003"));
+		assertEquals("itemNo eq 'TIMBRE'", ZenRestClient.storeStockLevelsFilter("TIMBRE"));
+		assertEquals("itemNo eq 'A''B' and variantCode eq 'C''D'", ZenRestClient.storeStockLevelsFilter("A'B~C'D"));
 	}
 
 	@Test
-	@DisplayName("A variant's stock in every location: GET stockLevels on itemNo and variantCode; another variant, a blank"
+	@DisplayName("A variant's stock in every location: GET storeStockLevels on itemNo and variantCode; another variant, a blank"
 			+ " or repeated location left out; the quantity as given (null stays null); the read reported")
 	void stockOfAVariant() {
-		server.expect(requestTo(ROOT + "stockLevels?$filter=itemNo%20eq%20'43ZCTUD00'%20and%20variantCode%20eq%20'003'"))
+		server.expect(requestTo(ROOT + "storeStockLevels?$filter=itemNo%20eq%20'43ZCTUD00'%20and%20variantCode%20eq%20'003'"))
 				.andExpect(method(HttpMethod.GET))
 				.andRespond(withSuccess("{\"value\":["
 						+ "{\"locationCode\":\"MAG01\",\"itemNo\":\"43ZCTUD00\",\"variantCode\":\"003\",\"inventory\":5,"
@@ -139,10 +139,10 @@ class ZenStoreStockTransfersTest {
 	}
 
 	@Test
-	@DisplayName("An item without variant: GET stockLevels on itemNo only, every row of that item kept; a blank code reads"
+	@DisplayName("An item without variant: GET storeStockLevels on itemNo only, every row of that item kept; a blank code reads"
 			+ " nothing; Business Central down or refusing: the read throws")
 	void stockWithoutVariant() {
-		server.expect(requestTo(ROOT + "stockLevels?$filter=itemNo%20eq%20'SAC'")).andRespond(withSuccess("{\"value\":["
+		server.expect(requestTo(ROOT + "storeStockLevels?$filter=itemNo%20eq%20'SAC'")).andRespond(withSuccess("{\"value\":["
 				+ "{\"locationCode\":\"MAG01\",\"itemNo\":\"SAC\",\"variantCode\":\"\",\"inventory\":12},"
 				+ "{\"locationCode\":\"MAG02\",\"itemNo\":\"AUTRE\",\"inventory\":3}]}", MediaType.APPLICATION_JSON));
 		List<ErpLocationStockDTO> stock = reads.locationStock("SAC", reported::add);
@@ -152,11 +152,28 @@ class ZenStoreStockTransfersTest {
 		assertTrue(reads.locationStock(" ", reported::add).isEmpty());
 
 		server.reset();
-		server.expect(requestTo(ROOT + "stockLevels?$filter=itemNo%20eq%20'SAC'"))
+		server.expect(requestTo(ROOT + "storeStockLevels?$filter=itemNo%20eq%20'SAC'"))
 				.andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
 		ZenReadException refused = assertThrows(ZenReadException.class, () -> reads.locationStock("SAC", reported::add));
 		assertEquals(ErpFailure.REFUSED, refused.getFailure());
 		server.verify();
+	}
+
+	@Test
+	@DisplayName("3.7.0: a Business Central without storeStockLevels (404): REFUSED, one GET only, never stockLevels;"
+			+ " the next click asks storeStockLevels again (nothing remembered)")
+	void storeStockLevelsMissing() {
+		for (int click = 0; click < 2; click++) {
+			server.reset();
+			server.expect(requestTo(ROOT + "storeStockLevels?$filter=itemNo%20eq%20'SAC'"))
+					.andRespond(withStatus(HttpStatus.NOT_FOUND).contentType(MediaType.APPLICATION_JSON)
+							.body("{\"error\":{\"code\":\"BadRequest_NotFound\",\"message\":\"The request URI is not valid.\"}}"));
+			ZenReadException refused = assertThrows(ZenReadException.class,
+					() -> reads.locationStock("SAC", reported::add));
+			assertEquals(ErpFailure.REFUSED, refused.getFailure());
+			assertEquals(Integer.valueOf(404), refused.getStatus());
+			server.verify(); // an unexpected second GET (stockLevels) would fail here
+		}
 	}
 
 	// ─── Z9: transfers ─
@@ -335,10 +352,10 @@ class ZenStoreStockTransfersTest {
 		server.verify();
 
 		ZenConnector store = new ZenConnector((ZenInvoices) null, null, reads, null, transfers);
-		server.expect(requestTo(ROOT + "stockLevels?$filter=itemNo%20eq%20'SAC'")).andRespond(withSuccess(
+		server.expect(requestTo(ROOT + "storeStockLevels?$filter=itemNo%20eq%20'SAC'")).andRespond(withSuccess(
 				"{\"value\":[{\"locationCode\":\"MAG01\",\"itemNo\":\"SAC\",\"inventory\":4}]}", MediaType.APPLICATION_JSON));
 		assertEquals(1, store.fetchLocationStock("SAC").size());
-		assertTrue(store.getLastPullOperationResult().getUrl().endsWith("stockLevels?$filter=itemNo%20eq%20'SAC'"));
+		assertTrue(store.getLastPullOperationResult().getUrl().endsWith("storeStockLevels?$filter=itemNo%20eq%20'SAC'"));
 		server.verify();
 	}
 }

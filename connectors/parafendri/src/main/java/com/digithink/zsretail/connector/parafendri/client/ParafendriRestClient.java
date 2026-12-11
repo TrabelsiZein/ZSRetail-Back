@@ -46,7 +46,7 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrderRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriShipAndInvoiceRow;
-import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockLevelRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriStoreStockLevelRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockPointRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriTransferOrderLineRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriTransferOrderRow;
@@ -632,24 +632,29 @@ public class ParafendriRestClient {
 
 	// ─── 3.6.0, stock in all locations ───────
 
-	/** 3.6.0: one item's stock in every location of the company, under companies(company-id). GET only. */
-	static final String STOCK_LEVELS = "stockLevels";
-	private static final ParameterizedTypeReference<ParafendriCollection<ParafendriStockLevelRow>> STOCK_LEVEL_ROWS =
-			new ParameterizedTypeReference<ParafendriCollection<ParafendriStockLevelRow>>() {
+	/**
+	 * 3.6.0: one item's stock in every location of the company, under companies(company-id). GET only. 3.7.0: the page
+	 * storeStockLevels (stock per store, the stores marked "magasin ZS Retail" only; a store absent from the answer has
+	 * stock 0), no longer stockLevels (stock per point de stock); no fallback: a Business Central without the page answers
+	 * 404, refused as any other error.
+	 */
+	static final String STORE_STOCK_LEVELS = "storeStockLevels";
+	private static final ParameterizedTypeReference<ParafendriCollection<ParafendriStoreStockLevelRow>> STORE_STOCK_LEVEL_ROWS =
+			new ParameterizedTypeReference<ParafendriCollection<ParafendriStoreStockLevelRow>>() {
 			};
 
-	/** 3.6.0: companies(company-id)/stockLevels?$filter=itemNo eq 'X' (a quote doubled). No $select. */
-	public URI stockLevelsUri(String itemNo) {
-		return UriComponentsBuilder.fromHttpUrl(properties.companyAddress() + STOCK_LEVELS)
+	/** 3.6.0: companies(company-id)/storeStockLevels?$filter=itemNo eq 'X' (a quote doubled). No $select. */
+	public URI storeStockLevelsUri(String itemNo) {
+		return UriComponentsBuilder.fromHttpUrl(properties.companyAddress() + STORE_STOCK_LEVELS)
 				.queryParam("$filter", "itemNo eq '" + quoted(itemNo) + "'").build().encode().toUri();
 	}
 
 	/**
-	 * 3.6.0: the rows of one item number, one per location, GET stockLevels?$filter=itemNo eq 'X', next links followed
+	 * 3.6.0: the rows of one item number, one per location, GET storeStockLevels?$filter=itemNo eq 'X', next links followed
 	 * (with the short timeouts inside ErpQuickCalls.run).
 	 */
-	public List<ParafendriStockLevelRow> readStockLevels(String itemNo) {
-		return readAll(STOCK_LEVELS, stockLevelsUri(itemNo), STOCK_LEVEL_ROWS);
+	public List<ParafendriStoreStockLevelRow> readStoreStockLevels(String itemNo) {
+		return readAll(STORE_STOCK_LEVELS, storeStockLevelsUri(itemNo), STORE_STOCK_LEVEL_ROWS);
 	}
 
 	/** Step 4: item numbers per GET of their barcodes (a short address). */

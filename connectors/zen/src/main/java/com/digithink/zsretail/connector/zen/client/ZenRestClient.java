@@ -54,7 +54,7 @@ import com.digithink.zsretail.connector.zen.dto.ZenSalesOrder;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesOrderRow;
 import com.digithink.zsretail.connector.zen.dto.ZenReceiveTransferRow;
 import com.digithink.zsretail.connector.zen.dto.ZenSalesReturnOrder;
-import com.digithink.zsretail.connector.zen.dto.ZenStockLevelRow;
+import com.digithink.zsretail.connector.zen.dto.ZenStoreStockLevelRow;
 import com.digithink.zsretail.connector.zen.dto.ZenStockPointRow;
 import com.digithink.zsretail.connector.zen.dto.ZenTransferOrderLineRow;
 import com.digithink.zsretail.connector.zen.dto.ZenTransferOrderRow;
@@ -296,6 +296,20 @@ public class ZenRestClient implements ZenSource, ZenInvoiceSource {
 	}
 
 	/**
+	 * 3.7.0 (extension 1.0.0.4): one store with its reference point de stock, GET locations?$filter=code eq 'X'
+	 * &amp;$select={@link ZenLocationRow#FIELDS_WITH_REFERENCE}.
+	 */
+	public URI locationReferenceUri(String code) {
+		return page(LOCATIONS).queryParam("$filter", "code eq '" + quoted(code) + "'")
+				.queryParam("$select", ZenLocationRow.FIELDS_WITH_REFERENCE).build().encode().toUri();
+	}
+
+	/** 3.7.0: the rows {@link #locationReferenceUri} reads (one, or none when the store is not in locations). */
+	public List<ZenLocationRow> readLocationReference(String code) {
+		return readAll(LOCATIONS, locationReferenceUri(code == null ? "" : code.trim()), LOCATION_ROWS);
+	}
+
+	/**
 	 * The store's customer in Business Central, customerNo of its row of locations ("Client ZS Retail du magasin"); null
 	 * when the location is not there (not marked "magasin ZS Retail") or has no customerNo.
 	 */
@@ -525,30 +539,36 @@ public class ZenRestClient implements ZenSource, ZenInvoiceSource {
 
 	// ─── 3.7.0, ZEN own stores (step Z8): stock in all locations ─
 
-	/** One item's (and variant's) stock in every location of the company. GET only. */
-	public static final String STOCK_LEVELS = "stockLevels";
-	private static final ParameterizedTypeReference<ZenCollection<ZenStockLevelRow>> STOCK_LEVEL_ROWS =
-			new ParameterizedTypeReference<ZenCollection<ZenStockLevelRow>>() {
+	/**
+	 * One item's (and variant's) stock in every store of the company. GET only. 3.7.0 (extension 1.0.0.4): the page
+	 * storeStockLevels, stock per store (the stores marked "magasin ZS Retail" only; a store absent from the answer has
+	 * stock 0), no longer stockLevels (stock per point de stock: with one reference point de stock for every store, it
+	 * would show only the reference). No fallback: a Business Central without the page answers 404, refused as any other
+	 * error.
+	 */
+	public static final String STORE_STOCK_LEVELS = "storeStockLevels";
+	private static final ParameterizedTypeReference<ZenCollection<ZenStoreStockLevelRow>> STORE_STOCK_LEVEL_ROWS =
+			new ParameterizedTypeReference<ZenCollection<ZenStoreStockLevelRow>>() {
 			};
 
 	/**
-	 * stockLevels?$filter=itemNo eq 'X' and variantCode eq 'V' (quotes doubled), the item code cut by {@link
+	 * storeStockLevels?$filter=itemNo eq 'X' and variantCode eq 'V' (quotes doubled), the item code cut by {@link
 	 * ZenMapper#itemParts}; a code without ~: itemNo eq 'X' only. No $select.
 	 */
-	public URI stockLevelsUri(String itemCode) {
-		return page(STOCK_LEVELS).queryParam("$filter", stockLevelsFilter(itemCode)).build().encode().toUri();
+	public URI storeStockLevelsUri(String itemCode) {
+		return page(STORE_STOCK_LEVELS).queryParam("$filter", storeStockLevelsFilter(itemCode)).build().encode().toUri();
 	}
 
-	/** The filter of {@link #stockLevelsUri}. */
-	public static String stockLevelsFilter(String itemCode) {
+	/** The filter of {@link #storeStockLevelsUri}. */
+	public static String storeStockLevelsFilter(String itemCode) {
 		String[] parts = ZenMapper.itemParts(itemCode);
 		return "itemNo eq '" + quoted(parts[0]) + "'"
 				+ (parts[1] == null ? "" : " and variantCode eq '" + quoted(parts[1]) + "'");
 	}
 
 	/** The rows of one item code, one per location, next links followed (short timeouts inside ErpQuickCalls.run). */
-	public List<ZenStockLevelRow> readStockLevels(String itemCode) {
-		return readAll(STOCK_LEVELS, stockLevelsUri(itemCode), STOCK_LEVEL_ROWS);
+	public List<ZenStoreStockLevelRow> readStoreStockLevels(String itemCode) {
+		return readAll(STORE_STOCK_LEVELS, storeStockLevelsUri(itemCode), STORE_STOCK_LEVEL_ROWS);
 	}
 
 	// ─── 3.7.0, ZEN own stores (step Z9): transferOrders, receiveTransfer ─

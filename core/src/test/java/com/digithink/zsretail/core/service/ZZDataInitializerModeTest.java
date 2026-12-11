@@ -242,6 +242,8 @@ class ZZDataInitializerModeTest {
 			assertTrue(writes.settings.contains("ERP_SYNC_TRACKING_LEVEL"), "an ERP-only setting: " + writes.settings);
 			assertTrue(writes.settings.containsAll(ErpSyncCheckpointService.getCheckpointDescriptions().keySet()),
 					"the ERP checkpoints: " + writes.settings);
+			assertTrue(writes.settings.contains(ErpSyncCheckpointService.ITEMS_REFERENCE),
+					"3.7.0, the items' last reference: " + writes.settings);
 		}
 	}
 

@@ -1,5 +1,5 @@
 {
-  "@odata.context": "http://bc.test:7048/BC280/api/sat/zsretail/v1.0/$metadata#companies(6b29fc40-ca47-1067-b31d-00dd010662da)/stockLevels",
+  "@odata.context": "http://bc.test:7048/BC280/api/sat/zsretail/v1.0/$metadata#companies(6b29fc40-ca47-1067-b31d-00dd010662da)/storeStockLevels",
   "value": [
     { "@odata.etag": "W/\"JzE5OzIwMTsn\"", "id": "a1b2c3d4-0001-4000-8000-000000000001", "locationCode": "PV-GREMDA", "itemNo": "ITM001", "inventory": 12, "lastModifiedDateTime": "2026-12-03T08:41:10.117Z" },
     { "@odata.etag": "W/\"JzE5OzIwMjsn\"", "id": "a1b2c3d4-0001-4000-8000-000000000002", "locationCode": "PV-LAFRANE", "itemNo": "ITM001", "inventory": 0, "lastModifiedDateTime": "2026-12-02T16:05:44.300Z" },

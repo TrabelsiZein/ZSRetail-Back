@@ -21,7 +21,7 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriItemCategoryRow
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriLocationRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesOrder;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriSalesReturnOrder;
-import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockLevelRow;
+import com.digithink.zsretail.connector.parafendri.dto.ParafendriStoreStockLevelRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriStockPointRow;
 import com.digithink.zsretail.erp.api.ErpBarcodeRow;
 import com.digithink.zsretail.erp.api.ErpCategories;
@@ -403,20 +403,20 @@ public class ParafendriMapper {
 		return new ErpRead<>(locations, rows.size(), leftOut, new LinkedHashMap<>(), null);
 	}
 
-	/** 3.6.0 (stock in all locations): a stockLevels row of another item than the one asked. */
+	/** 3.6.0 (stock in all locations): a storeStockLevels row of another item than the one asked. */
 	public static final String OTHER_ITEM = "another itemNo";
 
 	/**
-	 * 3.6.0 (stock in all locations): the stockLevels rows of one item to its stock by location, in the ERP's order.
+	 * 3.6.0 (stock in all locations): the storeStockLevels rows of one item to its stock by location, in the ERP's order.
 	 * Left out with their reason: a blank locationCode, a row of another itemNo (case ignored), the same location twice
 	 * (the first kept). The quantity as given (null stays null: unknown, never 0).
 	 */
-	public ErpRead<ErpLocationStockDTO> stockLevels(String itemNo, List<ParafendriStockLevelRow> rows) {
+	public ErpRead<ErpLocationStockDTO> storeStockLevels(String itemNo, List<ParafendriStoreStockLevelRow> rows) {
 		String wanted = trimmed(itemNo);
 		Map<String, Integer> leftOut = new LinkedHashMap<>();
 		Set<String> seen = new HashSet<>();
 		List<ErpLocationStockDTO> stock = new ArrayList<>();
-		for (ParafendriStockLevelRow row : rows) {
+		for (ParafendriStoreStockLevelRow row : rows) {
 			String code = trimmed(row.getLocationCode());
 			if (code.isEmpty()) {
 				count(leftOut, BLANK_CODE);

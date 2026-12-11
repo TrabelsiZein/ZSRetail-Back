@@ -40,6 +40,16 @@ public class ErpSyncCheckpointService {
 	private static final Map<ErpSyncOperation, String> CATALOGUE_PART_TO_CODE;
 	private static final Map<String, String> CODE_TO_DESCRIPTION;
 
+	/**
+	 * 3.7.0 (ZEN own stores, one reference point de stock): the location whose stockPoints rows the store's catalogue was
+	 * last read from with success (a text, not a timestamp; empty: the store's own code). Created with the checkpoints
+	 * (ZZDataInitializer), read-only, not on the General setup page; written by the connector through ErpStoreLocation.
+	 */
+	public static final String ITEMS_REFERENCE = "ERP_SYNC_ITEMS_REFERENCE";
+	public static final String ITEMS_REFERENCE_DESCRIPTION = "Location whose stockPoints rows the catalogue was last read"
+			+ " from with success (empty: the store's own location). A change reads every item and"
+			+ " barcode once.";
+
 	static {
 		Map<ErpSyncOperation, String> partToCode = new EnumMap<>(ErpSyncOperation.class);
 		partToCode.put(ErpSyncOperation.IMPORT_ITEM_FAMILIES, "ERP_SYNC_LAST_ITEM_FAMILY");

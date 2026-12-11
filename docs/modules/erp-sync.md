@@ -711,7 +711,8 @@ as before (its catalogue is the engine's, `ZenCatalogueSource`, unchanged).
   `Invoice`, `All`): not active. No `DEFAULT_LOCATION`, a location not in `locations` or without `customerNo`: no row,
   one WARN. The till's default customer is set by hand, as on a ParaFendri store.
 - Catalogue, the job IMPORT_CATALOGUE (core's `ImportCatalogueJob`, unchanged): the four levels from `itemCategories`
-  read whole (`ZenMapper.categories`, as the head office); the items of the store's location (`DEFAULT_LOCATION`, none:
+  read whole (`ZenMapper.categories`, as the head office); the items of the store's location (3.7.0: of its reference,
+  see "One reference point de stock"; `DEFAULT_LOCATION`, none:
   a warning) from `stockPoints?$filter=locationCode eq 'X' [and lastModifiedDateTime ge <checkpoint, UTC>]`, mapped by
   `ZenMapper.items` as on the head office (codes `itemNo~variantCode`, a `~` in either part refused, prices before VAT,
   `vatPercent` or `default-vat`, a price of 0 or one of the three blocked flags: inactive); a row of the old page
@@ -812,8 +813,9 @@ descriptor has `LOCATION_STOCK` and `TRANSFER_RECEPTION` since step Z1. On the f
 supported" (no `ZenStoreReads`, no `ZenStoreTransfers`).
 - Stock in all locations (`ZenStoreReads.locationStock`, `docs/modules/location-stock.md`): read live when the popup
   opens (the item card's Stock button, the till's cart line), never stored, inside `ErpQuickCalls` (5 s / 30 s). ZEN's
-  difference: `stockLevels?$filter=itemNo eq 'X' and variantCode eq 'V'`, cut from the store's item code `X~V`
-  (`ZenMapper.itemParts`); no `~`: `itemNo eq 'X'` only. `ZenMapper.stockLevels`: a blank location, a row of another
+  difference: `stockLevels?$filter=itemNo eq 'X' and variantCode eq 'V'` (3.7.0: `storeStockLevels`, see "One reference
+  point de stock"), cut from the store's item code `X~V`
+  (`ZenMapper.itemParts`); no `~`: `itemNo eq 'X'` only. `ZenMapper.storeStockLevels`: a blank location, a row of another
   item or (with a variant asked) another variant, the same location twice (the first kept) left out; the quantity as
   given (null: unknown).
 - Transfer reception (`ZenStoreTransfers`, `docs/modules/transfer-reception.md`): the transfers of the store's location
@@ -844,13 +846,89 @@ supported" (no `ZenStoreReads`, no `ZenStoreTransfers`).
   part in the store's catalogue job), or a new head office to store message carrying only the images.
 - Transfer reception lines show "name — variant" (`docs/modules/transfer-reception.md`).
 
+### ZEN own stores: one reference point de stock (3.7.0, BC extension 1.0.0.4)
+
+ZEN moves its 34 own stores to **one reference point de stock** in Business Central: the stockPoints rows (items,
+prices, clearance, blocked flags) of one reference store serve every store. The stores stay 34 BC locations: customer,
+tickets, returns, closings and transfers keep the store's own code (`DEFAULT_LOCATION`), unchanged.
+
+**This version needs the BC extension with `storeStockLevels`**: ZEN 1.0.0.4 (API document v2 of 2026-12-08:
+`locations.stockPointLocationCode`, page 59019 `storeStockLevels`); ParaFendri: to be confirmed by Sayf (its stock
+popup reads `storeStockLevels` too, see below). Without the page, the stock popup shows the "ERP refused" error.
+
+**Catalogue of an own store** (`ZenStoreReads.items`, the job IMPORT_CATALOGUE):
+- The reference: `stockPointLocationCode` of the store's own row of `locations`, read first at each run (GET
+  `locations?$filter=code eq '<DEFAULT_LOCATION>'&$select=code,name,customerNo,lastModifiedDateTime,stockPointLocationCode`,
+  `ZenRestClient.locationReferenceUri`). Blank (BC answers the store's own code itself when nothing is set), the store
+  not in `locations` (one WARN), or an extension older than 1.0.0.4 (HTTP 400 whose body names
+  `stockPointLocationCode`, one WARN per run): the store's own code, as before. Any other failure fails the items part.
+  The locations list and the customer read keep their `$select` without the field (`ZenLocationRow.FIELDS`), so an
+  older extension does not break them; the field is asked only here (`FIELDS_WITH_REFERENCE`). No new config key.
+- `stockPoints?$filter=locationCode eq '<reference>' [and lastModifiedDateTime ge <checkpoint>]`, mapped with that
+  code (`ZenMapper.items` keeps the rows of the reference only).
+- **The last reference** is General Setup `ERP_SYNC_ITEMS_REFERENCE` (a store with an ERP; created empty at start by
+  `ZZDataInitializer` with the checkpoints, `STRING`, read-only, not on the General setup page; no update script, as
+  the checkpoints). Empty = the store's own code: a store already synced on its own code (Gremda) reads nothing again.
+  Read and written by the connector through `ErpStoreLocation.lastItemsReference()` / `saveLastItemsReference()`,
+  default methods of erp-api (null, nothing saved: EMTOP and ParaFendri unchanged), answered by core's
+  `ErpStoreLocationService`.
+- **A new reference** (different from the last, case and spaces ignored): the items part reads every row of the
+  reference (`ERP_SYNC_LAST_ITEM` ignored for that run), the barcodes part reads every `barCodes` row
+  (`ERP_SYNC_LAST_ITEM_BARCODE` ignored, as a first run: an item new to the store may have an old barcode), and the
+  reference is saved only once the barcodes are read from BC (`ZenStoreReads.barcodes`, after its reads, before the
+  import). The items import or the barcodes read failing: the old reference stays, the next run reads everything
+  again. The same reference: from the checkpoints, as before.
+- Gap left: if the **import** of the barcodes fails after their read, the reference is already saved; the next run
+  reads the barcodes from their checkpoint, not whole. An item new to the store whose barcode row is older than that
+  checkpoint then gets it only by emptying `ERP_SYNC_LAST_ITEM_BARCODE` (General setup, ERP checkpoints).
+- **Items of the old reference that the new one does not carry stay as they are** (active, their last price): the
+  import never switches off an item that is not read.
+- The communications log (IMPORT_ITEMS): the reference's `locations` address first, then the summary with `location`
+  (the store's), `reference`, `lastReference`, `newReference` (true when everything was read) and `since` (null when
+  read whole); IMPORT_ITEM_BARCODES: `newReference` (the reference being saved) and `since`. One INFO line per run
+  names the store and its reference, another when the reference is saved.
+
+**Stock in all locations** (ZEN `ZenStoreReads.locationStock`, ParaFendri `ParafendriConnector.fetchLocationStock`,
+each its own copy): GET `storeStockLevels` with the same filter as before (ZEN `itemNo eq 'X' and variantCode eq 'V'`,
+ParaFendri `itemNo eq 'X'`), same fields (`ZenStoreStockLevelRow`, `ParafendriStoreStockLevelRow`). The page
+`stockLevels` is no longer read by any code. Stores only: the locations marked "magasin ZS Retail"; depots drop out of
+the popup (accepted). A store absent from the answer has stock 0 (never moved there); the popup lists the rows given.
+No fallback: BC without the page answers 404, the popup shows "ERP refused", nothing remembered, no second call. No
+change in core or in the front.
+
+**Head office of the own stores** (no code, `configs/customers/zen-own-headoffice.properties`): its stock points only
+shape what the head office shows (its items, prices, "NAV items"); an own store never applies the head office's
+catalogue copies (`CatalogueDownHandler` exists only with the catalogue from the head office), it reads Business
+Central itself as above. Steps:
+1. Catalogue › Points de stock: one stock point whose **code is the reference's BC location code** (the code is the
+   `stockPoints` filter, `ho_stock_point.code`).
+2. Run the head office's catalogue job so the stock point has rows (a stock point without rows cannot be assigned).
+3. Stores page: assign that stock point to each of the 34 stores (`PUT /stores/{id}/stock-point`); many stores on one
+   stock point is allowed (`HoStockPointService.checkAssignable` checks only active and rows).
+4. Switch off the other stock points once no store uses them (a used one is refused).
+Each store's code on the head office stays its own BC location code: no head office code compares a store's code with
+its stock point's.
+
+**Live test list** (no BC call was made while building):
+- BC: the extension is 1.0.0.4; `stockPointLocationCode` set on one test store's location to the reference.
+- A store whose field is blank (Gremda): the items run reads from its checkpoint, `reference` = its own code,
+  `newReference` false, `ERP_SYNC_ITEMS_REFERENCE` stays empty.
+- A store on the reference: the first run reads every item and every barcode (`newReference` true, `since` null in
+  both rows), then `ERP_SYNC_ITEMS_REFERENCE` = the reference; the next run reads from the checkpoints again.
+- Prices and clearance at the till are the reference's; items the store had only in its old stock point are still
+  there, unchanged (expected).
+- Tickets, returns, closings, transfers and the customer still use the store's own code.
+- Stock popup (till cart line, item card): stores only, ZEN and ParaFendri; on a BC without `storeStockLevels`, "ERP
+  refused".
+- Head office: the 4 steps above, the head office's items and prices are the reference's.
+
 ## ParaFendri's connector (`erp.parafendri`, 3.1.1, step 0)
 
 ParaFendri: six points de vente of its own on Business Central 28 on-prem. Each runs a ZS Retail **store on the ERP as
 EMTOP's** (`ownership.*=ERP`, `sales.upstream=ERP`, `erp.connector=parafendri`, `configs/customers/parafendri-store.properties`);
 a head office may be added later by configuration only. Their API is the family of ZEN's: custom API pages under
 `<base-url>/api/sat/zsretail/v1.0/companies(<company-id>)/` (`locations`, `itemCategories`, `stockPoints`, `barCodes`,
-`stockLevels`, `customers`, `salesOrders`, `salesOrderLines`, `shipAndInvoice`), OData V4, NTLM, prices before VAT and
+`stockLevels` (3.7.0: `storeStockLevels`), `customers`, `salesOrders`, `salesOrderLines`, `shipAndInvoice`), OData V4, NTLM, prices before VAT and
 `vatPercent` on the `stockPoints` row. Keys: `docs/deployment-modes.md`, "The connector of ParaFendri's stores".
 
 Project `connectors/parafendri` (`com.digithink.zsretail.connector.parafendri`), a copy of the existing code with no
@@ -1296,14 +1374,14 @@ dependency on another connector:
   daemon thread); `ParafendriLiveConnectionTest`, skipped unless `-Dparafendri.live=true`, reads the companies and (step
   1) the locations of a real Business Central and checks `-Dparafendri.location` (PV-GREMDA by default), with the
   outside file named by `-Dparafendri.file` (no default; never the customer's production without Zein's word).
-- **Stock in all locations (3.6.0, `LOCATION_STOCK`)**: `fetchLocationStock(itemNo)` reads the page **`stockLevels`**
+- **Stock in all locations (3.6.0, `LOCATION_STOCK`)**: `fetchLocationStock(itemNo)` reads the page **`stockLevels`** (3.7.0: **`storeStockLevels`**, same filter, "ZEN own stores: one reference point de stock")
   (GET only; fields `id`, `locationCode`, `itemNo`, `inventory`, `lastModifiedDateTime`; one row per item per location):
   `companies(<id>)/stockLevels?$filter=itemNo eq 'X'` (a quote doubled), next links followed, no `$select`. Checked on
-  the ParaFendri test BC on 2026-12-03: six rows in about 50 to 80 ms. `ParafendriMapper.stockLevels` keeps the rows in
+  the ParaFendri test BC on 2026-12-03: six rows in about 50 to 80 ms. `ParafendriMapper.storeStockLevels` keeps the rows in
   the ERP's order, leaves out a blank `locationCode`, a row of another `itemNo` and the same location twice (the first
   kept), keeps the quantity as given (0, decimals, negatives; null stays null). Called live inside `ErpQuickCalls.run`
   (5 s to connect, 30 s to answer); never stored. `ParafendriReadException` implements `ErpCallFailure`. Tests:
-  `ParafendriLocationStockTest` (the sample `stockLevels.json`, six locations), the ability in
+  `ParafendriLocationStockTest` (the sample `storeStockLevels.json`, six locations), the ability in
   `ParafendriCatalogueSourceTest.declared`. The feature: `docs/modules/location-stock.md`.
 - **Later step: the status on screen.** The connection check is a log line only. Showing it to the user means a small
   change in core: record it in the communications log (`erp_communication`, the admin page) or add a "test connection"

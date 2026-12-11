@@ -285,7 +285,7 @@ public class ParafendriConnector implements ErpConnector {
 
 	/**
 	 * 3.6.0 (stock in all locations, ErpAbility.LOCATION_STOCK): the item's stock in every location of the company, read
-	 * now from stockLevels ($filter=itemNo eq 'X'), never stored. A blank item number reads nothing. A failed read throws
+	 * now from storeStockLevels ($filter=itemNo eq 'X'), never stored. A blank item number reads nothing. A failed read throws
 	 * {@link ParafendriReadException} (its failure: not reached or refused).
 	 */
 	@Override
@@ -294,12 +294,12 @@ public class ParafendriConnector implements ErpConnector {
 		if (wanted.isEmpty()) {
 			return Collections.emptyList();
 		}
-		String address = client.stockLevelsUri(wanted).toString();
+		String address = client.storeStockLevelsUri(wanted).toString();
 		LAST_PULL.set(new PullOperationResult<>(null, address, null));
-		ErpRead<ErpLocationStockDTO> read = mapper.stockLevels(wanted, client.readStockLevels(wanted));
+		ErpRead<ErpLocationStockDTO> read = mapper.storeStockLevels(wanted, client.readStoreStockLevels(wanted));
 		LAST_PULL.set(new PullOperationResult<>(read.getRows(), address, summary(read)));
 		if (!read.getLeftOut().isEmpty()) {
-			log.warn("ERP connector parafendri: stockLevels of {}: {} read, {} kept, left out {}", wanted, read.getRead(),
+			log.warn("ERP connector parafendri: storeStockLevels of {}: {} read, {} kept, left out {}", wanted, read.getRead(),
 					read.getKept(), read.getLeftOut());
 		}
 		return read.getRows();

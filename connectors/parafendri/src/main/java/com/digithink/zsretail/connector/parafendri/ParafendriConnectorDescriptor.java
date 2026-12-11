@@ -15,7 +15,7 @@ import com.digithink.zsretail.erp.api.ErpConnectorDescriptor;
  * (its points de stock the points de vente); the first connector on stores and a head office: the engine's beans are
  * also gated by that installation, so a store keeps its job IMPORT_CATALOGUE. 3.6.0: TRANSFER_RECEPTION, the
  * transfers shipped to a store read, counted at the store and received (transferOrders, receiveTransfer);
- * LOCATION_STOCK, an item's stock in every location read live from the page stockLevels (locationstock.enabled).
+ * LOCATION_STOCK, an item's stock in every location read live from the page storeStockLevels (locationstock.enabled).
  */
 public class ParafendriConnectorDescriptor implements ErpConnectorDescriptor {
 

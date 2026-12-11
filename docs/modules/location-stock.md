@@ -35,8 +35,14 @@ transfer reception (both features together: `transferreception.enabled` and `loc
 - `ErpCallFailure` (erp-api): an interface a connector's exception implements to say why its call failed
   (`ErpFailure.NOT_REACHABLE`, `NO_ANSWER`, `REFUSED`), so the store tells the two failures apart without naming the
   connector. `ParafendriReadException` implements it.
-- ParaFendri: the page `stockLevels` of the custom API `api/sat/zsretail/v1.0/companies(<id>)/`, GET
-  `stockLevels?$filter=itemNo eq 'X'`. Details in `erp-sync.md`, "ParaFendri's connector".
+- 3.7.0: both connectors read the page **`storeStockLevels`** (stock per store, BC extension 1.0.0.4 for ZEN;
+  ParaFendri to be confirmed by Sayf), no longer `stockLevels` (stock per point de stock), same filter and fields. The
+  stores marked "magasin ZS Retail" only: depots drop out of the popup; a store absent from the answer has stock 0. No
+  fallback: a BC without the page answers 404 and the popup shows "ERP refused". `erp-sync.md`, "ZEN own stores: one
+  reference point de stock".
+- ParaFendri: the page `storeStockLevels` (before 3.7.0 `stockLevels`) of the custom API
+  `api/sat/zsretail/v1.0/companies(<id>)/`, GET `storeStockLevels?$filter=itemNo eq 'X'`. Details in `erp-sync.md`,
+  "ParaFendri's connector".
 - ZEN own store (3.7.0, step Z8): the same page, filtered on the item and its variant, `itemNo eq 'X' and
   variantCode eq 'V'` cut from the item code `X~V` (`ZenMapper.itemParts`; no `~`: `itemNo` only), a row of another
   variant left out. Details in `erp-sync.md`, "ZEN own stores, steps Z8 and Z9".
@@ -88,9 +94,10 @@ read writes its HTTP calls as `ERROR`, as any other read (`ErpSynchronizationMan
 
 ## Tests
 
-- `ParafendriLocationStockTest` (connectors/parafendri): the sample `stockLevels.json` (six locations), the filter and
-  a quote doubled, a blank item number (no call), the rows left out, a refusal (REFUSED, the HTTP status) and no answer
-  (NOT_REACHABLE). The ability in `ParafendriCatalogueSourceTest.declared`.
+- `ParafendriLocationStockTest` (connectors/parafendri): the sample `storeStockLevels.json` (six locations), the
+  filter and a quote doubled, a blank item number (no call), the rows left out, a refusal (REFUSED, the HTTP status)
+  and no answer (NOT_REACHABLE); 3.7.0: the page missing (404) refused with one GET, twice (nothing remembered).
+  `ZenStoreStockTransfersTest.storeStockLevelsMissing` (connectors/zen): the same for ZEN. The ability in `ParafendriCatalogueSourceTest.declared`.
 - `ErpCallTraceTest.locationStockErrorsOnly` (core): a success writes no row, a failure writes `READ_LOCATION_STOCK`
   `ERROR`.
 - `AppConfigAPITest.locationStockEnabled` (core): off by default, blank, false, head office; `true` refused in core (no
