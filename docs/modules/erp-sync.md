@@ -645,8 +645,13 @@ GET (`ZenConfig`, `ZenRestClient`, following `@odata.nextLink`), the mapper (`Ze
   computed from the cursor (+ 1 ms, a half-open range): NAV keeps these dates in SQL `datetime` (ticks of 1/300 s,
   `.000 .003 .007`) and SQL rounds a time it is given to a tick (`ge .208` is `ge .207`); `gt` and `eq` on a time NAV
   gave land on its own tick (step 12a follow-up). A barcode
-  changed in NAV is read again (its new date). Those of new items are read by `(itemNo eq '..' and variantCode eq '..')`,
-  the rows of other variants left out.
+  changed in NAV is read again (its new date). Those of new items are read by `itemNo eq 'A' or itemNo eq 'B'`
+  (`ZenRestClient.barcodesOfItemsFilter`: the itemNo of each code, the part before its first `~`, each once, in the
+  order of the codes, quotes doubled), 20 codes per GET; `ZenCatalogueSource.barcodesOfItems` keeps the codes asked,
+  a row of another variant left out (counted `variant not asked` in the run's summary). 3.7.0 fix: the filter was
+  `(itemNo eq '..' and variantCode eq '..') or ...`; Business Central (ZEN's own-stores head office, BC 28) refuses an
+  `or` between different fields with HTTP 501 "The OData filter expression is not supported", and SYNC_CATALOGUE
+  failed in its barcodes part. The answer now holds every variant of these items.
 - Supply invoices (step 9): on ZEN's second custom API, `api/sat/franchise/v1.0`, page `salesInvoices` under the same
   `companies(<id>)` (NAV's OData V4 page `SalesInvoice` until 2026-10-25), the same client; `ZenInvoices`, a copy of Happyness's invoice read (by year
   prefix after the head office's highest number), only the invoices of the stores' ERP customer numbers
@@ -722,8 +727,10 @@ as before (its catalogue is the engine's, `ZenCatalogueSource`, unchanged).
   `vatPercent` or `default-vat`, a price of 0 or one of the three blocked flags: inactive); a row of the old page
   (`publicPrice` without `unitPrice`) fails the read (`ZenCatalogueSource.NO_UNIT_PRICE`). The barcodes: `barCodes`
   from the checkpoint (`lastModifiedDateTime ge`), plus every barcode of the items the items part got from its own
-  checkpoint (20 items per GET), a row read twice kept once; `ZenMapper.barcodes` (the head office's rule, one helper
-  shared with `barcodeRows`), each with its date for the checkpoint.
+  checkpoint (20 codes per GET, by `itemNo` only as on the head office: the answer holds every variant of these items,
+  kept; the import puts each on its own variant or leaves it out, item not in this store), a row read twice kept once;
+  `ZenMapper.barcodes` (the head office's rule, one helper shared with `barcodeRows`), each with its date for the
+  checkpoint.
 - Clearance, the head office's rule (`StockPointPrice`): a row in clearance with a clearance price above 0 sells at
   `clearancePriceExclVAT`, the public price (`unitPrice`) in `ErpItemDTO.publicPrice` (`ZenStoreReads.sellAtClearance`).
   The store's import (`ErpItemBootstrapService.applyClearance`) then sets `item.clearance` and `item.public_price` as a

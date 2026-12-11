@@ -158,6 +158,11 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   connector's text), on the list, the opening, the validation and the verification; nothing is read. The connectors
   throw `ErpStoreLocationMissingException` (erp-api, a kind of `ErpSyncWarningException`). A real connection failure
   is unchanged.
+- ZEN connector (Business Central 28, own-stores head office and own stores): the barcodes of some items are asked by
+  `itemNo eq 'A' or itemNo eq 'B'` (`ZenRestClient.barcodesOfItemsFilter`), no longer by
+  `(itemNo eq 'A' and variantCode eq '001') or ...`, which Business Central refuses (HTTP 501 "The OData filter
+  expression is not supported"): SYNC_CATALOGUE failed in its barcodes part. The head office keeps the codes asked (a
+  row of another variant left out, `variant not asked`); a store imports each row on its own variant or leaves it out.
 - ERP operations: a warning (`ErpSyncWarningException`: nothing done, nothing wrong) is one WARN line of
   `ErpSynchronizationManager` without a stack trace ("ERP pull operation X not done: ..."); before, an ERROR line with
   the whole stack trace. Any other failure stays an ERROR line with its stack trace.

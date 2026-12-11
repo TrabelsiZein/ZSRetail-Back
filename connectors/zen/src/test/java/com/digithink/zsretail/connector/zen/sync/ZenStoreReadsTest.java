@@ -226,7 +226,7 @@ class ZenStoreReadsTest {
 
 	@Test
 	@DisplayName("Barcodes from a checkpoint: the rows changed since (ge, in UTC) and every barcode of the items the"
-			+ " items part got, 20 items per GET, a row read twice kept once")
+			+ " items part got, 20 codes per GET (by itemNo), a row read twice kept once")
 	void barcodesFromCheckpoint() {
 		List<String> codes = IntStream.rangeClosed(1, 21).mapToObj(i -> String.format("14ZDU05~%03d", i))
 				.collect(Collectors.toList());
@@ -246,11 +246,14 @@ class ZenStoreReadsTest {
 				+ "&$select=id,itemNo,variantCode,barCode,lastModifiedDateTime")).andRespond(withSuccess(
 						json(barcode("b1", "14ZDU05", "001", "6191234500017", "2026-12-02T08:00:00Z")),
 						MediaType.APPLICATION_JSON));
-		server.expect(requestTo(ofItems(codes.subList(0, 20)))).andRespond(withSuccess(
+		// 3.7.0: by itemNo only, the codes of one item one term in each GET
+		assertEquals(ONE_ITEM, ofItems(codes.subList(0, 20)));
+		assertEquals(ONE_ITEM, ofItems(codes.subList(20, 21)));
+		server.expect(requestTo(ONE_ITEM)).andRespond(withSuccess(
 				json(barcode("b1", "14ZDU05", "001", "6191234500017", "2026-12-02T08:00:00Z") + ","
 						+ barcode("b5", "14ZDU05", "005", "6191234500055", "2026-11-02T08:00:00Z")),
 				MediaType.APPLICATION_JSON));
-		server.expect(requestTo(ofItems(codes.subList(20, 21)))).andRespond(withSuccess(json(""),
+		server.expect(requestTo(ONE_ITEM)).andRespond(withSuccess(json(""),
 				MediaType.APPLICATION_JSON));
 
 		List<ErpItemBarcodeDTO> barcodes = reads.barcodes(SINCE, reported::add);
@@ -380,6 +383,38 @@ class ZenStoreReadsTest {
 		assertThrows(ZenReadException.class, () -> reads.items(SINCE, reported::add));
 		server.verify();
 		assertTrue(referenceSaves.isEmpty());
+	}
+
+	/** 3.7.0: the barcodes of the item 14ZDU05, every variant (itemNo only: no variantCode in the filter). */
+	private static final String ONE_ITEM = ROOT + "barCodes?$filter=itemNo%20eq%20'14ZDU05'"
+			+ "&$select=id,itemNo,variantCode,barCode,lastModifiedDateTime";
+
+	@Test
+	@DisplayName("3.7.0: two variants of one item asked as one itemNo term; Business Central answers a variant not asked"
+			+ " too: kept, the import puts it on its own variant or leaves it out (item not in this store)")
+	void barcodesOfVariantNotAsked() {
+		expectReference("MAG01", null);
+		server.expect(requestTo(ROOT + "stockPoints?$filter=locationCode%20eq%20'MAG01'%20and%20lastModifiedDateTime%20ge"
+				+ "%202026-12-01T10:00:00Z")).andRespond(withSuccess(json(stockPoint("001", "16.38655", false, "0",
+						"2026-12-02T08:00:00Z") + "," + stockPoint("002", "16.38655", false, "0", "2026-12-02T08:00:00Z")),
+						MediaType.APPLICATION_JSON));
+		assertEquals(2, reads.items(SINCE, reported::add).size());
+		server.verify();
+		server.reset();
+		server.expect(requestTo(BARCODES_SINCE)).andRespond(withSuccess(json(""), MediaType.APPLICATION_JSON));
+		server.expect(requestTo(ONE_ITEM)).andRespond(withSuccess(json(barcode("b1", "14ZDU05", "001", "6191234500017",
+				"2026-11-02T08:00:00Z") + "," + barcode("b2", "14ZDU05", "002", "6191234500024", "2026-11-02T08:00:00Z")
+				+ "," + barcode("b3", "14ZDU05", "003", "6191234500031", "2026-11-02T08:00:00Z")),
+				MediaType.APPLICATION_JSON));
+
+		List<ErpItemBarcodeDTO> barcodes = reads.barcodes(SINCE, reported::add);
+
+		server.verify();
+		assertEquals(Arrays.asList("14ZDU05~001", "14ZDU05~002", "14ZDU05~003"),
+				barcodes.stream().map(ErpItemBarcodeDTO::getItemExternalId).collect(Collectors.toList()));
+		Map<?, ?> summary = (Map<?, ?>) reported.get(reported.size() - 1).getRawResponse();
+		assertEquals(2, summary.get("itemsAsked"));
+		assertEquals(3, summary.get("readForItems"));
 	}
 
 	private static String ofItems(List<String> codes) {

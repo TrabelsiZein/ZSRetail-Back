@@ -237,18 +237,21 @@ public class ZenRestClient implements ZenSource, ZenInvoiceSource {
 	}
 
 	/**
-	 * (itemNo eq 'A' and variantCode eq 'V') or ...: an item code itemNo~variantCode cut at its first ~, a code without
-	 * ~ is an item without a variant (variantCode eq ''); quotes doubled.
+	 * itemNo eq 'A' or itemNo eq 'B' (as ParaFendri's itemsFilter): the itemNo of each item code (the part before its
+	 * first ~, the whole code without one), each itemNo once, in the order of the codes, quotes doubled. No variantCode:
+	 * Business Central refuses an or between different fields (3.7.0, HTTP 501 "The OData filter expression is not
+	 * supported" on (itemNo eq 'A' and variantCode eq '001') or ...). The answer then holds every variant of these
+	 * items: the head office keeps the codes asked ({@link ZenCatalogueSource#barcodesOfItems}), a store imports each
+	 * row on its own variant or leaves it out (item not in this store).
 	 */
 	public static String barcodesOfItemsFilter(List<String> itemCodes) {
-		StringBuilder filter = new StringBuilder();
+		Set<String> itemNos = new LinkedHashSet<>();
 		for (String code : itemCodes) {
-			String text = code == null ? "" : code.trim();
-			int cut = text.indexOf(ZenMapper.SEPARATOR);
-			String itemNo = cut < 0 ? text : text.substring(0, cut);
-			String variant = cut < 0 ? "" : text.substring(cut + ZenMapper.SEPARATOR.length());
-			filter.append(filter.length() == 0 ? "" : " or ").append("(itemNo eq '").append(quoted(itemNo))
-					.append("' and variantCode eq '").append(quoted(variant)).append("')");
+			itemNos.add(ZenMapper.itemParts(code)[0]);
+		}
+		StringBuilder filter = new StringBuilder();
+		for (String itemNo : itemNos) {
+			filter.append(filter.length() == 0 ? "" : " or ").append("itemNo eq '").append(quoted(itemNo)).append("'");
 		}
 		return filter.toString();
 	}

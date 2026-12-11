@@ -149,6 +149,22 @@ class ZenCatalogueSourceTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0: Business Central, asked by itemNo, answers a variant not asked: left out at the head office,"
+			+ " counted as variant not asked")
+	void barcodesOfVariantNotAsked() {
+		ErpRead<ErpBarcodeRow> read = source.barcodesOfItems(Collections.singletonList("70061~001"));
+
+		assertEquals(Collections.singletonList("9000002740592"),
+				read.getRows().stream().map(row -> row.getBarcode().getBarcode()).collect(Collectors.toList()));
+		assertEquals(Collections.singletonMap(ZenCatalogueSource.VARIANT_NOT_ASKED, 1), read.getLeftOut());
+		assertEquals(read.getRead(), read.getKept() + 1, "every row read is kept or left out");
+		// Both variants asked: both kept, nothing left out
+		ErpRead<ErpBarcodeRow> both = source.barcodesOfItems(Arrays.asList("70061~001", "70061~002"));
+		assertEquals(2, both.getRows().size());
+		assertTrue(both.getLeftOut().isEmpty());
+	}
+
+	@Test
 	@DisplayName("The pages: stockPoints, itemCategories, barCodes by default")
 	void pages() {
 		assertEquals("stockPoints", source.pageLabel(Part.ITEMS));

@@ -200,17 +200,27 @@ class ZenRestClientTest {
 	}
 
 	@Test
-	@DisplayName("Step 12a: the barcodes of some items by itemNo and variantCode, every page")
+	@DisplayName("3.7.0: the barcodes of some items by itemNo only (Business Central refuses an or between different"
+			+ " fields), every page")
 	void barcodesOfItems() {
-		server.expect(requestTo(ROOT + "barCodes?$filter=(itemNo%20eq%20'70061'%20and%20variantCode%20eq%20'001')"
-				+ "%20or%20(itemNo%20eq%20'1000'%20and%20variantCode%20eq%20'')"
+		server.expect(requestTo(ROOT + "barCodes?$filter=itemNo%20eq%20'70061'%20or%20itemNo%20eq%20'1000'"
 				+ "&$select=id,itemNo,variantCode,barCode,lastModifiedDateTime"))
 				.andRespond(withSuccess("{\"value\":[]}", MediaType.APPLICATION_JSON));
 
 		assertTrue(client.readBarcodesOfItems(Arrays.asList("70061~001", "1000")).isEmpty());
 		server.verify();
-		assertEquals("(itemNo eq '70061' and variantCode eq '001') or (itemNo eq 'O''NEIL' and variantCode eq"
-				+ " 'LS-10PC-B')", ZenRestClient.barcodesOfItemsFilter(Arrays.asList("70061~001", "O'NEIL~LS-10PC-B")));
+		assertEquals("itemNo eq '70061' or itemNo eq 'O''NEIL'",
+				ZenRestClient.barcodesOfItemsFilter(Arrays.asList("70061~001", "O'NEIL~LS-10PC-B")));
+	}
+
+	@Test
+	@DisplayName("3.7.0: two variants of one item make one itemNo term, the order of the codes kept, no variantCode")
+	void barcodesOfItemsOneTermPerItem() {
+		assertEquals("itemNo eq '14ZDU05' or itemNo eq '70061' or itemNo eq '1000'",
+				ZenRestClient.barcodesOfItemsFilter(Arrays.asList("14ZDU05~001", "70061~001", "14ZDU05~002", "1000",
+						"70061~003")));
+		assertFalse(ZenRestClient.barcodesOfItemsFilter(Arrays.asList("14ZDU05~001", "14ZDU05~002"))
+				.contains("variantCode"));
 	}
 
 	private static String barcode(String id, String itemNo, String variantCode, String barCode, String modified) {

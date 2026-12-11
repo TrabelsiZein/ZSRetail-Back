@@ -2,7 +2,9 @@ package com.digithink.zsretail.connector.zen.client;
 
 import java.time.OffsetDateTime;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -37,6 +39,8 @@ import com.digithink.zsretail.erp.api.dto.ErpItemImagesDTO;
 public class ZenCatalogueSource implements ErpCatalogueSource {
 
 	public static final String NO_UNIT_PRICE = "zen: stockPoints has no unitPrice: update the page";
+	/** 3.7.0: the left-out reason of a barcode row of a variant not asked ({@link #barcodesOfItems}). */
+	public static final String VARIANT_NOT_ASKED = "variant not asked";
 
 	private final ZenSource pages;
 	private final ZenMapper mapper;
@@ -120,14 +124,23 @@ public class ZenCatalogueSource implements ErpCatalogueSource {
 		return mapper.barcodeRows(pages.readBarcodesAfter(position));
 	}
 
-	/** Every barcode of these items (codes itemNo~variantCode), the rows of other items or variants left out. */
+	/**
+	 * Every barcode of these items (codes itemNo~variantCode). Business Central is asked by itemNo only (3.7.0,
+	 * {@link ZenRestClient#barcodesOfItemsFilter}) and answers every variant of the items: a row of a code not asked is
+	 * left out, counted as {@link #VARIANT_NOT_ASKED}.
+	 */
 	@Override
 	public ErpRead<ErpBarcodeRow> barcodesOfItems(List<String> itemCodes) {
 		ErpRead<ErpBarcodeRow> read = mapper.barcodeRows(pages.readBarcodesOfItems(itemCodes));
 		Set<String> asked = new HashSet<>(itemCodes);
 		List<ErpBarcodeRow> rows = read.getRows().stream()
 				.filter(row -> asked.contains(row.getBarcode().getItemExternalId())).collect(Collectors.toList());
-		return new ErpRead<>(rows, read.getRead(), read.getLeftOut(), read.getPositions());
+		Map<String, Integer> leftOut = new LinkedHashMap<>(read.getLeftOut());
+		int notAsked = read.getRows().size() - rows.size();
+		if (notAsked > 0) {
+			leftOut.merge(VARIANT_NOT_ASKED, notAsked, Integer::sum);
+		}
+		return new ErpRead<>(rows, read.getRead(), leftOut, read.getPositions());
 	}
 
 	@Override
