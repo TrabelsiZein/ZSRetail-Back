@@ -416,6 +416,18 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 				ticketSummary.put("customerName", salesHeader.getCustomer().getName());
 				ticketSummary.put("customerCode", salesHeader.getCustomer().getCustomerCode());
 			}
+			// 3.7.0, exchange part 1c: the ticket's loyalty member, shown and locked on the exchange's new ticket (the
+			// server forces it at POST /exchange)
+			if (salesHeader.getLoyaltyMember() != null) {
+				com.digithink.zsretail.core.model.LoyaltyMember member = salesHeader.getLoyaltyMember();
+				Map<String, Object> memberSummary = new HashMap<>();
+				memberSummary.put("id", member.getId());
+				memberSummary.put("cardNumber", member.getCardNumber());
+				memberSummary.put("firstName", member.getFirstName());
+				memberSummary.put("lastName", member.getLastName());
+				memberSummary.put("loyaltyPoints", member.getLoyaltyPoints());
+				ticketSummary.put("loyaltyMember", memberSummary);
+			}
 			Map<String, Object> response = new HashMap<>();
 			response.put("ticket", ticketSummary);
 			response.put("salesLines", salesLinesWithRemaining);

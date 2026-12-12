@@ -535,7 +535,7 @@ opens the Journal on the sessions it counts (`sessionIds`: a cashier's sessions 
 |---|---|---|
 | Tickets | `SALE_VALIDATED` | The same tickets (a pending ticket completed, a part paid apart: each its event). |
 | Tickets annulés | `PENDING_DELETED` | A split ticket whose lines were all paid apart is CANCELLED without that event (its parts are `SALE_VALIDATED` "partie payée"): the number is higher. |
-| Retours | `RETURN_DONE` | The same, but an exchange's return (3.7.0) writes `EXCHANGE_DONE`: the front adds it to the link at exchange part 1c. |
+| Retours | `RETURN_DONE`, `EXCHANGE_DONE` | The same: an exchange's return (3.7.0) writes `EXCHANGE_DONE`, in the link since exchange part 1c. |
 | Tickets avec remise | `LINE_DISCOUNT`, `CART_DISCOUNT`, `PROMO_CODE_ADDED` | The number counts tickets, the Journal gestures: several on one ticket, on a cart never sold, a discount taken off again; an automatic promotion writes no event. Never equal by nature. |
 | dont manuelles | `LINE_DISCOUNT`, `CART_DISCOUNT` | Tickets against gestures, as above. |
 | Dépenses, Prélèvements | `CASH_MOVEMENT` of kind `DEPENSE`, `PRELEVEMENT` | The same. |

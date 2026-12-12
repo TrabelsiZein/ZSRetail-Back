@@ -107,6 +107,7 @@ class ExchangeServiceTest {
 	private final List<Boolean> writesInTransaction = new ArrayList<>();
 	private final ScannedTicketPaymentRepository scannedTickets = mock(ScannedTicketPaymentRepository.class);
 	private RecordingTransactions transactions;
+	private PaymentMethodRepository methodRepository;
 	private Item a;
 	private long nextId = 50000;
 
@@ -149,7 +150,7 @@ class ExchangeServiceTest {
 		methods.put(SaleFixture.CASH_METHOD_ID, f.cash);
 		methods.put(VOUCHER_METHOD_ID, voucherMethod);
 		methods.put(CARD_METHOD_ID, card);
-		PaymentMethodRepository methodRepository = proxy(PaymentMethodRepository.class, (m, args) -> {
+		methodRepository = proxy(PaymentMethodRepository.class, (m, args) -> {
 			switch (m) {
 				case "findById":
 					return Optional.ofNullable(methods.get(args[0]));
@@ -566,6 +567,90 @@ class ExchangeServiceTest {
 		SalesHeader original = original(null);
 		ExchangeService.Result result = exchange.exchange(request(original, none(), f.item("B", 100.0)), f.cashier);
 		assertEquals(Arrays.asList(result.getSale().getSalesNumber()), exports);
+	}
+
+	// ─── Part 1c: the customer, the conventions ────────────────────
+
+	@Test
+	@DisplayName("1c: the new ticket takes the original ticket's customer, the request's ignored, the selection on or off")
+	void customerForced() throws Exception {
+		SalesHeader original = original(null);
+		SalesHeader second = original(null);
+		com.digithink.zsretail.core.model.Customer theirs = new com.digithink.zsretail.core.model.Customer();
+		theirs.setId(77L);
+		theirs.setName("Client du ticket");
+		original.setCustomer(theirs);
+
+		ExchangeRequestDTO request = request(original, none(), f.item("B", 100.0));
+		request.getSaleRequest().setCustomerId(SaleFixture.CUSTOMER_ID); // not read
+		assertSame(theirs, exchange.exchange(request, f.cashier).getSale().getCustomer());
+
+		// The customer selection off: no refusal for a customer other than the default one, the original's kept
+		com.digithink.zsretail.core.config.ApplicationModeService modes = mock(
+				com.digithink.zsretail.core.config.ApplicationModeService.class);
+		when(modes.isPosCustomerSelectionEnabled()).thenReturn(false);
+		set(f.sales, SalesHeaderService.class, "applicationModeService", modes);
+		second.setCustomer(theirs);
+		ExchangeRequestDTO again = request(second, none(), f.item("B", 100.0));
+		again.getSaleRequest().setCustomerId(999L);
+		assertSame(theirs, exchange.exchange(again, f.cashier).getSale().getCustomer());
+	}
+
+	@Test
+	@DisplayName("1c: a convention accepting only the card: the credit passes, the customer's payment follows the rule")
+	void conventionPaymentMethods() throws Exception {
+		f.cash.setCode("CASH");
+		SalesHeader original = original(null);
+		SalesHeader covered = original(null);
+		SalesHeader inCash = original(null);
+		set(f.sales, SalesHeaderService.class, "conventionSaleCheck", new ConventionSaleCheck(null, null) {
+			@Override
+			public Result check(ProcessSaleRequestDTO request) {
+				return new Result(1L, 901L, null, java.util.Collections.emptySet(), false);
+			}
+		});
+		com.digithink.zsretail.core.convention.model.Convention staff = new com.digithink.zsretail.core.convention.model.Convention();
+		staff.setId(1L);
+		staff.setCode("ZEN-STAFF");
+		staff.setName("Personnel ZEN");
+		set(f.sales, SalesHeaderService.class, "conventionPaymentMethodCheck", new ConventionPaymentMethodCheck(
+				proxy(com.digithink.zsretail.core.convention.repository.ConventionRepository.class, (m, args) -> {
+					switch (m) {
+						case "findAcceptedPaymentMethodCodes":
+							return new ArrayList<>(Arrays.asList("CB"));
+						case "findById":
+							return Optional.of(staff);
+						default:
+							return UNHANDLED;
+					}
+				}), methodRepository));
+
+		ExchangeService.Result paidByCard = exchange.exchange(request(original,
+				new ArrayList<>(Arrays.asList(pays(CARD_METHOD_ID, 30.0))), f.item("C", 130.0)), f.cashier);
+		assertEquals(30.0, paidByCard.getDifferencePaid(), 1e-9, "the credit (RETURN_VOUCHER) not judged, the card accepted");
+
+		assertNotNull(exchange.exchange(request(covered, none(), f.item("B", 100.0)), f.cashier).getSale(),
+				"the credit alone: nothing judged");
+
+		com.digithink.zsretail.store.exception.ConventionSaleRefusal refused = assertThrows(
+				com.digithink.zsretail.store.exception.ConventionSaleRefusal.class, () -> exchange.exchange(request(inCash,
+						new ArrayList<>(Arrays.asList(pays(SaleFixture.CASH_METHOD_ID, 30.0))), f.item("C", 130.0)),
+						f.cashier));
+		assertEquals("CASH", refused.getParams().get("paymentMethodCode"), "the customer's cash refused by the convention");
+		assertTrue(String.valueOf(refused.getMessage()).contains("not accepted"), refused.getMessage());
+	}
+
+	@Test
+	@DisplayName("1c: withoutExchangeCredit leaves out only the payment with the exchange's voucher number")
+	void withoutExchangeCredit() {
+		ProcessSaleRequestDTO.PaymentDTO credit = pays(VOUCHER_METHOD_ID, 100.0);
+		credit.setReference("VOU-202612-000001");
+		ProcessSaleRequestDTO.PaymentDTO old = pays(VOUCHER_METHOD_ID, 20.0);
+		old.setReference("VOU-202611-000009");
+		ProcessSaleRequestDTO.PaymentDTO cash = pays(SaleFixture.CASH_METHOD_ID, 10.0);
+		assertEquals(Arrays.asList(old, cash),
+				SalesHeaderService.withoutExchangeCredit(Arrays.asList(credit, old, cash), "VOU-202612-000001"));
+		assertNull(SalesHeaderService.withoutExchangeCredit(null, "X"));
 	}
 
 	// ─── Refusals ──────────────────────────────────────────────────

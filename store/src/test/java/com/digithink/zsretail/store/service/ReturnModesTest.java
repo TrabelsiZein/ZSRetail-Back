@@ -192,4 +192,28 @@ class ReturnModesTest {
 		assertEquals(true, body.get("isExchangeEnabled"));
 		assertEquals(true, body.get("paidByScannedTickets"), "the till offers the exchange only");
 	}
+
+	@Test
+	@DisplayName("3.7.0, exchange part 1c: the ticket's loyalty member in the ticket's summary (none: no key)")
+	@SuppressWarnings("unchecked")
+	void ticketDetailsLoyaltyMember() {
+		Map<String, Object> without = (Map<String, Object>) ((Map<String, Object>) api().getTicketDetails(ticket.getSalesNumber())
+				.getBody()).get("ticket");
+		assertFalse(without.containsKey("loyaltyMember"));
+		com.digithink.zsretail.core.model.LoyaltyMember member = new com.digithink.zsretail.core.model.LoyaltyMember();
+		member.setId(12L);
+		member.setCardNumber("FID-12");
+		member.setFirstName("Amel");
+		member.setLastName("Ben Salah");
+		member.setLoyaltyPoints(340);
+		ticket.setLoyaltyMember(member);
+		Map<String, Object> summary = (Map<String, Object>) ((Map<String, Object>) api().getTicketDetails(ticket.getSalesNumber())
+				.getBody()).get("ticket");
+		Map<String, Object> shown = (Map<String, Object>) summary.get("loyaltyMember");
+		assertEquals(12L, shown.get("id"));
+		assertEquals("FID-12", shown.get("cardNumber"));
+		assertEquals("Amel", shown.get("firstName"));
+		assertEquals("Ben Salah", shown.get("lastName"));
+		assertEquals(340, shown.get("loyaltyPoints"));
+	}
 }

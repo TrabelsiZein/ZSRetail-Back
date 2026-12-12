@@ -322,10 +322,15 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 
 		// Step D: the manual discounts need the role's right or a badge's grant (403 otherwise, nothing written)
 		// 3.6.0: the customer selection off, another customer than the default one is refused first
-		Customer tillCustomer = customerSelectionOff() ? tillCustomerWhenSelectionOff(request.getCustomerId(), null) : null;
+		// 3.7.0, exchange part 1c: an exchange's ticket takes the original ticket's customer (the request's is not read)
+		Customer tillCustomer = exchangeReturn != null ? exchangeCustomer(exchangeReturn)
+				: customerSelectionOff() ? tillCustomerWhenSelectionOff(request.getCustomerId(), null) : null;
 		tillRightsGuard.checkSale(request, currentUser, currentSession, null, "SALE " + salesNumber);
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
-		checkConventionPayments(convention, request.getPayments()); // 3.6.0 (ZEN): the convention's accepted methods
+		// 3.6.0 (ZEN): the convention's accepted methods; 3.7.0, exchange part 1c: the customer's payments only, never
+		// the exchange's credit
+		checkConventionPayments(convention, exchangeReturn == null ? request.getPayments()
+				: withoutExchangeCredit(request.getPayments(), exchangeReturn.getReturnVoucher().getVoucherNumber()));
 		boolean limitAmountsSent = checkLimits(convention, request, null); // 3.6.0, limits L3: locked, counted again
 		checkSellers(request, true); // 3.7.0, sellers B4: before anything is written
 
@@ -1616,6 +1621,36 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		} catch (Exception ex) {
 			log.error("Failed to trigger async creation of payment headers/lines: {}", ex.getMessage(), ex);
 		}
+	}
+
+	/**
+	 * 3.7.0, exchange part 1c: the customer of an exchange's ticket, the original ticket's (the one given back), whatever
+	 * the request says and whether the customer selection is on or off: it is not chosen at the till. None on the
+	 * original: the default one.
+	 */
+	private Customer exchangeCustomer(ReturnHeader exchangeReturn) {
+		SalesHeader original = exchangeReturn.getOriginalSalesHeader();
+		return original != null && original.getCustomer() != null ? original.getCustomer() : defaultCustomer();
+	}
+
+	/**
+	 * 3.7.0, exchange part 1c: the payments without the exchange's credit (the RETURN_VOUCHER payment whose reference is
+	 * the exchange's voucher number), for the convention's accepted methods: the credit is the goods given back, never
+	 * refused by a convention.
+	 */
+	static List<ProcessSaleRequestDTO.PaymentDTO> withoutExchangeCredit(List<ProcessSaleRequestDTO.PaymentDTO> payments,
+			String voucherNumber) {
+		if (payments == null) {
+			return null;
+		}
+		List<ProcessSaleRequestDTO.PaymentDTO> kept = new ArrayList<>();
+		for (ProcessSaleRequestDTO.PaymentDTO payment : payments) {
+			if (payment != null && voucherNumber != null && voucherNumber.equals(payment.getReference())) {
+				continue;
+			}
+			kept.add(payment);
+		}
+		return kept;
 	}
 
 	/**

@@ -38,7 +38,7 @@ report is in the conversation of that day; what it decided is below.
 |---|---|---|
 | 1a | Settings: `RETURN_VOUCHER_ENABLED` (true), `EXCHANGE_ENABLED` (false), `MAX_DAYS_FOR_RETURN` empty = no limit, server checks, `/config` `returnModes`, the Returns button, the return screen's modes, General setup (`docs/modules/general-setup.md`, "Returns") | built |
 | 1b | Back end: `POST /exchange`, the link, the rest (voucher or lost), loyalty, `EXCHANGE_DONE`, export after the commit | built |
-| 1c | Front: the Exchange choice, the credit at the till and on the payment page, one submit, the prints | to do |
+| 1c | Front: the Exchange choice, the credit at the till and on the payment page, one submit, the prints; back end: the original customer forced, the credit outside the convention's method rule | built |
 | 1d | The "Échange" block on the sale ticket, X/Z, Journal, returns history, head office copy flag | to do |
 | 1e | Docs, user guide (French), Chrome test list | to do |
 
@@ -73,6 +73,7 @@ report is in the conversation of that day; what it decided is below.
   `usedAmount` as before; `getRemainingAmount` subtracts it (null on every voucher of before).
 - The new ticket's member is the original ticket's (none if it had none), the request's `loyaltyMemberId` ignored. Its
   customer is the request's (the till sends the original's at 1c; with the customer selection off, the default one).
+  Changed at 1c: the original's customer, forced by the server (below).
 - Customer payments sent while the credit covers the ticket: refused (400 `EXCHANGE_PAYMENT_NOT_NEEDED`), rather than
   giving change. The difference paid in cash may give change as at any sale (that is the customer's money).
 - `EXCHANGE_DONE`: subject the return, amount the credit, the text in French; the new ticket still writes its
@@ -88,6 +89,46 @@ report is in the conversation of that day; what it decided is below.
   `ReturnModesTest`, `SessionReportServiceTest.exchange` (X / Z), `SessionExportNavSimulationTest.exchange` (NAV),
   `SessionExportWholeSessionTest.exchange` and `ReturnExportWholeReturnTest.exchangeReturnAsVoucherReturn` (Business
   Central and NAV).
+
+### Part 1c, what was built and decided
+
+Back end (two adjustments, `SalesHeaderService.completeSale` in exchange mode only):
+- The new ticket's customer is the original ticket's (the default customer when it had none), forced like the loyalty
+  member; the request's `customerId` is not read, and the "customer selection off" rule (only the default customer)
+  does not apply to an exchange: a ticket sold to a named customer is exchanged to that customer.
+- Conventions: the accepted payment methods (`ConventionPaymentMethodCheck`) judge the customer's payments only; the
+  credit's payment (the reference is the exchange's voucher number: `withoutExchangeCredit`) passes. The rest of the
+  convention rules (card, limits, reserved promotions) are unchanged.
+- `GET /return-header/ticket-details`: the ticket summary gains `loyaltyMember` (id, cardNumber, firstName,
+  lastName, loyaltyPoints), for the till to show and lock it.
+- Proofs: `ExchangeServiceTest` (customerForced, conventionPaymentMethods, withoutExchangeCredit),
+  `ReturnModesTest.ticketDetailsLoyaltyMember`.
+
+Front (`../ZSRetail-Front`, `src/libs/exchange.js`, `tools/exchange-check.mjs`):
+- The return screen offers "Échange" beside the modes on; alone, no choice. The goods chosen, nothing is sent: the
+  exchange (the original ticket, the credit as the screen computes it, the voucher allowed or not, the customer, the
+  member, the return request and its MAKE_RETURN grant) goes into the pos store, and the till opens in exchange mode.
+- The exchange needs an empty cart and no held ticket in progress, and only one exchange at a time: the return screen
+  says so and greys its button.
+- The exchange lives with the cart (the pos store, in memory, a ticket field of a "Gestion" visit's snapshot): a reload
+  keeps both (a visit) or loses both (the till), never one. `CLEAR_CART` does not end it (the cashier may empty the
+  exchange's cart); it ends when done, cancelled, or at a user change (`dropCart`).
+- "Annuler l'échange": a confirmation; new lines in the cart leave under the cart's own rule (the right `EMPTY_CART`,
+  else a badge, and its `CART_EMPTIED` event); the customer back to the default one, no member.
+- Locked during an exchange: the customer (customer list, payment page chip), the loyalty member (the card window
+  attaches or detaches nothing; a convention card can still be set), held tickets (recall and hold), the split bill,
+  tables, returns, and the points spending on the payment page (decision: the credit and the customer's payments only;
+  points can be spent on a later ticket).
+- Payment page: a locked first row "Échange" (credit used = min(credit, total)); the amount due = total - credit used,
+  paid with the normal methods (the scanned tickets and the change rule on that amount); covered: nothing to pay, no
+  card, none sent; a rest with the voucher allowed: a line "Un bon de retour de X TND sera imprimé pour le reste"; not
+  allowed: the line, then "Le client renonce à X TND" confirmed before the send. `paidAmount` sent = the customer's
+  payments + the credit used (as a voucher counts in a sale's). A 403 `TILL_RIGHT_REQUIRED` is asked with a badge
+  and its grant put on the return (MAKE_RETURN) or the sale (a manual discount). `EXCHANGE_FORFEIT_NOT_CONFIRMED`
+  from the server (its amount differs) asks the confirmation once and sends again. Any refusal: the page as it was.
+- Printing: the sale ticket's credit row "Échange" (a payment with `exchangeCredit`, its own row, no voucher number;
+  its reprint too); the voucher only for `KEPT_AS_VOUCHER`, after the ticket's window, with "Reste à utiliser" (a
+  voucher used in part says it, a whole voucher prints as before).
 
 ### What part 1c (the front) needs from 1b
 

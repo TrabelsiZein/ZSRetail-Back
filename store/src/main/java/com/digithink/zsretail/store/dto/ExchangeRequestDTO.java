@@ -18,7 +18,9 @@ public class ExchangeRequestDTO {
 	/**
 	 * The new ticket, as for process-sale: its lines and totals, and the customer's payments for the difference only
 	 * (none when the credit covers the ticket). The exchange adds the voucher's payment itself. loyaltyMemberId is not
-	 * read: the new ticket takes the member of the ticket given back.
+	 * read: the new ticket takes the member of the ticket given back. Part 1c: customerId is not read either: the new
+	 * ticket takes the customer of the ticket given back (the default customer when it had none), whatever the till's
+	 * customer selection; the convention's accepted methods judge the customer's payments only, never the credit.
 	 */
 	private ProcessSaleRequestDTO saleRequest;
 

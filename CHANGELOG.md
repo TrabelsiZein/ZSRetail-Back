@@ -130,6 +130,12 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   `ReturnVoucherService.getRemainingAmount` less the amount given up (none before). `AdminLabels`: the label of
   `ERP_SYNC_ITEMS_REFERENCE` dropped (a read-only row the connector writes, never changed from a screen: no setting
   event names it), so `tools/admin-labels-check.mjs` passes again. Nothing changes on a normal sale or return.
+- Exchange, part 1c (`docs/roadmap/exchange.md`): the new ticket of an exchange takes the original ticket's customer
+  (the default customer when it had none), forced by the server like the loyalty member; the request's `customerId`
+  is not read, also with the customer selection off. A convention's accepted payment methods judge only the customer's
+  payments for the difference: the exchange's credit passes. `GET /return-header/ticket-details`: the ticket summary
+  gains `loyaltyMember` (id, card number, names, points) for the till. A normal sale unchanged. The front of the
+  exchange: `../ZSRetail-Front/CHANGELOG.md`.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
