@@ -75,7 +75,8 @@ class AppConfigAPITest {
 			"headOfficeStockPoints", "communication", "warrantyEnabled", "storeOrdersEnabled", "eventLogEnabled",
 			"eventLogTillCodes", "conventionEnabled", "erpInvoiceNow", "posCustomerSelectionEnabled",
 			"transferReceptionEnabled", "locationStockEnabled", "posManagement",
-			"sellerEnabled", "sellerMode"); // 3.7.0
+			"sellerEnabled", "sellerMode", // 3.7.0
+			"returnModes"); // 3.7.0, exchange part 1a
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -646,6 +647,28 @@ class AppConfigAPITest {
 
 			SETUP_OVERRIDES.put(PosManagementSettings.IDLE_MINUTES, "0");
 			assertEquals(5, standalone().getPosManagement().getIdleMinutes(), "a value that is no positive number: 5");
+		} finally {
+			SETUP_OVERRIDES.clear();
+		}
+	}
+
+	@Test
+	@DisplayName("3.7.0, exchange part 1a: returnModes gives a store its three return modes (rows absent: cash off, voucher"
+			+ " on, exchange off, as before); null on a head office")
+	void returnModes() throws Exception {
+		try {
+			for (AppConfigDTO store : Arrays.asList(standalone(), dynamics(), linkedStore())) {
+				assertEquals(new com.digithink.zsretail.core.dto.ReturnModesConfigDTO(false, true, false),
+						store.getReturnModes(), "the rows absent");
+			}
+			assertNull(headOffice().getReturnModes(), "a head office has no till");
+
+			SETUP_OVERRIDES.put(com.digithink.zsretail.core.returns.ReturnSettings.CASH_REFUND, "true");
+			SETUP_OVERRIDES.put(com.digithink.zsretail.core.returns.ReturnSettings.VOUCHER, "false");
+			SETUP_OVERRIDES.put(com.digithink.zsretail.core.returns.ReturnSettings.EXCHANGE, "true");
+			assertEquals("{\"cashRefund\":true,\"voucher\":false,\"exchange\":true}",
+					new ObjectMapper().valueToTree(standalone()).get("returnModes").toString());
+			assertEquals("null", new ObjectMapper().valueToTree(headOffice()).get("returnModes").toString());
 		} finally {
 			SETUP_OVERRIDES.clear();
 		}

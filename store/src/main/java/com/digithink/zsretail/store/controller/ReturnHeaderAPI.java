@@ -318,6 +318,15 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 				return ResponseEntity.badRequest().body(createErrorResponse("This ticket is too old to be returned"));
 			}
 
+			// 3.7.0, exchange part 1a: the modes the store allows; a ticket paid with scanned tickets is never refunded in
+			// cash, so with the voucher off nothing is left for it (refused when it is looked up, as by processReturn)
+			boolean simpleReturnEnabled = service.isSimpleReturnEnabled();
+			boolean voucherEnabled = service.isReturnVoucherEnabled();
+			boolean paidByScannedTickets = service.paidByScannedTickets(salesHeader);
+			if (paidByScannedTickets && !voucherEnabled) {
+				return ResponseEntity.badRequest().body(createErrorResponse(ReturnHeaderService.SCANNED_TICKETS_NO_MODE));
+			}
+
 			// Get sales lines
 			java.util.List<com.digithink.zsretail.core.model.SalesLine> salesLines = salesLineRepository
 					.findBySalesHeader(salesHeader);
@@ -409,7 +418,10 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			response.put("ticket", ticketSummary);
 			response.put("salesLines", salesLinesWithRemaining);
 			response.put("canReturn", canReturn);
-			response.put("isSimpleReturnEnabled", service.isSimpleReturnEnabled());
+			response.put("isSimpleReturnEnabled", simpleReturnEnabled);
+			response.put("isReturnVoucherEnabled", voucherEnabled); // 3.7.0, exchange part 1a
+			response.put("isExchangeEnabled", service.isExchangeEnabled()); // 3.7.0, exchange part 1a
+			response.put("paidByScannedTickets", paidByScannedTickets); // 3.2.0 rule: no cash refund for this ticket
 			response.put("blockReturnForPromotion", service.isBlockReturnForPromotion());
 
 			return ResponseEntity.ok(response);

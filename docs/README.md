@@ -63,6 +63,7 @@ B7 and the screens to come)
 - `roadmap/ticket-templates.md` — 3.5.0 ticket templates: today's tickets, the agreed design, the steps
 - `roadmap/conventions.md` — 3.6.0 conventions: the decisions (the reference), step 1's parts B1 to B5 and F1 to F4
 - `roadmap/pos-management-access.md` — 3.6.0 "Gestion" from a POS machine: the decisions, the steps B1 to B5 and F1 to F6
+- `roadmap/exchange.md` — 3.7.0 exchange (échange, ZEN, generic): the model, the decisions, step 1's parts 1a to 1e
 - `roadmap/open-points.md` — gaps seen and left for later (split bill, the item cost in the till's JSON, a badge visit's
   sensitive changes, the session close by id, a token after its user is deactivated)
 

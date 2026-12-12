@@ -32,6 +32,7 @@ import com.digithink.zsretail.core.model.enumeration.ItemType;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
 import com.digithink.zsretail.core.posaccess.PosManagementSettings;
+import com.digithink.zsretail.core.returns.ReturnSettings;
 import com.digithink.zsretail.core.seller.SellerSettings;
 import com.digithink.zsretail.core.repository.AppReleaseNoteRepository;
 import com.digithink.zsretail.core.repository.AppRoleRepository;
@@ -1408,6 +1409,12 @@ public class ZZDataInitializer {
 		ensureConfig("BLOCK_RETURN_FOR_PROMOTION", "false",
 				"Block returns for items sold via a promotion. When enabled: lines with discount source PROMOTION cannot be returned; tickets with a cart-level promotion are fully blocked.",
 				false, ConfigType.BOOLEAN);
+		if (!applicationModeService.isHeadOffice()) { // 3.7.0, exchange part 1a (docs/roadmap/exchange.md): a store only
+			ensureConfig(ReturnSettings.VOUCHER, ReturnSettings.VOUCHER_DEFAULT, ReturnSettings.VOUCHER_DESCRIPTION, false,
+					ConfigType.BOOLEAN);
+			ensureConfig(ReturnSettings.EXCHANGE, ReturnSettings.EXCHANGE_DEFAULT, ReturnSettings.EXCHANGE_DESCRIPTION,
+					false, ConfigType.BOOLEAN);
+		}
 
 		// ── Payment methods ───────────────────────────────────────────────────
 		ensureConfig("AUTO_ADD_CASH_PAYMENT_ON_PAYMENT_PAGE", "true",

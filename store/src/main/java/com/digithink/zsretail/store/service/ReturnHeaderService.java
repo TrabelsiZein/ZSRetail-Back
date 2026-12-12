@@ -36,6 +36,7 @@ import com.digithink.zsretail.core.repository.ReturnLineRepository;
 import com.digithink.zsretail.core.repository.SalesHeaderRepository;
 import com.digithink.zsretail.core.repository.SalesLineRepository;
 import com.digithink.zsretail.core.repository._BaseRepository;
+import com.digithink.zsretail.core.returns.ReturnSettings;
 import com.digithink.zsretail.core.service.LoyaltyService;
 import com.digithink.zsretail.core.service.QuantityPolicy;
 import com.digithink.zsretail.core.service.StockMovementService;
@@ -130,6 +131,10 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 			log.warn("MAX_DAYS_FOR_RETURN not found in GeneralSetup, allowing return");
 			return true; // If not configured, allow return
 		}
+		// 3.7.0, exchange part 1a: an empty period is no limit, on purpose (nothing logged)
+		if (ReturnSettings.noPeriod(maxDaysSetup.get().getValeur())) {
+			return true;
+		}
 
 		try {
 			int maxDays = Integer.parseInt(maxDaysSetup.get().getValeur());
@@ -148,14 +153,38 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 	 * Check if simple return is enabled
 	 */
 	public boolean isSimpleReturnEnabled() {
-		Optional<GeneralSetup> enableSimpleReturn = generalSetupRepository.findByCode("ENABLE_SIMPLE_RETURN");
-
-		if (!enableSimpleReturn.isPresent()) {
-			return false; // Default to disabled if not configured
-		}
-
-		return Boolean.parseBoolean(enableSimpleReturn.get().getValeur());
+		// Default to disabled if not configured (ReturnSettings.cashRefund: Boolean.parseBoolean, as before)
+		return ReturnSettings.cashRefund(settingValue(ReturnSettings.CASH_REFUND));
 	}
+
+	/** 3.7.0, exchange part 1a: a return given as a voucher is allowed (RETURN_VOUCHER_ENABLED; the row absent: yes). */
+	public boolean isReturnVoucherEnabled() {
+		return ReturnSettings.voucher(settingValue(ReturnSettings.VOUCHER));
+	}
+
+	/** 3.7.0, exchange part 1a: the exchange is allowed (EXCHANGE_ENABLED; the row absent: no). */
+	public boolean isExchangeEnabled() {
+		return ReturnSettings.exchange(settingValue(ReturnSettings.EXCHANGE));
+	}
+
+	/** A General setup row's value; null when the row is absent. */
+	private String settingValue(String code) {
+		return generalSetupRepository.findByCode(code).map(GeneralSetup::getValeur).orElse(null);
+	}
+
+	/** 3.2.0, step 4: the ticket was paid, even in part, with scanned tickets (meal tickets, gift cheques). */
+	public boolean paidByScannedTickets(SalesHeader ticket) {
+		return scannedTicketPaymentRepository.existsByPayment_SalesHeader(ticket);
+	}
+
+	/** 3.7.0, exchange part 1a: a voucher return refused, the voucher being off (the return screen says it in its language). */
+	public static final String VOUCHER_NOT_ENABLED = "Return voucher is not enabled";
+
+	/**
+	 * 3.7.0, exchange part 1a: a ticket paid with scanned tickets is never refunded in cash, and the voucher is off: no
+	 * return (the exchange, part 1b on, will be its way).
+	 */
+	public static final String SCANNED_TICKETS_NO_MODE = "Ticket paid with scanned tickets: no cash refund, and the return voucher is not enabled";
 
 	/**
 	 * Check if returns for promoted items are blocked
@@ -378,13 +407,19 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 		}
 
 		// Validate return type
+		// 3.7.0, exchange part 1a: a voucher return needs RETURN_VOUCHER_ENABLED (the row absent: allowed, as before)
+		if (request.getReturnType() == ReturnType.RETURN_VOUCHER && !isReturnVoucherEnabled()) {
+			throw new IllegalStateException(VOUCHER_NOT_ENABLED);
+		}
 		if (request.getReturnType() == ReturnType.SIMPLE_RETURN && !isSimpleReturnEnabled()) {
 			throw new IllegalStateException("Simple return is not enabled");
 		}
 		// 3.2.0, step 4: a ticket paid, even in part, with scanned tickets (meal tickets, gift cheques) is never refunded in
 		// cash: a return voucher only (a refund split between cash and voucher is for later)
-		if (request.getReturnType() == ReturnType.SIMPLE_RETURN
-				&& scannedTicketPaymentRepository.existsByPayment_SalesHeader(originalSalesHeader)) {
+		if (request.getReturnType() == ReturnType.SIMPLE_RETURN && paidByScannedTickets(originalSalesHeader)) {
+			if (!isReturnVoucherEnabled()) { // 3.7.0, exchange part 1a: no voucher to offer instead
+				throw new IllegalStateException(SCANNED_TICKETS_NO_MODE);
+			}
 			throw new IllegalStateException("Ce ticket a été payé, au moins en partie, par tickets restaurant ou chèques cadeaux :"
 					+ " il ne se rembourse pas en espèces. Faites un bon de retour.");
 		}

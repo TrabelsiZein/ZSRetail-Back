@@ -19,6 +19,8 @@ import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.dto.AppConfigDTO;
 import com.digithink.zsretail.core.dto.CommunicationConfigDTO;
 import com.digithink.zsretail.core.dto.PosManagementConfigDTO;
+import com.digithink.zsretail.core.dto.ReturnModesConfigDTO;
+import com.digithink.zsretail.core.returns.ReturnSettings;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.model.enumeration.SalesUpstream;
 import com.digithink.zsretail.core.model.enumeration.TillActions;
@@ -205,7 +207,8 @@ public class AppConfigAPI {
 				applicationModeService.isLocationStockEnabled(), // 3.6.0: locationstock.enabled
 				posManagement(), // 3.6.0: "Gestion" from a POS machine
 				applicationModeService.isSellerEnabled(), // 3.7.0: seller.enabled
-				sellerMode() // 3.7.0: SELLER_MODE
+				sellerMode(), // 3.7.0: SELLER_MODE
+				returnModes() // 3.7.0, exchange part 1a
 		));
 	}
 
@@ -215,6 +218,11 @@ public class AppConfigAPI {
 				? com.digithink.zsretail.core.seller.SellerSettings.mode(generalSetupService.findValueByCode(
 						com.digithink.zsretail.core.seller.SellerSettings.MODE))
 				: null;
+	}
+
+	/** 3.7.0, exchange part 1a: the store's return modes as they apply now; null on a head office (no till). */
+	ReturnModesConfigDTO returnModes() {
+		return applicationModeService.isHeadOffice() ? null : ReturnSettings.read(generalSetupService::findValueByCode);
 	}
 
 	/** 3.6.0: the three POS_MANAGEMENT_* settings as they apply now; null on a head office (no till). */

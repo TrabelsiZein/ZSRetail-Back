@@ -14,11 +14,32 @@ Added two columns to `general_setup`:
 
 | Type | Codes |
 |---|---|
-| BOOLEAN | `ENABLE_SIMPLE_RETURN`, `AUTO_ADD_CASH_PAYMENT_ON_PAYMENT_PAGE`, `ENABLE_CASH_DISCREPANCY_CHECK`, `ENABLE_TAX_STAMP`, `LOYALTY_ENABLED`, `ALLOW_NEGATIVE_STOCK`, `POS_SHOW_IMAGES`, `ALLOW_DECIMAL_QUANTITY` (2.2.1, stores only, see `decimal-quantities.md`), `POS_HIDE_EMPTY_FAMILIES`, `POS_HIDE_EMPTY_SUB_FAMILIES`, `POS_AMOUNTS_3_DECIMALS` (2.2.2, stores only, see below), `POS_CATALOGUE_VISIBLE` (3.1.1, stores only, see below), `POS_MANAGEMENT_FOR_CASHIERS` and `POS_MANAGEMENT_BADGE` (3.6.0, stores only, see below) (`ALWAYS_SHOW_BADGE_SCAN_POPUP` retired at 3.1.0, step C: `badge-permissions.md`) |
+| BOOLEAN | `ENABLE_SIMPLE_RETURN`, `AUTO_ADD_CASH_PAYMENT_ON_PAYMENT_PAGE`, `ENABLE_CASH_DISCREPANCY_CHECK`, `ENABLE_TAX_STAMP`, `LOYALTY_ENABLED`, `ALLOW_NEGATIVE_STOCK`, `POS_SHOW_IMAGES`, `ALLOW_DECIMAL_QUANTITY` (2.2.1, stores only, see `decimal-quantities.md`), `POS_HIDE_EMPTY_FAMILIES`, `POS_HIDE_EMPTY_SUB_FAMILIES`, `POS_AMOUNTS_3_DECIMALS` (2.2.2, stores only, see below), `POS_CATALOGUE_VISIBLE` (3.1.1, stores only, see below), `POS_MANAGEMENT_FOR_CASHIERS` and `POS_MANAGEMENT_BADGE` (3.6.0, stores only, see below), `RETURN_VOUCHER_ENABLED` and `EXCHANGE_ENABLED` (3.7.0, stores only, see "Returns" below) (`ALWAYS_SHOW_BADGE_SCAN_POPUP` retired at 3.1.0, step C: `badge-permissions.md`) |
 | NUMBER | `MAX_DAYS_FOR_RETURN`, `RETURN_VOUCHER_VALIDITY_DAYS`, `TAX_STAMP_VALUE_MILLIMES`, `TILL_GRANT_MAX_MINUTES` (3.1.0, step D, stores only, `badge-permissions.md`), `POS_MANAGEMENT_IDLE_MINUTES` (3.6.0, stores only, see below) |
 | DATETIME | All `ERP_SYNC_LAST_*` checkpoints (×9) (the two `FRANCHISE_LAST_*` rows of an older install stay, unused since step 9) |
 | SELECT | `ERP_SYNC_TRACKING_LEVEL` (options: `ERRORS_ONLY,ERRORS_AND_WARNINGS,ALL`), `CASHIER_CLOSING_TICKET` (3.1.0, stores only, options `Z,DECLARED`, see below), `CASH_DRAWER_OWNER` (3.2.0, stores only, options `CASHIER,POS_MACHINE`, see below), `TICKET_RENDERER` (3.5.0, stores only, options `OLD,NEW`, see below) |
 | STRING | Default — all other codes not listed above |
+
+## Returns: the modes and the period (3.7.0, exchange part 1a)
+
+The tab "Retours produits" of a store; read in one place, `core.returns.ReturnSettings` (GET `/config` `returnModes`,
+`ReturnHeaderService`). A row absent is read as before 3.7.0. The exchange's design: `docs/roadmap/exchange.md`.
+
+| Row | Default (seeded) | Row absent | What it does |
+|---|---|---|---|
+| `ENABLE_SIMPLE_RETURN` | true | off | A return refunded in cash (`Boolean.parseBoolean`, unchanged). Never for a ticket paid with scanned tickets (3.2.0). |
+| `RETURN_VOUCHER_ENABLED` | true (a store only) | on | A return given as a return voucher; off only for `false`. Off: `Return voucher is not enabled` (process-return). |
+| `EXCHANGE_ENABLED` | false (a store only) | off | The exchange at the till (parts 1b and 1c; nothing uses it yet but `/config` and the return screen's answer). |
+| `MAX_DAYS_FOR_RETURN` | 10 | no limit | Days after the sale; empty or spaces: no limit, nothing logged; not a number: no limit, an error line (as before). |
+| `BLOCK_RETURN_FOR_PROMOTION` | false | off | Unchanged. |
+
+- The till's Returns button is hidden when the three modes are off (`returnModes`; absent, an older back end: shown).
+- The return screen (`GET /return-header/ticket-details`: `isSimpleReturnEnabled`, `isReturnVoucherEnabled`,
+  `isExchangeEnabled`, `paidByScannedTickets`) offers only the modes on for the ticket; one mode: no choice.
+- A ticket paid with scanned tickets while the voucher is off has no mode: refused when it is looked up and by the
+  return (`Ticket paid with scanned tickets: no cash refund, and the return voucher is not enabled`); with the voucher on
+  the 3.2.0 refusal of cash stays word for word.
+- `RETURN_VOUCHER_VALIDITY_DAYS` stays on the voucher method's card (Payment methods page).
 
 ## "Gestion" from a POS machine (3.6.0)
 

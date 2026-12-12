@@ -94,6 +94,18 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   PATCH on its own id, POST `receiveTransfer` (120 s), as a ParaFendri store; the local count and scans unchanged, each
   line matched by NAV item number and variant. The guard allows the PATCH of a transfer line and the POST
   `receiveTransfer` on an own store only; the startup line names them. The franchise head office is unchanged.
+- Exchange, part 1a (`docs/roadmap/exchange.md`): the return modes of a store. Two General setup rows on a store,
+  `RETURN_VOUCHER_ENABLED` (default true; the row absent: true, every store before) and `EXCHANGE_ENABLED` (default
+  false; the row absent: false; the exchange itself comes with parts 1b and 1c), read with `ENABLE_SIMPLE_RETURN` in one
+  place (`core.returns.ReturnSettings`). `GET /config` `returnModes` `{cashRefund, voucher, exchange}` (null on a head
+  office): the till hides its Returns button when none is on. A voucher return with the voucher off is refused
+  (`Return voucher is not enabled`); a cash return stays ruled by `ENABLE_SIMPLE_RETURN`; a ticket paid with scanned
+  tickets with the voucher off is refused when it is looked up and by the return (`Ticket paid with scanned tickets: no
+  cash refund, and the return voucher is not enabled`); with the voucher on its 3.2.0 refusal of cash is unchanged.
+  `MAX_DAYS_FOR_RETURN` empty (or spaces) is no limit, without the error line of before. `GET
+  /return-header/ticket-details` gains `isReturnVoucherEnabled`, `isExchangeEnabled`, `paidByScannedTickets`. With the
+  defaults nothing changes; nothing added on a sale. `AdminLabels` regenerated from the screens (the two rows; "Autoriser
+  le remboursement en espèces" for `ENABLE_SIMPLE_RETURN`).
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -246,6 +258,10 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
 - Section `loyalty-import` (loyalty members step 2b): `loyalty_import_run` and `loyalty_import_line` in Hibernate's
   form, each created when absent, and `ix_loyalty_import_line_run (run_id, excel_row)`; on every database; prints the
   runs' count. Run twice on `pos_headoffice` and `pos_store_b`.
+- Section `return-settings` (exchange part 1a): `RETURN_VOUCHER_ENABLED` = true and `EXCHANGE_ENABLED` = false inserted
+  in `general_setup` when absent, on a store database only (guarded by `quick_quantity`); a row there keeps its value;
+  the same rows the application seeds at its start (`ZZDataInitializer`, a store only). Prints both values. Not yet run
+  on a dev database (SQL Server was stopped); its text is checked by `ReturnSettingsTest.script`.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops

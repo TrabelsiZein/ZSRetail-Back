@@ -27,7 +27,7 @@ final class AdminLabels {
 		s.put("CASH_DRAWER_OWNER", "Caisse et clôture › Le tiroir-caisse appartient");
 		s.put("DEFAULT_LOCATION", "Comportement POS › Code emplacement par défaut");
 		s.put("ENABLE_PAYMENT_METHOD_CHANGE", "Caisse et clôture › Autoriser le changement du mode de paiement (Historique des tickets)");
-		s.put("ENABLE_SIMPLE_RETURN", "Retours produits › Activer le retour simple (remboursement espèce)");
+		s.put("ENABLE_SIMPLE_RETURN", "Retours produits › Autoriser le remboursement en espèces");
 		s.put("ENABLE_TAX_STAMP", "Timbre fiscal › Activer le timbre fiscal");
 		s.put("ERP_SYNC_ITEMS_REFERENCE", "Synchronisation ERP › Magasin de référence des articles");
 		s.put("ERP_SYNC_LAST_CUSTOMER", "Synchronisation ERP › Clients");
@@ -45,6 +45,7 @@ final class AdminLabels {
 		s.put("EVENTLOG_KEEP_NOTABLE_MONTHS", "Journal des événements › Notables");
 		s.put("EVENTLOG_KEEP_STEP_MONTHS", "Journal des événements › Étapes");
 		s.put("EVENTLOG_STORE_FROM", "Journal des événements › Enregistrer à partir de");
+		s.put("EXCHANGE_ENABLED", "Retours produits › Autoriser l'échange");
 		s.put("LOYALTY_ENABLED", "Programme de fidélité › Activer le programme de fidélité");
 		s.put("MAX_DAYS_FOR_RETURN", "Retours produits › Délai max de retour (jours)");
 		s.put("PASSENGER_CUSTOMER", "Comportement POS › Code client passager");
@@ -56,6 +57,7 @@ final class AdminLabels {
 		s.put("POS_MANAGEMENT_IDLE_MINUTES", "Caisse et clôture › Retour automatique à la caisse après (minutes)");
 		s.put("POS_SHOW_IMAGES", "Comportement POS › Afficher les images dans le POS");
 		s.put("POS_SHOW_STOCK", "Comportement POS › Afficher le stock dans le POS");
+		s.put("RETURN_VOUCHER_ENABLED", "Retours produits › Autoriser le bon de retour");
 		s.put("SELLER_MODE", "Caisse et clôture › Vendeur sur chaque ligne");
 		s.put("TAX_STAMP_ERP_ITEM_CODE", "Timbre fiscal › Code article ERP du timbre");
 		s.put("TAX_STAMP_VALUE_MILLIMES", "Timbre fiscal › Montant (millimes)");

@@ -1,6 +1,6 @@
 -- ============================================================
 -- Version 3.7.0 (in progress) — the sellers: seller-table, sales-line-seller, ho-line-seller; loyalty members:
--- loyalty-members, arabic-names, loyalty-import; release-notes
+-- loyalty-members, arabic-names, loyalty-import; exchange: return-settings; release-notes
 -- ============================================================
 -- Deployment order (a database at 3.6.0; CHANGELOG.md, 3.7.0, "Before deployment"):
 --   1) Bring the database to 3.6.0 first (db/3.6.0/update.sql). This script stops, without changing anything, while
@@ -248,6 +248,36 @@ BEGIN
 END
 GO
 -- <<< section loyalty-import
+
+-- >>> section return-settings
+-- Exchange, part 1a (docs/roadmap/exchange.md): two store settings of the returns. RETURN_VOUCHER_ENABLED true (a return
+-- given as a voucher stays allowed: every store did it before) and EXCHANGE_ENABLED false (the exchange at the till, off
+-- until the store asks for it). A store database only (quick_quantity is a store's table): a head office never sells.
+-- A row already there keeps its value. The application seeds the same rows at its start (ZZDataInitializer); a row
+-- absent is read as these defaults anyway (ReturnSettings), so nothing changes for a store whatever runs first.
+IF OBJECT_ID(N'quick_quantity', N'U') IS NOT NULL AND OBJECT_ID(N'general_setup', N'U') IS NOT NULL
+BEGIN
+	IF NOT EXISTS (SELECT 1 FROM general_setup WHERE code = 'RETURN_VOUCHER_ENABLED')
+		INSERT INTO general_setup (active, created_at, created_by, updated_at, updated_by, code, valeur, description,
+			read_only, config_type, config_options)
+		VALUES (1, SYSDATETIME(), 'System', SYSDATETIME(), 'System', 'RETURN_VOUCHER_ENABLED', 'true',
+			'If true, a return can be given as a return voucher (bon de retour). If false, no voucher is made at a return: a cash refund (if allowed) or an exchange only.',
+			0, 'BOOLEAN', NULL);
+	IF NOT EXISTS (SELECT 1 FROM general_setup WHERE code = 'EXCHANGE_ENABLED')
+		INSERT INTO general_setup (active, created_at, created_by, updated_at, updated_by, code, valeur, description,
+			read_only, config_type, config_options)
+		VALUES (1, SYSDATETIME(), 'System', SYSDATETIME(), 'System', 'EXCHANGE_ENABLED', 'false',
+			'If true, the till offers the exchange: the customer returns items and takes others in one operation, paying the difference. Never cash back.',
+			0, 'BOOLEAN', NULL);
+	DECLARE @voucher nvarchar(255), @exchange nvarchar(255);
+	SELECT @voucher = valeur FROM general_setup WHERE code = 'RETURN_VOUCHER_ENABLED';
+	SELECT @exchange = valeur FROM general_setup WHERE code = 'EXCHANGE_ENABLED';
+	PRINT CONCAT(N'3.7.0 return-settings: RETURN_VOUCHER_ENABLED = ', @voucher, N', EXCHANGE_ENABLED = ', @exchange, N'.');
+END
+ELSE
+	PRINT N'3.7.0 return-settings: not a store database, nothing to add.';
+GO
+-- <<< section return-settings
 
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens

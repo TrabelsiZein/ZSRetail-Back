@@ -292,4 +292,10 @@ public class AppConfigDTO {
 	 * has its seller); null when the module is off.
 	 */
 	private String sellerMode;
+
+	/**
+	 * 3.7.0, exchange part 1a: the return modes of a store (cash refund, voucher, exchange; ReturnSettings); null on a
+	 * head office (no till). A missing field (an older backend) reads on the front as before: the Returns button shown.
+	 */
+	private ReturnModesConfigDTO returnModes;
 }
