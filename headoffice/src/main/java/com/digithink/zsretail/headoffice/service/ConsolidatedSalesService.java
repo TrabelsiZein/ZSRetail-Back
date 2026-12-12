@@ -463,6 +463,9 @@ public class ConsolidatedSalesService {
 		row.put("id", ticket.getId());
 		putStore(row, ticket.getStore(), storesById);
 		row.put("salesNumber", ticket.getSalesNumber());
+		if (ticket.getExchangeReturnNumber() != null) { // 3.7.0, exchange part 1d: the mark, absent on other tickets
+			row.put("exchangeReturnNumber", ticket.getExchangeReturnNumber());
+		}
 		row.put("salesDate", ticket.getSalesDate());
 		row.put("subtotal", ticket.getSubtotal());
 		row.put("taxAmount", ticket.getTaxAmount());
@@ -539,6 +542,12 @@ public class ConsolidatedSalesService {
 		row.put("id", header.getId());
 		Long storeId = putStore(row, header.getStore(), storesById);
 		row.put("returnNumber", header.getReturnNumber());
+		if (header.getExchangeSalesNumber() != null) { // 3.7.0, exchange part 1d: the mark, absent on other returns
+			row.put("exchangeSalesNumber", header.getExchangeSalesNumber());
+		}
+		if (header.getVoucherForfeitedAmount() != null) {
+			row.put("forfeitedAmount", header.getVoucherForfeitedAmount());
+		}
 		row.put("returnDate", header.getReturnDate());
 		row.put("returnType", header.getReturnType());
 		row.put("totalReturnAmount", header.getTotalReturnAmount());

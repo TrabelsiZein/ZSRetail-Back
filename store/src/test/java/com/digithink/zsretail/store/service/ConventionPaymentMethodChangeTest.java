@@ -41,6 +41,7 @@ import com.digithink.zsretail.core.service._BaseService;
 import com.digithink.zsretail.store.dto.ChangePaymentMethodRequestDTO;
 import com.digithink.zsretail.store.erp.service.SessionExportService;
 import com.digithink.zsretail.store.exception.ConventionSaleRefusal;
+import com.digithink.zsretail.store.exception.ExchangeRefusal;
 import com.digithink.zsretail.store.model.PaymentChangeLog;
 import com.digithink.zsretail.store.repository.PaymentChangeLogRepository;
 
@@ -55,6 +56,7 @@ class ConventionPaymentMethodChangeTest {
 	private static final long CASH_ID = 1L;
 	private static final long TPE_ID = 2L;
 	private static final long RESTO_ID = 3L;
+	private static final long VOUCHER_ID = 4L;
 	private static final long CONVENTION_ID = 9L;
 
 	private final SalesHeaderService sales = new SalesHeaderService();
@@ -72,6 +74,7 @@ class ConventionPaymentMethodChangeTest {
 		method(CASH_ID, "ESP", PaymentMethodType.CLIENT_ESPECES);
 		method(TPE_ID, "TPE", PaymentMethodType.CLIENT_TPE);
 		method(RESTO_ID, "TICKET-RESTO", null);
+		method(VOUCHER_ID, "BON", PaymentMethodType.RETURN_VOUCHER);
 
 		session.setId(7L);
 		session.setStatus(SessionStatus.OPENED);
@@ -193,6 +196,33 @@ class ConventionPaymentMethodChangeTest {
 		assertSame(methods.get(RESTO_ID), payment.getPaymentMethod());
 		assertEquals(1, audits.size());
 		assertEquals(1, codeQueries);
+	}
+
+	@Test
+	@DisplayName("3.7.0, exchange 1d: the exchange's credit row is never changed (EXCHANGE_CREDIT_PAYMENT_LOCKED)")
+	void exchangeCreditLocked() {
+		ticket.setConventionId(null);
+		ticket.setExchangeReturnId(5L);
+		payment.setPaymentMethod(methods.get(VOUCHER_ID));
+		payment.setExchangeCredit(Boolean.TRUE);
+		ExchangeRefusal refused = assertThrows(ExchangeRefusal.class,
+				() -> sales.changePaymentMethod(ticket.getId(), request(CASH_ID), null));
+		assertEquals(ExchangeRefusal.CREDIT_PAYMENT_LOCKED, refused.getCode());
+		assertEquals(409, refused.getStatus());
+		assertSame(methods.get(VOUCHER_ID), payment.getPaymentMethod());
+		assertTrue(audits.isEmpty());
+	}
+
+	@Test
+	@DisplayName("3.7.0, exchange 1d: an exchange ticket's other row never becomes a voucher; changed otherwise as before")
+	void exchangeTicketToVoucher() throws Exception {
+		ticket.setConventionId(null);
+		ticket.setExchangeReturnId(5L);
+		ExchangeRefusal refused = assertThrows(ExchangeRefusal.class,
+				() -> sales.changePaymentMethod(ticket.getId(), request(VOUCHER_ID), null));
+		assertEquals(ExchangeRefusal.CREDIT_PAYMENT_LOCKED, refused.getCode());
+		sales.changePaymentMethod(ticket.getId(), request(TPE_ID), null);
+		assertSame(methods.get(TPE_ID), payment.getPaymentMethod());
 	}
 
 	private ChangePaymentMethodRequestDTO request(long methodId) {

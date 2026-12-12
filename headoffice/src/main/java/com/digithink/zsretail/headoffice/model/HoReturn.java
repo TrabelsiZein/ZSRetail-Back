@@ -76,6 +76,18 @@ public class HoReturn extends _BaseEntity {
 
 	private String voucherNumber;
 
+	/**
+	 * 3.7.0, exchange part 1d: on an exchange's return, the store's new ticket number and the credit the customer gave
+	 * up (null when none); null on every other return and from an older store.
+	 */
+	@Column(name = "exchange_sales_number", length = 50)
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String exchangeSalesNumber;
+
+	@Column(name = "voucher_forfeited_amount")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double voucherForfeitedAmount;
+
 	private Double voucherAmount;
 
 	private LocalDate voucherExpiryDate;

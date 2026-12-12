@@ -936,6 +936,10 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 
 		Double voucherReturnsAmount = returns.stream().filter(ret -> ret.getReturnType() == ReturnType.RETURN_VOUCHER)
 				.mapToDouble(ret -> ret.getTotalReturnAmount() != null ? ret.getTotalReturnAmount() : 0.0).sum();
+		// 3.7.0, exchange part 1d: of the returns, those of an exchange (already in the figures above)
+		long exchangesCount = returns.stream().filter(ret -> ret.getExchangeSalesHeaderId() != null).count();
+		double exchangesAmount = returns.stream().filter(ret -> ret.getExchangeSalesHeaderId() != null)
+				.mapToDouble(ret -> ret.getTotalReturnAmount() != null ? ret.getTotalReturnAmount() : 0.0).sum();
 
 		// Calculate real cash for this session (even if open)
 		Double calculatedRealCash = calculateRealCash(session);
@@ -1096,6 +1100,8 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		response.put("totalReturnsAmount", totalReturnsAmount);
 		response.put("simpleReturnsAmount", simpleReturnsAmount);
 		response.put("voucherReturnsAmount", voucherReturnsAmount);
+		response.put("exchangesCount", exchangesCount);
+		response.put("exchangesAmount", Math.round(exchangesAmount * 1000.0) / 1000.0);
 		response.put("sales", sales);
 		response.put("returns", returns);
 		response.put("paymentHeaders", paymentHeaders);

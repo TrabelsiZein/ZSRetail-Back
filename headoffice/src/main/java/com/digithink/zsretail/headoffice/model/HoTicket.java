@@ -54,6 +54,14 @@ public class HoTicket extends _BaseEntity {
 	@Column(name = "sales_number", nullable = false)
 	private String salesNumber;
 
+	/**
+	 * 3.7.0, exchange part 1d: on an exchange's new ticket, the store's return number it was sold against (the
+	 * credit); null on every other ticket and from an older store.
+	 */
+	@Column(name = "exchange_return_number", length = 50)
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String exchangeReturnNumber;
+
 	@Column(name = "sales_date")
 	private LocalDateTime salesDate;
 

@@ -28,6 +28,7 @@ import com.digithink.zsretail.store.dto.PrepareInvoiceRequestDTO;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
 import com.digithink.zsretail.store.dto.SplitBillRequestDTO;
 import com.digithink.zsretail.store.exception.ConventionSaleRefusal;
+import com.digithink.zsretail.store.exception.ExchangeRefusal;
 import com.digithink.zsretail.store.exception.TillRightRequiredException;
 import com.digithink.zsretail.store.service.SalesHeaderService;
 import com.digithink.zsretail.store.service.SessionReportService;
@@ -64,6 +65,10 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 	@Autowired
 	private PaymentRepository paymentRepository;
+
+	/** 3.7.0, exchange part 1d: the receipt's block of an exchange's new ticket (absent in tests built by hand). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.service.ExchangeTicketInfo exchangeTicketInfo;
 
 	@Autowired
 	private TicketsHistoryExport ticketsHistoryExport;
@@ -109,6 +114,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 		} catch (ConventionSaleRefusal e) { // 3.6.0 (ZEN): a method the ticket's convention does not accept; nothing written
 			log.warn("SalesHeaderAPI::changePaymentMethod: convention refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.status()).body(e.body());
+		} catch (ExchangeRefusal e) { // 3.7.0, exchange part 1d: the credit row stays the credit
+			log.warn("SalesHeaderAPI::changePaymentMethod: exchange refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (IllegalArgumentException e) {
 			log.error("SalesHeaderAPI::changePaymentMethod: " + e.getMessage(), e);
 			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
@@ -219,6 +227,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 		saleResponse.put("loyaltyPointsRedeemed", salesHeader.getLoyaltyPointsRedeemed());
 		saleResponse.put("loyaltyDeductionAmount", salesHeader.getLoyaltyDeductionAmount());
 		putConvention(saleResponse, salesHeader); // 3.6.0 C5: the receipt's convention (absent without a card)
+		putExchange(saleResponse, salesHeader); // 3.7.0, exchange part 1d: the block "Articles retournés"
 		// 3.5.0, ticket templates step 2: the VAT by rate, for the block "TVA par taux"
 		saleResponse.put("vatLines", SessionReportService.ticketVatLines(salesHeader, salesLines));
 		return saleResponse;
@@ -422,6 +431,13 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 		return ids.isEmpty() ? java.util.Collections.emptyMap() : conventionResolver.heldCards(ids);
 	}
 
+	/** 3.7.0, exchange part 1d: an exchange's new ticket carries its block "Articles retournés" (nothing else). */
+	private void putExchange(Map<String, Object> answer, SalesHeader ticket) {
+		if (exchangeTicketInfo != null) {
+			exchangeTicketInfo.put(answer, ticket);
+		}
+	}
+
 	/**
 	 * 3.6.0, conventions C5: a sold ticket's convention for its receipt, its reprint and the history: conventionName and
 	 * conventionCardMasked (the card number partly hidden, never the whole number). Nothing, and no query, for a ticket
@@ -572,6 +588,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			saleResponse.put("loyaltyPointsRedeemed", salesHeader.getLoyaltyPointsRedeemed());
 			saleResponse.put("loyaltyDeductionAmount", salesHeader.getLoyaltyDeductionAmount());
 			putConvention(saleResponse, salesHeader); // 3.6.0 C5: the receipt's convention (absent without a card)
+			putExchange(saleResponse, salesHeader); // 3.7.0, exchange part 1d
 			// 3.5.0, ticket templates step 2: the VAT by rate, for the block "TVA par taux"
 			saleResponse.put("vatLines", SessionReportService.ticketVatLines(salesHeader, salesLines));
 
@@ -796,6 +813,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 				ticketMap.put("posMachineName", ticket.getCashierSession() == null ? null
 						: machineNames.get(ticket.getCashierSession().getId()));
 				ticketMap.put("customer", ticket.getCustomer());
+				if (exchangeTicketInfo != null) { // 3.7.0, exchange part 1d: the history's mark (nothing on other tickets)
+					exchangeTicketInfo.putLink(ticketMap, ticket);
+				}
 				// I-54: the loyalty card of the sale, for the list's column
 				ticketMap.put("loyaltyCardNumber",
 						ticket.getLoyaltyMember() == null ? null : ticket.getLoyaltyMember().getCardNumber());
@@ -1004,6 +1024,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			ticketMap.put("loyaltyPointsEarned", ticket.getLoyaltyPointsEarned());
 			ticketMap.put("loyaltyMember", ticket.getLoyaltyMember());
 			putConvention(ticketMap, ticket); // 3.6.0 C5: the history's detail and its reprint
+			putExchange(ticketMap, ticket); // 3.7.0, exchange part 1d: the reprint's block, the history's mark
 			// 3.5.0, ticket templates step 2: the VAT by rate, for the block "TVA par taux" of the duplicate
 			ticketMap.put("vatLines", SessionReportService.ticketVatLines(ticket, salesLines));
 			// 3.1.2: the unit cost frozen on each line, by line id, only for a user with the margins right

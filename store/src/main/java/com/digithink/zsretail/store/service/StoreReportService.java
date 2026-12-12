@@ -294,10 +294,12 @@ public class StoreReportService {
 			block.setCount(block.getCount() + r.getReturns().getCount());
 			block.setSimpleCount(block.getSimpleCount() + r.getReturns().getSimpleCount());
 			block.setVoucherCount(block.getVoucherCount() + r.getReturns().getVoucherCount());
+			block.setExchangeCount(block.getExchangeCount() + r.getReturns().getExchangeCount());
 		}
 		block.setSimpleAmount(total(reports, r -> r.getReturns().getSimpleAmount()));
 		block.setVoucherAmount(total(reports, r -> r.getReturns().getVoucherAmount()));
 		block.setTotalAmount(total(reports, r -> r.getReturns().getTotalAmount()));
+		block.setExchangeAmount(total(reports, r -> r.getReturns().getExchangeAmount()));
 		return block;
 	}
 

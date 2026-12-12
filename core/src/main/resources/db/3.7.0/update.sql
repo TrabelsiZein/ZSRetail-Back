@@ -303,6 +303,27 @@ IF COL_LENGTH(N'sales_header', N'exchange_return_id') IS NOT NULL
 GO
 -- <<< section exchange-columns
 
+-- >>> section ho-exchange
+-- Exchange, part 1d (docs/roadmap/exchange.md): the head office's copies keep the exchange's link as the store sent it,
+-- by number (ho_ticket.exchange_return_number, ho_return.exchange_sales_number: varchar(50)) and the credit the customer
+-- gave up (ho_return.voucher_forfeited_amount); nullable, null on every copy of before and from an older store. On a
+-- head office database only (guarded by its tables). In Hibernate's form (HoExchangeColumnsTest).
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'exchange_return_number') IS NULL
+	alter table ho_ticket add exchange_return_number varchar(50);
+GO
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'exchange_sales_number') IS NULL
+	alter table ho_return add exchange_sales_number varchar(50);
+GO
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'voucher_forfeited_amount') IS NULL
+	alter table ho_return add voucher_forfeited_amount double precision;
+GO
+IF OBJECT_ID(N'ho_ticket', N'U') IS NULL
+	PRINT N'3.7.0 ho-exchange: not a head office database, nothing to add.';
+ELSE IF COL_LENGTH(N'ho_ticket', N'exchange_return_number') IS NOT NULL AND COL_LENGTH(N'ho_return', N'voucher_forfeited_amount') IS NOT NULL
+	PRINT N'3.7.0 ho-exchange: the exchange columns of ho_ticket and ho_return are there.';
+GO
+-- <<< section ho-exchange
+
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens
 -- (front F1 to F5) and the report per seller (B7) are to come: this note is rewritten when the version is closed.

@@ -144,6 +144,12 @@ public class SessionReportTicketDTO {
 		/** RETURN_VOUCHER: given as vouchers. */
 		private Double voucherAmount;
 		private Double totalAmount;
+		/**
+		 * 3.7.0, exchange part 1d: "dont échanges", the returns of an exchange (already counted above, under the voucher:
+		 * the figures are not changed) and their credit.
+		 */
+		private long exchangeCount;
+		private Double exchangeAmount;
 	}
 
 	@Data

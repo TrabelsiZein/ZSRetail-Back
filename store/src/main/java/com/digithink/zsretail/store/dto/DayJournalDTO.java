@@ -83,6 +83,13 @@ public class DayJournalDTO {
 		 */
 		private List<MethodAmount> payments = new ArrayList<>();
 
+		/**
+		 * 3.7.0, exchange part 1d: true on an exchange's return and on its new ticket (the Journal's mark); absent on
+		 * every other document.
+		 */
+		@JsonInclude(JsonInclude.Include.NON_NULL)
+		private Boolean exchange;
+
 		// 3.1.2, the gains (JournalCosts): only where the store keeps its own stock and for read:admin-margins, else absent;
 		// absent too when the document has no costed line.
 

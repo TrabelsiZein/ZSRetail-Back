@@ -171,6 +171,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			sales.put("totalAmount", sh.getTotalAmount());
 			map.put("originalSalesHeader", sales);
 		}
+		putExchange(map, h);
 		if (h.getReturnVoucher() != null) {
 			Map<String, Object> v = new HashMap<>();
 			v.put("id", h.getReturnVoucher().getId());
@@ -180,6 +181,9 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			v.put("expiryDate", h.getReturnVoucher().getExpiryDate());
 			v.put("status", h.getReturnVoucher().getStatus());
 			v.put("usedAmount", h.getReturnVoucher().getUsedAmount());
+			if (h.getReturnVoucher().getForfeitedAmount() != null) { // 3.7.0, exchange: the rest the customer gave up
+				v.put("forfeitedAmount", h.getReturnVoucher().getForfeitedAmount());
+			}
 			v.put("notes", h.getReturnVoucher().getNotes());
 			if (h.getReturnVoucher().getCustomer() != null) {
 				v.put("customerId", h.getReturnVoucher().getCustomer().getId());
@@ -188,6 +192,19 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			map.put("returnVoucher", v);
 		}
 		return map;
+	}
+
+	/**
+	 * 3.7.0, exchange part 1d: on an exchange's return, {@code exchangeSalesHeaderId} and {@code exchangeSalesNumber}
+	 * (the new ticket, one query); nothing on any other return.
+	 */
+	private void putExchange(Map<String, Object> map, ReturnHeader h) {
+		if (h.getExchangeSalesHeaderId() == null) {
+			return;
+		}
+		map.put("exchangeSalesHeaderId", h.getExchangeSalesHeaderId());
+		map.put("exchangeSalesNumber", salesHeaderRepository.findById(h.getExchangeSalesHeaderId())
+				.map(SalesHeader::getSalesNumber).orElse(null));
 	}
 
 	/**
@@ -581,6 +598,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			returnHeaderInfo.put("returnNumber", returnHeader.getReturnNumber());
 			returnHeaderInfo.put("returnDate", returnHeader.getReturnDate());
 			returnHeaderInfo.put("returnType", returnHeader.getReturnType());
+			putExchange(returnHeaderInfo, returnHeader);
 			returnHeaderInfo.put("totalReturnAmount", returnHeader.getTotalReturnAmount());
 			returnHeaderInfo.put("notes", returnHeader.getNotes());
 			returnHeaderInfo.put("status", returnHeader.getStatus());
@@ -613,6 +631,9 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 				voucherInfo.put("expiryDate", returnHeader.getReturnVoucher().getExpiryDate());
 				voucherInfo.put("status", returnHeader.getReturnVoucher().getStatus());
 				voucherInfo.put("usedAmount", returnHeader.getReturnVoucher().getUsedAmount());
+				if (returnHeader.getReturnVoucher().getForfeitedAmount() != null) { // 3.7.0, exchange
+					voucherInfo.put("forfeitedAmount", returnHeader.getReturnVoucher().getForfeitedAmount());
+				}
 				returnHeaderInfo.put("returnVoucher", voucherInfo);
 			}
 

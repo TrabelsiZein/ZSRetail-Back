@@ -218,6 +218,7 @@ public final class SalesCopyMapper {
 			copy.setVoucherNumber(voucher.getVoucherNumber());
 			copy.setVoucherAmount(voucher.getVoucherAmount());
 			copy.setVoucherExpiryDate(voucher.getExpiryDate());
+			copy.setVoucherForfeitedAmount(voucher.getForfeitedAmount()); // 3.7.0, exchange: null on other vouchers
 		}
 		copy.setNotes(header.getNotes());
 

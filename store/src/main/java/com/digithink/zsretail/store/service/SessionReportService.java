@@ -403,8 +403,13 @@ public class SessionReportService {
 		SessionReportTicketDTO.Returns block = new SessionReportTicketDTO.Returns();
 		double simple = 0.0;
 		double voucher = 0.0;
+		double exchange = 0.0;
 		for (ReturnHeader ret : returns) {
 			double amount = ret.getTotalReturnAmount() != null ? ret.getTotalReturnAmount() : 0.0;
+			if (ret.getExchangeSalesHeaderId() != null) { // 3.7.0, exchange: "dont échanges", counted in its type too
+				block.setExchangeCount(block.getExchangeCount() + 1);
+				exchange += amount;
+			}
 			if (ret.getReturnType() == ReturnType.SIMPLE_RETURN) {
 				block.setSimpleCount(block.getSimpleCount() + 1);
 				simple += amount;
@@ -417,6 +422,7 @@ public class SessionReportService {
 		block.setSimpleAmount(millimes(simple));
 		block.setVoucherAmount(millimes(voucher));
 		block.setTotalAmount(millimes(simple + voucher));
+		block.setExchangeAmount(millimes(exchange));
 		return block;
 	}
 

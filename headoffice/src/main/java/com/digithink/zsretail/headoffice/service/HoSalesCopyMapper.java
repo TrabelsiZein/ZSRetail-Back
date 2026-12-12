@@ -32,6 +32,7 @@ final class HoSalesCopyMapper {
 
 	static void apply(HoTicket target, TicketCopyDTO copy) {
 		target.setSalesNumber(copy.getSalesNumber());
+		target.setExchangeReturnNumber(copy.getExchangeReturnNumber()); // 3.7.0, exchange: null from an older store
 		target.setSalesDate(copy.getSalesDate());
 		target.setCompletedDate(copy.getCompletedDate());
 		target.setStatus(copy.getStatus());
@@ -120,6 +121,8 @@ final class HoSalesCopyMapper {
 		target.setVoucherNumber(copy.getVoucherNumber());
 		target.setVoucherAmount(copy.getVoucherAmount());
 		target.setVoucherExpiryDate(copy.getVoucherExpiryDate());
+		target.setExchangeSalesNumber(copy.getExchangeSalesNumber()); // 3.7.0, exchange: null from an older store
+		target.setVoucherForfeitedAmount(copy.getVoucherForfeitedAmount());
 		target.setNotes(copy.getNotes());
 		target.setConventionCode(copy.getConventionCode()); // U1: null from an older store
 		target.setConventionCardNumber(copy.getConventionCardNumber());

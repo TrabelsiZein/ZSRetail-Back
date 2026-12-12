@@ -50,6 +50,17 @@ public class ReturnCopyDTO {
 
 	private LocalDate voucherExpiryDate;
 
+	/**
+	 * 3.7.0, exchange part 1d: on an exchange's return, the number of the new ticket, and the credit the customer gave
+	 * up (when there is one); absent on every other return (its JSON and hash as before; an older head office ignores
+	 * them).
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String exchangeSalesNumber;
+
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double voucherForfeitedAmount;
+
 	private String notes;
 
 	// 3.6.0, conventions step 6, U1: the return of a ticket with a convention card: the card by code and number, the

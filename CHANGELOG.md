@@ -136,6 +136,20 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   payments for the difference: the exchange's credit passes. `GET /return-header/ticket-details`: the ticket summary
   gains `loyaltyMember` (id, card number, names, points) for the till. A normal sale unchanged. The front of the
   exchange: `../ZSRetail-Front/CHANGELOG.md`.
+- Exchange, part 1d (`docs/roadmap/exchange.md`): an exchange's new ticket answers `exchange` (the original ticket,
+  the return, its lines, the credit, the credit used, the rest: `NONE` / `KEPT_AS_VOUCHER` with the voucher /
+  `FORFEITED` with the amount given up) in process-sale's shape: `POST /exchange`, the receipt, the history's detail
+  and reprint (`ExchangeTicketInfo`; another ticket: nothing, no query). Lists: `GET /sales-header/history` gains
+  `exchangeReturnId` / `exchangeReturnNumber`, `GET /return-header/history` and `/{id}/details` gain
+  `exchangeSalesHeaderId` / `exchangeSalesNumber` and the voucher's `forfeitedAmount` (only on an exchange's
+  documents). The change of payment method refuses the exchange's credit row and a change to a return voucher on an
+  exchange ticket: 409 `EXCHANGE_CREDIT_PAYMENT_LOCKED`, nothing written. Tickets X / Z (session and store): the
+  returns block gains `exchangeCount` / `exchangeAmount` ("dont échanges", already counted under the voucher: the
+  figures unchanged). Day journal: `exchange: true` on an exchange's return and new ticket (absent otherwise). Session
+  details: `exchangesCount`, `exchangesAmount`. Head office copies: the ticket carries `exchangeReturnNumber`, the
+  return `exchangeSalesNumber` and `voucherForfeitedAmount` (NON_NULL: another copy's JSON and hash as before; an
+  older head office ignores them, every copy DTO has `ignoreUnknown`), kept in `ho_ticket` / `ho_return` and
+  shown in the head office's tickets and returns (`ConsolidatedSalesService`).
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -297,6 +311,10 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   bit`, `return_voucher.forfeited_amount double precision`; no foreign key, no index; on every database (Hibernate adds
   them on both applications), each guarded by its table and column. In Hibernate's form (`ExchangeColumnsTest`). Not
   yet run on a dev database.
+- Section `ho-exchange` (exchange part 1d): on a head office database only (guarded by its tables), three nullable
+  columns, null on every copy of before: `ho_ticket.exchange_return_number varchar(50)`,
+  `ho_return.exchange_sales_number varchar(50)`, `ho_return.voucher_forfeited_amount double precision`. In
+  Hibernate's form (`HoExchangeColumnsTest`). Not yet run on a dev database.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops

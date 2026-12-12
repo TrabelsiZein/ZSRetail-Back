@@ -18,6 +18,8 @@ import com.digithink.zsretail.core.exception.CodedRefusal;
  * sent all the same (an exchange never gives money back);</li>
  * <li>409 EXCHANGE_FORFEIT_NOT_CONFIRMED (amount, credit, total): the credit is bigger than the new ticket, the return
  * voucher is not allowed, and forfeitConfirmed is not true: the till asks the cashier, then sends it again.</li>
+ * <li>409 EXCHANGE_CREDIT_PAYMENT_LOCKED (part 1d): the Tickets history's change of payment method on an exchange's
+ * credit row, or to a return voucher on an exchange ticket: the credit stays the credit it was.</li>
  * </ul>
  * The return's and the sale's own refusals (the period, the quantities, the promotion rule, the till rights, the
  * payments, the stock...) are answered as by process-return and process-sale.
@@ -32,6 +34,7 @@ public class ExchangeRefusal extends RuntimeException implements CodedRefusal {
 	public static final String VOUCHER_METHOD_MISSING = "EXCHANGE_VOUCHER_METHOD_MISSING";
 	public static final String PAYMENT_NOT_NEEDED = "EXCHANGE_PAYMENT_NOT_NEEDED";
 	public static final String FORFEIT_NOT_CONFIRMED = "EXCHANGE_FORFEIT_NOT_CONFIRMED";
+	public static final String CREDIT_PAYMENT_LOCKED = "EXCHANGE_CREDIT_PAYMENT_LOCKED";
 
 	private final int status;
 	private final String code;

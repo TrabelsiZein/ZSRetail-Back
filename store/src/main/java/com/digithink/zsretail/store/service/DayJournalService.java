@@ -314,6 +314,9 @@ public class DayJournalService {
 		line.setTime(ret.getReturnDate());
 		line.setNumber(ret.getReturnNumber());
 		session(line, ret.getCashierSession(), ret.getCreatedByUser());
+		if (ret.getExchangeSalesHeaderId() != null) { // 3.7.0, exchange part 1d: the Journal's mark
+			line.setExchange(Boolean.TRUE);
+		}
 
 		BigDecimal refund = bd(ret.getTotalReturnAmount());
 		double linesTtc = lines.stream()
@@ -337,6 +340,9 @@ public class DayJournalService {
 		line.setType(type);
 		line.setNumber(sale.getSalesNumber());
 		session(line, sale.getCashierSession(), sale.getCreatedByUser());
+		if (sale.getExchangeReturnId() != null) { // 3.7.0, exchange part 1d: the Journal's mark
+			line.setExchange(Boolean.TRUE);
+		}
 		boolean passenger = sale.getCustomer() == null
 				|| (passengerCode != null && passengerCode.equals(sale.getCustomer().getCustomerCode()));
 		line.setCustomerName(passenger ? null : sale.getCustomer().getName());

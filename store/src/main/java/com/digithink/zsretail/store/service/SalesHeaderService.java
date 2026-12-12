@@ -62,6 +62,7 @@ import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.ChangePaymentMethodRequestDTO;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
 import com.digithink.zsretail.store.dto.SplitBillRequestDTO;
+import com.digithink.zsretail.store.exception.ExchangeRefusal;
 import com.digithink.zsretail.store.erp.service.InvoiceNowService;
 import com.digithink.zsretail.store.model.PaymentChangeLog;
 import com.digithink.zsretail.store.repository.PaymentChangeLogRepository;
@@ -1457,6 +1458,11 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		}
 
 		PaymentMethod oldMethod = payment.getPaymentMethod();
+		// 3.7.0, exchange part 1d: an exchange's credit row is never changed (EXCHANGE_CREDIT_PAYMENT_LOCKED)
+		if (Boolean.TRUE.equals(payment.getExchangeCredit())) {
+			throw new ExchangeRefusal(409, ExchangeRefusal.CREDIT_PAYMENT_LOCKED,
+					"The exchange credit payment cannot be changed");
+		}
 		if (oldMethod != null && oldMethod.getType() == PaymentMethodType.RETURN_VOUCHER) {
 			throw new IllegalStateException("Return voucher payments cannot be changed");
 		}
@@ -1469,6 +1475,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			throw new IllegalArgumentException("Selected payment method is not active");
 		}
 		refuseScannedTickets(newMethod);
+		if (newMethod.getType() == PaymentMethodType.RETURN_VOUCHER && ticket.getExchangeReturnId() != null) {
+			throw new ExchangeRefusal(409, ExchangeRefusal.CREDIT_PAYMENT_LOCKED,
+					"A payment of an exchange ticket cannot become a return voucher");
+		}
 		if (newMethod.getType() == PaymentMethodType.RETURN_VOUCHER) {
 			throw new IllegalArgumentException("Cannot change a payment to a return voucher");
 		}

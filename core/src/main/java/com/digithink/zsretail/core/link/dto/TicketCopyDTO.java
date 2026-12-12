@@ -117,6 +117,13 @@ public class TicketCopyDTO {
 	private Double conventionPaidAmount;
 
 	/** In the store's line order. */
+	/**
+	 * 3.7.0, exchange part 1d: on an exchange's new ticket, the number of the return it was sold against (the credit);
+	 * absent on every other ticket (its JSON and hash as before; an older head office ignores it).
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String exchangeReturnNumber;
+
 	private List<TicketLineCopyDTO> lines = new ArrayList<>();
 
 	private List<PaymentCopyDTO> payments = new ArrayList<>();

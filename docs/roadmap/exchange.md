@@ -130,6 +130,70 @@ Front (`../ZSRetail-Front`, `src/libs/exchange.js`, `tools/exchange-check.mjs`):
   its reprint too); the voucher only for `KEPT_AS_VOUCHER`, after the ticket's window, with "Reste à utiliser" (a
   voucher used in part says it, a whole voucher prints as before).
 
+### Part 1d, what was built and decided
+
+The screen test of step 1 on store B (2026-12-12) passed; its five fixes and part 1d:
+- Voucher printing (`return-formats.js`, `return-ticket.js`): a voucher used in part prints large what is left; the
+  initial amount, the part used and the part given up in small rows ("Reste à utiliser" gone). Every reprint of a
+  partly used voucher; a whole voucher prints as before.
+- The sale ticket's block (`sale-ticket.js`, in the PAYMENTS section, the template has no section of its own for it):
+  "ARTICLES RETOURNÉS" (original ticket, each line given back with its quantity and amount, the credit) before the
+  payments; after them, "Bon de retour pour le reste : VOU-… X TND" or "Reste abandonné par le client : X TND". Its
+  data: `exchange` in the sale's answers (`ExchangeTicketInfo`: POST /exchange, the receipt, the history's detail and
+  reprint); a normal ticket has no `exchange` key and costs no query.
+- Marks: Returns (list and detail: "Échange", the link to the new ticket, the amount given up; `?returnId=` opens a
+  return), Tickets history (list and detail: the link to the return). The links open in a new tab, like the existing
+  "original ticket" link.
+- Payment page: the methods greyed (and not selectable) when the credit covers the total.
+- Change of payment method (decision): the exchange's credit row is a voucher row, so the front already offered no
+  button; it now says "Crédit d'échange : non modifiable". The server refuses, coded, the credit row and a change to a
+  return voucher on an exchange ticket (409 `EXCHANGE_CREDIT_PAYMENT_LOCKED`, fr / en / ar), before anything is
+  written; the generic voucher refusals stay as they were for other tickets.
+- Tickets X / Z: `Returns.exchangeCount` / `exchangeAmount`, printed "dont échanges (n)" with the credit, only when
+  there is one. The exchange's return stays counted where it was (a voucher return): no total changes.
+- Day journal (screen, print): `JournalLine.exchange` true on the return and the new ticket (absent otherwise; the
+  Excel export unchanged). Session details: `exchangesCount`, `exchangesAmount` under the returns count. Live cash
+  and the cash differences show no documents: nothing added.
+- Head office: by number, not by id (the ids differ): `TicketCopyDTO.exchangeReturnNumber`,
+  `ReturnCopyDTO.exchangeSalesNumber` and `voucherForfeitedAmount` (NON_NULL: another copy's JSON and hash unchanged;
+  every copy DTO has `ignoreUnknown`, so a 3.6.0 head office takes the copy and drops them), kept in
+  `ho_ticket.exchange_return_number`, `ho_return.exchange_sales_number`, `ho_return.voucher_forfeited_amount`
+  (section `ho-exchange`, `HoExchangeColumnsTest`), shown as a mark with the other number (no link) on the head
+  office's tickets and returns. The credit payment's own flag is not copied (the head office shows it as the
+  voucher method's row).
+- Proofs: `ExchangeFiguresTest` (the block's three rest modes, X / Z), `ConventionPaymentMethodChangeTest` (the two
+  refusals), `HoExchangeColumnsTest`; front `tools/exchange-check.mjs` (the block, the rest lines, a normal ticket,
+  the wiring), `ticket-render-check` (every fixture identical).
+- User guide (French): `docs/modules/exchange-guide.md`.
+
+### API checks on store B (2026-12-13, pos_store_b, the 1d build)
+
+- Loyalty: member 5 at 1158 points; a sale of 2 padlocks (24.616) gave 24 (1182); its exchange for 3 padlocks
+  (36.925, 12.309 paid in cash), sent without a member: the new ticket carries member 5 and the original customer,
+  earns 36, the return takes back 24: 1194 = 1158 + 36, the points of the new items.
+- A new total equal to the credit (1 padlock back, 1 padlock bought, 12.308): no customer payment, one credit row
+  (`exchange_credit` 1), the voucher used in full (COMPLETED), `restMode` NONE, the points unchanged.
+- A failing exchange (the new line's item unknown): the return and its voucher were made (RET-202612-000039,
+  VOU-202612-000011, 12 points taken back in the log), then the sale refused (400 "Item not found"): afterwards the
+  counts of return_header, return_line, return_voucher, stock_movement, sales_header, payment and event_log and the
+  member's points are those of before. Nothing is left.
+
+### Screen test list (part 1d, store B)
+
+1. Exchange with a rest kept as a voucher: the voucher prints the rest large, the initial amount and the used part
+   small; reprint it from Retours: the same.
+2. The same exchange's ticket: "ARTICLES RETOURNÉS" (original ticket, lines, credit) and "Bon de retour pour le reste".
+3. Exchange with the voucher off and a rest: "Reste abandonné par le client" on the ticket; Retours shows the amount
+   given up.
+4. Exchange where the credit covers the total: the methods greyed, no method selectable.
+5. Retours: the "Échange" mark, its link opens the new ticket; Tickets history: the mark, its link opens the return.
+6. Tickets history, the exchange ticket's detail: "Crédit d'échange : non modifiable" on the credit row; another row
+   cannot become a voucher (not offered; the API answers `EXCHANGE_CREDIT_PAYMENT_LOCKED`).
+7. Ticket X of the session, then the Z: "dont échanges (n)" with the credit; the other figures as before.
+8. Day journal (screen and print) and the session's details: the exchange mark.
+9. Head office (after the copies): tickets and returns show the mark and the other number.
+10. A normal sale, return, voucher and ticket X with no exchange: printed as before.
+
 ### What part 1c (the front) needs from 1b
 
 - `POST /exchange` body: `{ returnRequest: { ticketNumber, returnLines: [{ salesLineId, quantity }], notes,

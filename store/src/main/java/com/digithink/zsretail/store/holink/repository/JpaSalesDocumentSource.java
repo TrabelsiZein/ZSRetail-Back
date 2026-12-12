@@ -18,6 +18,8 @@ import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.convention.model.ConventionCard;
 import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
+import com.digithink.zsretail.core.link.dto.ReturnCopyDTO;
+import com.digithink.zsretail.core.link.dto.TicketCopyDTO;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.ReturnLine;
@@ -218,14 +220,24 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 					if (sellerNames != null) {
 						sellerNames.fill(lines); // 3.7.0, sellers B6
 					}
-					return SalesCopyMapper.ticket(header, lines, payments.findBySalesHeader(header),
+					TicketCopyDTO copy = SalesCopyMapper.ticket(header, lines, payments.findBySalesHeader(header),
 							ticketCard(header, lines));
+					if (header.getExchangeReturnId() != null) { // 3.7.0, exchange part 1d: the return's number
+						copy.setExchangeReturnNumber(returnHeaders.findById(header.getExchangeReturnId())
+								.map(ReturnHeader::getReturnNumber).orElse(null));
+					}
+					return copy;
 				}).orElse(null);
 			case RETURN:
-				return returnHeaders.findById(localId)
-						.map(header -> SalesCopyMapper.returnCopy(header, soldSellers(returnLines.findByReturnHeader(header)),
-								returnCard(header)))
-						.orElse(null);
+				return returnHeaders.findById(localId).map(header -> {
+					ReturnCopyDTO copy = SalesCopyMapper.returnCopy(header,
+							soldSellers(returnLines.findByReturnHeader(header)), returnCard(header));
+					if (header.getExchangeSalesHeaderId() != null) { // 3.7.0, exchange part 1d: the new ticket's number
+						copy.setExchangeSalesNumber(salesHeaders.findById(header.getExchangeSalesHeaderId())
+								.map(SalesHeader::getSalesNumber).orElse(null));
+					}
+					return copy;
+				}).orElse(null);
 			default:
 				return sessions.findById(localId)
 						// 3.2.0: with the expected values of its scanned tickets, as the session details read them
