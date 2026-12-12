@@ -215,6 +215,29 @@ class LoyaltyPaymentMethodsTest {
 		assertEquals("oui", AdminEvents.describe(card).get("Donne des points fidélité"), "null is yes");
 	}
 
+	@Test
+	@DisplayName("3.7.0, exchange: the payment with the exchange's own voucher earns whatever the voucher method's flag")
+	void exchangeCreditAlwaysEarns() {
+		voucher.setGivesLoyaltyPoints(false);
+		SalesHeader exchange = sale(130.0, 0.0); // credit 100 paid the new ticket's first 100, 30 by card
+		pay(exchange, voucher, 100.0).setExchangeCredit(true);
+		pay(exchange, card, 30.0);
+		assertEquals(1.0, service.pointsPaymentShare(exchange));
+		assertEquals(130, earn(exchange, 0.0));
+
+		// Another voucher (an old one the customer brought) on the same ticket keeps its method's flag
+		SalesHeader mixed = sale(130.0, 0.0);
+		pay(mixed, voucher, 100.0).setExchangeCredit(true);
+		pay(mixed, voucher, 30.0);
+		assertEquals(100.0 / 130.0, service.pointsPaymentShare(mixed), 1e-12);
+
+		// Without the mark (every voucher payment of before): the flag counts, as before
+		SalesHeader before = sale(130.0, 0.0);
+		pay(before, voucher, 100.0);
+		pay(before, card, 30.0);
+		assertEquals(30.0 / 130.0, service.pointsPaymentShare(before), 1e-12);
+	}
+
 	// ─── Fixtures ────────────────────────────────────────────────
 
 	private int earn(SalesHeader sale, double stamp) {

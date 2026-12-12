@@ -37,7 +37,7 @@ report is in the conversation of that day; what it decided is below.
 | Part | What | State |
 |---|---|---|
 | 1a | Settings: `RETURN_VOUCHER_ENABLED` (true), `EXCHANGE_ENABLED` (false), `MAX_DAYS_FOR_RETURN` empty = no limit, server checks, `/config` `returnModes`, the Returns button, the return screen's modes, General setup (`docs/modules/general-setup.md`, "Returns") | built |
-| 1b | Back end: `POST /exchange`, the link, the rest (voucher or lost), loyalty, `EXCHANGE_DONE`, export after the commit | to do |
+| 1b | Back end: `POST /exchange`, the link, the rest (voucher or lost), loyalty, `EXCHANGE_DONE`, export after the commit | built |
 | 1c | Front: the Exchange choice, the credit at the till and on the payment page, one submit, the prints | to do |
 | 1d | The "Échange" block on the sale ticket, X/Z, Journal, returns history, head office copy flag | to do |
 | 1e | Docs, user guide (French), Chrome test list | to do |
@@ -54,6 +54,59 @@ report is in the conversation of that day; what it decided is below.
 - The General setup label of `ENABLE_SIMPLE_RETURN` becomes "Autoriser le remboursement en espèces" (the three modes
   read alike); the period keeps its label, its help says "Vide : sans limite".
 - The exchange's help says its till button is to come (to be removed at part 1c).
+
+### Part 1b, what was built and decided
+
+- `ExchangeService.exchange` (store, `@Transactional`) calls `ReturnHeaderService.processReturnForExchange` then
+  `SalesHeaderService.processExchangeSale`. Both are the existing bodies behind a flag (`doProcessReturn`,
+  `completeSale`); `processReturn` and `processCompleteSale` call them with the flag off, unchanged. The return of an
+  exchange: type `RETURN_VOUCHER` whatever the request says, made with the voucher off and for a ticket paid with
+  scanned tickets, no `RETURN_DONE`. The sale of an exchange: `exchangeReturnId` set, the voucher's payment marked
+  `exchangeCredit`, the payments' export registered after the commit (none on a rollback).
+- Order: the cheap checks first (exchange on, a line given back, a new item, the voucher method), then the return (it
+  gives the credit), then the refusals that need the credit (customer payments not needed, the rest not confirmed),
+  thrown before the sale: the transaction's rollback leaves nothing, the return included.
+- The voucher method: the seeded one (code `RETURN_VOUCHER`), else the first of type `RETURN_VOUCHER` (an active
+  one first). Not active at the till is fine. None: 409 `EXCHANGE_VOUCHER_METHOD_MISSING`.
+- The rest given up: `return_voucher.forfeited_amount`, status `COMPLETED` (`ReturnVoucherService.forfeitRest`);
+  `voucherAmount` = `usedAmount` + `forfeitedAmount`. The voucher lists and reports read `voucherAmount` and
+  `usedAmount` as before; `getRemainingAmount` subtracts it (null on every voucher of before).
+- The new ticket's member is the original ticket's (none if it had none), the request's `loyaltyMemberId` ignored. Its
+  customer is the request's (the till sends the original's at 1c; with the customer selection off, the default one).
+- Customer payments sent while the credit covers the ticket: refused (400 `EXCHANGE_PAYMENT_NOT_NEEDED`), rather than
+  giving change. The difference paid in cash may give change as at any sale (that is the customer's money).
+- `EXCHANGE_DONE`: subject the return, amount the credit, the text in French; the new ticket still writes its
+  `SALE_VALIDATED` (Step). The Cash watch's "Retours" link (front `src/libs/event-log-link.js`, `returns`) counts
+  `RETURN_DONE`: 1c adds `EXCHANGE_DONE` to it, and `docs/modules/event-log.md` says it.
+- The answer of process-sale and of process-return is built by `SalesHeaderAPI.saleAnswer` and
+  `ReturnHeaderAPI.returnAnswer` (extracted as they were), `/exchange` reuses them. Errors without a code: the bare
+  message, as those two endpoints.
+- The two new link columns are plain ids (no relation, no index, no foreign key), in the JSON only when set. The head
+  office copies do not carry them yet (part 1d).
+- Proofs: `ExchangeServiceTest` (the real return, sale, voucher and loyalty services; through Spring's proxy, one
+  commit, or one rollback with every write inside it), `ExchangeColumnsTest`, `LoyaltyPaymentMethodsTest`,
+  `ReturnModesTest`, `SessionReportServiceTest.exchange` (X / Z), `SessionExportNavSimulationTest.exchange` (NAV),
+  `SessionExportWholeSessionTest.exchange` and `ReturnExportWholeReturnTest.exchangeReturnAsVoucherReturn` (Business
+  Central and NAV).
+
+### What part 1c (the front) needs from 1b
+
+- `POST /exchange` body: `{ returnRequest: { ticketNumber, returnLines: [{ salesLineId, quantity }], notes,
+  returnedEpcs, tillGrant }, saleRequest: { the process-sale body, payments = the customer's for the difference only
+  (none when the credit covers the ticket), customerId = the original's }, forfeitConfirmed }`.
+- Answer 200: `{ exchange: { credit, creditUsed, newTotal, differencePaid, rest, restMode: NONE | KEPT_AS_VOUCHER |
+  FORFEITED, voucherNumber, forfeitedAmount, returnId, salesHeaderId }, returnHeader: (as process-return),
+  sale: (as process-sale: the receipt's data) }`. Print the sale ticket; print the voucher only for `KEPT_AS_VOUCHER`.
+- Refusals `{error, code, params}`: `EXCHANGE_FORFEIT_NOT_CONFIRMED` (`amount`, `credit`, `total`): ask "le client
+  renonce à {amount} TND", then send again with `forfeitConfirmed: true`; `EXCHANGE_PAYMENT_NOT_NEEDED` (`credit`,
+  `total`), `EXCHANGE_NOT_ENABLED`, `EXCHANGE_RETURN_REQUIRED`, `EXCHANGE_NO_NEW_ITEM`,
+  `EXCHANGE_VOUCHER_METHOD_MISSING`: `serverErrors.<code>`. The return's and the sale's own refusals as today (403
+  `TILL_RIGHT_REQUIRED` for `MAKE_RETURN` with the badge fallback, the sellers', the conventions', the stock...).
+- The credit to show before the submit: the return screen's amounts (the same computation as the return).
+- `ticket-details`: `paidByScannedTickets` true with the voucher off now answers 200 when `isExchangeEnabled`: offer
+  the exchange only.
+- Remove "(Bouton Échange de la caisse : à venir.)" from the help of `EXCHANGE_ENABLED`; add `EXCHANGE_DONE` to the
+  Journal's labels (fr, en, ar) and to `WATCH_LINKS.returns`.
 
 ## Later (after 01/01)
 

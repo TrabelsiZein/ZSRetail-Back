@@ -29,7 +29,6 @@ final class AdminLabels {
 		s.put("ENABLE_PAYMENT_METHOD_CHANGE", "Caisse et clôture › Autoriser le changement du mode de paiement (Historique des tickets)");
 		s.put("ENABLE_SIMPLE_RETURN", "Retours produits › Autoriser le remboursement en espèces");
 		s.put("ENABLE_TAX_STAMP", "Timbre fiscal › Activer le timbre fiscal");
-		s.put("ERP_SYNC_ITEMS_REFERENCE", "Synchronisation ERP › Magasin de référence des articles");
 		s.put("ERP_SYNC_LAST_CUSTOMER", "Synchronisation ERP › Clients");
 		s.put("ERP_SYNC_LAST_DELETION_LOG", "Synchronisation ERP › Journal de suppressions");
 		s.put("ERP_SYNC_LAST_ITEM", "Synchronisation ERP › Articles");

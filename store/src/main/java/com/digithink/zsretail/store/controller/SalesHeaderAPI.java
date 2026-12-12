@@ -155,39 +155,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			}
 
 			SalesHeader salesHeader = service.processCompleteSale(request, currentUser);
-
-			// Fetch full sale data including lines and payments for receipt printing
-			java.util.List<SalesLine> salesLines = linesOf(salesHeader);
-			java.util.List<Payment> payments = paymentRepository.findBySalesHeader(salesHeader);
-
-			// Create response map with all sale data
-			Map<String, Object> saleResponse = new HashMap<>();
-			saleResponse.put("id", salesHeader.getId());
-			saleResponse.put("salesNumber", salesHeader.getSalesNumber());
-			saleResponse.put("salesDate", salesHeader.getSalesDate());
-			saleResponse.put("subtotal", salesHeader.getSubtotal());
-			saleResponse.put("taxAmount", salesHeader.getTaxAmount());
-			saleResponse.put("discountAmount", salesHeader.getDiscountAmount());
-			saleResponse.put("discountPercentage", salesHeader.getDiscountPercentage());
-			saleResponse.put("totalAmount", salesHeader.getTotalAmount());
-			saleResponse.put("paidAmount", salesHeader.getPaidAmount());
-			saleResponse.put("changeAmount", salesHeader.getChangeAmount());
-			saleResponse.put("notes", salesHeader.getNotes());
-			saleResponse.put("status", salesHeader.getStatus());
-			saleResponse.put("createdByUser", salesHeader.getCreatedByUser());
-			saleResponse.put("cashierSession", salesHeader.getCashierSession());
-			saleResponse.put("customer", salesHeader.getCustomer());
-			saleResponse.put("salesLines", salesLines);
-			saleResponse.put("paymentHeaders", payments);
-			saleResponse.put("loyaltyMember", salesHeader.getLoyaltyMember());
-			saleResponse.put("loyaltyPointsEarned", salesHeader.getLoyaltyPointsEarned());
-			saleResponse.put("loyaltyPointsRedeemed", salesHeader.getLoyaltyPointsRedeemed());
-			saleResponse.put("loyaltyDeductionAmount", salesHeader.getLoyaltyDeductionAmount());
-			putConvention(saleResponse, salesHeader); // 3.6.0 C5: the receipt's convention (absent without a card)
-			// 3.5.0, ticket templates step 2: the VAT by rate, for the block "TVA par taux"
-			saleResponse.put("vatLines", SessionReportService.ticketVatLines(salesHeader, salesLines));
-
-			return ResponseEntity.ok(saleResponse);
+			return ResponseEntity.ok(saleAnswer(salesHeader));
 
 		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
@@ -216,6 +184,44 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 					.body(createErrorResponse(getDetailedMessage(e)));
 		}
+	}
+
+	/**
+	 * The answer of process-sale: the ticket as saved, its lines (with their sellers), its payments, the loyalty points,
+	 * the convention, the VAT by rate. 3.7.0, exchange part 1b: also the new ticket of POST /exchange (ExchangeAPI).
+	 */
+	public Map<String, Object> saleAnswer(SalesHeader salesHeader) {
+		// Fetch full sale data including lines and payments for receipt printing
+		java.util.List<SalesLine> salesLines = linesOf(salesHeader);
+		java.util.List<Payment> payments = paymentRepository.findBySalesHeader(salesHeader);
+
+		// Create response map with all sale data
+		Map<String, Object> saleResponse = new HashMap<>();
+		saleResponse.put("id", salesHeader.getId());
+		saleResponse.put("salesNumber", salesHeader.getSalesNumber());
+		saleResponse.put("salesDate", salesHeader.getSalesDate());
+		saleResponse.put("subtotal", salesHeader.getSubtotal());
+		saleResponse.put("taxAmount", salesHeader.getTaxAmount());
+		saleResponse.put("discountAmount", salesHeader.getDiscountAmount());
+		saleResponse.put("discountPercentage", salesHeader.getDiscountPercentage());
+		saleResponse.put("totalAmount", salesHeader.getTotalAmount());
+		saleResponse.put("paidAmount", salesHeader.getPaidAmount());
+		saleResponse.put("changeAmount", salesHeader.getChangeAmount());
+		saleResponse.put("notes", salesHeader.getNotes());
+		saleResponse.put("status", salesHeader.getStatus());
+		saleResponse.put("createdByUser", salesHeader.getCreatedByUser());
+		saleResponse.put("cashierSession", salesHeader.getCashierSession());
+		saleResponse.put("customer", salesHeader.getCustomer());
+		saleResponse.put("salesLines", salesLines);
+		saleResponse.put("paymentHeaders", payments);
+		saleResponse.put("loyaltyMember", salesHeader.getLoyaltyMember());
+		saleResponse.put("loyaltyPointsEarned", salesHeader.getLoyaltyPointsEarned());
+		saleResponse.put("loyaltyPointsRedeemed", salesHeader.getLoyaltyPointsRedeemed());
+		saleResponse.put("loyaltyDeductionAmount", salesHeader.getLoyaltyDeductionAmount());
+		putConvention(saleResponse, salesHeader); // 3.6.0 C5: the receipt's convention (absent without a card)
+		// 3.5.0, ticket templates step 2: the VAT by rate, for the block "TVA par taux"
+		saleResponse.put("vatLines", SessionReportService.ticketVatLines(salesHeader, salesLines));
+		return saleResponse;
 	}
 
 	/**

@@ -58,6 +58,16 @@ public class ReturnVoucher extends _BaseEntity {
 	private String notes;
 
 	/**
+	 * 3.7.0, exchange part 1b (docs/roadmap/exchange.md): the credit of an exchange the customer gave up (the return
+	 * voucher not allowed, the new ticket smaller than the goods given back, the cashier confirmed): the voucher is closed
+	 * (COMPLETED) with voucherAmount = usedAmount + forfeitedAmount. Null on every other voucher; in the JSON only when
+	 * set. Nothing of it goes to the ERP.
+	 */
+	@Column(name = "forfeited_amount")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Double forfeitedAmount;
+
+	/**
 	 * 3.1.0 (test log I-07): the voucher's amount and the amount used are stored to the millime, half up ({@link
 	 * Quantities#roundAmount}), as the payments that use it.
 	 */
@@ -66,6 +76,7 @@ public class ReturnVoucher extends _BaseEntity {
 	public void roundAmounts() {
 		voucherAmount = Quantities.roundAmountOrNull(voucherAmount);
 		usedAmount = Quantities.roundAmountOrNull(usedAmount);
+		forfeitedAmount = Quantities.roundAmountOrNull(forfeitedAmount);
 	}
 }
 

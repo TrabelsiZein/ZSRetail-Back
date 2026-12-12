@@ -69,6 +69,16 @@ public class Payment extends _BaseEntity {
 	@Column(nullable = true)
 	private Boolean synched = false;
 
+	/**
+	 * 3.7.0, exchange part 1b (docs/roadmap/exchange.md): true on the payment of an exchange ticket made with the
+	 * exchange's own voucher (the credit of the goods given back). It always earns loyalty points
+	 * (LoyaltyService.pointsPaymentShare), whatever its method's flag. Null on every other payment; in the JSON only when
+	 * set.
+	 */
+	@Column(name = "exchange_credit")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Boolean exchangeCredit;
+
 	/** 3.1.0 (test log I-07): the amount is stored to the millime, half up ({@link Quantities#roundAmount}). */
 	@PrePersist
 	@PreUpdate

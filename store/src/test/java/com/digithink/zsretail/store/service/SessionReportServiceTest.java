@@ -385,6 +385,39 @@ class SessionReportServiceTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0, exchange: 100 of goods given back for a ticket of 130 (the voucher 100 + 30 cash): a voucher return,"
+			+ " the ticket's payments under their methods, net sales 30, the cash expected + 30 only")
+	void exchange() {
+		SalesHeader sale = sale(TransactionStatus.COMPLETED, 130.0);
+		line(sale, 19, 130.0, 0);
+		pay(sale, voucher, 100.0);
+		payments.get(payments.size() - 1).setExchangeCredit(true);
+		pay(sale, cash, 30.0);
+		ret(ReturnType.RETURN_VOUCHER, 100.0);
+		returns.get(0).setExchangeSalesHeaderId(sale.getId());
+		sale.setExchangeReturnId(returns.get(0).getId());
+
+		SessionReportTicketDTO x = service.build(7L);
+		assertEquals("X", x.getType());
+		assertEquals(1, x.getSales().getTicketsCount());
+		assertEquals(130.0, x.getSales().getTotalTTC(), EPS);
+		assertEquals(1, x.getReturns().getCount());
+		assertEquals(1, x.getReturns().getVoucherCount(), "a voucher return");
+		assertEquals(100.0, x.getReturns().getVoucherAmount(), EPS);
+		assertEquals(0, x.getReturns().getSimpleCount(), "never a cash refund");
+		assertEquals(30.0, x.getNetSales(), EPS, "what the customer paid");
+		assertEquals(100.0, payment(x, "BON").getAmount(), EPS);
+		assertEquals(30.0, payment(x, "ESP").getAmount(), EPS);
+		assertEquals(130.0, control(x.getControl(), "ESP").getExpected(), EPS, "100 opening + 30");
+
+		close(130.0);
+		SessionReportTicketDTO z = service.build(7L);
+		assertEquals("Z", z.getType());
+		assertEquals(30.0, z.getNetSales(), EPS);
+		assertEquals(130.0, control(z.getControl(), "ESP").getExpected(), EPS);
+	}
+
+	@Test
 	@DisplayName("Returns: simple (cash) and voucher apart, net sales = sales - every return")
 	void returnsAndNet() {
 		standardSession();

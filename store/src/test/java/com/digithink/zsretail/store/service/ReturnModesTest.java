@@ -176,4 +176,20 @@ class ReturnModesTest {
 		assertTrue(String.valueOf(refused.getBody()).contains(ReturnHeaderService.SCANNED_TICKETS_NO_MODE),
 				String.valueOf(refused.getBody()));
 	}
+
+	@Test
+	@DisplayName("3.7.0, exchange part 1b: the ticket paid with scanned tickets, the voucher off, is let through while the"
+			+ " exchange is on (for the exchange only)")
+	@SuppressWarnings("unchecked")
+	void ticketDetailsScannedTicketsForTheExchange() {
+		when(scannedTickets.existsByPayment_SalesHeader(ticket)).thenReturn(true);
+		settings.put(ReturnSettings.VOUCHER, "false");
+		settings.put(ReturnSettings.EXCHANGE, "true");
+		ResponseEntity<?> answer = api().getTicketDetails(ticket.getSalesNumber());
+		assertEquals(200, answer.getStatusCode().value());
+		Map<String, Object> body = (Map<String, Object>) answer.getBody();
+		assertEquals(false, body.get("isReturnVoucherEnabled"));
+		assertEquals(true, body.get("isExchangeEnabled"));
+		assertEquals(true, body.get("paidByScannedTickets"), "the till offers the exchange only");
+	}
 }

@@ -82,6 +82,15 @@ public class ReturnHeader extends _BaseEntity {
 	private Double discountPercentage;
 
 	/**
+	 * 3.7.0, exchange part 1b (docs/roadmap/exchange.md): the ticket sold against this return in an exchange. Null: not an
+	 * exchange (every return of before). The return keeps its type RETURN_VOUCHER: the ERP export, the closing and the
+	 * tickets X / Z read it as any voucher return. A plain id, no relation, no index; in the JSON only when set.
+	 */
+	@Column(name = "exchange_sales_header_id")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Long exchangeSalesHeaderId;
+
+	/**
 	 * 3.1.0 (test log I-07): the amount given back is stored to the millime, half up ({@link Quantities#roundAmount}),
 	 * as the voucher made from it; the discount percentage stays as computed.
 	 */

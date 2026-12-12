@@ -319,11 +319,13 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			}
 
 			// 3.7.0, exchange part 1a: the modes the store allows; a ticket paid with scanned tickets is never refunded in
-			// cash, so with the voucher off nothing is left for it (refused when it is looked up, as by processReturn)
+			// cash, so with the voucher off nothing is left for it (refused when it is looked up, as by processReturn).
+			// Part 1b: unless the exchange is on (it is let through for the exchange only)
 			boolean simpleReturnEnabled = service.isSimpleReturnEnabled();
 			boolean voucherEnabled = service.isReturnVoucherEnabled();
+			boolean exchangeEnabled = service.isExchangeEnabled();
 			boolean paidByScannedTickets = service.paidByScannedTickets(salesHeader);
-			if (paidByScannedTickets && !voucherEnabled) {
+			if (paidByScannedTickets && !voucherEnabled && !exchangeEnabled) {
 				return ResponseEntity.badRequest().body(createErrorResponse(ReturnHeaderService.SCANNED_TICKETS_NO_MODE));
 			}
 
@@ -420,7 +422,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			response.put("canReturn", canReturn);
 			response.put("isSimpleReturnEnabled", simpleReturnEnabled);
 			response.put("isReturnVoucherEnabled", voucherEnabled); // 3.7.0, exchange part 1a
-			response.put("isExchangeEnabled", service.isExchangeEnabled()); // 3.7.0, exchange part 1a
+			response.put("isExchangeEnabled", exchangeEnabled); // 3.7.0, exchange part 1a
 			response.put("paidByScannedTickets", paidByScannedTickets); // 3.2.0 rule: no cash refund for this ticket
 			response.put("blockReturnForPromotion", service.isBlockReturnForPromotion());
 
@@ -465,56 +467,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			}
 
 			ReturnHeader returnHeader = service.processReturn(request, currentUser);
-
-			// Fetch full return data including lines
-			java.util.List<ReturnLine> returnLines = returnLineRepository.findByReturnHeader(returnHeader);
-			fillSellers(returnLines); // 3.7.0, sellers B5
-
-			// Create response map with all return data (avoiding circular references)
-			Map<String, Object> returnResponse = new HashMap<>();
-			returnResponse.put("id", returnHeader.getId());
-			returnResponse.put("returnNumber", returnHeader.getReturnNumber());
-			returnResponse.put("returnDate", returnHeader.getReturnDate());
-			returnResponse.put("returnType", returnHeader.getReturnType());
-			returnResponse.put("totalReturnAmount", returnHeader.getTotalReturnAmount());
-			returnResponse.put("notes", returnHeader.getNotes());
-			returnResponse.put("status", returnHeader.getStatus());
-			returnResponse.put("discountPercentage", returnHeader.getDiscountPercentage());
-
-			// Add original sales header info (avoiding circular references)
-			if (returnHeader.getOriginalSalesHeader() != null) {
-				Map<String, Object> originalSalesHeaderInfo = new HashMap<>();
-				originalSalesHeaderInfo.put("id", returnHeader.getOriginalSalesHeader().getId());
-				originalSalesHeaderInfo.put("salesNumber", returnHeader.getOriginalSalesHeader().getSalesNumber());
-				originalSalesHeaderInfo.put("salesDate", returnHeader.getOriginalSalesHeader().getSalesDate());
-				originalSalesHeaderInfo.put("totalAmount", returnHeader.getOriginalSalesHeader().getTotalAmount());
-				returnResponse.put("originalSalesHeader", originalSalesHeaderInfo);
-			}
-
-			// Convert return lines to maps with item details (avoiding circular references)
-			java.util.List<Map<String, Object>> returnLinesData = new java.util.ArrayList<>();
-			for (ReturnLine line : returnLines) {
-				returnLinesData.add(returnLineData(line));
-			}
-			returnResponse.put("returnLines", returnLinesData);
-
-			// Add return voucher info if exists (avoiding circular references)
-			if (returnHeader.getReturnVoucher() != null) {
-				Map<String, Object> voucherInfo = new HashMap<>();
-				voucherInfo.put("id", returnHeader.getReturnVoucher().getId());
-				voucherInfo.put("voucherNumber", returnHeader.getReturnVoucher().getVoucherNumber());
-				voucherInfo.put("voucherDate", returnHeader.getReturnVoucher().getVoucherDate());
-				voucherInfo.put("voucherAmount", returnHeader.getReturnVoucher().getVoucherAmount());
-				voucherInfo.put("expiryDate", returnHeader.getReturnVoucher().getExpiryDate());
-				voucherInfo.put("status", returnHeader.getReturnVoucher().getStatus());
-				voucherInfo.put("usedAmount", returnHeader.getReturnVoucher().getUsedAmount());
-				voucherInfo.put("notes", returnHeader.getReturnVoucher().getNotes());
-				if (returnHeader.getReturnVoucher().getCustomer() != null) {
-					voucherInfo.put("customerId", returnHeader.getReturnVoucher().getCustomer().getId());
-					voucherInfo.put("customerName", returnHeader.getReturnVoucher().getCustomer().getName());
-				}
-				returnResponse.put("returnVoucher", voucherInfo);
-			}
+			Map<String, Object> returnResponse = returnAnswer(returnHeader);
 
 			return ResponseEntity.ok(returnResponse);
 
@@ -533,6 +486,64 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			log.error("ReturnHeaderAPI::processReturn:error: " + detailedMessage, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createErrorResponse(detailedMessage));
 		}
+	}
+
+	/**
+	 * The answer of process-return: the return, the ticket given back, the lines (with their sellers), the voucher.
+	 * 3.7.0, exchange part 1b: also the return of POST /exchange (ExchangeAPI).
+	 */
+	public Map<String, Object> returnAnswer(ReturnHeader returnHeader) {
+		// Fetch full return data including lines
+		java.util.List<ReturnLine> returnLines = returnLineRepository.findByReturnHeader(returnHeader);
+		fillSellers(returnLines); // 3.7.0, sellers B5
+
+		// Create response map with all return data (avoiding circular references)
+		Map<String, Object> returnResponse = new HashMap<>();
+		returnResponse.put("id", returnHeader.getId());
+		returnResponse.put("returnNumber", returnHeader.getReturnNumber());
+		returnResponse.put("returnDate", returnHeader.getReturnDate());
+		returnResponse.put("returnType", returnHeader.getReturnType());
+		returnResponse.put("totalReturnAmount", returnHeader.getTotalReturnAmount());
+		returnResponse.put("notes", returnHeader.getNotes());
+		returnResponse.put("status", returnHeader.getStatus());
+		returnResponse.put("discountPercentage", returnHeader.getDiscountPercentage());
+
+		// Add original sales header info (avoiding circular references)
+		if (returnHeader.getOriginalSalesHeader() != null) {
+			Map<String, Object> originalSalesHeaderInfo = new HashMap<>();
+			originalSalesHeaderInfo.put("id", returnHeader.getOriginalSalesHeader().getId());
+			originalSalesHeaderInfo.put("salesNumber", returnHeader.getOriginalSalesHeader().getSalesNumber());
+			originalSalesHeaderInfo.put("salesDate", returnHeader.getOriginalSalesHeader().getSalesDate());
+			originalSalesHeaderInfo.put("totalAmount", returnHeader.getOriginalSalesHeader().getTotalAmount());
+			returnResponse.put("originalSalesHeader", originalSalesHeaderInfo);
+		}
+
+		// Convert return lines to maps with item details (avoiding circular references)
+		java.util.List<Map<String, Object>> returnLinesData = new java.util.ArrayList<>();
+		for (ReturnLine line : returnLines) {
+			returnLinesData.add(returnLineData(line));
+		}
+		returnResponse.put("returnLines", returnLinesData);
+
+		// Add return voucher info if exists (avoiding circular references)
+		if (returnHeader.getReturnVoucher() != null) {
+			Map<String, Object> voucherInfo = new HashMap<>();
+			voucherInfo.put("id", returnHeader.getReturnVoucher().getId());
+			voucherInfo.put("voucherNumber", returnHeader.getReturnVoucher().getVoucherNumber());
+			voucherInfo.put("voucherDate", returnHeader.getReturnVoucher().getVoucherDate());
+			voucherInfo.put("voucherAmount", returnHeader.getReturnVoucher().getVoucherAmount());
+			voucherInfo.put("expiryDate", returnHeader.getReturnVoucher().getExpiryDate());
+			voucherInfo.put("status", returnHeader.getReturnVoucher().getStatus());
+			voucherInfo.put("usedAmount", returnHeader.getReturnVoucher().getUsedAmount());
+			voucherInfo.put("notes", returnHeader.getReturnVoucher().getNotes());
+			if (returnHeader.getReturnVoucher().getCustomer() != null) {
+				voucherInfo.put("customerId", returnHeader.getReturnVoucher().getCustomer().getId());
+				voucherInfo.put("customerName", returnHeader.getReturnVoucher().getCustomer().getName());
+			}
+			returnResponse.put("returnVoucher", voucherInfo);
+		}
+
+		return returnResponse;
 	}
 
 	/**

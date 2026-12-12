@@ -135,6 +135,38 @@ public class TillEvents {
 		});
 	}
 
+	/**
+	 * 3.7.0, exchange part 1b: an exchange done (POST /exchange): the ticket given back, the return, the new ticket, the
+	 * credit (the amount), the new total, the difference paid, and the rest kept as a voucher or given up. Its subject is
+	 * the return; the return writes no RETURN_DONE, the new ticket its SALE_VALIDATED as any sale.
+	 */
+	public void exchangeDone(ReturnHeader done, SalesHeader sale, double credit, double differencePaid, double rest,
+			boolean restKept, String voucherNumber) {
+		run("EXCHANGE_DONE", () -> {
+			SalesHeader original = done.getOriginalSalesHeader();
+			StringBuilder text = new StringBuilder("Échange");
+			if (original != null) {
+				text.append(" du ticket ").append(original.getSalesNumber());
+			}
+			text.append(" : retour ").append(done.getReturnNumber()).append(" (avoir ").append(money(credit))
+					.append("), nouveau ticket ").append(sale.getSalesNumber()).append(" (total ")
+					.append(money(sale.getTotalAmount())).append(")");
+			if (positive(differencePaid)) {
+				text.append(", différence payée ").append(money(differencePaid));
+			}
+			if (positive(rest)) {
+				text.append(", reste ").append(money(rest)).append(restKept
+						? " gardé en bon de retour " + voucherNumber
+						: " abandonné par le client (bon de retour non autorisé)");
+			}
+			text.append(blank(done.getNotes()) ? "." : ". Note : " + done.getNotes().trim());
+			CashierSession session = done.getCashierSession();
+			eventLog.write(NewEvent.of(EventCode.EXCHANGE_DONE).subject(done.getId(), done.getReturnNumber())
+					.session(session == null ? null : session.getId(), session == null ? null : session.getSessionNumber())
+					.amount(credit).details(text.toString()));
+		});
+	}
+
 	// ─── Cash ────────────────────────────────────────────────────────
 
 	/** A cash movement recorded: its type, amount, note; who allowed it when a badge did. */

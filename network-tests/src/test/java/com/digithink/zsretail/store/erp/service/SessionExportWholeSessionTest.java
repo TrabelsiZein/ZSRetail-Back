@@ -392,6 +392,40 @@ class SessionExportWholeSessionTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0, exchange: its return is a voucher return (not a cash refund), its ticket's payment with the"
+			+ " exchange's voucher is left out, the difference paid goes as any payment; closingAmount = the payments sent")
+	void exchange() throws IOException {
+		voucherReturn(100.0); // the goods given back: the credit
+		sessionReturns.get(0).setExchangeSalesHeaderId(1L);
+		Payment credit = paid(voucher, 100.0);
+		credit.setExchangeCredit(true);
+		Payment cash30 = paid(cash, 30.0);
+		SalesHeader sale = ticket("PV-GREMDA251130001", TransactionStatus.COMPLETED, 0.0, credit, cash30);
+		sale.setExchangeReturnId(2L);
+
+		expectNewClosing();
+		server.expect(requestTo(CLOSINGS)).andExpect(method(HttpMethod.POST))
+				.andExpect(jsonPath("$.closingAmount").value(30.0))
+				.andExpect(jsonPath("$.ticketCount").value(1))
+				.andExpect(jsonPath("$.returnCount").value(1))
+				.andExpect(jsonPath("$.cashedReturnCount").value(0))
+				.andExpect(jsonPath("$.cashedReturnAmount").value(0.0))
+				.andExpect(jsonPath("$.payments.length()").value(1))
+				.andExpect(jsonPath("$.payments[0].paymentClass").value("CLT-ESP"))
+				.andExpect(jsonPath("$.payments[0].amount").value(30.0))
+				.andExpect(jsonPath("$.payments[0].ticketNo").value("PV-GREMDA251130001"))
+				.andRespond(withSuccess(sample("posClosing-answer.json"), MediaType.APPLICATION_JSON));
+		when(sessions.findByStatusInAndSynchronizationStatusNot(any(), any())).thenReturn(Arrays.asList(session));
+		service.exportSessions();
+		server.verify();
+
+		assertEquals(SynchronizationStatus.TOTALLY_SYNCHED, session.getSynchronizationStatus());
+		assertTrue(cash30.getSynched());
+		verify(communications, never()).logOperation(any(), any(), any(), eq(ErpCommunicationStatus.WARNING), any(),
+				any(), any(), any());
+	}
+
+	@Test
 	@DisplayName("Cash refunds: cashedReturnCount / Amount = the SIMPLE_RETURN returns only (one rule: closingAmounts)")
 	void cashRefunds() {
 		cashRefund(20.0);

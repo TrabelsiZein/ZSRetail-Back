@@ -384,6 +384,24 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 	 */
 	@Transactional(rollbackFor = Exception.class)
 	public ReturnHeader processReturn(ProcessReturnRequestDTO request, UserAccount currentUser) throws Exception {
+		return doProcessReturn(request, currentUser, false);
+	}
+
+	/**
+	 * 3.7.0, exchange part 1b: the return of an exchange (ExchangeService), in the exchange's transaction. The same return
+	 * as {@link #processReturn} in voucher mode (checks, quantities, promotion rule, the till right MAKE_RETURN, stock,
+	 * loyalty, the voucher), with three differences: the type is RETURN_VOUCHER whatever the request says; the voucher is
+	 * made even while RETURN_VOUCHER_ENABLED is off (it is the exchange's internal credit) and for a ticket paid with
+	 * scanned tickets; RETURN_DONE is not written (EXCHANGE_DONE says it all).
+	 */
+	@Transactional(rollbackFor = Exception.class)
+	public ReturnHeader processReturnForExchange(ProcessReturnRequestDTO request, UserAccount currentUser) throws Exception {
+		request.setReturnType(ReturnType.RETURN_VOUCHER);
+		return doProcessReturn(request, currentUser, true);
+	}
+
+	private ReturnHeader doProcessReturn(ProcessReturnRequestDTO request, UserAccount currentUser, boolean exchange)
+			throws Exception {
 		log.info("Processing return for ticket: " + request.getTicketNumber() + " by user: "
 				+ currentUser.getUsername());
 
@@ -408,7 +426,7 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 
 		// Validate return type
 		// 3.7.0, exchange part 1a: a voucher return needs RETURN_VOUCHER_ENABLED (the row absent: allowed, as before)
-		if (request.getReturnType() == ReturnType.RETURN_VOUCHER && !isReturnVoucherEnabled()) {
+		if (request.getReturnType() == ReturnType.RETURN_VOUCHER && !exchange && !isReturnVoucherEnabled()) {
 			throw new IllegalStateException(VOUCHER_NOT_ENABLED);
 		}
 		if (request.getReturnType() == ReturnType.SIMPLE_RETURN && !isSimpleReturnEnabled()) {
@@ -675,7 +693,7 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 			}
 		}
 
-		if (tillEvents != null) tillEvents.returnDone(returnHeader, returnLines.size());
+		if (tillEvents != null && !exchange) tillEvents.returnDone(returnHeader, returnLines.size());
 		return returnHeader;
 	}
 

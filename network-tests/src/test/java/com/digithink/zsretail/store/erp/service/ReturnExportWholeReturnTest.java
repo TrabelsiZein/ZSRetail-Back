@@ -294,6 +294,41 @@ class ReturnExportWholeReturnTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0, exchange: its return (a voucher return naming its ticket) goes exactly as a voucher return, on"
+			+ " Business Central (pushReturn) and on NAV (the header, then the lines)")
+	void exchangeReturnAsVoucherReturn() throws Exception {
+		com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper()
+				.findAndRegisterModules();
+		ret.setReturnType(com.digithink.zsretail.core.model.enumeration.ReturnType.RETURN_VOUCHER);
+		String[] sent = new String[4];
+		for (int run = 0; run < 2; run++) {
+			ret.setExchangeSalesHeaderId(run == 0 ? null : 55L);
+			ret.setErpNo(null);
+			ret.setSynchronizationStatus(SynchronizationStatus.NOT_SYNCHED);
+			returnLines.forEach(l -> l.setSynched(false));
+
+			manager = mock(ErpSynchronizationManager.class);
+			when(manager.pushReturn(any())).thenReturn(ErpOperationResult.success("CRV-000001"));
+			service("parafendri").exportReturn(ret);
+			ArgumentCaptor<ErpReturnDTO> whole = ArgumentCaptor.forClass(ErpReturnDTO.class);
+			verify(manager).pushReturn(whole.capture());
+			sent[run] = json.writeValueAsString(whole.getValue());
+
+			ret.setErpNo(null);
+			ret.setSynchronizationStatus(SynchronizationStatus.NOT_SYNCHED);
+			manager = mock(ErpSynchronizationManager.class);
+			when(manager.pushReturnHeader(any())).thenReturn(ErpOperationResult.failure("stop after the header"));
+			assertThrows(RuntimeException.class, () -> service("emtop").exportReturn(ret));
+			ArgumentCaptor<ErpReturnDTO> header = ArgumentCaptor.forClass(ErpReturnDTO.class);
+			verify(manager).pushReturnHeader(header.capture());
+			sent[2 + run] = json.writeValueAsString(header.getValue());
+		}
+		assertEquals(sent[0], sent[1], "Business Central: the same body");
+		assertEquals(sent[2], sent[3], "NAV: the same header");
+		assertFalse(sent[1].contains("exchange") || sent[3].contains("exchange"), sent[1]);
+	}
+
+	@Test
 	@DisplayName("EMTOP (and no connector): today's path, the header first, never pushReturn")
 	void otherConnectors() {
 		for (String connector : new String[] { "emtop", "none" }) {

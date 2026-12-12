@@ -1,6 +1,6 @@
 -- ============================================================
 -- Version 3.7.0 (in progress) — the sellers: seller-table, sales-line-seller, ho-line-seller; loyalty members:
--- loyalty-members, arabic-names, loyalty-import; exchange: return-settings; release-notes
+-- loyalty-members, arabic-names, loyalty-import; exchange: return-settings, exchange-columns; release-notes
 -- ============================================================
 -- Deployment order (a database at 3.6.0; CHANGELOG.md, 3.7.0, "Before deployment"):
 --   1) Bring the database to 3.6.0 first (db/3.6.0/update.sql). This script stops, without changing anything, while
@@ -278,6 +278,30 @@ ELSE
 	PRINT N'3.7.0 return-settings: not a store database, nothing to add.';
 GO
 -- <<< section return-settings
+
+-- >>> section exchange-columns
+-- Exchange, part 1b (docs/roadmap/exchange.md): four nullable columns, null on every row of before (nothing changes for
+-- them): the return and the ticket of an exchange name each other (return_header.exchange_sales_header_id,
+-- sales_header.exchange_return_id), the payment made with the exchange's own voucher is marked
+-- (payment.exchange_credit: it always earns loyalty points), and the credit a customer gave up is kept on its voucher
+-- (return_voucher.forfeited_amount, the voucher closed). On every database that has the tables (a head office has them,
+-- empty: the same as Hibernate makes them). No foreign key, no index. In Hibernate's form (ExchangeColumnsTest).
+IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL AND COL_LENGTH(N'sales_header', N'exchange_return_id') IS NULL
+	alter table sales_header add exchange_return_id bigint;
+GO
+IF OBJECT_ID(N'return_header', N'U') IS NOT NULL AND COL_LENGTH(N'return_header', N'exchange_sales_header_id') IS NULL
+	alter table return_header add exchange_sales_header_id bigint;
+GO
+IF OBJECT_ID(N'payment', N'U') IS NOT NULL AND COL_LENGTH(N'payment', N'exchange_credit') IS NULL
+	alter table payment add exchange_credit bit;
+GO
+IF OBJECT_ID(N'return_voucher', N'U') IS NOT NULL AND COL_LENGTH(N'return_voucher', N'forfeited_amount') IS NULL
+	alter table return_voucher add forfeited_amount double precision;
+GO
+IF COL_LENGTH(N'sales_header', N'exchange_return_id') IS NOT NULL
+	PRINT N'3.7.0 exchange-columns: the exchange columns are there.';
+GO
+-- <<< section exchange-columns
 
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens

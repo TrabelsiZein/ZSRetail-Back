@@ -60,6 +60,11 @@ public enum EventCode {
 	RETURN_DONE(EventSubject.RETURN, NOTABLE, "Retour effectué"),
 	/** Sent by the page that prints the voucher's duplicate (the drawer opens, as for a ticket). */
 	RETURN_VOUCHER_REPRINTED(EventSubject.RETURN, ALERT, "Bon de retour réimprimé"),
+	/**
+	 * 3.7.0, exchange part 1b (ExchangeService): the ticket given back, the return, the new ticket, the credit, the new
+	 * total, the difference paid, the rest (kept as a voucher or given up). Its return writes no RETURN_DONE.
+	 */
+	EXCHANGE_DONE(EventSubject.RETURN, NOTABLE, "Échange effectué"),
 
 	// ── Cash ──
 	CASH_MOVEMENT(EventSubject.CASH_MOVEMENT, NOTABLE, "Mouvement de caisse"),

@@ -65,7 +65,8 @@ public class ReturnVoucherService extends _BaseService<ReturnVoucher, Long> {
 
 	/**
 	 * Get remaining amount on voucher; 3.1.0 (test log I-07): to the millime, so a voucher stored before with 21.3129
-	 * offers 21.313, the amount its payment is stored with.
+	 * offers 21.313, the amount its payment is stored with. 3.7.0 (exchange part 1b): less the credit given up, if any
+	 * (null on every voucher of before).
 	 */
 	public double getRemainingAmount(ReturnVoucher voucher) {
 		if (voucher == null) {
@@ -73,7 +74,29 @@ public class ReturnVoucherService extends _BaseService<ReturnVoucher, Long> {
 		}
 
 		double used = voucher.getUsedAmount() != null ? voucher.getUsedAmount() : 0.0;
-		return Quantities.roundAmount(Quantities.roundAmount(voucher.getVoucherAmount()) - Quantities.roundAmount(used));
+		double remaining = Quantities.roundAmount(voucher.getVoucherAmount()) - Quantities.roundAmount(used);
+		if (voucher.getForfeitedAmount() != null) {
+			remaining -= Quantities.roundAmount(voucher.getForfeitedAmount());
+		}
+		return Quantities.roundAmount(remaining);
+	}
+
+	/**
+	 * 3.7.0, exchange part 1b: what is left on an exchange's voucher is given up (the return voucher not allowed, the
+	 * cashier confirmed): kept as forfeitedAmount, the voucher closed (COMPLETED). Nothing left: nothing changes. Returns
+	 * the amount given up.
+	 */
+	@Transactional(rollbackFor = Exception.class)
+	public double forfeitRest(ReturnVoucher voucher) throws Exception {
+		double rest = getRemainingAmount(voucher);
+		if (rest <= 0.0) {
+			return 0.0;
+		}
+		voucher.setForfeitedAmount(rest);
+		voucher.setStatus(TransactionStatus.COMPLETED);
+		save(voucher);
+		log.info("Voucher {}: {} given up in an exchange, closed", voucher.getVoucherNumber(), rest);
+		return rest;
 	}
 
 	/**

@@ -106,6 +106,30 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   /return-header/ticket-details` gains `isReturnVoucherEnabled`, `isExchangeEnabled`, `paidByScannedTickets`. With the
   defaults nothing changes; nothing added on a sale. `AdminLabels` regenerated from the screens (the two rows; "Autoriser
   le remboursement en espèces" for `ENABLE_SIMPLE_RETURN`).
+- Exchange, part 1b (`docs/roadmap/exchange.md`): the back end of the exchange, a store only. `POST /exchange`
+  (`ExchangeAPI`, `ExchangeService`) takes the goods given back (`returnRequest`, as process-return) and the new
+  ticket (`saleRequest`, as process-sale, its payments the customer's for the difference only) and does both in one
+  transaction: the return by `ReturnHeaderService.processReturnForExchange` (always a voucher return, its voucher the
+  credit, made even with `RETURN_VOUCHER_ENABLED` off and for a ticket paid with scanned tickets; no `RETURN_DONE`),
+  then the ticket by `SalesHeaderService.processExchangeSale`, paid with that voucher for min(credit, total) plus the
+  customer's payments. The rest of a bigger credit stays on the voucher when it is allowed; else the request needs
+  `forfeitConfirmed` (409 `EXCHANGE_FORFEIT_NOT_CONFIRMED` with the amount, nothing saved) and the rest is kept as
+  `return_voucher.forfeited_amount`, the voucher closed. Never money back: customer payments with a credit that covers
+  the ticket are refused (400 `EXCHANGE_PAYMENT_NOT_NEEDED`). Other refusals: 409 `EXCHANGE_NOT_ENABLED`, 400
+  `EXCHANGE_RETURN_REQUIRED`, `EXCHANGE_NO_NEW_ITEM`, 409 `EXCHANGE_VOUCHER_METHOD_MISSING` (no method of type
+  `RETURN_VOUCHER`; its being shown at the till does not matter); the return's and the sale's own refusals as their
+  endpoints answer them. The return and the ticket name each other (`exchange_sales_header_id`,
+  `exchange_return_id`); the return keeps its type `RETURN_VOUCHER`, so the ERP export, the closing and the tickets
+  X / Z read it as any voucher return (proved on NAV and Business Central). The voucher's payment is marked
+  `payment.exchange_credit` and always earns loyalty points (`LoyaltyService.pointsPaymentShare`); the new ticket takes
+  the member of the ticket given back. New event `EXCHANGE_DONE` (Notable): the ticket, the return, the new ticket, the
+  credit, the total, the difference paid, the rest. The payments' export of an exchange ticket starts after the commit.
+  The right is the return's (`MAKE_RETURN`, badge fallback). `GET /return-header/ticket-details`: a ticket paid with
+  scanned tickets, the voucher off, is let through while the exchange is on. The answers of process-sale and
+  process-return are built by one method each (`saleAnswer`, `returnAnswer`), reused by `/exchange`, unchanged.
+  `ReturnVoucherService.getRemainingAmount` less the amount given up (none before). `AdminLabels`: the label of
+  `ERP_SYNC_ITEMS_REFERENCE` dropped (a read-only row the connector writes, never changed from a screen: no setting
+  event names it), so `tools/admin-labels-check.mjs` passes again. Nothing changes on a normal sale or return.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -262,6 +286,11 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   in `general_setup` when absent, on a store database only (guarded by `quick_quantity`); a row there keeps its value;
   the same rows the application seeds at its start (`ZZDataInitializer`, a store only). Prints both values. Not yet run
   on a dev database (SQL Server was stopped); its text is checked by `ReturnSettingsTest.script`.
+- Section `exchange-columns` (exchange part 1b): four nullable columns, null on every row of before:
+  `sales_header.exchange_return_id bigint`, `return_header.exchange_sales_header_id bigint`, `payment.exchange_credit
+  bit`, `return_voucher.forfeited_amount double precision`; no foreign key, no index; on every database (Hibernate adds
+  them on both applications), each guarded by its table and column. In Hibernate's form (`ExchangeColumnsTest`). Not
+  yet run on a dev database.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops

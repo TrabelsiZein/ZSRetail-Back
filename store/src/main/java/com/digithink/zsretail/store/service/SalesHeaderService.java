@@ -17,6 +17,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationAdapter;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.digithink.zsretail.core.dto.PricingResult;
 import com.digithink.zsretail.core.model.CashierSession;
@@ -26,6 +28,7 @@ import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.model.Payment;
 import com.digithink.zsretail.core.model.PaymentMethod;
+import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.ReturnVoucher;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
@@ -285,6 +288,27 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	 */
 	@Transactional(rollbackFor = Exception.class)
 	public SalesHeader processCompleteSale(ProcessSaleRequestDTO request, UserAccount currentUser) throws Exception {
+		return completeSale(request, currentUser, null);
+	}
+
+	/**
+	 * 3.7.0, exchange part 1b: the new ticket of an exchange (ExchangeService), in the exchange's transaction, after its
+	 * return. The same sale as {@link #processCompleteSale} (checks, rights, lines, payments, loyalty, stock), with three
+	 * differences: the ticket names the return (exchangeReturnId); the payment made with the return's voucher is marked
+	 * exchangeCredit (it always earns loyalty points); the payments' export to the ERP starts after the commit, never
+	 * before (nothing to export if the exchange rolls back).
+	 */
+	@Transactional(rollbackFor = Exception.class)
+	public SalesHeader processExchangeSale(ProcessSaleRequestDTO request, UserAccount currentUser, ReturnHeader exchangeReturn)
+			throws Exception {
+		if (exchangeReturn == null || exchangeReturn.getId() == null || exchangeReturn.getReturnVoucher() == null) {
+			throw new IllegalArgumentException("An exchange sale needs its saved return and the return's voucher");
+		}
+		return completeSale(request, currentUser, exchangeReturn);
+	}
+
+	private SalesHeader completeSale(ProcessSaleRequestDTO request, UserAccount currentUser, ReturnHeader exchangeReturn)
+			throws Exception {
 		log.info("Processing complete sale for user: " + currentUser.getUsername());
 		checkQuantities(request);
 
@@ -322,6 +346,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		salesHeader.setNotes(request.getNotes());
 		salesHeader.setCompletedDate(LocalDateTime.now());
 		stampConvention(salesHeader, convention);
+		if (exchangeReturn != null) { // 3.7.0, exchange part 1b
+			salesHeader.setExchangeReturnId(exchangeReturn.getId());
+		}
 
 		// Discount source tracking (header level)
 		if (request.getDiscountSource() != null) {
@@ -450,6 +477,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 
 		// Create payments and update header paid/change (shared with completePendingSale)
 		List<Payment> payments = createAndSavePaymentsForSale(salesHeader, request, currentUser);
+		if (exchangeReturn != null) { // 3.7.0, exchange part 1b: before the points are counted
+			markExchangeCredit(payments, exchangeReturn.getReturnVoucher().getVoucherNumber());
+		}
 		salesHeader = save(salesHeader);
 
 		// Process loyalty points (earn and/or redeem) after sale is committed
@@ -468,7 +498,11 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			tagHook.ticketCompleted(salesHeader, lineTags);
 		}
 
-		triggerSessionExportForPayments(payments, salesHeader);
+		if (exchangeReturn == null) {
+			triggerSessionExportForPayments(payments, salesHeader);
+		} else {
+			triggerSessionExportAfterCommit(payments, salesHeader); // 3.7.0, exchange part 1b
+		}
 
 		// Note: Printing is now handled by the frontend (each POS terminal)
 		// This allows multiple POS terminals to print independently
@@ -1581,6 +1615,39 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			log.info("Triggered async creation of payment headers/lines for {} payments", payments.size());
 		} catch (Exception ex) {
 			log.error("Failed to trigger async creation of payment headers/lines: {}", ex.getMessage(), ex);
+		}
+	}
+
+	/**
+	 * 3.7.0, exchange part 1b: the export of an exchange ticket's payments starts once the exchange has committed (none if
+	 * it rolls back); without a transaction (a test), at once.
+	 */
+	private void triggerSessionExportAfterCommit(List<Payment> payments, SalesHeader salesHeader) {
+		if (TransactionSynchronizationManager.isSynchronizationActive()
+				&& TransactionSynchronizationManager.isActualTransactionActive()) {
+			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {
+				@Override
+				public void afterCommit() {
+					triggerSessionExportForPayments(payments, salesHeader);
+				}
+			});
+		} else {
+			triggerSessionExportForPayments(payments, salesHeader);
+		}
+	}
+
+	/**
+	 * 3.7.0, exchange part 1b: the payment made with the exchange's own voucher (a RETURN_VOUCHER payment whose reference
+	 * is that voucher's number) is marked exchangeCredit, saved again, and replaced in the list.
+	 */
+	private void markExchangeCredit(List<Payment> payments, String voucherNumber) throws Exception {
+		for (int i = 0; i < payments.size(); i++) {
+			Payment payment = payments.get(i);
+			if (payment.getPaymentMethod() != null && payment.getPaymentMethod().getType() == PaymentMethodType.RETURN_VOUCHER
+					&& voucherNumber != null && voucherNumber.equals(payment.getPaymentReference())) {
+				payment.setExchangeCredit(Boolean.TRUE);
+				payments.set(i, paymentService.save(payment));
+			}
 		}
 	}
 

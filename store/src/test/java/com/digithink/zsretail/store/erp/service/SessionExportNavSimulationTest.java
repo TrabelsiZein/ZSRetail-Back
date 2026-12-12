@@ -34,6 +34,7 @@ import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.Payment;
 import com.digithink.zsretail.core.model.PaymentMethod;
+import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
 import com.digithink.zsretail.core.model.enumeration.SessionStatus;
@@ -67,6 +68,8 @@ class SessionExportNavSimulationTest {
 	private final List<Payment> payments = new ArrayList<>();
 	private final List<PaymentHeader> headers = new ArrayList<>();
 	private final List<PaymentLine> lines = new ArrayList<>();
+	/** 3.7.0, exchange: the session's returns (none unless a test adds some, as before). */
+	private final List<ReturnHeader> sessionReturns = new ArrayList<>();
 	private long nextId = 1;
 
 	/** What NAV received, in order. */
@@ -117,6 +120,7 @@ class SessionExportNavSimulationTest {
 				.filter(p -> p.getSalesHeader() == i.getArgument(0)).collect(Collectors.toList()));
 		when(paymentRepository.save(any(Payment.class))).thenAnswer(i -> i.getArgument(0));
 		ReturnHeaderRepository returnRepository = mock(ReturnHeaderRepository.class);
+		when(returnRepository.findByCashierSession(any())).thenAnswer(i -> new ArrayList<>(sessionReturns));
 		PaymentHeaderRepository headerRepository = mock(PaymentHeaderRepository.class);
 		when(headerRepository.findByCashierSession(any())).thenAnswer(i -> new ArrayList<>(headers));
 		when(headerRepository.save(any(PaymentHeader.class))).thenAnswer(i -> {
@@ -305,6 +309,57 @@ class SessionExportNavSimulationTest {
 		assertTrue(SessionExportService.sentToErp(cheque), "a cheque switched on is sent");
 		voucher.setSendToErp(null);
 		assertTrue(!SessionExportService.sentToErp(voucher) && SessionExportService.sentToErp(method("X", null, true)));
+	}
+
+	@Test
+	@DisplayName("3.7.0, exchange: the new ticket's payment with the exchange's voucher is never sent, the difference paid"
+			+ " is; the closing counts it as a voucher return paid back with its voucher (the voucher cashed, the ticket's total)")
+	void exchange() {
+		PaymentMethod voucher = method("RETURN_VOUCHER", PaymentMethodType.RETURN_VOUCHER, false);
+		ReturnHeader ret = new ReturnHeader();
+		ret.setId(nextId++);
+		ret.setReturnNumber("RET-202612-000001");
+		ret.setReturnType(com.digithink.zsretail.core.model.enumeration.ReturnType.RETURN_VOUCHER);
+		ret.setTotalReturnAmount(100.0);
+		ret.setCashierSession(session);
+		sessionReturns.add(ret);
+
+		SalesHeader sale = new SalesHeader();
+		sale.setId(nextId++);
+		sale.setSalesNumber("T-1");
+		sale.setCashierSession(session);
+		sale.setCustomer(passenger);
+		sale.setStatus(TransactionStatus.COMPLETED);
+		sale.setChangeAmount(0.0);
+		sale.setTotalAmount(130.0);
+		sale.setExchangeReturnId(ret.getId());
+		ret.setExchangeSalesHeaderId(sale.getId());
+		sales.add(sale);
+		Payment credit = new Payment();
+		credit.setId(nextId++);
+		credit.setSalesHeader(sale);
+		credit.setPaymentMethod(voucher);
+		credit.setTotalAmount(100.0);
+		credit.setExchangeCredit(true);
+		Payment cash30 = new Payment();
+		cash30.setId(nextId++);
+		cash30.setSalesHeader(sale);
+		cash30.setPaymentMethod(cash);
+		cash30.setTotalAmount(30.0);
+		payments.add(credit);
+		payments.add(cash30);
+		service.createPaymentHeadersAndLinesAsync(Arrays.asList(credit, cash30), sale);
+
+		service.exportSessions();
+		assertEquals(Arrays.asList("CLIENT_ESPECES"),
+				navHeaders.stream().map(ErpPaymentHeaderDTO::getPaymentClass).collect(Collectors.toList()));
+		assertEquals(1, navLines.size());
+		assertEquals(30.0, navLines.get(0).getAmount().doubleValue(), 1e-9);
+		ErpSessionDTO closing = navSessions.get(0);
+		assertEquals(130.0, closing.getClosingAmount(), 1e-9);
+		assertEquals(1, closing.getReturnCashedCount(), "the voucher cashed, as a voucher return paid back with it");
+		assertEquals(100.0, closing.getReturnCashedAmount(), 1e-9);
+		assertEquals(SynchronizationStatus.TOTALLY_SYNCHED, session.getSynchronizationStatus());
 	}
 
 	@Test

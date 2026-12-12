@@ -164,6 +164,15 @@ public class SalesHeader extends _BaseEntity {
 	private Boolean conventionUse;
 
 	/**
+	 * 3.7.0, exchange part 1b (docs/roadmap/exchange.md): the return this ticket was sold against in an exchange
+	 * (ExchangeService), the same as {@link ReturnHeader#getExchangeSalesHeaderId()} the other way. Null: not an exchange
+	 * (every ticket of before). A plain id, no relation, no index; in the JSON only when set.
+	 */
+	@Column(name = "exchange_return_id")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Long exchangeReturnId;
+
+	/**
 	 * Table number assigned to this ticket (used when table management is enabled).
 	 * Null when table management is disabled or not applicable.
 	 */

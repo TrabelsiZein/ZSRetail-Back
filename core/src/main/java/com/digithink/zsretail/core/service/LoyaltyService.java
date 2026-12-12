@@ -501,7 +501,8 @@ public class LoyaltyService {
 	 * (payments with such methods − the change when cash is one of them) / (all payments − the change), between 0 and 1.
 	 * The change is given back from cash only (SalesHeaderService.changeAmount). Cancelled and refunded payments do not
 	 * count. Exactly 1 when every payment's method gives points, without payments and without the payment table (a sale
-	 * as before). Points spent are not a payment: they already lower the total.
+	 * as before). Points spent are not a payment: they already lower the total. 3.7.0, exchange part 1b: the payment made
+	 * with an exchange's own voucher (Payment.exchangeCredit) always gives points, whatever its method's flag.
 	 */
 	double pointsPaymentShare(SalesHeader salesHeader) {
 		if (paymentRepository == null || salesHeader == null || salesHeader.getId() == null) return 1.0;
@@ -519,7 +520,8 @@ public class LoyaltyService {
 			double amount = payment.getTotalAmount() == null ? 0.0 : Math.max(0.0, payment.getTotalAmount());
 			PaymentMethod method = payment.getPaymentMethod();
 			paid += amount;
-			if (method == null || !Boolean.FALSE.equals(method.getGivesLoyaltyPoints())) {
+			if (method == null || Boolean.TRUE.equals(payment.getExchangeCredit())
+					|| !Boolean.FALSE.equals(method.getGivesLoyaltyPoints())) {
 				eligible += amount;
 				cashGivesPoints |= method != null && method.getType() == PaymentMethodType.CLIENT_ESPECES;
 			} else {
