@@ -19,6 +19,7 @@ import com.digithink.zsretail.core.model.ReturnVoucher;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
 import com.digithink.zsretail.core.utils.Quantities;
+import com.digithink.zsretail.store.eventlog.TillEvents;
 import com.digithink.zsretail.store.holink.dto.DownApplyResult;
 import com.digithink.zsretail.store.holink.repository.DownCursorRepository;
 import com.digithink.zsretail.store.model.ReturnVoucherUse;
@@ -37,7 +38,9 @@ import lombok.extern.log4j.Log4j2;
  * using store, sale number, amount, dates) and raises the voucher's used amount and its checked amount by its amount,
  * under the voucher's row lock: the store's balance follows, and the use is never reported back to the head office
  * (the copies and the snapshot send used − checked). Received again: nothing. A use taking the voucher above its amount
- * (it was also used here without the head office) is applied as it is, with a WARN. A code removed is ignored.
+ * (it was also used here without the head office) is applied as it is, with a WARN and, after the step 3 screen test,
+ * the Alert VOUCHER_OVER_USED in the event log (written after the use's commit; nothing when the log is off). A code
+ * removed is ignored.
  * <p>
  * <b>When it is pulled</b> ({@link #active}): while the store takes part in the vouchers between stores; after its switch
  * is turned off, until its cursor reaches the last change the head office announced in the heartbeat answer
@@ -58,6 +61,14 @@ public class VoucherUsesDownHandler implements DownHandler {
 	private final DownCursorRepository cursors;
 	private final TransactionOperations transactions;
 	private final Supplier<LocalDateTime> clock;
+
+	/** After the step 3 screen test: VOUCHER_OVER_USED written when a use takes the voucher above its amount. */
+	private TillEvents tillEvents;
+
+	@Autowired(required = false)
+	public void setTillEvents(TillEvents tillEvents) {
+		this.tillEvents = tillEvents;
+	}
 
 	/** The last VOUCHER_USES change for this store, as the last heartbeat answer said (null: none, or not heard yet). */
 	private final AtomicReference<Long> announced = new AtomicReference<>();
@@ -99,8 +110,8 @@ public class VoucherUsesDownHandler implements DownHandler {
 		return last != null && cursor() < last;
 	}
 
-	/** The saved cursor of the domain as a number (0: none yet). */
-	long cursor() {
+	/** The saved cursor of the domain as a number (0: none yet); HeartbeatJob compares it with the announced change (A1). */
+	public long cursor() {
 		return cursors.findByDomain(DataDomain.VOUCHER_USES).map(saved -> {
 			try {
 				return Long.parseLong(saved.getCursorValue().trim());
@@ -181,6 +192,10 @@ public class VoucherUsesDownHandler implements DownHandler {
 			log.warn("Head office link: voucher '{}' now used {} of {} (with {} given up): the use of sale '{}' of store"
 					+ " '{}' came after a use here not checked by the head office", voucher.getVoucherNumber(), used,
 					total, nz(voucher.getForfeitedAmount()), salesNumber, storeCode);
+			if (tillEvents != null) { // after the step 3 screen test: an Alert in the event log too, after the commit
+				tillEvents.voucherOverUsed(voucher, used, total, nz(voucher.getForfeitedAmount()), salesNumber, storeCode,
+						amount);
+			}
 		}
 		vouchers.save(voucher);
 		log.info("Head office link: voucher '{}': {} used by sale '{}' of store '{}' (copied down)",

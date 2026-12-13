@@ -76,6 +76,8 @@ public class HoVoucherRegistry {
 		if (row.getVoucherDate() == null) {
 			row.setVoucherDate(copy.getReturnDate()); // the voucher is made with its return
 		}
+		double restBefore = rest(row);
+		Double usedBefore = row.getUsedAmount();
 		row.setAmount(copy.getVoucherAmount());
 		row.setExpiryDate(copy.getVoucherExpiryDate());
 		if (copy.getVoucherForfeitedAmount() != null) {
@@ -84,6 +86,7 @@ public class HoVoucherRegistry {
 		boolean usedKnown = copy.getVoucherUsedAmount() != null;
 		if (usedKnown) {
 			row.setUsedAmount(copy.getVoucherUsedAmount());
+			warnIfOverUsed(row, usedBefore, restBefore, "return copy " + copy.getReturnNumber());
 		}
 		if (CANCELLED.equals(copy.getStatus()) || rest(row) <= 0) {
 			row.setStatus(HoVoucher.CLOSED);
@@ -117,9 +120,12 @@ public class HoVoucherRegistry {
 			if (copy.getVoucherDate() != null) {
 				row.setVoucherDate(copy.getVoucherDate());
 			}
+			double restBefore = rest(row);
+			Double usedBefore = row.getUsedAmount();
 			row.setAmount(copy.getAmount());
 			row.setUsedAmount(copy.getUsedAmount() == null ? 0.0 : copy.getUsedAmount());
 			row.setForfeitedAmount(copy.getForfeitedAmount());
+			warnIfOverUsed(row, usedBefore, restBefore, "snapshot");
 			row.setExpiryDate(copy.getExpiryDate());
 			row.setStatus(PENDING.equals(copy.getStatus()) && rest(row) > 0 ? HoVoucher.OPEN : HoVoucher.CLOSED);
 			row.setUpdatedAt(LocalDateTime.now());
@@ -149,6 +155,40 @@ public class HoVoucherRegistry {
 	private boolean usedByOtherStores(HoVoucher row) {
 		return uses != null && row.getId() != null && uses.countByOtherStores(row.getId(), row.getStore().getId(),
 				java.util.Arrays.asList(HoVoucherUse.HOLD, HoVoucherUse.CONFIRMED)) > 0;
+	}
+
+	/**
+	 * After the step 3 screen test: one WARN line when the issuing store's report (a return copy or its snapshot) raises
+	 * its used amount and so takes the voucher below 0 with the uses held or confirmed here (a use of that store not
+	 * checked by the head office on top of the uses of other stores). The "Bons du réseau" page shows it (OVER_USED).
+	 * Only when the used amount went up on a voucher already registered: no query otherwise. Never throws.
+	 */
+	private void warnIfOverUsed(HoVoucher row, Double usedBefore, double restBefore, String origin) {
+		if (uses == null || row.getId() == null
+				|| Quantities.roundAmount(nz(row.getUsedAmount())) <= Quantities.roundAmount(nz(usedBefore))) {
+			return;
+		}
+		try {
+			double counted = nz(uses.sumByStatus(row.getId(), COUNTED));
+			double after = Quantities.roundAmount(rest(row) - counted);
+			double before = Quantities.roundAmount(restBefore - counted);
+			if (after < 0 && after < before) {
+				log.warn("Head office: voucher '{}' of store '{}' over-used by {} after its {}: {} used there without the"
+						+ " head office's check, {} through the head office, for {}", row.getVoucherNumber(),
+						row.getStore() == null ? "?" : row.getStore().getCode(), Quantities.roundAmount(-after), origin,
+						Quantities.roundAmount(nz(row.getUsedAmount())), Quantities.roundAmount(counted),
+						Quantities.roundAmount(nz(row.getAmount())));
+			}
+		} catch (RuntimeException e) {
+			log.warn("Head office: voucher '{}' not checked for an over-use ({})", row.getVoucherNumber(), e.getMessage());
+		}
+	}
+
+	/** The uses that count against a voucher's rest. */
+	private static final java.util.List<String> COUNTED = java.util.Arrays.asList(HoVoucherUse.HOLD, HoVoucherUse.CONFIRMED);
+
+	private static double nz(Double value) {
+		return value == null ? 0.0 : value;
 	}
 
 	private HoVoucher newRow(Store store, String number, String source) {

@@ -63,6 +63,9 @@ public final class InMemoryDownTables {
 							&& ((java.util.Collection<?>) args[2]).contains(c.getRecordCode())).collect(Collectors.toList());
 				case "findChanged": // 3.7.0 step 2c: the rows in the order of their numbers (HoDownChangeRepository.CHANGED)
 					return changedRows(changes, args);
+				case "findLastVersionForStore": // 3.7.0, exchange 3f: the last change of the domain for this store alone
+					return changes.stream().filter(c -> c.getDomain() == args[0] && Objects.equals(c.getStoreId(), args[1]))
+							.map(HoDownChange::getChangeVersion).max(Long::compare).orElse(null);
 				case "findCodes":
 					return changes.stream().filter(c -> c.getDomain() == args[0]).map(HoDownChange::getRecordCode)
 							.distinct().collect(Collectors.toList());

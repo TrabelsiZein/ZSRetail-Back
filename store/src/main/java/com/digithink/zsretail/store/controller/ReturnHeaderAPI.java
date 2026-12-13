@@ -364,11 +364,22 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			Map<Long, String> machineNames = sessionPosMachineService.namesBySession(resultPage.getContent().stream()
 					.filter(h -> h.getCashierSession() != null).map(h -> h.getCashierSession().getId())
 					.collect(java.util.stream.Collectors.toSet()));
+			// after the step 3 screen test: the vouchers used in other stores, one query for the page (none without a voucher)
+			Map<Long, Map<String, Object>> elsewhere = voucherUsesList == null ? java.util.Collections.emptyMap()
+					: voucherUsesList.elsewhereByVoucher(resultPage.getContent().stream()
+							.filter(h -> h.getReturnVoucher() != null && h.getReturnVoucher().getId() != null)
+							.map(h -> h.getReturnVoucher().getId()).collect(java.util.stream.Collectors.toSet()));
 			List<Map<String, Object>> content = new ArrayList<>();
 			for (ReturnHeader h : resultPage.getContent()) {
 				Map<String, Object> row = toListMap(h);
 				row.put("posMachineName", h.getCashierSession() == null ? null
 						: machineNames.get(h.getCashierSession().getId()));
+				Object voucher = row.get("returnVoucher");
+				if (voucher instanceof Map && elsewhere.containsKey(h.getReturnVoucher().getId())) {
+					@SuppressWarnings("unchecked")
+					Map<String, Object> voucherMap = (Map<String, Object>) voucher;
+					voucherMap.putAll(elsewhere.get(h.getReturnVoucher().getId()));
+				}
 				content.add(row);
 			}
 
@@ -753,6 +764,9 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 				if (returnHeader.getReturnVoucher().getForfeitedAmount() != null) { // 3.7.0, exchange
 					voucherInfo.put("forfeitedAmount", returnHeader.getReturnVoucher().getForfeitedAmount());
 				}
+				// after the step 3 screen test: used above its amount (a use copied down after one here not checked)
+				voucherInfo.put("overUsedAmount",
+						com.digithink.zsretail.store.service.VoucherUsesList.overUsed(returnHeader.getReturnVoucher()));
 				if (voucherUsesList != null) { // 3.7.0, exchange part 3g: where it was used, here and in other stores
 					voucherInfo.put("uses", voucherUsesList.of(returnHeader.getReturnVoucher()));
 				}

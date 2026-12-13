@@ -182,6 +182,57 @@ class SaleVouchersTest {
 		assertTrue(list.of(null).isEmpty());
 	}
 
+	@Test
+	@DisplayName("After the step 3 screen test: an own ticket paid without the head office's check is marked notChecked,"
+			+ " only when the voucher was used in other stores too; the amount over the voucher's")
+	void notCheckedAndOverUsed() {
+		VoucherUsesList list = new VoucherUsesList(paymentRepository, useRepository, setup);
+		ReturnVoucher own = local.get(OWN);
+		Payment offline = ticketPayment("STORE-B261212001", LocalDateTime.of(2026, 12, 12, 9, 0), 5.0); // no store code
+		Payment held = ticketPayment("STORE-B261213001", LocalDateTime.of(2026, 12, 13, 11, 0), 2.0);
+		held.setVoucherStoreCode("STORE-B"); // held at the head office
+		when(paymentRepository.findVoucherUses(OWN)).thenReturn(Arrays.asList(offline, held));
+		when(useRepository.findByReturnVoucherIdOrderByUsedAtAscIdAsc(4L)).thenReturn(Collections.emptyList());
+		for (Map<String, Object> row : list.of(own)) {
+			assertFalse(row.containsKey("notChecked"), "no use elsewhere: nothing to say");
+		}
+
+		ReturnVoucherUse elsewhere = new ReturnVoucherUse();
+		elsewhere.setStoreCode("STORE-D");
+		elsewhere.setSalesNumber("STORE-D261212004");
+		elsewhere.setAmount(10.0);
+		elsewhere.setUsedAt(LocalDateTime.of(2026, 12, 12, 15, 0));
+		when(useRepository.findByReturnVoucherIdOrderByUsedAtAscIdAsc(4L)).thenReturn(Collections.singletonList(elsewhere));
+		List<Map<String, Object>> rows = list.of(own);
+		assertEquals(true, rows.get(0).get("notChecked"));
+		assertFalse(rows.get(1).containsKey("notChecked"), "the other store's use");
+		assertFalse(rows.get(2).containsKey("notChecked"), "held at the head office");
+
+		assertEquals(0.0, VoucherUsesList.overUsed(own), "18 of 30");
+		own.setUsedAmount(46.41);
+		own.setVoucherAmount(23.8);
+		assertEquals(22.61, VoucherUsesList.overUsed(own), 0.0005);
+		own.setUsedAmount(20.0);
+		own.setForfeitedAmount(5.0);
+		assertEquals(1.2, VoucherUsesList.overUsed(own), 0.0005, "the amount given up counts");
+		assertEquals(0.0, VoucherUsesList.overUsed(null));
+	}
+
+	@Test
+	@DisplayName("After the step 3 screen test: the Returns list's mark, per voucher its uses elsewhere (count, amount);"
+			+ " no voucher on the page: no query")
+	void usedElsewhereMark() {
+		VoucherUsesList list = new VoucherUsesList(paymentRepository, useRepository, setup);
+		assertTrue(list.elsewhereByVoucher(Collections.emptySet()).isEmpty());
+		org.mockito.Mockito.verify(useRepository, org.mockito.Mockito.never()).sumByVoucherIds(org.mockito.ArgumentMatchers.any());
+		when(useRepository.sumByVoucherIds(org.mockito.ArgumentMatchers.any())).thenReturn(
+				Collections.singletonList(new Object[] { 4L, 2L, 32.65799999 }));
+		Map<Long, Map<String, Object>> marks = list.elsewhereByVoucher(new java.util.HashSet<>(Arrays.asList(4L, 9L)));
+		assertEquals(1, marks.size(), "voucher 9: no use elsewhere, no mark");
+		assertEquals(2L, marks.get(4L).get("usedElsewhereCount"));
+		assertEquals(32.658, marks.get(4L).get("usedElsewhereAmount"));
+	}
+
 	private Payment ticketPayment(String salesNumber, LocalDateTime date, double amount) {
 		SalesHeader ticket = new SalesHeader();
 		ticket.setSalesNumber(salesNumber);

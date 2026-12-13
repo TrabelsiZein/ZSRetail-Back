@@ -101,6 +101,12 @@ public enum EventCode {
 	 * released it (ho_voucher_use.released_by).
 	 */
 	VOUCHER_HOLD_RELEASED(EventSubject.TICKET, ALERT, "Réservation de bon libérée"),
+	/**
+	 * 3.7.0, exchange step 3, after the screen test (VoucherUsesDownHandler): a use of the store's voucher confirmed in
+	 * another store, copied down, takes the voucher above its amount: it was also used here without the head office's
+	 * check (VOUCHER_NOT_CHECKED). Its return as the subject, the amount over in the amount. Written with the use.
+	 */
+	VOUCHER_OVER_USED(EventSubject.RETURN, ALERT, "Bon utilisé au-delà de son montant"),
 
 	// ── Cash ──
 	CASH_MOVEMENT(EventSubject.CASH_MOVEMENT, NOTABLE, "Mouvement de caisse"),

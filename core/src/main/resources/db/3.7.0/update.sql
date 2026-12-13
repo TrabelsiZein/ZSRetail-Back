@@ -634,6 +634,23 @@ ELSE
 GO
 -- <<< section voucher-uses
 
+-- >>> section payment-reference
+-- Exchange step 3, after the screen test: ix_payment_reference on payment (payment_reference). The detail of a return
+-- lists where its voucher was used (PaymentRepository.findVoucherUses, the payments whose reference is the voucher's
+-- number, the number sent as varchar): without the index each detail read the whole payment table. On every database
+-- that has payment (a head office has the table, empty). In Hibernate's form (PaymentReferenceIndexTest): a start with
+-- ddl-auto=update creates it itself, the script then adds nothing. No row written.
+IF OBJECT_ID(N'payment', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_payment_reference' AND object_id = OBJECT_ID(N'payment'))
+	create index ix_payment_reference on payment (payment_reference);
+GO
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_payment_reference' AND object_id = OBJECT_ID(N'payment'))
+	PRINT N'3.7.0 payment-reference: ix_payment_reference is there.';
+ELSE
+	PRINT N'3.7.0 payment-reference: no payment table, nothing to do.';
+GO
+-- <<< section payment-reference
+
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens
 -- (front F1 to F5) and the report per seller (B7) are to come: this note is rewritten when the version is closed.
@@ -646,6 +663,7 @@ INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.7.0', 'IMPROVE', N'Import de données : exécuter un import demande désormais le droit « Import données (exécuter) » (l''administrateur l''a ; un autre rôle se coche sur la page Rôles) ; le droit de lecture seul ouvre la page sans pouvoir importer. Au siège, le droit de la page suffit.'),
 ('3.7.0', 'NEW', N'Bons d''achat entre magasins (siège, réglage par magasin « Accepte les bons des autres magasins ») : un magasin qui participe accepte les bons de retour des autres magasins, vérifiés et réservés au siège au moment du paiement ; la carte du paiement indique « Bon du magasin X, reste Y » et chaque refus a sa phrase. Au siège, la page « Bons du réseau » (menu Ventes) liste les bons de chaque magasin, ce qu''il en reste et où ils ont été utilisés, et les réservations non confirmées, à libérer à la main (droit dédié). Le détail d''un retour en magasin montre où son bon a été utilisé ; le Journal du jour sépare les bons des autres magasins.'),
 ('3.7.0', 'IMPROVE', N'Bons de retour : après un paiement qui n''utilise qu''une partie d''un bon, la caisse imprime un bon « reste » (même numéro, montant restant en grand, montant initial et part utilisée), dans tous les magasins et aussi pour les bons du magasin lui-même.'),
+('3.7.0', 'IMPROVE', N'Bons entre magasins : un magasin apprend les utilisations de ses bons dans les autres magasins dès son contact suivant avec le siège (quelques minutes) ; son solde est donc à jour quand il accepte son propre bon alors que le siège ne répond pas. Un bon utilisé au-delà de son montant est signalé : au siège, la page « Bons du réseau » montre le reste négatif, le statut « Dépassé » et le nombre de bons dépassés ; en magasin, une alerte dans le Journal des événements, et le détail du retour indique le dépassement et les utilisations non vérifiées par le siège. Le détail d''un retour s''ouvre plus vite.'),
 ('3.7.0', 'IMPROVE', N'Mise à jour d''un réseau : mettre à jour le siège avant ses magasins. Un siège plus ancien ne refuse pas un numéro de carte fidélité saisi déjà attribué par un autre magasin, et ignore les vendeurs des tickets envoyés par un magasin en 3.7.0.');
 GO
 -- <<< section release-notes

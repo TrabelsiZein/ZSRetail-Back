@@ -843,9 +843,10 @@ store's own sales too.
   `DayJournalServiceTest.foreignVoucherLabel`, `TillEventsTest.foreignVouchers`, `NetworkVouchersTest.heldAndEvents`,
   `HoVoucherConfirmTest.networkVouchersPage` and `apiRights` (the new right); `ZZDataInitializerRolesTest` lists the
   new right; `InstallationBeansProofTest` 187 to 189. Front: `tools/exchange-check.mjs` 3g + 3h cases.
-- **Open**: (1) the store's Retours list has no "used elsewhere" mark (the uses are in the detail only). (2) The
-  reprint names the voucher's store by its code (the name is known at the sale only). (3) The split bill's receipt
-  prints no "reste" slip (another answer).
+- **Open**: (1) the store's Retours list has no "used elsewhere" mark (the uses are in the detail only): done after
+  the screen test (back end; the badge is the front's next step). (2) The reprint names the voucher's store by its code
+  (the name is known at the sale only): kept (decided 2026-12-13). (3) The split bill's receipt prints no "reste" slip
+  (another answer): not done, no customer uses the split bill (decided 2026-12-13).
 
 ### Step 3 screen test setup (2026-12-13, the 3g build)
 
@@ -891,6 +892,59 @@ then a coded B voucher `VOU-STORE-B-…` to use at D), D `STORE-D261213009` (38.
   2>&1"` (the options of `start-3g.ps1`).
 - Everything: `stop-3g.ps1` (the three back ends and the three fronts), then `start-3g.ps1` and
   `start-dev-fronts-3g.ps1`. A java child started from a cmd redirect keeps its log open: a new log name each start.
+
+### Step 3, fixes after the screen test (2026-12-13, back end)
+
+The screen test passed its scenarios and showed one weakness: `VOU-202612-000001` of D (23.800) was used 22.610 at B
+(confirmed 18:04:33), then 23.800 at D while the head office was down (18:06:53, `VOUCHER_NOT_CHECKED`). D still had
+the whole voucher: it learned B's use only at its copies down (`headoffice.pull.interval-seconds`, 30 minutes by
+default), at 18:10:47. The head office's rest went to −22.610, its page showed 0, nothing was flagged. Decided with the
+plan (2026-12-13): no event at the head office (the event log stays the stores' in version 1): the page, a tile and a
+WARN line instead; no other offline guard than the early fetch; the reprint keeps the store's code; no "reste" slip for
+the split bill; the event texts stay French (the event log's habit since 3.4.0, the titles translated).
+
+- **A1, the early fetch** (`HeartbeatJob.pullVoucherUses`): an ONLINE heartbeat answer whose `voucherUsesVersion` is
+  above the store's VOUCHER_USES cursor pulls that domain at once (`CopiesDownPuller.runDomain`, as the conventions and
+  the ticket templates), so a store's balance of its own vouchers follows within the heartbeat (3 minutes), the
+  balance its offline leniency uses. No version (the store takes no part and nothing waits, or an older head office)
+  or the cursor already there: nothing, beyond one cursor read when a version is announced. Skipped while a pull runs;
+  a failure is one WARN line, the heartbeat stays SUCCESS. No new job, no setting. In the test, D's heartbeat reached
+  the head office 4 s after B's confirmation: D would have known 1.190 was left two minutes before the head office
+  stopped.
+- **The offline leniency**: unchanged, and already "the local rest less the uses copied down" (they raise
+  `used_amount`). With A1 the window left is a use confirmed after the store's last heartbeat before the outage; while
+  the head office is down no other store can use the voucher (`FOREIGN_VOUCHER_HEAD_OFFICE_OFFLINE`).
+- **Head office, « Bons du réseau »** (`HoNetworkVouchers`): `rest` is the true rest, below 0 when over-used (no
+  longer capped); `overUsedAmount`; `displayStatus` OPEN, USED_UP (nothing left), OVER_USED, CLOSED (the stored
+  CLOSED with something left), the stored `status` untouched (the stores' check reads it); the status filter is on
+  `displayStatus` (`HoVoucherRepository.VIEW`, the uses summed in a subquery, to the millime); tiles `openVouchers`
+  (something left on them) and `overUsedVouchers`. `HoVoucherRegistry` writes one WARN line when a return copy or a
+  snapshot raises the issuing store's used amount and takes the voucher below 0 (once: a copy sent again changes
+  nothing).
+- **Store, the Alert `VOUCHER_OVER_USED`** (subject the voucher's return, the amount over as the amount, French text
+  with the voucher, used of amount, the other store's sale): written by `VoucherUsesDownHandler` with its WARN, after
+  the use's commit; nothing when the event log is off. The return's detail carries `returnVoucher.overUsedAmount`
+  (used + given up − amount, 0 when not over); its uses list marks `notChecked` on this store's own ticket paid
+  without the head office's check (no voucher store code on the payment), only when the voucher was used in other
+  stores too (before the vouchers between stores no payment has that code: the mark would say nothing).
+- **Store, Retours list**: `GET /return-header/history` adds `usedElsewhereCount` and `usedElsewhereAmount` to a
+  voucher used in other stores (one grouped query of `return_voucher_use` for the page; none without a voucher).
+- **Index** `ix_payment_reference` (db/3.7.0 section `payment-reference`, Hibernate's form, `@Index` on `Payment`):
+  the return's detail read the whole payment table for its voucher's uses; `findVoucherUses` sends the number as
+  varchar (`cast(:number as string)`), SHOWPLAN on `pos_store_d`: an Index Seek. Applied to the nine local 3.7.0
+  databases with `devenv/db-update.ps1`.
+- **Normal sale path and switch off**: nothing on the sale path (the fetch runs on the link thread after the
+  heartbeat; the event, the marks and the index are read on admin pages). A store with the switch off and nothing
+  waiting: no fetch, no query beyond what it did. The Retours list asks `return_voucher_use` once per page with
+  vouchers on every store (an empty table there).
+- **Tests**: `VoucherUsesHeartbeatTest` (above the cursor, at it, none, switch off with a use waiting, skipped or
+  failing pull), `VoucherUsesEarlyPullRoundTripTest` (network-tests: the head office's feed and provider, the store's
+  heartbeat, puller and handler; B's use in D's balance at D's next heartbeat), `HoVoucherConfirmTest.overUsedVoucherShown`
+  (rest −7, OVER_USED, USED_UP, CLOSED, OPEN, the filter, the tiles, one WARN), `VoucherUsesDownHandlerTest.overUseWritesAnAlert`,
+  `SaleVouchersTest.notCheckedAndOverUsed` and `usedElsewhereMark`, `PaymentReferenceIndexTest`.
+- **Next (front)**: the page's negative rest, statuses, filter and tile; the return's detail (over-used line, « non
+  vérifié » mark); the Retours badge; F1 « Émis par {store} », F2 « Utilisations du bon »; F7 (Enter on a validated
+  voucher) after reproducing it.
 
 ## Later (after 01/01)
 

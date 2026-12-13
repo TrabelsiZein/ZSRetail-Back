@@ -41,7 +41,8 @@ import lombok.extern.log4j.Log4j2;
  * save or reset at the head office reach the store within this rhythm, not the copies down's (30 min by default); a
  * pull with nothing new writes no exchange row. The other domains keep the copies down's rhythm. 3.6.0, conventions
  * step 6, part D3: every ONLINE answer also pulls CONVENTIONS (a blocked card within this rhythm), where the store has
- * their handler; a failure never changes the heartbeat's result.
+ * their handler; a failure never changes the heartbeat's result. 3.7.0, exchange step 3 (A1): an ONLINE answer
+ * announcing a VOUCHER_USES change the store does not have yet also pulls that domain.
  */
 @Component
 @ConditionalOnInstallation(Installation.LINKED_TO_HEAD_OFFICE)
@@ -182,6 +183,7 @@ public class HeartbeatJob implements LinkJob {
 					: voucherUses.getIfAvailable();
 			if (usesDown != null) { // 3.7.0, exchange 3f: pulled after the switch is off until this change is in
 				usesDown.announced(result.getVoucherUsesVersion());
+				pullVoucherUses(usesDown, result.getVoucherUsesVersion());
 			}
 			VoucherSnapshot snapshot = voucherSnapshot == null ? null : voucherSnapshot.getIfAvailable();
 			if (snapshot != null) { // 3.7.0, exchange 3c: until the head office acknowledges it
@@ -224,6 +226,32 @@ public class HeartbeatJob implements LinkJob {
 			puller.runDomain(DataDomain.CONVENTIONS);
 		} catch (RuntimeException e) {
 			log.warn("Head office link: the conventions not pulled ({})", e.getMessage());
+		}
+	}
+
+	/**
+	 * 3.7.0, exchange step 3, after the screen test (A1): the uses of this store's vouchers confirmed in other stores
+	 * pulled now (VOUCHER_USES only) when the head office announces a change the store does not have yet, so the store's
+	 * balance of its own vouchers follows within the heartbeat's rhythm (3 min), not the copies down's (30 min): the
+	 * balance its offline leniency uses. No version announced (the store takes no part and none is waiting, or an older
+	 * head office), or the cursor already there: no request, no query beyond the cursor's. runDomain skips it when the
+	 * handler is not active or a pull runs. A failure never changes the heartbeat's result: the puller's exchange row, or
+	 * one WARN line here.
+	 */
+	private void pullVoucherUses(com.digithink.zsretail.store.holink.service.VoucherUsesDownHandler usesDown, Long version) {
+		if (version == null) {
+			return;
+		}
+		CopiesDownPuller puller = copiesDown == null ? null : copiesDown.getIfAvailable();
+		if (puller == null) {
+			return;
+		}
+		try {
+			if (usesDown.cursor() < version) {
+				puller.runDomain(DataDomain.VOUCHER_USES);
+			}
+		} catch (RuntimeException e) {
+			log.warn("Head office link: the voucher uses not pulled ({})", e.getMessage());
 		}
 	}
 

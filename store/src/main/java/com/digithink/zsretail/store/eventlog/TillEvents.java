@@ -18,11 +18,13 @@ import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.Payment;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.ReturnHeader;
+import com.digithink.zsretail.core.model.ReturnVoucher;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.BadgePermission;
 import com.digithink.zsretail.core.model.enumeration.GrantedBy;
 import com.digithink.zsretail.core.model.enumeration.ReturnType;
+import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.cashmovement.model.CashMovement;
 import com.digithink.zsretail.store.cashmovement.model.ClosingWithdrawal;
 import com.digithink.zsretail.store.cashmovement.model.OpeningFloat;
@@ -161,6 +163,26 @@ public class TillEvents {
 			eventLog.write(NewEvent.of(EventCode.VOUCHER_NOT_CHECKED).subject(sale.getId(), sale.getSalesNumber())
 					.session(session == null ? null : session.getId(), session == null ? null : session.getSessionNumber())
 					.amount(amount).details(text));
+		});
+	}
+
+	/**
+	 * 3.7.0, exchange step 3, after the screen test: a use of this store's voucher confirmed in another store, copied
+	 * down (VoucherUsesDownHandler), took the voucher above its amount, the voucher having been used here without the
+	 * head office's check. Its return as the subject, the amount over as the amount; written after the use's commit.
+	 */
+	public void voucherOverUsed(ReturnVoucher voucher, double used, double total, double forfeited, String salesNumber,
+			String storeCode, double useAmount) {
+		run("VOUCHER_OVER_USED", () -> {
+			double over = Quantities.roundAmount(used + forfeited - total);
+			String text = "Bon " + voucher.getVoucherNumber() + " : utilisé " + money(used) + " sur " + money(total)
+					+ (forfeited > 0 ? " (" + money(forfeited) + " abandonné)" : "") + ", dépassement " + money(over)
+					+ ". La vente " + salesNumber + " du magasin " + storeCode + " (" + money(useAmount)
+					+ ", confirmée par le siège) est arrivée après une utilisation ici non vérifiée par le siège.";
+			ReturnHeader made = voucher.getReturnHeader();
+			eventLog.write(NewEvent.of(EventCode.VOUCHER_OVER_USED)
+					.subject(made == null ? null : made.getId(), made == null ? voucher.getVoucherNumber() : made.getReturnNumber())
+					.amount(over).details(text));
 		});
 	}
 

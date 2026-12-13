@@ -458,6 +458,84 @@ class HoVoucherConfirmTest {
 		assertEquals(HoVoucherHolds.HOLD_UNKNOWN, ((Map<?, ?>) unknown.getBody()).get("code"));
 	}
 
+	/** A return copy whose voucher carries its used amount (null: unknown) and the return's status. */
+	private void pushedUsed(Store store, String returnNumber, String voucherNumber, Double amount, Double used,
+			String status) {
+		ReturnCopyDTO copy = new ReturnCopyDTO();
+		copy.setReturnNumber(returnNumber);
+		copy.setReturnDate(NOW.minusDays(1));
+		copy.setStatus(status);
+		copy.setVoucherNumber(voucherNumber);
+		copy.setVoucherAmount(amount);
+		copy.setVoucherUsedAmount(used);
+		copy.setVoucherExpiryDate(EXPIRY);
+		tx(() -> {
+			receiver.saveReturn(store, copy);
+			return null;
+		});
+	}
+
+	@Test
+	@DisplayName("After the step 3 screen test: an over-used voucher shows its negative rest, OVER_USED and the amount;"
+			+ " used up, closed and open on the page and in the filter; the tiles; one WARN line, not again")
+	@SuppressWarnings("unchecked")
+	void overUsedVoucherShown() {
+		ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory
+				.getLogger(HoVoucherRegistry.class);
+		ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> logs = new ch.qos.logback.core.read.ListAppender<>();
+		logs.start();
+		logger.addAppender(logs);
+		try {
+			hold(b, VOUCHER, SALE_B, 12.0);
+			assertTrue(receive(b, ticket(SALE_B, payment("RETURN_VOUCHER", 12.0, VOUCHER, "STORE-D"))).isAccepted());
+			// D took 25 of it without the head office (offline), and reports it with its return copy
+			pushedUsed(d, "RET-202612-000001", VOUCHER, 30.0, 25.0, "COMPLETED");
+			pushedUsed(d, "RET-202612-000003", "VOU-STORE-D-202612-000002", 10.0, 10.0, "COMPLETED");
+			pushedUsed(d, "RET-202612-000004", "VOU-STORE-D-202612-000003", 15.0, null, "CANCELLED");
+			pushed(b, "RET-202612-000002", "VOU-STORE-B-202612-000001", 20.0);
+			pushedUsed(d, "RET-202612-000001", VOUCHER, 30.0, 25.0, "COMPLETED"); // the same copy again
+
+			java.util.List<String> warnings = new java.util.ArrayList<>();
+			for (ch.qos.logback.classic.spi.ILoggingEvent event : logs.list) {
+				if (event.getLevel() == ch.qos.logback.classic.Level.WARN) {
+					warnings.add(event.getFormattedMessage());
+				}
+			}
+			assertEquals(1, warnings.size(), warnings.toString());
+			assertTrue(warnings.get(0).contains("'" + VOUCHER + "'") && warnings.get(0).contains("over-used by 7.0"),
+					warnings.get(0));
+		} finally {
+			logger.detachAppender(logs);
+		}
+
+		HoNetworkVouchers vouchers = new HoNetworkVouchers(voucherRepository, useRepository, holds);
+		Map<String, Object> all = tx(() -> vouchers.page(null, null, null, null, null));
+		Map<String, Map<String, Object>> byNumber = new java.util.HashMap<>();
+		for (Map<String, Object> row : (List<Map<String, Object>>) all.get("content")) {
+			byNumber.put((String) row.get("voucherNumber"), row);
+		}
+		Map<String, Object> over = byNumber.get(VOUCHER);
+		assertEquals(-7.0, over.get("rest"), "30 less 25 used at D unchecked, less 12 confirmed at B: not capped");
+		assertEquals(7.0, over.get("overUsedAmount"));
+		assertEquals("OVER_USED", over.get("displayStatus"));
+		assertEquals("OPEN", over.get("status"), "the stored status untouched");
+		assertEquals("USED_UP", byNumber.get("VOU-STORE-D-202612-000002").get("displayStatus"));
+		assertEquals(0.0, byNumber.get("VOU-STORE-D-202612-000002").get("rest"));
+		assertEquals("CLOSED", byNumber.get("VOU-STORE-D-202612-000003").get("displayStatus"));
+		assertEquals("OPEN", byNumber.get("VOU-STORE-B-202612-000001").get("displayStatus"));
+
+		for (String view : new String[] { "OVER_USED", "used_up", "CLOSED", "OPEN" }) {
+			Map<String, Object> filtered = tx(() -> vouchers.page(null, view, null, 0, 20));
+			assertEquals(1L, filtered.get("totalElements"), view);
+		}
+		assertEquals(VOUCHER, ((List<Map<String, Object>>) tx(() -> vouchers.page(null, "OVER_USED", null, 0, 20))
+				.get("content")).get(0).get("voucherNumber"));
+		assertEquals(0L, tx(() -> vouchers.page(null, "SOMETHING", null, 0, 20)).get("totalElements"));
+		Map<String, Object> summary = (Map<String, Object>) all.get("summary");
+		assertEquals(1L, summary.get("overUsedVouchers"));
+		assertEquals(1L, summary.get("openVouchers"), "B's voucher only: something left on it");
+	}
+
 	@Test
 	@DisplayName("3g, Bons du réseau: each voucher's rest after the holds and confirmed uses, its uses, the filters, the"
 			+ " tiles; the API needs read:admin-headoffice-vouchers")
@@ -483,6 +561,8 @@ class HoVoucherConfirmTest {
 		assertEquals(13.0, dRow.get("rest"), "30 less 12 confirmed and 5 held, as the head office answers the stores");
 		assertEquals(ask(d, VOUCHER).getRest(), dRow.get("rest"));
 		assertEquals("OPEN", dRow.get("status"));
+		assertEquals("OPEN", dRow.get("displayStatus"));
+		assertEquals(0.0, dRow.get("overUsedAmount"));
 		List<Map<String, Object>> uses = (List<Map<String, Object>>) dRow.get("uses");
 		assertEquals(Arrays.asList("STORE-B", "STORE-C"), Arrays.asList(uses.get(0).get("storeCode"), uses.get(1).get("storeCode")));
 		assertEquals(Arrays.asList(HoVoucherUse.CONFIRMED, HoVoucherUse.HOLD),
@@ -504,6 +584,7 @@ class HoVoucherConfirmTest {
 
 		Map<String, Object> summary = (Map<String, Object>) all.get("summary");
 		assertEquals(2L, summary.get("openVouchers"));
+		assertEquals(0L, summary.get("overUsedVouchers"));
 		assertEquals(1L, summary.get("heldUses"));
 		assertEquals(1L, summary.get("confirmedUses"));
 		assertEquals(0, summary.get("unconfirmedHolds"));

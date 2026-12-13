@@ -156,6 +156,33 @@ class VoucherUsesDownHandlerTest {
 	}
 
 	@Test
+	@DisplayName("After the step 3 screen test: a use taking the voucher above its amount writes VOUCHER_OVER_USED (Alert),"
+			+ " its return, the amount over; not below the amount; nothing when the event log is off")
+	void overUseWritesAnAlert() {
+		com.digithink.zsretail.core.support.InMemoryEventLog events = new com.digithink.zsretail.core.support.InMemoryEventLog();
+		handler.setTillEvents(new com.digithink.zsretail.store.eventlog.TillEvents(events.eventLog()));
+		com.digithink.zsretail.core.model.ReturnHeader made = new com.digithink.zsretail.core.model.ReturnHeader();
+		made.setId(5L);
+		made.setReturnNumber("RET-202612-000005");
+		voucher().setReturnHeader(made);
+
+		handler.apply(Arrays.asList(use(7, VOUCHER, "STORE-B", "STORE-B261213004", 25.0)), Collections.emptyList());
+		assertTrue(events.codes().isEmpty(), "30 of 30: used up, not over");
+
+		handler.apply(Arrays.asList(use(8, VOUCHER, "STORE-B", "STORE-B261213005", 22.61)), Collections.emptyList());
+		com.digithink.zsretail.core.eventlog.model.EventLogEntry row = events.only("VOUCHER_OVER_USED");
+		assertEquals(com.digithink.zsretail.core.eventlog.EventImportance.ALERT, row.getImportance());
+		assertEquals("RET-202612-000005", row.getSubjectLabel());
+		assertEquals(22.61, row.getAmount(), 0.0005);
+		assertTrue(row.getDetails().contains("VOU-STORE-D-202612-000001") && row.getDetails().contains("52,610 sur 30,000")
+				&& row.getDetails().contains("STORE-B261213005"), row.getDetails());
+
+		events.on = false;
+		handler.apply(Arrays.asList(use(9, VOUCHER, "STORE-C", "STORE-C261213001", 1.0)), Collections.emptyList());
+		assertEquals(1, events.codes().size(), "the log off: nothing more");
+	}
+
+	@Test
 	@DisplayName("A voucher not in this store, or an incomplete record: an error, the others applied")
 	void problems() {
 		JsonNode incomplete = use(10, VOUCHER, "STORE-B", "STORE-B261213005", 0.0);

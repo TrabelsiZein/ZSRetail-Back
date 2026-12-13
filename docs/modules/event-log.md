@@ -112,6 +112,8 @@ Indexes:
     own ticket saved without the head office's check (offline, too slow, another refusal)
   - 3.7.0, exchange step 2 fixes (subject `RETURN`, Alert): `FOREIGN_RETURN_REFUSED`, a refused attempt between
     stores (a `FOREIGN_*` refusal), never for a number no store has (`FOREIGN_TICKET_UNKNOWN`)
+  - 3.7.0, exchange step 3 after the screen test (subject `RETURN`, Alert): `VOUCHER_OVER_USED`, a use of the
+    store's voucher confirmed in another store, copied down, takes it above its amount
 - `RECEIPT_REPRINTED` is an Alert, because the ticket printer opens the drawer on every print.
 
 ## The helper: `EventLog`
@@ -177,6 +179,7 @@ pending events.
 | `RETURN_DONE` (Notable) | `ReturnHeaderService.processReturn` | return | amount, lines, ticket returned, cash or voucher; the badge's owner (MAKE_RETURN) |
 | `RETURN_NOT_CHECKED` (Alert, 3.7.0) | `OwnReturnGuard.confirm` (exchange 2d, written after the commit) | return | the return's amount; the return, the ticket, the reason ("le siège ne répond pas", "refus du siège CODE"...), the other stores' returns not counted, the copy leaving with the scheduled push |
 | `FOREIGN_RETURN_REFUSED` (Alert, 3.7.0) | `TillEvents.foreignReturnRefused`, from `ExchangeAPI` (`Échange`), `ReturnHeaderAPI` ticket-details (`Recherche du ticket`) and process-return (`Retour`); written at once (`writeNow`), the request having rolled back | return (no id, the ticket's number as label) | the `FOREIGN_*` code as the new value; the gesture, the ticket, its store when the refusal names it, the reason in French (already returned in another store with the stores, item and quantities; the head office not answering or refusing; the selling store or this store not taking part; ambiguous number; convention ticket; loyalty refusals; unknown item; exchange only). Not for `FOREIGN_TICKET_UNKNOWN` (mistyped, or not sent up yet) nor the store's own refusals (`EXCHANGE_*`, too old, not completed) |
+| `VOUCHER_OVER_USED` (Alert, 3.7.0) | `TillEvents.voucherOverUsed`, from `VoucherUsesDownHandler` (the copies down `VOUCHER_USES`, also pulled at the heartbeat), with its WARN line; written after the use's commit | return (the voucher's return, its number as label) | the amount over the voucher's (used + given up − amount); the voucher, used of amount, the other store's sale and amount confirmed by the head office, after a use here not checked by the head office (`VOUCHER_NOT_CHECKED`) |
 | `EXCHANGE_DONE` (Notable, 3.7.0) | `ExchangeService.exchange` (its return writes no `RETURN_DONE`, its ticket its `SALE_VALIDATED`) | return | the credit as the amount; the ticket given back, the return, the new ticket and its total, the difference paid, the rest kept as a voucher or given up; the badge's owner (MAKE_RETURN) |
 | `CASH_MOVEMENT` (Notable) | `CashMovementService.record` | movement | type, amount, note; the badge's owner when a badge allowed it |
 | `SESSION_OPENED` (Step), `SESSION_OPENING_GAP` (Notable) | `CashierSessionService.openSession` | session | the float; the gap: float left → float typed, the gap as the amount |

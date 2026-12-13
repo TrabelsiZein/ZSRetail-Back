@@ -26,12 +26,20 @@ import com.digithink.zsretail.headoffice.repository.HoVoucherUseRepository;
  * "Bons du réseau" page (GET /admin/headoffice/vouchers). A page of vouchers, newest first, each with its figures and its
  * uses through the head office: amount, {@code usedAmount} (the issuing store's own uses not held here, as it
  * reported them), {@code forfeitedAmount}, {@code heldAmount} (HOLD uses), {@code confirmedAmount}, {@code rest} (as a
- * store asking now would read it, never below 0); and the tiles: open vouchers, uses held and confirmed, holds not
- * confirmed after headoffice.voucher-hold-unconfirmed-after-hours. Read only.
+ * store asking now would read it); and the tiles: open vouchers, uses held and confirmed, holds not confirmed after
+ * headoffice.voucher-hold-unconfirmed-after-hours. Read only. After the step 3 screen test: {@code rest} below 0 when
+ * the voucher is over-used (no longer capped at 0), {@code overUsedAmount}, {@code displayStatus} (OPEN, USED_UP,
+ * OVER_USED, CLOSED; the stored {@code status} unchanged), the status filter on displayStatus, the tile
+ * {@code overUsedVouchers}, and "open" counting the vouchers with something left.
  */
 @Service
 @ConditionalOnInstallation(Installation.HEAD_OFFICE)
 public class HoNetworkVouchers {
+
+	/** After the step 3 screen test: the page's statuses (displayStatus), beside the stored CLOSED. */
+	static final String OPEN = HoVoucher.OPEN;
+	static final String USED_UP = "USED_UP";
+	static final String OVER_USED = "OVER_USED";
 
 	static final int DEFAULT_SIZE = 20;
 	static final int MAX_SIZE = 100;
@@ -76,7 +84,8 @@ public class HoNetworkVouchers {
 	/** The tiles of the page. */
 	Map<String, Object> summary() {
 		Map<String, Object> summary = new LinkedHashMap<>();
-		summary.put("openVouchers", vouchers.countByStatus(HoVoucher.OPEN));
+		summary.put("openVouchers", vouchers.countByView(OPEN)); // after the step 3 screen test: something left on them
+		summary.put("overUsedVouchers", vouchers.countByView(OVER_USED));
 		summary.put("heldUses", uses.countByStatus(HoVoucherUse.HOLD));
 		summary.put("confirmedUses", uses.countByStatus(HoVoucherUse.CONFIRMED));
 		summary.put("unconfirmedHolds", holds.unconfirmed().size());
@@ -121,11 +130,30 @@ public class HoNetworkVouchers {
 		row.put("forfeitedAmount", voucher.getForfeitedAmount());
 		row.put("heldAmount", Quantities.roundAmount(held));
 		row.put("confirmedAmount", Quantities.roundAmount(confirmed));
-		row.put("rest", Quantities.roundAmount(Math.max(0.0, HoVoucherRegistry.rest(voucher) - held - confirmed)));
+		double rest = Quantities.roundAmount(HoVoucherRegistry.rest(voucher) - held - confirmed);
+		row.put("rest", rest); // after the step 3 screen test: below 0 when over-used, no longer capped
+		row.put("overUsedAmount", rest < 0 ? Quantities.roundAmount(-rest) : 0.0);
 		row.put("status", voucher.getStatus());
+		row.put("displayStatus", displayStatus(voucher.getStatus(), rest));
 		row.put("source", voucher.getSource());
 		row.put("uses", useRows);
 		return row;
+	}
+
+	/**
+	 * After the step 3 screen test: the voucher's status on the page, from its rest through the head office (the stored
+	 * status stays the registry's, read by the stores' checks): OVER_USED below 0 (a use of the issuing store not checked
+	 * by the head office came on top of the uses confirmed elsewhere), USED_UP at 0, otherwise the stored OPEN or CLOSED.
+	 * The page's filter (HoVoucherRepository.VIEW) applies the same rules.
+	 */
+	static String displayStatus(String stored, double rest) {
+		if (rest < 0) {
+			return OVER_USED;
+		}
+		if (rest == 0) {
+			return USED_UP;
+		}
+		return HoVoucher.CLOSED.equals(stored) ? HoVoucher.CLOSED : OPEN;
 	}
 
 	private static boolean blank(String value) {

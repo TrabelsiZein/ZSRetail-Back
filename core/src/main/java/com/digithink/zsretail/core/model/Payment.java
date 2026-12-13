@@ -27,7 +27,10 @@ import lombok.NoArgsConstructor;
  */
 @Entity
 // 3.2.0: the payments of a ticket (the Journal, the tickets X / Z, the session details), by an index (db/3.2.0/update.sql step 19; Hibernate creates it on a new database)
-@Table(indexes = @Index(name = "ix_payment_sales_header", columnList = "sales_header_id"))
+// 3.7.0, after the exchange step 3 screen test: ix_payment_reference, a voucher's uses read by its number
+// (PaymentRepository.findVoucherUses; db/3.7.0 section payment-reference)
+@Table(indexes = { @Index(name = "ix_payment_sales_header", columnList = "sales_header_id"),
+		@Index(name = "ix_payment_reference", columnList = "paymentReference") }) // the logical name: no @Column on it
 @Data
 @EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor

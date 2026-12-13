@@ -29,18 +29,39 @@ public interface HoVoucherRepository extends _BaseRepository<HoVoucher, Long> {
 	@Query("select v from HoVoucher v where v.id = :id")
 	Optional<HoVoucher> lockById(@Param("id") Long id);
 
+	/** The registry's rest: amount less the issuing store's own unchecked uses and the amount given up (HoVoucherRegistry.rest). */
+	String REGISTRY_REST = "(coalesce(v.amount, 0) - coalesce(v.usedAmount, 0) - coalesce(v.forfeitedAmount, 0))";
+
+	/** The uses held or confirmed through the head office, against the voucher's rest (HoNetworkVouchers.row). */
+	String COUNTED_USES = "(select coalesce(sum(u.amount), 0) from HoVoucherUse u where u.voucher = v"
+			+ " and u.status in ('HOLD', 'CONFIRMED'))";
+
+	/**
+	 * After the step 3 screen test: the page's status (HoNetworkVouchers.displayStatus), to the millime: OVER_USED the
+	 * uses above the registry's rest; USED_UP nothing left; CLOSED and OPEN the stored status with something left. Null:
+	 * every voucher; another value: none.
+	 */
+	String VIEW = "(:view is null"
+			+ " or (:view = 'OVER_USED' and " + COUNTED_USES + " > " + REGISTRY_REST + " + 0.0005)"
+			+ " or (:view = 'USED_UP' and " + COUNTED_USES + " >= " + REGISTRY_REST + " - 0.0005 and " + COUNTED_USES
+			+ " <= " + REGISTRY_REST + " + 0.0005)"
+			+ " or (:view in ('OPEN', 'CLOSED') and v.status = :view and " + COUNTED_USES + " < " + REGISTRY_REST
+			+ " - 0.0005))";
+
 	/**
 	 * 3.7.0, exchange part 3g: the network's vouchers for the "Bons du réseau" page, newest first, their store fetched;
-	 * each filter ignored when null ({@code number}: a part of it, any case, given as %PART%).
+	 * each filter ignored when null ({@code number}: a part of it, any case, given as %PART%). After the step 3 screen
+	 * test, {@code view} is the page's status, not the stored one ({@link #VIEW}).
 	 */
 	@Query(value = "select v from HoVoucher v join fetch v.store s where (:storeId is null or s.id = :storeId)"
-			+ " and (:status is null or v.status = :status) and (:number is null or upper(v.voucherNumber) like :number)"
+			+ " and " + VIEW + " and (:number is null or upper(v.voucherNumber) like :number)"
 			+ " order by v.voucherDate desc, v.id desc",
 			countQuery = "select count(v) from HoVoucher v where (:storeId is null or v.store.id = :storeId)"
-					+ " and (:status is null or v.status = :status) and (:number is null or upper(v.voucherNumber) like :number)")
-	Page<HoVoucher> search(@Param("storeId") Long storeId, @Param("status") String status, @Param("number") String number,
+					+ " and " + VIEW + " and (:number is null or upper(v.voucherNumber) like :number)")
+	Page<HoVoucher> search(@Param("storeId") Long storeId, @Param("view") String view, @Param("number") String number,
 			Pageable page);
 
-	/** 3.7.0, part 3g: the vouchers in this status (the page's tiles). */
-	long countByStatus(String status);
+	/** After the step 3 screen test: the vouchers in this page status (the tiles "open" and "over-used"). */
+	@Query("select count(v) from HoVoucher v where " + VIEW)
+	long countByView(@Param("view") String view);
 }

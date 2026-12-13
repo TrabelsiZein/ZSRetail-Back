@@ -28,8 +28,12 @@ public interface PaymentRepository extends _BaseRepository<Payment, Long> {
 	/**
 	 * 3.7.0, exchange part 3g: the payments of this store's finished tickets made with a voucher (its number as their
 	 * reference), oldest first: the voucher's uses here (the return's detail). A pending or cancelled ticket used none.
+	 * After the step 3 screen test: the number cast to varchar (SQLServer2012Dialect: varchar(255), the column's type),
+	 * so SQL Server seeks the index ix_payment_reference (db/3.7.0) rather than converting the column; the driver sends
+	 * text as nvarchar.
 	 */
-	@Query("SELECT p FROM Payment p JOIN FETCH p.salesHeader sh JOIN p.paymentMethod m WHERE p.paymentReference = :number"
+	@Query("SELECT p FROM Payment p JOIN FETCH p.salesHeader sh JOIN p.paymentMethod m"
+			+ " WHERE p.paymentReference = cast(:number as string)"
 			+ " AND m.type = com.digithink.zsretail.core.model.enumeration.PaymentMethodType.RETURN_VOUCHER"
 			+ " AND sh.status IN (com.digithink.zsretail.core.model.enumeration.TransactionStatus.COMPLETED,"
 			+ " com.digithink.zsretail.core.model.enumeration.TransactionStatus.REFUNDED)"

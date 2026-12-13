@@ -265,6 +265,14 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   `read:admin-headoffice-vouchers` given to ADMIN, which the unconfirmed list now needs too (was the Stores page's). The
   day journal shows a voucher of another store as its own entry « <method> (STORE) ». Events
   `FOREIGN_VOUCHER_USED` (Notable) and `FOREIGN_VOUCHER_REFUSED` (Alert, never for an unknown number).
+- Exchange step 3, after the screen test (`docs/roadmap/exchange.md`, "Step 3, fixes after the screen test"): an
+  over-used voucher is shown and flagged. Head office `GET /admin/headoffice/vouchers`: `rest` below 0 when over-used
+  (no longer capped at 0), `overUsedAmount`, `displayStatus` (OPEN, USED_UP, OVER_USED, CLOSED; the stored `status`
+  unchanged), the status filter on `displayStatus`, the tile `overUsedVouchers`, `openVouchers` counting the vouchers
+  with something left; a WARN line when a return copy or a snapshot takes a voucher below 0. Store: the Alert
+  `VOUCHER_OVER_USED` when a use copied down takes the voucher above its amount; the return detail's
+  `returnVoucher.overUsedAmount` and `notChecked` on its own tickets paid without the head office's check (when the
+  voucher was used elsewhere); the Retours list's `usedElsewhereCount` / `usedElsewhereAmount`.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -324,6 +332,13 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   BC without the page is refused ("ERP refused"). No change in core or in the front.
 
 ### Fixes
+- Exchange step 3, after the screen test: a store learns the other stores' uses of its vouchers at its next heartbeat
+  (an ONLINE answer whose `voucherUsesVersion` is above its cursor pulls `VOUCHER_USES` at once, `HeartbeatJob`), not
+  only at the copies down (`headoffice.pull.interval-seconds`, 30 minutes by default): its offline leniency used a stale
+  balance, and a voucher used 22.610 at store B was taken whole at its own store while the head office was down. Nothing
+  on the sale path; no fetch without an announced change.
+- Return detail: the voucher's uses read by an index (`ix_payment_reference`), the number sent as varchar
+  (`PaymentRepository.findVoucherUses`); it read the whole payment table.
 - Loyalty push (exchange 2e): a movement of a return whose ticket is not in this store's database (no sale linked)
   goes up with the ticket's number (the return's `original_sales_number`), so the head office never takes its
   give-back for a manual adjustment refused without the store's adjust right (`LoyaltyMovementCopyRepository`).
@@ -481,6 +496,10 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   unique (voucher, store, sale), foreign key to `return_voucher`) and head office column
   `ho_voucher_use.released_by varchar(100)` (where `ho_voucher_use` is). In Hibernate's form (`VoucherUsesTablesTest`,
   `HoVoucherUseReleasedByTest`). Run on the local 3.7.0 databases.
+- Section `payment-reference` (exchange step 3, after the screen test): index `ix_payment_reference` on
+  `payment (payment_reference)`, on every database that has `payment`, in Hibernate's form (`PaymentReferenceIndexTest`;
+  `@Index` on `Payment`). Run on the local 3.7.0 databases with `devenv/db-update.ps1`. Release notes: the over-used
+  vouchers line.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops
