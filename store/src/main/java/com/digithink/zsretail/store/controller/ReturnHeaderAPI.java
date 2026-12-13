@@ -35,6 +35,7 @@ import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.ProcessReturnRequestDTO;
 import com.digithink.zsretail.store.exception.TillRightRequiredException;
 import com.digithink.zsretail.store.service.ReturnHeaderService;
+import com.digithink.zsretail.store.service.ReturnHistoryRows;
 import com.digithink.zsretail.store.posmachine.service.SessionPosMachineService;
 
 import lombok.extern.log4j.Log4j2;
@@ -65,6 +66,10 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 
 	@Autowired
 	private QuantityPolicy quantityPolicy;
+
+	/** After the exchange step 3 screen test (F8): the history's page in one query. */
+	@Autowired
+	private ReturnHistoryRows returnHistoryRows;
 
 	/** 3.2.0, POS machines step 2: the POS machine of each return's session (the history's column). */
 	@Autowired
@@ -306,89 +311,39 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 				catch (Exception e1) { try { to = java.time.LocalDate.parse(dateTo.trim()).atTime(23, 59, 59); } catch (Exception e2) {} }
 			}
 
-			final java.time.LocalDateTime finalFrom = from;
-			final java.time.LocalDateTime finalTo = to;
-			final String finalSearch = search;
-			final String finalReturnType = returnType;
-			final String finalVoucherStatus = voucherStatus;
-			final String finalSyncStatus = syncStatus;
-			final String finalSessionNumber = sessionNumber != null && !sessionNumber.trim().isEmpty() ? sessionNumber.trim() : null;
-
-			org.springframework.data.jpa.domain.Specification<ReturnHeader> spec = (root, query, cb) -> {
-				List<javax.persistence.criteria.Predicate> predicates = new ArrayList<>();
-
-				// Pre-create LEFT JOINs (reused for both filtering and search)
-				javax.persistence.criteria.Join<?, ?> shJoin = root.join("originalSalesHeader", javax.persistence.criteria.JoinType.LEFT);
-				javax.persistence.criteria.Join<?, ?> vJoin  = root.join("returnVoucher",         javax.persistence.criteria.JoinType.LEFT);
-
-				if (finalFrom != null) predicates.add(cb.greaterThanOrEqualTo(root.get("returnDate"), finalFrom));
-				if (finalTo   != null) predicates.add(cb.lessThanOrEqualTo(root.get("returnDate"), finalTo));
-
-				if (finalReturnType != null && !finalReturnType.trim().isEmpty())
-					predicates.add(cb.equal(root.get("returnType"), finalReturnType));
-
-				if (finalSyncStatus != null && !finalSyncStatus.equalsIgnoreCase("all") && !finalSyncStatus.trim().isEmpty()) {
-					try {
-						predicates.add(cb.equal(root.get("synchronizationStatus"),
-								com.digithink.zsretail.core.model.enumeration.SynchronizationStatus.valueOf(finalSyncStatus.toUpperCase())));
-					} catch (Exception ignored) {}
-				}
-
-				if (finalVoucherStatus != null && !finalVoucherStatus.trim().isEmpty()) {
-					predicates.add(cb.isNotNull(vJoin.get("id")));
-					predicates.add(cb.equal(vJoin.get("status"), finalVoucherStatus));
-				}
-
-				if (finalSearch != null && !finalSearch.trim().isEmpty()) {
-					query.distinct(true);
-					String p = "%" + finalSearch.trim().toLowerCase() + "%";
-					predicates.add(cb.or(
-							cb.like(cb.lower(root.get("returnNumber")), p),
-							cb.like(cb.lower(shJoin.get("salesNumber")), p),
-							cb.like(cb.lower(root.get("originalSalesNumber")), p), // 3.7.0, exchange 2c: another store's
-							cb.like(cb.lower(vJoin.get("voucherNumber")), p)));
-				}
-
-				if (finalSessionNumber != null) {
-					predicates.add(cb.equal(root.get("cashierSession").get("sessionNumber"), finalSessionNumber));
-				}
-
-				return cb.and(predicates.toArray(new javax.persistence.criteria.Predicate[0]));
-			};
-
-			org.springframework.data.domain.Page<ReturnHeader> resultPage = returnHeaderRepository.findAll(
-					spec, org.springframework.data.domain.PageRequest.of(page, size,
-							org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "returnDate")));
+			// after the step 3 screen test (F8): the page in one query (ReturnHistoryRows), the filters moved there
+			org.springframework.data.domain.PageRequest.of(page, size); // a page below 0 or a size below 1 refused, as before
+			ReturnHistoryRows.PageRows found = returnHistoryRows.page(ReturnHistoryRows.filters(from, to, search, returnType,
+					voucherStatus, syncStatus, sessionNumber), page, size);
 
 			// 3.2.0, POS machines step 2: the POS machine of each return's session, one query for the page
-			Map<Long, String> machineNames = sessionPosMachineService.namesBySession(resultPage.getContent().stream()
-					.filter(h -> h.getCashierSession() != null).map(h -> h.getCashierSession().getId())
-					.collect(java.util.stream.Collectors.toSet()));
+			Map<Long, String> machineNames = sessionPosMachineService.namesBySession(found.sessionIds.stream()
+					.filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet()));
 			// after the step 3 screen test: the vouchers used in other stores, one query for the page (none without a voucher)
 			Map<Long, Map<String, Object>> elsewhere = voucherUsesList == null ? java.util.Collections.emptyMap()
-					: voucherUsesList.elsewhereByVoucher(resultPage.getContent().stream()
-							.filter(h -> h.getReturnVoucher() != null && h.getReturnVoucher().getId() != null)
-							.map(h -> h.getReturnVoucher().getId()).collect(java.util.stream.Collectors.toSet()));
+					: voucherUsesList.elsewhereByVoucher(found.voucherIds.stream()
+							.filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet()));
 			List<Map<String, Object>> content = new ArrayList<>();
-			for (ReturnHeader h : resultPage.getContent()) {
-				Map<String, Object> row = toListMap(h);
-				row.put("posMachineName", h.getCashierSession() == null ? null
-						: machineNames.get(h.getCashierSession().getId()));
+			for (int i = 0; i < found.rows.size(); i++) {
+				Map<String, Object> row = found.rows.get(i);
+				Long sessionId = found.sessionIds.get(i);
+				Long voucherId = found.voucherIds.get(i);
+				row.put("posMachineName", sessionId == null ? null : machineNames.get(sessionId));
 				Object voucher = row.get("returnVoucher");
-				if (voucher instanceof Map && elsewhere.containsKey(h.getReturnVoucher().getId())) {
+				if (voucher instanceof Map && voucherId != null && elsewhere.containsKey(voucherId)) {
 					@SuppressWarnings("unchecked")
 					Map<String, Object> voucherMap = (Map<String, Object>) voucher;
-					voucherMap.putAll(elsewhere.get(h.getReturnVoucher().getId()));
+					voucherMap.putAll(elsewhere.get(voucherId));
 				}
 				content.add(row);
 			}
 
 			Map<String, Object> response = new HashMap<>();
 			response.put("content", content);
-			response.put("totalElements", resultPage.getTotalElements());
-			response.put("totalPages", resultPage.getTotalPages());
-			response.put("number", resultPage.getNumber());
-			response.put("size", resultPage.getSize());
+			response.put("totalElements", found.total);
+			response.put("totalPages", (int) ((found.total + size - 1) / size));
+			response.put("number", page);
+			response.put("size", size);
 			return ResponseEntity.ok(response);
 		} catch (Exception e) {
 			log.error("ReturnHeaderAPI::getHistory:error: " + getDetailedMessage(e), e);

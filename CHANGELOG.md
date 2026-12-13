@@ -339,6 +339,13 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   on the sale path; no fetch without an announced change.
 - Return detail: the voucher's uses read by an index (`ix_payment_reference`), the number sent as varchar
   (`PaymentRepository.findVoucherUses`); it read the whole payment table.
+- Store Retours list (`GET /return-header/history`, F8): the page is read in one query (`ReturnHistoryRows`: the fields
+  the list shows, left joins on the ticket, the user, the session and its cashier, the voucher and its customer; one
+  count; one query for the page's exchange ticket numbers) instead of each return loaded with its links one by one
+  (8 rows about 1.7 s at store D, 10 rows about 4 s at store B). Same answer, filters, paging and sort. The type and
+  voucher-status filters work: they were compared as strings with the enum columns and the list answered 500 whenever
+  one was chosen; the page's voucher statuses read PENDING, USED (= COMPLETED) and EXPIRED (PENDING past its expiry
+  date), an unknown value matches nothing.
 - Loyalty push (exchange 2e): a movement of a return whose ticket is not in this store's database (no sale linked)
   goes up with the ticket's number (the return's `original_sales_number`), so the head office never takes its
   give-back for a manual adjustment refused without the store's adjust right (`LoyaltyMovementCopyRepository`).
