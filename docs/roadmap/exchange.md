@@ -520,6 +520,21 @@ card's member. No new job, no new configuration key, no new bean (`InstallationB
 - **Third store.** `HoForeignReturnsServiceTest.thirdStoreSeesReturns`: B gave back all of D's ticket, C reads every
   line returned (nothing left) and its return of any line is refused 409 naming B, nothing saved.
 
+### Step 2, last touches before the push (2026-12-13)
+
+- **Voucher and refund slip of a ticket of another store**: the store on its own line « Magasin d'origine : <name> »
+  (the code without a name) under « Ticket original : <number> », as the exchange ticket prints it, no longer
+  "(magasin CODE)" in the ticket's line; same template switch (ORIGINAL_TICKET). The data of this store's returns is
+  unchanged (the key only for another store's ticket: the old ticket snapshots still match).
+- **Dev databases**: `devenv/db-update.ps1` runs the whole version script on the local databases marked with the
+  version; run on the nine 3.7.0 databases, all sections there.
+- **Return period of a ticket of another store** (read-only, not changed): the period of the store doing the exchange
+  (`MAX_DAYS_FOR_RETURN` of this store, `ReturnHeaderService.canReturnSoldOn`, called by
+  `ForeignReturnService.ticket` at the lookup and again at the exchange); the head office checks none and does not
+  know the selling store's. Kept on purpose: the customer is served by the rules of the store in front of them. A
+  network that wants one rule sets the same period in every store; a period of the selling store (or the shorter of
+  the two) would need the head office to know each store's, a later choice.
+
 ## Later (after 01/01)
 
 - Step 2, tickets of other stores (above); step 3, vouchers of other stores: the head office as the authority (both the origin

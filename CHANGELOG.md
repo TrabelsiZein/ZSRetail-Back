@@ -318,6 +318,11 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   to the lines. Now 5.653 and 107.397 everywhere (with the front's change).
 
 ### Build
+- `devenv/db-update.ps1` (dev only): runs the whole script of the pom's version (`db/<version>/update.sql`) on every
+  local database whose APP_VERSION is that version, or on the databases named (`-Databases`, `-List` to see them);
+  never `pos_db_prod`, no backup, the password read from the head office's machine file. The dev databases had been
+  marked 3.7.0 by the script's first sections and missed the later ones (a start adds columns, never a type or a
+  nullability). Run on the nine local 3.7.0 databases on 2026-12-13: all sections now there.
 - `xml-apis` excluded from `poi-ooxml` in `core/pom.xml` (it came through batik-all 1.13 → batik-dom): a duplicate of
   the JDK's `java.xml` packages (`javax.xml.parsers`, `org.xml.sax`, `org.w3c.dom`), it broke the Eclipse build of
   `LoyaltyImportFile` ("package accessible from more than one module"). No runtime change: the JDK's module always
