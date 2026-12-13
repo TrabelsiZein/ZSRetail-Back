@@ -46,6 +46,17 @@ public interface HoReturnRepository extends _BaseRepository<HoReturn, Long> {
 	 * gives back to the month of its original sale (original_completed_date in [from, to)), in these stores. Native, on
 	 * the filtered index ix_ho_return_convention_card: one Index Seek. Never called with no store.
 	 */
+	/**
+	 * 3.7.0, exchange 2b: [originalLineNo, itemCode, quantity, store id, return number] of every line of the COMPLETED
+	 * returns of one store's ticket: the store's own returns (no original store code) and the other stores' returns of it
+	 * (the original store code is the selling store's). On ix_ho_return_original_sales_number.
+	 */
+	@Query("select l.originalLineNo, l.itemCode, l.quantity, r.store.id, r.returnNumber from HoReturnLine l"
+			+ " join l.returnCopy r where r.originalSalesNumber = :number and r.status = 'COMPLETED'"
+			+ " and ((r.originalStoreCode is null and r.store.id = :storeId) or r.originalStoreCode = :storeCode)")
+	List<Object[]> returnedLines(@Param("number") String salesNumber, @Param("storeId") Long storeId,
+			@Param("storeCode") String storeCode);
+
 	@Query(value = "select r.convention_amount from ho_return r"
 			+ " where r.convention_card_number = :card and r.convention_code = :code"
 			+ " and r.original_completed_date >= :from and r.original_completed_date < :to"

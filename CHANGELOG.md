@@ -157,6 +157,17 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   `hol_link_right` (code `FOREIGN_RETURNS`, `ForeignReturns`, every store linked to a head office; never received:
   off; an answer without it keeps the saved value). `GET /config` gains `foreignReturnsEnabled` (false without the
   bean). Part 2a carries the switch only: nothing changes at the till until parts 2c and 2d.
+- Exchange step 2, part 2b (`docs/roadmap/exchange.md`): the head office's two live calls of the exchanges between
+  stores, under `/ho/**` (the store's key). `GET /ho/tickets/{number}`: the ticket copy with this number whatever its
+  store, its lines with what every store already returned and what is left, whether it has a convention card or a
+  loyalty card; refused with a code each: `FOREIGN_RETURNS_OFF` (403, the asking store), `FOREIGN_TICKET_UNKNOWN` (404),
+  `FOREIGN_TICKET_AMBIGUOUS` (409, never one picked), `FOREIGN_TICKET_STORE_OFF` (403). `POST /ho/returns/live`: one
+  return copy, the ticket's row locked, the quantities counted again, saved by the push's upsert (a repeat or the later
+  push only updates it); 409 `FOREIGN_RETURN_OVER` / `FOREIGN_RETURN_LINE_UNKNOWN`, 400 `FOREIGN_RETURN_INVALID`. The
+  returned quantity is computed from the return copies (no table); an old return without line numbers is matched by its
+  item code. The copies: a return line carries `originalLineNo` (its place in the ticket's copy) only from a store
+  taking part, a return `originalStoreCode` only on another store's ticket (both absent otherwise: the copies and hashes
+  of before); the head office keeps them when a later copy comes without them.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -321,10 +332,14 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
 - Section `ho-exchange` (exchange part 1d): on a head office database only (guarded by its tables), three nullable
   columns, null on every copy of before: `ho_ticket.exchange_return_number varchar(50)`,
   `ho_return.exchange_sales_number varchar(50)`, `ho_return.voucher_forfeited_amount double precision`. In
-  Hibernate's form (`HoExchangeColumnsTest`). Not yet run on a dev database.
+  Hibernate's form (`HoExchangeColumnsTest`).
 - Section `ho-foreign-returns` (exchange step 2, part 2a): `ho_store.foreign_returns bit`, nullable (null: off),
-  on a head office database only (guarded by its table). In Hibernate's form (`HoExchangeColumnsTest`). Not yet run
-  on a dev database.
+  on a head office database only (guarded by its table). In Hibernate's form (`HoExchangeColumnsTest`).
+- Section `ho-returned-lines` (exchange step 2, part 2b): `ho_return_line.original_line_no int` and
+  `ho_return.original_store_code varchar(50)` (nullable), `ix_ho_ticket_sales_number` and
+  `ix_ho_return_original_sales_number` (each guarded by its name); on a head office database only. In Hibernate's
+  form (`HoExchangeColumnsTest`). The two indexes read every ticket and return once: outside the opening hours on a
+  large head office.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops

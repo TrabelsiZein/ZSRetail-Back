@@ -37,7 +37,9 @@ import lombok.ToString;
 @Entity
 @Table(name = "ho_return",
 		uniqueConstraints = @UniqueConstraint(name = "uk_ho_return_store_number", columnNames = { "store_id", "return_number" }),
-		indexes = @Index(name = "ix_ho_return_return_date", columnList = "return_date"))
+		indexes = { @Index(name = "ix_ho_return_return_date", columnList = "return_date"),
+				// 3.7.0, exchange 2b: what is already returned of a ticket (GET /ho/tickets/{number}, the live returns)
+				@Index(name = "ix_ho_return_original_sales_number", columnList = "original_sales_number") })
 @Data
 @EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor
@@ -62,7 +64,17 @@ public class HoReturn extends _BaseEntity {
 	@Column(length = 20)
 	private String returnType;
 
+	@Column(name = "original_sales_number") // named for ix_ho_return_original_sales_number (the same column as before)
 	private String originalSalesNumber;
+
+	/**
+	 * 3.7.0, exchange step 2, part 2b: the code of the store that sold the returned ticket, on the return of another
+	 * store's ticket only (as the store sent it); null on a return of the store's own ticket and on every copy of before.
+	 * A copy without it keeps the code received (it never changes).
+	 */
+	@Column(name = "original_store_code", length = 50)
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String originalStoreCode;
 
 	private Double totalReturnAmount;
 

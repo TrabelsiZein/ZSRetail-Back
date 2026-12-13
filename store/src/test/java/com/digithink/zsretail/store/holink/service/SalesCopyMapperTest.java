@@ -868,4 +868,36 @@ class SalesCopyMapperTest {
 		assertNull(returned.getLines().get(1).getSellerName());
 		assertFalse(mapper.writeValueAsString(returned.getLines().get(1)).contains("seller"));
 	}
+
+	@Test
+	@DisplayName("3.7.0, exchange 2b: with the positions (a store taking part), each return line names its line in the"
+			+ " ticket's copy; without them (every other store) no originalLineNo key: the copy and its hash as before")
+	void originalLinePositions() throws Exception {
+		SalesLine soap = line(IDS[5], item(IDS[8], "ITM-100", "Soap"), 2, null, null);
+		SalesLine shampoo = line(IDS[6], item(IDS[9], "ITM-200", "Shampoo"), 1, null, null);
+		TicketCopyDTO ticket = SalesCopyMapper.ticket(fullTicket(), Arrays.asList(shampoo, soap), null);
+		java.util.Map<Long, Integer> positions = SalesCopyMapper.linePositions(Arrays.asList(shampoo, soap));
+		for (TicketLineCopyDTO sold : ticket.getLines()) {
+			Long id = "ITM-100".equals(sold.getItemCode()) ? soap.getId() : shampoo.getId();
+			assertEquals(sold.getLineNo(), positions.get(id), "the same numbering as the ticket's copy");
+		}
+		ReturnHeader header = new ReturnHeader();
+		header.setId(IDS[1]);
+		header.setReturnNumber("RET-0009");
+		header.setReturnDate(SOLD);
+		header.setStatus(TransactionStatus.COMPLETED);
+		header.setReturnType(ReturnType.SIMPLE_RETURN);
+		ReturnLine back = new ReturnLine();
+		back.setId(IDS[7]);
+		back.setOriginalSalesLine(shampoo);
+		back.setItem(shampoo.getItem());
+		back.setQuantity(BigDecimal.ONE);
+		ReturnCopyDTO taking = SalesCopyMapper.returnCopy(header, Arrays.asList(back), null, positions);
+		assertEquals(positions.get(shampoo.getId()), taking.getLines().get(0).getOriginalLineNo());
+		assertNull(taking.getOriginalStoreCode(), "a return of the store's own ticket names no store");
+		ReturnCopyDTO plain = SalesCopyMapper.returnCopy(header, Arrays.asList(back));
+		assertNull(plain.getLines().get(0).getOriginalLineNo());
+		String json = mapper.writeValueAsString(plain);
+		assertFalse(json.contains("originalLineNo") || json.contains("originalStoreCode"), json);
+	}
 }

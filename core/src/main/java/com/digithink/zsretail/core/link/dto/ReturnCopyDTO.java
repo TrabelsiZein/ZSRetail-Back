@@ -33,6 +33,13 @@ public class ReturnCopyDTO {
 
 	/** Sales number of the returned ticket. */
 	private String originalSalesNumber;
+	/**
+	 * 3.7.0, exchange step 2, part 2b: the code of the store that sold the returned ticket, only on the return of another
+	 * store's ticket (exchange between stores, part 2c); absent on a return of the store's own ticket (its JSON and hash
+	 * as before; an older head office ignores it).
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String originalStoreCode;
 
 	private Double totalReturnAmount;
 

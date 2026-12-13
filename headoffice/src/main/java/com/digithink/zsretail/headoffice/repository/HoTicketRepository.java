@@ -7,6 +7,7 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -16,6 +17,22 @@ import com.digithink.zsretail.headoffice.model.HoTicket;
 public interface HoTicketRepository extends _BaseRepository<HoTicket, Long> {
 
 	Optional<HoTicket> findByStoreIdAndSalesNumber(Long storeId, String salesNumber);
+
+	/**
+	 * 3.7.0, exchange 2b: every copy with this number, whatever its store, the store fetched (more than one: the number is
+	 * ambiguous, never one picked). On ix_ho_ticket_sales_number.
+	 */
+	@Query("select t from HoTicket t join fetch t.store where t.salesNumber = :number")
+	List<HoTicket> findAllBySalesNumber(@Param("number") String number);
+
+	/**
+	 * 3.7.0, exchange 2b: the ticket's row locked until the transaction ends (PESSIMISTIC_WRITE: SQL Server's updlock,
+	 * holdlock, rowlock), by its primary key so only this row is locked: two live returns of one ticket count and save one
+	 * after the other.
+	 */
+	@Lock(javax.persistence.LockModeType.PESSIMISTIC_WRITE)
+	@Query("select t from HoTicket t where t.id = :id")
+	Optional<HoTicket> lockById(@Param("id") Long id);
 
 	/** Task 3.3: tickets of every store whose header discount came from this promotion code. */
 	long countByPromotionCode(String promotionCode);

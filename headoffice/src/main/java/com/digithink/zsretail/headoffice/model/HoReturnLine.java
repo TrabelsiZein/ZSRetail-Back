@@ -40,6 +40,15 @@ public class HoReturnLine extends _BaseEntity {
 	@Column(nullable = false)
 	private Integer lineNo;
 
+	/**
+	 * 3.7.0, exchange step 2, part 2b: the position of the returned line in its ticket's copy (HoTicketLine.lineNo), as
+	 * the store sent it (a store taking part in the exchanges between stores); null otherwise and on every copy of before
+	 * (then the head office matches the line by its item code, docs/roadmap/exchange.md "Part 2b").
+	 */
+	@Column(name = "original_line_no")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Integer originalLineNo;
+
 	private String itemCode;
 
 	private String itemName;

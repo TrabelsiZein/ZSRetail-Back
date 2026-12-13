@@ -1,7 +1,10 @@
 package com.digithink.zsretail.headoffice.service;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import com.digithink.zsretail.core.link.dto.PaymentCopyDTO;
 import com.digithink.zsretail.core.link.dto.ReturnCopyDTO;
@@ -113,6 +116,10 @@ final class HoSalesCopyMapper {
 		target.setStatus(copy.getStatus());
 		target.setReturnType(copy.getReturnType());
 		target.setOriginalSalesNumber(copy.getOriginalSalesNumber());
+		// 3.7.0, exchange 2b: the selling store of another store's ticket; a copy without it keeps the one received
+		if (copy.getOriginalStoreCode() != null) {
+			target.setOriginalStoreCode(copy.getOriginalStoreCode());
+		}
 		target.setTotalReturnAmount(copy.getTotalReturnAmount());
 		target.setDiscountPercentage(copy.getDiscountPercentage());
 		target.setCashierLogin(copy.getCashierLogin());
@@ -131,12 +138,22 @@ final class HoSalesCopyMapper {
 		target.setConventionPublicAmount(copy.getConventionPublicAmount()); // B2: null from an older store
 		target.setConventionPaidAmount(copy.getConventionPaidAmount());
 
+		// 3.7.0, exchange 2b: a copy sent without the lines' positions (the store's switch turned off since the live call)
+		// keeps those received, line by line when it is the same line (same number, same item)
+		Map<Integer, HoReturnLine> received = new HashMap<>();
+		target.getLines().forEach(row -> received.put(row.getLineNo(), row));
 		target.getLines().clear();
 		int lineNo = 0;
 		for (ReturnLineCopyDTO line : orEmpty(copy.getLines())) {
 			HoReturnLine row = new HoReturnLine();
 			row.setReturnCopy(target);
 			row.setLineNo(++lineNo);
+			Integer originalLineNo = line.getOriginalLineNo();
+			HoReturnLine before = received.get(lineNo);
+			if (originalLineNo == null && before != null && Objects.equals(before.getItemCode(), line.getItemCode())) {
+				originalLineNo = before.getOriginalLineNo();
+			}
+			row.setOriginalLineNo(originalLineNo);
 			row.setItemCode(line.getItemCode());
 			row.setItemName(line.getItemName());
 			row.setQuantity(line.getQuantity());

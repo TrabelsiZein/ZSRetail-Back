@@ -263,6 +263,61 @@ fallback is `LOC001`); the head office lookup of 2b answers "ambiguous" when two
   `HeadOfficeHeartbeatAPITest.answerCarriesForeignReturns` and the answer's field list, `AppConfigAPITest
   .foreignReturnsEnabled`, `HoExchangeColumnsTest.foreignReturnsColumn` (Hibernate's form = the section).
 
+### Part 2b, what was built and decided
+
+ZEN (2026-12-13): each own store has its own location code; loyalty belongs to the head office at the own stores. The
+"ambiguous" answer stays anyway. Worth knowing: a head office already keeps `ho_store.code` (the store's
+`DEFAULT_LOCATION`) unique and the number's tail is a fixed 9 digits (yyMMdd + 3), so within one head office two stores
+print the same number only past 999 tickets in a day, or with a number of another shape.
+
+- **Copies**: `ReturnLineCopyDTO.originalLineNo`, the returned line's place in its ticket's copy (the ticket copy numbers
+  its lines 1, 2, 3... by line id: `SalesCopyMapper.linePositions`), sent only while the store's switch is on
+  (`JpaSalesDocumentSource.positions`, one query on the ticket's lines; off: nothing read, the copy and its hash as
+  before). `ReturnCopyDTO.originalStoreCode`, the selling store, only on the return of another store's ticket: nothing
+  sets it before 2c. Both `NON_NULL`. The head office keeps a value received when a later copy comes without it (the
+  switch turned off between the live call and the push), line by line when it is the same line (same number, same item).
+- **Database** (section `ho-returned-lines`): `ho_return_line.original_line_no` (int), `ho_return.original_store_code`
+  (varchar(50)), `ix_ho_ticket_sales_number`, `ix_ho_return_original_sales_number` (single-column: they seek with the
+  driver's nvarchar parameters). `HoReturn.originalSalesNumber` gained `@Column(name = "original_sales_number")` for its
+  index (the same column).
+- **Returned quantity**: no table; `ReturnedQuantities` counts the lines of the ticket's COMPLETED returns
+  (`HoReturnRepository.returnedLines`): the selling store's own (no original store code) and the other stores' (the
+  original store code is the selling store's). A line with its `originalLineNo` counts on that line when it is the same
+  item. **The weak case**: a line without it (every return of before 2b, and of a store not taking part) is matched by
+  its item code, on the ticket's lines of that item in line order, each filled up to its quantity, the rest on the last.
+  A ticket selling one item on two lines (two prices, a promotion on one) may have an old return counted on the wrong
+  line; the item's total is right, the split between its lines may not be.
+- **Call 1** `GET /ho/tickets/{number}` (`HoForeignReturnsService.ticket`, read only): refused, in this order, asking store
+  not taking part (403 `FOREIGN_RETURNS_OFF`), no copy with this number (404 `FOREIGN_TICKET_UNKNOWN`), several (409
+  `FOREIGN_TICKET_AMBIGUOUS`, `params.stores`), the selling store not taking part (403 `FOREIGN_TICKET_STORE_OFF`). The
+  answer: the store (code, name), the figures, `withConventionCard`, `withLoyaltyCard`, the lines with
+  `returnedQuantity` and `remainingQuantity`. No payments (a foreign ticket is exchanged only, part 2c decides if it
+  needs them). The number is trimmed; `{number:.+}` keeps a dot.
+- **Call 2** `POST /ho/returns/live` (`liveReturn`, one transaction): the asking store must take part; the selling store
+  is the copy's `originalStoreCode` (absent or the asking store's own code: its own ticket) and must take part. The
+  ticket is found, then its row locked by primary key (`lockById`, PESSIMISTIC_WRITE: SQL Server's updlock, holdlock,
+  rowlock on that one row), the returned quantities counted again without this same return (store + number: a repeat is
+  never counted against itself), every COMPLETED line checked: over what is left, 409 `FOREIGN_RETURN_OVER` with
+  `lineNo`, `itemCode`, `requested`, `remaining`; a line naming a line the ticket does not have or another item, 409
+  `FOREIGN_RETURN_LINE_UNKNOWN`; another store's ticket needs each line's `originalLineNo` (400
+  `FOREIGN_RETURN_INVALID`); the store's own ticket without positions is matched by item code. Then saved by
+  `SalesCopyReceiver.saveReturn` (the push's upsert, made package-visible): the later push of the same return only
+  updates its row. Another store's ticket not at the head office: 404; the store's own: saved unchecked (it checked it).
+- **Security**: both under `/ho/**` (the store's key; the asking store is the principal), as the other live calls: only
+  the stores of this head office, an inactive store refused by its key. No head-office-to-store call, no new job.
+- **Answer codes** for 2c's messages: `FOREIGN_RETURNS_OFF`, `FOREIGN_TICKET_UNKNOWN`, `FOREIGN_TICKET_AMBIGUOUS`,
+  `FOREIGN_TICKET_STORE_OFF`, `FOREIGN_RETURN_OVER`, `FOREIGN_RETURN_LINE_UNKNOWN`, `FOREIGN_RETURN_INVALID`.
+- **Left for 2c / 2d**: until the selling store sends its own returns live (2d), the head office counts its returns of
+  the last 30 minutes (the push's rhythm) only once pushed: a unit returned at the selling store and, before the push,
+  at another store passes both. The repeat of a live return deletes and inserts its lines again (the upsert's way): the
+  same figures, new line ids.
+- Tests: `HoForeignReturnsServiceTest` (H2, the real repositories, receiver and lock: the answer, every store counted,
+  old returns by item, the cards, the four refusals, the repeat, the later push, the line refusals, not taking part, the
+  own ticket not pushed yet, the API's bodies, two returns of the last unit at once: one saved, the other 409 after
+  waiting on the lock), `HoExchangeColumnsTest` (the section = Hibernate's columns and indexes, the mapper keeping the
+  positions), `SalesCopyMapperTest.originalLinePositions`, `SalesCopyLinePositionsTest`. `InstallationBeansProofTest`
+  170 to 172.
+
 ## Later (after 01/01)
 
 - Step 2, tickets of other stores (above); step 3, vouchers of other stores: the head office as the authority (both the origin

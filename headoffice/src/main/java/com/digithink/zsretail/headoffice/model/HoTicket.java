@@ -38,7 +38,9 @@ import lombok.ToString;
 @Entity
 @Table(name = "ho_ticket",
 		uniqueConstraints = @UniqueConstraint(name = "uk_ho_ticket_store_number", columnNames = { "store_id", "sales_number" }),
-		indexes = @Index(name = "ix_ho_ticket_sales_date", columnList = "sales_date"))
+		indexes = { @Index(name = "ix_ho_ticket_sales_date", columnList = "sales_date"),
+				// 3.7.0, exchange 2b: a ticket found by its number alone, whatever its store (GET /ho/tickets/{number})
+				@Index(name = "ix_ho_ticket_sales_number", columnList = "sales_number") })
 @Data
 @EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor

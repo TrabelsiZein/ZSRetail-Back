@@ -135,7 +135,12 @@ public class SalesCopyReceiver {
 		tickets.save(ticket);
 	}
 
-	private void saveReturn(Store store, ReturnCopyDTO copy) {
+	/**
+	 * One return copy saved by (store, return number): the 30-minute push's upsert, also the live return's
+	 * (HoForeignReturnsService, 3.7.0 exchange 2b), so a live return sent again or pushed later only updates its row.
+	 * In the caller's transaction.
+	 */
+	void saveReturn(Store store, ReturnCopyDTO copy) {
 		required(copy.getReturnNumber(), "returnNumber");
 		required(copy.getReturnDate(), "returnDate");
 		required(copy.getStatus(), "status");

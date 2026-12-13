@@ -198,6 +198,16 @@ public final class SalesCopyMapper {
 	 * the header their sum. Without a card nothing is added: the same JSON as before.
 	 */
 	public static ReturnCopyDTO returnCopy(ReturnHeader header, List<ReturnLine> lines, CardNames card) {
+		return returnCopy(header, lines, card, null);
+	}
+
+	/**
+	 * 3.7.0, exchange step 2, part 2b: with the position of each returned line in its ticket's copy (originalLineNo, the
+	 * ticket's copy numbering its lines 1, 2, 3... in the store's order: {@link #linePositions}); positions null (a store
+	 * not taking part in the exchanges between stores): none sent, the same JSON as before.
+	 */
+	public static ReturnCopyDTO returnCopy(ReturnHeader header, List<ReturnLine> lines, CardNames card,
+			Map<Long, Integer> positions) {
 		ReturnCopyDTO copy = new ReturnCopyDTO();
 		copy.setReturnNumber(header.getReturnNumber());
 		copy.setReturnDate(header.getReturnDate());
@@ -245,6 +255,9 @@ public final class SalesCopyMapper {
 			if (sold != null) {
 				lineCopy.setSellerCode(sold.getSellerCode());
 				lineCopy.setSellerName(sold.getSellerName());
+				if (positions != null) { // 3.7.0, exchange 2b: its place in the ticket's copy
+					lineCopy.setOriginalLineNo(positions.get(sold.getId()));
+				}
 			}
 			copy.getLines().add(lineCopy);
 		}
@@ -258,6 +271,19 @@ public final class SalesCopyMapper {
 			copy.setConventionPaidAmount(amount(card.paidAmount));
 		}
 		return copy;
+	}
+
+	/**
+	 * 3.7.0, exchange step 2, part 2b: each line of a ticket by id, with its number in the ticket's copy (1, 2, 3... in
+	 * the store's order, as {@link #ticket} numbers them).
+	 */
+	public static Map<Long, Integer> linePositions(List<SalesLine> ticketLines) {
+		Map<Long, Integer> positions = new LinkedHashMap<>();
+		int lineNo = 0;
+		for (SalesLine line : inStoreOrder(ticketLines)) {
+			positions.put(line.getId(), ++lineNo);
+		}
+		return positions;
 	}
 
 	/** A millime figure as the copies' numbers travel (a double: 12.345 prints 12.345); null stays null. */

@@ -33,6 +33,7 @@ import org.springframework.context.annotation.ClassPathScanningCandidateComponen
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 
 import com.digithink.zsretail.core.link.dto.ReturnCopyDTO;
+import com.digithink.zsretail.core.link.dto.ReturnLineCopyDTO;
 import com.digithink.zsretail.core.link.dto.TicketCopyDTO;
 import com.digithink.zsretail.headoffice.model.HoReturn;
 import com.digithink.zsretail.headoffice.model.HoTicket;
@@ -69,6 +70,74 @@ class HoExchangeColumnsTest {
 		String statement = "if object_id(n'ho_store', n'u') is not null and col_length(n'ho_store', n'foreign_returns')"
 				+ " is null alter table ho_store add foreign_returns bit;";
 		assertTrue(section.contains(statement), statement);
+	}
+
+	@Test
+	@DisplayName("Exchange 2b: the returned lines' columns and the two indexes, Hibernate's and the section's, guarded")
+	void returnedLinesColumns() throws Exception {
+		List<String> ddl = hibernateDdl();
+		String section = normalised(section("ho-returned-lines"));
+		String[][] columns = { { "ho_return_line", "original_line_no", "int" },
+				{ "ho_return", "original_store_code", "varchar(50)" } };
+		for (String[] c : columns) {
+			assertEquals(c[1] + " " + c[2], column(table(ddl, c[0]), c[1]));
+			String statement = "if object_id(n'" + c[0] + "', n'u') is not null and col_length(n'" + c[0] + "', n'" + c[1]
+					+ "') is null alter table " + c[0] + " add " + c[1] + " " + c[2] + ";";
+			assertTrue(section.contains(statement), statement);
+		}
+		String[][] indexes = { { "ix_ho_ticket_sales_number", "ho_ticket", "sales_number" },
+				{ "ix_ho_return_original_sales_number", "ho_return", "original_sales_number" } };
+		for (String[] i : indexes) {
+			String create = "create index " + i[0] + " on " + i[1] + " (" + i[2] + ");";
+			assertTrue(ddl.contains(create), "Hibernate: " + create);
+			assertTrue(section.contains("if object_id(n'" + i[1] + "', n'u') is not null and not exists (select 1 from"
+					+ " sys.indexes where name = n'" + i[0] + "' and object_id = object_id(n'" + i[1] + "')) " + create),
+					"section: " + create);
+		}
+	}
+
+	@Test
+	@DisplayName("Exchange 2b: the mapper stores originalStoreCode and originalLineNo; a copy without them keeps those received")
+	void mapperKeepsPositions() {
+		ReturnCopyDTO live = new ReturnCopyDTO();
+		live.setReturnNumber("R-9");
+		live.setOriginalStoreCode("STORE-D");
+		ReturnLineCopyDTO line = new ReturnLineCopyDTO();
+		line.setItemCode("A");
+		line.setOriginalLineNo(2);
+		live.getLines().add(line);
+		HoReturn row = new HoReturn();
+		HoSalesCopyMapper.apply(row, live);
+		assertEquals("STORE-D", row.getOriginalStoreCode());
+		assertEquals(Integer.valueOf(2), row.getLines().get(0).getOriginalLineNo());
+
+		ReturnCopyDTO pushed = new ReturnCopyDTO(); // the push after the switch was turned off: no positions
+		pushed.setReturnNumber("R-9");
+		ReturnLineCopyDTO plain = new ReturnLineCopyDTO();
+		plain.setItemCode("A");
+		pushed.getLines().add(plain);
+		HoSalesCopyMapper.apply(row, pushed);
+		assertEquals("STORE-D", row.getOriginalStoreCode(), "kept");
+		assertEquals(Integer.valueOf(2), row.getLines().get(0).getOriginalLineNo(), "kept for the same line");
+
+		ReturnLineCopyDTO other = new ReturnLineCopyDTO();
+		other.setItemCode("B"); // another item at that place: not the same line
+		pushed.getLines().set(0, other);
+		HoSalesCopyMapper.apply(row, pushed);
+		assertNull(row.getLines().get(0).getOriginalLineNo());
+
+		ReturnCopyDTO older = new ReturnCopyDTO();
+		older.setReturnNumber("R-1");
+		String json = toJson(older);
+		assertTrue(!json.contains("originalStoreCode") && !json.contains("originalLineNo"), json);
+	}
+
+	private static String toJson(Object value) {
+		try {
+			return new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().writeValueAsString(value);
+		} catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+			throw new IllegalStateException(e);
+		}
 	}
 
 	@Test

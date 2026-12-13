@@ -339,6 +339,37 @@ ELSE IF COL_LENGTH(N'ho_store', N'foreign_returns') IS NOT NULL
 GO
 -- <<< section ho-foreign-returns
 
+-- >>> section ho-returned-lines
+-- Exchange step 2, part 2b (docs/roadmap/exchange.md): what is returned of each ticket line is counted from the return
+-- copies (no table of its own). ho_return_line.original_line_no (int) is the returned line's position in its ticket's
+-- copy, ho_return.original_store_code (varchar(50)) the selling store on the return of another store's ticket; both
+-- nullable, null on every copy of before. The two indexes find a ticket by its number alone and the returns of a ticket.
+-- On a head office database only (guarded by its tables). In Hibernate's form (HoExchangeColumnsTest). The indexes read
+-- every ticket and return once: on a large head office, run it outside the opening hours.
+IF OBJECT_ID(N'ho_return_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return_line', N'original_line_no') IS NULL
+	alter table ho_return_line add original_line_no int;
+GO
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'original_store_code') IS NULL
+	alter table ho_return add original_store_code varchar(50);
+GO
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_sales_number' AND object_id = OBJECT_ID(N'ho_ticket'))
+	create index ix_ho_ticket_sales_number on ho_ticket (sales_number);
+GO
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_return_original_sales_number' AND object_id = OBJECT_ID(N'ho_return'))
+	create index ix_ho_return_original_sales_number on ho_return (original_sales_number);
+GO
+IF OBJECT_ID(N'ho_ticket', N'U') IS NULL
+	PRINT N'3.7.0 ho-returned-lines: not a head office database, nothing to add.';
+ELSE IF COL_LENGTH(N'ho_return_line', N'original_line_no') IS NOT NULL
+		AND COL_LENGTH(N'ho_return', N'original_store_code') IS NOT NULL
+		AND EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_ticket_sales_number')
+		AND EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_return_original_sales_number')
+	PRINT N'3.7.0 ho-returned-lines: the two columns and the two indexes are there.';
+GO
+-- <<< section ho-returned-lines
+
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens
 -- (front F1 to F5) and the report per seller (B7) are to come: this note is rewritten when the version is closed.

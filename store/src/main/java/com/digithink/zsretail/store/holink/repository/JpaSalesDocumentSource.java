@@ -79,6 +79,13 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 	/** 3.6.0, conventions step 6, U1: the names of a ticket's convention card. */
 	private final ConventionCardRepository cards;
 
+	/**
+	 * 3.7.0, exchange step 2, part 2b: the store's "takes part in the exchanges between stores" switch; on, a return's
+	 * copy carries the position of each returned line in its ticket (absent: a store not linked, or tests built by hand).
+	 */
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private com.digithink.zsretail.core.link.ForeignReturnsSwitch foreignReturns;
+
 	/** 3.7.0, sellers B6: the lines' sellers, by code and name, in the copies (absent only in tests built by hand). */
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private com.digithink.zsretail.store.seller.service.SellerNames sellerNames;
@@ -211,6 +218,18 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 		return lines;
 	}
 
+	/**
+	 * 3.7.0, exchange step 2, part 2b: the positions of the original ticket's lines in its copy, only while the store takes
+	 * part in the exchanges between stores (one query, the ticket's lines); null otherwise (nothing read, the copy as
+	 * before).
+	 */
+	Map<Long, Integer> positions(ReturnHeader header) {
+		if (foreignReturns == null || !foreignReturns.on() || header.getOriginalSalesHeader() == null) {
+			return null;
+		}
+		return SalesCopyMapper.linePositions(salesLines.findBySalesHeader(header.getOriginalSalesHeader()));
+	}
+
 	@Override
 	public Object loadCopy(SalesCopyType type, Long localId) {
 		switch (type) {
@@ -231,7 +250,7 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 			case RETURN:
 				return returnHeaders.findById(localId).map(header -> {
 					ReturnCopyDTO copy = SalesCopyMapper.returnCopy(header,
-							soldSellers(returnLines.findByReturnHeader(header)), returnCard(header));
+							soldSellers(returnLines.findByReturnHeader(header)), returnCard(header), positions(header));
 					if (header.getExchangeSalesHeaderId() != null) { // 3.7.0, exchange part 1d: the new ticket's number
 						copy.setExchangeSalesNumber(salesHeaders.findById(header.getExchangeSalesHeaderId())
 								.map(SalesHeader::getSalesNumber).orElse(null));

@@ -16,6 +16,14 @@ public class ReturnLineCopyDTO {
 
 	/** 1, 2, 3... in the store's line order. */
 	private Integer lineNo;
+	/**
+	 * 3.7.0, exchange step 2, part 2b: the position of the returned ticket line in its ticket, as the ticket's copy numbers
+	 * its lines (TicketLineCopyDTO.lineNo: 1, 2, 3... in the selling store's order), so the head office counts what is
+	 * returned of each line. Sent only by a store taking part in the exchanges between stores (ForeignReturns on): absent
+	 * otherwise, the copy's JSON and hash as before.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Integer originalLineNo;
 
 	private String itemCode;
 
