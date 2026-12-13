@@ -87,6 +87,10 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 	@Autowired(required = false)
 	private com.digithink.zsretail.store.service.ConventionResolver conventionResolver;
 
+	/** 3.7.0, exchange step 2, part 2c: a ticket of another store (absent on a store without a head office). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.service.ForeignReturnService foreignReturnService;
+
 	/**
 	 * 3.6.0, conventions L5: a return is never deleted. The generic DELETE of _BaseController answers 405 here and touches
 	 * nothing: a return gives back stock, money, loyalty points and a convention's use (option B), none of which a delete
@@ -162,13 +166,8 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 		map.put("erpConflictAmount", h.getErpConflictAmount()); // 3.6.0: the ERP's total when its return is not ours
 		map.put("discountPercentage", h.getDiscountPercentage());
 		map.put("createdByUser", cashierOf(h)); // 3.5.0, ticket templates step 3: the voucher reprint's cashier
-		if (h.getOriginalSalesHeader() != null) {
-			SalesHeader sh = h.getOriginalSalesHeader();
-			Map<String, Object> sales = new HashMap<>();
-			sales.put("id", sh.getId());
-			sales.put("salesNumber", sh.getSalesNumber());
-			sales.put("salesDate", sh.getSalesDate());
-			sales.put("totalAmount", sh.getTotalAmount());
+		Map<String, Object> sales = originalInfo(h);
+		if (sales != null) {
 			map.put("originalSalesHeader", sales);
 		}
 		putExchange(map, h);
@@ -192,6 +191,33 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			map.put("returnVoucher", v);
 		}
 		return map;
+	}
+
+	/**
+	 * The ticket given back as the return screens and prints read it: {id, salesNumber, salesDate, totalAmount}. 3.7.0,
+	 * exchange 2c: a ticket of another store from the return's snapshot, {id: null, salesNumber, salesDate, totalAmount:
+	 * null, storeCode, storeName}. Null when the return has neither.
+	 */
+	static Map<String, Object> originalInfo(ReturnHeader h) {
+		SalesHeader sh = h.getOriginalSalesHeader();
+		if (sh == null && !h.foreignOriginal()) {
+			return null;
+		}
+		Map<String, Object> info = new HashMap<>();
+		if (sh != null) {
+			info.put("id", sh.getId());
+			info.put("salesNumber", sh.getSalesNumber());
+			info.put("salesDate", sh.getSalesDate());
+			info.put("totalAmount", sh.getTotalAmount());
+		} else {
+			info.put("id", null);
+			info.put("salesNumber", h.getOriginalSalesNumber());
+			info.put("salesDate", h.getOriginalSalesDate());
+			info.put("totalAmount", null);
+			info.put("storeCode", h.getOriginalStoreCode());
+			info.put("storeName", h.getOriginalStoreName());
+		}
+		return info;
 	}
 
 	/**
@@ -273,6 +299,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 					predicates.add(cb.or(
 							cb.like(cb.lower(root.get("returnNumber")), p),
 							cb.like(cb.lower(shJoin.get("salesNumber")), p),
+							cb.like(cb.lower(root.get("originalSalesNumber")), p), // 3.7.0, exchange 2c: another store's
 							cb.like(cb.lower(vJoin.get("voucherNumber")), p)));
 				}
 
@@ -320,7 +347,14 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 		try {
 			log.info("ReturnHeaderAPI::getTicketDetails: ticketNumber=" + ticketNumber);
 
-			SalesHeader salesHeader = salesHeaderRepository.findBySalesNumber(ticketNumber)
+			java.util.Optional<SalesHeader> found = salesHeaderRepository.findBySalesNumber(ticketNumber);
+			// 3.7.0, exchange step 2, part 2c: not this store's while the store takes part in the exchanges between
+			// stores (the switch read now, not the front's /config): the head office is asked (call 1). Switch off: the
+			// 400 of before, no call.
+			if (!found.isPresent() && foreignReturnService != null && foreignReturnService.on()) {
+				return ResponseEntity.ok(foreignReturnService.ticketDetails(ticketNumber));
+			}
+			SalesHeader salesHeader = found
 					.orElseThrow(() -> new IllegalArgumentException("Ticket not found: " + ticketNumber));
 
 			// 3.1.0: as the return itself (ReturnHeaderService.processReturn): a pending or cancelled ticket is refused when it
@@ -457,6 +491,12 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 
 			return ResponseEntity.ok(response);
 
+		} catch (com.digithink.zsretail.store.exception.ExchangeRefusal e) { // 3.7.0, exchange 2c: another store's ticket
+			log.warn("ReturnHeaderAPI::getTicketDetails: refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.getStatus()).body(e.body());
+		} catch (IllegalStateException e) { // 3.7.0, exchange 2c: another store's ticket not completed or too old
+			log.warn("ReturnHeaderAPI::getTicketDetails: " + e.getMessage());
+			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
 		} catch (IllegalArgumentException e) {
 			log.error("ReturnHeaderAPI::getTicketDetails:validation error: " + e.getMessage(), e);
 			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
@@ -493,6 +533,14 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			if (request.getReturnType() == com.digithink.zsretail.core.model.enumeration.ReturnType.SIMPLE_RETURN
 					&& !service.isSimpleReturnEnabled()) {
 				return ResponseEntity.badRequest().body(createErrorResponse("Simple return is not enabled"));
+			}
+
+			// 3.7.0, exchange 2c: a ticket of another store is given back in an exchange only
+			if (foreignReturnService != null && foreignReturnService.handles(request.getTicketNumber().trim())) {
+				com.digithink.zsretail.store.exception.ExchangeRefusal refusal = new com.digithink.zsretail.store.exception.ExchangeRefusal(
+						409, com.digithink.zsretail.store.service.ForeignReturnService.EXCHANGE_ONLY,
+						"A ticket of another store is given back in an exchange only");
+				return ResponseEntity.status(refusal.getStatus()).body(refusal.body());
 			}
 
 			ReturnHeader returnHeader = service.processReturn(request, currentUser);
@@ -537,13 +585,9 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 		returnResponse.put("status", returnHeader.getStatus());
 		returnResponse.put("discountPercentage", returnHeader.getDiscountPercentage());
 
-		// Add original sales header info (avoiding circular references)
-		if (returnHeader.getOriginalSalesHeader() != null) {
-			Map<String, Object> originalSalesHeaderInfo = new HashMap<>();
-			originalSalesHeaderInfo.put("id", returnHeader.getOriginalSalesHeader().getId());
-			originalSalesHeaderInfo.put("salesNumber", returnHeader.getOriginalSalesHeader().getSalesNumber());
-			originalSalesHeaderInfo.put("salesDate", returnHeader.getOriginalSalesHeader().getSalesDate());
-			originalSalesHeaderInfo.put("totalAmount", returnHeader.getOriginalSalesHeader().getTotalAmount());
+		// Add original sales header info (avoiding circular references); 3.7.0, exchange 2c: or the snapshot
+		Map<String, Object> originalSalesHeaderInfo = originalInfo(returnHeader);
+		if (originalSalesHeaderInfo != null) {
 			returnResponse.put("originalSalesHeader", originalSalesHeaderInfo);
 		}
 
@@ -608,13 +652,11 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			returnHeaderInfo.put("discountPercentage", returnHeader.getDiscountPercentage());
 			returnHeaderInfo.put("createdByUser", cashierOf(returnHeader)); // 3.5.0, ticket templates step 3
 
-			if (returnHeader.getOriginalSalesHeader() != null) {
-				Map<String, Object> originalSalesHeaderInfo = new HashMap<>();
-				originalSalesHeaderInfo.put("id", returnHeader.getOriginalSalesHeader().getId());
-				originalSalesHeaderInfo.put("salesNumber", returnHeader.getOriginalSalesHeader().getSalesNumber());
-				originalSalesHeaderInfo.put("salesDate", returnHeader.getOriginalSalesHeader().getSalesDate());
-				originalSalesHeaderInfo.put("totalAmount", returnHeader.getOriginalSalesHeader().getTotalAmount());
+			Map<String, Object> originalSalesHeaderInfo = originalInfo(returnHeader); // 3.7.0, exchange 2c: or the snapshot
+			if (originalSalesHeaderInfo != null) {
 				returnHeaderInfo.put("originalSalesHeader", originalSalesHeaderInfo);
+			}
+			if (returnHeader.getOriginalSalesHeader() != null) {
 				// 3.6.0, conventions B5: the original ticket's convention and card, masked (nothing without a card)
 				if (conventionResolver != null && returnHeader.getOriginalSalesHeader().getConventionCardId() != null) {
 					conventionResolver.putTicketConvention(returnHeaderInfo,
@@ -693,7 +735,8 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 		lineData.put("lineTotalIncludingVat", line.getLineTotalIncludingVat());
 		lineData.put("notes", line.getNotes());
 		lineData.put("synched", line.getSynched());
-		Integer vatPercent = line.getOriginalSalesLine() != null ? line.getOriginalSalesLine().getVatPercent() : null;
+		Integer vatPercent = line.getOriginalSalesLine() != null ? line.getOriginalSalesLine().getVatPercent()
+				: line.getOriginalVatPercent(); // 3.7.0, exchange 2c: the snapshot of another store's line
 		if (vatPercent == null && line.getItem() != null) {
 			vatPercent = line.getItem().getDefaultVAT();
 		}

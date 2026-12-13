@@ -168,6 +168,17 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   item code. The copies: a return line carries `originalLineNo` (its place in the ticket's copy) only from a store
   taking part, a return `originalStoreCode` only on another store's ticket (both absent otherwise: the copies and hashes
   of before); the head office keeps them when a later copy comes without them.
+- Exchange step 2, part 2c (`docs/roadmap/exchange.md`): a store taking part in the exchanges between stores gives
+  back, in an exchange only, a ticket of another store. ticket-details asks the head office (call 1) when the ticket is
+  not this store's and the switch is on (read at each lookup; off: the 400 of before, no call): the same answer plus
+  `foreign: {storeCode, storeName}`, its lines by `lineNo`, an item unknown here not returnable, the exchange only.
+  POST /exchange reads the ticket again, makes the return in a new `ForeignReturnService` (`doProcessReturn` not
+  changed: items by code, the store's return period on the ticket's date, the amounts as for a ticket of this store),
+  keeps a snapshot of the ticket and its lines on the return, and asks the head office to check and save it (call 2)
+  as the last step before the commit: not answered or refused, everything rolls back. Refused: a ticket with a
+  convention card or a loyalty card (until 2e), process-return of such a ticket (`FOREIGN_EXCHANGE_ONLY`). The
+  readers of the original ticket use the snapshot (copies, journal, receipt, ERP export: the number as text, the
+  customer when this store has it, else the default one). RFID tags and the sellers of the return lines left out.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -340,6 +351,13 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   `ix_ho_return_original_sales_number` (each guarded by its name); on a head office database only. In Hibernate's
   form (`HoExchangeColumnsTest`). The two indexes read every ticket and return once: outside the opening hours on a
   large head office.
+- Section `store-foreign-returns` (exchange step 2, part 2c): `return_header.original_sales_header_id` and
+  `return_line.original_sales_line_id` nullable (foreign keys kept; `ix_return_line_original_sales_line` dropped and
+  made again), ten nullable snapshot columns: `return_header` `original_store_code varchar(50)`,
+  `original_store_name`, `original_sales_number`, `original_customer_code`, `original_loyalty_card`
+  (`varchar(255)`), `original_sales_date datetime2`; `return_line` `original_line_no int`,
+  `original_discount_percentage double precision`, `original_promotion_code varchar(100)`, `original_vat_percent
+  int`. In Hibernate's form (`ExchangeColumnsTest`). Run on the dev stores B and D.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops

@@ -1,0 +1,509 @@
+package com.digithink.zsretail.store.service;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import com.digithink.zsretail.core.config.ConditionalOnInstallation;
+import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.link.dto.ForeignTicketDTO;
+import com.digithink.zsretail.core.link.dto.ReturnCopyDTO;
+import com.digithink.zsretail.core.link.dto.SalesCopyResultDTO;
+import com.digithink.zsretail.core.model.CashierSession;
+import com.digithink.zsretail.core.model.Customer;
+import com.digithink.zsretail.core.model.Item;
+import com.digithink.zsretail.core.model.ReturnHeader;
+import com.digithink.zsretail.core.model.ReturnLine;
+import com.digithink.zsretail.core.model.ReturnVoucher;
+import com.digithink.zsretail.core.model.UserAccount;
+import com.digithink.zsretail.core.model.enumeration.ItemType;
+import com.digithink.zsretail.core.model.enumeration.ReturnType;
+import com.digithink.zsretail.core.model.enumeration.SessionStatus;
+import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
+import com.digithink.zsretail.core.repository.CashierSessionRepository;
+import com.digithink.zsretail.core.repository.CustomerRepository;
+import com.digithink.zsretail.core.repository.ItemRepository;
+import com.digithink.zsretail.core.repository.ReturnLineRepository;
+import com.digithink.zsretail.core.repository.SalesHeaderRepository;
+import com.digithink.zsretail.core.service.QuantityPolicy;
+import com.digithink.zsretail.core.service.StockMovementService;
+import com.digithink.zsretail.core.service.StockService;
+import com.digithink.zsretail.core.utils.Quantities;
+import com.digithink.zsretail.store.dto.ProcessReturnRequestDTO;
+import com.digithink.zsretail.store.exception.ExchangeRefusal;
+import com.digithink.zsretail.store.holink.client.HeadOfficeClient;
+import com.digithink.zsretail.store.holink.dto.LiveAnswer;
+import com.digithink.zsretail.store.holink.service.ForeignReturns;
+import com.digithink.zsretail.store.holink.service.SalesCopyMapper;
+
+import lombok.extern.log4j.Log4j2;
+
+/**
+ * 3.7.0, exchange step 2, part 2c (docs/roadmap/exchange.md): a ticket of another store of the network given back in an
+ * exchange. The ticket is not in this database: the head office answers it (call 1, GET /ho/tickets/{number}) with what
+ * is left to return of each line, and checks and saves the return under its lock (call 2, POST /ho/returns/live), the
+ * last step of the exchange before its commit. The switch is read at each question ({@link ForeignReturns#on()}): off,
+ * no call is made and the ticket is "not found" as before.
+ * <p>
+ * Exchange only (no cash refund, no plain voucher). Refused: a ticket with a convention card, a ticket with a loyalty
+ * card (until part 2e). Items are matched by item code; a line whose item this store does not know is not returnable.
+ * The store's own return period applies to the ticket's date. Left out: RFID tags, the sellers of the return lines,
+ * loyalty and conventions (their tickets are refused). The amounts follow ReturnHeaderService.doProcessReturn (which is
+ * not changed): each line's share of its line, then the ticket's header discount (its % or its ratio).
+ * <p>
+ * Refusals are {@link ExchangeRefusal}s, answered {error, code, params}: the head office's codes passed on
+ * (FOREIGN_TICKET_UNKNOWN, FOREIGN_TICKET_AMBIGUOUS, FOREIGN_TICKET_STORE_OFF, FOREIGN_RETURNS_OFF, FOREIGN_RETURN_OVER,
+ * FOREIGN_RETURN_LINE_UNKNOWN, FOREIGN_RETURN_INVALID) and this store's: FOREIGN_HEAD_OFFICE_OFFLINE (no answer),
+ * FOREIGN_HEAD_OFFICE_REFUSED (a refusal without a code), FOREIGN_CONVENTION_TICKET, FOREIGN_LOYALTY_TICKET,
+ * FOREIGN_ITEM_UNKNOWN, FOREIGN_EXCHANGE_ONLY (process-return of such a ticket).
+ */
+@Service
+@ConditionalOnInstallation(Installation.LINKED_TO_HEAD_OFFICE)
+@Log4j2
+public class ForeignReturnService {
+
+	public static final String HEAD_OFFICE_OFFLINE = "FOREIGN_HEAD_OFFICE_OFFLINE";
+	public static final String HEAD_OFFICE_REFUSED = "FOREIGN_HEAD_OFFICE_REFUSED";
+	public static final String CONVENTION_TICKET = "FOREIGN_CONVENTION_TICKET";
+	public static final String LOYALTY_TICKET = "FOREIGN_LOYALTY_TICKET";
+	public static final String ITEM_UNKNOWN = "FOREIGN_ITEM_UNKNOWN";
+	public static final String EXCHANGE_ONLY = "FOREIGN_EXCHANGE_ONLY";
+	/** The head office's code of a return it found invalid (part 2b), also used for an answer saying "not accepted". */
+	public static final String RETURN_INVALID = "FOREIGN_RETURN_INVALID";
+
+	static final String TOO_OLD = "This ticket is too old to be returned";
+	static final String NOT_COMPLETED = "Only completed tickets can be returned";
+
+	@Autowired
+	private ForeignReturns foreignReturns;
+
+	@Autowired
+	private HeadOfficeClient headOfficeClient;
+
+	@Autowired
+	private ReturnHeaderService returnHeaderService;
+
+	@Autowired
+	private SalesHeaderRepository salesHeaderRepository;
+
+	@Autowired
+	private ReturnLineRepository returnLineRepository;
+
+	@Autowired
+	private ItemRepository itemRepository;
+
+	@Autowired
+	private CustomerRepository customerRepository;
+
+	@Autowired
+	private CashierSessionRepository cashierSessionRepository;
+
+	@Autowired
+	private TillRightsGuard tillRightsGuard;
+
+	@Autowired
+	private QuantityPolicy quantityPolicy;
+
+	@Autowired
+	private StockService stockService;
+
+	@Autowired
+	private StockMovementService stockMovementService;
+
+	/** The switch, as saved from the last heartbeat (read at each question, never the /config of the front's start). */
+	public boolean on() {
+		return foreignReturns.on();
+	}
+
+	/**
+	 * A ticket number that is not this store's while the store takes part in the exchanges between stores: the head
+	 * office is asked for it. Switch off: false, nothing read.
+	 */
+	public boolean handles(String ticketNumber) {
+		return on() && ticketNumber != null && !salesHeaderRepository.findBySalesNumber(ticketNumber).isPresent();
+	}
+
+	// ─── Call 1: the ticket ─────────────────────────────────────────
+
+	/**
+	 * Call 1 and this store's checks: the ticket of another store, COMPLETED, without a convention card or a loyalty card,
+	 * within the store's return period. Refused: an {@link ExchangeRefusal} (or IllegalStateException with the texts of
+	 * process-return for a ticket not completed or too old).
+	 */
+	public ForeignTicketDTO ticket(String ticketNumber) {
+		LiveAnswer<ForeignTicketDTO> answer = headOfficeClient.foreignTicket(ticketNumber);
+		refuseUnlessOk(answer);
+		ForeignTicketDTO ticket = answer.getBody();
+		if (!TransactionStatus.COMPLETED.name().equals(ticket.getStatus())) {
+			throw new IllegalStateException(NOT_COMPLETED);
+		}
+		if (ticket.isWithConventionCard()) {
+			throw new ExchangeRefusal(409, CONVENTION_TICKET,
+					"A ticket of another store sold with a convention card cannot be exchanged here", "storeCode",
+					ticket.getStoreCode());
+		}
+		if (ticket.isWithLoyaltyCard()) {
+			throw new ExchangeRefusal(409, LOYALTY_TICKET,
+					"A ticket of another store sold with a loyalty card cannot be exchanged here yet", "storeCode",
+					ticket.getStoreCode());
+		}
+		if (ticket.getSalesDate() != null && !returnHeaderService.canReturnSoldOn(ticket.getSalesDate())) {
+			throw new IllegalStateException(TOO_OLD);
+		}
+		return ticket;
+	}
+
+	/**
+	 * ticket-details for a ticket of another store: the answer of a ticket of this store (the same keys), plus
+	 * {@code foreign: {storeCode, storeName}}; its lines carry {@code lineNo} (no id), only the exchange is offered.
+	 */
+	public Map<String, Object> ticketDetails(String ticketNumber) {
+		ForeignTicketDTO ticket = ticket(ticketNumber);
+		if (!returnHeaderService.isExchangeEnabled()) {
+			throw new ExchangeRefusal(409, ExchangeRefusal.NOT_ENABLED,
+					"A ticket of another store is given back in an exchange only, and the exchange is not enabled");
+		}
+		Map<String, Item> items = itemsByCode(ticket.getLines());
+		boolean decimalAllowed = quantityPolicy.decimalAllowed();
+		List<Map<String, Object>> lines = new ArrayList<>();
+		for (ForeignTicketDTO.Line line : ticket.getLines()) {
+			BigDecimal remaining = Quantities.normalize(nz(line.getRemainingQuantity()));
+			if (remaining.signum() <= 0) {
+				continue;
+			}
+			lines.add(lineDetails(line, items.get(line.getItemCode()), decimalAllowed));
+		}
+
+		Map<String, Object> summary = new HashMap<>();
+		summary.put("id", null);
+		summary.put("salesNumber", ticket.getSalesNumber());
+		summary.put("salesDate", ticket.getSalesDate());
+		summary.put("totalAmount", ticket.getTotalAmount());
+		summary.put("discountAmount", ticket.getDiscountAmount());
+		summary.put("discountPercentage", ticket.getDiscountPercentage());
+		summary.put("discountSource", ticket.getDiscountSource());
+		summary.put("status", ticket.getStatus());
+		summary.put("customerCode", ticket.getCustomerCode());
+		summary.put("customerName", ticket.getCustomerName());
+
+		Map<String, Object> foreign = new HashMap<>();
+		foreign.put("storeCode", ticket.getStoreCode());
+		foreign.put("storeName", ticket.getStoreName());
+
+		Map<String, Object> response = new HashMap<>();
+		response.put("ticket", summary);
+		response.put("salesLines", lines);
+		response.put("canReturn", true);
+		response.put("isSimpleReturnEnabled", false);
+		response.put("isReturnVoucherEnabled", false);
+		response.put("isExchangeEnabled", true);
+		response.put("paidByScannedTickets", false);
+		response.put("blockReturnForPromotion", returnHeaderService.isBlockReturnForPromotion());
+		response.put("foreign", foreign);
+		return response;
+	}
+
+	private static Map<String, Object> lineDetails(ForeignTicketDTO.Line line, Item item, boolean decimalAllowed) {
+		BigDecimal sold = nz(line.getQuantity());
+		BigDecimal returned = Quantities.normalize(nz(line.getReturnedQuantity()));
+		BigDecimal remaining = Quantities.normalize(nz(line.getRemainingQuantity()));
+		Map<String, Object> data = new HashMap<>();
+		data.put("id", null);
+		data.put("lineNo", line.getLineNo());
+		data.put("item", itemData(item, line));
+		data.put("quantity", sold);
+		data.put("unitPrice", line.getUnitPrice());
+		data.put("lineTotal", line.getLineTotal());
+		data.put("discountPercentage", line.getDiscountPercentage());
+		data.put("discountAmount", line.getDiscountAmount());
+		data.put("vatAmount", line.getVatAmount());
+		data.put("vatPercent", line.getVatPercent());
+		data.put("unitPriceIncludingVat", line.getUnitPriceIncludingVat());
+		data.put("lineTotalIncludingVat", line.getLineTotalIncludingVat());
+		data.put("returnedQuantity", returned);
+		data.put("discountSource", line.getDiscountSource());
+		if (line.getPromotionCode() != null) {
+			Map<String, Object> promotion = new HashMap<>();
+			promotion.put("code", line.getPromotionCode());
+			promotion.put("name", line.getPromotionCode());
+			data.put("promotion", promotion);
+		}
+		if (item == null) {
+			data.put("remainingQuantity", 0);
+			data.put("returnable", false);
+			data.put("notReturnableReason", unknownItem(line));
+			return data;
+		}
+		if (!Quantities.isWhole(sold) && !decimalAllowed) {
+			data.put("remainingQuantity", 0);
+			data.put("returnable", false);
+			data.put("notReturnableReason", Quantities.notAllowedInStore(line.getItemCode(), line.getItemName(), sold));
+			return data;
+		}
+		data.put("remainingQuantity", remaining);
+		if (line.getLineTotalIncludingVat() != null) {
+			data.put("remainingLineTotalIncludingVat",
+					line.getLineTotalIncludingVat() - returnedShare(line.getLineTotalIncludingVat(), sold, returned));
+		}
+		data.put("decimalReturned", !Quantities.isWhole(returned));
+		return data;
+	}
+
+	/** The item of a line: this store's (id, name, code, variant), else the ticket's code and name with no id. */
+	private static Map<String, Object> itemData(Item item, ForeignTicketDTO.Line line) {
+		Map<String, Object> data = new HashMap<>();
+		if (item != null) {
+			data.put("id", item.getId());
+			data.put("name", item.getName());
+			data.put("itemCode", item.getItemCode());
+			data.put("variantDescription", item.getVariantDescription());
+		} else {
+			data.put("id", null);
+			data.put("name", line.getItemName());
+			data.put("itemCode", line.getItemCode());
+		}
+		return data;
+	}
+
+	static String unknownItem(ForeignTicketDTO.Line line) {
+		return "Article inconnu dans ce magasin : " + Quantities.itemLabel(line.getItemCode(), line.getItemName())
+				+ ". Il ne peut pas être repris ici.";
+	}
+
+	// ─── The return ─────────────────────────────────────────────────
+
+	/**
+	 * The return of an exchange of a ticket of another store, with its voucher (the credit): the ticket read again (call
+	 * 1), the store's checks, the amounts as doProcessReturn computes them, the snapshot of the ticket and of its lines,
+	 * the stock back in. Call 2 is {@link #confirm}, after the new ticket. Joins the exchange's transaction.
+	 */
+	public ReturnHeader processForeignReturn(ProcessReturnRequestDTO request, UserAccount currentUser) throws Exception {
+		log.info("Processing the return of ticket {} of another store by {}", request.getTicketNumber(),
+				currentUser.getUsername());
+		CashierSession session = cashierSessionRepository.findByCashierAndStatus(currentUser, SessionStatus.OPENED)
+				.orElseThrow(() -> new IllegalStateException("No open cashier session found"));
+		ForeignTicketDTO ticket = ticket(request.getTicketNumber());
+		if (request.getReturnLines() == null || request.getReturnLines().isEmpty()) {
+			throw new IllegalArgumentException("At least one return line is required");
+		}
+		boolean blockPromotions = returnHeaderService.isBlockReturnForPromotion();
+		if (blockPromotions && "PROMOTION".equals(ticket.getDiscountSource())) {
+			throw new IllegalStateException("Ce ticket bénéficie d'une promotion globale. Aucun retour n'est autorisé pour les articles en promotion.");
+		}
+		tillRightsGuard.checkReturn(request, currentUser, session, "RETURN of " + request.getTicketNumber());
+
+		Map<Integer, ForeignTicketDTO.Line> byLineNo = new HashMap<>();
+		for (ForeignTicketDTO.Line line : ticket.getLines()) {
+			byLineNo.put(line.getLineNo(), line);
+		}
+		Map<String, Item> items = itemsByCode(ticket.getLines());
+
+		double totalReturnAmount = 0.0;
+		List<ReturnLine> returnLines = new ArrayList<>();
+		Set<Integer> seen = new LinkedHashSet<>();
+		for (ProcessReturnRequestDTO.ReturnLineDTO asked : request.getReturnLines()) {
+			ForeignTicketDTO.Line line = asked.getLineNo() == null ? null : byLineNo.get(asked.getLineNo());
+			if (line == null || !seen.add(asked.getLineNo())) {
+				throw new IllegalArgumentException("Sales line not found: " + asked.getLineNo());
+			}
+			Item item = items.get(line.getItemCode());
+			if (item == null) {
+				throw new ExchangeRefusal(409, ITEM_UNKNOWN, unknownItem(line), "itemCode", line.getItemCode(), "lineNo",
+						line.getLineNo());
+			}
+			if (blockPromotions && "PROMOTION".equals(line.getDiscountSource())) {
+				String name = line.getItemName() != null ? line.getItemName() : "Article";
+				throw new IllegalStateException("L'article '" + name + "' a été vendu en promotion et ne peut pas être retourné.");
+			}
+			if (asked.getQuantity() == null || asked.getQuantity().signum() <= 0) {
+				throw new IllegalArgumentException("Return quantity must be greater than 0");
+			}
+			BigDecimal sold = nz(line.getQuantity());
+			BigDecimal quantity = Quantities.normalize(asked.getQuantity());
+			if (!Quantities.isWhole(sold) && !quantityPolicy.decimalAllowed()) {
+				throw new IllegalArgumentException(Quantities.notAllowedInStore(line.getItemCode(), line.getItemName(), sold));
+			}
+			quantityPolicy.check(quantity, Quantities.itemLabel(line.getItemCode(), line.getItemName()));
+			BigDecimal alreadyReturned = Quantities.normalize(nz(line.getReturnedQuantity()));
+			BigDecimal remaining = Quantities.normalize(nz(line.getRemainingQuantity()));
+			if (quantity.compareTo(remaining) > 0) {
+				throw new IllegalArgumentException("Return quantity (" + Quantities.plain(quantity)
+						+ ") cannot exceed remaining returnable quantity (" + Quantities.plain(remaining) + ")");
+			}
+
+			double lineHT = d(line.getLineTotal());
+			double lineTTC = d(line.getLineTotalIncludingVat());
+			double totalHT;
+			double totalTTC;
+			boolean decimal = !Quantities.isWhole(sold) || !Quantities.isWhole(quantity) || !Quantities.isWhole(alreadyReturned);
+			if (!decimal) { // the whole formula of doProcessReturn
+				int wholeSold = sold.intValueExact();
+				int wholeQuantity = quantity.intValueExact();
+				totalHT = (lineHT / wholeSold) * wholeQuantity;
+				totalTTC = (lineTTC / wholeSold) * wholeQuantity;
+			} else if (quantity.compareTo(remaining) == 0) { // the return that closes the line: what is left of it
+				totalHT = Quantities.roundAmount(lineHT - returnedShare(lineHT, sold, alreadyReturned));
+				totalTTC = Quantities.roundAmount(lineTTC - returnedShare(lineTTC, sold, alreadyReturned));
+			} else {
+				totalHT = Quantities.shareOf(lineHT, sold, quantity);
+				totalTTC = Quantities.shareOf(lineTTC, sold, quantity);
+			}
+
+			ReturnLine returnLine = new ReturnLine();
+			returnLine.setItem(item);
+			returnLine.setQuantity(quantity);
+			returnLine.setUnitPrice(d(line.getUnitPrice()));
+			returnLine.setUnitPriceIncludingVat(d(line.getUnitPriceIncludingVat()));
+			returnLine.setLineTotal(totalHT);
+			returnLine.setLineTotalIncludingVat(totalTTC);
+			// the sale's cost is not known here: this store's item cost is not the other store's; a service or a discount
+			// item 0 as on any return
+			returnLine.setUnitCost(ItemType.noCost(item.getType()) ? BigDecimal.ZERO.setScale(3) : null);
+			returnLine.setNotes("");
+			returnLine.setOriginalLineNo(line.getLineNo());
+			returnLine.setOriginalDiscountPercentage(line.getDiscountPercentage());
+			returnLine.setOriginalPromotionCode(line.getPromotionCode());
+			returnLine.setOriginalVatPercent(line.getVatPercent());
+			returnLines.add(returnLine);
+			totalReturnAmount += totalTTC;
+		}
+
+		double effective = totalReturnAmount * headerFactor(ticket);
+
+		ReturnHeader returnHeader = new ReturnHeader();
+		returnHeader.setReturnNumber(returnHeaderService.generateReturnNumber());
+		returnHeader.setReturnDate(LocalDateTime.now());
+		returnHeader.setCreatedByUser(currentUser);
+		returnHeader.setCashierSession(session);
+		returnHeader.setReturnType(ReturnType.RETURN_VOUCHER);
+		returnHeader.setStatus(TransactionStatus.COMPLETED);
+		returnHeader.setTotalReturnAmount(effective);
+		returnHeader.setNotes(request.getNotes());
+		returnHeader.setDiscountPercentage(ticket.getDiscountPercentage());
+		returnHeader.setOriginalStoreCode(ticket.getStoreCode());
+		returnHeader.setOriginalStoreName(ticket.getStoreName());
+		returnHeader.setOriginalSalesNumber(ticket.getSalesNumber());
+		returnHeader.setOriginalSalesDate(ticket.getSalesDate());
+		returnHeader.setOriginalCustomerCode(ticket.getCustomerCode());
+		returnHeader = returnHeaderService.save(returnHeader);
+
+		for (ReturnLine returnLine : returnLines) {
+			returnLine.setReturnHeader(returnHeader);
+			returnLineRepository.save(returnLine);
+			stockService.incrementForReturn(returnLine.getItem().getId(), returnLine.getQuantity());
+			stockMovementService.recordVoucherReturn(returnLine.getItem().getId(), returnLine.getQuantity(),
+					returnLine.getUnitPrice(), null, returnLine.getUnitPriceIncludingVat(), returnHeader.getId(),
+					returnHeader.getCashierSession());
+		}
+
+		ReturnVoucher voucher = returnHeaderService.createReturnVoucher(returnHeader, localCustomer(ticket.getCustomerCode()));
+		returnHeader.setReturnVoucher(voucher);
+		return returnHeaderService.save(returnHeader);
+	}
+
+	/**
+	 * Call 2, the last step of the exchange before its commit: the return's copy (originalStoreCode, each line's
+	 * originalLineNo, the new ticket's number) checked and saved by the head office. Not answered, refused or not
+	 * accepted: an {@link ExchangeRefusal}, and the exchange's transaction rolls everything back.
+	 */
+	public void confirm(ReturnHeader returned, String exchangeSalesNumber) {
+		List<ReturnLine> lines = returnLineRepository.findByReturnHeader(returned);
+		ReturnCopyDTO copy = SalesCopyMapper.returnCopy(returned, lines, null);
+		copy.setExchangeSalesNumber(exchangeSalesNumber);
+		LiveAnswer<SalesCopyResultDTO> answer = headOfficeClient.foreignReturn(copy);
+		refuseUnlessOk(answer);
+		if (!answer.getBody().isAccepted()) {
+			throw new ExchangeRefusal(400, RETURN_INVALID,
+					answer.getBody().getMessage() == null ? "The head office did not accept the return"
+							: answer.getBody().getMessage());
+		}
+		log.info("Return {} of ticket {} of store {} saved by the head office", returned.getReturnNumber(),
+				returned.getOriginalSalesNumber(), returned.getOriginalStoreCode());
+	}
+
+	/** The customer of the ticket given back when this store has it, else none (the voucher's customer). */
+	Customer localCustomer(String customerCode) {
+		return customerCode == null ? null : customerRepository.findByCustomerCode(customerCode).orElse(null);
+	}
+
+	/**
+	 * The ticket's header discount on the returned lines, as doProcessReturn: its stored %, else the ratio of its total to
+	 * its lines' total (the fiscal stamp included, as there); 1 without either.
+	 */
+	static double headerFactor(ForeignTicketDTO ticket) {
+		Double pct = ticket.getDiscountPercentage();
+		if (pct != null && pct > 0) {
+			return 1.0 - pct / 100.0;
+		}
+		double linesTTC = 0.0;
+		for (ForeignTicketDTO.Line line : ticket.getLines()) {
+			if (line.getLineTotalIncludingVat() != null) {
+				linesTTC += line.getLineTotalIncludingVat();
+			}
+		}
+		if (linesTTC > 0 && ticket.getTotalAmount() != null && ticket.getTotalAmount() >= 0) {
+			return ticket.getTotalAmount() / linesTTC;
+		}
+		return 1.0;
+	}
+
+	/** Not a 200 with a body: the refusal, passed on with its code and params; no answer: FOREIGN_HEAD_OFFICE_OFFLINE. */
+	static void refuseUnlessOk(LiveAnswer<?> answer) {
+		if (answer.isOk()) {
+			return;
+		}
+		if (!answer.isAnswered()) {
+			throw new ExchangeRefusal(409, HEAD_OFFICE_OFFLINE,
+					"The head office does not answer (" + answer.getMessage() + "): a ticket of another store cannot be"
+							+ " given back now");
+		}
+		if (answer.getCode() == null) {
+			throw new ExchangeRefusal(409, HEAD_OFFICE_REFUSED,
+					answer.getError() == null ? "The head office refused (" + answer.getStatus() + ")" : answer.getError(),
+					"status", answer.getStatus());
+		}
+		throw new ExchangeRefusal(answer.getStatus() == 400 ? 400 : 409, answer.getCode(), answer.getError(),
+				answer.getParams());
+	}
+
+	private Map<String, Item> itemsByCode(List<ForeignTicketDTO.Line> lines) {
+		Set<String> codes = new LinkedHashSet<>();
+		for (ForeignTicketDTO.Line line : lines) {
+			if (line.getItemCode() != null) {
+				codes.add(line.getItemCode());
+			}
+		}
+		Map<String, Item> items = new LinkedHashMap<>();
+		if (!codes.isEmpty()) {
+			for (Item item : itemRepository.findByItemCodeIn(codes)) {
+				items.put(item.getItemCode(), item);
+			}
+		}
+		return items;
+	}
+
+	/** What the earlier returns took of a line's amount (its share for the quantity returned). */
+	private static double returnedShare(double lineAmount, BigDecimal sold, BigDecimal returned) {
+		if (returned == null || returned.signum() <= 0 || sold == null || sold.signum() <= 0) {
+			return 0.0;
+		}
+		return Quantities.shareOf(lineAmount, sold, returned);
+	}
+
+	private static BigDecimal nz(BigDecimal value) {
+		return value == null ? BigDecimal.ZERO : value;
+	}
+
+	private static double d(Double value) {
+		return value == null ? 0.0 : value;
+	}
+}

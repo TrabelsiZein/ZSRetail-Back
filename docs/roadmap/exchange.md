@@ -318,6 +318,66 @@ print the same number only past 999 tickets in a day, or with a number of anothe
   positions), `SalesCopyMapperTest.originalLinePositions`, `SalesCopyLinePositionsTest`. `InstallationBeansProofTest`
   170 to 172.
 
+### Part 2c, what was built and decided
+
+A store gives back, in an exchange only, a ticket of another store of the network (ships with 2d, not pushed alone).
+
+- **Lookup** (`GET /return-header/ticket-details`): this store's ticket first, unchanged. Not found and the switch on
+  (`ForeignReturns.on()`, read at each lookup, never the front's `/config` of the start): call 1 through
+  `ForeignReturnService.ticketDetails`. The answer has the keys of a ticket of this store plus
+  `foreign: {storeCode, storeName}`; its lines carry `lineNo` and `id: null`, only the lines with something left;
+  `isExchangeEnabled` true, the cash refund and the plain voucher false. Switch off and not found: the 400
+  "Ticket not found" of before, no call (`ExchangeServiceTest.switchOffNoCall`, a client that fails if called).
+- **Refused at the lookup and at the exchange** (`ExchangeRefusal`, `{error, code, params}`): the head office's
+  codes passed on (409, `FOREIGN_RETURN_INVALID` 400; their own status 403 / 404 is not passed on, the store
+  answers 409), and the store's: `FOREIGN_HEAD_OFFICE_OFFLINE` (no answer within the live timeouts),
+  `FOREIGN_HEAD_OFFICE_REFUSED` (a refusal without a code), `FOREIGN_CONVENTION_TICKET`, `FOREIGN_LOYALTY_TICKET`
+  (until 2e), `FOREIGN_ITEM_UNKNOWN`, `FOREIGN_EXCHANGE_ONLY` (process-return of such a ticket), and
+  `EXCHANGE_NOT_ENABLED` at the lookup when the store has no exchange (nothing else to offer). A ticket not completed
+  or older than the store's `MAX_DAYS_FOR_RETURN` (on the ticket's date): the texts of process-return.
+- **Items** by item code (`findByItemCodeIn`, one query). A line whose item this store does not know is listed,
+  `returnable: false` with its reason ("Article inconnu dans ce magasin"); asked anyway, `FOREIGN_ITEM_UNKNOWN`.
+- **The return** (`ForeignReturnService.processForeignReturn`, `doProcessReturn` not edited): the session, call 1
+  again (the figures of now), the promotion rule (header and line), the till right (MAKE_RETURN), the decimal policy,
+  what is left per line (the head office's `remainingQuantity`, every store counted); the amounts as doProcessReturn:
+  the whole formula, the closing return of a decimal line (what is left of its amount), the share otherwise; then the
+  ticket's header discount (its %, else its total over its lines' total). No loyalty factor (such tickets refused). A
+  voucher return (the credit), the voucher's customer the ticket's when this store has it (else none). The stock back
+  in (voucher return movement). The unit cost: null (the other store's cost is not known here), 0 for a no-cost item.
+  Not done: RFID tags, the convention's use, loyalty points, the sellers of the return lines.
+- **Call 2** (`confirm`) after the new ticket, the last step before the commit: the return's copy
+  (`SalesCopyMapper.returnCopy`: `originalStoreCode`, each line's `originalLineNo`, the new ticket's number).
+  Not answered, refused or "not accepted": `ExchangeRefusal`, the whole exchange rolled back (the return, the
+  voucher, the stock, the sale), nothing after it (`ExchangeServiceTest.foreignRollback`, every code). Should the
+  store's commit fail after call 2 (unlikely), the head office keeps a return the store has not: the store's next
+  return takes the same number again and the head office's upsert by (store, number) replaces it.
+- **The snapshot**: `return_header.original_sales_header_id` and `return_line.original_sales_line_id` nullable (their
+  foreign keys kept); on the return `original_store_code`, `original_store_name`, `original_sales_number`,
+  `original_sales_date`, `original_customer_code`, `original_loyalty_card` (null until 2e), on the line
+  `original_line_no`, `original_discount_percentage`, `original_promotion_code`, `original_vat_percent`. Two
+  additions to the plan: the store's name (the till and the prints name it) and the line's VAT rate (the voucher prints
+  the sold rate, not the item's rate of today). All null on every other return; absent from the JSON when null.
+  `ReturnHeader.foreignOriginal()`, `originalTicketNumber()`, `originalTicketDate()` (no getters: not in the JSON).
+- **Readers** with the snapshot when the original is null: `SalesCopyMapper` (number, store, line numbers; no seller),
+  `JpaSalesDocumentSource` (no card, no positions, no query), `TillEvents` (" du ticket X du magasin S"),
+  `RfidSaleTags` (the line skipped), `SalesHeaderService.exchangeCustomer` (the ticket's customer when this store has
+  it, else the default one), `ReturnExportService` (the number as a plain string; the customer when this store has it,
+  else `PASSENGER_CUSTOMER`; each line's discount % and promotion code from the snapshot), `ExchangeTicketInfo`
+  (`originalStoreCode`, `originalStoreName` for the receipt), `ReturnHeaderAPI` (`originalSalesHeader` from the
+  snapshot with `id: null`, `storeCode`, `storeName`; the VAT rate; the Returns history's search finds the
+  snapshot's number too). `SellerReport` joins the sold line (inner
+  join): such returns are not in the report per seller (sellers left out).
+- **Client**: `HeadOfficeClient.foreignTicket`, `foreignReturn` on the live template (2 s / 3 s); `LiveAnswer` carries
+  a refusal's `code` and `params`.
+- **Database**: section `store-foreign-returns` (run on the dev stores B and D on 2026-12-13). The index
+  `ix_return_line_original_sales_line` is dropped and made again (a column in an index cannot change).
+- Tests: `ExchangeServiceTest` (done with the snapshot and call 2's copy, the customer unknown, the switch off with no
+  call, this store's ticket unchanged with no call, the refusals with nothing saved, ticket-details, the rollback of
+  every code through Spring's proxy), `ExchangeColumnsTest` (the section = Hibernate's, the JSON),
+  `SalesCopyMapperTest.foreignReturnCopy`, `SalesCopyCardNamesTest.foreignReturnNoCard`,
+  `RfidSaleTagsTest.foreignLineLeftAlone`, `ReturnExportWholeReturnTest.foreignReturn`,
+  `ReturnHeaderForeignOriginalTest`. `InstallationBeansProofTest` 172 to 173.
+
 ## Later (after 01/01)
 
 - Step 2, tickets of other stores (above); step 3, vouchers of other stores: the head office as the authority (both the origin

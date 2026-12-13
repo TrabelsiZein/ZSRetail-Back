@@ -870,6 +870,36 @@ class SalesCopyMapperTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0, exchange 2c: a return of another store's ticket: its number, its store and each line's number"
+			+ " from the snapshot, no seller; a return of this store's ticket carries no store")
+	void foreignReturnCopy() {
+		ReturnHeader foreign = new ReturnHeader();
+		foreign.setReturnNumber("RET-202612-000009");
+		foreign.setOriginalStoreCode("S02");
+		foreign.setOriginalSalesNumber("S02-T-1");
+		Item item = new Item();
+		item.setItemCode("A");
+		ReturnLine line = new ReturnLine();
+		line.setItem(item);
+		line.setQuantity(BigDecimal.ONE);
+		line.setOriginalLineNo(3);
+		ReturnCopyDTO copy = SalesCopyMapper.returnCopy(foreign, Arrays.asList(line), null);
+		assertEquals("S02-T-1", copy.getOriginalSalesNumber());
+		assertEquals("S02", copy.getOriginalStoreCode());
+		assertEquals(Integer.valueOf(3), copy.getLines().get(0).getOriginalLineNo());
+		assertNull(copy.getLines().get(0).getSellerCode());
+
+		SalesHeader own = new SalesHeader();
+		own.setSalesNumber("T-1");
+		ReturnHeader local = new ReturnHeader();
+		local.setReturnNumber("RET-202612-000010");
+		local.setOriginalSalesHeader(own);
+		ReturnCopyDTO localCopy = SalesCopyMapper.returnCopy(local, new ArrayList<>(), null);
+		assertEquals("T-1", localCopy.getOriginalSalesNumber());
+		assertNull(localCopy.getOriginalStoreCode());
+	}
+
+	@Test
 	@DisplayName("3.7.0, exchange 2b: with the positions (a store taking part), each return line names its line in the"
 			+ " ticket's copy; without them (every other store) no originalLineNo key: the copy and its hash as before")
 	void originalLinePositions() throws Exception {

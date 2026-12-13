@@ -125,6 +125,10 @@ public class ExchangeService {
 	@Autowired(required = false)
 	private TillEvents tillEvents;
 
+	/** 3.7.0, exchange step 2, part 2c: a ticket of another store (absent on a store without a head office). */
+	@Autowired(required = false)
+	private ForeignReturnService foreignReturnService;
+
 	@Transactional(rollbackFor = Exception.class)
 	public Result exchange(ExchangeRequestDTO request, UserAccount currentUser) throws Exception {
 		ProcessReturnRequestDTO returnRequest = request == null ? null : request.getReturnRequest();
@@ -151,7 +155,11 @@ public class ExchangeService {
 		log.info("Exchange of ticket {} by {}", returnRequest.getTicketNumber(), currentUser.getUsername());
 
 		// 1. The return, with its voucher: the credit
-		ReturnHeader returned = returnHeaderService.processReturnForExchange(returnRequest, currentUser);
+		// 3.7.0, exchange 2c: a ticket that is not this store's while the store takes part in the exchanges between
+		// stores: the head office's (call 1 again), its own return; doProcessReturn is not used for it
+		boolean foreign = foreignReturnService != null && foreignReturnService.handles(returnRequest.getTicketNumber());
+		ReturnHeader returned = foreign ? foreignReturnService.processForeignReturn(returnRequest, currentUser)
+				: returnHeaderService.processReturnForExchange(returnRequest, currentUser);
 		ReturnVoucher voucher = returned.getReturnVoucher();
 		double credit = Quantities.roundAmount(returned.getTotalReturnAmount() == null ? 0.0 : returned.getTotalReturnAmount());
 		double total = Quantities.roundAmount(saleRequest.getTotalAmount() == null ? 0.0 : saleRequest.getTotalAmount());
@@ -200,6 +208,12 @@ public class ExchangeService {
 		}
 		returned.setExchangeSalesHeaderId(sale.getId());
 		returned = returnHeaderService.save(returned);
+
+		// 5. 3.7.0, exchange 2c: a ticket of another store, the head office checks and saves the return (call 2), the
+		// last step before the commit: not answered or refused, everything above is rolled back
+		if (foreign) {
+			foreignReturnService.confirm(returned, sale.getSalesNumber());
+		}
 
 		double differencePaid = Quantities.roundAmount(Math.max(0.0, total - creditUsed));
 		if (tillEvents != null) {

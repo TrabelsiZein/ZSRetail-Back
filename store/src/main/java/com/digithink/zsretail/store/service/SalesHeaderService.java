@@ -1638,8 +1638,13 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	 * the request says and whether the customer selection is on or off: it is not chosen at the till. None on the
 	 * original: the default one.
 	 */
-	private Customer exchangeCustomer(ReturnHeader exchangeReturn) {
+	Customer exchangeCustomer(ReturnHeader exchangeReturn) {
 		SalesHeader original = exchangeReturn.getOriginalSalesHeader();
+		if (original == null && exchangeReturn.getOriginalCustomerCode() != null) {
+			// 3.7.0, exchange 2c: a ticket of another store: its customer when this store has it, else the default one
+			return customerRepository.findByCustomerCode(exchangeReturn.getOriginalCustomerCode())
+					.orElseGet(this::defaultCustomer);
+		}
 		return original != null && original.getCustomer() != null ? original.getCustomer() : defaultCustomer();
 	}
 

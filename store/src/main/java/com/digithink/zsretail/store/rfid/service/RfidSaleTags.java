@@ -177,7 +177,7 @@ public class RfidSaleTags implements SaleTagHooks {
 	/** The return line of the row's own sales line (the paid line), else the first line of the item in this return. */
 	private static ReturnLine returnLineFor(RfidSaleTag row, List<ReturnLine> lines) {
 		return lines.stream()
-				.filter(line -> line.getOriginalSalesLine().getId() != null
+				.filter(line -> line.getOriginalSalesLine() != null && line.getOriginalSalesLine().getId() != null
 						&& line.getOriginalSalesLine().getId().equals(row.getSalesLine().getId()))
 				.findFirst().orElse(lines.get(0));
 	}

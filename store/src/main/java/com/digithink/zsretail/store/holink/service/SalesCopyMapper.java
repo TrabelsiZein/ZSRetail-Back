@@ -213,8 +213,10 @@ public final class SalesCopyMapper {
 		copy.setReturnDate(header.getReturnDate());
 		copy.setStatus(name(header.getStatus()));
 		copy.setReturnType(name(header.getReturnType()));
-		copy.setOriginalSalesNumber(
-				header.getOriginalSalesHeader() == null ? null : header.getOriginalSalesHeader().getSalesNumber());
+		copy.setOriginalSalesNumber(header.originalTicketNumber()); // 3.7.0, exchange 2c: or the snapshot's
+		if (header.foreignOriginal()) { // 3.7.0, exchange 2c: a ticket of another store, its store's code
+			copy.setOriginalStoreCode(header.getOriginalStoreCode());
+		}
 		copy.setTotalReturnAmount(header.getTotalReturnAmount());
 		copy.setDiscountPercentage(header.getDiscountPercentage());
 		UserAccount cashier = header.getCreatedByUser();
@@ -258,6 +260,8 @@ public final class SalesCopyMapper {
 				if (positions != null) { // 3.7.0, exchange 2b: its place in the ticket's copy
 					lineCopy.setOriginalLineNo(positions.get(sold.getId()));
 				}
+			} else if (line.getOriginalLineNo() != null) { // 3.7.0, exchange 2c: another store's line, its snapshot
+				lineCopy.setOriginalLineNo(line.getOriginalLineNo());
 			}
 			copy.getLines().add(lineCopy);
 		}

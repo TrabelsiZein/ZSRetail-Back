@@ -48,6 +48,9 @@ public class ReturnExportService implements ErpExportJob {
 	private final Environment environment;
 	/** 3.6.0: the warnings of a run (a connector posting returns whole), once each. */
 	private final ErpCommunicationService communicationService;
+	/** 3.7.0, exchange 2c: whether this store has the customer of another store's ticket (set by Spring, not final). */
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private com.digithink.zsretail.core.repository.CustomerRepository customerRepository;
 
 	@Override
 	public ErpSyncJobType jobType() {
@@ -325,11 +328,13 @@ public class ReturnExportService implements ErpExportJob {
 		if (returnHeader.getOriginalSalesHeader() != null
 				&& returnHeader.getOriginalSalesHeader().getCustomer() != null) {
 			dto.setCustomerExternalId(returnHeader.getOriginalSalesHeader().getCustomer().getCustomerCode());
+		} else if (returnHeader.foreignOriginal()) {
+			// 3.7.0, exchange 2c: a ticket of another store: its customer when this store has it, else the store's default
+			dto.setCustomerExternalId(foreignCustomerCode(returnHeader.getOriginalCustomerCode()));
 		}
 		// 3.6.0: the original sale's number whatever its customer (ParaFendri's originalTicketNo; EMTOP does not send it)
-		if (returnHeader.getOriginalSalesHeader() != null) {
-			dto.setOriginalSalesNumber(returnHeader.getOriginalSalesHeader().getSalesNumber());
-		}
+		// 3.7.0, exchange 2c: a ticket of another store's number, as a plain string (the snapshot's)
+		dto.setOriginalSalesNumber(returnHeader.originalTicketNumber());
 
 		// Set responsibility center and location from GeneralSetup
 		String responsibilityCenter = generalSetupService.findValueByCode("RESPONSIBILITY_CENTER");
@@ -364,6 +369,24 @@ public class ReturnExportService implements ErpExportJob {
 	}
 
 	/**
+	 * 3.7.0, exchange 2c: the customer sent for a return of another store's ticket: its customer's code when this store
+	 * has that customer, else the store's default customer (PASSENGER_CUSTOMER, as a sale without a customer; null when
+	 * the row is empty).
+	 */
+	String foreignCustomerCode(String customerCode) {
+		if (customerCode != null && customerRepository != null
+				&& customerRepository.findByCustomerCode(customerCode).isPresent()) {
+			return customerCode;
+		}
+		String passenger = generalSetupService.findValueByCode("PASSENGER_CUSTOMER");
+		return passenger == null || passenger.trim().isEmpty() ? null : passenger.trim();
+	}
+
+	void setCustomerRepository(com.digithink.zsretail.core.repository.CustomerRepository customerRepository) {
+		this.customerRepository = customerRepository;
+	}
+
+	/**
 	 * Convert ReturnLine to ErpReturnLineDTO
 	 */
 	private ErpReturnLineDTO toErpReturnLineDTO(ReturnLine line) {
@@ -391,6 +414,17 @@ public class ReturnExportService implements ErpExportJob {
 		// Set original sales line number if available
 		if (line.getOriginalSalesLine() != null && line.getOriginalSalesLine().getSalesHeader() != null) {
 			dto.setOriginalSalesLineNumber(line.getOriginalSalesLine().getSalesHeader().getSalesNumber());
+		}
+
+		// 3.7.0, exchange 2c: a line of another store's ticket: its snapshot (discount %, promotion code, ticket number)
+		if (line.getOriginalSalesLine() == null) {
+			if (line.getOriginalDiscountPercentage() != null) {
+				dto.setDiscountPercentage(BigDecimal.valueOf(line.getOriginalDiscountPercentage()));
+			}
+			dto.setPromotionCode(line.getOriginalPromotionCode());
+			if (line.getReturnHeader() != null) {
+				dto.setOriginalSalesLineNumber(line.getReturnHeader().originalTicketNumber());
+			}
 		}
 
 		String locationCode = generalSetupService.findValueByCode("DEFAULT_LOCATION");

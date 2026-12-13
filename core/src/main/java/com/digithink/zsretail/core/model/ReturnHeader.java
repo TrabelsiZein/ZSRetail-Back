@@ -39,9 +39,43 @@ public class ReturnHeader extends _BaseEntity {
 	@Column(nullable = false)
 	private LocalDateTime returnDate = LocalDateTime.now();
 
+	/**
+	 * The ticket given back. 3.7.0, exchange step 2, part 2c: null for a ticket of another store of the network (it is not
+	 * in this database): the snapshot below says which ticket it was.
+	 */
 	@ManyToOne
-	@JoinColumn(name = "original_sales_header_id", nullable = false)
+	@JoinColumn(name = "original_sales_header_id")
 	private SalesHeader originalSalesHeader;
+
+	/**
+	 * 3.7.0, exchange step 2, part 2c (docs/roadmap/exchange.md): the snapshot of a ticket of another store given back in an
+	 * exchange, as the head office answered it (call 1); all null on a return of this store's own ticket. Read through
+	 * {@link #originalTicketNumber()} and the readers of the originals when originalSalesHeader is null.
+	 */
+	@Column(name = "original_store_code", length = 50)
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private String originalStoreCode;
+
+	@Column(name = "original_store_name")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private String originalStoreName;
+
+	@Column(name = "original_sales_number")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private String originalSalesNumber;
+
+	@Column(name = "original_sales_date")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private LocalDateTime originalSalesDate;
+
+	@Column(name = "original_customer_code")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private String originalCustomerCode;
+
+	/** 2c: always null (a loyalty card's ticket of another store is refused until part 2e). */
+	@Column(name = "original_loyalty_card")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private String originalLoyaltyCard;
 
 	@ManyToOne
 	@JoinColumn(name = "created_by_user")
@@ -94,6 +128,21 @@ public class ReturnHeader extends _BaseEntity {
 	 * 3.1.0 (test log I-07): the amount given back is stored to the millime, half up ({@link Quantities#roundAmount}),
 	 * as the voucher made from it; the discount percentage stays as computed.
 	 */
+	/** 3.7.0, exchange 2c: a return of a ticket of another store (its snapshot set, no original in this database). */
+	public boolean foreignOriginal() {
+		return originalSalesHeader == null && originalStoreCode != null;
+	}
+
+	/** 3.7.0, exchange 2c: the number of the ticket given back, this store's or the snapshot's; null when neither. */
+	public String originalTicketNumber() {
+		return originalSalesHeader != null ? originalSalesHeader.getSalesNumber() : originalSalesNumber;
+	}
+
+	/** 3.7.0, exchange 2c: the date of the ticket given back, this store's or the snapshot's; null when neither. */
+	public LocalDateTime originalTicketDate() {
+		return originalSalesHeader != null ? originalSalesHeader.getSalesDate() : originalSalesDate;
+	}
+
 	@PrePersist
 	@PreUpdate
 	public void roundAmounts() {

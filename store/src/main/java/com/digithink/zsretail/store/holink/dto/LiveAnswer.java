@@ -1,5 +1,8 @@
 package com.digithink.zsretail.store.holink.dto;
 
+import java.util.Collections;
+import java.util.Map;
+
 import com.digithink.zsretail.store.holink.enumeration.HeadOfficeLinkState;
 
 import lombok.AccessLevel;
@@ -32,16 +35,28 @@ public final class LiveAnswer<T> {
 	/** The body of a 200. */
 	private final T body;
 
+	/** 3.7.0, exchange 2c: the {"code"} of a coded refusal (FOREIGN_TICKET_UNKNOWN...); null otherwise. */
+	private final String code;
+
+	/** 3.7.0, exchange 2c: the {"params"} of a coded refusal; empty otherwise, never null. */
+	private final Map<String, Object> params;
+
 	public static <T> LiveAnswer<T> ok(T body) {
-		return new LiveAnswer<>(HeadOfficeLinkState.ONLINE, null, 200, null, body);
+		return new LiveAnswer<>(HeadOfficeLinkState.ONLINE, null, 200, null, body, null, Collections.emptyMap());
 	}
 
 	public static <T> LiveAnswer<T> refused(int status, String error) {
-		return new LiveAnswer<>(HeadOfficeLinkState.ONLINE, null, status, error, null);
+		return refused(status, error, null, null);
+	}
+
+	/** 3.7.0, exchange 2c: a refusal with its code and params ({error, code, params}). */
+	public static <T> LiveAnswer<T> refused(int status, String error, String code, Map<String, Object> params) {
+		return new LiveAnswer<>(HeadOfficeLinkState.ONLINE, null, status, error, null, code,
+				params == null ? Collections.emptyMap() : params);
 	}
 
 	public static <T> LiveAnswer<T> notAnswered(HeadOfficeCallResult failure) {
-		return new LiveAnswer<>(failure.getState(), failure.getMessage(), 0, null, null);
+		return new LiveAnswer<>(failure.getState(), failure.getMessage(), 0, null, null, null, Collections.emptyMap());
 	}
 
 	public boolean isAnswered() {

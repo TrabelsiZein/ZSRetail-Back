@@ -61,6 +61,18 @@ class SalesCopyCardNamesTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0, exchange 2c: a return of another store's ticket (no original here): no card, no position, no query")
+	void foreignReturnNoCard() {
+		com.digithink.zsretail.core.model.ReturnHeader foreign = new com.digithink.zsretail.core.model.ReturnHeader();
+		foreign.setId(5L);
+		foreign.setOriginalStoreCode("S02");
+		foreign.setOriginalSalesNumber("S02-T-1");
+		assertNull(source.returnCard(foreign));
+		assertNull(source.positions(foreign));
+		verify(cards, never()).findWithConventionByIdIn(any());
+	}
+
+	@Test
 	@DisplayName("A card not found (a damaged database): names empty, the copy is still built, never held back")
 	void cardNotFound() {
 		when(cards.findWithConventionByIdIn(any())).thenReturn(Collections.emptyList());

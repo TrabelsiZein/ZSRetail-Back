@@ -81,8 +81,11 @@ public class ExchangeTicketInfo {
 	static Map<String, Object> info(ReturnHeader returned, List<ReturnLine> returnLines, double creditUsed) {
 		double credit = round(returned.getTotalReturnAmount() == null ? 0 : returned.getTotalReturnAmount());
 		Map<String, Object> info = new LinkedHashMap<>();
-		info.put("originalTicketNumber",
-				returned.getOriginalSalesHeader() == null ? null : returned.getOriginalSalesHeader().getSalesNumber());
+		info.put("originalTicketNumber", returned.originalTicketNumber()); // 3.7.0, exchange 2c: or the snapshot's
+		if (returned.foreignOriginal()) { // 3.7.0, exchange 2c: the store of a ticket of another store
+			info.put("originalStoreCode", returned.getOriginalStoreCode());
+			info.put("originalStoreName", returned.getOriginalStoreName());
+		}
 		info.put("returnNumber", returned.getReturnNumber());
 		info.put("returnId", returned.getId());
 		info.put("credit", credit);

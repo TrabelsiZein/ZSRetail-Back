@@ -370,6 +370,73 @@ ELSE IF COL_LENGTH(N'ho_return_line', N'original_line_no') IS NOT NULL
 GO
 -- <<< section ho-returned-lines
 
+-- >>> section store-foreign-returns
+-- Exchange step 2, part 2c (docs/roadmap/exchange.md): a store gives back, in an exchange, a ticket of another store of
+-- the network. That ticket is not in its database: return_header.original_sales_header_id and
+-- return_line.original_sales_line_id become nullable (their foreign keys stay), and a snapshot of the ticket and of its
+-- lines is kept on the return (all null on every return of before and on every return of the store's own tickets):
+-- return_header original_store_code, original_store_name, original_sales_number, original_sales_date,
+-- original_customer_code, original_loyalty_card (null until part 2e); return_line original_line_no,
+-- original_discount_percentage, original_promotion_code, original_vat_percent. A column in an index cannot change, so
+-- ix_return_line_original_sales_line is dropped and made again (the same). In Hibernate's form (ExchangeColumnsTest).
+-- Run on a store database (the head office's return tables, empty, are changed the same, harmlessly).
+IF OBJECT_ID(N'return_header', N'U') IS NOT NULL
+	AND COLUMNPROPERTY(OBJECT_ID(N'return_header'), N'original_sales_header_id', 'AllowsNull') = 0
+	alter table return_header alter column original_sales_header_id bigint null;
+GO
+IF OBJECT_ID(N'return_line', N'U') IS NOT NULL
+	AND COLUMNPROPERTY(OBJECT_ID(N'return_line'), N'original_sales_line_id', 'AllowsNull') = 0
+BEGIN
+	IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_return_line_original_sales_line' AND object_id = OBJECT_ID(N'return_line'))
+		drop index ix_return_line_original_sales_line on return_line;
+	alter table return_line alter column original_sales_line_id bigint null;
+END
+GO
+IF OBJECT_ID(N'return_line', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_return_line_original_sales_line' AND object_id = OBJECT_ID(N'return_line'))
+	create index ix_return_line_original_sales_line on return_line (original_sales_line_id);
+GO
+IF OBJECT_ID(N'return_header', N'U') IS NOT NULL AND COL_LENGTH(N'return_header', N'original_store_code') IS NULL
+	alter table return_header add original_store_code varchar(50);
+GO
+IF OBJECT_ID(N'return_header', N'U') IS NOT NULL AND COL_LENGTH(N'return_header', N'original_store_name') IS NULL
+	alter table return_header add original_store_name varchar(255);
+GO
+IF OBJECT_ID(N'return_header', N'U') IS NOT NULL AND COL_LENGTH(N'return_header', N'original_sales_number') IS NULL
+	alter table return_header add original_sales_number varchar(255);
+GO
+IF OBJECT_ID(N'return_header', N'U') IS NOT NULL AND COL_LENGTH(N'return_header', N'original_sales_date') IS NULL
+	alter table return_header add original_sales_date datetime2;
+GO
+IF OBJECT_ID(N'return_header', N'U') IS NOT NULL AND COL_LENGTH(N'return_header', N'original_customer_code') IS NULL
+	alter table return_header add original_customer_code varchar(255);
+GO
+IF OBJECT_ID(N'return_header', N'U') IS NOT NULL AND COL_LENGTH(N'return_header', N'original_loyalty_card') IS NULL
+	alter table return_header add original_loyalty_card varchar(255);
+GO
+IF OBJECT_ID(N'return_line', N'U') IS NOT NULL AND COL_LENGTH(N'return_line', N'original_line_no') IS NULL
+	alter table return_line add original_line_no int;
+GO
+IF OBJECT_ID(N'return_line', N'U') IS NOT NULL AND COL_LENGTH(N'return_line', N'original_discount_percentage') IS NULL
+	alter table return_line add original_discount_percentage double precision;
+GO
+IF OBJECT_ID(N'return_line', N'U') IS NOT NULL AND COL_LENGTH(N'return_line', N'original_promotion_code') IS NULL
+	alter table return_line add original_promotion_code varchar(100);
+GO
+IF OBJECT_ID(N'return_line', N'U') IS NOT NULL AND COL_LENGTH(N'return_line', N'original_vat_percent') IS NULL
+	alter table return_line add original_vat_percent int;
+GO
+IF OBJECT_ID(N'return_header', N'U') IS NULL
+	PRINT N'3.7.0 store-foreign-returns: no return table, nothing to change.';
+ELSE IF COLUMNPROPERTY(OBJECT_ID(N'return_header'), N'original_sales_header_id', 'AllowsNull') = 1
+		AND COLUMNPROPERTY(OBJECT_ID(N'return_line'), N'original_sales_line_id', 'AllowsNull') = 1
+		AND COL_LENGTH(N'return_header', N'original_loyalty_card') IS NOT NULL
+		AND COL_LENGTH(N'return_line', N'original_vat_percent') IS NOT NULL
+		AND EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_return_line_original_sales_line')
+	PRINT N'3.7.0 store-foreign-returns: the originals are nullable, the ten snapshot columns and the index are there.';
+GO
+-- <<< section store-foreign-returns
+
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens
 -- (front F1 to F5) and the report per seller (B7) are to come: this note is rewritten when the version is closed.

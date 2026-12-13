@@ -32,6 +32,8 @@ import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.link.dto.ConventionUsageAnswerDTO;
 import com.digithink.zsretail.core.link.dto.CopiesDownAnswerDTO;
 import com.digithink.zsretail.core.link.dto.DeliveryConfirmationDTO;
+import com.digithink.zsretail.core.link.dto.ForeignTicketDTO;
+import com.digithink.zsretail.core.link.dto.ReturnCopyDTO;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatAnswerDTO;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
 import com.digithink.zsretail.core.link.dto.LoyaltyMemberAnswerDTO;
@@ -100,6 +102,10 @@ public class HeadOfficeClient {
 	static final int ORDER_READ_TIMEOUT_MS = 15_000;
 	/** 3.6.0, conventions N1/N2: a card's use in the other stores; connect 1 s, read 2 s. */
 	static final String CONVENTION_USAGE_PATH = "/ho/conventions/usage";
+	/** 3.7.0, exchange 2c: call 1, a ticket of the network by its number (GET /ho/tickets/{number}). */
+	static final String FOREIGN_TICKETS_PATH = "/ho/tickets";
+	/** 3.7.0, exchange 2c: call 2, a return of another store's ticket checked and saved (POST /ho/returns/live). */
+	static final String FOREIGN_RETURNS_PATH = "/ho/returns/live";
 	public static final int CONVENTION_CONNECT_TIMEOUT_MS = 1_000;
 	public static final int CONVENTION_READ_TIMEOUT_MS = 2_000;
 
@@ -516,6 +522,37 @@ public class HeadOfficeClient {
 		}
 	}
 
+	// ─── Exchanges between stores (3.7.0) ──────────────────────
+
+	/**
+	 * 3.7.0, exchange step 2, part 2c, call 1: a ticket of another store by its number, with what is left to return of
+	 * each line, GET /ho/tickets/{number} (part 2b). Refusals carry their code (FOREIGN_TICKET_UNKNOWN...). Live timeouts.
+	 */
+	public LiveAnswer<ForeignTicketDTO> foreignTicket(String salesNumber) {
+		try {
+			URI uri = UriComponentsBuilder.fromHttpUrl(baseUrl + FOREIGN_TICKETS_PATH + "/{number}").encode()
+					.buildAndExpand(salesNumber == null ? "" : salesNumber).toUri();
+			return live(HttpMethod.GET, uri, null, ForeignTicketDTO.class);
+		} catch (RuntimeException e) {
+			return LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.ERROR,
+					"head office call failed (" + cause(e) + ")"));
+		}
+	}
+
+	/**
+	 * 3.7.0, exchange step 2, part 2c, call 2: the copy of a return of another store's ticket, checked against what is
+	 * left and saved by the head office under its lock, POST /ho/returns/live (part 2b). Live timeouts.
+	 */
+	public LiveAnswer<SalesCopyResultDTO> foreignReturn(ReturnCopyDTO copy) {
+		try {
+			URI uri = UriComponentsBuilder.fromHttpUrl(baseUrl + FOREIGN_RETURNS_PATH).build().toUri();
+			return live(HttpMethod.POST, uri, copy, SalesCopyResultDTO.class);
+		} catch (RuntimeException e) {
+			return LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.ERROR,
+					"head office call failed (" + cause(e) + ")"));
+		}
+	}
+
 	/** A live question on the live RestTemplate (short timeouts), as {@link #live(RestTemplate, HttpMethod, URI, Object, Class)}. */
 	private <T> LiveAnswer<T> live(HttpMethod method, URI uri, Object body, Class<T> answerType) {
 		return live(liveTemplate, method, uri, body, answerType);
@@ -563,7 +600,7 @@ public class HeadOfficeClient {
 			if (status == 401 || status == 402 || status >= 500) {
 				return LiveAnswer.notAnswered(fromStatus(status));
 			}
-			return LiveAnswer.refused(status, errorText(e.getResponseBodyAsString()));
+			return refusal(status, e.getResponseBodyAsString());
 		} catch (ResourceAccessException e) {
 			return LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.OFFLINE,
 					"head office unreachable (" + cause(e) + ")"));
@@ -574,6 +611,25 @@ public class HeadOfficeClient {
 			return LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.ERROR,
 					"head office call failed (" + cause(e) + ")"));
 		}
+	}
+
+	/** A refusal's {error, code, params} (3.7.0, exchange 2c: the code and params too; absent: null and empty). */
+	@SuppressWarnings("unchecked")
+	static <T> LiveAnswer<T> refusal(int status, String body) {
+		String code = null;
+		java.util.Map<String, Object> params = null;
+		try {
+			JsonNode tree = WIRE_MAPPER.readTree(body == null ? "" : body);
+			JsonNode codeNode = tree == null ? null : tree.get("code");
+			code = codeNode == null || codeNode.isNull() ? null : codeNode.asText();
+			JsonNode paramsNode = tree == null ? null : tree.get("params");
+			if (paramsNode != null && paramsNode.isObject()) {
+				params = WIRE_MAPPER.convertValue(paramsNode, java.util.LinkedHashMap.class);
+			}
+		} catch (Exception e) {
+			// not JSON: the error text alone (null)
+		}
+		return LiveAnswer.refused(status, errorText(body), code, params);
 	}
 
 	/** The "error" of a {"error": "..."} body; null when there is none. */

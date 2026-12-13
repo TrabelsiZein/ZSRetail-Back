@@ -119,13 +119,21 @@ public class TillEvents {
 
 	// ─── Returns ─────────────────────────────────────────────────────
 
+	/** 3.7.0, exchange 2c: " du ticket X du magasin S" for a ticket of another store; "" for none. */
+	static String foreignTicket(ReturnHeader done) {
+		if (!done.foreignOriginal()) {
+			return "";
+		}
+		return " du ticket " + done.getOriginalSalesNumber() + " du magasin " + done.getOriginalStoreCode();
+	}
+
 	/** A return done (process-return): the badge's owner when one allowed it comes by itself. */
 	public void returnDone(ReturnHeader done, int lineCount) {
 		run("RETURN_DONE", () -> {
 			SalesHeader original = done.getOriginalSalesHeader();
 			String refund = done.getReturnType() == ReturnType.RETURN_VOUCHER ? "en bon d'achat" : "en espèces";
 			String text = "Retour " + done.getReturnNumber()
-					+ (original != null ? " du ticket " + original.getSalesNumber() : "") + " : " + lines(lineCount) + ", "
+					+ (original != null ? " du ticket " + original.getSalesNumber() : foreignTicket(done)) + " : " + lines(lineCount) + ", "
 					+ money(done.getTotalReturnAmount()) + " remboursés " + refund
 					+ (blank(done.getNotes()) ? "." : ". Note : " + done.getNotes().trim());
 			CashierSession session = done.getCashierSession();
@@ -147,6 +155,8 @@ public class TillEvents {
 			StringBuilder text = new StringBuilder("Échange");
 			if (original != null) {
 				text.append(" du ticket ").append(original.getSalesNumber());
+			} else {
+				text.append(foreignTicket(done)); // 3.7.0, exchange 2c
 			}
 			text.append(" : retour ").append(done.getReturnNumber()).append(" (avoir ").append(money(credit))
 					.append("), nouveau ticket ").append(sale.getSalesNumber()).append(" (total ")

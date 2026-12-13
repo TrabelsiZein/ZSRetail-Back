@@ -118,6 +118,56 @@ class ReturnExportWholeReturnTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0, exchange 2c: a return of another store's ticket: its number as a plain string, its customer when"
+			+ " this store has it (else the default customer), each line's discount % and promotion from the snapshot")
+	void foreignReturn() {
+		ReturnHeader foreign = new ReturnHeader();
+		foreign.setReturnNumber("RET-202612-000003");
+		foreign.setReturnDate(LocalDateTime.of(2026, 12, 13, 10, 0));
+		foreign.setOriginalStoreCode("S02");
+		foreign.setOriginalSalesNumber("S02-T-1");
+		foreign.setOriginalCustomerCode("C001");
+		foreign.setTotalReturnAmount(45.0);
+		foreign.setSynchronizationStatus(SynchronizationStatus.NOT_SYNCHED);
+		Item item = new Item();
+		item.setItemCode("A");
+		ReturnLine line = new ReturnLine();
+		line.setReturnHeader(foreign);
+		line.setItem(item);
+		line.setQuantity(BigDecimal.ONE);
+		line.setUnitPrice(42.017);
+		line.setUnitPriceIncludingVat(50.0);
+		line.setLineTotal(42.017);
+		line.setLineTotalIncludingVat(50.0);
+		line.setSynched(false);
+		line.setOriginalLineNo(1);
+		line.setOriginalDiscountPercentage(12.5);
+		line.setOriginalPromotionCode("P5");
+		when(lines.findByReturnHeader(foreign)).thenReturn(Arrays.asList(line));
+		when(setup.findValueByCode("PASSENGER_CUSTOMER")).thenReturn("PASS");
+		com.digithink.zsretail.core.repository.CustomerRepository customers = mock(
+				com.digithink.zsretail.core.repository.CustomerRepository.class);
+		when(customers.findByCustomerCode("C001")).thenReturn(java.util.Optional.of(new com.digithink.zsretail.core.model.Customer()));
+		when(manager.pushReturn(any())).thenReturn(ErpOperationResult.success("CRV-000009"));
+		ReturnExportService service = service("parafendri");
+		service.setCustomerRepository(customers);
+		service.exportReturn(foreign);
+
+		ArgumentCaptor<ErpReturnDTO> sent = ArgumentCaptor.forClass(ErpReturnDTO.class);
+		verify(manager).pushReturn(sent.capture());
+		ErpReturnDTO dto = sent.getValue();
+		assertEquals("S02-T-1", dto.getOriginalSalesNumber());
+		assertEquals("C001", dto.getCustomerExternalId(), "known in this store");
+		assertEquals(new BigDecimal("12.5"), dto.getLines().get(0).getDiscountPercentage());
+		assertEquals("P5", dto.getLines().get(0).getPromotionCode());
+		assertEquals("S02-T-1", dto.getLines().get(0).getOriginalSalesLineNumber());
+
+		// The customer unknown here: the store's default customer
+		assertEquals("PASS", service.foreignCustomerCode("C999"));
+		assertEquals("PASS", service.foreignCustomerCode(null));
+	}
+
+	@Test
 	@DisplayName("A whole return, accepted: one pushReturn with its lines, the ERP number, everything synchronized at once")
 	void wholeAccepted() {
 		when(manager.pushReturn(any())).thenReturn(ErpOperationResult.success("CRV-000001"));

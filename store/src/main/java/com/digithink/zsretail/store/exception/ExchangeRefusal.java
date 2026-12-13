@@ -65,6 +65,20 @@ public class ExchangeRefusal extends RuntimeException implements CodedRefusal {
 		return params;
 	}
 
+	/** 3.7.0, exchange 2c: with the params as a map (a head office refusal's, passed on). */
+	public ExchangeRefusal(int status, String code, String message, Map<String, Object> params) {
+		super(message);
+		this.status = status;
+		this.code = code;
+		if (params != null) {
+			params.forEach((key, value) -> {
+				if (key != null && value != null) {
+					this.params.put(key, value);
+				}
+			});
+		}
+	}
+
 	/** The answer's body: {error, code, params}. */
 	public Map<String, Object> body() {
 		Map<String, Object> body = new LinkedHashMap<>();

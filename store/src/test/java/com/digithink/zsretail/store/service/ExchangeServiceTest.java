@@ -13,6 +13,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.digithink.zsretail.core.link.dto.ForeignTicketDTO;
+import com.digithink.zsretail.core.link.dto.ReturnCopyDTO;
+import com.digithink.zsretail.core.link.dto.SalesCopyResultDTO;
+import com.digithink.zsretail.core.repository.CustomerRepository;
+import com.digithink.zsretail.core.repository.ItemRepository;
+import com.digithink.zsretail.store.holink.client.HeadOfficeClient;
+import com.digithink.zsretail.store.holink.dto.HeadOfficeCallResult;
+import com.digithink.zsretail.store.holink.dto.LiveAnswer;
+import com.digithink.zsretail.store.holink.enumeration.HeadOfficeLinkState;
+import com.digithink.zsretail.store.holink.service.ForeignReturns;
+
 import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -799,6 +810,374 @@ class ExchangeServiceTest {
 			assertEquals(2, transactions.rollbacks);
 			assertEquals(1, transactions.commits);
 			assertTrue(exports.isEmpty() && log.all("EXCHANGE_DONE").isEmpty());
+		} finally {
+			transactions = null;
+		}
+	}
+
+	// ─── 3.7.0, exchange step 2, part 2c: a ticket of another store ─────
+
+	/** The head office's client: answers what the test puts in (call 1 / call 2), counts the calls. */
+	private final List<Object> calls = new ArrayList<>();
+	private LiveAnswer<ForeignTicketDTO> ticketAnswer;
+	private LiveAnswer<SalesCopyResultDTO> returnAnswer;
+	private final List<ReturnCopyDTO> sentCopies = new ArrayList<>();
+
+	/** A client stub that fails the test if it is called at all. */
+	private static HeadOfficeClient refusingClient() {
+		return mock(HeadOfficeClient.class, invocation -> {
+			throw new AssertionError("the head office must not be called: " + invocation.getMethod().getName());
+		});
+	}
+
+	private HeadOfficeClient answeringClient() {
+		HeadOfficeClient client = mock(HeadOfficeClient.class);
+		when(client.foreignTicket(org.mockito.ArgumentMatchers.anyString())).thenAnswer(i -> {
+			calls.add("ticket " + i.getArgument(0));
+			return ticketAnswer;
+		});
+		when(client.foreignReturn(org.mockito.ArgumentMatchers.any(ReturnCopyDTO.class))).thenAnswer(i -> {
+			calls.add("return");
+			sentCopies.add(i.getArgument(0));
+			return returnAnswer;
+		});
+		return client;
+	}
+
+	/** The service of a store taking part (on) or not, over the exchange's own return, tables and stock. */
+	private ForeignReturnService foreign(boolean on, HeadOfficeClient client) throws Exception {
+		ForeignReturns takesPart = mock(ForeignReturns.class);
+		when(takesPart.on()).thenReturn(on);
+		ForeignReturnService service = new ForeignReturnService();
+		set(service, ForeignReturnService.class, "foreignReturns", takesPart);
+		set(service, ForeignReturnService.class, "headOfficeClient", client);
+		set(service, ForeignReturnService.class, "returnHeaderService", returns);
+		set(service, ForeignReturnService.class, "salesHeaderRepository", readReturnsField("salesHeaderRepository"));
+		set(service, ForeignReturnService.class, "returnLineRepository", readReturnsField("returnLineRepository"));
+		set(service, ForeignReturnService.class, "cashierSessionRepository", readReturnsField("cashierSessionRepository"));
+		set(service, ForeignReturnService.class, "quantityPolicy", readReturnsField("quantityPolicy"));
+		set(service, ForeignReturnService.class, "stockService", readReturnsField("stockService"));
+		set(service, ForeignReturnService.class, "stockMovementService", readReturnsField("stockMovementService"));
+		set(service, ForeignReturnService.class, "tillRightsGuard", InMemoryTillRights.allowAll());
+		set(service, ForeignReturnService.class, "itemRepository", proxy(ItemRepository.class, (m, args) ->
+				"findByItemCodeIn".equals(m) ? f.catalogue.items.values().stream()
+						.filter(i -> ((java.util.Collection<?>) args[0]).contains(i.getItemCode()))
+						.collect(Collectors.toList()) : UNHANDLED));
+		set(service, ForeignReturnService.class, "customerRepository", customers());
+		set(f.sales, SalesHeaderService.class, "customerRepository", customers());
+		set(exchange, ExchangeService.class, "foreignReturnService", service);
+		return service;
+	}
+
+	/** This store's customers: the fixture's (C001) and the passenger customer (PASS, the default one). */
+	private final com.digithink.zsretail.core.model.Customer passenger = new com.digithink.zsretail.core.model.Customer();
+
+	private CustomerRepository customers() {
+		f.customer.setCustomerCode("C001");
+		passenger.setId(6L);
+		passenger.setCustomerCode("PASS");
+		f.settings.put("PASSENGER_CUSTOMER", "PASS");
+		return proxy(CustomerRepository.class, (m, args) -> {
+			switch (m) {
+				case "findById":
+					return SaleFixture.CUSTOMER_ID == (Long) args[0] ? Optional.of(f.customer) : Optional.empty();
+				case "findByCustomerCode":
+					return "C001".equals(args[0]) ? Optional.of(f.customer)
+							: "PASS".equals(args[0]) ? Optional.of(passenger) : Optional.empty();
+				default:
+					return UNHANDLED;
+			}
+		});
+	}
+
+	private Object readReturnsField(String name) throws Exception {
+		java.lang.reflect.Field field = ReturnHeaderService.class.getDeclaredField(name);
+		field.setAccessible(true);
+		return field.get(returns);
+	}
+
+	/**
+	 * Store S02's ticket S02-T-1 as the head office answers it: line 1, two of item A at 50 TND (100 TTC, 84.034 HT, VAT
+	 * 19 %, line discount 0 %, promotion P5), line 2 one of item ZZ unknown here (20 TTC); the ticket's discount 10 %;
+	 * customer C001; nothing returned yet.
+	 */
+	private ForeignTicketDTO foreignTicket() {
+		ForeignTicketDTO t = new ForeignTicketDTO();
+		t.setStoreCode("S02");
+		t.setStoreName("Boutique Lac");
+		t.setSalesNumber("S02-T-1");
+		t.setSalesDate(java.time.LocalDateTime.now().minusDays(2));
+		t.setStatus("COMPLETED");
+		t.setDiscountPercentage(10.0);
+		t.setTotalAmount(108.0);
+		t.setCustomerCode("C001");
+		t.setCustomerName("Client C001");
+		t.getLines().add(foreignLine(1, "A", "2", 50.0, 100.0));
+		t.getLines().add(foreignLine(2, "ZZ", "1", 20.0, 20.0));
+		t.getLines().get(0).setPromotionCode("P5");
+		t.getLines().get(0).setDiscountPercentage(0.0);
+		return t;
+	}
+
+	private static ForeignTicketDTO.Line foreignLine(int lineNo, String code, String quantity, double unitTtc, double totalTtc) {
+		ForeignTicketDTO.Line l = new ForeignTicketDTO.Line();
+		l.setLineNo(lineNo);
+		l.setItemCode(code);
+		l.setItemName("Article " + code);
+		l.setQuantity(new BigDecimal(quantity));
+		l.setReturnedQuantity(BigDecimal.ZERO);
+		l.setRemainingQuantity(new BigDecimal(quantity));
+		l.setUnitPriceIncludingVat(unitTtc);
+		l.setUnitPrice(Math.round(unitTtc / 1.19 * 1000) / 1000.0);
+		l.setLineTotalIncludingVat(totalTtc);
+		l.setLineTotal(Math.round(totalTtc / 1.19 * 1000) / 1000.0);
+		l.setVatPercent(19);
+		return l;
+	}
+
+	/** The exchange of one item A of S02-T-1 (line 1) against the new items. */
+	private ExchangeRequestDTO foreignRequest(int lineNo, String quantity, Item... newItems) {
+		ProcessReturnRequestDTO ret = new ProcessReturnRequestDTO();
+		ret.setTicketNumber("S02-T-1");
+		ProcessReturnRequestDTO.ReturnLineDTO line = new ProcessReturnRequestDTO.ReturnLineDTO();
+		line.setLineNo(lineNo);
+		line.setQuantity(new BigDecimal(quantity));
+		ret.setReturnLines(new ArrayList<>(Arrays.asList(line)));
+		ProcessSaleRequestDTO.SaleLineDTO[] lines = new ProcessSaleRequestDTO.SaleLineDTO[newItems.length];
+		for (int i = 0; i < newItems.length; i++) {
+			lines[i] = SaleFixture.line(newItems[i], "1");
+		}
+		ProcessSaleRequestDTO sale = f.request(lines);
+		sale.setPayments(new ArrayList<>());
+		ExchangeRequestDTO request = new ExchangeRequestDTO();
+		request.setReturnRequest(ret);
+		request.setSaleRequest(sale);
+		return request;
+	}
+
+	private void answersOk() {
+		ticketAnswer = LiveAnswer.ok(foreignTicket());
+		returnAnswer = LiveAnswer.ok(SalesCopyResultDTO.accepted("R"));
+	}
+
+	@Test
+	@DisplayName("2c: a ticket of store S02 exchanged: call 1, the return with no original and its snapshot, the voucher,"
+			+ " the stock, the customer found here, then call 2 with the store, the line number and the new ticket")
+	void foreignExchange() throws Exception {
+		foreign(true, answeringClient());
+		answersOk();
+		Item b = f.item("B", 45.0);
+		ExchangeService.Result result = exchange.exchange(foreignRequest(1, "1", b), f.cashier);
+
+		ReturnHeader ret = result.getReturnHeader();
+		assertNull(ret.getOriginalSalesHeader());
+		assertTrue(ret.foreignOriginal());
+		assertEquals("S02", ret.getOriginalStoreCode());
+		assertEquals("Boutique Lac", ret.getOriginalStoreName());
+		assertEquals("S02-T-1", ret.getOriginalSalesNumber());
+		assertNotNull(ret.getOriginalSalesDate());
+		assertEquals("C001", ret.getOriginalCustomerCode());
+		assertNull(ret.getOriginalLoyaltyCard());
+		assertEquals(ReturnType.RETURN_VOUCHER, ret.getReturnType());
+		assertEquals(10.0, ret.getDiscountPercentage(), 1e-9);
+		assertEquals(45.0, result.getCredit(), 1e-9, "50 TTC of the line, less the ticket's 10 %");
+		assertEquals(0.0, result.getDifferencePaid(), 1e-9);
+		assertSame(f.customer, ret.getReturnVoucher().getCustomer(), "the voucher's customer: C001, known here");
+		assertSame(f.customer, result.getSale().getCustomer(), "the new ticket's customer: the ticket's, known here");
+
+		ReturnLine line = savedReturnLines.stream().filter(l -> l.getReturnHeader() == ret).findFirst().get();
+		assertNull(line.getOriginalSalesLine());
+		assertSame(a, line.getItem(), "matched by its item code");
+		assertEquals(Integer.valueOf(1), line.getOriginalLineNo());
+		assertEquals(Integer.valueOf(19), line.getOriginalVatPercent());
+		assertEquals(0.0, line.getOriginalDiscountPercentage(), 1e-9);
+		assertEquals("P5", line.getOriginalPromotionCode());
+		assertEquals(50.0, line.getLineTotalIncludingVat(), 1e-9);
+		assertEquals(101, f.stock.stockOf("A"), "100, one given back: 101 (A never sold here)");
+		assertEquals(1, f.stock.movements(StockMovementType.CUSTOMER_RETURN_VOUCHER).size());
+
+		assertEquals(Arrays.asList("ticket S02-T-1", "return"), calls, "call 1 once, call 2 last");
+		ReturnCopyDTO copy = sentCopies.get(0);
+		assertEquals("S02", copy.getOriginalStoreCode());
+		assertEquals("S02-T-1", copy.getOriginalSalesNumber());
+		assertEquals(Integer.valueOf(1), copy.getLines().get(0).getOriginalLineNo());
+		assertEquals(result.getSale().getSalesNumber(), copy.getExchangeSalesNumber());
+		assertEquals(ret.getReturnNumber(), copy.getReturnNumber());
+
+		String text = log.only("EXCHANGE_DONE").getDetails();
+		assertTrue(text.contains("du ticket S02-T-1 du magasin S02"), text);
+		Map<String, Object> printed = ExchangeTicketInfo.info(ret, Arrays.asList(line), 45.0);
+		assertEquals("S02-T-1", printed.get("originalTicketNumber"));
+		assertEquals("S02", printed.get("originalStoreCode"));
+		assertEquals("Boutique Lac", printed.get("originalStoreName"));
+	}
+
+	@Test
+	@DisplayName("2c: the ticket's customer unknown in this store: the voucher has none, the new ticket the default one")
+	void foreignCustomerUnknown() throws Exception {
+		foreign(true, answeringClient());
+		answersOk();
+		ticketAnswer.getBody().setCustomerCode("C999");
+		ExchangeService.Result result = exchange.exchange(foreignRequest(1, "1", f.item("B", 45.0)), f.cashier);
+		assertNull(result.getReturnHeader().getReturnVoucher().getCustomer());
+		assertSame(passenger, result.getSale().getCustomer());
+		assertEquals("C999", result.getReturnHeader().getOriginalCustomerCode());
+	}
+
+	@Test
+	@DisplayName("2c: the switch off, a ticket not found here: today's refusal, the head office never called")
+	void switchOffNoCall() throws Exception {
+		ForeignReturnService service = foreign(false, refusingClient());
+		assertFalse(service.handles("S02-T-1"));
+		IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+				() -> exchange.exchange(foreignRequest(1, "1", f.item("B", 45.0)), f.cashier));
+		assertEquals("Ticket not found: S02-T-1", refused.getMessage());
+		assertTrue(savedReturns.isEmpty() && savedVouchers.isEmpty());
+	}
+
+	@Test
+	@DisplayName("2c: the switch on, a ticket of this store: the exchange of before, the head office never called")
+	void ownTicketUnchanged() throws Exception {
+		foreign(true, refusingClient());
+		SalesHeader original = original(null);
+		ExchangeService.Result result = exchange.exchange(request(original, none(), f.item("B", 100.0)), f.cashier);
+		assertSame(original, result.getReturnHeader().getOriginalSalesHeader());
+		assertFalse(result.getReturnHeader().foreignOriginal());
+		assertNull(result.getReturnHeader().getOriginalStoreCode());
+		assertEquals(100.0, result.getCredit(), 1e-9);
+	}
+
+	@Test
+	@DisplayName("2c: refused at call 1 or by this store, nothing saved: convention card, loyalty card, unknown item, too"
+			+ " much, too old, not completed, offline, a head office code passed on")
+	void foreignRefusals() throws Exception {
+		foreign(true, answeringClient());
+		Item b = f.item("B", 45.0);
+
+		answersOk();
+		ticketAnswer.getBody().setWithConventionCard(true);
+		assertEquals(ForeignReturnService.CONVENTION_TICKET, refusalCode(foreignRequest(1, "1", b)));
+		answersOk();
+		ticketAnswer.getBody().setWithLoyaltyCard(true);
+		assertEquals(ForeignReturnService.LOYALTY_TICKET, refusalCode(foreignRequest(1, "1", b)));
+		answersOk();
+		assertEquals(ForeignReturnService.ITEM_UNKNOWN, refusalCode(foreignRequest(2, "1", b)));
+		answersOk();
+		IllegalArgumentException over = assertThrows(IllegalArgumentException.class,
+				() -> exchange.exchange(foreignRequest(1, "3", b), f.cashier));
+		assertTrue(over.getMessage().contains("cannot exceed remaining returnable quantity (2)"), over.getMessage());
+		answersOk();
+		ticketAnswer.getBody().setSalesDate(java.time.LocalDateTime.now().minusDays(31));
+		assertEquals(ForeignReturnService.TOO_OLD, assertThrows(IllegalStateException.class,
+				() -> exchange.exchange(foreignRequest(1, "1", b), f.cashier)).getMessage());
+		answersOk();
+		ticketAnswer.getBody().setStatus("CANCELLED");
+		assertEquals(ForeignReturnService.NOT_COMPLETED, assertThrows(IllegalStateException.class,
+				() -> exchange.exchange(foreignRequest(1, "1", b), f.cashier)).getMessage());
+		ticketAnswer = LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.OFFLINE, "unreachable"));
+		assertEquals(ForeignReturnService.HEAD_OFFICE_OFFLINE, refusalCode(foreignRequest(1, "1", b)));
+		Map<String, Object> params = new java.util.LinkedHashMap<>();
+		params.put("stores", Arrays.asList("S02", "S03"));
+		ticketAnswer = LiveAnswer.refused(409, "two stores", "FOREIGN_TICKET_AMBIGUOUS", params);
+		ExchangeRefusal ambiguous = assertThrows(ExchangeRefusal.class,
+				() -> exchange.exchange(foreignRequest(1, "1", b), f.cashier));
+		assertEquals("FOREIGN_TICKET_AMBIGUOUS", ambiguous.getCode());
+		assertEquals(Arrays.asList("S02", "S03"), ambiguous.getParams().get("stores"));
+
+		assertTrue(savedReturns.isEmpty(), "no return saved");
+		assertTrue(savedVouchers.isEmpty(), "no voucher saved");
+		assertTrue(sentCopies.isEmpty(), "call 2 never made");
+	}
+
+	private String refusalCode(ExchangeRequestDTO request) {
+		return assertThrows(ExchangeRefusal.class, () -> exchange.exchange(request, f.cashier)).getCode();
+	}
+
+	@Test
+	@DisplayName("2c: ticket-details of another store's ticket: its lines by lineNo, the unknown item not returnable, the"
+			+ " exchange only, the store named; the exchange off: refused")
+	void foreignTicketDetails() throws Exception {
+		ForeignReturnService service = foreign(true, answeringClient());
+		answersOk();
+		Map<String, Object> details = service.ticketDetails("S02-T-1");
+		@SuppressWarnings("unchecked")
+		Map<String, Object> store = (Map<String, Object>) details.get("foreign");
+		assertEquals("S02", store.get("storeCode"));
+		assertEquals("Boutique Lac", store.get("storeName"));
+		assertEquals(Boolean.TRUE, details.get("isExchangeEnabled"));
+		assertEquals(Boolean.FALSE, details.get("isSimpleReturnEnabled"));
+		assertEquals(Boolean.FALSE, details.get("isReturnVoucherEnabled"));
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> lines = (List<Map<String, Object>>) details.get("salesLines");
+		assertEquals(2, lines.size());
+		assertNull(lines.get(0).get("id"));
+		assertEquals(1, lines.get(0).get("lineNo"));
+		assertEquals(0, new BigDecimal("2").compareTo((BigDecimal) lines.get(0).get("remainingQuantity")));
+		assertNull(lines.get(0).get("returnable"), "returnable unless said otherwise, as a line of this store");
+		assertEquals(false, lines.get(1).get("returnable"));
+		assertTrue(((String) lines.get(1).get("notReturnableReason")).contains("ZZ"));
+
+		f.settings.put(ReturnSettings.EXCHANGE, "false");
+		answersOk();
+		ExchangeRefusal off = assertThrows(ExchangeRefusal.class, () -> service.ticketDetails("S02-T-1"));
+		assertEquals(ExchangeRefusal.NOT_ENABLED, off.getCode());
+	}
+
+	@Test
+	@DisplayName("2c, through Spring's proxy: call 2 not answered, each head office code and an answer not accepted roll"
+			+ " the whole exchange back (the return, the voucher, the stock, the sale), nothing after it")
+	void foreignRollback() throws Exception {
+		ForeignReturnService service = foreign(true, answeringClient());
+		try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+			context.register(TransactionConfig.class);
+			context.getBeanFactory().registerSingleton("returnHeaderService", returns);
+			context.getBeanFactory().registerSingleton("salesHeaderService", f.sales);
+			context.getBeanFactory().registerSingleton("returnVoucherService", vouchers);
+			context.getBeanFactory().registerSingleton("paymentMethodRepository",
+					readExchangeField("paymentMethodRepository"));
+			context.getBeanFactory().registerSingleton("tillEvents", readExchangeField("tillEvents"));
+			context.getBeanFactory().registerSingleton("foreignReturnService", service);
+			context.registerBean(ExchangeService.class);
+			context.refresh();
+			ExchangeService proxied = context.getBean(ExchangeService.class);
+			transactions = context.getBean(RecordingTransactions.class);
+			Item b = f.item("B", 45.0);
+
+			List<LiveAnswer<SalesCopyResultDTO>> refusals = new ArrayList<>();
+			refusals.add(LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.OFFLINE, "timeout")));
+			for (String code : new String[] { "FOREIGN_RETURN_OVER", "FOREIGN_RETURN_LINE_UNKNOWN",
+					"FOREIGN_TICKET_STORE_OFF", "FOREIGN_RETURNS_OFF", "FOREIGN_TICKET_UNKNOWN",
+					"FOREIGN_TICKET_AMBIGUOUS" }) {
+				refusals.add(LiveAnswer.refused(code.endsWith("_OFF") ? 403 : code.endsWith("UNKNOWN") ? 404 : 409,
+						code, code, null));
+			}
+			refusals.add(LiveAnswer.refused(400, "invalid", "FOREIGN_RETURN_INVALID", null));
+			refusals.add(LiveAnswer.refused(409, "no code", null, null));
+			refusals.add(LiveAnswer.ok(SalesCopyResultDTO.rejected("R", "not accepted")));
+			String[] expected = { ForeignReturnService.HEAD_OFFICE_OFFLINE, "FOREIGN_RETURN_OVER",
+					"FOREIGN_RETURN_LINE_UNKNOWN", "FOREIGN_TICKET_STORE_OFF", "FOREIGN_RETURNS_OFF",
+					"FOREIGN_TICKET_UNKNOWN", "FOREIGN_TICKET_AMBIGUOUS", "FOREIGN_RETURN_INVALID",
+					ForeignReturnService.HEAD_OFFICE_REFUSED, "FOREIGN_RETURN_INVALID" };
+			for (int i = 0; i < refusals.size(); i++) {
+				answersOk();
+				returnAnswer = refusals.get(i);
+				writesInTransaction.clear();
+				ExchangeRefusal refused = assertThrows(ExchangeRefusal.class,
+						() -> proxied.exchange(foreignRequest(1, "1", b), f.cashier));
+				assertEquals(expected[i], refused.getCode());
+				assertEquals(i == 7 || i == 9 ? 400 : 409, refused.getStatus(), expected[i]);
+				assertEquals(i + 1, transactions.rollbacks, "rolled back: " + expected[i]);
+				assertEquals(0, transactions.commits);
+				assertFalse(writesInTransaction.isEmpty(), "the return and the sale were written...");
+				assertTrue(writesInTransaction.stream().allMatch(Boolean::booleanValue), "...inside the transaction");
+			}
+			assertTrue(exports.isEmpty(), "no export");
+			assertTrue(log.all("EXCHANGE_DONE").isEmpty(), "no event");
+
+			// Then accepted: one commit
+			answersOk();
+			proxied.exchange(foreignRequest(1, "1", b), f.cashier);
+			assertEquals(1, transactions.commits);
 		} finally {
 			transactions = null;
 		}

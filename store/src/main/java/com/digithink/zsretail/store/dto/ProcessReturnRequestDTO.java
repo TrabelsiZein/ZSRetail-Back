@@ -30,6 +30,11 @@ public class ProcessReturnRequestDTO {
 	@Data
 	public static class ReturnLineDTO {
 		private Long salesLineId; // ID of original sales line
+		/**
+		 * 3.7.0, exchange step 2, part 2c: a ticket of another store: the line's number in that ticket's copy (the lineNo
+		 * of ticket-details' foreign answer), salesLineId null.
+		 */
+		private Integer lineNo;
 		private BigDecimal quantity; // Quantity to return (must be <= original quantity); 2.2.1: read as sent, whole only
 	}
 }

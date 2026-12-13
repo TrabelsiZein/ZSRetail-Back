@@ -124,6 +124,14 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 	 * Check if a ticket can be returned based on max days configuration
 	 */
 	public boolean canReturnTicket(SalesHeader salesHeader) {
+		return canReturnSoldOn(salesHeader.getSalesDate());
+	}
+
+	/**
+	 * 3.7.0, exchange step 2, part 2c: the store's return period (MAX_DAYS_FOR_RETURN) on a ticket sold on this date, this
+	 * store's or another store's (ForeignReturnService); the rule of {@link #canReturnTicket}, unchanged.
+	 */
+	public boolean canReturnSoldOn(LocalDateTime salesDate) {
 		// Get max days for return from GeneralSetup
 		Optional<GeneralSetup> maxDaysSetup = generalSetupRepository.findByCode("MAX_DAYS_FOR_RETURN");
 
@@ -138,7 +146,6 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 
 		try {
 			int maxDays = Integer.parseInt(maxDaysSetup.get().getValeur());
-			LocalDateTime salesDate = salesHeader.getSalesDate();
 			LocalDateTime now = LocalDateTime.now();
 			long daysDiff = java.time.temporal.ChronoUnit.DAYS.between(salesDate.toLocalDate(), now.toLocalDate());
 
@@ -701,7 +708,7 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 	 * Create return voucher. Return header total (and thus voucher amount) already has
 	 * the original ticket's header discount applied in processReturn.
 	 */
-	private ReturnVoucher createReturnVoucher(ReturnHeader returnHeader, Customer customer) throws Exception {
+	ReturnVoucher createReturnVoucher(ReturnHeader returnHeader, Customer customer) throws Exception {
 		String voucherNumber = generateVoucherNumber();
 		int validityDays = getReturnVoucherValidityDays();
 		LocalDate expiryDate = LocalDate.now().plusDays(validityDays);
@@ -728,7 +735,7 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 	/**
 	 * Generate unique return number
 	 */
-	private String generateReturnNumber() {
+	String generateReturnNumber() {
 		LocalDateTime now = LocalDateTime.now();
 		String prefix = "RET-" + now.getYear() + String.format("%02d", now.getMonthValue());
 		long count = returnHeaderRepository.count() + 1;

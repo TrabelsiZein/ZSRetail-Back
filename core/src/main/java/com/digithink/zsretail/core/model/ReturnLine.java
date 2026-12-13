@@ -34,10 +34,32 @@ public class ReturnLine extends _BaseEntity {
 	@JsonIgnore
 	private ReturnHeader returnHeader;
 
+	/** The line given back. 3.7.0, exchange 2c: null on a return of a ticket of another store (the snapshot below). */
 	@ManyToOne
-	@JoinColumn(name = "original_sales_line_id", nullable = false)
+	@JoinColumn(name = "original_sales_line_id")
 	@JsonIgnore
 	private SalesLine originalSalesLine;
+
+	/**
+	 * 3.7.0, exchange step 2, part 2c: the snapshot of the line of a ticket of another store, as the head office answered
+	 * it: its number in that ticket's copy (lineNo), its discount %, its promotion's code, its VAT rate. All null on a
+	 * return of this store's own ticket.
+	 */
+	@Column(name = "original_line_no")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Integer originalLineNo;
+
+	@Column(name = "original_discount_percentage")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Double originalDiscountPercentage;
+
+	@Column(name = "original_promotion_code", length = 100)
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private String originalPromotionCode;
+
+	@Column(name = "original_vat_percent")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Integer originalVatPercent;
 
 	@ManyToOne
 	@JoinColumn(name = "item_id", nullable = false)

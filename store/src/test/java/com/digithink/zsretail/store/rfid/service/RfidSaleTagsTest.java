@@ -106,6 +106,21 @@ class RfidSaleTagsTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0, exchange 2c: a line of another store's ticket (no sold line here): nothing done, no tag touched")
+	void foreignLineLeftAlone() {
+		paid("A1");
+		ReturnLine foreign = new ReturnLine();
+		foreign.setItem(new Item());
+		foreign.setQuantity(BigDecimal.ONE);
+		foreign.setOriginalLineNo(1);
+
+		hooks.returned(returnHeader(), Arrays.asList(new ReturnedLine(foreign, true)), Arrays.asList("A1"));
+
+		assertEquals(RfidTagStatus.SOLD, tag("A1").getStatus(), "the tag of this store's ticket stays sold");
+		assertNull(row("A1").getReturnLine());
+	}
+
+	@Test
 	@DisplayName("Return of the whole remaining: every tag of the line back in stock, marked with the return line")
 	void returnWholeLine() {
 		SalesHeader ticket = paid("A1", "A2", "A3");
