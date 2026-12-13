@@ -21,6 +21,7 @@ import com.digithink.zsretail.core.dto.CommunicationConfigDTO;
 import com.digithink.zsretail.core.dto.PosManagementConfigDTO;
 import com.digithink.zsretail.core.dto.ReturnModesConfigDTO;
 import com.digithink.zsretail.core.link.ForeignReturnsSwitch;
+import com.digithink.zsretail.core.link.ForeignVouchersSwitch;
 import com.digithink.zsretail.core.returns.ReturnSettings;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.model.enumeration.SalesUpstream;
@@ -149,6 +150,10 @@ public class AppConfigAPI {
 	@Autowired(required = false)
 	private ForeignReturnsSwitch foreignReturnsSwitch;
 
+	/** 3.7.0, exchange 3a: the store's "accepts the vouchers of the other stores" switch; none off a linked store. */
+	@Autowired(required = false)
+	private ForeignVouchersSwitch foreignVouchersSwitch;
+
 	/**
 	 * GET /config - returns public app config (standalone, enableSalesPriceGroup, loyaltyEnabled, etc.).
 	 * Allowed without authentication so the frontend can load it on app init.
@@ -214,7 +219,8 @@ public class AppConfigAPI {
 				applicationModeService.isSellerEnabled(), // 3.7.0: seller.enabled
 				sellerMode(), // 3.7.0: SELLER_MODE
 				returnModes(), // 3.7.0, exchange part 1a
-				foreignReturnsEnabled() // 3.7.0, exchange part 2a
+				foreignReturnsEnabled(), // 3.7.0, exchange part 2a
+				foreignVouchersEnabled() // 3.7.0, exchange part 3a
 		));
 	}
 
@@ -229,6 +235,11 @@ public class AppConfigAPI {
 	/** 3.7.0, exchange part 2a: the saved switch of a store linked to a head office; false elsewhere (no bean). */
 	boolean foreignReturnsEnabled() {
 		return foreignReturnsSwitch != null && foreignReturnsSwitch.on();
+	}
+
+	/** 3.7.0, exchange part 3a: the saved switch of a store linked to a head office; false elsewhere (no bean). */
+	boolean foreignVouchersEnabled() {
+		return foreignVouchersSwitch != null && foreignVouchersSwitch.on();
 	}
 
 	/** 3.7.0, exchange part 1a: the store's return modes as they apply now; null on a head office (no till). */

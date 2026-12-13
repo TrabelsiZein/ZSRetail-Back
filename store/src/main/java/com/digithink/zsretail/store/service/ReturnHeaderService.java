@@ -112,6 +112,10 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 	@Autowired(required = false)
 	private OwnReturnGuard ownReturnGuard;
 
+	/** 3.7.0, exchange 3b: the voucher number with the store code while the store takes part (absent off a linked store). */
+	@Autowired(required = false)
+	private VoucherNumbers voucherNumbers;
+
 	@Override
 	protected _BaseRepository<ReturnHeader, Long> getRepository() {
 		return returnHeaderRepository;
@@ -818,9 +822,14 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 	}
 
 	/**
-	 * Generate unique voucher number
+	 * Generate unique voucher number. 3.7.0, exchange 3b: while the store takes part in the vouchers between stores, the
+	 * number with the store code (VoucherNumbers); otherwise, as before.
 	 */
 	private String generateVoucherNumber() {
+		String networkNumber = voucherNumbers == null ? null : voucherNumbers.next();
+		if (networkNumber != null) {
+			return networkNumber;
+		}
 		LocalDateTime now = LocalDateTime.now();
 		String prefix = "VOU-" + now.getYear() + String.format("%02d", now.getMonthValue());
 		long count = returnVoucherRepository.count() + 1;

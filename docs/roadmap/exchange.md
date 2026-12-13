@@ -535,6 +535,65 @@ card's member. No new job, no new configuration key, no new bean (`InstallationB
   network that wants one rule sets the same period in every store; a period of the selling store (or the shorter of
   the two) would need the head office to know each store's, a later choice.
 
+## Step 3 — vouchers of other stores
+
+A return voucher ("bon d'achat") given by one store, paid with in another store of the network. The head office is
+the authority on a voucher used outside its store, as it is on a ticket returned outside its store (step 2).
+
+### Decisions (2026-12-13, plan accepted)
+
+- **Old numbers.** While the store takes part, a voucher number of before (`VOU-yyyyMM-NNNNNN`, the same in every
+  store) is also asked at the head office. The same number open in two stores is refused as ambiguous, never picked.
+- **The head office debit is a hold**, keyed (using store, sale number, voucher): taken when the other store asks,
+  released after its rollback, confirmed by the sales push (the sale's copy names the voucher). The holds never
+  confirmed are listed at the head office.
+- **The head office registry** of the vouchers: filled by the return copies (voucher number, amount, expiry) and the
+  sales copies' `voucherUsedAmount` (only when set); a one-time snapshot of the store's open vouchers when the switch is
+  turned on; and an immediate background copy of a new voucher return (not waiting for the next push).
+- **Offline.** Store B (not the issuing store) refuses a voucher of another store while it cannot reach the head
+  office. Store A (the issuing store) takes its own voucher offline (lenient, recorded as `VOUCHER_NOT_CHECKED`); the
+  head office refuses A's vouchers in the other stores while A is offline (two heartbeats missed).
+- **Uses elsewhere are copied down** to the issuing store (its voucher's remaining amount follows). A partial use in
+  another store prints a "reste" slip (the amount left on the voucher).
+- **Parts.** 3a (the switch) and 3b (the numbering) first; 3c + 3d + 3e + 3f ship together.
+
+### Part 3a, the switch
+
+The per-store switch "Accepte les bons des autres magasins" on the head office Stores page, next to step 2's
+"Participe aux échanges inter-magasins": `ho_store.foreign_vouchers` (bit, null read as off), sent in each heartbeat
+answer (`foreignVouchers`; an older store ignores it, an older head office sends none and the store keeps what it
+saved). The store saves it in `hol_link_right` (code `FOREIGN_VOUCHERS`, `ForeignVouchers`, cached as
+`ForeignReturns`) and shows it in `GET /config` (`foreignVouchersEnabled`, through the core interface
+`ForeignVouchersSwitch`, false without the bean). The two switches are independent. Part 3a opens nothing; part 3b
+uses it for the numbering only.
+
+### Part 3b, the numbering
+
+- **While the store takes part** (`ForeignVouchers.on()`), a new voucher is numbered
+  `VOU-<store code>-<yyyyMM>-<NNNNNN>`, e.g. `VOU-STORE-B-202612-000001`: the store code is `DEFAULT_LOCATION` (the code
+  the head office knows the store by, unique in the network), the month of the voucher, a counter of the store and the
+  month from 1. Unique in the whole network, never the same as a number of before (those have no store code).
+- **The counter**: the table `number_counter` (store database), one row per series (`VOU`), its month and its last
+  value. The row is updated first (+1) in the return's own transaction, so it stays locked until the return ends: two
+  returns at the same time wait one for the other and both succeed with the next numbers; a return that rolls back gives
+  its number back. A new month starts again at 1. The row is created once (the db script; on a new database by the
+  first voucher, in its own short transaction).
+- **Switch off: today's code, unchanged** (`VOU-yyyyMM-` and the count of the vouchers + 1). Existing vouchers keep
+  their numbers. A store code that cannot go in a barcode (empty, or not plain ASCII letters, digits, `-`, `_`, `.`)
+  keeps today's number, with a WARN line.
+- **RET- numbers are left as they are**: a return number is only unique in its store, and the head office keeps each
+  return by (store, number); nothing in step 3 looks a return up by its number alone.
+- **Where the number goes** (checked): `return_voucher.voucher_number`, `ho_return.voucher_number` and
+  `payment.payment_reference` are varchar(255); the till's voucher field has no length limit; the voucher prints its
+  number in a CODE128 barcode that shrinks to the paper's width (`.barcode-svg { max-width: 100% }`): 25 characters
+  instead of 17, the bars about a fifth thinner (digits go two per symbol). A long store code makes the barcode denser:
+  keep store codes short (10 characters or fewer) on 58 mm paper.
+- **Built 2026-12-13** (3a + 3b together): tests `ForeignVouchersTest`, `ForeignVouchersHeartbeatTest`,
+  `VoucherNumbersTest` (H2, two sessions: the rollback, the second return waiting for the first), `NumberCounterTableTest`,
+  `ReturnVoucherNumberTest` (switch off: today's number), the 3a cases of `AppConfigAPITest`, `StoreServiceTest`,
+  `HoExchangeColumnsTest`, `HeadOfficeHeartbeatAPITest`; `InstallationBeansProofTest` 174 to 176. Sections
+  `ho-foreign-vouchers` and `number-counter` run on the nine local 3.7.0 databases (`devenv/db-update.ps1`).
+
 ## Later (after 01/01)
 
 - Step 2, tickets of other stores (above); step 3, vouchers of other stores: the head office as the authority (both the origin

@@ -208,6 +208,20 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   taking part, ambiguous number, convention ticket, loyalty refusals, unknown item, exchange only), the gesture, the
   ticket and the reason, written at once; never for a number no store has. `TillEvents.foreignReturnRefused`, from
   `ExchangeAPI` and `ReturnHeaderAPI` (ticket-details, process-return).
+- Exchange step 3, part 3a (`docs/roadmap/exchange.md`, "Step 3 — vouchers of other stores"): the switch "Accepte les
+  bons des autres magasins" of a store's row on the head office Stores page (`ho_store.foreign_vouchers`,
+  `Store.foreignVouchers`: false on create unless sent, kept by a `PUT` without it, null read as false), sent with
+  each heartbeat answer (`HeadOfficeHeartbeatAnswerDTO.foreignVouchers`; an older store ignores it) and saved at the
+  store in `hol_link_right` (code `FOREIGN_VOUCHERS`, `ForeignVouchers`, every store linked to a head office; never
+  received: off; an answer without it keeps the saved value). `GET /config` gains `foreignVouchersEnabled` (false
+  without the bean). Independent of step 2's switch. Opens nothing by itself; part 3b numbers the vouchers with it.
+- Exchange step 3, part 3b: while the store takes part in the vouchers between stores, a new return voucher is numbered
+  `VOU-<store code>-<yyyyMM>-<NNNNNN>` (e.g. `VOU-STORE-B-202612-000001`; the store code is `DEFAULT_LOCATION`):
+  unique in the network, never a number of before. The counter of the store and the month is the row `VOU` of the new
+  table `number_counter` (`VoucherNumbers`), updated in the return's transaction: two returns at the same time both
+  succeed with the next numbers, a return rolled back gives its number back, a new month starts again at 1. Switch
+  off, or a store code that cannot go in a barcode (WARN line): today's number, unchanged. Existing vouchers keep their
+  numbers; return numbers (`RET-`) unchanged.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -403,6 +417,12 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   written: `ho_ticket.loyalty_earn_base double precision`, `ho_ticket_line.loyalty_eligible bit`,
   `ho_return.loyalty_points_reversed int`, `ho_return.loyalty_points_given_back int`. In Hibernate's form
   (`HoExchangeColumnsTest`).
+- Section `ho-foreign-vouchers` (exchange step 3, part 3a): `ho_store.foreign_vouchers bit`, nullable (null: off),
+  on a head office database only (guarded by its table). In Hibernate's form (`HoExchangeColumnsTest`).
+- Section `number-counter` (exchange step 3, part 3b): the store table `number_counter` (`id`, `code varchar(20)`
+  unique, `counter_month varchar(6)`, `last_value bigint`) and its row `VOU` (month empty, 0), on a store database
+  only (guarded by `quick_quantity`). In Hibernate's form (`NumberCounterTableTest`). Run on the local 3.7.0
+  databases with `devenv/db-update.ps1`.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops

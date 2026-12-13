@@ -322,6 +322,26 @@ class StoreServiceTest {
 		assertFalse(service.update(created.getId(), takesPart).get().getForeignReturns());
 	}
 
+	@Test
+	@DisplayName("3.7.0, exchange 3a: foreign_vouchers off by default, set on create and update; absent: kept; independent")
+	void foreignVouchers() throws Exception {
+		Store created = service.create(input("RV01", "Store Sfax")).getStore();
+		assertFalse(created.getForeignVouchers(), "off by default");
+		Store on = input("RV02", "Store Bizerte");
+		on.setForeignVouchers(true);
+		Store createdOn = service.create(on).getStore();
+		assertTrue(createdOn.getForeignVouchers());
+		assertFalse(createdOn.getForeignReturns(), "the exchanges switch is another one");
+		Store takesPart = new Store();
+		takesPart.setForeignVouchers(true);
+		assertTrue(service.update(created.getId(), takesPart).get().getForeignVouchers());
+		Store kept = service.update(created.getId(), new Store()).get();
+		assertTrue(kept.getForeignVouchers(), "kept when absent");
+		assertFalse(kept.getForeignReturns(), "the exchanges switch unchanged");
+		takesPart.setForeignVouchers(false);
+		assertFalse(service.update(created.getId(), takesPart).get().getForeignVouchers());
+	}
+
 	// --- Loyalty rights (step 4) ---
 
 	@Test

@@ -54,6 +54,12 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 	 */
 	private Boolean foreignReturns;
 
+	/**
+	 * 3.7.0, exchange step 3, part 3a: the store accepts the vouchers of the other stores (ho_store.foreign_vouchers);
+	 * null from an older head office (the store keeps what it saved). An older store ignores it.
+	 */
+	private Boolean foreignVouchers;
+
 	public HeadOfficeHeartbeatAnswerDTO(String storeCode, String serverTime, Boolean canEditMembers,
 			Boolean canAdjustPoints, Boolean redeemRequiresOnline, Boolean enrolRequiresOnline) {
 		this(storeCode, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline, enrolRequiresOnline, null,

@@ -22,6 +22,7 @@ import com.digithink.zsretail.store.holink.enumeration.LinkJobResult;
 import com.digithink.zsretail.store.holink.service.CatalogueRights;
 import com.digithink.zsretail.store.holink.service.ConventionRequiresOnline;
 import com.digithink.zsretail.store.holink.service.ForeignReturns;
+import com.digithink.zsretail.store.holink.service.ForeignVouchers;
 import com.digithink.zsretail.store.holink.service.CopiesDownPuller;
 import com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus;
 import com.digithink.zsretail.store.holink.service.LinkExchangeLog;
@@ -78,6 +79,10 @@ public class HeartbeatJob implements LinkJob {
 	/** 3.7.0, exchange 2a: "takes part in the exchanges between stores" saved (hol_link_right), on every linked store. */
 	@Autowired(required = false)
 	private ObjectProvider<ForeignReturns> foreignReturns;
+
+	/** 3.7.0, exchange 3a: "accepts the vouchers of the other stores" saved (hol_link_right), on every linked store. */
+	@Autowired(required = false)
+	private ObjectProvider<ForeignVouchers> foreignVouchers;
 
 	/** 3.6.0, L1: the two loyalty switches saved (hol_link_right), on every linked store. */
 	@Autowired(required = false)
@@ -155,6 +160,14 @@ public class HeartbeatJob implements LinkJob {
 				foreignSwitch.received(result.getForeignReturns(), at);
 			} catch (RuntimeException e) {
 				log.warn("Head office link: the exchanges between stores switch not saved ({})", e.getMessage());
+			}
+		}
+		ForeignVouchers voucherSwitch = foreignVouchers == null ? null : foreignVouchers.getIfAvailable();
+		if (online && voucherSwitch != null) { // 3.7.0, exchange 3a: saved, so it holds across a restart
+			try {
+				voucherSwitch.received(result.getForeignVouchers(), at);
+			} catch (RuntimeException e) {
+				log.warn("Head office link: the vouchers between stores switch not saved ({})", e.getMessage());
 			}
 		}
 		if (online) {

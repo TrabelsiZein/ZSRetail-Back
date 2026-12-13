@@ -254,7 +254,8 @@ public class HeadOfficeClient {
 						.withCatalogueRights(answer.body.getMayChangePrices(), answer.body.getCanPurchase())
 						.withTicketTemplatesManaged(answer.body.getTicketTemplatesManaged()) // 3.5.0, step 5
 						.withConventionRequiresOnline(answer.body.getConventionRequiresOnline()) // 3.6.0, S1
-						.withForeignReturns(answer.body.getForeignReturns()); // 3.7.0, exchange 2a
+						.withForeignReturns(answer.body.getForeignReturns()) // 3.7.0, exchange 2a
+						.withForeignVouchers(answer.body.getForeignVouchers()); // 3.7.0, exchange 3a
 	}
 
 	HeadOfficeHeartbeatDTO heartbeatBody() {

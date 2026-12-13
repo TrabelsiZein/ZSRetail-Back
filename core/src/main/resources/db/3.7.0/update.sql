@@ -465,6 +465,53 @@ ELSE IF COL_LENGTH(N'ho_ticket', N'loyalty_earn_base') IS NOT NULL
 GO
 -- <<< section ho-loyalty-returns
 
+-- >>> section ho-foreign-vouchers
+-- Exchange step 3, part 3a (docs/roadmap/exchange.md): the switch "Accepte les bons des autres magasins" of a store's
+-- row on the head office Stores page (ho_store.foreign_vouchers, bit); nullable, null read as off: every store of
+-- before stays out of the vouchers between stores until the switch is turned on. On a head office database only
+-- (guarded by its table). In Hibernate's form (HoExchangeColumnsTest).
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'foreign_vouchers') IS NULL
+	alter table ho_store add foreign_vouchers bit;
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NULL
+	PRINT N'3.7.0 ho-foreign-vouchers: not a head office database, nothing to add.';
+ELSE IF COL_LENGTH(N'ho_store', N'foreign_vouchers') IS NOT NULL
+	PRINT N'3.7.0 ho-foreign-vouchers: ho_store.foreign_vouchers is there.';
+GO
+-- <<< section ho-foreign-vouchers
+
+-- >>> section number-counter
+-- Exchange step 3, part 3b (docs/roadmap/exchange.md): the store's number series, one row per series, its month and
+-- its last value (number_counter). Series VOU: the vouchers numbered VOU-<store code>-<yyyyMM>-<NNNNNN> while the store
+-- takes part in the vouchers between stores; the row is updated in the return's transaction (locked until it ends).
+-- The row VOU is made here (month empty, 0: no number taken), so two first vouchers at the same time never both make
+-- it. A store's table only: created where quick_quantity (a store's table) is, never on a head office. In Hibernate's
+-- form (NumberCounterTableTest): a start with ddl-auto=update adds nothing. The vouchers of before keep their numbers.
+IF OBJECT_ID(N'quick_quantity', N'U') IS NOT NULL AND OBJECT_ID(N'number_counter', N'U') IS NULL
+	create table number_counter (id bigint identity not null, code varchar(20) not null,
+		counter_month varchar(6) not null, last_value bigint not null, primary key (id));
+GO
+IF OBJECT_ID(N'number_counter', N'U') IS NOT NULL AND OBJECT_ID(N'uk_number_counter_code', N'UQ') IS NULL
+	alter table number_counter add constraint uk_number_counter_code unique (code);
+GO
+-- Nested: SQL Server does not stop an AND at its first false part, and a head office has no number_counter.
+IF OBJECT_ID(N'number_counter', N'U') IS NOT NULL
+BEGIN
+	IF NOT EXISTS (SELECT 1 FROM number_counter WHERE code = 'VOU')
+		INSERT INTO number_counter (code, counter_month, last_value) VALUES ('VOU', '', 0);
+END
+GO
+IF OBJECT_ID(N'number_counter', N'U') IS NOT NULL
+BEGIN
+	DECLARE @month varchar(6), @last bigint;
+	SELECT @month = counter_month, @last = last_value FROM number_counter WHERE code = 'VOU';
+	PRINT CONCAT(N'3.7.0 number-counter: number_counter is there, VOU month ''', @month, N''' last ', @last, N'.');
+END
+ELSE
+	PRINT N'3.7.0 number-counter: not a store database, no number_counter table.';
+GO
+-- <<< section number-counter
+
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens
 -- (front F1 to F5) and the report per seller (B7) are to come: this note is rewritten when the version is closed.

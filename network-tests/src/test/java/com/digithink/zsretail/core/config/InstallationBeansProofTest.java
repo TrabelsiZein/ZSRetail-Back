@@ -73,7 +73,7 @@ class InstallationBeansProofTest {
 	static final List<String> ERP_CONDITIONS = Arrays.asList("OnErpAbilityCondition", "OnErpConnectorCondition");
 
 	/** Every class and @Bean method these questions decide, by name: a lost or new annotation shows here. */
-	static final int EXPECTED_DECIDED = 174; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
+	static final int EXPECTED_DECIDED = 176; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
 	// POS: the sale tags hook, the POS service and its API; item variants (ZEN), step 9: the stores'
 	// ERP customers for the invoices read (HoErpInvoiceCustomers); 3.1.1, orders to the head office: the API, the
 	// service, the status writer, the draft index (store); the reception and admin APIs, the service, the posting
@@ -122,7 +122,9 @@ class InstallationBeansProofTest {
 	// part 2b: the head office's two live calls (HoForeignReturnsService, HeadOfficeForeignReturnsAPI, headoffice,
 	// HEAD_OFFICE) (170 to 172); part 2c: a ticket of another store given back in an exchange (ForeignReturnService,
 	// store, LINKED_TO_HEAD_OFFICE) (172 to 173); part 2d: the selling store protects its own tickets (OwnReturnGuard,
-	// store, SALES_TO_HEAD_OFFICE) (173 to 174)
+	// store, SALES_TO_HEAD_OFFICE) (173 to 174); step 3, part 3a: the "accepts the vouchers of the other stores" switch
+	// (ForeignVouchers, store, LINKED_TO_HEAD_OFFICE) (174 to 175); part 3b: the voucher numbers with the store code
+	// (VoucherNumbers, store, LINKED_TO_HEAD_OFFICE) (175 to 176)
 
 	/** True for an annotation whose condition is an installation question (a class of config, not an ERP one). */
 	static boolean isQuestion(Annotation annotation) {

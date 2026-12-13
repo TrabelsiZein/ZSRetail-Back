@@ -170,6 +170,21 @@ class HeadOfficeHeartbeatAPITest {
 	}
 
 	@Test
+	@DisplayName("3.7.0, exchange 3a: the answer carries \"accepts the vouchers of the other stores\" (null in the row:"
+			+ " false), to an older store too; the exchanges switch apart; nothing saved")
+	void answerCarriesForeignVouchers() throws Exception {
+		assertEquals(Boolean.FALSE, api.heartbeat(principal(), new HeadOfficeHeartbeatDTO("3.7.0")).getForeignVouchers(),
+				"null in the row is false");
+		Store on = principal();
+		on.setForeignVouchers(true);
+		assertEquals(Boolean.TRUE, api.heartbeat(on, new HeadOfficeHeartbeatDTO("3.7.0")).getForeignVouchers());
+		assertEquals(Boolean.TRUE, api.heartbeat(on, new HeadOfficeHeartbeatDTO("3.6.0")).getForeignVouchers(),
+				"an older store is sent it too and ignores it");
+		assertEquals(Boolean.FALSE, api.heartbeat(on, new HeadOfficeHeartbeatDTO("3.7.0")).getForeignReturns());
+		assertEquals(0, saves);
+	}
+
+	@Test
 	@DisplayName("Step 4: the answer carries the store's loyalty rights (null in an older row: false); nothing else changes")
 	void answerCarriesLoyaltyRights() throws Exception {
 		HeadOfficeHeartbeatAnswerDTO none = api.heartbeat(principal(), new HeadOfficeHeartbeatDTO("2.1.0"));
@@ -238,7 +253,8 @@ class HeadOfficeHeartbeatAPITest {
 		assertEquals(new TreeSet<>(Arrays.asList("storeCode", "serverTime", "canEditMembers", "canAdjustPoints",
 				"redeemRequiresOnline", "enrolRequiresOnline", "mayChangePrices", "canPurchase", "ticketTemplatesManaged", // 3.5.0, step 5
 				"conventionRequiresOnline", // 3.6.0, conventions S1
-				"foreignReturns")), // 3.7.0, exchange 2a
+				"foreignReturns", // 3.7.0, exchange 2a
+				"foreignVouchers")), // 3.7.0, exchange 3a
 				new TreeSet<>(new JSONObject(json).keySet()));
 	}
 

@@ -97,6 +97,8 @@ public class HeadOfficeHeartbeatAPI {
 		answer.setConventionRequiresOnline(Boolean.TRUE.equals(store.getConventionRequiresOnline()));
 		// 3.7.0, exchange 2a: the store takes part in the exchanges between stores (null: false)
 		answer.setForeignReturns(Boolean.TRUE.equals(store.getForeignReturns()));
+		// 3.7.0, exchange 3a: the store accepts the vouchers of the other stores (null: false)
+		answer.setForeignVouchers(Boolean.TRUE.equals(store.getForeignVouchers()));
 		return answer;
 	}
 

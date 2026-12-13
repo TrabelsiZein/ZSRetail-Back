@@ -304,4 +304,10 @@ public class AppConfigDTO {
 	 * (received with the heartbeat, saved); false elsewhere, and a missing field (an older backend) reads as false.
 	 */
 	private boolean foreignReturnsEnabled;
+
+	/**
+	 * 3.7.0, exchange step 3, part 3a: true on a store whose head office row has "Accepte les bons des autres magasins"
+	 * (received with the heartbeat, saved); false elsewhere, and a missing field (an older backend) reads as false.
+	 */
+	private boolean foreignVouchersEnabled;
 }

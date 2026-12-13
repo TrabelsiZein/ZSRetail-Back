@@ -44,9 +44,12 @@ public final class HeadOfficeCallResult {
 	/** 3.7.0, exchange 2a: the store takes part in the exchanges between stores; null when not sent (older one). */
 	private final Boolean foreignReturns;
 
+	/** 3.7.0, exchange 3a: the store accepts the vouchers of the other stores; null when not sent (older one). */
+	private final Boolean foreignVouchers;
+
 	public static HeadOfficeCallResult online(String serverTime) {
 		return new HeadOfficeCallResult(HeadOfficeLinkState.ONLINE, null, serverTime, null, null, null, null, null, null,
-				null, null, null);
+				null, null, null, null);
 	}
 
 	/** Step 4: a heartbeat answer with the store's loyalty rights. */
@@ -64,36 +67,45 @@ public final class HeadOfficeCallResult {
 	public static HeadOfficeCallResult online(String serverTime, Boolean canEditMembers, Boolean canAdjustPoints,
 			Boolean redeemRequiresOnline, Boolean enrolRequiresOnline) {
 		return new HeadOfficeCallResult(HeadOfficeLinkState.ONLINE, null, serverTime, canEditMembers, canAdjustPoints,
-				redeemRequiresOnline, enrolRequiresOnline, null, null, null, null, null);
+				redeemRequiresOnline, enrolRequiresOnline, null, null, null, null, null, null);
 	}
 
 	/** Step 6: the same answer with the store's catalogue rights (mayChangePrices, canPurchase). */
 	public HeadOfficeCallResult withCatalogueRights(Boolean mayChangePrices, Boolean canPurchase) {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
-				foreignReturns);
+				foreignReturns, foreignVouchers);
 	}
 
 	/** 3.5.0, ticket templates step 5: the same answer with the "the head office manages the templates" switch. */
 	public HeadOfficeCallResult withTicketTemplatesManaged(Boolean managed) {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
-				enrolRequiresOnline, mayChangePrices, canPurchase, managed, conventionRequiresOnline, foreignReturns);
+				enrolRequiresOnline, mayChangePrices, canPurchase, managed, conventionRequiresOnline, foreignReturns,
+				foreignVouchers);
 	}
 
 	/** 3.6.0, conventions S1: the same answer with the "online only" switch of the conventions with limits. */
 	public HeadOfficeCallResult withConventionRequiresOnline(Boolean requiresOnline) {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
-				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, requiresOnline, foreignReturns);
+				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, requiresOnline, foreignReturns,
+				foreignVouchers);
 	}
 
 	/** 3.7.0, exchange 2a: the same answer with the "takes part in the exchanges between stores" switch. */
 	public HeadOfficeCallResult withForeignReturns(Boolean takesPart) {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
-				takesPart);
+				takesPart, foreignVouchers);
+	}
+
+	/** 3.7.0, exchange 3a: the same answer with the "accepts the vouchers of the other stores" switch. */
+	public HeadOfficeCallResult withForeignVouchers(Boolean takesPart) {
+		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
+				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
+				foreignReturns, takesPart);
 	}
 
 	public static HeadOfficeCallResult failure(HeadOfficeLinkState state, String message) {
-		return new HeadOfficeCallResult(state, message, null, null, null, null, null, null, null, null, null, null);
+		return new HeadOfficeCallResult(state, message, null, null, null, null, null, null, null, null, null, null, null);
 	}
 }

@@ -116,6 +116,16 @@ public class Store extends _BaseEntity {
 	@Column(name = "foreign_returns")
 	private Boolean foreignReturns;
 
+	/**
+	 * 3.7.0, exchange step 3, part 3a: the store takes part in the vouchers between stores ("Accepte les bons des autres
+	 * magasins"). On: its new vouchers are numbered with its store code (part 3b); from parts 3c to 3f it accepts the
+	 * vouchers of the other stores taking part, the head office checking and holding each use. Off (default, null read as
+	 * false): its vouchers are its own business, as before. Independent of foreignReturns. Sent with each heartbeat
+	 * answer; the store saves it (hol_link_right, FOREIGN_VOUCHERS).
+	 */
+	@Column(name = "foreign_vouchers")
+	private Boolean foreignVouchers;
+
 	// ─── Catalogue and selling price settings (step 6) ────────────────────────
 	// Same rules as the loyalty switches: null read as false; a PUT without the field leaves it as it is.
 

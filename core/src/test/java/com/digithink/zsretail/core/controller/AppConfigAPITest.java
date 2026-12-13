@@ -77,7 +77,8 @@ class AppConfigAPITest {
 			"transferReceptionEnabled", "locationStockEnabled", "posManagement",
 			"sellerEnabled", "sellerMode", // 3.7.0
 			"returnModes", // 3.7.0, exchange part 1a
-			"foreignReturnsEnabled"); // 3.7.0, exchange part 2a
+			"foreignReturnsEnabled", // 3.7.0, exchange part 2a
+			"foreignVouchersEnabled"); // 3.7.0, exchange part 3a
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -690,6 +691,24 @@ class AppConfigAPITest {
 		assertFalse(api.foreignReturnsEnabled(), "the switch off");
 		on[0] = true;
 		assertTrue(api.foreignReturnsEnabled(), "the switch on");
+	}
+
+	@Test
+	@DisplayName("3.7.0, exchange part 3a: foreignVouchersEnabled false without the store's switch bean (every installation"
+			+ " of the tests), the bean's value with it, independent of foreignReturnsEnabled")
+	void foreignVouchersEnabled() throws Exception {
+		for (AppConfigDTO c : Arrays.asList(standalone(), dynamics(), linkedStore(), headOffice())) {
+			assertFalse(c.isForeignVouchersEnabled(), "no bean: off");
+		}
+		assertEquals("false", new ObjectMapper().valueToTree(linkedStore()).get("foreignVouchersEnabled").toString());
+		AppConfigAPI api = new AppConfigAPI(null, null, null);
+		boolean[] on = { false };
+		inject(api, AppConfigAPI.class, "foreignVouchersSwitch",
+				(com.digithink.zsretail.core.link.ForeignVouchersSwitch) () -> on[0]);
+		assertFalse(api.foreignVouchersEnabled(), "the switch off");
+		on[0] = true;
+		assertTrue(api.foreignVouchersEnabled(), "the switch on");
+		assertFalse(api.foreignReturnsEnabled(), "the exchanges switch is another one");
 	}
 
 	private static void inject(Object target, Class<?> declaringClass, String fieldName, Object value) throws Exception {
