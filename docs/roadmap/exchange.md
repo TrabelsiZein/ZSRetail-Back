@@ -847,6 +847,51 @@ store's own sales too.
   reprint names the voucher's store by its code (the name is known at the sale only). (3) The split bill's receipt
   prints no "reste" slip (another answer).
 
+### Step 3 screen test setup (2026-12-13, the 3g build)
+
+Instances from the clean copy `C:\zsretail-dev\clean` (back d945be0d, front 8195197; `start-3g.ps1`, the same options as
+step 2: the sales push every 60 s, the event log on B and D, B `convention.enabled`, D `ownership.loyalty=HEAD_OFFICE`):
+
+| Instance | Back end | Front (dev server) | Database |
+|---|---|---|---|
+| Head office | http://localhost:888/zsretail/api | http://localhost:8081 | `pos_headoffice` |
+| Store B (STORE-B) | http://localhost:555/zsretail/api | http://localhost:8082 | `pos_store_b` |
+| Store D (STORE-D) | http://localhost:559/zsretail/api | http://localhost:8084 | `pos_store_d` |
+
+The seeded logins (`admin`, `responsible`, `cashier`: `ZZDataInitializer.initUsers`). The head office's vouchers
+switch is on for STORE-B and STORE-D (saved through the Stores API, as the page does), off for SHOWROOM-S; both stores
+had received it and sent their snapshot before the coded voucher was made.
+
+**Vouchers prepared**
+
+| Voucher | Store | Amount / rest | What it is for |
+|---|---|---|---|
+| `VOU-STORE-D-202612-000001` | D | 59.500 / 59.500 | D's new coded voucher (return `RET-202612-000007` of D's ticket `STORE-D261213008`, after the switch): use it in B in part (the card says « Bon du magasin Store D, reste 59,500 », the "reste" slip prints), then in full; then D's paper again at D: refused (used up). Its uses show at D (Retours, the return's detail) and on the head office page. |
+| `VOU-202612-000001` | D | 23.800 / 23.800 | D's old voucher of before the switch, known at the head office from D's snapshot: B takes it as D's. |
+| `VOU-202612-000011` | B | 53.699 / 31.089 | B's old voucher used in part before the switch (22.610): D sees only its rest, 31.089. Also `VOU-202612-000013` (59.500, rest 5.801). |
+| `VOU-202612-000008` | B and D | B 22.610, D 23.800 | The same old number in two stores (D's: the voucher of return `RET-202612-000006` of `STORE-D261213010`, renamed by SQL): refused as ambiguous everywhere, its own store too (`FOREIGN_VOUCHER_AMBIGUOUS`, event `FOREIGN_VOUCHER_REFUSED`). |
+| `VOU-NOPE-1` | none | | An unknown number: `FOREIGN_VOUCHER_UNKNOWN`, no event. |
+
+**Tickets that can be returned or exchanged** (cash, 2026-12-13): B `STORE-B261213015` (83.300: B2-PEINT-01 ×1,
+3802216010006 ×2), B `STORE-B261213016` (47.600: B2-PEINT-02 ×2; for the exchange keeping a rest as a voucher, which is
+then a coded B voucher `VOU-STORE-B-…` to use at D), D `STORE-D261213009` (38.080: B2-PEINT-02 ×1, 3802216010007 ×1).
+`STORE-D261213008` and `STORE-D261213010` were given back whole (the vouchers above). Older tickets of step 2 stay
+(this section's list is the one to use).
+
+**Offline scenarios** (from PowerShell; a single `-Name` works with `-File`):
+
+- Head office down: `powershell -NoProfile -File C:\zsretail-dev\clean\stop.ps1 -Name headoffice`. B refuses D's
+  voucher (`FOREIGN_VOUCHER_HEAD_OFFICE_OFFLINE`, event `FOREIGN_VOUCHER_REFUSED`); D takes its own voucher
+  leniently (`VOUCHER_NOT_CHECKED`). Back: `cmd /c "powershell -NoProfile -File C:\zsretail-dev\clean\start-ho-3g.ps1 >
+  C:\zsretail-dev\clean\logs-start-ho-3g.txt 2>&1"`; D's next push (60 s) reports that use and the head office's rest
+  follows.
+- Store D down: `powershell -NoProfile -File C:\zsretail-dev\clean\stop.ps1 -Name store-d`. After 360 s without its
+  heartbeat (two of 180 s) the head office refuses D's vouchers in B (`FOREIGN_VOUCHER_STORE_OFFLINE`). Back:
+  `cmd /c "powershell -NoProfile -File C:\zsretail-dev\clean\start-d-3g.ps1 > C:\zsretail-dev\clean\logs-start-d-3g.txt
+  2>&1"` (the options of `start-3g.ps1`).
+- Everything: `stop-3g.ps1` (the three back ends and the three fronts), then `start-3g.ps1` and
+  `start-dev-fronts-3g.ps1`. A java child started from a cmd redirect keeps its log open: a new log name each start.
+
 ## Later (after 01/01)
 
 - Step 2, tickets of other stores (above); step 3, vouchers of other stores: the head office as the authority (both the origin
