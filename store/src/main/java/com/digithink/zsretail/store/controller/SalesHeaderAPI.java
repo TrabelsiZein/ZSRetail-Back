@@ -165,6 +165,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			SalesHeader salesHeader = service.processCompleteSale(request, currentUser);
 			return ResponseEntity.ok(saleAnswer(salesHeader));
 
+		} catch (ExchangeRefusal e) { // 3.7.0, exchange 3d + 3e: a voucher refused by the head office, nothing written
+			log.warn("SalesHeaderAPI::processSale: voucher refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());
@@ -594,6 +597,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 			return ResponseEntity.ok(saleResponse);
 
+		} catch (ExchangeRefusal e) { // 3.7.0, exchange 3d + 3e: a voucher refused by the head office, nothing written
+			log.warn("SalesHeaderAPI::completePendingSale: voucher refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());

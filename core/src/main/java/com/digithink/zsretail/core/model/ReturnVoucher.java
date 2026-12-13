@@ -68,6 +68,17 @@ public class ReturnVoucher extends _BaseEntity {
 	private Double forfeitedAmount;
 
 	/**
+	 * 3.7.0, exchange step 3, part 3e (docs/roadmap/exchange.md "Part 3d + 3e"): the part of {@link #usedAmount} used here
+	 * through a hold at the head office, while the store takes part in the vouchers between stores. The head office counts
+	 * those uses from its holds; the return's copy and the snapshot report only the rest of the used amount (the uses not
+	 * checked there: offline, before the switch, the exchange's own credit). Null on every voucher never held; in the JSON
+	 * only when set.
+	 */
+	@Column(name = "checked_used_amount")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Double checkedUsedAmount;
+
+	/**
 	 * 3.1.0 (test log I-07): the voucher's amount and the amount used are stored to the millime, half up ({@link
 	 * Quantities#roundAmount}), as the payments that use it.
 	 */
@@ -77,6 +88,7 @@ public class ReturnVoucher extends _BaseEntity {
 		voucherAmount = Quantities.roundAmountOrNull(voucherAmount);
 		usedAmount = Quantities.roundAmountOrNull(usedAmount);
 		forfeitedAmount = Quantities.roundAmountOrNull(forfeitedAmount);
+		checkedUsedAmount = Quantities.roundAmountOrNull(checkedUsedAmount);
 	}
 }
 

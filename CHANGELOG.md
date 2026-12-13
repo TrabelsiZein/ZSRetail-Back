@@ -232,6 +232,17 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   /ho/vouchers/{number}`, `POST /ho/vouchers/{number}/hold` (row lock, repeatable, never above the rest), `POST
   /ho/vouchers/{number}/release`, `POST /ho/vouchers/snapshot`, with coded refusals (unknown, not arrived, ambiguous,
   issuing store off or offline, expired, used up, over). No store calls them yet: the POS machines behave as today.
+- Exchange step 3, parts 3d + 3e (`docs/roadmap/exchange.md`, "Parts 3d + 3e"): while the vouchers switch is on, a
+  store takes a voucher of another store and protects its own (`NetworkVouchers`). Validate asks the head office (the
+  rest, the issuing store; for its own voucher the smaller rest). A sale's voucher payments are held at the head office
+  as the last step of the sale (direct sale, exchange ticket before its call 2, parked ticket completed), one hold per
+  voucher, released after a rollback (best effort); the exchange's own credit voucher is never sent. Another store's
+  voucher: never debited locally, refused with the head office's code or `FOREIGN_VOUCHER_HEAD_OFFICE_OFFLINE`; its own:
+  refused when ambiguous (an old number open in two stores), used up, over or expired, else lenient when the head
+  office does not answer or does not know it yet (local balance, event `VOUCHER_NOT_CHECKED`, Alert). New
+  `payment.voucher_store_code` and `return_voucher.checked_used_amount`; the copies and the snapshot report only the
+  uses not held at the head office (used − checked: decision 1); a head office snapshot never closes a voucher other
+  stores hold or confirmed (decision 2). Switch off: today's code, no head office call.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -439,6 +450,9 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   keys, indexes, named foreign keys), on a head office database only (guarded by `ho_store`), in Hibernate's form
   (`HoVoucherTablesTest`); then the vouchers of the return copies already at the head office loaded once (source
   `LOADED`, used unknown, CLOSED when the return is cancelled or its rest given up). Run on the local 3.7.0 databases.
+- Section `voucher-checks` (exchange step 3, parts 3d + 3e): `payment.voucher_store_code varchar(50)` and
+  `return_voucher.checked_used_amount double precision`, nullable, on a store database only (guarded by each table). In
+  Hibernate's form (`VoucherCheckColumnsTest`). Run on the local 3.7.0 databases.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops

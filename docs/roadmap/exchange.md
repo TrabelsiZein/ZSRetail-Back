@@ -556,6 +556,16 @@ the authority on a voucher used outside its store, as it is on a ticket returned
 - **Uses elsewhere are copied down** to the issuing store (its voucher's remaining amount follows). A partial use in
   another store prints a "reste" slip (the amount left on the voucher).
 - **Parts.** 3a (the switch) and 3b (the numbering) first; 3c + 3d + 3e + 3f ship together.
+- **Counting a voucher's rest (decision 1, 2026-12-13, with 3d + 3e; replaces the earlier "the issuing store reports
+  only its own uses").** Every use that went through a head office hold is counted from `ho_voucher_use`, the issuing
+  store's own included. The issuing store reports only its uses **not checked** at the head office: its used amount
+  less `return_voucher.checked_used_amount` (what its own holds took), in the return copies' `voucherUsedAmount` and in
+  the snapshot's `usedAmount`. **Rest = amount − given up − the issuing store's unchecked uses − every store's HOLD and
+  CONFIRMED uses.** So a use is counted once: held, from its hold; taken offline at the issuing store, from the copy.
+- **Snapshots and uses elsewhere (decision 2, 2026-12-13).** A snapshot never closes or reduces a voucher below what
+  other stores hold or have confirmed: a voucher it does not name stays OPEN while another store has a HOLD or
+  CONFIRMED use on it, and those uses stay counted (a snapshot never touches `ho_voucher_use`). CLOSED only stops new
+  holds.
 
 ### Part 3a, the switch
 
@@ -656,12 +666,62 @@ the store only feeds the registry.
   takes the remainder), `HoVoucherTablesTest` (the section in Hibernate's form, the load), `VoucherEarlyPushTest`,
   `VoucherSnapshotHeartbeatTest`, `ReturnVoucherUseTouchTest`, `SalesCopyVoucherUseTest`; `InstallationBeansProofTest`
   176 to 181. Section `ho-vouchers` run on the nine local 3.7.0 databases (`devenv/db-update.ps1`).
-- **Open for 3d to 3f**: (1) double counting: a confirmed use in another store, copied down to the issuing store
-  (part 3f), raises its `usedAmount`, which its next return copy sends as `voucherUsedAmount` while the head office
-  also counts the CONFIRMED use. Proposal: the issuing store reports its own uses only (a separate column for the uses
-  copied down), or the head office reconciles by sale number. (2) The list of holds never confirmed (decided) is not
-  built yet. (3) A store taking part without a sales push (`SALES_TO_HEAD_OFFICE` off) sends no copies: its vouchers
-  reach the registry only through its snapshot.
+- **Open for 3d to 3f**: (1) double counting: settled by decision 1 above (the counting rule, built in 3d + 3e).
+  (2) The list of holds never confirmed (decided) is part 3f. (3) A store taking part without a sales push
+  (`SALES_TO_HEAD_OFFICE` off) sends no copies: its vouchers reach the registry only through its snapshot; a warning on
+  the Stores page, part 3f.
+
+### Parts 3d + 3e, the stores ask the head office
+
+Decided with the 3c report (2026-12-13): decisions 1 and 2 above; the hold is the last step of the sale method; the
+lenient path for the store's own voucher unknown or not arrived at the head office; no event for store B's refusals
+until 3h. **Switch off (or a store not linked): today's code exactly**, no head office call on any sale; a sale paid
+without a voucher never calls it either.
+
+- **`NetworkVouchers`** (store, `LINKED_TO_HEAD_OFFICE`, acts only while `ForeignVouchers.on()`): the validate answer,
+  the holds of a sale and their release. `HeadOfficeClient` gains `foreignVoucher` (GET), `holdVoucher` and
+  `releaseVoucher` (POST `/ho/vouchers/{number}/hold|release`), on the live calls (short timeouts, never throwing).
+- **Validate** (`GET /return-voucher/validate`, the payment page's call, its shape kept: `isValid`, `remainingAmount`;
+  added `storeCode`, `storeName`, `foreign`, `headOfficeChecked`): a number this store does not have is asked at the
+  head office (its rest, its store); a refusal is the head office's code. A number this store has is checked locally
+  first (an invalid one is refused without asking), then asked too: the rest is the smaller of the two; the head office
+  not answering, or answering UNKNOWN / NOT_ARRIVED: the local rest.
+- **The sale** (`createAndSavePaymentsForSale`): a voucher payment whose number this store does not have is neither
+  looked up nor debited locally (a hook beside the local lookup; today's block unchanged for every other number).
+- **The hold** (`holdForSale`), the last step of `completeSale` (direct sale and exchange ticket, so before step 2's
+  call 2 in an exchange) and of `completePendingSale` (parked ticket): one hold per voucher per sale, the sum of its
+  payment rows, keyed (store, sale number, voucher). The exchange's own credit voucher is never sent. Every hold tried
+  is released after a rollback (an after-completion hook, best effort, a failure only logged).
+- **Store B, another store's voucher**: the head office refuses → the sale is refused with its code (409 / 400,
+  `{error, code, params}` through `SalesHeaderAPI`); the head office not answering → refused,
+  `FOREIGN_VOUCHER_HEAD_OFFICE_OFFLINE`; an answer without a code → `FOREIGN_VOUCHER_HEAD_OFFICE_REFUSED`. Nothing is
+  debited locally. `payment.voucher_store_code` = the issuing store's code.
+- **Store A, its own voucher**: held at the head office too; the head office's rest wins over the local balance. Held →
+  `payment.voucher_store_code` = its own code and `return_voucher.checked_used_amount` += the amount (decision 1).
+  Refused with AMBIGUOUS (an old number open in two stores), USED_UP, OVER, EXPIRED, USE_CONFIRMED or INVALID → the
+  sale is refused. The head office not answering, or answering UNKNOWN / NOT_ARRIVED (not there yet) → lenient: the
+  local balance is used, `voucher_store_code` stays null, event `VOUCHER_NOT_CHECKED` (Alert, on the ticket) with the
+  reason. An old number (no store code) is asked like any other.
+- **Copies and snapshot**: `voucherUsedAmount` and the snapshot's `usedAmount` are used − checked (never below 0,
+  `SalesCopyMapper.uncheckedUsed`). Which vouchers the snapshot sends is unchanged (a local rest above 0).
+- **Head office**: the rest already counted every store's holds (no change); a snapshot no longer closes a voucher
+  other stores hold or confirmed (`HoVoucherUseRepository.countByOtherStores`, decision 2).
+- **DB**: db/3.7.0 section `voucher-checks` (store tables, guarded): `payment.voucher_store_code varchar(50)`,
+  `return_voucher.checked_used_amount double precision`.
+- **Front**: only the refusal sentences (`serverErrors.FOREIGN_VOUCHER_*`, `FOREIGN_VOUCHERS_OFF`, fr / en / ar) and the
+  event label; the payment page is unchanged. Showing the voucher's store is part 3g.
+- **Built 2026-12-13**: tests `NetworkVouchersTest` (accept, each refusal, offline on both sides, hold then rollback
+  then release, own held / lenient / refused, the ambiguous old number, the credit voucher skipped, validate),
+  `SaleVoucherHoldPathsTest` (direct sale, exchange ticket, parked ticket: no local lookup, the hold after the stock
+  and before the export, a refusal refusing the sale), `HeadOfficeClientVouchersTest` (the wire), `UncheckedVoucherUseTest`,
+  `VoucherCheckColumnsTest`, `HoVoucherCountingTest` (the issuing store's hold reduces the rest another store reads
+  right after; its copy does not count the held use twice; decision 2); `InstallationBeansProofTest` 181 to 182.
+- **Open**: (1) if store A's hold answer is lost (sent, held, the answer timed out), A goes on leniently while the head
+  office keeps a HOLD: the rest is under-counted (the safe side) until part 3f confirms or releases it, matched by
+  `voucher_store_code` null. (2) The confirmation of the holds by the sales push, and the list of holds never
+  confirmed: part 3f. (3) No event for store B's refusals until part 3h. (4) The 58 mm barcode scan test (from 3b).
+  (5) For part 3f: a use in another store copied down to the issuing store must raise both its `used_amount` and its
+  `checked_used_amount` (it is counted at the head office from its hold), or the store would report it back.
 
 ## Later (after 01/01)
 

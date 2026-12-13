@@ -31,6 +31,8 @@ import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.link.dto.ConventionUsageAnswerDTO;
 import com.digithink.zsretail.core.link.dto.VoucherSnapshotDTO;
+import com.digithink.zsretail.core.link.dto.ForeignVoucherDTO;
+import com.digithink.zsretail.core.link.dto.VoucherUseRequestDTO;
 import com.digithink.zsretail.core.link.dto.CopiesDownAnswerDTO;
 import com.digithink.zsretail.core.link.dto.DeliveryConfirmationDTO;
 import com.digithink.zsretail.core.link.dto.ForeignTicketDTO;
@@ -109,6 +111,8 @@ public class HeadOfficeClient {
 	static final String FOREIGN_RETURNS_PATH = "/ho/returns/live";
 	/** 3.7.0, exchange 3c: the head office's voucher registry (the snapshot of the open vouchers). */
 	static final String VOUCHER_SNAPSHOT_PATH = "/ho/vouchers/snapshot";
+	/** 3.7.0, exchange 3d + 3e: a voucher by its number (GET), its hold and its release (POST {number}/hold, /release). */
+	static final String VOUCHERS_PATH = "/ho/vouchers";
 	public static final int CONVENTION_CONNECT_TIMEOUT_MS = 1_000;
 	public static final int CONVENTION_READ_TIMEOUT_MS = 2_000;
 
@@ -597,6 +601,45 @@ public class HeadOfficeClient {
 		try {
 			URI uri = UriComponentsBuilder.fromHttpUrl(baseUrl + FOREIGN_RETURNS_PATH).build().toUri();
 			return live(conventionTemplate, HttpMethod.POST, uri, copy, SalesCopyResultDTO.class);
+		} catch (RuntimeException e) {
+			return LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.ERROR,
+					"head office call failed (" + cause(e) + ")"));
+		}
+	}
+
+	/**
+	 * 3.7.0, exchange step 3, parts 3d + 3e: a voucher by its number, whatever its store, with what is left of it, GET
+	 * /ho/vouchers/{number} (part 3c). Refusals carry their code (FOREIGN_VOUCHER_UNKNOWN...). Live timeouts.
+	 */
+	public LiveAnswer<ForeignVoucherDTO> foreignVoucher(String voucherNumber) {
+		try {
+			URI uri = UriComponentsBuilder.fromHttpUrl(baseUrl + VOUCHERS_PATH + "/{number}").encode()
+					.buildAndExpand(voucherNumber == null ? "" : voucherNumber).toUri();
+			return live(HttpMethod.GET, uri, null, ForeignVoucherDTO.class);
+		} catch (RuntimeException e) {
+			return LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.ERROR,
+					"head office call failed (" + cause(e) + ")"));
+		}
+	}
+
+	/**
+	 * 3.7.0, exchange step 3, parts 3d + 3e: the amount of a voucher held for a sale of this store, keyed (this store, sale
+	 * number, voucher), POST /ho/vouchers/{number}/hold (part 3c); the same key sent again is the same hold. Live timeouts.
+	 */
+	public LiveAnswer<ForeignVoucherDTO> holdVoucher(String voucherNumber, String salesNumber, double amount) {
+		return voucherUse(voucherNumber, "/hold", new VoucherUseRequestDTO(salesNumber, amount));
+	}
+
+	/** 3.7.0, exchange step 3, parts 3d + 3e: a sale's hold given back after its rollback, POST .../release. */
+	public LiveAnswer<ForeignVoucherDTO> releaseVoucher(String voucherNumber, String salesNumber) {
+		return voucherUse(voucherNumber, "/release", new VoucherUseRequestDTO(salesNumber, null));
+	}
+
+	private LiveAnswer<ForeignVoucherDTO> voucherUse(String voucherNumber, String action, VoucherUseRequestDTO body) {
+		try {
+			URI uri = UriComponentsBuilder.fromHttpUrl(baseUrl + VOUCHERS_PATH + "/{number}" + action).encode()
+					.buildAndExpand(voucherNumber == null ? "" : voucherNumber).toUri();
+			return live(HttpMethod.POST, uri, body, ForeignVoucherDTO.class);
 		} catch (RuntimeException e) {
 			return LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.ERROR,
 					"head office call failed (" + cause(e) + ")"));

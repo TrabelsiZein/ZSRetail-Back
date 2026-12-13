@@ -580,6 +580,26 @@ ELSE
 GO
 -- <<< section ho-vouchers
 
+-- >>> section voucher-checks
+-- Exchange step 3, parts 3d + 3e (docs/roadmap/exchange.md): two nullable columns, null on every row of before. A return
+-- voucher payment held at the head office names the voucher's issuing store (payment.voucher_store_code: another
+-- store's voucher, or this store's own checked there); the part of a voucher's used amount held at the head office
+-- (return_voucher.checked_used_amount): the return's copy and the snapshot report only the rest, the head office counts
+-- those uses from its holds. On every database that has the tables (a head office has them, empty: the same as
+-- Hibernate makes them). No foreign key, no index. In Hibernate's form (VoucherCheckColumnsTest).
+IF OBJECT_ID(N'payment', N'U') IS NOT NULL AND COL_LENGTH(N'payment', N'voucher_store_code') IS NULL
+	alter table payment add voucher_store_code varchar(50);
+GO
+IF OBJECT_ID(N'return_voucher', N'U') IS NOT NULL AND COL_LENGTH(N'return_voucher', N'checked_used_amount') IS NULL
+	alter table return_voucher add checked_used_amount double precision;
+GO
+IF COL_LENGTH(N'payment', N'voucher_store_code') IS NOT NULL AND COL_LENGTH(N'return_voucher', N'checked_used_amount') IS NOT NULL
+	PRINT N'3.7.0 voucher-checks: payment.voucher_store_code and return_voucher.checked_used_amount are there.';
+ELSE
+	PRINT N'3.7.0 voucher-checks: no payment or return_voucher table here, nothing to add.';
+GO
+-- <<< section voucher-checks
+
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens
 -- (front F1 to F5) and the report per seller (B7) are to come: this note is rewritten when the version is closed.

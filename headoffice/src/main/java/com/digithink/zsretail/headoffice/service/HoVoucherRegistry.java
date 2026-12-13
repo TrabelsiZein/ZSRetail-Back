@@ -15,7 +15,9 @@ import com.digithink.zsretail.core.link.dto.VoucherSnapshotDTO;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.headoffice.model.HoVoucher;
 import com.digithink.zsretail.headoffice.model.Store;
+import com.digithink.zsretail.headoffice.model.HoVoucherUse;
 import com.digithink.zsretail.headoffice.repository.HoVoucherRepository;
+import com.digithink.zsretail.headoffice.repository.HoVoucherUseRepository;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
 
 import lombok.extern.log4j.Log4j2;
@@ -43,10 +45,19 @@ public class HoVoucherRegistry {
 
 	private final HoVoucherRepository vouchers;
 	private final StoreRepository stores;
+	/** 3.7.0, exchange 3d + 3e (decision 2): the uses through the head office; null in the tests of part 3c. */
+	private final HoVoucherUseRepository uses;
 
-	public HoVoucherRegistry(HoVoucherRepository vouchers, StoreRepository stores) {
+	@org.springframework.beans.factory.annotation.Autowired
+	public HoVoucherRegistry(HoVoucherRepository vouchers, StoreRepository stores, HoVoucherUseRepository uses) {
 		this.vouchers = vouchers;
 		this.stores = stores;
+		this.uses = uses;
+	}
+
+	/** Part 3c's constructor (its tests): without the uses, a snapshot closes as in part 3c. */
+	public HoVoucherRegistry(HoVoucherRepository vouchers, StoreRepository stores) {
+		this(vouchers, stores, null);
 	}
 
 	/** A return copy's voucher, in the caller's transaction (the copy's). Nothing for a return without a voucher. */
@@ -118,7 +129,8 @@ public class HoVoucherRegistry {
 		int closed = 0;
 		for (HoVoucher row : vouchers.findAllByStoreIdAndStatus(store.getId(), HoVoucher.OPEN)) {
 			if (!named.contains(row.getVoucherNumber())
-					&& (row.getVoucherDate() == null || row.getVoucherDate().isBefore(snapshot.getTakenAt()))) {
+					&& (row.getVoucherDate() == null || row.getVoucherDate().isBefore(snapshot.getTakenAt()))
+					&& !usedByOtherStores(row)) {
 				row.setStatus(HoVoucher.CLOSED);
 				row.setUpdatedAt(LocalDateTime.now());
 				vouchers.save(row);
@@ -128,6 +140,15 @@ public class HoVoucherRegistry {
 		log.info("Head office: voucher snapshot of store '{}': {} open voucher(s) received, {} of before closed",
 				store.getCode(), received, closed);
 		return new VoucherSnapshotDTO.Answer(received, closed);
+	}
+
+	/**
+	 * 3.7.0, exchange 3d + 3e (decision 2): a snapshot never closes a voucher other stores hold or have confirmed uses
+	 * of; it never touches the uses either (they keep counting against the rest, a hold stays confirmable).
+	 */
+	private boolean usedByOtherStores(HoVoucher row) {
+		return uses != null && row.getId() != null && uses.countByOtherStores(row.getId(), row.getStore().getId(),
+				java.util.Arrays.asList(HoVoucherUse.HOLD, HoVoucherUse.CONFIRMED)) > 0;
 	}
 
 	private HoVoucher newRow(Store store, String number, String source) {

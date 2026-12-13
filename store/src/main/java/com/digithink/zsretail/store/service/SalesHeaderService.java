@@ -268,6 +268,13 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	@Autowired
 	private com.digithink.zsretail.store.eventlog.TillEvents tillEvents;
 
+	/**
+	 * 3.7.0, exchange step 3, parts 3d + 3e: the vouchers between stores (another store's voucher taken, this store's own
+	 * held at the head office), while the store takes part; absent off a linked store.
+	 */
+	@Autowired(required = false)
+	private NetworkVouchers networkVouchers;
+
 	/** What follows the tagged pieces of the tickets (RFID); none by default. */
 	@Autowired(required = false)
 	private ObjectProvider<SaleTagHooks> saleTagHooks;
@@ -502,6 +509,13 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		SaleTagHooks tagHook = saleTagHook();
 		if (tagHook != null) {
 			tagHook.ticketCompleted(salesHeader, lineTags);
+		}
+
+		// 3.7.0, exchange 3d + 3e: the vouchers held at the head office, the last step of the sale (in an exchange before
+		// step 2's call 2); the exchange's own credit voucher never sent. Switch off or no voucher: nothing
+		if (networkVouchers != null) {
+			networkVouchers.holdForSale(salesHeader, payments,
+					exchangeReturn == null ? null : exchangeReturn.getReturnVoucher().getVoucherNumber());
 		}
 
 		if (exchangeReturn == null) {
@@ -869,6 +883,11 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		SaleTagHooks tagHook = saleTagHook();
 		if (tagHook != null) {
 			tagHook.ticketCompleted(salesHeader, lineTags);
+		}
+
+		// 3.7.0, exchange 3d + 3e: the vouchers held at the head office, the last step of the sale
+		if (networkVouchers != null) {
+			networkVouchers.holdForSale(salesHeader, payments, null);
 		}
 
 		log.info("Pending sale completed successfully: " + salesHeader.getSalesNumber());
@@ -1318,7 +1337,11 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				throw new IllegalArgumentException("Payment amount must be greater than 0");
 			}
 
-			if (paymentMethod.getType() == PaymentMethodType.RETURN_VOUCHER) {
+			if (paymentMethod.getType() == PaymentMethodType.RETURN_VOUCHER && networkVouchers != null
+					&& networkVouchers.foreign(paymentDTO.getReference())) {
+				// 3.7.0, exchange 3d: another store's voucher, nothing debited here; the head office checks and holds it
+				// at the end of the sale (NetworkVouchers.holdForSale), the sale refused if it does not
+			} else if (paymentMethod.getType() == PaymentMethodType.RETURN_VOUCHER) {
 				if (paymentDTO.getReference() == null || paymentDTO.getReference().trim().isEmpty()) {
 					throw new IllegalArgumentException("Voucher number is required for return voucher payment");
 				}

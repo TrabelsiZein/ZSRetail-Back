@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.controller._BaseController;
 import com.digithink.zsretail.core.model.ReturnVoucher;
+import com.digithink.zsretail.store.exception.ExchangeRefusal;
+import com.digithink.zsretail.store.service.NetworkVouchers;
 import com.digithink.zsretail.store.service.ReturnVoucherService;
 
 import lombok.extern.log4j.Log4j2;
@@ -21,6 +23,10 @@ public class ReturnVoucherAPI extends _BaseController<ReturnVoucher, Long, Retur
 //	@Autowired
 //	private CurrentUserProvider currentUserProvider;
 
+	/** 3.7.0, exchange 3d + 3e: the vouchers between stores (absent off a linked store). */
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private NetworkVouchers networkVouchers;
+
 	/**
 	 * Get voucher details by voucher number
 	 */
@@ -28,6 +34,17 @@ public class ReturnVoucherAPI extends _BaseController<ReturnVoucher, Long, Retur
 	public ResponseEntity<?> validateVoucher(@RequestParam String voucherNumber) {
 		try {
 			log.info("ReturnVoucherAPI::validateVoucher: voucherNumber=" + voucherNumber);
+
+			// 3.7.0, exchange 3d + 3e: while the store takes part, the head office is asked (another store's voucher, or
+			// what is left of this store's own); a refusal answered {error, code, params}. Switch off: as before
+			if (networkVouchers != null && networkVouchers.on()) {
+				try {
+					return ResponseEntity.ok(networkVouchers.validate(voucherNumber));
+				} catch (ExchangeRefusal refusal) {
+					log.warn("ReturnVoucherAPI::validateVoucher: refused {}: {}", refusal.getCode(), refusal.getMessage());
+					return ResponseEntity.status(refusal.getStatus()).body(refusal.body());
+				}
+			}
 
 			ReturnVoucher voucher = service.findByVoucherNumber(voucherNumber)
 					.orElseThrow(() -> new IllegalArgumentException("Voucher not found: " + voucherNumber));

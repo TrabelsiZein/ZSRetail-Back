@@ -199,7 +199,17 @@ public final class SalesCopyMapper {
 	 * while the store takes part in the vouchers between stores (JpaSalesDocumentSource.voucherUse).
 	 */
 	public static void voucherUse(ReturnCopyDTO copy, ReturnVoucher voucher) {
-		copy.setVoucherUsedAmount(voucher.getUsedAmount() == null ? 0.0 : voucher.getUsedAmount());
+		copy.setVoucherUsedAmount(uncheckedUsed(voucher));
+	}
+
+	/**
+	 * 3.7.0, exchange 3d + 3e (decision 1): what is used of the voucher here without a hold at the head office, the used
+	 * amount less checkedUsedAmount (never below 0): the uses held there are counted there, from its holds.
+	 */
+	public static double uncheckedUsed(ReturnVoucher voucher) {
+		double used = voucher.getUsedAmount() == null ? 0.0 : voucher.getUsedAmount();
+		double checked = voucher.getCheckedUsedAmount() == null ? 0.0 : voucher.getCheckedUsedAmount();
+		return Math.max(0.0, com.digithink.zsretail.core.utils.Quantities.roundAmount(used - checked));
 	}
 
 	/**

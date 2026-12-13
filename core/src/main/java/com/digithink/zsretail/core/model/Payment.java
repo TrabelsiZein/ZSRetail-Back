@@ -79,6 +79,15 @@ public class Payment extends _BaseEntity {
 	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 	private Boolean exchangeCredit;
 
+	/**
+	 * 3.7.0, exchange step 3, parts 3d + 3e: a return voucher payment checked and held at the head office, the voucher's
+	 * issuing store (another store's voucher, or this store's own). Null on every other payment, and on a payment with the
+	 * store's own voucher taken without the head office's check (offline: VOUCHER_NOT_CHECKED); in the JSON only when set.
+	 */
+	@Column(name = "voucher_store_code", length = 50)
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private String voucherStoreCode;
+
 	/** 3.1.0 (test log I-07): the amount is stored to the millime, half up ({@link Quantities#roundAmount}). */
 	@PrePersist
 	@PreUpdate

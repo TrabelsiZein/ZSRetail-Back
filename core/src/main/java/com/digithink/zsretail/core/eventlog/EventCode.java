@@ -77,6 +77,12 @@ public enum EventCode {
 	 * already returned in another store. Never for a number no store has (FOREIGN_TICKET_UNKNOWN). Written at once.
 	 */
 	FOREIGN_RETURN_REFUSED(EventSubject.RETURN, ALERT, "Reprise entre magasins refusée"),
+	/**
+	 * 3.7.0, exchange step 3, part 3e (NetworkVouchers): a sale paid with the store's own voucher while the store takes
+	 * part in the vouchers between stores, the head office not checked (offline, too slow, the voucher not there yet):
+	 * the local balance was used, the other stores' uses not counted. Written after the commit.
+	 */
+	VOUCHER_NOT_CHECKED(EventSubject.TICKET, ALERT, "Bon non vérifié par le siège"),
 
 	// ── Cash ──
 	CASH_MOVEMENT(EventSubject.CASH_MOVEMENT, NOTABLE, "Mouvement de caisse"),

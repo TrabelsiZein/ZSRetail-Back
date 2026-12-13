@@ -110,7 +110,7 @@ public class VoucherSnapshot {
 			copy.setReturnNumber(voucher.getReturnHeader() == null ? null : voucher.getReturnHeader().getReturnNumber());
 			copy.setVoucherDate(voucher.getVoucherDate());
 			copy.setAmount(voucher.getVoucherAmount());
-			copy.setUsedAmount(voucher.getUsedAmount() == null ? 0.0 : voucher.getUsedAmount());
+			copy.setUsedAmount(SalesCopyMapper.uncheckedUsed(voucher)); // 3d + 3e: the uses held there are counted there
 			copy.setForfeitedAmount(voucher.getForfeitedAmount());
 			copy.setExpiryDate(voucher.getExpiryDate());
 			copy.setStatus(voucher.getStatus() == null ? null : voucher.getStatus().name());

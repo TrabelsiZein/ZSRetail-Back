@@ -148,6 +148,22 @@ public class TillEvents {
 		});
 	}
 
+	/**
+	 * 3.7.0, exchange part 3e: a sale paid with the store's own voucher without the head office's check (offline, too
+	 * slow, the voucher not there yet); written after the commit, so only for a sale kept.
+	 */
+	public void voucherNotChecked(SalesHeader sale, String voucherNumber, double amount, String reason) {
+		run("VOUCHER_NOT_CHECKED", () -> {
+			String text = "Ticket " + sale.getSalesNumber() + " payé avec " + money(amount) + " du bon " + voucherNumber
+					+ " sans la vérification du siège (" + reason + "). Le solde du magasin a été utilisé ; les"
+					+ " utilisations du bon dans les autres magasins n'ont pas été comptées.";
+			CashierSession session = sale.getCashierSession();
+			eventLog.write(NewEvent.of(EventCode.VOUCHER_NOT_CHECKED).subject(sale.getId(), sale.getSalesNumber())
+					.session(session == null ? null : session.getId(), session == null ? null : session.getSessionNumber())
+					.amount(amount).details(text));
+		});
+	}
+
 	/** A return done (process-return): the badge's owner when one allowed it comes by itself. */
 	public void returnDone(ReturnHeader done, int lineCount) {
 		run("RETURN_DONE", () -> {
