@@ -942,9 +942,19 @@ the split bill; the event texts stay French (the event log's habit since 3.4.0, 
   heartbeat, puller and handler; B's use in D's balance at D's next heartbeat), `HoVoucherConfirmTest.overUsedVoucherShown`
   (rest −7, OVER_USED, USED_UP, CLOSED, OPEN, the filter, the tiles, one WARN), `VoucherUsesDownHandlerTest.overUseWritesAnAlert`,
   `SaleVouchersTest.notCheckedAndOverUsed` and `usedElsewhereMark`, `PaymentReferenceIndexTest`.
-- **Next (front)**: the page's negative rest, statuses, filter and tile; the return's detail (over-used line, « non
-  vérifié » mark); the Retours badge; F1 « Émis par {store} », F2 « Utilisations du bon »; F7 (Enter on a validated
-  voucher) after reproducing it.
+- **Front (front a150825, 2026-12-13)**: « Bons du réseau » shows the true rest (red, « dépassé de X TND », a tinted
+  row), the four statuses and their filter, the tile « Bons dépassés » (a click filters on them); the store's return
+  detail shows the rest at 0 with « Dépassé de X », the uses list « non vérifié par le siège », the Retours list a badge
+  « N utilisation(s) ailleurs · montant »; the remaining amount there also takes off the forfeited part (it did not).
+  F1 « Émis par {store} », F2 « Utilisations du bon {number} », the event title of `VOUCHER_OVER_USED`, fr / en / ar.
+- **F7, what really happened** (read in `Payment.vue`, the focus rule checked in Chrome on a bare page): the voucher
+  field was `:disabled="loading"` during the check. Chrome moves the focus of a field that becomes disabled to the page
+  and does not give it back, so the next Enter went to the page's own key handler, which **completes the payment when
+  the sale is fully paid** (no other guard). And a check again set the card to `min(rest, amount due − total paid)`,
+  the card's own amount counted as paid: a voucher paying the whole rest went to 0, the next check put it back (the
+  "cleared silently"). Fixed: Enter on keydown, stopped in the field (never completes a payment), read-only (not
+  disabled) while checking, the focus put back after (not taken from another field), the page's Enter waits while a
+  check runs, a check again keeps the same amount (`libs/voucher-check.js`, cases in `tools/exchange-check.mjs`).
 
 ## Later (after 01/01)
 
