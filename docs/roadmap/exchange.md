@@ -537,6 +537,11 @@ card's member. No new job, no new configuration key, no new bean (`InstallationB
 
 ## Step 3 — vouchers of other stores
 
+**Status (2026-12-13): tested and pushed** on `release/3.7.0` (both repos; the new over-use Alert proved on the dev
+instances with a real B / D scenario; the Retours list read in one query, F8). Notes left: the return detail popup
+still loads by its own call (0.35-0.5 s); a reprint names the other store by its code; a split bill prints no "reste"
+slip; event texts stay in the language they were written in (French, as every event).
+
 A return voucher ("bon d'achat") given by one store, paid with in another store of the network. The head office is
 the authority on a voucher used outside its store, as it is on a ticket returned outside its store (step 2).
 
