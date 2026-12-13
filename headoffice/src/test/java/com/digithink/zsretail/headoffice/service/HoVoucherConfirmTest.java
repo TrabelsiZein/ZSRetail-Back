@@ -425,7 +425,7 @@ class HoVoucherConfirmTest {
 	}
 
 	@Test
-	@DisplayName("The API: the list needs the Stores page's right, the release its own right (403 with the right's name)")
+	@DisplayName("The API: the list needs the vouchers page's right (3g), the release its own right (403 with the right's name)")
 	void apiRights() {
 		java.util.Set<String> granted = new java.util.HashSet<>();
 		HoVoucherHoldsAPI api = new HoVoucherHoldsAPI(holds, new CurrentUserProvider() {
@@ -447,6 +447,8 @@ class HoVoucherConfirmTest {
 		assertEquals(403, api.unconfirmed().getStatusCodeValue());
 
 		granted.add("read:admin-headoffice-stores");
+		assertEquals(403, api.unconfirmed().getStatusCodeValue(), "3g: the Stores page's right is not enough any more");
+		granted.add("read:admin-headoffice-vouchers");
 		ResponseEntity<?> list = tx(() -> api.unconfirmed());
 		assertEquals(200, list.getStatusCodeValue());
 		assertEquals(24L, ((Map<?, ?>) list.getBody()).get("afterHours"));
@@ -454,6 +456,81 @@ class HoVoucherConfirmTest {
 		ResponseEntity<?> unknown = tx(() -> api.release(999999L));
 		assertEquals(404, unknown.getStatusCodeValue());
 		assertEquals(HoVoucherHolds.HOLD_UNKNOWN, ((Map<?, ?>) unknown.getBody()).get("code"));
+	}
+
+	@Test
+	@DisplayName("3g, Bons du réseau: each voucher's rest after the holds and confirmed uses, its uses, the filters, the"
+			+ " tiles; the API needs read:admin-headoffice-vouchers")
+	@SuppressWarnings("unchecked")
+	void networkVouchersPage() {
+		pushed(b, "RET-202612-000002", "VOU-STORE-B-202612-000001", 20.0);
+		hold(b, VOUCHER, SALE_B, 12.0);
+		hold(c, VOUCHER, "STORE-C261213001", 5.0);
+		assertTrue(receive(b, ticket(SALE_B, payment("RETURN_VOUCHER", 12.0, VOUCHER, "STORE-D"))).isAccepted());
+		HoNetworkVouchers vouchers = new HoNetworkVouchers(voucherRepository, useRepository, holds);
+
+		Map<String, Object> all = tx(() -> vouchers.page(null, null, null, null, null));
+		assertEquals(2L, all.get("totalElements"));
+		assertEquals(HoNetworkVouchers.DEFAULT_SIZE, all.get("size"));
+		List<Map<String, Object>> rows = (List<Map<String, Object>>) all.get("content");
+		Map<String, Object> dRow = rows.stream().filter(r -> VOUCHER.equals(r.get("voucherNumber"))).findFirst().get();
+		assertEquals("STORE-D", dRow.get("storeCode"));
+		assertEquals("Magasin D", dRow.get("storeName"));
+		assertEquals("RET-202612-000001", dRow.get("returnNumber"));
+		assertEquals(30.0, dRow.get("amount"));
+		assertEquals(5.0, dRow.get("heldAmount"));
+		assertEquals(12.0, dRow.get("confirmedAmount"));
+		assertEquals(13.0, dRow.get("rest"), "30 less 12 confirmed and 5 held, as the head office answers the stores");
+		assertEquals(ask(d, VOUCHER).getRest(), dRow.get("rest"));
+		assertEquals("OPEN", dRow.get("status"));
+		List<Map<String, Object>> uses = (List<Map<String, Object>>) dRow.get("uses");
+		assertEquals(Arrays.asList("STORE-B", "STORE-C"), Arrays.asList(uses.get(0).get("storeCode"), uses.get(1).get("storeCode")));
+		assertEquals(Arrays.asList(HoVoucherUse.CONFIRMED, HoVoucherUse.HOLD),
+				Arrays.asList(uses.get(0).get("status"), uses.get(1).get("status")));
+		assertEquals(SALE_B, uses.get(0).get("salesNumber"));
+		assertNotNull(uses.get(0).get("confirmedAt"));
+		Map<String, Object> bRow = rows.stream().filter(r -> !VOUCHER.equals(r.get("voucherNumber"))).findFirst().get();
+		assertEquals(20.0, bRow.get("rest"));
+		assertTrue(((List<?>) bRow.get("uses")).isEmpty());
+
+		assertEquals(1L, tx(() -> vouchers.page(d.getId(), null, null, 0, 20)).get("totalElements"), "the issuing store");
+		assertEquals(1L, tx(() -> vouchers.page(null, null, "store-b", 0, 20)).get("totalElements"), "a part, any case");
+		assertEquals(2L, tx(() -> vouchers.page(null, "open", null, 0, 20)).get("totalElements"));
+		assertEquals(0L, tx(() -> vouchers.page(null, "CLOSED", null, 0, 20)).get("totalElements"));
+		Map<String, Object> one = tx(() -> vouchers.page(null, null, null, 1, 1));
+		assertEquals(1, ((List<?>) one.get("content")).size());
+		assertEquals(2L, one.get("totalElements"));
+		assertEquals(HoNetworkVouchers.MAX_SIZE, tx(() -> vouchers.page(null, null, null, 0, 5000)).get("size"));
+
+		Map<String, Object> summary = (Map<String, Object>) all.get("summary");
+		assertEquals(2L, summary.get("openVouchers"));
+		assertEquals(1L, summary.get("heldUses"));
+		assertEquals(1L, summary.get("confirmedUses"));
+		assertEquals(0, summary.get("unconfirmedHolds"));
+		clock = NOW.plusHours(25);
+		assertEquals(1, ((Map<String, Object>) tx(() -> vouchers.page(null, null, null, 0, 20)).get("summary"))
+				.get("unconfirmedHolds"), "C's hold, never confirmed");
+
+		java.util.Set<String> granted = new java.util.HashSet<>();
+		com.digithink.zsretail.headoffice.controller.HoNetworkVouchersAPI api = new com.digithink.zsretail.headoffice.controller.HoNetworkVouchersAPI(
+				vouchers, new CurrentUserProvider() {
+					@Override
+					public boolean currentUserHasPermission(String permissionKey) {
+						return granted.contains(permissionKey);
+					}
+
+					@Override
+					public UserAccount getCurrentUser() {
+						return null;
+					}
+				});
+		ResponseEntity<?> refused = api.list(null, null, null, null, null);
+		assertEquals(403, refused.getStatusCodeValue());
+		assertEquals("VOUCHER_HOLDS_FORBIDDEN", ((Map<?, ?>) refused.getBody()).get("code"));
+		assertEquals("read:admin-headoffice-vouchers",
+				((Map<?, ?>) ((Map<?, ?>) refused.getBody()).get("params")).get("permission"));
+		granted.add("read:admin-headoffice-vouchers");
+		assertEquals(200, tx(() -> api.list(null, null, null, 0, 20)).getStatusCodeValue());
 	}
 
 	@Test

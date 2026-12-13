@@ -24,4 +24,15 @@ public interface PaymentRepository extends _BaseRepository<Payment, Long> {
 
 	@Query("SELECT p FROM Payment p JOIN p.salesHeader sh WHERE sh.cashierSession = :session AND sh.status NOT IN :excludedStatuses")
 	List<Payment> findByCashierSession(@Param("session") CashierSession session, @Param("excludedStatuses") List<TransactionStatus> excludedStatuses);
+
+	/**
+	 * 3.7.0, exchange part 3g: the payments of this store's finished tickets made with a voucher (its number as their
+	 * reference), oldest first: the voucher's uses here (the return's detail). A pending or cancelled ticket used none.
+	 */
+	@Query("SELECT p FROM Payment p JOIN FETCH p.salesHeader sh JOIN p.paymentMethod m WHERE p.paymentReference = :number"
+			+ " AND m.type = com.digithink.zsretail.core.model.enumeration.PaymentMethodType.RETURN_VOUCHER"
+			+ " AND sh.status IN (com.digithink.zsretail.core.model.enumeration.TransactionStatus.COMPLETED,"
+			+ " com.digithink.zsretail.core.model.enumeration.TransactionStatus.REFUNDED)"
+			+ " ORDER BY p.paymentDate ASC, p.id ASC")
+	List<Payment> findVoucherUses(@Param("number") String number);
 }

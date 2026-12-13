@@ -87,6 +87,10 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 		return sellerNames == null ? lines : sellerNames.fill(lines);
 	}
 
+	/** 3.7.0, exchange part 3g: the vouchers of a ticket for its prints (the issuing store, the "reste" slip). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.service.SaleVouchers saleVouchers;
+
 	/** 3.6.0, conventions step 3, part C1: the held tickets' cards, put back by the till on recall. */
 	@Autowired
 	private com.digithink.zsretail.store.service.ConventionResolver conventionResolver;
@@ -225,6 +229,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 		saleResponse.put("customer", salesHeader.getCustomer());
 		saleResponse.put("salesLines", salesLines);
 		saleResponse.put("paymentHeaders", payments);
+		if (saleVouchers != null) saleVouchers.put(saleResponse, salesHeader, payments, true); // 3.7.0, part 3g
 		saleResponse.put("loyaltyMember", salesHeader.getLoyaltyMember());
 		saleResponse.put("loyaltyPointsEarned", salesHeader.getLoyaltyPointsEarned());
 		saleResponse.put("loyaltyPointsRedeemed", salesHeader.getLoyaltyPointsRedeemed());
@@ -585,6 +590,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			saleResponse.put("customer", salesHeader.getCustomer());
 			saleResponse.put("salesLines", salesLines);
 			saleResponse.put("paymentHeaders", payments);
+			if (saleVouchers != null) saleVouchers.put(saleResponse, salesHeader, payments, true); // 3.7.0, part 3g
 			// Same loyalty fields as process-sale, so the receipt prints points and the new balance
 			saleResponse.put("loyaltyMember", salesHeader.getLoyaltyMember());
 			saleResponse.put("loyaltyPointsEarned", salesHeader.getLoyaltyPointsEarned());
@@ -1025,6 +1031,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			ticketMap.put("localInvoice", ticket.getInvoice() != null);
 			ticketMap.put("salesLines", salesLines);
 			ticketMap.put("payments", payments);
+			if (saleVouchers != null) saleVouchers.put(ticketMap, ticket, payments, false); // 3.7.0, part 3g: the reprint
 			ticketMap.put("loyaltyDeductionAmount", ticket.getLoyaltyDeductionAmount());
 			ticketMap.put("loyaltyPointsRedeemed", ticket.getLoyaltyPointsRedeemed());
 			ticketMap.put("loyaltyPointsEarned", ticket.getLoyaltyPointsEarned());

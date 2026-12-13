@@ -95,6 +95,17 @@ public class SalesHeader extends _BaseEntity {
 	@Transient
 	private Long cashierSessionId;
 
+	/**
+	 * 3.7.0, exchange part 3g: the head office's answers to this sale's voucher holds, by voucher number (the rest after
+	 * each), set by the store's NetworkVouchers during the sale and read by its answer (the "reste" slip). Never saved,
+	 * never in the JSON.
+	 */
+	@Transient
+	@com.fasterxml.jackson.annotation.JsonIgnore
+	@lombok.EqualsAndHashCode.Exclude
+	@lombok.ToString.Exclude
+	private java.util.Map<String, com.digithink.zsretail.core.link.dto.ForeignVoucherDTO> heldVouchers;
+
 	@Enumerated(EnumType.STRING)
 	private SynchronizationStatus synchronizationStatus = SynchronizationStatus.NOT_SYNCHED;
 

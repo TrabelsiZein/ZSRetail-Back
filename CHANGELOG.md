@@ -255,6 +255,16 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   .../{id}/release` (new right `write:admin-headoffice-voucher-holds`, given to ADMIN; event `VOUCHER_HOLD_RELEASED`;
   `released_by`). A store taking part without a sales push is refused another store's voucher
   (`FOREIGN_VOUCHER_NO_SALES_PUSH`), its own stay lenient; the Stores rows carry `foreignVouchersWithoutSalesPush`.
+- Exchange step 3, parts 3g + 3h (`docs/roadmap/exchange.md`, "Parts 3g + 3h"): the answers of process-sale,
+  complete-pending and the exchange gain `vouchers` (only when the ticket was paid with one: number, amount, store,
+  foreign, rest, initial amount, expiry; `SaleVouchers`), for the payment row's store and the "reste" slip printed after
+  a partial use (own vouchers too, every store); `/sales-header/{id}/details` carries them without the rests. The
+  return detail's voucher lists its uses (`returnVoucher.uses`: this store's tickets and the uses copied down;
+  `VoucherUsesList`). Head office: `GET /admin/headoffice/vouchers` (`HoNetworkVouchers`: the registry with each
+  voucher's rest and uses, filters store / status / number, the tiles' summary), new right
+  `read:admin-headoffice-vouchers` given to ADMIN, which the unconfirmed list now needs too (was the Stores page's). The
+  day journal shows a voucher of another store as its own entry « <method> (STORE) ». Events
+  `FOREIGN_VOUCHER_USED` (Notable) and `FOREIGN_VOUCHER_REFUSED` (Alert, never for an unknown number).
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,

@@ -45,6 +45,13 @@ public interface HoVoucherUseRepository extends _BaseRepository<HoVoucherUse, Lo
 	@Query("select u from HoVoucherUse u join fetch u.voucher v join fetch v.store join fetch u.store where u.id = :id")
 	Optional<HoVoucherUse> findWithStores(@Param("id") Long id);
 
+	/** 3.7.0, exchange part 3g: the uses of these vouchers, their using store fetched, oldest first ("Bons du réseau"). */
+	@Query("select u from HoVoucherUse u join fetch u.store where u.voucher.id in :ids order by u.heldAt, u.id")
+	List<HoVoucherUse> findByVoucherIds(@Param("ids") Collection<Long> ids);
+
+	/** 3.7.0, part 3g: the uses in this status (the page's tiles). */
+	long countByStatus(String status);
+
 	/**
 	 * 3.7.0, exchange 3f: of these uses, those CONFIRMED by another store than the issuing store given (the copies down
 	 * VOUCHER_USES of that store), the voucher and the using store fetched.

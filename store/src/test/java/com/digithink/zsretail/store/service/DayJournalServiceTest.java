@@ -128,6 +128,12 @@ class DayJournalServiceTest {
 				(m, a) -> "findAll".equals(m) ? Arrays.asList(voucher, card, cash) : UNHANDLED));
 		inject(service, "generalSetupRepository", proxy(GeneralSetupRepository.class, (m, a) -> {
 			if (!"findByCode".equals(m)) return UNHANDLED;
+			if ("DEFAULT_LOCATION".equals(a[0])) { // 3.7.0, part 3g: the store's code
+				GeneralSetup code = new GeneralSetup();
+				code.setCode("DEFAULT_LOCATION");
+				code.setValeur("STORE-B");
+				return Optional.of(code);
+			}
 			if (!DayJournalService.PASSENGER_CUSTOMER.equals(a[0])) return Optional.empty();
 			GeneralSetup setup = new GeneralSetup();
 			setup.setCode(DayJournalService.PASSENGER_CUSTOMER);
@@ -347,6 +353,32 @@ class DayJournalServiceTest {
 				totals.getPayments().stream().map(MethodAmount::getMethodName).collect(Collectors.toList()));
 		assertEquals(95.2, method(totals.getPayments(), "Espèces"), EPS);
 		assertEquals(108.0, method(totals.getPayments(), "Carte bancaire"), EPS);
+		assertEquals(totals.getNet(), totals.getPayments().stream().mapToDouble(MethodAmount::getAmount).sum(), 1e-6);
+	}
+
+	@Test
+	@DisplayName("3.7.0, exchange 3g: a voucher of another store is its own entry « Bon d'achat (STORE-D) » beside the"
+			+ " method, on the line and in the totals; this store's voucher (checked or not) stays under the method")
+	void foreignVoucherLabel() {
+		standardDay();
+		SalesHeader t3 = sale("T3", TransactionStatus.COMPLETED, DAY.atTime(14, 0), DAY.atTime(14, 0), 50.0, sami);
+		line(t3, goods, 19, 50.0);
+		pay(t3, voucher, 20.0);
+		payments.get(payments.size() - 1).setVoucherStoreCode("STORE-D");
+		pay(t3, voucher, 10.0);
+		payments.get(payments.size() - 1).setVoucherStoreCode("store-b");
+		pay(t3, voucher, 5.0);
+		pay(t3, cash, 15.0);
+		DayJournalDTO dto = service.build(DAY);
+
+		List<MethodAmount> onLine = line(dto, "T3").getPayments();
+		assertEquals(20.0, method(onLine, "Bon d'achat (STORE-D)"), EPS);
+		assertEquals(15.0, method(onLine, "Bon d'achat"), EPS);
+		DayJournalDTO.Totals totals = dto.getTotals();
+		assertEquals(20.0, method(totals.getPayments(), "Bon d'achat (STORE-D)"), EPS);
+		assertEquals(Arrays.asList("Espèces", "Carte bancaire", "Bon d'achat", "Bon d'achat (STORE-D)"),
+				totals.getPayments().stream().map(MethodAmount::getMethodName).collect(Collectors.toList()),
+				"in the voucher method's place");
 		assertEquals(totals.getNet(), totals.getPayments().stream().mapToDouble(MethodAmount::getAmount).sum(), 1e-6);
 	}
 

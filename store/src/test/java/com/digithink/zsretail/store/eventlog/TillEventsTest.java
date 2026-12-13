@@ -332,6 +332,42 @@ class TillEventsTest {
 		return user;
 	}
 
+	@Test
+	@DisplayName("3.7.0, exchange 3h: FOREIGN_VOUCHER_USED (Notable) on the sale; FOREIGN_VOUCHER_REFUSED (Alert), the voucher"
+			+ " as subject, the code as new value, never for an unknown number")
+	void foreignVouchers() {
+		SalesHeader sale = ticket(30L, "STORE-B261213004", 40.0);
+		sale.setCashierSession(session);
+		events.foreignVoucherUsed(sale, "VOU-STORE-D-202612-000001", "STORE-D", 12.5, 7.5);
+		EventLogEntry used = log.only("FOREIGN_VOUCHER_USED");
+		assertEquals(EventImportance.NOTABLE, used.getImportance());
+		assertEquals("30", used.getSubjectId());
+		assertEquals("STORE-B261213004", used.getSubjectLabel());
+		assertEquals(12.5, used.getAmount());
+		assertEquals("Ticket STORE-B261213004 payé avec 12,500 du bon VOU-STORE-D-202612-000001 du magasin STORE-D, reste"
+				+ " sur le bon 7,500 (réservé au siège).", used.getDetails());
+
+		events.foreignVoucherRefused(" VOU-STORE-D-202612-000001 ", new com.digithink.zsretail.store.exception.ExchangeRefusal(
+				409, "FOREIGN_VOUCHER_OVER", "over", "storeCode", "STORE-D", "rest", 2.0), "Vente", 5.0);
+		EventLogEntry refused = log.only("FOREIGN_VOUCHER_REFUSED");
+		assertEquals(EventImportance.ALERT, refused.getImportance());
+		assertEquals("VOU-STORE-D-202612-000001", refused.getSubjectLabel());
+		assertEquals("FOREIGN_VOUCHER_OVER", refused.getNewValue());
+		assertEquals(5.0, refused.getAmount());
+		assertEquals("Vente refusée, bon VOU-STORE-D-202612-000001 du magasin STORE-D, 5,000 : montant trop élevé, reste"
+				+ " 2,000.", refused.getDetails());
+
+		events.foreignVoucherRefused("VOU-X", new com.digithink.zsretail.store.exception.ExchangeRefusal(404,
+				"FOREIGN_VOUCHER_UNKNOWN", "unknown"), "Vérification du bon", null);
+		events.foreignVoucherRefused("VOU-X", null, "Vente", null);
+		assertEquals(1, log.all("FOREIGN_VOUCHER_REFUSED").size(), "an unknown number writes nothing");
+		events.foreignVoucherRefused("VOU-STORE-B-202612-000001", new com.digithink.zsretail.store.exception.ExchangeRefusal(
+				409, "FOREIGN_VOUCHER_HEAD_OFFICE_OFFLINE", "offline"), "Vérification du bon", null);
+		assertEquals("Vérification du bon refusée, bon VOU-STORE-B-202612-000001 : le siège ne répond pas.",
+				log.all("FOREIGN_VOUCHER_REFUSED").get(1).getDetails());
+		assertNull(log.all("FOREIGN_VOUCHER_REFUSED").get(1).getAmount());
+	}
+
 	private static CashierSession session() {
 		CashierSession session = new CashierSession();
 		session.setId(3L);

@@ -164,6 +164,89 @@ public class TillEvents {
 		});
 	}
 
+	/**
+	 * 3.7.0, exchange part 3h: a sale paid with a voucher of another store, held at the head office; written after the
+	 * commit, so only for a sale kept.
+	 */
+	public void foreignVoucherUsed(SalesHeader sale, String voucherNumber, String storeCode, double amount, Double rest) {
+		run("FOREIGN_VOUCHER_USED", () -> {
+			String text = "Ticket " + sale.getSalesNumber() + " payé avec " + money(amount) + " du bon " + voucherNumber
+					+ (blank(storeCode) ? "" : " du magasin " + storeCode)
+					+ (rest == null ? "" : ", reste sur le bon " + money(rest)) + " (réservé au siège).";
+			CashierSession session = sale.getCashierSession();
+			eventLog.write(NewEvent.of(EventCode.FOREIGN_VOUCHER_USED).subject(sale.getId(), sale.getSalesNumber())
+					.session(session == null ? null : session.getId(), session == null ? null : session.getSessionNumber())
+					.amount(amount).details(text));
+		});
+	}
+
+	/**
+	 * 3.7.0, exchange part 3h: a voucher refused by the head office, or not checked because it does not answer, at the
+	 * payment page's check or at the sale (another store's voucher, or the store's own refused there). Not for
+	 * FOREIGN_VOUCHER_UNKNOWN: a number no store has is no attempt worth a row. Written at once: the request's
+	 * transaction has rolled back.
+	 * @param gesture what the request did, e.g. "Vente"
+	 * @param amount the amount asked at the sale, null at the check
+	 */
+	public void foreignVoucherRefused(String voucherNumber, CodedRefusal refusal, String gesture, Double amount) {
+		if (refusal == null || !countsAsVoucherRefusal(refusal.getCode())) {
+			return;
+		}
+		run("FOREIGN_VOUCHER_REFUSED", () -> {
+			Map<String, Object> params = refusal.getParams() == null ? Collections.emptyMap() : refusal.getParams();
+			String number = blank(voucherNumber) ? null : voucherNumber.trim();
+			Object store = params.get("storeCode");
+			String text = gesture + " refusée" + (number != null ? ", bon " + number : "")
+					+ (store != null ? " du magasin " + store : "") + (amount != null ? ", " + money(amount) : "") + " : "
+					+ voucherReason(refusal.getCode(), params) + ".";
+			NewEvent event = NewEvent.of(EventCode.FOREIGN_VOUCHER_REFUSED).subject(null, number)
+					.change(null, refusal.getCode()).details(text);
+			eventLog.writeNow(amount == null ? event : event.amount(amount));
+		});
+	}
+
+	/** A refusal's amount as the event texts write money (12,500), anything else as it is. */
+	private static String amountText(Object value) {
+		return value instanceof Number ? money(((Number) value).doubleValue()) : String.valueOf(value);
+	}
+
+	/** A coded voucher refusal, except the unknown number. */
+	static boolean countsAsVoucherRefusal(String code) {
+		return code != null && !"FOREIGN_VOUCHER_UNKNOWN".equals(code);
+	}
+
+	/** Why, in French, for a store manager (the till's own sentence is serverErrors.&lt;code&gt;). */
+	static String voucherReason(String code, Map<String, Object> params) {
+		switch (code) {
+			case "FOREIGN_VOUCHER_HEAD_OFFICE_OFFLINE":
+				return "le siège ne répond pas";
+			case "FOREIGN_VOUCHER_HEAD_OFFICE_REFUSED":
+				return "refusé par le siège";
+			case "FOREIGN_VOUCHER_NOT_ARRIVED":
+				return "le bon n'est pas encore arrivé au siège";
+			case "FOREIGN_VOUCHER_AMBIGUOUS":
+				return "plusieurs magasins ont un bon de ce numéro" + (params.get("stores") != null ? " (" + params.get("stores") + ")" : "");
+			case "FOREIGN_VOUCHER_STORE_OFF":
+				return "le magasin du bon ne participe pas aux bons entre magasins";
+			case "FOREIGN_VOUCHER_STORE_OFFLINE":
+				return "le magasin du bon ne communique plus avec le siège";
+			case "FOREIGN_VOUCHER_EXPIRED":
+				return "bon expiré";
+			case "FOREIGN_VOUCHER_USED_UP":
+				return "il ne reste rien sur le bon";
+			case "FOREIGN_VOUCHER_OVER":
+				return "montant trop élevé" + (params.get("rest") != null ? ", reste " + amountText(params.get("rest")) : "");
+			case "FOREIGN_VOUCHER_USE_CONFIRMED":
+				return "utilisation déjà confirmée";
+			case "FOREIGN_VOUCHERS_OFF":
+				return "ce magasin ne participe pas aux bons entre magasins";
+			case "FOREIGN_VOUCHER_NO_SALES_PUSH":
+				return "ce magasin n'envoie pas ses ventes au siège";
+			default:
+				return code;
+		}
+	}
+
 	/** A return done (process-return): the badge's owner when one allowed it comes by itself. */
 	public void returnDone(ReturnHeader done, int lineCount) {
 		run("RETURN_DONE", () -> {

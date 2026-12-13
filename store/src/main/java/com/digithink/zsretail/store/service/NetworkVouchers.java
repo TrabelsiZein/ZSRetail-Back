@@ -62,6 +62,10 @@ public class NetworkVouchers {
 	public static final String HEAD_OFFICE_OFFLINE = "FOREIGN_VOUCHER_HEAD_OFFICE_OFFLINE";
 	public static final String HEAD_OFFICE_REFUSED = "FOREIGN_VOUCHER_HEAD_OFFICE_REFUSED";
 
+	/** 3.7.0, part 3h: the gestures of FOREIGN_VOUCHER_REFUSED. */
+	static final String CHECK = "Vérification du bon";
+	static final String SALE = "Vente";
+
 	/** The head office's answers that refuse the store's own voucher too; any other refusal is lenient (3e). */
 	static final List<String> REFUSING_OWN = Arrays.asList("FOREIGN_VOUCHER_AMBIGUOUS", "FOREIGN_VOUCHER_USED_UP",
 			"FOREIGN_VOUCHER_OVER", "FOREIGN_VOUCHER_EXPIRED", "FOREIGN_VOUCHER_USE_CONFIRMED", "FOREIGN_VOUCHER_INVALID");
@@ -110,7 +114,11 @@ public class NetworkVouchers {
 		Map<String, Object> response = new HashMap<>();
 		if (local == null) {
 			LiveAnswer<ForeignVoucherDTO> answer = headOfficeClient.foreignVoucher(number);
-			refuseUnlessOk(answer, number);
+			try {
+				refuseUnlessOk(answer, number);
+			} catch (ExchangeRefusal refused) {
+				throw noted(refused, number, CHECK, null); // 3.7.0, part 3h
+			}
 			ForeignVoucherDTO voucher = answer.getBody();
 			response.put("voucher", voucher);
 			response.put("isValid", true);
@@ -140,7 +148,7 @@ public class NetworkVouchers {
 			response.put("storeName", voucher.getStoreName());
 			response.put("headOfficeChecked", true);
 		} else if (answer.isAnswered() && REFUSING_OWN.contains(answer.getCode())) {
-			throw refusal(answer);
+			throw noted(refusal(answer), number, CHECK, null);
 		}
 		return response;
 	}
@@ -185,8 +193,17 @@ public class NetworkVouchers {
 			tried.add(number);
 			LiveAnswer<ForeignVoucherDTO> answer = headOfficeClient.holdVoucher(number, salesNumber, amount);
 			if (own == null) { // 3d: another store's voucher
-				refuseUnlessOk(answer, number);
+				try {
+					refuseUnlessOk(answer, number);
+				} catch (ExchangeRefusal refused) {
+					throw noted(refused, number, SALE, amount); // 3.7.0, part 3h
+				}
 				stamp(entry.getValue(), answer.getBody().getStoreCode());
+				held(sale, number, answer.getBody()); // 3.7.0, part 3g: the rest for the "reste" slip
+				if (tillEvents != null) { // 3.7.0, part 3h
+					tillEvents.foreignVoucherUsed(sale, number, answer.getBody().getStoreCode(), amount,
+							answer.getBody().getRest());
+				}
 				log.info("Vouchers: {} of voucher '{}' of store '{}' held at the head office for sale '{}'", amount, number,
 						answer.getBody().getStoreCode(), salesNumber);
 				continue;
@@ -194,13 +211,14 @@ public class NetworkVouchers {
 			// 3e: this store's own voucher (debited here already, by the payments)
 			if (answer.isOk()) {
 				stamp(entry.getValue(), answer.getBody().getStoreCode());
+				held(sale, number, answer.getBody()); // 3.7.0, part 3g
 				double checked = own.getCheckedUsedAmount() == null ? 0.0 : own.getCheckedUsedAmount();
 				own.setCheckedUsedAmount(Quantities.roundAmount(checked + amount));
 				returnVoucherRepository.save(own);
 				continue;
 			}
 			if (answer.isAnswered() && REFUSING_OWN.contains(answer.getCode())) {
-				throw refusal(answer);
+				throw noted(refusal(answer), number, SALE, amount);
 			}
 			String reason = !answer.isAnswered() ? answer.getMessage()
 					: answer.getCode() != null ? answer.getCode() : "refused (" + answer.getStatus() + ")";
@@ -210,6 +228,22 @@ public class NetworkVouchers {
 				tillEvents.voucherNotChecked(sale, number, amount, reason);
 			}
 		}
+	}
+
+	/** 3.7.0, part 3g: the head office's answer to a hold kept on the sale (its rest after it), for the sale's answer. */
+	private static void held(SalesHeader sale, String number, ForeignVoucherDTO answer) {
+		if (sale.getHeldVouchers() == null) {
+			sale.setHeldVouchers(new LinkedHashMap<>());
+		}
+		sale.getHeldVouchers().put(number, answer);
+	}
+
+	/** 3.7.0, part 3h: the refusal written in the event log (FOREIGN_VOUCHER_REFUSED), then thrown by the caller. */
+	private ExchangeRefusal noted(ExchangeRefusal refused, String number, String gesture, Double amount) {
+		if (tillEvents != null) {
+			tillEvents.foreignVoucherRefused(number, refused, gesture, amount);
+		}
+		return refused;
 	}
 
 	private static void stamp(List<Payment> payments, String storeCode) {

@@ -333,6 +333,32 @@ class NetworkVouchersTest {
 		verify(client).holdVoucher(FOREIGN, SALE, 6.0);
 	}
 
+	// ─── 3g + 3h: the answers kept for the "reste" slip, the events ───
+
+	@Test
+	@DisplayName("3g + 3h: a hold's answer kept on the sale (own and other store's); FOREIGN_VOUCHER_USED for another store's"
+			+ " only; each refusal noted with its gesture and amount (the unknown number filtered by TillEvents)")
+	void heldAndEvents() {
+		when(client.holdVoucher(FOREIGN, SALE, 12.5)).thenReturn(ok("STORE-D", 7.5));
+		when(client.holdVoucher(OWN, SALE, 5.0)).thenReturn(ok("STORE-B", 15.0));
+		hold(pay(FOREIGN, 12.5), pay(OWN, 5.0));
+		assertEquals(7.5, sale.getHeldVouchers().get(FOREIGN).getRest());
+		assertEquals("Magasin D", sale.getHeldVouchers().get(FOREIGN).getStoreName());
+		assertEquals(15.0, sale.getHeldVouchers().get(OWN).getRest());
+		verify(events).foreignVoucherUsed(sale, FOREIGN, "STORE-D", 12.5, 7.5);
+		verify(events, never()).foreignVoucherUsed(any(), eq(OWN), anyString(), anyDouble(), any());
+
+		when(client.holdVoucher(eq(FOREIGN), anyString(), anyDouble())).thenReturn(refused(409, "FOREIGN_VOUCHER_OVER"));
+		ExchangeRefusal over = assertThrows(ExchangeRefusal.class, () -> hold(pay(FOREIGN, 5.0)));
+		verify(events).foreignVoucherRefused(FOREIGN, over, NetworkVouchers.SALE, 5.0);
+		when(client.holdVoucher(eq(OWN), anyString(), anyDouble())).thenReturn(refused(409, "FOREIGN_VOUCHER_USED_UP"));
+		ExchangeRefusal usedUp = assertThrows(ExchangeRefusal.class, () -> hold(pay(OWN, 5.0)));
+		verify(events).foreignVoucherRefused(OWN, usedUp, NetworkVouchers.SALE, 5.0);
+		when(client.foreignVoucher(FOREIGN)).thenReturn(offline());
+		ExchangeRefusal offline = assertThrows(ExchangeRefusal.class, () -> network.validate(FOREIGN));
+		verify(events).foreignVoucherRefused(FOREIGN, offline, NetworkVouchers.CHECK, null);
+	}
+
 	// ─── The payment page's question ─────────────────────────────────
 
 	@Test

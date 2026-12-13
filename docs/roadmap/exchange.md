@@ -794,6 +794,59 @@ the copies down are not rewritten, the new part sits beside them; no new job.
   "Données échangées"). (4) The screens: the unconfirmed list and its release button, the warning on the Stores page,
   where a voucher was used at the store: part 3g.
 
+### Parts 3g + 3h, the screens and the events
+
+Decided with the 3f report (2026-12-13), with the four answers of the 3g plan: (1) the "reste" slip is printed after a
+partial use of the store's own voucher too, on every store (written in the 3.7.0 release notes); (2) the head office
+page sits under Ventes beside Tickets and Retours, its own right `read:admin-headoffice-vouchers` (ADMIN), and the
+unconfirmed list moved to that right; (3) no new columns on `ho_ticket_payment`; (4) the store's uses table lists this
+store's own sales too.
+
+- **The ticket's vouchers** (`SaleVouchers`, store): the answers of `POST /sales-header/process-sale`,
+  `complete-pending` and the exchange gain `vouchers` (only when the ticket was paid with one; absent otherwise, so every
+  other answer is unchanged): one entry per voucher, `voucherNumber`, `amount` (paid with it on this ticket),
+  `storeCode`, `storeName` (from the head office's answer), `foreign`, and `rest`, `voucherAmount`, `expiryDate`. The
+  own voucher's rest is its local balance after the sale, the head office's when less; another store's is the head
+  office's answer to the hold (kept on the sale, `SalesHeader.heldVouchers`, transient). The exchange's credit voucher
+  is not listed. `GET /sales-header/{id}/details` (the reprint) carries `vouchers` without the rests.
+- **Payment page**: a voucher of another store shows « Bon du magasin X, reste Y » on its card (validate's
+  `storeName` / `storeCode`); the refusals keep their sentences (`serverErrors.*`, 3d + 3e).
+- **The "reste" slip**: after a sale or an exchange, each voucher of `vouchers` with a rest is printed with the
+  voucher print of a partly used voucher (`buildVoucherRest`, `libs/voucher-rests.js`): the same number, « Magasin
+  d'origine » when another store's, « MONTANT DU BON » = the rest in large, the initial amount and the part used; no
+  lines, no original ticket. Each in its own window 1.2 s after the previous one.
+- **The sale ticket** and its reprint: the voucher payment row of another store's voucher adds « Magasin du bon : »
+  (the name at the sale, the code on a reprint). Tickets history's detail says « Bon du magasin X » under the reference.
+- **Store, Retours**: the voucher's detail lists its uses (`VoucherUsesList`, `returnVoucher.uses` of
+  `GET /return-header/{id}/details`): this store's finished tickets paid with it (one row per ticket, « ici ») and the
+  uses in other stores copied down (`return_voucher_use`), oldest first.
+- **Head office, « Bons du réseau »** (`NetworkVouchers.vue`, route `admin-headoffice-vouchers`, Ventes after
+  Retours): `GET /admin/headoffice/vouchers` (`HoNetworkVouchers`, `HoNetworkVouchersAPI`; storeId, status OPEN /
+  CLOSED, number: a part, any case; page, size 20, max 100): each voucher with its store, return number, dates, amount,
+  used, held, confirmed, rest (the registry's rest less every HOLD and CONFIRMED use, as the stores are answered),
+  status and its uses (store, sale, amount, status, held / confirmed / released at, released by), and `summary` (open
+  vouchers, uses held, uses confirmed, holds not confirmed after N hours). Right `read:admin-headoffice-vouchers` (403
+  `VOUCHER_HOLDS_FORBIDDEN`), also for `GET .../voucher-holds/unconfirmed` (was `read:admin-headoffice-stores`).
+  The page: the banner list page, four tiles, filters, a click opens the voucher's uses below its row (no popup); tab
+  « Réservations non confirmées » with « Libérer » shown with `write:admin-headoffice-voucher-holds` only, after a
+  confirmation. The release right is listed on the Roles page through this route (moved from the Stores route).
+- **Stores page**: a warning badge in the list and a note under the switch (form and detail) for a store that takes
+  part without sending its sales (`foreignVouchersWithoutSalesPush`; the form reads `salesUpstreams`).
+- **Day journal**: a voucher of another store (`voucher_store_code` not this store's) is its own entry « <method>
+  (STORE-D) », on the line and in the totals, in the voucher method's place.
+- **Events (3h)**: `FOREIGN_VOUCHER_USED` (Notable, the ticket) when the hold of another store's voucher succeeds (the
+  amount, the rest); `FOREIGN_VOUCHER_REFUSED` (Alert, the voucher as subject, the code as new value, written at once)
+  when the head office refuses a voucher or does not answer, at the payment page's check or at the sale, for another
+  store's voucher and for the store's own refused there; never for `FOREIGN_VOUCHER_UNKNOWN`. `VOUCHER_NOT_CHECKED`
+  as before. Labels fr / en / ar.
+- **Built 2026-12-13**: tests `SaleVouchersTest` (entries, rests, reprint, no key, the uses list),
+  `DayJournalServiceTest.foreignVoucherLabel`, `TillEventsTest.foreignVouchers`, `NetworkVouchersTest.heldAndEvents`,
+  `HoVoucherConfirmTest.networkVouchersPage` and `apiRights` (the new right); `ZZDataInitializerRolesTest` lists the
+  new right; `InstallationBeansProofTest` 187 to 189. Front: `tools/exchange-check.mjs` 3g + 3h cases.
+- **Open**: (1) the store's Retours list has no "used elsewhere" mark (the uses are in the detail only). (2) The
+  reprint names the voucher's store by its code (the name is known at the sale only). (3) The split bill's receipt
+  prints no "reste" slip (another answer).
+
 ## Later (after 01/01)
 
 - Step 2, tickets of other stores (above); step 3, vouchers of other stores: the head office as the authority (both the origin

@@ -418,6 +418,7 @@ public class ZZDataInitializer {
 			"read:admin-headoffice-tickets", // task 2.5: Tickets history, Sessions history, Returns
 			"read:admin-headoffice-sessions",
 			"read:admin-headoffice-returns",
+			"read:admin-headoffice-vouchers", // 3.7.0, exchange part 3g: "Bons du réseau" (and the holds not confirmed)
 			"read:admin-headoffice-items",
 			"read:admin-headoffice-item-families",
 			"read:admin-headoffice-item-subfamilies",

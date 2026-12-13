@@ -692,6 +692,10 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 		return returnResponse;
 	}
 
+	/** 3.7.0, exchange part 3g: the voucher's uses in the return's detail. */
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private com.digithink.zsretail.store.service.VoucherUsesList voucherUsesList;
+
 	/**
 	 * Get return details by ID
 	 */
@@ -748,6 +752,9 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 				voucherInfo.put("usedAmount", returnHeader.getReturnVoucher().getUsedAmount());
 				if (returnHeader.getReturnVoucher().getForfeitedAmount() != null) { // 3.7.0, exchange
 					voucherInfo.put("forfeitedAmount", returnHeader.getReturnVoucher().getForfeitedAmount());
+				}
+				if (voucherUsesList != null) { // 3.7.0, exchange part 3g: where it was used, here and in other stores
+					voucherInfo.put("uses", voucherUsesList.of(returnHeader.getReturnVoucher()));
 				}
 				returnHeaderInfo.put("returnVoucher", voucherInfo);
 			}

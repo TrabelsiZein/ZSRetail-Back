@@ -182,6 +182,9 @@ public class DayJournalService {
 				: returnLineRepository.findByReturnHeaderIn(returns).stream()
 						.collect(Collectors.groupingBy(l -> l.getReturnHeader().getId()));
 		Methods methods = new Methods(paymentMethodRepository.findAll());
+		// 3.7.0, exchange part 3g: a voucher of another store named with its store ("Bon de retour (STORE-D)")
+		methods.ownStore(generalSetupRepository.findByCode(SaleVouchers.STORE_CODE_SETTING).map(GeneralSetup::getValeur)
+				.orElse(null));
 		String passengerCode = generalSetupRepository.findByCode(PASSENGER_CUSTOMER).map(GeneralSetup::getValeur)
 				.orElse(null);
 
@@ -286,7 +289,7 @@ public class DayJournalService {
 			if (payment.getPaymentMethod() == null) {
 				continue;
 			}
-			String key = methods.key(payment.getPaymentMethod());
+			String key = methods.key(payment);
 			byMethod.merge(key, bd(payment.getTotalAmount()), BigDecimal::add);
 			cash |= payment.getPaymentMethod().getType() == PaymentMethodType.CLIENT_ESPECES;
 		}
@@ -416,6 +419,9 @@ public class DayJournalService {
 		private final Map<String, Integer> orderByName = new HashMap<>();
 		private String cashKey = "CASH";
 		private String voucherKey = "RETURN_VOUCHER";
+		/** 3.7.0, part 3g: this store's code, and the names of the vouchers of other stores by their keys. */
+		private String ownStore;
+		private final Map<String, String> otherStoreNames = new HashMap<>();
 
 		Methods(List<PaymentMethod> all) {
 			for (PaymentMethod method : all) {
@@ -433,6 +439,29 @@ public class DayJournalService {
 			return method.getName() != null ? method.getName() : method.getCode();
 		}
 
+		void ownStore(String code) {
+			ownStore = code == null || code.trim().isEmpty() ? null : code.trim();
+		}
+
+		/**
+		 * 3.7.0, part 3g: a payment's key; a voucher of another store (its store code checked at the head office, not
+		 * this store's) is its own entry, the method's name followed by the store, in the method's place.
+		 */
+		String key(Payment payment) {
+			PaymentMethod method = payment.getPaymentMethod();
+			String key = key(method);
+			String store = payment.getVoucherStoreCode() == null ? null : payment.getVoucherStoreCode().trim();
+			if (method.getType() != PaymentMethodType.RETURN_VOUCHER || store == null || store.isEmpty() || ownStore == null
+					|| store.equalsIgnoreCase(ownStore)) {
+				return key;
+			}
+			String other = key + "@" + store;
+			String name = name(method) + " (" + store + ")";
+			otherStoreNames.put(other, name);
+			orderByName.putIfAbsent(name, orderByName.getOrDefault(name(method), Integer.MAX_VALUE));
+			return other;
+		}
+
 		String key(PaymentMethod method) {
 			byCode.putIfAbsent(method.getCode(), method);
 			return method.getCode();
@@ -447,6 +476,9 @@ public class DayJournalService {
 		}
 
 		String nameOf(String key) {
+			if (otherStoreNames.containsKey(key)) {
+				return otherStoreNames.get(key);
+			}
 			PaymentMethod method = byCode.get(key);
 			return method != null ? name(method) : key;
 		}

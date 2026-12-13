@@ -19,10 +19,10 @@ import com.digithink.zsretail.headoffice.service.HoVoucherHolds;
 
 /**
  * 3.7.0, exchange step 3, part 3f (docs/roadmap/exchange.md "Part 3f"): the voucher holds never confirmed, for the head
- * office's users (the screens come with part 3g).
+ * office's users, on the "Bons du réseau" page (part 3g).
  * <ul>
  * <li>GET /admin/headoffice/voucher-holds/unconfirmed: the holds still HOLD after
- * headoffice.voucher-hold-unconfirmed-after-hours, oldest first ({@code {afterHours, holds}}); the Stores page's right
+ * headoffice.voucher-hold-unconfirmed-after-hours, oldest first ({@code {afterHours, holds}}); the page's right
  * {@value #READ}.</li>
  * <li>POST /admin/headoffice/voucher-holds/{id}/release: one released by hand; its own right
  * {@value ZZDataInitializer#VOUCHER_HOLDS_RELEASE_PERMISSION}.</li>
@@ -35,7 +35,8 @@ import com.digithink.zsretail.headoffice.service.HoVoucherHolds;
 @ConditionalOnInstallation(Installation.HEAD_OFFICE)
 public class HoVoucherHoldsAPI {
 
-	static final String READ = "read:admin-headoffice-stores";
+	/** 3.7.0, part 3g: the right of the "Bons du réseau" page (before 3g: the Stores page's). */
+	public static final String READ = "read:admin-headoffice-vouchers";
 	static final String FORBIDDEN = "VOUCHER_HOLDS_FORBIDDEN";
 
 	private final HoVoucherHolds holds;

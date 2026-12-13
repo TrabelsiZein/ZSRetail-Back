@@ -84,8 +84,20 @@ public enum EventCode {
 	 */
 	VOUCHER_NOT_CHECKED(EventSubject.TICKET, ALERT, "Bon non vérifié par le siège"),
 	/**
+	 * 3.7.0, exchange step 3, part 3h (NetworkVouchers): a sale paid with a voucher of another store, held at the head
+	 * office: the voucher, its store, the amount and the rest after it. Written after the commit (a sale kept).
+	 */
+	FOREIGN_VOUCHER_USED(EventSubject.TICKET, NOTABLE, "Bon d'un autre magasin utilisé"),
+	/**
+	 * 3.7.0, part 3h (TillEvents.foreignVoucherRefused): a voucher refused by the head office or without its answer, at
+	 * the payment page's check or at the sale: another store's voucher, or the store's own refused there (used up
+	 * elsewhere, above its rest, ambiguous...). Its code in the change's after. Never for a number no store has
+	 * (FOREIGN_VOUCHER_UNKNOWN). Written at once: the request's transaction has rolled back.
+	 */
+	FOREIGN_VOUCHER_REFUSED(EventSubject.TICKET, ALERT, "Bon refusé par le siège"),
+	/**
 	 * 3.7.0, exchange step 3, part 3f: a hold of a voucher never confirmed, released by hand at the head office (POST
-	 * /ho-vouchers/holds/{id}/release). The event log is off on a head office in version 1: the use row keeps who
+	 * /admin/headoffice/voucher-holds/{id}/release). The event log is off on a head office in version 1: the use row keeps who
 	 * released it (ho_voucher_use.released_by).
 	 */
 	VOUCHER_HOLD_RELEASED(EventSubject.TICKET, ALERT, "Réservation de bon libérée"),

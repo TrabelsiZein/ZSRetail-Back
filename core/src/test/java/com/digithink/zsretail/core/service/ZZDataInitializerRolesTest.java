@@ -41,7 +41,8 @@ class ZZDataInitializerRolesTest {
 	 */
 	private static final Set<String> HEAD_OFFICE_PERMISSIONS = new HashSet<>(java.util.Arrays.asList(
 			"read:admin-headoffice-home", "read:admin-headoffice-stores", "read:admin-headoffice-tickets",
-			"read:admin-headoffice-sessions", "read:admin-headoffice-returns", "read:admin-headoffice-items",
+			"read:admin-headoffice-sessions", "read:admin-headoffice-returns", "read:admin-headoffice-vouchers",
+			"read:admin-headoffice-items",
 			"read:admin-headoffice-item-families", "read:admin-headoffice-item-subfamilies",
 			"read:admin-headoffice-item-barcodes", "read:admin-headoffice-promotions", "read:admin-headoffice-customers",
 			"read:admin-headoffice-loyalty-programs", "read:admin-headoffice-loyalty-members",
