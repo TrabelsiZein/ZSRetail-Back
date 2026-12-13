@@ -189,6 +189,20 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   local figures. process-return answers a coded refusal `{error, code, params}` (it was a 500). Head office: the
   ticket's lines say which store returned how much (`returnedBy`), a number printed by several stores is the asking
   store's own ticket. Switch off or no sales push (`OwnReturnGuard`, `SALES_TO_HEAD_OFFICE`): no call, no query.
+- Exchange step 2, part 2e (`docs/roadmap/exchange.md`): the loyalty of a ticket of another store. A store whose
+  loyalty is the head office's now exchanges a ticket sold with a loyalty card (a convention card ticket stays
+  refused): call 1 answers the card, the points earned and redeemed, the deduction, the earn base, the programme, the
+  lines that earned none and what the earlier returns of the ticket took in every store (the return copies' points,
+  else the head office's movements); the store takes back only the rest with the selling store's rules
+  (`LoyaltyService.applyForeignReturn`, the same private rules as `applyReturn`) on its member of the card, the credit
+  refunds only the money paid on a ticket paid partly with points, the converted points go back, and the new ticket
+  is the member's. Loyalty local in the store: `FOREIGN_LOYALTY_TICKET` as before; new refusals
+  `FOREIGN_LOYALTY_MEMBER_UNKNOWN` (the card not among the network's members here yet) and
+  `FOREIGN_LOYALTY_BASE_UNKNOWN` (a ticket with points but no earn base: sold before 3.6.0). The selling store's own
+  return of a card ticket asks the head office once for the other stores' points and counts them (a tier's fall is
+  never removed twice); no answer: its own figures, no second wait for call 2. Copies: `loyaltyEarnBase` on the
+  ticket, `loyaltyEligible` (false) on its lines, the return's `loyaltyPointsReversed` and `loyaltyPointsGivenBack`,
+  each sent only when set. The rows go up with LOYALTY_PUSH; no new job, key or bean.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -248,6 +262,9 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   BC without the page is refused ("ERP refused"). No change in core or in the front.
 
 ### Fixes
+- Loyalty push (exchange 2e): a movement of a return whose ticket is not in this store's database (no sale linked)
+  goes up with the ticket's number (the return's `original_sales_number`), so the head office never takes its
+  give-back for a manual adjustment refused without the store's adjust right (`LoyaltyMovementCopyRepository`).
 - Réception transfert (ZEN, ParaFendri): the store's location not chosen yet (General setup `DEFAULT_LOCATION`) is no
   longer answered "the ERP could not be reached" (503 `ERP_UNREACHABLE`) but 409 `ERP_LOCATION_NOT_SET` (`detail`: the
   connector's text), on the list, the opening, the validation and the verification; nothing is read. The connectors
@@ -368,6 +385,10 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   (`varchar(255)`), `original_sales_date datetime2`; `return_line` `original_line_no int`,
   `original_discount_percentage double precision`, `original_promotion_code varchar(100)`, `original_vat_percent
   int`. In Hibernate's form (`ExchangeColumnsTest`). Run on the dev stores B and D.
+- Section `ho-loyalty-returns` (exchange step 2, part 2e): on a head office only, four nullable columns, nothing
+  written: `ho_ticket.loyalty_earn_base double precision`, `ho_ticket_line.loyalty_eligible bit`,
+  `ho_return.loyalty_points_reversed int`, `ho_return.loyalty_points_given_back int`. In Hibernate's form
+  (`HoExchangeColumnsTest`).
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops

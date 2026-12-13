@@ -437,6 +437,34 @@ ELSE IF COLUMNPROPERTY(OBJECT_ID(N'return_header'), N'original_sales_header_id',
 GO
 -- <<< section store-foreign-returns
 
+-- >>> section ho-loyalty-returns
+-- Exchange step 2, part 2e (docs/roadmap/exchange.md): the loyalty of a ticket given back in another store. The head office
+-- keeps what a ticket's points were earned on (ho_ticket.loyalty_earn_base) and which lines earned none
+-- (ho_ticket_line.loyalty_eligible, false only), and what each return took of the member's points
+-- (ho_return.loyalty_points_reversed, loyalty_points_given_back). All nullable, null on every copy of before: no data
+-- written. On a head office database only (guarded by its tables). In Hibernate's form (HoExchangeColumnsTest).
+IF OBJECT_ID(N'ho_ticket', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket', N'loyalty_earn_base') IS NULL
+	alter table ho_ticket add loyalty_earn_base double precision;
+GO
+IF OBJECT_ID(N'ho_ticket_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket_line', N'loyalty_eligible') IS NULL
+	alter table ho_ticket_line add loyalty_eligible bit;
+GO
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'loyalty_points_reversed') IS NULL
+	alter table ho_return add loyalty_points_reversed int;
+GO
+IF OBJECT_ID(N'ho_return', N'U') IS NOT NULL AND COL_LENGTH(N'ho_return', N'loyalty_points_given_back') IS NULL
+	alter table ho_return add loyalty_points_given_back int;
+GO
+IF OBJECT_ID(N'ho_ticket', N'U') IS NULL
+	PRINT N'3.7.0 ho-loyalty-returns: not a head office database, nothing to add.';
+ELSE IF COL_LENGTH(N'ho_ticket', N'loyalty_earn_base') IS NOT NULL
+		AND COL_LENGTH(N'ho_ticket_line', N'loyalty_eligible') IS NOT NULL
+		AND COL_LENGTH(N'ho_return', N'loyalty_points_reversed') IS NOT NULL
+		AND COL_LENGTH(N'ho_return', N'loyalty_points_given_back') IS NOT NULL
+	PRINT N'3.7.0 ho-loyalty-returns: the four columns are there.';
+GO
+-- <<< section ho-loyalty-returns
+
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens
 -- (front F1 to F5) and the report per seller (B7) are to come: this note is rewritten when the version is closed.

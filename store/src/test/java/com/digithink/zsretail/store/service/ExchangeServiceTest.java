@@ -1346,6 +1346,356 @@ class ExchangeServiceTest {
 		assertTrue(log.all("RETURN_NOT_CHECKED").isEmpty());
 	}
 
+	// ─── 2e: the loyalty of a ticket of another store ────────────────
+
+	private LoyaltyMember networkMember;
+
+	private static com.digithink.zsretail.core.config.ApplicationModeService modes(boolean headOfficeLoyalty) {
+		com.digithink.zsretail.core.config.ApplicationModeService modes = mock(
+				com.digithink.zsretail.core.config.ApplicationModeService.class);
+		when(modes.isLoyaltyOwnedByHeadOffice()).thenReturn(headOfficeLoyalty);
+		return modes;
+	}
+
+	/**
+	 * 2c's service with the loyalty: this store's loyalty the head office's (or local); the card's member here, a copy of
+	 * the network's (origin HEAD_OFFICE), 2,000 points.
+	 */
+	private ForeignReturnService foreignWithLoyalty(boolean headOfficeLoyalty) throws Exception {
+		ForeignReturnService service = foreign(true, answeringClient());
+		set(service, ForeignReturnService.class, "modes", modes(headOfficeLoyalty));
+		set(service, ForeignReturnService.class, "loyaltyService", readReturnsField("loyaltyService"));
+		set(service, ForeignReturnService.class, "loyaltyMemberRepository", loyalty.memberRepository());
+		set(service, ForeignReturnService.class, "loyaltyProgramRepository", loyalty.programRepository());
+		set(service, ForeignReturnService.class, "loyaltyTransactionRepository", loyalty.transactionRepository());
+		networkMember = loyalty.member("LYL-S02-000001", "Amel", "Gharbi", "20000009", true,
+				com.digithink.zsretail.core.model.enumeration.RecordOrigin.HEAD_OFFICE);
+		networkMember.setLoyaltyPoints(2000);
+		return service;
+	}
+
+	/** The ticket sold with the card: its points as the head office answers them, programme FID, nothing taken yet. */
+	private static ForeignTicketDTO withCard(ForeignTicketDTO t, int earned, Double base, int redeemed, Double deduction) {
+		t.setWithLoyaltyCard(true);
+		ForeignTicketDTO.Loyalty l = new ForeignTicketDTO.Loyalty();
+		l.setCardNumber("LYL-S02-000001");
+		l.setMemberName("Amel Gharbi");
+		l.setPointsEarned(earned);
+		l.setEarnBase(base);
+		l.setPointsRedeemed(redeemed);
+		l.setDeductionAmount(deduction);
+		l.setProgramCode("FID");
+		t.setLoyalty(l);
+		return t;
+	}
+
+	/** S02-T-1 (A×2 100 TTC, ZZ 20 TTC, ticket discount 10 %: 108) sold with the card: 108 points earned on 108. */
+	private void answersCard() {
+		answersOk();
+		withCard(ticketAnswer.getBody(), 108, 108.0, 0, null);
+	}
+
+	private static ForeignTicketDTO.LoyaltyReturned took(String store, int reversed, int givenBack) {
+		ForeignTicketDTO.LoyaltyReturned by = new ForeignTicketDTO.LoyaltyReturned();
+		by.setStoreCode(store);
+		by.setStoreName("Boutique " + store);
+		by.setPointsReversed(reversed);
+		by.setPointsGivenBack(givenBack);
+		return by;
+	}
+
+	private static ForeignTicketDTO.Returned gaveBack(String store, String quantity) {
+		ForeignTicketDTO.Returned by = new ForeignTicketDTO.Returned();
+		by.setStoreCode(store);
+		by.setStoreName("Boutique " + store);
+		by.setQuantity(new BigDecimal(quantity));
+		return by;
+	}
+
+	private List<com.digithink.zsretail.core.model.LoyaltyTransaction> rows(ReturnHeader ret,
+			com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType type) {
+		return loyalty.transactions.stream().filter(t -> t.getReturnHeader() == ret && t.getType() == type)
+				.collect(Collectors.toList());
+	}
+
+	private int points(ReturnHeader ret, com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType type) {
+		return rows(ret, type).stream().mapToInt(t -> t.getPoints()).sum();
+	}
+
+	private static final com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType REVERSED =
+			com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType.REVERSED;
+	private static final com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType ADJUSTED =
+			com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType.ADJUSTED;
+
+	@Test
+	@DisplayName("2e: a ticket of S02 sold with a card, one A of two given back: 45 points removed once on this store's"
+			+ " member of the card (no sale linked, the store named), call 2 carries them, the new ticket is the member's")
+	void foreignLoyaltyRemovedOnce() throws Exception {
+		foreignWithLoyalty(true);
+		answersCard();
+		ExchangeService.Result result = exchange.exchange(foreignRequest(1, "1", f.item("B", 45.0)), f.cashier);
+
+		ReturnHeader ret = result.getReturnHeader();
+		assertEquals("LYL-S02-000001", ret.getOriginalLoyaltyCard());
+		assertEquals(45.0, result.getCredit(), 1e-9, "as 2c: 50 less the ticket's 10 %");
+		List<com.digithink.zsretail.core.model.LoyaltyTransaction> reversed = rows(ret, REVERSED);
+		assertEquals(1, reversed.size());
+		assertEquals(45, reversed.get(0).getPoints().intValue(), "108 earned on 108; 50 of 120 goods returned: 45");
+		assertSame(networkMember, reversed.get(0).getLoyaltyMember());
+		assertNull(reversed.get(0).getSalesHeader(), "the sale is the other store's");
+		assertEquals("FID", reversed.get(0).getLoyaltyProgram().getProgramCode());
+		assertTrue(reversed.get(0).getDescription().contains("of sale #S02-T-1 (store S02)"),
+				reversed.get(0).getDescription());
+		assertTrue(rows(ret, ADJUSTED).isEmpty(), "no points converted on the ticket");
+
+		assertSame(networkMember, result.getSale().getLoyaltyMember(), "the new ticket: the card's member here");
+		int earnedNow = result.getSale().getLoyaltyPointsEarned() == null ? 0 : result.getSale().getLoyaltyPointsEarned();
+		assertEquals(45, earnedNow, "the new ticket earns as in step 1: 45 credit, 45 points");
+		assertEquals(2000 - 45 + 45, networkMember.getLoyaltyPoints().intValue());
+
+		ReturnCopyDTO copy = sentCopies.get(0);
+		assertEquals(Integer.valueOf(45), copy.getLoyaltyPointsReversed());
+		assertEquals(Integer.valueOf(0), copy.getLoyaltyPointsGivenBack());
+	}
+
+	@Test
+	@DisplayName("2e: the other A given back in a third store after S01 took 45: only the rest (90 - 45) is removed")
+	void foreignLoyaltySecondReturnElsewhere() throws Exception {
+		foreignWithLoyalty(true);
+		answersCard();
+		ForeignTicketDTO.Line line = ticketAnswer.getBody().getLines().get(0);
+		line.setReturnedQuantity(BigDecimal.ONE);
+		line.setRemainingQuantity(BigDecimal.ONE);
+		line.getReturnedBy().add(gaveBack("S01", "1"));
+		ticketAnswer.getBody().getLoyalty().getReturnedBy().add(took("S01", 45, 0));
+		ReturnHeader ret = exchange.exchange(foreignRequest(1, "1", f.item("B", 45.0)), f.cashier).getReturnHeader();
+		assertEquals(45, points(ret, REVERSED), "100 of 120 returned so far: 90 to have removed, 45 already were");
+		assertEquals(Integer.valueOf(45), sentCopies.get(0).getLoyaltyPointsReversed());
+
+		// The whole ticket back at last (ZZ is not known here: the head office counts it given back elsewhere)
+		answersCard();
+		ForeignTicketDTO all = ticketAnswer.getBody();
+		all.getLines().get(0).setReturnedQuantity(BigDecimal.ONE);
+		all.getLines().get(0).setRemainingQuantity(BigDecimal.ONE);
+		all.getLines().get(1).setReturnedQuantity(BigDecimal.ONE);
+		all.getLines().get(1).setRemainingQuantity(BigDecimal.ZERO);
+		all.getLoyalty().getReturnedBy().add(took("S01", 45, 0));
+		all.getLoyalty().getReturnedBy().add(took("S03", 12, 0));
+		ReturnHeader last = exchange.exchange(foreignRequest(1, "1", f.item("B", 45.0)), f.cashier).getReturnHeader();
+		assertEquals(108 - 45 - 12, points(last, REVERSED), "a full return removes what is left of the 108");
+	}
+
+	/** A ticket of S02 with a promoted line that earned no points: A×2 100 TTC earns, B 50 TTC does not; 100 points. */
+	private ForeignTicketDTO promotedTicket(boolean bReturned) {
+		ForeignTicketDTO t = foreignTicket();
+		t.getLines().remove(1);
+		t.setDiscountPercentage(0.0);
+		t.setTotalAmount(150.0);
+		ForeignTicketDTO.Line promoted = foreignLine(2, "B", "1", 50.0, 50.0);
+		promoted.setPromotionCode("P-50");
+		promoted.setLoyaltyEligible(false);
+		if (bReturned) {
+			promoted.setReturnedQuantity(BigDecimal.ONE);
+			promoted.setRemainingQuantity(BigDecimal.ZERO);
+		}
+		t.getLines().add(promoted);
+		return withCard(t, 100, 100.0, 0, null);
+	}
+
+	@Test
+	@DisplayName("2e: a promoted line that earned no points given back removes nothing; then one A removes its 50")
+	void foreignLoyaltyPromotedLine() throws Exception {
+		foreignWithLoyalty(true);
+		f.item("B", 50.0);
+		Item c = f.item("C", 50.0);
+		returnAnswer = LiveAnswer.ok(SalesCopyResultDTO.accepted("R"));
+		ticketAnswer = LiveAnswer.ok(promotedTicket(false));
+		ReturnHeader first = exchange.exchange(foreignRequest(2, "1", c), f.cashier).getReturnHeader();
+		assertEquals(0, points(first, REVERSED), "B earned nothing: nothing to remove");
+		assertEquals(Integer.valueOf(0), sentCopies.get(0).getLoyaltyPointsReversed());
+
+		ticketAnswer = LiveAnswer.ok(promotedTicket(true));
+		ReturnHeader second = exchange.exchange(foreignRequest(1, "1", c), f.cashier).getReturnHeader();
+		assertEquals(50, points(second, REVERSED), "half of the lines that earned: 50 of the 100 points");
+	}
+
+	@Test
+	@DisplayName("2e: a ticket paid partly with points (10 TND, 1,000 points): the credit refunds the money only, half the"
+			+ " converted points go back, the earned ones removed as in the selling store; ticket-details shows them")
+	void foreignLoyaltyPaidWithPoints() throws Exception {
+		ForeignReturnService service = foreignWithLoyalty(true);
+		returnAnswer = LiveAnswer.ok(SalesCopyResultDTO.accepted("R"));
+		ForeignTicketDTO t = foreignTicket();
+		t.getLines().remove(1);
+		t.setDiscountPercentage(null);
+		t.setTotalAmount(90.0);
+		withCard(t, 90, 90.0, 1000, 10.0);
+		ticketAnswer = LiveAnswer.ok(t);
+
+		Map<String, Object> details = service.ticketDetails("S02-T-1");
+		@SuppressWarnings("unchecked")
+		Map<String, Object> summary = (Map<String, Object>) details.get("ticket");
+		Map<String, Object> keys = summary;
+		assertEquals(1000, keys.get("loyaltyPointsRedeemed"));
+		assertEquals(10.0, (Double) keys.get("loyaltyDeductionAmount"), 1e-9);
+		assertEquals(0.9, (Double) keys.get("loyaltyRefundFactor"), 1e-9);
+		assertEquals(1.0, (Double) keys.get("loyaltyHeaderFactor"), 1e-9);
+		@SuppressWarnings("unchecked")
+		Map<String, Object> member = (Map<String, Object>) keys.get("loyaltyMember");
+		assertEquals(networkMember.getId(), member.get("id"));
+		assertEquals("LYL-S02-000001", member.get("cardNumber"));
+
+		ExchangeService.Result result = exchange.exchange(foreignRequest(1, "1", f.item("B", 45.0)), f.cashier);
+		ReturnHeader ret = result.getReturnHeader();
+		assertEquals(45.0, result.getCredit(), 1e-9, "50 TTC of the line, 90 % of it paid in money");
+		assertEquals(10.0, ret.getDiscountPercentage(), 1e-9, "the points share as the ERP's rate");
+		assertEquals(500, points(ret, ADJUSTED), "half the goods back: half the 1,000 converted points");
+		assertEquals(45, points(ret, REVERSED), "half the 90 earned");
+		assertEquals(Integer.valueOf(45), sentCopies.get(0).getLoyaltyPointsReversed());
+		assertEquals(Integer.valueOf(500), sentCopies.get(0).getLoyaltyPointsGivenBack());
+	}
+
+	@Test
+	@DisplayName("2e: refused, nothing saved: loyalty local in this store (2c's code, ticket-details too), the card not"
+			+ " among the network's members here (unknown, or a local member with the same card), no earn base")
+	void foreignLoyaltyRefusals() throws Exception {
+		ForeignReturnService service = foreignWithLoyalty(false);
+		Item b = f.item("B", 45.0);
+		answersCard();
+		assertEquals(ForeignReturnService.LOYALTY_TICKET, refusalCode(foreignRequest(1, "1", b)));
+		answersCard();
+		assertEquals(ForeignReturnService.LOYALTY_TICKET,
+				assertThrows(ExchangeRefusal.class, () -> service.ticketDetails("S02-T-1")).getCode());
+
+		set(service, ForeignReturnService.class, "modes", modes(true));
+		answersCard();
+		ticketAnswer.getBody().getLoyalty().setCardNumber("LYL-S09-000404");
+		ExchangeRefusal unknown = assertThrows(ExchangeRefusal.class,
+				() -> exchange.exchange(foreignRequest(1, "1", b), f.cashier));
+		assertEquals(ForeignReturnService.LOYALTY_MEMBER_UNKNOWN, unknown.getCode());
+		assertEquals("LYL-S09-000404", unknown.getParams().get("cardNumber"));
+
+		loyalty.member("LOC-7", "Local", "Membre", "20000010", true,
+				com.digithink.zsretail.core.model.enumeration.RecordOrigin.LOCAL);
+		answersCard();
+		ticketAnswer.getBody().getLoyalty().setCardNumber("LOC-7");
+		assertEquals(ForeignReturnService.LOYALTY_MEMBER_UNKNOWN, refusalCode(foreignRequest(1, "1", b)));
+
+		answersCard();
+		ticketAnswer.getBody().getLoyalty().setEarnBase(null);
+		assertEquals(ForeignReturnService.LOYALTY_BASE_UNKNOWN, refusalCode(foreignRequest(1, "1", b)));
+
+		assertTrue(savedReturns.isEmpty(), "no return saved");
+		assertTrue(savedVouchers.isEmpty(), "no voucher saved");
+		assertTrue(sentCopies.isEmpty(), "call 2 never made");
+		assertTrue(loyalty.transactions.isEmpty(), "no points moved");
+		assertEquals(2000, networkMember.getLoyaltyPoints().intValue());
+	}
+
+	// 2e, the selling store: what other stores took of its own tickets is counted
+
+	/** An own ticket of two A (200 TND) of the member, on a programme of 1 point per TND and 2 above 150: 400 points. */
+	private SalesHeader twoA(LoyaltyMember member) throws Exception {
+		loyalty.programs.values().iterator().next().setEarningTiers(new ArrayList<>(Arrays.asList(
+				new com.digithink.zsretail.core.model.LoyaltyEarningTier(150.0, 2.0))));
+		ProcessSaleRequestDTO request = f.request(SaleFixture.line(a, "2"));
+		request.setLoyaltyMemberId(member.getId());
+		SalesHeader sale = f.sales.processCompleteSale(request, f.cashier);
+		sale.setSalesNumber(sale.getSalesNumber() + "-" + sale.getId());
+		log.rows.clear();
+		return sale;
+	}
+
+	/** The guard with a client answering call 1 (the head office's view of the own ticket) and call 2, store S01. */
+	private HeadOfficeClient ownLoyaltyClient(LiveAnswer<ForeignTicketDTO> view) {
+		HeadOfficeClient client = ownClient();
+		when(client.readStoreCode()).thenReturn("S01");
+		when(client.ownTicket(org.mockito.ArgumentMatchers.anyString())).thenAnswer(i -> {
+			calls.add("own ticket " + i.getArgument(0));
+			return view;
+		});
+		ownAnswer = LiveAnswer.ok(SalesCopyResultDTO.accepted("R"));
+		return client;
+	}
+
+	/** The head office's view of the own ticket: store S03 gave one A back and its return took 300 points. */
+	private static ForeignTicketDTO viewOf(SalesHeader sale) {
+		ForeignTicketDTO view = new ForeignTicketDTO();
+		view.setStoreCode("S01");
+		view.setSalesNumber(sale.getSalesNumber());
+		ForeignTicketDTO.Line line = foreignLine(1, "A", "2", 100.0, 200.0);
+		line.setReturnedQuantity(BigDecimal.ONE);
+		line.setRemainingQuantity(BigDecimal.ONE);
+		line.getReturnedBy().add(gaveBack("S03", "1"));
+		view.getLines().add(line);
+		view.setWithLoyaltyCard(true);
+		ForeignTicketDTO.Loyalty l = new ForeignTicketDTO.Loyalty();
+		l.setCardNumber("LYL-S01-000001");
+		l.setPointsEarned(400);
+		l.setEarnBase(200.0);
+		l.getReturnedBy().add(took("S03", 300, 0));
+		view.setLoyalty(l);
+		return view;
+	}
+
+	@Test
+	@DisplayName("2e, the selling store: S03 gave one A back and took 300 points (the tier's fall): the other A given back"
+			+ " here removes only the 100 left, never the fall twice")
+	void ownLoyaltyCountsOtherStores() throws Exception {
+		LoyaltyMember member = loyalty.member("LYL-S01-000001", "Sami", "Ben Ali", "20000000", true,
+				com.digithink.zsretail.core.model.enumeration.RecordOrigin.HEAD_OFFICE);
+		SalesHeader original = twoA(member);
+		assertEquals(400, member.getLoyaltyPoints().intValue(), "200 TND above 150: 2 points per TND");
+		member.setLoyaltyPoints(100); // what the head office left after S03's return, pulled back here
+		OwnReturnGuard guard = own(true, ownLoyaltyClient(LiveAnswer.ok(viewOf(original))), ownCopies());
+		set(guard, OwnReturnGuard.class, "modes", modes(true));
+
+		ReturnHeader done = returns.processReturn(plainReturn(original), f.cashier);
+		assertEquals(100, points(done, REVERSED), "400 earned, 300 taken by S03: the last 100");
+		assertEquals(0, member.getLoyaltyPoints().intValue());
+		assertEquals(Arrays.asList("own ticket " + original.getSalesNumber(), "own return " + done.getReturnNumber()),
+				calls, "call 1 for the points, call 2 as in 2d");
+		assertNull(done.getHeadOfficeSilence());
+		assertTrue(log.all("RETURN_NOT_CHECKED").isEmpty());
+	}
+
+	@Test
+	@DisplayName("2e, the selling store: the head office silent at call 1: this store's figures (300, the tier's fall),"
+			+ " call 2 not made (one wait), one RETURN_NOT_CHECKED")
+	void ownLoyaltyHeadOfficeSilent() throws Exception {
+		LoyaltyMember member = loyalty.member("LYL-S01-000001", "Sami", "Ben Ali", "20000000", true,
+				com.digithink.zsretail.core.model.enumeration.RecordOrigin.HEAD_OFFICE);
+		SalesHeader original = twoA(member);
+		OwnReturnGuard guard = own(true, ownLoyaltyClient(LiveAnswer.notAnswered(
+				HeadOfficeCallResult.failure(HeadOfficeLinkState.OFFLINE, "timeout"))), ownCopies());
+		set(guard, OwnReturnGuard.class, "modes", modes(true));
+
+		ReturnHeader done = returns.processReturn(plainReturn(original), f.cashier);
+		assertEquals(300, points(done, REVERSED), "half of 200 returned: 400 - 100 at 1 point per TND");
+		assertEquals(Arrays.asList("own ticket " + original.getSalesNumber()), calls, "no call 2");
+		assertTrue(ownCopies.isEmpty(), "no copy read for call 2");
+		assertEquals(1, log.all("RETURN_NOT_CHECKED").size());
+		assertTrue(log.only("RETURN_NOT_CHECKED").getDetails().contains("le siège ne répond pas"),
+				log.only("RETURN_NOT_CHECKED").getDetails());
+	}
+
+	@Test
+	@DisplayName("2e, the selling store: loyalty local, or the switch off: no call 1 for the points")
+	void ownLoyaltyNotAsked() throws Exception {
+		LoyaltyMember member = loyalty.member("LYL-S01-000001", "Sami", "Ben Ali", "20000000", true, null);
+		OwnReturnGuard guard = own(true, ownLoyaltyClient(LiveAnswer.ok(new ForeignTicketDTO())), ownCopies());
+		set(guard, OwnReturnGuard.class, "modes", modes(false));
+		ReturnHeader done = returns.processReturn(plainReturn(twoA(member)), f.cashier);
+		assertEquals(Arrays.asList("own return " + done.getReturnNumber()), calls, "call 2 only, as in 2d");
+
+		calls.clear();
+		guard = own(false, refusingMock(HeadOfficeClient.class),
+				refusingMock(com.digithink.zsretail.store.holink.service.SalesDocumentSource.class));
+		set(guard, OwnReturnGuard.class, "modes", modes(true));
+		returns.processReturn(plainReturn(twoA(member)), f.cashier);
+		assertTrue(calls.isEmpty());
+	}
+
 	private Object readExchangeField(String name) throws Exception {
 		java.lang.reflect.Field field = ExchangeService.class.getDeclaredField(name);
 		field.setAccessible(true);

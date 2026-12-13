@@ -59,6 +59,7 @@ final class HoSalesCopyMapper {
 		target.setLoyaltyPointsEarned(copy.getLoyaltyPointsEarned());
 		target.setLoyaltyPointsRedeemed(copy.getLoyaltyPointsRedeemed());
 		target.setLoyaltyDeductionAmount(copy.getLoyaltyDeductionAmount());
+		target.setLoyaltyEarnBase(copy.getLoyaltyEarnBase()); // 3.7.0, exchange 2e: null from an older store
 		target.setInvoiced(copy.getInvoiced());
 		target.setInvoiceNumber(copy.getInvoiceNumber());
 		target.setTableNumber(copy.getTableNumber());
@@ -92,6 +93,7 @@ final class HoSalesCopyMapper {
 			row.setConventionAmount(line.getConventionAmount());
 			row.setSellerCode(line.getSellerCode()); // 3.7.0, sellers B6
 			row.setSellerName(line.getSellerName());
+			row.setLoyaltyEligible(line.getLoyaltyEligible()); // 3.7.0, exchange 2e
 			target.getLines().add(row);
 		}
 		target.getPayments().clear();
@@ -137,6 +139,14 @@ final class HoSalesCopyMapper {
 		target.setConventionAmount(copy.getConventionAmount());
 		target.setConventionPublicAmount(copy.getConventionPublicAmount()); // B2: null from an older store
 		target.setConventionPaidAmount(copy.getConventionPaidAmount());
+		// 3.7.0, exchange 2e: the points the return took; a copy without them (the switch turned off since) keeps those
+		// received
+		if (copy.getLoyaltyPointsReversed() != null) {
+			target.setLoyaltyPointsReversed(copy.getLoyaltyPointsReversed());
+		}
+		if (copy.getLoyaltyPointsGivenBack() != null) {
+			target.setLoyaltyPointsGivenBack(copy.getLoyaltyPointsGivenBack());
+		}
 
 		// 3.7.0, exchange 2b: a copy sent without the lines' positions (the store's switch turned off since the live call)
 		// keeps those received, line by line when it is the same line (same number, same item)

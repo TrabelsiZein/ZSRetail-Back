@@ -16,6 +16,14 @@ public interface HoLoyaltyMovementRepository extends _BaseRepository<HoLoyaltyMo
 
 	Optional<HoLoyaltyMovement> findByStoreIdAndStoreKey(Long storeId, String storeKey);
 
+	/**
+	 * 3.7.0, exchange 2e: the movements of a ticket on its member, every store: [storeId, returnNumber, type, points, delta,
+	 * programCode]. By the member first (ix_ho_loyalty_movement_member), then the ticket's number.
+	 */
+	@Query("select m.storeId, m.returnNumber, m.type, m.points, m.delta, m.programCode from HoLoyaltyMovement m"
+			+ " where m.memberId in :memberIds and m.salesNumber = :number")
+	List<Object[]> ofTicket(@Param("memberIds") java.util.Collection<Long> memberIds, @Param("number") String salesNumber);
+
 	String OVERSPEND_FILTER = " from HoLoyaltyMovement m, LoyaltyMember l where l.id = m.memberId"
 			+ " and m.overspendPoints > 0 and (:storeId = 0L or m.storeId = :storeId)"
 			+ " and m.createdAt >= :dateFrom and m.createdAt <= :dateTo"

@@ -13,6 +13,7 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.link.dto.ForeignTicketDTO;
@@ -21,19 +22,26 @@ import com.digithink.zsretail.core.link.dto.SalesCopyResultDTO;
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.Item;
+import com.digithink.zsretail.core.model.LoyaltyMember;
+import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.ReturnLine;
 import com.digithink.zsretail.core.model.ReturnVoucher;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.ItemType;
+import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
 import com.digithink.zsretail.core.model.enumeration.ReturnType;
 import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
 import com.digithink.zsretail.core.repository.CashierSessionRepository;
 import com.digithink.zsretail.core.repository.CustomerRepository;
 import com.digithink.zsretail.core.repository.ItemRepository;
+import com.digithink.zsretail.core.repository.LoyaltyMemberRepository;
+import com.digithink.zsretail.core.repository.LoyaltyProgramRepository;
+import com.digithink.zsretail.core.repository.LoyaltyTransactionRepository;
 import com.digithink.zsretail.core.repository.ReturnLineRepository;
 import com.digithink.zsretail.core.repository.SalesHeaderRepository;
+import com.digithink.zsretail.core.service.LoyaltyService;
 import com.digithink.zsretail.core.service.QuantityPolicy;
 import com.digithink.zsretail.core.service.StockMovementService;
 import com.digithink.zsretail.core.service.StockService;
@@ -54,17 +62,20 @@ import lombok.extern.log4j.Log4j2;
  * last step of the exchange before its commit. The switch is read at each question ({@link ForeignReturns#on()}): off,
  * no call is made and the ticket is "not found" as before.
  * <p>
- * Exchange only (no cash refund, no plain voucher). Refused: a ticket with a convention card, a ticket with a loyalty
- * card (until part 2e). Items are matched by item code; a line whose item this store does not know is not returnable.
- * The store's own return period applies to the ticket's date. Left out: RFID tags, the sellers of the return lines,
- * loyalty and conventions (their tickets are refused). The amounts follow ReturnHeaderService.doProcessReturn (which is
- * not changed): each line's share of its line, then the ticket's header discount (its % or its ratio).
+ * Exchange only (no cash refund, no plain voucher). Refused: a ticket with a convention card. A ticket with a loyalty
+ * card (part 2e) only where this store's loyalty is the head office's: its points are taken back on this store's member
+ * of the card with the rules of a return in the selling store ({@link #loyalty}, LoyaltyService.applyForeignReturn).
+ * Items are matched by item code; a line whose item this store does not know is not returnable. The store's own return
+ * period applies to the ticket's date. Left out: RFID tags, the sellers of the return lines, conventions (their tickets
+ * are refused). The amounts follow ReturnHeaderService.doProcessReturn (which is not changed): each line's share of its
+ * line, then the ticket's header discount (its % or its ratio), or for a ticket paid partly with points its refund factor.
  * <p>
  * Refusals are {@link ExchangeRefusal}s, answered {error, code, params}: the head office's codes passed on
  * (FOREIGN_TICKET_UNKNOWN, FOREIGN_TICKET_AMBIGUOUS, FOREIGN_TICKET_STORE_OFF, FOREIGN_RETURNS_OFF, FOREIGN_RETURN_OVER,
  * FOREIGN_RETURN_LINE_UNKNOWN, FOREIGN_RETURN_INVALID) and this store's: FOREIGN_HEAD_OFFICE_OFFLINE (no answer),
  * FOREIGN_HEAD_OFFICE_REFUSED (a refusal without a code), FOREIGN_CONVENTION_TICKET, FOREIGN_LOYALTY_TICKET,
- * FOREIGN_ITEM_UNKNOWN, FOREIGN_EXCHANGE_ONLY (process-return of such a ticket).
+ * FOREIGN_LOYALTY_MEMBER_UNKNOWN, FOREIGN_LOYALTY_BASE_UNKNOWN (2e), FOREIGN_ITEM_UNKNOWN, FOREIGN_EXCHANGE_ONLY
+ * (process-return of such a ticket).
  */
 @Service
 @ConditionalOnInstallation(Installation.LINKED_TO_HEAD_OFFICE)
@@ -75,6 +86,10 @@ public class ForeignReturnService {
 	public static final String HEAD_OFFICE_REFUSED = "FOREIGN_HEAD_OFFICE_REFUSED";
 	public static final String CONVENTION_TICKET = "FOREIGN_CONVENTION_TICKET";
 	public static final String LOYALTY_TICKET = "FOREIGN_LOYALTY_TICKET";
+	/** 2e: the ticket's loyalty card is not (yet) among this store's copies of the network's members. */
+	public static final String LOYALTY_MEMBER_UNKNOWN = "FOREIGN_LOYALTY_MEMBER_UNKNOWN";
+	/** 2e: the ticket earned points but its copy has no earn base (sold before 3.6.0, or copied before 2e). */
+	public static final String LOYALTY_BASE_UNKNOWN = "FOREIGN_LOYALTY_BASE_UNKNOWN";
 	public static final String ITEM_UNKNOWN = "FOREIGN_ITEM_UNKNOWN";
 	public static final String EXCHANGE_ONLY = "FOREIGN_EXCHANGE_ONLY";
 	/** The head office's code of a return it found invalid (part 2b), also used for an answer saying "not accepted". */
@@ -119,6 +134,23 @@ public class ForeignReturnService {
 	@Autowired
 	private StockMovementService stockMovementService;
 
+	// 3.7.0, exchange 2e: the loyalty of a ticket sold with a card (absent in tests built by hand: such a ticket refused)
+
+	@Autowired(required = false)
+	private ApplicationModeService modes;
+
+	@Autowired(required = false)
+	private LoyaltyService loyaltyService;
+
+	@Autowired(required = false)
+	private LoyaltyMemberRepository loyaltyMemberRepository;
+
+	@Autowired(required = false)
+	private LoyaltyProgramRepository loyaltyProgramRepository;
+
+	@Autowired(required = false)
+	private LoyaltyTransactionRepository loyaltyTransactionRepository;
+
 	/** The switch, as saved from the last heartbeat (read at each question, never the /config of the front's start). */
 	public boolean on() {
 		return foreignReturns.on();
@@ -151,15 +183,135 @@ public class ForeignReturnService {
 					"A ticket of another store sold with a convention card cannot be exchanged here", "storeCode",
 					ticket.getStoreCode());
 		}
-		if (ticket.isWithLoyaltyCard()) {
-			throw new ExchangeRefusal(409, LOYALTY_TICKET,
-					"A ticket of another store sold with a loyalty card cannot be exchanged here yet", "storeCode",
-					ticket.getStoreCode());
-		}
 		if (ticket.getSalesDate() != null && !returnHeaderService.canReturnSoldOn(ticket.getSalesDate())) {
 			throw new IllegalStateException(TOO_OLD);
 		}
 		return ticket;
+	}
+
+	// ─── Part 2e: the loyalty of a ticket sold with a card ──────────
+
+	/**
+	 * 3.7.0, exchange 2e: a ticket sold with a loyalty card is given back here only when this store's loyalty is the head
+	 * office's (one register: the card is a member here too, and its movements go up with LOYALTY_PUSH) and the loyalty is
+	 * on; else {@value #LOYALTY_TICKET} (the 2c refusal). Then the card must be among this store's copies of the network's
+	 * members ({@value #LOYALTY_MEMBER_UNKNOWN}: a member just enrolled elsewhere and not pulled yet, or a card of a store
+	 * whose members are its own), and a ticket that earned points must have its earn base ({@value #LOYALTY_BASE_UNKNOWN}:
+	 * never guessed). The programme is the store's copy of the one the points were earned with (its code from the head
+	 * office), else the active one. Null for a ticket without a card.
+	 */
+	ForeignLoyalty loyalty(ForeignTicketDTO ticket) {
+		if (!ticket.isWithLoyaltyCard()) {
+			return null;
+		}
+		ForeignTicketDTO.Loyalty figures = ticket.getLoyalty();
+		if (modes == null || loyaltyService == null || loyaltyMemberRepository == null
+				|| !modes.isLoyaltyOwnedByHeadOffice() || !loyaltyService.isLoyaltyEnabled() || figures == null
+				|| figures.getCardNumber() == null) {
+			throw new ExchangeRefusal(409, LOYALTY_TICKET, "A ticket of another store sold with a loyalty card is given"
+					+ " back only in a store whose loyalty is the head office's", "storeCode", ticket.getStoreCode());
+		}
+		String card = figures.getCardNumber();
+		LoyaltyMember member = loyaltyMemberRepository.findByCardNumber(card)
+				.filter(found -> found.getOrigin() == RecordOrigin.HEAD_OFFICE).orElse(null);
+		if (member == null) {
+			throw new ExchangeRefusal(409, LOYALTY_MEMBER_UNKNOWN, "Loyalty card " + card + " is not known in this store"
+					+ " yet", "cardNumber", card, "storeCode", ticket.getStoreCode());
+		}
+		int earned = figures.getPointsEarned() == null ? 0 : figures.getPointsEarned();
+		int redeemed = figures.getPointsRedeemed() == null ? 0 : figures.getPointsRedeemed();
+		if (earned > 0 && figures.getEarnBase() == null) {
+			throw new ExchangeRefusal(409, LOYALTY_BASE_UNKNOWN, "The amount ticket " + ticket.getSalesNumber()
+					+ " earned its points on is not known at the head office", "storeCode", ticket.getStoreCode());
+		}
+		LoyaltyProgram program = null;
+		if (figures.getProgramCode() != null && loyaltyProgramRepository != null) {
+			program = loyaltyProgramRepository.findByProgramCode(figures.getProgramCode()).orElse(null);
+		}
+		if (program == null) {
+			program = loyaltyService.getActiveProgram().orElse(null);
+		}
+		if (program == null && (earned > 0 || redeemed > 0)) {
+			throw new ExchangeRefusal(409, LOYALTY_TICKET, "No loyalty programme in this store for the points of this"
+					+ " ticket", "storeCode", ticket.getStoreCode());
+		}
+		return new ForeignLoyalty(member, program, figures);
+	}
+
+	/** 3.7.0, exchange 2e: this store's member of the ticket's card, the programme, the head office's figures. */
+	static final class ForeignLoyalty {
+		final LoyaltyMember member;
+		final LoyaltyProgram program;
+		final ForeignTicketDTO.Loyalty figures;
+
+		ForeignLoyalty(LoyaltyMember member, LoyaltyProgram program, ForeignTicketDTO.Loyalty figures) {
+			this.member = member;
+			this.program = program;
+			this.figures = figures;
+		}
+
+		/** What the earlier returns of the ticket took, every store: {removed, given back}. */
+		int[] takenBefore() {
+			int reversed = 0;
+			int givenBack = 0;
+			for (ForeignTicketDTO.LoyaltyReturned by : figures.getReturnedBy()) {
+				reversed += by.getPointsReversed();
+				givenBack += by.getPointsGivenBack();
+			}
+			return new int[] { reversed, givenBack };
+		}
+	}
+
+	/**
+	 * 3.7.0, exchange 2e: the goods of a ticket of another store for the loyalty rules, from the head office's lines and
+	 * the quantities returned now (by line number): {goods TTC, fiscal stamp, goods returned so far (every store, this
+	 * return included), goods TTC of the lines that earned or -1 when every line earned, what was returned of them}. A
+	 * line's returned goods are its TTC times its quantity returned over its quantity sold; a line returned in full counts
+	 * its whole TTC.
+	 */
+	static double[] foreignGoods(List<ForeignTicketDTO.Line> lines, Map<Integer, BigDecimal> now) {
+		boolean marked = false;
+		for (ForeignTicketDTO.Line line : lines) {
+			marked |= Boolean.FALSE.equals(line.getLoyaltyEligible());
+		}
+		double goods = 0.0;
+		double stamp = 0.0;
+		double returned = 0.0;
+		double eligible = 0.0;
+		double returnedEligible = 0.0;
+		for (ForeignTicketDTO.Line line : lines) {
+			double ttc = d(line.getLineTotalIncludingVat());
+			if (ReturnHeaderService.TAX_STAMP_CODE.equals(line.getItemCode())) {
+				stamp += ttc;
+				continue;
+			}
+			BigDecimal sold = nz(line.getQuantity());
+			BigDecimal quantity = nz(line.getReturnedQuantity()).add(now.getOrDefault(line.getLineNo(), BigDecimal.ZERO));
+			double taken = quantity.signum() <= 0 || sold.signum() <= 0 ? 0.0
+					: quantity.compareTo(sold) >= 0 ? ttc : Quantities.shareOf(ttc, sold, quantity);
+			goods += ttc;
+			returned += taken;
+			if (!Boolean.FALSE.equals(line.getLoyaltyEligible())) {
+				eligible += ttc;
+				returnedEligible += taken;
+			}
+		}
+		return new double[] { goods, stamp, returned, marked ? eligible : -1.0, returnedEligible };
+	}
+
+	/** The ticket's goods TTC and stamp from the head office's lines: {goods, stamp}. */
+	static double[] goodsAndStamp(ForeignTicketDTO ticket) {
+		double[] figures = foreignGoods(ticket.getLines(), new HashMap<>());
+		return new double[] { figures[0], figures[1] };
+	}
+
+	/** 3.7.0, exchange 2e: this store's member of the card a return of another store's ticket keeps; null without one. */
+	public Long memberIdOf(ReturnHeader returned) {
+		if (returned == null || returned.getOriginalLoyaltyCard() == null || loyaltyMemberRepository == null) {
+			return null;
+		}
+		return loyaltyMemberRepository.findByCardNumber(returned.getOriginalLoyaltyCard())
+				.filter(found -> found.getOrigin() == RecordOrigin.HEAD_OFFICE).map(LoyaltyMember::getId).orElse(null);
 	}
 
 	/**
@@ -168,6 +320,7 @@ public class ForeignReturnService {
 	 */
 	public Map<String, Object> ticketDetails(String ticketNumber) {
 		ForeignTicketDTO ticket = ticket(ticketNumber);
+		ForeignLoyalty loyalty = loyalty(ticket); // 2e: refused here when its points cannot be taken back here
 		if (!returnHeaderService.isExchangeEnabled()) {
 			throw new ExchangeRefusal(409, ExchangeRefusal.NOT_ENABLED,
 					"A ticket of another store is given back in an exchange only, and the exchange is not enabled");
@@ -194,6 +347,23 @@ public class ForeignReturnService {
 		summary.put("status", ticket.getStatus());
 		summary.put("customerCode", ticket.getCustomerCode());
 		summary.put("customerName", ticket.getCustomerName());
+		if (loyalty != null) { // 2e: the keys of a ticket of this store (refund factors, the member shown and locked)
+			double[] goodsAndStamp = goodsAndStamp(ticket);
+			Double deduction = loyalty.figures.getDeductionAmount();
+			summary.put("loyaltyPointsRedeemed", loyalty.figures.getPointsRedeemed());
+			summary.put("loyaltyDeductionAmount", deduction);
+			summary.put("loyaltyRefundFactor", ReturnHeaderService.loyaltyRefundFactor(deduction, ticket.getTotalAmount(),
+					goodsAndStamp[0], goodsAndStamp[1]));
+			summary.put("loyaltyHeaderFactor", ReturnHeaderService.loyaltyHeaderFactor(deduction, ticket.getTotalAmount(),
+					goodsAndStamp[0], goodsAndStamp[1]));
+			Map<String, Object> member = new HashMap<>();
+			member.put("id", loyalty.member.getId());
+			member.put("cardNumber", loyalty.member.getCardNumber());
+			member.put("firstName", loyalty.member.getFirstName());
+			member.put("lastName", loyalty.member.getLastName());
+			member.put("loyaltyPoints", loyalty.member.getLoyaltyPoints());
+			summary.put("loyaltyMember", member);
+		}
 
 		Map<String, Object> foreign = new HashMap<>();
 		foreign.put("storeCode", ticket.getStoreCode());
@@ -292,6 +462,7 @@ public class ForeignReturnService {
 		CashierSession session = cashierSessionRepository.findByCashierAndStatus(currentUser, SessionStatus.OPENED)
 				.orElseThrow(() -> new IllegalStateException("No open cashier session found"));
 		ForeignTicketDTO ticket = ticket(request.getTicketNumber());
+		ForeignLoyalty loyalty = loyalty(ticket); // 2e
 		if (request.getReturnLines() == null || request.getReturnLines().isEmpty()) {
 			throw new IllegalArgumentException("At least one return line is required");
 		}
@@ -310,6 +481,7 @@ public class ForeignReturnService {
 		double totalReturnAmount = 0.0;
 		List<ReturnLine> returnLines = new ArrayList<>();
 		Set<Integer> seen = new LinkedHashSet<>();
+		Map<Integer, BigDecimal> returnedNow = new HashMap<>(); // 2e: by line number, for the loyalty share
 		for (ProcessReturnRequestDTO.ReturnLineDTO asked : request.getReturnLines()) {
 			ForeignTicketDTO.Line line = asked.getLineNo() == null ? null : byLineNo.get(asked.getLineNo());
 			if (line == null || !seen.add(asked.getLineNo())) {
@@ -374,10 +546,21 @@ public class ForeignReturnService {
 			returnLine.setOriginalPromotionCode(line.getPromotionCode());
 			returnLine.setOriginalVatPercent(line.getVatPercent());
 			returnLines.add(returnLine);
+			returnedNow.put(line.getLineNo(), quantity);
 			totalReturnAmount += totalTTC;
 		}
 
 		double effective = totalReturnAmount * headerFactor(ticket);
+		// 2e: a ticket paid partly with points refunds only the money paid (the points go back as points), as
+		// doProcessReturn: the same factor, the header discount and the points share in one rate for the ERP
+		Double discountPercentage = ticket.getDiscountPercentage();
+		double[] goods = loyalty == null ? null : foreignGoods(ticket.getLines(), returnedNow);
+		Double refundFactor = loyalty == null ? null : ReturnHeaderService.loyaltyRefundFactor(
+				loyalty.figures.getDeductionAmount(), ticket.getTotalAmount(), goods[0], goods[1]);
+		if (refundFactor != null) {
+			effective = totalReturnAmount * refundFactor;
+			discountPercentage = Math.round((1.0 - refundFactor) * 100.0 * 100000.0) / 100000.0;
+		}
 
 		ReturnHeader returnHeader = new ReturnHeader();
 		returnHeader.setReturnNumber(returnHeaderService.generateReturnNumber());
@@ -388,7 +571,8 @@ public class ForeignReturnService {
 		returnHeader.setStatus(TransactionStatus.COMPLETED);
 		returnHeader.setTotalReturnAmount(effective);
 		returnHeader.setNotes(request.getNotes());
-		returnHeader.setDiscountPercentage(ticket.getDiscountPercentage());
+		returnHeader.setDiscountPercentage(discountPercentage);
+		returnHeader.setOriginalLoyaltyCard(loyalty == null ? null : loyalty.figures.getCardNumber());
 		returnHeader.setOriginalStoreCode(ticket.getStoreCode());
 		returnHeader.setOriginalStoreName(ticket.getStoreName());
 		returnHeader.setOriginalSalesNumber(ticket.getSalesNumber());
@@ -405,6 +589,18 @@ public class ForeignReturnService {
 					returnHeader.getCashierSession());
 		}
 
+		if (loyalty != null) { // 2e: the points, with the rules of a return in the selling store, on this store's member
+			int[] before = loyalty.takenBefore();
+			LoyaltyService.ForeignSale sale = new LoyaltyService.ForeignSale(ticket.getStoreCode(), ticket.getSalesNumber(),
+					ticket.getTotalAmount(), loyalty.figures.getEarnBase(), nz(loyalty.figures.getPointsEarned()),
+					nz(loyalty.figures.getPointsRedeemed()), before[0], before[1]);
+			int[] done = loyaltyService.applyForeignReturn(loyalty.member.getId(), sale, loyalty.program, returnHeader,
+					goods[0], goods[2], goods[1], goods[3] < 0 ? null : goods[3], goods[3] < 0 ? null : goods[4]);
+			log.info("Return {} of ticket {} of store {}: {} points given back, {} removed (card {})",
+					returnHeader.getReturnNumber(), ticket.getSalesNumber(), ticket.getStoreCode(), done[0], done[1],
+					loyalty.figures.getCardNumber());
+		}
+
 		ReturnVoucher voucher = returnHeaderService.createReturnVoucher(returnHeader, localCustomer(ticket.getCustomerCode()));
 		returnHeader.setReturnVoucher(voucher);
 		return returnHeaderService.save(returnHeader);
@@ -419,6 +615,11 @@ public class ForeignReturnService {
 		List<ReturnLine> lines = returnLineRepository.findByReturnHeader(returned);
 		ReturnCopyDTO copy = SalesCopyMapper.returnCopy(returned, lines, null);
 		copy.setExchangeSalesNumber(exchangeSalesNumber);
+		// 2e: the points this return took, so the head office counts them at once (as the push's copy will carry them)
+		Long memberId = memberIdOf(returned);
+		if (memberId != null && loyaltyTransactionRepository != null) {
+			SalesCopyMapper.loyaltyPoints(copy, loyaltyTransactionRepository.pointsOfReturn(memberId, returned.getId()));
+		}
 		LiveAnswer<SalesCopyResultDTO> answer = headOfficeClient.foreignReturn(copy);
 		refuseUnlessOk(answer);
 		if (!answer.getBody().isAccepted()) {
@@ -501,6 +702,10 @@ public class ForeignReturnService {
 
 	private static BigDecimal nz(BigDecimal value) {
 		return value == null ? BigDecimal.ZERO : value;
+	}
+
+	private static int nz(Integer value) {
+		return value == null ? 0 : value;
 	}
 
 	private static double d(Double value) {

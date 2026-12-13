@@ -72,10 +72,21 @@ public class ReturnHeader extends _BaseEntity {
 	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 	private String originalCustomerCode;
 
-	/** 2c: always null (a loyalty card's ticket of another store is refused until part 2e). */
+	/** 2e: the loyalty card the ticket of another store was sold with (null without one, and on every other return). */
 	@Column(name = "original_loyalty_card")
 	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 	private String originalLoyaltyCard;
+
+	/**
+	 * 3.7.0, exchange 2e: set during a return of this store's own ticket when the head office did not answer the question
+	 * of the other stores' returns (the reason, in French): call 2 is then not made (the cashier waits once), and the
+	 * return's event RETURN_NOT_CHECKED gives this reason. Never saved, never in the JSON.
+	 */
+	@javax.persistence.Transient
+	@com.fasterxml.jackson.annotation.JsonIgnore
+	@lombok.ToString.Exclude
+	@lombok.EqualsAndHashCode.Exclude
+	private String headOfficeSilence;
 
 	@ManyToOne
 	@JoinColumn(name = "created_by_user")

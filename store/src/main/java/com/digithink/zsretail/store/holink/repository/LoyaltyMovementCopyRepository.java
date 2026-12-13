@@ -36,9 +36,12 @@ public interface LoyaltyMovementCopyRepository extends _BaseRepository<LoyaltyMo
 
 	/**
 	 * What a movement copy is built from: [id, cardNumber, type, points, balanceBefore, balanceAfter, createdAt,
-	 * salesNumber, returnNumber, programCode, expiryDate, description, createdBy].
+	 * salesNumber, returnNumber, programCode, expiryDate, description, createdBy]. 3.7.0, exchange 2e: the return of a
+	 * ticket of another store links no sale here; its rows carry the ticket's number (the return's snapshot), so the head
+	 * office takes its give-back for one (not a manual adjustment) and counts it on that ticket.
 	 */
-	@Query("select t.id, m.cardNumber, t.type, t.points, t.balanceBefore, t.balanceAfter, t.createdAt, s.salesNumber,"
+	@Query("select t.id, m.cardNumber, t.type, t.points, t.balanceBefore, t.balanceAfter, t.createdAt,"
+			+ " coalesce(s.salesNumber, r.originalSalesNumber),"
 			+ " r.returnNumber, p.programCode, t.expiryDate, t.description, t.createdBy from LoyaltyTransaction t"
 			+ " join t.loyaltyMember m left join t.salesHeader s left join t.returnHeader r left join t.loyaltyProgram p"
 			+ " where t.id in :ids")
@@ -46,10 +49,12 @@ public interface LoyaltyMovementCopyRepository extends _BaseRepository<LoyaltyMo
 
 	/**
 	 * The movements of these members the head office has not applied yet (no row, or a row not SENT), oldest first:
-	 * [id, type, points, balanceBefore, balanceAfter, salesHeaderId].
+	 * [id, type, points, balanceBefore, balanceAfter, salesHeaderId, the return's snapshot number (3.7.0, exchange 2e: a
+	 * return of another store's ticket, linked to that sale too)].
 	 */
-	@Query("select t.id, t.type, t.points, t.balanceBefore, t.balanceAfter, s.id from LoyaltyTransaction t"
-			+ " left join t.salesHeader s where t.loyaltyMember.id in :memberIds and not exists (select c.id from"
+	@Query("select t.id, t.type, t.points, t.balanceBefore, t.balanceAfter, s.id, r.originalSalesNumber"
+			+ " from LoyaltyTransaction t left join t.salesHeader s left join t.returnHeader r"
+			+ " where t.loyaltyMember.id in :memberIds and not exists (select c.id from"
 			+ " LoyaltyMovementCopy c where c.localId = t.id and c.status = :sent) order by t.id")
 	List<Object[]> findNotApplied(@Param("memberIds") Collection<Long> memberIds, @Param("sent") SalesCopyStatus sent);
 

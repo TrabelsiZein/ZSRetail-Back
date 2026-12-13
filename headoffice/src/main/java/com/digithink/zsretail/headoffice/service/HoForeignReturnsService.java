@@ -16,6 +16,7 @@ import com.digithink.zsretail.core.link.dto.ForeignTicketDTO;
 import com.digithink.zsretail.core.link.dto.ReturnCopyDTO;
 import com.digithink.zsretail.core.link.dto.ReturnLineCopyDTO;
 import com.digithink.zsretail.core.link.dto.SalesCopyResultDTO;
+import com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.headoffice.model.HoTicket;
 import com.digithink.zsretail.headoffice.model.HoTicketLine;
@@ -68,6 +69,17 @@ public class HoForeignReturnsService {
 	private final StoreRepository stores;
 	private final SalesCopyReceiver receiver;
 
+	// 3.7.0, exchange 2e: the card's member and the ticket's loyalty movements (absent in tests built by hand: none read)
+
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private com.digithink.zsretail.core.repository.LoyaltyMemberRepository members;
+
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private com.digithink.zsretail.headoffice.repository.HoLoyaltyAliasRepository aliases;
+
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private com.digithink.zsretail.headoffice.repository.HoLoyaltyMovementRepository movements;
+
 	public HoForeignReturnsService(HoTicketRepository tickets, HoReturnRepository returns, StoreRepository stores,
 			SalesCopyReceiver receiver) {
 		this.tickets = tickets;
@@ -103,7 +115,114 @@ public class HoForeignReturnsService {
 		Store selling = ticket.getStore();
 		sellingTakesPart(selling);
 		ReturnedQuantities quantities = returned(ticket, selling, null, null);
-		return answer(ticket, selling, quantities, storesOf(quantities));
+		ForeignTicketDTO dto = answer(ticket, selling, quantities, storesOf(quantities));
+		dto.setLoyalty(loyalty(ticket, selling));
+		return dto;
+	}
+
+	// ─── 3.7.0, exchange 2e: the loyalty of a ticket with a card ────
+
+	/**
+	 * The ticket's loyalty figures for the store giving it back: its points as copied, its earn base, the programme of its
+	 * EARNED movement, and what its earlier returns took, store by store. A return's points are those its copy carried
+	 * (sent live by call 2, or by the push); a return whose copy did not carry them (a store not taking part then, a copy
+	 * of before 2e) or that is not here yet counts its movements (ho_loyalty_movement, by the ticket's number on its
+	 * member). Null for a ticket without a card. Two queries, the card's member, the stores' names.
+	 */
+	private ForeignTicketDTO.Loyalty loyalty(HoTicket ticket, Store selling) {
+		if (blank(ticket.getLoyaltyCardNumber())) {
+			return null;
+		}
+		List<Object[]> points = returns.returnedPoints(ticket.getSalesNumber(), selling.getId(), selling.getCode());
+		java.util.Set<Long> memberIds = new java.util.LinkedHashSet<>();
+		if (members != null) {
+			members.findByCardNumber(ticket.getLoyaltyCardNumber()).ifPresent(member -> memberIds.add(member.getId()));
+		}
+		if (aliases != null) {
+			aliases.findByCardNumber(ticket.getLoyaltyCardNumber()).ifPresent(alias -> memberIds.add(alias.getMemberId()));
+		}
+		List<Object[]> moved = memberIds.isEmpty() || movements == null ? new ArrayList<>()
+				: movements.ofTicket(memberIds, ticket.getSalesNumber());
+
+		ForeignTicketDTO.Loyalty loyalty = new ForeignTicketDTO.Loyalty();
+		loyalty.setCardNumber(ticket.getLoyaltyCardNumber());
+		loyalty.setMemberName(ticket.getLoyaltyMemberName());
+		loyalty.setPointsEarned(ticket.getLoyaltyPointsEarned());
+		loyalty.setPointsRedeemed(ticket.getLoyaltyPointsRedeemed());
+		loyalty.setDeductionAmount(ticket.getLoyaltyDeductionAmount());
+		loyalty.setEarnBase(ticket.getLoyaltyEarnBase());
+		loyalty.setProgramCode(programCode(moved, selling.getId()));
+		Map<Long, int[]> taken = takenByStore(points, moved);
+		Map<Long, Store> named = new LinkedHashMap<>();
+		if (!taken.isEmpty()) {
+			stores.findAllById(taken.keySet()).forEach(store -> named.put(store.getId(), store));
+		}
+		taken.forEach((storeId, sums) -> {
+			Store store = named.get(storeId);
+			ForeignTicketDTO.LoyaltyReturned by = new ForeignTicketDTO.LoyaltyReturned();
+			by.setStoreCode(store == null ? null : store.getCode());
+			by.setStoreName(store == null ? null : store.getName());
+			by.setPointsReversed(sums[0]);
+			by.setPointsGivenBack(sums[1]);
+			loyalty.getReturnedBy().add(by);
+		});
+		return loyalty;
+	}
+
+	/**
+	 * Pure: what the earlier returns of a ticket took, by store id: {points removed, points given back}, only the stores
+	 * whose returns took something. {@code points}: the returns' copies [store id, return number, removed, given back];
+	 * {@code moved}: the ticket's movements [store id, return number, type, points, delta, programme code]. Each return
+	 * (store and number) counts its copy's points when the copy has them, else its movements' (REVERSED: removed; ADJUSTED
+	 * that added: given back), so a return is never counted twice.
+	 */
+	static Map<Long, int[]> takenByStore(List<Object[]> points, List<Object[]> moved) {
+		Map<String, Integer[]> copied = new LinkedHashMap<>();
+		Map<String, Long> storeOf = new LinkedHashMap<>();
+		for (Object[] row : points) {
+			String key = row[0] + "|" + row[1];
+			copied.put(key, new Integer[] { (Integer) row[2], (Integer) row[3] });
+			storeOf.put(key, row[0] == null ? null : ((Number) row[0]).longValue());
+		}
+		Map<String, int[]> counted = new LinkedHashMap<>();
+		for (Object[] row : moved) {
+			if (row[1] == null) {
+				continue; // the sale's own movements (EARNED, REDEEMED)
+			}
+			String key = row[0] + "|" + row[1];
+			storeOf.putIfAbsent(key, row[0] == null ? null : ((Number) row[0]).longValue());
+			int[] sums = counted.computeIfAbsent(key, k -> new int[2]);
+			int amount = row[3] == null ? 0 : Math.abs(((Number) row[3]).intValue());
+			if (row[2] == LoyaltyTransactionType.REVERSED) {
+				sums[0] += amount;
+			} else if (row[2] == LoyaltyTransactionType.ADJUSTED && row[4] != null && ((Number) row[4]).intValue() > 0) {
+				sums[1] += amount;
+			}
+		}
+		Map<Long, int[]> byStore = new LinkedHashMap<>();
+		storeOf.forEach((key, storeId) -> {
+			Integer[] copy = copied.get(key);
+			int[] count = counted.getOrDefault(key, new int[2]);
+			int removed = copy != null && copy[0] != null ? copy[0] : count[0];
+			int givenBack = copy != null && copy[1] != null ? copy[1] : count[1];
+			if (storeId != null && (removed > 0 || givenBack > 0)) {
+				int[] sums = byStore.computeIfAbsent(storeId, id -> new int[2]);
+				sums[0] += removed;
+				sums[1] += givenBack;
+			}
+		});
+		return byStore;
+	}
+
+	/** Pure: the programme code of the selling store's EARNED movement of the ticket; null when not received yet. */
+	static String programCode(List<Object[]> moved, Long sellingId) {
+		for (Object[] row : moved) {
+			if (row[1] == null && row[2] == LoyaltyTransactionType.EARNED && row[0] != null
+					&& ((Number) row[0]).longValue() == sellingId && row[5] != null) {
+				return (String) row[5];
+			}
+		}
+		return null;
 	}
 
 	/** Call 2, POST /ho/returns/live: the return copy, checked against the ticket locked, then saved. */
@@ -298,6 +417,7 @@ public class HoForeignReturnsService {
 			out.setLineTotalIncludingVat(line.getLineTotalIncludingVat());
 			out.setSellerCode(line.getSellerCode());
 			out.setSellerName(line.getSellerName());
+			out.setLoyaltyEligible(line.getLoyaltyEligible()); // 3.7.0, exchange 2e: false on a line that earned none
 			quantities.byStore(line.getLineNo()).forEach((storeId, quantity) -> { // 3.7.0, exchange 2d
 				Store store = storeId == null ? null : returning.get(storeId);
 				ForeignTicketDTO.Returned by = new ForeignTicketDTO.Returned();

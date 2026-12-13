@@ -332,7 +332,7 @@ A store gives back, in an exchange only, a ticket of another store of the networ
   codes passed on (409, `FOREIGN_RETURN_INVALID` 400; their own status 403 / 404 is not passed on, the store
   answers 409), and the store's: `FOREIGN_HEAD_OFFICE_OFFLINE` (no answer within the live timeouts),
   `FOREIGN_HEAD_OFFICE_REFUSED` (a refusal without a code), `FOREIGN_CONVENTION_TICKET`, `FOREIGN_LOYALTY_TICKET`
-  (until 2e), `FOREIGN_ITEM_UNKNOWN`, `FOREIGN_EXCHANGE_ONLY` (process-return of such a ticket), and
+  (since 2e only where this store's loyalty is not the head office's), `FOREIGN_ITEM_UNKNOWN`, `FOREIGN_EXCHANGE_ONLY` (process-return of such a ticket), and
   `EXCHANGE_NOT_ENABLED` at the lookup when the store has no exchange (nothing else to offer). A ticket not completed
   or older than the store's `MAX_DAYS_FOR_RETURN` (on the ticket's date): the texts of process-return.
 - **Items** by item code (`findByItemCodeIn`, one query). A line whose item this store does not know is listed,
@@ -341,7 +341,8 @@ A store gives back, in an exchange only, a ticket of another store of the networ
   again (the figures of now), the promotion rule (header and line), the till right (MAKE_RETURN), the decimal policy,
   what is left per line (the head office's `remainingQuantity`, every store counted); the amounts as doProcessReturn:
   the whole formula, the closing return of a decimal line (what is left of its amount), the share otherwise; then the
-  ticket's header discount (its %, else its total over its lines' total). No loyalty factor (such tickets refused). A
+  ticket's header discount (its %, else its total over its lines' total); since 2e, a ticket paid partly with points
+  its loyalty refund factor instead (part 2e). A
   voucher return (the credit), the voucher's customer the ticket's when this store has it (else none). The stock back
   in (voucher return movement). The unit cost: null (the other store's cost is not known here), 0 for a no-cost item.
   Not done: RFID tags, the convention's use, loyalty points, the sellers of the return lines.
@@ -429,6 +430,71 @@ The selling store protects its own tickets: another store may have taken some of
   `ExchangeServiceTest` 2d (an own return and exchange recorded live, the refusal of a return, offline goes on with
   its event, the exchange's rollback and its offline commit through Spring's proxy, the switch off).
   `InstallationBeansProofTest` 173 to 174.
+
+### Part 2e, what was built and decided
+
+The loyalty of a ticket given back in another store: its points taken back once, with the selling store's rules, on the
+card's member. No new job, no new configuration key, no new bean (`InstallationBeansProofTest` stays at 174).
+
+- **Condition**: the store doing the exchange has the head office's loyalty (`ApplicationModeService
+  .isLoyaltyOwnedByHeadOffice()`) and the loyalty on; else `FOREIGN_LOYALTY_TICKET` as in 2c. A convention card ticket
+  stays refused. Then two new refusals (409, `{error, code, params}`), nothing saved:
+  `FOREIGN_LOYALTY_MEMBER_UNKNOWN` (`cardNumber`): the card is not among this store's members with origin HEAD_OFFICE
+  (a member just enrolled elsewhere and not pulled yet; a card of a store whose members are its own; never a local
+  member with the same card); `FOREIGN_LOYALTY_BASE_UNKNOWN`: the ticket earned points but the head office has no earn
+  base (sold before 3.6.0, or copied before 2e): never guessed.
+- **Call 1 answers** (`ForeignTicketDTO.loyalty`, only for a ticket with a card): the card, the member's name, points
+  earned and redeemed, the deduction, the earn base, the programme code of the selling store's EARNED movement, and
+  `returnedBy` (what earlier returns of the ticket took, per store: points removed and given back). Each line
+  `loyaltyEligible` (false on a line that earned none, rules A and B).
+- **What earlier returns took**, per return (store and number): the return copy's own figures first
+  (`ReturnCopyDTO.loyaltyPointsReversed`, `loyaltyPointsGivenBack`, sent live by call 2 and by the push), else its
+  movements at the head office (`ho_loyalty_movement` by the card's member and its aliases and the ticket's number:
+  REVERSED removed, ADJUSTED that added given back). The fallback covers the returns of before 2e, those made while the
+  switch was off, and those not pushed yet. A return is counted once: its copy figure wins over its movements
+  (`HoForeignReturnsService.takenByStore`, pure).
+- **The copies**: `TicketCopyDTO.loyaltyEarnBase` and `TicketLineCopyDTO.loyaltyEligible` (false only), sent only when
+  set: a ticket without points and every ticket of before 3.6.0 keep their JSON and hash (a card ticket re-queued after
+  the update is sent once more, now with its earn base). The return copy's points are sent only while the switch is on
+  and the ticket had a card; the head office keeps the received values when a later copy comes without them.
+- **Store B computes** with the existing rules (`LoyaltyService.applyForeignReturn`, the body of `applyReturn` moved to
+  one private `reverse` shared by both, unchanged): the share returned so far over every store (each line's TTC ×
+  quantity returned / sold, a line returned in full counts whole), the earn base, the tier, the floor of the give-back,
+  minus what the earlier returns took. Its rows link this store's return and no sale; their description names the
+  selling store. The programme: this store's copy of the selling store's programme (by code), else the active one; none
+  while the ticket had points: `FOREIGN_LOYALTY_TICKET`.
+- **Paid partly with points**: the credit refunds only the money paid (`ReturnHeaderService.loyaltyRefundFactor` from
+  the head office's figures, as a return in the selling store), the return's discount % carries the points share for
+  the ERP, and the converted points go back in proportion (ADJUSTED). ticket-details gives the same keys as a ticket of
+  this store (`loyaltyPointsRedeemed`, `loyaltyDeductionAmount`, `loyaltyRefundFactor`, `loyaltyHeaderFactor`,
+  `loyaltyMember`), so the return screen shows the member and the points given back unchanged.
+- **The new ticket** earns as in step 1; its member is this store's member of the card
+  (`ForeignReturnService.memberIdOf`), its customer the 2c rule (the ticket's customer when this store has it).
+- **Up to the head office**: LOYALTY_PUSH takes the rows as any movement. A fix found on the way: a give-back with no
+  sale linked here was sent without a sales number, and the head office took it for a manual adjustment (refused
+  without the adjust right). `LoyaltyMovementCopyRepository.findMovementDetails` now sends
+  `coalesce(sale number, return's original sales number)`, `findNotApplied` counts such a row as linked to a sale
+  (`SharedLoyaltyRoundTripTest.foreignReturnMovements`).
+- **The selling store counts the other stores too** (my addition: with tiers its own-only figure would remove the tier
+  fall a second time): during a return of its own card ticket, switch on and loyalty the head office's, one call 1
+  (`OwnReturnGuard.loyaltyElsewhere`); the other stores' quantities and points enter `applyReturn` (a ticket now
+  returned in full counts as a full return). No answer: this store's figures, the return marked
+  (`ReturnHeader.headOfficeSilence`, transient) so call 2 is not made (the cashier waits once) and its
+  `RETURN_NOT_CHECKED` gives the reason. A refusal (the ticket not at the head office yet): no other store could have
+  taken it, this store's figures, call 2 as in 2d.
+- **Database**: section `ho-loyalty-returns`: `ho_ticket.loyalty_earn_base` (double precision),
+  `ho_ticket_line.loyalty_eligible` (bit), `ho_return.loyalty_points_reversed`, `loyalty_points_given_back` (int), all
+  nullable, guarded, nothing written. No store column.
+- **Known limit**: two stores giving back the same ticket within the same seconds may each miss the other's points (the
+  quantities are still locked by call 2's row lock; the points are not). The next return of the ticket counts both.
+- Tests: `ExchangeServiceTest` 2e (removed once with call 2's figures and the new ticket's member, a second return in a
+  third store removes only the rest then the full return what is left, a promoted line that earned none, a ticket paid
+  partly with points with ticket-details' keys, the refusals with nothing saved, the selling store counting S03's
+  points with a tiered programme, its silent head office, no call when loyalty is local or the switch off),
+  `HoForeignReturnsServiceTest` (`loyaltyOfCardTicket`: copy first, movements for an old copy and a return not pushed,
+  negative and manual adjustments ignored, the programme, the promoted line, a later copy without points;
+  `takenByStore`), `HoExchangeColumnsTest` (the section = Hibernate's columns, the mapper), `SalesCopyMapperTest
+  .loyaltyEarnBaseAndLines`, `SharedLoyaltyRoundTripTest.foreignReturnMovements`.
 
 ## Later (after 01/01)
 

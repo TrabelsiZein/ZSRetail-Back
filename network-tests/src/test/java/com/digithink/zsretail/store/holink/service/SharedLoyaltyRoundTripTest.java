@@ -969,6 +969,37 @@ class SharedLoyaltyRoundTripTest {
 	}
 
 	@Test
+	@DisplayName("Exchange 2e: a return here of a ticket of RS02 (no sale linked here): its give-back and its removal go"
+			+ " up with the ticket's number and are applied there, though this store may not adjust points")
+	void foreignReturnMovements() {
+		LoyaltyMember atHo = ho.member("LYL-HO-000009", "SAMI", "BEN", "29954290", true, null);
+		atHo.setLoyaltyPoints(300);
+		feed.initialise();
+		pull();
+		LoyaltyMember local = db.card("LYL-HO-000009").get();
+		ReturnHeader ret = returnOf("R-X1");
+		ret.setOriginalStoreCode("RS02");
+		ret.setOriginalSalesNumber("RS02-20261210-0004");
+		ret.setOriginalLoyaltyCard("LYL-HO-000009");
+		// RS02's ticket: 90 TND paid, 10 in points (1,000 converted), 90 earned on 90; half its goods back here
+		int[] done = storeLoyalty.applyForeignReturn(local.getId(), new LoyaltyService.ForeignSale("RS02",
+				"RS02-20261210-0004", 90.0, 90.0, 90, 1000, 0, 0), storeLoyalty.getActiveProgram().get(), ret, 100.0,
+				50.0, 0.0, null, null);
+		assertEquals(500, done[0]);
+		assertEquals(45, done[1]);
+		assertEquals(300 + 500 - 45, local.getLoyaltyPoints());
+		assertTrue(db.transactions.stream().allMatch(t -> t.getSalesHeader() == null));
+
+		push.runCycle();
+		assertEquals(local.getLoyaltyPoints(), atHo.getLoyaltyPoints(), "applied there: not taken for a manual adjustment");
+		assertEquals(Arrays.asList("ADJUSTED RS02-20261210-0004 R-X1", "REVERSED RS02-20261210-0004 R-X1"),
+				hoTables.movements.stream().map(m -> m.getType() + " " + m.getSalesNumber() + " " + m.getReturnNumber())
+						.collect(Collectors.toList()));
+		pull();
+		assertEquals(755, db.card("LYL-HO-000009").get().getLoyaltyPoints());
+	}
+
+	@Test
 	@DisplayName("Enrol switch: head office stopped, enrol refused 503 (nothing created) and a sale works; back, enrol works")
 	void strictEnrol() {
 		pull();

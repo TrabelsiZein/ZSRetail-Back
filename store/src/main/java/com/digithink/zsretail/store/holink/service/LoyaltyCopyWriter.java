@@ -145,7 +145,8 @@ public class LoyaltyCopyWriter {
 			LoyaltyTransactionType type = (LoyaltyTransactionType) row[1];
 			int points = row[2] == null ? 0 : ((Number) row[2]).intValue();
 			int delta = LoyaltyLedger.deltaOf(type, points, (Integer) row[3], (Integer) row[4]);
-			LoyaltyLedger.apply(state, type, delta, row[5] != null);
+			// 3.7.0, exchange 2e: a return of another store's ticket is linked to that sale too (its snapshot number)
+			LoyaltyLedger.apply(state, type, delta, row[5] != null || (row.length > 6 && row[6] != null));
 		}
 		return state;
 	}

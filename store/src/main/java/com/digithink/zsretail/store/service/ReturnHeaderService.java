@@ -295,10 +295,26 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 			return null;
 		}
 		double[] goodsAndStamp = goodsAndStamp(ticketLines);
-		if (goodsAndStamp[0] <= 0) {
+		return loyaltyRefundFactor(deduction, ticket.getTotalAmount(), goodsAndStamp[0], goodsAndStamp[1]);
+	}
+
+	/**
+	 * 3.7.0, exchange 2e: the same factor from the ticket's figures (a ticket of another store, as the head office answers
+	 * it): its points deduction, its total, its goods TTC and its fiscal stamp. Null when it used no points.
+	 */
+	public static Double loyaltyRefundFactor(Double deduction, Double total, double goods, double stamp) {
+		if (deduction == null || deduction <= 0 || total == null || goods <= 0) {
 			return null;
 		}
-		return Math.max(0.0, ticket.getTotalAmount() - goodsAndStamp[1]) / goodsAndStamp[0];
+		return Math.max(0.0, total - stamp) / goods;
+	}
+
+	/** 3.7.0, exchange 2e: {@link #loyaltyHeaderFactor(SalesHeader, List)} from the ticket's figures. */
+	public static Double loyaltyHeaderFactor(Double deduction, Double total, double goods, double stamp) {
+		if (deduction == null || deduction <= 0 || total == null || goods <= 0) {
+			return null;
+		}
+		return Math.max(0.0, total + deduction - stamp) / goods;
 	}
 
 	/**
@@ -312,10 +328,45 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 			return null;
 		}
 		double[] goodsAndStamp = goodsAndStamp(ticketLines);
-		if (goodsAndStamp[0] <= 0) {
-			return null;
+		return loyaltyHeaderFactor(deduction, ticket.getTotalAmount(), goodsAndStamp[0], goodsAndStamp[1]);
+	}
+
+	/**
+	 * 3.7.0, exchange 2e: what the other stores of the network returned of this store's ticket, as goods for the loyalty
+	 * rules: {their goods TTC, their goods TTC of the lines that earned, 1 when every goods line is now returned in full
+	 * (this store's returns, this one and theirs: a full return whatever the rounding) else 0, the same for the lines that
+	 * earned}. Their share of a line is its TTC times their quantity over the quantity sold.
+	 */
+	static double[] othersGoods(List<SalesLine> ticketLines, Returned returned, List<ReturnLine> returnLines,
+			Map<Long, BigDecimal> othersQuantities) {
+		Map<Long, BigDecimal> now = new HashMap<>();
+		for (ReturnLine returnLine : returnLines) {
+			if (returnLine.getOriginalSalesLine() != null && returnLine.getQuantity() != null) {
+				now.merge(returnLine.getOriginalSalesLine().getId(), returnLine.getQuantity(), BigDecimal::add);
+			}
 		}
-		return Math.max(0.0, ticket.getTotalAmount() + deduction - goodsAndStamp[1]) / goodsAndStamp[0];
+		double goods = 0.0;
+		double eligibleGoods = 0.0;
+		boolean full = true;
+		boolean fullEligible = true;
+		for (SalesLine line : ticketLines) {
+			if (isTaxStamp(line.getItem())) {
+				continue;
+			}
+			BigDecimal sold = line.getQuantity() == null ? BigDecimal.ZERO : line.getQuantity();
+			BigDecimal others = othersQuantities.getOrDefault(line.getId(), BigDecimal.ZERO);
+			double ttc = line.getLineTotalIncludingVat() != null ? line.getLineTotalIncludingVat() : 0.0;
+			double share = others.signum() <= 0 || sold.signum() <= 0 ? 0.0 : Quantities.shareOf(ttc, sold, others);
+			boolean lineFull = returned.quantity(line.getId()).add(now.getOrDefault(line.getId(), BigDecimal.ZERO))
+					.add(others).compareTo(sold) >= 0;
+			goods += share;
+			full &= lineFull;
+			if (!Boolean.FALSE.equals(line.getLoyaltyEligible())) {
+				eligibleGoods += share;
+				fullEligible &= lineFull;
+			}
+		}
+		return new double[] { goods, eligibleGoods, full ? 1 : 0, fullEligible ? 1 : 0 };
 	}
 
 	/**
@@ -700,7 +751,21 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 				}
 			}
 			double[] eligible = eligibleGoods(originalSalesLines, returned, returnLines);
-			if (eligible == null) { // every line earned (and every ticket of before): as before
+			// 3.7.0, exchange 2e: while the store takes part, other stores may have given some of the ticket back and taken
+			// their share of its points: counted here too (one call; none, or no answer: this store's figures, as before)
+			OwnReturnGuard.LoyaltyElsewhere elsewhere = ownReturnGuard == null ? null
+					: ownReturnGuard.loyaltyElsewhere(originalSalesHeader, originalSalesLines, returnHeader);
+			if (elsewhere != null) {
+				double[] others = othersGoods(originalSalesLines, returned, returnLines, elsewhere.quantities());
+				double returnedGross = others[2] > 0 ? goodsAndStamp[0]
+						: previouslyReturnedGoods + returnedGoodsNow + others[0];
+				Double eligibleGross = eligible == null ? null : eligible[0];
+				Double returnedEligible = eligible == null ? null
+						: others[3] > 0 ? eligible[0] : eligible[1] + others[1];
+				loyaltyService.applyReturn(originalSalesHeader.getLoyaltyMember().getId(), originalSalesHeader,
+						returnHeader, goodsAndStamp[0], returnedGross, goodsAndStamp[1], eligibleGross, returnedEligible,
+						elsewhere.points());
+			} else if (eligible == null) { // every line earned (and every ticket of before): as before
 				loyaltyService.applyReturn(originalSalesHeader.getLoyaltyMember().getId(), originalSalesHeader,
 						returnHeader, goodsAndStamp[0], previouslyReturnedGoods + returnedGoodsNow, goodsAndStamp[1]);
 			} else { // 3.6.0, loyalty rules A and B: points removed only for the lines that earned

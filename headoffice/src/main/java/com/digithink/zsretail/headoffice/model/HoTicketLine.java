@@ -74,6 +74,11 @@ public class HoTicketLine extends _BaseEntity {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double conventionAmount;
 
+	/** 3.7.0, exchange 2e: false on a line that earned no loyalty points; null otherwise. JSON only when set. */
+	@Column(name = "loyalty_eligible")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Boolean loyaltyEligible;
+
 	/**
 	 * 3.7.0, sellers B6 (decision 8): the seller's code and name of the line, as the store sent them; null without
 	 * a seller. Stored as sent, never looked up: the head office has no seller table.

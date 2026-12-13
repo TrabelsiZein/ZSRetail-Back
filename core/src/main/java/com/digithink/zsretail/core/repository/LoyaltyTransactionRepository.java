@@ -36,6 +36,14 @@ public interface LoyaltyTransactionRepository extends _BaseRepository<LoyaltyTra
 	long countByLoyaltyProgram(LoyaltyProgram program);
 
 	/**
+	 * 3.7.0, exchange part 2e: the points one return took from the member, per type: [type, sum of points] (REVERSED:
+	 * removed, ADJUSTED: given back). By the member first (ix_loyalty_transaction_member), then the return.
+	 */
+	@Query("select t.type, sum(t.points) from LoyaltyTransaction t where t.loyaltyMember.id = :memberId"
+			+ " and t.returnHeader.id = :returnId group by t.type")
+	List<Object[]> pointsOfReturn(@Param("memberId") Long memberId, @Param("returnId") Long returnId);
+
+	/**
 	 * Cross-member paginated transaction query with optional filters.
 	 * All parameters are optional (null = no filter applied).
 	 */

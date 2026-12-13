@@ -666,23 +666,148 @@ public class LoyaltyService {
 	public void applyReturn(Long memberId, SalesHeader originalSale, ReturnHeader returnHeader,
 			double goodsGross, double returnedGross, double stampAmount, Double eligibleGross,
 			Double returnedEligibleGross) {
+		applyReturn(memberId, originalSale, returnHeader, goodsGross, returnedGross, stampAmount, eligibleGross,
+				returnedEligibleGross, PointsElsewhere.NONE);
+	}
+
+	/**
+	 * 3.7.0, exchange part 2e: the same in the store that sold the ticket when other stores of the network gave some of it
+	 * back meanwhile. The caller counts their goods in {@code returnedGross} (and {@code returnedEligibleGross});
+	 * {@code elsewhere} is what their returns already took of the ticket's points, counted with this store's own rows, so
+	 * that the cumulative difference never removes or gives back the same points twice.
+	 */
+	@Transactional
+	public void applyReturn(Long memberId, SalesHeader originalSale, ReturnHeader returnHeader,
+			double goodsGross, double returnedGross, double stampAmount, Double eligibleGross,
+			Double returnedEligibleGross, PointsElsewhere elsewhere) {
 		if (!isLoyaltyEnabled()) return;
 
 		LoyaltyMember member = loyaltyMemberRepository.findById(memberId)
 				.orElseThrow(() -> new IllegalArgumentException("Loyalty member not found: " + memberId));
+		PointsElsewhere others = elsewhere == null ? PointsElsewhere.NONE : elsewhere;
 
+		List<LoyaltyTransaction> redeemedTxs = loyaltyTransactionRepository
+				.findByLoyaltyMemberAndSalesHeaderAndType(member, originalSale, LoyaltyTransactionType.REDEEMED);
+		// Manual adjustments are never linked to a sale, so ADJUSTED rows on the sale are give-backs
+		int alreadyGivenBack = sumPoints(loyaltyTransactionRepository
+				.findByLoyaltyMemberAndSalesHeaderAndType(member, originalSale, LoyaltyTransactionType.ADJUSTED))
+				+ others.givenBack;
+		List<LoyaltyTransaction> earnedTxs = loyaltyTransactionRepository
+				.findByLoyaltyMemberAndSalesHeaderAndType(member, originalSale, LoyaltyTransactionType.EARNED);
+		int earned = sumPoints(earnedTxs);
+		int alreadyReversed = earned <= 0 ? 0 : sumPoints(loyaltyTransactionRepository
+				.findByLoyaltyMemberAndSalesHeaderAndType(member, originalSale, LoyaltyTransactionType.REVERSED))
+				+ others.reversed;
+		TicketPoints points = new TicketPoints(originalSale, originalSale.getSalesNumber(),
+				redeemedTxs.isEmpty() ? null : redeemedTxs.get(0).getLoyaltyProgram(), sumPoints(redeemedTxs),
+				alreadyGivenBack, earnedTxs.isEmpty() ? null : earnedTxs.get(0).getLoyaltyProgram(), earned, alreadyReversed,
+				originalSale);
+		reverse(member, points, returnHeader, goodsGross, returnedGross, stampAmount, eligibleGross,
+				returnedEligibleGross, "");
+	}
+
+	/**
+	 * 3.7.0, exchange part 2e: the return here of a ticket sold by another store of the network (not in this database),
+	 * with the same rules as {@link #applyReturn}: {@code sale} carries the ticket's points as the head office answered
+	 * them and what the earlier returns of the ticket took (every store); {@code program} the programme the points were
+	 * earned with (the store's copy of it). The rows written link this store's return and no sale (the sale is the other
+	 * store's): the job LOYALTY_PUSH sends them up with the ticket's number. Loyalty off: nothing, {0, 0}.
+	 *
+	 * @return {points given back, points removed} by this return
+	 */
+	@Transactional
+	public int[] applyForeignReturn(Long memberId, ForeignSale sale, LoyaltyProgram program, ReturnHeader returnHeader,
+			double goodsGross, double returnedGross, double stampAmount, Double eligibleGross,
+			Double returnedEligibleGross) {
+		if (!isLoyaltyEnabled()) return new int[] { 0, 0 };
+		LoyaltyMember member = loyaltyMemberRepository.findById(memberId)
+				.orElseThrow(() -> new IllegalArgumentException("Loyalty member not found: " + memberId));
+		// The rules read the earn base and the total of the ticket: a ticket of another store, never saved here
+		SalesHeader figures = new SalesHeader();
+		figures.setTotalAmount(sale.totalAmount);
+		figures.setLoyaltyEarnBase(sale.earnBase);
+		TicketPoints points = new TicketPoints(null, sale.salesNumber, program, sale.redeemed, sale.givenBackBefore,
+				program, sale.earned, sale.reversedBefore, figures);
+		return reverse(member, points, returnHeader, goodsGross, returnedGross, stampAmount, eligibleGross,
+				returnedEligibleGross, sale.storeCode == null ? "" : " (store " + sale.storeCode + ")");
+	}
+
+	/** 3.7.0, exchange 2e: what returns made in other stores already took of a ticket's points. */
+	public static final class PointsElsewhere {
+		public static final PointsElsewhere NONE = new PointsElsewhere(0, 0);
+		final int reversed;
+		final int givenBack;
+
+		public PointsElsewhere(int reversed, int givenBack) {
+			this.reversed = Math.max(0, reversed);
+			this.givenBack = Math.max(0, givenBack);
+		}
+	}
+
+	/** 3.7.0, exchange 2e: a ticket of another store as the head office answers it, for {@link #applyForeignReturn}. */
+	public static final class ForeignSale {
+		final String storeCode;
+		final String salesNumber;
+		final Double totalAmount;
+		final Double earnBase;
+		final int earned;
+		final int redeemed;
+		final int reversedBefore;
+		final int givenBackBefore;
+
+		public ForeignSale(String storeCode, String salesNumber, Double totalAmount, Double earnBase, int earned,
+				int redeemed, int reversedBefore, int givenBackBefore) {
+			this.storeCode = storeCode;
+			this.salesNumber = salesNumber;
+			this.totalAmount = totalAmount;
+			this.earnBase = earnBase;
+			this.earned = Math.max(0, earned);
+			this.redeemed = Math.max(0, redeemed);
+			this.reversedBefore = Math.max(0, reversedBefore);
+			this.givenBackBefore = Math.max(0, givenBackBefore);
+		}
+	}
+
+	/** A ticket's points and what its returns already took: the inputs of the rules, wherever the ticket was sold. */
+	private static final class TicketPoints {
+		final SalesHeader linkedSale;
+		final String salesNumber;
+		final LoyaltyProgram redeemProgram;
+		final int redeemed;
+		final int alreadyGivenBack;
+		final LoyaltyProgram earnProgram;
+		final int earned;
+		final int alreadyReversed;
+		final SalesHeader figures;
+
+		TicketPoints(SalesHeader linkedSale, String salesNumber, LoyaltyProgram redeemProgram, int redeemed,
+				int alreadyGivenBack, LoyaltyProgram earnProgram, int earned, int alreadyReversed, SalesHeader figures) {
+			this.linkedSale = linkedSale;
+			this.salesNumber = salesNumber;
+			this.redeemProgram = redeemProgram;
+			this.redeemed = redeemed;
+			this.alreadyGivenBack = alreadyGivenBack;
+			this.earnProgram = earnProgram;
+			this.earned = earned;
+			this.alreadyReversed = alreadyReversed;
+			this.figures = figures;
+		}
+	}
+
+	/**
+	 * The rules of a return, cumulative over every return of the ticket: 1) the points converted on the sale go back in
+	 * proportion to the goods returned so far (ADJUSTED); 2) the points the returned goods earned are removed, recalculated
+	 * on what is kept, only the difference with what was already removed (REVERSED). {points given back, points removed}.
+	 */
+	private int[] reverse(LoyaltyMember member, TicketPoints ticket, ReturnHeader returnHeader, double goodsGross,
+			double returnedGross, double stampAmount, Double eligibleGross, Double returnedEligibleGross,
+			String storeNote) {
 		// Share of the ticket's goods returned so far; a full return counts as exactly 1
 		double returnedShare = (goodsGross <= 0 || returnedGross >= goodsGross - 0.0005)
 				? 1.0 : Math.max(0.0, returnedGross / goodsGross);
 
 		// 1) Give converted points back in proportion to the goods returned
-		List<LoyaltyTransaction> redeemedTxs = loyaltyTransactionRepository
-				.findByLoyaltyMemberAndSalesHeaderAndType(member, originalSale, LoyaltyTransactionType.REDEEMED);
-		int redeemed = sumPoints(redeemedTxs);
-		// Manual adjustments are never linked to a sale, so ADJUSTED rows on the sale are give-backs
-		int alreadyGivenBack = sumPoints(loyaltyTransactionRepository
-				.findByLoyaltyMemberAndSalesHeaderAndType(member, originalSale, LoyaltyTransactionType.ADJUSTED));
-		int toGiveBack = (int) Math.floor(redeemed * returnedShare + 1e-9) - alreadyGivenBack;
+		int toGiveBack = (int) Math.floor(ticket.redeemed * returnedShare + 1e-9) - ticket.alreadyGivenBack;
 		if (toGiveBack > 0) {
 			int balanceBefore = member.getLoyaltyPoints();
 			int balanceAfter = balanceBefore + toGiveBack;
@@ -693,15 +818,15 @@ public class LoyaltyService {
 
 			LoyaltyTransaction tx = new LoyaltyTransaction();
 			tx.setLoyaltyMember(member);
-			tx.setLoyaltyProgram(redeemedTxs.get(0).getLoyaltyProgram());
-			tx.setSalesHeader(originalSale);
+			tx.setLoyaltyProgram(ticket.redeemProgram);
+			tx.setSalesHeader(ticket.linkedSale);
 			tx.setReturnHeader(returnHeader);
 			tx.setType(LoyaltyTransactionType.ADJUSTED);
 			tx.setPoints(toGiveBack);
 			tx.setBalanceBefore(balanceBefore);
 			tx.setBalanceAfter(balanceAfter);
 			tx.setDescription("Points given back after return #" + returnHeader.getReturnNumber()
-					+ " of sale #" + originalSale.getSalesNumber() + " (points converted on the sale)");
+					+ " of sale #" + ticket.salesNumber + storeNote + " (points converted on the sale)");
 			tx.setCreatedBy("System");
 			loyaltyTransactionRepository.save(tx);
 			log.info("Gave back {} converted points to member {} due to return {}", toGiveBack,
@@ -709,22 +834,16 @@ public class LoyaltyService {
 		}
 
 		// 2) Remove only the points the returned goods earned, recalculated on what is kept
-		List<LoyaltyTransaction> earnedTxs = loyaltyTransactionRepository
-				.findByLoyaltyMemberAndSalesHeaderAndType(member, originalSale, LoyaltyTransactionType.EARNED);
-		int earned = sumPoints(earnedTxs);
-		if (earned <= 0) return;
-		int alreadyReversed = sumPoints(loyaltyTransactionRepository
-				.findByLoyaltyMemberAndSalesHeaderAndType(member, originalSale, LoyaltyTransactionType.REVERSED));
-		LoyaltyProgram program = earnedTxs.get(0).getLoyaltyProgram();
+		if (ticket.earned <= 0) return new int[] { Math.max(0, toGiveBack), 0 };
 		// Rules A and B: the share returned of the lines that earned (the same share when every line earned)
 		double earnedShare = returnedShare;
 		if (eligibleGross != null && eligibleGross > 0) {
 			double returnedEligible = returnedEligibleGross == null ? 0.0 : returnedEligibleGross;
 			earnedShare = returnedEligible >= eligibleGross - 0.0005 ? 1.0 : Math.max(0.0, returnedEligible / eligibleGross);
 		}
-		int removed = pointsRemovedAfterReturn(program, originalSale, earnedShare, stampAmount, earned);
-		int toReverse = Math.max(0, removed - alreadyReversed);
-		if (toReverse <= 0) return;
+		int removed = pointsRemovedAfterReturn(ticket.earnProgram, ticket.figures, earnedShare, stampAmount, ticket.earned);
+		int toReverse = Math.max(0, removed - ticket.alreadyReversed);
+		if (toReverse <= 0) return new int[] { Math.max(0, toGiveBack), 0 };
 
 		int balanceBefore = member.getLoyaltyPoints();
 		int balanceAfter = Math.max(0, balanceBefore - toReverse);
@@ -735,19 +854,20 @@ public class LoyaltyService {
 
 		LoyaltyTransaction tx = new LoyaltyTransaction();
 		tx.setLoyaltyMember(member);
-		tx.setLoyaltyProgram(program);
-		tx.setSalesHeader(originalSale);
+		tx.setLoyaltyProgram(ticket.earnProgram);
+		tx.setSalesHeader(ticket.linkedSale);
 		tx.setReturnHeader(returnHeader);
 		tx.setType(LoyaltyTransactionType.REVERSED);
 		tx.setPoints(toReverse);
 		tx.setBalanceBefore(balanceBefore);
 		tx.setBalanceAfter(balanceAfter);
 		tx.setDescription("Points reversed due to return #" + returnHeader.getReturnNumber()
-				+ " of sale #" + originalSale.getSalesNumber());
+				+ " of sale #" + ticket.salesNumber + storeNote);
 		tx.setCreatedBy("System");
 		loyaltyTransactionRepository.save(tx);
 
 		log.info("Reversed {} points for member {} due to return {}", toReverse, member.getCardNumber(), returnHeader.getReturnNumber());
+		return new int[] { Math.max(0, toGiveBack), toReverse };
 	}
 
 	/**

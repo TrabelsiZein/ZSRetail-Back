@@ -121,7 +121,8 @@ class HoForeignReturnsServiceTest {
 		service = service(session);
 		receiver = receiver(new JpaRepositoryFactory(session));
 		tx(() -> {
-			for (String entity : new String[] { "HoReturnLine", "HoReturn", "HoTicketLine", "HoTicketPayment", "HoTicket",
+			for (String entity : new String[] { "HoLoyaltyMovement", "LoyaltyMember", "HoReturnLine", "HoReturn",
+					"HoTicketLine", "HoTicketPayment", "HoTicket",
 					"Store" }) {
 				session.createQuery("delete from " + entity).executeUpdate();
 			}
@@ -455,6 +456,154 @@ class HoForeignReturnsServiceTest {
 		assertEquals("Boutique Lac (S02)", HoForeignReturnsService.label(named));
 		named.setName(" ");
 		assertEquals("S02", HoForeignReturnsService.label(named));
+	}
+
+	// ─── 2e: the loyalty of a ticket with a card ─────────────────────
+
+	private static final String CARD_TICKET = "D261213003";
+
+	/** The service with the members and the movements; the card's member in the register. */
+	private Long withLoyalty() throws Exception {
+		JpaRepositoryFactory repositories = new JpaRepositoryFactory(session);
+		for (Object[] field : new Object[][] {
+				{ "members", repositories.getRepository(com.digithink.zsretail.core.repository.LoyaltyMemberRepository.class) },
+				{ "movements", repositories.getRepository(
+						com.digithink.zsretail.headoffice.repository.HoLoyaltyMovementRepository.class) } }) {
+			java.lang.reflect.Field f = HoForeignReturnsService.class.getDeclaredField((String) field[0]);
+			f.setAccessible(true);
+			f.set(service, field[1]);
+		}
+		return tx(() -> {
+			com.digithink.zsretail.core.model.LoyaltyMember member = new com.digithink.zsretail.core.model.LoyaltyMember();
+			member.setCardNumber("LYL-D-000009");
+			member.setFirstName("Amel");
+			member.setLastName("Gharbi");
+			session.persist(member);
+			return member.getId();
+		});
+	}
+
+	/** D's ticket sold with the card: A x2 (earned), B x1 (a promoted line that earned none); 20 points on 20. */
+	private void cardTicket() {
+		TicketLineCopyDTO promoted = line("B", 1);
+		promoted.setLoyaltyEligible(false);
+		TicketCopyDTO copy = new TicketCopyDTO();
+		copy.setSalesNumber(CARD_TICKET);
+		copy.setSalesDate(AT);
+		copy.setStatus("COMPLETED");
+		copy.setTotalAmount(30.0);
+		copy.setLoyaltyCardNumber("LYL-D-000009");
+		copy.setLoyaltyMemberName("Amel Gharbi");
+		copy.setLoyaltyPointsEarned(20);
+		copy.setLoyaltyPointsRedeemed(0);
+		copy.setLoyaltyEarnBase(20.0);
+		TicketLineCopyDTO a = line("A", 2);
+		a.setLineNo(1);
+		promoted.setLineNo(2);
+		copy.getLines().add(a);
+		copy.getLines().add(promoted);
+		tx(() -> receiver.receiveTickets(d, Collections.singletonList(copy)));
+	}
+
+	private void movement(Store store, Long memberId, String key,
+			com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType type, int points, int delta,
+			String returnNumber, String programCode) {
+		tx(() -> {
+			com.digithink.zsretail.headoffice.model.HoLoyaltyMovement m = new com.digithink.zsretail.headoffice.model.HoLoyaltyMovement();
+			m.setStoreId(store.getId());
+			m.setStoreKey(key);
+			m.setCardNumber("LYL-D-000009");
+			m.setMemberId(memberId);
+			m.setType(type);
+			m.setPoints(points);
+			m.setDelta(delta);
+			m.setSalesNumber(CARD_TICKET);
+			m.setReturnNumber(returnNumber);
+			m.setProgramCode(programCode);
+			session.persist(m);
+			return null;
+		});
+	}
+
+	private static ReturnCopyDTO cardReturn(String number, String originalStoreCode, Integer reversed, Integer givenBack,
+			Object[]... lines) {
+		ReturnCopyDTO copy = returned(number, originalStoreCode, lines);
+		copy.setOriginalSalesNumber(CARD_TICKET);
+		copy.setLoyaltyPointsReversed(reversed);
+		copy.setLoyaltyPointsGivenBack(givenBack);
+		return copy;
+	}
+
+	/** "STORE:removed/given back" of each store, sorted. */
+	private static String taken(ForeignTicketDTO.Loyalty loyalty) {
+		return loyalty.getReturnedBy().stream()
+				.map(r -> r.getStoreCode() + ":" + r.getPointsReversed() + "/" + r.getPointsGivenBack())
+				.sorted().collect(Collectors.joining(" "));
+	}
+
+	@Test
+	@DisplayName("2e: a ticket with a card answers its points, earn base, programme and promoted line, and what every"
+			+ " store's returns took: the copy's points first, else the movements (an old copy, a return not pushed yet)")
+	void loyaltyOfCardTicket() throws Exception {
+		org.junit.jupiter.api.Assertions.assertNull(ask(b, NUMBER).getLoyalty(), "no card: no loyalty");
+		Long member = withLoyalty();
+		cardTicket();
+		com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType earned =
+				com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType.EARNED;
+		com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType reversed =
+				com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType.REVERSED;
+		com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType adjusted =
+				com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType.ADJUSTED;
+		movement(d, member, "E1", earned, 20, 20, null, "FID");
+
+		// B's live return carries its points (5): its movement (6) is never counted on top
+		tx(() -> service.liveReturn(b, cardReturn("RET-B-1", "STORE-D", 5, 0, l("A", 1, 1))));
+		movement(b, member, "B1", reversed, 6, -6, "RET-B-1", "FID");
+		// D's own return copied before 2e (no points): its movements, removed and given back
+		tx(() -> receiver.receiveReturns(d, Collections.singletonList(cardReturn("RET-D-1", null, null, null,
+				l("B", 1, 2)))));
+		movement(d, member, "D1", reversed, 2, -2, "RET-D-1", "FID");
+		movement(d, member, "D2", adjusted, 3, 3, "RET-D-1", "FID");
+		// C's return not at the head office yet: its movement; a negative adjustment and a manual one never count
+		movement(c, member, "C1", reversed, 4, -4, "RET-C-9", "FID");
+		movement(c, member, "C2", adjusted, 1, -1, "RET-C-9", null);
+		movement(d, member, "D3", adjusted, 50, 50, null, null);
+
+		ForeignTicketDTO ticket = ask(c, CARD_TICKET);
+		ForeignTicketDTO.Loyalty loyalty = ticket.getLoyalty();
+		assertEquals("LYL-D-000009", loyalty.getCardNumber());
+		assertEquals("Amel Gharbi", loyalty.getMemberName());
+		assertEquals(Integer.valueOf(20), loyalty.getPointsEarned());
+		assertEquals(20.0, loyalty.getEarnBase(), 1e-9);
+		assertEquals("FID", loyalty.getProgramCode(), "the programme of D's EARNED movement");
+		assertEquals("STORE-B:5/0 STORE-C:4/0 STORE-D:2/3", taken(loyalty));
+		assertEquals("Magasin B", loyalty.getReturnedBy().stream().filter(r -> "STORE-B".equals(r.getStoreCode()))
+				.findFirst().get().getStoreName());
+		org.junit.jupiter.api.Assertions.assertNull(ticket.getLines().get(0).getLoyaltyEligible());
+		assertEquals(Boolean.FALSE, ticket.getLines().get(1).getLoyaltyEligible(), "the promoted line earned none");
+
+		// B's return pushed again by a copy without points (its switch turned off since): the points received are kept
+		tx(() -> receiver.receiveReturns(b, Collections.singletonList(cardReturn("RET-B-1", "STORE-D", null, null,
+				l("A", 1, 1)))));
+		assertEquals("STORE-B:5/0 STORE-C:4/0 STORE-D:2/3", taken(ask(c, CARD_TICKET).getLoyalty()));
+	}
+
+	@Test
+	@DisplayName("2e, pure: a return's copy figures win over its movements, even zero; only stores that took something")
+	void takenByStore() {
+		com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType reversed =
+				com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType.REVERSED;
+		List<Object[]> points = new ArrayList<>();
+		points.add(new Object[] { 1L, "R1", 0, 0 }); // copied with zero: its movement of 9 is not counted
+		points.add(new Object[] { 2L, "R2", null, null });
+		List<Object[]> moved = new ArrayList<>();
+		moved.add(new Object[] { 1L, "R1", reversed, 9, -9, "FID" });
+		moved.add(new Object[] { 2L, "R2", reversed, 7, -7, "FID" });
+		moved.add(new Object[] { 3L, null, reversed, 8, -8, "FID" }); // no return: not a return's
+		Map<Long, int[]> taken = HoForeignReturnsService.takenByStore(points, moved);
+		assertEquals(1, taken.size());
+		assertEquals(7, taken.get(2L)[0]);
+		org.junit.jupiter.api.Assertions.assertNull(HoForeignReturnsService.programCode(moved, 1L), "no EARNED row");
 	}
 
 	@Test

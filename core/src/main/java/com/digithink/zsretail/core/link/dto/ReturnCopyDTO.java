@@ -98,5 +98,16 @@ public class ReturnCopyDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double conventionPaidAmount;
 
+	// 3.7.0, exchange part 2e: the loyalty points this return removed (REVERSED) and gave back (ADJUSTED: points converted
+	// on the ticket), so the head office knows at once what the returns of a ticket already took, whatever store made
+	// them. Only while the store takes part in the exchanges between stores, on the return of a ticket with a loyalty card
+	// (0 when it took nothing); absent otherwise (the JSON and hash of before).
+
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Integer loyaltyPointsReversed;
+
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Integer loyaltyPointsGivenBack;
+
 	private List<ReturnLineCopyDTO> lines = new ArrayList<>();
 }

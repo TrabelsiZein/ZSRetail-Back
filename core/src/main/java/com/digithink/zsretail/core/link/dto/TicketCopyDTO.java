@@ -124,6 +124,14 @@ public class TicketCopyDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private String exchangeReturnNumber;
 
+	/**
+	 * 3.7.0, exchange part 2e: the goods money the member's points were earned on (sales_header.loyalty_earn_base, 3.6.0),
+	 * so that another store giving the ticket back takes back exactly what was given; absent when null (a ticket without a
+	 * member, or of before 3.6.0: its JSON and hash as before).
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double loyaltyEarnBase;
+
 	private List<TicketLineCopyDTO> lines = new ArrayList<>();
 
 	private List<PaymentCopyDTO> payments = new ArrayList<>();

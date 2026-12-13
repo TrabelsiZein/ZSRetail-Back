@@ -141,6 +141,18 @@ public class HoReturn extends _BaseEntity {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double conventionPaidAmount;
 
+	// 3.7.0, exchange 2e: the loyalty points the return removed and gave back, as the store sent them (ReturnCopyDTO); null
+	// on a copy without them (a store not taking part, a ticket without a card, a copy of before 2e): the movements then
+	// tell (HoForeignReturnsService). A later copy without them keeps those received.
+
+	@Column(name = "loyalty_points_reversed")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Integer loyaltyPointsReversed;
+
+	@Column(name = "loyalty_points_given_back")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Integer loyaltyPointsGivenBack;
+
 	@OneToMany(mappedBy = "returnCopy", cascade = CascadeType.ALL, orphanRemoval = true)
 	@OrderBy("lineNo")
 	private List<HoReturnLine> lines = new ArrayList<>();

@@ -86,6 +86,14 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private com.digithink.zsretail.core.link.ForeignReturnsSwitch foreignReturns;
 
+	/** 3.7.0, exchange 2e: the points a return took, for its copy (absent only in tests built by hand). */
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private com.digithink.zsretail.core.repository.LoyaltyTransactionRepository loyaltyTransactions;
+
+	/** 3.7.0, exchange 2e: the member of a return of another store's ticket, by its card (absent in tests built by hand). */
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private com.digithink.zsretail.core.repository.LoyaltyMemberRepository loyaltyMembers;
+
 	/** 3.7.0, sellers B6: the lines' sellers, by code and name, in the copies (absent only in tests built by hand). */
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private com.digithink.zsretail.store.seller.service.SellerNames sellerNames;
@@ -230,6 +238,34 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 		return SalesCopyMapper.linePositions(salesLines.findBySalesHeader(header.getOriginalSalesHeader()));
 	}
 
+	/**
+	 * 3.7.0, exchange 2e: the loyalty points the return took (removed, given back), only while the store takes part in
+	 * the exchanges between stores and on the return of a ticket with a loyalty card: one query (by the member and the
+	 * return; a ticket of another store first finds its member by the card). Otherwise nothing read, the copy as before.
+	 */
+	void returnPoints(ReturnHeader header, ReturnCopyDTO copy) {
+		if (foreignReturns == null || !foreignReturns.on() || loyaltyTransactions == null) {
+			return;
+		}
+		Long memberId = returnMemberId(header);
+		if (memberId != null && header.getId() != null) {
+			SalesCopyMapper.loyaltyPoints(copy, loyaltyTransactions.pointsOfReturn(memberId, header.getId()));
+		}
+	}
+
+	/** The member of the return's ticket: the sale's, or for a ticket of another store the one of its card here. */
+	Long returnMemberId(ReturnHeader header) {
+		SalesHeader original = header.getOriginalSalesHeader();
+		if (original != null) {
+			return original.getLoyaltyMember() == null ? null : original.getLoyaltyMember().getId();
+		}
+		if (header.getOriginalLoyaltyCard() == null || loyaltyMembers == null) {
+			return null;
+		}
+		return loyaltyMembers.findByCardNumber(header.getOriginalLoyaltyCard())
+				.map(com.digithink.zsretail.core.model.LoyaltyMember::getId).orElse(null);
+	}
+
 	@Override
 	public Object loadCopy(SalesCopyType type, Long localId) {
 		switch (type) {
@@ -255,6 +291,7 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 						copy.setExchangeSalesNumber(salesHeaders.findById(header.getExchangeSalesHeaderId())
 								.map(SalesHeader::getSalesNumber).orElse(null));
 					}
+					returnPoints(header, copy); // 3.7.0, exchange 2e
 					return copy;
 				}).orElse(null);
 			default:

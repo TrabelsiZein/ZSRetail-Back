@@ -129,6 +129,7 @@ public final class SalesCopyMapper {
 		copy.setLoyaltyPointsEarned(header.getLoyaltyPointsEarned());
 		copy.setLoyaltyPointsRedeemed(header.getLoyaltyPointsRedeemed());
 		copy.setLoyaltyDeductionAmount(header.getLoyaltyDeductionAmount());
+		copy.setLoyaltyEarnBase(header.getLoyaltyEarnBase()); // 3.7.0, exchange 2e: absent when null
 		copy.setInvoiced(header.getInvoiced());
 		copy.setInvoiceNumber(header.getInvoiceNumber());
 		copy.setTableNumber(header.getTableNumber());
@@ -158,6 +159,8 @@ public final class SalesCopyMapper {
 			// 3.7.0, sellers B6: the seller's code and name, as filled by SellerNames (null without a seller)
 			lineCopy.setSellerCode(line.getSellerCode());
 			lineCopy.setSellerName(line.getSellerName());
+			// 3.7.0, exchange 2e: false on a line that earned no points (rules A and B), absent otherwise
+			lineCopy.setLoyaltyEligible(Boolean.FALSE.equals(line.getLoyaltyEligible()) ? Boolean.FALSE : null);
 			copy.getLines().add(lineCopy);
 		}
 		if (card != null) {
@@ -275,6 +278,25 @@ public final class SalesCopyMapper {
 			copy.setConventionPaidAmount(amount(card.paidAmount));
 		}
 		return copy;
+	}
+
+	/**
+	 * 3.7.0, exchange 2e: the loyalty points a return took ([type, sum] rows as LoyaltyTransactionRepository.pointsOfReturn
+	 * reads them): REVERSED the points removed, ADJUSTED the points given back; 0 for a type without a row.
+	 */
+	public static void loyaltyPoints(ReturnCopyDTO copy, List<Object[]> sums) {
+		int reversed = 0;
+		int givenBack = 0;
+		for (Object[] row : sums == null ? java.util.Collections.<Object[]>emptyList() : sums) {
+			int points = row[1] == null ? 0 : ((Number) row[1]).intValue();
+			if (row[0] == com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType.REVERSED) {
+				reversed += points;
+			} else if (row[0] == com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType.ADJUSTED) {
+				givenBack += points;
+			}
+		}
+		copy.setLoyaltyPointsReversed(reversed);
+		copy.setLoyaltyPointsGivenBack(givenBack);
 	}
 
 	/**

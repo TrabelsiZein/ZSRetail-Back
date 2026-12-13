@@ -237,6 +237,16 @@ public final class InMemoryLoyalty {
 							&& t.getType() == a[2]).collect(Collectors.toList());
 				case "existsByLoyaltyMemberAndType": // 3.6.0, loyalty rule D
 					return transactions.stream().anyMatch(t -> t.getLoyaltyMember() == a[0] && t.getType() == a[1]);
+				case "pointsOfReturn": { // 3.7.0, exchange 2e: [type, sum] for a member's rows of one return
+					Map<com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType, Long> sums =
+							new LinkedHashMap<>();
+					transactions.stream().filter(t -> t.getLoyaltyMember().getId().equals(a[0])
+							&& t.getReturnHeader() != null && a[1].equals(t.getReturnHeader().getId()))
+							.forEach(t -> sums.merge(t.getType(), (long) t.getPoints(), Long::sum));
+					List<Object[]> rows = new ArrayList<>();
+					sums.forEach((type, sum) -> rows.add(new Object[] { type, sum }));
+					return rows;
+				}
 				default:
 					return UNHANDLED;
 			}

@@ -122,7 +122,8 @@ public final class InMemoryStoreLink {
 					return db.transactions.stream().filter(t -> ids.contains(t.getId()))
 							.map(t -> new Object[] { t.getId(), t.getLoyaltyMember().getCardNumber(), t.getType(),
 									t.getPoints(), t.getBalanceBefore(), t.getBalanceAfter(), t.getCreatedAt(),
-									t.getSalesHeader() == null ? null : t.getSalesHeader().getSalesNumber(),
+									t.getSalesHeader() != null ? t.getSalesHeader().getSalesNumber() // the JPQL's coalesce (2e)
+											: t.getReturnHeader() == null ? null : t.getReturnHeader().getOriginalSalesNumber(),
 									t.getReturnHeader() == null ? null : t.getReturnHeader().getReturnNumber(),
 									t.getLoyaltyProgram() == null ? null : t.getLoyaltyProgram().getProgramCode(),
 									t.getExpiryDate(), t.getDescription(), t.getCreatedBy() })
@@ -136,7 +137,8 @@ public final class InMemoryStoreLink {
 											c -> c.getLocalId().equals(t.getId()) && c.getStatus() == a[1]))
 							.sorted(Comparator.comparing(LoyaltyTransaction::getId))
 							.map(t -> new Object[] { t.getId(), t.getType(), t.getPoints(), t.getBalanceBefore(),
-									t.getBalanceAfter(), t.getSalesHeader() == null ? null : t.getSalesHeader().getId() })
+									t.getBalanceAfter(), t.getSalesHeader() == null ? null : t.getSalesHeader().getId(),
+									t.getReturnHeader() == null ? null : t.getReturnHeader().getOriginalSalesNumber() })
 							.collect(Collectors.toList());
 				}
 				case "findByLocalIdIn": {

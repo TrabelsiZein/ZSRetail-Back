@@ -652,6 +652,30 @@ class SalesCopyMapperTest {
 		assertFalse(sorted(ticket).contains("convention"), "no convention key without a card");
 	}
 
+	@Test
+	@DisplayName("Exchange 2e: a ticket that earned points carries its earn base and its lines that earned none (false"
+			+ " only); a line that earned, and a ticket without an earn base, carry no such key")
+	void loyaltyEarnBaseAndLines() throws Exception {
+		SalesHeader header = fullTicket();
+		header.setLoyaltyEarnBase(87.5);
+		SalesLine earned = line(IDS[6], item(IDS[9], "ITM-100", "Soap"), 2, null, null);
+		earned.setLoyaltyEligible(true);
+		SalesLine promoted = line(IDS[7], item(IDS[8], "ITM-200", "Shampoo 250 ml"), 1, "PROMOTION",
+				promotion(IDS[10], "PROMO-SOAP", "Soap -10%"));
+		promoted.setLoyaltyEligible(false);
+		TicketCopyDTO copy = SalesCopyMapper.ticket(header, Arrays.asList(earned, promoted), null);
+		assertEquals(87.5, copy.getLoyaltyEarnBase());
+		TicketLineCopyDTO first = copy.getLines().stream().filter(l -> "ITM-100".equals(l.getItemCode())).findFirst().get();
+		TicketLineCopyDTO second = copy.getLines().stream().filter(l -> "ITM-200".equals(l.getItemCode())).findFirst().get();
+		assertEquals(null, first.getLoyaltyEligible());
+		assertEquals(Boolean.FALSE, second.getLoyaltyEligible());
+		String json = sorted(copy);
+		assertTrue(json.contains("\"loyaltyEarnBase\":87.5") && json.contains("\"loyaltyEligible\":false"), json);
+
+		String before = sorted(wholeTicketFromDecimalColumns());
+		assertFalse(before.contains("loyaltyEarnBase") || before.contains("loyaltyEligible"), before);
+	}
+
 	/** The card's names as the document source reads them. */
 	private static final SalesCopyMapper.CardNames CARD = new SalesCopyMapper.CardNames("ZEN-SANTE", "ZEN-SANTE-00011");
 

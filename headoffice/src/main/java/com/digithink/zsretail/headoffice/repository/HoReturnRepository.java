@@ -57,6 +57,16 @@ public interface HoReturnRepository extends _BaseRepository<HoReturn, Long> {
 	List<Object[]> returnedLines(@Param("number") String salesNumber, @Param("storeId") Long storeId,
 			@Param("storeCode") String storeCode);
 
+	/**
+	 * 3.7.0, exchange 2e: the loyalty points of the same returns (a ticket's COMPLETED returns, every store): [store id,
+	 * return number, points removed, points given back], the points null on a copy that did not carry them.
+	 */
+	@Query("select r.store.id, r.returnNumber, r.loyaltyPointsReversed, r.loyaltyPointsGivenBack from HoReturn r"
+			+ " where r.originalSalesNumber = :number and r.status = 'COMPLETED'"
+			+ " and ((r.originalStoreCode is null and r.store.id = :storeId) or r.originalStoreCode = :storeCode)")
+	List<Object[]> returnedPoints(@Param("number") String salesNumber, @Param("storeId") Long storeId,
+			@Param("storeCode") String storeCode);
+
 	@Query(value = "select r.convention_amount from ho_return r"
 			+ " where r.convention_card_number = :card and r.convention_code = :code"
 			+ " and r.original_completed_date >= :from and r.original_completed_date < :to"

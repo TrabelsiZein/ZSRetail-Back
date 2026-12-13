@@ -116,6 +116,14 @@ public class HoTicket extends _BaseEntity {
 
 	private Double loyaltyDeductionAmount;
 
+	/**
+	 * 3.7.0, exchange 2e: the goods money the member's points were earned on (TicketCopyDTO.loyaltyEarnBase), for another
+	 * store giving the ticket back; null without a member, before 3.6.0, or on a copy of before 2e. JSON only when set.
+	 */
+	@Column(name = "loyalty_earn_base")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double loyaltyEarnBase;
+
 	private Boolean invoiced;
 
 	private String invoiceNumber;

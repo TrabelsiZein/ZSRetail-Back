@@ -64,4 +64,11 @@ public class TicketLineCopyDTO {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private String sellerName;
+
+	/**
+	 * 3.7.0, exchange part 2e: false on a line that earned no loyalty points (sales_line.loyalty_eligible, rules A and B
+	 * of 3.6.0); absent on a line that earned (null: the JSON and hash of before).
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Boolean loyaltyEligible;
 }

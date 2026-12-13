@@ -196,8 +196,9 @@ public class ExchangeService {
 		payments.addAll(customerPayments);
 		saleRequest.setPayments(payments);
 		SalesHeader original = returned.getOriginalSalesHeader();
-		saleRequest.setLoyaltyMemberId(original != null && original.getLoyaltyMember() != null
-				? original.getLoyaltyMember().getId() : null);
+		// 2e: a ticket of another store, this store's member of its card (it earns as on any exchange)
+		saleRequest.setLoyaltyMemberId(foreign ? foreignReturnService.memberIdOf(returned)
+				: original != null && original.getLoyaltyMember() != null ? original.getLoyaltyMember().getId() : null);
 		SalesHeader sale = salesHeaderService.processExchangeSale(saleRequest, currentUser, returned);
 
 		// 4. The rest, then the link

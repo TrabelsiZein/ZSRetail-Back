@@ -132,6 +132,60 @@ class HoExchangeColumnsTest {
 		assertTrue(!json.contains("originalStoreCode") && !json.contains("originalLineNo"), json);
 	}
 
+	@Test
+	@DisplayName("Exchange 2e: the loyalty columns, Hibernate's and the section's, guarded")
+	void loyaltyReturnsColumns() throws Exception {
+		List<String> ddl = hibernateDdl();
+		String section = normalised(section("ho-loyalty-returns"));
+		String[][] columns = { { "ho_ticket", "loyalty_earn_base", "double precision" },
+				{ "ho_ticket_line", "loyalty_eligible", "bit" }, { "ho_return", "loyalty_points_reversed", "int" },
+				{ "ho_return", "loyalty_points_given_back", "int" } };
+		for (String[] c : columns) {
+			assertEquals(c[1] + " " + c[2], column(table(ddl, c[0]), c[1]));
+			String statement = "if object_id(n'" + c[0] + "', n'u') is not null and col_length(n'" + c[0] + "', n'" + c[1]
+					+ "') is null alter table " + c[0] + " add " + c[1] + " " + c[2] + ";";
+			assertTrue(section.contains(statement), statement);
+		}
+	}
+
+	@Test
+	@DisplayName("Exchange 2e: the mapper stores the earn base, the line that earned none and a return's points; a later"
+			+ " copy without points keeps those received; a copy without them has no such key in its JSON")
+	void mapperStoresLoyalty() {
+		TicketCopyDTO ticket = new TicketCopyDTO();
+		ticket.setSalesNumber("S-4");
+		ticket.setLoyaltyEarnBase(87.5);
+		com.digithink.zsretail.core.link.dto.TicketLineCopyDTO promoted = new com.digithink.zsretail.core.link.dto.TicketLineCopyDTO();
+		promoted.setItemCode("B");
+		promoted.setLoyaltyEligible(false);
+		ticket.getLines().add(promoted);
+		HoTicket row = new HoTicket();
+		HoSalesCopyMapper.apply(row, ticket);
+		assertEquals(87.5, row.getLoyaltyEarnBase());
+		assertEquals(Boolean.FALSE, row.getLines().get(0).getLoyaltyEligible());
+
+		ReturnCopyDTO live = new ReturnCopyDTO();
+		live.setReturnNumber("R-4");
+		live.setLoyaltyPointsReversed(45);
+		live.setLoyaltyPointsGivenBack(500);
+		HoReturn returned = new HoReturn();
+		HoSalesCopyMapper.apply(returned, live);
+		assertEquals(Integer.valueOf(45), returned.getLoyaltyPointsReversed());
+		assertEquals(Integer.valueOf(500), returned.getLoyaltyPointsGivenBack());
+		ReturnCopyDTO pushed = new ReturnCopyDTO();
+		pushed.setReturnNumber("R-4");
+		HoSalesCopyMapper.apply(returned, pushed);
+		assertEquals(Integer.valueOf(45), returned.getLoyaltyPointsReversed(), "kept");
+		assertEquals(Integer.valueOf(500), returned.getLoyaltyPointsGivenBack(), "kept");
+
+		TicketCopyDTO older = new TicketCopyDTO();
+		older.setSalesNumber("S-5");
+		older.getLines().add(new com.digithink.zsretail.core.link.dto.TicketLineCopyDTO());
+		String json = toJson(older) + toJson(pushed);
+		assertTrue(!json.contains("loyaltyEarnBase") && !json.contains("loyaltyEligible")
+				&& !json.contains("loyaltyPointsReversed") && !json.contains("loyaltyPointsGivenBack"), json);
+	}
+
 	private static String toJson(Object value) {
 		try {
 			return new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().writeValueAsString(value);

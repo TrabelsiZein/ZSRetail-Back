@@ -10,6 +10,7 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.link.dto.ForeignTicketDTO;
@@ -18,6 +19,7 @@ import com.digithink.zsretail.core.link.dto.SalesCopyResultDTO;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
+import com.digithink.zsretail.core.service.LoyaltyService;
 import com.digithink.zsretail.store.eventlog.TillEvents;
 import com.digithink.zsretail.store.exception.ExchangeRefusal;
 import com.digithink.zsretail.store.holink.client.HeadOfficeClient;
@@ -66,6 +68,10 @@ public class OwnReturnGuard {
 	@Autowired(required = false)
 	private TillEvents tillEvents;
 
+	/** 3.7.0, exchange 2e: whether the loyalty is the head office's (absent in tests built by hand: not asked). */
+	@Autowired(required = false)
+	private ApplicationModeService modes;
+
 	/** The switch, read at each question (a cached flag, saved from the heartbeat). */
 	public boolean on() {
 		return foreignReturns.on();
@@ -81,6 +87,10 @@ public class OwnReturnGuard {
 	 */
 	public void confirm(ReturnHeader returned) {
 		if (returned == null || returned.getOriginalSalesHeader() == null || !on()) {
+			return;
+		}
+		if (returned.getHeadOfficeSilence() != null) { // 2e: the loyalty question found no head office, no second wait
+			notChecked(returned, returned.getHeadOfficeSilence());
 			return;
 		}
 		LiveAnswer<SalesCopyResultDTO> answer;
@@ -145,6 +155,12 @@ public class OwnReturnGuard {
 		if (own == null || !own.equals(found.getStoreCode())) {
 			return null;
 		}
+		return byLine(found, own, lines);
+	}
+
+	/** The other stores' entries of each line of the head office's answer, matched to the local lines by position and item. */
+	private static Map<Long, List<ForeignTicketDTO.Returned>> byLine(ForeignTicketDTO found, String own,
+			List<SalesLine> lines) {
 		Map<Integer, ForeignTicketDTO.Line> byNo = new HashMap<>();
 		for (ForeignTicketDTO.Line line : found.getLines()) {
 			if (line.getLineNo() != null) {
@@ -173,6 +189,76 @@ public class OwnReturnGuard {
 			}
 		});
 		return result;
+	}
+
+	// ─── Call 1: the loyalty of an own ticket (part 2e) ─────────────
+
+	/**
+	 * 3.7.0, exchange 2e: during a return of this store's own ticket sold with a loyalty card, what the other stores gave
+	 * back of it and the points their returns took (one call 1), for {@code LoyaltyService.applyReturn} to count them with
+	 * this store's own rows. Asked only while the switch is on and the loyalty is the head office's (a store whose members
+	 * are its own never sees its tickets' points taken elsewhere: another store refuses them). Null, this store's figures
+	 * as before: nothing asked, nothing taken elsewhere, a refusal (the ticket not at the head office yet: no other store
+	 * could take it back), the head office answering another store's ticket. No answer at all: null too, and the return is
+	 * marked ({@link ReturnHeader#getHeadOfficeSilence()}) so that call 2 is not made (the cashier waits once) and its
+	 * event RETURN_NOT_CHECKED says why.
+	 */
+	public LoyaltyElsewhere loyaltyElsewhere(SalesHeader ticket, List<SalesLine> lines, ReturnHeader returning) {
+		if (ticket == null || ticket.getLoyaltyMember() == null || !on() || modes == null
+				|| !modes.isLoyaltyOwnedByHeadOffice()) {
+			return null;
+		}
+		LiveAnswer<ForeignTicketDTO> answer = headOfficeClient.ownTicket(ticket.getSalesNumber());
+		if (!answer.isAnswered()) {
+			log.warn("Ticket {}: the head office does not answer ({}); the points taken by other stores are not counted",
+					ticket.getSalesNumber(), answer.getMessage());
+			if (returning != null) {
+				returning.setHeadOfficeSilence("le siège ne répond pas");
+			}
+			return null;
+		}
+		String own = headOfficeClient.readStoreCode();
+		if (!answer.isOk() || own == null || !own.equals(answer.getBody().getStoreCode())) {
+			return null;
+		}
+		ForeignTicketDTO found = answer.getBody();
+		Map<Long, BigDecimal> quantities = new LinkedHashMap<>();
+		byLine(found, own, lines).forEach((id, others) -> quantities.put(id, total(others)));
+		int reversed = 0;
+		int givenBack = 0;
+		if (found.getLoyalty() != null) {
+			for (ForeignTicketDTO.LoyaltyReturned by : found.getLoyalty().getReturnedBy()) {
+				if (by.getStoreCode() != null && !own.equals(by.getStoreCode())) {
+					reversed += by.getPointsReversed();
+					givenBack += by.getPointsGivenBack();
+				}
+			}
+		}
+		if (quantities.isEmpty() && reversed == 0 && givenBack == 0) {
+			return null;
+		}
+		log.info("Ticket {}: other stores gave back {} line(s) and took {} points (+{} given back), counted here",
+				ticket.getSalesNumber(), quantities.size(), reversed, givenBack);
+		return new LoyaltyElsewhere(quantities, new LoyaltyService.PointsElsewhere(reversed, givenBack));
+	}
+
+	/** 3.7.0, exchange 2e: what the other stores took of an own ticket: their quantities by line id, and their points. */
+	public static final class LoyaltyElsewhere {
+		private final Map<Long, BigDecimal> quantities;
+		private final LoyaltyService.PointsElsewhere points;
+
+		public LoyaltyElsewhere(Map<Long, BigDecimal> quantities, LoyaltyService.PointsElsewhere points) {
+			this.quantities = quantities;
+			this.points = points;
+		}
+
+		public Map<Long, BigDecimal> quantities() {
+			return quantities;
+		}
+
+		public LoyaltyService.PointsElsewhere points() {
+			return points;
+		}
 	}
 
 	/** The sum of the other stores' quantities of a line. */
