@@ -65,6 +65,12 @@ public class HoForeignVouchersService {
 	public static final String OVER = "FOREIGN_VOUCHER_OVER";
 	public static final String USE_CONFIRMED = "FOREIGN_VOUCHER_USE_CONFIRMED";
 	public static final String INVALID = "FOREIGN_VOUCHER_INVALID";
+	/**
+	 * 3.7.0, exchange 3f: the asking store takes part but reports no sales push to the head office: its holds could never
+	 * be confirmed. Refused for another store's voucher (the GET and the hold), and for a hold of its own voucher (the
+	 * store then takes it leniently, VOUCHER_NOT_CHECKED).
+	 */
+	public static final String NO_SALES_PUSH = "FOREIGN_VOUCHER_NO_SALES_PUSH";
 
 	/** No use through the head office (the answer of a release with nothing held). */
 	public static final String NONE = "NONE";
@@ -105,6 +111,9 @@ public class HoForeignVouchersService {
 	public ForeignVoucherDTO voucher(Store asking, String number) {
 		takesPart(asking);
 		HoVoucher voucher = resolve(asking, number);
+		if (!own(asking, voucher)) {
+			pushesSales(asking); // 3.7.0, exchange 3f
+		}
 		double rest = usable(asking, voucher, 0.0);
 		return answer(voucher, rest);
 	}
@@ -118,6 +127,7 @@ public class HoForeignVouchersService {
 		}
 		double amount = Quantities.roundAmount(request.getAmount());
 		takesPart(asking);
+		pushesSales(asking); // 3.7.0, exchange 3f: a hold it could never confirm
 		// The same key sent again (a retry after a lost answer): the same hold, whatever happened since
 		for (HoVoucherUse use : uses.findBySale(trim(number), asking.getId(), salesNumber)) {
 			if (COUNTED.contains(use.getStatus()) && same(use.getAmount(), amount)) {
@@ -310,6 +320,18 @@ public class HoForeignVouchersService {
 		if (asking == null || !Boolean.TRUE.equals(asking.getForeignVouchers())) {
 			throw new ForeignReturnRefusal(403, STORE_OFF, "This store does not take part in the vouchers between stores");
 		}
+	}
+
+	/** 3.7.0, exchange 3f: 409 {@value #NO_SALES_PUSH} when the store reports no sales push to the head office. */
+	private static void pushesSales(Store asking) {
+		if (asking.isWithoutSalesPush()) {
+			throw new ForeignReturnRefusal(409, NO_SALES_PUSH, "Store " + asking.getCode() + " pushes no copies of its"
+					+ " sales to the head office: its voucher uses could never be confirmed", params("storeCode", asking.getCode()));
+		}
+	}
+
+	private static boolean own(Store asking, HoVoucher voucher) {
+		return asking.getId() != null && asking.getId().equals(voucher.getStore().getId());
 	}
 
 	private static ForeignReturnRefusal unknown(String number) {

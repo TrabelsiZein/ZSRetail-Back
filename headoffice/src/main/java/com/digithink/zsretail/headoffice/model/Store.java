@@ -33,7 +33,7 @@ import lombok.ToString;
 @Entity
 @Table(name = "ho_store")
 // Task 3.6: computed from the owner columns, sent, never read back (a getter-only Map would otherwise be filled)
-@JsonIgnoreProperties(value = { "ownership", "salesUpstreams" }, allowGetters = true)
+@JsonIgnoreProperties(value = { "ownership", "salesUpstreams", "foreignVouchersWithoutSalesPush" }, allowGetters = true)
 @Data
 @EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor
@@ -279,5 +279,22 @@ public class Store extends _BaseEntity {
 			}
 		}
 		return upstreams;
+	}
+
+	/**
+	 * 3.7.0, exchange step 3, part 3f: the store reported its sales upstreams and the head office is not among them: it
+	 * pushes no copies of its sales here (no confirmation of its voucher holds). False when unknown (no report yet, an
+	 * older store).
+	 */
+	@JsonIgnore
+	public boolean isWithoutSalesPush() {
+		List<String> upstreams = getSalesUpstreams();
+		return upstreams != null && !upstreams.contains("HEAD_OFFICE");
+	}
+
+	/** 3.7.0, part 3f: the vouchers switch on and no sales push (the Stores page's warning, part 3g). */
+	@JsonProperty("foreignVouchersWithoutSalesPush")
+	public boolean isForeignVouchersWithoutSalesPush() {
+		return Boolean.TRUE.equals(foreignVouchers) && isWithoutSalesPush();
 	}
 }

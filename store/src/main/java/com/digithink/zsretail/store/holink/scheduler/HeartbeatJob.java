@@ -89,6 +89,10 @@ public class HeartbeatJob implements LinkJob {
 	@Autowired(required = false)
 	private ObjectProvider<VoucherSnapshot> voucherSnapshot;
 
+	/** 3.7.0, exchange 3f: the uses of the store's vouchers copied down, told the head office's last change for it. */
+	@Autowired(required = false)
+	private ObjectProvider<com.digithink.zsretail.store.holink.service.VoucherUsesDownHandler> voucherUses;
+
 	/** 3.6.0, L1: the two loyalty switches saved (hol_link_right), on every linked store. */
 	@Autowired(required = false)
 	private ObjectProvider<LoyaltySwitches> loyaltySwitches;
@@ -173,6 +177,11 @@ public class HeartbeatJob implements LinkJob {
 				voucherSwitch.received(result.getForeignVouchers(), at);
 			} catch (RuntimeException e) {
 				log.warn("Head office link: the vouchers between stores switch not saved ({})", e.getMessage());
+			}
+			com.digithink.zsretail.store.holink.service.VoucherUsesDownHandler usesDown = voucherUses == null ? null
+					: voucherUses.getIfAvailable();
+			if (usesDown != null) { // 3.7.0, exchange 3f: pulled after the switch is off until this change is in
+				usesDown.announced(result.getVoucherUsesVersion());
 			}
 			VoucherSnapshot snapshot = voucherSnapshot == null ? null : voucherSnapshot.getIfAvailable();
 			if (snapshot != null) { // 3.7.0, exchange 3c: until the head office acknowledges it

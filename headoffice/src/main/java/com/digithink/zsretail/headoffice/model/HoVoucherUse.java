@@ -72,4 +72,15 @@ public class HoVoucherUse extends _BaseEntity {
 
 	@Column(name = "released_at")
 	private LocalDateTime releasedAt;
+
+	/**
+	 * 3.7.0, exchange step 3, part 3f: who released the hold when it was not the using store's own release: the login of
+	 * a head office user (by hand, HoVoucherHolds), or {@value #BY_SALES_COPY} (the sale's copy showed the store went on
+	 * without the head office's answer); null otherwise.
+	 */
+	@Column(name = "released_by", length = 100)
+	private String releasedBy;
+
+	/** 3.7.0, part 3f: {@link #releasedBy} of a hold released by the sale's copy (the lost answer). */
+	public static final String BY_SALES_COPY = "SALES_COPY";
 }

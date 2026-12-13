@@ -1,6 +1,7 @@
 package com.digithink.zsretail.core.link.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -59,6 +60,14 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 	 * null from an older head office (the store keeps what it saved). An older store ignores it.
 	 */
 	private Boolean foreignVouchers;
+
+	/**
+	 * 3.7.0, exchange step 3, part 3f: the number of the last copies-down change VOUCHER_USES for this store (a use of
+	 * its vouchers confirmed in another store); absent when it has none. A store whose vouchers switch is off pulls
+	 * those changes until its cursor reaches this number. An older store ignores it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Long voucherUsesVersion;
 
 	public HeadOfficeHeartbeatAnswerDTO(String storeCode, String serverTime, Boolean canEditMembers,
 			Boolean canAdjustPoints, Boolean redeemRequiresOnline, Boolean enrolRequiresOnline) {

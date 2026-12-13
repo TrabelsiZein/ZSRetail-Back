@@ -482,6 +482,8 @@ public class ZZDataInitializer {
 		permissions.add(TICKET_TEMPLATES_WRITE_PERMISSION);
 		// 3.7.0, loyalty members step 2b: the members import, checked by its API (LoyaltyImportAPI)
 		permissions.add(LOYALTY_IMPORT_PERMISSION);
+		// 3.7.0, exchange 3f: the release of a voucher hold never confirmed, checked by its API (HoVoucherHoldsAPI)
+		permissions.add(VOUCHER_HOLDS_RELEASE_PERMISSION);
 		return permissions;
 	}
 
@@ -533,6 +535,12 @@ public class ZZDataInitializer {
 	 * given to its ADMIN at every start (a database of before gets it); other roles are ticked on the Roles page.
 	 */
 	public static final String LOYALTY_IMPORT_PERMISSION = "write:admin-loyalty-import";
+
+	/**
+	 * 3.7.0, exchange step 3, part 3f: release by hand a voucher hold never confirmed (HoVoucherHoldsAPI checks it), given
+	 * to the head office's ADMIN at every start; other roles are ticked on the Roles page (beside the Stores page).
+	 */
+	public static final String VOUCHER_HOLDS_RELEASE_PERMISSION = "write:admin-headoffice-voucher-holds";
 
 	static final Set<String> RFID_ADMIN_PERMISSIONS = new HashSet<>(
 			Arrays.asList("read:admin-rfid-readers", "read:admin-rfid-tags", "read:admin-rfid-assignment"));

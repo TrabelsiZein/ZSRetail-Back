@@ -243,6 +243,18 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   `payment.voucher_store_code` and `return_voucher.checked_used_amount`; the copies and the snapshot report only the
   uses not held at the head office (used − checked: decision 1); a head office snapshot never closes a voucher other
   stores hold or confirmed (decision 2). Switch off: today's code, no head office call.
+- Exchange step 3, part 3f (`docs/roadmap/exchange.md`, "Part 3f"): the payment copy gains `voucherNumber` and
+  `voucherStoreCode`, only when set (every other copy unchanged). The head office confirms a sale's hold from its
+  ticket copy (safe to repeat; a checked payment without a live hold is recorded confirmed, WARN) and releases the
+  hold of a lost answer (the payment without its store: the store reports that use itself). A use confirmed in
+  another store is copied down to the issuing store alone (new domain `VOUCHER_USES`, the existing copies-down job),
+  which raises the voucher's used and checked amounts together and keeps where it was used (`return_voucher_use`);
+  the heartbeat's `voucherUsesVersion` keeps a store whose switch was turned off pulling until nothing waits. Holds
+  never confirmed: `GET /admin/headoffice/voucher-holds/unconfirmed` (after
+  `headoffice.voucher-hold-unconfirmed-after-hours`, nothing released automatically) and the release by hand `POST
+  .../{id}/release` (new right `write:admin-headoffice-voucher-holds`, given to ADMIN; event `VOUCHER_HOLD_RELEASED`;
+  `released_by`). A store taking part without a sales push is refused another store's voucher
+  (`FOREIGN_VOUCHER_NO_SALES_PUSH`), its own stay lenient; the Stores rows carry `foreignVouchersWithoutSalesPush`.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -386,6 +398,8 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   only), promotions and loyalty its own, the stores' tickets received, `headoffice.supply.source=NONE`, no stock, no
   store orders, as ParaFendri's head office (the same beans). Configuration only, no code; started on a new database
   (2026-12-08). The two proof records gain its configuration only; `zen-own-store.properties` names it.
+- `headoffice.voucher-hold-unconfirmed-after-hours` (head office, default 24; exchange step 3, part 3f): the hours
+  after which a voucher hold never confirmed is listed. In `docs/config/reference-headoffice.properties`.
 
 ### DB script
 - No script for `ERP_SYNC_ITEMS_REFERENCE`: created empty at start on an installation with an ERP, as the ERP
@@ -453,6 +467,10 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
 - Section `voucher-checks` (exchange step 3, parts 3d + 3e): `payment.voucher_store_code varchar(50)` and
   `return_voucher.checked_used_amount double precision`, nullable, on a store database only (guarded by each table). In
   Hibernate's form (`VoucherCheckColumnsTest`). Run on the local 3.7.0 databases.
+- Section `voucher-uses` (exchange step 3, part 3f): store table `return_voucher_use` (where `quick_quantity` is;
+  unique (voucher, store, sale), foreign key to `return_voucher`) and head office column
+  `ho_voucher_use.released_by varchar(100)` (where `ho_voucher_use` is). In Hibernate's form (`VoucherUsesTablesTest`,
+  `HoVoucherUseReleasedByTest`). Run on the local 3.7.0 databases.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops

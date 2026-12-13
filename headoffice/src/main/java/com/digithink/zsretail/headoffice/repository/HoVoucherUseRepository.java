@@ -1,5 +1,6 @@
 package com.digithink.zsretail.headoffice.repository;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -34,4 +35,26 @@ public interface HoVoucherUseRepository extends _BaseRepository<HoVoucherUse, Lo
 			+ " and u.status in :statuses")
 	long countByOtherStores(@Param("voucherId") Long voucherId, @Param("storeId") Long storeId,
 			@Param("statuses") Collection<String> statuses);
+
+	/** 3.7.0, exchange 3f: the holds taken at or before this time, oldest first, the voucher and both stores fetched. */
+	@Query("select u from HoVoucherUse u join fetch u.voucher v join fetch v.store join fetch u.store"
+			+ " where u.status = 'HOLD' and u.heldAt <= :before order by u.heldAt, u.id")
+	List<HoVoucherUse> findHoldsBefore(@Param("before") LocalDateTime before);
+
+	/** 3.7.0, exchange 3f: one use, the voucher and both stores fetched. */
+	@Query("select u from HoVoucherUse u join fetch u.voucher v join fetch v.store join fetch u.store where u.id = :id")
+	Optional<HoVoucherUse> findWithStores(@Param("id") Long id);
+
+	/**
+	 * 3.7.0, exchange 3f: of these uses, those CONFIRMED by another store than the issuing store given (the copies down
+	 * VOUCHER_USES of that store), the voucher and the using store fetched.
+	 */
+	@Query("select u from HoVoucherUse u join fetch u.voucher v join fetch u.store s where u.id in :ids"
+			+ " and u.status = 'CONFIRMED' and v.store.id = :issuerId and s.id <> :issuerId")
+	List<HoVoucherUse> findConfirmedElsewhere(@Param("ids") Collection<Long> ids, @Param("issuerId") Long issuerId);
+
+	/** 3.7.0, exchange 3f: every use CONFIRMED by another store than its voucher's: [use id, issuing store id]. */
+	@Query("select u.id, v.store.id from HoVoucherUse u join u.voucher v where u.status = 'CONFIRMED'"
+			+ " and u.store.id <> v.store.id")
+	List<Object[]> findAllConfirmedElsewhere();
 }

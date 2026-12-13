@@ -357,6 +357,14 @@ public class CopiesDownFeed {
 		throw new NoSuchElementException("No copies down for domain '" + domainName + "'");
 	}
 
+	/**
+	 * 3.7.0, exchange 3f: the last change number of a domain addressed to this store alone (null when none), for the
+	 * heartbeat answer (VOUCHER_USES: what a store whose switch is off still pulls).
+	 */
+	public Long lastVersionForStore(DataDomain domain, Long storeId) {
+		return storeId == null ? null : changes.findLastVersionForStore(domain, storeId);
+	}
+
 	/** Blank: 0 (first pull). Otherwise a whole number, 0 or more. */
 	static long parseCursor(String cursor) {
 		if (cursor == null || cursor.trim().isEmpty()) {

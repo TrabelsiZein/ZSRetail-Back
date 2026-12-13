@@ -723,6 +723,77 @@ without a voucher never calls it either.
   (5) For part 3f: a use in another store copied down to the issuing store must raise both its `used_amount` and its
   `checked_used_amount` (it is counted at the head office from its hold), or the store would report it back.
 
+### Part 3f, confirm and copy down
+
+Decided with the 3d + 3e report (2026-12-13), with the four answers of the 3f plan: (A) the issuing store pulls the uses
+of its vouchers while its switch is on and, once off, until the head office says nothing waits (a store that never took
+part makes no extra call); (2) a checked payment without a live hold is recorded CONFIRMED with a WARN; (3) the release
+by hand now, its own right and event (the button in 3g); (4) a store taking part without a sales push is refused
+another store's voucher, its own stay lenient. **Switch off and no voucher payment: today's code exactly**; the push and
+the copies down are not rewritten, the new part sits beside them; no new job.
+
+- **Payment copy** (`PaymentCopyDTO`, `SalesCopyMapper.voucherPayments`): `voucherNumber` and `voucherStoreCode`, written
+  only when set (`NON_NULL`), so every other copy is byte-identical. A payment with `voucher_store_code` (checked at the
+  head office) sends both, whatever the switch is now; with the switch on, a RETURN_VOUCHER payment without it (the store
+  went on leniently) sends `voucherNumber` alone (its reference, trimmed).
+- **Confirm** (`HoVoucherUseConfirmer`, head office, in the ticket copy's own transaction, after its save in
+  `SalesCopyReceiver.saveTicket`): a COMPLETED copy's voucher payments, summed per voucher. With the voucher's store: the
+  use keyed (using store, sale number, voucher) becomes CONFIRMED with the copy's amount (WARN if the hold's differed);
+  already CONFIRMED: nothing (a copy sent again); no live hold (none, or RELEASED): recorded CONFIRMED with a WARN (the
+  sale happened). A voucher not in the registry: WARN, nothing.
+- **Lost answer**: a copy naming the voucher without its store while a HOLD of the same key exists: the store went on
+  leniently and reports that use itself (used − checked), so the hold is RELEASED, `released_by` = `SALES_COPY`. Counted
+  once.
+- **Copy down**: a use confirmed by another store than the issuing one is recorded in the copies down, domain
+  `VOUCHER_USES` (new `DataDomain`, LOCAL / HEAD_OFFICE), code `USE:<id>`, addressed to the issuing store alone
+  (`HoVoucherUsesDownProvider`; a missing or not confirmed use is answered as removed; the startup backfill targets each
+  confirmed use's issuer). At the store, `VoucherUsesDownHandler` (the existing `CopiesDownJob`, every 60 s): one
+  transaction per record under the voucher's lock; a new (voucher, store, sale) raises both `used_amount` and
+  `checked_used_amount` (so it is never reported back), COMPLETED when nothing is left, and keeps the row in the new
+  table `return_voucher_use` (store code and name, sale number, amount, used and confirmed dates). The same record
+  again: unchanged. A voucher this store does not have: an error of the record (WARN), not retried. A use taking the
+  voucher above its amount is applied as is, with a WARN.
+- **Option A**: the heartbeat answer carries `voucherUsesVersion` (absent when none): the last `VOUCHER_USES` change
+  addressed to that store (`CopiesDownFeed.lastVersionForStore`). The handler is active while the switch is on, or while
+  its cursor is below that number.
+- **Holds never confirmed** (`HoVoucherHolds`, `HoVoucherHoldsAPI`): `GET /admin/headoffice/voucher-holds/unconfirmed`
+  lists the holds still HOLD after `headoffice.voucher-hold-unconfirmed-after-hours` (default 24), oldest first: store,
+  voucher and its store, amount, sale number, held at, age in hours (`{afterHours, holds}`; right
+  `read:admin-headoffice-stores`). Nothing is released automatically. `POST .../{id}/release` releases one by hand:
+  right `write:admin-headoffice-voucher-holds` (given to ADMIN, listed on the head office Roles page), `released_by` =
+  the login, event `VOUCHER_HOLD_RELEASED` (written only where the event log is on: never on a head office in version 1,
+  hence `released_by`); RELEASED again: no change; CONFIRMED: 409 `FOREIGN_VOUCHER_USE_CONFIRMED`; unknown: 404
+  `VOUCHER_HOLD_UNKNOWN`; no right: 403 `VOUCHER_HOLDS_FORBIDDEN` (params.permission).
+- **No sales push**: a store taking part whose reported `salesUpstreams` are known and without HEAD_OFFICE gets 409
+  `FOREIGN_VOUCHER_NO_SALES_PUSH` (params storeCode) on another store's voucher (read or hold): its use could never be
+  confirmed. Its own vouchers are not held either (same refusal), and the store goes on leniently (not in
+  `REFUSING_OWN`: `VOUCHER_NOT_CHECKED`). Unknown upstreams (nothing reported yet) are not refused. The Stores page's
+  data gains `foreignVouchersWithoutSalesPush` (switch on and no sales push) for 3g's warning.
+- **Turning a store's switch off**. As the using store: its open holds stay and are confirmed by its ticket copies (the
+  voucher fields are sent whatever the switch); new holds are refused (`FOREIGN_VOUCHERS_OFF`); its releases are still
+  accepted. As the issuing store: new holds by others are refused (`FOREIGN_VOUCHER_STORE_OFF`); holds already made are
+  confirmed normally and their uses keep coming down (option A) until the store's cursor reaches the announced number.
+  Residual case: a lost answer at a store whose ticket is pushed only after its switch was turned off sends no voucher
+  number, so the hold stays: it is listed as unconfirmed (the safe side: the rest is under-counted).
+- **DB**: db/3.7.0 section `voucher-uses`: store `return_voucher_use` (where `quick_quantity` is: unique key
+  (voucher, store, sale), foreign key to `return_voucher`), head office `ho_voucher_use.released_by varchar(100)`
+  (section `ho-vouchers`, not released yet, now creates the table with it; `voucher-uses` adds it where 3c ran). Run
+  on the nine local 3.7.0 databases with `devenv/db-update.ps1` (2026-12-13).
+- **Front**: only the texts: `serverErrors.FOREIGN_VOUCHER_NO_SALES_PUSH`, `VOUCHER_HOLDS_FORBIDDEN`,
+  `VOUCHER_HOLD_UNKNOWN`, the event label, the right's name (`RIGHT_LABEL_KEYS`, `extraPermissions` of the Stores
+  route, `AdminLabels.java` regenerated), the domain's label on "Données échangées"; `tools/exchange-check.mjs` 3f cases.
+- **Built 2026-12-13**: tests `HoVoucherConfirmTest` (confirm and confirm repeated, the copy down's record and backfill,
+  own use not copied down, the lost-answer release, no live hold, amounts summed, the unconfirmed list and the release
+  by hand, the API's rights, no sales push, the switches off with open holds and the heartbeat's number),
+  `VoucherUsesDownHandlerTest` (applied once, used up and over, problems, active), `SalesCopyVoucherPaymentsTest` (copies
+  byte-identical, the fields), `VoucherUsesHeartbeatTest`, `VoucherUsesTablesTest`, `HoVoucherUseReleasedByTest`;
+  `InstallationBeansProofTest` 182 to 187.
+- **Open**: (1) the residual lost answer after a switch off (above). (2) A sale saving a stale voucher at the issuing
+  store while a copied-down use is applied: the same race as two tills of one store today (the copy down locks the
+  voucher; the sale's save does not). (3) A record whose voucher is not at the store is not retried (its error stays on
+  "Données échangées"). (4) The screens: the unconfirmed list and its release button, the warning on the Stores page,
+  where a voucher was used at the store: part 3g.
+
 ## Later (after 01/01)
 
 - Step 2, tickets of other stores (above); step 3, vouchers of other stores: the head office as the authority (both the origin

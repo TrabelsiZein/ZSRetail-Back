@@ -56,4 +56,8 @@ public interface HoDownChangeRepository extends _BaseRepository<HoDownChange, Lo
 	/** Every code of a domain that has a change row (the startup backfill). */
 	@Query("select distinct c.recordCode from HoDownChange c where c.domain = :domain")
 	List<String> findCodes(@Param("domain") DataDomain domain);
+
+	/** 3.7.0, exchange 3f: the last change number of the domain addressed to this store alone; null when none. */
+	@Query("select max(c.changeVersion) from HoDownChange c where c.domain = :domain and c.storeId = :storeId")
+	Long findLastVersionForStore(@Param("domain") DataDomain domain, @Param("storeId") Long storeId);
 }

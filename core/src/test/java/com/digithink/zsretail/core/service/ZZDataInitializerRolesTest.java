@@ -195,6 +195,7 @@ class ZZDataInitializerRolesTest {
 		expected.addAll(COST); // a head office that keeps its stock (headoffice.stock.enabled absent: true)
 		expected.add("write:admin-ticket-templates"); // 3.5.0, step 5: the save (the page: in HEAD_OFFICE_PERMISSIONS)
 		expected.add(ZZDataInitializer.LOYALTY_IMPORT_PERMISSION); // 3.7.0, loyalty members step 2b: the import's API
+		expected.add(ZZDataInitializer.VOUCHER_HOLDS_RELEASE_PERMISSION); // 3.7.0, exchange 3f: a hold released by hand
 		assertEquals(expected, roles.get("ADMIN").getPermissions());
 		assertFalse(roles.get("ADMIN").getPermissions().contains(CASHIER_INTERFACE), "a head office never opens the till");
 		assertTrue(java.util.Collections.disjoint(INVENTORY, roles.get("ADMIN").getPermissions()), "no inventory count");
@@ -387,6 +388,7 @@ class ZZDataInitializerRolesTest {
 		expected.addAll(COST);
 		expected.add("write:admin-ticket-templates"); // 3.5.0, step 5
 		expected.add("write:admin-loyalty-import"); // 3.7.0, loyalty members step 2b, topped up at the start
+		expected.add("write:admin-headoffice-voucher-holds"); // 3.7.0, exchange 3f, topped up at the start
 		expected.add("read:home");
 		expected.add("read:admin-headoffice");
 		assertEquals(expected, existing.get("ADMIN").getPermissions(), "nothing removed");

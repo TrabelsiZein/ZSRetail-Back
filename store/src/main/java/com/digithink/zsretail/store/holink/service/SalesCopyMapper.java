@@ -195,6 +195,33 @@ public final class SalesCopyMapper {
 	}
 
 	/**
+	 * 3.7.0, exchange step 3, part 3f: the voucher of each return voucher payment of a ticket copy, in the copy's payment
+	 * order (the ticket's own). A payment checked at the head office (voucher_store_code set) sends its number and that
+	 * code whatever the switch now (its hold is confirmed even after the switch is turned off); another voucher payment
+	 * sends its number alone while the store takes part ({@code takesPart}), so the head office can release a hold whose
+	 * answer the store never had. Every other payment, and every payment of a store that never took part, as before.
+	 */
+	public static void voucherPayments(TicketCopyDTO copy, List<Payment> payments, boolean takesPart) {
+		List<Payment> ordered = inStoreOrder(payments);
+		for (int i = 0; i < ordered.size() && i < copy.getPayments().size(); i++) {
+			Payment payment = ordered.get(i);
+			PaymentCopyDTO paymentCopy = copy.getPayments().get(i);
+			String number = payment.getPaymentReference() == null ? "" : payment.getPaymentReference().trim();
+			if (number.isEmpty()) {
+				continue;
+			}
+			String storeCode = payment.getVoucherStoreCode() == null ? "" : payment.getVoucherStoreCode().trim();
+			if (!storeCode.isEmpty()) {
+				paymentCopy.setVoucherNumber(number);
+				paymentCopy.setVoucherStoreCode(storeCode);
+			} else if (takesPart && payment.getPaymentMethod() != null
+					&& payment.getPaymentMethod().getType() == com.digithink.zsretail.core.model.enumeration.PaymentMethodType.RETURN_VOUCHER) {
+				paymentCopy.setVoucherNumber(number);
+			}
+		}
+	}
+
+	/**
 	 * 3.7.0, exchange 3c: the copy's voucherUsedAmount, what is used of the voucher now (0 when nothing). Called only
 	 * while the store takes part in the vouchers between stores (JpaSalesDocumentSource.voucherUse).
 	 */

@@ -144,6 +144,7 @@ final class AdminLabels {
 		r.put("write:admin-customers", "Clients (modifier)");
 		r.put("write:admin-data-import", "Import données (exécuter)");
 		r.put("write:admin-headoffice-store-orders", "Commandes des magasins (poster, rejeter, relancer)");
+		r.put("write:admin-headoffice-voucher-holds", "Bons entre magasins (libérer une réservation)");
 		r.put("write:admin-inventory-counts", "Inventaires (importer, valider, supprimer)");
 		r.put("write:admin-item-cost", "Ajuster le CMP (coût moyen)");
 		r.put("write:admin-loyalty-member-functions", "Fonctions membres (modifier)");

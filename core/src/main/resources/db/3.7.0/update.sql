@@ -540,7 +540,8 @@ GO
 IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_voucher_use', N'U') IS NULL
 	create table ho_voucher_use (id bigint identity not null, active bit, created_at datetime2, created_by varchar(255),
 		updated_at datetime2, updated_by varchar(255), amount double precision not null, confirmed_at datetime2,
-		held_at datetime2, released_at datetime2, sales_number varchar(50) not null, status varchar(12) not null,
+		held_at datetime2, released_at datetime2, released_by varchar(100), sales_number varchar(50) not null,
+		status varchar(12) not null,
 		store_id bigint not null, voucher_id bigint not null, primary key (id));
 GO
 IF OBJECT_ID(N'ho_voucher_use', N'U') IS NOT NULL AND OBJECT_ID(N'uk_ho_voucher_use_key', N'UQ') IS NULL
@@ -599,6 +600,39 @@ ELSE
 	PRINT N'3.7.0 voucher-checks: no payment or return_voucher table here, nothing to add.';
 GO
 -- <<< section voucher-checks
+
+-- >>> section voucher-uses
+-- Exchange step 3, part 3f (docs/roadmap/exchange.md "Part 3f"). Store: return_voucher_use, the uses of the store's
+-- vouchers made in other stores and confirmed by the head office, copied down (one row per voucher, using store, sale
+-- number; each raised the voucher's used and checked amounts once). A store's table only: created where quick_quantity
+-- (a store's table) is, never on a head office. Head office: ho_voucher_use.released_by, who released a hold that was
+-- not the using store's own release (a user's login by hand, SALES_COPY when the sale's copy showed the answer was
+-- lost); nullable, null on every row of before; where ho_voucher_use is (section ho-vouchers creates it with the
+-- column on a new database; this adds it where ho-vouchers ran before part 3f). In Hibernate's form (VoucherUsesTablesTest,
+-- HoVoucherUseReleasedByTest): a start with ddl-auto=update adds nothing. No row written.
+IF OBJECT_ID(N'quick_quantity', N'U') IS NOT NULL AND OBJECT_ID(N'return_voucher_use', N'U') IS NULL
+	create table return_voucher_use (id bigint identity not null, amount double precision not null,
+		confirmed_at datetime2, head_office_code varchar(50), received_at datetime2 not null,
+		sales_number varchar(50) not null, store_code varchar(50) not null, store_name varchar(255), used_at datetime2,
+		return_voucher_id bigint not null, primary key (id));
+GO
+IF OBJECT_ID(N'return_voucher_use', N'U') IS NOT NULL AND OBJECT_ID(N'uk_return_voucher_use_key', N'UQ') IS NULL
+	alter table return_voucher_use add constraint uk_return_voucher_use_key unique (return_voucher_id, store_code, sales_number);
+GO
+IF OBJECT_ID(N'return_voucher_use', N'U') IS NOT NULL AND OBJECT_ID(N'fk_return_voucher_use_voucher', N'F') IS NULL
+	alter table return_voucher_use add constraint fk_return_voucher_use_voucher foreign key (return_voucher_id) references return_voucher;
+GO
+IF OBJECT_ID(N'ho_voucher_use', N'U') IS NOT NULL AND COL_LENGTH(N'ho_voucher_use', N'released_by') IS NULL
+	alter table ho_voucher_use add released_by varchar(100);
+GO
+IF OBJECT_ID(N'return_voucher_use', N'U') IS NOT NULL
+	PRINT N'3.7.0 voucher-uses: return_voucher_use is there.';
+ELSE IF COL_LENGTH(N'ho_voucher_use', N'released_by') IS NOT NULL
+	PRINT N'3.7.0 voucher-uses: ho_voucher_use.released_by is there.';
+ELSE
+	PRINT N'3.7.0 voucher-uses: nothing to add here.';
+GO
+-- <<< section voucher-uses
 
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens

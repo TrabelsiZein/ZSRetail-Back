@@ -59,6 +59,10 @@ public class HeadOfficeHeartbeatAPI {
 		this(storeService, mode.isSupplyNone());
 	}
 
+	/** 3.7.0, exchange 3f: the copies down, for the last VOUCHER_USES change of the store (absent in hand-built tests). */
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private com.digithink.zsretail.headoffice.service.CopiesDownFeed copiesDownFeed;
+
 	/** A head office that supplies its stores (any supply source but NONE). Used by the tests. */
 	public HeadOfficeHeartbeatAPI(StoreService storeService) {
 		this(storeService, false);
@@ -99,6 +103,10 @@ public class HeadOfficeHeartbeatAPI {
 		answer.setForeignReturns(Boolean.TRUE.equals(store.getForeignReturns()));
 		// 3.7.0, exchange 3a: the store accepts the vouchers of the other stores (null: false)
 		answer.setForeignVouchers(Boolean.TRUE.equals(store.getForeignVouchers()));
+		// 3.7.0, exchange 3f: the last use of its vouchers confirmed elsewhere to copy down (absent when none)
+		if (copiesDownFeed != null) {
+			answer.setVoucherUsesVersion(copiesDownFeed.lastVersionForStore(DataDomain.VOUCHER_USES, store.getId()));
+		}
 		return answer;
 	}
 

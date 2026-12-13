@@ -83,6 +83,12 @@ public enum EventCode {
 	 * the local balance was used, the other stores' uses not counted. Written after the commit.
 	 */
 	VOUCHER_NOT_CHECKED(EventSubject.TICKET, ALERT, "Bon non vérifié par le siège"),
+	/**
+	 * 3.7.0, exchange step 3, part 3f: a hold of a voucher never confirmed, released by hand at the head office (POST
+	 * /ho-vouchers/holds/{id}/release). The event log is off on a head office in version 1: the use row keeps who
+	 * released it (ho_voucher_use.released_by).
+	 */
+	VOUCHER_HOLD_RELEASED(EventSubject.TICKET, ALERT, "Réservation de bon libérée"),
 
 	// ── Cash ──
 	CASH_MOVEMENT(EventSubject.CASH_MOVEMENT, NOTABLE, "Mouvement de caisse"),

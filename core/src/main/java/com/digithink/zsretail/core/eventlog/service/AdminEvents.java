@@ -687,6 +687,19 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		return v == null ? null : number(v.doubleValue());
 	}
 
+	/**
+	 * 3.7.0, exchange step 3, part 3f: a voucher hold never confirmed, released by hand at the head office (an Alert:
+	 * the amount goes back to the voucher's rest). Written only where the event log is on (never on a head office in
+	 * version 1: the use row keeps who released it).
+	 */
+	public void voucherHoldReleased(UserAccount user, Long useId, String voucherNumber, String voucherStoreCode,
+			String usingStoreCode, String salesNumber, Double amount) {
+		run("VOUCHER_HOLD_RELEASED", () -> eventLog.write(NewEvent.of(EventCode.VOUCHER_HOLD_RELEASED).user(user)
+				.subject(useId, salesNumber).amount(amount)
+				.details("Réservation du bon " + voucherNumber + " (magasin " + voucherStoreCode + ") par la vente "
+						+ salesNumber + " du magasin " + usingStoreCode + " libérée à la main.")));
+	}
+
 	/** One event's making: nothing at all when the module is off; a mistake is one WARN, never the gesture's failure. */
 	private void run(String what, Runnable making) {
 		if (!eventLog.isOn()) {

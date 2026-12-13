@@ -293,8 +293,10 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 					if (sellerNames != null) {
 						sellerNames.fill(lines); // 3.7.0, sellers B6
 					}
-					TicketCopyDTO copy = SalesCopyMapper.ticket(header, lines, payments.findBySalesHeader(header),
-							ticketCard(header, lines));
+					List<com.digithink.zsretail.core.model.Payment> ticketPayments = payments.findBySalesHeader(header);
+					TicketCopyDTO copy = SalesCopyMapper.ticket(header, lines, ticketPayments, ticketCard(header, lines));
+					// 3.7.0, exchange 3f: the vouchers of its voucher payments (the head office confirms their holds)
+					SalesCopyMapper.voucherPayments(copy, ticketPayments, foreignVouchers != null && foreignVouchers.on());
 					if (header.getExchangeReturnId() != null) { // 3.7.0, exchange part 1d: the return's number
 						copy.setExchangeReturnNumber(returnHeaders.findById(header.getExchangeReturnId())
 								.map(ReturnHeader::getReturnNumber).orElse(null));

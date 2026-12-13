@@ -59,6 +59,10 @@ public class SalesCopyReceiver {
 	@Autowired(required = false)
 	private HoVoucherRegistry voucherRegistry;
 
+	/** 3.7.0, exchange 3f: the voucher holds confirmed (or released) by each ticket copy (absent in hand-built tests). */
+	@Autowired(required = false)
+	private HoVoucherUseConfirmer voucherConfirmer;
+
 	@Autowired
 	public SalesCopyReceiver(HoTicketRepository tickets, HoReturnRepository returns, HoSessionRepository sessions,
 			StoreRepository stores, PlatformTransactionManager transactionManager) {
@@ -137,6 +141,9 @@ public class SalesCopyReceiver {
 		HoSalesCopyMapper.apply(ticket, copy);
 		ticket.setUpdatedAt(LocalDateTime.now());
 		tickets.save(ticket);
+		if (voucherConfirmer != null) { // 3.7.0, exchange 3f: its voucher payments' holds, in the same transaction
+			voucherConfirmer.fromTicket(store, copy);
+		}
 	}
 
 	/**

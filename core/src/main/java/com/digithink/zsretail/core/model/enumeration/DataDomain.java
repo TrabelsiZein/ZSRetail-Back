@@ -30,7 +30,13 @@ public enum DataDomain {
 	LOYALTY("ownership.loyalty", DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	SUPPLY("ownership.supply", DataOwner.LOCAL, DataOwner.HEAD_OFFICE, DataOwner.ERP),
 	/** 3.5.0, step 5: the ticket templates, copied down to the stores whose switch is on; no ownership line. */
-	TICKET_TEMPLATES(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE);
+	TICKET_TEMPLATES(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
+	/**
+	 * 3.7.0, exchange step 3, part 3f: the uses of a store's vouchers confirmed in the other stores, copied down to the
+	 * issuing store (raising its used and checked amounts); no ownership line. Pulled while the store takes part in the
+	 * vouchers between stores, and after its switch is turned off until the head office has nothing waiting for it.
+	 */
+	VOUCHER_USES(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE);
 
 	/** The domains with an ownership.&lt;x&gt; line, in order. */
 	private static final List<DataDomain> OWNERSHIP = Collections.unmodifiableList(
