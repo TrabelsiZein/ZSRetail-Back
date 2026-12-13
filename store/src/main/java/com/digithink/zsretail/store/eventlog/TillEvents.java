@@ -127,6 +127,24 @@ public class TillEvents {
 		return " du ticket " + done.getOriginalSalesNumber() + " du magasin " + done.getOriginalStoreCode();
 	}
 
+	/**
+	 * 3.7.0, exchange 2d: a return (or an exchange's return) of the store's own ticket saved without the head office's
+	 * check; written after the commit, so only for a return kept.
+	 */
+	public void returnNotChecked(ReturnHeader done, String reason) {
+		run("RETURN_NOT_CHECKED", () -> {
+			SalesHeader original = done.getOriginalSalesHeader();
+			String text = (done.getExchangeSalesHeaderId() != null ? "Échange, retour " : "Retour ") + done.getReturnNumber()
+					+ (original != null ? " du ticket " + original.getSalesNumber() : "")
+					+ " enregistré sans la vérification du siège (" + reason + ")."
+					+ " Les retours des autres magasins n'ont pas été comptés ; sa copie part avec l'envoi programmé.";
+			CashierSession session = done.getCashierSession();
+			eventLog.write(NewEvent.of(EventCode.RETURN_NOT_CHECKED).subject(done.getId(), done.getReturnNumber())
+					.session(session == null ? null : session.getId(), session == null ? null : session.getSessionNumber())
+					.amount(done.getTotalReturnAmount()).details(text));
+		});
+	}
+
 	/** A return done (process-return): the badge's owner when one allowed it comes by itself. */
 	public void returnDone(ReturnHeader done, int lineCount) {
 		run("RETURN_DONE", () -> {

@@ -108,6 +108,8 @@ Indexes:
     "Members import"): `LOYALTY_MEMBERS_IMPORTED`, one per real run at the head office
   - 3.7.0, exchange part 1b (subject `RETURN`, Notable; `roadmap/exchange.md`): `EXCHANGE_DONE`, one per exchange
     (`POST /exchange`); its return writes no `RETURN_DONE`
+  - 3.7.0, exchange part 2d (subject `RETURN`, Alert): `RETURN_NOT_CHECKED`, a return or an exchange of the store's
+    own ticket saved without the head office's check (offline, too slow, another refusal)
 - `RECEIPT_REPRINTED` is an Alert, because the ticket printer opens the drawer on every print.
 
 ## The helper: `EventLog`
@@ -171,6 +173,7 @@ pending events.
 | `PENDING_DELETED` (Notable) | `cancelPendingSale` (also the tables screen emptied) | ticket | total, lines (counted only when the module is on) |
 | `PAYMENT_CHANGED` (Alert) | `changePaymentMethod` | ticket | old → new method names, the payment's amount, the reason |
 | `RETURN_DONE` (Notable) | `ReturnHeaderService.processReturn` | return | amount, lines, ticket returned, cash or voucher; the badge's owner (MAKE_RETURN) |
+| `RETURN_NOT_CHECKED` (Alert, 3.7.0) | `OwnReturnGuard.confirm` (exchange 2d, written after the commit) | return | the return's amount; the return, the ticket, the reason ("le siège ne répond pas", "refus du siège CODE"...), the other stores' returns not counted, the copy leaving with the scheduled push |
 | `EXCHANGE_DONE` (Notable, 3.7.0) | `ExchangeService.exchange` (its return writes no `RETURN_DONE`, its ticket its `SALE_VALIDATED`) | return | the credit as the amount; the ticket given back, the return, the new ticket and its total, the difference paid, the rest kept as a voucher or given up; the badge's owner (MAKE_RETURN) |
 | `CASH_MOVEMENT` (Notable) | `CashMovementService.record` | movement | type, amount, note; the badge's owner when a badge allowed it |
 | `SESSION_OPENED` (Step), `SESSION_OPENING_GAP` (Notable) | `CashierSessionService.openSession` | session | the float; the gap: float left → float typed, the gap as the amount |
@@ -535,7 +538,7 @@ opens the Journal on the sessions it counts (`sessionIds`: a cashier's sessions 
 |---|---|---|
 | Tickets | `SALE_VALIDATED` | The same tickets (a pending ticket completed, a part paid apart: each its event). |
 | Tickets annulés | `PENDING_DELETED` | A split ticket whose lines were all paid apart is CANCELLED without that event (its parts are `SALE_VALIDATED` "partie payée"): the number is higher. |
-| Retours | `RETURN_DONE`, `EXCHANGE_DONE` | The same: an exchange's return (3.7.0) writes `EXCHANGE_DONE`, in the link since exchange part 1c. |
+| Retours | `RETURN_DONE`, `EXCHANGE_DONE` | The same: an exchange's return (3.7.0) writes `EXCHANGE_DONE`, in the link since exchange part 1c. `RETURN_NOT_CHECKED` (exchange 2d) is left out: a second row for the same return. |
 | Tickets avec remise | `LINE_DISCOUNT`, `CART_DISCOUNT`, `PROMO_CODE_ADDED` | The number counts tickets, the Journal gestures: several on one ticket, on a cart never sold, a discount taken off again; an automatic promotion writes no event. Never equal by nature. |
 | dont manuelles | `LINE_DISCOUNT`, `CART_DISCOUNT` | Tickets against gestures, as above. |
 | Dépenses, Prélèvements | `CASH_MOVEMENT` of kind `DEPENSE`, `PRELEVEMENT` | The same. |

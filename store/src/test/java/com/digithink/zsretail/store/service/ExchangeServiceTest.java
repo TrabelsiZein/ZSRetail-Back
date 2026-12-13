@@ -1183,6 +1183,169 @@ class ExchangeServiceTest {
 		}
 	}
 
+	// ─── 2d: the selling store protects its own tickets ──────────────
+
+	private final List<Long> ownCopies = new ArrayList<>();
+	private LiveAnswer<SalesCopyResultDTO> ownAnswer;
+
+	/** The guard over the real return and exchange: on or off, the client and the copy source given. */
+	private OwnReturnGuard own(boolean on, HeadOfficeClient client,
+			com.digithink.zsretail.store.holink.service.SalesDocumentSource source) throws Exception {
+		ForeignReturns takesPart = mock(ForeignReturns.class);
+		when(takesPart.on()).thenReturn(on);
+		OwnReturnGuard guard = new OwnReturnGuard();
+		set(guard, OwnReturnGuard.class, "foreignReturns", takesPart);
+		set(guard, OwnReturnGuard.class, "headOfficeClient", client);
+		set(guard, OwnReturnGuard.class, "salesDocumentSource", source);
+		set(guard, OwnReturnGuard.class, "tillEvents", readExchangeField("tillEvents"));
+		set(returns, ReturnHeaderService.class, "ownReturnGuard", guard);
+		set(exchange, ExchangeService.class, "ownReturnGuard", guard);
+		return guard;
+	}
+
+	private HeadOfficeClient ownClient() {
+		HeadOfficeClient client = mock(HeadOfficeClient.class);
+		when(client.ownReturn(org.mockito.ArgumentMatchers.any(ReturnCopyDTO.class))).thenAnswer(i -> {
+			calls.add("own return " + ((ReturnCopyDTO) i.getArgument(0)).getReturnNumber());
+			return ownAnswer;
+		});
+		return client;
+	}
+
+	/** The push's copy source: records the return asked for, its copy numbered as the return (its exchange's ticket). */
+	private com.digithink.zsretail.store.holink.service.SalesDocumentSource ownCopies() {
+		com.digithink.zsretail.store.holink.service.SalesDocumentSource source = mock(
+				com.digithink.zsretail.store.holink.service.SalesDocumentSource.class);
+		when(source.loadCopy(org.mockito.ArgumentMatchers.eq(
+				com.digithink.zsretail.store.holink.enumeration.SalesCopyType.RETURN),
+				org.mockito.ArgumentMatchers.anyLong())).thenAnswer(i -> {
+					Long id = i.getArgument(1);
+					ownCopies.add(id);
+					ReturnHeader header = savedReturnLines.stream().map(ReturnLine::getReturnHeader)
+							.filter(h -> id.equals(h.getId())).findFirst().get();
+					ReturnCopyDTO copy = new ReturnCopyDTO();
+					copy.setReturnNumber(header.getReturnNumber());
+					copy.setExchangeSalesNumber(header.getExchangeSalesHeaderId() == null ? null
+							: "sale " + header.getExchangeSalesHeaderId());
+					return copy;
+				});
+		return source;
+	}
+
+	@SuppressWarnings("unchecked")
+	private static <T> T refusingMock(Class<T> type) {
+		return mock(type, invocation -> {
+			throw new AssertionError("must not be touched: " + invocation.getMethod().getName());
+		});
+	}
+
+	private ProcessReturnRequestDTO plainReturn(SalesHeader original) {
+		ProcessReturnRequestDTO ret = request(original, none(), a).getReturnRequest();
+		ret.setReturnType(ReturnType.RETURN_VOUCHER);
+		return ret;
+	}
+
+	@Test
+	@DisplayName("2d: an own return recorded live (call 2 once, the return's copy as the push builds it); an own exchange"
+			+ " too, its copy read once the new ticket is named; the events as before, no RETURN_NOT_CHECKED")
+	void ownReturnRecordedLive() throws Exception {
+		own(true, ownClient(), ownCopies());
+		ownAnswer = LiveAnswer.ok(SalesCopyResultDTO.accepted("R"));
+		ReturnHeader done = returns.processReturn(plainReturn(original(null)), f.cashier);
+		assertEquals(Arrays.asList("own return " + done.getReturnNumber()), calls);
+		assertEquals(Arrays.asList(done.getId()), ownCopies);
+		assertEquals(1, log.all("RETURN_DONE").size());
+
+		ExchangeService.Result result = exchange.exchange(request(original(null), none(), f.item("B", 100.0)), f.cashier);
+		assertEquals(2, calls.size(), "one call for the exchange");
+		assertEquals(result.getReturnHeader().getId(), ownCopies.get(1));
+		assertEquals(result.getSale().getId(), result.getReturnHeader().getExchangeSalesHeaderId(),
+				"the new ticket named before the copy is read");
+		assertEquals(1, log.all("EXCHANGE_DONE").size());
+		assertTrue(log.all("RETURN_NOT_CHECKED").isEmpty());
+	}
+
+	@Test
+	@DisplayName("2d: refused after another store's return (409 FOREIGN_RETURN_OVER): process-return throws the refusal"
+			+ " (its transaction rolls it back); offline: the return is saved, RETURN_DONE and one RETURN_NOT_CHECKED")
+	void ownPlainReturn() throws Exception {
+		own(true, ownClient(), ownCopies());
+		Map<String, Object> params = new HashMap<>();
+		params.put("stores", "Boutique Lac (S02)");
+		ownAnswer = LiveAnswer.refused(409, "Line 1 (A): 1 asked, 0 left", OwnReturnGuard.RETURN_OVER, params);
+		SalesHeader original = original(null);
+		ExchangeRefusal refused = assertThrows(ExchangeRefusal.class,
+				() -> returns.processReturn(plainReturn(original), f.cashier));
+		assertEquals("FOREIGN_RETURN_OVER", refused.getCode());
+		assertEquals("Boutique Lac (S02)", refused.getParams().get("stores"));
+		Transactional tx = ReturnHeaderService.class.getMethod("processReturn", ProcessReturnRequestDTO.class,
+				com.digithink.zsretail.core.model.UserAccount.class).getAnnotation(Transactional.class);
+		assertTrue(Arrays.asList(tx.rollbackFor()).contains(Exception.class), "rolled back with its transaction");
+		assertTrue(log.all("RETURN_NOT_CHECKED").isEmpty());
+
+		log.rows.clear();
+		ownAnswer = LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.OFFLINE, "Read timed out"));
+		ReturnHeader done = returns.processReturn(plainReturn(original(null)), f.cashier);
+		assertNotNull(done.getId());
+		assertEquals(1, log.all("RETURN_DONE").size());
+		EventLogEntry row = log.only("RETURN_NOT_CHECKED");
+		assertTrue(row.getDetails().startsWith("Retour " + done.getReturnNumber() + " du ticket "), row.getDetails());
+		assertTrue(row.getDetails().contains("(le siège ne répond pas)"), row.getDetails());
+	}
+
+	@Test
+	@DisplayName("2d, through Spring's proxy: an own exchange refused over what is left rolls everything back (no event);"
+			+ " the head office offline, it commits once and RETURN_NOT_CHECKED is written after the commit")
+	void ownExchangeRollback() throws Exception {
+		OwnReturnGuard guard = own(true, ownClient(), ownCopies());
+		try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+			context.register(TransactionConfig.class);
+			context.getBeanFactory().registerSingleton("returnHeaderService", returns);
+			context.getBeanFactory().registerSingleton("salesHeaderService", f.sales);
+			context.getBeanFactory().registerSingleton("returnVoucherService", vouchers);
+			context.getBeanFactory().registerSingleton("paymentMethodRepository",
+					readExchangeField("paymentMethodRepository"));
+			context.getBeanFactory().registerSingleton("tillEvents", readExchangeField("tillEvents"));
+			context.getBeanFactory().registerSingleton("ownReturnGuard", guard);
+			context.registerBean(ExchangeService.class);
+			context.refresh();
+			ExchangeService proxied = context.getBean(ExchangeService.class);
+			transactions = context.getBean(RecordingTransactions.class);
+			Item b = f.item("B", 100.0);
+
+			ownAnswer = LiveAnswer.refused(409, "over", OwnReturnGuard.RETURN_OVER, null);
+			SalesHeader original = original(null);
+			ExchangeRefusal refused = assertThrows(ExchangeRefusal.class,
+					() -> proxied.exchange(request(original, none(), b), f.cashier));
+			assertEquals("FOREIGN_RETURN_OVER", refused.getCode());
+			assertEquals(1, transactions.rollbacks);
+			assertEquals(0, transactions.commits);
+			assertTrue(writesInTransaction.stream().allMatch(Boolean::booleanValue), "written inside the transaction");
+			assertTrue(exports.isEmpty(), "no export");
+			assertTrue(log.rows.isEmpty(), "no event");
+
+			ownAnswer = LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.OFFLINE, "timeout"));
+			proxied.exchange(request(original(null), none(), b), f.cashier); // the lists in memory keep the first try
+			assertEquals(1, transactions.commits);
+			assertEquals(1, log.all("EXCHANGE_DONE").size());
+			assertTrue(log.only("RETURN_NOT_CHECKED").getDetails().startsWith("Échange, retour "));
+		} finally {
+			transactions = null;
+		}
+	}
+
+	@Test
+	@DisplayName("2d, switch off: a return and an exchange of an own ticket make no call and read no copy (a client and a"
+			+ " source that fail when touched)")
+	void ownSwitchOffNoCall() throws Exception {
+		own(false, refusingMock(HeadOfficeClient.class),
+				refusingMock(com.digithink.zsretail.store.holink.service.SalesDocumentSource.class));
+		returns.processReturn(plainReturn(original(null)), f.cashier);
+		exchange.exchange(request(original(null), none(), f.item("B", 100.0)), f.cashier);
+		assertTrue(calls.isEmpty());
+		assertTrue(log.all("RETURN_NOT_CHECKED").isEmpty());
+	}
+
 	private Object readExchangeField(String name) throws Exception {
 		java.lang.reflect.Field field = ExchangeService.class.getDeclaredField(name);
 		field.setAccessible(true);

@@ -91,6 +91,10 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 	@Autowired(required = false)
 	private com.digithink.zsretail.store.service.ForeignReturnService foreignReturnService;
 
+	/** 3.7.0, exchange 2d: what the other stores returned of an own ticket (absent without a sales push). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.service.OwnReturnGuard ownReturnGuard;
+
 	/**
 	 * 3.6.0, conventions L5: a return is never deleted. The generic DELETE of _BaseController answers 405 here and touches
 	 * nothing: a return gives back stock, money, loyalty points and a convention's use (option B), none of which a delete
@@ -150,6 +154,48 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 				salesLine.getItem() == null ? null : salesLine.getItem().getItemCode(),
 				salesLine.getItem() == null ? null : salesLine.getItem().getName(), salesLine.getQuantity()));
 		return lineData;
+	}
+
+	/**
+	 * 3.7.0, exchange 2d: a line of an own ticket that the other stores took back entirely (or with this store's returns):
+	 * listed with what they returned, returnable false and the reason, nothing remaining.
+	 */
+	private static Map<String, Object> returnedElsewhere(com.digithink.zsretail.core.model.SalesLine salesLine,
+			BigDecimal returnedQuantity,
+			java.util.List<com.digithink.zsretail.core.link.dto.ForeignTicketDTO.Returned> others) {
+		Map<String, Object> lineData = new HashMap<>();
+		lineData.put("id", salesLine.getId());
+		lineData.put("item", itemData(salesLine.getItem()));
+		lineData.put("quantity", salesLine.getQuantity());
+		lineData.put("unitPrice", salesLine.getUnitPrice());
+		lineData.put("lineTotal", salesLine.getLineTotal());
+		lineData.put("vatPercent", salesLine.getVatPercent());
+		lineData.put("unitPriceIncludingVat", salesLine.getUnitPriceIncludingVat());
+		lineData.put("lineTotalIncludingVat", salesLine.getLineTotalIncludingVat());
+		lineData.put("returnedQuantity", returnedQuantity);
+		lineData.put("remainingQuantity", 0);
+		lineData.put("returnable", false);
+		lineData.put("returnedElsewhere", elsewhereData(others));
+		SellerNames.put(lineData, salesLine);
+		lineData.put("notReturnableReason", "Déjà repris par " + others.stream()
+				.map(by -> "le magasin " + (by.getStoreName() == null || by.getStoreName().trim().isEmpty()
+						? by.getStoreCode() : by.getStoreName() + " (" + by.getStoreCode() + ")"))
+				.collect(java.util.stream.Collectors.joining(", ")));
+		return lineData;
+	}
+
+	/** 3.7.0, exchange 2d: [{storeCode, storeName, quantity}] of the other stores that returned a line. */
+	private static java.util.List<Map<String, Object>> elsewhereData(
+			java.util.List<com.digithink.zsretail.core.link.dto.ForeignTicketDTO.Returned> others) {
+		java.util.List<Map<String, Object>> list = new java.util.ArrayList<>();
+		for (com.digithink.zsretail.core.link.dto.ForeignTicketDTO.Returned by : others) {
+			Map<String, Object> row = new HashMap<>();
+			row.put("storeCode", by.getStoreCode());
+			row.put("storeName", by.getStoreName());
+			row.put("quantity", by.getQuantity());
+			list.add(row);
+		}
+		return list;
 	}
 
 	private Map<String, Object> toListMap(ReturnHeader h) {
@@ -395,6 +441,10 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			// Calculate returned quantities (and amounts) for each sales line
 			ReturnHeaderService.Returned returned = ReturnHeaderService.Returned.of(returnHeaders, returnLineRepository);
 			boolean decimalAllowed = quantityPolicy.decimalAllowed();
+			// 3.7.0, exchange 2d: switch on, what the other stores returned of each line (one call to the head office);
+			// null when off or not answered: the local figures only
+			Map<Long, java.util.List<com.digithink.zsretail.core.link.dto.ForeignTicketDTO.Returned>> elsewhere = ownReturnGuard == null
+					? null : ownReturnGuard.elsewhere(salesHeader, salesLines);
 
 			// Build sales lines with remaining quantities (only include lines with
 			// remaining > 0)
@@ -404,6 +454,18 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 				BigDecimal originalQuantity = salesLine.getQuantity() == null ? BigDecimal.ZERO : salesLine.getQuantity();
 				BigDecimal returnedQuantity = returned.quantity(salesLine.getId());
 				BigDecimal remainingQuantity = Quantities.normalize(originalQuantity.subtract(returnedQuantity));
+				java.util.List<com.digithink.zsretail.core.link.dto.ForeignTicketDTO.Returned> others = elsewhere == null
+						? null : elsewhere.get(salesLine.getId());
+				BigDecimal othersQuantity = com.digithink.zsretail.store.service.OwnReturnGuard.total(others);
+				if (others != null && remainingQuantity.signum() > 0) {
+					// 2d: what the other stores took back is no longer returnable here
+					BigDecimal left = Quantities.normalize(remainingQuantity.subtract(othersQuantity).max(BigDecimal.ZERO));
+					if (left.signum() == 0) {
+						salesLinesWithRemaining.add(returnedElsewhere(salesLine, returnedQuantity, others));
+						continue;
+					}
+					remainingQuantity = left;
+				}
 
 				// Only include lines that still have remaining quantity to return
 				if (remainingQuantity.signum() > 0) {
@@ -430,7 +492,12 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 					// the return screen computes the amounts of a decimal return as processReturn does
 					if (salesLine.getLineTotalIncludingVat() != null) {
 						lineData.put("remainingLineTotalIncludingVat",
-								salesLine.getLineTotalIncludingVat() - returned.lineTotalIncludingVat(salesLine.getId()));
+								salesLine.getLineTotalIncludingVat() - returned.lineTotalIncludingVat(salesLine.getId())
+										- (others == null ? 0.0 : Quantities.shareOf(salesLine.getLineTotalIncludingVat(),
+												originalQuantity, othersQuantity)));
+					}
+					if (others != null) {
+						lineData.put("returnedElsewhere", elsewhereData(others)); // 3.7.0, exchange 2d
 					}
 					lineData.put("decimalReturned", returned.withDecimals(salesLine.getId()));
 					SellerNames.put(lineData, salesLine); // 3.7.0, sellers B5: the sold line's seller
@@ -548,6 +615,9 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 
 			return ResponseEntity.ok(returnResponse);
 
+		} catch (com.digithink.zsretail.store.exception.ExchangeRefusal e) { // 3.7.0, exchange 2d: another store took it back
+			log.warn("ReturnHeaderAPI::processReturn: refusal {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("ReturnHeaderAPI::processReturn:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Retour");

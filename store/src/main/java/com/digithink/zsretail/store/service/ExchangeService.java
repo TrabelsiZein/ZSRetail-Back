@@ -129,6 +129,10 @@ public class ExchangeService {
 	@Autowired(required = false)
 	private ForeignReturnService foreignReturnService;
 
+	/** 3.7.0, exchange step 2, part 2d: the head office's check of a return of an own ticket (absent without a sales push). */
+	@Autowired(required = false)
+	private OwnReturnGuard ownReturnGuard;
+
 	@Transactional(rollbackFor = Exception.class)
 	public Result exchange(ExchangeRequestDTO request, UserAccount currentUser) throws Exception {
 		ProcessReturnRequestDTO returnRequest = request == null ? null : request.getReturnRequest();
@@ -213,6 +217,10 @@ public class ExchangeService {
 		// last step before the commit: not answered or refused, everything above is rolled back
 		if (foreign) {
 			foreignReturnService.confirm(returned, sale.getSalesNumber());
+		} else if (ownReturnGuard != null) {
+			// 2d: this store's own ticket, the same call; refused over what is left (another store took it back), all
+			// rolls back; the head office offline, the exchange goes on
+			ownReturnGuard.confirm(returned);
 		}
 
 		double differencePaid = Quantities.roundAmount(Math.max(0.0, total - creditUsed));

@@ -45,6 +45,8 @@ final class ReturnedQuantities {
 
 	private final Map<Integer, HoTicketLine> lines = new TreeMap<>();
 	private final Map<Integer, BigDecimal> returned = new TreeMap<>();
+	/** 3.7.0, exchange 2d: what each store returned of each line (store id, null for a row without one). */
+	private final Map<Integer, Map<Long, BigDecimal>> byStore = new TreeMap<>();
 
 	private ReturnedQuantities(List<HoTicketLine> ticketLines) {
 		List<HoTicketLine> sorted = new ArrayList<>(ticketLines);
@@ -63,24 +65,30 @@ final class ReturnedQuantities {
 	 */
 	static ReturnedQuantities of(List<HoTicketLine> ticketLines, List<Row> rows, Long skipStoreId, String skipReturnNumber) {
 		ReturnedQuantities result = new ReturnedQuantities(ticketLines);
-		Map<String, BigDecimal> byItem = new LinkedHashMap<>();
+		Map<String, Map<Long, BigDecimal>> byItem = new LinkedHashMap<>();
 		for (Row row : rows) {
 			if (skipReturnNumber != null && skipReturnNumber.equals(row.returnNumber) && Objects.equals(skipStoreId, row.storeId)) {
 				continue;
 			}
 			HoTicketLine line = row.originalLineNo == null ? null : result.lines.get(row.originalLineNo);
 			if (line != null && Objects.equals(line.getItemCode(), row.itemCode)) {
-				result.returned.merge(line.getLineNo(), row.quantity, BigDecimal::add);
+				result.add(line.getLineNo(), row.storeId, row.quantity);
 			} else if (row.itemCode != null) {
-				byItem.merge(row.itemCode, row.quantity, BigDecimal::add);
+				byItem.computeIfAbsent(row.itemCode, code -> new LinkedHashMap<>()).merge(row.storeId, row.quantity,
+						BigDecimal::add);
 			}
 		}
-		byItem.forEach(result::spread);
+		byItem.forEach((itemCode, stores) -> stores.forEach((storeId, quantity) -> result.spread(itemCode, storeId, quantity)));
 		return result;
 	}
 
+	private void add(Integer lineNo, Long storeId, BigDecimal quantity) {
+		returned.merge(lineNo, quantity, BigDecimal::add);
+		byStore.computeIfAbsent(lineNo, no -> new LinkedHashMap<>()).merge(storeId, quantity, BigDecimal::add);
+	}
+
 	/** An item's quantity returned without its line: on its lines in order, each up to what is left, the rest on the last. */
-	private void spread(String itemCode, BigDecimal quantity) {
+	private void spread(String itemCode, Long storeId, BigDecimal quantity) {
 		BigDecimal left = quantity;
 		Integer last = null;
 		for (HoTicketLine line : lines.values()) {
@@ -91,12 +99,12 @@ final class ReturnedQuantities {
 			BigDecimal room = remaining(last);
 			BigDecimal taken = left.min(room);
 			if (taken.signum() > 0) {
-				returned.merge(last, taken, BigDecimal::add);
+				add(last, storeId, taken);
 				left = left.subtract(taken);
 			}
 		}
 		if (last != null && left.signum() > 0) {
-			returned.merge(last, left, BigDecimal::add);
+			add(last, storeId, left);
 		}
 	}
 
@@ -108,6 +116,11 @@ final class ReturnedQuantities {
 	/** Already returned of this line (0 for a line the ticket does not have). */
 	BigDecimal returned(Integer lineNo) {
 		return returned.getOrDefault(lineNo, BigDecimal.ZERO);
+	}
+
+	/** 3.7.0, exchange 2d: what each store returned of this line, by store id (empty when nothing). */
+	Map<Long, BigDecimal> byStore(Integer lineNo) {
+		return byStore.getOrDefault(lineNo, new LinkedHashMap<>());
 	}
 
 	/** The line's quantity less what is returned, never below 0. */

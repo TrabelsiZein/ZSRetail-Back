@@ -396,6 +396,67 @@ class HoForeignReturnsServiceTest {
 				refused(() -> service.liveReturn(d, returned("RET-D-2", null, l("A", 1, null)))).getCode());
 	}
 
+	// ─── 2d: the selling store protects its own tickets ──────────────
+
+	/** "lineNo:STORE=quantity,..." for each line that some store returned. */
+	private static String returnedBy(ForeignTicketDTO ticket) {
+		return ticket.getLines().stream().filter(l -> !l.getReturnedBy().isEmpty())
+				.map(l -> l.getLineNo() + ":" + l.getReturnedBy().stream()
+						.map(r -> r.getStoreCode() + "/" + r.getStoreName() + "=" + r.getQuantity().toPlainString())
+						.collect(Collectors.joining(",")))
+				.collect(Collectors.joining(" "));
+	}
+
+	@Test
+	@DisplayName("2d: the ticket's lines say which store returned how much (C and D on line 1, C on line 2)")
+	void returnedByStore() {
+		tx(() -> service.liveReturn(c, returned("RET-C-1", "STORE-D", l("A", 1, 1), l("B", 1, 2))));
+		tx(() -> service.liveReturn(d, returned("RET-D-1", null, l("A", 1, 1))));
+		ForeignTicketDTO ticket = ask(d, NUMBER);
+		assertEquals("1:2/0 2:1/0 3:0/1", left(ticket));
+		assertEquals("1:STORE-C/Magasin C=1,STORE-D/Magasin D=1 2:STORE-C/Magasin C=1", returnedBy(ticket));
+		assertEquals(returnedBy(ticket), returnedBy(ask(b, NUMBER)), "the same for another store");
+	}
+
+	@Test
+	@DisplayName("2d: the selling store's own return over what is left after C's: 409 naming C (\"Magasin C (STORE-C)\"),"
+			+ " nothing saved; over its own returns only: no store named")
+	void ownOverNamesStores() {
+		tx(() -> service.liveReturn(c, returned("RET-C-1", "STORE-D", l("A", 2, 1))));
+		ForeignReturnRefusal over = refused(() -> service.liveReturn(d, returned("RET-D-1", null, l("A", 1, 1))));
+		assertEquals(409, over.getStatus());
+		assertEquals(HoForeignReturnsService.RETURN_OVER, over.getCode());
+		assertEquals("Magasin C (STORE-C)", over.getParams().get("stores"));
+		assertEquals(1, returnRows(), "nothing saved");
+
+		assertTrue(tx(() -> service.liveReturn(d, returned("RET-D-2", null, l("B", 1, 2)))).isAccepted());
+		ForeignReturnRefusal ownOnly = refused(() -> service.liveReturn(d, returned("RET-D-3", null, l("B", 1, 2))));
+		assertEquals(HoForeignReturnsService.RETURN_OVER, ownOnly.getCode());
+		assertFalse(ownOnly.getParams().containsKey("stores"), ownOnly.getParams().toString());
+	}
+
+	@Test
+	@DisplayName("2d: a number printed by two stores is each one's own ticket when that store asks; a third store still"
+			+ " gets 409 ambiguous")
+	void ownTicketWinsAmbiguity() {
+		ticket(c, NUMBER, line("Z", 1));
+		assertEquals("STORE-D", ask(d, NUMBER).getStoreCode());
+		assertEquals("STORE-C", ask(c, NUMBER).getStoreCode());
+		assertEquals("Z", ask(c, NUMBER).getLines().get(0).getItemCode());
+		assertEquals(HoForeignReturnsService.TICKET_AMBIGUOUS, refused(() -> service.ticket(b, NUMBER)).getCode());
+	}
+
+	@Test
+	@DisplayName("2d: the label of a store: its name and code, the code alone without a name")
+	void storeLabel() {
+		Store named = new Store();
+		named.setCode("S02");
+		named.setName("Boutique Lac");
+		assertEquals("Boutique Lac (S02)", HoForeignReturnsService.label(named));
+		named.setName(" ");
+		assertEquals("S02", HoForeignReturnsService.label(named));
+	}
+
 	@Test
 	@DisplayName("The API answers {error, code, params} with the refusal's status, 200 with the ticket")
 	void apiAnswers() {

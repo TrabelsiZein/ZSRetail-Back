@@ -48,6 +48,16 @@ public class ForeignTicketDTO {
 
 	private List<Line> lines = new ArrayList<>();
 
+	/** 3.7.0, exchange 2d: what one store returned of a line. */
+	@Data
+	@NoArgsConstructor
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class Returned {
+		private String storeCode;
+		private String storeName;
+		private BigDecimal quantity;
+	}
+
 	/** One line of the ticket, as its copy, with its returned and remaining quantities. */
 	@Data
 	@NoArgsConstructor
@@ -75,5 +85,11 @@ public class ForeignTicketDTO {
 		private Double lineTotalIncludingVat;
 		private String sellerCode;
 		private String sellerName;
+		/**
+		 * 3.7.0, exchange 2d: what each store returned of this line, the asking store included (the selling store's own
+		 * return screen names the others); absent when nothing is returned.
+		 */
+		@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+		private List<Returned> returnedBy = new ArrayList<>();
 	}
 }

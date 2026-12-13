@@ -179,6 +179,16 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   convention card or a loyalty card (until 2e), process-return of such a ticket (`FOREIGN_EXCHANGE_ONLY`). The
   readers of the original ticket use the snapshot (copies, journal, receipt, ERP export: the number as text, the
   customer when this store has it, else the default one). RFID tags and the sellers of the return lines left out.
+- Exchange step 2, part 2d (`docs/roadmap/exchange.md`): the selling store protects its own tickets. Switch on, every
+  return or exchange of the store's own ticket asks the head office (call 2, the push's own copy) as its last step
+  before the commit: over what the other stores left (`FOREIGN_RETURN_OVER`, the stores named in `params.stores`)
+  everything rolls back; offline, too slow (the convention question's 1 s / 2 s, no new key) or any other refusal, the
+  return goes on, its copy leaves with the scheduled push, and one event `RETURN_NOT_CHECKED` (Alert) says so. The
+  lookup of an own ticket asks the head office once: each line's `returnedElsewhere`, its remaining quantity and
+  amount less the other stores' share, a line taken back entirely elsewhere listed as not returnable; no answer, the
+  local figures. process-return answers a coded refusal `{error, code, params}` (it was a 500). Head office: the
+  ticket's lines say which store returned how much (`returnedBy`), a number printed by several stores is the asking
+  store's own ticket. Switch off or no sales push (`OwnReturnGuard`, `SALES_TO_HEAD_OFFICE`): no call, no query.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,

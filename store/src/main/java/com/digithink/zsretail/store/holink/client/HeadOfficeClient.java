@@ -553,6 +553,35 @@ public class HeadOfficeClient {
 		}
 	}
 
+	/**
+	 * 3.7.0, exchange step 2, part 2d: call 1 for this store's own ticket, on the return screen (what the other stores
+	 * returned of it). The cashier does not wait for it: the shorter timeouts of the convention question (1 s, 2 s).
+	 */
+	public LiveAnswer<ForeignTicketDTO> ownTicket(String salesNumber) {
+		try {
+			URI uri = UriComponentsBuilder.fromHttpUrl(baseUrl + FOREIGN_TICKETS_PATH + "/{number}").encode()
+					.buildAndExpand(salesNumber == null ? "" : salesNumber).toUri();
+			return live(conventionTemplate, HttpMethod.GET, uri, null, ForeignTicketDTO.class);
+		} catch (RuntimeException e) {
+			return LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.ERROR,
+					"head office call failed (" + cause(e) + ")"));
+		}
+	}
+
+	/**
+	 * 3.7.0, exchange step 2, part 2d: call 2 for a return of this store's own ticket, checked against the other stores'
+	 * returns and saved at once. The return goes on without an answer: the convention question's timeouts (1 s, 2 s).
+	 */
+	public LiveAnswer<SalesCopyResultDTO> ownReturn(ReturnCopyDTO copy) {
+		try {
+			URI uri = UriComponentsBuilder.fromHttpUrl(baseUrl + FOREIGN_RETURNS_PATH).build().toUri();
+			return live(conventionTemplate, HttpMethod.POST, uri, copy, SalesCopyResultDTO.class);
+		} catch (RuntimeException e) {
+			return LiveAnswer.notAnswered(HeadOfficeCallResult.failure(HeadOfficeLinkState.ERROR,
+					"head office call failed (" + cause(e) + ")"));
+		}
+	}
+
 	/** A live question on the live RestTemplate (short timeouts), as {@link #live(RestTemplate, HttpMethod, URI, Object, Class)}. */
 	private <T> LiveAnswer<T> live(HttpMethod method, URI uri, Object body, Class<T> answerType) {
 		return live(liveTemplate, method, uri, body, answerType);

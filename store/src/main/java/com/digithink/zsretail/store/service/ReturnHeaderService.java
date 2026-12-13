@@ -108,6 +108,10 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 	@Autowired
 	private ScannedTicketPaymentRepository scannedTicketPaymentRepository;
 
+	/** 3.7.0, exchange 2d: the head office's check of a return of an own ticket (absent without a sales push). */
+	@Autowired(required = false)
+	private OwnReturnGuard ownReturnGuard;
+
 	@Override
 	protected _BaseRepository<ReturnHeader, Long> getRepository() {
 		return returnHeaderRepository;
@@ -391,7 +395,13 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 	 */
 	@Transactional(rollbackFor = Exception.class)
 	public ReturnHeader processReturn(ProcessReturnRequestDTO request, UserAccount currentUser) throws Exception {
-		return doProcessReturn(request, currentUser, false);
+		ReturnHeader done = doProcessReturn(request, currentUser, false);
+		// 3.7.0, exchange 2d: switch on, the head office checks the other stores' returns and saves this one (call 2),
+		// the last step before the commit; refused over what is left, everything above rolls back
+		if (ownReturnGuard != null) {
+			ownReturnGuard.confirm(done);
+		}
+		return done;
 	}
 
 	/**

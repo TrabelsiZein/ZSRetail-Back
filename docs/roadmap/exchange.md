@@ -378,6 +378,58 @@ A store gives back, in an exchange only, a ticket of another store of the networ
   `RfidSaleTagsTest.foreignLineLeftAlone`, `ReturnExportWholeReturnTest.foreignReturn`,
   `ReturnHeaderForeignOriginalTest`. `InstallationBeansProofTest` 172 to 173.
 
+### Part 2d, what was built and decided
+
+The selling store protects its own tickets: another store may have taken some of it back meanwhile.
+
+- **Where**: a new `OwnReturnGuard` (store, `SALES_TO_HEAD_OFFICE`: only a store whose tickets are at the head office
+  for the other stores to take back; a linked store without the sales push has no guard and nothing changes there).
+  Its switch is `ForeignReturns.on()`, read at each question. Off: no call, no query, no copy read
+  (`OwnReturnGuardTest.switchOff`, `ExchangeServiceTest.ownSwitchOffNoCall`: a client and a copy source that fail
+  when touched).
+- **Call 2 on every return or exchange of an own ticket**, the last step before the commit:
+  `ReturnHeaderService.processReturn` after `doProcessReturn` (not edited), `ExchangeService.exchange` where 2c
+  calls `ForeignReturnService.confirm` (the new ticket named first). The copy is the push's own
+  (`SalesDocumentSource.loadCopy(RETURN, id)`: the card, the sellers, the line positions, the new ticket's number),
+  so the later scheduled push is the same copy and only updates the head office's row.
+- **Refused over what is left** (`FOREIGN_RETURN_OVER` 409): `ExchangeRefusal` with the head office's text and
+  params, everything rolls back (the return, the voucher, the stock, the exchange's sale; no event: the event log
+  writes after the commit). The head office names the other stores that took the line back
+  (`params.stores`, "Boutique Lac (S02)", only when some other store did); the front has its own text for it
+  (`serverErrors.FOREIGN_RETURN_OVER_STORES`, "déjà repris par Boutique Lac (S02)"). process-return now answers an
+  `ExchangeRefusal` as `{error, code, params}` with its status (it was a 500).
+- **Lenient otherwise**: no answer within the timeouts, any other refusal (`FOREIGN_RETURN_LINE_UNKNOWN`,
+  `FOREIGN_RETURNS_OFF`, a 500...), a copy "not accepted", the copy or the call failing: the return goes on as before
+  2d, its copy leaves with the scheduled push, and one event `RETURN_NOT_CHECKED` (Alert, subject the return, its
+  amount, the reason in French) says the other stores' returns were not counted. Only the over-quantity refusal stops
+  a return: the others say nothing about the quantity and would block the cashier for a head office problem.
+- **Timeouts**: no new key. The convention question's live template (connect 1 s, read 2 s,
+  `HeadOfficeClient.CONVENTION_*_TIMEOUT_MS`), shorter than the foreign calls' 2 s / 3 s: an own return does not
+  need the head office, the cashier should not wait for it. New client calls `ownTicket`, `ownReturn`.
+- **Lookup of an own ticket** (`GET /return-header/ticket-details`): switch on, one call 1 per lookup
+  (`OwnReturnGuard.elsewhere`); the head office's `returnedBy` per line, this store's own entries left out, matched
+  to the local lines by their position (`SalesCopyMapper.linePositions`) and checked by item code. A line gets
+  `returnedElsewhere: [{storeCode, storeName, quantity}]`, its `remainingQuantity` and
+  `remainingLineTotalIncludingVat` less the other stores' share. A line taken back entirely elsewhere is listed with
+  `returnable: false` and "Déjà repris par le magasin …" (it was simply missing before). No answer, a refusal (the
+  ticket not at the head office yet: 404), or the head office answering another store's ticket with that number: the
+  local figures only.
+- **Head office**: `ForeignTicketDTO.Line.returnedBy` (`storeCode`, `storeName`, `quantity`, absent when empty);
+  `ReturnedQuantities` keeps the quantities per store; a number printed by several stores is the asking store's
+  own ticket when it has one (the other stores still get `FOREIGN_TICKET_AMBIGUOUS`).
+- **Not done, and why**: there is no cancel of a saved return (`DELETE /return-header/{id}` answers 405 since 3.6.0,
+  no code sets a return CANCELLED), so "cancelling a return" has nothing to call; `ReturnDeleteClosedTest` still
+  pins it. A ticket not yet at the head office is accepted unchecked (2b).
+- **Known limit**: a return saved while the head office was offline and not pushed yet is not counted by the head
+  office; for the few minutes until the push, a store's later own return is checked against the other stores without
+  it (the local check still counts it). The lookup shows the true figure (local returns plus the other stores').
+- Tests: `HoForeignReturnsServiceTest` (`returnedByStore`, `ownOverNamesStores`, `ownTicketWinsAmbiguity`,
+  `storeLabel`), `OwnReturnGuardTest` (accepted, refused with the stores, every lenient outcome and its event, the
+  switch off, the lookup and its local-only cases, ticket-details with and without an answer, process-return's 409),
+  `ExchangeServiceTest` 2d (an own return and exchange recorded live, the refusal of a return, offline goes on with
+  its event, the exchange's rollback and its offline commit through Spring's proxy, the switch off).
+  `InstallationBeansProofTest` 173 to 174.
+
 ## Later (after 01/01)
 
 - Step 2, tickets of other stores (above); step 3, vouchers of other stores: the head office as the authority (both the origin

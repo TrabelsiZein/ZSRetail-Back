@@ -86,6 +86,12 @@ public class HoForeignReturnsService {
 			throw new ForeignReturnRefusal(404, TICKET_UNKNOWN, "No ticket " + salesNumber + " at the head office",
 					params("salesNumber", salesNumber));
 		}
+		// 3.7.0, exchange 2d: the asking store's own ticket wins (its return screen asks for its own tickets)
+		List<HoTicket> own = found.stream().filter(t -> t.getStore() != null && asking.getId() != null
+				&& asking.getId().equals(t.getStore().getId())).collect(Collectors.toList());
+		if (own.size() == 1) {
+			found = own;
+		}
 		if (found.size() > 1) {
 			List<String> codes = found.stream().map(t -> t.getStore().getCode()).sorted().collect(Collectors.toList());
 			Map<String, Object> params = params("salesNumber", salesNumber);
@@ -97,7 +103,7 @@ public class HoForeignReturnsService {
 		Store selling = ticket.getStore();
 		sellingTakesPart(selling);
 		ReturnedQuantities quantities = returned(ticket, selling, null, null);
-		return answer(ticket, selling, quantities);
+		return answer(ticket, selling, quantities, storesOf(quantities));
 	}
 
 	/** Call 2, POST /ho/returns/live: the return copy, checked against the ticket locked, then saved. */
@@ -123,7 +129,7 @@ public class HoForeignReturnsService {
 					+ selling.getCode() + " at the head office", params("salesNumber", copy.getOriginalSalesNumber()));
 		}
 		if (ticket != null && COMPLETED.equals(copy.getStatus())) {
-			check(copy, foreign, returned(ticket, selling, asking.getId(), copy.getReturnNumber()));
+			check(copy, foreign, returned(ticket, selling, asking.getId(), copy.getReturnNumber()), asking);
 		}
 		try {
 			receiver.saveReturn(asking, copy);
@@ -137,7 +143,7 @@ public class HoForeignReturnsService {
 	}
 
 	/** Every line within what is left of its ticket line; a line of another store's ticket names its line. */
-	private static void check(ReturnCopyDTO copy, boolean foreign, ReturnedQuantities quantities) {
+	private void check(ReturnCopyDTO copy, boolean foreign, ReturnedQuantities quantities, Store asking) {
 		Map<Integer, BigDecimal> asked = new LinkedHashMap<>();
 		int position = 0;
 		for (ReturnLineCopyDTO line : copy.getLines() == null ? new ArrayList<ReturnLineCopyDTO>() : copy.getLines()) {
@@ -168,6 +174,11 @@ public class HoForeignReturnsService {
 				params.put("itemCode", sold.getItemCode());
 				params.put("requested", Quantities.normalize(entry.getValue()));
 				params.put("remaining", Quantities.normalize(left));
+				// 3.7.0, exchange 2d: the other stores that returned this line ("Boutique Lac (S02)"), when any
+				String elsewhere = elsewhere(quantities.byStore(entry.getKey()), asking);
+				if (elsewhere != null) {
+					params.put("stores", elsewhere);
+				}
 				throw new ForeignReturnRefusal(409, RETURN_OVER, "Line " + entry.getKey() + " (" + sold.getItemCode()
 						+ "): " + Quantities.normalize(entry.getValue()) + " asked, " + Quantities.normalize(left) + " left",
 						params);
@@ -215,7 +226,40 @@ public class HoForeignReturnsService {
 		return ReturnedQuantities.of(ticket.getLines(), rows, skipStoreId, skipReturnNumber);
 	}
 
-	private static ForeignTicketDTO answer(HoTicket ticket, Store selling, ReturnedQuantities quantities) {
+	/** 3.7.0, exchange 2d: the stores that returned something of the ticket, by id (one query; none when nothing). */
+	private Map<Long, Store> storesOf(ReturnedQuantities quantities) {
+		java.util.Set<Long> ids = new java.util.LinkedHashSet<>();
+		quantities.lines().keySet().forEach(lineNo -> quantities.byStore(lineNo).keySet().forEach(id -> {
+			if (id != null) {
+				ids.add(id);
+			}
+		}));
+		Map<Long, Store> found = new LinkedHashMap<>();
+		if (!ids.isEmpty()) {
+			stores.findAllById(ids).forEach(store -> found.put(store.getId(), store));
+		}
+		return found;
+	}
+
+	/** 3.7.0, exchange 2d: the stores other than the asking one that returned something of a line; null when none. */
+	private String elsewhere(Map<Long, BigDecimal> byStore, Store asking) {
+		List<Long> ids = byStore.keySet().stream().filter(id -> id != null && !id.equals(asking.getId()))
+				.collect(Collectors.toList());
+		if (ids.isEmpty()) {
+			return null;
+		}
+		List<String> names = new ArrayList<>();
+		stores.findAllById(ids).forEach(store -> names.add(label(store)));
+		return names.isEmpty() ? null : String.join(", ", names);
+	}
+
+	/** "Boutique Lac (S02)", the code alone without a name. */
+	static String label(Store store) {
+		return blank(store.getName()) ? store.getCode() : store.getName() + " (" + store.getCode() + ")";
+	}
+
+	private static ForeignTicketDTO answer(HoTicket ticket, Store selling, ReturnedQuantities quantities,
+			Map<Long, Store> returning) {
 		ForeignTicketDTO dto = new ForeignTicketDTO();
 		dto.setStoreCode(selling.getCode());
 		dto.setStoreName(selling.getName());
@@ -254,6 +298,14 @@ public class HoForeignReturnsService {
 			out.setLineTotalIncludingVat(line.getLineTotalIncludingVat());
 			out.setSellerCode(line.getSellerCode());
 			out.setSellerName(line.getSellerName());
+			quantities.byStore(line.getLineNo()).forEach((storeId, quantity) -> { // 3.7.0, exchange 2d
+				Store store = storeId == null ? null : returning.get(storeId);
+				ForeignTicketDTO.Returned by = new ForeignTicketDTO.Returned();
+				by.setStoreCode(store == null ? null : store.getCode());
+				by.setStoreName(store == null ? null : store.getName());
+				by.setQuantity(Quantities.normalize(quantity));
+				out.getReturnedBy().add(by);
+			});
 			dto.getLines().add(out);
 		}
 		return dto;

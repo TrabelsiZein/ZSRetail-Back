@@ -65,6 +65,12 @@ public enum EventCode {
 	 * total, the difference paid, the rest (kept as a voucher or given up). Its return writes no RETURN_DONE.
 	 */
 	EXCHANGE_DONE(EventSubject.RETURN, NOTABLE, "Échange effectué"),
+	/**
+	 * 3.7.0, exchange step 2, part 2d (OwnReturnGuard): a return or an exchange of the store's own ticket saved without
+	 * the head office's check of the other stores' returns (offline, too slow, another refusal); its copy leaves with the
+	 * scheduled push.
+	 */
+	RETURN_NOT_CHECKED(EventSubject.RETURN, ALERT, "Retour non vérifié par le siège"),
 
 	// ── Cash ──
 	CASH_MOVEMENT(EventSubject.CASH_MOVEMENT, NOTABLE, "Mouvement de caisse"),
