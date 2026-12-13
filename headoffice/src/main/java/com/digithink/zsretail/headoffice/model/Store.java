@@ -107,6 +107,15 @@ public class Store extends _BaseEntity {
 	@Column(name = "convention_requires_online")
 	private Boolean conventionRequiresOnline;
 
+	/**
+	 * 3.7.0, exchange step 2, part 2a: the store takes part in the exchanges between stores ("Participe aux échanges
+	 * inter-magasins"). On: it accepts the tickets of the other stores taking part (exchange only) and protects its own
+	 * (a ticket of its own exchanged elsewhere is marked here). Off (default, null read as false): its tickets are its
+	 * own business, as before. Sent with each heartbeat answer; the store saves it (hol_link_right, FOREIGN_RETURNS).
+	 */
+	@Column(name = "foreign_returns")
+	private Boolean foreignReturns;
+
 	// ─── Catalogue and selling price settings (step 6) ────────────────────────
 	// Same rules as the loyalty switches: null read as false; a PUT without the field leaves it as it is.
 

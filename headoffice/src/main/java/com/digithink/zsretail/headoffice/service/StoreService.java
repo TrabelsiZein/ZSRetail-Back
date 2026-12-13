@@ -154,6 +154,7 @@ public class StoreService extends _BaseService<Store, Long> {
 		store.setRedeemRequiresOnline(Boolean.TRUE.equals(input.getRedeemRequiresOnline()));
 		store.setEnrolRequiresOnline(Boolean.TRUE.equals(input.getEnrolRequiresOnline()));
 		store.setConventionRequiresOnline(Boolean.TRUE.equals(input.getConventionRequiresOnline())); // 3.6.0, S1
+		store.setForeignReturns(Boolean.TRUE.equals(input.getForeignReturns())); // 3.7.0, exchange 2a
 		store.setMayChangePrices(Boolean.TRUE.equals(input.getMayChangePrices()));
 		store.setCanPurchase(Boolean.TRUE.equals(input.getCanPurchase()));
 		store.setManagesTicketTemplates(Boolean.TRUE.equals(input.getManagesTicketTemplates())); // 3.5.0, step 5
@@ -226,6 +227,9 @@ public class StoreService extends _BaseService<Store, Long> {
 		}
 		if (input.getConventionRequiresOnline() != null) { // 3.6.0, conventions S1
 			store.setConventionRequiresOnline(input.getConventionRequiresOnline());
+		}
+		if (input.getForeignReturns() != null) { // 3.7.0, exchange 2a
+			store.setForeignReturns(input.getForeignReturns());
 		}
 		if (input.getMayChangePrices() != null) {
 			store.setMayChangePrices(input.getMayChangePrices());

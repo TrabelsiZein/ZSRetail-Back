@@ -298,4 +298,10 @@ public class AppConfigDTO {
 	 * head office (no till). A missing field (an older backend) reads on the front as before: the Returns button shown.
 	 */
 	private ReturnModesConfigDTO returnModes;
+
+	/**
+	 * 3.7.0, exchange step 2, part 2a: true on a store whose head office row has "Participe aux échanges inter-magasins"
+	 * (received with the heartbeat, saved); false elsewhere, and a missing field (an older backend) reads as false.
+	 */
+	private boolean foreignReturnsEnabled;
 }

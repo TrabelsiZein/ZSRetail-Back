@@ -95,6 +95,8 @@ public class HeadOfficeHeartbeatAPI {
 		answer.setTicketTemplatesManaged(Boolean.TRUE.equals(store.getManagesTicketTemplates()));
 		// 3.6.0, conventions S1: the "online only" switch of the conventions with limits (null: false)
 		answer.setConventionRequiresOnline(Boolean.TRUE.equals(store.getConventionRequiresOnline()));
+		// 3.7.0, exchange 2a: the store takes part in the exchanges between stores (null: false)
+		answer.setForeignReturns(Boolean.TRUE.equals(store.getForeignReturns()));
 		return answer;
 	}
 

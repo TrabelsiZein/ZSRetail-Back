@@ -76,7 +76,8 @@ class AppConfigAPITest {
 			"eventLogTillCodes", "conventionEnabled", "erpInvoiceNow", "posCustomerSelectionEnabled",
 			"transferReceptionEnabled", "locationStockEnabled", "posManagement",
 			"sellerEnabled", "sellerMode", // 3.7.0
-			"returnModes"); // 3.7.0, exchange part 1a
+			"returnModes", // 3.7.0, exchange part 1a
+			"foreignReturnsEnabled"); // 3.7.0, exchange part 2a
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -672,6 +673,23 @@ class AppConfigAPITest {
 		} finally {
 			SETUP_OVERRIDES.clear();
 		}
+	}
+
+	@Test
+	@DisplayName("3.7.0, exchange part 2a: foreignReturnsEnabled false without the store's switch bean (every installation"
+			+ " of the tests), the bean's value with it")
+	void foreignReturnsEnabled() throws Exception {
+		for (AppConfigDTO c : Arrays.asList(standalone(), dynamics(), linkedStore(), headOffice())) {
+			assertFalse(c.isForeignReturnsEnabled(), "no bean: off");
+		}
+		assertEquals("false", new ObjectMapper().valueToTree(linkedStore()).get("foreignReturnsEnabled").toString());
+		AppConfigAPI api = new AppConfigAPI(null, null, null);
+		boolean[] on = { false };
+		inject(api, AppConfigAPI.class, "foreignReturnsSwitch",
+				(com.digithink.zsretail.core.link.ForeignReturnsSwitch) () -> on[0]);
+		assertFalse(api.foreignReturnsEnabled(), "the switch off");
+		on[0] = true;
+		assertTrue(api.foreignReturnsEnabled(), "the switch on");
 	}
 
 	private static void inject(Object target, Class<?> declaringClass, String fieldName, Object value) throws Exception {

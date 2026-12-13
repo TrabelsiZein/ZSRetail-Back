@@ -48,6 +48,12 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 	 */
 	private Boolean conventionRequiresOnline;
 
+	/**
+	 * 3.7.0, exchange step 2, part 2a: the store takes part in the exchanges between stores (ho_store.foreign_returns);
+	 * null from an older head office (the store keeps what it saved). An older store ignores it.
+	 */
+	private Boolean foreignReturns;
+
 	public HeadOfficeHeartbeatAnswerDTO(String storeCode, String serverTime, Boolean canEditMembers,
 			Boolean canAdjustPoints, Boolean redeemRequiresOnline, Boolean enrolRequiresOnline) {
 		this(storeCode, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline, enrolRequiresOnline, null,

@@ -62,6 +62,16 @@ class HoExchangeColumnsTest {
 	}
 
 	@Test
+	@DisplayName("Exchange 2a: ho_store.foreign_returns, Hibernate's column and the section's, guarded")
+	void foreignReturnsColumn() throws Exception {
+		String section = normalised(section("ho-foreign-returns"));
+		assertEquals("foreign_returns bit", column(table(hibernateDdl(), "ho_store"), "foreign_returns"));
+		String statement = "if object_id(n'ho_store', n'u') is not null and col_length(n'ho_store', n'foreign_returns')"
+				+ " is null alter table ho_store add foreign_returns bit;";
+		assertTrue(section.contains(statement), statement);
+	}
+
+	@Test
 	@DisplayName("The mapper stores the link and the given-up credit; none from an older store's copy")
 	void mapperStoresThem() {
 		TicketCopyDTO ticket = new TicketCopyDTO();

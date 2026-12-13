@@ -302,6 +302,26 @@ class StoreServiceTest {
 		assertFalse(service.update(created.getId(), strict).get().getConventionRequiresOnline());
 	}
 
+	// --- Exchanges between stores (3.7.0, exchange step 2, part 2a) ---
+
+	@Test
+	@DisplayName("3.7.0, exchange 2a: foreign_returns off by default, set on create and update; absent: kept, others kept")
+	void foreignReturns() throws Exception {
+		Store created = service.create(input("RS01", "Store Sousse")).getStore();
+		assertFalse(created.getForeignReturns(), "off by default");
+		Store on = input("RS02", "Store Tunis");
+		on.setForeignReturns(true);
+		assertTrue(service.create(on).getStore().getForeignReturns());
+		Store takesPart = new Store();
+		takesPart.setForeignReturns(true);
+		assertTrue(service.update(created.getId(), takesPart).get().getForeignReturns());
+		Store kept = service.update(created.getId(), new Store()).get();
+		assertTrue(kept.getForeignReturns(), "kept when absent");
+		assertFalse(kept.getConventionRequiresOnline(), "the conventions' switch unchanged");
+		takesPart.setForeignReturns(false);
+		assertFalse(service.update(created.getId(), takesPart).get().getForeignReturns());
+	}
+
 	// --- Loyalty rights (step 4) ---
 
 	@Test

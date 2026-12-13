@@ -150,6 +150,13 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   return `exchangeSalesNumber` and `voucherForfeitedAmount` (NON_NULL: another copy's JSON and hash as before; an
   older head office ignores them, every copy DTO has `ignoreUnknown`), kept in `ho_ticket` / `ho_return` and
   shown in the head office's tickets and returns (`ConsolidatedSalesService`).
+- Exchange step 2, part 2a (`docs/roadmap/exchange.md`): the switch "Participe aux échanges inter-magasins" of a
+  store's row on the head office Stores page (`ho_store.foreign_returns`, `Store.foreignReturns`: false on create
+  unless sent, kept by a `PUT` without it, null read as false), sent with each heartbeat answer
+  (`HeadOfficeHeartbeatAnswerDTO.foreignReturns`; an older store ignores it) and saved at the store in
+  `hol_link_right` (code `FOREIGN_RETURNS`, `ForeignReturns`, every store linked to a head office; never received:
+  off; an answer without it keeps the saved value). `GET /config` gains `foreignReturnsEnabled` (false without the
+  bean). Part 2a carries the switch only: nothing changes at the till until parts 2c and 2d.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -315,6 +322,9 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   columns, null on every copy of before: `ho_ticket.exchange_return_number varchar(50)`,
   `ho_return.exchange_sales_number varchar(50)`, `ho_return.voucher_forfeited_amount double precision`. In
   Hibernate's form (`HoExchangeColumnsTest`). Not yet run on a dev database.
+- Section `ho-foreign-returns` (exchange step 2, part 2a): `ho_store.foreign_returns bit`, nullable (null: off),
+  on a head office database only (guarded by its table). In Hibernate's form (`HoExchangeColumnsTest`). Not yet run
+  on a dev database.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops

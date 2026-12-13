@@ -213,9 +213,59 @@ The screen test of step 1 on store B (2026-12-12) passed; its five fixes and par
 - Remove "(Bouton Échange de la caisse : à venir.)" from the help of `EXCHANGE_ENABLED`; add `EXCHANGE_DONE` to the
   Journal's labels (fr, en, ar) and to `WATCH_LINKS.returns`.
 
+## Step 2: tickets of other stores
+
+### Decisions (2026-12-13)
+
+1. The switch means "takes part": a store with it on accepts the tickets of the other stores taking part AND protects
+   its own (a ticket of its own exchanged elsewhere is marked here). One checkbox per store on the head office Stores
+   page, « Participe aux échanges inter-magasins ».
+2. A ticket of another store: exchange only (no cash refund, no voucher).
+3. A ticket paid with a convention card: refused in step 2.
+4. The origin store with the head office offline: lenient (it goes on; the copy arrives later).
+5. Local test: stores B and D, test items created on D. No new database.
+6. Parts: 2a the switch; 2b the head office (the returned quantity per line, two live calls); 2c store B, the foreign
+   exchange (nullable originals and snapshot columns); 2d the origin store protects its own tickets; 2e the loyalty
+   reversal of a foreign ticket.
+
+### Numbering check before 2a (2026-12-13, read-only)
+
+Question: ZEN's 34 own stores read their items from one reference stock point (commit 7b92b028): would two of them print
+the same ticket number on the same day? No. 7b92b028 changes only which Business Central location an own store reads its
+items from (`locations.stockPointLocationCode`, kept in General setup `ERP_SYNC_ITEMS_REFERENCE`, `ZenStoreReads`);
+`DEFAULT_LOCATION` stays each store's own BC location code (`docs/modules/erp-sync.md`, "ZEN own stores: one reference
+point de stock": tickets, returns, closings and transfers keep the store's own code). A sales number is
+`DEFAULT_LOCATION` + `yyMMdd` + a 3-digit count of the day (`SalesHeaderService.generateSalesNumber`): each store its
+own prefix. Left as it is: `DEFAULT_LOCATION` is typed by hand and nothing makes it unique across a network (its
+fallback is `LOC001`); the head office lookup of 2b answers "ambiguous" when two stores match a number, never a guess.
+
+### Part 2a, what was built and decided
+
+- Head office: `ho_store.foreign_returns` (bit, null = off; db/3.7.0 section `ho-foreign-returns`),
+  `Store.foreignReturns`, `StoreService` (create: false unless sent; update: kept when absent), the heartbeat answer's
+  `foreignReturns` (`Boolean.TRUE.equals`: null in the row is false).
+- Store: `ForeignReturns` (`LINKED_TO_HEAD_OFFICE`), a copy of `ConventionRequiresOnline`: saved in `hol_link_right`
+  (code `FOREIGN_RETURNS`, no new table or column), written only when it changes with one INFO line, kept when an
+  answer does not carry it (an older head office) and after a restart; never received: off. `HeartbeatJob` saves it
+  after each ONLINE answer.
+- `GET /config` `foreignReturnsEnabled`: `AppConfigAPI` is in core and cannot see the store's bean, so core has the
+  interface `core.link.ForeignReturnsSwitch` (`on()`) that `ForeignReturns` implements, as `TicketTemplateLink` /
+  `TicketTemplatesManaged`; no bean (a head office, a store without a head office): false.
+- The Stores page: the switch in the form and in the details (saved at once), with its help line; a warning when the
+  store's reported version is older than 3.7.0 or unknown (it ignores the switch until updated), as the ticket templates'
+  switch. No badge in the list. The front reads `foreignReturnsEnabled` into `appConfig` (getter of the same name,
+  false on a head office); nothing uses it before 2c.
+- No configuration key. `InstallationBeansProofTest`: 169 to 170 (the record: `ForeignReturns` in the 13 linked
+  configurations).
+- Tests: `ForeignReturnsTest` (off by default, nothing saved; null changes nothing; saved on change only; kept after a
+  restart; the heartbeat field read by this store, ignored by an older one, absent from an older head office),
+  `ForeignReturnsHeartbeatTest` (through `HeartbeatJob` and the HTTP answer), `StoreServiceTest.foreignReturns`,
+  `HeadOfficeHeartbeatAPITest.answerCarriesForeignReturns` and the answer's field list, `AppConfigAPITest
+  .foreignReturnsEnabled`, `HoExchangeColumnsTest.foreignReturnsColumn` (Hibernate's form = the section).
+
 ## Later (after 01/01)
 
-- Step 2, tickets of other stores; step 3, vouchers of other stores: the head office as the authority (both the origin
+- Step 2, tickets of other stores (above); step 3, vouchers of other stores: the head office as the authority (both the origin
   store and the other store ask it while the switch is on), the per-store switches on the Stores page sent with the
   heartbeat, a snapshot of a foreign ticket (the return's links to the sold ticket are not nullable), the loyalty
   reversal at the head office, the copies' missing links (return line to sold line, the voucher payment's reference),

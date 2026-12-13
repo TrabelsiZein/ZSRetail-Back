@@ -324,6 +324,21 @@ ELSE IF COL_LENGTH(N'ho_ticket', N'exchange_return_number') IS NOT NULL AND COL_
 GO
 -- <<< section ho-exchange
 
+-- >>> section ho-foreign-returns
+-- Exchange step 2, part 2a (docs/roadmap/exchange.md): the switch "Participe aux échanges inter-magasins" of a store's
+-- row on the head office Stores page (ho_store.foreign_returns, bit); nullable, null read as off: every store of before
+-- stays out of the exchanges between stores until the switch is turned on. On a head office database only (guarded by
+-- its table). In Hibernate's form (HoExchangeColumnsTest).
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'foreign_returns') IS NULL
+	alter table ho_store add foreign_returns bit;
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NULL
+	PRINT N'3.7.0 ho-foreign-returns: not a head office database, nothing to add.';
+ELSE IF COL_LENGTH(N'ho_store', N'foreign_returns') IS NOT NULL
+	PRINT N'3.7.0 ho-foreign-returns: ho_store.foreign_returns is there.';
+GO
+-- <<< section ho-foreign-returns
+
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens
 -- (front F1 to F5) and the report per seller (B7) are to come: this note is rewritten when the version is closed.
