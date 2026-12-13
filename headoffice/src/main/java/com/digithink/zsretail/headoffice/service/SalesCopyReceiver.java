@@ -55,6 +55,10 @@ public class SalesCopyReceiver {
 	private final StoreRepository stores;
 	private final TransactionOperations transactions;
 
+	/** 3.7.0, exchange 3c: the voucher registry filled by each return copy (absent in the tests built by hand). */
+	@Autowired(required = false)
+	private HoVoucherRegistry voucherRegistry;
+
 	@Autowired
 	public SalesCopyReceiver(HoTicketRepository tickets, HoReturnRepository returns, HoSessionRepository sessions,
 			StoreRepository stores, PlatformTransactionManager transactionManager) {
@@ -158,6 +162,9 @@ public class SalesCopyReceiver {
 		HoSalesCopyMapper.apply(row, copy);
 		row.setUpdatedAt(LocalDateTime.now());
 		returns.save(row);
+		if (voucherRegistry != null) { // 3.7.0, exchange 3c: its voucher in the registry, in the same transaction
+			voucherRegistry.fromReturn(store, copy);
+		}
 	}
 
 	private void saveSession(Store store, SessionCopyDTO copy) {

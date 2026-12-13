@@ -86,6 +86,13 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private com.digithink.zsretail.core.link.ForeignReturnsSwitch foreignReturns;
 
+	/**
+	 * 3.7.0, exchange 3c: the store's "accepts the vouchers of the other stores" switch; on, a return's copy carries what
+	 * is used of its voucher (absent: a store not linked, or tests built by hand).
+	 */
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private com.digithink.zsretail.core.link.ForeignVouchersSwitch foreignVouchers;
+
 	/** 3.7.0, exchange 2e: the points a return took, for its copy (absent only in tests built by hand). */
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private com.digithink.zsretail.core.repository.LoyaltyTransactionRepository loyaltyTransactions;
@@ -253,6 +260,17 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 		}
 	}
 
+	/**
+	 * 3.7.0, exchange 3c: what is used of the return's voucher now (0 when nothing), only while the store takes part in
+	 * the vouchers between stores and on a return with a voucher; otherwise nothing set, the copy as before.
+	 */
+	void voucherUse(ReturnHeader header, ReturnCopyDTO copy) {
+		if (foreignVouchers == null || !foreignVouchers.on() || header.getReturnVoucher() == null) {
+			return;
+		}
+		SalesCopyMapper.voucherUse(copy, header.getReturnVoucher());
+	}
+
 	/** The member of the return's ticket: the sale's, or for a ticket of another store the one of its card here. */
 	Long returnMemberId(ReturnHeader header) {
 		SalesHeader original = header.getOriginalSalesHeader();
@@ -292,6 +310,7 @@ public class JpaSalesDocumentSource implements SalesDocumentSource {
 								.map(SalesHeader::getSalesNumber).orElse(null));
 					}
 					returnPoints(header, copy); // 3.7.0, exchange 2e
+					voucherUse(header, copy); // 3.7.0, exchange 3c
 					return copy;
 				}).orElse(null);
 			default:

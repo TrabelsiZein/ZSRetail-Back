@@ -30,6 +30,7 @@ import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.link.dto.ConventionUsageAnswerDTO;
+import com.digithink.zsretail.core.link.dto.VoucherSnapshotDTO;
 import com.digithink.zsretail.core.link.dto.CopiesDownAnswerDTO;
 import com.digithink.zsretail.core.link.dto.DeliveryConfirmationDTO;
 import com.digithink.zsretail.core.link.dto.ForeignTicketDTO;
@@ -106,6 +107,8 @@ public class HeadOfficeClient {
 	static final String FOREIGN_TICKETS_PATH = "/ho/tickets";
 	/** 3.7.0, exchange 2c: call 2, a return of another store's ticket checked and saved (POST /ho/returns/live). */
 	static final String FOREIGN_RETURNS_PATH = "/ho/returns/live";
+	/** 3.7.0, exchange 3c: the head office's voucher registry (the snapshot of the open vouchers). */
+	static final String VOUCHER_SNAPSHOT_PATH = "/ho/vouchers/snapshot";
 	public static final int CONVENTION_CONNECT_TIMEOUT_MS = 1_000;
 	public static final int CONVENTION_READ_TIMEOUT_MS = 2_000;
 
@@ -418,6 +421,23 @@ public class HeadOfficeClient {
 					"unreadable answer from the head office (no saved count)"));
 		}
 		return SalesPushAnswer.delivered(Collections.emptyList());
+	}
+
+	/**
+	 * 3.7.0, exchange step 3, part 3c: this store's open vouchers to the head office's registry, POST
+	 * /ho/vouchers/snapshot (the push's timeouts). ONLINE when the head office acknowledged them, else the state and
+	 * message of the failed call (a 400 included).
+	 */
+	public HeadOfficeCallResult pushVoucherSnapshot(VoucherSnapshotDTO snapshot) {
+		Answer<VoucherSnapshotDTO.Answer> answer = post(VOUCHER_SNAPSHOT_PATH, snapshot, VoucherSnapshotDTO.Answer.class);
+		if (answer.failure != null) {
+			return answer.failure;
+		}
+		if (answer.body.getReceived() == null) {
+			return HeadOfficeCallResult.failure(HeadOfficeLinkState.ERROR,
+					"unreadable answer from the head office (no received count)");
+		}
+		return HeadOfficeCallResult.online(null);
 	}
 
 	/** Step 4, live question: the card holding this phone in the network, GET /ho/loyalty/members/by-phone. */

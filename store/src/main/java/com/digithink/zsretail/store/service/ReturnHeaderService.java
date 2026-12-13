@@ -116,6 +116,10 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 	@Autowired(required = false)
 	private VoucherNumbers voucherNumbers;
 
+	/** 3.7.0, exchange 3c: a new voucher reaches the head office's registry early (absent without a sales push). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.holink.service.VoucherEarlyPush voucherEarlyPush;
+
 	@Override
 	protected _BaseRepository<ReturnHeader, Long> getRepository() {
 		return returnHeaderRepository;
@@ -807,6 +811,9 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 
 		voucher = returnVoucherRepository.save(voucher);
 		log.info("Return voucher created: " + voucher.getVoucherNumber());
+		if (voucherEarlyPush != null) { // 3.7.0, exchange 3c: only while the store takes part, after the commit
+			voucherEarlyPush.voucherChanged();
+		}
 
 		return voucher;
 	}

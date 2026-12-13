@@ -222,6 +222,16 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   succeed with the next numbers, a return rolled back gives its number back, a new month starts again at 1. Switch
   off, or a store code that cannot go in a barcode (WARN line): today's number, unchanged. Existing vouchers keep their
   numbers; return numbers (`RET-`) unchanged.
+- Exchange step 3, part 3c (`docs/roadmap/exchange.md`, "Part 3c"): the head office registry of the stores' return
+  vouchers (`ho_voucher`) and of the uses held through it (`ho_voucher_use`, HOLD / CONFIRMED / RELEASED). Filled from
+  the return copies (`HoVoucherRegistry`, in the copy's transaction; `ReturnCopyDTO.voucherUsedAmount`, sent only
+  while the store takes part, every other copy unchanged; a voucher use then moves its return's `updated_at` so the
+  push sends it again), a one-time snapshot of the store's open vouchers when its switch turns on (`VoucherSnapshot`,
+  after the heartbeat, until acknowledged), and an early sales push after a new voucher or a use (`VoucherEarlyPush`,
+  after the commit, never slowing or failing the return). New store endpoints at the head office: `GET
+  /ho/vouchers/{number}`, `POST /ho/vouchers/{number}/hold` (row lock, repeatable, never above the rest), `POST
+  /ho/vouchers/{number}/release`, `POST /ho/vouchers/snapshot`, with coded refusals (unknown, not arrived, ambiguous,
+  issuing store off or offline, expired, used up, over). No store calls them yet: the POS machines behave as today.
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -345,6 +355,8 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
 ### Config
 - `seller.enabled` (store, default false; the store type file says false): `docs/config/reference-store.properties`,
   and in `reference-headoffice.properties` as ignored there.
+- `headoffice.voucher-issuer-offline-after-seconds` (head office, default 360, exchange part 3c): beyond it without a
+  heartbeat, a store's vouchers are refused in the other stores. In `docs/config/reference-headoffice.properties`.
 - The two reference files rewritten short: one comment line per key, every switch `true` where the type accepts it,
   the others commented with their reason. `configs/customers/parafendri-store.properties` brought to 3.7.0 (jobs on,
   head office link, every store module but store orders and tables); new `parafendri-headoffice.properties`.
@@ -423,6 +435,10 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   unique, `counter_month varchar(6)`, `last_value bigint`) and its row `VOU` (month empty, 0), on a store database
   only (guarded by `quick_quantity`). In Hibernate's form (`NumberCounterTableTest`). Run on the local 3.7.0
   databases with `devenv/db-update.ps1`.
+- Section `ho-vouchers` (exchange step 3, part 3c): the head office tables `ho_voucher` and `ho_voucher_use` (unique
+  keys, indexes, named foreign keys), on a head office database only (guarded by `ho_store`), in Hibernate's form
+  (`HoVoucherTablesTest`); then the vouchers of the return copies already at the head office loaded once (source
+  `LOADED`, used unknown, CLOSED when the return is cancelled or its rest given up). Run on the local 3.7.0 databases.
 - Section `release-notes`: the French note of 3.7.0 (the sellers; B7 adds the report and the export's seller; the
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops

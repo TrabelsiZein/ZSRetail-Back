@@ -512,6 +512,74 @@ ELSE
 GO
 -- <<< section number-counter
 
+-- >>> section ho-vouchers
+-- Exchange step 3, part 3c (docs/roadmap/exchange.md): the head office's registry of the stores' return vouchers
+-- (ho_voucher: issuing store, number, amount, used, given up, expiry, OPEN or CLOSED, how the row was made) and the uses
+-- other stores hold of them (ho_voucher_use: voucher, using store, sale number, amount, HOLD / CONFIRMED / RELEASED).
+-- On a head office database only (guarded by ho_store). In Hibernate's form (HoVoucherTablesTest): a start with
+-- ddl-auto=update adds nothing. Then the vouchers of the return copies already here are loaded once (source LOADED,
+-- used amount unknown until the store sends the return again or its snapshot): CLOSED when the return is cancelled or
+-- its rest was given up in an exchange, else OPEN. Run again, it loads only a voucher not yet in the registry.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_voucher', N'U') IS NULL
+	create table ho_voucher (id bigint identity not null, active bit, created_at datetime2, created_by varchar(255),
+		updated_at datetime2, updated_by varchar(255), amount double precision, expiry_date date,
+		forfeited_amount double precision, return_number varchar(50), source varchar(20) not null,
+		status varchar(20) not null, used_amount double precision, voucher_date datetime2,
+		voucher_number varchar(100) not null, store_id bigint not null, primary key (id));
+GO
+IF OBJECT_ID(N'ho_voucher', N'U') IS NOT NULL AND OBJECT_ID(N'uk_ho_voucher_store_number', N'UQ') IS NULL
+	alter table ho_voucher add constraint uk_ho_voucher_store_number unique (store_id, voucher_number);
+GO
+IF OBJECT_ID(N'ho_voucher', N'U') IS NOT NULL AND OBJECT_ID(N'fk_ho_voucher_store', N'F') IS NULL
+	alter table ho_voucher add constraint fk_ho_voucher_store foreign key (store_id) references ho_store;
+GO
+IF OBJECT_ID(N'ho_voucher', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_voucher_number' AND object_id = OBJECT_ID(N'ho_voucher'))
+	create index ix_ho_voucher_number on ho_voucher (voucher_number);
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_voucher_use', N'U') IS NULL
+	create table ho_voucher_use (id bigint identity not null, active bit, created_at datetime2, created_by varchar(255),
+		updated_at datetime2, updated_by varchar(255), amount double precision not null, confirmed_at datetime2,
+		held_at datetime2, released_at datetime2, sales_number varchar(50) not null, status varchar(12) not null,
+		store_id bigint not null, voucher_id bigint not null, primary key (id));
+GO
+IF OBJECT_ID(N'ho_voucher_use', N'U') IS NOT NULL AND OBJECT_ID(N'uk_ho_voucher_use_key', N'UQ') IS NULL
+	alter table ho_voucher_use add constraint uk_ho_voucher_use_key unique (voucher_id, store_id, sales_number);
+GO
+IF OBJECT_ID(N'ho_voucher_use', N'U') IS NOT NULL AND OBJECT_ID(N'fk_ho_voucher_use_store', N'F') IS NULL
+	alter table ho_voucher_use add constraint fk_ho_voucher_use_store foreign key (store_id) references ho_store;
+GO
+IF OBJECT_ID(N'ho_voucher_use', N'U') IS NOT NULL AND OBJECT_ID(N'fk_ho_voucher_use_voucher', N'F') IS NULL
+	alter table ho_voucher_use add constraint fk_ho_voucher_use_voucher foreign key (voucher_id) references ho_voucher;
+GO
+IF OBJECT_ID(N'ho_voucher_use', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_ho_voucher_use_status' AND object_id = OBJECT_ID(N'ho_voucher_use'))
+	create index ix_ho_voucher_use_status on ho_voucher_use (status);
+GO
+-- Nested: SQL Server does not stop an AND at its first false part, and a store database has neither table.
+IF OBJECT_ID(N'ho_voucher', N'U') IS NOT NULL
+BEGIN
+	DECLARE @loaded int, @total int;
+	INSERT INTO ho_voucher (active, created_at, created_by, updated_at, store_id, voucher_number, return_number,
+		voucher_date, amount, used_amount, forfeited_amount, expiry_date, status, source)
+	SELECT 1, GETDATE(), 'db/3.7.0', GETDATE(), r.store_id, r.voucher_number, r.return_number,
+		r.return_date, r.voucher_amount, NULL, r.voucher_forfeited_amount, r.voucher_expiry_date,
+		CASE WHEN r.status = 'CANCELLED' OR COALESCE(r.voucher_forfeited_amount, 0) > 0 THEN 'CLOSED' ELSE 'OPEN' END,
+		'LOADED'
+	FROM ho_return r
+	WHERE r.voucher_number IS NOT NULL
+		AND r.id = (SELECT MAX(r2.id) FROM ho_return r2 WHERE r2.store_id = r.store_id AND r2.voucher_number = r.voucher_number)
+		AND NOT EXISTS (SELECT 1 FROM ho_voucher v WHERE v.store_id = r.store_id AND v.voucher_number = r.voucher_number);
+	SET @loaded = @@ROWCOUNT;
+	SELECT @total = COUNT(*) FROM ho_voucher; -- PRINT takes no subquery (Msg 1046)
+	PRINT CONCAT(N'3.7.0 ho-vouchers: ho_voucher and ho_voucher_use are there, ', @loaded,
+		N' voucher(s) loaded from the return copies, ', @total, N' in the registry.');
+END
+ELSE
+	PRINT N'3.7.0 ho-vouchers: not a head office database, nothing to add.';
+GO
+-- <<< section ho-vouchers
+
 -- >>> section release-notes
 -- What the application shows of 3.7.0 (French), written again at each run. Back end B1 to B6 of the sellers; the screens
 -- (front F1 to F5) and the report per seller (B7) are to come: this note is rewritten when the version is closed.

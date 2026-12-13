@@ -24,6 +24,14 @@ public class ReturnVoucherService extends _BaseService<ReturnVoucher, Long> {
 	@Autowired
 	private ReturnVoucherRepository returnVoucherRepository;
 
+	/** 3.7.0, exchange 3c: the "accepts the vouchers of the other stores" switch (absent off a linked store). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.core.link.ForeignVouchersSwitch foreignVouchers;
+
+	/** 3.7.0, exchange 3c: the early push of a voucher's change (absent without a sales push). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.holink.service.VoucherEarlyPush voucherEarlyPush;
+
 	@Override
 	protected _BaseRepository<ReturnVoucher, Long> getRepository() {
 		return returnVoucherRepository;
@@ -100,6 +108,23 @@ public class ReturnVoucherService extends _BaseService<ReturnVoucher, Long> {
 	}
 
 	/**
+	 * 3.7.0, exchange step 3, part 3c: while the store takes part in the vouchers between stores, a use of a voucher moves
+	 * its return's change time (updated_at), so the sales push sends the return's copy again with what is used now
+	 * (voucherUsedAmount), and asks for an early push after the commit. Switch off: nothing, as before.
+	 */
+	void usedWhileTakingPart(ReturnVoucher voucher) {
+		if (foreignVouchers == null || !foreignVouchers.on() || voucher == null) {
+			return;
+		}
+		if (voucher.getReturnHeader() != null) {
+			voucher.getReturnHeader().setUpdatedAt(java.time.LocalDateTime.now()); // saved with the transaction
+		}
+		if (voucherEarlyPush != null) {
+			voucherEarlyPush.voucherChanged();
+		}
+	}
+
+	/**
 	 * Use voucher amount (called when voucher is used as payment)
 	 */
 	@Transactional(rollbackFor = Exception.class)
@@ -127,6 +152,7 @@ public class ReturnVoucherService extends _BaseService<ReturnVoucher, Long> {
 		}
 
 		voucher = save(voucher);
+		usedWhileTakingPart(voucher); // 3.7.0, exchange 3c
 		log.info("Voucher amount used: " + voucherNumber + ", amount: " + amount + ", remaining: " + getRemainingAmount(voucher));
 
 		return voucher;

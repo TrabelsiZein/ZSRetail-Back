@@ -68,6 +68,15 @@ public class ReturnCopyDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double voucherForfeitedAmount;
 
+	/**
+	 * 3.7.0, exchange step 3, part 3c: what is used of the return's voucher at the store now, for the head office's
+	 * voucher registry. Only while the store takes part in the vouchers between stores, on a return with a voucher (0 when
+	 * nothing is used yet); absent otherwise (the JSON and hash of before; an older head office ignores it). The head office
+	 * keeps the amount it has when the field is absent.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double voucherUsedAmount;
+
 	private String notes;
 
 	// 3.6.0, conventions step 6, U1: the return of a ticket with a convention card: the card by code and number, the

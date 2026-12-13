@@ -195,6 +195,14 @@ public final class SalesCopyMapper {
 	}
 
 	/**
+	 * 3.7.0, exchange 3c: the copy's voucherUsedAmount, what is used of the voucher now (0 when nothing). Called only
+	 * while the store takes part in the vouchers between stores (JpaSalesDocumentSource.voucherUse).
+	 */
+	public static void voucherUse(ReturnCopyDTO copy, ReturnVoucher voucher) {
+		copy.setVoucherUsedAmount(voucher.getUsedAmount() == null ? 0.0 : voucher.getUsedAmount());
+	}
+
+	/**
 	 * U1: with the names of the original ticket's convention card (null: it has none). Such a return carries them, the
 	 * original ticket's completed date and the amount it gives back: each line the share of its original line's
 	 * amount (that amount times the quantity returned over the quantity sold, unrounded, as ConventionUsage counts it),

@@ -594,6 +594,75 @@ uses it for the numbering only.
   `HoExchangeColumnsTest`, `HeadOfficeHeartbeatAPITest`; `InstallationBeansProofTest` 174 to 176. Sections
   `ho-foreign-vouchers` and `number-counter` run on the nine local 3.7.0 databases (`devenv/db-update.ps1`).
 
+### Part 3c, the head office voucher registry
+
+Decided with the 3a + 3b report (2026-12-13): the vouchers switch stays independent of the exchanges switch; the
+fallback to today's number for a store code unsafe in a barcode, the counter's transaction, the missing row created by
+the first voucher and the help text are accepted. **Still open: the 58 mm barcode scan test** of a
+`VOU-<store code>-yyyyMM-NNNNNN` voucher (print one on 58 mm paper and scan it at a till).
+
+**No store calls the new endpoints yet** (part 3d): switch off or on, the POS machines behave as today. What 3c adds at
+the store only feeds the registry.
+
+- **The registry** (head office): `ho_voucher`, one row per (issuing store, voucher number): amount, used (null:
+  unknown), given up, expiry, `OPEN` / `CLOSED`, the source (`RETURN_COPY`, `SNAPSHOT`, `LOADED`). `ho_voucher_use`:
+  the uses through the head office, keyed (voucher, using store, sale number), `HOLD` / `CONFIRMED` / `RELEASED`; a
+  HOLD or CONFIRMED use counts against the rest. `docs/modules/head-office.md` has the columns, keys and endpoints.
+- **Filled from the return copies**: `HoVoucherRegistry.fromReturn`, called by `SalesCopyReceiver.saveReturn` (the
+  push's upsert and the live return) in the copy's transaction; the copy code itself is unchanged. `ReturnCopyDTO`
+  gains `voucherUsedAmount` (`@JsonInclude(NON_NULL)`): set only while the store takes part and the return has a
+  voucher (`JpaSalesDocumentSource.voucherUse`), so every other copy is byte-identical (`SalesCopyVoucherUseTest`).
+  A cancelled return, nothing left, or the rest given up: `CLOSED`; a copy without the used amount (the switch off
+  since, an older store) keeps what is known and never reopens a closed row.
+- **A use re-sends its return.** The push sends a return again only when `return_header.updated_at` moves, and a use
+  writes only `return_voucher`: while the store takes part, `ReturnVoucherService.useVoucherAmount` also moves its
+  return's `updated_at` (same transaction), so the next push carries the new `voucherUsedAmount`. Switch off: today's
+  code, nothing touched.
+- **The early copy**: a new voucher (`ReturnHeaderService.createReturnVoucher`) or a use, while the store takes part,
+  asks `VoucherEarlyPush` for a sales push after the commit (`ConventionEarlyPush`'s mechanism: the push's settle
+  delay + 5 s, about 35 s, only while the link is ONLINE). It registers an after-commit hook and returns: a failure, or
+  the head office down, only leaves the copy to the scheduled push; the return is never slowed or failed. Not the live
+  route `/ho/returns/live`: it needs the exchanges switch and checks a ticket.
+- **The one-time snapshot**: `VoucherSnapshot` (every linked store), after each heartbeat answer: the switch on and no
+  acknowledgement saved, the store's open vouchers (PENDING, something left) are sent (`POST /ho/vouchers/snapshot`);
+  the head office answers `{received, closed}` and the store saves the acknowledgement in `hol_link_right` (code
+  `FOREIGN_VOUCHERS_SNAPSHOT`): never sent again, even after a restart. Not acknowledged (error, an older head office):
+  sent again at the next heartbeat. The switch off forgets it: on again, a new snapshot. The head office takes the list
+  as complete: the store's OPEN rows made before `takenAt` and not named are closed (a LOADED voucher used up since,
+  whose use was never copied). Runs on the heartbeat thread, never in a till's path; a failure never stops the
+  heartbeat.
+- **The vouchers already at the head office** (29 on the dev head office): loaded once by db/3.7.0 section
+  `ho-vouchers` (source `LOADED`, used unknown, CLOSED when the return is cancelled or its rest given up), the newest
+  return copy of each (store, number); run again, it loads only a voucher not yet there. Their used amount is known at
+  the store's snapshot or the next copy of their return.
+- **The endpoints** (`HeadOfficeForeignVouchersAPI`, the store's key, `/ho/**` chain): `GET /ho/vouchers/{number}`,
+  `POST /ho/vouchers/{number}/hold` (row lock, the rest counted again under the lock, never more; the same key sent
+  again: the same hold), `POST /ho/vouchers/{number}/release`, `POST /ho/vouchers/snapshot`.
+- **Refusals** (`{error, code, params}`): `FOREIGN_VOUCHERS_OFF` 403 (the asking store), `FOREIGN_VOUCHER_UNKNOWN` 404,
+  `FOREIGN_VOUCHER_NOT_ARRIVED` 404 (a number with the code of a store of this head office, not here yet),
+  `FOREIGN_VOUCHER_AMBIGUOUS` 409 (open in two stores, both named, none picked; one open and one closed: the open one),
+  `FOREIGN_VOUCHER_STORE_OFF` 403 (the issuing store not taking part), `FOREIGN_VOUCHER_STORE_OFFLINE` 409 (no heartbeat
+  for `headoffice.voucher-issuer-offline-after-seconds`, 360 = two heartbeats of 180 s; never for the asking store's
+  own voucher), `FOREIGN_VOUCHER_EXPIRED` 409, `FOREIGN_VOUCHER_USED_UP` 409; and for a hold `FOREIGN_VOUCHER_OVER` 409
+  (above the rest, `params.rest`), `FOREIGN_VOUCHER_USE_CONFIRMED` 409 (a confirmed use is never changed or released),
+  `FOREIGN_VOUCHER_INVALID` 400.
+- **Own choices**: the issuer-offline threshold is its own key (the Stores page's offline threshold is three heartbeats,
+  540 s); `GET` already refuses an expired or used-up voucher (the till needs no second rule); a release does not ask
+  whether the store still takes part (a hold is always given back); the asking store's own voucher skips the issuer
+  checks but not the ambiguity rule (as decided: never picked).
+- **Built 2026-12-13**: tests `HoForeignVouchersServiceTest` (H2, the real repositories and receiver: the fill paths,
+  the snapshot, each refusal, the hold repeated, replaced and over, the release, a confirmed use, the API, and two holds
+  at the same time on one voucher in two real sessions: the second waits for the first's commit, then is refused or
+  takes the remainder), `HoVoucherTablesTest` (the section in Hibernate's form, the load), `VoucherEarlyPushTest`,
+  `VoucherSnapshotHeartbeatTest`, `ReturnVoucherUseTouchTest`, `SalesCopyVoucherUseTest`; `InstallationBeansProofTest`
+  176 to 181. Section `ho-vouchers` run on the nine local 3.7.0 databases (`devenv/db-update.ps1`).
+- **Open for 3d to 3f**: (1) double counting: a confirmed use in another store, copied down to the issuing store
+  (part 3f), raises its `usedAmount`, which its next return copy sends as `voucherUsedAmount` while the head office
+  also counts the CONFIRMED use. Proposal: the issuing store reports its own uses only (a separate column for the uses
+  copied down), or the head office reconciles by sale number. (2) The list of holds never confirmed (decided) is not
+  built yet. (3) A store taking part without a sales push (`SALES_TO_HEAD_OFFICE` off) sends no copies: its vouchers
+  reach the registry only through its snapshot.
+
 ## Later (after 01/01)
 
 - Step 2, tickets of other stores (above); step 3, vouchers of other stores: the head office as the authority (both the origin
