@@ -267,6 +267,45 @@ class TillEventsTest {
 	}
 
 	@Test
+	@DisplayName("3.7.0: a refusal between stores: FOREIGN_RETURN_REFUSED (Alert), at once, the ticket, its store, the code"
+			+ " and why; never for a number no store has, nor a refusal of another kind")
+	void foreignReturnRefused() {
+		java.util.Map<String, Object> over = new java.util.LinkedHashMap<>();
+		over.put("lineNo", 1);
+		over.put("itemCode", "B2-PEINT-01");
+		over.put("requested", 1);
+		over.put("remaining", 0);
+		over.put("stores", "Magasin B (STORE-B)");
+		events.foreignReturnRefused(" STORE-D261213001 ", new com.digithink.zsretail.store.exception.ExchangeRefusal(409,
+				"FOREIGN_RETURN_OVER", "over", over), "Échange");
+		events.foreignReturnRefused("STORE-D261213004", new com.digithink.zsretail.store.exception.ExchangeRefusal(403,
+				"FOREIGN_TICKET_STORE_OFF", "off", "storeCode", "STORE-D"), "Recherche du ticket");
+		events.foreignReturnRefused("STORE-X999", new com.digithink.zsretail.store.exception.ExchangeRefusal(404,
+				"FOREIGN_TICKET_UNKNOWN", "unknown"), "Recherche du ticket");
+		events.foreignReturnRefused("STORE-D261213001", new com.digithink.zsretail.store.exception.ExchangeRefusal(409,
+				"EXCHANGE_NOT_ENABLED", "off"), "Échange");
+		assertEquals(2, log.rows.size(), "the unknown number and the store's own refusal write nothing");
+		EventLogEntry row = log.rows.get(0);
+		assertEquals("FOREIGN_RETURN_REFUSED", row.getCode());
+		assertEquals(EventImportance.ALERT, row.getImportance());
+		assertEquals("RETURN", row.getSubjectType());
+		assertEquals("STORE-D261213001", row.getSubjectLabel());
+		assertEquals("FOREIGN_RETURN_OVER", row.getNewValue());
+		assertEquals("Échange refusé, ticket STORE-D261213001 : déjà retourné dans un autre magasin (Magasin B (STORE-B)),"
+				+ " article B2-PEINT-01, demandé 1, reste 0.", row.getDetails());
+		assertEquals("Recherche du ticket refusé, ticket STORE-D261213004 du magasin STORE-D : le magasin vendeur ne"
+				+ " participe pas aux échanges entre magasins.", log.rows.get(1).getDetails());
+		for (String code : java.util.Arrays.asList("FOREIGN_RETURN_OVER", "FOREIGN_HEAD_OFFICE_OFFLINE",
+				"FOREIGN_HEAD_OFFICE_REFUSED", "FOREIGN_TICKET_AMBIGUOUS", "FOREIGN_TICKET_STORE_OFF", "FOREIGN_RETURNS_OFF",
+				"FOREIGN_CONVENTION_TICKET", "FOREIGN_LOYALTY_TICKET", "FOREIGN_LOYALTY_MEMBER_UNKNOWN",
+				"FOREIGN_LOYALTY_BASE_UNKNOWN", "FOREIGN_ITEM_UNKNOWN", "FOREIGN_EXCHANGE_ONLY", "FOREIGN_RETURN_LINE_UNKNOWN",
+				"FOREIGN_RETURN_INVALID")) {
+			assertTrue(TillEvents.countsAsForeignRefusal(code), code);
+			assertTrue(!TillEvents.foreignReason(code, java.util.Collections.emptyMap()).equals(code), code + " has its French text");
+		}
+	}
+
+	@Test
 	@DisplayName("Off: nothing; a value missing (no ticket) costs the event, never the gesture")
 	void offAndMistakes() {
 		log.on = false;

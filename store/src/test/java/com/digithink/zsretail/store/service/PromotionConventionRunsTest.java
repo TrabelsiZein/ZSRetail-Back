@@ -325,6 +325,16 @@ class PromotionConventionRunsTest {
 				"no card: the public one");
 	}
 
+	@Test
+	@DisplayName("3.7.0: a ticket discount of half a millime is rounded half up once, the total from it (5 % of 113.050)")
+	void ticketDiscountToTheMillime() {
+		f.percent("C-5", PromotionScope.CART, 5);
+		List<CartCalculateRequestDTO.CartItemDTO> cart = Arrays.asList(line(1, 1, 100));
+		CartCalculateResponseDTO answer = f.engine.calculateCartPromotion(113.05, cart, codes(), null, null);
+		assertEquals(5.653, answer.getCartDiscountAmount(), "5.6525 half up, as the sale saves it (the till showed 5.652)");
+		assertEquals(107.397, answer.getFinalTotal(), "113.050 - 5.653: the lines less the discount shown");
+	}
+
 	// ─── The lines kept on run 1 ────────────────────────────────────
 
 	@Test

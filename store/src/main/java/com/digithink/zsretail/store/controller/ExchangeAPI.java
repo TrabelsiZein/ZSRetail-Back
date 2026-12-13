@@ -66,6 +66,10 @@ public class ExchangeAPI {
 			return ResponseEntity.ok(answer);
 		} catch (ExchangeRefusal e) {
 			log.warn("ExchangeAPI: refusal {}: {}", e.getCode(), e.getMessage());
+			if (tillEvents != null) { // 3.7.0: a refusal between stores (FOREIGN_*), at once
+				tillEvents.foreignReturnRefused(request.getReturnRequest() == null ? null
+						: request.getReturnRequest().getTicketNumber(), e, "Échange");
+			}
 			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) {
 			log.warn("ExchangeAPI: seller refusal {}: {}", e.getCode(), e.getMessage());

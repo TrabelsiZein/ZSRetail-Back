@@ -496,6 +496,30 @@ card's member. No new job, no new configuration key, no new bean (`InstallationB
   `takenByStore`), `HoExchangeColumnsTest` (the section = Hibernate's columns, the mapper), `SalesCopyMapperTest
   .loyaltyEarnBaseAndLines`, `SharedLoyaltyRoundTripTest.foreignReturnMovements`.
 
+### Step 2, fixes after the screen test (2026-12-13, the 10 scenarios passed)
+
+- **Ticket not known yet.** `serverErrors.FOREIGN_TICKET_UNKNOWN` (fr, en, ar) adds that a recent ticket of another
+  store may not have reached the head office yet: try again later. "Later", not "in a few minutes": a store pushes its
+  sales every `headoffice.sales-push.interval-seconds` (1800 s by default), so a ticket can take up to 30 minutes.
+- **Rounding of a cart promotion.** 5 % of 113.050 is 5.6525, half a millime. The till showed it with `toFixed` (the
+  binary value is just under: 5.652, total 107.397) while the sale saved it half up after 15 digits
+  (`Quantities.roundAmount`: 5.653) and the total sent raw (107.3975, saved 107.398): the saved ticket's discount and
+  total did not add up to its lines (113.050 - 5.653 = 107.397). Now the cart pass rounds its discount once
+  (`PromotionCalculationService`, `Quantities.roundAmount`) and its final total from it; the till rounds the discount,
+  the total shown and sent, the payment's total and a manual ticket discount in % with `roundToThousandths` (the same
+  steps). The same in a normal sale (the same cart pass and screens): not an exchange matter. Tickets saved before keep
+  their figures.
+- **"Accès à la gestion" tab.** Not a defect: with the badge accepted (`POS_MANAGEMENT_BADGE`, true on B and D) the
+  popup opens on the mode last used on this POS machine (`localStorage.posAccessMode`, written at a tab click and a
+  successful access), the badge when none; each dev front (8082, 8084) is its own origin, its own memory.
+- **Event log.** Already: `EXCHANGE_DONE` names the selling store of a ticket of another store ("du ticket X du magasin
+  S"), the new ticket and the amounts, and the rest given up ("reste ... abandonné par le client"); `RETURN_DONE` a
+  return; `RETURN_NOT_CHECKED` an own return saved without the head office's check. No second event for the rest
+  given up (it is on its exchange's row). Added: `FOREIGN_RETURN_REFUSED` (Alert), each refused attempt between stores
+  with its reason, written at once; none for `FOREIGN_TICKET_UNKNOWN` (a mistyped number, or a ticket not sent up yet).
+- **Third store.** `HoForeignReturnsServiceTest.thirdStoreSeesReturns`: B gave back all of D's ticket, C reads every
+  line returned (nothing left) and its return of any line is refused 409 naming B, nothing saved.
+
 ## Later (after 01/01)
 
 - Step 2, tickets of other stores (above); step 3, vouchers of other stores: the head office as the authority (both the origin

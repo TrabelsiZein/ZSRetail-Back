@@ -332,6 +332,28 @@ class HoForeignReturnsServiceTest {
 	}
 
 	@Test
+	@DisplayName("A third store: B gave back all of D's ticket; C loading it reads B's returns (nothing left), and its"
+			+ " return of any line is refused 409 naming B, nothing saved")
+	void thirdStoreSeesReturns() {
+		assertTrue(tx(() -> service.liveReturn(b, returned("RET-B-1", "STORE-D", l("A", 2, 1), l("B", 1, 2),
+				l("A", 1, 3)))).isAccepted());
+		ForeignTicketDTO seenByC = ask(c, NUMBER);
+		assertEquals("1:2/0 2:1/0 3:1/0", left(seenByC), "returned / remaining of each line, from the head office");
+		for (int lineNo = 1; lineNo <= 3; lineNo++) {
+			String item = lineNo == 2 ? "B" : "A";
+			int line = lineNo;
+			ForeignReturnRefusal over = refused(
+					() -> service.liveReturn(c, returned("RET-C-" + line, "STORE-D", l(item, 1, line))));
+			assertEquals(409, over.getStatus());
+			assertEquals(HoForeignReturnsService.RETURN_OVER, over.getCode());
+			assertEquals(new BigDecimal("0"), over.getParams().get("remaining"));
+			assertEquals("Magasin B (STORE-B)", over.getParams().get("stores"));
+		}
+		assertEquals(1, returnRows(), "only B's return");
+		assertEquals("1:2/0 2:1/0 3:1/0", left(ask(c, NUMBER)), "C's refusals counted nothing");
+	}
+
+	@Test
 	@DisplayName("The later scheduled push of the same return only updates it (one row, the counts unchanged)")
 	void laterPushUpdates() {
 		tx(() -> service.liveReturn(b, returned("RET-B-1", "STORE-D", l("A", 1, 1))));

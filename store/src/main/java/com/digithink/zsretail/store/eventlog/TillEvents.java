@@ -1,13 +1,16 @@
 package com.digithink.zsretail.store.eventlog;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.eventlog.EventCode;
+import com.digithink.zsretail.core.exception.CodedRefusal;
 import com.digithink.zsretail.core.eventlog.service.AccessEvents;
 import com.digithink.zsretail.core.eventlog.service.EventLog;
 import com.digithink.zsretail.core.eventlog.service.NewEvent;
@@ -193,6 +196,75 @@ public class TillEvents {
 					.session(session == null ? null : session.getId(), session == null ? null : session.getSessionNumber())
 					.amount(credit).details(text.toString()));
 		});
+	}
+
+	/**
+	 * 3.7.0, exchange step 2 fixes: a refused attempt between stores, a FOREIGN_* refusal: a ticket of another store
+	 * looked up, given back in an exchange or in a return, or the store's own ticket already returned in another store
+	 * (OwnReturnGuard). Not for FOREIGN_TICKET_UNKNOWN: a number no store has (mistyped, or not sent up yet) is no attempt
+	 * worth a row. Written at once: the request's transaction has rolled back.
+	 * @param gesture what the request did, e.g. "Échange"
+	 */
+	public void foreignReturnRefused(String ticketNumber, CodedRefusal refusal, String gesture) {
+		if (refusal == null || !countsAsForeignRefusal(refusal.getCode())) {
+			return;
+		}
+		run("FOREIGN_RETURN_REFUSED", () -> {
+			Map<String, Object> params = refusal.getParams() == null ? Collections.emptyMap() : refusal.getParams();
+			String number = blank(ticketNumber) ? null : ticketNumber.trim();
+			Object store = params.get("storeCode");
+			String text = gesture + " refusé" + (number != null ? ", ticket " + number : "")
+					+ (store != null ? " du magasin " + store : "") + " : " + foreignReason(refusal.getCode(), params) + ".";
+			eventLog.writeNow(NewEvent.of(EventCode.FOREIGN_RETURN_REFUSED).subject(null, number)
+					.change(null, refusal.getCode()).details(text));
+		});
+	}
+
+	/** A FOREIGN_* code, except the unknown ticket. */
+	static boolean countsAsForeignRefusal(String code) {
+		return code != null && code.startsWith("FOREIGN_") && !"FOREIGN_TICKET_UNKNOWN".equals(code);
+	}
+
+	/** Why, in French, for a store manager (the till's own sentence is serverErrors.&lt;code&gt;). */
+	static String foreignReason(String code, Map<String, Object> params) {
+		switch (code) {
+			case "FOREIGN_RETURN_OVER":
+				return "déjà retourné dans un autre magasin"
+						+ (params.get("stores") != null ? " (" + params.get("stores") + ")" : "")
+						+ (params.get("itemCode") != null ? ", article " + params.get("itemCode") : "")
+						+ (params.get("requested") != null ? ", demandé " + params.get("requested") : "")
+						+ (params.get("remaining") != null ? ", reste " + params.get("remaining") : "");
+			case "FOREIGN_HEAD_OFFICE_OFFLINE":
+				return "le siège ne répond pas";
+			case "FOREIGN_HEAD_OFFICE_REFUSED":
+				return "refusé par le siège";
+			case "FOREIGN_TICKET_AMBIGUOUS":
+				return "plusieurs magasins ont un ticket de ce numéro";
+			case "FOREIGN_TICKET_STORE_OFF":
+				return "le magasin vendeur ne participe pas aux échanges entre magasins";
+			case "FOREIGN_RETURNS_OFF":
+				return "ce magasin ne participe pas aux échanges entre magasins au siège";
+			case "FOREIGN_CONVENTION_TICKET":
+				return "ticket vendu avec une carte de convention";
+			case "FOREIGN_LOYALTY_TICKET":
+				return "ticket vendu avec une carte de fidélité que ce magasin ne peut pas reprendre";
+			case "FOREIGN_LOYALTY_MEMBER_UNKNOWN":
+				return "la carte de fidélité" + (params.get("cardNumber") != null ? " " + params.get("cardNumber") : "")
+						+ " n'est pas connue dans ce magasin";
+			case "FOREIGN_LOYALTY_BASE_UNKNOWN":
+				return "la base des points du ticket n'est pas connue";
+			case "FOREIGN_ITEM_UNKNOWN":
+				return "article" + (params.get("itemCode") != null ? " " + params.get("itemCode") : "")
+						+ " inconnu dans ce magasin";
+			case "FOREIGN_EXCHANGE_ONLY":
+				return "un ticket d'un autre magasin se reprend en échange seulement";
+			case "FOREIGN_RETURN_LINE_UNKNOWN":
+				return "ligne inconnue sur le ticket du siège";
+			case "FOREIGN_RETURN_INVALID":
+				return "retour refusé par le siège";
+			default:
+				return code;
+		}
 	}
 
 	// ─── Cash ────────────────────────────────────────────────────────

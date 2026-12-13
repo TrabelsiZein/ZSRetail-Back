@@ -203,6 +203,11 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   never removed twice); no answer: its own figures, no second wait for call 2. Copies: `loyaltyEarnBase` on the
   ticket, `loyaltyEligible` (false) on its lines, the return's `loyaltyPointsReversed` and `loyaltyPointsGivenBack`,
   each sent only when set. The rows go up with LOYALTY_PUSH; no new job, key or bean.
+- Exchange, fixes after the screen test: new event `FOREIGN_RETURN_REFUSED` (Alert): each refused attempt between
+  stores (a `FOREIGN_*` refusal: already returned in another store, head office not answering or refusing, a store not
+  taking part, ambiguous number, convention ticket, loyalty refusals, unknown item, exchange only), the gesture, the
+  ticket and the reason, written at once; never for a number no store has. `TillEvents.foreignReturnRefused`, from
+  `ExchangeAPI` and `ReturnHeaderAPI` (ticket-details, process-return).
 
 ### Enhancements
 - Loyalty members, step 1 (before the members import; `docs/modules/loyalty.md`, "Members: indexes, names, search,
@@ -307,6 +312,10 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   total from the unrounded sum, so a ticket discount's thousandths could part them (a 5% discount on 12.308: rows
   499.475, total 499.474). The total keeps the sales report's rounding; each row gets its share of it to the
   thousandth (the rest to the largest remainders, before a seller is picked out); `SellerReportTest.rounding`.
+- Cart promotion of half a millime (exchange screen test, a normal sale too): the cart pass rounds its discount once to
+  the millime (half up, `Quantities.roundAmount`) and its final total from it. 5 % of 113.050 was sent raw (5.6525):
+  the till showed 5.652 / 107.397 while the ticket saved 5.653 / 107.398, a discount and a total that did not add up
+  to the lines. Now 5.653 and 107.397 everywhere (with the front's change).
 
 ### Build
 - `xml-apis` excluded from `poi-ooxml` in `core/pom.xml` (it came through batik-all 1.13 → batik-dom): a duplicate of

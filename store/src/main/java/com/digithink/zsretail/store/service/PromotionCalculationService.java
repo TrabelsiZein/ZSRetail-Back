@@ -381,7 +381,9 @@ public class PromotionCalculationService {
 		}
 
 		Promotion promo = best.get();
-		double discount = cartDiscount(promo, cartTotal);
+		// 3.7.0: rounded to the millime here, once, as the sale saves it (half up): 5 % of 113.050 is 5.6525, saved 5.653;
+		// the till showed 5.652 (toFixed) and a total 1 millime off the saved one
+		double discount = Quantities.roundAmount(cartDiscount(promo, cartTotal));
 		Double discountPct = null;
 
 		if (promo.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT
@@ -398,7 +400,7 @@ public class PromotionCalculationService {
 		response.setPromotionCode(promo.getCode());
 		response.setDiscountPercentage(discountPct);
 		response.setCartDiscountAmount(discount);
-		response.setFinalTotal(cartTotal - discount);
+		response.setFinalTotal(Quantities.roundAmount(cartTotal - discount));
 
 		log.debug("calculateCartPromotion: cartTotal={} → CART_PROMOTION '{}' discount={}", cartTotal,
 				promo.getName(), discount);
@@ -610,7 +612,7 @@ public class PromotionCalculationService {
 			double blended = Quantities.roundAmount(publicTicketDiscount + g * (ticket - publicTicketDiscount));
 			response.setCartDiscountAmount(blended);
 			response.setDiscountPercentage(null);
-			response.setFinalTotal(total - blended);
+			response.setFinalTotal(Quantities.roundAmount(total - blended));
 		}
 		limit.setCode(ConventionLimitDTO.AMOUNT_CAPPED);
 		limit.setShare(Math.round(g * 1_000_000d) / 1_000_000d);

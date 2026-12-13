@@ -560,6 +560,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 
 		} catch (com.digithink.zsretail.store.exception.ExchangeRefusal e) { // 3.7.0, exchange 2c: another store's ticket
 			log.warn("ReturnHeaderAPI::getTicketDetails: refusal {}: {}", e.getCode(), e.getMessage());
+			if (tillEvents != null) tillEvents.foreignReturnRefused(ticketNumber, e, "Recherche du ticket"); // 3.7.0
 			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (IllegalStateException e) { // 3.7.0, exchange 2c: another store's ticket not completed or too old
 			log.warn("ReturnHeaderAPI::getTicketDetails: " + e.getMessage());
@@ -607,6 +608,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 				com.digithink.zsretail.store.exception.ExchangeRefusal refusal = new com.digithink.zsretail.store.exception.ExchangeRefusal(
 						409, com.digithink.zsretail.store.service.ForeignReturnService.EXCHANGE_ONLY,
 						"A ticket of another store is given back in an exchange only");
+				if (tillEvents != null) tillEvents.foreignReturnRefused(request.getTicketNumber(), refusal, "Retour"); // 3.7.0
 				return ResponseEntity.status(refusal.getStatus()).body(refusal.body());
 			}
 
@@ -617,6 +619,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 
 		} catch (com.digithink.zsretail.store.exception.ExchangeRefusal e) { // 3.7.0, exchange 2d: another store took it back
 			log.warn("ReturnHeaderAPI::processReturn: refusal {}: {}", e.getCode(), e.getMessage());
+			if (tillEvents != null) tillEvents.foreignReturnRefused(request.getTicketNumber(), e, "Retour"); // 3.7.0
 			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("ReturnHeaderAPI::processReturn:till right required: " + e.getMessage());

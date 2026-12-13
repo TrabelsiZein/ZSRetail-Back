@@ -71,6 +71,12 @@ public enum EventCode {
 	 * scheduled push.
 	 */
 	RETURN_NOT_CHECKED(EventSubject.RETURN, ALERT, "Retour non vérifié par le siège"),
+	/**
+	 * 3.7.0, exchange step 2 fixes (TillEvents.foreignReturnRefused): a refused attempt between stores, its FOREIGN_*
+	 * code in the change's after: a ticket of another store looked up, exchanged or returned, or the store's own ticket
+	 * already returned in another store. Never for a number no store has (FOREIGN_TICKET_UNKNOWN). Written at once.
+	 */
+	FOREIGN_RETURN_REFUSED(EventSubject.RETURN, ALERT, "Reprise entre magasins refusée"),
 
 	// ── Cash ──
 	CASH_MOVEMENT(EventSubject.CASH_MOVEMENT, NOTABLE, "Mouvement de caisse"),
