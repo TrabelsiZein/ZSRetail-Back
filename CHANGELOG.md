@@ -4,24 +4,51 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
-## 3.7.0 — in progress (branch `release/3.7.0`, opened from tag `v3.6.0` on 2026-12-06)
+## 3.7.0 — released 2026-12-14 (branch `release/3.7.0`, tag `v3.7.0`, opened from tag `v3.6.0` on 2026-12-06)
 
-Topic: sellers ("conseillers de vente"), `docs/modules/sellers.md`: a seller on each ticket line, set at the till; back
-end B1 to B7 and the screens (front F1 to F5, the report's page) built.
+Topics: sellers ("conseillers de vente", `docs/modules/sellers.md`): a seller on each ticket line, set at the till, and
+the report per seller; loyalty members (`docs/modules/loyalty.md`): indexes, Arabic names, the search by a whole card,
+a typed card number, the members import of the head office; the exchange (`docs/roadmap/exchange.md`): at the till,
+between stores, and the return vouchers of other stores; ZEN own stores (`docs/modules/erp-sync.md`, steps Z1 to Z10,
+one reference point de stock); the ERP barcodes import's one row; the fixes of the test rounds. The screens:
+`../ZSRetail-Front/CHANGELOG.md`, 3.7.0.
 
 ### Before deployment (a customer at 3.6.0)
-- Run `db/3.7.0/update.sql` on each database (the same script on a store and on a head office), then deploy. The
-  head office before its stores: a 3.6.0 head office ignores the sellers of the copies (the names would be lost), and
-  answers `EXISTS` to a typed loyalty card another store already holds (loyalty members step 2a).
-- The sellers are off until `seller.enabled=true` is written in the store's outside file; then set `SELLER_MODE`
-  (General setup) and create the sellers before the till uses them.
-- After the upgrade (and after turning the module on), every user signs out and signs in again: the rights are read
-  at sign-in, so a session opened before shows neither the Sellers menu nor the report (`docs/deploy-note.md`,
-  "Upgrade from 3.6.0 to 3.7.0").
-- ZEN own stores and ParaFendri stores: this version needs the Business Central extension with the page
-  `storeStockLevels` (ZEN 1.0.0.4; ParaFendri: to be confirmed by Sayf). Without it the stock popup ("stock in all
-  locations") shows the "ERP refused" error. ZEN's head office of the own stores: one stock point with the reference
-  code, assigned to the 34 stores (`docs/modules/erp-sync.md`, "ZEN own stores: one reference point de stock").
+1. **The script before the WAR**, on each installation (every store and the head office):
+   `core/src/main/resources/db/3.7.0/update.sql` (sqlcmd `-I -f 65001`; in SSMS open it as UTF-8), then
+   `SELECT version FROM APP_VERSION` gives `3.7.0`; then the 3.7.0 WAR of the installation's type and the 3.7.0 front,
+   together, and reload the till's pages. It is **the only script of 3.7.0** (one section per step). It stops, changing
+   nothing, while `APP_VERSION` is not 3.6.0 or 3.7.0 (an older database runs the scripts of the versions in between
+   first, in order, `docs/deploy-note.md`); it may run again (it adds only what is missing and writes the release
+   notes again). It prints what it did. A new installation (an empty database) runs no script.
+2. **A head office with a long history runs the script stopped**: section `arabic-names` changes three name columns
+   of `ho_ticket` from `varchar` to `nvarchar` (every row is rewritten; not measured at ZEN's size, 3.1M tickets) and
+   `ho-returned-lines` builds two indexes on `ho_ticket` and `ho_return`; a store builds `ix_sales_line_seller`,
+   `ix_payment_reference` and `ix_return_line_original_sales_line`. On SQL Server Standard or Express these block the
+   tables' writes while they run.
+3. **In a network, the head office first** (`docs/deploy-note.md`, "Upgrade from 3.6.0 to 3.7.0"): a 3.6.0 head office
+   ignores the sellers of the copies (the names would be lost), and answers `EXISTS` to a typed loyalty card another
+   store already holds (loyalty members step 2a). The reverse is safe: a 3.6.0 store ignores the new switches of the
+   heartbeat answer.
+4. **Every user signs out and signs in again** after the upgrade (and after turning the sellers on): the rights are
+   read at sign-in, so a session opened before shows neither the Sellers menu nor the report.
+5. **A customer who touches nothing sees no other change of behaviour.** Every new module is off until its line or
+   setting: `seller.enabled=true` in the store's outside file (then `SELLER_MODE` in General setup, and the sellers
+   created before the till uses them); General setup "Autoriser l'échange" (`EXCHANGE_ENABLED`, false; the script adds
+   the row, and `RETURN_VOUCHER_ENABLED` true, the returns of before); on the head office's Stores page, per store,
+   "Participe aux échanges inter-magasins" and "Accepte les bons des autres magasins" (off). The members import is a
+   head office page for a user with `write:admin-loyalty-import` (ADMIN).
+6. **What changes for everybody:** running a data import needs `write:admin-data-import` (ADMIN gets it at the start;
+   another role that ran imports gets it on the Roles page), the preview `read:admin-data-import`; an empty
+   `MAX_DAYS_FOR_RETURN` is no limit; the till hides its Returns button when no return mode is on; a voucher partly
+   used prints a voucher for the rest; the POS member search shows at most 50 members.
+7. **ZEN own stores and ParaFendri stores**: this version needs the Business Central extension with the page
+   `storeStockLevels` (ZEN 1.0.0.4; ParaFendri: to be confirmed by Sayf). Without it the stock popup ("stock in all
+   locations") shows the "ERP refused" error. ZEN's head office of the own stores: one stock point with the reference
+   code, assigned to the 34 stores (`docs/modules/erp-sync.md`, "ZEN own stores: one reference point de stock").
+8. **Carried to 3.8.0**: the 58 mm scan test of a `VOU-<store code>-yyyyMM-NNNNNN` voucher barcode
+   (`docs/roadmap/exchange.md`, part 3c): print one on 58 mm paper and scan it at a till before a store uses the
+   vouchers between stores on 58 mm paper.
 
 ### Features
 - Sellers, B1: the switch `seller.enabled` (a store only; absent, blank or false: off; another value, or true on a head
@@ -511,6 +538,10 @@ end B1 to B7 and the screens (front F1 to F5, the report's page) built.
   loyalty search improvements), written again at each run. Since step 2a: the deployment order of a network, the head
   office before its stores (an older head office does not refuse a typed loyalty card another store holds, and drops
   the sellers of a 3.7.0 store's tickets). Step 2d: the members import (the head office's Data import page).
+  The close (2026-12-14): the header as released; 22 lines, adding ZEN own stores, the stock popup's stores only, the
+  transfer line's size and colour, the ERP barcodes import's one row, the list pages' one scrollbar and five fixes
+  (location not set, the first catalogue import's barcodes, ZEN's barcodes filter, a large members' first pull, the
+  cart promotion's half millime). Parsed by SQL Server (`SET PARSEONLY ON`), not run. No column of 3.6.0 to drop.
 
 ## 3.6.0 — released 2026-12-06 (branch `release/3.6.0`, tag `v3.6.0`, opened from tag `v3.5.0` on 2026-11-27)
 

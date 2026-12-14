@@ -1,6 +1,9 @@
 -- ============================================================
--- Version 3.7.0 (in progress) — the sellers: seller-table, sales-line-seller, ho-line-seller; loyalty members:
--- loyalty-members, arabic-names, loyalty-import; exchange: return-settings, exchange-columns; release-notes
+-- Version 3.7.0 (released 2026-12-14) — the sellers (seller-table, sales-line-seller, ho-line-seller); loyalty
+-- members (loyalty-members, arabic-names, loyalty-import); the exchange at the till and between stores, the vouchers
+-- of other stores (return-settings, exchange-columns, ho-exchange, ho-foreign-returns, ho-returned-lines,
+-- store-foreign-returns, ho-loyalty-returns, ho-foreign-vouchers, number-counter, ho-vouchers, voucher-checks,
+-- voucher-uses, payment-reference); the release notes
 -- ============================================================
 -- Deployment order (a database at 3.6.0; CHANGELOG.md, 3.7.0, "Before deployment"):
 --   1) Bring the database to 3.6.0 first (db/3.6.0/update.sql). This script stops, without changing anything, while
@@ -652,8 +655,8 @@ GO
 -- <<< section payment-reference
 
 -- >>> section release-notes
--- What the application shows of 3.7.0 (French), written again at each run: the sellers, the loyalty members' import,
--- the exchange (steps 1 to 3) and the rest of the version so far; this note is read again when the version is closed.
+-- What the application shows of 3.7.0 (French), written again at each run, from CHANGELOG.md at the close: the
+-- sellers, the loyalty members, the exchange and the vouchers between stores, ZEN own stores, the improvements and fixes.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.7.0';
 
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
@@ -668,13 +671,21 @@ INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.7.0', 'IMPROVE', N'Bons de retour : après un paiement qui n''utilise qu''une partie d''un bon, la caisse imprime un bon « reste » (même numéro, montant restant en grand, montant initial et part utilisée), dans tous les magasins et aussi pour les bons du magasin lui-même.'),
 ('3.7.0', 'IMPROVE', N'Bons entre magasins : un magasin apprend les utilisations de ses bons dans les autres magasins dès son contact suivant avec le siège (quelques minutes) ; son solde est donc à jour quand il accepte son propre bon alors que le siège ne répond pas. Un bon utilisé au-delà de son montant est signalé : au siège, la page « Bons du réseau » montre le reste négatif, le statut « Dépassé » et le nombre de bons dépassés ; en magasin, une alerte dans le Journal des événements, et le détail du retour indique le dépassement et les utilisations non vérifiées par le siège. Le détail d''un retour s''ouvre plus vite.'),
 ('3.7.0', 'IMPROVE', N'Retours en magasin : la liste s''ouvre beaucoup plus vite, et ses filtres « Type » et « Statut du bon » fonctionnent (ils affichaient une erreur).'),
+('3.7.0', 'NEW', N'ERP ZEN, magasins propres : le catalogue (avec les variantes taille / couleur et les prix de liquidation), le client du magasin, l''envoi des tickets, des factures avec leur PDF, des retours et des clôtures de session, le stock dans tous les emplacements et la réception des transferts, comme un magasin ParaFendri.'),
+('3.7.0', 'IMPROVE', N'Stock dans tous les emplacements (ERP ZEN et ParaFendri) : seuls les magasins sont listés, plus les dépôts ; demande l''extension Business Central à jour.'),
+('3.7.0', 'IMPROVE', N'Réception transfert : la désignation d''une ligne indique la taille et la couleur de l''article.'),
+('3.7.0', 'IMPROVE', N'Journal des communications ERP : un import de codes-barres tient sur une seule ligne avec ses comptes (lus, enregistrés, ignorés), au lieu d''une ligne par code-barres ignoré.'),
+('3.7.0', 'IMPROVE', N'Listes : une seule barre de défilement horizontale.'),
+('3.7.0', 'FIX', N'Réception transfert : quand l''emplacement du magasin n''est pas encore choisi, un message le dit, au lieu de « l''ERP ne répond pas ».'),
+('3.7.0', 'FIX', N'Catalogue ERP : un premier import fait avant tout article ne fait plus perdre leurs codes-barres aux articles importés ensuite.'),
+('3.7.0', 'FIX', N'Catalogue ERP ZEN : les codes-barres de certains articles sont de nouveau lus (Business Central refusait la demande).'),
+('3.7.0', 'FIX', N'Siège avec un grand fichier d''adhérents : la première mise à jour d''un magasin ne tombe plus en erreur.'),
+('3.7.0', 'FIX', N'Promotion sur le panier : la remise et le total affichés en caisse sont ceux du ticket enregistré, au millime près.'),
 ('3.7.0', 'IMPROVE', N'Mise à jour d''un réseau : mettre à jour le siège avant ses magasins. Un siège plus ancien ne refuse pas un numéro de carte fidélité saisi déjà attribué par un autre magasin, et ignore les vendeurs des tickets envoyés par un magasin en 3.7.0.');
 GO
 -- <<< section release-notes
 
 UPDATE APP_VERSION SET version = '3.7.0';
-
--- The release notes of 3.7.0 are written from CHANGELOG.md when the version is closed (nothing to tell the users yet).
 
 PRINT N'3.7.0: APP_VERSION is 3.7.0.';
 GO
