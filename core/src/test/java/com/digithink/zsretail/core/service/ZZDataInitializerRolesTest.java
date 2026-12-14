@@ -390,6 +390,7 @@ class ZZDataInitializerRolesTest {
 		expected.add("write:admin-ticket-templates"); // 3.5.0, step 5
 		expected.add("write:admin-loyalty-import"); // 3.7.0, loyalty members step 2b, topped up at the start
 		expected.add("write:admin-headoffice-voucher-holds"); // 3.7.0, exchange 3f, topped up at the start
+		expected.add("write:admin-loyalty-levels-run"); // 3.8.0, loyalty levels B5, topped up at the start
 		expected.add("read:home");
 		expected.add("read:admin-headoffice");
 		assertEquals(expected, existing.get("ADMIN").getPermissions(), "nothing removed");
@@ -453,7 +454,8 @@ class ZZDataInitializerRolesTest {
 	 */
 	private static final Set<String> API_CHECKED = new HashSet<>(java.util.Arrays.asList("read:admin-users", "write:admin-users",
 			"delete:admin-users", "read:admin-company-information", "write:admin-company-information", "write:admin-roles",
-			"delete:admin-roles", "read:prepare-invoice", "read:admin-data-import", "write:admin-data-import"));
+			"delete:admin-roles", "read:prepare-invoice", "read:admin-data-import", "write:admin-data-import",
+			"write:admin-loyalty-levels-run")); // 3.8.0, loyalty levels B5
 
 	@Test
 	@DisplayName("3.1.2: the keys the API checks reach the ADMIN of a store of before at its start, once, so no administrator is"

@@ -537,6 +537,22 @@ public class AdminEvents implements GeneralSetupChangeListener {
 						+ (warned > 1 ? " lignes avec avertissement." : " ligne avec avertissement."))));
 	}
 
+	/**
+	 * 3.8.0, loyalty levels B5: a run of the levels that changed at least one member (none: no event). {@code by}: the
+	 * user of "run now"; null: the night run.
+	 */
+	public void loyaltyLevelsUpdated(UserAccount by, int checked, int changed, boolean reclassification) {
+		if (changed <= 0) {
+			return;
+		}
+		String who = by != null ? AccessEvents.who(by) : "la tâche de nuit";
+		run("LOYALTY_LEVELS_UPDATED", () -> eventLog.write(NewEvent.of(EventCode.LOYALTY_LEVELS_UPDATED).user(by)
+				.subject("LOYALTY_LEVELS", "Niveaux de fidélité").amount((double) changed)
+				.details((reclassification ? "Reclassement de tous les adhérents" : "Niveaux de fidélité mis à jour")
+						+ " par " + who + " : " + checked + (checked > 1 ? " adhérents vérifiés, " : " adhérent vérifié, ")
+						+ changed + (changed > 1 ? " niveaux changés." : " niveau changé."))));
+	}
+
 	public void loyaltyPointsAdjusted(Object memberId, String memberLabel, Number before, Number after, String reason) {
 		if (Objects.equals(before == null ? null : before.doubleValue(), after == null ? null : after.doubleValue())) {
 			return;

@@ -106,6 +106,8 @@ Indexes:
     `SELLER_DEACTIVATED`, `SELLER_REACTIVATED`, `SELLER_DELETED`, `SELLER_CARD_REPLACED`
   - 3.7.0, loyalty members import (subject `LOYALTY`, Notable, its amount the members imported; `modules/loyalty.md`,
     "Members import"): `LOYALTY_MEMBERS_IMPORTED`, one per real run at the head office
+  - 3.8.0, loyalty levels B5 (subject `LOYALTY`, Notable, its amount the members changed; `modules/loyalty.md`, "Levels
+    (3.8.0)"): `LOYALTY_LEVELS_UPDATED`, one per run of the levels (night or "run now") that changed at least one member
   - 3.7.0, exchange part 1b (subject `RETURN`, Notable; `roadmap/exchange.md`): `EXCHANGE_DONE`, one per exchange
     (`POST /exchange`); its return writes no `RETURN_DONE`
   - 3.7.0, exchange part 2d (subject `RETURN`, Alert): `RETURN_NOT_CHECKED`, a return or an exchange of the store's

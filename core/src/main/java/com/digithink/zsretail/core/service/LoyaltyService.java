@@ -1007,6 +1007,8 @@ public class LoyaltyService {
 		newProgram.setLevelValidityMonths(
 				newProgram.getLevelValidityMonths() == null ? 0 : newProgram.getLevelValidityMonths());
 		newProgram.setLevels(levels);
+		// 3.8.0, B5: a new programme with its levels on: every member reclassified at the next run once it is the active one
+		newProgram.setLevelsReclassRequestedAt(levelsOn ? java.time.LocalDateTime.now() : null);
 
 		LocalDate today = LocalDate.now();
 
@@ -1059,6 +1061,10 @@ public class LoyaltyService {
 		Integer validityMonths = patch.getLevelValidityMonths() != null ? patch.getLevelValidityMonths()
 				: existing.getLevelValidityMonths();
 		LoyaltyLevels.checkValidity(validityMonths, levelsOn);
+		// 3.8.0, B5: the levels as they were, to ask for a reclassification when the save changes them
+		boolean levelsWereOn = LoyaltyLevels.enabled(existing);
+		int validityBefore = LoyaltyLevels.validityMonths(existing);
+		List<LoyaltyProgramLevel> levelsBefore = LoyaltyLevels.sorted(existing);
 
 		long txCount = loyaltyTransactionRepository.countByLoyaltyProgram(existing);
 		boolean canEditAll = (txCount == 0);
@@ -1090,6 +1096,12 @@ public class LoyaltyService {
 		}
 		if (levels != null && !levels.equals(LoyaltyLevels.sorted(existing))) {
 			replaceLevels(existing, levels);
+		}
+		// 3.8.0, B5: levels on after the save, and the switch went on, the validity or the list changed: every member
+		// reclassified at the next run (a save that changes nothing in the levels asks for nothing)
+		if (LoyaltyLevels.enabled(existing) && (!levelsWereOn || LoyaltyLevels.validityMonths(existing) != validityBefore
+				|| !LoyaltyLevels.sorted(existing).equals(levelsBefore))) {
+			existing.setLevelsReclassRequestedAt(java.time.LocalDateTime.now());
 		}
 
 		// Rate / policy fields — only when no transactions reference this program

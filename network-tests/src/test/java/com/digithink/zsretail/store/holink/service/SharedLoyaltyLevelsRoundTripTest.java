@@ -47,11 +47,13 @@ import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 import com.digithink.zsretail.core.model.MemberFunction;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.service.GeneralSetupService;
+import com.digithink.zsretail.core.service.LoyaltyLevels;
 import com.digithink.zsretail.core.service.LoyaltyService;
 import com.digithink.zsretail.core.support.InMemoryLoyalty;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
 import com.digithink.zsretail.headoffice.service.HoLoyaltyImportHooks;
+import com.digithink.zsretail.headoffice.service.HoLoyaltyLevelsHooks;
 import com.digithink.zsretail.headoffice.service.HoLoyaltyReceiver;
 import com.digithink.zsretail.headoffice.service.HoLoyaltyService;
 import com.digithink.zsretail.headoffice.service.InMemoryDownTables;
@@ -326,6 +328,41 @@ class SharedLoyaltyLevelsRoundTripTest {
 			assertEquals(AMBASSADOR, m.getLevelName());
 			assertEquals(300, m.getLoyaltyPoints());
 			assertNull(m.getLastPurchaseAt());
+		}
+	}
+
+	// ─── The night run (B5) ─────────────────────────────────────
+
+	@Test
+	@DisplayName("A member whose level the head office's run changed (no purchase for 7 months: Ambassador → Member)"
+			+ " reaches stores B and D, through the run's own record of the copies down")
+	void reclassifiedMemberReachesTheStores() {
+		storeB.pull();
+		storeD.pull();
+		String card = storeB.enrol("SAMI", "29954290");
+		storeB.earn(card, 250);
+		storeB.push();
+		storeD.pull();
+		storeD.redeem(card, 200); // 50 points, still Ambassador (validity 6)
+		storeD.push();
+		storeB.pull();
+		storeD.pull();
+		assertEquals(AMBASSADOR, storeB.member(card).getLevelName());
+		assertEquals(AMBASSADOR, storeD.member(card).getLevelName());
+
+		// the head office's run (LoyaltyLevelsRun, JDBC: its rules in core's LoyaltyLevelsRunTest) changes the level and
+		// gives the chunk's cards to the head office's hook
+		LoyaltyMember atHo = ho.card(card).get();
+		atHo.setLastPurchaseAt(NOW.minusMonths(7));
+		atHo.setLevelName(LoyaltyLevels.Settings.of(hoProgram).atNightRun(atHo.getLevelName(), atHo.getLoyaltyPoints(),
+				atHo.getLastPurchaseAt(), NOW, false));
+		assertEquals(MEMBER, atHo.getLevelName());
+		new HoLoyaltyLevelsHooks(feed).levelsChanged(Collections.singletonList(card));
+		storeB.pull();
+		storeD.pull();
+		for (LoyaltyMember m : Arrays.asList(storeB.member(card), storeD.member(card))) {
+			assertEquals(MEMBER, m.getLevelName());
+			assertEquals(50, m.getLoyaltyPoints());
 		}
 	}
 

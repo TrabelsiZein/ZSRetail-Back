@@ -252,6 +252,70 @@ class LoyaltyLevelsTest {
 		assertEquals(levels(level("Bronze", 0), level("Or", 3000)), existing.getLevels());
 	}
 
+	// ─── B5: the reclassification asked ──────────────────────────
+
+	@Test
+	@DisplayName("B5: a new programme with levels on, the switch going on, a level added, removed, renamed, its points"
+			+ " changed, the validity changed ask for a reclassification; a save that changes nothing in the levels, a"
+			+ " switch going off, a new programme with levels off do not")
+	void reclassificationAsked() {
+		LoyaltyProgram on = request();
+		on.setLevelsEnabled(true);
+		on.setLevelValidityMonths(6);
+		on.setLevels(levels(level("Member", 0), level("Ambassador", 201)));
+		LoyaltyProgram created = db.programs.get(service.activateNewProgram(on).getId());
+		assertTrue(created.getLevelsReclassRequestedAt() != null, "a new programme with its levels on");
+		LoyaltyProgram off = request();
+		off.setProgramCode("P-OFF");
+		assertNull(db.programs.get(service.activateNewProgram(off).getId()).getLevelsReclassRequestedAt(),
+				"a new programme with its levels off");
+
+		LoyaltyProgram p = db.program("P1", 1.0, true, RecordOrigin.LOCAL);
+		LoyaltyProgram switchOn = new LoyaltyProgram();
+		switchOn.setLevelsEnabled(true);
+		switchOn.setLevelValidityMonths(6);
+		switchOn.setLevels(levels(level("Member", 0), level("Ambassador", 201)));
+		asked(p, switchOn, true, "the switch going on");
+
+		asked(p, new LoyaltyProgram(), false, "nothing of the levels sent");
+		LoyaltyProgram same = new LoyaltyProgram();
+		same.setLevelsEnabled(true);
+		same.setLevelValidityMonths(6);
+		same.setLevels(levels(level("Ambassador", 201), level("Member", 0)));
+		same.setName("Another name");
+		asked(p, same, false, "the same levels sent, another field changed");
+
+		LoyaltyProgram validity = new LoyaltyProgram();
+		validity.setLevelValidityMonths(12);
+		asked(p, validity, true, "the validity");
+		LoyaltyProgram added = new LoyaltyProgram();
+		added.setLevels(levels(level("Member", 0), level("Ambassador", 201), level("Legend", 401)));
+		asked(p, added, true, "a level added");
+		LoyaltyProgram renamed = new LoyaltyProgram();
+		renamed.setLevels(levels(level("Member", 0), level("Ambassadeur", 201), level("Legend", 401)));
+		asked(p, renamed, true, "a level renamed");
+		LoyaltyProgram moved = new LoyaltyProgram();
+		moved.setLevels(levels(level("Member", 0), level("Ambassadeur", 250), level("Legend", 401)));
+		asked(p, moved, true, "its starting points");
+		LoyaltyProgram removed = new LoyaltyProgram();
+		removed.setLevels(levels(level("Member", 0), level("Legend", 401)));
+		asked(p, removed, true, "a level removed");
+
+		LoyaltyProgram switchOff = new LoyaltyProgram();
+		switchOff.setLevelsEnabled(false);
+		asked(p, switchOff, false, "the switch going off");
+		LoyaltyProgram backOn = new LoyaltyProgram();
+		backOn.setLevelsEnabled(true);
+		asked(p, backOn, true, "on again with the list it kept");
+	}
+
+	/** The marker cleared, the update, then set or not. */
+	private void asked(LoyaltyProgram p, LoyaltyProgram patch, boolean expected, String what) {
+		p.setLevelsReclassRequestedAt(null);
+		service.updateProgram(p.getId(), patch);
+		assertEquals(expected, p.getLevelsReclassRequestedAt() != null, what);
+	}
+
 	// ─── Read back: config, events ───────────────────────────────
 
 	@Test

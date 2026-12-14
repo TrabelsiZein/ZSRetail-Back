@@ -64,6 +64,11 @@ class LoyaltyLevelsScriptTest {
 				+ "n'level_name') is null alter table loyalty_member add level_name nvarchar(50);"), section);
 		assertTrue(section.contains("if object_id(n'loyalty_member', n'u') is not null and col_length(n'loyalty_member', "
 				+ "n'last_purchase_at') is null alter table loyalty_member add last_purchase_at datetime2;"), section);
+		// B5: the reclassification asked
+		assertEquals("levels_reclass_requested_at datetime2", column(program, "levels_reclass_requested_at"));
+		assertTrue(section.contains("if object_id(n'loyalty_program', n'u') is not null and col_length(n'loyalty_program', "
+				+ "n'levels_reclass_requested_at') is null alter table loyalty_program add levels_reclass_requested_at"
+				+ " datetime2;"), section);
 		for (String statement : levels) {
 			assertTrue(section.contains(statement), "not in the section: " + statement);
 		}

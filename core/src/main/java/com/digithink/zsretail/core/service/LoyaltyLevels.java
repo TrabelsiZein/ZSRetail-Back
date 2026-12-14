@@ -284,5 +284,25 @@ public final class LoyaltyLevels {
 		public String asIncrease(String current, int balance) {
 			return enabled ? LoyaltyLevels.asIncrease(levels, validityMonths, current, balance) : current;
 		}
+
+		/**
+		 * 3.8.0, B5: a member's level at the night run. Levels off: {@code current}. {@code reclassify} (a change of the
+		 * levels): the level of the balance. Otherwise, in both modes, no level or a name not in the list (case ignored):
+		 * the level of the balance; validity more than 0 and no purchase since {@code now} minus the validity (none at
+		 * all, or older): the level of the balance, up or down; else the level held, as it is written.
+		 */
+		public String atNightRun(String current, int balance, java.time.LocalDateTime lastPurchaseAt,
+				java.time.LocalDateTime now, boolean reclassify) {
+			if (!enabled) {
+				return current;
+			}
+			if (reclassify || named(levels, current) == null) {
+				return levelFor(balance);
+			}
+			if (validityMonths > 0 && (lastPurchaseAt == null || lastPurchaseAt.isBefore(now.minusMonths(validityMonths)))) {
+				return levelFor(balance);
+			}
+			return current;
+		}
 	}
 }

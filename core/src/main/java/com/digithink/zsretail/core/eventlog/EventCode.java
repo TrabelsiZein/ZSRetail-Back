@@ -198,6 +198,11 @@ public enum EventCode {
 	LOYALTY_PROGRAM_DELETED(EventSubject.LOYALTY, NOTABLE, "Programme de fidélité supprimé"),
 	/** 3.7.0, loyalty members step 2b: one real import run (the members imported in the amount, the counts and file in the details). */
 	LOYALTY_MEMBERS_IMPORTED(EventSubject.LOYALTY, NOTABLE, "Adhérents fidélité importés"),
+	/**
+	 * 3.8.0, loyalty levels B5: a run of the levels (the night run or "run now") that changed at least one member's level
+	 * (the members changed in the amount; who, the members checked, a reclassification or not in the details).
+	 */
+	LOYALTY_LEVELS_UPDATED(EventSubject.LOYALTY, NOTABLE, "Niveaux de fidélité mis à jour"),
 	/** 3.5.0, ticket templates step 2: a template saved on "Modèles de tickets" (its values before → after). */
 	TICKET_TEMPLATE_SAVED(EventSubject.TICKET_TEMPLATE, NOTABLE, "Modèle de ticket enregistré"),
 	/** 3.5.0, ticket templates step 2: a template reset (its row deleted: the default prints again). */
@@ -302,7 +307,7 @@ public enum EventCode {
 	public static final java.util.Set<EventCode> AMOUNT_IS_COUNT = java.util.Collections.unmodifiableSet(
 			java.util.EnumSet.of(LOGIN_REFUSED_REPEATED, POS_ACCESS_BLOCKED, EVENTLOG_EVENTS_DROPPED, EVENTLOG_CLEANUP,
 			EVENTLOG_CLEANUP_NIGHTLY, CONVENTION_CARDS_GENERATED, CONVENTION_CARDS_IMPORTED,
-			CONVENTION_CARDS_EXPORTED, LOYALTY_MEMBERS_IMPORTED));
+			CONVENTION_CARDS_EXPORTED, LOYALTY_MEMBERS_IMPORTED, LOYALTY_LEVELS_UPDATED));
 
 	/**
 	 * Step 8: the events a cleanup never deletes (the cleanups and the changes of the settings: how the journal itself

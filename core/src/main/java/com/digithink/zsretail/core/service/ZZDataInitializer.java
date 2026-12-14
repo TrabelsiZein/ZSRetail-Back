@@ -483,6 +483,8 @@ public class ZZDataInitializer {
 		permissions.add(TICKET_TEMPLATES_WRITE_PERMISSION);
 		// 3.7.0, loyalty members step 2b: the members import, checked by its API (LoyaltyImportAPI)
 		permissions.add(LOYALTY_IMPORT_PERMISSION);
+		// 3.8.0, loyalty levels B5: "run now" of the levels, checked by its API (LoyaltyLevelsAPI)
+		permissions.add(LOYALTY_LEVELS_RUN_PERMISSION);
 		// 3.7.0, exchange 3f: the release of a voucher hold never confirmed, checked by its API (HoVoucherHoldsAPI)
 		permissions.add(VOUCHER_HOLDS_RELEASE_PERMISSION);
 		return permissions;
@@ -520,11 +522,13 @@ public class ZZDataInitializer {
 	 * at every start for a database of before. A head office's own keys come with HEAD_OFFICE_ADMIN_PERMISSIONS. 3.2.0: the
 	 * writes of the roles (AppRoleAPI). 3.6.0: read:prepare-invoice, checked by "invoice now" only (InvoiceNowService; the
 	 * old prepare-invoice call still checks nothing). 3.7.0: the Data import's preview (read) and import (write), checked
-	 * by DataImportAPI (a head office: its read:admin-headoffice-data-import, in HEAD_OFFICE_ADMIN_PERMISSIONS).
+	 * by DataImportAPI (a head office: its read:admin-headoffice-data-import, in HEAD_OFFICE_ADMIN_PERMISSIONS). 3.8.0: "run now"
+	 * of the loyalty levels (LoyaltyLevelsAPI; a store whose loyalty the head office holds refuses it whatever the right).
 	 */
 	static final Set<String> API_CHECKED_ADMIN_PERMISSIONS = new HashSet<>(Arrays.asList("read:admin-users", "write:admin-users",
 			"delete:admin-users", "read:admin-company-information", "write:admin-company-information", "write:admin-roles",
-			"delete:admin-roles", "read:prepare-invoice", "read:admin-data-import", "write:admin-data-import"));
+			"delete:admin-roles", "read:prepare-invoice", "read:admin-data-import", "write:admin-data-import",
+			"write:admin-loyalty-levels-run")); // LOYALTY_LEVELS_RUN_PERMISSION (declared below)
 
 	/**
 	 * RFID (3.1.0): the RFID pages (readers, tags, tag assignment), on a store with rfid.enabled=true only: in ADMIN's set
@@ -536,6 +540,13 @@ public class ZZDataInitializer {
 	 * given to its ADMIN at every start (a database of before gets it); other roles are ticked on the Roles page.
 	 */
 	public static final String LOYALTY_IMPORT_PERMISSION = "write:admin-loyalty-import";
+
+	/**
+	 * 3.8.0, loyalty levels B5: "run now" of the levels (LoyaltyLevelsAPI checks it), given to ADMIN at every start of a
+	 * head office (headOfficeAdminPermissions) and of a store (API_CHECKED_ADMIN_PERMISSIONS); other roles are ticked on
+	 * the Roles page.
+	 */
+	public static final String LOYALTY_LEVELS_RUN_PERMISSION = "write:admin-loyalty-levels-run";
 
 	/**
 	 * 3.7.0, exchange step 3, part 3f: release by hand a voucher hold never confirmed (HoVoucherHoldsAPI checks it), given
@@ -654,8 +665,9 @@ public class ZZDataInitializer {
 			"write:purchase-new", "read:admin-purchase-invoices", "read:admin-warranty",
 			"write:admin-warranty", "read:admin-erp-jobs", "read:admin-erp-communications", "read:admin-invoices",
 			"read:admin-badge-scan-history", "read:admin-loyalty-members", "write:admin-loyalty-members",
-			"read:admin-loyalty-programs", "write:admin-loyalty-programs", "read:admin-loyalty-transactions",
-			"read:admin-loyalty-member-functions", "write:admin-loyalty-member-functions", "read:admin-data-import",
+			"read:admin-loyalty-programs", "write:admin-loyalty-programs", "write:admin-loyalty-levels-run",
+			"read:admin-loyalty-transactions", "read:admin-loyalty-member-functions", "write:admin-loyalty-member-functions",
+			"read:admin-data-import",
 			"write:admin-data-import", "read:admin-report-sales", "read:admin-report-purchases",
 			"read:admin-report-stock", "read:admin-report-stock-movements", "read:admin-report-loyalty",
 			"read:admin-report-sessions", "read:admin-report-promotions",

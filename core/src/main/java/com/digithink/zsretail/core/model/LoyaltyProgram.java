@@ -135,6 +135,17 @@ public class LoyaltyProgram extends _BaseEntity {
 	private List<LoyaltyProgramLevel> levels;
 
 	/**
+	 * 3.8.0, B5: a reclassification of every member asked (docs/modules/loyalty.md, "The night run (B5)"): set to the
+	 * time of the change by a save that changes the levels (the switch going on, the list, the validity) or makes a new
+	 * programme with its levels on; cleared by the run that classified every member with these levels, only when it
+	 * still holds the time that run read (a change during the run asks for another). Null: none asked. Never read from or
+	 * written to JSON, never copied down.
+	 */
+	@Column(name = "levels_reclass_requested_at")
+	@com.fasterxml.jackson.annotation.JsonIgnore
+	private java.time.LocalDateTime levelsReclassRequestedAt;
+
+	/**
 	 * Head office plan, step 4: HEAD_OFFICE for the program received from the head office on a store whose loyalty it
 	 * owns; null or LOCAL otherwise (set inactive at the first pull there). Never read from JSON.
 	 */

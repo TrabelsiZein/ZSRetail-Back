@@ -356,7 +356,7 @@ A level is a label: the points earned and spent are unchanged.
   the head office owns (`LoyaltyNetworkHooks.levelsHeldByHeadOffice`, true in `StoreLoyaltyHooks`): validity 0, the
   level of the balance the store shows; validity more than 0, the store never changes a member's level (the head
   office's arrives with the member's copy, B3); the enrolment and the last purchase as everywhere.
-- Not yet (later steps): the night job, the reclassification after a change of the levels, the screens.
+- Not yet (later steps): the screens (F1, F2), the receipt.
 - Tests: `LoyaltyMemberLevelsTest` (core: off, validity 0, the customer's example with validity 6, returns and
   adjustments, a return after the programme changed, the enrolment, a level removed from the list, a store owned by the
   head office in both modes),
@@ -419,6 +419,52 @@ A level is a label: the points earned and spent are unchanged.
 - Tests: `LoyaltyMemberImportTest.levelsAtImport` (0, 200, 201, 400, 401 → Member, Member, Ambassador, Ambassador,
   Legend; two chunks; the programme read once; no last purchase), `levelsOff`, `dryRunWithLevels` (core);
   `SharedLoyaltyLevelsRoundTripTest.importedMemberReachesTheStores` (network-tests).
+
+**The night run and the reclassification (B5)**
+- **What** (`LoyaltyLevelsRun`, core; modelled on the Journal's cleanup `EventLogCleanup`): each night at the hour of
+  `loyalty.levels.night-hour` (0 to 23; absent or empty: 2, i.e. 02:00; any other value stops the start, naming the
+  key), on an hourly tick, and at once by "run now". One run at a time (the night and the button alike), its own thread
+  "loyalty-levels", the last result kept in memory.
+- **Where**: where the loyalty is kept: a head office, a store with its own loyalty. Never at a store whose loyalty the
+  head office holds (`LoyaltyNetworkHooks.levelsHeldByHeadOffice`): the head office's run reaches it by the copies
+  down. Levels off or no active programme: nothing read, nothing written.
+- **The rules** (`LoyaltyLevels.Settings.atNightRun`, the active programme's levels read once per run): validity more
+  than 0, a member with no `last_purchase_at` or one older than N months gets the level of its balance, up or down
+  (imported and new members included: no clock of their own); a purchase inside the N months keeps the level, even
+  when the balance gives a lower one; in both modes a member with no level or a name not in the list (case ignored) gets
+  the level of its balance. Validity 0: nothing else (the sales keep the level on the balance).
+- **Reclassification** (`loyalty_program.levels_reclass_requested_at`, datetime2, nullable): set to the time of the
+  change by `LoyaltyService.updateProgram` when, the levels on after the save, the switch went on, the validity
+  changed, or the list changed (a level added, removed, renamed, its starting points); by `activateNewProgram` for a
+  new programme with its levels on (another programme becoming the active one: only one is active at a time, a new one
+  closes the current one; a new one starting later keeps its marker until it is active). A save that changes nothing in
+  the levels, or switches them off, sets nothing. The next run then gives every member the level of its balance (the
+  purchase rule does not apply), and clears the marker at its end only when it still holds the time the run read (a
+  change during the run asks for another run). Never read from or written to JSON, never copied down.
+- **The writes**: the members read by id in chunks of 2,000 (`id > last order by id`); the ones whose level changes
+  written in one JDBC batch per chunk, each its transaction, each update guarded by the balance and the level read (a
+  sale between the read and the write wins: that member waits for the next run). Only `level_name`: never the
+  balance, the ledger, `last_purchase_at`, `first_conversion_at`. A run cut short keeps its committed chunks and
+  the marker: the next run goes through every member again, the ones already done no longer change.
+- **Copy down**: at the head office each chunk's changed cards are one record of the copies down
+  (`HoLoyaltyLevelsHooks`, as the import's `HoLoyaltyImportHooks`); the stores write the level as received
+  (validity 0: from their balance, B3).
+- **Run now** (`LoyaltyLevelsAPI`): `POST /loyalty/levels/run` starts the same run at once: 202 and the state;
+  needs `write:admin-loyalty-levels-run` (given to ADMIN at every start, head office and store; other roles on the Roles
+  page), 403 `LOYALTY_LEVELS_RUN_FORBIDDEN`; 409 `LOYALTY_LEVELS_HELD_BY_HEAD_OFFICE`, `LOYALTY_LEVELS_OFF`,
+  `LOYALTY_LEVELS_RUN_BUSY` (a run going on); `{error, code, params}`. `GET /loyalty/levels/run` (any logged user):
+  `running`, `heldByHeadOffice`, `levelsEnabled`, `reclassificationPending`, `nightHour`, `last` (`startedAt`,
+  `endedAt`, `by` (null: the night), `checked`, `changed`, `reclassification`, `completed`, `skipped`,
+  `error`).
+- **The event**: `LOYALTY_LEVELS_UPDATED` (subject `LOYALTY`, Notable, its amount the members changed), one per run
+  that changed at least one member, night or button: who (the user, or "la tâche de nuit"), the members checked and
+  changed, a reclassification or not. None for a run that changed nobody. Written where the Journal is on (a store).
+- **Database**: `db/3.8.0/update.sql`, section `loyalty-levels` (B5): the marker column, guarded, in Hibernate's form
+  (`LoyaltyLevelsScriptTest`).
+- Tests: `LoyaltyLevelsRunTest` (core, H2: the rules with validity 6 and 0, an unknown or empty level, the
+  reclassification and its marker, a change during a run, where it never runs, a run that changes nobody, chunks and an
+  interrupted run, the night's hour, run now), `LoyaltyLevelsTest.reclassificationAsked` (each change of the levels),
+  `SharedLoyaltyLevelsRoundTripTest.reclassifiedMemberReachesTheStores` (network-tests).
 
 ### Member phone number
 

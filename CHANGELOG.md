@@ -7,7 +7,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.8.0 — in progress (branch `release/3.8.0`, opened from tag `v3.7.0` on 2026-12-14)
 
 Topic: loyalty member levels ("niveaux de fidélité", `docs/modules/loyalty.md`, "Levels (3.8.0)"); steps B1 (back end,
-the programme's settings), B2 (the member's level), B3 (the head office and the copy down) and B4 (the members import) built.
+the programme's settings), B2 (the member's level), B3 (the head office and the copy down), B4 (the members import) and B5 (the night run, the reclassification, "run
+now") built.
 
 ### Before deployment
 1. **The head office before its stores**: a 3.8.0 store under an older head office keeps its own level and last
@@ -36,6 +37,14 @@ the programme's settings), B2 (the member's level), B3 (the head office and the 
 - Loyalty member levels, B4: the members import (head office) gives each member the level for its opening balance,
   in the member's own insert, with the levels of the active programme read once at the start of the run; no last
   purchase; levels off or no active programme: as before. The members reach the stores with their level.
+- Loyalty member levels, B5: the night run of the levels (`LoyaltyLevelsRun`), where the loyalty is kept (a head
+  office, a store with its own loyalty): validity more than 0, no purchase for N months (or none) gives the level of
+  the balance, up or down; no level or a name not in the list gives the level of the balance in both modes. A change
+  of the levels (switch on, list, validity) or a new programme with levels on asks for a reclassification of every
+  member at the next run. Chunks of 2,000, only the members whose level changes, only `level_name`; at the head office
+  the changed members copied down. "Run now": `POST /loyalty/levels/run` (right `write:admin-loyalty-levels-run`,
+  given to ADMIN), `GET /loyalty/levels/run` (the state and the last result). Event `LOYALTY_LEVELS_UPDATED` for a
+  run that changed at least one member.
 ### DB script
 - `db/3.8.0/update.sql`: the version check (3.7.0 / 3.8.0), an empty `release-notes` section and `APP_VERSION` 3.8.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
@@ -44,6 +53,13 @@ the programme's settings), B2 (the member's level), B3 (the head office and the 
   the release notes' first line (NEW, the levels).
 - Section `loyalty-levels` (B2): `loyalty_member.level_name` nvarchar(50) and `last_purchase_at` datetime2 (nullable,
   no backfill), in Hibernate's form (`LoyaltyLevelsScriptTest`).
+- Section `loyalty-levels` (B5): `loyalty_program.levels_reclass_requested_at` datetime2 (nullable, no backfill), in
+  Hibernate's form. The release notes rewritten: three NEW lines (the levels, the validity and the night run, the
+  reclassification and the head office).
+
+### Config
+- `loyalty.levels.night-hour` (core, both applications; optional): the hour of the levels' night run, 0 to 23; absent
+  or empty 2 (02:00); another value stops the start. In both reference files.
 
 ### Build
 - Version 3.8.0 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.8.0`.
