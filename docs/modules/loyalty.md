@@ -356,7 +356,7 @@ A level is a label: the points earned and spent are unchanged.
   the head office owns (`LoyaltyNetworkHooks.levelsHeldByHeadOffice`, true in `StoreLoyaltyHooks`): validity 0, the
   level of the balance the store shows; validity more than 0, the store never changes a member's level (the head
   office's arrives with the member's copy, B3); the enrolment and the last purchase as everywhere.
-- Not yet (later steps): the screens (F1, F2), the receipt.
+- Not yet (later steps): the members page and the POS (F2), the receipt. The programme page: F1 below.
 - Tests: `LoyaltyMemberLevelsTest` (core: off, validity 0, the customer's example with validity 6, returns and
   adjustments, a return after the programme changed, the enrolment, a level removed from the list, a store owned by the
   head office in both modes),
@@ -465,6 +465,39 @@ A level is a label: the points earned and spent are unchanged.
   reclassification and its marker, a change during a run, where it never runs, a run that changes nobody, chunks and an
   interrupted run, the night's hour, run now), `LoyaltyLevelsTest.reclassificationAsked` (each change of the levels),
   `SharedLoyaltyLevelsRoundTripTest.reclassifiedMemberReachesTheStores` (network-tests).
+
+**The programme page (F1, front)**
+- **Section "Niveaux"** of the programme's form and details (`LoyaltyProgramManagement.vue`, after "Expiration", the
+  same look as the earning tiers): the switch (off by default); with it on, the validity in months (0: the level
+  follows the balance; more: kept after a conversion, reviewed after that many months without a purchase) and the
+  list, name + starting points per row, add and remove (at most 10), the rows sorted by starting points when a
+  starting points field is left, the ranges written under the list. Switched off, the rest is hidden and kept in the
+  form; a save with the switch off sends the complete rows and a valid validity (the back end does not check them while
+  off), so nothing typed is lost. Never locked by the programme's transactions, as the back end.
+- **A new programme** starts with the active programme's switch, validity and levels.
+- **Errors on their field**: the B1 codes (`{error, code, params}`, `params.level` = the row's place in the list
+  sent, the rows sent in the order shown) under the row's name or starting points, the validity, or the list
+  (`LOYALTY_LEVELS_COUNT`, `LOYALTY_LEVEL_NONE_AT_ZERO`). A decimal or a text in a number, which the back end refuses
+  without a code while reading the JSON, is caught by the page with the same texts.
+- **Confirmation** before a save that asks for a reclassification, by B5's own rule (levels on after the save, and a
+  new programme, the switch going on, the validity or the sorted list changed; names trimmed): every member reclassified
+  from its balance at the night run (its hour from `GET /loyalty/levels/run`), or at once with the button. A save
+  that changes nothing in the levels, or turns them off, asks nothing. After such a save of the active programme, its
+  details open, where the button is.
+- **The run's block** (`views/admin/loyalty/LoyaltyLevelsRunStatus.vue`), in the section of the **active**
+  programme only (details, and the form of the active programme): pending or up to date (or levels off), the night's
+  hour, the last run (when, by whom or the night run, members checked and changed, a full reclassification, stopped or
+  interrupted, skipped and why; none after a restart). "Reclassifier maintenant" with the right
+  `write:admin-loyalty-levels-run` only; busy while a run goes on (the state read every 2 s until its end); waits for
+  the save while the form holds level changes; the refusals (busy, levels off, held by the head office, the right)
+  shown translated in the block. At a store whose loyalty the head office holds: the details only, one line "computed
+  by the head office", no button.
+- **Roles**: the right in the store's loyalty group (not at a store whose loyalty the head office holds), at the head
+  office beside "Programmes fidélité" (`extraPermissions` of its route); named "Niveaux fidélité (reclassifier
+  maintenant)" (`libs/right-labels.js`; the event log's name in `AdminLabels.java`, written by
+  `tools/admin-labels-check.mjs --write`).
+- Labels in fr, en, ar, the 12 codes of B1 and B5 as `serverErrors.<code>`. Check: `tools/loyalty-levels-check.mjs`
+  (the front: the confirmation's rule, the payload, each code to its field, the labels, the codes against the Java).
 
 ### Member phone number
 

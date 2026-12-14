@@ -147,6 +147,7 @@ final class AdminLabels {
 		r.put("write:admin-headoffice-voucher-holds", "Bons entre magasins (libérer une réservation)");
 		r.put("write:admin-inventory-counts", "Inventaires (importer, valider, supprimer)");
 		r.put("write:admin-item-cost", "Ajuster le CMP (coût moyen)");
+		r.put("write:admin-loyalty-levels-run", "Niveaux fidélité (reclassifier maintenant)");
 		r.put("write:admin-loyalty-member-functions", "Fonctions membres (modifier)");
 		r.put("write:admin-loyalty-members", "Membres fidélité (modifier)");
 		r.put("write:admin-loyalty-programs", "Programmes fidélité (modifier)");

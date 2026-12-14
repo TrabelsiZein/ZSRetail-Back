@@ -45,6 +45,9 @@ now") built.
   the changed members copied down. "Run now": `POST /loyalty/levels/run` (right `write:admin-loyalty-levels-run`,
   given to ADMIN), `GET /loyalty/levels/run` (the state and the last result). Event `LOYALTY_LEVELS_UPDATED` for a
   run that changed at least one member.
+- Loyalty member levels, F1 (front): the event log names the right `write:admin-loyalty-levels-run` as the Roles page
+  does ("Niveaux fidélité (reclassifier maintenant)", `AdminLabels.java` written by the front's tool); the programme
+  page in `docs/modules/loyalty.md`.
 ### DB script
 - `db/3.8.0/update.sql`: the version check (3.7.0 / 3.8.0), an empty `release-notes` section and `APP_VERSION` 3.8.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
