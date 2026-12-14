@@ -69,6 +69,12 @@ class LoyaltyLevelsScriptTest {
 		assertTrue(section.contains("if object_id(n'loyalty_program', n'u') is not null and col_length(n'loyalty_program', "
 				+ "n'levels_reclass_requested_at') is null alter table loyalty_program add levels_reclass_requested_at"
 				+ " datetime2;"), section);
+		// F2: the members page's count and filter by level
+		String index = "create index ix_loyalty_member_level_name on loyalty_member (level_name)";
+		assertTrue(ddl.contains(index), "Hibernate's index: " + ddl.stream().filter(s -> s.contains("index"))
+				.collect(Collectors.toList()));
+		assertTrue(section.contains("and not exists (select 1 from sys.indexes where name = n'ix_loyalty_member_level_name'"
+				+ " and object_id = object_id(n'loyalty_member')) " + index + ";"), section);
 		for (String statement : levels) {
 			assertTrue(section.contains(statement), "not in the section: " + statement);
 		}

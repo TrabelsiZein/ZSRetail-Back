@@ -28,7 +28,9 @@ import lombok.NoArgsConstructor;
  * phone at each enrolment; before, it scanned the table), and the names in nvarchar (an Arabic name was stored as "?").
  */
 @Entity
-@Table(name = "loyalty_member", indexes = @Index(name = "ix_loyalty_member_phone", columnList = "phone"))
+@Table(name = "loyalty_member", indexes = { @Index(name = "ix_loyalty_member_phone", columnList = "phone"),
+		// 3.8.0, loyalty member levels F2: the Members page's count per level and its level filter
+		@Index(name = "ix_loyalty_member_level_name", columnList = "level_name") })
 @Data
 @EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor

@@ -45,6 +45,9 @@ now") built.
   the changed members copied down. "Run now": `POST /loyalty/levels/run` (right `write:admin-loyalty-levels-run`,
   given to ADMIN), `GET /loyalty/levels/run` (the state and the last result). Event `LOYALTY_LEVELS_UPDATED` for a
   run that changed at least one member.
+- Loyalty member levels, F2: `GET /loyalty/members` filters by level (`level=<name>`, `noLevel=true`) and answers
+  `levels` and `levelCounts` (the members per level, one GROUP BY), only while the active programme's levels are on
+  (off: the answer of 3.7.0).
 - Loyalty member levels, F1 (front): the event log names the right `write:admin-loyalty-levels-run` as the Roles page
   does ("Niveaux fidélité (reclassifier maintenant)", `AdminLabels.java` written by the front's tool); the programme
   page in `docs/modules/loyalty.md`.
@@ -59,6 +62,8 @@ now") built.
 - Section `loyalty-levels` (B5): `loyalty_program.levels_reclass_requested_at` datetime2 (nullable, no backfill), in
   Hibernate's form. The release notes rewritten: three NEW lines (the levels, the validity and the night run, the
   reclassification and the head office).
+- Section `loyalty-levels` (F2): the index `ix_loyalty_member_level_name` on `loyalty_member (level_name)` (the members
+  page's count per level and its filter), in Hibernate's form; the release notes' fourth line (IMPROVE, the members page).
 
 ### Config
 - `loyalty.levels.night-hour` (core, both applications; optional): the hour of the levels' night run, 0 to 23; absent

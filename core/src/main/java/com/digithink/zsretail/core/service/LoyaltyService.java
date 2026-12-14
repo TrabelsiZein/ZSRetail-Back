@@ -207,6 +207,79 @@ public class LoyaltyService {
 				page.getTotalElements());
 	}
 
+	/**
+	 * 3.8.0, loyalty member levels F2: the Members page with a level filter: one level's name ({@code level}, case
+	 * ignored for a whole card number; on SQL Server the column's collation), or the members without a level
+	 * ({@code noLevel}); neither, the page of before. A whole card number answers its member alone when the filters keep
+	 * it, as without a level filter.
+	 */
+	public Page<LoyaltyMemberDTO> getMembersPage(String search, Boolean consent, String level, boolean noLevel,
+			Pageable pageable) {
+		String name = level == null || level.trim().isEmpty() ? null : level.trim();
+		if (name == null && !noLevel) {
+			return getMembersPage(search, consent, pageable);
+		}
+		Optional<LoyaltyMember> card = exactCard(search)
+				.filter(m -> consent == null || consent.equals(Boolean.TRUE.equals(m.getMessageConsent())))
+				.filter(m -> noLevel ? m.getLevelName() == null || m.getLevelName().isEmpty()
+						: name.equalsIgnoreCase(m.getLevelName()));
+		if (card.isPresent()) {
+			List<LoyaltyMemberDTO> content = pageable.getPageNumber() == 0
+					? java.util.Collections.singletonList(toMemberDTO(card.get()))
+					: java.util.Collections.emptyList();
+			return new PageImpl<>(content, pageable, 1);
+		}
+		Page<LoyaltyMember> page = loyaltyMemberRepository.findAll(
+				com.digithink.zsretail.core.repository.LoyaltyMemberSpecs.page(search, consent, name, noLevel), pageable);
+		return new PageImpl<>(page.getContent().stream().map(this::toMemberDTO).collect(Collectors.toList()), pageable,
+				page.getTotalElements());
+	}
+
+	/**
+	 * 3.8.0, loyalty member levels F2: the active programme's levels by starting points while they are on; null when off
+	 * or no programme is active (the Members page then shows nothing of the levels).
+	 */
+	public List<String> activeLevelNames() {
+		LoyaltyProgram program = getActiveProgram().orElse(null);
+		if (!LoyaltyLevels.enabled(program)) {
+			return null;
+		}
+		return LoyaltyLevels.sorted(program).stream().map(LoyaltyProgramLevel::getName).collect(Collectors.toList());
+	}
+
+	/**
+	 * 3.8.0, loyalty member levels F2: the members (active or not) per level, read in one query: each level of
+	 * {@code names} in that order (0 when none), then a name no longer in the list (a member not reclassified yet), then
+	 * the members without a level (name null) when there are some. Names compared ignoring case, as the levels' rules.
+	 */
+	public List<com.digithink.zsretail.core.dto.LoyaltyLevelCountDTO> levelCounts(List<String> names) {
+		java.util.Map<String, long[]> byName = new java.util.LinkedHashMap<>();
+		java.util.Map<String, String> shown = new java.util.HashMap<>();
+		for (String n : names) {
+			byName.put(n.toLowerCase(java.util.Locale.ROOT), new long[1]);
+			shown.put(n.toLowerCase(java.util.Locale.ROOT), n);
+		}
+		long none = 0;
+		for (Object[] row : loyaltyMemberRepository.countByLevel()) {
+			String name = (String) row[0];
+			long count = ((Number) row[1]).longValue();
+			if (name == null || name.trim().isEmpty()) {
+				none += count;
+				continue;
+			}
+			String key = name.toLowerCase(java.util.Locale.ROOT);
+			shown.putIfAbsent(key, name);
+			byName.computeIfAbsent(key, k -> new long[1])[0] += count;
+		}
+		List<com.digithink.zsretail.core.dto.LoyaltyLevelCountDTO> counts = new ArrayList<>();
+		byName.forEach((key, count) -> counts.add(new com.digithink.zsretail.core.dto.LoyaltyLevelCountDTO(
+				shown.get(key), count[0], names.stream().anyMatch(n -> n.equalsIgnoreCase(shown.get(key))))));
+		if (none > 0) {
+			counts.add(new com.digithink.zsretail.core.dto.LoyaltyLevelCountDTO(null, none, false));
+		}
+		return counts;
+	}
+
 	/** 3.3.0, communication step 5: how many members accept to receive messages. */
 	public long countMembersWithConsent() {
 		return loyaltyMemberRepository.countByMessageConsentTrue();

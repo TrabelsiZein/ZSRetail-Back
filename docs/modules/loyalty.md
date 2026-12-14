@@ -356,7 +356,7 @@ A level is a label: the points earned and spent are unchanged.
   the head office owns (`LoyaltyNetworkHooks.levelsHeldByHeadOffice`, true in `StoreLoyaltyHooks`): validity 0, the
   level of the balance the store shows; validity more than 0, the store never changes a member's level (the head
   office's arrives with the member's copy, B3); the enrolment and the last purchase as everywhere.
-- Not yet (later steps): the members page and the POS (F2), the receipt. The programme page: F1 below.
+- Not yet (later steps): the POS and the payment screen, the receipt. The programme page: F1 below; the members page: F2 below.
 - Tests: `LoyaltyMemberLevelsTest` (core: off, validity 0, the customer's example with validity 6, returns and
   adjustments, a return after the programme changed, the enrolment, a level removed from the list, a store owned by the
   head office in both modes),
@@ -498,6 +498,31 @@ A level is a label: the points earned and spent are unchanged.
   `tools/admin-labels-check.mjs --write`).
 - Labels in fr, en, ar, the 12 codes of B1 and B5 as `serverErrors.<code>`. Check: `tools/loyalty-levels-check.mjs`
   (the front: the confirmation's rule, the payload, each code to its field, the labels, the codes against the Java).
+
+**The members page (F2)**
+- **The answer** (`GET /loyalty/members`, core: the head office and every store): while the active programme's levels
+  are on, `levels` (the list's names by starting points, the filter's choices) and `levelCounts` (`[{name, count,
+  inList}]`, `LoyaltyLevelCountDTO`: every member, active or not, per level in the list's order with its zeros, then a
+  name no longer in the list (members not reclassified yet, `inList` false), then the members without a level, name
+  null, when there are some; names compared ignoring case). Off, or no active programme: neither key, and the level
+  params are ignored: the answer of 3.7.0. Each member carries `levelName` and `lastPurchaseAt` (B2).
+- **The filter**: `level=<name>` (one level; a whole card number answers its member alone when its level is that one,
+  case ignored) or `noLevel=true` (level null or empty), with the search and the consent
+  (`LoyaltyService.getMembersPage(search, consent, level, noLevel, page)`, the query built by `LoyaltyMemberSpecs`);
+  neither, the queries of before.
+- **The count**: one query, `select level_name, count(*) ... group by level_name`
+  (`LoyaltyMemberRepository.countByLevel`), at each load of the page as the consent count, on the index
+  `ix_loyalty_member_level_name` (`LoyaltyMember`'s `@Table`, `db/3.8.0/update.sql` section `loyalty-levels`, F2;
+  SQL Server's plan: an index scan of that index, not of the table).
+- **The page** (`LoyaltyMembersManagement.vue`): the column "Niveau" after the points, the select "Tous les niveaux /
+  each level / Sans niveau" beside the consent's, the counts in the table's toolbar beside the consent count (a click on
+  a count filters on its level, again to clear; a name no longer in the list is shown, not clickable), the level and
+  the last purchase read-only in the member's points card. All of it only while the answer holds `levels`; a filter
+  whose level is no longer a choice goes back to every member. At a store whose loyalty the head office holds: the
+  same, with the levels it received.
+- Tests: `LoyaltyMembersByLevelTest` (core, the real queries over H2: the filter with the search and the consent, a
+  whole card, the counts in order with a stale name and no level, case ignored, levels off), `LoyaltyLevelsScriptTest`
+  (the index in Hibernate's form); front `tools/loyalty-levels-check.mjs` (F2 part).
 
 ### Member phone number
 

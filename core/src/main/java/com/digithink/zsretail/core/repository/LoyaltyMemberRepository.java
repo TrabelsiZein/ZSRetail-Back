@@ -89,6 +89,13 @@ public interface LoyaltyMemberRepository extends _BaseRepository<LoyaltyMember, 
 	long countByMessageConsentTrue();
 
 	/**
+	 * 3.8.0, loyalty member levels F2: the members (active or not) per level, one query on
+	 * {@code ix_loyalty_member_level_name}: [level_name (null: none), count].
+	 */
+	@Query("select m.levelName, count(m) from LoyaltyMember m group by m.levelName")
+	List<Object[]> countByLevel();
+
+	/**
 	 * 3.3.0, communication step 7: the members a campaign may reach, after {@code afterId}, by id: active, with the
 	 * consent to receive messages, not a copy of a head office's register (origin {@code notOrigin}: HEAD_OFFICE; a store
 	 * that went back to its own loyalty keeps such cards, never messaged by it). [id, cardNumber, firstName, lastName,

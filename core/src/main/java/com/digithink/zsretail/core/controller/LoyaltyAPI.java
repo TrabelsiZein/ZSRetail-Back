@@ -2,6 +2,7 @@ package com.digithink.zsretail.core.controller;
 
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -146,17 +147,26 @@ public class LoyaltyAPI {
 			@RequestParam(defaultValue = "") String search,
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size,
-			@RequestParam(required = false) String consent) {
+			@RequestParam(required = false) String consent,
+			@RequestParam(required = false) String level,
+			@RequestParam(defaultValue = "false") boolean noLevel) {
 		try {
 			// 3.3.0, communication step 5: consent=yes / no filters the members on their consent to receive messages
 			Boolean withConsent = "yes".equalsIgnoreCase(consent) ? Boolean.TRUE
 					: "no".equalsIgnoreCase(consent) ? Boolean.FALSE : null;
-			Page<LoyaltyMemberDTO> result = loyaltyService.getMembersPage(
-					search, withConsent,
-					PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+			// 3.8.0, loyalty member levels F2: level=<name> or noLevel=true, only while the active programme's levels
+			// are on (off: no filter, and the answer holds nothing of the levels, as in 3.7.0)
+			List<String> levels = loyaltyService.activeLevelNames();
+			PageRequest pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+			Page<LoyaltyMemberDTO> result = levels == null ? loyaltyService.getMembersPage(search, withConsent, pageRequest)
+					: loyaltyService.getMembersPage(search, withConsent, level, noLevel, pageRequest);
 
 			Map<String, Object> response = new HashMap<>();
 			response.put("consentCount", loyaltyService.countMembersWithConsent()); // 3.3.0: every member with consent
+			if (levels != null) {
+				response.put("levels", levels); // 3.8.0: the filter's choices, by starting points
+				response.put("levelCounts", loyaltyService.levelCounts(levels)); // 3.8.0: every member, per level
+			}
 			response.put("content", result.getContent());
 			response.put("totalElements", result.getTotalElements());
 			response.put("totalPages", result.getTotalPages());

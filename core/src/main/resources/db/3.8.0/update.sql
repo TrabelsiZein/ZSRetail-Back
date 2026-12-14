@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.8.0 (in progress) — sections: loyalty-levels (B1, B2, B5), release-notes
+-- Version 3.8.0 (in progress) — sections: loyalty-levels (B1, B2, B5, F2), release-notes
 -- ============================================================
 -- Deployment order (a database at 3.7.0; CHANGELOG.md, 3.8.0, "Before deployment"):
 --   1) Bring the database to 3.7.0 first (db/3.7.0/update.sql). This script stops, without changing anything, while
@@ -83,6 +83,15 @@ IF OBJECT_ID(N'loyalty_program', N'U') IS NOT NULL
 	AND COL_LENGTH(N'loyalty_program', N'levels_reclass_requested_at') IS NOT NULL
 	PRINT N'3.8.0 loyalty-levels: loyalty_program.levels_reclass_requested_at is there.';
 GO
+-- F2: the Members page counts the members per level at each load (one GROUP BY on level_name) and filters them by a
+-- level: an index on level_name, read in place of the whole table (LoyaltyMember's @Table, Hibernate's form).
+IF OBJECT_ID(N'loyalty_member', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_member', N'level_name') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_loyalty_member_level_name' AND object_id = OBJECT_ID(N'loyalty_member'))
+	create index ix_loyalty_member_level_name on loyalty_member (level_name);
+GO
+IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_loyalty_member_level_name' AND object_id = OBJECT_ID(N'loyalty_member'))
+	PRINT N'3.8.0 loyalty-levels: the index ix_loyalty_member_level_name is there.';
+GO
 -- <<< section loyalty-levels
 
 -- >>> section release-notes
@@ -93,7 +102,8 @@ DELETE FROM APP_RELEASE_NOTES WHERE version = '3.8.0';
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.8.0', 'NEW', N'Fidélité : niveaux de fidélité, une option du programme (désactivée par défaut) : une liste de niveaux (un nom et les points à partir desquels un adhérent l''atteint) et une durée de validité en mois. Chaque adhérent a le niveau de son solde, dès son adhésion ou son import, et monte dès que son solde atteint un niveau supérieur.'),
 ('3.8.0', 'NEW', N'Fidélité : avec une validité de 0 mois, le niveau suit le solde à chaque achat, à la hausse comme à la baisse. Avec une validité de N mois, le niveau est gardé tant que l''adhérent fait au moins un achat dans les N mois ; sinon il est recalculé sur son solde, chaque nuit.'),
-('3.8.0', 'NEW', N'Fidélité : un changement des niveaux (liste, validité, activation) ou un nouveau programme reclasse tous les adhérents sur leur solde à la tâche de nuit suivante, ou tout de suite à la demande. Le siège calcule les niveaux de tout le réseau et les envoie aux magasins. Le calcul des points ne change pas.');
+('3.8.0', 'NEW', N'Fidélité : un changement des niveaux (liste, validité, activation) ou un nouveau programme reclasse tous les adhérents sur leur solde à la tâche de nuit suivante, ou tout de suite à la demande. Le siège calcule les niveaux de tout le réseau et les envoie aux magasins. Le calcul des points ne change pas.'),
+('3.8.0', 'IMPROVE', N'Fidélité : la liste des adhérents montre le niveau de chacun, se filtre par niveau (ou « sans niveau ») et compte les adhérents de chaque niveau ; la fiche d''un adhérent montre son niveau et son dernier achat (sans modification à la main). Rien de cela quand les niveaux sont désactivés.');
 GO
 -- <<< section release-notes
 
