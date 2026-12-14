@@ -73,6 +73,12 @@ public class StoreLoyaltyHooks implements LoyaltyNetworkHooks {
 		}
 	}
 
+	/** 3.8.0, levels (B2): the member's level is the head office's (validity &gt; 0: never changed here). */
+	@Override
+	public boolean levelsHeldByHeadOffice() {
+		return true;
+	}
+
 	/** LYL-&lt;store code&gt;-000001: this store's own sequence. 409 when DEFAULT_LOCATION is empty. */
 	@Override
 	public String nextCardNumber() {

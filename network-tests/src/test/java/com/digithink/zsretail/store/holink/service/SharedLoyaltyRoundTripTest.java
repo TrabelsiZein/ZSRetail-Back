@@ -682,6 +682,33 @@ class SharedLoyaltyRoundTripTest {
 		assertFalse(writer.saveProgram(old).isWritten(), "sent again: unchanged");
 	}
 
+	@Test
+	@DisplayName("3.8.0, B2: at a store owned by the head office, validity 0 the level follows the store's balance; validity"
+			+ " 6 the store never changes it")
+	void memberLevelAtTheStore() {
+		Long hoId = hoProgram("FID").getId();
+		LoyaltyProgram on = new LoyaltyProgram();
+		on.setLevelsEnabled(true);
+		on.setLevelValidityMonths(0);
+		on.setLevels(new ArrayList<>(Arrays.asList(new LoyaltyProgramLevel("Member", 0),
+				new LoyaltyProgramLevel("Ambassador", 201), new LoyaltyProgramLevel("Legend", 401))));
+		hoLoyalty.updateProgram(hoId, on);
+		pull();
+		String card = network.enrol(request("SAMI", "29954290")).getCardNumber();
+		LoyaltyMember member = db.card(card).get();
+		assertEquals("Member", member.getLevelName()); // enrolled with the levels on: the level at 0
+		earn(card, 250.0, "S1");
+		assertEquals("Ambassador", member.getLevelName());
+		assertNotNull(member.getLastPurchaseAt());
+
+		LoyaltyProgram six = new LoyaltyProgram();
+		six.setLevelValidityMonths(6);
+		hoLoyalty.updateProgram(hoId, six);
+		pull();
+		earn(card, 200.0, "S2"); // 450 at the store: Legend by the balance, but the head office's level rules here
+		assertEquals("Ambassador", member.getLevelName());
+	}
+
 	private LoyaltyProgram hoProgram(String code) {
 		return ho.programs.values().stream().filter(p -> code.equals(p.getProgramCode())).findFirst().get();
 	}

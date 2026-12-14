@@ -80,6 +80,22 @@ public class LoyaltyMember extends _BaseEntity {
 	@Column(name = "first_conversion_at")
 	private LocalDateTime firstConversionAt;
 
+	/**
+	 * 3.8.0, loyalty member levels (B2): the name of the member's level in the active programme's list; null: none yet
+	 * (levels off, or a member of before not moved since). Set by LoyaltyService after each balance change while the
+	 * programme's levels are on (LoyaltyLevels.afterBalanceChange), and at the enrolment (the level at 0).
+	 */
+	@Nationalized
+	@Column(name = "level_name", length = LoyaltyProgramLevel.NAME_MAX)
+	private String levelName;
+
+	/**
+	 * 3.8.0, loyalty member levels (B2): the last sale that moved the member's points (earned or spent), levels on only;
+	 * null: none since. Read by the levels' validity (a later step); a return or an adjustment never sets it.
+	 */
+	@Column(name = "last_purchase_at")
+	private LocalDateTime lastPurchaseAt;
+
 	/** Reserved for future ERP synchronization */
 	@Column(name = "erp_external_id")
 	private String erpExternalId;

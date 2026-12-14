@@ -275,6 +275,12 @@ public class LoyaltyService {
 					.ifPresent(member::setCustomer);
 		}
 
+		// 3.8.0, levels: enrolled while the active programme's levels are on, the level that starts at 0
+		LoyaltyProgram active = getActiveProgram().orElse(null);
+		if (LoyaltyLevels.enabled(active)) {
+			member.setLevelName(LoyaltyLevels.levelFor(active.getLevels(), 0));
+		}
+
 		if (networkHooks != null) {
 			networkHooks.beforeMemberCreated(member);
 		}
@@ -446,6 +452,7 @@ public class LoyaltyService {
 		member.setLoyaltyPoints(balanceAfter);
 		member.setTotalPointsEarned(member.getTotalPointsEarned() + earnedPoints);
 		member.setUpdatedBy("System");
+		applyLevel(program, member, balanceBefore, true); // 3.8.0, levels: a sale that moved points
 		loyaltyMemberRepository.save(member);
 
 		LoyaltyTransaction tx = new LoyaltyTransaction();
@@ -602,6 +609,7 @@ public class LoyaltyService {
 			member.setFirstConversionAt(LocalDateTime.now()); // 3.6.0, rule D: never cleared, a return included
 		}
 		member.setUpdatedBy("System");
+		applyLevel(program, member, balanceBefore, true); // 3.8.0, levels: a sale that moved points
 		loyaltyMemberRepository.save(member);
 
 		LoyaltyTransaction tx = new LoyaltyTransaction();
@@ -816,6 +824,7 @@ public class LoyaltyService {
 			member.setLoyaltyPoints(balanceAfter);
 			member.setTotalPointsRedeemed(Math.max(0, member.getTotalPointsRedeemed() - toGiveBack));
 			member.setUpdatedBy("System");
+			applyLevel(levelsProgramOfReturn(ticket.redeemProgram, ticket.earnProgram), member, balanceBefore, false); // 3.8.0
 			loyaltyMemberRepository.save(member);
 
 			LoyaltyTransaction tx = new LoyaltyTransaction();
@@ -852,6 +861,7 @@ public class LoyaltyService {
 		member.setLoyaltyPoints(balanceAfter);
 		member.setTotalPointsEarned(Math.max(0, member.getTotalPointsEarned() - toReverse));
 		member.setUpdatedBy("System");
+		applyLevel(levelsProgramOfReturn(ticket.earnProgram, ticket.redeemProgram), member, balanceBefore, false); // 3.8.0
 		loyaltyMemberRepository.save(member);
 
 		LoyaltyTransaction tx = new LoyaltyTransaction();
@@ -940,6 +950,7 @@ public class LoyaltyService {
 		} else if (delta < 0 && actualDelta < 0) {
 			member.setTotalPointsRedeemed(member.getTotalPointsRedeemed() + Math.abs(actualDelta));
 		}
+		applyLevel(getActiveProgram().orElse(null), member, balanceBefore, false); // 3.8.0, levels: an adjustment
 
 		loyaltyMemberRepository.save(member);
 
@@ -1254,6 +1265,38 @@ public class LoyaltyService {
 		}
 	}
 
+	/**
+	 * 3.8.0, loyalty member levels (B2): after a balance change of this member (its new balance already set), its level by
+	 * the programme's rules (LoyaltyLevels.afterBalanceChange; at a store whose loyalty the head office owns, the hooks
+	 * say so) and, for a sale that moved points ({@code purchase}), the last purchase's date. The programme's levels off,
+	 * or no programme: nothing computed, nothing set. Called before the member's save of that change: no extra write.
+	 */
+	private void applyLevel(LoyaltyProgram program, LoyaltyMember member, int balanceBefore, boolean purchase) {
+		if (!LoyaltyLevels.enabled(program)) {
+			return;
+		}
+		boolean heldByHeadOffice = networkHooks != null && networkHooks.levelsHeldByHeadOffice();
+		member.setLevelName(LoyaltyLevels.afterBalanceChange(program.getLevels(), LoyaltyLevels.validityMonths(program),
+				heldByHeadOffice, member.getLevelName(), balanceBefore, member.getLoyaltyPoints()));
+		if (purchase) {
+			member.setLastPurchaseAt(LocalDateTime.now());
+		}
+	}
+
+	/**
+	 * 3.8.0, levels (B2): the programme whose levels a return's movement follows. The programme the ticket's points were
+	 * moved with ({@code own}, else the ticket's other one) while it is not closed: it is the active one (one programme
+	 * is active at a time), so no query (a return reads no programme otherwise). A ticket of a programme closed since
+	 * (or without one): the active programme.
+	 */
+	private LoyaltyProgram levelsProgramOfReturn(LoyaltyProgram own, LoyaltyProgram other) {
+		LoyaltyProgram ticketProgram = own != null ? own : other;
+		if (ticketProgram != null && !Boolean.FALSE.equals(ticketProgram.getActive())) {
+			return ticketProgram;
+		}
+		return getActiveProgram().orElse(null);
+	}
+
 	/** 3.8.0: the programme's levels replaced as a whole, as the tiers are. */
 	private static void replaceLevels(LoyaltyProgram program, List<LoyaltyProgramLevel> levels) {
 		if (program.getLevels() == null) {
@@ -1457,6 +1500,8 @@ public class LoyaltyService {
 		dto.setMessageConsentAt(m.getMessageConsentAt() != null ? m.getMessageConsentAt().toString() : null);
 		dto.setMessageConsentBy(m.getMessageConsentBy());
 		dto.setFirstConversionAt(m.getFirstConversionAt() != null ? m.getFirstConversionAt().toString() : null); // 3.6.0, rule D
+		dto.setLevelName(m.getLevelName()); // 3.8.0, levels
+		dto.setLastPurchaseAt(m.getLastPurchaseAt() != null ? m.getLastPurchaseAt().toString() : null);
 		return dto;
 	}
 

@@ -34,8 +34,9 @@ import javax.persistence.Entity;
 
 /**
  * 3.8.0, loyalty member levels, step B1: db/3.8.0/update.sql, section loyalty-levels, adds what Hibernate writes for
- * the programme's levels (SQLServer2012Dialect, Spring's naming), word for word, each statement guarded: a start with
- * ddl-auto=update before the script adds the same, the script then adds nothing. Nullable columns, no default, no data.
+ * the programme's levels and (B2) the member's level and last purchase (SQLServer2012Dialect, Spring's naming), word for
+ * word, each statement guarded: a start with ddl-auto=update before the script adds the same, the script then adds
+ * nothing. Nullable columns, no default, no data.
  */
 class LoyaltyLevelsScriptTest {
 
@@ -55,6 +56,14 @@ class LoyaltyLevelsScriptTest {
 				+ "n'levels_enabled') is null alter table loyalty_program add levels_enabled bit;"), section);
 		assertTrue(section.contains("if object_id(n'loyalty_program', n'u') is not null and col_length(n'loyalty_program', "
 				+ "n'level_validity_months') is null alter table loyalty_program add level_validity_months int;"), section);
+		// B2: the member's level and last purchase
+		String member = table(ddl, "loyalty_member");
+		assertEquals("level_name nvarchar(50)", column(member, "level_name"));
+		assertEquals("last_purchase_at datetime2", column(member, "last_purchase_at"));
+		assertTrue(section.contains("if object_id(n'loyalty_member', n'u') is not null and col_length(n'loyalty_member', "
+				+ "n'level_name') is null alter table loyalty_member add level_name nvarchar(50);"), section);
+		assertTrue(section.contains("if object_id(n'loyalty_member', n'u') is not null and col_length(n'loyalty_member', "
+				+ "n'last_purchase_at') is null alter table loyalty_member add last_purchase_at datetime2;"), section);
 		for (String statement : levels) {
 			assertTrue(section.contains(statement), "not in the section: " + statement);
 		}
@@ -63,7 +72,8 @@ class LoyaltyLevelsScriptTest {
 		String fk = levels.stream().filter(s -> s.contains("foreign key")).findFirst().get()
 				.replaceAll(".*add constraint (\\w+) foreign key.*", "$1");
 		assertTrue(section.contains("object_id(n'" + fk + "', n'f') is null"), "the foreign key guarded by its name");
-		assertFalse(section.contains("update loyalty_program") || section.contains("insert into loyalty_program_level"),
+		assertFalse(section.contains("update loyalty_program") || section.contains("insert into loyalty_program_level")
+				|| section.contains("update loyalty_member"),
 				"no data");
 		assertTrue(script().contains("where version in ('3.7.0', '3.8.0')"), "the version check");
 	}
@@ -76,7 +86,7 @@ class LoyaltyLevelsScriptTest {
 	}
 
 	private static String column(String createTable, String name) {
-		Matcher m = Pattern.compile("[(,] ?(" + name + " [^,)]*)").matcher(createTable);
+		Matcher m = Pattern.compile("[(,] ?(" + name + " \\w+(?:\\(\\d+\\))?[^,)]*)").matcher(createTable);
 		assertTrue(m.find(), createTable);
 		return m.group(1).trim();
 	}

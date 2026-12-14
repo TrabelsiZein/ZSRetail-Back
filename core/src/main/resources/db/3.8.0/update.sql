@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.8.0 (in progress) — sections: loyalty-levels (B1), release-notes
+-- Version 3.8.0 (in progress) — sections: loyalty-levels (B1, B2), release-notes
 -- ============================================================
 -- Deployment order (a database at 3.7.0; CHANGELOG.md, 3.8.0, "Before deployment"):
 --   1) Bring the database to 3.7.0 first (db/3.7.0/update.sql). This script stops, without changing anything, while
@@ -57,6 +57,21 @@ ELSE IF COL_LENGTH(N'loyalty_program', N'levels_enabled') IS NOT NULL
 	AND COL_LENGTH(N'loyalty_program', N'level_validity_months') IS NOT NULL
 	AND OBJECT_ID(N'loyalty_program_level', N'U') IS NOT NULL
 	PRINT N'3.8.0 loyalty-levels: the levels columns of loyalty_program and the table loyalty_program_level are there.';
+GO
+-- B2: the member's level (level_name, the name of a level of the list; NULL: none yet) and the last sale that moved its
+-- points (last_purchase_at), written by LoyaltyService while the levels are on (LoyaltyMember). Nullable, no backfill:
+-- a member of before has no level until its balance next moves.
+IF OBJECT_ID(N'loyalty_member', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_member', N'level_name') IS NULL
+	alter table loyalty_member add level_name nvarchar(50);
+GO
+IF OBJECT_ID(N'loyalty_member', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_member', N'last_purchase_at') IS NULL
+	alter table loyalty_member add last_purchase_at datetime2;
+GO
+IF OBJECT_ID(N'loyalty_member', N'U') IS NULL
+	PRINT N'3.8.0 loyalty-levels: no loyalty_member table, nothing to add.';
+ELSE IF COL_LENGTH(N'loyalty_member', N'level_name') IS NOT NULL
+	AND COL_LENGTH(N'loyalty_member', N'last_purchase_at') IS NOT NULL
+	PRINT N'3.8.0 loyalty-levels: loyalty_member.level_name and last_purchase_at are there.';
 GO
 -- <<< section loyalty-levels
 

@@ -36,4 +36,13 @@ public interface LoyaltyNetworkHooks {
 	 */
 	default void beforeRedeem(LoyaltyMember member, int points) {
 	}
+
+	/**
+	 * 3.8.0, loyalty member levels (B2): true at a store whose loyalty the head office owns. There, with a validity of
+	 * more than 0 months, the store never changes a member's level (the head office's arrives with the member's copy);
+	 * with 0, it recomputes it from the balance it shows. False by default (a head office: its loyalty is its own).
+	 */
+	default boolean levelsHeldByHeadOffice() {
+		return false;
+	}
 }

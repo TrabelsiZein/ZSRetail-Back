@@ -13,8 +13,9 @@ import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 
 /**
  * 3.8.0, loyalty member levels, step B1 (docs/modules/loyalty.md, "Levels (3.8.0)"): the rules of a programme's levels
- * and their validity, beside the earning tiers' (LoyaltyService.normalizeTiers). Settings only: no member's level is
- * computed here yet.
+ * and their validity, beside the earning tiers' (LoyaltyService.normalizeTiers). Step B2: a member's level after a
+ * balance change ({@link #levelFor}, {@link #afterBalanceChange}), pure rules beside LoyaltyLedger's; LoyaltyService
+ * calls them at its four balance changes (earn, redeem, return, adjustment) and at the enrolment.
  * <ul>
  * <li><b>Always</b> (what a level is): each level has a name of at most {@value LoyaltyProgramLevel#NAME_MAX} characters
  * and starting points (a whole number: LoyaltyLevelNumbers at the JSON reading).</li>
@@ -130,6 +131,71 @@ public final class LoyaltyLevels {
 			throw new LoyaltyLevelRefusal(LoyaltyLevelRefusal.NONE_AT_ZERO,
 					"Levels on: one level must start at 0 points, so every member has a level");
 		}
+	}
+
+	// ─── B2: a member's level (pure: values in, a name out; no repository, nothing saved) ─────────
+
+	/**
+	 * The level for a balance: the one with the highest starting points at or below it; null when none (no levels, or
+	 * none at 0 below a balance, which the rules of the switch on never allow).
+	 */
+	public static String levelFor(List<LoyaltyProgramLevel> levels, int balance) {
+		LoyaltyProgramLevel found = null;
+		if (levels != null) {
+			for (LoyaltyProgramLevel level : levels) {
+				if (level != null && level.getMinPoints() != null && level.getMinPoints() <= balance
+						&& (found == null || level.getMinPoints() > found.getMinPoints())) {
+					found = level;
+				}
+			}
+		}
+		return found == null ? null : found.getName();
+	}
+
+	/**
+	 * A member's level after a balance change, levels on (the caller checks the switch: off, nothing is computed).
+	 * <ul>
+	 * <li>A member without a level, or whose level's name is no longer in the list (exact name): the level for the new
+	 * balance.</li>
+	 * <li>Validity 0: the level for the new balance, up or down.</li>
+	 * <li>Validity &gt; 0: the balance went up, the level for the new balance when it starts higher than the current one;
+	 * otherwise (the same, lower, or the balance went down or stayed) the current level: never lowered here.</li>
+	 * <li>{@code heldByHeadOffice} (a store whose loyalty the head office owns): validity 0, the level for the balance the
+	 * store shows; validity &gt; 0, the current level untouched, whatever it is (the head office's arrives with the
+	 * member's copy).</li>
+	 * </ul>
+	 */
+	public static String afterBalanceChange(List<LoyaltyProgramLevel> levels, int validityMonths,
+			boolean heldByHeadOffice, String current, int balanceBefore, int balanceAfter) {
+		if (validityMonths <= 0) {
+			return levelFor(levels, balanceAfter);
+		}
+		if (heldByHeadOffice) {
+			return current;
+		}
+		Integer currentStart = startOf(levels, current);
+		if (currentStart == null) {
+			return levelFor(levels, balanceAfter);
+		}
+		if (balanceAfter <= balanceBefore) {
+			return current;
+		}
+		String target = levelFor(levels, balanceAfter);
+		Integer targetStart = startOf(levels, target);
+		return targetStart != null && targetStart > currentStart ? target : current;
+	}
+
+	/** The starting points of the level of this exact name; null: no such level (or no name). */
+	private static Integer startOf(List<LoyaltyProgramLevel> levels, String name) {
+		if (name == null || levels == null) {
+			return null;
+		}
+		for (LoyaltyProgramLevel level : levels) {
+			if (level != null && name.equals(level.getName())) {
+				return level.getMinPoints();
+			}
+		}
+		return null;
 	}
 
 	/** The validity of a request for the state the programme will have: levels on, 0 or more (null is 0). */

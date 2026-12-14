@@ -298,8 +298,8 @@ default: every programme earns on every line until the switch is turned off.
 
 ### Levels (3.8.0)
 
-Loyalty member levels ("niveaux de fidélité"), step B1: the programme's **settings only**. No member has a level yet,
-nothing is computed, the points earned and spent are unchanged (B1 changes no rule of earning or spending).
+Loyalty member levels ("niveaux de fidélité"): B1 the programme's settings, B2 the member's level where loyalty is
+kept (below, "The member's level"). A level is a label: the points earned and spent are unchanged.
 - **Programme**: `loyalty_program.levels_enabled` (`LoyaltyProgram.levelsEnabled`, null = off, the default),
   `loyalty_program.level_validity_months` (`levelValidityMonths`, null = 0) and the levels in the table
   `loyalty_program_level` (`LoyaltyProgramLevel`: `name` nvarchar(50), `min_points` int, the points a level starts at),
@@ -330,6 +330,37 @@ nothing is computed, the points earned and spent are unchanged (B1 changes no ru
   `LoyaltyLevelsScriptTest`).
 - Tests: `LoyaltyLevelsTest`, `LoyaltyLevelsApiTest` (core), `HoLoyaltyRegisterTest.levelsCopiedDown` (head office),
   `SharedLoyaltyRoundTripTest.levelsCopiedDown` / `copyFromAnOlderHeadOffice` (network-tests).
+
+**The member's level (B2)**
+- **Member**: `loyalty_member.level_name` nvarchar(50) (`LoyaltyMember.levelName`, the name of a level of the list;
+  null: none yet) and `loyalty_member.last_purchase_at` datetime2 (`lastPurchaseAt`). Nullable, no backfill: a member of
+  before has no level until its balance next moves. In `LoyaltyMemberDTO` (`levelName`, `lastPurchaseAt` ISO).
+- **The rules** (`LoyaltyLevels.levelFor`, `afterBalanceChange`, pure, beside `LoyaltyLedger`): the level for a balance is
+  the one with the highest starting points at or below it. Levels off (or no active programme): nothing computed,
+  nothing written. **Validity 0**: after every balance change, the level for the new balance (up or down). **Validity
+  more than 0**: the balance went up, the level rises when the level for the new balance starts higher; it never goes
+  down here (a spend, a return, a negative adjustment keep it; going down after N months without a purchase is a later
+  step's night job). A member **without a level, or whose level's name is no longer in the list** (exact name, case
+  included: a renamed level counts as removed) gets the level for the new balance, in both modes.
+- **Where** (`LoyaltyService.applyLevel`, before the member's save of the change: no extra write): `earnPoints`,
+  `redeemPoints`, the two movements of a return (points given back, points removed: `reverse`) and `adjustPoints`, with
+  the **active** programme's levels. A return takes them from the programme its ticket's points were moved with while
+  that programme is not closed (it is the active one; no query, a return reads no programme otherwise), from the active
+  programme when the ticket's was closed since (`levelsProgramOfReturn`). A sale earning 0 points writes nothing, as
+  before.
+- **Enrolment** (`createMember`): the active programme's levels on, the level that starts at 0.
+- **Last purchase**: set by `earnPoints` and `redeemPoints` (a sale that moved points), levels on only; a return or an
+  adjustment never sets it.
+- **Where the loyalty is kept**: a store with its own loyalty and a head office apply the rules. A store whose loyalty
+  the head office owns (`LoyaltyNetworkHooks.levelsHeldByHeadOffice`, true in `StoreLoyaltyHooks`): validity 0, the
+  level of the balance the store shows; validity more than 0, the store never changes a member's level (the head
+  office's will arrive with the member's copy, step B3); the enrolment and the last purchase as everywhere.
+- Not yet (later steps): the head office applying the stores' movements (`HoLoyaltyReceiver`), the member's copy down
+  (`LoyaltyMemberCopyDTO`, `saveMember`), the members import, the night job, the screens.
+- Tests: `LoyaltyMemberLevelsTest` (core: off, validity 0, the customer's example with validity 6, returns and
+  adjustments, a return after the programme changed, the enrolment, a level removed from the list, a store owned by the
+  head office in both modes),
+  `SharedLoyaltyRoundTripTest.memberLevelAtTheStore` (network-tests, the real store hooks).
 
 ### Member phone number
 

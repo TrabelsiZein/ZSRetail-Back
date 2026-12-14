@@ -43,4 +43,8 @@ public class LoyaltyMemberDTO {
 
 	/** 3.6.0, loyalty rule D: when the member first converted points (ISO date-time); null: never. */
 	private String firstConversionAt;
+
+	/** 3.8.0, loyalty member levels: the member's level (null: none) and the last sale that moved points (ISO date-time). */
+	private String levelName;
+	private String lastPurchaseAt;
 }

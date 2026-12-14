@@ -6,8 +6,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.8.0 — in progress (branch `release/3.8.0`, opened from tag `v3.7.0` on 2026-12-14)
 
-Topic: loyalty member levels ("niveaux de fidélité", `docs/modules/loyalty.md`, "Levels (3.8.0)"); step B1 (back end,
-the programme's settings) built.
+Topic: loyalty member levels ("niveaux de fidélité", `docs/modules/loyalty.md`, "Levels (3.8.0)"); steps B1 (back end,
+the programme's settings) and B2 (the member's level) built.
 
 ### Features
 - Loyalty member levels, B1: the programme's switch `levelsEnabled` (off by default), `levelValidityMonths` (0 by
@@ -16,6 +16,12 @@ the programme's settings) built.
   alone included). Checked only with the switch on (1 to 10 levels, names unique, one level at 0...), 400
   `{error, code, params}` with the codes `LOYALTY_LEVEL*`; never locked by the programme's transactions; read-only at a
   store whose loyalty the head office owns. Settings only: no member has a level yet, points unchanged.
+- Loyalty member levels, B2: the member's level (`levelName`) and last purchase (`lastPurchaseAt`), in
+  `LoyaltyMemberDTO`. With the levels on, set after each balance change of `LoyaltyService` (earn, redeem, return,
+  adjustment) by `LoyaltyLevels.afterBalanceChange`: validity 0 the level of the balance, up or down; validity more than
+  0 up only; a member without a level or with a level no longer in the list gets the level of its balance. At a store
+  whose loyalty the head office owns: validity 0 recomputed from the store's balance, otherwise never changed there. A
+  new member gets the level at 0. The last purchase is set by earning and redeeming only. Levels off: nothing changes.
 
 ### DB script
 - `db/3.8.0/update.sql`: the version check (3.7.0 / 3.8.0), an empty `release-notes` section and `APP_VERSION` 3.8.0.
@@ -23,6 +29,8 @@ the programme's settings) built.
 - Section `loyalty-levels` (B1): `loyalty_program.levels_enabled` bit, `level_validity_months` int (nullable, no
   backfill) and the table `loyalty_program_level` with its foreign key, in Hibernate's form (`LoyaltyLevelsScriptTest`);
   the release notes' first line (NEW, the levels).
+- Section `loyalty-levels` (B2): `loyalty_member.level_name` nvarchar(50) and `last_purchase_at` datetime2 (nullable,
+  no backfill), in Hibernate's form (`LoyaltyLevelsScriptTest`).
 
 ### Build
 - Version 3.8.0 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.8.0`.
