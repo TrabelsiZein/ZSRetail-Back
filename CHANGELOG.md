@@ -45,6 +45,9 @@ now") built.
   the changed members copied down. "Run now": `POST /loyalty/levels/run` (right `write:admin-loyalty-levels-run`,
   given to ADMIN), `GET /loyalty/levels/run` (the state and the last result). Event `LOYALTY_LEVELS_UPDATED` for a
   run that changed at least one member.
+- Loyalty member levels, F3: `GET /loyalty/members` filters the cards' state in the query (`status=active` /
+  `inactive`), with the search, the consent and the level: the total and the pages right (the page filtered the rows
+  it had read). Release notes: the POS sentence in the IMPROVE line, a FIX line for this filter.
 - Loyalty member levels, F2: `GET /loyalty/members` filters by level (`level=<name>`, `noLevel=true`) and answers
   `levels` and `levelCounts` (the members per level, one GROUP BY), only while the active programme's levels are on
   (off: the answer of 3.7.0).

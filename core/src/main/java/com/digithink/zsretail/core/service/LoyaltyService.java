@@ -215,14 +215,25 @@ public class LoyaltyService {
 	 */
 	public Page<LoyaltyMemberDTO> getMembersPage(String search, Boolean consent, String level, boolean noLevel,
 			Pageable pageable) {
+		return getMembersPage(search, consent, level, noLevel, null, pageable);
+	}
+
+	/**
+	 * 3.8.0, F3: {@link #getMembersPage(String, Boolean, String, boolean, Pageable)} and the card's state: {@code active}
+	 * true the active cards, false the others (false or null), null every card. The page's "Actifs / Inactifs" was a
+	 * filter of the page already read (its total and its pages wrong); filtered in the query now, with the others.
+	 */
+	public Page<LoyaltyMemberDTO> getMembersPage(String search, Boolean consent, String level, boolean noLevel,
+			Boolean active, Pageable pageable) {
 		String name = level == null || level.trim().isEmpty() ? null : level.trim();
-		if (name == null && !noLevel) {
+		if (name == null && !noLevel && active == null) {
 			return getMembersPage(search, consent, pageable);
 		}
 		Optional<LoyaltyMember> card = exactCard(search)
+				.filter(m -> active == null || active.equals(Boolean.TRUE.equals(m.getActive())))
 				.filter(m -> consent == null || consent.equals(Boolean.TRUE.equals(m.getMessageConsent())))
 				.filter(m -> noLevel ? m.getLevelName() == null || m.getLevelName().isEmpty()
-						: name.equalsIgnoreCase(m.getLevelName()));
+						: name == null || name.equalsIgnoreCase(m.getLevelName()));
 		if (card.isPresent()) {
 			List<LoyaltyMemberDTO> content = pageable.getPageNumber() == 0
 					? java.util.Collections.singletonList(toMemberDTO(card.get()))
@@ -230,7 +241,8 @@ public class LoyaltyService {
 			return new PageImpl<>(content, pageable, 1);
 		}
 		Page<LoyaltyMember> page = loyaltyMemberRepository.findAll(
-				com.digithink.zsretail.core.repository.LoyaltyMemberSpecs.page(search, consent, name, noLevel), pageable);
+				com.digithink.zsretail.core.repository.LoyaltyMemberSpecs.page(search, consent, name, noLevel, active),
+				pageable);
 		return new PageImpl<>(page.getContent().stream().map(this::toMemberDTO).collect(Collectors.toList()), pageable,
 				page.getTotalElements());
 	}

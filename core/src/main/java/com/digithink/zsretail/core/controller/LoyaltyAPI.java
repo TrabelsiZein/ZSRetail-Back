@@ -149,7 +149,8 @@ public class LoyaltyAPI {
 			@RequestParam(defaultValue = "20") int size,
 			@RequestParam(required = false) String consent,
 			@RequestParam(required = false) String level,
-			@RequestParam(defaultValue = "false") boolean noLevel) {
+			@RequestParam(defaultValue = "false") boolean noLevel,
+			@RequestParam(required = false) String status) {
 		try {
 			// 3.3.0, communication step 5: consent=yes / no filters the members on their consent to receive messages
 			Boolean withConsent = "yes".equalsIgnoreCase(consent) ? Boolean.TRUE
@@ -158,8 +159,12 @@ public class LoyaltyAPI {
 			// are on (off: no filter, and the answer holds nothing of the levels, as in 3.7.0)
 			List<String> levels = loyaltyService.activeLevelNames();
 			PageRequest pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-			Page<LoyaltyMemberDTO> result = levels == null ? loyaltyService.getMembersPage(search, withConsent, pageRequest)
-					: loyaltyService.getMembersPage(search, withConsent, level, noLevel, pageRequest);
+			// 3.8.0, F3: status=active / inactive filters the cards in the query (before: the page filtered what it read)
+			Boolean active = "active".equalsIgnoreCase(status) ? Boolean.TRUE
+					: "inactive".equalsIgnoreCase(status) ? Boolean.FALSE : null;
+			Page<LoyaltyMemberDTO> result = levels == null
+					? loyaltyService.getMembersPage(search, withConsent, null, false, active, pageRequest)
+					: loyaltyService.getMembersPage(search, withConsent, level, noLevel, active, pageRequest);
 
 			Map<String, Object> response = new HashMap<>();
 			response.put("consentCount", loyaltyService.countMembersWithConsent()); // 3.3.0: every member with consent

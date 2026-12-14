@@ -153,6 +153,47 @@ class LoyaltyMembersByLevelTest {
 		assertEquals(Arrays.asList("ZEN001", "ZEN003", "ZEN004"), cards("Sami", null, " ", false), "a blank level: none");
 	}
 
+	private List<String> cards(String search, Boolean consent, String level, boolean noLevel, Boolean active) {
+		Page<LoyaltyMemberDTO> page = service.getMembersPage(search, consent, level, noLevel, active,
+				PageRequest.of(0, 2, Sort.by(Sort.Direction.ASC, "cardNumber")));
+		total = page.getTotalElements();
+		return page.getContent().stream().map(LoyaltyMemberDTO::getCardNumber).collect(Collectors.toList());
+	}
+
+	/** The total of the last page read by {@link #cards(String, Boolean, String, boolean, Boolean)}. */
+	private long total;
+
+	private void deactivate(String card) {
+		session.beginTransaction();
+		session.createQuery("update LoyaltyMember m set m.active = false where m.cardNumber = :card")
+				.setParameter("card", card).executeUpdate();
+		session.getTransaction().commit();
+		session.clear();
+	}
+
+	@Test
+	@DisplayName("F3: active / inactive in the query: with the search, the consent and the level; the total is right")
+	void status() {
+		deactivate("ZEN002");
+		deactivate("ZEN005");
+		deactivate("ZEN007");
+		// pages of 2: before F3 the page filtered what it read, its total was every member's
+		assertEquals(Arrays.asList("ZEN001", "ZEN003"), cards("", null, null, false, true));
+		assertEquals(4, total);
+		assertEquals(Arrays.asList("ZEN002", "ZEN005"), cards("", null, null, false, false));
+		assertEquals(3, total);
+		assertEquals(Collections.singletonList("ZEN001"), cards("", null, "Member", false, true), "with the level");
+		assertEquals(Collections.singletonList("ZEN002"), cards("", null, "Member", false, false));
+		assertEquals(Collections.singletonList("ZEN005"), cards("", true, null, true, false), "with the consent, no level");
+		assertEquals(Collections.singletonList("ZEN006"), cards("", null, null, true, true));
+		assertEquals(Arrays.asList("ZEN001", "ZEN003"), cards("sami", null, null, false, true), "with the search");
+		assertEquals(3, total);
+		assertEquals(Collections.emptyList(), cards("ZEN002", null, null, false, true), "a whole card, inactive");
+		assertEquals(Collections.singletonList("ZEN002"), cards("ZEN002", null, null, false, false));
+		assertEquals(7, cards("", null, null, false, null).size() + 5, "null: every card (a page of 2)");
+		assertEquals(7, total);
+	}
+
 	@Test
 	@DisplayName("A whole card number: its member alone when the level keeps it, else the search as text")
 	void wholeCard() {

@@ -356,7 +356,7 @@ A level is a label: the points earned and spent are unchanged.
   the head office owns (`LoyaltyNetworkHooks.levelsHeldByHeadOffice`, true in `StoreLoyaltyHooks`): validity 0, the
   level of the balance the store shows; validity more than 0, the store never changes a member's level (the head
   office's arrives with the member's copy, B3); the enrolment and the last purchase as everywhere.
-- Not yet (later steps): the POS and the payment screen, the receipt. The programme page: F1 below; the members page: F2 below.
+- Not yet (later steps): the receipt. The programme page: F1 below; the members page: F2 below; the POS: F3 below.
 - Tests: `LoyaltyMemberLevelsTest` (core: off, validity 0, the customer's example with validity 6, returns and
   adjustments, a return after the programme changed, the enrolment, a level removed from the list, a store owned by the
   head office in both modes),
@@ -523,6 +523,25 @@ A level is a label: the points earned and spent are unchanged.
 - Tests: `LoyaltyMembersByLevelTest` (core, the real queries over H2: the filter with the search and the consent, a
   whole card, the counts in order with a stale name and no level, case ignored, levels off), `LoyaltyLevelsScriptTest`
   (the index in Hibernate's form); front `tools/loyalty-levels-check.mjs` (F2 part).
+- **The cards' state (F3)**: `status=active` / `inactive` (inactive: false or null) filters in the query, with the
+  search, the consent and the level (`LoyaltyMemberSpecs`, `getMembersPage(..., active, page)`); before, the page
+  filtered the rows it had read (a page could show fewer rows, the total was every member's). Test
+  `LoyaltyMembersByLevelTest.status` (pages of 2: the totals).
+
+**The POS and the payment screen (F3, front, display only)**
+- **Where**: the till's member pill (the cart's header, and its own row with the conventions), the attached member and
+  the search results of the loyalty window, the member of an enrolment's duplicate; the payment screen's member badge
+  and its conversion panel ("Niveau : …" after the points available). The level beside the points; nothing else moves
+  (points, sale, return, conversion).
+- **When**: while `GET /loyalty/config`'s `activeProgram.levelsEnabled` is true (the till reads it when a member is
+  attached or the loyalty window opens, the payment screen at its start); off, no active programme or an older back
+  end: nothing, as in 3.7.0. A member without a level: no label (`libs/loyalty-levels.js` `memberLevelName`).
+- **No back-end change**: the member search, the attach and the head office's fresh read (`/loyalty/member/{id}/fresh`)
+  answer `LoyaltyMemberDTO`, which carries `levelName` since B2.
+- **After a sale or a conversion**: the till starts the next ticket without a member (as the balance, never shown after
+  the sale); the member attached again is read again, its new level with its new balance. At a store whose loyalty the
+  head office holds, the fresh read brings the head office's level.
+- Not here: the return screen (it shows the ticket's member and points; not asked), the receipt.
 
 ### Member phone number
 
