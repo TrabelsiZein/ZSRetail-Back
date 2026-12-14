@@ -4,15 +4,36 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
-## 3.8.0 — in progress (branch `release/3.8.0`, opened from tag `v3.7.0` on 2026-12-14)
+## 3.8.0 — released 2026-12-14 (branch `release/3.8.0`, tag `v3.8.0`, opened from tag `v3.7.0` on 2026-12-14)
 
-Topic: loyalty member levels ("niveaux de fidélité", `docs/modules/loyalty.md`, "Levels (3.8.0)"); steps B1 (back end,
-the programme's settings), B2 (the member's level), B3 (the head office and the copy down), B4 (the members import) and B5 (the night run, the reclassification, "run
-now") built.
+Topic: loyalty member levels ("niveaux de fidélité", `docs/modules/loyalty.md`, "Levels (3.8.0)"): the programme's
+settings (the switch, the list of levels, the validity in months), the level on the member (and its last purchase), the
+head office and the copy down, the members import, the night run and "Reclassifier maintenant" (the new right
+`write:admin-loyalty-levels-run`, "Niveaux fidélité (reclassifier maintenant)"), the members page (the column, the
+filter, the count per level), the level on the POS (the member search, the cart's chip, the attached member's panel)
+and on the payment screen. Steps B1 to B5 (back end) and F1 to F3 (front) built; screen-tested on 2026-12-14 (8 tests
+passed, the head office with stores B and D); the topic is closed. Not in this version: the level on the receipt. The
+screens: `../ZSRetail-Front/CHANGELOG.md`, 3.8.0.
 
-### Before deployment
-1. **The head office before its stores**: a 3.8.0 store under an older head office keeps its own level and last
+### Before deployment (a customer at 3.7.0)
+1. **The script before the WAR**, on each installation (every store and the head office):
+   `core/src/main/resources/db/3.8.0/update.sql` (sqlcmd `-I -f 65001`; in SSMS open it as UTF-8), then
+   `SELECT version FROM APP_VERSION` gives `3.8.0`; then the 3.8.0 WAR of the installation's type and the 3.8.0 front,
+   together, and reload the till's pages. It is **the only script of 3.8.0**; it stops, changing nothing, while
+   `APP_VERSION` is not 3.7.0 or 3.8.0, and may run again. Its columns are nullable with no backfill; its one index
+   (`ix_loyalty_member_level_name`) is built on `loyalty_member`.
+2. **The head office before its stores**: a 3.8.0 store under an older head office keeps its own level and last
    purchase (the member copies carry none); an older store reads a 3.8.0 head office's copies as before.
+3. **Every user signs out and signs in again** after the upgrade: the new right `write:admin-loyalty-levels-run`
+   ("Niveaux fidélité (reclassifier maintenant)", given to ADMIN at the start) is read at sign-in, so a session opened
+   before has no "Reclassifier maintenant".
+4. **A customer who touches nothing sees no change**: the levels are off by default (programme page, section
+   "Niveaux"); off, the members page, the POS and the payment screen look as in 3.7.0 and the points are unchanged.
+5. **At a store whose loyalty the head office holds**, the points of a sale are immediate, but the level shown after it
+   comes with the member's copy at the store's next pull from the head office (`headoffice.pull.interval-seconds`,
+   1,800 s by default), with a validity of more than 0 months.
+6. **Carried to the next version**: the 58 mm scan test of a `VOU-<store code>-yyyyMM-NNNNNN` voucher barcode
+   (`docs/roadmap/exchange.md`, part 3c), still open.
 
 ### Features
 - Loyalty member levels, B1: the programme's switch `levelsEnabled` (off by default), `levelValidityMonths` (0 by
@@ -67,6 +88,9 @@ now") built.
   reclassification and the head office).
 - Section `loyalty-levels` (F2): the index `ix_loyalty_member_level_name` on `loyalty_member (level_name)` (the members
   page's count per level and its filter), in Hibernate's form; the release notes' fourth line (IMPROVE, the members page).
+- The close (2026-12-14): the header as released; the release notes, 7 lines: the five of the steps plus two NEW lines,
+  the new right and signing in again, and the level at a store whose loyalty the head office holds (updated at the
+  store's next pull, the points immediate). Parsed by SQL Server (`SET PARSEONLY ON`), not run on any database.
 
 ### Config
 - `loyalty.levels.night-hour` (core, both applications; optional): the hour of the levels' night run, 0 to 23; absent

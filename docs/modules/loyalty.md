@@ -298,6 +298,9 @@ default: every programme earns on every line until the switch is turned off.
 
 ### Levels (3.8.0)
 
+**Status**: built (back end B1 to B5, front F1 to F3), screen-tested on 2026-12-14 (8 tests passed, the head office with
+stores B and D), closed with 3.8.0 (tag `v3.8.0`). Left for later: the level on the receipt.
+
 Loyalty member levels ("niveaux de fidélité"): B1 the programme's settings, B2 the member's level where loyalty is
 kept (below, "The member's level"), B3 the head office applying the stores' movements and the member's copy down.
 A level is a label: the points earned and spent are unchanged.
