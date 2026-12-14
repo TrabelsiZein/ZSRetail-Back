@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.8.0 (in progress) — nothing yet but the version check, the release notes section and the version
+-- Version 3.8.0 (in progress) — sections: loyalty-levels (B1), release-notes
 -- ============================================================
 -- Deployment order (a database at 3.7.0; CHANGELOG.md, 3.8.0, "Before deployment"):
 --   1) Bring the database to 3.7.0 first (db/3.7.0/update.sql). This script stops, without changing anything, while
@@ -32,11 +32,41 @@ BEGIN
 END
 GO
 
+-- >>> section loyalty-levels
+-- Loyalty member levels, B1 (docs/modules/loyalty.md, "Levels (3.8.0)"): the programme's switch levels_enabled (off
+-- when NULL), its validity in months level_validity_months (0 when NULL) and its levels (a name, the points a level
+-- starts at) in loyalty_program_level. On a store and on a head office (loyalty_program is in both). In Hibernate's
+-- form (LoyaltyProgram, LoyaltyProgramLevel; LoyaltyLevelsScriptTest checks every statement word for word): a start
+-- with ddl-auto=update adds nothing. Nullable, no default, no data: an existing programme reads as "levels off".
+IF OBJECT_ID(N'loyalty_program', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_program', N'levels_enabled') IS NULL
+	alter table loyalty_program add levels_enabled bit;
+GO
+IF OBJECT_ID(N'loyalty_program', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_program', N'level_validity_months') IS NULL
+	alter table loyalty_program add level_validity_months int;
+GO
+IF OBJECT_ID(N'loyalty_program', N'U') IS NOT NULL AND OBJECT_ID(N'loyalty_program_level', N'U') IS NULL
+	create table loyalty_program_level (loyalty_program_id bigint not null, min_points int not null,
+		name nvarchar(50) not null);
+GO
+IF OBJECT_ID(N'loyalty_program_level', N'U') IS NOT NULL AND OBJECT_ID(N'FK475sjrbwrabki95im13nrhfuk', N'F') IS NULL
+	alter table loyalty_program_level add constraint FK475sjrbwrabki95im13nrhfuk foreign key (loyalty_program_id) references loyalty_program;
+GO
+IF OBJECT_ID(N'loyalty_program', N'U') IS NULL
+	PRINT N'3.8.0 loyalty-levels: no loyalty_program table, nothing to add.';
+ELSE IF COL_LENGTH(N'loyalty_program', N'levels_enabled') IS NOT NULL
+	AND COL_LENGTH(N'loyalty_program', N'level_validity_months') IS NOT NULL
+	AND OBJECT_ID(N'loyalty_program_level', N'U') IS NOT NULL
+	PRINT N'3.8.0 loyalty-levels: the levels columns of loyalty_program and the table loyalty_program_level are there.';
+GO
+-- <<< section loyalty-levels
+
 -- >>> section release-notes
 -- What the application shows of 3.8.0 (French), written again at each run. Empty until a step tells the users
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 -- ('3.8.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.8.0';
+INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
+('3.8.0', 'NEW', N'Fidélité : niveaux de fidélité, une option du programme (désactivée par défaut) : une liste de niveaux (un nom et les points à partir desquels un membre l''atteint) et une durée de validité en mois. Réglages seulement ; le calcul des points ne change pas.');
 GO
 -- <<< section release-notes
 

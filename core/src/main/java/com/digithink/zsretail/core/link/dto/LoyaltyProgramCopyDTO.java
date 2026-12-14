@@ -7,6 +7,7 @@ import java.util.List;
 
 import com.digithink.zsretail.core.model.LoyaltyEarningTier;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
+import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import lombok.AllArgsConstructor;
@@ -48,6 +49,15 @@ public class LoyaltyProgramCopyDTO {
 	/** Sorted by threshold; empty for a flat program. */
 	private List<Tier> earningTiers = new ArrayList<>();
 
+	/**
+	 * 3.8.0, loyalty member levels: the switch and the validity in months as the head office holds them (null: off / 0,
+	 * an older head office sends neither), and the levels sorted by starting points (empty for none). An older store
+	 * ignores the three (ignoreUnknown).
+	 */
+	private Boolean levelsEnabled;
+	private Integer levelValidityMonths;
+	private List<Level> levels = new ArrayList<>();
+
 	private Boolean active;
 
 	public static String recordCode(String programCode) {
@@ -79,8 +89,31 @@ public class LoyaltyProgramCopyDTO {
 		}
 		tiers.sort(Comparator.comparing(Tier::getThresholdAmount, Comparator.nullsFirst(Comparator.naturalOrder())));
 		copy.setEarningTiers(tiers);
+		copy.setLevelsEnabled(program.getLevelsEnabled()); // 3.8.0, levels
+		copy.setLevelValidityMonths(program.getLevelValidityMonths());
+		List<Level> levels = new ArrayList<>();
+		if (program.getLevels() != null) {
+			for (LoyaltyProgramLevel level : program.getLevels()) {
+				if (level != null) {
+					levels.add(new Level(level.getName(), level.getMinPoints()));
+				}
+			}
+		}
+		levels.sort(Comparator.comparing(Level::getMinPoints, Comparator.nullsFirst(Comparator.naturalOrder()))
+				.thenComparing(Level::getName, Comparator.nullsFirst(Comparator.naturalOrder())));
+		copy.setLevels(levels);
 		copy.setActive(program.getActive());
 		return copy;
+	}
+
+	/** 3.8.0: one level, a label held from minPoints points. */
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class Level {
+		private String name;
+		private Integer minPoints;
 	}
 
 	/** One earning tier: above thresholdAmount TND, pointsPerDinar on the whole ticket. */

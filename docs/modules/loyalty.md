@@ -296,6 +296,41 @@ default: every programme earns on every line until the switch is turned off.
   points; an old ticket; the switches), `ReturnEligibleGoodsTest` (store: the amounts a return gives, earlier returns
   and partial quantities included), and every loyalty test of before, unchanged.
 
+### Levels (3.8.0)
+
+Loyalty member levels ("niveaux de fidélité"), step B1: the programme's **settings only**. No member has a level yet,
+nothing is computed, the points earned and spent are unchanged (B1 changes no rule of earning or spending).
+- **Programme**: `loyalty_program.levels_enabled` (`LoyaltyProgram.levelsEnabled`, null = off, the default),
+  `loyalty_program.level_validity_months` (`levelValidityMonths`, null = 0) and the levels in the table
+  `loyalty_program_level` (`LoyaltyProgramLevel`: `name` nvarchar(50), `min_points` int, the points a level starts at),
+  mapped as the earning tiers (`@ElementCollection(fetch = EAGER)` + `@Fetch(FetchMode.SELECT)`, the list replaced as a
+  whole) and always given sorted by `min_points` (`LoyaltyLevels.sorted`).
+- **Rules** (`LoyaltyLevels.normalize`, `checkValidity`, beside `normalizeTiers`), only with the switch on: 1 to 10
+  levels; each name trimmed, not empty, at most 50 characters, unique case ignored; each `minPoints` a whole number 0 or
+  more, unique; exactly one level at 0 (every member always has a level); the validity a whole number 0 or more (empty =
+  0). The state the programme **will have** is checked: switching on checks the levels it already holds. With the switch
+  off the list and the validity are saved as given (sorted), only what a row needs is required (a name of at most 50
+  characters, starting points). A decimal (10.5) or a text is refused while the JSON is read (`LoyaltyLevelNumbers`;
+  Jackson would otherwise cut 10.5 to 10). Each refusal is **400** `{error, code, params}` (`LoyaltyLevelRefusal`,
+  translated by the front as `serverErrors.<code>`): `LOYALTY_LEVELS_COUNT` (count, min, max),
+  `LOYALTY_LEVEL_NAME_EMPTY` (level), `LOYALTY_LEVEL_NAME_TOO_LONG` (level, max), `LOYALTY_LEVEL_NAME_DUPLICATE` (level,
+  name), `LOYALTY_LEVEL_MIN_POINTS_INVALID` (level, value), `LOYALTY_LEVEL_MIN_POINTS_DUPLICATE` (level, minPoints),
+  `LOYALTY_LEVEL_NONE_AT_ZERO`, `LOYALTY_LEVEL_VALIDITY_INVALID` (value); `level` is the place in the list sent (from 1).
+- **API**: `POST /loyalty/programs` (a new programme carries the levels of its form; absent = off, 0, none; refused
+  before the current programme is closed) and `PUT /loyalty/programs/{id}` (`levelsEnabled`, `levelValidityMonths`,
+  `levels`: each absent = unchanged, `levels: []` = none). **Never locked** by the programme's transactions (as rules A,
+  B and D). At a store whose loyalty the head office owns the programme stays read-only (409, as before). Read back in
+  `LoyaltyProgramDTO`, `GET /loyalty/config` (`activeProgram.levelsEnabled`, `levelValidityMonths`, `levels`) and the
+  event log's description ("Niveaux de fidélité", "Validité des niveaux (mois)", "Niveaux": "Bronze dès 0 pts | Or dès
+  5000 pts", each written only when set).
+- **Head office → store**: `LoyaltyProgramCopyDTO` carries the three as the head office holds them;
+  `LoyaltyCopyWriter.saveProgram` writes them and its signature counts them, so a change of the levels alone is copied
+  down. An older store ignores them (the DTO's `ignoreUnknown`); a copy from an older head office reads as off, 0, none.
+- **Database**: `db/3.8.0/update.sql`, section `loyalty-levels` (nullable, no backfill, Hibernate's form:
+  `LoyaltyLevelsScriptTest`).
+- Tests: `LoyaltyLevelsTest`, `LoyaltyLevelsApiTest` (core), `HoLoyaltyRegisterTest.levelsCopiedDown` (head office),
+  `SharedLoyaltyRoundTripTest.levelsCopiedDown` / `copyFromAnOlderHeadOffice` (network-tests).
+
 ### Member phone number
 
 Requested by Groupe Hammami (2026-09): the phone is required when a member is created and must be unique, so a cashier who can't find a member by name (spelling variants) can't give them a second card.

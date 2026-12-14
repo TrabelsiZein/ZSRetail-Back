@@ -32,6 +32,7 @@ import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.LoyaltyEarningTier;
 import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
+import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 import com.digithink.zsretail.core.model.LoyaltyTransaction;
 import com.digithink.zsretail.core.model.MemberFunction;
 import com.digithink.zsretail.core.model.MessageConsent;
@@ -133,7 +134,8 @@ public class LoyaltyService {
 					p.getMinimumRedemptionPoints(), p.getMaximumRedemptionPercentage(),
 					p.getPointsExpiryDays(), sortedTierCopies(p), // 3.1.1: the till's preview of the points earned
 					p.getFirstConversionMinBalance(), // 3.6.0, rule D
-					p.getPromotionLinesEarnPoints(), p.getClearanceLinesEarnPoints()); // 3.6.0, rules A and B
+					p.getPromotionLinesEarnPoints(), p.getClearanceLinesEarnPoints(), // 3.6.0, rules A and B
+					LoyaltyLevels.enabled(p), LoyaltyLevels.validityMonths(p), LoyaltyLevels.sorted(p)); // 3.8.0, levels
 		}
 
 		return new LoyaltyConfigDTO(enabled, programDTO);
@@ -985,6 +987,15 @@ public class LoyaltyService {
 		List<LoyaltyEarningTier> tiers = normalizeTiers(newProgram.getEarningTiers());
 		newProgram.setEarningTiers(tiers != null ? tiers : new ArrayList<>());
 		checkFirstConversionMinBalance(newProgram.getFirstConversionMinBalance()); // 3.6.0, rule D
+		// 3.8.0, levels: the form's levels, checked with the switch on; absent: off, none, 0 months
+		boolean levelsOn = Boolean.TRUE.equals(newProgram.getLevelsEnabled());
+		List<LoyaltyProgramLevel> levels = LoyaltyLevels.normalize(
+				newProgram.getLevels() != null ? newProgram.getLevels() : new ArrayList<>(), levelsOn);
+		LoyaltyLevels.checkValidity(newProgram.getLevelValidityMonths(), levelsOn);
+		newProgram.setLevelsEnabled(levelsOn);
+		newProgram.setLevelValidityMonths(
+				newProgram.getLevelValidityMonths() == null ? 0 : newProgram.getLevelValidityMonths());
+		newProgram.setLevels(levels);
 
 		LocalDate today = LocalDate.now();
 
@@ -1030,6 +1041,14 @@ public class LoyaltyService {
 				.orElseThrow(() -> new IllegalArgumentException("Loyalty program not found: " + id));
 		java.util.Map<String, String> before = com.digithink.zsretail.core.eventlog.service.AdminEvents.describe(existing); // 3.4.0: changed in place below
 
+		// 3.8.0, levels: never locked; each absent = unchanged; checked first, for the state the programme will have
+		boolean levelsOn = patch.getLevelsEnabled() != null ? patch.getLevelsEnabled() : LoyaltyLevels.enabled(existing);
+		List<LoyaltyProgramLevel> levels = LoyaltyLevels.normalize(patch.getLevels() != null ? patch.getLevels()
+				: levelsOn ? LoyaltyLevels.sorted(existing) : null, levelsOn);
+		Integer validityMonths = patch.getLevelValidityMonths() != null ? patch.getLevelValidityMonths()
+				: existing.getLevelValidityMonths();
+		LoyaltyLevels.checkValidity(validityMonths, levelsOn);
+
 		long txCount = loyaltyTransactionRepository.countByLoyaltyProgram(existing);
 		boolean canEditAll = (txCount == 0);
 
@@ -1050,6 +1069,16 @@ public class LoyaltyService {
 		}
 		if (patch.getClearanceLinesEarnPoints() != null) {
 			existing.setClearanceLinesEarnPoints(patch.getClearanceLinesEarnPoints());
+		}
+		// 3.8.0, levels (checked above): the switch, the validity, the list (replaced only when it differs)
+		if (patch.getLevelsEnabled() != null) {
+			existing.setLevelsEnabled(patch.getLevelsEnabled());
+		}
+		if (patch.getLevelValidityMonths() != null) {
+			existing.setLevelValidityMonths(patch.getLevelValidityMonths());
+		}
+		if (levels != null && !levels.equals(LoyaltyLevels.sorted(existing))) {
+			replaceLevels(existing, levels);
 		}
 
 		// Rate / policy fields — only when no transactions reference this program
@@ -1225,6 +1254,16 @@ public class LoyaltyService {
 		}
 	}
 
+	/** 3.8.0: the programme's levels replaced as a whole, as the tiers are. */
+	private static void replaceLevels(LoyaltyProgram program, List<LoyaltyProgramLevel> levels) {
+		if (program.getLevels() == null) {
+			program.setLevels(new ArrayList<>(levels));
+		} else {
+			program.getLevels().clear();
+			program.getLevels().addAll(levels);
+		}
+	}
+
 	private static double roundToMillimes(double amount) {
 		return Math.round(amount * 1000.0) / 1000.0;
 	}
@@ -1256,6 +1295,9 @@ public class LoyaltyService {
 		dto.setMaximumRedemptionPercentage(p.getMaximumRedemptionPercentage());
 		dto.setPointsExpiryDays(p.getPointsExpiryDays());
 		dto.setEarningTiers(sortedTierCopies(p));
+		dto.setLevelsEnabled(LoyaltyLevels.enabled(p)); // 3.8.0: off, 0 and none for a programme of before
+		dto.setLevelValidityMonths(LoyaltyLevels.validityMonths(p));
+		dto.setLevels(LoyaltyLevels.sorted(p));
 		dto.setActive(p.getActive());
 		dto.setTransactionCount(txCount);
 		dto.setCurrent(current);

@@ -6,11 +6,23 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.8.0 — in progress (branch `release/3.8.0`, opened from tag `v3.7.0` on 2026-12-14)
 
-No topic built yet. The next topic proposed: loyalty member levels ("niveaux de fidélité"), read only so far.
+Topic: loyalty member levels ("niveaux de fidélité", `docs/modules/loyalty.md`, "Levels (3.8.0)"); step B1 (back end,
+the programme's settings) built.
+
+### Features
+- Loyalty member levels, B1: the programme's switch `levelsEnabled` (off by default), `levelValidityMonths` (0 by
+  default) and its levels (a name, the points a level starts at), saved and read back sorted in `/loyalty/programs`,
+  `GET /loyalty/config`, the event log's description and the programme copied down to the stores (a change of the levels
+  alone included). Checked only with the switch on (1 to 10 levels, names unique, one level at 0...), 400
+  `{error, code, params}` with the codes `LOYALTY_LEVEL*`; never locked by the programme's transactions; read-only at a
+  store whose loyalty the head office owns. Settings only: no member has a level yet, points unchanged.
 
 ### DB script
 - `db/3.8.0/update.sql`: the version check (3.7.0 / 3.8.0), an empty `release-notes` section and `APP_VERSION` 3.8.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
+- Section `loyalty-levels` (B1): `loyalty_program.levels_enabled` bit, `level_validity_months` int (nullable, no
+  backfill) and the table `loyalty_program_level` with its foreign key, in Hibernate's form (`LoyaltyLevelsScriptTest`);
+  the release notes' first line (NEW, the levels).
 
 ### Build
 - Version 3.8.0 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.8.0`.

@@ -12,18 +12,21 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.eventlog.EventCode;
 import com.digithink.zsretail.core.model.AppRole;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
+import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.SalesDiscount;
 import com.digithink.zsretail.core.model.SalesPrice;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.service.GeneralSetupChangeListener;
+import com.digithink.zsretail.core.service.LoyaltyLevels;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -568,6 +571,14 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		m.put("Paliers", p.getEarningTiers() == null ? null : p.getEarningTiers().stream()
 				.map(t -> "dès " + text(money(t.getThresholdAmount())) + " : " + text(number(t.getPointsPerDinar())) + " pt/DT")
 				.reduce((a, b) -> a + " | " + b).orElse(""));
+		// 3.8.0, loyalty member levels: written only when set (on, more than 0 months, some levels), so the events of a
+		// programme without levels read as before; turned off reads "Oui → —"
+		m.put("Niveaux de fidélité", LoyaltyLevels.enabled(p) ? "Oui" : null);
+		m.put("Validité des niveaux (mois)", LoyaltyLevels.validityMonths(p) > 0
+				? String.valueOf(LoyaltyLevels.validityMonths(p)) : null);
+		List<LoyaltyProgramLevel> levels = LoyaltyLevels.sorted(p);
+		m.put("Niveaux", levels.isEmpty() ? null : levels.stream()
+				.map(l -> text(l.getName()) + " dès " + l.getMinPoints() + " pts").collect(Collectors.joining(" | ")));
 		m.put("Actif", p.getActive() == null ? null : Boolean.FALSE.equals(p.getActive()) ? "non" : "oui");
 		return m;
 	}

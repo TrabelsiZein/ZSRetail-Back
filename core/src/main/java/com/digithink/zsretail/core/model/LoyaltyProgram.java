@@ -18,6 +18,7 @@ import org.hibernate.annotations.FetchMode;
 
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -106,6 +107,32 @@ public class LoyaltyProgram extends _BaseEntity {
 	@Fetch(FetchMode.SELECT)
 	@CollectionTable(name = "loyalty_program_tier", joinColumns = @JoinColumn(name = "loyalty_program_id"))
 	private List<LoyaltyEarningTier> earningTiers;
+
+	/**
+	 * 3.8.0, loyalty member levels (docs/modules/loyalty.md, "Levels (3.8.0)"): the switch. Null (every programme of
+	 * before) or false: off. Never locked by the programme's transactions; absent from an update = unchanged.
+	 */
+	@Column(name = "levels_enabled")
+	private Boolean levelsEnabled;
+
+	/**
+	 * 3.8.0: how long a level holds without a purchase, in months; null (every programme of before) or 0: the level
+	 * follows the balance at every change. A whole number (LoyaltyLevelNumbers); never locked; absent from an update =
+	 * unchanged, an empty text = 0.
+	 */
+	@Column(name = "level_validity_months")
+	@JsonDeserialize(using = LoyaltyLevelNumbers.ValidityMonths.class)
+	private Integer levelValidityMonths;
+
+	/**
+	 * 3.8.0: the levels (name, starting points), modelled on the earning tiers: loaded eagerly with their own SELECT,
+	 * replaced as a whole, read sorted by starting points (LoyaltyLevels.sorted). Checked only with the switch on
+	 * (LoyaltyLevels.normalize). Null in a create/update request = not provided (an update leaves them unchanged).
+	 */
+	@ElementCollection(fetch = FetchType.EAGER)
+	@Fetch(FetchMode.SELECT)
+	@CollectionTable(name = "loyalty_program_level", joinColumns = @JoinColumn(name = "loyalty_program_id"))
+	private List<LoyaltyProgramLevel> levels;
 
 	/**
 	 * Head office plan, step 4: HEAD_OFFICE for the program received from the head office on a store whose loyalty it

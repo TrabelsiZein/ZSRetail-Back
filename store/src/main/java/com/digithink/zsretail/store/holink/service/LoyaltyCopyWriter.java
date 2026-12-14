@@ -19,6 +19,7 @@ import com.digithink.zsretail.core.model.LoyaltyEarningTier;
 import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.model.MessageConsent;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
+import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 import com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType;
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
 import com.digithink.zsretail.core.repository.CustomerRepository;
@@ -26,6 +27,7 @@ import com.digithink.zsretail.core.repository.LoyaltyMemberRepository;
 import com.digithink.zsretail.core.repository.LoyaltyProgramRepository;
 import com.digithink.zsretail.core.repository.MemberFunctionRepository;
 import com.digithink.zsretail.core.service.LoyaltyLedger;
+import com.digithink.zsretail.core.service.LoyaltyLevels;
 import com.digithink.zsretail.core.service.MemberFunctionCodes;
 import com.digithink.zsretail.store.holink.enumeration.SalesCopyStatus;
 import com.digithink.zsretail.store.holink.model.LoyaltyMemberCopy;
@@ -230,6 +232,24 @@ public class LoyaltyCopyWriter {
 			program.getEarningTiers().clear();
 			program.getEarningTiers().addAll(tiers);
 		}
+		// 3.8.0, levels: as the head office holds them (an older head office: off, none, 0 months); never checked here
+		program.setLevelsEnabled(copy.getLevelsEnabled());
+		program.setLevelValidityMonths(copy.getLevelValidityMonths());
+		List<LoyaltyProgramLevel> levels = new ArrayList<>();
+		if (copy.getLevels() != null) {
+			for (LoyaltyProgramCopyDTO.Level level : copy.getLevels()) {
+				if (level != null) {
+					levels.add(new LoyaltyProgramLevel(level.getName(), level.getMinPoints()));
+				}
+			}
+		}
+		levels = LoyaltyLevels.sortedCopies(levels);
+		if (program.getLevels() == null) {
+			program.setLevels(levels);
+		} else if (!LoyaltyLevels.sortedCopies(program.getLevels()).equals(levels)) {
+			program.getLevels().clear();
+			program.getLevels().addAll(levels);
+		}
 		program.setActive(copy.getActive() == null ? Boolean.TRUE : copy.getActive());
 		boolean written = false;
 		if (before == null || !before.equals(signature(program))) {
@@ -308,7 +328,8 @@ public class LoyaltyCopyWriter {
 				p.getPointValueMillimes(), p.getMinimumRedemptionPoints(), p.getMaximumRedemptionPercentage(),
 				p.getPointsExpiryDays(), p.getEarningTiers() == null ? null : new ArrayList<>(p.getEarningTiers()),
 				p.getActive(), p.getFirstConversionMinBalance(), p.getPromotionLinesEarnPoints(),
-				p.getClearanceLinesEarnPoints());
+				p.getClearanceLinesEarnPoints(), p.getLevelsEnabled(), p.getLevelValidityMonths(), // 3.8.0, levels
+				LoyaltyLevels.sortedCopies(p.getLevels()));
 	}
 
 	/** What saving one copy gave. */

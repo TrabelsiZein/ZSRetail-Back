@@ -31,6 +31,7 @@ import com.digithink.zsretail.core.link.dto.SalesCopyResultDTO;
 import com.digithink.zsretail.core.model.LoyaltyEarningTier;
 import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
+import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 import com.digithink.zsretail.core.model.LoyaltyTransaction;
 import com.digithink.zsretail.core.model.MemberFunction;
 import com.digithink.zsretail.core.model.enumeration.LoyaltyTransactionType;
@@ -141,6 +142,36 @@ class HoLoyaltyRegisterTest {
 		CopiesDownAnswerDTO page = feed.pull(rs01, "LOYALTY", cursor, 100);
 		assertEquals(Collections.singletonList("PROGRAM:P1"), page.getRemoved());
 		assertEquals("P2", page.getRecords().get(0).get("programCode").asText());
+	}
+
+	@Test
+	@DisplayName("3.8.0: the program's copy carries the levels' switch, validity and levels sorted; a levels-only change is sent again")
+	void levelsCopiedDown() {
+		LoyaltyProgram program = new LoyaltyProgram();
+		program.setProgramCode("LVL");
+		program.setName("Levels");
+		program.setLevelsEnabled(true);
+		program.setLevelValidityMonths(12);
+		program.setLevels(new ArrayList<>(Arrays.asList(new LoyaltyProgramLevel("Or", 5000),
+				new LoyaltyProgramLevel("Bronze", 0))));
+		Long id = loyaltyService.activateNewProgram(program).getId();
+
+		CopiesDownAnswerDTO page = feed.pull(rs01, "LOYALTY", "", 100);
+		JsonNode copy = page.getRecords().get(0);
+		assertTrue(copy.get("levelsEnabled").asBoolean());
+		assertEquals(12, copy.get("levelValidityMonths").asInt());
+		assertEquals(2, copy.get("levels").size());
+		assertEquals("Bronze", copy.get("levels").get(0).get("name").asText());
+		assertEquals(0, copy.get("levels").get(0).get("minPoints").asInt());
+		assertEquals("Or", copy.get("levels").get(1).get("name").asText());
+
+		LoyaltyProgram patch = new LoyaltyProgram();
+		patch.setLevels(new ArrayList<>(Arrays.asList(new LoyaltyProgramLevel("Bronze", 0),
+				new LoyaltyProgramLevel("Argent", 1000), new LoyaltyProgramLevel("Or", 5000))));
+		loyaltyService.updateProgram(id, patch);
+		CopiesDownAnswerDTO again = feed.pull(rs01, "LOYALTY", page.getCursor(), 100);
+		assertEquals(Collections.singletonList("PROGRAM"), kinds(again));
+		assertEquals("Argent", again.getRecords().get(0).get("levels").get(1).get("name").asText());
 	}
 
 	@Test

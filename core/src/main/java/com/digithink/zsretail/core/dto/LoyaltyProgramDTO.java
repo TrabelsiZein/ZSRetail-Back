@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.digithink.zsretail.core.model.LoyaltyEarningTier;
+import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -37,6 +38,12 @@ public class LoyaltyProgramDTO {
 	private Integer pointsExpiryDays;
 	/** Earning tiers sorted by threshold. Empty = flat program (pointsPerDinar for every ticket). */
 	private List<LoyaltyEarningTier> earningTiers = new ArrayList<>();
+	/** 3.8.0, loyalty member levels: the switch (false for a programme of before). */
+	private Boolean levelsEnabled;
+	/** 3.8.0: the levels' validity in months (0: the level follows the balance; 0 for a programme of before). */
+	private Integer levelValidityMonths;
+	/** 3.8.0: the levels sorted by starting points; empty when none. */
+	private List<LoyaltyProgramLevel> levels = new ArrayList<>();
 	private Boolean active;
 
 	/** Number of loyalty transactions that reference this program. 0 = never used. */

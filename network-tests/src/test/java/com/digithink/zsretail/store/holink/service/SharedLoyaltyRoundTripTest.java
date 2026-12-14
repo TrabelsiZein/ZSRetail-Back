@@ -49,10 +49,12 @@ import com.digithink.zsretail.core.link.dto.LoyaltyMemberCopyDTO;
 import com.digithink.zsretail.core.link.dto.LoyaltyMemberEditDTO;
 import com.digithink.zsretail.core.link.dto.LoyaltyMemberResultDTO;
 import com.digithink.zsretail.core.link.dto.LoyaltyMovementCopyDTO;
+import com.digithink.zsretail.core.link.dto.LoyaltyProgramCopyDTO;
 import com.digithink.zsretail.core.link.dto.LoyaltyPointsAdjustDTO;
 import com.digithink.zsretail.core.link.dto.SalesCopyAnswerDTO;
 import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
+import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 import com.digithink.zsretail.core.model.LoyaltyTransaction;
 import com.digithink.zsretail.core.model.MemberFunction;
 import com.digithink.zsretail.core.model.ReturnHeader;
@@ -63,6 +65,7 @@ import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.service.LoyaltyCardException;
 import com.digithink.zsretail.core.service.LoyaltyCardPlaces;
 import com.digithink.zsretail.core.service.LoyaltyCardRefusal;
+import com.digithink.zsretail.core.service.LoyaltyLevels;
 import com.digithink.zsretail.core.service.LoyaltyService;
 import com.digithink.zsretail.core.support.InMemoryLoyalty;
 import com.digithink.zsretail.headoffice.model.HoLoyaltyAlias;
@@ -119,6 +122,7 @@ class SharedLoyaltyRoundTripTest {
 	private StoreLoyaltyNetwork network;
 	private LoyaltyPushService push;
 	private CopiesDownPuller puller;
+	private LoyaltyCopyWriter writer; // 3.8.0: a copy from an older head office, given to it directly
 	private MemberFunction storeClient;
 	private String storeCode = "rs01";
 	private final HeadOfficeLinkStatus linkStatus = new HeadOfficeLinkStatus();
@@ -166,7 +170,7 @@ class SharedLoyaltyRoundTripTest {
 		StoreLoyaltyHooks hooks = new StoreLoyaltyHooks(client, db.memberRepository(), link.memberCopyRepository(),
 				linkStatus, freshness);
 		storeLoyalty = db.loyaltyService(hooks);
-		LoyaltyCopyWriter writer = new LoyaltyCopyWriter(db.memberRepository(), db.programRepository(),
+		writer = new LoyaltyCopyWriter(db.memberRepository(), db.programRepository(),
 				db.functionRepository(), db.customerRepository(), link.memberCopyRepository(),
 				link.movementCopyRepository());
 		LoyaltyDownHandler handler = new LoyaltyDownHandler(writer, link.downRecordLog(),
@@ -623,6 +627,63 @@ class SharedLoyaltyRoundTripTest {
 		assertEquals("FID-2", storeLoyalty.getActiveProgram().get().getProgramCode());
 		assertEquals(1, db.programs.values().stream().filter(p -> Boolean.TRUE.equals(p.getActive())).count());
 		assertEquals(80, earn(card, 40.0, "S2").getPoints());
+	}
+
+	@Test
+	@DisplayName("3.8.0: the levels set at the head office reach the store; a change of the levels alone is copied down too")
+	void levelsCopiedDown() {
+		pull();
+		LoyaltyProgram fid = storeLoyalty.getActiveProgram().get();
+		assertFalse(LoyaltyLevels.enabled(fid));
+		assertTrue(LoyaltyLevels.sorted(fid).isEmpty());
+
+		Long hoId = hoProgram("FID").getId();
+		LoyaltyProgram on = new LoyaltyProgram();
+		on.setLevelsEnabled(true);
+		on.setLevelValidityMonths(12);
+		on.setLevels(new ArrayList<>(Arrays.asList(new LoyaltyProgramLevel("Or", 5000),
+				new LoyaltyProgramLevel("Bronze", 0))));
+		hoLoyalty.updateProgram(hoId, on);
+		pull();
+		fid = storeLoyalty.getActiveProgram().get();
+		assertTrue(LoyaltyLevels.enabled(fid));
+		assertEquals(12, LoyaltyLevels.validityMonths(fid));
+		assertEquals(Arrays.asList(new LoyaltyProgramLevel("Bronze", 0), new LoyaltyProgramLevel("Or", 5000)),
+				fid.getLevels());
+
+		LoyaltyProgram levelsOnly = new LoyaltyProgram();
+		levelsOnly.setLevels(new ArrayList<>(Arrays.asList(new LoyaltyProgramLevel("Bronze", 0),
+				new LoyaltyProgramLevel("Argent", 1000), new LoyaltyProgramLevel("Or", 5000))));
+		hoLoyalty.updateProgram(hoId, levelsOnly);
+		pull();
+		assertEquals(Arrays.asList("Bronze", "Argent", "Or"), storeLoyalty.getActiveProgram().get().getLevels().stream()
+				.map(LoyaltyProgramLevel::getName).collect(Collectors.toList()));
+		assertEquals(1, db.programs.values().stream().filter(p -> Boolean.TRUE.equals(p.getActive())).count());
+
+		// the store's programme stays read-only: what the head office sends is written as it is, never checked here
+		LoyaltyProgramCopyDTO copy = LoyaltyProgramCopyDTO.of(hoProgram("FID"));
+		assertFalse(writer.saveProgram(copy).isWritten(), "the same copy again: unchanged");
+	}
+
+	@Test
+	@DisplayName("3.8.0: a programme copy from an older head office (no levels' fields): off, none, 0 months at the store")
+	void copyFromAnOlderHeadOffice() throws Exception {
+		LoyaltyProgramCopyDTO old = MAPPER.readValue("{\"kind\": \"PROGRAM\", \"programCode\": \"OLD\", \"name\": \"Old\","
+				+ " \"startDate\": \"2026-01-01\", \"pointsPerDinar\": 1.0, \"pointValueMillimes\": 10,"
+				+ " \"minimumRedemptionPoints\": 100, \"maximumRedemptionPercentage\": 30.0, \"active\": false,"
+				+ " \"earningTiers\": []}", LoyaltyProgramCopyDTO.class);
+		assertNull(old.getLevelsEnabled());
+		assertTrue(old.getLevels().isEmpty());
+		assertTrue(writer.saveProgram(old).isWritten());
+		LoyaltyProgram saved = db.programs.values().stream().filter(p -> "OLD".equals(p.getProgramCode())).findFirst().get();
+		assertFalse(LoyaltyLevels.enabled(saved));
+		assertEquals(0, LoyaltyLevels.validityMonths(saved));
+		assertTrue(LoyaltyLevels.sorted(saved).isEmpty());
+		assertFalse(writer.saveProgram(old).isWritten(), "sent again: unchanged");
+	}
+
+	private LoyaltyProgram hoProgram(String code) {
+		return ho.programs.values().stream().filter(p -> code.equals(p.getProgramCode())).findFirst().get();
 	}
 
 	@Test

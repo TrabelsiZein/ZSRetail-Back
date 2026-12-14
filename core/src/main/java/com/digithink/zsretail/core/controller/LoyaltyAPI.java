@@ -10,7 +10,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,6 +29,7 @@ import com.digithink.zsretail.core.dto.LoyaltyMemberDTO;
 import com.digithink.zsretail.core.dto.LoyaltyMemberSearchDTO;
 import com.digithink.zsretail.core.dto.LoyaltyProgramDTO;
 import com.digithink.zsretail.core.dto.LoyaltyTransactionDTO;
+import com.digithink.zsretail.core.exception.LoyaltyLevelRefusal;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.LoyaltyCardException;
@@ -345,6 +348,8 @@ public class LoyaltyAPI {
 			}
 			LoyaltyProgramDTO created = loyaltyService.activateNewProgram(newProgram);
 			return ResponseEntity.status(HttpStatus.CREATED).body(created);
+		} catch (LoyaltyLevelRefusal e) {
+			return ResponseEntity.badRequest().body(e.body()); // 3.8.0: the levels refused, {error, code, params}
 		} catch (IllegalArgumentException e) {
 			return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
 		} catch (Exception e) {
@@ -362,6 +367,8 @@ public class LoyaltyAPI {
 		try {
 			LoyaltyProgramDTO updated = loyaltyService.updateProgram(id, patch);
 			return ResponseEntity.ok(updated);
+		} catch (LoyaltyLevelRefusal e) {
+			return ResponseEntity.badRequest().body(e.body()); // 3.8.0: the levels refused, {error, code, params}
 		} catch (IllegalArgumentException e) {
 			return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
 		} catch (IllegalStateException e) {
@@ -390,6 +397,22 @@ public class LoyaltyAPI {
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 					.body(Map.of("error", e.getMessage()));
 		}
+	}
+
+	/**
+	 * 3.8.0, loyalty member levels: a body Jackson could not read. A level's starting points or the levels' validity
+	 * that is not a whole number is refused while the JSON is read (LoyaltyLevelNumbers): 400 {error, code, params}, as
+	 * the other level refusals. Any other unreadable body: the same exception thrown again, so Spring answers it as before
+	 * (its default 400; a handler that throws the exception it was given is passed over without a warning).
+	 */
+	@ExceptionHandler(HttpMessageNotReadableException.class)
+	public ResponseEntity<?> unreadable(HttpMessageNotReadableException e) {
+		for (Throwable cause = e; cause != null && cause.getCause() != cause; cause = cause.getCause()) {
+			if (cause instanceof LoyaltyLevelRefusal) {
+				return ResponseEntity.badRequest().body(((LoyaltyLevelRefusal) cause).body());
+			}
+		}
+		throw e;
 	}
 
 	/**

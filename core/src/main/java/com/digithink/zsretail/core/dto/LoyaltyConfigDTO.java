@@ -3,6 +3,7 @@ package com.digithink.zsretail.core.dto;
 import java.util.List;
 
 import com.digithink.zsretail.core.model.LoyaltyEarningTier;
+import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -44,5 +45,10 @@ public class LoyaltyConfigDTO {
 		/** 3.6.0, loyalty rules A and B: whether promoted / discounted lines and clearance lines earn; null: yes. */
 		private Boolean promotionLinesEarnPoints;
 		private Boolean clearanceLinesEarnPoints;
+		/** 3.8.0, loyalty member levels: the switch (false for a programme of before), the validity in months (0), the
+		 * levels sorted by starting points (empty). Settings only in step B1: no member's level is shown yet. */
+		private Boolean levelsEnabled;
+		private Integer levelValidityMonths;
+		private List<LoyaltyProgramLevel> levels;
 	}
 }
