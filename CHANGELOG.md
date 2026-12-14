@@ -7,7 +7,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.8.0 — in progress (branch `release/3.8.0`, opened from tag `v3.7.0` on 2026-12-14)
 
 Topic: loyalty member levels ("niveaux de fidélité", `docs/modules/loyalty.md`, "Levels (3.8.0)"); steps B1 (back end,
-the programme's settings), B2 (the member's level) and B3 (the head office and the copy down) built.
+the programme's settings), B2 (the member's level), B3 (the head office and the copy down) and B4 (the members import) built.
 
 ### Before deployment
 1. **The head office before its stores**: a 3.8.0 store under an older head office keeps its own level and last
@@ -33,6 +33,9 @@ the programme's settings), B2 (the member's level) and B3 (the head office and t
   store writes them (validity 0: the level of the balance it shows, its own movements included; the last purchase,
   the later of its own and the head office's) and keeps its own when the copy has none (an older head office). Level
   names are now matched to the list ignoring case. Levels off: nothing changes.
+- Loyalty member levels, B4: the members import (head office) gives each member the level for its opening balance,
+  in the member's own insert, with the levels of the active programme read once at the start of the run; no last
+  purchase; levels off or no active programme: as before. The members reach the stores with their level.
 ### DB script
 - `db/3.8.0/update.sql`: the version check (3.7.0 / 3.8.0), an empty `release-notes` section and `APP_VERSION` 3.8.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.

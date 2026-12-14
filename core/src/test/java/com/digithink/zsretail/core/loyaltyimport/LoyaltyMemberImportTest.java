@@ -27,6 +27,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -60,7 +61,10 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import com.digithink.zsretail.core.eventlog.service.AdminEvents;
 import com.digithink.zsretail.core.loyaltyimport.LoyaltyImportChecks.Issue;
 import com.digithink.zsretail.core.loyaltyimport.LoyaltyImportJdbc.Run;
+import com.digithink.zsretail.core.model.LoyaltyProgram;
+import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 import com.digithink.zsretail.core.model.UserAccount;
+import com.digithink.zsretail.core.repository.LoyaltyProgramRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.LoyaltyCardCheck;
 import com.digithink.zsretail.core.service.LoyaltyCardPlaces;
@@ -93,6 +97,9 @@ class LoyaltyMemberImportTest {
 	private UserAccount admin;
 	private List<Runnable> held;
 	private LoyaltyMemberImport imports;
+	/** 3.8.0: the active programme the import reads (null: none), and how many times it was asked. */
+	private LoyaltyProgram activeProgram;
+	private int programReads;
 
 	@BeforeAll
 	static void database() throws Exception {
@@ -157,7 +164,15 @@ class LoyaltyMemberImportTest {
 				(method, a) -> "getIfAvailable".equals(method) ? hook : InMemoryLoyalty.UNHANDLED);
 		ObjectProvider<AdminEvents> eventsProvider = InMemoryLoyalty.proxy(ObjectProvider.class,
 				(method, a) -> "getIfAvailable".equals(method) ? events : InMemoryLoyalty.UNHANDLED);
-		imports = new LoyaltyMemberImport(jdbc, new LoyaltyCardCheck(places), transactions, hooks, eventsProvider);
+		LoyaltyProgramRepository programs = InMemoryLoyalty.proxy(LoyaltyProgramRepository.class, (method, a) -> {
+			if ("findCurrentActivePrograms".equals(method)) {
+				programReads++;
+				return activeProgram == null ? Collections.emptyList() : Collections.singletonList(activeProgram);
+			}
+			return InMemoryLoyalty.UNHANDLED;
+		});
+		imports = new LoyaltyMemberImport(jdbc, new LoyaltyCardCheck(places), transactions, hooks, eventsProvider,
+				programs);
 		imports.testing(Runnable::run, () -> NOW, folder);
 		admin = new UserAccount();
 		admin.setUsername("admin");
@@ -415,6 +430,86 @@ class LoyaltyMemberImportTest {
 			}
 		}
 		assertEquals(withBalance, count("select count(*) from loyalty_transaction"));
+	}
+
+	// ─── Levels (3.8.0, B4) ──────────────────────────────────────────
+
+	private static LoyaltyProgram levelsProgram(boolean on) {
+		LoyaltyProgram program = new LoyaltyProgram();
+		program.setProgramCode("FID");
+		program.setActive(true);
+		program.setLevelsEnabled(on);
+		program.setLevelValidityMonths(6);
+		program.setLevels(new ArrayList<>(Arrays.asList(new LoyaltyProgramLevel("Legend", 401),
+				new LoyaltyProgramLevel("Member", 0), new LoyaltyProgramLevel("Ambassador", 201))));
+		return program;
+	}
+
+	private String level(String card) {
+		return jdbc.queryForObject("select level_name from loyalty_member where card_number = ?", String.class, card);
+	}
+
+	@SuppressWarnings("unchecked")
+	private InputStream balances(int... balances) throws Exception {
+		List<List<Object>> rows = new ArrayList<>();
+		for (int i = 0; i < balances.length; i++) {
+			rows.add(simple(String.format("ZL%06d", i), String.valueOf(31000000 + i), balances[i]));
+		}
+		return file(rows.toArray(new List[0]));
+	}
+
+	@Test
+	@DisplayName("Levels on: each member its level for its opening balance (the list's spelling), in its own insert; no"
+			+ " last purchase; the programme read once for the run, over two chunks")
+	void levelsAtImport() throws Exception {
+		activeProgram = levelsProgram(true);
+		int[] balances = new int[2005];
+		int[] named = { 0, 200, 201, 400, 401 };
+		System.arraycopy(named, 0, balances, 0, named.length);
+		for (int i = named.length; i < balances.length; i++) {
+			balances[i] = i % 3 == 0 ? 450 : 0;
+		}
+		Run run = run(balances(balances), false, null);
+		assertEquals("DONE", run.status);
+		assertEquals(2005, run.imported);
+		assertEquals(1, programReads, "read once for the run, not per chunk or per member");
+		assertEquals("Member", level("ZL000000"));
+		assertEquals("Member", level("ZL000001"));
+		assertEquals("Ambassador", level("ZL000002"));
+		assertEquals("Ambassador", level("ZL000003"));
+		assertEquals("Legend", level("ZL000004"));
+		assertEquals("Legend", level("ZL002004"), "the second chunk too (2004 % 3 == 0: 450)");
+		assertEquals("Member", level("ZL002003"));
+		assertEquals(0, count("select count(*) from loyalty_member where level_name is null"));
+		assertEquals(0, count("select count(*) from loyalty_member where last_purchase_at is not null"));
+		assertEquals(2, hookCalls.size());
+	}
+
+	@Test
+	@DisplayName("Levels off (a list kept, the switch off) or no active programme: no level, as before 3.8.0")
+	void levelsOff() throws Exception {
+		activeProgram = levelsProgram(false);
+		Run off = run(balances(0, 250, 450), false, null);
+		assertEquals(3, off.imported);
+		activeProgram = null;
+		@SuppressWarnings("unchecked")
+		Run none = run(file(simple("ZN000001", "32000001", 450)), false, null);
+		assertEquals(1, none.imported);
+		assertEquals(4, count("select count(*) from loyalty_member"));
+		assertEquals(0, count("select count(*) from loyalty_member where level_name is not null"));
+		assertEquals(0, count("select count(*) from loyalty_member where last_purchase_at is not null"));
+	}
+
+	@Test
+	@DisplayName("A dry run with the levels on writes nothing")
+	void dryRunWithLevels() throws Exception {
+		activeProgram = levelsProgram(true);
+		Run run = run(balances(0, 250, 450), true, null);
+		assertEquals("DONE", run.status);
+		assertEquals(3, run.imported, "what would be imported");
+		assertEquals(0, count("select count(*) from loyalty_member"));
+		assertEquals(0, count("select count(*) from loyalty_transaction"));
+		assertTrue(hookCalls.isEmpty());
 	}
 
 	// ─── One import at a time, wrong files, the start ────────────────

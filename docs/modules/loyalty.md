@@ -356,7 +356,7 @@ A level is a label: the points earned and spent are unchanged.
   the head office owns (`LoyaltyNetworkHooks.levelsHeldByHeadOffice`, true in `StoreLoyaltyHooks`): validity 0, the
   level of the balance the store shows; validity more than 0, the store never changes a member's level (the head
   office's arrives with the member's copy, B3); the enrolment and the last purchase as everywhere.
-- Not yet (later steps): the members import, the night job, the screens.
+- Not yet (later steps): the night job, the reclassification after a change of the levels, the screens.
 - Tests: `LoyaltyMemberLevelsTest` (core: off, validity 0, the customer's example with validity 6, returns and
   adjustments, a return after the programme changed, the enrolment, a level removed from the list, a store owned by the
   head office in both modes),
@@ -396,6 +396,30 @@ A level is a label: the points earned and spent are unchanged.
   office and two stores B and D through the real link: validity 6 across the network, validity 0 lowered by a spend at
   the other store, the store's own movements counted, a change of the level alone, an older head office and an older
   store, movements out of order, a merged card, levels off).
+
+**The members import (B4)**
+- **Where**: the head office only, as the import itself (`core.loyaltyimport`, `@ConditionalOnInstallation(HEAD_OFFICE)`);
+  the level code is in core and does not depend on the installation (the core tests run it without the head office's
+  hook).
+- **The level**: with the active programme's levels on, each imported member gets `level_name` = the level for its
+  opening balance (`LoyaltyLevels.Settings.levelFor`, the list's spelling), written in the member's own insert
+  (`LoyaltyImportJdbc.insertMembers`, the same JDBC batch): no second pass, no service call per member. Levels off,
+  or no active programme: no level, the import as in 3.7.0.
+- **The programme**: read once at the start of the run, before the dry-run stop, as `HoLoyaltyReceiver` reads it
+  (`findCurrentActivePrograms`, the first); the run keeps those levels to its end, a change of the programme during a
+  run included. The log says which: "Loyalty import <run>: levels 3 (on)" or "levels off".
+- **Last purchase**: none (the template has no purchase date); the rule for members without a purchase comes with the
+  night job (B5).
+- **To the stores**: nothing new: each chunk's record of the copies down (`HoLoyaltyImportHooks`) sends the members,
+  and their copy (`LoyaltyMemberCopyDTO.of`) carries `levelName` since B3.
+- **Not built**: a count of members per level in the run's summary (it needs a column of `loyalty_import_run`; it
+  comes on the members page, F2).
+- **Speed**: 200,000 members written in batches of 2,000 on H2, levels off against on, four rounds each: 2.4 to 2.6 s
+  off, 2.2 to 2.5 s on (no difference beyond the noise); `levelFor` alone about 10 ms for 200,000.
+- Tests: `LoyaltyMemberImportTest.levelsAtImport` (0, 200, 201, 400, 401 → Member, Member, Ambassador, Ambassador,
+  Legend; two chunks; the programme read once; no last purchase), `levelsOff`, `dryRunWithLevels` (core);
+  `SharedLoyaltyLevelsRoundTripTest.importedMemberReachesTheStores` (network-tests).
+
 ### Member phone number
 
 Requested by Groupe Hammami (2026-09): the phone is required when a member is created and must be unique, so a cashier who can't find a member by name (spelling variants) can't give them a second card.
@@ -551,7 +575,8 @@ phones: twice in the file `LOYALTY_IMPORT_PHONE_DUPLICATE` (the first row named)
 
 **Writing** (a real run): chunks of 2,000, each its own transaction: the chunk's cards and phones asked again (a store's
 member may have arrived meanwhile: refused then, same codes), the members in one JDBC batch, their ids read back, one
-opening ledger row per balance above zero, then the hook. A member: `created_by` = `IMPORT:<run id>`, `created_at` = the
+opening ledger row per balance above zero, then the hook. 3.8.0: with the active programme's levels on, each member's
+`level_name` for its opening balance in the same batch ("Levels (3.8.0)", "The members import (B4)"). A member: `created_by` = `IMPORT:<run id>`, `created_at` = the
 enrolment date (start of the day) or the import's time, `loyalty_points` = `total_points_earned` = the balance,
 `total_points_redeemed` = 0, `first_conversion_at` = the import's date and time when "A déjà converti" is Oui (not the
 enrolment date: it would be false), active, no message consent, origin none, the run's function. The opening row:

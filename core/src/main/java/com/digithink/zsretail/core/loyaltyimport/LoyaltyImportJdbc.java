@@ -23,6 +23,7 @@ import org.springframework.jdbc.support.KeyHolder;
 
 import com.digithink.zsretail.core.loyaltyimport.LoyaltyImportChecks.Issue;
 import com.digithink.zsretail.core.loyaltyimport.LoyaltyImportChecks.Member;
+import com.digithink.zsretail.core.service.LoyaltyLevels;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -266,13 +267,16 @@ public class LoyaltyImportJdbc {
 
 	// ─── The writes ──────────────────────────────────────────────────
 
-	/** The members, as the head office's page makes them (origin none, consent no, active), in one batch. */
+	/**
+	 * The members, as the head office's page makes them (origin none, consent no, active), in one batch. 3.8.0: with the
+	 * levels on, each its level for its opening balance (the list's spelling); off, none. No last purchase.
+	 */
 	public void insertMembers(List<Member> members, Long functionId, String createdBy, LocalDateTime now,
-			LocalDateTime convertedAt) {
+			LocalDateTime convertedAt, LoyaltyLevels.Settings levels) {
 		jdbc.batchUpdate("insert into loyalty_member (active, created_at, created_by, updated_at, updated_by, card_number,"
 				+ " first_name, last_name, phone, email, birth_date, member_function_id, loyalty_points, total_points_earned,"
-				+ " total_points_redeemed, first_conversion_at, message_consent) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,"
-				+ " ?, ?, 0, ?, ?)", new BatchPreparedStatementSetter() {
+				+ " total_points_redeemed, first_conversion_at, message_consent, level_name) values (?, ?, ?, ?, ?, ?, ?, ?, ?,"
+				+ " ?, ?, ?, ?, ?, 0, ?, ?, ?)", new BatchPreparedStatementSetter() {
 					@Override
 					public void setValues(PreparedStatement ps, int i) throws SQLException {
 						Member m = members.get(i);
@@ -300,6 +304,7 @@ public class LoyaltyImportJdbc {
 						ps.setInt(14, m.balance);
 						ps.setTimestamp(15, m.converted ? stamp(convertedAt) : null);
 						ps.setBoolean(16, false);
+						ps.setString(17, levels.levelFor(m.balance)); // null: levels off
 					}
 
 					@Override

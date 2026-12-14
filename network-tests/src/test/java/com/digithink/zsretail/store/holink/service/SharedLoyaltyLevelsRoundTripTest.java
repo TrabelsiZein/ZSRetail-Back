@@ -51,6 +51,7 @@ import com.digithink.zsretail.core.service.LoyaltyService;
 import com.digithink.zsretail.core.support.InMemoryLoyalty;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
+import com.digithink.zsretail.headoffice.service.HoLoyaltyImportHooks;
 import com.digithink.zsretail.headoffice.service.HoLoyaltyReceiver;
 import com.digithink.zsretail.headoffice.service.HoLoyaltyService;
 import com.digithink.zsretail.headoffice.service.InMemoryDownTables;
@@ -302,6 +303,30 @@ class SharedLoyaltyLevelsRoundTripTest {
 		assertEquals(LoyaltyMemberResultDTO.MERGED, result.getOutcome());
 		assertEquals(LEGEND, holderAtHo.getLevelName());
 		assertEquals(LEGEND, result.getMember().getLevelName(), "and in the answer to the store");
+	}
+
+	// ─── Members import (B4) ─────────────────────────────────────
+
+	@Test
+	@DisplayName("A member imported at the head office (its level from its opening balance, no last purchase) reaches"
+			+ " both stores with its level, through the import's own record of the copies down")
+	void importedMemberReachesTheStores() {
+		storeB.pull();
+		storeD.pull();
+		// the member as LoyaltyImportJdbc.insertMembers leaves it: created by the run, level for 300, no last purchase
+		LoyaltyMember imported = ho.member("ZEN0000077", "AMIRA", "BEN SALAH", "22123456", true, null);
+		imported.setCreatedBy("IMPORT:7");
+		imported.setLoyaltyPoints(300);
+		imported.setTotalPointsEarned(300);
+		imported.setLevelName(AMBASSADOR);
+		new HoLoyaltyImportHooks(feed).membersImported(Collections.singletonList("ZEN0000077"));
+		storeB.pull();
+		storeD.pull();
+		for (LoyaltyMember m : Arrays.asList(storeB.member("ZEN0000077"), storeD.member("ZEN0000077"))) {
+			assertEquals(AMBASSADOR, m.getLevelName());
+			assertEquals(300, m.getLoyaltyPoints());
+			assertNull(m.getLastPurchaseAt());
+		}
 	}
 
 	// ─── Switch off ──────────────────────────────────────────────

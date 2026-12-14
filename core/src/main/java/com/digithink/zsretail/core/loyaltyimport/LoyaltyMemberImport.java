@@ -43,8 +43,10 @@ import com.digithink.zsretail.core.loyaltyimport.LoyaltyImportChecks.Member;
 import com.digithink.zsretail.core.loyaltyimport.LoyaltyImportChecks.Result;
 import com.digithink.zsretail.core.loyaltyimport.LoyaltyImportJdbc.Run;
 import com.digithink.zsretail.core.model.UserAccount;
+import com.digithink.zsretail.core.repository.LoyaltyProgramRepository;
 import com.digithink.zsretail.core.service.LoyaltyCardCheck;
 import com.digithink.zsretail.core.service.LoyaltyCardRefusal;
+import com.digithink.zsretail.core.service.LoyaltyLevels;
 import com.digithink.zsretail.core.service.LoyaltyService;
 
 import lombok.extern.log4j.Log4j2;
@@ -62,9 +64,10 @@ import lombok.extern.log4j.Log4j2;
  * import created: ALREADY_IMPORTED naming that run; the phones (8 digits, unique in the register and in the file).</li>
  * <li>A dry run stops there: its lines and counts recorded, nothing else written.</li>
  * <li>Writing: chunks of {@value #CHUNK}, each its transaction: cards and phones checked again (a store may have enrolled
- * one meanwhile), the members in a JDBC batch (created_by IMPORT:&lt;run&gt;, created_at the enrolment date), one
- * opening ledger row per balance above zero, the installation's hooks (the head office: one bulk record of the copies
- * down).</li>
+ * one meanwhile), the members in a JDBC batch (created_by IMPORT:&lt;run&gt;, created_at the enrolment date; 3.8.0:
+ * with the active programme's levels on, read once at the start of the run, each member's level for its opening
+ * balance, no last purchase), one opening ledger row per balance above zero, the installation's hooks (the head
+ * office: one bulk record of the copies down).</li>
  * <li>The end: the lines refused and warned about recorded, the counts, the event LOYALTY_MEMBERS_IMPORTED (a real run),
  * the temporary file deleted. A failure keeps the chunks already written (each committed): the same file run again
  * refuses them as ALREADY_IMPORTED.</li>
@@ -85,6 +88,7 @@ public class LoyaltyMemberImport {
 	private final TransactionTemplate transactions;
 	private final ObjectProvider<LoyaltyImportHooks> hooks;
 	private final ObjectProvider<AdminEvents> events;
+	private final LoyaltyProgramRepository programs;
 
 	private final AtomicBoolean busy = new AtomicBoolean();
 	private final AtomicReference<Live> live = new AtomicReference<>();
@@ -101,12 +105,13 @@ public class LoyaltyMemberImport {
 
 	public LoyaltyMemberImport(JdbcTemplate jdbcTemplate, LoyaltyCardCheck cardCheck,
 			PlatformTransactionManager transactionManager, ObjectProvider<LoyaltyImportHooks> hooks,
-			ObjectProvider<AdminEvents> events) {
+			ObjectProvider<AdminEvents> events, LoyaltyProgramRepository programs) {
 		this.jdbc = new LoyaltyImportJdbc(jdbcTemplate);
 		this.cardCheck = cardCheck;
 		this.transactions = new TransactionTemplate(transactionManager);
 		this.hooks = hooks;
 		this.events = events;
+		this.programs = programs;
 	}
 
 	/** The tests: the run in the caller's thread, this clock, this folder. */
@@ -268,6 +273,9 @@ public class LoyaltyMemberImport {
 		LocalDateTime now = clock.get();
 		LocalDate today = now.toLocalDate();
 		long started = System.nanoTime();
+		// 3.8.0, levels (B4): the active programme's levels, read once; the run keeps them to its end
+		LoyaltyLevels.Settings levels = activeLevels(today);
+		log.info("Loyalty import {}: levels {}", runId, levels.isEnabled() ? levels.getLevels().size() + " (on)" : "off");
 
 		// Reading: each line checked as it comes
 		List<Member> members = new ArrayList<>();
@@ -321,7 +329,8 @@ public class LoyaltyMemberImport {
 		for (int from = 0; from < kept.size(); from += CHUNK) {
 			List<Member> chunk = kept.subList(from, Math.min(kept.size(), from + CHUNK));
 			List<Issue> late = new ArrayList<>();
-			Integer written = transactions.execute(status -> writeChunk(chunk, functionId, createdBy, now, hook, late));
+			Integer written = transactions
+					.execute(status -> writeChunk(chunk, functionId, createdBy, now, levels, hook, late));
 			counts.imported += written == null ? 0 : written;
 			counts.refused += late.size();
 			issues.addAll(late);
@@ -427,7 +436,7 @@ public class LoyaltyMemberImport {
 	 * opening rows, the hooks. Returns the members written; the lines refused now are added to late.
 	 */
 	private int writeChunk(List<Member> chunk, Long functionId, String createdBy, LocalDateTime now,
-			LoyaltyImportHooks hook, List<Issue> late) {
+			LoyaltyLevels.Settings levels, LoyaltyImportHooks hook, List<Issue> late) {
 		List<String> cards = new ArrayList<>(chunk.size());
 		List<String> phoneList = new ArrayList<>(chunk.size());
 		chunk.forEach(m -> {
@@ -451,7 +460,7 @@ public class LoyaltyMemberImport {
 		if (write.isEmpty()) {
 			return 0;
 		}
-		jdbc.insertMembers(write, functionId, createdBy, now, now);
+		jdbc.insertMembers(write, functionId, createdBy, now, now, levels);
 		List<String> written = new ArrayList<>(write.size());
 		write.forEach(m -> written.add(m.card));
 		Map<String, Long> ids = jdbc.ids(written);
@@ -472,6 +481,14 @@ public class LoyaltyMemberImport {
 			hook.membersImported(written);
 		}
 		return write.size();
+	}
+
+	/**
+	 * 3.8.0: the levels of the active programme (HoLoyaltyReceiver's choice: the current active programmes, the first);
+	 * OFF when its levels are off or none is active.
+	 */
+	private LoyaltyLevels.Settings activeLevels(LocalDate today) {
+		return LoyaltyLevels.Settings.of(programs.findCurrentActivePrograms(today).stream().findFirst().orElse(null));
 	}
 
 	private void writeLines(long runId, List<Issue> issues) {
