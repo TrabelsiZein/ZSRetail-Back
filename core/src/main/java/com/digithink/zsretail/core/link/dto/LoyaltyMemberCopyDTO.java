@@ -62,6 +62,15 @@ public class LoyaltyMemberCopyDTO {
 	 */
 	private LocalDateTime firstConversionAt;
 
+	/**
+	 * 3.8.0, loyalty member levels (B3): the member's level at the head office (the name of a level of its programme's
+	 * list) and the last sale that moved its points anywhere (the latest store date of an EARNED or REDEEMED movement).
+	 * Null: none, or an older head office (it sends neither): the store keeps its own (LoyaltyCopyWriter). An older store
+	 * ignores both (ignoreUnknown); up (a member enrolled at a store) the head office ignores them.
+	 */
+	private String levelName;
+	private LocalDateTime lastPurchaseAt;
+
 	/** The record code of a member in the LOYALTY copies down. */
 	public static String recordCode(String cardNumber) {
 		return CODE_PREFIX + cardNumber;
@@ -91,6 +100,8 @@ public class LoyaltyMemberCopyDTO {
 		copy.setMessageConsentAt(member.getMessageConsentAt());
 		copy.setMessageConsentBy(member.getMessageConsentBy());
 		copy.setFirstConversionAt(member.getFirstConversionAt());
+		copy.setLevelName(member.getLevelName()); // 3.8.0, levels
+		copy.setLastPurchaseAt(member.getLastPurchaseAt());
 		return copy;
 	}
 }

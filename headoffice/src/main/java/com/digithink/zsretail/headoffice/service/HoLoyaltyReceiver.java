@@ -1,5 +1,6 @@
 package com.digithink.zsretail.headoffice.service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,6 +38,7 @@ import com.digithink.zsretail.core.repository.MemberFunctionRepository;
 import com.digithink.zsretail.core.service.LoyaltyCardCheck;
 import com.digithink.zsretail.core.service.LoyaltyCardRefusal;
 import com.digithink.zsretail.core.service.LoyaltyLedger;
+import com.digithink.zsretail.core.service.LoyaltyLevels;
 import com.digithink.zsretail.core.service.LoyaltyService;
 import com.digithink.zsretail.core.service.MemberFunctionCodes;
 import com.digithink.zsretail.core.utils.ErrorTexts;
@@ -137,12 +139,13 @@ public class HoLoyaltyReceiver {
 		if (copies == null) {
 			return results;
 		}
+		LoyaltyLevels.Settings levels = activeLevels(); // 3.8.0: read once for the batch
 		for (LoyaltyMemberCopyDTO copy : copies) {
 			String card = copy == null ? null : trim(copy.getCardNumber());
 			LoyaltyMemberResultDTO result;
 			try {
 				synchronized (lock) {
-					result = writes.execute(status -> receiveMember(store, copy));
+					result = writes.execute(status -> receiveMember(store, copy, levels));
 				}
 			} catch (RuntimeException e) {
 				result = LoyaltyMemberResultDTO.rejected(card, cut(ErrorTexts.cause(e)));
@@ -162,7 +165,7 @@ public class HoLoyaltyReceiver {
 		return results;
 	}
 
-	private LoyaltyMemberResultDTO receiveMember(Store store, LoyaltyMemberCopyDTO copy) {
+	private LoyaltyMemberResultDTO receiveMember(Store store, LoyaltyMemberCopyDTO copy, LoyaltyLevels.Settings levels) {
 		if (copy == null) {
 			return LoyaltyMemberResultDTO.rejected(null, "empty member");
 		}
@@ -217,8 +220,15 @@ public class HoLoyaltyReceiver {
 			// 3.3.0, communication step 5: a yes given at this enrolment is kept on the card that holds the phone, with its
 			// date, when it is newer than that card's last change; a no never removes a yes
 			LoyaltyMember survivor = holder.get();
-			if (MessageConsent.mergeYes(survivor, copy.getMessageConsent(), copy.getMessageConsentAt(),
-					consentBy(store, copy.getMessageConsentBy()), LocalDateTime.now())) {
+			boolean changed = MessageConsent.mergeYes(survivor, copy.getMessageConsent(), copy.getMessageConsentAt(),
+					consentBy(store, copy.getMessageConsentBy()), LocalDateTime.now());
+			// 3.8.0, levels: the card that keeps the points, its level recomputed as after an increase
+			String level = levels.asIncrease(survivor.getLevelName(), points(survivor));
+			if (!Objects.equals(level, survivor.getLevelName())) {
+				survivor.setLevelName(level);
+				changed = true;
+			}
+			if (changed) {
 				survivor.setUpdatedBy(storeUser(store));
 				members.save(survivor);
 				register.recordMember(survivor.getCardNumber());
@@ -243,6 +253,10 @@ public class HoLoyaltyReceiver {
 		// 3.3.0, communication step 5: the store's value as it is (none from an older store: no consent)
 		MessageConsent.copy(member, copy.getMessageConsent(), copy.getMessageConsentAt(),
 				copy.getMessageConsentAt() == null ? null : consentBy(store, copy.getMessageConsentBy()));
+		// 3.8.0, levels: enrolled with the levels on, the level at 0 (the store's own value in the copy is not read)
+		if (levels.isEnabled()) {
+			member.setLevelName(levels.startingLevel());
+		}
 		member.setCreatedBy(storeUser(store));
 		member.setUpdatedBy(storeUser(store));
 		LoyaltyMember saved = members.save(member);
@@ -264,12 +278,13 @@ public class HoLoyaltyReceiver {
 		if (copies == null) {
 			return results;
 		}
+		LoyaltyLevels.Settings levels = activeLevels(); // 3.8.0: read once for the batch
 		for (LoyaltyMovementCopyDTO copy : copies) {
 			String key = copy == null ? null : trim(copy.getKey());
 			SalesCopyResultDTO result;
 			try {
 				synchronized (lock) {
-					result = writes.execute(status -> receiveMovement(store, copy));
+					result = writes.execute(status -> receiveMovement(store, copy, levels));
 				}
 			} catch (RuntimeException e) {
 				result = new SalesCopyResultDTO(key, false, cut(ErrorTexts.cause(e)));
@@ -286,7 +301,7 @@ public class HoLoyaltyReceiver {
 		return results;
 	}
 
-	private SalesCopyResultDTO receiveMovement(Store store, LoyaltyMovementCopyDTO copy) {
+	private SalesCopyResultDTO receiveMovement(Store store, LoyaltyMovementCopyDTO copy, LoyaltyLevels.Settings levels) {
 		if (copy == null) {
 			return new SalesCopyResultDTO(null, false, "empty movement");
 		}
@@ -338,6 +353,18 @@ public class HoLoyaltyReceiver {
 			LocalDateTime convertedAt = copy.getDate() != null ? copy.getDate() : LocalDateTime.now();
 			if (member.getFirstConversionAt() == null || convertedAt.isBefore(member.getFirstConversionAt())) {
 				member.setFirstConversionAt(convertedAt);
+			}
+		}
+		// 3.8.0, levels: the same rules as a local installation (LoyaltyLevels), the levels of the head office's active
+		// programme; a sale that moved points at the store gives the last purchase, the latest store date kept (movements
+		// may arrive out of order). Levels off: nothing.
+		if (levels.isEnabled()) {
+			member.setLevelName(levels.afterBalanceChange(false, member.getLevelName(), result.getBalanceBefore(),
+					result.getBalanceAfter()));
+			if ((type == LoyaltyTransactionType.EARNED || type == LoyaltyTransactionType.REDEEMED) && copy.getPoints() > 0
+					&& copy.getDate() != null && (member.getLastPurchaseAt() == null
+							|| copy.getDate().isAfter(member.getLastPurchaseAt()))) {
+				member.setLastPurchaseAt(copy.getDate());
 			}
 		}
 		member.setUpdatedBy(storeUser(store));
@@ -524,6 +551,16 @@ public class HoLoyaltyReceiver {
 	}
 
 	// ─── Helpers ─────────────────────────────────────────────────
+
+	/** 3.8.0: the levels of the head office's active programme (OFF: levels off, or none active). */
+	private LoyaltyLevels.Settings activeLevels() {
+		return LoyaltyLevels.Settings.of(programs.findCurrentActivePrograms(LocalDate.now()).stream().findFirst()
+				.orElse(null));
+	}
+
+	private static int points(LoyaltyMember member) {
+		return member.getLoyaltyPoints() == null ? 0 : member.getLoyaltyPoints();
+	}
 
 	/** The member of a card, or of the member it was merged into. */
 	private Optional<LoyaltyMember> memberOfCard(String card) {

@@ -1149,6 +1149,8 @@ Tables (store, prefix `hol_`, `ddl-auto`):
 
 **Returns** (step 5, nothing new in the code): processed in the store that sold the ticket, by `LoyaltyService.applyReturn` as today; its `ADJUSTED` (points given back, linked to the sale) and `REVERSED` rows go up like any movement, and the head office applies them with the same rules, so after a partial then a full return its balance and totals equal the store's (`SharedLoyaltyRoundTripTest.returnsMatch`).
 
+**Loyalty levels** (3.8.0, B3; `docs/modules/loyalty.md`, "Levels (3.8.0)"): `HoLoyaltyReceiver` keeps each member's level and last purchase while it applies the stores' movements, with the levels of the head office's active programme and the rules of a local installation (`LoyaltyLevels`); the last purchase is the latest store date of a sale (`EARNED` / `REDEEMED`), movements arriving out of order. A member enrolled at a store gets the level at 0; a merged card's survivor is recomputed as after an increase. `LoyaltyMemberCopyDTO` carries `levelName` and `lastPurchaseAt` down; the store writes them (validity 0: the level of its own balance) and keeps its own when a copy has none (an older head office). Deploy the head office before its stores.
+
 ### Catalogue owned by the head office (step 6)
 Items, families, sub-families and barcodes decided by the head office reach every store whose catalogue is the head office's; each item carries the one selling price worked out for that store (design 3.3, 3.4). `PricingService` and the selling services are not changed: the till reads `item.unitPrice` as before.
 

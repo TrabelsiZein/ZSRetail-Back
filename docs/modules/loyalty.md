@@ -299,7 +299,8 @@ default: every programme earns on every line until the switch is turned off.
 ### Levels (3.8.0)
 
 Loyalty member levels ("niveaux de fidélité"): B1 the programme's settings, B2 the member's level where loyalty is
-kept (below, "The member's level"). A level is a label: the points earned and spent are unchanged.
+kept (below, "The member's level"), B3 the head office applying the stores' movements and the member's copy down.
+A level is a label: the points earned and spent are unchanged.
 - **Programme**: `loyalty_program.levels_enabled` (`LoyaltyProgram.levelsEnabled`, null = off, the default),
   `loyalty_program.level_validity_months` (`levelValidityMonths`, null = 0) and the levels in the table
   `loyalty_program_level` (`LoyaltyProgramLevel`: `name` nvarchar(50), `min_points` int, the points a level starts at),
@@ -340,8 +341,8 @@ kept (below, "The member's level"). A level is a label: the points earned and sp
   nothing written. **Validity 0**: after every balance change, the level for the new balance (up or down). **Validity
   more than 0**: the balance went up, the level rises when the level for the new balance starts higher; it never goes
   down here (a spend, a return, a negative adjustment keep it; going down after N months without a purchase is a later
-  step's night job). A member **without a level, or whose level's name is no longer in the list** (exact name, case
-  included: a renamed level counts as removed) gets the level for the new balance, in both modes.
+  step's night job). A member **without a level, or whose level's name is no longer in the list** (the name compared
+  ignoring case since B3: a renamed level counts as removed) gets the level for the new balance, in both modes.
 - **Where** (`LoyaltyService.applyLevel`, before the member's save of the change: no extra write): `earnPoints`,
   `redeemPoints`, the two movements of a return (points given back, points removed: `reverse`) and `adjustPoints`, with
   the **active** programme's levels. A return takes them from the programme its ticket's points were moved with while
@@ -354,14 +355,47 @@ kept (below, "The member's level"). A level is a label: the points earned and sp
 - **Where the loyalty is kept**: a store with its own loyalty and a head office apply the rules. A store whose loyalty
   the head office owns (`LoyaltyNetworkHooks.levelsHeldByHeadOffice`, true in `StoreLoyaltyHooks`): validity 0, the
   level of the balance the store shows; validity more than 0, the store never changes a member's level (the head
-  office's will arrive with the member's copy, step B3); the enrolment and the last purchase as everywhere.
-- Not yet (later steps): the head office applying the stores' movements (`HoLoyaltyReceiver`), the member's copy down
-  (`LoyaltyMemberCopyDTO`, `saveMember`), the members import, the night job, the screens.
+  office's arrives with the member's copy, B3); the enrolment and the last purchase as everywhere.
+- Not yet (later steps): the members import, the night job, the screens.
 - Tests: `LoyaltyMemberLevelsTest` (core: off, validity 0, the customer's example with validity 6, returns and
   adjustments, a return after the programme changed, the enrolment, a level removed from the list, a store owned by the
   head office in both modes),
   `SharedLoyaltyRoundTripTest.memberLevelAtTheStore` (network-tests, the real store hooks).
 
+**The head office and the copy down (B3)**
+- **Level names, case ignored**: a member's level is found in the list ignoring case (`LoyaltyLevels.named`); a held
+  level is written back with the list's spelling. A level renamed with other letters (not only their case) counts as
+  removed: the member gets the level of its next balance.
+- **The head office applies the stores' movements** (`HoLoyaltyReceiver.receiveMovement`, after `LoyaltyLedger.apply`,
+  in the same write): the same rules as a local installation (`LoyaltyLevels.Settings.afterBalanceChange`) with the
+  levels of the head office's active programme, read once per batch (`activeLevels`). Validity 0: the level of the new
+  balance, up or down; validity more than 0: an increase may raise it, a decrease keeps it; no level or a name no longer
+  in the list: the level of the new balance. Levels off: nothing computed, nothing written.
+- **Last purchase at the head office**: an `EARNED` or `REDEEMED` movement of more than 0 points sets
+  `last_purchase_at` to its store date (`movement_date` sent by the store) when that date is later than the one held:
+  movements may arrive out of order, the latest is kept. A movement without a date, a return or an adjustment sets none;
+  levels off: none.
+- **Members arriving at the head office** (`receiveMember`): a member enrolled at a store, levels on, gets the level at 0
+  (the level in the store's copy is not read). A card merged into an existing member (same phone): the card that keeps
+  the points gets its level recomputed as after an increase (`LoyaltyLevels.asIncrease`): validity 0 the level of its
+  balance; otherwise raised when its balance reaches a higher level, kept else, the level of its balance when it had
+  none. The survivor is saved (and copied down) only when its consent or its level changed.
+- **Copy down**: `LoyaltyMemberCopyDTO` carries `levelName` and `lastPurchaseAt` as the head office holds them
+  (`of()`); `LoyaltyCopyWriter.signature` counts them, so a change of the level alone (a later step's night job)
+  reaches the stores. An older store ignores them (`ignoreUnknown`); a copy without them (an older head office): the
+  store keeps its own values, as `firstConversionAt`.
+- **At the store after a copy** (`LoyaltyCopyWriter.saveMember`): validity more than 0 (or levels off), the head
+  office's level as received; validity 0, the level of the balance the store shows (the head office's balance plus its
+  own movements not applied there yet). Last purchase: the later of the store's and the head office's. The store's
+  levels are read once and kept 60 seconds (`levels()`, `LEVELS_KEPT_NANOS`), so a pull of many members reads the
+  programme once; every programme change at the store comes through the writer (`saveProgram`, `removeProgram`,
+  `deactivateLocal`), which forgets them.
+- **Deployment**: the head office before its stores. A 3.8.0 store under an older head office keeps its own level and
+  last purchase (the copies carry none); a 3.8.0 head office's copies are read by an older store as before.
+- Tests: `LoyaltyMemberLevelsTest.namesIgnoringCase` (core), `SharedLoyaltyLevelsRoundTripTest` (network-tests, a head
+  office and two stores B and D through the real link: validity 6 across the network, validity 0 lowered by a spend at
+  the other store, the store's own movements counted, a change of the level alone, an older head office and an older
+  store, movements out of order, a merged card, levels off).
 ### Member phone number
 
 Requested by Groupe Hammami (2026-09): the phone is required when a member is created and must be unique, so a cashier who can't find a member by name (spelling variants) can't give them a second card.

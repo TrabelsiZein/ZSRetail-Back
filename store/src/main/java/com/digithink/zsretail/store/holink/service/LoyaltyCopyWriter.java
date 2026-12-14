@@ -61,6 +61,14 @@ public class LoyaltyCopyWriter {
 	private final LoyaltyMemberCopyRepository memberCopies;
 	private final LoyaltyMovementCopyRepository movementCopies;
 
+	/**
+	 * 3.8.0, levels (B3): the levels of this store's active programme (the head office's copy), read once and kept for
+	 * {@link #LEVELS_KEPT_NANOS}, so that a pull of many members reads the programme once. Every programme change here
+	 * comes through this writer (the programme is read-only at a store whose loyalty the head office owns) and clears it.
+	 */
+	private volatile KeptLevels keptLevels;
+	static final long LEVELS_KEPT_NANOS = 60_000_000_000L;
+
 	public LoyaltyCopyWriter(LoyaltyMemberRepository members, LoyaltyProgramRepository programs,
 			MemberFunctionRepository functions, CustomerRepository customers, LoyaltyMemberCopyRepository memberCopies,
 			LoyaltyMovementCopyRepository movementCopies) {
@@ -118,6 +126,16 @@ public class LoyaltyCopyWriter {
 		member.setLoyaltyPoints(state.getBalance());
 		member.setTotalPointsEarned(state.getEarned());
 		member.setTotalPointsRedeemed(state.getRedeemed());
+		// 3.8.0, levels: the last purchase, the latest of ours and the head office's; the level, with a validity of 0 the
+		// one of the balance shown here (the head office's plus our movements not applied there yet), otherwise the head
+		// office's as received (none, an older head office: ours kept)
+		member.setLastPurchaseAt(latest(member.getLastPurchaseAt(), copy.getLastPurchaseAt()));
+		LoyaltyLevels.Settings levels = levels();
+		if (levels.isEnabled() && levels.getValidityMonths() == 0) {
+			member.setLevelName(levels.levelFor(state.getBalance()));
+		} else if (copy.getLevelName() != null) {
+			member.setLevelName(copy.getLevelName());
+		}
 		if (before != null && before.equals(signature(member))) {
 			return Outcome.unchanged();
 		}
@@ -267,6 +285,7 @@ public class LoyaltyCopyWriter {
 				}
 			}
 		}
+		keptLevels = null; // 3.8.0: read the levels again
 		return written ? Outcome.written() : Outcome.unchanged();
 	}
 
@@ -280,6 +299,7 @@ public class LoyaltyCopyWriter {
 		found.get().setActive(false);
 		found.get().setUpdatedBy(HEAD_OFFICE_USER);
 		programs.save(found.get());
+		keptLevels = null; // 3.8.0: read the levels again
 		return true;
 	}
 
@@ -291,6 +311,7 @@ public class LoyaltyCopyWriter {
 	 * register.
 	 */
 	public int deactivateLocal() {
+		keptLevels = null; // 3.8.0: read the levels again
 		int count = 0;
 		for (LoyaltyMember member : members.findActiveNotFrom(RecordOrigin.HEAD_OFFICE)) {
 			member.setActive(false);
@@ -312,7 +333,37 @@ public class LoyaltyCopyWriter {
 				m.getMemberFunction() == null ? null : m.getMemberFunction().getId(),
 				m.getCustomer() == null ? null : m.getCustomer().getId(), m.getActive(), m.getLoyaltyPoints(),
 				m.getTotalPointsEarned(), m.getTotalPointsRedeemed(), m.getMessageConsent(), m.getMessageConsentAt(),
-				m.getMessageConsentBy(), m.getFirstConversionAt());
+				m.getMessageConsentBy(), m.getFirstConversionAt(), m.getLevelName(), m.getLastPurchaseAt()); // 3.8.0
+	}
+
+	/** The later of two dates; null when both are. */
+	static LocalDateTime latest(LocalDateTime a, LocalDateTime b) {
+		if (a == null) {
+			return b;
+		}
+		return b == null || !b.isAfter(a) ? a : b;
+	}
+
+	/** 3.8.0: the levels of the active programme here, kept a while (see {@link #keptLevels}). */
+	LoyaltyLevels.Settings levels() {
+		KeptLevels kept = keptLevels;
+		long now = System.nanoTime();
+		if (kept == null || now - kept.readAt > LEVELS_KEPT_NANOS) {
+			kept = new KeptLevels(LoyaltyLevels.Settings.of(programs.findCurrentActivePrograms(LocalDate.now()).stream()
+					.findFirst().orElse(null)), now);
+			keptLevels = kept;
+		}
+		return kept.settings;
+	}
+
+	private static final class KeptLevels {
+		final LoyaltyLevels.Settings settings;
+		final long readAt;
+
+		KeptLevels(LoyaltyLevels.Settings settings, long readAt) {
+			this.settings = settings;
+			this.readAt = readAt;
+		}
 	}
 
 	/** The earlier of two dates; null when both are. */

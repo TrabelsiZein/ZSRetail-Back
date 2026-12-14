@@ -1,6 +1,7 @@
 package com.digithink.zsretail.core.service;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -155,11 +156,12 @@ public final class LoyaltyLevels {
 	/**
 	 * A member's level after a balance change, levels on (the caller checks the switch: off, nothing is computed).
 	 * <ul>
-	 * <li>A member without a level, or whose level's name is no longer in the list (exact name): the level for the new
-	 * balance.</li>
+	 * <li>A member without a level, or whose level's name is no longer in the list (3.8.0 B3: names compared ignoring
+	 * case, as the list keeps them unique): the level for the new balance.</li>
 	 * <li>Validity 0: the level for the new balance, up or down.</li>
 	 * <li>Validity &gt; 0: the balance went up, the level for the new balance when it starts higher than the current one;
-	 * otherwise (the same, lower, or the balance went down or stayed) the current level: never lowered here.</li>
+	 * otherwise (the same, lower, or the balance went down or stayed) the current level, spelt as the list spells it:
+	 * never lowered here.</li>
 	 * <li>{@code heldByHeadOffice} (a store whose loyalty the head office owns): validity 0, the level for the balance the
 	 * store shows; validity &gt; 0, the current level untouched, whatever it is (the head office's arrives with the
 	 * member's copy).</li>
@@ -173,26 +175,37 @@ public final class LoyaltyLevels {
 		if (heldByHeadOffice) {
 			return current;
 		}
-		Integer currentStart = startOf(levels, current);
-		if (currentStart == null) {
+		LoyaltyProgramLevel held = named(levels, current);
+		if (held == null) {
 			return levelFor(levels, balanceAfter);
 		}
-		if (balanceAfter <= balanceBefore) {
-			return current;
+		if (balanceAfter > balanceBefore) {
+			LoyaltyProgramLevel target = named(levels, levelFor(levels, balanceAfter));
+			if (target != null && target.getMinPoints() > held.getMinPoints()) {
+				return target.getName();
+			}
 		}
-		String target = levelFor(levels, balanceAfter);
-		Integer targetStart = startOf(levels, target);
-		return targetStart != null && targetStart > currentStart ? target : current;
+		return held.getName();
 	}
 
-	/** The starting points of the level of this exact name; null: no such level (or no name). */
-	private static Integer startOf(List<LoyaltyProgramLevel> levels, String name) {
+	/**
+	 * 3.8.0, B3: a member's level recomputed as after an increase of its balance (validity 0: the level for the balance;
+	 * more than 0: raised when the balance's level starts higher, never lowered; none or unknown: the balance's level).
+	 * The head office applies it to the card that keeps the points when two cards are merged.
+	 */
+	public static String asIncrease(List<LoyaltyProgramLevel> levels, int validityMonths, String current, int balance) {
+		return afterBalanceChange(levels, validityMonths, false, current, Integer.MIN_VALUE, balance);
+	}
+
+	/** The level of this name, compared ignoring case; null: no such level (or no name). */
+	private static LoyaltyProgramLevel named(List<LoyaltyProgramLevel> levels, String name) {
 		if (name == null || levels == null) {
 			return null;
 		}
 		for (LoyaltyProgramLevel level : levels) {
-			if (level != null && name.equals(level.getName())) {
-				return level.getMinPoints();
+			if (level != null && level.getName() != null && level.getMinPoints() != null
+					&& name.equalsIgnoreCase(level.getName())) {
+				return level;
 			}
 		}
 		return null;
@@ -213,5 +226,63 @@ public final class LoyaltyLevels {
 	private static LoyaltyLevelRefusal minPointsInvalid(int place, Integer value) {
 		return new LoyaltyLevelRefusal(LoyaltyLevelRefusal.MIN_POINTS_INVALID, "Level " + place
 				+ ": the starting points must be a whole number of 0 or more", "level", place, "value", value);
+	}
+
+	/**
+	 * 3.8.0, B3: a programme's levels as read once (the switch, the validity, the levels sorted): what the head office
+	 * applies to a batch of a store's movements or members, and a store to the members' copies down, without reading the
+	 * programme for each member. Immutable; {@link #OFF} for levels off or no active programme.
+	 */
+	public static final class Settings {
+
+		public static final Settings OFF = new Settings(false, 0, new ArrayList<>());
+
+		private final boolean enabled;
+		private final int validityMonths;
+		private final List<LoyaltyProgramLevel> levels;
+
+		private Settings(boolean enabled, int validityMonths, List<LoyaltyProgramLevel> levels) {
+			this.enabled = enabled;
+			this.validityMonths = validityMonths;
+			this.levels = Collections.unmodifiableList(levels);
+		}
+
+		/** The levels of a programme (null: none active): OFF when its switch is off. */
+		public static Settings of(LoyaltyProgram program) {
+			return enabled(program) ? new Settings(true, validityMonths(program), sorted(program)) : OFF;
+		}
+
+		public boolean isEnabled() {
+			return enabled;
+		}
+
+		public int getValidityMonths() {
+			return validityMonths;
+		}
+
+		public List<LoyaltyProgramLevel> getLevels() {
+			return levels;
+		}
+
+		/** The level for a balance (null: levels off). */
+		public String levelFor(int balance) {
+			return enabled ? LoyaltyLevels.levelFor(levels, balance) : null;
+		}
+
+		/** A new member's level: the one that starts at 0 (null: levels off). */
+		public String startingLevel() {
+			return levelFor(0);
+		}
+
+		/** {@link LoyaltyLevels#afterBalanceChange}; levels off: {@code current}, nothing computed. */
+		public String afterBalanceChange(boolean heldByHeadOffice, String current, int balanceBefore, int balanceAfter) {
+			return enabled ? LoyaltyLevels.afterBalanceChange(levels, validityMonths, heldByHeadOffice, current,
+					balanceBefore, balanceAfter) : current;
+		}
+
+		/** {@link LoyaltyLevels#asIncrease}; levels off: {@code current}. */
+		public String asIncrease(String current, int balance) {
+			return enabled ? LoyaltyLevels.asIncrease(levels, validityMonths, current, balance) : current;
+		}
 	}
 }

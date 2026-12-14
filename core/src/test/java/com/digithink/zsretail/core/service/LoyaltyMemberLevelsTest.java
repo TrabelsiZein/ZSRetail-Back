@@ -190,10 +190,26 @@ class LoyaltyMemberLevelsTest {
 			redeem(removed, 200); // 300
 			assertEquals(AMBASSADOR, removed.getLevelName(), "validity " + validity);
 
-			LoyaltyMember otherCase = member("legend", 500); // the exact name only
+			// B3: a name is the list's ignoring case; validity 6 keeps it (spelt as the list spells it), 0 recomputes
+			LoyaltyMember otherCase = member("legend", 500);
 			redeem(otherCase, 200);
-			assertEquals(AMBASSADOR, otherCase.getLevelName(), "validity " + validity);
+			assertEquals(validity == 0 ? AMBASSADOR : LEGEND, otherCase.getLevelName(), "validity " + validity);
 		}
+	}
+
+	@Test
+	@DisplayName("B3: a level name is matched ignoring case; an increase raises from it, a merge counts as an increase")
+	void namesIgnoringCase() {
+		List<LoyaltyProgramLevel> list = program.getLevels();
+		assertEquals(LEGEND, LoyaltyLevels.afterBalanceChange(list, 6, false, "LEGEND", 500, 100));
+		assertEquals(LEGEND, LoyaltyLevels.afterBalanceChange(list, 6, false, "member", 100, 450));
+		assertEquals(MEMBER, LoyaltyLevels.afterBalanceChange(list, 6, false, "member", 100, 150));
+		assertEquals("ambassador", LoyaltyLevels.afterBalanceChange(list, 6, true, "ambassador", 100, 450)); // untouched
+		assertEquals(AMBASSADOR, LoyaltyLevels.asIncrease(list, 6, "member", 300));
+		assertEquals(LEGEND, LoyaltyLevels.asIncrease(list, 6, LEGEND, 0)); // never lowered
+		assertEquals(MEMBER, LoyaltyLevels.asIncrease(list, 0, LEGEND, 0)); // validity 0: the balance's level
+		assertEquals(AMBASSADOR, LoyaltyLevels.asIncrease(list, 6, null, 300));
+		assertEquals(AMBASSADOR, LoyaltyLevels.asIncrease(list, 6, "Gold", 300));
 	}
 
 	// ─── Enrolment ───────────────────────────────────────────────

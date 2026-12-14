@@ -7,7 +7,11 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.8.0 — in progress (branch `release/3.8.0`, opened from tag `v3.7.0` on 2026-12-14)
 
 Topic: loyalty member levels ("niveaux de fidélité", `docs/modules/loyalty.md`, "Levels (3.8.0)"); steps B1 (back end,
-the programme's settings) and B2 (the member's level) built.
+the programme's settings), B2 (the member's level) and B3 (the head office and the copy down) built.
+
+### Before deployment
+1. **The head office before its stores**: a 3.8.0 store under an older head office keeps its own level and last
+   purchase (the member copies carry none); an older store reads a 3.8.0 head office's copies as before.
 
 ### Features
 - Loyalty member levels, B1: the programme's switch `levelsEnabled` (off by default), `levelValidityMonths` (0 by
@@ -22,7 +26,13 @@ the programme's settings) and B2 (the member's level) built.
   0 up only; a member without a level or with a level no longer in the list gets the level of its balance. At a store
   whose loyalty the head office owns: validity 0 recomputed from the store's balance, otherwise never changed there. A
   new member gets the level at 0. The last purchase is set by earning and redeeming only. Levels off: nothing changes.
-
+- Loyalty member levels, B3: the head office keeps the level while it applies the stores' movements (the rules of B2,
+  its active programme's levels) and the last purchase from the movements' store dates (`EARNED`, `REDEEMED`, the
+  latest kept: they may arrive out of order); a member enrolled at a store gets the level at 0 there, a merged card's
+  survivor is recomputed as after an increase. The member's copy down carries `levelName` and `lastPurchaseAt`; the
+  store writes them (validity 0: the level of the balance it shows, its own movements included; the last purchase,
+  the later of its own and the head office's) and keeps its own when the copy has none (an older head office). Level
+  names are now matched to the list ignoring case. Levels off: nothing changes.
 ### DB script
 - `db/3.8.0/update.sql`: the version check (3.7.0 / 3.8.0), an empty `release-notes` section and `APP_VERSION` 3.8.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
