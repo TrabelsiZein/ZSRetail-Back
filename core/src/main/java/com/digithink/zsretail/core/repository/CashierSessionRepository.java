@@ -28,14 +28,22 @@ public interface CashierSessionRepository extends _BaseRepository<CashierSession
 	@Query("SELECT s FROM CashierSession s WHERE s.id = :id")
 	Optional<CashierSession> findByIdForUpdate(@Param("id") Long id);
 
-	List<CashierSession> findByCashier(UserAccount cashier);
+	/** Written out (3.9.0): the derived query reads a null user as "without a cashier". */
+	@Query("SELECT s FROM CashierSession s WHERE s.cashier = :cashier")
+	List<CashierSession> findByCashier(@Param("cashier") UserAccount cashier);
 
 	List<CashierSession> findByStatus(SessionStatus status);
 
 	/** Inventory count: how many sessions are open now (a warning on the screen, it blocks nothing). */
 	long countByStatus(SessionStatus status);
 
-	Optional<CashierSession> findByCashierAndStatus(UserAccount cashier, SessionStatus status);
+	/**
+	 * A user's session of this status, the one he holds. Written out (3.9.0): the derived query turns a null user into
+	 * "cashier IS NULL" and would give him a drawer that waits for a cashier.
+	 */
+	@Query("SELECT s FROM CashierSession s WHERE s.cashier = :cashier AND s.status = :status")
+	Optional<CashierSession> findByCashierAndStatus(@Param("cashier") UserAccount cashier,
+			@Param("status") SessionStatus status);
 
 	List<CashierSession> findByVerifiedBy(UserAccount user);
 	

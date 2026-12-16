@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.9.0 (in progress) — "passation de caisse": the store's table cashier_change; the release notes
+-- Version 3.9.0 (in progress) — "passation de caisse": the store's table cashier_change; a session may have no cashier; the release notes
 -- ============================================================
 -- Deployment order (a database at 3.8.0; CHANGELOG.md, 3.9.0, "Before deployment"):
 --   1) Bring the database to 3.8.0 first (db/3.8.0/update.sql). This script stops, without changing anything, while
@@ -61,6 +61,21 @@ ELSE
 	PRINT N'3.9.0 cashier-change: not a store database, no cashier_change table.';
 GO
 -- <<< section cashier-change
+
+-- >>> section session-without-cashier
+-- "Passation de caisse": cashier_session.cashier_id accepts NULL, a session whose drawer waits for a cashier
+-- (CashierSession). Every database with the table, store and head office (core's entity). Only the NOT NULL goes: the
+-- type, the link to user_account and the rows stay, and no session loses its cashier. Hibernate never does it itself
+-- (ddl-auto=update does not change a column that exists).
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'cashier_session') AND name = N'cashier_id' AND is_nullable = 0)
+	ALTER TABLE cashier_session ALTER COLUMN cashier_id bigint NULL;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'cashier_session') AND name = N'cashier_id' AND is_nullable = 1)
+	PRINT N'3.9.0 session-without-cashier: cashier_session.cashier_id accepts NULL.';
+ELSE
+	PRINT N'3.9.0 session-without-cashier: no column cashier_session.cashier_id, nothing to change.';
+GO
+-- <<< section session-without-cashier
 
 -- >>> section release-notes
 -- What the application shows of 3.9.0 (French), written again at each run. Each step that tells the users something

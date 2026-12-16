@@ -33,8 +33,14 @@ public class CashierSession extends _BaseEntity {
 	@Column(nullable = false, unique = true)
 	private String sessionNumber;
 
+	/**
+	 * The cashier who holds the drawer now. 3.9.0, "passation de caisse" (docs/modules/cashier-change.md): may be null, a
+	 * drawer that waits for a cashier; no service opens or leaves a session without one yet. Nullable here too, not only
+	 * in the table: on a column said "never null" Hibernate reads the session with an inner join, and a session without a
+	 * cashier (and through it its tickets' session) would silently be missing.
+	 */
 	@ManyToOne
-	@JoinColumn(name = "cashier_id", nullable = false)
+	@JoinColumn(name = "cashier_id")
 	private UserAccount cashier;
 
 	@Column(nullable = false)

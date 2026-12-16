@@ -8,7 +8,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 Topic: "passation de caisse" (one session per POS machine, several cashiers one after the other), optional.
 Steps 1 and 2 built (`docs/modules/cashier-change.md`): the screens that credit a sale to a cashier read the ticket's own
-user; the setting, off by default; the table of the changes. Nothing changes at the till yet.
+user; the setting, off by default; the table of the changes; a session may have no cashier. Nothing changes at the
+till yet.
 
 ### Features
 - The General setup choice "Passation de caisse" (`CASHIER_CHANGE`, a store only, created `OFF` at the start): `OFF` or
@@ -31,10 +32,15 @@ user; the setting, off by default; the table of the changes. Nothing changes at 
 - The sessions report per cashier (`SalesReportService.getSessionReport`) credits the tickets and amounts to the ticket's
   own user too, its session's cashier only when the ticket has none; its sessions are those the user sold in. Same
   results with one cashier per session. Tests: `SalesReportCashierTest`.
+- A session may have no cashier (`CashierSession.cashier` nullable, store and head office): a drawer that waits. No
+  service makes one yet. Hibernate now reads the cashier with a left join, so such a session, its tickets and its POS
+  machine are never silently missing; `CashierSessionRepository.findByCashierAndStatus` and `findByCashier` are written
+  out, a missing user no longer reads as "sessions without a cashier". Tests: `SessionWithoutCashierTest`.
 
 ### DB script
 - `db/3.9.0/update.sql`: the version check (3.8.0 / 3.9.0), the `release-notes` section (one line for the reports), the section
-  `cashier-change` (the store's table `cashier_change`, its index and its four links) and `APP_VERSION` 3.9.0.
+  `cashier-change` (the store's table `cashier_change`, its index and its four links), the section
+  `session-without-cashier` (`cashier_session.cashier_id` accepts NULL, store and head office) and `APP_VERSION` 3.9.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

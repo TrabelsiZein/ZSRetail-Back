@@ -61,8 +61,22 @@ hands: `cashier_session_id`, `type` (`TAKE`: a drawer nobody held; `CHANGE`; `LE
 **Append-only**: the entity has no setter and is `@Immutable` (Hibernate writes no UPDATE), and `CashierChangeRepository`
 has only `save` and a read, no delete. Script: `db/3.9.0/update.sql`, section `cashier-change`, in Hibernate's form.
 
+## A session without a cashier
+
+`cashier_session.cashier_id` accepts NULL (script section `session-without-cashier`, store and head office): a drawer that
+waits for a cashier. No service opens or leaves a session without one yet. What a query on the session must respect:
+
+- The entity's `@JoinColumn` says nullable too. With `nullable = false` Hibernate reads the cashier with an inner join, and
+  the session, with it its tickets' session, is silently missing.
+- A query that shows the cashier joins it with a LEFT JOIN, in JPQL, Criteria and SQL. `s.cashier.username` in JPQL is an
+  inner join; `s.cashier.id` is not (it reads the column).
+- A lookup by user is written out (`WHERE s.cashier = :cashier`), never derived from the method's name: Spring Data turns a
+  null user into `cashier IS NULL`.
+- A filter on a cashier leaves such a session out; a list without filter shows it, with "—" for the name.
+
 ## Tests
 
 `CashierChangeSettingTest` (read, refusals), `CashierChangeTableTest` (the script, the lines, append-only),
-`ZZDataInitializerCashierChangeTest` (the row), `SalesReportCashierTest`, `DayJournalServiceTest`,
+`ZZDataInitializerCashierChangeTest` (the row), `SessionWithoutCashierTest` (a session without a cashier in every query that
+reads it), `SalesReportCashierTest`, `DayJournalServiceTest`,
 `TicketsHistoryExportTest` (the ticket's own user).
