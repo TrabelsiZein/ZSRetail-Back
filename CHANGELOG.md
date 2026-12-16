@@ -4,6 +4,17 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
+## 3.9.0 — in progress (branch `release/3.9.0`, opened from tag `v3.8.0` on 2026-12-16)
+
+Topic: "passation de caisse" (one session per POS machine, several cashiers one after the other), optional.
+
+### DB script
+- `db/3.9.0/update.sql`: the version check (3.8.0 / 3.9.0), an empty `release-notes` section and `APP_VERSION` 3.9.0.
+  One script for the whole version: a step that needs the database adds its section there, never a file beside it.
+
+### Build
+- Version 3.9.0 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.9.0`.
+
 ## 3.8.0 — released 2026-12-14 (branch `release/3.8.0`, tag `v3.8.0`, opened from tag `v3.7.0` on 2026-12-14)
 
 Topic: loyalty member levels ("niveaux de fidélité", `docs/modules/loyalty.md`, "Levels (3.8.0)"): the programme's
