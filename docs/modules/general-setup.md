@@ -143,6 +143,10 @@ with `{error, code, params}` (any other refusal keeps its plain message), and th
 in the language of the screen (before: only the codes of the rows). Tests: `CashDrawerSettingCheckTest`,
 `GeneralSetupCodedRefusalTest`.
 
+3.9.0, after it: `CASHIER_CHANGE`, "Passation de caisse" (SELECT, created at start-up on a store only, `OFF`): `OFF` or
+`WITHOUT_COUNT`, turned on only with `POS_MACHINE`, not changed while a session is open; while it is on,
+`CASH_DRAWER_OWNER` does not go back to `CASHIER` (400 `CASH_DRAWER_OWNER_CASHIER_CHANGE_ON`). `cashier-change.md`.
+
 A store setting (General Setup, tab "Caisse et clôture", after `CASH_DRAWER_OWNER`, BOOLEAN, created at start-up on a
 store only, `false`; never on a head office): `VERIFY_PREVIOUS_SESSION_BEFORE_OPENING`
 (`AppConfigAPI.VERIFY_PREVIOUS_SESSION_BEFORE_OPENING`, 3.2.0, the differences, step A), label "Exiger la clôture de la

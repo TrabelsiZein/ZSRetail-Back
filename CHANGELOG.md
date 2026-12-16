@@ -7,8 +7,18 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.9.0 — in progress (branch `release/3.9.0`, opened from tag `v3.8.0` on 2026-12-16)
 
 Topic: "passation de caisse" (one session per POS machine, several cashiers one after the other), optional.
-Step 1 built: the screens that credit a sale to a cashier read the ticket's own user; no setting, no change of the
-sessions.
+Steps 1 and 2 built (`docs/modules/cashier-change.md`): the screens that credit a sale to a cashier read the ticket's own
+user; the setting, off by default; the table of the changes. Nothing changes at the till yet.
+
+### Features
+- The General setup choice "Passation de caisse" (`CASHIER_CHANGE`, a store only, created `OFF` at the start): `OFF` or
+  `WITHOUT_COUNT`; "with count" is not offered until its step is built. Turned on only when the drawer belongs to the POS
+  machine, not changed while a session is open, and `CASH_DRAWER_OWNER` does not go back to the cashier while it is on
+  (400 `CASHIER_CHANGE_NEEDS_POS_MACHINE`, `CASHIER_CHANGE_SESSIONS_OPEN`, `CASHIER_CHANGE_INVALID`,
+  `CASH_DRAWER_OWNER_CASHIER_CHANGE_ON`). No effect yet. Tests: `CashierChangeSettingTest`,
+  `ZZDataInitializerCashierChangeTest`.
+- The store's table `cashier_change`, append-only (`CashierChange`, `CashierChangeRepository`): no service writes it yet.
+  Tests: `CashierChangeTableTest`.
 
 ### Enhancements
 - The cashier of a sale is the ticket's own user (`sales_header.created_by_user`), no longer its session's cashier, in
@@ -23,7 +33,8 @@ sessions.
   results with one cashier per session. Tests: `SalesReportCashierTest`.
 
 ### DB script
-- `db/3.9.0/update.sql`: the version check (3.8.0 / 3.9.0), the `release-notes` section (one line for step 1) and `APP_VERSION` 3.9.0.
+- `db/3.9.0/update.sql`: the version check (3.8.0 / 3.9.0), the `release-notes` section (one line for the reports), the section
+  `cashier-change` (the store's table `cashier_change`, its index and its four links) and `APP_VERSION` 3.9.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

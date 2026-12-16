@@ -53,6 +53,9 @@ the till, user's guide in French) · `sellers` (3.7.0: "Vendeurs", a seller on
 each ticket line set at the till; `seller.enabled`, `SELLER_MODE`, the table `seller`, the API `/sellers` and its
 refusal codes, the cards `VND-`, `sales_line.seller_id`, the head office copies; back end B1 to B6 built, the report
 B7 and the screens to come)
+ ·
+`cashier-change` (3.9.0: "passation de caisse", several cashiers one after the other in one session; `CASHIER_CHANGE`,
+the table `cashier_change`; steps 1 and 2 built, nothing at the till yet)
 
 ## Specs and plans
 

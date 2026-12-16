@@ -23,6 +23,7 @@ final class AdminLabels {
 		s.put("ALLOW_DECIMAL_QUANTITY", "Stock › Autoriser les quantités décimales");
 		s.put("ALLOW_NEGATIVE_STOCK", "Stock › Autoriser le stock négatif");
 		s.put("BLOCK_RETURN_FOR_PROMOTION", "Retours produits › Bloquer les retours pour les articles en promotion");
+		s.put("CASHIER_CHANGE", "Caisse et clôture › Passation de caisse");
 		s.put("CASHIER_CLOSING_TICKET", "Caisse et clôture › Ticket de fermeture caissier");
 		s.put("CASH_DRAWER_OWNER", "Caisse et clôture › Le tiroir-caisse appartient");
 		s.put("DEFAULT_LOCATION", "Comportement POS › Code emplacement par défaut");

@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.9.0 (in progress) — nothing yet but the version check, the release notes section and the version
+-- Version 3.9.0 (in progress) — "passation de caisse": the store's table cashier_change; the release notes
 -- ============================================================
 -- Deployment order (a database at 3.8.0; CHANGELOG.md, 3.9.0, "Before deployment"):
 --   1) Bring the database to 3.8.0 first (db/3.8.0/update.sql). This script stops, without changing anything, while
@@ -31,6 +31,36 @@ BEGIN
 	SET NOEXEC ON;
 END
 GO
+
+-- >>> section cashier-change
+-- "Passation de caisse" (docs/modules/cashier-change.md): one line each time the drawer of an open session changes
+-- hands (first take, change, leave), added only, never edited or deleted. A store's table: created where quick_quantity
+-- (a store's table) is, never on a head office. In Hibernate's form (CashierChange; CashierChangeTableTest checks that
+-- every statement Hibernate writes for it is here, word for word). Created whatever the setting; empty until the change
+-- of cashier is used. The setting CASHIER_CHANGE (OFF) is created by the start, as CASH_DRAWER_OWNER. No data.
+IF OBJECT_ID(N'quick_quantity', N'U') IS NOT NULL AND OBJECT_ID(N'cashier_change', N'U') IS NULL
+	create table cashier_change (id bigint identity not null, changed_at datetime2 not null, counted_cash double precision,
+		expected_cash double precision, type varchar(20) not null, new_cashier_id bigint, old_cashier_id bigint,
+		recorded_by_id bigint not null, cashier_session_id bigint not null, primary key (id));
+GO
+IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_cashier_change_session' AND object_id = OBJECT_ID(N'cashier_change'))
+	create index ix_cashier_change_session on cashier_change (cashier_session_id);
+IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL AND OBJECT_ID(N'fk_cashier_change_new_cashier', N'F') IS NULL
+	alter table cashier_change add constraint fk_cashier_change_new_cashier foreign key (new_cashier_id) references user_account;
+IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL AND OBJECT_ID(N'fk_cashier_change_old_cashier', N'F') IS NULL
+	alter table cashier_change add constraint fk_cashier_change_old_cashier foreign key (old_cashier_id) references user_account;
+IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL AND OBJECT_ID(N'fk_cashier_change_recorded_by', N'F') IS NULL
+	alter table cashier_change add constraint fk_cashier_change_recorded_by foreign key (recorded_by_id) references user_account;
+IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL AND OBJECT_ID(N'fk_cashier_change_session', N'F') IS NULL
+	alter table cashier_change add constraint fk_cashier_change_session foreign key (cashier_session_id) references cashier_session;
+GO
+IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL
+	PRINT N'3.9.0 cashier-change: the table cashier_change is there.';
+ELSE
+	PRINT N'3.9.0 cashier-change: not a store database, no cashier_change table.';
+GO
+-- <<< section cashier-change
 
 -- >>> section release-notes
 -- What the application shows of 3.9.0 (French), written again at each run. Each step that tells the users something

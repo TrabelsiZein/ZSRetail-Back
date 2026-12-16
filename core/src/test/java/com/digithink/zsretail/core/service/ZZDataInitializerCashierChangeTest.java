@@ -1,0 +1,92 @@
+package com.digithink.zsretail.core.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
+
+import com.digithink.zsretail.core.config.ApplicationModeService;
+import com.digithink.zsretail.core.controller.AppConfigAPI;
+import com.digithink.zsretail.core.model.GeneralSetup;
+import com.digithink.zsretail.core.model.enumeration.ConfigType;
+import com.digithink.zsretail.core.repository.GeneralSetupRepository;
+import com.digithink.zsretail.core.support.TestModes;
+
+/**
+ * 3.9.0, "passation de caisse": the General setup row CASHIER_CHANGE (OFF, a SELECT of OFF / WITHOUT_COUNT) is created at
+ * the start of every store, never on a head office; a row that exists keeps its value. The private
+ * ensureAllGeneralSetupConfigs() over an in-memory table (no Spring context).
+ */
+class ZZDataInitializerCashierChangeTest {
+
+	/** The rows the start saved, by code, over the rows already there. */
+	private static Map<String, GeneralSetup> start(ApplicationModeService mode, Map<String, GeneralSetup> existing)
+			throws Exception {
+		Map<String, GeneralSetup> saved = new LinkedHashMap<>();
+		GeneralSetupRepository rows = (GeneralSetupRepository) Proxy.newProxyInstance(
+				GeneralSetupRepository.class.getClassLoader(), new Class<?>[] { GeneralSetupRepository.class },
+				(proxy, method, args) -> {
+					switch (method.getName()) {
+						case "findByCode":
+							return Optional.ofNullable(existing.get(args[0]));
+						case "save":
+							GeneralSetup row = (GeneralSetup) args[0];
+							saved.put(row.getCode(), row);
+							return row;
+						default:
+							throw new UnsupportedOperationException(method.getName());
+					}
+				});
+		ZZDataInitializer initializer = new ZZDataInitializer();
+		set(initializer, "applicationModeService", mode);
+		set(initializer, "generalSetupRepository", rows);
+		Method ensure = ZZDataInitializer.class.getDeclaredMethod("ensureAllGeneralSetupConfigs");
+		ensure.setAccessible(true);
+		ensure.invoke(initializer);
+		return saved;
+	}
+
+	private static void set(Object target, String name, Object value) throws Exception {
+		Field field = ZZDataInitializer.class.getDeclaredField(name);
+		field.setAccessible(true);
+		field.set(target, value);
+	}
+
+	@Test
+	@DisplayName("Every store gets CASHIER_CHANGE = OFF, changeable, the two choices offered today")
+	void onEveryStore() throws Exception {
+		for (ApplicationModeService store : Arrays.asList(TestModes.standalone(), TestModes.erp())) {
+			GeneralSetup row = start(store, Collections.emptyMap()).get(AppConfigAPI.CASHIER_CHANGE);
+			assertEquals("OFF", row.getValeur());
+			assertEquals(ConfigType.SELECT, row.getConfigType());
+			assertEquals("OFF,WITHOUT_COUNT", row.getConfigOptions());
+			assertFalse(Boolean.TRUE.equals(row.getReadOnly()));
+			assertTrue(row.getDescription().length() <= 255);
+		}
+	}
+
+	@Test
+	@DisplayName("A head office: no row; a row that exists is not touched")
+	void noRowElsewhere() throws Exception {
+		ApplicationModeService headOffice = TestModes.of(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE"));
+		assertFalse(start(headOffice, Collections.emptyMap()).containsKey(AppConfigAPI.CASHIER_CHANGE));
+		GeneralSetup on = new GeneralSetup();
+		on.setCode(AppConfigAPI.CASHIER_CHANGE);
+		on.setValeur("WITHOUT_COUNT");
+		assertFalse(start(TestModes.standalone(), Collections.singletonMap(AppConfigAPI.CASHIER_CHANGE, on))
+				.containsKey(AppConfigAPI.CASHIER_CHANGE));
+		assertEquals("WITHOUT_COUNT", on.getValeur());
+	}
+}

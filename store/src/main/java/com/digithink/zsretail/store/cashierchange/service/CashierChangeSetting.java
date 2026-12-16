@@ -1,0 +1,40 @@
+package com.digithink.zsretail.store.cashierchange.service;
+
+import org.springframework.stereotype.Component;
+
+import com.digithink.zsretail.core.controller.AppConfigAPI;
+import com.digithink.zsretail.core.model.GeneralSetup;
+import com.digithink.zsretail.core.repository.GeneralSetupRepository;
+import com.digithink.zsretail.store.cashierchange.CashierChangeMode;
+import com.digithink.zsretail.store.posmachine.service.CashDrawerSetting;
+
+/**
+ * 3.9.0, "passation de caisse": the General setup choice CASHIER_CHANGE (a store row created by ZZDataInitializer, OFF by
+ * default), read at each use: no row, a blank or unknown value is OFF, the behaviour of before.
+ */
+@Component
+public class CashierChangeSetting {
+
+	private final GeneralSetupRepository setups;
+	private final CashDrawerSetting drawer;
+
+	public CashierChangeSetting(GeneralSetupRepository setups, CashDrawerSetting drawer) {
+		this.setups = setups;
+		this.drawer = drawer;
+	}
+
+	/** The choice as it is written. */
+	public CashierChangeMode chosen() {
+		return CashierChangeMode
+				.of(setups.findByCode(AppConfigAPI.CASHIER_CHANGE).map(GeneralSetup::getValeur).orElse(null));
+	}
+
+	/**
+	 * The choice as it applies: OFF while the drawer belongs to the cashier, whatever is written (General setup never
+	 * leaves the two together, CashierChangeSettingCheck; a row changed by hand could).
+	 */
+	public CashierChangeMode mode() {
+		CashierChangeMode chosen = chosen();
+		return chosen == CashierChangeMode.OFF || !drawer.toPosMachine() ? CashierChangeMode.OFF : chosen;
+	}
+}

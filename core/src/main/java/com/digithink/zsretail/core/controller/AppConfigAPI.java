@@ -75,6 +75,13 @@ public class AppConfigAPI {
 	 */
 	public static final String VERIFY_PREVIOUS_SESSION_BEFORE_OPENING = "VERIFY_PREVIOUS_SESSION_BEFORE_OPENING";
 
+	/**
+	 * 3.9.0, "passation de caisse" (store only): may the cashier of an open session change: "OFF" (the default, also when
+	 * the row is absent) or "WITHOUT_COUNT" ("WITH_COUNT" once its step is built). Read and checked by the store
+	 * (CashierChangeSetting, CashierChangeSettingCheck); docs/modules/cashier-change.md.
+	 */
+	public static final String CASHIER_CHANGE = "CASHIER_CHANGE";
+
 	/** CASHIER_CLOSING_TICKET read: "DECLARED" in any case, else "Z"; null on a head office (no till). */
 	String cashierClosingTicket() {
 		if (applicationModeService.isHeadOffice()) {
