@@ -160,6 +160,7 @@ class TillEventsTest {
 		OpeningFloat opening = new OpeningFloat();
 		opening.setProposedFloat(100.0);
 		opening.setOpeningGap(-20.0);
+		opening.setSourceSession(new CashierSession());
 		events.sessionOpened(session, opening);
 		events.sessionOpened(session, null);
 		assertEquals(Arrays.asList("SESSION_OPENED", "SESSION_OPENING_GAP", "SESSION_OPENED"), log.codes());

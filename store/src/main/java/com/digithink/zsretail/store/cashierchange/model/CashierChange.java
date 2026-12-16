@@ -51,12 +51,12 @@ public class CashierChange {
 	@Column(name = "type", nullable = false, updatable = false, length = 20)
 	private CashierChangeType type;
 
-	/** Who held the drawer; null for a TAKE. */
+	/** Who held the drawer; null for an OPEN or a TAKE. */
 	@ManyToOne
 	@JoinColumn(name = "old_cashier_id", updatable = false, foreignKey = @ForeignKey(name = "fk_cashier_change_old_cashier"))
 	private UserAccount oldCashier;
 
-	/** Who holds it from now; null for a LEAVE. */
+	/** Who holds it from now; null for an OPEN or a LEAVE. */
 	@ManyToOne
 	@JoinColumn(name = "new_cashier_id", updatable = false, foreignKey = @ForeignKey(name = "fk_cashier_change_new_cashier"))
 	private UserAccount newCashier;
@@ -88,6 +88,11 @@ public class CashierChange {
 		this.newCashier = newCashier;
 		this.recordedBy = recordedBy;
 		this.changedAt = changedAt;
+	}
+
+	/** The session opened by this user (the écart d'ouverture is his, SessionOpeners); nobody holds the drawer yet. */
+	public static CashierChange open(CashierSession session, UserAccount opener, LocalDateTime at) {
+		return new CashierChange(session, CashierChangeType.OPEN, null, null, opener, at);
 	}
 
 	/** A drawer nobody held, taken. */

@@ -78,6 +78,17 @@ class ZZDataInitializerCashierChangeTest {
 	}
 
 	@Test
+	@DisplayName("Step 3: every store gets FIXED_OPENING_AMOUNT, empty, a number; a head office none")
+	void fixedOpeningAmount() throws Exception {
+		GeneralSetup row = start(TestModes.standalone(), Collections.emptyMap()).get(AppConfigAPI.FIXED_OPENING_AMOUNT);
+		assertEquals("", row.getValeur());
+		assertEquals(ConfigType.NUMBER, row.getConfigType());
+		assertTrue(row.getDescription().length() <= 255);
+		assertFalse(start(TestModes.of(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE")),
+				Collections.emptyMap()).containsKey(AppConfigAPI.FIXED_OPENING_AMOUNT));
+	}
+
+	@Test
 	@DisplayName("A head office: no row; a row that exists is not touched")
 	void noRowElsewhere() throws Exception {
 		ApplicationModeService headOffice = TestModes.of(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE"));

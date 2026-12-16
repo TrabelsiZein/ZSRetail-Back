@@ -142,10 +142,16 @@ public class PosMachineService extends _BaseService<PosMachine, Long> {
 		if (!machine.getActive() && machine.getId() != null && drawer.toPosMachine()) {
 			sessionMachines.findFirstByPosMachine_IdAndSession_Status(machine.getId(), SessionStatus.OPENED)
 					.ifPresent(open -> {
-						String cashier = open.getSession().getCashier() == null ? "?"
-								: (open.getSession().getCashier().getFullName() != null
-										? open.getSession().getCashier().getFullName()
-										: open.getSession().getCashier().getUsername());
+						if (open.getSession().getCashier() == null) { // 3.9.0: a drawer that waits for a cashier
+							throw new PosMachineException(Reason.INVALID, "POS_MACHINE_OPEN_SESSION_WAITING",
+									"The POS machine '" + machine.getName() + "' has an open session, "
+											+ open.getSession().getSessionNumber() + ", waiting for a cashier: it cannot be"
+											+ " deactivated before that session is closed.", "name", machine.getName(),
+									"session", open.getSession().getSessionNumber());
+						}
+						String cashier = open.getSession().getCashier().getFullName() != null
+								? open.getSession().getCashier().getFullName()
+								: open.getSession().getCashier().getUsername();
 						throw new PosMachineException(Reason.INVALID, "POS_MACHINE_OPEN_SESSION", "The POS machine '"
 								+ machine.getName() + "' has an open session, of " + cashier + ": it cannot be deactivated"
 								+ " before that session is closed.", "name", machine.getName(), "cashier", cashier);

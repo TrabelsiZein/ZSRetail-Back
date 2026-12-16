@@ -113,6 +113,8 @@ public enum EventCode {
 
 	// ── Sessions and the store's day ──
 	SESSION_OPENED(EventSubject.SESSION, STEP, "Session ouverte"),
+	/** 3.9.0, "passation de caisse": a responsible opened the session of a POS machine, its drawer held by nobody. */
+	SESSION_OPENED_FOR_MACHINE(EventSubject.SESSION, NOTABLE, "Session ouverte pour un poste"),
 	SESSION_OPENING_GAP(EventSubject.SESSION, NOTABLE, "Écart à l'ouverture"),
 	/** Step 3: opened while the previous session of its drawer is closed but not verified. */
 	SESSION_OPENED_PREVIOUS_UNVERIFIED(EventSubject.SESSION, NOTABLE, "Ouverte sans clôture de la précédente"),

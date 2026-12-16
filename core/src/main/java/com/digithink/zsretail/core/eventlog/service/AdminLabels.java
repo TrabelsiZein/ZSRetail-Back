@@ -46,6 +46,7 @@ final class AdminLabels {
 		s.put("EVENTLOG_KEEP_STEP_MONTHS", "Journal des événements › Étapes");
 		s.put("EVENTLOG_STORE_FROM", "Journal des événements › Enregistrer à partir de");
 		s.put("EXCHANGE_ENABLED", "Retours produits › Autoriser l'échange");
+		s.put("FIXED_OPENING_AMOUNT", "Caisse et clôture › Montant fixe d'ouverture");
 		s.put("LOYALTY_ENABLED", "Programme de fidélité › Activer le programme de fidélité");
 		s.put("MAX_DAYS_FOR_RETURN", "Retours produits › Délai max de retour (jours)");
 		s.put("PASSENGER_CUSTOMER", "Comportement POS › Code client passager");
@@ -161,6 +162,7 @@ final class AdminLabels {
 		r.put("write:admin-users", "Utilisateurs (modifier)");
 		r.put("write:admin-vendors", "Fournisseurs (modifier)");
 		r.put("write:admin-warranty", "Garanties (modifier)");
+		r.put("write:open-machine-session", "Ouvrir la session d'un poste");
 		r.put("write:purchase-new", "Nouvel achat (créer)");
 		RIGHTS = Collections.unmodifiableMap(r);
 	}

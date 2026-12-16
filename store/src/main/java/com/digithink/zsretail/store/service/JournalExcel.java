@@ -181,7 +181,7 @@ public final class JournalExcel {
 				amount(row, 4, o.getProposedFloat(), styles.amount);
 				amount(row, 5, o.getOpeningCash(), styles.amount);
 				amount(row, 6, o.getOpeningGap(), styles.amount);
-				text(row, 7, o.getSourceSessionNumber());
+				text(row, 7, Boolean.TRUE.equals(o.getFixedAmount()) ? "Montant fixe" : o.getSourceSessionNumber());
 			}
 			Row total = sheet.createRow(r);
 			text(total, 0, "Total des écarts d'ouverture", styles.bold);

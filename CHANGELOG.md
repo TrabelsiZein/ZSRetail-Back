@@ -7,9 +7,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.9.0 — in progress (branch `release/3.9.0`, opened from tag `v3.8.0` on 2026-12-16)
 
 Topic: "passation de caisse" (one session per POS machine, several cashiers one after the other), optional.
-Steps 1 and 2 built (`docs/modules/cashier-change.md`): the screens that credit a sale to a cashier read the ticket's own
-user; the setting, off by default; the table of the changes; a session may have no cashier. Nothing changes at the
-till yet.
+Steps 1 to 3 built (`docs/modules/cashier-change.md`): the screens that credit a sale to a cashier read the ticket's own
+user; the setting, off by default; the table of the changes; a session may have no cashier; the responsible opens
+the session of a POS machine. Not to be turned on in a store that sells before step 4 (taking the drawer at the till).
 
 ### Features
 - The General setup choice "Passation de caisse" (`CASHIER_CHANGE`, a store only, created `OFF` at the start): `OFF` or
@@ -18,7 +18,18 @@ till yet.
   (400 `CASHIER_CHANGE_NEEDS_POS_MACHINE`, `CASHIER_CHANGE_SESSIONS_OPEN`, `CASHIER_CHANGE_INVALID`,
   `CASH_DRAWER_OWNER_CASHIER_CHANGE_ON`). No effect yet. Tests: `CashierChangeSettingTest`,
   `ZZDataInitializerCashierChangeTest`.
-- The store's table `cashier_change`, append-only (`CashierChange`, `CashierChangeRepository`): no service writes it yet.
+- "Passation de caisse", step 3, only while the setting is on: a user with the new right `write:open-machine-session`
+  ("Ouvrir la session d'un poste": ADMIN and RESPONSIBLE) opens the session of a POS machine given by its id
+  (`GET /cashier-session/open-machine/proposal`, `POST /cashier-session/open-machine`); it has no cashier, and one line
+  `OPEN` of `cashier_change` keeps the opener. At the till, `POST /cashier-session/open` is refused without the right
+  (409 `SESSION_OPENED_BY_RESPONSIBLE`); with it the opener holds the drawer at once. New codes `CASHIER_CHANGE_OFF`,
+  `POS_MACHINE_IN_USE_WAITING`, `POS_MACHINE_OPEN_SESSION_WAITING`. `GET /cashier-session/current/pos-machine` sends
+  `opening`, `GET /cashier-session/live` `cashierChange` and `openedByName`. Tests: `MachineSessionOpeningTest`.
+- The General setup amount "Montant fixe d'ouverture" (`FIXED_OPENING_AMOUNT`, a store only, empty): proposed at an opening
+  when the last clôture left nothing in the drawer, only while "passation de caisse" is on (400
+  `FIXED_OPENING_AMOUNT_INVALID`).
+- The event `SESSION_OPENED_FOR_MACHINE` (Notable): the opener, the POS machine, the amount and the gap.
+- The store's table `cashier_change`, append-only (`CashierChange`, `CashierChangeRepository`): written by the openings since step 3.
   Tests: `CashierChangeTableTest`.
 
 ### Enhancements
@@ -32,15 +43,19 @@ till yet.
 - The sessions report per cashier (`SalesReportService.getSessionReport`) credits the tickets and amounts to the ticket's
   own user too, its session's cashier only when the ticket has none; its sessions are those the user sold in. Same
   results with one cashier per session. Tests: `SalesReportCashierTest`.
-- A session may have no cashier (`CashierSession.cashier` nullable, store and head office): a drawer that waits. No
-  service makes one yet. Hibernate now reads the cashier with a left join, so such a session, its tickets and its POS
+- The écart d'ouverture belongs to the user who opened the session (the `OPEN` line; none: its cashier, as before): the
+  Journal, "Écarts de caisse" (its lines, its summary per cashier, its Cashier filter, its Excel) and a session's details.
+  Same results while "passation de caisse" is off.
+- A session may have no cashier (`CashierSession.cashier` nullable, store and head office): a drawer that waits. Hibernate now reads the cashier with a left join, so such a session, its tickets and its POS
   machine are never silently missing; `CashierSessionRepository.findByCashierAndStatus` and `findByCashier` are written
   out, a missing user no longer reads as "sessions without a cashier". Tests: `SessionWithoutCashierTest`.
 
 ### DB script
 - `db/3.9.0/update.sql`: the version check (3.8.0 / 3.9.0), the `release-notes` section (one line for the reports), the section
   `cashier-change` (the store's table `cashier_change`, its index and its four links), the section
-  `session-without-cashier` (`cashier_session.cashier_id` accepts NULL, store and head office) and `APP_VERSION` 3.9.0.
+  `session-without-cashier` (`cashier_session.cashier_id` accepts NULL, store and head office), the section
+  `opening-float-source` (`cashier_session_opening_float.source_session_id` accepts NULL: the fixed amount), the section
+  `open-machine-session-right` (the right given once to ADMIN and RESPONSIBLE of a store) and `APP_VERSION` 3.9.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

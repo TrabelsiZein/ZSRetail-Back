@@ -9,16 +9,21 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.digithink.zsretail.core.model.CashierSession;
+import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.store.cashdifference.CashDifferencesDTO.CashierRow;
 import com.digithink.zsretail.store.service.SessionAmounts;
 import com.digithink.zsretail.store.cashdifference.CashDifferencesDTO.Line;
+import com.digithink.zsretail.store.cashierchange.service.SessionOpeners;
 import com.digithink.zsretail.store.cashmovement.dto.OpeningUnverifiedDTO;
 import com.digithink.zsretail.store.cashmovement.service.DrawerHandoverService;
 import com.digithink.zsretail.store.dto.SessionDashboardDTO;
@@ -45,6 +50,10 @@ public class CashDifferencesService {
 
 	@Autowired(required = false)
 	private DrawerHandoverService drawerHandoverService;
+
+	/** 3.9.0: who opened a session for its POS machine; null: each cashier opened his own. */
+	@Autowired(required = false)
+	private SessionOpeners sessionOpeners;
 
 	/** Step C: the block "À surveiller" (cancelled tickets, discounts, refused authorisations). */
 	@Autowired
@@ -83,10 +92,19 @@ public class CashDifferencesService {
 		Map<Long, SessionFiguresService.Figures> sessionsFigures = sessionFigures
 				.of(sessions.stream().map(CashierSession::getId).collect(Collectors.toList()));
 		List<SessionDashboardDTO> dashboards = sessionFigures.dashboards(sessions, sessionsFigures);
+		// 3.9.0: with a filter on a cashier, the sessions he opened and does not hold too: their opening part alone
+		List<CashierSession> openedForOthers = sessionOpeners == null || filter.cashierId == null ? new ArrayList<>()
+				: sessionOpeners.openedForOthers(filter.from.atStartOfDay(), filter.to.atTime(23, 59, 59), filter.cashierId,
+						filter.posMachineId);
+		List<SessionDashboardDTO> othersDashboards = openedForOthers.isEmpty() ? new ArrayList<>()
+				: sessionFigures.dashboards(openedForOthers, sessionFigures
+						.of(openedForOthers.stream().map(CashierSession::getId).collect(Collectors.toList())));
+		List<Long> ids = Stream.concat(sessions.stream(), openedForOthers.stream()).map(CashierSession::getId)
+				.collect(Collectors.toList());
+		Map<Long, UserAccount> openers = sessionOpeners == null ? new HashMap<>() : sessionOpeners.of(ids);
 		Map<Long, OpeningUnverifiedDTO> unverified = new HashMap<>();
 		if (drawerHandoverService != null) {
-			for (List<Long> chunk : SessionFiguresService
-					.chunks(sessions.stream().map(CashierSession::getId).collect(Collectors.toList()))) {
+			for (List<Long> chunk : SessionFiguresService.chunks(ids)) {
 				unverified.putAll(drawerHandoverService.unverifiedBySession(chunk));
 			}
 		}
@@ -95,14 +113,28 @@ public class CashDifferencesService {
 		result.setTo(filter.to);
 		result.setPosMachineId(filter.posMachineId);
 		result.setCashierId(filter.cashierId);
-		result.setPeriodSessions(sessions.size());
+		result.setPeriodSessions(ids.size());
 		result.setAmountsHidden(!amountsVisible);
 		List<Line> lines = new ArrayList<>();
 		for (SessionDashboardDTO dashboard : dashboards) {
-			Line line = line(dashboard, unverified.get(dashboard.getId()), amountsVisible);
+			Line line = openedBy(line(dashboard, unverified.get(dashboard.getId()), amountsVisible),
+					openers.get(dashboard.getId()));
+			if (line != null && filter.cashierId != null && line.getOpenedById() != null) {
+				line = holderPart(line); // another user opened it: the opening part is not this cashier's
+			}
 			if (line != null) {
 				lines.add(line);
 			}
+		}
+		for (SessionDashboardDTO dashboard : othersDashboards) {
+			Line line = openedBy(line(dashboard, unverified.get(dashboard.getId()), amountsVisible),
+					openers.get(dashboard.getId()));
+			if (line != null && (line = openingPart(line)) != null) {
+				lines.add(line);
+			}
+		}
+		if (!othersDashboards.isEmpty()) {
+			lines.sort(Comparator.comparing(Line::getOpenedAt).thenComparing(Line::getSessionId).reversed());
 		}
 		// the switch off: the sessions waiting for their clôture with no other reason are left out of the lines only; the
 		// summary keeps them (their counts; they add nothing to a sum: no difference, no écart)
@@ -125,10 +157,12 @@ public class CashDifferencesService {
 	/** The period's cashiers missing from "Par caissier" (no line with a reason), with zeros, in the rows' order. */
 	static void addCashiersWithNothing(CashDifferencesDTO result, List<SessionDashboardDTO> dashboards) {
 		Map<Long, String> names = new LinkedHashMap<>();
-		dashboards.forEach(d -> names.putIfAbsent(d.getCashierId(), d.getCashierFullName()));
+		// 3.9.0: a session without a cashier makes no row of zeros without a name
+		dashboards.stream().filter(d -> d.getCashierId() != null)
+				.forEach(d -> names.putIfAbsent(d.getCashierId(), d.getCashierFullName()));
 		List<CashierRow> rows = new ArrayList<>(result.getCashiers());
 		names.forEach((id, name) -> {
-			if (rows.stream().noneMatch(r -> java.util.Objects.equals(r.getCashierId(), id))) {
+			if (rows.stream().noneMatch(r -> Objects.equals(r.getCashierId(), id))) {
 				CashierRow row = new CashierRow();
 				row.setCashierId(id);
 				row.setCashierName(name);
@@ -208,6 +242,63 @@ public class CashDifferencesService {
 				|| nonZero(line.getOpeningGap()) || line.getOpenedWithoutFinalClosing() != null;
 	}
 
+	// ─── 3.9.0: a session opened by another user than its cashier ────
+
+	/** The line with its opener, when he is not the session's cashier (else as it is). */
+	static Line openedBy(Line line, UserAccount opener) {
+		if (line != null && opener != null && !Objects.equals(opener.getId(), line.getCashierId())) {
+			line.setOpenedById(opener.getId());
+			line.setOpenedByName(SessionOpeners.name(opener));
+		}
+		return line;
+	}
+
+	/** What is the opener's of a line: the écart d'ouverture and the opening without the previous clôture; null: neither. */
+	static Line openingPart(Line line) {
+		Line part = copy(line);
+		part.setClosingDifference(null);
+		part.setClosingDifferenceHidden(false);
+		part.setFinalClosingDifference(null);
+		part.setPendingFinalClosing(false);
+		return nonZero(part.getOpeningGap()) || part.getOpenedWithoutFinalClosing() != null ? part : null;
+	}
+
+	/** What is the holder's of a line another user opened: the closing's numbers; null: nothing. */
+	static Line holderPart(Line line) {
+		Line part = copy(line);
+		part.setOpeningGap(null);
+		part.setOpeningGapHidden(false);
+		part.setOpenedWithoutFinalClosing(null);
+		part.setOpenedById(null);
+		part.setOpenedByName(null);
+		return nonZero(part.getClosingDifference()) || part.isClosingDifferenceHidden()
+				|| nonZero(part.getFinalClosingDifference()) || part.isPendingFinalClosing() ? part : null;
+	}
+
+	private static Line copy(Line line) {
+		Line copy = new Line();
+		BeanUtils.copyProperties(line, copy);
+		return copy;
+	}
+
+	/** The lines of each user of "Par caissier", by user id: a line another user opened is cut in its two parts. */
+	private static Map<Long, List<Line>> byUser(List<Line> lines, Map<Long, String> names) {
+		Map<Long, List<Line>> byUser = new LinkedHashMap<>();
+		for (Line line : lines) {
+			Line holders = line.getOpenedById() == null ? line : holderPart(line);
+			if (holders != null) {
+				byUser.computeIfAbsent(line.getCashierId(), id -> new ArrayList<>()).add(holders);
+				names.putIfAbsent(line.getCashierId(), line.getCashierName());
+			}
+			Line openers = line.getOpenedById() == null ? null : openingPart(line);
+			if (openers != null) {
+				byUser.computeIfAbsent(line.getOpenedById(), id -> new ArrayList<>()).add(openers);
+				names.putIfAbsent(line.getOpenedById(), line.getOpenedByName());
+			}
+		}
+		return byUser;
+	}
+
 	static boolean nonZero(Double value) {
 		return value != null && Math.abs(value) >= ZERO;
 	}
@@ -217,30 +308,25 @@ public class CashDifferencesService {
 	 * counts of every line with a reason (the waiting ones too, whatever the switch); "sessions" counts the listed ones.
 	 */
 	static void summary(CashDifferencesDTO result, List<Line> lines, List<Line> listed) {
-		Map<Long, List<Line>> byCashier = new LinkedHashMap<>();
-		for (Line line : lines) {
-			byCashier.computeIfAbsent(line.getCashierId(), id -> new ArrayList<>()).add(line);
-		}
-		List<CashierRow> rows = byCashier.values().stream().map(CashDifferencesService::row)
-				.sorted(Comparator.comparing((CashierRow r) -> r.getCashierName() == null ? "" : r.getCashierName(),
+		Map<Long, String> names = new HashMap<>();
+		Map<Long, List<Line>> listedByUser = byUser(listed, names);
+		List<CashierRow> rows = byUser(lines, names).entrySet().stream().map(user -> {
+			CashierRow row = row(user.getValue());
+			row.setCashierId(user.getKey());
+			row.setCashierName(names.get(user.getKey()));
+			return row;
+		}).sorted(Comparator.comparing((CashierRow r) -> r.getCashierName() == null ? "" : r.getCashierName(),
 						String.CASE_INSENSITIVE_ORDER).thenComparing(r -> r.getCashierId() == null ? 0L : r.getCashierId()))
 				.collect(Collectors.toList());
-		rows.forEach(r -> r.setSessions(listed.stream()
-				.filter(l -> java.util.Objects.equals(l.getCashierId(), r.getCashierId())).count()));
+		rows.forEach(r -> r.setSessions(listedByUser.getOrDefault(r.getCashierId(), new ArrayList<>()).size()));
 		result.setCashiers(rows);
 		CashierRow total = row(lines);
-		total.setCashierId(null);
-		total.setCashierName(null);
 		total.setSessions(listed.size());
 		result.setTotal(total);
 	}
 
 	private static CashierRow row(List<Line> lines) {
 		CashierRow row = new CashierRow();
-		if (!lines.isEmpty()) {
-			row.setCashierId(lines.get(0).getCashierId());
-			row.setCashierName(lines.get(0).getCashierName());
-		}
 		row.setSessions(lines.size());
 		row.setClosingTotal(sum(lines, Line::getClosingDifference, false));
 		row.setClosingShortage(sum(lines, Line::getClosingDifference, true));

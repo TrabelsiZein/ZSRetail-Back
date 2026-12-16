@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.9.0 (in progress) — "passation de caisse": the store's table cashier_change; a session may have no cashier; the release notes
+-- Version 3.9.0 (in progress) — "passation de caisse": the store's table cashier_change; a session may have no cashier; the fixed opening amount, the right to open a POS machine's session; the release notes
 -- ============================================================
 -- Deployment order (a database at 3.8.0; CHANGELOG.md, 3.9.0, "Before deployment"):
 --   1) Bring the database to 3.8.0 first (db/3.8.0/update.sql). This script stops, without changing anything, while
@@ -77,11 +77,44 @@ ELSE
 GO
 -- <<< section session-without-cashier
 
+-- >>> section opening-float-source
+-- "Passation de caisse" step 3: cashier_session_opening_float.source_session_id accepts NULL: the float proposed to an
+-- opening may be the fixed opening amount of General setup, which no session left (OpeningFloat). A store's table. Only the
+-- NOT NULL goes: the type, the link and the rows stay.
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'cashier_session_opening_float') AND name = N'source_session_id' AND is_nullable = 0)
+	ALTER TABLE cashier_session_opening_float ALTER COLUMN source_session_id bigint NULL;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'cashier_session_opening_float') AND name = N'source_session_id' AND is_nullable = 1)
+	PRINT N'3.9.0 opening-float-source: cashier_session_opening_float.source_session_id accepts NULL.';
+ELSE
+	PRINT N'3.9.0 opening-float-source: not a store database, nothing to change.';
+GO
+-- <<< section opening-float-source
+
+-- >>> section open-machine-session-right
+-- "Passation de caisse" step 3: the right to open the session of a POS machine (write:open-machine-session), given to
+-- ADMIN and RESPONSIBLE of a store. Once: nothing when a role holds it already (a second run, or ADMIN at a start of the
+-- 3.9.0 application), so a right taken away on the Roles page is never given back here. Other roles: the Roles page. A
+-- store only (its table cashier_change). The setting FIXED_OPENING_AMOUNT (empty) is created by the start.
+IF OBJECT_ID(N'cashier_change', N'U') IS NULL
+	PRINT N'3.9.0 open-machine-session-right: not a store database, no right given.';
+ELSE IF EXISTS (SELECT 1 FROM app_role_permission WHERE permission_key = N'write:open-machine-session')
+	PRINT N'3.9.0 open-machine-session-right: a role holds it already, nothing given.';
+ELSE
+BEGIN
+	INSERT INTO app_role_permission (role_id, permission_key)
+	SELECT r.id, N'write:open-machine-session' FROM app_role r WHERE r.name IN (N'ADMIN', N'RESPONSIBLE');
+	PRINT N'3.9.0 open-machine-session-right: ' + CAST(@@ROWCOUNT AS nvarchar(10)) + N' role(s).';
+END
+GO
+-- <<< section open-machine-session-right
+
 -- >>> section release-notes
 -- What the application shows of 3.9.0 (French), written again at each run. Each step that tells the users something
 -- adds its lines here (type 'NEW' | 'IMPROVE' | 'FIX'); the whole note is read again when the version is closed.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.9.0';
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
+('3.9.0', 'NEW', N'Caisse en direct : avec la passation de caisse activée, un responsable ouvre la session de chaque poste de caisse, avec un montant d''ouverture fixe si la dernière clôture n''a rien laissé dans le tiroir. L''écart d''ouverture est compté à celui qui a ouvert.'),
 ('3.9.0', 'IMPROVE', N'Caisse : le journal, les rapports des ventes et des sessions par caissier et le filtre « Caissier » de l''historique des tickets se basent sur l''utilisateur qui a fait le ticket, et non plus sur le caissier de la session.');
 GO
 -- <<< section release-notes

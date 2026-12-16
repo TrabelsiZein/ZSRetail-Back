@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.digithink.zsretail.core.model.enumeration.SessionStatus;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.digithink.zsretail.store.cashmovement.dto.OpeningUnverifiedDTO;
 
 import lombok.Data;
@@ -120,6 +121,14 @@ public class CashDifferencesDTO {
 		private Double openingGap;
 		/** 3.2.0: true when the écart d'ouverture exists and is hidden (openingGap then null). */
 		private boolean openingGapHidden;
+		/**
+		 * 3.9.0, "passation de caisse": who opened the session for its POS machine, when he is not its cashier: the écart
+		 * d'ouverture and the opening without the previous clôture are his in "Par caissier"; null: its cashier's.
+		 */
+		@JsonInclude(JsonInclude.Include.NON_NULL)
+		private Long openedById;
+		@JsonInclude(JsonInclude.Include.NON_NULL)
+		private String openedByName;
 		/** Opened while the previous session of its drawer was not finally closed; null: no. */
 		private OpeningUnverifiedDTO openedWithoutFinalClosing;
 		/** Closed by the cashier (CLOSED) and not finally closed when the page is read. */

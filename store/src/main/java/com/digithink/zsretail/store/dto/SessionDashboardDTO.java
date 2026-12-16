@@ -47,6 +47,9 @@ public class SessionDashboardDTO {
 	private Double erpOurAmount;
 	/** 3.2.0, POS machines step 2: the POS machine the session was opened on; null without one. */
 	private String posMachineName;
+	/** 3.9.0: who opened the session for its POS machine (the écart d'ouverture is his); sent with the details only. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String openedByName;
 	/** 3.2.0, the opening amount: opening cash - the float proposed; null when no float was proposed. */
 	private Double openingGap;
 	/**

@@ -114,6 +114,12 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 				+ " details, report-ticket)"));
 	}
 
+	/** 3.9.0: the user's role may open the session of a POS machine (asked while the change of cashier is on only). */
+	private boolean mayOpenSession() {
+		return currentUserProvider.currentUserHasPermission(
+				com.digithink.zsretail.core.service.ZZDataInitializer.OPEN_MACHINE_SESSION_PERMISSION);
+	}
+
 	private boolean sessionsAllowed() {
 		return currentUserProvider != null && currentUserProvider.currentUserHasPermission(SESSIONS_PERMISSION);
 	}
@@ -201,7 +207,12 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 	public ResponseEntity<?> getCurrentPosMachine(HttpServletRequest http) {
 		try {
 			UserAccount currentUser = currentUserProvider.getCurrentUser();
-			return ResponseEntity.ok(sessionPosMachineService.tillPosMachine(currentUser, http.getRemoteAddr()));
+			com.digithink.zsretail.store.posmachine.dto.TillPosMachine till = sessionPosMachineService
+					.tillPosMachine(currentUser, http.getRemoteAddr());
+			if (service.cashierChangeOn()) { // 3.9.0, "passation de caisse": the opening page
+				till.setOpening(sessionPosMachineService.openingAt(http.getRemoteAddr(), mayOpenSession()));
+			}
+			return ResponseEntity.ok(till);
 		} catch (Exception e) {
 			log.error("CashierSessionAPI::getCurrentPosMachine:error: " + e.getMessage(), e);
 			return ResponseEntity.status(500).body(createErrorResponse(getDetailedMessage(e)));
@@ -255,6 +266,12 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 
 			if (openingCash == null || openingCash < 0) {
 				return ResponseEntity.badRequest().body(createErrorResponse("Opening cash must be a positive number"));
+			}
+
+			// 3.9.0, "passation de caisse": on, only a role with the right opens a session
+			if (service.cashierChangeOn() && !mayOpenSession()) {
+				throw new DrawerRuleException("SESSION_OPENED_BY_RESPONSIBLE",
+						"The session of this POS machine is opened by a responsible: ask one to open it.");
 			}
 
 			// 3.2.0, POS machines step 2: the session keeps the POS machine of this PC (its address)

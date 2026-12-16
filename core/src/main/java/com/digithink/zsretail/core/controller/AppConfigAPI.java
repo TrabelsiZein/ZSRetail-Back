@@ -82,6 +82,12 @@ public class AppConfigAPI {
 	 */
 	public static final String CASHIER_CHANGE = "CASHIER_CHANGE";
 
+	/**
+	 * 3.9.0, "passation de caisse" step 3 (store only): the fixed opening amount, empty (the default) or above 0; proposed
+	 * to an opening, with CASHIER_CHANGE on, when the last clôture left nothing in the drawer (FixedOpeningAmount).
+	 */
+	public static final String FIXED_OPENING_AMOUNT = "FIXED_OPENING_AMOUNT";
+
 	/** CASHIER_CLOSING_TICKET read: "DECLARED" in any case, else "Z"; null on a head office (no till). */
 	String cashierClosingTicket() {
 		if (applicationModeService.isHeadOffice()) {

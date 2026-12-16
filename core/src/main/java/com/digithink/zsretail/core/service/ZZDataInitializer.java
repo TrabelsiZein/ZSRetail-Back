@@ -218,6 +218,7 @@ public class ZZDataInitializer {
 			wanted.addAll(EVENT_LOG_ADMIN_PERMISSIONS); // 3.4.0, event log step 6: the Journal page
 			wanted.addAll(TICKET_TEMPLATE_ADMIN_PERMISSIONS); // 3.5.0, ticket templates step 2: "Modèles de tickets"
 			wanted.addAll(CASH_MOVEMENT_PERMISSIONS); // 3.2.0, POS machines step 5: the cash movements at the till
+			wanted.add(OPEN_MACHINE_SESSION_PERMISSION); // 3.9.0: open the session of a POS machine
 			// 3.6.0: removing a cart line, emptying the cart (an administrator's badge opens them even where
 			// db/3.6.0/update.sql was not run)
 			wanted.addAll(CART_PERMISSIONS);
@@ -345,6 +346,7 @@ public class ZZDataInitializer {
 		permissions.add("read:cashier-interface");
 		permissions.addAll(TILL_PERMISSIONS); // step C: the five till rights, on every role of a new store
 		permissions.addAll(CASH_MOVEMENT_PERMISSIONS); // 3.2.0, POS machines step 5
+		permissions.add(OPEN_MACHINE_SESSION_PERMISSION); // 3.9.0: open the session of a POS machine
 		permissions.addAll(CART_PERMISSIONS); // 3.6.0: removing a cart line, emptying the cart
 		permissions.addAll(POS_MACHINES_ADMIN_PERMISSIONS); // 3.2.0: the POS machines page, RFID or not
 		permissions.addAll(EVENT_LOG_ADMIN_PERMISSIONS); // 3.4.0, event log step 6: the Journal page
@@ -399,6 +401,13 @@ public class ZZDataInitializer {
 	 */
 	static final Set<String> CASH_MOVEMENT_PERMISSIONS = new HashSet<>(
 			Arrays.asList(BadgePermission.CASH_MOVEMENT.key()));
+
+	/**
+	 * 3.9.0, "passation de caisse" step 3: open the session of a POS machine (MachineSessionAPI, and the opening from the
+	 * till while CASHIER_CHANGE is on). ADMIN and RESPONSIBLE of a new store database; ADMIN of every store at each start;
+	 * ADMIN and RESPONSIBLE of a database of before from db/3.9.0/update.sql, once. Never the cashier's by default.
+	 */
+	public static final String OPEN_MACHINE_SESSION_PERMISSION = "write:open-machine-session";
 
 	/**
 	 * 3.6.0 (ZEN): the two cart rights (till:remove-line, till:empty-cart), on every role of a new store database, the
@@ -693,6 +702,7 @@ public class ZZDataInitializer {
 	static {
 		RESPONSIBLE_PERMISSIONS.addAll(TILL_PERMISSIONS); // step C: a role of a store only
 		RESPONSIBLE_PERMISSIONS.addAll(CASH_MOVEMENT_PERMISSIONS); // 3.2.0, POS machines step 5 (not the cashier's)
+		RESPONSIBLE_PERMISSIONS.add(OPEN_MACHINE_SESSION_PERMISSION); // 3.9.0: not the cashier's
 		RESPONSIBLE_PERMISSIONS.addAll(CART_PERMISSIONS); // 3.6.0: removing a cart line, emptying the cart
 	}
 
@@ -1391,6 +1401,9 @@ public class ZZDataInitializer {
 			ensureConfigWithOptions(AppConfigAPI.CASHIER_CHANGE, "OFF",
 					"Change of cashier during an open session: OFF (a session keeps its cashier) or WITHOUT_COUNT (the drawer is not counted). On only when CASH_DRAWER_OWNER is POS_MACHINE. Not changed while a session is open.",
 					false, ConfigType.SELECT, "OFF,WITHOUT_COUNT");
+			ensureConfig(AppConfigAPI.FIXED_OPENING_AMOUNT, "",
+					"Fixed opening amount of a session, proposed when the last final closing left nothing in the drawer. Only with CASHIER_CHANGE on. Empty: none. An amount above 0, 3 decimals at most.",
+					false, ConfigType.NUMBER);
 			// 3.2.0, the differences, step A: off by default (an existing store keeps opening as before); a store only
 			ensureConfig(AppConfigAPI.VERIFY_PREVIOUS_SESSION_BEFORE_OPENING, "false",
 					"If true, a session does not open while the previous session of its drawer (the POS machine or the cashier, as CASH_DRAWER_OWNER) is closed and its final closing not yet done.",

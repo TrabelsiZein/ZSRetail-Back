@@ -82,6 +82,10 @@ class CashierChangeTableTest {
 			classes.add(Class.forName(entity.getBeanClassName()));
 		}
 		classes.add(CashierChange.class);
+		// the repository's queries read the POS machine of a session
+		classes.add(com.digithink.zsretail.store.posmachine.model.SessionPosMachine.class);
+		classes.add(com.digithink.zsretail.store.posmachine.model.PosMachine.class);
+		classes.add(com.digithink.zsretail.store.rfid.model.RfidReader.class);
 		return classes;
 	}
 
@@ -177,7 +181,7 @@ class CashierChangeTableTest {
 		for (Method method : CashierChange.class.getMethods()) {
 			assertTrue(!method.getName().startsWith("set"), method.getName());
 		}
-		assertEquals(Arrays.asList("findBySessionIdOrderByChangedAtAscIdAsc", "save"),
+		assertEquals(Arrays.asList("findBySessionIdOrderByChangedAtAscIdAsc", "recordedBy", "save", "sessionsOpenedForOthers"),
 				Arrays.stream(CashierChangeRepository.class.getMethods()).map(Method::getName).sorted()
 						.collect(Collectors.toList()));
 		LocalDateTime now = LocalDateTime.now();

@@ -29,6 +29,7 @@ import com.digithink.zsretail.store.cashmovement.model.CashMovement;
 import com.digithink.zsretail.store.cashmovement.model.ClosingWithdrawal;
 import com.digithink.zsretail.store.cashmovement.model.OpeningFloat;
 import com.digithink.zsretail.store.exception.TillRightRequiredException;
+import com.digithink.zsretail.store.posmachine.model.PosMachine;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -420,19 +421,45 @@ public class TillEvents {
 	 * round: "fond 20,000, tiroir laissé à 0,000"); null without one. No gap event for it: the 3.2.0 écart is unchanged.
 	 */
 	public void sessionOpened(CashierSession session, OpeningFloat opening, ClosingWithdrawal lastClosing) {
+		sessionOpened(session, opening, lastClosing, null);
+	}
+
+	/**
+	 * The same; {@code forMachine} (3.9.0, "passation de caisse"): the POS machine a responsible opened the session for, its
+	 * drawer held by nobody: SESSION_OPENED_FOR_MACHINE instead of SESSION_OPENED, on that machine (the request comes from
+	 * the back office), the opener as the user; null: a cashier opened it at the till.
+	 */
+	public void sessionOpened(CashierSession session, OpeningFloat opening, ClosingWithdrawal lastClosing,
+			PosMachine forMachine) {
 		run("SESSION_OPENED", () -> {
 			String left = lastClosing == null || lastClosing.getAmountLeft() == null ? ""
 					: " (tiroir laissé à " + money(lastClosing.getAmountLeft()) + " à la clôture"
 							+ (lastClosing.getSession() != null && lastClosing.getSession().getSessionNumber() != null
 									? " de " + lastClosing.getSession().getSessionNumber() : "")
 							+ ")";
-			eventLog.write(sessionEvent(EventCode.SESSION_OPENED, session).amount(session.getOpeningCash())
-					.details("Session ouverte avec un fond de caisse de " + money(session.getOpeningCash()) + left + "."));
+			boolean fixed = opening != null && opening.getSourceSession() == null; // 3.9.0: the fixed opening amount
+			if (forMachine == null) {
+				eventLog.write(sessionEvent(EventCode.SESSION_OPENED, session).amount(session.getOpeningCash())
+						.details("Session ouverte avec un fond de caisse de " + money(session.getOpeningCash()) + left + "."));
+			} else {
+				String gap = opening == null || opening.getOpeningGap() == null ? "aucun montant proposé"
+						: (fixed ? "montant fixe proposé " : "montant proposé ") + money(opening.getProposedFloat()) + ", "
+								+ (Math.abs(opening.getOpeningGap()) > DIFFERENCE ? "écart " + signed(opening.getOpeningGap())
+										: "sans écart");
+				eventLog.write(sessionEvent(EventCode.SESSION_OPENED_FOR_MACHINE, session)
+						.machine(forMachine.getId(), forMachine.getName()).amount(session.getOpeningCash())
+						.details("Session ouverte pour le poste « " + forMachine.getName() + " », en attente d'un caissier, avec"
+								+ " un fond de caisse de " + money(session.getOpeningCash()) + left + " ; " + gap + "."));
+			}
 			if (opening != null && opening.getOpeningGap() != null && Math.abs(opening.getOpeningGap()) > DIFFERENCE) {
-				eventLog.write(sessionEvent(EventCode.SESSION_OPENING_GAP, session)
-						.change(money(opening.getProposedFloat()), money(session.getOpeningCash()))
+				NewEvent gapEvent = sessionEvent(EventCode.SESSION_OPENING_GAP, session);
+				if (forMachine != null) {
+					gapEvent.machine(forMachine.getId(), forMachine.getName());
+				}
+				eventLog.write(gapEvent.change(money(opening.getProposedFloat()), money(session.getOpeningCash()))
 						.amount(opening.getOpeningGap())
-						.details("Écart à l'ouverture : fond laissé dans le tiroir " + money(opening.getProposedFloat())
+						.details("Écart à l'ouverture : " + (fixed ? "montant fixe d'ouverture " : "fond laissé dans le tiroir ")
+								+ money(opening.getProposedFloat())
 								+ ", fond saisi " + money(session.getOpeningCash()) + ", écart "
 								+ signed(opening.getOpeningGap()) + "."));
 			}

@@ -22,6 +22,8 @@ public class LiveCashDTO {
 	private boolean amountsHidden;
 	/** CASH_DRAWER_OWNER: CASHIER ("au caissier") or POS_MACHINE ("au poste de caisse"). */
 	private String drawerOwner;
+	/** 3.9.0: the change of cashier is on (CASHIER_CHANGE): a responsible may open the session of a POS machine. */
+	private boolean cashierChange;
 	private Day day = new Day();
 	/** The POS machines shown (by name), then each open session without POS machine. */
 	private List<Drawer> drawers = new ArrayList<>();
@@ -66,8 +68,11 @@ public class LiveCashDTO {
 	public static class OpenSession {
 		private Long sessionId;
 		private String sessionNumber;
+		/** 3.9.0: null (and cashierName) while the drawer waits for a cashier. */
 		private Long cashierId;
 		private String cashierName;
+		/** 3.9.0: who opened it for its POS machine; null: its cashier did. */
+		private String openedByName;
 		private LocalDateTime openedAt;
 		private Double openingCash;
 		private long tickets;

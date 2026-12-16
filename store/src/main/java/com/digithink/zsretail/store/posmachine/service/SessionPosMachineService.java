@@ -87,23 +87,55 @@ public class SessionPosMachineService {
 					+ " Ask an administrator to add this address on the POS machines page.", "address", shown);
 		}
 		PosMachine machine = found.get();
-		if (!Boolean.TRUE.equals(machine.getActive())) {
-			throw new DrawerRuleException("POS_MACHINE_INACTIVE", "The POS machine '" + machine.getName() + "' (address "
-					+ shown + ") is inactive: a session cannot be opened on it.", "name", machine.getName(), "address",
-					shown);
-		}
+		requireActive(machine, shown);
 		if (machine.restrictsUsers() && !allowedOn(machine, user)) {
 			throw new DrawerRuleException("POS_MACHINE_USER_NOT_ALLOWED", "You are not among the users of the POS machine '"
 					+ machine.getName() + "': a session cannot be opened on it. Ask an administrator to add you to its"
 					+ " users on the POS machines page.", "name", machine.getName());
 		}
+		requireFree(machine);
+		return machine;
+	}
+
+	/**
+	 * 3.9.0, "passation de caisse" step 3: the machine whose session a responsible opens, chosen by its id, its row locked
+	 * (two openings at once). It exists (POS_MACHINE_NOT_FOUND), is active and has no open session; its allowed users are
+	 * not looked at: they are checked when a cashier takes the drawer.
+	 */
+	public PosMachine machineToOpen(Long posMachineId) {
+		PosMachine machine = (posMachineId == null ? Optional.<PosMachine>empty() : machines.findByIdForUpdate(posMachineId))
+				.orElseThrow(() -> new DrawerRuleException("POS_MACHINE_NOT_FOUND", "No POS machine number " + posMachineId
+						+ ".", "id", posMachineId));
+		requireActive(machine, machine.getIpAddress());
+		requireFree(machine);
+		return machine;
+	}
+
+	/** 3.9.0: locks the machine registered at this address, if any, before an opening from it (as machineToOpen). */
+	public void lockAt(String remoteAddress) {
+		machineAt(remoteAddress).ifPresent(machine -> machines.findByIdForUpdate(machine.getId()));
+	}
+
+	private static void requireActive(PosMachine machine, String shownAddress) {
+		if (!Boolean.TRUE.equals(machine.getActive())) {
+			throw new DrawerRuleException("POS_MACHINE_INACTIVE", "The POS machine '" + machine.getName() + "' (address "
+					+ shownAddress + ") is inactive: a session cannot be opened on it.", "name", machine.getName(),
+					"address", shownAddress);
+		}
+	}
+
+	private void requireFree(PosMachine machine) {
 		openSessionOn(machine.getId()).ifPresent(open -> {
+			if (open.getCashier() == null) { // 3.9.0: a drawer that waits for a cashier
+				throw new DrawerRuleException("POS_MACHINE_IN_USE_WAITING", "The POS machine '" + machine.getName()
+						+ "' already has an open session, " + open.getSessionNumber() + ", waiting for a cashier.", "name",
+						machine.getName(), "session", open.getSessionNumber());
+			}
 			String cashier = cashierName(open);
 			throw new DrawerRuleException("POS_MACHINE_IN_USE", "The POS machine '" + machine.getName() + "' already has"
 					+ " an open session, of " + cashier + ": it must be closed first.", "name", machine.getName(),
 					"cashier", cashier);
 		});
-		return machine;
 	}
 
 	/** Step 4: the user is in the machine's list and active (a deleted user cannot log in). */
@@ -148,6 +180,18 @@ public class SessionPosMachineService {
 		String sessionMachine = open.map(CashierSession::getId).map(this::nameOf).orElse(null);
 		boolean blocked = otherMachine(user, remoteAddress).isPresent();
 		return new TillPosMachine(drawer.owner().name(), address, sessionMachine, blocked);
+	}
+
+	/**
+	 * 3.9.0, "passation de caisse" step 3: the POS machine of this PC and its open session, for the opening page
+	 * ({@code allowed}: the user may open from it).
+	 */
+	public TillPosMachine.Opening openingAt(String remoteAddress, boolean allowed) {
+		PosMachine machine = machineAt(remoteAddress).filter(m -> Boolean.TRUE.equals(m.getActive())).orElse(null);
+		CashierSession open = machine == null ? null : openSessionOn(machine.getId()).orElse(null);
+		return new TillPosMachine.Opening(allowed, machine == null ? null : machine.getName(),
+				open == null ? null : open.getSessionNumber(),
+				open == null || open.getCashier() == null ? null : cashierName(open));
 	}
 
 	private static String cashierName(CashierSession session) {

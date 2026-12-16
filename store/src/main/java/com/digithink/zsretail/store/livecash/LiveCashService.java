@@ -24,6 +24,7 @@ import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
 import com.digithink.zsretail.store.cashdifference.CashDifferencesDTO.WatchRow;
 import com.digithink.zsretail.store.cashdifference.CashWatch;
 import com.digithink.zsretail.store.cashdifference.CashWatchRepository;
+import com.digithink.zsretail.store.cashierchange.service.SessionOpeners;
 import com.digithink.zsretail.store.cashmovement.service.CashMovementTotals;
 import com.digithink.zsretail.store.dto.SessionDashboardDTO;
 import com.digithink.zsretail.store.posmachine.service.SessionPosMachineService;
@@ -65,6 +66,10 @@ public class LiveCashService {
 	@Autowired
 	private SessionPosMachineService sessionPosMachines;
 
+	/** 3.9.0: who opened a session for its POS machine. */
+	@Autowired(required = false)
+	private SessionOpeners sessionOpeners;
+
 	private Clock clock = Clock.systemDefaultZone();
 
 	@Transactional(readOnly = true)
@@ -74,6 +79,7 @@ public class LiveCashService {
 		boolean hidden = SessionAmounts.hidden(amountsVisible, SessionStatus.OPENED);
 		result.setAmountsHidden(hidden);
 		result.setDrawerOwner(sessionPosMachines.drawerOwner().name());
+		result.setCashierChange(cashierSessions.cashierChangeOn()); // 3.9.0
 
 		List<CashierSession> open = new ArrayList<>();
 		for (Object[] row : live.openSessions(SessionStatus.OPENED)) {
@@ -193,6 +199,7 @@ public class LiveCashService {
 		}
 		Map<Long, WatchRow> watch = CashWatch.perSession(dashboards, figures, watchRepository, amountsVisible);
 
+		Map<Long, UserAccount> openers = sessionOpeners == null ? new HashMap<>() : sessionOpeners.of(ids);
 		for (CashierSession s : open) {
 			SessionFiguresService.Figures f = figures.get(s.getId());
 			CashMovementTotals movements = f.movementTotals();
@@ -204,6 +211,7 @@ public class LiveCashService {
 				o.setCashierId(cashier.getId());
 				o.setCashierName(cashier.getFullName() != null ? cashier.getFullName() : cashier.getUsername());
 			}
+			o.setOpenedByName(SessionOpeners.name(openers.get(s.getId())));
 			o.setOpenedAt(s.getOpenedAt());
 			o.setTickets(f.salesCount());
 			o.setLastTicketAt(lastTicket.get(s.getId()));

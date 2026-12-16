@@ -83,6 +83,7 @@ public final class InMemoryRfid {
 		case "save":
 			return save(machines, (PosMachine) args[0]);
 		case "findById":
+		case "findByIdForUpdate":
 			return Optional.ofNullable(machines.get(args[0]));
 		case "findAll":
 		case "findAllByOrderByUpdatedAtDesc":

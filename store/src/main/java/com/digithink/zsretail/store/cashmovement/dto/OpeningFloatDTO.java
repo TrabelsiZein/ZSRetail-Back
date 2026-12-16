@@ -18,6 +18,10 @@ public class OpeningFloatDTO {
 	private Long sourceSessionId;
 	private String sourceSessionNumber;
 
+	/** 3.9.0: true when the float proposed is the fixed opening amount of General setup (no source session); else absent. */
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Boolean fixedAmount;
+
 	/** When the source session was verified (the float left then). */
 	@JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
 	private LocalDateTime sourceVerifiedAt;
@@ -25,6 +29,7 @@ public class OpeningFloatDTO {
 	/** The session that received it; null on a proposal. */
 	private Long sessionId;
 	private String sessionNumber;
+	/** Whose écart it is: the session's cashier, or (3.9.0) the user who opened it for a POS machine. */
 	private String cashierName;
 	private String posMachineName;
 
@@ -38,7 +43,7 @@ public class OpeningFloatDTO {
 
 	/**
 	 * 3.2.0, the differences, step A, on a proposal: the previous session of the drawer when it is closed and not verified
-	 * (then nothing is proposed: proposedFloat null). Absent otherwise.
+	 * (then nothing is proposed: proposedFloat null; 3.9.0: or the fixed opening amount). Absent otherwise.
 	 */
 	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 	private OpeningUnverifiedDTO unverifiedPrevious;

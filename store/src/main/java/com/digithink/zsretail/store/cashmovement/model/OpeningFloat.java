@@ -39,9 +39,12 @@ public class OpeningFloat {
 	@Column(name = "proposed_float", nullable = false)
 	private Double proposedFloat;
 
-	/** The session whose verification left the float. */
+	/**
+	 * The session whose verification left the float; null (3.9.0, "passation de caisse"): the float proposed was the
+	 * fixed opening amount of General setup.
+	 */
 	@ManyToOne
-	@JoinColumn(name = "source_session_id", nullable = false,
+	@JoinColumn(name = "source_session_id",
 			foreignKey = @ForeignKey(name = "fk_cashier_session_opening_float_source"))
 	private CashierSession sourceSession;
 

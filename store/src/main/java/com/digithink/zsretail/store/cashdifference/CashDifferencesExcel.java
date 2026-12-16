@@ -161,6 +161,9 @@ public final class CashDifferencesExcel {
 		if (line.isPendingFinalClosing()) {
 			text.append("En attente de clôture");
 		}
+		if (line.getOpenedByName() != null) { // 3.9.0: the écart d'ouverture is his
+			text.append(text.length() > 0 ? " ; " : "").append("Ouverte par ").append(line.getOpenedByName());
+		}
 		if (line.getOpenedWithoutFinalClosing() != null) {
 			if (text.length() > 0) {
 				text.append(" ; ");

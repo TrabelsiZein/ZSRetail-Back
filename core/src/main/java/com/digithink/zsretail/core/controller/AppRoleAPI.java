@@ -134,6 +134,8 @@ public class AppRoleAPI {
         "read:change-payment-method",
         "read:view-session-amounts",
         "read:verify-session",
+        // 3.9.0, "passation de caisse": open the session of a POS machine (a store)
+        "write:open-machine-session",
         "read:prepare-invoice",
         // POS cashier interface
         "read:cashier-interface"

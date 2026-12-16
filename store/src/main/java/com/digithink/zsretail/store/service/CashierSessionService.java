@@ -161,8 +161,61 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		if (existingSession.isPresent()) {
 			throw new IllegalStateException("Cashier already has an open session");
 		}
-		PosMachine machine = sessionPosMachineService.machineForOpening(cashier, remoteAddress);
+		if (cashierChangeOn()) {
+			sessionPosMachineService.lockAt(remoteAddress); // 3.9.0: a responsible may open this machine at the same moment
+		}
+		return open(cashier, cashier, sessionPosMachineService.machineForOpening(cashier, remoteAddress), openingCash);
+	}
 
+	/**
+	 * 3.9.0, "passation de caisse" step 3: the session of a POS machine opened by a responsible, the drawer held by nobody
+	 * (its cashier null). The same opening as above, its machine given by its id and not by the request's address.
+	 * Refused (DrawerRuleException) while the change of cashier is off (CASHIER_CHANGE_OFF), and by machineToOpen. The
+	 * right is checked by MachineSessionAPI.
+	 */
+	@Transactional(rollbackFor = Exception.class)
+	public CashierSession openMachineSession(UserAccount opener, Long posMachineId, Double openingCash) throws Exception {
+		refuseOnHeadOffice();
+		requireCashierChange();
+		return open(null, opener, sessionPosMachineService.machineToOpen(posMachineId), openingCash);
+	}
+
+	/** 3.9.0: the amount proposed to openMachineSession, and the previous session not verified, as openingProposal. */
+	public Optional<com.digithink.zsretail.store.cashmovement.dto.OpeningFloatDTO> machineOpeningProposal(
+			Long posMachineId) {
+		requireCashierChange();
+		PosMachine machine = sessionPosMachineService.machine(posMachineId)
+				.orElseThrow(() -> new com.digithink.zsretail.store.posmachine.DrawerRuleException("POS_MACHINE_NOT_FOUND",
+						"No POS machine number " + posMachineId + ".", "id", posMachineId));
+		return proposal(null, machine);
+	}
+
+	/** 3.9.0, "passation de caisse": the setting (OFF without it), the lines of cashier_change, who opened a session. */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.cashierchange.service.CashierChangeSetting cashierChangeSetting;
+
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.cashierchange.repository.CashierChangeRepository cashierChangeRepository;
+
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.cashierchange.service.SessionOpeners sessionOpeners;
+
+	/** 3.9.0: the cashier of an open session may change (General setup CASHIER_CHANGE, the drawer of the POS machine). */
+	public boolean cashierChangeOn() {
+		return cashierChangeSetting != null
+				&& cashierChangeSetting.mode() != com.digithink.zsretail.store.cashierchange.CashierChangeMode.OFF;
+	}
+
+	private void requireCashierChange() {
+		if (!cashierChangeOn()) {
+			throw new com.digithink.zsretail.store.posmachine.DrawerRuleException("CASHIER_CHANGE_OFF", "The change of cashier"
+					+ " is off (General setup): the session of a POS machine is opened by its cashier, on that machine.");
+		}
+	}
+
+	/** The opening itself: {@code cashier} who holds the drawer (null: nobody yet), {@code opener} who opens it. */
+	private CashierSession open(UserAccount cashier, UserAccount opener, PosMachine machine, Double openingCash)
+			throws Exception {
 		// 3.2.0, the differences, step A: after the POS machine's rules (the drawer is known only then): the previous
 		// session of the drawer closed and not yet verified refuses the opening when the store asks for it (409), and is
 		// kept on the new session otherwise
@@ -192,6 +245,14 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 
 		CashierSession saved = save(session);
 		sessionPosMachineService.record(saved, machine);
+		if (cashierChangeOn()) { // 3.9.0: who opened it, and the drawer taken at once when he opened it at the till
+			cashierChangeRepository.save(com.digithink.zsretail.store.cashierchange.model.CashierChange.open(saved, opener,
+					saved.getOpenedAt()));
+			if (cashier != null) {
+				cashierChangeRepository.save(com.digithink.zsretail.store.cashierchange.model.CashierChange.take(saved,
+						cashier, opener, saved.getOpenedAt()));
+			}
+		}
 		// 3.2.0, the opening amount: the float left in the same drawer at its last verification, and the écart
 		com.digithink.zsretail.store.cashmovement.model.OpeningFloat opening = null;
 		if (drawerHandoverService != null) {
@@ -199,7 +260,7 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 					id -> cashierSessionRepository.findById(id).orElse(null)).orElse(null);
 			unverifiedPrevious.ifPresent(previous -> drawerHandoverService.recordUnverified(saved, previous));
 		}
-		if (tillEvents != null) tillEvents.sessionOpened(saved, opening, tillEvents.isOn() && drawerHandoverService != null ? drawerHandoverService.lastClosingOf(cashier, machine).orElse(null) : null);
+		if (tillEvents != null) tillEvents.sessionOpened(saved, opening, tillEvents.isOn() && drawerHandoverService != null ? drawerHandoverService.lastClosingOf(cashier, machine).orElse(null) : null, cashier == null ? machine : null);
 		if (tillEvents != null && unverifiedPrevious.isPresent()) tillEvents.sessionOpenedPreviousUnverified(saved, unverifiedPrevious.get());
 		return saved;
 	}
@@ -221,13 +282,21 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		if (drawerHandoverService == null) {
 			return java.util.Optional.empty();
 		}
-		PosMachine machine = sessionPosMachineService.machineAt(remoteAddress).orElse(null);
+		return proposal(cashier, sessionPosMachineService.machineAt(remoteAddress).orElse(null));
+	}
+
+	private Optional<com.digithink.zsretail.store.cashmovement.dto.OpeningFloatDTO> proposal(UserAccount cashier,
+			PosMachine machine) {
+		if (drawerHandoverService == null) {
+			return Optional.empty();
+		}
 		// 3.2.0, the differences, step A: the previous session of the drawer closed and not verified: nothing proposed,
 		// said (and whether the store refuses the opening)
 		java.util.Optional<CashierSession> unverified = drawerHandoverService.unverifiedPrevious(cashier, machine);
 		if (unverified.isPresent()) {
-			com.digithink.zsretail.store.cashmovement.dto.OpeningFloatDTO answer =
-					new com.digithink.zsretail.store.cashmovement.dto.OpeningFloatDTO();
+			// 3.9.0: what is in the drawer is not known, the fixed opening amount is proposed when there is one
+			com.digithink.zsretail.store.cashmovement.dto.OpeningFloatDTO answer = drawerHandoverService.fixedProposal()
+					.orElseGet(com.digithink.zsretail.store.cashmovement.dto.OpeningFloatDTO::new);
 			answer.setUnverifiedPrevious(drawerHandoverService.unverifiedDto(unverified.get()));
 			answer.setVerifyPreviousRequired(verifyPreviousSessionRequired());
 			return java.util.Optional.of(answer);
@@ -1092,6 +1161,10 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		if (drawerHandoverService != null) { // 3.2.0, the opening amount: the écart d'ouverture, as the list
 			sessionDto.setOpeningGap(drawerHandoverService.openingGapsBySession(java.util.Collections.singletonList(
 					session.getId())).get(session.getId()));
+		}
+		if (sessionOpeners != null) { // 3.9.0
+			sessionDto.setOpenedByName(com.digithink.zsretail.store.cashierchange.service.SessionOpeners
+					.name(sessionOpeners.of(session)));
 		}
 		response.put("session", sessionDto);
 		response.put("salesCount", salesCount);

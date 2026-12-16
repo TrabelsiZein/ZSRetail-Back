@@ -507,6 +507,8 @@ was taken ("Rien retirer": none); reprinted from the session's details.
 (`CASH_DRAWER_OWNER`), else the cashier. Only the **most recent closed session** of that drawer counts (by its closing;
 never an older one): verified with an answer that left something → its amount left is proposed. Not verified, nothing
 left, or verified before this step (no answer): nothing is proposed, the opening is free as before.
+- 3.9.0, only with "passation de caisse" on (`cashier-change.md`): nothing left, the fixed opening amount is proposed; the
+  responsible opens the session of a POS machine from "Caisse en direct"; the écart is the opener's.
 - `GET /cashier-session/opening-proposal` (the logged user, the PC's address): the float, its session and the time of
   its verification, or `{}`. The opening page prefills the amount with it and says where it comes from.
 - `openSession` computes it again and keeps, in `cashier_session_opening_float` (`OpeningFloat`), the float proposed,

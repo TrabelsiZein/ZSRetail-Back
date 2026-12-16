@@ -141,6 +141,7 @@ class ZZDataInitializerRolesTest {
 		expected.add(CASHIER_INTERFACE);
 		expected.addAll(TILL_RIGHTS);
 		expected.add(CASH_MOVEMENT); // 3.2.0, POS machines step 5
+		expected.add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		expected.addAll(CART_RIGHTS); // 3.6.0: removing a cart line, emptying the cart
 		expected.addAll(POS_MACHINES); // 3.2.0: the POS machines page, every store
 		expected.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
@@ -293,6 +294,27 @@ class ZZDataInitializerRolesTest {
 	/** 3.2.0, POS machines step 5: the right to record a cash movement at the till. */
 	private static final String CASH_MOVEMENT = "till:cash-movement";
 
+	/** 3.9.0, "passation de caisse" step 3: open the session of a POS machine. */
+	private static final String OPEN_MACHINE_SESSION = "write:open-machine-session";
+
+	@Test
+	@DisplayName("3.9.0: write:open-machine-session on ADMIN and RESPONSIBLE of a new store, never POS_USER; ADMIN of a store"
+			+ " of before at the start, its RESPONSIBLE by the script only; never on a head office")
+	void openMachineSessionRight() throws Exception {
+		for (boolean[] flags : STORE_PROFILES) {
+			Map<String, AppRole> roles = seedRoles(new MockEnvironment(), flags[0], Collections.emptyMap());
+			assertTrue(roles.get("ADMIN").getPermissions().contains(OPEN_MACHINE_SESSION));
+			assertTrue(roles.get("RESPONSIBLE").getPermissions().contains(OPEN_MACHINE_SESSION));
+			assertFalse(roles.get("POS_USER").getPermissions().contains(OPEN_MACHINE_SESSION));
+		}
+		Map<String, AppRole> before = existingRoles("read:home");
+		seedRoles(new MockEnvironment(), false, before, new ArrayList<>());
+		assertTrue(before.get("ADMIN").getPermissions().contains(OPEN_MACHINE_SESSION));
+		assertFalse(before.get("RESPONSIBLE").getPermissions().contains(OPEN_MACHINE_SESSION));
+		Map<String, AppRole> headOffice = seedRoles(headOffice(), true, Collections.emptyMap());
+		assertFalse(headOffice.get("ADMIN").getPermissions().contains(OPEN_MACHINE_SESSION));
+	}
+
 	@Test
 	@DisplayName("3.2.0, step 5: till:cash-movement on ADMIN and RESPONSIBLE of a new store, never POS_USER; ADMIN of a store"
 			+ " of before gets it at the start; never on a head office")
@@ -439,6 +461,7 @@ class ZZDataInitializerRolesTest {
 		before.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		before.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		before.add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		before.add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		before.addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		assertEquals(before, store.get("ADMIN").getPermissions());
 
@@ -656,6 +679,7 @@ class ZZDataInitializerRolesTest {
 		rfidStore.get("ADMIN").getPermissions().addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		rfidStore.get("ADMIN").getPermissions().addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		rfidStore.get("ADMIN").getPermissions().add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		rfidStore.get("ADMIN").getPermissions().add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		rfidStore.get("ADMIN").getPermissions().addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		List<String> saves = new ArrayList<>();
 		seedRoles(new MockEnvironment().withProperty("rfid.enabled", "true"), false, rfidStore, saves);
@@ -735,6 +759,7 @@ class ZZDataInitializerRolesTest {
 		expected.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		expected.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		expected.add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		expected.add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		expected.addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		expected.addAll(RFID);
 		assertEquals(expected, existing.get("ADMIN").getPermissions());
@@ -750,6 +775,7 @@ class ZZDataInitializerRolesTest {
 		offStore.get("ADMIN").getPermissions().addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		offStore.get("ADMIN").getPermissions().addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		offStore.get("ADMIN").getPermissions().add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		offStore.get("ADMIN").getPermissions().add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		offStore.get("ADMIN").getPermissions().addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		List<String> offSaves = new ArrayList<>();
 		seedRoles(new MockEnvironment(), false, offStore, offSaves);
@@ -784,6 +810,7 @@ class ZZDataInitializerRolesTest {
 				expected.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 				expected.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 				expected.add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+				expected.add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 				expected.addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 				if (flags[0]) {
 					expected.addAll(INVENTORY);
@@ -838,6 +865,7 @@ class ZZDataInitializerRolesTest {
 		toppedUp.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		toppedUp.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		toppedUp.add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		toppedUp.add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		toppedUp.addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		toppedUp.addAll(INVENTORY);
 		toppedUp.addAll(COST);

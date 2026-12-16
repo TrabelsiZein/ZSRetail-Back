@@ -14,12 +14,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.SessionStatus;
+import com.digithink.zsretail.store.cashierchange.service.FixedOpeningAmount;
+import com.digithink.zsretail.store.cashierchange.service.SessionOpeners;
 import com.digithink.zsretail.store.cashmovement.CashMovementException;
 import com.digithink.zsretail.store.cashmovement.dto.CashMovementDTO;
 import com.digithink.zsretail.store.cashmovement.dto.ClosingWithdrawalDTO;
@@ -59,6 +62,13 @@ public class DrawerHandoverService {
 	private final SessionPosMachineService sessionMachines;
 	/** Step A: the openings made while the previous session of the drawer was not verified (null: none kept). */
 	private final OpeningUnverifiedRepository unverified;
+
+	/** 3.9.0, "passation de caisse": the fixed opening amount, and who opened a session; null: as in 3.8.0. */
+	@Autowired(required = false)
+	private FixedOpeningAmount fixedOpeningAmount;
+
+	@Autowired(required = false)
+	private SessionOpeners sessionOpeners;
 
 	/** The time of a withdrawal; a test sets its own. */
 	Clock clock = Clock.systemDefaultZone();
@@ -152,7 +162,26 @@ public class DrawerHandoverService {
 		return withdrawals.findById(previous.get().getId());
 	}
 
+	/**
+	 * 3.9.0: what the last clôture left (leftFor), else the fixed opening amount (empty while the change of cashier is
+	 * off: then exactly leftFor).
+	 */
 	public Optional<OpeningFloatDTO> proposalFor(UserAccount cashier, PosMachine machine) {
+		Optional<OpeningFloatDTO> left = leftFor(cashier, machine);
+		return left.isPresent() ? left : fixedProposal();
+	}
+
+	/** 3.9.0: the fixed opening amount as a proposal; empty when none is set, or the change of cashier is off. */
+	public Optional<OpeningFloatDTO> fixedProposal() {
+		return fixedOpeningAmount == null ? Optional.empty() : fixedOpeningAmount.amount().map(amount -> {
+			OpeningFloatDTO proposal = new OpeningFloatDTO();
+			proposal.setProposedFloat(amount);
+			proposal.setFixedAmount(true);
+			return proposal;
+		});
+	}
+
+	private Optional<OpeningFloatDTO> leftFor(UserAccount cashier, PosMachine machine) {
 		Optional<CashierSession> previous = previousOfDrawer(cashier, machine);
 		if (!previous.isPresent() || previous.get().getStatus() != SessionStatus.TERMINATED) {
 			return Optional.empty();
@@ -262,7 +291,8 @@ public class DrawerHandoverService {
 		OpeningFloat row = new OpeningFloat();
 		row.setSession(session);
 		row.setProposedFloat(proposal.get().getProposedFloat());
-		row.setSourceSession(sessionById.apply(proposal.get().getSourceSessionId()));
+		row.setSourceSession(proposal.get().getSourceSessionId() == null ? null
+				: sessionById.apply(proposal.get().getSourceSessionId()));
 		row.setOpeningGap(millimes(session.getOpeningCash() == null ? 0.0 : session.getOpeningCash())
 				.subtract(millimes(proposal.get().getProposedFloat())).doubleValue());
 		return Optional.of(openings.save(row));
@@ -297,8 +327,8 @@ public class DrawerHandoverService {
 	/** A session's float proposed at its opening; null when none was proposed. */
 	public OpeningFloatDTO openingOf(CashierSession session) {
 		return session == null ? null
-				: openings.findById(session.getId()).map(o -> dto(o, session, sessionMachines.nameOf(session.getId())))
-						.orElse(null);
+				: openings.findById(session.getId()).map(o -> dto(o, session, sessionMachines.nameOf(session.getId()),
+						sessionOpeners == null ? null : sessionOpeners.of(session))).orElse(null);
 	}
 
 	/** The écarts d'ouverture of these sessions (one query), by session id; a session without a proposal is not in it. */
@@ -349,7 +379,10 @@ public class DrawerHandoverService {
 				date.atStartOfDay(), date.plusDays(1).atStartOfDay());
 		Map<Long, String> names = sessionMachines.namesBySession(
 				day.stream().map(OpeningFloat::getSessionId).collect(Collectors.toList()));
-		return day.stream().map(o -> dto(o, o.getSession(), names.get(o.getSessionId()))).collect(Collectors.toList());
+		Map<Long, UserAccount> openers = sessionOpeners == null ? Collections.emptyMap()
+				: sessionOpeners.of(day.stream().map(OpeningFloat::getSessionId).collect(Collectors.toList()));
+		return day.stream().map(o -> dto(o, o.getSession(), names.get(o.getSessionId()), openers.get(o.getSessionId())))
+				.collect(Collectors.toList());
 	}
 
 	static ClosingWithdrawalDTO dto(ClosingWithdrawal w, CashierSession session, String machine) {
@@ -368,7 +401,8 @@ public class DrawerHandoverService {
 		return dto;
 	}
 
-	static OpeningFloatDTO dto(OpeningFloat o, CashierSession session, String machine) {
+	/** {@code opener}: who opened the session for its POS machine (3.9.0), null: its cashier did. */
+	static OpeningFloatDTO dto(OpeningFloat o, CashierSession session, String machine, UserAccount opener) {
 		OpeningFloatDTO dto = new OpeningFloatDTO();
 		dto.setProposedFloat(o.getProposedFloat());
 		CashierSession source = o.getSourceSession();
@@ -376,11 +410,13 @@ public class DrawerHandoverService {
 			dto.setSourceSessionId(source.getId());
 			dto.setSourceSessionNumber(source.getSessionNumber());
 			dto.setSourceVerifiedAt(source.getVerifiedAt());
+		} else {
+			dto.setFixedAmount(true); // 3.9.0
 		}
 		if (session != null) {
 			dto.setSessionId(session.getId());
 			dto.setSessionNumber(session.getSessionNumber());
-			dto.setCashierName(name(session.getCashier()));
+			dto.setCashierName(name(opener != null ? opener : session.getCashier()));
 			dto.setOpenedAt(session.getOpenedAt());
 			dto.setOpeningCash(session.getOpeningCash());
 		}
