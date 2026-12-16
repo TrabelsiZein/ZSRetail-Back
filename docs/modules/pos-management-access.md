@@ -105,6 +105,9 @@ typed. In badge mode `username` and `password` are not read.
 
 ### The block after five refusals (B3)
 
+3.9.0: the identification itself is `PosIdentification`, shared with the taking of the drawer (`cashier-change.md`), which
+counts its own refusals.
+
 `PosAccessTries` counts the refusals **per address** (the POS machine: `request.getRemoteAddr()`), password and badge
 tries together, in the store's memory (a restart forgets the counts and the blocks).
 

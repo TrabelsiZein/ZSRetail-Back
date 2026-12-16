@@ -155,6 +155,7 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 	@Transactional(rollbackFor = Exception.class)
 	public CashierSession openSession(UserAccount cashier, Double openingCash, String remoteAddress) throws Exception {
 		refuseOnHeadOffice();
+		lockDrawers();
 
 		// Check if cashier already has an open session
 		Optional<CashierSession> existingSession = getCurrentOpenSession(cashier);
@@ -177,6 +178,7 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 	public CashierSession openMachineSession(UserAccount opener, Long posMachineId, Double openingCash) throws Exception {
 		refuseOnHeadOffice();
 		requireCashierChange();
+		lockDrawers();
 		return open(null, opener, sessionPosMachineService.machineToOpen(posMachineId), openingCash);
 	}
 
@@ -204,6 +206,40 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 	public boolean cashierChangeOn() {
 		return cashierChangeSetting != null
 				&& cashierChangeSetting.mode() != com.digithink.zsretail.store.cashierchange.CashierChangeMode.OFF;
+	}
+
+	/**
+	 * 3.9.0, step 4a: one opening at a time in the store, whatever the setting: the number of a session is the count of the
+	 * day, and two openings at once got the same one, the second refused by the database.
+	 */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.cashierchange.service.DrawerLock drawerLock;
+
+	private void lockDrawers() {
+		if (drawerLock != null) {
+			drawerLock.lock();
+		}
+	}
+
+	/** 3.9.0, step 4a: who holds the drawer of a session. */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.cashierchange.service.DrawerHolders drawerHolders;
+
+	/** 3.9.0: why this user, who has no open session, has none (DrawerHolders.refusalFor); empty while the setting is off. */
+	public Optional<com.digithink.zsretail.store.posmachine.DrawerRuleException> notHolder(UserAccount user,
+			String remoteAddress) {
+		return drawerHolders == null ? Optional.empty() : drawerHolders.refusalFor(user, remoteAddress);
+	}
+
+	/** The day's next number, SESSION251102001 then 002; one already used (a session deleted since, for one) is passed. */
+	private String nextSessionNumber() {
+		LocalDateTime now = LocalDateTime.now();
+		String day = "SESSION" + now.format(java.time.format.DateTimeFormatter.ofPattern("yyMMdd"));
+		long next = cashierSessionRepository.countByOpenedAtGreaterThanEqual(now.toLocalDate().atStartOfDay()) + 1;
+		while (cashierSessionRepository.existsBySessionNumber(day + String.format("%03d", next))) {
+			next++;
+		}
+		return day + String.format("%03d", next);
 	}
 
 	private void requireCashierChange() {
@@ -236,12 +272,7 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		session.setOpeningCash(openingCash);
 		session.setOpenedAt(LocalDateTime.now());
 		session.setStatus(SessionStatus.OPENED);
-		// Generate session number - count by day (e.g., SESSION251102001)
-		LocalDateTime todayStart = LocalDateTime.now().withHour(0).withMinute(0).withSecond(0).withNano(0);
-		long count = cashierSessionRepository.countByOpenedAtGreaterThanEqual(todayStart);
-		String dateStr = LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyMMdd"));
-		String sessionNumber = "SESSION" + dateStr + String.format("%03d", count + 1);
-		session.setSessionNumber(sessionNumber);
+		session.setSessionNumber(nextSessionNumber());
 
 		CashierSession saved = save(session);
 		sessionPosMachineService.record(saved, machine);
@@ -422,6 +453,9 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 
 		if (session.getStatus() != SessionStatus.OPENED) {
 			throw new IllegalStateException("Session is not open");
+		}
+		if (drawerHolders != null && drawerHolders.isOn()) { // 3.9.0: only who holds the drawer closes its session
+			drawerHolders.requireHolder(session, currentUserProvider.getCurrentUser());
 		}
 
 		// Check for pending tickets - session cannot be closed if there are pending

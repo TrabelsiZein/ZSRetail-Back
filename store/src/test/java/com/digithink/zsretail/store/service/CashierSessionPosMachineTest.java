@@ -58,6 +58,7 @@ class CashierSessionPosMachineTest {
 					case "findByCashierAndStatus":
 						return sessions.stream().filter(s -> s.getCashier() == args[0] && s.getStatus() == args[1])
 								.findFirst();
+					case "existsBySessionNumber": return false; // 3.9.0
 					case "countByOpenedAtGreaterThanEqual":
 						return (long) sessions.size();
 					case "countByStatus":

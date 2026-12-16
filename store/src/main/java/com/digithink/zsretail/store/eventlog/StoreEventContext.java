@@ -104,12 +104,14 @@ public class StoreEventContext implements EventLogContext {
 	 * A refused login: nobody is logged in, the user's open session is not its own (fixes after the test round). 3.6.0,
 	 * "Gestion" from a POS machine: the same for a visit and its refusals, whose user is the visitor (or who tried); their
 	 * session is the POS machine's user's, given by the caller (PosAccessEvents), never the visitor's own on another till.
+	 * 3.9.0: the same for a drawer refused, whose session is the drawer's (DrawerEvents).
 	 */
 	private static boolean refusedLogin(EventLogEntry entry) {
 		String code = entry.getCode();
 		return EventCode.LOGIN_REFUSED.name().equals(code) || EventCode.LOGIN_REFUSED_REPEATED.name().equals(code)
 				|| EventCode.POS_VISIT_STARTED.name().equals(code) || EventCode.POS_VISIT_ENDED.name().equals(code)
-				|| EventCode.POS_ACCESS_REFUSED.name().equals(code) || EventCode.POS_ACCESS_BLOCKED.name().equals(code);
+				|| EventCode.POS_ACCESS_REFUSED.name().equals(code) || EventCode.POS_ACCESS_BLOCKED.name().equals(code)
+				|| EventCode.DRAWER_TAKE_REFUSED.name().equals(code) || EventCode.DRAWER_TAKE_BLOCKED.name().equals(code);
 	}
 
 	private static boolean sameOwner(TillRequestGrants.Owner owner, TillRequestGrants.Owner first) {

@@ -49,6 +49,46 @@ public class SessionOpeners {
 				: of(Collections.singletonList(session.getId())).get(session.getId());
 	}
 
+	/**
+	 * Step 4a: the last time the drawer of each of these sessions changed hands, by session id: since when its cashier
+	 * holds it, or since when nobody does and who held it last. A session with no such line is not in it.
+	 */
+	public Map<Long, LastChange> lastChanges(Collection<Long> sessionIds) {
+		Map<Long, LastChange> last = new HashMap<>();
+		if (sessionIds == null || sessionIds.isEmpty()) {
+			return last;
+		}
+		for (List<Long> chunk : SessionFiguresService.chunks(sessionIds)) {
+			for (Object[] row : changes.linesOf(chunk)) {
+				if (row[1] != CashierChangeType.OPEN) {
+					last.put(((Number) row[0]).longValue(),
+							new LastChange((LocalDateTime) row[2], name((UserAccount) row[3])));
+				}
+			}
+		}
+		return last;
+	}
+
+	/** When a drawer last changed hands, and who held it before (null: nobody). */
+	public static final class LastChange {
+
+		private final LocalDateTime at;
+		private final String before;
+
+		LastChange(LocalDateTime at, String before) {
+			this.at = at;
+			this.before = before;
+		}
+
+		public LocalDateTime getAt() {
+			return at;
+		}
+
+		public String getBefore() {
+			return before;
+		}
+	}
+
 	/** The full name of a user, else the login; null without a user. */
 	public static String name(UserAccount user) {
 		if (user == null) {

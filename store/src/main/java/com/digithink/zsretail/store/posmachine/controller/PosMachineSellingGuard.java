@@ -19,9 +19,12 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.store.cashierchange.service.DrawerHolders;
+import com.digithink.zsretail.store.controller.ExchangeAPI;
 import com.digithink.zsretail.store.controller.ReturnHeaderAPI;
 import com.digithink.zsretail.store.controller.SalesHeaderAPI;
 import com.digithink.zsretail.store.cashmovement.controller.CashMovementAPI;
+import com.digithink.zsretail.store.posmachine.DrawerRuleException;
 import com.digithink.zsretail.store.posmachine.model.PosMachine;
 import com.digithink.zsretail.store.posmachine.service.SessionPosMachineService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -38,6 +41,10 @@ import lombok.extern.log4j.Log4j2;
  * {@link #RESTRICTED} (the closing and the verification are in CashierSessionAPI, never here). Every mapped method of the
  * two controllers is in {@link #RESTRICTED} or {@link #NOT_RESTRICTED}: PosMachineSellingGuardTest fails on a method in
  * neither, so a new endpoint is classed when it is written. docs/modules/pos-machines.md.
+ * <p>
+ * 3.9.0, "passation de caisse" step 4a: while the change of cashier is on, the same methods (and the exchange) are refused
+ * to a user who holds no drawer, 409 with DRAWER_TAKEN_OVER (cashier), DRAWER_WAITING or DRAWER_NO_SESSION
+ * (DrawerHolders.refusalFor): the old cashier's screen says who took the drawer. docs/modules/cashier-change.md.
  */
 @Component
 @Log4j2
@@ -50,6 +57,12 @@ public class PosMachineSellingGuard implements HandlerInterceptor {
 			ReturnHeaderAPI.class, names("processReturn"), // a return
 			CashMovementAPI.class, names("record")); // step 5: cash out of / into the drawer
 
+	/**
+	 * 3.9.0, "passation de caisse": restricted too while the change of cashier is on. Off, an exchange is not looked at,
+	 * as before (docs/roadmap/open-points.md).
+	 */
+	static final Map<Class<?>, Set<String>> RESTRICTED_WITH_CASHIER_CHANGE = classes(ExchangeAPI.class, names("exchange"));
+
 	/** The other mapped methods (the reads aside): after the sale, or the generic CRUD the till does not use. */
 	public static final Map<Class<?>, Set<String>> NOT_RESTRICTED = classes(
 			SalesHeaderAPI.class, names("changePaymentMethod", "prepareInvoice", "invoiceNow", "create", "update", "deleteById",
@@ -59,16 +72,20 @@ public class PosMachineSellingGuard implements HandlerInterceptor {
 
 	private final SessionPosMachineService sessionMachines;
 	private final CurrentUserProvider currentUserProvider;
+	/** 3.9.0: who holds the drawer of an open session, while the change of cashier is on. */
+	private final DrawerHolders holders;
 	private final ObjectMapper json = new ObjectMapper();
 
-	public PosMachineSellingGuard(SessionPosMachineService sessionMachines, CurrentUserProvider currentUserProvider) {
+	public PosMachineSellingGuard(SessionPosMachineService sessionMachines, CurrentUserProvider currentUserProvider,
+			DrawerHolders holders) {
 		this.sessionMachines = sessionMachines;
 		this.currentUserProvider = currentUserProvider;
+		this.holders = holders;
 	}
 
 	@Override
 	public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-		if (!restricted(handler)) {
+		if (!restricted(handler) && !(in(RESTRICTED_WITH_CASHIER_CHANGE, handler) && holders.isOn())) {
 			return true;
 		}
 		UserAccount user;
@@ -76,6 +93,12 @@ public class PosMachineSellingGuard implements HandlerInterceptor {
 			user = currentUserProvider.getCurrentUser();
 		} catch (RuntimeException e) {
 			return true; // no user read: the endpoint answers as before
+		}
+		Optional<DrawerRuleException> notHolder = holders.refusalFor(user, request.getRemoteAddr());
+		if (notHolder.isPresent()) {
+			log.info("Refused from {}: {} does not hold the drawer ({}, {} {})", request.getRemoteAddr(), user.getUsername(),
+					notHolder.get().getCode(), request.getMethod(), request.getRequestURI());
+			return refuse(response, notHolder.get().body());
 		}
 		Optional<PosMachine> sessionMachine = sessionMachines.otherMachine(user, request.getRemoteAddr());
 		if (!sessionMachine.isPresent()) {
@@ -90,6 +113,11 @@ public class PosMachineSellingGuard implements HandlerInterceptor {
 		body.put("code", OTHER_POS_MACHINE);
 		body.put("params", Collections.singletonMap("name", name));
 		body.put("posMachineName", name);
+		return refuse(response, body);
+	}
+
+	/** The request stops here, answered 409. */
+	private boolean refuse(HttpServletResponse response, Map<String, Object> body) throws java.io.IOException {
 		response.setStatus(HttpStatus.CONFLICT.value());
 		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 		response.setCharacterEncoding("UTF-8");
@@ -108,11 +136,15 @@ public class PosMachineSellingGuard implements HandlerInterceptor {
 
 	/** True for a method of {@link #RESTRICTED}. */
 	static boolean restricted(Object handler) {
+		return in(RESTRICTED, handler);
+	}
+
+	private static boolean in(Map<Class<?>, Set<String>> classed, Object handler) {
 		if (!(handler instanceof HandlerMethod)) {
 			return false;
 		}
 		HandlerMethod method = (HandlerMethod) handler;
-		Set<String> names = RESTRICTED.get(method.getBeanType());
+		Set<String> names = classed.get(method.getBeanType());
 		return names != null && names.contains(method.getMethod().getName());
 	}
 

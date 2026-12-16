@@ -27,8 +27,8 @@ public class TillPosMachine {
 	private boolean blocked;
 
 	/**
-	 * 3.9.0, "passation de caisse" step 3: what the opening page of this PC shows; null (not sent) while the change of
-	 * cashier is off: the page is then the one of before.
+	 * 3.9.0, "passation de caisse": the drawer of this PC, what its opening page (step 3) and its till screens (step 4a)
+	 * show; null (not sent) while the change of cashier is off: the screens are then those of before.
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Opening opening;
@@ -37,7 +37,7 @@ public class TillPosMachine {
 		this(drawerOwner, address, posMachineName, blocked, null);
 	}
 
-	/** The POS machine of this PC and its open session, for a user who has none. */
+	/** The POS machine of this PC, its open session and who holds its drawer. */
 	@Data
 	@NoArgsConstructor
 	@AllArgsConstructor
@@ -47,9 +47,14 @@ public class TillPosMachine {
 		private boolean allowed;
 		/** The active POS machine registered at this address; null when none. */
 		private String posMachineName;
+		/** Its open session; null without one. */
+		private Long sessionId;
 		/** The number of its open session; null without one. */
 		private String sessionNumber;
-		/** Who holds its drawer; null without a session, or while it waits for a cashier. */
+		/** Who holds its drawer, sent back by the next taking (holderId); null without a session, or while it waits for a cashier. */
+		private Long cashierId;
 		private String cashierName;
+		/** Step 4a: the user of the request holds it; false on the screen of a cashier who no longer does. */
+		private boolean mine;
 	}
 }

@@ -183,6 +183,44 @@ public class TillEventBatch {
 		return this;
 	}
 
+	/**
+	 * 3.9.0, "passation de caisse": who held the drawers of these sessions at some time, {session id, user id}; none when
+	 * not wired. An event of a former cashier that arrives after the change is theirs: no doubt.
+	 */
+	private Function<Collection<Long>, List<Long[]>> pastHolders = ids -> Collections.emptyList();
+
+	/** 3.9.0: the former cashiers, from the lines of cashier_change. */
+	@Autowired
+	public void setCashierChanges(com.digithink.zsretail.store.cashierchange.repository.CashierChangeRepository changes) {
+		withPastHolders(ids -> {
+			List<Long[]> held = new ArrayList<>();
+			for (Object[] line : changes.linesOf(ids)) {
+				for (Object user : new Object[] { line[3], line[4] }) {
+					if (user != null) {
+						held.add(new Long[] { ((Number) line[0]).longValue(), ((UserAccount) user).getId() });
+					}
+				}
+			}
+			return held;
+		});
+	}
+
+	/** 3.9.0: the former cashiers given (the tests). */
+	public TillEventBatch withPastHolders(Function<Collection<Long>, List<Long[]>> lookup) {
+		this.pastHolders = lookup;
+		return this;
+	}
+
+	/** 3.9.0: "session:user" of every cashier these sessions had, one read for the group. */
+	private Set<String> pastHoldersOf(Collection<Long> sessionIds) {
+		Set<String> held = new HashSet<>();
+		List<Long[]> rows = sessionIds.isEmpty() ? null : safely(() -> pastHolders.apply(sessionIds));
+		if (rows != null) {
+			rows.forEach(row -> held.add(row[0] + ":" + row[1]));
+		}
+		return held;
+	}
+
 	public boolean isOn() {
 		return eventLog.isOn();
 	}
@@ -253,8 +291,9 @@ public class TillEventBatch {
 		accepted.sort(Comparator.comparing(Event::getSeq, Comparator.nullsLast(Comparator.naturalOrder())));
 		List<EventLogEntry> rows = new ArrayList<>();
 		LocalDateTime now = clock.get();
+		Set<String> held = pastHoldersOf(sessions.keySet());
 		for (Event event : accepted) {
-			rows.add(entryOf(event, installId, sender, address, now, users, usersByLogin, sessions, machines,
+			rows.add(entryOf(event, installId, sender, address, now, users, usersByLogin, sessions, held, machines,
 					machineOfAddress));
 		}
 		store(rows, answer);
@@ -347,7 +386,7 @@ public class TillEventBatch {
 
 	private EventLogEntry entryOf(Event event, String installId, UserAccount sender, String address, LocalDateTime now,
 			Map<Long, UserAccount> users, Map<String, UserAccount> usersByLogin, Map<Long, CashierSession> sessions,
-			Map<Long, PosMachine> machines, PosMachine machineOfAddress) {
+			Set<String> held, Map<Long, PosMachine> machines, PosMachine machineOfAddress) {
 		EventCode code = EventCode.valueOf(event.getCode().trim());
 		EventLogEntry entry = new EventLogEntry();
 		Set<String> doubts = new LinkedHashSet<>();
@@ -396,7 +435,8 @@ public class TillEventBatch {
 			} else {
 				entry.setSessionNumber(cut(session.getSessionNumber(), EventLogEntry.SESSION_NUMBER_LENGTH));
 				UserAccount owner = session.getCashier();
-				if (owner != null && entry.getUserId() != null && !owner.getId().equals(entry.getUserId())) {
+				if (owner != null && entry.getUserId() != null && !owner.getId().equals(entry.getUserId())
+						&& !held.contains(session.getId() + ":" + entry.getUserId())) { // 3.9.0: nor a cashier it had
 					doubts.add(SESSION_OF_ANOTHER_USER);
 					notes.add("la session " + session.getSessionNumber() + " est celle de " + AccessEvents.who(owner)
 							+ ", pas de " + (entry.getUserName() != null ? entry.getUserName() : entry.getUserLogin()));

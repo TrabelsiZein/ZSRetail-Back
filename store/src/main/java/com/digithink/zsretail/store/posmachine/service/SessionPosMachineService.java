@@ -144,6 +144,11 @@ public class SessionPosMachineService {
 				&& machine.getAllowedUserIds() != null && machine.getAllowedUserIds().contains(user.getId());
 	}
 
+	/** 3.9.0: the user may hold this machine's drawer: it is for everybody, or the user is in its list and active. */
+	public boolean userMayUse(PosMachine machine, UserAccount user) {
+		return !machine.restrictsUsers() || allowedOn(machine, user);
+	}
+
 	/** The OPENED session on this machine, if any (rule 2; a machine with one is not deactivated, rule 5). */
 	public Optional<CashierSession> openSessionOn(Long posMachineId) {
 		return posMachineId == null ? Optional.empty()
@@ -184,14 +189,16 @@ public class SessionPosMachineService {
 
 	/**
 	 * 3.9.0, "passation de caisse" step 3: the POS machine of this PC and its open session, for the opening page
-	 * ({@code allowed}: the user may open from it).
+	 * ({@code allowed}: the user may open from it), and since step 4a who holds its drawer, for the till's screens.
 	 */
-	public TillPosMachine.Opening openingAt(String remoteAddress, boolean allowed) {
+	public TillPosMachine.Opening openingAt(String remoteAddress, boolean allowed, UserAccount user) {
 		PosMachine machine = machineAt(remoteAddress).filter(m -> Boolean.TRUE.equals(m.getActive())).orElse(null);
 		CashierSession open = machine == null ? null : openSessionOn(machine.getId()).orElse(null);
+		UserAccount holder = open == null ? null : open.getCashier();
 		return new TillPosMachine.Opening(allowed, machine == null ? null : machine.getName(),
-				open == null ? null : open.getSessionNumber(),
-				open == null || open.getCashier() == null ? null : cashierName(open));
+				open == null ? null : open.getId(), open == null ? null : open.getSessionNumber(),
+				holder == null ? null : holder.getId(), holder == null ? null : cashierName(open),
+				holder != null && user != null && holder.getId().equals(user.getId()));
 	}
 
 	private static String cashierName(CashierSession session) {

@@ -45,6 +45,12 @@ public final class JwtTokens {
 	 */
 	public static final long VISIT_MINUTES = 240;
 
+	/**
+	 * 3.9.0, "passation de caisse": the life of the token of a cashier who takes a drawer: a work day, sixteen hours. The
+	 * next morning he identifies himself again.
+	 */
+	public static final long WORK_DAY_MINUTES = 16 * 60;
+
 	private JwtTokens() {
 	}
 
@@ -55,6 +61,17 @@ public final class JwtTokens {
 
 	static Issued login(String issuer, String username, Date now) {
 		Date expiresAt = new Date(now.getTime() + SecurityParams.EXPIRATION);
+		return new Issued(JWT.create().withIssuer(issuer).withSubject(username).withExpiresAt(expiresAt)
+				.sign(Algorithm.HMAC256(SecurityParams.SECRET)), expiresAt);
+	}
+
+	/** 3.9.0: a cashier's token for the day: the login's, the subject alone, {@link #WORK_DAY_MINUTES}. */
+	public static Issued workDay(String issuer, String username) {
+		return workDay(issuer, username, new Date());
+	}
+
+	static Issued workDay(String issuer, String username, Date now) {
+		Date expiresAt = new Date(now.getTime() + WORK_DAY_MINUTES * 60_000L);
 		return new Issued(JWT.create().withIssuer(issuer).withSubject(username).withExpiresAt(expiresAt)
 				.sign(Algorithm.HMAC256(SecurityParams.SECRET)), expiresAt);
 	}

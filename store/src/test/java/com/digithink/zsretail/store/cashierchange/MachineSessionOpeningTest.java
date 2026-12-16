@@ -385,7 +385,7 @@ class MachineSessionOpeningTest {
 		assertEquals(409, refused.getStatusCodeValue());
 		assertEquals("SESSION_OPENED_BY_RESPONSIBLE", ((Map<?, ?>) refused.getBody()).get("code"));
 		TillPosMachine.Opening page = ((TillPosMachine) api.getCurrentPosMachine(pc).getBody()).getOpening();
-		assertEquals(new TillPosMachine.Opening(false, "Caisse 1", null, null), page);
+		assertEquals(new TillPosMachine.Opening(false, "Caisse 1", null, null, null, null, false), page);
 
 		hasRight = true;
 		CashierSession session = (CashierSession) api.openSession(body, pc).getBody();
@@ -397,7 +397,8 @@ class MachineSessionOpeningTest {
 		CashierSession waiting = service.openMachineSession(karim, caisse2.getId(), 200.0);
 		db.flush();
 		pc.setRemoteAddr("10.0.0.2");
-		assertEquals(new TillPosMachine.Opening(true, "Caisse 2", waiting.getSessionNumber(), null),
+		assertEquals(new TillPosMachine.Opening(true, "Caisse 2", waiting.getId(), waiting.getSessionNumber(), null, null,
+				false),
 				((TillPosMachine) api.getCurrentPosMachine(pc).getBody()).getOpening());
 	}
 

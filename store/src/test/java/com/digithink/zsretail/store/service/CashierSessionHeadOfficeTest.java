@@ -57,6 +57,7 @@ class CashierSessionHeadOfficeTest {
 			repositoryCalls.add(method);
 			switch (method) {
 				case "findByCashierAndStatus": return Optional.empty();
+				case "existsBySessionNumber": return false; // 3.9.0
 				case "countByOpenedAtGreaterThanEqual": return 0L;
 				case "save":
 					saved.add((CashierSession) args[0]);

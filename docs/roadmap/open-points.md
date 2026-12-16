@@ -75,6 +75,13 @@ account, and `POST /pos-access` refuses one too (the host included), but every o
 fix would read the account in the filter (one query per request, or a short cache) and answer 403 when it is not
 active; a visit token (four hours) limits the same gap for a visitor.
 
+## The exchange is not covered by the POS machine rule while "passation de caisse" is off
+
+Logged 2026-12-16 (3.9.0, "passation de caisse" step 4a). With the drawer of the POS machine, `PosMachineSellingGuard`
+refuses a sale, a return and a cash movement from another PC than the session's. `POST /exchange` (3.7.0) was never added
+to it; the till hides it there, the server does not refuse it. Step 4a covers it only while the change of cashier is on,
+so that nothing changes with the setting off. A fix: `ExchangeAPI.exchange` in `RESTRICTED`, for every store.
+
 ## "Gestion" from a POS machine: a duplicated tab copies the visit
 
 Logged 2026-12-05 (3.6.0, step F2, Zein: noted, no work now). A visit lives in the tab's `sessionStorage`; a browser

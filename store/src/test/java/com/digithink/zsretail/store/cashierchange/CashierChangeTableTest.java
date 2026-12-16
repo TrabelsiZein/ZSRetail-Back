@@ -181,7 +181,8 @@ class CashierChangeTableTest {
 		for (Method method : CashierChange.class.getMethods()) {
 			assertTrue(!method.getName().startsWith("set"), method.getName());
 		}
-		assertEquals(Arrays.asList("findBySessionIdOrderByChangedAtAscIdAsc", "recordedBy", "save", "sessionsOpenedForOthers"),
+		assertEquals(Arrays.asList("findBySessionIdOrderByChangedAtAscIdAsc", "linesOf", "recordedBy", "save",
+				"sessionsOpenedForOthers"),
 				Arrays.stream(CashierChangeRepository.class.getMethods()).map(Method::getName).sorted()
 						.collect(Collectors.toList()));
 		LocalDateTime now = LocalDateTime.now();

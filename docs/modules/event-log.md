@@ -185,6 +185,8 @@ pending events.
 | `EXCHANGE_DONE` (Notable, 3.7.0) | `ExchangeService.exchange` (its return writes no `RETURN_DONE`, its ticket its `SALE_VALIDATED`) | return | the credit as the amount; the ticket given back, the return, the new ticket and its total, the difference paid, the rest kept as a voucher or given up; the badge's owner (MAKE_RETURN) |
 | `CASH_MOVEMENT` (Notable) | `CashMovementService.record` | movement | type, amount, note; the badge's owner when a badge allowed it |
 | `SESSION_OPENED_FOR_MACHINE` (Notable, 3.9.0) | `CashierSessionService.openMachineSession` | session | the opener, the POS machine, the float as the amount; the float proposed and the gap in the details |
+| `DRAWER_TAKEN`, `CASHIER_CHANGED`, `DRAWER_LEFT`, `DRAWER_RELEASED` (Notable, 3.9.0) | `DrawerHolders` (`cashier-change.md`) | session | who took or left the drawer, the POS machine, who held it before |
+| `DRAWER_TAKE_REFUSED` (Notable), `DRAWER_TAKE_BLOCKED` (Alert, 3.9.0) | `DrawerTaking` | session | the POS machine, the mode, the reason; never a badge code nor a password |
 | `SESSION_OPENED` (Step), `SESSION_OPENING_GAP` (Notable) | `CashierSessionService.openSession` | session | the float; the gap: float left → float typed, the gap as the amount |
 | `SESSION_CLOSED` (Step) / `SESSION_CLOSED_WITH_DIFFERENCE` (Alert) | `closeSessionWithCashCount` | session | expected → counted cash; the difference (counted − expected) as the amount, above 0.01 whatever `ENABLE_CASH_DISCREPANCY_CHECK` says |
 | `SESSION_VERIFIED` (Notable) | `verifySession` | session | the cashier's count → the responsible's; the drawer's withdrawal; the responsible as the user |

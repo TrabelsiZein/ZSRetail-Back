@@ -29,6 +29,7 @@ import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.store.cashmovement.controller.CashMovementAPI;
+import com.digithink.zsretail.store.cashierchange.service.DrawerHolders;
 import com.digithink.zsretail.store.controller.CashierSessionAPI;
 import com.digithink.zsretail.store.controller.ReturnHeaderAPI;
 import com.digithink.zsretail.store.controller.SalesHeaderAPI;
@@ -53,6 +54,11 @@ class PosMachineSellingGuardTest {
 				@Override
 				public UserAccount getCurrentUser() {
 					return loggedUser;
+				}
+			}, new DrawerHolders(null, null, null, null, null, null) { // 3.9.0: off here; on, DrawerTakingTest
+				@Override
+				public boolean isOn() {
+					return false;
 				}
 			});
 

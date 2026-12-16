@@ -7,16 +7,17 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.9.0 — in progress (branch `release/3.9.0`, opened from tag `v3.8.0` on 2026-12-16)
 
 Topic: "passation de caisse" (one session per POS machine, several cashiers one after the other), optional.
-Steps 1 to 3 built (`docs/modules/cashier-change.md`): the screens that credit a sale to a cashier read the ticket's own
+Steps 1 to 4a built (`docs/modules/cashier-change.md`): the screens that credit a sale to a cashier read the ticket's own
 user; the setting, off by default; the table of the changes; a session may have no cashier; the responsible opens
-the session of a POS machine. Not to be turned on in a store that sells before step 4 (taking the drawer at the till).
+the session of a POS machine. Step 4a built: the drawer taken, changed and left at the till. Step 4b to come: the user of a
+held ticket.
 
 ### Features
 - The General setup choice "Passation de caisse" (`CASHIER_CHANGE`, a store only, created `OFF` at the start): `OFF` or
   `WITHOUT_COUNT`; "with count" is not offered until its step is built. Turned on only when the drawer belongs to the POS
   machine, not changed while a session is open, and `CASH_DRAWER_OWNER` does not go back to the cashier while it is on
   (400 `CASHIER_CHANGE_NEEDS_POS_MACHINE`, `CASHIER_CHANGE_SESSIONS_OPEN`, `CASHIER_CHANGE_INVALID`,
-  `CASH_DRAWER_OWNER_CASHIER_CHANGE_ON`). No effect yet. Tests: `CashierChangeSettingTest`,
+  `CASH_DRAWER_OWNER_CASHIER_CHANGE_ON`). Tests: `CashierChangeSettingTest`,
   `ZZDataInitializerCashierChangeTest`.
 - "Passation de caisse", step 3, only while the setting is on: a user with the new right `write:open-machine-session`
   ("Ouvrir la session d'un poste": ADMIN and RESPONSIBLE) opens the session of a POS machine given by its id
@@ -25,6 +26,16 @@ the session of a POS machine. Not to be turned on in a store that sells before s
   (409 `SESSION_OPENED_BY_RESPONSIBLE`); with it the opener holds the drawer at once. New codes `CASHIER_CHANGE_OFF`,
   `POS_MACHINE_IN_USE_WAITING`, `POS_MACHINE_OPEN_SESSION_WAITING`. `GET /cashier-session/current/pos-machine` sends
   `opening`, `GET /cashier-session/live` `cashierChange` and `openedByName`. Tests: `MachineSessionOpeningTest`.
+- "Passation de caisse", step 4a, only while the setting is on: `POST /cashier-session/drawer/take` (by badge or by login and
+  password, the checks and the block of "Gestion"; the holder expected is sent, the second of two cashiers is refused
+  `DRAWER_CHANGED`; the drawer of another POS machine is released; a login token valid 16 hours),
+  `POST /cashier-session/drawer/leave` (refused with lines in the cart), `GET /cashier-session/drawer/block`. A sale, a held
+  ticket, a return, an exchange or a cash movement from a user who does not hold the drawer is refused (409
+  `DRAWER_WAITING`, `DRAWER_TAKEN_OVER`, `DRAWER_NO_SESSION`), and only its holder closes the session. One line of
+  `cashier_change` per change. `opening` sends `sessionId`, `cashierId` and `mine`, `GET /cashier-session/live`
+  `holderSince` and `lastCashierName`. Tests: `DrawerTakingTest`.
+- The events `DRAWER_TAKEN`, `CASHIER_CHANGED`, `DRAWER_LEFT`, `DRAWER_RELEASED`, `DRAWER_TAKE_REFUSED` (Notable) and
+  `DRAWER_TAKE_BLOCKED` (Alert); a late till event of a former cashier of the session is no longer flagged.
 - The General setup amount "Montant fixe d'ouverture" (`FIXED_OPENING_AMOUNT`, a store only, empty): proposed at an opening
   when the last clôture left nothing in the drawer, only while "passation de caisse" is on (400
   `FIXED_OPENING_AMOUNT_INVALID`).
@@ -49,6 +60,11 @@ the session of a POS machine. Not to be turned on in a store that sells before s
 - A session may have no cashier (`CashierSession.cashier` nullable, store and head office): a drawer that waits. Hibernate now reads the cashier with a left join, so such a session, its tickets and its POS
   machine are never silently missing; `CashierSessionRepository.findByCashierAndStatus` and `findByCashier` are written
   out, a missing user no longer reads as "sessions without a cashier". Tests: `SessionWithoutCashierTest`.
+
+### Fixes
+- Session numbers: two POS machines opened at the same instant could get the same number, and the second opening failed on
+  the unique index. The openings of a store now go one after the other and take the next number not used yet, whatever
+  the settings. Tests: `DrawerTakingTest`.
 
 ### DB script
 - `db/3.9.0/update.sql`: the version check (3.8.0 / 3.9.0), the `release-notes` section (one line for the reports), the section

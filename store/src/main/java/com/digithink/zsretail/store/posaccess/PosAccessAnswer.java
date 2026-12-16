@@ -1,6 +1,10 @@
 package com.digithink.zsretail.store.posaccess;
 
+import java.util.HashSet;
 import java.util.Set;
+
+import com.digithink.zsretail.core.model.AppRole;
+import com.digithink.zsretail.core.model.UserAccount;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -29,6 +33,25 @@ public class PosAccessAnswer {
 	private String appRoleName;
 	private String appRoleLabel;
 	private Boolean isPosRole;
+
+	/** The user's fields, as the login answers them; {@code token} null: none is given. */
+	public static PosAccessAnswer of(UserAccount user, String token) {
+		PosAccessAnswer answer = new PosAccessAnswer();
+		answer.setToken(token);
+		answer.setUsername(user.getUsername());
+		answer.setFullName(user.getFullName());
+		AppRole role = user.getAppRole();
+		if (role != null) {
+			answer.setPermissions(role.getPermissions() != null ? new HashSet<>(role.getPermissions()) : new HashSet<>());
+			answer.setAppRoleId(role.getId());
+			answer.setAppRoleName(role.getName());
+			answer.setAppRoleLabel(role.getLabel());
+			answer.setIsPosRole(role.getIsPosRole());
+		} else {
+			answer.setPermissions(new HashSet<>());
+		}
+		return answer;
+	}
 
 	/** A visit's terms; null when {@link #sameUser}. */
 	private Visit visit;

@@ -45,6 +45,20 @@ public interface CashierSessionRepository extends _BaseRepository<CashierSession
 	Optional<CashierSession> findByCashierAndStatus(@Param("cashier") UserAccount cashier,
 			@Param("status") SessionStatus status);
 
+	/** 3.9.0, "passation de caisse": every session of this status the user holds (one at most; none refused if more). */
+	@Query("SELECT s FROM CashierSession s WHERE s.cashier = :cashier AND s.status = :status ORDER BY s.id")
+	List<CashierSession> findAllHeldBy(@Param("cashier") UserAccount cashier, @Param("status") SessionStatus status);
+
+	/**
+	 * 3.9.0: who holds a session's drawer, read from the table itself: the session already loaded in the request may keep
+	 * the cashier of before. Empty: nobody.
+	 */
+	@Query("SELECT k FROM CashierSession s JOIN s.cashier k WHERE s.id = :id")
+	Optional<UserAccount> findHolder(@Param("id") Long id);
+
+	/** 3.9.0: this number is a session's already. */
+	boolean existsBySessionNumber(String sessionNumber);
+
 	List<CashierSession> findByVerifiedBy(UserAccount user);
 	
 	long countByOpenedAtGreaterThanEqual(LocalDateTime date);

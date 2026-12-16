@@ -209,8 +209,8 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 			UserAccount currentUser = currentUserProvider.getCurrentUser();
 			com.digithink.zsretail.store.posmachine.dto.TillPosMachine till = sessionPosMachineService
 					.tillPosMachine(currentUser, http.getRemoteAddr());
-			if (service.cashierChangeOn()) { // 3.9.0, "passation de caisse": the opening page
-				till.setOpening(sessionPosMachineService.openingAt(http.getRemoteAddr(), mayOpenSession()));
+			if (service.cashierChangeOn()) { // 3.9.0, "passation de caisse": the opening page, the till's screens
+				till.setOpening(sessionPosMachineService.openingAt(http.getRemoteAddr(), mayOpenSession(), currentUser));
 			}
 			return ResponseEntity.ok(till);
 		} catch (Exception e) {
@@ -296,13 +296,18 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 	 * (3.2.0, POS machines step 3).
 	 */
 	@PostMapping("/close")
-	public ResponseEntity<?> closeSession(@RequestBody Map<String, Object> request) {
+	public ResponseEntity<?> closeSession(@RequestBody Map<String, Object> request, HttpServletRequest http) {
 		try {
 			log.info("CashierSessionAPI::closeSession");
 			UserAccount currentUser = currentUserProvider.getCurrentUser();
 			java.util.Optional<CashierSession> currentSession = service.getCurrentOpenSession(currentUser);
 
 			if (!currentSession.isPresent()) {
+				// 3.9.0, "passation de caisse": who holds the drawer now (the setting off: the answer of before)
+				java.util.Optional<DrawerRuleException> notHolder = service.notHolder(currentUser, http.getRemoteAddr());
+				if (notHolder.isPresent()) {
+					throw notHolder.get();
+				}
 				return ResponseEntity.badRequest().body(createErrorResponse("No open session found"));
 			}
 
@@ -396,6 +401,9 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 		} catch (CashDiscrepancyException e) {
 			log.warn("CashierSessionAPI::closeSession:cash discrepancy detected: " + e.getMessage());
 			return ResponseEntity.badRequest().body(e.getErrorData());
+		} catch (DrawerRuleException e) { // 3.9.0: only who holds the drawer closes its session
+			log.info("CashierSessionAPI::closeSession refused: {}", e.getMessage());
+			return ResponseEntity.status(409).body(e.body());
 		} catch (IllegalStateException e) {
 			log.error("CashierSessionAPI::closeSession:error: " + e.getMessage(), e);
 			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
@@ -493,6 +501,9 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 			CashierSession closedSession = service.closeSessionWithCashCount(id, closeRequest);
 			com.digithink.zsretail.store.dto.SessionCloseTicketDTO ticketData = service.getSessionCloseTicketData(closedSession.getId());
 			return ResponseEntity.ok(java.util.Map.of("session", closedSession, "sessionCloseTicket", ticketData));
+		} catch (DrawerRuleException e) { // 3.9.0: only who holds the drawer closes its session
+			log.info("CashierSessionAPI::closeSessionById refused: {}", e.getMessage());
+			return ResponseEntity.status(409).body(e.body());
 		} catch (Exception e) {
 			log.error("CashierSessionAPI::closeSessionById:error: " + e.getMessage(), e);
 			return ResponseEntity.status(500).body(createErrorResponse(getDetailedMessage(e)));

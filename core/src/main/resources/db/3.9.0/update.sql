@@ -115,6 +115,7 @@ GO
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.9.0';
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.9.0', 'NEW', N'Caisse en direct : avec la passation de caisse activée, un responsable ouvre la session de chaque poste de caisse, avec un montant d''ouverture fixe si la dernière clôture n''a rien laissé dans le tiroir. L''écart d''ouverture est compté à celui qui a ouvert.'),
+('3.9.0', 'NEW', N'Caisse : avec la passation de caisse activée, les caissiers se relaient sur la session d''un poste de caisse (« Changer de caissier », « Quitter la caisse »), par badge ou par identifiant et mot de passe. Seul le caissier qui tient la caisse vend, rend, saisit un mouvement et ferme la session.'),
 ('3.9.0', 'IMPROVE', N'Caisse : le journal, les rapports des ventes et des sessions par caissier et le filtre « Caissier » de l''historique des tickets se basent sur l''utilisateur qui a fait le ticket, et non plus sur le caissier de la session.');
 GO
 -- <<< section release-notes

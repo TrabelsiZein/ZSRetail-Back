@@ -201,7 +201,8 @@ class StoreEventContextTest {
 		log.contexts.add(context());
 		UserAccount visitor = TillEventsTest.user(7L, "amira", "Amira", "RESPONSIBLE"); // session 3 is open in her name
 		for (EventCode code : java.util.Arrays.asList(EventCode.POS_VISIT_STARTED, EventCode.POS_VISIT_ENDED,
-				EventCode.POS_ACCESS_REFUSED, EventCode.POS_ACCESS_BLOCKED)) {
+				EventCode.POS_ACCESS_REFUSED, EventCode.POS_ACCESS_BLOCKED, EventCode.DRAWER_TAKE_REFUSED,
+				EventCode.DRAWER_TAKE_BLOCKED)) { // 3.9.0: the drawer refused
 			log.eventLog().writeNow(NewEvent.of(code).user(visitor));
 			assertNull(log.only(code.name()).getSessionId(), code + ": not the visitor's own session");
 			assertEquals("Caisse 2", log.only(code.name()).getPosMachineName());

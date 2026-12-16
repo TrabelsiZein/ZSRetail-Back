@@ -86,7 +86,8 @@ machine of the opening (part A) is information only. A store that registered no 
 | 4. Closing is never restricted: the cashier closes their own session from any PC, a responsible or an admin closes and verifies from any PC | `CashierSessionAPI` is outside the guard | — |
 | 5. The choice does not change while any session is open; a POS machine with an open session is not deactivated (nor deleted: it has sessions); its address can be corrected | `CashDrawerSettingCheck`; `PosMachineService.check` | 400 `CASH_DRAWER_OWNER_SESSIONS_OPEN` (count); 400 `POS_MACHINE_OPEN_SESSION` (name, cashier) |
 
-3.9.0: the choice does not go back to `CASHIER` either while "Passation de caisse" is on (`cashier-change.md`).
+3.9.0: the choice does not go back to `CASHIER` either while "Passation de caisse" is on (`cashier-change.md`). While it is on, the selling guard also refuses a user who no longer holds the drawer of
+the session (`DRAWER_*`), and the allowed users are checked when the drawer is taken.
 
 The opening checks the cashier's own open session first (as before: "Cashier already has an open session"), then rule 1,
 then the machine's users (step 4, below: 409 `POS_MACHINE_USER_NOT_ALLOWED`), then rule 2; a refusal opens nothing. The body of every refusal: `{error (English), reason (the code), code, params}`; the

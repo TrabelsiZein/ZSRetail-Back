@@ -73,6 +73,10 @@ public class LiveCashDTO {
 		private String cashierName;
 		/** 3.9.0: who opened it for its POS machine; null: its cashier did. */
 		private String openedByName;
+		/** 3.9.0, step 4a: since when its cashier holds the drawer, or since when nobody does; null: since the opening. */
+		private LocalDateTime holderSince;
+		/** 3.9.0, step 4a: who held the drawer last, while nobody does; null: nobody took it yet. */
+		private String lastCashierName;
 		private LocalDateTime openedAt;
 		private Double openingCash;
 		private long tickets;

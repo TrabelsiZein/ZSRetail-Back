@@ -14,11 +14,11 @@ drawer at the closing and proposed at the next opening.
 | 1 | Journal, sales report per cashier, tickets history's Cashier filter: the ticket's own user | built |
 | 2 | Sessions report per cashier: the same; the setting; the table; `cashier_session.cashier_id` nullable | built |
 | 3 | The responsible opens the session of a POS machine, the drawer waits without a cashier; the fixed opening amount | built |
-| 4 | Take, change, leave at the till, by password or badge; the allowed users checked when taking | to come |
+| 4a | Take, change, leave at the till, by badge or password; the server refuses who does not hold the drawer | built |
+| 4b | The user of a held ticket set at its payment or cancel; the "sessions" total of the report per cashier | to come |
 | then | The changes shown; with count | to come |
 
-**Not to be turned on in a store that sells before step 4**: a session opened without a cashier cannot be sold on nor
-closed from the screens (nobody holds it), and the setting cannot be turned off while it is open.
+Until 4b, a ticket held by one cashier and paid by another still counts for the one who held it.
 
 A closing by the responsible is not wanted (decided 2026-12-16): a cashier closes, the responsible does the clôture. A
 drawer nobody holds is taken by an allowed cashier, then closed by them.
@@ -82,7 +82,7 @@ sell.
 **From the till** (`OpenSession.vue`): `POST /cashier-session/open` asks the right when the setting is on. The user who
 opens there holds the drawer at once (two lines, `OPEN` then `TAKE`), and must be among the allowed users of the POS
 machine, as before. `GET /cashier-session/current/pos-machine` sends `opening` while the setting is on (`allowed`,
-`posMachineName`, `sessionNumber`, `cashierName`): the page shows a message in place of the form when there is nothing to
+`posMachineName`, `sessionNumber`, `cashierName`; step 4a adds `sessionId`, `cashierId`, `mine`): the page shows a message in place of the form when there is nothing to
 open here (not a POS machine, its session waiting for a cashier or held by another one, no session and no right), with
 "Actualiser".
 
@@ -124,6 +124,76 @@ their opening. Without an `OPEN` line (every session with the setting off) nothi
 details the amount proposed and the gap. `SESSION_OPENING_GAP` and `SESSION_OPENED_PREVIOUS_UNVERIFIED` follow as at the
 till, on that POS machine. An opening from the till stays `SESSION_OPENED`.
 
+## Taking, changing and leaving the drawer (step 4a)
+
+The API (`DrawerAPI`, a store only, any signed-in user; the bodies are never logged):
+
+| Call | What |
+|---|---|
+| `POST /cashier-session/drawer/take` `{mode, badgeCode \| username + password, sessionId, holderId}` | takes the drawer of the POS machine that calls; answers `DrawerTaken`: `login` (as a login, with the token), `expiresAt`, the session, `previousCashierName`, `releasedPosMachineName` |
+| `POST /cashier-session/drawer/leave` `{sessionId, cartLines}` | "Quitter la caisse", by its holder; 204 |
+| `GET /cashier-session/drawer/block` | `{blocked, seconds, minutes}` of this POS machine |
+
+**Who takes it** (`DrawerTaking`) is identified by badge or by login and password, always, even just after a login: the
+checks of "Gestion" (`posaccess.PosIdentification`, shared), with their codes `POS_ACCESS_*`. Five refusals in a row block
+the address for five minutes; the count is the drawer's own, not the one of "Gestion". Then the role must hold the cashier
+interface (`read:cashier-interface`) and the user be allowed on the POS machine
+(`pos_machine_user`; no line: everyone); those two refusals are written as events and do not count for the block.
+
+**The token** is a normal login token of the new cashier, valid 16 hours (`JwtTokens.WORK_DAY_MINUTES`), so the tickets
+carry their name. The next morning the login page asks the login and password as always.
+
+**One change at a time** (`DrawerHolders`, the one place that changes `cashier_session.cashier_id` of an open session;
+`DrawerLock` locks the row `CASHIER_CHANGE` of `general_setup`, then the session's row, the one the closing locks). The caller
+sends the session and the holder shown (`holderId`, null for nobody): somebody else took it meanwhile, 409
+`DRAWER_CHANGED`, nothing written. The holder identifying again gets a new token and no line. The cashier holds the drawer
+of another POS machine: it is released in the same transaction, its session waits. The openings take the same lock,
+whatever the setting.
+
+**Lines written**: `TAKE` (nobody held it), `CHANGE`, `LEAVE` (left, or released because its cashier took another one).
+
+**The lock of the server**: with the setting on, `PosMachineSellingGuard` (sales, held tickets, returns, cash movements, and
+the exchange) refuses a user who holds no drawer, and `POST /cashier-session/close` who does not hold that session's. A
+drawer nobody holds must be taken first. The closing, the clôture, the head office copy and the sends to the ERP are
+otherwise unchanged: the session's cashier is who closes it.
+
+| Code | Status | When |
+|---|---|---|
+| `DRAWER_WAITING` (posMachine, session) | 409 | nobody holds it |
+| `DRAWER_TAKEN_OVER` (posMachine, session, cashier) | 409 | another cashier holds it |
+| `DRAWER_NO_SESSION` (posMachine) | 409 | no session open on this POS machine, or none for the user |
+| `DRAWER_CHANGED` (posMachine, session, cashier: empty for nobody) | 409 | it changed hands since the screen read it |
+| `DRAWER_LEAVE_CART_NOT_EMPTY` (count) | 409 | "Quitter la caisse" with lines in the cart (the count is the screen's: the cart is never on the server) |
+| `DRAWER_NO_POS_MACHINE` (address) | 409 | the PC is not an active POS machine |
+| `DRAWER_LOGIN_REQUIRED` | 400 | no login in password mode |
+| `DRAWER_ROLE_NOT_CASHIER` (role), `DRAWER_USER_NOT_ALLOWED` (cashier, posMachine) | 403 | the user |
+| `CASHIER_CHANGE_OFF` | 409 | the setting is off |
+
+**The events** (`DrawerEvents`): `DRAWER_TAKEN`, `CASHIER_CHANGED`, `DRAWER_LEFT`, `DRAWER_RELEASED`, `DRAWER_TAKE_REFUSED`
+(Notable) and `DRAWER_TAKE_BLOCKED` (Alert). A till event of a former cashier of the session, or of one to come, is not
+flagged (`TillEventBatch`, the lines of `cashier_change`).
+
+### The till
+
+Everything follows `opening` of `GET /cashier-session/current/pos-machine` (`sessionId`, `cashierId`, `cashierName`, `mine`),
+not sent while the setting is off: the screens are then those of before and ask nothing more.
+
+- `DrawerWatch.vue` (App.vue) reads it every 15 seconds while a till screen or the opening page shows, when the tab
+  comes back, and as soon as a call is refused because the drawer moved (`libs/axios.js`). A screen whose user does not
+  hold the drawer is locked: "Caisse reprise par X", "En attente d'un caissier", "Vous tenez la caisse du poste Y", "Aucune
+  session ouverte ici". The cart stays in sight and in memory, with "Prendre la caisse" and "Se déconnecter".
+- The POS screen has "Changer de caissier" and "Quitter la caisse" (refused with lines in the cart or an exchange under
+  way). The opening page shows the same identification when its session waits, or is held by another cashier.
+- `DrawerIdentification.vue`: the badge first, the switch to login and password, the way last used kept on the POS machine
+  (`drawerTakeMode`, apart from the one of "Gestion").
+- A change keeps the cart: the new cashier finishes the sale, which is then theirs. The screens are built again for them
+  (`drawerState.screen`, the key of the layout), with their rights; the loyalty member of the ticket goes on.
+- "Caisse en direct": "Caissier actuel : X, depuis 14:05", or "En attente d'un caissier, personne ne tient la caisse depuis
+  14:05 (dernier caissier : X)".
+
+Session numbers: `CashierSessionService.nextSessionNumber` gives the next number not used yet, and the openings take
+`DrawerLock` one after the other, with the setting off too; the unique index on `session_number` was there already.
+
 ## The table `cashier_change`
 
 A store's table (`store.cashierchange.model.CashierChange`), one line each time the drawer of an open session changes
@@ -149,6 +219,8 @@ waits for a cashier (the opening from "Caisse en direct"). What a query on the s
 
 ## Tests
 
+`DrawerTakingTest` (step 4a: take, change, leave, two at once on real threads, the refusals, the block, the selling guard, the
+closing, the numbers; front `tools/pos-drawer-check.mjs`),
 `MachineSessionOpeningTest` (step 3: the opening, the refusals, the till, the amount proposed, the écart on the opener, the
 script), `CashierChangeSettingTest` (read, refusals), `CashierChangeTableTest` (the script, the lines, append-only),
 `ZZDataInitializerCashierChangeTest` (the row), `SessionWithoutCashierTest` (a session without a cashier in every query that

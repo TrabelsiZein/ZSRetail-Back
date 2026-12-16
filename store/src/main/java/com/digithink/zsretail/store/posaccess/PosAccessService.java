@@ -3,7 +3,6 @@ package com.digithink.zsretail.store.posaccess;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.HashSet;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -55,23 +54,21 @@ public class PosAccessService {
 
 	private final CurrentUserProvider currentUserProvider;
 	private final UserAccountRepository users;
-	private final PasswordEncoder passwordEncoder;
 	private final GeneralSetupService generalSetupService;
 	private final PosAccessTries tries;
 	private final PosAccessEvents events;
-	/** A hash no password matches: a login that is nobody's costs the time of a real check. */
-	private final String nobodysHash;
+	/** 3.9.0: who he is, shared with the taking of a drawer ("passation de caisse"). */
+	private final PosIdentification identification;
 
 	public PosAccessService(CurrentUserProvider currentUserProvider, UserAccountRepository users,
 			PasswordEncoder passwordEncoder, GeneralSetupService generalSetupService, PosAccessTries tries,
 			PosAccessEvents events) {
 		this.currentUserProvider = currentUserProvider;
 		this.users = users;
-		this.passwordEncoder = passwordEncoder;
 		this.generalSetupService = generalSetupService;
 		this.tries = tries;
 		this.events = events;
-		this.nobodysHash = passwordEncoder.encode("pos-access:" + System.nanoTime());
+		this.identification = new PosIdentification(users, passwordEncoder, LocalDateTime::now);
 	}
 
 	/**
@@ -117,18 +114,17 @@ public class PosAccessService {
 			log.warn("POS access refused from {} on the POS of {}: blocked for {} more minute(s)", address,
 					host.getUsername(), minutes);
 			events.refusedWhileBlocked(host, via, block, minutes, address);
-			throw new PosAccessRefusal(HttpStatus.TOO_MANY_REQUESTS, PosAccessRefusal.BLOCKED,
-					"Too many refusals from this POS: the access is blocked for " + minutes + " minute(s).", "minutes",
-					minutes, "seconds", block.secondsLeft(at));
+			throw PosIdentification.whileBlocked(block, at);
 		}
 
-		UserAccount entering = byBadge ? byBadge(badgeCode, host, address)
-				: byPassword(request.getUsername(), password, host, address);
-
-		// From here the password or the badge is the user's: what is said names nothing a stranger could not already see
-		if (!Boolean.TRUE.equals(entering.getActive())) {
-			throw counted(address, host, via, entering, new PosAccessRefusal(HttpStatus.FORBIDDEN,
-					PosAccessRefusal.ACCOUNT_INACTIVE, "This account is deactivated."));
+		// From the right password or a valid badge on, what is said names nothing a stranger could not already see
+		PosIdentification.Result found = byBadge ? identification.byBadge(badgeCode)
+				: request.getUsername() == null || request.getUsername().trim().isEmpty()
+						? identification.byPassword(host, password)
+						: identification.byPassword(request.getUsername(), password);
+		UserAccount entering = found.getUser();
+		if (found.getRefusal() != null) {
+			throw counted(address, host, via, entering, found.getRefusal());
 		}
 		if (isCashier(entering)) {
 			throw counted(address, host, via, entering, new PosAccessRefusal(HttpStatus.FORBIDDEN,
@@ -139,7 +135,7 @@ public class PosAccessService {
 		if (sameUser(host, entering)) {
 			tries.succeeded(address);
 			// by badge: it proves who he is, no more; he keeps the token he holds
-			PosAccessAnswer answer = answer(entering,
+			PosAccessAnswer answer = PosAccessAnswer.of(entering,
 					byBadge ? null : JwtTokens.login(issuer, entering.getUsername()).getToken());
 			answer.setSameUser(true);
 			log.info("POS access: {} returns to the admin pages from his own POS ({})", entering.getUsername(),
@@ -154,7 +150,7 @@ public class PosAccessService {
 		}
 		tries.succeeded(address);
 		JwtTokens.Issued issued = JwtTokens.visit(issuer, entering.getUsername(), host.getUsername(), via);
-		PosAccessAnswer answer = answer(entering, issued.getToken());
+		PosAccessAnswer answer = PosAccessAnswer.of(entering, issued.getToken());
 		answer.setSameUser(false);
 		PosAccessAnswer.Visit visit = new PosAccessAnswer.Visit();
 		visit.setHost(host.getUsername());
@@ -206,47 +202,6 @@ public class PosAccessService {
 		events.visitEnded(visitor, host, visit.getHost(), visit.getVia(), why, minutes, address);
 	}
 
-	/** Who the login and the password are; a login that is nobody's and a wrong password are one refusal. */
-	private UserAccount byPassword(String username, String password, UserAccount host, String address) {
-		String typedLogin = username == null ? "" : username.trim();
-		UserAccount entering = typedLogin.isEmpty() ? host : users.findByUsername(typedLogin).orElse(null);
-		boolean hasPassword = entering != null && entering.getPassword() != null;
-		// always one check, so that a login that is nobody's is not answered faster than a wrong password
-		boolean matches = passwordEncoder.matches(password, hasPassword ? entering.getPassword() : nobodysHash);
-		if (!hasPassword || !matches) {
-			// the event names the user when the login is his; the answer is the same for all
-			throw counted(address, host, JwtTokens.VIA_PASSWORD, entering, new PosAccessRefusal(HttpStatus.FORBIDDEN,
-					PosAccessRefusal.WRONG_CREDENTIALS, "Incorrect login or password."));
-		}
-		return entering;
-	}
-
-	/**
-	 * Whose badge it is: known, not revoked, not past its date (the rules of a badge scan at the till, BadgeService).
-	 * The code is never logged.
-	 */
-	private UserAccount byBadge(String badgeCode, UserAccount host, String address) {
-		UserAccount owner = users.findByBadgeCode(badgeCode).orElse(null);
-		if (owner == null) {
-			throw counted(address, host, JwtTokens.VIA_BADGE, null, new PosAccessRefusal(HttpStatus.FORBIDDEN,
-					PosAccessRefusal.BADGE_UNKNOWN, "This badge is not known."));
-		}
-		if (Boolean.TRUE.equals(owner.getBadgeRevoked())) {
-			throw counted(address, host, JwtTokens.VIA_BADGE, owner, new PosAccessRefusal(HttpStatus.FORBIDDEN,
-					PosAccessRefusal.BADGE_REVOKED, "This badge was revoked."));
-		}
-		if (owner.getBadgeExpirationDate() != null && now().isAfter(owner.getBadgeExpirationDate())) {
-			throw counted(address, host, JwtTokens.VIA_BADGE, owner, new PosAccessRefusal(HttpStatus.FORBIDDEN,
-					PosAccessRefusal.BADGE_EXPIRED, "This badge is past its date."));
-		}
-		return owner;
-	}
-
-	/** The badge's dates are the server's local time, as BadgeService reads them. */
-	LocalDateTime now() {
-		return LocalDateTime.now();
-	}
-
 	/**
 	 * Counts the refusal on its address, writes its event and gives it back to be thrown; the refusal that blocks the
 	 * address says so (blocked: true, minutes).
@@ -266,19 +221,7 @@ public class PosAccessService {
 		log.warn("POS access blocked from {} for {} minute(s) after {} refusals in a row", address, minutes,
 				run.getCount());
 		events.refused(host, via, tried, refusal, run, minutes, address);
-		Object[] params = new Object[refusal.getParams().size() * 2 + 6];
-		int i = 0;
-		for (java.util.Map.Entry<String, Object> param : refusal.getParams().entrySet()) {
-			params[i++] = param.getKey();
-			params[i++] = param.getValue();
-		}
-		params[i++] = "blocked";
-		params[i++] = Boolean.TRUE;
-		params[i++] = "minutes";
-		params[i++] = minutes;
-		params[i++] = "seconds";
-		params[i] = run.secondsLeft(at);
-		return new PosAccessRefusal(refusal.getStatus(), refusal.getCode(), refusal.getMessage(), params);
+		return PosIdentification.counted(refusal, run, at);
 	}
 
 	/**
@@ -304,25 +247,6 @@ public class PosAccessService {
 			throw new PosAccessRefusal(HttpStatus.FORBIDDEN, PosAccessRefusal.HOST_UNKNOWN,
 					"The user of this POS machine no longer exists: log in again.");
 		}
-	}
-
-	/** The user's fields, as the login answers them; {@code token} null: none is given. */
-	private static PosAccessAnswer answer(UserAccount user, String token) {
-		PosAccessAnswer answer = new PosAccessAnswer();
-		answer.setToken(token);
-		answer.setUsername(user.getUsername());
-		answer.setFullName(user.getFullName());
-		AppRole role = user.getAppRole();
-		if (role != null) {
-			answer.setPermissions(role.getPermissions() != null ? new HashSet<>(role.getPermissions()) : new HashSet<>());
-			answer.setAppRoleId(role.getId());
-			answer.setAppRoleName(role.getName());
-			answer.setAppRoleLabel(role.getLabel());
-			answer.setIsPosRole(role.getIsPosRole());
-		} else {
-			answer.setPermissions(new HashSet<>());
-		}
-		return answer;
 	}
 
 	/** The rule of the login and of the front: the role's isPosRole flag; no role is no cashier. */

@@ -100,7 +100,7 @@ public class PosAccessTries {
 	}
 
 	/** With the clock given: used by the tests. */
-	PosAccessTries(Supplier<Instant> clock) {
+	public PosAccessTries(Supplier<Instant> clock) {
 		this.clock = clock;
 	}
 

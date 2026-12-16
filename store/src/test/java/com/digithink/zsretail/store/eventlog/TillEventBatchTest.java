@@ -175,6 +175,30 @@ class TillEventBatchTest {
 	}
 
 	@Test
+	@DisplayName("3.9.0, passation de caisse: the late events of a former cashier of the session are theirs, no doubt; one who"
+			+ " never held it is still marked; the lines not read: marked as before")
+	void formerCashier() {
+		TillEventBatch.Event late = event("f-1", "CART_LINE_DELETED", 1L);
+		late.setSessionId(4L); // Sarra's session now, Amine held it before
+		batch().withPastHolders(ids -> java.util.Collections.singletonList(new Long[] { 4L, amine.getId() }))
+				.receive(request(late), amine, "192.168.1.21");
+		org.junit.jupiter.api.Assertions.assertNull(log.only("CART_LINE_DELETED").getDoubt());
+
+		TillEventBatch.Event never = event("f-2", "CART_CLEARED", 2L);
+		never.setSessionId(4L);
+		batch().withPastHolders(ids -> java.util.Collections.singletonList(new Long[] { 4L, 999L }))
+				.receive(request(never), amine, "192.168.1.21");
+		assertEquals("SESSION_OF_ANOTHER_USER", log.only("CART_CLEARED").getDoubt());
+
+		TillEventBatch.Event unread = event("f-3", "CART_LINE_ADDED", 3L);
+		unread.setSessionId(4L);
+		batch().withPastHolders(ids -> {
+			throw new IllegalStateException("the database");
+		}).receive(request(unread), amine, "192.168.1.21");
+		assertEquals("SESSION_OF_ANOTHER_USER", log.only("CART_LINE_ADDED").getDoubt());
+	}
+
+	@Test
 	@DisplayName("The claims not confirmed are kept and marked, never refused: another user's session, a user, a session or"
 			+ " a machine unknown, a till time unreadable")
 	void doubts() {

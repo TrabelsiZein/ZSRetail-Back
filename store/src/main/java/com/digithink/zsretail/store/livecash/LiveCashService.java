@@ -200,6 +200,8 @@ public class LiveCashService {
 		Map<Long, WatchRow> watch = CashWatch.perSession(dashboards, figures, watchRepository, amountsVisible);
 
 		Map<Long, UserAccount> openers = sessionOpeners == null ? new HashMap<>() : sessionOpeners.of(ids);
+		Map<Long, SessionOpeners.LastChange> lastChanges = sessionOpeners == null ? new HashMap<>()
+				: sessionOpeners.lastChanges(ids);
 		for (CashierSession s : open) {
 			SessionFiguresService.Figures f = figures.get(s.getId());
 			CashMovementTotals movements = f.movementTotals();
@@ -212,6 +214,11 @@ public class LiveCashService {
 				o.setCashierName(cashier.getFullName() != null ? cashier.getFullName() : cashier.getUsername());
 			}
 			o.setOpenedByName(SessionOpeners.name(openers.get(s.getId())));
+			SessionOpeners.LastChange lastChange = lastChanges.get(s.getId());
+			if (lastChange != null) {
+				o.setHolderSince(lastChange.getAt());
+				o.setLastCashierName(cashier == null ? lastChange.getBefore() : null);
+			}
 			o.setOpenedAt(s.getOpenedAt());
 			o.setTickets(f.salesCount());
 			o.setLastTicketAt(lastTicket.get(s.getId()));

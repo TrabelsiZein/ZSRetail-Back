@@ -169,7 +169,7 @@ public class PosAccessEvents {
 	// ─── Texts ───────────────────────────────────────────────────────
 
 	/** The reason as the journal says it; the user is named only when the login or the badge is his. */
-	static String reason(PosAccessRefusal refusal, UserAccount tried) {
+	public static String reason(PosAccessRefusal refusal, UserAccount tried) {
 		String who = tried != null ? AccessEvents.who(tried) : null;
 		switch (refusal.getCode()) {
 			case PosAccessRefusal.WRONG_CREDENTIALS:

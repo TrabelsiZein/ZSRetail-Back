@@ -93,6 +93,7 @@ class DrawerHandoverTest {
 			switch (m) {
 				case "findByCashierAndStatus":
 					return sessions.stream().filter(s -> s.getCashier() == a[0] && s.getStatus() == a[1]).findFirst();
+				case "existsBySessionNumber": return false; // 3.9.0
 				case "countByOpenedAtGreaterThanEqual":
 					return (long) sessions.size();
 				case "findById":

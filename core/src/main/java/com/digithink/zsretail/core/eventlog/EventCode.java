@@ -115,6 +115,19 @@ public enum EventCode {
 	SESSION_OPENED(EventSubject.SESSION, STEP, "Session ouverte"),
 	/** 3.9.0, "passation de caisse": a responsible opened the session of a POS machine, its drawer held by nobody. */
 	SESSION_OPENED_FOR_MACHINE(EventSubject.SESSION, NOTABLE, "Session ouverte pour un poste"),
+	/**
+	 * 3.9.0, "passation de caisse" step 4a (store.cashierchange.service.DrawerEvents): a drawer nobody held, taken; the
+	 * drawer passed from a cashier to another (both names, before and after); left by its cashier, nobody taking over;
+	 * released because its cashier took the drawer of another POS machine. Subject and session: the drawer's.
+	 */
+	DRAWER_TAKEN(EventSubject.SESSION, NOTABLE, "Caisse prise"),
+	CASHIER_CHANGED(EventSubject.SESSION, NOTABLE, "Changement de caissier"),
+	DRAWER_LEFT(EventSubject.SESSION, NOTABLE, "Caisse quittée"),
+	DRAWER_RELEASED(EventSubject.SESSION, NOTABLE, "Caisse libérée"),
+	/** A take refused (new value: the refusal's code); the refusals of one run from one address share a group. */
+	DRAWER_TAKE_REFUSED(EventSubject.SESSION, NOTABLE, "Prise de caisse refusée"),
+	/** The refusal that blocks the address and each call refused while it is blocked; the amount is their count. */
+	DRAWER_TAKE_BLOCKED(EventSubject.SESSION, ALERT, "Prise de caisse bloquée"),
 	SESSION_OPENING_GAP(EventSubject.SESSION, NOTABLE, "Écart à l'ouverture"),
 	/** Step 3: opened while the previous session of its drawer is closed but not verified. */
 	SESSION_OPENED_PREVIOUS_UNVERIFIED(EventSubject.SESSION, NOTABLE, "Ouverte sans clôture de la précédente"),
@@ -307,7 +320,7 @@ public enum EventCode {
 	 * dropped): the Journal page and its Excel file show it as a count, never as an amount.
 	 */
 	public static final java.util.Set<EventCode> AMOUNT_IS_COUNT = java.util.Collections.unmodifiableSet(
-			java.util.EnumSet.of(LOGIN_REFUSED_REPEATED, POS_ACCESS_BLOCKED, EVENTLOG_EVENTS_DROPPED, EVENTLOG_CLEANUP,
+			java.util.EnumSet.of(LOGIN_REFUSED_REPEATED, POS_ACCESS_BLOCKED, DRAWER_TAKE_BLOCKED, EVENTLOG_EVENTS_DROPPED, EVENTLOG_CLEANUP,
 			EVENTLOG_CLEANUP_NIGHTLY, CONVENTION_CARDS_GENERATED, CONVENTION_CARDS_IMPORTED,
 			CONVENTION_CARDS_EXPORTED, LOYALTY_MEMBERS_IMPORTED, LOYALTY_LEVELS_UPDATED));
 
