@@ -69,6 +69,7 @@ public class SalesReportService {
         String selectLabel;
         String groupByClause;
         String extraJoin = "";
+        String extraWhere = "";
 
         switch (groupBy.toUpperCase()) {
             case "FAMILY":
@@ -88,9 +89,13 @@ public class SalesReportService {
                 groupByClause = "c.name";
                 break;
             case "CASHIER":
-                extraJoin     = "JOIN sl.salesHeader.cashierSession cs JOIN cs.cashier u ";
-                selectLabel   = "u.username";
-                groupByClause = "u.username";
+                // 3.9.0: the ticket's own user (a session may have several cashiers, "passation de caisse"), its
+                // session's cashier only when the ticket has none; a ticket with neither is left out, as before
+                extraJoin     = "LEFT JOIN sl.salesHeader.createdByUser u "
+                        + "LEFT JOIN sl.salesHeader.cashierSession cs LEFT JOIN cs.cashier su ";
+                selectLabel   = "COALESCE(u.username, su.username)";
+                groupByClause = "COALESCE(u.username, su.username)";
+                extraWhere    = "AND COALESCE(u.username, su.username) IS NOT NULL ";
                 break;
             case "DAY":
                 selectLabel   = "CONCAT(CAST(YEAR(sl.salesHeader.salesDate) AS string), '-', CAST(MONTH(sl.salesHeader.salesDate) AS string), '-', CAST(DAY(sl.salesHeader.salesDate) AS string))";
@@ -120,6 +125,7 @@ public class SalesReportService {
                 extraJoin +
                 "WHERE sl.salesHeader.status = 'COMPLETED' " +
                 "AND sl.salesHeader.salesDate BETWEEN :from AND :to " +
+                extraWhere +
                 "GROUP BY " + groupByClause + " " +
                 "ORDER BY SUM(sl.lineTotalIncludingVat * " + kept + ") DESC";
 

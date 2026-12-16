@@ -352,11 +352,14 @@ public class DayJournalService {
 		return line;
 	}
 
-	/** The session number and its cashier (the user who made the document when it has no session). */
+	/**
+	 * The session number and the document's cashier: the user who made the ticket or the return (3.9.0, "passation de
+	 * caisse": a session may have several cashiers), the session's cashier only when the document has no user.
+	 */
 	private static void session(JournalLine line, CashierSession session, com.digithink.zsretail.core.model.UserAccount user) {
 		line.setSessionNumber(session != null ? session.getSessionNumber() : null);
 		line.setCashierName(SessionReportService
-				.displayName(session != null && session.getCashier() != null ? session.getCashier() : user));
+				.displayName(user == null && session != null ? session.getCashier() : user));
 	}
 
 	// ─── Totals ──────────────────────────────────────────────────────

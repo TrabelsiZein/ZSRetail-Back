@@ -34,6 +34,9 @@ Code cleanup step 5: the stock and stock-movement reports (a head office shows t
 - The sales and purchase reports grouped by FAMILY (`SalesReportService`, test log I-66) count the items without a
   family too, under "—" (`LEFT JOIN i.itemFamily f`; the inner join left them out, and its "No Family" label never
   applied). Their totals now equal the ITEM grouping's.
+- The sales report grouped by CASHIER (3.9.0, "passation de caisse" step 1) groups by the ticket's own user
+  (`created_by_user`), its session's cashier only when the ticket has none; a ticket with neither is left out, as before
+  (`SalesReportCashierTest`). The sessions report grouped by CASHIER still groups by the session's cashier.
 - The sales report (every grouping) takes off the ticket discount (lines × (1 − header %)) and, since 3.1.0 (test log
   I-67), the loyalty points spent the same way: each line × total / (total + points) of its ticket, 1 without points;
   the points share is in the discount column with the ticket discount. Its total is the tickets' paid total (507.498 on

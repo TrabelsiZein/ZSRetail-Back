@@ -2127,10 +2127,16 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("totalAmount"), finalMaxPrice));
 			}
 
-			// Cashier filter
+			// Cashier filter: the ticket's own user, as its details show (3.9.0: a session may have several cashiers), its
+			// session's cashier only when the ticket has none, as the Excel export names it
 			if (finalCashierId != null) {
-				predicates.add(criteriaBuilder.equal(
-						root.get("cashierSession").get("cashier").get("id"), finalCashierId));
+				predicates.add(criteriaBuilder.or(
+						criteriaBuilder.equal(root.get("createdByUser").get("id"), finalCashierId),
+						criteriaBuilder.and(criteriaBuilder.isNull(root.get("createdByUser").get("id")),
+								criteriaBuilder.equal(
+										root.join("cashierSession", javax.persistence.criteria.JoinType.LEFT)
+												.get("cashier").get("id"),
+										finalCashierId))));
 			}
 
 			// Session number filter

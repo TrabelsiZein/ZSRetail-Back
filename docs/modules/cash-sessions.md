@@ -171,8 +171,8 @@ month, `CashierSessionRepository.findByStatusAndOpenedAtGreaterThanEqualAndOpene
 
 **`GET /cashier-session/day-journal?date=YYYY-MM-DD`** (`DayJournalService`, `DayJournalDTO`): `date`, `storeName`,
 `lines[]` in time order, `totals`. 404 when the date has no line, 400 for a date that does not parse.
-- A line: `time`, `number`, `type` (`TICKET`, `RETURN`, `CANCELLED`), `sessionNumber`, `cashierName` (the session's
-  cashier), `customerName` (null for the passenger customer `PASSENGER_CUSTOMER`, and for a return), `totalHT`,
+- A line: `time`, `number`, `type` (`TICKET`, `RETURN`, `CANCELLED`), `sessionNumber`, `cashierName` (since 3.9.0 the user
+  who made the document, `created_by_user`; its session's cashier only when it has none), `customerName` (null for the passenger customer `PASSENGER_CUSTOMER`, and for a return), `totalHT`,
   `totalVat`, `taxStamp`, `totalTTC`, `payments[]` (`methodName`, `amount`).
 - A ticket: HT and VAT as on the session ticket (the ticket discount and the points spread over the rates,
   `SessionReportService.addTicketTtcByRate` and `vatLines`, shared), so HT + VAT + stamp = TTC; `taxStamp` was added

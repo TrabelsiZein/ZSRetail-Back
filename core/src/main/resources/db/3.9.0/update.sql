@@ -33,10 +33,11 @@ END
 GO
 
 -- >>> section release-notes
--- What the application shows of 3.9.0 (French), written again at each run. Empty until a step tells the users
--- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
--- ('3.9.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
+-- What the application shows of 3.9.0 (French), written again at each run. Each step that tells the users something
+-- adds its lines here (type 'NEW' | 'IMPROVE' | 'FIX'); the whole note is read again when the version is closed.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.9.0';
+INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
+('3.9.0', 'IMPROVE', N'Caisse : le journal, le rapport des ventes par caissier et le filtre « Caissier » de l''historique des tickets se basent sur l''utilisateur qui a fait le ticket, et non plus sur le caissier de la session.');
 GO
 -- <<< section release-notes
 

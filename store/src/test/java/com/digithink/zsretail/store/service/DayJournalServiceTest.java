@@ -317,6 +317,26 @@ class DayJournalServiceTest {
 	}
 
 	@Test
+	@DisplayName("3.9.0: several cashiers in one session: each ticket, cancelled ticket and return under its own user, the"
+			+ " session number unchanged; without a user, the session's cashier")
+	void ownUserOfEachLine() {
+		standardDay();
+		UserAccount bilel = new UserAccount();
+		bilel.setUsername("cashier2");
+		bilel.setFullName("Bilel Haddad");
+		sales.stream().filter(s -> !"T1".equals(s.getSalesNumber())).forEach(s -> s.setCreatedByUser(bilel));
+		returns.forEach(r -> r.setCreatedByUser(bilel));
+		sales.stream().filter(s -> "T1".equals(s.getSalesNumber())).forEach(s -> s.setCreatedByUser(session.getCashier()));
+		DayJournalDTO dto = service.build(DAY);
+		assertEquals(Arrays.asList("Amira Ben Salem", "Bilel Haddad", "Bilel Haddad", "Bilel Haddad"),
+				dto.getLines().stream().map(JournalLine::getCashierName).collect(Collectors.toList()));
+		assertTrue(dto.getLines().stream().allMatch(l -> "SESSION261013001".equals(l.getSessionNumber())));
+
+		returns.forEach(r -> r.setCreatedByUser(null));
+		assertEquals("Amira Ben Salem", line(service.build(DAY), "R1").getCashierName());
+	}
+
+	@Test
 	@DisplayName("3.2.0: a ticket paid with a method the admin created (no type): under its name, on the line and in the totals")
 	void methodWithoutType() {
 		PaymentMethod admins = method(20L, "TR-SERVIMAX", "Ticket Servimax", null, 11);

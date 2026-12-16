@@ -65,6 +65,9 @@ The store's side menu (`src/navigation/vertical/index.js`), in this order: **Tab
   - Enhanced details modal with better organization
   - Responsive design for all screen sizes
 
+- **Cashier filter** (3.9.0): the ticket's own user, as the details show, its session's cashier only when the ticket has
+  none (before: always the session's cashier); the list and its Excel export.
+
 - **Excel export** (3.1.2, "Exporter Excel" in the header): `GET /sales-header/history/export` with the list's filters,
   no page (`SalesHeaderService.ticketsHistorySpec`, the list's own filters since then; `TicketsHistoryExport`). Every
   ticket of the filters, newest first, at most 20,000 (`MAX_TICKETS`; beyond, the newest ones, `truncated` with

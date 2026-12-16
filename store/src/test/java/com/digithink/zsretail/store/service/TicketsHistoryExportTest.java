@@ -65,6 +65,8 @@ class TicketsHistoryExportTest {
 	private static TicketsHistoryExport export;
 	private static PaymentMethod card;
 	private static ItemFamily parfums;
+	private static UserAccount first;
+	private static UserAccount second;
 
 	@BeforeAll
 	static void database() throws Exception {
@@ -129,6 +131,15 @@ class TicketsHistoryExportTest {
 		line(today, bravo, "0.5", 30.0, null);
 		pay(today, cash, 20.0);
 		pay(today, card, 50.0);
+		// 3.9.0: T-3 was made by another user than its session's cashier; T-2 by the cashier; T-1 has no user
+		second = new UserAccount();
+		second.setUsername("cashier2");
+		second.setPassword("-");
+		second.setFullName("Caissier Deux");
+		session.persist(second);
+		today.setCreatedByUser(second);
+		yesterday.setCreatedByUser(cashier);
+		first = cashier;
 		session.getTransaction().commit();
 
 		export = new TicketsHistoryExport();
@@ -209,7 +220,7 @@ class TicketsHistoryExportTest {
 
 	@Test
 	@DisplayName("No filter: every ticket newest first, the lines in the tickets' order, counts, payments by method in"
-			+ " display order, the session's cashier; no unit cost without the right")
+			+ " display order, the ticket's cashier; no unit cost without the right")
 	void everything() {
 		TicketsExportDTO answer = export.export(filters(null, null, null, null, null), false, 100);
 		assertEquals(Arrays.asList("T-3", "T-2", "T-1"), numbers(answer));
@@ -223,7 +234,8 @@ class TicketsHistoryExportTest {
 		assertEquals(0, new BigDecimal("2.5").compareTo(today.getQuantity()));
 		assertEquals(20.0, today.getPayments().get("Espèces"), 0.0005);
 		assertEquals(50.0, today.getPayments().get("Carte"), 0.0005);
-		assertEquals("Caissier Un", today.getCashier());
+		assertEquals("Caissier Deux", today.getCashier(), "the ticket's own user");
+		assertEquals("Caissier Un", answer.getTickets().get(2).getCashier(), "no user: the session's cashier");
 		assertEquals("S-1", today.getSessionNumber());
 		assertEquals("C-9", today.getCustomerCode());
 		assertEquals("Société Nour", today.getCustomerName());
@@ -252,6 +264,22 @@ class TicketsHistoryExportTest {
 		assertEquals(Arrays.asList("T-2"),
 				numbers(export.export(filters(null, null, null, null, parfums.getId().toString()), false, 100)));
 		assertEquals(Arrays.asList("T-3", "T-2", "T-1"), numbers(export.export(filters(null, "all", "all", "", "all"), false, 100)));
+	}
+
+	private static List<String> ofCashier(String cashierId, String status) {
+		return numbers(export.export(SalesHeaderService.ticketsHistorySpec(null, null, status, null, null, null, null,
+				null, null, null, cashierId, null), false, 100));
+	}
+
+	@Test
+	@DisplayName("3.9.0: the Cashier filter reads the ticket's own user, not its session's cashier; a ticket without a user"
+			+ " stays with the session's cashier; all: no filter")
+	void cashierFilter() {
+		assertEquals(Arrays.asList("T-3"), ofCashier(second.getId().toString(), null));
+		assertEquals(Arrays.asList("T-2", "T-1"), ofCashier(first.getId().toString(), null));
+		assertEquals(Arrays.asList("T-1"), ofCashier(first.getId().toString(), "CANCELLED"));
+		assertEquals(Arrays.asList("T-3", "T-2", "T-1"), ofCashier("all", null));
+		assertEquals(Arrays.asList(), ofCashier("999999", null));
 	}
 
 	@Test

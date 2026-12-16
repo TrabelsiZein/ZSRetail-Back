@@ -7,9 +7,20 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.9.0 — in progress (branch `release/3.9.0`, opened from tag `v3.8.0` on 2026-12-16)
 
 Topic: "passation de caisse" (one session per POS machine, several cashiers one after the other), optional.
+Step 1 built: the screens that credit a sale to a cashier read the ticket's own user; no setting, no change of the
+sessions.
+
+### Enhancements
+- The cashier of a sale is the ticket's own user (`sales_header.created_by_user`), no longer its session's cashier, in
+  three places: the Journal's lines (`DayJournalService`: tickets, cancelled tickets and returns, the print and the Excel
+  too), the sales report per cashier (`SalesReportService`) and the Cashier filter of the tickets history and its Excel
+  export (`SalesHeaderService.ticketsHistorySpec`). A document without a user stays with its session's cashier. With one
+  cashier per session the results are the same as in 3.8.0; only a part of a table split and paid by another cashier than
+  the session's now counts for the one who made it. The payloads are unchanged. Tests: `DayJournalServiceTest`,
+  `SalesReportCashierTest` (new), `TicketsHistoryExportTest`.
 
 ### DB script
-- `db/3.9.0/update.sql`: the version check (3.8.0 / 3.9.0), an empty `release-notes` section and `APP_VERSION` 3.9.0.
+- `db/3.9.0/update.sql`: the version check (3.8.0 / 3.9.0), the `release-notes` section (one line for step 1) and `APP_VERSION` 3.9.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build
