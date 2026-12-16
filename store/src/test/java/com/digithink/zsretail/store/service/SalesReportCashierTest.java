@@ -25,6 +25,7 @@ import org.springframework.context.annotation.ClassPathScanningCandidateComponen
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 
 import com.digithink.zsretail.core.dto.report.SalesReportRowDTO;
+import com.digithink.zsretail.core.dto.report.SessionReportRowDTO;
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.SalesHeader;
@@ -34,8 +35,8 @@ import com.digithink.zsretail.core.model.enumeration.ItemType;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
 
 /**
- * 3.9.0, "passation de caisse" step 1: the sales report per cashier groups by the ticket's own user, on H2 made by
- * Hibernate. Day 1, one cashier per session: the rows the report gave before (the session's cashier). Day 2, one
+ * 3.9.0, "passation de caisse" steps 1 and 2: the sales report and the sessions report per cashier group by the
+ * ticket's own user, on H2 made by Hibernate. Day 1, one cashier per session: the rows the report gave before (the session's cashier). Day 2, one
  * session of amira with tickets of amira and bilel: each has their own; a ticket without a user stays with the
  * session's cashier; a ticket with neither is left out, as before.
  */
@@ -169,5 +170,27 @@ class SalesReportCashierTest {
 			+ " with neither, left out")
 	void severalCashiersInOneSession() {
 		assertEquals("{bilel=1 / 40.0, amira=2 / 17.0}", rows(DAY_2).toString());
+	}
+
+	/** The sessions report's rows: cashier -> "sessions / tickets / amount". */
+	private static Map<String, String> sessionRows(LocalDate day) {
+		Map<String, String> result = new LinkedHashMap<>();
+		for (SessionReportRowDTO row : report.getSessionReport(day, day, "CASHIER")) {
+			result.put(row.getGroupLabel(), row.getNbSessions() + " / " + row.getNbTransactions() + " / " + row.getTotalAmount());
+		}
+		return result;
+	}
+
+	@Test
+	@DisplayName("Sessions report, one cashier per session: as by the session's cashier")
+	void sessionsReportOneCashier() {
+		assertEquals("{amira=1 / 2 / 60.0, bilel=1 / 1 / 5.0}", sessionRows(DAY_1).toString());
+	}
+
+	@Test
+	@DisplayName("Sessions report, several cashiers in one session: tickets and amounts under their own user, the session"
+			+ " counted for each; with neither user nor session, (no cashier) as before")
+	void sessionsReportSeveralCashiers() {
+		assertEquals("{(no cashier)=0 / 1 / 99.0, bilel=1 / 1 / 40.0, amira=1 / 2 / 17.0}", sessionRows(DAY_2).toString());
 	}
 }

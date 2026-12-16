@@ -350,9 +350,12 @@ public class SalesReportService {
                     nbSessionsExpr = "COUNT(DISTINCT sh.cashierSession.id)";
                     break;
                 default: // CASHIER
-                    extraJoin      = "LEFT JOIN sh.cashierSession cs LEFT JOIN cs.cashier u ";
-                    selectLabel    = "COALESCE(u.username, '(no cashier)')";
-                    groupByClause  = "COALESCE(u.username, '(no cashier)')";
+                    // 3.9.0: the ticket's own user, as the sales report; its session's cashier only when the ticket has
+                    // none. The sessions of a row: those this user sold in (a shared one counts for each of its users)
+                    extraJoin      = "LEFT JOIN sh.createdByUser u "
+                            + "LEFT JOIN sh.cashierSession cs LEFT JOIN cs.cashier su ";
+                    selectLabel    = "COALESCE(u.username, su.username, '(no cashier)')";
+                    groupByClause  = "COALESCE(u.username, su.username, '(no cashier)')";
                     nbSessionsExpr = "COUNT(DISTINCT cs.id)";
                     break;
             }

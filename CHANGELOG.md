@@ -18,6 +18,9 @@ sessions.
   cashier per session the results are the same as in 3.8.0; only a part of a table split and paid by another cashier than
   the session's now counts for the one who made it. The payloads are unchanged. Tests: `DayJournalServiceTest`,
   `SalesReportCashierTest` (new), `TicketsHistoryExportTest`.
+- The sessions report per cashier (`SalesReportService.getSessionReport`) credits the tickets and amounts to the ticket's
+  own user too, its session's cashier only when the ticket has none; its sessions are those the user sold in. Same
+  results with one cashier per session. Tests: `SalesReportCashierTest`.
 
 ### DB script
 - `db/3.9.0/update.sql`: the version check (3.8.0 / 3.9.0), the `release-notes` section (one line for step 1) and `APP_VERSION` 3.9.0.

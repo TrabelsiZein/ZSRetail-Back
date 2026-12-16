@@ -37,7 +37,7 @@ GO
 -- adds its lines here (type 'NEW' | 'IMPROVE' | 'FIX'); the whole note is read again when the version is closed.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.9.0';
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
-('3.9.0', 'IMPROVE', N'Caisse : le journal, le rapport des ventes par caissier et le filtre « Caissier » de l''historique des tickets se basent sur l''utilisateur qui a fait le ticket, et non plus sur le caissier de la session.');
+('3.9.0', 'IMPROVE', N'Caisse : le journal, les rapports des ventes et des sessions par caissier et le filtre « Caissier » de l''historique des tickets se basent sur l''utilisateur qui a fait le ticket, et non plus sur le caissier de la session.');
 GO
 -- <<< section release-notes
 
