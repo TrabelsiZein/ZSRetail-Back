@@ -17,7 +17,7 @@ drawer at the closing and proposed at the next opening.
 | 4a | Take, change, leave at the till, by badge or password; the server refuses who does not hold the drawer | built |
 | 4b | The user of a held ticket set at its payment or cancel; the "sessions" total of the report per cashier; the badge at the login page; the exchange under the POS machine rule, in every store | built |
 | 5 | The passations shown: session details, sessions list, tickets X / Z and closing ticket, "Écarts de caisse"; the head office's session details | built |
-| 6 | The count at the passation. B1 the setting and the columns, B2 the count of who gives up the drawer, B3 the count due by the next cashier and the badge at the login page, B4 the difference per cashier and the closing check, B5 the parts in the answers of the screens and in the exports, B6 "À surveiller" per own user (back end). F1 the setting on its page and the count of who gives up the drawer at the till, F2 the count due by the next cashier at the till and the login page; to come: F3 the parts on the screens | B1-B6, F1, F2 built |
+| 6 | The count at the passation. B1 the setting and the columns, B2 the count of who gives up the drawer, B3 the count due by the next cashier and the badge at the login page, B4 the difference per cashier and the closing check, B5 the parts in the answers of the screens and in the exports, B6 "À surveiller" per own user (back end). F1 the setting on its page and the count of who gives up the drawer at the till, F2 the count due by the next cashier at the till and the login page, F3 the counts and the parts on the screens | built |
 | 6, next | the front | to come |
 
 A closing by the responsible is not wanted (decided 2026-12-16): a cashier closes, the responsible does the clôture. A
@@ -356,6 +356,17 @@ Each ticket, cancelled ticket, discount and return counts for its own user (`cre
 for who did it, each refused scan for who scanned; without a user, for the session's cashier. Whatever the settings. The
 total, and Caisse en direct (per session), do not change. A user who is no session's last cashier has a row of their own.
 An uncounted shared session then has its difference on its last cashier in "Par caissier" and its tickets on each one here.
+
+**The screens** (F3; the front computes nothing, `libs/difference-parts.js`, `DifferenceParts.vue`):
+
+- The session's details: the columns "Comptage", "Espèces comptées" and "Écart" of "Passations de caisse" when a line has a
+  count state, "Écart espèces" in "Ventes par caissier", and "Écart de la session, par caissier": the session's difference, then
+  its parts.
+- The tickets X / Z: after the cashiers, one row per part ("Écart X", "(partagé)", "(après fermeture)").
+- Écarts de caisse: the parts open under the line, unless all are 0; the remark "Écart partagé" is then not repeated. The note
+  over "Par caissier" follows the lines of the page shown.
+- "À surveiller": the links of a user's numbers carry `userId` (`libs/event-log-link.js`); Caisse en direct's are per session.
+- The count step has the width, the row, the buttons and the footer of "Fermer la session".
 
 Tests: `HolderDifferencesTest` (the parts, the page with and without them, the filter, the masking, the Excel file, the
 block per own user, over the real queries).
