@@ -838,7 +838,7 @@ class CashDifferencesTest {
 		assertEquals(java.util.Arrays.asList("Amira", "Bilel"), lines.get(shared.getId()).getSharedCashiers());
 		assertNull(lines.get(gapOnly.getId()).getSharedCashiers(), "no closing difference to share");
 		assertEquals(1L, result.getSharedClosingDifferences());
-		assertEquals("Écart de fermeture partagé : Amira, Bilel", CashDifferencesExcel.remarks(lines.get(shared.getId())));
+		assertEquals("Écart partagé : Amira, Bilel", CashDifferencesExcel.remarks(lines.get(shared.getId())));
 		assertFalse(String.valueOf(CashDifferencesExcel.remarks(lines.get(alone.getId()))).contains("partagé"));
 		CashierRow last = result.getCashiers().stream().filter(r -> "Bilel".equals(r.getCashierName())).findFirst().get();
 		assertEquals(-20.0, last.getClosingTotal(), 1e-9, "whole to the last cashier, no difference per cashier");
@@ -846,7 +846,7 @@ class CashDifferencesTest {
 				new java.io.ByteArrayInputStream(CashDifferencesExcel.of(result)))) {
 			StringBuilder summary = new StringBuilder();
 			book.getSheet("Résumé").forEach(r -> summary.append(r.getCell(0) == null ? "" : r.getCell(0).toString()).append('|'));
-			assertTrue(summary.toString().contains("Écarts de fermeture partagés"), summary.toString());
+			assertTrue(summary.toString().contains("Écarts partagés"), summary.toString());
 		}
 	}
 }

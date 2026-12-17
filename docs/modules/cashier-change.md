@@ -249,7 +249,7 @@ the drawer and sold nothing is listed with zeros.
 | Ticket X / Z | CAISSIERS before the drawer and CONTRÔLE: the number of passations, one row per cashier (tickets, amount) | `SessionReportTicketDTO.sessionCashiers` |
 | Declared closing ticket | the same at its end; the amounts only with "Voir montants session", else the numbers of tickets | `SessionCloseTicketDTO.sessionCashiers` |
 | Sessions list | the current or last cashier, and "n caissiers" (their names on hover) | `cashierNames`, `lastCashierName` |
-| Écarts de caisse | the remark "Écart de fermeture partagé : A, B" on a line with a closing difference, in the Excel file too; a note above "Par caissier" | `Line.sharedCashiers`, `sharedClosingDifferences` |
+| Écarts de caisse | the remark "Écart partagé : A, B" on a line with a difference at the closing or at the clôture, in the Excel file too; a note above "Par caissier" | `Line.sharedCashiers`, `sharedClosingDifferences` |
 | Head office session details | "Ventes par caissier" when the copies of its tickets and returns name several cashiers | `salesByCashier` |
 
 - **The last cashier** (`lastCashierName`) shows for a session nobody holds now, even with one cashier: its cell was "—".

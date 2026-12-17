@@ -117,7 +117,7 @@ public final class CashDifferencesExcel {
 						+ " session ») : " + result.getHiddenOpeningGaps(), null);
 			}
 			if (result.getSharedClosingDifferences() != null) { // 3.9.0, step 5
-				text(summary.createRow(r++), 0, "Écarts de fermeture partagés entre plusieurs caissiers (comptés ci-dessous au"
+				text(summary.createRow(r++), 0, "Écarts partagés entre plusieurs caissiers (comptés ci-dessous au"
 						+ " dernier caissier de la session) : " + result.getSharedClosingDifferences(), null);
 			}
 			r++;
@@ -169,7 +169,7 @@ public final class CashDifferencesExcel {
 			text.append(text.length() > 0 ? " ; " : "").append("Ouverte par ").append(line.getOpenedByName());
 		}
 		if (line.getSharedCashiers() != null) { // 3.9.0, step 5
-			text.append(text.length() > 0 ? " ; " : "").append("Écart de fermeture partagé : ")
+			text.append(text.length() > 0 ? " ; " : "").append("Écart partagé : ")
 					.append(String.join(", ", line.getSharedCashiers()));
 		}
 		if (line.getOpenedWithoutFinalClosing() != null) {
