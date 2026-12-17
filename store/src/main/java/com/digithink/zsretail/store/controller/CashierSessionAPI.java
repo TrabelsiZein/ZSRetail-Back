@@ -210,7 +210,8 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 			com.digithink.zsretail.store.posmachine.dto.TillPosMachine till = sessionPosMachineService
 					.tillPosMachine(currentUser, http.getRemoteAddr());
 			if (service.cashierChangeOn()) { // 3.9.0, "passation de caisse": the opening page, the till's screens
-				till.setOpening(sessionPosMachineService.openingAt(http.getRemoteAddr(), mayOpenSession(), currentUser));
+				till.setOpening(sessionPosMachineService.openingAt(http.getRemoteAddr(), mayOpenSession(), currentUser,
+						service.cashierChangeCount()));
 			}
 			return ResponseEntity.ok(till);
 		} catch (Exception e) {

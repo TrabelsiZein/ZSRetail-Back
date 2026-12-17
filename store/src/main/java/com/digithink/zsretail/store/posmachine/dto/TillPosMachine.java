@@ -56,5 +56,7 @@ public class TillPosMachine {
 		private String cashierName;
 		/** Step 4a: the user of the request holds it; false on the screen of a cashier who no longer does. */
 		private boolean mine;
+		/** Step 6: whether who gives up the drawer counts it (CashierChangeCount): "NEVER", "OPTIONAL" or "MANDATORY". */
+		private String count;
 	}
 }

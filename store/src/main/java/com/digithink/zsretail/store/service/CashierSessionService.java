@@ -213,6 +213,12 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 				&& cashierChangeSetting.mode() != com.digithink.zsretail.store.cashierchange.CashierChangeMode.OFF;
 	}
 
+	/** 3.9.0, step 6: whether the drawer is counted when its cashier gives it up; NEVER while the change is off. */
+	public com.digithink.zsretail.store.cashierchange.CashierChangeCount cashierChangeCount() {
+		return cashierChangeSetting == null ? com.digithink.zsretail.store.cashierchange.CashierChangeCount.NEVER
+				: cashierChangeSetting.count();
+	}
+
 	/**
 	 * 3.9.0, step 4a: one opening at a time in the store, whatever the setting: the number of a session is the count of the
 	 * day, and two openings at once got the same one, the second refused by the database.

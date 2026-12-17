@@ -30,9 +30,12 @@ import lombok.extern.log4j.Log4j2;
 @Log4j2
 public class DrawerOpening {
 
-	/** Where the button is: the cashier's "Fermer la session", the responsible's "Clôturer la session". */
+	/**
+	 * Where the button is: the cashier's "Fermer la session", the responsible's "Clôturer la session", the count of a change
+	 * of cashier ("Changer de caissier", "Quitter la caisse").
+	 */
 	public enum From {
-		CLOSING("fermeture de la session"), FINAL_CLOSING("clôture de la session");
+		CLOSING("fermeture de la session"), FINAL_CLOSING("clôture de la session"), CASHIER_CHANGE("passation de caisse");
 
 		private final String label;
 
@@ -42,7 +45,7 @@ public class DrawerOpening {
 	}
 
 	public static final String BUTTON_OFF = "DRAWER_BUTTON_OFF";
-	/** "Fermer la session" by somebody who does not hold this open session. */
+	/** "Fermer la session", or the count of a change of cashier, by somebody who does not hold this open session. */
 	public static final String NOT_YOUR_SESSION = "DRAWER_BUTTON_NOT_YOUR_SESSION";
 	/** "Clôturer la session" of a session that is not waiting for its clôture. */
 	public static final String NOT_WAITING = "DRAWER_BUTTON_NOT_WAITING";
@@ -82,7 +85,7 @@ public class DrawerOpening {
 	}
 
 	private static void check(CashierSession session, From from, UserAccount user) {
-		if (from == From.CLOSING) {
+		if (from != From.FINAL_CLOSING) {
 			UserAccount holder = session.getCashier();
 			if (session.getStatus() != SessionStatus.OPENED || holder == null || user == null
 					|| !Objects.equals(holder.getId(), user.getId())) {

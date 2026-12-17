@@ -20,6 +20,7 @@ import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.core.repository.CashierSessionRepository;
+import com.digithink.zsretail.store.cashierchange.CashierChangeCount;
 import com.digithink.zsretail.store.posmachine.DrawerOwner;
 import com.digithink.zsretail.store.posmachine.DrawerRuleException;
 import com.digithink.zsretail.store.posmachine.PosMachineException;
@@ -189,16 +190,18 @@ public class SessionPosMachineService {
 
 	/**
 	 * 3.9.0, "passation de caisse" step 3: the POS machine of this PC and its open session, for the opening page
-	 * ({@code allowed}: the user may open from it), and since step 4a who holds its drawer, for the till's screens.
+	 * ({@code allowed}: the user may open from it), since step 4a who holds its drawer, for the till's screens, and since
+	 * step 6 whether the drawer is counted when it is given up.
 	 */
-	public TillPosMachine.Opening openingAt(String remoteAddress, boolean allowed, UserAccount user) {
+	public TillPosMachine.Opening openingAt(String remoteAddress, boolean allowed, UserAccount user,
+			CashierChangeCount count) {
 		PosMachine machine = machineAt(remoteAddress).filter(m -> Boolean.TRUE.equals(m.getActive())).orElse(null);
 		CashierSession open = machine == null ? null : openSessionOn(machine.getId()).orElse(null);
 		UserAccount holder = open == null ? null : open.getCashier();
 		return new TillPosMachine.Opening(allowed, machine == null ? null : machine.getName(),
 				open == null ? null : open.getId(), open == null ? null : open.getSessionNumber(),
 				holder == null ? null : holder.getId(), holder == null ? null : cashierName(open),
-				holder != null && user != null && holder.getId().equals(user.getId()));
+				holder != null && user != null && holder.getId().equals(user.getId()), count.name());
 	}
 
 	private static String cashierName(CashierSession session) {

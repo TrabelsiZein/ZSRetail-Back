@@ -1263,7 +1263,7 @@ class DrawerTakingTest {
 	}
 
 	@Test
-	@DisplayName("What the screens read: whose drawer it is, and whether it is the user's")
+	@DisplayName("What the screens read: whose drawer it is, whether it is the user's, and whether it is counted")
 	void screens() {
 		Long session = opened(caisse1);
 		MockHttpServletRequest pc = new MockHttpServletRequest();
@@ -1271,10 +1271,15 @@ class DrawerTakingTest {
 		Function<Long, TillPosMachine.Opening> page = user -> run(user,
 				r -> ((TillPosMachine) r.api.getCurrentPosMachine(pc).getBody()).getOpening());
 		String number = page.apply(amira).getSessionNumber();
-		assertEquals(new TillPosMachine.Opening(false, "Caisse 1", session, number, null, null, false), page.apply(amira));
+		assertEquals(new TillPosMachine.Opening(false, "Caisse 1", session, number, null, null, false, "NEVER"), page.apply(amira));
 		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
-		assertEquals(new TillPosMachine.Opening(false, "Caisse 1", session, number, amira, "Amira", true), page.apply(amira));
+		assertEquals(new TillPosMachine.Opening(false, "Caisse 1", session, number, amira, "Amira", true, "NEVER"),
+				page.apply(amira));
 		assertFalse(page.apply(sami).isMine());
+		for (String choice : Arrays.asList("OPTIONAL", "MANDATORY", "NEVER")) {
+			count(choice);
+			assertEquals(choice, page.apply(amira).getCount());
+		}
 	}
 
 	// ─── E. The badge at the login page (step 4b) ────────────────────

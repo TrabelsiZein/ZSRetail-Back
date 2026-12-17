@@ -1,8 +1,8 @@
 # The button "Ouvrir le tiroir" (3.9.0, store)
 
-Opens the cash drawer without a sale, from two places only: the cashier's "Fermer la session" popup and the responsible's
-"Clôturer la session" (the session's details, waiting for its clôture). Not on the POS screen. Off by default, independent
-from "passation de caisse".
+Opens the cash drawer without a sale, from three places only: the cashier's "Fermer la session" popup, the responsible's
+"Clôturer la session" (the session's details, waiting for its clôture), and the count of a change of cashier
+(`cashier-change.md`, step 6). Not on the POS screen itself. Off by default, independent from "passation de caisse".
 
 **The application has no command for the drawer.** The Windows printer driver opens it at each print, so the button prints a
 very small slip. The drawer that opens is the one wired to the printer of the PC where the button is clicked.
@@ -17,7 +17,7 @@ server, `drawerOpenButtonEnabled` of `GET /config` for the front (the same rule)
 ## The click
 
 1. The front opens the print window while the click still allows one. Blocked by the browser: a message, nothing recorded.
-2. `POST /cashier-session/{id}/drawer-opening` `{from: CLOSING | FINAL_CLOSING}` writes the event `CASH_DRAWER_OPENED` and
+2. `POST /cashier-session/{id}/drawer-opening` `{from: CLOSING | FINAL_CLOSING | CASHIER_CHANGE}` writes the event `CASH_DRAWER_OPENED` and
    answers `{openedAt, userName, sessionNumber, posMachineName}`.
 3. The front prints the slip with it: "OUVERTURE DU TIROIR", the user, the date and time, the session, the POS machine. No
    logo, compact, the paper width of the POS machine. Not a document of "Modèles de tickets".
@@ -28,17 +28,17 @@ session changes.
 | Code (409) | When |
 |---|---|
 | `DRAWER_BUTTON_OFF` | the setting is off, or the event log |
-| `DRAWER_BUTTON_NOT_YOUR_SESSION` (session) | CLOSING: the session is not open, or held by another |
+| `DRAWER_BUTTON_NOT_YOUR_SESSION` (session) | CLOSING, CASHIER_CHANGE: the session is not open, or held by another |
 | `DRAWER_BUTTON_NOT_WAITING` (session) | FINAL_CLOSING: the session is not closed and waiting for its clôture |
 | `DRAWER_OPENING_NOT_RECORDED` | the event could not be written |
 
-No right of its own. CLOSING is for who holds the session, FINAL_CLOSING asks the right of the session's details
+No right of its own. CLOSING and CASHIER_CHANGE are for who holds the session, FINAL_CLOSING asks the right of the session's details
 (`read:admin-sessions-history`, else 403). 404: no such session; 400: another place.
 
 ## The event
 
 `CASH_DRAWER_OPENED`, "Tiroir-caisse ouvert", Notable (stored at every level): the user, the session, where from ("fermeture de
-la session", "clôture de la session") as the new value, the PC's address. Written by `EventLog.record`, at once and in its own
+la session", "clôture de la session", "passation de caisse") as the new value, the PC's address. Written by `EventLog.record`, at once and in its own
 transaction, which throws when the event is not stored, where `write` and `writeNow` let the gesture go on.
 
 The POS machine is the one of the PC that prints, since its drawer opens; from a PC that is not a POS machine, the session's,

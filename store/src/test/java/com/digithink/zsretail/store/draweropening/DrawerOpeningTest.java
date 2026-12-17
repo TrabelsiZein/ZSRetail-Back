@@ -143,6 +143,23 @@ class DrawerOpeningTest {
 	}
 
 	@Test
+	@DisplayName("The count of a change of cashier: the holder only, as the closing; the event says \"passation de caisse\"")
+	void cashierChange() {
+		mayVerify = false;
+		refused(409, "DRAWER_BUTTON_NOT_YOUR_SESSION", click(7L, "CASHIER_CHANGE", karim, TILL, true));
+		session.setStatus(SessionStatus.CLOSED);
+		refused(409, "DRAWER_BUTTON_NOT_YOUR_SESSION", click(7L, "CASHIER_CHANGE", amira, TILL, true));
+		session.setStatus(SessionStatus.OPENED);
+		session.setCashier(null);
+		refused(409, "DRAWER_BUTTON_NOT_YOUR_SESSION", click(7L, "CASHIER_CHANGE", amira, TILL, true));
+		session.setCashier(amira);
+		assertEquals(200, click(7L, "CASHIER_CHANGE", amira, TILL, true).getStatusCodeValue());
+		EventLogEntry event = log.only("CASH_DRAWER_OPENED");
+		assertEquals("passation de caisse", event.getNewValue());
+		assertTrue(event.getDetails().contains("(passation de caisse) sur le poste « Caisse 1 »"), event.getDetails());
+	}
+
+	@Test
 	@DisplayName("Clôture from an office PC: the session's POS machine, and the details say the PC is not one")
 	void finalClosing() {
 		session.setStatus(SessionStatus.CLOSED);

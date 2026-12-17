@@ -19,9 +19,9 @@ import com.digithink.zsretail.store.posmachine.DrawerRuleException;
 import lombok.extern.log4j.Log4j2;
 
 /**
- * 3.9.0, the button "Ouvrir le tiroir": POST /cashier-session/{id}/drawer-opening {from: CLOSING | FINAL_CLOSING}
- * (docs/modules/drawer-opening.md). 200 the slip to print, its event written; 409 {error, code, params} refused; 404 no such
- * session; 400 another place. No right of its own: CLOSING for who holds the open session, FINAL_CLOSING for who may open
+ * 3.9.0, the button "Ouvrir le tiroir": POST /cashier-session/{id}/drawer-opening {from: CLOSING | FINAL_CLOSING |
+ * CASHIER_CHANGE} (docs/modules/drawer-opening.md). 200 the slip to print, its event written; 409 {error, code, params} refused; 404 no such
+ * session; 400 another place. No right of its own: CLOSING and CASHIER_CHANGE for who holds the open session, FINAL_CLOSING for who may open
  * the session details (the popup's right, read:admin-sessions-history; 403).
  */
 @RestController
@@ -43,7 +43,7 @@ public class DrawerOpeningAPI {
 		try {
 			from = DrawerOpening.From.valueOf(String.valueOf(body.get("from")));
 		} catch (IllegalArgumentException e) {
-			return error(400, "from is CLOSING or FINAL_CLOSING");
+			return error(400, "from is CLOSING, FINAL_CLOSING or CASHIER_CHANGE");
 		}
 		if (from == DrawerOpening.From.FINAL_CLOSING
 				&& !currentUser.currentUserHasPermission(CashierSessionAPI.SESSIONS_PERMISSION)) {

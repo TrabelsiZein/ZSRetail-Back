@@ -58,6 +58,10 @@ the passations shown. Also in this version: the button "Ouvrir le tiroir".
   cashier once identified: 409 `DRAWER_COUNT_DUE` (cashier, skippable), then the take with `countedCash` or, in `OPTIONAL`,
   `countSkipped`; the difference is the cashier's before. Not when the same cashier comes back. Event `DRAWER_COUNTED_BY_NEXT`.
   `POST /login/badge` then signs in without the drawer and answers `countDue`. Tests: `DrawerTakingTest`.
+- "Passation de caisse", step 6, for the count at the till: `opening` of `GET /cashier-session/current/pos-machine` sends
+  `count` (`NEVER`, `OPTIONAL`, `MANDATORY`; nothing while the change of cashier is off); the button "Ouvrir le tiroir" has a
+  third place, `CASHIER_CHANGE`, "passation de caisse" in its event, for the cashier who holds the open session. Tests:
+  `DrawerTakingTest`, `DrawerOpeningTest`.
 - "Passation de caisse", step 5, only for a session several cashiers held (`SessionCashiers`; no field sent otherwise):
   `sessionCashiers` in the session's details (the changes, the tickets, returns and amounts per cashier), on the tickets X / Z
   and on the declared closing ticket (there the amounts only with "Voir montants session"); `cashierNames` and

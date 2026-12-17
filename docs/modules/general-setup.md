@@ -147,14 +147,14 @@ in the language of the screen (before: only the codes of the rows). Tests: `Cash
 `WITHOUT_COUNT`, turned on only with `POS_MACHINE`, not changed while a session is open; while it is on,
 `CASH_DRAWER_OWNER` does not go back to `CASHIER` (400 `CASH_DRAWER_OWNER_CASHIER_CHANGE_ON`). `cashier-change.md`.
 With it, `CASHIER_CHANGE_COUNT`, "Comptage à la passation" (SELECT, a store only, `NEVER`): `NEVER`, `OPTIONAL` or `MANDATORY`, not
-changed while a session is open (400 `CASHIER_CHANGE_COUNT_INVALID`, `CASHIER_CHANGE_COUNT_SESSIONS_OPEN`); the page shows it
-with the screens of step 6.
+changed while a session is open (400 `CASHIER_CHANGE_COUNT_INVALID`, `CASHIER_CHANGE_COUNT_SESSIONS_OPEN`);
+shown only while "Passation de caisse" is not off.
 With it, `FIXED_OPENING_AMOUNT`, "Montant fixe d'ouverture" (NUMBER, a store only, empty): proposed at an opening when the last
 clôture left nothing; shown only while "Passation de caisse" is not off; above 0 with 3 decimals at most, or empty
 (400 `FIXED_OPENING_AMOUNT_INVALID`).
 
 3.9.0, independent of it: `DRAWER_OPEN_BUTTON`, "Bouton « Ouvrir le tiroir »" (BOOLEAN, a store only, `false`): the button of the
-closing and of the clôture; turned on only with the event log (400 `DRAWER_BUTTON_NEEDS_EVENT_LOG`). `drawer-opening.md`.
+closing, of the clôture and of the count at a change of cashier; turned on only with the event log (400 `DRAWER_BUTTON_NEEDS_EVENT_LOG`). `drawer-opening.md`.
 
 A store setting (General Setup, tab "Caisse et clôture", after `CASH_DRAWER_OWNER`, BOOLEAN, created at start-up on a
 store only, `false`; never on a head office): `VERIFY_PREVIOUS_SESSION_BEFORE_OPENING`
