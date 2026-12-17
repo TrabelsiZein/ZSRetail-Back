@@ -32,8 +32,9 @@ import lombok.extern.log4j.Log4j2;
  * token): 204;</li>
  * <li>GET /cashier-session/drawer/block: {blocked, seconds, minutes}, whether this POS machine is blocked now.</li>
  * </ul>
- * countedCash (step 6, here and in DrawerTakeRequest): the cash counted by who holds the drawer. No answer, no refusal says
- * what was expected nor a difference: the count is blind.
+ * countedCash (step 6, here and in DrawerTakeRequest): the cash counted by who holds the drawer, or by who takes it in
+ * their place: asked once they are identified (409 DRAWER_COUNT_DUE), the take then sent again with the count, countSkipped or
+ * holderAbsent. No answer, no refusal says what was expected nor a difference: the count is blind.
  */
 @RestController
 @RequestMapping("cashier-session/drawer")

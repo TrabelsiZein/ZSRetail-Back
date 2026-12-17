@@ -126,10 +126,12 @@ public enum EventCode {
 	DRAWER_RELEASED(EventSubject.SESSION, NOTABLE, "Caisse libérée"),
 	/**
 	 * 3.9.0, "passation de caisse" step 6: the cash counted by the cashier who gives up the drawer (expected, counted); with
-	 * a difference above 0.01 since the count before, an Alert with the difference as the amount; or not counted, by choice.
+	 * a difference above 0.01 since the count before, an Alert with the difference as the amount; counted without a
+	 * difference by the next cashier, in the place of one who could not; or not counted, by choice.
 	 */
 	DRAWER_COUNTED(EventSubject.SESSION, NOTABLE, "Tiroir compté"),
 	DRAWER_COUNTED_WITH_DIFFERENCE(EventSubject.SESSION, ALERT, "Tiroir compté avec écart"),
+	DRAWER_COUNTED_BY_NEXT(EventSubject.SESSION, NOTABLE, "Tiroir compté par le caissier suivant"),
 	DRAWER_COUNT_SKIPPED(EventSubject.SESSION, NOTABLE, "Comptage du tiroir non fait"),
 	/** A take refused (new value: the refusal's code); the refusals of one run from one address share a group. */
 	DRAWER_TAKE_REFUSED(EventSubject.SESSION, NOTABLE, "Prise de caisse refusée"),

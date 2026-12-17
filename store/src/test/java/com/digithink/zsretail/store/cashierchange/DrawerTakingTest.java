@@ -3,6 +3,7 @@ package com.digithink.zsretail.store.cashierchange;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -81,6 +82,7 @@ import com.digithink.zsretail.store.cashierchange.service.DrawerEvents;
 import com.digithink.zsretail.store.cashierchange.service.DrawerHolders;
 import com.digithink.zsretail.store.cashierchange.service.DrawerLock;
 import com.digithink.zsretail.store.cashierchange.service.DrawerTaking;
+import com.digithink.zsretail.store.cashierchange.service.GivenCount;
 import com.digithink.zsretail.store.cashierchange.service.SessionOpeners;
 import com.digithink.zsretail.store.cashmovement.controller.CashMovementAPI;
 import com.digithink.zsretail.store.controller.CashierSessionAPI;
@@ -612,13 +614,13 @@ class DrawerTakingTest {
 		Long session = opened(caisse1);
 		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
 		Request first = new Request(amira);
-		first.holders.take(first.user(sami), first.machine(caisse1), session, amira, null, null);
+		first.holders.take(first.user(sami), first.machine(caisse1), session, amira, GivenCount.NONE);
 		first.db.flush();
 		DrawerRuleException refusal = waits(() -> {
 			Request second = new Request(amira);
 			assertEquals(amira, second.db.get(CashierSession.class, session).getCashier().getId());
 			return assertThrows(DrawerRuleException.class,
-					() -> second.holders.take(second.user(karim), second.machine(caisse1), session, amira, null, null));
+					() -> second.holders.take(second.user(karim), second.machine(caisse1), session, amira, GivenCount.NONE));
 		}, first::commit);
 		assertEquals("DRAWER_CHANGED", refusal.getCode());
 		assertEquals("Sami", refusal.getParams().get("cashier"));
@@ -634,10 +636,10 @@ class DrawerTakingTest {
 		Long first = opened(caisse1);
 		Long second = opened(caisse2);
 		Request one = new Request(karim);
-		one.holders.take(one.user(sami), one.machine(caisse1), first, null, null, null);
+		one.holders.take(one.user(sami), one.machine(caisse1), first, null, GivenCount.NONE);
 		one.db.flush();
 		String released = waits(() -> run(karim,
-				r -> r.holders.take(r.user(sami), r.machine(caisse2), second, null, null, null).getReleasedMachine()), one::commit);
+				r -> r.holders.take(r.user(sami), r.machine(caisse2), second, null, GivenCount.NONE).getReleasedMachine()), one::commit);
 		assertEquals("Caisse 1", released);
 		assertNull(held(first));
 		assertEquals(sami, held(second));
@@ -652,7 +654,7 @@ class DrawerTakingTest {
 		Request stale = new Request(amira);
 		stale.db.get(CashierSession.class, session);
 		assertEquals(204, leave(amira, session, 0).getStatusCodeValue());
-		stale.holders.take(stale.user(amira), stale.machine(caisse1), session, null, null, null);
+		stale.holders.take(stale.user(amira), stale.machine(caisse1), session, null, GivenCount.NONE);
 		stale.commit();
 		assertEquals(amira, held(session));
 		assertEquals(CashierChangeType.TAKE, run(null, r -> r.changes.findBySessionIdOrderByChangedAtAscIdAsc(session))
@@ -810,21 +812,154 @@ class DrawerTakingTest {
 	}
 
 	@Test
-	@DisplayName("Not counted by force: a drawer released is MISSING, said by DRAWER_RELEASED; taken over from a screen that"
-			+ " is not its cashier's, MISSING too, and a count sent from there is not kept as theirs")
-	void countMissing() {
+	@DisplayName("A drawer released is MISSING, said by DRAWER_RELEASED; MANDATORY: the next cashier, identified, is refused"
+			+ " DRAWER_COUNT_DUE naming the one before, no amount, nothing written; their count gives them the drawer and puts"
+			+ " the difference on the one before; a count due is asked once")
+	void countDueMandatory() {
 		count("MANDATORY");
-		Long first = opened(caisse1);
-		Long second = opened(caisse2);
-		taken(take(karim, badge("B-amira", first, null), CAISSE_1));
-		taken(take(karim, badge("B-amira", second, null), CAISSE_2));
+		Long first = releasedBy("B-amira");
 		assertEquals(Arrays.asList("OPEN null", "TAKE null", "LEAVE MISSING"), counts(first));
 		assertTrue(log.only("DRAWER_RELEASED").getDetails().endsWith("en attente d'un caissier. Tiroir non compté."));
 
-		taken(take(karim, counted(badge("B-sami", second, amira), 200.0), CAISSE_2));
-		assertEquals(Arrays.asList("OPEN null", "TAKE null", "CHANGE MISSING"), counts(second));
-		assertTrue(log.only("CASHIER_CHANGED").getDetails().contains("Tiroir non compté par"));
+		refused(403, "POS_ACCESS_BADGE_UNKNOWN", take(karim, counted(badge("B-nobody", first, null), 198.0), CAISSE_1));
+		for (DrawerTakeRequest without : new DrawerTakeRequest[] { badge("B-sami", first, null),
+				skipped(badge("B-sami", first, null)) }) {
+			ResponseEntity<?> due = take(karim, without, CAISSE_1);
+			refused(409, "DRAWER_COUNT_DUE", due);
+			Map<String, Object> params = new HashMap<>();
+			params.put("cashier", "Amira");
+			params.put("skippable", false);
+			assertEquals(params, ((Map<?, ?>) due.getBody()).get("params"));
+		}
+		refused(409, "DRAWER_COUNT_INVALID", take(karim, counted(badge("B-sami", first, null), -1.0), CAISSE_1));
+		assertNull(held(first));
+		assertEquals(3, counts(first).size());
+		assertEquals(1, log.all("DRAWER_TAKE_REFUSED").size(), "the unknown badge only: a count due is no try refused");
 		assertTrue(countEvents().isEmpty());
+
+		taken(take(karim, counted(badge("B-sami", first, null), 198.0), CAISSE_1));
+		assertEquals(sami, held(first));
+		assertEquals("TAKE COUNTED 198.0/200.0 sami>amira", counts(first).get(3));
+		EventLogEntry alert = log.only("DRAWER_COUNTED_WITH_DIFFERENCE");
+		assertEquals("sami", alert.getUserLogin());
+		assertEquals(-2.0, alert.getAmount(), 1e-9);
+		assertTrue(alert.getDetails().contains("à la place de "), alert.getDetails());
+		assertTrue(alert.getDetails().contains(", pour "), alert.getDetails());
+
+		assertEquals(204, leaveCounted(sami, first, 198).getStatusCodeValue());
+		log.only("DRAWER_COUNTED"); // exact since the count before: amira's 2 are not sami's
+		taken(take(karim, badge("B-karim", first, null), CAISSE_1));
+		assertEquals("TAKE null", counts(first).get(5), "counted by who left: nothing due");
+	}
+
+	private static DrawerTakeRequest skipped(DrawerTakeRequest request) {
+		request.setCountSkipped(true);
+		return request;
+	}
+
+	private static DrawerTakeRequest absent(DrawerTakeRequest request) {
+		request.setHolderAbsent(true);
+		return request;
+	}
+
+	/** The session of Caisse 1, its drawer released uncounted by the cashier of this badge, who took Caisse 2's. */
+	private Long releasedBy(String badge) {
+		Long first = opened(caisse1);
+		Long second = opened(caisse2);
+		taken(take(karim, badge(badge, first, null), CAISSE_1));
+		taken(take(karim, badge(badge, second, null), CAISSE_2));
+		return first;
+	}
+
+	@Test
+	@DisplayName("Count due, OPTIONAL: offered (skippable); skipped is kept as SKIPPED with its event, done without a"
+			+ " difference DRAWER_COUNTED_BY_NEXT; the leaver skipped themselves: nothing is asked of the next")
+	void countDueOptional() {
+		count("OPTIONAL");
+		Long first = releasedBy("B-amira");
+		ResponseEntity<?> due = take(karim, badge("B-sami", first, null), CAISSE_1);
+		refused(409, "DRAWER_COUNT_DUE", due);
+		assertEquals(Boolean.TRUE, param(due, "skippable"));
+		taken(take(karim, skipped(badge("B-sami", first, null)), CAISSE_1));
+		assertEquals("TAKE SKIPPED", counts(first).get(3));
+		EventLogEntry skip = log.only("DRAWER_COUNT_SKIPPED");
+		assertEquals("sami", skip.getUserLogin());
+		assertTrue(skip.getDetails().contains("à la place de "), skip.getDetails());
+
+		assertEquals(204, leave(sami, first, 0).getStatusCodeValue());
+		taken(take(karim, badge("B-karim", first, null), CAISSE_1));
+		assertEquals(Arrays.asList("LEAVE SKIPPED", "TAKE null"), counts(first).subList(4, 6));
+
+		taken(take(amira, counted(absent(badge("B-sami", first, karim)), 200.0), CAISSE_1));
+		assertEquals("CHANGE COUNTED 200.0/200.0 sami>karim", counts(first).get(6));
+		assertEquals("sami", log.only("DRAWER_COUNTED_BY_NEXT").getUserLogin());
+	}
+
+	@Test
+	@DisplayName("The same cashier back on the drawer they left uncounted: no count, at the till and at the login page")
+	void countNotDueToTheSame() {
+		count("MANDATORY");
+		Long first = releasedBy("B-amira");
+		taken(take(karim, badge("B-amira", first, null), CAISSE_1));
+		assertEquals("TAKE null", counts(first).get(3));
+		Long second = run(null, r -> r.machines.openSessionOn(caisse2).get().getId());
+		assertEquals("LEAVE MISSING", counts(second).get(2));
+		BadgeSignedIn back = signedIn(signIn("B-amira", CAISSE_2));
+		assertEquals(second, back.getDrawer().getSessionId());
+		assertNull(back.getCountDue());
+		assertTrue(countEvents().isEmpty());
+	}
+
+	@Test
+	@DisplayName("\"Le caissier est absent\": on the holder's own screen the next cashier counts for them, traced; the same"
+			+ " from a screen that is not the holder's, said or not")
+	void holderAbsent() {
+		count("MANDATORY");
+		Long session = opened(caisse1);
+		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+		refused(409, "DRAWER_COUNT_REQUIRED", take(amira, badge("B-sami", session, amira), CAISSE_1));
+		ResponseEntity<?> due = take(amira, absent(badge("B-sami", session, amira)), CAISSE_1);
+		refused(409, "DRAWER_COUNT_DUE", due);
+		assertEquals("Amira", param(due, "cashier"));
+		taken(take(amira, counted(absent(badge("B-sami", session, amira)), 199.0), CAISSE_1));
+		assertTrue(log.only("CASHIER_CHANGED").getDetails().contains("Passation faite en l'absence de "));
+
+		refused(409, "DRAWER_COUNT_DUE", take(amira, badge("B-karim", session, sami), CAISSE_1));
+		taken(take(amira, counted(badge("B-karim", session, sami), 199.0), CAISSE_1));
+		assertEquals(Arrays.asList("OPEN null", "TAKE null", "CHANGE COUNTED 199.0/200.0 sami>amira",
+				"CHANGE COUNTED 199.0/200.0 karim>sami"), counts(session));
+		assertEquals(Arrays.asList("DRAWER_COUNTED_WITH_DIFFERENCE", "DRAWER_COUNTED_BY_NEXT"), countEvents());
+	}
+
+	@Test
+	@DisplayName("Login page, a count due: signed in without the drawer, the answer says whose count and where, no amount;"
+			+ " the drawer they hold elsewhere stays theirs; the count sent with the same badge gives the drawer; nothing due,"
+			+ " one scan as before")
+	void badgeSignInCountDue() {
+		count("MANDATORY");
+		Long first = releasedBy("B-amira");
+		com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+		BadgeSignedIn answer = signedIn(signIn("B-sami", CAISSE_1));
+		assertEquals("sami", answer.getLogin().getUsername());
+		assertEquals("sami", JWT.decode(answer.getLogin().getToken()).getSubject());
+		assertNull(answer.getDrawer());
+		assertNull(held(first));
+		assertEquals("{\"sessionId\":" + first + ",\"sessionNumber\":\"" + answer.getCountDue().getSessionNumber()
+				+ "\",\"posMachineName\":\"Caisse 1\",\"cashierName\":\"Amira\",\"skippable\":false}",
+				json.valueToTree(answer).get("countDue").toString());
+		taken(take(sami, counted(badge("B-sami", first, null), 200.0), CAISSE_1));
+		assertEquals("TAKE COUNTED 200.0/200.0 sami>amira", counts(first).get(3));
+
+		// sami holds Caisse 1 and takes Caisse 2 from amira, whose count is made: Caisse 1 waits, its count due
+		Long second = run(null, r -> r.machines.openSessionOn(caisse2).get().getId());
+		taken(take(amira, counted(badge("B-sami", second, amira), 200.0), CAISSE_2));
+		assertNotNull(signedIn(signIn("B-karim", CAISSE_1)).getCountDue());
+		assertEquals(sami, held(second));
+		taken(take(karim, counted(badge("B-karim", first, null), 200.0), CAISSE_1));
+		assertEquals(204, leaveCounted(karim, first, 200).getStatusCodeValue());
+		BadgeSignedIn oneScan = signedIn(signIn("B-amira", CAISSE_1));
+		assertEquals(first, oneScan.getDrawer().getSessionId());
+		assertFalse(json.valueToTree(oneScan).has("countDue"));
 	}
 
 	@Test
@@ -839,13 +974,15 @@ class DrawerTakingTest {
 			Long first = opened(caisse1);
 			Long second = opened(caisse2);
 			taken(take(karim, badge("B-amira", first, null), CAISSE_1));
-			taken(take(amira, counted(badge("B-sami", first, amira), -5.0), CAISSE_1));
+			taken(take(amira, absent(skipped(counted(badge("B-sami", first, amira), -5.0))), CAISSE_1));
 			taken(take(karim, badge("B-sami", second, null), CAISSE_2));
 			assertEquals(204, leaveCounted(sami, second, "x").getStatusCodeValue());
 			assertEquals(Arrays.asList("OPEN null", "TAKE null", "CHANGE null", "LEAVE null"), counts(first));
 			assertEquals(Arrays.asList("OPEN null", "TAKE null", "LEAVE null"), counts(second));
 			assertTrue(countEvents().isEmpty());
-			assertTrue(log.rows.stream().noneMatch(row -> String.valueOf(row.getDetails()).contains("compté")));
+			assertTrue(log.rows.stream().noneMatch(row -> String.valueOf(row.getDetails()).contains("compté")
+					|| String.valueOf(row.getDetails()).contains("absence")));
+			assertEquals(first, signedIn(signIn("B-amira", CAISSE_1)).getDrawer().getSessionId(), "released: one scan");
 		}
 	}
 
@@ -1103,7 +1240,7 @@ class DrawerTakingTest {
 	void badgeSignInTwoAtOnce() throws Exception {
 		Long session = opened(caisse1);
 		Request first = new Request(amira);
-		first.holders.take(first.user(amira), first.machine(caisse1), session, null, null, null);
+		first.holders.take(first.user(amira), first.machine(caisse1), session, null, GivenCount.NONE);
 		first.db.flush();
 		BadgeSignedIn second = signedIn(waits(() -> signIn("B-sami", CAISSE_1), first::commit));
 		assertEquals("sami", second.getLogin().getUsername());

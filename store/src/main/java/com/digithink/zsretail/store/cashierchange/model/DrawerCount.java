@@ -11,15 +11,22 @@ public final class DrawerCount {
 	private final CountState state;
 	private final Double counted;
 	private final Double expected;
-	private final UserAccount countedBy;
-	private final UserAccount countedFor;
+	/** Who counted, or chose not to; null when MISSING. */
+	private final UserAccount by;
+	/** Whose drawer it was, who carries the difference; null when MISSING. */
+	private final UserAccount holder;
 
-	private DrawerCount(CountState state, Double counted, Double expected, UserAccount countedBy, UserAccount countedFor) {
+	private DrawerCount(CountState state, Double counted, Double expected, UserAccount by, UserAccount holder) {
 		this.state = state;
 		this.counted = counted;
 		this.expected = expected;
-		this.countedBy = countedBy;
-		this.countedFor = countedFor;
+		this.by = by;
+		this.holder = holder;
+	}
+
+	/** Counted, or skipped, by the next cashier in the place of the holder. */
+	public boolean isByNext() {
+		return by != null && !by.getId().equals(holder.getId());
 	}
 
 	/**
@@ -33,8 +40,8 @@ public final class DrawerCount {
 		return new DrawerCount(CountState.COUNTED, counted, expected, countedBy, countedFor);
 	}
 
-	public static DrawerCount skipped() {
-		return new DrawerCount(CountState.SKIPPED, null, null, null, null);
+	public static DrawerCount skipped(UserAccount by, UserAccount holder) {
+		return new DrawerCount(CountState.SKIPPED, null, null, by, holder);
 	}
 
 	public static DrawerCount missing() {

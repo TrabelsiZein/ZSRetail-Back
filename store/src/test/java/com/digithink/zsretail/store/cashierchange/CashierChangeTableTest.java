@@ -164,7 +164,7 @@ class CashierChangeTableTest {
 			CashierChangeRepository changes = new JpaRepositoryFactory(session).getRepository(CashierChangeRepository.class);
 			changes.save(CashierChange.leave(till, bilel, bilel, at.plusHours(5),
 					DrawerCount.counted(298.0, 300.0, bilel, amira)));
-			changes.save(CashierChange.take(till, amira, amira, at));
+			changes.save(CashierChange.take(till, amira, amira, at, null));
 			changes.save(CashierChange.change(till, amira, bilel, bilel, at.plusHours(2), null));
 			session.flush();
 			session.clear();
@@ -201,7 +201,7 @@ class CashierChangeTableTest {
 						.collect(Collectors.toList()));
 		LocalDateTime now = LocalDateTime.now();
 		UserAccount user = new UserAccount();
-		assertThrows(IllegalArgumentException.class, () -> CashierChange.take(new CashierSession(), null, user, now));
+		assertThrows(IllegalArgumentException.class, () -> CashierChange.take(new CashierSession(), null, user, now, null));
 		assertThrows(IllegalArgumentException.class, () -> CashierChange.change(new CashierSession(), null, user, user, now,
 				null));
 		assertThrows(IllegalArgumentException.class, () -> CashierChange.leave(null, user, user, now, null));

@@ -285,7 +285,7 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 					saved.getOpenedAt()));
 			if (cashier != null) {
 				cashierChangeRepository.save(com.digithink.zsretail.store.cashierchange.model.CashierChange.take(saved,
-						cashier, opener, saved.getOpenedAt()));
+						cashier, opener, saved.getOpenedAt(), null));
 			}
 		}
 		// 3.2.0, the opening amount: the float left in the same drawer at its last verification, and the écart

@@ -70,14 +70,15 @@ public class CashierChange {
 			foreignKey = @ForeignKey(name = "fk_cashier_change_recorded_by"))
 	private UserAccount recordedBy;
 
-	/** Step 6: whether the cash was counted; null: no count asked (CASHIER_CHANGE_COUNT on NEVER, an OPEN, a TAKE). */
+	/** Step 6: whether the cash was counted; null: none asked (CASHIER_CHANGE_COUNT on NEVER, an OPEN, a TAKE without a
+	 * count due). */
 	@Enumerated(EnumType.STRING)
 	@Column(name = "count_state", updatable = false, length = 20)
 	private CountState countState;
 
 	/**
-	 * The cash counted by the cashier who LEAVES the drawer (countedBy), and the whole session's expected cash at that
-	 * moment, frozen; null without a count. The difference is computed, never stored: this line's gap (counted - expected)
+	 * The cash counted by the cashier who LEAVES the drawer, or by the next one when they could not
+	 * (countedBy), and the whole session's expected cash at that moment, frozen; null without a count. The difference is computed, never stored: this line's gap (counted - expected)
 	 * less the gap of the session's count before it.
 	 */
 	@Column(name = "counted_cash", updatable = false)
@@ -111,8 +112,10 @@ public class CashierChange {
 			this.countState = count.getState();
 			this.countedCash = count.getCounted();
 			this.expectedCash = count.getExpected();
-			this.countedBy = count.getCountedBy();
-			this.countedFor = count.getCountedFor();
+			if (count.getState() == CountState.COUNTED) {
+				this.countedBy = count.getBy();
+				this.countedFor = count.getHolder();
+			}
 		}
 	}
 
@@ -121,10 +124,11 @@ public class CashierChange {
 		return new CashierChange(session, CashierChangeType.OPEN, null, null, opener, at, null);
 	}
 
-	/** A drawer nobody held, taken. */
+	/** A drawer nobody held, taken; {@code count}: the one due for the cashier before, null when none was. */
 	public static CashierChange take(CashierSession session, UserAccount newCashier, UserAccount recordedBy,
-			LocalDateTime at) {
-		return new CashierChange(session, CashierChangeType.TAKE, null, required(newCashier), recordedBy, at, null);
+			LocalDateTime at, DrawerCount count) {
+		return new CashierChange(session, CashierChangeType.TAKE, null, required(newCashier), recordedBy, at,
+				count);
 	}
 
 	/** The drawer passed from a cashier to another; {@code count}: the old one's, null when none was asked. */

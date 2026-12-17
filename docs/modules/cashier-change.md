@@ -17,8 +17,8 @@ drawer at the closing and proposed at the next opening.
 | 4a | Take, change, leave at the till, by badge or password; the server refuses who does not hold the drawer | built |
 | 4b | The user of a held ticket set at its payment or cancel; the "sessions" total of the report per cashier; the badge at the login page; the exchange under the POS machine rule, in every store | built |
 | 5 | The passations shown: session details, sessions list, tickets X / Z and closing ticket, "Écarts de caisse"; the head office's session details | built |
-| 6 | The count at the passation. B1 the setting and the columns, B2 the count of who gives up the drawer (back end) | built |
-| 6, next | B3 the count due by the next cashier and the badge at the login page; B4 the difference per cashier and the closing check; B5, B6 and the screens | to come |
+| 6 | The count at the passation. B1 the setting and the columns, B2 the count of who gives up the drawer, B3 the count due by the next cashier and the badge at the login page (back end) | built |
+| 6, next | B4 the difference per cashier and the closing check; B5, B6 and the screens | to come |
 
 A closing by the responsible is not wanted (decided 2026-12-16): a cashier closes, the responsible does the clôture. A
 drawer nobody holds is taken by an allowed cashier, then closed by them.
@@ -130,7 +130,7 @@ The API (`DrawerAPI`, a store only, any signed-in user; the bodies are never log
 
 | Call | What |
 |---|---|
-| `POST /cashier-session/drawer/take` `{mode, badgeCode \| username + password, sessionId, holderId, countedCash}` | takes the drawer of the POS machine that calls; answers `DrawerTaken`: `login` (as a login, with the token), `expiresAt`, the session, `previousCashierName`, `releasedPosMachineName` |
+| `POST /cashier-session/drawer/take` `{mode, badgeCode \| username + password, sessionId, holderId, countedCash, countSkipped, holderAbsent}` | takes the drawer of the POS machine that calls; answers `DrawerTaken`: `login` (as a login, with the token), `expiresAt`, the session, `previousCashierName`, `releasedPosMachineName` |
 | `POST /cashier-session/drawer/leave` `{sessionId, cartLines, countedCash}` | "Quitter la caisse", by its holder; 204 |
 | `GET /cashier-session/drawer/block` | `{blocked, seconds, minutes}` of this POS machine |
 
@@ -165,7 +165,7 @@ otherwise unchanged: the session's cashier is who closes it.
 | `DRAWER_NO_SESSION` (posMachine) | 409 | no session open on this POS machine, or none for the user |
 | `DRAWER_CHANGED` (posMachine, session, cashier: empty for nobody) | 409 | it changed hands since the screen read it |
 | `DRAWER_LEAVE_CART_NOT_EMPTY` (count) | 409 | "Quitter la caisse" with lines in the cart (the count is the screen's: the cart is never on the server) |
-| `DRAWER_COUNT_REQUIRED` (cashier), `DRAWER_COUNT_INVALID` | 409 | the count of who holds it ("The count at the passation") |
+| `DRAWER_COUNT_REQUIRED` (cashier), `DRAWER_COUNT_DUE` (cashier, skippable), `DRAWER_COUNT_INVALID` | 409 | the count ("The count at the passation") |
 | `DRAWER_NO_POS_MACHINE` (address) | 409 | the PC is not an active POS machine |
 | `DRAWER_LOGIN_REQUIRED` | 400 | no login in password mode |
 | `DRAWER_ROLE_NOT_CASHIER` (role), `DRAWER_USER_NOT_ALLOWED` (cashier, posMachine) | 403 | the user |
@@ -215,13 +215,31 @@ never refuses anything.
 |---|---|---|
 | "Changer de caissier" from the holder's screen, "Quitter la caisse", with a count | `COUNTED` | `COUNTED` |
 | the same, without | `SKIPPED` | 409 `DRAWER_COUNT_REQUIRED` (cashier) |
-| "Changer de caissier" from the screen of somebody else | `MISSING` | `MISSING` |
 | released, its cashier took another POS machine's | `MISSING` | `MISSING` |
 
-Nothing is asked at the opening nor when a drawer nobody holds is taken (until B3, also after a `MISSING`). An amount is 0 or
-more, 3 decimals at most (409 `DRAWER_COUNT_INVALID`). Whose screen it is comes from the token of the call; a count sent
-from another screen is not kept as the holder's. The two refusals write no event: they are a step of the window, and they do not
-count for the block.
+An amount is 0 or more, 3 decimals at most (409 `DRAWER_COUNT_INVALID`). Whose screen it is comes from the token of the
+call. The refusals of the count write no event: they are a step of the window, and they do not count for the block.
+
+**The count due by the next cashier** (`DrawerCounts.ofTake`), who counts in the place of the one before, when:
+
+- nobody holds the drawer and its last line is a `LEAVE` `MISSING` (it was released);
+- "Changer de caissier" with `holderAbsent` ("Le caissier est absent", any cashier), or from a screen that is not the
+  holder's, said or not.
+
+The take is sent once without a count: the cashier identified and allowed, 409 `DRAWER_COUNT_DUE` says for whom (`cashier`)
+and whether they may skip it (`skippable`: `OPTIONAL`), no amount, and the drawer does not move. It is sent again, the
+identification included, with `countedCash` (`COUNTED`, `counted_by_id` the next cashier, `counted_for_id` the one before, who
+carries the difference) or, in `OPTIONAL`, `countSkipped` (`SKIPPED`). The line is the `TAKE` or the `CHANGE` itself. Sent with
+the count at once, it passes at once.
+
+No count is due: on a session never held; after a count done or skipped by who left; when the same cashier comes back to the
+drawer they left uncounted (their period goes on: the `TAKE` has no state). Who takes a drawer with a count due only to close
+it counts twice: kept, it separates the two cashiers.
+
+**The badge of the login page** (`BadgeSignIn`): a count due, the sign-in is given without the drawer, and `countDue`
+(`sessionId`, `sessionNumber`, `posMachineName`, `cashierName`, `skippable`) is in the answer. The page keeps the badge's code in
+memory for the count step and sends `POST /cashier-session/drawer/take` with it: no second scan. No count due: one scan,
+and no `countDue` in the answer.
 
 **The difference is computed, never stored**: `expected_cash` is the WHOLE session's expected cash at that moment
 (`CashierSessionService.getExpectedCash`), frozen. The gap of a count is counted - expected; the difference of a cashier is
@@ -229,8 +247,9 @@ the gap of their count less the gap of the session's count before it (0 at the o
 session's. Opening 200, A sells 100 and counts 298: gap -2, A -2. B sells 50 and counts 347: gap -3, B -1.
 
 **The events**: `DRAWER_COUNTED` (Notable), `DRAWER_COUNTED_WITH_DIFFERENCE` (Alert, above 0.01, the difference as the
-amount, since the count before: each is said once), `DRAWER_COUNT_SKIPPED` (Notable); the user is who counted or skipped. A
-count missing is said by `DRAWER_RELEASED` or `CASHIER_CHANGED`.
+amount, since the count before: each is said once), `DRAWER_COUNTED_BY_NEXT` (Notable:
+by the next cashier, without a difference; with one it is the Alert, which names both), `DRAWER_COUNT_SKIPPED` (Notable); the user is who counted or skipped. A count missing is said by
+`DRAWER_RELEASED`, a change without its holder by `CASHIER_CHANGED` ("Passation faite en l'absence de X").
 
 **Blind, whatever the settings** (3.9.0): the session's own cashier gets the ticket X of their OPEN session only with "Voir
 montants session" (the ticket Z of their closed session as before), and `CASH_DISCREPANCY` of `POST /cashier-session/close`

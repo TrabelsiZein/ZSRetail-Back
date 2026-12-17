@@ -46,7 +46,7 @@ public final class InMemoryCashierChanges {
 				lines.add(CashierChange.open(session, by, at));
 				break;
 			case TAKE:
-				lines.add(CashierChange.take(session, to, by, at));
+				lines.add(CashierChange.take(session, to, by, at, null));
 				break;
 			case CHANGE:
 				lines.add(CashierChange.change(session, from, to, by, at, null));

@@ -34,7 +34,8 @@ import lombok.extern.log4j.Log4j2;
  * <p>
  * One scan: the session of this POS machine waits for a cashier, the sign-in takes its drawer too, as "Prendre la caisse"
  * would ({@link DrawerHolders#take}: the same rules, the same events). Held by somebody, or no session open: the sign-in
- * alone, and the till's screens of those cases. A drawer that cannot be taken never refuses the sign-in.
+ * alone, and the till's screens of those cases. A drawer that cannot be taken never refuses the sign-in. Step 6: when the
+ * cashier before could not count it, the drawer is not taken and the answer says whose count is due.
  * <p>
  * The token is a work day's (JwtTokens.workDay). It is the user's own, with their rights: that a responsible who signs in
  * with a badge stays on the till is the front's rule (its till mode), the admin pages ask "Gestion" again.
@@ -118,31 +119,37 @@ public class BadgeSignIn {
 		tries.succeeded(address);
 		log.info("Badge sign-in of {} on '{}' ({})", user.getUsername(), machine.getName(), address);
 		events.signedIn(machine, user, address);
-		return new BadgeSignedIn(PosAccessAnswer.of(user, JwtTokens.workDay(issuer, user.getUsername()).getToken()),
-				takeWaitingDrawer(user, machine));
+		return withWaitingDrawer(user, machine,
+				PosAccessAnswer.of(user, JwtTokens.workDay(issuer, user.getUsername()).getToken()));
 	}
 
-	/** The drawer of this POS machine, when its session waits for a cashier; null: nothing to take, or not possible now. */
-	private BadgeSignedIn.Drawer takeWaitingDrawer(UserAccount user, PosMachine machine) {
+	/** The sign-in, with the drawer of this POS machine when its session waits for a cashier, or the count due for it. */
+	private BadgeSignedIn withWaitingDrawer(UserAccount user, PosMachine machine, PosAccessAnswer login) {
+		CashierSession session = null;
 		try {
-			CashierSession session = machines.openSessionOn(machine.getId()).orElse(null);
+			session = machines.openSessionOn(machine.getId()).orElse(null);
 			if (session == null || session.getCashier() != null) {
-				return null;
+				return new BadgeSignedIn(login, null, null);
 			}
-			DrawerHolders.Taken taken = holders.take(user, machine, session.getId(), null, null, null);
+			DrawerHolders.Taken taken = holders.take(user, machine, session.getId(), null, GivenCount.NONE);
 			CashierSession held = taken.getSession();
 			log.info("Drawer of '{}' (session {}) taken by {} at the badge sign-in{}", machine.getName(),
 					held.getSessionNumber(), user.getUsername(), taken.getReleasedMachine() == null ? ""
 							: ", the drawer of '" + taken.getReleasedMachine() + "' released");
-			return new BadgeSignedIn.Drawer(held.getId(), held.getSessionNumber(), machine.getName(),
-					taken.getReleasedMachine());
+			return new BadgeSignedIn(login, new BadgeSignedIn.Drawer(held.getId(), held.getSessionNumber(),
+					machine.getName(), taken.getReleasedMachine()), null);
 		} catch (DrawerRuleException e) { // somebody else was quicker, or the session was closed: the till says it
 			log.info("Drawer of '{}' not taken at the badge sign-in of {}: {}", machine.getName(), user.getUsername(),
 					e.getMessage());
+			if (DrawerCounts.DUE.equals(e.getCode())) {
+				return new BadgeSignedIn(login, null, new BadgeSignedIn.CountDue(session.getId(), session.getSessionNumber(),
+						machine.getName(), String.valueOf(e.getParams().get("cashier")),
+						Boolean.TRUE.equals(e.getParams().get("skippable"))));
+			}
 		} catch (RuntimeException e) { // they are signed in all the same: the waiting page offers the drawer
 			log.warn("Drawer of '{}' not taken at the badge sign-in of {}", machine.getName(), user.getUsername(), e);
 		}
-		return null;
+		return new BadgeSignedIn(login, null, null);
 	}
 
 	private Optional<PosMachine> activeMachine(String address) {

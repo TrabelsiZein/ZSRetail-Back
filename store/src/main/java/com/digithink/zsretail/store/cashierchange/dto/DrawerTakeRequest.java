@@ -24,6 +24,13 @@ public class DrawerTakeRequest {
 	private Long sessionId;
 	/** Who the screen says holds the drawer; null: nobody. */
 	private Long holderId;
-	/** Step 6: the cash the cashier who holds the drawer counted, from their own screen; null: not counted. */
+	/**
+	 * Step 6: the cash counted, by the cashier who holds the drawer from their own screen, else by who takes it in their
+	 * place; null: not counted.
+	 */
 	private Double countedCash;
+	/** Who takes the drawer chooses not to do the count due (DRAWER_COUNT_DUE, skippable). */
+	private boolean countSkipped;
+	/** "Le caissier est absent": the holder is not there, who takes the drawer counts for them. */
+	private boolean holderAbsent;
 }

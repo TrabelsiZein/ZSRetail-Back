@@ -46,23 +46,24 @@ public class DrawerEvents {
 						? "Caisse" + on(machine) + " prise par " + AccessEvents.who(cashier) + " ; personne ne la tenait."
 						: "Changement de caissier" + on(machine) + " : " + AccessEvents.who(cashier)
 								+ " prend la caisse tenue par " + AccessEvents.who(before) + "."
-								+ (missing(count) ? " Tiroir non compté par " + AccessEvents.who(before)
-										+ ", qui n'était pas connecté sur ce poste." : ""))));
+								+ (count != null && count.isByNext() ? " Passation faite en l'absence de "
+										+ AccessEvents.who(before) + "." : ""))));
 	}
 
 	/**
-	 * Step 6: the cash counted by the cashier who gives up the drawer, or the count they skipped; nothing for a count that
-	 * is missing (the release says it). The difference is since the count before ({@code lastGap}), so each is said once;
-	 * above 0.01, as at the closing, it is an Alert.
+	 * Step 6: the cash counted by the cashier who gives up the drawer, or by the next one in their place, or the count
+	 * skipped; nothing for a count that is missing (the release says it). The user is who counted or skipped.
+	 * The difference is since the count before ({@code lastGap}), so each is said once; above 0.01, as at the closing, it is an Alert.
 	 *
 	 * @param next who takes the drawer; null: nobody
 	 */
-	void counted(CashierSession session, UserAccount holder, UserAccount next, PosMachine machine, DrawerCount count,
-			DoubleSupplier lastGap) {
-		String towards = next == null ? " avant de quitter la caisse" : " avant de passer la caisse à " + AccessEvents.who(next);
+	void counted(CashierSession session, UserAccount next, PosMachine machine, DrawerCount count, DoubleSupplier lastGap) {
+		UserAccount by = count.getBy();
+		String towards = count.isByNext() ? " à la place de " + AccessEvents.who(count.getHolder()) + " avant de prendre la caisse"
+				: next == null ? " avant de quitter la caisse" : " avant de passer la caisse à " + AccessEvents.who(next);
 		if (count.getState() == CountState.SKIPPED) {
 			run(EventCode.DRAWER_COUNT_SKIPPED, () -> eventLog.write(of(EventCode.DRAWER_COUNT_SKIPPED, session, machine)
-					.user(holder).details("Tiroir" + on(machine) + " non compté : " + AccessEvents.who(holder)
+					.user(by).details("Tiroir" + on(machine) + " non compté : " + AccessEvents.who(by)
 							+ " a choisi de ne pas compter" + towards + ".")));
 		} else if (count.getState() == CountState.COUNTED) {
 			run(EventCode.DRAWER_COUNTED, () -> {
@@ -70,15 +71,18 @@ public class DrawerEvents {
 				double expected = Quantities.roundAmount(count.getExpected() + gap);
 				double difference = Quantities.roundAmount(count.getCounted() - expected);
 				boolean differs = Math.abs(difference) > TillEvents.DIFFERENCE;
-				eventLog.write(of(differs ? EventCode.DRAWER_COUNTED_WITH_DIFFERENCE : EventCode.DRAWER_COUNTED, session,
-						machine).user(holder).change(TillEvents.money(expected), TillEvents.money(count.getCounted()))
+				EventCode code = differs ? EventCode.DRAWER_COUNTED_WITH_DIFFERENCE
+						: count.isByNext() ? EventCode.DRAWER_COUNTED_BY_NEXT : EventCode.DRAWER_COUNTED;
+				eventLog.write(of(code, session, machine).user(by).change(TillEvents.money(expected), TillEvents.money(count.getCounted()))
 								.amount(differs ? difference : count.getCounted())
-								.details("Tiroir" + on(machine) + " compté par " + AccessEvents.who(holder) + towards
+								.details("Tiroir" + on(machine) + " compté par " + AccessEvents.who(by) + towards
 										+ " : espèces attendues " + TillEvents.money(expected) + ", comptées "
 										+ TillEvents.money(count.getCounted())
 										+ (differs ? ", écart " + TillEvents.signed(difference)
 												+ (difference < 0 ? " (manquant)" : " (excédent)")
-												+ " depuis le dernier comptage ou l'ouverture." : ", sans écart.")));
+												+ " depuis le dernier comptage ou l'ouverture"
+												+ (count.isByNext() ? ", pour " + AccessEvents.who(count.getHolder()) : "")
+												+ "." : ", sans écart.")));
 			});
 		}
 	}

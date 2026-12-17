@@ -5,8 +5,8 @@ public enum CountState {
 
 	/** The cash was counted (counted_cash, expected_cash, counted_by_id, counted_for_id). */
 	COUNTED,
-	/** The cashier who gave up the drawer chose not to count. */
+	/** Who had to count chose not to: the cashier who gave up the drawer, or the next one in their place. */
 	SKIPPED,
-	/** They could not: their drawer was released, or taken over from a screen that was not theirs. */
+	/** The drawer was released, its cashier not in front of it: the count is due by the next cashier. */
 	MISSING;
 }

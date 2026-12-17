@@ -123,12 +123,12 @@ public class DrawerHolders {
 	 * whatever was expected (an answer lost on the way, asked again). Another drawer the cashier holds is released in the
 	 * same transaction.
 	 * <p>
-	 * Step 6: {@code counted} is what the cashier who holds it counted, when the screen is theirs ({@code screenUser}); the
-	 * count and the new holder are one line, so a take refused keeps neither. Nothing is asked for a drawer nobody holds.
+	 * Step 6: {@code given} is the count that comes with it, the holder's or, for one who is not there, the next cashier's
+	 * (DrawerCounts.ofTake); the count and the new holder are one line, so a take refused keeps neither.
 	 */
 	@Transactional(rollbackFor = Exception.class)
 	public Taken take(UserAccount cashier, PosMachine machine, Long sessionId, Long expectedHolderId,
-			UserAccount screenUser, Double counted) {
+			GivenCount given) {
 		requireOn();
 		lock.lock();
 		CashierSession session = machines.openSessionOn(machine.getId()).filter(this::stillOpen)
@@ -141,7 +141,7 @@ public class DrawerHolders {
 				|| !Objects.equals(before == null ? null : before.getId(), expectedHolderId)) {
 			throw changed(session, before, machine);
 		}
-		DrawerCount count = before == null ? null : counts.ofHolder(session, before, screenUser, counted);
+		DrawerCount count = counts.ofTake(session, before, cashier, given);
 		LocalDateTime now = LocalDateTime.now();
 		String released = null;
 		for (CashierSession other : sessions.findAllHeldBy(cashier, SessionStatus.OPENED)) {
@@ -154,9 +154,9 @@ public class DrawerHolders {
 				events.released(other, cashier, left, machine, notCounted);
 			}
 		}
-		countEvent(session, before, cashier, machine, count);
+		countEvent(session, cashier, machine, count);
 		holder(session, cashier, cashier, now);
-		changes.save(before == null ? CashierChange.take(session, cashier, cashier, now)
+		changes.save(before == null ? CashierChange.take(session, cashier, cashier, now, count)
 				: CashierChange.change(session, before, cashier, cashier, now, count));
 		events.taken(session, before, cashier, machine, count);
 		return new Taken(session, before, true, released);
@@ -181,8 +181,8 @@ public class DrawerHolders {
 		if (!same(session.getCashier(), cashier)) {
 			throw notHolder(session, session.getCashier(), machine);
 		}
-		DrawerCount count = counts.ofHolder(session, cashier, cashier, counted);
-		countEvent(session, cashier, null, machine, count);
+		DrawerCount count = counts.ofHolder(session, cashier, counted);
+		countEvent(session, null, machine, count);
 		LocalDateTime now = LocalDateTime.now();
 		holder(session, null, cashier, now);
 		changes.save(CashierChange.leave(session, cashier, cashier, now, count));
@@ -191,10 +191,9 @@ public class DrawerHolders {
 	}
 
 	/** The event of a count done or skipped, before its line is written (DrawerCounts.lastGap reads the lines). */
-	private void countEvent(CashierSession session, UserAccount holder, UserAccount next, PosMachine machine,
-			DrawerCount count) {
+	private void countEvent(CashierSession session, UserAccount next, PosMachine machine, DrawerCount count) {
 		if (count != null) {
-			events.counted(session, holder, next, machine, count, () -> counts.lastGap(session));
+			events.counted(session, next, machine, count, () -> counts.lastGap(session));
 		}
 	}
 

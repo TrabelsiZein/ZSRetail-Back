@@ -41,7 +41,7 @@ import lombok.extern.log4j.Log4j2;
  * <li>their own token, for the work day (JwtTokens.workDay): the tickets carry their name.</li>
  * </ol>
  * The token of the call is only asked to be somebody's: it may be the old cashier's, whose screen it is; a count sent
- * with the take is kept as theirs only then (step 6, DrawerCounts).
+ * with the take is theirs only then, else who takes the drawer counts in their place (step 6, DrawerCounts).
  */
 @Service
 @Log4j2
@@ -138,8 +138,8 @@ public class DrawerTaking {
 
 		DrawerHolders.Taken taken;
 		try {
-			taken = holders.take(cashier, machine, request.getSessionId(), request.getHolderId(), screenUser,
-					request.getCountedCash());
+			taken = holders.take(cashier, machine, request.getSessionId(), request.getHolderId(),
+					new GivenCount(screenUser, request.getCountedCash(), request.isCountSkipped(), request.isHolderAbsent()));
 		} catch (DrawerRuleException e) {
 			log.info("Drawer of '{}' refused to {}: {}", machine.getName(), cashier.getUsername(), e.getMessage());
 			if (DrawerCounts.refusedBy(e)) {
