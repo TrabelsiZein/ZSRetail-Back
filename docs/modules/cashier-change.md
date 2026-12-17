@@ -17,7 +17,7 @@ drawer at the closing and proposed at the next opening.
 | 4a | Take, change, leave at the till, by badge or password; the server refuses who does not hold the drawer | built |
 | 4b | The user of a held ticket set at its payment or cancel; the "sessions" total of the report per cashier; the badge at the login page; the exchange under the POS machine rule, in every store | built |
 | 5 | The passations shown: session details, sessions list, tickets X / Z and closing ticket, "Écarts de caisse"; the head office's session details | built |
-| 6 | The count at the passation. B1 the setting and the columns, B2 the count of who gives up the drawer, B3 the count due by the next cashier and the badge at the login page, B4 the difference per cashier and the closing check, B5 the parts in the answers of the screens and in the exports, B6 "À surveiller" per own user (back end). F1 the setting on its page and the count of who gives up the drawer at the till; to come: F2 the count due by the next cashier, F3 the parts on the screens | B1-B6, F1 built |
+| 6 | The count at the passation. B1 the setting and the columns, B2 the count of who gives up the drawer, B3 the count due by the next cashier and the badge at the login page, B4 the difference per cashier and the closing check, B5 the parts in the answers of the screens and in the exports, B6 "À surveiller" per own user (back end). F1 the setting on its page and the count of who gives up the drawer at the till, F2 the count due by the next cashier at the till and the login page; to come: F3 the parts on the screens | B1-B6, F1, F2 built |
 | 6, next | the front | to come |
 
 A closing by the responsible is not wanted (decided 2026-12-16): a cashier closes, the responsible does the clôture. A
@@ -236,6 +236,8 @@ No count is due: on a session never held; after a count done or skipped by who l
 drawer they left uncounted (their period goes on: the `TAKE` has no state). Who takes a drawer with a count due only to close
 it counts twice: kept, it separates the two cashiers.
 
+"Ouvrir le tiroir" during this count: `POST /cashier-session/drawer/opening`, the body of the take (`drawer-opening.md`).
+
 **The badge of the login page** (`BadgeSignIn`): a count due, the sign-in is given without the drawer, and `countDue`
 (`sessionId`, `sessionNumber`, `posMachineName`, `cashierName`, `skippable`) is in the answer. The page keeps the badge's code in
 memory for the count step and sends `POST /cashier-session/drawer/take` with it: no second scan. No count due: one scan,
@@ -249,7 +251,13 @@ user's (`countAsked`):
 - "Quitter la caisse" has the same count in place of its small confirmation.
 - "Ouvrir le tiroir" is in the count when its setting is on (`from: CASHIER_CHANGE`, `drawer-opening.md`).
 - The same cashier identifies again after counting: the drawer does not move, no count is kept, the window says it.
-- Until F2, `DRAWER_COUNT_DUE` is a sentence that says what to do: the cashier before takes the till back, then counts.
+- The count due by the next cashier (F2, `DrawerCountDue.vue` in `DrawerIdentification.vue`): on `DRAWER_COUNT_DUE` the window goes
+  on with the count, whatever place asked for the drawer (waiting page, locked screen, another cashier's screen). The same
+  identification is sent again with `countedCash` or `countSkipped`; it lives in the window's memory, dropped when it closes.
+- "Le caissier est absent", a link of the count step of "Changer de caissier": the new cashier identifies first, then counts
+  (`holderAbsent`); the window says the count goes on the absent cashier's name.
+- The login page (`Login.vue`): `countDue` in the badge's answer shows the count step in the page. Leaving it: signed in on the
+  waiting page without the drawer, the badge code dropped; "Prendre la caisse" asks for a new scan.
 
 ### The difference per cashier
 

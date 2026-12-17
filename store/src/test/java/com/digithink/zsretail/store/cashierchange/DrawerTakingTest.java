@@ -244,6 +244,7 @@ class DrawerTakingTest {
 		final DrawerTaking taking;
 		final HolderDifferences differences;
 		final BadgeSignInAPI login;
+		final com.digithink.zsretail.store.cashierchange.controller.DrawerCountOpeningAPI countOpening;
 		final CashierSessionService service;
 		final CashierSessionAPI api = new CashierSessionAPI();
 		final PosMachineSellingGuard guard;
@@ -299,10 +300,16 @@ class DrawerTakingTest {
 				login = new BadgeSignInAPI(signIn.newInstance(setting, machines, holders, new BadgeSignInEvents(log.eventLog()),
 						jpa.getRepository(UserAccountRepository.class), ENCODER, loginTries));
 				ApplicationModeService mode = new ApplicationModeService();
-				set(mode, ApplicationModeService.class, "environment", new MockEnvironment());
+				set(mode, ApplicationModeService.class, "environment", new MockEnvironment().withProperty("eventlog.enabled", "true"));
 				Method initOwnership = ApplicationModeService.class.getDeclaredMethod("initOwnership");
 				initOwnership.setAccessible(true);
 				initOwnership.invoke(mode);
+				countOpening = new com.digithink.zsretail.store.cashierchange.controller.DrawerCountOpeningAPI(
+						new com.digithink.zsretail.store.cashierchange.service.DrawerCountOpening(taking, holders,
+								new com.digithink.zsretail.store.draweropening.DrawerOpening(
+										new com.digithink.zsretail.store.draweropening.DrawerOpenButton(setups, mode), sessions, machines,
+										log.eventLog())),
+						current);
 				set(service, CashierSessionService.class, "cashierSessionRepository", sessions);
 				set(service, CashierSessionService.class, "expectedCashSums", (com.digithink.zsretail.store.service.ExpectedCashSums) all -> {
 					Map<Long, com.digithink.zsretail.store.service.ExpectedCashSums.Sums> sums = new HashMap<>();
@@ -856,6 +863,79 @@ class DrawerTakingTest {
 		log.only("DRAWER_COUNTED"); // exact since the count before: amira's 2 are not sami's
 		taken(take(karim, badge("B-karim", first, null), CAISSE_1));
 		assertEquals("TAKE null", counts(first).get(5), "counted by who left: nothing due");
+	}
+
+	private ResponseEntity<?> openToCount(Long screen, DrawerTakeRequest body, String address) {
+		return run(screen, r -> {
+			MockHttpServletRequest http = new MockHttpServletRequest("POST", "/cashier-session/drawer/opening");
+			http.setRemoteAddr(address);
+			return r.countOpening.open(body, http);
+		});
+	}
+
+	private void openButton(String value) {
+		run(null, r -> {
+			setting(r.db, AppConfigAPI.DRAWER_OPEN_BUTTON, value);
+			return null;
+		});
+	}
+
+	@Test
+	@DisplayName("\"Ouvrir le tiroir\" in a count due: the event in the name of who counts, for the cashier before; the drawer"
+			+ " does not change hands; absent, the event is never the absent cashier's")
+	void openToCountDue() {
+		count("MANDATORY");
+		openButton("true");
+		Long first = releasedBy("B-amira");
+		ResponseEntity<?> answer = openToCount(karim, badge("B-sami", first, null), CAISSE_1);
+		assertEquals(200, answer.getStatusCodeValue(), String.valueOf(answer.getBody()));
+		com.digithink.zsretail.store.draweropening.DrawerOpeningSlip slip = (com.digithink.zsretail.store.draweropening.DrawerOpeningSlip) answer
+				.getBody();
+		assertEquals("Sami", slip.getUserName());
+		assertEquals("Caisse 1", slip.getPosMachineName());
+		EventLogEntry event = log.only("CASH_DRAWER_OPENED");
+		assertEquals("sami", event.getUserLogin());
+		assertEquals(first, event.getSessionId());
+		assertEquals("passation de caisse, pour compter à la place de Amira", event.getNewValue());
+		assertTrue(event.getDetails().contains("pour compter à la place de Amira) sur le poste « Caisse 1 »"), event.getDetails());
+		assertNull(held(first));
+		assertEquals(3, counts(first).size(), "nothing written but the event");
+
+		taken(take(karim, counted(badge("B-sami", first, null), 200.0), CAISSE_1));
+		assertEquals(200, openToCount(sami, absent(badge("B-karim", first, sami)), CAISSE_1).getStatusCodeValue());
+		assertEquals("karim", log.all("CASH_DRAWER_OPENED").get(1).getUserLogin());
+		assertEquals(200, openToCount(amira, badge("B-karim", first, sami), CAISSE_1).getStatusCodeValue(),
+				"a screen that is not the holder's");
+		assertEquals(sami, held(first));
+	}
+
+	@Test
+	@DisplayName("\"Ouvrir le tiroir\" refused, nothing recorded: no count due from them, the button or the count off, the drawer"
+			+ " changed hands, a role without the till; five unknown badges block it as the take, with one count for both")
+	void openToCountRefused() {
+		count("OPTIONAL");
+		openButton("true");
+		Long first = releasedBy("B-amira");
+		refused(409, "DRAWER_COUNT_NOT_DUE", openToCount(karim, badge("B-amira", first, null), CAISSE_1));
+		refused(409, "DRAWER_CHANGED", openToCount(karim, badge("B-sami", first, sami), CAISSE_1));
+		refused(403, "DRAWER_ROLE_NOT_CASHIER", openToCount(karim, badge("B-nadia", first, null), CAISSE_1));
+		openButton("false");
+		refused(409, "DRAWER_BUTTON_OFF", openToCount(karim, badge("B-sami", first, null), CAISSE_1));
+		openButton("true");
+		count("NEVER");
+		refused(409, "DRAWER_COUNT_NOT_DUE", openToCount(karim, badge("B-sami", first, null), CAISSE_1));
+		count("OPTIONAL");
+		taken(take(karim, skipped(badge("B-sami", first, null)), CAISSE_1));
+		refused(409, "DRAWER_COUNT_NOT_DUE", openToCount(sami, badge("B-karim", first, sami), CAISSE_1));
+		refused(409, "DRAWER_COUNT_NOT_DUE", openToCount(sami, absent(badge("B-sami", first, sami)), CAISSE_1));
+		for (int i = 0; i < 4; i++) {
+			refused(403, "POS_ACCESS_BADGE_UNKNOWN", openToCount(karim, badge("B-nobody", first, sami), CAISSE_1));
+		}
+		refused(403, "POS_ACCESS_BADGE_UNKNOWN", take(karim, badge("B-nobody", first, sami), CAISSE_1));
+		refused(429, "POS_ACCESS_BLOCKED", openToCount(karim, badge("B-karim", first, sami), CAISSE_1));
+		assertTrue(log.all("CASH_DRAWER_OPENED").isEmpty());
+		off();
+		refused(409, "CASHIER_CHANGE_OFF", openToCount(karim, badge("B-sami", first, null), CAISSE_1));
 	}
 
 	private static DrawerTakeRequest skipped(DrawerTakeRequest request) {

@@ -70,18 +70,38 @@ public class DrawerOpening {
 	 * @return empty when the session does not exist
 	 */
 	public Optional<DrawerOpeningSlip> open(Long sessionId, From from, UserAccount user, String remoteAddress) {
+		requireOn();
+		return sessions.findById(sessionId).map(session -> {
+			check(session, from, user);
+			return open(session, from.label, user, remoteAddress);
+		});
+	}
+
+	public void requireOn() {
 		if (!button.on()) {
 			throw new DrawerRuleException(BUTTON_OFF, "The button \"Open the drawer\" is off (General setup).");
 		}
-		return sessions.findById(sessionId).map(session -> {
-			check(session, from, user);
-			Optional<PosMachine> here = machines.machineAt(remoteAddress);
-			PosMachine machine = here.orElseGet(() -> machines.machineOf(sessionId).orElse(null));
-			LocalDateTime now = LocalDateTime.now();
-			record(session, from, user, machine, here.isPresent(), remoteAddress);
-			return new DrawerOpeningSlip(now, SessionOpeners.name(user), session.getSessionNumber(),
-					machine == null ? null : machine.getName());
-		});
+	}
+
+	/**
+	 * The drawer opened by the cashier who counts it in the place of the one before, not yet theirs: identified, and the count
+	 * due from them, by the caller (cashierchange DrawerCountOpening).
+	 */
+	public DrawerOpeningSlip openForCount(CashierSession session, UserAccount counter, UserAccount before,
+			String remoteAddress) {
+		requireOn();
+		return open(session, From.CASHIER_CHANGE.label + ", pour compter à la place de " + SessionOpeners.name(before), counter,
+				remoteAddress);
+	}
+
+	/** The event, then what its slip prints. */
+	private DrawerOpeningSlip open(CashierSession session, String from, UserAccount user, String remoteAddress) {
+		Optional<PosMachine> here = machines.machineAt(remoteAddress);
+		PosMachine machine = here.orElseGet(() -> machines.machineOf(session.getId()).orElse(null));
+		LocalDateTime now = LocalDateTime.now();
+		record(session, from, user, machine, here.isPresent(), remoteAddress);
+		return new DrawerOpeningSlip(now, SessionOpeners.name(user), session.getSessionNumber(),
+				machine == null ? null : machine.getName());
 	}
 
 	private static void check(CashierSession session, From from, UserAccount user) {
@@ -98,13 +118,13 @@ public class DrawerOpening {
 		}
 	}
 
-	private void record(CashierSession session, From from, UserAccount user, PosMachine machine, boolean onMachine,
+	private void record(CashierSession session, String from, UserAccount user, PosMachine machine, boolean onMachine,
 			String remoteAddress) {
 		NewEvent event = NewEvent.of(EventCode.CASH_DRAWER_OPENED).user(user)
 				.subject(session.getId(), session.getSessionNumber()).session(session.getId(), session.getSessionNumber())
-				.change(null, from.label).from(remoteAddress)
+				.change(null, from).from(remoteAddress)
 				.details("Tiroir-caisse ouvert par " + AccessEvents.who(user) + " avec le bouton « Ouvrir le tiroir » ("
-						+ from.label + ")"
+						+ from + ")"
 						+ (onMachine ? " sur le poste « " + machine.getName() + " »."
 								: ", depuis un PC qui n'est pas un poste de caisse (" + remoteAddress + ")."));
 		if (machine != null) {

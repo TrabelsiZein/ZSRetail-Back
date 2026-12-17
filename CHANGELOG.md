@@ -62,6 +62,10 @@ the passations shown. Also in this version: the button "Ouvrir le tiroir".
   `count` (`NEVER`, `OPTIONAL`, `MANDATORY`; nothing while the change of cashier is off); the button "Ouvrir le tiroir" has a
   third place, `CASHIER_CHANGE`, "passation de caisse" in its event, for the cashier who holds the open session. Tests:
   `DrawerTakingTest`, `DrawerOpeningTest`.
+- "Ouvrir le tiroir" in the count due by the next cashier: `POST /cashier-session/drawer/opening`, the identification of the take
+  (its checks, its block), accepted only when a count is due from them (409 `DRAWER_COUNT_NOT_DUE`); the event
+  `CASH_DRAWER_OPENED` in their name, "pour compter à la place de X"; the drawer does not change hands. Tests:
+  `DrawerTakingTest`.
 - "Passation de caisse", step 5, only for a session several cashiers held (`SessionCashiers`; no field sent otherwise):
   `sessionCashiers` in the session's details (the changes, the tickets, returns and amounts per cashier), on the tickets X / Z
   and on the declared closing ticket (there the amounts only with "Voir montants session"); `cashierNames` and

@@ -30,6 +30,7 @@ import lombok.extern.log4j.Log4j2;
  * <li>POST /cashier-session/drawer/take (DrawerTakeRequest): DrawerTaken, with the token of who took it;</li>
  * <li>POST /cashier-session/drawer/leave {sessionId, cartLines, countedCash}: "Quitter la caisse", by its holder (the
  * token): 204;</li>
+ * <li>POST /cashier-session/drawer/opening: the button "Ouvrir le tiroir" of a count due (DrawerCountOpeningAPI);</li>
  * <li>GET /cashier-session/drawer/block: {blocked, seconds, minutes}, whether this POS machine is blocked now.</li>
  * </ul>
  * countedCash (step 6, here and in DrawerTakeRequest): the cash counted by who holds the drawer, or by who takes it in

@@ -163,6 +163,28 @@ public class DrawerHolders {
 	}
 
 	/**
+	 * Step 6: the cashier in whose place this one, identified and allowed here by the caller, must count the drawer before
+	 * taking it. A read: nothing is written, the drawer stays whose it is.
+	 *
+	 * @throws DrawerRuleException CHANGED, as {@link #take}; DRAWER_COUNT_NOT_DUE: no count is due from them
+	 */
+	public UserAccount countDueFrom(UserAccount cashier, PosMachine machine, Long sessionId, Long expectedHolderId,
+			GivenCount given) {
+		CashierSession session = machines.openSessionOn(machine.getId()).orElseThrow(() -> noSession(machine));
+		UserAccount holder = session.getCashier();
+		if (!session.getId().equals(sessionId)
+				|| !Objects.equals(holder == null ? null : holder.getId(), expectedHolderId)) {
+			throw changed(session, holder, machine);
+		}
+		UserAccount before = counts.dueFrom(session, holder, cashier, given);
+		if (before == null) {
+			throw new DrawerRuleException(DrawerCounts.NOT_DUE, "No count of the drawer of the POS machine '"
+					+ machine.getName() + "' is due from you: the drawer is not opened.", "posMachine", machine.getName());
+		}
+		return before;
+	}
+
+	/**
 	 * "Quitter la caisse": the drawer to nobody, the session open. Only by its holder; refused while the cart has lines
 	 * ({@code cartLines}, what the screen says: the cart is never on the server before the sale). {@code counted}: the cash
 	 * they counted, null without (step 6, DrawerCounts).

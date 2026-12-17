@@ -30,10 +30,18 @@ session changes.
 | `DRAWER_BUTTON_OFF` | the setting is off, or the event log |
 | `DRAWER_BUTTON_NOT_YOUR_SESSION` (session) | CLOSING, CASHIER_CHANGE: the session is not open, or held by another |
 | `DRAWER_BUTTON_NOT_WAITING` (session) | FINAL_CLOSING: the session is not closed and waiting for its clôture |
+| `DRAWER_COUNT_NOT_DUE` (posMachine) | the count due by the next cashier (below): none is due from them |
 | `DRAWER_OPENING_NOT_RECORDED` | the event could not be written |
 
 No right of its own. CLOSING and CASHIER_CHANGE are for who holds the session, FINAL_CLOSING asks the right of the session's details
 (`read:admin-sessions-history`, else 403). 404: no such session; 400: another place.
+
+**The count due by the next cashier** (`cashier-change.md`, step 6): who counts does not hold the session yet, and the screen may
+be another cashier's. The button there sends `POST /cashier-session/drawer/opening` with the body of their take (the
+identification kept by the window, `sessionId`, `holderId`, `holderAbsent`): identified as for the take, with the same refusals
+and the same block, then accepted only when a count is due from them on this POS machine. Same answer, same slip. The
+event is in the name of who counts, its place "passation de caisse, pour compter à la place de X". The drawer does not change
+hands (`DrawerCountOpening`).
 
 ## The event
 

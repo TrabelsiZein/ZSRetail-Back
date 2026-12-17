@@ -25,6 +25,8 @@ import com.digithink.zsretail.store.posmachine.DrawerRuleException;
 import com.digithink.zsretail.store.posmachine.model.PosMachine;
 import com.digithink.zsretail.store.posmachine.service.SessionPosMachineService;
 
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 import lombok.extern.log4j.Log4j2;
 
 /**
@@ -80,13 +82,22 @@ public class DrawerTaking {
 		this.identification = new PosIdentification(users, passwordEncoder, LocalDateTime::now);
 	}
 
+	/** Who stands at this POS machine, identified and allowed to hold its drawer, and its open session. */
+	@Getter
+	@AllArgsConstructor
+	static final class Comer {
+
+		private final PosMachine machine;
+		private final CashierSession session;
+		private final UserAccount cashier;
+		private final String via;
+	}
+
 	/**
-	 * @param screenUser the user of the call's token: a count in the body is theirs, when they hold the drawer
-	 * @param issuer the request's URI (the token's issuer, as the login's)
-	 * @throws DrawerRuleException 409: a rule of the drawer
-	 * @throws PosAccessRefusal its own status: the body, the block, who comes, their role
+	 * Who comes to the drawer of the POS machine of this address, steps 1 to 3 above: the take, and the drawer opened to
+	 * count it before the take (DrawerCountOpening), with the same refusals, events and block.
 	 */
-	public DrawerTaken take(DrawerTakeRequest request, UserAccount screenUser, String issuer, String address) {
+	Comer identify(DrawerTakeRequest request, String address) {
 		holders.requireOn();
 		PosMachine machine = machines.machineAt(address).filter(m -> Boolean.TRUE.equals(m.getActive()))
 				.orElseThrow(() -> noPosMachine(address));
@@ -135,6 +146,21 @@ public class DrawerTaking {
 					address);
 			throw notForThem;
 		}
+		return new Comer(machine, session, cashier, via);
+	}
+
+	/**
+	 * @param screenUser the user of the call's token: a count in the body is theirs, when they hold the drawer
+	 * @param issuer the request's URI (the token's issuer, as the login's)
+	 * @throws DrawerRuleException 409: a rule of the drawer
+	 * @throws PosAccessRefusal its own status: the body, the block, who comes, their role
+	 */
+	public DrawerTaken take(DrawerTakeRequest request, UserAccount screenUser, String issuer, String address) {
+		Comer comer = identify(request, address);
+		PosMachine machine = comer.getMachine();
+		CashierSession session = comer.getSession();
+		UserAccount cashier = comer.getCashier();
+		String via = comer.getVia();
 
 		DrawerHolders.Taken taken;
 		try {

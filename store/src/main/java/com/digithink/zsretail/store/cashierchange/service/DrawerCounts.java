@@ -35,6 +35,8 @@ public class DrawerCounts {
 	public static final String DUE = "DRAWER_COUNT_DUE";
 	/** The count is not an amount: below 0, or more than 3 decimals. */
 	public static final String INVALID = "DRAWER_COUNT_INVALID";
+	/** The drawer is asked open to count it in the place of the cashier before, and no such count is due. */
+	public static final String NOT_DUE = "DRAWER_COUNT_NOT_DUE";
 
 	private final CashierChangeSetting setting;
 	private final CashierChangeRepository changes;
@@ -85,12 +87,23 @@ public class DrawerCounts {
 	 * @throws DrawerRuleException REQUIRED, DUE, INVALID
 	 */
 	DrawerCount ofTake(CashierSession session, UserAccount holder, UserAccount next, GivenCount given) {
-		if (setting.count() == CashierChangeCount.NEVER) {
+		UserAccount before = dueFrom(session, holder, next, given);
+		if (before != null) {
+			return byNext(session, before, next, given);
+		}
+		return holder == null ? null : ofHolder(session, holder, given.getCounted());
+	}
+
+	/**
+	 * The cashier in whose place {@code next} must count the drawer before taking it, as {@link #ofTake} says; null: none, no
+	 * count is due from them.
+	 */
+	UserAccount dueFrom(CashierSession session, UserAccount holder, UserAccount next, GivenCount given) {
+		if (setting.count() == CashierChangeCount.NEVER || same(holder, next)) {
 			return null;
 		}
 		if (holder != null) {
-			return given.isHolderAbsent() || !same(holder, given.getScreenUser()) ? byNext(session, holder, next, given)
-					: ofHolder(session, holder, given.getCounted());
+			return given.isHolderAbsent() || !same(holder, given.getScreenUser()) ? holder : null;
 		}
 		List<CashierChange> lines = changes.findBySessionIdOrderByChangedAtAscIdAsc(session.getId());
 		CashierChange last = lines.isEmpty() ? null : lines.get(lines.size() - 1);
@@ -98,7 +111,7 @@ public class DrawerCounts {
 				|| same(last.getOldCashier(), next)) {
 			return null;
 		}
-		return byNext(session, last.getOldCashier(), next, given);
+		return last.getOldCashier();
 	}
 
 	/** The next cashier counts in the place of the one before, who carries the difference. */
