@@ -89,6 +89,17 @@ class ZZDataInitializerCashierChangeTest {
 	}
 
 	@Test
+	@DisplayName("Every store gets DRAWER_OPEN_BUTTON, off, a switch; a head office none")
+	void drawerOpenButton() throws Exception {
+		GeneralSetup row = start(TestModes.standalone(), Collections.emptyMap()).get(AppConfigAPI.DRAWER_OPEN_BUTTON);
+		assertEquals("false", row.getValeur());
+		assertEquals(ConfigType.BOOLEAN, row.getConfigType());
+		assertTrue(row.getDescription().length() <= 255);
+		assertFalse(start(TestModes.of(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE")),
+				Collections.emptyMap()).containsKey(AppConfigAPI.DRAWER_OPEN_BUTTON));
+	}
+
+	@Test
 	@DisplayName("A head office: no row; a row that exists is not touched")
 	void noRowElsewhere() throws Exception {
 		ApplicationModeService headOffice = TestModes.of(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE"));

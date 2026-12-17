@@ -150,6 +150,9 @@ With it, `FIXED_OPENING_AMOUNT`, "Montant fixe d'ouverture" (NUMBER, a store onl
 clôture left nothing; shown only while "Passation de caisse" is not off; above 0 with 3 decimals at most, or empty
 (400 `FIXED_OPENING_AMOUNT_INVALID`).
 
+3.9.0, independent of it: `DRAWER_OPEN_BUTTON`, "Bouton « Ouvrir le tiroir »" (BOOLEAN, a store only, `false`): the button of the
+closing and of the clôture; turned on only with the event log (400 `DRAWER_BUTTON_NEEDS_EVENT_LOG`). `drawer-opening.md`.
+
 A store setting (General Setup, tab "Caisse et clôture", after `CASH_DRAWER_OWNER`, BOOLEAN, created at start-up on a
 store only, `false`; never on a head office): `VERIFY_PREVIOUS_SESSION_BEFORE_OPENING`
 (`AppConfigAPI.VERIFY_PREVIOUS_SESSION_BEFORE_OPENING`, 3.2.0, the differences, step A), label "Exiger la clôture de la

@@ -25,6 +25,13 @@ public interface HoReturnRepository extends _BaseRepository<HoReturn, Long> {
 			@Param("dateTo") LocalDateTime dateTo, @Param("number") String number, @Param("status") String status,
 			@Param("sessionNumber") String sessionNumber, Pageable page);
 
+	/** 3.9.0, session details: [cashier login, cashier name, returns, total amount], as HoTicketRepository.cashiersOfSession. */
+	@Query("select r.cashierLogin, r.cashierName, count(r), sum(r.totalReturnAmount) from HoReturn r"
+			+ " where r.store.id = :storeId and r.sessionNumber = :sessionNumber and r.status in :statuses"
+			+ " group by r.cashierLogin, r.cashierName")
+	List<Object[]> cashiersOfSession(@Param("storeId") Long storeId, @Param("sessionNumber") String sessionNumber,
+			@Param("statuses") Collection<String> statuses);
+
 	/**
 	 * Task 2.5: [store id, session number, return type, returns, total amount] of the returns with these statuses in
 	 * these sessions. The store and number lists are crossed: the caller keeps only its own (store, session) pairs.

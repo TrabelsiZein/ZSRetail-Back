@@ -202,6 +202,10 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 	@Autowired(required = false)
 	private com.digithink.zsretail.store.cashierchange.service.SessionOpeners sessionOpeners;
 
+	/** 3.9.0, step 5: the cashiers of a session several held. */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.cashierchange.service.SessionCashiers sessionCashiers;
+
 	/** 3.9.0: the cashier of an open session may change (General setup CASHIER_CHANGE, the drawer of the POS machine). */
 	public boolean cashierChangeOn() {
 		return cashierChangeSetting != null
@@ -1200,6 +1204,15 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 			sessionDto.setOpenedByName(com.digithink.zsretail.store.cashierchange.service.SessionOpeners
 					.name(sessionOpeners.of(session)));
 		}
+		if (sessionCashiers != null) { // 3.9.0, step 5: "Passations de caisse", "Ventes par caissier"; absent if not shared
+			com.digithink.zsretail.store.cashierchange.service.SessionCashiers.fill(sessionDto,
+					sessionCashiers.of(session.getId()));
+			com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO cashiers = sessionCashiers.details(session, sales,
+					returns);
+			if (cashiers != null) {
+				response.put("sessionCashiers", cashiers);
+			}
+		}
 		response.put("session", sessionDto);
 		response.put("salesCount", salesCount);
 		response.put("totalSalesAmount", totalSalesAmount); // Gross sales (sum of all sales)
@@ -1306,7 +1319,14 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 						: session.getCashier().getUsername())
 				: "N/A";
 
-		return SessionCloseTicketDTO.builder().sessionNumber(session.getSessionNumber()).cashierName(cashierName)
+		// 3.9.0, step 5: the session's cashiers; their amounts are the session's sales, told only to who may see them
+		com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO cashiers = sessionCashiers == null ? null
+				: sessionCashiers.figures(session, sales, returns);
+		if (cashiers != null && !SessionAmounts.visible(currentUserProvider)) {
+			cashiers.hideAmounts();
+		}
+
+		return SessionCloseTicketDTO.builder().sessionCashiers(cashiers).sessionNumber(session.getSessionNumber()).cashierName(cashierName)
 				.openedAt(session.getOpenedAt()).closedAt(session.getClosedAt()).openingCash(session.getOpeningCash())
 				.totalDeclared(totalDeclared).netEspeces(netEspeces).paymentMethodAmounts(paymentMethodAmounts)
 				.ticketsCount(ticketsCount).returnsCount(returnsCount).build();

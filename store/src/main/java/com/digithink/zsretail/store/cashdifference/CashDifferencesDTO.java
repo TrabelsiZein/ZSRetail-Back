@@ -42,6 +42,13 @@ public class CashDifferencesDTO {
 	 */
 	private long hiddenOpeningGaps;
 
+	/**
+	 * 3.9.0, "passation de caisse" step 5: the listed lines whose closing difference is shared (Line.sharedCashiers): "Par
+	 * caissier" counts it to the last cashier; absent without any.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Long sharedClosingDifferences;
+
 	/** The switch "Afficher les sessions en attente de clôture" as read (off: the waiting-only sessions not listed). */
 	private boolean showPending;
 
@@ -129,6 +136,12 @@ public class CashDifferencesDTO {
 		private Long openedById;
 		@JsonInclude(JsonInclude.Include.NON_NULL)
 		private String openedByName;
+		/**
+		 * 3.9.0, step 5: the cashiers who held the drawer of a session with a closing difference (or a hidden one): it is
+		 * shared, nobody's alone; absent with one cashier or no difference.
+		 */
+		@JsonInclude(JsonInclude.Include.NON_NULL)
+		private List<String> sharedCashiers;
 		/** Opened while the previous session of its drawer was not finally closed; null: no. */
 		private OpeningUnverifiedDTO openedWithoutFinalClosing;
 		/** Closed by the cashier (CLOSED) and not finally closed when the page is read. */

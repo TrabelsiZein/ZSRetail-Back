@@ -128,6 +128,11 @@ public enum EventCode {
 	DRAWER_TAKE_REFUSED(EventSubject.SESSION, NOTABLE, "Prise de caisse refusée"),
 	/** The refusal that blocks the address and each call refused while it is blocked; the amount is their count. */
 	DRAWER_TAKE_BLOCKED(EventSubject.SESSION, ALERT, "Prise de caisse bloquée"),
+	/**
+	 * 3.9.0 (store.draweropening.DrawerOpening): the button "Ouvrir le tiroir" of the closing or of the clôture. Recorded
+	 * before its slip is printed, never after: not recorded, not opened (EventLog.record). Notable: above every level.
+	 */
+	CASH_DRAWER_OPENED(EventSubject.SESSION, NOTABLE, "Tiroir-caisse ouvert"),
 	SESSION_OPENING_GAP(EventSubject.SESSION, NOTABLE, "Écart à l'ouverture"),
 	/** Step 3: opened while the previous session of its drawer is closed but not verified. */
 	SESSION_OPENED_PREVIOUS_UNVERIFIED(EventSubject.SESSION, NOTABLE, "Ouverte sans clôture de la précédente"),

@@ -10,7 +10,8 @@ Topic: "passation de caisse" (one session per POS machine, several cashiers one 
 Steps 1 to 4a built (`docs/modules/cashier-change.md`): the screens that credit a sale to a cashier read the ticket's own
 user; the setting, off by default; the table of the changes; a session may have no cashier; the responsible opens
 the session of a POS machine. Step 4a built: the drawer taken, changed and left at the till. Step 4b built: the user of a
-held ticket, the badge at the login page, the sessions total, the exchange covered by the POS machine rule.
+held ticket, the badge at the login page, the sessions total, the exchange covered by the POS machine rule. Step 5 built:
+the passations shown. Also in this version: the button "Ouvrir le tiroir".
 
 ### Features
 - The General setup choice "Passation de caisse" (`CASHIER_CHANGE`, a store only, created `OFF` at the start): `OFF` or
@@ -34,6 +35,17 @@ held ticket, the badge at the login page, the sessions total, the exchange cover
   `DRAWER_WAITING`, `DRAWER_TAKEN_OVER`, `DRAWER_NO_SESSION`), and only its holder closes the session. One line of
   `cashier_change` per change. `opening` sends `sessionId`, `cashierId` and `mine`, `GET /cashier-session/live`
   `holderSince` and `lastCashierName`. Tests: `DrawerTakingTest`.
+- "Passation de caisse", step 5, only for a session several cashiers held (`SessionCashiers`; no field sent otherwise):
+  `sessionCashiers` in the session's details (the changes, the tickets, returns and amounts per cashier), on the tickets X / Z
+  and on the declared closing ticket (there the amounts only with "Voir montants session"); `cashierNames` and
+  `lastCashierName` on the sessions list; `sharedCashiers` and `sharedClosingDifferences` on "Écarts de caisse", its Excel
+  file too; at the head office, `salesByCashier` in a session's details, from the copies as they are. Tests:
+  `SessionCashiersTest`, `SessionReportServiceTest`, `ScannedTicketsClosingTest`, `CashDifferencesTest`,
+  `ConsolidatedSalesServiceTest`.
+- The button "Ouvrir le tiroir" (`docs/modules/drawer-opening.md`), off by default: the General setup switch
+  `DRAWER_OPEN_BUTTON` (a store only; needs the event log, 400 `DRAWER_BUTTON_NEEDS_EVENT_LOG`), `drawerOpenButtonEnabled` in
+  `GET /config`, `POST /cashier-session/{id}/drawer-opening`: the event `CASH_DRAWER_OPENED` (Notable) first, then what the
+  slip prints; refused when the event cannot be written (`EventLog.record`). Tests: `DrawerOpeningTest`, `EventLogTest`.
 - "Passation de caisse", step 4b, only while the setting is on: a cashier signs in with their badge, `POST /login/badge`
   (public, only from an active POS machine, for a role with the cashier interface that the POS machine accepts; the coded
   refusals of "Gestion", its own block of five minutes after five, never 401, a token of 16 hours) and `GET /login/badge`;

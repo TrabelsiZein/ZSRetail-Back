@@ -38,6 +38,7 @@ Built by `store.service.SessionReportService` into `store.dto.SessionReportTicke
 | `control[]` | per method: `expected`, `counted`, `difference` (= counted - expected); on X `counted` and `difference` are null |
 | `verification` | `TERMINATED` only: `verifiedBy`, `verifiedAt`, `perMethod`, `lines[]` (as `control`) or `totalExpected` / `totalCounted` / `totalDifference` |
 | `modifiedAfterClosing`, `paymentChangesAfterClosing` | `PaymentChangeLog` rows on the session's tickets created after `closedAt` |
+| `sessionCashiers` | 3.9.0: the cashiers of a session several held, their tickets and amounts, the passations; absent otherwise (`cashier-change.md`, step 5) |
 | `printedAt`, `printedBy` | server time, the logged user |
 
 Dates as `yyyy-MM-dd HH:mm:ss`. Every amount in TND rounded to the millime (HALF_UP). The store name and logo are not
@@ -259,6 +260,8 @@ gone by then. Labels: `admin.sessionReport.*`, fr, en, ar (de and pt removed in 
   of the closed session (`printSessionTicket(this, data.session.id)`), with `DECLARED` the declared amounts as before
   (`printClosingDeclared(sessionCloseTicket)`; 3.5.0: the setting read again when the closing popup opens). The close endpoint still returns `sessionCloseTicket`; the till does
   not read it for a Z. The back end's closing code did not change.
+- 3.9.0: the closing popup may have "Ouvrir le tiroir" (`drawer-opening.md`), as the clôture; both tickets list the cashiers of
+  a shared session, the declared one without their amounts for who may not see the session's (`cashier-change.md`, step 5).
 - The session is closed before anything prints: the print is best effort and is not awaited. A blocked popup or a
   printer failure leaves the session closed and the logout goes on.
 - The print window is opened when the close answers, the moment the declared ticket opened its window; the ticket's

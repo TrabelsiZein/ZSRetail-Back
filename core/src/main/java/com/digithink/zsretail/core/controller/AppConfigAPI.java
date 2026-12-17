@@ -88,6 +88,12 @@ public class AppConfigAPI {
 	 */
 	public static final String FIXED_OPENING_AMOUNT = "FIXED_OPENING_AMOUNT";
 
+	/**
+	 * 3.9.0 (store only): the button "Ouvrir le tiroir" in the closing and in the clôture, "false" by default; only where the
+	 * event log is written (store.draweropening.DrawerOpenButton); docs/modules/drawer-opening.md.
+	 */
+	public static final String DRAWER_OPEN_BUTTON = "DRAWER_OPEN_BUTTON";
+
 	/** CASHIER_CLOSING_TICKET read: "DECLARED" in any case, else "Z"; null on a head office (no till). */
 	String cashierClosingTicket() {
 		if (applicationModeService.isHeadOffice()) {
@@ -238,7 +244,8 @@ public class AppConfigAPI {
 				returnModes(), // 3.7.0, exchange part 1a
 				foreignReturnsEnabled(), // 3.7.0, exchange part 2a
 				foreignVouchersEnabled(), // 3.7.0, exchange part 3a
-				badgeSignInEnabled() // 3.9.0, "passation de caisse"
+				badgeSignInEnabled(), // 3.9.0, "passation de caisse"
+				drawerOpenButtonEnabled() // 3.9.0: DRAWER_OPEN_BUTTON
 		));
 	}
 
@@ -263,6 +270,12 @@ public class AppConfigAPI {
 	/** 3.9.0: the badge at the login page, while the change of cashier is on; false elsewhere (no bean). */
 	boolean badgeSignInEnabled() {
 		return badgeSignInSwitch != null && badgeSignInSwitch.badgeSignIn();
+	}
+
+	/** 3.9.0: the button "Ouvrir le tiroir"; false without the event log (a head office never has one). */
+	boolean drawerOpenButtonEnabled() {
+		return applicationModeService.isEventLogEnabled()
+				&& "true".equalsIgnoreCase(generalSetupService.findValueByCode(DRAWER_OPEN_BUTTON));
 	}
 
 	/** 3.7.0, exchange part 1a: the store's return modes as they apply now; null on a head office (no till). */

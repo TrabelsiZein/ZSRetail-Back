@@ -317,4 +317,11 @@ public class AppConfigDTO {
 	 * of before.
 	 */
 	private boolean badgeSignInEnabled;
+
+	/**
+	 * 3.9.0: true on a store whose switch "Bouton « Ouvrir le tiroir »" is on and whose event log is written: the button in
+	 * the popups "Fermer la session" and "Clôturer la session"; false elsewhere, and a missing field (an older backend)
+	 * reads as false: no button.
+	 */
+	private boolean drawerOpenButtonEnabled;
 }

@@ -79,7 +79,8 @@ class AppConfigAPITest {
 			"returnModes", // 3.7.0, exchange part 1a
 			"foreignReturnsEnabled", // 3.7.0, exchange part 2a
 			"foreignVouchersEnabled", // 3.7.0, exchange part 3a
-			"badgeSignInEnabled"); // 3.9.0, "passation de caisse"
+			"badgeSignInEnabled", // 3.9.0, "passation de caisse"
+			"drawerOpenButtonEnabled"); // 3.9.0
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -733,5 +734,20 @@ class AppConfigAPITest {
 		Field field = declaringClass.getDeclaredField(fieldName);
 		field.setAccessible(true);
 		field.set(target, value);
+	}
+
+	@Test
+	@DisplayName("3.9.0: drawerOpenButtonEnabled off by default, on with its row, never without the event log")
+	void drawerOpenButton() throws Exception {
+		MockEnvironment withLog = new MockEnvironment().withProperty("eventlog.enabled", "true");
+		try {
+			assertFalse(config(withLog, true, true).isDrawerOpenButtonEnabled(), "no row");
+			SETUP_OVERRIDES.put(AppConfigAPI.DRAWER_OPEN_BUTTON, "true");
+			assertTrue(config(withLog, true, true).isDrawerOpenButtonEnabled());
+			assertFalse(standalone().isDrawerOpenButtonEnabled(), "no event log");
+			assertFalse(headOffice().isDrawerOpenButtonEnabled());
+		} finally {
+			SETUP_OVERRIDES.clear();
+		}
 	}
 }

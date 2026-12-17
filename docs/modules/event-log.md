@@ -140,6 +140,9 @@ The two ways to write:
   back leaves no "sale validated".
 - `writeNow`: written at once, whatever becomes of the caller's transaction. This is for refusals.
 
+A third, 3.9.0, for a gesture that must not happen without its event: `record`, written at once, throws when the event is not
+stored (the module off, the importance under the level, a failure). Only the button "Ouvrir le tiroir" uses it.
+
 On a database without its number rows, two first events of one importance at once would both try to create the row.
 The second one is tried again and takes number 2.
 
@@ -187,6 +190,7 @@ pending events.
 | `SESSION_OPENED_FOR_MACHINE` (Notable, 3.9.0) | `CashierSessionService.openMachineSession` | session | the opener, the POS machine, the float as the amount; the float proposed and the gap in the details |
 | `DRAWER_TAKEN`, `CASHIER_CHANGED`, `DRAWER_LEFT`, `DRAWER_RELEASED` (Notable, 3.9.0) | `DrawerHolders` (`cashier-change.md`) | session | who took or left the drawer, the POS machine, who held it before |
 | `DRAWER_TAKE_REFUSED` (Notable), `DRAWER_TAKE_BLOCKED` (Alert, 3.9.0) | `DrawerTaking` | session | the POS machine, the mode, the reason; never a badge code nor a password |
+| `CASH_DRAWER_OPENED` (Notable, 3.9.0) | `DrawerOpening`, by `record` (`drawer-opening.md`) | session | who clicked "Ouvrir le tiroir", the POS machine of the PC, where from (closing, clôture) as the new value |
 | `SESSION_OPENED` (Step), `SESSION_OPENING_GAP` (Notable) | `CashierSessionService.openSession` | session | the float; the gap: float left → float typed, the gap as the amount |
 | `SESSION_CLOSED` (Step) / `SESSION_CLOSED_WITH_DIFFERENCE` (Alert) | `closeSessionWithCashCount` | session | expected → counted cash; the difference (counted − expected) as the amount, above 0.01 whatever `ENABLE_CASH_DISCREPANCY_CHECK` says |
 | `SESSION_VERIFIED` (Notable) | `verifySession` | session | the cashier's count → the responsible's; the drawer's withdrawal; the responsible as the user |

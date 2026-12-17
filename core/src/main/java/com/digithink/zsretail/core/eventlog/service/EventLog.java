@@ -143,6 +143,18 @@ public class EventLog {
 		}
 	}
 
+	/**
+	 * 3.9.0: the event of a gesture that must not happen without it (the drawer opened by its button): written at once, in
+	 * its own transaction, and thrown when it is not (the module off, the importance below the level, a failure), where
+	 * {@link #write} and {@link #writeNow} let the gesture go on.
+	 */
+	public void record(NewEvent event) {
+		if (!stores(event.getCode())) {
+			throw new IllegalStateException("The event log does not store " + event.getCode());
+		}
+		writer.insert(entryOf(event), this::complete);
+	}
+
 	private void store(EventLogEntry entry) {
 		try {
 			writer.insert(entry, this::complete);

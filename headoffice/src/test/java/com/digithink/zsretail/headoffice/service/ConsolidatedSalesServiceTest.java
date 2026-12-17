@@ -111,6 +111,13 @@ class ConsolidatedSalesServiceTest {
 							.collect(Collectors.toList()), t -> t.getStore().getId() + "|" + t.getSessionNumber(),
 							rows -> new Object[] { rows.get(0).getStore().getId(), rows.get(0).getSessionNumber(),
 									(long) rows.size(), rows.stream().mapToDouble(HoTicket::getTotalAmount).sum() });
+				case "cashiersOfSession":
+					return grouped(ticketTable.stream()
+							.filter(t -> t.getStore().getId().equals(args[0]) && args[1].equals(t.getSessionNumber())
+									&& ((Collection<?>) args[2]).contains(t.getStatus()))
+							.collect(Collectors.toList()), t -> t.getCashierLogin() + "|" + t.getCashierName(),
+							rows -> new Object[] { rows.get(0).getCashierLogin(), rows.get(0).getCashierName(), (long) rows.size(),
+									rows.stream().mapToDouble(HoTicket::getTotalAmount).sum() });
 				case "paymentsBySession":
 					return ticketTable.stream()
 							.filter(t -> t.getStore().getId().equals(args[0]) && args[1].equals(t.getSessionNumber())
@@ -162,6 +169,13 @@ class ConsolidatedSalesServiceTest {
 							r -> r.getStore().getId() + "|" + r.getSessionNumber() + "|" + r.getReturnType(),
 							rows -> new Object[] { rows.get(0).getStore().getId(), rows.get(0).getSessionNumber(),
 									rows.get(0).getReturnType(), (long) rows.size(),
+									rows.stream().mapToDouble(HoReturn::getTotalReturnAmount).sum() });
+				case "cashiersOfSession":
+					return grouped(returnTable.stream()
+							.filter(r -> r.getStore().getId().equals(args[0]) && args[1].equals(r.getSessionNumber())
+									&& ((Collection<?>) args[2]).contains(r.getStatus()))
+							.collect(Collectors.toList()), r -> r.getCashierLogin() + "|" + r.getCashierName(),
+							rows -> new Object[] { rows.get(0).getCashierLogin(), rows.get(0).getCashierName(), (long) rows.size(),
 									rows.stream().mapToDouble(HoReturn::getTotalReturnAmount).sum() });
 				case "returnsBetween":
 					List<HoReturn> made = returnTable.stream().filter(r -> !r.getReturnDate().isBefore((LocalDateTime) args[0])
@@ -501,6 +515,23 @@ class ConsolidatedSalesServiceTest {
 		assertEquals(1, counts.size());
 		assertEquals("POS_USER", counts.get(0).get("counterType"));
 		assertNull(counts.get(0).get("paymentMethod"), "cash");
+	}
+
+	@Test
+	@DisplayName("3.9.0: a session sold in by two cashiers: what each did, from the copies' own cashier; one cashier: nothing added")
+	void salesByCashier() {
+		HoSession session = session(rs01, "S9", LocalDateTime.of(2026, 12, 17, 8, 0), "TERMINATED");
+		ticket(rs01, "T-91", LocalDateTime.of(2026, 12, 17, 9, 0), "COMPLETED", 50, "S9").setCashierLogin("amira");
+		ticket(rs01, "T-92", LocalDateTime.of(2026, 12, 17, 9, 5), "PENDING", 70, "S9").setCashierLogin("sami");
+		ticket(rs02, "T-93", LocalDateTime.of(2026, 12, 17, 9, 5), "COMPLETED", 70, "S9").setCashierLogin("sami");
+		assertFalse(service.session(session.getId()).get().containsKey("salesByCashier"),
+				"one cashier (a held ticket and another store's session of the same number left out)");
+		ticketTable.get(0).setCashierName("Amira");
+		HoTicket third = ticket(rs01, "T-94", LocalDateTime.of(2026, 12, 17, 15, 0), "REFUNDED", 20.5, "S9");
+		third.setCashierLogin("sami");
+		assertEquals("[{name=Amira, ticketsCount=1, salesAmount=50.0, returnsCount=0, returnsAmount=0.0},"
+				+ " {name=sami, ticketsCount=1, salesAmount=20.5, returnsCount=0, returnsAmount=0.0}]",
+				service.session(session.getId()).get().get("salesByCashier").toString());
 	}
 
 	// --- Session details: payment summary (the store's session details block) ---

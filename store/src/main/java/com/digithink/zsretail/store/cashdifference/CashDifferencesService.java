@@ -146,6 +146,8 @@ public class CashDifferencesService {
 		result.setTotalElements(listed.size());
 		result.setHiddenClosingDifferences(lines.stream().filter(Line::isClosingDifferenceHidden).count());
 		result.setHiddenOpeningGaps(lines.stream().filter(Line::isOpeningGapHidden).count()); // 3.2.0
+		long shared = listed.stream().filter(line -> line.getSharedCashiers() != null).count(); // 3.9.0, step 5
+		result.setSharedClosingDifferences(shared > 0 ? shared : null);
 		summary(result, lines, listed);
 		// "Par caissier" has every cashier of the period, a row of zeros for one with nothing (step C: the same cashiers
 		// as "À surveiller")
@@ -229,6 +231,10 @@ public class CashDifferencesService {
 		line.setOpeningGapHidden(hidden && dashboard.getOpeningGap() != null);
 		line.setOpenedWithoutFinalClosing(unverified);
 		line.setPendingFinalClosing(pending);
+		if (nonZero(line.getClosingDifference()) || nonZero(line.getFinalClosingDifference())
+				|| line.isClosingDifferenceHidden()) {
+			line.setSharedCashiers(dashboard.getCashierNames()); // 3.9.0, step 5: null with one cashier
+		}
 		return line;
 	}
 
@@ -260,6 +266,7 @@ public class CashDifferencesService {
 		part.setClosingDifferenceHidden(false);
 		part.setFinalClosingDifference(null);
 		part.setPendingFinalClosing(false);
+		part.setSharedCashiers(null);
 		return nonZero(part.getOpeningGap()) || part.getOpenedWithoutFinalClosing() != null ? part : null;
 	}
 

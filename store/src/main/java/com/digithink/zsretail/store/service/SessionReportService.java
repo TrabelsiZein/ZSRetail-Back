@@ -123,6 +123,10 @@ public class SessionReportService {
 	@Autowired
 	private com.digithink.zsretail.store.cashmovement.service.DrawerHandoverService drawerHandoverService;
 
+	/** 3.9.0, "passation de caisse" step 5: the session's cashiers (a service built without it tells none). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.cashierchange.service.SessionCashiers sessionCashiers;
+
 	/** The block of these totals; null without any movement (the block is absent). */
 	public static SessionReportTicketDTO.CashMovements cashMovements(CashMovementTotals totals) {
 		if (totals == null || totals.isEmpty()) {
@@ -219,6 +223,10 @@ public class SessionReportService {
 		if (drawerHandoverService != null) {
 			dto.setClosingWithdrawal(drawerHandoverService.withdrawalOf(session));
 			dto.setOpeningFloat(drawerHandoverService.openingOf(session));
+		}
+
+		if (sessionCashiers != null) { // 3.9.0: CAISSIERS, only when several held the drawer
+			dto.setSessionCashiers(sessionCashiers.figures(session, sales, returns));
 		}
 
 		if (session.getStatus() == SessionStatus.TERMINATED) {

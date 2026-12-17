@@ -16,7 +16,8 @@ drawer at the closing and proposed at the next opening.
 | 3 | The responsible opens the session of a POS machine, the drawer waits without a cashier; the fixed opening amount | built |
 | 4a | Take, change, leave at the till, by badge or password; the server refuses who does not hold the drawer | built |
 | 4b | The user of a held ticket set at its payment or cancel; the "sessions" total of the report per cashier; the badge at the login page; the exchange under the POS machine rule, in every store | built |
-| then | The changes shown; with count | to come |
+| 5 | The passations shown: session details, sessions list, tickets X / Z and closing ticket, "Écarts de caisse"; the head office's session details | built |
+| then | With count | to come |
 
 A closing by the responsible is not wanted (decided 2026-12-16): a cashier closes, the responsible does the clôture. A
 drawer nobody holds is taken by an allowed cashier, then closed by them.
@@ -230,6 +231,38 @@ the row of each and once in the total (`SessionReport.vue`); the other groupings
 
 **The exchange** (`POST /exchange`) is under the rule of the POS machine in every store, whatever the setting
 (`PosMachineSellingGuard.RESTRICTED`, 409 `OTHER_POS_MACHINE`): `pos-machines.md`.
+
+## The passations shown (step 5)
+
+**A passation** is the drawer coming to another cashier than the one who held it last, directly or after it was left. The
+first take is none, nor is a cashier who leaves the drawer and takes it back. A session is **shared** when it has at least one.
+`SessionCashiers` (store, over `cashier_change`) is the only place that says so; for a session that is not shared no field is
+sent (`NON_NULL`), so every screen and ticket stays as without the module.
+
+What each cashier did counts by the document's own user (`created_by_user`, else the session's cashier), as the Journal:
+the tickets neither pending nor cancelled, the returns, their amounts. They add up to the session's totals. A cashier who held
+the drawer and sold nothing is listed with zeros.
+
+| Where | What | Field |
+|---|---|---|
+| Session details | "Passations de caisse" (every line of the table: time, type, from, to, recorded by) and "Ventes par caissier" (`SessionCashiers.vue`, two full-width cards) | `sessionCashiers` of `GET /cashier-session/{id}/details`, with `changes` |
+| Ticket X / Z | CAISSIERS before the drawer and CONTRÔLE: the number of passations, one row per cashier (tickets, amount) | `SessionReportTicketDTO.sessionCashiers` |
+| Declared closing ticket | the same at its end; the amounts only with "Voir montants session", else the numbers of tickets | `SessionCloseTicketDTO.sessionCashiers` |
+| Sessions list | the current or last cashier, and "n caissiers" (their names on hover) | `cashierNames`, `lastCashierName` |
+| Écarts de caisse | the remark "Écart de fermeture partagé : A, B" on a line with a closing difference, in the Excel file too; a note above "Par caissier" | `Line.sharedCashiers`, `sharedClosingDifferences` |
+| Head office session details | "Ventes par caissier" when the copies of its tickets and returns name several cashiers | `salesByCashier` |
+
+- **The last cashier** (`lastCashierName`) shows for a session nobody holds now, even with one cashier: its cell was "—".
+- **The amounts** follow "Voir montants session" in the details (`SessionAmounts.maskDetails`). The declared closing ticket
+  never told the session's sales to the cashier who counts (a blind count): their sum would.
+- **No difference per cashier**: that needs the count at each change. "Par caissier" on Écarts de caisse counts a shared
+  session's difference whole to its last cashier, and the note says so. The Cashier filter of that page and "À surveiller" read the last
+  cashier too.
+- **The head office** gets no list of the passations: its copies did not change. What it can answer (who sold what in the
+  session) comes from each ticket's own cashier; only the times of the changes are missing.
+
+Tests: `SessionCashiersTest`, `SessionReportServiceTest`, `ScannedTicketsClosingTest`, `CashDifferencesTest`,
+`SessionAmountsTest`, `ConsolidatedSalesServiceTest`; front `tools/drawer-opening-check.mjs`, `tools/internal-ticket-check.mjs`.
 
 ## The table `cashier_change`
 

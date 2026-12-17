@@ -54,6 +54,10 @@ public class SessionFiguresService {
 	@Autowired(required = false)
 	private com.digithink.zsretail.store.erp.service.SessionExportService sessionExportService;
 
+	/** 3.9.0, "passation de caisse" step 5 (absent in the tests that build this by hand). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.cashierchange.service.SessionCashiers sessionCashiers;
+
 	/**
 	 * 3.6.0: a session the ERP already held with other receipts (erpConflictAmount): our receipts beside them, the figure
 	 * the rule compared. Nothing read for any other session.
@@ -164,6 +168,9 @@ public class SessionFiguresService {
 				gaps.putAll(drawerHandoverService.openingGapsBySession(chunk));
 			}
 		}
+		Map<Long, com.digithink.zsretail.store.cashierchange.service.SessionCashiers.Holders> holders = sessionCashiers == null
+				? Collections.emptyMap()
+				: sessionCashiers.of(ids);
 		List<SessionDashboardDTO> dtos = new ArrayList<>();
 		for (CashierSession session : sessions) {
 			Figures f = all.get(session.getId());
@@ -173,6 +180,7 @@ public class SessionFiguresService {
 			dto.setPosMachineName(machines.get(session.getId()));
 			dto.setOpeningGap(gaps.get(session.getId()));
 			addErpOurAmount(dto, session); // 3.6.0
+			com.digithink.zsretail.store.cashierchange.service.SessionCashiers.fill(dto, holders.get(session.getId())); // 3.9.0
 			dtos.add(dto);
 		}
 		return dtos;

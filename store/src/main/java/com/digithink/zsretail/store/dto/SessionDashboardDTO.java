@@ -50,6 +50,15 @@ public class SessionDashboardDTO {
 	/** 3.9.0: who opened the session for its POS machine (the écart d'ouverture is his); sent with the details only. */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private String openedByName;
+	/**
+	 * 3.9.0, "passation de caisse" step 5: the cashiers who held the drawer, in their order, of a session several held
+	 * (SessionCashiers); absent otherwise.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private java.util.List<String> cashierNames;
+	/** 3.9.0, step 5: who held last the drawer nobody holds (the session has no cashier); absent otherwise. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String lastCashierName;
 	/** 3.2.0, the opening amount: opening cash - the float proposed; null when no float was proposed. */
 	private Double openingGap;
 	/**

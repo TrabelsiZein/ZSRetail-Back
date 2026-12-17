@@ -87,6 +87,16 @@ public interface HoTicketRepository extends _BaseRepository<HoTicket, Long> {
 			@Param("sessionNumbers") Collection<String> sessionNumbers, @Param("statuses") Collection<String> statuses);
 
 	/**
+	 * 3.9.0, session details, "Ventes par caissier": [cashier login, cashier name, tickets, total amount] of the tickets
+	 * with these statuses of one store's session, by the cashier each ticket's copy carries.
+	 */
+	@Query("select t.cashierLogin, t.cashierName, count(t), sum(t.totalAmount) from HoTicket t"
+			+ " where t.store.id = :storeId and t.sessionNumber = :sessionNumber and t.status in :statuses"
+			+ " group by t.cashierLogin, t.cashierName")
+	List<Object[]> cashiersOfSession(@Param("storeId") Long storeId, @Param("sessionNumber") String sessionNumber,
+			@Param("statuses") Collection<String> statuses);
+
+	/**
 	 * Session details, payment summary: [ticket id, payment method code, payment method name, amount] of every payment
 	 * of the tickets with these statuses of one store's session (the tickets salesBySession counts). One query.
 	 */

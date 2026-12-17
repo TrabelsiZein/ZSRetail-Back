@@ -686,4 +686,38 @@ class SessionReportServiceTest {
 		assertTrue(json.contains("\"type\" : \"Z\""));
 		assertTrue(json.contains("\"closedAt\" : \"2026-10-13 20:00:00\""));
 	}
+
+	@Test
+	@DisplayName("3.9.0: the cashiers of a shared session on X and Z, pending and cancelled tickets left out; a session with one"
+			+ " cashier: the very same JSON as without the module")
+	void sessionCashiers() throws Exception {
+		standardSession();
+		ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+		SessionReportTicketDTO without = service.build(7L);
+		com.digithink.zsretail.store.support.InMemoryCashierChanges changes = new com.digithink.zsretail.store.support.InMemoryCashierChanges();
+		inject(service, "sessionCashiers", changes.cashiers);
+		UserAccount amira = session.getCashier();
+		amira.setId(1L);
+		UserAccount sami = user("sami", "Sami");
+		sami.setId(2L);
+		changes.add(session, com.digithink.zsretail.store.cashierchange.model.CashierChangeType.TAKE, null, amira, amira);
+		SessionReportTicketDTO one = service.build(7L);
+		one.setPrintedAt(without.getPrintedAt());
+		assertEquals(mapper.writeValueAsString(without), mapper.writeValueAsString(one));
+
+		changes.add(session, com.digithink.zsretail.store.cashierchange.model.CashierChangeType.CHANGE, amira, sami, sami);
+		sales.get(1).setCreatedByUser(sami);
+		for (boolean closed : new boolean[] { false, true }) {
+			if (closed) {
+				close(376.72);
+			}
+			SessionReportTicketDTO dto = service.build(7L);
+			assertEquals(closed ? "Z" : "X", dto.getType());
+			assertEquals(1, dto.getSessionCashiers().getPassations());
+			assertEquals(1, dto.getSessionCashiers().getCashiers().get(0).getTicketsCount());
+			assertEquals(496.72, dto.getSessionCashiers().getCashiers().get(0).getSalesAmount(), EPS);
+			assertEquals(41.0, dto.getSessionCashiers().getCashiers().get(1).getSalesAmount(), EPS);
+			assertNull(dto.getSessionCashiers().getChanges());
+		}
+	}
 }

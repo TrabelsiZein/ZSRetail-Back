@@ -633,4 +633,46 @@ class ScannedTicketsClosingTest {
 		assertEquals(5L, control.getCountedCount());
 		assertEquals(1L, control.getCountDifference());
 	}
+
+	@Test
+	@DisplayName("3.9.0: a shared session: the closing ticket lists its cashiers, their amounts only with \"Voir montants"
+			+ " session\"; the details list the changes; with one cashier neither has the field")
+	void sharedSession() throws Exception {
+		com.digithink.zsretail.store.support.InMemoryCashierChanges changes = new com.digithink.zsretail.store.support.InMemoryCashierChanges();
+		set(sessions, CashierSessionService.class, "sessionCashiers", changes.cashiers);
+		UserAccount amira = session.getCashier();
+		amira.setId(1L);
+		UserAccount sami = user("Sami");
+		sami.setId(2L);
+		changes.add(session, com.digithink.zsretail.store.cashierchange.model.CashierChangeType.TAKE, null, amira, amira);
+		assertNull(sessions.getSessionCloseTicketData(7L).getSessionCashiers());
+		assertFalse(sessions.getSessionDetails(7L).containsKey("sessionCashiers"));
+
+		changes.add(session, com.digithink.zsretail.store.cashierchange.model.CashierChangeType.CHANGE, amira, sami, sami);
+		sales.get(1).setCreatedByUser(sami);
+		boolean[] right = { false };
+		set(sessions, _BaseService.class, "currentUserProvider", new CurrentUserProvider() {
+			@Override
+			public UserAccount getCurrentUser() {
+				return sami;
+			}
+
+			@Override
+			public boolean currentUserHasPermission(String key) {
+				return right[0];
+			}
+		});
+		com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO blind = sessions.getSessionCloseTicketData(7L).getSessionCashiers();
+		assertEquals(1, blind.getPassations());
+		assertEquals(Arrays.asList(1L, 1L),
+				blind.getCashiers().stream().map(c -> c.getTicketsCount()).collect(Collectors.toList()));
+		blind.getCashiers().forEach(c -> assertNull(c.getSalesAmount(), "the count stays blind"));
+		right[0] = true;
+		assertEquals(10.0, sessions.getSessionCloseTicketData(7L).getSessionCashiers().getCashiers().get(1).getSalesAmount(),
+				1e-9);
+
+		com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO details = (com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO) sessions.getSessionDetails(7L).get("sessionCashiers");
+		assertEquals(2, details.getChanges().size());
+		assertEquals(18.9, details.getCashiers().get(0).getSalesAmount(), 1e-9);
+	}
 }

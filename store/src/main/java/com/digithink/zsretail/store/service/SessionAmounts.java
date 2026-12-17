@@ -8,6 +8,7 @@ import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO;
 import com.digithink.zsretail.store.cashmovement.dto.CashMovementDTO;
 import com.digithink.zsretail.store.cashmovement.dto.ClosingWithdrawalDTO;
 import com.digithink.zsretail.store.cashmovement.dto.OpeningFloatDTO;
@@ -83,6 +84,10 @@ public final class SessionAmounts {
 		details.put("totalReturnsAmount", null);
 		details.put("simpleReturnsAmount", null);
 		details.put("voucherReturnsAmount", null);
+		Object cashiers = details.get("sessionCashiers"); // 3.9.0: the amounts per cashier add up to the total
+		if (cashiers instanceof SessionCashiersDTO) {
+			((SessionCashiersDTO) cashiers).hideAmounts();
+		}
 		details.put("sales", new ArrayList<>());
 		details.put("returns", new ArrayList<>());
 		details.put("paymentHeaders", new ArrayList<>());

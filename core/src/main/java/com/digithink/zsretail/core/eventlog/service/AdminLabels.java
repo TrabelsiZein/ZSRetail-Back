@@ -27,6 +27,7 @@ final class AdminLabels {
 		s.put("CASHIER_CLOSING_TICKET", "Caisse et clôture › Ticket de fermeture caissier");
 		s.put("CASH_DRAWER_OWNER", "Caisse et clôture › Le tiroir-caisse appartient");
 		s.put("DEFAULT_LOCATION", "Comportement POS › Code emplacement par défaut");
+		s.put("DRAWER_OPEN_BUTTON", "Caisse et clôture › Bouton « Ouvrir le tiroir »");
 		s.put("ENABLE_PAYMENT_METHOD_CHANGE", "Caisse et clôture › Autoriser le changement du mode de paiement (Historique des tickets)");
 		s.put("ENABLE_SIMPLE_RETURN", "Retours produits › Autoriser le remboursement en espèces");
 		s.put("ENABLE_TAX_STAMP", "Timbre fiscal › Activer le timbre fiscal");

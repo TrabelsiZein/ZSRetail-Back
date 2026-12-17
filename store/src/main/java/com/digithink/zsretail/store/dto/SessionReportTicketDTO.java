@@ -73,6 +73,10 @@ public class SessionReportTicketDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private com.digithink.zsretail.store.cashmovement.dto.OpeningFloatDTO openingFloat;
 
+	/** 3.9.0, "passation de caisse" step 5: the cashiers of a session several held, its passations; absent otherwise. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO sessionCashiers;
+
 	/**
 	 * 3.2.0, the opening amount, on the store ticket and its groups: the sessions' amounts taken at the verification, left
 	 * in the drawer and écarts d'ouverture added up; each null when no session has one.

@@ -1404,6 +1404,10 @@ public class ZZDataInitializer {
 			ensureConfig(AppConfigAPI.FIXED_OPENING_AMOUNT, "",
 					"Fixed opening amount of a session, proposed when the last final closing left nothing in the drawer. Only with CASHIER_CHANGE on. Empty: none. An amount above 0, 3 decimals at most.",
 					false, ConfigType.NUMBER);
+			// 3.9.0: the button "Ouvrir le tiroir" of the closing and the clôture (docs/modules/drawer-opening.md); a store only
+			ensureConfig(AppConfigAPI.DRAWER_OPEN_BUTTON, "false",
+					"If true, a button opens the cash drawer from the closing and the final closing of a session, by printing a small slip. Each opening is recorded in the event log first; on only where the event log is.",
+					false, ConfigType.BOOLEAN);
 			// 3.2.0, the differences, step A: off by default (an existing store keeps opening as before); a store only
 			ensureConfig(AppConfigAPI.VERIFY_PREVIOUS_SESSION_BEFORE_OPENING, "false",
 					"If true, a session does not open while the previous session of its drawer (the POS machine or the cashier, as CASH_DRAWER_OWNER) is closed and its final closing not yet done.",

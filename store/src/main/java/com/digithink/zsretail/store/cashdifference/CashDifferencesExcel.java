@@ -116,6 +116,10 @@ public final class CashDifferencesExcel {
 				text(summary.createRow(r++), 0, "Écarts d'ouverture masqués (sessions non clôturées, droit « Voir montants"
 						+ " session ») : " + result.getHiddenOpeningGaps(), null);
 			}
+			if (result.getSharedClosingDifferences() != null) { // 3.9.0, step 5
+				text(summary.createRow(r++), 0, "Écarts de fermeture partagés entre plusieurs caissiers (comptés ci-dessous au"
+						+ " dernier caissier de la session) : " + result.getSharedClosingDifferences(), null);
+			}
 			r++;
 			r = header(summary, r, SUMMARY_HEADERS, bold);
 			for (CashierRow cashier : result.getCashiers()) {
@@ -163,6 +167,10 @@ public final class CashDifferencesExcel {
 		}
 		if (line.getOpenedByName() != null) { // 3.9.0: the écart d'ouverture is his
 			text.append(text.length() > 0 ? " ; " : "").append("Ouverte par ").append(line.getOpenedByName());
+		}
+		if (line.getSharedCashiers() != null) { // 3.9.0, step 5
+			text.append(text.length() > 0 ? " ; " : "").append("Écart de fermeture partagé : ")
+					.append(String.join(", ", line.getSharedCashiers()));
 		}
 		if (line.getOpenedWithoutFinalClosing() != null) {
 			if (text.length() > 0) {

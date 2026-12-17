@@ -55,7 +55,8 @@ refusal codes, the cards `VND-`, `sales_line.seller_id`, the head office copies;
 B7 and the screens to come)
  ·
 `cashier-change` (3.9.0: "passation de caisse", several cashiers one after the other in one session; step 4a: the drawer taken, changed and left at the till; step 4b: the held ticket's user, the badge at the login page; `CASHIER_CHANGE`,
-the table `cashier_change`; steps 1 to 3 built: a responsible opens the session of a POS machine; taking the drawer at the till to come)
+the table `cashier_change`; a responsible opens the session of a POS machine; step 5: the passations shown) ·
+`drawer-opening` (3.9.0: the button "Ouvrir le tiroir" of the closing and the clôture; `DRAWER_OPEN_BUTTON`)
 
 ## Specs and plans
 

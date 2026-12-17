@@ -814,4 +814,39 @@ class CashDifferencesTest {
 		machine.setName(name);
 		return machine;
 	}
+
+	// ─── 3.9.0, "passation de caisse" step 5 ─────────────────────────
+
+	@Test
+	@DisplayName("3.9.0: the closing difference of a session several held is said shared, with their names, on its line, in the"
+			+ " Excel file and above \"Par caissier\"; never split; a session with one cashier as before")
+	void sharedDifference() throws Exception {
+		com.digithink.zsretail.store.support.InMemoryCashierChanges changes = new com.digithink.zsretail.store.support.InMemoryCashierChanges();
+		InMemorySessionFigures.set(db.service, "sessionCashiers", changes.cashiers);
+		com.digithink.zsretail.store.cashierchange.model.CashierChangeType change = com.digithink.zsretail.store.cashierchange.model.CashierChangeType.CHANGE;
+		CashierSession alone = terminated(amira, 2, 145.0, 150.0);
+		assertNull(all(true).getSharedClosingDifferences());
+		CashierSession shared = terminated(bilel, 3, 130.0, 150.0);
+		changes.add(shared, change, amira, bilel, bilel);
+		CashierSession gapOnly = terminated(bilel, 4, 150.0, 150.0);
+		changes.add(gapOnly, change, amira, bilel, bilel);
+		db.openingGap(gapOnly, 2.0);
+
+		CashDifferencesDTO result = all(true);
+		Map<Long, Line> lines = result.getContent().stream().collect(Collectors.toMap(Line::getSessionId, l -> l));
+		assertNull(lines.get(alone.getId()).getSharedCashiers());
+		assertEquals(java.util.Arrays.asList("Amira", "Bilel"), lines.get(shared.getId()).getSharedCashiers());
+		assertNull(lines.get(gapOnly.getId()).getSharedCashiers(), "no closing difference to share");
+		assertEquals(1L, result.getSharedClosingDifferences());
+		assertEquals("Écart de fermeture partagé : Amira, Bilel", CashDifferencesExcel.remarks(lines.get(shared.getId())));
+		assertFalse(String.valueOf(CashDifferencesExcel.remarks(lines.get(alone.getId()))).contains("partagé"));
+		CashierRow last = result.getCashiers().stream().filter(r -> "Bilel".equals(r.getCashierName())).findFirst().get();
+		assertEquals(-20.0, last.getClosingTotal(), 1e-9, "whole to the last cashier, no difference per cashier");
+		try (org.apache.poi.xssf.usermodel.XSSFWorkbook book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+				new java.io.ByteArrayInputStream(CashDifferencesExcel.of(result)))) {
+			StringBuilder summary = new StringBuilder();
+			book.getSheet("Résumé").forEach(r -> summary.append(r.getCell(0) == null ? "" : r.getCell(0).toString()).append('|'));
+			assertTrue(summary.toString().contains("Écarts de fermeture partagés"), summary.toString());
+		}
+	}
 }

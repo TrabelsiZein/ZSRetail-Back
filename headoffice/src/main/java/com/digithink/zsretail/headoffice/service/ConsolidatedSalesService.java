@@ -242,8 +242,38 @@ public class ConsolidatedSalesService {
 			}
 			detail.put("counts", counts);
 			putPaymentSummary(detail, session);
+			List<Map<String, Object>> byCashier = salesByCashier(session);
+			if (byCashier.size() > 1) { // 3.9.0, "passation de caisse": one cashier, nothing added
+				detail.put("salesByCashier", byCashier);
+			}
 			return detail;
 		});
+	}
+
+	/**
+	 * 3.9.0, "passation de caisse" step 5: what each cashier did in the session, from the cashier of each ticket and return
+	 * copied (the store sends no list of its passations): name, tickets, returns and their amounts, by name. A cashier who
+	 * held the drawer and did nothing is not known here.
+	 */
+	private List<Map<String, Object>> salesByCashier(HoSession session) {
+		Map<String, Map<String, Object>> byLogin = new java.util.TreeMap<>();
+		Long store = session.getStore().getId();
+		for (Object[] row : tickets.cashiersOfSession(store, session.getSessionNumber(), FINISHED_TICKETS)) {
+			add(byLogin, row, "ticketsCount", "salesAmount");
+		}
+		for (Object[] row : returns.cashiersOfSession(store, session.getSessionNumber(), FINISHED_RETURNS)) {
+			add(byLogin, row, "returnsCount", "returnsAmount");
+		}
+		return new ArrayList<>(byLogin.values());
+	}
+
+	/** Adds [login, name, count, amount] to its cashier; the same login under two names (renamed since) is one cashier. */
+	private static void add(Map<String, Map<String, Object>> byLogin, Object[] row, String count, String amount) {
+		Map<String, Object> cashier = byLogin.computeIfAbsent(row[0] == null ? "" : (String) row[0],
+				login -> object("name", row[1] != null ? row[1] : row[0], "ticketsCount", 0L, "salesAmount", 0.0,
+						"returnsCount", 0L, "returnsAmount", 0.0));
+		cashier.put(count, (Long) cashier.get(count) + longOf(row[2]));
+		cashier.put(amount, (Double) cashier.get(amount) + doubleOf(row[3]));
 	}
 
 	/** The codes of the head office's scanned-tickets methods (behaviour SCANNED_TICKETS). */

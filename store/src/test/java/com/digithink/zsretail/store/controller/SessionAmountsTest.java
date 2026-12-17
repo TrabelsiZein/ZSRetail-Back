@@ -424,4 +424,17 @@ class SessionAmountsTest {
 		field.set(target, value);
 	}
 
+
+	@Test
+	@DisplayName("3.9.0: the amounts per cashier of a shared session go with the details' other amounts, the counts stay")
+	void cashiersMasked() throws Exception {
+		com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO cashiers = new com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO();
+		cashiers.getCashiers().add(new com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO.Figures(1L, "Amira", 2, 50.0, 1, 5.0));
+		Map<String, Object> details = detailsMap(closed);
+		details.put("sessionCashiers", cashiers);
+		SessionAmounts.maskDetails(details);
+		assertNull(cashiers.getCashiers().get(0).getSalesAmount());
+		assertNull(cashiers.getCashiers().get(0).getReturnsAmount());
+		assertEquals(2, cashiers.getCashiers().get(0).getTicketsCount());
+	}
 }

@@ -3,6 +3,7 @@ package com.digithink.zsretail.core.eventlog;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
@@ -257,6 +258,19 @@ class EventLogTest {
 		saveFails = null;
 		log.write(NewEvent.of(EventCode.SALE_VALIDATED));
 		assertEquals(1, rows.size()); // the next one goes through
+	}
+
+	@Test
+	@DisplayName("3.9.0: record writes at once or throws: the module off, a write that fails")
+	void recordThrows() {
+		eventLog().record(NewEvent.of(EventCode.CASH_DRAWER_OPENED));
+		assertEquals(1, rows.size());
+		saveFails = new IllegalStateException("database down");
+		assertThrows(RuntimeException.class, () -> eventLog().record(NewEvent.of(EventCode.CASH_DRAWER_OPENED)));
+		saveFails = null;
+		on = false;
+		assertThrows(IllegalStateException.class, () -> eventLog().record(NewEvent.of(EventCode.CASH_DRAWER_OPENED)));
+		assertEquals(1, rows.size());
 	}
 
 	// ─── The caller's transaction ────────────────────────────────────
