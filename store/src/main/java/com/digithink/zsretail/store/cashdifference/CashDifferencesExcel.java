@@ -15,6 +15,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import com.digithink.zsretail.store.cashdifference.CashDifferencesDTO.CashierRow;
 import com.digithink.zsretail.store.cashdifference.CashDifferencesDTO.Line;
 import com.digithink.zsretail.store.cashdifference.CashDifferencesDTO.WatchRow;
+import com.digithink.zsretail.store.cashierchange.dto.DifferencePartDTO;
 import com.digithink.zsretail.store.service.JournalExcel;
 
 /**
@@ -37,6 +38,10 @@ public final class CashDifferencesExcel {
 	static final String[] SUMMARY_HEADERS = { "Caissier", "Sessions avec écart", "Écart fermeture",
 			"dont manquants", "Écart clôture", "dont manquants", "Écart d'ouverture", "dont manquants",
 			"Ouvertes sans clôture de la précédente", "En attente de clôture" };
+
+	/** 3.9.0, step 6 B5: the sheet "Écarts par caissier", only when a listed session has a count. */
+	static final String[] PART_HEADERS = { "Session", "Ouverte le", "Écart", "Caissier(s)", "Compté à", "Écart fermeture",
+			"Écart clôture" };
 
 	/** Shown in place of a fermeture difference the user may not see (the screen's ******). */
 	static final String HIDDEN = "******";
@@ -98,6 +103,39 @@ public final class CashDifferencesExcel {
 				lines.autoSizeColumn(c);
 			}
 
+			boolean counted = result.getContent().stream().anyMatch(l -> l.getDifferenceParts() != null);
+			if (counted) {
+				Sheet parts = workbook.createSheet("Écarts par caissier");
+				r = 0;
+				text(parts.createRow(r++), 0, "Écarts par caissier " + period, bold);
+				text(parts.createRow(r++), 0, "Sessions dont le tiroir a été compté à un changement de caissier ; les parts d'une"
+						+ " session font ses écarts de la première feuille", null);
+				r++;
+				r = header(parts, r, PART_HEADERS, bold);
+				for (Line line : result.getContent()) {
+					if (line.getDifferenceParts() == null) {
+						continue;
+					}
+					for (DifferencePartDTO part : line.getDifferenceParts()) {
+						Row row = parts.createRow(r++);
+						text(row, 0, line.getSessionNumber(), null);
+						if (line.getOpenedAt() != null) {
+							Cell cell = row.createCell(1);
+							cell.setCellValue(line.getOpenedAt());
+							cell.setCellStyle(time);
+						}
+						text(row, 2, label(part), null);
+						text(row, 3, String.join(", ", part.getCashiers()), null);
+						text(row, 4, part.getCashierName(), null);
+						amount(row, 5, part.getClosingDifference(), amount);
+						amount(row, 6, part.getFinalClosingDifference(), amount);
+					}
+				}
+				for (int c = 0; c < PART_HEADERS.length; c++) {
+					parts.autoSizeColumn(c);
+				}
+			}
+
 			Sheet summary = workbook.createSheet("Résumé");
 			r = 0;
 			text(summary.createRow(r++), 0, "Écarts de caisse " + period, bold);
@@ -118,7 +156,8 @@ public final class CashDifferencesExcel {
 			}
 			if (result.getSharedClosingDifferences() != null) { // 3.9.0, step 5
 				text(summary.createRow(r++), 0, "Écarts partagés entre plusieurs caissiers (comptés ci-dessous au"
-						+ " dernier caissier de la session) : " + result.getSharedClosingDifferences(), null);
+						+ (counted ? " dernier des caissiers concernés) : " : " dernier caissier de la session) : ")
+						+ result.getSharedClosingDifferences(), null);
 			}
 			r++;
 			r = header(summary, r, SUMMARY_HEADERS, bold);
@@ -156,6 +195,17 @@ public final class CashDifferencesExcel {
 			ByteArrayOutputStream out = new ByteArrayOutputStream();
 			workbook.write(out);
 			return out.toByteArray();
+		}
+	}
+
+	private static String label(DifferencePartDTO part) {
+		switch (part.getKind()) {
+			case AFTER_CLOSING:
+				return "Après la fermeture";
+			case OTHER_METHODS:
+				return "Autres moyens de paiement" + (part.isShared() ? " (partagé)" : "");
+			default:
+				return part.isShared() ? "Espèces (partagé)" : "Espèces";
 		}
 	}
 

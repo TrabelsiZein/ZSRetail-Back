@@ -3,6 +3,7 @@ package com.digithink.zsretail.store.cashdifference;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,7 +24,9 @@ import com.digithink.zsretail.store.service.SessionReportService;
 /**
  * 3.2.0, the differences, step C: the block "À surveiller" of the page "Écarts de caisse" (docs/modules/cash-sessions.md,
  * "Cash differences"): per cashier of the period's sessions (every session, whatever the switch showPending), what a
- * responsible watches even when the drawer is right. Numbers only, no threshold. Each from the definition the
+ * responsible watches even when the drawer is right. 3.9.0 ("passation de caisse"): each ticket, return, cash movement
+ * and refused scan counts for its own user, the session's cashier without one; the total is the same. Numbers only, no
+ * threshold. Each from the definition the
  * Sessions list, the Journal and the tickets X / Z already use:
  * <ul>
  * <li>tickets, returns: SessionFiguresService (the Sessions list's: tickets neither PENDING nor CANCELLED, every return,
@@ -62,29 +65,85 @@ public final class CashWatch {
 		BigDecimal withdrawalAmount = BigDecimal.ZERO;
 		long refused;
 		boolean hidden;
+
+		private void add(Session other) {
+			tickets += other.tickets;
+			cancelledCount += other.cancelledCount;
+			cancelledAmount = cancelledAmount.add(other.cancelledAmount);
+			returnsCount += other.returnsCount;
+			returnsAmount = returnsAmount.add(other.returnsAmount);
+			discountTickets.addAll(other.discountTickets);
+			discountAmount = discountAmount.add(other.discountAmount);
+			manualTickets.addAll(other.manualTickets);
+			manualAmount = manualAmount.add(other.manualAmount);
+			expenseCount += other.expenseCount;
+			expenseAmount = expenseAmount.add(other.expenseAmount);
+			withdrawalCount += other.withdrawalCount;
+			withdrawalAmount = withdrawalAmount.add(other.withdrawalAmount);
+			refused += other.refused;
+			hidden |= other.hidden;
+		}
 	}
 
+	/** {@code onlyCashier}: the page's filter: their row alone, the total theirs; null: everybody. */
 	static void fill(CashDifferencesDTO result, List<SessionDashboardDTO> dashboards,
-			Map<Long, SessionFiguresService.Figures> figures, CashWatchRepository repository, boolean amountsVisible) {
-		Map<Long, Session> sessions = sessions(dashboards, figures, repository, amountsVisible);
-		Map<Long, List<SessionDashboardDTO>> byCashier = new LinkedHashMap<>();
-		dashboards.forEach(d -> byCashier.computeIfAbsent(d.getCashierId(), id -> new ArrayList<>()).add(d));
+			Map<Long, SessionFiguresService.Figures> figures, CashWatchRepository repository, boolean amountsVisible,
+			Long onlyCashier) {
+		Map<Long, Map<Long, Session>> all = byUser(dashboards, figures, repository, amountsVisible);
+		Map<Long, Map<Long, Session>> byCashier = new LinkedHashMap<>(); // user -> session -> their numbers
+		all.forEach((sessionId, users) -> users.forEach((userId, numbers) -> {
+			if (onlyCashier == null || onlyCashier.equals(userId)) {
+				byCashier.computeIfAbsent(userId, id -> new LinkedHashMap<>()).put(sessionId, numbers);
+			}
+		}));
+		if (onlyCashier != null && !all.isEmpty()) {
+			byCashier.computeIfAbsent(onlyCashier, id -> new LinkedHashMap<>()); // held a drawer and did nothing
+		}
+		Map<Long, String> names = names(dashboards, byCashier.keySet(), repository);
 		List<WatchRow> rows = new ArrayList<>();
-		byCashier.forEach((cashierId, ofCashier) -> {
-			WatchRow row = row(ofCashier.stream().map(d -> sessions.get(d.getId())).collect(Collectors.toList()));
+		byCashier.forEach((cashierId, sessions) -> {
+			WatchRow row = row(new ArrayList<>(sessions.values()));
 			row.setCashierId(cashierId);
-			row.setCashierName(ofCashier.get(0).getCashierFullName());
-			row.setSessionIds(ofCashier.stream().map(SessionDashboardDTO::getId).collect(Collectors.toList())); // 3.4.0
+			row.setCashierName(names.get(cashierId));
+			row.setSessionIds(new ArrayList<>(sessions.keySet())); // 3.4.0
 			rows.add(row);
 		});
 		rows.sort(java.util.Comparator
 				.comparing((WatchRow r) -> r.getCashierName() == null ? "" : r.getCashierName(), String.CASE_INSENSITIVE_ORDER)
 				.thenComparing(r -> r.getCashierId() == null ? 0L : r.getCashierId()));
 		result.setWatch(rows);
+		Map<Long, Session> sessions = onlyCashier == null ? whole(all)
+				: byCashier.getOrDefault(onlyCashier, new LinkedHashMap<>());
 		WatchRow total = row(new ArrayList<>(sessions.values()));
 		total.setSessionIds(new ArrayList<>(sessions.keySet())); // 3.4.0, event log step 7: the links
 		result.setWatchTotal(total);
 		result.setWatchHiddenSessions(sessions.values().stream().filter(s -> s.hidden).count());
+	}
+
+	/** The names of these users: the sessions' cashiers as the lines say them, the others read. */
+	private static Map<Long, String> names(List<SessionDashboardDTO> dashboards, Set<Long> ids,
+			CashWatchRepository repository) {
+		Map<Long, String> names = new HashMap<>();
+		dashboards.stream().filter(d -> d.getCashierId() != null)
+				.forEach(d -> names.putIfAbsent(d.getCashierId(), d.getCashierFullName()));
+		List<Long> others = ids.stream().filter(id -> id != null && !names.containsKey(id)).collect(Collectors.toList());
+		for (List<Long> chunk : SessionFiguresService.chunks(others)) {
+			for (Object[] row : repository.userNames(chunk)) {
+				names.put(id(row[0]), (String) (row[1] != null ? row[1] : row[2]));
+			}
+		}
+		return names;
+	}
+
+	/** The numbers of each whole session: its users' together. */
+	private static Map<Long, Session> whole(Map<Long, Map<Long, Session>> all) {
+		Map<Long, Session> out = new LinkedHashMap<>();
+		all.forEach((sessionId, users) -> {
+			Session whole = new Session();
+			users.values().forEach(whole::add);
+			out.put(sessionId, whole);
+		});
+		return out;
 	}
 
 	/**
@@ -94,7 +153,7 @@ public final class CashWatch {
 	public static Map<Long, WatchRow> perSession(List<SessionDashboardDTO> dashboards,
 			Map<Long, SessionFiguresService.Figures> figures, CashWatchRepository repository, boolean amountsVisible) {
 		Map<Long, WatchRow> out = new LinkedHashMap<>();
-		sessions(dashboards, figures, repository, amountsVisible)
+		whole(byUser(dashboards, figures, repository, amountsVisible))
 				.forEach((id, session) -> {
 					WatchRow row = row(java.util.Collections.singletonList(session));
 					row.getSessionIds().add(id); // 3.4.0, event log step 7: the links
@@ -103,15 +162,39 @@ public final class CashWatch {
 		return out;
 	}
 
-	/** Each session's numbers, by session id (every session of the dashboards, zeros when nothing). */
-	static Map<Long, Session> sessions(List<SessionDashboardDTO> dashboards, Map<Long, SessionFiguresService.Figures> figures,
-			CashWatchRepository repository, boolean amountsVisible) {
-		Map<Long, Session> out = new LinkedHashMap<>();
+	/** The numbers of each user of one session; its cashier always has some, zeros when nothing. */
+	private static final class Users {
+
+		private final Map<Long, Session> numbers = new LinkedHashMap<>();
+		private final Long cashierId;
+		private final boolean hidden;
+
+		Users(SessionDashboardDTO session, boolean amountsVisible) {
+			cashierId = session.getCashierId();
+			hidden = SessionAmounts.hidden(amountsVisible, session.getStatus());
+			of(cashierId);
+		}
+
+		private Session of(Object userId) {
+			return numbers.computeIfAbsent(userId == null ? cashierId : id(userId), id -> {
+				Session s = new Session();
+				s.hidden = hidden;
+				return s;
+			});
+		}
+	}
+
+	/** Each session's numbers per user, by session id (every session of the dashboards). */
+	private static Map<Long, Map<Long, Session>> byUser(List<SessionDashboardDTO> dashboards,
+			Map<Long, SessionFiguresService.Figures> figures, CashWatchRepository repository, boolean amountsVisible) {
+		Map<Long, Users> out = new LinkedHashMap<>();
 		for (SessionDashboardDTO d : dashboards) {
-			Session s = new Session();
-			s.hidden = SessionAmounts.hidden(amountsVisible, d.getStatus());
-			SessionFiguresService.Figures f = figures.get(d.getId());
-			if (f != null) {
+			Users users = new Users(d, amountsVisible);
+			out.put(d.getId(), users);
+			SessionFiguresService.Figures whole = figures.get(d.getId());
+			(whole == null ? new LinkedHashMap<Long, SessionFiguresService.Figures>() : whole.byUser(d.getCashierId()))
+					.forEach((userId, f) -> {
+				Session s = users.of(userId);
 				s.tickets = f.salesCount();
 				s.returnsCount = f.returnsCount();
 				s.returnsAmount = bd(f.totalReturns());
@@ -120,29 +203,30 @@ public final class CashWatch {
 				s.expenseAmount = movements.getDepenseTotal();
 				s.withdrawalCount = movements.getPrelevementCount();
 				s.withdrawalAmount = movements.getPrelevementTotal();
-			}
-			out.put(d.getId(), s);
+			});
 		}
 		List<TransactionStatus> excluded = java.util.Arrays.asList(TransactionStatus.PENDING, TransactionStatus.CANCELLED);
 		for (List<Long> chunk : SessionFiguresService.chunks(out.keySet())) {
 			for (Object[] row : repository.cancelledTickets(chunk, TransactionStatus.CANCELLED)) {
-				Session s = out.get(id(row[0]));
+				Session s = out.get(id(row[0])).of(row[3]);
 				s.cancelledCount += ((Number) row[1]).longValue();
 				s.cancelledAmount = s.cancelledAmount.add(bd(row[2]));
 			}
 			for (Object[] row : repository.discountedLines(chunk, excluded)) {
-				Session s = out.get(id(row[1]));
+				Session s = out.get(id(row[1])).of(row[9]);
 				BigDecimal amount = bd(SessionReportService.ticketXzLineDiscount(line(row)));
 				addDiscount(s, id(row[0]), amount, (String) row[3]);
 			}
 			for (Object[] row : repository.discountedTickets(chunk, excluded)) {
-				addDiscount(out.get(id(row[1])), id(row[0]), bd(row[2]), (String) row[3]);
+				addDiscount(out.get(id(row[1])).of(row[4]), id(row[0]), bd(row[2]), (String) row[3]);
 			}
 			for (Object[] row : repository.refusedAuthorisations(chunk)) {
-				out.get(id(row[0])).refused += ((Number) row[1]).longValue();
+				out.get(id(row[0])).of(row[2]).refused += ((Number) row[1]).longValue();
 			}
 		}
-		return out;
+		Map<Long, Map<Long, Session>> result = new LinkedHashMap<>();
+		out.forEach((sessionId, users) -> result.put(sessionId, users.numbers));
+		return result;
 	}
 
 	private static void addDiscount(Session s, Long saleId, BigDecimal amount, String source) {

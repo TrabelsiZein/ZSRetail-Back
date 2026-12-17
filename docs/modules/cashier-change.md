@@ -17,8 +17,8 @@ drawer at the closing and proposed at the next opening.
 | 4a | Take, change, leave at the till, by badge or password; the server refuses who does not hold the drawer | built |
 | 4b | The user of a held ticket set at its payment or cancel; the "sessions" total of the report per cashier; the badge at the login page; the exchange under the POS machine rule, in every store | built |
 | 5 | The passations shown: session details, sessions list, tickets X / Z and closing ticket, "Écarts de caisse"; the head office's session details | built |
-| 6 | The count at the passation. B1 the setting and the columns, B2 the count of who gives up the drawer, B3 the count due by the next cashier and the badge at the login page, B4 the difference per cashier and the closing check (back end) | built |
-| 6, next | B5 the screens and exports that show the parts, B6 "À surveiller", then the front | to come |
+| 6 | The count at the passation. B1 the setting and the columns, B2 the count of who gives up the drawer, B3 the count due by the next cashier and the badge at the login page, B4 the difference per cashier and the closing check, B5 the parts in the answers of the screens and in the exports, B6 "À surveiller" per own user (back end) | built |
+| 6, next | the front | to come |
 
 A closing by the responsible is not wanted (decided 2026-12-16): a cashier closes, the responsible does the clôture. A
 drawer nobody holds is taken by an allowed cashier, then closed by them.
@@ -293,6 +293,55 @@ by the next cashier, without a difference; with one it is the Alert, which names
 montants session" (the ticket Z of their closed session as before), and `CASH_DISCREPANCY` of `POST /cashier-session/close`
 sends `expectedAmount` and `discrepancyAmount` only with that right (the till never showed them).
 
+### The parts on the screens and in the exports (B5)
+
+`DifferenceParts` gives the parts of `HolderDifferences` as one list, `differenceParts` (`DifferencePartDTO`), the same
+everywhere. Absent for a session without a count, and while the amounts are hidden ("Voir montants session", until the
+clôture).
+
+| Field | What |
+|---|---|
+| `kind` | `CASHIER` the cash from a count to the next; `AFTER_CLOSING` what the responsible found after the closing; `OTHER_METHODS` "Autres moyens de paiement (partagé)" |
+| `cashiers`, `shared` | the names, in the order they held the drawer; several: shared |
+| `cashierId`, `cashierName` | who it counts for in "Par caissier": the last cashier of the stretch |
+| `closingDifference`, `finalClosingDifference` | what it adds to the session's difference at the closing, at the clôture: the parts add up to both; absent while not closed, not finally closed |
+| `difference` | its value now: the clôture's, else the closing's, else the count's |
+
+`OTHER_METHODS` is the session's difference of every method less the cash parts: there only when it is not 0, on everybody
+who held the drawer, counted to the session's last cashier.
+
+| Where | What | Field |
+|---|---|---|
+| Session details | the count of each passation: its state, who counted for whom, the cash counted, expected and the difference since the count before | `sessionCashiers.changes[]`: `countState` (`COUNTED`, `SKIPPED`, `MISSING`), `countedByNext`, `countedByName`, `countedForName`, `countedCash`, `countExpectedCash`, `countDifference` |
+| | each cashier's own difference: the sum of the parts that are theirs alone (no shared part, not after the closing) | `sessionCashiers.cashiers[].cashDifference` |
+| | the parts, every method | `sessionCashiers.differenceParts` |
+| Ticket X / Z | the same two, the cash only (CONTRÔLE has a line per method); a shared session only | `sessionCashiers` |
+| Sessions list | nothing new; the Cashier filter finds every session this cashier held | |
+| Écarts de caisse | the line's parts; the filter as the list's | `content[].differenceParts` |
+| Excel of Écarts de caisse | the sheet "Écarts par caissier", only when a listed session has a count | |
+| Caisse en direct | the last time the drawer was counted at a passation | `lastCountAt` of an open session |
+
+- **The details** send `sessionCashiers` also for a session one cashier held alone and counted: the count is told nowhere
+  else. Without the right the states and names stay, no amount.
+- **Écarts de caisse**: a line keeps the session's differences. A session right on the whole with parts that are not (A -2,
+  B +2), or still open with a count that differs, is listed too and adds nothing to a total. "Par caissier" adds each
+  cashier's parts per session; the shortages there can add up to more than the total's, which reads whole sessions. Every
+  cashier of a counted session has a row. `sharedCashiers` names those who share a part.
+- **With a filter on a cashier** there, "Par caissier", "À surveiller" and the totals are that cashier's alone; the lines
+  keep the whole session. A user who opened a session and held it too finds it once.
+- The declared closing ticket of the cashier tells no difference (a blind count).
+- The head office and the ERP closings do not change.
+
+### "À surveiller" (B6)
+
+Each ticket, cancelled ticket, discount and return counts for its own user (`created_by_user`), each dépense and prélèvement
+for who did it, each refused scan for who scanned; without a user, for the session's cashier. Whatever the settings. The
+total, and Caisse en direct (per session), do not change. A user who is no session's last cashier has a row of their own.
+An uncounted shared session then has its difference on its last cashier in "Par caissier" and its tickets on each one here.
+
+Tests: `HolderDifferencesTest` (the parts, the page with and without them, the filter, the masking, the Excel file, the
+block per own user, over the real queries).
+
 ## Held tickets, the login badge, the sessions total, the exchange (step 4b)
 
 **A held ticket** becomes the one of who pays it or cancels it while the setting is on (`SalesHeaderService.takeHeldTicket`,
@@ -354,9 +403,8 @@ the drawer and sold nothing is listed with zeros.
 - **The last cashier** (`lastCashierName`) shows for a session nobody holds now, even with one cashier: its cell was "—".
 - **The amounts** follow "Voir montants session" in the details (`SessionAmounts.maskDetails`). The declared closing ticket
   never told the session's sales to the cashier who counts (a blind count): their sum would.
-- **No difference per cashier**: that needs the count at each change. "Par caissier" on Écarts de caisse counts a shared
-  session's difference whole to its last cashier, and the note says so. The Cashier filter of that page and "À surveiller" read the last
-  cashier too.
+- **No difference per cashier without a count**: "Par caissier" on Écarts de caisse counts such a session's difference whole to
+  its last cashier, and the note says so. With a count: "The parts on the screens and in the exports" above.
 - **The head office** gets no list of the passations: its copies did not change. What it can answer (who sold what in the
   session) comes from each ticket's own cashier; only the times of the changes are missing.
 

@@ -217,6 +217,7 @@ public class LiveCashService {
 			SessionOpeners.LastChange lastChange = lastChanges.get(s.getId());
 			if (lastChange != null) {
 				o.setHolderSince(lastChange.getAt());
+				o.setLastCountAt(lastChange.getCountedAt());
 				o.setLastCashierName(cashier == null ? lastChange.getBefore() : null);
 			}
 			o.setOpenedAt(s.getOpenedAt());

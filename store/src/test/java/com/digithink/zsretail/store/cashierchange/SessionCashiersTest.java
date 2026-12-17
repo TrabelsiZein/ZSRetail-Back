@@ -76,9 +76,9 @@ class SessionCashiersTest {
 	@Test
 	@DisplayName("Not shared, so nothing to show: no line (the setting off), one cashier, a cashier who leaves and takes back")
 	void notShared() {
-		assertNull(changes.cashiers.details(session, sales, returns), "the setting off: no line");
+		assertNull(changes.cashiers.details(session, sales, returns, null, null), "the setting off: no line");
 		openedAndTaken();
-		assertNull(changes.cashiers.details(session, sales, returns), "one cashier");
+		assertNull(changes.cashiers.details(session, sales, returns, null, null), "one cashier");
 		changes.add(session, CashierChangeType.LEAVE, amira, null, amira).add(session, CashierChangeType.TAKE, null, amira,
 				amira);
 		SessionCashiers.Holders holders = changes.cashiers.of(7L);
@@ -110,7 +110,7 @@ class SessionCashiersTest {
 		sale(null, 5.0);
 		ret(sami, 4.0);
 
-		SessionCashiersDTO result = changes.cashiers.details(session, sales, returns);
+		SessionCashiersDTO result = changes.cashiers.details(session, sales, returns, null, null);
 		assertEquals(2, result.getPassations());
 		assertEquals(Arrays.asList("Amira", "Sami"),
 				result.getCashiers().stream().map(SessionCashiersDTO.Figures::getName).collect(Collectors.toList()));

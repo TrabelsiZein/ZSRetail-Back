@@ -602,8 +602,9 @@ many wait when they are not listed. On the page the card "En attente de clôture
 
 **The block "À surveiller" (step C)**: `watch` (one `WatchRow` per cashier, by name) and `watchTotal`, in the same
 answer and the Excel's third sheet. Every session of the period and filters (the set of `periodSessions`, the switch
-`showPending` has no effect), attributed to the session's cashier; the cashiers are those of "Par caissier", which since
-this step lists every cashier of the period (zeros when nothing). Numbers only, no threshold. Each from a definition
+`showPending` has no effect). Since 3.9.0 each document counts for its own user, the session's cashier without one
+(`cashier-change.md`, "À surveiller"); before, all for the session's cashier. "Par caissier" since this step lists every
+cashier of the period (zeros when nothing). Numbers only, no threshold. Each from a definition
 that already exists (`CashWatch`), grouped queries for the whole set (`CashWatchRepository`, by chunks of ids; the
 figures of `SessionFiguresService` read once for the lines and the block):
 - `tickets`: the Sessions list's (neither PENDING nor CANCELLED), the Journal's TICKET;

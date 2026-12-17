@@ -44,7 +44,7 @@ public class CashDifferencesDTO {
 
 	/**
 	 * 3.9.0, "passation de caisse" step 5: the listed lines whose closing difference is shared (Line.sharedCashiers): "Par
-	 * caissier" counts it to the last cashier; absent without any.
+	 * caissier" counts it to the last cashier (step 6: of the stretch that shares it); absent without any.
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Long sharedClosingDifferences;
@@ -142,6 +142,12 @@ public class CashDifferencesDTO {
 		 */
 		@JsonInclude(JsonInclude.Include.NON_NULL)
 		private List<String> sharedCashiers;
+		/**
+		 * 3.9.0, step 6 B5: the differences above in their parts (DifferenceParts; each one's closingDifference and
+		 * finalClosingDifference add up to the line's); absent without a count in the session, and while they are hidden.
+		 */
+		@JsonInclude(JsonInclude.Include.NON_NULL)
+		private List<com.digithink.zsretail.store.cashierchange.dto.DifferencePartDTO> differenceParts;
 		/** Opened while the previous session of its drawer was not finally closed; null: no. */
 		private OpeningUnverifiedDTO openedWithoutFinalClosing;
 		/** Closed by the cashier (CLOSED) and not finally closed when the page is read. */

@@ -42,6 +42,12 @@ the passations shown. Also in this version: the button "Ouvrir le tiroir".
   (`COUNTED` with the session's expected cash, `SKIPPED`, `MISSING`); 409 `DRAWER_COUNT_REQUIRED`, `DRAWER_COUNT_INVALID`.
   Events `DRAWER_COUNTED`, `DRAWER_COUNTED_WITH_DIFFERENCE` (Alert), `DRAWER_COUNT_SKIPPED`. `WITH_COUNT`, never offered, is
   gone from `CashierChangeMode`. Tests: `DrawerTakingTest`, `CashierChangeSettingTest`, `CashierChangeTableTest`.
+- "Passation de caisse", step 6, parts B5 and B6 (back end): the difference per cashier in the session's details, on the
+  tickets X / Z, in Écarts de caisse and its Excel file (sheet "Écarts par caissier"): `differenceParts`, only for a session
+  with a count and with "Voir montants session" until the clôture; the count of each passation in the details; the last count
+  on Caisse en direct (`lastCountAt`). "Par caissier" reads the parts. No total changes. The Cashier filter of the Sessions
+  list and of Écarts de caisse finds every session the cashier held. "À surveiller" counts each ticket, return, discount, cash
+  movement and refused scan for its own user, no more for the session's last cashier. Tests: `HolderDifferencesTest`.
 - "Passation de caisse", step 6, part B4 (back end): a session's cash difference split between its cashiers
   (`HolderDifferences`, computed, never stored): each count's own part, one shared part for a stretch without a count, what the
   responsible finds after the closing apart; a payment method changed after a count corrects that count's part. A session

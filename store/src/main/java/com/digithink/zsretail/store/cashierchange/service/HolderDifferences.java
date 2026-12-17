@@ -58,11 +58,13 @@ public class HolderDifferences {
 	public static final class Part {
 
 		private final List<UserAccount> cashiers;
+		private final UserAccount last;
 		private final double difference;
 		private final boolean afterClosing;
 
-		private Part(Collection<UserAccount> cashiers, double difference, boolean afterClosing) {
+		private Part(Collection<UserAccount> cashiers, UserAccount last, double difference, boolean afterClosing) {
 			this.cashiers = new ArrayList<>(cashiers);
+			this.last = last;
 			this.difference = Quantities.roundAmount(difference);
 			this.afterClosing = afterClosing;
 		}
@@ -78,6 +80,11 @@ public class HolderDifferences {
 
 		public boolean isShared() {
 			return cashiers.size() > 1;
+		}
+
+		/** Who held the drawer last in this stretch: who a shared part counts for where one name is needed. */
+		public UserAccount getLast() {
+			return last;
 		}
 
 		/** counted - expected since the count before: below 0, cash is missing. */
@@ -172,12 +179,12 @@ public class HolderDifferences {
 		Double found = session.getStatus() == SessionStatus.TERMINATED ? cash.ofResponsible(session) : null;
 		double last = found == null ? closing : gap(found, session.getRealCash());
 		if (!walk.counted) {
-			parts.add(new Part(walk.holders(session), last, false));
+			parts.add(new Part(walk.holders(session), walk.last(session), last, false));
 			return new Split(parts, false);
 		}
-		parts.add(new Part(walk.holders(session), closing - walk.gap, false));
+		parts.add(new Part(walk.holders(session), walk.last(session), closing - walk.gap, false));
 		if (Math.abs(last - closing) >= ZERO) {
-			parts.add(new Part(alone(session.getCashier()), last - closing, true));
+			parts.add(new Part(alone(session.getCashier()), session.getCashier(), last - closing, true));
 		}
 		return new Split(parts, true);
 	}
@@ -191,7 +198,7 @@ public class HolderDifferences {
 		if (walk == null || !walk.counted) {
 			return null;
 		}
-		return new Closing(new Part(walk.holders(session), gap(counted, expected) - walk.gap, false),
+		return new Closing(new Part(walk.holders(session), walk.last(session), gap(counted, expected) - walk.gap, false),
 				Quantities.roundAmount(expected + walk.gap));
 	}
 
@@ -211,6 +218,7 @@ public class HolderDifferences {
 
 		private final List<Part> parts = new ArrayList<>();
 		private final Map<Long, UserAccount> stretch = new LinkedHashMap<>();
+		private UserAccount last;
 		private double gap;
 		private boolean counted;
 
@@ -218,7 +226,7 @@ public class HolderDifferences {
 			held((UserAccount) row[3]);
 			if (row[5] == CountState.COUNTED) {
 				double now = gap((Double) row[6], (Double) row[7] + moved(methodChanges, (LocalDateTime) row[2]));
-				parts.add(new Part(stretch.values(), now - gap, false));
+				parts.add(new Part(stretch.values(), last, now - gap, false));
 				gap = now;
 				counted = true;
 				stretch.clear();
@@ -229,12 +237,17 @@ public class HolderDifferences {
 		private void held(UserAccount cashier) {
 			if (cashier != null) {
 				stretch.putIfAbsent(cashier.getId(), cashier);
+				last = cashier;
 			}
 		}
 
 		/** Who held the drawer since the last count; a session without a line: its cashier. */
 		private Collection<UserAccount> holders(CashierSession session) {
 			return stretch.isEmpty() ? alone(session.getCashier()) : stretch.values();
+		}
+
+		private UserAccount last(CashierSession session) {
+			return stretch.isEmpty() ? session.getCashier() : last;
 		}
 	}
 

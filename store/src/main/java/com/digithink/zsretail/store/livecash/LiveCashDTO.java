@@ -77,6 +77,9 @@ public class LiveCashDTO {
 		private LocalDateTime holderSince;
 		/** 3.9.0, step 4a: who held the drawer last, while nobody does; null: nobody took it yet. */
 		private String lastCashierName;
+		/** 3.9.0, step 6: when the drawer was last counted at a change of cashier; absent: never in this session. */
+		@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+		private LocalDateTime lastCountAt;
 		private LocalDateTime openedAt;
 		private Double openingCash;
 		private long tickets;

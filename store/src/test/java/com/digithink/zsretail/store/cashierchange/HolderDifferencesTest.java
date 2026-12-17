@@ -2,18 +2,29 @@ package com.digithink.zsretail.store.cashierchange;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static com.digithink.zsretail.store.support.InMemorySessionFigures.set;
 
+import java.io.ByteArrayInputStream;
 import java.lang.reflect.Field;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import javax.persistence.Entity;
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Root;
 
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
@@ -30,28 +41,55 @@ import org.springframework.context.annotation.ClassPathScanningCandidateComponen
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 
+import com.digithink.zsretail.core.model.BadgeScanLog;
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.Payment;
 import com.digithink.zsretail.core.model.PaymentMethod;
+import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.UserAccount;
+import com.digithink.zsretail.core.model.enumeration.BadgePermission;
 import com.digithink.zsretail.core.model.enumeration.CounterType;
+import com.digithink.zsretail.core.model.enumeration.GrantedBy;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
+import com.digithink.zsretail.core.model.enumeration.ReturnType;
 import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
+import com.digithink.zsretail.store.cashdifference.CashDifferencesDTO;
+import com.digithink.zsretail.store.cashdifference.CashDifferencesDTO.Line;
+import com.digithink.zsretail.store.cashdifference.CashDifferencesDTO.WatchRow;
+import com.digithink.zsretail.store.cashdifference.CashDifferencesExcel;
+import com.digithink.zsretail.store.cashdifference.CashDifferencesService;
+import com.digithink.zsretail.store.cashdifference.CashWatchRepository;
+import com.digithink.zsretail.store.cashierchange.dto.DifferencePartDTO;
+import com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO;
 import com.digithink.zsretail.store.cashierchange.model.CashierChange;
 import com.digithink.zsretail.store.cashierchange.model.DrawerCount;
 import com.digithink.zsretail.store.cashierchange.repository.CashierChangeRepository;
 import com.digithink.zsretail.store.cashierchange.service.HolderDifferences;
 import com.digithink.zsretail.store.cashierchange.service.HolderDifferences.Part;
 import com.digithink.zsretail.store.cashierchange.service.HolderDifferences.Split;
+import com.digithink.zsretail.store.cashierchange.service.SessionCashiers;
+import com.digithink.zsretail.store.cashierchange.service.SessionOpeners;
+import com.digithink.zsretail.store.cashmovement.model.CashMovement;
+import com.digithink.zsretail.store.cashmovement.model.CashMovementType;
+import com.digithink.zsretail.store.cashmovement.model.OpeningFloat;
+import com.digithink.zsretail.store.cashmovement.repository.OpeningFloatRepository;
+import com.digithink.zsretail.store.cashmovement.repository.OpeningUnverifiedRepository;
+import com.digithink.zsretail.store.cashmovement.service.DrawerHandoverService;
 import com.digithink.zsretail.store.model.PaymentChangeLog;
 import com.digithink.zsretail.store.model.SessionCashCount;
+import com.digithink.zsretail.store.posmachine.repository.SessionPosMachineRepository;
+import com.digithink.zsretail.store.posmachine.service.SessionPosMachineService;
 import com.digithink.zsretail.store.repository.ExpectedCashRepository;
 import com.digithink.zsretail.store.repository.PaymentChangeLogRepository;
 import com.digithink.zsretail.store.repository.SessionCashCountRepository;
+import com.digithink.zsretail.store.repository.SessionFiguresRepository;
 import com.digithink.zsretail.store.service.ExpectedCashSums;
+import com.digithink.zsretail.store.service.SessionFiguresService;
 import com.digithink.zsretail.store.service.SqlExpectedCashSums;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * 3.9.0, "passation de caisse" step 6 B4 (docs/modules/cashier-change.md, "The difference per cashier"): a session's cash
@@ -201,6 +239,7 @@ class HolderDifferencesTest {
 		ticket.setSalesNumber("T" + ++tickets);
 		ticket.setCashierSession(session);
 		ticket.setStatus(TransactionStatus.COMPLETED);
+		ticket.setCreatedByUser(session.getCashier());
 		ticket.setTotalAmount(amount - change);
 		ticket.setChangeAmount(change);
 		db.persist(ticket);
@@ -385,5 +424,359 @@ class HolderDifferencesTest {
 		assertNull(split(false));
 		verified(400.004);
 		assertEquals(3, split(false).getParts().size());
+	}
+
+	// ─── The screens and the exports (step 6 B5), "À surveiller" (B6) ─
+
+	/** "Écarts de caisse" over the same database; {@code split} false: as before B5. */
+	private CashDifferencesDTO page(boolean split, Long cashierId, boolean amountsVisible) {
+		db.flush();
+		JpaRepositoryFactory jpa = new JpaRepositoryFactory(db);
+		CashierChangeRepository changes = jpa.getRepository(CashierChangeRepository.class);
+		SessionPosMachineService machines = new SessionPosMachineService(null,
+				jpa.getRepository(SessionPosMachineRepository.class), null, null);
+		DrawerHandoverService handover = new DrawerHandoverService(null, jpa.getRepository(OpeningFloatRepository.class),
+				machines, jpa.getRepository(OpeningUnverifiedRepository.class));
+		SessionFiguresRepository figures = jpa.getRepository(SessionFiguresRepository.class);
+		SessionFiguresService sessionFigures = new SessionFiguresService();
+		set(sessionFigures, "figures", figures);
+		set(sessionFigures, "sessionPosMachineService", machines);
+		set(sessionFigures, "drawerHandoverService", handover);
+		set(sessionFigures, "sessionCashiers", new SessionCashiers(changes, differences));
+		CashDifferencesService service = new CashDifferencesService();
+		set(service, "figures", figures);
+		set(service, "sessionFigures", sessionFigures);
+		set(service, "drawerHandoverService", handover);
+		set(service, "watchRepository", jpa.getRepository(CashWatchRepository.class));
+		set(service, "sessionOpeners", new SessionOpeners(changes));
+		if (split) {
+			set(service, "holderDifferences", differences);
+		}
+		LocalDate day = at(8).toLocalDate();
+		return service.all(new CashDifferencesService.Filter(day, day, null, cashierId, true), amountsVisible);
+	}
+
+	private SessionCashiersDTO details(Double closingTotal, Double finalTotal) {
+		db.flush();
+		return new SessionCashiers(new JpaRepositoryFactory(db).getRepository(CashierChangeRepository.class), differences)
+				.details(session, new ArrayList<>(), new ArrayList<>(), closingTotal, finalTotal);
+	}
+
+	private SessionCashiersDTO ticket(boolean amountsVisible) {
+		db.flush();
+		return new SessionCashiers(new JpaRepositoryFactory(db).getRepository(CashierChangeRepository.class), differences)
+				.ticket(session, new ArrayList<>(), new ArrayList<>(), amountsVisible);
+	}
+
+	/** "CASHIER A -2.0/-2.0 >A": the kind, who, the closing's and the clôture's part, who it counts for. */
+	private static List<String> dtos(List<DifferencePartDTO> parts) {
+		return parts.stream().map(p -> p.getKind() + " " + String.join("+", p.getCashiers()) + " "
+				+ p.getClosingDifference() + "/" + p.getFinalClosingDifference() + " >" + p.getCashierName())
+				.collect(Collectors.toList());
+	}
+
+	private static List<String> perCashier(CashDifferencesDTO page) {
+		return page.getCashiers().stream().map(r -> r.getCashierName() + " " + r.getSessions() + " " + r.getClosingTotal()
+				+ "/" + r.getFinalClosingTotal()).collect(Collectors.toList());
+	}
+
+	/** Nothing of a session's line or of the total moved; the parts add up to the line. */
+	private void sameTotals(CashDifferencesDTO before, CashDifferencesDTO after) {
+		assertEquals(before.getTotal(), after.getTotal());
+		assertEquals(before.getWatchTotal(), after.getWatchTotal());
+		assertEquals(before.getPeriodSessions(), after.getPeriodSessions());
+		for (int i = 0; i < before.getContent().size(); i++) {
+			Line line = after.getContent().get(i);
+			assertEquals(before.getContent().get(i).getClosingDifference(), line.getClosingDifference());
+			assertEquals(before.getContent().get(i).getFinalClosingDifference(), line.getFinalClosingDifference());
+			if (line.getClosingDifference() != null) {
+				assertEquals(line.getClosingDifference(), line.getDifferenceParts().stream()
+						.mapToDouble(DifferencePartDTO::getClosingDifference).sum(), 1e-9);
+			}
+			if (line.getFinalClosingDifference() != null) {
+				assertEquals(line.getFinalClosingDifference(), line.getDifferenceParts().stream()
+						.mapToDouble(DifferencePartDTO::getFinalClosingDifference).sum(), 1e-9);
+			}
+		}
+	}
+
+	/** A -2, B -1, the cards -5; the clôture 2 below the closing. */
+	private void aMinus2bMinus1cardMinus5() {
+		paid(100, 0, cash, 10);
+		change(a, b, 12, counted(298, 300, a));
+		paid(50, 0, cash, 13);
+		paid(505, 0, card, 14);
+		closed(350, 347);
+	}
+
+	@Test
+	@DisplayName("Écarts de caisse: the line's total as before, its parts (the cards shared, after the closing apart), \"Par"
+			+ " caissier\" by the parts, the total the same")
+	void cashDifferencesPage() {
+		aMinus2bMinus1cardMinus5();
+		CashDifferencesDTO closing = page(true, null, true);
+		sameTotals(page(false, null, true), closing);
+		assertEquals(-8.0, closing.getContent().get(0).getClosingDifference());
+		assertEquals(Arrays.asList("CASHIER A -2.0/null >A", "CASHIER B -1.0/null >B", "OTHER_METHODS A+B -5.0/null >B"),
+				dtos(closing.getContent().get(0).getDifferenceParts()));
+		assertEquals(Arrays.asList("A 1 -2.0/0.0", "B 1 -6.0/0.0"), perCashier(closing));
+		assertEquals(Arrays.asList("A", "B"), closing.getContent().get(0).getSharedCashiers(), "the cards are");
+
+		verified(345);
+		CashDifferencesDTO verified = page(true, null, true);
+		sameTotals(page(false, null, true), verified);
+		assertEquals(Arrays.asList("CASHIER A -2.0/-2.0 >A", "CASHIER B -1.0/-1.0 >B", "AFTER_CLOSING B 0.0/-2.0 >B",
+				"OTHER_METHODS A+B -5.0/-5.0 >B"), dtos(verified.getContent().get(0).getDifferenceParts()));
+		assertEquals(Arrays.asList("A 1 -2.0/-2.0", "B 1 -6.0/-8.0"), perCashier(verified));
+	}
+
+	@Test
+	@DisplayName("The filter: every session the cashier held, in Écarts de caisse and the Sessions list; the line whole, the"
+			+ " summary theirs")
+	void filterByHolder() {
+		aMinus2bMinus1cardMinus5();
+		CashDifferencesDTO ofA = page(true, a.getId(), true);
+		assertEquals(-8.0, ofA.getContent().get(0).getClosingDifference());
+		assertEquals(Arrays.asList("A 1 -2.0/0.0"), perCashier(ofA));
+		assertEquals(-2.0, ofA.getTotal().getClosingTotal());
+		assertEquals(1, ofA.getWatch().size());
+		assertEquals(-6.0, page(true, b.getId(), true).getTotal().getClosingTotal());
+		assertEquals(1, page(true, c.getId(), true).getPeriodSessions(), "C opened it only: their opening part");
+		assertEquals(0, page(true, c.getId(), true).getListedSessions());
+		assertEquals(1, held(a));
+		assertEquals(1, held(b));
+		assertEquals(0, held(c), "opening is not holding");
+	}
+
+	private int held(UserAccount user) {
+		CriteriaBuilder cb = db.getCriteriaBuilder();
+		CriteriaQuery<CashierSession> query = cb.createQuery(CashierSession.class);
+		Root<CashierSession> root = query.from(CashierSession.class);
+		query.select(root).where(SessionCashiers.heldBy(root, user.getId(), query, cb));
+		return db.createQuery(query).getResultList().size();
+	}
+
+	@Test
+	@DisplayName("A -2 and B +2: the session, right on the whole, is listed with its parts; the totals stay 0")
+	void missingAndExtraListed() {
+		paid(100, 0, cash, 10);
+		change(a, b, 12, counted(298, 300, a));
+		paid(500, 0, card, 13);
+		closed(300, 300);
+		verified(300);
+		assertEquals(0, page(false, null, true).getListedSessions());
+		CashDifferencesDTO page = page(true, null, true);
+		assertEquals(1, page.getListedSessions());
+		assertEquals(0.0, page.getContent().get(0).getClosingDifference());
+		assertNull(page.getContent().get(0).getSharedCashiers());
+		assertEquals(Arrays.asList("A 1 -2.0/-2.0", "B 1 2.0/2.0"), perCashier(page));
+		assertEquals(0.0, page.getTotal().getClosingTotal());
+		assertEquals(0.0, page.getTotal().getClosingShortage());
+	}
+
+	@Test
+	@DisplayName("A shared session nobody counted: the page, the details and the ticket exactly as before")
+	void notCountedAsBefore() {
+		ObjectMapper json = new ObjectMapper().findAndRegisterModules();
+		paid(150, 0, cash, 10);
+		change(a, b, 12, null);
+		paid(505, 0, card, 13);
+		closed(350, 347);
+		verified(345);
+		assertEquals(json.valueToTree(page(false, null, true)).toString(), json.valueToTree(page(true, null, true)).toString());
+		JsonNode details = json.valueToTree(details(-8.0, -10.0));
+		assertFalse(details.has("differenceParts"));
+		assertFalse(details.get("cashiers").get(0).has("cashDifference"));
+		for (JsonNode change : details.get("changes")) {
+			assertEquals(5, change.size(), "the five fields of step 5");
+		}
+		assertFalse(json.valueToTree(ticket(true)).has("differenceParts"));
+	}
+
+	@Test
+	@DisplayName("A, B, then A again without a count: the shared part counts for A, the last of the stretch")
+	void lastOfTheStretch() {
+		change(a, b, 10, DrawerCount.skipped(a, a));
+		change(b, a, 11, DrawerCount.skipped(b, b));
+		change(a, c, 12, counted(196, 200, a));
+		paid(500, 0, card, 13);
+		closed(200, 196);
+		CashDifferencesDTO page = page(true, null, true);
+		assertEquals(Arrays.asList("CASHIER A+B -4.0/null >A", "CASHIER C 0.0/null >C"),
+				dtos(page.getContent().get(0).getDifferenceParts()));
+		assertEquals(Arrays.asList("A 1 -4.0/0.0", "B 0 0.0/0.0", "C 1 0.0/0.0"), perCashier(page));
+	}
+
+	@Test
+	@DisplayName("Without \"Voir montants session\": no part on the page nor on the ticket until the clôture; the details"
+			+ " keep the states and the names without an amount")
+	void hiddenUntilTheClosure() {
+		aMinus2bMinus1cardMinus5();
+		CashDifferencesDTO page = page(true, null, false);
+		assertNull(page.getContent().get(0).getDifferenceParts());
+		assertTrue(page.getContent().get(0).isClosingDifferenceHidden());
+		assertNull(ticket(false).getDifferenceParts());
+		assertNull(ticket(false).getCashiers().get(0).getCashDifference());
+		assertEquals(2, ticket(true).getDifferenceParts().size(), "the cash only: the cards are the CONTRÔLE's");
+
+		SessionCashiersDTO hidden = details(-8.0, null).hideAmounts();
+		JsonNode json = new ObjectMapper().findAndRegisterModules().valueToTree(hidden);
+		assertFalse(json.has("differenceParts"));
+		JsonNode change = json.get("changes").get(2);
+		assertEquals("COUNTED", change.get("countState").asText());
+		assertEquals("A", change.get("countedByName").asText());
+		assertFalse(json.toString().contains("countedCash") || json.toString().contains("countExpectedCash")
+				|| json.toString().contains("countDifference") || json.toString().contains("cashDifference"));
+
+		verified(345);
+		assertNotNull(page(true, null, false).getContent().get(0).getDifferenceParts());
+		assertEquals(3, ticket(false).getDifferenceParts().size());
+	}
+
+	@Test
+	@DisplayName("The details: each count on its line (skipped; missing, then counted by the next one; expected and"
+			+ " difference since the count before), each cashier's own difference; one cashier alone who counted is told too")
+	void sessionDetails() {
+		change(a, b, 10, counted(198, 200, a));
+		change(b, c, 11, DrawerCount.skipped(b, b));
+		db.persist(CashierChange.leave(session, c, c, at(12), DrawerCount.missing()));
+		db.persist(CashierChange.take(session, a, a, at(13), DrawerCount.counted(195, 200, a, c)));
+		session.setCashier(a);
+		closed(200, 196);
+		SessionCashiersDTO details = details(-4.0, null);
+		assertEquals(Arrays.asList("null null null null null", "null null null null null", "COUNTED false A 200.0 -2.0",
+				"SKIPPED null null null null", "MISSING null null null null", "COUNTED true A 198.0 -3.0"),
+				details.getChanges().stream().map(x -> x.getCountState() + " " + x.getCountedByNext() + " "
+						+ x.getCountedByName() + " " + x.getCountExpectedCash() + " " + x.getCountDifference())
+						.collect(Collectors.toList()));
+		assertEquals("C", details.getChanges().get(5).getCountedForName());
+		assertEquals(195.0, details.getChanges().get(5).getCountedCash());
+		assertEquals(Arrays.asList("A -1.0", "B null", "C null"), details.getCashiers().stream()
+				.map(x -> x.getName() + " " + x.getCashDifference()).collect(Collectors.toList()), "A: -2 and +1");
+		assertEquals(Arrays.asList("CASHIER A -2.0/null >A", "CASHIER B+C -3.0/null >C", "CASHIER A 1.0/null >A"),
+				dtos(details.getDifferenceParts()));
+
+		db.createQuery("DELETE FROM CashierChange").executeUpdate();
+		db.persist(CashierChange.take(session, a, a, at(8), null));
+		assertNull(details(-4.0, null), "one cashier, no count: as before");
+		db.persist(CashierChange.leave(session, a, a, at(9), counted(199, 200, a)));
+		assertEquals(1, details(-4.0, null).getCashiers().size());
+		assertEquals(0, details(-4.0, null).getPassations());
+		assertNull(ticket(true), "a ticket has no block for one cashier");
+	}
+
+	@Test
+	@DisplayName("Who opened the session and held it before another one: found once under their filter, with the opening gap")
+	void openerWhoHeld() {
+		OpeningFloat opening = new OpeningFloat();
+		opening.setSessionId(session.getId());
+		opening.setSession(session);
+		opening.setProposedFloat(205.0);
+		opening.setOpeningGap(-5.0);
+		db.persist(opening);
+		change(a, c, 10, counted(200, 200, a));
+		change(c, b, 11, counted(197, 200, c));
+		paid(500, 0, card, 12);
+		closed(200, 197);
+		CashDifferencesDTO ofC = page(true, c.getId(), true);
+		assertEquals(1, ofC.getPeriodSessions());
+		assertEquals(1, ofC.getListedSessions());
+		assertEquals(Arrays.asList("C 1 -3.0/0.0"), perCashier(ofC));
+		assertEquals(-5.0, ofC.getTotal().getOpeningGapTotal());
+		assertEquals(0.0, page(true, b.getId(), true).getTotal().getOpeningGapTotal());
+		sameTotals(page(false, null, true), page(true, null, true));
+	}
+
+	@Test
+	@DisplayName("The last count of a drawer (Caisse en direct): the last one counted, whatever came after")
+	void lastCount() {
+		SessionOpeners openers = new SessionOpeners(new JpaRepositoryFactory(db).getRepository(CashierChangeRepository.class));
+		List<Long> ids = Collections.singletonList(session.getId());
+		db.flush();
+		assertNull(openers.lastChanges(ids).get(session.getId()).getCountedAt());
+		change(a, b, 10, counted(200, 200, a));
+		change(b, c, 11, DrawerCount.skipped(b, b));
+		db.flush();
+		assertEquals(at(10), openers.lastChanges(ids).get(session.getId()).getCountedAt());
+		assertEquals(at(11), openers.lastChanges(ids).get(session.getId()).getAt());
+	}
+
+	@Test
+	@DisplayName("Excel: the sheet \"Écarts par caissier\" when a listed session has a count, none else; the first sheet as"
+			+ " before")
+	void excel() throws Exception {
+		aMinus2bMinus1cardMinus5();
+		verified(345);
+		try (XSSFWorkbook before = new XSSFWorkbook(new ByteArrayInputStream(CashDifferencesExcel.of(page(false, null, true))));
+				XSSFWorkbook now = new XSSFWorkbook(new ByteArrayInputStream(CashDifferencesExcel.of(page(true, null, true))))) {
+			assertNull(before.getSheet("Écarts par caissier"));
+			assertEquals(cells(before.getSheetAt(0)), cells(now.getSheetAt(0)));
+			List<String> rows = cells(now.getSheet("Écarts par caissier"));
+			assertTrue(rows.contains("Espèces|A|A|-2.0|-2.0"), rows.toString());
+			assertTrue(rows.contains("Espèces|B|B|-1.0|-1.0"));
+			assertTrue(rows.contains("Après la fermeture|B|B||-2.0"));
+			assertTrue(rows.contains("Autres moyens de paiement (partagé)|A, B|B|-5.0|-5.0"));
+		}
+	}
+
+	/** The rows' cells; those of the parts without their session and hour. */
+	private static List<String> cells(Sheet sheet) {
+		List<String> rows = new ArrayList<>();
+		for (Row row : sheet) {
+			List<String> cells = new ArrayList<>();
+			row.forEach(cell -> cells.add(cell.toString()));
+			rows.add(String.join("|", "S1".equals(cells.get(0)) && cells.size() == 7 ? cells.subList(2, 7) : cells));
+		}
+		return rows;
+	}
+
+	@Test
+	@DisplayName("À surveiller, no count in the session: each ticket, cancelled ticket, discount, return, cash movement and"
+			+ " refused scan for its own user, the session's cashier without one; the total is everybody's")
+	void watchPerOwnUser() {
+		paid(100, 0, cash, 9).getSalesHeader().setDiscountAmount(4.0); // A
+		paid(30, 0, cash, 9.5).getSalesHeader().setStatus(TransactionStatus.CANCELLED); // A
+		change(a, b, 12, null);
+		paid(50, 0, cash, 13); // B
+		paid(20, 0, cash, 13).getSalesHeader().setCreatedByUser(null); // nobody: B's, the session's cashier
+		ReturnHeader back = new ReturnHeader();
+		back.setReturnNumber("R1");
+		back.setCashierSession(session);
+		back.setReturnType(ReturnType.RETURN_VOUCHER);
+		back.setTotalReturnAmount(7.0);
+		back.setCreatedByUser(a);
+		db.persist(back);
+		CashMovement expense = new CashMovement();
+		expense.setNumber("M1");
+		expense.setCashierSession(session);
+		expense.setType(CashMovementType.DEPENSE);
+		expense.setAmount(6.0);
+		expense.setDoneBy(a);
+		expense.setAuthorisedBy(c);
+		expense.setGrantedBy(GrantedBy.values()[0]);
+		expense.setMovedAt(at(10));
+		db.persist(expense);
+		for (UserAccount user : Arrays.asList(a, a, c)) {
+			BadgeScanLog refused = new BadgeScanLog();
+			refused.setScannedBy(user);
+			refused.setFunctionality(BadgePermission.values()[0]);
+			refused.setSuccess(false);
+			refused.setSessionId(session.getId());
+			db.persist(refused);
+		}
+		CashDifferencesDTO page = page(true, null, true);
+		assertEquals(Arrays.asList("A 1 1/30.0 1/7.0 1/4.0 1/6.0 2", "B 2 0/0.0 0/0.0 0/0.0 0/0.0 0",
+				"C 0 0/0.0 0/0.0 0/0.0 0/0.0 1"), page.getWatch().stream().map(this::watch).collect(Collectors.toList()));
+		assertEquals("null 3 1/30.0 1/7.0 1/4.0 1/6.0 3", watch(page.getWatchTotal()));
+		assertEquals(Collections.singletonList(session.getId()), page.getWatchTotal().getSessionIds());
+		CashDifferencesDTO ofA = page(true, a.getId(), true);
+		assertEquals(1, ofA.getWatch().size());
+		assertEquals("null 1 1/30.0 1/7.0 1/4.0 1/6.0 2", watch(ofA.getWatchTotal()));
+	}
+
+	private String watch(WatchRow r) {
+		return r.getCashierName() + " " + r.getTickets() + " " + r.getCancelledCount() + "/" + r.getCancelledAmount() + " "
+				+ r.getReturnsCount() + "/" + r.getReturnsAmount() + " " + r.getDiscountTickets() + "/" + r.getDiscountAmount()
+				+ " " + r.getExpenseCount() + "/" + r.getExpenseAmount() + " " + r.getRefusedAuthorisations();
 	}
 }

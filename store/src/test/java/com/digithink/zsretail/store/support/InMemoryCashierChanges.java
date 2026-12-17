@@ -14,7 +14,10 @@ import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.store.cashierchange.model.CashierChange;
 import com.digithink.zsretail.store.cashierchange.model.CashierChangeType;
 import com.digithink.zsretail.store.cashierchange.repository.CashierChangeRepository;
+import com.digithink.zsretail.store.cashierchange.service.HolderDifferences;
 import com.digithink.zsretail.store.cashierchange.service.SessionCashiers;
+import com.digithink.zsretail.store.repository.PaymentChangeLogRepository;
+import com.digithink.zsretail.store.repository.SessionCashCountRepository;
 
 /** 3.9.0, "passation de caisse" step 5: cashier_change in memory, its lines in the order they are added. */
 public final class InMemoryCashierChanges {
@@ -35,7 +38,12 @@ public final class InMemoryCashierChanges {
 		}
 	});
 
-	public final SessionCashiers cashiers = new SessionCashiers(repository);
+	/** Step 6: no payment method changed, no count row (a closing's count is the session's posUserClosureCash, all cash). */
+	public final HolderDifferences differences = new HolderDifferences(repository,
+			proxy(PaymentChangeLogRepository.class, (m, a) -> "methodChangesOf".equals(m) ? new ArrayList<>() : UNHANDLED),
+			proxy(SessionCashCountRepository.class, (m, a) -> "countRowsOf".equals(m) ? new ArrayList<>() : UNHANDLED));
+
+	public final SessionCashiers cashiers = new SessionCashiers(repository, differences);
 
 	/** One line, an hour after the one before: the drawer goes from a cashier to another (null: nobody). */
 	public InMemoryCashierChanges add(CashierSession session, CashierChangeType type, UserAccount from, UserAccount to,

@@ -226,7 +226,7 @@ public class SessionReportService {
 		}
 
 		if (sessionCashiers != null) { // 3.9.0: CAISSIERS, only when several held the drawer
-			dto.setSessionCashiers(sessionCashiers.figures(session, sales, returns));
+			dto.setSessionCashiers(sessionCashiers.ticket(session, sales, returns, SessionAmounts.visible(currentUserProvider)));
 		}
 
 		if (session.getStatus() == SessionStatus.TERMINATED) {

@@ -68,14 +68,15 @@ public final class InMemorySessionFigures {
 						.filter(s -> ids.contains(s.getCashierSession().getId())
 								&& (s.getStatus() == null || !excluded.contains(s.getStatus())))
 						.sorted(Comparator.comparing(SalesHeader::getId))
-						.map(s -> new Object[] { s.getCashierSession().getId(), s.getTotalAmount() })
+						.map(s -> new Object[] { s.getCashierSession().getId(), s.getTotalAmount(), id(s.getCreatedByUser()) })
 						.collect(Collectors.toList());
 			}
 			case "returnAmounts": {
 				Collection<?> ids = (Collection<?>) a[0];
 				return returns.stream().filter(r -> ids.contains(r.getCashierSession().getId()))
 						.sorted(Comparator.comparing(ReturnHeader::getId))
-						.map(r -> new Object[] { r.getCashierSession().getId(), r.getReturnType(), r.getTotalReturnAmount() })
+						.map(r -> new Object[] { r.getCashierSession().getId(), r.getReturnType(), r.getTotalReturnAmount(),
+								id(r.getCreatedByUser()) })
 						.collect(Collectors.toList());
 			}
 			case "scannedTickets": {
@@ -116,11 +117,12 @@ public final class InMemorySessionFigures {
 		Collection<?> ids = (Collection<?>) a[0];
 		switch (m) {
 			case "cancelledTickets": {
-				Map<Long, Object[]> bySession = new java.util.LinkedHashMap<>();
+				Map<List<Object>, Object[]> bySession = new java.util.LinkedHashMap<>();
 				sales.stream().filter(s -> ids.contains(s.getCashierSession().getId()) && s.getStatus() == a[1])
 						.forEach(s -> {
-							Object[] row = bySession.computeIfAbsent(s.getCashierSession().getId(),
-									id -> new Object[] { id, 0L, null });
+							Object[] row = bySession.computeIfAbsent(
+									java.util.Arrays.asList(s.getCashierSession().getId(), id(s.getCreatedByUser())),
+									key -> new Object[] { key.get(0), 0L, null, key.get(1) });
 							row[1] = (Long) row[1] + 1;
 							row[2] = s.getTotalAmount() == null ? row[2]
 									: (row[2] == null ? 0.0 : (Double) row[2]) + s.getTotalAmount();
@@ -136,7 +138,8 @@ public final class InMemorySessionFigures {
 					return ids.contains(sale.getCashierSession().getId()) && !excluded.contains(sale.getStatus()) && discounted;
 				}).map(l -> new Object[] { l.getSalesHeader().getId(), l.getSalesHeader().getCashierSession().getId(),
 						l.getDiscountAmount(), l.getDiscountSource(), l.getLineTotalIncludingVat(), l.getDiscountPercentage(),
-						l.getUnitPriceIncludingVat(), l.getQuantity(), l.getItem() != null ? l.getItem().getItemCode() : null })
+						l.getUnitPriceIncludingVat(), l.getQuantity(), l.getItem() != null ? l.getItem().getItemCode() : null,
+						id(l.getSalesHeader().getCreatedByUser()) })
 						.collect(Collectors.toList());
 			}
 			case "discountedTickets": {
@@ -144,14 +147,15 @@ public final class InMemorySessionFigures {
 				return sales.stream().filter(s -> ids.contains(s.getCashierSession().getId())
 						&& !excluded.contains(s.getStatus()) && s.getDiscountAmount() != null && s.getDiscountAmount() != 0.0)
 						.map(s -> new Object[] { s.getId(), s.getCashierSession().getId(), s.getDiscountAmount(),
-								s.getDiscountSource() })
+								s.getDiscountSource(), id(s.getCreatedByUser()) })
 						.collect(Collectors.toList());
 			}
 			case "refusedAuthorisations": {
-				Map<Long, Long> bySession = new java.util.LinkedHashMap<>();
+				Map<List<Object>, Long> bySession = new java.util.LinkedHashMap<>();
 				badgeLogs.stream().filter(b -> b.getSessionId() != null && ids.contains(b.getSessionId())
-						&& Boolean.FALSE.equals(b.getSuccess())).forEach(b -> bySession.merge(b.getSessionId(), 1L, Long::sum));
-				return bySession.entrySet().stream().map(e -> new Object[] { e.getKey(), e.getValue() })
+						&& Boolean.FALSE.equals(b.getSuccess())).forEach(b -> bySession.merge(
+								java.util.Arrays.asList(b.getSessionId(), id(b.getScannedBy())), 1L, Long::sum));
+				return bySession.entrySet().stream().map(e -> new Object[] { e.getKey().get(0), e.getValue(), e.getKey().get(1) })
 						.collect(Collectors.toList());
 			}
 			default:
@@ -193,6 +197,10 @@ public final class InMemorySessionFigures {
 		set(service, "figures", repository);
 		set(service, "sessionPosMachineService", machines);
 		set(service, "drawerHandoverService", handover);
+	}
+
+	private static Long id(com.digithink.zsretail.core.model.UserAccount user) {
+		return user == null ? null : user.getId();
 	}
 
 	/** A float proposed at a session's opening and its écart (opening - proposed). */

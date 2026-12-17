@@ -21,16 +21,16 @@ import com.digithink.zsretail.store.model.ScannedTicketPayment;
 public interface SessionFiguresRepository extends Repository<CashierSession, Long> {
 
 	/**
-	 * [session id, totalAmount] of the sales of these sessions, the statuses excluded (PENDING, CANCELLED; a sale with no
+	 * [session id, totalAmount, its own user's id] of the sales of these sessions, the statuses excluded (PENDING, CANCELLED; a sale with no
 	 * status counts, as the details' Java filter), by id.
 	 */
-	@Query("SELECT s.cashierSession.id, s.totalAmount FROM SalesHeader s WHERE s.cashierSession.id IN :ids"
+	@Query("SELECT s.cashierSession.id, s.totalAmount, s.createdByUser.id FROM SalesHeader s WHERE s.cashierSession.id IN :ids"
 			+ " AND (s.status IS NULL OR s.status NOT IN :excludedStatuses) ORDER BY s.id")
 	List<Object[]> saleAmounts(@Param("ids") Collection<Long> ids,
 			@Param("excludedStatuses") Collection<TransactionStatus> excludedStatuses);
 
-	/** [session id, returnType, totalReturnAmount] of the returns of these sessions, by id. */
-	@Query("SELECT r.cashierSession.id, r.returnType, r.totalReturnAmount FROM ReturnHeader r"
+	/** [session id, returnType, totalReturnAmount, its own user's id] of the returns of these sessions, by id. */
+	@Query("SELECT r.cashierSession.id, r.returnType, r.totalReturnAmount, r.createdByUser.id FROM ReturnHeader r"
 			+ " WHERE r.cashierSession.id IN :ids ORDER BY r.id")
 	List<Object[]> returnAmounts(@Param("ids") Collection<Long> ids);
 
@@ -46,11 +46,13 @@ public interface SessionFiguresRepository extends Repository<CashierSession, Lon
 	List<CashMovement> cashMovements(@Param("ids") Collection<Long> ids);
 
 	/**
-	 * The sessions opened in [from, to] (both included, as the Sessions list's dates), of a cashier and of a POS machine
+	 * The sessions opened in [from, to] (both included, as the Sessions list's dates), held by a cashier (3.9.0: at any
+	 * time, as SessionCashiers.heldBy) and of a POS machine
 	 * when given (null: any), newest first.
 	 */
 	@Query("SELECT s FROM CashierSession s LEFT JOIN FETCH s.cashier WHERE s.openedAt >= :from AND s.openedAt <= :to"
-			+ " AND (:cashierId IS NULL OR s.cashier.id = :cashierId)"
+			+ " AND (:cashierId IS NULL OR s.cashier.id = :cashierId OR EXISTS (SELECT c.id FROM CashierChange c"
+			+ " WHERE c.session = s AND (c.oldCashier.id = :cashierId OR c.newCashier.id = :cashierId)))"
 			+ " AND (:posMachineId IS NULL OR s.id IN (SELECT l.sessionId FROM SessionPosMachine l"
 			+ " WHERE l.posMachine.id = :posMachineId))"
 			+ " ORDER BY s.openedAt DESC, s.id DESC")

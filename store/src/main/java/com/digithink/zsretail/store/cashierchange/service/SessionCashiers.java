@@ -12,13 +12,23 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import javax.persistence.criteria.CriteriaBuilder;
+import javax.persistence.criteria.CriteriaQuery;
+import javax.persistence.criteria.Predicate;
+import javax.persistence.criteria.Root;
+import javax.persistence.criteria.Subquery;
+
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.UserAccount;
+import com.digithink.zsretail.core.utils.Quantities;
+import com.digithink.zsretail.store.cashierchange.dto.DifferencePartDTO;
 import com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO;
+import com.digithink.zsretail.store.cashierchange.model.CashierChange;
+import com.digithink.zsretail.store.cashierchange.model.CountState;
 import com.digithink.zsretail.store.cashierchange.repository.CashierChangeRepository;
 import com.digithink.zsretail.store.dto.SessionDashboardDTO;
 import com.digithink.zsretail.store.service.SessionFiguresService;
@@ -34,8 +44,21 @@ public class SessionCashiers {
 
 	private final CashierChangeRepository changes;
 
-	public SessionCashiers(CashierChangeRepository changes) {
+	private final HolderDifferences differences;
+
+	public SessionCashiers(CashierChangeRepository changes, HolderDifferences differences) {
 		this.changes = changes;
+		this.differences = differences;
+	}
+
+	/** The sessions this user holds or held, the last one's as before 3.9.0 (a criteria query's condition). */
+	public static Predicate heldBy(Root<CashierSession> session, Long userId, CriteriaQuery<?> query, CriteriaBuilder cb) {
+		Subquery<Long> lines = query.subquery(Long.class);
+		Root<CashierChange> line = lines.from(CashierChange.class);
+		lines.select(line.get("id"));
+		lines.where(cb.equal(line.get("session"), session), cb.or(cb.equal(line.get("oldCashier").get("id"), userId),
+				cb.equal(line.get("newCashier").get("id"), userId)));
+		return cb.or(cb.equal(session.get("cashier").get("id"), userId), cb.exists(lines));
 	}
 
 	/** The cashiers of one session, in the order they first held its drawer, and its passations. */
@@ -112,9 +135,11 @@ public class SessionCashiers {
 	 */
 	public SessionCashiersDTO figures(CashierSession session, List<SalesHeader> sales, List<ReturnHeader> returns) {
 		Holders holders = of(session.getId());
-		if (!holders.isShared()) {
-			return null;
-		}
+		return holders.isShared() ? figures(holders, session, sales, returns) : null;
+	}
+
+	private static SessionCashiersDTO figures(Holders holders, CashierSession session, List<SalesHeader> sales,
+			List<ReturnHeader> returns) {
 		Map<Long, Sum> sums = new LinkedHashMap<>();
 		holders.cashiers.forEach((id, cashier) -> sums.put(id, new Sum(cashier)));
 		for (SalesHeader sale : sales) {
@@ -129,16 +154,82 @@ public class SessionCashiers {
 		return result;
 	}
 
-	/** The same with every change of the session, for its details. */
-	public SessionCashiersDTO details(CashierSession session, List<SalesHeader> sales, List<ReturnHeader> returns) {
+	/**
+	 * The same on the session's ticket X / Z, with the cash difference of each holder or shared stretch, for who may see it
+	 * ("Voir montants session" until the clôture). The other methods are CONTRÔLE's, not a part here.
+	 */
+	public SessionCashiersDTO ticket(CashierSession session, List<SalesHeader> sales, List<ReturnHeader> returns,
+			boolean amountsVisible) {
 		SessionCashiersDTO result = figures(session, sales, returns);
 		if (result != null) {
-			result.setChanges(changes.findBySessionIdOrderByChangedAtAscIdAsc(session.getId()).stream()
-					.map(c -> new SessionCashiersDTO.Change(c.getChangedAt(), c.getType(), SessionOpeners.name(c.getOldCashier()),
-							SessionOpeners.name(c.getNewCashier()), SessionOpeners.name(c.getRecordedBy())))
-					.collect(Collectors.toCollection(ArrayList::new)));
+			addDifferences(result, DifferenceParts.cash(session, split(session, amountsVisible)));
 		}
 		return result;
+	}
+
+	/**
+	 * For the session's details: with every change, its count, and the difference in its parts. Also for a session one
+	 * cashier held alone and counted (no passation): the count is told nowhere else. With every amount: the caller takes
+	 * them off ({@link SessionCashiersDTO#hideAmounts}) for who may not see them.
+	 *
+	 * @param closingTotal the session's difference at the closing, of every method; null: none
+	 * @param finalTotal the one at the clôture
+	 */
+	public SessionCashiersDTO details(CashierSession session, List<SalesHeader> sales, List<ReturnHeader> returns,
+			Double closingTotal, Double finalTotal) {
+		Holders holders = of(session.getId());
+		HolderDifferences.Split split = holders.getLast() == null ? null : split(session, true);
+		boolean counted = split != null && split.isCounted();
+		if (!holders.isShared() && !counted) {
+			return null;
+		}
+		SessionCashiersDTO result = figures(holders, session, sales, returns);
+		addDifferences(result, DifferenceParts.all(session, split, closingTotal, finalTotal));
+		List<SessionCashiersDTO.Change> lines = new ArrayList<>();
+		int count = 0; // the first parts are the counts', in the lines' order
+		for (CashierChange line : changes.findBySessionIdOrderByChangedAtAscIdAsc(session.getId())) {
+			boolean done = line.getCountState() == CountState.COUNTED;
+			lines.add(change(line, done && counted ? split.getParts().get(count++) : null));
+		}
+		result.setChanges(lines);
+		return result;
+	}
+
+	private static SessionCashiersDTO.Change change(CashierChange line, HolderDifferences.Part part) {
+		SessionCashiersDTO.Change change = new SessionCashiersDTO.Change(line.getChangedAt(), line.getType(),
+				SessionOpeners.name(line.getOldCashier()), SessionOpeners.name(line.getNewCashier()),
+				SessionOpeners.name(line.getRecordedBy()));
+		change.setCountState(line.getCountState());
+		if (line.getCountState() == CountState.COUNTED) {
+			change.setCountedByNext(!Objects.equals(line.getCountedBy().getId(), line.getCountedFor().getId()));
+			change.setCountedByName(SessionOpeners.name(line.getCountedBy()));
+			change.setCountedForName(SessionOpeners.name(line.getCountedFor()));
+			change.setCountedCash(line.getCountedCash());
+			if (part != null) {
+				change.setCountDifference(part.getDifference());
+				change.setCountExpectedCash(Quantities.roundAmount(line.getCountedCash() - part.getDifference()));
+			}
+		}
+		return change;
+	}
+
+	private HolderDifferences.Split split(CashierSession session, boolean amountsVisible) {
+		return differences.of(Collections.singletonList(session), amountsVisible).get(session.getId());
+	}
+
+	private static void addDifferences(SessionCashiersDTO result, List<DifferencePartDTO> parts) {
+		result.setDifferenceParts(parts);
+		if (parts == null) {
+			return;
+		}
+		for (SessionCashiersDTO.Figures cashier : result.getCashiers()) {
+			List<DifferencePartDTO> theirs = parts.stream().filter(p -> p.getKind() == DifferencePartDTO.Kind.CASHIER
+					&& !p.isShared() && Objects.equals(p.getCashierId(), cashier.getCashierId())).collect(Collectors.toList());
+			if (!theirs.isEmpty()) {
+				cashier.setCashDifference(Quantities.roundAmount(theirs.stream()
+						.mapToDouble(DifferencePartDTO::getDifference).sum()));
+			}
+		}
 	}
 
 	private static Sum sumOf(Map<Long, Sum> sums, UserAccount user, CashierSession session) {

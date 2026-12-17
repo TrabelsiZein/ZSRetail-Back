@@ -71,9 +71,32 @@ public class SessionFiguresService {
 	/** A session's sums, as getSessionDetails adds them up. */
 	public static final class Figures {
 		private final List<Double> sales = new ArrayList<>();
+		private final List<Long> salesUsers = new ArrayList<>();
 		private final List<Object[]> returns = new ArrayList<>();
 		private final List<ScannedTicketPayment> scannedTickets = new ArrayList<>();
 		private final List<CashMovement> movements = new ArrayList<>();
+
+		/**
+		 * 3.9.0, "À surveiller": the same numbers per user, each document and cash movement for its own user, {@code cashierId}
+		 * for one without; together they are the session's.
+		 */
+		public Map<Long, Figures> byUser(Long cashierId) {
+			Map<Long, Figures> out = new LinkedHashMap<>();
+			for (int i = 0; i < sales.size(); i++) {
+				of(out, salesUsers.get(i), cashierId).sales.add(sales.get(i));
+			}
+			for (Object[] row : returns) {
+				of(out, row[3] == null ? null : ((Number) row[3]).longValue(), cashierId).returns.add(row);
+			}
+			for (CashMovement movement : movements) {
+				of(out, movement.getDoneBy() == null ? null : movement.getDoneBy().getId(), cashierId).movements.add(movement);
+			}
+			return out;
+		}
+
+		private static Figures of(Map<Long, Figures> all, Long userId, Long cashierId) {
+			return all.computeIfAbsent(userId == null ? cashierId : userId, id -> new Figures());
+		}
 
 		public long salesCount() {
 			return sales.size();
@@ -128,7 +151,9 @@ public class SessionFiguresService {
 		sessionIds.forEach(id -> out.put(id, new Figures()));
 		for (List<Long> chunk : chunks(sessionIds)) {
 			for (Object[] row : figures.saleAmounts(chunk, NOT_COUNTED)) {
-				out.get(((Number) row[0]).longValue()).sales.add(row[1] != null ? ((Number) row[1]).doubleValue() : null);
+				Figures of = out.get(((Number) row[0]).longValue());
+				of.sales.add(row[1] != null ? ((Number) row[1]).doubleValue() : null);
+				of.salesUsers.add(row[2] != null ? ((Number) row[2]).longValue() : null);
 			}
 			for (Object[] row : figures.returnAmounts(chunk)) {
 				out.get(((Number) row[0]).longValue()).returns.add(row);

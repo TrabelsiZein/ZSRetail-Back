@@ -546,7 +546,8 @@ by its address), the right its API already checked (`BadgeAPI`, step S of 3.1.0)
 number other than 0 is a link when the module is on and the user has the Journal's right (else the plain number). It
 opens the Journal on the sessions it counts (`sessionIds`: a cashier's sessions of the period, every one for the total,
 `CashDifferencesDTO.WatchRow.sessionIds`; the session on Caisse en direct), every importance, from the period's first day
-(the session's opening) to today, and its actions. The Journal reads its filters from the address and writes them back
+(the session's opening) to today, and its actions. Since 3.9.0 a cashier's number counts their own documents, and the link
+still opens the whole sessions: in a shared one the Journal shows the colleagues' events too. The Journal reads its filters from the address and writes them back
 (`src/libs/event-log-query.js`): a link opens it filtered, a reload keeps them. `GET /event-log` gains `sessionIds`
 (1,000 at most) and `newValues`.
 

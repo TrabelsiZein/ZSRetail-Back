@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.store.cashierchange.model.CashierChangeType;
+import com.digithink.zsretail.store.cashierchange.model.CountState;
 import com.digithink.zsretail.store.cashierchange.repository.CashierChangeRepository;
 import com.digithink.zsretail.store.service.SessionFiguresService;
 
@@ -61,8 +62,11 @@ public class SessionOpeners {
 		for (List<Long> chunk : SessionFiguresService.chunks(sessionIds)) {
 			for (Object[] row : changes.linesOf(chunk)) {
 				if (row[1] != CashierChangeType.OPEN) {
-					last.put(((Number) row[0]).longValue(),
-							new LastChange((LocalDateTime) row[2], name((UserAccount) row[3])));
+					Long id = ((Number) row[0]).longValue();
+					LastChange before = last.get(id);
+					LocalDateTime at = (LocalDateTime) row[2];
+					last.put(id, new LastChange(at, name((UserAccount) row[3]), row[5] == CountState.COUNTED ? at
+							: before == null ? null : before.getCountedAt()));
 				}
 			}
 		}
@@ -74,10 +78,17 @@ public class SessionOpeners {
 
 		private final LocalDateTime at;
 		private final String before;
+		private final LocalDateTime countedAt;
 
-		LastChange(LocalDateTime at, String before) {
+		LastChange(LocalDateTime at, String before, LocalDateTime countedAt) {
 			this.at = at;
 			this.before = before;
+			this.countedAt = countedAt;
+		}
+
+		/** Step 6 B5: the last time the drawer was counted at a change of cashier; null: never. */
+		public LocalDateTime getCountedAt() {
+			return countedAt;
 		}
 
 		public LocalDateTime getAt() {

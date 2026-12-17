@@ -921,7 +921,9 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 						cb.like(cb.lower(cashierJoin.get("fullName")), pattern)));
 			}
 			if (fCashierId != null) {
-				predicates.add(cb.equal(root.get("cashier").get("id"), fCashierId));
+				// 3.9.0: every session this cashier held, not only those they hold or closed
+				predicates.add(com.digithink.zsretail.store.cashierchange.service.SessionCashiers.heldBy(root, fCashierId, query,
+						cb));
 			}
 			if (fPosMachineId != null) {
 				predicates.add(SessionPosMachineService.openedOn(root.get("id"), fPosMachineId, query, cb));
@@ -1218,7 +1220,7 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 			com.digithink.zsretail.store.cashierchange.service.SessionCashiers.fill(sessionDto,
 					sessionCashiers.of(session.getId()));
 			com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO cashiers = sessionCashiers.details(session, sales,
-					returns);
+					returns, sessionDto.getCashDifference(), sessionDto.getResponsibleDifference());
 			if (cashiers != null) {
 				response.put("sessionCashiers", cashiers);
 			}
