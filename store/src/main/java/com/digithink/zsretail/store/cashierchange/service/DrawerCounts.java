@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.UserAccount;
-import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.cashierchange.CashierChangeCount;
 import com.digithink.zsretail.store.cashierchange.model.CashierChange;
 import com.digithink.zsretail.store.cashierchange.model.CashierChangeType;
@@ -40,13 +39,15 @@ public class DrawerCounts {
 	private final CashierChangeSetting setting;
 	private final CashierChangeRepository changes;
 	private final CashierSessionService sessions;
+	private final HolderDifferences differences;
 
 	/** Lazy: CashierSessionService asks DrawerHolders who holds a drawer. */
 	public DrawerCounts(CashierChangeSetting setting, CashierChangeRepository changes,
-			@Lazy CashierSessionService sessions) {
+			@Lazy CashierSessionService sessions, HolderDifferences differences) {
 		this.setting = setting;
 		this.changes = changes;
 		this.sessions = sessions;
+		this.differences = differences;
 	}
 
 	/**
@@ -136,18 +137,10 @@ public class DrawerCounts {
 	}
 
 	/**
-	 * The gap (counted - expected) the session had at its last count, 0 without one: what an event takes off, so that a
-	 * count does not say again the difference of the one before. Read before the new line is written.
+	 * The gap of the session's last count ({@link HolderDifferences#lastGap}). Read before the new line is written.
 	 */
 	double lastGap(CashierSession session) {
-		List<CashierChange> lines = changes.findBySessionIdOrderByChangedAtAscIdAsc(session.getId());
-		double gap = 0;
-		for (CashierChange line : lines) {
-			if (line.getCountState() == CountState.COUNTED) {
-				gap = line.getCountedCash() - line.getExpectedCash();
-			}
-		}
-		return Quantities.roundAmount(gap);
+		return differences.lastGap(session);
 	}
 
 	private static boolean isAmount(Double value) {

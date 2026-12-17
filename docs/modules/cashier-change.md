@@ -17,8 +17,8 @@ drawer at the closing and proposed at the next opening.
 | 4a | Take, change, leave at the till, by badge or password; the server refuses who does not hold the drawer | built |
 | 4b | The user of a held ticket set at its payment or cancel; the "sessions" total of the report per cashier; the badge at the login page; the exchange under the POS machine rule, in every store | built |
 | 5 | The passations shown: session details, sessions list, tickets X / Z and closing ticket, "Écarts de caisse"; the head office's session details | built |
-| 6 | The count at the passation. B1 the setting and the columns, B2 the count of who gives up the drawer, B3 the count due by the next cashier and the badge at the login page (back end) | built |
-| 6, next | B4 the difference per cashier and the closing check; B5, B6 and the screens | to come |
+| 6 | The count at the passation. B1 the setting and the columns, B2 the count of who gives up the drawer, B3 the count due by the next cashier and the badge at the login page, B4 the difference per cashier and the closing check (back end) | built |
+| 6, next | B5 the screens and exports that show the parts, B6 "À surveiller", then the front | to come |
 
 A closing by the responsible is not wanted (decided 2026-12-16): a cashier closes, the responsible does the clôture. A
 drawer nobody holds is taken by an allowed cashier, then closed by them.
@@ -241,10 +241,48 @@ it counts twice: kept, it separates the two cashiers.
 memory for the count step and sends `POST /cashier-session/drawer/take` with it: no second scan. No count due: one scan,
 and no `countDue` in the answer.
 
-**The difference is computed, never stored**: `expected_cash` is the WHOLE session's expected cash at that moment
-(`CashierSessionService.getExpectedCash`), frozen. The gap of a count is counted - expected; the difference of a cashier is
-the gap of their count less the gap of the session's count before it (0 at the opening), so the differences add up to the
-session's. Opening 200, A sells 100 and counts 298: gap -2, A -2. B sells 50 and counts 347: gap -3, B -1.
+### The difference per cashier
+
+`HolderDifferences` is the one place that splits a session's cash difference. It is computed at each read, never stored.
+`expected_cash` is the WHOLE session's expected cash at the count (`CashierSessionService.getExpectedCash`), frozen. The gap of
+a count is counted - expected; a part is the gap at a count less the gap at the count before it (0 at the opening), so the
+parts always add up to the session's cash difference.
+
+Opening 200 in each example:
+
+| What happens | Parts | Session |
+|---|---|---|
+| A sells 100, counts 298; B sells 50, closes at 347 | A -2, B -1 | -3 |
+| the same, B closes at 348 | A -2, B 0: no warning for B | -2 |
+| A sells 100 and skips; B sells 50, counts 346; C sells 100, closes at 445 | A and B share -4, C -1 | -5 |
+| the first one, then the responsible counts 345 at the clôture | A -2, B -1, after the closing -2 on B | -5 |
+| the first one, then a cash ticket of 20 of A changed to card after A's count | A +18, B -1 | +17 |
+
+- **A stretch without a count** (`SKIPPED`, or `MISSING` never counted) goes on until the next count: one part, shared by the
+  cashiers of that stretch only. The closing is the last count: who skipped before it shares its part.
+- **No count in the session**: one part, the whole difference, with everybody who held the drawer.
+- **After the closing**: what the responsible finds more or less than the cashier's closing is on who closed, a part of its own
+  (`isAfterClosing`), also when it is an excess; none when they agree.
+- **A cashier who comes back** after a count has one part per stretch; a screen that wants one number per cashier adds them.
+- **An open session**: the parts as far as its last count.
+- **The other payment methods** are not split. The differences of the Sessions list and of Écarts de caisse are of every
+  method: the parts add up to their cash only.
+- **A payment method changed after a count** (`PaymentChangeLog`): for each change made after the count on a ticket paid
+  before it, the expected cash of that count moves by the cash payment gained or lost and by the change given, in the
+  computation only. The correction stays with who held the drawer when the ticket was paid. The session's own expected cash
+  (`real_cash`) follows as before.
+- **Amounts hidden**: `HolderDifferences.of(sessions, amountsVisible)` leaves out a session not finally closed for a user
+  without "Voir montants session" (`SessionAmounts.hidden`).
+
+**The closing** of a session with a count: the closing cashier is checked on their own part
+(`HolderDifferences.ofClosing`): the warning, the right `CLOSE_SESSION_WITH_DISCREPANCY`, and, for who may see them,
+`expectedAmount` (the session's expected cash and the gap of the last count) and `discrepancyAmount`. So an exact cashier is not
+stopped by a difference of the one before, and a session that happens to be exact does not hide a difference of theirs.
+`real_cash`, the cash counted and the session's total difference are the same as before. `SESSION_CLOSED_WITH_DIFFERENCE`
+follows the same part (its amount; who shares it), and its text gives the session's total, as does `SESSION_CLOSED`. Without a
+count in the session: the check, the event and its text are those of before.
+
+Tests: `HolderDifferencesTest` (the parts, over the real queries), `DrawerTakingTest` (the closing).
 
 **The events**: `DRAWER_COUNTED` (Notable), `DRAWER_COUNTED_WITH_DIFFERENCE` (Alert, above 0.01, the difference as the
 amount, since the count before: each is said once), `DRAWER_COUNTED_BY_NEXT` (Notable:

@@ -26,7 +26,7 @@ public final class InMemoryCashierChanges {
 			case "linesOf":
 				return lines.stream().filter(c -> ((Collection<?>) a[0]).contains(c.getSession().getId()))
 						.map(c -> new Object[] { c.getSession().getId(), c.getType(), c.getChangedAt(), c.getOldCashier(),
-								c.getNewCashier() })
+								c.getNewCashier(), c.getCountState(), c.getCountedCash(), c.getExpectedCash() })
 						.collect(Collectors.toList());
 			case "findBySessionIdOrderByChangedAtAscIdAsc":
 				return lines.stream().filter(c -> a[0].equals(c.getSession().getId())).collect(Collectors.toList());

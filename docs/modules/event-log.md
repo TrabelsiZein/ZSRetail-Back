@@ -193,7 +193,7 @@ pending events.
 | `DRAWER_TAKE_REFUSED` (Notable), `DRAWER_TAKE_BLOCKED` (Alert, 3.9.0) | `DrawerTaking` | session | the POS machine, the mode, the reason; never a badge code nor a password |
 | `CASH_DRAWER_OPENED` (Notable, 3.9.0) | `DrawerOpening`, by `record` (`drawer-opening.md`) | session | who clicked "Ouvrir le tiroir", the POS machine of the PC, where from (closing, clôture) as the new value |
 | `SESSION_OPENED` (Step), `SESSION_OPENING_GAP` (Notable) | `CashierSessionService.openSession` | session | the float; the gap: float left → float typed, the gap as the amount |
-| `SESSION_CLOSED` (Step) / `SESSION_CLOSED_WITH_DIFFERENCE` (Alert) | `closeSessionWithCashCount` | session | expected → counted cash; the difference (counted − expected) as the amount, above 0.01 whatever `ENABLE_CASH_DISCREPANCY_CHECK` says |
+| `SESSION_CLOSED` (Step) / `SESSION_CLOSED_WITH_DIFFERENCE` (Alert) | `closeSessionWithCashCount` | session | expected → counted cash; the difference (counted − expected) as the amount (3.9.0, a drawer counted at a change of cashier: the closing cashier's own part, the session's total in the text; `cashier-change.md`), above 0.01 whatever `ENABLE_CASH_DISCREPANCY_CHECK` says |
 | `SESSION_VERIFIED` (Notable) | `verifySession` | session | the cashier's count → the responsible's; the drawer's withdrawal; the responsible as the user |
 
 A gesture refused (an exception before its end) writes none of these. A refusal of a till right is step 3's

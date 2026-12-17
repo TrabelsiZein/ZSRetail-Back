@@ -23,8 +23,12 @@ public interface CashierChangeRepository extends Repository<CashierChange, Long>
 	/** A session's changes, the oldest first. */
 	List<CashierChange> findBySessionIdOrderByChangedAtAscIdAsc(Long sessionId);
 
-	/** {session id, type, when, the old cashier, the new one (null: none)} of these sessions' lines, the oldest first. */
-	@Query("SELECT c.session.id, c.type, c.changedAt, o, n FROM CashierChange c LEFT JOIN c.oldCashier o"
+	/**
+	 * {session id, type, when, the old cashier, the new one (null: none), the count's state, counted, expected (null: no
+	 * count)} of these sessions' lines, the oldest first.
+	 */
+	@Query("SELECT c.session.id, c.type, c.changedAt, o, n, c.countState, c.countedCash, c.expectedCash"
+			+ " FROM CashierChange c LEFT JOIN c.oldCashier o"
 			+ " LEFT JOIN c.newCashier n WHERE c.session.id IN :ids ORDER BY c.changedAt, c.id")
 	List<Object[]> linesOf(@Param("ids") Collection<Long> ids);
 

@@ -42,6 +42,11 @@ the passations shown. Also in this version: the button "Ouvrir le tiroir".
   (`COUNTED` with the session's expected cash, `SKIPPED`, `MISSING`); 409 `DRAWER_COUNT_REQUIRED`, `DRAWER_COUNT_INVALID`.
   Events `DRAWER_COUNTED`, `DRAWER_COUNTED_WITH_DIFFERENCE` (Alert), `DRAWER_COUNT_SKIPPED`. `WITH_COUNT`, never offered, is
   gone from `CashierChangeMode`. Tests: `DrawerTakingTest`, `CashierChangeSettingTest`, `CashierChangeTableTest`.
+- "Passation de caisse", step 6, part B4 (back end): a session's cash difference split between its cashiers
+  (`HolderDifferences`, computed, never stored): each count's own part, one shared part for a stretch without a count, what the
+  responsible finds after the closing apart; a payment method changed after a count corrects that count's part. A session
+  with a count is closed on the closing cashier's own part (the warning, the right, `SESSION_CLOSED_WITH_DIFFERENCE`, its text
+  with the session's total); without a count nothing changes. Tests: `HolderDifferencesTest`, `DrawerTakingTest`.
 - "Passation de caisse", step 6, part B3 (back end), only while the count is asked: a drawer released uncounted
   (`MISSING`), or taken in the absence of its cashier (`holderAbsent`, or a screen that is not theirs), is counted by the next
   cashier once identified: 409 `DRAWER_COUNT_DUE` (cashier, skippable), then the take with `countedCash` or, in `OPTIONAL`,

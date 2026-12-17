@@ -195,9 +195,9 @@ class TillEventsTest {
 	@DisplayName("A session closed: without a difference SESSION_CLOSED (Step); with one (above 0.01) SESSION_CLOSED_WITH_DIFFERENCE"
 			+ " (Alert), expected → counted, the difference as the amount")
 	void sessionClosed() {
-		events.sessionClosed(session, 150.0, 150.004);
-		events.sessionClosed(session, 150.0, 145.0);
-		events.sessionClosed(session, 150.0, 152.5);
+		events.sessionClosed(session, 150.0, 150.004, null);
+		events.sessionClosed(session, 150.0, 145.0, null);
+		events.sessionClosed(session, 150.0, 152.5, null);
 		EventLogEntry closed = log.rows.get(0);
 		assertEquals("SESSION_CLOSED", closed.getCode());
 		assertEquals(EventImportance.STEP, closed.getImportance());
@@ -329,7 +329,7 @@ class TillEventsTest {
 		assertEquals(false, events.isOn());
 		log.on = true;
 		assertDoesNotThrow(() -> events.saleValidated(null, 1, null, null, false, null));
-		assertDoesNotThrow(() -> events.sessionClosed(null, 1.0, 2.0));
+		assertDoesNotThrow(() -> events.sessionClosed(null, 1.0, 2.0, null));
 		assertDoesNotThrow(() -> events.cashMovement(null));
 		assertTrue(log.rows.isEmpty());
 	}

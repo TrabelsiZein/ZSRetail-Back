@@ -25,6 +25,7 @@ import com.digithink.zsretail.core.model.enumeration.BadgePermission;
 import com.digithink.zsretail.core.model.enumeration.GrantedBy;
 import com.digithink.zsretail.core.model.enumeration.ReturnType;
 import com.digithink.zsretail.core.utils.Quantities;
+import com.digithink.zsretail.store.cashierchange.service.HolderDifferences;
 import com.digithink.zsretail.store.cashmovement.model.CashMovement;
 import com.digithink.zsretail.store.cashmovement.model.ClosingWithdrawal;
 import com.digithink.zsretail.store.cashmovement.model.OpeningFloat;
@@ -481,10 +482,15 @@ public class TillEvents {
 
 	/**
 	 * A session closed by its cashier: with a difference when the cash counted is not the cash expected (above 0.01,
-	 * whatever ENABLE_CASH_DISCREPANCY_CHECK says), the difference (counted − expected) as the amount.
+	 * whatever ENABLE_CASH_DISCREPANCY_CHECK says), the difference (counted − expected) as the amount. 3.9.0, a drawer
+	 * counted at a change of cashier ({@code own}, else null): the closing cashier's own part, the session's total in the text.
 	 */
-	public void sessionClosed(CashierSession session, Double expected, Double counted) {
+	public void sessionClosed(CashierSession session, Double expected, Double counted, HolderDifferences.Closing own) {
 		run("SESSION_CLOSED", () -> {
+			if (own != null) {
+				sessionClosedOwnPart(session, expected, counted, own);
+				return;
+			}
 			if (expected != null && counted != null && Math.abs(counted - expected) > DIFFERENCE) {
 				double difference = counted - expected;
 				eventLog.write(sessionEvent(EventCode.SESSION_CLOSED_WITH_DIFFERENCE, session)
@@ -498,6 +504,22 @@ public class TillEvents {
 					.amount(counted).details("Session clôturée sans écart : espèces attendues " + money(expected)
 							+ ", comptées " + money(counted) + "."));
 		});
+	}
+
+	private void sessionClosedOwnPart(CashierSession session, Double expected, Double counted,
+			HolderDifferences.Closing own) {
+		double difference = own.getPart().getDifference();
+		double total = counted - expected;
+		boolean differs = Math.abs(difference) > DIFFERENCE;
+		eventLog.write(sessionEvent(differs ? EventCode.SESSION_CLOSED_WITH_DIFFERENCE : EventCode.SESSION_CLOSED, session)
+				.change(money(own.getExpected()), money(counted)).amount(differs ? difference : counted)
+				.details("Session clôturée " + (differs ? "avec un écart" : "sans écart") + " depuis le dernier comptage :"
+						+ " espèces attendues " + money(own.getExpected()) + ", comptées " + money(counted)
+						+ (differs ? ", écart " + signed(difference) + (difference < 0 ? " (manquant)" : " (excédent)") : "")
+						+ (differs && own.getPart().isShared() ? ", partagé entre " + String.join(" et ", own.getPart().names())
+								: "")
+						+ ". Écart total de la session : "
+						+ (Math.abs(total) > DIFFERENCE ? signed(total) : "aucun") + "."));
 	}
 
 	/** A session finally closed by a responsible: his count against the cashier's, the drawer's withdrawal. */

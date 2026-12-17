@@ -83,6 +83,7 @@ import com.digithink.zsretail.store.cashierchange.service.DrawerHolders;
 import com.digithink.zsretail.store.cashierchange.service.DrawerLock;
 import com.digithink.zsretail.store.cashierchange.service.DrawerTaking;
 import com.digithink.zsretail.store.cashierchange.service.GivenCount;
+import com.digithink.zsretail.store.cashierchange.service.HolderDifferences;
 import com.digithink.zsretail.store.cashierchange.service.SessionOpeners;
 import com.digithink.zsretail.store.cashmovement.controller.CashMovementAPI;
 import com.digithink.zsretail.store.controller.CashierSessionAPI;
@@ -241,6 +242,7 @@ class DrawerTakingTest {
 		final SessionPosMachineService machines;
 		final DrawerHolders holders;
 		final DrawerTaking taking;
+		final HolderDifferences differences;
 		final BadgeSignInAPI login;
 		final CashierSessionService service;
 		final CashierSessionAPI api = new CashierSessionAPI();
@@ -277,7 +279,10 @@ class DrawerTakingTest {
 				DrawerLock lock = new DrawerLock(setups);
 				DrawerEvents events = new DrawerEvents(log.eventLog());
 				service = new CashierSessionService();
-				DrawerCounts counts = new DrawerCounts(setting, changes, service);
+				differences = new HolderDifferences(changes,
+						jpa.getRepository(com.digithink.zsretail.store.repository.PaymentChangeLogRepository.class),
+						jpa.getRepository(com.digithink.zsretail.store.repository.SessionCashCountRepository.class));
+				DrawerCounts counts = new DrawerCounts(setting, changes, service, differences);
 				holders = new DrawerHolders(sessions, changes, machines, setting, lock, events, counts);
 				set(holders, DrawerHolders.class, "em", db);
 				java.lang.reflect.Constructor<DrawerTaking> taker = DrawerTaking.class.getDeclaredConstructor(
@@ -315,6 +320,7 @@ class DrawerTakingTest {
 				set(service, CashierSessionService.class, "cashierChangeRepository", changes);
 				set(service, CashierSessionService.class, "drawerLock", lock);
 				set(service, CashierSessionService.class, "drawerHolders", holders);
+				set(service, CashierSessionService.class, "holderDifferences", differences);
 				set(service, CashierSessionService.class, "tillEvents", new TillEvents(log.eventLog()));
 				set(service, _BaseService.class, "currentUserProvider", current);
 				set(api, CashierSessionAPI.class, "currentUserProvider", current);
@@ -1016,6 +1022,132 @@ class DrawerTakingTest {
 		Map<?, ?> whole = closingRefused(karim); // currentUserHasPermission: karim only
 		assertEquals(200.0, whole.get("expectedAmount"));
 		assertEquals(50.0, whole.get("discrepancyAmount"));
+	}
+
+	/** The closing by who holds the drawer, its cash; {@code right}: to close with a difference. */
+	private CashierSession close(Long user, Long session, double cash, boolean right) {
+		return run(user, r -> {
+			try {
+				set(r.service, CashierSessionService.class, "salesHeaderRepository", new JpaRepositoryFactory(r.db)
+						.getRepository(com.digithink.zsretail.core.repository.SalesHeaderRepository.class));
+				set(r.service, CashierSessionService.class, "tillRightsGuard",
+						new com.digithink.zsretail.store.service.TillRightsGuard() {
+							@Override
+							public boolean closeWithDifference(UserAccount who, CashierSession closing, boolean confirmed,
+									String grant) {
+								return right;
+							}
+						});
+				com.digithink.zsretail.store.dto.CloseSessionRequestDTO request = new com.digithink.zsretail.store.dto.CloseSessionRequestDTO();
+				request.setActualCash(cash);
+				return r.service.closeSessionWithCashCount(session, request);
+			} catch (RuntimeException e) {
+				throw e;
+			} catch (Exception e) {
+				throw new IllegalStateException(e);
+			}
+		});
+	}
+
+	private Map<String, Object> warned(Long user, Long session, double cash) {
+		Map<String, Object> data = assertThrows(com.digithink.zsretail.store.exception.CashDiscrepancyException.class,
+				() -> close(user, session, cash, false)).getErrorData();
+		open.forEach(Request::end); // refused: rolled back, its locks given back
+		return data;
+	}
+
+	private List<String> parts(Long session) {
+		return run(null, r -> r.differences.of(Collections.singletonList(r.sessions.findById(session).get()), true).get(session)
+				.getParts().stream().map(p -> String.join("+", p.names()) + " " + p.getDifference()).collect(Collectors.toList()));
+	}
+
+	/** 200 at the opening, Amira sells 100 and counts 298 for Sami, who sells 50. */
+	private Long amiraThenSami() {
+		count("MANDATORY");
+		cashSold = 0;
+		Long session = opened(caisse1);
+		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+		cashSold = 100;
+		taken(take(amira, counted(badge("B-sami", session, amira), 298.0), CAISSE_1));
+		cashSold = 150;
+		return session;
+	}
+
+	@Test
+	@DisplayName("Closing after a count: checked on the closing cashier's own part (-1 of -3), the event's amount too, the"
+			+ " session's total in its text; what the session keeps is the whole")
+	void closingOwnPart() {
+		Long session = amiraThenSami();
+		Map<String, Object> warning = warned(sami, session, 347);
+		assertEquals(348.0, warning.get("expectedAmount"));
+		assertEquals(1.0, (Double) warning.get("discrepancyAmount"), 1e-9);
+		CashierSession closed = close(sami, session, 347, true);
+		assertEquals(350.0, closed.getRealCash());
+		assertEquals(347.0, closed.getPosUserClosureCash());
+		assertEquals(Arrays.asList("Amira -2.0", "Sami -1.0"), parts(session));
+		EventLogEntry event = log.only("SESSION_CLOSED_WITH_DIFFERENCE");
+		assertEquals(-1.0, event.getAmount(), 1e-9);
+		assertEquals("348,000", event.getOldValue());
+		assertEquals("347,000", event.getNewValue());
+		assertEquals("Session clôturée avec un écart depuis le dernier comptage : espèces attendues 348,000, comptées 347,000,"
+				+ " écart -1,000 (manquant). Écart total de la session : -3,000.", event.getDetails());
+	}
+
+	@Test
+	@DisplayName("Closing after a count, the closing cashier exact: no warning, no alert, the session's -2 in the text; the"
+			+ " session exact but not their part: warned")
+	void closingOwnPartExact() {
+		Long session = amiraThenSami();
+		CashierSession closed = close(sami, session, 348, false);
+		assertEquals(350.0, closed.getRealCash());
+		assertEquals(Arrays.asList("Amira -2.0", "Sami 0.0"), parts(session));
+		assertTrue(log.all("SESSION_CLOSED_WITH_DIFFERENCE").isEmpty());
+		assertEquals("Session clôturée sans écart depuis le dernier comptage : espèces attendues 348,000, comptées 348,000."
+				+ " Écart total de la session : -2,000.", log.only("SESSION_CLOSED").getDetails());
+		run(null, r -> r.db.createNativeQuery("UPDATE cashier_session SET status = 'TERMINATED'").executeUpdate());
+		assertEquals(2.0, (Double) warned(sami, amiraThenSami(), 350).get("discrepancyAmount"), 1e-9);
+	}
+
+	@Test
+	@DisplayName("Amira skips, Sami counts 346, Karim closes at 445: Amira and Sami share -4, Karim checked on -1; skipped to"
+			+ " the closing: checked on the shared part, said so")
+	void closingAfterASkip() {
+		count("OPTIONAL");
+		Long session = opened(caisse1);
+		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+		cashSold = 100;
+		taken(take(amira, badge("B-sami", session, amira), CAISSE_1));
+		cashSold = 150;
+		taken(take(sami, counted(badge("B-karim", session, sami), 346.0), CAISSE_1));
+		cashSold = 250;
+		assertEquals(1.0, (Double) warned(karim, session, 445).get("discrepancyAmount"), 1e-9);
+		taken(take(karim, badge("B-amira", session, karim), CAISSE_1));
+		close(amira, session, 445, true);
+		assertEquals(Arrays.asList("Amira+Sami -4.0", "Karim+Amira -1.0"), parts(session));
+		assertTrue(log.only("SESSION_CLOSED_WITH_DIFFERENCE").getDetails()
+				.endsWith("écart -1,000 (manquant), partagé entre Karim et Amira. Écart total de la session : -5,000."));
+	}
+
+	@Test
+	@DisplayName("Closing without any count, the change of cashier on, NEVER or all skipped: checked and said on the whole"
+			+ " session, word for word as before")
+	void closingWithoutACount() {
+		for (String choice : new String[] { "NEVER", "OPTIONAL" }) {
+			log.rows.clear();
+			count(choice);
+			cashSold = 0;
+			Long session = opened(caisse1);
+			taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+			taken(take(amira, badge("B-sami", session, amira), CAISSE_1));
+			cashSold = 150;
+			Map<String, Object> warning = warned(sami, session, 347);
+			assertEquals(350.0, warning.get("expectedAmount"));
+			assertEquals(3.0, (Double) warning.get("discrepancyAmount"), 1e-9);
+			close(sami, session, 347, true);
+			assertEquals("Session clôturée avec un écart : espèces attendues 350,000, comptées 347,000, écart -3,000"
+					+ " (manquant).", log.only("SESSION_CLOSED_WITH_DIFFERENCE").getDetails());
+			run(null, r -> r.db.createNativeQuery("UPDATE cashier_session SET status = 'TERMINATED'").executeUpdate());
+		}
 	}
 
 	private static MockHttpServletRequest atCaisse1() {

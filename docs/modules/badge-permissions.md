@@ -159,7 +159,8 @@ gives them back to a role restricted since). A store restricts them on the Roles
   before the upgrade too). A new ticket is credited nothing.
 - **A pending ticket cancelled** (3.6.0, `cancel-pending/{id}`, the optional body `{tillGrant}`): `EMPTY_CART`, the
   role's (ROLE) or a grant asked for the request (BADGE), else 403; "Removing a line, emptying the cart" above.
-- **Closing with a difference** (`CashierSessionService.checkCashDiscrepancy`, `ENABLE_CASH_DISCREPANCY_CHECK`, a
+- **Closing with a difference** (`CashierSessionService.checkCashDiscrepancy`, 3.9.0: on the closing cashier's own part when the drawer was counted at a
+  change of cashier, `cashier-change.md`; `ENABLE_CASH_DISCREPANCY_CHECK`, a
   difference above 0.01): a confirmation from a role holding the right (ROLE), or a grant (BADGE); neither: 400
   `CASH_DISCREPANCY` (the warning); a confirmation without the right or a grant not valid: 403.
 - The head office is unchanged: no till, no grant; its copies of the sales are built from the entities.

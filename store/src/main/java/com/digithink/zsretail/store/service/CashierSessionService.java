@@ -34,6 +34,7 @@ import com.digithink.zsretail.core.repository._BaseRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service._BaseService;
 import com.digithink.zsretail.core.utils.Quantities;
+import com.digithink.zsretail.store.cashierchange.service.HolderDifferences;
 import com.digithink.zsretail.store.dto.CloseSessionRequestDTO;
 import com.digithink.zsretail.store.dto.SessionCloseTicketDTO;
 import com.digithink.zsretail.store.dto.SessionDashboardDTO;
@@ -346,6 +347,10 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 	@Autowired
 	private com.digithink.zsretail.store.cashmovement.service.DrawerHandoverService drawerHandoverService;
 
+	/** 3.9.0: whose the cash difference is; a service built without it (a unit test) has no count at a change of cashier. */
+	@Autowired
+	private HolderDifferences holderDifferences;
+
 	/** 3.4.0, event log step 2: the events of the sessions; a service built without it (a unit test) writes none. */
 	@Autowired
 	private com.digithink.zsretail.store.eventlog.TillEvents tillEvents;
@@ -512,7 +517,10 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		if (countedCash == null) {
 			countedCash = 0.0;
 		}
-		checkCashDiscrepancy(session, realCash, countedCash, request);
+		// 3.9.0: a drawer counted at a change of cashier: the closing cashier answers for their own part alone
+		HolderDifferences.Closing own = holderDifferences == null ? null
+				: holderDifferences.ofClosing(session, realCash, countedCash);
+		checkCashDiscrepancy(session, own == null ? realCash : own.getExpected(), countedCash, request);
 
 		session.setPosUserClosureCash(posUserClosureCash);
 
@@ -557,7 +565,7 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 			log.info("Total cash count lines saved: " + cashCounts.size());
 		}
 
-		if (tillEvents != null) tillEvents.sessionClosed(session, realCash, countedCash);
+		if (tillEvents != null) tillEvents.sessionClosed(session, realCash, countedCash, own);
 		return session;
 	}
 
@@ -623,6 +631,8 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 	 * request still gets the warning), anyone else sends the grant of a badge scan ({@code tillGrant}, step D, used once).
 	 * Neither came: {@link CashDiscrepancyException} (the till shows the difference and asks for the right). A
 	 * confirmation from a role without the right, or a grant not valid: 403 TILL_RIGHT_REQUIRED.
+	 *
+	 * @param realCash the cash expected of who closes: the session's, or 3.9.0 their own part's (HolderDifferences.Closing)
 	 */
 	void checkCashDiscrepancy(CashierSession session, Double realCash, Double posUserClosureCash,
 			CloseSessionRequestDTO request) {
