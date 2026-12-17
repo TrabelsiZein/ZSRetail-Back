@@ -364,7 +364,7 @@ An uncounted shared session then has its difference on its last cashier in "Par 
   its parts.
 - The tickets X / Z: after the cashiers, one row per part ("Écart X", "(partagé)", "(après fermeture)").
 - Écarts de caisse: the parts open under the line, unless all are 0; the remark "Écart partagé" is then not repeated. The note
-  over "Par caissier" follows the lines of the page shown.
+  over "Par caissier" is one fixed sentence, with or without a count, whatever the lines of the page shown.
 - "À surveiller": the links of a user's numbers carry `userId` (`libs/event-log-link.js`); Caisse en direct's are per session.
 - The count step has the width, the row, the buttons and the footer of "Fermer la session".
 
