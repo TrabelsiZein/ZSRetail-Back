@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 import com.digithink.zsretail.core.controller.AppConfigAPI;
 import com.digithink.zsretail.core.model.GeneralSetup;
 import com.digithink.zsretail.core.repository.GeneralSetupRepository;
+import com.digithink.zsretail.core.security.BadgeSignInSwitch;
 import com.digithink.zsretail.store.cashierchange.CashierChangeMode;
 import com.digithink.zsretail.store.posmachine.service.CashDrawerSetting;
 
@@ -13,7 +14,7 @@ import com.digithink.zsretail.store.posmachine.service.CashDrawerSetting;
  * default), read at each use: no row, a blank or unknown value is OFF, the behaviour of before.
  */
 @Component
-public class CashierChangeSetting {
+public class CashierChangeSetting implements BadgeSignInSwitch {
 
 	private final GeneralSetupRepository setups;
 	private final CashDrawerSetting drawer;
@@ -36,5 +37,11 @@ public class CashierChangeSetting {
 	public CashierChangeMode mode() {
 		CashierChangeMode chosen = chosen();
 		return chosen == CashierChangeMode.OFF || !drawer.toPosMachine() ? CashierChangeMode.OFF : chosen;
+	}
+
+	/** Step 4b: the badge at the login page goes with the change of cashier. */
+	@Override
+	public boolean badgeSignIn() {
+		return mode() != CashierChangeMode.OFF;
 	}
 }

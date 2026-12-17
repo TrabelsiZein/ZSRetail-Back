@@ -31,6 +31,7 @@ import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.store.cashmovement.controller.CashMovementAPI;
 import com.digithink.zsretail.store.cashierchange.service.DrawerHolders;
 import com.digithink.zsretail.store.controller.CashierSessionAPI;
+import com.digithink.zsretail.store.controller.ExchangeAPI;
 import com.digithink.zsretail.store.controller.ReturnHeaderAPI;
 import com.digithink.zsretail.store.controller.SalesHeaderAPI;
 import com.digithink.zsretail.store.posmachine.DrawerOwner;
@@ -104,10 +105,11 @@ class PosMachineSellingGuardTest {
 	}
 
 	@Test
-	@DisplayName("Endpoint guard: every write endpoint of SalesHeaderAPI and ReturnHeaderAPI is restricted or not, never both,"
+	@DisplayName("Endpoint guard: every write endpoint of SalesHeaderAPI, ReturnHeaderAPI and ExchangeAPI is restricted or not, never both,"
 			+ " and every name classed is an endpoint")
 	void everyEndpointClassed() {
-		for (Class<?> controller : Arrays.asList(SalesHeaderAPI.class, ReturnHeaderAPI.class, CashMovementAPI.class)) {
+		for (Class<?> controller : Arrays.asList(SalesHeaderAPI.class, ReturnHeaderAPI.class, ExchangeAPI.class,
+				CashMovementAPI.class)) {
 			Set<String> mapped = writeMappings(controller);
 			Set<String> restricted = PosMachineSellingGuard.RESTRICTED.get(controller);
 			Set<String> notRestricted = PosMachineSellingGuard.NOT_RESTRICTED.get(controller);
@@ -129,6 +131,7 @@ class PosMachineSellingGuardTest {
 				new TreeSet<>(PosMachineSellingGuard.RESTRICTED.get(SalesHeaderAPI.class)));
 		assertEquals(new HashSet<>(Arrays.asList("processReturn")),
 				PosMachineSellingGuard.RESTRICTED.get(ReturnHeaderAPI.class));
+		assertEquals(new HashSet<>(Arrays.asList("exchange")), PosMachineSellingGuard.RESTRICTED.get(ExchangeAPI.class));
 	}
 
 	@Test
@@ -178,12 +181,14 @@ class PosMachineSellingGuardTest {
 				assertEquals("OTHER_POS_MACHINE", body.get("reason"));
 				assertEquals("Caisse 1", body.get("posMachineName"));
 				assertEquals("Caisse 1", ((Map<String, Object>) body.get("params")).get("name"));
-				assertEquals("Your session is open on the POS machine 'Caisse 1': selling, putting a sale on hold, returns"
-						+ " and cash movements are only possible there. Go back to 'Caisse 1', or close the session.", body.get("error"));
+				assertEquals("Your session is open on the POS machine 'Caisse 1': selling, putting a sale on hold, returns,"
+						+ " exchanges and cash movements are only possible there. Go back to 'Caisse 1', or close the session.", body.get("error"));
 			}
 		}
 		assertEquals(PosMachineSellingGuard.RESTRICTED.get(SalesHeaderAPI.class).size(), refused.size(), "all refused");
 		assertEquals(409, call(ReturnHeaderAPI.class, "processReturn", "192.168.1.99").getStatus(), "an unregistered PC too");
+		assertEquals(409, call(ExchangeAPI.class, "exchange", "192.168.1.12").getStatus(), "3.9.0: an exchange");
+		assertEquals(null, call(ExchangeAPI.class, "exchange", "192.168.1.11"), "from the session's POS machine");
 		// 3.2.0, step 5: a cash movement, as a sale: the same 409 from another PC, passed from the session's machine
 		assertEquals(409, call(CashMovementAPI.class, "record", "192.168.1.12").getStatus(), "a cash movement");
 		assertEquals(null, call(CashMovementAPI.class, "record", "192.168.1.11"), "from the session's POS machine");

@@ -99,6 +99,20 @@ class TillEventsTest {
 	}
 
 	@Test
+	@DisplayName("3.9.0: a held ticket paid or deleted by another user than who put it on hold: the event says who")
+	void heldByAnother() {
+		com.digithink.zsretail.core.model.UserAccount first = new com.digithink.zsretail.core.model.UserAccount();
+		first.setUsername("sami");
+		first.setFullName("Sami B.");
+		events.saleValidated(ticket(13L, "LOC001261123005", 10.0), 1, null, null, true, null, first);
+		events.pendingDeleted(ticket(20L, "LOC001261123007", 30.0), 3, first);
+		assertEquals("Vente validée : ticket LOC001261123005 (repris d'un ticket en attente, mis en attente par Sami B.), 1"
+				+ " ligne, total 10,000.", log.only("SALE_VALIDATED").getDetails());
+		assertEquals("Ticket en attente supprimé : LOC001261123007, 3 lignes, total 30,000. Rien n'a été encaissé. Il avait"
+				+ " été mis en attente par Sami B.", log.only("PENDING_DELETED").getDetails());
+	}
+
+	@Test
 	@DisplayName("A payment method changed: PAYMENT_CHANGED (Alert), old → new as names, the amount, the reason")
 	void paymentChanged() {
 		SalesHeader ticket = ticket(12L, "LOC001261123004", 45.5);

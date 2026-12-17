@@ -15,10 +15,8 @@ drawer at the closing and proposed at the next opening.
 | 2 | Sessions report per cashier: the same; the setting; the table; `cashier_session.cashier_id` nullable | built |
 | 3 | The responsible opens the session of a POS machine, the drawer waits without a cashier; the fixed opening amount | built |
 | 4a | Take, change, leave at the till, by badge or password; the server refuses who does not hold the drawer | built |
-| 4b | The user of a held ticket set at its payment or cancel; the "sessions" total of the report per cashier | to come |
+| 4b | The user of a held ticket set at its payment or cancel; the "sessions" total of the report per cashier; the badge at the login page; the exchange under the POS machine rule, in every store | built |
 | then | The changes shown; with count | to come |
-
-Until 4b, a ticket held by one cashier and paid by another still counts for the one who held it.
 
 A closing by the responsible is not wanted (decided 2026-12-16): a cashier closes, the responsible does the clôture. A
 drawer nobody holds is taken by an allowed cashier, then closed by them.
@@ -31,8 +29,8 @@ drawer nobody holds is taken by an allowed cashier, then closed by them.
   credits a sale to someone.
 - With the setting on, a session is opened by a user holding `write:open-machine-session`, never by another cashier.
 - The écart d'ouverture belongs to the user who opened.
-- With the setting on only (to build with the change of cashier): a ticket held by A and paid by B counts for B, and a
-  held ticket cancelled by B shows B.
+- With the setting on only: a ticket held by A and paid by B counts for B, and a held ticket cancelled by B shows B
+  (step 4b).
 
 ## The setting
 
@@ -141,7 +139,7 @@ interface (`read:cashier-interface`) and the user be allowed on the POS machine
 (`pos_machine_user`; no line: everyone); those two refusals are written as events and do not count for the block.
 
 **The token** is a normal login token of the new cashier, valid 16 hours (`JwtTokens.WORK_DAY_MINUTES`), so the tickets
-carry their name. The next morning the login page asks the login and password as always.
+carry their name. The next morning the login page takes the badge (step 4b) or the login and password.
 
 **One change at a time** (`DrawerHolders`, the one place that changes `cashier_session.cashier_id` of an open session;
 `DrawerLock` locks the row `CASHIER_CHANGE` of `general_setup`, then the session's row, the one the closing locks). The caller
@@ -194,6 +192,39 @@ not sent while the setting is off: the screens are then those of before and ask 
 Session numbers: `CashierSessionService.nextSessionNumber` gives the next number not used yet, and the openings take
 `DrawerLock` one after the other, with the setting off too; the unique index on `session_number` was there already.
 
+## Held tickets, the login badge, the sessions total, the exchange (step 4b)
+
+**A held ticket** becomes the one of who pays it or cancels it while the setting is on (`SalesHeaderService.takeHeldTicket`,
+`created_by_user`). The events `SALE_VALIDATED` and `PENDING_DELETED` then say who had put it on hold, when it is another
+user. Saved again on hold, it keeps its first user. A table ticket paid apart: each part is its payer's, as always; the
+ticket emptied by them, cancelled by the server, keeps its user. The setting off, nothing changes.
+
+**The badge at the login page** (`BadgeSignIn`, `BadgeSignInAPI`; a store only, public, the body never logged):
+
+| Call | What |
+|---|---|
+| `GET /login/badge` | `{offered, blocked, seconds, minutes}`: whether this PC takes a badge, and is blocked now |
+| `POST /login/badge` `{badgeCode}` | the fields of a login and `username`; a token valid 16 hours |
+
+- Offered only while the setting is on and from an active POS machine: a badge alone opens nothing from another PC. Refused
+  409 `CASHIER_CHANGE_OFF` or `DRAWER_NO_POS_MACHINE` elsewhere. `GET /config` sends `badgeSignInEnabled`: false, the login page
+  asks nothing more and is the one of before.
+- The checks of "Gestion" with their codes `POS_ACCESS_*`, then those of the drawer: `DRAWER_ROLE_NOT_CASHIER`,
+  `DRAWER_USER_NOT_ALLOWED` (not counted). Five refusals in a row block the badge of this address for five minutes, on a
+  count of its own: the login by password, the drawer and "Gestion" stay open. Never 401.
+- The events are a login's: `LOGIN_OK`, `LOGIN_REFUSED`, and `LOGIN_REFUSED_REPEATED` (Alert) from the refusal that blocks,
+  with the badge's owner and the POS machine.
+- It lands on the till, never on the admin side: a user who is not a cashier is put in till mode (`Login.vue` `enter`), whose
+  router guard refuses the admin pages; "Gestion" asks who they are again. That is the front's rule: the token is the
+  user's own, with their rights on the API, as the one given when the drawer is taken.
+- Signing in takes no drawer: the waiting page identifies the cashier as always.
+
+**The sessions report**: `GET /report/sessions` answers `{rows, totalSessions}`. Per cashier, a session shared by several is in
+the row of each and once in the total (`SessionReport.vue`); the other groupings compute their total as before.
+
+**The exchange** (`POST /exchange`) is under the rule of the POS machine in every store, whatever the setting
+(`PosMachineSellingGuard.RESTRICTED`, 409 `OTHER_POS_MACHINE`): `pos-machines.md`.
+
 ## The table `cashier_change`
 
 A store's table (`store.cashierchange.model.CashierChange`), one line each time the drawer of an open session changes
@@ -220,9 +251,10 @@ waits for a cashier (the opening from "Caisse en direct"). What a query on the s
 ## Tests
 
 `DrawerTakingTest` (step 4a: take, change, leave, two at once on real threads, the refusals, the block, the selling guard, the
-closing, the numbers; front `tools/pos-drawer-check.mjs`),
+closing, the numbers, and step 4b's badge at the login page; front `tools/pos-drawer-check.mjs`),
+`HeldTicketUserTest` (step 4b: the held ticket paid and cancelled by another),
 `MachineSessionOpeningTest` (step 3: the opening, the refusals, the till, the amount proposed, the écart on the opener, the
 script), `CashierChangeSettingTest` (read, refusals), `CashierChangeTableTest` (the script, the lines, append-only),
 `ZZDataInitializerCashierChangeTest` (the row), `SessionWithoutCashierTest` (a session without a cashier in every query that
-reads it), `SalesReportCashierTest`, `DayJournalServiceTest`,
+reads it), `SalesReportCashierTest` (the sessions total too), `DayJournalServiceTest`,
 `TicketsHistoryExportTest` (the ticket's own user).

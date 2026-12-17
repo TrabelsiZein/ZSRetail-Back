@@ -9,8 +9,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 Topic: "passation de caisse" (one session per POS machine, several cashiers one after the other), optional.
 Steps 1 to 4a built (`docs/modules/cashier-change.md`): the screens that credit a sale to a cashier read the ticket's own
 user; the setting, off by default; the table of the changes; a session may have no cashier; the responsible opens
-the session of a POS machine. Step 4a built: the drawer taken, changed and left at the till. Step 4b to come: the user of a
-held ticket.
+the session of a POS machine. Step 4a built: the drawer taken, changed and left at the till. Step 4b built: the user of a
+held ticket, the badge at the login page, the sessions total, the exchange covered by the POS machine rule.
 
 ### Features
 - The General setup choice "Passation de caisse" (`CASHIER_CHANGE`, a store only, created `OFF` at the start): `OFF` or
@@ -34,6 +34,14 @@ held ticket.
   `DRAWER_WAITING`, `DRAWER_TAKEN_OVER`, `DRAWER_NO_SESSION`), and only its holder closes the session. One line of
   `cashier_change` per change. `opening` sends `sessionId`, `cashierId` and `mine`, `GET /cashier-session/live`
   `holderSince` and `lastCashierName`. Tests: `DrawerTakingTest`.
+- "Passation de caisse", step 4b, only while the setting is on: a cashier signs in with their badge, `POST /login/badge`
+  (public, only from an active POS machine, for a role with the cashier interface that the POS machine accepts; the coded
+  refusals of "Gestion", its own block of five minutes after five, never 401, a token of 16 hours) and `GET /login/badge`;
+  `badgeSignInEnabled` in `GET /config`. Events `LOGIN_OK`, `LOGIN_REFUSED`, `LOGIN_REFUSED_REPEATED`. Tests:
+  `DrawerTakingTest`, `AppConfigAPITest`.
+- "Passation de caisse", step 4b, only while the setting is on: a held ticket becomes the one of who pays it or cancels it;
+  `SALE_VALIDATED` and `PENDING_DELETED` say who had put it on hold when it is another user. Tests: `HeldTicketUserTest`,
+  `TillEventsTest`.
 - The events `DRAWER_TAKEN`, `CASHIER_CHANGED`, `DRAWER_LEFT`, `DRAWER_RELEASED`, `DRAWER_TAKE_REFUSED` (Notable) and
   `DRAWER_TAKE_BLOCKED` (Alert); a late till event of a former cashier of the session is no longer flagged.
 - The General setup amount "Montant fixe d'ouverture" (`FIXED_OPENING_AMOUNT`, a store only, empty): proposed at an opening
@@ -44,6 +52,8 @@ held ticket.
   Tests: `CashierChangeTableTest`.
 
 ### Enhancements
+- `GET /report/sessions` answers `{rows, totalSessions}` (was the rows alone): the sessions counted once each, for the total
+  line. Tests: `SalesReportCashierTest`.
 - The cashier of a sale is the ticket's own user (`sales_header.created_by_user`), no longer its session's cashier, in
   three places: the Journal's lines (`DayJournalService`: tickets, cancelled tickets and returns, the print and the Excel
   too), the sales report per cashier (`SalesReportService`) and the Cashier filter of the tickets history and its Excel
@@ -62,6 +72,9 @@ held ticket.
   out, a missing user no longer reads as "sessions without a cashier". Tests: `SessionWithoutCashierTest`.
 
 ### Fixes
+- An exchange (`POST /exchange`) is refused from another PC than the POS machine of the session, 409 `OTHER_POS_MACHINE`, like a
+  sale, in every store whose drawer belongs to the POS machine (`PosMachineSellingGuard`; until now only the till hid it).
+  Tests: `PosMachineSellingGuardTest`.
 - Session numbers: two POS machines opened at the same instant could get the same number, and the second opening failed on
   the unique index. The openings of a store now go one after the other and take the next number not used yet, whatever
   the settings. Tests: `DrawerTakingTest`.

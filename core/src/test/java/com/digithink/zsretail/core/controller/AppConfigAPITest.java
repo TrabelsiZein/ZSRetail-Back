@@ -78,7 +78,8 @@ class AppConfigAPITest {
 			"sellerEnabled", "sellerMode", // 3.7.0
 			"returnModes", // 3.7.0, exchange part 1a
 			"foreignReturnsEnabled", // 3.7.0, exchange part 2a
-			"foreignVouchersEnabled"); // 3.7.0, exchange part 3a
+			"foreignVouchersEnabled", // 3.7.0, exchange part 3a
+			"badgeSignInEnabled"); // 3.9.0, "passation de caisse"
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -709,6 +710,23 @@ class AppConfigAPITest {
 		on[0] = true;
 		assertTrue(api.foreignVouchersEnabled(), "the switch on");
 		assertFalse(api.foreignReturnsEnabled(), "the exchanges switch is another one");
+	}
+
+	@Test
+	@DisplayName("3.9.0: badgeSignInEnabled false without the store's bean (every installation of the tests), the bean's"
+			+ " value with it")
+	void badgeSignInEnabled() throws Exception {
+		for (AppConfigDTO c : Arrays.asList(standalone(), dynamics(), linkedStore(), headOffice())) {
+			assertFalse(c.isBadgeSignInEnabled(), "no bean: off");
+		}
+		assertEquals("false", new ObjectMapper().valueToTree(linkedStore()).get("badgeSignInEnabled").toString());
+		AppConfigAPI api = new AppConfigAPI(null, null, null);
+		boolean[] on = { false };
+		inject(api, AppConfigAPI.class, "badgeSignInSwitch",
+				(com.digithink.zsretail.core.security.BadgeSignInSwitch) () -> on[0]);
+		assertFalse(api.badgeSignInEnabled(), "the switch off");
+		on[0] = true;
+		assertTrue(api.badgeSignInEnabled(), "the switch on");
 	}
 
 	private static void inject(Object target, Class<?> declaringClass, String fieldName, Object value) throws Exception {

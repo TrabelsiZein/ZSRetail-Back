@@ -167,6 +167,10 @@ public class AppConfigAPI {
 	@Autowired(required = false)
 	private ForeignVouchersSwitch foreignVouchersSwitch;
 
+	/** 3.9.0, "passation de caisse" step 4b: the badge at the login page; none on a head office. */
+	@Autowired(required = false)
+	private com.digithink.zsretail.core.security.BadgeSignInSwitch badgeSignInSwitch;
+
 	/**
 	 * GET /config - returns public app config (standalone, enableSalesPriceGroup, loyaltyEnabled, etc.).
 	 * Allowed without authentication so the frontend can load it on app init.
@@ -233,7 +237,8 @@ public class AppConfigAPI {
 				sellerMode(), // 3.7.0: SELLER_MODE
 				returnModes(), // 3.7.0, exchange part 1a
 				foreignReturnsEnabled(), // 3.7.0, exchange part 2a
-				foreignVouchersEnabled() // 3.7.0, exchange part 3a
+				foreignVouchersEnabled(), // 3.7.0, exchange part 3a
+				badgeSignInEnabled() // 3.9.0, "passation de caisse"
 		));
 	}
 
@@ -253,6 +258,11 @@ public class AppConfigAPI {
 	/** 3.7.0, exchange part 3a: the saved switch of a store linked to a head office; false elsewhere (no bean). */
 	boolean foreignVouchersEnabled() {
 		return foreignVouchersSwitch != null && foreignVouchersSwitch.on();
+	}
+
+	/** 3.9.0: the badge at the login page, while the change of cashier is on; false elsewhere (no bean). */
+	boolean badgeSignInEnabled() {
+		return badgeSignInSwitch != null && badgeSignInSwitch.badgeSignIn();
 	}
 
 	/** 3.7.0, exchange part 1a: the store's return modes as they apply now; null on a head office (no till). */

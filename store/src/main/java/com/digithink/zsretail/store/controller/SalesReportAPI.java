@@ -16,7 +16,7 @@ import com.digithink.zsretail.core.dto.report.LoyaltyReportRowDTO;
 import com.digithink.zsretail.core.dto.report.PromotionReportRowDTO;
 import com.digithink.zsretail.core.dto.report.PurchaseReportRowDTO;
 import com.digithink.zsretail.core.dto.report.SalesReportRowDTO;
-import com.digithink.zsretail.core.dto.report.SessionReportRowDTO;
+import com.digithink.zsretail.store.dto.SessionReportDTO;
 import com.digithink.zsretail.store.service.SalesReportService;
 
 import lombok.RequiredArgsConstructor;
@@ -96,8 +96,8 @@ public class SalesReportAPI {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
             @RequestParam(defaultValue = "CASHIER") String groupBy) {
         try {
-            List<SessionReportRowDTO> data = reportService.getSessionReport(dateFrom, dateTo, groupBy);
-            return ResponseEntity.ok(data);
+            return ResponseEntity.ok(new SessionReportDTO(reportService.getSessionReport(dateFrom, dateTo, groupBy),
+                    reportService.countSessions(dateFrom, dateTo)));
         } catch (Exception e) {
             log.error("Error generating session report", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));

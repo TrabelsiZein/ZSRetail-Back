@@ -174,9 +174,9 @@ pending events.
 
 | Event | Where (store) | Subject | Values |
 |---|---|---|---|
-| `SALE_VALIDATED` (Step) | `SalesHeaderService.processCompleteSale`, `completePendingSale`, `splitAndPay` (the part paid apart) | ticket | total; lines, payments, change in the text; the cart |
+| `SALE_VALIDATED` (Step) | `SalesHeaderService.processCompleteSale`, `completePendingSale`, `splitAndPay` (the part paid apart) | ticket | total; lines, payments, change in the text; the cart; 3.9.0, "passation de caisse" on: who had put the ticket on hold, when another user pays it |
 | `PENDING_SAVED` (Step) | `savePendingSale`, `updatePendingSale` ("mis à jour") | ticket | total, lines, table |
-| `PENDING_DELETED` (Notable) | `cancelPendingSale` (also the tables screen emptied) | ticket | total, lines (counted only when the module is on) |
+| `PENDING_DELETED` (Notable) | `cancelPendingSale` (also the tables screen emptied) | ticket | total, lines (counted only when the module is on); 3.9.0: who had put it on hold, when another user deletes it |
 | `PAYMENT_CHANGED` (Alert) | `changePaymentMethod` | ticket | old → new method names, the payment's amount, the reason |
 | `RETURN_DONE` (Notable) | `ReturnHeaderService.processReturn` | return | amount, lines, ticket returned, cash or voucher; the badge's owner (MAKE_RETURN) |
 | `RETURN_NOT_CHECKED` (Alert, 3.7.0) | `OwnReturnGuard.confirm` (exchange 2d, written after the commit) | return | the return's amount; the return, the ticket, the reason ("le siège ne répond pas", "refus du siège CODE"...), the other stores' returns not counted, the copy leaving with the scheduled push |
@@ -202,7 +202,7 @@ owner.
 
 | Event | Where | Values |
 |---|---|---|
-| `LOGIN_OK` (Step) | `JWTAuthenticationFilter.successfulAuthentication`, after the answer is sent | the user, his role, the address |
+| `LOGIN_OK` (Step) | `JWTAuthenticationFilter.successfulAuthentication`, after the answer is sent; 3.9.0, `BadgeSignInEvents` ("passation de caisse", the badge at the login page: the two events below too, with the POS machine) | the user, his role, the address |
 | `LOGIN_REFUSED` (Notable since step 4), `LOGIN_REFUSED_REPEATED` (Alert) | `JWTAuthenticationFilter.attemptAuthentication`, its catch (the refusal never reaches `unsuccessfulAuthentication`: the filter answers the 403 itself) | see below |
 | `LOGOUT` (Step) | `POST /logout` (`LogoutAPI`, core): it only writes the event, 204. The till calls it from step 5. | the user |
 | `TILL_RIGHT_USED` (Step) | `BadgeService.logPass` for a badge pass (the request used the scan's grant), and `logBadgeScan` for a successful scan of the customer list. A pass on the user's own role writes none (`badge_scan_log` still keeps it). | the action; the badge's owner as the authoriser; the user who scanned; the session |

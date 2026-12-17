@@ -87,8 +87,7 @@ public class DrawerTaking {
 	public DrawerTaken take(DrawerTakeRequest request, String issuer, String address) {
 		holders.requireOn();
 		PosMachine machine = machines.machineAt(address).filter(m -> Boolean.TRUE.equals(m.getActive()))
-				.orElseThrow(() -> new DrawerRuleException(NO_POS_MACHINE, "This PC (address " + address + ") is not an"
-						+ " active POS machine: there is no drawer to take here.", "address", address));
+				.orElseThrow(() -> noPosMachine(address));
 		CashierSession session = machines.openSessionOn(machine.getId())
 				.orElseThrow(() -> DrawerHolders.noSession(machine));
 
@@ -127,18 +126,12 @@ public class DrawerTaking {
 			throw PosIdentification.counted(found.getRefusal(), run, at);
 		}
 
-		String who = SessionOpeners.name(cashier);
-		if (!hasCashierInterface(cashier.getAppRole())) {
-			String role = roleLabel(cashier.getAppRole());
-			throw notForThem(session, machine, via, cashier, address, "le rôle de " + who + " (" + role
-					+ ") n'a pas l'interface caissier", new PosAccessRefusal(HttpStatus.FORBIDDEN, ROLE_NOT_CASHIER,
-							"The role " + role + " has no access to the cashier interface.", "role", role));
-		}
-		if (!machines.userMayUse(machine, cashier)) {
-			throw notForThem(session, machine, via, cashier, address,
-					who + " n'est pas parmi les utilisateurs de ce poste",
-					new PosAccessRefusal(HttpStatus.FORBIDDEN, USER_NOT_ALLOWED, who + " is not among the users of the POS"
-							+ " machine '" + machine.getName() + "'.", "cashier", who, "posMachine", machine.getName()));
+		PosAccessRefusal notForThem = notACashierHere(machines, machine, cashier);
+		if (notForThem != null) { // they are who they say, the drawer is not for them: the event, no count
+			log.info("Drawer of '{}' refused to {}: {}", machine.getName(), cashier.getUsername(), notForThem.getMessage());
+			events.refused(session, machine, via, cashier, notForThem.getCode(), reason(notForThem, cashier), null, 0,
+					address);
+			throw notForThem;
 		}
 
 		DrawerHolders.Taken taken;
@@ -174,12 +167,32 @@ public class DrawerTaking {
 		return block == null ? 0 : block.secondsLeft(tries.now());
 	}
 
-	/** They are who they say, the drawer is not for them: the event, no count. */
-	private PosAccessRefusal notForThem(CashierSession session, PosMachine machine, String via, UserAccount cashier,
-			String address, String reason, PosAccessRefusal refusal) {
-		log.info("Drawer of '{}' refused to {}: {}", machine.getName(), cashier.getUsername(), refusal.getMessage());
-		events.refused(session, machine, via, cashier, refusal.getCode(), reason, null, 0, address);
-		return refusal;
+	static DrawerRuleException noPosMachine(String address) {
+		return new DrawerRuleException(NO_POS_MACHINE, "This PC (address " + address + ") is not an active POS machine:"
+				+ " there is no drawer to take here.", "address", address);
+	}
+
+	/** Why this user, known, cannot hold the drawer of this POS machine: their role, its list of users; null: they can. */
+	static PosAccessRefusal notACashierHere(SessionPosMachineService machines, PosMachine machine, UserAccount user) {
+		if (!hasCashierInterface(user.getAppRole())) {
+			String role = roleLabel(user.getAppRole());
+			return new PosAccessRefusal(HttpStatus.FORBIDDEN, ROLE_NOT_CASHIER,
+					"The role " + role + " has no access to the cashier interface.", "role", role);
+		}
+		if (!machines.userMayUse(machine, user)) {
+			String who = SessionOpeners.name(user);
+			return new PosAccessRefusal(HttpStatus.FORBIDDEN, USER_NOT_ALLOWED, who + " is not among the users of the POS"
+					+ " machine '" + machine.getName() + "'.", "cashier", who, "posMachine", machine.getName());
+		}
+		return null;
+	}
+
+	/** The reason of {@link #notACashierHere} as the journal says it. */
+	static String reason(PosAccessRefusal notACashierHere, UserAccount user) {
+		String who = SessionOpeners.name(user);
+		return ROLE_NOT_CASHIER.equals(notACashierHere.getCode())
+				? "le rôle de " + who + " (" + roleLabel(user.getAppRole()) + ") n'a pas l'interface caissier"
+				: who + " n'est pas parmi les utilisateurs de ce poste";
 	}
 
 	private static boolean hasCashierInterface(AppRole role) {

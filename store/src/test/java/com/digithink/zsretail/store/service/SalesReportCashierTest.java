@@ -26,6 +26,8 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
 
 import com.digithink.zsretail.core.dto.report.SalesReportRowDTO;
 import com.digithink.zsretail.core.dto.report.SessionReportRowDTO;
+import com.digithink.zsretail.store.controller.SalesReportAPI;
+import com.digithink.zsretail.store.dto.SessionReportDTO;
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.SalesHeader;
@@ -192,5 +194,19 @@ class SalesReportCashierTest {
 			+ " counted for each; with neither user nor session, (no cashier) as before")
 	void sessionsReportSeveralCashiers() {
 		assertEquals("{(no cashier)=0 / 1 / 99.0, bilel=1 / 1 / 40.0, amira=1 / 2 / 17.0}", sessionRows(DAY_2).toString());
+	}
+
+	@Test
+	@DisplayName("Sessions report, the total line (step 4b): the session of two cashiers counts once, whatever the grouping;"
+			+ " one cashier per session: the sum of the rows, as before")
+	void sessionsReportTotal() {
+		assertEquals(1, report.countSessions(DAY_2, DAY_2));
+		assertEquals(2, report.countSessions(DAY_1, DAY_1));
+		for (String groupBy : new String[] { "CASHIER", "DAY", "PAYMENT_METHOD" }) {
+			SessionReportDTO answer = (SessionReportDTO) new SalesReportAPI(report).getSessionReport(DAY_2, DAY_2, groupBy)
+					.getBody();
+			assertEquals(1, answer.getTotalSessions(), groupBy);
+			assertEquals(report.getSessionReport(DAY_2, DAY_2, groupBy), answer.getRows(), groupBy);
+		}
 	}
 }

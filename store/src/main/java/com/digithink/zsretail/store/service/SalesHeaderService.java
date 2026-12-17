@@ -59,6 +59,8 @@ import com.digithink.zsretail.core.service.TaxStampRule;
 import com.digithink.zsretail.core.service._BaseService;
 import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.Quantities;
+import com.digithink.zsretail.store.cashierchange.CashierChangeMode;
+import com.digithink.zsretail.store.cashierchange.service.CashierChangeSetting;
 import com.digithink.zsretail.store.dto.ChangePaymentMethodRequestDTO;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
 import com.digithink.zsretail.store.dto.SplitBillRequestDTO;
@@ -267,6 +269,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	/** 3.4.0, event log step 2: the events of the sales, the pending tickets and the payment changes. */
 	@Autowired
 	private com.digithink.zsretail.store.eventlog.TillEvents tillEvents;
+
+	/** 3.9.0, "passation de caisse": whether a held ticket becomes the one of who pays or cancels it; none in the tests. */
+	@Autowired(required = false)
+	private CashierChangeSetting cashierChangeSetting;
 
 	/**
 	 * 3.7.0, exchange step 3, parts 3d + 3e: the vouchers between stores (another store's voucher taken, this store's own
@@ -868,6 +874,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		decrementStockForSalesLines(salesLines, salesHeader);
 
 		// Mark header completed and persist
+		UserAccount heldBy = takeHeldTicket(salesHeader, currentUser); // 3.9.0: the ticket is who pays it's
 		salesHeader.setStatus(TransactionStatus.COMPLETED);
 		salesHeader.setCompletedDate(LocalDateTime.now());
 		salesHeader = save(salesHeader);
@@ -894,8 +901,22 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 
 		triggerSessionExportForPayments(payments, salesHeader);
 
-		if (tillEvents != null) tillEvents.saleValidated(salesHeader, salesLines.size(), payments, request.getCartId(), true, null);
+		if (tillEvents != null) tillEvents.saleValidated(salesHeader, salesLines.size(), payments, request.getCartId(), true, null, heldBy);
 		return salesHeader;
+	}
+
+	/**
+	 * 3.9.0, "passation de caisse" step 4b: while the change of cashier is on, a held ticket becomes the one of who pays it
+	 * or cancels it (the reports per cashier count it for them); off, it keeps who put it on hold, as before.
+	 * @return who put it on hold when it is another user, for the event; null when nothing changed hands
+	 */
+	private UserAccount takeHeldTicket(SalesHeader ticket, UserAccount user) {
+		if (cashierChangeSetting == null || cashierChangeSetting.mode() == CashierChangeMode.OFF) {
+			return null;
+		}
+		UserAccount first = ticket.getCreatedByUser();
+		ticket.setCreatedByUser(user);
+		return first == null || first.getId().equals(user.getId()) ? null : first;
 	}
 
 	/**
@@ -1881,6 +1902,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				"PENDING CANCEL " + salesHeader.getSalesNumber());
 
 		// Change status to CANCELLED
+		UserAccount heldBy = takeHeldTicket(salesHeader, currentUser); // 3.9.0: the ticket is who cancels it's
 		salesHeader.setStatus(TransactionStatus.CANCELLED);
 		save(salesHeader);
 
@@ -1890,7 +1912,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		}
 
 		log.info("Pending sale cancelled successfully: " + salesHeader.getSalesNumber());
-		if (tillEvents != null && tillEvents.isOn()) tillEvents.pendingDeleted(salesHeader, salesLineRepository.findBySalesHeader(salesHeader).size());
+		if (tillEvents != null && tillEvents.isOn()) tillEvents.pendingDeleted(salesHeader, salesLineRepository.findBySalesHeader(salesHeader).size(), heldBy);
 	}
 
 	/** The hook that follows the tagged pieces (RFID); null when there is none. */

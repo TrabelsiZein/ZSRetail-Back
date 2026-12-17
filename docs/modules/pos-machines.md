@@ -94,8 +94,8 @@ then the machine's users (step 4, below: 409 `POS_MACHINE_USER_NOT_ALLOWED`), th
 front shows `serverErrors.<code>` in the language of the screen.
 
 **Rule 3: one check in front of the selling endpoints, the sale code untouched.** `PosMachineSellingGuard`, a Spring MVC
-`HandlerInterceptor` of the store (registered by `PosMachineWebConfig` on `/sales-header/**` and `/return-header/**`; a
-head office never has it), runs after the JWT filter and before the controller. It refuses only when all hold: the
+`HandlerInterceptor` of the store (registered by `PosMachineWebConfig` on `/sales-header/**`, `/return-header/**`,
+`/cash-movement/**` and, 3.9.0, `/exchange/**`; a head office never has it), runs after the JWT filter and before the controller. It refuses only when all hold: the
 method is one of `RESTRICTED`; the drawer belongs to the POS machine; the logged user has an OPENED session; that session
 has a POS machine; the request's address (normalised) is not that machine's **current** address (an address corrected on
 the POS machines page counts at once). Otherwise the request goes on as before (no user read, no session: the endpoint
@@ -106,12 +106,14 @@ answers as it always did).
 | `POST /sales-header/process-sale` (`processSale`), `/complete-pending/{id}`, `/split-and-pay/{id}` | yes: selling |
 | `POST /sales-header/save-pending`, `/update-pending/{id}`, `/cancel-pending/{id}`, `PATCH /{id}/table-number` (`transferTable`) | yes: a sale on hold (moving a held table ticket included) |
 | `POST /return-header/process-return` (`processReturn`) | yes: a return |
+| `POST /exchange` (`exchange`) | yes, since 3.9.0: a return and its sale in one |
+| `POST /cash-movement` (`record`) | yes: cash out of / into the drawer |
 | `POST /sales-header/{id}/change-payment-method`, `/{id}/prepare-invoice` | no: after the sale (admin) |
 | the generic `POST`, `PUT /{id}`, `DELETE /{id}` of both controllers (`_BaseController`) | no: not used by the till |
 | every read (`GET`), and all of `CashierSessionAPI` (open, close, verify...), RFID, badges | no |
 
-The endpoint guard: `PosMachineSellingGuardTest.everyEndpointClassed` reads every mapped method of `SalesHeaderAPI` and
-`ReturnHeaderAPI` but the reads; each must be in `RESTRICTED` or `NOT_RESTRICTED` (not both), and every name classed must
+The endpoint guard: `PosMachineSellingGuardTest.everyEndpointClassed` reads every mapped method of `SalesHeaderAPI`,
+`ReturnHeaderAPI`, `ExchangeAPI` and `CashMovementAPI` but the reads; each must be in `RESTRICTED` or `NOT_RESTRICTED` (not both), and every name classed must
 be an endpoint, so a new endpoint is classed when it is written. The classes are by method name, not by path: a path
 changed keeps its class.
 

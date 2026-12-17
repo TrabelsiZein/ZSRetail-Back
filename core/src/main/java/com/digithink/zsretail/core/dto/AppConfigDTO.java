@@ -310,4 +310,11 @@ public class AppConfigDTO {
 	 * (received with the heartbeat, saved); false elsewhere, and a missing field (an older backend) reads as false.
 	 */
 	private boolean foreignVouchersEnabled;
+
+	/**
+	 * 3.9.0, "passation de caisse": true on a store whose change of cashier is on: the login page asks GET /login/badge
+	 * whether this PC takes a badge; false elsewhere, and a missing field (an older backend) reads as false: the login page
+	 * of before.
+	 */
+	private boolean badgeSignInEnabled;
 }

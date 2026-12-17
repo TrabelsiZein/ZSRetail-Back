@@ -34,17 +34,18 @@ import lombok.extern.log4j.Log4j2;
 /**
  * 3.2.0, POS machines step 2, part B, rule 3: when the drawer belongs to the POS machine, a user whose open session has
  * a POS machine sells, puts a sale on hold and returns only from that machine's address. One check in front of the
- * selling endpoints (registered on /sales-header/**, /return-header/** and, step 5, /cash-movement/** by PosMachineWebConfig), the sale and return
- * code untouched: a request from another address is answered 409 {"error", "reason": "OTHER_POS_MACHINE", "code",
+ * selling endpoints (registered on /sales-header/**, /return-header/**, step 5 /cash-movement/** and 3.9.0 /exchange/** by
+ * PosMachineWebConfig), the sale and return code untouched: a request from another address is answered 409 {"error", "reason": "OTHER_POS_MACHINE", "code",
  * "params": {"name"}, "posMachineName"} before the controller runs. Never restricted: the drawer of the cashier, a user
  * without an open session (the endpoint refuses as before), a session without a POS machine, every endpoint not in
  * {@link #RESTRICTED} (the closing and the verification are in CashierSessionAPI, never here). Every mapped method of the
- * two controllers is in {@link #RESTRICTED} or {@link #NOT_RESTRICTED}: PosMachineSellingGuardTest fails on a method in
+ * controllers is in {@link #RESTRICTED} or {@link #NOT_RESTRICTED}: PosMachineSellingGuardTest fails on a method in
  * neither, so a new endpoint is classed when it is written. docs/modules/pos-machines.md.
  * <p>
- * 3.9.0, "passation de caisse" step 4a: while the change of cashier is on, the same methods (and the exchange) are refused
- * to a user who holds no drawer, 409 with DRAWER_TAKEN_OVER (cashier), DRAWER_WAITING or DRAWER_NO_SESSION
- * (DrawerHolders.refusalFor): the old cashier's screen says who took the drawer. docs/modules/cashier-change.md.
+ * 3.9.0, "passation de caisse" step 4a: while the change of cashier is on, the same methods are refused to a user who holds no drawer,
+ * 409 with DRAWER_TAKEN_OVER (cashier), DRAWER_WAITING or DRAWER_NO_SESSION (DrawerHolders.refusalFor): the old
+ * cashier's screen says who took the drawer. docs/modules/cashier-change.md. Step 4b: the exchange (3.7.0), a sale and a
+ * return in one, was not looked at; it is now, in every store, like the sale.
  */
 @Component
 @Log4j2
@@ -55,19 +56,15 @@ public class PosMachineSellingGuard implements HandlerInterceptor {
 			SalesHeaderAPI.class, names("processSale", "completePendingSale", "splitAndPay", // selling
 					"savePendingSale", "updatePendingSale", "cancelPendingSale", "transferTable"), // a sale on hold
 			ReturnHeaderAPI.class, names("processReturn"), // a return
+			ExchangeAPI.class, names("exchange"), // 3.9.0: a return and its sale in one
 			CashMovementAPI.class, names("record")); // step 5: cash out of / into the drawer
-
-	/**
-	 * 3.9.0, "passation de caisse": restricted too while the change of cashier is on. Off, an exchange is not looked at,
-	 * as before (docs/roadmap/open-points.md).
-	 */
-	static final Map<Class<?>, Set<String>> RESTRICTED_WITH_CASHIER_CHANGE = classes(ExchangeAPI.class, names("exchange"));
 
 	/** The other mapped methods (the reads aside): after the sale, or the generic CRUD the till does not use. */
 	public static final Map<Class<?>, Set<String>> NOT_RESTRICTED = classes(
 			SalesHeaderAPI.class, names("changePaymentMethod", "prepareInvoice", "invoiceNow", "create", "update", "deleteById",
 					"splitPreview"), // 3.6.0, S1: the split window's preview, a read (the split itself is RESTRICTED)
 			ReturnHeaderAPI.class, names("create", "update", "deleteById"),
+			ExchangeAPI.class, names(),
 			CashMovementAPI.class, names());
 
 	private final SessionPosMachineService sessionMachines;
@@ -85,7 +82,7 @@ public class PosMachineSellingGuard implements HandlerInterceptor {
 
 	@Override
 	public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-		if (!restricted(handler) && !(in(RESTRICTED_WITH_CASHIER_CHANGE, handler) && holders.isOn())) {
+		if (!restricted(handler)) {
 			return true;
 		}
 		UserAccount user;
@@ -130,21 +127,17 @@ public class PosMachineSellingGuard implements HandlerInterceptor {
 
 	/** The English message of the refusal (the front shows serverErrors.OTHER_POS_MACHINE). */
 	public static String otherMachineMessage(String name) {
-		return "Your session is open on the POS machine '" + name + "': selling, putting a sale on hold, returns and cash"
-				+ " movements are only possible there. Go back to '" + name + "', or close the session.";
+		return "Your session is open on the POS machine '" + name + "': selling, putting a sale on hold, returns,"
+				+ " exchanges and cash movements are only possible there. Go back to '" + name + "', or close the session.";
 	}
 
 	/** True for a method of {@link #RESTRICTED}. */
 	static boolean restricted(Object handler) {
-		return in(RESTRICTED, handler);
-	}
-
-	private static boolean in(Map<Class<?>, Set<String>> classed, Object handler) {
 		if (!(handler instanceof HandlerMethod)) {
 			return false;
 		}
 		HandlerMethod method = (HandlerMethod) handler;
-		Set<String> names = classed.get(method.getBeanType());
+		Set<String> names = RESTRICTED.get(method.getBeanType());
 		return names != null && names.contains(method.getMethod().getName());
 	}
 

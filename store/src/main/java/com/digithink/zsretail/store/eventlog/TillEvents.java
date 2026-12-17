@@ -66,10 +66,17 @@ public class TillEvents {
 	 */
 	public void saleValidated(SalesHeader ticket, int lineCount, List<Payment> payments, String cartId, boolean fromPending,
 			String splitFrom) {
+		saleValidated(ticket, lineCount, payments, cartId, fromPending, splitFrom, null);
+	}
+
+	/** The same; {@code heldBy}: who had put the ticket on hold when another user pays it (3.9.0), else null. */
+	public void saleValidated(SalesHeader ticket, int lineCount, List<Payment> payments, String cartId, boolean fromPending,
+			String splitFrom, UserAccount heldBy) {
 		run("SALE_VALIDATED", () -> {
 			StringBuilder text = new StringBuilder("Vente validée : ticket ").append(ticket.getSalesNumber());
 			if (fromPending) {
-				text.append(" (repris d'un ticket en attente)");
+				text.append(" (repris d'un ticket en attente").append(heldBy == null ? "" : ", mis en attente par "
+						+ AccessEvents.who(heldBy)).append(")");
 			}
 			if (splitFrom != null) {
 				text.append(" (partie payée du ticket ").append(splitFrom).append(")");
@@ -102,9 +109,15 @@ public class TillEvents {
 
 	/** A pending ticket deleted (cancel-pending): nothing sold, its lines given up. */
 	public void pendingDeleted(SalesHeader ticket, int lineCount) {
+		pendingDeleted(ticket, lineCount, null);
+	}
+
+	/** The same; {@code heldBy}: who had put the ticket on hold when another user deletes it (3.9.0), else null. */
+	public void pendingDeleted(SalesHeader ticket, int lineCount, UserAccount heldBy) {
 		run("PENDING_DELETED", () -> {
 			String text = "Ticket en attente supprimé : " + ticket.getSalesNumber() + table(ticket) + ", " + lines(lineCount)
-					+ ", total " + money(ticket.getTotalAmount()) + ". Rien n'a été encaissé.";
+					+ ", total " + money(ticket.getTotalAmount()) + ". Rien n'a été encaissé."
+					+ (heldBy == null ? "" : " " + AccessEvents.sentence("Il avait été mis en attente par " + AccessEvents.who(heldBy)));
 			eventLog.write(NewEvent.of(EventCode.PENDING_DELETED).subject(ticket.getId(), ticket.getSalesNumber())
 					.session(sessionId(ticket), sessionNumber(ticket)).amount(ticket.getTotalAmount()).details(text));
 		});

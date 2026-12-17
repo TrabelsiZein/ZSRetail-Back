@@ -295,10 +295,7 @@ public class SalesReportService {
                     "WHERE sh.status = 'COMPLETED' AND sh.salesDate BETWEEN :from AND :to")
                     .setParameter("from", from).setParameter("to", to).getSingleResult());
 
-            long totalSessions = toLong(em.createQuery(
-                    "SELECT COUNT(DISTINCT sh.cashierSession.id) FROM SalesHeader sh " +
-                    "WHERE sh.status = 'COMPLETED' AND sh.salesDate BETWEEN :from AND :to")
-                    .setParameter("from", from).setParameter("to", to).getSingleResult());
+            long totalSessions = countSessions(dateFrom, dateTo);
 
             // Non-cash types: Payment.totalAmount is accurate (no change given for these)
             double nonCashTotal = 0.0;
@@ -380,6 +377,15 @@ public class SalesReportService {
             }
         }
         return result;
+    }
+
+    /** 3.9.0: the sessions with a completed sale in the dates, each counted once (a shared one has a row per cashier). */
+    @Transactional(readOnly = true)
+    public long countSessions(LocalDate dateFrom, LocalDate dateTo) {
+        return toLong(em.createQuery(
+                "SELECT COUNT(DISTINCT sh.cashierSession.id) FROM SalesHeader sh " +
+                "WHERE sh.status = 'COMPLETED' AND sh.salesDate BETWEEN :from AND :to")
+                .setParameter("from", toFrom(dateFrom)).setParameter("to", toTo(dateTo)).getSingleResult());
     }
 
     // ─────────────────────────────────────────────────────────────────────────

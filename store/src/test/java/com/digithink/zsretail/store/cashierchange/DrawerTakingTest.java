@@ -64,12 +64,15 @@ import com.digithink.zsretail.core.repository.UserAccountRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service._BaseService;
 import com.digithink.zsretail.core.support.InMemoryEventLog;
+import com.digithink.zsretail.store.cashierchange.controller.BadgeSignInAPI;
 import com.digithink.zsretail.store.cashierchange.controller.DrawerAPI;
 import com.digithink.zsretail.store.cashierchange.dto.DrawerTakeRequest;
 import com.digithink.zsretail.store.cashierchange.dto.DrawerTaken;
 import com.digithink.zsretail.store.cashierchange.model.CashierChange;
 import com.digithink.zsretail.store.cashierchange.model.CashierChangeType;
 import com.digithink.zsretail.store.cashierchange.repository.CashierChangeRepository;
+import com.digithink.zsretail.store.cashierchange.service.BadgeSignIn;
+import com.digithink.zsretail.store.cashierchange.service.BadgeSignInEvents;
 import com.digithink.zsretail.store.cashierchange.service.CashierChangeSetting;
 import com.digithink.zsretail.store.cashierchange.service.DrawerEvents;
 import com.digithink.zsretail.store.cashierchange.service.DrawerHolders;
@@ -82,6 +85,7 @@ import com.digithink.zsretail.store.controller.ExchangeAPI;
 import com.digithink.zsretail.store.controller.ReturnHeaderAPI;
 import com.digithink.zsretail.store.controller.SalesHeaderAPI;
 import com.digithink.zsretail.store.eventlog.TillEvents;
+import com.digithink.zsretail.store.posaccess.PosAccessAnswer;
 import com.digithink.zsretail.store.posaccess.PosAccessTries;
 import com.digithink.zsretail.store.posmachine.DrawerRuleException;
 import com.digithink.zsretail.store.posmachine.controller.PosMachineSellingGuard;
@@ -109,6 +113,7 @@ class DrawerTakingTest {
 	private final InMemoryEventLog log = new InMemoryEventLog();
 	private Instant now = Instant.parse("2026-12-16T08:00:00Z");
 	private final PosAccessTries tries = new PosAccessTries(() -> now);
+	private final PosAccessTries loginTries = new PosAccessTries(() -> now);
 	private final List<Request> open = new ArrayList<>();
 	private Long karim;
 	private Long amira;
@@ -229,6 +234,7 @@ class DrawerTakingTest {
 		final SessionPosMachineService machines;
 		final DrawerHolders holders;
 		final DrawerTaking taking;
+		final BadgeSignInAPI login;
 		final CashierSessionService service;
 		final CashierSessionAPI api = new CashierSessionAPI();
 		final PosMachineSellingGuard guard;
@@ -271,6 +277,13 @@ class DrawerTakingTest {
 				taker.setAccessible(true);
 				taking = taker.newInstance(machines, holders, events, jpa.getRepository(UserAccountRepository.class), ENCODER,
 						tries);
+				java.lang.reflect.Constructor<BadgeSignIn> signIn = BadgeSignIn.class.getDeclaredConstructor(
+						CashierChangeSetting.class, SessionPosMachineService.class, BadgeSignInEvents.class,
+						UserAccountRepository.class, org.springframework.security.crypto.password.PasswordEncoder.class,
+						PosAccessTries.class);
+				signIn.setAccessible(true);
+				login = new BadgeSignInAPI(signIn.newInstance(setting, machines, new BadgeSignInEvents(log.eventLog()),
+						jpa.getRepository(UserAccountRepository.class), ENCODER, loginTries));
 				ApplicationModeService mode = new ApplicationModeService();
 				set(mode, ApplicationModeService.class, "environment", new MockEnvironment());
 				Method initOwnership = ApplicationModeService.class.getDeclaredMethod("initOwnership");
@@ -690,7 +703,7 @@ class DrawerTakingTest {
 
 	@Test
 	@DisplayName("The setting off: nothing more is refused than in 3.8.0, a user without a session goes to the endpoint's own"
-			+ " answer, the exchange is not looked at")
+			+ " answer; the exchange (step 4b) from its session's machine only, like a sale")
 	void guardOff() {
 		off();
 		guarded(amira, CAISSE_1, null);
@@ -703,7 +716,8 @@ class DrawerTakingTest {
 		});
 		assertTrue(lines(session).isEmpty());
 		assertEquals("OTHER_POS_MACHINE", run(amira, r -> r.guarded(SalesHeaderAPI.class, "processSale", CAISSE_2)));
-		assertNull(run(amira, r -> r.guarded(ExchangeAPI.class, "exchange", CAISSE_2)));
+		assertEquals("OTHER_POS_MACHINE", run(amira, r -> r.guarded(ExchangeAPI.class, "exchange", CAISSE_2)));
+		assertNull(run(amira, r -> r.guarded(ExchangeAPI.class, "exchange", CAISSE_1)));
 		MockHttpServletRequest pc = new MockHttpServletRequest();
 		pc.setRemoteAddr(CAISSE_1);
 		assertEquals(400, run(sami, r -> r.api.closeSession(new HashMap<>(), pc)).getStatusCodeValue(), "as before");
@@ -752,6 +766,98 @@ class DrawerTakingTest {
 		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
 		assertEquals(new TillPosMachine.Opening(false, "Caisse 1", session, number, amira, "Amira", true), page.apply(amira));
 		assertFalse(page.apply(sami).isMine());
+	}
+
+	// ─── E. The badge at the login page (step 4b) ────────────────────
+
+	/** POST /login/badge from this address, nobody signed in. */
+	private ResponseEntity<?> signIn(String badge, String address) {
+		return run(null, r -> {
+			MockHttpServletRequest http = new MockHttpServletRequest("POST", "/login/badge");
+			http.setRemoteAddr(address);
+			return r.login.signIn(Collections.singletonMap("badgeCode", badge), http);
+		});
+	}
+
+	private String offered(String address) {
+		return run(null, r -> {
+			MockHttpServletRequest http = new MockHttpServletRequest("GET", "/login/badge");
+			http.setRemoteAddr(address);
+			return r.login.offered(http).toString();
+		});
+	}
+
+	@Test
+	@DisplayName("Login page, a cashier's badge: the fields of a login and a work day's token, no drawer taken, a LOGIN_OK"
+			+ " naming the badge and the POS machine; a known user who cannot hold this drawer refused, not counted")
+	void badgeSignIn() {
+		Long session = opened(caisse2);
+		ResponseEntity<?> answer = signIn(" B-amira ", CAISSE_2);
+		assertEquals(200, answer.getStatusCodeValue());
+		PosAccessAnswer login = (PosAccessAnswer) answer.getBody();
+		assertEquals("amira", login.getUsername());
+		assertEquals("Amira", login.getFullName());
+		assertTrue(login.getPermissions().contains("read:cashier-interface"));
+		assertEquals("amira", JWT.decode(login.getToken()).getSubject());
+		long minutes = (JWT.decode(login.getToken()).getExpiresAt().getTime() - System.currentTimeMillis()) / 60_000;
+		assertTrue(minutes >= 16 * 60 - 1 && minutes <= 16 * 60, minutes + " min");
+		assertNull(held(session), "signing in takes no drawer");
+		EventLogEntry event = log.only("LOGIN_OK");
+		assertEquals("Connexion de Amira par badge au poste « Caisse 2 ».", event.getDetails());
+		assertEquals("amira", event.getUserLogin());
+
+		for (int i = 0; i < 3; i++) {
+			refused(403, "DRAWER_ROLE_NOT_CASHIER", signIn("B-nadia", CAISSE_1));
+			refused(403, "DRAWER_USER_NOT_ALLOWED", signIn("B-karim", CAISSE_2));
+		}
+		assertEquals("{offered=true, blocked=false, seconds=0, minutes=0}", offered(CAISSE_1));
+		assertEquals(6, log.all("LOGIN_REFUSED").size());
+		assertEquals("Connexion par badge refusée au poste « Caisse 2 » : Karim n'est pas parmi les utilisateurs de ce"
+				+ " poste.", log.all("LOGIN_REFUSED").get(1).getDetails());
+	}
+
+	@Test
+	@DisplayName("Login page: five badges refused in a row block this POS machine's badge for five minutes, the right one"
+			+ " included, and nothing else (the drawer is still taken there, the other POS machine signs in)")
+	void badgeSignInBlocked() {
+		Long session = opened(caisse1);
+		refused(400, "POS_ACCESS_BADGE_REQUIRED", signIn("  ", CAISSE_1));
+		refused(403, "POS_ACCESS_ACCOUNT_INACTIVE", signIn("B-parti", CAISSE_1));
+		for (int i = 0; i < 3; i++) {
+			refused(403, "POS_ACCESS_BADGE_UNKNOWN", signIn("SECRET-CODE", CAISSE_1));
+		}
+		ResponseEntity<?> fifth = signIn("SECRET-CODE", CAISSE_1);
+		refused(403, "POS_ACCESS_BADGE_UNKNOWN", fifth);
+		assertEquals(Boolean.TRUE, param(fifth, "blocked"));
+		refused(429, "POS_ACCESS_BLOCKED", signIn("B-amira", CAISSE_1));
+		assertEquals("{offered=true, blocked=true, seconds=300, minutes=5}", offered(CAISSE_1));
+		assertEquals(Arrays.asList("LOGIN_REFUSED", "LOGIN_REFUSED", "LOGIN_REFUSED", "LOGIN_REFUSED",
+				"LOGIN_REFUSED_REPEATED", "LOGIN_REFUSED_REPEATED"),
+				log.codes().stream().filter(code -> code.startsWith("LOGIN")).collect(Collectors.toList()));
+		assertTrue(log.rows.stream().noneMatch(row -> String.valueOf(row.getDetails()).contains("SECRET")),
+				"never a badge's code");
+
+		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+		assertEquals(200, signIn("B-sami", CAISSE_2).getStatusCodeValue());
+		now = now.plusSeconds(301);
+		assertEquals(200, signIn("B-amira", CAISSE_1).getStatusCodeValue());
+	}
+
+	@Test
+	@DisplayName("Login page: not offered and refused 409 with the setting off, and from a PC that is no active POS machine")
+	void badgeSignInNotOffered() {
+		String no = "{offered=false, blocked=false, seconds=0, minutes=0}";
+		assertEquals(no, offered("10.0.0.9"));
+		refused(409, "DRAWER_NO_POS_MACHINE", signIn("B-amira", "10.0.0.9"));
+		run(null, r -> {
+			r.machine(caisse2).setActive(false);
+			return null;
+		});
+		refused(409, "DRAWER_NO_POS_MACHINE", signIn("B-amira", CAISSE_2));
+		off();
+		assertEquals(no, offered(CAISSE_1));
+		refused(409, "CASHIER_CHANGE_OFF", signIn("B-amira", CAISSE_1));
+		assertTrue(log.codes().stream().noneMatch(code -> code.startsWith("LOGIN")));
 	}
 
 	// ─── F. The number of a session ──────────────────────────────────

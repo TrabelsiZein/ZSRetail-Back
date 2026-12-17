@@ -103,9 +103,13 @@ public class DrawerHolders {
 
 	public void requireOn() {
 		if (!isOn()) {
-			throw new DrawerRuleException("CASHIER_CHANGE_OFF", "The change of cashier is off (General setup): a session"
-					+ " keeps the cashier who opened it.");
+			throw off();
 		}
+	}
+
+	static DrawerRuleException off() {
+		return new DrawerRuleException("CASHIER_CHANGE_OFF", "The change of cashier is off (General setup): a session"
+				+ " keeps the cashier who opened it.");
 	}
 
 	/**
