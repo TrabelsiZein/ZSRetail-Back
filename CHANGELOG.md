@@ -39,6 +39,9 @@ held ticket, the badge at the login page, the sessions total, the exchange cover
   refusals of "Gestion", its own block of five minutes after five, never 401, a token of 16 hours) and `GET /login/badge`;
   `badgeSignInEnabled` in `GET /config`. Events `LOGIN_OK`, `LOGIN_REFUSED`, `LOGIN_REFUSED_REPEATED`. Tests:
   `DrawerTakingTest`, `AppConfigAPITest`.
+- "Passation de caisse", one scan, only while the setting is on: `POST /login/badge` also takes the drawer when the session
+  of the POS machine waits for a cashier, and answers it in `drawer` (null: held by somebody, no session open, or somebody
+  was quicker; the sign-in is given all the same). Tests: `DrawerTakingTest`.
 - "Passation de caisse", step 4b, only while the setting is on: a held ticket becomes the one of who pays it or cancels it;
   `SALE_VALIDATED` and `PENDING_DELETED` say who had put it on hold when it is another user. Tests: `HeldTicketUserTest`,
   `TillEventsTest`.

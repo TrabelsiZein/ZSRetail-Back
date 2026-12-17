@@ -22,7 +22,7 @@ import com.digithink.zsretail.store.posmachine.DrawerRuleException;
  * Refused: {error, code, params}, 409 for the setting or the PC, 400, 403 or 429 for the badge, never 401. The body is
  * never logged.
  * <ul>
- * <li>POST /login/badge {badgeCode}: PosAccessAnswer, the fields of a login and its login name;</li>
+ * <li>POST /login/badge {badgeCode}: BadgeSignedIn, the fields of a login, its login name, and the drawer taken with it;</li>
  * <li>GET /login/badge: {offered, blocked, seconds, minutes}, whether this PC takes a badge, and is blocked now.</li>
  * </ul>
  */

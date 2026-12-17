@@ -132,7 +132,8 @@ The API (`DrawerAPI`, a store only, any signed-in user; the bodies are never log
 | `POST /cashier-session/drawer/leave` `{sessionId, cartLines}` | "Quitter la caisse", by its holder; 204 |
 | `GET /cashier-session/drawer/block` | `{blocked, seconds, minutes}` of this POS machine |
 
-**Who takes it** (`DrawerTaking`) is identified by badge or by login and password, always, even just after a login: the
+**Who takes it** (`DrawerTaking`) is identified by badge or by login and password, always, even just after a login by password (a
+badge at the login page takes a waiting drawer itself, below): the
 checks of "Gestion" (`posaccess.PosIdentification`, shared), with their codes `POS_ACCESS_*`. Five refusals in a row block
 the address for five minutes; the count is the drawer's own, not the one of "Gestion". Then the role must hold the cashier
 interface (`read:cashier-interface`) and the user be allowed on the POS machine
@@ -204,7 +205,7 @@ ticket emptied by them, cancelled by the server, keeps its user. The setting off
 | Call | What |
 |---|---|
 | `GET /login/badge` | `{offered, blocked, seconds, minutes}`: whether this PC takes a badge, and is blocked now |
-| `POST /login/badge` `{badgeCode}` | the fields of a login and `username`; a token valid 16 hours |
+| `POST /login/badge` `{badgeCode}` | `BadgeSignedIn`: the fields of a login and `username`, a token valid 16 hours, and `drawer` (`sessionId`, `sessionNumber`, `posMachineName`, `releasedPosMachineName`), null when no drawer was taken |
 
 - Offered only while the setting is on and from an active POS machine: a badge alone opens nothing from another PC. Refused
   409 `CASHIER_CHANGE_OFF` or `DRAWER_NO_POS_MACHINE` elsewhere. `GET /config` sends `badgeSignInEnabled`: false, the login page
@@ -217,7 +218,12 @@ ticket emptied by them, cancelled by the server, keeps its user. The setting off
 - It lands on the till, never on the admin side: a user who is not a cashier is put in till mode (`Login.vue` `enter`), whose
   router guard refuses the admin pages; "Gestion" asks who they are again. That is the front's rule: the token is the
   user's own, with their rights on the API, as the one given when the drawer is taken.
-- Signing in takes no drawer: the waiting page identifies the cashier as always.
+- One scan in the morning: when the session of this POS machine waits for a cashier, the sign-in takes its drawer too
+  (`DrawerHolders.take`: its rules, its line of `cashier_change`, its events after the `LOGIN_OK`; a drawer the cashier holds
+  elsewhere is released) and the cashier lands on the POS screen. Held by another cashier, or no session open: the sign-in
+  alone, then the screens of those cases. A drawer that cannot be taken (somebody quicker) never refuses the sign-in. The
+  login by password takes no drawer.
+- The way chosen (Badge | Mot de passe) is kept on the POS machine (`localStorage` `loginMode`), the badge first.
 
 **The sessions report**: `GET /report/sessions` answers `{rows, totalSessions}`. Per cashier, a session shared by several is in
 the row of each and once in the total (`SessionReport.vue`); the other groupings compute their total as before.

@@ -9,9 +9,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.repository.UserAccountRepository;
 import com.digithink.zsretail.core.security.JwtTokens;
+import com.digithink.zsretail.store.cashierchange.dto.BadgeSignedIn;
 import com.digithink.zsretail.store.posaccess.PosAccessAnswer;
 import com.digithink.zsretail.store.posaccess.PosAccessEvents;
 import com.digithink.zsretail.store.posaccess.PosAccessRefusal;
@@ -30,6 +32,10 @@ import lombok.extern.log4j.Log4j2;
  * checked as everywhere ({@link PosIdentification}) with the same refusals; five refusals in a row block the address for
  * five minutes, on a count of its own: neither the login by password, nor the drawer, nor "Gestion" is closed by it.
  * <p>
+ * One scan: the session of this POS machine waits for a cashier, the sign-in takes its drawer too, as "Prendre la caisse"
+ * would ({@link DrawerHolders#take}: the same rules, the same events). Held by somebody, or no session open: the sign-in
+ * alone, and the till's screens of those cases. A drawer that cannot be taken never refuses the sign-in.
+ * <p>
  * The token is a work day's (JwtTokens.workDay). It is the user's own, with their rights: that a responsible who signs in
  * with a badge stays on the till is the front's rule (its till mode), the admin pages ask "Gestion" again.
  */
@@ -39,21 +45,23 @@ public class BadgeSignIn {
 
 	private final CashierChangeSetting setting;
 	private final SessionPosMachineService machines;
+	private final DrawerHolders holders;
 	private final BadgeSignInEvents events;
 	private final PosAccessTries tries;
 	private final PosIdentification identification;
 
 	@Autowired
-	public BadgeSignIn(CashierChangeSetting setting, SessionPosMachineService machines, BadgeSignInEvents events,
-			UserAccountRepository users, PasswordEncoder passwordEncoder) {
-		this(setting, machines, events, users, passwordEncoder, new PosAccessTries());
+	public BadgeSignIn(CashierChangeSetting setting, SessionPosMachineService machines, DrawerHolders holders,
+			BadgeSignInEvents events, UserAccountRepository users, PasswordEncoder passwordEncoder) {
+		this(setting, machines, holders, events, users, passwordEncoder, new PosAccessTries());
 	}
 
 	/** With the count of the refusals given: used by the tests. */
-	BadgeSignIn(CashierChangeSetting setting, SessionPosMachineService machines, BadgeSignInEvents events,
-			UserAccountRepository users, PasswordEncoder passwordEncoder, PosAccessTries tries) {
+	BadgeSignIn(CashierChangeSetting setting, SessionPosMachineService machines, DrawerHolders holders,
+			BadgeSignInEvents events, UserAccountRepository users, PasswordEncoder passwordEncoder, PosAccessTries tries) {
 		this.setting = setting;
 		this.machines = machines;
+		this.holders = holders;
 		this.events = events;
 		this.tries = tries;
 		this.identification = new PosIdentification(users, passwordEncoder, LocalDateTime::now);
@@ -75,7 +83,7 @@ public class BadgeSignIn {
 	 * @throws DrawerRuleException 409: the setting is off, this PC is no active POS machine
 	 * @throws PosAccessRefusal its own status: no badge, the block, the badge, the role
 	 */
-	public PosAccessAnswer signIn(String badgeCode, String issuer, String address) {
+	public BadgeSignedIn signIn(String badgeCode, String issuer, String address) {
 		if (!setting.badgeSignIn()) {
 			throw DrawerHolders.off();
 		}
@@ -110,7 +118,31 @@ public class BadgeSignIn {
 		tries.succeeded(address);
 		log.info("Badge sign-in of {} on '{}' ({})", user.getUsername(), machine.getName(), address);
 		events.signedIn(machine, user, address);
-		return PosAccessAnswer.of(user, JwtTokens.workDay(issuer, user.getUsername()).getToken());
+		return new BadgeSignedIn(PosAccessAnswer.of(user, JwtTokens.workDay(issuer, user.getUsername()).getToken()),
+				takeWaitingDrawer(user, machine));
+	}
+
+	/** The drawer of this POS machine, when its session waits for a cashier; null: nothing to take, or not possible now. */
+	private BadgeSignedIn.Drawer takeWaitingDrawer(UserAccount user, PosMachine machine) {
+		try {
+			CashierSession session = machines.openSessionOn(machine.getId()).orElse(null);
+			if (session == null || session.getCashier() != null) {
+				return null;
+			}
+			DrawerHolders.Taken taken = holders.take(user, machine, session.getId(), null);
+			CashierSession held = taken.getSession();
+			log.info("Drawer of '{}' (session {}) taken by {} at the badge sign-in{}", machine.getName(),
+					held.getSessionNumber(), user.getUsername(), taken.getReleasedMachine() == null ? ""
+							: ", the drawer of '" + taken.getReleasedMachine() + "' released");
+			return new BadgeSignedIn.Drawer(held.getId(), held.getSessionNumber(), machine.getName(),
+					taken.getReleasedMachine());
+		} catch (DrawerRuleException e) { // somebody else was quicker, or the session was closed: the till says it
+			log.info("Drawer of '{}' not taken at the badge sign-in of {}: {}", machine.getName(), user.getUsername(),
+					e.getMessage());
+		} catch (RuntimeException e) { // they are signed in all the same: the waiting page offers the drawer
+			log.warn("Drawer of '{}' not taken at the badge sign-in of {}", machine.getName(), user.getUsername(), e);
+		}
+		return null;
 	}
 
 	private Optional<PosMachine> activeMachine(String address) {

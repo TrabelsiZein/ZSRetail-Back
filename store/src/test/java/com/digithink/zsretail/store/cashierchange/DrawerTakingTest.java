@@ -66,6 +66,7 @@ import com.digithink.zsretail.core.service._BaseService;
 import com.digithink.zsretail.core.support.InMemoryEventLog;
 import com.digithink.zsretail.store.cashierchange.controller.BadgeSignInAPI;
 import com.digithink.zsretail.store.cashierchange.controller.DrawerAPI;
+import com.digithink.zsretail.store.cashierchange.dto.BadgeSignedIn;
 import com.digithink.zsretail.store.cashierchange.dto.DrawerTakeRequest;
 import com.digithink.zsretail.store.cashierchange.dto.DrawerTaken;
 import com.digithink.zsretail.store.cashierchange.model.CashierChange;
@@ -278,11 +279,11 @@ class DrawerTakingTest {
 				taking = taker.newInstance(machines, holders, events, jpa.getRepository(UserAccountRepository.class), ENCODER,
 						tries);
 				java.lang.reflect.Constructor<BadgeSignIn> signIn = BadgeSignIn.class.getDeclaredConstructor(
-						CashierChangeSetting.class, SessionPosMachineService.class, BadgeSignInEvents.class,
-						UserAccountRepository.class, org.springframework.security.crypto.password.PasswordEncoder.class,
+						CashierChangeSetting.class, SessionPosMachineService.class, DrawerHolders.class,
+						BadgeSignInEvents.class, UserAccountRepository.class, org.springframework.security.crypto.password.PasswordEncoder.class,
 						PosAccessTries.class);
 				signIn.setAccessible(true);
-				login = new BadgeSignInAPI(signIn.newInstance(setting, machines, new BadgeSignInEvents(log.eventLog()),
+				login = new BadgeSignInAPI(signIn.newInstance(setting, machines, holders, new BadgeSignInEvents(log.eventLog()),
 						jpa.getRepository(UserAccountRepository.class), ENCODER, loginTries));
 				ApplicationModeService mode = new ApplicationModeService();
 				set(mode, ApplicationModeService.class, "environment", new MockEnvironment());
@@ -788,20 +789,18 @@ class DrawerTakingTest {
 	}
 
 	@Test
-	@DisplayName("Login page, a cashier's badge: the fields of a login and a work day's token, no drawer taken, a LOGIN_OK"
+	@DisplayName("Login page, a cashier's badge, no session open: the fields of a login and a work day's token, a LOGIN_OK"
 			+ " naming the badge and the POS machine; a known user who cannot hold this drawer refused, not counted")
 	void badgeSignIn() {
-		Long session = opened(caisse2);
-		ResponseEntity<?> answer = signIn(" B-amira ", CAISSE_2);
-		assertEquals(200, answer.getStatusCodeValue());
-		PosAccessAnswer login = (PosAccessAnswer) answer.getBody();
+		BadgeSignedIn answer = signedIn(signIn(" B-amira ", CAISSE_2));
+		assertNull(answer.getDrawer());
+		PosAccessAnswer login = answer.getLogin();
 		assertEquals("amira", login.getUsername());
 		assertEquals("Amira", login.getFullName());
 		assertTrue(login.getPermissions().contains("read:cashier-interface"));
 		assertEquals("amira", JWT.decode(login.getToken()).getSubject());
 		long minutes = (JWT.decode(login.getToken()).getExpiresAt().getTime() - System.currentTimeMillis()) / 60_000;
 		assertTrue(minutes >= 16 * 60 - 1 && minutes <= 16 * 60, minutes + " min");
-		assertNull(held(session), "signing in takes no drawer");
 		EventLogEntry event = log.only("LOGIN_OK");
 		assertEquals("Connexion de Amira par badge au poste « Caisse 2 ».", event.getDetails());
 		assertEquals("amira", event.getUserLogin());
@@ -814,6 +813,63 @@ class DrawerTakingTest {
 		assertEquals(6, log.all("LOGIN_REFUSED").size());
 		assertEquals("Connexion par badge refusée au poste « Caisse 2 » : Karim n'est pas parmi les utilisateurs de ce"
 				+ " poste.", log.all("LOGIN_REFUSED").get(1).getDetails());
+	}
+
+	private static BadgeSignedIn signedIn(ResponseEntity<?> answer) {
+		assertEquals(200, answer.getStatusCodeValue(), String.valueOf(answer.getBody()));
+		return (BadgeSignedIn) answer.getBody();
+	}
+
+	@Test
+	@DisplayName("Login page, one scan: the session waits for a cashier, the badge takes its drawer too (one TAKE line, the"
+			+ " events of a login then of a drawer taken); the answer keeps the fields of a login at its top")
+	void badgeSignInTakesTheDrawer() {
+		Long session = opened(caisse1);
+		BadgeSignedIn answer = signedIn(signIn("B-amira", CAISSE_1));
+		assertEquals(session, answer.getDrawer().getSessionId());
+		assertEquals("Caisse 1", answer.getDrawer().getPosMachineName());
+		assertNull(answer.getDrawer().getReleasedPosMachineName());
+		assertEquals(amira, held(session));
+		assertEquals(Arrays.asList("OPEN null>null by Karim", "TAKE null>Amira by Amira"), lines(session));
+		assertEquals(Arrays.asList("LOGIN_OK", "DRAWER_TAKEN"), log.codes().stream()
+				.filter(code -> code.startsWith("LOGIN") || code.startsWith("DRAWER")).collect(Collectors.toList()));
+		Map<?, ?> json = new com.fasterxml.jackson.databind.ObjectMapper().convertValue(answer, Map.class);
+		assertEquals("amira", json.get("username"));
+		assertTrue(json.containsKey("token") && json.containsKey("permissions") && json.containsKey("isPosRole"));
+		assertEquals("Caisse 1", ((Map<?, ?>) json.get("drawer")).get("posMachineName"));
+
+		assertNull(signedIn(signIn("B-amira", CAISSE_1)).getDrawer(), "hers already: nothing more is written");
+		assertEquals(2, lines(session).size());
+	}
+
+	@Test
+	@DisplayName("Login page, one scan: a drawer held by another is never taken, the sign-in is given all the same; who held"
+			+ " another POS machine's drawer gives it up, as at \"Prendre la caisse\"")
+	void badgeSignInHeldOrElsewhere() {
+		Long first = opened(caisse1);
+		Long second = opened(caisse2);
+		signedIn(signIn("B-amira", CAISSE_1));
+		assertNull(signedIn(signIn("B-sami", CAISSE_1)).getDrawer());
+		assertEquals(amira, held(first));
+		assertEquals(2, lines(first).size());
+
+		assertEquals("Caisse 1", signedIn(signIn("B-amira", CAISSE_2)).getDrawer().getReleasedPosMachineName());
+		assertNull(held(first));
+		assertEquals(amira, held(second));
+		log.only("DRAWER_RELEASED");
+	}
+
+	@Test
+	@DisplayName("Login page, one scan, two badges at once on one waiting drawer: the second waits, is signed in without it")
+	void badgeSignInTwoAtOnce() throws Exception {
+		Long session = opened(caisse1);
+		Request first = new Request(amira);
+		first.holders.take(first.user(amira), first.machine(caisse1), session, null);
+		first.db.flush();
+		BadgeSignedIn second = signedIn(waits(() -> signIn("B-sami", CAISSE_1), first::commit));
+		assertEquals("sami", second.getLogin().getUsername());
+		assertNull(second.getDrawer());
+		assertEquals(amira, held(session));
 	}
 
 	@Test
