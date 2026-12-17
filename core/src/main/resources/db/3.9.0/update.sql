@@ -37,15 +37,28 @@ GO
 -- hands (first take, change, leave), added only, never edited or deleted. A store's table: created where quick_quantity
 -- (a store's table) is, never on a head office. In Hibernate's form (CashierChange; CashierChangeTableTest checks that
 -- every statement Hibernate writes for it is here, word for word). Created whatever the setting; empty until the change
--- of cashier is used. The setting CASHIER_CHANGE (OFF) is created by the start, as CASH_DRAWER_OWNER. No data.
+-- of cashier is used. The settings CASHIER_CHANGE (OFF) and CASHIER_CHANGE_COUNT (NEVER) are created by the start. No data.
 IF OBJECT_ID(N'quick_quantity', N'U') IS NOT NULL AND OBJECT_ID(N'cashier_change', N'U') IS NULL
-	create table cashier_change (id bigint identity not null, changed_at datetime2 not null, counted_cash double precision,
-		expected_cash double precision, type varchar(20) not null, new_cashier_id bigint, old_cashier_id bigint,
-		recorded_by_id bigint not null, cashier_session_id bigint not null, primary key (id));
+	create table cashier_change (id bigint identity not null, changed_at datetime2 not null, count_state varchar(20),
+		counted_cash double precision, expected_cash double precision, type varchar(20) not null, counted_by_id bigint,
+		counted_for_id bigint, new_cashier_id bigint, old_cashier_id bigint, recorded_by_id bigint not null,
+		cashier_session_id bigint not null, primary key (id));
+GO
+-- Step 6, the count at the passation: a database that got the table before has not these columns. Empty for its lines.
+IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL AND COL_LENGTH(N'cashier_change', N'count_state') IS NULL
+	ALTER TABLE cashier_change ADD count_state varchar(20) NULL;
+IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL AND COL_LENGTH(N'cashier_change', N'counted_by_id') IS NULL
+	ALTER TABLE cashier_change ADD counted_by_id bigint NULL;
+IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL AND COL_LENGTH(N'cashier_change', N'counted_for_id') IS NULL
+	ALTER TABLE cashier_change ADD counted_for_id bigint NULL;
 GO
 IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL
 	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_cashier_change_session' AND object_id = OBJECT_ID(N'cashier_change'))
 	create index ix_cashier_change_session on cashier_change (cashier_session_id);
+IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL AND OBJECT_ID(N'fk_cashier_change_counted_by', N'F') IS NULL
+	alter table cashier_change add constraint fk_cashier_change_counted_by foreign key (counted_by_id) references user_account;
+IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL AND OBJECT_ID(N'fk_cashier_change_counted_for', N'F') IS NULL
+	alter table cashier_change add constraint fk_cashier_change_counted_for foreign key (counted_for_id) references user_account;
 IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL AND OBJECT_ID(N'fk_cashier_change_new_cashier', N'F') IS NULL
 	alter table cashier_change add constraint fk_cashier_change_new_cashier foreign key (new_cashier_id) references user_account;
 IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL AND OBJECT_ID(N'fk_cashier_change_old_cashier', N'F') IS NULL
@@ -56,7 +69,7 @@ IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL AND OBJECT_ID(N'fk_cashier_cha
 	alter table cashier_change add constraint fk_cashier_change_session foreign key (cashier_session_id) references cashier_session;
 GO
 IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL
-	PRINT N'3.9.0 cashier-change: the table cashier_change is there.';
+	PRINT N'3.9.0 cashier-change: the table cashier_change is there, with the count''s columns.';
 ELSE
 	PRINT N'3.9.0 cashier-change: not a store database, no cashier_change table.';
 GO

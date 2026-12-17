@@ -23,7 +23,8 @@ import com.digithink.zsretail.store.dto.SessionDashboardDTO;
  * <p>
  * The cashier's own count at the fermeture (posUserClosureCash, the POS_USER count rows) is hidden too: it is close to
  * the expected cash, so showing it would tell the responsible what to find. The session ticket is refused (403), not
- * masked, except to the session's own cashier (the till prints their ticket Z when they close, CASHIER_CLOSING_TICKET).
+ * masked, except to the session's own cashier once it is closed (the till prints their ticket Z, CASHIER_CLOSING_TICKET):
+ * 3.9.0, a ticket X of their open session would tell them the cash to count.
  */
 public final class SessionAmounts {
 
@@ -43,14 +44,14 @@ public final class SessionAmounts {
 	}
 
 	/**
-	 * The session ticket X / Z: with the right, a finally closed session, or the session's own cashier (the till's ticket
-	 * Z at his fermeture); anyone else is refused.
+	 * The session ticket X / Z: with the right, a finally closed session, or the session's own cashier when it is closed
+	 * (the till's ticket Z at their fermeture); anyone else, and an open session, is refused.
 	 */
 	public static boolean ticketAllowed(boolean amountsVisible, CashierSession session, UserAccount user) {
 		if (!hidden(amountsVisible, session.getStatus())) {
 			return true;
 		}
-		return user != null && user.getId() != null && session.getCashier() != null
+		return session.getStatus() == SessionStatus.CLOSED && user != null && user.getId() != null && session.getCashier() != null
 				&& user.getId().equals(session.getCashier().getId());
 	}
 

@@ -44,7 +44,7 @@ import lombok.extern.log4j.Log4j2;
 public class TillEvents {
 
 	/** The cash difference that counts, as the closing check (CashierSessionService.checkCashDiscrepancy). */
-	static final double DIFFERENCE = 0.01;
+	public static final double DIFFERENCE = 0.01;
 
 	private final EventLog eventLog;
 
@@ -600,11 +600,11 @@ public class TillEvents {
 		}
 	}
 
-	static String money(Double amount) {
+	public static String money(Double amount) {
 		return amount == null ? "—" : String.format(Locale.FRANCE, "%.3f", amount);
 	}
 
-	static String signed(Double amount) {
+	public static String signed(Double amount) {
 		return amount == null ? "—" : (amount > 0 ? "+" : "") + money(amount);
 	}
 

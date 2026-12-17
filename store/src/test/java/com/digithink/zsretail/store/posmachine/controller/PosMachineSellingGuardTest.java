@@ -56,7 +56,7 @@ class PosMachineSellingGuardTest {
 				public UserAccount getCurrentUser() {
 					return loggedUser;
 				}
-			}, new DrawerHolders(null, null, null, null, null, null) { // 3.9.0: off here; on, DrawerTakingTest
+			}, new DrawerHolders(null, null, null, null, null, null, null) { // 3.9.0: off here; on, DrawerTakingTest
 				@Override
 				public boolean isOn() {
 					return false;

@@ -1,5 +1,7 @@
 package com.digithink.zsretail.store.cashierchange.service;
 
+import java.util.function.DoubleSupplier;
+
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.eventlog.EventCode;
@@ -9,6 +11,10 @@ import com.digithink.zsretail.core.eventlog.service.NewEvent;
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.security.JwtTokens;
+import com.digithink.zsretail.core.utils.Quantities;
+import com.digithink.zsretail.store.cashierchange.model.CountState;
+import com.digithink.zsretail.store.cashierchange.model.DrawerCount;
+import com.digithink.zsretail.store.eventlog.TillEvents;
 import com.digithink.zsretail.store.posaccess.PosAccessRefusal;
 import com.digithink.zsretail.store.posaccess.PosAccessTries;
 import com.digithink.zsretail.store.posmachine.model.PosMachine;
@@ -32,14 +38,53 @@ public class DrawerEvents {
 	}
 
 	/** Taken from nobody (DRAWER_TAKEN) or from another cashier (CASHIER_CHANGED). */
-	void taken(CashierSession session, UserAccount before, UserAccount cashier, PosMachine machine) {
+	void taken(CashierSession session, UserAccount before, UserAccount cashier, PosMachine machine, DrawerCount count) {
 		EventCode code = before == null ? EventCode.DRAWER_TAKEN : EventCode.CASHIER_CHANGED;
 		run(code, () -> eventLog.write(of(code, session, machine).user(cashier)
 				.change(SessionOpeners.name(before), SessionOpeners.name(cashier))
 				.details(before == null
 						? "Caisse" + on(machine) + " prise par " + AccessEvents.who(cashier) + " ; personne ne la tenait."
 						: "Changement de caissier" + on(machine) + " : " + AccessEvents.who(cashier)
-								+ " prend la caisse tenue par " + AccessEvents.who(before) + ".")));
+								+ " prend la caisse tenue par " + AccessEvents.who(before) + "."
+								+ (missing(count) ? " Tiroir non compté par " + AccessEvents.who(before)
+										+ ", qui n'était pas connecté sur ce poste." : ""))));
+	}
+
+	/**
+	 * Step 6: the cash counted by the cashier who gives up the drawer, or the count they skipped; nothing for a count that
+	 * is missing (the release says it). The difference is since the count before ({@code lastGap}), so each is said once;
+	 * above 0.01, as at the closing, it is an Alert.
+	 *
+	 * @param next who takes the drawer; null: nobody
+	 */
+	void counted(CashierSession session, UserAccount holder, UserAccount next, PosMachine machine, DrawerCount count,
+			DoubleSupplier lastGap) {
+		String towards = next == null ? " avant de quitter la caisse" : " avant de passer la caisse à " + AccessEvents.who(next);
+		if (count.getState() == CountState.SKIPPED) {
+			run(EventCode.DRAWER_COUNT_SKIPPED, () -> eventLog.write(of(EventCode.DRAWER_COUNT_SKIPPED, session, machine)
+					.user(holder).details("Tiroir" + on(machine) + " non compté : " + AccessEvents.who(holder)
+							+ " a choisi de ne pas compter" + towards + ".")));
+		} else if (count.getState() == CountState.COUNTED) {
+			run(EventCode.DRAWER_COUNTED, () -> {
+				double gap = lastGap.getAsDouble();
+				double expected = Quantities.roundAmount(count.getExpected() + gap);
+				double difference = Quantities.roundAmount(count.getCounted() - expected);
+				boolean differs = Math.abs(difference) > TillEvents.DIFFERENCE;
+				eventLog.write(of(differs ? EventCode.DRAWER_COUNTED_WITH_DIFFERENCE : EventCode.DRAWER_COUNTED, session,
+						machine).user(holder).change(TillEvents.money(expected), TillEvents.money(count.getCounted()))
+								.amount(differs ? difference : count.getCounted())
+								.details("Tiroir" + on(machine) + " compté par " + AccessEvents.who(holder) + towards
+										+ " : espèces attendues " + TillEvents.money(expected) + ", comptées "
+										+ TillEvents.money(count.getCounted())
+										+ (differs ? ", écart " + TillEvents.signed(difference)
+												+ (difference < 0 ? " (manquant)" : " (excédent)")
+												+ " depuis le dernier comptage ou l'ouverture." : ", sans écart.")));
+			});
+		}
+	}
+
+	private static boolean missing(DrawerCount count) {
+		return count != null && count.getState() == CountState.MISSING;
 	}
 
 	void left(CashierSession session, UserAccount cashier, PosMachine machine) {
@@ -49,11 +94,12 @@ public class DrawerEvents {
 	}
 
 	/** The drawer the cashier held, given up because {@code taken}'s was taken. */
-	void released(CashierSession session, UserAccount cashier, PosMachine machine, PosMachine taken) {
+	void released(CashierSession session, UserAccount cashier, PosMachine machine, PosMachine taken, DrawerCount count) {
 		run(EventCode.DRAWER_RELEASED, () -> eventLog.write(of(EventCode.DRAWER_RELEASED, session, machine)
 				.user(cashier).change(SessionOpeners.name(cashier), null)
 				.details("Caisse" + on(machine) + " libérée : " + AccessEvents.who(cashier) + " a pris la caisse" + on(taken)
-						+ ". La session reste ouverte, en attente d'un caissier.")));
+						+ ". La session reste ouverte, en attente d'un caissier."
+						+ (missing(count) ? " Tiroir non compté." : ""))));
 	}
 
 	/**

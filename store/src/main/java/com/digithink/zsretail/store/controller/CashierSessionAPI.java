@@ -400,7 +400,8 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 			return e.response();
 		} catch (CashDiscrepancyException e) {
 			log.warn("CashierSessionAPI::closeSession:cash discrepancy detected: " + e.getMessage());
-			return ResponseEntity.badRequest().body(e.getErrorData());
+			return ResponseEntity.badRequest()
+					.body(SessionAmounts.visible(currentUserProvider) ? e.getErrorData() : e.getBlindErrorData());
 		} catch (DrawerRuleException e) { // 3.9.0: only who holds the drawer closes its session
 			log.info("CashierSessionAPI::closeSession refused: {}", e.getMessage());
 			return ResponseEntity.status(409).body(e.body());

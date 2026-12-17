@@ -4,24 +4,17 @@ import java.util.Locale;
 
 /**
  * 3.9.0, "passation de caisse" (docs/modules/cashier-change.md): the General setup choice CASHIER_CHANGE of a store, may
- * the cashier of an open session change during the day, with or without a count of the drawer.
+ * the cashier of an open session change during the day. Whether the drawer is counted then: {@link CashierChangeCount}.
  */
 public enum CashierChangeMode {
 
 	/** The default, the behaviour of before: a session keeps the cashier who opened it. */
 	OFF,
-	/** The cashier changes, the drawer is not counted. */
-	WITHOUT_COUNT,
-	/** The new cashier counts the drawer first. Not offered yet: its step is not built ({@link #isOffered()}). */
-	WITH_COUNT;
+	/** On: the cashier changes. The name is of before the count, which is a choice of its own (CASHIER_CHANGE_COUNT). */
+	WITHOUT_COUNT;
 
 	/** The choices General setup offers, as its row keeps them (general_setup.config_options). */
 	public static final String OPTIONS = "OFF,WITHOUT_COUNT";
-
-	/** True for a value an admin may choose today. */
-	public boolean isOffered() {
-		return this != WITH_COUNT;
-	}
 
 	/** The value written, in any case; null when it is none of them. */
 	public static CashierChangeMode parse(String value) {

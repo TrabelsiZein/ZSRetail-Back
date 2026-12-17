@@ -44,6 +44,8 @@ import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.store.cashierchange.model.CashierChange;
 import com.digithink.zsretail.store.cashierchange.model.CashierChangeType;
+import com.digithink.zsretail.store.cashierchange.model.CountState;
+import com.digithink.zsretail.store.cashierchange.model.DrawerCount;
 import com.digithink.zsretail.store.cashierchange.repository.CashierChangeRepository;
 
 /**
@@ -124,12 +126,16 @@ class CashierChangeTableTest {
 		String section = normalised(whole.substring(whole.indexOf("-- >>> section cashier-change"),
 				whole.indexOf("-- <<< section cashier-change")).replaceAll("(?m)--.*$", ""));
 		List<String> ddl = hibernateDdl();
-		assertEquals(6, ddl.size(), "the table, its index and its four links: " + ddl);
+		assertEquals(8, ddl.size(), "the table, its index and its six links: " + ddl);
 		for (String statement : ddl) {
 			assertTrue(section.contains(normalised(statement)), "not in the section: " + statement);
 		}
 		assertTrue(section.contains(
 				"if object_id(n'quick_quantity', n'u') is not null and object_id(n'cashier_change', n'u') is null"));
+		for (String column : new String[] { "count_state varchar(20)", "counted_by_id bigint", "counted_for_id bigint" }) {
+			assertTrue(section.contains("if object_id(n'cashier_change', n'u') is not null and col_length(n'cashier_change', n'"
+					+ column.split(" ")[0] + "') is null alter table cashier_change add " + column + " null;"), column);
+		}
 	}
 
 	private static UserAccount user(Session session, String username) {
@@ -142,7 +148,7 @@ class CashierChangeTableTest {
 	}
 
 	@Test
-	@DisplayName("Take, change, leave: added and read back in order, without counts")
+	@DisplayName("Take, change, leave: added and read back in order, the count of one line, none on the others")
 	void addedAndReadBack() {
 		try (Session session = sessions.openSession()) {
 			session.beginTransaction();
@@ -156,9 +162,10 @@ class CashierChangeTableTest {
 			till.setOpeningCash(200.0);
 			session.persist(till);
 			CashierChangeRepository changes = new JpaRepositoryFactory(session).getRepository(CashierChangeRepository.class);
-			changes.save(CashierChange.leave(till, bilel, bilel, at.plusHours(5)));
+			changes.save(CashierChange.leave(till, bilel, bilel, at.plusHours(5),
+					DrawerCount.counted(298.0, 300.0, bilel, amira)));
 			changes.save(CashierChange.take(till, amira, amira, at));
-			changes.save(CashierChange.change(till, amira, bilel, bilel, at.plusHours(2)));
+			changes.save(CashierChange.change(till, amira, bilel, bilel, at.plusHours(2), null));
 			session.flush();
 			session.clear();
 
@@ -171,6 +178,13 @@ class CashierChangeTableTest {
 			assertNull(read.get(2).getNewCashier());
 			assertNull(read.get(1).getCountedCash());
 			assertNull(read.get(1).getExpectedCash());
+			assertNull(read.get(1).getCountState());
+			CashierChange counted = read.get(2);
+			assertEquals(CountState.COUNTED, counted.getCountState());
+			assertEquals(298.0, counted.getCountedCash(), 0);
+			assertEquals(300.0, counted.getExpectedCash(), 0);
+			assertEquals("bilel", counted.getCountedBy().getUsername());
+			assertEquals("amira", counted.getCountedFor().getUsername());
 			session.getTransaction().rollback();
 		}
 	}
@@ -188,7 +202,8 @@ class CashierChangeTableTest {
 		LocalDateTime now = LocalDateTime.now();
 		UserAccount user = new UserAccount();
 		assertThrows(IllegalArgumentException.class, () -> CashierChange.take(new CashierSession(), null, user, now));
-		assertThrows(IllegalArgumentException.class, () -> CashierChange.change(new CashierSession(), null, user, user, now));
-		assertThrows(IllegalArgumentException.class, () -> CashierChange.leave(null, user, user, now));
+		assertThrows(IllegalArgumentException.class, () -> CashierChange.change(new CashierSession(), null, user, user, now,
+				null));
+		assertThrows(IllegalArgumentException.class, () -> CashierChange.leave(null, user, user, now, null));
 	}
 }

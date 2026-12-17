@@ -78,6 +78,19 @@ class ZZDataInitializerCashierChangeTest {
 	}
 
 	@Test
+	@DisplayName("Step 6: every store gets CASHIER_CHANGE_COUNT = NEVER, its three choices; a head office none")
+	void count() throws Exception {
+		GeneralSetup row = start(TestModes.standalone(), Collections.emptyMap()).get(AppConfigAPI.CASHIER_CHANGE_COUNT);
+		assertEquals("NEVER", row.getValeur());
+		assertEquals(ConfigType.SELECT, row.getConfigType());
+		assertEquals("NEVER,OPTIONAL,MANDATORY", row.getConfigOptions());
+		assertFalse(Boolean.TRUE.equals(row.getReadOnly()));
+		assertTrue(row.getDescription().length() <= 255);
+		assertFalse(start(TestModes.of(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE")),
+				Collections.emptyMap()).containsKey(AppConfigAPI.CASHIER_CHANGE_COUNT));
+	}
+
+	@Test
 	@DisplayName("Step 3: every store gets FIXED_OPENING_AMOUNT, empty, a number; a head office none")
 	void fixedOpeningAmount() throws Exception {
 		GeneralSetup row = start(TestModes.standalone(), Collections.emptyMap()).get(AppConfigAPI.FIXED_OPENING_AMOUNT);

@@ -146,6 +146,9 @@ in the language of the screen (before: only the codes of the rows). Tests: `Cash
 3.9.0, after it: `CASHIER_CHANGE`, "Passation de caisse" (SELECT, created at start-up on a store only, `OFF`): `OFF` or
 `WITHOUT_COUNT`, turned on only with `POS_MACHINE`, not changed while a session is open; while it is on,
 `CASH_DRAWER_OWNER` does not go back to `CASHIER` (400 `CASH_DRAWER_OWNER_CASHIER_CHANGE_ON`). `cashier-change.md`.
+With it, `CASHIER_CHANGE_COUNT`, "Comptage à la passation" (SELECT, a store only, `NEVER`): `NEVER`, `OPTIONAL` or `MANDATORY`, not
+changed while a session is open (400 `CASHIER_CHANGE_COUNT_INVALID`, `CASHIER_CHANGE_COUNT_SESSIONS_OPEN`); the page shows it
+with the screens of step 6.
 With it, `FIXED_OPENING_AMOUNT`, "Montant fixe d'ouverture" (NUMBER, a store only, empty): proposed at an opening when the last
 clôture left nothing; shown only while "Passation de caisse" is not off; above 0 with 3 decimals at most, or empty
 (400 `FIXED_OPENING_AMOUNT_INVALID`).

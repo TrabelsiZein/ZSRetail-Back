@@ -196,14 +196,18 @@ class SessionAmountsTest {
 
 	@Test
 	@DisplayName("Session ticket without the right: 403 for OPENED and CLOSED, 200 for TERMINATED; the session's own"
-			+ " cashier gets their ticket Z at the till; 200 everywhere with the right")
+			+ " cashier gets their ticket Z at the till, never an X of their open session; 200 everywhere with the right")
 	void sessionTicket() throws Exception {
 		assertEquals(403, ticket(opened, responsible, SESSIONS).getStatusCodeValue());
 		assertEquals(403, ticket(closed, responsible, SESSIONS).getStatusCodeValue());
 		assertEquals(200, ticket(terminated, responsible, SESSIONS).getStatusCodeValue());
 		assertEquals(200, ticket(closed, amira, "read:cashier-interface").getStatusCodeValue(),
 				"the till's ticket Z at the cashier's fermeture (CASHIER_CLOSING_TICKET)");
-		assertEquals(200, ticket(opened, amira, "read:cashier-interface").getStatusCodeValue());
+		reached.clear();
+		assertEquals(403, ticket(opened, amira, "read:cashier-interface").getStatusCodeValue(),
+				"3.9.0: the X tells the cash expected to who will count it");
+		assertTrue(reached.isEmpty(), "nothing read: " + reached);
+		assertEquals(200, ticket(opened, amira, "read:cashier-interface", SessionAmounts.PERMISSION).getStatusCodeValue());
 		reached.clear();
 		for (CashierSession any : new CashierSession[] { opened, closed, terminated }) {
 			assertEquals(200, ticket(any, responsible, SESSIONS, SessionAmounts.PERMISSION).getStatusCodeValue());

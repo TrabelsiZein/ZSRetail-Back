@@ -24,4 +24,6 @@ public class DrawerTakeRequest {
 	private Long sessionId;
 	/** Who the screen says holds the drawer; null: nobody. */
 	private Long holderId;
+	/** Step 6: the cash the cashier who holds the drawer counted, from their own screen; null: not counted. */
+	private Double countedCash;
 }

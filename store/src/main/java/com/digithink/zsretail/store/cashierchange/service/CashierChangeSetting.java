@@ -6,6 +6,7 @@ import com.digithink.zsretail.core.controller.AppConfigAPI;
 import com.digithink.zsretail.core.model.GeneralSetup;
 import com.digithink.zsretail.core.repository.GeneralSetupRepository;
 import com.digithink.zsretail.core.security.BadgeSignInSwitch;
+import com.digithink.zsretail.store.cashierchange.CashierChangeCount;
 import com.digithink.zsretail.store.cashierchange.CashierChangeMode;
 import com.digithink.zsretail.store.posmachine.service.CashDrawerSetting;
 
@@ -37,6 +38,17 @@ public class CashierChangeSetting implements BadgeSignInSwitch {
 	public CashierChangeMode mode() {
 		CashierChangeMode chosen = chosen();
 		return chosen == CashierChangeMode.OFF || !drawer.toPosMachine() ? CashierChangeMode.OFF : chosen;
+	}
+
+	/** Step 6: the count at a change of cashier as it is written (CASHIER_CHANGE_COUNT). */
+	public CashierChangeCount chosenCount() {
+		return CashierChangeCount
+				.of(setups.findByCode(AppConfigAPI.CASHIER_CHANGE_COUNT).map(GeneralSetup::getValeur).orElse(null));
+	}
+
+	/** The count as it applies: NEVER while the change of cashier is off, whatever is written. */
+	public CashierChangeCount count() {
+		return mode() == CashierChangeMode.OFF ? CashierChangeCount.NEVER : chosenCount();
 	}
 
 	/** Step 4b: the badge at the login page goes with the change of cashier. */

@@ -40,7 +40,8 @@ import lombok.extern.log4j.Log4j2;
  * <li>the drawer passes to them (DrawerHolders.take, in one transaction);</li>
  * <li>their own token, for the work day (JwtTokens.workDay): the tickets carry their name.</li>
  * </ol>
- * The token of the call is only asked to be somebody's: it may be the old cashier's, whose screen it is.
+ * The token of the call is only asked to be somebody's: it may be the old cashier's, whose screen it is; a count sent
+ * with the take is kept as theirs only then (step 6, DrawerCounts).
  */
 @Service
 @Log4j2
@@ -80,11 +81,12 @@ public class DrawerTaking {
 	}
 
 	/**
+	 * @param screenUser the user of the call's token: a count in the body is theirs, when they hold the drawer
 	 * @param issuer the request's URI (the token's issuer, as the login's)
 	 * @throws DrawerRuleException 409: a rule of the drawer
 	 * @throws PosAccessRefusal its own status: the body, the block, who comes, their role
 	 */
-	public DrawerTaken take(DrawerTakeRequest request, String issuer, String address) {
+	public DrawerTaken take(DrawerTakeRequest request, UserAccount screenUser, String issuer, String address) {
 		holders.requireOn();
 		PosMachine machine = machines.machineAt(address).filter(m -> Boolean.TRUE.equals(m.getActive()))
 				.orElseThrow(() -> noPosMachine(address));
@@ -136,9 +138,13 @@ public class DrawerTaking {
 
 		DrawerHolders.Taken taken;
 		try {
-			taken = holders.take(cashier, machine, request.getSessionId(), request.getHolderId());
+			taken = holders.take(cashier, machine, request.getSessionId(), request.getHolderId(), screenUser,
+					request.getCountedCash());
 		} catch (DrawerRuleException e) {
 			log.info("Drawer of '{}' refused to {}: {}", machine.getName(), cashier.getUsername(), e.getMessage());
+			if (DrawerCounts.refusedBy(e)) {
+				throw e; // the count is asked in the window: not a try refused
+			}
 			events.refused(session, machine, via, cashier, e.getCode(), DrawerHolders.CHANGED.equals(e.getCode())
 					? "la caisse a changé de main entre-temps" : "la session n'est plus ouverte", null, 0, address);
 			throw e;

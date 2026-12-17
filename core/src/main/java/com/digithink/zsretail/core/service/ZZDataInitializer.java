@@ -1397,10 +1397,13 @@ public class ZZDataInitializer {
 					// description: general_setup.description is varchar(255); the full text is the page's help
 					"Who the cash drawer belongs to: CASHIER (nothing refused) or POS_MACHINE (sessions only on registered, active POS machines, one each; selling only on the session's one). Not changed while a session is open.",
 					false, ConfigType.SELECT, "CASHIER,POS_MACHINE");
-			// 3.9.0, "passation de caisse": off by default; a store only. WITH_COUNT joins the options with its step
+			// 3.9.0, "passation de caisse": off by default; a store only
 			ensureConfigWithOptions(AppConfigAPI.CASHIER_CHANGE, "OFF",
-					"Change of cashier during an open session: OFF (a session keeps its cashier) or WITHOUT_COUNT (the drawer is not counted). On only when CASH_DRAWER_OWNER is POS_MACHINE. Not changed while a session is open.",
+					"Change of cashier during an open session: OFF (a session keeps its cashier) or WITHOUT_COUNT (on). On only when CASH_DRAWER_OWNER is POS_MACHINE. Not changed while a session is open.",
 					false, ConfigType.SELECT, "OFF,WITHOUT_COUNT");
+			ensureConfigWithOptions(AppConfigAPI.CASHIER_CHANGE_COUNT, "NEVER",
+					"Count of the cash by the cashier who gives up the drawer: NEVER, OPTIONAL (it may be skipped, which is kept) or MANDATORY. Only with CASHIER_CHANGE on. Not changed while a session is open.",
+					false, ConfigType.SELECT, "NEVER,OPTIONAL,MANDATORY");
 			ensureConfig(AppConfigAPI.FIXED_OPENING_AMOUNT, "",
 					"Fixed opening amount of a session, proposed when the last final closing left nothing in the drawer. Only with CASHIER_CHANGE on. Empty: none. An amount above 0, 3 decimals at most.",
 					false, ConfigType.NUMBER);

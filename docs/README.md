@@ -54,7 +54,7 @@ each ticket line set at the till; `seller.enabled`, `SELLER_MODE`, the table `se
 refusal codes, the cards `VND-`, `sales_line.seller_id`, the head office copies; back end B1 to B6 built, the report
 B7 and the screens to come)
  ·
-`cashier-change` (3.9.0: "passation de caisse", several cashiers one after the other in one session; step 4a: the drawer taken, changed and left at the till; step 4b: the held ticket's user, the badge at the login page; `CASHIER_CHANGE`,
+`cashier-change` (3.9.0: "passation de caisse", several cashiers one after the other in one session; step 4a: the drawer taken, changed and left at the till; step 4b: the held ticket's user, the badge at the login page; step 6, in progress: the count at the passation, `CASHIER_CHANGE_COUNT`; `CASHIER_CHANGE`,
 the table `cashier_change`; a responsible opens the session of a POS machine; step 5: the passations shown) ·
 `drawer-opening` (3.9.0: the button "Ouvrir le tiroir" of the closing and the clôture; `DRAWER_OPEN_BUTTON`)
 

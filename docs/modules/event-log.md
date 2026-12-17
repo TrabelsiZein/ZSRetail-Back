@@ -189,6 +189,7 @@ pending events.
 | `CASH_MOVEMENT` (Notable) | `CashMovementService.record` | movement | type, amount, note; the badge's owner when a badge allowed it |
 | `SESSION_OPENED_FOR_MACHINE` (Notable, 3.9.0) | `CashierSessionService.openMachineSession` | session | the opener, the POS machine, the float as the amount; the float proposed and the gap in the details |
 | `DRAWER_TAKEN`, `CASHIER_CHANGED`, `DRAWER_LEFT`, `DRAWER_RELEASED` (Notable, 3.9.0) | `DrawerHolders` (`cashier-change.md`) | session | who took or left the drawer, the POS machine, who held it before |
+| `DRAWER_COUNTED` (Notable), `DRAWER_COUNTED_WITH_DIFFERENCE` (Alert), `DRAWER_COUNT_SKIPPED` (Notable, 3.9.0) | `DrawerHolders` (`cashier-change.md`, step 6) | session | who counted the drawer before giving it up: expected → counted cash since the count before; the difference as the amount, above 0.01 |
 | `DRAWER_TAKE_REFUSED` (Notable), `DRAWER_TAKE_BLOCKED` (Alert, 3.9.0) | `DrawerTaking` | session | the POS machine, the mode, the reason; never a badge code nor a password |
 | `CASH_DRAWER_OPENED` (Notable, 3.9.0) | `DrawerOpening`, by `record` (`drawer-opening.md`) | session | who clicked "Ouvrir le tiroir", the POS machine of the PC, where from (closing, clôture) as the new value |
 | `SESSION_OPENED` (Step), `SESSION_OPENING_GAP` (Notable) | `CashierSessionService.openSession` | session | the float; the gap: float left → float typed, the gap as the amount |

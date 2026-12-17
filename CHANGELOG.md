@@ -35,6 +35,13 @@ the passations shown. Also in this version: the button "Ouvrir le tiroir".
   `DRAWER_WAITING`, `DRAWER_TAKEN_OVER`, `DRAWER_NO_SESSION`), and only its holder closes the session. One line of
   `cashier_change` per change. `opening` sends `sessionId`, `cashierId` and `mine`, `GET /cashier-session/live`
   `holderSince` and `lastCashierName`. Tests: `DrawerTakingTest`.
+- "Passation de caisse", step 6, parts B1 and B2 (back end; the screens come later): the General setup choice
+  `CASHIER_CHANGE_COUNT` (a store only: `NEVER`, the default, `OPTIONAL`, `MANDATORY`; not changed while a session is open,
+  400 `CASHIER_CHANGE_COUNT_INVALID`, `CASHIER_CHANGE_COUNT_SESSIONS_OPEN`). The cashier who gives up the drawer counts its
+  cash, blind: `countedCash` in `POST /cashier-session/drawer/take` and `/leave`, kept on the line of `cashier_change`
+  (`COUNTED` with the session's expected cash, `SKIPPED`, `MISSING`); 409 `DRAWER_COUNT_REQUIRED`, `DRAWER_COUNT_INVALID`.
+  Events `DRAWER_COUNTED`, `DRAWER_COUNTED_WITH_DIFFERENCE` (Alert), `DRAWER_COUNT_SKIPPED`. `WITH_COUNT`, never offered, is
+  gone from `CashierChangeMode`. Tests: `DrawerTakingTest`, `CashierChangeSettingTest`, `CashierChangeTableTest`.
 - "Passation de caisse", step 5, only for a session several cashiers held (`SessionCashiers`; no field sent otherwise):
   `sessionCashiers` in the session's details (the changes, the tickets, returns and amounts per cashier), on the tickets X / Z
   and on the declared closing ticket (there the amounts only with "Voir montants session"); `cashierNames` and
@@ -67,6 +74,9 @@ the passations shown. Also in this version: the button "Ouvrir le tiroir".
   Tests: `CashierChangeTableTest`.
 
 ### Enhancements
+- The cashier's count is blind on the server too, whatever the settings: the ticket X of their open session
+  (`GET /cashier-session/{id}/report-ticket`) and the amounts expected and missing of `CASH_DISCREPANCY`
+  (`POST /cashier-session/close`) only with "Voir montants session". Tests: `SessionAmountsTest`, `DrawerTakingTest`.
 - `GET /report/sessions` answers `{rows, totalSessions}` (was the rows alone): the sessions counted once each, for the total
   line. Tests: `SalesReportCashierTest`.
 - The cashier of a sale is the ticket's own user (`sales_header.created_by_user`), no longer its session's cashier, in
@@ -96,7 +106,8 @@ the passations shown. Also in this version: the button "Ouvrir le tiroir".
 
 ### DB script
 - `db/3.9.0/update.sql`: the version check (3.8.0 / 3.9.0), the `release-notes` section (one line for the reports), the section
-  `cashier-change` (the store's table `cashier_change`, its index and its four links), the section
+  `cashier-change` (the store's table `cashier_change`, its index and its six links; step 6 adds
+  `count_state`, `counted_by_id` and `counted_for_id` to a table created before), the section
   `session-without-cashier` (`cashier_session.cashier_id` accepts NULL, store and head office), the section
   `opening-float-source` (`cashier_session_opening_float.source_session_id` accepts NULL: the fixed amount), the section
   `open-machine-session-right` (the right given once to ADMIN and RESPONSIBLE of a store) and `APP_VERSION` 3.9.0.

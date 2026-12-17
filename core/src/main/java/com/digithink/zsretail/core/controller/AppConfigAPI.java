@@ -77,10 +77,16 @@ public class AppConfigAPI {
 
 	/**
 	 * 3.9.0, "passation de caisse" (store only): may the cashier of an open session change: "OFF" (the default, also when
-	 * the row is absent) or "WITHOUT_COUNT" ("WITH_COUNT" once its step is built). Read and checked by the store
-	 * (CashierChangeSetting, CashierChangeSettingCheck); docs/modules/cashier-change.md.
+	 * the row is absent) or "WITHOUT_COUNT" (on). Read and checked by the store (CashierChangeSetting,
+	 * CashierChangeSettingCheck); docs/modules/cashier-change.md.
 	 */
 	public static final String CASHIER_CHANGE = "CASHIER_CHANGE";
+
+	/**
+	 * 3.9.0, "passation de caisse" step 6 (store only): does the cashier who gives up the drawer count its cash: "NEVER" (the
+	 * default, also when the row is absent), "OPTIONAL" or "MANDATORY". Only while CASHIER_CHANGE is on (the same classes).
+	 */
+	public static final String CASHIER_CHANGE_COUNT = "CASHIER_CHANGE_COUNT";
 
 	/**
 	 * 3.9.0, "passation de caisse" step 3 (store only): the fixed opening amount, empty (the default) or above 0; proposed

@@ -25,4 +25,12 @@ public class CashDiscrepancyException extends IllegalStateException {
 	public Map<String, Object> getErrorData() {
 		return errorData;
 	}
+
+	/** 3.9.0: what a user without "Voir montants session" is told: there is a difference, not how much (a blind count). */
+	public Map<String, Object> getBlindErrorData() {
+		Map<String, Object> blind = new HashMap<>(errorData);
+		blind.remove("expectedAmount");
+		blind.remove("discrepancyAmount");
+		return blind;
+	}
 }

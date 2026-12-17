@@ -28,9 +28,12 @@ import lombok.extern.log4j.Log4j2;
  * (the front reads it as "the login is over"). The bodies are never logged.
  * <ul>
  * <li>POST /cashier-session/drawer/take (DrawerTakeRequest): DrawerTaken, with the token of who took it;</li>
- * <li>POST /cashier-session/drawer/leave {sessionId, cartLines}: "Quitter la caisse", by its holder (the token): 204;</li>
+ * <li>POST /cashier-session/drawer/leave {sessionId, cartLines, countedCash}: "Quitter la caisse", by its holder (the
+ * token): 204;</li>
  * <li>GET /cashier-session/drawer/block: {blocked, seconds, minutes}, whether this POS machine is blocked now.</li>
  * </ul>
+ * countedCash (step 6, here and in DrawerTakeRequest): the cash counted by who holds the drawer. No answer, no refusal says
+ * what was expected nor a difference: the count is blind.
  */
 @RestController
 @RequestMapping("cashier-session/drawer")
@@ -50,7 +53,7 @@ public class DrawerAPI {
 	@PostMapping("take")
 	public ResponseEntity<?> take(@RequestBody DrawerTakeRequest body, HttpServletRequest request) {
 		try {
-			return ResponseEntity.ok(taking.take(body, request.getRequestURI(), request.getRemoteAddr()));
+			return ResponseEntity.ok(taking.take(body, currentUser.getCurrentUser(), request.getRequestURI(), request.getRemoteAddr()));
 		} catch (PosAccessRefusal e) {
 			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (DrawerRuleException e) {
@@ -67,12 +70,17 @@ public class DrawerAPI {
 		}
 		try {
 			holders.leave(currentUser.getCurrentUser(), ((Number) session).longValue(),
-					lines instanceof Number ? ((Number) lines).intValue() : 0);
+					lines instanceof Number ? ((Number) lines).intValue() : 0, counted(body.get("countedCash")));
 			return ResponseEntity.noContent().build();
 		} catch (DrawerRuleException e) {
 			log.info("DrawerAPI::leave refused: {}", e.getMessage());
 			return ResponseEntity.status(409).body(e.body());
 		}
+	}
+
+	/** The count of the body; null: none. Not a number: NaN, refused where a count is asked (DRAWER_COUNT_INVALID). */
+	private static Double counted(Object value) {
+		return value == null ? null : value instanceof Number ? ((Number) value).doubleValue() : (Double) Double.NaN;
 	}
 
 	@GetMapping("block")

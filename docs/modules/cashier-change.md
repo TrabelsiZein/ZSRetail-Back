@@ -17,7 +17,8 @@ drawer at the closing and proposed at the next opening.
 | 4a | Take, change, leave at the till, by badge or password; the server refuses who does not hold the drawer | built |
 | 4b | The user of a held ticket set at its payment or cancel; the "sessions" total of the report per cashier; the badge at the login page; the exchange under the POS machine rule, in every store | built |
 | 5 | The passations shown: session details, sessions list, tickets X / Z and closing ticket, "Écarts de caisse"; the head office's session details | built |
-| then | With count | to come |
+| 6 | The count at the passation. B1 the setting and the columns, B2 the count of who gives up the drawer (back end) | built |
+| 6, next | B3 the count due by the next cashier and the badge at the login page; B4 the difference per cashier and the closing check; B5, B6 and the screens | to come |
 
 A closing by the responsible is not wanted (decided 2026-12-16): a cashier closes, the responsible does the clôture. A
 drawer nobody holds is taken by an allowed cashier, then closed by them.
@@ -36,10 +37,8 @@ drawer nobody holds is taken by an allowed cashier, then closed by them.
 ## The setting
 
 General setup, tab "Caisse et clôture", "Passation de caisse": `CASHIER_CHANGE` (`AppConfigAPI.CASHIER_CHANGE`), a SELECT
-created at the start of a store, `OFF`; never on a head office. `OFF` "désactivée", `WITHOUT_COUNT` "sans comptage".
-`WITH_COUNT` exists in the code (`CashierChangeMode`) but is not offered: it is neither in the row's options nor accepted
-by the check until its step is built. That step adds it to `CashierChangeMode.isOffered`, to the page's labels and to
-`general_setup.config_options` of the existing rows (the start only creates a missing row, it never updates one).
+created at the start of a store, `OFF`; never on a head office. `OFF` "désactivée", `WITHOUT_COUNT` on. Whether the drawer
+is counted is another setting, `CASHIER_CHANGE_COUNT` ("The count at the passation", below).
 
 Read by the store at each use (`CashierChangeSetting.mode()`): no row, a blank or unknown value is `OFF`; `OFF` too while
 the drawer belongs to the cashier, whatever is written.
@@ -52,6 +51,8 @@ setting has always passes:
 | `CASHIER_CHANGE_INVALID` (value) | not a choice offered |
 | `CASHIER_CHANGE_NEEDS_POS_MACHINE` | turned on while the drawer belongs to the cashier (`CASH_DRAWER_OWNER`) |
 | `CASHIER_CHANGE_SESSIONS_OPEN` (count) | turned on or off while a session is open |
+| `CASHIER_CHANGE_COUNT_INVALID` (value) | the count is not `NEVER`, `OPTIONAL` or `MANDATORY` |
+| `CASHIER_CHANGE_COUNT_SESSIONS_OPEN` (count) | the count changed while a session is open |
 | `CASH_DRAWER_OWNER_CASHIER_CHANGE_ON` | the drawer given back to the cashier while the change of cashier is on |
 
 The page saves its rows one by one: when both settings change together it sends the change of cashier first to turn it
@@ -129,8 +130,8 @@ The API (`DrawerAPI`, a store only, any signed-in user; the bodies are never log
 
 | Call | What |
 |---|---|
-| `POST /cashier-session/drawer/take` `{mode, badgeCode \| username + password, sessionId, holderId}` | takes the drawer of the POS machine that calls; answers `DrawerTaken`: `login` (as a login, with the token), `expiresAt`, the session, `previousCashierName`, `releasedPosMachineName` |
-| `POST /cashier-session/drawer/leave` `{sessionId, cartLines}` | "Quitter la caisse", by its holder; 204 |
+| `POST /cashier-session/drawer/take` `{mode, badgeCode \| username + password, sessionId, holderId, countedCash}` | takes the drawer of the POS machine that calls; answers `DrawerTaken`: `login` (as a login, with the token), `expiresAt`, the session, `previousCashierName`, `releasedPosMachineName` |
+| `POST /cashier-session/drawer/leave` `{sessionId, cartLines, countedCash}` | "Quitter la caisse", by its holder; 204 |
 | `GET /cashier-session/drawer/block` | `{blocked, seconds, minutes}` of this POS machine |
 
 **Who takes it** (`DrawerTaking`) is identified by badge or by login and password, always, even just after a login by password (a
@@ -164,6 +165,7 @@ otherwise unchanged: the session's cashier is who closes it.
 | `DRAWER_NO_SESSION` (posMachine) | 409 | no session open on this POS machine, or none for the user |
 | `DRAWER_CHANGED` (posMachine, session, cashier: empty for nobody) | 409 | it changed hands since the screen read it |
 | `DRAWER_LEAVE_CART_NOT_EMPTY` (count) | 409 | "Quitter la caisse" with lines in the cart (the count is the screen's: the cart is never on the server) |
+| `DRAWER_COUNT_REQUIRED` (cashier), `DRAWER_COUNT_INVALID` | 409 | the count of who holds it ("The count at the passation") |
 | `DRAWER_NO_POS_MACHINE` (address) | 409 | the PC is not an active POS machine |
 | `DRAWER_LOGIN_REQUIRED` | 400 | no login in password mode |
 | `DRAWER_ROLE_NOT_CASHIER` (role), `DRAWER_USER_NOT_ALLOWED` (cashier, posMachine) | 403 | the user |
@@ -193,6 +195,46 @@ not sent while the setting is off: the screens are then those of before and ask 
 
 Session numbers: `CashierSessionService.nextSessionNumber` gives the next number not used yet, and the openings take
 `DrawerLock` one after the other, with the setting off too; the unique index on `session_number` was there already.
+
+## The count at the passation (step 6)
+
+General setup `CASHIER_CHANGE_COUNT` (`AppConfigAPI`, `CashierChangeCount`), a SELECT created at the start of a store,
+`NEVER`; never on a head office: `NEVER`, `OPTIONAL`, `MANDATORY`. Read through `CashierChangeSetting.count()`: `NEVER` while
+the change of cashier does not apply. Not changed while a session is open. It may be written while the change of cashier is
+off, where it does nothing (the page saves its rows one by one). On `NEVER` nothing is written, and a count sent is not
+looked at.
+
+**The LEAVING cashier counts**, the cash only, blind, once: no answer and no refusal of take or leave holds an amount
+expected or a difference. The count comes with the request that gives up the drawer (`countedCash`), never on its own: the
+count and the new holder are one line of one transaction, so a badge or a password refused saves nothing. A difference
+never refuses anything.
+
+`DrawerCounts` decides, called by `DrawerHolders` with the session locked:
+
+| The drawer given up | `OPTIONAL` | `MANDATORY` |
+|---|---|---|
+| "Changer de caissier" from the holder's screen, "Quitter la caisse", with a count | `COUNTED` | `COUNTED` |
+| the same, without | `SKIPPED` | 409 `DRAWER_COUNT_REQUIRED` (cashier) |
+| "Changer de caissier" from the screen of somebody else | `MISSING` | `MISSING` |
+| released, its cashier took another POS machine's | `MISSING` | `MISSING` |
+
+Nothing is asked at the opening nor when a drawer nobody holds is taken (until B3, also after a `MISSING`). An amount is 0 or
+more, 3 decimals at most (409 `DRAWER_COUNT_INVALID`). Whose screen it is comes from the token of the call; a count sent
+from another screen is not kept as the holder's. The two refusals write no event: they are a step of the window, and they do not
+count for the block.
+
+**The difference is computed, never stored**: `expected_cash` is the WHOLE session's expected cash at that moment
+(`CashierSessionService.getExpectedCash`), frozen. The gap of a count is counted - expected; the difference of a cashier is
+the gap of their count less the gap of the session's count before it (0 at the opening), so the differences add up to the
+session's. Opening 200, A sells 100 and counts 298: gap -2, A -2. B sells 50 and counts 347: gap -3, B -1.
+
+**The events**: `DRAWER_COUNTED` (Notable), `DRAWER_COUNTED_WITH_DIFFERENCE` (Alert, above 0.01, the difference as the
+amount, since the count before: each is said once), `DRAWER_COUNT_SKIPPED` (Notable); the user is who counted or skipped. A
+count missing is said by `DRAWER_RELEASED` or `CASHIER_CHANGED`.
+
+**Blind, whatever the settings** (3.9.0): the session's own cashier gets the ticket X of their OPEN session only with "Voir
+montants session" (the ticket Z of their closed session as before), and `CASH_DISCREPANCY` of `POST /cashier-session/close`
+sends `expectedAmount` and `discrepancyAmount` only with that right (the till never showed them).
 
 ## Held tickets, the login badge, the sessions total, the exchange (step 4b)
 
@@ -269,7 +311,8 @@ Tests: `SessionCashiersTest`, `SessionReportServiceTest`, `ScannedTicketsClosing
 A store's table (`store.cashierchange.model.CashierChange`), one line each time the drawer of an open session changes
 hands: `cashier_session_id`, `type` (`OPEN`, step 3: the session opened, both cashiers null; `TAKE`: a drawer nobody held; `CHANGE`; `LEAVE`: nobody takes over),
 `old_cashier_id` (null for a `TAKE`), `new_cashier_id` (null for a `LEAVE`), `changed_at`, `recorded_by_id`, and
-`counted_cash` / `expected_cash`, empty until the step with count. Index `ix_cashier_change_session`.
+the count of step 6, empty without one: `count_state` (`COUNTED`, `SKIPPED`, `MISSING`; null: none asked), `counted_cash`,
+`expected_cash` (the whole session's), `counted_by_id` (who counted), `counted_for_id` (who carries the difference). Index `ix_cashier_change_session`.
 
 **Append-only**: the entity has no setter and is `@Immutable` (Hibernate writes no UPDATE), and `CashierChangeRepository`
 has only `save` and reads, no delete. Script: `db/3.9.0/update.sql`, section `cashier-change`, in Hibernate's form.

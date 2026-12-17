@@ -71,10 +71,12 @@ import com.digithink.zsretail.store.cashierchange.dto.DrawerTakeRequest;
 import com.digithink.zsretail.store.cashierchange.dto.DrawerTaken;
 import com.digithink.zsretail.store.cashierchange.model.CashierChange;
 import com.digithink.zsretail.store.cashierchange.model.CashierChangeType;
+import com.digithink.zsretail.store.cashierchange.model.CountState;
 import com.digithink.zsretail.store.cashierchange.repository.CashierChangeRepository;
 import com.digithink.zsretail.store.cashierchange.service.BadgeSignIn;
 import com.digithink.zsretail.store.cashierchange.service.BadgeSignInEvents;
 import com.digithink.zsretail.store.cashierchange.service.CashierChangeSetting;
+import com.digithink.zsretail.store.cashierchange.service.DrawerCounts;
 import com.digithink.zsretail.store.cashierchange.service.DrawerEvents;
 import com.digithink.zsretail.store.cashierchange.service.DrawerHolders;
 import com.digithink.zsretail.store.cashierchange.service.DrawerLock;
@@ -116,6 +118,8 @@ class DrawerTakingTest {
 	private final PosAccessTries tries = new PosAccessTries(() -> now);
 	private final PosAccessTries loginTries = new PosAccessTries(() -> now);
 	private final List<Request> open = new ArrayList<>();
+	/** The cash sold in every session so far: the expected cash is 200 + this. */
+	private double cashSold;
 	private Long karim;
 	private Long amira;
 	private Long sami;
@@ -270,7 +274,9 @@ class DrawerTakingTest {
 						jpa.getRepository(SessionPosMachineRepository.class), sessions, drawer);
 				DrawerLock lock = new DrawerLock(setups);
 				DrawerEvents events = new DrawerEvents(log.eventLog());
-				holders = new DrawerHolders(sessions, changes, machines, setting, lock, events);
+				service = new CashierSessionService();
+				DrawerCounts counts = new DrawerCounts(setting, changes, service);
+				holders = new DrawerHolders(sessions, changes, machines, setting, lock, events, counts);
 				set(holders, DrawerHolders.class, "em", db);
 				java.lang.reflect.Constructor<DrawerTaking> taker = DrawerTaking.class.getDeclaredConstructor(
 						SessionPosMachineService.class, DrawerHolders.class, DrawerEvents.class, UserAccountRepository.class,
@@ -290,8 +296,16 @@ class DrawerTakingTest {
 				Method initOwnership = ApplicationModeService.class.getDeclaredMethod("initOwnership");
 				initOwnership.setAccessible(true);
 				initOwnership.invoke(mode);
-				service = new CashierSessionService();
 				set(service, CashierSessionService.class, "cashierSessionRepository", sessions);
+				set(service, CashierSessionService.class, "expectedCashSums", (com.digithink.zsretail.store.service.ExpectedCashSums) all -> {
+					Map<Long, com.digithink.zsretail.store.service.ExpectedCashSums.Sums> sums = new HashMap<>();
+					all.forEach(one -> {
+						com.digithink.zsretail.store.service.ExpectedCashSums.Sums of = new com.digithink.zsretail.store.service.ExpectedCashSums.Sums();
+						of.cashPaid = cashSold;
+						sums.put(one.getId(), of);
+					});
+					return sums;
+				});
 				set(service, CashierSessionService.class, "applicationModeService", mode);
 				set(service, CashierSessionService.class, "sessionPosMachineService", machines);
 				set(service, CashierSessionService.class, "generalSetupRepository", setups);
@@ -598,13 +612,13 @@ class DrawerTakingTest {
 		Long session = opened(caisse1);
 		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
 		Request first = new Request(amira);
-		first.holders.take(first.user(sami), first.machine(caisse1), session, amira);
+		first.holders.take(first.user(sami), first.machine(caisse1), session, amira, null, null);
 		first.db.flush();
 		DrawerRuleException refusal = waits(() -> {
 			Request second = new Request(amira);
 			assertEquals(amira, second.db.get(CashierSession.class, session).getCashier().getId());
 			return assertThrows(DrawerRuleException.class,
-					() -> second.holders.take(second.user(karim), second.machine(caisse1), session, amira));
+					() -> second.holders.take(second.user(karim), second.machine(caisse1), session, amira, null, null));
 		}, first::commit);
 		assertEquals("DRAWER_CHANGED", refusal.getCode());
 		assertEquals("Sami", refusal.getParams().get("cashier"));
@@ -620,10 +634,10 @@ class DrawerTakingTest {
 		Long first = opened(caisse1);
 		Long second = opened(caisse2);
 		Request one = new Request(karim);
-		one.holders.take(one.user(sami), one.machine(caisse1), first, null);
+		one.holders.take(one.user(sami), one.machine(caisse1), first, null, null, null);
 		one.db.flush();
 		String released = waits(() -> run(karim,
-				r -> r.holders.take(r.user(sami), r.machine(caisse2), second, null).getReleasedMachine()), one::commit);
+				r -> r.holders.take(r.user(sami), r.machine(caisse2), second, null, null, null).getReleasedMachine()), one::commit);
 		assertEquals("Caisse 1", released);
 		assertNull(held(first));
 		assertEquals(sami, held(second));
@@ -638,7 +652,7 @@ class DrawerTakingTest {
 		Request stale = new Request(amira);
 		stale.db.get(CashierSession.class, session);
 		assertEquals(204, leave(amira, session, 0).getStatusCodeValue());
-		stale.holders.take(stale.user(amira), stale.machine(caisse1), session, null);
+		stale.holders.take(stale.user(amira), stale.machine(caisse1), session, null, null, null);
 		stale.commit();
 		assertEquals(amira, held(session));
 		assertEquals(CashierChangeType.TAKE, run(null, r -> r.changes.findBySessionIdOrderByChangedAtAscIdAsc(session))
@@ -670,6 +684,231 @@ class DrawerTakingTest {
 				r -> new SessionOpeners(r.changes).lastChanges(Collections.singletonList(session)).get(session));
 		assertEquals("Amira", last.getBefore(), "Caisse en direct: who held it last, and since when nobody does");
 		assertTrue(last.getAt().isAfter(LocalDateTime.now().minusMinutes(1)));
+	}
+
+	// ─── Step 6: the count of who gives up the drawer ────────────────
+
+	private void count(String choice) {
+		run(null, r -> {
+			setting(r.db, AppConfigAPI.CASHIER_CHANGE_COUNT, choice);
+			return null;
+		});
+	}
+
+	private static DrawerTakeRequest counted(DrawerTakeRequest request, Double amount) {
+		request.setCountedCash(amount);
+		return request;
+	}
+
+	private ResponseEntity<?> leaveCounted(Long user, Long sessionId, Object counted) {
+		Map<String, Object> body = new HashMap<>();
+		body.put("sessionId", sessionId);
+		body.put("cartLines", 0);
+		body.put("countedCash", counted);
+		return run(user, r -> new DrawerAPI(r.taking, r.holders, r.current).leave(body));
+	}
+
+	/** Each line: type, state, counted/expected, counted by > for. */
+	private List<String> counts(Long sessionId) {
+		return run(null, r -> r.changes.findBySessionIdOrderByChangedAtAscIdAsc(sessionId).stream()
+				.map(c -> c.getType() + " " + c.getCountState() + (c.getCountState() != CountState.COUNTED
+						? c.getCountedCash() == null && c.getExpectedCash() == null && c.getCountedBy() == null
+								&& c.getCountedFor() == null ? "" : " with a count"
+						: " " + c.getCountedCash() + "/" + c.getExpectedCash() + " " + c.getCountedBy().getUsername() + ">"
+								+ c.getCountedFor().getUsername()))
+				.collect(Collectors.toList()));
+	}
+
+	private List<String> countEvents() {
+		return log.codes().stream().filter(code -> code.startsWith("DRAWER_COUNT")).collect(Collectors.toList());
+	}
+
+	@Test
+	@DisplayName("Count MANDATORY: none at the opening nor at the first take; the leaver's count goes with the change and with"
+			+ " \"Quitter la caisse\", the session's expected cash frozen; each difference said once, since the count before")
+	void countDone() {
+		count("MANDATORY");
+		Long session = opened(caisse1);
+		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+		cashSold = 100;
+		taken(take(amira, counted(badge("B-sami", session, amira), 298.0), CAISSE_1));
+		cashSold = 150;
+		assertEquals(204, leaveCounted(sami, session, 348).getStatusCodeValue());
+		cashSold = 500;
+		assertEquals(Arrays.asList("OPEN null", "TAKE null", "CHANGE COUNTED 298.0/300.0 amira>amira",
+				"LEAVE COUNTED 348.0/350.0 sami>sami"), counts(session));
+
+		assertEquals(Arrays.asList("DRAWER_COUNTED_WITH_DIFFERENCE", "DRAWER_COUNTED"), countEvents());
+		EventLogEntry short2 = log.only("DRAWER_COUNTED_WITH_DIFFERENCE");
+		assertEquals("amira", short2.getUserLogin());
+		assertEquals(-2.0, short2.getAmount(), 1e-9);
+		assertEquals("300,000", short2.getOldValue());
+		assertEquals("298,000", short2.getNewValue());
+		assertEquals(session, short2.getSessionId());
+		assertTrue(short2.getDetails().contains("avant de passer la caisse à"), short2.getDetails());
+		assertTrue(short2.getDetails().contains("écart -2,000 (manquant)"), short2.getDetails());
+		EventLogEntry exact = log.only("DRAWER_COUNTED");
+		assertEquals("348,000", exact.getOldValue(), "sami received 298: amira's 2 are not said again");
+		assertTrue(exact.getDetails().endsWith("sans écart."), exact.getDetails());
+	}
+
+	@Test
+	@DisplayName("Count MANDATORY and none sent: 409 DRAWER_COUNT_REQUIRED naming who must count, no amount, nothing written,"
+			+ " no event of a try refused; a count that is no amount: DRAWER_COUNT_INVALID")
+	void countRequired() {
+		count("MANDATORY");
+		Long session = opened(caisse1);
+		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+		ResponseEntity<?> change = take(amira, badge("B-sami", session, amira), CAISSE_1);
+		refused(409, "DRAWER_COUNT_REQUIRED", change);
+		assertEquals(Collections.singletonMap("cashier", "Amira"), ((Map<?, ?>) change.getBody()).get("params"));
+		refused(409, "DRAWER_COUNT_REQUIRED", leave(amira, session, 0));
+		for (Double wrong : new Double[] { -1.0, 298.0005, Double.NaN, Double.POSITIVE_INFINITY, 1e12 }) {
+			refused(409, "DRAWER_COUNT_INVALID", take(amira, counted(badge("B-sami", session, amira), wrong), CAISSE_1));
+		}
+		refused(409, "DRAWER_COUNT_INVALID", leaveCounted(amira, session, "298"));
+		assertEquals(amira, held(session));
+		assertEquals(2, counts(session).size());
+		assertTrue(log.all("DRAWER_TAKE_REFUSED").isEmpty());
+		assertTrue(countEvents().isEmpty());
+		assertEquals(204, leaveCounted(amira, session, 0).getStatusCodeValue(), "an empty drawer is a count");
+	}
+
+	@Test
+	@DisplayName("The count and the new holder go together: a badge or a password refused saves nothing of the count")
+	void countWithARefusedBadge() {
+		count("MANDATORY");
+		Long session = opened(caisse1);
+		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+		refused(403, "POS_ACCESS_BADGE_UNKNOWN", take(amira, counted(badge("B-nobody", session, amira), 200.0), CAISSE_1));
+		refused(403, "POS_ACCESS_WRONG_CREDENTIALS",
+				take(amira, counted(password("sami", "no", session, amira), 200.0), CAISSE_1));
+		refused(409, "DRAWER_CHANGED", take(amira, counted(badge("B-sami", session, karim), 200.0), CAISSE_1));
+		assertEquals(Arrays.asList("OPEN null", "TAKE null"), counts(session));
+		assertEquals(amira, held(session));
+		assertTrue(countEvents().isEmpty());
+	}
+
+	@Test
+	@DisplayName("Count OPTIONAL: skipped is kept as SKIPPED with its event, at the change and at the leaving; done, as in"
+			+ " MANDATORY")
+	void countSkipped() {
+		count("OPTIONAL");
+		Long session = opened(caisse1);
+		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+		taken(take(amira, badge("B-sami", session, amira), CAISSE_1));
+		assertEquals(204, leave(sami, session, 0).getStatusCodeValue());
+		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+		assertEquals(204, leaveCounted(amira, session, 200.5).getStatusCodeValue());
+		assertEquals(Arrays.asList("OPEN null", "TAKE null", "CHANGE SKIPPED", "LEAVE SKIPPED", "TAKE null",
+				"LEAVE COUNTED 200.5/200.0 amira>amira"), counts(session));
+		assertEquals(Arrays.asList("DRAWER_COUNT_SKIPPED", "DRAWER_COUNT_SKIPPED", "DRAWER_COUNTED_WITH_DIFFERENCE"),
+				countEvents());
+		assertEquals("amira", log.all("DRAWER_COUNT_SKIPPED").get(0).getUserLogin());
+		assertTrue(log.all("DRAWER_COUNT_SKIPPED").get(1).getDetails().endsWith("de ne pas compter avant de quitter la caisse."));
+		assertTrue(log.only("DRAWER_COUNTED_WITH_DIFFERENCE").getDetails().contains("+0,500 (excédent)"));
+	}
+
+	@Test
+	@DisplayName("Not counted by force: a drawer released is MISSING, said by DRAWER_RELEASED; taken over from a screen that"
+			+ " is not its cashier's, MISSING too, and a count sent from there is not kept as theirs")
+	void countMissing() {
+		count("MANDATORY");
+		Long first = opened(caisse1);
+		Long second = opened(caisse2);
+		taken(take(karim, badge("B-amira", first, null), CAISSE_1));
+		taken(take(karim, badge("B-amira", second, null), CAISSE_2));
+		assertEquals(Arrays.asList("OPEN null", "TAKE null", "LEAVE MISSING"), counts(first));
+		assertTrue(log.only("DRAWER_RELEASED").getDetails().endsWith("en attente d'un caissier. Tiroir non compté."));
+
+		taken(take(karim, counted(badge("B-sami", second, amira), 200.0), CAISSE_2));
+		assertEquals(Arrays.asList("OPEN null", "TAKE null", "CHANGE MISSING"), counts(second));
+		assertTrue(log.only("CASHIER_CHANGED").getDetails().contains("Tiroir non compté par"));
+		assertTrue(countEvents().isEmpty());
+	}
+
+	@Test
+	@DisplayName("Count NEVER: as before step 6. No state, no event, no word of it, and what is sent is not looked at")
+	void countNever() {
+		for (String choice : new String[] { null, "NEVER" }) {
+			store();
+			log.rows.clear();
+			if (choice != null) {
+				count(choice);
+			}
+			Long first = opened(caisse1);
+			Long second = opened(caisse2);
+			taken(take(karim, badge("B-amira", first, null), CAISSE_1));
+			taken(take(amira, counted(badge("B-sami", first, amira), -5.0), CAISSE_1));
+			taken(take(karim, badge("B-sami", second, null), CAISSE_2));
+			assertEquals(204, leaveCounted(sami, second, "x").getStatusCodeValue());
+			assertEquals(Arrays.asList("OPEN null", "TAKE null", "CHANGE null", "LEAVE null"), counts(first));
+			assertEquals(Arrays.asList("OPEN null", "TAKE null", "LEAVE null"), counts(second));
+			assertTrue(countEvents().isEmpty());
+			assertTrue(log.rows.stream().noneMatch(row -> String.valueOf(row.getDetails()).contains("compté")));
+		}
+	}
+
+	@Test
+	@DisplayName("Blind: the answer of a take with a count holds no amount, no difference, no state")
+	void countBlind() {
+		count("MANDATORY");
+		Long session = opened(caisse1);
+		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+		cashSold = 123.456;
+		DrawerTaken answer = taken(take(amira, counted(badge("B-sami", session, amira), 321.654), CAISSE_1));
+		Map<?, ?> sent = new com.fasterxml.jackson.databind.ObjectMapper().convertValue(answer, Map.class);
+		assertEquals(new HashSet<>(Arrays.asList("login", "expiresAt", "sessionId", "sessionNumber", "posMachineName",
+				"previousCashierName", "releasedPosMachineName")), sent.keySet());
+		ResponseEntity<?> left = leaveCounted(sami, session, 1.0);
+		assertEquals(204, left.getStatusCodeValue());
+		assertNull(left.getBody());
+	}
+
+	@Test
+	@DisplayName("Closing with a difference: the amounts expected and missing only with \"Voir montants session\"")
+	void closingRefusalBlind() {
+		Long session = opened(caisse1);
+		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+		Map<?, ?> blind = closingRefused(amira);
+		assertEquals("CASH_DISCREPANCY", blind.get("error"));
+		assertEquals(150.0, blind.get("actualAmount"));
+		assertFalse(blind.containsKey("expectedAmount"));
+		assertFalse(blind.containsKey("discrepancyAmount"));
+		taken(take(amira, badge("B-karim", session, amira), CAISSE_1));
+		Map<?, ?> whole = closingRefused(karim); // currentUserHasPermission: karim only
+		assertEquals(200.0, whole.get("expectedAmount"));
+		assertEquals(50.0, whole.get("discrepancyAmount"));
+	}
+
+	private static MockHttpServletRequest atCaisse1() {
+		MockHttpServletRequest http = new MockHttpServletRequest("POST", "/cashier-session/close");
+		http.setRemoteAddr(CAISSE_1);
+		return http;
+	}
+
+	private Map<?, ?> closingRefused(Long user) {
+		Request request = new Request(user);
+		try {
+			set(request.service, CashierSessionService.class, "salesHeaderRepository", new JpaRepositoryFactory(request.db)
+					.getRepository(com.digithink.zsretail.core.repository.SalesHeaderRepository.class));
+			set(request.service, CashierSessionService.class, "tillRightsGuard",
+					new com.digithink.zsretail.store.service.TillRightsGuard() {
+						@Override
+						public boolean closeWithDifference(UserAccount who, CashierSession session, boolean confirmed,
+								String grant) {
+							return false;
+						}
+					});
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+		Map<String, Object> body = new HashMap<>();
+		body.put("actualCash", 150.0);
+		ResponseEntity<?> answer = request.api.closeSession(body, atCaisse1());
+		request.end();
+		assertEquals(400, answer.getStatusCodeValue(), String.valueOf(answer.getBody()));
+		return (Map<?, ?>) answer.getBody();
 	}
 
 	// ─── C. Who does not hold the drawer ─────────────────────────────
@@ -864,7 +1103,7 @@ class DrawerTakingTest {
 	void badgeSignInTwoAtOnce() throws Exception {
 		Long session = opened(caisse1);
 		Request first = new Request(amira);
-		first.holders.take(first.user(amira), first.machine(caisse1), session, null);
+		first.holders.take(first.user(amira), first.machine(caisse1), session, null, null, null);
 		first.db.flush();
 		BadgeSignedIn second = signedIn(waits(() -> signIn("B-sami", CAISSE_1), first::commit));
 		assertEquals("sami", second.getLogin().getUsername());

@@ -70,15 +70,34 @@ public class CashierChange {
 			foreignKey = @ForeignKey(name = "fk_cashier_change_recorded_by"))
 	private UserAccount recordedBy;
 
-	/** The cash the new holder counted, and the cash expected at that moment; null without a count. */
+	/** Step 6: whether the cash was counted; null: no count asked (CASHIER_CHANGE_COUNT on NEVER, an OPEN, a TAKE). */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "count_state", updatable = false, length = 20)
+	private CountState countState;
+
+	/**
+	 * The cash counted by the cashier who LEAVES the drawer (countedBy), and the whole session's expected cash at that
+	 * moment, frozen; null without a count. The difference is computed, never stored: this line's gap (counted - expected)
+	 * less the gap of the session's count before it.
+	 */
 	@Column(name = "counted_cash", updatable = false)
 	private Double countedCash;
 
 	@Column(name = "expected_cash", updatable = false)
 	private Double expectedCash;
 
+	/** Who counted; null without a count. */
+	@ManyToOne
+	@JoinColumn(name = "counted_by_id", updatable = false, foreignKey = @ForeignKey(name = "fk_cashier_change_counted_by"))
+	private UserAccount countedBy;
+
+	/** Who carries the difference of this count; null without a count. */
+	@ManyToOne
+	@JoinColumn(name = "counted_for_id", updatable = false, foreignKey = @ForeignKey(name = "fk_cashier_change_counted_for"))
+	private UserAccount countedFor;
+
 	private CashierChange(CashierSession session, CashierChangeType type, UserAccount oldCashier, UserAccount newCashier,
-			UserAccount recordedBy, LocalDateTime changedAt) {
+			UserAccount recordedBy, LocalDateTime changedAt, DrawerCount count) {
 		if (session == null || recordedBy == null || changedAt == null) {
 			throw new IllegalArgumentException("A change of cashier needs its session, who recorded it and its time.");
 		}
@@ -88,30 +107,37 @@ public class CashierChange {
 		this.newCashier = newCashier;
 		this.recordedBy = recordedBy;
 		this.changedAt = changedAt;
+		if (count != null) {
+			this.countState = count.getState();
+			this.countedCash = count.getCounted();
+			this.expectedCash = count.getExpected();
+			this.countedBy = count.getCountedBy();
+			this.countedFor = count.getCountedFor();
+		}
 	}
 
 	/** The session opened by this user (the écart d'ouverture is his, SessionOpeners); nobody holds the drawer yet. */
 	public static CashierChange open(CashierSession session, UserAccount opener, LocalDateTime at) {
-		return new CashierChange(session, CashierChangeType.OPEN, null, null, opener, at);
+		return new CashierChange(session, CashierChangeType.OPEN, null, null, opener, at, null);
 	}
 
 	/** A drawer nobody held, taken. */
 	public static CashierChange take(CashierSession session, UserAccount newCashier, UserAccount recordedBy,
 			LocalDateTime at) {
-		return new CashierChange(session, CashierChangeType.TAKE, null, required(newCashier), recordedBy, at);
+		return new CashierChange(session, CashierChangeType.TAKE, null, required(newCashier), recordedBy, at, null);
 	}
 
-	/** The drawer passed from a cashier to another. */
+	/** The drawer passed from a cashier to another; {@code count}: the old one's, null when none was asked. */
 	public static CashierChange change(CashierSession session, UserAccount oldCashier, UserAccount newCashier,
-			UserAccount recordedBy, LocalDateTime at) {
+			UserAccount recordedBy, LocalDateTime at, DrawerCount count) {
 		return new CashierChange(session, CashierChangeType.CHANGE, required(oldCashier), required(newCashier), recordedBy,
-				at);
+				at, count);
 	}
 
-	/** The drawer left, nobody taking over. */
+	/** The drawer left, nobody taking over; {@code count}: as for a change. */
 	public static CashierChange leave(CashierSession session, UserAccount oldCashier, UserAccount recordedBy,
-			LocalDateTime at) {
-		return new CashierChange(session, CashierChangeType.LEAVE, required(oldCashier), null, recordedBy, at);
+			LocalDateTime at, DrawerCount count) {
+		return new CashierChange(session, CashierChangeType.LEAVE, required(oldCashier), null, recordedBy, at, count);
 	}
 
 	private static UserAccount required(UserAccount cashier) {

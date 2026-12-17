@@ -49,10 +49,10 @@ public final class InMemoryCashierChanges {
 				lines.add(CashierChange.take(session, to, by, at));
 				break;
 			case CHANGE:
-				lines.add(CashierChange.change(session, from, to, by, at));
+				lines.add(CashierChange.change(session, from, to, by, at, null));
 				break;
 			default:
-				lines.add(CashierChange.leave(session, from, by, at));
+				lines.add(CashierChange.leave(session, from, by, at, null));
 		}
 		return this;
 	}

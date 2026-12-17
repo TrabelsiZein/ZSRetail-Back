@@ -126,7 +126,7 @@ gives them back to a role restricted since). A store restricts them on the Roles
   summary, the return's and the close's with them. `withTillRights(send, attach)` sends a request again after a 403
   `TILL_RIGHT_REQUIRED`, once a new badge is scanned (the popup says the server asked); cancelled, nothing is done and
   the screen stays as it is (the table grid too).
-- Closing with a difference: the first close answers `CASH_DISCREPANCY` with the amounts; the warning offers "Confirm
+- Closing with a difference: the first close answers `CASH_DISCREPANCY` (3.9.0: the amounts expected and missing only with "Voir montants session"); the warning offers "Confirm
   and close" to a role holding the right (`discrepancyConfirmed`), "Force close" (a badge, `tillGrant`) to anyone else.
 - `tools/till-auth-check.mjs`: the table of the rule (role right × badge state × action, the roles of day one) and
   the 403 as the screens read it.

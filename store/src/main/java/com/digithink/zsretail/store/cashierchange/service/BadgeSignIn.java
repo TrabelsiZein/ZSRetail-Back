@@ -129,7 +129,7 @@ public class BadgeSignIn {
 			if (session == null || session.getCashier() != null) {
 				return null;
 			}
-			DrawerHolders.Taken taken = holders.take(user, machine, session.getId(), null);
+			DrawerHolders.Taken taken = holders.take(user, machine, session.getId(), null, null, null);
 			CashierSession held = taken.getSession();
 			log.info("Drawer of '{}' (session {}) taken by {} at the badge sign-in{}", machine.getName(),
 					held.getSessionNumber(), user.getUsername(), taken.getReleasedMachine() == null ? ""

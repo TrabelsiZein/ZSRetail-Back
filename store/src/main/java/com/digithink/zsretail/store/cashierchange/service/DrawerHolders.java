@@ -16,6 +16,7 @@ import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.core.repository.CashierSessionRepository;
 import com.digithink.zsretail.store.cashierchange.CashierChangeMode;
 import com.digithink.zsretail.store.cashierchange.model.CashierChange;
+import com.digithink.zsretail.store.cashierchange.model.DrawerCount;
 import com.digithink.zsretail.store.cashierchange.repository.CashierChangeRepository;
 import com.digithink.zsretail.store.posmachine.DrawerRuleException;
 import com.digithink.zsretail.store.posmachine.model.PosMachine;
@@ -83,18 +84,21 @@ public class DrawerHolders {
 	private final CashierChangeSetting setting;
 	private final DrawerLock lock;
 	private final DrawerEvents events;
+	private final DrawerCounts counts;
 
 	@PersistenceContext
 	private EntityManager em;
 
 	public DrawerHolders(CashierSessionRepository sessions, CashierChangeRepository changes,
-			SessionPosMachineService machines, CashierChangeSetting setting, DrawerLock lock, DrawerEvents events) {
+			SessionPosMachineService machines, CashierChangeSetting setting, DrawerLock lock, DrawerEvents events,
+			DrawerCounts counts) {
 		this.sessions = sessions;
 		this.changes = changes;
 		this.machines = machines;
 		this.setting = setting;
 		this.lock = lock;
 		this.events = events;
+		this.counts = counts;
 	}
 
 	public boolean isOn() {
@@ -118,9 +122,13 @@ public class DrawerHolders {
 	 * the session is another one: refused CHANGED, nothing written. The cashier holds it already: nothing to change,
 	 * whatever was expected (an answer lost on the way, asked again). Another drawer the cashier holds is released in the
 	 * same transaction.
+	 * <p>
+	 * Step 6: {@code counted} is what the cashier who holds it counted, when the screen is theirs ({@code screenUser}); the
+	 * count and the new holder are one line, so a take refused keeps neither. Nothing is asked for a drawer nobody holds.
 	 */
 	@Transactional(rollbackFor = Exception.class)
-	public Taken take(UserAccount cashier, PosMachine machine, Long sessionId, Long expectedHolderId) {
+	public Taken take(UserAccount cashier, PosMachine machine, Long sessionId, Long expectedHolderId,
+			UserAccount screenUser, Double counted) {
 		requireOn();
 		lock.lock();
 		CashierSession session = machines.openSessionOn(machine.getId()).filter(this::stillOpen)
@@ -133,30 +141,34 @@ public class DrawerHolders {
 				|| !Objects.equals(before == null ? null : before.getId(), expectedHolderId)) {
 			throw changed(session, before, machine);
 		}
+		DrawerCount count = before == null ? null : counts.ofHolder(session, before, screenUser, counted);
 		LocalDateTime now = LocalDateTime.now();
 		String released = null;
 		for (CashierSession other : sessions.findAllHeldBy(cashier, SessionStatus.OPENED)) {
 			if (stillOpen(other) && same(other.getCashier(), cashier)) {
+				DrawerCount notCounted = counts.ofReleased();
 				holder(other, null, cashier, now);
-				changes.save(CashierChange.leave(other, cashier, cashier, now));
+				changes.save(CashierChange.leave(other, cashier, cashier, now, notCounted));
 				PosMachine left = machines.machineOf(other.getId()).orElse(null);
 				released = left == null ? other.getSessionNumber() : left.getName();
-				events.released(other, cashier, left, machine);
+				events.released(other, cashier, left, machine, notCounted);
 			}
 		}
+		countEvent(session, before, cashier, machine, count);
 		holder(session, cashier, cashier, now);
 		changes.save(before == null ? CashierChange.take(session, cashier, cashier, now)
-				: CashierChange.change(session, before, cashier, cashier, now));
-		events.taken(session, before, cashier, machine);
+				: CashierChange.change(session, before, cashier, cashier, now, count));
+		events.taken(session, before, cashier, machine, count);
 		return new Taken(session, before, true, released);
 	}
 
 	/**
 	 * "Quitter la caisse": the drawer to nobody, the session open. Only by its holder; refused while the cart has lines
-	 * ({@code cartLines}, what the screen says: the cart is never on the server before the sale).
+	 * ({@code cartLines}, what the screen says: the cart is never on the server before the sale). {@code counted}: the cash
+	 * they counted, null without (step 6, DrawerCounts).
 	 */
 	@Transactional(rollbackFor = Exception.class)
-	public CashierSession leave(UserAccount cashier, Long sessionId, int cartLines) {
+	public CashierSession leave(UserAccount cashier, Long sessionId, int cartLines, Double counted) {
 		requireOn();
 		if (cartLines > 0) {
 			throw new DrawerRuleException(CART_NOT_EMPTY, "The cart has " + cartLines + " line(s): put the sale on hold or"
@@ -169,11 +181,21 @@ public class DrawerHolders {
 		if (!same(session.getCashier(), cashier)) {
 			throw notHolder(session, session.getCashier(), machine);
 		}
+		DrawerCount count = counts.ofHolder(session, cashier, cashier, counted);
+		countEvent(session, cashier, null, machine, count);
 		LocalDateTime now = LocalDateTime.now();
 		holder(session, null, cashier, now);
-		changes.save(CashierChange.leave(session, cashier, cashier, now));
+		changes.save(CashierChange.leave(session, cashier, cashier, now, count));
 		events.left(session, cashier, machine);
 		return session;
+	}
+
+	/** The event of a count done or skipped, before its line is written (DrawerCounts.lastGap reads the lines). */
+	private void countEvent(CashierSession session, UserAccount holder, UserAccount next, PosMachine machine,
+			DrawerCount count) {
+		if (count != null) {
+			events.counted(session, holder, next, machine, count, () -> counts.lastGap(session));
+		}
 	}
 
 	/**

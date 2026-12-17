@@ -666,7 +666,8 @@ sent when true). The same rule on the page Écarts de caisse (`CashDifferencesSe
   `sales`, `returns` and `paymentHeaders` (entities with amounts, not read by the popup) sent empty.
 - **Session ticket X / Z** `GET /cashier-session/{id}/report-ticket`: 403 (not masked: a ticket of "******" is no
   ticket), except to the session's own cashier: the till prints the cashier's ticket Z when they close
-  (`CASHIER_CLOSING_TICKET` = Z, the default), the session then CLOSED. The popup's print button is hidden then.
+  (`CASHIER_CLOSING_TICKET` = Z, the default), the session then CLOSED; 3.9.0, never the ticket X of their OPEN session,
+  which tells the cash to count. The popup's print button is hidden then.
 - **The cashier's own count** (`posUserClosureCash`, the POS_USER count rows) is hidden by the same rule: it is close
   to the expected cash, so showing it would tell the responsible what to find at the clôture.
 - **Écarts de caisse**: the fermeture difference and the écart d'ouverture of a session not finally closed, by the same
