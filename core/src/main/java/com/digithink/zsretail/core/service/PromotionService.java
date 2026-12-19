@@ -451,7 +451,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 
 	/**
 	 * 3.6.0, conventions step 2, part F1: also by "Réservée à" (byConvention), null or blank for every promotion. The
-	 * caller passes it only while the module is on (PromotionAPI).
+	 * caller passes a convention's value only while the module is on (PromotionAPI).
 	 */
 	public Page<Promotion> findAllPaginated(int page, int size, String searchTerm, Boolean active, String convention) {
 		Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "priority").and(Sort.by(Sort.Direction.DESC, "createdAt")));
@@ -470,9 +470,15 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		return spec == null ? promotionRepository.findAll(pageable) : promotionRepository.findAll(spec, pageable);
 	}
 
+	/** 3.10.0, F3: the values of the list's filter that do not need the Conventions module: for everybody, for members. */
+	public static boolean filterWithoutConventions(String value) {
+		return value != null && ("public".equalsIgnoreCase(value.trim()) || "members".equalsIgnoreCase(value.trim()));
+	}
+
 	/**
-	 * 3.6.0: "public" (for everybody: no convention, 3.10.0 nor for members), "reserved" (to any convention) or a convention's id (its
-	 * promotions: the convention page's Promotions tab). Another value: CONVENTION_PROMOTION_FILTER (400).
+	 * 3.6.0: "public" (for everybody: no convention, 3.10.0 nor for members), "reserved" (to any convention), 3.10.0, F3:
+	 * "members" (for loyalty members), or a convention's id (its promotions: the convention page's Promotions tab). Another
+	 * value: CONVENTION_PROMOTION_FILTER (400).
 	 */
 	static Specification<Promotion> byConvention(String convention) {
 		String value = convention.trim();
@@ -483,12 +489,15 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		if ("reserved".equalsIgnoreCase(value)) {
 			return (root, query, cb) -> cb.isNotNull(root.get("conventionId"));
 		}
+		if ("members".equalsIgnoreCase(value)) {
+			return (root, query, cb) -> cb.isTrue(root.get("memberOnly"));
+		}
 		if (value.matches("\\d{1,18}")) {
 			long id = Long.parseLong(value);
 			return (root, query, cb) -> cb.equal(root.get("conventionId"), id);
 		}
 		throw com.digithink.zsretail.core.convention.ConventionException.refused("CONVENTION_PROMOTION_FILTER",
-				"Unknown filter of the promotions by convention '" + value + "': public, reserved or a convention's id.",
+				"Unknown filter of the promotions by convention '" + value + "': public, reserved, members or a convention's id.",
 				"value", value);
 	}
 

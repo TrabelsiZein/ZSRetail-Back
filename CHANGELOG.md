@@ -7,7 +7,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.10.0 — in progress (branch `release/3.10.0`, opened from tag `v3.9.1` on 2026-12-19)
 
 Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the promotion's fields and rules), B3
-(the engine), B4 (the check at the sale), B5 (the copy to the stores) and F2 (the till) built.
+(the engine), B4 (the check at the sale), B5 (the copy to the stores), F2 (the till) and F3 (the pages) built.
 
 ### Features
 - Promotions for loyalty members, B1: each level of a loyalty programme has a fixed key (`loyalty_program_level.level_key`),
@@ -42,6 +42,10 @@ Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the
   the ticket discount, is a member one (`memberPrice`), and a held ticket when its ticket discount was (`memberOffer`); both
   absent otherwise. `docs/modules/promotion.md`, "At the till (F2)". Tests: `PromotionMemberRunsTest`,
   `HeldTicketMemberAnswerTest`.
+- Promotions for loyalty members, F3 (the pages, see the front's changelog): the promotions' list filter
+  (`GET /promotion/paginated?convention=`) takes `members`; `members` and `public` also filter where the Conventions module is
+  off (ignored before). `docs/modules/promotion.md`, "The form, the list and the programme page (F3)". Test:
+  `PromotionConventionFilterTest.membersWithoutConventions`.
 
 ### DB script
 - `db/3.10.0/update.sql`: the version check (3.9.1 / 3.10.0), the `loyalty-level-key` section (the column, the key of the

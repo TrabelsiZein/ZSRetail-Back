@@ -521,6 +521,9 @@ A level is a label: the points earned and spent are unchanged.
   `tools/admin-labels-check.mjs --write`).
 - Labels in fr, en, ar, the 12 codes of B1 and B5 as `serverErrors.<code>`. Check: `tools/loyalty-levels-check.mjs`
   (the front: the confirmation's rule, the payload, each code to its field, the labels, the codes against the Java).
+- 3.10.0: before a change that takes a level away (a level removed, the levels off, a new programme, the current one
+  deactivated, deleted or ended by its dates), the page lists the promotions for loyalty members that name it and for whom
+  each stays; a warning, never a refusal (`promotion.md`, "The form, the list and the programme page (F3)").
 
 **The members page (F2)**
 - **The answer** (`GET /loyalty/members`, core: the head office and every store): while the active programme's levels

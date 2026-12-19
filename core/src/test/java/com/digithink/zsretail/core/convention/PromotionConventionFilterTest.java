@@ -104,6 +104,27 @@ class PromotionConventionFilterTest {
 		assertEquals(List.of("PUB-1", "PUB-2"), codes(null, null, "public"));
 		assertEquals(List.of("MS-1", "MS-2", "PT-1"), codes(null, null, "reserved"));
 		assertEquals(List.of("MB-1", "MS-1", "MS-2", "PT-1", "PUB-1", "PUB-2"), codes(null, null, null));
+		assertEquals(List.of("MB-1"), codes(null, null, " Members "), "F3: for loyalty members");
+		assertEquals(List.of(), codes(null, false, "members"), "F3: with the state");
+		assertEquals(List.of(), codes("pub", null, "members"), "F3: with the search");
+	}
+
+	@Test
+	@DisplayName("3.10.0, F3: without the Conventions module, public and members still filter (loyalty without conventions)")
+	void membersWithoutConventions() {
+		bed.tx(() -> bed.session.createQuery("update Promotion set memberOnly = true where code = 'PUB-2'").executeUpdate());
+		enabled = false;
+		assertEquals(List.of("PUB-2"), pageCodes("members"));
+		assertEquals(List.of("PUB-1"), pageCodes("public"));
+		assertEquals(5, pageCodes("reserved").size(), "ignored, as before");
+		assertEquals(5, pageCodes(null).size());
+	}
+
+	private List<String> pageCodes(String convention) {
+		ResponseEntity<?> page = api.getAllPaginated(0, 20, null, null, convention);
+		assertEquals(200, page.getStatusCodeValue());
+		return ((Page<?>) page.getBody()).getContent().stream().map(p -> ((Promotion) p).getCode()).sorted()
+				.collect(Collectors.toList());
 	}
 
 	@Test

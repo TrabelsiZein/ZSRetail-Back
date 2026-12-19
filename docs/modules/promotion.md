@@ -559,8 +559,10 @@ front's `serverErrors.<code>`):
 | The promotion used in a sale (the usage lock) | `conventionId` is a locked field: 409 with `[conventionId]` among the violations, as the other locked fields. With the module off, the stored value passes |
 
 **The list by reservation** (F1, read only): `GET /promotion/paginated?convention=public` (for everybody), `reserved`
-(to any convention) or a convention's id (its promotions: the convention page's tab), with `search` and `active` as
-before; ignored while the module is off; another value answers 400 `CONVENTION_PROMOTION_FILTER` (`value`).
+(to any convention), `members` (for loyalty members, 3.10.0) or a convention's id (its promotions: the convention page's
+tab), with `search` and `active` as before. While the module is off, `public` and `members` still filter (3.10.0: a store
+with loyalty and no conventions) and anything else is ignored; while it is on, another value answers 400
+`CONVENTION_PROMOTION_FILTER` (`value`).
 
 **Choices of the form**: `GET /promotion/convention-choices?promotionId=` (the promotion API's rights: a logged user;
 404 while `convention.enabled` is off): the conventions that may be chosen, in force today or to come (status ACTIVE,
@@ -586,12 +588,12 @@ Tests: `PromotionReservedTest` (core, the real rule over `ConventionTestBed` and
 `PromotionDownHandlerTest.neverReserved`.
 (These two head office tests and `neverReserved` were replaced by step 6's, below.)
 
-#### For loyalty members (3.10.0, steps B2 to B5, F2)
+#### For loyalty members (3.10.0, steps B2 to B5, F2, F3)
 
 A promotion is for everybody, for a convention, or for the loyalty members: never two. B2 stores the choice and keeps
 it out of the public promotions; B3 is the engine's member run; B4 the server's check of the member prices at each save;
-B5 the copy to the stores; F2 the till, which sends its member and prices again. Still to come (F3): the promotion's form
-and list (no page shows the fields yet).
+B5 the copy to the stores; F2 the till, which sends its member and prices again; F3 the promotion's form and list, and the
+warning of the loyalty programme page.
 
 **Columns** (`db/3.10.0/update.sql`, section `promotion-members`, a store and a head office): `promotion.member_only`
 (`bit`; null: everybody, every promotion of before) and `promotion.member_level_keys` (`varchar(1000)`: the fixed keys of
@@ -617,7 +619,7 @@ on or not.
 
 - **Lock**: `memberOnly` and `memberLevelKeys` are locked fields once the promotion is used in a sale, as `conventionId`.
 - **Engine**: `PromotionCalculationService.PUBLIC` leaves the member promotions out (item price, cart, "buy A, get B").
-- **List**: `?convention=public` leaves them out too.
+- **List**: `?convention=public` leaves them out too, `?convention=members` gives them alone (F3).
 - **Head office**: "The copy to the stores (B5)", below.
 - **Event log**: the line "Réservée à: membres fidélité" or "membres fidélité (Gold, Silver)", only for a member promotion.
 
@@ -717,7 +719,34 @@ active). B4 adds one for the member prices alone: **a ticket none of whose promo
   takes its new line ids.
 - Check: `tools/member-prices-check.mjs` (the rules, and the two screens' own methods run on a made-up server).
 
-Tests: `MemberSaleCheckTest`, `ExchangeServiceTest.memberPrice` (store) for B4;
+**The form, the list and the programme page (F3)**, front `src/libs/promotion-members.js` (the rules),
+`PromotionsManagement.vue`, `LoyaltyProgramManagement.vue`, `loyalty/LevelPromotionsWarning.vue`:
+
+- **"Réservée à"**: one choice, "Tout le monde", "Une convention" (where the module is on), "Les membres fidélité".
+  Members are offered where loyalty is on; at a head office, where a loyalty programme exists (its own `LOYALTY_ENABLED`
+  is about tills), with a line saying which stores receive the promotion. A store without loyalty has the form, the
+  filter and the words of before, and its page never reads the programmes.
+- **The levels**: those of the current programme (`GET /loyalty/programs`, `current`), ticked by name, saved by key. One
+  sentence always says for whom the promotion is: every member (none ticked), the levels ticked, or nobody. No active
+  programme, or its levels off: every member only, with the reason. The programmes not read: said, the levels kept.
+- **A level that no longer exists** ("niveau supprimé", with its name when a programme of before has it): kept and shown on
+  an edit, so that it can be unticked; the last one unticked is said as a warning (the promotion becomes one for every
+  member). A new promotion, a copy included, is not created until it is unticked. Used in a sale, the levels are locked:
+  the form says to duplicate the promotion, correct the copy and deactivate the old one.
+- **Free pieces and "buy A, get B"**: the choice is off, with the reason, as a convention's. **Locked or from the head
+  office**: the choice and the levels are shown, disabled.
+- **The list**: the badge "Membres fidélité" with the levels (or "Tous les membres"), in red when it applies to nobody;
+  the filter "Réservée à" has the form's choices.
+- **The programme page warns, never blocks**, before a save that removes a level, switches the levels off or ends the
+  programme by its dates, before a new programme, "Désactiver" and "Supprimer" of the current one. A wide window lists the
+  promotions that name these levels (ended ones left out), and for whom each stays: its other levels, or nobody. It also
+  carries the question the page asked before (the reclassification, the deactivation, the deletion); with no promotion
+  touched the page asks exactly that question, as before. The promotions not read: said, the choice stays the user's. At a
+  head office the list is the head office's own promotions: one a store created itself is not in it, and the window says so.
+- Check: `tools/member-promotions-check.mjs` (the rules, and the pages' own code and templates run on made-up data).
+
+Tests: `PromotionConventionFilterTest.membersWithoutConventions` (core) for F3;
+`MemberSaleCheckTest`, `ExchangeServiceTest.memberPrice` (store) for B4;
 `PromotionMemberRunsTest`, `PromotionEngineConventionGoldenTest` (store), `LoyaltyLevelsTest.keyHeld`,
 `PromotionConventionFilterTest.countActiveForMembers` (core) for B3;
 `PromotionMembersTest`, `PromotionConventionColumnTest.memberColumns`, `PromotionConventionFilterTest.membersNotPublic`

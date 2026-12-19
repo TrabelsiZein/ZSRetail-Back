@@ -42,7 +42,7 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 	/**
 	 * Get paginated promotions with optional search.
 	 * GET /promotion/paginated?page=0&size=20&search=term&active=true|false (no active: all)
-	 * &convention=public|reserved|<convention id> (3.6.0, only while convention.enabled; none: all)
+	 * &convention=public|members|reserved|<convention id> (3.6.0; none: all; the last two only while convention.enabled)
 	 */
 	@GetMapping("/paginated")
 	public ResponseEntity<?> getAllPaginated(
@@ -54,9 +54,11 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 		try {
 			log.info("PromotionAPI::getAllPaginated::page={}, size={}, search={}, active={}, convention={}", page, size,
 					search, active, convention);
-			// 3.6.0, conventions step 2, F1: convention=public|reserved|<id>, only while the module is on (else ignored)
+			// 3.6.0, conventions step 2, F1: convention=reserved|<id>, only while the module is on (else ignored); 3.10.0,
+			// F3: public and members with or without it (the promotions for loyalty members)
 			PromotionConventionRule rule = promotionService.getConventionRule();
-			String byConvention = rule != null && rule.enabled() ? convention : null;
+			String byConvention = PromotionService.filterWithoutConventions(convention) || (rule != null && rule.enabled())
+					? convention : null;
 			Page<Promotion> promotions = promotionService.findAllPaginated(page, size, search, active, byConvention);
 			if (rule != null) {
 				rule.label(promotions.getContent()); // 3.6.0: "Réservée à" shown
