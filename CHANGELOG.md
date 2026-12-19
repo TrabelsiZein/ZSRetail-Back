@@ -50,6 +50,12 @@ Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the
   off (ignored before). `docs/modules/promotion.md`, "The form, the list and the programme page (F3)". Test:
   `PromotionConventionFilterTest.membersWithoutConventions`.
 
+### Fixes
+- "Passation de caisse" (since 3.9.0): who does not hold the drawer and sells, holds or cancels a ticket, returns or moves
+  cash from a POS machine whose session is open got a 500 in place of the reason (`DRAWER_TAKEN_OVER`, `DRAWER_WAITING`). The
+  request was refused all the same. The reason is said again: who holds the drawer, or that nobody does. Test:
+  `DrawerTakingTest.refusedBeforeTheRequestHasItsDatabaseSession`.
+
 ### DB script
 - `db/3.10.0/update.sql`: the version check (3.9.1 / 3.10.0), the `loyalty-level-key` section (the column, the key of the
   levels of before), the `promotion-members` section (`promotion.member_only`, `member_level_keys`), the `ho-loyalty-enabled` section (`ho_store.loyalty_enabled`, on a head office), an empty `release-notes` section and `APP_VERSION` 3.10.0.

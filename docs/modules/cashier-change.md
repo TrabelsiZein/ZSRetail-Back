@@ -157,6 +157,8 @@ whatever the setting.
 the exchange) refuses a user who holds no drawer, and `POST /cashier-session/close` who does not hold that session's. A
 drawer nobody holds must be taken first. The closing, the clôture, the head office copy and the sends to the ERP are
 otherwise unchanged: the session's cashier is who closes it.
+The guard asks before the request has its database session: what its refusal says must be read whole (3.10.0: the session's
+number was not, a 500).
 
 | Code | Status | When |
 |---|---|---|
