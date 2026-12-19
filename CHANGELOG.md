@@ -121,6 +121,9 @@ the passations shown. Also in this version: the button "Ouvrir le tiroir".
   out, a missing user no longer reads as "sessions without a cashier". Tests: `SessionWithoutCashierTest`.
 
 ### Fixes
+- A session's details (and its clôture form): a payment method counted without any payment in the session, e.g. the cash of a
+  drawer that sold nothing in cash, showed its code (`CLIENT_ESPECES`) instead of its name; since 1.7.0. Tests:
+  `ScannedTicketsClosingTest`.
 - An exchange (`POST /exchange`) is refused from another PC than the POS machine of the session, 409 `OTHER_POS_MACHINE`, like a
   sale, in every store whose drawer belongs to the POS machine (`PosMachineSellingGuard`; until now only the till hid it).
   Tests: `PosMachineSellingGuardTest`.

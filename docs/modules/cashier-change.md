@@ -181,7 +181,8 @@ Everything follows `opening` of `GET /cashier-session/current/pos-machine` (`ses
 `count`: `NEVER`, `OPTIONAL` or `MANDATORY`), not sent while the setting is off: the screens are then those of before and ask nothing more.
 
 - `DrawerWatch.vue` (App.vue) reads it every 15 seconds while a till screen or the opening page shows, when the tab
-  comes back, and as soon as a call is refused because the drawer moved (`libs/axios.js`). A screen whose user does not
+  or the window comes back, at the first touch or key on a till screen after 3 seconds without a reading (beside the gesture,
+  which does not wait), and as soon as a call is refused because the drawer moved (`libs/axios.js`). A screen whose user does not
   hold the drawer is locked: "Caisse reprise par X", "En attente d'un caissier", "Vous tenez la caisse du poste Y", "Aucune
   session ouverte ici". The cart stays in sight and in memory, with "Prendre la caisse" and "Se déconnecter".
 - The POS screen has "Changer de caissier" and "Quitter la caisse" (refused with lines in the cart or an exchange under
@@ -255,7 +256,7 @@ user's (`countAsked`):
   on with the count, whatever place asked for the drawer (waiting page, locked screen, another cashier's screen). The same
   identification is sent again with `countedCash` or `countSkipped`; it lives in the window's memory, dropped when it closes.
 - "Le caissier est absent", a link of the count step of "Changer de caissier": the new cashier identifies first, then counts
-  (`holderAbsent`); the window says the count goes on the absent cashier's name.
+  (`holderAbsent`); the window says the cashier is absent, and that the count goes on their name.
 - The login page (`Login.vue`): `countDue` in the badge's answer shows the count step in the page. Leaving it: signed in on the
   waiting page without the drawer, the badge code dropped; "Prendre la caisse" asks for a new scan.
 

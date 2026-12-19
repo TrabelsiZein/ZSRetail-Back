@@ -479,6 +479,23 @@ class ScannedTicketsClosingTest {
 	}
 
 	@Test
+	@DisplayName("The session's details: a method counted without any payment has its name, not its code (the cash of a drawer"
+			+ " that sold nothing in cash, its count line with or without the method)")
+	@SuppressWarnings("unchecked")
+	void detailsNameOfACountedMethod() {
+		payments.clear();
+		count(CounterType.POS_USER, null, 100.0, 1);
+		Map<String, Object> esp = ((List<Map<String, Object>>) sessions.getSessionDetails(7L).get("paymentSummary")).stream()
+				.filter(r -> "ESP".equals(r.get("code"))).findFirst().get();
+		assertEquals("Espèces", esp.get("name"));
+		count(CounterType.RESPONSIBLE, cash, 100.0, 1);
+		esp = ((List<Map<String, Object>>) sessions.getSessionDetails(7L).get("paymentSummary")).stream()
+				.filter(r -> "ESP".equals(r.get("code"))).findFirst().get();
+		assertEquals("Espèces", esp.get("name"));
+		assertEquals(100.0, (double) esp.get("respClosureAmount"), 1e-9);
+	}
+
+	@Test
 	@DisplayName("Final pass: the sessions list's differences follow the details' rule: a right count with scanned tickets is 0")
 	void listDifferences() {
 		// declared: cash 112.600 + the tickets' face 19.000 = 131.600; system: opening 100 + sales 28.900 + the tickets'

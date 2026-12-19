@@ -1112,10 +1112,17 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		// otherwise only session total exists)
 		Map<String, Double> posClosureByCode = new LinkedHashMap<>();
 		Map<String, Double> respClosureByCode = new LinkedHashMap<>();
+		// 3.9.0: the name of a method counted without any payment in the session (the cash of a drawer that sold nothing in
+		// cash): its code was shown
+		Map<String, String> countedNames = new HashMap<>();
 		for (SessionCashCount scc : cashCountLines) {
-			String code = scc.getPaymentMethod() != null ? scc.getPaymentMethod().getCode() : especeCode;
+			com.digithink.zsretail.core.model.PaymentMethod method = scc.getPaymentMethod() != null ? scc.getPaymentMethod()
+					: especeMethod;
+			String code = method != null ? method.getCode() : null;
 			if (code == null)
 				continue;
+			if (method.getName() != null)
+				countedNames.put(code, method.getName());
 			if (scc.getCounterType() == CounterType.POS_USER) {
 				posClosureByCode.merge(code, scc.getLineTotal() != null ? scc.getLineTotal() : 0.0, Double::sum);
 			} else if (scc.getCounterType() == CounterType.RESPONSIBLE) {
@@ -1155,7 +1162,7 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		for (String code : allCodes) {
 			Map<String, Object> row = new HashMap<>();
 			row.put("code", code);
-			row.put("name", codeToName.getOrDefault(code, code));
+			row.put("name", codeToName.getOrDefault(code, countedNames.getOrDefault(code, code)));
 			row.put("ticketCount", codeToTicketIds.containsKey(code) ? (long) codeToTicketIds.get(code).size() : 0L);
 
 			boolean isEspece = code.equals(especeCode);
