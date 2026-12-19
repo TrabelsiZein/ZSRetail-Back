@@ -37,6 +37,11 @@
   server's answer), the ticket, the head office copy, and the same VAT as the X / Z. Example: 4 × 23.681 TTC at 19 %,
   −10 %: 85.252 = 71.640 HT + 13.612 VAT (the till's 79.600 + 15.124 before).
 - A ticket without a ticket-wide reduction keeps the till's values, untouched.
+- 3.10.0: prices that change **on the payment page** (a promo code typed or removed, the convention card removed, a member's
+  prices) change the HT and the VAT with the total (`Payment.vue` `amountsExclVat`, the POS screen's rule). Before, such a
+  ticket without a ticket-wide reduction was saved with the HT and the VAT of the POS screen, which did not make its total;
+  tickets already saved are not corrected. Nothing changed on the page: the POS screen's values, not worked out again.
+  Check: front `tools/payment-amounts-check.mjs`.
 - The invoice made from tickets (`InvoiceService`, test log I-63): its lines are built from the sales lines as before
   (any grouping), plus one line "Remise ticket <number>" per ticket with a ticket-wide reduction
   (`InvoiceService.reductionLine`): no item, quantity 1, no VAT rate (spread over the ticket's rates), HT, VAT and TTC =

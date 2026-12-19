@@ -698,8 +698,8 @@ active). B4 adds one for the member prices alone: **a ticket none of whose promo
 - **A member added, changed or taken off** (searched, scanned, just enrolled, "Retirer"): one cart pass prices every line
   again, a manual discount kept. The same when the head office's answer moves the member's level, on both screens; on the
   payment page a total that changes is said.
-- **The payment page applies the cart pass's lines** for a ticket with a member, as it does with a convention card, and
-  works out the amounts before VAT again (`amountsExclVat`): the sale saves the ones it sends.
+- **The payment page applies the cart pass's lines** for a ticket with a member, as it does with a convention card. The
+  HT and the VAT follow every new total of this page, with or without a member (`discounts.md`).
 - **The mark "Prix membre"** on the cart line and on the ticket's offer ("Promo" row), from `memberPrice`; a line taken back
   from a held ticket has it from its promotion (`memberOnly`). Not on the printed ticket: a convention price has no mark
   there either (only the promotion's name, as for any promotion).
