@@ -141,6 +141,10 @@ class PromotionMemberRunsTest {
 		assertEquals(20.0, answer.getDiscountPercentage());
 		assertNull(answer.getConventionId());
 		assertNull(answer.getConvention());
+		// F2: said a member price; everybody's price says nothing
+		assertEquals(Boolean.TRUE, answer.getMemberPrice());
+		assertEquals(Boolean.TRUE, only(cart(119.0, codes(), GOLD, null, line(1, 1, 100))).getMemberPrice());
+		assertNull(price(1, 1, null, null).getMemberPrice());
 	}
 
 	@Test
@@ -168,6 +172,7 @@ class PromotionMemberRunsTest {
 		assertEquals(mem.getId(), cart.getPromotionId(), "member 20 = convention 20 > public 11.900");
 		assertEquals(20.0, cart.getCartDiscountAmount());
 		assertNull(cart.getConventionId());
+		assertEquals(Boolean.TRUE, cart.getMemberPrice(), "F2");
 		pub.setDiscountPercentage(null);
 		pub.setBenefitType(mem.getBenefitType());
 		pub.setDiscountAmount(20.0);
@@ -176,6 +181,7 @@ class PromotionMemberRunsTest {
 		cart = cart(119.0, codes(), GOLD, CARD, line(1, 1, 100));
 		assertEquals(con.getId(), cart.getPromotionId());
 		assertEquals(1L, cart.getConventionId());
+		assertNull(cart.getMemberPrice());
 		assertEquals(pub.getId(), cart(119.0, codes(), null, null, line(1, 1, 100)).getPromotionId());
 	}
 

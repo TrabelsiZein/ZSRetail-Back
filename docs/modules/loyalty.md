@@ -585,6 +585,8 @@ payment page, a ticket put on hold, a page reloaded during a "Gestion" visit. No
 - **Back, it is read again** (`libs/ticket-member.js`, `GET /loyalty/member/{id}`): deactivated (a merged card is) or no
   longer there, the ticket goes on without it and the cashier reads one sentence (`pos.loyalty.memberGone`). No answer: the
   member stays, the sale decides. While the loyalty is off a held ticket comes back without its member, nothing said.
+- **3.10.0**: the ticket is priced with its member, and again when it changes, comes back or leaves
+  (`docs/modules/promotion.md`, "At the till (F2)").
 - An exchange keeps the original ticket's member (`applyExchangeMember`), not concerned. A part of a table paid apart
   (split) still carries no member.
 

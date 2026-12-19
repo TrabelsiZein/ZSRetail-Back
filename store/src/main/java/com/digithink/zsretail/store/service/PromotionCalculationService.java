@@ -314,6 +314,7 @@ public class PromotionCalculationService {
 			response.setPromotionCode(bestPromotion.getCode());
 			response.setPromotionType(bestPromotion.getPromotionType().name());
 			response.setSource("PROMOTION");
+			response.setMemberPrice(Promotion.isForMembers(bestPromotion) ? true : null); // 3.10.0, F2
 			log.debug("calculateItemPrice: item={} → PROMOTION '{}' ({}%) beats SalesDiscount ({}%)", itemId,
 					bestPromotion.getName(), promotionEffectivePct, salesDiscountValue);
 		} else {
@@ -417,6 +418,7 @@ public class PromotionCalculationService {
 			response.setConventionCode(convention.code());
 		}
 
+		response.setMemberPrice(Promotion.isForMembers(promo) ? true : null); // 3.10.0, F2
 		response.setPromotionId(promo.getId());
 		response.setPromotionName(promo.getName());
 		response.setPromotionCode(promo.getCode());

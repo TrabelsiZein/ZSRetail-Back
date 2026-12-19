@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.digithink.zsretail.core.model.LoyaltyMember;
+import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.SalesHeader;
 
 /** 3.9.1: the loyalty member of a held ticket in GET /sales-header/pending-sales and /table-tickets. */
@@ -38,5 +39,19 @@ class HeldTicketMemberAnswerTest {
 		expected.put("lastName", "M");
 		expected.put("loyaltyPoints", 340);
 		assertEquals(expected, answer.get("loyaltyMember"));
+	}
+
+	@Test
+	@DisplayName("3.10.0, F2: a ticket held with a ticket discount for members says it; one for everybody, or none, nothing")
+	void heldMemberOffer() {
+		Map<String, Object> answer = new HashMap<>();
+		SalesHeader ticket = new SalesHeader();
+		Promotion offer = new Promotion();
+		ticket.setPromotion(offer);
+		SalesHeaderAPI.putHeldMember(answer, ticket);
+		assertTrue(answer.isEmpty());
+		offer.setMemberOnly(true);
+		SalesHeaderAPI.putHeldMember(answer, ticket);
+		assertEquals(Boolean.TRUE, answer.get("memberOffer"));
 	}
 }

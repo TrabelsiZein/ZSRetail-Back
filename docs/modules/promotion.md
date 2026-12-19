@@ -586,12 +586,12 @@ Tests: `PromotionReservedTest` (core, the real rule over `ConventionTestBed` and
 `PromotionDownHandlerTest.neverReserved`.
 (These two head office tests and `neverReserved` were replaced by step 6's, below.)
 
-#### For loyalty members (3.10.0, steps B2 to B5)
+#### For loyalty members (3.10.0, steps B2 to B5, F2)
 
 A promotion is for everybody, for a convention, or for the loyalty members: never two. B2 stores the choice and keeps
 it out of the public promotions; B3 is the engine's member run; B4 the server's check of the member prices at each save;
-B5 the copy to the stores. Still to come: the pages (no page shows the fields, **the till does not send its member to the
-price calls yet**, so nothing changes on a till until F2).
+B5 the copy to the stores; F2 the till, which sends its member and prices again. Still to come (F3): the promotion's form
+and list (no page shows the fields yet).
 
 **Columns** (`db/3.10.0/update.sql`, section `promotion-members`, a store and a head office): `promotion.member_only`
 (`bit`; null: everybody, every promotion of before) and `promotion.member_level_keys` (`varchar(1000)`: the fixed keys of
@@ -641,8 +641,9 @@ on or not.
   convention. The ticket discount the same way.
 - **A convention's limit**: reached, the line and the ticket get the better of public and member; less left than the
   convention gives, the share starts from that better one (D1 and T1 of the limits, below).
-- **The answer** names its promotion as any other (`promotionId`, name, `source: PROMOTION`), no new field: tickets,
-  reports, returns and "no points on promoted items" read it as before.
+- **The answer** names its promotion as any other (`promotionId`, name, `source: PROMOTION`): tickets, reports, returns and
+  "no points on promoted items" read it as before. F2: `memberPrice: true` on a line, or on the cart pass for the ticket
+  discount, when that promotion is for members; absent from every other answer, so those are the ones of before.
 - **The promo code** of a promotion for members: valid with a member it is for; `RESERVED_TO_MEMBERS` without an active
   member; `RESERVED_TO_MEMBER_LEVELS` when the member's level is none of the promotion's. The reasons of before first.
 - **Identical to before** without a member or without an active promotion for members: the answers recorded before
@@ -675,7 +676,7 @@ active). B4 adds one for the member prices alone: **a ticket none of whose promo
 | A table bill in parts | `MEMBER_SALE_SPLIT` (`promotionName`) |
 
 - **Never a blocked ticket**: the same ticket without the member price is saved. The till prices it again after the refusal
-  (F2); a held ticket taken back is priced again by the till at today's promotions, with its member, as it is today.
+  ("At the till (F2)", below); a held ticket taken back is priced again by the till at today's promotions, with its member, as it is today.
 - **A table bill in parts** (`splitAndPay` and the window's `split-preview`): refused when a line of the table, its ticket
   discount, or the ticket discount the table or what stays after the part would get, is for members. The rest of a table is
   priced again when it is paid, with the member as it is then: deactivated in between, the parts would exceed the bill. The
@@ -687,6 +688,34 @@ active). B4 adds one for the member prices alone: **a ticket none of whose promo
 - **Known points**: a member promotion deleted (not switched off) while it is on a ticket is unknown to the check and falls
   under the till rights, as any promotion that no longer exists. Less left than a convention's limit: the capped price names
   the convention's promotion, so the member's part of it (D1) is not checked here; the limit's own check applies.
+
+**At the till (F2)**, front `src/libs/member-prices.js` (the rules), `ItemSelection.vue`, `Payment.vue`,
+`TableSelection.vue`, `SplitBillModal.vue`. A ticket without a member, nor a member price, makes the calls of before.
+
+- **Every price call carries the ticket's member** (`loyaltyMemberId`, left out without one): a line's price, the cart pass
+  of both screens, the promo code, the free pieces of a held ticket and of a table, the list of the held tickets (each with
+  its own member), the split window.
+- **A member added, changed or taken off** (searched, scanned, just enrolled, "Retirer"): one cart pass prices every line
+  again, a manual discount kept. The same when the head office's answer moves the member's level, on both screens; on the
+  payment page a total that changes is said.
+- **The payment page applies the cart pass's lines** for a ticket with a member, as it does with a convention card, and
+  works out the amounts before VAT again (`amountsExclVat`): the sale saves the ones it sends.
+- **The mark "Prix membre"** on the cart line and on the ticket's offer ("Promo" row), from `memberPrice`; a line taken back
+  from a held ticket has it from its promotion (`memberOnly`). Not on the printed ticket: a convention price has no mark
+  there either (only the promotion's name, as for any promotion).
+- **A held ticket or a table taken back** is priced with its own member. Fewer member prices after the cart pass than it was
+  held with (`memberPricesHeld` of the pos store: the level lost, the offer ended) is said once
+  (`pos.loyalty.memberPriceLost`); its member gone, one message says both. `pending-sales` and `table-tickets` answer
+  `memberOffer: true` when the ticket discount it was held with is for members.
+- **A refusal** (`MEMBER_SALE_NOT_QUALIFIED`, `MEMBER_SALE_PRICE_CHANGED`): not qualified, the member is read again, taken
+  off with its points conversion when it is gone or inactive, kept when only its level no longer qualifies (an exchange
+  always keeps the original ticket's). Every line is priced again, the cart and the payments typed stay, one message gives
+  the new total. At a payment or an exchange the cashier confirms by paying again; a hold or a table's save is sent once
+  more by itself. Refused a second time, or no new price to be had: the server's sentence, and the page stays.
+- **A table paid in parts**: the window shows the server's sentence (`MEMBER_SALE_SPLIT`). Once the member, or the member
+  prices, the table was saved with are gone (`memberTableSaved`), the till saves the table again before the window opens and
+  takes its new line ids.
+- Check: `tools/member-prices-check.mjs` (the rules, and the two screens' own methods run on a made-up server).
 
 Tests: `MemberSaleCheckTest`, `ExchangeServiceTest.memberPrice` (store) for B4;
 `PromotionMemberRunsTest`, `PromotionEngineConventionGoldenTest` (store), `LoyaltyLevelsTest.keyHeld`,

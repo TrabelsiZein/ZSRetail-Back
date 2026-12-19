@@ -487,9 +487,13 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 	/**
 	 * 3.9.1: a held ticket's loyalty member for the till to put back on recall (it reads the member again then); nothing
-	 * without one.
+	 * without one. 3.10.0, F2: memberOffer when the ticket discount it was held with is for members (a line says it by its
+	 * promotion), so the till says when it is lost.
 	 */
 	static void putHeldMember(Map<String, Object> saleMap, SalesHeader sale) {
+		if (sale.getPromotion() != null && com.digithink.zsretail.core.model.Promotion.isForMembers(sale.getPromotion())) {
+			saleMap.put("memberOffer", true);
+		}
 		com.digithink.zsretail.core.model.LoyaltyMember member = sale.getLoyaltyMember();
 		if (member == null) {
 			return;

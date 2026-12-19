@@ -7,7 +7,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.10.0 — in progress (branch `release/3.10.0`, opened from tag `v3.9.1` on 2026-12-19)
 
 Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the promotion's fields and rules), B3
-(the engine), B4 (the check at the sale) and B5 (the copy to the stores) built.
+(the engine), B4 (the check at the sale), B5 (the copy to the stores) and F2 (the till) built.
 
 ### Features
 - Promotions for loyalty members, B1: each level of a loyalty programme has a fixed key (`loyalty_program_level.level_key`),
@@ -24,7 +24,7 @@ Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the
   customer, one discount per line, on an equal price public, then member, then convention; a convention's limit reached
   falls back to the better of public and member. A level deleted or the levels off match nobody. The members' promo codes:
   `RESERVED_TO_MEMBERS` without an active member, `RESERVED_TO_MEMBER_LEVELS` for another level. Without a member, or without
-  an active promotion for members, every answer is the one of before. The till does not send its member yet.
+  an active promotion for members, every answer is the one of before. The till sends its member since F2 (below).
   `docs/modules/promotion.md`, "For loyalty members". Tests: `PromotionMemberRunsTest`, `PromotionEngineConventionGoldenTest`.
 - Promotions for loyalty members, B4: at the sale, the hold, a held ticket saved again, its payment and an exchange, the
   server prices a ticket with a member price again, with the member saved on it, and refuses (409, nothing written) a price
@@ -38,6 +38,10 @@ Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the
   the store's loyalty is on (`loyaltyEnabled`); the one that makes a store qualify, or stop, sends these promotions again for
   it, or removes them, without a save. `docs/modules/promotion.md`, "For loyalty members". Tests:
   `HoPromotionServiceTest.membersToTheStoresThatUseThem`, `membersFollowTheHeartbeat`, `PromotionDownHandlerTest.forMembers`.
+- Promotions for loyalty members, F2 (the till, see the front's changelog): the price and cart answers say when the price, or
+  the ticket discount, is a member one (`memberPrice`), and a held ticket when its ticket discount was (`memberOffer`); both
+  absent otherwise. `docs/modules/promotion.md`, "At the till (F2)". Tests: `PromotionMemberRunsTest`,
+  `HeldTicketMemberAnswerTest`.
 
 ### DB script
 - `db/3.10.0/update.sql`: the version check (3.9.1 / 3.10.0), the `loyalty-level-key` section (the column, the key of the

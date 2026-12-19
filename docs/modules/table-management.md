@@ -92,6 +92,7 @@ regression for regular POS use.
   - `splitBillLines` computed — maps cart items to SalesLine-like objects using `item.salesLineId` as `id`
   - `onSplitDone(sale)` — prints receipt, shows toast, clears store state, navigates to table grid
   - `onSplitError(msg)` — shows error toast
+  - 3.10.0: `openSplitBill` first saves the table again when the member, or the member prices, it was saved with are gone (`docs/modules/promotion.md`, "At the till (F2)")
 - **i18n** (`en.json`, `fr.json`, `ar.json`) — added:
   - `pos.tableSelection.*` keys (title, session, refresh, closeSession, loading, empty, occupied, tableLabel, total, items, justNow, action.*, transfer.*, closeConfirm.*)
   - `pos.itemSelection.backToTables`, `pos.itemSelection.tableIndicator`

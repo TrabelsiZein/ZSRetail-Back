@@ -48,6 +48,10 @@ public class CartCalculateResponseDTO {
 	 */
 	private List<PriceCalculateResponseDTO> lineResults = new ArrayList<>();
 
+	/** 3.10.0, F2: true when the ticket discount above is a promotion for loyalty members; else absent. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Boolean memberPrice;
+
 	// 3.6.0, conventions step 2, part B2: each field only when set (a call without a card answers the JSON of before)
 
 	/** The ticket discount above is a promotion reserved to this convention (it beat the public one). */

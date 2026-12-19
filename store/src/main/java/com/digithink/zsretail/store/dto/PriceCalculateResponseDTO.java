@@ -75,6 +75,10 @@ public class PriceCalculateResponseDTO {
 	 */
 	private Boolean acrossLines;
 
+	/** 3.10.0, F2: true when this price comes from a promotion for loyalty members (the till marks the line); else absent. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Boolean memberPrice;
+
 	// 3.6.0, conventions step 2, part B2: each field only when set (a call without a card answers the JSON of before)
 
 	/** This line's price comes from a promotion reserved to this convention (run 2 beat the public price). */
