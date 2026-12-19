@@ -1,7 +1,7 @@
 # The pending tickets, and the switch that turns them off (3.9.1, store)
 
 A pending ticket is a sale put on hold at the till: a `sales_header` with the status `PENDING`, its lines, no payment, in
-the cashier's open session. The window that lists them: `../frontend.md`, "pending tickets window".
+the cashier's open session. It keeps its convention card and its loyalty member (3.9.1, `loyalty.md`). The window that lists them: `../frontend.md`, "pending tickets window".
 
 ## The setting
 

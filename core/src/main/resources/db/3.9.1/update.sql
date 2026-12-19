@@ -75,7 +75,8 @@ DELETE FROM APP_RELEASE_NOTES WHERE version = '3.9.1';
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.9.1', 'NEW', N'Paramètres généraux : un magasin peut désactiver les tickets en attente (« Caisse et clôture »). La caisse ne met alors plus aucune vente en attente ; les tickets déjà en attente restent accessibles pour être terminés ou annulés.'),
 ('3.9.1', 'NEW', N'Paramètres généraux : un magasin peut exiger un motif et demander un numéro d''autorisation (optionnel ou obligatoire) pour chaque prélèvement fait à la caisse pendant la session (« Caisse et clôture »). Le numéro figure sur le bon, dans le Journal et dans les détails de la session. Le retrait du tiroir à la clôture n''est pas concerné.'),
-('3.9.1', 'NEW', N'Rôles : deux nouveaux droits dans « Actions de caisse », « Rembourser en espèces » et « Émettre un bon de retour ». Un magasin peut ainsi laisser le caissier faire un échange seul et demander le badge du responsable pour un remboursement ou un bon de retour. Les rôles qui avaient « Effectuer un retour » gardent les deux : rien ne change tant qu''ils ne sont pas retirés.');
+('3.9.1', 'NEW', N'Rôles : deux nouveaux droits dans « Actions de caisse », « Rembourser en espèces » et « Émettre un bon de retour ». Un magasin peut ainsi laisser le caissier faire un échange seul et demander le badge du responsable pour un remboursement ou un bon de retour. Les rôles qui avaient « Effectuer un retour » gardent les deux : rien ne change tant qu''ils ne sont pas retirés.'),
+('3.9.1', 'FIX', N'Caisse : la carte fidélité reste attachée au ticket au retour de la page de paiement, quand un ticket en attente est repris et après un rechargement de la page pendant une visite « Gestion ». Une carte désactivée entre-temps est retirée, avec un message.');
 GO
 -- <<< section release-notes
 

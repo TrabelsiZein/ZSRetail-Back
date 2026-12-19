@@ -585,6 +585,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		salesHeader.setTableNumber(request.getTableNumber());
 		keepDiscountSource(salesHeader, request); // the till's rights: a recalled ticket keeps its sources
 		stampConvention(salesHeader, convention);
+		attachLoyaltyMember(salesHeader, request); // 3.9.1: the held ticket keeps its loyalty card (no point moves)
 		// completedDate is null for pending sales
 
 		// The request's customer, else the default one (PASSENGER_CUSTOMER); 3.6.0: the selection off, the default one
@@ -682,6 +683,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		}
 		keepDiscountSource(salesHeader, request); // the till's rights: a recalled ticket keeps its sources
 		stampConvention(salesHeader, convention);
+		attachLoyaltyMember(salesHeader, request); // 3.9.1: the card it is held with now (none: taken off)
 
 		salesHeader = save(salesHeader);
 
@@ -1266,15 +1268,14 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		return stampAmount;
 	}
 
-	/** Attaches the loyalty card sent with the sale, if any. Returns the member, or null. */
+	/**
+	 * Attaches the loyalty card sent with the sale, or with the ticket put on hold (3.9.1). Returns the member, or null.
+	 * 3.9.1: without one the ticket has none: a held ticket whose card was taken off at the till does not keep it.
+	 */
 	private LoyaltyMember attachLoyaltyMember(SalesHeader salesHeader, ProcessSaleRequestDTO request) {
-		if (request.getLoyaltyMemberId() == null) {
-			return null;
-		}
-		LoyaltyMember loyaltyMember = loyaltyMemberRepository.findById(request.getLoyaltyMemberId()).orElse(null);
-		if (loyaltyMember != null) {
-			salesHeader.setLoyaltyMember(loyaltyMember);
-		}
+		LoyaltyMember loyaltyMember = request.getLoyaltyMemberId() == null ? null
+				: loyaltyMemberRepository.findById(request.getLoyaltyMemberId()).orElse(null);
+		salesHeader.setLoyaltyMember(loyaltyMember);
 		return loyaltyMember;
 	}
 

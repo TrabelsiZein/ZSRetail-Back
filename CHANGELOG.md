@@ -38,6 +38,12 @@ for a cash refund and a return voucher.
   type". Tests: `TillRightsGuardTest`, `TillRightsEndToEndTest`, `ExchangeServiceTest`, `ReturnTypeRightsScriptTest`.
 - The exchange's French guide: the rights, and the exchange of another store's ticket (it still said it was not possible).
 
+### Fixes
+- A ticket put on hold loses its loyalty member no more: `save-pending` and `update-pending` store `loyaltyMemberId`
+  (`sales_header.loyalty_member_id`, already there: no script), `pending-sales` and `table-tickets` answer `loyaltyMember`. No
+  point moves before the payment; a member taken off at the till is off the ticket. `docs/modules/loyalty.md`, "The member
+  stays on its ticket". Tests: `HeldTicketMemberTest`, `HeldTicketMemberAnswerTest`.
+
 ### Enhancements
 - `DRAWER_LEAVE_CART_NOT_EMPTY` ("Quitter la caisse" with lines in the cart): its text no longer says to put the sale on hold,
   which the store may not allow.

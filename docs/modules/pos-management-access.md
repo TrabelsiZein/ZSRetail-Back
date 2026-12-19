@@ -395,7 +395,7 @@ leave guards; if a navigation is in the way, the watch tries again after 5 s.
 
 - At a visit's start, and at each change of the pos store while it runs, the ticket is written to the tab's storage
   (`posTicketSnapshot` in `sessionStorage`): the cart lines and summary, the codes, the convention card and its
-  limits, the held ticket, the customer, the table, the payments typed (`TICKET_FIELDS`); never the session (checked
+  limits, the held ticket, the customer, the table, the payments typed, the loyalty member (3.9.1) (`TICKET_FIELDS`); never the session (checked
   again on the way to the till) or the till mode. Its owner is the signed-in login.
 - At the start of the page (`main.js`, before the lost-cart check): the signed-in user's own snapshot is put back
   (`RESTORE_TICKET`: no cart note, the cart's record kept), so **no `CART_LOST_ON_RELOAD`**; a snapshot of another

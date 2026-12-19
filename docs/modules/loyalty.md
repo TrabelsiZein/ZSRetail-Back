@@ -546,6 +546,30 @@ A level is a label: the points earned and spent are unchanged.
   head office holds, the fresh read brings the head office's level.
 - Not here: the return screen (it shows the ticket's member and points; not asked), the receipt.
 
+### The member stays on its ticket (3.9.1)
+
+Until 3.9.1 the till lost the member attached to a ticket in three places, and the customer its points: "Retour" from the
+payment page, a ticket put on hold, a page reloaded during a "Gestion" visit. No change to how points are earned or spent.
+
+- **One place at the till**: `loyaltyMember` of the pos store (front), as the convention card; the POS screen and the
+  payment page read and write it there (before: each its own, with a copy in `sessionStorage`). It ends with the ticket: the
+  sale, the exchange or the split paid, the ticket put on hold, a user change.
+- **The POS screen opens** ("Retour", the end of a visit, another page): the member stays only with a cart that has lines. An
+  empty cart starts without one, as before, so a member never goes to the next customer.
+- **A held ticket** keeps it in `sales_header.loyalty_member_id` (the column of the sale, no script): `save-pending` and
+  `update-pending` take `loyaltyMemberId`, no point moves before the payment; `pending-sales` and `table-tickets` answer
+  `loyaltyMember` (id, card, name, points), absent without one. The ticket has the member of the last request: one taken off
+  at the till is off the ticket too, at the next hold or at the payment. A ticket held without a member ends the one of the
+  lines it replaces; a card just attached on an empty cart stays.
+- **The snapshot of a visit** (`libs/till-snapshot.js`) has the member among the ticket's fields.
+- **Back, it is read again** (`libs/ticket-member.js`, `GET /loyalty/member/{id}`): deactivated (a merged card is) or no
+  longer there, the ticket goes on without it and the cashier reads one sentence (`pos.loyalty.memberGone`). No answer: the
+  member stays, the sale decides. While the loyalty is off a held ticket comes back without its member, nothing said.
+- An exchange keeps the original ticket's member (`applyExchangeMember`), not concerned. A part of a table paid apart
+  (split) still carries no member.
+
+Tests: `HeldTicketMemberTest`, `HeldTicketMemberAnswerTest`; front `tools/ticket-member-check.mjs`, `pos-visit-check.mjs`.
+
 ### Member phone number
 
 Requested by Groupe Hammami (2026-09): the phone is required when a member is created and must be unique, so a cashier who can't find a member by name (spelling variants) can't give them a second card.

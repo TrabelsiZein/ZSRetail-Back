@@ -364,6 +364,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 				saleMap.put("customer", sale.getCustomer());
 				saleMap.put("salesLines", salesLines);
 				putHeldCard(saleMap, sale, heldCards);
+				putHeldMember(saleMap, sale);
 
 				result.add(saleMap);
 			}
@@ -414,6 +415,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 				saleMap.put("customer", sale.getCustomer());
 				saleMap.put("salesLines", salesLines);
 				putHeldCard(saleMap, sale, heldCards);
+				putHeldMember(saleMap, sale);
 				// 3.6.0, conventions C4: a table ticket with a card tells its parts already paid apart (the till locks its card)
 				if (saleMap.containsKey("conventionCardNumber")) {
 					saleMap.put("splitPartsPaid", service.splitPartsPaid(sale));
@@ -472,6 +474,24 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			saleMap.put("conventionCode", card.getCode());
 			saleMap.put("conventionName", card.getName());
 		}
+	}
+
+	/**
+	 * 3.9.1: a held ticket's loyalty member for the till to put back on recall (it reads the member again then); nothing
+	 * without one.
+	 */
+	static void putHeldMember(Map<String, Object> saleMap, SalesHeader sale) {
+		com.digithink.zsretail.core.model.LoyaltyMember member = sale.getLoyaltyMember();
+		if (member == null) {
+			return;
+		}
+		Map<String, Object> held = new HashMap<>();
+		held.put("id", member.getId());
+		held.put("cardNumber", member.getCardNumber());
+		held.put("firstName", member.getFirstName());
+		held.put("lastName", member.getLastName());
+		held.put("loyaltyPoints", member.getLoyaltyPoints());
+		saleMap.put("loyaltyMember", held);
 	}
 
 	/**
