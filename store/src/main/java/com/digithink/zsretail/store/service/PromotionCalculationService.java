@@ -122,8 +122,8 @@ public class PromotionCalculationService {
 		return applicationModeService != null && !applicationModeService.isPosCustomerSelectionEnabled();
 	}
 
-	/** Run 1: the promotions for everybody (no convention). */
-	static final Predicate<Promotion> PUBLIC = p -> p.getConventionId() == null;
+	/** Run 1: the promotions for everybody (no convention; 3.10.0, B2: nor for loyalty members, given to nobody yet). */
+	static final Predicate<Promotion> PUBLIC = p -> p.getConventionId() == null && !Promotion.isForMembers(p);
 
 	/** Run 2: the promotions reserved to one convention, never a free-piece or a cross-product one. */
 	static Predicate<Promotion> reservedTo(Long conventionId) {
@@ -701,6 +701,13 @@ public class PromotionCalculationService {
 		if (p.getEndDate() != null && today.isAfter(p.getEndDate())) {
 			result.put("valid", false);
 			result.put("reason", "EXPIRED");
+			return result;
+		}
+
+		// 3.10.0, B2: for loyalty members: refused at the till until the engine's member run (B3)
+		if (Promotion.isForMembers(p)) {
+			result.put("valid", false);
+			result.put("reason", "RESERVED_TO_MEMBERS");
 			return result;
 		}
 

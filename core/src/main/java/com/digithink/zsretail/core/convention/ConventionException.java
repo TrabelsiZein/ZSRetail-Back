@@ -24,7 +24,9 @@ import com.digithink.zsretail.core.exception.CodedRefusal;
  * CONVENTION_PROMOTION_UNKNOWN (id), CONVENTION_PROMOTION_KIND (kind: FREE_QUANTITY, CROSS_PRODUCT),
  * (CONVENTION_PROMOTION_HEAD_OFFICE until step 6, part D4: no longer answered), CONVENTION_HAS_PROMOTIONS (code,
  * promotions); part F1, the promotions' list:
- * CONVENTION_PROMOTION_FILTER (value);</li>
+ * CONVENTION_PROMOTION_FILTER (value); 3.10.0, a promotion for loyalty members (PromotionMemberRule):
+ * PROMOTION_MEMBERS_AND_CONVENTION, PROMOTION_MEMBERS_KIND (kind), PROMOTION_LEVELS_WITHOUT_MEMBERS,
+ * PROMOTION_LEVELS_NO_PROGRAM, PROMOTION_LEVEL_UNKNOWN;</li>
  * <li>403: CONVENTION_FORBIDDEN (permission); 404: CONVENTION_NOT_FOUND (id), CONVENTION_CARD_NOT_FOUND (ids); 409:
  * CONVENTION_OWNED_BY_HEAD_OFFICE (a store whose promotions are the head office's: decision 2), CONVENTION_CARDS_BUSY
  * (code: a number taken during a generation, try again).</li>

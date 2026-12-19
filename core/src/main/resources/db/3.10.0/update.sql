@@ -1,5 +1,6 @@
 -- ============================================================
--- Version 3.10.0 (in progress) — the fixed key of each loyalty level (loyalty-level-key), release-notes
+-- Version 3.10.0 (in progress) — the fixed key of each loyalty level (loyalty-level-key), the promotions
+-- for loyalty members (promotion-members), release-notes
 -- ============================================================
 -- Deployment order (a database at 3.9.1; CHANGELOG.md, 3.10.0, "Before deployment"):
 --   1) Bring the database to 3.9.1 first (db/3.9.1/update.sql). This script stops, without changing anything, while
@@ -52,6 +53,17 @@ ELSE
 	PRINT N'3.10.0 loyalty-level-key: no loyalty_program_level table, nothing to add.';
 GO
 -- <<< section loyalty-level-key
+
+-- >>> section promotion-members
+-- A promotion for loyalty members (docs/modules/promotion.md, "For loyalty members"), a store and a head office: null,
+-- every promotion of before, is for everybody. In Hibernate's form (PromotionMembersScriptTest): nullable, no default.
+IF COL_LENGTH(N'promotion', N'member_only') IS NULL
+	alter table promotion add member_only bit;
+GO
+IF COL_LENGTH(N'promotion', N'member_level_keys') IS NULL
+	alter table promotion add member_level_keys varchar(1000);
+GO
+-- <<< section promotion-members
 
 -- >>> section release-notes
 -- What the application shows of 3.10.0 (French), written again at each run. Empty until a step tells the users

@@ -294,4 +294,33 @@ public class Promotion extends _BaseEntity {
 	@javax.persistence.Transient
 	@com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
 	private String conventionCode;
+
+	// ─── For loyalty members (3.10.0, step B2) ───────────────────────────────
+
+	/**
+	 * True: for the loyalty members only (docs/modules/promotion.md, "For loyalty members"); null: everybody, as before.
+	 * Never with a convention. In a request: absent keeps the stored value, false is everybody (stored as null). Its
+	 * rules: PromotionMemberRule; locked once the promotion is used, as conventionId.
+	 */
+	@Column(name = "member_only")
+	private Boolean memberOnly;
+
+	/**
+	 * With memberOnly: the fixed keys of the loyalty levels it is for (LoyaltyProgramLevel.levelKey), comma-separated as
+	 * dayOfWeek; null: every member. In a request: absent keeps the stored keys, an empty text is every member.
+	 */
+	@Column(name = "member_level_keys", length = MEMBER_LEVEL_KEYS_MAX)
+	private String memberLevelKeys;
+
+	public static final int MEMBER_LEVEL_KEYS_MAX = 1000;
+
+	/** The names of memberLevelKeys, for the event log only (PromotionMemberRule.label): never stored nor in the JSON. */
+	@javax.persistence.Transient
+	@com.fasterxml.jackson.annotation.JsonIgnore
+	private String memberLevelNames;
+
+	/** For the loyalty members only. */
+	public static boolean isForMembers(Promotion promotion) {
+		return Boolean.TRUE.equals(promotion.getMemberOnly());
+	}
 }

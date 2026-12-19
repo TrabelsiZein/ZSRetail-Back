@@ -586,6 +586,45 @@ Tests: `PromotionReservedTest` (core, the real rule over `ConventionTestBed` and
 `PromotionDownHandlerTest.neverReserved`.
 (These two head office tests and `neverReserved` were replaced by step 6's, below.)
 
+#### For loyalty members (3.10.0, step B2)
+
+A promotion is for everybody, for a convention, or for the loyalty members: never two. Step B2 stores the choice and
+keeps it out of the public promotions; **until the engine's member run (B3) a member promotion applies to nobody**, and no
+page shows the fields yet.
+
+**Columns** (`db/3.10.0/update.sql`, section `promotion-members`, a store and a head office): `promotion.member_only`
+(`bit`; null: everybody, every promotion of before) and `promotion.member_level_keys` (`varchar(1000)`: the fixed keys of
+the loyalty levels, `docs/modules/loyalty.md`, "The level's fixed key", comma-separated as `day_of_week`; null: every
+member).
+
+**In a request** (`PromotionMemberRule`, called by `PromotionService.save` after the convention's rule): `memberOnly` absent
+or null keeps the stored value, `false` is everybody, `true` is members; `memberLevelKeys` absent or null keeps the stored
+keys, an empty text is every member. A page that does not know the fields never makes a member promotion one for everybody.
+Refusals, 400 `{error, code, params}`:
+
+| Case | Code |
+|---|---|
+| For members and reserved to a convention | `PROMOTION_MEMBERS_AND_CONVENTION` |
+| "Buy N, get M free" or "buy A, get B", as for a convention | `PROMOTION_MEMBERS_KIND` (`kind`: `FREE_QUANTITY`, `CROSS_PRODUCT`) |
+| Level keys without `memberOnly` | `PROMOTION_LEVELS_WITHOUT_MEMBERS` |
+| A level key while no loyalty programme is active (every member: accepted) | `PROMOTION_LEVELS_NO_PROGRAM` |
+| A key that is none of the current programme's levels | `PROMOTION_LEVEL_UNKNOWN` |
+
+Only the keys the stored promotion does not hold are checked, so a level deleted since never blocks another change; a copy
+("Dupliquer") is a new promotion, all its keys are checked. The programme's levels are read whether its levels are switched
+on or not.
+
+- **Lock**: `memberOnly` and `memberLevelKeys` are locked fields once the promotion is used in a sale, as `conventionId`.
+- **Engine**: `PromotionCalculationService.PUBLIC` leaves the member promotions out (item price, cart, "buy A, get B");
+  `validatePromoCode` answers `{valid: false, reason: RESERVED_TO_MEMBERS}`.
+- **List**: `?convention=public` leaves them out too.
+- **Head office**: `HoPromotionService.load` sends a member promotion to no store, whatever its version, until its copy says
+  it is for members (B5): its code goes as removed, so no store holds it as a promotion for everybody.
+- **Event log**: the line "Réservée à: membres fidélité" or "membres fidélité (Gold, Silver)", only for a member promotion.
+
+Tests: `PromotionMembersTest`, `PromotionConventionColumnTest.memberColumns`, `PromotionConventionFilterTest.membersNotPublic`
+(core), `PromotionMembersFilterTest` (store), `HoPromotionServiceTest.membersNeverDown` (head office).
+
 #### Promotions reserved to a convention at a head office (3.6.0, conventions step 6, part D4)
 
 - **The head office saves them** with the store's rules (`PromotionConventionRule`; `CONVENTION_PROMOTION_HEAD_OFFICE`

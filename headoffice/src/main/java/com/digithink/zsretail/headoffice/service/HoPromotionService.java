@@ -104,6 +104,11 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 			if (!targetsById.get(promotion.getId()).includes(store.getId())) {
 				continue;
 			}
+			// 3.10.0, B2: a promotion for loyalty members goes to no store before its copy says so (step B5): its code goes as
+			// removed, so a store never holds it as a promotion for everybody
+			if (Promotion.isForMembers(promotion)) {
+				continue;
+			}
 			// 3.6.0, conventions step 6, part D4: a promotion reserved to a convention goes with its convention's code,
 			// only to a store of 3.6.0 or later (decision 5: an older store would ignore the code and give the benefit
 			// to everybody); an older store, a version not reported yet, or a convention not found: not loaded, its

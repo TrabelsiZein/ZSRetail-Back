@@ -364,6 +364,11 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		if (p.getConventionId() != null) {
 			m.put("Réservée à", p.getConventionCode() != null ? p.getConventionCode() : "convention " + p.getConventionId());
 		}
+		// 3.10.0: the same line only for a promotion for loyalty members, with its levels' names (PromotionMemberRule.label)
+		if (Promotion.isForMembers(p)) {
+			m.put("Réservée à", p.getMemberLevelKeys() == null ? "membres fidélité" : "membres fidélité ("
+					+ (p.getMemberLevelNames() != null ? p.getMemberLevelNames() : "niveaux choisis") + ")");
+		}
 		return m;
 	}
 

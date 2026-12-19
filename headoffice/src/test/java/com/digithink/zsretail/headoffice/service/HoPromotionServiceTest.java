@@ -336,6 +336,31 @@ class HoPromotionServiceTest {
 	}
 
 	@Test
+	@DisplayName("3.10.0, B2: a promotion for loyalty members goes to no store before B5, whatever its version; a store that"
+			+ " already has it gets its removal; made for everybody again, it goes down")
+	void membersNeverDown() throws Exception {
+		a.setAppVersion("3.10.0");
+		b.setAppVersion("3.9.1");
+		Promotion p = create("P1");
+		create("P2");
+		String cursorA = pull(a, "").getCursor();
+		String cursorB = pull(b, "").getCursor();
+
+		Promotion members = promotion(p.getId(), "P1");
+		members.setMemberOnly(true);
+		promotionService.save(members);
+		CopiesDownAnswerDTO toA = pull(a, cursorA);
+		for (CopiesDownAnswerDTO answer : Arrays.asList(toA, pull(b, cursorB))) {
+			assertTrue(answer.getRecords().isEmpty());
+			assertEquals(Collections.singletonList("P1"), answer.getRemoved());
+		}
+		assertEquals(Collections.singletonList("P2"), codes(pull(store(9L, "RS09"), "")), "a new store");
+
+		promotionService.save(promotion(p.getId(), "P1"));
+		assertEquals(Collections.singletonList("P1"), codes(pull(a, toA.getCursor())));
+	}
+
+	@Test
 	@DisplayName("3.6.0, D4: a reserved promotion is never copied without its convention's code (it would travel as public)")
 	void neverACopyWithoutItsCode() {
 		Promotion reserved = promotion(5L, "R1");

@@ -217,9 +217,12 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 		return ResponseEntity.ok(rule.choices(current));
 	}
 
-	/** The promotion with its convention's code (read only: the list, the event log). */
+	/** The promotion with its convention's code (read only: the list, the event log) and its levels' names (the event log). */
 	private Promotion labelled(Promotion promotion) {
 		PromotionConventionRule rule = promotionService.getConventionRule();
+		if (promotionService.getMemberRule() != null) {
+			promotionService.getMemberRule().label(promotion); // 3.10.0
+		}
 		return rule == null ? promotion : rule.label(promotion);
 	}
 

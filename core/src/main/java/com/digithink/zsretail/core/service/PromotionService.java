@@ -64,6 +64,14 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		return conventionRule;
 	}
 
+	/** 3.10.0, B2: the rules of a promotion for loyalty members (always present; null in the older unit tests). */
+	@Autowired(required = false)
+	private PromotionMemberRule memberRule;
+
+	public PromotionMemberRule getMemberRule() {
+		return memberRule;
+	}
+
 	@Override
 	protected _BaseRepository<Promotion, Long> getRepository() {
 		return promotionRepository;
@@ -111,6 +119,11 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		// while convention.enabled is off
 		if (conventionRule != null) {
 			conventionRule.apply(promotion, promotion.getId() == null ? null
+					: promotionRepository.findById(promotion.getId()).orElse(null));
+		}
+		// 3.10.0, B2: for loyalty members, after the convention's rule (never both)
+		if (memberRule != null) {
+			memberRule.apply(promotion, promotion.getId() == null ? null
 					: promotionRepository.findById(promotion.getId()).orElse(null));
 		}
 		PromotionHeadOfficeHooks hooks = headOfficeHooks();
@@ -327,7 +340,8 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	 * Locked fields (when used): promotionType, benefitType, discountPercentage,
 	 * discountAmount, freeQuantity, scope, item, itemFamily, itemSubFamily, itemCategory, itemSection (3.1.0),
 	 * groupItems, getItem, navItemNo, groupNavItemNos, getNavItemNo (3.1.0), minimumQuantity, minimumAmount,
-	 * requiresCode, code, conventionId (3.6.0: "Réservée à", as the save gives it).
+	 * requiresCode, code, conventionId (3.6.0: "Réservée à", as the save gives it),
+	 * memberOnly, memberLevelKeys (3.10.0, as the save gives them).
 	 *
 	 * Allowed fields (always): name, description, startDate, endDate, active,
 	 * priority, timeStart, timeEnd, dayOfWeek.
@@ -386,6 +400,11 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 				: conventionRule.wanted(updated.getConventionId(), existing.getConventionId());
 		if (!Objects.equals(existing.getConventionId(), wantedConvention))
 			violations.add("conventionId");
+		// 3.10.0, B2: for loyalty members, as the save gives it (a field absent keeps the stored one)
+		if (PromotionMemberRule.wantedMembers(updated, existing) != Promotion.isForMembers(existing))
+			violations.add("memberOnly");
+		if (!PromotionMemberRule.wantedKeys(updated, existing).equals(PromotionMemberRule.keysOf(existing)))
+			violations.add("memberLevelKeys");
 
 		if (!violations.isEmpty()) {
 			throw new IllegalStateException(
@@ -452,13 +471,14 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	}
 
 	/**
-	 * 3.6.0: "public" (for everybody: no convention), "reserved" (to any convention) or a convention's id (its
+	 * 3.6.0: "public" (for everybody: no convention, 3.10.0 nor for members), "reserved" (to any convention) or a convention's id (its
 	 * promotions: the convention page's Promotions tab). Another value: CONVENTION_PROMOTION_FILTER (400).
 	 */
 	static Specification<Promotion> byConvention(String convention) {
 		String value = convention.trim();
 		if ("public".equalsIgnoreCase(value)) {
-			return (root, query, cb) -> cb.isNull(root.get("conventionId"));
+			return (root, query, cb) -> cb.and(cb.isNull(root.get("conventionId")),
+					cb.or(cb.isNull(root.get("memberOnly")), cb.isFalse(root.get("memberOnly"))));
 		}
 		if ("reserved".equalsIgnoreCase(value)) {
 			return (root, query, cb) -> cb.isNotNull(root.get("conventionId"));

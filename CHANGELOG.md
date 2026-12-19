@@ -6,17 +6,22 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.10.0 — in progress (branch `release/3.10.0`, opened from tag `v3.9.1` on 2026-12-19)
 
-Topic: promotions for loyalty members. Step B1 (the levels' fixed key) built.
+Topic: promotions for loyalty members. Steps B1 (the levels' fixed key) and B2 (the promotion's fields and rules) built.
 
 ### Features
 - Promotions for loyalty members, B1: each level of a loyalty programme has a fixed key (`loyalty_program_level.level_key`),
   created once, kept when the level is renamed or its starting points change, copied from the head office to the stores;
   the head office sends the programme again to a store whose version reaches 3.10.0. No reclassification, nothing on the
   screens, the member still holds its level by name. `docs/modules/loyalty.md`, "The level's fixed key".
+- Promotions for loyalty members, B2: a promotion may be for the loyalty members (`memberOnly`), all or some levels
+  (`memberLevelKeys`), never also for a convention nor a free-piece or "buy A, get B" one; the two fields locked once used.
+  Until the engine's member run (B3) such a promotion applies to nobody: left out of the prices, the cart and the promo
+  codes (`RESERVED_TO_MEMBERS`), and a head office sends it to no store (B5). Nothing changes for the promotions of before.
+  `docs/modules/promotion.md`, "For loyalty members".
 
 ### DB script
 - `db/3.10.0/update.sql`: the version check (3.9.1 / 3.10.0), the `loyalty-level-key` section (the column, the key of the
-  levels of before), an empty `release-notes` section and `APP_VERSION` 3.10.0.
+  levels of before), the `promotion-members` section (`promotion.member_only`, `member_level_keys`), an empty `release-notes` section and `APP_VERSION` 3.10.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

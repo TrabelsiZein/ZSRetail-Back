@@ -66,6 +66,21 @@ class PromotionConventionColumnTest {
 				"the convention table first");
 	}
 
+	@Test
+	@DisplayName("3.10.0: member_only and member_level_keys in Hibernate's form, guarded; the rows of before not written")
+	void memberColumns() throws Exception {
+		String create = hibernatePromotionTable();
+		String script = normalised(script("3.10.0").replaceAll("(?m)--.*$", ""));
+		for (String name : new String[] { "member_only", "member_level_keys" }) {
+			Matcher column = Pattern.compile("[(,] ?(" + name + " [a-z]+(\\(\\d+\\))?)(,|\\))").matcher(create);
+			assertTrue(column.find(), "nullable, no default: " + create);
+			assertTrue(script.contains("if col_length(n'promotion', n'" + name + "') is null alter table promotion add "
+					+ column.group(1) + ";"), column.group(1));
+		}
+		assertFalse(create.contains("member_level_names"), "the event log's names are @Transient");
+		assertFalse(script.contains("update promotion"), "a promotion of before stays for everybody (null)");
+	}
+
 	/** Hibernate's create statement of promotion, over every entity of core (its references), normalised. */
 	private static String hibernatePromotionTable() throws Exception {
 		StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
@@ -106,8 +121,13 @@ class PromotionConventionColumnTest {
 	}
 
 	private static String script() throws Exception {
-		try (InputStream in = PromotionConventionColumnTest.class.getResourceAsStream("/db/3.6.0/update.sql")) {
-			assertTrue(in != null, "db/3.6.0/update.sql on the class path");
+		return script("3.6.0");
+	}
+
+	private static String script(String version) throws Exception {
+		try (InputStream in = PromotionConventionColumnTest.class.getResourceAsStream("/db/" + version
+				+ "/update.sql")) {
+			assertTrue(in != null, "db/" + version + "/update.sql on the class path");
 			return new String(in.readAllBytes(), StandardCharsets.UTF_8);
 		}
 	}

@@ -95,6 +95,17 @@ class PromotionConventionFilterTest {
 	}
 
 	@Test
+	@DisplayName("3.10.0: a promotion for loyalty members is not public (nor reserved to a convention); among all")
+	void membersNotPublic() {
+		persisted("MB-1", null, true);
+		bed.tx(() -> bed.session.createQuery("update Promotion set memberOnly = true where code = 'MB-1'").executeUpdate());
+		bed.tx(() -> bed.session.createQuery("update Promotion set memberOnly = false where code = 'PUB-2'").executeUpdate());
+		assertEquals(List.of("PUB-1", "PUB-2"), codes(null, null, "public"));
+		assertEquals(List.of("MS-1", "MS-2", "PT-1"), codes(null, null, "reserved"));
+		assertEquals(List.of("MB-1", "MS-1", "MS-2", "PT-1", "PUB-1", "PUB-2"), codes(null, null, null));
+	}
+
+	@Test
 	@DisplayName("API: the page labelled; 400 {code, params} for another value; module off: the filter ignored, as before")
 	void api() {
 		ResponseEntity<?> page = api.getAllPaginated(0, 20, null, null, String.valueOf(minSante));
