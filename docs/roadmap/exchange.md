@@ -124,7 +124,8 @@ Front (`../ZSRetail-Front`, `src/libs/exchange.js`, `tools/exchange-check.mjs`):
   card, none sent; a rest with the voucher allowed: a line "Un bon de retour de X TND sera imprimé pour le reste"; not
   allowed: the line, then "Le client renonce à X TND" confirmed before the send. `paidAmount` sent = the customer's
   payments + the credit used (as a voucher counts in a sale's). A 403 `TILL_RIGHT_REQUIRED` is asked with a badge
-  and its grant put on the return (MAKE_RETURN) or the sale (a manual discount). `EXCHANGE_FORFEIT_NOT_CONFIRMED`
+  and its grant put on the return (MAKE_RETURN; 3.9.1: ISSUE_RETURN_VOUCHER for a rest kept as a voucher, `typeGrant`,
+  `../modules/badge-permissions.md`) or the sale (a manual discount). `EXCHANGE_FORFEIT_NOT_CONFIRMED`
   from the server (its amount differs) asks the confirmation once and sends again. Any refusal: the page as it was.
 - Printing: the sale ticket's credit row "Échange" (a payment with `exchangeCredit`, its own row, no voucher number;
   its reprint too); the voucher only for `KEPT_AS_VOUCHER`, after the ticket's window, with "Reste à utiliser" (a

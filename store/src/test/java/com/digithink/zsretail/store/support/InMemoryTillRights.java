@@ -198,6 +198,11 @@ public final class InMemoryTillRights {
 			}
 
 			@Override
+			public void checkReturnType(ProcessReturnRequestDTO request, BadgePermission action, UserAccount user,
+					CashierSession session, String ref) {
+			}
+
+			@Override
 			public void checkPendingCancel(String token, UserAccount user, CashierSession session, String ref) {
 			}
 

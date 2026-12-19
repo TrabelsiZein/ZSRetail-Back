@@ -36,7 +36,9 @@ import lombok.extern.log4j.Log4j2;
  * except closing with a cash difference, which the server took from an admin or a badge only.</li>
  * </ul>
  * The five are BadgePermission.STEP_C (the 3.2.0 cash movement is never given here: ZZDataInitializer and db/3.2.0 step
- * 16 give it to ADMIN and RESPONSIBLE).
+ * 16 give it to ADMIN and RESPONSIBLE). 3.9.1: a role given MAKE_RETURN here gets the two rights of a return's type with it
+ * (BadgePermission.RETURN_TYPES, one right until then): on a store upgraded from before 3.1.0, db/3.9.1/update.sql ran
+ * before this start, when no role held MAKE_RETURN yet.
  * The role named ADMIN gets the five rights always (the 2.2.2 admin is never asked); a role without an active user gets
  * none. Rights are only added (a role created at this start keeps the five of its seed). The matrix is logged, the
  * retired setting row deleted, and the read-only row {@link #MARKER} written: the migration never runs again (the
@@ -99,8 +101,11 @@ public class TillRightsMigration {
 		Map<String, String> matrix = new LinkedHashMap<>();
 		for (AppRole role : roles) {
 			Set<String> keys = rights.getOrDefault(role.getId(), EnumSet.noneOf(BadgePermission.class)).stream()
-					.map(BadgePermission::key).collect(Collectors.toSet());
+					.map(BadgePermission::key).collect(Collectors.toCollection(HashSet::new));
 			Set<String> permissions = new HashSet<>(role.getPermissions() != null ? role.getPermissions() : new HashSet<>());
+			if (keys.contains(BadgePermission.MAKE_RETURN.key()) && !permissions.contains(BadgePermission.MAKE_RETURN.key())) {
+				BadgePermission.RETURN_TYPES.forEach(action -> keys.add(action.key())); // 3.9.1
+			}
 			if (permissions.addAll(keys)) {
 				role.setPermissions(permissions);
 				role.setUpdatedBy("System");

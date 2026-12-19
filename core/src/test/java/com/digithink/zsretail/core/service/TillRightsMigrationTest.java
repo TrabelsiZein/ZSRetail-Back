@@ -248,6 +248,14 @@ public class TillRightsMigrationTest {
 		return Arrays.stream(actions).map(BadgePermission::key).collect(Collectors.toSet());
 	}
 
+	/** 3.9.1: the rights, and the two of a return's type a role given MAKE_RETURN by the migration gets with it. */
+	private static Set<String> withReturnTypes(BadgePermission... actions) {
+		Set<String> keys = new HashSet<>(keys(actions));
+		keys.add("till:cash-refund");
+		keys.add("till:issue-return-voucher");
+		return keys;
+	}
+
 	private static final String ALL_FIVE = "CONSULT_CUSTOMER_LIST,MAKE_RETURN,APPLY_LINE_DISCOUNT,APPLY_TOTAL_DISCOUNT,"
 			+ "CLOSE_SESSION_WITH_DISCREPANCY";
 
@@ -279,9 +287,9 @@ public class TillRightsMigrationTest {
 
 		run.migration(jdbc, TestModes.standalone()).run();
 
-		assertEquals(keys(STEP_C), run.tillRights("ADMIN"));
-		assertEquals(keys(BadgePermission.CONSULT_CUSTOMER_LIST, BadgePermission.MAKE_RETURN,
-				BadgePermission.APPLY_TOTAL_DISCOUNT), run.tillRights("RESPONSIBLE"));
+		assertEquals(withReturnTypes(STEP_C), run.tillRights("ADMIN"));
+		assertEquals(withReturnTypes(BadgePermission.CONSULT_CUSTOMER_LIST, BadgePermission.MAKE_RETURN,
+				BadgePermission.APPLY_TOTAL_DISCOUNT), run.tillRights("RESPONSIBLE"), "3.9.1: with MAKE_RETURN, its two types");
 		assertEquals(Collections.emptySet(), run.tillRights("POS_USER"));
 		assertEquals(Collections.emptySet(), run.tillRights("CONTROLE"));
 		assertEquals(Collections.emptySet(), run.tillRights("VIDE"));
@@ -307,7 +315,7 @@ public class TillRightsMigrationTest {
 
 		run.migration(jdbc, TestModes.standalone()).run();
 
-		assertEquals(keys(STEP_C), run.tillRights("ADMIN"));
+		assertEquals(withReturnTypes(STEP_C), run.tillRights("ADMIN"));
 		for (String other : new String[] { "RESPONSIBLE", "POS_USER", "CONTROLE", "VIDE" }) {
 			assertEquals(Collections.emptySet(), run.tillRights(other), other);
 		}
@@ -326,7 +334,7 @@ public class TillRightsMigrationTest {
 
 		run.migration(jdbc, TestModes.standalone()).run();
 
-		assertEquals(3, run.tillRights("RESPONSIBLE").size());
+		assertEquals(5, run.tillRights("RESPONSIBLE").size(), "the three, and the two types of MAKE_RETURN (3.9.1)");
 		assertEquals(Collections.singletonList(TillRightsMigration.ALWAYS_SHOW_BADGE_SCAN_POPUP), run.deleted);
 	}
 
@@ -367,7 +375,7 @@ public class TillRightsMigrationTest {
 		assertTrue(cards.get(1).listed.isEmpty());
 
 		migration.run();
-		assertEquals(keys(STEP_C), run.tillRights("ADMIN"));
+		assertEquals(withReturnTypes(STEP_C), run.tillRights("ADMIN"));
 		assertEquals(Collections.emptySet(), run.tillRights("RESPONSIBLE"));
 	}
 

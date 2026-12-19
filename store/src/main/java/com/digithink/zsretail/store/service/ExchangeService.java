@@ -12,6 +12,7 @@ import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.ReturnVoucher;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.UserAccount;
+import com.digithink.zsretail.core.model.enumeration.BadgePermission;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
 import com.digithink.zsretail.core.repository.PaymentMethodRepository;
 import com.digithink.zsretail.core.utils.Quantities;
@@ -122,6 +123,9 @@ public class ExchangeService {
 	@Autowired
 	private PaymentMethodRepository paymentMethodRepository;
 
+	@Autowired
+	private TillRightsGuard tillRightsGuard;
+
 	@Autowired(required = false)
 	private TillEvents tillEvents;
 
@@ -182,6 +186,12 @@ public class ExchangeService {
 			throw new ExchangeRefusal(409, ExchangeRefusal.FORFEIT_NOT_CONFIRMED,
 					"The return voucher is not allowed: the customer gives up " + rest + " (to confirm)", "amount", rest,
 					"credit", credit, "total", total);
+		}
+		// 3.9.1: the rest kept as a voucher is a voucher given to the customer: its right. Nothing given back (no rest, or
+		// the rest given up): MAKE_RETURN alone, already checked by the return
+		if (rest > 0.0 && voucherAllowed) {
+			tillRightsGuard.checkReturnType(returnRequest, BadgePermission.ISSUE_RETURN_VOUCHER, currentUser,
+					returned.getCashierSession(), "EXCHANGE of " + returnRequest.getTicketNumber());
 		}
 
 		// 3. The new ticket: the voucher first, then the customer's payments; the member of the ticket given back

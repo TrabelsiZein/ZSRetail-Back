@@ -348,6 +348,7 @@ public class ZZDataInitializer {
 		permissions.addAll(CASH_MOVEMENT_PERMISSIONS); // 3.2.0, POS machines step 5
 		permissions.add(OPEN_MACHINE_SESSION_PERMISSION); // 3.9.0: open the session of a POS machine
 		permissions.addAll(CART_PERMISSIONS); // 3.6.0: removing a cart line, emptying the cart
+		permissions.addAll(RETURN_TYPE_PERMISSIONS); // 3.9.1: a return in cash, as a voucher
 		permissions.addAll(POS_MACHINES_ADMIN_PERMISSIONS); // 3.2.0: the POS machines page, RFID or not
 		permissions.addAll(EVENT_LOG_ADMIN_PERMISSIONS); // 3.4.0, event log step 6: the Journal page
 		permissions.addAll(TICKET_TEMPLATE_ADMIN_PERMISSIONS); // 3.5.0, ticket templates step 2: "Modèles de tickets"
@@ -415,6 +416,14 @@ public class ZZDataInitializer {
 	 * db/3.6.0/update.sql. The store restricts them on the Roles page. Never on a head office (no till).
 	 */
 	static final Set<String> CART_PERMISSIONS = BadgePermission.CART.stream().map(BadgePermission::key)
+			.collect(Collectors.toCollection(HashSet::new));
+
+	/**
+	 * 3.9.1 (ZEN): the two rights of a return's type (till:cash-refund, till:issue-return-voucher), on every role of a new
+	 * store database, which all hold till:make-return; the roles of a database of before holding it from
+	 * db/3.9.1/update.sql, once. Not given back to ADMIN at a start, as till:make-return itself. Never on a head office.
+	 */
+	static final Set<String> RETURN_TYPE_PERMISSIONS = BadgePermission.RETURN_TYPES.stream().map(BadgePermission::key)
 			.collect(Collectors.toCollection(HashSet::new));
 
 	/**
@@ -704,6 +713,7 @@ public class ZZDataInitializer {
 		RESPONSIBLE_PERMISSIONS.addAll(CASH_MOVEMENT_PERMISSIONS); // 3.2.0, POS machines step 5 (not the cashier's)
 		RESPONSIBLE_PERMISSIONS.add(OPEN_MACHINE_SESSION_PERMISSION); // 3.9.0: not the cashier's
 		RESPONSIBLE_PERMISSIONS.addAll(CART_PERMISSIONS); // 3.6.0: removing a cart line, emptying the cart
+		RESPONSIBLE_PERMISSIONS.addAll(RETURN_TYPE_PERMISSIONS); // 3.9.1: a return in cash, as a voucher
 	}
 
 	private static final java.util.Set<String> POS_PERMISSIONS = new java.util.HashSet<>(
@@ -711,6 +721,7 @@ public class ZZDataInitializer {
 	static {
 		POS_PERMISSIONS.addAll(TILL_PERMISSIONS); // step C: the cashier's too; the store restricts them on the Roles page
 		POS_PERMISSIONS.addAll(CART_PERMISSIONS); // 3.6.0: the cashier's too, as the five
+		POS_PERMISSIONS.addAll(RETURN_TYPE_PERMISSIONS); // 3.9.1: the cashier's too, as till:make-return
 	}
 
 	/**

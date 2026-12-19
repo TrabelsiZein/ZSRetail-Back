@@ -4,8 +4,12 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import com.digithink.zsretail.core.model.enumeration.ReturnType;
+import com.digithink.zsretail.store.model.TillGrant;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 @Data
 public class ProcessReturnRequestDTO {
@@ -26,6 +30,22 @@ public class ProcessReturnRequestDTO {
 	 * role does not hold the right; null otherwise (TillRightsGuard).
 	 */
 	private String tillGrant;
+
+	/**
+	 * 3.9.1: the grant token of a badge scan for the return's type: CASH_REFUND, or ISSUE_RETURN_VOUCHER (a voucher return, or
+	 * the rest of an exchange kept as a voucher). Null when the role holds it, or when the badge of {@link #tillGrant}
+	 * covers it (TillRightsGuard.checkReturnType).
+	 */
+	private String typeGrant;
+
+	/**
+	 * 3.9.1: the grant this request used for MAKE_RETURN, set by TillRightsGuard.checkReturn, never read from the request:
+	 * one badge scan is enough for one return.
+	 */
+	@JsonIgnore
+	@ToString.Exclude
+	@EqualsAndHashCode.Exclude
+	private TillGrant returnGrantUsed;
 
 	@Data
 	public static class ReturnLineDTO {

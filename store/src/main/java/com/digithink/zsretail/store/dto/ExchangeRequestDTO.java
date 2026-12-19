@@ -10,8 +10,9 @@ import lombok.Data;
 public class ExchangeRequestDTO {
 
 	/**
-	 * The return, as for process-return: ticketNumber, returnLines, notes, returnedEpcs, tillGrant (MAKE_RETURN). The
-	 * returnType is not read: an exchange's return is always made with a voucher (its credit).
+	 * The return, as for process-return: ticketNumber, returnLines, notes, returnedEpcs, tillGrant (MAKE_RETURN), typeGrant
+	 * (3.9.1: ISSUE_RETURN_VOUCHER, only when the rest is kept as a voucher). The returnType is not read: an exchange's
+	 * return is always made with a voucher (its credit).
 	 */
 	private ProcessReturnRequestDTO returnRequest;
 

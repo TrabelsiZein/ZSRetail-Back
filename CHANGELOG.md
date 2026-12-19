@@ -6,11 +6,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.9.1 — in progress (branch `release/3.9.1`, opened from `release/3.9.0` at e464db65 on 2026-12-19; no tag v3.9.0 yet)
 
-Topics: a store may turn the pending tickets off; the reason and the authorisation number of a prélèvement.
+Topics: a store may turn the pending tickets off; the reason and the authorisation number of a prélèvement; separate till rights
+for a cash refund and a return voucher.
 
 ### Before deployment (a database at 3.9.0)
 - Run `db/3.9.1/update.sql` (a customer at 3.8.0: `db/3.9.0/update.sql` first). Nothing changes for an existing customer: the
-  pending tickets stay on until General setup turns them off.
+  pending tickets stay on until General setup turns them off, and the roles that make returns hold the two new rights.
 
 ### Features
 - The General setup switch "Tickets en attente" (`PENDING_TICKETS_ENABLED`, "Caisse et clôture", a store only, created `true` at
@@ -28,13 +29,23 @@ Topics: a store may turn the pending tickets off; the reason and the authorisati
   column only when a movement has one) and the event's text. The dépense, the apport and the withdrawal of the clôture do not
   change. `GET /config` sends `withdrawalNoteRequired` and `withdrawalAuthorisationNumber`. `docs/modules/cash-sessions.md`.
 
+- Two till rights split from "Effectuer un retour" (ZEN): `CASH_REFUND` ("Rembourser en espèces", `till:cash-refund`) and
+  `ISSUE_RETURN_VOUCHER` ("Émettre un bon de retour", `till:issue-return-voucher`), needed on top of `MAKE_RETURN` for a return
+  in cash or as a voucher, checked by `process-return`, and by `/exchange` when its rest is kept as a voucher; an exchange that
+  gives nothing back needs `MAKE_RETURN` only. The role's, else a badge: a new `typeGrant` in the request, or the badge that
+  already authorised this return (one scan for one return); else 403 `TILL_RIGHT_REQUIRED` naming the right. Every role holding
+  `till:make-return` gets the two: nothing changes for an existing customer. `docs/modules/badge-permissions.md`, "A return's
+  type". Tests: `TillRightsGuardTest`, `TillRightsEndToEndTest`, `ExchangeServiceTest`, `ReturnTypeRightsScriptTest`.
+- The exchange's French guide: the rights, and the exchange of another store's ticket (it still said it was not possible).
+
 ### Enhancements
 - `DRAWER_LEAVE_CART_NOT_EMPTY` ("Quitter la caisse" with lines in the cart): its text no longer says to put the sale on hold,
   which the store may not allow.
 
 ### DB script
 - `db/3.9.1/update.sql`: the version check (3.9.0 / 3.9.1), the `withdrawal-authorisation` section
-  (`cash_movement.authorisation_number`, a store only), the `release-notes` section and `APP_VERSION` 3.9.1.
+  (`cash_movement.authorisation_number`, a store only), the `return-type-rights` section (the two new till rights to the roles
+  holding `till:make-return`, once), the `release-notes` section and `APP_VERSION` 3.9.1.
 
 ### Build
 - Version 3.9.1 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.9.1`.

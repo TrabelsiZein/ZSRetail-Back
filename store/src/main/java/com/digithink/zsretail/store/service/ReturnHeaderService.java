@@ -530,6 +530,14 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 
 		// Step D: the return needs the role's right or the grant of a badge scan (403 otherwise, nothing written)
 		tillRightsGuard.checkReturn(request, currentUser, currentSession, "RETURN of " + request.getTicketNumber());
+		// 3.9.1: and the right of its type, money given back or a voucher; an exchange's is asked by ExchangeService, only
+		// when a voucher is left to the customer
+		if (!exchange) {
+			tillRightsGuard.checkReturnType(request, request.getReturnType() == ReturnType.RETURN_VOUCHER
+					? com.digithink.zsretail.core.model.enumeration.BadgePermission.ISSUE_RETURN_VOUCHER
+					: com.digithink.zsretail.core.model.enumeration.BadgePermission.CASH_REFUND, currentUser, currentSession,
+					"RETURN of " + request.getTicketNumber());
+		}
 
 		// Get all sales lines for the original ticket
 		List<SalesLine> originalSalesLines = salesLineRepository.findBySalesHeader(originalSalesHeader);

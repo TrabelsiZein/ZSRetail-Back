@@ -1,9 +1,9 @@
 package com.digithink.zsretail.core.model.enumeration;
 
 /**
- * The eight till actions that need a right (customer list, return, line and total discount, closing a session with a
- * cash difference; 3.2.0, POS machines step 5: a cash movement; 3.6.0: removing a cart line, emptying the cart). The
- * constant name is what the database stores
+ * The ten till actions that need a right (customer list, return, line and total discount, closing a session with a
+ * cash difference; 3.2.0, POS machines step 5: a cash movement; 3.6.0: removing a cart line, emptying the cart; 3.9.1:
+ * a return refunded in cash, a return given as a voucher). The constant name is what the database stores
  * (badge_scan_log.functionality, till_grant.action) and what the till sends to POST /badge/scan; {@link #key()} is the
  * role permission key (app_role_permission) that holds the right since step C, served to the frontend by GET /config
  * (tillActions).
@@ -11,6 +11,13 @@ package com.digithink.zsretail.core.model.enumeration;
 public enum BadgePermission {
 	CONSULT_CUSTOMER_LIST("till:consult-customer-list", false),
 	MAKE_RETURN("till:make-return", true),
+	/** 3.9.1 (ZEN): a return refunded in cash, on top of MAKE_RETURN (TillRightsGuard.checkReturnType). */
+	CASH_REFUND("till:cash-refund", true),
+	/**
+	 * 3.9.1 (ZEN): a return given as a voucher, on top of MAKE_RETURN; the voucher kept for the rest of an exchange too. An
+	 * exchange that gives nothing back needs MAKE_RETURN only.
+	 */
+	ISSUE_RETURN_VOUCHER("till:issue-return-voucher", true),
 	APPLY_LINE_DISCOUNT("till:apply-line-discount", true),
 	APPLY_TOTAL_DISCOUNT("till:apply-total-discount", true),
 	CLOSE_SESSION_WITH_DISCREPANCY("till:close-session-with-discrepancy", true),
@@ -44,6 +51,14 @@ public enum BadgePermission {
 	 */
 	public static final java.util.Set<BadgePermission> CART = java.util.Collections.unmodifiableSet(
 			java.util.EnumSet.of(REMOVE_LINE, EMPTY_CART));
+
+	/**
+	 * 3.9.1 (ZEN): the two rights of a return's type. Who holds MAKE_RETURN gets them: every role of a new store database
+	 * (ZZDataInitializer), the roles of a database of before (db/3.9.1/update.sql, once), a role given MAKE_RETURN by
+	 * TillRightsMigration. Never given back at a start: a store restricts them on the Roles page.
+	 */
+	public static final java.util.Set<BadgePermission> RETURN_TYPES = java.util.Collections.unmodifiableSet(
+			java.util.EnumSet.of(CASH_REFUND, ISSUE_RETURN_VOUCHER));
 
 	private final String key;
 	private final boolean checkedOnRequest;

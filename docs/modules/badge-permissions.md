@@ -4,10 +4,11 @@ The design of 3.1.0 (till authorisation, steps S to E). A till right belongs to 
 lends its owner's role rights at the till; the server checks the rights on the requests that do the actions, and logs
 every pass. The history of the steps is at the end.
 
-## The eight actions
+## The ten actions
 
 Five since 3.1.0 (step C: `BadgePermission.STEP_C`), the sixth, `CASH_MOVEMENT`, since 3.2.0 (POS machines step 5:
-`cash-sessions.md`, "Cash movements"), `REMOVE_LINE` and `EMPTY_CART` since 3.6.0 (`BadgePermission.CART`, below).
+`cash-sessions.md`, "Cash movements"), `REMOVE_LINE` and `EMPTY_CART` since 3.6.0 (`BadgePermission.CART`, below),
+`CASH_REFUND` and `ISSUE_RETURN_VOUCHER` since 3.9.1 (`BadgePermission.RETURN_TYPES`, "A return's type" below).
 
 `BadgePermission` (core) is the one registry: the constant name is what the database stores and what the till sends,
 `key()` the role permission, `checkedOnRequest()` whether one request does the action (step D). `GET /config` serves
@@ -17,13 +18,41 @@ list of its own (labels: i18n `pos.badge.permissions.<code lower case>`).
 | Code | Role permission | Where | Checked on the request |
 |---|---|---|---|
 | `CONSULT_CUSTOMER_LIST` | `till:consult-customer-list` | the till's Customers button, the payment page's customer chip, the customer list | no |
-| `MAKE_RETURN` | `till:make-return` | the till's Returns button and the return screen | `process-return` |
+| `MAKE_RETURN` | `till:make-return` | the till's Returns button and the return screen; the one right of an exchange that gives nothing back | `process-return`, `/exchange` |
+| `CASH_REFUND` (3.9.1) | `till:cash-refund` | "Traiter le retour" with the cash refund, on top of `MAKE_RETURN` | `process-return` (`TillRightsGuard.checkReturnType`) |
+| `ISSUE_RETURN_VOUCHER` (3.9.1) | `till:issue-return-voucher` | "Traiter le retour" with the voucher, and "Valider l'échange" when its rest is kept as a voucher, on top of `MAKE_RETURN` | `process-return`, `/exchange` (the same) |
 | `APPLY_LINE_DISCOUNT` | `till:apply-line-discount` | the line discount dialog (till) | each manual line discount of a sale or pending request |
 | `APPLY_TOTAL_DISCOUNT` | `till:apply-total-discount` | the total discount dialog (payment page) | the manual header discount of a sale or pending request |
 | `CLOSE_SESSION_WITH_DISCREPANCY` | `till:close-session-with-discrepancy` | closing a session whose counted cash differs from the expected cash | the close |
 | `CASH_MOVEMENT` (3.2.0) | `till:cash-movement` | the till's "Mouvement de caisse" (cash out of / into the drawer) | `POST /cash-movement` (`TillRightsGuard.checkCashMovement`: the role, else the grant; the movement keeps who authorised it) |
 | `REMOVE_LINE` (3.6.0) | `till:remove-line` | a cart line's bin; the minus button at a quantity of 1 or less (the line goes) | no |
 | `EMPTY_CART` (3.6.0) | `till:empty-cart` | "Vider le panier" (after its confirmation); a held ticket taken back while the cart has lines | no |
+
+### A return's type (3.9.1, ZEN)
+
+A store may let the cashier make an exchange alone and ask the responsible's badge for a cash refund or a voucher.
+
+| What the customer leaves with | Rights |
+|---|---|
+| cash (`SIMPLE_RETURN`) | `MAKE_RETURN` + `CASH_REFUND` |
+| a voucher (`RETURN_VOUCHER`) | `MAKE_RETURN` + `ISSUE_RETURN_VOUCHER` |
+| an exchange, the new items worth as much or more | `MAKE_RETURN` |
+| an exchange, the new items worth less, the voucher allowed: the rest stays on a voucher | `MAKE_RETURN` + `ISSUE_RETURN_VOUCHER` |
+| an exchange, the new items worth less, the voucher not allowed: the customer gives the rest up | `MAKE_RETURN` |
+
+- **When**: `MAKE_RETURN` opens the screen, as before; the type's right is asked when the cashier validates (the return
+  screen, or the payment page of an exchange: its rest is known only there). Cancelled: nothing recorded, the screen stays.
+- **One scan for one return**: the badge whose grant gave `MAKE_RETURN` to this very request covers the type too when its
+  owner's role holds it (a second `BADGE` row of `badge_scan_log`, no second grant). The till then asks nothing; if the
+  owner's role lacks it, the 403 names the type's right and the till asks a badge holding it. Otherwise (the cashier's own
+  role holds `MAKE_RETURN`) the type's scan gives its own grant, sent as `typeGrant` (`returnRequest.typeGrant` of an
+  exchange). The used grant is kept on the request by the guard (`returnGrantUsed`, never read from the JSON).
+- **The server** checks before anything is written (an exchange: after its return and before its new ticket, the
+  transaction rolled back on a 403).
+- **Who holds them**: every role of a new store database; the roles holding `till:make-return` from the section
+  `return-type-rights` of `db/3.9.1/update.sql`, once (a second run never gives back a right taken away); on a store
+  upgraded from before 3.1.0, a role given `MAKE_RETURN` by `TillRightsMigration`, which runs after the scripts. ADMIN does
+  not get them back at a start, as `till:make-return`.
 
 ### Removing a line, emptying the cart (3.6.0, ZEN)
 
@@ -218,7 +247,8 @@ Nothing changes for anyone on the day of the upgrade until an administrator edit
   role, grants per line and header, used, expired, other action, other session, unknown, a race, the discounts that
   need nothing, the pending credit, returns, the grant's issue and lifetime), `CashierSessionDiscrepancyRightTest`
   (the close), `BadgeServiceInactiveOwnerTest`, `UserRoleChangeRuleTest` (the administrator is the system role),
-  `ZZDataInitializerRolesTest` (the seed; 3.6.0 `cartRights`), `TillLineRightsScriptTest` (the 3.6.0 script),
+  `ZZDataInitializerRolesTest` (the seed; 3.6.0 `cartRights`, 3.9.1 `returnTypeRights`), `TillLineRightsScriptTest` (the
+  3.6.0 script), `ReturnTypeRightsScriptTest` (the 3.9.1 script), `ExchangeServiceTest.voucherRightForTheRest`,
   `PendingCancelRightTest` (3.6.0: the real sale service and guard: refused without the right, the role, a grant used
   once, the grants that do not count, a grant only when asked for a request), `PendingCancelAPITest` (the 403 and the
   body's grant), `BadgeScanLogOrderTest` (the history newest first),

@@ -357,11 +357,12 @@ class AppConfigAPITest {
 	}
 
 	@Test
-	@DisplayName("Step B: tillActions is the registry, the eight BadgePermission constants (3.2.0: CASH_MOVEMENT; 3.6.0: REMOVE_LINE, EMPTY_CART) with their till:* keys in order, on every store; empty on a head office")
+	@DisplayName("Step B: tillActions is the registry, the ten BadgePermission constants (3.2.0: CASH_MOVEMENT; 3.6.0: REMOVE_LINE, EMPTY_CART; 3.9.1: CASH_REFUND, ISSUE_RETURN_VOUCHER) with their till:* keys in order, on every store; empty on a head office")
 	void tillActions() throws Exception {
-		List<String> codes = Arrays.asList("CONSULT_CUSTOMER_LIST", "MAKE_RETURN", "APPLY_LINE_DISCOUNT",
-				"APPLY_TOTAL_DISCOUNT", "CLOSE_SESSION_WITH_DISCREPANCY", "CASH_MOVEMENT", "REMOVE_LINE", "EMPTY_CART");
-		List<String> keys = Arrays.asList("till:consult-customer-list", "till:make-return", "till:apply-line-discount",
+		List<String> codes = Arrays.asList("CONSULT_CUSTOMER_LIST", "MAKE_RETURN", "CASH_REFUND",
+				"ISSUE_RETURN_VOUCHER", "APPLY_LINE_DISCOUNT", "APPLY_TOTAL_DISCOUNT", "CLOSE_SESSION_WITH_DISCREPANCY", "CASH_MOVEMENT", "REMOVE_LINE", "EMPTY_CART");
+		List<String> keys = Arrays.asList("till:consult-customer-list", "till:make-return", "till:cash-refund",
+				"till:issue-return-voucher", "till:apply-line-discount",
 				"till:apply-total-discount", "till:close-session-with-discrepancy", "till:cash-movement",
 				"till:remove-line", "till:empty-cart");
 		for (AppConfigDTO store : Arrays.asList(standalone(), dynamics(), linkedStore())) {
@@ -376,7 +377,7 @@ class AppConfigAPITest {
 			assertEquals(codes, actualCodes, "codes");
 			assertEquals(keys, actualKeys, "keys");
 			// step D: no request checks the customer list; 3.6.0: nor the two cart rights (the cart is the browser's)
-			assertEquals(Arrays.asList(false, true, true, true, true, true, false, false), actualChecked,
+			assertEquals(Arrays.asList(false, true, true, true, true, true, true, true, false, false), actualChecked,
 					"checkedOnRequest");
 			for (BadgePermission action : BadgePermission.values()) {
 				assertEquals("till:" + action.name().toLowerCase().replace('_', '-'), action.key(), action.name());

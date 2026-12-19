@@ -209,6 +209,10 @@ public class AccessEvents {
 				return "Consulter la liste des clients";
 			case MAKE_RETURN:
 				return "Effectuer un retour";
+			case CASH_REFUND:
+				return "Rembourser en espèces";
+			case ISSUE_RETURN_VOUCHER:
+				return "Émettre un bon de retour";
 			case APPLY_LINE_DISCOUNT:
 				return "Appliquer une remise sur la ligne";
 			case APPLY_TOTAL_DISCOUNT:

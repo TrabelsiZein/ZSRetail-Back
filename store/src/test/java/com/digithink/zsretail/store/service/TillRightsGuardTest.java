@@ -2,6 +2,7 @@ package com.digithink.zsretail.store.service;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -370,6 +371,90 @@ class TillRightsGuardTest {
 		assertEquals("RETURN of T1", rights.last().getConsumedByRef());
 		assertEquals(Reason.GRANT_USED, refused(() -> guard.checkReturn(request, cashier, session, "RETURN of T1"))
 				.getReason());
+	}
+
+	private static UserAccount owner(long id, String username, BadgePermission... held) {
+		com.digithink.zsretail.core.model.AppRole role = new com.digithink.zsretail.core.model.AppRole(username, username,
+				false);
+		role.setPermissions(new java.util.HashSet<>());
+		for (BadgePermission right : held) {
+			role.getPermissions().add(right.key());
+		}
+		UserAccount user = new UserAccount();
+		user.setId(id);
+		user.setUsername(username);
+		user.setActive(true);
+		user.setAppRole(role);
+		return user;
+	}
+
+	/** A return's two checks, as ReturnHeaderService makes them. */
+	private void checkBoth(ProcessReturnRequestDTO request, BadgePermission type, UserAccount user) {
+		guard.checkReturn(request, user, session, "RETURN of T1");
+		guard.checkReturnType(request, type, user, session, "RETURN of T1");
+	}
+
+	@Test
+	@DisplayName("3.9.1, a return's type: the role's right (ROLE); else its own grant, once (BADGE); MAKE_RETURN alone never"
+			+ " opens it, and one type never opens the other")
+	void returnTypes() {
+		UserAccount returnsOnly = owner(40, "amira", RETURN);
+		UserAccount cashToo = owner(41, "sami", RETURN, BadgePermission.CASH_REFUND);
+		for (BadgePermission type : BadgePermission.RETURN_TYPES) {
+			ProcessReturnRequestDTO request = new ProcessReturnRequestDTO();
+			TillRightRequiredException none = refused(() -> checkBoth(request, type, returnsOnly));
+			assertEquals(type, none.getAction());
+			assertEquals(Reason.NO_GRANT, none.getReason());
+
+			request.setTypeGrant(rights.grant(type, 7L, returnsOnly, responsible));
+			rights.log.clear();
+			assertDoesNotThrow(() -> checkBoth(request, type, returnsOnly));
+			assertEquals(2, rights.log.size());
+			assertEquals(GrantedBy.ROLE, rights.log.get(0).getGrantedBy(), "the return: the cashier's own right");
+			assertEquals(GrantedBy.BADGE, rights.log.get(1).getGrantedBy());
+			assertEquals(type, rights.log.get(1).getFunctionality());
+			assertEquals(Reason.GRANT_USED, refused(() -> checkBoth(request, type, returnsOnly)).getReason());
+		}
+		assertDoesNotThrow(() -> checkBoth(new ProcessReturnRequestDTO(), BadgePermission.CASH_REFUND, cashToo));
+		assertEquals(BadgePermission.ISSUE_RETURN_VOUCHER, refused(() -> checkBoth(new ProcessReturnRequestDTO(),
+				BadgePermission.ISSUE_RETURN_VOUCHER, cashToo)).getAction());
+	}
+
+	@Test
+	@DisplayName("3.9.1, one scan for one return: the badge used for MAKE_RETURN covers the type when its owner's role holds it"
+			+ " (two BADGE rows, one grant); an owner without it: 403 of the type; never from the request itself")
+	void oneScanForOneReturn() throws Exception {
+		UserAccount nothing = owner(42, "cashier9");
+		UserAccount full = owner(43, "karim", RETURN, BadgePermission.CASH_REFUND);
+		UserAccount returnsOnly = owner(44, "lea", RETURN);
+		ProcessReturnRequestDTO request = new ProcessReturnRequestDTO();
+		request.setTillGrant(rights.grant(RETURN, 7L, nothing, full));
+		int grants = rights.grants.size();
+		rights.log.clear();
+		assertDoesNotThrow(() -> checkBoth(request, BadgePermission.CASH_REFUND, nothing));
+		assertEquals(grants, rights.grants.size());
+		assertEquals(java.util.Arrays.asList(RETURN, BadgePermission.CASH_REFUND), rights.log.stream()
+				.map(row -> row.getFunctionality()).collect(java.util.stream.Collectors.toList()));
+		rights.log.forEach(row -> {
+			assertEquals(GrantedBy.BADGE, row.getGrantedBy());
+			assertEquals("karim", row.getScannedUser().getUsername());
+		});
+
+		ProcessReturnRequestDTO other = new ProcessReturnRequestDTO();
+		other.setTillGrant(rights.grant(RETURN, 7L, nothing, returnsOnly));
+		assertEquals(BadgePermission.CASH_REFUND,
+				refused(() -> checkBoth(other, BadgePermission.CASH_REFUND, nothing)).getAction());
+
+		// the same request object checked again by a role holding MAKE_RETURN: the earlier badge counts no more
+		assertEquals(BadgePermission.CASH_REFUND,
+				refused(() -> checkBoth(request, BadgePermission.CASH_REFUND, returnsOnly)).getAction());
+
+		com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper()
+				.configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+		org.junit.jupiter.api.Assertions.assertNull(json.readValue(
+				"{\"ticketNumber\":\"T1\",\"returnGrantUsed\":{\"badgeCode\":\"X\"}}", ProcessReturnRequestDTO.class)
+				.getReturnGrantUsed(), "set by the server only");
+		assertFalse(json.writeValueAsString(request).contains("returnGrantUsed"));
 	}
 
 	// ─── Grants ────────────────────────────────────────────────────

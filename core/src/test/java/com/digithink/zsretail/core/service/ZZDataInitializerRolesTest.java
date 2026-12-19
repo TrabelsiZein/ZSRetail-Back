@@ -143,6 +143,7 @@ class ZZDataInitializerRolesTest {
 		expected.add(CASH_MOVEMENT); // 3.2.0, POS machines step 5
 		expected.add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		expected.addAll(CART_RIGHTS); // 3.6.0: removing a cart line, emptying the cart
+		expected.addAll(RETURN_TYPE_RIGHTS); // 3.9.1: a return in cash, as a voucher
 		expected.addAll(POS_MACHINES); // 3.2.0: the POS machines page, every store
 		expected.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		expected.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
@@ -362,6 +363,32 @@ class ZZDataInitializerRolesTest {
 		assertTrue(Collections.disjoint(CART_RIGHTS, headOffice.get("ADMIN").getPermissions()), "head office");
 		assertTrue(Collections.disjoint(CART_RIGHTS, staticSet("ADMIN_PERMISSIONS")));
 		assertTrue(Collections.disjoint(CART_RIGHTS, staticSet("HEAD_OFFICE_ADMIN_PERMISSIONS")));
+	}
+
+	/** 3.9.1 (ZEN): a return in cash, a return as a voucher. */
+	private static final Set<String> RETURN_TYPE_RIGHTS = new HashSet<>(
+			java.util.Arrays.asList("till:cash-refund", "till:issue-return-voucher"));
+
+	@Test
+	@DisplayName("3.9.1: till:cash-refund and till:issue-return-voucher on every role of a new store (all hold till:make-return);"
+			+ " no role of before gets them at a start, ADMIN neither (the script gives them once); never on a head office")
+	void returnTypeRights() throws Exception {
+		assertEquals(RETURN_TYPE_RIGHTS, staticSet("RETURN_TYPE_PERMISSIONS"), "the keys of BadgePermission.RETURN_TYPES");
+		assertTrue(Collections.disjoint(RETURN_TYPE_RIGHTS, TILL_RIGHTS), "not among the five of step C");
+		for (boolean[] flags : STORE_PROFILES) {
+			Map<String, AppRole> roles = seedRoles(new MockEnvironment(), flags[0], Collections.emptyMap());
+			for (String name : new String[] { "ADMIN", "RESPONSIBLE", "POS_USER" }) {
+				assertTrue(roles.get(name).getPermissions().containsAll(RETURN_TYPE_RIGHTS), name);
+				assertTrue(roles.get(name).getPermissions().contains("till:make-return"), name);
+			}
+		}
+		Map<String, AppRole> before = existingRoles("read:home");
+		seedRoles(new MockEnvironment(), false, before, new ArrayList<>());
+		for (String name : new String[] { "ADMIN", "RESPONSIBLE", "POS_USER" }) {
+			assertTrue(Collections.disjoint(RETURN_TYPE_RIGHTS, before.get(name).getPermissions()), name + " of before");
+		}
+		Map<String, AppRole> headOffice = seedRoles(headOffice(), true, Collections.emptyMap());
+		assertTrue(Collections.disjoint(RETURN_TYPE_RIGHTS, headOffice.get("ADMIN").getPermissions()), "head office");
 	}
 
 	@Test

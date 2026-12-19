@@ -161,10 +161,27 @@ public class TillRightsGuard {
 		return customerService.getDefaultCustomer();
 	}
 
-	/** A return: the right to make it, or the grant of the scan at the Returns button. */
+	/** A return: the right to make it, or the grant of the scan at the Returns button (kept on the request, 3.9.1). */
 	public void checkReturn(ProcessReturnRequestDTO request, UserAccount user, CashierSession session, String ref) {
-		require(BadgePermission.MAKE_RETURN, request.getTillGrant(), null, user, session, ref,
-				EnumSet.noneOf(BadgePermission.class));
+		request.setReturnGrantUsed(null);
+		request.setReturnGrantUsed(require(BadgePermission.MAKE_RETURN, request.getTillGrant(), null, user, session, ref,
+				EnumSet.noneOf(BadgePermission.class)));
+	}
+
+	/**
+	 * 3.9.1 (ZEN): the right of the return's type, after {@link #checkReturn} in the same request: CASH_REFUND (money given
+	 * back) or ISSUE_RETURN_VOUCHER (a voucher given). It passes when the logged user's role holds it (ROLE); else when the
+	 * badge that authorised this very return belongs to a role holding it (BADGE: one scan for one return); else on the
+	 * grant of its own scan ({@code typeGrant}, BADGE); else 403 naming it.
+	 */
+	public void checkReturnType(ProcessReturnRequestDTO request, BadgePermission action, UserAccount user,
+			CashierSession session, String ref) {
+		TillGrant used = request.getReturnGrantUsed();
+		if (used != null && !badgeService.roleHolds(user, action) && badgeService.roleHolds(used.getBadgeOwner(), action)) {
+			badgeService.logBadgePass(used.getScannedBy(), used.getBadgeOwner(), used.getBadgeCode(), action, idOf(session));
+			return;
+		}
+		require(action, request.getTypeGrant(), null, user, session, ref, EnumSet.noneOf(BadgePermission.class));
 	}
 
 	/**
@@ -236,23 +253,25 @@ public class TillRightsGuard {
 		return false;
 	}
 
-	private void require(BadgePermission action, String token, Integer lineIndex, UserAccount user,
+	/** The grant used, null when the role holds the right. */
+	private TillGrant require(BadgePermission action, String token, Integer lineIndex, UserAccount user,
 			CashierSession session, String ref, Set<BadgePermission> rolePassed) {
 		if (badgeService.roleHolds(user, action)) {
 			if (rolePassed.add(action)) {
 				badgeService.logRolePass(user, action, idOf(session));
 			}
-			return;
+			return null;
 		}
-		useGrant(action, token, lineIndex, session, ref);
+		return useGrant(action, token, lineIndex, session, ref);
 	}
 
-	private void useGrant(BadgePermission action, String token, Integer lineIndex, CashierSession session, String ref) {
+	private TillGrant useGrant(BadgePermission action, String token, Integer lineIndex, CashierSession session, String ref) {
 		TillGrant grant = tillGrantService.valid(token, action, idOf(session), lineIndex);
 		tillGrantService.consume(grant, ref, lineIndex);
 		TillRequestGrants.keep(grant); // 3.4.0, event log: the event of this request names the badge's owner
 		badgeService.logBadgePass(grant.getScannedBy(), grant.getBadgeOwner(), grant.getBadgeCode(), action,
 				idOf(session));
+		return grant;
 	}
 
 	/** A discount: a percentage or an amount above 0.001, whatever its source. */

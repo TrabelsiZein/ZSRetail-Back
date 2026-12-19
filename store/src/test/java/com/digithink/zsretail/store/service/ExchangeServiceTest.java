@@ -118,6 +118,27 @@ class ExchangeServiceTest {
 	private final List<Boolean> writesInTransaction = new ArrayList<>();
 	private final ScannedTicketPaymentRepository scannedTickets = mock(ScannedTicketPaymentRepository.class);
 	private RecordingTransactions transactions;
+	/** 3.9.1: the rights of a return's type asked ("ISSUE_RETURN_VOUCHER EXCHANGE of T1"), refused while true. */
+	private final List<String> typesAsked = new ArrayList<>();
+	private boolean refuseTypes;
+	private final TillRightsGuard typeGuard = new TillRightsGuard() {
+		@Override
+		public void checkReturn(ProcessReturnRequestDTO request, com.digithink.zsretail.core.model.UserAccount user,
+				com.digithink.zsretail.core.model.CashierSession session, String ref) {
+		}
+
+		@Override
+		public void checkReturnType(ProcessReturnRequestDTO request,
+				com.digithink.zsretail.core.model.enumeration.BadgePermission action,
+				com.digithink.zsretail.core.model.UserAccount user, com.digithink.zsretail.core.model.CashierSession session,
+				String ref) {
+			typesAsked.add(action + " " + ref);
+			if (refuseTypes) {
+				throw new com.digithink.zsretail.store.exception.TillRightRequiredException(action,
+						com.digithink.zsretail.store.exception.TillRightRequiredException.Reason.NO_GRANT, null);
+			}
+		}
+	};
 	private PaymentMethodRepository methodRepository;
 	private Item a;
 	private long nextId = 50000;
@@ -240,7 +261,7 @@ class ExchangeServiceTest {
 
 		// The return: the real service over the fixture's tickets, stock and settings
 		returns = new ReturnHeaderService();
-		set(returns, ReturnHeaderService.class, "tillRightsGuard", InMemoryTillRights.allowAll());
+		set(returns, ReturnHeaderService.class, "tillRightsGuard", typeGuard);
 		set(returns, ReturnHeaderService.class, "scannedTicketPaymentRepository", scannedTickets);
 		set(returns, _BaseService.class, "currentUserProvider", user);
 		set(returns, ReturnHeaderService.class, "loyaltyService", loyaltyService);
@@ -303,6 +324,7 @@ class ExchangeServiceTest {
 		set(exchange, ExchangeService.class, "returnVoucherService", vouchers);
 		set(exchange, ExchangeService.class, "paymentMethodRepository", methodRepository);
 		set(exchange, ExchangeService.class, "tillEvents", tillEvents);
+		set(exchange, ExchangeService.class, "tillRightsGuard", typeGuard);
 
 		a = f.item("A", 100.0);
 	}
@@ -506,6 +528,46 @@ class ExchangeServiceTest {
 				new ArrayList<>(Arrays.asList(pays(SaleFixture.CASH_METHOD_ID, 20.0))), b), f.cashier));
 		assertEquals(ExchangeRefusal.PAYMENT_NOT_NEEDED, refused.getCode());
 		assertEquals(400, refused.getStatus());
+	}
+
+	@Test
+	@DisplayName("3.9.1: ISSUE_RETURN_VOUCHER only for a rest kept as a voucher, before the new ticket; no rest, a rest given up:"
+			+ " MAKE_RETURN alone; a plain return: the right of its type")
+	void voucherRightForTheRest() throws Exception {
+		Item b = f.item("B", 100.0);
+		Item c = f.item("C", 130.0);
+		Item d = f.item("D", 70.0);
+		exchange.exchange(request(original(null), none(), b), f.cashier);
+		exchange.exchange(request(original(null), new ArrayList<>(Arrays.asList(pays(CARD_METHOD_ID, 30.0))), c), f.cashier);
+		f.settings.put(ReturnSettings.VOUCHER, "false");
+		ExchangeRequestDTO givenUp = request(original(null), none(), d);
+		givenUp.setForfeitConfirmed(true);
+		exchange.exchange(givenUp, f.cashier);
+		assertEquals(Arrays.asList(), typesAsked, "nothing given back to the customer: no extra right");
+
+		f.settings.put(ReturnSettings.VOUCHER, "true");
+		SalesHeader original = original(null);
+		exchange.exchange(request(original, none(), d), f.cashier);
+		assertEquals(Arrays.asList("ISSUE_RETURN_VOUCHER EXCHANGE of " + original.getSalesNumber()), typesAsked);
+
+		refuseTypes = true;
+		SalesHeader again = original(null);
+		int tickets = f.headers.size();
+		assertEquals(com.digithink.zsretail.core.model.enumeration.BadgePermission.ISSUE_RETURN_VOUCHER,
+				assertThrows(com.digithink.zsretail.store.exception.TillRightRequiredException.class,
+						() -> exchange.exchange(request(again, none(), d), f.cashier)).getAction());
+		assertEquals(tickets, f.headers.size(), "refused before the new ticket (the return rolls back with it)");
+
+		refuseTypes = false;
+		typesAsked.clear();
+		f.settings.put("ENABLE_SIMPLE_RETURN", "true");
+		for (ReturnType type : new ReturnType[] { ReturnType.SIMPLE_RETURN, ReturnType.RETURN_VOUCHER }) {
+			ProcessReturnRequestDTO plain = request(original(null), none(), d).getReturnRequest();
+			plain.setReturnType(type);
+			returns.processReturn(plain, f.cashier);
+		}
+		assertEquals(Arrays.asList("CASH_REFUND", "ISSUE_RETURN_VOUCHER"),
+				typesAsked.stream().map(asked -> asked.split(" ")[0]).collect(Collectors.toList()));
 	}
 
 	// ─── Loyalty, events, export ───────────────────────────────────
@@ -772,6 +834,7 @@ class ExchangeServiceTest {
 			context.getBeanFactory().registerSingleton("returnHeaderService", returns);
 			context.getBeanFactory().registerSingleton("salesHeaderService", f.sales);
 			context.getBeanFactory().registerSingleton("returnVoucherService", vouchers);
+			context.getBeanFactory().registerSingleton("tillRightsGuard", typeGuard);
 			context.getBeanFactory().registerSingleton("paymentMethodRepository",
 					readExchangeField("paymentMethodRepository"));
 			context.getBeanFactory().registerSingleton("tillEvents", readExchangeField("tillEvents"));
@@ -1133,6 +1196,7 @@ class ExchangeServiceTest {
 			context.getBeanFactory().registerSingleton("returnHeaderService", returns);
 			context.getBeanFactory().registerSingleton("salesHeaderService", f.sales);
 			context.getBeanFactory().registerSingleton("returnVoucherService", vouchers);
+			context.getBeanFactory().registerSingleton("tillRightsGuard", typeGuard);
 			context.getBeanFactory().registerSingleton("paymentMethodRepository",
 					readExchangeField("paymentMethodRepository"));
 			context.getBeanFactory().registerSingleton("tillEvents", readExchangeField("tillEvents"));
@@ -1303,6 +1367,7 @@ class ExchangeServiceTest {
 			context.getBeanFactory().registerSingleton("returnHeaderService", returns);
 			context.getBeanFactory().registerSingleton("salesHeaderService", f.sales);
 			context.getBeanFactory().registerSingleton("returnVoucherService", vouchers);
+			context.getBeanFactory().registerSingleton("tillRightsGuard", typeGuard);
 			context.getBeanFactory().registerSingleton("paymentMethodRepository",
 					readExchangeField("paymentMethodRepository"));
 			context.getBeanFactory().registerSingleton("tillEvents", readExchangeField("tillEvents"));

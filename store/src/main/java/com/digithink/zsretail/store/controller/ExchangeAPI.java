@@ -27,7 +27,8 @@ import lombok.extern.log4j.Log4j2;
 /**
  * 3.7.0, exchange part 1b (docs/roadmap/exchange.md): POST /exchange, the goods given back and the new ticket in one
  * transaction (ExchangeService). A store only (the store's WAR). The right is the return's: MAKE_RETURN, the role's or a
- * badge's grant (returnRequest.tillGrant); the new ticket's discounts ask theirs as at a sale (saleRequest's grants).
+ * badge's grant (returnRequest.tillGrant); 3.9.1: ISSUE_RETURN_VOUCHER too when the rest is kept as a voucher
+ * (returnRequest.typeGrant, or the same badge); the new ticket's discounts ask theirs as at a sale (saleRequest's grants).
  * <p>
  * The answer: {@code exchange} (credit, creditUsed, newTotal, differencePaid, rest, restMode NONE / KEPT_AS_VOUCHER /
  * FORFEITED, voucherNumber, forfeitedAmount), {@code returnHeader} (as process-return answers, its voucher with the

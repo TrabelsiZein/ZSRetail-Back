@@ -85,6 +85,8 @@ class TillRightsEndToEndTest {
 	private final Map<Long, CashierSession> openSessions = new HashMap<>(); // by user id
 	private UserAccount logged;
 	private MockMvc mvc;
+	/** 3.9.1: the return asks the right of its type too (off: the matrix of MAKE_RETURN alone). */
+	private boolean types;
 	/** 3.4.0, event log step 3: the events of the badge and of the refused requests. */
 	private final com.digithink.zsretail.core.support.InMemoryEventLog events = new com.digithink.zsretail.core.support.InMemoryEventLog();
 
@@ -188,6 +190,10 @@ class TillRightsEndToEndTest {
 			public ReturnHeader processReturn(ProcessReturnRequestDTO request, UserAccount user) {
 				rights.guard.checkReturn(request, user, openSessions.get(user.getId()),
 						"RETURN of " + request.getTicketNumber());
+				if (types) {
+					rights.guard.checkReturnType(request, BadgePermission.ISSUE_RETURN_VOUCHER, user,
+							openSessions.get(user.getId()), "RETURN of " + request.getTicketNumber());
+				}
 				ReturnHeader done = new ReturnHeader();
 				done.setId(200L);
 				done.setReturnNumber("R-1");
@@ -407,6 +413,29 @@ class TillRightsEndToEndTest {
 			assertNotNull(rights.last().getConsumedAt());
 		}
 		assertEquals(4, rights.log.size());
+	}
+
+	@Test
+	@DisplayName("3.9.1: a voucher return by a cashier holding MAKE_RETURN only: 403 ISSUE_RETURN_VOUCHER (a TILL_RIGHT_REFUSED"
+			+ " event), then a badge's grant as typeGrant passes (TILL_RIGHT_USED naming the right); a badge at the opening is enough")
+	void returnType() throws Exception {
+		types = true;
+		logged = cashier;
+		cashier.setAppRole(role("POS_USER", RETURN));
+		assertRefused(request(RETURN, null), BadgePermission.ISSUE_RETURN_VOUCHER, "NO_GRANT");
+		assertTrue(events.only("TILL_RIGHT_REFUSED").getDetails().contains("Émettre un bon de retour"),
+				events.only("TILL_RIGHT_REFUSED").getDetails());
+
+		Map<String, Object> request = returnRequest(null);
+		request.put("typeGrant", scan(responsible, BadgePermission.ISSUE_RETURN_VOUCHER));
+		assertEquals(200, send("/return-header/process-return", request).getStatus());
+		assertEquals(GrantedBy.BADGE, lastRow().getGrantedBy());
+		assertTrue(events.only("TILL_RIGHT_USED").getDetails().contains("Émettre un bon de retour"),
+				events.only("TILL_RIGHT_USED").getDetails());
+
+		cashier.setAppRole(role("POS_USER"));
+		assertEquals(200, request(RETURN, scan(responsible, RETURN)).getStatus(), "one scan, the owner holds both");
+		assertEquals(BadgePermission.ISSUE_RETURN_VOUCHER, lastRow().getFunctionality());
 	}
 
 	@Test
