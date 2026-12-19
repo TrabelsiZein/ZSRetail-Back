@@ -1,6 +1,6 @@
 -- ============================================================
 -- Version 3.10.0 (in progress) — the fixed key of each loyalty level (loyalty-level-key), the promotions
--- for loyalty members (promotion-members), release-notes
+-- for loyalty members (promotion-members), the stores that receive them (ho-loyalty-enabled), release-notes
 -- ============================================================
 -- Deployment order (a database at 3.9.1; CHANGELOG.md, 3.10.0, "Before deployment"):
 --   1) Bring the database to 3.9.1 first (db/3.9.1/update.sql). This script stops, without changing anything, while
@@ -56,7 +56,7 @@ GO
 
 -- >>> section promotion-members
 -- A promotion for loyalty members (docs/modules/promotion.md, "For loyalty members"), a store and a head office: null,
--- every promotion of before, is for everybody. In Hibernate's form (PromotionMembersScriptTest): nullable, no default.
+-- every promotion of before, is for everybody. In Hibernate's form (PromotionConventionColumnTest): nullable, no default.
 IF COL_LENGTH(N'promotion', N'member_only') IS NULL
 	alter table promotion add member_only bit;
 GO
@@ -64,6 +64,15 @@ IF COL_LENGTH(N'promotion', N'member_level_keys') IS NULL
 	alter table promotion add member_level_keys varchar(1000);
 GO
 -- <<< section promotion-members
+
+-- >>> section ho-loyalty-enabled
+-- Whether a store's loyalty is switched on, reported by its heartbeat (docs/modules/head-office.md, "What each store
+-- owns"): a head office sends the promotions for loyalty members only to the stores where it is. In Hibernate's form:
+-- nullable, no default; null until a store of 3.10.0 says it. A store keeps the table empty, or has none.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'loyalty_enabled') IS NULL
+	alter table ho_store add loyalty_enabled bit;
+GO
+-- <<< section ho-loyalty-enabled
 
 -- >>> section release-notes
 -- What the application shows of 3.10.0 (French), written again at each run. Empty until a step tells the users

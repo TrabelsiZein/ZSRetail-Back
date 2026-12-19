@@ -31,6 +31,18 @@ public class HeadOfficeHeartbeatDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private List<String> salesUpstreams;
 
+	/**
+	 * 3.10.0: whether the store's loyalty is switched on (LOYALTY_ENABLED): the head office sends the promotions for
+	 * loyalty members only to a store that uses them (HoPromotionService.receivesMembers); absent from older stores.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Boolean loyaltyEnabled;
+
+	/** As sent before 3.10.0. */
+	public HeadOfficeHeartbeatDTO(String appVersion, Map<String, String> ownership, List<String> salesUpstreams) {
+		this(appVersion, ownership, salesUpstreams, null);
+	}
+
 	/** The version only, as sent before task 3.6. */
 	public HeadOfficeHeartbeatDTO(String appVersion) {
 		this.appVersion = appVersion;

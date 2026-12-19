@@ -247,6 +247,14 @@ public class Store extends _BaseEntity {
 	private String reportedSalesUpstreams;
 
 	/**
+	 * 3.10.0: whether the store's loyalty is switched on, as its last heartbeat that said it; null: never said (older than
+	 * 3.10.0). With ownerLoyalty and appVersion: whether it receives the promotions for loyalty members.
+	 */
+	@JsonIgnore
+	@Column(name = "loyalty_enabled")
+	private Boolean loyaltyEnabled;
+
+	/**
 	 * Task 3.6: DataDomain name to DataOwner name as the store reported it at its last heartbeat, in DataDomain order
 	 * (the shape of GET /config "ownership"); null when the store reported nothing (unknown). A domain whose report
 	 * could not be read is null.

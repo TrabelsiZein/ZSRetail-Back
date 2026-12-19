@@ -60,8 +60,12 @@ class StoreServiceTest {
 				case "deleteById":
 					table.remove(args[0]);
 					return null;
-				case "findAppVersion": // 3.6.0, D4
-					return table.containsKey(args[0]) ? table.get(args[0]).getAppVersion() : null;
+				case "findReported": { // 3.6.0, D4; 3.10.0: the loyalty values
+					Store known = table.get(args[0]);
+					return known == null ? java.util.Collections.emptyList()
+							: java.util.Collections.singletonList(new Object[] { known.getAppVersion(),
+									known.getOwnerLoyalty(), known.getLoyaltyEnabled() });
+				}
 				case "updateContact": {
 					Store contacted = table.get(args[0]);
 					if (contacted == null) {
@@ -69,6 +73,8 @@ class StoreServiceTest {
 					}
 					contacted.setLastContact((LocalDateTime) args[1]);
 					contacted.setAppVersion((String) args[2]);
+					contacted.setOwnerLoyalty((String) args[6]);
+					contacted.setLoyaltyEnabled((Boolean) args[9]);
 					return 1;
 				}
 				default:
@@ -581,6 +587,34 @@ class StoreServiceTest {
 		service.recordContact(store.getId(), "3.10.0", now);
 		service.recordContact(store.getId(), "3.10.1", now);
 		org.mockito.Mockito.verify(loyalty, org.mockito.Mockito.times(1)).levelKeysForStore(store.getId());
+	}
+
+	@org.junit.jupiter.api.Test
+	@DisplayName("3.10.0, B5: the loyalty switch of a heartbeat saved with the contact, kept when a heartbeat does not say it;"
+			+ " never in the JSON; ho_store.loyalty_enabled as db/3.10.0/update.sql adds it, guarded")
+	void loyaltyEnabledReported() throws Exception {
+		Store store = service.create(input("RS01", "Tunis")).getStore();
+		com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO heartbeat =
+				new com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO("3.10.0",
+						java.util.Collections.singletonMap("LOYALTY", "HEAD_OFFICE"), java.util.Collections.emptyList());
+		service.recordContact(store.getId(), heartbeat, LocalDateTime.now());
+		org.junit.jupiter.api.Assertions.assertNull(table.get(store.getId()).getLoyaltyEnabled(), "never said: unknown");
+		heartbeat.setLoyaltyEnabled(true);
+		service.recordContact(store.getId(), heartbeat, LocalDateTime.now());
+		heartbeat.setLoyaltyEnabled(null);
+		service.recordContact(store.getId(), heartbeat, LocalDateTime.now());
+		assertEquals(Boolean.TRUE, table.get(store.getId()).getLoyaltyEnabled());
+		org.junit.jupiter.api.Assertions.assertFalse(new com.fasterxml.jackson.databind.ObjectMapper()
+				.findAndRegisterModules().valueToTree(table.get(store.getId())).has("loyaltyEnabled"));
+
+		assertEquals("loyalty_enabled", Store.class.getDeclaredField("loyaltyEnabled")
+				.getAnnotation(javax.persistence.Column.class).name());
+		try (java.io.InputStream in = getClass().getResourceAsStream("/db/3.10.0/update.sql")) {
+			String script = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).replaceAll("\\s+", " ");
+			String statement = "IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'loyalty_enabled')"
+					+ " IS NULL alter table ho_store add loyalty_enabled bit;";
+			org.junit.jupiter.api.Assertions.assertTrue(script.contains(statement), statement);
+		}
 	}
 
 	private static void inject(Object target, Class<?> declaringClass, String fieldName, Object value) throws Exception {

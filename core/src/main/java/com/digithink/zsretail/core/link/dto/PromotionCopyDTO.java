@@ -93,6 +93,17 @@ public class PromotionCopyDTO {
 	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 	private String conventionCode;
 
+	/**
+	 * 3.10.0: the promotion is for the loyalty members (Promotion.memberOnly), and the fixed keys of the chosen levels
+	 * (Promotion.memberLevelKeys, as stored; null: every member). Not written for any other promotion, whose copy is the
+	 * JSON of before. A store older than 3.10.0 would ignore them and give the benefit to everybody: the head office never
+	 * sends it one (HoPromotionService.receivesMembers).
+	 */
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Boolean memberOnly;
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private String memberLevelKeys;
+
 	/** The copy of a promotion; reads its lazy group items and benefit item (call inside a transaction). */
 	public static PromotionCopyDTO of(Promotion promotion) {
 		PromotionCopyDTO copy = new PromotionCopyDTO();
@@ -134,6 +145,10 @@ public class PromotionCopyDTO {
 						+ " its copy needs the convention's code (PromotionConventionRule.label)");
 			}
 			copy.conventionCode = promotion.getConventionCode();
+		}
+		if (Promotion.isForMembers(promotion)) {
+			copy.memberOnly = Boolean.TRUE;
+			copy.memberLevelKeys = promotion.getMemberLevelKeys();
 		}
 		return copy;
 	}

@@ -365,6 +365,32 @@ class HeadOfficeClientTest {
 	}
 
 	@Test
+	@DisplayName("3.10.0: the heartbeat says whether the loyalty is on (no setting: off); a setting it cannot read is left out")
+	void loyaltyEnabledReported() throws Exception {
+		com.digithink.zsretail.core.config.ApplicationModeService mode = new com.digithink.zsretail.core.config.ApplicationModeService();
+		ReflectionTestUtils.setField(mode, "environment", new org.springframework.mock.env.MockEnvironment());
+		ReflectionTestUtils.invokeMethod(mode, "initOwnership");
+		Object[] setting = new Object[1];
+		GeneralSetupService setup = new GeneralSetupService() {
+			@Override
+			public String findValueByCode(String code) {
+				assertEquals("LOYALTY_ENABLED", code);
+				if (setting[0] instanceof RuntimeException) {
+					throw (RuntimeException) setting[0];
+				}
+				return (String) setting[0];
+			}
+		};
+		HeadOfficeClient withMode = new HeadOfficeClient(restTemplate, setup, URL, KEY, "3.10.0", mode);
+		Object[][] cases = { { "true", true }, { "TRUE", true }, { "false", false }, { null, false },
+				{ new IllegalStateException("database"), null } };
+		for (Object[] each : cases) {
+			setting[0] = each[0];
+			assertEquals(each[1], withMode.heartbeatBody().getLoyaltyEnabled(), String.valueOf(each[0]));
+		}
+	}
+
+	@Test
 	@DisplayName("3.1.0: the pull's read timeout comes from headoffice.copies-down.read-timeout-seconds (default 60 s);"
 			+ " connect 5 s; the heartbeat and pushes keep 10 s")
 	void downReadTimeoutFromTheProperty() throws Exception {

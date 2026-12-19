@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -23,6 +24,7 @@ import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.link.dto.PromotionCopyDTO;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
+import com.digithink.zsretail.core.model.enumeration.DataOwner;
 import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.service.PromotionHeadOfficeHooks;
 import com.digithink.zsretail.core.service.PromotionService;
@@ -98,15 +100,16 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 		List<Promotion> found = promotions.findByCodeIn(codes);
 		Map<Long, StoreTargets> targetsById = targetsOf(found.stream().map(Promotion::getId).collect(Collectors.toList()));
 		boolean reservedAllowed = receivesReserved(store.getAppVersion());
+		boolean membersAllowed = receivesMembers(store.getAppVersion(), store.getOwnerLoyalty(), store.getLoyaltyEnabled());
 		Map<Long, String> conventionCodes = reservedAllowed ? conventionCodesOf(found) : new HashMap<>();
 		Map<String, JsonNode> copies = new LinkedHashMap<>();
 		for (Promotion promotion : found) {
 			if (!targetsById.get(promotion.getId()).includes(store.getId())) {
 				continue;
 			}
-			// 3.10.0, B2: a promotion for loyalty members goes to no store before its copy says so (step B5): its code goes as
-			// removed, so a store never holds it as a promotion for everybody
-			if (Promotion.isForMembers(promotion)) {
+			// 3.10.0, B5: a promotion for loyalty members goes only to a store that understands it and uses the head office's
+			// loyalty programme; to any other its code goes as removed, so a store never holds it as a promotion for everybody
+			if (!membersAllowed && Promotion.isForMembers(promotion)) {
 				continue;
 			}
 			// 3.6.0, conventions step 6, part D4: a promotion reserved to a convention goes with its convention's code,
@@ -134,6 +137,19 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 	 */
 	static boolean receivesReserved(String version) {
 		return atLeast(version, RESERVED_FROM_VERSION);
+	}
+
+	/** 3.10.0, B5: the first version that understands the copy of a promotion for loyalty members. */
+	static final int[] MEMBERS_FROM_VERSION = { 3, 10, 0 };
+
+	/**
+	 * 3.10.0, B5: whether a store may receive a promotion for loyalty members, from what its heartbeat reports (ho_store):
+	 * version 3.10.0 or later, its loyalty the head office's (owner_loyalty) and switched on (loyalty_enabled). Anything
+	 * unknown: no.
+	 */
+	static boolean receivesMembers(String version, String loyaltyOwner, Boolean loyaltyEnabled) {
+		return atLeast(version, MEMBERS_FROM_VERSION) && DataOwner.HEAD_OFFICE.name().equals(loyaltyOwner)
+				&& Boolean.TRUE.equals(loyaltyEnabled);
 	}
 
 	/** Whether a version a store reports is this one ({ 3, 6, 0 }) or later, part by part as numbers; unknown: no. */
@@ -180,14 +196,26 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 	 * while older). Inside the heartbeat's transaction.
 	 */
 	public void reservedForStore(Long storeId) {
-		List<Promotion> reserved = promotions.findAll().stream().filter(p -> p.getConventionId() != null)
-				.collect(Collectors.toList());
-		if (reserved.isEmpty()) {
+		recordAgain(storeId, p -> p.getConventionId() != null);
+	}
+
+	/**
+	 * 3.10.0, B5: a store that starts to receive the promotions for loyalty members, or stops (StoreService.recordContact,
+	 * {@link #receivesMembers}): each one addressed to it is recorded again for it, so its next pull brings them, or their
+	 * removal. Inside the heartbeat's transaction.
+	 */
+	public void membersForStore(Long storeId) {
+		recordAgain(storeId, Promotion::isForMembers);
+	}
+
+	private void recordAgain(Long storeId, Predicate<Promotion> which) {
+		List<Promotion> found = promotions.findAll().stream().filter(which).collect(Collectors.toList());
+		if (found.isEmpty()) {
 			return;
 		}
-		Map<Long, StoreTargets> targetsById = targetsOf(reserved.stream().map(Promotion::getId).collect(Collectors.toList()));
+		Map<Long, StoreTargets> targetsById = targetsOf(found.stream().map(Promotion::getId).collect(Collectors.toList()));
 		StoreTargets store = StoreTargets.of(java.util.Collections.singletonList(storeId));
-		for (Promotion promotion : reserved) {
+		for (Promotion promotion : found) {
 			if (targetsById.get(promotion.getId()).includes(storeId)) {
 				feed.get().recordChange(DataDomain.PROMOTIONS, promotion.getCode(), store);
 			}

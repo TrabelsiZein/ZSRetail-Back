@@ -111,6 +111,21 @@ class PromotionAPIGuardTest {
 	}
 
 	@Test
+	@DisplayName("3.10.0, B5: a promotion for loyalty members received from the head office is only consulted, as the others")
+	void memberPromotionOwnedByHeadOffice() throws Exception {
+		table.get(2L).setMemberOnly(true);
+		table.get(2L).setMemberLevelKeys("k1,k2");
+		PromotionAPI api = api(owned());
+		Promotion everybody = body(2L, "HO1");
+		everybody.setMemberOnly(false);
+		assertConflict(api.update(2L, everybody), PromotionAPI.OWNED_BY_HEAD_OFFICE);
+		assertConflict(api.deleteById(2L), PromotionAPI.OWNED_BY_HEAD_OFFICE);
+		assertEquals(Boolean.TRUE, table.get(2L).getMemberOnly());
+		assertEquals("k1,k2", table.get(2L).getMemberLevelKeys());
+		assertEquals(200, api.getById(2L).getStatusCodeValue());
+	}
+
+	@Test
 	@DisplayName("Promotions local (rule fix): a promotion that came from the head office is edited, deactivated and deleted like a local one; origin kept")
 	void headOfficeRecordOnLocalStore() throws Exception {
 		PromotionAPI api = api(local());

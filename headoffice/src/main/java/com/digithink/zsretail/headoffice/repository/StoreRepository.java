@@ -46,15 +46,20 @@ public interface StoreRepository extends _BaseRepository<Store, Long> {
 	@Modifying
 	@Query("update Store s set s.lastContact = :lastContact, s.appVersion = :appVersion,"
 			+ " s.ownerCatalogue = :catalogue, s.ownerCustomers = :customers, s.ownerPromotions = :promotions,"
-			+ " s.ownerLoyalty = :loyalty, s.ownerSupply = :supply, s.reportedSalesUpstreams = :upstreams where s.id = :id")
+			+ " s.ownerLoyalty = :loyalty, s.ownerSupply = :supply, s.reportedSalesUpstreams = :upstreams,"
+			+ " s.loyaltyEnabled = :loyaltyEnabled where s.id = :id")
 	int updateContact(@Param("id") Long id, @Param("lastContact") LocalDateTime lastContact,
 			@Param("appVersion") String appVersion, @Param("catalogue") String catalogue,
 			@Param("customers") String customers, @Param("promotions") String promotions,
-			@Param("loyalty") String loyalty, @Param("supply") String supply, @Param("upstreams") String upstreams);
+			@Param("loyalty") String loyalty, @Param("supply") String supply, @Param("upstreams") String upstreams,
+			@Param("loyaltyEnabled") Boolean loyaltyEnabled);
 
-	/** 3.6.0, conventions step 6, D4: the version the store reported last (null: never), read before a heartbeat's update. */
-	@Query("select s.appVersion from Store s where s.id = :id")
-	String findAppVersion(@Param("id") Long id);
+	/**
+	 * What the store reported last, read before a heartbeat's update: one row {appVersion, ownerLoyalty, loyaltyEnabled},
+	 * each null when unknown; none for an unknown id. 3.6.0, D4: the version; 3.10.0: the two loyalty values.
+	 */
+	@Query("select s.appVersion, s.ownerLoyalty, s.loyaltyEnabled from Store s where s.id = :id")
+	List<Object[]> findReported(@Param("id") Long id);
 
 	/**
 	 * 3.6.0, conventions step 6, N1: the stores whose reported promotions are the head office's (ho_store.owner_promotions

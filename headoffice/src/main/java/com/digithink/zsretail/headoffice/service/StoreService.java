@@ -456,21 +456,34 @@ public class StoreService extends _BaseService<Store, Long> {
 		// 3.6.0, conventions step 6, D4: the version before this heartbeat, to see it reach 3.6.0 (one read)
 		// 3.10.0: or 3.10.0 (the loyalty levels' keys)
 		HoLoyaltyService loyalty = hoLoyalty == null ? null : hoLoyalty.getIfAvailable();
-		String before = reserved == null && loyalty == null ? null : storeRepository.findAppVersion(id);
+		List<Object[]> reported = storeRepository.findReported(id);
+		Object[] last = reported == null || reported.isEmpty() ? new Object[3] : reported.get(0);
+		String before = (String) last[0];
+		String loyaltyOwner = owner(ownership, DataDomain.LOYALTY);
+		// 3.10.0: a heartbeat that does not say it (an older store, a setting it could not read) keeps the last value
+		Boolean loyaltyOn = heartbeat == null || heartbeat.getLoyaltyEnabled() == null ? (Boolean) last[2]
+				: heartbeat.getLoyaltyEnabled();
 		storeRepository.updateContact(id, when, version,
 				owner(ownership, DataDomain.CATALOGUE), owner(ownership, DataDomain.CUSTOMERS),
-				owner(ownership, DataDomain.PROMOTIONS), owner(ownership, DataDomain.LOYALTY),
-				owner(ownership, DataDomain.SUPPLY), upstreams(heartbeat == null ? null : heartbeat.getSalesUpstreams()));
+				owner(ownership, DataDomain.PROMOTIONS), loyaltyOwner,
+				owner(ownership, DataDomain.SUPPLY), upstreams(heartbeat == null ? null : heartbeat.getSalesUpstreams()),
+				loyaltyOn);
 		if (reserved != null && !HoPromotionService.receivesReserved(before) && HoPromotionService.receivesReserved(version)) {
 			// it got them as removed while older (or before its first heartbeat): its next pull brings them
 			reserved.reservedForStore(id);
+		}
+		// 3.10.0: the store starts to receive the promotions for loyalty members (its version, its loyalty now the head
+		// office's, switched on), or stops: its next pull brings them, or their removal
+		if (reserved != null && HoPromotionService.receivesMembers(before, (String) last[1], (Boolean) last[2])
+				!= HoPromotionService.receivesMembers(version, loyaltyOwner, loyaltyOn)) {
+			reserved.membersForStore(id);
 		}
 		if (loyalty != null && !HoLoyaltyService.keepsLevelKeys(before) && HoLoyaltyService.keepsLevelKeys(version)) {
 			loyalty.levelKeysForStore(id);
 		}
 	}
 
-	/** 3.6.0, conventions step 6, D4: the promotions, for a store whose version reaches 3.6.0. */
+	/** 3.6.0, conventions step 6, D4: the promotions, for a store whose version reaches 3.6.0; 3.10.0: those for members. */
 	@Autowired(required = false)
 	private ObjectProvider<HoPromotionService> hoPromotions;
 

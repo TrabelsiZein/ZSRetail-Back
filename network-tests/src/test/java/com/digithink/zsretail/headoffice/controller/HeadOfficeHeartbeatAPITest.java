@@ -97,6 +97,9 @@ class HeadOfficeHeartbeatAPITest {
 						case "save":
 							saves++;
 							return args[0];
+						case "findReported": // 3.10.0: what the store reported last
+							return Collections.singletonList(
+									new Object[] { row.getAppVersion(), row.getOwnerLoyalty(), row.getLoyaltyEnabled() });
 						case "updateContact":
 							// Same effect as the JPQL update: these columns of the row with this id (task 3.6: and the owners)
 							contactUpdates.add(args);
@@ -111,6 +114,7 @@ class HeadOfficeHeartbeatAPITest {
 							row.setOwnerLoyalty((String) args[6]);
 							row.setOwnerSupply((String) args[7]);
 							row.setReportedSalesUpstreams((String) args[8]);
+							row.setLoyaltyEnabled((Boolean) args[9]);
 							return 1;
 						default:
 							throw new UnsupportedOperationException("Unexpected call: StoreRepository." + method.getName());
@@ -357,7 +361,7 @@ class HeadOfficeHeartbeatAPITest {
 		GeneralSetupService setup = new GeneralSetupService() {
 			@Override
 			public String findValueByCode(String code) {
-				return "RS01";
+				return "LOYALTY_ENABLED".equals(code) ? "true" : "RS01";
 			}
 		};
 		List<String> bodies = new ArrayList<>();
@@ -373,14 +377,15 @@ class HeadOfficeHeartbeatAPITest {
 			server.verify();
 		}
 		assertEquals("{\"appVersion\":\"2.1.0\",\"ownership\":{\"CATALOGUE\":\"LOCAL\",\"CUSTOMERS\":\"LOCAL\","
-				+ "\"PROMOTIONS\":\"HEAD_OFFICE\",\"LOYALTY\":\"LOCAL\",\"SUPPLY\":\"LOCAL\"},\"salesUpstreams\":[\"HEAD_OFFICE\"]}",
-				bodies.get(0));
+				+ "\"PROMOTIONS\":\"HEAD_OFFICE\",\"LOYALTY\":\"LOCAL\",\"SUPPLY\":\"LOCAL\"},\"salesUpstreams\":[\"HEAD_OFFICE\"],"
+				+ "\"loyaltyEnabled\":true}", bodies.get(0));
 		assertEquals("{\"appVersion\":\"2.1.0\"}", bodies.get(1), "as before task 3.6");
 
 		api.heartbeat(principal(), new ObjectMapper().readValue(bodies.get(0), HeadOfficeHeartbeatDTO.class));
 		assertEquals("HEAD_OFFICE", row.getOwnerPromotions());
 		assertEquals("LOCAL", row.getOwnerCatalogue());
 		assertEquals("HEAD_OFFICE", row.getReportedSalesUpstreams());
+		assertEquals(Boolean.TRUE, row.getLoyaltyEnabled(), "3.10.0: the store's loyalty switch");
 	}
 
 	// ─── 3.1.1: a head office that supplies no store (headoffice.supply.source=NONE) ───

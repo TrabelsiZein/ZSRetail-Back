@@ -457,6 +457,12 @@ public class PromotionDownHandler implements DownHandler {
 		// 3.6.0, D4: reserved to the store's copy of its convention (resolved by code); the code kept for the comparison
 		promotion.setConventionId(resolved.conventionId);
 		promotion.setConventionCode(resolved.conventionId == null ? null : copy.getConventionCode());
+		// 3.10.0: for the loyalty members, with the keys of the chosen levels as they come: a level this store does not hold
+		// (yet) matches nobody; absent: for everybody, also a promotion that was for members before
+		if (Boolean.TRUE.equals(copy.getMemberOnly())) {
+			promotion.setMemberOnly(Boolean.TRUE);
+			promotion.setMemberLevelKeys(copy.getMemberLevelKeys());
+		}
 		return promotion;
 	}
 

@@ -586,11 +586,11 @@ Tests: `PromotionReservedTest` (core, the real rule over `ConventionTestBed` and
 `PromotionDownHandlerTest.neverReserved`.
 (These two head office tests and `neverReserved` were replaced by step 6's, below.)
 
-#### For loyalty members (3.10.0, steps B2 to B4)
+#### For loyalty members (3.10.0, steps B2 to B5)
 
 A promotion is for everybody, for a convention, or for the loyalty members: never two. B2 stores the choice and keeps
-it out of the public promotions; B3 is the engine's member run; B4 the server's check of the member prices at each save.
-Still to come: the copy to the stores (B5), the pages (no page shows the fields, **the till does not send its member to the
+it out of the public promotions; B3 is the engine's member run; B4 the server's check of the member prices at each save;
+B5 the copy to the stores. Still to come: the pages (no page shows the fields, **the till does not send its member to the
 price calls yet**, so nothing changes on a till until F2).
 
 **Columns** (`db/3.10.0/update.sql`, section `promotion-members`, a store and a head office): `promotion.member_only`
@@ -618,8 +618,7 @@ on or not.
 - **Lock**: `memberOnly` and `memberLevelKeys` are locked fields once the promotion is used in a sale, as `conventionId`.
 - **Engine**: `PromotionCalculationService.PUBLIC` leaves the member promotions out (item price, cart, "buy A, get B").
 - **List**: `?convention=public` leaves them out too.
-- **Head office**: `HoPromotionService.load` sends a member promotion to no store, whatever its version, until its copy says
-  it is for members (B5): its code goes as removed, so no store holds it as a promotion for everybody.
+- **Head office**: "The copy to the stores (B5)", below.
 - **Event log**: the line "Réservée à: membres fidélité" or "membres fidélité (Gold, Silver)", only for a member promotion.
 
 **The member run (B3)**, `PromotionCalculationService` with `MemberPromotions`:
@@ -693,7 +692,27 @@ Tests: `MemberSaleCheckTest`, `ExchangeServiceTest.memberPrice` (store) for B4;
 `PromotionMemberRunsTest`, `PromotionEngineConventionGoldenTest` (store), `LoyaltyLevelsTest.keyHeld`,
 `PromotionConventionFilterTest.countActiveForMembers` (core) for B3;
 `PromotionMembersTest`, `PromotionConventionColumnTest.memberColumns`, `PromotionConventionFilterTest.membersNotPublic`
-(core), `PromotionMembersFilterTest` (store), `HoPromotionServiceTest.membersNeverDown` (head office).
+(core), `PromotionMembersFilterTest` (store), `HoPromotionServiceTest` (head office: B5).
+
+**The copy to the stores (B5)**:
+
+- **The copy** (`PromotionCopyDTO`) carries `memberOnly` (true) and `memberLevelKeys` (as stored; absent: every member). A
+  public or reserved promotion's copy has neither: the JSON of before.
+- **Which stores** (`HoPromotionService.receivesMembers`): the store's last heartbeat says all three: version 3.10.0 or later
+  (`ho_store.app_version`), its loyalty is the head office's (`owner_loyalty` = `HEAD_OFFICE`) and it is switched on
+  (`loyalty_enabled`, new). Anything unknown: no. A store that does not qualify gets the code as removed (deleted when never
+  used there, else inactive), so it never holds it as a promotion for everybody.
+- **When that changes** (`StoreService.recordContact`, `HoPromotionService.membersForStore`): the heartbeat that makes a store
+  qualify (upgraded, its loyalty now the head office's, switched on) records the member promotions addressed to it again for
+  it: its next pull brings them, nobody saves them. The heartbeat that ends it (its own programme, loyalty off, an older
+  version) does the same, and they arrive as removed.
+- **The store** (`PromotionDownHandler`) stores the two fields as they come; the level keys are not checked: one its programme
+  does not hold yet matches nobody. It only consults them, as every promotion the head office owns (`PromotionAPI`, 409).
+- **The Stores page** says, in a store's details, when it is too old for them (its promotions and loyalty the head office's).
+
+Tests: `HoPromotionServiceTest` (`membersToTheStoresThatUseThem`, `membersFollowTheHeartbeat`), `StoreServiceTest`
+and `HeadOfficeClientTest` (`loyaltyEnabledReported`), `PromotionDownHandlerTest.forMembers`,
+`PromotionAPIGuardTest.memberPromotionOwnedByHeadOffice`.
 
 #### Promotions reserved to a convention at a head office (3.6.0, conventions step 6, part D4)
 

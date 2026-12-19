@@ -7,7 +7,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.10.0 — in progress (branch `release/3.10.0`, opened from tag `v3.9.1` on 2026-12-19)
 
 Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the promotion's fields and rules), B3
-(the engine) and B4 (the check at the sale) built.
+(the engine), B4 (the check at the sale) and B5 (the copy to the stores) built.
 
 ### Features
 - Promotions for loyalty members, B1: each level of a loyalty programme has a fixed key (`loyalty_program_level.level_key`),
@@ -32,10 +32,16 @@ Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the
   (`MEMBER_SALE_PRICE_CHANGED`). A table with a member price is not paid in parts (`MEMBER_SALE_SPLIT`). New event
   "Prix membre retiré du ticket" (`MEMBER_PRICE_REMOVED`) when the member no longer qualifies. Tickets without a member price
   are saved as before. `docs/modules/promotion.md`, "For loyalty members". Test: `MemberSaleCheckTest`.
+- Promotions for loyalty members, B5: a head office sends them to its stores, the copy with `memberOnly` and
+  `memberLevelKeys` (absent from every other promotion's copy, which is the one of before). Only to a store of 3.10.0 or
+  later whose loyalty is the head office's and switched on; to any other it goes as removed. The heartbeat now says whether
+  the store's loyalty is on (`loyaltyEnabled`); the one that makes a store qualify, or stop, sends these promotions again for
+  it, or removes them, without a save. `docs/modules/promotion.md`, "For loyalty members". Tests:
+  `HoPromotionServiceTest.membersToTheStoresThatUseThem`, `membersFollowTheHeartbeat`, `PromotionDownHandlerTest.forMembers`.
 
 ### DB script
 - `db/3.10.0/update.sql`: the version check (3.9.1 / 3.10.0), the `loyalty-level-key` section (the column, the key of the
-  levels of before), the `promotion-members` section (`promotion.member_only`, `member_level_keys`), an empty `release-notes` section and `APP_VERSION` 3.10.0.
+  levels of before), the `promotion-members` section (`promotion.member_only`, `member_level_keys`), the `ho-loyalty-enabled` section (`ho_store.loyalty_enabled`, on a head office), an empty `release-notes` section and `APP_VERSION` 3.10.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

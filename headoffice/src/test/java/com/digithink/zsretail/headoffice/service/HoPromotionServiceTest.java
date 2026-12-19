@@ -33,6 +33,7 @@ import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.convention.service.PromotionConventionRule;
 import com.digithink.zsretail.core.link.dto.CopiesDownAnswerDTO;
 import com.digithink.zsretail.core.model.Item;
+import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
@@ -323,6 +324,9 @@ class HoPromotionServiceTest {
 		Promotion everybody = create("P2");
 		JsonNode publicCopy = service.load(a, Collections.singletonList("P2")).get("P2");
 		assertFalse(publicCopy.has("conventionCode"), "a public promotion: the copy of before");
+		for (JsonNode copy : Arrays.asList(publicCopy, toB.getRecords().get(0))) { // 3.10.0, B5
+			assertFalse(copy.has("memberOnly") || copy.has("memberLevelKeys"), "public and reserved: as before");
+		}
 		assertEquals(HoPromotionService.COPY_MAPPER.valueToTree(PromotionCopyDTO.of(promotions.get(everybody.getId()))),
 				publicCopy);
 		Promotion kind = promotion(null, "R2");
@@ -336,28 +340,118 @@ class HoPromotionServiceTest {
 	}
 
 	@Test
-	@DisplayName("3.10.0, B2: a promotion for loyalty members goes to no store before B5, whatever its version; a store that"
-			+ " already has it gets its removal; made for everybody again, it goes down")
-	void membersNeverDown() throws Exception {
-		a.setAppVersion("3.10.0");
-		b.setAppVersion("3.9.1");
+	@DisplayName("3.10.0, B5: a promotion for loyalty members goes, with its two fields as stored, to a store of 3.10.0 that"
+			+ " uses the head office's programme; to 3.9.1, its own programme, the loyalty off or unknown: removed")
+	void membersToTheStoresThatUseThem() throws Exception {
+		uses(a, "3.10.0", "HEAD_OFFICE", true);
+		uses(b, "3.9.1", "HEAD_OFFICE", true);
+		Store own = uses(store(3L, "RS03"), "3.10.0", "LOCAL", true);
+		Store off = uses(store(4L, "RS04"), "3.10.0", "HEAD_OFFICE", false);
+		Store neverSaid = uses(store(5L, "RS05"), "3.10.0", "HEAD_OFFICE", null);
+		Store silent = store(6L, "RS06");
 		Promotion p = create("P1");
 		create("P2");
-		String cursorA = pull(a, "").getCursor();
-		String cursorB = pull(b, "").getCursor();
-
-		Promotion members = promotion(p.getId(), "P1");
-		members.setMemberOnly(true);
-		promotionService.save(members);
-		CopiesDownAnswerDTO toA = pull(a, cursorA);
-		for (CopiesDownAnswerDTO answer : Arrays.asList(toA, pull(b, cursorB))) {
-			assertTrue(answer.getRecords().isEmpty());
-			assertEquals(Collections.singletonList("P1"), answer.getRemoved());
+		Map<Store, String> cursors = new java.util.IdentityHashMap<>();
+		for (Store each : Arrays.asList(a, b, own, off, neverSaid, silent)) {
+			CopiesDownAnswerDTO first = pull(each, "");
+			assertEquals(Arrays.asList("P1", "P2"), codes(first), each.getCode() + ": public, every store has it");
+			cursors.put(each, first.getCursor());
 		}
-		assertEquals(Collections.singletonList("P2"), codes(pull(store(9L, "RS09"), "")), "a new store");
 
-		promotionService.save(promotion(p.getId(), "P1"));
-		assertEquals(Collections.singletonList("P1"), codes(pull(a, toA.getCursor())));
+		members(p, "P1", LEVELS);
+		CopiesDownAnswerDTO toA = pull(a, cursors.get(a));
+		assertTrue(toA.getRemoved().isEmpty());
+		JsonNode copy = toA.getRecords().get(0);
+		assertTrue(copy.get("memberOnly").asBoolean());
+		assertEquals(LEVELS, copy.get("memberLevelKeys").asText(), "the keys intact");
+		for (Store each : Arrays.asList(b, own, off, neverSaid, silent)) {
+			CopiesDownAnswerDTO answer = pull(each, cursors.get(each));
+			assertTrue(answer.getRecords().isEmpty(), each.getCode());
+			assertEquals(Collections.singletonList("P1"), answer.getRemoved(), each.getCode());
+		}
+
+		members(p, "P1", "");
+		CopiesDownAnswerDTO everyMember = pull(a, toA.getCursor());
+		assertTrue(everyMember.getRecords().get(0).get("memberOnly").asBoolean());
+		assertFalse(everyMember.getRecords().get(0).has("memberLevelKeys"), "every member: no key");
+
+		Promotion everybody = promotion(p.getId(), "P1");
+		everybody.setMemberOnly(false);
+		everybody.setMemberLevelKeys("");
+		promotionService.save(everybody);
+		for (Store each : Arrays.asList(a, b, own)) {
+			JsonNode again = service.load(each, Collections.singletonList("P1")).get("P1");
+			assertFalse(again.has("memberOnly") || again.has("memberLevelKeys"), "the JSON of before");
+		}
+	}
+
+	@Test
+	@DisplayName("3.10.0, B5: the heartbeat that makes a store receive them sends them again without a save (upgraded, its"
+			+ " loyalty now the head office's, switched on), the one that ends it removes them; only the member promotions"
+			+ " addressed to it")
+	void membersFollowTheHeartbeat() throws Exception {
+		StoreService storeService = new StoreService();
+		inject(storeService, StoreService.class, "storeRepository", storeRepository());
+		inject(storeService, StoreService.class, "hoPromotions",
+				new StaticListableBeanFactory(Collections.singletonMap("promotions", service))
+						.getBeanProvider(HoPromotionService.class));
+		members(create("ALL"), "ALL", LEVELS);
+		members(createFor("ONLY-A", a.getId()), "ONLY-A", "");
+		create("PUBLIC");
+
+		beat(storeService, b, "3.9.1", "HEAD_OFFICE", null);
+		CopiesDownAnswerDTO answer = pull(b, "");
+		assertEquals(Collections.singletonList("PUBLIC"), codes(answer));
+		beat(storeService, b, "3.10.0", "HEAD_OFFICE", true); // upgraded
+		answer = pull(b, answer.getCursor());
+		assertEquals(Collections.singletonList("ALL"), codes(answer));
+		assertEquals(LEVELS, answer.getRecords().get(0).get("memberLevelKeys").asText());
+		assertTrue(answer.getRemoved().isEmpty());
+
+		beat(storeService, b, "3.10.0", "HEAD_OFFICE", true); // nothing changes
+		beat(storeService, b, "3.10.1", "HEAD_OFFICE", null); // not said: the last value kept
+		answer = pull(b, answer.getCursor());
+		assertNothing(answer);
+
+		beat(storeService, b, "3.10.1", "HEAD_OFFICE", false); // loyalty switched off
+		answer = pull(b, answer.getCursor());
+		assertTrue(answer.getRecords().isEmpty());
+		assertEquals(Collections.singletonList("ALL"), answer.getRemoved());
+		beat(storeService, b, "3.10.1", "HEAD_OFFICE", true);
+		answer = pull(b, answer.getCursor());
+		assertEquals(Collections.singletonList("ALL"), codes(answer));
+
+		beat(storeService, b, "3.10.1", "LOCAL", true); // its own programme
+		answer = pull(b, answer.getCursor());
+		assertEquals(Collections.singletonList("ALL"), answer.getRemoved());
+		beat(storeService, b, "3.10.1", "HEAD_OFFICE", true); // the head office's programme again
+		answer = pull(b, answer.getCursor());
+		assertEquals(Collections.singletonList("ALL"), codes(answer));
+	}
+
+	private static final String LEVELS = "0f3c1f7e-8f4e-4a53-9a39-52f3e8f0a111,7b1d7a1c-2c55-4a0e-8f55-0c6a2f9be222";
+
+	private static Store uses(Store store, String version, String loyaltyOwner, Boolean loyaltyEnabled) {
+		store.setAppVersion(version);
+		store.setOwnerLoyalty(loyaltyOwner);
+		store.setLoyaltyEnabled(loyaltyEnabled);
+		return store;
+	}
+
+	/** The promotion saved for the loyalty members; levels "" for every member. */
+	private void members(Promotion saved, String code, String levels) throws Exception {
+		Promotion body = promotion(saved.getId(), code);
+		body.setMemberOnly(true);
+		body.setMemberLevelKeys(levels.isEmpty() ? null : levels);
+		promotionService.save(body);
+	}
+
+	private static void beat(StoreService storeService, Store store, String version, String loyaltyOwner,
+			Boolean loyaltyEnabled) {
+		HeadOfficeHeartbeatDTO heartbeat = new HeadOfficeHeartbeatDTO(version,
+				Collections.singletonMap("LOYALTY", loyaltyOwner), Collections.emptyList());
+		heartbeat.setLoyaltyEnabled(loyaltyEnabled);
+		storeService.recordContact(store.getId(), heartbeat, java.time.LocalDateTime.now());
 	}
 
 	@Test
@@ -631,6 +725,15 @@ class HoPromotionServiceTest {
 					}
 				}
 				return found;
+			}
+			if ("findReported".equals(method)) {
+				Store store = stores.get(args[0]);
+				return Collections.singletonList(
+						new Object[] { store.getAppVersion(), store.getOwnerLoyalty(), store.getLoyaltyEnabled() });
+			}
+			if ("updateContact".equals(method)) {
+				uses(stores.get(args[0]), (String) args[2], (String) args[6], (Boolean) args[9]);
+				return 1;
 			}
 			throw new UnsupportedOperationException(method);
 		});

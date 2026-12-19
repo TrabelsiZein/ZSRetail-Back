@@ -88,6 +88,7 @@ public class HeadOfficeClient {
 	static final String SALES_PATH = "/ho/sales";
 	static final String DOWN_PATH = "/ho/down";
 	static final String STORE_CODE_SETTING = "DEFAULT_LOCATION";
+	static final String LOYALTY_SETTING = "LOYALTY_ENABLED";
 
 	static final int CONNECT_TIMEOUT_MS = 5_000;
 	static final int READ_TIMEOUT_MS = 10_000;
@@ -279,8 +280,21 @@ public class HeadOfficeClient {
 			}
 			body.setOwnership(owners);
 			body.setSalesUpstreams(upstreams);
+			body.setLoyaltyEnabled(loyaltyEnabled());
 		}
 		return body;
+	}
+
+	/**
+	 * 3.10.0: the store's loyalty switch, read as LoyaltyService.isLoyaltyEnabled does (no setting: off); null when it
+	 * cannot be read: the heartbeat leaves without it and the head office keeps the last value.
+	 */
+	private Boolean loyaltyEnabled() {
+		try {
+			return "true".equalsIgnoreCase(generalSetupService.findValueByCode(LOYALTY_SETTING));
+		} catch (RuntimeException e) {
+			return null;
+		}
 	}
 
 	/**

@@ -300,6 +300,39 @@ class PromotionDownHandlerTest {
 	}
 
 	@Test
+	@DisplayName("3.10.0, B5: a copy for loyalty members stored with its two fields, the level keys intact (none checked: a"
+			+ " level not here yet waits for nothing); twice, nothing written; other levels, then everybody; removed when the"
+			+ " store no longer uses them")
+	void forMembers() throws Exception {
+		String levels = "0f3c1f7e-8f4e-4a53-9a39-52f3e8f0a111,7b1d7a1c-2c55-4a0e-8f55-0c6a2f9be222";
+		Promotion gold = hoPromotion("GOLD", PromotionScope.ALL_ITEMS);
+		gold.setMemberOnly(true);
+		gold.setMemberLevelKeys(levels);
+		assertEquals(1, apply(gold).getApplied());
+		assertEquals(Boolean.TRUE, stored("GOLD").getMemberOnly());
+		assertEquals(levels, stored("GOLD").getMemberLevelKeys());
+		assertEquals(RecordOrigin.HEAD_OFFICE, stored("GOLD").getOrigin());
+		assertEquals(1, apply(gold).getUnchanged());
+
+		gold.setMemberLevelKeys(null);
+		usages.put(stored("GOLD").getId(), 3L); // used here: the head office's change is applied all the same
+		assertEquals(1, apply(gold).getApplied());
+		assertEquals(Boolean.TRUE, stored("GOLD").getMemberOnly());
+		assertNull(stored("GOLD").getMemberLevelKeys());
+
+		remove("GOLD");
+		assertFalse(stored("GOLD").getActive(), "used: kept, inactive");
+		assertEquals(Boolean.TRUE, stored("GOLD").getMemberOnly(), "never for everybody");
+		assertEquals(1, apply(gold).getApplied());
+		assertTrue(stored("GOLD").getActive(), "sent again: active");
+
+		gold.setMemberOnly(null);
+		assertFalse(copy(gold).has("memberOnly"), "for everybody: the JSON of before");
+		assertEquals(1, apply(gold).getApplied());
+		assertNull(stored("GOLD").getMemberOnly());
+	}
+
+	@Test
 	@DisplayName("D4: a reserved copy is linked by code to the head office's convention at this store; the same copy twice"
 			+ " changes nothing; a public copy carries no convention, stored for everybody as before")
 	void reservedLinkedByCode() throws Exception {
