@@ -9,7 +9,8 @@ import com.digithink.zsretail.core.exception.CodedRefusal;
  * 3.2.0, POS machines step 5: a cash movement refused (400): its English message, its code and values (the front shows
  * serverErrors.&lt;code&gt; in the screen's language). Codes: CASH_MOVEMENT_TYPE_INVALID, CASH_MOVEMENT_AMOUNT_INVALID,
  * CASH_MOVEMENT_NOTE_REQUIRED, CASH_MOVEMENT_NOTE_TOO_LONG (max), CASH_MOVEMENT_NO_OPEN_SESSION,
- * CASH_MOVEMENT_NOT_YOUR_SESSION.
+ * CASH_MOVEMENT_NOT_YOUR_SESSION; 3.9.1, a prélèvement's (WithdrawalRules): CASH_MOVEMENT_WITHDRAWAL_NOTE_REQUIRED,
+ * CASH_MOVEMENT_AUTHORISATION_REQUIRED, CASH_MOVEMENT_AUTHORISATION_TOO_LONG (max).
  */
 public class CashMovementException extends IllegalArgumentException implements CodedRefusal {
 

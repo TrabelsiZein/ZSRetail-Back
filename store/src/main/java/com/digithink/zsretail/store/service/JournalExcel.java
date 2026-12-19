@@ -137,13 +137,18 @@ public final class JournalExcel {
 
 	private static final String[] MOVEMENT_HEADERS = { "Heure", "N°", "Poste de caisse", "Session", "Caissier", "Type",
 			"Montant", "Note", "Autorisé par" };
+	/** 3.9.1: the same with the prélèvements' authorisation number, when a movement of the day has one. */
+	private static final String[] MOVEMENT_HEADERS_WITH_NUMBER = { "Heure", "N°", "Poste de caisse", "Session", "Caissier",
+			"Type", "Montant", "Note", "N° d'autorisation", "Autorisé par" };
 
 	/**
 	 * The sheet "Mouvements de caisse": the day's movements by their own time, an out amount negative, then a total row
 	 * per type and the net (in - out). Not journal lines: the journal sheet's payments still add up to its net.
 	 */
 	private static void cashMovements(Sheet sheet, DayJournalDTO journal, Styles styles) {
-		header(sheet, MOVEMENT_HEADERS, styles);
+		boolean withNumber = journal.getCashMovements().stream().anyMatch(m -> m.getAuthorisationNumber() != null);
+		String[] headers = withNumber ? MOVEMENT_HEADERS_WITH_NUMBER : MOVEMENT_HEADERS;
+		header(sheet, headers, styles);
 		int r = 1;
 		for (com.digithink.zsretail.store.cashmovement.dto.CashMovementDTO m : journal.getCashMovements()) {
 			Row row = sheet.createRow(r++);
@@ -155,7 +160,8 @@ public final class JournalExcel {
 			text(row, 5, movementLabel(m.getType()));
 			amount(row, 6, "IN".equals(m.getDirection()) ? m.getAmount() : -m.getAmount(), styles.amount);
 			text(row, 7, m.getNote());
-			text(row, 8, m.getAuthorisedByName());
+			if (withNumber) text(row, 8, m.getAuthorisationNumber());
+			text(row, headers.length - 1, m.getAuthorisedByName());
 		}
 		SessionReportTicketDTO.CashMovements t = journal.getCashMovementTotals();
 		if (t != null) {
@@ -187,7 +193,7 @@ public final class JournalExcel {
 			text(total, 0, "Total des écarts d'ouverture", styles.bold);
 			amount(total, 6, journal.getOpeningGapTotal(), styles.boldAmount);
 		}
-		autosize(sheet, MOVEMENT_HEADERS.length);
+		autosize(sheet, headers.length);
 	}
 
 	private static int movementTotal(Sheet sheet, int r, String label, Double value, Styles styles) {

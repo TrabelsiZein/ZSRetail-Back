@@ -165,6 +165,15 @@ class TillEventsTest {
 		assertEquals("Karim Responsable", badge.getAuthorisedByName());
 		assertEquals("Prélèvement de 100,000 (SESSION261123001-M01).", log.rows.get(1).getDetails());
 		assertNull(log.rows.get(1).getAuthorisedById()); // the user's own role: nobody's badge
+
+		// 3.9.1: the authorisation number of a prélèvement
+		byRole.setAuthorisationNumber("TQM-12");
+		events.cashMovement(byRole);
+		byRole.setNote("Coffre");
+		events.cashMovement(byRole);
+		assertEquals("Prélèvement de 100,000 (SESSION261123001-M01). N° d'autorisation : TQM-12.", log.rows.get(2).getDetails());
+		assertEquals("Prélèvement de 100,000 (SESSION261123001-M01). N° d'autorisation : TQM-12. Note : Coffre",
+				log.rows.get(3).getDetails());
 	}
 
 	@Test

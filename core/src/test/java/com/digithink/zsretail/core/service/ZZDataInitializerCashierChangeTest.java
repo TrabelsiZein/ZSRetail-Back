@@ -124,6 +124,24 @@ class ZZDataInitializerCashierChangeTest {
 	}
 
 	@Test
+	@DisplayName("3.9.1: every store gets the two rules of a prélèvement, nothing asked; a head office none")
+	void withdrawalRules() throws Exception {
+		java.util.Map<String, GeneralSetup> rows = start(TestModes.standalone(), Collections.emptyMap());
+		GeneralSetup note = rows.get(AppConfigAPI.WITHDRAWAL_NOTE_REQUIRED);
+		assertEquals("false", note.getValeur());
+		assertEquals(ConfigType.BOOLEAN, note.getConfigType());
+		assertTrue(note.getDescription().length() <= 255);
+		GeneralSetup number = rows.get(AppConfigAPI.WITHDRAWAL_AUTHORISATION_NUMBER);
+		assertEquals("NOT_ASKED", number.getValeur());
+		assertEquals(ConfigType.SELECT, number.getConfigType());
+		assertTrue(number.getDescription().length() <= 255);
+		java.util.Map<String, GeneralSetup> headOffice = start(
+				TestModes.of(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE")), Collections.emptyMap());
+		assertFalse(headOffice.containsKey(AppConfigAPI.WITHDRAWAL_NOTE_REQUIRED));
+		assertFalse(headOffice.containsKey(AppConfigAPI.WITHDRAWAL_AUTHORISATION_NUMBER));
+	}
+
+	@Test
 	@DisplayName("A head office: no row; a row that exists is not touched")
 	void noRowElsewhere() throws Exception {
 		ApplicationModeService headOffice = TestModes.of(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE"));

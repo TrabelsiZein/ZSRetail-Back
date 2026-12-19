@@ -68,6 +68,8 @@ final class AdminLabels {
 		s.put("TILL_GRANT_MAX_MINUTES", "Caisse et clôture › Durée d'une autorisation par badge (minutes)");
 		s.put("TOMBOLA_ENABLED", "Programme de fidélité › Activer l'impression du ticket tombola");
 		s.put("VERIFY_PREVIOUS_SESSION_BEFORE_OPENING", "Caisse et clôture › Exiger la clôture de la session précédente avant une nouvelle ouverture");
+		s.put("WITHDRAWAL_AUTHORISATION_NUMBER", "Caisse et clôture › N° d'autorisation pour un prélèvement");
+		s.put("WITHDRAWAL_NOTE_REQUIRED", "Caisse et clôture › Motif obligatoire pour un prélèvement");
 		SETTINGS = Collections.unmodifiableMap(s);
 		Map<String, String> r = new HashMap<>();
 		r.put("delete:admin-customers", "Clients (supprimer)");

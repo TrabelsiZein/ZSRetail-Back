@@ -1,5 +1,6 @@
 -- ============================================================
--- Version 3.9.1 (in progress) — the pending tickets may be turned off (the setting is created by the start, no table changed); the release notes
+-- Version 3.9.1 (in progress) — the pending tickets may be turned off (no table changed); the authorisation number of a
+-- prélèvement (cash_movement); the settings are created by the start; the release notes
 -- ============================================================
 -- Deployment order (a database at 3.9.0; CHANGELOG.md, 3.9.1, "Before deployment"):
 --   1) Bring the database to 3.9.0 first (db/3.9.0/update.sql). This script stops, without changing anything, while
@@ -32,13 +33,26 @@ BEGIN
 END
 GO
 
+-- >>> section withdrawal-authorisation
+-- The authorisation number of a prélèvement recorded at the till (cash_movement, a store only), null for every movement of
+-- before. The settings WITHDRAWAL_NOTE_REQUIRED (false) and WITHDRAWAL_AUTHORISATION_NUMBER (NOT_ASKED) are created by the
+-- start of the application. No data changed.
+IF OBJECT_ID(N'cash_movement', N'U') IS NOT NULL AND COL_LENGTH(N'cash_movement', N'authorisation_number') IS NULL
+BEGIN
+	ALTER TABLE cash_movement ADD authorisation_number varchar(50) NULL;
+	PRINT N'3.9.1: cash_movement.authorisation_number added.';
+END
+GO
+-- <<< section withdrawal-authorisation
+
 -- >>> section release-notes
 -- What the application shows of 3.9.1 (French), written again at each run (type 'NEW' | 'IMPROVE' | 'FIX'). Each step that
 -- tells the users something adds its lines here; the whole note is read again when the version is closed.
 -- The setting PENDING_TICKETS_ENABLED (true) is created by the start of the application, on a store only.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.9.1';
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
-('3.9.1', 'NEW', N'Paramètres généraux : un magasin peut désactiver les tickets en attente (« Caisse et clôture »). La caisse ne met alors plus aucune vente en attente ; les tickets déjà en attente restent accessibles pour être terminés ou annulés.');
+('3.9.1', 'NEW', N'Paramètres généraux : un magasin peut désactiver les tickets en attente (« Caisse et clôture »). La caisse ne met alors plus aucune vente en attente ; les tickets déjà en attente restent accessibles pour être terminés ou annulés.'),
+('3.9.1', 'NEW', N'Paramètres généraux : un magasin peut exiger un motif et demander un numéro d''autorisation (optionnel ou obligatoire) pour chaque prélèvement fait à la caisse pendant la session (« Caisse et clôture »). Le numéro figure sur le bon, dans le Journal et dans les détails de la session. Le retrait du tiroir à la clôture n''est pas concerné.');
 GO
 -- <<< section release-notes
 

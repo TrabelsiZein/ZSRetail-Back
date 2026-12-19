@@ -81,7 +81,8 @@ class AppConfigAPITest {
 			"foreignVouchersEnabled", // 3.7.0, exchange part 3a
 			"badgeSignInEnabled", // 3.9.0, "passation de caisse"
 			"drawerOpenButtonEnabled", // 3.9.0
-			"pendingTicketsEnabled"); // 3.9.1
+			"pendingTicketsEnabled", // 3.9.1
+			"withdrawalNoteRequired", "withdrawalAuthorisationNumber"); // 3.9.1
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -751,6 +752,27 @@ class AppConfigAPITest {
 			SETUP_OVERRIDES.put(AppConfigAPI.PENDING_TICKETS_ENABLED, " False ");
 			assertFalse(standalone().isPendingTicketsEnabled());
 			assertTrue(config(tables, true, true).isPendingTicketsEnabled(), "a table is a pending ticket");
+		} finally {
+			SETUP_OVERRIDES.clear();
+		}
+	}
+
+	@Test
+	@DisplayName("3.9.1: a prélèvement's rules: nothing asked by default, nor for an unknown value; none on a head office")
+	void withdrawalRules() throws Exception {
+		try {
+			assertFalse(standalone().isWithdrawalNoteRequired(), "no row");
+			assertEquals("NOT_ASKED", standalone().getWithdrawalAuthorisationNumber());
+			SETUP_OVERRIDES.put(AppConfigAPI.WITHDRAWAL_NOTE_REQUIRED, " True ");
+			for (String value : new String[] { "OPTIONAL", " mandatory ", "NOT_ASKED", "other", "" }) {
+				SETUP_OVERRIDES.put(AppConfigAPI.WITHDRAWAL_AUTHORISATION_NUMBER, value);
+				String wanted = value.trim().toUpperCase();
+				assertEquals("OTHER".equals(wanted) || wanted.isEmpty() ? "NOT_ASKED" : wanted,
+						standalone().getWithdrawalAuthorisationNumber(), value);
+			}
+			assertTrue(standalone().isWithdrawalNoteRequired());
+			assertFalse(headOffice().isWithdrawalNoteRequired());
+			assertEquals(null, headOffice().getWithdrawalAuthorisationNumber());
 		} finally {
 			SETUP_OVERRIDES.clear();
 		}

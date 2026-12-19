@@ -56,9 +56,13 @@ public class CashMovement extends _BaseEntity {
 	@Column(name = "amount", nullable = false)
 	private Double amount;
 
-	/** Optional, required for DEPENSE; at most 255 characters. */
+	/** Optional, required for DEPENSE (3.9.1: for PRELEVEMENT where the store asks it); at most 255 characters. */
 	@Column(name = "note", length = 255)
 	private String note;
+
+	/** 3.9.1: the authorisation number of a PRELEVEMENT, where the store asks it (WithdrawalRules); a trace only. */
+	@Column(name = "authorisation_number", length = 50)
+	private String authorisationNumber;
 
 	/** The logged user who recorded it (the session's cashier). */
 	@ManyToOne(optional = false)

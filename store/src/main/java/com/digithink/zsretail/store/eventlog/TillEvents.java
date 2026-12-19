@@ -410,6 +410,8 @@ public class TillEvents {
 		run("CASH_MOVEMENT", () -> {
 			String kind = movement.getType() == null ? "Mouvement" : label(movement.getType().name());
 			String text = kind + " de " + money(movement.getAmount()) + " (" + movement.getNumber() + ")"
+					+ (blank(movement.getAuthorisationNumber()) ? ""
+							: ". N° d'autorisation : " + movement.getAuthorisationNumber().trim()) // 3.9.1
 					+ (blank(movement.getNote()) ? "." : ". Note : " + movement.getNote().trim());
 			CashierSession session = movement.getCashierSession();
 			NewEvent event = NewEvent.of(EventCode.CASH_MOVEMENT).subject(movement.getId(), movement.getNumber())

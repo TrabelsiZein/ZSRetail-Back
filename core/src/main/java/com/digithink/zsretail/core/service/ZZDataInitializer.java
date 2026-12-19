@@ -1415,6 +1415,13 @@ public class ZZDataInitializer {
 			ensureConfig(AppConfigAPI.PENDING_TICKETS_ENABLED, "true",
 					"If false, the till puts no ticket on hold any more; the tickets already on hold can still be paid or cancelled. Not turned off with table management, whose open tables are pending tickets.",
 					false, ConfigType.BOOLEAN);
+			// 3.9.1: the rules of a prélèvement at the till (docs/modules/cash-sessions.md), nothing asked by default; a store only
+			ensureConfig(AppConfigAPI.WITHDRAWAL_NOTE_REQUIRED, "false",
+					"If true, a cash withdrawal (PRELEVEMENT) recorded at the till during a session needs a note. The withdrawal of the final closing is not concerned.",
+					false, ConfigType.BOOLEAN);
+			ensureConfigWithOptions(AppConfigAPI.WITHDRAWAL_AUTHORISATION_NUMBER, "NOT_ASKED",
+					"Authorisation number of a cash withdrawal (PRELEVEMENT) recorded at the till: NOT_ASKED, OPTIONAL or MANDATORY. A trace only, checked nowhere. The withdrawal of the final closing is not concerned.",
+					false, ConfigType.SELECT, AppConfigAPI.WITHDRAWAL_AUTHORISATION_OPTIONS);
 			// 3.2.0, the differences, step A: off by default (an existing store keeps opening as before); a store only
 			ensureConfig(AppConfigAPI.VERIFY_PREVIOUS_SESSION_BEFORE_OPENING, "false",
 					"If true, a session does not open while the previous session of its drawer (the POS machine or the cashier, as CASH_DRAWER_OWNER) is closed and its final closing not yet done.",

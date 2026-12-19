@@ -52,6 +52,10 @@ public class CashMovementService {
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	com.digithink.zsretail.store.eventlog.TillEvents tillEvents;
 
+	/** 3.9.1: what the store asks of a prélèvement; a service built without it (a unit test) asks nothing more. */
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	WithdrawalRules withdrawalRules;
+
 	public CashMovementService(CashMovementRepository movements, CashierSessionRepository sessions,
 			TillRightsGuard tillRightsGuard, SessionPosMachineService sessionMachines) {
 		this.movements = movements;
@@ -61,8 +65,8 @@ public class CashMovementService {
 	}
 
 	/**
-	 * Records a movement and returns its slip. Refused (CashMovementException, 400): a type, an amount or a note not
-	 * valid, no open session of the user, a sessionId that is not the user's open session. Refused 403
+	 * Records a movement and returns its slip. Refused (CashMovementException, 400): a type, an amount, a note or
+	 * (3.9.1) an authorisation number not valid, no open session of the user, a sessionId that is not the user's open session. Refused 403
 	 * (TillRightRequiredException): neither the right nor a valid grant.
 	 */
 	@Transactional(rollbackFor = Exception.class)
@@ -70,6 +74,9 @@ public class CashMovementService {
 		CashMovementType type = type(request.getType());
 		BigDecimal amount = amount(request.getAmount());
 		String note = note(request.getNote(), type);
+		if (withdrawalRules != null) withdrawalRules.checkNote(type, note);
+		String authorisationNumber = withdrawalRules == null ? null
+				: withdrawalRules.number(type, request.getAuthorisationNumber());
 
 		CashierSession open = user == null ? null
 				: sessions.findByCashierAndStatus(user, SessionStatus.OPENED).orElse(null);
@@ -98,6 +105,7 @@ public class CashMovementService {
 		movement.setType(type);
 		movement.setAmount(amount.doubleValue());
 		movement.setNote(note);
+		movement.setAuthorisationNumber(authorisationNumber);
 		movement.setDoneBy(user);
 		movement.setAuthorisedBy(pass.getAuthorisedBy() != null ? pass.getAuthorisedBy() : user);
 		movement.setGrantedBy(pass.getGrantedBy());
@@ -148,6 +156,7 @@ public class CashMovementService {
 		dto.setDirection(movement.getType() != null && movement.getType().isIn() ? "IN" : "OUT");
 		dto.setAmount(movement.getAmount());
 		dto.setNote(movement.getNote());
+		dto.setAuthorisationNumber(movement.getAuthorisationNumber());
 		CashierSession session = movement.getCashierSession();
 		if (session != null) {
 			dto.setSessionId(session.getId());

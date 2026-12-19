@@ -158,6 +158,10 @@ closing, of the clôture and of the count at a change of cashier; turned on only
 
 3.9.1: `PENDING_TICKETS_ENABLED`, "Tickets en attente" (BOOLEAN, a store only, `true`): off, the till puts no ticket on hold; not
 turned off with table management (400 `PENDING_TICKETS_NEEDED_BY_TABLES`). `pending-tickets.md`.
+`WITHDRAWAL_NOTE_REQUIRED`, "Motif obligatoire pour un prélèvement" (BOOLEAN, a store only, `false`), and
+`WITHDRAWAL_AUTHORISATION_NUMBER`, "N° d'autorisation pour un prélèvement" (SELECT, a store only, `NOT_ASKED`, `OPTIONAL` or
+`MANDATORY`; 400 `WITHDRAWAL_AUTHORISATION_NUMBER_INVALID`): a prélèvement recorded at the till, not the withdrawal of the
+clôture. `cash-sessions.md`, "The prélèvement's rules".
 
 A store setting (General Setup, tab "Caisse et clôture", after `CASH_DRAWER_OWNER`, BOOLEAN, created at start-up on a
 store only, `false`; never on a head office): `VERIFY_PREVIOUS_SESSION_BEFORE_OPENING`

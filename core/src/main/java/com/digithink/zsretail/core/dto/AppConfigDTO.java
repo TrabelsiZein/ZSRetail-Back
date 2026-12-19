@@ -330,4 +330,16 @@ public class AppConfigDTO {
 	 * on hold stay listed). Always true with table management. A missing field (an older backend) reads as true.
 	 */
 	private boolean pendingTicketsEnabled;
+
+	/**
+	 * 3.9.1: true on a store whose prélèvements at the till need a note ("Motif obligatoire pour un prélèvement"); false
+	 * elsewhere, and a missing field (an older backend) reads as false.
+	 */
+	private boolean withdrawalNoteRequired;
+
+	/**
+	 * 3.9.1: the authorisation number of a prélèvement at the till: "NOT_ASKED", "OPTIONAL" or "MANDATORY"; null on a head
+	 * office (no till). A missing field (an older backend) reads as "NOT_ASKED": the field is not shown.
+	 */
+	private String withdrawalAuthorisationNumber;
 }

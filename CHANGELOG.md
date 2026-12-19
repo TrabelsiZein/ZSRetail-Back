@@ -6,7 +6,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.9.1 — in progress (branch `release/3.9.1`, opened from `release/3.9.0` at e464db65 on 2026-12-19; no tag v3.9.0 yet)
 
-Topic: a store may turn the pending tickets off.
+Topics: a store may turn the pending tickets off; the reason and the authorisation number of a prélèvement.
 
 ### Before deployment (a database at 3.9.0)
 - Run `db/3.9.1/update.sql` (a customer at 3.8.0: `db/3.9.0/update.sql` first). Nothing changes for an existing customer: the
@@ -19,12 +19,22 @@ Topic: a store may turn the pending tickets off.
   `PENDING_TICKETS_NEEDED_BY_TABLES`) and always reads as on. `GET /config` sends `pendingTicketsEnabled`.
   `docs/modules/pending-tickets.md`. Tests: `PendingTicketsTest`.
 
+- A prélèvement recorded at the till may need a reason and an authorisation number: `WITHDRAWAL_NOTE_REQUIRED` ("Motif
+  obligatoire pour un prélèvement", `false`) and `WITHDRAWAL_AUTHORISATION_NUMBER` ("N° d'autorisation pour un prélèvement",
+  `NOT_ASKED`, `OPTIONAL`, `MANDATORY`), "Caisse et clôture", a store only, created at the start: nothing changes for an existing
+  customer. `POST /cash-movement` takes `authorisationNumber` (50 characters, a trace, ignored where it is not asked); 400
+  `CASH_MOVEMENT_WITHDRAWAL_NOTE_REQUIRED`, `CASH_MOVEMENT_AUTHORISATION_REQUIRED`, `CASH_MOVEMENT_AUTHORISATION_TOO_LONG`,
+  `WITHDRAWAL_AUTHORISATION_NUMBER_INVALID`. The number is in the slip, the session's details, the Journal's day and its Excel (a
+  column only when a movement has one) and the event's text. The dépense, the apport and the withdrawal of the clôture do not
+  change. `GET /config` sends `withdrawalNoteRequired` and `withdrawalAuthorisationNumber`. `docs/modules/cash-sessions.md`.
+
 ### Enhancements
 - `DRAWER_LEAVE_CART_NOT_EMPTY` ("Quitter la caisse" with lines in the cart): its text no longer says to put the sale on hold,
   which the store may not allow.
 
 ### DB script
-- `db/3.9.1/update.sql`: the version check (3.9.0 / 3.9.1), the `release-notes` section and `APP_VERSION` 3.9.1. No table changed.
+- `db/3.9.1/update.sql`: the version check (3.9.0 / 3.9.1), the `withdrawal-authorisation` section
+  (`cash_movement.authorisation_number`, a store only), the `release-notes` section and `APP_VERSION` 3.9.1.
 
 ### Build
 - Version 3.9.1 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.9.1`.

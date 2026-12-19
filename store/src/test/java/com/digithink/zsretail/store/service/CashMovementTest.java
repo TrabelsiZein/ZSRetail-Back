@@ -439,6 +439,131 @@ class CashMovementTest {
 		assertTrue(movements.isEmpty());
 	}
 
+	// ─── 3.9.1: the prélèvement's rules ──────────────────────────────
+
+	/** The service with the store's two settings (null: no row). */
+	private com.digithink.zsretail.store.cashmovement.service.WithdrawalRules rules(String note, String number) throws Exception {
+		com.digithink.zsretail.store.cashmovement.service.WithdrawalRules rules = new com.digithink.zsretail.store.cashmovement.service.WithdrawalRules(
+				proxy(GeneralSetupRepository.class, (m, a) -> {
+					if (!"findByCode".equals(m)) return UNHANDLED;
+					String value = "WITHDRAWAL_NOTE_REQUIRED".equals(a[0]) ? note
+							: "WITHDRAWAL_AUTHORISATION_NUMBER".equals(a[0]) ? number : null;
+					if (value == null) return Optional.empty();
+					GeneralSetup row = new GeneralSetup();
+					row.setCode((String) a[0]);
+					row.setValeur(value);
+					return Optional.of(row);
+				}));
+		set(movementService, CashMovementService.class, "withdrawalRules", rules);
+		return rules;
+	}
+
+	private static CashMovementRequest numbered(String type, String note, String number) {
+		CashMovementRequest request = request(type, 10.0, note);
+		request.setAuthorisationNumber(number);
+		return request;
+	}
+
+	private String refusal(CashMovementRequest request) {
+		int before = movements.size();
+		String code = assertThrows(CashMovementException.class, () -> movementService.record(karim, request)).getCode();
+		assertEquals(before, movements.size(), "nothing recorded");
+		return code;
+	}
+
+	@Test
+	@DisplayName("3.9.1: the note of a prélèvement, required only where the store asks it; a dépense always needs one, an apport"
+			+ " never")
+	void withdrawalNote() throws Exception {
+		for (String off : new String[] { null, "false", "" }) {
+			rules(off, null);
+			assertNull(movementService.record(karim, request("PRELEVEMENT", 10.0, " ")).getNote(), "off: " + off);
+		}
+		assertEquals("CASH_MOVEMENT_NOTE_REQUIRED", refusal(request("DEPENSE", 10.0, null)));
+
+		rules("true", null);
+		assertEquals("CASH_MOVEMENT_WITHDRAWAL_NOTE_REQUIRED", refusal(request("PRELEVEMENT", 10.0, "  ")));
+		assertEquals("coffre", movementService.record(karim, request("PRELEVEMENT", 10.0, " coffre ")).getNote());
+		assertEquals("CASH_MOVEMENT_NOTE_REQUIRED", refusal(request("DEPENSE", 10.0, null)), "its own code, as before");
+		assertNull(movementService.record(karim, request("APPORT", 10.0, null)).getNote());
+	}
+
+	@Test
+	@DisplayName("3.9.1: the authorisation number of a prélèvement: not asked (ignored), optional or mandatory, trimmed, 50"
+			+ " characters at most; never asked nor kept for a dépense or an apport")
+	void withdrawalAuthorisationNumber() throws Exception {
+		char[] chars = new char[51];
+		Arrays.fill(chars, '7');
+		String tooLong = new String(chars);
+		for (String notAsked : new String[] { null, "NOT_ASKED", "", "AUTRE" }) {
+			rules(null, notAsked);
+			assertNull(movementService.record(karim, numbered("PRELEVEMENT", null, tooLong)).getAuthorisationNumber(),
+					"not asked: " + notAsked);
+		}
+
+		rules(null, "OPTIONAL");
+		assertNull(movementService.record(karim, numbered("PRELEVEMENT", null, "  ")).getAuthorisationNumber());
+		assertEquals("TQM-1", movementService.record(karim, numbered("PRELEVEMENT", null, " TQM-1 ")).getAuthorisationNumber());
+		assertEquals("TQM-1", movements.get(movements.size() - 1).getAuthorisationNumber(), "kept with the movement");
+		assertEquals("CASH_MOVEMENT_AUTHORISATION_TOO_LONG", refusal(numbered("PRELEVEMENT", null, tooLong)));
+		assertEquals(50, movementService.record(karim, numbered("PRELEVEMENT", null, " " + tooLong.substring(1)))
+				.getAuthorisationNumber().length());
+
+		rules(null, "MANDATORY");
+		assertEquals("CASH_MOVEMENT_AUTHORISATION_REQUIRED", refusal(numbered("PRELEVEMENT", null, " ")));
+		assertEquals("TQM-2", movementService.record(karim, numbered("PRELEVEMENT", null, "TQM-2")).getAuthorisationNumber());
+		for (String other : new String[] { "DEPENSE", "APPORT" }) {
+			assertNull(movementService.record(karim, numbered(other, "note", null)).getAuthorisationNumber(), other);
+			assertNull(movementService.record(karim, numbered(other, "note", "TQM-3")).getAuthorisationNumber(), other);
+		}
+
+		rules("true", "MANDATORY");
+		assertEquals("CASH_MOVEMENT_WITHDRAWAL_NOTE_REQUIRED", refusal(numbered("PRELEVEMENT", null, "TQM-4")));
+		assertEquals("CASH_MOVEMENT_AUTHORISATION_REQUIRED", refusal(numbered("PRELEVEMENT", "coffre", null)));
+		assertThrows(TillRightRequiredException.class,
+				() -> movementService.record(amira, numbered("PRELEVEMENT", "coffre", "TQM-4")), "the right is still asked");
+	}
+
+	@Test
+	@DisplayName("3.9.1: General setup keeps only the three choices of the authorisation number")
+	void withdrawalSettingCheck() throws Exception {
+		com.digithink.zsretail.store.cashmovement.service.WithdrawalRules rules = rules(null, null);
+		for (String valid : new String[] { "NOT_ASKED", "OPTIONAL", "MANDATORY" }) {
+			rules.check("WITHDRAWAL_AUTHORISATION_NUMBER", valid);
+		}
+		for (String wrong : new String[] { null, "", "YES" }) {
+			assertEquals("WITHDRAWAL_AUTHORISATION_NUMBER_INVALID", assertThrows(CashMovementException.class,
+					() -> rules.check("WITHDRAWAL_AUTHORISATION_NUMBER", wrong)).getCode());
+		}
+		rules.check("PENDING_TICKETS_ENABLED", "YES"); // another setting: not its business
+	}
+
+	@Test
+	@DisplayName("3.9.1: the Excel's column \"N° d'autorisation\", only on a day with a number")
+	void journalExcelWithNumber() throws Exception {
+		rules(null, "OPTIONAL");
+		movementService.record(karim, numbered("PRELEVEMENT", "coffre", "TQM-5"));
+		movementService.record(karim, request("APPORT", 10.0, null));
+		DayJournalDTO journal = new DayJournalDTO();
+		journal.setDate(DAY);
+		journal.setTotals(new DayJournalDTO.Totals());
+		journal.setCashMovements(movementService.linesOfDay(DAY));
+		try (XSSFWorkbook book = new XSSFWorkbook(new ByteArrayInputStream(JournalExcel.journal(journal, false, null)))) {
+			Sheet sheet = book.getSheet("Mouvements de caisse");
+			assertEquals("N° d'autorisation", sheet.getRow(0).getCell(8).getStringCellValue());
+			assertEquals("Autorisé par", sheet.getRow(0).getCell(9).getStringCellValue());
+			assertEquals("TQM-5", sheet.getRow(1).getCell(8).getStringCellValue());
+			assertEquals("Karim Responsable", sheet.getRow(1).getCell(9).getStringCellValue());
+			assertEquals("Karim Responsable", sheet.getRow(2).getCell(9).getStringCellValue());
+		}
+		journal.getCashMovements().forEach(m -> m.setAuthorisationNumber(null));
+		try (XSSFWorkbook book = new XSSFWorkbook(new ByteArrayInputStream(JournalExcel.journal(journal, false, null)))) {
+			Sheet sheet = book.getSheet("Mouvements de caisse");
+			assertEquals("Autorisé par", sheet.getRow(0).getCell(8).getStringCellValue(), "the columns of before");
+			assertNull(sheet.getRow(0).getCell(9));
+		}
+	}
+
 	// ─── The closing and the tickets ─────────────────────────────────
 
 	@Test

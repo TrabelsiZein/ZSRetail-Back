@@ -107,6 +107,32 @@ public class AppConfigAPI {
 	public static final String PENDING_TICKETS_ENABLED = "PENDING_TICKETS_ENABLED";
 
 	/**
+	 * 3.9.1 (store only): "true": a prélèvement recorded at the till needs a note; "false" by default. Checked by the store
+	 * (store.cashmovement.service.WithdrawalRules); docs/modules/cash-sessions.md, "The prélèvement's rules".
+	 */
+	public static final String WITHDRAWAL_NOTE_REQUIRED = "WITHDRAWAL_NOTE_REQUIRED";
+
+	/**
+	 * 3.9.1 (store only): the authorisation number of a prélèvement recorded at the till: "NOT_ASKED" (the default, also when
+	 * the row is absent or unknown), "OPTIONAL" or "MANDATORY" (the same class).
+	 */
+	public static final String WITHDRAWAL_AUTHORISATION_NUMBER = "WITHDRAWAL_AUTHORISATION_NUMBER";
+
+	/** The choices of WITHDRAWAL_AUTHORISATION_NUMBER, as its row keeps them (general_setup.config_options). */
+	public static final String WITHDRAWAL_AUTHORISATION_OPTIONS = "NOT_ASKED,OPTIONAL,MANDATORY";
+
+	/** The one reading of WITHDRAWAL_NOTE_REQUIRED: on only for "true". */
+	public static boolean withdrawalNoteRequired(String value) {
+		return value != null && "true".equalsIgnoreCase(value.trim());
+	}
+
+	/** The one reading of WITHDRAWAL_AUTHORISATION_NUMBER: one of its choices, "NOT_ASKED" for anything else. */
+	public static String withdrawalAuthorisationNumber(String value) {
+		String wanted = value == null ? "" : value.trim().toUpperCase(java.util.Locale.ROOT);
+		return "OPTIONAL".equals(wanted) || "MANDATORY".equals(wanted) ? wanted : "NOT_ASKED";
+	}
+
+	/**
 	 * The one reading of PENDING_TICKETS_ENABLED: off only for "false", and never with table management, whose open tables
 	 * are pending tickets.
 	 */
@@ -266,7 +292,11 @@ public class AppConfigAPI {
 				foreignVouchersEnabled(), // 3.7.0, exchange part 3a
 				badgeSignInEnabled(), // 3.9.0, "passation de caisse"
 				drawerOpenButtonEnabled(), // 3.9.0: DRAWER_OPEN_BUTTON
-				pendingTicketsEnabled() // 3.9.1: PENDING_TICKETS_ENABLED
+				pendingTicketsEnabled(), // 3.9.1: PENDING_TICKETS_ENABLED
+				!applicationModeService.isHeadOffice() && withdrawalNoteRequired(
+						generalSetupService.findValueByCode(WITHDRAWAL_NOTE_REQUIRED)), // 3.9.1
+				applicationModeService.isHeadOffice() ? null : withdrawalAuthorisationNumber(
+						generalSetupService.findValueByCode(WITHDRAWAL_AUTHORISATION_NUMBER)) // 3.9.1
 		));
 	}
 

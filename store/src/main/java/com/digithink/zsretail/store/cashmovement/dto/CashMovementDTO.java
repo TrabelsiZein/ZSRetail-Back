@@ -26,6 +26,8 @@ public class CashMovementDTO {
 	private String direction;
 	private Double amount;
 	private String note;
+	/** 3.9.1: the authorisation number of a PRELEVEMENT; null without one. */
+	private String authorisationNumber;
 
 	private Long sessionId;
 	private String sessionNumber;

@@ -442,6 +442,23 @@ it at a start too.
 - The answer is the slip (`CashMovementDTO`): number, time, type, direction (IN / OUT), amount, note, session, cashier,
   POS machine, authorised by. No balance and no session total.
 
+**The prélèvement's rules** (3.9.1, `WithdrawalRules`, General setup "Caisse et clôture", a store only, read at each use):
+- `WITHDRAWAL_NOTE_REQUIRED`, "Motif obligatoire pour un prélèvement" (`false`): on, a PRELEVEMENT without a note is refused, 400
+  `CASH_MOVEMENT_WITHDRAWAL_NOTE_REQUIRED`.
+- `WITHDRAWAL_AUTHORISATION_NUMBER`, "N° d'autorisation pour un prélèvement" (`NOT_ASKED`, the default, `OPTIONAL`, `MANDATORY`;
+  another value 400 `WITHDRAWAL_AUTHORISATION_NUMBER_INVALID`): the body's `authorisationNumber`, free text, trimmed, 50
+  characters at most (`cash_movement.authorisation_number`). Mandatory and blank: 400 `CASH_MOVEMENT_AUTHORISATION_REQUIRED`;
+  too long: 400 `CASH_MOVEMENT_AUTHORISATION_TOO_LONG` (max). Sent while it is not asked: ignored, not stored. A trace only:
+  checked against nothing, not unique.
+- The PRELEVEMENT only: a dépense keeps its required note, an apport stays free, and a number sent with them is ignored. The
+  withdrawal of the clôture ("Retrait du tiroir", `cashier_session_closing_withdrawal`) is **not concerned**: no note, no number.
+- The right or the badge is asked as before. `GET /config` sends `withdrawalNoteRequired` and
+  `withdrawalAuthorisationNumber` (null on a head office). The till shows the field when it is asked; refused for a missing
+  note or number (a till that read its settings before the change), it reads them again and keeps what was typed.
+- The number shows on the slip, the event's text, the session's details and the Journal's day (screen, A4, Excel), in these
+  lists as a column only when a movement listed has one. Not on the tickets X / Z nor at the head office (totals only), nor in
+  the ERP.
+
 **The expected cash** (`CashierSessionService.calculateRealCash`): opening cash + cash payments - change - simple
 returns **+ the apports - the prélèvements - the dépenses**. So the closing's cash check, the stored `realCash`, the
 session details' cash row, the CONTRÔLE cash line of the tickets X / Z (session, store, one POS machine) and the head
