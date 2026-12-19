@@ -714,6 +714,12 @@ active). B4 adds one for the member prices alone: **a ticket none of whose promo
   always keeps the original ticket's). Every line is priced again, the cart and the payments typed stay, one message gives
   the new total. At a payment or an exchange the cashier confirms by paying again; a hold or a table's save is sent once
   more by itself. Refused a second time, or no new price to be had: the server's sentence, and the page stays.
+- **A promo code that no longer applies** (3.10.0, `src/libs/promo-code-check.js`): after a cart pass, each code its answer
+  does not use is asked again (`GET /price-calculate/promo-code/{code}`). Refused for the member or the level, switched off,
+  ended or deleted: its chip is taken off, one message says it. A convention's refusals (card, limits) and no answer keep
+  the chip. On the payment page only for a ticket with a member or a card: the others' lines are not priced again there.
+- **"Paiement"** prices the ticket a last time before the payment page: a member price it takes off or changes is said with
+  the new total, in the words of a refused payment (`sayMemberPricesMoved`).
 - **A table paid in parts**: the window shows the server's sentence (`MEMBER_SALE_SPLIT`). Once the member, or the member
   prices, the table was saved with are gone (`memberTableSaved`), the till saves the table again before the window opens and
   takes its new line ids.
@@ -736,7 +742,8 @@ active). B4 adds one for the member prices alone: **a ticket none of whose promo
 - **Free pieces and "buy A, get B"**: the choice is off, with the reason, as a convention's. **Locked or from the head
   office**: the choice and the levels are shown, disabled.
 - **The list**: the badge "Membres fidélité" with the levels (or "Tous les membres"), in red when it applies to nobody;
-  the filter "Réservée à" has the form's choices.
+  the filter "Réservée à" has the form's choices. "Activer" on an inactive row, as "Désactiver" on an active one: the
+  form's save with the state alone changed (an ended promotion made active stays ended by its dates).
 - **The programme page warns, never blocks**, before a save that removes a level, switches the levels off or ends the
   programme by its dates, before a new programme, "Désactiver" and "Supprimer" of the current one. A wide window lists the
   promotions that name these levels (ended ones left out), and for whom each stays: its other levels, or nobody. It also
