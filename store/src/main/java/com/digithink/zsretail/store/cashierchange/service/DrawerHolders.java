@@ -229,7 +229,10 @@ public class DrawerHolders {
 			return Optional.empty();
 		}
 		PosMachine machine = machines.machineAt(remoteAddress).orElse(null);
-		CashierSession open = machine == null ? null : machines.openSessionOn(machine.getId()).orElse(null);
+		// read whole by its id: the guard asks before the request has its database session, where the link gives a session
+		// whose number cannot be read any more
+		CashierSession open = machine == null ? null
+				: machines.openSessionOn(machine.getId()).map(CashierSession::getId).flatMap(sessions::findById).orElse(null);
 		return Optional.of(open == null ? noSession(machine)
 				: notHolder(open, sessions.findHolder(open.getId()).orElse(null), machine));
 	}

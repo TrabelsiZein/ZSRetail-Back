@@ -475,6 +475,56 @@ class DrawerTakingTest {
 		return ((Map<?, ?>) ((Map<?, ?>) answer.getBody()).get("params")).get(name);
 	}
 
+	/**
+	 * The guard as it runs before a request: no database session open around it, each repository call has its own (the
+	 * application's shared EntityManager). Its 409 as "code: message"; null when the request goes on.
+	 */
+	private String beforeRequest(Long userId, String address) throws Exception {
+		JpaRepositoryFactory jpa = new JpaRepositoryFactory(
+				org.springframework.orm.jpa.SharedEntityManagerCreator.createSharedEntityManager(factory));
+		UserAccount user = jpa.getRepository(UserAccountRepository.class).findById(userId).get();
+		GeneralSetupRepository setups = jpa.getRepository(GeneralSetupRepository.class);
+		CashierSessionRepository sessions = jpa.getRepository(CashierSessionRepository.class);
+		CashDrawerSetting drawer = new CashDrawerSetting(setups);
+		SessionPosMachineService machines = new SessionPosMachineService(jpa.getRepository(PosMachineRepository.class),
+				jpa.getRepository(SessionPosMachineRepository.class), sessions, drawer);
+		PosMachineSellingGuard guard = new PosMachineSellingGuard(machines, new CurrentUserProvider() {
+			@Override
+			public UserAccount getCurrentUser() {
+				return user;
+			}
+		}, new DrawerHolders(sessions, null, machines, new CashierChangeSetting(setups, drawer), null, null, null));
+		MockHttpServletRequest request = new MockHttpServletRequest("POST", "/sales-header/process-sale");
+		request.setRemoteAddr(address);
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		Method sale = Arrays.stream(SalesHeaderAPI.class.getMethods())
+				.filter(m -> m.getName().equals("processSale") && !m.isBridge()).findFirst().get();
+		if (guard.preHandle(request, response, new HandlerMethod(new SalesHeaderAPI(), sale))) {
+			return null;
+		}
+		assertEquals(409, response.getStatus());
+		com.fasterxml.jackson.databind.JsonNode body = new com.fasterxml.jackson.databind.ObjectMapper()
+				.readTree(response.getContentAsString());
+		return body.get("code").asText() + ": " + body.get("error").asText();
+	}
+
+	@Test
+	@DisplayName("Who does not hold the drawer is told why before the request has its database session (3.10.0: the session's"
+			+ " number was read too late, a 500): held by another, waiting, no session, the holder on another POS machine")
+	void refusedBeforeTheRequestHasItsDatabaseSession() throws Exception {
+		assertEquals("DRAWER_NO_SESSION: No session is open on the POS machine 'Caisse 1': a responsible must open one.",
+				beforeRequest(sami, CAISSE_1));
+		Long session = opened(caisse1);
+		String number = run(null, r -> r.sessions.findById(session).get().getSessionNumber());
+		assertEquals("DRAWER_WAITING: Nobody holds the drawer of the POS machine 'Caisse 1' (session " + number
+				+ "): it must be taken first.", beforeRequest(sami, CAISSE_1));
+		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+		assertEquals("DRAWER_TAKEN_OVER: The drawer of the POS machine 'Caisse 1' (session " + number + ") is held by Amira.",
+				beforeRequest(sami, CAISSE_1));
+		assertNull(beforeRequest(amira, CAISSE_1));
+		assertTrue(beforeRequest(amira, CAISSE_2).startsWith("OTHER_POS_MACHINE: "));
+	}
+
 	// ─── A. Taking, changing ─────────────────────────────────────────
 
 	@Test
