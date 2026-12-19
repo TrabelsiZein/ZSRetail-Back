@@ -28,6 +28,11 @@ public enum EventCode {
 	PROMO_CODE_ADDED(EventSubject.CART, NOTABLE, "Code promo ajouté"),
 	/** Step 5b, sent by the till: a promo code taken off the cart. */
 	PROMO_CODE_REMOVED(EventSubject.CART, NOTABLE, "Code promo retiré"),
+	/**
+	 * 3.10.0, sent by the till: a promo code the till itself takes off the cart because it no longer applies (the member, its
+	 * level, the promotion switched off or ended), never a cashier's gesture. The reason in the change's after.
+	 */
+	PROMO_CODE_DROPPED(EventSubject.CART, NOTABLE, "Code promo retiré automatiquement"),
 	/** Step 5b, sent by the till: the cart's customer chosen or changed (old -> new, the total before -> after). */
 	CART_CUSTOMER_CHANGED(EventSubject.CART, NOTABLE, "Client du panier changé"),
 	/**
@@ -329,7 +334,7 @@ public enum EventCode {
 	public static final java.util.Set<EventCode> FROM_TILL = java.util.Collections.unmodifiableSet(java.util.EnumSet.of(
 			CART_LINE_ADDED, CART_QTY_RAISED, CART_QTY_LOWERED, CART_LINE_DELETED, CART_CLEARED, LINE_DISCOUNT,
 			CART_DISCOUNT, CART_LEFT_AT_LOGOUT, CART_LOST_ON_RELOAD, PROMO_CODE_ADDED, PROMO_CODE_REMOVED,
-			CART_CUSTOMER_CHANGED, CONVENTION_CARD_SET, CONVENTION_CARD_REMOVED, CONVENTION_CARD_REFUSED,
+			PROMO_CODE_DROPPED, CART_CUSTOMER_CHANGED, CONVENTION_CARD_SET, CONVENTION_CARD_REMOVED, CONVENTION_CARD_REFUSED,
 			CONVENTION_LIMIT_REACHED, PENDING_TAKEN_BACK,
 			RECEIPT_REPRINTED,
 			RETURN_VOUCHER_REPRINTED, TICKET_X_PRINTED,

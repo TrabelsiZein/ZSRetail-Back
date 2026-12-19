@@ -164,7 +164,8 @@ class TillEventBatchTest {
 				EventCode.TILL_RIGHT_USED, EventCode.LOGIN_OK, EventCode.EVENTLOG_CLEANUP)) {
 			assertFalse(EventCode.FROM_TILL.contains(money), money.name());
 		}
-		assertEquals(23, EventCode.FROM_TILL.size()); // step 5: + CART_LEFT_AT_LOGOUT, CART_LOST_ON_RELOAD; 5b: + PROMO_CODE_ADDED, PROMO_CODE_REMOVED, CART_CUSTOMER_CHANGED; 3.6.0 C6: + CONVENTION_CARD_SET, _REMOVED, _REFUSED; limits L4b: + CONVENTION_LIMIT_REACHED
+		assertEquals(24, EventCode.FROM_TILL.size()); // 3.10.0: + PROMO_CODE_DROPPED; step 5: + CART_LEFT_AT_LOGOUT, CART_LOST_ON_RELOAD; 5b: + PROMO_CODE_ADDED, PROMO_CODE_REMOVED, CART_CUSTOMER_CHANGED; 3.6.0 C6: + CONVENTION_CARD_SET, _REMOVED, _REFUSED; limits L4b: + CONVENTION_LIMIT_REACHED
+		assertTrue(EventCode.FROM_TILL.contains(EventCode.PROMO_CODE_DROPPED));
 		assertTrue(EventCode.FROM_TILL.contains(EventCode.CONVENTION_CARD_SET));
 		assertTrue(EventCode.FROM_TILL.contains(EventCode.CONVENTION_CARD_REMOVED));
 		assertTrue(EventCode.FROM_TILL.contains(EventCode.CONVENTION_CARD_REFUSED));

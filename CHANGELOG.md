@@ -42,6 +42,9 @@ Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the
   the ticket discount, is a member one (`memberPrice`), and a held ticket when its ticket discount was (`memberOffer`); both
   absent otherwise. `docs/modules/promotion.md`, "At the till (F2)". Tests: `PromotionMemberRunsTest`,
   `HeldTicketMemberAnswerTest`.
+- Event log: `PROMO_CODE_DROPPED` ("Code promo retiré automatiquement", Notable), sent by the till when it takes off itself a
+  promo code that no longer applies; `PROMO_CODE_REMOVED` stays the cashier's gesture. `docs/modules/event-log.md`. Test:
+  `TillEventBatchTest`.
 - Promotions for loyalty members, F3 (the pages, see the front's changelog): the promotions' list filter
   (`GET /promotion/paginated?convention=`) takes `members`; `members` and `public` also filter where the Conventions module is
   off (ignored before). `docs/modules/promotion.md`, "The form, the list and the programme page (F3)". Test:
