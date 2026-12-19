@@ -60,7 +60,8 @@
   - **Licensed Installation ID** (shown only when different/missing to avoid duplication)
   - Upload area for `license.json`
   - License history
-- Warning banner appears globally when license is close to expiry; a click opens the Licence page.
+- Warning banner (`LicenseWarningBanner.vue`) on every admin page when the license is close to expiry; a click opens the
+  Licence page. Never on the POS screens (since 3.9.0: it covered the scan bar, and a cashier cannot renew).
 - Dedicated `/admin/license-expired` page blocks normal navigation when invalid. Its upload button opens the Licence page,
   the only page besides login and itself that a blocked licence lets through (`licenseBypassRoutes` in `router/index.js`,
   the head office twin by `meta.twinOf`). The page still needs its permission: without it (a session opened before the
