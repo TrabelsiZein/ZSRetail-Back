@@ -338,7 +338,8 @@ A level is a label: the points earned and spent are unchanged.
 **The level's fixed key (3.10.0)**
 - `loyalty_program_level.level_key` varchar(36) (`LoyaltyProgramLevel.levelKey`): created once, kept when the level is
   renamed or starts at other points; never shown. For what must point to a level whatever its name (the promotions for
-  loyalty members, to come). **The member still holds its level by name**; nothing here reads the key yet.
+  loyalty members, `promotion.md`, "For loyalty members"). **The member still holds its level by name**: `LoyaltyLevels.keyHeld`
+  gives its key (the level of that name, else the level of its balance; none with the levels off).
 - **At a save** (`LoyaltyLevels.assignKeys`): the page sends each level's key back; a level keeps it when it is one of
   the programme's, once. No key sent: the key of the level of the same name (case ignored), else a new one. A **new
   programme** gets new keys, also when it was filled from the active one.

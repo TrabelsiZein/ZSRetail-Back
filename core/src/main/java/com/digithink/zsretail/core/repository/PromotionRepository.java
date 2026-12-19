@@ -155,4 +155,13 @@ public interface PromotionRepository extends _BaseRepository<Promotion, Long> {
 		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
 		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today)")
 	long countActiveReservedTo(@Param("conventionId") Long conventionId, @Param("today") LocalDate today);
+
+	/**
+	 * 3.10.0, promotions for loyalty members, B3: the active promotions for members, valid today. None: the engine's member
+	 * run is skipped, the member not even read (the ticket priced as without it).
+	 */
+	@Query("SELECT count(p) FROM Promotion p WHERE p.active = true AND p.memberOnly = true "
+		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
+		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today)")
+	long countActiveForMembers(@Param("today") LocalDate today);
 }

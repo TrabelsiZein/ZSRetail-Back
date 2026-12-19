@@ -250,6 +250,23 @@ public final class LoyaltyLevels {
 		return afterBalanceChange(levels, validityMonths, false, current, Integer.MIN_VALUE, balance);
 	}
 
+	/**
+	 * 3.10.0: the key of a member's level in a programme, for the promotions for members (docs/modules/promotion.md, "For
+	 * loyalty members"); null: no programme, its levels off, or no level. The level the member holds; without one, or with a
+	 * name no longer in the list (renamed or removed since), the level of its balance: what the next movement of its points
+	 * or the night run gives it.
+	 */
+	public static String keyHeld(LoyaltyProgram program, String levelName, Integer balance) {
+		if (!enabled(program)) {
+			return null;
+		}
+		LoyaltyProgramLevel held = named(program.getLevels(), levelName);
+		if (held == null) {
+			held = named(program.getLevels(), levelFor(program.getLevels(), balance == null ? 0 : balance));
+		}
+		return held == null ? null : held.getLevelKey();
+	}
+
 	/** The level of this name, compared ignoring case; null: no such level (or no name). */
 	private static LoyaltyProgramLevel named(List<LoyaltyProgramLevel> levels, String name) {
 		if (name == null || levels == null) {

@@ -195,6 +195,8 @@ class PromotionEngineFixture {
 					return query(p -> p.getGetItem() != null || p.getGetNavItemNo() != null, (LocalDate) a[0]);
 				case "countActiveReservedTo":
 					return (long) query(p -> a[0].equals(p.getConventionId()), (LocalDate) a[1]).size();
+				case "countActiveForMembers":
+					return (long) query(Promotion::isForMembers, (LocalDate) a[0]).size();
 				case "findByCode":
 					return promotions.stream().filter(p -> p.getCode().equals(a[0])).findFirst();
 				default: return UNHANDLED;

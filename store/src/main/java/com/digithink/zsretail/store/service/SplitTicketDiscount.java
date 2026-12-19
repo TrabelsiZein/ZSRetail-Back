@@ -90,12 +90,13 @@ public class SplitTicketDiscount {
 		double linesTotal = ttc(part);
 		Long customerId = table.getCustomer() != null ? table.getCustomer().getId() : null;
 		String card = cardNumberOf(table);
-		CartCalculateResponseDTO before = cartPass(allLines, customerId, card);
+		Long memberId = table.getLoyaltyMember() != null ? table.getLoyaltyMember().getId() : null; // 3.10.0, B3
+		CartCalculateResponseDTO before = cartPass(allLines, customerId, card, memberId);
 		double tableDiscount = discountOf(before, ttc(allLines));
 		if (tableDiscount <= 0) {
 			return new Share(0.0, 0.0, linesTotal, null, null, null, null);
 		}
-		double after = rest.isEmpty() ? 0.0 : discountOf(cartPass(rest, customerId, card), ttc(rest));
+		double after = rest.isEmpty() ? 0.0 : discountOf(cartPass(rest, customerId, card, memberId), ttc(rest));
 		double discount = Math.max(0.0, Quantities.roundAmount(tableDiscount - after));
 		if (discount <= 0) {
 			return new Share(tableDiscount, 0.0, linesTotal, null, null, null, null);
@@ -119,14 +120,14 @@ public class SplitTicketDiscount {
 	}
 
 	/** The cart pass over these lines, as the till asks it: their items, quantities, prices, and their TTC as total. */
-	private CartCalculateResponseDTO cartPass(List<SalesLine> lines, Long customerId, String card) {
+	private CartCalculateResponseDTO cartPass(List<SalesLine> lines, Long customerId, String card, Long memberId) {
 		List<CartCalculateRequestDTO.CartItemDTO> items = new ArrayList<>();
 		for (SalesLine line : lines) {
 			if (line.getItem() != null && line.getQuantity() != null && line.getQuantity().signum() > 0) {
 				items.add(new CartCalculateRequestDTO.CartItemDTO(line.getItem().getId(), line.getQuantity(), line.getUnitPrice()));
 			}
 		}
-		return pricing.calculateCartPromotion(ttc(lines), items, Collections.emptyList(), customerId, card);
+		return pricing.calculateCartPromotion(ttc(lines), items, Collections.emptyList(), customerId, card, memberId);
 	}
 
 	/**

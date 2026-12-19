@@ -40,4 +40,10 @@ public class PriceCalculateRequestDTO {
 	 * public ones (docs/modules/promotion.md, "Réservée à").
 	 */
 	private String conventionCardNumber;
+
+	/**
+	 * 3.10.0, promotions for loyalty members, B3: the ticket's loyalty member, its id only (the server reads the member and
+	 * its level). Absent: priced as before. docs/modules/promotion.md, "For loyalty members".
+	 */
+	private Long loyaltyMemberId;
 }

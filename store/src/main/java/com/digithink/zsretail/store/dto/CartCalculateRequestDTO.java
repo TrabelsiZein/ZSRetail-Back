@@ -32,6 +32,9 @@ public class CartCalculateRequestDTO {
 	/** 3.6.0, conventions step 2, part B2: the convention card of the ticket, as on POST /price-calculate. */
 	private String conventionCardNumber;
 
+	/** 3.10.0, promotions for loyalty members, B3: the ticket's loyalty member, as on POST /price-calculate. */
+	private Long loyaltyMemberId;
+
 	@Data
 	@NoArgsConstructor
 	@AllArgsConstructor

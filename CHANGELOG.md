@@ -6,7 +6,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.10.0 — in progress (branch `release/3.10.0`, opened from tag `v3.9.1` on 2026-12-19)
 
-Topic: promotions for loyalty members. Steps B1 (the levels' fixed key) and B2 (the promotion's fields and rules) built.
+Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the promotion's fields and rules) and B3
+(the engine) built.
 
 ### Features
 - Promotions for loyalty members, B1: each level of a loyalty programme has a fixed key (`loyalty_program_level.level_key`),
@@ -18,6 +19,13 @@ Topic: promotions for loyalty members. Steps B1 (the levels' fixed key) and B2 (
   Until the engine's member run (B3) such a promotion applies to nobody: left out of the prices, the cart and the promo
   codes (`RESERVED_TO_MEMBERS`), and a head office sends it to no store (B5). Nothing changes for the promotions of before.
   `docs/modules/promotion.md`, "For loyalty members".
+- Promotions for loyalty members, B3: the price, cart and promo code calls take the ticket's `loyaltyMemberId`; the server
+  reads the member and its level itself. A member run beside the public and the convention's: the best price for the
+  customer, one discount per line, on an equal price public, then member, then convention; a convention's limit reached
+  falls back to the better of public and member. A level deleted or the levels off match nobody. The members' promo codes:
+  `RESERVED_TO_MEMBERS` without an active member, `RESERVED_TO_MEMBER_LEVELS` for another level. Without a member, or without
+  an active promotion for members, every answer is the one of before. The till does not send its member yet.
+  `docs/modules/promotion.md`, "For loyalty members". Tests: `PromotionMemberRunsTest`, `PromotionEngineConventionGoldenTest`.
 
 ### DB script
 - `db/3.10.0/update.sql`: the version check (3.9.1 / 3.10.0), the `loyalty-level-key` section (the column, the key of the

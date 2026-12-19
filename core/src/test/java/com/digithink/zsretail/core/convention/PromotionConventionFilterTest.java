@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -103,6 +104,22 @@ class PromotionConventionFilterTest {
 		assertEquals(List.of("PUB-1", "PUB-2"), codes(null, null, "public"));
 		assertEquals(List.of("MS-1", "MS-2", "PT-1"), codes(null, null, "reserved"));
 		assertEquals(List.of("MB-1", "MS-1", "MS-2", "PT-1", "PUB-1", "PUB-2"), codes(null, null, null));
+	}
+
+	@Test
+	@DisplayName("3.10.0, B3: countActiveForMembers, what starts the engine's member run: active, for members, valid today")
+	void countActiveForMembers() {
+		PromotionRepository promotions = new JpaRepositoryFactory(bed.session).getRepository(PromotionRepository.class);
+		LocalDate today = LocalDate.of(2026, 12, 19);
+		assertEquals(0L, promotions.countActiveForMembers(today));
+		bed.tx(() -> bed.session.createQuery("update Promotion set memberOnly = true where code in ('PUB-1', 'PUB-2')")
+				.executeUpdate()); // PUB-2 is inactive
+		assertEquals(1L, promotions.countActiveForMembers(today));
+		bed.tx(() -> bed.session.createQuery("update Promotion set startDate = :d, endDate = :d where code = 'PUB-1'")
+				.setParameter("d", today).executeUpdate());
+		assertEquals(1L, promotions.countActiveForMembers(today), "its first and last day");
+		assertEquals(0L, promotions.countActiveForMembers(today.minusDays(1)));
+		assertEquals(0L, promotions.countActiveForMembers(today.plusDays(1)));
 	}
 
 	@Test

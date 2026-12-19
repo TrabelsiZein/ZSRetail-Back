@@ -586,11 +586,12 @@ Tests: `PromotionReservedTest` (core, the real rule over `ConventionTestBed` and
 `PromotionDownHandlerTest.neverReserved`.
 (These two head office tests and `neverReserved` were replaced by step 6's, below.)
 
-#### For loyalty members (3.10.0, step B2)
+#### For loyalty members (3.10.0, steps B2 and B3)
 
-A promotion is for everybody, for a convention, or for the loyalty members: never two. Step B2 stores the choice and
-keeps it out of the public promotions; **until the engine's member run (B3) a member promotion applies to nobody**, and no
-page shows the fields yet.
+A promotion is for everybody, for a convention, or for the loyalty members: never two. B2 stores the choice and keeps
+it out of the public promotions; B3 is the engine's member run. Still to come: the server's check at the sale, the hold and
+the payment (B4), the copy to the stores (B5), the pages (no page shows the fields, **the till does not send its member
+yet**, so nothing changes on a till until then).
 
 **Columns** (`db/3.10.0/update.sql`, section `promotion-members`, a store and a head office): `promotion.member_only`
 (`bit`; null: everybody, every promotion of before) and `promotion.member_level_keys` (`varchar(1000)`: the fixed keys of
@@ -615,14 +616,43 @@ Only the keys the stored promotion does not hold are checked, so a level deleted
 on or not.
 
 - **Lock**: `memberOnly` and `memberLevelKeys` are locked fields once the promotion is used in a sale, as `conventionId`.
-- **Engine**: `PromotionCalculationService.PUBLIC` leaves the member promotions out (item price, cart, "buy A, get B");
-  `validatePromoCode` answers `{valid: false, reason: RESERVED_TO_MEMBERS}`.
+- **Engine**: `PromotionCalculationService.PUBLIC` leaves the member promotions out (item price, cart, "buy A, get B").
 - **List**: `?convention=public` leaves them out too.
 - **Head office**: `HoPromotionService.load` sends a member promotion to no store, whatever its version, until its copy says
   it is for members (B5): its code goes as removed, so no store holds it as a promotion for everybody.
 - **Event log**: the line "Réservée à: membres fidélité" or "membres fidélité (Gold, Silver)", only for a member promotion.
 
-Tests: `PromotionMembersTest`, `PromotionConventionColumnTest.memberColumns`, `PromotionConventionFilterTest.membersNotPublic`
+**The member run (B3)**, `PromotionCalculationService` with `MemberPromotions`:
+
+- **The call**: `loyaltyMemberId` on `POST /price-calculate` and `POST /price-calculate/cart`,
+  `GET /price-calculate/promo-code/{code}?loyaltyMemberId=`. Only the id: the server reads the member and its level, nothing
+  the till says of a level is read. Without it: no query. With it: one count of the active promotions for members; none, the
+  member is not even read. A split table asks with its ticket's member.
+- **The member counts** when the loyalty is on (`LOYALTY_ENABLED`) and it is active; else the ticket is priced as without one.
+- **The promotion matches** every such member when it names no level (also without a programme or with its levels off);
+  else only a member whose level's key is one of them. The level deleted, the levels off or no programme: nobody, never
+  everybody. The member's level (`LoyaltyLevels.keyHeld`) is the one it holds, by name; a member without a level, or whose
+  level's name is no longer in the list (renamed or deleted since), counts at the level of its balance, what the next
+  movement of its points or the night run gives it.
+- **The run** is built as the convention's: over the lines no public free promotion takes and no public "buy A, get B"
+  reaches, counted across the cart's lines, the days, hours, codes and priorities as everybody's. Never a free-piece nor a
+  "buy A, get B" promotion.
+- **The merge**, per line in money and to the millime: the public answer; the member's when strictly better; the
+  convention's when strictly better than both. So one discount per line, and on an equal price public, then member, then
+  convention. The ticket discount the same way.
+- **A convention's limit**: reached, the line and the ticket get the better of public and member; less left than the
+  convention gives, the share starts from that better one (D1 and T1 of the limits, below).
+- **The answer** names its promotion as any other (`promotionId`, name, `source: PROMOTION`), no new field: tickets,
+  reports, returns and "no points on promoted items" read it as before.
+- **The promo code** of a promotion for members: valid with a member it is for; `RESERVED_TO_MEMBERS` without an active
+  member; `RESERVED_TO_MEMBER_LEVELS` when the member's level is none of the promotion's. The reasons of before first.
+- **Identical to before** without a member or without an active promotion for members: the answers recorded before
+  (`promotion-engine-golden.json`, and `promotion-engine-convention-golden.json` for a ticket with a card, recorded before
+  B3 at each state of the card's limits) compared as JSON in `PromotionMemberRunsTest`.
+
+Tests: `PromotionMemberRunsTest`, `PromotionEngineConventionGoldenTest` (store), `LoyaltyLevelsTest.keyHeld`,
+`PromotionConventionFilterTest.countActiveForMembers` (core) for B3;
+`PromotionMembersTest`, `PromotionConventionColumnTest.memberColumns`, `PromotionConventionFilterTest.membersNotPublic`
 (core), `PromotionMembersFilterTest` (store), `HoPromotionServiceTest.membersNeverDown` (head office).
 
 #### Promotions reserved to a convention at a head office (3.6.0, conventions step 6, part D4)

@@ -47,6 +47,27 @@ class LoyaltyLevelsTest {
 		service = db.loyaltyService(null);
 	}
 
+	// ─── 3.10.0: the key of a member's level (promotions for members) ───
+
+	@Test
+	@DisplayName("The key of the level held: by name, case ignored; without one or an unknown name, the balance's level")
+	void keyHeld() {
+		LoyaltyProgram program = new LoyaltyProgram();
+		program.setLevelsEnabled(true);
+		program.setLevels(new ArrayList<>(Arrays.asList(new LoyaltyProgramLevel("Gold", 1000, "G"),
+				new LoyaltyProgramLevel("Bronze", 0, "B"))));
+		assertEquals("G", LoyaltyLevels.keyHeld(program, "gold", 0), "the level held, whatever the balance (validity)");
+		assertEquals("B", LoyaltyLevels.keyHeld(program, "Bronze", 1500));
+		assertEquals("B", LoyaltyLevels.keyHeld(program, null, null));
+		assertEquals("G", LoyaltyLevels.keyHeld(program, "Platinum", 1000));
+		program.setLevelsEnabled(false);
+		assertNull(LoyaltyLevels.keyHeld(program, "Gold", 1500));
+		assertNull(LoyaltyLevels.keyHeld(null, "Gold", 1500));
+		program.setLevelsEnabled(true);
+		program.setLevels(new ArrayList<>());
+		assertNull(LoyaltyLevels.keyHeld(program, "Gold", 1500));
+	}
+
 	// ─── A new programme ─────────────────────────────────────────
 
 	@Test

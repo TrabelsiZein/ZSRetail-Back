@@ -67,7 +67,7 @@ class SplitTicketDiscountTest {
 			@Override
 			public CartCalculateResponseDTO calculateCartPromotion(Double cartTotal,
 					List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<String> appliedCodes, Long customerId,
-					String conventionCardNumber) {
+					String conventionCardNumber, Long loyaltyMemberId) {
 				cardsAsked.add(conventionCardNumber);
 				return offer.apply(cartTotal, conventionCardNumber);
 			}

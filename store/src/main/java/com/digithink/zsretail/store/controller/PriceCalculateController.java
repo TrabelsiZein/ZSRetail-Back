@@ -61,7 +61,8 @@ public class PriceCalculateController {
 					request.getCustomerId(),
 					request.getAppliedCodes(),
 					request.getCartLines(),
-					request.getConventionCardNumber());
+					request.getConventionCardNumber(),
+					request.getLoyaltyMemberId());
 
 			return ResponseEntity.ok(response);
 
@@ -93,7 +94,8 @@ public class PriceCalculateController {
 					request.getCartItems(),
 					request.getAppliedCodes(),
 					request.getCustomerId(),
-					request.getConventionCardNumber());
+					request.getConventionCardNumber(),
+					request.getLoyaltyMemberId());
 
 			return ResponseEntity.ok(response);
 
@@ -117,11 +119,14 @@ public class PriceCalculateController {
 	 */
 	@GetMapping("/promo-code/{code}")
 	public ResponseEntity<?> validatePromoCode(@PathVariable String code,
-			@RequestParam(required = false) String conventionCardNumber) {
+			@RequestParam(required = false) String conventionCardNumber,
+			@RequestParam(required = false) Long loyaltyMemberId) {
 		try {
 			log.info("PriceCalculateController::validatePromoCode: code={}", code);
-			// 3.6.0, B2: a reserved promotion's code is valid only with a card of its convention (RESERVED_TO_CONVENTION)
-			Map<String, Object> result = promotionCalculationService.validatePromoCode(code, conventionCardNumber);
+			// 3.6.0, B2: a reserved promotion's code is valid only with a card of its convention (RESERVED_TO_CONVENTION);
+			// 3.10.0, B3: one for loyalty members only with a member it is for (RESERVED_TO_MEMBERS, _MEMBER_LEVELS)
+			Map<String, Object> result = promotionCalculationService.validatePromoCode(code, conventionCardNumber,
+					loyaltyMemberId);
 			return ResponseEntity.ok(result);
 		} catch (Exception e) {
 			log.error("PriceCalculateController::validatePromoCode:error: {}", e.getMessage(), e);
