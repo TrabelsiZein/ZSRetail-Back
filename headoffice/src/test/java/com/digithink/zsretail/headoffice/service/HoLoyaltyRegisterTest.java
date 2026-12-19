@@ -145,6 +145,33 @@ class HoLoyaltyRegisterTest {
 	}
 
 	@Test
+	@DisplayName("3.10.0: the copy carries each level's key; a store reaching 3.10.0 gets the programme again, it alone; a"
+			+ " programme without levels is not sent again")
+	void levelKeysCopiedDown() {
+		LoyaltyProgram plain = new LoyaltyProgram();
+		plain.setProgramCode("PLAIN");
+		plain.setName("No level");
+		Long id = loyaltyService.activateNewProgram(plain).getId();
+		String cursor = feed.pull(rs01, "LOYALTY", "", 100).getCursor();
+		register.levelKeysForStore(rs01.getId());
+		assertEquals(0, feed.pull(rs01, "LOYALTY", cursor, 100).getRecords().size());
+
+		LoyaltyProgram patch = new LoyaltyProgram();
+		patch.setLevelsEnabled(true);
+		patch.setLevels(new ArrayList<>(Arrays.asList(new LoyaltyProgramLevel("Bronze", 0))));
+		String key = loyaltyService.updateProgram(id, patch).getLevels().get(0).getLevelKey();
+		CopiesDownAnswerDTO page = feed.pull(rs01, "LOYALTY", cursor, 100);
+		assertEquals(key, page.getRecords().get(0).get("levels").get(0).get("levelKey").asText());
+		cursor = page.getCursor();
+		String other = feed.pull(rs02, "LOYALTY", "", 100).getCursor();
+
+		register.levelKeysForStore(rs01.getId());
+		page = feed.pull(rs01, "LOYALTY", cursor, 100);
+		assertEquals(key, page.getRecords().get(0).get("levels").get(0).get("levelKey").asText());
+		assertEquals(0, feed.pull(rs02, "LOYALTY", other, 100).getRecords().size());
+	}
+
+	@Test
 	@DisplayName("3.8.0: the program's copy carries the levels' switch, validity and levels sorted; a levels-only change is sent again")
 	void levelsCopiedDown() {
 		LoyaltyProgram program = new LoyaltyProgram();

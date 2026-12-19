@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.10.0 (in progress) — nothing yet but the version check, the release notes section and the version
+-- Version 3.10.0 (in progress) — the fixed key of each loyalty level (loyalty-level-key), release-notes
 -- ============================================================
 -- Deployment order (a database at 3.9.1; CHANGELOG.md, 3.10.0, "Before deployment"):
 --   1) Bring the database to 3.9.1 first (db/3.9.1/update.sql). This script stops, without changing anything, while
@@ -31,6 +31,27 @@ BEGIN
 	SET NOEXEC ON;
 END
 GO
+
+-- >>> section loyalty-level-key
+-- The fixed key of each level of a loyalty programme (docs/modules/loyalty.md, "The level's fixed key"), a store and a
+-- head office. In Hibernate's form (LoyaltyLevelKeyScriptTest): nullable, no default.
+IF OBJECT_ID(N'loyalty_program_level', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_program_level', N'level_key') IS NULL
+	alter table loyalty_program_level add level_key varchar(36);
+GO
+-- The levels that have none yet, computed from the programme's code, the name and the starting points: the head office
+-- and its stores hold the same programme, so each script gives the same key. A key already there never changes.
+IF OBJECT_ID(N'loyalty_program_level', N'U') IS NOT NULL
+BEGIN
+	UPDATE l SET level_key = LOWER(CONVERT(varchar(36), CONVERT(uniqueidentifier, CONVERT(binary(16),
+		HASHBYTES('SHA2_256', CONCAT(p.program_code, N'|', l.name, N'|', l.min_points))))))
+	FROM loyalty_program_level l JOIN loyalty_program p ON p.id = l.loyalty_program_id
+	WHERE l.level_key IS NULL;
+	PRINT N'3.10.0 loyalty-level-key: ' + CAST(@@ROWCOUNT AS nvarchar(10)) + N' level(s) given their key.';
+END
+ELSE
+	PRINT N'3.10.0 loyalty-level-key: no loyalty_program_level table, nothing to add.';
+GO
+-- <<< section loyalty-level-key
 
 -- >>> section release-notes
 -- What the application shows of 3.10.0 (French), written again at each run. Empty until a step tells the users

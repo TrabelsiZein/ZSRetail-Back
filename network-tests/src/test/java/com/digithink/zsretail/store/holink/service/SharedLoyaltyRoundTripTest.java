@@ -666,6 +666,42 @@ class SharedLoyaltyRoundTripTest {
 	}
 
 	@Test
+	@DisplayName("3.10.0: the store holds the head office's key of each level, also after a rename; a key alone is written;"
+			+ " no reclassification asked; a copy without keys (an older head office) keeps the store's")
+	void levelKeysAtTheStore() {
+		Long hoId = hoProgram("FID").getId();
+		LoyaltyProgram on = new LoyaltyProgram();
+		on.setLevelsEnabled(true);
+		on.setLevels(new ArrayList<>(Arrays.asList(new LoyaltyProgramLevel("Bronze", 0), new LoyaltyProgramLevel("Or", 5000))));
+		java.util.List<LoyaltyProgramLevel> held = hoLoyalty.updateProgram(hoId, on).getLevels();
+		pull();
+		LoyaltyProgram fid = storeLoyalty.getActiveProgram().get();
+		java.util.List<String> keys = LoyaltyLevels.keys(held);
+		assertFalse(keys.contains(null));
+		assertEquals(keys, LoyaltyLevels.keys(fid.getLevels()));
+
+		held.get(1).setName("Gold");
+		LoyaltyProgram renamed = new LoyaltyProgram();
+		renamed.setLevels(held);
+		hoLoyalty.updateProgram(hoId, renamed);
+		pull();
+		assertEquals("Gold", fid.getLevels().get(1).getName());
+		assertEquals(keys, LoyaltyLevels.keys(fid.getLevels()));
+
+		LoyaltyProgramCopyDTO copy = LoyaltyProgramCopyDTO.of(hoProgram("FID"));
+		fid.getLevels().get(0).setLevelKey(null);
+		fid.getLevels().get(1).setLevelKey("another");
+		assertTrue(writer.saveProgram(copy).isWritten(), "the keys alone");
+		assertEquals(keys, LoyaltyLevels.keys(fid.getLevels()));
+		assertFalse(writer.saveProgram(copy).isWritten());
+		assertNull(fid.getLevelsReclassRequestedAt());
+
+		copy.getLevels().forEach(level -> level.setLevelKey(null));
+		assertFalse(writer.saveProgram(copy).isWritten(), "no key sent: the store's kept");
+		assertEquals(keys, LoyaltyLevels.keys(fid.getLevels()));
+	}
+
+	@Test
 	@DisplayName("3.8.0: a programme copy from an older head office (no levels' fields): off, none, 0 months at the store")
 	void copyFromAnOlderHeadOffice() throws Exception {
 		LoyaltyProgramCopyDTO old = MAPPER.readValue("{\"kind\": \"PROGRAM\", \"programCode\": \"OLD\", \"name\": \"Old\","

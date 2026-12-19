@@ -565,6 +565,24 @@ class StoreServiceTest {
 		org.mockito.Mockito.verify(promotions, org.mockito.Mockito.times(1)).reservedForStore(fresh.getId());
 	}
 
+	@org.junit.jupiter.api.Test
+	@DisplayName("3.10.0: a heartbeat whose version reaches 3.10.0 sends the loyalty programme again, once (3.9.1 is older,"
+			+ " as numbers)")
+	void versionReachingTheLevelKeys() throws Exception {
+		Store store = service.create(input("RS01", "Tunis")).getStore();
+		HoLoyaltyService loyalty = org.mockito.Mockito.mock(HoLoyaltyService.class);
+		inject(service, StoreService.class, "hoLoyalty",
+				new org.springframework.beans.factory.support.StaticListableBeanFactory(
+						java.util.Collections.singletonMap("loyalty", loyalty)).getBeanProvider(HoLoyaltyService.class));
+		LocalDateTime now = LocalDateTime.now();
+		service.recordContact(store.getId(), "3.9.1", now);
+		org.mockito.Mockito.verify(loyalty, org.mockito.Mockito.never()).levelKeysForStore(store.getId());
+		service.recordContact(store.getId(), "3.10.0", now);
+		service.recordContact(store.getId(), "3.10.0", now);
+		service.recordContact(store.getId(), "3.10.1", now);
+		org.mockito.Mockito.verify(loyalty, org.mockito.Mockito.times(1)).levelKeysForStore(store.getId());
+	}
+
 	private static void inject(Object target, Class<?> declaringClass, String fieldName, Object value) throws Exception {
 		Field field = declaringClass.getDeclaredField(fieldName);
 		field.setAccessible(true);

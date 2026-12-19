@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 /**
@@ -34,4 +35,19 @@ public class LoyaltyProgramLevel {
 	@Column(name = "min_points", nullable = false)
 	@JsonDeserialize(using = LoyaltyLevelNumbers.MinPoints.class)
 	private Integer minPoints;
+
+	/**
+	 * 3.10.0: the level's fixed key, created once (LoyaltyLevels.assignKeys; db/3.10.0/update.sql for the levels of
+	 * before) and kept when the level is renamed or starts at other points; never shown. Not a part of what a level is:
+	 * two levels are equal by name and starting points, so a key alone never counts as a change of the levels (no
+	 * reclassification of the members). Null: a level saved by an older version since the script.
+	 */
+	@EqualsAndHashCode.Exclude
+	@Column(name = "level_key", length = 36)
+	private String levelKey;
+
+	/** A level without its key. */
+	public LoyaltyProgramLevel(String name, Integer minPoints) {
+		this(name, minPoints, null);
+	}
 }

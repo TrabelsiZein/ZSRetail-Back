@@ -316,6 +316,84 @@ class LoyaltyLevelsTest {
 		assertEquals(expected, p.getLevelsReclassRequestedAt() != null, what);
 	}
 
+	// ─── 3.10.0: the levels' fixed keys ──────────────────────────
+
+	@Test
+	@DisplayName("3.10.0: each level gets its own key once; renamed, moved or saved again it keeps it; only a new level gets"
+			+ " a new one; a key is never the caller's choice")
+	void fixedKeys() {
+		LoyaltyProgram request = request();
+		request.setLevelsEnabled(true);
+		request.setLevels(levels(new LoyaltyProgramLevel("Bronze", 0, "mine"), level("Or", 1000)));
+		LoyaltyProgramDTO dto = service.activateNewProgram(request);
+		LoyaltyProgram p = db.programs.get(dto.getId());
+		String bronze = key(p, "Bronze");
+		String or = key(p, "Or");
+		assertEquals(36, bronze.length());
+		assertFalse(bronze.equals(or));
+		assertEquals(Arrays.asList(bronze, or), LoyaltyLevels.keys(dto.getLevels()), "the page reads them");
+
+		service.updateProgram(p.getId(), new LoyaltyProgram()); // nothing of the levels sent
+		assertEquals(Arrays.asList(bronze, or), LoyaltyLevels.keys(p.getLevels()));
+
+		// "Or" renamed and moved, a new level named "Or"
+		save(p, new LoyaltyProgramLevel("Bronze", 0, bronze), new LoyaltyProgramLevel("Gold", 2000, or), level("Or", 500));
+		assertEquals(bronze, key(p, "Bronze"));
+		assertEquals(or, key(p, "Gold"));
+		String second = key(p, "Or");
+		assertFalse(Arrays.asList(bronze, or).contains(second));
+
+		// two names exchanged: each key stays with its level
+		save(p, new LoyaltyProgramLevel("Bronze", 0, bronze), new LoyaltyProgramLevel("Or", 2000, or),
+				new LoyaltyProgramLevel("Gold", 500, second));
+		assertEquals(or, key(p, "Or"));
+		assertEquals(second, key(p, "Gold"));
+
+		// a page of before sends no key: the same names keep theirs; a key sent twice or unknown is not taken
+		save(p, level("BRONZE", 0), level("Or", 2000), level("Gold", 500));
+		assertEquals(Arrays.asList(bronze, second, or), LoyaltyLevels.keys(p.getLevels()));
+		save(p, new LoyaltyProgramLevel("Bronze", 0, bronze), new LoyaltyProgramLevel("X", 1, bronze),
+				new LoyaltyProgramLevel("Y", 2, "unknown"));
+		assertEquals(bronze, key(p, "Bronze"));
+		assertEquals(3, new java.util.HashSet<>(LoyaltyLevels.keys(p.getLevels())).size());
+		assertFalse("unknown".equals(key(p, "Y")));
+
+		// a new programme made from this one: new keys
+		LoyaltyProgram next = request();
+		next.setProgramCode("P-NEXT");
+		next.setLevelsEnabled(true);
+		next.setLevels(levels(new LoyaltyProgramLevel("Bronze", 0, bronze)));
+		assertFalse(bronze.equals(key(db.programs.get(service.activateNewProgram(next).getId()), "Bronze")));
+	}
+
+	@Test
+	@DisplayName("3.10.0: a level without a key gets it at the next save: written, no reclassification, no change in the"
+			+ " event's text; two levels are equal whatever their keys")
+	void keyAloneIsNotAChange() {
+		assertEquals(level("Or", 1), new LoyaltyProgramLevel("Or", 1, "k"));
+		LoyaltyProgram p = db.program("P1", 1.0, true, RecordOrigin.LOCAL);
+		p.setLevelsEnabled(true);
+		p.setLevels(levels(level("Bronze", 0), level("Or", 1000))); // saved by an older version
+		Map<String, String> described = AdminEvents.describe(p);
+		asked(p, new LoyaltyProgram(), false, "the keys given");
+		assertFalse(LoyaltyLevels.keys(p.getLevels()).contains(null));
+		assertEquals(described, AdminEvents.describe(p));
+		LoyaltyProgram same = new LoyaltyProgram();
+		same.setLevelsEnabled(true);
+		same.setLevels(LoyaltyLevels.sorted(p));
+		asked(p, same, false, "the same levels sent back with their keys");
+	}
+
+	private void save(LoyaltyProgram p, LoyaltyProgramLevel... levels) {
+		LoyaltyProgram patch = new LoyaltyProgram();
+		patch.setLevels(levels(levels));
+		service.updateProgram(p.getId(), patch);
+	}
+
+	private static String key(LoyaltyProgram p, String name) {
+		return p.getLevels().stream().filter(l -> name.equals(l.getName())).findFirst().get().getLevelKey();
+	}
+
 	// ─── Read back: config, events ───────────────────────────────
 
 	@Test

@@ -95,7 +95,7 @@ public class LoyaltyProgramCopyDTO {
 		if (program.getLevels() != null) {
 			for (LoyaltyProgramLevel level : program.getLevels()) {
 				if (level != null) {
-					levels.add(new Level(level.getName(), level.getMinPoints()));
+					levels.add(new Level(level.getName(), level.getMinPoints(), level.getLevelKey()));
 				}
 			}
 		}
@@ -114,6 +114,8 @@ public class LoyaltyProgramCopyDTO {
 	public static class Level {
 		private String name;
 		private Integer minPoints;
+		/** 3.10.0: the level's fixed key; null from an older head office, ignored by an older store. */
+		private String levelKey;
 	}
 
 	/** One earning tier: above thresholdAmount TND, pointsPerDinar on the whole ticket. */

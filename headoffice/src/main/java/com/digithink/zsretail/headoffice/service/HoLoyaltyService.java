@@ -152,6 +152,27 @@ public class HoLoyaltyService implements DownDomainProvider, LoyaltyNetworkHooks
 		recordProgram(program);
 	}
 
+	/** 3.10.0: the first version of a store that keeps the levels' fixed keys. */
+	static final int[] LEVEL_KEYS_FROM_VERSION = { 3, 10, 0 };
+
+	/** Whether a store reporting this version keeps the levels' keys (an older one drops them from its copy). */
+	static boolean keepsLevelKeys(String version) {
+		return HoPromotionService.atLeast(version, LEVEL_KEYS_FROM_VERSION);
+	}
+
+	/**
+	 * 3.10.0: a store whose reported version just reached 3.10.0 (StoreService.recordContact): the active programme is
+	 * recorded again for it when it has levels, so its next pull brings their keys. Inside the heartbeat's transaction.
+	 */
+	public void levelKeysForStore(Long storeId) {
+		for (LoyaltyProgram program : programs.findByActiveTrue()) {
+			if (program.getLevels() != null && !program.getLevels().isEmpty()) {
+				feed.get().recordChange(DataDomain.LOYALTY, LoyaltyProgramCopyDTO.recordCode(program.getProgramCode()),
+						StoreTargets.of(java.util.Collections.singletonList(storeId)));
+			}
+		}
+	}
+
 	private void recordProgram(LoyaltyProgram program) {
 		feed.get().recordChange(DataDomain.LOYALTY, LoyaltyProgramCopyDTO.recordCode(program.getProgramCode()),
 				StoreTargets.all());

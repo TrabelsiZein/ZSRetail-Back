@@ -335,6 +335,25 @@ A level is a label: the points earned and spent are unchanged.
 - Tests: `LoyaltyLevelsTest`, `LoyaltyLevelsApiTest` (core), `HoLoyaltyRegisterTest.levelsCopiedDown` (head office),
   `SharedLoyaltyRoundTripTest.levelsCopiedDown` / `copyFromAnOlderHeadOffice` (network-tests).
 
+**The level's fixed key (3.10.0)**
+- `loyalty_program_level.level_key` varchar(36) (`LoyaltyProgramLevel.levelKey`): created once, kept when the level is
+  renamed or starts at other points; never shown. For what must point to a level whatever its name (the promotions for
+  loyalty members, to come). **The member still holds its level by name**; nothing here reads the key yet.
+- **At a save** (`LoyaltyLevels.assignKeys`): the page sends each level's key back; a level keeps it when it is one of
+  the programme's, once. No key sent: the key of the level of the same name (case ignored), else a new one. A **new
+  programme** gets new keys, also when it was filled from the active one.
+- **Never a change of the levels**: two levels are equal by name and points only, so a key alone asks for no
+  reclassification, no confirmation on the page, nothing in the event's text.
+- **Levels of before**: `db/3.10.0/update.sql`, section `loyalty-level-key`: a key computed from the programme's code,
+  the level's name and points, so the head office and its stores get the same one; only where there is none.
+- **Copy down**: the key travels with its level; a key alone is written at the store. An older store ignores it: when a
+  store's heartbeat reaches 3.10.0, the head office sends it the active programme again if it has levels
+  (`HoLoyaltyService.levelKeysForStore`, as the reserved promotions at 3.6.0). A copy without keys (an older head
+  office): the store keeps its own, by name.
+- Tests: `LoyaltyLevelsTest.fixedKeys`, `keyAloneIsNotAChange`, `LoyaltyLevelKeyScriptTest`, `LoyaltyLevelsRunTest`
+  (core), `HoLoyaltyRegisterTest.levelKeysCopiedDown`, `StoreServiceTest` (head office),
+  `SharedLoyaltyRoundTripTest.levelKeysAtTheStore` (network-tests).
+
 **The member's level (B2)**
 - **Member**: `loyalty_member.level_name` nvarchar(50) (`LoyaltyMember.levelName`, the name of a level of the list;
   null: none yet) and `loyalty_member.last_purchase_at` datetime2 (`lastPurchaseAt`). Nullable, no backfill: a member of

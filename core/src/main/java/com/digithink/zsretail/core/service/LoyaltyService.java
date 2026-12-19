@@ -1091,6 +1091,7 @@ public class LoyaltyService {
 		newProgram.setLevelsEnabled(levelsOn);
 		newProgram.setLevelValidityMonths(
 				newProgram.getLevelValidityMonths() == null ? 0 : newProgram.getLevelValidityMonths());
+		LoyaltyLevels.assignKeys(levels, null); // 3.10.0: a new programme, new keys
 		newProgram.setLevels(levels);
 		// 3.8.0, B5: a new programme with its levels on: every member reclassified at the next run once it is the active one
 		newProgram.setLevelsReclassRequestedAt(levelsOn ? java.time.LocalDateTime.now() : null);
@@ -1179,8 +1180,12 @@ public class LoyaltyService {
 		if (patch.getLevelValidityMonths() != null) {
 			existing.setLevelValidityMonths(patch.getLevelValidityMonths());
 		}
-		if (levels != null && !levels.equals(LoyaltyLevels.sorted(existing))) {
-			replaceLevels(existing, levels);
+		// 3.10.0: each level's fixed key; a key alone is written too, and is not a change of the levels (below)
+		if (levels != null) {
+			LoyaltyLevels.assignKeys(levels, levelsBefore);
+			if (!LoyaltyLevels.sameWithKeys(levels, levelsBefore)) {
+				replaceLevels(existing, levels);
+			}
 		}
 		// 3.8.0, B5: levels on after the save, and the switch went on, the validity or the list changed: every member
 		// reclassified at the next run (a save that changes nothing in the levels asks for nothing)

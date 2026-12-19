@@ -4,9 +4,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.digithink.zsretail.core.exception.LoyaltyLevelRefusal;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
@@ -59,7 +63,7 @@ public final class LoyaltyLevels {
 		if (levels != null) {
 			for (LoyaltyProgramLevel level : levels) {
 				if (level != null) {
-					copies.add(new LoyaltyProgramLevel(level.getName(), level.getMinPoints()));
+					copies.add(new LoyaltyProgramLevel(level.getName(), level.getMinPoints(), level.getLevelKey()));
 				}
 			}
 		}
@@ -90,13 +94,62 @@ public final class LoyaltyLevels {
 				throw new LoyaltyLevelRefusal(LoyaltyLevelRefusal.NAME_TOO_LONG, "Level " + place + ": a name has at most "
 						+ LoyaltyProgramLevel.NAME_MAX + " characters", "level", place, "max", LoyaltyProgramLevel.NAME_MAX);
 			}
-			result.add(new LoyaltyProgramLevel(name, level.getMinPoints()));
+			result.add(new LoyaltyProgramLevel(name, level.getMinPoints(), level.getLevelKey()));
 		}
 		if (enabled) {
 			check(result);
 		}
 		result.sort(ORDER);
 		return result;
+	}
+
+	// ─── 3.10.0: the levels' fixed keys ──────────────────────────
+
+	/**
+	 * Gives each level of a save its key, in place. {@code known}: the levels the programme holds (none for a new
+	 * programme, whose levels are all new). A level keeps the key it was sent with when it is one of the programme's,
+	 * once; without one (a page of before), the key of the level of the same name; otherwise a new key.
+	 */
+	public static void assignKeys(List<LoyaltyProgramLevel> levels, List<LoyaltyProgramLevel> known) {
+		Set<String> free = new HashSet<>(keys(known));
+		for (LoyaltyProgramLevel level : levels) {
+			if (level.getLevelKey() != null && !free.remove(level.getLevelKey())) {
+				level.setLevelKey(null);
+			}
+		}
+		keepKeysByName(levels, known);
+		for (LoyaltyProgramLevel level : levels) {
+			if (level.getLevelKey() == null) {
+				level.setLevelKey(UUID.randomUUID().toString());
+			}
+		}
+	}
+
+	/** The levels without a key take the key of the known level of the same name (case ignored) not used already. */
+	public static void keepKeysByName(List<LoyaltyProgramLevel> levels, List<LoyaltyProgramLevel> known) {
+		Set<String> used = new HashSet<>(keys(levels));
+		for (LoyaltyProgramLevel level : levels) {
+			if (level.getLevelKey() == null && known != null) {
+				for (LoyaltyProgramLevel other : known) {
+					if (other.getLevelKey() != null && level.getName() != null
+							&& level.getName().equalsIgnoreCase(other.getName()) && used.add(other.getLevelKey())) {
+						level.setLevelKey(other.getLevelKey());
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	/** The levels' keys in the list's order (null: a level without one). */
+	public static List<String> keys(List<LoyaltyProgramLevel> levels) {
+		return levels == null ? new ArrayList<>()
+				: levels.stream().map(LoyaltyProgramLevel::getLevelKey).collect(Collectors.toList());
+	}
+
+	/** The same levels with the same keys: nothing to write (equals alone leaves the keys out). */
+	public static boolean sameWithKeys(List<LoyaltyProgramLevel> a, List<LoyaltyProgramLevel> b) {
+		return a.equals(b) && keys(a).equals(keys(b));
 	}
 
 	/** Levels on: the count, each name and starting points in the list's order, then the level at 0. */

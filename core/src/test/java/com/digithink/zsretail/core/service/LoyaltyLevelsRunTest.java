@@ -156,6 +156,26 @@ class LoyaltyLevelsRunTest {
 		return built;
 	}
 
+	@org.junit.jupiter.api.Test
+	@org.junit.jupiter.api.DisplayName("3.10.0: a level's key alone is written by Hibernate (two levels are equal without it)")
+	void levelKeyAloneIsWritten() {
+		try (org.hibernate.Session session = sessions.openSession()) {
+			session.beginTransaction();
+			LoyaltyProgram stored = session.get(LoyaltyProgram.class, program.getId());
+			stored.setLevels(new ArrayList<>(Arrays.asList(new LoyaltyProgramLevel(MEMBER, 0))));
+			session.getTransaction().commit();
+		}
+		try (org.hibernate.Session session = sessions.openSession()) {
+			session.beginTransaction();
+			LoyaltyProgram stored = session.get(LoyaltyProgram.class, program.getId());
+			stored.getLevels().clear();
+			stored.getLevels().add(new LoyaltyProgramLevel(MEMBER, 0, "the-key"));
+			session.getTransaction().commit();
+		}
+		org.junit.jupiter.api.Assertions.assertEquals(Collections.singletonList("the-key"),
+				jdbc.queryForList("select level_key from loyalty_program_level", String.class));
+	}
+
 	// ─── Helpers ─────────────────────────────────────────────────────
 
 	/** The programme FID, its row in the table (the marker is read there) and the object the repository gives. */

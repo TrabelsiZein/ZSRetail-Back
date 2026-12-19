@@ -76,6 +76,7 @@ class LoyaltyLevelsScriptTest {
 		assertTrue(section.contains("and not exists (select 1 from sys.indexes where name = n'ix_loyalty_member_level_name'"
 				+ " and object_id = object_id(n'loyalty_member')) " + index + ";"), section);
 		for (String statement : levels) {
+			statement = statement.replace(" level_key varchar(36),", ""); // 3.10.0: LoyaltyLevelKeyScriptTest
 			assertTrue(section.contains(statement), "not in the section: " + statement);
 		}
 		assertTrue(section.contains("if object_id(n'loyalty_program', n'u') is not null"

@@ -128,12 +128,17 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 	 * promotion reserved to a convention: 3.6.0 or later. Unknown (no heartbeat yet) or unreadable: no.
 	 */
 	static boolean receivesReserved(String version) {
+		return atLeast(version, RESERVED_FROM_VERSION);
+	}
+
+	/** Whether a version a store reports is this one ({ 3, 6, 0 }) or later, part by part as numbers; unknown: no. */
+	static boolean atLeast(String version, int[] first) {
 		if (version == null) {
 			return false;
 		}
 		List<Integer> parts = new ArrayList<>();
 		for (String part : version.trim().split("[^0-9]+")) {
-			if (!part.isEmpty() && parts.size() < RESERVED_FROM_VERSION.length) {
+			if (!part.isEmpty() && parts.size() < first.length) {
 				try {
 					parts.add(Integer.parseInt(part));
 				} catch (NumberFormatException e) {
@@ -144,10 +149,10 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 		if (parts.isEmpty()) {
 			return false;
 		}
-		for (int i = 0; i < RESERVED_FROM_VERSION.length; i++) {
+		for (int i = 0; i < first.length; i++) {
 			int value = i < parts.size() ? parts.get(i) : 0;
-			if (value != RESERVED_FROM_VERSION[i]) {
-				return value > RESERVED_FROM_VERSION[i];
+			if (value != first[i]) {
+				return value > first[i];
 			}
 		}
 		return true;

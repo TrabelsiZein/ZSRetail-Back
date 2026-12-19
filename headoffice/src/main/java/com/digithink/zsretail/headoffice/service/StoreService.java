@@ -454,7 +454,9 @@ public class StoreService extends _BaseService<Store, Long> {
 		String version = normalizeVersion(heartbeat == null ? null : heartbeat.getAppVersion());
 		HoPromotionService reserved = hoPromotions == null ? null : hoPromotions.getIfAvailable();
 		// 3.6.0, conventions step 6, D4: the version before this heartbeat, to see it reach 3.6.0 (one read)
-		String before = reserved == null ? null : storeRepository.findAppVersion(id);
+		// 3.10.0: or 3.10.0 (the loyalty levels' keys)
+		HoLoyaltyService loyalty = hoLoyalty == null ? null : hoLoyalty.getIfAvailable();
+		String before = reserved == null && loyalty == null ? null : storeRepository.findAppVersion(id);
 		storeRepository.updateContact(id, when, version,
 				owner(ownership, DataDomain.CATALOGUE), owner(ownership, DataDomain.CUSTOMERS),
 				owner(ownership, DataDomain.PROMOTIONS), owner(ownership, DataDomain.LOYALTY),
@@ -463,11 +465,18 @@ public class StoreService extends _BaseService<Store, Long> {
 			// it got them as removed while older (or before its first heartbeat): its next pull brings them
 			reserved.reservedForStore(id);
 		}
+		if (loyalty != null && !HoLoyaltyService.keepsLevelKeys(before) && HoLoyaltyService.keepsLevelKeys(version)) {
+			loyalty.levelKeysForStore(id);
+		}
 	}
 
 	/** 3.6.0, conventions step 6, D4: the promotions, for a store whose version reaches 3.6.0. */
 	@Autowired(required = false)
 	private ObjectProvider<HoPromotionService> hoPromotions;
+
+	/** 3.10.0: the loyalty programme, for a store whose version reaches 3.10.0 (the levels' keys). */
+	@Autowired(required = false)
+	private ObjectProvider<HoLoyaltyService> hoLoyalty;
 
 	/** The owner reported for a domain (key and value trimmed, any case), when the domain allows it; null otherwise. */
 	static String owner(Map<String, String> ownership, DataDomain domain) {

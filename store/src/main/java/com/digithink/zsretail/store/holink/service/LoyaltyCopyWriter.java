@@ -257,14 +257,15 @@ public class LoyaltyCopyWriter {
 		if (copy.getLevels() != null) {
 			for (LoyaltyProgramCopyDTO.Level level : copy.getLevels()) {
 				if (level != null) {
-					levels.add(new LoyaltyProgramLevel(level.getName(), level.getMinPoints()));
+					levels.add(new LoyaltyProgramLevel(level.getName(), level.getMinPoints(), level.getLevelKey()));
 				}
 			}
 		}
 		levels = LoyaltyLevels.sortedCopies(levels);
+		LoyaltyLevels.keepKeysByName(levels, program.getLevels()); // 3.10.0: an older head office sends no key
 		if (program.getLevels() == null) {
 			program.setLevels(levels);
-		} else if (!LoyaltyLevels.sortedCopies(program.getLevels()).equals(levels)) {
+		} else if (!LoyaltyLevels.sameWithKeys(LoyaltyLevels.sortedCopies(program.getLevels()), levels)) {
 			program.getLevels().clear();
 			program.getLevels().addAll(levels);
 		}
@@ -380,7 +381,8 @@ public class LoyaltyCopyWriter {
 				p.getPointsExpiryDays(), p.getEarningTiers() == null ? null : new ArrayList<>(p.getEarningTiers()),
 				p.getActive(), p.getFirstConversionMinBalance(), p.getPromotionLinesEarnPoints(),
 				p.getClearanceLinesEarnPoints(), p.getLevelsEnabled(), p.getLevelValidityMonths(), // 3.8.0, levels
-				LoyaltyLevels.sortedCopies(p.getLevels()));
+				LoyaltyLevels.sortedCopies(p.getLevels()),
+				LoyaltyLevels.keys(LoyaltyLevels.sortedCopies(p.getLevels()))); // 3.10.0: a key alone is written
 	}
 
 	/** What saving one copy gave. */

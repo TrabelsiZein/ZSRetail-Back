@@ -6,10 +6,17 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.10.0 — in progress (branch `release/3.10.0`, opened from tag `v3.9.1` on 2026-12-19)
 
-No topic yet.
+Topic: promotions for loyalty members. Step B1 (the levels' fixed key) built.
+
+### Features
+- Promotions for loyalty members, B1: each level of a loyalty programme has a fixed key (`loyalty_program_level.level_key`),
+  created once, kept when the level is renamed or its starting points change, copied from the head office to the stores;
+  the head office sends the programme again to a store whose version reaches 3.10.0. No reclassification, nothing on the
+  screens, the member still holds its level by name. `docs/modules/loyalty.md`, "The level's fixed key".
 
 ### DB script
-- `db/3.10.0/update.sql`: the version check (3.9.1 / 3.10.0), an empty `release-notes` section and `APP_VERSION` 3.10.0.
+- `db/3.10.0/update.sql`: the version check (3.9.1 / 3.10.0), the `loyalty-level-key` section (the column, the key of the
+  levels of before), an empty `release-notes` section and `APP_VERSION` 3.10.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build
