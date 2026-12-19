@@ -4,7 +4,18 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
-## 3.9.1 — in progress (branch `release/3.9.1`, opened from `release/3.9.0` at e464db65 on 2026-12-19; no tag v3.9.0 yet)
+## 3.10.0 — in progress (branch `release/3.10.0`, opened from tag `v3.9.1` on 2026-12-19)
+
+No topic yet.
+
+### DB script
+- `db/3.10.0/update.sql`: the version check (3.9.1 / 3.10.0), an empty `release-notes` section and `APP_VERSION` 3.10.0.
+  One script for the whole version: a step that needs the database adds its section there, never a file beside it.
+
+### Build
+- Version 3.10.0 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.10.0`.
+
+## 3.9.1 — closed 2026-12-19 (branch `release/3.9.1`, tag `v3.9.1`, opened from `release/3.9.0` at e464db65 on 2026-12-19)
 
 Topics: a store may turn the pending tickets off; the reason and the authorisation number of a prélèvement; separate till rights
 for a cash refund and a return voucher.
@@ -56,7 +67,7 @@ for a cash refund and a return voucher.
 ### Build
 - Version 3.9.1 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.9.1`.
 
-## 3.9.0 — in progress (branch `release/3.9.0`, opened from tag `v3.8.0` on 2026-12-16)
+## 3.9.0 — closed 2026-12-19 (branch `release/3.9.0`, tag `v3.9.0`, opened from tag `v3.8.0` on 2026-12-16)
 
 Topic: "passation de caisse" (one session per POS machine, several cashiers one after the other), optional.
 Steps 1 to 4a built (`docs/modules/cashier-change.md`): the screens that credit a sale to a cashier read the ticket's own

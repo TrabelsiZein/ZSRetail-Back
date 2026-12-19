@@ -2,7 +2,7 @@ keys 128
 == configs/customers/erp-prod.properties
 profiles=store
 app.upload.dir=C:/uploads/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -132,7 +132,7 @@ zsretail.machine-file.loaded=<repo>/configs/customers/erp-prod.properties
 == configs/customers/happyness-headoffice.properties
 profiles=headoffice
 app.upload.dir=uploads/headoffice/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -262,7 +262,7 @@ zsretail.machine-file.loaded=<repo>/configs/customers/happyness-headoffice.prope
 == configs/customers/parafendri-headoffice.properties
 profiles=headoffice
 app.upload.dir=C:/zsretail-parafendri/headoffice/uploads/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -392,7 +392,7 @@ zsretail.machine-file.loaded=<repo>/configs/customers/parafendri-headoffice.prop
 == configs/customers/parafendri-store.properties
 profiles=store
 app.upload.dir=C:/zsretail-parafendri/store/uploads/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -522,7 +522,7 @@ zsretail.machine-file.loaded=<repo>/configs/customers/parafendri-store.propertie
 == configs/customers/store-prod.properties
 profiles=store
 app.upload.dir=C://zsretail/uploads/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -652,7 +652,7 @@ zsretail.machine-file.loaded=<repo>/configs/customers/store-prod.properties
 == configs/customers/zen-headoffice.properties
 profiles=headoffice
 app.upload.dir=uploads/headoffice/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -782,7 +782,7 @@ zsretail.machine-file.loaded=<repo>/configs/customers/zen-headoffice.properties
 == configs/customers/zen-own-headoffice.properties
 profiles=headoffice
 app.upload.dir=C:/zsretail-zen/own-headoffice/uploads/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -912,7 +912,7 @@ zsretail.machine-file.loaded=<repo>/configs/customers/zen-own-headoffice.propert
 == configs/customers/zen-own-store.properties
 profiles=store
 app.upload.dir=C:/zsretail-zen/own-store/uploads/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -1042,7 +1042,7 @@ zsretail.machine-file.loaded=<repo>/configs/customers/zen-own-store.properties
 == configs/customers/zen-store.properties
 profiles=store
 app.upload.dir=C:/zsretail-zen/store/uploads/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -1172,7 +1172,7 @@ zsretail.machine-file.loaded=<repo>/configs/customers/zen-store.properties
 == configs/dev/headoffice-erp.properties
 profiles=headoffice
 app.upload.dir=uploads/headoffice/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -1302,7 +1302,7 @@ zsretail.machine-file.loaded=<repo>/configs/dev/headoffice-erp.properties
 == configs/dev/headoffice.properties
 profiles=headoffice
 app.upload.dir=uploads/headoffice/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -1432,7 +1432,7 @@ zsretail.machine-file.loaded=<repo>/configs/dev/headoffice.properties
 == configs/dev/store-a-erp.properties
 profiles=store
 app.upload.dir=(none)
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -1562,7 +1562,7 @@ zsretail.machine-file.loaded=<repo>/configs/dev/store-a-erp.properties
 == configs/dev/store-a.properties
 profiles=store
 app.upload.dir=(none)
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -1692,7 +1692,7 @@ zsretail.machine-file.loaded=<repo>/configs/dev/store-a.properties
 == configs/dev/store-b.properties
 profiles=store
 app.upload.dir=uploads/store-b/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -1822,7 +1822,7 @@ zsretail.machine-file.loaded=<repo>/configs/dev/store-b.properties
 == configs/dev/store-c.properties
 profiles=store
 app.upload.dir=uploads/store-c/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -1952,7 +1952,7 @@ zsretail.machine-file.loaded=<repo>/configs/dev/store-c.properties
 == configs/dev/store-d.properties
 profiles=store
 app.upload.dir=uploads/store-d/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -2082,7 +2082,7 @@ zsretail.machine-file.loaded=<repo>/configs/dev/store-d.properties
 == configs/dev/store-e.properties
 profiles=store
 app.upload.dir=uploads/store-e/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -2212,7 +2212,7 @@ zsretail.machine-file.loaded=<repo>/configs/dev/store-e.properties
 == configs/dev/store-test-nav.properties
 profiles=store
 app.upload.dir=C:/uploads/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -2342,7 +2342,7 @@ zsretail.machine-file.loaded=<repo>/configs/dev/store-test-nav.properties
 == configs/rehearsal/headoffice.properties
 profiles=headoffice
 app.upload.dir=C:/zsretail-rehearsal/headoffice/uploads/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -2472,7 +2472,7 @@ zsretail.machine-file.loaded=<repo>/configs/rehearsal/headoffice.properties
 == configs/rehearsal/store-1.properties
 profiles=store
 app.upload.dir=C:/zsretail-rehearsal/store-1/uploads/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -2602,7 +2602,7 @@ zsretail.machine-file.loaded=<repo>/configs/rehearsal/store-1.properties
 == configs/rehearsal/store-2.properties
 profiles=store
 app.upload.dir=C:/zsretail-rehearsal/store-2/uploads/pos-images
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -2732,7 +2732,7 @@ zsretail.machine-file.loaded=<repo>/configs/rehearsal/store-2.properties
 == no outside file, store
 profiles=store
 app.upload.dir=(none)
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
@@ -2862,7 +2862,7 @@ zsretail.machine-file.loaded=(none)
 == no outside file, headoffice
 profiles=headoffice
 app.upload.dir=(none)
-app.version=3.9.1
+app.version=3.10.0
 communication.cycle-seconds=60
 communication.email.enabled=false
 communication.email.from-address=
