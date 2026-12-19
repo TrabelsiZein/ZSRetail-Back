@@ -1411,6 +1411,10 @@ public class ZZDataInitializer {
 			ensureConfig(AppConfigAPI.DRAWER_OPEN_BUTTON, "false",
 					"If true, a button opens the cash drawer from the closing and the final closing of a session, by printing a small slip. Each opening is recorded in the event log first; on only where the event log is.",
 					false, ConfigType.BOOLEAN);
+			// 3.9.1: the pending tickets (docs/modules/pending-tickets.md), on by default: nothing changes; a store only
+			ensureConfig(AppConfigAPI.PENDING_TICKETS_ENABLED, "true",
+					"If false, the till puts no ticket on hold any more; the tickets already on hold can still be paid or cancelled. Not turned off with table management, whose open tables are pending tickets.",
+					false, ConfigType.BOOLEAN);
 			// 3.2.0, the differences, step A: off by default (an existing store keeps opening as before); a store only
 			ensureConfig(AppConfigAPI.VERIFY_PREVIOUS_SESSION_BEFORE_OPENING, "false",
 					"If true, a session does not open while the previous session of its drawer (the POS machine or the cashier, as CASH_DRAWER_OWNER) is closed and its final closing not yet done.",

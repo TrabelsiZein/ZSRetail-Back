@@ -52,6 +52,7 @@ final class AdminLabels {
 		s.put("LOYALTY_ENABLED", "Programme de fidélité › Activer le programme de fidélité");
 		s.put("MAX_DAYS_FOR_RETURN", "Retours produits › Délai max de retour (jours)");
 		s.put("PASSENGER_CUSTOMER", "Comportement POS › Code client passager");
+		s.put("PENDING_TICKETS_ENABLED", "Caisse et clôture › Tickets en attente");
 		s.put("POS_CATALOGUE_VISIBLE", "Comportement POS › Catalogue visible par défaut dans l'écran de caisse");
 		s.put("POS_HIDE_EMPTY_FAMILIES", "Comportement POS › Masquer les familles vides dans l'écran de caisse");
 		s.put("POS_HIDE_EMPTY_SUB_FAMILIES", "Comportement POS › Masquer les sous-familles vides dans l'écran de caisse");

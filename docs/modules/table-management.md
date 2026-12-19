@@ -16,6 +16,7 @@ regression for regular POS use.
 
 - Cashier opens a **Table Grid** page (instead of going straight to ItemSelection) showing all tables as colored cards.
 - Each table = one **PENDING SalesHeader** with `tableNumber` set.
+- So table management keeps the pending tickets on, whatever the switch "Tickets en attente" (3.9.1, `pending-tickets.md`).
 - Regular pending tickets (`tableNumber IS NULL`) remain completely separate — no cross-contamination.
 - Supported features: open table, add/update items, pay full bill, transfer table, split bill by item.
 

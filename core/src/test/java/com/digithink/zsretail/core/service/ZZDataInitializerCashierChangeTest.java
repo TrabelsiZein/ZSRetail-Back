@@ -113,6 +113,17 @@ class ZZDataInitializerCashierChangeTest {
 	}
 
 	@Test
+	@DisplayName("3.9.1: every store gets PENDING_TICKETS_ENABLED, on, a switch; a head office none")
+	void pendingTickets() throws Exception {
+		GeneralSetup row = start(TestModes.standalone(), Collections.emptyMap()).get(AppConfigAPI.PENDING_TICKETS_ENABLED);
+		assertEquals("true", row.getValeur());
+		assertEquals(ConfigType.BOOLEAN, row.getConfigType());
+		assertTrue(row.getDescription().length() <= 255);
+		assertFalse(start(TestModes.of(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE")),
+				Collections.emptyMap()).containsKey(AppConfigAPI.PENDING_TICKETS_ENABLED));
+	}
+
+	@Test
 	@DisplayName("A head office: no row; a row that exists is not touched")
 	void noRowElsewhere() throws Exception {
 		ApplicationModeService headOffice = TestModes.of(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE"));

@@ -100,6 +100,20 @@ public class AppConfigAPI {
 	 */
 	public static final String DRAWER_OPEN_BUTTON = "DRAWER_OPEN_BUTTON";
 
+	/**
+	 * 3.9.1 (store only): the pending tickets, "true" by default (also when the row is absent); "false": no ticket is put on
+	 * hold any more. Checked by the store (store.pendingticket.PendingTickets); docs/modules/pending-tickets.md.
+	 */
+	public static final String PENDING_TICKETS_ENABLED = "PENDING_TICKETS_ENABLED";
+
+	/**
+	 * The one reading of PENDING_TICKETS_ENABLED: off only for "false", and never with table management, whose open tables
+	 * are pending tickets.
+	 */
+	public static boolean pendingTicketsOn(String value, boolean tableManagement) {
+		return tableManagement || value == null || !"false".equalsIgnoreCase(value.trim());
+	}
+
 	/** CASHIER_CLOSING_TICKET read: "DECLARED" in any case, else "Z"; null on a head office (no till). */
 	String cashierClosingTicket() {
 		if (applicationModeService.isHeadOffice()) {
@@ -131,7 +145,7 @@ public class AppConfigAPI {
 	static final String TABLE_MANAGEMENT_TABLE_COUNT = "pos.table-management.table-count";
 	static final int DEFAULT_TABLE_COUNT = 10;
 
-	static boolean tableManagementEnabled(Environment environment) {
+	public static boolean tableManagementEnabled(Environment environment) {
 		String value = environment.getProperty(TABLE_MANAGEMENT_ENABLED);
 		return value != null && "true".equalsIgnoreCase(value.trim());
 	}
@@ -251,7 +265,8 @@ public class AppConfigAPI {
 				foreignReturnsEnabled(), // 3.7.0, exchange part 2a
 				foreignVouchersEnabled(), // 3.7.0, exchange part 3a
 				badgeSignInEnabled(), // 3.9.0, "passation de caisse"
-				drawerOpenButtonEnabled() // 3.9.0: DRAWER_OPEN_BUTTON
+				drawerOpenButtonEnabled(), // 3.9.0: DRAWER_OPEN_BUTTON
+				pendingTicketsEnabled() // 3.9.1: PENDING_TICKETS_ENABLED
 		));
 	}
 
@@ -282,6 +297,12 @@ public class AppConfigAPI {
 	boolean drawerOpenButtonEnabled() {
 		return applicationModeService.isEventLogEnabled()
 				&& "true".equalsIgnoreCase(generalSetupService.findValueByCode(DRAWER_OPEN_BUTTON));
+	}
+
+	/** 3.9.1: whether the till may put a ticket on hold; false on a head office (no till). */
+	boolean pendingTicketsEnabled() {
+		return !applicationModeService.isHeadOffice() && pendingTicketsOn(
+				generalSetupService.findValueByCode(PENDING_TICKETS_ENABLED), tableManagementEnabled(environment));
 	}
 
 	/** 3.7.0, exchange part 1a: the store's return modes as they apply now; null on a head office (no till). */

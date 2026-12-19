@@ -121,7 +121,8 @@
   CANCELLED and stays in the history (confirmation: "Keep" / "Cancel ticket"). After "Continue", a chip in the cart
   header ("Pending ticket HS…", the number only on a small till) while it is worked on (`pos.pendingTicketNumber`,
   cleared with `pendingTicketId`; none on a table ticket, which has its own sign). The "Pending tickets" button is
-  greyed while none waits (not hidden: the other buttons keep their places); the tickets are per cashier session, so
+  greyed while none waits (not hidden: the other buttons keep their places; 3.9.1: hidden then where the store turned the
+  pending tickets off, `modules/pending-tickets.md`); the tickets are per cashier session, so
   the count is never stale. 3.1.1: "Continue" reads back the ticket's header discount (the "Remise" row) only when it is
   not the cart's offer: holding a ticket, the server saves that offer as its header discount (`discountSource`
   PROMOTION, sent by `/sales-header/pending-sales`), and the cart pass works it out again in the "Promo" row; it was

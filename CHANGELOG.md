@@ -4,6 +4,31 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
+## 3.9.1 — in progress (branch `release/3.9.1`, opened from `release/3.9.0` at e464db65 on 2026-12-19; no tag v3.9.0 yet)
+
+Topic: a store may turn the pending tickets off.
+
+### Before deployment (a database at 3.9.0)
+- Run `db/3.9.1/update.sql` (a customer at 3.8.0: `db/3.9.0/update.sql` first). Nothing changes for an existing customer: the
+  pending tickets stay on until General setup turns them off.
+
+### Features
+- The General setup switch "Tickets en attente" (`PENDING_TICKETS_ENABLED`, "Caisse et clôture", a store only, created `true` at
+  the start). Off: `POST /sales-header/save-pending` and `/update-pending/{id}` are refused (409 `PENDING_TICKETS_OFF`), a ticket
+  already on hold is still paid or cancelled. With table management it is not turned off (400
+  `PENDING_TICKETS_NEEDED_BY_TABLES`) and always reads as on. `GET /config` sends `pendingTicketsEnabled`.
+  `docs/modules/pending-tickets.md`. Tests: `PendingTicketsTest`.
+
+### Enhancements
+- `DRAWER_LEAVE_CART_NOT_EMPTY` ("Quitter la caisse" with lines in the cart): its text no longer says to put the sale on hold,
+  which the store may not allow.
+
+### DB script
+- `db/3.9.1/update.sql`: the version check (3.9.0 / 3.9.1), the `release-notes` section and `APP_VERSION` 3.9.1. No table changed.
+
+### Build
+- Version 3.9.1 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.9.1`.
+
 ## 3.9.0 — in progress (branch `release/3.9.0`, opened from tag `v3.8.0` on 2026-12-16)
 
 Topic: "passation de caisse" (one session per POS machine, several cashiers one after the other), optional.

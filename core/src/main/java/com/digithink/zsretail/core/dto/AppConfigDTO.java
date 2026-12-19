@@ -324,4 +324,10 @@ public class AppConfigDTO {
 	 * reads as false: no button.
 	 */
 	private boolean drawerOpenButtonEnabled;
+
+	/**
+	 * 3.9.1: false on a store whose switch "Tickets en attente" is off: no ticket is put on hold at the till (those already
+	 * on hold stay listed). Always true with table management. A missing field (an older backend) reads as true.
+	 */
+	private boolean pendingTicketsEnabled;
 }

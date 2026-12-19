@@ -193,7 +193,7 @@ public class DrawerHolders {
 	public CashierSession leave(UserAccount cashier, Long sessionId, int cartLines, Double counted) {
 		requireOn();
 		if (cartLines > 0) {
-			throw new DrawerRuleException(CART_NOT_EMPTY, "The cart has " + cartLines + " line(s): put the sale on hold or"
+			throw new DrawerRuleException(CART_NOT_EMPTY, "The cart has " + cartLines + " line(s): finish the sale or"
 					+ " empty the cart before leaving the drawer.", "count", cartLines);
 		}
 		lock.lock();

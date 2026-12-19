@@ -266,6 +266,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	@Autowired
 	private QuantityPolicy quantityPolicy;
 
+	/** 3.9.1: whether a ticket may be put on hold (PENDING_TICKETS_ENABLED); absent only in tests built by hand. */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.pendingticket.PendingTickets pendingTickets;
+
 	/** 3.4.0, event log step 2: the events of the sales, the pending tickets and the payment changes. */
 	@Autowired
 	private com.digithink.zsretail.store.eventlog.TillEvents tillEvents;
@@ -544,6 +548,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	@Transactional(rollbackFor = Exception.class)
 	public SalesHeader savePendingSale(ProcessSaleRequestDTO request, UserAccount currentUser) throws Exception {
 		log.info("Saving pending sale for user: " + currentUser.getUsername());
+		if (pendingTickets != null) pendingTickets.requireOn(); // 3.9.1
 		checkQuantities(request);
 
 		// Get current cashier session
@@ -636,6 +641,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	public SalesHeader updatePendingSale(Long salesHeaderId, ProcessSaleRequestDTO request, UserAccount currentUser)
 			throws Exception {
 		log.info("Updating pending sale: " + salesHeaderId + " for user: " + currentUser.getUsername());
+		if (pendingTickets != null) pendingTickets.requireOn(); // 3.9.1
 		checkQuantities(request);
 
 		SalesHeader salesHeader = findById(salesHeaderId)

@@ -156,6 +156,9 @@ clôture left nothing; shown only while "Passation de caisse" is not off; above 
 3.9.0, independent of it: `DRAWER_OPEN_BUTTON`, "Bouton « Ouvrir le tiroir »" (BOOLEAN, a store only, `false`): the button of the
 closing, of the clôture and of the count at a change of cashier; turned on only with the event log (400 `DRAWER_BUTTON_NEEDS_EVENT_LOG`). `drawer-opening.md`.
 
+3.9.1: `PENDING_TICKETS_ENABLED`, "Tickets en attente" (BOOLEAN, a store only, `true`): off, the till puts no ticket on hold; not
+turned off with table management (400 `PENDING_TICKETS_NEEDED_BY_TABLES`). `pending-tickets.md`.
+
 A store setting (General Setup, tab "Caisse et clôture", after `CASH_DRAWER_OWNER`, BOOLEAN, created at start-up on a
 store only, `false`; never on a head office): `VERIFY_PREVIOUS_SESSION_BEFORE_OPENING`
 (`AppConfigAPI.VERIFY_PREVIOUS_SESSION_BEFORE_OPENING`, 3.2.0, the differences, step A), label "Exiger la clôture de la

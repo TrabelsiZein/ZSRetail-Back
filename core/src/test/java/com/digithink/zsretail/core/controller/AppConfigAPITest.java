@@ -80,7 +80,8 @@ class AppConfigAPITest {
 			"foreignReturnsEnabled", // 3.7.0, exchange part 2a
 			"foreignVouchersEnabled", // 3.7.0, exchange part 3a
 			"badgeSignInEnabled", // 3.9.0, "passation de caisse"
-			"drawerOpenButtonEnabled"); // 3.9.0
+			"drawerOpenButtonEnabled", // 3.9.0
+			"pendingTicketsEnabled"); // 3.9.1
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -734,6 +735,25 @@ class AppConfigAPITest {
 		Field field = declaringClass.getDeclaredField(fieldName);
 		field.setAccessible(true);
 		field.set(target, value);
+	}
+
+	@Test
+	@DisplayName("3.9.1: pendingTicketsEnabled on by default, off only with the row \"false\", on again with table management")
+	void pendingTickets() throws Exception {
+		MockEnvironment tables = new MockEnvironment().withProperty("pos.table-management.enabled", "true");
+		try {
+			assertTrue(standalone().isPendingTicketsEnabled(), "no row");
+			assertFalse(headOffice().isPendingTicketsEnabled(), "no till");
+			for (String on : new String[] { "true", "", "other" }) {
+				SETUP_OVERRIDES.put(AppConfigAPI.PENDING_TICKETS_ENABLED, on);
+				assertTrue(standalone().isPendingTicketsEnabled(), on);
+			}
+			SETUP_OVERRIDES.put(AppConfigAPI.PENDING_TICKETS_ENABLED, " False ");
+			assertFalse(standalone().isPendingTicketsEnabled());
+			assertTrue(config(tables, true, true).isPendingTicketsEnabled(), "a table is a pending ticket");
+		} finally {
+			SETUP_OVERRIDES.clear();
+		}
 	}
 
 	@Test

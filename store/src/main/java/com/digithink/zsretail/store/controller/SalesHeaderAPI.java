@@ -279,6 +279,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 			return ResponseEntity.ok(saleResponse);
 
+		} catch (com.digithink.zsretail.store.pendingticket.PendingTicketsRefusal e) { // 3.9.1: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI::savePendingSale: refused {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(HttpStatus.CONFLICT).body(e.body());
 		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());
@@ -517,6 +520,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			UserAccount currentUser = currentUserProvider.getCurrentUser();
 			SalesHeader updatedSale = service.updatePendingSale(id, request, currentUser);
 			return ResponseEntity.ok(updatedSale);
+		} catch (com.digithink.zsretail.store.pendingticket.PendingTicketsRefusal e) { // 3.9.1: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI::updatePendingSale: refused {}: {}", e.getCode(), e.getMessage());
+			return ResponseEntity.status(HttpStatus.CONFLICT).body(e.body());
 		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());
