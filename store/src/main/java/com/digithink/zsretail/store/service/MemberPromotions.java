@@ -46,14 +46,51 @@ public class MemberPromotions {
 
 	/** The ticket's member as the promotions see it; null: none (no id, loyalty off, unknown, inactive). */
 	public Holder holderOf(Long loyaltyMemberId) {
-		if (loyaltyMemberId == null || !loyaltyEnabled.getAsBoolean()) {
-			return null;
+		return lookup(loyaltyMemberId).holder;
+	}
+
+	/** Step B4: the same, with why there is none (the refusal of a ticket's member price and its event). */
+	public Lookup lookup(Long loyaltyMemberId) {
+		if (loyaltyMemberId == null) {
+			return new Lookup(null, null, Refusal.NO_MEMBER);
+		}
+		if (!loyaltyEnabled.getAsBoolean()) {
+			return new Lookup(null, null, Refusal.LOYALTY_OFF);
 		}
 		LoyaltyMember member = members.apply(loyaltyMemberId);
-		if (member == null || !Boolean.TRUE.equals(member.getActive())) {
-			return null;
+		if (member == null) {
+			return new Lookup(null, null, Refusal.MEMBER_GONE);
 		}
-		return new Holder(LoyaltyLevels.keyHeld(program.get(), member.getLevelName(), member.getLoyaltyPoints()));
+		if (!Boolean.TRUE.equals(member.getActive())) {
+			return new Lookup(member, null, Refusal.MEMBER_INACTIVE);
+		}
+		return new Lookup(member,
+				new Holder(LoyaltyLevels.keyHeld(program.get(), member.getLevelName(), member.getLoyaltyPoints())), null);
+	}
+
+	/** Why a ticket may not have a promotion for members. */
+	public enum Refusal {
+		NO_MEMBER, LOYALTY_OFF, MEMBER_GONE, MEMBER_INACTIVE, LEVEL
+	}
+
+	/** A member id read: the member, its holder when it counts, else why it does not. */
+	public static final class Lookup {
+
+		/** Null: none, not read (loyalty off) or gone. */
+		public final LoyaltyMember member;
+		private final Holder holder;
+		private final Refusal refusal;
+
+		Lookup(LoyaltyMember member, Holder holder, Refusal refusal) {
+			this.member = member;
+			this.holder = holder;
+			this.refusal = refusal;
+		}
+
+		/** Why the ticket may not have this promotion for members; null: it may. */
+		public Refusal refusalOf(Promotion promotion) {
+			return holder == null ? refusal : holder.matches(promotion) ? null : Refusal.LEVEL;
+		}
 	}
 
 	/** An active member, by the key of its level (null: none). */

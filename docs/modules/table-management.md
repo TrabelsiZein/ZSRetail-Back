@@ -102,5 +102,7 @@ regression for regular POS use.
 - **Clean separation**: `TableNumberIsNull` / `TableNumberIsNotNull` Spring Data derived queries guarantee table tickets never appear in the regular pending panel and vice versa
 - **No ticket on click**: Table number is stored in Vuex only when opened — backend ticket created only on first "Back to Tables" (auto-save) or on payment; avoids "Sale must have at least one item" error on empty-cart clicks
 - **salesLineId in cart**: When loading an occupied table, `salesLineId` (backend SalesLine PK) is stored on each cart item so the split bill modal can send correct line IDs to backend
+- **Split and loyalty members (3.10.0, B4)**: a table with a price for loyalty members is not split (409 `MEMBER_SALE_SPLIT`, at the preview and at the payment): paid at once, or the member taken off and the table saved again first. Why: `docs/modules/promotion.md`, "For loyalty members"
+- **Known point, a public "from 3 pieces" price on a split table** (seen 2026-12-19, left as it is): the part paid keeps the lines' stored prices, but the lines left are priced again when the rest is paid, and may no longer reach the quantity. The parts can then add up to more than the whole bill. Same for a convention's quantity promotion
 - **split-and-pay pattern**: No new entity — creates a new COMPLETED SalesHeader from selected lines, removes them from original, recalculates original or cancels if empty
 - **Payment method API**: `GET /payment-method` (singular) — NOT `/payment-methods`

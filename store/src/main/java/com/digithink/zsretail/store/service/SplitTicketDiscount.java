@@ -56,6 +56,18 @@ public class SplitTicketDiscount {
 		public final Double discountPercentage;
 		/** The offer's convention when it is reserved, else null. */
 		public final Long conventionId;
+		/** 3.10.0, B4: the promotions of the table's offer and of the offer of what stays (MemberSaleCheck.checkSplit). */
+		public final List<Long> offerIds = new ArrayList<>();
+
+		/** This share, knowing the offers it was computed from (none: null). */
+		private Share from(CartCalculateResponseDTO... offers) {
+			for (CartCalculateResponseDTO offer : offers) {
+				if (offer != null && offer.getPromotionId() != null) {
+					offerIds.add(offer.getPromotionId());
+				}
+			}
+			return this;
+		}
 
 		Share(double tableDiscount, double discount, double linesTotal, Long promotionId, String promotionName,
 				Double discountPercentage, Long conventionId) {
@@ -96,15 +108,16 @@ public class SplitTicketDiscount {
 		if (tableDiscount <= 0) {
 			return new Share(0.0, 0.0, linesTotal, null, null, null, null);
 		}
-		double after = rest.isEmpty() ? 0.0 : discountOf(cartPass(rest, customerId, card, memberId), ttc(rest));
+		CartCalculateResponseDTO stays = rest.isEmpty() ? null : cartPass(rest, customerId, card, memberId);
+		double after = stays == null ? 0.0 : discountOf(stays, ttc(rest));
 		double discount = Math.max(0.0, Quantities.roundAmount(tableDiscount - after));
 		if (discount <= 0) {
-			return new Share(tableDiscount, 0.0, linesTotal, null, null, null, null);
+			return new Share(tableDiscount, 0.0, linesTotal, null, null, null, null).from(before, stays);
 		}
 		Double pct = before.getDiscountPercentage();
 		Double percentage = pct != null && Quantities.roundAmount(linesTotal * pct / 100.0) == discount ? pct : null;
 		return new Share(tableDiscount, discount, linesTotal, before.getPromotionId(), before.getPromotionName(),
-				percentage, before.getConventionId());
+				percentage, before.getConventionId()).from(before, stays);
 	}
 
 	/** The table's convention card number (its stored card, when the module is on and the card is found), else null. */

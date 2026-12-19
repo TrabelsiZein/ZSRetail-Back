@@ -6,8 +6,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.10.0 — in progress (branch `release/3.10.0`, opened from tag `v3.9.1` on 2026-12-19)
 
-Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the promotion's fields and rules) and B3
-(the engine) built.
+Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the promotion's fields and rules), B3
+(the engine) and B4 (the check at the sale) built.
 
 ### Features
 - Promotions for loyalty members, B1: each level of a loyalty programme has a fixed key (`loyalty_program_level.level_key`),
@@ -26,6 +26,12 @@ Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the
   `RESERVED_TO_MEMBERS` without an active member, `RESERVED_TO_MEMBER_LEVELS` for another level. Without a member, or without
   an active promotion for members, every answer is the one of before. The till does not send its member yet.
   `docs/modules/promotion.md`, "For loyalty members". Tests: `PromotionMemberRunsTest`, `PromotionEngineConventionGoldenTest`.
+- Promotions for loyalty members, B4: at the sale, the hold, a held ticket saved again, its payment and an exchange, the
+  server prices a ticket with a member price again, with the member saved on it, and refuses (409, nothing written) a price
+  its member may not have (`MEMBER_SALE_NOT_QUALIFIED`, a ticket without a member too) or a discount larger than its own
+  (`MEMBER_SALE_PRICE_CHANGED`). A table with a member price is not paid in parts (`MEMBER_SALE_SPLIT`). New event
+  "Prix membre retiré du ticket" (`MEMBER_PRICE_REMOVED`) when the member no longer qualifies. Tickets without a member price
+  are saved as before. `docs/modules/promotion.md`, "For loyalty members". Test: `MemberSaleCheckTest`.
 
 ### DB script
 - `db/3.10.0/update.sql`: the version check (3.9.1 / 3.10.0), the `loyalty-level-key` section (the column, the key of the

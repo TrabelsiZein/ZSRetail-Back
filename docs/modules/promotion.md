@@ -586,12 +586,12 @@ Tests: `PromotionReservedTest` (core, the real rule over `ConventionTestBed` and
 `PromotionDownHandlerTest.neverReserved`.
 (These two head office tests and `neverReserved` were replaced by step 6's, below.)
 
-#### For loyalty members (3.10.0, steps B2 and B3)
+#### For loyalty members (3.10.0, steps B2 to B4)
 
 A promotion is for everybody, for a convention, or for the loyalty members: never two. B2 stores the choice and keeps
-it out of the public promotions; B3 is the engine's member run. Still to come: the server's check at the sale, the hold and
-the payment (B4), the copy to the stores (B5), the pages (no page shows the fields, **the till does not send its member
-yet**, so nothing changes on a till until then).
+it out of the public promotions; B3 is the engine's member run; B4 the server's check of the member prices at each save.
+Still to come: the copy to the stores (B5), the pages (no page shows the fields, **the till does not send its member to the
+price calls yet**, so nothing changes on a till until F2).
 
 **Columns** (`db/3.10.0/update.sql`, section `promotion-members`, a store and a head office): `promotion.member_only`
 (`bit`; null: everybody, every promotion of before) and `promotion.member_level_keys` (`varchar(1000)`: the fixed keys of
@@ -650,7 +650,47 @@ on or not.
   (`promotion-engine-golden.json`, and `promotion-engine-convention-golden.json` for a ticket with a card, recorded before
   B3 at each state of the card's limits) compared as JSON in `PromotionMemberRunsTest`.
 
-Tests: `PromotionMemberRunsTest`, `PromotionEngineConventionGoldenTest` (store), `LoyaltyLevelsTest.keyHeld`,
+**The check at the save (B4)**, `MemberSaleCheck`, called by `SalesHeaderService` at the sale (an exchange's new ticket
+too), the ticket put on hold, the held ticket saved again and its payment. Before the till rights, the convention's check
+and any write.
+
+The save trusts the till's prices: no rule compares a discount with the server's (a public promotion must only exist and be
+active). B4 adds one for the member prices alone: **a ticket none of whose promotions is for members is saved as before**.
+
+- **The member** is the one this save puts on the ticket (`loyaltyMemberId` of the request, as 3.9.1; an exchange's is the
+  original ticket's). It is read again here, never a level sent by the till.
+- **Not qualified**: one of the ticket's member promotions (a line's or the ticket discount's) is not for that member, or the
+  ticket has no member: refused, even when the public price is as good (the line would name a promotion the ticket may not
+  have).
+- **Priced again**: else the whole ticket goes through the cart pass, with its customer, card, member, the codes of the
+  promotions it carries, and its total as the till computes it (the lines as charged, the fiscal stamp in). Refused when a
+  member discount is larger than the server's own by more than one millime (the till's rounding). Equal or smaller: saved.
+  The unit prices, the public discounts and the totals stay the till's, as before.
+- So an offer for members that ends at 18:00, priced at 17:59 and paid at 18:01, is refused and priced again; a public one
+  is still accepted. A member promotion switched off meanwhile asks for new prices, not for a badge.
+
+| Refusal (409 `{error, code, params}`, `MemberSaleRefusal`, nothing written) | Code |
+|---|---|
+| The member no longer qualifies | `MEMBER_SALE_NOT_QUALIFIED` (`reason`: `NO_MEMBER`, `LOYALTY_OFF`, `MEMBER_GONE`, `MEMBER_INACTIVE`, `LEVEL`; `promotionName`, `memberName`) |
+| The price has changed | `MEMBER_SALE_PRICE_CHANGED` (`promotionName`, `itemId` for a line, `sent`, `allowed`) |
+| A table bill in parts | `MEMBER_SALE_SPLIT` (`promotionName`) |
+
+- **Never a blocked ticket**: the same ticket without the member price is saved. The till prices it again after the refusal
+  (F2); a held ticket taken back is priced again by the till at today's promotions, with its member, as it is today.
+- **A table bill in parts** (`splitAndPay` and the window's `split-preview`): refused when a line of the table, its ticket
+  discount, or the ticket discount the table or what stays after the part would get, is for members. The rest of a table is
+  priced again when it is paid, with the member as it is then: deactivated in between, the parts would exceed the bill. The
+  cashier pays the whole table, or takes the member off, saves the table again and splits it.
+- **Event** `MEMBER_PRICE_REMOVED` (`docs/modules/event-log.md`), only when the member no longer qualifies: a held ticket,
+  when it is saved or paid without the price it held; a new sale, at the refusal. A price changed, or a ticket without a
+  member: the server log (WARN).
+- **Returns** are unchanged (what was paid is given back). **Offline**: the store's own promotions, members and levels.
+- **Known points**: a member promotion deleted (not switched off) while it is on a ticket is unknown to the check and falls
+  under the till rights, as any promotion that no longer exists. Less left than a convention's limit: the capped price names
+  the convention's promotion, so the member's part of it (D1) is not checked here; the limit's own check applies.
+
+Tests: `MemberSaleCheckTest`, `ExchangeServiceTest.memberPrice` (store) for B4;
+`PromotionMemberRunsTest`, `PromotionEngineConventionGoldenTest` (store), `LoyaltyLevelsTest.keyHeld`,
 `PromotionConventionFilterTest.countActiveForMembers` (core) for B3;
 `PromotionMembersTest`, `PromotionConventionColumnTest.memberColumns`, `PromotionConventionFilterTest.membersNotPublic`
 (core), `PromotionMembersFilterTest` (store), `HoPromotionServiceTest.membersNeverDown` (head office).

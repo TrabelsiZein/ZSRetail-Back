@@ -19,6 +19,7 @@ import com.digithink.zsretail.store.dto.ExchangeRequestDTO;
 import com.digithink.zsretail.store.eventlog.TillEvents;
 import com.digithink.zsretail.store.exception.ConventionSaleRefusal;
 import com.digithink.zsretail.store.exception.ExchangeRefusal;
+import com.digithink.zsretail.store.exception.MemberSaleRefusal;
 import com.digithink.zsretail.store.exception.TillRightRequiredException;
 import com.digithink.zsretail.store.service.ExchangeService;
 
@@ -78,6 +79,13 @@ public class ExchangeAPI {
 		} catch (ConventionSaleRefusal e) {
 			log.warn("ExchangeAPI: convention refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.status()).body(e.body());
+		} catch (MemberSaleRefusal e) { // 3.10.0, B4: the new ticket's member price, the whole exchange rolled back
+			log.warn("ExchangeAPI: member price refusal {}: {}", e.getCode(), e.getMessage());
+			if (tillEvents != null) {
+				tillEvents.memberPriceRefused(e, "Échange", request.getSaleRequest() == null ? null
+						: request.getSaleRequest().getCartId());
+			}
+			return ResponseEntity.status(MemberSaleRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("ExchangeAPI: till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Échange");

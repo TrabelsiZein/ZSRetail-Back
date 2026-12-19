@@ -140,6 +140,13 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	@Autowired(required = false)
 	private ConventionPaymentMethodCheck conventionPaymentMethodCheck;
 
+	/**
+	 * 3.10.0, promotions for loyalty members, B4: the member prices of a ticket, priced again by the server at each save,
+	 * before the till rights (a promotion that ended asks for new prices, not for a badge). Absent only in tests by hand.
+	 */
+	@Autowired(required = false)
+	private MemberSaleCheck memberSaleCheck;
+
 	/** 3.6.0, S1: the ticket discount of a part of a table ticket paid apart (the marginal share). */
 	@Autowired(required = false)
 	private SplitTicketDiscount splitTicketDiscount;
@@ -343,6 +350,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// 3.7.0, exchange part 1c: an exchange's ticket takes the original ticket's customer (the request's is not read)
 		Customer tillCustomer = exchangeReturn != null ? exchangeCustomer(exchangeReturn)
 				: customerSelectionOff() ? tillCustomerWhenSelectionOff(request.getCustomerId(), null) : null;
+		if (memberSaleCheck != null) { // 3.10.0, B4: the member prices, before the till rights
+			memberSaleCheck.check(request, true, tillCustomer != null ? tillCustomer.getId() : request.getCustomerId(), null, this::taxStamp);
+		}
 		tillRightsGuard.checkSale(request, currentUser, currentSession, null, "SALE " + salesNumber);
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 		// 3.6.0 (ZEN): the convention's accepted methods; 3.7.0, exchange part 1c: the customer's payments only, never
@@ -562,6 +572,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// Step D: the manual discounts need the role's right or a badge's grant (403 otherwise, nothing written)
 		// 3.6.0: the customer selection off, another customer than the default one is refused first
 		Customer tillCustomer = customerSelectionOff() ? tillCustomerWhenSelectionOff(request.getCustomerId(), null) : null;
+		if (memberSaleCheck != null) { // 3.10.0, B4: the member prices, before the till rights
+			memberSaleCheck.check(request, false, tillCustomer != null ? tillCustomer.getId() : request.getCustomerId(), null, this::taxStamp);
+		}
 		tillRightsGuard.checkSale(request, currentUser, currentSession, null, "PENDING " + salesNumber);
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 
@@ -662,9 +675,13 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// with a customer before the switch: the till sends the default one, the ticket takes it)
 		Customer tillCustomer = customerSelectionOff()
 				? tillCustomerWhenSelectionOff(request.getCustomerId(), salesHeader.getCustomer()) : null;
+		if (memberSaleCheck != null) { // 3.10.0, B4: the member prices, before the till rights
+			memberSaleCheck.check(request, false, pricedFor(tillCustomer, request, salesHeader), salesHeader, this::taxStamp);
+		}
 		tillRightsGuard.checkSale(request, currentUser, openSession, salesHeader, "PENDING " + salesHeader.getSalesNumber());
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 		checkSellers(request, false); // 3.7.0, sellers B4: a hold needs no seller, an unknown one is refused
+		MemberSaleCheck.Removed memberPrice = memberSaleCheck == null ? null : memberSaleCheck.removedFrom(salesHeader, request);
 
 		// Update header totals
 		salesHeader.setSubtotal(request.getSubtotal());
@@ -715,6 +732,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 
 		log.info("Pending sale updated successfully: " + salesHeader.getSalesNumber());
 		if (tillEvents != null) tillEvents.pendingSaved(salesHeader, request.getLines().size(), request.getCartId(), true);
+		if (tillEvents != null && memberPrice != null) tillEvents.memberPriceRemoved(salesHeader, memberPrice, request.getCartId());
 		return salesHeader;
 	}
 
@@ -752,6 +770,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// on: the held ticket's customer, as before)
 		Customer tillCustomer = customerSelectionOff()
 				? tillCustomerWhenSelectionOff(request.getCustomerId(), salesHeader.getCustomer()) : null;
+		if (memberSaleCheck != null) { // 3.10.0, B4: the member prices, before the till rights
+			memberSaleCheck.check(request, true, pricedFor(tillCustomer, request, salesHeader), salesHeader, this::taxStamp);
+		}
 		tillRightsGuard.checkSale(request, currentUser, currentSession, salesHeader, "SALE " + salesHeader.getSalesNumber());
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
 		checkConventionPayments(convention, request.getPayments()); // 3.6.0 (ZEN): the convention's accepted methods
@@ -759,6 +780,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// table is not a use)
 		boolean limitAmountsSent = checkLimits(convention, request, salesHeader);
 		checkSellers(request, true); // 3.7.0, sellers B4: before anything is written
+		MemberSaleCheck.Removed memberPrice = memberSaleCheck == null ? null : memberSaleCheck.removedFrom(salesHeader, request);
 
 		// Update totals (in case they changed)
 		stampConvention(salesHeader, convention);
@@ -910,6 +932,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		triggerSessionExportForPayments(payments, salesHeader);
 
 		if (tillEvents != null) tillEvents.saleValidated(salesHeader, salesLines.size(), payments, request.getCartId(), true, null, heldBy);
+		if (tillEvents != null && memberPrice != null) tillEvents.memberPriceRemoved(salesHeader, memberPrice, request.getCartId());
 		return salesHeader;
 	}
 
@@ -987,6 +1010,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// 3.6.0, S1: the part's share of the ticket discount (the cart pass on the table before and after the part leaves);
 		// the total the split window showed must be the one saved (the offer may have changed since: refused, nothing written)
 		SplitTicketDiscount.Share share = splitShare(original, allLines, request.getSelectedLineIds());
+		if (memberSaleCheck != null) { // 3.10.0, B4: a table with a member price is not paid in parts
+			memberSaleCheck.checkSplit(original, allLines, share);
+		}
 		// (only with a share: a table without a ticket discount is split exactly as before, its totals as sent)
 		if (share.any() && (request.getTotalAmount() == null || Math.abs(request.getTotalAmount() - share.total) > 0.0005)) {
 			throw new IllegalStateException("Le montant de cette partie a changé (" + String.format(java.util.Locale.ROOT, "%.3f", share.total)
@@ -1147,7 +1173,12 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		if (original.getStatus() != TransactionStatus.PENDING) {
 			throw new IllegalStateException("Only PENDING tickets can be split");
 		}
-		return splitShare(original, salesLineRepository.findBySalesHeader(original), selectedLineIds);
+		List<SalesLine> allLines = salesLineRepository.findBySalesHeader(original);
+		SplitTicketDiscount.Share share = splitShare(original, allLines, selectedLineIds);
+		if (memberSaleCheck != null) { // 3.10.0, B4: as the split itself, said before the cashier takes the money
+			memberSaleCheck.checkSplit(original, allLines, share);
+		}
+		return share;
 	}
 
 	/** S1: the share, or none (no ticket discount computed: the split as before 3.6.0). */
@@ -1231,30 +1262,14 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	 * @return the stamp amount in TND, or 0 when no stamp line was added
 	 */
 	private double addTaxStampLineIfEnabled(SalesHeader salesHeader, List<SalesLine> salesLines) throws Exception {
-		// 2.2.1: the rule of TaxStampRule (true in any case or 1, and the item), the one GET /config sends to the till
-		Optional<GeneralSetup> enableTaxStampOpt = generalSetupRepository.findByCode(TaxStampRule.SETTING);
-		if (!enableTaxStampOpt.isPresent() || !TaxStampRule.settingOn(enableTaxStampOpt.get().getValeur())) {
+		Item taxStampItem = taxStampItem();
+		if (taxStampItem == null) {
 			return 0.0;
 		}
-		Optional<Item> taxStampItemOpt = itemRepository.findByItemCode(TaxStampRule.ITEM_CODE);
-		if (!taxStampItemOpt.isPresent()) {
-			log.warn("Tax stamp enabled but TAX_STAMP item not found");
-			return 0.0;
-		}
-		String valueStr = generalSetupRepository.findByCode("TAX_STAMP_VALUE_MILLIMES")
-				.map(GeneralSetup::getValeur).orElse("100");
-		int millimes = 100;
-		try {
-			if (valueStr != null && !valueStr.trim().isEmpty()) {
-				millimes = Integer.parseInt(valueStr.trim());
-			}
-		} catch (NumberFormatException e) {
-			log.warn("Invalid TAX_STAMP_VALUE_MILLIMES: {}, using 100", valueStr);
-		}
-		double stampAmount = millimes / 1000.0; // millimes to TND
+		double stampAmount = taxStampAmount();
 		SalesLine taxStampLine = new SalesLine();
 		taxStampLine.setSalesHeader(salesHeader);
-		taxStampLine.setItem(taxStampItemOpt.get());
+		taxStampLine.setItem(taxStampItem);
 		taxStampLine.setQuantity(BigDecimal.ONE);
 		taxStampLine.setUnitPrice(stampAmount);
 		taxStampLine.setLineTotal(stampAmount);
@@ -1266,6 +1281,47 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		salesLines.add(taxStampLine);
 		log.info("Tax stamp line added: {} TND", stampAmount);
 		return stampAmount;
+	}
+
+	/** 3.10.0, B4: the stamp a ticket of the till carries, 0 when it is off: the till's cart total holds it. */
+	private double taxStamp() {
+		return taxStampItem() == null ? 0.0 : taxStampAmount();
+	}
+
+	/** 3.10.0, B4: the customer a held ticket is priced for: the default one (selection off), the request's, its own. */
+	private static Long pricedFor(Customer tillCustomer, ProcessSaleRequestDTO request, SalesHeader held) {
+		return tillCustomer != null ? tillCustomer.getId() : request.getCustomerId() != null ? request.getCustomerId()
+				: held.getCustomer() != null ? held.getCustomer().getId() : null;
+	}
+
+	/** The stamp's item, null when no stamp is added (the setting off, or no item). */
+	private Item taxStampItem() {
+		// 2.2.1: the rule of TaxStampRule (true in any case or 1, and the item), the one GET /config sends to the till
+		Optional<GeneralSetup> enableTaxStampOpt = generalSetupRepository.findByCode(TaxStampRule.SETTING);
+		if (!enableTaxStampOpt.isPresent() || !TaxStampRule.settingOn(enableTaxStampOpt.get().getValeur())) {
+			return null;
+		}
+		Optional<Item> taxStampItemOpt = itemRepository.findByItemCode(TaxStampRule.ITEM_CODE);
+		if (!taxStampItemOpt.isPresent()) {
+			log.warn("Tax stamp enabled but TAX_STAMP item not found");
+			return null;
+		}
+		return taxStampItemOpt.get();
+	}
+
+	/** The stamp in TND (TAX_STAMP_VALUE_MILLIMES). */
+	private double taxStampAmount() {
+		String valueStr = generalSetupRepository.findByCode("TAX_STAMP_VALUE_MILLIMES")
+				.map(GeneralSetup::getValeur).orElse("100");
+		int millimes = 100;
+		try {
+			if (valueStr != null && !valueStr.trim().isEmpty()) {
+				millimes = Integer.parseInt(valueStr.trim());
+			}
+		} catch (NumberFormatException e) {
+			log.warn("Invalid TAX_STAMP_VALUE_MILLIMES: {}, using 100", valueStr);
+		}
+		return millimes / 1000.0; // millimes to TND
 	}
 
 	/**

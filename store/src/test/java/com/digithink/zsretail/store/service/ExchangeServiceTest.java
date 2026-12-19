@@ -600,6 +600,60 @@ class ExchangeServiceTest {
 	}
 
 	@Test
+	@DisplayName("3.10.0, B4: the new ticket's member price is the original ticket's member's, whatever the request says; not"
+			+ " its price any more: refused, as at a sale; a return of goods sold at a member price is unchanged")
+	void memberPrice() throws Exception {
+		LoyaltyMember member = loyalty.member("FID-1", "Sami", "Ben Ali", "20000000", true, null);
+		PromotionEngineFixture engine = new PromotionEngineFixture();
+		com.digithink.zsretail.core.model.Promotion m10 = engine.percent("M10",
+				com.digithink.zsretail.core.model.enumeration.PromotionScope.ALL_ITEMS, 10.0);
+		m10.setId(70L);
+		m10.setMemberOnly(true);
+		f.promotions.put(70L, m10);
+		MemberPromotions members = new MemberPromotions(id -> member.getId().equals(id) ? member : null, () -> null, () -> true);
+		engine.inject("memberPromotions", members);
+		engine.inject("customerRepository", proxy(CustomerRepository.class,
+				(m, args) -> "findById".equals(m) ? Optional.of(f.customer) : UNHANDLED));
+		set(f.sales, SalesHeaderService.class, "memberSaleCheck", new MemberSaleCheck(
+				proxy(com.digithink.zsretail.core.repository.PromotionRepository.class, (m, args) -> "findById".equals(m)
+						? Optional.ofNullable(f.promotions.get(args[0])) : UNHANDLED),
+				members, engine.engine, proxy(SalesLineRepository.class, (m, args) -> UNHANDLED)));
+		Item b = f.item("B", 100.0);
+		engine.items.put(b.getId(), b);
+
+		SalesHeader original = original(member);
+		ExchangeRequestDTO right = request(original, none(), b);
+		right.getSaleRequest().getLines().set(0, SaleFixture.promoted(b, "1", 70, 10));
+		right.getSaleRequest().setTotalAmount(90.0);
+		right.getSaleRequest().setLoyaltyMemberId(null); // not read
+		ExchangeService.Result done = exchange.exchange(right, f.cashier);
+		assertSame(member, done.getSale().getLoyaltyMember());
+		assertSame(m10, f.linesOf(done.getSale()).get(0).getPromotion());
+
+		SalesHeader second = original(member);
+		ExchangeRequestDTO wrong = request(second, none(), b);
+		wrong.getSaleRequest().getLines().set(0, SaleFixture.promoted(b, "1", 70, 20));
+		assertEquals(MemberSaleCheck.PRICE_CHANGED, assertThrows(com.digithink.zsretail.store.exception.MemberSaleRefusal.class,
+				() -> exchange.exchange(wrong, f.cashier)).getCode());
+		savedReturns.clear();
+
+		SalesHeader anonymous = original(null);
+		ExchangeRequestDTO none = request(anonymous, none(), b);
+		none.getSaleRequest().getLines().set(0, SaleFixture.promoted(b, "1", 70, 10));
+		none.getSaleRequest().setLoyaltyMemberId(member.getId());
+		assertEquals("NO_MEMBER", assertThrows(com.digithink.zsretail.store.exception.MemberSaleRefusal.class,
+				() -> exchange.exchange(none, f.cashier)).getParams().get("reason"));
+
+		// The goods sold at the member price given back once the member is deactivated: what was paid, as before
+		member.setActive(false);
+		SalesHeader sold = done.getSale();
+		sold.setSalesNumber(sold.getSalesNumber() + "-X");
+		f.settings.put("ENABLE_SIMPLE_RETURN", "true");
+		ProcessReturnRequestDTO back = request(sold, none(), b).getReturnRequest();
+		assertEquals(90.0, returns.processReturn(back, f.cashier).getTotalReturnAmount(), 1e-9);
+	}
+
+	@Test
 	@DisplayName("EXCHANGE_DONE (Notable) says it all; the return writes no RETURN_DONE; the sale its SALE_VALIDATED")
 	void event() throws Exception {
 		SalesHeader original = original(null);

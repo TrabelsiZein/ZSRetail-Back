@@ -52,6 +52,12 @@ public enum EventCode {
 	PENDING_TAKEN_BACK(EventSubject.TICKET, STEP, "Ticket en attente repris"),
 	PENDING_DELETED(EventSubject.TICKET, NOTABLE, "Ticket en attente supprimé"),
 	SALE_VALIDATED(EventSubject.TICKET, STEP, "Vente validée"),
+	/**
+	 * 3.10.0, promotions for loyalty members, step B4 (MemberSaleCheck): a ticket loses its member price because its member
+	 * no longer qualifies (deactivated, gone, its level no longer included, loyalty off). A held ticket: when it is saved
+	 * or paid without it. A new sale: at the refusal (409), without a ticket number. The reason in the change's after.
+	 */
+	MEMBER_PRICE_REMOVED(EventSubject.TICKET, NOTABLE, "Prix membre retiré du ticket"),
 	/** Sent by the page that prints the duplicate: the ticket printer opens the drawer on every print. */
 	RECEIPT_REPRINTED(EventSubject.TICKET, ALERT, "Ticket réimprimé"),
 	PAYMENT_CHANGED(EventSubject.TICKET, ALERT, "Paiement modifié"),

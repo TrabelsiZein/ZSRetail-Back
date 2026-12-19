@@ -29,7 +29,10 @@ import com.digithink.zsretail.store.cashierchange.service.HolderDifferences;
 import com.digithink.zsretail.store.cashmovement.model.CashMovement;
 import com.digithink.zsretail.store.cashmovement.model.ClosingWithdrawal;
 import com.digithink.zsretail.store.cashmovement.model.OpeningFloat;
+import com.digithink.zsretail.store.exception.MemberSaleRefusal;
 import com.digithink.zsretail.store.exception.TillRightRequiredException;
+import com.digithink.zsretail.store.service.MemberPromotions;
+import com.digithink.zsretail.store.service.MemberSaleCheck;
 import com.digithink.zsretail.store.posmachine.model.PosMachine;
 
 import lombok.extern.log4j.Log4j2;
@@ -561,6 +564,53 @@ public class TillEvents {
 							+ previous.getSessionNumber() + (cashier != null ? " (" + cashier + ")" : "")
 							+ ", est clôturée mais pas encore vérifiée par un responsable."));
 		});
+	}
+
+	// ─── Member prices (3.10.0, B4) ──────────────────────────────────
+
+	/** A held ticket saved or paid without the member price its member no longer gets: with the save. */
+	public void memberPriceRemoved(SalesHeader ticket, MemberSaleCheck.Removed removed, String cartId) {
+		run("MEMBER_PRICE_REMOVED", () -> eventLog.write(memberPrice(removed, cartId, null)
+				.session(sessionId(ticket), sessionNumber(ticket))));
+	}
+
+	/**
+	 * A save refused because the member no longer qualifies (MEMBER_SALE_NOT_QUALIFIED), when the refusal says what is lost:
+	 * written at once, the request's transaction has rolled back.
+	 * @param gesture what the request did, e.g. "Vente"
+	 */
+	public void memberPriceRefused(MemberSaleRefusal refusal, String gesture, String cartId) {
+		if (refusal.getRemoved() == null) {
+			return;
+		}
+		run("MEMBER_PRICE_REMOVED", () -> eventLog.writeNow(memberPrice(refusal.getRemoved(), cartId, gesture)));
+	}
+
+	private static NewEvent memberPrice(MemberSaleCheck.Removed removed, String cartId, String gesture) {
+		String member = removed.member != null ? removed.member : "n° " + removed.memberId;
+		return NewEvent.of(EventCode.MEMBER_PRICE_REMOVED).subject(removed.ticketId, removed.ticketNumber).cart(cartId)
+				.change(null, removed.reason.name()).amount(removed.amount)
+				.details("Prix membre retiré" + (removed.ticketNumber != null ? " du ticket " + removed.ticketNumber : "")
+						+ (gesture != null ? " (" + gesture + ")" : "") + " : remise de " + money(removed.amount)
+						+ ", promotion « " + removed.promotion + " », membre " + member + " : " + reason(removed.reason) + ".");
+	}
+
+	/** Why the member no longer gets the price, in French. */
+	static String reason(MemberPromotions.Refusal reason) {
+		switch (reason) {
+			case NO_MEMBER:
+				return "aucun membre sur le ticket";
+			case LOYALTY_OFF:
+				return "le programme de fidélité est désactivé";
+			case MEMBER_GONE:
+				return "le membre n'existe plus";
+			case MEMBER_INACTIVE:
+				return "le membre est désactivé";
+			case LEVEL:
+				return "son niveau n'est pas concerné par la promotion";
+			default:
+				return reason.name();
+		}
 	}
 
 	// ─── Till rights refused at the request ──────────────────────────
