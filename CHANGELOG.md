@@ -49,6 +49,11 @@ Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the
   (`GET /promotion/paginated?convention=`) takes `members`; `members` and `public` also filter where the Conventions module is
   off (ignored before). `docs/modules/promotion.md`, "The form, the list and the programme page (F3)". Test:
   `PromotionConventionFilterTest.membersWithoutConventions`.
+- Ticket templates, the sale ticket only: two options of its layout, `showVat` (true: "Afficher la TVA") and `showPriceHt`
+  (false: "Afficher le prix HT"), saved, checked, in the event log (TVA, Prix HT) and in the head office's copy. No DB script:
+  a template without them reads as their defaults, today's ticket; a store before 3.10.0 drops them and prints as it did.
+  `docs/modules/ticket-templates.md`, "The sale ticket's two switches". Tests: `TicketTemplateServiceTest`,
+  `TicketTemplatesRoundTripTest`.
 
 ### Fixes
 - "Passation de caisse" (since 3.9.0): who does not hold the drawer and sells, holds or cancels a ticket, returns or moves

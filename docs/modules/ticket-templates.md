@@ -47,7 +47,7 @@ One row per document type, on a store and on a head office (the head office's ro
 |---|---|
 | `id`, `active`, `created_at`, `created_by`, `updated_at`, `updated_by` | `_BaseEntity` |
 | `document_type` varchar(40), unique `uk_ticket_template_document_type` | `TicketDocumentType`: `SALE`; `RETURN_VOUCHER`, `CASH_REFUND`, `WARRANTY`, `SESSION_REPORT`, `STORE_REPORT`, `CLOSING_DECLARED`, `CASH_MOVEMENT_SLIP`, `CLOSING_WITHDRAWAL_SLIP` listed as coming |
-| `layout` nvarchar(max) | JSON: `{"paperWidth": 58 / 80, "fontSize": SMALL / NORMAL / LARGE, "spacing": AIRY / NORMAL / COMPACT, "feedLines": 0-6, "separator": LINE / DASHES / NONE}`; defaults 80, NORMAL, AIRY, 0, LINE |
+| `layout` nvarchar(max) | JSON: `{"paperWidth": 58 / 80, "fontSize": SMALL / NORMAL / LARGE, "spacing": AIRY / NORMAL / COMPACT, "feedLines": 0-6, "separator": LINE / DASHES / NONE}`; defaults 80, NORMAL, AIRY, 0, LINE; the sale ticket also `"showVat"` (true) and `"showPriceHt"` (false), 3.10.0 |
 | `blocks` nvarchar(max) | JSON: `[{"code", "on", "elements": [{"code", "on", "options": {...}}]}]`, the sections in print order |
 | `format_version` int, default 2 | the JSON's format (1: the draft of step 2, its columns `paper_width`, `font_size`, `compact`, `hide_zero_rows`, moved into `layout` by db/3.5.0; a layout `"compact": true` reads as COMPACT) |
 | `origin` varchar(20), default `LOCAL` | `HEAD_OFFICE` for a copy received (step 5) |
@@ -68,7 +68,7 @@ front's default (`src/libs/ticket/sale-template.js`) is the same, proved by `too
 | Texte d'en-tête (TOP_TEXT) | new, empty | Lignes (`text`: 3 lines of 48 characters, "" by default) |
 | Informations du ticket (INFO) | locked | Numéro de vente 🔒 · Date et heure 🔒 · Caissier · Code client (`passenger` SHOW / HIDE) · Convention (3.6.0, on: a sale with a convention card prints "Convention : <name> •••0001", never the whole number; no line without a card; a template saved before 3.6.0 has it on, its default) |
 | Articles (ITEMS) | locked | Lignes 🔒 (`name` WRAP / CUT) · Code article (off) · Code-barres de l'article (off: its number, the item card's) · Prix unitaire (off: « 2 x 45.000 TND ») · Remise de la ligne · Nom de la promotion (in the discount row) · TVA de la ligne (off only with « TVA par taux » on) |
-| Totaux (TOTALS) | locked | Remise totale · Total TVA 🔒 · TOTAL 🔒 (`size`) |
+| Totaux (TOTALS) | locked | Remise totale · Total TVA 🔒 (hidden by "Afficher la TVA" off only) · TOTAL 🔒 (`size`) |
 | TVA par taux (VAT_BY_RATE) | off | — |
 | Paiements (PAYMENTS) | locked (functional) | — |
 | Fidélité (LOYALTY) | | Carte et titulaire · Points gagnés · Points utilisés (and the deduction) · Solde de points |
@@ -79,6 +79,21 @@ front's default (`src/libs/ticket/sale-template.js`) is the same, proved by `too
 Locks: `LEGAL` (store name, number, date, the lines, total VAT, TOTAL, MF, DUPLICATA), `FUNCTIONAL` (payments). The
 line's VAT: off only while "TVA par taux" is on (the page puts it back on, the back end refuses both off). Not locked, to
 check with the accountant: the address, the unit price.
+
+**The sale ticket's two switches** (3.10.0; `TicketBlocks.SALE_LAYOUT`, front `SALE_SWITCHES`, at the top of the "Blocs" tab).
+Two options of its layout; no other document has them (a save that sends one there: `TICKET_TEMPLATE_UNKNOWN_OPTION`). No
+column, no script: a template without them reads as their defaults, today's ticket.
+- `showVat`, "Afficher la TVA", on. Off: no VAT under the items, no "Total TVA", no "TVA par taux", whatever those blocks'
+  own switches say (kept for when it is on again; the page shows them "Masqué avec la TVA"). The only way to hide "Total
+  TVA", which stays locked; the page warns that it is a legal mention to check with the accountant. TOTAL stays locked.
+- `showPriceHt`, "Afficher le prix HT", off. On: "Prix unitaire HT : 37.815 TND" under each item (before its discount, as
+  the unit price TTC; none on the fiscal stamp) and "Sous-total HT" above "Total TVA": the goods after every discount and
+  the points, without the stamp, the sum of `vatLines`' HT (without them: TOTAL less the stamp and the VAT). Subtotal HT +
+  VAT + stamp = TOTAL. On the duplicate of an old ticket whose header kept the VAT of before its ticket discount, the
+  subtotal is right and the printed "Total TVA" is the ticket's, so they do not add up.
+- The duplicate, the split bill, the new ticket of an exchange (a sale ticket) and the preview follow them. Print only.
+- The head office's copy carries them in the layout. A store before 3.10.0 drops them and prints as it did; once it is
+  upgraded it needs the template saved again at the head office (it does not pull an unchanged template again).
 
 **The carry at the upgrade** (step 6 part 1, `db/3.5.0/update.sql`): until part 1 some switches were linked to an old
 setting while no row existed (the address: Company Information `receiptPrintAddress`, null = no; the thank-you line
@@ -141,7 +156,7 @@ save waits until the admin shortens it.
   ADMIN on a new store and at every start of a store (`ZZDataInitializer.TICKET_TEMPLATE_ADMIN_PERMISSIONS`); Roles
   page, group "Dashboard & Paramètres".
 - Event log (when `eventlog.enabled`): `TICKET_TEMPLATE_SAVED` (Notable, the values before → after: Papier, Taille,
-  Espacement, Lignes avant la coupe, Séparateurs, Ordre, Masqués, Options; nothing when nothing changed) and
+  Espacement, Lignes avant la coupe, Séparateurs, TVA and Prix HT (the sale ticket), Ordre, Masqués, Options; nothing when nothing changed) and
   `TICKET_TEMPLATE_RESET` (Notable, its values of before); subject `TICKET_TEMPLATE`, id the document type. The French
   names: `TicketBlockLabels` (= the page's, checked).
 

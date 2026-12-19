@@ -99,6 +99,14 @@ class TicketTemplateServiceTest {
 		element(t, sectionCode, elementCode).setOn(value);
 	}
 
+	/** The layout every customer ticket shares: the sale ticket's without its two switches (3.10.0). */
+	private Map<String, Object> customerLayout() {
+		Map<String, Object> layout = new LinkedHashMap<>(service.defaults(TicketDocumentType.SALE).getLayout());
+		layout.remove("showVat");
+		layout.remove("showPriceHt");
+		return layout;
+	}
+
 	/** The default with a change, as the page sends it. */
 	TicketTemplateDTO sent(Consumer<TicketTemplateDTO> change) {
 		TicketTemplateDTO t = service.defaults(TicketDocumentType.SALE);
@@ -129,7 +137,14 @@ class TicketTemplateServiceTest {
 		layout.put("spacing", "AIRY");
 		layout.put("feedLines", 0);
 		layout.put("separator", "LINE");
+		layout.put("showVat", true); // 3.10.0: the VAT printed, the price HT not: today's ticket
+		layout.put("showPriceHt", false);
 		assertEquals(layout, d.getLayout());
+		for (TicketDocumentType other : TicketDocumentType.values()) { // the sale ticket's only
+			assertEquals(other == TicketDocumentType.SALE, service.defaults(other).getLayout().containsKey("showVat"), other.name());
+			assertEquals(other == TicketDocumentType.SALE, service.defaults(other).getLayout().containsKey("showPriceHt"),
+					other.name());
+		}
 		Map<String, Object> logo = new LinkedHashMap<>();
 		logo.put("width", null);
 		logo.put("maxHeight", null);
@@ -181,7 +196,7 @@ class TicketTemplateServiceTest {
 		assertNull(sale.get("template"));
 		assertEquals(SALE_ORDER, order((TicketTemplateDTO) sale.get("defaults")));
 		assertEquals(SALE_ORDER.size(), ((List<?>) sale.get("sections")).size());
-		assertEquals(Arrays.asList("paperWidth", "fontSize", "spacing", "feedLines", "separator"),
+		assertEquals(Arrays.asList("paperWidth", "fontSize", "spacing", "feedLines", "separator", "showVat", "showPriceHt"),
 				((List<TicketBlocks.Option>) sale.get("layout")).stream().map(TicketBlocks.Option::getKey)
 						.collect(Collectors.toList()));
 		assertEquals(Arrays.asList("SALE", "RETURN_VOUCHER", "CASH_REFUND", "WARRANTY", "TOMBOLA_SLIP"),
@@ -224,6 +239,8 @@ class TicketTemplateServiceTest {
 		assertEquals("TICKET_TEMPLATE_OPTION", refusal(t -> t.getLayout().put("feedLines", 7)));
 		assertEquals("TICKET_TEMPLATE_OPTION", refusal(t -> t.getLayout().put("feedLines", -1)));
 		assertEquals("TICKET_TEMPLATE_OPTION", refusal(t -> t.getLayout().put("separator", "STARS")));
+		assertEquals("TICKET_TEMPLATE_OPTION", refusal(t -> t.getLayout().put("showVat", "no")));
+		assertEquals("TICKET_TEMPLATE_OPTION", refusal(t -> t.getLayout().put("showPriceHt", null)));
 		assertEquals("TICKET_TEMPLATE_UNKNOWN_OPTION", refusal(t -> t.getLayout().put("margin", 2)));
 		assertEquals("TICKET_TEMPLATE_OPTION", refusal(t -> element(t, "HEADER", "LOGO").getOptions().put("width", 19)));
 		assertEquals("TICKET_TEMPLATE_OPTION", refusal(t -> element(t, "HEADER", "LOGO").getOptions().put("width", 101)));
@@ -247,6 +264,50 @@ class TicketTemplateServiceTest {
 				() -> service.save("MENU", sent(t -> { }), "admin"));
 		assertEquals(404, unknown.getStatus());
 		assertEquals("TICKET_TEMPLATE_TYPE_UNKNOWN", unknown.getCode());
+	}
+
+	@Test
+	@DisplayName("3.10.0, the sale ticket's switches: a row saved before them reads with the VAT shown and the price HT"
+			+ " hidden; saved and read back; Total TVA stays locked, only the switch hides it; sent to the stores; a copy of an"
+			+ " older head office without them: the defaults; another document refuses them")
+	void vatAndPriceHtSwitches() {
+		TicketTemplate old = new TicketTemplate();
+		old.setDocumentType("SALE");
+		old.setLayout("{\"paperWidth\":58,\"fontSize\":\"LARGE\",\"spacing\":\"COMPACT\",\"feedLines\":2,\"separator\":\"NONE\"}");
+		old.setOrigin("LOCAL");
+		rows.put("SALE", old);
+		TicketTemplateDTO read = service.saved(TicketDocumentType.SALE).get();
+		assertEquals(58, read.getLayout().get("paperWidth"));
+		assertEquals(true, read.getLayout().get("showVat"));
+		assertEquals(false, read.getLayout().get("showPriceHt"));
+
+		TicketTemplateDTO saved = service.save("SALE", sent(t -> {
+			t.getLayout().put("showVat", false);
+			t.getLayout().put("showPriceHt", true);
+		}), "admin");
+		assertEquals(false, saved.getLayout().get("showVat"));
+		assertEquals(true, saved.getLayout().get("showPriceHt"));
+		assertTrue(on(saved, "TOTALS", "TOTAL_VAT"), "locked: the switch alone hides it");
+		assertTrue(on(saved, "ITEMS", "VAT"));
+		TicketTemplateDTO copy = service.copyForStores(TicketDocumentType.SALE).get();
+		assertEquals(false, copy.getLayout().get("showVat"));
+		assertEquals(true, copy.getLayout().get("showPriceHt"));
+		String details = log.rows.get(log.rows.size() - 1).getDetails();
+		assertTrue(details.contains("TVA : affichée → masquée") && details.contains("Prix HT : masqué → affiché"), details);
+
+		copy.getLayout().remove("showVat");
+		copy.getLayout().remove("showPriceHt");
+		service.receive(TicketDocumentType.SALE, copy);
+		TicketTemplateDTO received = service.saved(TicketDocumentType.SALE).get();
+		assertEquals(true, received.getLayout().get("showVat"));
+		assertEquals(false, received.getLayout().get("showPriceHt"));
+
+		for (String type : Arrays.asList("RETURN_VOUCHER", "CASH_REFUND", "WARRANTY", "TOMBOLA_SLIP", "SESSION_REPORT")) {
+			TicketTemplateDTO other = new TicketTemplateDTO();
+			other.getLayout().put("showVat", false);
+			assertEquals("TICKET_TEMPLATE_UNKNOWN_OPTION", assertThrows(TicketTemplateException.class,
+					() -> service.save(type, other, "admin")).getCode(), type);
+		}
 	}
 
 	@Test
@@ -355,7 +416,7 @@ class TicketTemplateServiceTest {
 		assertEquals("TICKET_TEMPLATE", created.getSubjectType());
 		assertEquals("SALE", created.getSubjectId());
 		assertTrue(created.getDetails().startsWith("Modèle de ticket « Ticket de vente » créé : Papier 80 mm ; Taille Normale ;"
-				+ " Espacement Aérée ; Lignes avant la coupe 0 ; Séparateurs Trait plein ; Ordre En-tête, "), created.getDetails());
+				+ " Espacement Aérée ; Lignes avant la coupe 0 ; Séparateurs Trait plein ; TVA affichée ; Prix HT masqué ; Ordre En-tête, "), created.getDetails());
 		assertTrue(created.getDetails().endsWith("; Options par défaut."), created.getDetails());
 
 		service.save("SALE", sent(t -> {
@@ -531,7 +592,7 @@ class TicketTemplateServiceTest {
 		TicketTemplateDTO voucher = service.defaults(TicketDocumentType.RETURN_VOUCHER);
 		assertEquals(Arrays.asList("HEADER", "TOP_TEXT", "INFO", "ITEMS", "TOTALS", "PAYMENTS", "BARCODE", "FOOTER"),
 				order(voucher));
-		assertEquals(service.defaults(TicketDocumentType.SALE).getLayout(), voucher.getLayout());
+		assertEquals(customerLayout(), voucher.getLayout());
 		assertEquals(Arrays.asList("NUMBER", "ORIGINAL_TICKET", "DATE", "VALID_UNTIL", "CASHIER", "CUSTOMER_CODE"),
 				section(voucher, "INFO").getElements().stream().map(ElementDTO::getCode).collect(Collectors.toList()));
 		assertEquals(Collections.singletonMap("text", null), element(voucher, "FOOTER", "MESSAGE").getOptions());
@@ -581,7 +642,7 @@ class TicketTemplateServiceTest {
 	void warrantyAndTombola() {
 		TicketTemplateDTO warranty = service.defaults(TicketDocumentType.WARRANTY);
 		assertEquals(Arrays.asList("HEADER", "TOP_TEXT", "INFO", "ITEMS", "TOTALS", "BARCODE", "FOOTER"), order(warranty));
-		assertEquals(service.defaults(TicketDocumentType.SALE).getLayout(), warranty.getLayout());
+		assertEquals(customerLayout(), warranty.getLayout());
 		assertEquals(Arrays.asList("NUMBER", "TICKET", "ITEM", "START", "END", "DATE"),
 				section(warranty, "INFO").getElements().stream().map(ElementDTO::getCode).collect(Collectors.toList()));
 		assertFalse(on(warranty, "ITEMS", "VAT"), "the line's VAT rate: new, off");

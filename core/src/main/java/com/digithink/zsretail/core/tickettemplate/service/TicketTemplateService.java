@@ -632,7 +632,8 @@ public class TicketTemplateService {
 	}
 
 	/**
-	 * A template in words, for the event log: Papier, Taille, Espacement, Lignes avant la coupe, Séparateurs, Ordre (the
+	 * A template in words, for the event log: Papier, Taille, Espacement, Lignes avant la coupe, Séparateurs, TVA and Prix HT
+	 * (3.10.0, the sale ticket), Ordre (the
 	 * sections), Masqués (the sections and elements off), Options (each element option not at its default).
 	 */
 	static Map<String, String> describe(TicketTemplateDTO t) {
@@ -650,6 +651,12 @@ public class TicketTemplateService {
 			}
 			if (layout.containsKey("separator")) {
 				m.put("Séparateurs", TicketBlockLabels.fr("separator." + layout.get("separator")));
+			}
+			if (layout.containsKey("showVat")) { // 3.10.0, the sale ticket's two switches
+				m.put("TVA", TicketBlockLabels.fr("showVat." + layout.get("showVat")));
+			}
+			if (layout.containsKey("showPriceHt")) {
+				m.put("Prix HT", TicketBlockLabels.fr("showPriceHt." + layout.get("showPriceHt")));
 			}
 			if (layout.containsKey("hideZeroRows")) {
 				m.put("Lignes à zéro", TicketBlockLabels.fr("hideZeroRows." + layout.get("hideZeroRows")));

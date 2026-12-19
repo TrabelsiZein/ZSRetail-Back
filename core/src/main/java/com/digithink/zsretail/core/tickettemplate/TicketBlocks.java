@@ -1,5 +1,6 @@
 package com.digithink.zsretail.core.tickettemplate;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -189,6 +190,23 @@ public final class TicketBlocks {
 			choice("separator", "LINE", "LINE", "DASHES", "NONE")));
 
 	/**
+	 * 3.10.0: the sale ticket's layout, the customer tickets' and its two switches. {@code showVat} (on, today's): off, no
+	 * VAT at all on the ticket (the lines' VAT, "Total TVA", the section VAT_BY_RATE), whatever those blocks' own switches
+	 * say; the only way to hide "Total TVA", still locked. {@code showPriceHt} (off, today's): on, the unit price
+	 * excluding VAT of each line and the subtotal excluding VAT. Options of the layout, not blocks: a store of before drops
+	 * them and prints as it did.
+	 */
+	private static final List<Option> SALE_LAYOUT = saleLayout(
+			choice("showVat", true, true, false),
+			choice("showPriceHt", false, false, true));
+
+	private static List<Option> saleLayout(Option... switches) {
+		List<Option> options = new ArrayList<>(CUSTOMER_LAYOUT);
+		options.addAll(Arrays.asList(switches));
+		return Collections.unmodifiableList(options);
+	}
+
+	/**
 	 * Step 4: the layout of an internal ticket (the session and store tickets X / Z, the slips, the closing ticket): the
 	 * customer tickets' paper, text size and spacing (the same values, AIRY today's), and one switch: the rows at zero
 	 * hidden (false, today's: every row printed). No blank lines, no separators option, no blocks.
@@ -367,12 +385,15 @@ public final class TicketBlocks {
 	}
 
 	/**
-	 * A document's layout options (every customer ticket the same; step 4: an internal ticket its own, INTERNAL_LAYOUT);
+	 * A document's layout options (every customer ticket the same, the sale ticket with its two switches since 3.10.0; step 4: an internal ticket its own, INTERNAL_LAYOUT);
 	 * none for the tombola slip (the sale ticket's) and for a document without a template yet.
 	 */
 	public static List<Option> layout(TicketDocumentType type) {
 		if (type != null && type.isInternal()) {
 			return INTERNAL_LAYOUT;
+		}
+		if (type == TicketDocumentType.SALE) {
+			return SALE_LAYOUT;
 		}
 		return of(type).isEmpty() || type == TicketDocumentType.TOMBOLA_SLIP ? Collections.emptyList() : CUSTOMER_LAYOUT;
 	}

@@ -26,6 +26,11 @@ public final class TicketBlockLabels {
 		l.put("CLOSING_WITHDRAWAL_SLIP", "Bon de retrait à la clôture");
 		l.put("hideZeroRows.true", "masquées");
 		l.put("hideZeroRows.false", "imprimées");
+		// 3.10.0: the sale ticket's two switches
+		l.put("showVat.true", "affichée");
+		l.put("showVat.false", "masquée");
+		l.put("showPriceHt.true", "affiché");
+		l.put("showPriceHt.false", "masqué");
 		l.put("HEADER", "En-tête");
 		l.put("HEADER.LOGO", "Logo");
 		l.put("HEADER.STORE_NAME", "Nom du magasin");

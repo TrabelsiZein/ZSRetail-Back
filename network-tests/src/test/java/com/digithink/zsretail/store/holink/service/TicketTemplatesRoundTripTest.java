@@ -237,13 +237,18 @@ class TicketTemplatesRoundTripTest {
 		assertEquals(1, savedAside.size());
 		assertEquals("SALE", savedAside.get(0).getDocumentType());
 
-		headOffice.save("SALE", withSpacing(headOffice, "COMPACT"), "admin-siege");
+		TicketTemplateDTO sent = withSpacing(headOffice, "COMPACT");
+		sent.getLayout().put("showVat", false); // 3.10.0: the sale ticket's two switches travel with its layout
+		sent.getLayout().put("showPriceHt", true);
+		headOffice.save("SALE", sent, "admin-siege");
 		heartbeat(); // within the heartbeat's rhythm, no copies down cycle
 
 		assertEquals("COMPACT", storeSpacing());
 		assertEquals(TicketTemplateService.HEAD_OFFICE, storeRows.get("SALE").getOrigin());
 		TicketTemplateDTO printed = storePageSale();
 		assertEquals("COMPACT", printed.getLayout().get("spacing"), "the till's builder reads the head office's template");
+		assertEquals(false, printed.getLayout().get("showVat"));
+		assertEquals(true, printed.getLayout().get("showPriceHt"));
 		assertTrue(storeRows.get("SALE").getBlocks().contains(TicketTemplateService.BUILT_IN_THANK_YOU),
 				"the head office's null thank-you sent as the built-in text, never the store's own");
 		assertEquals(Boolean.TRUE, store.page().get("managedByHeadOffice"));
