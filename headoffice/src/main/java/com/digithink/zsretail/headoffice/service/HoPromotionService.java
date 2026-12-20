@@ -28,6 +28,7 @@ import com.digithink.zsretail.core.model.enumeration.DataOwner;
 import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.service.PromotionHeadOfficeHooks;
 import com.digithink.zsretail.core.service.PromotionService;
+import com.digithink.zsretail.core.service.PromotionTargetRule;
 import com.digithink.zsretail.headoffice.dto.PromotionTargetsDTO;
 import com.digithink.zsretail.headoffice.dto.PromotionWithTargetsDTO;
 import com.digithink.zsretail.headoffice.model.HoPromotionStore;
@@ -110,6 +111,10 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 			// 3.10.0, B5: a promotion for loyalty members goes only to a store that understands it and uses the head office's
 			// loyalty programme; to any other its code goes as removed, so a store never holds it as a promotion for everybody
 			if (!membersAllowed && Promotion.isForMembers(promotion)) {
+				continue;
+			}
+			// 3.10.0: a promotion on several targets goes to no store until its copy carries them: as removed
+			if (PromotionTargetRule.hasTargets(promotion)) {
 				continue;
 			}
 			// 3.6.0, conventions step 6, part D4: a promotion reserved to a convention goes with its convention's code,

@@ -1024,23 +1024,52 @@ public class PromotionCalculationService {
 						.anyMatch(gi -> gi.getId() != null && gi.getId().equals(item.getId()))
 						|| navItemNo != null && p.getGroupNavItemNos().contains(navItemNo);
 			case ITEM_SUBFAMILY:
-				return p.getItemSubFamily() != null && item.getItemSubFamily() != null
-						&& p.getItemSubFamily().getId().equals(item.getItemSubFamily().getId());
 			case ITEM_FAMILY:
-				return p.getItemFamily() != null && item.getItemFamily() != null
-						&& p.getItemFamily().getId().equals(item.getItemFamily().getId());
 			case SECTION:
-				return p.getItemSection() != null && sectionCodeOf(item) != null
-					&& sectionCodeOf(item).equals(p.getItemSection().getCode());
 			case CATEGORY:
-				return p.getItemCategory() != null && categoryCodeOf(item) != null
-					&& categoryCodeOf(item).equals(p.getItemCategory().getCode());
+				return matchesLevel(p, item);
 			case ALL_ITEMS:
 				// Every cart line is a buy line; the caller already skips the get-item's own line
 				return true;
 			default:
 				return false;
 		}
+	}
+
+	/**
+	 * Is the item in the promotion's sub-family, family, section or catégorie (its scope)? 3.10.0: or in one of them, for a
+	 * promotion on several (its own target is null: only then are Promotion.targets read).
+	 */
+	private static boolean matchesLevel(Promotion p, Item item) {
+		switch (p.getScope()) {
+			case ITEM_SUBFAMILY:
+				if (item.getItemSubFamily() == null) return false;
+				return p.getItemSubFamily() != null
+						? Objects.equals(p.getItemSubFamily().getId(), item.getItemSubFamily().getId())
+						: targets(p, item.getItemSubFamily().getCode());
+			case ITEM_FAMILY:
+				if (item.getItemFamily() == null) return false;
+				return p.getItemFamily() != null ? Objects.equals(p.getItemFamily().getId(), item.getItemFamily().getId())
+						: targets(p, item.getItemFamily().getCode());
+			case SECTION: {
+				String code = sectionCodeOf(item);
+				if (code == null) return false;
+				return p.getItemSection() != null ? code.equals(p.getItemSection().getCode()) : targets(p, code);
+			}
+			case CATEGORY: {
+				String code = categoryCodeOf(item);
+				if (code == null) return false;
+				return p.getItemCategory() != null ? code.equals(p.getItemCategory().getCode()) : targets(p, code);
+			}
+			default:
+				return false;
+		}
+	}
+
+	/** 3.10.0: one of the promotion's several targets has this code (in any case, as the database compares it). */
+	private static boolean targets(Promotion p, String code) {
+		return p.getTargets() != null && code != null
+				&& p.getTargets().stream().anyMatch(target -> code.equalsIgnoreCase(target.getCode()));
 	}
 
 	/** 3.1.0 (ZEN): the item's section code; null when it has none (blank counts as none). */
@@ -1510,17 +1539,10 @@ public class PromotionCalculationService {
 				return p.getGroupItems().stream().anyMatch(gi -> gi.getId() != null && gi.getId().equals(item.getId()))
 						|| navItemNo != null && p.getGroupNavItemNos().contains(navItemNo);
 			case SECTION:
-				return p.getItemSection() != null && sectionCodeOf(item) != null
-						&& sectionCodeOf(item).equals(p.getItemSection().getCode());
 			case SUB_FAMILY:
-				return p.getItemSubFamily() != null && item.getItemSubFamily() != null
-						&& Objects.equals(p.getItemSubFamily().getId(), item.getItemSubFamily().getId());
 			case FAMILY:
-				return p.getItemFamily() != null && item.getItemFamily() != null
-						&& Objects.equals(p.getItemFamily().getId(), item.getItemFamily().getId());
 			case CATEGORY:
-				return p.getItemCategory() != null && categoryCodeOf(item) != null
-						&& categoryCodeOf(item).equals(p.getItemCategory().getCode());
+				return matchesLevel(p, item);
 			default:
 				return true;
 		}

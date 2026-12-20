@@ -28,6 +28,7 @@ import org.springframework.util.StringUtils;
 import com.digithink.zsretail.core.convention.service.PromotionConventionRule;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.PromotionTarget;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
@@ -72,6 +73,10 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		return memberRule;
 	}
 
+	/** 3.10.0: the rules of a promotion on several targets of a level (always present; null in the older unit tests). */
+	@Autowired(required = false)
+	private PromotionTargetRule targetRule;
+
 	@Override
 	protected _BaseRepository<Promotion, Long> getRepository() {
 		return promotionRepository;
@@ -114,6 +119,10 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	@Transactional
 	public Promotion save(Promotion promotion) throws Exception {
 		loadGroupItems(promotion);
+		if (targetRule != null) { // 3.10.0: several families, sub-families, sections or catégories
+			targetRule.apply(promotion, promotion.getId() == null ? null
+					: promotionRepository.findById(promotion.getId()).orElse(null));
+		}
 		normalise(promotion);
 		// 3.6.0, conventions step 2, part B1: "Réservée à", its rules (PromotionConventionRule); the stored value kept
 		// while convention.enabled is off
@@ -240,6 +249,20 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			promotion.setNavItemNo(null);
 		}
 
+		// 3.10.0: several targets of the scope's level own it alone, as a group does; any other promotion keeps none. The
+		// collection is never null (as groupItems: a null one would be skipped by merge)
+		if (promotion.getTargets() == null) {
+			promotion.setTargets(new LinkedHashSet<>());
+		}
+		promotion.getTargets().removeIf(target -> target.getLevel() != promotion.getScope()
+				|| !PromotionTargetRule.LEVELS.contains(target.getLevel()));
+		boolean several = !promotion.getTargets().isEmpty();
+		if (several) {
+			clearSingleTargets(promotion);
+			promotion.setItemCategory(null);
+			promotion.setItemSection(null);
+		}
+
 		// ALL_ITEMS has no target. The per-item lookups match by FK without a scope filter,
 		// so a leftover FK would make this promotion win at a more specific scope.
 		if (promotion.getScope() == PromotionScope.ALL_ITEMS) {
@@ -250,7 +273,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 
 		// 3.1.0 (ZEN): catégorie and section. Each of the two scopes needs its target and owns it alone (the item, family
 		// and sub-family lookups have no scope filter: a leftover FK would match there); any other scope keeps neither.
-		if (promotion.getScope() == PromotionScope.CATEGORY) {
+		if (promotion.getScope() == PromotionScope.CATEGORY && !several) {
 			if (promotion.getItemCategory() == null || promotion.getItemCategory().getId() == null) {
 				throw new IllegalArgumentException("A CATEGORY promotion must target a catégorie");
 			}
@@ -258,7 +281,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		} else {
 			promotion.setItemCategory(null);
 		}
-		if (promotion.getScope() == PromotionScope.SECTION) {
+		if (promotion.getScope() == PromotionScope.SECTION && !several) {
 			if (promotion.getItemSection() == null || promotion.getItemSection().getId() == null) {
 				throw new IllegalArgumentException("A SECTION promotion must target a section");
 			}
@@ -341,7 +364,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	 * discountAmount, freeQuantity, scope, item, itemFamily, itemSubFamily, itemCategory, itemSection (3.1.0),
 	 * groupItems, getItem, navItemNo, groupNavItemNos, getNavItemNo (3.1.0), minimumQuantity, minimumAmount,
 	 * requiresCode, code, conventionId (3.6.0: "Réservée à", as the save gives it),
-	 * memberOnly, memberLevelKeys (3.10.0, as the save gives them).
+	 * memberOnly, memberLevelKeys (3.10.0, as the save gives them), targets (3.10.0: adding or taking off one is refused).
 	 *
 	 * Allowed fields (always): name, description, startDate, endDate, active,
 	 * priority, timeStart, timeEnd, dayOfWeek.
@@ -352,6 +375,11 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 
 		long usageCount = getUsageCount(promotionId);
 		if (usageCount == 0) return; // Never used — full edit allowed
+
+		// 3.10.0: the target, or targets, as the save stores them, so the same ones sent the other way are no change
+		if (targetRule != null) {
+			targetRule.apply(updated, existing);
+		}
 
 		List<String> violations = new ArrayList<>();
 
@@ -381,6 +409,8 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			violations.add("itemSection");
 		if (!entityIdEqual(existing.getItemSubFamily(), updated.getItemSubFamily()))
 			violations.add("itemSubFamily");
+		if (!Objects.equals(targetsOf(existing), targetsOf(updated)))
+			violations.add("targets");
 		if (!groupItemIdsEqual(existing.getGroupItems(), updated.getGroupItems()))
 			violations.add("groupItems");
 		if (!entityIdEqual(existing.getGetItem(), updated.getGetItem()))
@@ -410,6 +440,11 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			throw new IllegalStateException(
 				"Promotion has been used in " + usageCount + " sale(s). Cannot modify: " + violations);
 		}
+	}
+
+	/** 3.10.0: the targets of a promotion on several, as a plain set; empty for any other (its own column says it). */
+	private static Set<PromotionTarget> targetsOf(Promotion promotion) {
+		return PromotionTargetRule.hasTargets(promotion) ? new HashSet<>(promotion.getTargets()) : Collections.emptySet();
 	}
 
 	/** Compares two group-item sets by item IDs (order-independent; null == empty). */

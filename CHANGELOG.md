@@ -8,6 +8,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the promotion's fields and rules), B3
 (the engine), B4 (the check at the sale), B5 (the copy to the stores), F2 (the till) and F3 (the pages) built.
+Topic: ZEN's promotions (several targets, the division, the soldé articles), step 1, the back end.
 
 ### Features
 - Promotions for loyalty members, B1: each level of a loyalty programme has a fixed key (`loyalty_program_level.level_key`),
@@ -54,6 +55,13 @@ Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the
   a template without them reads as their defaults, today's ticket; a store before 3.10.0 drops them and prints as it did.
   `docs/modules/ticket-templates.md`, "The sale ticket's two switches". Tests: `TicketTemplateServiceTest`,
   `TicketTemplatesRoundTripTest`.
+- Promotions on several targets of the same level (ZEN), the back end: several familles, sous-familles, sections or catégories
+  on one promotion (`targets`, table `promotion_target`), their pieces counted together, the cascade unchanged. One target is
+  stored, copied and priced as before. Refused: two levels on one promotion (`PROMOTION_TARGETS_MIXED`), an unknown target
+  (`PROMOTION_TARGET_UNKNOWN`). The list is locked once the promotion is used in a sale; a new code of a famille, sous-famille,
+  catégorie or section is followed by the targets, and a famille or sous-famille that is a target is not deleted.
+  `docs/modules/promotion.md`, "Several targets of the same level". Tests: `PromotionTargetsTest`,
+  `PromotionSeveralTargetsTest`, `PromotionTargetsScriptTest`.
 - Head office, a store's address (ZEN): the optional field `webAddress` of `POST` and `PUT /admin/headoffice/stores`, typed by
   the administrator, for the Stores page's button "Ouvrir le magasin": a link, nothing is called, sent to the store or signed
   in. Trimmed, a blank clears it; 400 when it is not an http or https address. Same rights as the store's other fields.
@@ -67,7 +75,8 @@ Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the
 
 ### DB script
 - `db/3.10.0/update.sql`: the version check (3.9.1 / 3.10.0), the `loyalty-level-key` section (the column, the key of the
-  levels of before), the `promotion-members` section (`promotion.member_only`, `member_level_keys`), the `ho-loyalty-enabled` section (`ho_store.loyalty_enabled`, on a head office), the
+  levels of before), the `promotion-members` section (`promotion.member_only`, `member_level_keys`), the `promotion-targets`
+  section (the table `promotion_target`, empty), the `ho-loyalty-enabled` section (`ho_store.loyalty_enabled`, on a head office), the
   `ho-store-address` section (`ho_store.web_address`, on a head office), an empty `release-notes` section and `APP_VERSION` 3.10.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 

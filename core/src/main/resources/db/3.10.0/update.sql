@@ -1,7 +1,7 @@
 -- ============================================================
 -- Version 3.10.0 (in progress) — the fixed key of each loyalty level (loyalty-level-key), the promotions
--- for loyalty members (promotion-members), the stores that receive them (ho-loyalty-enabled), the address of a store
--- (ho-store-address), release-notes
+-- for loyalty members (promotion-members), the stores that receive them (ho-loyalty-enabled), the promotions on
+-- several targets (promotion-targets), the address of a store (ho-store-address), release-notes
 -- ============================================================
 -- Deployment order (a database at 3.9.1; CHANGELOG.md, 3.10.0, "Before deployment"):
 --   1) Bring the database to 3.9.1 first (db/3.9.1/update.sql). This script stops, without changing anything, while
@@ -65,6 +65,23 @@ IF COL_LENGTH(N'promotion', N'member_level_keys') IS NULL
 	alter table promotion add member_level_keys varchar(1000);
 GO
 -- <<< section promotion-members
+
+-- >>> section promotion-targets
+-- A promotion on several targets of the same level (docs/modules/promotion.md, "Several targets of the same level"), a
+-- store and a head office: one row for each target, its level and its code. A promotion on one target has no row here: it
+-- keeps its own column, and no promotion of before is written. In Hibernate's form (PromotionTargetsScriptTest).
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND OBJECT_ID(N'promotion_target', N'U') IS NULL
+	create table promotion_target (promotion_id bigint not null, code varchar(255) not null,
+		target_level varchar(30) not null, primary key (promotion_id, code, target_level));
+GO
+IF OBJECT_ID(N'promotion_target', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'idx_promotion_target_code' AND object_id = OBJECT_ID(N'promotion_target'))
+	create index idx_promotion_target_code on promotion_target (target_level, code);
+GO
+IF OBJECT_ID(N'promotion_target', N'U') IS NOT NULL AND OBJECT_ID(N'fk_promotion_target_promotion', N'F') IS NULL
+	alter table promotion_target add constraint fk_promotion_target_promotion foreign key (promotion_id) references promotion;
+GO
+-- <<< section promotion-targets
 
 -- >>> section ho-loyalty-enabled
 -- Whether a store's loyalty is switched on, reported by its heartbeat (docs/modules/head-office.md, "What each store

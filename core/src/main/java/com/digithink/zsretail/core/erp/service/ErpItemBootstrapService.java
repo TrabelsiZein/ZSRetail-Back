@@ -22,6 +22,7 @@ import org.hibernate.Session;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -39,6 +40,7 @@ import com.digithink.zsretail.core.model.Location;
 import com.digithink.zsretail.core.model.SalesDiscount;
 import com.digithink.zsretail.core.model.SalesPrice;
 import com.digithink.zsretail.core.model._BaseEntity;
+import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.SalesDiscountSalesType;
 import com.digithink.zsretail.core.model.enumeration.SalesDiscountType;
 import com.digithink.zsretail.core.model.enumeration.SalesPriceType;
@@ -53,6 +55,7 @@ import com.digithink.zsretail.core.repository.LocationRepository;
 import com.digithink.zsretail.core.repository.SalesDiscountRepository;
 import com.digithink.zsretail.core.repository.SalesPriceRepository;
 import com.digithink.zsretail.core.service.GeneralSetupService;
+import com.digithink.zsretail.core.service.PromotionTargetCodes;
 import com.digithink.zsretail.erp.api.dto.ErpCustomerDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemBarcodeDTO;
 import com.digithink.zsretail.erp.api.dto.ErpItemCategoryDTO;
@@ -88,6 +91,16 @@ public class ErpItemBootstrapService {
 	private final ItemCategoryRepository itemCategoryRepository;
 	private final ItemSectionRepository itemSectionRepository;
 
+	/** 3.10.0: the promotions on several targets follow a code changed by the ERP (null in the tests built by hand). */
+	@Autowired(required = false)
+	private PromotionTargetCodes promotionTargets;
+
+	private void targetsFollow(PromotionScope level, String before, String code) {
+		if (promotionTargets != null) {
+			promotionTargets.renamed(level, before, code);
+		}
+	}
+
 	@Transactional
 	public List<ItemFamily> importItemFamilies(List<ErpItemFamilyDTO> families) {
 		if (families == null || families.isEmpty()) {
@@ -101,6 +114,7 @@ public class ErpItemBootstrapService {
 			}
 			ItemFamily entity = resolveItemFamily(dto);
 			boolean isNew = entity.getId() == null;
+			String codeBefore = entity.getCode();
 			applyFamilyValues(entity, dto);
 			if (!StringUtils.hasText(entity.getCode())) {
 				String message = "Skipping item family import because no code/external identifier provided";
@@ -116,6 +130,7 @@ public class ErpItemBootstrapService {
 			entity.setUpdatedBy(SYSTEM_USER);
 			entity.setUpdatedAt(LocalDateTime.now());
 			persisted.add(itemFamilyRepository.save(entity));
+			targetsFollow(PromotionScope.ITEM_FAMILY, codeBefore, entity.getCode());
 		}
 		return persisted;
 	}
@@ -136,6 +151,7 @@ public class ErpItemBootstrapService {
 			ItemCategory entity = findCategoryByExternalOrCode(dto.getExternalId(), dto.getCode())
 					.orElseGet(ItemCategory::new);
 			boolean isNew = entity.getId() == null;
+			String codeBefore = entity.getCode();
 			entity.setErpExternalId(defaultString(dto.getExternalId()));
 			entity.setCode(defaultString(dto.getCode(), dto.getExternalId()));
 			entity.setName(defaultString(dto.getName(), dto.getCode(), dto.getExternalId()));
@@ -157,6 +173,7 @@ public class ErpItemBootstrapService {
 			}
 			stamp(entity, isNew);
 			persisted.add(itemCategoryRepository.save(entity));
+			targetsFollow(PromotionScope.CATEGORY, codeBefore, entity.getCode());
 		}
 		return persisted;
 	}
@@ -177,6 +194,7 @@ public class ErpItemBootstrapService {
 			}
 			ItemSection entity = findSectionByExternalOrCode(dto.getExternalId(), dto.getCode()).orElseGet(ItemSection::new);
 			boolean isNew = entity.getId() == null;
+			String codeBefore = entity.getCode();
 			entity.setErpExternalId(defaultString(dto.getExternalId()));
 			entity.setCode(defaultString(dto.getCode(), dto.getExternalId()));
 			entity.setName(defaultString(dto.getName(), dto.getCode(), dto.getExternalId()));
@@ -201,6 +219,7 @@ public class ErpItemBootstrapService {
 			}
 			stamp(entity, isNew);
 			persisted.add(itemSectionRepository.save(entity));
+			targetsFollow(PromotionScope.SECTION, codeBefore, entity.getCode());
 		}
 		return persisted;
 	}
@@ -259,6 +278,7 @@ public class ErpItemBootstrapService {
 
 			ItemSubFamily entity = resolveItemSubFamily(dto);
 			boolean isNew = entity.getId() == null;
+			String codeBefore = entity.getCode();
 			applySubFamilyValues(entity, dto, familyOpt.get());
 			if (!StringUtils.hasText(entity.getCode())) {
 				String message = "Skipping item subfamily import because no code/external identifier provided";
@@ -274,6 +294,7 @@ public class ErpItemBootstrapService {
 			entity.setUpdatedBy(SYSTEM_USER);
 			entity.setUpdatedAt(LocalDateTime.now());
 			persisted.add(itemSubFamilyRepository.save(entity));
+			targetsFollow(PromotionScope.ITEM_SUBFAMILY, codeBefore, entity.getCode());
 		}
 		return persisted;
 	}

@@ -17,6 +17,7 @@
 - `item_id`, `item_family_id`, `item_sub_family_id` (nullable FKs — scope determines which is used)
 - `item_category_id`, `item_section_id` (3.1.0, ZEN, nullable FKs to `item_category` / `item_section`): the target of a CATEGORY / SECTION promotion; see **Catégorie and section scopes**
 - `nav_item_no` (3.1.0, ZEN, nullable varchar(255)): an ITEM promotion on every variant of a NAV item, instead of `item_id`; see **Every variant of a NAV item**
+- `promotion_target` table (3.10.0; `promotion_id`, `target_level`, `code`): the targets of a promotion on two or more families, sub-families, sections or catégories, its own column above then null; see **Several targets of the same level**
 - `promotion_group_item` join table (1.10.0): the item set of an ITEM_GROUP promotion
 - `promotion_group_nav_item` table (3.1.0, ZEN; `promotion_id`, `nav_item_no`): the NAV item numbers of an ITEM_GROUP promotion
 - ALL_ITEMS has no target: `PromotionService.save` clears the three FKs and the group items (the per-item FK lookups have no scope filter, so a leftover FK would make it match early)
@@ -255,6 +256,36 @@ tables are empty (EMTOP, Happyness): the scopes are not offered and an item with
 - Tests: `PromotionCategorySectionScopeTest` (order, own vs famille catégorie, no codes no reads, scope filter,
   cross-product, save rules), `PromotionDownHandlerTest` (`categoryAndSection`, `missingCategoryAndSection`);
   `PromotionAllItemsScopeTest` unchanged (its stubs throw on any other lookup).
+
+### Several targets of the same level (3.10.0, ZEN)
+
+ZEN's families are per catégorie ("Homme" is one famille in Vêtements, another in Chaussures): one promotion may have
+several familles, or several sous-familles, sections or catégories. Back end only for now; the form still makes one target.
+
+- **Stored** (`Promotion.targets`, table `promotion_target`): two targets or more, each its level and its code, the
+  promotion's own column (`item_family_id`...) then null. **One target is stored as it always was**, in its own column and
+  with no row: a promotion of before, and every promotion on one target, is stored, copied and priced the same way.
+  SQL: `db/3.10.0/update.sql`, section `promotion-targets`; no data changed.
+- **One level**: the targets are all of the promotion's scope; two levels on one promotion are refused for now.
+- **In a request** (`PromotionTargetRule`): `targets: [{ "level": "ITEM_FAMILY", "code": "VET-M" }, ...]`, `level` optional
+  (the scope). A list of one is stored as one target. The list absent: the stored targets are kept (a page that does not
+  know them loses nothing), unless one target is sent the former way (`itemFamily: { id }`), which replaces them; an empty
+  list says "no list". Refused (400, `{ error, code, params }`): `PROMOTION_TARGETS_MIXED` (`scope`, `level`),
+  `PROMOTION_TARGET_UNKNOWN` (`code`; a target already stored is kept even if its record is gone).
+- **Price**: the cascade does not change; the promotion is found at its scope's level for an item of any of its targets
+  (`PromotionRepository.findActiveByItemFamilyId` and the three others), beside the promotions on one target, with the same
+  priority and value order. `matchesLevel` in the engine. The list is never read for a promotion on one target.
+- **Pieces**: "buy 3", "buy 2 get 1" and the buy side of "buy A, get B" count the pieces of all the targets together, as
+  in an item group.
+- **Used in a sale**: the list is locked: no target added, taken off or changed (`targets` among the refused fields).
+- **A code changed or a record deleted** (`PromotionTargetCodes`): a new code of a famille or sous-famille (its page), or
+  of a famille, sous-famille, catégorie or section (the ERP import), goes into the targets in the same transaction, the
+  promotions already used included: they still mean the same record. Deleting a famille or sous-famille that is a target is
+  refused, as the database refuses it for a promotion on one target.
+- Dupliquer and the event log ("Cibles", the codes) know the list. A promo code, `memberOnly` and "Réservée à" work on
+  several targets as on one.
+- Tests: `PromotionTargetsTest` (what is stored, the rules, the lock, the codes), `PromotionSeveralTargetsTest` (the
+  engine), `PromotionTargetsScriptTest`.
 
 ### Every variant of a NAV item (3.1.0, ZEN), step 1
 

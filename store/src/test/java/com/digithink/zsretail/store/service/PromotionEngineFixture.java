@@ -18,6 +18,7 @@ import com.digithink.zsretail.core.dto.PricingResult;
 import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ItemFamily;
+import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model._BaseEntity;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
@@ -27,6 +28,7 @@ import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.PricingService;
+import com.digithink.zsretail.core.service.PromotionTargetRule;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
 
 /**
@@ -172,6 +174,12 @@ class PromotionEngineFixture {
 		return entity != null && entity.getId() != null && entity.getId().equals(id);
 	}
 
+	/** 3.10.0: a promotion on several targets of this level, this code among them (Promotion.targets). */
+	private static boolean among(Promotion p, PromotionScope level, Object code) {
+		return p.getScope() == level && code != null && PromotionTargetRule.hasTargets(p)
+				&& p.getTargets().stream().anyMatch(t -> t.getLevel() == level && code.equals(t.getCode()));
+	}
+
 	private PromotionRepository promotionRepository() {
 		return stub(PromotionRepository.class, (method, a) -> {
 			calls.merge(method, 1, Integer::sum);
@@ -185,11 +193,22 @@ class PromotionEngineFixture {
 					return query(p -> p.getScope() == PromotionScope.ITEM_GROUP && p.getGroupNavItemNos().contains(a[0]),
 							(LocalDate) a[1]);
 				case "findActiveBySectionCode":
-					return query(p -> p.getScope() == PromotionScope.SECTION && p.getItemSection() != null
-							&& a[0].equals(p.getItemSection().getCode()), (LocalDate) a[1]);
-				case "findActiveByCategoryCode": return query(p -> false, (LocalDate) a[1]);
-				case "findActiveByItemSubFamilyId": return query(p -> hasId(p.getItemSubFamily(), a[0]), (LocalDate) a[1]);
-				case "findActiveByItemFamilyId": return query(p -> hasId(p.getItemFamily(), a[0]), (LocalDate) a[1]);
+					return query(p -> p.getScope() == PromotionScope.SECTION && (p.getItemSection() != null
+							&& a[0].equals(p.getItemSection().getCode()) || among(p, PromotionScope.SECTION, a[0])), (LocalDate) a[1]);
+				case "findActiveByCategoryCode":
+					return query(p -> p.getScope() == PromotionScope.CATEGORY && (p.getItemCategory() != null
+							&& a[0].equals(p.getItemCategory().getCode()) || among(p, PromotionScope.CATEGORY, a[0])),
+							(LocalDate) a[1]);
+				case "findActiveByItemSubFamilyId":
+					return query(p -> hasId(p.getItemSubFamily(), a[0])
+							|| among(p, PromotionScope.ITEM_SUBFAMILY, items.values().stream().map(Item::getItemSubFamily)
+									.filter(s -> hasId(s, a[0])).map(ItemSubFamily::getCode).findFirst().orElse(null)),
+							(LocalDate) a[1]);
+				case "findActiveByItemFamilyId":
+					return query(p -> hasId(p.getItemFamily(), a[0])
+							|| among(p, PromotionScope.ITEM_FAMILY, items.values().stream().map(Item::getItemFamily)
+									.filter(s -> hasId(s, a[0])).map(ItemFamily::getCode).findFirst().orElse(null)),
+							(LocalDate) a[1]);
 				case "findActiveByScope": return query(p -> p.getScope() == a[0], (LocalDate) a[1]);
 				case "findActiveCrossProductPromotions":
 					return query(p -> p.getGetItem() != null || p.getGetNavItemNo() != null, (LocalDate) a[0]);

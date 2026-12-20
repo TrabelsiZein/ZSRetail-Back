@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.model.enumeration.CatalogueKind;
+import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.repository.ItemSubFamilyRepository;
 import com.digithink.zsretail.core.repository._BaseRepository;
 
@@ -23,6 +24,10 @@ public class ItemSubFamilyService extends _BaseService<ItemSubFamily, Long> {
 	@Autowired(required = false)
 	private ObjectProvider<CatalogueHeadOfficeHooks> catalogueHooks;
 
+	/** 3.10.0: the promotions on several targets name it by code (null in the tests that build the service by hand). */
+	@Autowired(required = false)
+	private PromotionTargetCodes promotionTargets;
+
 	@Override
 	protected _BaseRepository<ItemSubFamily, Long> getRepository() {
 		return itemSubFamilyRepository;
@@ -35,13 +40,23 @@ public class ItemSubFamilyService extends _BaseService<ItemSubFamily, Long> {
 	@Override
 	@Transactional
 	public ItemSubFamily save(ItemSubFamily subFamily) throws Exception {
-		return CatalogueHookCalls.save(CatalogueHookCalls.hooks(catalogueHooks), CatalogueKind.SUBFAMILY, subFamily,
+		String before = promotionTargets == null || subFamily.getId() == null ? null
+				: itemSubFamilyRepository.findById(subFamily.getId()).map(ItemSubFamily::getCode).orElse(null);
+		ItemSubFamily saved = CatalogueHookCalls.save(CatalogueHookCalls.hooks(catalogueHooks), CatalogueKind.SUBFAMILY, subFamily,
 				id -> itemSubFamilyRepository.findById(id).map(ItemSubFamily::getCode), super::save);
+		if (promotionTargets != null) {
+			promotionTargets.renamed(PromotionScope.ITEM_SUBFAMILY, before, saved.getCode());
+		}
+		return saved;
 	}
 
 	@Override
 	@Transactional
 	public void deleteById(Long id) {
+		if (promotionTargets != null) {
+			itemSubFamilyRepository.findById(id)
+					.ifPresent(subFamily -> promotionTargets.refuseIfUsed(PromotionScope.ITEM_SUBFAMILY, subFamily.getCode()));
+		}
 		CatalogueHeadOfficeHooks hooks = CatalogueHookCalls.hooks(catalogueHooks);
 		if (hooks != null) {
 			itemSubFamilyRepository.findById(id)

@@ -22,11 +22,13 @@ import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.PromotionTarget;
 import com.digithink.zsretail.core.model.SalesDiscount;
 import com.digithink.zsretail.core.model.SalesPrice;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.service.GeneralSetupChangeListener;
 import com.digithink.zsretail.core.service.LoyaltyLevels;
+import com.digithink.zsretail.core.service.PromotionTargetRule;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -347,6 +349,10 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		m.put("Article", p.getItem() != null ? p.getItem().getItemCode() : p.getNavItemNo());
 		m.put("Famille", p.getItemFamily() == null ? null : String.valueOf(p.getItemFamily().getId()));
 		m.put("Sous-famille", p.getItemSubFamily() == null ? null : String.valueOf(p.getItemSubFamily().getId()));
+		// 3.10.0: only for a promotion on several targets of its level (the details unchanged otherwise)
+		if (PromotionTargetRule.hasTargets(p)) {
+			m.put("Cibles", p.getTargets().stream().map(PromotionTarget::getCode).sorted().collect(Collectors.joining(", ")));
+		}
 		m.put("Quantité minimum", p.getMinimumQuantity() == null ? null : String.valueOf(p.getMinimumQuantity()));
 		m.put("Montant minimum", money(p.getMinimumAmount()));
 		m.put("Avantage", p.getBenefitType() == null ? null : p.getBenefitType().name());

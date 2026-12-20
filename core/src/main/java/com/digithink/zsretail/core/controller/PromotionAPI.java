@@ -150,6 +150,7 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 								+ " sale(s) and cannot be deleted. Deactivate it instead.");
 			}
 			Promotion gone = adminEvents != null ? promotionService.findById(id).map(this::labelled).orElse(null) : null; // 3.4.0; 3.6.0 its convention's code
+			if (gone != null) com.digithink.zsretail.core.service.PromotionTargetRule.hasTargets(gone); // 3.10.0: read before it is gone
 			promotionService.deleteById(id);
 			if (gone != null) adminEvents.promotionDeleted(gone); // 3.4.0, event log step 9
 			return ResponseEntity.noContent().build();

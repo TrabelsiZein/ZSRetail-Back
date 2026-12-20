@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -51,8 +52,14 @@ public interface PromotionRepository extends _BaseRepository<Promotion, Long> {
 		@Param("itemId") Long itemId,
 		@Param("today") LocalDate today);
 
-	/** Active promotions targeting a specific item family, valid today */
-	@Query("SELECT p FROM Promotion p WHERE p.active = true AND p.itemFamily.id = :familyId "
+	/**
+	 * Active promotions targeting a specific item family, valid today; 3.10.0: alone, or among several (by its code,
+	 * Promotion.targets), here and in the three lookups below.
+	 */
+	@Query("SELECT p FROM Promotion p WHERE p.active = true "
+		+ "AND (p.itemFamily.id = :familyId OR p.id IN (SELECT q.id FROM Promotion q JOIN q.targets t "
+		+ "WHERE q.scope = t.level AND t.level = com.digithink.zsretail.core.model.enumeration.PromotionScope.ITEM_FAMILY "
+		+ "AND t.code = (SELECT f.code FROM ItemFamily f WHERE f.id = :familyId))) "
 		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
 		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today) "
 		+ "ORDER BY p.priority DESC")
@@ -61,7 +68,10 @@ public interface PromotionRepository extends _BaseRepository<Promotion, Long> {
 		@Param("today") LocalDate today);
 
 	/** Active promotions targeting a specific item subfamily, valid today */
-	@Query("SELECT p FROM Promotion p WHERE p.active = true AND p.itemSubFamily.id = :subFamilyId "
+	@Query("SELECT p FROM Promotion p WHERE p.active = true "
+		+ "AND (p.itemSubFamily.id = :subFamilyId OR p.id IN (SELECT q.id FROM Promotion q JOIN q.targets t "
+		+ "WHERE q.scope = t.level AND t.level = com.digithink.zsretail.core.model.enumeration.PromotionScope.ITEM_SUBFAMILY "
+		+ "AND t.code = (SELECT f.code FROM ItemSubFamily f WHERE f.id = :subFamilyId))) "
 		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
 		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today) "
 		+ "ORDER BY p.priority DESC")
@@ -73,9 +83,11 @@ public interface PromotionRepository extends _BaseRepository<Promotion, Long> {
 	 * 3.1.0 (ZEN): active SECTION promotions whose section has this code (the item's section code), valid today. The
 	 * scope filter keeps a promotion of another scope out even if it ever kept a section.
 	 */
-	@Query("SELECT p FROM Promotion p WHERE p.active = true "
+	@Query("SELECT p FROM Promotion p LEFT JOIN p.itemSection s WHERE p.active = true "
 		+ "AND p.scope = com.digithink.zsretail.core.model.enumeration.PromotionScope.SECTION "
-		+ "AND p.itemSection.code = :code "
+		+ "AND (s.code = :code OR p.id IN (SELECT q.id FROM Promotion q JOIN q.targets t "
+		+ "WHERE q.scope = t.level AND t.level = com.digithink.zsretail.core.model.enumeration.PromotionScope.SECTION "
+		+ "AND t.code = :code)) "
 		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
 		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today) "
 		+ "ORDER BY p.priority DESC")
@@ -87,15 +99,26 @@ public interface PromotionRepository extends _BaseRepository<Promotion, Long> {
 	 * 3.1.0 (ZEN): active CATEGORY promotions whose catégorie has this code (the item's catégorie code, else its
 	 * family's), valid today. Scope filter as {@link #findActiveBySectionCode}.
 	 */
-	@Query("SELECT p FROM Promotion p WHERE p.active = true "
+	@Query("SELECT p FROM Promotion p LEFT JOIN p.itemCategory c WHERE p.active = true "
 		+ "AND p.scope = com.digithink.zsretail.core.model.enumeration.PromotionScope.CATEGORY "
-		+ "AND p.itemCategory.code = :code "
+		+ "AND (c.code = :code OR p.id IN (SELECT q.id FROM Promotion q JOIN q.targets t "
+		+ "WHERE q.scope = t.level AND t.level = com.digithink.zsretail.core.model.enumeration.PromotionScope.CATEGORY "
+		+ "AND t.code = :code)) "
 		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
 		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today) "
 		+ "ORDER BY p.priority DESC")
 	List<Promotion> findActiveByCategoryCode(
 		@Param("code") String code,
 		@Param("today") LocalDate today);
+
+	/** 3.10.0: how many targets (promotion_target) name this code at this level, active promotions or not. */
+	@Query(value = "SELECT COUNT(*) FROM promotion_target WHERE target_level = :level AND code = :code", nativeQuery = true)
+	long countTargets(@Param("level") String level, @Param("code") String code);
+
+	/** 3.10.0: a record of this level has a new code (PromotionTargetCodes); the number of targets changed. */
+	@Modifying(flushAutomatically = true)
+	@Query(value = "UPDATE promotion_target SET code = :to WHERE target_level = :level AND code = :from", nativeQuery = true)
+	int renameTargets(@Param("level") String level, @Param("from") String from, @Param("to") String to);
 
 	/**
 	 * Active ITEM_GROUP promotions whose item group contains the given item, valid today.

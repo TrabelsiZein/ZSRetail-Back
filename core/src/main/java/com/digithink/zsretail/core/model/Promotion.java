@@ -12,12 +12,16 @@ import javax.persistence.Entity;
 import javax.persistence.EnumType;
 import javax.persistence.Enumerated;
 import javax.persistence.FetchType;
+import javax.persistence.ForeignKey;
 import javax.persistence.Index;
 import javax.persistence.JoinColumn;
 import javax.persistence.JoinTable;
 import javax.persistence.ManyToMany;
 import javax.persistence.ManyToOne;
+import javax.persistence.OrderBy;
 import javax.persistence.Table;
+
+import org.hibernate.annotations.BatchSize;
 
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
@@ -158,6 +162,24 @@ public class Promotion extends _BaseEntity {
 	@lombok.ToString.Exclude
 	@lombok.EqualsAndHashCode.Exclude
 	private Set<String> groupNavItemNos = new HashSet<>();
+
+	/**
+	 * 3.10.0 (docs/modules/promotion.md, "Several targets of the same level"): the targets of an ITEM_FAMILY, ITEM_SUBFAMILY,
+	 * SECTION or CATEGORY promotion that has two or more, by code, all of its scope; the scope's own column above is then
+	 * null. Empty for every other promotion: one target stays in its own column. In a request: absent keeps the stored
+	 * ones (PromotionTargetRule). LAZY, read by the engine only for a promotion without its own target.
+	 */
+	@ElementCollection(fetch = FetchType.LAZY)
+	@CollectionTable(
+		name = "promotion_target",
+		joinColumns = @JoinColumn(name = "promotion_id"),
+		foreignKey = @ForeignKey(name = "fk_promotion_target_promotion"),
+		indexes = @Index(name = "idx_promotion_target_code", columnList = "target_level,code"))
+	@OrderBy("code")
+	@BatchSize(size = 100)
+	@lombok.ToString.Exclude
+	@lombok.EqualsAndHashCode.Exclude
+	private Set<PromotionTarget> targets;
 
 	/**
 	 * Optional cross-product benefit target (QUANTITY_PROMOTION only).
