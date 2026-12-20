@@ -95,6 +95,9 @@ Topic: ZEN's promotions (several targets, the division, the soldé articles), st
   and no longer loads the whole group, for the price, the pieces counted across the lines and "buy A, get B". On a cart of 10
   lines: 155 to 287 ms before, 36 to 44 ms now, as without the promotion. Same prices. `docs/modules/promotion.md`, "Items from
   Excel". Test: `PromotionGroupNotLoadedTest`.
+- The copy of a promotion on a large group of items to a store (ZEN, 2,000 items): its items are read 200 at a time, no longer
+  one by one: 6 s before, 2 s now, for a copy stopped at 15 s. `docs/modules/promotion.md`, "Items from Excel". Test:
+  `PromotionDownHandlerTest.largeGroup`.
 
 ### Fixes
 - "Passation de caisse" (since 3.9.0): who does not hold the drawer and sells, holds or cancels a ticket, returns or moves

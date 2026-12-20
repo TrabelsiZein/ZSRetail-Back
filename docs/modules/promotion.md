@@ -391,8 +391,13 @@ configuration key of its own. Off when the form is locked (promotion used in a s
 Tests: `PromotionItemsImportTest`, `PromotionGroupItemsTest.largeGroup`; front `tools/promotion-items-import-check.mjs`.
 
 Measured on 2026-12-20 with a group of 2,000 items (development PC, SQL Server): reading the file 1.4 s; the save 2.4 s; the
-copy to a store about 7 s, one query and one insert per item, in a transaction limited to 15 s; the promotions list 2 MB instead of
-37 KB, for each such promotion on the page.
+promotions list 2 MB instead of 37 KB, for each such promotion on the page.
+
+**The copy to a store**: about 2 s (6 s before), the items read 200 codes at a time (`PromotionDownHandler.itemsOf`) and one
+insert per item; a group of 2,000 ERP numbers 2.4 s, as before. The transaction is stopped at 15 s. Measured over 49 groups of
+each kind: 2.0 to 2.7 s on a quiet PC, 3 to 7 s on one busy with other work. The stop was reached twice, on a group the store already held:
+SQL Server short of memory made the read of its items wait (`RESOURCE_SEMAPHORE`), or the PC was overloaded. Nothing is lost then: the row
+is in error, the promotion stays as it was, and the next cycle (30 minutes, or "Run now") tries it again.
 
 **The price at the till** does not depend on the size of the group: whether an item is in it is read from the item's own groups
 (`findActiveByGroupItemId`, `findActiveByGroupNavItemNo`, an index seek each), also when the pieces are counted across the

@@ -6,8 +6,10 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -70,6 +72,9 @@ public class PromotionDownHandler implements DownHandler {
 	static final String NO_CODE = "?";
 
 	static final int TIMEOUT_SECONDS = 15;
+
+	/** The items of a group read at once. */
+	static final int CODES_PER_QUERY = 200;
 
 	static final ObjectMapper COPY_MAPPER = new ObjectMapper().registerModule(new JavaTimeModule())
 			.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
@@ -405,10 +410,11 @@ public class PromotionDownHandler implements DownHandler {
 			}
 		}
 		if (copy.getGroupItemCodes() != null) {
+			Map<String, Item> found = itemsOf(copy.getGroupItemCodes());
 			for (String code : copy.getGroupItemCodes()) {
-				Optional<Item> item = items.findByItemCode(code);
-				if (item.isPresent()) {
-					resolved.groupItems.add(item.get());
+				Item item = found.get(code);
+				if (item != null) {
+					resolved.groupItems.add(item);
 				} else {
 					resolved.missingGroupItems.add(code);
 				}
@@ -420,6 +426,21 @@ public class PromotionDownHandler implements DownHandler {
 			}
 		}
 		return resolved;
+	}
+
+	/**
+	 * 3.10.0 (ZEN): this store's items of these codes, by code whatever the letter case, as the database compares them. A
+	 * group may hold 2,000 items: one query for each took most of the transaction's time (TIMEOUT_SECONDS). Not more codes a
+	 * query: SQL Server converts each one (nvarchar to varchar), which costs more in a long list.
+	 */
+	private Map<String, Item> itemsOf(List<String> codes) {
+		Map<String, Item> found = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+		for (int from = 0; from < codes.size(); from += CODES_PER_QUERY) {
+			for (Item item : items.findByItemCodeIn(codes.subList(from, Math.min(from + CODES_PER_QUERY, codes.size())))) {
+				found.put(item.getItemCode(), item);
+			}
+		}
+		return found;
 	}
 
 	/** The promotion as the store saves it: every field of the copy, the resolved records, origin HEAD_OFFICE. */

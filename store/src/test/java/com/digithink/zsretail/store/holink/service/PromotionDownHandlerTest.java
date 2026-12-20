@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -85,6 +86,8 @@ class PromotionDownHandlerTest {
 	private long nextId;
 	/** 3.1.0: the ERP item numbers the handler looked for in the store's items (the info line). */
 	private final List<String> numbersChecked = new ArrayList<>();
+	/** 3.10.0: how many codes each query of a group's items asked for. */
+	private final List<Integer> codesRead = new ArrayList<>();
 
 	private PromotionDownHandler handler;
 
@@ -672,6 +675,22 @@ class PromotionDownHandlerTest {
 	}
 
 	@Test
+	@DisplayName("3.10.0 (ZEN): the items of a large group read 200 a query, whatever the letter case of the codes")
+	void largeGroup() throws Exception {
+		Promotion group = hoPromotion("ROWS", PromotionScope.ITEM_GROUP);
+		for (int i = 0; i < 450; i++) {
+			addItem("B" + i, 10000L + i);
+			Item item = hoItem(i == 5 ? "b5" : "B" + i);
+			item.setId(20000L + i);
+			group.getGroupItems().add(item);
+		}
+		assertEquals(1, apply(group).getApplied());
+		assertEquals(Arrays.asList(200, 200, 50), codesRead);
+		assertEquals(450, stored("ROWS").getGroupItems().size());
+		assertNull(tracked("ROWS").getInfo());
+	}
+
+	@Test
 	@DisplayName("3.1.0 (ZEN): ERP item number targets travel as they are, never WAITING, a number not here only logged")
 	void navTargets() throws Exception {
 		items.get("I1").setNavItemNo("N1");
@@ -855,6 +874,11 @@ class PromotionDownHandlerTest {
 		return proxy(ItemRepository.class, (method, args) -> {
 			if ("findByItemCode".equals(method)) {
 				return Optional.ofNullable(items.get(args[0]));
+			}
+			if ("findByItemCodeIn".equals(method)) { // as the database: whatever the letter case
+				codesRead.add(((Collection<?>) args[0]).size());
+				return ((Collection<?>) args[0]).stream().flatMap(code -> items.values().stream()
+						.filter(i -> i.getItemCode().equalsIgnoreCase((String) code))).collect(Collectors.toList());
 			}
 			if ("existsByNavItemNo".equals(method)) {
 				numbersChecked.add((String) args[0]);
