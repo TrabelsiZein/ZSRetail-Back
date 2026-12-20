@@ -24,9 +24,12 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 
 import com.digithink.zsretail.core.controller._BaseController;
 import com.digithink.zsretail.core.exception.LoyaltyRedeemRefusal;
+import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
+import com.digithink.zsretail.core.model.ReturnHeader;
+import com.digithink.zsretail.core.model.ReturnVoucher;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
@@ -107,6 +110,28 @@ class SaleLoyaltySuspensionTest {
 		held.setStatus(TransactionStatus.PENDING); // what the rollback gives back (these tables have none)
 		SalesHeader paid = sales.completePendingSale(held.getId(), request(0), f.cashier);
 		assertEquals(TransactionStatus.COMPLETED, paid.getStatus());
+		assertEquals(600, member.getLoyaltyPoints(), "100 earned, none used");
+		assertEquals(List.of("rollback", "commit"), ended);
+	}
+
+	@Test
+	@DisplayName("The ticket of an exchange that uses points (the till never offers it, the API takes them): refused,"
+			+ " rolled back; without points: accepted, points earned")
+	void exchange() throws Exception {
+		suspend(TODAY, TODAY);
+		SalesHeader original = new SalesHeader();
+		original.setCustomer(new Customer());
+		ReturnHeader returned = new ReturnHeader();
+		returned.setId(55L);
+		returned.setOriginalSalesHeader(original);
+		returned.setReturnVoucher(new ReturnVoucher());
+		returned.getReturnVoucher().setVoucherNumber("VOU-1");
+		LoyaltyRedeemRefusal refused = assertThrows(LoyaltyRedeemRefusal.class,
+				() -> sales.processExchangeSale(request(100), f.cashier, returned));
+		assertEquals(LoyaltyRedeemRefusal.REDEMPTION_SUSPENDED, refused.getCode());
+		assertEquals(500, member.getLoyaltyPoints());
+
+		assertEquals(55L, sales.processExchangeSale(request(0), f.cashier, returned).getExchangeReturnId());
 		assertEquals(600, member.getLoyaltyPoints(), "100 earned, none used");
 		assertEquals(List.of("rollback", "commit"), ended);
 	}

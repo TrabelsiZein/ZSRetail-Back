@@ -182,10 +182,19 @@ of before) = no suspension. The whole ticket: points cannot be used at all, sold
   received it holds with the head office stopped. A store before 3.10.0 ignores the dates and **keeps accepting points**: when
   its heartbeat reaches 3.10.0 the head office sends it the programme again (`HoLoyaltyService.levelKeysForStore`). A store
   whose loyalty is `LOCAL` sets its own dates.
-- **A new programme** holds the dates it is sent with; the page is to take them from the active one, as the levels.
+- **A new programme** holds the dates it is sent with; the page fills them from the active one, as the levels.
+- **The page** (`LoyaltyProgramManagement.vue`): the two days in "Dépense des points", optional, and in the details (read only
+  where the loyalty is the head office's). One day alone, the last before the first, or a typed day that does not exist:
+  said under the fields, not saved.
+- **The till** (`Payment.vue`): while `GET /loyalty/config` says `redemptionSuspended`, the points panel stays with the
+  balance and the points to earn, its field and button disabled, the two days said. The programme is read when the payment
+  page opens: a page left open over midnight gets the server's refusal. The points then come off the ticket, the panel is
+  blocked, the payments typed stay, and the message gives the new total. A refusal's days are shown dd/MM/yyyy
+  (`server-messages.js`). An exchange has no points panel. The rules: `src/libs/loyalty-suspension.js`.
 - Database: `db/3.10.0/update.sql`, section `loyalty-suspension`.
 - Tests: `LoyaltySuspensionTest`, `LoyaltySuspensionScriptTest` (core), `SaleLoyaltySuspensionTest` (store),
-  `HoLoyaltySuspensionTest` (headoffice), `SharedLoyaltySuspensionTest` (network-tests).
+  `HoLoyaltySuspensionTest` (headoffice), `SharedLoyaltySuspensionTest` (network-tests); front
+  `tools/loyalty-suspension-check.mjs`, `tools/member-prices-check.mjs` (the refusal at the payment).
 
 ### The amount the points were earned on (3.6.0, step 3)
 
