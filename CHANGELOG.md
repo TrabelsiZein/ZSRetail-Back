@@ -90,6 +90,12 @@ Topic: ZEN's promotions (several targets, the division, the soldé articles), st
   in. Trimmed, a blank clears it; 400 when it is not an http or https address. Same rights as the store's other fields.
   `docs/modules/head-office.md`, "Open a store". Tests: `StoreServiceTest.webAddress`, `webAddressColumn`.
 
+### Enhancements
+- The price at the till with a promotion on a large group of items (ZEN, 2,000 items): the engine reads the item's own groups
+  and no longer loads the whole group, for the price, the pieces counted across the lines and "buy A, get B". On a cart of 10
+  lines: 155 to 287 ms before, 36 to 44 ms now, as without the promotion. Same prices. `docs/modules/promotion.md`, "Items from
+  Excel". Test: `PromotionGroupNotLoadedTest`.
+
 ### Fixes
 - "Passation de caisse" (since 3.9.0): who does not hold the drawer and sells, holds or cancels a ticket, returns or moves
   cash from a POS machine whose session is open got a 500 in place of the reason (`DRAWER_TAKEN_OVER`, `DRAWER_WAITING`). The

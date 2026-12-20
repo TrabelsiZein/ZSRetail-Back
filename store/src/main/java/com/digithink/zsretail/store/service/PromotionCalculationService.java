@@ -219,7 +219,7 @@ public class PromotionCalculationService {
 		if (member != null || convention.runsTwo) {
 			LocalDate today = LocalDate.now();
 			Set<CartLine> kept = keptLines(lines, oneCart, evaluateCrossProductPromotions(asCartItems(lines), codes, today,
-					LocalTime.now(), today.getDayOfWeek()));
+					LocalTime.now(), today.getDayOfWeek(), reads));
 			if (!kept.contains(self)) {
 				List<CartLine> open = lines.stream().filter(line -> !kept.contains(line)).collect(Collectors.toList());
 				ItemPromotions ofMember = member == null ? null : resolveCart(open, codes, member, reads).get(self);
@@ -347,7 +347,7 @@ public class PromotionCalculationService {
 	 */
 	public CartCalculateResponseDTO calculateCartPromotion(Double cartTotal,
 			List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<String> appliedCodes) {
-		return cartPromotion(cartTotal, cartItems, appliedCodes, null, ConventionRun.NONE, null);
+		return cartPromotion(cartTotal, cartItems, appliedCodes, null, ConventionRun.NONE, null, new HashMap<>());
 	}
 
 	/**
@@ -359,7 +359,8 @@ public class PromotionCalculationService {
 	 * capped reserved ticket discount.
 	 */
 	private CartCalculateResponseDTO cartPromotion(Double cartTotal, List<CartCalculateRequestDTO.CartItemDTO> cartItems,
-			List<String> appliedCodes, Predicate<Promotion> member, ConventionRun convention, double[] baseDiscount) {
+			List<String> appliedCodes, Predicate<Promotion> member, ConventionRun convention, double[] baseDiscount,
+			Map<String, List<Promotion>> reads) {
 		CartCalculateResponseDTO response = new CartCalculateResponseDTO();
 		response.setCartDiscountAmount(0.0);
 		response.setFinalTotal(cartTotal != null ? cartTotal : 0.0);
@@ -371,7 +372,7 @@ public class PromotionCalculationService {
 
 		// Cross-product benefits are independent of the CART-scope promotion below
 		response.setCrossProductAdjustments(
-				evaluateCrossProductPromotions(cartItems, codes, today, now, todayDay));
+				evaluateCrossProductPromotions(cartItems, codes, today, now, todayDay, reads));
 
 		if (cartTotal == null || cartTotal <= 0) {
 			return response;
@@ -495,10 +496,10 @@ public class PromotionCalculationService {
 		Predicate<Promotion> member = memberPoolOf(loyaltyMemberId);
 		// limits L2: T1, the ticket discount without the convention, for a capped reserved one
 		double[] baseDiscount = { 0.0 };
-		CartCalculateResponseDTO response = cartPromotion(cartTotal, cartItems, appliedCodes, member, convention,
-				baseDiscount);
-		List<String> codes = (appliedCodes != null) ? appliedCodes : new ArrayList<>();
 		Map<String, List<Promotion>> reads = new HashMap<>();
+		CartCalculateResponseDTO response = cartPromotion(cartTotal, cartItems, appliedCodes, member, convention,
+				baseDiscount, reads);
+		List<String> codes = (appliedCodes != null) ? appliedCodes : new ArrayList<>();
 		// limits L2: each line's answer without the convention beside the one given (only with a configured limit: the
 		// cap's D1)
 		List<Priced> priced = convention.limit != null ? new ArrayList<>() : null;
@@ -826,7 +827,7 @@ public class PromotionCalculationService {
 	 */
 	private List<CrossProductAdjustmentDTO> evaluateCrossProductPromotions(
 			List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<String> codes,
-			LocalDate today, LocalTime now, DayOfWeek todayDay) {
+			LocalDate today, LocalTime now, DayOfWeek todayDay, Map<String, List<Promotion>> reads) {
 
 		List<CrossProductAdjustmentDTO> adjustments = new ArrayList<>();
 		if (cartItems == null || cartItems.isEmpty()) {
@@ -879,7 +880,7 @@ public class PromotionCalculationService {
 					getLines.add(new CartLine(benefit, line.getQuantity(), priceOf(line, benefit), position, false));
 					continue;
 				}
-				if (cartItem != null && matchesBuyTarget(p, cartItem)) {
+				if (cartItem != null && matchesBuyTarget(p, cartItem, today, reads)) {
 					// 2.2.1: a decimal line is not eligible for a quantity-based promotion (never a free item on a fraction)
 					if (!Quantities.isWhole(line.getQuantity())) continue;
 					pieces += line.getQuantity().intValue();
@@ -1013,9 +1014,10 @@ public class PromotionCalculationService {
 
 	/**
 	 * Does this cart item match the promotion's buy-side target (any scope)? 3.1.0 (ZEN): a NAV item number target
-	 * matches every variant carrying it; the NAV numbers of a group are read only for an item carrying one.
+	 * matches every variant carrying it. 3.10.0: a group by the item's own groups (the cascade's reads, shared), never by
+	 * loading its items: p is active and valid today, as the groups read.
 	 */
-	private boolean matchesBuyTarget(Promotion p, Item item) {
+	private boolean matchesBuyTarget(Promotion p, Item item, LocalDate today, Map<String, List<Promotion>> reads) {
 		if (!meetsClearance(p, item)) {
 			return false; // 3.10.0: the soldé condition is on the articles bought, not on the benefit item
 		}
@@ -1025,9 +1027,7 @@ public class PromotionCalculationService {
 				return p.getItem() != null && p.getItem().getId().equals(item.getId())
 						|| navItemNo != null && navItemNo.equals(p.getNavItemNo());
 			case ITEM_GROUP:
-				return p.getGroupItems().stream()
-						.anyMatch(gi -> gi.getId() != null && gi.getId().equals(item.getId()))
-						|| navItemNo != null && p.getGroupNavItemNos().contains(navItemNo);
+				return contains(readLevel(Level.GROUP, item, today, reads), p);
 			case ITEM_SUBFAMILY:
 			case ITEM_FAMILY:
 			case SECTION:
@@ -1437,7 +1437,9 @@ public class PromotionCalculationService {
 			Map<Long, Integer> counted = new HashMap<>();
 			for (List<Promotion> list : candidates.values()) {
 				for (Promotion p : list) {
-					counted.computeIfAbsent(p.getId(), id -> open.stream().filter(line -> matches(level, p, line.item))
+					// 3.10.0: a group's lines are those it was read for: its items are never loaded (2,000 of them: 0.25 s)
+					counted.computeIfAbsent(p.getId(), id -> open.stream()
+							.filter(line -> level == Level.GROUP ? contains(candidates.get(line), p) : matches(level, p, line.item))
 							.mapToInt(CartLine::pieces).sum());
 				}
 			}
@@ -1564,7 +1566,14 @@ public class PromotionCalculationService {
 		}
 	}
 
-	/** Does the promotion, read at this level, target this item (the lines counted in its Q)? 3.10.0: its soldé condition too. */
+	private static boolean contains(List<Promotion> promotions, Promotion p) {
+		return promotions.stream().anyMatch(other -> Objects.equals(other.getId(), p.getId()));
+	}
+
+	/**
+	 * Does the promotion, read at this level, target this item (the lines counted in its Q)? 3.10.0: its soldé condition
+	 * too. Not for the level GROUP (resolveCart).
+	 */
 	private static boolean matches(Level level, Promotion p, Item item) {
 		if (!meetsClearance(p, item)) {
 			return false;
@@ -1575,9 +1584,6 @@ public class PromotionCalculationService {
 				return p.getItem() != null && Objects.equals(p.getItem().getId(), item.getId());
 			case NAV_ITEM:
 				return navItemNo != null && navItemNo.equals(p.getNavItemNo());
-			case GROUP:
-				return p.getGroupItems().stream().anyMatch(gi -> gi.getId() != null && gi.getId().equals(item.getId()))
-						|| navItemNo != null && p.getGroupNavItemNos().contains(navItemNo);
 			case SECTION:
 			case SUB_FAMILY:
 			case FAMILY:

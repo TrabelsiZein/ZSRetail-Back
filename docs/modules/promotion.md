@@ -391,9 +391,20 @@ configuration key of its own. Off when the form is locked (promotion used in a s
 Tests: `PromotionItemsImportTest`, `PromotionGroupItemsTest.largeGroup`; front `tools/promotion-items-import-check.mjs`.
 
 Measured on 2026-12-20 with a group of 2,000 items (development PC, SQL Server): reading the file 1.4 s; the save 2.4 s; the
-copy to a store about 7 s, one query and one insert per item, in a transaction limited to 15 s; the price of one item at
-the till from about 40 ms to about 290 ms, the engine loading every item of the group; the promotions list 2 MB instead of
+copy to a store about 7 s, one query and one insert per item, in a transaction limited to 15 s; the promotions list 2 MB instead of
 37 KB, for each such promotion on the page.
+
+**The price at the till** does not depend on the size of the group: whether an item is in it is read from the item's own groups
+(`findActiveByGroupItemId`, `findActiveByGroupNavItemNo`, an index seek each), also when the pieces are counted across the
+lines and for "buy N of the group, get B"; the engine never loads the group (`PromotionGroupNotLoadedTest`). Only the check of
+a typed promo code (`validatePromoCode`) still reads the group once: the till receives its items. Measured on ZEN's 21,900
+items, the engine alone, median of 30:
+
+| Cart of 10 lines | No group | 2,000 items, before | 2,000 items, now | 2,000 ERP numbers, before | 2,000 ERP numbers, now |
+|---|---|---|---|---|---|
+| the price of one item, discount | 29 ms | 155 ms | 38 ms | 40 ms | 37 ms |
+| the cart, discount from 3 pieces | 37 ms | 181 ms | 36 ms | 57 ms | 58 ms |
+| the cart, "buy 2 of the group, get B" | 37 ms | 287 ms | 44 ms | 42 ms | 38 ms |
 
 ### Every variant of a NAV item (3.1.0, ZEN), step 1
 
@@ -410,8 +421,8 @@ office copy and `Item` equality, 2 counting across cart lines (every scope, deci
   number (`findActiveByNavItemNo`) > its groups, the groups of rows (`findActiveByGroupItemId`) and of NAV numbers
   (`findActiveByGroupNavItemNo`) read as one level where priority decides (decisions 4 of 2026-10-23); then the scopes
   below as before. An item without one reads exactly what it read before (blank counts as none). Both lookups filter
-  on the scope. `matchesBuyTarget` (cart pass, cross-product buy side) matches a NAV number the same way; a group's
-  NAV numbers are read only for an item carrying one. A promotion with `getNavItemNo` never discounts the buy line
+  on the scope. `matchesBuyTarget` (cart pass, cross-product buy side) matches a NAV number the same way; a group by
+  the item's own groups (3.10.0), its NAV numbers read only for an item carrying one. A promotion with `getNavItemNo` never discounts the buy line
   (`selectBestFromList`, as `getItem`); the cart pass gives it to the lines of the NAV number's variants (step 2).
   Quantities count across the cart lines since step 2 (**Counted across the cart lines** below).
 - **Save** (`PromotionService.normalise`, also for a copy received from the head office): the three trimmed, blank =
