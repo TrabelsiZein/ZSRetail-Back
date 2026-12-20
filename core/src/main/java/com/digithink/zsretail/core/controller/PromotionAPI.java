@@ -43,6 +43,7 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 	 * Get paginated promotions with optional search.
 	 * GET /promotion/paginated?page=0&size=20&search=term&active=true|false (no active: all)
 	 * &convention=public|members|reserved|<convention id> (3.6.0; none: all; the last two only while convention.enabled)
+	 * 3.10.0: a promotion on a group of items comes with their number (groupCount), not the items: GET /promotion/{id}.
 	 */
 	@GetMapping("/paginated")
 	public ResponseEntity<?> getAllPaginated(
@@ -63,7 +64,7 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 			if (rule != null) {
 				rule.label(promotions.getContent()); // 3.6.0: "Réservée à" shown
 			}
-			return ResponseEntity.ok(promotions);
+			return ResponseEntity.ok(promotionService.forList(promotions));
 		} catch (ConventionException e) {
 			log.warn("PromotionAPI::getAllPaginated:refused: {} {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());

@@ -27,6 +27,7 @@ import org.springframework.util.StringUtils;
 
 import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.service.PromotionConventionRule;
+import com.digithink.zsretail.core.dto.PromotionListLine;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.PromotionTarget;
@@ -534,6 +535,19 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			spec = spec == null ? reserved : spec.and(reserved);
 		}
 		return spec == null ? promotionRepository.findAll(pageable) : promotionRepository.findAll(spec, pageable);
+	}
+
+	/** 3.10.0 (ZEN): the page as the list shows it: how many items a group holds, not the items (PromotionListLine). */
+	public Page<Promotion> forList(Page<Promotion> page) {
+		List<Long> groups = page.getContent().stream().filter(p -> p.getScope() == PromotionScope.ITEM_GROUP)
+				.map(Promotion::getId).collect(Collectors.toList());
+		if (groups.isEmpty()) {
+			return page;
+		}
+		Map<Long, Long> counts = promotionRepository.countGroups(groups).stream().collect(Collectors.toMap(
+				row -> (Long) row[0], row -> ((Number) row[1]).longValue() + ((Number) row[2]).longValue()));
+		return page.map(p -> p.getScope() == PromotionScope.ITEM_GROUP
+				? new PromotionListLine(p, counts.getOrDefault(p.getId(), 0L)) : p);
 	}
 
 	/** 3.10.0, F3: the values of the list's filter that do not need the Conventions module: for everybody, for members. */

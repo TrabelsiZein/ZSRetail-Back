@@ -98,6 +98,9 @@ Topic: ZEN's promotions (several targets, the division, the soldé articles), st
 - The copy of a promotion on a large group of items to a store (ZEN, 2,000 items): its items are read 200 at a time, no longer
   one by one: 6 s before, 2 s now, for a copy stopped at 15 s. `docs/modules/promotion.md`, "Items from Excel". Test:
   `PromotionDownHandlerTest.largeGroup`.
+- The promotions list (`GET /promotion/paginated`) sends how many items a group holds (`groupCount`) in place of its items and
+  ERP item numbers: 39 KB in place of 2 MB with one group of 2,000 items. The whole promotion is `GET /promotion/{id}`.
+  `docs/modules/promotion.md`, "Items from Excel". Test: `PromotionListTest`.
 
 ### Fixes
 - "Passation de caisse" (since 3.9.0): who does not hold the drawer and sells, holds or cancels a ticket, returns or moves

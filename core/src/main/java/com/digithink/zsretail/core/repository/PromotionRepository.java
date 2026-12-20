@@ -203,4 +203,8 @@ public interface PromotionRepository extends _BaseRepository<Promotion, Long> {
 		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
 		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today)")
 	long countActiveForMembers(@Param("today") LocalDate today);
+
+	/** 3.10.0: {promotion id, items of its group, ERP item numbers of its group}, without reading them (the list page). */
+	@Query("SELECT p.id, size(p.groupItems), size(p.groupNavItemNos) FROM Promotion p WHERE p.id IN :ids")
+	List<Object[]> countGroups(@Param("ids") Collection<Long> ids);
 }

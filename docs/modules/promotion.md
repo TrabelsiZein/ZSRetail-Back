@@ -388,10 +388,15 @@ configuration key of its own. Off when the form is locked (promotion used in a s
   a search in the list (`shownGroupEntries`); all of them are saved.
 - The save reads the group's items 1,000 ids at a time (SQL Server takes 2,100 parameters).
 
-Tests: `PromotionItemsImportTest`, `PromotionGroupItemsTest.largeGroup`; front `tools/promotion-items-import-check.mjs`.
+Tests: `PromotionItemsImportTest`, `PromotionGroupItemsTest.largeGroup`, `PromotionListTest`; front `tools/promotion-items-import-check.mjs`.
 
-Measured on 2026-12-20 with a group of 2,000 items (development PC, SQL Server): reading the file 1.4 s; the save 2.4 s; the
-promotions list 2 MB instead of 37 KB, for each such promotion on the page.
+Measured on 2026-12-20 with a group of 2,000 items (development PC, SQL Server): reading the file 1.4 s; the save 2 to 4 s.
+
+**The list** (`GET /promotion/paginated`) sends for a group `groupCount` (item rows + ERP item numbers) and neither
+`groupItems` nor `groupNavItemNos` (`PromotionListLine`; the counts in one query, `PromotionRepository.countGroups`): 39 KB in
+place of 2 MB. Any other promotion is sent as before. The page reads the whole promotion (`GET /promotion/{id}`, 0.3 to 1 s
+with 2,000 items) to open, duplicate, activate or deactivate it: those send the whole group back (`wholePromotion`). The
+names of the ERP numbers are asked 100 at a time: they are in the address, too long for the server with 2,000.
 
 **The copy to a store**: about 2 s (6 s before), the items read 200 codes at a time (`PromotionDownHandler.itemsOf`) and one
 insert per item; a group of 2,000 ERP numbers 2.4 s, as before. The transaction is stopped at 15 s. Measured over 49 groups of
@@ -402,7 +407,7 @@ is in error, the promotion stays as it was, and the next cycle (30 minutes, or "
 **The price at the till** does not depend on the size of the group: whether an item is in it is read from the item's own groups
 (`findActiveByGroupItemId`, `findActiveByGroupNavItemNo`, an index seek each), also when the pieces are counted across the
 lines and for "buy N of the group, get B"; the engine never loads the group (`PromotionGroupNotLoadedTest`). Only the check of
-a typed promo code (`validatePromoCode`) still reads the group once: the till receives its items. Measured on ZEN's 21,900
+a typed promo code (`validatePromoCode`) still reads the group once, 0.2 s: the till receives its items. Measured on ZEN's 21,900
 items, the engine alone, median of 30:
 
 | Cart of 10 lines | No group | 2,000 items, before | 2,000 items, now | 2,000 ERP numbers, before | 2,000 ERP numbers, now |
