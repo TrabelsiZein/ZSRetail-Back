@@ -928,7 +928,7 @@ codes per page (`DownHandler.pageSize`; the other domains 100) and applies a pag
 **Store side** (package `store/holink`):
 - `HeadOfficeClient.pull(domain, cursor, limit)`: `GET` with the two store headers, the cursor encoded strictly. Same failure states as the heartbeat; a page without a cursor, with a cursor over 200 characters or of another domain is `ERROR` "unreadable answer".
 - `hol_down_cursor` (`DownCursor`): one row per `domain`, `cursor_value` (200) saved exactly as received and sent back unchanged.
-- `CopiesDownPuller`, run by the job `COPIES_DOWN` (`CopiesDownJob`, order 3, after the sales push, first run 25 s after the start, default frequency `headoffice.pull.interval-seconds`, 60; editable on the page like the other jobs). Per domain, in `DataDomain` order:
+- `CopiesDownPuller`, run by the job `COPIES_DOWN` (`CopiesDownJob`, order 3, after the sales push, first run 25 s after the start, default frequency `headoffice.pull.interval-seconds`, 1800: a change of the head office, e.g. a new promotion, may take up to 30 minutes to arrive; the "Run now" button ("Exécuter") of this job on the store's page `/admin/holink/jobs` brings it at once; the frequency is editable there like the other jobs'). Per domain, in `DataDomain` order:
   0. `prepare()` (step 6, nothing by default): the catalogue gives the head office price back to the own prices when the right is off. Runs also when the head office is unreachable; a failure is one `ERROR` row.
   1. `deactivateLocal()`: the handler sets inactive the active local records of the domain (they are kept); when there were some, one exchange log row (`WARNING`, records = how many, `<DOMAIN>: <n> local records set inactive: the domain is owned by the head office`).
   2. Pages of 100 codes: pull, `apply(records, removed)` by the domain's `DownHandler`, then save the page's cursor. Up to 10 pages per cycle and no new page after 20 s; while `more` stays true the next cycle comes 5 s later.
@@ -945,7 +945,7 @@ codes per page (`DownHandler.pageSize`; the other domains 100) and applies a pag
 - Job run: `SUCCESS`, `WARNING` (records waiting or in error) or `ERROR` (not delivered, not applied); message per domain, e.g. `PROMOTIONS: 3 applied, 1 unchanged, 1 removed, 0 waiting, 0 in error`, `PROMOTIONS: nothing new` (3.6.0: `CONVENTIONS: nothing new (conventions also arrive with each heartbeat)`, as the heartbeat pulls them after each ONLINE answer and this job usually finds them already received), `PROMOTIONS: not delivered, the store keeps its last copy (OFFLINE: ...)`.
 - Log (store): INFO when a pull brought something, when local records were set inactive and when delivery fails or comes back; DEBUG otherwise.
 
-**Settings** (store): `headoffice.pull.interval-seconds`, default `60`, a whole number of seconds at least 1, checked only when `headoffice.url` is set.
+**Settings** (store): `headoffice.pull.interval-seconds`, default `1800` (30 minutes), a whole number of seconds at least 1, checked only when `headoffice.url` is set.
 
 ### Promotions owned by the head office (step 3)
 A promotion created at the head office reaches the chosen stores and applies at their tills; the promotion engine is not changed (it reads the store's `promotion` table). Store side: `ownership.promotions=HEAD_OFFICE` with `headoffice.url`. Write guards and the `origin` column: `docs/modules/promotion.md`.
