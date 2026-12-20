@@ -241,6 +241,17 @@ public class Store extends _BaseEntity {
 	@Column(name = "erp_customer_no", length = ERP_CUSTOMER_NO_LENGTH)
 	private String erpCustomerNo;
 
+	/** Length of web_address. */
+	public static final int WEB_ADDRESS_LENGTH = 255;
+
+	/**
+	 * 3.10.0: "Adresse du magasin", the http or https address the head office's users open in their browser to reach this
+	 * store (the button "Ouvrir le magasin" of the Stores page); null when none (no button). Typed on the Stores page only:
+	 * the head office never calls it, the store neither sends nor receives it.
+	 */
+	@Column(name = "web_address", length = WEB_ADDRESS_LENGTH)
+	private String webAddress;
+
 	/** SalesUpstream names reported, comma-separated in enum order; "" = nowhere; null = unknown. */
 	@JsonIgnore
 	@Column(name = "sales_upstreams", length = 50)

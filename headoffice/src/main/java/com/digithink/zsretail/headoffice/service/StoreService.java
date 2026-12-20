@@ -59,6 +59,17 @@ public class StoreService extends _BaseService<Store, Long> {
 	static final String CODE_RESERVED = "The code " + LoyaltyCardNumbers.HEAD_OFFICE_CODE
 			+ " is kept for the head office's own loyalty cards (LYL-HO-...): choose another code.";
 
+	static final String WEB_ADDRESS_INVALID = "The store's address must start with http:// or https://, followed by the"
+			+ " server's name or IP address, without spaces (for example http://192.168.1.20:444).";
+
+	/**
+	 * http or https, a server (a name, an IPv4, an IPv6 in brackets), an optional port, then anything without spaces. A
+	 * login in the address (user:password@) does not match. The page's twin: store-address.js.
+	 */
+	private static final java.util.regex.Pattern WEB_ADDRESS = java.util.regex.Pattern.compile(
+			"https?://(\\[[0-9a-f:.]+\\]|[^\\s:@/?#\\[\\]\\\\]+)(:\\d{1,5})?([/?#]\\S*)?",
+			java.util.regex.Pattern.CASE_INSENSITIVE);
+
 	/** 32 random bytes: a 43-character URL-safe key. */
 	static final int KEY_BYTES = 32;
 
@@ -160,6 +171,7 @@ public class StoreService extends _BaseService<Store, Long> {
 		store.setCanPurchase(Boolean.TRUE.equals(input.getCanPurchase()));
 		store.setManagesTicketTemplates(Boolean.TRUE.equals(input.getManagesTicketTemplates())); // 3.5.0, step 5
 		store.setErpCustomerNo(erpCustomerNo(input.getErpCustomerNo(), null)); // invoices from the ERP
+		store.setWebAddress(webAddress(input.getWebAddress())); // 3.10.0
 		if (input.getSellingPriceListId() != null) {
 			priceListService().checkAssignable(input.getSellingPriceListId());
 			store.setSellingPriceListId(input.getSellingPriceListId()); // a new store has nothing to send again
@@ -247,8 +259,30 @@ public class StoreService extends _BaseService<Store, Long> {
 		if (input.getErpCustomerNo() != null) { // invoices from the ERP; blank clears it
 			store.setErpCustomerNo(erpCustomerNo(input.getErpCustomerNo(), store.getId()));
 		}
+		if (input.getWebAddress() != null) { // 3.10.0; blank clears it
+			store.setWebAddress(webAddress(input.getWebAddress()));
+		}
 		applyInvoicing(store, input); // step 7B; the supply price list has its own endpoint
 		return Optional.of(save(store));
+	}
+
+	/**
+	 * 3.10.0: "Adresse du magasin", trimmed; blank or null gives null. 400 (IllegalArgument) when it is not an http or
+	 * https address, or is longer than {@value Store#WEB_ADDRESS_LENGTH} characters. Never called from here.
+	 */
+	static String webAddress(String value) {
+		String trimmed = value == null ? "" : value.trim();
+		if (trimmed.isEmpty()) {
+			return null;
+		}
+		if (trimmed.length() > Store.WEB_ADDRESS_LENGTH) {
+			throw new IllegalArgumentException(
+					"The store's address is longer than " + Store.WEB_ADDRESS_LENGTH + " characters.");
+		}
+		if (!WEB_ADDRESS.matcher(trimmed).matches()) {
+			throw new IllegalArgumentException(WEB_ADDRESS_INVALID);
+		}
+		return trimmed;
 	}
 
 	/**

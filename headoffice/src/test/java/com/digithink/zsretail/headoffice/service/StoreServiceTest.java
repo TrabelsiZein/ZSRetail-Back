@@ -617,6 +617,62 @@ class StoreServiceTest {
 		}
 	}
 
+	@Test
+	@DisplayName("3.10.0: the store's address: trimmed, kept when not sent, cleared by a blank; only http or https, refused"
+			+ " before anything is saved")
+	void webAddress() throws Exception {
+		Store typed = input("RS01", "Tunis");
+		typed.setWebAddress("  http://192.168.1.20:444/ ");
+		Store saved = service.create(typed).getStore();
+		assertEquals("http://192.168.1.20:444/", saved.getWebAddress());
+		assertNull(service.create(input("RS02", "Franchise")).getStore().getWebAddress(), "optional");
+
+		Store rename = new Store();
+		rename.setName("Tunis centre");
+		assertEquals("http://192.168.1.20:444/", service.update(saved.getId(), rename).get().getWebAddress(), "not sent: kept");
+
+		for (String bad : new String[] { "192.168.1.20:444", "ftp://store", "javascript:alert(1)", "file:///c:/x", "http://",
+				"http:///x", "https://:444", "http://store:abc", "http://my store", "http://store/a b",
+				"http://admin:secret@store", "store http://x", "http://store\nhttp://x" }) {
+			Store wrong = new Store();
+			wrong.setName("Not saved");
+			wrong.setWebAddress(bad);
+			assertEquals(StoreService.WEB_ADDRESS_INVALID,
+					assertThrows(IllegalArgumentException.class, () -> service.update(saved.getId(), wrong), bad).getMessage());
+			assertEquals("http://192.168.1.20:444/", table.get(saved.getId()).getWebAddress());
+		}
+		Store refused = input("RS03", "Refused");
+		refused.setWebAddress("rs03.local");
+		assertThrows(IllegalArgumentException.class, () -> service.create(refused));
+		assertEquals(2, table.size(), "nothing created");
+		assertThrows(IllegalArgumentException.class,
+				() -> StoreService.webAddress("http://store/" + new String(new char[255]).replace('\0', 'x')));
+
+		for (String good : new String[] { "HTTPS://Magasin.zen.tn", "http://127.0.0.1:8082", "http://PC_CAISSE1:40/zs?a=b#c",
+				"http://[fe80::1]:444/" }) {
+			Store change = new Store();
+			change.setWebAddress(good);
+			assertEquals(good, service.update(saved.getId(), change).get().getWebAddress());
+		}
+		Store clear = new Store();
+		clear.setWebAddress("  ");
+		assertNull(service.update(saved.getId(), clear).get().getWebAddress(), "blank clears");
+	}
+
+	@Test
+	@DisplayName("3.10.0: ho_store.web_address as db/3.10.0/update.sql adds it, guarded")
+	void webAddressColumn() throws Exception {
+		javax.persistence.Column column = Store.class.getDeclaredField("webAddress")
+				.getAnnotation(javax.persistence.Column.class);
+		assertEquals("web_address", column.name());
+		try (java.io.InputStream in = getClass().getResourceAsStream("/db/3.10.0/update.sql")) {
+			String script = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).replaceAll("\\s+", " ");
+			String statement = "IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'web_address')"
+					+ " IS NULL alter table ho_store add web_address varchar(" + column.length() + ");";
+			assertTrue(script.contains(statement), statement);
+		}
+	}
+
 	private static void inject(Object target, Class<?> declaringClass, String fieldName, Object value) throws Exception {
 		Field field = declaringClass.getDeclaredField(fieldName);
 		field.setAccessible(true);

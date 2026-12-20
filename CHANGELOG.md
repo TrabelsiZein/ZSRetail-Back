@@ -54,6 +54,10 @@ Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the
   a template without them reads as their defaults, today's ticket; a store before 3.10.0 drops them and prints as it did.
   `docs/modules/ticket-templates.md`, "The sale ticket's two switches". Tests: `TicketTemplateServiceTest`,
   `TicketTemplatesRoundTripTest`.
+- Head office, a store's address (ZEN): the optional field `webAddress` of `POST` and `PUT /admin/headoffice/stores`, typed by
+  the administrator, for the Stores page's button "Ouvrir le magasin": a link, nothing is called, sent to the store or signed
+  in. Trimmed, a blank clears it; 400 when it is not an http or https address. Same rights as the store's other fields.
+  `docs/modules/head-office.md`, "Open a store". Tests: `StoreServiceTest.webAddress`, `webAddressColumn`.
 
 ### Fixes
 - "Passation de caisse" (since 3.9.0): who does not hold the drawer and sells, holds or cancels a ticket, returns or moves
@@ -63,7 +67,8 @@ Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the
 
 ### DB script
 - `db/3.10.0/update.sql`: the version check (3.9.1 / 3.10.0), the `loyalty-level-key` section (the column, the key of the
-  levels of before), the `promotion-members` section (`promotion.member_only`, `member_level_keys`), the `ho-loyalty-enabled` section (`ho_store.loyalty_enabled`, on a head office), an empty `release-notes` section and `APP_VERSION` 3.10.0.
+  levels of before), the `promotion-members` section (`promotion.member_only`, `member_level_keys`), the `ho-loyalty-enabled` section (`ho_store.loyalty_enabled`, on a head office), the
+  `ho-store-address` section (`ho_store.web_address`, on a head office), an empty `release-notes` section and `APP_VERSION` 3.10.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

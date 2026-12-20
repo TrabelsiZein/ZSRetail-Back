@@ -1,6 +1,7 @@
 -- ============================================================
 -- Version 3.10.0 (in progress) — the fixed key of each loyalty level (loyalty-level-key), the promotions
--- for loyalty members (promotion-members), the stores that receive them (ho-loyalty-enabled), release-notes
+-- for loyalty members (promotion-members), the stores that receive them (ho-loyalty-enabled), the address of a store
+-- (ho-store-address), release-notes
 -- ============================================================
 -- Deployment order (a database at 3.9.1; CHANGELOG.md, 3.10.0, "Before deployment"):
 --   1) Bring the database to 3.9.1 first (db/3.9.1/update.sql). This script stops, without changing anything, while
@@ -73,6 +74,14 @@ IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'loyalt
 	alter table ho_store add loyalty_enabled bit;
 GO
 -- <<< section ho-loyalty-enabled
+
+-- >>> section ho-store-address
+-- "Adresse du magasin" (docs/modules/head-office.md, "Open a store"): the address the head office's users open in their
+-- browser to reach the store, typed on the Stores page. In Hibernate's form: nullable, no default; null: no button.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'web_address') IS NULL
+	alter table ho_store add web_address varchar(255);
+GO
+-- <<< section ho-store-address
 
 -- >>> section release-notes
 -- What the application shows of 3.10.0 (French), written again at each run. Empty until a step tells the users
