@@ -166,8 +166,9 @@ public class Promotion extends _BaseEntity {
 	/**
 	 * 3.10.0 (docs/modules/promotion.md, "Several targets of the same level"): the targets of an ITEM_FAMILY, ITEM_SUBFAMILY,
 	 * SECTION or CATEGORY promotion that has two or more, by code, all of its scope; the scope's own column above is then
-	 * null. Empty for every other promotion: one target stays in its own column. In a request: absent keeps the stored
-	 * ones (PromotionTargetRule). LAZY, read by the engine only for a promotion without its own target.
+	 * null. Empty for every other promotion: one target stays in its own column, except a DIVISION promotion's, always here
+	 * (a division has no record). In a request: absent keeps the stored ones (PromotionTargetRule). LAZY, read by the
+	 * engine only for a promotion without its own target.
 	 */
 	@ElementCollection(fetch = FetchType.LAZY)
 	@CollectionTable(

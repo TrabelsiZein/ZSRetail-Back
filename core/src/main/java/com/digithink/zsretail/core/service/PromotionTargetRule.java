@@ -23,6 +23,7 @@ import com.digithink.zsretail.core.model._BaseEntity;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.repository.ItemCategoryRepository;
 import com.digithink.zsretail.core.repository.ItemFamilyRepository;
+import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.repository.ItemSectionRepository;
 import com.digithink.zsretail.core.repository.ItemSubFamilyRepository;
 
@@ -33,11 +34,13 @@ import lombok.RequiredArgsConstructor;
  * PromotionMemberRule. A request names the targets by code, all of the promotion's scope: two or more are kept in
  * promotion_target, one becomes the promotion's own column (itemFamily, itemSubFamily, itemSection, itemCategory), so a
  * promotion on one target is stored as it always was. An absent list keeps the stored targets (a page that does not know
- * them), unless the request names one target the former way. Refused (400, {error, code, params}):
+ * them), unless the request names one target the former way. A division has no record: one or several, always in
+ * promotion_target, each a code some item carries. Refused (400, {error, code, params}):
  * <ul>
  * <li>PROMOTION_TARGETS_MIXED (scope, level): a target of another level than the promotion's scope;</li>
  * <li>PROMOTION_TARGET_UNKNOWN (code): no record of that level has this code. A target the stored promotion already has is
  * not checked again.</li>
+ * <li>PROMOTION_DIVISION_REQUIRED: a DIVISION promotion without any division.</li>
  * </ul>
  * Idempotent: PromotionService applies it before the "used in a sale" lock, then at the save.
  */
@@ -46,13 +49,14 @@ import lombok.RequiredArgsConstructor;
 public class PromotionTargetRule {
 
 	/** The scopes that may have several targets. */
-	static final Set<PromotionScope> LEVELS = Collections.unmodifiableSet(EnumSet.of(PromotionScope.CATEGORY,
-			PromotionScope.ITEM_FAMILY, PromotionScope.ITEM_SUBFAMILY, PromotionScope.SECTION));
+	static final Set<PromotionScope> LEVELS = Collections.unmodifiableSet(EnumSet.of(PromotionScope.DIVISION,
+			PromotionScope.CATEGORY, PromotionScope.ITEM_FAMILY, PromotionScope.ITEM_SUBFAMILY, PromotionScope.SECTION));
 
 	private final ItemFamilyRepository families;
 	private final ItemSubFamilyRepository subFamilies;
 	private final ItemCategoryRepository categories;
 	private final ItemSectionRepository sections;
+	private final ItemRepository items;
 
 	/** Before a save: the targets set from what was sent and stored. stored: as saved before, null for a new one. */
 	public void apply(Promotion promotion, Promotion stored) {
@@ -65,6 +69,7 @@ public class PromotionTargetRule {
 				: new TreeMap<>();
 		if (promotion.getTargets() == null) {
 			promotion.setTargets(single(promotion) == null ? targets(scope, before.values()) : new LinkedHashSet<>());
+			requireDivision(promotion);
 			return;
 		}
 		for (PromotionTarget target : promotion.getTargets()) {
@@ -78,23 +83,38 @@ public class PromotionTargetRule {
 		Map<String, String> sent = codesOf(promotion.getTargets());
 		if (sent.isEmpty()) {
 			promotion.setTargets(new LinkedHashSet<>()); // the one target sent the former way, if any
+			requireDivision(promotion);
 			return;
 		}
-		Map<String, _BaseEntity> found = records(scope, sent.values());
+		boolean division = scope == PromotionScope.DIVISION;
+		Map<String, _BaseEntity> found = division ? Collections.emptyMap() : records(scope, sent.values());
+		Map<String, String> known = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+		if (division) {
+			items.findDivisionCodes().forEach(code -> known.put(code.trim(), code.trim()));
+		} else {
+			found.forEach((code, record) -> known.put(code, code));
+		}
 		List<String> codes = new ArrayList<>();
 		for (String code : sent.values()) {
-			_BaseEntity record = found.get(code);
-			if (record == null && (sent.size() == 1 || !before.containsKey(code))) {
+			String exact = known.get(code);
+			if (exact == null && (sent.size() == 1 && !division || !before.containsKey(code))) {
 				throw ConventionException.refused("PROMOTION_TARGET_UNKNOWN", "Unknown target of the promotion: "
 						+ scope.getDisplayName() + " " + code + ".", "code", code);
 			}
-			codes.add(record == null ? before.get(code) : codeOf(record));
+			codes.add(exact == null ? before.get(code) : exact);
 		}
-		if (codes.size() == 1) {
+		if (codes.size() == 1 && !division) {
 			setSingle(promotion, found.get(codes.get(0)));
 			promotion.setTargets(new LinkedHashSet<>());
 		} else {
 			promotion.setTargets(targets(scope, codes));
+		}
+	}
+
+	private static void requireDivision(Promotion promotion) {
+		if (promotion.getScope() == PromotionScope.DIVISION && promotion.getTargets().isEmpty()) {
+			throw ConventionException.refused("PROMOTION_DIVISION_REQUIRED", "A promotion on divisions needs at least one"
+					+ " division.");
 		}
 	}
 

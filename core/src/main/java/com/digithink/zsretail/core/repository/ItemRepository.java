@@ -20,6 +20,11 @@ import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
 
 public interface ItemRepository extends _BaseRepository<Item, Long> {
 
+	/** 3.10.0 (ZEN): the division codes the items carry, each once, in order; empty where no item has a division. */
+	@Query("SELECT DISTINCT i.divisionCode FROM Item i WHERE i.divisionCode IS NOT NULL AND i.divisionCode <> '' "
+			+ "ORDER BY i.divisionCode")
+	List<String> findDivisionCodes();
+
 	/**
 	 * Atomic increment/decrement of stock. Single DB update to avoid lost updates under concurrency.
 	 * Treats NULL stock_quantity as 0.

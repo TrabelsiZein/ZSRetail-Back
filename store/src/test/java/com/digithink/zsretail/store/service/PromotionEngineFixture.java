@@ -209,6 +209,8 @@ class PromotionEngineFixture {
 							|| among(p, PromotionScope.ITEM_FAMILY, items.values().stream().map(Item::getItemFamily)
 									.filter(s -> hasId(s, a[0])).map(ItemFamily::getCode).findFirst().orElse(null)),
 							(LocalDate) a[1]);
+				case "findActiveByDivisionCode":
+					return query(p -> among(p, PromotionScope.DIVISION, a[0]), (LocalDate) a[1]);
 				case "findActiveByScope": return query(p -> p.getScope() == a[0], (LocalDate) a[1]);
 				case "findActiveCrossProductPromotions":
 					return query(p -> p.getGetItem() != null || p.getGetNavItemNo() != null, (LocalDate) a[0]);

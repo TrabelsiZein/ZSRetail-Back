@@ -13,11 +13,11 @@
 **`promotion`** (Flyway migrations 018–021):
 - `code` (UNIQUE), `name`, `description`
 - `promotion_type` (SIMPLE_DISCOUNT / QUANTITY_PROMOTION / CART_DISCOUNT)
-- `scope` (ITEM / ITEM_GROUP / ITEM_FAMILY / ITEM_SUBFAMILY / SECTION / CATEGORY / ALL_ITEMS / CART)
+- `scope` (ITEM / ITEM_GROUP / ITEM_FAMILY / ITEM_SUBFAMILY / SECTION / CATEGORY / DIVISION / ALL_ITEMS / CART)
 - `item_id`, `item_family_id`, `item_sub_family_id` (nullable FKs — scope determines which is used)
 - `item_category_id`, `item_section_id` (3.1.0, ZEN, nullable FKs to `item_category` / `item_section`): the target of a CATEGORY / SECTION promotion; see **Catégorie and section scopes**
 - `nav_item_no` (3.1.0, ZEN, nullable varchar(255)): an ITEM promotion on every variant of a NAV item, instead of `item_id`; see **Every variant of a NAV item**
-- `promotion_target` table (3.10.0; `promotion_id`, `target_level`, `code`): the targets of a promotion on two or more families, sub-families, sections or catégories, its own column above then null; see **Several targets of the same level**
+- `promotion_target` table (3.10.0; `promotion_id`, `target_level`, `code`): the targets of a promotion on two or more families, sub-families, sections or catégories, its own column above then null, and of every DIVISION promotion; see **Several targets of the same level** and **Division scope**
 - `promotion_group_item` join table (1.10.0): the item set of an ITEM_GROUP promotion
 - `promotion_group_nav_item` table (3.1.0, ZEN; `promotion_id`, `nav_item_no`): the NAV item numbers of an ITEM_GROUP promotion
 - ALL_ITEMS has no target: `PromotionService.save` clears the three FKs and the group items (the per-item FK lookups have no scope filter, so a leftover FK would make it match early)
@@ -41,7 +41,7 @@
 
 - **`model/Promotion.java`** — Entity with all fields above
 - **`core/model/enumeration/PromotionType.java`** — SIMPLE_DISCOUNT, QUANTITY_PROMOTION, CART_DISCOUNT
-- **`core/model/enumeration/PromotionScope.java`** — ITEM, ITEM_GROUP, ITEM_FAMILY, ITEM_SUBFAMILY, SECTION, CATEGORY (3.1.0), ALL_ITEMS, CART
+- **`core/model/enumeration/PromotionScope.java`** — ITEM, ITEM_GROUP, ITEM_FAMILY, ITEM_SUBFAMILY, SECTION, CATEGORY (3.1.0), DIVISION (3.10.0), ALL_ITEMS, CART
 - **`core/model/enumeration/PromotionBenefitType.java`** — PERCENTAGE_DISCOUNT, FIXED_DISCOUNT, FREE_QUANTITY
 - **`repository/PromotionRepository.java`** — standard JpaRepository + `GET /promotion/{id}/usage-count` support
 - **`service/PromotionService.java`** — CRUD + `getUsageCount(id)` (counts distinct sales headers linked to promotion)
@@ -287,6 +287,21 @@ several familles, or several sous-familles, sections or catégories. Back end on
 - Tests: `PromotionTargetsTest` (what is stored, the rules, the lock, the codes), `PromotionSeveralTargetsTest` (the
   engine), `PromotionTargetsScriptTest`.
 
+### Division scope (3.10.0, ZEN)
+
+A promotion may target one or several divisions (scope `DIVISION`), just below the catégorie and just above "all items".
+
+- **The code only**: an item carries `item.division_code` (the ERP import); there is no table of divisions and no name. So a
+  DIVISION promotion keeps its codes in `promotion_target`, even when there is one, and has no column of its own.
+- **The choices**: `GET /item/divisions`, the codes the items carry, in order, as a list of strings; an empty list where no
+  item has a division (EMTOP, Happyness, ParaFendri): nothing is offered there.
+- **Save**: at least one division (`PROMOTION_DIVISION_REQUIRED`), each carried by some item (`PROMOTION_TARGET_UNKNOWN`; a
+  stored one that no item carries any more is kept). The lock, Dupliquer and the event log as for several targets.
+- **Price**: `PromotionRepository.findActiveByDivisionCode`, read only for an item with a division; the pieces of every
+  division of the promotion count together. The other levels are unchanged.
+- Tests: `PromotionTargetsTest` (`divisionCodes`, `divisions`, `divisionsRefused`), `PromotionSeveralTargetsTest`
+  (`divisionInTheCascade`, `severalDivisions`, `noDivisionNoRead`).
+
 ### Every variant of a NAV item (3.1.0, ZEN), step 1
 
 At ZEN every variant is its own item row; the variants of one ERP item share `item.nav_item_no`. EMTOP and Happyness
@@ -413,8 +428,8 @@ is priced exactly as before.
 
 `PromotionCalculationService.findBestItemPromotion` then `calculateItemPrice`:
 
-1. **Scope cascade**, most specific first: ITEM > ITEM_GROUP > SECTION > ITEM_SUBFAMILY > ITEM_FAMILY > CATEGORY > ALL_ITEMS
-   (SECTION and CATEGORY since 3.1.0, each skipped for an item without a section / catégorie code; for an item carrying
+1. **Scope cascade**, most specific first: ITEM > ITEM_GROUP > SECTION > ITEM_SUBFAMILY > ITEM_FAMILY > CATEGORY > DIVISION > ALL_ITEMS
+   (SECTION and CATEGORY since 3.1.0, DIVISION since 3.10.0, each skipped for an item without a section / catégorie / division code; for an item carrying
    a NAV item number, ITEM on its row > ITEM on its NAV number > groups of rows and of NAV numbers, see **Every variant
    of a NAV item**).
    Each scope loads its active, in-date promotions, then drops those failing the promo-code,
@@ -439,7 +454,7 @@ price and never goes through promotion pricing.
 ### Key Design Decisions
 
 - **Zero Preloading**: No Vuex preloading of promotions; all calculation is server-side per event (<5ms with DB indexes)
-- **Single promotion per item**: Most specific scope wins (ITEM > ITEM_GROUP > SECTION > ITEM_SUBFAMILY > ITEM_FAMILY > CATEGORY > ALL_ITEMS), then highest priority, then best value — never stacked at item level
+- **Single promotion per item**: Most specific scope wins (ITEM > ITEM_GROUP > SECTION > ITEM_SUBFAMILY > ITEM_FAMILY > CATEGORY > DIVISION > ALL_ITEMS), then highest priority, then best value — never stacked at item level
 - **ITEM-level + CART-level can coexist**: A line can have an ITEM-scope promotion AND the cart can have a CART-scope discount simultaneously
 - **Priority is absolute within a scope**: Higher `priority` value always wins regardless of discount value — intentional business control. It never overrides scope specificity
 - **ERP pricing vs promotion**: SalesPrice sets the base price the promotion applies to; a percentage/fixed promotion applies only if it beats the customer's SalesDiscount; FREE_QUANTITY always applies

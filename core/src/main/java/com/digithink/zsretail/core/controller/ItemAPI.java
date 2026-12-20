@@ -469,6 +469,15 @@ public class ItemAPI extends _BaseController<Item, Long, ItemService> {
 		}
 	}
 
+	/**
+	 * 3.10.0 (ZEN): the division codes the items carry, in order, the choices of a promotion on divisions; an empty list
+	 * where no item has one (nothing is then offered).
+	 */
+	@GetMapping("/divisions")
+	public ResponseEntity<?> divisions() {
+		return ResponseEntity.ok(service.divisionCodes());
+	}
+
 	@GetMapping("/by-family/{familyId}")
 	public ResponseEntity<?> getByFamily(@PathVariable Long familyId) {
 		try {

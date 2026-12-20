@@ -62,6 +62,10 @@ Topic: ZEN's promotions (several targets, the division, the soldé articles), st
   catégorie or section is followed by the targets, and a famille or sous-famille that is a target is not deleted.
   `docs/modules/promotion.md`, "Several targets of the same level". Tests: `PromotionTargetsTest`,
   `PromotionSeveralTargetsTest`, `PromotionTargetsScriptTest`.
+- Promotions on a division (ZEN), the back end: the scope `DIVISION`, one or several divisions, just below the catégorie and
+  above "all items"; the codes only, kept in `promotion_target`. `GET /item/divisions`: the codes the items carry, empty where
+  none has one. Refused without a division (`PROMOTION_DIVISION_REQUIRED`). Nothing changes for items without a division.
+  `docs/modules/promotion.md`, "Division scope". Tests: `PromotionTargetsTest`, `PromotionSeveralTargetsTest`.
 - Head office, a store's address (ZEN): the optional field `webAddress` of `POST` and `PUT /admin/headoffice/stores`, typed by
   the administrator, for the Stores page's button "Ouvrir le magasin": a link, nothing is called, sent to the store or signed
   in. Trimmed, a blank clears it; 400 when it is not an http or https address. Same rights as the store's other fields.

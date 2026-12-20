@@ -419,6 +419,11 @@ public class ItemService extends _BaseService<Item, Long> {
 		return itemRepository.findAll(spec, pageable);
 	}
 
+	/** 3.10.0 (ZEN): the division codes the items carry, in order; empty where no item has a division. */
+	public List<String> divisionCodes() {
+		return itemRepository.findDivisionCodes();
+	}
+
 	public List<Item> findActiveByFamilyId(Long familyId) {
 		ItemFamily family = itemFamilyRepository.findById(familyId)
 				.orElseThrow(() -> new IllegalArgumentException("Item family not found: " + familyId));

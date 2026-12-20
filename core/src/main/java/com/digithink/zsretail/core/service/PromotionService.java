@@ -261,6 +261,8 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			clearSingleTargets(promotion);
 			promotion.setItemCategory(null);
 			promotion.setItemSection(null);
+		} else if (promotion.getScope() == PromotionScope.DIVISION) { // its targets are all it has (PromotionTargetRule)
+			throw new IllegalArgumentException("A DIVISION promotion must target at least one division");
 		}
 
 		// ALL_ITEMS has no target. The per-item lookups match by FK without a scope filter,

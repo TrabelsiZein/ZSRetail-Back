@@ -207,6 +207,52 @@ class PromotionSeveralTargetsTest {
 		assertEquals(Arrays.asList(null, one.getId()), promotionIds(cart(line(1, 1, 100), line(2, 2, 60))));
 	}
 
+	// ─── The divisions ──────────────────────────────────────────
+
+	@Test
+	@DisplayName("A division: above all items, below the catégorie; an item of another division or of none has it not")
+	void divisionInTheCascade() {
+		f.items.get(1L).setDivisionCode("HOMME");
+		f.items.get(2L).setDivisionCode("HOMME");
+		f.items.get(5L).setDivisionCode("FEMME");
+		vetements.setCategoryCode("VET"); // the catégorie of item 1, through its famille
+		Promotion division = on(f.percent("DIV", PromotionScope.DIVISION, 30), "HOMME");
+		Promotion category = on(f.percent("CAT", PromotionScope.CATEGORY, 10), "VET", "CHA");
+		Promotion all = f.percent("ALL", PromotionScope.ALL_ITEMS, 40);
+		assertEquals(category.getId(), price(1, 1).getPromotionId(), "the catégorie wins, though it gives less");
+		assertEquals(division.getId(), price(2, 1).getPromotionId(), "the division before all items");
+		assertEquals(all.getId(), price(5, 1).getPromotionId(), "another division");
+		assertEquals(all.getId(), price(6, 1).getPromotionId(), "no division");
+		assertEquals(Arrays.asList(category.getId(), division.getId(), all.getId()),
+				promotionIds(cart(line(1, 1, 100), line(2, 1, 60), line(5, 1, 50))));
+		category.setActive(false);
+		assertEquals(division.getId(), price(1, 1).getPromotionId());
+	}
+
+	@Test
+	@DisplayName("Several divisions: \"buy 3\" counts their pieces together, as the buy side of \"buy A, get B\"")
+	void severalDivisions() {
+		f.items.get(1L).setDivisionCode("HOMME");
+		f.items.get(5L).setDivisionCode("FEMME");
+		f.items.get(3L).setDivisionCode("ENFANT");
+		Promotion three = on(f.percent("3", PromotionScope.DIVISION, 30), "HOMME", "FEMME");
+		three.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+		three.setMinimumQuantity(3);
+		assertEquals(Arrays.asList(three.getId(), three.getId()), promotionIds(cart(line(1, 1, 100), line(5, 2, 50))));
+		assertEquals(Arrays.asList(null, null), promotionIds(cart(line(1, 1, 100), line(3, 2, 40))));
+		three.setGetItem(f.items.get(6L));
+		assertEquals(1, cart(line(1, 1, 100), line(5, 2, 50), line(6, 1, 30)).getCrossProductAdjustments().size());
+	}
+
+	@Test
+	@DisplayName("Items without a division (EMTOP, Happyness): the divisions are never read")
+	void noDivisionNoRead() {
+		f.percent("ALL", PromotionScope.ALL_ITEMS, 10);
+		price(1, 1);
+		cart(line(1, 1, 100), line(6, 1, 30));
+		assertNull(f.calls.get("findActiveByDivisionCode"));
+	}
+
 	// ─── Helpers ─────────────────────────────────────────────────
 
 	static Promotion on(Promotion p, String... codes) {

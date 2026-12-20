@@ -66,7 +66,7 @@ import lombok.extern.log4j.Log4j2;
  * Cart promotions (CART scope) are independent and always considered.
  *
  * Promotion selection:
- *   - Scope priority: ITEM > ITEM_GROUP > SECTION > ITEM_SUBFAMILY > ITEM_FAMILY > CATEGORY > ALL_ITEMS (most specific wins;
+ *   - Scope priority: ITEM > ITEM_GROUP > SECTION > ITEM_SUBFAMILY > ITEM_FAMILY > CATEGORY > DIVISION (3.10.0) > ALL_ITEMS (most specific wins;
  *     a scope with no eligible candidate falls through to the next one)
  *   - Within scope: highest priority wins (ABSOLUTE — no best-value override)
  *   - requiresCode promotions: only active when their code is in appliedCodes
@@ -1027,6 +1027,7 @@ public class PromotionCalculationService {
 			case ITEM_FAMILY:
 			case SECTION:
 			case CATEGORY:
+			case DIVISION:
 				return matchesLevel(p, item);
 			case ALL_ITEMS:
 				// Every cart line is a buy line; the caller already skips the get-item's own line
@@ -1038,7 +1039,7 @@ public class PromotionCalculationService {
 
 	/**
 	 * Is the item in the promotion's sub-family, family, section or catégorie (its scope)? 3.10.0: or in one of them, for a
-	 * promotion on several (its own target is null: only then are Promotion.targets read).
+	 * promotion on several (its own target is null: only then are Promotion.targets read); or in one of its divisions.
 	 */
 	private static boolean matchesLevel(Promotion p, Item item) {
 		switch (p.getScope()) {
@@ -1061,6 +1062,8 @@ public class PromotionCalculationService {
 				if (code == null) return false;
 				return p.getItemCategory() != null ? code.equals(p.getItemCategory().getCode()) : targets(p, code);
 			}
+			case DIVISION:
+				return targets(p, divisionCodeOf(item));
 			default:
 				return false;
 		}
@@ -1084,6 +1087,11 @@ public class PromotionCalculationService {
 			return own;
 		}
 		return blankToNull(item.getItemFamily().getCategoryCode());
+	}
+
+	/** 3.10.0 (ZEN): the item's division code; null when it has none (blank counts as none). */
+	static String divisionCodeOf(Item item) {
+		return blankToNull(item.getDivisionCode());
 	}
 
 	private static String blankToNull(String code) {
@@ -1334,7 +1342,7 @@ public class PromotionCalculationService {
 
 	/** The cascade's levels, most specific first (decision B): each counts only the lines no earlier level took. */
 	private enum Level {
-		ROW, NAV_ITEM, GROUP, SECTION, SUB_FAMILY, FAMILY, CATEGORY, ALL_ITEMS
+		ROW, NAV_ITEM, GROUP, SECTION, SUB_FAMILY, FAMILY, CATEGORY, DIVISION, ALL_ITEMS
 	}
 
 	/**
@@ -1522,6 +1530,12 @@ public class PromotionCalculationService {
 						: reads.computeIfAbsent("category:" + code,
 								key -> promotionRepository.findActiveByCategoryCode(code, today));
 			}
+			case DIVISION: {
+				String code = divisionCodeOf(item);
+				return code == null ? List.of()
+						: reads.computeIfAbsent("division:" + code,
+								key -> promotionRepository.findActiveByDivisionCode(code, today));
+			}
 			default:
 				return reads.computeIfAbsent("all", key -> promotionRepository.findActiveByScope(PromotionScope.ALL_ITEMS, today));
 		}
@@ -1542,6 +1556,7 @@ public class PromotionCalculationService {
 			case SUB_FAMILY:
 			case FAMILY:
 			case CATEGORY:
+			case DIVISION:
 				return matchesLevel(p, item);
 			default:
 				return true;
@@ -1550,7 +1565,7 @@ public class PromotionCalculationService {
 
 	/**
 	 * Find the best promotion for a single item.
-	 * Scope priority: ITEM > ITEM_GROUP > SECTION > ITEM_SUBFAMILY > ITEM_FAMILY > CATEGORY > ALL_ITEMS (most specific wins);
+	 * Scope priority: ITEM > ITEM_GROUP > SECTION > ITEM_SUBFAMILY > ITEM_FAMILY > CATEGORY > DIVISION > ALL_ITEMS (most specific wins);
 	 * 3.1.0, for an item carrying a NAV item number: ITEM on its row > ITEM on its NAV number > its groups (rows and NAV).
 	 * Filters are applied per scope: a scope with no eligible candidate falls through to the next one.
 	 * Within scope: highest priority wins (ABSOLUTE).
@@ -1567,8 +1582,8 @@ public class PromotionCalculationService {
 
 		// The scopes, most specific first, read lazily and once per request (read(): the same queries as resolveCart):
 		// ITEM on its row, 3.1.0 (ZEN) ITEM on its NAV item number (every variant), ITEM_GROUP (its row's groups and its
-		// NAV number's), SECTION, ITEM_SUBFAMILY, ITEM_FAMILY, CATEGORY, ALL_ITEMS. A scope the item has nothing for
-		// (no NAV number, no section, no catégorie...) reads nothing: an item without them reads what it read before.
+		// NAV number's), SECTION, ITEM_SUBFAMILY, ITEM_FAMILY, CATEGORY, DIVISION, ALL_ITEMS. A scope the item has nothing
+		// for (no NAV number, no section, no catégorie, no division...) reads nothing: an item without them reads what it read before.
 		List<Supplier<List<Promotion>>> scopes = new ArrayList<>();
 		for (Level level : Level.values()) {
 			scopes.add(() -> read(level, item, today, reads));

@@ -111,6 +111,17 @@ public interface PromotionRepository extends _BaseRepository<Promotion, Long> {
 		@Param("code") String code,
 		@Param("today") LocalDate today);
 
+	/** 3.10.0 (ZEN): active DIVISION promotions with this division code among their targets, valid today. */
+	@Query("SELECT p FROM Promotion p WHERE p.active = true "
+		+ "AND p.scope = com.digithink.zsretail.core.model.enumeration.PromotionScope.DIVISION "
+		+ "AND p.id IN (SELECT q.id FROM Promotion q JOIN q.targets t WHERE q.scope = t.level AND t.code = :code) "
+		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
+		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today) "
+		+ "ORDER BY p.priority DESC")
+	List<Promotion> findActiveByDivisionCode(
+		@Param("code") String code,
+		@Param("today") LocalDate today);
+
 	/** 3.10.0: how many targets (promotion_target) name this code at this level, active promotions or not. */
 	@Query(value = "SELECT COUNT(*) FROM promotion_target WHERE target_level = :level AND code = :code", nativeQuery = true)
 	long countTargets(@Param("level") String level, @Param("code") String code);

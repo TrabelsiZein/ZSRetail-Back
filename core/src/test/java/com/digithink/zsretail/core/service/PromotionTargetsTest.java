@@ -34,6 +34,7 @@ import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.erp.service.ErpItemBootstrapService;
 import com.digithink.zsretail.core.eventlog.service.AdminEvents;
+import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ItemCategory;
 import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.ItemSection;
@@ -42,6 +43,7 @@ import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.repository.ItemCategoryRepository;
 import com.digithink.zsretail.core.repository.ItemFamilyRepository;
+import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.repository.ItemSectionRepository;
 import com.digithink.zsretail.core.repository.ItemSubFamilyRepository;
 import com.digithink.zsretail.core.repository.PromotionRepository;
@@ -71,6 +73,7 @@ class PromotionTargetsTest {
 	private ItemSubFamilyRepository subFamilies;
 	private ItemCategoryRepository categories;
 	private ItemSectionRepository sections;
+	private ItemRepository items;
 	private PromotionService service;
 	private int nextCode = 1;
 	/** The promotions used in a sale. */
@@ -104,6 +107,7 @@ class PromotionTargetsTest {
 		subFamilies = repositories.getRepository(ItemSubFamilyRepository.class);
 		categories = repositories.getRepository(ItemCategoryRepository.class);
 		sections = repositories.getRepository(ItemSectionRepository.class);
+		items = repositories.getRepository(ItemRepository.class);
 		service = new PromotionService() {
 			@Override
 			public long getUsageCount(Long promotionId) {
@@ -112,7 +116,7 @@ class PromotionTargetsTest {
 		};
 		inject(service, PromotionService.class, "promotionRepository", promotions);
 		inject(service, PromotionService.class, "targetRule",
-				new PromotionTargetRule(families, subFamilies, categories, sections));
+				new PromotionTargetRule(families, subFamilies, categories, sections, items));
 		inject(service, _BaseService.class, "currentUserProvider", user());
 		for (String code : new String[] { "VET-M", "CHA-M", "ACC-M", "FRA-M", "VET-F" }) {
 			ItemFamily family = new ItemFamily();
@@ -205,6 +209,61 @@ class PromotionTargetsTest {
 		Long id = save(null, "CATEGORY", targets("CATEGORY", "C-VET-M", "C-CHA-M")).getId();
 		session.createQuery("delete from ItemCategory c where c.code = 'C-CHA-M'").executeUpdate();
 		assertTargets(save(id, "CATEGORY", targets("CATEGORY", "C-VET-M", "C-CHA-M", "C-ACC-M")), "C-ACC-M", "C-CHA-M", "C-VET-M");
+	}
+
+	// ─── The divisions ────────────────────────────────────────────
+
+	@Test
+	@DisplayName("The division codes of the items, each once, in order; none where no item has one")
+	void divisionCodes() {
+		assertEquals(Collections.emptyList(), items.findDivisionCodes());
+		item("I1", "HOMME");
+		item("I2", "FEMME");
+		item("I3", "HOMME");
+		item("I4", null);
+		item("I5", "");
+		flush();
+		assertEquals(Arrays.asList("FEMME", "HOMME"), items.findDivisionCodes());
+	}
+
+	@Test
+	@DisplayName("A promotion on one division or on several: always rows, the single columns empty; found by the division's code")
+	void divisions() throws Exception {
+		item("I1", "HOMME");
+		item("I2", "FEMME");
+		item("I3", "ENFANT");
+		Promotion one = save(null, "DIVISION", targets("DIVISION", "HOMME") + ",\"itemFamily\":{\"id\":" + family("VET-M").getId()
+				+ "}");
+		assertTargets(one, "HOMME");
+		assertTargets(save(null, "DIVISION", targets("DIVISION", "HOMME", "FEMME")), "FEMME", "HOMME");
+		assertFound(promotions.findActiveByDivisionCode("HOMME", TODAY), "P1", "P2");
+		assertFound(promotions.findActiveByDivisionCode("FEMME", TODAY), "P2");
+		assertFound(promotions.findActiveByDivisionCode("ENFANT", TODAY));
+		assertFound(promotions.findActiveByItemFamilyId(family("VET-M").getId(), TODAY));
+		assertTargets(save(one.getId(), "DIVISION", ",\"name\":\"other\""), "HOMME");
+	}
+
+	@Test
+	@DisplayName("Refused: no division, a division no item has, a famille beside a division; a stored division gone since is kept")
+	void divisionsRefused() throws Exception {
+		item("I1", "HOMME");
+		Item femme = item("I2", "FEMME");
+		for (String none : new String[] { "", ",\"targets\":[]", ",\"targets\":[{\"code\":\" \"}]" }) {
+			assertEquals("PROMOTION_DIVISION_REQUIRED",
+					assertThrows(ConventionException.class, () -> save(null, "DIVISION", none)).getCode(), none);
+		}
+		assertEquals("PROMOTION_TARGET_UNKNOWN", assertThrows(ConventionException.class,
+				() -> save(null, "DIVISION", targets("DIVISION", "ENFANT"))).getCode());
+		assertEquals("PROMOTION_TARGETS_MIXED", assertThrows(ConventionException.class, () -> save(null, "DIVISION",
+				",\"targets\":[{\"code\":\"HOMME\"},{\"level\":\"ITEM_FAMILY\",\"code\":\"VET-M\"}]")).getCode());
+		assertThrows(IllegalArgumentException.class, () -> service.saveReceived(body("R", "DIVISION", "")));
+
+		Long id = save(null, "DIVISION", targets("DIVISION", "FEMME")).getId();
+		session.createQuery("update Item i set i.divisionCode = null where i.id = " + femme.getId()).executeUpdate();
+		assertTargets(save(id, "DIVISION", targets("DIVISION", "FEMME")), "FEMME");
+		use(id);
+		Promotion more = body("P1", "DIVISION", targets("DIVISION", "FEMME", "HOMME"));
+		assertThrows(IllegalStateException.class, () -> service.validateUpdateAllowed(id, more));
 	}
 
 	// ─── The lock, the duplicate, the event ───────────────────────
@@ -379,6 +438,16 @@ class PromotionTargetsTest {
 
 	private long rows() {
 		return ((Number) session.createNativeQuery("select count(*) from promotion_target").getSingleResult()).longValue();
+	}
+
+	private Item item(String code, String division) {
+		Item item = new Item();
+		item.setItemCode(code);
+		item.setName(code);
+		item.setUnitPrice(10.0);
+		item.setDivisionCode(division);
+		session.persist(item);
+		return item;
 	}
 
 	private ItemFamily family(String code) {
