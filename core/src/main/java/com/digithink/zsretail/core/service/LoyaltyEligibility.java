@@ -64,9 +64,16 @@ public final class LoyaltyEligibility {
 
 	/** Rule B's line test: the item flagged clearance and the unit price sold (before VAT) below its public price. */
 	public static boolean clearanceLine(SalesLine line) {
-		Item item = line.getItem();
+		return line.getUnitPrice() != null && clearancePrice(line.getItem(), line.getUnitPrice());
+	}
+
+	/**
+	 * The item is soldé at this unit price (before VAT): flagged clearance and sold below its public price, the price the
+	 * till strikes through. 3.10.0: also a promotion's soldé condition, at the item's own selling price.
+	 */
+	public static boolean clearancePrice(Item item, Double unitPrice) {
 		return item != null && Boolean.TRUE.equals(item.getClearance()) && item.getPublicPrice() != null
-				&& line.getUnitPrice() != null && item.getPublicPrice() > line.getUnitPrice() + 0.0005;
+				&& item.getPublicPrice() > (unitPrice == null ? 0.0 : unitPrice) + 0.0005;
 	}
 
 	public static boolean isTaxStamp(SalesLine line) {

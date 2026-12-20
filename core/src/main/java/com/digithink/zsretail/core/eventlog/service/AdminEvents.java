@@ -23,6 +23,7 @@ import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.PromotionTarget;
+import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
 import com.digithink.zsretail.core.model.SalesDiscount;
 import com.digithink.zsretail.core.model.SalesPrice;
 import com.digithink.zsretail.core.model.UserAccount;
@@ -352,6 +353,11 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		// 3.10.0: only for a promotion on several targets of its level (the details unchanged otherwise)
 		if (PromotionTargetRule.hasTargets(p)) {
 			m.put("Cibles", p.getTargets().stream().map(PromotionTarget::getCode).sorted().collect(Collectors.joining(", ")));
+		}
+		// 3.10.0: only for a promotion with the soldé condition
+		if (p.getClearanceCondition() != null && p.getClearanceCondition() != PromotionClearance.ALL) {
+			m.put("Articles soldés", p.getClearanceCondition() == PromotionClearance.CLEARANCE_ONLY ? "soldés seulement"
+					: "non soldés seulement");
 		}
 		m.put("Quantité minimum", p.getMinimumQuantity() == null ? null : String.valueOf(p.getMinimumQuantity()));
 		m.put("Montant minimum", money(p.getMinimumAmount()));

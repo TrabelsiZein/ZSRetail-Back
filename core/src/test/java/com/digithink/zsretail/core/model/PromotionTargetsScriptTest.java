@@ -33,7 +33,8 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
 /**
  * 3.10.0, promotions on several targets: db/3.10.0/update.sql, section promotion-targets, creates what Hibernate writes
  * for Promotion.targets (SQLServer2012Dialect, Spring's naming), word for word, each statement guarded: a start with
- * ddl-auto=update before the script creates the same, the script then does nothing. No promotion of before is written.
+ * ddl-auto=update before the script creates the same, the script then does nothing. No promotion of before is written. The
+ * same for the soldé condition (section promotion-clearance).
  */
 class PromotionTargetsScriptTest {
 
@@ -51,6 +52,15 @@ class PromotionTargetsScriptTest {
 		assertTrue(section.contains("name = n'idx_promotion_target_code'"), section);
 		assertTrue(section.contains("object_id(n'fk_promotion_target_promotion', n'f') is null"), section);
 		assertFalse(section.contains("insert ") || section.contains("update ") || section.contains("delete "), "no data");
+	}
+
+	@Test
+	@DisplayName("The soldé condition: one nullable column, Hibernate's form, guarded; no promotion of before written")
+	void clearanceColumn() throws Exception {
+		String promotion = hibernateDdl().stream().filter(s -> s.startsWith("create table promotion ")).findFirst().get();
+		assertTrue(promotion.contains(" clearance_condition varchar(20),"), "nullable, no default: " + promotion);
+		assertEquals("if object_id(n'promotion', n'u') is not null and col_length(n'promotion', n'clearance_condition') is null"
+				+ " alter table promotion add clearance_condition varchar(20); go", section("promotion-clearance"));
 	}
 
 	/** Hibernate's statements over every entity of core, normalised, without their ";". */

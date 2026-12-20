@@ -25,11 +25,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.service.PromotionConventionRule;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.PromotionTarget;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
@@ -123,6 +125,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			targetRule.apply(promotion, promotion.getId() == null ? null
 					: promotionRepository.findById(promotion.getId()).orElse(null));
 		}
+		applyClearance(promotion); // 3.10.0: the soldé condition
 		normalise(promotion);
 		// 3.6.0, conventions step 2, part B1: "Réservée à", its rules (PromotionConventionRule); the stored value kept
 		// while convention.enabled is off
@@ -143,6 +146,25 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			hooks.afterSave(previousCode, saved);
 		}
 		return saved;
+	}
+
+	/** 3.10.0: the soldé condition set from what was sent and stored; refused on a ticket discount. */
+	private void applyClearance(Promotion promotion) {
+		PromotionClearance sent = promotion.getClearanceCondition();
+		if (promotion.getScope() == PromotionScope.CART && sent != null && sent != PromotionClearance.ALL) {
+			throw ConventionException.refused("PROMOTION_CLEARANCE_CART", "A discount on the whole ticket cannot be for the"
+					+ " sale articles only, nor for the others only.");
+		}
+		Promotion stored = sent != null || promotion.getId() == null ? null
+				: promotionRepository.findById(promotion.getId()).orElse(null);
+		promotion.setClearanceCondition(wantedClearance(promotion, stored));
+	}
+
+	/** The soldé condition once saved: as sent (ALL is null), the stored one when absent, none on a ticket discount. */
+	private static PromotionClearance wantedClearance(Promotion sent, Promotion stored) {
+		PromotionClearance wanted = sent.getClearanceCondition() != null ? sent.getClearanceCondition()
+				: stored == null ? null : stored.getClearanceCondition();
+		return wanted == PromotionClearance.ALL || sent.getScope() == PromotionScope.CART ? null : wanted;
 	}
 
 	/**
@@ -366,7 +388,8 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	 * discountAmount, freeQuantity, scope, item, itemFamily, itemSubFamily, itemCategory, itemSection (3.1.0),
 	 * groupItems, getItem, navItemNo, groupNavItemNos, getNavItemNo (3.1.0), minimumQuantity, minimumAmount,
 	 * requiresCode, code, conventionId (3.6.0: "Réservée à", as the save gives it),
-	 * memberOnly, memberLevelKeys (3.10.0, as the save gives them), targets (3.10.0: adding or taking off one is refused).
+	 * memberOnly, memberLevelKeys (3.10.0, as the save gives them), targets (3.10.0: adding or taking off one is refused),
+	 * clearanceCondition (3.10.0, as the save gives it).
 	 *
 	 * Allowed fields (always): name, description, startDate, endDate, active,
 	 * priority, timeStart, timeEnd, dayOfWeek.
@@ -413,6 +436,8 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			violations.add("itemSubFamily");
 		if (!Objects.equals(targetsOf(existing), targetsOf(updated)))
 			violations.add("targets");
+		if (existing.getClearanceCondition() != wantedClearance(updated, existing))
+			violations.add("clearanceCondition");
 		if (!groupItemIdsEqual(existing.getGroupItems(), updated.getGroupItems()))
 			violations.add("groupItems");
 		if (!entityIdEqual(existing.getGetItem(), updated.getGetItem()))

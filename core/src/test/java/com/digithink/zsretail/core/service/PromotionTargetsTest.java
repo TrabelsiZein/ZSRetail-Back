@@ -40,6 +40,7 @@ import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.ItemSection;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.repository.ItemCategoryRepository;
 import com.digithink.zsretail.core.repository.ItemFamilyRepository;
@@ -266,6 +267,48 @@ class PromotionTargetsTest {
 		assertThrows(IllegalStateException.class, () -> service.validateUpdateAllowed(id, more));
 	}
 
+	// ─── The soldé condition ──────────────────────────────────────
+
+	@Test
+	@DisplayName("The soldé condition: all stored as nothing, absent keeps it, none on a ticket discount, locked once used")
+	void clearanceCondition() throws Exception {
+		assertNull(save(null, "ALL_ITEMS", "").getClearanceCondition());
+		assertNull(save(null, "ALL_ITEMS", clearance("ALL")).getClearanceCondition());
+		Long id = save(null, "ALL_ITEMS", clearance("CLEARANCE_ONLY")).getId();
+		assertEquals(PromotionClearance.CLEARANCE_ONLY, promotions.findById(id).get().getClearanceCondition());
+		assertEquals(PromotionClearance.CLEARANCE_ONLY, save(id, "ALL_ITEMS", "").getClearanceCondition(), "a page without it");
+		assertEquals(PromotionClearance.NOT_CLEARANCE,
+				save(id, "ITEM_FAMILY", targets("ITEM_FAMILY", "VET-M", "CHA-M") + clearance("NOT_CLEARANCE"))
+						.getClearanceCondition());
+
+		use(id);
+		String code = promotions.findById(id).get().getCode();
+		String families = targets("ITEM_FAMILY", "VET-M", "CHA-M");
+		service.validateUpdateAllowed(id, body(code, "ITEM_FAMILY", families));
+		service.validateUpdateAllowed(id, body(code, "ITEM_FAMILY", families + clearance("NOT_CLEARANCE")));
+		Promotion all = body(code, "ITEM_FAMILY", families + clearance("ALL"));
+		assertTrue(assertThrows(IllegalStateException.class, () -> service.validateUpdateAllowed(id, all)).getMessage()
+				.contains("[clearanceCondition]"));
+	}
+
+	@Test
+	@DisplayName("A ticket discount with a soldé condition is refused; a promotion that becomes one loses it")
+	void clearanceOnTheTicket() throws Exception {
+		assertEquals("PROMOTION_CLEARANCE_CART", assertThrows(ConventionException.class,
+				() -> save(null, "CART", clearance("NOT_CLEARANCE"))).getCode());
+		assertNull(save(null, "CART", clearance("ALL")).getClearanceCondition());
+		Long id = save(null, "ALL_ITEMS", clearance("CLEARANCE_ONLY")).getId();
+		assertNull(save(id, "CART", "").getClearanceCondition());
+	}
+
+	@Test
+	@DisplayName("The event log says the soldé condition only for a promotion that has one")
+	void clearanceInTheEvent() throws Exception {
+		assertFalse(AdminEvents.describe(save(null, "ALL_ITEMS", "")).containsKey("Articles soldés"));
+		assertEquals("soldés seulement",
+				AdminEvents.describe(save(null, "ALL_ITEMS", clearance("CLEARANCE_ONLY"))).get("Articles soldés"));
+	}
+
 	// ─── The lock, the duplicate, the event ───────────────────────
 
 	@Test
@@ -404,6 +447,10 @@ class PromotionTargetsTest {
 	}
 
 	// ─── Helpers ──────────────────────────────────────────────────
+
+	private static String clearance(String condition) {
+		return ",\"clearanceCondition\":\"" + condition + "\"";
+	}
 
 	private static String targets(String level, String... codes) {
 		return ",\"targets\":[" + Arrays.stream(codes).map(code -> "{\"level\":\"" + level + "\",\"code\":\"" + code + "\"}")

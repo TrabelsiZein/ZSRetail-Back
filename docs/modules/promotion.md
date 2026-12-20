@@ -18,6 +18,7 @@
 - `item_category_id`, `item_section_id` (3.1.0, ZEN, nullable FKs to `item_category` / `item_section`): the target of a CATEGORY / SECTION promotion; see **Catégorie and section scopes**
 - `nav_item_no` (3.1.0, ZEN, nullable varchar(255)): an ITEM promotion on every variant of a NAV item, instead of `item_id`; see **Every variant of a NAV item**
 - `promotion_target` table (3.10.0; `promotion_id`, `target_level`, `code`): the targets of a promotion on two or more families, sub-families, sections or catégories, its own column above then null, and of every DIVISION promotion; see **Several targets of the same level** and **Division scope**
+- `clearance_condition` (3.10.0, nullable varchar(20)): the soldé articles only, or the others only; see **Soldé condition**
 - `promotion_group_item` join table (1.10.0): the item set of an ITEM_GROUP promotion
 - `promotion_group_nav_item` table (3.1.0, ZEN; `promotion_id`, `nav_item_no`): the NAV item numbers of an ITEM_GROUP promotion
 - ALL_ITEMS has no target: `PromotionService.save` clears the three FKs and the group items (the per-item FK lookups have no scope filter, so a leftover FK would make it match early)
@@ -301,6 +302,23 @@ A promotion may target one or several divisions (scope `DIVISION`), just below t
   division of the promotion count together. The other levels are unchanged.
 - Tests: `PromotionTargetsTest` (`divisionCodes`, `divisions`, `divisionsRefused`), `PromotionSeveralTargetsTest`
   (`divisionInTheCascade`, `severalDivisions`, `noDivisionNoRead`).
+
+### Soldé condition (3.10.0, ZEN)
+
+`Promotion.clearanceCondition` (`promotion.clearance_condition`, enum `PromotionClearance`): which articles of its target a
+promotion is for. `ALL` is stored as null: every promotion of before is for all the articles, with the answers of before.
+
+- **Values**: `ALL` (default), `CLEARANCE_ONLY` (the soldé articles only), `NOT_CLEARANCE` (the others only).
+- **Soldé** is what the till strikes through: the item flagged `clearance` and its selling price below its `publicPrice`
+  (`LoyaltyEligibility.clearancePrice`, the rule of the loyalty points too). Elsewhere no item is flagged: "soldé only"
+  then gives nothing and "not soldé" gives to every article. The promotion starts from the soldé price, as today.
+- **Price**: each line by its own article, so a mixed ticket is split. An article left out gets the next promotion of the
+  level, else of the next levels, as with any filter. "Buy 3" and "buy 2 get 1" count only the pieces that meet it.
+- **"Buy A, get B"**: the condition is on the articles bought; the benefit article is the one the promotion names, soldé or not.
+- **Save**: absent in a request keeps the stored value; refused on a ticket discount, scope CART
+  (`PROMOTION_CLEARANCE_CART`). Locked once used (`clearanceCondition`). In the event log: "Articles soldés".
+- SQL: `db/3.10.0/update.sql`, section `promotion-clearance`. Tests: `PromotionClearanceConditionTest` (the engine),
+  `PromotionTargetsTest` (`clearanceCondition`, `clearanceOnTheTicket`), `PromotionTargetsScriptTest`.
 
 ### Every variant of a NAV item (3.1.0, ZEN), step 1
 

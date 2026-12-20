@@ -66,6 +66,11 @@ Topic: ZEN's promotions (several targets, the division, the soldé articles), st
   above "all items"; the codes only, kept in `promotion_target`. `GET /item/divisions`: the codes the items carry, empty where
   none has one. Refused without a division (`PROMOTION_DIVISION_REQUIRED`). Nothing changes for items without a division.
   `docs/modules/promotion.md`, "Division scope". Tests: `PromotionTargetsTest`, `PromotionSeveralTargetsTest`.
+- Promotions, the soldé condition (ZEN), the back end: a promotion for the soldé articles only, or for the others only
+  (`clearanceCondition`: `ALL`, `CLEARANCE_ONLY`, `NOT_CLEARANCE`), each line by its own article; soldé as the till strikes the
+  public price through. Nothing, or `ALL`, is the promotion of before. Not on a ticket discount (`PROMOTION_CLEARANCE_CART`),
+  locked once used. `docs/modules/promotion.md`, "Soldé condition". Tests: `PromotionClearanceConditionTest`,
+  `PromotionTargetsTest`.
 - Head office, a store's address (ZEN): the optional field `webAddress` of `POST` and `PUT /admin/headoffice/stores`, typed by
   the administrator, for the Stores page's button "Ouvrir le magasin": a link, nothing is called, sent to the store or signed
   in. Trimmed, a blank clears it; 400 when it is not an http or https address. Same rights as the store's other fields.
@@ -80,7 +85,8 @@ Topic: ZEN's promotions (several targets, the division, the soldé articles), st
 ### DB script
 - `db/3.10.0/update.sql`: the version check (3.9.1 / 3.10.0), the `loyalty-level-key` section (the column, the key of the
   levels of before), the `promotion-members` section (`promotion.member_only`, `member_level_keys`), the `promotion-targets`
-  section (the table `promotion_target`, empty), the `ho-loyalty-enabled` section (`ho_store.loyalty_enabled`, on a head office), the
+  section (the table `promotion_target`, empty), the `promotion-clearance` section (`promotion.clearance_condition`, null), the
+  `ho-loyalty-enabled` section (`ho_store.loyalty_enabled`, on a head office), the
   `ho-store-address` section (`ho_store.web_address`, on a head office), an empty `release-notes` section and `APP_VERSION` 3.10.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 

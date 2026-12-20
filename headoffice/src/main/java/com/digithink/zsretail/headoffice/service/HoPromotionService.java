@@ -113,8 +113,9 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 			if (!membersAllowed && Promotion.isForMembers(promotion)) {
 				continue;
 			}
-			// 3.10.0: a promotion on several targets goes to no store until its copy carries them: as removed
-			if (PromotionTargetRule.hasTargets(promotion)) {
+			// 3.10.0: a promotion on several targets, or with a soldé condition, goes to no store until its copy carries
+			// them: as removed
+			if (promotion.getClearanceCondition() != null || PromotionTargetRule.hasTargets(promotion)) {
 				continue;
 			}
 			// 3.6.0, conventions step 6, part D4: a promotion reserved to a convention goes with its convention's code,

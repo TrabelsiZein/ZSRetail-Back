@@ -24,6 +24,7 @@ import javax.persistence.Table;
 import org.hibernate.annotations.BatchSize;
 
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
@@ -317,6 +318,17 @@ public class Promotion extends _BaseEntity {
 	@javax.persistence.Transient
 	@com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY)
 	private String conventionCode;
+
+	// ─── Soldé condition (3.10.0, ZEN) ───────────────────────────────────────
+
+	/**
+	 * Which articles of the target it is for: the soldé ones only, or those not soldé (docs/modules/promotion.md, "Soldé
+	 * condition"); null: all, as before. In a request: absent keeps the stored value, ALL is stored as null. Never on a
+	 * ticket discount (scope CART). Locked once the promotion is used.
+	 */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "clearance_condition", length = 20)
+	private PromotionClearance clearanceCondition;
 
 	// ─── For loyalty members (3.10.0, step B2) ───────────────────────────────
 

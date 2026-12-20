@@ -1,7 +1,8 @@
 -- ============================================================
 -- Version 3.10.0 (in progress) — the fixed key of each loyalty level (loyalty-level-key), the promotions
 -- for loyalty members (promotion-members), the stores that receive them (ho-loyalty-enabled), the promotions on
--- several targets (promotion-targets), the address of a store (ho-store-address), release-notes
+-- several targets (promotion-targets), their soldé condition (promotion-clearance), the address of a store
+-- (ho-store-address), release-notes
 -- ============================================================
 -- Deployment order (a database at 3.9.1; CHANGELOG.md, 3.10.0, "Before deployment"):
 --   1) Bring the database to 3.9.1 first (db/3.9.1/update.sql). This script stops, without changing anything, while
@@ -82,6 +83,14 @@ IF OBJECT_ID(N'promotion_target', N'U') IS NOT NULL AND OBJECT_ID(N'fk_promotion
 	alter table promotion_target add constraint fk_promotion_target_promotion foreign key (promotion_id) references promotion;
 GO
 -- <<< section promotion-targets
+
+-- >>> section promotion-clearance
+-- The soldé condition of a promotion (docs/modules/promotion.md, "Soldé condition"), a store and a head office: null, every
+-- promotion of before, is for all the articles. In Hibernate's form (PromotionTargetsScriptTest): nullable, no default.
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'clearance_condition') IS NULL
+	alter table promotion add clearance_condition varchar(20);
+GO
+-- <<< section promotion-clearance
 
 -- >>> section ho-loyalty-enabled
 -- Whether a store's loyalty is switched on, reported by its heartbeat (docs/modules/head-office.md, "What each store

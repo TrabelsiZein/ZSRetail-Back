@@ -32,11 +32,13 @@ import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.repository.CustomerRepository;
 import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.service.CustomerService;
+import com.digithink.zsretail.core.service.LoyaltyEligibility;
 import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.Quantities;
@@ -1014,6 +1016,9 @@ public class PromotionCalculationService {
 	 * matches every variant carrying it; the NAV numbers of a group are read only for an item carrying one.
 	 */
 	private boolean matchesBuyTarget(Promotion p, Item item) {
+		if (!meetsClearance(p, item)) {
+			return false; // 3.10.0: the soldé condition is on the articles bought, not on the benefit item
+		}
 		String navItemNo = blankToNull(item.getNavItemNo());
 		switch (p.getScope()) {
 			case ITEM:
@@ -1486,8 +1491,26 @@ public class PromotionCalculationService {
 		return found;
 	}
 
-	/** The promotions of one level for an item, read once per key in a cart (as findBestItemPromotion reads them). */
+	/**
+	 * The promotions of one level for an item, read once per key in a cart (as findBestItemPromotion reads them); 3.10.0:
+	 * without those whose soldé condition the item does not meet (the next levels then follow).
+	 */
 	private List<Promotion> read(Level level, Item item, LocalDate today, Map<String, List<Promotion>> reads) {
+		List<Promotion> found = readLevel(level, item, today, reads);
+		return found.stream().allMatch(p -> meetsClearance(p, item)) ? found
+				: found.stream().filter(p -> meetsClearance(p, item)).collect(Collectors.toList());
+	}
+
+	/** 3.10.0 (ZEN): the promotion's soldé condition (null: all) for this item, by its selling price. */
+	private static boolean meetsClearance(Promotion p, Item item) {
+		if (p.getClearanceCondition() == null || p.getClearanceCondition() == PromotionClearance.ALL) {
+			return true;
+		}
+		return LoyaltyEligibility.clearancePrice(item, item.getUnitPrice())
+				== (p.getClearanceCondition() == PromotionClearance.CLEARANCE_ONLY);
+	}
+
+	private List<Promotion> readLevel(Level level, Item item, LocalDate today, Map<String, List<Promotion>> reads) {
 		String navItemNo = blankToNull(item.getNavItemNo());
 		switch (level) {
 			case ROW:
@@ -1541,8 +1564,11 @@ public class PromotionCalculationService {
 		}
 	}
 
-	/** Does the promotion, read at this level, target this item (the lines counted in its Q)? */
+	/** Does the promotion, read at this level, target this item (the lines counted in its Q)? 3.10.0: its soldé condition too. */
 	private static boolean matches(Level level, Promotion p, Item item) {
+		if (!meetsClearance(p, item)) {
+			return false;
+		}
 		String navItemNo = blankToNull(item.getNavItemNo());
 		switch (level) {
 			case ROW:
