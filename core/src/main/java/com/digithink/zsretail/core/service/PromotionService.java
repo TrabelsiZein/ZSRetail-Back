@@ -214,8 +214,12 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			ids.add(item.getId());
 		}
 		Map<Long, Item> found = new LinkedHashMap<>();
-		for (Item item : itemRepository.findAllById(ids)) {
-			found.put(item.getId(), item);
+		// 3.10.0: in parts, SQL Server takes 2,100 parameters at most (a group filled from Excel may hold more)
+		List<Long> all = new ArrayList<>(ids);
+		for (int from = 0; from < all.size(); from += 1000) {
+			for (Item item : itemRepository.findAllById(all.subList(from, Math.min(from + 1000, all.size())))) {
+				found.put(item.getId(), item);
+			}
 		}
 		List<Long> unknown = ids.stream().filter(id -> !found.containsKey(id)).collect(Collectors.toList());
 		if (!unknown.isEmpty()) {

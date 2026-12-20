@@ -51,6 +51,14 @@ public interface ItemBarcodeRepository extends _BaseRepository<ItemBarcode, Long
 	@Query("select b from ItemBarcode b join fetch b.item where b.barcode in :barcodes")
 	List<ItemBarcode> findByBarcodeIn(@Param("barcodes") Collection<String> barcodes);
 
+	/**
+	 * 3.10.0, a promotion's items from Excel: [barcode, then the item's columns of ItemRepository.findTargetRowsByCode]
+	 * of these active barcodes.
+	 */
+	@Query("select b.barcode, i.id, i.itemCode, i.name, i.variantDescription, i.navItemNo, i.active, i.type"
+			+ " from ItemBarcode b join b.item i where b.barcode in :barcodes and (b.active is null or b.active = true)")
+	List<Object[]> findTargetRowsByBarcode(@Param("barcodes") Collection<String> barcodes);
+
 	/** Step 6: every barcode value except those of one item code (the startup backfill of the catalogue copies). */
 	@Query("select b.barcode from ItemBarcode b where b.item.itemCode <> :excludedItemCode")
 	List<String> findAllBarcodesExceptItem(@Param("excludedItemCode") String excludedItemCode);

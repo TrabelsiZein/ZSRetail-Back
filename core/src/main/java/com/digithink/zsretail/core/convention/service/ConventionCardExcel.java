@@ -171,7 +171,7 @@ public final class ConventionCardExcel {
 		return columns;
 	}
 
-	private static boolean empty(Row row) {
+	public static boolean empty(Row row) {
 		for (Cell cell : row) {
 			if (!cellText(cell).isEmpty()) {
 				return false;
@@ -185,7 +185,7 @@ public final class ConventionCardExcel {
 	}
 
 	/** A text trimmed (a non-breaking space as a space); a number as its plain digits; a formula's value. */
-	static String cellText(Cell cell) {
+	public static String cellText(Cell cell) {
 		if (cell == null) {
 			return "";
 		}
@@ -205,7 +205,7 @@ public final class ConventionCardExcel {
 	}
 
 	/** A number cell beyond Excel's 15 significant digits. */
-	private static boolean tooLongForExcel(Cell cell) {
+	public static boolean tooLongForExcel(Cell cell) {
 		if (cell == null) {
 			return false;
 		}
@@ -218,7 +218,7 @@ public final class ConventionCardExcel {
 	}
 
 	/** Lower case, without accents, other characters as one space: "N° de Carte" is "n de carte". */
-	static String normalised(String header) {
+	public static String normalised(String header) {
 		String plain = Normalizer.normalize(header == null ? "" : header, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
 		return plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
 	}
@@ -273,12 +273,15 @@ public final class ConventionCardExcel {
 
 	/** The empty import file: its header (French, or English), its four columns formatted as text. */
 	public static byte[] template(boolean english) {
+		return template(english ? "Cards" : "Cartes", english ? TEMPLATE_EN : TEMPLATE_FR, new int[] { 22, 30, 18, 18 });
+	}
+
+	/** An empty import file: one sheet, its header, its columns formatted as text (3.10.0: a promotion's items too). */
+	public static byte[] template(String sheetName, List<String> header, int[] widths) {
 		try (XSSFWorkbook workbook = new XSSFWorkbook()) {
-			Sheet sheet = workbook.createSheet(english ? "Cards" : "Cartes");
+			Sheet sheet = workbook.createSheet(sheetName);
 			CellStyle text = textStyle(workbook);
-			List<String> header = english ? TEMPLATE_EN : TEMPLATE_FR;
 			headerRow(workbook, sheet, header);
-			int[] widths = { 22, 30, 18, 18 };
 			for (int c = 0; c < header.size(); c++) {
 				sheet.setColumnWidth(c, widths[c] * 256);
 				sheet.setDefaultColumnStyle(c, text); // a number typed keeps its leading zeros

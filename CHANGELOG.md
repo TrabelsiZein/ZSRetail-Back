@@ -62,6 +62,11 @@ Topic: ZEN's promotions (several targets, the division, the soldé articles), st
   catégorie or section is followed by the targets, and a famille or sous-famille that is a target is not deleted.
   `docs/modules/promotion.md`, "Several targets of the same level". Tests: `PromotionTargetsTest`,
   `PromotionSeveralTargetsTest`, `PromotionTargetsScriptTest`.
+- Promotion form, the items of a group from Excel (ZEN), the back end: `GET /promotion/group-items/template` and
+  `POST /promotion/group-items/import`, read only: ERP item number (all its variants), item code or barcode, 2,000 lines at
+  most, each refused line with its reason; nothing saved. A group of more than 2,100 items can be saved (its items read in
+  parts). No DB script, no key. `docs/modules/promotion.md`, "Items from Excel". Tests: `PromotionItemsImportTest`,
+  `PromotionGroupItemsTest.largeGroup`.
 - Promotions on a division (ZEN), the back end: the scope `DIVISION`, one or several divisions, just below the catégorie and
   above "all items"; the codes only, kept in `promotion_target`. `GET /item/divisions`: the codes the items carry, empty where
   none has one. Refused without a division (`PROMOTION_DIVISION_REQUIRED`). Nothing changes for items without a division.

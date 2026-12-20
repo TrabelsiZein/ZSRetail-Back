@@ -365,6 +365,36 @@ Front: `PromotionsManagement.vue`, the rules in `src/libs/promotion-targets.js` 
   plus"); a badge for the soldé condition.
 - Checks: `tools/promotion-targets-check.mjs` (the rules, the popup, the form, the list, the Stores page).
 
+### Items from Excel (3.10.0, ZEN)
+
+On the form, target "Groupe d'articles" (discount and quantity promotions), the button "Importer (Excel)" beside the lookup's
+opens a panel (`PromotionItemsImport.vue`, on the pattern of the convention cards' import). It only reads the file: the items
+found become chips of the group, and the promotion is saved by "Enregistrer" as before. No event, no right and no
+configuration key of its own. Off when the form is locked (promotion used in a sale).
+
+- `GET /promotion/group-items/template?lang=fr|en`: the empty .xlsx, one column "Numéro d'article" / "Item number", as text.
+- `POST /promotion/group-items/import` (multipart `file`), store and head office (`PromotionItemsImport`, read only):
+  `{lines, accepted, items, refused: [{row, number, reason, firstRow?}]}`, `items` being lines of the target lookup
+  (`ItemLookupLineDTO`). The promotion API's right: a logged user; 409 `PROMOTION_OWNED_BY_HEAD_OFFICE` on a store whose
+  promotions are its head office's.
+- **Each value, in this order**: ERP item number (`nav_item_no`: the target "toutes les variantes"), item code, active barcode
+  (that one item). Only what the lookup offers: active items, not packs.
+- **Reasons of a refused line**: `EMPTY` (content on the line, no number; a blank line is skipped), `CHANGED_BY_EXCEL` (a
+  number cell over 15 digits, or "1,23E+15" as text when no item has that code), `DUPLICATE_IN_FILE` (the same value, or
+  another value of the same target), `NOT_FOUND`, `NOT_AVAILABLE` (inactive, or a pack).
+- **File refused whole**: `PROMOTION_IMPORT_EMPTY`, `_TOO_BIG` (2 MB), `_NOT_XLSX`, `_NO_HEADER`, `_TOO_MANY_ROWS` (2,000).
+  Header names in French or English, other columns ignored.
+- Items already in the group are skipped and counted ("déjà dans la liste"). Above 100 items the form draws 100 chips and shows
+  a search in the list (`shownGroupEntries`); all of them are saved.
+- The save reads the group's items 1,000 ids at a time (SQL Server takes 2,100 parameters).
+
+Tests: `PromotionItemsImportTest`, `PromotionGroupItemsTest.largeGroup`; front `tools/promotion-items-import-check.mjs`.
+
+Measured on 2026-12-20 with a group of 2,000 items (development PC, SQL Server): reading the file 1.4 s; the save 2.4 s; the
+copy to a store about 7 s, one query and one insert per item, in a transaction limited to 15 s; the price of one item at
+the till from about 40 ms to about 290 ms, the engine loading every item of the group; the promotions list 2 MB instead of
+37 KB, for each such promotion on the page.
+
 ### Every variant of a NAV item (3.1.0, ZEN), step 1
 
 At ZEN every variant is its own item row; the variants of one ERP item share `item.nav_item_no`. EMTOP and Happyness

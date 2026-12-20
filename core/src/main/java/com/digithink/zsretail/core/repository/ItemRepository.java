@@ -297,4 +297,20 @@ public interface ItemRepository extends _BaseRepository<Item, Long> {
 
 	@Query(NAV_ITEM_NAMES)
 	List<Object[]> findNavItemNames(@Param("navItemNos") Collection<String> navItemNos);
+
+	/** An item a promotion may target (ItemLookupQuery): active, not a pack. */
+	String TARGETABLE = "(i.active is null or i.active = true) and (i.type is null or i.type <> 'PACKAGE')";
+
+	/**
+	 * 3.10.0, a promotion's items from Excel: [NAV item number, lowest id, name, number] of the targetable variants of
+	 * these numbers: the lookup's NAV_ITEM line.
+	 */
+	@Query("select i.navItemNo, min(i.id), min(i.name), count(i) from Item i where i.navItemNo in :navItemNos and "
+			+ TARGETABLE + " group by i.navItemNo")
+	List<Object[]> findTargetableNavItems(@Param("navItemNos") Collection<String> navItemNos);
+
+	/** 3.10.0, the same file: [item code, id, item code, name, variant, NAV item number, active, type] of these codes. */
+	@Query("select i.itemCode, i.id, i.itemCode, i.name, i.variantDescription, i.navItemNo, i.active, i.type"
+			+ " from Item i where i.itemCode in :codes")
+	List<Object[]> findTargetRowsByCode(@Param("codes") Collection<String> codes);
 }

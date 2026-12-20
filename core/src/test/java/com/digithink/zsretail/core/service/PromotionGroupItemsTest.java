@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.Test;
 
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.support.InMemoryItems;
@@ -90,6 +93,29 @@ class PromotionGroupItemsTest {
 			assertTrue(table.get(p.getId()).getGroupItems().stream().allMatch(i -> catalogue.items.get(i.getId()) == i),
 					"the database's items, not the request's");
 		}
+	}
+
+	@Test
+	@DisplayName("3.10.0: a group of 2,500 items (several Excel files) keeps them all, read by at most 1,000 ids (SQL Server: 2,100)")
+	@SuppressWarnings("unchecked")
+	void largeGroup() throws Exception {
+		StringBuilder ids = new StringBuilder("{\"id\":1}");
+		for (long id = 10_000; id < 12_499; id++) {
+			Item item = new Item();
+			item.setId(id);
+			item.setItemCode("ART-" + id);
+			catalogue.items.put(id, item);
+			ids.append(",{\"id\":").append(id).append('}');
+		}
+		List<Integer> sizes = new ArrayList<>();
+		ItemRepository all = catalogue.itemRepository();
+		inject(service, PromotionService.class, "itemRepository", proxy(ItemRepository.class, (method, args) -> {
+			assertEquals("findAllById", method);
+			sizes.add(((Collection<Long>) args[0]).size());
+			return all.findAllById((Collection<Long>) args[0]);
+		}));
+		assertEquals(2500, storedIds(service.save(body(null, ids.toString())).getId()).size());
+		assertEquals(Arrays.asList(1000, 1000, 500), sizes);
 	}
 
 	@Test
