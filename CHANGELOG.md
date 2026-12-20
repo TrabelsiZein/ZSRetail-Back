@@ -76,6 +76,10 @@ Topic: ZEN's promotions (several targets, the division, the soldé articles), st
   later; to an older one as removed. The heartbeat of a store that reaches 3.10.0 sends them, without a save. A code changed at
   the head office sends its promotions again. `docs/modules/promotion.md`, "Several targets, division and soldé condition at
   the stores". Tests: `HoPromotionServiceTest`, `PromotionDownHandlerTest.severalTargets`.
+- The target lookup of the promotion form, `GET /item/lookup`, scope ITEM: the optional filters `category`, `family`,
+  `subFamily`, `section`, `division` (codes; the catégorie is the item's own, else its famille's), with the search or
+  alone; a page holds up to 100 lines (50 before). Without a filter the answer is the one of before.
+  `docs/modules/promotion.md`, "Target lookup". Test: `ItemLookupQueryTest.filters`.
 - Head office, a store's address (ZEN): the optional field `webAddress` of `POST` and `PUT /admin/headoffice/stores`, typed by
   the administrator, for the Stores page's button "Ouvrir le magasin": a link, nothing is called, sent to the store or signed
   in. Trimmed, a blank clears it; 400 when it is not an http or https address. Same rights as the store's other fields.

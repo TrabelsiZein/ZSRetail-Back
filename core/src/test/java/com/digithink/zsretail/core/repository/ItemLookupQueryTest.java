@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -25,6 +26,7 @@ import org.springframework.boot.orm.jpa.hibernate.SpringPhysicalNamingStrategy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
+import com.digithink.zsretail.core.dto.ItemLookupFilterDTO;
 import com.digithink.zsretail.core.dto.ItemLookupLineDTO;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ItemCategory;
@@ -113,7 +115,7 @@ class ItemLookupQueryTest {
 		session.persist(section);
 	}
 
-	private static void item(Session session, String code, String navItemNo, String name, String variant, Boolean active,
+	private static Item item(Session session, String code, String navItemNo, String name, String variant, Boolean active,
 			ItemType type) {
 		Item item = new Item();
 		item.setItemCode(code);
@@ -124,6 +126,7 @@ class ItemLookupQueryTest {
 		item.setType(type);
 		session.persist(item);
 		ids.put(code, item.getId());
+		return item;
 	}
 
 	private static Page<ItemLookupLineDTO> lookup(String scope, String search, List<Long> barcodeItemIds, int page,
@@ -204,6 +207,70 @@ class ItemLookupQueryTest {
 				session.getTransaction().commit();
 			}
 		}
+	}
+
+	@Test
+	@DisplayName("3.10.0: filtered by catégorie (the item's own, else its famille's), famille, sous-famille, section, division")
+	void filters() {
+		List<String> added = Arrays.asList("F1~A", "F1~B", "F2~A", "F3");
+		try (Session session = sessions.openSession()) {
+			session.beginTransaction();
+			ItemFamily shoes = family(session, "CHAU-H", "Homme chaussures", true);
+			shoes.setCategoryCode("CHA");
+			ItemSubFamily boots = subFamily(session, "BOOT", "Bottes", shoes);
+			levels(item(session, "F1~A", "F1", "ZBOTTE", "40", true, ItemType.PRODUCT), shoes, boots, null, "LACET", "01");
+			levels(item(session, "F1~B", "F1", "ZBOTTE", "41", true, ItemType.PRODUCT), shoes, boots, null, "LACET", "02");
+			levels(item(session, "F2~A", "F2", "ZSANDALE", "40", true, ItemType.PRODUCT), shoes, null, "", null, "01");
+			levels(item(session, "F3", null, "ZCIRAGE", null, true, ItemType.PRODUCT), shoes, null, "ACC", null, null);
+			session.getTransaction().commit();
+		}
+		try {
+			assertEquals(Arrays.asList("NAV_ITEM F1", "ROW F1~A", "ROW F1~B", "NAV_ITEM F2", "ROW F2~A"),
+					lines(filtered(null, f -> f.setCategory("CHA"))), "by their famille; F3 has a catégorie of its own");
+			assertEquals(Arrays.asList("ROW F3"), lines(filtered(null, f -> f.setCategory("ACC"))));
+			assertEquals(6, filtered(null, f -> f.setFamily("CHAU-H")).getTotalElements());
+			assertEquals(Arrays.asList("NAV_ITEM F1", "ROW F1~A", "ROW F1~B"),
+					lines(filtered(null, f -> f.setSubFamily("BOOT"))));
+			assertEquals(3, filtered(null, f -> f.setSection(" LACET ")).getTotalElements(), "the code trimmed");
+			Page<ItemLookupLineDTO> division = filtered(null, f -> f.setDivision("01"));
+			assertEquals(Arrays.asList("NAV_ITEM F1", "ROW F1~A", "NAV_ITEM F2", "ROW F2~A"), lines(division));
+			assertEquals(2, division.getContent().get(0).getVariantCount().intValue(), "the ERP item still says all its variants");
+			assertEquals(Arrays.asList("NAV_ITEM F2", "ROW F2~A"), lines(filtered("sandale", f -> {
+				f.setFamily("CHAU-H");
+				f.setDivision("01");
+			})), "with the search, and two filters together");
+			assertEquals(0, filtered("sandale", f -> f.setSection("LACET")).getTotalElements());
+			assertEquals(0, filtered(null, f -> f.setFamily("HOM")).getTotalElements());
+			assertEquals(lookup(ItemLookupQuery.ITEM, null, null, 0, 20).getTotalElements(),
+					filtered(null, f -> f.setFamily("  ")).getTotalElements(), "a blank filter is none");
+		} finally {
+			try (Session session = sessions.openSession()) {
+				session.beginTransaction();
+				added.forEach(code -> session.delete(session.get(Item.class, ids.remove(code))));
+				session.flush();
+				session.createQuery("DELETE FROM ItemSubFamily WHERE code = 'BOOT'").executeUpdate();
+				session.createQuery("DELETE FROM ItemFamily WHERE code = 'CHAU-H'").executeUpdate();
+				session.getTransaction().commit();
+			}
+		}
+	}
+
+	private static Page<ItemLookupLineDTO> filtered(String search, Consumer<ItemLookupFilterDTO> levels) {
+		ItemLookupFilterDTO filter = new ItemLookupFilterDTO();
+		levels.accept(filter);
+		try (Session session = sessions.openSession()) {
+			return new ItemLookupQuery(session).page(ItemLookupQuery.ITEM, search == null ? null : "%" + search + "%", null,
+					filter, PageRequest.of(0, 100));
+		}
+	}
+
+	private static void levels(Item item, ItemFamily family, ItemSubFamily subFamily, String category, String section,
+			String division) {
+		item.setItemFamily(family);
+		item.setItemSubFamily(subFamily);
+		item.setCategoryCode(category);
+		item.setSectionCode(section);
+		item.setDivisionCode(division);
 	}
 
 	@Test

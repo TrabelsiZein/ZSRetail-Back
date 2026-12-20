@@ -395,7 +395,8 @@ office copy and `Item` equality, 2 counting across cart lines (every scope, deci
   items, famille, sous-famille, catégorie, section) opens `LookupModal.vue` (`components/admin`): a search (300 ms), a
   page of 20 lines, the total, the pages; single = a click picks and closes, multiple (group items) = a box per line
   and "Add (n)". The typed searches are unchanged. API `GET /item/lookup?scope&q&page&size` (core, read only, size at
-  most 50; `ItemService.lookup`, `ItemLookupQuery`, native SQL): scope ITEM gives, in one UNION ALL, a `NAV_ITEM` line
+  most 100, 50 before 3.10.0; 3.10.0, scope ITEM: the optional filters `category`, `family`, `subFamily`, `section`,
+  `division`, codes, the catégorie as a promotion reads it; `ItemService.lookup`, `ItemLookupQuery`, native SQL): scope ITEM gives, in one UNION ALL, a `NAV_ITEM` line
   per ERP item number of the active items (`id` its lowest active variant, `variantCount`) and a `ROW` line per active
   item, by name, ERP item number (two ERP items of one name: each NAV line right above its own variants), the NAV line
   before its variants, then by code; packs (PACKAGE) and inactive items left out (active 1 or null); search on code, name, ERP item number and barcodes (their item ids read first, as `GET /item/search`), a

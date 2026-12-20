@@ -2,9 +2,11 @@ package com.digithink.zsretail.core.repository;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import javax.persistence.EntityManager;
 import javax.persistence.PersistenceContext;
@@ -15,6 +17,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
+import com.digithink.zsretail.core.dto.ItemLookupFilterDTO;
 import com.digithink.zsretail.core.dto.ItemLookupLineDTO;
 
 /**
@@ -28,7 +31,9 @@ import com.digithink.zsretail.core.dto.ItemLookupLineDTO;
  * are left out,
  * as by the item pickers (a pack never enters the cart). Search: code, name, ERP item number, and the items of a
  * barcode (their ids, read before by ItemService as for GET /item/search); a NAV_ITEM line matches when one of its
- * variants does. Active: active 1 or null.
+ * variants does. Active: active 1 or null. 3.10.0: optional filters (ItemLookupFilterDTO: catégorie, famille,
+ * sous-famille, section, division), met by the item beside the search; a NAV_ITEM line again when one of its variants
+ * meets them, with the count of all its active variants. Without a filter the statement is the one of before.
  * <p>
  * Scopes FAMILY, SUBFAMILY, CATEGORY, SECTION: code and name of the active rows, the parent's name for a sous-famille
  * (its famille) and a section (its sous-famille, by code).
@@ -57,12 +62,19 @@ public class ItemLookupQuery {
 	 * One page of lines of a scope. like: the search, lower case with % around it, null = every line; barcodeItemIds:
 	 * the items whose barcode matches the search (scope ITEM), empty when none.
 	 */
-	@SuppressWarnings("unchecked")
 	public Page<ItemLookupLineDTO> page(String scope, String like, Collection<Long> barcodeItemIds, Pageable page) {
+		return page(scope, like, barcodeItemIds, null, page);
+	}
+
+	/** The same, only the items that meet the filter (scope ITEM; the other scopes have none); null: every item. */
+	@SuppressWarnings("unchecked")
+	public Page<ItemLookupLineDTO> page(String scope, String like, Collection<Long> barcodeItemIds,
+			ItemLookupFilterDTO filter, Pageable page) {
 		boolean filtered = like != null;
 		boolean withIds = filtered && barcodeItemIds != null && !barcodeItemIds.isEmpty();
-		String from = from(scope, filtered, withIds);
-		Map<String, Object> parameters = new LinkedHashMap<>();
+		Map<String, String> levels = ITEM.equals(scope) ? levelsOf(filter) : Collections.emptyMap();
+		String from = from(scope, filtered, withIds, levels.keySet());
+		Map<String, Object> parameters = new LinkedHashMap<>(levels);
 		if (filtered) {
 			parameters.put("q", like);
 		}
@@ -106,15 +118,52 @@ public class ItemLookupQuery {
 				+ " COUNT(*) OVER() AS total_count FROM (" + from + ") x" + order;
 	}
 
+	/** The filters that are set, by parameter name ({@link #LEVELS}). */
+	private static Map<String, String> levelsOf(ItemLookupFilterDTO filter) {
+		Map<String, String> levels = new LinkedHashMap<>();
+		if (filter != null) {
+			put(levels, "category", filter.getCategory());
+			put(levels, "family", filter.getFamily());
+			put(levels, "subFamily", filter.getSubFamily());
+			put(levels, "section", filter.getSection());
+			put(levels, "division", filter.getDivision());
+		}
+		return levels;
+	}
+
+	private static void put(Map<String, String> levels, String name, String code) {
+		if (code != null && !code.trim().isEmpty()) {
+			levels.put(name, code.trim());
+		}
+	}
+
+	/** The condition of each filter on an item (%1$s: its alias), the code as the parameter of the same name. */
+	private static final Map<String, String> LEVELS = new LinkedHashMap<>();
+	static {
+		LEVELS.put("category", "(%1$s.category_code = :category OR ((%1$s.category_code IS NULL OR %1$s.category_code = '')"
+				+ " AND %1$s.item_family_id IN (SELECT lf.id FROM item_family lf WHERE lf.category_code = :category)))");
+		LEVELS.put("family", "%1$s.item_family_id IN (SELECT lf.id FROM item_family lf WHERE lf.code = :family)");
+		LEVELS.put("subFamily",
+				"%1$s.item_sub_family_id IN (SELECT ls.id FROM item_sub_family ls WHERE ls.code = :subFamily)");
+		LEVELS.put("section", "%1$s.section_code = :section");
+		LEVELS.put("division", "%1$s.division_code = :division");
+	}
+
 	/** The derived table of a scope (public for the query test); :q and :ids as {@link #page} sets them. */
 	public static String from(String scope, boolean filtered, boolean withIds) {
+		return from(scope, filtered, withIds, Collections.emptySet());
+	}
+
+	/** The same with filters on the items, by their names (category, family, subFamily, section, division). */
+	private static String from(String scope, boolean searched, boolean withIds, Set<String> levels) {
+		boolean filtered = searched || !levels.isEmpty();
 		switch (scope) {
 			case ITEM: {
 				// A NAV line matches when one of its active variants does: the matching numbers in a derived table joined
 				// to the group (as the item cards' query), so the group still counts all its active variants
 				String matched = !filtered ? ""
 						: " JOIN (SELECT DISTINCT m.nav_item_no AS nav FROM item m WHERE " + active("m")
-								+ " AND m.nav_item_no IS NOT NULL AND " + match("m", withIds) + ") kn ON kn.nav = i.nav_item_no";
+								+ " AND m.nav_item_no IS NOT NULL AND " + match("m", searched, withIds, levels) + ") kn ON kn.nav = i.nav_item_no";
 				String navItems = "SELECT CAST('NAV_ITEM' AS varchar(10)) AS kind, 0 AS kind_order, MIN(i.id) AS id,"
 						+ " i.nav_item_no AS code, MIN(i.name) AS name, CAST(NULL AS varchar(255)) AS variant_description,"
 						+ " i.nav_item_no AS nav_item_no, COUNT(*) AS variant_count, CAST(NULL AS varchar(255)) AS parent_name"
@@ -122,7 +171,7 @@ public class ItemLookupQuery {
 						+ " GROUP BY i.nav_item_no";
 				String rows = "SELECT CAST('ROW' AS varchar(10)), 1, i.id, i.item_code, i.name, i.variant_description,"
 						+ " i.nav_item_no, 1, CAST(NULL AS varchar(255)) FROM item i WHERE " + active("i")
-						+ (filtered ? " AND " + match("i", withIds) : "");
+						+ (filtered ? " AND " + match("i", searched, withIds, levels) : "");
 				return navItems + " UNION ALL " + rows;
 			}
 			case FAMILY:
@@ -144,6 +193,16 @@ public class ItemLookupQuery {
 	private static String active(String alias) {
 		return "(" + alias + ".active IS NULL OR " + alias + ".active = 1) AND (" + alias + ".type IS NULL OR " + alias
 				+ ".type <> 'PACKAGE')";
+	}
+
+	/** What an item must meet: the search when there is one, and each filter. */
+	private static String match(String alias, boolean searched, boolean withIds, Set<String> levels) {
+		List<String> conditions = new ArrayList<>();
+		if (searched) {
+			conditions.add(match(alias, withIds));
+		}
+		levels.forEach(level -> conditions.add(String.format(LEVELS.get(level), alias)));
+		return String.join(" AND ", conditions);
 	}
 
 	/** The search on an item: code, name, ERP item number, and the items of a matching barcode (:ids). */

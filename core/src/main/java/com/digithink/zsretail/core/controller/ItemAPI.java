@@ -34,6 +34,7 @@ import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.dto.AdjustCostRequestDTO;
 import com.digithink.zsretail.core.dto.ItemStockMovementDTO;
 import com.digithink.zsretail.core.dto.AdjustStockRequestDTO;
+import com.digithink.zsretail.core.dto.ItemLookupFilterDTO;
 import com.digithink.zsretail.core.dto.ItemLookupLineDTO;
 import com.digithink.zsretail.core.dto.PosLevelDTO;
 import com.digithink.zsretail.core.dto.PricingResult;
@@ -445,15 +446,16 @@ public class ItemAPI extends _BaseController<Item, Long, ItemService> {
 	 * Promotions for variants, step 4 (2026-10-23): GET /item/lookup?scope&q&page&size, the target lookup of the
 	 * promotion form, read only: {content, totalElements, totalPages, number, size}. scope ITEM: NAV_ITEM lines (every
 	 * variant of an ERP item number) and ROW lines (one item) in one list; FAMILY, SUBFAMILY, CATEGORY, SECTION: their
-	 * rows (ItemLookupQuery). size at most 50. An unknown scope: 400.
+	 * rows (ItemLookupQuery). size at most 100. An unknown scope: 400. 3.10.0, scope ITEM: &category&family&subFamily
+	 * &section&division, optional, codes: only the items that meet them all (ItemLookupFilterDTO).
 	 */
 	@GetMapping("/lookup")
 	public ResponseEntity<?> lookup(@RequestParam(defaultValue = "ITEM") String scope,
-			@RequestParam(defaultValue = "") String q,
+			@RequestParam(defaultValue = "") String q, ItemLookupFilterDTO filter,
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
 		try {
-			Page<ItemLookupLineDTO> lines = service.lookup(scope, q, page, size);
+			Page<ItemLookupLineDTO> lines = service.lookup(scope, q, filter, page, size);
 			Map<String, Object> response = new HashMap<>();
 			response.put("content", lines.getContent());
 			response.put("totalElements", lines.getTotalElements());

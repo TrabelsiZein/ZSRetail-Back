@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import com.digithink.zsretail.core.dto.ItemLookupFilterDTO;
 import com.digithink.zsretail.core.dto.ItemLookupLineDTO;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ItemBarcode;
@@ -382,17 +383,22 @@ public class ItemService extends _BaseService<Item, Long> {
 	 * and name, scope ITEM also the ERP item number and the barcodes (two steps, as {@link #searchItemsForPurchase}).
 	 */
 	public Page<ItemLookupLineDTO> lookup(String scope, String search, int page, int size) {
+		return lookup(scope, search, null, page, size);
+	}
+
+	/** 3.10.0: the same, the items only of these levels (scope ITEM; null: every item). */
+	public Page<ItemLookupLineDTO> lookup(String scope, String search, ItemLookupFilterDTO filter, int page, int size) {
 		String kind = scope == null ? "" : scope.trim().toUpperCase(java.util.Locale.ROOT);
 		ItemLookupQuery.from(kind, false, false); // an unknown scope is refused before any read
 		String likeValue = StringUtils.hasText(search) ? "%" + search.trim().toLowerCase() + "%" : null;
 		List<Long> barcodeItemIds = likeValue == null || !ItemLookupQuery.ITEM.equals(kind) ? List.of()
 				: itemBarcodeRepository.findItemIdsByBarcodeLike(likeValue, PageRequest.of(0, BARCODE_MATCHES_LIMIT));
-		return itemLookupQuery.page(kind, likeValue, barcodeItemIds,
+		return itemLookupQuery.page(kind, likeValue, barcodeItemIds, filter,
 				PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), LOOKUP_MAX_SIZE)));
 	}
 
-	/** The largest page of the target lookup. */
-	static final int LOOKUP_MAX_SIZE = 50;
+	/** The largest page of the target lookup (3.10.0: 100, what the popup loads at each scroll). */
+	static final int LOOKUP_MAX_SIZE = 100;
 
 	public Page<Item> searchItemsForPurchase(String search, Pageable pageable) {
 		String likeValue = StringUtils.hasText(search) ? "%" + search.toLowerCase() + "%" : null;
