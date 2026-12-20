@@ -615,7 +615,7 @@ uses it for the numbering only.
 Decided with the 3a + 3b report (2026-12-13): the vouchers switch stays independent of the exchanges switch; the
 fallback to today's number for a store code unsafe in a barcode, the counter's transaction, the missing row created by
 the first voucher and the help text are accepted. **Still open, carried to 3.8.0 (3.7.0 closed without it,
-2026-12-14), then to the next version (3.8.0 closed without it, 2026-12-14): the 58 mm barcode scan test** of a `VOU-<store code>-yyyyMM-NNNNNN` voucher (print one on 58 mm paper and
+2026-12-14), then to the next versions (3.8.0 to 3.10.0 closed without it): the 58 mm barcode scan test** of a `VOU-<store code>-yyyyMM-NNNNNN` voucher (print one on 58 mm paper and
 scan it at a till).
 
 **No store calls the new endpoints yet** (part 3d): switch off or on, the POS machines behave as today. What 3c adds at

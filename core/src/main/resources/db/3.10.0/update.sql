@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.10.0 (in progress) — the fixed key of each loyalty level (loyalty-level-key), the promotions
+-- Version 3.10.0 (closed 2026-12-20) — the fixed key of each loyalty level (loyalty-level-key), the promotions
 -- for loyalty members (promotion-members), the stores that receive them (ho-loyalty-enabled), the promotions on
 -- several targets (promotion-targets), their soldé condition (promotion-clearance), the address of a store
 -- (ho-store-address), the suspension of the use of loyalty points (loyalty-suspension), release-notes
@@ -122,10 +122,21 @@ GO
 -- <<< section loyalty-suspension
 
 -- >>> section release-notes
--- What the application shows of 3.10.0 (French), written again at each run. Empty until a step tells the users
--- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
--- ('3.10.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
+-- What the application shows of 3.10.0 (French), written again at each run, from CHANGELOG.md at the close.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.10.0';
+INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
+('3.10.0', 'NEW', N'Promotions : une promotion peut être réservée aux adhérents fidélité, à tous ou à certains niveaux. La caisse retient le meilleur prix pour le client, indique « Prix membre » sur la ligne et recalcule le ticket quand l''adhérent est ajouté ou retiré. Les codes promo réservés aux adhérents suivent la même règle.'),
+('3.10.0', 'NEW', N'Promotions : une promotion peut porter sur plusieurs catégories, familles, sous-familles ou sections à la fois (un seul niveau par promotion), ou sur une ou plusieurs divisions quand les articles en ont une.'),
+('3.10.0', 'NEW', N'Promotions : une promotion peut concerner tous les articles, seulement les articles soldés, ou seulement ceux qui ne sont pas soldés.'),
+('3.10.0', 'NEW', N'Promotions : les articles d''un groupe peuvent être importés depuis un fichier Excel (2 000 lignes au plus : numéro d''article, code article ou code-barres). Chaque ligne refusée indique sa raison.'),
+('3.10.0', 'NEW', N'Fidélité : le programme peut suspendre l''utilisation des points entre deux dates, par exemple pendant les soldes. Les points continuent d''être gagnés, et un retour les rend.'),
+('3.10.0', 'NEW', N'Siège : la fiche d''un magasin peut contenir son adresse ; le bouton « Ouvrir le magasin » l''ouvre dans un nouvel onglet.'),
+('3.10.0', 'NEW', N'Modèles de tickets : le ticket de vente a deux nouvelles options, « Afficher la TVA » (activée) et « Afficher le prix HT » (désactivée). La TVA est une mention légale : vérifiez avec votre comptable avant de la masquer.'),
+('3.10.0', 'IMPROVE', N'Siège et magasins : ces nouvelles promotions et la suspension des points demandent des magasins en version 3.10.0. Une modification faite au siège arrive au magasin en 30 minutes au plus, ou tout de suite avec « Exécuter » sur la tâche « Copies depuis le siège ».'),
+('3.10.0', 'IMPROVE', N'Promotions : une promotion inactive se réactive depuis la liste avec le bouton « Activer ». La liste et la caisse restent rapides avec un groupe de 2 000 articles.'),
+('3.10.0', 'FIX', N'Paiement : le HT et la TVA du ticket suivent le total quand un code promo ou la carte d''une convention est ajouté ou retiré sur la page de paiement.'),
+('3.10.0', 'FIX', N'Caisse : un code promo qui ne s''applique plus est retiré du ticket avec un message.'),
+('3.10.0', 'FIX', N'Passation de caisse : un utilisateur qui ne tient pas la caisse voit la raison du refus, au lieu d''une erreur.');
 GO
 -- <<< section release-notes
 

@@ -105,3 +105,17 @@ two calls write two events). The same filter change would carry the point above 
 enforced by the server: a sale made with a visit token (decision 6 is the front's; the claim `visit` is what the
 store's sale endpoints would read), and a visit that ends by its four hours while the tab is closed leaves no
 `POS_VISIT_ENDED` (its start event bounds it).
+
+## Screen tests carried from 3.10.0
+
+Logged 2026-12-20, at the close of 3.10.0. Each is covered by automatic tests; none was seen on screen (or no result was
+recorded). Remove a line when it is done.
+
+| What | Since | How to see it |
+|---|---|---|
+| Use of points suspended, at store B | 3.10.0 | Seen at the head office and store D. At store B (loyalty of the head office, `HEAD_OFFICE`): the two dates read only on the programme page, the points panel disabled at the payment |
+| "Importer (Excel)" on a locked form | 3.10.0 | Open a promotion on a group of items already used in a sale: the import is off |
+| ERP item numbers of an Excel import | 3.10.0 | Needs items with variants (a ZEN database): a file of ERP item numbers gives one chip "toutes les variantes" each, with its name |
+| A `VOU-<store code>-yyyyMM-NNNNNN` voucher barcode on 58 mm paper | 3.7.0 | Print one and scan it at a till (`exchange.md`, part 3c) |
+| The slip of "Ouvrir le tiroir" | 3.9.0 | On a real receipt printer with its drawer: only a simulated print window was used |
+| The topics of 3.9.1 | 3.9.1 | No result recorded: the switch "Tickets en attente", the reason and authorisation number of a prélèvement, the two rights of a return's type |

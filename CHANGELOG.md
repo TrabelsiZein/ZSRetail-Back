@@ -4,11 +4,54 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
-## 3.10.0 — in progress (branch `release/3.10.0`, opened from tag `v3.9.1` on 2026-12-19)
+## 3.10.0 — closed 2026-12-20 (branch `release/3.10.0`, tag `v3.10.0`, opened from tag `v3.9.1` on 2026-12-19)
 
-Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the promotion's fields and rules), B3
-(the engine), B4 (the check at the sale), B5 (the copy to the stores), F2 (the till) and F3 (the pages) built.
-Topic: ZEN's promotions (several targets, the division, the soldé articles), step 1 (the back end) and step 2 (the pages).
+### What 3.10.0 brings, by topic
+1. **Promotions for loyalty members.** A promotion may be kept for the loyalty members, all of them or some levels. The till
+   gives the customer the best of the public, the member and the convention price, one discount per line, marks "Prix membre",
+   and prices the ticket again when the member is added, taken off or changes level. The server checks each member price at the
+   payment, the hold and the exchange. A level may be renamed without losing its promotions.
+2. **Promotions on several targets.** One promotion may name several catégories, familles, sous-familles or sections (one level
+   per promotion); their pieces count together.
+3. **Promotions on a division.** "Division" is a new target, below the catégorie, where the items carry one.
+4. **Promotions and soldé articles.** A promotion may be for all the articles, the soldés only, or the others only.
+5. **The items of a promotion from Excel.** Up to 2,000 lines (ERP item number, item code or barcode); each refused line says
+   why. With 2,000 items the till, the promotions list and the copy to the stores stay fast.
+6. **Use of loyalty points suspended between two dates** (the soldes). On these days points cannot be used, they are still
+   earned, and a return gives them back. Same dates for all the stores of a head office's programme.
+7. **"Ouvrir le magasin" on the Stores page** (head office). A store may have its address; a button opens it in a new tab.
+8. **The sale ticket: two switches** in "Modèles de tickets", "Afficher la TVA" (on) and "Afficher le prix HT" (off).
+9. **Corrections.** The HT and the VAT of a ticket whose total is changed on the payment page; a promo code that no longer
+   applies leaves the ticket with a message and its own event; who does not hold the drawer is told why ("Passation de
+   caisse", a 500 since 3.9.0); "Activer" on an inactive promotion.
+
+### Before deployment (a database at 3.9.1)
+1. **The script before the WAR**, on each installation (the head office and every store): `db/3.10.0/update.sql` (sqlcmd
+   `-I -f 65001`; in SSMS open it as UTF-8), then the 3.10.0 WAR of the installation's type and the 3.10.0 front, together, and
+   reload the till's pages. It stops, changing nothing, while `APP_VERSION` is not 3.9.1 or 3.10.0. **A database that already
+   received an early 3.10.0 must run it again before the new WAR**: it may lack the last sections. It may run any number of
+   times.
+2. **The head office first, then every store.** Promotions on several targets, on a division, with a soldé condition or for
+   loyalty members, and the points suspension, need **every store on 3.10.0**. The head office sends these promotions only to
+   the stores on 3.10.0 or later (those for members also need the store's loyalty to be the head office's and switched on). An
+   older store does not know the suspension dates: **it keeps accepting points**. A store that reaches 3.10.0 receives the
+   promotions and the dates without a new save.
+3. **A change takes up to 30 minutes to reach a store.** A promotion or a suspension saved at the head office arrives at the
+   store's next copy (every 30 minutes by default), or at once with "Exécuter" on the job "Copies depuis le siège" (page "Lien
+   siège" of the store). A payment page already open reads the dates when it is opened again; the server refuses meanwhile.
+4. **Nothing changes for a customer who sets nothing**: no new configuration key, no new right, existing promotions, programmes
+   and tickets as before. "Afficher la TVA" turned off removes a legal mention: check with the accountant first.
+
+### Carried to the next version
+Detail: `docs/roadmap/open-points.md`, "Screen tests carried from 3.10.0".
+- Not tested on screen in 3.10.0: the points suspension at store B (tested at the head office and store D); the locked form with
+  "Importer (Excel)" (a promotion already used in a sale); the ERP item numbers of an Excel import, on an installation whose
+  items have variants.
+- Still open from before: the 58 mm scan test of a `VOU-<store code>-yyyyMM-NNNNNN` voucher barcode (since 3.7.0); the slip of
+  "Ouvrir le tiroir" on a real receipt printer (3.9.0); no screen test result recorded for the topics of 3.9.1 (the switch
+  "Tickets en attente", the reason and number of a prélèvement, the two rights of a return's type).
+
+The steps in detail:
 
 ### Features
 - Promotions for loyalty members, B1: each level of a loyalty programme has a fixed key (`loyalty_program_level.level_key`),
@@ -121,7 +164,7 @@ Topic: ZEN's promotions (several targets, the division, the soldé articles), st
   section (the table `promotion_target`, empty), the `promotion-clearance` section (`promotion.clearance_condition`, null), the
   `ho-loyalty-enabled` section (`ho_store.loyalty_enabled`, on a head office), the
   `ho-store-address` section (`ho_store.web_address`, on a head office), the `loyalty-suspension` section
-  (`loyalty_program.redemption_suspended_from`, `redemption_suspended_to`, null), an empty `release-notes` section and `APP_VERSION` 3.10.0.
+  (`loyalty_program.redemption_suspended_from`, `redemption_suspended_to`, null), the French `release-notes` and `APP_VERSION` 3.10.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build
