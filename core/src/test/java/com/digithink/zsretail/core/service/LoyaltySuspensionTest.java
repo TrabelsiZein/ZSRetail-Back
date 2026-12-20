@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,7 +24,9 @@ import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
+import com.digithink.zsretail.core.support.InMemoryEventLog;
 import com.digithink.zsretail.core.support.InMemoryLoyalty;
+import com.digithink.zsretail.core.support.InMemoryStock;
 
 /**
  * 3.10.0, ZEN (docs/modules/loyalty.md, "Suspension of the use of points"): between two days of the programme, both
@@ -165,6 +169,28 @@ class LoyaltySuspensionTest {
 		Map<String, String> after = AdminEvents.describe(program);
 		assertEquals(TODAY.format(DAY), after.get(FROM));
 		assertEquals(TODAY.plusDays(3).format(DAY), after.get(TO));
+	}
+
+	@Test
+	@DisplayName("The event \"Programme de fidélité enregistré\" of a save: the two days before and after, when set, changed"
+			+ " and cleared; a day that did not change is not named")
+	void eventBeforeAndAfter() {
+		InMemoryEventLog log = new InMemoryEventLog();
+		InMemoryStock.set(service, LoyaltyService.class, "adminEvents", new AdminEvents(log.eventLog()));
+		program.setName("Fidélité");
+		LocalDate from = LocalDate.of(2027, 1, 10);
+		LocalDate to = LocalDate.of(2027, 2, 20);
+		service.updateProgram(program.getId(), request(null, from, to));
+		service.updateProgram(program.getId(), request(null, from, to.plusDays(2)));
+		service.updateProgram(program.getId(), request(null, null, null));
+
+		String changed = "Programme de fidélité FID modifié : ";
+		assertEquals(List.of("LOYALTY_PROGRAM_SAVED", "LOYALTY_PROGRAM_SAVED", "LOYALTY_PROGRAM_SAVED"), log.codes());
+		assertEquals(List.of(
+				changed + FROM + " : — → 10/01/2027 ; " + TO + " : — → 20/02/2027.",
+				changed + TO + " : 20/02/2027 → 22/02/2027.",
+				changed + FROM + " : 10/01/2027 → — ; " + TO + " : 22/02/2027 → —."),
+				log.rows.stream().map(row -> row.getDetails()).collect(Collectors.toList()));
 	}
 
 	// ─── Fixtures ────────────────────────────────────────────────
