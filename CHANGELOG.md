@@ -8,7 +8,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 Topic: promotions for loyalty members. Steps B1 (the levels' fixed key), B2 (the promotion's fields and rules), B3
 (the engine), B4 (the check at the sale), B5 (the copy to the stores), F2 (the till) and F3 (the pages) built.
-Topic: ZEN's promotions (several targets, the division, the soldé articles), step 1, the back end.
+Topic: ZEN's promotions (several targets, the division, the soldé articles), step 1 (the back end) and step 2 (the pages).
 
 ### Features
 - Promotions for loyalty members, B1: each level of a loyalty programme has a fixed key (`loyalty_program_level.level_key`),

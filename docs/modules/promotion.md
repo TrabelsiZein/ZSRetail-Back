@@ -165,7 +165,7 @@ Tests: `PromotionAllItemsScopeTest` (`freeTable`: buy 2 get 1 and buy 3 get 2, t
 - **`src/views/admin/PromotionsManagement.vue`** — Full CRUD admin page:
   - Type picker (3 cards: Simple Discount, Quantity Promotion, Cart Discount)
   - Two-column modal with all fields; item search autocomplete for ITEM scope
-  - Scope select: Item / Group of items / Family / Subfamily / All items. ALL_ITEMS shows no target picker, only a hint that more specific promotions take precedence (`admin.promotions.fields.allItemsHint`); the list shows just the scope badge
+  - Scope select: Item / Group of items / Family / Subfamily / All items, with Catégorie, Section and Division where the installation has them. The five levels take several targets (3.10.0, see **The form: several targets, division, soldé**). ALL_ITEMS shows no target picker, only a hint that more specific promotions take precedence (`admin.promotions.fields.allItemsHint`); the list shows just the scope badge
   - Fields locked when `usageCount > 0`: code, requiresCode, scope, item/family/subfamily, min quantity/amount, benefitType, discount/freeQuantity fields (name, dates, active, priority, time/day remain editable)
   - Deactivate (Pause) button on active promotions — calls `PUT /promotion/{id}` with `active: false`
   - Yellow warning banner in modal when promotion has been used
@@ -261,7 +261,8 @@ tables are empty (EMTOP, Happyness): the scopes are not offered and an item with
 ### Several targets of the same level (3.10.0, ZEN)
 
 ZEN's families are per catégorie ("Homme" is one famille in Vêtements, another in Chaussures): one promotion may have
-several familles, or several sous-familles, sections or catégories. Back end only for now; the form still makes one target.
+several familles, or several sous-familles, sections or catégories. The screens: "The form: several targets, division, soldé"
+below.
 
 - **Stored** (`Promotion.targets`, table `promotion_target`): two targets or more, each its level and its code, the
   promotion's own column (`item_family_id`...) then null. **One target is stored as it always was**, in its own column and
@@ -333,9 +334,36 @@ A head office sends these promotions as it sends those for loyalty members (belo
 - **At the store** (`PromotionDownHandler`) the codes are stored as they come: a famille not in the store yet does not hold the
   promotion back (one log line), its articles match once they are there. A promotion on one target waits for it, as before.
 - **A code changed at the head office** sends the promotions that have it among their targets again (`PromotionTargetCodes`).
-- The Stores page's warning for older stores speaks of the promotions for loyalty members only: to extend with the form.
+- **The Stores page** says it in the details of a store older than 3.10.0 whose promotions are the head office's
+  (`promotionsIgnored`); when its loyalty is the head office's too, the sentence names the promotions for members as well.
 - Tests: `HoPromotionServiceTest` (`targetsToTheStoresThatKnowThem`, `targetsFollowTheHeartbeat`),
   `PromotionDownHandlerTest.severalTargets`, `PromotionTargetsTest.renamedAtTheHeadOffice`.
+
+### The form: several targets, division, soldé (3.10.0, ZEN)
+
+Front: `PromotionsManagement.vue`, the rules in `src/libs/promotion-targets.js` (pure), the popup
+`components/admin/TargetLevelsModal.vue`, the filters `components/admin/LevelFilters.vue`.
+
+- **Targets**: for the scopes catégorie, famille, sous-famille, section and division, the list adds a target, each one a chip
+  that can be taken off; the list button opens the popup. Catégorie, section and division are offered only where the
+  installation has some (`GET /item/divisions` for the last). The form has one scope, so one level; the server's
+  `PROMOTION_TARGETS_MIXED` remains as a fallback. A code unknown here has the badge "introuvable ici".
+- **The popup** shows the whole level, in the order of its codes, without pages (the lists the page has already read): a
+  text, the filters of the levels above (each limits the ones below; a choice that no longer fits is cleared), "Tout cocher"
+  for the rows shown, ticks hidden by a filter kept and counted. Active rows only; a target that is inactive or gone stays
+  ticked.
+- **A parent or its rows**: a row with a level below can be opened; inside, "Prendre toute la famille" makes the parent
+  itself the target, or the rows are ticked. A parent includes what is created in it later, ticked rows do not: the popup
+  says it. The form's scope follows the level confirmed. Ticks of another level are kept, and shown as blocking, until
+  "Décocher et choisir ici".
+- **Soldé condition**: three radios, "Tous les articles" first. Shown where the installation has catégories, sections or
+  divisions, or when the promotion already has a condition; never on a ticket discount. So EMTOP, Happyness and ParaFendri
+  see the form of before, with several targets on famille and sous-famille.
+- **Sent**: always `targets` (an empty list for the other scopes) and `clearanceCondition` (`targetFieldsToSend`).
+  "Dupliquer" copies both. A promotion used in a sale: both locked, with the other fields.
+- **The list**: one target by its name, several as "4 familles" with the names in a tooltip (the first 20, then "et n de
+  plus"); a badge for the soldé condition.
+- Checks: `tools/promotion-targets-check.mjs` (the rules, the popup, the form, the list, the Stores page).
 
 ### Every variant of a NAV item (3.1.0, ZEN), step 1
 
@@ -392,8 +420,9 @@ office copy and `Item` equality, 2 counting across cart lines (every scope, deci
   `NavItemService.namesOf`, `ItemRepository.NAV_ITEM_NAMES` (a seek on `ix_item_nav_item_no` on ZEN's French_CI_AS,
   plan checked); test `NavItemQueryTest.names`.
 - **Target lookup (step 4, 2026-10-23)**: a list button beside each target field of the form (item, free item, group
-  items, famille, sous-famille, catégorie, section) opens `LookupModal.vue` (`components/admin`): a search (300 ms), a
-  page of 20 lines, the total, the pages; single = a click picks and closes, multiple (group items) = a box per line
+  items) opens `LookupModal.vue` (`components/admin`; since 3.10.0 the levels have their own popup, `TargetLevelsModal.vue`,
+  above): a search (300 ms), a page of 20 lines, the total, the pages (3.10.0, the form passes the two optional properties:
+  `endless`, 100 lines at a time while scrolling instead of pages, and `tree`, the filters of the API below); single = a click picks and closes, multiple (group items) = a box per line
   and "Add (n)". The typed searches are unchanged. API `GET /item/lookup?scope&q&page&size` (core, read only, size at
   most 100, 50 before 3.10.0; 3.10.0, scope ITEM: the optional filters `category`, `family`, `subFamily`, `section`,
   `division`, codes, the catégorie as a promotion reads it; `ItemService.lookup`, `ItemLookupQuery`, native SQL): scope ITEM gives, in one UNION ALL, a `NAV_ITEM` line
