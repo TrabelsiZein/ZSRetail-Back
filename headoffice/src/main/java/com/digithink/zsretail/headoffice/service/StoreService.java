@@ -512,6 +512,10 @@ public class StoreService extends _BaseService<Store, Long> {
 				!= HoPromotionService.receivesMembers(version, loyaltyOwner, loyaltyOn)) {
 			reserved.membersForStore(id);
 		}
+		// 3.10.0: the same for the promotions on several targets, on a division or with a soldé condition (its version only)
+		if (reserved != null && HoPromotionService.receivesTargets(before) != HoPromotionService.receivesTargets(version)) {
+			reserved.targetsForStore(id);
+		}
 		if (loyalty != null && !HoLoyaltyService.keepsLevelKeys(before) && HoLoyaltyService.keepsLevelKeys(version)) {
 			loyalty.levelKeysForStore(id);
 		}

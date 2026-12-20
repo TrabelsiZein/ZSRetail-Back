@@ -34,6 +34,7 @@ import com.digithink.zsretail.core.model.ItemSection;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
@@ -44,6 +45,7 @@ import com.digithink.zsretail.core.repository.ItemSectionRepository;
 import com.digithink.zsretail.core.repository.ItemSubFamilyRepository;
 import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.service.PromotionService;
+import com.digithink.zsretail.core.service.PromotionTargetRule;
 import com.digithink.zsretail.store.holink.dto.DownApplyResult;
 import com.digithink.zsretail.store.holink.enumeration.DownRecordStatus;
 import com.digithink.zsretail.store.holink.model.DownRecord;
@@ -330,6 +332,42 @@ class PromotionDownHandlerTest {
 		assertFalse(copy(gold).has("memberOnly"), "for everybody: the JSON of before");
 		assertEquals(1, apply(gold).getApplied());
 		assertNull(stored("GOLD").getMemberOnly());
+	}
+
+	@Test
+	@DisplayName("3.10.0 (ZEN): several targets, stored by their codes (one not in this store yet waits for nothing); twice,"
+			+ " nothing written; another list, one target, then none; a division and the soldé condition the same way")
+	void severalTargets() throws Exception {
+		Promotion families = hoPromotion("FAM", PromotionScope.ITEM_FAMILY);
+		families.setTargets(PromotionTargetRule.targets(PromotionScope.ITEM_FAMILY, Arrays.asList("VET-M", "NOT-HERE")));
+		assertEquals(1, apply(families).getApplied());
+		assertEquals(families.getTargets(), stored("FAM").getTargets());
+		assertNull(stored("FAM").getItemFamily());
+		assertEquals(DownRecordStatus.APPLIED, tracked("FAM").getStatus());
+		assertEquals(1, apply(families).getUnchanged());
+
+		families.setTargets(PromotionTargetRule.targets(PromotionScope.ITEM_FAMILY, Arrays.asList("VET-M", "CHA-M")));
+		usages.put(stored("FAM").getId(), 3L); // used here: the head office's change is applied all the same
+		assertEquals(1, apply(families).getApplied());
+		assertEquals(families.getTargets(), stored("FAM").getTargets());
+
+		families.setScope(PromotionScope.ALL_ITEMS);
+		families.setTargets(null);
+		assertFalse(copy(families).has("targetCodes"), "the JSON of before");
+		assertEquals(1, apply(families).getApplied());
+		assertTrue(stored("FAM").getTargets().isEmpty());
+
+		Promotion division = hoPromotion("DIV", PromotionScope.DIVISION);
+		division.setTargets(PromotionTargetRule.targets(PromotionScope.DIVISION, Arrays.asList("HOMME")));
+		division.setClearanceCondition(PromotionClearance.NOT_CLEARANCE);
+		assertEquals(1, apply(division).getApplied());
+		assertEquals(division.getTargets(), stored("DIV").getTargets());
+		assertEquals(PromotionClearance.NOT_CLEARANCE, stored("DIV").getClearanceCondition());
+		assertEquals(1, apply(division).getUnchanged());
+		division.setClearanceCondition(PromotionClearance.ALL);
+		assertFalse(copy(division).has("clearanceCondition"));
+		assertEquals(1, apply(division).getApplied());
+		assertNull(stored("DIV").getClearanceCondition());
 	}
 
 	@Test

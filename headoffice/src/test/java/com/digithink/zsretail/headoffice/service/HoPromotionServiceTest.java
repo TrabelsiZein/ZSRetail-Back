@@ -37,12 +37,14 @@ import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.PromotionHeadOfficeHooks;
 import com.digithink.zsretail.core.service.PromotionService;
+import com.digithink.zsretail.core.service.PromotionTargetRule;
 import com.digithink.zsretail.core.service._BaseService;
 import com.digithink.zsretail.core.support.InMemoryItems;
 import com.digithink.zsretail.headoffice.dto.PromotionTargetsDTO;
@@ -427,6 +429,83 @@ class HoPromotionServiceTest {
 		beat(storeService, b, "3.10.1", "HEAD_OFFICE", true); // the head office's programme again
 		answer = pull(b, answer.getCursor());
 		assertEquals(Collections.singletonList("ALL"), codes(answer));
+	}
+
+	@Test
+	@DisplayName("3.10.0 (ZEN): several targets, a division or the soldé condition go to a store of 3.10.0 or later, by their"
+			+ " codes; an older store, or one never heard, gets them as removed; a promotion of before: the JSON of before")
+	void targetsToTheStoresThatKnowThem() throws Exception {
+		a.setAppVersion("3.10.0");
+		b.setAppVersion("3.9.1");
+		Store silent = store(6L, "RS06");
+		Promotion families = promotion(null, "FAM");
+		families.setScope(PromotionScope.ITEM_FAMILY);
+		families.setTargets(PromotionTargetRule.targets(PromotionScope.ITEM_FAMILY, Arrays.asList("VET-M", "CHA-M")));
+		promotionService.save(families);
+		Promotion division = promotion(null, "DIV");
+		division.setScope(PromotionScope.DIVISION);
+		division.setTargets(PromotionTargetRule.targets(PromotionScope.DIVISION, Arrays.asList("HOMME")));
+		promotionService.save(division);
+		Promotion solde = promotion(null, "SOLDE");
+		solde.setScope(PromotionScope.ALL_ITEMS);
+		solde.setClearanceCondition(PromotionClearance.CLEARANCE_ONLY);
+		promotionService.save(solde);
+		Promotion all = promotion(null, "ALL");
+		all.setScope(PromotionScope.ALL_ITEMS);
+		all.setClearanceCondition(PromotionClearance.ALL);
+		promotionService.save(all);
+
+		Map<String, JsonNode> copies = service.load(a, Arrays.asList("FAM", "DIV", "SOLDE", "ALL"));
+		assertEquals(4, copies.size());
+		assertEquals("[\"CHA-M\",\"VET-M\"]", copies.get("FAM").get("targetCodes").toString());
+		assertEquals("ITEM_FAMILY", copies.get("FAM").get("scope").asText());
+		assertFalse(copies.get("FAM").has("clearanceCondition"));
+		assertEquals("[\"HOMME\"]", copies.get("DIV").get("targetCodes").toString());
+		assertEquals("CLEARANCE_ONLY", copies.get("SOLDE").get("clearanceCondition").asText());
+		assertFalse(copies.get("SOLDE").has("targetCodes") || copies.get("ALL").has("targetCodes")
+				|| copies.get("ALL").has("clearanceCondition"), "the JSON of before");
+
+		for (Store older : Arrays.asList(b, silent)) {
+			CopiesDownAnswerDTO answer = pull(older, "");
+			assertEquals(Collections.singletonList("ALL"), codes(answer), older.getCode());
+			assertEquals(1, service.load(older, Arrays.asList("FAM", "DIV", "SOLDE", "ALL")).size());
+		}
+	}
+
+	@Test
+	@DisplayName("3.10.0 (ZEN): they go out by themselves at the heartbeat of the store upgraded, once, without a save; only"
+			+ " those addressed to it; a store gone back to an older version gets them as removed")
+	void targetsFollowTheHeartbeat() throws Exception {
+		StoreService storeService = new StoreService();
+		inject(storeService, StoreService.class, "storeRepository", storeRepository());
+		inject(storeService, StoreService.class, "hoPromotions",
+				new StaticListableBeanFactory(Collections.singletonMap("promotions", service))
+						.getBeanProvider(HoPromotionService.class));
+		Promotion division = promotion(null, "DIV");
+		division.setScope(PromotionScope.DIVISION);
+		division.setTargets(PromotionTargetRule.targets(PromotionScope.DIVISION, Arrays.asList("HOMME", "FEMME")));
+		promotionService.save(division);
+		Promotion onlyA = promotion(createFor("ONLY-A", a.getId()).getId(), "ONLY-A");
+		onlyA.setScope(PromotionScope.ALL_ITEMS);
+		onlyA.setClearanceCondition(PromotionClearance.NOT_CLEARANCE);
+		promotionService.save(onlyA);
+		create("PUBLIC");
+
+		beat(storeService, b, "3.9.1", "LOCAL", null);
+		CopiesDownAnswerDTO answer = pull(b, "");
+		assertEquals(Collections.singletonList("PUBLIC"), codes(answer));
+		beat(storeService, b, "3.10.0", "LOCAL", null); // upgraded; its loyalty does not matter here
+		answer = pull(b, answer.getCursor());
+		assertEquals(Collections.singletonList("DIV"), codes(answer));
+		assertTrue(answer.getRemoved().isEmpty());
+		beat(storeService, b, "3.10.0", "LOCAL", null);
+		beat(storeService, b, "3.10.1", "LOCAL", null);
+		answer = pull(b, answer.getCursor());
+		assertNothing(answer);
+		beat(storeService, b, "3.9.1", "LOCAL", null); // the WAR of before put back
+		answer = pull(b, answer.getCursor());
+		assertTrue(answer.getRecords().isEmpty());
+		assertEquals(Collections.singletonList("DIV"), answer.getRemoved());
 	}
 
 	private static final String LEVELS = "0f3c1f7e-8f4e-4a53-9a39-52f3e8f0a111,7b1d7a1c-2c55-4a0e-8f55-0c6a2f9be222";

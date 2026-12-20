@@ -126,6 +126,11 @@ public interface PromotionRepository extends _BaseRepository<Promotion, Long> {
 	@Query(value = "SELECT COUNT(*) FROM promotion_target WHERE target_level = :level AND code = :code", nativeQuery = true)
 	long countTargets(@Param("level") String level, @Param("code") String code);
 
+	/** 3.10.0: the promotions with this code of this level among their targets, active or not. */
+	@Query("SELECT DISTINCT p FROM Promotion p JOIN p.targets t WHERE t.level = :level AND t.code = :code")
+	List<Promotion> findByTarget(@Param("level") com.digithink.zsretail.core.model.enumeration.PromotionScope level,
+		@Param("code") String code);
+
 	/** 3.10.0: a record of this level has a new code (PromotionTargetCodes); the number of targets changed. */
 	@Modifying(flushAutomatically = true)
 	@Query(value = "UPDATE promotion_target SET code = :to WHERE target_level = :level AND code = :from", nativeQuery = true)

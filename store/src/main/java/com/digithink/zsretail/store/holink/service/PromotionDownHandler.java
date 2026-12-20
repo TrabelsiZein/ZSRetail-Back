@@ -2,6 +2,7 @@ package com.digithink.zsretail.store.holink.service;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,6 +25,7 @@ import com.digithink.zsretail.core.model.ItemSection;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
+import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
 import com.digithink.zsretail.core.repository.ItemCategoryRepository;
 import com.digithink.zsretail.core.repository.ItemFamilyRepository;
@@ -34,6 +36,7 @@ import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.service.PromotionService;
+import com.digithink.zsretail.core.service.PromotionTargetRule;
 import com.digithink.zsretail.store.holink.dto.DownApplyResult;
 import com.digithink.zsretail.store.holink.enumeration.DownRecordStatus;
 import com.digithink.zsretail.store.holink.model.DownRecord;
@@ -463,6 +466,11 @@ public class PromotionDownHandler implements DownHandler {
 			promotion.setMemberOnly(Boolean.TRUE);
 			promotion.setMemberLevelKeys(copy.getMemberLevelKeys());
 		}
+		// 3.10.0 (ZEN): several targets, or divisions, by their codes as they come (one not in this store yet matches nothing
+		// until it is), and the soldé condition; absent: none, as in every copy of before
+		promotion.setTargets(PromotionTargetRule.targets(copy.getScope(),
+				copy.getTargetCodes() == null ? Collections.emptyList() : copy.getTargetCodes()));
+		promotion.setClearanceCondition(copy.getClearanceCondition());
 		return promotion;
 	}
 
@@ -488,6 +496,28 @@ public class PromotionDownHandler implements DownHandler {
 				log.info("Promotion {}: no item of this store has ERP item number {} yet; its variants will match once synced",
 						copy.getCode(), number);
 			}
+		}
+		// 3.10.0: the same for the targets of a promotion on several (the divisions have no record to look for)
+		for (String code : copy.getTargetCodes() == null ? Collections.<String>emptyList() : copy.getTargetCodes()) {
+			if (!targetHere(copy.getScope(), code)) {
+				log.info("Promotion {}: no {} {} in this store yet; its articles will match once synced", copy.getCode(),
+						copy.getScope(), code);
+			}
+		}
+	}
+
+	private boolean targetHere(PromotionScope level, String code) {
+		switch (level) {
+			case ITEM_FAMILY:
+				return families.findByCode(code).isPresent();
+			case ITEM_SUBFAMILY:
+				return subFamilies.findByCode(code).isPresent();
+			case CATEGORY:
+				return categories.findByCode(code).isPresent();
+			case SECTION:
+				return sections.findByCode(code).isPresent();
+			default:
+				return true;
 		}
 	}
 

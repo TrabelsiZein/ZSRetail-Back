@@ -8,9 +8,12 @@ import java.util.stream.Collectors;
 
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.PromotionTarget;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
+import com.digithink.zsretail.core.service.PromotionTargetRule;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import com.digithink.zsretail.core.utils.WholeQuantityDeserializer;
@@ -104,6 +107,17 @@ public class PromotionCopyDTO {
 	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 	private String memberLevelKeys;
 
+	/**
+	 * 3.10.0 (ZEN): the codes of a promotion on several targets, or of a DIVISION promotion, all of its scope, sorted
+	 * (Promotion.targets), and its soldé condition (Promotion.clearanceCondition). Not written for any other promotion,
+	 * whose copy is the JSON of before. A store older than 3.10.0 would ignore them and give the benefit to other articles:
+	 * the head office never sends it one (HoPromotionService.receivesTargets).
+	 */
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private List<String> targetCodes;
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private PromotionClearance clearanceCondition;
+
 	/** The copy of a promotion; reads its lazy group items and benefit item (call inside a transaction). */
 	public static PromotionCopyDTO of(Promotion promotion) {
 		PromotionCopyDTO copy = new PromotionCopyDTO();
@@ -150,6 +164,12 @@ public class PromotionCopyDTO {
 			copy.memberOnly = Boolean.TRUE;
 			copy.memberLevelKeys = promotion.getMemberLevelKeys();
 		}
+		if (PromotionTargetRule.hasTargets(promotion)) {
+			copy.targetCodes = promotion.getTargets().stream().map(PromotionTarget::getCode).sorted()
+					.collect(Collectors.toList());
+		}
+		copy.clearanceCondition = promotion.getClearanceCondition() == PromotionClearance.ALL ? null
+				: promotion.getClearanceCondition();
 		return copy;
 	}
 }

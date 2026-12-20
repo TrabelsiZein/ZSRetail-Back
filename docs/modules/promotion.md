@@ -320,6 +320,23 @@ promotion is for. `ALL` is stored as null: every promotion of before is for all 
 - SQL: `db/3.10.0/update.sql`, section `promotion-clearance`. Tests: `PromotionClearanceConditionTest` (the engine),
   `PromotionTargetsTest` (`clearanceCondition`, `clearanceOnTheTicket`), `PromotionTargetsScriptTest`.
 
+### Several targets, division and soldé condition at the stores (3.10.0, ZEN)
+
+A head office sends these promotions as it sends those for loyalty members (below), by the store's version only.
+
+- **The copy** (`PromotionCopyDTO`) carries `targetCodes` (the codes, sorted; their level is the promotion's scope) and
+  `clearanceCondition`, each only when there is one: any other promotion's copy is the JSON of before.
+- **To a store of 3.10.0 or later only** (`HoPromotionService.receivesTargets`, the version of its heartbeat). To an older
+  store, or one never heard, the code goes as removed: it would give the benefit to other articles.
+- **After an upgrade they go out by themselves**: the heartbeat that reaches 3.10.0 records them again for that store
+  (`targetsForStore`), and its next pull brings them. A store put back to an older version gets them as removed.
+- **At the store** (`PromotionDownHandler`) the codes are stored as they come: a famille not in the store yet does not hold the
+  promotion back (one log line), its articles match once they are there. A promotion on one target waits for it, as before.
+- **A code changed at the head office** sends the promotions that have it among their targets again (`PromotionTargetCodes`).
+- The Stores page's warning for older stores speaks of the promotions for loyalty members only: to extend with the form.
+- Tests: `HoPromotionServiceTest` (`targetsToTheStoresThatKnowThem`, `targetsFollowTheHeartbeat`),
+  `PromotionDownHandlerTest.severalTargets`, `PromotionTargetsTest.renamedAtTheHeadOffice`.
+
 ### Every variant of a NAV item (3.1.0, ZEN), step 1
 
 At ZEN every variant is its own item row; the variants of one ERP item share `item.nav_item_no`. EMTOP and Happyness

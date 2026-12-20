@@ -25,6 +25,7 @@ import com.digithink.zsretail.core.link.dto.PromotionCopyDTO;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.model.enumeration.DataOwner;
+import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.service.PromotionHeadOfficeHooks;
 import com.digithink.zsretail.core.service.PromotionService;
@@ -102,6 +103,7 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 		Map<Long, StoreTargets> targetsById = targetsOf(found.stream().map(Promotion::getId).collect(Collectors.toList()));
 		boolean reservedAllowed = receivesReserved(store.getAppVersion());
 		boolean membersAllowed = receivesMembers(store.getAppVersion(), store.getOwnerLoyalty(), store.getLoyaltyEnabled());
+		boolean targetsAllowed = receivesTargets(store.getAppVersion());
 		Map<Long, String> conventionCodes = reservedAllowed ? conventionCodesOf(found) : new HashMap<>();
 		Map<String, JsonNode> copies = new LinkedHashMap<>();
 		for (Promotion promotion : found) {
@@ -113,9 +115,9 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 			if (!membersAllowed && Promotion.isForMembers(promotion)) {
 				continue;
 			}
-			// 3.10.0: a promotion on several targets, or with a soldé condition, goes to no store until its copy carries
-			// them: as removed
-			if (promotion.getClearanceCondition() != null || PromotionTargetRule.hasTargets(promotion)) {
+			// 3.10.0: a promotion on several targets, on a division or with a soldé condition goes only to a store that
+			// understands them; to an older one its code goes as removed, so it never gives the benefit to other articles
+			if (!targetsAllowed && needsTargets(promotion)) {
 				continue;
 			}
 			// 3.6.0, conventions step 6, part D4: a promotion reserved to a convention goes with its convention's code,
@@ -156,6 +158,20 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 	static boolean receivesMembers(String version, String loyaltyOwner, Boolean loyaltyEnabled) {
 		return atLeast(version, MEMBERS_FROM_VERSION) && DataOwner.HEAD_OFFICE.name().equals(loyaltyOwner)
 				&& Boolean.TRUE.equals(loyaltyEnabled);
+	}
+
+	/** 3.10.0 (ZEN): the first version that understands several targets, a division and the soldé condition in a copy. */
+	static final int[] TARGETS_FROM_VERSION = { 3, 10, 0 };
+
+	/** 3.10.0: whether a store reporting this version may receive them; unknown (no heartbeat yet): no. */
+	static boolean receivesTargets(String version) {
+		return atLeast(version, TARGETS_FROM_VERSION);
+	}
+
+	/** 3.10.0: a promotion on several targets, on a division, or for the soldé articles only (or the others only). */
+	static boolean needsTargets(Promotion promotion) {
+		return promotion.getScope() == PromotionScope.DIVISION || promotion.getClearanceCondition() != null
+				|| PromotionTargetRule.hasTargets(promotion);
 	}
 
 	/** Whether a version a store reports is this one ({ 3, 6, 0 }) or later, part by part as numbers; unknown: no. */
@@ -212,6 +228,14 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 	 */
 	public void membersForStore(Long storeId) {
 		recordAgain(storeId, Promotion::isForMembers);
+	}
+
+	/**
+	 * 3.10.0: a store whose reported version just reached 3.10.0, or went back (StoreService.recordContact): the promotions
+	 * on several targets, on a division or with a soldé condition addressed to it, in the same way.
+	 */
+	public void targetsForStore(Long storeId) {
+		recordAgain(storeId, HoPromotionService::needsTargets);
 	}
 
 	private void recordAgain(Long storeId, Predicate<Promotion> which) {

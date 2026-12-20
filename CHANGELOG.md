@@ -71,6 +71,11 @@ Topic: ZEN's promotions (several targets, the division, the soldé articles), st
   public price through. Nothing, or `ALL`, is the promotion of before. Not on a ticket discount (`PROMOTION_CLEARANCE_CART`),
   locked once used. `docs/modules/promotion.md`, "Soldé condition". Tests: `PromotionClearanceConditionTest`,
   `PromotionTargetsTest`.
+- Promotions on several targets, on a division or with a soldé condition, the copy to the stores (ZEN): `targetCodes` and
+  `clearanceCondition`, absent from every other promotion's copy, which is the one of before. Only to a store of 3.10.0 or
+  later; to an older one as removed. The heartbeat of a store that reaches 3.10.0 sends them, without a save. A code changed at
+  the head office sends its promotions again. `docs/modules/promotion.md`, "Several targets, division and soldé condition at
+  the stores". Tests: `HoPromotionServiceTest`, `PromotionDownHandlerTest.severalTargets`.
 - Head office, a store's address (ZEN): the optional field `webAddress` of `POST` and `PUT /admin/headoffice/stores`, typed by
   the administrator, for the Stores page's button "Ouvrir le magasin": a link, nothing is called, sent to the store or signed
   in. Trimmed, a blank clears it; 400 when it is not an http or https address. Same rights as the store's other fields.

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.orm.jpa.hibernate.SpringImplicitNamingStrategy;
 import org.springframework.boot.orm.jpa.hibernate.SpringPhysicalNamingStrategy;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
@@ -77,6 +79,7 @@ class PromotionTargetsTest {
 	private ItemRepository items;
 	private PromotionService service;
 	private int nextCode = 1;
+	private PromotionHeadOfficeHooks headOffice;
 	/** The promotions used in a sale. */
 	private final Set<Long> used = new HashSet<>();
 
@@ -417,7 +420,7 @@ class PromotionTargetsTest {
 		Long section = save(null, "SECTION", targets("SECTION", "S-VET-M", "S-CHA-M")).getId();
 		ErpItemBootstrapService erp = new ErpItemBootstrapService(families, subFamilies, null, null, null, null, null, null,
 				null, null, categories, sections);
-		inject(erp, ErpItemBootstrapService.class, "promotionTargets", new PromotionTargetCodes(promotions));
+		inject(erp, ErpItemBootstrapService.class, "promotionTargets", targetCodes());
 		ErpItemCategoryDTO c = new ErpItemCategoryDTO();
 		c.setExternalId("ERP-VET-M");
 		c.setCode("CNEW");
@@ -429,6 +432,35 @@ class PromotionTargetsTest {
 		flush();
 		assertTargets(promotions.findById(category).get(), "C-CHA-M", "CNEW");
 		assertTargets(promotions.findById(section).get(), "S-CHA-M", "SNEW");
+	}
+
+	@Test
+	@DisplayName("On a head office a new code sends the promotions that have it among their targets again, no other")
+	void renamedAtTheHeadOffice() throws Exception {
+		save(null, "ITEM_FAMILY", targets("ITEM_FAMILY", "VET-M", "CHA-M"));
+		save(null, "ITEM_FAMILY", targets("ITEM_FAMILY", "ACC-M", "CHA-M"));
+		save(null, "ITEM_FAMILY", targets("ITEM_FAMILY", "VET-M"));
+		List<String> sent = new ArrayList<>();
+		headOffice = new PromotionHeadOfficeHooks() {
+			@Override
+			public void afterSave(String previousCode, Promotion saved) {
+				sent.add(previousCode + ">" + saved.getCode());
+			}
+
+			@Override
+			public void beforeDelete(Promotion promotion) {
+				throw new AssertionError();
+			}
+
+			@Override
+			public long networkUsageCount(String code) {
+				return 0;
+			}
+		};
+		targetCodes().renamed(PromotionScope.ITEM_FAMILY, "VET-M", "VET-M");
+		assertEquals(Collections.emptyList(), sent);
+		targetCodes().renamed(PromotionScope.ITEM_FAMILY, "VET-M", "VET-HOMME");
+		assertEquals(Collections.singletonList("P1>P1"), sent);
 	}
 
 	@Test
@@ -501,10 +533,19 @@ class PromotionTargetsTest {
 		return families.findByCode(code).get();
 	}
 
+	/** As on a head office when headOffice is set, as on a store otherwise (no hooks). */
+	private PromotionTargetCodes targetCodes() {
+		StaticListableBeanFactory beans = new StaticListableBeanFactory();
+		if (headOffice != null) {
+			beans.addBean("hooks", headOffice);
+		}
+		return new PromotionTargetCodes(promotions, beans.getBeanProvider(PromotionHeadOfficeHooks.class));
+	}
+
 	private ItemFamilyService familyService() throws Exception {
 		ItemFamilyService page = new ItemFamilyService();
 		inject(page, ItemFamilyService.class, "itemFamilyRepository", families);
-		inject(page, ItemFamilyService.class, "promotionTargets", new PromotionTargetCodes(promotions));
+		inject(page, ItemFamilyService.class, "promotionTargets", targetCodes());
 		inject(page, _BaseService.class, "currentUserProvider", user());
 		return page;
 	}
@@ -512,7 +553,7 @@ class PromotionTargetsTest {
 	private ItemSubFamilyService subFamilyService() throws Exception {
 		ItemSubFamilyService page = new ItemSubFamilyService();
 		inject(page, ItemSubFamilyService.class, "itemSubFamilyRepository", subFamilies);
-		inject(page, ItemSubFamilyService.class, "promotionTargets", new PromotionTargetCodes(promotions));
+		inject(page, ItemSubFamilyService.class, "promotionTargets", targetCodes());
 		inject(page, _BaseService.class, "currentUserProvider", user());
 		return page;
 	}
