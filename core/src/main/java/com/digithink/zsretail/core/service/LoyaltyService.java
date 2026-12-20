@@ -135,7 +135,9 @@ public class LoyaltyService {
 					p.getPointsExpiryDays(), sortedTierCopies(p), // 3.1.1: the till's preview of the points earned
 					p.getFirstConversionMinBalance(), // 3.6.0, rule D
 					p.getPromotionLinesEarnPoints(), p.getClearanceLinesEarnPoints(), // 3.6.0, rules A and B
-					LoyaltyLevels.enabled(p), LoyaltyLevels.validityMonths(p), LoyaltyLevels.sorted(p)); // 3.8.0, levels
+					LoyaltyLevels.enabled(p), LoyaltyLevels.validityMonths(p), LoyaltyLevels.sorted(p), // 3.8.0, levels
+					text(p.getRedemptionSuspendedFrom()), text(p.getRedemptionSuspendedTo()), // 3.10.0
+					redemptionSuspended(p, LocalDate.now()));
 		}
 
 		return new LoyaltyConfigDTO(enabled, programDTO);
@@ -660,6 +662,10 @@ public class LoyaltyService {
 		LoyaltyProgram program = getActiveProgram()
 				.orElseThrow(() -> new IllegalStateException("No active loyalty program found"));
 
+		if (redemptionSuspended(program, LocalDate.now())) { // 3.10.0: no use of points on these days; off with empty dates
+			throw LoyaltyRedeemRefusal.suspended(program.getRedemptionSuspendedFrom(), program.getRedemptionSuspendedTo());
+		}
+
 		checkFirstConversion(program, member); // 3.6.0, rule D; then the rules of before, unchanged
 
 		if (member.getLoyaltyPoints() < pointsToRedeem) {
@@ -712,6 +718,29 @@ public class LoyaltyService {
 
 		log.info("Redeemed {} points ({} TND) for member {} on sale {}", pointsToRedeem, deductionTND, member.getCardNumber(), salesHeader.getSalesNumber());
 		return deductionTND;
+	}
+
+	/** 3.10.0: whether the programme suspends the use of points that day: from the first day to the last, both included. */
+	static boolean redemptionSuspended(LoyaltyProgram program, LocalDate day) {
+		LocalDate from = program.getRedemptionSuspendedFrom();
+		LocalDate to = program.getRedemptionSuspendedTo();
+		return from != null && to != null && !day.isBefore(from) && !day.isAfter(to);
+	}
+
+	/** 3.10.0: both days or neither, the last not before the first; a request error (400) otherwise. */
+	private static void checkRedemptionSuspension(LoyaltyProgram program) {
+		LocalDate from = program.getRedemptionSuspendedFrom();
+		LocalDate to = program.getRedemptionSuspendedTo();
+		if ((from == null) != (to == null)) {
+			throw new IllegalArgumentException("The suspension of the use of points needs its first and its last day, or neither");
+		}
+		if (from != null && to.isBefore(from)) {
+			throw new IllegalArgumentException("The last day of the suspension of the use of points is before the first");
+		}
+	}
+
+	private static String text(LocalDate day) {
+		return day == null ? null : day.toString();
 	}
 
 	/**
@@ -1083,6 +1112,7 @@ public class LoyaltyService {
 		List<LoyaltyEarningTier> tiers = normalizeTiers(newProgram.getEarningTiers());
 		newProgram.setEarningTiers(tiers != null ? tiers : new ArrayList<>());
 		checkFirstConversionMinBalance(newProgram.getFirstConversionMinBalance()); // 3.6.0, rule D
+		checkRedemptionSuspension(newProgram); // 3.10.0
 		// 3.8.0, levels: the form's levels, checked with the switch on; absent: off, none, 0 months
 		boolean levelsOn = Boolean.TRUE.equals(newProgram.getLevelsEnabled());
 		List<LoyaltyProgramLevel> levels = LoyaltyLevels.normalize(
@@ -1161,6 +1191,10 @@ public class LoyaltyService {
 		}
 		existing.setDescription(patch.getDescription());
 		existing.setEndDate(patch.getEndDate());
+		// 3.10.0: never locked; written as sent, like the end date: empty clears the suspension
+		checkRedemptionSuspension(patch);
+		existing.setRedemptionSuspendedFrom(patch.getRedemptionSuspendedFrom());
+		existing.setRedemptionSuspendedTo(patch.getRedemptionSuspendedTo());
 		// 3.6.0, rule D: never locked (the customer may change it at any time); absent = unchanged, 0 = off
 		if (patch.getFirstConversionMinBalance() != null) {
 			checkFirstConversionMinBalance(patch.getFirstConversionMinBalance());
@@ -1435,6 +1469,8 @@ public class LoyaltyService {
 		dto.setPointValueMillimes(p.getPointValueMillimes());
 		dto.setMinimumRedemptionPoints(p.getMinimumRedemptionPoints());
 		dto.setFirstConversionMinBalance(p.getFirstConversionMinBalance());
+		dto.setRedemptionSuspendedFrom(text(p.getRedemptionSuspendedFrom())); // 3.10.0
+		dto.setRedemptionSuspendedTo(text(p.getRedemptionSuspendedTo()));
 		dto.setPromotionLinesEarnPoints(p.getPromotionLinesEarnPoints());
 		dto.setClearanceLinesEarnPoints(p.getClearanceLinesEarnPoints());
 		dto.setMaximumRedemptionPercentage(p.getMaximumRedemptionPercentage());

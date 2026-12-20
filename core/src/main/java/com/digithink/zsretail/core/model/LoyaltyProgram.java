@@ -73,6 +73,17 @@ public class LoyaltyProgram extends _BaseEntity {
 	private Integer firstConversionMinBalance;
 
 	/**
+	 * 3.10.0 (ZEN, the soldes): the days when points cannot be used, both included; earning and the points given back by a
+	 * return are not concerned. Both or neither: null, no suspension (every programme of before). Not the programme's own
+	 * period (startDate, endDate), and not locked by its transactions.
+	 */
+	@Column(name = "redemption_suspended_from")
+	private LocalDate redemptionSuspendedFrom;
+
+	@Column(name = "redemption_suspended_to")
+	private LocalDate redemptionSuspendedTo;
+
+	/**
 	 * 3.6.0, loyalty rule A: whether lines with a promotion or a discount earn points. Null or true: yes (every programme
 	 * of before). False: a line whose discount source is PROMOTION, MANUAL or SALES_DISCOUNT, or a convention line, earns
 	 * nothing (SALES_PRICE earns), and a ticket with a header discount earns nothing at all (LoyaltyEligibility). Not

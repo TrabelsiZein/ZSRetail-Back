@@ -594,6 +594,11 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		// 3.6.0, loyalty rule D: off (null or 0) is not written, so the events of a programme without it read as before
 		m.put("Solde minimum pour la 1re conversion", p.getFirstConversionMinBalance() == null
 				|| p.getFirstConversionMinBalance() <= 0 ? null : String.valueOf(p.getFirstConversionMinBalance()));
+		// 3.10.0: written only when set, so the events of a programme without a suspension read as before
+		m.put("Utilisation des points suspendue du", p.getRedemptionSuspendedFrom() == null ? null
+				: p.getRedemptionSuspendedFrom().format(DAY));
+		m.put("Utilisation des points suspendue jusqu'au", p.getRedemptionSuspendedTo() == null ? null
+				: p.getRedemptionSuspendedTo().format(DAY));
 		// 3.6.0, loyalty rules A and B: only "Non" is written, so the events of a programme of before read as before
 		m.put("Lignes en promotion ou remise donnent des points",
 				Boolean.FALSE.equals(p.getPromotionLinesEarnPoints()) ? "Non" : null);

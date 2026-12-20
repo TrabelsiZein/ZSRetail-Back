@@ -2,7 +2,7 @@
 -- Version 3.10.0 (in progress) — the fixed key of each loyalty level (loyalty-level-key), the promotions
 -- for loyalty members (promotion-members), the stores that receive them (ho-loyalty-enabled), the promotions on
 -- several targets (promotion-targets), their soldé condition (promotion-clearance), the address of a store
--- (ho-store-address), release-notes
+-- (ho-store-address), the suspension of the use of loyalty points (loyalty-suspension), release-notes
 -- ============================================================
 -- Deployment order (a database at 3.9.1; CHANGELOG.md, 3.10.0, "Before deployment"):
 --   1) Bring the database to 3.9.1 first (db/3.9.1/update.sql). This script stops, without changing anything, while
@@ -108,6 +108,18 @@ IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'web_ad
 	alter table ho_store add web_address varchar(255);
 GO
 -- <<< section ho-store-address
+
+-- >>> section loyalty-suspension
+-- The days when loyalty points cannot be used, both included (docs/modules/loyalty.md, "Suspension of the use of points"),
+-- a store and a head office: null, every programme of before, is no suspension. In Hibernate's form
+-- (LoyaltySuspensionScriptTest): nullable, no default, no data.
+IF OBJECT_ID(N'loyalty_program', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_program', N'redemption_suspended_from') IS NULL
+	alter table loyalty_program add redemption_suspended_from date;
+GO
+IF OBJECT_ID(N'loyalty_program', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_program', N'redemption_suspended_to') IS NULL
+	alter table loyalty_program add redemption_suspended_to date;
+GO
+-- <<< section loyalty-suspension
 
 -- >>> section release-notes
 -- What the application shows of 3.10.0 (French), written again at each run. Empty until a step tells the users

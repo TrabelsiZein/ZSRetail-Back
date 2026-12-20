@@ -162,11 +162,13 @@ public class HoLoyaltyService implements DownDomainProvider, LoyaltyNetworkHooks
 
 	/**
 	 * 3.10.0: a store whose reported version just reached 3.10.0 (StoreService.recordContact): the active programme is
-	 * recorded again for it when it has levels, so its next pull brings their keys. Inside the heartbeat's transaction.
+	 * recorded again for it when it has levels or suspends the use of points, so its next pull brings the levels' keys and
+	 * the two dates, which the older store dropped. Inside the heartbeat's transaction.
 	 */
 	public void levelKeysForStore(Long storeId) {
 		for (LoyaltyProgram program : programs.findByActiveTrue()) {
-			if (program.getLevels() != null && !program.getLevels().isEmpty()) {
+			if ((program.getLevels() != null && !program.getLevels().isEmpty())
+					|| program.getRedemptionSuspendedFrom() != null) {
 				feed.get().recordChange(DataDomain.LOYALTY, LoyaltyProgramCopyDTO.recordCode(program.getProgramCode()),
 						StoreTargets.of(java.util.Collections.singletonList(storeId)));
 			}

@@ -30,6 +30,9 @@ public class LoyaltyProgramDTO {
 	private Integer minimumRedemptionPoints;
 	/** 3.6.0, loyalty rule D: the balance to reach before a member's first conversion; null or 0: off. */
 	private Integer firstConversionMinBalance;
+	/** 3.10.0: the days when points cannot be used (yyyy-MM-dd), both included; both null: no suspension. */
+	private String redemptionSuspendedFrom;
+	private String redemptionSuspendedTo;
 	/** 3.6.0, loyalty rule A: whether lines with a promotion or a discount earn points; null: yes. */
 	private Boolean promotionLinesEarnPoints;
 	/** 3.6.0, loyalty rule B: whether items at clearance price earn points; null: yes. */

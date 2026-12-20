@@ -85,6 +85,13 @@ Topic: ZEN's promotions (several targets, the division, the soldé articles), st
   `subFamily`, `section`, `division` (codes; the catégorie is the item's own, else its famille's), with the search or
   alone; a page holds up to 100 lines (50 before). Without a filter the answer is the one of before.
   `docs/modules/promotion.md`, "Target lookup". Test: `ItemLookupQueryTest.filters`.
+- Suspension of the use of loyalty points (ZEN, the soldes), the back end: two optional days on the loyalty programme, both
+  included (`redemptionSuspendedFrom`, `redemptionSuspendedTo`); on these days a sale, a held ticket or an exchange that uses
+  points is refused (400 `LOYALTY_REDEMPTION_SUSPENDED`). Points are still earned, and given back by a return. Copied to the
+  stores; a store before 3.10.0 ignores the dates, and gets them when it reaches 3.10.0. The programme's event carries them.
+  Empty: nothing changes. No key. `docs/modules/loyalty.md`, "Suspension of the use of points". Tests:
+  `LoyaltySuspensionTest`, `LoyaltySuspensionScriptTest`, `SaleLoyaltySuspensionTest`, `HoLoyaltySuspensionTest`,
+  `SharedLoyaltySuspensionTest`.
 - Head office, a store's address (ZEN): the optional field `webAddress` of `POST` and `PUT /admin/headoffice/stores`, typed by
   the administrator, for the Stores page's button "Ouvrir le magasin": a link, nothing is called, sent to the store or signed
   in. Trimmed, a blank clears it; 400 when it is not an http or https address. Same rights as the store's other fields.
@@ -113,7 +120,8 @@ Topic: ZEN's promotions (several targets, the division, the soldé articles), st
   levels of before), the `promotion-members` section (`promotion.member_only`, `member_level_keys`), the `promotion-targets`
   section (the table `promotion_target`, empty), the `promotion-clearance` section (`promotion.clearance_condition`, null), the
   `ho-loyalty-enabled` section (`ho_store.loyalty_enabled`, on a head office), the
-  `ho-store-address` section (`ho_store.web_address`, on a head office), an empty `release-notes` section and `APP_VERSION` 3.10.0.
+  `ho-store-address` section (`ho_store.web_address`, on a head office), the `loyalty-suspension` section
+  (`loyalty_program.redemption_suspended_from`, `redemption_suspended_to`, null), an empty `release-notes` section and `APP_VERSION` 3.10.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

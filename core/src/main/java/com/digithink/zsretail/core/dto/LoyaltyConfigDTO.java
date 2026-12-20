@@ -50,5 +50,10 @@ public class LoyaltyConfigDTO {
 		private Boolean levelsEnabled;
 		private Integer levelValidityMonths;
 		private List<LoyaltyProgramLevel> levels;
+		/** 3.10.0: the days when points cannot be used (yyyy-MM-dd), both included; both null: no suspension. */
+		private String redemptionSuspendedFrom;
+		private String redemptionSuspendedTo;
+		/** 3.10.0: today is one of them, by the server's date (the till never compares the dates itself). */
+		private boolean redemptionSuspended;
 	}
 }

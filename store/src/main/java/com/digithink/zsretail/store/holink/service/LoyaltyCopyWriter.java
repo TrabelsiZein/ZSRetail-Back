@@ -233,6 +233,8 @@ public class LoyaltyCopyWriter {
 		program.setMinimumRedemptionPoints(
 				copy.getMinimumRedemptionPoints() == null ? 0 : copy.getMinimumRedemptionPoints());
 		program.setFirstConversionMinBalance(copy.getFirstConversionMinBalance()); // 3.6.0, rule D (null: off)
+		program.setRedemptionSuspendedFrom(copy.getRedemptionSuspendedFrom()); // 3.10.0 (null: no suspension)
+		program.setRedemptionSuspendedTo(copy.getRedemptionSuspendedTo());
 		program.setPromotionLinesEarnPoints(copy.getPromotionLinesEarnPoints()); // 3.6.0, rule A (null: yes)
 		program.setClearanceLinesEarnPoints(copy.getClearanceLinesEarnPoints()); // 3.6.0, rule B (null: yes)
 		program.setMaximumRedemptionPercentage(
@@ -382,7 +384,8 @@ public class LoyaltyCopyWriter {
 				p.getActive(), p.getFirstConversionMinBalance(), p.getPromotionLinesEarnPoints(),
 				p.getClearanceLinesEarnPoints(), p.getLevelsEnabled(), p.getLevelValidityMonths(), // 3.8.0, levels
 				LoyaltyLevels.sortedCopies(p.getLevels()),
-				LoyaltyLevels.keys(LoyaltyLevels.sortedCopies(p.getLevels()))); // 3.10.0: a key alone is written
+				LoyaltyLevels.keys(LoyaltyLevels.sortedCopies(p.getLevels())), // 3.10.0: a key alone is written
+				p.getRedemptionSuspendedFrom(), p.getRedemptionSuspendedTo()); // 3.10.0: so are the dates alone
 	}
 
 	/** What saving one copy gave. */

@@ -162,6 +162,31 @@ D: this one), built one step at a time; D first. Off by default: nothing changes
   `LoyaltyScriptsColumnsTest` (core: the script), `SharedLoyaltyRoundTripTest` `firstConversionAtAnotherStore`
   and `firstConversionHereKeptThroughCopies` (network-tests).
 
+### Suspension of the use of points (3.10.0)
+
+Asked by ZEN: no use of points during the soldes. Two optional days on the programme, both included; empty (every programme
+of before) = no suspension. The whole ticket: points cannot be used at all, soldé items or not. **Earning is not touched.**
+- **Programme**: `loyalty_program.redemption_suspended_from` and `redemption_suspended_to` (date), not to be confused with
+  the programme's own `start_date` / `end_date`. Both or neither, the last not before the first (400). Never locked by the
+  programme's transactions. `PUT /loyalty/programs/{id}` writes them as sent, **absent = cleared**, like the end date. In
+  `LoyaltyProgramDTO`, `GET /loyalty/config` (with `redemptionSuspended`: today is one of these days, by the server's date) and
+  the event "Programme de fidélité enregistré" (before → after, only when set). No configuration key.
+- **The check**: `LoyaltyService.redeemPoints`, the only place that uses points (the sale, a held ticket being paid, an
+  exchange), by the store server's date, as the programme's and the promotions' dates. Refused with `LoyaltyRedeemRefusal`,
+  code `LOYALTY_REDEMPTION_SUSPENDED`, params `from` and `to` (yyyy-MM-dd): **400** `{error, code, params}`, nothing written;
+  a held ticket stays on hold. Not traced in the event log.
+- **Not concerned**: the points a return gives back (here, or a ticket of another store), the manual adjustments, the
+  movements the head office receives (the use already happened: refusing one would part the balances). Points given back
+  during the suspension are used once it ends.
+- **The stores**: copied down with the programme (`LoyaltyProgramCopyDTO`); a change of the dates alone is written. Once
+  received it holds with the head office stopped. A store before 3.10.0 ignores the dates and **keeps accepting points**: when
+  its heartbeat reaches 3.10.0 the head office sends it the programme again (`HoLoyaltyService.levelKeysForStore`). A store
+  whose loyalty is `LOCAL` sets its own dates.
+- **A new programme** holds the dates it is sent with; the page is to take them from the active one, as the levels.
+- Database: `db/3.10.0/update.sql`, section `loyalty-suspension`.
+- Tests: `LoyaltySuspensionTest`, `LoyaltySuspensionScriptTest` (core), `SaleLoyaltySuspensionTest` (store),
+  `HoLoyaltySuspensionTest` (headoffice), `SharedLoyaltySuspensionTest` (network-tests).
+
 ### The amount the points were earned on (3.6.0, step 3)
 
 Rules A, B and C (ZEN, see **Minimum balance for the first conversion**) make a ticket earn on less than its total; a
@@ -348,7 +373,7 @@ A level is a label: the points earned and spent are unchanged.
 - **Levels of before**: `db/3.10.0/update.sql`, section `loyalty-level-key`: a key computed from the programme's code,
   the level's name and points, so the head office and its stores get the same one; only where there is none.
 - **Copy down**: the key travels with its level; a key alone is written at the store. An older store ignores it: when a
-  store's heartbeat reaches 3.10.0, the head office sends it the active programme again if it has levels
+  store's heartbeat reaches 3.10.0, the head office sends it the active programme again if it has levels (or suspends the use of points)
   (`HoLoyaltyService.levelKeysForStore`, as the reserved promotions at 3.6.0). A copy without keys (an older head
   office): the store keeps its own, by name.
 - Tests: `LoyaltyLevelsTest.fixedKeys`, `keyAloneIsNotAChange`, `LoyaltyLevelKeyScriptTest`, `LoyaltyLevelsRunTest`

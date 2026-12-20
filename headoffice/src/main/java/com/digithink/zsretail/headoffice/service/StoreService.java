@@ -525,7 +525,7 @@ public class StoreService extends _BaseService<Store, Long> {
 	@Autowired(required = false)
 	private ObjectProvider<HoPromotionService> hoPromotions;
 
-	/** 3.10.0: the loyalty programme, for a store whose version reaches 3.10.0 (the levels' keys). */
+	/** 3.10.0: the loyalty programme, for a store whose version reaches 3.10.0 (the levels' keys, the suspension of points). */
 	@Autowired(required = false)
 	private ObjectProvider<HoLoyaltyService> hoLoyalty;
 

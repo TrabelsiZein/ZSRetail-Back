@@ -40,6 +40,9 @@ public class LoyaltyProgramCopyDTO {
 	private Integer minimumRedemptionPoints;
 	/** 3.6.0, loyalty rule D: the balance to reach before a member's first conversion; null (an older head office) or 0: off. */
 	private Integer firstConversionMinBalance;
+	/** 3.10.0: the days when points cannot be used, both included; null (an older head office): none. Ignored by an older store. */
+	private LocalDate redemptionSuspendedFrom;
+	private LocalDate redemptionSuspendedTo;
 	/** 3.6.0, loyalty rules A and B: null (an older head office) or true: yes. */
 	private Boolean promotionLinesEarnPoints;
 	private Boolean clearanceLinesEarnPoints;
@@ -75,6 +78,8 @@ public class LoyaltyProgramCopyDTO {
 		copy.setPointValueMillimes(program.getPointValueMillimes());
 		copy.setMinimumRedemptionPoints(program.getMinimumRedemptionPoints());
 		copy.setFirstConversionMinBalance(program.getFirstConversionMinBalance());
+		copy.setRedemptionSuspendedFrom(program.getRedemptionSuspendedFrom()); // 3.10.0
+		copy.setRedemptionSuspendedTo(program.getRedemptionSuspendedTo());
 		copy.setPromotionLinesEarnPoints(program.getPromotionLinesEarnPoints());
 		copy.setClearanceLinesEarnPoints(program.getClearanceLinesEarnPoints());
 		copy.setMaximumRedemptionPercentage(program.getMaximumRedemptionPercentage());
