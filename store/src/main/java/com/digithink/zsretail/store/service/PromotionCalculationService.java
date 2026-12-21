@@ -40,6 +40,7 @@ import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.LoyaltyEligibility;
 import com.digithink.zsretail.core.service.PricingService;
+import com.digithink.zsretail.core.service.PromotionsOfItem;
 import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
@@ -1082,21 +1083,17 @@ public class PromotionCalculationService {
 
 	/** 3.1.0 (ZEN): the item's section code; null when it has none (blank counts as none). */
 	static String sectionCodeOf(Item item) {
-		return blankToNull(item.getSectionCode());
+		return PromotionsOfItem.sectionCodeOf(item); // 3.11.0: one rule, with the promotions that reach an item
 	}
 
 	/** 3.1.0 (ZEN): the item's catégorie code, else its family's; null when neither has one (blank counts as none). */
 	static String categoryCodeOf(Item item) {
-		String own = blankToNull(item.getCategoryCode());
-		if (own != null || item.getItemFamily() == null) {
-			return own;
-		}
-		return blankToNull(item.getItemFamily().getCategoryCode());
+		return PromotionsOfItem.categoryCodeOf(item);
 	}
 
 	/** 3.10.0 (ZEN): the item's division code; null when it has none (blank counts as none). */
 	static String divisionCodeOf(Item item) {
-		return blankToNull(item.getDivisionCode());
+		return PromotionsOfItem.divisionCodeOf(item);
 	}
 
 	private static String blankToNull(String code) {

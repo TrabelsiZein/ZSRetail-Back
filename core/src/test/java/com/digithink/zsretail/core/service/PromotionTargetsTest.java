@@ -443,6 +443,11 @@ class PromotionTargetsTest {
 		List<String> sent = new ArrayList<>();
 		headOffice = new PromotionHeadOfficeHooks() {
 			@Override
+			public org.springframework.data.jpa.domain.Specification<Promotion> addressedTo(Long storeId) {
+				throw new UnsupportedOperationException();
+			}
+
+			@Override
 			public void afterSave(String previousCode, Promotion saved) {
 				sent.add(previousCode + ">" + saved.getCode());
 			}

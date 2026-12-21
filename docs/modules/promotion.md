@@ -540,6 +540,43 @@ is priced exactly as before.
   Before deploying: check EMTOP and Happyness for quantity promotions with a scope other than ITEM (their counting
   changes).
 
+### The filters of the list (3.11.0, ZEN)
+
+`GET /promotion/paginated` (`PromotionAPI`, `PromotionService.findAllPaginated(page, size, PromotionListFilter)`): every filter is
+optional and is a condition of the query, so the total and the pages are the filtered ones. The order: priority, creation,
+then the id (two promotions of the same priority and time keep their place from a page to the next).
+- `search` (code, name, description, amounts; the type, level and benefit by their exact name, as before) and `active`, as
+  before; `convention` (`public`, `members`, `reserved`, a convention's id) as in **Réservée à**.
+- `from` / `to` (`yyyy-MM-dd`): the promotions valid at least one day of the period, both included: starting on or before
+  `to` and ending on or after `from`; an empty date of the promotion is no limit; one of the two alone is a limit alone.
+  `to` before `from`: 400.
+- `type` (`SIMPLE_DISCOUNT`, `QUANTITY_PROMOTION`, `CART_DISCOUNT`): a filter of its own. Before, the page put the type into
+  the search text (`search=chemise SIMPLE_DISCOUNT`), which no code or name contains: a search with a type found almost
+  nothing. The page now sends `type` apart.
+- `scope`: the target level. `clearance`: `CLEARANCE_ONLY`, `NOT_CLEARANCE`, or `ALL` (those without the condition).
+  `requiresCode`: `true` the promo codes, `false` the automatic ones.
+- `storeId`, a head office only (`PromotionHeadOfficeHooks.addressedTo`, `HoPromotionService`): the promotions this store
+  receives, those with its row in `ho_promotion_store` and those without any row (every store). Ignored on a store. It does
+  not look at what a store's version or loyalty keeps it from receiving.
+- `itemId`, or `navItemNo` (every variant of the ERP item number): the promotions that reach it, below.
+- A value it cannot read (a type that does not exist, a date not `yyyy-MM-dd`): 400.
+- Tests: `PromotionListFiltersTest` (core, H2), `PromotionsByStoreQueryTest` (head office, H2). Run once, read only, on the
+  dev SQL Server databases (head office, store B): each query 3 to 40 ms.
+
+### The promotions that reach an item (3.11.0)
+
+`core.service.PromotionsOfItem.reaching(items)`: one `Specification<Promotion>`, to be combined with any other (state, dates,
+store), for the list's filter and for what will show the promotions of an item. It reads the levels as the till's engine
+(`PromotionCalculationService.readLevel`, the `findActiveBy...` queries; the item's section, catégorie and division codes
+come from `PromotionsOfItem`, which the engine now calls): its row (`item_id`), its ERP item number (scope ITEM), the
+groups (its row or its ERP number), the section, the sub-family, the family, the catégorie (its own, else its family's), the
+division, each alone or among several (`promotion_target`), and every promotion "all the articles". With its soldé condition
+read at the item's price today. "Buy A, get B" reaches B too (`get_item_id`, `get_nav_item_no`). Never a ticket discount
+(CART). Several items (the variants): grouped by what decides (ERP number, levels, soldé), one condition per group.
+It says which promotions concern the item, not which one the till applies (the most specific level, the priority, the days
+and hours, the quantities, the code and the customer are not looked at). Subqueries, never a join on a collection: a
+promotion comes once. `PromotionListFiltersTest.sameAsTheEngine` proves the same promotions as the engine's queries.
+
 ### Resolution order (per item)
 
 `PromotionCalculationService.findBestItemPromotion` then `calculateItemPrice`:

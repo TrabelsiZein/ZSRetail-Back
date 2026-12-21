@@ -13,8 +13,12 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import javax.persistence.criteria.Root;
+import javax.persistence.criteria.Subquery;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -295,6 +299,19 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 			targets.deleteAll(rows);
 		}
 		feed.get().recordChange(DataDomain.PROMOTIONS, promotion.getCode(), current);
+	}
+
+	/** 3.11.0: the filter "store" of the promotions list: no row at all (every store), or this store's. */
+	@Override
+	public Specification<Promotion> addressedTo(Long storeId) {
+		return (root, query, cb) -> {
+			Subquery<Long> withStores = query.subquery(Long.class);
+			withStores.select(withStores.from(HoPromotionStore.class).get("promotionId"));
+			Subquery<Long> itsOwn = query.subquery(Long.class);
+			Root<HoPromotionStore> row = itsOwn.from(HoPromotionStore.class);
+			itsOwn.select(row.get("promotionId")).where(cb.equal(row.get("storeId"), storeId));
+			return cb.or(cb.not(root.get("id").in(withStores)), root.get("id").in(itsOwn));
+		};
 	}
 
 	@Override

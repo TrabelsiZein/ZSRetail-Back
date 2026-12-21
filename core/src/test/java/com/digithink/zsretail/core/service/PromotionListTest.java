@@ -69,7 +69,7 @@ class PromotionListTest {
 		});
 		bed.tx(() -> {
 			bed.session.clear();
-			Page<Promotion> page = service.findAllPaginated(0, 20, null);
+			Page<Promotion> page = service.findAllPaginated(0, 20, (String) null);
 			Page<Promotion> list = service.forList(page);
 			assertEquals(5, list.getTotalElements());
 			for (int i = 0; i < 5; i++) {

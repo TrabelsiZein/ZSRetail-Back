@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.service.PromotionConventionRule;
+import com.digithink.zsretail.core.dto.PromotionListFilter;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.service.PromotionService;
 
@@ -44,23 +45,25 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 	 * GET /promotion/paginated?page=0&size=20&search=term&active=true|false (no active: all)
 	 * &convention=public|members|reserved|<convention id> (3.6.0; none: all; the last two only while convention.enabled)
 	 * 3.10.0: a promotion on a group of items comes with their number (groupCount), not the items: GET /promotion/{id}.
+	 * 3.11.0, each optional, all together: &from=&to= (yyyy-MM-dd: valid at least one day of the period)
+	 * &type=SIMPLE_DISCOUNT|QUANTITY_PROMOTION|CART_DISCOUNT &scope=<target level> &clearance=ALL|CLEARANCE_ONLY|NOT_CLEARANCE
+	 * &requiresCode=true|false &storeId= (a head office only) &itemId=<item> or &navItemNo=<ERP item number, every variant>
+	 * (the promotions that reach it). A value it cannot read, or a period that ends before it starts: 400.
 	 */
 	@GetMapping("/paginated")
 	public ResponseEntity<?> getAllPaginated(
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size,
-			@RequestParam(required = false) String search,
-			@RequestParam(required = false) Boolean active,
-			@RequestParam(required = false) String convention) {
+			PromotionListFilter filter) {
 		try {
-			log.info("PromotionAPI::getAllPaginated::page={}, size={}, search={}, active={}, convention={}", page, size,
-					search, active, convention);
+			String convention = filter.getConvention();
+			log.info("PromotionAPI::getAllPaginated::page={}, size={}, {}", page, size, filter);
 			// 3.6.0, conventions step 2, F1: convention=reserved|<id>, only while the module is on (else ignored); 3.10.0,
 			// F3: public and members with or without it (the promotions for loyalty members)
 			PromotionConventionRule rule = promotionService.getConventionRule();
-			String byConvention = PromotionService.filterWithoutConventions(convention) || (rule != null && rule.enabled())
-					? convention : null;
-			Page<Promotion> promotions = promotionService.findAllPaginated(page, size, search, active, byConvention);
+			filter.setConvention(PromotionService.filterWithoutConventions(convention) || (rule != null && rule.enabled())
+					? convention : null);
+			Page<Promotion> promotions = promotionService.findAllPaginated(page, size, filter);
 			if (rule != null) {
 				rule.label(promotions.getContent()); // 3.6.0: "Réservée à" shown
 			}
@@ -68,6 +71,8 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 		} catch (ConventionException e) {
 			log.warn("PromotionAPI::getAllPaginated:refused: {} {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());
+		} catch (IllegalArgumentException e) { // 3.11.0: the period
+			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
 		} catch (Exception e) {
 			String detailedMessage = getDetailedMessage(e);
 			log.error("PromotionAPI::getAllPaginated:error: " + detailedMessage, e);

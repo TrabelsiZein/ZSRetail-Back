@@ -1,0 +1,340 @@
+package com.digithink.zsretail.core.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.lang.reflect.Field;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.TreeSet;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
+import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import com.digithink.zsretail.core.controller.PromotionAPI;
+import com.digithink.zsretail.core.convention.ConventionTestBed;
+import com.digithink.zsretail.core.dto.PromotionListFilter;
+import com.digithink.zsretail.core.model.Item;
+import com.digithink.zsretail.core.model.ItemCategory;
+import com.digithink.zsretail.core.model.ItemFamily;
+import com.digithink.zsretail.core.model.ItemSection;
+import com.digithink.zsretail.core.model.ItemSubFamily;
+import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.PromotionTarget;
+import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
+import com.digithink.zsretail.core.model.enumeration.PromotionScope;
+import com.digithink.zsretail.core.model.enumeration.PromotionType;
+import com.digithink.zsretail.core.repository.ItemRepository;
+import com.digithink.zsretail.core.repository.PromotionRepository;
+
+/**
+ * 3.11.0: the filters of the promotions list and the promotions that reach an item (PromotionsOfItem), the real queries over
+ * H2 (ConventionTestBed). The levels are proved equal to the queries the till's engine reads.
+ */
+class PromotionListFiltersTest {
+
+	private static final LocalDate D10 = LocalDate.of(2027, 1, 10);
+	private static final LocalDate D20 = LocalDate.of(2027, 1, 20);
+
+	private ConventionTestBed bed;
+	private PromotionRepository promotions;
+	private PromotionService service;
+
+	/** An article of every level, its ERP item number N1, not soldé. */
+	private Item shirt;
+	/** Its other variant, soldé. */
+	private Item shirtSolde;
+	/** Nothing but its row. */
+	private Item bare;
+	private ItemFamily family;
+	private ItemSubFamily subFamily;
+	private ItemSection section;
+	private ItemCategory category;
+
+	@BeforeEach
+	void setUp() throws Exception {
+		bed = new ConventionTestBed();
+		JpaRepositoryFactory repositories = new JpaRepositoryFactory(bed.session);
+		promotions = repositories.getRepository(PromotionRepository.class);
+		service = new PromotionService();
+		inject(service, "promotionRepository", promotions);
+		inject(service, "itemRepository", repositories.getRepository(ItemRepository.class));
+		inject(service, "headOfficeHooks", new org.springframework.beans.factory.support.StaticListableBeanFactory()
+				.getBeanProvider(PromotionHeadOfficeHooks.class)); // a store
+		bed.tx(() -> {
+			category = new ItemCategory();
+			category.setCode("CAT");
+			category.setName("Femme");
+			bed.session.persist(category);
+			family = new ItemFamily();
+			family.setCode("FAM");
+			family.setName("Hauts");
+			family.setCategoryCode("CAT");
+			bed.session.persist(family);
+			subFamily = new ItemSubFamily();
+			subFamily.setCode("SUB");
+			subFamily.setName("Chemises");
+			subFamily.setItemFamily(family);
+			bed.session.persist(subFamily);
+			section = new ItemSection();
+			section.setCode("SEC");
+			section.setName("Manches longues");
+			bed.session.persist(section);
+			shirt = item("SHIRT-S", i -> levels(i));
+			shirtSolde = item("SHIRT-M", i -> {
+				levels(i);
+				i.setClearance(true);
+				i.setPublicPrice(100.0);
+			});
+			bare = item("BARE", i -> { });
+			return null;
+		});
+	}
+
+	@AfterEach
+	void tearDown() {
+		bed.session.clear();
+		bed.tx(() -> {
+			bed.session.createQuery("from Promotion", Promotion.class).list().forEach(bed.session::remove);
+			bed.session.flush();
+			for (String entity : new String[] { "Item", "ItemSection", "ItemSubFamily", "ItemFamily", "ItemCategory" }) {
+				bed.session.createQuery("from " + entity).list().forEach(bed.session::remove);
+				bed.session.flush();
+			}
+			return null;
+		});
+		bed.close();
+	}
+
+	@Test
+	@DisplayName("Period: at least one day in common, both ends included; an empty date is no limit; from or to alone; reversed: refused")
+	void period() {
+		promotion("ALWAYS", p -> { });
+		promotion("BEFORE", p -> p.setEndDate(D10.minusDays(1)));
+		promotion("ENDS-FIRST-DAY", p -> p.setEndDate(D10));
+		promotion("INSIDE", p -> dates(p, D10.plusDays(2), D10.plusDays(3)));
+		promotion("AROUND", p -> dates(p, D10.minusDays(9), D20.plusDays(9)));
+		promotion("STARTS-LAST-DAY", p -> p.setStartDate(D20));
+		promotion("AFTER", p -> p.setStartDate(D20.plusDays(1)));
+		assertEquals("ALWAYS AROUND ENDS-FIRST-DAY INSIDE STARTS-LAST-DAY", codes(f -> { f.setFrom(D10); f.setTo(D20); }));
+		assertEquals("AFTER ALWAYS AROUND ENDS-FIRST-DAY INSIDE STARTS-LAST-DAY", codes(f -> f.setFrom(D10)));
+		assertEquals("ALWAYS AROUND BEFORE ENDS-FIRST-DAY INSIDE STARTS-LAST-DAY", codes(f -> f.setTo(D20)));
+		assertEquals("ALWAYS AROUND ENDS-FIRST-DAY", codes(f -> { f.setFrom(D10); f.setTo(D10); }), "one day");
+		assertThrows(IllegalArgumentException.class, () -> codes(f -> { f.setFrom(D20); f.setTo(D10); }));
+	}
+
+	@Test
+	@DisplayName("Type with the search (the bug: both went into the search), level, soldé, promo code; together with the state")
+	void typeLevelConditions() {
+		promotion("SHIRT-10", p -> { });
+		promotion("SHIRT-3FOR2", p -> p.setPromotionType(PromotionType.QUANTITY_PROMOTION));
+		promotion("SHIRT-OFF", p -> p.setActive(false));
+		promotion("SOLDE", p -> p.setClearanceCondition(PromotionClearance.CLEARANCE_ONLY));
+		promotion("NOT-SOLDE", p -> p.setClearanceCondition(PromotionClearance.NOT_CLEARANCE));
+		promotion("CODE", p -> { p.setRequiresCode(true); p.setScope(PromotionScope.CART); p.setPromotionType(PromotionType.CART_DISCOUNT); });
+		assertEquals("SHIRT-10 SHIRT-OFF", codes(f -> { f.setSearch("shirt"); f.setType(PromotionType.SIMPLE_DISCOUNT); }));
+		assertEquals("SHIRT-10", codes(f -> { f.setSearch("shirt"); f.setType(PromotionType.SIMPLE_DISCOUNT); f.setActive(true); }));
+		assertEquals("SHIRT-3FOR2", codes(f -> f.setType(PromotionType.QUANTITY_PROMOTION)));
+		assertEquals("CODE", codes(f -> f.setScope(PromotionScope.CART)));
+		assertEquals("CODE", codes(f -> f.setRequiresCode(true)));
+		assertEquals("NOT-SOLDE SHIRT-10 SHIRT-3FOR2 SHIRT-OFF SOLDE", codes(f -> f.setRequiresCode(false)));
+		assertEquals("SOLDE", codes(f -> f.setClearance(PromotionClearance.CLEARANCE_ONLY)));
+		assertEquals("NOT-SOLDE", codes(f -> f.setClearance(PromotionClearance.NOT_CLEARANCE)));
+		assertEquals("CODE SHIRT-10 SHIRT-3FOR2 SHIRT-OFF", codes(f -> f.setClearance(PromotionClearance.ALL)));
+		assertEquals(6, codes(f -> f.setStoreId(1L)).split(" ").length, "a store ignores the filter by store");
+	}
+
+	@Test
+	@DisplayName("Item: by its row, ERP number, group, each level alone or among several, all the articles, the article given; not"
+			+ " the ticket's, nor another item's; soldé by its price; an ERP number: every variant")
+	void reachesAnItem() {
+		everyLevel();
+		String all = "ALL BENEFIT BENEFIT-NAV CAT CATS DIV FAM FAMS GROUP GROUP-NAV NAV ROW SEC SECS SUB SUBS";
+		assertEquals(sorted(all + " NOT-SOLDE"), codes(f -> f.setItemId(shirt.getId())));
+		assertEquals("ALL BENEFIT-NAV CAT CATS DIV FAM FAMS GROUP-NAV NAV ONLY-M SEC SECS SOLDE SUB SUBS",
+				codes(f -> f.setItemId(shirtSolde.getId())), "its own row, soldé");
+		assertEquals("ALL NOT-SOLDE", codes(f -> f.setItemId(bare.getId())), "no level: no read by level");
+		assertEquals(sorted(all + " NOT-SOLDE SOLDE ONLY-M"), codes(f -> f.setNavItemNo(" N1 ")), "both variants");
+		assertEquals("", codes(f -> f.setItemId(424242L)), "an item that does not exist: none, not all");
+		assertEquals("", codes(f -> f.setNavItemNo("N9")));
+		assertEquals("CAT CATS", codes(f -> { f.setItemId(shirt.getId()); f.setSearch("cat"); f.setType(PromotionType.SIMPLE_DISCOUNT);
+			f.setActive(true); f.setFrom(D10); f.setTo(D20); }), "with the other filters");
+	}
+
+	@Test
+	@DisplayName("The levels are the engine's: the same promotions as its queries, for each item")
+	void sameAsTheEngine() {
+		everyLevel();
+		for (Item item : Arrays.asList(shirt, bare)) {
+			List<Promotion> engine = new ArrayList<>(promotions.findActiveByItemId(item.getId(), D10));
+			engine.addAll(promotions.findActiveByGroupItemId(item.getId(), D10));
+			engine.addAll(promotions.findActiveByScope(PromotionScope.ALL_ITEMS, D10));
+			if (item == shirt) {
+				engine.addAll(promotions.findActiveByNavItemNo("N1", D10));
+				engine.addAll(promotions.findActiveByGroupNavItemNo("N1", D10));
+				engine.addAll(promotions.findActiveBySectionCode("SEC", D10));
+				engine.addAll(promotions.findActiveByItemSubFamilyId(subFamily.getId(), D10));
+				engine.addAll(promotions.findActiveByItemFamilyId(family.getId(), D10));
+				engine.addAll(promotions.findActiveByCategoryCode("CAT", D10));
+				engine.addAll(promotions.findActiveByDivisionCode("DIV", D10));
+			}
+			String read = engine.stream().filter(p -> p.getClearanceCondition() != PromotionClearance.CLEARANCE_ONLY)
+					.map(Promotion::getCode).collect(Collectors.joining(" "));
+			String reaching = promotions.findAll(PromotionsOfItem.reaching(Collections.singletonList(item))).stream()
+					.map(Promotion::getCode).filter(code -> !code.startsWith("BENEFIT")).collect(Collectors.joining(" "));
+			assertEquals(sorted(read), sorted(reaching), item.getItemCode());
+		}
+	}
+
+	@Test
+	@DisplayName("Pages: the total and each page are the filtered ones, no promotion twice nor missing with the same priority and date")
+	void pages() {
+		everyLevel();
+		bed.tx(() -> bed.session.createQuery("update Promotion set createdAt = :t")
+				.setParameter("t", D10.atStartOfDay()).executeUpdate());
+		PromotionListFilter filter = new PromotionListFilter();
+		filter.setItemId(shirt.getId());
+		List<String> seen = new ArrayList<>();
+		for (int page = 0; page < 5; page++) {
+			Page<Promotion> one = service.findAllPaginated(page, 4, filter);
+			assertEquals(17, one.getTotalElements());
+			one.forEach(p -> seen.add(p.getCode()));
+		}
+		assertEquals(17, seen.size());
+		assertEquals(17, new TreeSet<>(seen).size());
+	}
+
+	@Test
+	@DisplayName("GET /promotion/paginated reads every filter from the address; a value it cannot read or a reversed period: 400")
+	void endpoint() throws Exception {
+		everyLevel();
+		PromotionAPI api = new PromotionAPI();
+		for (Class<?> c = api.getClass(); c != null; c = c.getSuperclass()) {
+			for (Field field : c.getDeclaredFields()) {
+				if (field.getName().equals("service") || field.getType() == PromotionService.class) {
+					field.setAccessible(true);
+					field.set(api, service);
+				}
+			}
+		}
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(api)
+				.setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
+		assertEquals(200, status(mvc, "?from=2027-01-10&to=2027-01-20&type=SIMPLE_DISCOUNT&scope=ITEM&clearance=ALL"
+				+ "&requiresCode=false&storeId=1&itemId=" + shirt.getId() + "&navItemNo=&active=true&search="));
+		assertEquals(400, status(mvc, "?from=2027-01-20&to=2027-01-10"));
+		assertEquals(400, status(mvc, "?type=NOTHING"));
+		assertEquals(400, status(mvc, "?from=20/01/2027"));
+		String body = mvc.perform(MockMvcRequestBuilders.get("/promotion/paginated?scope=DIVISION")).andReturn().getResponse()
+				.getContentAsString();
+		assertTrue(body.contains("\"code\":\"DIV\"") && body.contains("\"totalElements\":2"), body);
+	}
+
+	private static int status(MockMvc mvc, String query) throws Exception {
+		return mvc.perform(MockMvcRequestBuilders.get("/promotion/paginated" + query)).andReturn().getResponse().getStatus();
+	}
+
+	// ─── Fixtures ────────────────────────────────────────────────
+
+	private void everyLevel() {
+		promotion("ALL", p -> { });
+		promotion("SOLDE", p -> p.setClearanceCondition(PromotionClearance.CLEARANCE_ONLY));
+		promotion("NOT-SOLDE", p -> p.setClearanceCondition(PromotionClearance.NOT_CLEARANCE));
+		promotion("ROW", p -> { p.setScope(PromotionScope.ITEM); p.setItem(shirt); });
+		promotion("ONLY-M", p -> { p.setScope(PromotionScope.ITEM); p.setItem(shirtSolde); });
+		promotion("NAV", p -> { p.setScope(PromotionScope.ITEM); p.setNavItemNo("N1"); });
+		promotion("GROUP", p -> { p.setScope(PromotionScope.ITEM_GROUP); p.getGroupItems().add(shirt); });
+		promotion("GROUP-NAV", p -> { p.setScope(PromotionScope.ITEM_GROUP); p.getGroupNavItemNos().addAll(Arrays.asList("N1", "N2")); });
+		promotion("FAM", p -> { p.setScope(PromotionScope.ITEM_FAMILY); p.setItemFamily(family); });
+		promotion("SUB", p -> { p.setScope(PromotionScope.ITEM_SUBFAMILY); p.setItemSubFamily(subFamily); });
+		promotion("SEC", p -> { p.setScope(PromotionScope.SECTION); p.setItemSection(section); });
+		promotion("CAT", p -> { p.setScope(PromotionScope.CATEGORY); p.setItemCategory(category); });
+		promotion("DIV", p -> targets(p, PromotionScope.DIVISION, "DIV"));
+		promotion("FAMS", p -> targets(p, PromotionScope.ITEM_FAMILY, "FAM", "FAM2"));
+		promotion("SUBS", p -> targets(p, PromotionScope.ITEM_SUBFAMILY, "SUB", "SUB2"));
+		promotion("SECS", p -> targets(p, PromotionScope.SECTION, "SEC", "SEC2"));
+		promotion("CATS", p -> targets(p, PromotionScope.CATEGORY, "CAT", "CAT2"));
+		promotion("BENEFIT", p -> { p.setScope(PromotionScope.ITEM); p.setNavItemNo("N7"); p.setGetItem(shirt); });
+		promotion("BENEFIT-NAV", p -> { p.setScope(PromotionScope.ITEM); p.setNavItemNo("N7"); p.setGetNavItemNo("N1"); });
+		// never the shirt's
+		promotion("CART", p -> p.setScope(PromotionScope.CART));
+		promotion("OTHER-NAV", p -> { p.setScope(PromotionScope.ITEM); p.setNavItemNo("N2"); });
+		promotion("OTHER-FAMS", p -> targets(p, PromotionScope.ITEM_FAMILY, "FAM2", "SUB"));
+		promotion("OTHER-DIV", p -> targets(p, PromotionScope.DIVISION, "FAM"));
+	}
+
+	private void levels(Item i) {
+		i.setNavItemNo("N1");
+		i.setItemFamily(family);
+		i.setItemSubFamily(subFamily);
+		i.setSectionCode("SEC");
+		i.setDivisionCode("DIV"); // its catégorie: its family's
+	}
+
+	private Item item(String code, Consumer<Item> values) {
+		Item item = new Item();
+		item.setItemCode(code);
+		item.setName(code);
+		item.setUnitPrice(50.0);
+		values.accept(item);
+		bed.session.persist(item);
+		return item;
+	}
+
+	private void promotion(String code, Consumer<Promotion> values) {
+		bed.tx(() -> {
+			Promotion p = new Promotion();
+			p.setCode(code);
+			p.setName(code);
+			p.setPromotionType(PromotionType.SIMPLE_DISCOUNT);
+			p.setScope(PromotionScope.ALL_ITEMS);
+			p.setBenefitType(PromotionBenefitType.PERCENTAGE_DISCOUNT);
+			p.setDiscountPercentage(10.0);
+			p.setActive(true);
+			values.accept(p);
+			bed.session.persist(p);
+			return null;
+		});
+	}
+
+	private static void targets(Promotion p, PromotionScope level, String... codes) {
+		p.setScope(level);
+		p.setTargets(Arrays.stream(codes).map(code -> new PromotionTarget(level, code)).collect(Collectors.toSet()));
+	}
+
+	private static void dates(Promotion p, LocalDate from, LocalDate to) {
+		p.setStartDate(from);
+		p.setEndDate(to);
+	}
+
+	private String codes(Consumer<PromotionListFilter> values) {
+		PromotionListFilter filter = new PromotionListFilter();
+		values.accept(filter);
+		return sorted(service.findAllPaginated(0, 50, filter).getContent().stream().map(Promotion::getCode)
+				.collect(Collectors.joining(" ")));
+	}
+
+	private static String sorted(String codes) {
+		return Arrays.stream(codes.split(" ")).sorted().collect(Collectors.joining(" "));
+	}
+
+	private static void inject(Object target, String fieldName, Object value) throws Exception {
+		Field field = PromotionService.class.getDeclaredField(fieldName);
+		field.setAccessible(true);
+		field.set(target, value);
+	}
+}

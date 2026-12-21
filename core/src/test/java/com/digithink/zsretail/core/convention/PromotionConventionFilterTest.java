@@ -121,7 +121,7 @@ class PromotionConventionFilterTest {
 	}
 
 	private List<String> pageCodes(String convention) {
-		ResponseEntity<?> page = api.getAllPaginated(0, 20, null, null, convention);
+		ResponseEntity<?> page = api.getAllPaginated(0, 20, by(convention));
 		assertEquals(200, page.getStatusCodeValue());
 		return ((Page<?>) page.getBody()).getContent().stream().map(p -> ((Promotion) p).getCode()).sorted()
 				.collect(Collectors.toList());
@@ -146,18 +146,24 @@ class PromotionConventionFilterTest {
 	@Test
 	@DisplayName("API: the page labelled; 400 {code, params} for another value; module off: the filter ignored, as before")
 	void api() {
-		ResponseEntity<?> page = api.getAllPaginated(0, 20, null, null, String.valueOf(minSante));
+		ResponseEntity<?> page = api.getAllPaginated(0, 20, by(String.valueOf(minSante)));
 		assertEquals(200, page.getStatusCodeValue());
 		List<String> labelled = ((Page<?>) page.getBody()).getContent().stream()
 				.map(p -> ((Promotion) p).getCode() + ":" + ((Promotion) p).getConventionCode()).sorted().collect(Collectors.toList());
 		assertEquals(List.of("MS-1:MIN-SANTE", "MS-2:MIN-SANTE"), labelled);
-		ResponseEntity<?> refused = api.getAllPaginated(0, 20, null, null, "nobody");
+		ResponseEntity<?> refused = api.getAllPaginated(0, 20, by("nobody"));
 		assertEquals(400, refused.getStatusCodeValue());
 		assertEquals("CONVENTION_PROMOTION_FILTER", ((Map<?, ?>) refused.getBody()).get("code"));
 		assertEquals("nobody", ((Map<?, ?>) ((Map<?, ?>) refused.getBody()).get("params")).get("value"));
 		enabled = false;
-		assertEquals(5, ((Page<?>) api.getAllPaginated(0, 20, null, null, "reserved").getBody()).getContent().size());
-		assertEquals(200, api.getAllPaginated(0, 20, null, null, "nobody").getStatusCodeValue(), "off: never read");
+		assertEquals(5, ((Page<?>) api.getAllPaginated(0, 20, by("reserved")).getBody()).getContent().size());
+		assertEquals(200, api.getAllPaginated(0, 20, by("nobody")).getStatusCodeValue(), "off: never read");
+	}
+
+	private static com.digithink.zsretail.core.dto.PromotionListFilter by(String convention) {
+		com.digithink.zsretail.core.dto.PromotionListFilter filter = new com.digithink.zsretail.core.dto.PromotionListFilter();
+		filter.setConvention(convention);
+		return filter;
 	}
 
 	private List<String> codes(String search, Boolean active, String convention) {

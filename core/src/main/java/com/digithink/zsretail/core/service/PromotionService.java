@@ -1,5 +1,6 @@
 package com.digithink.zsretail.core.service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,6 +28,7 @@ import org.springframework.util.StringUtils;
 
 import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.service.PromotionConventionRule;
+import com.digithink.zsretail.core.dto.PromotionListFilter;
 import com.digithink.zsretail.core.dto.PromotionListLine;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
@@ -521,9 +523,23 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	 * caller passes a convention's value only while the module is on (PromotionAPI).
 	 */
 	public Page<Promotion> findAllPaginated(int page, int size, String searchTerm, Boolean active, String convention) {
-		Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "priority").and(Sort.by(Sort.Direction.DESC, "createdAt")));
+		PromotionListFilter filter = new PromotionListFilter();
+		filter.setSearch(searchTerm);
+		filter.setActive(active);
+		filter.setConvention(convention);
+		return findAllPaginated(page, size, filter);
+	}
 
-		Specification<Promotion> spec = StringUtils.hasText(searchTerm) ? buildSearchSpecification(searchTerm) : null;
+	/**
+	 * 3.11.0: the list page with all its filters, each in the query, so that the pages and their total stay right. The id last
+	 * in the order: promotions of the same priority and time (a copy, an import) keep their place from a page to the next.
+	 */
+	public Page<Promotion> findAllPaginated(int page, int size, PromotionListFilter filter) {
+		Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "priority", "createdAt", "id"));
+		Boolean active = filter.getActive();
+		String convention = filter.getConvention();
+
+		Specification<Promotion> spec = StringUtils.hasText(filter.getSearch()) ? buildSearchSpecification(filter.getSearch()) : null;
 		if (active != null) {
 			Specification<Promotion> byActive = (root, query, cb) -> active
 					? cb.or(cb.isNull(root.get("active")), cb.isTrue(root.get("active")))
@@ -534,7 +550,56 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			Specification<Promotion> reserved = byConvention(convention);
 			spec = spec == null ? reserved : spec.and(reserved);
 		}
+		for (Specification<Promotion> one : byFilter(filter)) {
+			spec = spec == null ? one : spec.and(one);
+		}
 		return spec == null ? promotionRepository.findAll(pageable) : promotionRepository.findAll(spec, pageable);
+	}
+
+	/** 3.11.0: the period, the type, the target level, the conditions, the store and the item. */
+	private List<Specification<Promotion>> byFilter(PromotionListFilter filter) {
+		List<Specification<Promotion>> all = new ArrayList<>();
+		LocalDate from = filter.getFrom();
+		LocalDate to = filter.getTo();
+		if (from != null && to != null && to.isBefore(from)) {
+			throw new IllegalArgumentException("The end of the period is before its start");
+		}
+		if (from != null) { // an empty date of the promotion is no limit
+			all.add((root, query, cb) -> cb.or(cb.isNull(root.get("endDate")),
+					cb.greaterThanOrEqualTo(root.get("endDate"), from)));
+		}
+		if (to != null) {
+			all.add((root, query, cb) -> cb.or(cb.isNull(root.get("startDate")),
+					cb.lessThanOrEqualTo(root.get("startDate"), to)));
+		}
+		if (filter.getType() != null) {
+			all.add((root, query, cb) -> cb.equal(root.get("promotionType"), filter.getType()));
+		}
+		if (filter.getScope() != null) {
+			all.add((root, query, cb) -> cb.equal(root.get("scope"), filter.getScope()));
+		}
+		if (filter.getClearance() == PromotionClearance.ALL) {
+			all.add((root, query, cb) -> cb.or(cb.isNull(root.get("clearanceCondition")),
+					cb.equal(root.get("clearanceCondition"), PromotionClearance.ALL)));
+		} else if (filter.getClearance() != null) {
+			all.add((root, query, cb) -> cb.equal(root.get("clearanceCondition"), filter.getClearance()));
+		}
+		if (filter.getRequiresCode() != null) {
+			all.add((root, query, cb) -> cb.equal(root.get("requiresCode"), filter.getRequiresCode()));
+		}
+		PromotionHeadOfficeHooks hooks = filter.getStoreId() == null ? null : headOfficeHooks();
+		if (hooks != null) {
+			all.add(hooks.addressedTo(filter.getStoreId()));
+		}
+		if (filter.getItemId() != null) {
+			all.add(PromotionsOfItem.reaching(itemRepository.findById(filter.getItemId()).map(Collections::singletonList)
+					.orElse(Collections.emptyList())));
+		} else if (StringUtils.hasText(filter.getNavItemNo())) {
+			String number = filter.getNavItemNo().trim();
+			all.add(PromotionsOfItem.reaching(itemRepository.findAll(
+					(Specification<Item>) (root, query, cb) -> cb.equal(root.get("navItemNo"), number))));
+		}
+		return all;
 	}
 
 	/** 3.10.0 (ZEN): the page as the list shows it: how many items a group holds, not the items (PromotionListLine). */

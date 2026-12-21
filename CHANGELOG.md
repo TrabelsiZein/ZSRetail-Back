@@ -24,10 +24,17 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   by the application only (`cardNumberAutomatic`, off by default, changed at any time, kept by a new programme): a member created
   with a typed number is refused, 400 `LOYALTY_CARD_AUTOMATIC`. The Excel import and the members a store sends keep their
   numbers. The setting is copied to the stores, sent again to a store that reaches 3.11.0.
+- **Filters of the promotions list** (`docs/modules/promotion.md`, "The filters of the list"). `GET /promotion/paginated` takes, each
+  optional and in the query: a period (`from`, `to`), the `type`, the target level (`scope`), the soldé condition (`clearance`),
+  the promo code (`requiresCode`), the store at a head office (`storeId`, the promotions for every store included) and an item
+  (`itemId`, or `navItemNo` for every variant: every promotion that reaches it, by any level). The query of the promotions that
+  reach an item is `PromotionsOfItem`, for the next topic.
 
 ### Fixes
 - The limit of the loyalty points used on a ticket is checked against the ticket's own lines, no longer against the total the
   till sends: too many points are refused.
+- The promotions list: a type chosen with a search found almost nothing (both went into the search text); the type is now a
+  filter of its own (the page must send `type`). The pages keep their order when promotions share a priority and a creation time.
 - The return of a ticket paid with points only gives the points back and makes no return voucher of 0.000; the reduction sent
   to the ERP is never above 100 %; the event of the sale says it was paid with points.
 
