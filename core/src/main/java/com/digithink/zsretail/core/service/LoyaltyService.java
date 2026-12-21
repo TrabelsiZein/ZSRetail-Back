@@ -137,7 +137,8 @@ public class LoyaltyService {
 					p.getPromotionLinesEarnPoints(), p.getClearanceLinesEarnPoints(), // 3.6.0, rules A and B
 					LoyaltyLevels.enabled(p), LoyaltyLevels.validityMonths(p), LoyaltyLevels.sorted(p), // 3.8.0, levels
 					text(p.getRedemptionSuspendedFrom()), text(p.getRedemptionSuspendedTo()), // 3.10.0
-					redemptionSuspended(p, LocalDate.now()));
+					redemptionSuspended(p, LocalDate.now()),
+					Boolean.TRUE.equals(p.getCardNumberAutomatic())); // 3.11.0
 		}
 
 		return new LoyaltyConfigDTO(enabled, programDTO);
@@ -332,6 +333,11 @@ public class LoyaltyService {
 
 		// 3.7.0, loyalty members step 2a: a card typed or scanned is checked and kept as typed; none, made as before
 		String typed = LoyaltyCardCheck.normalise(request.getCardNumber());
+		// 3.11.0: none may be typed when the programme's numbers are automatic. Here and not in LoyaltyCardCheck, which the
+		// Excel import and the head office's reception of a store's member share: both keep their numbers
+		if (typed != null && getActiveProgram().map(LoyaltyProgram::getCardNumberAutomatic).orElse(false)) {
+			throw new LoyaltyCardException(LoyaltyCardRefusal.automatic(typed));
+		}
 		if (typed != null) {
 			cardCheck().require(typed);
 		}
@@ -1149,6 +1155,11 @@ public class LoyaltyService {
 
 		LocalDate today = LocalDate.now();
 
+		// 3.11.0: the card number setting is the installation's habit: not sent, it follows the programme before
+		if (newProgram.getCardNumberAutomatic() == null) {
+			newProgram.setCardNumberAutomatic(previousProgram().map(LoyaltyProgram::getCardNumberAutomatic).orElse(null));
+		}
+
 		// Close any currently-active programs (ignore endDate — may be null or set in future)
 		for (LoyaltyProgram current : loyaltyProgramRepository.findByActiveTrue()) {
 			LocalDate closeOn = today;
@@ -1183,6 +1194,12 @@ public class LoyaltyService {
 		log.info("Activated new loyalty program: {}", saved.getProgramCode());
 		if (adminEvents != null) adminEvents.loyaltyProgramSaved(null, saved); // 3.4.0, event log step 9
 		return toProgramDTO(saved, today);
+	}
+
+	/** 3.11.0: the programme a new one follows: the active one, else the latest that started. */
+	private Optional<LoyaltyProgram> previousProgram() {
+		List<LoyaltyProgram> active = loyaltyProgramRepository.findByActiveTrue();
+		return (active.isEmpty() ? loyaltyProgramRepository.findAllByOrderByStartDateDesc() : active).stream().findFirst();
 	}
 
 	@Transactional
@@ -1227,6 +1244,10 @@ public class LoyaltyService {
 		}
 		if (patch.getClearanceLinesEarnPoints() != null) {
 			existing.setClearanceLinesEarnPoints(patch.getClearanceLinesEarnPoints());
+		}
+		// 3.11.0: never locked; absent = unchanged, false = free entry
+		if (patch.getCardNumberAutomatic() != null) {
+			existing.setCardNumberAutomatic(patch.getCardNumberAutomatic());
 		}
 		// 3.8.0, levels (checked above): the switch, the validity, the list (replaced only when it differs)
 		if (patch.getLevelsEnabled() != null) {
@@ -1492,6 +1513,7 @@ public class LoyaltyService {
 		dto.setFirstConversionMinBalance(p.getFirstConversionMinBalance());
 		dto.setRedemptionSuspendedFrom(text(p.getRedemptionSuspendedFrom())); // 3.10.0
 		dto.setRedemptionSuspendedTo(text(p.getRedemptionSuspendedTo()));
+		dto.setCardNumberAutomatic(p.getCardNumberAutomatic()); // 3.11.0
 		dto.setPromotionLinesEarnPoints(p.getPromotionLinesEarnPoints());
 		dto.setClearanceLinesEarnPoints(p.getClearanceLinesEarnPoints());
 		dto.setMaximumRedemptionPercentage(p.getMaximumRedemptionPercentage());

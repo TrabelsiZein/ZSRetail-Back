@@ -43,6 +43,8 @@ public class LoyaltyProgramCopyDTO {
 	/** 3.10.0: the days when points cannot be used, both included; null (an older head office): none. Ignored by an older store. */
 	private LocalDate redemptionSuspendedFrom;
 	private LocalDate redemptionSuspendedTo;
+	/** 3.11.0: card numbers made by the application only; null (an older head office) or false: free entry. Ignored by an older store. */
+	private Boolean cardNumberAutomatic;
 	/** 3.6.0, loyalty rules A and B: null (an older head office) or true: yes. */
 	private Boolean promotionLinesEarnPoints;
 	private Boolean clearanceLinesEarnPoints;
@@ -80,6 +82,7 @@ public class LoyaltyProgramCopyDTO {
 		copy.setFirstConversionMinBalance(program.getFirstConversionMinBalance());
 		copy.setRedemptionSuspendedFrom(program.getRedemptionSuspendedFrom()); // 3.10.0
 		copy.setRedemptionSuspendedTo(program.getRedemptionSuspendedTo());
+		copy.setCardNumberAutomatic(program.getCardNumberAutomatic()); // 3.11.0
 		copy.setPromotionLinesEarnPoints(program.getPromotionLinesEarnPoints());
 		copy.setClearanceLinesEarnPoints(program.getClearanceLinesEarnPoints());
 		copy.setMaximumRedemptionPercentage(program.getMaximumRedemptionPercentage());

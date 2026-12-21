@@ -768,6 +768,26 @@ Tests: `LoyaltyCardCheckTest` (each refusal, a list), `LoyaltyMemberTypedCardTes
 `JpaLoyaltyCardPlacesQueryTest` (the queries over H2, by list and read whole), `SharedLoyaltyRoundTripTest.typedCard*`
 (online and the quiet copy down, offline, two stores, the head office's whole check, the change refused).
 
+### Card numbers: free or automatic (3.11.0)
+
+Asked by ZEN: a programme may forbid typed card numbers. `loyalty_program.card_number_automatic`
+(`LoyaltyProgram.cardNumberAutomatic`): null or false, **free entry**, as before (empty: made by the application); true,
+**automatic only**.
+- **Programme**: never locked by its transactions; `PUT /loyalty/programs/{id}`: absent = unchanged. A new programme that does
+  not send it takes the one of the programme before (the active one, else the latest that started). In `LoyaltyProgramDTO`,
+  `GET /loyalty/config` (`activeProgram.cardNumberAutomatic`, true or false: the member forms hide the field) and the event
+  log ("Numéro de carte automatique", written only when on). No programme in force: free entry.
+- **The refusal**: `LoyaltyService.createMember` (the member page, the till's enrolment, the head office's page) refuses a typed
+  number, 400 `LOYALTY_CARD_AUTOMATIC` (`serverErrors.LOYALTY_CARD_AUTOMATIC`), and makes the number when the field is empty.
+- **Not in `LoyaltyCardCheck`**: the Excel import keeps the numbers of its file, and the head office receives a member a store
+  sends **even with a typed number** (a store that had not the setting yet): a member is never lost.
+- **Stores**: the setting travels in the programme's copy (`LoyaltyProgramCopyDTO`; from an older head office it is absent: free
+  entry). A store before 3.11.0 ignores it and keeps accepting typed numbers; when it reports 3.11.0 the programme is recorded
+  again for it alone (`HoLoyaltyService.cardSettingForStore`), without a save.
+- **Script**: `db/3.11.0/update.sql`, section `loyalty-card-automatic`, on the head office and every store.
+- Tests: `LoyaltyCardAutomaticTest`, `HoLoyaltySuspensionTest` (the member received, the resend), `SharedLoyaltySuspensionTest`
+  (the copy), `StoreServiceTest.versionReachingTheLevelKeys`.
+
 ### Members import (3.7.0, step 2b)
 
 Loyalty members step 2b: at the **head office**, the members of the Excel file ZEN fills are imported (built for

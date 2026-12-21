@@ -519,13 +519,16 @@ public class StoreService extends _BaseService<Store, Long> {
 		if (loyalty != null && !HoLoyaltyService.keepsLevelKeys(before) && HoLoyaltyService.keepsLevelKeys(version)) {
 			loyalty.levelKeysForStore(id);
 		}
+		if (loyalty != null && !HoLoyaltyService.keepsCardSetting(before) && HoLoyaltyService.keepsCardSetting(version)) {
+			loyalty.cardSettingForStore(id); // 3.11.0
+		}
 	}
 
 	/** 3.6.0, conventions step 6, D4: the promotions, for a store whose version reaches 3.6.0; 3.10.0: those for members. */
 	@Autowired(required = false)
 	private ObjectProvider<HoPromotionService> hoPromotions;
 
-	/** 3.10.0: the loyalty programme, for a store whose version reaches 3.10.0 (the levels' keys, the suspension of points). */
+	/** 3.10.0: the loyalty programme, for a store whose version reaches 3.10.0 (the levels' keys, the suspension of points); 3.11.0: the card number setting. */
 	@Autowired(required = false)
 	private ObjectProvider<HoLoyaltyService> hoLoyalty;
 

@@ -1,5 +1,6 @@
 -- ============================================================
 -- Version 3.11.0 (in progress) — cash counted by notes and coins: the tables cash_denomination and cash_count_detail
+-- (cash-count); the loyalty card numbers made by the application only (loyalty-card-automatic); release-notes
 -- ============================================================
 -- Deployment order (a database at 3.10.0; CHANGELOG.md, 3.11.0, "Before deployment"):
 --   1) Bring the database to 3.10.0 first (db/3.10.0/update.sql). This script stops, without changing anything, while
@@ -64,6 +65,15 @@ ELSE
 	PRINT N'3.11.0 cash-count: not a store database, no table.';
 GO
 -- <<< section cash-count
+
+-- >>> section loyalty-card-automatic
+-- The loyalty card numbers made by the application only (docs/modules/loyalty.md, "Card numbers: free or automatic"), a
+-- store and a head office: null, every programme of before, is free entry. In Hibernate's form
+-- (LoyaltyCardAutomaticTest): nullable, no default, no data.
+IF OBJECT_ID(N'loyalty_program', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_program', N'card_number_automatic') IS NULL
+	alter table loyalty_program add card_number_automatic bit;
+GO
+-- <<< section loyalty-card-automatic
 
 -- >>> section release-notes
 -- What the application shows of 3.11.0 (French), written again at each run. Empty until a step tells the users

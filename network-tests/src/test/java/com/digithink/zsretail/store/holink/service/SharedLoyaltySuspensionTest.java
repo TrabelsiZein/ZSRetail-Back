@@ -130,6 +130,42 @@ class SharedLoyaltySuspensionTest {
 		redeem();
 	}
 
+	@Test
+	@DisplayName("3.11.0: the card number setting alone is written at the store and followed there; from an older head"
+			+ " office (absent), free entry")
+	void cardNumberSetting() throws Exception {
+		automatic(true);
+		assertTrue(pull(false));
+		assertEquals(Boolean.TRUE, here().getCardNumberAutomatic());
+		assertThrows(com.digithink.zsretail.core.service.LoyaltyCardException.class,
+				() -> storeLoyalty.createMember(typedMember()));
+
+		ObjectNode older = MAPPER.valueToTree(LoyaltyProgramCopyDTO.of(ho.programs.get(programId)));
+		older.remove("cardNumberAutomatic");
+		assertTrue(writer.saveProgram(MAPPER.treeToValue(older, LoyaltyProgramCopyDTO.class)).isWritten());
+		assertEquals("ZEN1", storeLoyalty.createMember(typedMember()).getCardNumber());
+
+		automatic(false);
+		pull(false);
+		assertEquals(Boolean.FALSE, here().getCardNumberAutomatic());
+	}
+
+	private void automatic(boolean value) {
+		LoyaltyProgram patch = new LoyaltyProgram();
+		patch.setCardNumberAutomatic(value);
+		hoLoyalty.updateProgram(programId, patch);
+	}
+
+	private static com.digithink.zsretail.core.dto.CreateLoyaltyMemberRequestDTO typedMember() {
+		com.digithink.zsretail.core.dto.CreateLoyaltyMemberRequestDTO r =
+				new com.digithink.zsretail.core.dto.CreateLoyaltyMemberRequestDTO();
+		r.setCardNumber("ZEN1");
+		r.setFirstName("ALI");
+		r.setLastName("BEN");
+		r.setPhone("22984935");
+		return r;
+	}
+
 	// ─── Fixtures ────────────────────────────────────────────────
 
 	/** The programme's record since the last pull, through its JSON, written as the store does; whether it was. */

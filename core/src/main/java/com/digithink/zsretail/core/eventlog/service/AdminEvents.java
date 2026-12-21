@@ -599,6 +599,8 @@ public class AdminEvents implements GeneralSetupChangeListener {
 				: p.getRedemptionSuspendedFrom().format(DAY));
 		m.put("Utilisation des points suspendue jusqu'au", p.getRedemptionSuspendedTo() == null ? null
 				: p.getRedemptionSuspendedTo().format(DAY));
+		// 3.11.0: only "Oui" is written, for the same reason
+		m.put("Numéro de carte automatique", Boolean.TRUE.equals(p.getCardNumberAutomatic()) ? "Oui" : null);
 		// 3.6.0, loyalty rules A and B: only "Non" is written, so the events of a programme of before read as before
 		m.put("Lignes en promotion ou remise donnent des points",
 				Boolean.FALSE.equals(p.getPromotionLinesEarnPoints()) ? "Non" : null);

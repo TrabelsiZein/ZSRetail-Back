@@ -20,6 +20,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   stamp is left to pay, `POST /sales-header/process-sale` and `/complete-pending/{id}` accept an empty list of payments; any
   other sale without a payment stays refused. When the ticket is not a whole number of points, one last point is accepted and
   the deduction stops at the ticket's amount (12.990 at 50 millimes a point: 260 points).
+- **Loyalty card numbers automatic** (ZEN; `docs/modules/loyalty.md`). A loyalty programme may say that the card numbers are made
+  by the application only (`cardNumberAutomatic`, off by default, changed at any time, kept by a new programme): a member created
+  with a typed number is refused, 400 `LOYALTY_CARD_AUTOMATIC`. The Excel import and the members a store sends keep their
+  numbers. The setting is copied to the stores, sent again to a store that reaches 3.11.0.
 
 ### Fixes
 - The limit of the loyalty points used on a ticket is checked against the ticket's own lines, no longer against the total the
@@ -30,6 +34,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ### DB script
 - `db/3.11.0/update.sql`: the version check (3.10.0 / 3.11.0), an empty `release-notes` section and `APP_VERSION` 3.11.0.
   Section `cash-count`: the tables `cash_denomination` and `cash_count_detail`, on a store only.
+  Section `loyalty-card-automatic`: `loyalty_program.card_number_automatic`, on a store and a head office.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

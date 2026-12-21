@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionOperations;
 
 import com.digithink.zsretail.core.link.dto.CopiesDownAnswerDTO;
+import com.digithink.zsretail.core.link.dto.LoyaltyMemberResultDTO;
 import com.digithink.zsretail.core.link.dto.LoyaltyMovementCopyDTO;
 import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
@@ -89,6 +90,45 @@ class HoLoyaltySuspensionTest {
 		used.setDate(LocalDateTime.now());
 		receiver.receiveMovements(rs01, Collections.singletonList(used));
 		assertEquals(400, member.getLoyaltyPoints());
+	}
+
+	@Test
+	@DisplayName("3.11.0: a member a store sends with a typed card is received though the numbers are automatic: never lost")
+	void typedMemberOfAStoreReceived() {
+		db.program("FID", 1.0, true, null).setCardNumberAutomatic(true);
+		com.digithink.zsretail.core.link.dto.LoyaltyMemberCopyDTO sent =
+				new com.digithink.zsretail.core.link.dto.LoyaltyMemberCopyDTO();
+		sent.setCardNumber("ZEN00012345");
+		sent.setFirstName("SAMI");
+		sent.setLastName("BEN");
+		sent.setPhone("29954290");
+		sent.setActive(true);
+		assertEquals(LoyaltyMemberResultDTO.CREATED, receiver.receiveMembers(rs01, Collections.singletonList(sent)).get(0)
+				.getOutcome());
+		assertTrue(db.card("ZEN00012345").isPresent());
+	}
+
+	@Test
+	@DisplayName("3.11.0: a store that reaches 3.11.0 gets the programme again when its card numbers are automatic, it alone")
+	void cardSettingSentAgain() {
+		LoyaltyProgram program = new LoyaltyProgram();
+		program.setProgramCode("FID");
+		program.setName("Automatic");
+		Long id = loyaltyService.activateNewProgram(program).getId();
+		String cursor = feed.pull(rs01, "LOYALTY", "", 100).getCursor();
+		register.cardSettingForStore(rs01.getId());
+		assertEquals(0, feed.pull(rs01, "LOYALTY", cursor, 100).getRecords().size(), "free entry: nothing to bring");
+
+		LoyaltyProgram patch = new LoyaltyProgram();
+		patch.setCardNumberAutomatic(true);
+		loyaltyService.updateProgram(id, patch);
+		cursor = feed.pull(rs01, "LOYALTY", cursor, 100).getCursor();
+		String other = feed.pull(rs02, "LOYALTY", "", 100).getCursor();
+		register.cardSettingForStore(rs01.getId());
+		CopiesDownAnswerDTO page = feed.pull(rs01, "LOYALTY", cursor, 100);
+		assertEquals(1, page.getRecords().size());
+		assertTrue(page.getRecords().get(0).get("cardNumberAutomatic").asBoolean());
+		assertEquals(0, feed.pull(rs02, "LOYALTY", other, 100).getRecords().size());
 	}
 
 	private static Store store(long id, String code) {

@@ -55,5 +55,7 @@ public class LoyaltyConfigDTO {
 		private String redemptionSuspendedTo;
 		/** 3.10.0: today is one of them, by the server's date (the till never compares the dates itself). */
 		private boolean redemptionSuspended;
+		/** 3.11.0: true: a new member's card number is made by the application, none may be typed; false: free entry. */
+		private boolean cardNumberAutomatic;
 	}
 }

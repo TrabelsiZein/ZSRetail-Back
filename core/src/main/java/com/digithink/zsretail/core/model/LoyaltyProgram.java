@@ -84,6 +84,14 @@ public class LoyaltyProgram extends _BaseEntity {
 	private LocalDate redemptionSuspendedTo;
 
 	/**
+	 * 3.11.0 (ZEN): the members' card numbers are made by the application only: a member created from a screen with a typed
+	 * number is refused. Null or false: free entry (every programme of before). Not locked by the programme's transactions;
+	 * the Excel import and the members a store sends keep their own numbers.
+	 */
+	@Column(name = "card_number_automatic")
+	private Boolean cardNumberAutomatic;
+
+	/**
 	 * 3.6.0, loyalty rule A: whether lines with a promotion or a discount earn points. Null or true: yes (every programme
 	 * of before). False: a line whose discount source is PROMOTION, MANUAL or SALES_DISCOUNT, or a convention line, earns
 	 * nothing (SALES_PRICE earns), and a ticket with a header discount earns nothing at all (LoyaltyEligibility). Not

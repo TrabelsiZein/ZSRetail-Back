@@ -587,6 +587,12 @@ class StoreServiceTest {
 		service.recordContact(store.getId(), "3.10.0", now);
 		service.recordContact(store.getId(), "3.10.1", now);
 		org.mockito.Mockito.verify(loyalty, org.mockito.Mockito.times(1)).levelKeysForStore(store.getId());
+		// 3.11.0: the same for the card number setting
+		org.mockito.Mockito.verify(loyalty, org.mockito.Mockito.never()).cardSettingForStore(store.getId());
+		service.recordContact(store.getId(), "3.11.0", now);
+		service.recordContact(store.getId(), "3.11.0", now);
+		org.mockito.Mockito.verify(loyalty, org.mockito.Mockito.times(1)).cardSettingForStore(store.getId());
+		org.mockito.Mockito.verify(loyalty, org.mockito.Mockito.times(1)).levelKeysForStore(store.getId());
 	}
 
 	@org.junit.jupiter.api.Test

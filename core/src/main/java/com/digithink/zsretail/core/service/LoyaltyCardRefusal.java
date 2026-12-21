@@ -25,6 +25,8 @@ public final class LoyaltyCardRefusal {
 	public static final String BADGE = "LOYALTY_CARD_BADGE";
 	public static final String IMMUTABLE = "LOYALTY_CARD_IMMUTABLE";
 	public static final String NEEDS_HEAD_OFFICE = "LOYALTY_CARD_NEEDS_HEAD_OFFICE";
+	/** 3.11.0: the programme's card numbers are automatic (LoyaltyService.createMember; never the import's check). */
+	public static final String AUTOMATIC = "LOYALTY_CARD_AUTOMATIC";
 
 	private final int status;
 	private final String code;
@@ -63,6 +65,10 @@ public final class LoyaltyCardRefusal {
 
 	public static LoyaltyCardRefusal immutable(String card) {
 		return of(409, IMMUTABLE, "A member's card number never changes after the member is created.", card);
+	}
+
+	public static LoyaltyCardRefusal automatic(String card) {
+		return of(400, AUTOMATIC, "The card numbers are made by the application: leave the field empty.", card);
 	}
 
 	public static LoyaltyCardRefusal needsHeadOffice(String card, String why) {

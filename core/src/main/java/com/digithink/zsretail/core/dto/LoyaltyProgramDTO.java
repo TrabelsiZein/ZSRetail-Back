@@ -33,6 +33,8 @@ public class LoyaltyProgramDTO {
 	/** 3.10.0: the days when points cannot be used (yyyy-MM-dd), both included; both null: no suspension. */
 	private String redemptionSuspendedFrom;
 	private String redemptionSuspendedTo;
+	/** 3.11.0: card numbers made by the application only; null or false: free entry. */
+	private Boolean cardNumberAutomatic;
 	/** 3.6.0, loyalty rule A: whether lines with a promotion or a discount earn points; null: yes. */
 	private Boolean promotionLinesEarnPoints;
 	/** 3.6.0, loyalty rule B: whether items at clearance price earn points; null: yes. */

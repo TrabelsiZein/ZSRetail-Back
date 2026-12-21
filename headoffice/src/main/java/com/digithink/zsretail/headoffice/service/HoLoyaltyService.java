@@ -175,6 +175,27 @@ public class HoLoyaltyService implements DownDomainProvider, LoyaltyNetworkHooks
 		}
 	}
 
+	/** 3.11.0: the first version of a store that keeps the card number setting. */
+	static final int[] CARD_SETTING_FROM_VERSION = { 3, 11, 0 };
+
+	/** Whether a store reporting this version keeps the card number setting (an older one drops it from its copy). */
+	static boolean keepsCardSetting(String version) {
+		return HoPromotionService.atLeast(version, CARD_SETTING_FROM_VERSION);
+	}
+
+	/**
+	 * 3.11.0: a store whose reported version just reached 3.11.0 (StoreService.recordContact): the active programme is
+	 * recorded again for it when its card numbers are automatic, which the older store dropped. As {@link #levelKeysForStore}.
+	 */
+	public void cardSettingForStore(Long storeId) {
+		for (LoyaltyProgram program : programs.findByActiveTrue()) {
+			if (Boolean.TRUE.equals(program.getCardNumberAutomatic())) {
+				feed.get().recordChange(DataDomain.LOYALTY, LoyaltyProgramCopyDTO.recordCode(program.getProgramCode()),
+						StoreTargets.of(java.util.Collections.singletonList(storeId)));
+			}
+		}
+	}
+
 	private void recordProgram(LoyaltyProgram program) {
 		feed.get().recordChange(DataDomain.LOYALTY, LoyaltyProgramCopyDTO.recordCode(program.getProgramCode()),
 				StoreTargets.all());
