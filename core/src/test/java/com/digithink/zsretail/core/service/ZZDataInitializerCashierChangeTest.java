@@ -124,6 +124,19 @@ class ZZDataInitializerCashierChangeTest {
 	}
 
 	@Test
+	@DisplayName("3.11.0: every store gets CASH_COUNT_INPUT = TOTAL, its two choices; a head office none")
+	void cashCountInput() throws Exception {
+		GeneralSetup row = start(TestModes.standalone(), Collections.emptyMap()).get(AppConfigAPI.CASH_COUNT_INPUT);
+		assertEquals("TOTAL", row.getValeur());
+		assertEquals(ConfigType.SELECT, row.getConfigType());
+		assertEquals("TOTAL,NOTES_AND_COINS", row.getConfigOptions());
+		assertFalse(Boolean.TRUE.equals(row.getReadOnly()));
+		assertTrue(row.getDescription().length() <= 255);
+		assertFalse(start(TestModes.of(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE")),
+				Collections.emptyMap()).containsKey(AppConfigAPI.CASH_COUNT_INPUT));
+	}
+
+	@Test
 	@DisplayName("3.9.1: every store gets the two rules of a prélèvement, nothing asked; a head office none")
 	void withdrawalRules() throws Exception {
 		java.util.Map<String, GeneralSetup> rows = start(TestModes.standalone(), Collections.emptyMap());

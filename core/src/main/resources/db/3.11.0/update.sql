@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.11.0 (in progress) — nothing yet but the version check, the release notes section and the version
+-- Version 3.11.0 (in progress) — cash counted by notes and coins: the tables cash_denomination and cash_count_detail
 -- ============================================================
 -- Deployment order (a database at 3.10.0; CHANGELOG.md, 3.11.0, "Before deployment"):
 --   1) Bring the database to 3.10.0 first (db/3.10.0/update.sql). This script stops, without changing anything, while
@@ -31,6 +31,39 @@ BEGIN
 	SET NOEXEC ON;
 END
 GO
+
+-- >>> section cash-count
+-- Cash counted by notes and coins (docs/modules/cash-count.md): cash_denomination, the store's list of notes and coins,
+-- and cash_count_detail, how many of each a count found (added only). A store's tables: created where quick_quantity (a
+-- store's table) is, never on a head office. In Hibernate's form (CashDenomination, CashCountDetail; CashCountTablesTest
+-- checks that every statement Hibernate writes for them is here, word for word). Both are created empty, whatever the
+-- setting: the application writes the default list at its start when it is empty, and the setting CASH_COUNT_INPUT
+-- (TOTAL). No data.
+IF OBJECT_ID(N'quick_quantity', N'U') IS NOT NULL AND OBJECT_ID(N'cash_denomination', N'U') IS NULL
+	create table cash_denomination (id bigint identity not null, active bit, created_at datetime2, created_by varchar(255),
+		updated_at datetime2, updated_by varchar(255), display_order int not null, face_value numeric(10,3) not null,
+		type varchar(10) not null, primary key (id));
+IF OBJECT_ID(N'quick_quantity', N'U') IS NOT NULL AND OBJECT_ID(N'cash_count_detail', N'U') IS NULL
+	create table cash_count_detail (id bigint identity not null, face_value numeric(10,3) not null, quantity int not null,
+		step varchar(20) not null, type varchar(10) not null, cashier_change_id bigint, cashier_session_id bigint not null,
+		primary key (id));
+GO
+IF OBJECT_ID(N'cash_denomination', N'U') IS NOT NULL AND OBJECT_ID(N'uk_cash_denomination', N'UQ') IS NULL
+	alter table cash_denomination add constraint uk_cash_denomination unique (type, face_value);
+IF OBJECT_ID(N'cash_count_detail', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_cash_count_detail_session' AND object_id = OBJECT_ID(N'cash_count_detail'))
+	create index ix_cash_count_detail_session on cash_count_detail (cashier_session_id);
+IF OBJECT_ID(N'cash_count_detail', N'U') IS NOT NULL AND OBJECT_ID(N'fk_cash_count_detail_change', N'F') IS NULL
+	alter table cash_count_detail add constraint fk_cash_count_detail_change foreign key (cashier_change_id) references cashier_change;
+IF OBJECT_ID(N'cash_count_detail', N'U') IS NOT NULL AND OBJECT_ID(N'fk_cash_count_detail_session', N'F') IS NULL
+	alter table cash_count_detail add constraint fk_cash_count_detail_session foreign key (cashier_session_id) references cashier_session;
+GO
+IF OBJECT_ID(N'cash_denomination', N'U') IS NOT NULL AND OBJECT_ID(N'cash_count_detail', N'U') IS NOT NULL
+	PRINT N'3.11.0 cash-count: the tables cash_denomination and cash_count_detail are there.';
+ELSE
+	PRINT N'3.11.0 cash-count: not a store database, no table.';
+GO
+-- <<< section cash-count
 
 -- >>> section release-notes
 -- What the application shows of 3.11.0 (French), written again at each run. Empty until a step tells the users

@@ -6,10 +6,17 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.11.0 — in progress (branch `release/3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 
-No topic yet.
+### Features
+- **Cash counted by notes and coins** (ZEN; `docs/modules/cash-count.md`), back end, steps B1 and B2. A store setting
+  `CASH_COUNT_INPUT`, "Saisie des espèces": `TOTAL` (the default: nothing changes) or `NOTES_AND_COINS`. The store's list of notes
+  and coins (`GET` and `PUT /cash-denominations`, lines switched off, never deleted; event `CASH_DENOMINATIONS_CHANGED`), written
+  by the application when empty. `GET /config`: `cashCountInput` and `cashDenominations`. `POST /cashier-session/close` and
+  `/verify` take an optional `cashCountDetail`, which must add up to the cash counted, to the millime, and is kept beside it;
+  without it, or with `TOTAL`, both are as before. The change of cashier, the session's details and the screens come next.
 
 ### DB script
 - `db/3.11.0/update.sql`: the version check (3.10.0 / 3.11.0), an empty `release-notes` section and `APP_VERSION` 3.11.0.
+  Section `cash-count`: the tables `cash_denomination` and `cash_count_detail`, on a store only.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

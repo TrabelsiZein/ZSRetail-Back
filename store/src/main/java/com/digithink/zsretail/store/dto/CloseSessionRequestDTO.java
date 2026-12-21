@@ -26,6 +26,11 @@ public class CloseSessionRequestDTO {
 	 * till:close-session-with-discrepancy (step C), and needs no badge.
 	 */
 	private boolean discrepancyConfirmed;
+	/**
+	 * 3.11.0: the notes and coins of the cash counted, as sent, [{type: NOTE | COIN, value, quantity}]; null: none. Read only
+	 * when the store counts by notes and coins, checked against the cash counted (CashCountDetails.check).
+	 */
+	private Object cashCountDetail;
 
 	@Data
 	public static class CashCountLineDTO {

@@ -82,7 +82,8 @@ class AppConfigAPITest {
 			"badgeSignInEnabled", // 3.9.0, "passation de caisse"
 			"drawerOpenButtonEnabled", // 3.9.0
 			"pendingTicketsEnabled", // 3.9.1
-			"withdrawalNoteRequired", "withdrawalAuthorisationNumber"); // 3.9.1
+			"withdrawalNoteRequired", "withdrawalAuthorisationNumber", // 3.9.1
+			"cashCountInput", "cashDenominations"); // 3.11.0
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -109,6 +110,9 @@ class AppConfigAPITest {
 	private static final Map<String, String> SETUP_OVERRIDES = new HashMap<>();
 
 	// Mode of today's presets (with or without an ERP) and pos.pricing.enable-sales-price-group
+
+	/** 3.11.0: the store's active notes and coins; null: no bean (a head office). */
+	private static final com.digithink.zsretail.core.service.ActiveCashDenominations[] CASH_DENOMINATIONS = { null };
 
 	private static AppConfigDTO standalone() throws Exception {
 		return config(true, true); // application-standalone-dev
@@ -178,6 +182,7 @@ class AppConfigAPITest {
 		inject(api, AppConfigAPI.class, "navItemService", NAV_ITEM_SERVICE[0]);
 		inject(api, AppConfigAPI.class, "itemTreeService", ITEM_TREE_SERVICE[0]);
 		inject(api, AppConfigAPI.class, "communicationSettings", COMMUNICATION_SETTINGS[0]); // 3.3.0
+		inject(api, AppConfigAPI.class, "activeCashDenominations", CASH_DENOMINATIONS[0]); // 3.11.0
 		return api.getConfig().getBody();
 	}
 
@@ -240,6 +245,32 @@ class AppConfigAPITest {
 		AppConfigDTO rows = config(new MockEnvironment(), true, true);
 		assertFalse(rows.isTableManagementEnabled());
 		assertEquals(10, rows.getTableManagementTableCount());
+	}
+
+	@Test
+	@DisplayName("3.11.0: cashCountInput TOTAL by default, an unknown value or no active line; NOTES_AND_COINS with the active"
+			+ " list; null and no list on a head office")
+	void cashCount() throws Exception {
+		List<com.digithink.zsretail.core.dto.CashDenominationDTO> active = Arrays.asList(
+				new com.digithink.zsretail.core.dto.CashDenominationDTO("NOTE", new java.math.BigDecimal("50.000")));
+		try {
+			CASH_DENOMINATIONS[0] = () -> active;
+			assertEquals("TOTAL", standalone().getCashCountInput());
+			assertTrue(standalone().getCashDenominations().isEmpty());
+			SETUP_OVERRIDES.put(AppConfigAPI.CASH_COUNT_INPUT, "coins");
+			assertEquals("TOTAL", standalone().getCashCountInput());
+			SETUP_OVERRIDES.put(AppConfigAPI.CASH_COUNT_INPUT, " notes_and_coins ");
+			assertEquals("NOTES_AND_COINS", standalone().getCashCountInput());
+			assertEquals(active, standalone().getCashDenominations());
+			CASH_DENOMINATIONS[0] = Collections::emptyList;
+			assertEquals("TOTAL", standalone().getCashCountInput());
+			CASH_DENOMINATIONS[0] = null;
+			assertNull(headOffice().getCashCountInput());
+			assertTrue(headOffice().getCashDenominations().isEmpty());
+		} finally {
+			CASH_DENOMINATIONS[0] = null;
+			SETUP_OVERRIDES.clear();
+		}
 	}
 
 	@Test

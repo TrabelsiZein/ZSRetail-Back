@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.digithink.zsretail.core.communication.service.CommunicationSettings;
 import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.dto.AppConfigDTO;
+import com.digithink.zsretail.core.dto.CashDenominationDTO;
 import com.digithink.zsretail.core.dto.CommunicationConfigDTO;
 import com.digithink.zsretail.core.dto.PosManagementConfigDTO;
 import com.digithink.zsretail.core.dto.ReturnModesConfigDTO;
@@ -121,6 +122,25 @@ public class AppConfigAPI {
 	/** The choices of WITHDRAWAL_AUTHORISATION_NUMBER, as its row keeps them (general_setup.config_options). */
 	public static final String WITHDRAWAL_AUTHORISATION_OPTIONS = "NOT_ASKED,OPTIONAL,MANDATORY";
 
+	/**
+	 * 3.11.0 (store only): how the cash is counted at the closing, the change of cashier and the final closing: "TOTAL" (the
+	 * default, also when the row is absent or unknown) or "NOTES_AND_COINS". Checked by the store
+	 * (store.cashcount.service.CashDenominations); docs/modules/cash-count.md.
+	 */
+	public static final String CASH_COUNT_INPUT = "CASH_COUNT_INPUT";
+
+	/** The choice of CASH_COUNT_INPUT that counts by notes and coins. */
+	public static final String CASH_COUNT_BY_DENOMINATION = "NOTES_AND_COINS";
+
+	/** The choices of CASH_COUNT_INPUT, as its row keeps them (general_setup.config_options). */
+	public static final String CASH_COUNT_INPUT_OPTIONS = "TOTAL,NOTES_AND_COINS";
+
+	/** The one reading of CASH_COUNT_INPUT: one of its choices, "TOTAL" for anything else. */
+	public static String cashCountInput(String value) {
+		return value != null && CASH_COUNT_BY_DENOMINATION.equalsIgnoreCase(value.trim()) ? CASH_COUNT_BY_DENOMINATION
+				: "TOTAL";
+	}
+
 	/** The one reading of WITHDRAWAL_NOTE_REQUIRED: on only for "true". */
 	public static boolean withdrawalNoteRequired(String value) {
 		return value != null && "true".equalsIgnoreCase(value.trim());
@@ -223,12 +243,17 @@ public class AppConfigAPI {
 	@Autowired(required = false)
 	private com.digithink.zsretail.core.security.BadgeSignInSwitch badgeSignInSwitch;
 
+	/** 3.11.0: the store's active notes and coins; none on a head office. */
+	@Autowired(required = false)
+	private com.digithink.zsretail.core.service.ActiveCashDenominations activeCashDenominations;
+
 	/**
 	 * GET /config - returns public app config (standalone, enableSalesPriceGroup, loyaltyEnabled, etc.).
 	 * Allowed without authentication so the frontend can load it on app init.
 	 */
 	@GetMapping
 	public ResponseEntity<AppConfigDTO> getConfig() {
+		List<CashDenominationDTO> cashDenominations = cashDenominations();
 		boolean loyaltyEnabled = loyaltyService.isLoyaltyEnabled();
 		String posShowImagesVal = generalSetupService.findValueByCode("POS_SHOW_IMAGES");
 		boolean posShowImages = posShowImagesVal == null || !"false".equalsIgnoreCase(posShowImagesVal);
@@ -296,8 +321,22 @@ public class AppConfigAPI {
 				!applicationModeService.isHeadOffice() && withdrawalNoteRequired(
 						generalSetupService.findValueByCode(WITHDRAWAL_NOTE_REQUIRED)), // 3.9.1
 				applicationModeService.isHeadOffice() ? null : withdrawalAuthorisationNumber(
-						generalSetupService.findValueByCode(WITHDRAWAL_AUTHORISATION_NUMBER)) // 3.9.1
+						generalSetupService.findValueByCode(WITHDRAWAL_AUTHORISATION_NUMBER)), // 3.9.1
+				applicationModeService.isHeadOffice() ? null
+						: cashDenominations.isEmpty() ? "TOTAL" : CASH_COUNT_BY_DENOMINATION, // 3.11.0: CASH_COUNT_INPUT
+				cashDenominations // 3.11.0
 		));
+	}
+
+	/**
+	 * 3.11.0: the active notes and coins while the cash is counted by them; empty otherwise (the till then asks a total, also
+	 * if no line were active).
+	 */
+	List<CashDenominationDTO> cashDenominations() {
+		return activeCashDenominations != null && CASH_COUNT_BY_DENOMINATION.equals(
+				cashCountInput(generalSetupService.findValueByCode(CASH_COUNT_INPUT)))
+						? activeCashDenominations.activeDenominations()
+						: Collections.emptyList();
 	}
 
 	/** 3.7.0: SELLER_MODE as it applies (OPTIONAL when the row is absent); null when the sellers module is off. */

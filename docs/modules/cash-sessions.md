@@ -459,6 +459,9 @@ it at a start too.
   lists as a column only when a movement listed has one. Not on the tickets X / Z nor at the head office (totals only), nor in
   the ERP.
 
+**The cash counted by notes and coins** (3.11.0): the closing and the clôture take the detail of their cash beside its amount;
+nothing here reads it. `cash-count.md`.
+
 **The expected cash** (`CashierSessionService.calculateRealCash`): opening cash + cash payments - change - simple
 returns **+ the apports - the prélèvements - the dépenses**. So the closing's cash check, the stored `realCash`, the
 session details' cash row, the CONTRÔLE cash line of the tickets X / Z (session, store, one POS machine) and the head

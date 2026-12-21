@@ -1433,6 +1433,10 @@ public class ZZDataInitializer {
 			ensureConfigWithOptions(AppConfigAPI.WITHDRAWAL_AUTHORISATION_NUMBER, "NOT_ASKED",
 					"Authorisation number of a cash withdrawal (PRELEVEMENT) recorded at the till: NOT_ASKED, OPTIONAL or MANDATORY. A trace only, checked nowhere. The withdrawal of the final closing is not concerned.",
 					false, ConfigType.SELECT, AppConfigAPI.WITHDRAWAL_AUTHORISATION_OPTIONS);
+			// 3.11.0: how the cash is counted (docs/modules/cash-count.md), a total by default: nothing changes; a store only
+			ensureConfigWithOptions(AppConfigAPI.CASH_COUNT_INPUT, "TOTAL",
+					"How the cash is counted at the closing, the change of cashier and the final closing: TOTAL (one amount typed) or NOTES_AND_COINS (the number of each note and coin of the store's list, at least one active).",
+					false, ConfigType.SELECT, AppConfigAPI.CASH_COUNT_INPUT_OPTIONS);
 			// 3.2.0, the differences, step A: off by default (an existing store keeps opening as before); a store only
 			ensureConfig(AppConfigAPI.VERIFY_PREVIOUS_SESSION_BEFORE_OPENING, "false",
 					"If true, a session does not open while the previous session of its drawer (the POS machine or the cashier, as CASH_DRAWER_OWNER) is closed and its final closing not yet done.",

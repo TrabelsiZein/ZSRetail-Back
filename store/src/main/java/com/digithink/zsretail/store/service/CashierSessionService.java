@@ -357,6 +357,10 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 	@Autowired
 	private HolderDifferences holderDifferences;
 
+	/** 3.11.0: the notes and coins of a count; a service built without it (a unit test) keeps none. */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.cashcount.service.CashCountDetails cashCountDetails;
+
 	/** 3.4.0, event log step 2: the events of the sessions; a service built without it (a unit test) writes none. */
 	@Autowired
 	private com.digithink.zsretail.store.eventlog.TillEvents tillEvents;
@@ -523,6 +527,9 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		if (countedCash == null) {
 			countedCash = 0.0;
 		}
+		// 3.11.0: the notes and coins, when sent, add up to the cash counted (before a badge's grant is used)
+		com.digithink.zsretail.store.cashcount.service.CashCountDetails.Checked notesAndCoins = cashCountDetails == null ? null
+				: cashCountDetails.check(request.getCashCountDetail(), countedCash);
 		// 3.9.0: a drawer counted at a change of cashier: the closing cashier answers for their own part alone
 		HolderDifferences.Closing own = holderDifferences == null ? null
 				: holderDifferences.ofClosing(session, realCash, countedCash);
@@ -570,6 +577,7 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 			}
 			log.info("Total cash count lines saved: " + cashCounts.size());
 		}
+		if (cashCountDetails != null) cashCountDetails.saveClosing(session, notesAndCoins);
 
 		if (tillEvents != null) tillEvents.sessionClosed(session, realCash, countedCash, own);
 		return session;
@@ -678,14 +686,15 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 	}
 
 	/**
-	 * Verify session and set responsible closure cash (for responsible user)
+	 * Verify session and set responsible closure cash (for responsible user). {@code cashCountDetail}: 3.11.0, the notes and
+	 * coins of the cash counted, as sent; null: none (CashCountDetails.check)
 	 * 
 	 * @throws Exception
 	 */
 	@Transactional(rollbackFor = Exception.class)
 	public CashierSession verifySession(Long sessionId, Double responsibleClosureCash, String verificationNotes,
 			UserAccount responsibleUser, List<Map<String, Object>> paymentDetails, String withdrawalChoice,
-			Double withdrawalAmount) throws Exception {
+			Double withdrawalAmount, Object cashCountDetail) throws Exception {
 		// Pessimistic lock: serialize against admin payment-method changes that recompute realCash.
 		CashierSession session = cashierSessionRepository.findByIdForUpdate(sessionId)
 				.orElseThrow(() -> new IllegalArgumentException("Session not found"));
@@ -698,9 +707,13 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		// before anything changes (CashMovementException, 400); outside the expected cash
 		String cashCode = paymentMethodRepository.findByType(PaymentMethodType.CLIENT_ESPECES)
 				.map(PaymentMethod::getCode).orElse(null);
+		double cashCounted = responsibleCash(paymentDetails, cashCode, responsibleClosureCash);
 		com.digithink.zsretail.store.cashmovement.service.DrawerHandoverService.Answer withdrawal =
 				com.digithink.zsretail.store.cashmovement.service.DrawerHandoverService.check(withdrawalChoice,
-						withdrawalAmount, responsibleCash(paymentDetails, cashCode, responsibleClosureCash));
+						withdrawalAmount, cashCounted);
+		// 3.11.0: the notes and coins, when sent, add up to that same cash
+		com.digithink.zsretail.store.cashcount.service.CashCountDetails.Checked notesAndCoins = cashCountDetails == null ? null
+				: cashCountDetails.check(cashCountDetail, cashCounted);
 
 		session.setResponsibleClosureCash(responsibleClosureCash);
 		session.setVerifiedBy(responsibleUser);
@@ -772,6 +785,8 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 			log.warn("[verifySession] paymentDetails is null or empty — no RESPONSIBLE SCC rows will be saved");
 		}
 
+		if (cashCountDetails != null) cashCountDetails.saveFinalClosing(session, notesAndCoins);
+
 		com.digithink.zsretail.store.cashmovement.model.ClosingWithdrawal taken = null;
 		if (drawerHandoverService != null) {
 			taken = drawerHandoverService.record(session, responsibleUser, withdrawal);
@@ -781,6 +796,15 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 				responsibleClosureCash);
 		if (tillEvents != null) tillEvents.sessionVerified(session, responsibleUser, taken);
 		return session;
+	}
+
+	/** The final closing without the notes and coins of the cash. */
+	@Transactional(rollbackFor = Exception.class)
+	public CashierSession verifySession(Long sessionId, Double responsibleClosureCash, String verificationNotes,
+			UserAccount responsibleUser, List<Map<String, Object>> paymentDetails, String withdrawalChoice,
+			Double withdrawalAmount) throws Exception {
+		return verifySession(sessionId, responsibleClosureCash, verificationNotes, responsibleUser, paymentDetails,
+				withdrawalChoice, withdrawalAmount, null);
 	}
 
 	/**

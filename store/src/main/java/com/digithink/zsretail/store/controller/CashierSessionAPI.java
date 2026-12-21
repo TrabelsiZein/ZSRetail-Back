@@ -336,6 +336,8 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 			}
 			// The user saw the difference warning and confirmed it: counts when his role holds the right (step C)
 			closeRequest.setDiscrepancyConfirmed(Boolean.TRUE.equals(request.get("discrepancyConfirmed")));
+			// 3.11.0: the notes and coins of the cash counted (optional)
+			closeRequest.setCashCountDetail(request.get("cashCountDetail"));
 			
 			// Parse cash count lines
 			@SuppressWarnings("unchecked")
@@ -406,6 +408,9 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 		} catch (DrawerRuleException e) { // 3.9.0: only who holds the drawer closes its session
 			log.info("CashierSessionAPI::closeSession refused: {}", e.getMessage());
 			return ResponseEntity.status(409).body(e.body());
+		} catch (com.digithink.zsretail.store.cashcount.CashCountRefusal e) { // 3.11.0: the notes and coins
+			log.info("CashierSessionAPI::closeSession refused: {}", e.getMessage());
+			return ResponseEntity.badRequest().body(e.body());
 		} catch (IllegalStateException e) {
 			log.error("CashierSessionAPI::closeSession:error: " + e.getMessage(), e);
 			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
@@ -560,9 +565,12 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 			}
 
 			CashierSession verifiedSession = service.verifySession(sessionId, responsibleClosureCash, verificationNotes,
-					currentUser, paymentDetails, withdrawalChoice, withdrawalAmount);
+					currentUser, paymentDetails, withdrawalChoice, withdrawalAmount, request.get("cashCountDetail"));
 			return ResponseEntity.ok(verifiedSession);
 		} catch (com.digithink.zsretail.store.cashmovement.CashMovementException e) {
+			log.info("CashierSessionAPI::verifySession refused: {}", e.getMessage());
+			return ResponseEntity.badRequest().body(e.body());
+		} catch (com.digithink.zsretail.store.cashcount.CashCountRefusal e) { // 3.11.0: the notes and coins
 			log.info("CashierSessionAPI::verifySession refused: {}", e.getMessage());
 			return ResponseEntity.badRequest().body(e.body());
 		} catch (IllegalStateException e) {

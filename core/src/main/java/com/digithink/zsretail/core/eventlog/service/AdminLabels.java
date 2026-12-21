@@ -26,6 +26,7 @@ final class AdminLabels {
 		s.put("CASHIER_CHANGE", "Caisse et clôture › Passation de caisse");
 		s.put("CASHIER_CHANGE_COUNT", "Caisse et clôture › Comptage à la passation");
 		s.put("CASHIER_CLOSING_TICKET", "Caisse et clôture › Ticket de fermeture caissier");
+		s.put("CASH_COUNT_INPUT", "Caisse et clôture › Saisie des espèces");
 		s.put("CASH_DRAWER_OWNER", "Caisse et clôture › Le tiroir-caisse appartient");
 		s.put("DEFAULT_LOCATION", "Comportement POS › Code emplacement par défaut");
 		s.put("DRAWER_OPEN_BUTTON", "Caisse et clôture › Bouton « Ouvrir le tiroir »");

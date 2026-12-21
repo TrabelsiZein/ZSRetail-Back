@@ -163,6 +163,10 @@ turned off with table management (400 `PENDING_TICKETS_NEEDED_BY_TABLES`). `pend
 `MANDATORY`; 400 `WITHDRAWAL_AUTHORISATION_NUMBER_INVALID`): a prélèvement recorded at the till, not the withdrawal of the
 clôture. `cash-sessions.md`, "The prélèvement's rules".
 
+3.11.0: `CASH_COUNT_INPUT`, "Saisie des espèces" (SELECT, a store only, `TOTAL` or `NOTES_AND_COINS`; 400
+`CASH_COUNT_INPUT_INVALID`, `CASH_COUNT_NO_ACTIVE_DENOMINATION`): the cash counted as a total or by notes and coins, with the store's
+list of them. `cash-count.md`.
+
 A store setting (General Setup, tab "Caisse et clôture", after `CASH_DRAWER_OWNER`, BOOLEAN, created at start-up on a
 store only, `false`; never on a head office): `VERIFY_PREVIOUS_SESSION_BEFORE_OPENING`
 (`AppConfigAPI.VERIFY_PREVIOUS_SESSION_BEFORE_OPENING`, 3.2.0, the differences, step A), label "Exiger la clôture de la

@@ -220,6 +220,8 @@ public enum EventCode {
 
 	// ── Settings, prices, promotions ──
 	SETTING_CHANGED(EventSubject.SETTING, NOTABLE, "Paramètre changé"),
+	/** 3.11.0: the store's list of notes and coins changed (one event for the whole change: the active lines before → after). */
+	CASH_DENOMINATIONS_CHANGED(EventSubject.SETTING, NOTABLE, "Liste des billets et pièces changée"),
 	PRICE_SAVED(EventSubject.PRICE, NOTABLE, "Prix enregistré"),
 	PRICE_DELETED(EventSubject.PRICE, NOTABLE, "Prix supprimé"),
 	OWN_PRICE_SET(EventSubject.ITEM, NOTABLE, "Prix propre fixé"),

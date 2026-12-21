@@ -342,4 +342,16 @@ public class AppConfigDTO {
 	 * office (no till). A missing field (an older backend) reads as "NOT_ASKED": the field is not shown.
 	 */
 	private String withdrawalAuthorisationNumber;
+
+	/**
+	 * 3.11.0: how the till counts the cash (closing, change of cashier, final closing): "TOTAL" or "NOTES_AND_COINS"; null on
+	 * a head office (no till). A missing field (an older backend) reads as "TOTAL".
+	 */
+	private String cashCountInput;
+
+	/**
+	 * 3.11.0: the notes and coins to show, in their order, while cashCountInput is "NOTES_AND_COINS"; empty otherwise. Here
+	 * because the login page counts too, with nobody signed in.
+	 */
+	private java.util.List<CashDenominationDTO> cashDenominations;
 }
