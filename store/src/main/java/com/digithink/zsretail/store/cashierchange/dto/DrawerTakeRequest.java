@@ -29,6 +29,11 @@ public class DrawerTakeRequest {
 	 * place; null: not counted.
 	 */
 	private Double countedCash;
+	/**
+	 * 3.11.0: the notes and coins of countedCash, as sent, [{type: NOTE | COIN, value, quantity}]; null: none
+	 * (CashCountDetails.check).
+	 */
+	private Object cashCountDetail;
 	/** Who takes the drawer chooses not to do the count due (DRAWER_COUNT_DUE, skippable). */
 	private boolean countSkipped;
 	/** "Le caissier est absent": the holder is not there, who takes the drawer counts for them. */

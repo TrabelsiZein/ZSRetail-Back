@@ -14,6 +14,7 @@ import com.digithink.zsretail.store.cashcount.CashCountRefusal;
 import com.digithink.zsretail.store.cashcount.model.CashCountDetail;
 import com.digithink.zsretail.store.cashcount.model.DenominationType;
 import com.digithink.zsretail.store.cashcount.repository.CashCountDetailRepository;
+import com.digithink.zsretail.store.cashierchange.model.CashierChange;
 
 /**
  * 3.11.0 (docs/modules/cash-count.md): the notes and coins of a cash count. The amount counted is sent and kept as before;
@@ -80,6 +81,14 @@ public class CashCountDetails {
 					+ ".", "detail", detail, "counted", cash);
 		}
 		return checked;
+	}
+
+	/** Saves what was counted at this change of cashier, its line just written; nothing for null. */
+	public void saveChange(CashierChange change, Checked checked) {
+		if (checked != null) {
+			checked.lines.forEach(line -> details.save(CashCountDetail.change(change, (DenominationType) line[0],
+					(BigDecimal) line[1], (Integer) line[2])));
+		}
 	}
 
 	/** Saves what the cashier counted at the closing; nothing for null. */

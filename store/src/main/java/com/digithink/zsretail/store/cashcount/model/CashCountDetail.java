@@ -65,26 +65,32 @@ public class CashCountDetail {
 	@Column(name = "quantity", nullable = false, updatable = false)
 	private int quantity;
 
-	private CashCountDetail(CashierSession session, CashCountStep step, DenominationType type, BigDecimal faceValue,
-			int quantity) {
+	private CashCountDetail(CashierSession session, CashCountStep step, CashierChange cashierChange, DenominationType type,
+			BigDecimal faceValue, int quantity) {
 		if (session == null || type == null || faceValue == null || quantity <= 0) {
 			throw new IllegalArgumentException("A count's detail needs its session, its note or coin and a quantity above 0.");
 		}
 		this.session = session;
 		this.step = step;
+		this.cashierChange = cashierChange;
 		this.type = type;
 		this.faceValue = faceValue;
 		this.quantity = quantity;
 	}
 
+	/** A line of the count of this change of cashier, already written. */
+	public static CashCountDetail change(CashierChange change, DenominationType type, BigDecimal value, int quantity) {
+		return new CashCountDetail(change.getSession(), CashCountStep.CHANGE, change, type, value, quantity);
+	}
+
 	/** A line of the cashier's closing. */
 	public static CashCountDetail closing(CashierSession session, DenominationType type, BigDecimal value, int quantity) {
-		return new CashCountDetail(session, CashCountStep.CLOSING, type, value, quantity);
+		return new CashCountDetail(session, CashCountStep.CLOSING, null, type, value, quantity);
 	}
 
 	/** A line of the responsible's final closing. */
 	public static CashCountDetail finalClosing(CashierSession session, DenominationType type, BigDecimal value,
 			int quantity) {
-		return new CashCountDetail(session, CashCountStep.FINAL_CLOSING, type, value, quantity);
+		return new CashCountDetail(session, CashCountStep.FINAL_CLOSING, null, type, value, quantity);
 	}
 }

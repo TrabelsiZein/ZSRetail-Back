@@ -5,8 +5,8 @@ entered changes**: the amount is sent, checked and kept as before, with its deta
 (`HolderDifferences`), tickets X / Z, the Journal, the copies to the head office and the ERP exports never read the detail.
 Not at the opening amount. The count stays blind.
 
-State: B1 (the tables, the list, the setting) and B2 (the closing and the clôture) are built on the back end. To come: B3 the
-change of cashier ("passation"), B4 the detail in the session's details, F1 to F4 the front (the setting's page, the closing,
+State: B1 (the tables, the list, the setting), B2 (the closing and the clôture) and B3 (the change of cashier, "passation") are
+built on the back end. To come: B4 the detail in the session's details, F1 to F4 the front (the setting's page, the closing,
 the passation, the clôture).
 
 ## The setting
@@ -42,7 +42,7 @@ coins 0.020 and 0.010, switched off.
 ## The detail of a count
 
 Table `cash_count_detail`, added only, never edited nor deleted: the session, `step` (`CLOSING`, `FINAL_CLOSING`; `CHANGE` with
-`cashier_change_id`, for B3), the type and the value **copied** from the list (a change of the list never changes an old count),
+the `cashier_change_id` of the passation counted), the type and the value **copied** from the list (a change of the list never changes an old count),
 the quantity. Not in `session_cash_count`, whose rows go to the head office. Nothing is computed from it.
 
 `POST /cashier-session/close` and `/verify` take an optional `cashCountDetail`: `[{type, value, quantity}]`, beside what they took
@@ -58,11 +58,19 @@ before (`CashCountDetails`):
 - Checked before anything is written and before a badge's grant is used, saved in the same transaction. A line of 0 is not kept.
 - The sums are in whole millimes (`Millimes`): 3 x 0.100 in doubles is 0.30000000000000004. The front must do the same.
 
+**The passation** (`POST /cashier-session/drawer/take` and `/leave`, `cashier-change.md`): the same optional `cashCountDetail`
+beside `countedCash`, whoever counts, the holder or the next cashier. `DrawerCounts` decides first, with its own refusals; the
+detail is then checked against the count it accepted (`DrawerHolders.detailOf`), and saved with the line of `cashier_change`. No
+count kept (`NEVER`, skipped, none due, the same cashier back): the detail is not looked at. A refused detail is 400, no event and
+no try counted for the block, as the count's own refusals; a refused badge keeps nothing, and the request sent again carries the
+count and its detail. The badge of the login page (`/login/badge`) takes no count: its count due goes through `/drawer/take`.
+
 No tolerance: `ENABLE_CASH_DISCREPANCY_CHECK` and its 0.01 are unchanged, so an expected cash that no coin can make (2.345) gives a
 difference, as a typed rounded amount would.
 
 ## Tests
 
-`CashCountTest` (the list, the setting, the event, both closings through the real endpoints, each refusal, `TOTAL` and no detail as
+`CashCountChangeTest` (the passation, over H2: who gives up the drawer, the next cashier, a refused badge, each refusal, nothing
+looked at without a count), `CashCountTest` (the list, the setting, the event, both closings through the real endpoints, each refusal, `TOTAL` and no detail as
 before, an empty drawer), `CashCountTablesTest` (the script is Hibernate's form, the lines written and read back),
 `AppConfigAPITest`, `ZZDataInitializerCashierChangeTest`.

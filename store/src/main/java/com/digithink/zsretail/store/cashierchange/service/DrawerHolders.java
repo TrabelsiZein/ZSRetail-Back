@@ -7,6 +7,7 @@ import java.util.Optional;
 import javax.persistence.EntityManager;
 import javax.persistence.PersistenceContext;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,8 +15,10 @@ import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.core.repository.CashierSessionRepository;
+import com.digithink.zsretail.store.cashcount.service.CashCountDetails;
 import com.digithink.zsretail.store.cashierchange.CashierChangeMode;
 import com.digithink.zsretail.store.cashierchange.model.CashierChange;
+import com.digithink.zsretail.store.cashierchange.model.CountState;
 import com.digithink.zsretail.store.cashierchange.model.DrawerCount;
 import com.digithink.zsretail.store.cashierchange.repository.CashierChangeRepository;
 import com.digithink.zsretail.store.posmachine.DrawerRuleException;
@@ -89,6 +92,10 @@ public class DrawerHolders {
 	@PersistenceContext
 	private EntityManager em;
 
+	/** 3.11.0: the notes and coins of a count; a service built without it (a unit test) keeps none. */
+	@Autowired(required = false)
+	private CashCountDetails cashCountDetails;
+
 	public DrawerHolders(CashierSessionRepository sessions, CashierChangeRepository changes,
 			SessionPosMachineService machines, CashierChangeSetting setting, DrawerLock lock, DrawerEvents events,
 			DrawerCounts counts) {
@@ -124,7 +131,8 @@ public class DrawerHolders {
 	 * same transaction.
 	 * <p>
 	 * Step 6: {@code given} is the count that comes with it, the holder's or, for one who is not there, the next cashier's
-	 * (DrawerCounts.ofTake); the count and the new holder are one line, so a take refused keeps neither.
+	 * (DrawerCounts.ofTake); the count and the new holder are one line, so a take refused keeps neither. 3.11.0: nor its notes
+	 * and coins ({@link #detailOf}).
 	 */
 	@Transactional(rollbackFor = Exception.class)
 	public Taken take(UserAccount cashier, PosMachine machine, Long sessionId, Long expectedHolderId,
@@ -142,6 +150,7 @@ public class DrawerHolders {
 			throw changed(session, before, machine);
 		}
 		DrawerCount count = counts.ofTake(session, before, cashier, given);
+		CashCountDetails.Checked detail = detailOf(count, given.getDetail());
 		LocalDateTime now = LocalDateTime.now();
 		String released = null;
 		for (CashierSession other : sessions.findAllHeldBy(cashier, SessionStatus.OPENED)) {
@@ -156,8 +165,9 @@ public class DrawerHolders {
 		}
 		countEvent(session, cashier, machine, count);
 		holder(session, cashier, cashier, now);
-		changes.save(before == null ? CashierChange.take(session, cashier, cashier, now, count)
+		CashierChange line = changes.save(before == null ? CashierChange.take(session, cashier, cashier, now, count)
 				: CashierChange.change(session, before, cashier, cashier, now, count));
+		saveDetail(line, detail);
 		events.taken(session, before, cashier, machine, count);
 		return new Taken(session, before, true, released);
 	}
@@ -191,6 +201,12 @@ public class DrawerHolders {
 	 */
 	@Transactional(rollbackFor = Exception.class)
 	public CashierSession leave(UserAccount cashier, Long sessionId, int cartLines, Double counted) {
+		return leave(cashier, sessionId, cartLines, counted, null);
+	}
+
+	/** {@link #leave(UserAccount, Long, int, Double)}, with the notes and coins of {@code counted}, as sent; null: none. */
+	@Transactional(rollbackFor = Exception.class)
+	public CashierSession leave(UserAccount cashier, Long sessionId, int cartLines, Double counted, Object cashCountDetail) {
 		requireOn();
 		if (cartLines > 0) {
 			throw new DrawerRuleException(CART_NOT_EMPTY, "The cart has " + cartLines + " line(s): finish the sale or"
@@ -204,12 +220,28 @@ public class DrawerHolders {
 			throw notHolder(session, session.getCashier(), machine);
 		}
 		DrawerCount count = counts.ofHolder(session, cashier, counted);
+		CashCountDetails.Checked detail = detailOf(count, cashCountDetail);
 		countEvent(session, null, machine, count);
 		LocalDateTime now = LocalDateTime.now();
 		holder(session, null, cashier, now);
-		changes.save(CashierChange.leave(session, cashier, cashier, now, count));
+		saveDetail(changes.save(CashierChange.leave(session, cashier, cashier, now, count)), detail);
 		events.left(session, cashier, machine);
 		return session;
+	}
+
+	/**
+	 * 3.11.0: the notes and coins of a count that DrawerCounts accepted, checked against its amount before anything is
+	 * written (CashCountRefusal). No count kept (none asked, skipped): what was sent is not looked at.
+	 */
+	private CashCountDetails.Checked detailOf(DrawerCount count, Object sent) {
+		return cashCountDetails == null || count == null || count.getState() != CountState.COUNTED ? null
+				: cashCountDetails.check(sent, count.getCounted());
+	}
+
+	private void saveDetail(CashierChange line, CashCountDetails.Checked detail) {
+		if (cashCountDetails != null) {
+			cashCountDetails.saveChange(line, detail);
+		}
 	}
 
 	/** The event of a count done or skipped, before its line is written (DrawerCounts.lastGap reads the lines). */

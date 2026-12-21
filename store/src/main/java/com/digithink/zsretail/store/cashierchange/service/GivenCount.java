@@ -19,11 +19,18 @@ public final class GivenCount {
 	private final boolean skipped;
 	/** "Le caissier est absent": who takes the drawer counts, though the screen is still its holder's. */
 	private final boolean holderAbsent;
+	/** 3.11.0: the notes and coins of the cash counted, as sent; null: none. */
+	private final Object detail;
 
 	public GivenCount(UserAccount screenUser, Double counted, boolean skipped, boolean holderAbsent) {
+		this(screenUser, counted, skipped, holderAbsent, null);
+	}
+
+	public GivenCount(UserAccount screenUser, Double counted, boolean skipped, boolean holderAbsent, Object detail) {
 		this.screenUser = screenUser;
 		this.counted = counted;
 		this.skipped = skipped;
 		this.holderAbsent = holderAbsent;
+		this.detail = detail;
 	}
 }

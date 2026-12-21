@@ -130,8 +130,8 @@ The API (`DrawerAPI`, a store only, any signed-in user; the bodies are never log
 
 | Call | What |
 |---|---|
-| `POST /cashier-session/drawer/take` `{mode, badgeCode \| username + password, sessionId, holderId, countedCash, countSkipped, holderAbsent}` | takes the drawer of the POS machine that calls; answers `DrawerTaken`: `login` (as a login, with the token), `expiresAt`, the session, `previousCashierName`, `releasedPosMachineName` |
-| `POST /cashier-session/drawer/leave` `{sessionId, cartLines, countedCash}` | "Quitter la caisse", by its holder; 204 |
+| `POST /cashier-session/drawer/take` `{mode, badgeCode \| username + password, sessionId, holderId, countedCash, cashCountDetail, countSkipped, holderAbsent}` | takes the drawer of the POS machine that calls; answers `DrawerTaken`: `login` (as a login, with the token), `expiresAt`, the session, `previousCashierName`, `releasedPosMachineName` |
+| `POST /cashier-session/drawer/leave` `{sessionId, cartLines, countedCash, cashCountDetail}` | "Quitter la caisse", by its holder; 204 |
 | `GET /cashier-session/drawer/block` | `{blocked, seconds, minutes}` of this POS machine |
 
 **Who takes it** (`DrawerTaking`) is identified by badge or by login and password, always, even just after a login by password (a
@@ -222,6 +222,7 @@ never refuses anything.
 
 An amount is 0 or more, 3 decimals at most (409 `DRAWER_COUNT_INVALID`). Whose screen it is comes from the token of the
 call. The refusals of the count write no event: they are a step of the window, and they do not count for the block.
+3.11.0: `cashCountDetail`, optional, the notes and coins of `countedCash` (`cash-count.md`); it changes no rule here.
 
 **The count due by the next cashier** (`DrawerCounts.ofTake`), who counts in the place of the one before, when:
 

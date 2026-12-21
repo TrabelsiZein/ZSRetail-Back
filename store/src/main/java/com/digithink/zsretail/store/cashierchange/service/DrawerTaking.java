@@ -154,6 +154,8 @@ public class DrawerTaking {
 	 * @param issuer the request's URI (the token's issuer, as the login's)
 	 * @throws DrawerRuleException 409: a rule of the drawer
 	 * @throws PosAccessRefusal its own status: the body, the block, who comes, their role
+	 * @throws com.digithink.zsretail.store.cashcount.CashCountRefusal 400: the notes and coins of the count; like the
+	 *         count's own refusals, not a try refused (no event)
 	 */
 	public DrawerTaken take(DrawerTakeRequest request, UserAccount screenUser, String issuer, String address) {
 		Comer comer = identify(request, address);
@@ -165,7 +167,8 @@ public class DrawerTaking {
 		DrawerHolders.Taken taken;
 		try {
 			taken = holders.take(cashier, machine, request.getSessionId(), request.getHolderId(),
-					new GivenCount(screenUser, request.getCountedCash(), request.isCountSkipped(), request.isHolderAbsent()));
+					new GivenCount(screenUser, request.getCountedCash(), request.isCountSkipped(), request.isHolderAbsent(),
+							request.getCashCountDetail()));
 		} catch (DrawerRuleException e) {
 			log.info("Drawer of '{}' refused to {}: {}", machine.getName(), cashier.getUsername(), e.getMessage());
 			if (DrawerCounts.refusedBy(e)) {
