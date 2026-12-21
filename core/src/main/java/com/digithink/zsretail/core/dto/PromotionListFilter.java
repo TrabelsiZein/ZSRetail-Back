@@ -38,4 +38,14 @@ public class PromotionListFilter {
 	private Long itemId;
 	/** The same for every variant of an ERP item number; with itemId, itemId alone counts. */
 	private String navItemNo;
+	/** The state today (the server's date): in force, to come, ended, switched off. */
+	private State state;
+
+	/**
+	 * CURRENT: active and valid today (no start or started, no end or not ended); UPCOMING: active, starts after today;
+	 * ENDED: its end date passed, active or not; DISABLED: switched off. ENDED and DISABLED may meet.
+	 */
+	public enum State {
+		CURRENT, UPCOMING, ENDED, DISABLED
+	}
 }

@@ -220,6 +220,28 @@ class PromotionListFiltersTest {
 	}
 
 	@Test
+	@DisplayName("The state today: in force (active, started or no start, not ended or no end), to come (active), ended"
+			+ " (active or not), switched off; with the other filters")
+	void state() {
+		LocalDate today = LocalDate.now();
+		promotion("ALWAYS", p -> { });
+		promotion("NULL-ACTIVE", p -> p.setActive(null));
+		promotion("TODAY-ONLY", p -> dates(p, today, today));
+		promotion("STARTED", p -> dates(p, today.minusDays(5), today.plusDays(5)));
+		promotion("TOMORROW", p -> p.setStartDate(today.plusDays(1)));
+		promotion("YESTERDAY", p -> p.setEndDate(today.minusDays(1)));
+		promotion("OFF", p -> p.setActive(false));
+		promotion("OFF-ENDED", p -> { p.setActive(false); p.setEndDate(today.minusDays(1)); });
+		promotion("OFF-TOMORROW", p -> { p.setActive(false); p.setStartDate(today.plusDays(1)); });
+		assertEquals("ALWAYS NULL-ACTIVE STARTED TODAY-ONLY", codes(f -> f.setState(PromotionListFilter.State.CURRENT)));
+		assertEquals("TOMORROW", codes(f -> f.setState(PromotionListFilter.State.UPCOMING)));
+		assertEquals("OFF-ENDED YESTERDAY", codes(f -> f.setState(PromotionListFilter.State.ENDED)));
+		assertEquals("OFF OFF-ENDED OFF-TOMORROW", codes(f -> f.setState(PromotionListFilter.State.DISABLED)));
+		assertEquals("STARTED", codes(f -> { f.setState(PromotionListFilter.State.CURRENT); f.setSearch("started"); }));
+		assertEquals("", codes(f -> { f.setState(PromotionListFilter.State.UPCOMING); f.setSearch("started"); }));
+	}
+
+	@Test
 	@DisplayName("GET /promotion/paginated reads every filter from the address; a value it cannot read or a reversed period: 400")
 	void endpoint() throws Exception {
 		everyLevel();
@@ -235,7 +257,8 @@ class PromotionListFiltersTest {
 		MockMvc mvc = MockMvcBuilders.standaloneSetup(api)
 				.setMessageConverters(new MappingJackson2HttpMessageConverter()).build();
 		assertEquals(200, status(mvc, "?from=2027-01-10&to=2027-01-20&type=SIMPLE_DISCOUNT&scope=ITEM&clearance=ALL"
-				+ "&requiresCode=false&storeId=1&itemId=" + shirt.getId() + "&navItemNo=&active=true&search="));
+				+ "&requiresCode=false&storeId=1&itemId=" + shirt.getId() + "&navItemNo=&active=true&search=&state=CURRENT"));
+		assertEquals(400, status(mvc, "?state=SOON"));
 		assertEquals(400, status(mvc, "?from=2027-01-20&to=2027-01-10"));
 		assertEquals(400, status(mvc, "?type=NOTHING"));
 		assertEquals(400, status(mvc, "?from=20/01/2027"));

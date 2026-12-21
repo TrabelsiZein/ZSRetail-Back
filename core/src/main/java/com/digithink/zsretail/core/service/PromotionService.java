@@ -584,6 +584,9 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		} else if (filter.getClearance() != null) {
 			all.add((root, query, cb) -> cb.equal(root.get("clearanceCondition"), filter.getClearance()));
 		}
+		if (filter.getState() != null) {
+			all.add(byState(filter.getState(), LocalDate.now()));
+		}
 		if (filter.getRequiresCode() != null) {
 			all.add((root, query, cb) -> cb.equal(root.get("requiresCode"), filter.getRequiresCode()));
 		}
@@ -600,6 +603,25 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 					(Specification<Item>) (root, query, cb) -> cb.equal(root.get("navItemNo"), number))));
 		}
 		return all;
+	}
+
+	/** 3.11.0: the state of the list's filter on a day (PromotionListFilter.State); active null is active, as the engine. */
+	static Specification<Promotion> byState(PromotionListFilter.State state, LocalDate today) {
+		return (root, query, cb) -> {
+			javax.persistence.criteria.Predicate active = cb.or(cb.isNull(root.get("active")), cb.isTrue(root.get("active")));
+			switch (state) {
+			case CURRENT:
+				return cb.and(active,
+						cb.or(cb.isNull(root.get("startDate")), cb.lessThanOrEqualTo(root.get("startDate"), today)),
+						cb.or(cb.isNull(root.get("endDate")), cb.greaterThanOrEqualTo(root.get("endDate"), today)));
+			case UPCOMING:
+				return cb.and(active, cb.greaterThan(root.get("startDate"), today));
+			case ENDED:
+				return cb.lessThan(root.get("endDate"), today);
+			default:
+				return cb.isFalse(root.get("active"));
+			}
+		};
 	}
 
 	/** 3.10.0 (ZEN): the page as the list shows it: how many items a group holds, not the items (PromotionListLine). */

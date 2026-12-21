@@ -28,7 +28,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   optional and in the query: a period (`from`, `to`), the `type`, the target level (`scope`), the soldé condition (`clearance`),
   the promo code (`requiresCode`), the store at a head office (`storeId`, the promotions for every store included) and an item
   (`itemId`, or `navItemNo` for every variant: every promotion that reaches it, by any level). The query of the promotions that
-  reach an item is `PromotionsOfItem`, for the next topic.
+  reach an item is `PromotionsOfItem`, for the next topic. Also `state`: `CURRENT` (active and valid today), `UPCOMING` (active,
+  starts after today), `ENDED` (end date passed), `DISABLED` (switched off).
 - **Other payment methods shown at the count** (ZEN; `docs/modules/cash-sessions.md`, "System amounts shown at the count"). A
   payment method may show its system amount at the count (`showSystemAmountAtCount`, off by default, per store; never on cash:
   400 `CASH_ALWAYS_BLIND`). `GET /cashier-session/current/system-amounts`: the caller's own open session, the ticked methods only

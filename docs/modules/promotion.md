@@ -559,8 +559,11 @@ then the id (two promotions of the same priority and time keep their place from 
   receives, those with its row in `ho_promotion_store` and those without any row (every store). Ignored on a store. It does
   not look at what a store's version or loyalty keeps it from receiving.
 - `itemId`, or `navItemNo` (every variant of the ERP item number): the promotions that reach it, below.
+- `state` (`PromotionListFilter.State`, today by the server's date): `CURRENT` active (or null, as the engine) and valid today
+  (no start or started, no end or not ended; the day of the week and the hours are not looked at), `UPCOMING` active and
+  starting after today, `ENDED` its end date passed (active or not), `DISABLED` switched off. `ENDED` and `DISABLED` may meet.
 - A value it cannot read (a type that does not exist, a date not `yyyy-MM-dd`): 400.
-- Tests: `PromotionListFiltersTest` (core, H2), `PromotionsByStoreQueryTest` (head office, H2). Run once, read only, on the
+- Tests: `PromotionListFiltersTest` (core, H2; `state`), `PromotionsByStoreQueryTest` (head office, H2). Run once, read only, on the
   dev SQL Server databases (head office, store B): each query 3 to 40 ms.
 
 ### The promotions that reach an item (3.11.0)
