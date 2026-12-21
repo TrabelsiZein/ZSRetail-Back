@@ -157,6 +157,23 @@ class TicketExportWholeTicketTest {
 	}
 
 	@Test
+	@DisplayName("3.11.0: a ticket paid with loyalty points only is sent at 0, its reduction at 100 % and never above")
+	void pointsOnlyTicket() {
+		ticketLines = Arrays.asList(line("A", 1.1, 1.1, null), line("B", 2.2, 2.2, null)); // 3.3000000000000003 in binary
+		when(lines.findBySalesHeader(ticket)).thenReturn(ticketLines);
+		ticket.setTotalAmount(0.0);
+		ticket.setLoyaltyPointsRedeemed(66);
+		ticket.setLoyaltyDeductionAmount(3.3000000000000007);
+		when(manager.pushTicket(any())).thenReturn(ErpOperationResult.success("CV-000002"));
+		service("parafendri").exportTicket(ticket);
+
+		ArgumentCaptor<ErpTicketDTO> sent = ArgumentCaptor.forClass(ErpTicketDTO.class);
+		verify(manager).pushTicket(sent.capture());
+		assertEquals(100.0, sent.getValue().getDiscountPercentage(), 0.0);
+		assertEquals("CV-000002", ticket.getErpNo());
+	}
+
+	@Test
 	@DisplayName("A whole ticket, refused: nothing changed (retried next run), counted as an error, no status update")
 	void wholeRefused() {
 		when(manager.pushTicket(any()))

@@ -516,7 +516,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		salesHeader = save(salesHeader);
 
 		// Process loyalty points (earn and/or redeem) after sale is committed
-		salesHeader = processLoyaltyPoints(salesHeader, loyaltyMember, request, currentSession, taxStampAmount);
+		salesHeader = processLoyaltyPoints(salesHeader, loyaltyMember, request, currentSession, taxStampAmount, salesLines);
 
 		// I-48: HT and VAT after a ticket-wide reduction, once the points deduction is known
 		if (applyTicketReductionToTotals(salesHeader, salesLines)) {
@@ -910,7 +910,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		salesHeader = save(salesHeader);
 
 		// Loyalty points, as for a direct sale; before the export so the deduction is included
-		salesHeader = processLoyaltyPoints(salesHeader, loyaltyMember, request, currentSession, taxStampAmount);
+		salesHeader = processLoyaltyPoints(salesHeader, loyaltyMember, request, currentSession, taxStampAmount, salesLines);
 
 		// I-48: HT and VAT after a ticket-wide reduction, as for a direct sale
 		if (applyTicketReductionToTotals(salesHeader, salesLines)) {
@@ -1344,18 +1344,22 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	 * generic UnexpectedRollbackException.
 	 */
 	private SalesHeader processLoyaltyPoints(SalesHeader salesHeader, LoyaltyMember loyaltyMember,
-			ProcessSaleRequestDTO request, CashierSession currentSession, double taxStampAmount) throws Exception {
+			ProcessSaleRequestDTO request, CashierSession currentSession, double taxStampAmount, List<SalesLine> salesLines)
+			throws Exception {
 		if (loyaltyMember == null) {
+			checkPointsPayAll(salesHeader, request, salesLines);
 			return salesHeader;
 		}
 		// Redeem points first (if requested)
 		int pointsToRedeem = request.getLoyaltyPointsToRedeem() != null ? request.getLoyaltyPointsToRedeem() : 0;
 		if (pointsToRedeem > 0) {
+			// 3.11.0: the limit from the ticket's own lines, never from the total the till sends
 			double deduction = loyaltyService.redeemPoints(loyaltyMember.getId(), pointsToRedeem, salesHeader,
-					currentSession, taxStampAmount);
+					currentSession, taxStampAmount, goodsToPay(salesHeader, salesLines));
 			salesHeader.setLoyaltyPointsRedeemed(pointsToRedeem);
 			salesHeader.setLoyaltyDeductionAmount(deduction);
 		}
+		checkPointsPayAll(salesHeader, request, salesLines);
 
 		// Earn points on the sale total (always, after redemption)
 		int earned = loyaltyService.earnPoints(loyaltyMember.getId(), salesHeader, currentSession, taxStampAmount);
@@ -1367,12 +1371,55 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	}
 
 	/**
+	 * 3.11.0: what is to be paid for the goods, from the ticket's own lines as saved: their TTC less the ticket discount
+	 * (its amount, else its percentage), the fiscal stamp apart, before the points. As the payment page works it out.
+	 */
+	static double goodsToPay(SalesHeader salesHeader, List<SalesLine> salesLines) {
+		double goods = ReturnHeaderService.goodsAndStamp(salesLines)[0];
+		double discount = 0.0;
+		if (positive(salesHeader.getDiscountAmount())) {
+			discount = salesHeader.getDiscountAmount();
+		} else if (positive(salesHeader.getDiscountPercentage())) {
+			discount = Quantities.roundAmount(goods * salesHeader.getDiscountPercentage() / 100.0);
+		}
+		return Quantities.roundAmount(Math.max(0.0, goods - discount));
+	}
+
+	/**
+	 * 3.11.0: a ticket paid with loyalty points only, sent with an empty list of payments (never an absent one), a total of 0
+	 * and a member's points. Any other sale needs a payment. That the points really pay it is checked once they are counted
+	 * ({@link #checkPointsPayAll}).
+	 */
+	public static boolean paidWithPointsOnly(ProcessSaleRequestDTO request) {
+		return request.getPayments() != null && request.getPayments().isEmpty() && request.getTotalAmount() != null
+				&& Quantities.roundAmount(request.getTotalAmount()) == 0.0 && request.getLoyaltyMemberId() != null
+				&& request.getLoyaltyPointsToRedeem() != null && request.getLoyaltyPointsToRedeem() > 0;
+	}
+
+	/**
+	 * 3.11.0: a sale without a payment is refused, all rolled back, unless its points took off the whole of its lines, the
+	 * stamp included (points never pay it: with a stamp there is always a payment).
+	 */
+	private static void checkPointsPayAll(SalesHeader salesHeader, ProcessSaleRequestDTO request, List<SalesLine> salesLines) {
+		if (!paidWithPointsOnly(request)) {
+			return;
+		}
+		double stamp = ReturnHeaderService.goodsAndStamp(salesLines)[1];
+		double points = salesHeader.getLoyaltyDeductionAmount() != null ? salesHeader.getLoyaltyDeductionAmount() : 0.0;
+		double left = Quantities.roundAmount(goodsToPay(salesHeader, salesLines) + stamp - points);
+		if (points <= 0.0 || left > 0.0) {
+			throw new IllegalArgumentException("The loyalty points do not pay the whole ticket (" + millimes(left)
+					+ " left): at least one payment method is required");
+		}
+	}
+
+	/**
 	 * Single place for creating and saving payments for a sale. Updates the header's paidAmount and changeAmount.
 	 * Used by both processCompleteSale and completePendingSale.
 	 */
 	private List<Payment> createAndSavePaymentsForSale(SalesHeader salesHeader, ProcessSaleRequestDTO request,
 			UserAccount currentUser) throws Exception {
-		if (request.getPayments() == null || request.getPayments().isEmpty()) {
+		if (request.getPayments() == null || request.getPayments().isEmpty() && !paidWithPointsOnly(request)) {
 			throw new IllegalArgumentException("At least one payment method is required");
 		}
 		validateCashPlafond(request.getPayments());

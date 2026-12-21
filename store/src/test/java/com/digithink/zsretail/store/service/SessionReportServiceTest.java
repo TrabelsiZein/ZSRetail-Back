@@ -286,6 +286,21 @@ class SessionReportServiceTest {
 		ret(ReturnType.RETURN_VOUCHER, 15.0);
 	}
 
+	@Test
+	@DisplayName("3.11.0: a ticket paid with points only counts as a ticket, at 0, with no payment and its points")
+	void pointsOnlyTicket() {
+		SalesHeader ticket = sale(TransactionStatus.COMPLETED, 0.0);
+		ticket.setLoyaltyDeductionAmount(30.0);
+		ticket.setLoyaltyPointsRedeemed(600);
+		line(ticket, 19, 30.0, 0);
+		SessionReportTicketDTO dto = service.build(7L);
+		assertEquals(1, dto.getSales().getTicketsCount());
+		assertEquals(0.0, dto.getSales().getTotalTTC(), EPS);
+		assertEquals(0.0, dto.getSales().getTotalVat(), EPS);
+		assertEquals(30.0, dto.getSales().getLoyaltyDiscounts(), EPS);
+		assertEquals(0.0, dto.getPayments().stream().mapToDouble(p -> p.getAmount()).sum(), 0.0005);
+	}
+
 	private void close(Double realCash) {
 		session.setStatus(SessionStatus.CLOSED);
 		session.setClosedAt(LocalDateTime.of(2026, 10, 13, 20, 0));

@@ -657,7 +657,7 @@ public class TicketExportService implements ErpExportJob {
 		double totalDeduction = (ticket.getDiscountAmount() != null ? ticket.getDiscountAmount() : 0.0)
 				+ (ticket.getLoyaltyDeductionAmount() != null ? ticket.getLoyaltyDeductionAmount() : 0.0);
 		if (totalDeduction > 0 && gross > 0) {
-			dto.setDiscountPercentage(totalDeduction / gross * 100.0);
+			dto.setDiscountPercentage(Math.min(100.0, totalDeduction / gross * 100.0)); // 3.11.0: a ticket paid with points
 		}
 		// 3.1.1 (a ticket posted whole): the same reduction as an amount including VAT
 		if (totalDeduction > 0) {

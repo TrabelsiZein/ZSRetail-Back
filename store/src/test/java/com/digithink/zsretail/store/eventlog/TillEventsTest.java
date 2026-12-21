@@ -41,6 +41,17 @@ class TillEventsTest {
 	final PaymentMethod card = method("CB", "Carte bancaire");
 
 	@Test
+	@DisplayName("3.11.0: a sale paid with loyalty points only says so, in the place of the payments")
+	void saleInPoints() {
+		SalesHeader ticket = ticket(12L, "LOC001261221001", 0.0);
+		ticket.setLoyaltyPointsRedeemed(260);
+		ticket.setLoyaltyDeductionAmount(12.99);
+		events.saleValidated(ticket, 1, new java.util.ArrayList<>(), null, false, null);
+		assertEquals("Vente validée : ticket LOC001261221001, 1 ligne, total 0,000. Payé en points de fidélité :"
+				+ " 260 points, 12,990.", log.only("SALE_VALIDATED").getDetails());
+	}
+
+	@Test
 	@DisplayName("A sale: SALE_VALIDATED (Step), the ticket, its session, the cart, the total, lines, payments and change")
 	void sale() {
 		SalesHeader ticket = ticket(12L, "LOC001261123004", 45.5);

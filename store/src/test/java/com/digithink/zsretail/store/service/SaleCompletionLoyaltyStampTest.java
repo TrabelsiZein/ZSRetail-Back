@@ -1,6 +1,7 @@
 package com.digithink.zsretail.store.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -427,6 +428,142 @@ class SaleCompletionLoyaltyStampTest {
 		SalesHeader sale = sales.completePendingSale(parked.getId(), request(50, m, 600), cashier);
 		assertEquals(30.0, sale.getLoyaltyDeductionAmount().doubleValue());
 		assertEquals(20, m.getLoyaltyPoints().intValue());
+	}
+
+	// ─── 3.11.0: a ticket paid with loyalty points only ──────────────
+
+	@Test
+	@DisplayName("Points only: no payment, total 0: completed, points taken, goods' figures at 0, nothing to export")
+	void paidWithPointsOnly() throws Exception {
+		settings.put("ENABLE_TAX_STAMP", "false");
+		LoyaltyMember m = member(700);
+		SalesHeader sale = sales.processCompleteSale(pointsOnly(30, m, 600), cashier);
+		assertEquals(TransactionStatus.COMPLETED, sale.getStatus());
+		assertEquals(0.0, sale.getTotalAmount().doubleValue());
+		assertEquals(30.0, sale.getLoyaltyDeductionAmount().doubleValue());
+		assertEquals(600, sale.getLoyaltyPointsRedeemed().intValue());
+		assertEquals(100, m.getLoyaltyPoints().intValue(), "a ticket paid with points earns none");
+		assertTrue(savedPayments.isEmpty());
+		assertEquals(Collections.singletonList(ITEM_ID), stockDecrementedItemIds);
+
+		LoyaltyMember other = member(600);
+		SalesHeader parked = sales.completePendingSale(parkedTicket().getId(), pointsOnly(30, other, 600), cashier);
+		assertEquals(TransactionStatus.COMPLETED, parked.getStatus());
+		assertEquals(0, other.getLoyaltyPoints().intValue());
+		assertTrue(savedPayments.isEmpty());
+	}
+
+	@Test
+	@DisplayName("Last point: 12.990 at 50 millimes is 260 points, 12.990 deducted; 261 refused, 259 leaves something to pay")
+	void lastPoint() throws Exception {
+		settings.put("ENABLE_TAX_STAMP", "false");
+		program.setMinimumRedemptionPoints(1);
+		LoyaltyMember m = member(1000);
+		SalesHeader sale = sales.processCompleteSale(pointsOnly(12.99, m, 260), cashier);
+		assertEquals(12.99, sale.getLoyaltyDeductionAmount().doubleValue());
+		assertEquals(740, m.getLoyaltyPoints().intValue());
+		assertRefused(pointsOnly(12.99, m, 261), "exceeds maximum");
+		assertRefused(pointsOnly(12.99, member(1000), 259), "do not pay the whole ticket");
+
+		// 13.000 is a whole number of points: no point more
+		assertRefused(pointsOnly(13, member(1000), 261), "exceeds maximum");
+
+		// under 100 % there is no last point: 50 % of 12.990 is 129.9 points
+		program.setMaximumRedemptionPercentage(50.0);
+		assertRefused(request(12.99, member(1000), 130), "exceeds maximum");
+		assertEquals(6.45, sales.processCompleteSale(request(12.99, member(1000), 129), cashier)
+				.getLoyaltyDeductionAmount().doubleValue());
+	}
+
+	@Test
+	@DisplayName("The limit follows the ticket's lines, not the total sent; the ticket discount is taken off first")
+	void limitFromTheLines() throws Exception {
+		settings.put("ENABLE_TAX_STAMP", "false");
+		ProcessSaleRequestDTO inflated = request(30, member(5000), 700); // 35.000 of points on 30.000 of goods
+		inflated.setTotalAmount(10.0);
+		inflated.setPaidAmount(10.0);
+		inflated.getPayments().get(0).setAmount(10.0);
+		assertRefused(inflated, "exceeds maximum");
+
+		LoyaltyMember m = member(5000);
+		ProcessSaleRequestDTO discounted = pointsOnly(40, m, 720); // 40.000 less 10 % = 36.000 = 720 points
+		discounted.setDiscountPercentage(10.0);
+		assertEquals(36.0, sales.processCompleteSale(discounted, cashier).getLoyaltyDeductionAmount().doubleValue());
+		ProcessSaleRequestDTO tooMany = pointsOnly(40, m, 721);
+		tooMany.setDiscountPercentage(10.0);
+		assertRefused(tooMany, "exceeds maximum");
+	}
+
+	@Test
+	@DisplayName("No payment: refused without points, without a member, with loyalty off, with a total, with a stamp, with no list")
+	void noPaymentStaysRefused() throws Exception {
+		assertRefused(pointsOnly(30, member(600), 600), "do not pay the whole ticket"); // the stamp is on: 0.100 left
+		settings.put("ENABLE_TAX_STAMP", "false");
+		assertRefused(pointsOnly(30, member(600), 0), "At least one payment method is required");
+		assertRefused(pointsOnly(30, null, 600), "At least one payment method is required");
+		ProcessSaleRequestDTO withTotal = pointsOnly(50, member(600), 600);
+		withTotal.setTotalAmount(20.0);
+		assertRefused(withTotal, "At least one payment method is required");
+		ProcessSaleRequestDTO absent = pointsOnly(30, member(600), 600);
+		absent.setPayments(null);
+		assertRefused(absent, "At least one payment method is required");
+		settings.put("LOYALTY_ENABLED", "false");
+		assertRefused(pointsOnly(30, member(600), 600), "do not pay the whole ticket");
+		assertTrue(savedPayments.isEmpty());
+	}
+
+	@Test
+	@DisplayName("Both endpoints let a points-only ticket through to the service, and refuse any other empty list")
+	void endpointsAcceptPointsOnly() throws Exception {
+		LoyaltyMember m = member(600);
+		assertTrue(SalesHeaderService.paidWithPointsOnly(pointsOnly(30, m, 600)));
+		assertFalse(SalesHeaderService.paidWithPointsOnly(request(30, m, 600)), "it has a payment");
+		com.digithink.zsretail.store.controller.SalesHeaderAPI api =
+				new com.digithink.zsretail.store.controller.SalesHeaderAPI();
+		CurrentUserProvider user = new CurrentUserProvider() {
+			@Override
+			public UserAccount getCurrentUser() {
+				return cashier;
+			}
+		};
+		for (Class<?> c = api.getClass(); c != null; c = c.getSuperclass()) {
+			for (Field field : c.getDeclaredFields()) {
+				if (field.getType() == CurrentUserProvider.class) inject(api, c, field.getName(), user);
+				if ("service".equals(field.getName())) inject(api, c, field.getName(), sales);
+				if (field.getType() == com.digithink.zsretail.core.repository.PaymentRepository.class) inject(api, c,
+						field.getName(), stub(com.digithink.zsretail.core.repository.PaymentRepository.class,
+								(name, a) -> "findBySalesHeader".equals(name) ? new ArrayList<>() : UNHANDLED));
+				if (field.getType() == SalesLineRepository.class) inject(api, c, field.getName(), stub(
+						SalesLineRepository.class, (name, a) -> "findBySalesHeader".equals(name) ? new ArrayList<>() : UNHANDLED));
+			}
+		}
+		settings.put("ENABLE_TAX_STAMP", "false");
+		for (org.springframework.http.ResponseEntity<?> answer : Arrays.asList(api.processSale(pointsOnly(30, m, 600)),
+				api.completePendingSale(parkedTicket().getId(), pointsOnly(30, member(600), 600)))) {
+			assertEquals(200, answer.getStatusCodeValue(), String.valueOf(answer.getBody()));
+		}
+		for (ProcessSaleRequestDTO refused : Arrays.asList(pointsOnly(30, m, 0), pointsOnly(30, null, 600))) {
+			for (org.springframework.http.ResponseEntity<?> answer : Arrays.asList(api.processSale(refused),
+					api.completePendingSale(1L, refused))) {
+				assertEquals(400, answer.getStatusCodeValue());
+				assertTrue(String.valueOf(answer.getBody()).contains("At least one payment"), String.valueOf(answer.getBody()));
+			}
+		}
+	}
+
+	private void assertRefused(ProcessSaleRequestDTO request, String reason) {
+		IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+				() -> sales.processCompleteSale(request, cashier));
+		assertTrue(e.getMessage().contains(reason), e.getMessage());
+	}
+
+	/** What the till sends when points pay all: no payment, nothing paid, a total of 0. */
+	private ProcessSaleRequestDTO pointsOnly(double goods, LoyaltyMember m, int points) {
+		ProcessSaleRequestDTO r = request(goods, m, points);
+		r.setTotalAmount(0.0);
+		r.setPaidAmount(0.0);
+		r.setPayments(new ArrayList<>());
+		return r;
 	}
 
 	// ─── RFID POS step: the tag hook (SaleTagHooks) ──────────────────

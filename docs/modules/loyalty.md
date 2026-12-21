@@ -104,11 +104,33 @@
 
 ### Redemption limit
 
-- The POS (`Payment.vue`, computed `maxRedeemablePoints`) and the server (`LoyaltyService.redeemPoints`) use the same base: ticket amount after other discounts and before points, **fiscal stamp excluded**. Points never pay the stamp, so with a stamp enabled there is always something left to pay.
-- The POS sends `totalAmount` already net of the points deduction, so the server rebuilds the base as `totalAmount + deduction - stamp` (the stamp comes from `addTaxStampLineIfEnabled`), with a half-millime tolerance.
+- **Use by amount (3.11.0)**: the payment page asks for an amount in dinars and works out the points (`src/libs/loyalty-amount.js`); the server still receives points (`loyaltyPointsToRedeem`).
+- The POS (`loyalty-amount.js`, `pointsForTicket`) and the server (`LoyaltyService.redeemPoints`) use the same base: ticket amount after other discounts and before points, **fiscal stamp excluded**. Points never pay the stamp, so with a stamp enabled there is always something left to pay.
+- **The base comes from the ticket's own lines (3.11.0)**: `SalesHeaderService.goodsToPay` = the saved lines' TTC without the stamp line, less the ticket discount (its amount, else its percentage). Before, the server rebuilt it from the total the till sent (`totalAmount + deduction - stamp`), so too many points sent with a wrong total passed. The `redeemPoints` forms without the goods amount keep that reading (tests only). Half-millime tolerance, as before.
+- **The last point (3.11.0)**: when the programme allows 100 % and the amount is not a whole number of points, one more point is accepted and the deduction is limited to the amount: 12.990 at 50 millimes a point takes 260 points and deducts 12.990 (the member gives 13.000 of points for 12.990). 261 points are refused. Under 100 % there is no last point.
 - Before 2026-09 the server applied the percentage to the total net of the deduction: at 100%, any conversion over half the ticket was refused.
-- Edge case: with no fiscal stamp and points covering the whole ticket, nothing remains to pay and the POS cannot complete the sale; the cashier converts slightly fewer points.
-- Tests: `SaleCompletionLoyaltyStampTest` (conversion tests) and `LoyaltyEarningTiersTest#redeemWithoutStampOverload`.
+- Tests: `SaleCompletionLoyaltyStampTest` (conversion tests, last point, points-only ticket) and `LoyaltyEarningTiersTest#redeemWithoutStampOverload`.
+
+### A ticket paid with loyalty points only (3.11.0)
+
+With a programme at 100 % and no fiscal stamp, points may pay the whole ticket. The till sends the usual request to
+`POST /sales-header/process-sale` or `/complete-pending/{id}` with `payments: []` (empty, never absent), `totalAmount` 0,
+`paidAmount` 0, the member and the points; `subtotal`, `taxAmount` and the lines keep their values from before the points.
+- **Accepted** when the total is 0 and a member's points are used (`SalesHeaderService.paidWithPointsOnly`, the one rule of
+  both endpoints and of the service), and only if the points really take off the whole of the ticket's lines, stamp included
+  (`checkPointsPayAll`, after the points are counted). Everything else without a payment stays refused with a 400 and
+  nothing written: no points, no member, loyalty switched off, too few points, a stamp left to pay.
+- **What the ticket is afterwards**: a completed ticket with a total, HT and VAT of 0, no payment line, its points in
+  `loyalty_points_redeemed` and `loyalty_deduction_amount`. It earns no points.
+- **Tickets X / Z and Journal**: counted as a ticket, 0 in the turnover and the VAT, its amount among the loyalty
+  reductions, nothing under the payments nor in the cash expected. Its cost stays: the margin of the day goes down by it.
+- **Return**: 0 to refund, the points go back in proportion to the goods given back. A return "bon de retour" makes **no
+  voucher** (3.11.0; it made one of 0.000). An exchange has a credit of 0: the new articles are paid in full, and the points
+  of the old ticket go back.
+- **Copy to the head office**: the ticket goes up with an empty list of payments, like any other.
+- **ERP**: the ticket is sent with its lines and a reduction of 100 % (never above, 3.11.0), its total 0; no payment is sent,
+  so the ERP has nothing to settle for it. The payments of the closing do not know it.
+- **Event log**: "Vente validée" says "Payé en points de fidélité : 260 points, 12,990." in the place of the payments.
 
 ### Minimum balance for the first conversion (3.6.0, rule D)
 

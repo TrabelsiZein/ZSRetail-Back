@@ -89,6 +89,9 @@ public class TillEvents {
 			String paid = paymentsText(payments);
 			if (paid != null) {
 				text.append(". Paiement : ").append(paid);
+			} else if (positive(ticket.getLoyaltyDeductionAmount())) { // 3.11.0
+				text.append(". Payé en points de fidélité : ").append(ticket.getLoyaltyPointsRedeemed()).append(" points, ")
+						.append(money(ticket.getLoyaltyDeductionAmount()));
 			}
 			if (positive(ticket.getChangeAmount())) {
 				text.append(", rendu ").append(money(ticket.getChangeAmount()));

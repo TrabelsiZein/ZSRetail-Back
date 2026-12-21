@@ -116,7 +116,8 @@ class ReturnRefundLoyaltyTest {
 				default: return UNHANDLED;
 			}
 		}));
-		inject(loyalty, LoyaltyService.class, "loyaltyProgramRepository", stub(LoyaltyProgramRepository.class, (m, a) -> UNHANDLED));
+		inject(loyalty, LoyaltyService.class, "loyaltyProgramRepository", stub(LoyaltyProgramRepository.class,
+				(m, a) -> "findCurrentActivePrograms".equals(m) ? new ArrayList<>() : UNHANDLED));
 		inject(loyalty, LoyaltyService.class, "loyaltyTransactionRepository", stub(LoyaltyTransactionRepository.class, (m, a) -> {
 			switch (m) {
 				case "save":
@@ -815,6 +816,25 @@ class ReturnRefundLoyaltyTest {
 	 * A completed ticket with one line per amount (TTC, quantity 1) plus the 0.100 DT stamp line.
 	 * Total = goods after the header discount + stamp - points deduction, as the till sends it.
 	 */
+	@Test
+	@DisplayName("3.11.0: a ticket paid with points only, given back: the points go back, 0 to refund, no voucher of 0")
+	void ticketPaidWithPointsOnly() throws Exception {
+		LoyaltyMember m = member(0);
+		SalesHeader sale = sale(null, 0, 600, 30.0, 10.0, 20.0);
+		sale.setLoyaltyMember(m);
+		redeemed(sale, m, 600);
+
+		ReturnHeader part = returnLines(sale, ReturnType.RETURN_VOUCHER, 0);
+		assertEquals(0.0, part.getTotalReturnAmount(), 0.0005);
+		assertNull(part.getReturnVoucher());
+		assertEquals(200, m.getLoyaltyPoints().intValue(), "a third of the goods, a third of the points");
+
+		ReturnHeader rest = returnLines(sale, ReturnType.SIMPLE_RETURN, 1);
+		assertEquals(0.0, rest.getTotalReturnAmount(), 0.0005);
+		assertEquals(600, m.getLoyaltyPoints().intValue());
+		assertTrue(savedVouchers.isEmpty());
+	}
+
 	private SalesHeader sale(Double discountPct, double discountAmount, int pointsRedeemed, double deduction,
 			double... goods) {
 		SalesHeader s = new SalesHeader();

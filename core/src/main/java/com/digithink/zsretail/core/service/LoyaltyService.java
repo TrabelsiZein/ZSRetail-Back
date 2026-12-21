@@ -650,6 +650,20 @@ public class LoyaltyService {
 	@Transactional
 	public double redeemPoints(Long memberId, int pointsToRedeem, SalesHeader salesHeader, CashierSession cashierSession,
 			double taxStampAmount) {
+		return redeemPoints(memberId, pointsToRedeem, salesHeader, cashierSession, taxStampAmount, null);
+	}
+
+	/**
+	 * 3.11.0: the same with {@code goodsAmount}, what points may pay, worked out by the caller from the ticket's own lines
+	 * (after the other discounts, before points, the stamp apart), so that a total sent by the till cannot raise the limit;
+	 * null: the total sent plus the deduction, less the stamp, as before. At 100 % one last point is taken when that amount
+	 * is no whole number of points, and the deduction is then the amount itself: 12.990 at 50 millimes a point is 260
+	 * points, 12.990 deducted (the till's rule: loyalty-amount.js, pointsForTicket).
+	 * @return the amount deducted
+	 */
+	@Transactional
+	public double redeemPoints(Long memberId, int pointsToRedeem, SalesHeader salesHeader, CashierSession cashierSession,
+			double taxStampAmount, Double goodsAmount) {
 		if (!isLoyaltyEnabled() || pointsToRedeem <= 0) return 0.0;
 
 		LoyaltyMember member = loyaltyMemberRepository.findById(memberId)
@@ -680,14 +694,21 @@ public class LoyaltyService {
 
 		double deductionTND = (pointsToRedeem * program.getPointValueMillimes()) / 1000.0;
 
-		// Validate against maximum redemption percentage. The POS sends the ticket total already net
-		// of this deduction, so the limit applies to that total plus the deduction, minus the stamp.
-		if (salesHeader.getTotalAmount() != null) {
-			double amountBeforePoints = salesHeader.getTotalAmount() + deductionTND - Math.max(0.0, taxStampAmount);
+		// Validate against maximum redemption percentage. Without the goods amount: the POS sends the ticket total already
+		// net of this deduction, so the limit applies to that total plus the deduction, minus the stamp.
+		if (goodsAmount != null || salesHeader.getTotalAmount() != null) {
+			double amountBeforePoints = goodsAmount != null ? roundToMillimes(Math.max(0.0, goodsAmount))
+					: salesHeader.getTotalAmount() + deductionTND - Math.max(0.0, taxStampAmount);
 			double maxDeduction = amountBeforePoints * (program.getMaximumRedemptionPercentage() / 100.0);
-			if (deductionTND > maxDeduction + 0.0005) { // half-millime tolerance for binary rounding
+			// 3.11.0: at 100 %, the last point may be worth more than what is left; never one point after it
+			boolean lastPoint = goodsAmount != null && program.getMaximumRedemptionPercentage() >= 100.0
+					&& deductionTND - program.getPointValueMillimes() / 1000.0 < amountBeforePoints - 0.0005;
+			if (deductionTND > maxDeduction + 0.0005 && !lastPoint) { // half-millime tolerance for binary rounding
 				throw new IllegalArgumentException(
 						"Redemption exceeds maximum allowed (" + program.getMaximumRedemptionPercentage() + "% of sale total)");
+			}
+			if (goodsAmount != null) {
+				deductionTND = Math.min(deductionTND, amountBeforePoints);
 			}
 		}
 

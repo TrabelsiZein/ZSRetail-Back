@@ -149,7 +149,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 				return ResponseEntity.badRequest().body(createErrorResponse("Sale must have at least one item"));
 			}
 
-			if (request.getPayments() == null || request.getPayments().isEmpty()) {
+			// 3.11.0: none only for a ticket paid with loyalty points
+			if (request.getPayments() == null
+					|| request.getPayments().isEmpty() && !SalesHeaderService.paidWithPointsOnly(request)) {
 				return ResponseEntity.badRequest().body(createErrorResponse("At least one payment method is required"));
 			}
 
@@ -590,7 +592,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			UserAccount currentUser = currentUserProvider.getCurrentUser();
 
 			// Validate request
-			if (request.getPayments() == null || request.getPayments().isEmpty()) {
+			// 3.11.0: none only for a ticket paid with loyalty points
+			if (request.getPayments() == null
+					|| request.getPayments().isEmpty() && !SalesHeaderService.paidWithPointsOnly(request)) {
 				return ResponseEntity.badRequest().body(createErrorResponse("At least one payment method is required"));
 			}
 

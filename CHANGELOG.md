@@ -16,6 +16,16 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   `/leave`), kept with its line; no rule of the passation changes. Step B4: `GET /cashier-session/{id}/details` tells the detail of the closing
   and of the clôture (`cashCountDetail`) and of each passation counted, hidden with the amounts ("Voir montants session"). The
   screens come next.
+- **A ticket paid with loyalty points only** (ZEN; `docs/modules/loyalty.md`). When the programme allows 100 % and no fiscal
+  stamp is left to pay, `POST /sales-header/process-sale` and `/complete-pending/{id}` accept an empty list of payments; any
+  other sale without a payment stays refused. When the ticket is not a whole number of points, one last point is accepted and
+  the deduction stops at the ticket's amount (12.990 at 50 millimes a point: 260 points).
+
+### Fixes
+- The limit of the loyalty points used on a ticket is checked against the ticket's own lines, no longer against the total the
+  till sends: too many points are refused.
+- The return of a ticket paid with points only gives the points back and makes no return voucher of 0.000; the reduction sent
+  to the ERP is never above 100 %; the event of the sale says it was paid with points.
 
 ### DB script
 - `db/3.11.0/update.sql`: the version check (3.10.0 / 3.11.0), an empty `release-notes` section and `APP_VERSION` 3.11.0.

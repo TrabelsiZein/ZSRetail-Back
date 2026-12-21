@@ -747,8 +747,10 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 					request.getReturnedEpcs() == null ? new ArrayList<>() : request.getReturnedEpcs());
 		}
 
-		// If return type is RETURN_VOUCHER, create voucher
-		if (request.getReturnType() == ReturnType.RETURN_VOUCHER) {
+		// If return type is RETURN_VOUCHER, create voucher. 3.11.0: none of 0 (a ticket paid with loyalty points only: its
+		// points go back, no money); an exchange always has its voucher, the credit it is built on
+		if (request.getReturnType() == ReturnType.RETURN_VOUCHER
+				&& (exchange || Quantities.roundAmount(effectiveTotalReturnAmount) > 0)) {
 			ReturnVoucher voucher = createReturnVoucher(returnHeader, originalSalesHeader.getCustomer());
 			returnHeader.setReturnVoucher(voucher);
 			returnHeader = save(returnHeader);
