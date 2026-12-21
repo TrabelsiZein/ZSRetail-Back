@@ -124,6 +124,7 @@ public class PaymentMethodService extends _BaseService<PaymentMethod, Long> {
 		if (method.getGivesLoyaltyPoints() == null) { // 3.6.0, loyalty rule C: yes by default
 			method.setGivesLoyaltyPoints(true);
 		}
+		method.setShowSystemAmountAtCount(Boolean.TRUE.equals(method.getShowSystemAmountAtCount()) ? true : null);
 		check(method, null);
 		return method;
 	}
@@ -161,6 +162,10 @@ public class PaymentMethodService extends _BaseService<PaymentMethod, Long> {
 		// 3.6.0, loyalty rule C: on every method, the fixed ones included (absent: unchanged); for the sales made after
 		if (incoming.getGivesLoyaltyPoints() != null) {
 			stored.setGivesLoyaltyPoints(incoming.getGivesLoyaltyPoints());
+		}
+		// 3.11.0 (ZEN): the system amount shown at the count, on every method but cash (absent: unchanged); off is null
+		if (incoming.getShowSystemAmountAtCount() != null) {
+			stored.setShowSystemAmountAtCount(incoming.getShowSystemAmountAtCount() ? true : null);
 		}
 		if (stored.getType() == null) {
 			stored.setRequireTitleNumber(Boolean.TRUE.equals(incoming.getRequireTitleNumber()));
@@ -282,6 +287,10 @@ public class PaymentMethodService extends _BaseService<PaymentMethod, Long> {
 	}
 
 	private void check(PaymentMethod method, Long id) {
+		if (Boolean.TRUE.equals(method.getShowSystemAmountAtCount()) && method.getType() == PaymentMethodType.CLIENT_ESPECES) {
+			throw new Refusal("CASH_ALWAYS_BLIND", "The cash is always counted blind: its system amount is never shown at"
+					+ " the count.");
+		}
 		if (method.getCode() == null || method.getCode().isEmpty()) {
 			throw new Refusal("CODE_REQUIRED", "The code is required.");
 		}

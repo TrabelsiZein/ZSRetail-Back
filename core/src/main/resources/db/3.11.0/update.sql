@@ -1,6 +1,7 @@
 -- ============================================================
 -- Version 3.11.0 (in progress) — cash counted by notes and coins: the tables cash_denomination and cash_count_detail
--- (cash-count); the loyalty card numbers made by the application only (loyalty-card-automatic); release-notes
+-- (cash-count); the loyalty card numbers made by the application only (loyalty-card-automatic); the system amount of a
+-- payment method shown at the count (payment-method-system-amount); release-notes
 -- ============================================================
 -- Deployment order (a database at 3.10.0; CHANGELOG.md, 3.11.0, "Before deployment"):
 --   1) Bring the database to 3.10.0 first (db/3.10.0/update.sql). This script stops, without changing anything, while
@@ -74,6 +75,15 @@ IF OBJECT_ID(N'loyalty_program', N'U') IS NOT NULL AND COL_LENGTH(N'loyalty_prog
 	alter table loyalty_program add card_number_automatic bit;
 GO
 -- <<< section loyalty-card-automatic
+
+-- >>> section payment-method-system-amount
+-- A payment method whose system amount the till shows at the count (docs/modules/cash-sessions.md, "System amounts shown
+-- at the count"), a store; the head office's table, when it has one, unused: null, every method of before, is off (the
+-- count blind). In Hibernate's form (SessionSystemAmountsTest): nullable, no default, no data.
+IF OBJECT_ID(N'payment_method', N'U') IS NOT NULL AND COL_LENGTH(N'payment_method', N'show_system_amount_at_count') IS NULL
+	alter table payment_method add show_system_amount_at_count bit;
+GO
+-- <<< section payment-method-system-amount
 
 -- >>> section release-notes
 -- What the application shows of 3.11.0 (French), written again at each run. Empty until a step tells the users

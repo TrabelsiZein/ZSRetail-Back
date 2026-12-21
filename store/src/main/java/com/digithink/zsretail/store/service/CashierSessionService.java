@@ -203,6 +203,21 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 	@Autowired(required = false)
 	private com.digithink.zsretail.store.cashierchange.service.SessionOpeners sessionOpeners;
 
+	/** 3.11.0 (ZEN): the system amounts shown at the count, the methods ticked so (never cash). */
+	@Autowired(required = false)
+	private SessionSystemAmounts sessionSystemAmounts;
+
+	/**
+	 * 3.11.0 (ZEN): the system amounts of the current user's own open session, the ticked methods only (never cash); empty
+	 * without a session or a ticked method. The tick is the permission: no "Voir montants session" asked.
+	 */
+	public List<SessionSystemAmounts.Row> currentSystemAmounts(UserAccount user) {
+		if (sessionSystemAmounts == null) {
+			return new ArrayList<>();
+		}
+		return getCurrentOpenSession(user).map(sessionSystemAmounts::of).orElseGet(ArrayList::new);
+	}
+
 	/** 3.9.0, step 5: the cashiers of a session several held. */
 	@Autowired(required = false)
 	private com.digithink.zsretail.store.cashierchange.service.SessionCashiers sessionCashiers;
@@ -534,6 +549,23 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		HolderDifferences.Closing own = holderDifferences == null ? null
 				: holderDifferences.ofClosing(session, realCash, countedCash);
 		checkCashDiscrepancy(session, own == null ? realCash : own.getExpected(), countedCash, request);
+		// 3.11.0 (ZEN): the cashier's closing, the amounts shown changed by the cashier (a method not sent: 0); read before
+		// the closing is saved, written after it
+		List<SessionSystemAmounts.Change> amountsChanged = new ArrayList<>();
+		if (request.isCashierClosing() && sessionSystemAmounts != null) {
+			List<SessionSystemAmounts.DeclaredLine> declared = new ArrayList<>();
+			if (request.getCashCountLines() != null) {
+				for (CloseSessionRequestDTO.CashCountLineDTO line : request.getCashCountLines()) {
+					if (line.getPaymentMethodId() != null) {
+						declared.add(new SessionSystemAmounts.DeclaredLine(line.getPaymentMethodId(),
+								countLineTotal(line.getDenominationValue(), line.getQuantity(),
+										lineMethods.get(line.getPaymentMethodId())),
+								line.getQuantity()));
+					}
+				}
+			}
+			amountsChanged = sessionSystemAmounts.changedAtClosing(session, declared);
+		}
 
 		session.setPosUserClosureCash(posUserClosureCash);
 
@@ -580,6 +612,7 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		if (cashCountDetails != null) cashCountDetails.saveClosing(session, notesAndCoins);
 
 		if (tillEvents != null) tillEvents.sessionClosed(session, realCash, countedCash, own);
+		if (tillEvents != null && !amountsChanged.isEmpty()) tillEvents.closingAmountsChanged(session, amountsChanged);
 		return session;
 	}
 

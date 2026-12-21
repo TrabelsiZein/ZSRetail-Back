@@ -31,6 +31,13 @@ public class CloseSessionRequestDTO {
 	 * when the store counts by notes and coins, checked against the cash counted (CashCountDetails.check).
 	 */
 	private Object cashCountDetail;
+	/**
+	 * 3.11.0 (ZEN): set by the cashier's own closing (POST /cashier-session/close) only, never read from a body: the amounts
+	 * declared of the methods whose system amount the till showed are compared with it (SessionSystemAmounts), a change
+	 * traced (SESSION_AMOUNTS_CHANGED). The closing of a session by its id (the admin) does not.
+	 */
+	@com.fasterxml.jackson.annotation.JsonIgnore
+	private boolean cashierClosing;
 
 	@Data
 	public static class CashCountLineDTO {

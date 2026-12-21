@@ -33,6 +33,7 @@ import com.digithink.zsretail.store.exception.MemberSaleRefusal;
 import com.digithink.zsretail.store.exception.TillRightRequiredException;
 import com.digithink.zsretail.store.service.MemberPromotions;
 import com.digithink.zsretail.store.service.MemberSaleCheck;
+import com.digithink.zsretail.store.service.SessionSystemAmounts;
 import com.digithink.zsretail.store.posmachine.model.PosMachine;
 
 import lombok.extern.log4j.Log4j2;
@@ -528,6 +529,33 @@ public class TillEvents {
 								: "")
 						+ ". Écart total de la session : "
 						+ (Math.abs(total) > DIFFERENCE ? signed(total) : "aucun") + "."));
+	}
+
+	/**
+	 * 3.11.0 (ZEN): the cashier's closing changed the system amounts the till showed: one event, each method changed
+	 * ("Carte : système 120,000 → déclaré 100,000"; a scanned-tickets method with its numbers of tickets), the totals as
+	 * the change, the amount the difference declared − system of those methods. Written after SESSION_CLOSED.
+	 */
+	public void closingAmountsChanged(CashierSession session, List<SessionSystemAmounts.Change> changes) {
+		run("SESSION_AMOUNTS_CHANGED", () -> {
+			double system = 0;
+			double declared = 0;
+			List<String> parts = new ArrayList<>();
+			for (SessionSystemAmounts.Change change : changes) {
+				system += change.getSystemAmount();
+				declared += change.getDeclaredAmount();
+				parts.add(change.getName() + " : système " + declaredText(change.getSystemCount(), change.getSystemAmount())
+						+ " → déclaré " + declaredText(change.getDeclaredCount(), change.getDeclaredAmount()));
+			}
+			eventLog.write(sessionEvent(EventCode.SESSION_AMOUNTS_CHANGED, session).change(money(system), money(declared))
+					.amount(Quantities.roundAmount(declared - system))
+					.details("Montants modifiés à la clôture de la session " + session.getSessionNumber() + " : "
+							+ String.join(" ; ", parts) + "."));
+		});
+	}
+
+	private static String declaredText(Long tickets, double amount) {
+		return tickets == null ? money(amount) : tickets + (tickets > 1 ? " tickets, " : " ticket, ") + money(amount);
 	}
 
 	/** A session finally closed by a responsible: his count against the cashier's, the drawer's withdrawal. */

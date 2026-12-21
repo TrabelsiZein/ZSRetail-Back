@@ -197,6 +197,7 @@ pending events.
 | `CASH_DRAWER_OPENED` (Notable, 3.9.0) | `DrawerOpening`, by `record` (`drawer-opening.md`) | session | who clicked "Ouvrir le tiroir", the POS machine of the PC, where from (closing, clôture) as the new value |
 | `SESSION_OPENED` (Step), `SESSION_OPENING_GAP` (Notable) | `CashierSessionService.openSession` | session | the float; the gap: float left → float typed, the gap as the amount |
 | `SESSION_CLOSED` (Step) / `SESSION_CLOSED_WITH_DIFFERENCE` (Alert) | `closeSessionWithCashCount` | session | expected → counted cash; the difference (counted − expected) as the amount (3.9.0, a drawer counted at a change of cashier: the closing cashier's own part, the session's total in the text; `cashier-change.md`), above 0.01 whatever `ENABLE_CASH_DISCREPANCY_CHECK` says |
+| `SESSION_AMOUNTS_CHANGED` (Notable, 3.11.0) | `closeSessionWithCashCount`, the cashier's own closing (`cash-sessions.md`, "System amounts shown at the count") | session | each method whose system amount the till showed and the cashier changed (a method not sent: 0), "system → declared"; the totals of those methods as old → new value, declared − system as the amount; after `SESSION_CLOSED`, none when nothing changed |
 | `SESSION_VERIFIED` (Notable) | `verifySession` | session | the cashier's count → the responsible's; the drawer's withdrawal; the responsible as the user |
 
 A gesture refused (an exception before its end) writes none of these. A refusal of a till right is step 3's

@@ -223,6 +223,9 @@ never refuses anything.
 An amount is 0 or more, 3 decimals at most (409 `DRAWER_COUNT_INVALID`). Whose screen it is comes from the token of the
 call. The refusals of the count write no event: they are a step of the window, and they do not count for the block.
 3.11.0: `cashCountDetail`, optional, the notes and coins of `countedCash` (`cash-count.md`); it changes no rule here.
+3.11.0 (ZEN): the window may show, read-only, the system amounts of the methods ticked "show the system amount at the count"
+(`GET /cashier-session/current/system-amounts`, `cash-sessions.md`), never cash; nothing of them is sent, stored or checked here,
+and `HolderDifferences` is unchanged.
 
 **The count due by the next cashier** (`DrawerCounts.ofTake`), who counts in the place of the one before, when:
 

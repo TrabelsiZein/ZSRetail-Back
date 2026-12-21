@@ -766,6 +766,39 @@ shown again), the banner's Actualiser, the time of the last reading; a failed re
 note, no error popup. "******" and the eye note without "Voir montants session". Tests: `LiveCashTest` (the expected cash
 as the closing, the drawers' states, without the amounts' right, the endpoint's 403, nothing open).
 
+## System amounts shown at the count (3.11.0, ZEN)
+
+The count stays blind by default. A payment method may say "show the system amount at the count":
+`PaymentMethod.showSystemAmountAtCount` (column `payment_method.show_system_amount_at_count`, bit, null = off, every method of
+before). Per store, on the Payment methods page; nothing comes from the head office. Never on the cash method: cash is always
+blind, `PaymentMethodService` refuses it, 400 `CASH_ALWAYS_BLIND` (`PaymentMethodAPI.refused`, `{error, reason}`, as the other refusals). Off is
+kept as null; absent from an update, unchanged.
+
+**`GET /cashier-session/current/system-amounts`** (`SessionSystemAmounts.of`): the caller's own open session only
+(`getCurrentOpenSession`: the cashier of the session, after a passation the one who holds the drawer); empty without one or
+without a ticked method. The ticked methods that are active or took a payment in the session, in the till's order
+(`displayOrder`), never cash: `[{paymentMethodId, code, name, scanned, systemAmount, ticketCount}]`. The amount is the rule of
+the session's details (`getSessionDetails`): the method's payments, PENDING and CANCELLED left out, to the millime; a
+scanned-tickets method gives its FACE total and its number of tickets (`ticketCount`, null for another method), what the
+cashier declares. Any logged user: the tick is the permission, "Voir montants session" is not asked. The amount covers the
+whole session, whoever sold before a passation.
+
+**The cashier's closing** (`POST /cashier-session/close` only, `CloseSessionRequestDTO.cashierClosing`, set by the API and never
+read from a body): for each method the call would show, the server computes the system amount again and adds up the amounts
+declared (the count lines of its id, a scanned row's face total; a method not sent counts as 0, so a prefilled amount put to 0
+is traced; for a scanned method the numbers of tickets too). When one differs (more than half a millime, or another number of
+tickets), ONE event `SESSION_AMOUNTS_CHANGED` (Notable) is written after the closing's own: "Montants modifiés à la clôture de
+la session … : Carte bancaire : système 35,500 → déclaré 30,000 ; Ticket Restaurant : système 2 tickets, 14,000 → déclaré 1
+ticket, 14,000.", the totals of the changed methods as old → new value, the difference declared − system as the amount. No
+event when nothing changed. It refuses nothing and stores nothing more: the cash check, the differences, the tickets X / Z, the
+closing of a session by its id (the admin), the clôture, the head office copy and the ERP export are unchanged.
+
+**The count at the passation** shows the same call read-only (`cashier-change.md`, step 6): nothing stored, no rule changes.
+
+Tests: `SessionSystemAmountsTest` (the rows, never cash, the same figures as the details, the caller's own session, the closing
+unchanged / changed / a method not sent / not the cashier's closing / nothing ticked, the catalogue, the script section),
+`PaymentMethodServiceTest.showSystemAmountAtCount`, `CloseSessionBodyTest` (the flag set by `/close` only, the call's JSON).
+
 ## Closed points
 
 - **The FREE_QUANTITY line stored an HT discount (fixed in 3.1.0).** For a "X bought, Y free" promotion the server adds

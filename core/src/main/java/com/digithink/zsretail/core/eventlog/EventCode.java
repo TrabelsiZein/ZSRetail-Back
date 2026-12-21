@@ -159,6 +159,11 @@ public enum EventCode {
 	SESSION_CLOSED(EventSubject.SESSION, STEP, "Session fermée"),
 	SESSION_CLOSED_WITH_DIFFERENCE(EventSubject.SESSION, ALERT, "Session fermée avec écart"),
 	SESSION_VERIFIED(EventSubject.SESSION, NOTABLE, "Session clôturée"),
+	/**
+	 * 3.11.0 (ZEN): the cashier's closing changed the amounts the till showed (the payment methods ticked "show the system
+	 * amount at the count"): one event for the closing, each method changed, its system amount and the amount declared.
+	 */
+	SESSION_AMOUNTS_CHANGED(EventSubject.SESSION, NOTABLE, "Montants modifiés à la clôture"),
 	/** Sent by the till or the page that prints a session's ticket. */
 	SESSION_TICKET_PRINTED(EventSubject.SESSION, STEP, "Ticket de session imprimé"),
 	/** Sent by the page "Journée du magasin". */

@@ -283,6 +283,43 @@ class PaymentMethodServiceTest {
 	}
 
 	@Test
+	@DisplayName("3.11.0 (ZEN): the system amount shown at the count, on any method but cash (CASH_ALWAYS_BLIND); off is"
+			+ " null; absent on update: kept")
+	void showSystemAmountAtCount() {
+		PaymentMethod sent = method(null, "TR-SERVIMAX", "Ticket", null);
+		assertNull(service.prepareCreate(sent).getShowSystemAmountAtCount(), "not sent: off (null)");
+		PaymentMethod on = method(null, "TR-SERVIMAX", "Ticket", null);
+		on.setShowSystemAmountAtCount(true);
+		assertEquals(Boolean.TRUE, service.prepareCreate(on).getShowSystemAmountAtCount());
+		PaymentMethod off = method(null, "TR-SERVIMAX", "Ticket", null);
+		off.setShowSystemAmountAtCount(false);
+		assertNull(service.prepareCreate(off).getShowSystemAmountAtCount(), "false is kept as null");
+
+		PaymentMethod stored = method(20L, "TR-SERVIMAX", "Ticket", null);
+		PaymentMethod tick = method(20L, "TR-SERVIMAX", "Ticket", null);
+		tick.setShowSystemAmountAtCount(true);
+		assertEquals(Boolean.TRUE, service.prepareUpdate(stored, tick).getShowSystemAmountAtCount());
+		assertEquals(Boolean.TRUE, service.prepareUpdate(stored, method(20L, "TR-SERVIMAX", "Ticket", null))
+				.getShowSystemAmountAtCount(), "absent: kept");
+		PaymentMethod untick = method(20L, "TR-SERVIMAX", "Ticket", null);
+		untick.setShowSystemAmountAtCount(false);
+		assertNull(service.prepareUpdate(stored, untick).getShowSystemAmountAtCount());
+
+		PaymentMethod chequeOn = method(5L, "ENCAISS-CHEQUE", "Client Chèque", null);
+		chequeOn.setShowSystemAmountAtCount(true);
+		assertEquals(Boolean.TRUE, service.prepareUpdate(cheque, chequeOn).getShowSystemAmountAtCount(), "a fixed method");
+
+		PaymentMethod cash = method(1L, "CLIENT_ESPECES", "Espèces", PaymentMethodType.CLIENT_ESPECES);
+		when(repository.findByCode("CLIENT_ESPECES")).thenReturn(Optional.of(cash));
+		PaymentMethod cashOn = method(1L, "CLIENT_ESPECES", "Espèces", null);
+		cashOn.setShowSystemAmountAtCount(true);
+		assertEquals("CASH_ALWAYS_BLIND", reason(() -> service.prepareUpdate(cash, cashOn)));
+		PaymentMethod cashOff = method(1L, "CLIENT_ESPECES", "Espèces", null);
+		cashOff.setShowSystemAmountAtCount(false);
+		assertNull(service.prepareUpdate(cash, cashOff).getShowSystemAmountAtCount(), "off is accepted");
+	}
+
+	@Test
 	@DisplayName("Step 3b, the card's settings: the keys of the type, checked by type, saved as General setup saves them")
 	void settings() throws Exception {
 		PaymentMethod cash = method(1L, "CLIENT_ESPECES", "Espèces", PaymentMethodType.CLIENT_ESPECES);

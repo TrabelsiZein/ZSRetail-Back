@@ -75,4 +75,19 @@ public class PaymentMethod extends _BaseEntity {
 	private Boolean requireIssuingBank = false;
 
 	private Integer displayOrder = 0; // Order of payment method to display in POS
+
+	/**
+	 * 3.11.0 (ZEN): the till shows this method's system amount at the count (the cashier's closing, prefilled; the count at
+	 * the passation, read-only), GET /cashier-session/current/system-amounts. Null (every method of before) or false: off,
+	 * the count blind as before. Never on the cash method (PaymentMethodService, CASH_ALWAYS_BLIND): cash is always blind.
+	 * Per store, nothing from the head office.
+	 */
+	@Column(name = "show_system_amount_at_count")
+	private Boolean showSystemAmountAtCount;
+
+	/** The till shows the system amount of this method at the count (never cash). */
+	public boolean showsSystemAmountAtCount() {
+		return Boolean.TRUE.equals(showSystemAmountAtCount)
+				&& type != com.digithink.zsretail.core.model.enumeration.PaymentMethodType.CLIENT_ESPECES;
+	}
 }

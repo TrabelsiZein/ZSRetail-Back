@@ -99,6 +99,9 @@
   yes, on every method, the fixed ones and the return voucher included), the part of a ticket paid with a method that
   gives none earns no points; read at the sale only (a payment change does not recalculate). `docs/modules/loyalty.md`,
   "Payment methods that give points".
+- **Payment methods 3.11.0 (ZEN)**: `PaymentMethod.showSystemAmountAtCount` (column `show_system_amount_at_count`, null =
+  off), the system amount shown at the count, never on cash (400 `CASH_ALWAYS_BLIND`); `GET /cashier-session/current/system-amounts`
+  and the event `SESSION_AMOUNTS_CHANGED` of the cashier's closing. `docs/modules/cash-sessions.md`, "System amounts shown at the count".
 - **Payment methods 3.2.0, step 4** (the sale path of scanned tickets; the till's scan card is step 5): a payment entry of a
   `SCANNED_TICKETS` method carries `barcodes` in scan order and no amount (one sent is ignored; the API no longer asks one
   there). `ScannedTicketService.pay` reads each barcode again (`TicketBarcodeParser`, today), then counted = face value -

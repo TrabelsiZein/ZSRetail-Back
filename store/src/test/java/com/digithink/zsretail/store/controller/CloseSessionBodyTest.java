@@ -78,6 +78,14 @@ class CloseSessionBodyTest {
 			public SessionCloseTicketDTO getSessionCloseTicketData(Long sessionId) {
 				return new SessionCloseTicketDTO();
 			}
+
+			@Override
+			public List<com.digithink.zsretail.store.service.SessionSystemAmounts.Row> currentSystemAmounts(UserAccount user) {
+				assertEquals(3L, user.getId());
+				return Arrays.asList(
+						new com.digithink.zsretail.store.service.SessionSystemAmounts.Row(2L, "CB", "Carte", false, 35.5, null),
+						new com.digithink.zsretail.store.service.SessionSystemAmounts.Row(3L, "TR", "Ticket", true, 14.0, 2L));
+			}
 		};
 		CashierSessionAPI api = new CashierSessionAPI();
 		set(api, _BaseController.class, "service", sessions);
@@ -175,6 +183,30 @@ class CloseSessionBodyTest {
 		MockHttpServletResponse refused = close(body);
 		assertEquals(400, refused.getStatus());
 		assertTrue(refused.getContentAsString().contains("cashCountLines.quantity"), refused.getContentAsString());
+	}
+
+	@Test
+	@DisplayName("3.11.0: POST /close is the cashier's own closing (the amounts shown compared); the flag is never read"
+			+ " from a body")
+	void cashierClosingFlag() throws Exception {
+		Map<String, Object> body = new HashMap<>();
+		body.put("notes", "clôture");
+		body.put("cashierClosing", false);
+		assertEquals(200, close(body).getStatus());
+		assertTrue(received.get(0).isCashierClosing());
+		assertFalse(json.readValue("{\"cashierClosing\": true}", CloseSessionRequestDTO.class).isCashierClosing());
+	}
+
+	@Test
+	@DisplayName("3.11.0: GET /current/system-amounts answers the caller's rows, a scanned method with its ticket count")
+	void systemAmounts() throws Exception {
+		MockHttpServletResponse answer = mvc.perform(
+				org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/cashier-session/current/system-amounts")
+						.accept(MediaType.APPLICATION_JSON)).andReturn().getResponse();
+		assertEquals(200, answer.getStatus());
+		assertEquals("[{\"paymentMethodId\":2,\"code\":\"CB\",\"name\":\"Carte\",\"scanned\":false,\"systemAmount\":35.5,"
+				+ "\"ticketCount\":null},{\"paymentMethodId\":3,\"code\":\"TR\",\"name\":\"Ticket\",\"scanned\":true,"
+				+ "\"systemAmount\":14.0,\"ticketCount\":2}]", answer.getContentAsString());
 	}
 
 	@Test

@@ -29,6 +29,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   the promo code (`requiresCode`), the store at a head office (`storeId`, the promotions for every store included) and an item
   (`itemId`, or `navItemNo` for every variant: every promotion that reaches it, by any level). The query of the promotions that
   reach an item is `PromotionsOfItem`, for the next topic.
+- **Other payment methods shown at the count** (ZEN; `docs/modules/cash-sessions.md`, "System amounts shown at the count"). A
+  payment method may show its system amount at the count (`showSystemAmountAtCount`, off by default, per store; never on cash:
+  400 `CASH_ALWAYS_BLIND`). `GET /cashier-session/current/system-amounts`: the caller's own open session, the ticked methods only
+  (a scanned-tickets method: its number of tickets and face total), no "Voir montants session" asked. The cashier's closing
+  writes one event `SESSION_AMOUNTS_CHANGED` listing each shown amount the cashier changed (system → declared; not sent: 0);
+  nothing else of the closing, the passation, the tickets X / Z, the head office or the ERP changes.
 
 ### Fixes
 - The limit of the loyalty points used on a ticket is checked against the ticket's own lines, no longer against the total the
@@ -42,6 +48,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - `db/3.11.0/update.sql`: the version check (3.10.0 / 3.11.0), an empty `release-notes` section and `APP_VERSION` 3.11.0.
   Section `cash-count`: the tables `cash_denomination` and `cash_count_detail`, on a store only.
   Section `loyalty-card-automatic`: `loyalty_program.card_number_automatic`, on a store and a head office.
+  Section `payment-method-system-amount`: `payment_method.show_system_amount_at_count`, wherever the table exists.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

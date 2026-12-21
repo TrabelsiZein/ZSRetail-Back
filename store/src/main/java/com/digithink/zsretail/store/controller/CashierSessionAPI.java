@@ -199,6 +199,23 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 	}
 
 	/**
+	 * 3.11.0 (ZEN): the system amounts the till shows at the count (the closing, prefilled; the count at the passation,
+	 * read-only): the payment methods ticked "show the system amount at the count", never cash, of the current user's own
+	 * open session (empty without one): [{paymentMethodId, code, name, scanned, systemAmount, ticketCount}], a
+	 * scanned-tickets method's face total and number of tickets (ticketCount null otherwise). Any logged user: the tick is
+	 * the permission, "Voir montants session" is not asked.
+	 */
+	@GetMapping("/current/system-amounts")
+	public ResponseEntity<?> getCurrentSystemAmounts() {
+		try {
+			return ResponseEntity.ok(service.currentSystemAmounts(currentUserProvider.getCurrentUser()));
+		} catch (Exception e) {
+			log.error("CashierSessionAPI::getCurrentSystemAmounts:error: " + e.getMessage(), e);
+			return ResponseEntity.status(500).body(createErrorResponse(getDetailedMessage(e)));
+		}
+	}
+
+	/**
 	 * 3.2.0, POS machines step 2, part B: what the till reads when its screens open (TillPosMachine): who the drawer
 	 * belongs to, the address seen, the POS machine of the current user's open session, and whether this PC is refused
 	 * selling, holding and returning for it (rule 3). Any logged user; refuses nothing itself.
@@ -393,6 +410,7 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 				closeRequest.setCashCountLines(new java.util.ArrayList<>());
 			}
 			
+			closeRequest.setCashierClosing(true); // 3.11.0: the amounts shown, changed, traced
 			CashierSession closedSession = service.closeSessionWithCashCount(
 				currentSession.get().getId(), closeRequest);
 			com.digithink.zsretail.store.dto.SessionCloseTicketDTO ticketData = service.getSessionCloseTicketData(closedSession.getId());
