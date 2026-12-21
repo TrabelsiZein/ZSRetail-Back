@@ -16,7 +16,7 @@
 	</parent>
 	<groupId>com.digithink</groupId>
 	<artifactId>zsretail-parent</artifactId>
-	<version>3.10.0</version>
+	<version>3.11.0</version>
 	<packaging>pom</packaging>
 	<name>ZS Retail</name>
 
