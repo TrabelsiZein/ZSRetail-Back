@@ -258,3 +258,39 @@
   the edit and by the duplicate (`duplicatePromotion` → `duplicateFormOf`). A new field of the form goes into
   `emptyPromotionForm` and `promotionFormOf`; `tools/promotions-check.mjs` fails otherwise, and fails if the duplicate
   drops it.
+- **3.11.0, loyalty points used by amount** (`Payment.vue`, `libs/loyalty-amount.js`, `tools/loyalty-amount-check.mjs`;
+  `modules/loyalty.md`): the cashier types the amount to take off; the points are rounded up to the whole point and the
+  field shows what they really take off; balance, minimum and maximum in money and in points, "Tout utiliser" fills the
+  maximum; the sale still sends points. At 100 % the points may pay the whole ticket (its stamp apart) and the sale goes
+  with `payments: []`; a ticket that is no whole number of points takes one last point, the deduction limited to the
+  ticket. Points above what the ticket allows after a change are said, to be removed.
+- **3.11.0, cash counted by notes and coins** (`modules/cash-count.md`): the setting and the list in General setup
+  ("Caisse et clôture", `CashDenominationsEditor.vue`, `libs/cash-count.js`, `appConfig` `cashCountInput` /
+  `cashDenominations`); one grid `components/pos/CashCountGrid.vue` in the cashier's closing (`ItemSelection.vue`), the
+  passation's counts (`DrawerCount.vue`, read from `GET /config` when it opens) and the responsible's clôture
+  (`SessionDetailsModal.vue`); its total is the cash, its detail goes as `cashCountDetail`. The saved detail, read-only:
+  `CashCountDetail.vue` in the session's details and in `SessionCashiers.vue`. Mode Total: the screens of before.
+  `tools/cash-count-check.mjs`, `tools/final-closing-check.mjs`. The clôture of an empty drawer allows 0 (shown 0.000).
+- **3.11.0, loyalty card numbers automatic** (`LoyaltyProgramManagement.vue` section "Cartes", `LoyaltyMembersManagement.vue`,
+  the till's enrolment in `ItemSelection.vue`, `libs/loyalty-card-number.js`, `tools/loyalty-card-number-check.mjs`): with
+  `cardNumberAutomatic` the card field is hidden in each creation and edit form and nothing is sent; each form reads
+  `GET /loyalty/config` again when it opens; a refusal `LOYALTY_CARD_AUTOMATIC` is said and drops the field.
+- **3.11.0, filters of the promotions list** (`PromotionsManagement.vue`, `libs/promotion-list-filters.js`,
+  `tools/promotion-list-filters-check.mjs`; `modules/promotion.md`, "The filters of the list"): every filter is a
+  parameter of `GET /promotion/paginated` (`search`, `type` apart from the search, `state`, `from` / `to`, `scope`,
+  `convention`, `clearance`, `requiresCode`, `storeId` at a head office, `itemId` from the item lookup), never applied to
+  the page loaded; each change goes back to the first page; an older answer never replaces a newer one.
+- **3.11.0, other payment methods shown at the count** (`modules/cash-sessions.md`, "System amounts shown at the count";
+  `libs/system-amounts.js`, `tools/system-amounts-check.mjs`): the method form's "Afficher le montant système au comptage"
+  (`PaymentMethodsManagement.vue`, hidden on cash, `CASH_ALWAYS_BLIND` said); the cashier's closing prefills the ticked
+  methods from `GET /cashier-session/current/system-amounts`, still editable, a prefilled row put to 0 sent at 0; cash
+  never prefilled. At the passation the holder's own count shows them read-only (`DrawerCount.vue`), nothing sent.
+- **3.11.0, the promotions of an item** (`modules/promotion.md`, "The promotions of an item"): read for one item on
+  request only. One list, `components/promotions/ItemPromotionsList.vue` (status, reason and `beatenByCode` at a store,
+  stores at a head office), the labels in `libs/item-promotions.js` (the 19 reasons, statuses and states in fr / en / ar;
+  `UNEXPLAINED` shows "Non appliquée" alone); `tools/item-promotions-check.mjs`. Store item card (`StoreItemCard.vue`,
+  `libs/item-card.js`): a "Promotions" tab, `GET /price-calculate/explain/{id}`; opened from a head office's Articles page
+  the same tab lists them with their stores. Head office item card (`ItemCatalogueCard.vue`): a "Promotions" tab,
+  `GET /admin/headoffice/promotions/of-item`, never "applied". Till (`ItemSelection.vue`): a tag button on each cart line
+  and item tile (not on a pack), `components/pos/ItemPromotionsPopup.vue` read on the click with the price call's body
+  (`POST /price-calculate/explain`): a cart line with its quantity, a tile with its cart line or one piece beside the cart.
