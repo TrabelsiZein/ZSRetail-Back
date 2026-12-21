@@ -77,6 +77,43 @@ public class PriceCalculateController {
 	}
 
 	/**
+	 * 3.11.0 (ZEN, point 5): the promotions of one item explained, at the till: the same body as POST /price-calculate (the
+	 * item, its quantity, the cart's lines, the promo codes, the member, the card), so the answer never contradicts the cart;
+	 * the item may be in the cart or not. Answer: ItemPromotionsExplanationDTO (price: the price call's own answer). Any
+	 * logged user, as the price call. docs/modules/promotion.md, "The promotions of an item".
+	 */
+	@PostMapping("/explain")
+	public ResponseEntity<?> explainItemPromotions(@RequestBody PriceCalculateRequestDTO request) {
+		try {
+			if (request.getItemId() == null) {
+				return ResponseEntity.badRequest().body(Map.of("error", "itemId is required"));
+			}
+			return ResponseEntity.ok(promotionCalculationService.explainItemPromotions(request.getItemId(),
+					request.getQuantity(), request.getCustomerId(), request.getAppliedCodes(), request.getCartLines(),
+					request.getConventionCardNumber(), request.getLoyaltyMemberId()));
+		} catch (IllegalArgumentException e) {
+			log.warn("PriceCalculateController::explainItemPromotions:badRequest: {}", e.getMessage());
+			return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+		} catch (Exception e) {
+			log.error("PriceCalculateController::explainItemPromotions:error: {}", e.getMessage(), e);
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body(Map.of("error", "Explanation failed: " + e.getMessage()));
+		}
+	}
+
+	/**
+	 * 3.11.0 (ZEN, point 5): the block "Promotions" of the store's item card: the promotions in force and to come that reach
+	 * the item, explained for a plain ticket (one piece, the default customer, no promo code, no member, no card).
+	 */
+	@GetMapping("/explain/{itemId}")
+	public ResponseEntity<?> explainForItemCard(@PathVariable Long itemId) {
+		PriceCalculateRequestDTO plain = new PriceCalculateRequestDTO();
+		plain.setItemId(itemId);
+		plain.setQuantity(java.math.BigDecimal.ONE);
+		return explainItemPromotions(plain);
+	}
+
+	/**
 	 * Calculate the best CART-scope promotion for the current cart.
 	 * Called: (1) when cashier clicks "Proceed to Payment", (2) when a CART-scoped promo code is entered.
 	 *

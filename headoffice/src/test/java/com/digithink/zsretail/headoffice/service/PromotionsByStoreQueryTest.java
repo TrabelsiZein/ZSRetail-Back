@@ -69,6 +69,67 @@ class PromotionsByStoreQueryTest {
 		}
 	}
 
+	@Test
+	@DisplayName("3.11.0, point 5: the promotions of an item, in force and to come, with their stores (every store, or the"
+			+ " stores named by code and name); never an ended or switched off one; an unknown item: none")
+	void ofItem() throws Exception {
+		Configuration configuration = new Configuration().addAnnotatedClass(HoPromotionStore.class)
+				.addAnnotatedClass(com.digithink.zsretail.headoffice.model.Store.class);
+		ClassPathScanningCandidateComponentProvider scan = new ClassPathScanningCandidateComponentProvider(false);
+		scan.addIncludeFilter(new AnnotationTypeFilter(Entity.class));
+		for (BeanDefinition entity : scan.findCandidateComponents("com.digithink.zsretail.core.model")) {
+			configuration.addAnnotatedClass(Class.forName(entity.getBeanClassName()));
+		}
+		try (SessionFactory sessions = configuration.setProperty("hibernate.connection.driver_class", "org.h2.Driver")
+				.setProperty("hibernate.connection.url", "jdbc:h2:mem:promotionsofitem;DB_CLOSE_DELAY=-1;MODE=MSSQLServer")
+				.setProperty("hibernate.dialect", "org.hibernate.dialect.H2Dialect")
+				.setProperty("hibernate.hbm2ddl.auto", "create-drop").buildSessionFactory();
+				Session session = sessions.openSession()) {
+			session.beginTransaction();
+			Long b = store(session, "STORE-B", "Boutique B");
+			Long a = store(session, "STORE-A", "Boutique A");
+			com.digithink.zsretail.core.model.Item item = new com.digithink.zsretail.core.model.Item();
+			item.setItemCode("ART-1");
+			item.setName("Article 1");
+			item.setUnitPrice(10.0);
+			session.persist(item);
+			promotion(session, "EVERY-STORE");
+			promotion(session, "B-AND-A", b, a);
+			promotion(session, "TOMORROW").setStartDate(java.time.LocalDate.now().plusDays(1));
+			promotion(session, "ENDED").setEndDate(java.time.LocalDate.now().minusDays(1));
+			promotion(session, "OFF").setActive(false);
+			session.flush();
+			session.getTransaction().commit();
+
+			JpaRepositoryFactory repositories = new JpaRepositoryFactory(session);
+			PromotionRepository promotions = repositories.getRepository(PromotionRepository.class);
+			PromotionService service = new PromotionService();
+			inject(service, "promotionRepository", promotions);
+			inject(service, "itemRepository", repositories.getRepository(com.digithink.zsretail.core.repository.ItemRepository.class));
+			HoPromotionService ho = new HoPromotionService(promotions,
+					repositories.getRepository(com.digithink.zsretail.headoffice.repository.HoPromotionStoreRepository.class),
+					repositories.getRepository(com.digithink.zsretail.headoffice.repository.StoreRepository.class), null,
+					() -> null, () -> service);
+			java.util.List<com.digithink.zsretail.core.dto.PromotionOfItemDTO> rows = ho.ofItem(item.getId(), null);
+			assertEquals("B-AND-A:CURRENT:false:STORE-A STORE-B EVERY-STORE:CURRENT:true: TOMORROW:UPCOMING:true:",
+					rows.stream().map(r -> r.getCode() + ":" + r.getState() + ":" + r.getAllStores() + ":"
+							+ r.getStores().stream().map(s -> s.getCode()).collect(Collectors.joining(" ")))
+							.collect(Collectors.joining(" ")));
+			assertEquals("Boutique A", rows.get(0).getStores().get(0).getName());
+			assertEquals(0, ho.ofItem(424242L, null).size());
+			assertEquals(0, ho.ofItem(null, null).size());
+		}
+	}
+
+	private static Long store(Session session, String code, String name) {
+		com.digithink.zsretail.headoffice.model.Store store = new com.digithink.zsretail.headoffice.model.Store();
+		store.setCode(code);
+		store.setName(name);
+		store.setApiKeyHash("0".repeat(64));
+		session.persist(store);
+		return store.getId();
+	}
+
 	private static String codes(PromotionService service, Long storeId) {
 		PromotionListFilter filter = new PromotionListFilter();
 		filter.setStoreId(storeId);
@@ -78,7 +139,7 @@ class PromotionsByStoreQueryTest {
 		return all.getContent().stream().map(Promotion::getCode).sorted().collect(Collectors.joining(" "));
 	}
 
-	private static void promotion(Session session, String code, Long... stores) {
+	private static Promotion promotion(Session session, String code, Long... stores) {
 		Promotion p = new Promotion();
 		p.setCode(code);
 		p.setName(code);
@@ -93,6 +154,7 @@ class PromotionsByStoreQueryTest {
 			row.setStoreId(store);
 			session.persist(row);
 		}
+		return p;
 	}
 
 	private static void inject(PromotionService service, String name, Object value) throws Exception {

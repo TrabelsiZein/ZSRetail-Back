@@ -46,6 +46,18 @@ public class HoPromotionTargetAPI {
 		return service.listTargets();
 	}
 
+	/**
+	 * 3.11.0 (ZEN, point 5): the promotions in force and to come that reach an item (itemId, or navItemNo: every variant),
+	 * their conditions and their stores; never which one a till applies (the engine is the store's). [] for an unknown item
+	 * or none given.
+	 */
+	@GetMapping("/of-item")
+	public List<com.digithink.zsretail.core.dto.PromotionOfItemDTO> ofItem(
+			@org.springframework.web.bind.annotation.RequestParam(required = false) Long itemId,
+			@org.springframework.web.bind.annotation.RequestParam(required = false) String navItemNo) {
+		return service.ofItem(itemId, navItemNo);
+	}
+
 	@GetMapping("/{id}/targets")
 	public ResponseEntity<?> getTargets(@PathVariable Long id) {
 		try {

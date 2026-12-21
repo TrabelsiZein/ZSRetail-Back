@@ -45,6 +45,11 @@ class PromotionEngineFixture {
 	final Map<Long, Double> clearance = new HashMap<>();
 	/** The calls of the promotion repository, by method name (the speed test, the "no query" checks). */
 	final Map<String, Integer> calls = new HashMap<>();
+	/**
+	 * 3.11.0, point 5: what PromotionsOfItem finds (a Specification, not evaluated here): the promotions to come and the
+	 * article given of a "buy A, get B" a test sets; the price call never asks it.
+	 */
+	final List<Promotion> later = new ArrayList<>();
 	final PromotionCalculationService engine = new PromotionCalculationService();
 	private long nextId = 100;
 
@@ -220,6 +225,9 @@ class PromotionEngineFixture {
 					return (long) query(Promotion::isForMembers, (LocalDate) a[0]).size();
 				case "findByCode":
 					return promotions.stream().filter(p -> p.getCode().equals(a[0])).findFirst();
+				case "findAll":
+					return a.length == 1 && a[0] instanceof org.springframework.data.jpa.domain.Specification
+							? new ArrayList<>(later) : UNHANDLED;
 				default: return UNHANDLED;
 			}
 		});

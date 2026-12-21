@@ -605,6 +605,39 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		return all;
 	}
 
+	/**
+	 * 3.11.0 (ZEN, point 5): the promotions in force or to come that reach an item (itemId; else every variant of an ERP item
+	 * number, navItemNo), with their conditions (PromotionOfItemDTO; the convention's code shown); never what the till applies
+	 * (a store's explanation, PromotionCalculationService.explainItemPromotions). In force first, then by start, priority,
+	 * code. None for an unknown item. One query for the item(s), one for the promotions.
+	 */
+	public List<com.digithink.zsretail.core.dto.PromotionOfItemDTO> ofItem(Long itemId, String navItemNo) {
+		List<Item> items;
+		if (itemId != null) {
+			items = itemRepository.findById(itemId).map(Collections::singletonList).orElse(Collections.emptyList());
+		} else if (StringUtils.hasText(navItemNo)) {
+			String number = navItemNo.trim();
+			items = itemRepository.findAll((Specification<Item>) (root, query, cb) -> cb.equal(root.get("navItemNo"), number));
+		} else {
+			items = Collections.emptyList();
+		}
+		if (items.isEmpty()) {
+			return new ArrayList<>();
+		}
+		LocalDate today = LocalDate.now();
+		List<Promotion> found = promotionRepository.findAll(PromotionsOfItem.reaching(items)
+				.and(PromotionsOfItem.inForceOrLater(today)));
+		if (conventionRule != null) {
+			conventionRule.label(found);
+		}
+		return found.stream().map(p -> com.digithink.zsretail.core.dto.PromotionOfItemDTO.of(p, today))
+				.sorted(java.util.Comparator.comparing((com.digithink.zsretail.core.dto.PromotionOfItemDTO row) -> row.getState())
+						.thenComparing(row -> row.getStartDate() != null ? row.getStartDate() : LocalDate.MIN)
+						.thenComparing(row -> -(row.getPriority() != null ? row.getPriority() : 0))
+						.thenComparing(row -> row.getCode() != null ? row.getCode() : ""))
+				.collect(Collectors.toList());
+	}
+
 	/** 3.11.0: the state of the list's filter on a day (PromotionListFilter.State); active null is active, as the engine. */
 	static Specification<Promotion> byState(PromotionListFilter.State state, LocalDate today) {
 		return (root, query, cb) -> {

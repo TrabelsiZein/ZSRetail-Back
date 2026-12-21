@@ -335,6 +335,41 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 		return result;
 	}
 
+	/**
+	 * 3.11.0 (ZEN, point 5): the promotions of an item (PromotionService.ofItem) with their stores: allStores (no row in
+	 * ho_promotion_store) or the stores named, code and name. What a store's version or loyalty keeps it from receiving is
+	 * not looked at, as the list's filter by store. Two queries more: the rows, the stores.
+	 */
+	public List<com.digithink.zsretail.core.dto.PromotionOfItemDTO> ofItem(Long itemId, String navItemNo) {
+		List<com.digithink.zsretail.core.dto.PromotionOfItemDTO> rows = promotionService.get().ofItem(itemId, navItemNo);
+		if (rows.isEmpty()) {
+			return rows;
+		}
+		Map<Long, StoreTargets> targetsById = targetsOf(rows.stream()
+				.map(com.digithink.zsretail.core.dto.PromotionOfItemDTO::getPromotionId).collect(Collectors.toList()));
+		java.util.Set<Long> named = new java.util.TreeSet<>();
+		targetsById.values().forEach(t -> named.addAll(t.getStoreIds()));
+		Map<Long, com.digithink.zsretail.core.dto.PromotionOfItemDTO.StoreDTO> storesById = new HashMap<>();
+		if (!named.isEmpty()) {
+			stores.findAllById(named).forEach(store -> storesById.put(store.getId(),
+					new com.digithink.zsretail.core.dto.PromotionOfItemDTO.StoreDTO(store.getId(), store.getCode(),
+							store.getName())));
+		}
+		for (com.digithink.zsretail.core.dto.PromotionOfItemDTO row : rows) {
+			StoreTargets targets = targetsById.get(row.getPromotionId());
+			row.setAllStores(targets.isAllStores());
+			List<com.digithink.zsretail.core.dto.PromotionOfItemDTO.StoreDTO> list = new ArrayList<>();
+			for (Long id : targets.getStoreIds()) {
+				if (storesById.containsKey(id)) {
+					list.add(storesById.get(id));
+				}
+			}
+			list.sort((a, b) -> String.valueOf(a.getCode()).compareToIgnoreCase(String.valueOf(b.getCode())));
+			row.setStores(list);
+		}
+		return rows;
+	}
+
 	/** One promotion's targets with the stores' code and name. Throws NoSuchElementException when unknown. */
 	public PromotionTargetsDTO getTargets(Long promotionId) {
 		Promotion promotion = promotions.findById(promotionId)

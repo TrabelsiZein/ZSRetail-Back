@@ -36,6 +36,13 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   (a scanned-tickets method: its number of tickets and face total), no "Voir montants session" asked. The cashier's closing
   writes one event `SESSION_AMOUNTS_CHANGED` listing each shown amount the cashier changed (system → declared; not sent: 0);
   nothing else of the closing, the passation, the tickets X / Z, the head office or the ERP changes.
+- **The promotions of an item** (ZEN, point 5; `docs/modules/promotion.md`, "The promotions of an item"), back end. At a store,
+  `POST /price-calculate/explain` (the body of the price call: the cart, the codes, the member, the card; the item in the cart
+  or not) and `GET /price-calculate/explain/{itemId}` (the item card: a plain ticket): every promotion in force or to come that
+  reaches the item, the one applied (always the price call's own winner, its answer included), the reason of each other one
+  (`NOT_STARTED`, `RESERVED_TO_MEMBERS`, `MORE_PRECISE_TARGET`, `LOWER_PRIORITY`, `ERP_DISCOUNT_BETTER`...) and the price after
+  promotion. At a head office, `GET /admin/headoffice/promotions/of-item` (`itemId` or `navItemNo`): the promotions in force
+  or to come that reach it, their conditions and their stores, without "applied". Read on request only.
 
 ### Fixes
 - The limit of the loyalty points used on a ticket is checked against the ticket's own lines, no longer against the total the

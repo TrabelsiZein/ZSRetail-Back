@@ -113,6 +113,15 @@ public final class PromotionsOfItem {
 		return cb.or(cb.and(cb.or(target.toArray(new Predicate[0])), forIt), benefit);
 	}
 
+	/**
+	 * 3.11.0 (point 5): switched on (active = true, as the engine reads) and not ended on that day: in force or to come. With
+	 * {@link #reaching}, the promotions of an item (the store's explanation, the head office's list), never an ended one.
+	 */
+	public static Specification<Promotion> inForceOrLater(java.time.LocalDate today) {
+		return (root, query, cb) -> cb.and(cb.isTrue(root.get("active")),
+				cb.or(cb.isNull(root.get("endDate")), cb.greaterThanOrEqualTo(root.get("endDate"), today)));
+	}
+
 	/** An ITEM_GROUP promotion whose group holds one of these values. A subquery: a promotion comes once, whatever the page. */
 	private static Predicate inGroup(Root<Promotion> p, CriteriaQuery<?> query, CriteriaBuilder cb, String group,
 			Collection<?> values) {

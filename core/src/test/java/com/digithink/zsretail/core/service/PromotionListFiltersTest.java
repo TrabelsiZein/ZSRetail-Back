@@ -202,6 +202,36 @@ class PromotionListFiltersTest {
 	}
 
 	@Test
+	@DisplayName("3.11.0, point 5: the promotions of an item (ofItem): the same as the list's filter, in force and to come"
+			+ " only, in force first; its conditions; every variant of an ERP number; none for an unknown item")
+	void ofItem() {
+		everyLevel();
+		LocalDate today = LocalDate.now();
+		promotion("TOMORROW", p -> p.setStartDate(today.plusDays(1)));
+		promotion("ENDED", p -> p.setEndDate(today.minusDays(1)));
+		promotion("OFF", p -> p.setActive(false));
+		promotion("MEMBERS", p -> { p.setMemberOnly(true); p.setMemberLevelKeys("K-GOLD"); p.setRequiresCode(true);
+			p.setMinimumQuantity(2); p.setDayOfWeek("MONDAY"); });
+		List<com.digithink.zsretail.core.dto.PromotionOfItemDTO> rows = service.ofItem(shirt.getId(), null);
+		String all = "ALL BENEFIT BENEFIT-NAV CAT CATS DIV FAM FAMS GROUP GROUP-NAV NAV ROW SEC SECS SUB SUBS";
+		assertEquals(sorted(all + " NOT-SOLDE MEMBERS TOMORROW"), sorted(rows.stream()
+				.map(com.digithink.zsretail.core.dto.PromotionOfItemDTO::getCode).collect(Collectors.joining(" "))));
+		assertEquals("TOMORROW", rows.get(rows.size() - 1).getCode(), "to come: last");
+		assertEquals(com.digithink.zsretail.core.dto.PromotionOfItemDTO.State.UPCOMING, rows.get(rows.size() - 1).getState());
+		com.digithink.zsretail.core.dto.PromotionOfItemDTO members = rows.stream().filter(r -> "MEMBERS".equals(r.getCode()))
+				.findFirst().get();
+		assertEquals("K-GOLD 2 MONDAY true true", members.getMemberLevelKeys() + " " + members.getMinimumQuantity() + " "
+				+ members.getDayOfWeek() + " " + members.getRequiresCode() + " " + members.getMemberOnly());
+		assertEquals(Arrays.asList("FAM", "FAM2"), rows.stream().filter(r -> "FAMS".equals(r.getCode())).findFirst().get()
+				.getTargetCodes());
+		assertEquals(Arrays.asList("SHIRT-S"), rows.stream().filter(r -> "ROW".equals(r.getCode())).findFirst().get()
+				.getTargetCodes());
+		assertTrue(service.ofItem(null, " N1 ").stream().anyMatch(r -> "ONLY-M".equals(r.getCode())), "both variants");
+		assertEquals(0, service.ofItem(424242L, null).size());
+		assertEquals(0, service.ofItem(null, " ").size());
+	}
+
+	@Test
 	@DisplayName("Pages: the total and each page are the filtered ones, no promotion twice nor missing with the same priority and date")
 	void pages() {
 		everyLevel();

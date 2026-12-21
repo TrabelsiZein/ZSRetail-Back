@@ -569,7 +569,7 @@ then the id (two promotions of the same priority and time keep their place from 
 ### The promotions that reach an item (3.11.0)
 
 `core.service.PromotionsOfItem.reaching(items)`: one `Specification<Promotion>`, to be combined with any other (state, dates,
-store), for the list's filter and for what will show the promotions of an item. It reads the levels as the till's engine
+store), for the list's filter and for the promotions of an item (below). It reads the levels as the till's engine
 (`PromotionCalculationService.readLevel`, the `findActiveBy...` queries; the item's section, catégorie and division codes
 come from `PromotionsOfItem`, which the engine now calls): its row (`item_id`), its ERP item number (scope ITEM), the
 groups (its row or its ERP number), the section, the sub-family, the family, the catégorie (its own, else its family's), the
@@ -579,6 +579,75 @@ read at the item's price today. "Buy A, get B" reaches B too (`get_item_id`, `ge
 It says which promotions concern the item, not which one the till applies (the most specific level, the priority, the days
 and hours, the quantities, the code and the customer are not looked at). Subqueries, never a join on a collection: a
 promotion comes once. `PromotionListFiltersTest.sameAsTheEngine` proves the same promotions as the engine's queries.
+
+### The promotions of an item (3.11.0, ZEN, point 5)
+
+Computed on request, for one item; nothing is read when a list loads. Brand is not a target and is not looked at.
+
+**At a store: which one applies, and why not the others** (`PromotionCalculationService.explainItemPromotions`).
+- `POST /price-calculate/explain`, the body of `POST /price-calculate` (`itemId`, `quantity`, `customerId`,
+  `appliedCodes`, `cartLines`, `conventionCardNumber`, `loyaltyMemberId`): the till, for an item in the cart or not yet
+  in it (not in `cartLines`: priced as a line of its own beside them, as the price call does). Any logged user, as the price
+  call. No `itemId`, or an unknown item: 400 `{error}`.
+- `GET /price-calculate/explain/{itemId}`: the block "Promotions" of the store's item card: a plain ticket (one piece, the
+  default customer, no promo code, no member, no card, no other line).
+- The winner always comes from `calculateItemPrice`: both run `priceLine`, the code of the price call (unchanged; it only
+  records what each run read and found). `price` in the answer is the price call's own answer for the same body, so the
+  explanation can never contradict the cart. `PromotionExplainTest` checks, on chosen cases and on 600 drawn ones (levels,
+  priorities, members and their levels, a convention and its limit, codes, days, hours, quantities, free pieces, soldé,
+  "buy A, get B", the ERP discount, a cart), that the price call's JSON is the same, that the row `APPLIED` is its winner and
+  that no reason is `UNEXPLAINED`. The existing price tests did not change.
+- Answer `ItemPromotionsExplanationDTO`: `itemId`, `quantity`, `price` (the price call's answer), `appliedPromotionId`
+  (null: none, the ERP price or discount wins, or nothing reaches the item), `lineGross` (VAT included, before any discount),
+  `lineDiscount` (as the till and the sale compute it, `LineDiscounts`; free pieces apart), `lineNet` (the price after
+  promotion), `promotions` (rows below).
+- Each row (`core.dto.PromotionOfItemDTO`, empty fields left out): `promotionId`, `code`, `name`, `description`,
+  `promotionType`, `scope`, `targetCodes`, `benefitType`, `discountPercentage`, `discountAmount`, `minimumQuantity`,
+  `freeQuantity`, `minimumAmount`, `priority`, `startDate`, `endDate`, `requiresCode`, `dayOfWeek`, `timeStart`,
+  `timeEnd`, `clearanceCondition`, `memberOnly`, `memberLevelKeys`, `conventionId`, `conventionCode`, `getItemId`,
+  `getItemCode`, `getNavItemNo`, `state` (`CURRENT` or `UPCOMING`), `status`, `reason`, `beatenById`, `beatenByCode`.
+- `status`: `APPLIED` (it prices the line), `CART` (the article given of a "buy A, get B": the cart's pass gives it on this
+  line), `NOT_APPLIED` with a `reason`. Order: applied, cart, not applied; those to come last; then the level (the most
+  precise first), the priority, the start, the code.
+- `reason`, in the order the explanation looks (`PromotionCalculationService.Reason`):
+  - `NOT_STARTED`: starts after today.
+  - `RESERVED_TO_MEMBERS`: for loyalty members, none on the ticket. `RESERVED_TO_MEMBER_LEVELS`: the member's level is not
+    among its levels.
+  - `RESERVED_TO_CONVENTION`: reserved to a convention, not the ticket's card (or none). `CONVENTION_LIMIT_REACHED`: the
+    card's limit is reached.
+  - `CLEARANCE_NOT_MET`: its soldé condition is not met by the article's price.
+  - `CROSS_PRODUCT_BUY`: a "buy A, get B" whose benefit goes to another article. `CROSS_PRODUCT_BENEFIT`: this article is B,
+    and the cart does not hold what A asks (or the pass gave it nothing).
+  - `REQUIRES_CODE`: its promo code is not entered. `DAY_NOT_MET`, `TIME_NOT_MET`: not today, not at this hour.
+  - `TAKEN_BY_FREE_PROMOTION`: the line is taken by a free-pieces promotion. `CROSS_PRODUCT_ON_LINE`: the line is reached by
+    a "buy A, get B" benefit; the line's own promotions are not tried.
+  - `MORE_PRECISE_TARGET`: a promotion on a more precise level applies (`beatenBy…`).
+  - `MIN_QUANTITY_NOT_MET` (the pieces of every cart line of its target, rule 6a), `FREE_PIECES_NOT_REACHED` (not enough
+    pieces for its free ones).
+  - `LOWER_PRIORITY`, `SMALLER_DISCOUNT`: the same level's choice, priority then the bigger discount (`beatenBy…`).
+  - `ERP_DISCOUNT_BETTER`: the customer's ERP discount beats it (`price.discountPercentage`, `price.source`).
+  - Between the runs (everybody, members, convention), money decides, not the level: a members' promotion on the family wins
+    over a public one on the item when it takes more off the line; the public one then shows `SMALLER_DISCOUNT` beaten by it.
+  - `UNEXPLAINED`: never returned (the tests); a page shows it as "not applied".
+- Reads: the price call's own queries, the levels it did not need (it stops at the first level with a winner), one query for
+  those to come and the article given of a "buy A, get B" (`PromotionsOfItem.reaching(item).and(inForceOrLater(today))`),
+  and the cart's cross-product pass only when such an article is shown. Ticket discounts (CART scope) are not rows: they do
+  not price a line.
+- Timings, read only, on the dev SQL Server (store B, 3,183 items, 25 promotions; 30 runs after 5, median / max): the price
+  call alone 2.6 to 7.0 ms, the explanation alone 8.3 to 13.1 ms (one max of 220 ms, a pause of the JVM); with a cart of five
+  lines, the price call 13.8 to 19.9 ms, the explanation 16.2 to 20.4 ms.
+
+**At a head office: the promotions that reach an item, without "applied"** (the engine is the store's).
+- `GET /admin/headoffice/promotions/of-item?itemId=` or `?navItemNo=` (every variant) (`HoPromotionTargetAPI`,
+  `HoPromotionService.ofItem`, `PromotionService.ofItem`): the promotions in force or to come (active, no end or not ended;
+  `PromotionsOfItem.inForceOrLater`) that reach it, as `PromotionOfItemDTO` with `state`, the conditions above and the
+  stores: `allStores` (no row in `ho_promotion_store`) or `stores` (`id`, `code`, `name`, by code). No `status` or
+  `reason`. Order: current first, then the start, the priority, the code. An unknown item, or nothing given: `[]`.
+- The stores it names are its targets; what a store's version or loyalty keeps it from receiving is not looked at, as the
+  list's filter by store.
+- Five queries whatever the number of promotions (the item, the promotions, their targets, their rows, the stores).
+  Timings on the dev SQL Server (head office, 3,170 items, 23 promotions): 29 to 54 ms median, 137 ms max, for 5 or 6 rows.
+- Tests: `PromotionListFiltersTest.ofItem` (core, H2), `PromotionsByStoreQueryTest.ofItem` (head office, H2).
 
 ### Resolution order (per item)
 
