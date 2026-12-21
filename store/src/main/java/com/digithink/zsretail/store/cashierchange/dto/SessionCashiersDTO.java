@@ -4,8 +4,10 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.digithink.zsretail.store.cashcount.dto.CountedDenominationDTO;
 import com.digithink.zsretail.store.cashierchange.model.CashierChangeType;
 import com.digithink.zsretail.store.cashierchange.model.CountState;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Data;
@@ -78,6 +80,9 @@ public class SessionCashiersDTO {
 	@Data
 	@NoArgsConstructor
 	public static class Change {
+		/** The line of cashier_change, to find its detail; not sent. */
+		@JsonIgnore
+		private Long id;
 		private LocalDateTime changedAt;
 		private CashierChangeType type;
 		/** Who held the drawer, who holds it from then; null: nobody. */
@@ -101,6 +106,9 @@ public class SessionCashiersDTO {
 		private Double countExpectedCash;
 		@JsonInclude(JsonInclude.Include.NON_NULL)
 		private Double countDifference;
+		/** 3.11.0: the notes and coins of countedCash; absent for a count typed as a total. */
+		@JsonInclude(JsonInclude.Include.NON_NULL)
+		private List<CountedDenominationDTO> cashCountDetail;
 
 		public Change(LocalDateTime changedAt, CashierChangeType type, String fromName, String toName,
 				String recordedByName) {
@@ -115,6 +123,7 @@ public class SessionCashiersDTO {
 			countedCash = null;
 			countExpectedCash = null;
 			countDifference = null;
+			cashCountDetail = null;
 		}
 	}
 }

@@ -683,7 +683,8 @@ sent when true). The same rule on the page Écarts de caisse (`CashDifferencesSe
   are unchanged. The list has no Excel file.
 - **Session details** `GET /cashier-session/{id}/details`: `SessionAmounts.maskDetails`: the session as above, the
   totals, per method the system and counted amounts and their deltas (the scanned tickets' numbers too, as the popup
-  already hid them), the cash movements' amounts (type, number, time, note kept), the opening float's amounts;
+  already hid them), the notes and coins of every count (3.11.0, `cash-count.md`: `cashCountDetail`, not sent at all), the cash
+  movements' amounts (type, number, time, note kept), the opening float's amounts;
   `sales`, `returns` and `paymentHeaders` (entities with amounts, not read by the popup) sent empty.
 - **Session ticket X / Z** `GET /cashier-session/{id}/report-ticket`: 403 (not masked: a ticket of "******" is no
   ticket), except to the session's own cashier: the till prints the cashier's ticket Z when they close

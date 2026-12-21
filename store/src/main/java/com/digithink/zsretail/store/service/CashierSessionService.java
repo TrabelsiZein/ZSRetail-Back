@@ -1262,6 +1262,10 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 				response.put("sessionCashiers", cashiers);
 			}
 		}
+		if (cashCountDetails != null) { // 3.11.0: the notes and coins of the counts; nothing added without any
+			cashCountDetails.show(response, session.getId(),
+					(com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO) response.get("sessionCashiers"));
+		}
 		response.put("session", sessionDto);
 		response.put("salesCount", salesCount);
 		response.put("totalSalesAmount", totalSalesAmount); // Gross sales (sum of all sales)

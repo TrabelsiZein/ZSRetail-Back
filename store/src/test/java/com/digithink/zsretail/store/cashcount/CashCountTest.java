@@ -3,20 +3,24 @@ package com.digithink.zsretail.store.cashcount;
 import static com.digithink.zsretail.core.support.InMemoryLoyalty.UNHANDLED;
 import static com.digithink.zsretail.core.support.InMemoryLoyalty.proxy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -55,19 +59,27 @@ import com.digithink.zsretail.store.cashcount.repository.CashDenominationReposit
 import com.digithink.zsretail.store.cashcount.service.CashCountDetails;
 import com.digithink.zsretail.store.cashcount.service.CashDenominations;
 import com.digithink.zsretail.store.cashcount.service.CashDenominations.Line;
+import com.digithink.zsretail.store.cashierchange.model.CashierChange;
+import com.digithink.zsretail.store.cashierchange.model.DrawerCount;
 import com.digithink.zsretail.store.controller.CashierSessionAPI;
 import com.digithink.zsretail.store.dto.SessionCloseTicketDTO;
+import com.digithink.zsretail.store.erp.repository.PaymentHeaderRepository;
 import com.digithink.zsretail.store.model.SessionCashCount;
+import com.digithink.zsretail.store.posmachine.service.SessionPosMachineService;
+import com.digithink.zsretail.store.repository.ScannedTicketPaymentRepository;
 import com.digithink.zsretail.store.repository.SessionCashCountRepository;
 import com.digithink.zsretail.store.service.CashierSessionService;
+import com.digithink.zsretail.store.service.SessionAmounts;
 import com.digithink.zsretail.store.service.SessionCashCountService;
+import com.digithink.zsretail.store.support.InMemoryCashierChanges;
 import com.digithink.zsretail.store.support.InMemoryExpectedCash;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * 3.11.0, cash counted by notes and coins (docs/modules/cash-count.md): the default list, the setting, the list's changes
  * and its event, then the detail of the cashier's closing and of the final closing, through the real POST
- * /cashier-session/close and /verify and the real service over in-memory tables.
+ * /cashier-session/close and /verify and the real service over in-memory tables, and what the session's details tell of them.
  */
 class CashCountTest {
 
@@ -83,9 +95,12 @@ class CashCountTest {
 	private final PaymentMethod card = new PaymentMethod();
 	private final UserAccount amira = new UserAccount();
 	private final ObjectMapper json = new ObjectMapper();
+	private final Set<String> rights = new HashSet<>();
+	private final InMemoryCashierChanges changes = new InMemoryCashierChanges();
 	private boolean allowed = true;
 	private int sessionSaves;
 	private CashDenominations denominations;
+	private CashCountDetails cashCountDetails;
 	private MockMvc mvc;
 
 	@BeforeEach
@@ -131,6 +146,7 @@ class CashCountTest {
 		denominations = new CashDenominations(lines, setups);
 		set(denominations, CashDenominations.class, "eventLog", events.eventLog());
 		CashCountDetails cashCountDetails = new CashCountDetails(proxy(CashCountDetailRepository.class, (m, a) -> {
+			if ("findBySessionIdOrderByIdAsc".equals(m)) return new ArrayList<>(details);
 			if (!"save".equals(m)) return UNHANDLED;
 			details.add((CashCountDetail) a[0]);
 			return a[0];
@@ -149,7 +165,7 @@ class CashCountTest {
 
 			@Override
 			public boolean currentUserHasPermission(String key) {
-				return allowed && "read:admin-general-setup".equals(key);
+				return allowed && "read:admin-general-setup".equals(key) || rights.contains(key);
 			}
 		};
 		SalesHeaderRepository sales = proxy(SalesHeaderRepository.class,
@@ -202,6 +218,19 @@ class CashCountTest {
 			}
 		});
 		set(service, CashierSessionService.class, "cashCountDetails", cashCountDetails);
+		this.cashCountDetails = cashCountDetails;
+		// what the session's details read besides
+		set(service, CashierSessionService.class, "paymentHeaderRepository", proxy(PaymentHeaderRepository.class,
+				(m, a) -> "findByCashierSession".equals(m) ? new ArrayList<>() : UNHANDLED));
+		set(service, CashierSessionService.class, "scannedTicketPaymentRepository", proxy(ScannedTicketPaymentRepository.class,
+				(m, a) -> "findByCashierSession".equals(m) ? new ArrayList<>() : UNHANDLED));
+		set(service, CashierSessionService.class, "sessionPosMachineService", new SessionPosMachineService(null, null, null, null) {
+			@Override
+			public String nameOf(Long sessionId) {
+				return "Caisse 1";
+			}
+		});
+		set(service, CashierSessionService.class, "sessionCashiers", changes.cashiers);
 		set(service, _BaseService.class, "currentUserProvider", users);
 		CashierSessionAPI api = new CashierSessionAPI();
 		set(api, _BaseController.class, "service", service);
@@ -357,6 +386,105 @@ class CashCountTest {
 		settings.put(AppConfigAPI.CASH_COUNT_INPUT, "TOTAL");
 		denominations.change(allOff, "amira");
 		assertTrue(denominations.activeDenominations().isEmpty());
+	}
+
+	// ─── The session's details (B4) ──────────────────────────────────
+
+	/** Amira counts 60 and gives the drawer to Sami, who gives it back with a count of 50 typed as a total. */
+	private void twoPassations() throws Exception {
+		UserAccount sami = new UserAccount();
+		sami.setId(2L);
+		sami.setUsername("sami");
+		LocalDateTime at = LocalDateTime.of(2026, 12, 21, 10, 0);
+		changes.lines.add(CashierChange.take(session, amira, amira, at, null));
+		changes.lines.add(CashierChange.change(session, amira, sami, sami, at.plusHours(1),
+				DrawerCount.counted(60, 100, amira, amira)));
+		changes.lines.add(CashierChange.change(session, sami, amira, amira, at.plusHours(2),
+				DrawerCount.counted(50, 60, sami, sami)));
+		for (int i = 0; i < 3; i++) {
+			set(changes.lines.get(i), CashierChange.class, "id", 20L + i);
+		}
+		cashCountDetails.saveChange(changes.lines.get(1), cashCountDetails.check(Arrays.asList(line("NOTE", 50, 1),
+				line("COIN", 5, 2)), 60));
+	}
+
+	/** The details as sent to a user of the Sessions page, with "Voir montants session" or not. */
+	private JsonNode sessionDetails(boolean amounts) throws Exception {
+		rights.clear();
+		rights.add("read:admin-sessions-history");
+		if (amounts) {
+			rights.add(SessionAmounts.PERMISSION);
+		}
+		MockHttpServletResponse answer = mvc.perform(MockMvcRequestBuilders.get("/cashier-session/7/details")
+				.accept(MediaType.APPLICATION_JSON)).andReturn().getResponse();
+		assertEquals(200, answer.getStatus(), answer.getContentAsString());
+		return json.readTree(answer.getContentAsString());
+	}
+
+	private static String shown(JsonNode detail) {
+		List<String> lines = new ArrayList<>();
+		detail.forEach(l -> lines.add(l.get("type").asText() + " " + l.get("value").asDouble() + " x" + l.get("quantity").asInt()));
+		return String.join(", ", lines);
+	}
+
+	@Test
+	@DisplayName("The session's details: the detail of the closing, of the final closing and of each passation counted so, each on"
+			+ " its own; nothing beside a total")
+	void shownInTheDetails() throws Exception {
+		settings.put(AppConfigAPI.CASH_COUNT_INPUT, BY_NOTES);
+		twoPassations();
+		JsonNode open = sessionDetails(true);
+		assertFalse(open.has("cashCountDetail"), "no closing yet");
+		assertEquals(200, close(70, Arrays.asList(line("NOTE", 20, 3), line("NOTE", 10, 1))).getStatus());
+		assertEquals(1, sessionDetails(true).get("cashCountDetail").size(), "the closing alone");
+		assertEquals(200, verify(70.1, Arrays.asList(line("NOTE", 50, 1), line("NOTE", 20, 1), line("COIN", 0.1, 1))).getStatus());
+
+		JsonNode all = sessionDetails(true);
+		assertEquals("NOTE 20.0 x3, NOTE 10.0 x1", shown(all.get("cashCountDetail").get("closing")));
+		assertEquals("NOTE 50.0 x1, NOTE 20.0 x1, COIN 0.1 x1", shown(all.get("cashCountDetail").get("finalClosing")));
+		JsonNode lines = all.get("sessionCashiers").get("changes");
+		assertFalse(lines.get(0).has("cashCountDetail"));
+		assertEquals("NOTE 50.0 x1, COIN 5.0 x2", shown(lines.get(1).get("cashCountDetail")));
+		assertEquals(60.0, lines.get(1).get("countedCash").asDouble());
+		assertFalse(lines.get(2).has("cashCountDetail"), "a total typed");
+		assertFalse(lines.get(1).has("id"));
+	}
+
+	@Test
+	@DisplayName("Without \"Voir montants session\": no detail of any count until the clôture, so the cashier's tells nothing to"
+			+ " who will count after them; all of it once finally closed")
+	void hiddenInTheDetails() throws Exception {
+		settings.put(AppConfigAPI.CASH_COUNT_INPUT, BY_NOTES);
+		twoPassations();
+		for (SessionStatus status : new SessionStatus[] { SessionStatus.OPENED, SessionStatus.CLOSED }) {
+			if (status == SessionStatus.CLOSED) {
+				assertEquals(200, close(70, Arrays.asList(line("NOTE", 20, 3), line("NOTE", 10, 1))).getStatus());
+			}
+			assertEquals(status, session.getStatus());
+			JsonNode blind = sessionDetails(false);
+			assertTrue(blind.get("amountsHidden").asBoolean());
+			assertFalse(blind.toString().contains("cashCountDetail"), blind.toString());
+			assertFalse(blind.toString().contains("\"quantity\""), blind.toString());
+			assertEquals("COUNTED", blind.get("sessionCashiers").get("changes").get(1).get("countState").asText());
+			assertTrue(sessionDetails(true).toString().contains("cashCountDetail"));
+		}
+		assertEquals(200, verify(70, Collections.singletonList(line("NOTE", 10, 7))).getStatus());
+		assertEquals(sessionDetails(true), sessionDetails(false));
+		assertEquals(2, sessionDetails(false).get("cashCountDetail").size());
+	}
+
+	@Test
+	@DisplayName("Totals typed: the details have nothing more than before; a detail kept stays shown after the store goes back to"
+			+ " totals")
+	void detailsOfATotal() throws Exception {
+		assertEquals(200, close(70, null).getStatus());
+		assertEquals(200, verify(70, null).getStatus());
+		assertFalse(sessionDetails(true).toString().contains("cashCountDetail"));
+		settings.put(AppConfigAPI.CASH_COUNT_INPUT, BY_NOTES);
+		counts.clear(); // another session's clôture
+		assertEquals(200, verify(50, Collections.singletonList(line("NOTE", 50, 1))).getStatus());
+		settings.put(AppConfigAPI.CASH_COUNT_INPUT, "TOTAL");
+		assertEquals("NOTE 50.0 x1", shown(sessionDetails(true).get("cashCountDetail").get("finalClosing")));
 	}
 
 	// ─── The closing and the final closing (B2) ──────────────────────

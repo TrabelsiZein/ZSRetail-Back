@@ -199,6 +199,7 @@ public class SessionCashiers {
 		SessionCashiersDTO.Change change = new SessionCashiersDTO.Change(line.getChangedAt(), line.getType(),
 				SessionOpeners.name(line.getOldCashier()), SessionOpeners.name(line.getNewCashier()),
 				SessionOpeners.name(line.getRecordedBy()));
+		change.setId(line.getId());
 		change.setCountState(line.getCountState());
 		if (line.getCountState() == CountState.COUNTED) {
 			change.setCountedByNext(!Objects.equals(line.getCountedBy().getId(), line.getCountedFor().getId()));

@@ -3,6 +3,7 @@ package com.digithink.zsretail.store.cashcount.service;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -11,9 +12,12 @@ import org.springframework.stereotype.Service;
 
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.store.cashcount.CashCountRefusal;
+import com.digithink.zsretail.store.cashcount.dto.CountedDenominationDTO;
 import com.digithink.zsretail.store.cashcount.model.CashCountDetail;
+import com.digithink.zsretail.store.cashcount.model.CashCountStep;
 import com.digithink.zsretail.store.cashcount.model.DenominationType;
 import com.digithink.zsretail.store.cashcount.repository.CashCountDetailRepository;
+import com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO;
 import com.digithink.zsretail.store.cashierchange.model.CashierChange;
 
 /**
@@ -26,6 +30,9 @@ public class CashCountDetails {
 
 	public static final String INVALID = "CASH_COUNT_DETAIL_INVALID";
 	public static final String TOTAL_DIFFERS = "CASH_COUNT_DETAIL_TOTAL_DIFFERS";
+
+	/** In the session's details: {closing, finalClosing}, each absent without a detail; the whole absent without either. */
+	public static final String SHOWN = "cashCountDetail";
 
 	private static final int MAX_QUANTITY = 999_999;
 
@@ -104,6 +111,28 @@ public class CashCountDetails {
 		if (checked != null) {
 			checked.lines.forEach(line -> details.save(CashCountDetail.finalClosing(session, (DenominationType) line[0],
 					(BigDecimal) line[1], (Integer) line[2])));
+		}
+	}
+
+	/**
+	 * The session's details: the notes and coins of the closing and of the final closing ({@link #SHOWN}), and those of each
+	 * change on its line. With every amount: SessionAmounts takes them off for who may not see them. A count without a detail
+	 * adds nothing.
+	 */
+	public void show(Map<String, Object> response, Long sessionId, SessionCashiersDTO cashiers) {
+		Map<String, List<CountedDenominationDTO>> closings = new LinkedHashMap<>();
+		Map<Long, List<CountedDenominationDTO>> changes = new LinkedHashMap<>();
+		for (CashCountDetail line : details.findBySessionIdOrderByIdAsc(sessionId)) {
+			(line.getStep() == CashCountStep.CHANGE
+					? changes.computeIfAbsent(line.getCashierChange().getId(), id -> new ArrayList<>())
+					: closings.computeIfAbsent(line.getStep() == CashCountStep.CLOSING ? "closing" : "finalClosing",
+							step -> new ArrayList<>())).add(new CountedDenominationDTO(line));
+		}
+		if (!closings.isEmpty()) {
+			response.put(SHOWN, closings);
+		}
+		if (cashiers != null && cashiers.getChanges() != null) {
+			cashiers.getChanges().forEach(change -> change.setCashCountDetail(changes.get(change.getId())));
 		}
 	}
 

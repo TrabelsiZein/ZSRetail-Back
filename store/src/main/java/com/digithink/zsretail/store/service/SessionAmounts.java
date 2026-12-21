@@ -8,6 +8,7 @@ import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.store.cashcount.service.CashCountDetails;
 import com.digithink.zsretail.store.cashierchange.dto.SessionCashiersDTO;
 import com.digithink.zsretail.store.cashmovement.dto.CashMovementDTO;
 import com.digithink.zsretail.store.cashmovement.dto.ClosingWithdrawalDTO;
@@ -71,7 +72,7 @@ public final class SessionAmounts {
 
 	/**
 	 * The session details (CashierSessionService.getSessionDetails) masked in place: the session's amounts, the totals,
-	 * the system and counted amounts per method, the cash movements' amounts, the opening float; the tickets, returns and
+	 * the system and counted amounts per method, the notes and coins of the counts, the cash movements' amounts, the opening float; the tickets, returns and
 	 * payment documents (entities that carry amounts, not read by the popup) not sent. Counts, names, dates and the ERP
 	 * statuses stay.
 	 */
@@ -89,6 +90,7 @@ public final class SessionAmounts {
 		if (cashiers instanceof SessionCashiersDTO) {
 			((SessionCashiersDTO) cashiers).hideAmounts();
 		}
+		details.remove(CashCountDetails.SHOWN); // 3.11.0: the notes and coins of a count tell its amount
 		details.put("sales", new ArrayList<>());
 		details.put("returns", new ArrayList<>());
 		details.put("paymentHeaders", new ArrayList<>());
