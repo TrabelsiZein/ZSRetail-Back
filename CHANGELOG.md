@@ -11,6 +11,13 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   with 8 decimals, its dates) and the price calculation. It works with `pos.pricing.enable-sales-price-group` off, as a discount read
   from the ERP: the better one between it and a promotion, a tie keeps the item's. No import and no API yet
   (`docs/modules/pricing.md`, "A discount per item").
+- "Buy N, get M free" against such a discount: the cheaper of the two for the customer, no longer always the offer; the hint "one
+  more piece is free" is sent only when that piece would be free. An ERP discount is as before.
+- `POST /price-calculate/explain`: `itemDiscount`, the item's own discount in force, its dates, whether it is the line's.
+
+### Enhancements
+- The condition "soldés seulement / non soldés" of a promotion: soldé is now any discount before a promotion: the clearance price as
+  before, a discount per item, or an ERP discount with `pos.pricing.enable-sales-price-group` on.
 
 ### DB script
 - Section `item-discount`: the table `item_discount`, created empty, on a store and on a head office. No price changes until it

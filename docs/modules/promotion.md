@@ -312,9 +312,13 @@ A promotion may target one or several divisions (scope `DIVISION`), just below t
 promotion is for. `ALL` is stored as null: every promotion of before is for all the articles, with the answers of before.
 
 - **Values**: `ALL` (default), `CLEARANCE_ONLY` (the soldé articles only), `NOT_CLEARANCE` (the others only).
-- **Soldé** is what the till strikes through: the item flagged `clearance` and its selling price below its `publicPrice`
-  (`LoyaltyEligibility.clearancePrice`, the rule of the loyalty points too). Elsewhere no item is flagged: "soldé only"
-  then gives nothing and "not soldé" gives to every article. The promotion starts from the soldé price, as today.
+- **Soldé** (3.12.0): the article has a discount **before any promotion** (`PricingService.solde`): its clearance price (what the
+  till strikes through: flagged `clearance`, its selling price below its `publicPrice`, `LoyaltyEligibility.clearancePrice`), or a
+  discount per item in force (`pricing.md`), or an ERP discount with `pos.pricing.enable-sales-price-group` on. Another promotion
+  never counts, nor an ERP sales price. Before 3.12.0: the clearance price only. Article at 100 with a discount of 20 %: a promotion
+  of 40 % "not soldé" leaves 80, "soldé only" gives 60; an article without a discount: 60 and 100.
+- One rule for the engine, the explanation and the promotions of an item. The discounts are read only when a promotion with the
+  condition is a candidate. Outside a ticket (the lists), the ERP discount is the one given to every customer.
 - **Price**: each line by its own article, so a mixed ticket is split. An article left out gets the next promotion of the
   level, else of the next levels, as with any filter. "Buy 3" and "buy 2 get 1" count only the pieces that meet it.
 - **"Buy A, get B"**: the condition is on the articles bought; the benefit article is the one the promotion names, soldé or not.
@@ -782,7 +786,8 @@ come from `PromotionsOfItem`, which the engine now calls): its row (`item_id`), 
 groups (its row or its ERP number), the section, the sub-family, the family, the catégorie (its own, else its family's), the
 division, each alone or among several (`promotion_target`), and every promotion "all the articles". With its soldé condition
 read at the item's price today. "Buy A, get B" reaches B too (`get_item_id`, `get_nav_item_no`). Never a ticket discount
-(CART). Several items (the variants): grouped by what decides (ERP number, levels, soldé), one condition per group.
+(CART). Several items (the variants): grouped by what decides (ERP number, levels, soldé), one condition per group. 3.12.0: the
+caller says which items are soldé (`reaching(items, solde)`: `PromotionService`, the explanation).
 It says which promotions concern the item, not which one the till applies (the most specific level, the priority, the days
 and hours, the quantities, the code and the customer are not looked at). Subqueries, never a join on a collection: a
 promotion comes once. `PromotionListFiltersTest.sameAsTheEngine` proves the same promotions as the engine's queries.
@@ -807,7 +812,7 @@ Computed on request, for one item; nothing is read when a list loads. Brand is n
 - Answer `ItemPromotionsExplanationDTO`: `itemId`, `quantity`, `price` (the price call's answer), `appliedPromotionId`
   (null: none, the ERP price or discount wins, or nothing reaches the item), `lineGross` (VAT included, before any discount),
   `lineDiscount` (as the till and the sale compute it, `LineDiscounts`; free pieces apart), `lineNet` (the price after
-  promotion), `promotions` (rows below).
+  promotion), `promotions` (rows below), 3.12.0 `itemDiscount` (the item's own discount in force, `pricing.md`).
 - Each row (`core.dto.PromotionOfItemDTO`, empty fields left out): `promotionId`, `code`, `name`, `description`,
   `promotionType`, `scope`, `targetCodes`, `benefitType`, `discountPercentage`, `discountAmount`, `minimumQuantity`,
   `freeQuantity`, `minimumAmount`, `priority`, `startDate`, `endDate`, `extraDiscountPercentage`, `extraStartDate`,
@@ -833,7 +838,9 @@ Computed on request, for one item; nothing is read when a list loads. Brand is n
   - `MIN_QUANTITY_NOT_MET` (the pieces of every cart line of its target, rule 6a), `FREE_PIECES_NOT_REACHED` (not enough
     pieces for its free ones).
   - `LOWER_PRIORITY`, `SMALLER_DISCOUNT`: the same level's choice, priority then the bigger discount (`beatenBy…`).
-  - `ERP_DISCOUNT_BETTER`: the customer's ERP discount beats it (`price.discountPercentage`, `price.source`).
+  - `ERP_DISCOUNT_BETTER`: the customer's ERP discount beats it (`price.discountPercentage`, `price.source`); 3.12.0: or the
+    item's own discount, a free promotion the line left included (`itemDiscount.applied` tells which). A promotion on a wider
+    target then says `MORE_PRECISE_TARGET`, beaten by that free promotion: it is the one that was compared.
   - Between the runs (everybody, members, convention), money decides, not the level: a members' promotion on the family wins
     over a public one on the item when it takes more off the line; the public one then shows `SMALLER_DISCOUNT` beaten by it.
   - `UNEXPLAINED`: never returned (the tests); a page shows it as "not applied".
@@ -872,7 +879,7 @@ Computed on request, for one item; nothing is read when a list loads. Brand is n
 2. **Within that scope**: highest `priority`; on a tie, highest `discount_percentage`, then
    `discount_amount`, then `free_quantity` (raw field values, not converted to money).
 3. **ERP comparison**: SalesPrice, if any, is the base price. FREE_QUANTITY always applies (with its N; free pieces
-   only among the pieces scanned, 3.1.0).
+   only among the pieces scanned, 3.1.0), except against a discount per item (3.12.0, below).
    Otherwise the promotion applies only if it beats the customer's SalesDiscount: a percentage by its %, a fixed
    amount by the money it takes off the line (below). A tie keeps the SalesDiscount. If the promotion loses, ERP
    pricing is kept and no other scope is tried.
@@ -893,6 +900,32 @@ The till asks the price again at each change of quantity, so the choice is made 
 percentage of one piece, whatever the quantity, and of a price before VAT: the customer could pay more than with the ERP
 discount. A line in a cart reads the "buy A, get B" promotions for this comparison, only when a fixed amount meets an ERP
 discount. The choice between two ZS Retail promotions (rule 2) does not change. Tests: `FixedAmountAgainstErpTest`.
+
+**A free promotion against a discount per item** (3.12.0, ZEN). When a line of a "buy N, get M free" has a discount of its own
+(`item_discount`, `pricing.md`), two ways are compared in money, VAT included, on what the whole cart pays
+(`PromotionCalculationService.settle`):
+- (a) the offer on every line it counts, as always: a line given no free piece is at full price;
+- (b) the lines with a discount leave the offer and keep their percentage; the offer counts the other lines only, which go on to
+  the next levels when it gives them nothing more.
+
+The cart that pays less wins, a tie goes to (b). "2 + 1 free", articles at 100 (X) and 20 (Y):
+
+| Cart | (a) | (b) | Kept |
+|---|---|---|---|
+| X at 40 % x 3 | 200 | 180 | 180, no free piece |
+| X at 20 % x 3 | 200 | 240 | 200, one free piece |
+| X at 60 % x 2, Y x 3, one group | 240 | 80 + 40 | 120: X at its percentage, one Y free |
+| X at 5 % x 2, Y x 1, one group | 200 | 190 + 20 | 200: Y free, X at full price |
+
+- A line that leaves keeps its percentage: no promotion of a wider target is tried on it. The prices of a loyalty member and of a
+  convention may still reach it, as any line no free promotion takes.
+- **The hint** "one more piece is free" is sent only when that piece would really be free: the cart is worked out again with the
+  missing pieces on the line that shows the hint. "2 + 2" at 40 %: at 3 pieces the percentage wins (180), the hint is sent, and the
+  4th piece makes two free (200).
+- **An ERP discount never leaves the offer**: as before. With both, the higher one is the line's; the ERP's then stays in the offer.
+- The free pieces of a "buy A, get B" are not looked at in this comparison.
+- The same function prices a line by itself and in the cart pass. No promotion is read more. Tests: `ItemDiscountPricingTest` (1,000
+  drawn carts among them).
 
 ALL_ITEMS (next release after 1.11.0) is the storewide fallback. Example: "family Desserts 5%" +
 "all items 10%" gives desserts 5% and every other item 10%. To give desserts 10% too, raise or

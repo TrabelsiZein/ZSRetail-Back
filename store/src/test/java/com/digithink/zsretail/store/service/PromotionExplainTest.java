@@ -200,7 +200,8 @@ class PromotionExplainTest {
 		code.setRequiresCode(true);
 		f.onItem(f.percent("DAY-60", PromotionScope.ITEM, 60), 1).setDayOfWeek(TODAY.getDayOfWeek().plus(1).name());
 		f.onItem(f.percent("HOURS-70", PromotionScope.ITEM, 70), 1).setTimeStart(LocalTime.MAX);
-		f.onItem(f.percent("SOLDE-80", PromotionScope.ITEM, 80), 1).setClearanceCondition(PromotionClearance.CLEARANCE_ONLY);
+		Promotion solde = f.onItem(f.percent("SOLDE-80", PromotionScope.ITEM, 80), 1);
+		solde.setClearanceCondition(PromotionClearance.CLEARANCE_ONLY);
 		f.onFamily(f.percent("FAM-10", PromotionScope.ITEM_FAMILY, 10), f1);
 		ItemPromotionsExplanationDTO ex = alone(1, 1);
 		assertEquals("APPLIED", reason(ex, "FAM-10"));
@@ -214,6 +215,8 @@ class PromotionExplainTest {
 		assertEquals("NOT_APPLIED MORE_PRECISE_TARGET by CODE-50", reason(ex, "FAM-10"));
 
 		f.erpDiscount.put(1L, 25.0);
+		assertEquals("APPLIED", reason(alone(1, 1), "SOLDE-80"), "3.12.0: an article with an ERP discount is soldé");
+		solde.setActive(false);
 		ex = alone(1, 1);
 		assertEquals("SALES_DISCOUNT", ex.getPrice().getSource());
 		assertEquals("NOT_APPLIED ERP_DISCOUNT_BETTER", reason(ex, "FAM-10"));

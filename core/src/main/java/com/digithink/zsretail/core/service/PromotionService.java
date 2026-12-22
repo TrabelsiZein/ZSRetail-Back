@@ -82,6 +82,25 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	@Autowired(required = false)
 	private PromotionTargetRule targetRule;
 
+	/** 3.12.0: whether an item is soldé, for the promotions of an item (always present; null in the older unit tests). */
+	@Autowired(required = false)
+	private PricingService pricingService;
+
+	/**
+	 * 3.12.0: these items' "soldé" as the till's (PricingService.solde): their discounts are read only when an item may have one
+	 * and a promotion has the soldé condition; else the clearance price alone, without a query.
+	 */
+	private java.util.function.Predicate<Item> solde(List<Item> items) {
+		if (pricingService != null && pricingService.mayDiscount() && promotionRepository.anyWithSoldeCondition() != null) {
+			return pricingService.soldeToday(items);
+		}
+		return item -> LoyaltyEligibility.clearancePrice(item, item.getUnitPrice());
+	}
+
+	private Specification<Promotion> reaching(List<Item> items) {
+		return PromotionsOfItem.reaching(items, solde(items));
+	}
+
 	@Override
 	protected _BaseRepository<Promotion, Long> getRepository() {
 		return promotionRepository;
@@ -598,11 +617,11 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			all.add(hooks.addressedTo(filter.getStoreId()));
 		}
 		if (filter.getItemId() != null) {
-			all.add(PromotionsOfItem.reaching(itemRepository.findById(filter.getItemId()).map(Collections::singletonList)
+			all.add(reaching(itemRepository.findById(filter.getItemId()).map(Collections::singletonList)
 					.orElse(Collections.emptyList())));
 		} else if (StringUtils.hasText(filter.getNavItemNo())) {
 			String number = filter.getNavItemNo().trim();
-			all.add(PromotionsOfItem.reaching(itemRepository.findAll(
+			all.add(reaching(itemRepository.findAll(
 					(Specification<Item>) (root, query, cb) -> cb.equal(root.get("navItemNo"), number))));
 		}
 		return all;
@@ -628,7 +647,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			return new ArrayList<>();
 		}
 		LocalDate today = LocalDate.now();
-		List<Promotion> found = promotionRepository.findAll(PromotionsOfItem.reaching(items)
+		List<Promotion> found = promotionRepository.findAll(reaching(items)
 				.and(PromotionsOfItem.inForceOrLater(today)));
 		if (conventionRule != null) {
 			conventionRule.label(found);

@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 import com.digithink.zsretail.core.dto.PricingResult;
 import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.Item;
+import com.digithink.zsretail.core.model.ItemDiscount;
 import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.model.Promotion;
@@ -27,6 +28,7 @@ import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.service.CustomerService;
+import com.digithink.zsretail.core.service.ItemDiscountsOfDay;
 import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.service.PromotionTargetRule;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
@@ -43,6 +45,9 @@ class PromotionEngineFixture {
 	final Map<Long, Item> items = new HashMap<>();
 	final Map<Long, Double> erpDiscount = new HashMap<>();
 	final Map<Long, Double> clearance = new HashMap<>();
+	/** 3.12.0: the rows of item_discount (none: the table is empty), and how many times they were queried. */
+	final List<ItemDiscount> itemDiscounts = new ArrayList<>();
+	int itemDiscountQueries;
 	/** The calls of the promotion repository, by method name (the speed test, the "no query" checks). */
 	final Map<String, Integer> calls = new HashMap<>();
 	/**
@@ -79,10 +84,48 @@ class PromotionEngineFixture {
 				}
 				return erp;
 			}
+
+			@Override
+			public ItemDiscountsOfDay itemDiscountsOn(LocalDate day) {
+				return itemDiscounts.isEmpty() ? ItemDiscountsOfDay.NONE : new ItemDiscountsOfDay(codes -> inForce(codes, day));
+			}
+
+			@Override
+			public PricingResult calculateItemPrice(Item item, Customer customer, BigDecimal quantity,
+					String responsibilityCenter, ItemDiscountsOfDay discounts) {
+				return withItemDiscount(calculateItemPrice(item, customer, quantity, responsibilityCenter), discounts.of(item));
+			}
 		});
 	}
 
+	/** ItemDiscountRepository.findInForce in memory (the query itself: ItemDiscountTableTest). */
+	private List<ItemDiscount> inForce(Collection<String> codes, LocalDate day) {
+		itemDiscountQueries++;
+		List<ItemDiscount> found = new ArrayList<>();
+		for (String code : codes) {
+			itemDiscounts.stream().filter(d -> d.getCode().equals(code) && !d.getStartDate().isAfter(day))
+					.max(Comparator.comparing(ItemDiscount::getStartDate))
+					.filter(d -> d.getEndDate() == null || !d.getEndDate().isBefore(day)).ifPresent(found::add);
+		}
+		return found;
+	}
+
 	// ─── Data ──────────────────────────────────────────────────────
+
+	/** 3.12.0: a discount of an item (its code) or of an ERP item number, permanent from today. */
+	ItemDiscount itemDiscount(String code, double percentage) {
+		return itemDiscount(code, percentage, LocalDate.now(), null);
+	}
+
+	ItemDiscount itemDiscount(String code, double percentage, LocalDate start, LocalDate end) {
+		ItemDiscount d = new ItemDiscount();
+		d.setCode(code);
+		d.setPercentage(BigDecimal.valueOf(percentage));
+		d.setStartDate(start);
+		d.setEndDate(end);
+		itemDiscounts.add(d);
+		return d;
+	}
 
 	static ItemFamily family(long id, String code) {
 		ItemFamily f = new ItemFamily();

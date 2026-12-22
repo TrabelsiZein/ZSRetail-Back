@@ -1,11 +1,15 @@
 package com.digithink.zsretail.store.dto;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
 import com.digithink.zsretail.core.dto.PromotionOfItemDTO;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -32,4 +36,20 @@ public class ItemPromotionsExplanationDTO {
 	private Double lineNet;
 	/** Every promotion in force or to come that reaches the item: applied first, then by level and priority. */
 	private List<PromotionOfItemDTO> promotions = new ArrayList<>();
+	/** 3.12.0: the item's own discount in force today (item_discount); left out when it has none. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private ItemDiscountInForce itemDiscount;
+
+	/** 3.12.0: a discount of the item, not a promotion. */
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	public static class ItemDiscountInForce {
+		private BigDecimal percentage;
+		private LocalDate startDate;
+		/** Its last day; null: permanent. */
+		private LocalDate endDate;
+		/** It is the discount of the line (price.discountPercentage); false: a promotion or the ERP's discount is. */
+		private boolean applied;
+	}
 }

@@ -30,17 +30,24 @@ import com.digithink.zsretail.core.convention.ConventionTestBed;
 import com.digithink.zsretail.core.dto.PromotionListFilter;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ItemCategory;
+import com.digithink.zsretail.core.model.ItemDiscount;
 import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.ItemSection;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.PromotionTarget;
+import com.digithink.zsretail.core.model.SalesDiscount;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
+import com.digithink.zsretail.core.model.enumeration.SalesDiscountSalesType;
+import com.digithink.zsretail.core.model.enumeration.SalesDiscountType;
+import com.digithink.zsretail.core.repository.ItemDiscountRepository;
 import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.repository.PromotionRepository;
+import com.digithink.zsretail.core.repository.SalesDiscountRepository;
+import com.digithink.zsretail.core.repository.SalesPriceRepository;
 
 /**
  * 3.11.0: the filters of the promotions list and the promotions that reach an item (PromotionsOfItem), the real queries over
@@ -195,7 +202,8 @@ class PromotionListFiltersTest {
 			}
 			String read = engine.stream().filter(p -> p.getClearanceCondition() != PromotionClearance.CLEARANCE_ONLY)
 					.map(Promotion::getCode).collect(Collectors.joining(" "));
-			String reaching = promotions.findAll(PromotionsOfItem.reaching(Collections.singletonList(item))).stream()
+			String reaching = promotions.findAll(PromotionsOfItem.reaching(Collections.singletonList(item),
+					i -> LoyaltyEligibility.clearancePrice(i, i.getUnitPrice()))).stream()
 					.map(Promotion::getCode).filter(code -> !code.startsWith("BENEFIT")).collect(Collectors.joining(" "));
 			assertEquals(sorted(read), sorted(reaching), item.getItemCode());
 		}
@@ -229,6 +237,84 @@ class PromotionListFiltersTest {
 		assertTrue(service.ofItem(null, " N1 ").stream().anyMatch(r -> "ONLY-M".equals(r.getCode())), "both variants");
 		assertEquals(0, service.ofItem(424242L, null).size());
 		assertEquals(0, service.ofItem(null, " ").size());
+	}
+
+	@Test
+	@DisplayName("3.12.0: soldé is a discount before any promotion, as the till's: its clearance price, its own percentage in force,"
+			+ " an ERP discount with the setting on; the discounts are read only when a promotion has the condition")
+	void soldeByItsDiscounts() throws Exception {
+		JpaRepositoryFactory repositories = new JpaRepositoryFactory(bed.session);
+		int[] reads = { 0 };
+		PricingService pricing = new PricingService() {
+			@Override
+			public java.util.function.Predicate<Item> soldeToday(java.util.Collection<Item> items) {
+				reads[0]++;
+				return super.soldeToday(items);
+			}
+		};
+		org.springframework.test.util.ReflectionTestUtils.setField(pricing, "itemDiscounts", new ItemDiscounts(repositories.getRepository(ItemDiscountRepository.class)));
+		org.springframework.test.util.ReflectionTestUtils.setField(pricing, "salesPriceRepository", repositories.getRepository(SalesPriceRepository.class));
+		org.springframework.test.util.ReflectionTestUtils.setField(pricing, "salesDiscountRepository", repositories.getRepository(SalesDiscountRepository.class));
+		inject(service, "pricingService", pricing);
+		LocalDate today = LocalDate.now();
+		List<Object> written = new ArrayList<>();
+		try {
+			bed.tx(() -> written.add(persisted(discount("SHIRT-S", "20", today.plusDays(1)))));
+			promotion("PLAIN", p -> { });
+			assertEquals("PLAIN", ofItem(shirt));
+			assertEquals(0, reads[0], "no promotion with the condition: nothing read");
+			promotion("SOLDE", p -> p.setClearanceCondition(PromotionClearance.CLEARANCE_ONLY));
+			promotion("NEUF", p -> p.setClearanceCondition(PromotionClearance.NOT_CLEARANCE));
+			assertEquals("NEUF PLAIN", ofItem(shirt), "its percentage starts tomorrow");
+			assertEquals("PLAIN SOLDE", ofItem(shirtSolde), "its clearance price");
+			bed.tx(() -> written.add(persisted(discount("N1", "10", today))));
+			assertEquals("PLAIN SOLDE", ofItem(shirt), "its ERP number's percentage");
+			assertEquals("PLAIN SOLDE", codes(f -> f.setItemId(shirt.getId())), "the list's filter too");
+			assertEquals("NEUF PLAIN", ofItem(bare));
+
+			bed.tx(() -> {
+				SalesDiscount erp = new SalesDiscount();
+				erp.setType(SalesDiscountType.ITEM);
+				erp.setCode("BARE");
+				erp.setSalesType(SalesDiscountSalesType.ALL_CUSTOMERS);
+				erp.setSalesCode("");
+				erp.setResponsibilityCenter("");
+				erp.setStartingDate(today);
+				erp.setLineDiscount(15.0);
+				erp.setAuxiliaryIndex1("");
+				erp.setAuxiliaryIndex2("");
+				erp.setAuxiliaryIndex3("");
+				erp.setAuxiliaryIndex4(0);
+				return written.add(persisted(erp));
+			});
+			assertEquals("NEUF PLAIN", ofItem(bare), "the setting off");
+			org.springframework.test.util.ReflectionTestUtils.setField(pricing, "priceGroupEnabled", true);
+			assertEquals("PLAIN SOLDE", ofItem(bare), "the setting on");
+		} finally {
+			bed.tx(() -> {
+				written.forEach(row -> bed.session.remove(bed.session.merge(row)));
+				return null;
+			});
+			ItemDiscounts.written();
+		}
+	}
+
+	private Object persisted(Object row) {
+		bed.session.persist(row);
+		return row;
+	}
+
+	private static ItemDiscount discount(String code, String percentage, LocalDate start) {
+		ItemDiscount row = new ItemDiscount();
+		row.setCode(code);
+		row.setPercentage(new java.math.BigDecimal(percentage));
+		row.setStartDate(start);
+		return row;
+	}
+
+	private String ofItem(Item item) {
+		return service.ofItem(item.getId(), null).stream().map(com.digithink.zsretail.core.dto.PromotionOfItemDTO::getCode)
+				.sorted().collect(Collectors.joining(" "));
 	}
 
 	@Test

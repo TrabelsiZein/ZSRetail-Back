@@ -38,27 +38,31 @@ public final class PromotionsOfItem {
 	private PromotionsOfItem() {
 	}
 
-	/** The promotions that reach one of these items (one item, or every variant of an ERP item number); none: no promotion. */
-	public static Specification<Promotion> reaching(Collection<Item> items) {
+	/**
+	 * The promotions that reach one of these items (one item, or every variant of an ERP item number); none: no promotion.
+	 * solde: the item is soldé (PricingService.solde: the till's rule), for a promotion with the soldé condition.
+	 */
+	public static Specification<Promotion> reaching(Collection<Item> items, java.util.function.Predicate<Item> solde) {
 		Map<List<Object>, List<Item>> alike = new LinkedHashMap<>();
 		for (Item item : items) {
-			alike.computeIfAbsent(levelsOf(item), key -> new ArrayList<>()).add(item);
+			alike.computeIfAbsent(levelsOf(item, solde), key -> new ArrayList<>()).add(item);
 		}
 		return (root, query, cb) -> {
-			Predicate[] reached = alike.values().stream().map(same -> reached(same, root, query, cb)).toArray(Predicate[]::new);
+			Predicate[] reached = alike.values().stream().map(same -> reached(same, solde, root, query, cb)).toArray(Predicate[]::new);
 			return cb.or(reached); // of nothing: false
 		};
 	}
 
 	/** What decides the promotions of an item, its own row apart: the variants of an article mostly have the same. */
-	private static List<Object> levelsOf(Item item) {
+	private static List<Object> levelsOf(Item item, java.util.function.Predicate<Item> solde) {
 		return Arrays.asList(blankToNull(item.getNavItemNo()), sectionCodeOf(item),
 				item.getItemSubFamily() == null ? null : item.getItemSubFamily().getId(),
 				item.getItemFamily() == null ? null : item.getItemFamily().getId(), categoryCodeOf(item),
-				divisionCodeOf(item), LoyaltyEligibility.clearancePrice(item, item.getUnitPrice()));
+				divisionCodeOf(item), solde.test(item));
 	}
 
-	private static Predicate reached(List<Item> same, Root<Promotion> p, CriteriaQuery<?> query, CriteriaBuilder cb) {
+	private static Predicate reached(List<Item> same, java.util.function.Predicate<Item> solde, Root<Promotion> p,
+			CriteriaQuery<?> query, CriteriaBuilder cb) {
 		Item item = same.get(0);
 		List<Long> ids = new ArrayList<>();
 		same.forEach(one -> ids.add(one.getId()));
@@ -99,8 +103,8 @@ public final class PromotionsOfItem {
 			target.add(amongTargets(p, query, cb, codes));
 		}
 
-		// 3.10.0: the soldé condition, by the item's price of today
-		boolean clearance = LoyaltyEligibility.clearancePrice(item, item.getUnitPrice());
+		// 3.10.0: the soldé condition, by the item's price of today (3.12.0: and its discounts, never a promotion's)
+		boolean clearance = solde.test(item);
 		Path<PromotionClearance> condition = p.get("clearanceCondition");
 		Predicate forIt = cb.or(cb.isNull(condition), condition.in(PromotionClearance.ALL,
 				clearance ? PromotionClearance.CLEARANCE_ONLY : PromotionClearance.NOT_CLEARANCE));

@@ -34,6 +34,12 @@ public interface PromotionRepository extends _BaseRepository<Promotion, Long> {
 		nativeQuery = true)
 	long countUsages(@Param("id") Long id);
 
+	/** 3.12.0: the id of any promotion, active or not (the list shows both), for the soldé articles only, or for the others only; null: none. */
+	@Query("SELECT MIN(p.id) FROM Promotion p WHERE p.clearanceCondition IN ("
+		+ "com.digithink.zsretail.core.model.enumeration.PromotionClearance.CLEARANCE_ONLY, "
+		+ "com.digithink.zsretail.core.model.enumeration.PromotionClearance.NOT_CLEARANCE)")
+	Long anyWithSoldeCondition();
+
 	/** All active promotions for a given scope that are valid on the given date, ordered by priority DESC */
 	@Query("SELECT p FROM Promotion p WHERE p.active = true AND p.scope = :scope "
 		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
