@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.11.0 (in progress) — cash counted by notes and coins: the tables cash_denomination and cash_count_detail
+-- Version 3.11.0 (closed 2026-12-22) — cash counted by notes and coins: the tables cash_denomination and cash_count_detail
 -- (cash-count); the loyalty card numbers made by the application only (loyalty-card-automatic); the system amount of a
 -- payment method shown at the count (payment-method-system-amount); the extra discount of a promotion (promotion-extra);
 -- release-notes
@@ -26,7 +26,14 @@ SET NUMERIC_ROUNDABORT OFF;
 SET NOCOUNT ON; -- what it did is printed, no "(1 rows affected)" per statement
 GO
 
--- 3.10.0 first. Otherwise the rest of the script is not executed (NOEXEC, reset at the end).
+-- 3.10.0 first. Otherwise the rest of the script is not executed (NOEXEC, reset at the end). A database without the table
+-- APP_VERSION is not one of ZS Retail, or older than any version this script knows: stopped too.
+IF OBJECT_ID(N'APP_VERSION', N'U') IS NULL
+BEGIN
+	RAISERROR(N'3.11.0: this database has no APP_VERSION table. Nothing was changed.', 16, 1);
+	SET NOEXEC ON;
+END
+GO
 IF NOT EXISTS (SELECT 1 FROM APP_VERSION WHERE version IN ('3.10.0', '3.11.0'))
 BEGIN
 	DECLARE @current nvarchar(100) = ISNULL((SELECT TOP 1 version FROM APP_VERSION), N'(empty)');
@@ -116,13 +123,25 @@ GO
 -- <<< section promotion-extra
 
 -- >>> section release-notes
--- What the application shows of 3.11.0 (French), written again at each run. Empty until a step tells the users
--- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
--- ('3.11.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
+-- What the application shows of 3.11.0 (French), written again at each run, from CHANGELOG.md at the close.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.11.0';
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
+('3.11.0', 'NEW', N'Caisse : les espèces peuvent être comptées par billets et pièces à la fermeture de la session, à la passation de caisse et à la clôture. L''application fait le total et garde le détail avec la session. Pour l''activer : Configuration générale, « Saisie des espèces » ; chaque magasin a sa liste de billets et pièces. Sans ce réglage, rien ne change.'),
+('3.11.0', 'NEW', N'Caisse : un moyen de paiement autre que les espèces peut montrer son montant système au comptage (option « Afficher le montant système au comptage » de sa fiche). Le caissier peut corriger ce montant ; la correction est notée dans le Journal des événements. Les espèces restent comptées sans montant attendu.'),
+('3.11.0', 'NEW', N'Fidélité : à la page de paiement, le caissier saisit le montant à déduire et l''application calcule les points. Si le programme permet de payer 100 % du ticket, un ticket peut être payé entièrement avec des points.'),
+('3.11.0', 'NEW', N'Fidélité : le programme peut réserver les numéros de carte à l''application (« Numéro de carte », « Automatique uniquement »). Le numéro n''est alors plus demandé à la création d''un membre.'),
+('3.11.0', 'NEW', N'Promotions : une « Remise supplémentaire » peut s''ajouter à une promotion, avec ses propres dates. Elle se calcule sur le prix déjà remisé : 100 TND à -50 %, puis -20 %, donne 40 TND. Elle est indiquée à la caisse, sur le ticket, dans l''historique des tickets et dans le rapport des promotions.'),
+('3.11.0', 'NEW', N'Promotions : le formulaire commence par le choix de l''offre, avec un exemple pour chacune : remise simple, à partir de N pièces, N achetés M offerts, avantage sur un autre article, remise sur le ticket. Une phrase résume la promotion et « Exemple à la caisse » montre le résultat avant d''enregistrer. Les promotions existantes ne changent pas.'),
+('3.11.0', 'NEW', N'Promotions : la fiche d''un article montre ses promotions en cours et à venir. À la caisse, un bouton sur l''article ou sur la ligne du ticket montre la promotion appliquée et la raison pour laquelle les autres ne le sont pas.'),
+('3.11.0', 'NEW', N'Promotions : la liste peut être filtrée par type, état, période, cible, clients concernés, articles soldés, code promo, magasin et article.'),
+('3.11.0', 'IMPROVE', N'Siège et magasins : la remise supplémentaire et les numéros de carte automatiques demandent des magasins en version 3.11.0. Un magasin plus ancien applique la promotion sans la remise supplémentaire ; le formulaire indique lesquels. Une modification faite au siège arrive au magasin en 30 minutes au plus, ou tout de suite avec « Exécuter » sur la tâche « Copies depuis le siège ».'),
+('3.11.0', 'IMPROVE', N'Promotions et historique des tickets : textes plus clairs, traduits en français, anglais et arabe.'),
+('3.11.0', 'FIX', N'Caisse : un article scanné, retiré ou modifié pendant le calcul d''un prix n''est plus perdu. Le bouton « Paiement » attend les articles en cours de lecture, 10 secondes au plus, puis affiche un message.'),
 ('3.11.0', 'FIX', N'Tickets en attente : une ligne avec remise ou avec pièces offertes garde la remise de la caisse et le bon total HT, comme pour une vente directe. Le total TTC, la TVA et le montant payé ne changent pas. Les tickets déjà enregistrés ne sont pas corrigés.'),
-('3.11.0', 'FIX', N'Promotion d''un montant fixe sur un article qui a aussi une remise ERP : la caisse compare les deux sur le total de la ligne et garde la plus avantageuse pour le client, à chaque changement de quantité.');
+('3.11.0', 'FIX', N'Promotion d''un montant fixe sur un article qui a aussi une remise ERP : la caisse compare les deux sur le total de la ligne et garde la plus avantageuse pour le client, à chaque changement de quantité.'),
+('3.11.0', 'FIX', N'Clôture : un tiroir vide (0 TND) peut être clôturé, après une confirmation.'),
+('3.11.0', 'FIX', N'Fidélité : le retour d''un ticket payé entièrement avec des points rend les points et ne crée plus de bon de retour à 0 TND.'),
+('3.11.0', 'FIX', N'Promotions : le filtre par type trouve toutes les promotions de ce type. « Générer un code » ne change plus le code d''une promotion déjà utilisée.');
 GO
 -- <<< section release-notes
 

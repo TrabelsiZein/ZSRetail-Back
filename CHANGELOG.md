@@ -4,7 +4,68 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
-## 3.11.0 — in progress (branch `release/3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
+## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
+
+### What 3.11.0 brings, by topic
+The six points of ZEN of 2026-12-21:
+1. **Cash counted by notes and coins.** A store may count its cash by notes and coins at the cashier's closing, at the passation
+   and at the clôture; the application adds them up and keeps the detail, shown in the session's details. "Saisie des espèces" in
+   General setup, on "Total" by default, with the store's own list of notes and coins.
+2. **Other payment methods shown at the count.** A payment method, never the cash, may show its system amount at the closing and,
+   for information, at the passation. What the cashier changes is written in the event log.
+3. **Loyalty card numbers made by the application only.** A setting of the programme: no card number is typed any more.
+4. **Loyalty points used by amount.** The cashier types the amount to take off, the points are worked out. When the programme
+   allows 100 %, a ticket may be paid with points only.
+5. **The promotions of an item.** On the item card (store and head office) and at the till: the promotions in force and to come and,
+   at a store, the one applied and why the others are not.
+6. **Filters of the promotions list.** Type, state, period, target, for whom, soldé, promo code, store and item.
+
+Promotions:
+
+7. **"Remise supplémentaire".** An extra percentage with its own dates, on the price after the promotion (100 at 50 % then 20 %: 40).
+   Shown at the till, on the receipt, in the tickets history and in the promotions report.
+8. **The promotion form by cards.** Five offers with an example each, a sentence that says what is given, and "Exemple à la caisse"
+   worked out by the server. Existing promotions open in their card and are saved as before.
+
+Corrections:
+
+9. **Held tickets.** A line with a discount, with free pieces, or in a "buy N, get M" without a free piece, keeps the till's discount
+   and the right total before VAT once held, paid or paid in parts, as a direct sale. The amount paid was always right.
+10. **The till's cart and "Paiement".** An article scanned, removed or changed while a price is awaited is never lost; "Paiement"
+    waits for what is on its way, at most 10 seconds, then says so.
+11. **A fixed amount against the ERP discount.** The two are compared on the total of the line, so on several pieces the better one
+    for the customer is kept.
+12. **Texts and small corrections.** The words of the promotions list, the tickets history (in fr, en and ar) and the promotions
+    report; the clôture of an empty drawer; the type filter of the promotions list; "Générer un code" on a promotion already used;
+    the check and the return of the loyalty points.
+
+### Before deployment (a database at 3.10.0)
+1. **The script before the WAR**, on each installation (the head office and every store): `db/3.11.0/update.sql` (sqlcmd
+   `-I -f 65001`; in SSMS open it as UTF-8), then the 3.11.0 WAR of the installation's type and the 3.11.0 front, together, and
+   reload the till's pages. It stops, changing nothing, while `APP_VERSION` is not 3.10.0 or 3.11.0. **A database that already
+   received an early 3.11.0 must run it again before the new WAR**: it may lack the last sections. It may run any number of
+   times.
+2. **The head office first, then every store.** "Remise supplémentaire" needs the store on 3.11.0: an older store receives the
+   promotion without it and sells at the promotion's own discount; the promotion form names these stores. A store older than
+   3.11.0 also ignores "Automatique uniquement" and keeps accepting typed card numbers. A store that reaches 3.11.0 receives both
+   without a new save.
+3. **A change takes up to 30 minutes to reach a store**, or at once with "Exécuter" on the job "Copies depuis le siège" (page "Lien
+   siège" of the store).
+4. **No new configuration key, no new right.** The new settings are off until someone turns them on: "Saisie des espèces" (General
+   setup, per store), "Numéro de carte" (loyalty programme), "Afficher le montant système au comptage" (payment method).
+5. **What changes with no setting touched**: loyalty points are typed as an amount at the payment; the promotion form is drawn by
+   cards; a fixed amount may leave its place to the ERP discount on several pieces. Tell the cashiers about the first one.
+6. **Tickets already stored are not corrected** (the total before VAT of held lines). A ticket still on hold takes the right total
+   when it is saved again or paid.
+
+### Carried to the next version
+Detail: `docs/roadmap/open-points.md` (branch `release/3.12.0`).
+- Not tested on screen in 3.11.0: the ERP discount against a promotion; a convention card with "Remise supplémentaire"; the
+  passation and the clôture with notes and coins. Each is covered by automatic tests.
+- Between two ZS Retail promotions of the same level and priority, a percentage is always chosen before a fixed amount, without
+  comparing the money.
+
+The steps in detail:
 
 ### Features
 - **Cash counted by notes and coins** (ZEN; `docs/modules/cash-count.md`), back end, steps B1 to B4. A store setting
@@ -14,8 +75,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   `/verify` take an optional `cashCountDetail`, which must add up to the cash counted, to the millime, and is kept beside it;
   without it, or with `TOTAL`, both are as before. Step B3: the same at the change of cashier (`/cashier-session/drawer/take` and
   `/leave`), kept with its line; no rule of the passation changes. Step B4: `GET /cashier-session/{id}/details` tells the detail of the closing
-  and of the clôture (`cashCountDetail`) and of each passation counted, hidden with the amounts ("Voir montants session"). The
-  screens come next.
+  and of the clôture (`cashCountDetail`) and of each passation counted, hidden with the amounts ("Voir montants session").
 - **A ticket paid with loyalty points only** (ZEN; `docs/modules/loyalty.md`). When the programme allows 100 % and no fiscal
   stamp is left to pay, `POST /sales-header/process-sale` and `/complete-pending/{id}` accept an empty list of payments; any
   other sale without a payment stays refused. When the ticket is not a whole number of points, one last point is accepted and
@@ -91,7 +151,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   when the quantity changes. A percentage does not change.
 
 ### DB script
-- `db/3.11.0/update.sql`: the version check (3.10.0 / 3.11.0), an empty `release-notes` section and `APP_VERSION` 3.11.0.
+- `db/3.11.0/update.sql`: the version check (3.10.0 / 3.11.0; a database without `APP_VERSION` is stopped too), the French
+  `release-notes` and `APP_VERSION` 3.11.0.
   Section `cash-count`: the tables `cash_denomination` and `cash_count_detail`, on a store only.
   Section `loyalty-card-automatic`: `loyalty_program.card_number_automatic`, on a store and a head office.
   Section `payment-method-system-amount`: `payment_method.show_system_amount_at_count`, wherever the table exists.

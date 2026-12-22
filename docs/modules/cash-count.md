@@ -5,9 +5,9 @@ entered changes**: the amount is sent, checked and kept as before, with its deta
 (`HolderDifferences`), tickets X / Z, the Journal, the copies to the head office and the ERP exports never read the detail.
 Not at the opening amount. The count stays blind.
 
-State: the back end is built: B1 (the tables, the list, the setting), B2 (the closing and the clôture), B3 (the change of
-cashier, "passation"), B4 (the detail in the session's details). To come: F1 to F4 the front (the setting's page, the closing,
-the passation, the clôture and the session's details).
+State: built in 3.11.0. Back end: B1 (the tables, the list, the setting), B2 (the closing and the clôture), B3 (the change of
+cashier, "passation"), B4 (the detail in the session's details). Front: F1 (the setting's page), F2 (the closing), F3 (the
+passation), F4 (the clôture and the session's details).
 
 ## The setting
 
