@@ -4,6 +4,17 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
+## 3.12.0 — in progress (branch `release/3.12.0`, opened from tag `v3.11.0` on 2026-12-22)
+
+No topic yet.
+
+### DB script
+- `db/3.12.0/update.sql`: the version check (3.11.0 / 3.12.0), an empty `release-notes` section and `APP_VERSION` 3.12.0.
+  One script for the whole version: a step that needs the database adds its section there, never a file beside it.
+
+### Build
+- Version 3.12.0 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.12.0`.
+
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 
 ### What 3.11.0 brings, by topic
