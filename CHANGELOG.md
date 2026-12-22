@@ -6,9 +6,15 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.12.0 — in progress (branch `release/3.12.0`, opened from tag `v3.11.0` on 2026-12-22)
 
-No topic yet.
+### Features
+- **A discount percentage per item (ZEN), step B1**: the table `item_discount` (an ERP item number or an item code, a percentage
+  with 8 decimals, its dates) and the price calculation. It works with `pos.pricing.enable-sales-price-group` off, as a discount read
+  from the ERP: the better one between it and a promotion, a tie keeps the item's. No import and no API yet
+  (`docs/modules/pricing.md`, "A discount per item").
 
 ### DB script
+- Section `item-discount`: the table `item_discount`, created empty, on a store and on a head office. No price changes until it
+  holds a row.
 - `db/3.12.0/update.sql`: the version check (3.11.0 / 3.12.0), an empty `release-notes` section and `APP_VERSION` 3.12.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 

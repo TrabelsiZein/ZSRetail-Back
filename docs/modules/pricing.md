@@ -25,6 +25,49 @@
 - **Sales Type Matching**: Customer Disc. Group → Customer → All Customers (all checked, best wins)
 - **Date Validation**: Same as SalesPrice (null dates = always valid)
 
+### A discount per item (3.12.0, ZEN)
+
+A discount percentage kept on the item, with its dates: `item_discount` (`ItemDiscount`, core: a store and a head office). Never a
+price: `item.unitPrice` is not changed. Not a promotion: it behaves as a discount read from the ERP (source `SALES_DISCOUNT`).
+Built so far (step B1): the table and the price calculation. To come: the Excel import, the API, the copy to the stores.
+
+**The table**: `code` (an ERP item number, for all its variants, or one item code), `percentage` (above 0, below 100, 8 decimals
+kept), `start_date`, `end_date` (its last day; empty: permanent), `origin` (LOCAL, or HEAD_OFFICE for a copy received),
+`file_name` (empty: by hand), the audit columns (`active` is not looked at). Unique on `code` + `start_date`. Script:
+`db/3.12.0/update.sql`, section `item-discount`.
+
+**Which percentage counts on a day** (`ItemDiscounts`, `ItemDiscountsOfDay`): among the rows of the item's own code, the one with
+the latest start date reached; when its end is passed, none. None in force on its own code: the same with its ERP item number.
+So a percentage to come waits while today's goes on, and an older one never comes back after a newer one ends.
+
+| Rows | Today |
+|---|---|
+| 20 % permanent, 30 % from tomorrow | 20 %, then 30 % tomorrow |
+| 20 % permanent, then 30 % ended yesterday | none |
+| the ERP number at 20 %, one variant at 30 % | that variant 30 %, the others 20 % |
+
+**In the price** (`PricingService`): given whatever `pos.pricing.enable-sales-price-group` says. With the setting on, the higher of the
+ERP's discount and this one; a tie is the item's (`PricingResult.fromItemDiscount`). Then as any ERP discount: the better one
+between it and a promotion, never both, a tie keeps it; the ticket promotion after, on the total. Article at 100, VAT included, at
+20 %: alone 80; with a promotion of 10 % 80, of 20 % 80, of 40 % 60; a ticket promotion of 10 %: 72.
+
+- **"Buy N, get M free"** no longer always wins over it, and it makes the article **soldé** for a promotion's condition:
+  `promotion.md`, "A free promotion against a discount per item" and "Soldé condition".
+- **At the till**: no right is asked (`TillRightsGuard` finds it in the price). A held ticket and a bill paid in parts keep it.
+- **Loyalty**: its line is a discounted line (`promotionLinesEarnPoints`), never a clearance one (`clearanceLinesEarnPoints`).
+- **The explanation** (`POST /price-calculate/explain`): `itemDiscount` (`percentage`, `startDate`, `endDate`, `applied`: it is the
+  line's discount), left out when the item has none in force.
+- **With an ERP sales price** (the setting on) the line keeps the source `SALES_PRICE`, as with an ERP discount today: see
+  `roadmap/open-points.md`, "A line with an ERP sales price and a discount earns points".
+
+**Queries.** Table empty: none (whether it holds a row is known in memory, looked at again after every write of the application).
+Table used: one query per price call, for all the lines of the cart, and one per cart pass, through the unique index
+(`code`, `start_date`). A write that does not go through JPA (a batch, a bulk delete) calls `ItemDiscounts.written()`. Rows
+written by a script into an empty table are seen at the next start.
+
+Tests: `ItemDiscountTableTest` (the script, the dates, the queries counted), `ItemDiscountPricingTest` (the engine),
+`ItemDiscountSaleTest` (rights, held ticket, bill in parts, points), `PromotionListFiltersTest.soldeByItsDiscounts`.
+
 ### Implementation Details
 
 **Backend:**
@@ -66,7 +109,7 @@
 - Database indexes optimized for best-value queries:
   - `idx_sales_price_best_value`: `(item_no, unit_price, starting_date)`
   - `idx_sales_discount_best_value`: `(type, code, line_discount, starting_date)`
-- Early exit when pricing is disabled (no database calls)
+- Early exit when pricing is disabled (no database calls; 3.12.0: one query when a discount per item exists)
 - Cached default customer in `CustomerService.getDefaultCustomer()`
 
 **Customer Change Flow:**
@@ -80,6 +123,7 @@
 
 **Key Files:**
 - `core/src/main/java/com/digithink/zsretail/core/service/PricingService.java` - Core pricing logic
+- `core/src/main/java/com/digithink/zsretail/core/service/ItemDiscounts.java` - The discounts per item (3.12.0)
 - `core/src/main/java/com/digithink/zsretail/core/model/SalesPrice.java` - Entity with enums and indexes
 - `core/src/main/java/com/digithink/zsretail/core/model/SalesDiscount.java` - Entity with enums and indexes
 - `core/src/main/java/com/digithink/zsretail/core/repository/SalesPriceRepository.java` - Best-value query

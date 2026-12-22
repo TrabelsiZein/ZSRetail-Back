@@ -2,8 +2,10 @@ package com.digithink.zsretail.core.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Predicate;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,6 +15,7 @@ import org.springframework.util.StringUtils;
 import com.digithink.zsretail.core.dto.PricingResult;
 import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.Item;
+import com.digithink.zsretail.core.model.ItemDiscount;
 import com.digithink.zsretail.core.model.SalesDiscount;
 import com.digithink.zsretail.core.model.SalesPrice;
 import com.digithink.zsretail.core.model.enumeration.SalesDiscountSalesType;
@@ -26,7 +29,9 @@ import lombok.extern.log4j.Log4j2;
 /**
  * Service for calculating item prices using SalesPrice and SalesDiscount tables
  * Implements best-value selection: always chooses lowest price and highest
- * discount
+ * discount.
+ * 3.12.0 (ZEN): the item's own percentage (item_discount, ItemDiscounts) is a discount too, whatever the setting
+ * pos.pricing.enable-sales-price-group: with the setting on, the higher of the two. The unit price never moves.
  */
 @Service
 @Log4j2
@@ -41,6 +46,10 @@ public class PricingService {
 	@Autowired
 	private SalesDiscountRepository salesDiscountRepository;
 
+	/** 3.12.0: always present; null in the unit tests built by hand (no item has a discount of its own). */
+	@Autowired(required = false)
+	private ItemDiscounts itemDiscounts;
+
 	/**
 	 * Calculate the final price for an item
 	 * 
@@ -52,11 +61,63 @@ public class PricingService {
 	 */
 	public PricingResult calculateItemPrice(Item item, Customer customer, BigDecimal quantity,
 			String responsibilityCenter) {
+		return calculateItemPrice(item, customer, quantity, responsibilityCenter, itemDiscountsOn(LocalDate.now()));
+	}
+
+	/** 3.12.0: the same, with the discounts per item a request reads once for all its lines ({@link #itemDiscountsOn}). */
+	public PricingResult calculateItemPrice(Item item, Customer customer, BigDecimal quantity,
+			String responsibilityCenter, ItemDiscountsOfDay discounts) {
 		if (item == null) {
 			log.warn("calculateItemPrice called with null item");
 			return new PricingResult(0.0, false, null, "ERROR");
 		}
+		return withItemDiscount(erpPrice(item, customer, responsibilityCenter), discounts.of(item));
+	}
 
+	/** 3.12.0: the discounts per item in force that day, for one request (NONE: the table is empty, no query). */
+	public ItemDiscountsOfDay itemDiscountsOn(LocalDate day) {
+		return itemDiscounts == null ? ItemDiscountsOfDay.NONE : itemDiscounts.on(day);
+	}
+
+	/** 3.12.0: a price may carry a discount: the ERP's (the setting on) or the item's own (the table used). */
+	public boolean mayDiscount() {
+		return priceGroupEnabled || !itemDiscountsOn(LocalDate.now()).none();
+	}
+
+	/** 3.12.0: the higher of the ERP's discount and the item's own; a tie is the item's. */
+	public static PricingResult withItemDiscount(PricingResult price, ItemDiscount discount) {
+		if (discount != null) {
+			double percentage = discount.getPercentage().doubleValue();
+			if (price.getDiscountPercentage() == null || percentage >= price.getDiscountPercentage()) {
+				price.setDiscountPercentage(percentage);
+				price.setFromItemDiscount(true);
+			}
+		}
+		return price;
+	}
+
+	/**
+	 * 3.12.0 (ZEN): the item is soldé, for the condition of a promotion ("soldés seulement / non soldés"): it has a discount
+	 * before any promotion: its clearance price (LoyaltyEligibility.clearancePrice), or a discount in this price (its own, or
+	 * the ERP's). The one rule of the till's engine, of the explanation and of the promotions of an item.
+	 */
+	public static boolean solde(Item item, PricingResult price) {
+		return LoyaltyEligibility.clearancePrice(item, item.getUnitPrice())
+				|| price.getDiscountPercentage() != null && price.getDiscountPercentage() > 0;
+	}
+
+	/**
+	 * 3.12.0: the same outside a ticket, for the promotions of an item (PromotionsOfItem): today, no customer named (an ERP
+	 * discount given to every customer). The items' own discounts in one query.
+	 */
+	public Predicate<Item> soldeToday(Collection<Item> items) {
+		ItemDiscountsOfDay discounts = itemDiscountsOn(LocalDate.now());
+		discounts.expect(items);
+		return item -> solde(item, calculateItemPrice(item, null, BigDecimal.ONE, null, discounts));
+	}
+
+	/** The ERP's price of the item: its SalesPrice and SalesDiscount with the setting on, else the item's price alone. */
+	private PricingResult erpPrice(Item item, Customer customer, String responsibilityCenter) {
 		// If price group is disabled, use item price directly
 		if (!priceGroupEnabled) {
 			return new PricingResult(item.getUnitPrice() != null ? item.getUnitPrice() : 0.0, false, null, "ITEM");

@@ -627,9 +627,9 @@ public class ItemAPI extends _BaseController<Item, Long, ItemService> {
 			Item item = service.findById(itemId)
 					.orElseThrow(() -> new IllegalArgumentException("Item not found: " + itemId));
 
-			// Early exit: If pricing is disabled, return item price without fetching customer
+			// Early exit: If pricing is disabled (3.12.0: and no item has a discount of its own), return item price without fetching customer
 			// This avoids unnecessary database calls when feature is disabled
-			if (!priceGroupEnabled) {
+			if (!pricingService.mayDiscount()) {
 				Map<String, Object> response = new HashMap<>();
 				response.put("itemId", itemId);
 				response.put("unitPrice", item.getUnitPrice() != null ? item.getUnitPrice() : 0.0);

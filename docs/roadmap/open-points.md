@@ -136,7 +136,15 @@ read again.
 ### A discount % per item, imported from Excel
 
 On the Items page: a file gives each item its discount percentage. It must work with
-`pos.pricing.enable-sales-price-group=false`.
+`pos.pricing.enable-sales-price-group=false`. Taken in 3.12.0: the table and the price calculation are built (`modules/pricing.md`,
+"A discount per item"); the import, the API and the copy to the stores are to come.
+
+### A line with an ERP sales price and a discount earns points
+
+Logged 2026-12-22 (3.12.0). Only with `pos.pricing.enable-sales-price-group=true`. A line with an ERP sales price **and** an ERP
+discount has the source `SALES_PRICE` (`PromotionCalculationService.price`), so it earns loyalty points even with "the lines in
+promotion earn points" (`promotionLinesEarnPoints`) off, where a line with the discount alone earns none. The same with a discount
+per item in place of the ERP's. A fix would look at the line's discount too (`LoyaltyEligibility.discountedLine`).
 
 ### New kinds of promotion
 

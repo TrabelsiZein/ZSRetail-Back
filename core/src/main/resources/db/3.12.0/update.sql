@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.12.0 (in progress) — nothing yet but the version check, the release notes section and the version
+-- Version 3.12.0 (in progress) — the discounts per item (item_discount)
 -- ============================================================
 -- Deployment order (a database at 3.11.0; CHANGELOG.md, 3.12.0, "Before deployment"):
 --   1) Bring the database to 3.11.0 first (db/3.11.0/update.sql). This script stops, without changing anything, while
@@ -38,6 +38,23 @@ BEGIN
 	SET NOEXEC ON;
 END
 GO
+
+-- >>> section item-discount
+-- A discount percentage per item with its dates (docs/modules/pricing.md, "A discount per item"): item_discount, on a store
+-- and on a head office. In Hibernate's form (ItemDiscount; ItemDiscountTableTest checks that every statement Hibernate
+-- writes for it is here, word for word). Created empty: no price changes until it holds a row.
+IF OBJECT_ID(N'item_discount', N'U') IS NULL
+	create table item_discount (id bigint identity not null, active bit, created_at datetime2, created_by varchar(255),
+		updated_at datetime2, updated_by varchar(255), code nvarchar(255) not null, end_date date, file_name nvarchar(255),
+		origin nvarchar(20) not null, percentage numeric(10,8) not null, start_date date not null, primary key (id),
+		check (percentage > 0 and percentage < 100));
+GO
+IF OBJECT_ID(N'uk_item_discount', N'UQ') IS NULL
+	alter table item_discount add constraint uk_item_discount unique (code, start_date);
+GO
+PRINT N'3.12.0 item-discount: the table item_discount is there.';
+GO
+-- <<< section item-discount
 
 -- >>> section release-notes
 -- What the application shows of 3.12.0 (French), written again at each run. Empty until a step tells the users
