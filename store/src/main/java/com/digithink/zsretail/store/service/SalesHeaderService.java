@@ -58,6 +58,7 @@ import com.digithink.zsretail.core.service.StockService;
 import com.digithink.zsretail.core.service.TaxStampRule;
 import com.digithink.zsretail.core.service._BaseService;
 import com.digithink.zsretail.core.utils.LineDiscounts;
+import com.digithink.zsretail.core.utils.PromotionExtra;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.cashierchange.CashierChangeMode;
 import com.digithink.zsretail.store.cashierchange.service.CashierChangeSetting;
@@ -467,6 +468,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				salesLine.setConventionAmount(lineDTO.getConventionAmount());
 			}
 			stampConvention(salesLine); // 3.6.0, B3: the convention of its promotion
+			stampPromotionExtra(salesLine, lineDTO, salesLine.getQuantity()); // 3.11.0
 			salesLine = salesLineService.save(salesLine);
 			salesLines.add(salesLine);
 			addLineTags(lineTags, salesLine, lineDTO);
@@ -856,6 +858,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				salesLine.setConventionAmount(lineDTO.getConventionAmount());
 			}
 			stampConvention(salesLine); // 3.6.0, B3: the convention of its promotion
+			stampPromotionExtra(salesLine, lineDTO, salesLine.getQuantity()); // 3.11.0
 			salesLine = salesLineService.save(salesLine);
 			salesLines.add(salesLine);
 			addLineTags(lineTags, salesLine, lineDTO);
@@ -1096,6 +1099,8 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			newLine.setLineTotalIncludingVat(origLine.getLineTotalIncludingVat());
 			newLine.setDiscountSource(origLine.getDiscountSource());
 			newLine.setPromotion(origLine.getPromotion());
+			newLine.setPromotionExtraPercentage(origLine.getPromotionExtraPercentage()); // 3.11.0: as stored at the hold
+			newLine.setPromotionExtraAmount(origLine.getPromotionExtraAmount());
 			newLine.setConventionId(origLine.getConventionId()); // 3.6.0, B3: as stored at the hold
 			newLine.setSellerId(origLine.getSellerId()); // 3.7.0, sellers B4: as stored at the hold
 			splitLines.add(salesLineService.save(newLine));
@@ -2518,13 +2523,43 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	/**
 	 * Till rights (3.1.0): a pending ticket's line keeps the source of its discount and its promotion, as a completed
 	 * sale's does, so a recalled ticket sends them again and the server can verify them (TillRightsGuard); a line stored
-	 * before had none and counts as MANUAL.
+	 * before had none and counts as MANUAL. 3.11.0: and its promotion's extra discount, for the same reason and for the part
+	 * a split pays; a held line's quantity counts its free pieces, its amounts only the paid ones.
 	 */
 	private void keepDiscountSource(SalesLine salesLine, ProcessSaleRequestDTO.SaleLineDTO lineDTO) {
 		salesLine.setDiscountSource(lineDTO.getDiscountSource());
 		salesLine.setPromotion("PROMOTION".equals(lineDTO.getDiscountSource()) && lineDTO.getPromotionId() != null
 				? promotionRepository.findById(lineDTO.getPromotionId()).orElse(null)
 				: null);
+		stampPromotionExtra(salesLine, lineDTO, lineDTO.getFreeQuantity() != null && lineDTO.getFreeQuantity() > 0
+				? salesLine.getQuantity().subtract(Quantities.of(lineDTO.getFreeQuantity())) : salesLine.getQuantity());
+	}
+
+	/**
+	 * 3.11.0 (ZEN, "Remise supplémentaire"): what the promotion's extra percentage took in the line's discount, which already
+	 * holds it: nothing is applied here. {@code paid}: the line's paid pieces. The line's discount is the one stored, set
+	 * before this call. When the promotion's part and the extra's do not add up to it (a till that paid before its cart was
+	 * priced again, a discount changed since), the line keeps neither and the log says so; the sale goes on.
+	 */
+	private void stampPromotionExtra(SalesLine line, ProcessSaleRequestDTO.SaleLineDTO lineDTO, BigDecimal paid) {
+		Double extra = lineDTO.getPromotionExtraPercentage();
+		if (extra == null || extra == 0) {
+			return;
+		}
+		double unit = line.getUnitPriceIncludingVat() != null ? line.getUnitPriceIncludingVat() : 0.0;
+		double gross = Quantities.lineAmount(unit, paid.max(BigDecimal.ZERO));
+		double discount = line.getDiscountAmount() != null ? line.getDiscountAmount()
+				: LineDiscounts.money(gross, line.getDiscountPercentage(), null);
+		Double amount = PromotionExtra.partOf(line.getPromotion(), extra, gross, discount);
+		if (amount == null) {
+			log.warn("Extra discount not kept on a sale line: item {}, promotion {}, extra {} %, {} paid at {}, discount {}:"
+					+ " the promotion's part and the extra do not add up to the line's discount", line.getItem().getItemCode(),
+					line.getPromotion() != null ? line.getPromotion().getCode() : lineDTO.getPromotionId(), extra,
+					Quantities.plain(paid), unit, discount);
+			return;
+		}
+		line.setPromotionExtraPercentage(extra);
+		line.setPromotionExtraAmount(amount);
 	}
 
 	/** The same for a pending ticket's header discount (MANUAL, or PROMOTION with its cart promotion). */

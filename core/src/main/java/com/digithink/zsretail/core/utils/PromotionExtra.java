@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 
 /**
  * 3.11.0 (ZEN, docs/modules/promotion.md, "Remise supplémentaire"): the one place where a promotion's extra percentage is
@@ -13,6 +14,8 @@ import com.digithink.zsretail.core.model.Promotion;
 public final class PromotionExtra {
 
 	private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+	/** One millime: how far the two parts may be from the line's discount (its own rounding). */
+	private static final double MILLIME = 0.001;
 
 	private PromotionExtra() {
 	}
@@ -43,5 +46,27 @@ public final class PromotionExtra {
 	 */
 	public static double totalAmount(double amount, double extra, double gross) {
 		return amount >= gross ? amount : Quantities.roundAmount(amount + (gross - amount) * extra / 100);
+	}
+
+	/**
+	 * What the extra took in a sale line's discount, to the millime: 50 then 20 % on 100 is 10 of the 60. gross: what the
+	 * line pays before its discount, VAT included, its paid pieces only; discount: the line's whole discount in money. Null
+	 * when the promotion's part and the extra's do not add up to that discount (1 millime), or there is no extra's part.
+	 */
+	public static Double partOf(Promotion promotion, double extra, double gross, double discount) {
+		if (promotion == null || extra <= 0 || extra >= 100) {
+			return null;
+		}
+		double own;
+		if (promotion.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT) {
+			own = LineDiscounts.money(gross, promotion.getDiscountPercentage(), null);
+		} else if (promotion.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT) {
+			own = LineDiscounts.money(gross, null, promotion.getDiscountAmount());
+		} else {
+			return null;
+		}
+		double part = (gross - own) * extra / 100;
+		double rounded = Quantities.roundAmount(part);
+		return rounded > 0 && Math.abs(own + part - discount) <= MILLIME + 1e-9 ? rounded : null;
 	}
 }

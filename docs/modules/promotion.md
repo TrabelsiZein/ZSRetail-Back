@@ -327,8 +327,8 @@ promotion is for. `ALL` is stored as null: every promotion of before is for all 
 
 A promotion may carry one extra percentage with its own dates, automatic, on all its articles, taken on the price after the
 promotion: 50 % from the 1st to the 31st, then 20 % more from the 25th: 100 → 50 → 40 (60 % in all, not 70 %). No second
-promotion: the line keeps one promotion and one discount. Built so far: the fields and the save rule (B1), the price (B2).
-Not yet: the extra kept on the sale's lines (B3), the copy to the stores (B5), the pages.
+promotion: the line keeps one promotion and one discount. Built so far: the fields and the save rule (B1), the price (B2), the
+extra kept on the sale's lines (B3). Not yet: the copy to the stores (B5), the pages.
 
 - **Fields** (`Promotion.extraDiscountPercentage`, `extraStartDate`, `extraEndDate`; all null: no extra, every promotion of
   before). Whole days, the last one included. No end: it stops with the promotion.
@@ -349,7 +349,8 @@ Not yet: the extra kept on the sale's lines (B3), the copy to the stores (B5), t
 - **Event log**: "Remise supplémentaire : 20 % du 25/01 au 31/01" ("à partir du 25/01" without an end), only with an extra.
 - **Head office**: the fields are not in the copy to the stores yet (B5): until then an extra saved at a head office gives
   nothing at its stores.
-- SQL: `db/3.11.0/update.sql`, section `promotion-extra`. Tests: `PromotionExtraRuleTest`, `AdminEventsTest.promotionExtra`.
+- SQL: `db/3.11.0/update.sql`, section `promotion-extra` (this step's columns and the ones of the steps below). Tests:
+  `PromotionExtraRuleTest`, `AdminEventsTest.promotionExtra`.
 
 **The price** (B2; `PromotionExtra` in core, used by `PromotionCalculationService.price()` only):
 
@@ -370,6 +371,28 @@ Not yet: the extra kept on the sale's lines (B3), the copy to the stores (B5), t
 - **A convention's limit** that caps a line gives a share of the line's discount: the extra is no longer told apart there
   (`promotionExtraPercentage` absent).
 - Tests: `PromotionExtraEngineTest`, `PromotionExplainTest.drawnWithExtras`; the golden tests are unchanged.
+
+**The sale** (B3): what a line took of the extra is kept beside its one discount, for the reading only.
+
+- The till sends `promotionExtraPercentage` on each line (`SaleLineDTO`), as the price answer gave it. It is already in the
+  line's discount and is never applied again. A till that sends nothing: nothing kept.
+- `sales_line.promotion_extra_percentage` and `promotion_extra_amount` (VAT included, to the millime), written together, in the
+  JSON of a line only when set. The promotion's own part is `discountAmount` − `promotionExtraAmount`: 60 and 10, so 50.
+- **The rule** (`PromotionExtra.partOf`, called by `SalesHeaderService.stampPromotionExtra`): on the paid pieces, the promotion's
+  own part plus the extra's must be the line's discount as stored, to one millime. Otherwise the line keeps neither, a WARN
+  "Extra discount not kept on a sale line" says why, and the sale is saved as sent: never a refusal. So a ticket paid before
+  its cart was priced again (64 sent for one paid piece, instead of 44), a discount made by hand or a wrong percentage never
+  leave wrong parts.
+- **Where**: the sale and the exchange's new ticket (the same save), a ticket held, updated, then paid, and the part a split
+  payment takes (copied from the held line). Never on a free line. A held line's quantity counts its free pieces and its
+  amounts do not: `freeQuantity` is taken off first.
+- A held ticket gives the percentage back with its lines: the till sends it again at the payment.
+- **A held ticket whose article has an ERP discount** (behaviour of before): the hold and the payment of a held ticket store the
+  ERP's percentage over the till's (`applyPricingToSalesLine`), so nothing is kept there (WARN).
+- A return and the ERP read the line's one discount, as before: 100 at 50 % then 20 % gives back 40.
+- The promotion inside a ticket's JSON never shows its extra of today (`SalesLine`, `SalesHeader`): only the line's own values
+  count.
+- Tests: `PromotionExtraSaleTest`, `ExchangeServiceTest` (`extraGivenBack`, `extraInAnExchange`); `SaleSaveGoldenTest` unchanged.
 
 ### Several targets, division and soldé condition at the stores (3.10.0, ZEN)
 

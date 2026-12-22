@@ -148,7 +148,7 @@ public class SalesHeader extends _BaseEntity {
 	 */
 	@ManyToOne
 	@JoinColumn(name = "promotion_id")
-	@JsonIgnoreProperties({"groupItems", "getItem"})
+	@JsonIgnoreProperties({"groupItems", "getItem", "extraDiscountPercentage", "extraStartDate", "extraEndDate"})
 	private Promotion promotion;
 
 	/**

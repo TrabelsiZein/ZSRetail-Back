@@ -99,6 +99,13 @@ GO
 IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'extra_end_date') IS NULL
 	alter table promotion add extra_end_date date;
 GO
+-- What a sale line took of it (SalesLine): the percentage and the amount, VAT included; null, every line of before: none.
+IF OBJECT_ID(N'sales_line', N'U') IS NOT NULL AND COL_LENGTH(N'sales_line', N'promotion_extra_percentage') IS NULL
+	alter table sales_line add promotion_extra_percentage double precision;
+GO
+IF OBJECT_ID(N'sales_line', N'U') IS NOT NULL AND COL_LENGTH(N'sales_line', N'promotion_extra_amount') IS NULL
+	alter table sales_line add promotion_extra_amount double precision;
+GO
 -- <<< section promotion-extra
 
 -- >>> section release-notes

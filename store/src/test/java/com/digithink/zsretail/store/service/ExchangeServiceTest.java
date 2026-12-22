@@ -392,6 +392,73 @@ class ExchangeServiceTest {
 		return paymentsOf(sale).stream().filter(p -> p.getPaymentMethod() == voucherMethod).findFirst().orElse(null);
 	}
 
+	// ─── 3.11.0, a promotion's extra percentage ("Remise supplémentaire") ─────────────
+
+	/** A line the till sends for a promotion with an extra: its one discount in money, the percentage when it is one. */
+	private ProcessSaleRequestDTO.SaleLineDTO withExtra(Item item, String quantity, double discount, Double percentage) {
+		ProcessSaleRequestDTO.SaleLineDTO line = SaleFixture.line(item, quantity);
+		double net = line.getLineTotalIncludingVat() - discount;
+		line.setDiscountPercentage(percentage);
+		line.setDiscountAmount(discount);
+		line.setLineTotalIncludingVat(net);
+		line.setLineTotal(net / 1.19);
+		line.setVatAmount(net - net / 1.19);
+		line.setDiscountSource("PROMOTION");
+		line.setPromotionId(80L);
+		line.setPromotionExtraPercentage(20.0);
+		return line;
+	}
+
+	private ReturnHeader giveBackOne(SalesHeader sale) throws Exception {
+		ProcessReturnRequestDTO request = new ProcessReturnRequestDTO();
+		request.setTicketNumber(sale.getSalesNumber());
+		request.setReturnType(ReturnType.RETURN_VOUCHER);
+		ProcessReturnRequestDTO.ReturnLineDTO line = new ProcessReturnRequestDTO.ReturnLineDTO();
+		line.setSalesLineId(f.linesOf(sale).get(0).getId());
+		line.setQuantity(BigDecimal.ONE);
+		request.setReturnLines(new ArrayList<>(Arrays.asList(line)));
+		return returns.processReturn(request, f.cashier);
+	}
+
+	@Test
+	@DisplayName("3.11.0: a return gives back what was paid: 100 at 50 % then 20 % is 40; two pieces at 30 then 20 %, 136"
+			+ " paid: 68 each")
+	void extraGivenBack() throws Exception {
+		com.digithink.zsretail.core.model.Promotion p = f.promotion(80, "EXTRA");
+		p.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.PERCENTAGE_DISCOUNT);
+		p.setDiscountPercentage(50.0);
+		SalesHeader sale = f.sales.processCompleteSale(f.request(withExtra(a, "1", 60.0, 60.0)), f.cashier);
+		assertEquals(10.0, f.linesOf(sale).get(0).getPromotionExtraAmount());
+		assertEquals(40.0, giveBackOne(sale).getTotalReturnAmount(), 1e-9);
+
+		p.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.FIXED_DISCOUNT);
+		p.setDiscountPercentage(null);
+		p.setDiscountAmount(30.0);
+		SalesHeader two = f.sales.processCompleteSale(f.request(withExtra(a, "2", 64.0, null)), f.cashier);
+		two.setSalesNumber("TWO");
+		assertEquals(34.0, f.linesOf(two).get(0).getPromotionExtraAmount());
+		assertEquals(68.0, giveBackOne(two).getTotalReturnAmount(), 1e-9);
+		assertEquals(68.0, giveBackOne(two).getTotalReturnAmount(), 1e-9);
+	}
+
+	@Test
+	@DisplayName("3.11.0: an exchange: the new ticket's line keeps its extra, as a sale's")
+	void extraInAnExchange() throws Exception {
+		com.digithink.zsretail.core.model.Promotion p = f.promotion(80, "EXTRA");
+		p.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.PERCENTAGE_DISCOUNT);
+		p.setDiscountPercentage(50.0);
+		SalesHeader original = original(null);
+		Item b = f.item("B", 250.0);
+		ExchangeRequestDTO request = request(original, none(), b);
+		ProcessSaleRequestDTO sale = f.request(withExtra(b, "1", 150.0, 60.0));
+		sale.setPayments(new ArrayList<>());
+		request.setSaleRequest(sale);
+		com.digithink.zsretail.core.model.SalesLine line = f.linesOf(exchange.exchange(request, f.cashier).getSale()).get(0);
+		assertEquals(20.0, line.getPromotionExtraPercentage());
+		assertEquals(25.0, line.getPromotionExtraAmount());
+		assertEquals(100.0, line.getLineTotalIncludingVat(), 1e-9);
+	}
+
 	// ─── The three amounts ─────────────────────────────────────────
 
 	@Test

@@ -49,7 +49,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   event log. Not sent to the stores of a head office yet (B5). Step B2: the price call and the cart pass give the total as the
   line's one discount (50 % then 20 %: 60 %; a fixed amount: one amount for the line, on its paid pieces only) and
   `promotionExtraPercentage` when an extra is taken. The choice of the promotion does not change; the ERP discount, member and
-  convention prices are compared on the total.
+  convention prices are compared on the total. Step B3: the till sends `promotionExtraPercentage` back on each line of a sale, a
+  held ticket or an exchange; the line keeps it with what it took (`promotionExtraAmount`) when the two parts add up to its
+  discount, else nothing and a WARN in the log. Never applied again, never a refusal; a split payment copies them.
 
 ### Fixes
 - The limit of the loyalty points used on a ticket is checked against the ticket's own lines, no longer against the total the
@@ -64,8 +66,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   Section `cash-count`: the tables `cash_denomination` and `cash_count_detail`, on a store only.
   Section `loyalty-card-automatic`: `loyalty_program.card_number_automatic`, on a store and a head office.
   Section `payment-method-system-amount`: `payment_method.show_system_amount_at_count`, wherever the table exists.
-  Section `promotion-extra`: `promotion.extra_discount_percentage`, `extra_start_date`, `extra_end_date`, on a store and a
-  head office. A database already at 3.11.0 needs the script again.
+  Section `promotion-extra`: `promotion.extra_discount_percentage`, `extra_start_date`, `extra_end_date`, and
+  `sales_line.promotion_extra_percentage`, `promotion_extra_amount`, on a store and a head office. A database already at 3.11.0
+  needs the script again.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

@@ -117,6 +117,14 @@ public class ProcessSaleRequestDTO {
 		 * (409 SELLER_REQUIRED), never at a hold. Its free line (FREE_QUANTITY) takes the same seller.
 		 */
 		private Long sellerId;
+
+		/**
+		 * 3.11.0 (ZEN, "Remise supplémentaire"): the extra percentage the price answer gave with the line's promotion
+		 * (promotionExtraPercentage), sent back as it is; null for none. Information only: it is already in this line's
+		 * discount and is never applied again. The save keeps it with what it took when the two parts add up to the line's
+		 * discount, else keeps nothing and says so in the log: a sale is never refused for it.
+		 */
+		private Double promotionExtraPercentage;
 	}
 	
 	@Data

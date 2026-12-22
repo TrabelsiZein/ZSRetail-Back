@@ -93,12 +93,27 @@ public class SalesLine extends _BaseEntity {
 	 * Promotion that produced the discount on this line. Set only when
 	 * discountSource = PROMOTION.
 	 * groupItems/getItem are excluded from serialization here so ticket responses
-	 * keep their pre-1.10 shape and never lazy-load the group member list.
+	 * keep their pre-1.10 shape and never lazy-load the group member list. 3.11.0: nor the promotion's extra discount as it
+	 * is today: what this line took is promotionExtraPercentage / promotionExtraAmount.
 	 */
 	@ManyToOne
 	@JoinColumn(name = "promotion_id")
-	@JsonIgnoreProperties({"groupItems", "getItem"})
+	@JsonIgnoreProperties({"groupItems", "getItem", "extraDiscountPercentage", "extraStartDate", "extraEndDate"})
 	private Promotion promotion;
+
+	/**
+	 * 3.11.0 (ZEN, "Remise supplémentaire", docs/modules/promotion.md): the extra percentage of the promotion this line was
+	 * sold with, and what it took, VAT included, to the millime. Both are already in the line's one discount (discountAmount):
+	 * the promotion's own part is discountAmount - promotionExtraAmount. Written together by the sale's save, only when the
+	 * two parts add up to the line's discount; null otherwise (no extra, every line of before). In the JSON only when set.
+	 */
+	@Column(name = "promotion_extra_percentage")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Double promotionExtraPercentage;
+
+	@Column(name = "promotion_extra_amount")
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Double promotionExtraAmount;
 
 	/**
 	 * 3.6.0, conventions step 2, part B3: the convention of the line's promotion when it is reserved to one (written by

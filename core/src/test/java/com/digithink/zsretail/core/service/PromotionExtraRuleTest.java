@@ -190,16 +190,19 @@ class PromotionExtraRuleTest {
 	// ─── The script ───────────────────────────────────────────────
 
 	@Test
-	@DisplayName("db/3.11.0/update.sql: three nullable columns in Hibernate's form, each guarded; no data")
+	@DisplayName("db/3.11.0/update.sql: nullable columns in Hibernate's form, each guarded: the promotion's three, the sale"
+			+ " line's two; no data")
 	void script() throws Exception {
-		String table = PromotionTargetsScriptTest.hibernateDdl().stream().filter(s -> s.startsWith("create table promotion "))
-				.findFirst().get();
+		List<String> ddl = PromotionTargetsScriptTest.hibernateDdl();
 		List<String> expected = new ArrayList<>();
-		for (String column : new String[] { "extra_discount_percentage double precision", "extra_start_date date",
-				"extra_end_date date" }) {
-			assertTrue(table.contains(" " + column + ","), "nullable, no default: " + table);
-			expected.add("if object_id(n'promotion', n'u') is not null and col_length(n'promotion', n'" + column.split(" ")[0]
-					+ "') is null alter table promotion add " + column + "; go");
+		for (String[] c : new String[][] { { "promotion", "extra_discount_percentage double precision" },
+				{ "promotion", "extra_start_date date" }, { "promotion", "extra_end_date date" },
+				{ "sales_line", "promotion_extra_percentage double precision" },
+				{ "sales_line", "promotion_extra_amount double precision" } }) {
+			String table = ddl.stream().filter(s -> s.startsWith("create table " + c[0] + " ")).findFirst().get();
+			assertTrue(table.contains(" " + c[1] + ","), "nullable, no default: " + table);
+			expected.add("if object_id(n'" + c[0] + "', n'u') is not null and col_length(n'" + c[0] + "', n'"
+					+ c[1].split(" ")[0] + "') is null alter table " + c[0] + " add " + c[1] + "; go");
 		}
 		assertEquals(String.join(" ", expected), PromotionTargetsScriptTest.section("3.11.0", "promotion-extra"));
 	}
