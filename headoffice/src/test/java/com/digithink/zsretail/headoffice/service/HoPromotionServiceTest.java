@@ -508,6 +508,146 @@ class HoPromotionServiceTest {
 		assertEquals(Collections.singletonList("DIV"), answer.getRemoved());
 	}
 
+	/** The promotion saved again with this extra percentage, from the 25th to the 31st; 0 removes it. */
+	private void extra(Promotion saved, double percentage) throws Exception {
+		Promotion body = percentPromotion(saved);
+		body.setExtraDiscountPercentage(percentage);
+		if (percentage > 0) {
+			body.setExtraStartDate(LocalDate.of(2027, 1, 25));
+			body.setExtraEndDate(LocalDate.of(2027, 1, 31));
+		}
+		promotionService.validateUpdateAllowed(saved.getId(), body);
+		promotionService.save(body);
+	}
+
+	/** On every item: an extra is refused on a ticket discount. */
+	private static Promotion percentPromotion(Promotion saved) {
+		Promotion body = promotion(saved.getId(), saved.getCode());
+		body.setScope(PromotionScope.ALL_ITEMS);
+		return body;
+	}
+
+	private Promotion onEveryItem(Promotion saved) throws Exception {
+		return promotionService.save(percentPromotion(saved));
+	}
+
+	@Test
+	@DisplayName("3.11.0 (ZEN): the extra percentage goes with its days to a store of 3.11.0; an older store, or one never heard,"
+			+ " gets the same promotion without it, never held back; a promotion without an extra: the JSON of before")
+	void extraToTheStoresThatKnowIt() throws Exception {
+		a.setAppVersion("3.11.0");
+		b.setAppVersion("3.10.0");
+		Store silent = store(6L, "RS06");
+		Promotion p = onEveryItem(create("P1"));
+		String before = service.load(a, Collections.singletonList("P1")).get("P1").toString();
+		assertFalse(before.toLowerCase().contains("extra"), before);
+		extra(p, 20.0);
+
+		JsonNode copy = pull(a, "").getRecords().get(0);
+		assertEquals(20.0, copy.get("extraDiscountPercentage").asDouble());
+		assertEquals("2027-01-25", copy.get("extraStartDate").asText());
+		assertEquals("2027-01-31", copy.get("extraEndDate").asText());
+		for (Store older : Arrays.asList(b, silent)) {
+			CopiesDownAnswerDTO answer = pull(older, "");
+			assertTrue(answer.getRemoved().isEmpty(), older.getCode());
+			assertEquals(before, answer.getRecords().get(0).toString(), older.getCode());
+		}
+		assertEquals(20.0, promotions.get(p.getId()).getExtraDiscountPercentage(), "the promotion itself is not touched");
+	}
+
+	@Test
+	@DisplayName("3.11.0 (ZEN): added, changed or removed on a promotion used in the network: a new copy each time")
+	void extraOfAUsedPromotion() throws Exception {
+		a.setAppVersion("3.11.0");
+		Promotion p = onEveryItem(create("P1"));
+		tickets.put("P1", new long[] { 2, 3 }); // used: its own percentage is locked
+		String cursor = pull(a, "").getCursor();
+		for (double percentage : new double[] { 20.0, 30.0, 0.0 }) {
+			extra(p, percentage);
+			CopiesDownAnswerDTO answer = pull(a, cursor);
+			assertEquals(Collections.singletonList("P1"), codes(answer), percentage + " %");
+			JsonNode copy = answer.getRecords().get(0);
+			assertEquals(percentage, copy.path("extraDiscountPercentage").asDouble(0.0));
+			assertEquals(percentage > 0, copy.has("extraStartDate") && copy.has("extraEndDate"));
+			cursor = answer.getCursor();
+		}
+		assertNothing(pull(a, cursor));
+	}
+
+	@Test
+	@DisplayName("3.11.0 (ZEN): the heartbeat that reaches 3.11.0 sends the promotions with an extra again, once, without a save;"
+			+ " only those addressed to the store; the others not")
+	void extrasFollowTheHeartbeat() throws Exception {
+		StoreService storeService = new StoreService();
+		inject(storeService, StoreService.class, "storeRepository", storeRepository());
+		inject(storeService, StoreService.class, "hoPromotions",
+				new StaticListableBeanFactory(Collections.singletonMap("promotions", service))
+						.getBeanProvider(HoPromotionService.class));
+		extra(onEveryItem(create("EXTRA")), 20.0);
+		extra(onEveryItem(createFor("ONLY-A", a.getId())), 20.0);
+		create("PLAIN");
+
+		beat(storeService, b, "3.10.0", "LOCAL", null);
+		CopiesDownAnswerDTO answer = pull(b, "");
+		assertEquals(new java.util.TreeSet<>(Arrays.asList("EXTRA", "PLAIN")), new java.util.TreeSet<>(codes(answer)));
+		assertTrue(answer.getRecords().stream().noneMatch(r -> r.has("extraDiscountPercentage")));
+		beat(storeService, b, "3.10.1", "LOCAL", null);
+		assertNothing(pull(b, answer.getCursor()));
+		beat(storeService, b, "3.11.0", "LOCAL", null); // upgraded
+		answer = pull(b, answer.getCursor());
+		assertEquals(Collections.singletonList("EXTRA"), codes(answer));
+		assertEquals(20.0, answer.getRecords().get(0).get("extraDiscountPercentage").asDouble());
+		beat(storeService, b, "3.11.0", "LOCAL", null);
+		beat(storeService, b, "3.11.1", "LOCAL", null);
+		assertNothing(pull(b, answer.getCursor()));
+	}
+
+	@Test
+	@DisplayName("3.11.0 (ZEN): storesWithoutExtra: the stores of the promotion too old for its extra, whose promotions are the"
+			+ " head office's; every store or a list; absent without an extra and in the list of the promotions")
+	void storesWithoutExtra() throws Exception {
+		a.setAppVersion("3.10.0");
+		a.setOwnerPromotions("HEAD_OFFICE");
+		b.setAppVersion("3.11.0");
+		b.setOwnerPromotions("HEAD_OFFICE");
+		Store own = store(3L, "RS03");
+		own.setAppVersion("3.9.1");
+		own.setOwnerPromotions("LOCAL");
+		Store closed = store(4L, "RS04");
+		closed.setAppVersion("3.9.1");
+		closed.setOwnerPromotions("HEAD_OFFICE");
+		closed.setActive(false);
+		store(5L, "RS05"); // never heard
+		Store old = store(6L, "RS00");
+		old.setAppVersion("3.9.1");
+		old.setOwnerPromotions("HEAD_OFFICE");
+
+		Promotion p = onEveryItem(create("P1"));
+		assertNull(service.getTargets(p.getId()).getStoresWithoutExtra());
+		String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(service.getTargets(p.getId()));
+		assertFalse(json.contains("storesWithoutExtra"), json);
+		extra(p, 20.0);
+		assertEquals("[RS00 3.9.1, RS01 3.10.0]", without(service.getTargets(p.getId())));
+		assertEquals("[RS01 3.10.0]", without(service.setTargets(p.getId(), targets(false, a.getId(), b.getId(), 3L, 4L, 5L))));
+		assertEquals("[]", without(service.setTargets(p.getId(), targets(false, b.getId()))));
+		assertNull(service.listTargets().get(0).getStoresWithoutExtra());
+
+		PromotionWithTargetsDTO body = new PromotionWithTargetsDTO();
+		Promotion created = percentPromotion(p);
+		created.setId(null);
+		created.setCode("P2");
+		created.setExtraDiscountPercentage(10.0);
+		created.setExtraStartDate(LocalDate.of(2027, 1, 25));
+		body.setPromotion(created);
+		assertEquals("[RS00 3.9.1, RS01 3.10.0]",
+				without((PromotionTargetsDTO) service.createWithTargets(body).get("targets")), "the answer of the creation");
+	}
+
+	private static String without(PromotionTargetsDTO view) {
+		return view.getStoresWithoutExtra().stream().map(s -> s.getCode() + " " + s.getAppVersion())
+				.collect(Collectors.toList()).toString();
+	}
+
 	private static final String LEVELS = "0f3c1f7e-8f4e-4a53-9a39-52f3e8f0a111,7b1d7a1c-2c55-4a0e-8f55-0c6a2f9be222";
 
 	private static Store uses(Store store, String version, String loyaltyOwner, Boolean loyaltyEnabled) {
@@ -796,6 +936,9 @@ class HoPromotionServiceTest {
 
 	private StoreRepository storeRepository() {
 		return InMemoryDownTables.proxy(StoreRepository.class, (method, args) -> {
+			if ("findAll".equals(method)) { // 3.11.0: every store, for the ones without the extra
+				return new ArrayList<>(stores.values());
+			}
 			if ("findAllById".equals(method)) {
 				List<Store> found = new ArrayList<>();
 				for (Object id : (Iterable<?>) args[0]) {

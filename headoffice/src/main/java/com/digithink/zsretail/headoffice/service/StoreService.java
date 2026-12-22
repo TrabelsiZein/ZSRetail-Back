@@ -516,6 +516,10 @@ public class StoreService extends _BaseService<Store, Long> {
 		if (reserved != null && HoPromotionService.receivesTargets(before) != HoPromotionService.receivesTargets(version)) {
 			reserved.targetsForStore(id);
 		}
+		// 3.11.0 (ZEN): the extra percentages of its promotions, which it had without them while older
+		if (reserved != null && !HoPromotionService.receivesExtra(before) && HoPromotionService.receivesExtra(version)) {
+			reserved.extrasForStore(id);
+		}
 		if (loyalty != null && !HoLoyaltyService.keepsLevelKeys(before) && HoLoyaltyService.keepsLevelKeys(version)) {
 			loyalty.levelKeysForStore(id);
 		}

@@ -374,6 +374,37 @@ class PromotionDownHandlerTest {
 	}
 
 	@Test
+	@DisplayName("3.11.0 (ZEN): the extra percentage and its days stored as they come; twice, nothing written; changed on a used"
+			+ " promotion; removed at the head office: removed here; a copy of before compares equal")
+	void extraPercentage() throws Exception {
+		Promotion p = hoPromotion("SOLDES", PromotionScope.ALL_ITEMS);
+		assertFalse(copy(p).toString().toLowerCase().contains("extra"), "without one: the JSON of before");
+		assertEquals(1, apply(p).getApplied());
+		p.setExtraDiscountPercentage(20.0);
+		p.setExtraStartDate(LocalDate.of(2026, 10, 25));
+		p.setExtraEndDate(LocalDate.of(2026, 10, 31));
+		assertEquals(1, apply(p).getApplied());
+		assertEquals(20.0, stored("SOLDES").getExtraDiscountPercentage());
+		assertEquals(LocalDate.of(2026, 10, 25), stored("SOLDES").getExtraStartDate());
+		assertEquals(LocalDate.of(2026, 10, 31), stored("SOLDES").getExtraEndDate());
+		assertEquals(1, apply(p).getUnchanged());
+
+		usages.put(stored("SOLDES").getId(), 3L); // used here: the head office's change is applied all the same
+		p.setExtraDiscountPercentage(30.0);
+		p.setExtraEndDate(null);
+		assertEquals(1, apply(p).getApplied());
+		assertEquals(30.0, stored("SOLDES").getExtraDiscountPercentage());
+		assertNull(stored("SOLDES").getExtraEndDate());
+
+		p.setExtraDiscountPercentage(null);
+		p.setExtraStartDate(null);
+		assertEquals(1, apply(p).getApplied());
+		assertNull(stored("SOLDES").getExtraDiscountPercentage());
+		assertNull(stored("SOLDES").getExtraStartDate());
+		assertEquals(1, apply(p).getUnchanged(), "a copy of before");
+	}
+
+	@Test
 	@DisplayName("D4: a reserved copy is linked by code to the head office's convention at this store; the same copy twice"
 			+ " changes nothing; a public copy carries no convention, stored for everybody as before")
 	void reservedLinkedByCode() throws Exception {

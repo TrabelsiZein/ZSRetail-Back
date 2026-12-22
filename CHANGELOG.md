@@ -46,7 +46,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **"Remise supplémentaire" on a promotion** (ZEN; `docs/modules/promotion.md`, "Remise supplémentaire"), back end, step B1: an
   optional extra percentage with its own dates (`extraDiscountPercentage`, `extraStartDate`, `extraEndDate`), taken on the price
   after the promotion. Its save rule (`PROMOTION_EXTRA_PERCENTAGE`, `_KIND`, `_DATES`), never locked by a sale, its line in the
-  event log. Not sent to the stores of a head office yet (B5). Step B2: the price call and the cart pass give the total as the
+  event log. Step B2: the price call and the cart pass give the total as the
   line's one discount (50 % then 20 %: 60 %; a fixed amount: one amount for the line, on its paid pieces only) and
   `promotionExtraPercentage` when an extra is taken. The choice of the promotion does not change; the ERP discount, member and
   convention prices are compared on the total. Step B3: the till sends `promotionExtraPercentage` back on each line of a sale, a
@@ -54,7 +54,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   discount, else nothing and a WARN in the log. Never applied again, never a refusal; a split payment copies them. Step B4: the
   two values in a ticket's detail (a store and a head office) and in the ticket's copy to the head office (only when set: the
   copies of before keep their hash); `totalExtraDiscount` in the promotions report, the other totals unchanged;
-  `extraDiscountPercentage`, `extraStartDate`, `extraEndDate` on each row of the promotions of an item.
+  `extraDiscountPercentage`, `extraStartDate`, `extraEndDate` on each row of the promotions of an item. Step B5: a head office
+  sends the extra with the promotion (the copy of any other promotion is unchanged: nothing is sent again). A store older than
+  3.11.0 receives the promotion without it and gets it by itself after its upgrade; `promotionExtraIgnored` on each store and
+  `storesWithoutExtra` in a promotion's targets name those stores.
 
 ### Fixes
 - The limit of the loyalty points used on a ticket is checked against the ticket's own lines, no longer against the total the

@@ -118,6 +118,18 @@ public class PromotionCopyDTO {
 	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 	private PromotionClearance clearanceCondition;
 
+	/**
+	 * 3.11.0 (ZEN, "Remise supplémentaire"): the extra percentage and its days, as stored. Not written for a promotion
+	 * without one, whose copy is the JSON of before. Never sent to a store older than 3.11.0, which gets the promotion
+	 * without them (HoPromotionService.receivesExtra).
+	 */
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Double extraDiscountPercentage;
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private LocalDate extraStartDate;
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private LocalDate extraEndDate;
+
 	/** The copy of a promotion; reads its lazy group items and benefit item (call inside a transaction). */
 	public static PromotionCopyDTO of(Promotion promotion) {
 		PromotionCopyDTO copy = new PromotionCopyDTO();
@@ -170,6 +182,17 @@ public class PromotionCopyDTO {
 		}
 		copy.clearanceCondition = promotion.getClearanceCondition() == PromotionClearance.ALL ? null
 				: promotion.getClearanceCondition();
+		copy.extraDiscountPercentage = promotion.getExtraDiscountPercentage();
+		copy.extraStartDate = promotion.getExtraStartDate();
+		copy.extraEndDate = promotion.getExtraEndDate();
 		return copy;
+	}
+
+	/** 3.11.0: the same promotion without its extra percentage, for a store that does not know it: the copy of before. */
+	public PromotionCopyDTO withoutExtra() {
+		extraDiscountPercentage = null;
+		extraStartDate = null;
+		extraEndDate = null;
+		return this;
 	}
 }

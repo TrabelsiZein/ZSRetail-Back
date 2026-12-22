@@ -624,6 +624,25 @@ class StoreServiceTest {
 	}
 
 	@Test
+	@DisplayName("3.11.0 (ZEN): promotionExtraIgnored in the store's JSON: its promotions the head office's and a version before"
+			+ " 3.11.0; false for its own promotions, a store never heard; not read from a client")
+	void promotionExtraIgnored() throws Exception {
+		com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper()
+				.findAndRegisterModules();
+		String[][] cases = { { "3.10.0", "HEAD_OFFICE", "true" }, { "3.9.1", "HEAD_OFFICE", "true" },
+				{ "3.11.0", "HEAD_OFFICE", "false" }, { "3.11.1", "HEAD_OFFICE", "false" }, { "4.0.0", "HEAD_OFFICE", "false" },
+				{ "3.10.0", "LOCAL", "false" }, { "3.10.0", null, "false" }, { null, "HEAD_OFFICE", "false" } };
+		for (String[] one : cases) {
+			Store store = new Store();
+			store.setAppVersion(one[0]);
+			store.setOwnerPromotions(one[1]);
+			com.fasterxml.jackson.databind.JsonNode node = json.readTree(json.writeValueAsString(store));
+			assertEquals(one[2], node.get("promotionExtraIgnored").asText(), java.util.Arrays.toString(one));
+		}
+		assertFalse(json.readValue("{\"promotionExtraIgnored\":true}", Store.class).isPromotionExtraIgnored());
+	}
+
+	@Test
 	@DisplayName("3.10.0: the store's address: trimmed, kept when not sent, cleared by a blank; only http or https, refused"
 			+ " before anything is saved")
 	void webAddress() throws Exception {

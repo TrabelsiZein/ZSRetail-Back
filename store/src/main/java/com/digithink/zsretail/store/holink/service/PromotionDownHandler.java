@@ -492,6 +492,11 @@ public class PromotionDownHandler implements DownHandler {
 		promotion.setTargets(PromotionTargetRule.targets(copy.getScope(),
 				copy.getTargetCodes() == null ? Collections.emptyList() : copy.getTargetCodes()));
 		promotion.setClearanceCondition(copy.getClearanceCondition());
+		// 3.11.0 (ZEN): the extra percentage and its days as they come (the head office checked them); absent: none, also on a
+		// promotion that had one
+		promotion.setExtraDiscountPercentage(copy.getExtraDiscountPercentage());
+		promotion.setExtraStartDate(copy.getExtraStartDate());
+		promotion.setExtraEndDate(copy.getExtraEndDate());
 		return promotion;
 	}
 

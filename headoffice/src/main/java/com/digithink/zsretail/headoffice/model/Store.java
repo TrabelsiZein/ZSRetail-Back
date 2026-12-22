@@ -14,6 +14,7 @@ import javax.persistence.Table;
 
 import com.digithink.zsretail.core.model._BaseEntity;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
+import com.digithink.zsretail.core.model.enumeration.DataOwner;
 import com.digithink.zsretail.headoffice.enumeration.InvoiceRhythm;
 import com.digithink.zsretail.headoffice.enumeration.StoreKind;
 import com.digithink.zsretail.headoffice.enumeration.SupplyPriceMode;
@@ -33,7 +34,8 @@ import lombok.ToString;
 @Entity
 @Table(name = "ho_store")
 // Task 3.6: computed from the owner columns, sent, never read back (a getter-only Map would otherwise be filled)
-@JsonIgnoreProperties(value = { "ownership", "salesUpstreams", "foreignVouchersWithoutSalesPush" }, allowGetters = true)
+@JsonIgnoreProperties(value = { "ownership", "salesUpstreams", "foreignVouchersWithoutSalesPush",
+		"promotionExtraIgnored" }, allowGetters = true)
 @Data
 @EqualsAndHashCode(callSuper = false)
 @NoArgsConstructor
@@ -309,6 +311,51 @@ public class Store extends _BaseEntity {
 	public boolean isWithoutSalesPush() {
 		List<String> upstreams = getSalesUpstreams();
 		return upstreams != null && !upstreams.contains("HEAD_OFFICE");
+	}
+
+	/** 3.11.0 (ZEN): the first version that knows a promotion's extra percentage ("Remise supplémentaire"). */
+	static final int[] PROMOTION_EXTRA_FROM_VERSION = { 3, 11, 0 };
+
+	/** 3.11.0: whether a store reporting this version receives the extra of its promotions; unknown (no heartbeat): no. */
+	public static boolean knowsPromotionExtra(String version) {
+		return versionAtLeast(version, PROMOTION_EXTRA_FROM_VERSION);
+	}
+
+	/**
+	 * 3.11.0: its promotions are the head office's and its version is too old for their extra percentage: it receives them
+	 * without it (the Stores page's warning, and the promotion's: PromotionTargetsDTO.storesWithoutExtra). False while the
+	 * store has reported nothing, as for the promotions of 3.10.0.
+	 */
+	@JsonProperty("promotionExtraIgnored")
+	public boolean isPromotionExtraIgnored() {
+		return appVersion != null && DataOwner.HEAD_OFFICE.name().equals(ownerPromotions) && !knowsPromotionExtra(appVersion);
+	}
+
+	/** Whether a version a store reports is this one ({ 3, 6, 0 }) or later, part by part as numbers; unknown: no. */
+	public static boolean versionAtLeast(String version, int[] first) {
+		if (version == null) {
+			return false;
+		}
+		List<Integer> parts = new ArrayList<>();
+		for (String part : version.trim().split("[^0-9]+")) {
+			if (!part.isEmpty() && parts.size() < first.length) {
+				try {
+					parts.add(Integer.parseInt(part));
+				} catch (NumberFormatException e) {
+					return false;
+				}
+			}
+		}
+		if (parts.isEmpty()) {
+			return false;
+		}
+		for (int i = 0; i < first.length; i++) {
+			int value = i < parts.size() ? parts.get(i) : 0;
+			if (value != first[i]) {
+				return value > first[i];
+			}
+		}
+		return true;
 	}
 
 	/** 3.7.0, part 3f: the vouchers switch on and no sales push (the Stores page's warning, part 3g). */

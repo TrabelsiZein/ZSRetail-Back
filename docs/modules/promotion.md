@@ -328,7 +328,7 @@ promotion is for. `ALL` is stored as null: every promotion of before is for all 
 A promotion may carry one extra percentage with its own dates, automatic, on all its articles, taken on the price after the
 promotion: 50 % from the 1st to the 31st, then 20 % more from the 25th: 100 → 50 → 40 (60 % in all, not 70 %). No second
 promotion: the line keeps one promotion and one discount. Built so far: the fields and the save rule (B1), the price (B2), the
-extra kept on the sale's lines (B3), its reading (B4). Not yet: the copy to the stores (B5), the pages.
+extra kept on the sale's lines (B3), its reading (B4), the copy to the stores (B5). The pages: the front.
 
 - **Fields** (`Promotion.extraDiscountPercentage`, `extraStartDate`, `extraEndDate`; all null: no extra, every promotion of
   before). Whole days, the last one included. No end: it stops with the promotion.
@@ -347,8 +347,6 @@ extra kept on the sale's lines (B3), its reading (B4). Not yet: the copy to the 
 | No start; the end before the start; outside the promotion's dates (a promotion without a start or an end sets no limit on that side) | `PROMOTION_EXTRA_DATES` (`reason`: `START_REQUIRED`, `END_BEFORE_START`, `BEFORE_PROMOTION`, `AFTER_PROMOTION`; `start`, `end`, `promotionStart`, `promotionEnd`) |
 
 - **Event log**: "Remise supplémentaire : 20 % du 25/01 au 31/01" ("à partir du 25/01" without an end), only with an extra.
-- **Head office**: the fields are not in the copy to the stores yet (B5): until then an extra saved at a head office gives
-  nothing at its stores.
 - SQL: `db/3.11.0/update.sql`, section `promotion-extra` (this step's columns and the ones of the steps below). Tests:
   `PromotionExtraRuleTest`, `AdminEventsTest.promotionExtra`.
 
@@ -414,6 +412,26 @@ extra kept on the sale's lines (B3), its reading (B4). Not yet: the copy to the 
   `price.promotionExtraPercentage`.
 - Tests: `PromotionReportExtraTest`, `SalesCopyMapperTest.promotionExtra`, `HoPromotionExtraColumnsTest`,
   `ConsolidatedSalesServiceTest`, `PromotionExtraRuleTest.rowOfAnItem`.
+
+**From a head office to its stores** (B5):
+
+- **The copy** (`PromotionCopyDTO`) carries `extraDiscountPercentage`, `extraStartDate` and `extraEndDate`, each only when set: any
+  other promotion's copy is the JSON of before, so nothing is sent again at the upgrade.
+- **To a store of 3.11.0 or later.** An older store, or one never heard, receives the promotion without its extra: it is never
+  held back (`HoPromotionService.receivesExtra`). That store gives 50 %, not 60 %.
+- **After its upgrade**: the heartbeat that reaches 3.11.0 records the promotions with an extra again for that store
+  (`extrasForStore`), and its next pull brings them.
+- **At the store** (`PromotionDownHandler`): the three values are saved as they come; an extra removed at the head office is
+  removed.
+- **On a used promotion** too, the extra added, changed or removed starts a new copy, as every save.
+- **Which stores will not give it**, for the pages: `promotionExtraIgnored` (true, false) on each store of
+  `GET /admin/headoffice/stores` and of `GET /admin/headoffice/store-options`: its promotions are the head office's and its
+  version is before 3.11.0. `storesWithoutExtra` (`[{id, code, name, appVersion}]`, by code) in the targets of one promotion
+  (`GET` and `PUT /admin/headoffice/promotions/{id}/targets`, `targets` of the creation), only for a promotion with an extra:
+  the active stores it is addressed to that ignore it, `[]` when none. A store never heard is in neither: its version is not
+  known yet.
+- Tests: `HoPromotionServiceTest` (`extraToTheStoresThatKnowIt`, `extraOfAUsedPromotion`, `extrasFollowTheHeartbeat`,
+  `storesWithoutExtra`), `PromotionDownHandlerTest.extraPercentage`, `StoreServiceTest.promotionExtraIgnored`.
 
 ### Several targets, division and soldé condition at the stores (3.10.0, ZEN)
 

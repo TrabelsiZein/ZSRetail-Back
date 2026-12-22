@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -34,6 +35,25 @@ public class PromotionTargetsDTO {
 
 	/** {id, code, name, active, ownership} of each listed store; answer only (the single promotion view). */
 	private List<StoreOptionDTO> stores;
+
+	/**
+	 * 3.11.0 (ZEN): of the active stores the promotion is addressed to (every store included), those that receive it without
+	 * its extra percentage, too old for it (Store.isPromotionExtraIgnored), by code; answer only (the single promotion view),
+	 * only for a promotion with an extra, empty when every store gives it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private List<StoreWithoutExtraDTO> storesWithoutExtra;
+
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	public static class StoreWithoutExtraDTO {
+		private Long id;
+		private String code;
+		private String name;
+		/** The version it reported last. */
+		private String appVersion;
+	}
 
 	@Data
 	@NoArgsConstructor

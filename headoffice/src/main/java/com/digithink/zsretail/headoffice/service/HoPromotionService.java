@@ -108,6 +108,7 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 		boolean reservedAllowed = receivesReserved(store.getAppVersion());
 		boolean membersAllowed = receivesMembers(store.getAppVersion(), store.getOwnerLoyalty(), store.getLoyaltyEnabled());
 		boolean targetsAllowed = receivesTargets(store.getAppVersion());
+		boolean extraAllowed = receivesExtra(store.getAppVersion());
 		Map<Long, String> conventionCodes = reservedAllowed ? conventionCodesOf(found) : new HashMap<>();
 		Map<String, JsonNode> copies = new LinkedHashMap<>();
 		for (Promotion promotion : found) {
@@ -135,7 +136,9 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 				}
 				promotion.setConventionCode(conventionCode); // read only: the copy's code
 			}
-			copies.put(promotion.getCode(), COPY_MAPPER.valueToTree(PromotionCopyDTO.of(promotion)));
+			PromotionCopyDTO copy = PromotionCopyDTO.of(promotion);
+			// 3.11.0 (ZEN): never held back for its extra percentage: an older store gives the promotion alone
+			copies.put(promotion.getCode(), COPY_MAPPER.valueToTree(extraAllowed ? copy : copy.withoutExtra()));
 		}
 		return copies;
 	}
@@ -178,31 +181,14 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 				|| PromotionTargetRule.hasTargets(promotion);
 	}
 
-	/** Whether a version a store reports is this one ({ 3, 6, 0 }) or later, part by part as numbers; unknown: no. */
+	/** 3.11.0 (ZEN): whether a store reporting this version gets the extra percentage of its promotions; unknown: no. */
+	static boolean receivesExtra(String version) {
+		return Store.knowsPromotionExtra(version);
+	}
+
+	/** {@link Store#versionAtLeast}. */
 	static boolean atLeast(String version, int[] first) {
-		if (version == null) {
-			return false;
-		}
-		List<Integer> parts = new ArrayList<>();
-		for (String part : version.trim().split("[^0-9]+")) {
-			if (!part.isEmpty() && parts.size() < first.length) {
-				try {
-					parts.add(Integer.parseInt(part));
-				} catch (NumberFormatException e) {
-					return false;
-				}
-			}
-		}
-		if (parts.isEmpty()) {
-			return false;
-		}
-		for (int i = 0; i < first.length; i++) {
-			int value = i < parts.size() ? parts.get(i) : 0;
-			if (value != first[i]) {
-				return value > first[i];
-			}
-		}
-		return true;
+		return Store.versionAtLeast(version, first);
 	}
 
 	/** 3.6.0, D4: the conventions of these promotions, id to code, in one query; none without the repository. */
@@ -240,6 +226,14 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 	 */
 	public void targetsForStore(Long storeId) {
 		recordAgain(storeId, HoPromotionService::needsTargets);
+	}
+
+	/**
+	 * 3.11.0 (ZEN): a store whose reported version just reached 3.11.0 (StoreService.recordContact): the promotions with an
+	 * extra percentage addressed to it, in the same way: it had them without it.
+	 */
+	public void extrasForStore(Long storeId) {
+		recordAgain(storeId, p -> p.getExtraDiscountPercentage() != null);
 	}
 
 	private void recordAgain(Long storeId, Predicate<Promotion> which) {
@@ -516,7 +510,19 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 			}
 			options.sort((a, b) -> a.getCode().compareToIgnoreCase(b.getCode()));
 			dto.setStores(options);
+			if (promotion.getExtraDiscountPercentage() != null) {
+				dto.setStoresWithoutExtra(withoutExtra(current));
+			}
 		}
 		return dto;
+	}
+
+	/** 3.11.0 (ZEN): the active stores among these that receive a promotion without its extra percentage, by code. */
+	private List<PromotionTargetsDTO.StoreWithoutExtraDTO> withoutExtra(StoreTargets current) {
+		List<Store> addressed = current.isAllStores() ? stores.findAll() : stores.findAllById(current.getStoreIds());
+		return addressed.stream().filter(store -> !Boolean.FALSE.equals(store.getActive()) && store.isPromotionExtraIgnored())
+				.map(store -> new PromotionTargetsDTO.StoreWithoutExtraDTO(store.getId(), store.getCode(), store.getName(),
+						store.getAppVersion()))
+				.sorted((one, two) -> one.getCode().compareToIgnoreCase(two.getCode())).collect(Collectors.toList());
 	}
 }
