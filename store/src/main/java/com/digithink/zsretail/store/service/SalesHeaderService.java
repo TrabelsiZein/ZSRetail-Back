@@ -2570,9 +2570,15 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				: null);
 	}
 
+	/** 3.11.0: the till sent a discount of its own with this line (a promotion's, the ERP's it applied, or a manual one). */
+	private static boolean hasOwnDiscount(ProcessSaleRequestDTO.SaleLineDTO line) {
+		return positive(line.getDiscountPercentage()) || positive(line.getDiscountAmount());
+	}
+
 	/**
 	 * Apply pricing from PricingService to a sales line
-	 * Calculates price and discount based on SalesPrice and SalesDiscount tables
+	 * Calculates price and discount based on SalesPrice and SalesDiscount tables; 3.11.0: the discount only when the till
+	 * sent none (a held ticket kept the ERP's percentage beside a total made with the promotion's)
 	 */
 	private void applyPricingToSalesLine(SalesLine salesLine, Item item, Customer customer,
 			ProcessSaleRequestDTO.SaleLineDTO lineDTO) {
@@ -2592,8 +2598,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// 2.2.1: a decimal quantity's amounts are computed in one place, from the same price and discount as a direct
 		// sale (the till's, else the ones found here), so a parked ticket ends with the same total
 		if (!Quantities.isWhole(lineDTO.getQuantity())) {
-			Double percentage = lineDTO.getDiscountPercentage() != null ? lineDTO.getDiscountPercentage()
-					: discountPercentage;
+			// 3.11.0: the till's fixed amount too (the ERP's percentage took its place)
+			Double percentage = lineDTO.getDiscountPercentage() != null || hasOwnDiscount(lineDTO)
+					? lineDTO.getDiscountPercentage() : discountPercentage;
 			applyDecimalLineAmounts(salesLine, lineDTO.getUnitPrice() != null ? lineDTO.getUnitPrice() : unitPriceHT,
 					lineDTO.getVatPercent() != null ? lineDTO.getVatPercent() : item.getDefaultVAT(), percentage,
 					percentage != null ? null : lineDTO.getDiscountAmount());
@@ -2607,8 +2614,22 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		salesLine.setUnitPrice(unitPriceHT);
 		salesLine.setLineTotal(lineTotalHT);
 
-		// Set discount fields - prioritize SalesDiscount, then use DTO discount
-		if (discountPercentage != null) {
+		// Set discount fields. 3.11.0: the till's own discount first, over the ERP's percentage: it is the one the line's
+		// total holds (the engine chose between the two, or the cashier typed it). As a direct sale: its percentage and its
+		// amount as sent, the total before VAT with it. The ERP's percentage only on a line without its own
+		if (discountPercentage != null && hasOwnDiscount(lineDTO)) {
+			salesLine.setDiscountPercentage(lineDTO.getDiscountPercentage());
+			salesLine.setDiscountAmount(lineDTO.getDiscountAmount());
+			if (lineDTO.getLineTotal() != null) {
+				lineTotalHT = lineDTO.getLineTotal();
+			} else {
+				Integer vat = lineDTO.getVatPercent() != null ? lineDTO.getVatPercent() : item.getDefaultVAT();
+				double withVat = 1.0 + (vat != null ? vat : 0) / 100.0;
+				lineTotalHT -= LineDiscounts.money(lineTotalHT * withVat, lineDTO.getDiscountPercentage(),
+						lineDTO.getDiscountAmount()) / withVat;
+			}
+			salesLine.setLineTotal(lineTotalHT);
+		} else if (discountPercentage != null) {
 			salesLine.setDiscountPercentage(discountPercentage);
 			// Calculate discount amount from percentage
 			Double discountAmount = lineTotalHT * (discountPercentage / 100.0);

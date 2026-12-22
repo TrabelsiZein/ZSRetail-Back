@@ -387,8 +387,11 @@ extra kept on the sale's lines (B3), its reading (B4). Not yet: the copy to the 
   payment takes (copied from the held line). Never on a free line. A held line's quantity counts its free pieces and its
   amounts do not: `freeQuantity` is taken off first.
 - A held ticket gives the percentage back with its lines: the till sends it again at the payment.
-- **A held ticket whose article has an ERP discount** (behaviour of before): the hold and the payment of a held ticket store the
-  ERP's percentage over the till's (`applyPricingToSalesLine`), so nothing is kept there (WARN).
+- **The discount of a held ticket** (3.11.0, every promotion, with an extra or not): a ticket held, updated, then paid stores on
+  each line the discount the till applied (its percentage or amount, its source, its promotion), as a direct sale. Before, an
+  article with an ERP discount took the ERP's percentage beside a total made with the promotion's. The ERP's percentage is
+  stored only on a line the till sent without a discount (`SalesHeaderService.applyPricingToSalesLine`,
+  `HeldTicketDiscountTest`).
 - A return and the ERP read the line's one discount, as before: 100 at 50 % then 20 % gives back 40.
 - The promotion inside a ticket's JSON never shows its extra of today (`SalesLine`, `SalesHeader`): only the line's own values
   count.

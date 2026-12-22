@@ -15,15 +15,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
-import com.digithink.zsretail.core.dto.PricingResult;
-import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
-import com.digithink.zsretail.core.service.PricingService;
-import com.digithink.zsretail.core.support.InMemoryStock;
 import com.digithink.zsretail.core.utils.PromotionExtra;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO.SaleLineDTO;
@@ -181,21 +177,6 @@ class PromotionExtraSaleTest {
 		}
 		kept(sold(sent(a, "1", percent, 60.0, 60.001, 20.0)).get(0), 20.0, 10.0); // one millime
 		assertEquals(wrong.length, warnings().size());
-	}
-
-	@Test
-	@DisplayName("A held ticket whose article has an ERP discount: the hold stores the ERP's (as before), so no extra beside it")
-	void erpDiscountAtTheHold() throws Exception {
-		InMemoryStock.set(f.sales, SalesHeaderService.class, "pricingService", new PricingService() {
-			@Override
-			public PricingResult calculateItemPrice(Item i, Customer c, BigDecimal quantity, String responsibilityCenter) {
-				return new PricingResult(i.getUnitPrice() / 1.19, false, 10.0, "ITEM");
-			}
-		});
-		SalesHeader held = f.sales.savePendingSale(f.request(sent(a, "1", percent, 60.0, 60.0, 20.0)), f.cashier);
-		assertEquals(10.0, f.linesOf(held).get(0).getDiscountPercentage());
-		none(f.linesOf(held).get(0));
-		assertEquals(1, warnings().size());
 	}
 
 	@Test

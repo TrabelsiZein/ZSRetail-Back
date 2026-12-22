@@ -63,6 +63,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   filter of its own (the page must send `type`). The pages keep their order when promotions share a priority and a creation time.
 - The return of a ticket paid with points only gives the points back and makes no return voucher of 0.000; the reduction sent
   to the ERP is never above 100 %; the event of the sale says it was paid with points.
+- A ticket held, updated, then paid keeps on each line the discount the till applied (its percentage or amount, its source), as
+  a direct sale: an article with an ERP discount took the ERP's percentage beside a total made with the promotion's. Its total
+  before VAT follows the same discount. The ERP's percentage stays on a line the till sent without a discount.
 
 ### DB script
 - `db/3.11.0/update.sql`: the version check (3.10.0 / 3.11.0), an empty `release-notes` section and `APP_VERSION` 3.11.0.
