@@ -22,7 +22,7 @@ import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO.SaleLineDTO;
 
 /**
  * 3.11.0 (docs/modules/promotion.md, "The discount of a held ticket"): a ticket held, updated, then paid stores on each line
- * the discount the till applied, never the ERP's percentage in its place; a line without its own discount keeps the ERP's.
+ * the discount the till applied, never the ERP's percentage in its place, nor beside a line sent at full price.
  * An article at 100, VAT included (19 %).
  */
 class HeldTicketDiscountTest {
@@ -97,7 +97,8 @@ class HeldTicketDiscountTest {
 	}
 
 	@Test
-	@DisplayName("A line without its own discount (none, or 0): the ERP's percentage and its amount before VAT, as before")
+	@DisplayName("A line sent at full price (no discount, or 0): full price, never the ERP's percentage beside it; sent without"
+			+ " its totals: worked out here, the ERP's percentage in them")
 	void noOwnDiscount() throws Exception {
 		erp = 10.0;
 		SaleLineDTO zero = SaleFixture.line(a, "1");
@@ -105,12 +106,20 @@ class HeldTicketDiscountTest {
 		zero.setDiscountAmount(0.0);
 		for (SaleLineDTO sent : new SaleLineDTO[] { SaleFixture.line(a, "1"), zero }) {
 			SalesLine line = held(sent);
-			assertEquals(10.0, line.getDiscountPercentage());
-			assertEquals(HT * 0.1, line.getDiscountAmount(), 1e-9);
-			assertEquals(HT * 0.9, line.getLineTotal(), 1e-9);
+			assertEquals(sent.getDiscountPercentage(), line.getDiscountPercentage());
+			assertEquals(sent.getDiscountAmount(), line.getDiscountAmount());
+			assertEquals(HT, line.getLineTotal(), 1e-9);
 			assertEquals(100.0, line.getLineTotalIncludingVat(), 1e-9);
 			assertNull(line.getDiscountSource());
 		}
+		SaleLineDTO noTotals = SaleFixture.line(a, "1");
+		noTotals.setLineTotal(null);
+		noTotals.setVatAmount(null);
+		noTotals.setLineTotalIncludingVat(null);
+		SalesLine worked = held(noTotals);
+		assertEquals(10.0, worked.getDiscountPercentage());
+		assertEquals(HT * 0.9, worked.getLineTotal(), 1e-9);
+		assertEquals(90.0, worked.getLineTotalIncludingVat(), 1e-9);
 		SalesLine decimal = held(SaleFixture.line(a, "0.500")); // worked out by the server, the ERP's percentage in it
 		assertEquals(10.0, decimal.getDiscountPercentage());
 		assertEquals(45.0, decimal.getLineTotalIncludingVat(), 1e-9);

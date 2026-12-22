@@ -389,9 +389,11 @@ below, and **The five cards of the form** to enter it.
 - A held ticket gives the percentage back with its lines: the till sends it again at the payment.
 - **The discount of a held ticket** (3.11.0, every promotion, with an extra or not): a ticket held, updated, then paid stores on
   each line the discount the till applied (its percentage or amount, its source, its promotion), as a direct sale. Before, an
-  article with an ERP discount took the ERP's percentage beside a total made with the promotion's. The ERP's percentage is
-  stored only on a line the till sent without a discount and without free pieces (`SalesHeaderService.applyPricingToSalesLine`,
-  `HeldTicketDiscountTest`).
+  article with an ERP discount took the ERP's percentage beside a total made with the promotion's. A line sent at full price
+  stays at full price too: a "buy N, get M" that gives this line no free piece was chosen over the ERP discount, so no discount
+  is stored (it took the ERP's, 10 % and 27 before VAT for 3 at 11.90, beside the 35.70 paid). An ERP discount the till applied
+  comes with the line and is kept. The server works out the ERP's percentage itself only for a line sent without its total
+  (`SalesHeaderService.applyPricingToSalesLine`, `HeldTicketDiscountTest`, `HeldLineAmountsTest`).
 - **The total before VAT of a held line** (3.11.0): with a discount, with an ERP discount on the article or not, it is the till's, as a
   direct sale stores it (`storeLineAmounts`, the one place of both): 2 x 11.90 at 10 % off is 18 before VAT and 21.42. Before, the
   discount, VAT included, was taken off the total before VAT (17.62), at the hold, when held again and once paid; the

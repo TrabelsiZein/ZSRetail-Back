@@ -2556,8 +2556,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	/**
 	 * Apply pricing from PricingService to a sales line
 	 * Calculates price and discount based on SalesPrice and SalesDiscount tables; 3.11.0: the discount only when the till
-	 * sent none (a held ticket kept the ERP's percentage beside a total made with the promotion's). A line with the till's
-	 * discount, or its free pieces, has the total before VAT of a direct sale: the till's, never worked out again here
+	 * sent no total (a held ticket kept the ERP's percentage beside a total made without it). A line with the till's
+	 * discount, its free pieces, or at full price against an ERP discount, has the total before VAT of a direct sale: the
+	 * till's, never worked out again here
 	 */
 	private void applyPricingToSalesLine(SalesLine salesLine, Item item, Customer customer,
 			ProcessSaleRequestDTO.SaleLineDTO lineDTO) {
@@ -2595,9 +2596,11 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// total holds (the engine chose between the two, or the cashier typed it). As a direct sale: its percentage and its
 		// amount as sent, the total before VAT with it (the discount is VAT included: never taken off a total before VAT).
 		// The same for a line with free pieces, its promotion chosen over the ERP's discount: a held line's quantity counts
-		// them, its total does not. The ERP's percentage only on a line without its own discount and without free pieces
+		// them, its total does not; and for a line sent at full price while the article has an ERP discount (a "buy N, get M"
+		// that gives this line no free piece). The ERP's percentage only on a line sent without its total: worked out here
 		boolean freePieces = lineDTO.getFreeQuantity() != null && lineDTO.getFreeQuantity() > 0;
-		if (hasOwnDiscount(lineDTO) || freePieces) {
+		boolean fullPriceSent = positive(discountPercentage) && lineDTO.getLineTotal() != null;
+		if (hasOwnDiscount(lineDTO) || freePieces || fullPriceSent) {
 			salesLine.setDiscountPercentage(lineDTO.getDiscountPercentage());
 			salesLine.setDiscountAmount(lineDTO.getDiscountAmount());
 			if (lineDTO.getLineTotal() != null) {

@@ -149,6 +149,46 @@ class HeldLineAmountsTest {
 	}
 
 	@Test
+	@DisplayName("ERP 10 %, a line of \"buy N, get M\" that got no free piece (another line has it): full price, as sold directly")
+	void groupLineWithoutFreePiece() throws Exception {
+		erpDiscount(10.0);
+		SalesLine paid = likeADirectSale(groupLine(item("A", 11.9, 19)));
+		check(paid, 30.0, 5.7, 35.7);
+		assertNull(paid.getDiscountPercentage());
+		assertNull(paid.getDiscountAmount());
+		assertNull(paid.getDiscountSource());
+		check(likeADirectSale(groupLine(item("B", 10.0, 0))), 30.0, 0.0, 30.0); // VAT 0 %
+	}
+
+	@Test
+	@DisplayName("The same on a table paid in parts: the part and what is left at full price")
+	void splitGroupLineWithoutFreePiece() throws Exception {
+		erpDiscount(10.0);
+		SaleLineDTO first = groupLine(item("A", 11.9, 19));
+		SaleLineDTO left = groupLine(item("B", 11.9, 19));
+		SalesHeader table = f.sales.savePendingSale(f.request(first, left), f.cashier);
+		SalesHeader part = f.sales.splitAndPay(table.getId(), f.split(table, f.linesOf(table).get(0)), f.cashier);
+		check(f.linesOf(part).get(0), 30.0, 5.7, 35.7);
+		assertNull(f.linesOf(part).get(0).getDiscountPercentage());
+		assertEquals(35.7, part.getPaidAmount(), 1e-9);
+		assertEquals(30.0, table.getSubtotal(), 1e-9);
+	}
+
+	@Test
+	@DisplayName("A line that has the ERP discount keeps it, held, held again and paid: 10 %, 27, SALES_DISCOUNT")
+	void erpDiscountKept() throws Exception {
+		erpDiscount(10.0);
+		SaleLineDTO line = sent(item("A", 11.9, 19), "3", 0, 10.0, null);
+		line.setDiscountSource("SALES_DISCOUNT");
+		line.setPromotionId(null);
+		SalesLine paid = likeADirectSale(line);
+		check(paid, 27.0, 5.13, 32.13);
+		assertEquals(10.0, paid.getDiscountPercentage());
+		assertEquals(3.57, paid.getDiscountAmount(), 1e-9);
+		assertEquals("SALES_DISCOUNT", paid.getDiscountSource());
+	}
+
+	@Test
 	@DisplayName("A table paid in parts, an ERP discount and free pieces: the part and what is left as sold directly")
 	void splitFreePiecesOverErp() throws Exception {
 		erpDiscount(10.0);
@@ -178,6 +218,13 @@ class HeldLineAmountsTest {
 				return new PricingResult(i.getUnitPrice(), true, percentage, "ITEM");
 			}
 		});
+	}
+
+	/** 3 pieces at full price, as the till sends them: the promotion's id, no free piece, no discount and no source. */
+	private SaleLineDTO groupLine(Item item) {
+		SaleLineDTO line = sent(item, "3", 0, null, null);
+		line.setPromotionId(70L);
+		return line;
 	}
 
 	private static void noErpDiscount(SalesLine line) {

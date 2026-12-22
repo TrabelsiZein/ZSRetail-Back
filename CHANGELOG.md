@@ -72,7 +72,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   to the ERP is never above 100 %; the event of the sale says it was paid with points.
 - A ticket held, updated, then paid keeps on each line the discount the till applied (its percentage or amount, its source), as
   a direct sale: an article with an ERP discount took the ERP's percentage beside a total made with the promotion's. Its total
-  before VAT follows the same discount. The ERP's percentage stays on a line the till sent without a discount.
+  before VAT follows the same discount. The ERP's percentage is worked out only on a line sent without its total.
 - A line with a discount on a held ticket keeps the right total before VAT, the direct sale's: the discount, VAT included, was
   taken off a total before VAT (2 x 11.90 at 10 % off: 17.62 instead of 18), and a held line's free pieces were counted. The wrong
   figure stayed once the ticket was paid, and on the parts of a table paid in parts; invoices, returns, the sales and sellers
@@ -82,6 +82,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - A line with free pieces on a held ticket, of an article that also has an ERP discount, no longer takes the ERP's percentage: as a
   direct sale, none is stored (3 bought and 1 free at 11.90, ERP 10 %: 30 before VAT, it was 27 and 10 % once paid), on a ticket paid
   whole and on a table paid in parts. The ERP received that 10 %, never given. The amount paid does not change.
+- A line of a "buy N, get M" without a free piece on it, on a held ticket, of an article that also has an ERP discount, no longer
+  takes the ERP's percentage: as a direct sale, none is stored (3 at 11.90, ERP 10 %: 30 before VAT, it was 27 and 10 %). A line
+  with the ERP discount given at the till keeps it. The amount paid does not change.
 - A promotion of a fixed amount against an ERP discount: the two are compared in money on the line, no longer as a percentage of
   one piece. The amount is taken once for the line, so on several pieces the ERP discount may be the better one (article at 100, ERP
   20 %, 30 off, 2 pieces: 160, it was 170; one piece: 70, as before). A tie keeps the ERP discount; the choice is made again
