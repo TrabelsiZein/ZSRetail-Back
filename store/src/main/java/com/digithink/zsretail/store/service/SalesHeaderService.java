@@ -2594,10 +2594,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// Set discount fields. 3.11.0: the till's own discount first, over the ERP's percentage: it is the one the line's
 		// total holds (the engine chose between the two, or the cashier typed it). As a direct sale: its percentage and its
 		// amount as sent, the total before VAT with it (the discount is VAT included: never taken off a total before VAT).
-		// The same for a line with free pieces and no ERP discount: a held line's quantity counts them, its total does not.
-		// The ERP's percentage only on a line without its own
+		// The same for a line with free pieces, its promotion chosen over the ERP's discount: a held line's quantity counts
+		// them, its total does not. The ERP's percentage only on a line without its own discount and without free pieces
 		boolean freePieces = lineDTO.getFreeQuantity() != null && lineDTO.getFreeQuantity() > 0;
-		if (hasOwnDiscount(lineDTO) || (freePieces && !positive(discountPercentage))) {
+		if (hasOwnDiscount(lineDTO) || freePieces) {
 			salesLine.setDiscountPercentage(lineDTO.getDiscountPercentage());
 			salesLine.setDiscountAmount(lineDTO.getDiscountAmount());
 			if (lineDTO.getLineTotal() != null) {

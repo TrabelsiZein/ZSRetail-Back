@@ -79,6 +79,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   reports and the tickets' Excel export read it, and the ERP the percentage worked out from it for a fixed amount. The VAT, the
   total VAT included and the amount paid were right and do not change. The tickets already stored are not corrected; a ticket still
   on hold takes the right total when it is saved again or paid whole.
+- A line with free pieces on a held ticket, of an article that also has an ERP discount, no longer takes the ERP's percentage: as a
+  direct sale, none is stored (3 bought and 1 free at 11.90, ERP 10 %: 30 before VAT, it was 27 and 10 % once paid), on a ticket paid
+  whole and on a table paid in parts. The ERP received that 10 %, never given. The amount paid does not change.
 
 ### DB script
 - `db/3.11.0/update.sql`: the version check (3.10.0 / 3.11.0), an empty `release-notes` section and `APP_VERSION` 3.11.0.

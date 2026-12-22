@@ -165,7 +165,7 @@ Tests: `PromotionAllItemsScopeTest` (`freeTable`: buy 2 get 1 and buy 3 get 2, t
 ### Frontend — New Files
 
 - **`src/views/admin/PromotionsManagement.vue`** — Full CRUD admin page:
-  - Type picker (3 cards: Simple Discount, Quantity Promotion, Cart Discount)
+  - The offer first, in five cards since 3.11.0 (see **The five cards of the form**; before, three: Simple Discount, Quantity Promotion, Cart Discount)
   - Two-column modal with all fields; item search autocomplete for ITEM scope
   - Scope select: Item / Group of items / Family / Subfamily / All items, with Catégorie, Section and Division where the installation has them. The five levels take several targets (3.10.0, see **The form: several targets, division, soldé**). ALL_ITEMS shows no target picker, only a hint that more specific promotions take precedence (`admin.promotions.fields.allItemsHint`); the list shows just the scope badge
   - Fields locked when `usageCount > 0`: code, requiresCode, scope, item/family/subfamily, min quantity/amount, benefitType, discount/freeQuantity fields (name, dates, active, priority, time/day remain editable)
@@ -328,7 +328,8 @@ promotion is for. `ALL` is stored as null: every promotion of before is for all 
 A promotion may carry one extra percentage with its own dates, automatic, on all its articles, taken on the price after the
 promotion: 50 % from the 1st to the 31st, then 20 % more from the 25th: 100 → 50 → 40 (60 % in all, not 70 %). No second
 promotion: the line keeps one promotion and one discount. Built so far: the fields and the save rule (B1), the price (B2), the
-extra kept on the sale's lines (B3), its reading (B4), the copy to the stores (B5). The pages: the front.
+extra kept on the sale's lines (B3), its reading (B4), the copy to the stores (B5). The screens: "Where it is read on the screens"
+below, and **The five cards of the form** to enter it.
 
 - **Fields** (`Promotion.extraDiscountPercentage`, `extraStartDate`, `extraEndDate`; all null: no extra, every promotion of
   before). Whole days, the last one included. No end: it stops with the promotion.
@@ -388,14 +389,15 @@ extra kept on the sale's lines (B3), its reading (B4), the copy to the stores (B
 - **The discount of a held ticket** (3.11.0, every promotion, with an extra or not): a ticket held, updated, then paid stores on
   each line the discount the till applied (its percentage or amount, its source, its promotion), as a direct sale. Before, an
   article with an ERP discount took the ERP's percentage beside a total made with the promotion's. The ERP's percentage is
-  stored only on a line the till sent without a discount (`SalesHeaderService.applyPricingToSalesLine`,
+  stored only on a line the till sent without a discount and without free pieces (`SalesHeaderService.applyPricingToSalesLine`,
   `HeldTicketDiscountTest`).
 - **The total before VAT of a held line** (3.11.0): with a discount, with an ERP discount on the article or not, it is the till's, as a
   direct sale stores it (`storeLineAmounts`, the one place of both): 2 x 11.90 at 10 % off is 18 before VAT and 21.42. Before, the
   discount, VAT included, was taken off the total before VAT (17.62), at the hold, when held again and once paid; the
-  part of a table paid in parts copied it. The same for free pieces when the article has no ERP discount: a held line's quantity
-  counts them, its total does not (3 bought and 1 free at 11.90: 30, no longer 40). An article with an ERP discount and free
-  pieces, and a line without a discount, are as before. A decimal quantity was right (`applyDecimalLineAmounts`). Tickets stored before
+  part of a table paid in parts copied it. The same for free pieces: a held line's quantity counts them, its total does not (3 bought
+  and 1 free at 11.90: 30, no longer 40). With an ERP discount on the article too: the promotion was chosen over it, so the line has no
+  percentage, as sold directly (it took the ERP's, 10 % and 27 once paid, beside the 35.70 paid, and the ERP received that
+  10 %). A line without a discount is as before. A decimal quantity was right (`applyDecimalLineAmounts`). Tickets stored before
   are not corrected (`HeldLineAmountsTest`: each case against the same line sold directly).
 - A return and the ERP read the line's one discount, as before: 100 at 50 % then 20 % gives back 40.
 - The promotion inside a ticket's JSON never shows its extra of today (`SalesLine`, `SalesHeader`): only the line's own values
@@ -440,6 +442,59 @@ extra kept on the sale's lines (B3), its reading (B4), the copy to the stores (B
   known yet.
 - Tests: `HoPromotionServiceTest` (`extraToTheStoresThatKnowIt`, `extraOfAUsedPromotion`, `extrasFollowTheHeartbeat`,
   `storesWithoutExtra`), `PromotionDownHandlerTest.extraPercentage`, `StoreServiceTest.promotionExtraIgnored`.
+
+**Where it is read on the screens** (front). The line's one discount already holds the extra: no screen applies it again, it only tells
+the two parts apart ("-50 %, puis -20 %"; a fixed amount: "-30.000 TND, puis -20 %"), from `libs/promotion-extra.js`.
+
+| Screen | What it shows |
+|---|---|
+| Promotions list | Under the benefit, a badge "+20 % du 25/12 au 31/12" ("à partir du 25/12" without an end): grey before it starts, green from its start, gone once over. The type column gives the name of the card |
+| Promotions of an item: the till's window, the store's item card, the head office's | "Remise supplémentaire : puis -20 % du … au …" under the promotion, with "À venir" before it starts; nothing once over (`ItemPromotionsList.vue`) |
+| Till, the cart | The two parts as a badge on the line, and on the row "Remise" of the opened line; the prices are the server's |
+| Till, the ticket recap of the payment | The two parts under the article's name |
+| Printed ticket, every template | "Remise <promotion> : -60.000 TND (-50 %, puis -20 %)" (`lineDiscountDisplay`) |
+| Tickets history, a ticket's detail, store and head office | The two parts, the line's one amount, then "Promotion : -50.000 TND" and "Remise supplémentaire : -10.000 TND", as the sale kept them (`LineExtraDiscount.vue`) |
+| Promotions report and its Excel file | The column "dont remise supplémentaire", already inside the total discount: never to be added to it |
+
+A line sold without an extra, or whose two parts were not kept, is shown as before. Check: `tools/promotion-extra-check.mjs`.
+
+### The five cards of the form (3.11.0, ZEN)
+
+Front: `views/admin/PromotionsManagement.vue`, the rules in `libs/promotion-offer.js` (pure). The form asks "Quelle offre
+voulez-vous faire ?" and shows five cards, each with an example. **A card is never stored**: it is read from the fields of before
+(`offerOf`), so an old promotion opens in its card and is saved with the same JSON.
+
+| Card | `promotionType` | `benefitType` | Benefit on | "Quand ?" | Extra |
+|---|---|---|---|---|---|
+| **Remise simple** (`SIMPLE`) | `SIMPLE_DISCOUNT` | percentage, amount | what is chosen | from the first piece | yes |
+| **À partir de N pièces** (`FROM_PIECES`) | `QUANTITY_PROMOTION` | percentage, amount | what is chosen | from N pieces | yes |
+| **N achetés, M offerts** (`FREE_PIECES`) | `QUANTITY_PROMOTION` | free pieces | what is chosen | N pieces bought | no |
+| **Avantage sur un autre article** (`OTHER_ITEM`) | `QUANTITY_PROMOTION` | percentage, amount, free pieces | another item (`getItem` or `getNavItemNo`) | N pieces bought | no |
+| **Remise sur le ticket** (`TICKET`) | `CART_DISCOUNT` | percentage, amount | the ticket | the ticket reaches an amount | no |
+
+- **The parts of the form**, from top to bottom: the cards; "Les détails", three questions, "Quand ?", "Quoi ?" and "Sur quoi ?"
+  (the target, "Choisir par"; the ticket has none); "Nom et dates" ("Nom, dates et magasins" at a head office); "Options".
+- **One sentence under the details** says on which pieces the discount goes (`whereKey`): a percentage on every piece, an amount
+  once per ticket line and not per piece (on another article: on each piece discounted), the free pieces the cheapest ones, the ticket discount on top of the articles' ones.
+- **Another card chosen** (`offerChanges`): the target is kept, except to and from the ticket. The value stays when the new card has
+  the same benefit; otherwise it is emptied and the card's first benefit is taken. A field the new card does not ask is emptied.
+- **"Exemple à la caisse"**, beside the details (`PromotionExample.vue`): the offer in one sentence, then the rows of
+  `POST /promotion/example` (next section), "Le client prend" and "Il paie". The page works out no figure. Asked 0.4 s after the last
+  change; an older answer is dropped; a failure hides the block and the form goes on; nothing is asked before the offer is filled.
+- **"Options"**: closed, with the names of the options used beside the title; open when the promotion uses one, and always while
+  something inside stops the save. Inside: days and hours, promo code, soldé condition, priority, "Remise supplémentaire",
+  "Réservée à", each where it applies.
+- **"Remise supplémentaire"**, only on the first two cards: a switch, "Pourcentage en plus", "Du", "Au" (empty: until the end of the
+  promotion). Switched on, it starts today, or with the promotion when that is later. What the server would refuse is said before
+  the save (`extraProblem`, the texts of `PROMOTION_EXTRA_*`), and the save is off. Switched off, or a card without it chosen: the form
+  sends 0, which removes it; a warning says so when a card is the reason. A promotion that never had one sends nothing.
+- **A promotion used in a sale**: the cards, the target, the quantities, the value, the code, the soldé condition and "Réservée à" are locked. The
+  name, the description, the dates, the days and hours, the priority, the stores, the active switch and "Remise supplémentaire" are not.
+- **At a head office**: a warning names the chosen stores too old for the extra (`promotionExtraIgnored`); it does not stop the save.
+  After the save a message gives the server's own list (`storesWithoutExtra`).
+- **A new kind of offer**: one entry in `OFFERS` and its texts (`admin.promotions.offers`, `.where`, `.summary`).
+- Check: `tools/promotion-form-check.mjs` (promotions of every kind opened and saved again send the JSON of the form of before; the
+  cards; the extra; the options; the example).
 
 ### The example of the form (3.11.0, ZEN)
 
@@ -888,7 +943,7 @@ every field the form needs (no new call).
 - **Not copied**: the id; the code (unique, the promo code typed at the till: empty and required again, its generate
   button as for a new promotion); what records use in sales (counted from the sales, never a field of the form). The
   name is the original's + " (copie)" / " (copy)" / " (نسخة)", the original cut so that the whole fits the column's 255.
-  The copy starts **inactive**.
+  The copy starts **inactive**. "Remise supplémentaire" (3.11.0): its days are the original's; the form says it was not copied.
 - **"Réservée à"**: kept only when the field is shown and the original's convention is among the choices
   (`GET /promotion/convention-choices`: in force or to come). A suspended or expired convention: the copy is "Tout le
   monde", one line says why. Module off: the field is hidden and the copy is for everybody, said in the same way (the

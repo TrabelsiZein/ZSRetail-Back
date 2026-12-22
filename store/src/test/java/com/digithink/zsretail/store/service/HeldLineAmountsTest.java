@@ -10,16 +10,20 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.digithink.zsretail.core.dto.PricingResult;
+import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
+import com.digithink.zsretail.core.service.PricingService;
+import com.digithink.zsretail.core.support.InMemoryStock;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO.SaleLineDTO;
 
 /**
- * 3.11.0 (docs/modules/promotion.md, "The discount of a held ticket"): without an ERP discount, a line held, held again,
- * then paid has the amounts of the same line sold directly at every step: its total before VAT, its VAT, its total VAT
- * included and its discount. The total before VAT of a held line had the discount, VAT included, taken off it (17.62
- * instead of 18 for 2 x 11.90 at 10 % off), and counted the free pieces.
+ * 3.11.0 (docs/modules/promotion.md, "The discount of a held ticket"): a line held, held again, then paid has the amounts
+ * of the same line sold directly at every step: its total before VAT, its VAT, its total VAT included and its discount. The
+ * total before VAT of a held line had the discount, VAT included, taken off it (17.62 instead of 18 for 2 x 11.90 at 10 %
+ * off), and counted the free pieces; a line with free pieces took the ERP's percentage when the article had one.
  */
 class HeldLineAmountsTest {
 
@@ -111,7 +115,77 @@ class HeldLineAmountsTest {
 		assertEquals(32.13, table.getTotalAmount(), 1e-9);
 	}
 
+	@Test
+	@DisplayName("An ERP discount of 10 % and 3 bought, 1 free: 30 before VAT, no percentage, the promotion's, as sold directly")
+	void freePiecesOverErp() throws Exception {
+		erpDiscount(10.0);
+		SalesLine paid = likeADirectSale(sent(item("A", 11.9, 19), "3", 1, null, null));
+		check(paid, 30.0, 5.7, 35.7);
+		noErpDiscount(paid);
+		paid = likeADirectSale(sent(item("B", 10.0, 0), "3", 1, null, null)); // VAT 0 %
+		check(paid, 30.0, 0.0, 30.0);
+		noErpDiscount(paid);
+	}
+
+	@Test
+	@DisplayName("An ERP discount and a line whose pieces are all free (bought with another article): 0, no percentage")
+	void onlyFreePiecesOverErp() throws Exception {
+		erpDiscount(10.0);
+		SalesLine held = held(sent(item("A", 11.9, 19), "0", 1, null, null), 1);
+		check(held, 0.0, 0.0, 0.0);
+		noErpDiscount(held);
+	}
+
+	@Test
+	@DisplayName("The ERP's discount applied by the till on the paid pieces, the free one from another article: kept, 27")
+	void erpDiscountBesideFreePieces() throws Exception {
+		erpDiscount(10.0);
+		SaleLineDTO line = sent(item("A", 11.9, 19), "3", 1, 10.0, null);
+		line.setDiscountSource("SALES_DISCOUNT");
+		SalesLine paid = likeADirectSale(line);
+		check(paid, 27.0, 5.13, 32.13);
+		assertEquals(10.0, paid.getDiscountPercentage());
+		assertEquals("SALES_DISCOUNT", paid.getDiscountSource());
+	}
+
+	@Test
+	@DisplayName("A table paid in parts, an ERP discount and free pieces: the part and what is left as sold directly")
+	void splitFreePiecesOverErp() throws Exception {
+		erpDiscount(10.0);
+		// a table's lines hold all their pieces, 3 paid and 1 free
+		SaleLineDTO first = withQuantity(sent(item("A", 11.9, 19), "3", 1, null, null), BigDecimal.valueOf(4));
+		SaleLineDTO left = withQuantity(sent(item("B", 11.9, 19), "3", 1, null, null), BigDecimal.valueOf(4));
+		SalesHeader table = f.sales.savePendingSale(f.request(first, left), f.cashier);
+		f.sales.updatePendingSale(table.getId(), f.request(first, left), f.cashier);
+		SalesHeader part = f.sales.splitAndPay(table.getId(), f.split(table, f.linesOf(table).get(0)), f.cashier);
+		SalesLine paid = f.linesOf(part).get(0);
+		check(paid, 30.0, 5.7, 35.7);
+		noErpDiscount(paid);
+		assertEquals(35.7, part.getTotalAmount(), 1e-9);
+		assertEquals(35.7, part.getPaidAmount(), 1e-9);
+		assertEquals(30.0, table.getSubtotal(), 1e-9); // added up from the line left
+		assertEquals(5.7, table.getTaxAmount(), 1e-9);
+		assertEquals(35.7, table.getTotalAmount(), 1e-9);
+	}
+
 	// ─── Helpers ──────────────────────────────────────────────────
+
+	/** Every article has this discount in the ERP, its price unchanged. */
+	private void erpDiscount(double percentage) {
+		InMemoryStock.set(f.sales, SalesHeaderService.class, "pricingService", new PricingService() {
+			@Override
+			public PricingResult calculateItemPrice(Item i, Customer c, BigDecimal quantity, String responsibilityCenter) {
+				return new PricingResult(i.getUnitPrice(), true, percentage, "ITEM");
+			}
+		});
+	}
+
+	private static void noErpDiscount(SalesLine line) {
+		assertNull(line.getDiscountPercentage());
+		assertNull(line.getDiscountAmount());
+		assertEquals("PROMOTION", line.getDiscountSource());
+		assertEquals(70L, line.getPromotion().getId());
+	}
 
 	/** Sold directly, then held, held again and paid: the same amounts each time. Gives the paid line. */
 	private SalesLine likeADirectSale(SaleLineDTO sent) throws Exception {
@@ -150,6 +224,7 @@ class HeldLineAmountsTest {
 		assertEquals(direct.getDiscountAmount(), held.getDiscountAmount(), "discount amount");
 		assertEquals(direct.getDiscountSource(), held.getDiscountSource(), "source");
 		assertEquals(direct.getPromotion(), held.getPromotion(), "promotion");
+		assertEquals(direct.getUnitPrice(), held.getUnitPrice(), 1e-9, "unit price");
 	}
 
 	private static void check(SalesLine line, double beforeVat, double vat, double included) {
