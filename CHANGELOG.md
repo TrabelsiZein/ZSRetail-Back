@@ -82,6 +82,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - A line with free pieces on a held ticket, of an article that also has an ERP discount, no longer takes the ERP's percentage: as a
   direct sale, none is stored (3 bought and 1 free at 11.90, ERP 10 %: 30 before VAT, it was 27 and 10 % once paid), on a ticket paid
   whole and on a table paid in parts. The ERP received that 10 %, never given. The amount paid does not change.
+- A promotion of a fixed amount against an ERP discount: the two are compared in money on the line, no longer as a percentage of
+  one piece. The amount is taken once for the line, so on several pieces the ERP discount may be the better one (article at 100, ERP
+  20 %, 30 off, 2 pieces: 160, it was 170; one piece: 70, as before). A tie keeps the ERP discount; the choice is made again
+  when the quantity changes. A percentage does not change.
 
 ### DB script
 - `db/3.11.0/update.sql`: the version check (3.10.0 / 3.11.0), an empty `release-notes` section and `APP_VERSION` 3.11.0.

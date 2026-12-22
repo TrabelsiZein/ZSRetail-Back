@@ -121,7 +121,8 @@ GO
 -- ('3.11.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.11.0';
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
-('3.11.0', 'FIX', N'Tickets en attente : une ligne avec remise ou avec pièces offertes garde la remise de la caisse et le bon total HT, comme pour une vente directe. Le total TTC, la TVA et le montant payé ne changent pas. Les tickets déjà enregistrés ne sont pas corrigés.');
+('3.11.0', 'FIX', N'Tickets en attente : une ligne avec remise ou avec pièces offertes garde la remise de la caisse et le bon total HT, comme pour une vente directe. Le total TTC, la TVA et le montant payé ne changent pas. Les tickets déjà enregistrés ne sont pas corrigés.'),
+('3.11.0', 'FIX', N'Promotion d''un montant fixe sur un article qui a aussi une remise ERP : la caisse compare les deux sur le total de la ligne et garde la plus avantageuse pour le client, à chaque changement de quantité.');
 GO
 -- <<< section release-notes
 

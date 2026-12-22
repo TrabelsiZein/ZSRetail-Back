@@ -67,7 +67,8 @@ import lombok.extern.log4j.Log4j2;
  *      line only when it gives at least 1 free piece (Q >= N + 1); with 0 the line is priced as if it did not exist
  *      (another promotion, else ERP pricing) and the answer carries it as a hint (freeQuantityAvailable,
  *      freePromotionName). No N: never selected, no free piece.
- *   3. PERCENTAGE/FIXED promotion vs SalesDiscount: best discount wins (higher % applied).
+ *   3. PERCENTAGE/FIXED promotion vs SalesDiscount: best discount wins (a percentage: the higher %; 3.11.0, a fixed
+ *      amount, taken once for the line: the more money off the line, fixedBeatsErp); a tie keeps the SalesDiscount.
  *   4. No promotion: ERP pricing (SalesPrice / SalesDiscount) applied as-is.
  *
  * Cart promotions (CART scope) are independent and always considered.
@@ -237,9 +238,9 @@ public class PromotionCalculationService {
 		Map<CartLine, ItemPromotions> oneCart = resolveCart(lines, codes, PUBLIC, reads);
 		ItemPromotions oneAlone = findBestItemPromotion(item, qty, codes, PUBLIC, reads);
 		run.publicFound = oneCart.get(self);
-		// Read for the other runs; 3.11.0: also for a fixed amount with an extra, which counts the paid pieces
+		// Read for the other runs; 3.11.0: also for a fixed amount with an extra or against an ERP discount: the paid pieces
 		List<CrossProductAdjustmentDTO> cross = null;
-		if (member != null || convention.runsTwo || countsPaidPieces(oneCart.get(self))) {
+		if (member != null || convention.runsTwo || countsPaidPieces(oneCart.get(self), pricingResult)) {
 			cross = evaluateCrossProductPromotions(asCartItems(lines), codes, reads.today, LocalTime.now(),
 					reads.today.getDayOfWeek(), reads);
 			oneCart.get(self).crossFree = crossFree(cross, item, qty);
@@ -343,8 +344,12 @@ public class PromotionCalculationService {
 
 		double salesDiscountValue = hasSalesDiscount ? salesDiscountPct : 0.0;
 
-		// Apply whichever gives the best discount
-		if (promotionEffectivePct > salesDiscountValue) {
+		// Apply whichever gives the best discount. 3.11.0: a fixed amount against an ERP discount in money on the line (the
+		// percentage above is of one piece); without an ERP discount, any promotion that takes something off
+		boolean promotionWins = hasSalesDiscount && bestPromotion.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT
+				? fixedBeatsErp(bestPromotion, extra, paidGross(item, effectiveUnitPrice, qty, found.crossFree), salesDiscountPct)
+				: promotionEffectivePct > salesDiscountValue;
+		if (promotionWins) {
 			// Promotion wins — applied on the effective price (base or SalesPrice)
 			applyItemPromotionBenefit(response, bestPromotion, effectiveUnitPrice);
 			if (extra != null) {
@@ -356,8 +361,8 @@ public class PromotionCalculationService {
 			response.setPromotionType(bestPromotion.getPromotionType().name());
 			response.setSource("PROMOTION");
 			response.setMemberPrice(Promotion.isForMembers(bestPromotion) ? true : null); // 3.10.0, F2
-			log.debug("calculateItemPrice: item={} → PROMOTION '{}' ({}%) beats SalesDiscount ({}%)", itemId,
-					bestPromotion.getName(), promotionEffectivePct, salesDiscountValue);
+			log.debug("calculateItemPrice: item={} → PROMOTION '{}' beats SalesDiscount ({}%)", itemId,
+					bestPromotion.getName(), salesDiscountValue);
 		} else {
 			// SalesDiscount is better or equal — keep ERP pricing
 			response.setUnitPrice(effectiveUnitPrice);
@@ -365,11 +370,22 @@ public class PromotionCalculationService {
 				response.setDiscountPercentage(salesDiscountPct);
 			}
 			response.setSource(hasSalesPrice ? "SALES_PRICE" : (hasSalesDiscount ? "SALES_DISCOUNT" : "BASE_PRICE"));
-			log.debug("calculateItemPrice: item={} → {} ({}%) beats PROMOTION ({}%)", itemId,
-					response.getSource(), salesDiscountValue, promotionEffectivePct);
+			log.debug("calculateItemPrice: item={} → {} ({}%) beats PROMOTION '{}'", itemId,
+					response.getSource(), salesDiscountValue, bestPromotion.getName());
 		}
 
 		return response;
+	}
+
+	/**
+	 * 3.11.0: a fixed amount is taken once for the line, whatever its pieces, the ERP's percentage on each of them: compared in
+	 * money on what the line pays (gross, VAT included), the extra in it, to the millime; a tie keeps the ERP discount.
+	 */
+	private static boolean fixedBeatsErp(Promotion p, Double extra, double gross, double erpPercentage) {
+		double amount = p.getDiscountAmount() != null ? p.getDiscountAmount() : 0.0;
+		double total = extra != null ? PromotionExtra.totalAmount(amount, extra, gross) : amount;
+		return Quantities.roundAmount(LineDiscounts.money(gross, null, total))
+				> Quantities.roundAmount(LineDiscounts.money(gross, erpPercentage, null));
 	}
 
 	// ─── 3.11.0 (ZEN): a promotion's extra percentage ("Remise supplémentaire") ─────────────
@@ -409,10 +425,14 @@ public class PromotionCalculationService {
 		return Quantities.lineAmount((unitPrice != null ? unitPrice : 0.0) * (1 + (vat / 100.0)), paid);
 	}
 
-	/** The line's discount is a fixed amount with an extra in force: it depends on the pieces the line pays. */
-	private static boolean countsPaidPieces(ItemPromotions found) {
+	/**
+	 * The line's promotion is a fixed amount with an extra in force, or against an ERP discount: its total, or the choice
+	 * between the two, depends on the pieces the line pays.
+	 */
+	private static boolean countsPaidPieces(ItemPromotions found, PricingResult pricing) {
 		return found.applied != null && found.applied.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT
-				&& PromotionExtra.on(found.applied, found.today) != null;
+				&& (PromotionExtra.on(found.applied, found.today) != null
+						|| pricing.getDiscountPercentage() != null && pricing.getDiscountPercentage() > 0);
 	}
 
 	/**
@@ -839,7 +859,7 @@ public class PromotionCalculationService {
 			}
 		}
 		for (CartLine line : lines) {
-			// 3.11.0: the free pieces a cross-product gives on the line are not paid (a fixed amount with an extra)
+			// 3.11.0: the free pieces a cross-product gives on the line are not paid (a fixed amount: countsPaidPieces)
 			resolved.get(line).crossFree = crossFree(response.getCrossProductAdjustments(), line.item, line.quantity);
 			PricingResult pricing = pricingService.calculateItemPrice(line.item, customer, line.quantity, null);
 			Priced found = best(line.item, line.quantity, pricing, price(line.item, line.quantity, pricing, resolved.get(line)),

@@ -361,7 +361,8 @@ below, and **The five cards of the form** to enter it.
   be applied again.
 - **The day**: the request reads its day once (`Reads.today`); it picks the promotion and decides its extra.
 - **The choice of the promotion does not change**: level, priority, then own values (50 % is chosen over 40 % + 50 %). The
-  comparisons read the total: with the ERP discount (a tie keeps the ERP's), and between public, member and convention prices.
+  comparisons read the total: with the ERP discount (a tie keeps the ERP's; a fixed amount in money on the line, see "A fixed
+  amount against the ERP discount"), and between public, member and convention prices.
 - **No extra** when nothing is left to take it on: a promotion of 100 %, a fixed amount that takes the whole line.
 - **A fixed amount on a line that also gets free pieces of a "buy A, get B"**: the extra is worked out on the paid pieces only.
   Two pieces at 100, one free, 30 then 20 %: 100 → 70 → 56, `discountAmount` 44 (all pieces counted, it would be 64). All pieces
@@ -870,8 +871,26 @@ Computed on request, for one item; nothing is read when a list loads. Brand is n
    `discount_amount`, then `free_quantity` (raw field values, not converted to money).
 3. **ERP comparison**: SalesPrice, if any, is the base price. FREE_QUANTITY always applies (with its N; free pieces
    only among the pieces scanned, 3.1.0).
-   Otherwise the promotion applies only if its effective % (fixed amount ÷ unit price) beats the
-   customer's SalesDiscount %. If it loses, ERP pricing is kept and no other scope is tried.
+   Otherwise the promotion applies only if it beats the customer's SalesDiscount: a percentage by its %, a fixed
+   amount by the money it takes off the line (below). A tie keeps the SalesDiscount. If the promotion loses, ERP
+   pricing is kept and no other scope is tried.
+
+**A fixed amount against the ERP discount** (3.11.0). A fixed amount is taken once for the line, whatever its pieces; the
+ERP's percentage is taken on every piece. So the two are compared in money on what the line pays, VAT included, to the
+millime, the extra percentage in it ("Remise supplémentaire") and without the free pieces of a "buy A, get B"
+(`PromotionCalculationService.fixedBeatsErp`). Article at 100:
+
+| Promotion | ERP discount | Pieces | Promotion gives | ERP gives | Kept |
+|---|---|---|---|---|---|
+| 30 off | 20 % | 1 | 70 | 80 | the promotion |
+| 30 off | 20 % | 2 | 170 | 160 | the ERP |
+| 30 off, then 20 % | 40 % | 2 | 136 | 120 | the ERP |
+| 30 off | 30 % | 1 | 70 | 70 | the ERP (a tie) |
+
+The till asks the price again at each change of quantity, so the choice is made again. Before, the amount was turned into a
+percentage of one piece, whatever the quantity, and of a price before VAT: the customer could pay more than with the ERP
+discount. A line in a cart reads the "buy A, get B" promotions for this comparison, only when a fixed amount meets an ERP
+discount. The choice between two ZS Retail promotions (rule 2) does not change. Tests: `FixedAmountAgainstErpTest`.
 
 ALL_ITEMS (next release after 1.11.0) is the storewide fallback. Example: "family Desserts 5%" +
 "all items 10%" gives desserts 5% and every other item 10%. To give desserts 10% too, raise or
@@ -887,7 +906,7 @@ price and never goes through promotion pricing.
 - **Single promotion per item**: Most specific scope wins (ITEM > ITEM_GROUP > SECTION > ITEM_SUBFAMILY > ITEM_FAMILY > CATEGORY > DIVISION > ALL_ITEMS), then highest priority, then best value — never stacked at item level
 - **ITEM-level + CART-level can coexist**: A line can have an ITEM-scope promotion AND the cart can have a CART-scope discount simultaneously
 - **Priority is absolute within a scope**: Higher `priority` value always wins regardless of discount value — intentional business control. It never overrides scope specificity
-- **ERP pricing vs promotion**: SalesPrice sets the base price the promotion applies to; a percentage/fixed promotion applies only if it beats the customer's SalesDiscount; FREE_QUANTITY always applies
+- **ERP pricing vs promotion**: SalesPrice sets the base price the promotion applies to; a percentage/fixed promotion applies only if it beats the customer's SalesDiscount (a fixed amount in money on the line); FREE_QUANTITY always applies
 - **Free lines are real DB rows**: `lineTotalIncludingVat=0` ensures return flow gives 0 TND refund without special-casing
 - **discountSource tracks origin**: MANUAL (cashier entered), PROMOTION (promo engine), SALES_PRICE, SALES_DISCOUNT — stored on both header and each line for audit and reporting
 - **`getItem` is LAZY, so an Item can reach JSON as a Hibernate proxy**: when a page of promotions holds a cross-product promotion whose benefit item is also the `item` (or a group item) of a later promotion, both fields share one proxy. `Item` ignores `hibernateLazyInitializer` / `handler` at class level, so the proxy serializes like a loaded Item. Before 1.12.0 the promotion list returned HTTP 500 in that case ("No serializer found for class ByteBuddyInterceptor"). Test: `core/src/test/java/com/digithink/zsretail/core/model/ItemJsonProxyTest.java`
