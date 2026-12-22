@@ -120,6 +120,8 @@ GO
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 -- ('3.11.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.11.0';
+INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
+('3.11.0', 'FIX', N'Tickets en attente : une ligne avec remise garde le bon total HT, le même que pour une vente directe. Le total TTC, la TVA et le montant payé ne changent pas. Les tickets déjà enregistrés ne sont pas corrigés.');
 GO
 -- <<< section release-notes
 

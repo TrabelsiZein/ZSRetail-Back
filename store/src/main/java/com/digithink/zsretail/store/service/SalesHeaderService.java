@@ -416,7 +416,6 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			salesLine.setQuantity(lineDTO.getQuantity());
 			salesLine.setSellerId(sellerOf(lineDTO)); // 3.7.0, sellers B4
 			salesLine.setUnitPrice(lineDTO.getUnitPrice());
-			salesLine.setLineTotal(lineDTO.getLineTotal());
 
 			// Set discount fields
 			if (lineDTO.getDiscountPercentage() != null) {
@@ -435,33 +434,12 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				}
 			}
 
-			// Set VAT fields - use values from DTO if provided, otherwise calculate
-			Integer vatPercent = lineDTO.getVatPercent() != null ? lineDTO.getVatPercent() : item.getDefaultVAT();
-			salesLine.setVatPercent(vatPercent);
-
-			if (lineDTO.getVatAmount() != null) {
-				salesLine.setVatAmount(lineDTO.getVatAmount());
-			} else {
-				salesLine.setVatAmount(calculateVat(lineDTO.getLineTotal(), vatPercent));
-			}
-
-			if (lineDTO.getUnitPriceIncludingVat() != null) {
-				salesLine.setUnitPriceIncludingVat(lineDTO.getUnitPriceIncludingVat());
-			} else {
-				salesLine.setUnitPriceIncludingVat(calculateUnitPriceIncludingVat(lineDTO.getUnitPrice(), vatPercent));
-			}
-
-			if (lineDTO.getLineTotalIncludingVat() != null) {
-				salesLine.setLineTotalIncludingVat(lineDTO.getLineTotalIncludingVat());
-			} else {
-				salesLine.setLineTotalIncludingVat(
-						lineDTO.getLineTotal() + (salesLine.getVatAmount() != null ? salesLine.getVatAmount() : 0.0));
-			}
+			storeLineAmounts(salesLine, item, lineDTO, lineDTO.getLineTotal());
 
 			// 2.2.1: a decimal quantity's amounts are computed here, never taken from the till
 			if (!Quantities.isWhole(salesLine.getQuantity())) {
-				applyDecimalLineAmounts(salesLine, lineDTO.getUnitPrice(), vatPercent, lineDTO.getDiscountPercentage(),
-						lineDTO.getDiscountAmount());
+				applyDecimalLineAmounts(salesLine, lineDTO.getUnitPrice(), salesLine.getVatPercent(),
+						lineDTO.getDiscountPercentage(), lineDTO.getDiscountAmount());
 			}
 
 			if (limitAmountsSent) { // 3.6.0, limits L3: the till's amount, checked under the card's lock
@@ -2578,7 +2556,8 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	/**
 	 * Apply pricing from PricingService to a sales line
 	 * Calculates price and discount based on SalesPrice and SalesDiscount tables; 3.11.0: the discount only when the till
-	 * sent none (a held ticket kept the ERP's percentage beside a total made with the promotion's)
+	 * sent none (a held ticket kept the ERP's percentage beside a total made with the promotion's). A line with the till's
+	 * discount, or its free pieces, has the total before VAT of a direct sale: the till's, never worked out again here
 	 */
 	private void applyPricingToSalesLine(SalesLine salesLine, Item item, Customer customer,
 			ProcessSaleRequestDTO.SaleLineDTO lineDTO) {
@@ -2610,14 +2589,15 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// Calculate line total from calculated price
 		Double lineTotalHT = Quantities.lineAmount(unitPriceHT, lineDTO.getQuantity());
 
-		// Set price and line total
 		salesLine.setUnitPrice(unitPriceHT);
-		salesLine.setLineTotal(lineTotalHT);
 
 		// Set discount fields. 3.11.0: the till's own discount first, over the ERP's percentage: it is the one the line's
 		// total holds (the engine chose between the two, or the cashier typed it). As a direct sale: its percentage and its
-		// amount as sent, the total before VAT with it. The ERP's percentage only on a line without its own
-		if (discountPercentage != null && hasOwnDiscount(lineDTO)) {
+		// amount as sent, the total before VAT with it (the discount is VAT included: never taken off a total before VAT).
+		// The same for a line with free pieces and no ERP discount: a held line's quantity counts them, its total does not.
+		// The ERP's percentage only on a line without its own
+		boolean freePieces = lineDTO.getFreeQuantity() != null && lineDTO.getFreeQuantity() > 0;
+		if (hasOwnDiscount(lineDTO) || (freePieces && !positive(discountPercentage))) {
 			salesLine.setDiscountPercentage(lineDTO.getDiscountPercentage());
 			salesLine.setDiscountAmount(lineDTO.getDiscountAmount());
 			if (lineDTO.getLineTotal() != null) {
@@ -2628,47 +2608,48 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				lineTotalHT -= LineDiscounts.money(lineTotalHT * withVat, lineDTO.getDiscountPercentage(),
 						lineDTO.getDiscountAmount()) / withVat;
 			}
-			salesLine.setLineTotal(lineTotalHT);
 		} else if (discountPercentage != null) {
 			salesLine.setDiscountPercentage(discountPercentage);
 			// Calculate discount amount from percentage
 			Double discountAmount = lineTotalHT * (discountPercentage / 100.0);
 			salesLine.setDiscountAmount(discountAmount);
 			lineTotalHT = lineTotalHT - discountAmount;
-			salesLine.setLineTotal(lineTotalHT);
-		} else {
-			// Use discount from DTO if no SalesDiscount found
-			if (lineDTO.getDiscountPercentage() != null) {
-				salesLine.setDiscountPercentage(lineDTO.getDiscountPercentage());
-			}
-			if (lineDTO.getDiscountAmount() != null) {
-				salesLine.setDiscountAmount(lineDTO.getDiscountAmount());
-				lineTotalHT = lineTotalHT - lineDTO.getDiscountAmount();
-				salesLine.setLineTotal(lineTotalHT);
-			}
+		} else { // no discount at all: as sent (nothing, or 0)
+			salesLine.setDiscountPercentage(lineDTO.getDiscountPercentage());
+			salesLine.setDiscountAmount(lineDTO.getDiscountAmount());
 		}
 
-		// Set VAT fields - use values from DTO if provided, otherwise calculate
+		storeLineAmounts(salesLine, item, lineDTO, lineTotalHT);
+	}
+
+	/**
+	 * A line's total before VAT, then its VAT, its unit price and its total VAT included as the till sent them, worked out
+	 * only when it did not: the direct sale's and the held line's, in one place (3.11.0). The unit price is set before.
+	 */
+	private void storeLineAmounts(SalesLine salesLine, Item item, ProcessSaleRequestDTO.SaleLineDTO lineDTO,
+			Double lineTotal) {
+		salesLine.setLineTotal(lineTotal);
+
 		Integer vatPercent = lineDTO.getVatPercent() != null ? lineDTO.getVatPercent() : item.getDefaultVAT();
 		salesLine.setVatPercent(vatPercent);
 
 		if (lineDTO.getVatAmount() != null) {
 			salesLine.setVatAmount(lineDTO.getVatAmount());
 		} else {
-			salesLine.setVatAmount(calculateVat(lineTotalHT, vatPercent));
+			salesLine.setVatAmount(calculateVat(lineTotal, vatPercent));
 		}
 
 		if (lineDTO.getUnitPriceIncludingVat() != null) {
 			salesLine.setUnitPriceIncludingVat(lineDTO.getUnitPriceIncludingVat());
 		} else {
-			salesLine.setUnitPriceIncludingVat(calculateUnitPriceIncludingVat(unitPriceHT, vatPercent));
+			salesLine.setUnitPriceIncludingVat(calculateUnitPriceIncludingVat(salesLine.getUnitPrice(), vatPercent));
 		}
 
 		if (lineDTO.getLineTotalIncludingVat() != null) {
 			salesLine.setLineTotalIncludingVat(lineDTO.getLineTotalIncludingVat());
 		} else {
 			salesLine.setLineTotalIncludingVat(
-					lineTotalHT + (salesLine.getVatAmount() != null ? salesLine.getVatAmount() : 0.0));
+					lineTotal + (salesLine.getVatAmount() != null ? salesLine.getVatAmount() : 0.0));
 		}
 	}
 

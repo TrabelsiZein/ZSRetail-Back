@@ -34,6 +34,10 @@ import com.fasterxml.jackson.databind.SerializationFeature;
  * the line, a promotion, free pieces and a ticket discount, was recorded with the code of before B3
  * (sale-save-golden.json, written with -Dgolden.write=true and committed alone) and is compared as JSON. The sales
  * number and the dates are left out (they change with the clock).
+ * <p>
+ * 3.11.0 (Zein's decision of 2026-12-22): four recorded values corrected, those of one fault only, the total before VAT of
+ * a held line with a discount (HeldLineAmountsTest): article A in "held" and "split-part" 17.62 to 18, in "updated" and
+ * "held-paid" 26.43 to 27. Every other value is the one recorded before B3.
  */
 class SaleSaveGoldenTest {
 

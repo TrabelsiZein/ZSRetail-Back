@@ -73,6 +73,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - A ticket held, updated, then paid keeps on each line the discount the till applied (its percentage or amount, its source), as
   a direct sale: an article with an ERP discount took the ERP's percentage beside a total made with the promotion's. Its total
   before VAT follows the same discount. The ERP's percentage stays on a line the till sent without a discount.
+- A line with a discount on a held ticket keeps the right total before VAT, the direct sale's: the discount, VAT included, was
+  taken off a total before VAT (2 x 11.90 at 10 % off: 17.62 instead of 18), and a held line's free pieces were counted. The wrong
+  figure stayed once the ticket was paid, and on the parts of a table paid in parts; invoices, returns, the sales and sellers
+  reports and the tickets' Excel export read it, and the ERP the percentage worked out from it for a fixed amount. The VAT, the
+  total VAT included and the amount paid were right and do not change. The tickets already stored are not corrected; a ticket still
+  on hold takes the right total when it is saved again or paid whole.
 
 ### DB script
 - `db/3.11.0/update.sql`: the version check (3.10.0 / 3.11.0), an empty `release-notes` section and `APP_VERSION` 3.11.0.

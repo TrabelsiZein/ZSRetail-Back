@@ -390,10 +390,18 @@ extra kept on the sale's lines (B3), its reading (B4), the copy to the stores (B
   article with an ERP discount took the ERP's percentage beside a total made with the promotion's. The ERP's percentage is
   stored only on a line the till sent without a discount (`SalesHeaderService.applyPricingToSalesLine`,
   `HeldTicketDiscountTest`).
+- **The total before VAT of a held line** (3.11.0): with a discount, with an ERP discount on the article or not, it is the till's, as a
+  direct sale stores it (`storeLineAmounts`, the one place of both): 2 x 11.90 at 10 % off is 18 before VAT and 21.42. Before, the
+  discount, VAT included, was taken off the total before VAT (17.62), at the hold, when held again and once paid; the
+  part of a table paid in parts copied it. The same for free pieces when the article has no ERP discount: a held line's quantity
+  counts them, its total does not (3 bought and 1 free at 11.90: 30, no longer 40). An article with an ERP discount and free
+  pieces, and a line without a discount, are as before. A decimal quantity was right (`applyDecimalLineAmounts`). Tickets stored before
+  are not corrected (`HeldLineAmountsTest`: each case against the same line sold directly).
 - A return and the ERP read the line's one discount, as before: 100 at 50 % then 20 % gives back 40.
 - The promotion inside a ticket's JSON never shows its extra of today (`SalesLine`, `SalesHeader`): only the line's own values
   count.
-- Tests: `PromotionExtraSaleTest`, `ExchangeServiceTest` (`extraGivenBack`, `extraInAnExchange`); `SaleSaveGoldenTest` unchanged.
+- Tests: `PromotionExtraSaleTest`, `ExchangeServiceTest` (`extraGivenBack`, `extraInAnExchange`); `SaleSaveGoldenTest` unchanged
+  by the extra (its four totals before VAT of held lines were corrected apart, above).
 
 **The reading** (B4):
 
