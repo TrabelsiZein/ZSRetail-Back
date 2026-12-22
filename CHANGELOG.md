@@ -58,6 +58,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   sends the extra with the promotion (the copy of any other promotion is unchanged: nothing is sent again). A store older than
   3.11.0 receives the promotion without it and gets it by itself after its upgrade; `promotionExtraIgnored` on each store and
   `storesWithoutExtra` in a promotion's targets name those stores.
+- **The example of the promotion form** (ZEN; `docs/modules/promotion.md`, "The example of the form"), back end.
+  `POST /promotion/example`, on a store and on a head office: what the offer being typed gives on a few carts, at sample prices, as
+  codes and numbers. It saves nothing and reads no table; a draft not finished answers no row. Its amounts are the engine's own
+  formulas, now in core (`PromotionOffer`): the prices at the till do not change.
 
 ### Fixes
 - The limit of the loyalty points used on a ticket is checked against the ticket's own lines, no longer against the total the

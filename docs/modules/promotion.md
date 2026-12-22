@@ -433,6 +433,35 @@ extra kept on the sale's lines (B3), its reading (B4), the copy to the stores (B
 - Tests: `HoPromotionServiceTest` (`extraToTheStoresThatKnowIt`, `extraOfAUsedPromotion`, `extrasFollowTheHeartbeat`,
   `storesWithoutExtra`), `PromotionDownHandlerTest.extraPercentage`, `StoreServiceTest.promotionExtraIgnored`.
 
+### The example of the form (3.11.0, ZEN)
+
+`POST /promotion/example`, on a store and on a head office, for a logged user as the other reads of this API: what the offer
+being typed gives on a few carts. It saves nothing and reads no table; also on a store whose promotions are the head office's.
+
+- **Request** (`PromotionExampleRequestDTO`, every field optional): `promotionType`, `benefitType`, `discountPercentage`,
+  `discountAmount`, `minimumQuantity`, `freeQuantity`, `minimumAmount`, `otherItem` (true: the benefit goes to another item; read
+  on a quantity promotion only), `extraDiscountPercentage`.
+- **Answer** (`PromotionExampleDTO`): `unitPrice` 100 and `otherUnitPrice` 50, the sample prices, VAT included, and `rows`:
+
+| Offer | `kind` | Rows |
+|---|---|---|
+| A percentage or a fixed amount | `PIECES` | 1, 2, 3 pieces |
+| The same from N pieces | `PIECES` | N-1, N, N+1, N+2 pieces, from 1 up |
+| N bought, M free | `PIECES` | N, N+M, 2(N+M) pieces |
+| N of A, the benefit on B | `OTHER_ITEM` | N of A alone, with 1 B, with 2 B |
+| A ticket discount | `TICKET` | the minimum - 50, the minimum, the minimum + 100 (a total of 0 or less left out); 100, 200, 300 without one |
+| An extra percentage, on the first two offers | `PIECES` | one row more, `withExtra` true: the first quantity that gets the promotion; none when nothing is left to take it on |
+
+- **A row**: `kind`, `pieces` (null for a ticket), `otherPieces` (null but for `OTHER_ITEM`), `gross` (every piece at its price, the
+  free ones too), `discount` (all that is taken off, the value of the free pieces too), `freePieces`, `total` (always `gross` −
+  `discount`), `reached` (the offer takes something off this cart), `withExtra`. Codes and numbers only: the front writes the text.
+- **A draft not finished**, or a value that means nothing (0 %, 101 %, 1.5 piece, an unknown kind): 200 with `rows` empty.
+- **One formula each**: `PromotionOffer` in core holds the engine's rules (the free pieces, the pieces of B a purchase opens, the
+  ticket discount, the two minimums) and `PromotionCalculationService` calls them; the discounts are `LineDiscounts` and
+  `PromotionExtra`. The money off B is worked out by the till (`computeCrossDiscountAmount`), the engine giving the pieces only.
+- **The offer alone**: no ERP discount, no other promotion, the promotion in force.
+- Tests: `PromotionExampleTest`, `PromotionExampleEngineTest` (each row against the engine for the same cart).
+
 ### Several targets, division and soldé condition at the stores (3.10.0, ZEN)
 
 A head office sends these promotions as it sends those for loyalty members (below), by the store's version only.

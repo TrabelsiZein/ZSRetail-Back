@@ -44,6 +44,7 @@ import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.service.PromotionsOfItem;
 import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.PromotionExtra;
+import com.digithink.zsretail.core.utils.PromotionOffer;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
 import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
@@ -750,15 +751,10 @@ public class PromotionCalculationService {
 				> Quantities.roundAmount(held.map(p -> cartDiscount(p, cartTotal)).orElse(0.0));
 	}
 
-	/** A CART promotion's money off the cart total: its percentage, else its fixed amount at most the total. */
+	/** A CART promotion's money off the cart total: its percentage, else its fixed amount at most the total (core, 3.11.0). */
 	private static double cartDiscount(Promotion promo, double cartTotal) {
-		if (promo.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT && promo.getDiscountPercentage() != null) {
-			return cartTotal * promo.getDiscountPercentage() / 100.0;
-		}
-		if (promo.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT && promo.getDiscountAmount() != null) {
-			return Math.min(promo.getDiscountAmount(), cartTotal);
-		}
-		return 0.0;
+		return PromotionOffer.ticketDiscount(promo.getBenefitType(), promo.getDiscountPercentage(), promo.getDiscountAmount(),
+				cartTotal);
 	}
 
 	/**
@@ -1183,7 +1179,7 @@ public class PromotionCalculationService {
 					pieces += line.getQuantity().intValue();
 				}
 			}
-			int entitled = pieces / p.getMinimumQuantity();
+			int entitled = PromotionOffer.entitled(p.getMinimumQuantity(), pieces);
 			if (entitled <= 0) continue;
 
 			CrossProductAdjustmentDTO adj = new CrossProductAdjustmentDTO();
@@ -1208,7 +1204,7 @@ public class PromotionCalculationService {
 			adj.setEntitledUnits(entitled);
 
 			if (p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY) {
-				int freeUnits = entitled * (p.getFreeQuantity() != null ? p.getFreeQuantity() : 0);
+				int freeUnits = PromotionOffer.freeUnits(entitled, p.getFreeQuantity());
 				if (freeUnits <= 0) continue;
 				adj.setFreeUnits(freeUnits);
 				// Free pieces only when scanned (2026-10-12): the pieces of Y in the cart, at most freeUnits
@@ -1282,17 +1278,10 @@ public class PromotionCalculationService {
 	 * Same-item FREE_QUANTITY "buy N, get M free", repeated for each group of G = N + M pieces (decisions of 2026-10-12:
 	 * a free piece is never added on top, it is free only when scanned or read; every group gives its M): of the line's
 	 * Q pieces, floor(Q / G) x M + min(M, max(0, (Q mod G) - N)) are free. Buy 2 get 1: Q = 1 to 9 gives 0, 0, 1, 1, 1,
-	 * 2, 2, 2, 3. 0 without N or M, and for a quantity not whole.
+	 * 2, 2, 2, 3. 0 without N or M, and for a quantity not whole. 3.11.0: the formula is in core (PromotionOffer).
 	 */
 	static int freePieces(Promotion p, BigDecimal pieces) {
-		int n = p.getMinimumQuantity() != null ? p.getMinimumQuantity() : 0;
-		int m = p.getFreeQuantity() != null ? p.getFreeQuantity() : 0;
-		if (n <= 0 || m <= 0 || pieces == null || pieces.signum() <= 0 || !Quantities.isWhole(pieces)) {
-			return 0;
-		}
-		int q = pieces.intValue();
-		int group = n + m;
-		return q / group * m + Math.min(m, Math.max(0, q % group - n));
+		return PromotionOffer.freePieces(p.getMinimumQuantity(), p.getFreeQuantity(), pieces);
 	}
 
 	/**
@@ -2061,13 +2050,12 @@ public class PromotionCalculationService {
 			return (p.getMinimumQuantity() == null || p.getMinimumQuantity() <= 0)
 					&& p.getBenefitType() != PromotionBenefitType.FREE_QUANTITY;
 		}
-		return p.getMinimumQuantity() == null || quantity.compareTo(BigDecimal.valueOf(p.getMinimumQuantity())) >= 0;
+		return PromotionOffer.reachesQuantity(p.getMinimumQuantity(), quantity);
 	}
 
 	/** If minimumAmount is set, the cart total must meet or exceed it. */
 	private boolean passesAmountFilter(Promotion p, Double cartTotal) {
-		return p.getMinimumAmount() == null
-				|| (cartTotal != null && cartTotal >= p.getMinimumAmount());
+		return PromotionOffer.reachesAmount(p.getMinimumAmount(), cartTotal);
 	}
 
 	/** If timeStart/timeEnd are set, current time must be within the window. */

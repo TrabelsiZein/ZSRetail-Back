@@ -19,8 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.service.PromotionConventionRule;
+import com.digithink.zsretail.core.dto.PromotionExampleDTO;
+import com.digithink.zsretail.core.dto.PromotionExampleRequestDTO;
 import com.digithink.zsretail.core.dto.PromotionListFilter;
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.service.PromotionExample;
 import com.digithink.zsretail.core.service.PromotionService;
 
 import lombok.extern.log4j.Log4j2;
@@ -95,6 +98,16 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 			log.error("PromotionAPI::getUsageCount:error: " + detailedMessage, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createErrorResponse(detailedMessage));
 		}
+	}
+
+	/**
+	 * 3.11.0: POST /promotion/example — what the offer being typed gives on a few carts (PromotionExample), on a store and on
+	 * a head office, also where the promotions are only consulted. It saves nothing and reads no table; the right of the
+	 * other reads of this API (a logged user). A draft not finished: 200, no row.
+	 */
+	@PostMapping("/example")
+	public ResponseEntity<PromotionExampleDTO> example(@RequestBody(required = false) PromotionExampleRequestDTO draft) {
+		return ResponseEntity.ok(PromotionExample.of(draft));
 	}
 
 	/**

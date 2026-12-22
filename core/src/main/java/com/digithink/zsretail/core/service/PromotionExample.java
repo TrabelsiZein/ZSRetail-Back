@@ -1,0 +1,169 @@
+package com.digithink.zsretail.core.service;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import com.digithink.zsretail.core.dto.PromotionExampleDTO;
+import com.digithink.zsretail.core.dto.PromotionExampleDTO.Kind;
+import com.digithink.zsretail.core.dto.PromotionExampleDTO.Row;
+import com.digithink.zsretail.core.dto.PromotionExampleRequestDTO;
+import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionType;
+import com.digithink.zsretail.core.utils.LineDiscounts;
+import com.digithink.zsretail.core.utils.PromotionExtra;
+import com.digithink.zsretail.core.utils.PromotionOffer;
+import com.digithink.zsretail.core.utils.Quantities;
+
+/**
+ * 3.11.0 (docs/modules/promotion.md, "The example of the form"): what the offer being typed gives on a few carts. It reads
+ * no table and saves nothing; every amount comes from the engine's own formulas (PromotionOffer, LineDiscounts,
+ * PromotionExtra). The offer alone: no ERP discount, no other promotion, the promotion in force.
+ */
+public final class PromotionExample {
+
+	/** The sample prices, VAT included. */
+	public static final double PRICE = 100;
+	public static final double OTHER_PRICE = 50;
+
+	/** A quantity above it gives no example (nobody types it; the sums stay far from the integers' limit). */
+	private static final int MOST_PIECES = 1_000_000;
+
+	private final PromotionBenefitType benefit;
+	/** Only the value of the benefit is kept: the percentage or the amount, never both. */
+	private Double percentage;
+	private Double amount;
+	private final PromotionExampleDTO answer = new PromotionExampleDTO();
+	private final List<Row> rows = answer.getRows();
+
+	private PromotionExample(PromotionBenefitType benefit) {
+		this.benefit = benefit;
+		answer.setUnitPrice(PRICE);
+		answer.setOtherUnitPrice(OTHER_PRICE);
+	}
+
+	/** The rows of the offer; none while something it needs is missing or means nothing. Never an error. */
+	public static PromotionExampleDTO of(PromotionExampleRequestDTO draft) {
+		PromotionExampleRequestDTO sent = draft == null ? new PromotionExampleRequestDTO() : draft;
+		PromotionExample example = new PromotionExample(read(PromotionBenefitType.class, sent.getBenefitType()));
+		PromotionType type = read(PromotionType.class, sent.getPromotionType());
+		if (type != null && example.readBenefit(sent)) {
+			example.fill(type, sent);
+		}
+		return example.answer;
+	}
+
+	private boolean readBenefit(PromotionExampleRequestDTO sent) {
+		if (benefit == PromotionBenefitType.PERCENTAGE_DISCOUNT) {
+			percentage = sent.getDiscountPercentage();
+			return percentage != null && percentage > 0 && percentage <= 100;
+		}
+		if (benefit == PromotionBenefitType.FIXED_DISCOUNT) {
+			amount = sent.getDiscountAmount();
+			return amount != null && amount > 0 && !amount.isInfinite();
+		}
+		return benefit == PromotionBenefitType.FREE_QUANTITY;
+	}
+
+	private void fill(PromotionType type, PromotionExampleRequestDTO sent) {
+		Integer n = pieces(sent.getMinimumQuantity());
+		Integer m = pieces(sent.getFreeQuantity());
+		boolean free = benefit == PromotionBenefitType.FREE_QUANTITY;
+		if (type == PromotionType.CART_DISCOUNT) {
+			if (!free) {
+				ticket(sent.getMinimumAmount());
+			}
+			return;
+		}
+		if (type == PromotionType.QUANTITY_PROMOTION && n == null || free && (n == null || m == null)) {
+			return;
+		}
+		if (type == PromotionType.QUANTITY_PROMOTION && Boolean.TRUE.equals(sent.getOtherItem())) {
+			for (int other = 0; other <= 2; other++) {
+				otherItem(n, m, other);
+			}
+		} else if (free) {
+			for (int q : new int[] { n, n + m, 2 * (n + m) }) {
+				freePieces(n, m, q);
+			}
+		} else {
+			int first = n == null ? 1 : n;
+			for (int q = Math.max(1, n == null ? 1 : n - 1); q <= (n == null ? 3 : n + 2); q++) {
+				line(n, q, null);
+			}
+			Double extra = sent.getExtraDiscountPercentage();
+			if (extra != null && extra > 0 && extra < 100) {
+				line(n, first, extra);
+			}
+		}
+	}
+
+	/** Pieces of the item, a percentage or a fixed amount for the line, once the minimum is met; with the extra when given. */
+	private void line(Integer n, int q, Double extra) {
+		double gross = Quantities.lineAmount(PRICE, BigDecimal.valueOf(q));
+		boolean reached = PromotionOffer.reachesQuantity(n, BigDecimal.valueOf(q));
+		double discount = reached ? LineDiscounts.money(gross, percentage, amount) : 0;
+		if (extra != null) {
+			double alone = discount;
+			discount = LineDiscounts.money(gross, percentage == null ? null : PromotionExtra.totalPercentage(percentage, extra),
+					amount == null ? null : PromotionExtra.totalAmount(amount, extra, gross));
+			if (!(discount > alone)) {
+				return; // the promotion takes the whole line: nothing left for the extra
+			}
+		}
+		add(Kind.PIECES, q, null, gross, discount, 0, extra != null);
+	}
+
+	/** Buy N, get M free of the same item. */
+	private void freePieces(int n, int m, int q) {
+		int free = PromotionOffer.freePieces(n, m, BigDecimal.valueOf(q));
+		add(Kind.PIECES, q, null, q * PRICE, free * PRICE, free, false);
+	}
+
+	/** N pieces of the item with these pieces of the other one, which has the benefit. */
+	private void otherItem(int n, Integer m, int other) {
+		int entitled = PromotionOffer.entitled(n, n);
+		int free = benefit == PromotionBenefitType.FREE_QUANTITY ? Math.min(other, PromotionOffer.freeUnits(entitled, m)) : 0;
+		double discount = benefit == PromotionBenefitType.FREE_QUANTITY ? free * OTHER_PRICE
+				: PromotionOffer.otherItemDiscount(Math.min(other, entitled), OTHER_PRICE, percentage, amount);
+		add(Kind.OTHER_ITEM, n, other, n * PRICE + other * OTHER_PRICE, discount, free, false);
+	}
+
+	/** Around the minimum amount; without one, three totals. */
+	private void ticket(Double minimum) {
+		boolean none = minimum == null || minimum <= 0;
+		if (!none && (minimum.isNaN() || minimum.isInfinite())) {
+			return;
+		}
+		double[] totals = none ? new double[] { 100, 200, 300 } : new double[] { minimum - 50, minimum, minimum + 100 };
+		for (double total : totals) {
+			if (total > 0) {
+				double discount = PromotionOffer.reachesAmount(none ? null : minimum, total)
+						? PromotionOffer.ticketDiscount(benefit, percentage, amount, total) : 0;
+				add(Kind.TICKET, null, null, total, discount, 0, false);
+			}
+		}
+	}
+
+	/** Amounts to the millime, as the sale saves them. */
+	private void add(Kind kind, Integer pieces, Integer otherPieces, double gross, double discount, int free,
+			boolean withExtra) {
+		double off = Quantities.roundAmount(discount);
+		rows.add(new Row(kind, pieces, otherPieces, Quantities.roundAmount(gross), off, free,
+				Quantities.roundAmount(gross - off), off > 0, withExtra));
+	}
+
+	/** A whole quantity of 1 or more; null: not typed yet, or no quantity at all (1.5, 0, -2). */
+	private static Integer pieces(Double typed) {
+		return typed != null && typed >= 1 && typed <= MOST_PIECES && typed == Math.rint(typed) ? (Integer) typed.intValue()
+				: null;
+	}
+
+	private static <E extends Enum<E>> E read(Class<E> type, String name) {
+		for (E value : type.getEnumConstants()) {
+			if (name != null && value.name().equals(name.trim())) {
+				return value;
+			}
+		}
+		return null;
+	}
+}
