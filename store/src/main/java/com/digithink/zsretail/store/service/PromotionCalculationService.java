@@ -43,6 +43,7 @@ import com.digithink.zsretail.core.service.LoyaltyEligibility;
 import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.service.PromotionsOfItem;
 import com.digithink.zsretail.core.utils.LineDiscounts;
+import com.digithink.zsretail.core.utils.PromotionExtra;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
 import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
@@ -96,6 +97,10 @@ import lombok.extern.log4j.Log4j2;
  * as run 2 (the same lines kept on run 1, counted across the cart lines, never a free-piece nor a cross-product one).
  * Public, then member, then convention: each replaces the one before only when strictly better, one discount per line.
  * What a convention's limit leaves of its price starts from the better of public and member.
+ *
+ * 3.11.0 (ZEN), a promotion's extra percentage ("Remise supplémentaire", docs/modules/promotion.md): price() alone adds it,
+ * into the line's one discount (PromotionExtra), on the day that picked the promotion (Reads.today). The choice of the
+ * promotion never looks at it; the ERP comparison and the merge of the runs read the total.
  */
 @Service
 @Log4j2
@@ -213,7 +218,7 @@ public class PromotionCalculationService {
 		List<String> codes = (appliedCodes != null) ? appliedCodes : new ArrayList<>();
 		ConventionRun convention = conventionOf(conventionCardNumber);
 		Predicate<Promotion> member = memberPoolOf(loyaltyMemberId);
-		Map<String, List<Promotion>> reads = new HashMap<>();
+		Reads reads = new Reads();
 
 		// Delegate SalesPrice / SalesDiscount to existing PricingService
 		PricingResult pricingResult = pricingService.calculateItemPrice(item, customer, qty, null);
@@ -231,12 +236,17 @@ public class PromotionCalculationService {
 		Map<CartLine, ItemPromotions> oneCart = resolveCart(lines, codes, PUBLIC, reads);
 		ItemPromotions oneAlone = findBestItemPromotion(item, qty, codes, PUBLIC, reads);
 		run.publicFound = oneCart.get(self);
+		// Read for the other runs; 3.11.0: also for a fixed amount with an extra, which counts the paid pieces
+		List<CrossProductAdjustmentDTO> cross = null;
+		if (member != null || convention.runsTwo || countsPaidPieces(oneCart.get(self))) {
+			cross = evaluateCrossProductPromotions(asCartItems(lines), codes, reads.today, LocalTime.now(),
+					reads.today.getDayOfWeek(), reads);
+			oneCart.get(self).crossFree = crossFree(cross, item, qty);
+		}
 		PriceCalculateResponseDTO answer = price(item, qty, pricingResult, oneCart.get(self));
 		PriceCalculateResponseDTO alone = bestAlone(item, qty, pricingResult, oneAlone, codes, reads, member, convention).answer;
 		if (member != null || convention.runsTwo) {
-			LocalDate today = LocalDate.now();
-			Set<CartLine> kept = keptLines(lines, oneCart, evaluateCrossProductPromotions(asCartItems(lines), codes, today,
-					LocalTime.now(), today.getDayOfWeek(), reads));
+			Set<CartLine> kept = keptLines(lines, oneCart, cross);
 			if (!kept.contains(self)) {
 				List<CartLine> open = lines.stream().filter(line -> !kept.contains(line)).collect(Collectors.toList());
 				ItemPromotions ofMember = member == null ? null : resolveCart(open, codes, member, reads).get(self);
@@ -325,6 +335,10 @@ public class PromotionCalculationService {
 					? (bestPromotion.getDiscountAmount() / effectiveUnitPrice) * 100.0
 					: 0.0;
 		}
+		Double extra = extraOf(found, item, qty, effectiveUnitPrice); // 3.11.0
+		if (extra != null) {
+			promotionEffectivePct = PromotionExtra.totalPercentage(promotionEffectivePct, extra);
+		}
 
 		double salesDiscountValue = hasSalesDiscount ? salesDiscountPct : 0.0;
 
@@ -332,6 +346,9 @@ public class PromotionCalculationService {
 		if (promotionEffectivePct > salesDiscountValue) {
 			// Promotion wins — applied on the effective price (base or SalesPrice)
 			applyItemPromotionBenefit(response, bestPromotion, effectiveUnitPrice);
+			if (extra != null) {
+				addExtra(response, extra, paidGross(item, effectiveUnitPrice, qty, found.crossFree));
+			}
 			response.setPromotionId(bestPromotion.getId());
 			response.setPromotionName(bestPromotion.getName());
 			response.setPromotionCode(bestPromotion.getCode());
@@ -352,6 +369,57 @@ public class PromotionCalculationService {
 		}
 
 		return response;
+	}
+
+	// ─── 3.11.0 (ZEN): a promotion's extra percentage ("Remise supplémentaire") ─────────────
+
+	/**
+	 * The extra percentage the line takes with its promotion: in force on the day that picked it, and something left to take
+	 * it on (a percentage below 100, a fixed amount below what the line pays); else null, the promotion alone.
+	 */
+	private static Double extraOf(ItemPromotions found, Item item, BigDecimal qty, Double unitPrice) {
+		Promotion p = found.applied;
+		Double extra = PromotionExtra.on(p, found.today);
+		if (extra == null) {
+			return null;
+		}
+		if (p.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT) {
+			return p.getDiscountPercentage() == null || p.getDiscountPercentage() < 100 ? extra : null;
+		}
+		double amount = p.getDiscountAmount() != null ? p.getDiscountAmount() : 0.0;
+		return amount < paidGross(item, unitPrice, qty, found.crossFree) ? extra : null;
+	}
+
+	/** The extra put into the line's one discount: a percentage stays a percentage, a fixed amount one amount for the line. */
+	private static void addExtra(PriceCalculateResponseDTO response, double extra, double gross) {
+		if (response.getDiscountAmount() != null) {
+			response.setDiscountAmount(PromotionExtra.totalAmount(response.getDiscountAmount(), extra, gross));
+		} else {
+			response.setDiscountPercentage(PromotionExtra.totalPercentage(
+					response.getDiscountPercentage() != null ? response.getDiscountPercentage() : 0.0, extra));
+		}
+		response.setPromotionExtraPercentage(extra);
+	}
+
+	/** What the line pays before its discount, VAT included, as the till counts it: without the free pieces given to it. */
+	private static double paidGross(Item item, Double unitPrice, BigDecimal qty, int free) {
+		BigDecimal paid = free > 0 ? qty.subtract(BigDecimal.valueOf(free)).max(BigDecimal.ZERO) : qty;
+		int vat = item.getDefaultVAT() != null ? item.getDefaultVAT() : 0;
+		return Quantities.lineAmount((unitPrice != null ? unitPrice : 0.0) * (1 + (vat / 100.0)), paid);
+	}
+
+	/** The line's discount is a fixed amount with an extra in force: it depends on the pieces the line pays. */
+	private static boolean countsPaidPieces(ItemPromotions found) {
+		return found.applied != null && found.applied.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT
+				&& PromotionExtra.on(found.applied, found.today) != null;
+	}
+
+	/**
+	 * The free pieces a "buy A, get B" gives on this line, as the till puts them there (reconcileCrossAdjustments): the
+	 * item's, on each of its whole lines. Two such promotions on one item: both counted, so the extra is never too large.
+	 */
+	private static int crossFree(List<CrossProductAdjustmentDTO> cross, Item item, BigDecimal qty) {
+		return Quantities.isWhole(qty) ? cross.stream().mapToInt(adj -> units(adj.getFreeByItemId(), item)).sum() : 0;
 	}
 
 	// ─── 3.11.0 (ZEN, point 5): the promotions of an item, explained ─────────────
@@ -390,7 +458,7 @@ public class PromotionCalculationService {
 				loyaltyMemberId);
 		Item item = run.item;
 		PriceCalculateResponseDTO answer = run.answer;
-		LocalDate today = LocalDate.now();
+		LocalDate today = run.reads.today; // the price call's day
 		LocalTime now = LocalTime.now();
 		DayOfWeek day = today.getDayOfWeek();
 
@@ -573,7 +641,7 @@ public class PromotionCalculationService {
 	 */
 	public CartCalculateResponseDTO calculateCartPromotion(Double cartTotal,
 			List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<String> appliedCodes) {
-		return cartPromotion(cartTotal, cartItems, appliedCodes, null, ConventionRun.NONE, null, new HashMap<>());
+		return cartPromotion(cartTotal, cartItems, appliedCodes, null, ConventionRun.NONE, null, new Reads());
 	}
 
 	/**
@@ -586,12 +654,12 @@ public class PromotionCalculationService {
 	 */
 	private CartCalculateResponseDTO cartPromotion(Double cartTotal, List<CartCalculateRequestDTO.CartItemDTO> cartItems,
 			List<String> appliedCodes, Predicate<Promotion> member, ConventionRun convention, double[] baseDiscount,
-			Map<String, List<Promotion>> reads) {
+			Reads reads) {
 		CartCalculateResponseDTO response = new CartCalculateResponseDTO();
 		response.setCartDiscountAmount(0.0);
 		response.setFinalTotal(cartTotal != null ? cartTotal : 0.0);
 
-		LocalDate today = LocalDate.now();
+		LocalDate today = reads.today;
 		LocalTime now = LocalTime.now();
 		DayOfWeek todayDay = today.getDayOfWeek();
 		List<String> codes = (appliedCodes != null) ? appliedCodes : new ArrayList<>();
@@ -722,7 +790,7 @@ public class PromotionCalculationService {
 		Predicate<Promotion> member = memberPoolOf(loyaltyMemberId);
 		// limits L2: T1, the ticket discount without the convention, for a capped reserved one
 		double[] baseDiscount = { 0.0 };
-		Map<String, List<Promotion>> reads = new HashMap<>();
+		Reads reads = new Reads();
 		CartCalculateResponseDTO response = cartPromotion(cartTotal, cartItems, appliedCodes, member, convention,
 				baseDiscount, reads);
 		List<String> codes = (appliedCodes != null) ? appliedCodes : new ArrayList<>();
@@ -775,6 +843,8 @@ public class PromotionCalculationService {
 			}
 		}
 		for (CartLine line : lines) {
+			// 3.11.0: the free pieces a cross-product gives on the line are not paid (a fixed amount with an extra)
+			resolved.get(line).crossFree = crossFree(response.getCrossProductAdjustments(), line.item, line.quantity);
 			PricingResult pricing = pricingService.calculateItemPrice(line.item, customer, line.quantity, null);
 			Priced found = best(line.item, line.quantity, pricing, price(line.item, line.quantity, pricing, resolved.get(line)),
 					resolved.get(line), memberLines.get(line), reservedLines.get(line), convention);
@@ -865,6 +935,7 @@ public class PromotionCalculationService {
 				double d1 = lineDiscount(p.baseAnswer, p.item, p.quantity);
 				double d2 = lineDiscount(p.answer, p.item, p.quantity);
 				p.answer.setDiscountPercentage(null);
+				p.answer.setPromotionExtraPercentage(null); // 3.11.0: a share of the price, no longer "50 % then 20 %"
 				p.answer.setDiscountAmount(Quantities.roundAmount(d1 + g * (d2 - d1)));
 				p.answer.setAcrossLines(true); // not what the line alone would get
 			}
@@ -1053,7 +1124,7 @@ public class PromotionCalculationService {
 	 */
 	private List<CrossProductAdjustmentDTO> evaluateCrossProductPromotions(
 			List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<String> codes,
-			LocalDate today, LocalTime now, DayOfWeek todayDay, Map<String, List<Promotion>> reads) {
+			LocalDate today, LocalTime now, DayOfWeek todayDay, Reads reads) {
 
 		List<CrossProductAdjustmentDTO> adjustments = new ArrayList<>();
 		if (cartItems == null || cartItems.isEmpty()) {
@@ -1243,7 +1314,7 @@ public class PromotionCalculationService {
 	 * matches every variant carrying it. 3.10.0: a group by the item's own groups (the cascade's reads, shared), never by
 	 * loading its items: p is active and valid today, as the groups read.
 	 */
-	private boolean matchesBuyTarget(Promotion p, Item item, LocalDate today, Map<String, List<Promotion>> reads) {
+	private boolean matchesBuyTarget(Promotion p, Item item, LocalDate today, Reads reads) {
 		if (!meetsClearance(p, item)) {
 			return false; // 3.10.0: the soldé condition is on the articles bought, not on the benefit item
 		}
@@ -1413,13 +1484,13 @@ public class PromotionCalculationService {
 
 	/** A line priced alone: its public promotions (one), then the member's and the convention's, when they run. */
 	private Priced bestAlone(Item item, BigDecimal quantity, PricingResult pricing, ItemPromotions one, List<String> codes,
-			Map<String, List<Promotion>> reads, Predicate<Promotion> member, ConventionRun convention) {
+			Reads reads, Predicate<Promotion> member, ConventionRun convention) {
 		return bestAlone(item, quantity, pricing, one, codes, reads, member, convention, null);
 	}
 
 	/** The same, what each run found written to trace (3.11.0, point 5; null: not kept). */
 	private Priced bestAlone(Item item, BigDecimal quantity, PricingResult pricing, ItemPromotions one, List<String> codes,
-			Map<String, List<Promotion>> reads, Predicate<Promotion> member, ConventionRun convention, LinePricing trace) {
+			Reads reads, Predicate<Promotion> member, ConventionRun convention, LinePricing trace) {
 		boolean open = !takenByFree(one); // a line a free promotion takes: the other runs read nothing
 		PriceCalculateResponseDTO publicAnswer = price(item, quantity, pricing, one);
 		ItemPromotions ofMember = open && member != null ? findBestItemPromotion(item, quantity, codes, member, reads) : null;
@@ -1544,6 +1615,10 @@ public class PromotionCalculationService {
 	 * the line from Q = N + 1, for the hint (null when none).
 	 */
 	private static final class ItemPromotions {
+		/** 3.11.0: the day that picked them (Reads.today); it decides the promotion's extra too. */
+		final LocalDate today;
+		/** 3.11.0: the line's pieces a "buy A, get B" gives free: not paid, so no extra is counted on them. */
+		int crossFree;
 		Promotion applied;
 		Promotion freeHint;
 		/**
@@ -1555,6 +1630,19 @@ public class PromotionCalculationService {
 		Integer hintAvailable;
 		/** 3.11.0, point 5: the line asked counted with others, the quantity each promotion of its levels counted. */
 		Map<Long, BigDecimal> quantities;
+
+		ItemPromotions(LocalDate today) {
+			this.today = today;
+		}
+	}
+
+	/**
+	 * The promotions a request has read, once per level and key, and its day: read once, so that a request across midnight
+	 * picks its promotions, and their extra, on one day (3.11.0).
+	 */
+	private static final class Reads extends HashMap<String, List<Promotion>> {
+		private static final long serialVersionUID = 1L;
+		final LocalDate today = LocalDate.now();
 	}
 
 	/** 3.11.0 (point 5): a line priced, and what each run found for it (null: the run did not price the line). */
@@ -1565,7 +1653,7 @@ public class PromotionCalculationService {
 		final PricingResult pricing;
 		final ConventionRun convention;
 		final Predicate<Promotion> member;
-		final Map<String, List<Promotion>> reads;
+		final Reads reads;
 		/** The cart lines counted; null: the line priced alone. */
 		List<CartLine> lines;
 		ItemPromotions publicFound;
@@ -1576,7 +1664,7 @@ public class PromotionCalculationService {
 		PriceCalculateResponseDTO answer;
 
 		LinePricing(Item item, BigDecimal quantity, List<String> codes, PricingResult pricing, ConventionRun convention,
-				Predicate<Promotion> member, Map<String, List<Promotion>> reads) {
+				Predicate<Promotion> member, Reads reads) {
 			this.item = item;
 			this.quantity = quantity;
 			this.codes = codes;
@@ -1681,12 +1769,12 @@ public class PromotionCalculationService {
 	 * hint as before. Lines of one level that take another promotion of the same level still count in Q.
 	 */
 	private Map<CartLine, ItemPromotions> resolveCart(List<CartLine> lines, List<String> codes, Predicate<Promotion> pool,
-			Map<String, List<Promotion>> reads) {
-		LocalDate today = LocalDate.now();
+			Reads reads) {
+		LocalDate today = reads.today;
 		LocalTime now = LocalTime.now();
 		DayOfWeek todayDay = today.getDayOfWeek();
 		Map<CartLine, ItemPromotions> found = new LinkedHashMap<>();
-		lines.forEach(line -> found.put(line, new ItemPromotions()));
+		lines.forEach(line -> found.put(line, new ItemPromotions(today)));
 		Set<CartLine> hintDone = new HashSet<>();
 		Map<Long, List<CartLine>> hintLines = new LinkedHashMap<>();
 		Map<Long, Integer> hintAvailable = new HashMap<>();
@@ -1772,7 +1860,7 @@ public class PromotionCalculationService {
 	 * The promotions of one level for an item, read once per key in a cart (as findBestItemPromotion reads them); 3.10.0:
 	 * without those whose soldé condition the item does not meet (the next levels then follow).
 	 */
-	private List<Promotion> read(Level level, Item item, LocalDate today, Map<String, List<Promotion>> reads) {
+	private List<Promotion> read(Level level, Item item, LocalDate today, Reads reads) {
 		List<Promotion> found = readLevel(level, item, today, reads);
 		return found.stream().allMatch(p -> meetsClearance(p, item)) ? found
 				: found.stream().filter(p -> meetsClearance(p, item)).collect(Collectors.toList());
@@ -1787,7 +1875,7 @@ public class PromotionCalculationService {
 				== (p.getClearanceCondition() == PromotionClearance.CLEARANCE_ONLY);
 	}
 
-	private List<Promotion> readLevel(Level level, Item item, LocalDate today, Map<String, List<Promotion>> reads) {
+	private List<Promotion> readLevel(Level level, Item item, LocalDate today, Reads reads) {
 		String navItemNo = blankToNull(item.getNavItemNo());
 		switch (level) {
 			case ROW:
@@ -1882,8 +1970,8 @@ public class PromotionCalculationService {
 	 * promotion, it is the hint.
 	 */
 	private ItemPromotions findBestItemPromotion(Item item, BigDecimal quantity, List<String> codes,
-			Predicate<Promotion> pool, Map<String, List<Promotion>> reads) {
-		LocalDate today = LocalDate.now();
+			Predicate<Promotion> pool, Reads reads) {
+		LocalDate today = reads.today;
 		LocalTime now = LocalTime.now();
 		DayOfWeek todayDay = today.getDayOfWeek();
 
@@ -1896,7 +1984,7 @@ public class PromotionCalculationService {
 			scopes.add(() -> read(level, item, today, reads));
 		}
 
-		ItemPromotions found = new ItemPromotions();
+		ItemPromotions found = new ItemPromotions(today);
 		Promotion withZeroFree = null;
 		for (Supplier<List<Promotion>> scope : scopes) {
 			List<Promotion> candidates = scope.get();

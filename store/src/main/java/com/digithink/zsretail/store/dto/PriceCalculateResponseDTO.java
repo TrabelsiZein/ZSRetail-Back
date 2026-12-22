@@ -107,4 +107,12 @@ public class PriceCalculateResponseDTO {
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double conventionAmount;
+
+	/**
+	 * 3.11.0 (ZEN, "Remise supplémentaire"): the extra percentage of the applied promotion, only when it is in force and
+	 * taken on this line; else absent. It is already in the line's one discount (discountPercentage, or discountAmount for
+	 * the whole line): never to be applied again, only shown and sent back with the sale.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double promotionExtraPercentage;
 }

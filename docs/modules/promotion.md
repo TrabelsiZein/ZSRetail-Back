@@ -327,7 +327,8 @@ promotion is for. `ALL` is stored as null: every promotion of before is for all 
 
 A promotion may carry one extra percentage with its own dates, automatic, on all its articles, taken on the price after the
 promotion: 50 % from the 1st to the 31st, then 20 % more from the 25th: 100 → 50 → 40 (60 % in all, not 70 %). No second
-promotion: the line keeps one promotion and one discount. Built so far: the fields and the save rule (B1).
+promotion: the line keeps one promotion and one discount. Built so far: the fields and the save rule (B1), the price (B2).
+Not yet: the extra kept on the sale's lines (B3), the copy to the stores (B5), the pages.
 
 - **Fields** (`Promotion.extraDiscountPercentage`, `extraStartDate`, `extraEndDate`; all null: no extra, every promotion of
   before). Whole days, the last one included. No end: it stops with the promotion.
@@ -349,6 +350,26 @@ promotion: the line keeps one promotion and one discount. Built so far: the fiel
 - **Head office**: the fields are not in the copy to the stores yet (B5): until then an extra saved at a head office gives
   nothing at its stores.
 - SQL: `db/3.11.0/update.sql`, section `promotion-extra`. Tests: `PromotionExtraRuleTest`, `AdminEventsTest.promotionExtra`.
+
+**The price** (B2; `PromotionExtra` in core, used by `PromotionCalculationService.price()` only):
+
+- **One total discount**, in the line's ordinary fields. A percentage stays a percentage: 50 then 20 is 60, 33 then 15 is 43.05,
+  nothing rounded in between. A fixed amount stays one amount for the line: two pieces 200 → 170 → 136, `discountAmount` 64,
+  rounded once to the millime. A sale, a return and the ERP read one discount as before.
+- **`promotionExtraPercentage`** in the answer (price call and `lineResults` of the cart pass): the extra, only when it is taken on
+  the line; absent otherwise, so an answer without an extra is the one of before. For display and for the sale's trace, never to
+  be applied again.
+- **The day**: the request reads its day once (`Reads.today`); it picks the promotion and decides its extra.
+- **The choice of the promotion does not change**: level, priority, then own values (50 % is chosen over 40 % + 50 %). The
+  comparisons read the total: with the ERP discount (a tie keeps the ERP's), and between public, member and convention prices.
+- **No extra** when nothing is left to take it on: a promotion of 100 %, a fixed amount that takes the whole line.
+- **A fixed amount on a line that also gets free pieces of a "buy A, get B"**: the extra is worked out on the paid pieces only.
+  Two pieces at 100, one free, 30 then 20 %: 100 → 70 → 56, `discountAmount` 44 (all pieces counted, it would be 64). All pieces
+  free: no extra. For this the price call reads the "buy A, get B" promotions, one read more, only for such a promotion in a
+  cart of several lines.
+- **A convention's limit** that caps a line gives a share of the line's discount: the extra is no longer told apart there
+  (`promotionExtraPercentage` absent).
+- Tests: `PromotionExtraEngineTest`, `PromotionExplainTest.drawnWithExtras`; the golden tests are unchanged.
 
 ### Several targets, division and soldé condition at the stores (3.10.0, ZEN)
 

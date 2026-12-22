@@ -46,7 +46,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **"Remise supplémentaire" on a promotion** (ZEN; `docs/modules/promotion.md`, "Remise supplémentaire"), back end, step B1: an
   optional extra percentage with its own dates (`extraDiscountPercentage`, `extraStartDate`, `extraEndDate`), taken on the price
   after the promotion. Its save rule (`PROMOTION_EXTRA_PERCENTAGE`, `_KIND`, `_DATES`), never locked by a sale, its line in the
-  event log. Not sent to the stores of a head office yet (B5).
+  event log. Not sent to the stores of a head office yet (B5). Step B2: the price call and the cart pass give the total as the
+  line's one discount (50 % then 20 %: 60 %; a fixed amount: one amount for the line, on its paid pieces only) and
+  `promotionExtraPercentage` when an extra is taken. The choice of the promotion does not change; the ERP discount, member and
+  convention prices are compared on the total.
 
 ### Fixes
 - The limit of the loyalty points used on a ticket is checked against the ticket's own lines, no longer against the total the

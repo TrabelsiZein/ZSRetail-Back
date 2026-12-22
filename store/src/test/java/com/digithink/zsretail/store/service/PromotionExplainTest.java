@@ -356,6 +356,44 @@ class PromotionExplainTest {
 		}
 	}
 
+	@Test
+	@DisplayName("3.11.0: 600 drawn cases again, half of the promotions with an extra percentage (before, in force, after)")
+	void drawnWithExtras() throws Exception {
+		Random random = new Random(20261222L);
+		int withExtra = 0;
+		for (int n = 0; n < 600; n++) {
+			PromotionEngineFixture g = fixture();
+			int count = 1 + random.nextInt(5);
+			for (int i = 0; i < count; i++) {
+				drawPromotion(g, random, "P" + i);
+				Promotion p = g.promotions.get(i);
+				if (p.getBenefitType() != PromotionBenefitType.FREE_QUANTITY && random.nextBoolean()) {
+					p.setExtraDiscountPercentage(10.0 * (1 + random.nextInt(5)));
+					p.setExtraStartDate(TODAY.plusDays(random.nextInt(4) - 2));
+					p.setExtraEndDate(random.nextBoolean() ? null : p.getExtraStartDate().plusDays(1));
+				}
+			}
+			if (random.nextInt(4) == 0) {
+				g.erpDiscount.put(1L + random.nextInt(3), (double) (5 * (1 + random.nextInt(12))));
+			}
+			long itemId = 1 + random.nextInt(3);
+			int quantity = 1 + random.nextInt(4);
+			List<CartItemDTO> cart = null;
+			if (random.nextBoolean()) {
+				long other = 1 + itemId % 3;
+				cart = Arrays.asList(PromotionEngineFixture.line(itemId, quantity, g.items.get(itemId).getUnitPrice()),
+						PromotionEngineFixture.line(other, 1 + random.nextInt(3), g.items.get(other).getUnitPrice()));
+			}
+			ItemPromotionsExplanationDTO ex = check(g, itemId, quantity, PromotionEngineFixture.codes("P0"), cart,
+					random.nextBoolean() ? CARD : null, random.nextBoolean() ? GOLD : null);
+			assertTrue(ex.getLineNet() >= 0 && ex.getLineDiscount() <= ex.getLineGross(), "never above the line");
+			if (ex.getPrice().getPromotionExtraPercentage() != null) {
+				withExtra++;
+			}
+		}
+		assertTrue(withExtra > 100, "extras drawn: " + withExtra);
+	}
+
 	private void drawPromotion(PromotionEngineFixture g, Random random, String code) {
 		PromotionScope[] scopes = { PromotionScope.ITEM, PromotionScope.ITEM_FAMILY, PromotionScope.ITEM_GROUP,
 				PromotionScope.ALL_ITEMS };
