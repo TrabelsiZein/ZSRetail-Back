@@ -51,7 +51,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   `promotionExtraPercentage` when an extra is taken. The choice of the promotion does not change; the ERP discount, member and
   convention prices are compared on the total. Step B3: the till sends `promotionExtraPercentage` back on each line of a sale, a
   held ticket or an exchange; the line keeps it with what it took (`promotionExtraAmount`) when the two parts add up to its
-  discount, else nothing and a WARN in the log. Never applied again, never a refusal; a split payment copies them.
+  discount, else nothing and a WARN in the log. Never applied again, never a refusal; a split payment copies them. Step B4: the
+  two values in a ticket's detail (a store and a head office) and in the ticket's copy to the head office (only when set: the
+  copies of before keep their hash); `totalExtraDiscount` in the promotions report, the other totals unchanged;
+  `extraDiscountPercentage`, `extraStartDate`, `extraEndDate` on each row of the promotions of an item.
 
 ### Fixes
 - The limit of the loyalty points used on a ticket is checked against the ticket's own lines, no longer against the total the
@@ -67,8 +70,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   Section `loyalty-card-automatic`: `loyalty_program.card_number_automatic`, on a store and a head office.
   Section `payment-method-system-amount`: `payment_method.show_system_amount_at_count`, wherever the table exists.
   Section `promotion-extra`: `promotion.extra_discount_percentage`, `extra_start_date`, `extra_end_date`, and
-  `sales_line.promotion_extra_percentage`, `promotion_extra_amount`, on a store and a head office. A database already at 3.11.0
-  needs the script again.
+  `sales_line.promotion_extra_percentage`, `promotion_extra_amount`, on a store and a head office; the same two on
+  `ho_ticket_line`, a head office. A database already at 3.11.0 needs the script again.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

@@ -748,6 +748,8 @@ The item, customer, member and payment method names are the store's names when t
 
 3.6.0 (conventions step 6, U1): a ticket with a convention card adds `conventionCode`, `conventionCardNumber`, `conventionUse`, `conventionAmount` (the lines' sum, unrounded), each counted line `conventionAmount`; a return of such a ticket adds `conventionCode`, `conventionCardNumber`, `originalCompletedDate`, `conventionAmount`, each line `conventionAmount`. In the JSON only when set: a document without a card is the copy of before. Kept on `ho_ticket`, `ho_ticket_line`, `ho_return`, `ho_return_line` (`docs/modules/conventions.md`, "The copies up (part U1)").
 
+3.11.0 (ZEN, "Remise supplémentaire"): a ticket line sold with a promotion's extra percentage adds `promotionExtraPercentage` and `promotionExtraAmount`, in the JSON only when set, kept on `ho_ticket_line` (`docs/modules/promotion.md`, "Remise supplémentaire").
+
 ### Sales copies: the head office side (task 2.3)
 **Tables** (head office only, package `headoffice`, prefix `ho_`; like `ho_store` they also exist empty in a store database). The store tables are not reused: a ticket there points to a session, a user and a customer that do not exist at the head office. No `update.sql`: Hibernate creates the tables and constraints.
 

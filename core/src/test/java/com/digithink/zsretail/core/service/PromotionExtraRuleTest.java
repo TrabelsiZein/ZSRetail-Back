@@ -187,20 +187,44 @@ class PromotionExtraRuleTest {
 		assertThrows(IllegalStateException.class, () -> service.validateUpdateAllowed(1L, other));
 	}
 
+	// ─── The promotions of an item ────────────────────────────────
+
+	@Test
+	@DisplayName("A row of the promotions of an item: the extra percentage and its dates; no key without one")
+	void rowOfAnItem() throws Exception {
+		com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper()
+				.findAndRegisterModules();
+		LocalDate today = LocalDate.of(2027, 1, 10);
+		Promotion p = new Promotion();
+		assertTrue(!json.writeValueAsString(com.digithink.zsretail.core.dto.PromotionOfItemDTO.of(p, today)).contains("extra"));
+		p.setExtraDiscountPercentage(20.0);
+		p.setExtraStartDate(LocalDate.of(2027, 1, 25)); // to come: shown all the same
+		com.digithink.zsretail.core.dto.PromotionOfItemDTO row = com.digithink.zsretail.core.dto.PromotionOfItemDTO.of(p, today);
+		assertEquals(20.0, row.getExtraDiscountPercentage());
+		assertEquals(LocalDate.of(2027, 1, 25), row.getExtraStartDate());
+		assertTrue(!json.writeValueAsString(row).contains("extraEndDate"), "no end: with the promotion");
+		p.setExtraEndDate(LocalDate.of(2027, 1, 31));
+		assertEquals(LocalDate.of(2027, 1, 31), com.digithink.zsretail.core.dto.PromotionOfItemDTO.of(p, today).getExtraEndDate());
+	}
+
 	// ─── The script ───────────────────────────────────────────────
 
 	@Test
 	@DisplayName("db/3.11.0/update.sql: nullable columns in Hibernate's form, each guarded: the promotion's three, the sale"
-			+ " line's two; no data")
+			+ " line's two, the head office copy's two (HoPromotionExtraColumnsTest); no data")
 	void script() throws Exception {
 		List<String> ddl = PromotionTargetsScriptTest.hibernateDdl();
 		List<String> expected = new ArrayList<>();
 		for (String[] c : new String[][] { { "promotion", "extra_discount_percentage double precision" },
 				{ "promotion", "extra_start_date date" }, { "promotion", "extra_end_date date" },
 				{ "sales_line", "promotion_extra_percentage double precision" },
-				{ "sales_line", "promotion_extra_amount double precision" } }) {
-			String table = ddl.stream().filter(s -> s.startsWith("create table " + c[0] + " ")).findFirst().get();
-			assertTrue(table.contains(" " + c[1] + ","), "nullable, no default: " + table);
+				{ "sales_line", "promotion_extra_amount double precision" },
+				{ "ho_ticket_line", "promotion_extra_percentage double precision" },
+				{ "ho_ticket_line", "promotion_extra_amount double precision" } }) {
+			if (!c[0].startsWith("ho_")) { // core does not know the head office's tables
+				String table = ddl.stream().filter(s -> s.startsWith("create table " + c[0] + " ")).findFirst().get();
+				assertTrue(table.contains(" " + c[1] + ","), "nullable, no default: " + table);
+			}
 			expected.add("if object_id(n'" + c[0] + "', n'u') is not null and col_length(n'" + c[0] + "', n'"
 					+ c[1].split(" ")[0] + "') is null alter table " + c[0] + " add " + c[1] + "; go");
 		}

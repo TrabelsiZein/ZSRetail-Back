@@ -114,7 +114,7 @@ class HoLineSellerColumnsTest {
 		return found.get(0);
 	}
 
-	private static List<String> hibernateDdl() throws Exception {
+	static List<String> hibernateDdl() throws Exception {
 		StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
 				.applySetting(AvailableSettings.DIALECT, "org.hibernate.dialect.SQLServer2012Dialect")
 				.applySetting("hibernate.temp.use_jdbc_metadata_defaults", "false").build();

@@ -189,6 +189,10 @@ public class ConsolidatedSalesService {
 				row.put("discountAmount", line.getDiscountAmount());
 				row.put("discountSource", line.getDiscountSource());
 				row.put("promotion", line.getPromotionCode() == null ? null : object("code", line.getPromotionCode()));
+				if (line.getPromotionExtraPercentage() != null) { // 3.11.0: as a store's line, only when set
+					row.put("promotionExtraPercentage", line.getPromotionExtraPercentage());
+					row.put("promotionExtraAmount", line.getPromotionExtraAmount());
+				}
 				row.put("vatPercent", line.getVatPercent());
 				row.put("vatAmount", line.getVatAmount());
 				row.put("unitPriceIncludingVat", line.getUnitPriceIncludingVat());

@@ -71,4 +71,15 @@ public class TicketLineCopyDTO {
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Boolean loyaltyEligible;
+
+	/**
+	 * 3.11.0 (ZEN, "Remise supplémentaire"): the extra percentage of the line's promotion and what it took, VAT included
+	 * (sales_line.promotion_extra_percentage, promotion_extra_amount), already in discountAmount; both null without one
+	 * (then not in the JSON: the copy's hash is the one of before, nothing is sent again).
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double promotionExtraPercentage;
+
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double promotionExtraAmount;
 }

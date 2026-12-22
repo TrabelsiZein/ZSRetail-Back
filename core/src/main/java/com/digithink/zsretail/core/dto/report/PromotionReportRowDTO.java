@@ -17,4 +17,9 @@ public class PromotionReportRowDTO {
     private Double totalDiscount;
     /** Sum of pre-discount revenue (lineTotalTTC + discountAmount) influenced by this promotion. */
     private Double revenueInfluenced;
+    /**
+     * 3.11.0 (ZEN, "dont remise supplémentaire"): the part of totalDiscount the promotion's extra percentage took, VAT
+     * included (sales_line.promotion_extra_amount); 0 without one. Already in totalDiscount.
+     */
+    private Double totalExtraDiscount;
 }

@@ -93,6 +93,18 @@ public class HoTicketLine extends _BaseEntity {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private String sellerName;
 
+	/**
+	 * 3.11.0 (ZEN, "Remise supplémentaire"): the extra percentage of the line's promotion and what it took, as the store
+	 * sent them, already in discountAmount; null without one. JSON only when set.
+	 */
+	@Column(name = "promotion_extra_percentage")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double promotionExtraPercentage;
+
+	@Column(name = "promotion_extra_amount")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double promotionExtraAmount;
+
 	public BigDecimal getQuantity() {
 		return Quantities.normalize(quantity);
 	}

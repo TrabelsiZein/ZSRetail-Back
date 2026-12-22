@@ -432,6 +432,8 @@ class ConsolidatedSalesServiceTest {
 			line.setItemName("Item " + i);
 			line.setQuantity(BigDecimal.valueOf(i));
 			line.setPromotionCode(i == 1 ? "PROMO-SOAP" : null);
+			line.setPromotionExtraPercentage(i == 1 ? 20.0 : null); // 3.11.0
+			line.setPromotionExtraAmount(i == 1 ? 10.0 : null);
 			ticket.getLines().add(line);
 		}
 		HoTicketPayment payment = new HoTicketPayment();
@@ -464,6 +466,9 @@ class ConsolidatedSalesServiceTest {
 		assertEquals(map("itemCode", "ITM-1", "name", "Item 1"), lines.get(0).get("item"));
 		assertEquals(map("code", "PROMO-SOAP"), lines.get(0).get("promotion"));
 		assertNull(lines.get(1).get("promotion"));
+		assertEquals(20.0, lines.get(0).get("promotionExtraPercentage"));
+		assertEquals(10.0, lines.get(0).get("promotionExtraAmount"));
+		assertFalse(lines.get(1).containsKey("promotionExtraPercentage") || lines.get(1).containsKey("promotionExtraAmount"));
 		@SuppressWarnings("unchecked")
 		List<Map<String, Object>> payments = (List<Map<String, Object>>) detail.get("payments");
 		assertEquals(map("code", "ESP", "name", "Espèces"), payments.get(0).get("paymentMethod"));

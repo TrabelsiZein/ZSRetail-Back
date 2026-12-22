@@ -57,7 +57,7 @@
   - `POST /price-calculate` — per item (called on scan, qty change, customer change, item-scope code applied)
   - `POST /price-calculate/cart` — cart-level (called on proceed to payment, CART-scope code applied)
   - `GET /price-calculate/promo-code/{code}` — validates a promo code before adding it
-- **`core/dto/report/PromotionReportRowDTO.java`** — `{ promotionCode, promotionName, promotionType, nbTickets, totalDiscount, revenueInfluenced }`
+- **`core/dto/report/PromotionReportRowDTO.java`** — `{ promotionCode, promotionName, promotionType, nbTickets, totalDiscount, revenueInfluenced, totalExtraDiscount }` (the last since 3.11.0: "Remise supplémentaire")
 
 ### Backend — Modified Files
 
@@ -328,7 +328,7 @@ promotion is for. `ALL` is stored as null: every promotion of before is for all 
 A promotion may carry one extra percentage with its own dates, automatic, on all its articles, taken on the price after the
 promotion: 50 % from the 1st to the 31st, then 20 % more from the 25th: 100 → 50 → 40 (60 % in all, not 70 %). No second
 promotion: the line keeps one promotion and one discount. Built so far: the fields and the save rule (B1), the price (B2), the
-extra kept on the sale's lines (B3). Not yet: the copy to the stores (B5), the pages.
+extra kept on the sale's lines (B3), its reading (B4). Not yet: the copy to the stores (B5), the pages.
 
 - **Fields** (`Promotion.extraDiscountPercentage`, `extraStartDate`, `extraEndDate`; all null: no extra, every promotion of
   before). Whole days, the last one included. No end: it stops with the promotion.
@@ -393,6 +393,24 @@ extra kept on the sale's lines (B3). Not yet: the copy to the stores (B5), the p
 - The promotion inside a ticket's JSON never shows its extra of today (`SalesLine`, `SalesHeader`): only the line's own values
   count.
 - Tests: `PromotionExtraSaleTest`, `ExchangeServiceTest` (`extraGivenBack`, `extraInAnExchange`); `SaleSaveGoldenTest` unchanged.
+
+**The reading** (B4):
+
+- **Tickets history**, a ticket's detail, at a store and at a head office: each line carries `promotionExtraPercentage` and
+  `promotionExtraAmount`, only when it has them. The same on every answer that carries a store's ticket lines (held tickets, the
+  receipt, the split part).
+- **Promotions report** (`GET /report/promotions`): `totalExtraDiscount`, "dont remise supplémentaire", the sum of
+  `promotion_extra_amount` over the lines counted; 0 without one. It is already in `totalDiscount`: the other totals are the ones
+  of before.
+- **Head office copy of a ticket**: the two fields on `TicketLineCopyDTO`, written only when set, kept in
+  `ho_ticket_line.promotion_extra_percentage` and `promotion_extra_amount`. A ticket without an extra keeps its JSON and its
+  hash: nothing is sent again. An older head office ignores them: a ticket it received before its update keeps no trace of the
+  extra (the store does not send it again).
+- **The promotions of an item**, a store and a head office: `extraDiscountPercentage`, `extraStartDate`, `extraEndDate` on each
+  row (`PromotionOfItemDTO`), in force today or not; absent without an extra. Whether the line takes it today is
+  `price.promotionExtraPercentage`.
+- Tests: `PromotionReportExtraTest`, `SalesCopyMapperTest.promotionExtra`, `HoPromotionExtraColumnsTest`,
+  `ConsolidatedSalesServiceTest`, `PromotionExtraRuleTest.rowOfAnItem`.
 
 ### Several targets, division and soldé condition at the stores (3.10.0, ZEN)
 
@@ -676,7 +694,8 @@ Computed on request, for one item; nothing is read when a list loads. Brand is n
   promotion), `promotions` (rows below).
 - Each row (`core.dto.PromotionOfItemDTO`, empty fields left out): `promotionId`, `code`, `name`, `description`,
   `promotionType`, `scope`, `targetCodes`, `benefitType`, `discountPercentage`, `discountAmount`, `minimumQuantity`,
-  `freeQuantity`, `minimumAmount`, `priority`, `startDate`, `endDate`, `requiresCode`, `dayOfWeek`, `timeStart`,
+  `freeQuantity`, `minimumAmount`, `priority`, `startDate`, `endDate`, `extraDiscountPercentage`, `extraStartDate`,
+  `extraEndDate` ("Remise supplémentaire"), `requiresCode`, `dayOfWeek`, `timeStart`,
   `timeEnd`, `clearanceCondition`, `memberOnly`, `memberLevelKeys`, `conventionId`, `conventionCode`, `getItemId`,
   `getItemCode`, `getNavItemNo`, `state` (`CURRENT` or `UPCOMING`), `status`, `reason`, `beatenById`, `beatenByCode`.
 - `status`: `APPLIED` (it prices the line), `CART` (the article given of a "buy A, get B": the cart's pass gives it on this

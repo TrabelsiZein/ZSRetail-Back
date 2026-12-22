@@ -106,6 +106,13 @@ GO
 IF OBJECT_ID(N'sales_line', N'U') IS NOT NULL AND COL_LENGTH(N'sales_line', N'promotion_extra_amount') IS NULL
 	alter table sales_line add promotion_extra_amount double precision;
 GO
+-- The same two on a head office's copy of the line (HoTicketLine), a head office only: null, every copy of before.
+IF OBJECT_ID(N'ho_ticket_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket_line', N'promotion_extra_percentage') IS NULL
+	alter table ho_ticket_line add promotion_extra_percentage double precision;
+GO
+IF OBJECT_ID(N'ho_ticket_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket_line', N'promotion_extra_amount') IS NULL
+	alter table ho_ticket_line add promotion_extra_amount double precision;
+GO
 -- <<< section promotion-extra
 
 -- >>> section release-notes

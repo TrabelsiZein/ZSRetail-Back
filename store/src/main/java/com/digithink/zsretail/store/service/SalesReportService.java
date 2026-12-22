@@ -409,7 +409,8 @@ public class SalesReportService {
                 "SELECT p.code, p.name, p.promotionType, " +
                 "COUNT(DISTINCT sl.salesHeader.id), " +
                 "SUM(COALESCE(sl.discountAmount, 0)), " +
-                "SUM(COALESCE(sl.lineTotalIncludingVat, 0) + COALESCE(sl.discountAmount, 0)) " +
+                "SUM(COALESCE(sl.lineTotalIncludingVat, 0) + COALESCE(sl.discountAmount, 0)), " +
+                "SUM(COALESCE(sl.promotionExtraAmount, 0)) " + // 3.11.0, already in the discount
                 "FROM SalesLine sl JOIN sl.promotion p " +
                 "WHERE sl.salesHeader.status = 'COMPLETED' " +
                 "AND sl.salesHeader.salesDate BETWEEN :from AND :to " +
@@ -421,7 +422,7 @@ public class SalesReportService {
             String code = str(r[0]);
             map.put(code, new PromotionReportRowDTO(
                     code, str(r[1]), str(r[2]),
-                    toLong(r[3]), toDouble(r[4]), toDouble(r[5])));
+                    toLong(r[3]), toDouble(r[4]), toDouble(r[5]), toDouble(r[6])));
         }
 
         // --- Query 2: header-level (cart) promotion usage ---
@@ -446,7 +447,7 @@ public class SalesReportService {
             } else {
                 map.put(code, new PromotionReportRowDTO(
                         code, str(r[1]), str(r[2]),
-                        toLong(r[3]), toDouble(r[4]), toDouble(r[5])));
+                        toLong(r[3]), toDouble(r[4]), toDouble(r[5]), 0.0)); // a ticket discount has no extra
             }
         }
 

@@ -851,6 +851,31 @@ class SalesCopyMapperTest {
 		assertEquals("RET-0007", strict.readValue(returnJson, ReturnCopyDTO.class).getReturnNumber());
 	}
 
+	// --- 3.11.0 (ZEN): the extra percentage of a line's promotion ---
+
+	@Test
+	@DisplayName("3.11.0: a line's extra percentage and amount in the copy, only when set; without them the JSON and the hash"
+			+ " of before, whatever the promotion's extra is today")
+	void promotionExtra() throws Exception {
+		Promotion soap = promotion(IDS[7], "PROMO-SOAP", "Soap");
+		SalesLine with = line(IDS[5], item(IDS[8], "ITM-100", "Soap"), 1, "PROMOTION", soap);
+		SalesLine none = line(IDS[6], item(IDS[9], "ITM-200", "Shampoo"), 1, "PROMOTION", soap);
+		String hash = SalesPushService.hash(SalesCopyMapper.ticket(fullTicket(), Arrays.asList(with, none), null));
+		String before = sorted(SalesCopyMapper.ticket(fullTicket(), Arrays.asList(with, none), null));
+		assertFalse(before.toLowerCase().contains("extra"), before);
+		soap.setExtraDiscountPercentage(20.0);
+		soap.setExtraStartDate(java.time.LocalDate.of(2026, 10, 1));
+		assertEquals(hash, SalesPushService.hash(SalesCopyMapper.ticket(fullTicket(), Arrays.asList(with, none), null)));
+
+		with.setPromotionExtraPercentage(20.0);
+		with.setPromotionExtraAmount(10.0);
+		TicketCopyDTO copy = SalesCopyMapper.ticket(fullTicket(), Arrays.asList(with, none), null);
+		assertEquals(20.0, copy.getLines().get(0).getPromotionExtraPercentage());
+		String json = sorted(copy);
+		assertTrue(json.contains("\"promotionExtraAmount\":10.0,\"promotionExtraPercentage\":20.0"), json);
+		assertEquals(1, json.split("\"promotionExtraAmount\"", -1).length - 1, json);
+	}
+
 	// --- 3.7.0, sellers B6 (decision 8): the seller's code and name in the copies ---
 
 	@Test

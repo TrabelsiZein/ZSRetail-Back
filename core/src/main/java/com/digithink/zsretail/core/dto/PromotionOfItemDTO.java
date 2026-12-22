@@ -48,6 +48,10 @@ public class PromotionOfItemDTO {
 	private Integer priority;
 	private LocalDate startDate;
 	private LocalDate endDate;
+	/** 3.11.0 (ZEN, "Remise supplémentaire"): its extra percentage and its dates, in force today or not; no end: with it. */
+	private Double extraDiscountPercentage;
+	private LocalDate extraStartDate;
+	private LocalDate extraEndDate;
 	private Boolean requiresCode;
 	private String dayOfWeek;
 	private LocalTime timeStart;
@@ -113,6 +117,9 @@ public class PromotionOfItemDTO {
 		dto.setPriority(p.getPriority());
 		dto.setStartDate(p.getStartDate());
 		dto.setEndDate(p.getEndDate());
+		dto.setExtraDiscountPercentage(p.getExtraDiscountPercentage());
+		dto.setExtraStartDate(p.getExtraStartDate());
+		dto.setExtraEndDate(p.getExtraEndDate());
 		dto.setRequiresCode(Boolean.TRUE.equals(p.getRequiresCode()));
 		dto.setDayOfWeek(p.getDayOfWeek());
 		dto.setTimeStart(p.getTimeStart());

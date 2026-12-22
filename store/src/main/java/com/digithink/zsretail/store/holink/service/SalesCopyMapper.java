@@ -161,6 +161,8 @@ public final class SalesCopyMapper {
 			lineCopy.setSellerName(line.getSellerName());
 			// 3.7.0, exchange 2e: false on a line that earned no points (rules A and B), absent otherwise
 			lineCopy.setLoyaltyEligible(Boolean.FALSE.equals(line.getLoyaltyEligible()) ? Boolean.FALSE : null);
+			lineCopy.setPromotionExtraPercentage(line.getPromotionExtraPercentage()); // 3.11.0: absent when null
+			lineCopy.setPromotionExtraAmount(line.getPromotionExtraAmount());
 			copy.getLines().add(lineCopy);
 		}
 		if (card != null) {

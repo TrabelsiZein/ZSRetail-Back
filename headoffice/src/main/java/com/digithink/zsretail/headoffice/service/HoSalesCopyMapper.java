@@ -94,6 +94,8 @@ final class HoSalesCopyMapper {
 			row.setSellerCode(line.getSellerCode()); // 3.7.0, sellers B6
 			row.setSellerName(line.getSellerName());
 			row.setLoyaltyEligible(line.getLoyaltyEligible()); // 3.7.0, exchange 2e
+			row.setPromotionExtraPercentage(line.getPromotionExtraPercentage()); // 3.11.0: null from an older store
+			row.setPromotionExtraAmount(line.getPromotionExtraAmount());
 			target.getLines().add(row);
 		}
 		target.getPayments().clear();
