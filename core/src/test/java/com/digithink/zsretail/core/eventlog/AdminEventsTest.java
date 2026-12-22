@@ -187,6 +187,31 @@ class AdminEventsTest {
 	}
 
 	@Test
+	@DisplayName("3.11.0: the extra discount of a promotion, a line only when there is one; added, without an end, removed")
+	void promotionExtra() {
+		Promotion promo = new Promotion();
+		promo.setCode("HOMME50");
+		assertFalse(AdminEvents.describe(promo).containsKey("Remise supplémentaire"));
+		Map<String, String> none = AdminEvents.describe(promo);
+		promo.setExtraDiscountPercentage(20.0);
+		promo.setExtraStartDate(java.time.LocalDate.of(2027, 1, 25));
+		promo.setExtraEndDate(java.time.LocalDate.of(2027, 1, 31));
+		Map<String, String> extra = AdminEvents.describe(promo);
+		assertEquals("20 % du 25/01 au 31/01", extra.get("Remise supplémentaire"));
+		events.promotionSaved(none, promo);
+		promo.setExtraDiscountPercentage(12.5);
+		promo.setExtraEndDate(null);
+		assertEquals("12,5 % à partir du 25/01", AdminEvents.describe(promo).get("Remise supplémentaire"));
+		promo.setExtraDiscountPercentage(null);
+		promo.setExtraStartDate(null);
+		events.promotionSaved(extra, promo);
+		assertEquals("Promotion HOMME50 modifié : Remise supplémentaire : — → 20 % du 25/01 au 31/01.",
+				log.rows.get(0).getDetails());
+		assertEquals("Promotion HOMME50 modifié : Remise supplémentaire : 20 % du 25/01 au 31/01 → —.",
+				log.rows.get(1).getDetails());
+	}
+
+	@Test
 	@DisplayName("Promotions, payment methods, loyalty programs: created, changed (fields), unchanged (nothing), deleted")
 	void savedAndDeleted() {
 		Promotion promo = new Promotion();

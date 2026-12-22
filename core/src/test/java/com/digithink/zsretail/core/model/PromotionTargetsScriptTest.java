@@ -36,7 +36,7 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
  * ddl-auto=update before the script creates the same, the script then does nothing. No promotion of before is written. The
  * same for the soldé condition (section promotion-clearance).
  */
-class PromotionTargetsScriptTest {
+public class PromotionTargetsScriptTest {
 
 	@Test
 	@DisplayName("The table of the targets, its index and its foreign key: Hibernate's form, guarded, no data")
@@ -64,7 +64,7 @@ class PromotionTargetsScriptTest {
 	}
 
 	/** Hibernate's statements over every entity of core, normalised, without their ";". */
-	private static List<String> hibernateDdl() throws Exception {
+	public static List<String> hibernateDdl() throws Exception {
 		StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
 				.applySetting(AvailableSettings.DIALECT, "org.hibernate.dialect.SQLServer2012Dialect")
 				.applySetting("hibernate.temp.use_jdbc_metadata_defaults", "false").build();
@@ -97,7 +97,11 @@ class PromotionTargetsScriptTest {
 
 	/** One section of the script, without its comments, normalised. */
 	private static String section(String name) throws Exception {
-		try (InputStream in = PromotionTargetsScriptTest.class.getResourceAsStream("/db/3.10.0/update.sql")) {
+		return section("3.10.0", name);
+	}
+
+	public static String section(String version, String name) throws Exception {
+		try (InputStream in = PromotionTargetsScriptTest.class.getResourceAsStream("/db/" + version + "/update.sql")) {
 			String script = new String(in.readAllBytes(), StandardCharsets.UTF_8);
 			int start = script.indexOf("-- >>> section " + name);
 			int end = script.indexOf("-- <<< section " + name);

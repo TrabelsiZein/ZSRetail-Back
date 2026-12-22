@@ -141,6 +141,9 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			memberRule.apply(promotion, promotion.getId() == null ? null
 					: promotionRepository.findById(promotion.getId()).orElse(null));
 		}
+		// 3.11.0 (ZEN): the extra discount, once the promotion is normalised; never locked (validateUpdateAllowed)
+		PromotionExtraRule.apply(promotion, promotion.getId() == null ? null
+				: promotionRepository.findById(promotion.getId()).orElse(null));
 		PromotionHeadOfficeHooks hooks = headOfficeHooks();
 		String previousCode = hooks == null || promotion.getId() == null ? null
 				: promotionRepository.findById(promotion.getId()).map(Promotion::getCode).orElse(null);

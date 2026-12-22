@@ -19,6 +19,8 @@
 - `nav_item_no` (3.1.0, ZEN, nullable varchar(255)): an ITEM promotion on every variant of a NAV item, instead of `item_id`; see **Every variant of a NAV item**
 - `promotion_target` table (3.10.0; `promotion_id`, `target_level`, `code`): the targets of a promotion on two or more families, sub-families, sections or catégories, its own column above then null, and of every DIVISION promotion; see **Several targets of the same level** and **Division scope**
 - `clearance_condition` (3.10.0, nullable varchar(20)): the soldé articles only, or the others only; see **Soldé condition**
+- `extra_discount_percentage`, `extra_start_date`, `extra_end_date` (3.11.0, nullable): an extra percentage on the price after
+  the promotion, on its own dates; see **Remise supplémentaire**
 - `promotion_group_item` join table (1.10.0): the item set of an ITEM_GROUP promotion
 - `promotion_group_nav_item` table (3.1.0, ZEN; `promotion_id`, `nav_item_no`): the NAV item numbers of an ITEM_GROUP promotion
 - ALL_ITEMS has no target: `PromotionService.save` clears the three FKs and the group items (the per-item FK lookups have no scope filter, so a leftover FK would make it match early)
@@ -320,6 +322,33 @@ promotion is for. `ALL` is stored as null: every promotion of before is for all 
   (`PROMOTION_CLEARANCE_CART`). Locked once used (`clearanceCondition`). In the event log: "Articles soldés".
 - SQL: `db/3.10.0/update.sql`, section `promotion-clearance`. Tests: `PromotionClearanceConditionTest` (the engine),
   `PromotionTargetsTest` (`clearanceCondition`, `clearanceOnTheTicket`), `PromotionTargetsScriptTest`.
+
+### Remise supplémentaire (3.11.0, ZEN)
+
+A promotion may carry one extra percentage with its own dates, automatic, on all its articles, taken on the price after the
+promotion: 50 % from the 1st to the 31st, then 20 % more from the 25th: 100 → 50 → 40 (60 % in all, not 70 %). No second
+promotion: the line keeps one promotion and one discount. Built so far: the fields and the save rule (B1).
+
+- **Fields** (`Promotion.extraDiscountPercentage`, `extraStartDate`, `extraEndDate`; all null: no extra, every promotion of
+  before). Whole days, the last one included. No end: it stops with the promotion.
+- **In a request** (`PromotionExtraRule`, called by `PromotionService.save`): the percentage absent (or null) keeps the stored
+  extra, a date sent alone changing that date; `0` removes it; a percentage sent comes with its two dates, as sent: an empty
+  end removes the stored one, a missing start is refused.
+- **Allowed** on a percentage or a fixed amount, "from N pieces" included, for everybody, for members or for a convention.
+- **Not locked** once the promotion is used in a sale: added, changed or removed at any time, one at a time. The promotion's own
+  percentage stays locked.
+- **Refused**, 400 `{error, code, params}`; checked at every save, so also when the promotion's own dates or kind change:
+
+| Case | Code |
+|---|---|
+| Not above 0 and below 100, or dates without a percentage | `PROMOTION_EXTRA_PERCENTAGE` |
+| Free pieces, "buy A, get B", a ticket discount | `PROMOTION_EXTRA_KIND` (`kind`: `FREE_QUANTITY`, `CROSS_PRODUCT`, `CART`) |
+| No start; the end before the start; outside the promotion's dates (a promotion without a start or an end sets no limit on that side) | `PROMOTION_EXTRA_DATES` (`reason`: `START_REQUIRED`, `END_BEFORE_START`, `BEFORE_PROMOTION`, `AFTER_PROMOTION`; `start`, `end`, `promotionStart`, `promotionEnd`) |
+
+- **Event log**: "Remise supplémentaire : 20 % du 25/01 au 31/01" ("à partir du 25/01" without an end), only with an extra.
+- **Head office**: the fields are not in the copy to the stores yet (B5): until then an extra saved at a head office gives
+  nothing at its stores.
+- SQL: `db/3.11.0/update.sql`, section `promotion-extra`. Tests: `PromotionExtraRuleTest`, `AdminEventsTest.promotionExtra`.
 
 ### Several targets, division and soldé condition at the stores (3.10.0, ZEN)
 

@@ -1,7 +1,8 @@
 -- ============================================================
 -- Version 3.11.0 (in progress) — cash counted by notes and coins: the tables cash_denomination and cash_count_detail
 -- (cash-count); the loyalty card numbers made by the application only (loyalty-card-automatic); the system amount of a
--- payment method shown at the count (payment-method-system-amount); release-notes
+-- payment method shown at the count (payment-method-system-amount); the extra discount of a promotion (promotion-extra);
+-- release-notes
 -- ============================================================
 -- Deployment order (a database at 3.10.0; CHANGELOG.md, 3.11.0, "Before deployment"):
 --   1) Bring the database to 3.10.0 first (db/3.10.0/update.sql). This script stops, without changing anything, while
@@ -84,6 +85,21 @@ IF OBJECT_ID(N'payment_method', N'U') IS NOT NULL AND COL_LENGTH(N'payment_metho
 	alter table payment_method add show_system_amount_at_count bit;
 GO
 -- <<< section payment-method-system-amount
+
+-- >>> section promotion-extra
+-- The extra discount of a promotion, "Remise supplémentaire" (docs/modules/promotion.md): its percentage and its own dates,
+-- a store and a head office: null, every promotion of before, has none. In Hibernate's form (PromotionExtraRuleTest):
+-- nullable, no default, no data.
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'extra_discount_percentage') IS NULL
+	alter table promotion add extra_discount_percentage double precision;
+GO
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'extra_start_date') IS NULL
+	alter table promotion add extra_start_date date;
+GO
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'extra_end_date') IS NULL
+	alter table promotion add extra_end_date date;
+GO
+-- <<< section promotion-extra
 
 -- >>> section release-notes
 -- What the application shows of 3.11.0 (French), written again at each run. Empty until a step tells the users

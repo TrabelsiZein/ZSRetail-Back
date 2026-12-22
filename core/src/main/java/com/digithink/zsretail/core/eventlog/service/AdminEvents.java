@@ -53,6 +53,7 @@ public class AdminEvents implements GeneralSetupChangeListener {
 
 	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+	private static final DateTimeFormatter SHORT_DAY = DateTimeFormatter.ofPattern("dd/MM");
 
 	/** A setting whose value is never written (its change is, masked). */
 	private static final Pattern SECRET = Pattern.compile("PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE|_KEY$|^KEY_");
@@ -367,6 +368,12 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		m.put("Quantité offerte", p.getFreeQuantity() == null ? null : String.valueOf(p.getFreeQuantity()));
 		m.put("Du", p.getStartDate() == null ? null : p.getStartDate().format(DAY));
 		m.put("Au", p.getEndDate() == null ? null : p.getEndDate().format(DAY));
+		// 3.11.0: only for a promotion with an extra discount
+		if (p.getExtraDiscountPercentage() != null && p.getExtraStartDate() != null) {
+			m.put("Remise supplémentaire", number(p.getExtraDiscountPercentage()) + " % "
+					+ (p.getExtraEndDate() == null ? "à partir du " + p.getExtraStartDate().format(SHORT_DAY)
+							: "du " + p.getExtraStartDate().format(SHORT_DAY) + " au " + p.getExtraEndDate().format(SHORT_DAY)));
+		}
 		m.put("Jours", p.getDayOfWeek());
 		m.put("De", p.getTimeStart() == null ? null : p.getTimeStart().toString());
 		m.put("À", p.getTimeEnd() == null ? null : p.getTimeEnd().toString());

@@ -354,6 +354,25 @@ public class Promotion extends _BaseEntity {
 	@com.fasterxml.jackson.annotation.JsonIgnore
 	private String memberLevelNames;
 
+	// ─── Remise supplémentaire (3.11.0, ZEN) ─────────────────────────────────
+
+	/**
+	 * An extra percentage taken automatically on the price after the promotion, on its own dates
+	 * (docs/modules/promotion.md, "Remise supplémentaire"): 50 % then 20 % is 60 %. Null: none, every promotion of before.
+	 * In a request: absent keeps the stored extra, 0 removes it. Its rules: PromotionExtraRule. Never locked: it may be
+	 * added, changed or removed on a promotion already used.
+	 */
+	@Column(name = "extra_discount_percentage")
+	private Double extraDiscountPercentage;
+
+	/** With an extra: its first day (always set). */
+	@Column(name = "extra_start_date")
+	private LocalDate extraStartDate;
+
+	/** With an extra: its last day, included; null: it stops with the promotion. */
+	@Column(name = "extra_end_date")
+	private LocalDate extraEndDate;
+
 	/** For the loyalty members only. */
 	public static boolean isForMembers(Promotion promotion) {
 		return Boolean.TRUE.equals(promotion.getMemberOnly());

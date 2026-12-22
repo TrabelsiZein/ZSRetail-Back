@@ -43,6 +43,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   (`NOT_STARTED`, `RESERVED_TO_MEMBERS`, `MORE_PRECISE_TARGET`, `LOWER_PRIORITY`, `ERP_DISCOUNT_BETTER`...) and the price after
   promotion. At a head office, `GET /admin/headoffice/promotions/of-item` (`itemId` or `navItemNo`): the promotions in force
   or to come that reach it, their conditions and their stores, without "applied". Read on request only.
+- **"Remise supplémentaire" on a promotion** (ZEN; `docs/modules/promotion.md`, "Remise supplémentaire"), back end, step B1: an
+  optional extra percentage with its own dates (`extraDiscountPercentage`, `extraStartDate`, `extraEndDate`), taken on the price
+  after the promotion. Its save rule (`PROMOTION_EXTRA_PERCENTAGE`, `_KIND`, `_DATES`), never locked by a sale, its line in the
+  event log. Not sent to the stores of a head office yet (B5).
 
 ### Fixes
 - The limit of the loyalty points used on a ticket is checked against the ticket's own lines, no longer against the total the
@@ -57,6 +61,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   Section `cash-count`: the tables `cash_denomination` and `cash_count_detail`, on a store only.
   Section `loyalty-card-automatic`: `loyalty_program.card_number_automatic`, on a store and a head office.
   Section `payment-method-system-amount`: `payment_method.show_system_amount_at_count`, wherever the table exists.
+  Section `promotion-extra`: `promotion.extra_discount_percentage`, `extra_start_date`, `extra_end_date`, on a store and a
+  head office. A database already at 3.11.0 needs the script again.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build
