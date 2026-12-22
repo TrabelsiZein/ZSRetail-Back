@@ -119,3 +119,65 @@ recorded). Remove a line when it is done.
 | A `VOU-<store code>-yyyyMM-NNNNNN` voucher barcode on 58 mm paper | 3.7.0 | Print one and scan it at a till (`exchange.md`, part 3c) |
 | The slip of "Ouvrir le tiroir" | 3.9.0 | On a real receipt printer with its drawer: only a simulated print window was used |
 | The topics of 3.9.1 | 3.9.1 | No result recorded: the switch "Tickets en attente", the reason and authorisation number of a prélèvement, the two rights of a return's type |
+
+## Carried from 3.11.0
+
+Logged 2026-12-22, at the close of 3.11.0. None is built.
+
+### Between two ZS Retail promotions, a percentage is chosen before a fixed amount
+
+At the same level and priority, the engine keeps the highest percentage first and looks at the fixed amount only on a tie of
+percentages, without comparing the money (`PromotionCalculationService.selectBestFromList`). Article at 100 with "10 %" and
+"30 TND off", 1 piece: the 10 % is chosen, the customer pays 90 instead of 70. Ticket promotions are ordered the same way
+(`bestCartPromotion`). Until then, a higher priority on the better promotion avoids it. A fix: compare the money taken off the
+line, as the ERP discount since 3.11.0 (`fixedBeatsErp`), with the quantity of the line; the golden values of the engine must be
+read again.
+
+### A discount % per item, imported from Excel
+
+On the Items page: a file gives each item its discount percentage. It must work with
+`pos.pricing.enable-sales-price-group=false`.
+
+### New kinds of promotion
+
+| Offer | Example |
+|---|---|
+| Progressive promotion | 2nd piece 10 %, 3rd piece 30 %, 4th piece 40 % |
+| Ticket total to a % on another group | from 200 TND of purchases, a discount on 1 piece of group B |
+| N of A to group B | 2 pieces of group A bought, a discount on 1 piece of group B |
+| 1 of A + 1 of B to 1 of C free | a shirt and trousers bought, the belt free |
+| Fixed amount per piece | 5 TND off each piece (today a fixed amount is taken once for the line) |
+
+To decide before building: what a return of one piece of such an offer gives back, and whether they may be for members or a
+convention.
+
+### Speed with a large catalogue
+
+- The Items page and the item search are slow with 172,640 items.
+- Creating a store with a point de stock records its whole catalogue inside the request: 2 min 26 s. To do in the background, with
+  a message to the user.
+
+### Promotions report: free pieces count 0 TND of discount
+
+A promotion that gives free pieces shows its tickets with a total discount of 0: the value of the pieces given is not counted.
+
+### Two points of the review of 3.11.0 (E and F)
+
+- **E. The server never corrects an old fixed amount with "Remise supplémentaire".** The discount depends on the quantity. Two pieces
+  at 100, "30 TND off" then 20 %: discount 64. The quantity goes down to 1 while the line's price call, the cart pass and the pass
+  of "Paiement" all fail, then the sale goes through: the till keeps 64 and the customer pays 36 instead of 56. The server only
+  writes a WARN line (`SalesHeaderService`, the extra kept on the sale line). It needs three failed requests in a row.
+- **F. Three small points, no wrong amount.** (1) A recalled line can carry both a percentage and an amount until the cart pass
+  runs: the till's line total then takes the amount first (`ItemSelection.vue`), the payment page and the server the percentage.
+  (2) `GET /promotion` returns three more fields, null for a promotion without an extra. (3) The server adds up the free pieces of
+  every "buy A, get B" on an item, the till takes one; the extra is never too large because of it.
+
+### Screen tests carried from 3.11.0
+
+Each is covered by automatic tests; none was seen on screen. Remove a line when it is done.
+
+| What | How to see it |
+|---|---|
+| The ERP discount against a promotion | Article at 100, ERP discount 20 %, promotion "30 TND off" without extra: 1 piece 70 (the promotion), 2 pieces 160 (the ERP), back to 1 piece 70 |
+| A convention card with "Remise supplémentaire" | A promotion reserved for a convention, 50 % then 20 %: the card scanned at the till, then on the payment page: 40 for 100, "-50 %, puis -20 %" on the receipt |
+| The passation and the clôture with notes and coins | "Saisie des espèces" on "Billets et pièces": change of cashier, then "Clôturer la session"; the detail is in the session's details |
