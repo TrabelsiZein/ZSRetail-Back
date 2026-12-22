@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -21,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -662,12 +662,32 @@ class DrawerTakingTest {
 
 	// ─── Two cashiers at once ────────────────────────────────────────
 
-	/** Starts this request while another one is not committed: it must wait, until {@code release} commits the other. */
+	/**
+	 * Starts this request while another one is not committed: it must wait, until {@code release} commits the other. The
+	 * other is committed only once the database says that the second waits for its lock, however slow the machine is: what
+	 * the second does before the lock is always done before that commit.
+	 */
 	private static <T> T waits(java.util.function.Supplier<T> second, Runnable release) throws Exception {
 		CompletableFuture<T> running = CompletableFuture.supplyAsync(second);
-		assertThrows(TimeoutException.class, () -> running.get(700, TimeUnit.MILLISECONDS), "the second one waits");
+		long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+		while (!oneWaitsForALock()) {
+			if (running.isDone()) {
+				fail("the second one did not wait, it ended with " + running.get());
+			}
+			assertTrue(System.nanoTime() < limit, "the second one neither waits for the lock nor ends");
+			Thread.sleep(10);
+		}
 		release.run();
 		return running.get(20, TimeUnit.SECONDS);
+	}
+
+	/** H2's own list of its sessions: one of them is blocked by another (this class's database: the two requests only). */
+	private static boolean oneWaitsForALock() {
+		try (Session db = factory.openSession()) {
+			return ((Number) db
+					.createNativeQuery("SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL")
+					.getSingleResult()).intValue() > 0;
+		}
 	}
 
 	@Test
