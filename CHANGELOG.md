@@ -34,6 +34,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - "Buy N, get M free" against such a discount: the cheaper of the two for the customer, no longer always the offer; the hint "one
   more piece is free" is sent only when that piece would be free. An ERP discount is as before. A line that leaves the offer is
   priced as if it did not exist: a wider promotion may take it.
+- "Buy A, get B at a percentage or an amount" when B has such a discount: the one that gives more money on B's line, a tie keeps the
+  item's, never both. The back end decides: B's price is in `lineResults`, 0 piece in `entitledByItemId`; a till of 3.11.0 is right
+  with it. When the item's wins, a member's or a convention's price may reach the line. An ERP discount is as before.
 - An item in clearance: its discount percentage is off the public price, the customer gets the better of the two prices, never both.
 - `POST /price-calculate/explain`: `itemDiscount`, the item's own discount in force, its dates, whether it is the line's.
 

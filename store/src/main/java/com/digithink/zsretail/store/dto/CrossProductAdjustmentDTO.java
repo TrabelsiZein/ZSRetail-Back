@@ -70,7 +70,8 @@ public class CrossProductAdjustmentDTO {
 
 	/**
 	 * 3.1.0, PERCENTAGE / FIXED: the entitled units per benefit line (item id → units, at most its whole pieces),
-	 * cheapest unit price first, then cart order.
+	 * cheapest unit price first, then cart order. 3.12.0: 0 for an item whose own discount (item_discount) was compared with
+	 * this benefit: the line's answer (lineResults) holds the better one, the till adds nothing to it.
 	 */
 	private java.util.Map<Long, Integer> entitledByItemId = new java.util.LinkedHashMap<>();
 }

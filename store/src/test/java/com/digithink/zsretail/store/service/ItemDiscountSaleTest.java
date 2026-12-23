@@ -242,6 +242,24 @@ class ItemDiscountSaleTest {
 	}
 
 	@Test
+	@DisplayName("2 B at 20 %, one free by a \"buy A, get B\": promotionId with SALES_DISCOUNT: the free line gets the promotion only")
+	void freePieceOfAnotherArticle() throws Exception {
+		f.promotion(71, "BUY-A").setBenefitType(PromotionBenefitType.FREE_QUANTITY);
+		rights.promotion(71, true);
+		SaleLineDTO b = sent(a, "1", 20);
+		b.setFreeQuantity(1);
+		b.setPromotionId(71L);
+		List<SalesLine> lines = f.linesOf(f.sales.processCompleteSale(f.request(sent(plain, "1", 0), b), f.cashier));
+		assertEquals(3, lines.size());
+		SalesLine paid = lines.get(1), free = lines.get(2);
+		assertEquals("SALES_DISCOUNT", paid.getDiscountSource());
+		assertNull(paid.getPromotion());
+		assertEquals(80.0, paid.getLineTotalIncludingVat(), 1e-3);
+		assertEquals(71L, free.getPromotion().getId());
+		assertEquals(0.0, free.getLineTotalIncludingVat(), 1e-9);
+	}
+
+	@Test
 	@DisplayName("Clearance 7.000 of 19.500 with 5.000 asked: sold, held and paid at 5.000, no right asked; both loyalty rules hold")
 	void clearance() throws Exception {
 		a.setUnitPrice(5.88235);

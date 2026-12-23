@@ -65,7 +65,8 @@ between it and a promotion, never both, a tie keeps it; the ticket promotion aft
   | the same, a promotion of 40 % / of 10 % | 4.200, `PROMOTION` / 5.000, `SALES_DISCOUNT` |
 
 - **"Buy N, get M free"** no longer always wins over it, and it makes the article **soldé** for a promotion's condition:
-  `promotion.md`, "A free promotion against a discount per item" and "Soldé condition".
+  `promotion.md`, "A free promotion against a discount per item" and "Soldé condition". **"Buy A, get B"** when B has such a
+  discount: the one that gives more on B's line (same file, "Buy A, get B" against a discount per item).
 - **At the till**: no right is asked (`TillRightsGuard` finds it in the price). A held ticket and a bill paid in parts keep it.
 - **Changed while a cart is open** (lowered, removed, its end passed at midnight): the sale is refused with 409
   `ITEM_DISCOUNT_CHANGED`, no right is asked, and none (role or badge) lets it pass; the till prices the cart again and shows the
@@ -91,7 +92,7 @@ Table used: one query per price call, for all the lines of the cart, and one per
 (`code`, `start_date`). A write that does not go through JPA (a batch, a bulk delete) calls `ItemDiscounts.written()`. Rows
 written by a script into an empty table are seen at the next start.
 
-Tests: `ItemDiscountTableTest` (the script, the dates, the queries counted), `ItemDiscountPricingTest` (the engine),
+Tests: `ItemDiscountTableTest` (the script, the dates, the queries counted), `ItemDiscountPricingTest` (the engine), `ItemDiscountCrossTest` ("buy A, get B"),
 `ItemDiscountSaleTest` (rights, changed while the cart is open, held ticket, bill in parts, points), `ItemDiscountChangedAPITest`,
 `PromotionListFiltersTest.soldeByItsDiscounts`.
 

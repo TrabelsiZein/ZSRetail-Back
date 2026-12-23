@@ -242,12 +242,17 @@ public class PromotionCalculationService {
 		Map<CartLine, ItemPromotions> oneCart = resolveCart(lines, codes, PUBLIC, reads);
 		ItemPromotions oneAlone = findBestItemPromotion(item, qty, codes, PUBLIC, reads);
 		run.publicFound = oneCart.get(self);
-		// Read for the other runs; 3.11.0: also for a fixed amount with an extra or against an ERP discount: the paid pieces
+		run.publicCart = oneCart;
+		// Read for the other runs; 3.11.0: also for a fixed amount with an extra or against an ERP discount: the paid pieces;
+		// 3.12.0: for an item with a discount of its own, a "buy A, get B" may be its price
 		List<CrossProductAdjustmentDTO> cross = null;
-		if (member != null || convention.runsTwo || countsPaidPieces(oneCart.get(self), pricingResult)) {
+		if (member != null || convention.runsTwo || countsPaidPieces(oneCart.get(self), pricingResult)
+				|| pricingResult.isFromItemDiscount()) {
 			cross = evaluateCrossProductPromotions(asCartItems(lines), codes, reads.today, LocalTime.now(),
 					reads.today.getDayOfWeek(), reads);
 			oneCart.get(self).crossFree = crossFree(cross, item, qty);
+			chooseCrossDiscounts(lines, oneCart, cross, reads);
+			run.cross = cross;
 		}
 		PriceCalculateResponseDTO answer = price(item, qty, pricingResult, oneCart.get(self));
 		PriceCalculateResponseDTO alone = bestAlone(item, qty, pricingResult, oneAlone, codes, reads, member, convention).answer;
@@ -274,6 +279,22 @@ public class PromotionCalculationService {
 	 * found.free / available / hintAvailable, when set (a line counted with others), replace the line's own count.
 	 */
 	private PriceCalculateResponseDTO price(Item item, BigDecimal qty, PricingResult pricingResult, ItemPromotions found) {
+		PriceCalculateResponseDTO response = ownPrice(item, qty, pricingResult, found);
+		CrossOffer offer = found.crossOffer;
+		if (offer != null) { // 3.12.0: more than its item's percentage: one amount for the line
+			response.setDiscountPercentage(null);
+			response.setDiscountAmount(offer.amount);
+			response.setPromotionId(offer.from.getPromotionId());
+			response.setPromotionName(offer.from.getPromotionName());
+			response.setPromotionCode(offer.from.getPromotionCode());
+			response.setPromotionType(com.digithink.zsretail.core.model.enumeration.PromotionType.QUANTITY_PROMOTION.name());
+			response.setSource("PROMOTION");
+		}
+		return response;
+	}
+
+	/** The line's price without a "buy A, get B". */
+	private PriceCalculateResponseDTO ownPrice(Item item, BigDecimal qty, PricingResult pricingResult, ItemPromotions found) {
 		Long itemId = item.getId();
 		PriceCalculateResponseDTO response = new PriceCalculateResponseDTO();
 		response.setItemId(itemId);
@@ -447,6 +468,107 @@ public class PromotionCalculationService {
 		return Quantities.isWhole(qty) ? cross.stream().mapToInt(adj -> units(adj.getFreeByItemId(), item)).sum() : 0;
 	}
 
+	// ─── 3.12.0 (ZEN): "buy A, get B at a percentage or an amount" when B has a discount of its own ─────────────
+
+	/** What a "buy A, get B" takes off a line, in money, VAT included. */
+	private static final class CrossOffer {
+		final CrossProductAdjustmentDTO from;
+		final double amount;
+
+		CrossOffer(CrossProductAdjustmentDTO from, double amount) {
+			this.from = from;
+			this.amount = amount;
+		}
+	}
+
+	/**
+	 * A benefit line priced by its item's own percentage (item_discount; never an ERP discount) takes the "buy A, get B" only
+	 * when it gives strictly more money off the line: the offer on the pieces it gives, the percentage on every paid piece.
+	 * Else its pieces go to the next benefit line, and the line is no longer held by the offer. Two offers on it: the one that
+	 * gives more. The line's own answer then holds the choice (ItemPromotions.crossOffer), and its item is told 0 piece in the
+	 * adjustment (entitledByItemId): a till has nothing to add to it or to compare. Lines without such a percentage: as before.
+	 */
+	private void chooseCrossDiscounts(List<CartLine> lines, Map<CartLine, ItemPromotions> one,
+			List<CrossProductAdjustmentDTO> cross, Reads reads) {
+		List<CrossProductAdjustmentDTO> offers = cross.stream()
+				.filter(adj -> !PromotionBenefitType.FREE_QUANTITY.name().equals(adj.getBenefitType())).collect(Collectors.toList());
+		if (offers.isEmpty() || reads.discounts().none()) {
+			return;
+		}
+		List<CartLine> own = new ArrayList<>();
+		for (CartLine line : cheapestFirst(lines)) {
+			if (offers.stream().anyMatch(adj -> givesOn(adj, line.item)) && ownDiscount(line.item, line.quantity, reads)) {
+				ItemPromotions found = one.get(line);
+				found.crossFree = crossFree(cross, line.item, line.quantity);
+				if ("SALES_DISCOUNT".equals(ownAnswer(line, found, reads).getSource())) {
+					own.add(line);
+				}
+			}
+		}
+		Map<CrossProductAdjustmentDTO, Set<CartLine>> left = new HashMap<>();
+		offers.forEach(adj -> left.put(adj, new HashSet<>()));
+		// One line at a time, the cheapest first: the pieces a line leaves go to the ones after it only
+		for (CartLine line : own) {
+			ItemPromotions found = one.get(line);
+			PriceCalculateResponseDTO answer = ownAnswer(line, found, reads);
+			double gross = paidGross(line.item, answer.getUnitPrice(), line.quantity, found.crossFree);
+			CrossOffer best = null;
+			for (CrossProductAdjustmentDTO adj : offers) {
+				Integer units = shareOf(adj, lines, left.get(adj)).get(line);
+				if (units == null) {
+					continue;
+				}
+				double money = Quantities.roundAmount(crossDiscount(adj, line, answer.getUnitPrice(),
+						Math.min(units, line.pieces() - found.crossFree)));
+				boolean more = best == null ? money > Quantities.roundAmount(LineDiscounts.money(gross, answer.getDiscountPercentage(), null))
+						: money > best.amount;
+				CrossProductAdjustmentDTO loser = !more ? adj : best == null ? null : best.from;
+				if (more) {
+					best = new CrossOffer(adj, money);
+				}
+				if (loser != null) {
+					left.get(loser).add(line);
+					found.crossLeft.add(loser.getPromotionId());
+				}
+			}
+			found.crossOffer = best;
+		}
+		for (CrossProductAdjustmentDTO adj : offers) {
+			if (own.stream().noneMatch(line -> givesOn(adj, line.item))) {
+				continue;
+			}
+			Map<Long, Integer> forTheTill = new LinkedHashMap<>();
+			shareOf(adj, lines, left.get(adj)).forEach((line, units) -> forTheTill.merge(line.item.getId(),
+					own.contains(line) ? 0 : units, Integer::sum));
+			own.stream().filter(line -> givesOn(adj, line.item)).forEach(line -> forTheTill.putIfAbsent(line.item.getId(), 0));
+			adj.setEntitledByItemId(forTheTill);
+		}
+	}
+
+	private PriceCalculateResponseDTO ownAnswer(CartLine line, ItemPromotions found, Reads reads) {
+		return ownPrice(line.item, line.quantity, pricing(line.item, line.quantity, reads), found);
+	}
+
+	/** The adjustment's units on its benefit lines, without the ones that left it. */
+	private static Map<CartLine, Integer> shareOf(CrossProductAdjustmentDTO adj, List<CartLine> lines, Set<CartLine> left) {
+		return share(lines.stream().filter(line -> givesOn(adj, line.item) && !left.contains(line)).collect(Collectors.toList()),
+				adj.getEntitledUnits());
+	}
+
+	/** The adjustment's benefit is on this item: the item, or a variant of its ERP item number. */
+	private static boolean givesOn(CrossProductAdjustmentDTO adj, Item item) {
+		return adj.getGetItemId() != null ? adj.getGetItemId().equals(item.getId())
+				: adj.getGetNavItemNo() != null && adj.getGetNavItemNo().equals(blankToNull(item.getNavItemNo()));
+	}
+
+	/** Its percentage, or its amount at most the piece's price, on so many pieces, as the till counts it. */
+	private static double crossDiscount(CrossProductAdjustmentDTO adj, CartLine line, Double unitPrice, int pieces) {
+		int vat = line.item.getDefaultVAT() != null ? line.item.getDefaultVAT() : 0;
+		double unit = (unitPrice != null ? unitPrice : 0.0) * (1 + (vat / 100.0));
+		return Math.max(0, pieces) * (adj.getDiscountPercentage() != null ? unit * adj.getDiscountPercentage() / 100
+				: Math.min(adj.getDiscountAmount() != null ? adj.getDiscountAmount() : 0.0, unit));
+	}
+
 	// ─── 3.11.0 (ZEN, point 5): the promotions of an item, explained ─────────────
 
 	/** The status of a promotion that reaches the item (PromotionOfItemDTO.status). */
@@ -527,19 +649,27 @@ public class PromotionCalculationService {
 			PromotionOfItemDTO row = PromotionOfItemDTO.of(p, today);
 			if (row.getState() == PromotionOfItemDTO.State.UPCOMING) {
 				notApplied(row, Reason.NOT_STARTED);
+			} else if (promoted && p.getId().equals(answer.getPromotionId())) {
+				row.setStatus(APPLIED);
+			} else if (run.publicFound.crossLeft.contains(p.getId())) { // 3.12.0: less than the item's own discount
+				notApplied(row, betterThanItsRun(row, answer));
 			} else if (!levelOf.containsKey(p.getId())) {
 				// The article given of a "buy A, get B": the cart's pass gives it, never the line's price
 				if (cartPass == null) {
+					cartPass = run.cross;
+				}
+				if (cartPass == null) {
 					cartPass = run.lines == null ? new ArrayList<>()
 							: evaluateCrossProductPromotions(asCartItems(run.lines), run.codes, today, now, day, run.reads);
+					if (run.lines != null) {
+						chooseCrossDiscounts(run.lines, run.publicCart, cartPass, run.reads);
+					}
 				}
 				if (givenByCart(cartPass, p, item)) {
 					row.setStatus(CART);
 				} else {
 					notApplied(row, Reason.CROSS_PRODUCT_BENEFIT);
 				}
-			} else if (promoted && p.getId().equals(answer.getPromotionId())) {
-				row.setStatus(APPLIED);
 			} else {
 				row.setStatus(NOT_APPLIED);
 				row.setReason(whyNot(p, run, levelOf, now, day, row).name());
@@ -857,6 +987,7 @@ public class PromotionCalculationService {
 			return convention.describe(response);
 		}
 		Map<CartLine, ItemPromotions> resolved = resolveCart(lines, codes, PUBLIC, reads);
+		chooseCrossDiscounts(lines, resolved, response.getCrossProductAdjustments(), reads); // 3.12.0
 		// 3.6.0, B2: run 2 (3.10.0: the member run too) over the lines no public free promotion takes and no public
 		// cross-product benefit reaches: the others are in neither map
 		Map<CartLine, ItemPromotions> memberLines = java.util.Collections.emptyMap();
@@ -1286,10 +1417,8 @@ public class PromotionCalculationService {
 	 */
 	static Map<CartLine, Integer> share(List<CartLine> lines, int units) {
 		Map<CartLine, Integer> given = new LinkedHashMap<>();
-		List<CartLine> order = new ArrayList<>(lines);
-		order.sort(Comparator.comparingDouble((CartLine line) -> line.price).thenComparingInt(line -> line.index));
 		int left = units;
-		for (CartLine line : order) {
+		for (CartLine line : cheapestFirst(lines)) {
 			if (left <= 0) {
 				break;
 			}
@@ -1300,6 +1429,12 @@ public class PromotionCalculationService {
 			}
 		}
 		return given;
+	}
+
+	private static List<CartLine> cheapestFirst(List<CartLine> lines) {
+		List<CartLine> order = new ArrayList<>(lines);
+		order.sort(Comparator.comparingDouble((CartLine line) -> line.price).thenComparingInt(line -> line.index));
+		return order;
 	}
 
 	private static Map<Long, Integer> byItemId(Map<CartLine, Integer> given) {
@@ -1600,7 +1735,7 @@ public class PromotionCalculationService {
 		Set<Long> reached = reachedItems(cross);
 		Set<CartLine> kept = new HashSet<>();
 		for (CartLine line : lines) {
-			if (takenByFree(one.get(line)) || (line.item.getId() != null && reached.contains(line.item.getId()))) {
+			if (takenByFree(one.get(line)) || one.get(line).crossOffer != null || (line.item.getId() != null && reached.contains(line.item.getId()))) {
 				kept.add(line);
 			}
 		}
@@ -1646,6 +1781,9 @@ public class PromotionCalculationService {
 		Promotion freeHint;
 		/** 3.12.0: the free promotions that would take the line, left for the item's own discount (settle). */
 		final List<Promotion> left = new ArrayList<>(0);
+		/** 3.12.0: the "buy A, get B" the line takes instead of its item's own percentage, and those that gave less. */
+		CrossOffer crossOffer;
+		final Set<Long> crossLeft = new HashSet<>(0);
 		/**
 		 * 3.1.0 (rule 6a), the line counted with others: its share of the group's free pieces, the pieces still to scan
 		 * (on the group's last line only) and the hint's; null when the line is priced alone (its own count).
@@ -1735,6 +1873,9 @@ public class PromotionCalculationService {
 		/** The cart lines counted; null: the line priced alone. */
 		List<CartLine> lines;
 		ItemPromotions publicFound;
+		/** Every line's public promotions, and the cart's cross-product pass when the price call read it (3.12.0). */
+		Map<CartLine, ItemPromotions> publicCart;
+		List<CrossProductAdjustmentDTO> cross;
 		ItemPromotions memberFound;
 		ItemPromotions conventionFound;
 		/** The member's and the convention's runs read the line (not taken by a free promotion, not kept on run 1). */

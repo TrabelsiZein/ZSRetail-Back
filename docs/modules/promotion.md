@@ -830,7 +830,8 @@ Computed on request, for one item; nothing is read when a list loads. Brand is n
     card's limit is reached.
   - `CLEARANCE_NOT_MET`: its soldé condition is not met by the article's price.
   - `CROSS_PRODUCT_BUY`: a "buy A, get B" whose benefit goes to another article. `CROSS_PRODUCT_BENEFIT`: this article is B,
-    and the cart does not hold what A asks (or the pass gave it nothing).
+    and the cart does not hold what A asks (or the pass gave it nothing). 3.12.0, this article with a discount of its own: the
+    offer is `APPLIED` when it wins, `ERP_DISCOUNT_BETTER` when the item's percentage does.
   - `REQUIRES_CODE`: its promo code is not entered. `DAY_NOT_MET`, `TIME_NOT_MET`: not today, not at this hour.
   - `TAKEN_BY_FREE_PROMOTION`: the line is taken by a free-pieces promotion. `CROSS_PRODUCT_ON_LINE`: the line is reached by
     a "buy A, get B" benefit; the line's own promotions are not tried.
@@ -924,10 +925,42 @@ The cart that pays less wins, a tie goes to (b). "2 + 1 free", articles at 100 (
   missing pieces on the line that shows the hint. "2 + 2" at 40 %: at 3 pieces the percentage wins (180), the hint is sent, and the
   4th piece makes two free (200).
 - **An ERP discount never leaves the offer**: as before. With both, the higher one is the line's; the ERP's then stays in the offer.
-- The free pieces of a "buy A, get B" are not looked at in this comparison.
+- A "buy A, get B" is not looked at in this comparison.
 - The same function prices a line by itself and in the cart pass. The wider levels are read for such a line only (once per cart);
   nothing more for any other. Tests: `ItemDiscountPricingTest` (1,000
   drawn carts among them).
+
+**"Buy A, get B" against a discount per item** (3.12.0, ZEN). B at a percentage or an amount, and B has a discount of its own
+(`item_discount`): the back end decides, in the cart pass and in the line's own price (`chooseCrossDiscounts`). Compared in money on
+B's line, VAT included, to the millime: the offer on the pieces it gives, or the item's percentage on every paid piece. The larger
+wins, a tie keeps the item's; one discount per line. A bought once, B at 100 with 20 %:
+
+| B | Offer | B's line pays |
+|---|---|---|
+| 1 | 50 % / 10 % / 20 % / 30 off | 50 / 80 / 80 (the item's) / 70 |
+| 3 | one piece at 50 % / the three at 50 % | 240 (the item's) / 150 |
+| 3, B at 5 % | one piece at 50 % | 250 (the offer) |
+| 1 / 2 | one B free | 0 / 80: the free piece is free, the paid one keeps its 20 % |
+
+- **The answer**: `lineResults` holds B's price. The offer wins: `source` `PROMOTION`, `discountAmount` (the whole line's, VAT included),
+  its promotion, no percentage. The item's wins: as any discount per item. Either way `entitledByItemId` says **0** for B: the till
+  adds nothing. An item without a discount of its own keeps its units there and its price in `lineResults`, as before.
+
+  ```json
+  {"lineResults":[{"itemId":1,"source":"BASE_PRICE","acrossLines":false},
+    {"itemId":2,"unitPrice":84.0336,"source":"PROMOTION","discountAmount":50.0,"discountPercentage":null,"promotionId":12,
+     "promotionCode":"A-B50","promotionName":"Un A, un B à -50 %","promotionType":"QUANTITY_PROMOTION","acrossLines":true}],
+   "crossProductAdjustments":[{"promotionId":12,"benefitType":"PERCENTAGE_DISCOUNT","getItemId":2,"entitledUnits":1,
+     "discountPercentage":50.0,"entitledByItemId":{"2":0}}]}
+  ```
+- A till of 3.11.0 gives the right price with it: it never adds an offer to a line that has a discount.
+- The item's percentage wins: the line is not held by the offer: a member's or a convention's price may reach it.
+- B is any variant of an ERP item number: the piece a variant leaves for its own percentage goes to the next one, cheapest first. Two
+  offers on B: the one that gives more.
+- **As before**: an ERP discount (it keeps the line, whatever the offer); B's own promotion when it beats its percentage (it keeps the
+  line too); B free; the ticket promotion, after, on the total.
+- The price call reads the "buy A, get B" promotions for an item with a discount of its own only. Tests: `ItemDiscountCrossTest`
+  (2,000 drawn carts, the 3.11.0 till's rules replayed).
 
 ALL_ITEMS (next release after 1.11.0) is the storewide fallback. Example: "family Desserts 5%" +
 "all items 10%" gives desserts 5% and every other item 10%. To give desserts 10% too, raise or
