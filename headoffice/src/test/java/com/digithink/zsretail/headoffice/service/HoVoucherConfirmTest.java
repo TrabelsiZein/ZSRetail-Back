@@ -683,6 +683,17 @@ class HoVoucherConfirmTest {
 		HeadOfficeHeartbeatAnswerDTO toD = tx(() -> api.heartbeat(d, null));
 		assertFalse(toD.getForeignVouchers());
 		assertEquals(changes().get(0).getChangeVersion(), toD.getVoucherUsesVersion());
+		assertNull(toD.getItemDiscountsVersion()); // 3.12.0: none until a discount per item is written
+		tx(() -> {
+			feed.lockSequence(DataDomain.ITEM_DISCOUNTS);
+			return null;
+		});
+		assertNull(tx(() -> api.heartbeat(d, null)).getItemDiscountsVersion());
+		tx(() -> {
+			feed.recordChanges(DataDomain.ITEM_DISCOUNTS, java.util.Arrays.asList("A", "B"), StoreTargets.all());
+			return null;
+		});
+		assertEquals(2L, tx(() -> api.heartbeat(d, null)).getItemDiscountsVersion());
 		assertNull(tx(() -> api.heartbeat(c, null)).getVoucherUsesVersion());
 		assertNull(tx(() -> api.heartbeat(b, null)).getVoucherUsesVersion());
 	}

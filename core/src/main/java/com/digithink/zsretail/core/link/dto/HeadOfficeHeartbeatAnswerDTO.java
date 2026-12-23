@@ -69,6 +69,13 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Long voucherUsesVersion;
 
+	/**
+	 * 3.12.0: the number of the last copies-down change ITEM_DISCOUNTS; absent while the head office never had a discount per
+	 * item, or is older. A store pulls that domain only once it is told a number. An older store ignores it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Long itemDiscountsVersion;
+
 	public HeadOfficeHeartbeatAnswerDTO(String storeCode, String serverTime, Boolean canEditMembers,
 			Boolean canAdjustPoints, Boolean redeemRequiresOnline, Boolean enrolRequiresOnline) {
 		this(storeCode, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline, enrolRequiresOnline, null,

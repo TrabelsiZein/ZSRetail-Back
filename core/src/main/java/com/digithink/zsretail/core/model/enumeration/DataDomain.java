@@ -36,7 +36,12 @@ public enum DataDomain {
 	 * issuing store (raising its used and checked amounts); no ownership line. Pulled while the store takes part in the
 	 * vouchers between stores, and after its switch is turned off until the head office has nothing waiting for it.
 	 */
-	VOUCHER_USES(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE);
+	VOUCHER_USES(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
+	/**
+	 * 3.12.0 (ZEN): the discounts per item, copied down where the promotions are the head office's; no ownership line. Last: an
+	 * import of thousands of codes comes after everything else of a cycle.
+	 */
+	ITEM_DISCOUNTS(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE);
 
 	/** The domains with an ownership.&lt;x&gt; line, in order. */
 	private static final List<DataDomain> OWNERSHIP = Collections.unmodifiableList(
@@ -50,17 +55,17 @@ public enum DataDomain {
 		this.allowedOwners = Collections.unmodifiableSet(EnumSet.of(first, rest));
 	}
 
-	/** The ownership.&lt;x&gt; key; null for a domain of the copies down only (CONVENTIONS, TICKET_TEMPLATES). */
+	/** The ownership.&lt;x&gt; key; null for a domain of the copies down only (CONVENTIONS, ITEM_DISCOUNTS...). */
 	public String getPropertyKey() {
 		return propertyKey;
 	}
 
-	/** 3.5.0: whether an ownership.&lt;x&gt; line sets its owner (false: TICKET_TEMPLATES). */
+	/** 3.5.0: whether an ownership.&lt;x&gt; line sets its owner (false: a domain of the copies down only). */
 	public boolean isOwnership() {
 		return propertyKey != null;
 	}
 
-	/** 3.5.0: the domains with an ownership line (every one but TICKET_TEMPLATES), in order. */
+	/** 3.5.0: the domains with an ownership line (not the ones of the copies down only), in order. */
 	public static List<DataDomain> ownershipDomains() {
 		return OWNERSHIP;
 	}

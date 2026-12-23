@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -19,6 +20,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.digithink.zsretail.core.convention.ConventionException;
+import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.service.ItemDiscounts;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountFile.Line;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountFile.Value;
@@ -28,12 +30,14 @@ import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Catalogue
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Live;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Options;
 import com.digithink.zsretail.headoffice.itemdiscount.model.HoItemDiscountChange;
+import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
+import com.digithink.zsretail.headoffice.service.StoreTargets;
 
 /**
  * 3.12.0 (ZEN): the one place that changes the discounts per item at the head office: an import from Excel (preview, then its
  * confirmation), one item set or removed (docs/modules/pricing.md, "The import of the discounts per item"). What a line does is
- * computed by {@link ItemDiscountPlan}; the rows, the history and the codes changed are written here, in one transaction. One
- * change at a time: the second is refused (409 ITEM_DISCOUNT_BUSY).
+ * computed by {@link ItemDiscountPlan}; the rows, the history and the changes for the stores (copies down ITEM_DISCOUNTS) are
+ * written here, in one transaction. One change at a time: the second is refused (409 ITEM_DISCOUNT_BUSY).
  * <p>
  * Nothing is kept between a preview and its confirmation: the file is sent again with the preview's fingerprint, computed
  * again, and refused when it gives another result (409 ITEM_DISCOUNT_PREVIEW_CHANGED).
@@ -42,12 +46,14 @@ import com.digithink.zsretail.headoffice.itemdiscount.model.HoItemDiscountChange
 public class ItemDiscountChanges {
 
 	private final ItemDiscountJdbc jdbc;
+	private final CopiesDownFeed stores;
 	private final TransactionTemplate write;
 	private final TransactionTemplate read;
 	private final ReentrantLock lock = new ReentrantLock();
 
-	public ItemDiscountChanges(JdbcTemplate jdbc, PlatformTransactionManager transactions) {
+	public ItemDiscountChanges(JdbcTemplate jdbc, PlatformTransactionManager transactions, CopiesDownFeed stores) {
 		this.jdbc = new ItemDiscountJdbc(jdbc);
+		this.stores = stores;
 		this.write = new TransactionTemplate(transactions);
 		this.read = new TransactionTemplate(transactions);
 		this.read.setReadOnly(true);
@@ -192,7 +198,11 @@ public class ItemDiscountChanges {
 		c.setLinesRefused(plan.count(Status.REFUSED));
 		c.setLinesRepeated(plan.count(Status.REPEATED));
 		c.setStoppedNotInFile(plan.notInFile());
-		return new Written(plan, jdbc.history(c, changes));
+		Long changeId = jdbc.history(c, changes);
+		// Last: the domain's number stays locked until the commit, and a heartbeat reads it
+		stores.recordChanges(DataDomain.ITEM_DISCOUNTS, changes.stream().map(change -> change.code).collect(Collectors.toList()),
+				StoreTargets.all());
+		return new Written(plan, changeId);
 	}
 
 	/** The items of the lines and the discounts there today, then what the lines do. */

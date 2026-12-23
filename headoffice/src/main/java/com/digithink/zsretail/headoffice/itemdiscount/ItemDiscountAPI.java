@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.service.ConventionCardExcel;
 import com.digithink.zsretail.core.model.UserAccount;
+import com.digithink.zsretail.core.model.enumeration.DataOwner;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.ZZDataInitializer;
 import com.digithink.zsretail.core.utils.ExportLabels;
@@ -38,6 +40,8 @@ import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountChanges.User;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountChanges.Written;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountLineDTO.Status;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Options;
+import com.digithink.zsretail.headoffice.model.Store;
+import com.digithink.zsretail.headoffice.repository.StoreRepository;
 
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -61,6 +65,7 @@ public class ItemDiscountAPI {
 
 	private final ItemDiscountChanges changes;
 	private final CurrentUserProvider users;
+	private final StoreRepository stores;
 
 	private interface Answer {
 		Object get() throws IOException;
@@ -86,6 +91,39 @@ public class ItemDiscountAPI {
 	private User user() {
 		UserAccount user = users.getCurrentUser();
 		return new User(user.getUsername(), user.getFullName());
+	}
+
+	// ─── The stores ──────────────────────────────────────────────────
+
+	/** The first version of a store that receives the discounts per item. */
+	private static final int[] FROM_VERSION = { 3, 12, 0 };
+
+	/**
+	 * GET /stores-without: the active stores that will not receive the discounts, by code: {id, code, name, appVersion, reason}.
+	 * The reason: VERSION_UNKNOWN (no heartbeat yet), VERSION_TOO_OLD, or PROMOTIONS_NOT_HEAD_OFFICE (it owns its promotions).
+	 */
+	@GetMapping("/stores-without")
+	public ResponseEntity<Object> storesWithout() throws IOException {
+		return writing(() -> stores.findAll().stream().filter(store -> !Boolean.FALSE.equals(store.getActive()))
+				.filter(store -> reason(store) != null).sorted(Comparator.comparing(Store::getCode)).map(store -> {
+					Map<String, Object> line = new LinkedHashMap<>();
+					line.put("id", store.getId());
+					line.put("code", store.getCode());
+					line.put("name", store.getName());
+					line.put("appVersion", store.getAppVersion());
+					line.put("reason", reason(store));
+					return line;
+				}).collect(Collectors.toList()));
+	}
+
+	private static String reason(Store store) {
+		if (store.getAppVersion() == null || store.getAppVersion().trim().isEmpty()) {
+			return "VERSION_UNKNOWN";
+		}
+		if (!Store.versionAtLeast(store.getAppVersion(), FROM_VERSION)) {
+			return "VERSION_TOO_OLD";
+		}
+		return DataOwner.HEAD_OFFICE.name().equals(store.getOwnerPromotions()) ? null : "PROMOTIONS_NOT_HEAD_OFFICE";
 	}
 
 	// ─── The import ──────────────────────────────────────────────────

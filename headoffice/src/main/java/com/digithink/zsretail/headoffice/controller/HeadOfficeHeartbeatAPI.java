@@ -59,7 +59,7 @@ public class HeadOfficeHeartbeatAPI {
 		this(storeService, mode.isSupplyNone());
 	}
 
-	/** 3.7.0, exchange 3f: the copies down, for the last VOUCHER_USES change of the store (absent in hand-built tests). */
+	/** 3.7.0, exchange 3f: the copies down, for the last changes announced to the store (absent in hand-built tests). */
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private com.digithink.zsretail.headoffice.service.CopiesDownFeed copiesDownFeed;
 
@@ -106,6 +106,8 @@ public class HeadOfficeHeartbeatAPI {
 		// 3.7.0, exchange 3f: the last use of its vouchers confirmed elsewhere to copy down (absent when none)
 		if (copiesDownFeed != null) {
 			answer.setVoucherUsesVersion(copiesDownFeed.lastVersionForStore(DataDomain.VOUCHER_USES, store.getId()));
+			// 3.12.0: the last change of the discounts per item (absent when there never was one)
+			answer.setItemDiscountsVersion(copiesDownFeed.lastVersion(DataDomain.ITEM_DISCOUNTS));
 		}
 		return answer;
 	}

@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.Map;
 
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -39,6 +40,8 @@ import com.digithink.zsretail.headoffice.itemdiscount.model.HoItemDiscountChange
 import com.digithink.zsretail.headoffice.itemdiscount.model.HoItemDiscountChangeLine;
 import com.digithink.zsretail.headoffice.model.HoStockPoint;
 import com.digithink.zsretail.headoffice.model.HoStockPointItem;
+import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
+import com.digithink.zsretail.headoffice.service.InMemoryDownTables;
 
 /** A head office's items, discounts per item and their history in an in-memory H2 database, and the .xlsx files of the tests. */
 final class ItemDiscountBed implements AutoCloseable {
@@ -49,6 +52,8 @@ final class ItemDiscountBed implements AutoCloseable {
 	final SessionFactory sessions;
 	final JdbcTemplate jdbc;
 	final ItemDiscountChanges changes;
+	/** The copies down to the stores, their tables in memory. */
+	final CopiesDownFeed feed;
 
 	ItemDiscountBed(String name) {
 		String url = "jdbc:h2:mem:" + name + ";DB_CLOSE_DELAY=-1;MODE=MSSQLServer";
@@ -65,7 +70,8 @@ final class ItemDiscountBed implements AutoCloseable {
 				.setProperty("hibernate.hbm2ddl.auto", "create-drop").buildSessionFactory();
 		DriverManagerDataSource source = new DriverManagerDataSource(url);
 		jdbc = new JdbcTemplate(source);
-		changes = new ItemDiscountChanges(jdbc, new DataSourceTransactionManager(source));
+		feed = new InMemoryDownTables().feed(Collections.singletonList(new ItemDiscountDownProvider(jdbc)));
+		changes = new ItemDiscountChanges(jdbc, new DataSourceTransactionManager(source), feed);
 	}
 
 	@Override
@@ -92,6 +98,22 @@ final class ItemDiscountBed implements AutoCloseable {
 			item.setActive(active);
 			session.persist(item);
 			return item.getId();
+		});
+	}
+
+	/** Active items P0, P1, ... at 100, without VAT. */
+	void items(int count) {
+		in(session -> {
+			for (int i = 0; i < count; i++) {
+				Item item = new Item();
+				item.setItemCode("P" + i);
+				item.setName("Article P" + i);
+				item.setUnitPrice(100.0);
+				item.setDefaultVAT(0);
+				item.setActive(true);
+				session.persist(item);
+			}
+			return null;
 		});
 	}
 

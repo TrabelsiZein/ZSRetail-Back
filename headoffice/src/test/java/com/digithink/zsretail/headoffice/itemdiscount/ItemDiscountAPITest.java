@@ -12,8 +12,10 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -30,11 +32,14 @@ import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.service.ConventionCardExcel;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.headoffice.model.Store;
+import com.digithink.zsretail.headoffice.repository.StoreRepository;
 
 /** 3.12.0 (ZEN): the API of the discounts per item: its rights, the shape of its answers, the Excel files. */
 class ItemDiscountAPITest {
 
 	private final CurrentUserProvider users = mock(CurrentUserProvider.class);
+	private final StoreRepository stores = mock(StoreRepository.class);
 	private ItemDiscountBed bed;
 	private ItemDiscountAPI api;
 
@@ -51,7 +56,7 @@ class ItemDiscountAPITest {
 		when(users.getCurrentUser()).thenReturn(user);
 		when(users.currentUserHasPermission("write:admin-item-discounts")).thenReturn(true);
 		when(users.currentUserHasPermission("read:admin-headoffice-items")).thenReturn(true);
-		api = new ItemDiscountAPI(bed.changes, users);
+		api = new ItemDiscountAPI(bed.changes, users, stores);
 	}
 
 	@AfterEach
@@ -79,6 +84,7 @@ class ItemDiscountAPITest {
 		refused.add(api.confirm(file, TODAY, null, null, "x", false));
 		refused.add(api.set(new ItemDiscountAPI.OneItem()));
 		refused.add(api.remove("A", null, false));
+		refused.add(api.storesWithout());
 		assertEquals(200, api.changes(0, 10).getStatusCodeValue());
 		when(users.currentUserHasPermission("read:admin-headoffice-items")).thenReturn(false);
 		refused.add(api.changes(0, 10));
@@ -112,6 +118,28 @@ class ItemDiscountAPITest {
 		assertEquals("ITEM_DISCOUNT_PREVIEW_CHANGED",
 				body(api.confirm(file, TODAY, null, "ADD", (String) preview.get("fingerprint"), false)).get("code"),
 				"confirmed twice by mistake");
+	}
+
+	@Test
+	@DisplayName("The active stores that will not receive the discounts: an older or unknown version, or their own promotions")
+	void storesWithout() throws Exception {
+		when(stores.findAll()).thenReturn(Arrays.asList(store("F", "3.12.0", "LOCAL", true), store("A", "3.12.0", "HEAD_OFFICE", true),
+				store("B", "3.11.0", "HEAD_OFFICE", true), store("C", null, null, true), store("D", "3.11.0", "LOCAL", false),
+				store("E", "3.13.1", "HEAD_OFFICE", null)));
+		List<?> answer = (List<?>) (Object) api.storesWithout().getBody();
+		assertEquals(Arrays.asList("B 3.11.0 VERSION_TOO_OLD", "C null VERSION_UNKNOWN", "F 3.12.0 PROMOTIONS_NOT_HEAD_OFFICE"),
+				answer.stream().map(s -> (Map<?, ?>) s).map(s -> s.get("code") + " " + s.get("appVersion") + " " + s.get("reason"))
+						.collect(Collectors.toList()));
+	}
+
+	private static Store store(String code, String version, String promotions, Boolean active) {
+		Store store = new Store();
+		store.setCode(code);
+		store.setName("Magasin " + code);
+		store.setAppVersion(version);
+		store.setOwnerPromotions(promotions);
+		store.setActive(active);
+		return store;
 	}
 
 	@Test

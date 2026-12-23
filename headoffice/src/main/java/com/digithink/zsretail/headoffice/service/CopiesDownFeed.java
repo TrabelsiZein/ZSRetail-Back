@@ -365,6 +365,14 @@ public class CopiesDownFeed {
 		return storeId == null ? null : changes.findLastVersionForStore(domain, storeId);
 	}
 
+	/**
+	 * 3.12.0: the last change number of a domain whose changes are for every store, for the heartbeat answer (ITEM_DISCOUNTS);
+	 * null while it never had one.
+	 */
+	public Long lastVersion(DataDomain domain) {
+		return sequences.lastVersion(domain).stream().filter(version -> version > 0).findFirst().orElse(null);
+	}
+
 	/** Blank: 0 (first pull). Otherwise a whole number, 0 or more. */
 	static long parseCursor(String cursor) {
 		if (cursor == null || cursor.trim().isEmpty()) {
