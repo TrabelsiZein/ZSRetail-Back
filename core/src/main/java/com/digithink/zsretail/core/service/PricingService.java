@@ -1,6 +1,7 @@
 package com.digithink.zsretail.core.service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
@@ -37,6 +38,8 @@ import lombok.extern.log4j.Log4j2;
 @Log4j2
 public class PricingService {
 
+	private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
 	@Value("${pos.pricing.enable-sales-price-group:false}")
 	private boolean priceGroupEnabled;
 
@@ -71,7 +74,7 @@ public class PricingService {
 			log.warn("calculateItemPrice called with null item");
 			return new PricingResult(0.0, false, null, "ERROR");
 		}
-		return withItemDiscount(erpPrice(item, customer, responsibilityCenter), discounts.of(item));
+		return withItemDiscount(item, erpPrice(item, customer, responsibilityCenter), discounts.of(item));
 	}
 
 	/** 3.12.0: the discounts per item in force that day, for one request (NONE: the table is empty, no query). */
@@ -85,15 +88,38 @@ public class PricingService {
 	}
 
 	/** 3.12.0: the higher of the ERP's discount and the item's own; a tie is the item's. */
-	public static PricingResult withItemDiscount(PricingResult price, ItemDiscount discount) {
-		if (discount != null) {
-			double percentage = discount.getPercentage().doubleValue();
-			if (price.getDiscountPercentage() == null || percentage >= price.getDiscountPercentage()) {
-				price.setDiscountPercentage(percentage);
-				price.setFromItemDiscount(true);
-			}
+	protected static PricingResult withItemDiscount(Item item, PricingResult price, ItemDiscount discount) {
+		BigDecimal percentage = discount == null ? null : onThePriceSold(item, price.getUnitPrice(), discount.getPercentage());
+		if (percentage != null && (price.getDiscountPercentage() == null
+				|| percentage.doubleValue() >= price.getDiscountPercentage())) {
+			price.setDiscountPercentage(percentage.doubleValue());
+			price.setFromItemDiscount(true);
 		}
 		return price;
+	}
+
+	/**
+	 * 3.12.0 (ZEN): the item's own percentage as a percentage of the price sold. The same, except for an item in clearance sold
+	 * below its public price: its percentage is off the public price, and the customer gets the better of the two prices, never
+	 * both. Then the percentage that takes the price sold to the public price less it (VAT included, to the millime), or null when
+	 * the clearance price is already as low. Public 19.500, sold 7.000: 20 % gives nothing, 70 % (5.850) is 16.42857143 % of 7.000.
+	 */
+	private static BigDecimal onThePriceSold(Item item, Double unitPrice, BigDecimal percentage) {
+		if (!LoyaltyEligibility.clearancePrice(item, unitPrice)) {
+			return percentage;
+		}
+		BigDecimal sold = priceWithVat(item, unitPrice);
+		BigDecimal target = priceWithVat(item, item.getPublicPrice()).multiply(HUNDRED.subtract(percentage))
+				.divide(HUNDRED, 3, RoundingMode.HALF_UP);
+		return target.compareTo(sold) >= 0 ? null
+				: sold.subtract(target).multiply(HUNDRED).divide(sold, ItemDiscount.DECIMALS, RoundingMode.HALF_UP);
+	}
+
+	/** A price of the item with its VAT, to the millime. */
+	public static BigDecimal priceWithVat(Item item, Double unitPrice) {
+		int vat = item.getDefaultVAT() == null ? 0 : item.getDefaultVAT();
+		return BigDecimal.valueOf(unitPrice == null ? 0.0 : unitPrice).multiply(HUNDRED.add(BigDecimal.valueOf(vat)))
+				.divide(HUNDRED, 3, RoundingMode.HALF_UP);
 	}
 
 	/**

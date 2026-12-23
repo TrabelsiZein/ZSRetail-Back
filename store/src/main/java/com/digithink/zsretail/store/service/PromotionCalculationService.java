@@ -619,10 +619,10 @@ public class PromotionCalculationService {
 		if (found == null) { // its run did not read the line
 			return takenByFree(run.publicFound) ? Reason.TAKEN_BY_FREE_PROMOTION : Reason.CROSS_PRODUCT_ON_LINE;
 		}
-		if (found.left != null && found.left.getId().equals(p.getId())) {
-			return betterThanItsRun(row, run.answer); // 3.12.0: the free promotion the line left for its item's discount
+		if (found.left.stream().anyMatch(offer -> offer.getId().equals(p.getId()))) {
+			return betterThanItsRun(row, run.answer); // 3.12.0: a free promotion the line left for its item's discount
 		}
-		Promotion winner = found.applied != null ? found.applied : found.left;
+		Promotion winner = found.applied;
 		int level = levelOf.get(p.getId());
 		if (winner != null && levelOf.getOrDefault(winner.getId(), level) < level) {
 			return beaten(row, winner, Reason.MORE_PRECISE_TARGET);
@@ -1644,8 +1644,8 @@ public class PromotionCalculationService {
 		int crossFree;
 		Promotion applied;
 		Promotion freeHint;
-		/** 3.12.0: the free promotion that would take the line, left for the item's own discount (settle). */
-		Promotion left;
+		/** 3.12.0: the free promotions that would take the line, left for the item's own discount (settle). */
+		final List<Promotion> left = new ArrayList<>(0);
 		/**
 		 * 3.1.0 (rule 6a), the line counted with others: its share of the group's free pieces, the pieces still to scan
 		 * (on the group's last line only) and the hint's; null when the line is priced alone (its own count).
@@ -1868,45 +1868,65 @@ public class PromotionCalculationService {
 		return reads.discounts().of(item) != null && pricing(item, quantity, reads).isFromItemDiscount();
 	}
 
-	/** The cart's lines settled, and per free promotion some lines left: who would show its hint and how many pieces. */
+	/**
+	 * The cart's lines settled: per free promotion the lines that leave it, the promotions compared, and for those left who
+	 * would show their hint and how many pieces.
+	 */
 	private static final class Settled {
 		Map<CartLine, ItemPromotions> found;
+		Map<Long, Set<CartLine>> leaving = new HashMap<>();
+		final Set<Long> compared = new HashSet<>();
 		final Map<Long, CartLine> hintLine = new HashMap<>();
 		final Map<Long, Integer> hintPieces = new HashMap<>();
 	}
 
 	/**
 	 * "Buy N, get M free" on lines whose item has a discount of its own, in money, VAT included, on the whole cart: (a) the
-	 * promotion on every line it counts, as always; (b) those lines leave it and keep their percentage, no other promotion of
-	 * the run, and it counts the other lines only (they go on to the next levels when it gives nothing more). The cart that
-	 * pays less wins, a tie goes to (b). Never for an ERP discount. No query more: what the levels hold is read already.
+	 * promotion on every line it counts, as always; (b) those lines are priced as if it did not exist (the other promotions of
+	 * the run against their percentage) and it counts the other lines only, which go on to the next levels when it gives them
+	 * nothing more. The cart that pays less wins, a tie goes to (b). A free promotion that only then takes a line is compared
+	 * the same way first. Never for an ERP discount. No query more: what the levels hold is read already.
 	 */
 	private Settled settle(List<CartLine> lines, List<String> codes, Predicate<Promotion> pool, Reads reads) {
 		Settled settled = new Settled();
-		Map<Long, Set<CartLine>> leaving = new HashMap<>();
-		settled.found = resolve(lines, codes, pool, reads, leaving);
-		Set<Long> compared = new HashSet<>();
+		settled.found = resolve(lines, codes, pool, reads, settled.leaving);
+		settle(settled, new HashSet<>(), lines, codes, pool, reads);
+		return settled;
+	}
+
+	/** waiting: the free promotions of the cart around this comparison, compared in their turn. */
+	private void settle(Settled settled, Set<Long> waiting, List<CartLine> lines, List<String> codes,
+			Predicate<Promotion> pool, Reads reads) {
 		while (true) {
 			Map<CartLine, ItemPromotions> whole = settled.found;
 			Promotion offer = whole.entrySet().stream()
-					.filter(e -> takenByFree(e.getValue()) && !compared.contains(e.getValue().applied.getId())
+					.filter(e -> takenByFree(e.getValue()) && !settled.compared.contains(e.getValue().applied.getId())
+							&& !waiting.contains(e.getValue().applied.getId())
 							&& ownDiscount(e.getKey().item, e.getKey().quantity, reads))
 					.map(e -> e.getValue().applied).findFirst().orElse(null);
 			if (offer == null) {
-				return settled;
+				return;
 			}
-			compared.add(offer.getId());
+			settled.compared.add(offer.getId());
 			List<CartLine> group = lines.stream().filter(line -> applies(offer, whole.get(line))).collect(Collectors.toList());
-			Map<Long, Set<CartLine>> tried = new HashMap<>(leaving);
-			tried.put(offer.getId(), group.stream().filter(line -> ownDiscount(line.item, line.quantity, reads))
+			Settled apart = new Settled();
+			apart.compared.addAll(settled.compared);
+			apart.leaving.putAll(settled.leaving);
+			apart.leaving.put(offer.getId(), group.stream().filter(line -> ownDiscount(line.item, line.quantity, reads))
 					.collect(Collectors.toSet()));
-			Map<CartLine, ItemPromotions> apart = resolve(lines, codes, pool, reads, tried);
-			if (paid(apart, reads) <= paid(whole, reads)) {
+			apart.found = resolve(lines, codes, pool, reads, apart.leaving);
+			Set<Long> around = new HashSet<>(waiting);
+			whole.values().stream().filter(PromotionCalculationService::takenByFree).forEach(f -> around.add(f.applied.getId()));
+			settle(apart, around, lines, codes, pool, reads);
+			if (paid(apart.found, reads) <= paid(whole, reads)) {
 				CartLine last = group.get(group.size() - 1);
+				settled.hintLine.putAll(apart.hintLine);
+				settled.hintPieces.putAll(apart.hintPieces);
 				settled.hintLine.put(offer.getId(), last);
 				settled.hintPieces.put(offer.getId(), whole.get(last).available);
-				settled.found = apart;
-				leaving = tried;
+				settled.found = apart.found;
+				settled.leaving = apart.leaving;
+				settled.compared.addAll(apart.compared);
 			}
 		}
 	}
@@ -1935,11 +1955,10 @@ public class PromotionCalculationService {
 		for (CartLine line : lines) {
 			ItemPromotions found = settled.found.get(line);
 			if (ownDiscount(line.item, line.quantity, reads)) {
-				for (Promotion p : new Promotion[] { found.freeHint, found.left, takenByFree(found) ? found.applied : null }) {
-					if (p != null) {
-						offers.putIfAbsent(p.getId(), p);
-					}
-				}
+				List<Promotion> free = new ArrayList<>(found.left);
+				free.add(found.freeHint);
+				free.add(takenByFree(found) ? found.applied : null);
+				free.stream().filter(java.util.Objects::nonNull).forEach(p -> offers.putIfAbsent(p.getId(), p));
 			}
 		}
 		for (Promotion offer : offers.values()) {
@@ -1985,8 +2004,8 @@ public class PromotionCalculationService {
 	}
 
 	/**
-	 * The levels one after the other (resolveCart). leaving (3.12.0): per free promotion, the lines that leave it: at its level
-	 * they are not counted in it and take no promotion (ItemPromotions.left).
+	 * The levels one after the other (resolveCart). leaving (3.12.0): per free promotion, the lines that leave it: it does
+	 * not count them and is not one of their promotions (ItemPromotions.left).
 	 */
 	private Map<CartLine, ItemPromotions> resolve(List<CartLine> lines, List<String> codes, Predicate<Promotion> pool,
 			Reads reads, Map<Long, Set<CartLine>> leaving) {
@@ -2023,12 +2042,11 @@ public class PromotionCalculationService {
 			Map<Long, List<CartLine>> takenBy = new LinkedHashMap<>();
 			Map<Long, Promotion> taking = new HashMap<>();
 			if (!leaving.isEmpty()) {
-				for (CartLine line : new ArrayList<>(open)) {
-					candidates.get(line).stream().filter(p -> leaving.getOrDefault(p.getId(), Set.of()).contains(line))
-							.findFirst().ifPresent(p -> {
-								found.get(line).left = p;
-								open.remove(line);
-							});
+				for (CartLine line : open) {
+					Map<Boolean, List<Promotion>> kept = candidates.get(line).stream().collect(Collectors
+							.partitioningBy(p -> !leaving.getOrDefault(p.getId(), Set.of()).contains(line)));
+					found.get(line).left.addAll(kept.get(false));
+					candidates.put(line, kept.get(true));
 				}
 			}
 			for (CartLine line : open) {

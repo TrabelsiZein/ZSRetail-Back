@@ -40,13 +40,16 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class ItemDiscount extends _BaseEntity {
 
+	/** The decimals kept of a percentage. */
+	public static final int DECIMALS = 8;
+
 	/** An ERP item number (all its variants) or one item code. */
 	@Nationalized
 	@Column(name = "code", nullable = false)
 	private String code;
 
 	/** Above 0, below 100, 8 decimals kept: 33.38898164 takes 59.900 to 39.900. */
-	@Column(name = "percentage", nullable = false, precision = 10, scale = 8)
+	@Column(name = "percentage", nullable = false, precision = 2 + DECIMALS, scale = DECIMALS)
 	private BigDecimal percentage;
 
 	@Column(name = "start_date", nullable = false)

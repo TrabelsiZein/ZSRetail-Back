@@ -51,12 +51,24 @@ ERP's discount and this one; a tie is the item's (`PricingResult.fromItemDiscoun
 between it and a promotion, never both, a tie keeps it; the ticket promotion after, on the total. Article at 100, VAT included, at
 20 %: alone 80; with a promotion of 10 % 80, of 20 % 80, of 40 % 60; a ticket promotion of 10 %: 72.
 
+- **An item in clearance** (sold below its public price): the percentage is off its **public price**, and the customer gets the
+  better of the two prices, never both. `PricingService` turns it into the percentage that takes the price sold to the public price
+  less it (VAT included, to the millime), or into none when the clearance price is already as low; the price sold and the promotions
+  on it do not change. The item stays soldé, and its line a clearance line for the points.
+
+  | Public 19.500, sold 7.000 | Pays |
+  |---|---|
+  | 20 % (15.600), or 28.71794872 % (13.900) | 7.000, no discount on the line |
+  | 70 % | 5.850 (16.42857143 % of 7.000) |
+  | 74.35897436 % (5.000) | 5.000 (28.57142857 %, `SALES_DISCOUNT`) |
+  | the same, a promotion of 40 % / of 10 % | 4.200, `PROMOTION` / 5.000, `SALES_DISCOUNT` |
+
 - **"Buy N, get M free"** no longer always wins over it, and it makes the article **soldé** for a promotion's condition:
   `promotion.md`, "A free promotion against a discount per item" and "Soldé condition".
 - **At the till**: no right is asked (`TillRightsGuard` finds it in the price). A held ticket and a bill paid in parts keep it.
 - **Loyalty**: its line is a discounted line (`promotionLinesEarnPoints`), never a clearance one (`clearanceLinesEarnPoints`).
-- **The explanation** (`POST /price-calculate/explain`): `itemDiscount` (`percentage`, `startDate`, `endDate`, `applied`: it is the
-  line's discount), left out when the item has none in force.
+- **The explanation** (`POST /price-calculate/explain`): `itemDiscount` (`percentage`: the one kept on the item, `startDate`,
+  `endDate`, `applied`: it is the line's discount), left out when the item has none in force.
 - **With an ERP sales price** (the setting on) the line keeps the source `SALES_PRICE`, as with an ERP discount today: see
   `roadmap/open-points.md`, "A line with an ERP sales price and a discount earns points".
 

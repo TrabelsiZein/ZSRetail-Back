@@ -278,13 +278,13 @@ class ItemDiscountTableTest {
 		ItemDiscount own = new ItemDiscount();
 		own.setPercentage(new BigDecimal("20"));
 		for (Object[] c : new Object[][] { { null, 20.0, true }, { 10.0, 20.0, true }, { 20.0, 20.0, true }, { 25.0, 25.0, false } }) {
-			PricingResult price = PricingService.withItemDiscount(new PricingResult(84.0, false, (Double) c[0], "SALES_PRICE"), own);
+			PricingResult price = PricingService.withItemDiscount(new Item(), new PricingResult(84.0, false, (Double) c[0], "SALES_PRICE"), own);
 			assertEquals(c[1], price.getDiscountPercentage());
 			assertEquals(c[2], price.isFromItemDiscount());
 			assertEquals(84.0, price.getUnitPrice());
 			assertEquals("SALES_PRICE", price.getSource());
 		}
-		PricingResult erp = PricingService.withItemDiscount(new PricingResult(84.0, false, 10.0, "ITEM"), null);
+		PricingResult erp = PricingService.withItemDiscount(new Item(), new PricingResult(84.0, false, 10.0, "ITEM"), null);
 		assertEquals(10.0, erp.getDiscountPercentage());
 		assertFalse(erp.isFromItemDiscount());
 	}

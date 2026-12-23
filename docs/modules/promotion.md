@@ -839,8 +839,7 @@ Computed on request, for one item; nothing is read when a list loads. Brand is n
     pieces for its free ones).
   - `LOWER_PRIORITY`, `SMALLER_DISCOUNT`: the same level's choice, priority then the bigger discount (`beatenBy…`).
   - `ERP_DISCOUNT_BETTER`: the customer's ERP discount beats it (`price.discountPercentage`, `price.source`); 3.12.0: or the
-    item's own discount, a free promotion the line left included (`itemDiscount.applied` tells which). A promotion on a wider
-    target then says `MORE_PRECISE_TARGET`, beaten by that free promotion: it is the one that was compared.
+    item's own discount, a free promotion the line left included (`itemDiscount.applied` tells which).
   - Between the runs (everybody, members, convention), money decides, not the level: a members' promotion on the family wins
     over a public one on the item when it takes more off the line; the public one then shows `SMALLER_DISCOUNT` beaten by it.
   - `UNEXPLAINED`: never returned (the tests); a page shows it as "not applied".
@@ -905,7 +904,8 @@ discount. The choice between two ZS Retail promotions (rule 2) does not change. 
 (`item_discount`, `pricing.md`), two ways are compared in money, VAT included, on what the whole cart pays
 (`PromotionCalculationService.settle`):
 - (a) the offer on every line it counts, as always: a line given no free piece is at full price;
-- (b) the lines with a discount leave the offer and keep their percentage; the offer counts the other lines only, which go on to
+- (b) the lines with a discount leave the offer and are priced as if it did not exist: the other promotions (the same target, the
+  wider ones, another free offer) against their percentage, the better one; the offer counts the other lines only, which go on to
   the next levels when it gives them nothing more.
 
 The cart that pays less wins, a tie goes to (b). "2 + 1 free", articles at 100 (X) and 20 (Y):
@@ -917,14 +917,16 @@ The cart that pays less wins, a tie goes to (b). "2 + 1 free", articles at 100 (
 | X at 60 % x 2, Y x 3, one group | 240 | 80 + 40 | 120: X at its percentage, one Y free |
 | X at 5 % x 2, Y x 1, one group | 200 | 190 + 20 | 200: Y free, X at full price |
 
-- A line that leaves keeps its percentage: no promotion of a wider target is tried on it. The prices of a loyalty member and of a
-  convention may still reach it, as any line no free promotion takes.
+- Article at 5 % which leaves the offer, a promotion of 30 % on its famille: 70. A wider free offer that then takes the line is
+  itself compared with the percentage first. The prices of a loyalty member and of a convention may reach the line too, as any line
+  no free promotion takes.
 - **The hint** "one more piece is free" is sent only when that piece would really be free: the cart is worked out again with the
   missing pieces on the line that shows the hint. "2 + 2" at 40 %: at 3 pieces the percentage wins (180), the hint is sent, and the
   4th piece makes two free (200).
 - **An ERP discount never leaves the offer**: as before. With both, the higher one is the line's; the ERP's then stays in the offer.
 - The free pieces of a "buy A, get B" are not looked at in this comparison.
-- The same function prices a line by itself and in the cart pass. No promotion is read more. Tests: `ItemDiscountPricingTest` (1,000
+- The same function prices a line by itself and in the cart pass. The wider levels are read for such a line only (once per cart);
+  nothing more for any other. Tests: `ItemDiscountPricingTest` (1,000
   drawn carts among them).
 
 ALL_ITEMS (next release after 1.11.0) is the storewide fallback. Example: "family Desserts 5%" +

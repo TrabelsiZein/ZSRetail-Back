@@ -41,6 +41,7 @@ class ItemDiscountSaleTest {
 	private SaleFixture f;
 	private Item a;
 	private Item plain;
+	private final ItemDiscount discount = new ItemDiscount();
 	private final InMemoryTillRights rights = new InMemoryTillRights();
 
 	@BeforeEach
@@ -48,7 +49,7 @@ class ItemDiscountSaleTest {
 		f = new SaleFixture();
 		a = article("A", 100);
 		plain = article("PLAIN", 50);
-		ItemDiscount row = new ItemDiscount();
+		ItemDiscount row = discount;
 		row.setCode("A");
 		row.setPercentage(new BigDecimal("20"));
 		row.setStartDate(LocalDate.now());
@@ -161,6 +162,33 @@ class ItemDiscountSaleTest {
 		program.setPromotionLinesEarnPoints(true);
 		program.setClearanceLinesEarnPoints(false);
 		assertEquals(1.0, LoyaltyEligibility.mark(program, sale, lines).ratio());
+	}
+
+	@Test
+	@DisplayName("Clearance 7.000 of 19.500 with 5.000 asked: sold, held and paid at 5.000, no right asked; both loyalty rules hold")
+	void clearance() throws Exception {
+		a.setUnitPrice(5.88235);
+		a.setPublicPrice(16.38655);
+		a.setClearance(true);
+		discount.setPercentage(new BigDecimal("74.35897436"));
+		SalesHeader direct = f.sales.processCompleteSale(f.request(sent(a, "1", 28.57142857)), f.cashier);
+		SalesLine sold = check(direct, 5, 28.57142857);
+		SalesHeader ticket = f.sales.savePendingSale(f.request(sent(a, "1", 28.57142857)), f.cashier);
+		same(sold, check(ticket, 5, 28.57142857));
+		SalesHeader paid = f.sales.completePendingSale(ticket.getId(), f.request(sent(a, "1", 28.57142857)), f.cashier);
+		same(sold, check(paid, 5, 28.57142857));
+
+		LoyaltyProgram program = new LoyaltyProgram();
+		program.setClearanceLinesEarnPoints(false);
+		assertEquals(1, LoyaltyEligibility.mark(program, direct, f.linesOf(direct)).marked().size());
+		sold.setLoyaltyEligible(null);
+		program.setClearanceLinesEarnPoints(true);
+		program.setPromotionLinesEarnPoints(false);
+		assertEquals(1, LoyaltyEligibility.mark(program, direct, f.linesOf(direct)).marked().size());
+
+		discount.setPercentage(new BigDecimal("20")); // 15.600: the clearance price alone
+		assertThrows(TillRightRequiredException.class,
+				() -> f.sales.processCompleteSale(f.request(sent(a, "1", 20)), f.cashier));
 	}
 
 	// ─── Helpers ──────────────────────────────────────────────────

@@ -12,7 +12,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   from the ERP: the better one between it and a promotion, a tie keeps the item's. No import and no API yet
   (`docs/modules/pricing.md`, "A discount per item").
 - "Buy N, get M free" against such a discount: the cheaper of the two for the customer, no longer always the offer; the hint "one
-  more piece is free" is sent only when that piece would be free. An ERP discount is as before.
+  more piece is free" is sent only when that piece would be free. An ERP discount is as before. A line that leaves the offer is
+  priced as if it did not exist: a wider promotion may take it.
+- An item in clearance: its discount percentage is off the public price, the customer gets the better of the two prices, never both.
 - `POST /price-calculate/explain`: `itemDiscount`, the item's own discount in force, its dates, whether it is the line's.
 
 ### Enhancements

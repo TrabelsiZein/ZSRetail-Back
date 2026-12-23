@@ -93,7 +93,7 @@ class PromotionEngineFixture {
 			@Override
 			public PricingResult calculateItemPrice(Item item, Customer customer, BigDecimal quantity,
 					String responsibilityCenter, ItemDiscountsOfDay discounts) {
-				return withItemDiscount(calculateItemPrice(item, customer, quantity, responsibilityCenter), discounts.of(item));
+				return withItemDiscount(item, calculateItemPrice(item, customer, quantity, responsibilityCenter), discounts.of(item));
 			}
 		});
 	}
