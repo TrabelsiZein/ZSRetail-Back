@@ -418,6 +418,54 @@ final class ItemDiscountJdbc {
 				scope.after(Date.valueOf(scope.change.getStartDate())));
 	}
 
+	/**
+	 * How many of the codes have a percentage again once cancelled, on the later of today and the change's start date: their own
+	 * row given back, or, a variant without one, its ERP item number's. Computed before anything is written.
+	 */
+	int codesBack(Scope scope, LocalDate start) {
+		LocalDate today = LocalDate.now();
+		LocalDate day = start.isBefore(today) ? today : start;
+		Map<String, String> numberOf = new LinkedHashMap<>();
+		jdbc.query("select l.code, i.nav_item_no from ho_item_discount_change_line l left join item i on i.item_code ="
+				+ " cast(l.code as varchar(255)) where " + scope.where, rs -> {
+					numberOf.put(key(rs.getString(1)), rs.getString(2) == null ? "" : key(rs.getString(2)));
+				}, scope.parameters);
+		// The row of each code that starts last, not after the day: [its start, its end]
+		Map<String, LocalDate[]> last = new HashMap<>();
+		Set<String> given = new HashSet<>();
+		jdbc.query("select r.code, r.start_date, r.end_date from ho_item_discount_change_row r join ho_item_discount_change_line l on"
+				+ " l.change_id = r.change_id and l.code = r.code where " + scope.where, rs -> {
+					String code = key(rs.getString(1));
+					given.add(code + "|" + day(rs, 2));
+					last(last, code, day(rs, 2), day(rs, 3), day);
+				}, scope.parameters);
+		String rows = "select d.code, d.start_date, d.end_date from item_discount d where d.start_date <= ? and d.code in (select ";
+		String of = " from ho_item_discount_change_line l";
+		List<Object> parameters = new ArrayList<>(List.of(scope.after(Date.valueOf(day))));
+		parameters.addAll(List.of(scope.after(Date.valueOf(day))));
+		jdbc.query(rows + "l.code" + of + " where " + scope.where + ") union " + rows + "i.nav_item_no" + of
+				+ " join item i on i.item_code = cast(l.code as varchar(255)) where " + scope.where + ")", rs -> {
+					String code = key(rs.getString(1));
+					LocalDate from = day(rs, 2);
+					// The cancellation deletes the row the change wrote, and puts the ones kept in the place of theirs
+					if (!numberOf.containsKey(code) || !from.equals(start) && !given.contains(code + "|" + from)) {
+						last(last, code, from, day(rs, 3), day);
+					}
+				}, parameters.toArray());
+		return (int) numberOf.entrySet().stream().filter(c -> inForce(last.get(c.getKey()), day) || inForce(last.get(c.getValue()),
+				day)).count();
+	}
+
+	private static void last(Map<String, LocalDate[]> last, String code, LocalDate from, LocalDate to, LocalDate day) {
+		if (!from.isAfter(day)) {
+			last.merge(code, new LocalDate[] { from, to }, (a, b) -> b[0].isAfter(a[0]) ? b : a);
+		}
+	}
+
+	private static boolean inForce(LocalDate[] row, LocalDate day) {
+		return row != null && (row[1] == null || !row[1].isBefore(day));
+	}
+
 	/** The codes no longer as the change left them: changed again since, or a row that is not the one it wrote. */
 	Set<String> changedSince(Scope scope) {
 		Set<String> codes = new java.util.TreeSet<>(jdbc.queryForList("select distinct l.code from ho_item_discount_change_line l"

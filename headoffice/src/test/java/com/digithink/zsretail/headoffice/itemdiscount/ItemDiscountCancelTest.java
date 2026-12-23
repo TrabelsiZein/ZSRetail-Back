@@ -71,12 +71,40 @@ class ItemDiscountCancelTest {
 		return assertThrows(ConventionException.class, call);
 	}
 
+	/** Cancelled, its preview first: the same answer, and its counts are what the prices read afterwards. */
 	private Map<String, Object> cancel(Written change) {
-		return bed.changes.cancel(change.changeId, false, OTHER);
+		return checked(dryRun -> bed.changes.cancel(change.changeId, dryRun, OTHER));
 	}
 
 	private Map<String, Object> cancelPlanned(String code, int day) {
-		return bed.changes.cancelPlanned(code, TODAY.plusDays(day), false, OTHER);
+		return checked(dryRun -> bed.changes.cancelPlanned(code, TODAY.plusDays(day), dryRun, OTHER));
+	}
+
+	private Map<String, Object> checked(java.util.function.Function<Boolean, Map<String, Object>> cancellation) {
+		Map<String, Object> dryRun = cancellation.apply(true);
+		Map<String, Object> done = cancellation.apply(false);
+		for (String key : dryRun.keySet()) {
+			assertEquals(key.equals("changeId") ? null : done.get(key), dryRun.get(key), key);
+		}
+		java.time.LocalDate start = (java.time.LocalDate) done.get("startDate");
+		java.time.LocalDate day = start.isBefore(TODAY) ? TODAY : start;
+		int back = 0;
+		int none = 0;
+		for (String code : bed.jdbc.queryForList("select code from ho_item_discount_change_line where change_id = ?", String.class,
+				done.get("changeId"))) {
+			boolean number = asList("N", "V").contains(code);
+			boolean again = !number ? bed.percentage(code, day) != null : bed.jdbc.queryForObject("select count(*) from item_discount d"
+					+ " where code = ? and start_date <= ? and (end_date is null or end_date >= ?)", Integer.class, code,
+					Date.valueOf(day), Date.valueOf(day)) > 0;
+			back += again ? 1 : 0;
+			none += again ? 0 : 1;
+		}
+		assertEquals(done.get("codesChanged") + " = " + back + " + " + none, counts(done));
+		return done;
+	}
+
+	private static String counts(Map<String, Object> answer) {
+		return answer.get("codesChanged") + " = " + answer.get("codesBack") + " + " + answer.get("codesNone");
 	}
 
 	private Written set(String code, int percentage, Options options) {
@@ -100,7 +128,7 @@ class ItemDiscountCancelTest {
 
 		Map<String, Object> dryRun = bed.changes.cancelPlanned("A", TODAY.plusDays(9), true, OTHER);
 		assertNull(dryRun.get("changeId"));
-		assertEquals(1, dryRun.get("codesChanged"));
+		assertEquals("1 = 1 + 0", counts(dryRun));
 		assertEquals("[{code=A, oldPercentage=30, oldStartDate=" + TODAY.plusDays(9) + ", oldEndDate=null, newPercentage=20,"
 				+ " newStartDate=" + TODAY + ", newEndDate=null, itemNumber=false, name=Article A, variant=null}]",
 				dryRun.get("lines").toString());
@@ -210,6 +238,33 @@ class ItemDiscountCancelTest {
 		assertEquals("100.000", bed.pays("A"));
 		cancel(removal);
 		assertEquals(before, whole());
+	}
+
+	@Test
+	@DisplayName("What comes back: a percentage before it, its number's for a variant; nothing: none before, or ended since; far more"
+			+ " than the 200 lines shown")
+	void whatComesBack() {
+		bed.imports(add(0, 6), line("A", 20), line("V", 10));
+		bed.imports(add(), line("B", 15));
+		Written change = bed.imports(add(3, null), line("A", 50), line("B", 50), line("C", 50), line("V~1", 50));
+		assertEquals("4 = 3 + 1", counts(bed.changes.cancel(change.changeId, true, OTHER)));
+		// ten days go by: the 20 of A and the 10 of V would have ended four days ago
+		bed.jdbc.update("update item_discount set start_date = dateadd('DAY', -10, start_date), end_date = dateadd('DAY', -10, end_date)");
+		bed.jdbc.update("update ho_item_discount_change set start_date = dateadd('DAY', -10, start_date)");
+		bed.jdbc.update("update ho_item_discount_change_line set new_start_date = dateadd('DAY', -10, new_start_date)");
+		bed.jdbc.update("update ho_item_discount_change_row set start_date = dateadd('DAY', -10, start_date), end_date ="
+				+ " dateadd('DAY', -10, end_date)");
+		assertEquals("4 = 1 + 3", counts(cancel(change)), "B alone");
+
+		Object[][] lines = new Object[250][];
+		for (int i = 0; i < 250; i++) {
+			bed.item("M" + i, null, "100");
+			lines[i] = line("M" + i, 30);
+		}
+		Written many = bed.imports(add(), lines);
+		Map<String, Object> all = bed.changes.cancel(many.changeId, true, OTHER);
+		assertEquals("250 = 0 + 250", counts(all));
+		assertEquals(200, ((List<?>) all.get("lines")).size());
 	}
 
 	@Test

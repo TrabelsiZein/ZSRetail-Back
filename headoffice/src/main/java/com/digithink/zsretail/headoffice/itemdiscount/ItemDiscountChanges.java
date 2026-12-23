@@ -286,6 +286,9 @@ public class ItemDiscountChanges {
 		answer.put("cancelsId", changeId);
 		answer.put("startDate", cancelled.getStartDate());
 		answer.put("codesChanged", codes.size());
+		int back = jdbc.codesBack(scope, cancelled.getStartDate());
+		answer.put("codesBack", back);
+		answer.put("codesNone", codes.size() - back);
 		answer.put("plannedRestored", jdbc.plannedKept(scope));
 		answer.put("lines", jdbc.cancelLines(scope, LINES_SHOWN).get("content"));
 		if (!dryRun) {

@@ -195,9 +195,12 @@ with a warning, whatever their status. The percentages are the ones the items re
   "name":"Article 70061","variant":null,"cancelledByChangeId":null}],…}`; `/changes/item`: the change's fields and the code's
   together.
 - A cancellation, its preview (`dryRun=true`, `changeId` null) as well: `{"changeId":6,"cancelsId":5,"startDate":"2027-01-01",
-  "codesChanged":1,"plannedRestored":0,"lines":[{"code":"70061","oldPercentage":30,"oldStartDate":"2027-01-01","oldEndDate":null,
+  "codesChanged":1,"codesBack":1,"codesNone":0,"plannedRestored":0,"lines":[{"code":"70061","oldPercentage":30,"oldStartDate":"2027-01-01","oldEndDate":null,
   "newPercentage":20,"newStartDate":"2026-12-23","newEndDate":null,"itemNumber":true,"name":"Article 70061","variant":null}]}`:
   `old`: what is there, `new`: what comes back (empty: nothing), on the change's start date; 200 lines at most.
+  Over all the codes, on the later of today and the change's start date: `codesBack`: a previous percentage applies again (its own,
+  or, for a variant without one, its ERP item number's); `codesNone`: all the others, a previous discount ended since among them. The
+  two add up to `codesChanged`.
 
 | Codes | |
 |---|---|

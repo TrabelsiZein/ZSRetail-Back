@@ -30,7 +30,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - A change of the discounts per item can be cancelled: a planned one of one code (`DELETE /item/planned`), or a whole change of the
   history, started or not (`POST /changes/{id}/cancel`), each with its preview. Every code gets back exactly what it had just before:
   the end date of the percentage before, the own rows of the variants, the planned ones a REPLACE had deleted. Refused with the codes
-  when one was changed again since; all or nothing (`docs/modules/pricing.md`, "The cancellation").
+  when one was changed again since; all or nothing (`docs/modules/pricing.md`, "The cancellation"). Its answer counts the codes
+  that have a previous percentage again (`codesBack`) and the ones that have none (`codesNone`).
 - "Buy N, get M free" against such a discount: the cheaper of the two for the customer, no longer always the offer; the hint "one
   more piece is free" is sent only when that piece would be free. An ERP discount is as before. A line that leaves the offer is
   priced as if it did not exist: a wider promotion may take it.
