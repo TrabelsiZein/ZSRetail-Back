@@ -90,6 +90,9 @@ public class ApplicationModeService {
 	/** 3.7.0: a store with seller.enabled=true (NodeOwnership.isSellerSet); false on a head office. */
 	private boolean sellerEnabled;
 
+	/** 3.12.0: a head office with itemdiscount.enabled=true (NodeOwnership.isItemDiscountSet); false on a store. */
+	private boolean itemDiscountEnabled;
+
 	/** Fails the startup when node.type, ownership.* or sales.upstream holds an invalid value. */
 	@PostConstruct
 	void initOwnership() {
@@ -116,6 +119,7 @@ public class ApplicationModeService {
 		communicationSentHere = NodeOwnership.isCommunicationSentHere(environment);
 		conventionEnabled = NodeOwnership.isConventionSet(environment);
 		sellerEnabled = NodeOwnership.isSellerSet(environment);
+		itemDiscountEnabled = NodeOwnership.isItemDiscountSet(environment);
 	}
 
 	/**
@@ -215,6 +219,14 @@ public class ApplicationModeService {
 	/** 3.7.0: seller.enabled=true on a store, the sellers module is on (docs/modules/sellers.md). */
 	public boolean isSellerEnabled() {
 		return sellerEnabled;
+	}
+
+	/**
+	 * 3.12.0: itemdiscount.enabled=true on a head office: the discounts per item are managed here (their screens, their API,
+	 * their data on the Items page). Never asked by a price: the discounts there are go on applying.
+	 */
+	public boolean isItemDiscountEnabled() {
+		return itemDiscountEnabled;
 	}
 
 	/**

@@ -505,8 +505,10 @@ public class ZZDataInitializer {
 		permissions.add(LOYALTY_LEVELS_RUN_PERMISSION);
 		// 3.7.0, exchange 3f: the release of a voucher hold never confirmed, checked by its API (HoVoucherHoldsAPI)
 		permissions.add(VOUCHER_HOLDS_RELEASE_PERMISSION);
-		// 3.12.0, discounts per item: their import, change and removal, checked by its API (ItemDiscountAPI)
-		permissions.add(ITEM_DISCOUNTS_PERMISSION);
+		// 3.12.0, discounts per item: their import, change, removal and cancellation, checked by its API (ItemDiscountAPI)
+		if (applicationModeService.isItemDiscountEnabled()) {
+			permissions.add(ITEM_DISCOUNTS_PERMISSION);
+		}
 		return permissions;
 	}
 
@@ -561,7 +563,10 @@ public class ZZDataInitializer {
 	 */
 	public static final String LOYALTY_IMPORT_PERMISSION = "write:admin-loyalty-import";
 
-	/** 3.12.0 (ZEN), head office: the discounts per item, imported, changed or removed; reading them is the Items page's right. */
+	/**
+	 * 3.12.0 (ZEN), a head office with itemdiscount.enabled=true: the discounts per item, imported, changed, removed or
+	 * cancelled; reading them is the Items page's right.
+	 */
 	public static final String ITEM_DISCOUNTS_PERMISSION = "write:admin-item-discounts";
 
 	/**

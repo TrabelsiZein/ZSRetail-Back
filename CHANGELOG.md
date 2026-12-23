@@ -24,6 +24,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   `pos.pricing.enable-sales-price-group` on, as before.
 - `GET /admin/headoffice/item-discounts/stores-without`: the active stores that will not receive the discounts, and why.
 - The head office's Items list and card: the discount in force and the planned one, the filter `discount`.
+- The switch `itemdiscount.enabled` of a head office, off by default; `GET /config` `itemDiscountEnabled`. Off: the management of the
+  discounts per item is hidden and its API answers 404; the discounts there go on applying and being sent to the stores (one WARN at
+  the start). ADMIN gets `write:admin-item-discounts` only when it is on.
 - "Buy N, get M free" against such a discount: the cheaper of the two for the customer, no longer always the offer; the hint "one
   more piece is free" is sent only when that piece would be free. An ERP discount is as before. A line that leaves the offer is
   priced as if it did not exist: a wider promotion may take it.
@@ -38,6 +41,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ### Enhancements
 - The condition "soldés seulement / non soldés" of a promotion: soldé is now any discount before a promotion: the clearance price as
   before, a discount per item, or an ERP discount with `pos.pricing.enable-sales-price-group` on.
+
+### Config
+- `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head
+  office that uses the discounts per item adds the line to its outside file.** A store does not need it.
 
 ### DB script
 - Section `item-discount`: the table `item_discount`, created empty, on a store and on a head office. No price changes until it

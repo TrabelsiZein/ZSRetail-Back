@@ -324,7 +324,8 @@ public class AppConfigAPI {
 						generalSetupService.findValueByCode(WITHDRAWAL_AUTHORISATION_NUMBER)), // 3.9.1
 				applicationModeService.isHeadOffice() ? null
 						: cashDenominations.isEmpty() ? "TOTAL" : CASH_COUNT_BY_DENOMINATION, // 3.11.0: CASH_COUNT_INPUT
-				cashDenominations // 3.11.0
+				cashDenominations, // 3.11.0
+				applicationModeService.isItemDiscountEnabled() // 3.12.0: itemdiscount.enabled
 		));
 	}
 

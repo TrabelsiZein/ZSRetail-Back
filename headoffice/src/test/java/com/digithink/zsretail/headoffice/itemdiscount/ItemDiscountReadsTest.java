@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -20,9 +21,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.dto.ItemCatalogueLineDTO;
 import com.digithink.zsretail.core.repository.ItemCatalogueQuery;
 import com.digithink.zsretail.core.repository.ItemDiscountRepository;
@@ -30,13 +33,20 @@ import com.digithink.zsretail.core.service.ItemCatalogueService;
 import com.digithink.zsretail.core.service.ItemDiscounts;
 import com.digithink.zsretail.headoffice.dto.ItemCatalogueCardDTO;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+
 /** 3.12.0 (ZEN): the discounts per item on the Items page of a head office: the list, its filter, the card. */
 class ItemDiscountReadsTest {
 
+	private final ApplicationModeService mode = mock(ApplicationModeService.class);
 	private ItemDiscountBed bed;
 
 	@BeforeEach
 	void setUp() {
+		when(mode.isItemDiscountEnabled()).thenReturn(true);
 		bed = new ItemDiscountBed("itemdiscountreads");
 		bed.item("A", null, "100");
 		bed.item("B", null, "100");
@@ -60,7 +70,7 @@ class ItemDiscountReadsTest {
 	private List<ItemCatalogueLineDTO> list(String discount, boolean activeOnly) {
 		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
 		criteria.setActiveOnly(activeOnly);
-		ItemDiscountReads.filter(criteria, discount, TODAY);
+		new ItemDiscountReads(null, null, mode).filter(criteria, discount, TODAY);
 		ItemCatalogueQuery.Built built = ItemCatalogueQuery.build(criteria, true);
 		try (Session session = bed.sessions.openSession()) {
 			NativeQuery<?> query = session.createNativeQuery(built.getLines());
@@ -71,7 +81,7 @@ class ItemDiscountReadsTest {
 					.map(row -> ItemCatalogueService.line((Object[]) row, false)).collect(Collectors.toList());
 			assertEquals(lines.size(), ((Number) count.getSingleResult()).intValue(), "the count has the filter too");
 			new ItemDiscountReads(bed.jdbc,
-					new ItemDiscounts(new JpaRepositoryFactory(session).getRepository(ItemDiscountRepository.class)))
+					new ItemDiscounts(new JpaRepositoryFactory(session).getRepository(ItemDiscountRepository.class)), mode)
 							.lines(lines, activeOnly);
 			return lines;
 		}
@@ -121,7 +131,8 @@ class ItemDiscountReadsTest {
 		}
 		try (Session session = bed.sessions.openSession()) {
 			new ItemDiscountReads(bed.jdbc,
-					new ItemDiscounts(new JpaRepositoryFactory(session).getRepository(ItemDiscountRepository.class))).card(card);
+					new ItemDiscounts(new JpaRepositoryFactory(session).getRepository(ItemDiscountRepository.class)), mode)
+							.card(card);
 		}
 		assertEquals("10", card.getHeader().getDiscounts().getCurrent().getPercentage().toPlainString());
 		ItemCatalogueCardDTO.Discounts own = card.getVariants().get(0).getDiscounts();
@@ -145,7 +156,7 @@ class ItemDiscountReadsTest {
 			public boolean used() {
 				return false;
 			}
-		});
+		}, mode);
 		ItemCatalogueLineDTO line = new ItemCatalogueLineDTO();
 		line.setCode("A");
 		reads.lines(asList(line), true);
@@ -153,8 +164,58 @@ class ItemDiscountReadsTest {
 		assertNull(line.getDiscount());
 		verifyNoInteractions(jdbc);
 		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
-		ItemDiscountReads.filter(criteria, null, TODAY);
+		reads.filter(criteria, null, TODAY);
 		assertEquals(ItemCatalogueQuery.build(new ItemCatalogueQuery.Criteria()).getLines(),
 				ItemCatalogueQuery.build(criteria).getLines());
+	}
+
+	@Test
+	@DisplayName("itemdiscount.enabled off with discounts there: the list, the filter and the card as before 3.12.0, no query")
+	void switchedOff() {
+		when(mode.isItemDiscountEnabled()).thenReturn(false);
+		JdbcTemplate jdbc = mock(JdbcTemplate.class);
+		ItemDiscounts discounts = mock(ItemDiscounts.class);
+		when(discounts.used()).thenReturn(true);
+		ItemDiscountReads reads = new ItemDiscountReads(jdbc, discounts, mode);
+		ItemCatalogueLineDTO line = new ItemCatalogueLineDTO();
+		line.setCode("A");
+		reads.lines(asList(line), true);
+		reads.card(new ItemCatalogueCardDTO());
+		assertNull(line.getDiscount());
+		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
+		reads.filter(criteria, "WITH", TODAY);
+		assertTrue(criteria.getItemConditions().isEmpty());
+		assertTrue(criteria.getItemParameters().isEmpty());
+		verifyNoInteractions(jdbc);
+	}
+
+	@Test
+	@DisplayName("One WARN at the start: only with the switch off and a discount in force or planned, never for ended ones only")
+	void warnedAtTheStart() {
+		assertEquals(0, warnings(true));
+		assertEquals(1, warnings(false));
+		assertEquals("80.000", bed.pays("A"), "the price does not look at the switch");
+		bed.jdbc.update("delete from item_discount where start_date > ?", java.sql.Date.valueOf(TODAY));
+		bed.jdbc.update("update item_discount set start_date = ?, end_date = ?", java.sql.Date.valueOf(TODAY.minusDays(9)),
+				java.sql.Date.valueOf(TODAY.minusDays(1)));
+		assertEquals(0, warnings(false));
+	}
+
+	private int warnings(boolean on) {
+		when(mode.isItemDiscountEnabled()).thenReturn(on);
+		ItemDiscounts discounts = mock(ItemDiscounts.class);
+		when(discounts.used()).thenReturn(true);
+		ListAppender<ILoggingEvent> said = new ListAppender<>();
+		said.start();
+		Logger logger = (Logger) LoggerFactory.getLogger(ItemDiscountReads.class);
+		logger.addAppender(said);
+		try {
+			new ItemDiscountReads(bed.jdbc, discounts, mode).warnWhenOff();
+		} finally {
+			logger.detachAppender(said);
+		}
+		said.list.forEach(e -> assertTrue(e.getLevel() == Level.WARN && e.getFormattedMessage()
+				.startsWith("Discounts per item: itemdiscount.enabled is off but 6 item codes"), e.getFormattedMessage()));
+		return said.list.size();
 	}
 }

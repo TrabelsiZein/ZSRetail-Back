@@ -66,6 +66,9 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.7.0, ZEN own stores (step Z10): configs/customers/zen-own-headoffice.properties added: its line added (the head
  * office of ZEN's own stores, connector zen, supply NONE); every other line unchanged.
+ * <p>
+ * 3.12.0, itemdiscount.enabled: ItemDiscountAPI decided by it (ITEM_DISCOUNT), on that ZEN head office and in the new shape
+ * "head office, discounts per item on"; every other line unchanged.
  */
 class InstallationBeansProofTest {
 
@@ -73,7 +76,7 @@ class InstallationBeansProofTest {
 	static final List<String> ERP_CONDITIONS = Arrays.asList("OnErpAbilityCondition", "OnErpConnectorCondition");
 
 	/** Every class and @Bean method these questions decide, by name: a lost or new annotation shows here. */
-	static final int EXPECTED_DECIDED = 190; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
+	static final int EXPECTED_DECIDED = 191; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
 	// POS: the sale tags hook, the POS service and its API; item variants (ZEN), step 9: the stores'
 	// ERP customers for the invoices read (HoErpInvoiceCustomers); 3.1.1, orders to the head office: the API, the
 	// service, the status writer, the draft index (store); the reception and admin APIs, the service, the posting
@@ -133,7 +136,8 @@ class InstallationBeansProofTest {
 	// (HoVoucherUseConfirmer, HoVoucherUsesDownProvider, HoVoucherHolds, HoVoucherHoldsAPI, HEAD_OFFICE), the store's
 	// handler of those copies (VoucherUsesDownHandler, LINKED_TO_HEAD_OFFICE) (182 to 187); part 3g: the "Bons du réseau"
 	// page's service and API (HoNetworkVouchers, HoNetworkVouchersAPI, HEAD_OFFICE) (187 to 189); 3.12.0, the discounts per
-	// item copied down: the store's ItemDiscountDownHandler (PROMOTIONS_FROM_HEAD_OFFICE) (189 to 190)
+	// item copied down: the store's ItemDiscountDownHandler (PROMOTIONS_FROM_HEAD_OFFICE) (189 to 190);
+	// step B4: the head office's ItemDiscountAPI (ITEM_DISCOUNT) (190 to 191)
 
 	/** True for an annotation whose condition is an installation question (a class of config, not an ERP one). */
 	static boolean isQuestion(Annotation annotation) {
@@ -298,6 +302,7 @@ class InstallationBeansProofTest {
 		conventionStore.setProperty("convention.enabled", "true");
 		environments.put("store, conventions on", conventionStore);
 		environments.put("head office, conventions on", headOffice("convention.enabled=true"));
+		environments.put("head office, discounts per item on", headOffice("itemdiscount.enabled=true")); // 3.12.0
 		MockEnvironment conventionPromotionsStore = Installations.type("store");
 		conventionPromotionsStore.setProperty("convention.enabled", "true");
 		conventionPromotionsStore.setProperty("ownership.promotions", "HEAD_OFFICE");

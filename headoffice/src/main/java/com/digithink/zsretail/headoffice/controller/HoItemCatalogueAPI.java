@@ -1,7 +1,5 @@
 package com.digithink.zsretail.headoffice.controller;
 
-import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountReads;
-import java.time.LocalDate;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -81,7 +79,7 @@ public class HoItemCatalogueAPI {
 		criteria.setPriceMax(priceMax);
 		// After the prices: with a point, they filter its row's price instead of the item's
 		HoItemCatalogueQuery.stockPoint(criteria, stockPointId, stockPointStatus);
-		ItemDiscountReads.filter(criteria, discount, LocalDate.now());
+		service.discountFilter(criteria, discount);
 		criteria.setSort(sort);
 		criteria.setDescending("desc".equalsIgnoreCase(dir == null ? null : dir.trim()));
 		Page<ItemCatalogueLineDTO> lines = service.page(criteria, page, size, stockPointId, stockPointStatus);

@@ -124,7 +124,11 @@ public enum Installation {
 
 	/** 3.6.0: the conventions module is on (convention.enabled=true); off when absent, blank, false or wrong. */
 	CONVENTION("An installation whose conventions module is on: convention.enabled=true.",
-			NodeOwnership::isConventionSet);
+			NodeOwnership::isConventionSet),
+
+	/** 3.12.0: a head office that manages the discounts per item (itemdiscount.enabled=true). */
+	ITEM_DISCOUNT("A head office that manages the discounts per item: itemdiscount.enabled=true.",
+			NodeOwnership::isItemDiscountSet);
 
 	private final String meaning;
 	private final Predicate<PropertyResolver> answer;

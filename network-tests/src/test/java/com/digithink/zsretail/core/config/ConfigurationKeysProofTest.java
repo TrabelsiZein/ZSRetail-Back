@@ -142,6 +142,10 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.7.0, ZEN own stores (step Z10): configs/customers/zen-own-headoffice.properties added (the head office of ZEN's own
  * stores, connector zen, supply NONE): its configuration added to the record; every other line unchanged.
+ * <p>
+ * 3.12.0, discounts per item: the record gained itemdiscount.enabled (the head office type file says false; the ZEN own head
+ * office of configs/customers says true): "keys 129" and one line per configuration, true on that head office, false on the
+ * others, (none) on a store; every other line unchanged.
  */
 class ConfigurationKeysProofTest {
 

@@ -100,6 +100,9 @@ import com.digithink.zsretail.erp.api.ErpAbility;
  * Conventions (3.6.0, step 1): {@code convention.enabled}, as communication.enabled: true or false; absent or blank is
  * false; any other value is one WARN and the module off, never a startup stop ({@link #isConventionSet}). A store and a
  * head office alike.
+ * <p>
+ * Discounts per item (3.12.0): {@code itemdiscount.enabled}, as convention.enabled but read on a head office only
+ * ({@link #isItemDiscountSet}). It hides their management, never their price.
  */
 public final class NodeOwnership {
 
@@ -172,6 +175,8 @@ public final class NodeOwnership {
 	public static final String COMMUNICATION_KEY = "communication.enabled";
 	/** 3.6.0: the conventions module is on (true) or off (false, absent or blank: the default). */
 	public static final String CONVENTION_KEY = "convention.enabled";
+	/** 3.12.0: the management of the discounts per item, a head office only (true), or off (false, absent or blank). */
+	public static final String ITEM_DISCOUNT_KEY = "itemdiscount.enabled";
 	/** 3.7.0: the sellers module ("conseillers de vente") is on (true, a store only) or off (false, absent or blank). */
 	public static final String SELLER_KEY = "seller.enabled";
 
@@ -581,6 +586,34 @@ public final class NodeOwnership {
 	private static final Set<String> CONVENTION_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
 	/**
+	 * 3.12.0 (ZEN), the management of the discounts per item at the head office (docs/modules/pricing.md, "The switch
+	 * itemdiscount.enabled"): trimmed and case-insensitive. Absent or blank: false. Any value other than true or false is one
+	 * WARN naming the key and the management off, never a startup stop. A store never reads it: false there. The price does
+	 * not look at it. Also used by {@link Installation#ITEM_DISCOUNT}.
+	 */
+	public static boolean isItemDiscountSet(PropertyResolver env) {
+		if (nodeTypeOf(env) != NodeType.HEAD_OFFICE) {
+			return false;
+		}
+		String raw = env.getProperty(ITEM_DISCOUNT_KEY);
+		String value = raw == null ? "" : raw.trim();
+		if (value.isEmpty() || "false".equalsIgnoreCase(value)) {
+			return false;
+		}
+		if ("true".equalsIgnoreCase(value)) {
+			return true;
+		}
+		if (ITEM_DISCOUNT_WARNED.add(raw)) {
+			org.apache.logging.log4j.LogManager.getLogger(NodeOwnership.class).warn("Discounts per item: {}='{}' is neither"
+					+ " true nor false: their management is off", ITEM_DISCOUNT_KEY, raw);
+		}
+		return false;
+	}
+
+	/** The wrong values of itemdiscount.enabled already warned about (one WARN each). */
+	private static final Set<String> ITEM_DISCOUNT_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/**
 	 * 3.7.0, sellers (docs/modules/sellers.md): seller.enabled, trimmed and case-insensitive. Absent or blank: false (the
 	 * module does nothing). Any value other than true or false is one WARN naming the key and the module off; true on a
 	 * head office (it never sells) is one WARN and the module off. Never a startup stop. Also used by
@@ -812,6 +845,7 @@ public final class NodeOwnership {
 		isCommunicationSet(env);
 		isConventionSet(env); // 3.6.0: a wrong value warns here, at the start, never stops it
 		isSellerSet(env); // 3.7.0: the same, and true on a head office warns
+		isItemDiscountSet(env); // 3.12.0: a wrong value warns here
 		if (headOffice) {
 			checkWholeSeconds(env, OFFLINE_AFTER_KEY);
 			headOfficeStockEnabled(env);

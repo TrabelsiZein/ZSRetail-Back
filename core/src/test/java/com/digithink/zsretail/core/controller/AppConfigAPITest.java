@@ -83,7 +83,8 @@ class AppConfigAPITest {
 			"drawerOpenButtonEnabled", // 3.9.0
 			"pendingTicketsEnabled", // 3.9.1
 			"withdrawalNoteRequired", "withdrawalAuthorisationNumber", // 3.9.1
-			"cashCountInput", "cashDenominations"); // 3.11.0
+			"cashCountInput", "cashDenominations", // 3.11.0
+			"itemDiscountEnabled"); // 3.12.0
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -580,6 +581,19 @@ class AppConfigAPITest {
 		assertTrue(config(new MockEnvironment().withProperty("convention.enabled", "true"), false, true)
 				.isConventionEnabled(), "a store with an ERP: the switch alone decides");
 		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("conventionEnabled").toString());
+	}
+
+	@Test
+	@DisplayName("3.12.0: itemDiscountEnabled true only on a head office with itemdiscount.enabled=true")
+	void itemDiscountEnabled() throws Exception {
+		assertFalse(headOffice().isItemDiscountEnabled(), "no line");
+		assertTrue(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("itemdiscount.enabled",
+				"true"), true, true).isItemDiscountEnabled());
+		assertFalse(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("itemdiscount.enabled",
+				"yes"), true, true).isItemDiscountEnabled(), "a wrong value: off, the configuration still answers");
+		assertFalse(config(new MockEnvironment().withProperty("itemdiscount.enabled", "true"), true, true)
+				.isItemDiscountEnabled(), "a store");
+		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("itemDiscountEnabled").toString());
 	}
 
 	@Test

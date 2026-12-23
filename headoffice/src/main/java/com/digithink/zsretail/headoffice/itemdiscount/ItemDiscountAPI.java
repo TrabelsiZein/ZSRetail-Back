@@ -28,6 +28,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.digithink.zsretail.core.config.ConditionalOnInstallation;
+import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.service.ConventionCardExcel;
 import com.digithink.zsretail.core.model.UserAccount;
@@ -52,8 +54,11 @@ import lombok.extern.log4j.Log4j2;
  * with an example of each answer). The import, the change and the removal ask for the right
  * {@value ZZDataInitializer#ITEM_DISCOUNTS_PERMISSION}, the history for the Items page's (403 ITEM_DISCOUNT_FORBIDDEN). A
  * refusal: {error, code, params}. The dates: yyyy-MM-dd.
+ * <p>
+ * Only with itemdiscount.enabled=true: else no bean, 404 on every call.
  */
 @RestController
+@ConditionalOnInstallation(Installation.ITEM_DISCOUNT)
 @RequestMapping("admin/headoffice/item-discounts")
 @RequiredArgsConstructor
 @Log4j2

@@ -136,7 +136,7 @@ preview's `startDate` and `fingerprint`, computes again, and is refused when the
 percentage changed). Then one transaction, all or nothing; the refused lines are left out. One change at a time.
 
 **The API**, `/admin/headoffice/item-discounts`. The import, the change and the removal ask for `write:admin-item-discounts` (given to
-ADMIN at the start), the history for `read:admin-headoffice-items`; else 403 `ITEM_DISCOUNT_FORBIDDEN`. A refusal is `{error, code,
+ADMIN at the start while `itemdiscount.enabled` is on), the history for `read:admin-headoffice-items`; else 403 `ITEM_DISCOUNT_FORBIDDEN`. A refusal is `{error, code,
 params}`. Dates are `yyyy-MM-dd`.
 
 | Call | What |
@@ -198,12 +198,21 @@ really changed), written in the transaction of the change; a head office only. A
 
 **The Items page**: `head-office.md`, "Discounts per item".
 
+**The switch `itemdiscount.enabled`** (head office only, as `convention.enabled`): `true` or `false`; absent or blank: off; another
+value: off with one WARN, never a stop. `GET /config` says it: `itemDiscountEnabled` (always `false` on a store, which does not need
+the key). Off:
+- every call of `/admin/headoffice/item-discounts` answers 404; the Items list and card hold no discount, their filter `discount` is
+  ignored, and no query is made for them;
+- ADMIN is not given `write:admin-item-discounts` (a role that already has it keeps it: it opens nothing);
+- **no price changes**: the discounts there go on applying and being sent to the stores. One WARN at the start says how many item codes
+  have one in force or planned.
+
 **Measured** on ZEN's catalogue (`zen_own_headoffice`, 172,641 items, the discounts in temporary tables): 20,000 item codes with a new
 price: preview 3.6 s, confirmation 4 to 7 s; 20,000 ERP numbers in REPLACE over 20,000 rows: 2.8 s and 9.3 s; the complete result in
 Excel 1 s more than a preview.
 
 Tests: `ItemDiscountChangesTest` (every rule, down to the rows), `ItemDiscountAPITest`, `ItemDiscountReadsTest`,
-`ItemDiscountHistoryTablesTest` (the script).
+`ItemDiscountHistoryTablesTest` (the script), `ItemDiscountKeyTest` (the switch).
 
 ### Implementation Details
 

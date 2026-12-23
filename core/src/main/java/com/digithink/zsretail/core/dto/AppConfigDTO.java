@@ -354,4 +354,11 @@ public class AppConfigDTO {
 	 * because the login page counts too, with nobody signed in.
 	 */
 	private java.util.List<CashDenominationDTO> cashDenominations;
+
+	/**
+	 * 3.12.0: true on a head office with itemdiscount.enabled=true: the discounts per item are managed there (the import, the
+	 * column and the filter of the Items page, the card, the history). False elsewhere, always on a store, and a missing
+	 * field (an older backend) reads as false: nothing shown.
+	 */
+	private boolean itemDiscountEnabled;
 }

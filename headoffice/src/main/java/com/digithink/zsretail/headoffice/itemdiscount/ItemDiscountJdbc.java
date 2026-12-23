@@ -86,6 +86,12 @@ final class ItemDiscountJdbc {
 		return rows;
 	}
 
+	/** The codes with a percentage in force on the day, or planned. */
+	int codesNotEnded(LocalDate day) {
+		return jdbc.queryForObject("select count(distinct code) from item_discount where end_date is null or end_date >= ?",
+				Integer.class, Date.valueOf(day));
+	}
+
 	private static Row row(ResultSet rs) throws SQLException {
 		Row row = new Row(rs.getLong(1), rs.getString(2), rs.getBigDecimal(3), day(rs, 4), day(rs, 5));
 		row.fileName = rs.getString(6);

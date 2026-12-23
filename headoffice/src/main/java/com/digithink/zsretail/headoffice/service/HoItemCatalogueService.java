@@ -81,6 +81,11 @@ public class HoItemCatalogueService {
 		return filters;
 	}
 
+	/** 3.12.0: the list's filter "discount" (WITH, PLANNED, WITHOUT); ignored while itemdiscount.enabled is off. */
+	public void discountFilter(ItemCatalogueQuery.Criteria criteria, String discount) {
+		discounts.filter(criteria, discount, java.time.LocalDate.now());
+	}
+
 	/** True when the lines carry the stock (the head office keeps its own). */
 	public boolean withStock() {
 		return catalogue.withStock();

@@ -16,9 +16,12 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.dto.ItemCatalogueLineDTO;
 import com.digithink.zsretail.core.repository.ItemCatalogueQuery;
 import com.digithink.zsretail.core.service.ItemDiscounts;
@@ -26,26 +29,50 @@ import com.digithink.zsretail.headoffice.dto.ItemCatalogueCardDTO;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Live;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Row;
 
+import lombok.extern.log4j.Log4j2;
+
 /**
  * 3.12.0 (ZEN): the discounts per item on the head office's Items page: each line of the list (in force today, planned), the
- * card (with who and when), the filter. An empty table: nothing is read, nothing is added to the list's statement.
+ * card (with who and when), the filter. An empty table, or itemdiscount.enabled off: nothing is read, nothing is added to the
+ * list's statement.
  */
 @Service
+@Log4j2
 public class ItemDiscountReads {
 
 	private final ItemDiscountJdbc jdbc;
 	private final ItemDiscounts discounts;
+	private final ApplicationModeService mode;
 
-	public ItemDiscountReads(JdbcTemplate jdbc, ItemDiscounts discounts) {
+	public ItemDiscountReads(JdbcTemplate jdbc, ItemDiscounts discounts, ApplicationModeService mode) {
 		this.jdbc = new ItemDiscountJdbc(jdbc);
 		this.discounts = discounts;
+		this.mode = mode;
+	}
+
+	/** Shown here, and there is something to show. */
+	private boolean shown() {
+		return mode.isItemDiscountEnabled() && discounts.used();
+	}
+
+	/** Off while discounts are in force or planned: one WARN at the start. They go on applying and being sent to the stores. */
+	@EventListener(ApplicationReadyEvent.class)
+	public void warnWhenOff() {
+		if (mode.isItemDiscountEnabled() || !discounts.used()) {
+			return;
+		}
+		int codes = jdbc.codesNotEnded(LocalDate.now());
+		if (codes > 0) {
+			log.warn("Discounts per item: itemdiscount.enabled is off but {} item codes have one in force or planned: they go on"
+					+ " applying and being sent to the stores, and nobody can see or change them here", codes);
+		}
 	}
 
 	// ─── The list ────────────────────────────────────────────────────
 
 	/** Each line of a page of the list gets its discount; activeOnly: the line counts its active items only. */
 	public void lines(List<ItemCatalogueLineDTO> content, boolean activeOnly) {
-		if (content.isEmpty() || !discounts.used()) {
+		if (content.isEmpty() || !shown()) {
 			return;
 		}
 		LocalDate today = LocalDate.now();
@@ -102,7 +129,7 @@ public class ItemDiscountReads {
 	// ─── The card ────────────────────────────────────────────────────
 
 	public void card(ItemCatalogueCardDTO card) {
-		if (!discounts.used()) {
+		if (!shown()) {
 			return;
 		}
 		LocalDate today = LocalDate.now();
@@ -169,9 +196,12 @@ public class ItemDiscountReads {
 
 	/**
 	 * The list's filter "discount": WITH (one in force), PLANNED (one starts later), WITHOUT (neither, for no item of the
-	 * whole line); anything else: no filter.
+	 * whole line); anything else, or itemdiscount.enabled off: no filter.
 	 */
-	public static void filter(ItemCatalogueQuery.Criteria criteria, String discount, LocalDate day) {
+	public void filter(ItemCatalogueQuery.Criteria criteria, String discount, LocalDate day) {
+		if (!mode.isItemDiscountEnabled()) {
+			return;
+		}
 		String asked = discount == null ? "" : discount.trim().toUpperCase(Locale.ROOT);
 		String condition = "WITH".equals(asked) ? "{a}.id IN (" + ids(IN_FORCE) + ")"
 				: "PLANNED".equals(asked) ? "{a}.id IN (" + ids(PLANNED) + ")"

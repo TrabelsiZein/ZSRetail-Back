@@ -86,7 +86,7 @@ class ReferenceConfigFilesTest {
 
 		String hoOnly = "a head office setting: a store never reads it";
 		for (String key : Arrays.asList("headoffice.stock.enabled", "headoffice.supply.source",
-				"headoffice.storeorders.post", "headoffice.offline-after-seconds")) {
+				"headoffice.storeorders.post", "headoffice.offline-after-seconds", "itemdiscount.enabled")) {
 			NOT_FOR_STORE.put(key, hoOnly);
 		}
 		// 3.7.0, ZEN own stores (step Z1): a ZEN store's file carries the address, the company, the credentials, the VAT
