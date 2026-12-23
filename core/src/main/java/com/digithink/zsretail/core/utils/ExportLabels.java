@@ -136,5 +136,123 @@ public final class ExportLabels {
 		put("overruns.USES_PER_DAY", "Utilisations par jour", "Uses per day", "الاستعمالات في اليوم");
 		put("overruns.USES_PER_MONTH", "Utilisations par mois", "Uses per month", "الاستعمالات في الشهر");
 		put("overruns.AMOUNT_PER_MONTH", "Montant par mois", "Amount per month", "المبلغ في الشهر");
+		// ─── 3.12.0: the discounts per item (the result of a preview) ─
+		put("itemDiscount.sheet", "Remises", "Discounts", "التخفيضات");
+		put("itemDiscount.title",
+				"Remises par article : résultat du contrôle",
+				"Discounts per item: result of the check",
+				"تخفيضات المواد: نتيجة الفحص");
+		put("itemDiscount.file", "Fichier", "File", "الملف");
+		put("itemDiscount.fileName", "remises-articles-controle", "item-discounts-check", "remises-articles-controle");
+		put("itemDiscount.permanent", "Permanente", "Permanent", "دائم");
+		put("itemDiscount.mode", "Mode", "Mode", "الطريقة");
+		put("itemDiscount.mode.ADD",
+				"Ajouter : les autres articles gardent leur remise",
+				"Add: the other items keep their discount",
+				"إضافة: تحتفظ بقية المواد بتخفيضها");
+		put("itemDiscount.mode.REPLACE",
+				"Remplacer : les autres remises s'arrêtent",
+				"Replace: the other discounts stop",
+				"استبدال: تتوقف بقية التخفيضات");
+		put("itemDiscount.notInFile", "Pas dans le fichier", "Not in the file", "غير موجود في الملف");
+		put("itemDiscount.status.NEW", "Nouvelle", "New", "جديد");
+		put("itemDiscount.status.CHANGED", "Modifiée", "Changed", "معدّل");
+		put("itemDiscount.status.UNCHANGED", "Inchangée", "Unchanged", "دون تغيير");
+		put("itemDiscount.status.REMOVED", "Enlevée", "Removed", "محذوف");
+		put("itemDiscount.status.REFUSED", "Refusée", "Refused", "مرفوض");
+		put("itemDiscount.status.REPEATED", "Répétée", "Repeated", "مكرر");
+		put("itemDiscount.row", "Ligne", "Row", "السطر");
+		put("itemDiscount.reference", "Numéro écrit", "Number written", "الرقم المكتوب");
+		put("itemDiscount.code", "Article", "Item", "المادة");
+		put("itemDiscount.name", "Désignation", "Name", "التسمية");
+		put("itemDiscount.variant", "Variante", "Variant", "المتغير");
+		put("itemDiscount.variants", "Nb articles", "Items", "عدد المواد");
+		put("itemDiscount.priceMin", "Prix actuel TTC", "Current price incl. VAT", "السعر الحالي مع الضريبة");
+		put("itemDiscount.priceMax", "Prix actuel max", "Highest current price", "أعلى سعر حالي");
+		put("itemDiscount.oldMin", "Remise actuelle %", "Present discount %", "التخفيض الحالي %");
+		put("itemDiscount.oldMax", "Remise actuelle max", "Highest present discount", "أعلى تخفيض حالي");
+		put("itemDiscount.newMin", "Nouvelle remise %", "New discount %", "التخفيض الجديد %");
+		put("itemDiscount.newMax", "Nouvelle remise max", "Highest new discount", "أعلى تخفيض جديد");
+		put("itemDiscount.finalMin", "Prix à payer TTC", "Price to pay incl. VAT", "السعر للدفع مع الضريبة");
+		put("itemDiscount.finalMax", "Prix à payer max", "Highest price to pay", "أعلى سعر للدفع");
+		put("itemDiscount.status", "Résultat", "Result", "النتيجة");
+		put("itemDiscount.reason", "Motif du refus", "Reason of the refusal", "سبب الرفض");
+		put("itemDiscount.warnings", "Avertissements", "Warnings", "تنبيهات");
+		put("itemDiscount.reason.EMPTY", "Pas de numéro d'article", "No item number", "لا يوجد رقم مادة");
+		put("itemDiscount.reason.CHANGED_BY_EXCEL",
+				"Numéro changé par Excel : mettez la colonne en texte",
+				"Number changed by Excel: format the column as text",
+				"رقم غيّره إكسل: اجعل العمود نصًا");
+		put("itemDiscount.reason.NOT_FOUND", "Article introuvable", "Item not found", "المادة غير موجودة");
+		put("itemDiscount.reason.NOT_AVAILABLE",
+				"Article inactif ou pack",
+				"Inactive item or pack",
+				"مادة غير نشطة أو حزمة");
+		put("itemDiscount.reason.NO_VALUE",
+				"Ni remise ni nouveau prix",
+				"Neither a discount nor a new price",
+				"لا تخفيض ولا سعر جديد");
+		put("itemDiscount.reason.PERCENTAGE_UNREADABLE", "Remise illisible", "Unreadable discount", "تخفيض غير مقروء");
+		put("itemDiscount.reason.PERCENTAGE_DOUBTFUL",
+				"Remise entre 0 et 1 sans le signe % : à préciser",
+				"Discount between 0 and 1 without the % sign: not clear",
+				"تخفيض بين 0 و1 دون علامة %: غير واضح");
+		put("itemDiscount.reason.PERCENTAGE_OUT_OF_RANGE",
+				"La remise doit aller de 0 à moins de 100",
+				"The discount must be from 0 to below 100",
+				"يجب أن يكون التخفيض من 0 إلى أقل من 100");
+		put("itemDiscount.reason.PRICE_UNREADABLE", "Nouveau prix illisible", "Unreadable new price", "سعر جديد غير مقروء");
+		put("itemDiscount.reason.PRICE_NOT_ABOVE_ZERO",
+				"Le nouveau prix doit être au-dessus de 0",
+				"The new price must be above 0",
+				"يجب أن يكون السعر الجديد أكبر من 0");
+		put("itemDiscount.reason.NO_PRICE",
+				"Article sans prix ({code})",
+				"Item without a price ({code})",
+				"مادة دون سعر ({code})");
+		put("itemDiscount.reason.PRICE_NOT_BELOW",
+				"Le nouveau prix n'est pas plus bas que le prix actuel ({code} : {currentPrice})",
+				"The new price is not below the current price ({code}: {currentPrice})",
+				"السعر الجديد ليس أقل من السعر الحالي ({code}: {currentPrice})");
+		put("itemDiscount.reason.PRICE_NOT_REACHED",
+				"Aucune remise ne donne exactement ce prix ({code})",
+				"No discount gives exactly this price ({code})",
+				"لا يوجد تخفيض يعطي هذا السعر بالضبط ({code})");
+		put("itemDiscount.reason.VALUES_DISAGREE",
+				"La remise et le nouveau prix ne donnent pas le même prix ({code} : {percentage} %)",
+				"The discount and the new price do not agree ({code}: {percentage} %)",
+				"التخفيض والسعر الجديد غير متطابقين ({code}: {percentage} %)");
+		put("itemDiscount.reason.DUPLICATE_DIFFERENT",
+				"Même article avec une autre valeur, ligne(s) {rows}",
+				"Same item with another value, row(s) {rows}",
+				"نفس المادة بقيمة أخرى، السطر {rows}");
+		put("itemDiscount.warning.HIGH_PERCENTAGE",
+				"Remise élevée ({percentage} %)",
+				"High discount ({percentage} %)",
+				"تخفيض مرتفع ({percentage} %)");
+		put("itemDiscount.warning.STILL_DISCOUNTED_BY_NUMBER",
+				"Garde la remise de {percentage} % de son numéro d'article {number}",
+				"Still has the {percentage} % of its item number {number}",
+				"يحتفظ بتخفيض {percentage} % الخاص برقم المادة {number}");
+		put("itemDiscount.warning.TAKES_NUMBER_PERCENTAGE",
+				"Ligne refusée : l'article prend la remise de son numéro ({percentage} %)",
+				"Refused line: the item takes its item number's discount ({percentage} %)",
+				"سطر مرفوض: تأخذ المادة تخفيض رقمها ({percentage} %)");
+		put("itemDiscount.warning.KEEPS_PRESENT_PERCENTAGE",
+				"Ligne refusée : l'article garde sa remise actuelle ({percentage} %)",
+				"Refused line: the item keeps its present discount ({percentage} %)",
+				"سطر مرفوض: تحتفظ المادة بتخفيضها الحالي ({percentage} %)");
+		put("itemDiscount.warning.PERMANENT_LOST",
+				"La remise permanente de {percentage} % ne reviendra pas après la date de fin",
+				"The permanent discount of {percentage} % will not come back after the end date",
+				"لن يعود التخفيض الدائم {percentage} % بعد تاريخ النهاية");
+		put("itemDiscount.warning.PLANNED_AFTER",
+				"Une remise de {percentage} % est déjà prévue le {startDate} (supprimée : {deleted})",
+				"A discount of {percentage} % is already planned on {startDate} (deleted: {deleted})",
+				"تخفيض {percentage} % مبرمج في {startDate} (محذوف: {deleted})");
+		put("itemDiscount.warning.IN_CLEARANCE",
+				"En déstockage dans certains points de vente : le client paie le plus bas des deux prix",
+				"In clearance at some points of sale: the customer pays the lower of the two prices",
+				"في التصفية في بعض نقاط البيع: يدفع الزبون أقل السعرين");
 	}
 }

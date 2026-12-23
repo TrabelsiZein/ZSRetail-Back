@@ -52,7 +52,30 @@ GO
 IF OBJECT_ID(N'uk_item_discount', N'UQ') IS NULL
 	alter table item_discount add constraint uk_item_discount unique (code, start_date);
 GO
-PRINT N'3.12.0 item-discount: the table item_discount is there.';
+-- A head office only: the changes of these discounts, who, when, and each code before and after (HoItemDiscountChange,
+-- HoItemDiscountChangeLine; ItemDiscountHistoryTablesTest). A store database has no ho_store table and gets neither.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_item_discount_change', N'U') IS NULL
+	create table ho_item_discount_change (id bigint identity not null, active bit, created_at datetime2, created_by varchar(255),
+		updated_at datetime2, updated_by varchar(255), codes_changed int not null, end_date date, file_name nvarchar(255),
+		kind varchar(10) not null, lines_changed int not null, lines_new int not null, lines_read int not null,
+		lines_refused int not null, lines_removed int not null, lines_repeated int not null, lines_unchanged int not null,
+		mode varchar(10) not null, start_date date not null, stopped_not_in_file int not null, user_name nvarchar(100),
+		primary key (id));
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_item_discount_change_line', N'U') IS NULL
+	create table ho_item_discount_change_line (id bigint identity not null, change_id bigint not null, code nvarchar(255) not null,
+		new_end_date date, new_percentage numeric(10,8), new_start_date date, old_end_date date, old_percentage numeric(10,8),
+		old_start_date date, planned_deleted int not null, primary key (id));
+GO
+IF OBJECT_ID(N'ho_item_discount_change_line', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'ix_ho_item_discount_change_line' AND object_id = OBJECT_ID(N'ho_item_discount_change_line'))
+	create index ix_ho_item_discount_change_line on ho_item_discount_change_line (change_id, id);
+GO
+IF OBJECT_ID(N'ho_item_discount_change_line', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'ix_ho_item_discount_change_line_code' AND object_id = OBJECT_ID(N'ho_item_discount_change_line'))
+	create index ix_ho_item_discount_change_line_code on ho_item_discount_change_line (code);
+GO
+PRINT N'3.12.0 item-discount: the table item_discount is there, and on a head office the history of its changes.';
 GO
 -- <<< section item-discount
 

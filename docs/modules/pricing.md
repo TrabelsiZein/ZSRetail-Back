@@ -29,7 +29,8 @@
 
 A discount percentage kept on the item, with its dates: `item_discount` (`ItemDiscount`, core: a store and a head office). Never a
 price: `item.unitPrice` is not changed. Not a promotion: it behaves as a discount read from the ERP (source `SALES_DISCOUNT`).
-Built so far (step B1): the table and the price calculation. To come: the Excel import, the API, the copy to the stores.
+Built so far: the table and the price calculation (B1), the changes at the head office, from Excel or by hand (B2, below). To
+come: the copy to the stores.
 
 **The table**: `code` (an ERP item number, for all its variants, or one item code), `percentage` (above 0, below 100, 8 decimals
 kept), `start_date`, `end_date` (its last day; empty: permanent), `origin` (LOCAL, or HEAD_OFFICE for a copy received),
@@ -79,6 +80,112 @@ written by a script into an empty table are seen at the next start.
 
 Tests: `ItemDiscountTableTest` (the script, the dates, the queries counted), `ItemDiscountPricingTest` (the engine),
 `ItemDiscountSaleTest` (rights, held ticket, bill in parts, points), `PromotionListFiltersTest.soldeByItsDiscounts`.
+
+### The import of the discounts per item (3.12.0, head office)
+
+Project `headoffice`, package `itemdiscount`. `ItemDiscountFile` reads the .xlsx, `ItemDiscountPlan` computes what the lines do (no
+database), `ItemDiscountChanges` is the **only place that writes** `item_discount` at the head office: it knows the codes changed.
+`item.unitPrice` is never written.
+
+**The file**: first sheet, columns found by name (French or English), others ignored: the item number, and "Remise %" or "Nouveau
+prix TTC" or both. 20,000 lines, 5 MB at most.
+
+- Item number: an ERP item number (all its variants), else an item code, else a barcode (that one item).
+- Percentage: 20, "20 %", "20,5", a cell shown 20 %; 0 removes. A plain number between 0 and 1 is refused as doubtful ("0,5 %" is
+  accepted). Below 0, 100 or more: refused.
+- New price: % = (1 - new price / current price) x 100, 8 decimals. Current price: `item.unitPrice` with its VAT, to the millime.
+  Refused when it is 0 or less, not below the current price, or the item has no price. On an ERP number whose active variants
+  have different prices: one row per variant, and the number's own row stops. One variant already at that price or below refuses
+  the whole line and names it.
+- Both: accepted when they agree to 0.01 point; the percentage of the new price is kept (it is exact).
+- The same item twice: the same value counts once (`REPEATED`), different values are all refused.
+
+**From the start date D** (today by default, never before) **to an end date** (none: permanent), for the whole file:
+
+| The line | From D |
+|---|---|
+| a percentage | replaces the one there: the old row ends the day before D; the same start date: the row is overwritten |
+| 0 | the discount stops; the ones planned after D are deleted |
+| an ERP item number | the own rows of its variants stop too, except a variant with its own line in the file |
+| not in the file | ADD: nothing changes. REPLACE: it stops |
+| refused | its item keeps what it has |
+
+- A percentage planned after D: ADD keeps it (the new row ends the day before it), REPLACE deletes it. The preview says so.
+- So a code never has two rows on the same day; the list's filter counts on it.
+- A refused variant without a row of its own, when its ERP number changes: the number's valid line decides for it too (warning
+  `TAKES_NUMBER_PERCENTAGE`); the number stopped by REPLACE: the variant gets a row of its own with its present percentage and end
+  (`KEEPS_PRESENT_PERCENTAGE`).
+- An inactive item or a pack is refused (`NOT_AVAILABLE`), except to remove its discount.
+
+**Preview, then confirmation.** The preview writes nothing and nothing is kept: the confirmation sends the file again with the
+preview's `startDate` and `fingerprint`, computes again, and is refused when the result is another one (a price, an item or a
+percentage changed). Then one transaction, all or nothing; the refused lines are left out. One change at a time.
+
+**The API**, `/admin/headoffice/item-discounts`. The import, the change and the removal ask for `write:admin-item-discounts` (given to
+ADMIN at the start), the history for `read:admin-headoffice-items`; else 403 `ITEM_DISCOUNT_FORBIDDEN`. A refusal is `{error, code,
+params}`. Dates are `yyyy-MM-dd`.
+
+| Call | What |
+|---|---|
+| `GET /template?lang=fr\|en` | the empty file with its help sheet |
+| `POST /preview` (multipart: `file`, `startDate`, `endDate`, `mode` ADD / REPLACE) | the counts and at most 200 lines per status |
+| `POST /preview/export` (the same, and `lang` fr / en / ar) | the complete result, .xlsx |
+| `POST /import` (the same, `startDate` required, `fingerprint`, `acceptUnknown`) | writes it |
+| `POST /item` (JSON: `code`, `percentage` or `newPrice`, `startDate`, `endDate`, `dryRun`) | one ERP number or one item code, as a line in ADD; here 0.5 is 0.5 % |
+| `DELETE /item?code=&startDate=&dryRun=` | removes it |
+| `GET /changes?page=&size=` | the history, the last first |
+| `GET /changes/{id}/lines?page=&size=` | the codes a change changed, before and after |
+| `GET /changes/item?code=&page=&size=` | the history of an ERP number with its variants, or of one item (with its number) |
+
+Preview (the lists shortened; a value that does not exist is left out of a line):
+```json
+{"fileName":"soldes.xlsx","startDate":"2027-01-01","endDate":"2027-02-01","mode":"REPLACE","fingerprint":"df199bb4…","lines":4,
+ "counts":{"NEW":1,"CHANGED":1,"UNCHANGED":0,"REMOVED":0,"REFUSED":2,"REPEATED":0},
+ "stoppedNotInFile":1,"codesChanged":4,"plannedDeleted":0,"warned":1,"unknown":1,"linesPerStatus":200,
+ "content":{
+  "NEW":[{"row":3,"reference":"80012","code":"80012","itemNumber":true,"name":"Article 80012","variants":2,
+    "currentPriceMin":80.000,"currentPriceMax":100.000,"newPercentageMin":37.5,"newPercentageMax":50,
+    "finalPriceMin":50.000,"finalPriceMax":50.000,"status":"NEW","params":{},"warnings":[],
+    "byVariant":[{"code":"80012~1","variant":"Taille 1","currentPrice":100.000,"percentage":50,"finalPrice":50.000}]}],
+  "CHANGED":[{"row":2,"reference":"70061","code":"70061","itemNumber":true,"name":"Article 70061","variants":2,
+    "currentPriceMin":59.900,"currentPriceMax":59.900,"oldPercentageMin":10,"oldPercentageMax":10,
+    "newPercentageMin":33.38898164,"newPercentageMax":33.38898164,"finalPriceMin":39.900,"finalPriceMax":39.900,
+    "status":"CHANGED","params":{},"warnings":[{"code":"PERMANENT_LOST","params":{"percentage":10}}]}],
+  "REFUSED":[{"row":5,"reference":"ZZ9","status":"REFUSED","reason":"NOT_FOUND","params":{},"warnings":[]}],
+  "UNCHANGED":[],"REMOVED":[],"REPEATED":[],"NOT_IN_FILE":[],"WARNED":[]}}
+```
+`counts` are the lines of the file; `stoppedNotInFile` and `content.NOT_IN_FILE` the codes REPLACE stops; `content.WARNED` the lines
+with a warning, whatever their status. The percentages are the ones the items really have on the start date.
+
+- Import: `{"changeId":2,"codesChanged":4,"counts":{…},"stoppedNotInFile":1}`; `changeId` null: nothing changed, nothing written.
+- One item: `{"changeId":3,"codesChanged":1,"startDate":"2026-12-23","endDate":null,"line":{…}}`, the line as in the preview. Refused:
+  400 with the reason as its code, `{"error":"…","code":"PRICE_NOT_BELOW","params":{"code":"A1","currentPrice":100.000}}`.
+- `/changes`: `{"content":[{"id":3,"at":"2026-12-23T09:40:50","by":"zen","userName":"Responsable ZEN","kind":"SET","fileName":null,
+  "startDate":"2026-12-23","endDate":null,"mode":"ADD","codesChanged":1,"linesRead":1,"linesNew":1,"linesChanged":0,
+  "linesUnchanged":0,"linesRemoved":0,"linesRefused":0,"linesRepeated":0,"stoppedNotInFile":0}],"page":0,"size":50,
+  "totalElements":4}`; `kind`: IMPORT, SET, REMOVE.
+- `/changes/{id}/lines`: `{"content":[{"code":"70061","oldPercentage":10,"oldStartDate":"2026-12-23","oldEndDate":null,
+  "newPercentage":33.38898164,"newStartDate":"2027-01-01","newEndDate":"2027-02-01","plannedDeleted":0,"itemNumber":true,
+  "name":"Article 70061","variant":null}],…}`; `/changes/item`: the change's fields and the code's together.
+
+| Codes | |
+|---|---|
+| The whole file (400) | `ITEM_DISCOUNT_FILE_EMPTY`, `_FILE_TOO_BIG` (maxKb), `_FILE_NOT_XLSX`, `_FILE_NO_HEADER` (expected), `_FILE_TOO_MANY_ROWS` (max), `_START_PAST`, `_END_BEFORE_START`, `_MODE`, `_NOTHING_VALID` |
+| The confirmation (409) | `ITEM_DISCOUNT_PREVIEW_CHANGED`; `ITEM_DISCOUNT_BUSY` (another change is being written); `ITEM_DISCOUNT_UNKNOWN_LINES` (lines): REPLACE with numbers no item has, until `acceptUnknown=true` |
+| Reasons of a line | `EMPTY`, `CHANGED_BY_EXCEL`, `NOT_FOUND`, `NOT_AVAILABLE`, `NO_VALUE`, `PERCENTAGE_UNREADABLE`, `PERCENTAGE_DOUBTFUL`, `PERCENTAGE_OUT_OF_RANGE`, `PRICE_UNREADABLE`, `PRICE_NOT_ABOVE_ZERO`, `NO_PRICE` (code), `PRICE_NOT_BELOW` (code, currentPrice), `PRICE_NOT_REACHED`, `VALUES_DISAGREE` (code, currentPrice, percentage), `DUPLICATE_DIFFERENT` (rows) |
+| Warnings | `HIGH_PERCENTAGE` (70 or more), `STILL_DISCOUNTED_BY_NUMBER` (percentage, number), `TAKES_NUMBER_PERCENTAGE`, `KEEPS_PRESENT_PERCENTAGE`, `PERMANENT_LOST` (the new one has an end), `PLANNED_AFTER` (percentage, startDate, deleted), `IN_CLEARANCE` (at a point de stock) |
+
+**The history**: `ho_item_discount_change` (who, when, file, dates, mode, counts) and `ho_item_discount_change_line` (one row per code
+really changed), written in the transaction of the change; a head office only. A head office has no event log.
+
+**The Items page**: `head-office.md`, "Discounts per item".
+
+**Measured** on ZEN's catalogue (`zen_own_headoffice`, 172,641 items, the discounts in temporary tables): 20,000 item codes with a new
+price: preview 3.6 s, confirmation 4 to 7 s; 20,000 ERP numbers in REPLACE over 20,000 rows: 2.8 s and 9.3 s; the complete result in
+Excel 1 s more than a preview.
+
+Tests: `ItemDiscountChangesTest` (every rule, down to the rows), `ItemDiscountAPITest`, `ItemDiscountReadsTest`,
+`ItemDiscountHistoryTablesTest` (the script).
 
 ### Implementation Details
 

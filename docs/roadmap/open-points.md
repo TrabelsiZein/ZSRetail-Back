@@ -3,6 +3,11 @@
 Gaps seen in the code and decided "not now". Each one names where it lives and what a fix would do; none is built.
 When one is taken, it moves to its module doc and the CHANGELOG, and leaves this file.
 
+## A head office has no event log
+
+Seen 2026-12-23: `eventlog.enabled=true` refuses its start. Its changes of the discounts per item are in their own history only
+(`pricing.md`, "The import of the discounts per item").
+
 ## Split bill of a table ticket (`SalesHeaderService.splitAndPay`)
 
 Seen 2026-11-02 (cost topic, step 2). Since 3.1.2 the lines paid apart leave the stock with their SALE movements, keep

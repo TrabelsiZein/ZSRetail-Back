@@ -117,8 +117,12 @@ public class PricingService {
 
 	/** A price of the item with its VAT, to the millime. */
 	public static BigDecimal priceWithVat(Item item, Double unitPrice) {
-		int vat = item.getDefaultVAT() == null ? 0 : item.getDefaultVAT();
-		return BigDecimal.valueOf(unitPrice == null ? 0.0 : unitPrice).multiply(HUNDRED.add(BigDecimal.valueOf(vat)))
+		return priceWithVat(item.getDefaultVAT(), unitPrice);
+	}
+
+	/** A price with this VAT rate (null: none), to the millime. */
+	public static BigDecimal priceWithVat(Integer vat, Double unitPrice) {
+		return BigDecimal.valueOf(unitPrice == null ? 0.0 : unitPrice).multiply(HUNDRED.add(BigDecimal.valueOf(vat == null ? 0 : vat)))
 				.divide(HUNDRED, 3, RoundingMode.HALF_UP);
 	}
 

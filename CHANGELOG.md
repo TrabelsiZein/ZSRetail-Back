@@ -9,8 +9,13 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ### Features
 - **A discount percentage per item (ZEN), step B1**: the table `item_discount` (an ERP item number or an item code, a percentage
   with 8 decimals, its dates) and the price calculation. It works with `pos.pricing.enable-sales-price-group` off, as a discount read
-  from the ERP: the better one between it and a promotion, a tie keeps the item's. No import and no API yet
+  from the ERP: the better one between it and a promotion, a tie keeps the item's
   (`docs/modules/pricing.md`, "A discount per item").
+- **The discounts per item at the head office (ZEN), step B2**: imported from Excel (a percentage or a new price with VAT, by ERP
+  item number, item code or barcode; add or replace; from a day, to another or permanent), with a preview, its complete result in
+  Excel and a confirmation; set or removed for one item; the history of the changes, per change and per item. The item's price is
+  never changed. Not copied to the stores yet. API `/admin/headoffice/item-discounts`, right `write:admin-item-discounts`.
+- The head office's Items list and card: the discount in force and the planned one, the filter `discount`.
 - "Buy N, get M free" against such a discount: the cheaper of the two for the customer, no longer always the offer; the hint "one
   more piece is free" is sent only when that piece would be free. An ERP discount is as before. A line that leaves the offer is
   priced as if it did not exist: a wider promotion may take it.
@@ -23,7 +28,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ### DB script
 - Section `item-discount`: the table `item_discount`, created empty, on a store and on a head office. No price changes until it
-  holds a row.
+  holds a row. On a head office also the history of its changes, `ho_item_discount_change` and `ho_item_discount_change_line`:
+  **a head office database already at 3.12.0 runs the script again**.
 - `db/3.12.0/update.sql`: the version check (3.11.0 / 3.12.0), an empty `release-notes` section and `APP_VERSION` 3.12.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 

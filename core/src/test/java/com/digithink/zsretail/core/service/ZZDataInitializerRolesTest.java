@@ -199,6 +199,7 @@ class ZZDataInitializerRolesTest {
 		expected.add("write:admin-ticket-templates"); // 3.5.0, step 5: the save (the page: in HEAD_OFFICE_PERMISSIONS)
 		expected.add(ZZDataInitializer.LOYALTY_IMPORT_PERMISSION); // 3.7.0, loyalty members step 2b: the import's API
 		expected.add(ZZDataInitializer.VOUCHER_HOLDS_RELEASE_PERMISSION); // 3.7.0, exchange 3f: a hold released by hand
+		expected.add("write:admin-item-discounts"); // 3.12.0: the discounts per item
 		assertEquals(expected, roles.get("ADMIN").getPermissions());
 		assertFalse(roles.get("ADMIN").getPermissions().contains(CASHIER_INTERFACE), "a head office never opens the till");
 		assertTrue(java.util.Collections.disjoint(INVENTORY, roles.get("ADMIN").getPermissions()), "no inventory count");
@@ -439,6 +440,7 @@ class ZZDataInitializerRolesTest {
 		expected.add("write:admin-ticket-templates"); // 3.5.0, step 5
 		expected.add("write:admin-loyalty-import"); // 3.7.0, loyalty members step 2b, topped up at the start
 		expected.add("write:admin-headoffice-voucher-holds"); // 3.7.0, exchange 3f, topped up at the start
+		expected.add("write:admin-item-discounts"); // 3.12.0, discounts per item, topped up at the start
 		expected.add("write:admin-loyalty-levels-run"); // 3.8.0, loyalty levels B5, topped up at the start
 		expected.add("read:home");
 		expected.add("read:admin-headoffice");

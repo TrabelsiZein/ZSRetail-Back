@@ -505,6 +505,8 @@ public class ZZDataInitializer {
 		permissions.add(LOYALTY_LEVELS_RUN_PERMISSION);
 		// 3.7.0, exchange 3f: the release of a voucher hold never confirmed, checked by its API (HoVoucherHoldsAPI)
 		permissions.add(VOUCHER_HOLDS_RELEASE_PERMISSION);
+		// 3.12.0, discounts per item: their import, change and removal, checked by its API (ItemDiscountAPI)
+		permissions.add(ITEM_DISCOUNTS_PERMISSION);
 		return permissions;
 	}
 
@@ -558,6 +560,9 @@ public class ZZDataInitializer {
 	 * given to its ADMIN at every start (a database of before gets it); other roles are ticked on the Roles page.
 	 */
 	public static final String LOYALTY_IMPORT_PERMISSION = "write:admin-loyalty-import";
+
+	/** 3.12.0 (ZEN), head office: the discounts per item, imported, changed or removed; reading them is the Items page's right. */
+	public static final String ITEM_DISCOUNTS_PERMISSION = "write:admin-item-discounts";
 
 	/**
 	 * 3.8.0, loyalty levels B5: "run now" of the levels (LoyaltyLevelsAPI checks it), given to ADMIN at every start of a
