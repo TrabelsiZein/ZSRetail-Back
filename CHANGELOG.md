@@ -49,6 +49,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - The condition "soldés seulement / non soldés" of a promotion: soldé is now any discount before a promotion: the clearance price as
   before, a discount per item, or an ERP discount with `pos.pricing.enable-sales-price-group` on.
 
+- The Excel file of the discounts per item is read as a stream and refused at line 20,001: a small file with 600,000 rows no longer
+  takes 1.3 GB of the server's memory; a file made to block the server is refused at once.
+
 ### Config
 - `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.

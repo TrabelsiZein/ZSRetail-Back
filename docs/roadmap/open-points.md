@@ -174,6 +174,11 @@ convention.
 
 A promotion that gives free pieces shows its tickets with a total discount of 0: the value of the pieces given is not counted.
 
+### Three imports load the whole Excel file before counting its lines
+
+`ConventionCardExcel`, `PromotionItemsImport` and `DataImportService`: a small file with very many rows can take more than 1 GB of
+memory. `XlsxFirstSheet` (core) reads a sheet as a stream and stops at the limit: the discounts per item use it since 3.12.0.
+
 ### Two points of the review of 3.11.0 (E and F)
 
 - **E. The server never corrects an old fixed amount with "Remise supplémentaire".** The discount depends on the quantity. Two pieces

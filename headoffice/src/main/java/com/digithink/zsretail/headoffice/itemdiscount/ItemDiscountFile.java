@@ -1,6 +1,5 @@
 package com.digithink.zsretail.headoffice.itemdiscount;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -12,11 +11,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.regex.Pattern;
 
-import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
-import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -26,10 +24,12 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.service.ConventionCardExcel;
 import com.digithink.zsretail.core.model.ItemDiscount;
+import com.digithink.zsretail.core.utils.XlsxFirstSheet;
+import com.digithink.zsretail.core.utils.XlsxFirstSheet.Cell;
 
 /**
  * 3.12.0 (ZEN): the .xlsx file of the discounts per item, no Spring, no database (docs/modules/pricing.md, "The import of the
- * discounts per item"). Its first sheet; the first row with content is the header, its columns found by name in French or
+ * discounts per item"). Its first sheet, read as a stream (XlsxFirstSheet); the first row with content is the header, its columns found by name in French or
  * English, the others ignored: the item number, and at least one of the percentage and the new price with VAT. A row empty in
  * these columns is skipped.
  * <p>
@@ -127,61 +127,58 @@ public final class ItemDiscountFile {
 			throw ConventionException.refused("ITEM_DISCOUNT_FILE_TOO_BIG", "The file is over " + MAX_BYTES / 1024 + " KB.",
 					"maxKb", MAX_BYTES / 1024);
 		}
-		Workbook workbook;
+		Reading reading = new Reading();
 		try {
-			workbook = new XSSFWorkbook(new ByteArrayInputStream(bytes));
-		} catch (IOException | RuntimeException notXlsx) {
+			XlsxFirstSheet.read(bytes, reading);
+		} catch (XlsxFirstSheet.NotXlsx notXlsx) {
 			throw ConventionException.refused("ITEM_DISCOUNT_FILE_NOT_XLSX", "The file is not an Excel .xlsx file.");
 		}
-		try (Workbook opened = workbook) {
-			return lines(opened.getNumberOfSheets() == 0 ? null : opened.getSheetAt(0));
-		} catch (IOException e) {
-			throw new UncheckedIOException(e);
+		if (reading.lines.isEmpty()) { // nothing at all, or the header only
+			throw ConventionException.refused("ITEM_DISCOUNT_FILE_EMPTY", "The file has no item line.");
 		}
+		return reading.lines;
 	}
 
-	private static List<Line> lines(Sheet sheet) {
-		List<Line> lines = new ArrayList<>();
-		int[] columns = null; // number, percentage, new price (-1: absent)
-		for (int r = sheet == null ? 0 : sheet.getFirstRowNum(); sheet != null && r <= sheet.getLastRowNum(); r++) {
-			Row row = sheet.getRow(r);
-			if (row == null || ConventionCardExcel.empty(row)) {
-				continue;
-			}
+	/** The lines one after the other: the one after MAX_ROWS stops the reading, whatever the file still holds. */
+	private static final class Reading implements XlsxFirstSheet.Rows {
+		final List<Line> lines = new ArrayList<>();
+		private int[] columns; // number, percentage, new price (-1: absent)
+
+		@Override
+		public void row(int row, SortedMap<Integer, Cell> cells) {
 			if (columns == null) {
-				columns = header(row);
-				continue;
+				columns = header(cells);
+				return;
 			}
-			Cell number = row.getCell(columns[0]);
-			String text = ConventionCardExcel.cellText(number);
-			Cell percentage = columns[1] < 0 ? null : row.getCell(columns[1]);
-			Cell price = columns[2] < 0 ? null : row.getCell(columns[2]);
-			if (text.isEmpty() && ConventionCardExcel.cellText(percentage).isEmpty()
-					&& ConventionCardExcel.cellText(price).isEmpty()) {
-				continue;
+			Cell number = cells.get(columns[0]);
+			Cell percentage = cells.get(columns[1]);
+			Cell price = cells.get(columns[2]);
+			if (number == null && percentage == null && price == null) {
+				return;
 			}
 			if (lines.size() >= MAX_ROWS) {
 				throw ConventionException.refused("ITEM_DISCOUNT_FILE_TOO_MANY_ROWS", "The file has more than " + MAX_ROWS
 						+ " lines: split it.", "max", MAX_ROWS);
 			}
-			lines.add(new Line(r + 1, text, ConventionCardExcel.tooLongForExcel(number) || SCIENTIFIC.matcher(text).matches(),
+			String text = text(number);
+			lines.add(new Line(row, text, number != null && number.tooLong || SCIENTIFIC.matcher(text).matches(),
 					percentage(percentage), price(price)));
 		}
-		if (lines.isEmpty()) { // nothing at all, or the header only
-			throw ConventionException.refused("ITEM_DISCOUNT_FILE_EMPTY", "The file has no item line.");
-		}
-		return lines;
 	}
 
-	private static int[] header(Row row) {
+	private static String text(Cell cell) {
+		return cell == null ? "" : cell.text;
+	}
+
+	private static int[] header(SortedMap<Integer, Cell> cells) {
 		int[] columns = { -1, -1, -1 };
-		for (Cell cell : row) {
-			String name = ConventionCardExcel.normalised(ConventionCardExcel.cellText(cell));
+		cells.forEach((column, cell) -> {
+			String name = ConventionCardExcel.normalised(cell.text);
 			int which = NUMBER.contains(name) ? 0 : PERCENTAGE.contains(name) ? 1 : NEW_PRICE.contains(name) ? 2 : -1;
 			if (which >= 0 && columns[which] < 0) {
-				columns[which] = cell.getColumnIndex();
+				columns[which] = column;
 			}
-		}
+		});
 		if (columns[0] < 0 || columns[1] < 0 && columns[2] < 0) {
 			throw ConventionException.refused("ITEM_DISCOUNT_FILE_NO_HEADER", "The first line of the file is not a header with"
 					+ " a column \"" + HEADER_FR.get(0) + "\" and \"" + HEADER_FR.get(1) + "\" or \"" + HEADER_FR.get(2)
@@ -216,7 +213,7 @@ public final class ItemDiscountFile {
 	}
 
 	private static String compact(Cell cell) {
-		return ConventionCardExcel.cellText(cell).replaceAll("[\\s\\u00A0\\u202F]", "");
+		return text(cell).replaceAll("[\\s\\u00A0\\u202F]", "");
 	}
 
 	private static BigDecimal decimal(String text) {
@@ -224,9 +221,7 @@ public final class ItemDiscountFile {
 	}
 
 	private static boolean percentageFormat(Cell cell) {
-		CellType type = cell.getCellType() == CellType.FORMULA ? cell.getCachedFormulaResultType() : cell.getCellType();
-		String format = cell.getCellStyle() == null ? null : cell.getCellStyle().getDataFormatString();
-		return type == CellType.NUMERIC && format != null && LITERAL.matcher(format).replaceAll("").contains("%");
+		return cell.format != null && LITERAL.matcher(cell.format).replaceAll("").contains("%");
 	}
 
 	private static Set<String> names(String... names) {
@@ -297,7 +292,7 @@ public final class ItemDiscountFile {
 	}
 
 	private static void cell(Row row, int column, String value, CellStyle style) {
-		Cell cell = row.createCell(column);
+		org.apache.poi.ss.usermodel.Cell cell = row.createCell(column);
 		cell.setCellValue(value);
 		cell.setCellStyle(style);
 	}

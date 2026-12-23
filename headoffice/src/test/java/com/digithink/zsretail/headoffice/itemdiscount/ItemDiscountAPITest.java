@@ -224,6 +224,47 @@ class ItemDiscountAPITest {
 		assertEquals("ITEM_DISCOUNT_FILE_TOO_BIG", refusal(new byte[ItemDiscountFile.MAX_BYTES + 1]));
 	}
 
+	@Test
+	@DisplayName("20,000 lines are read, empty rows and rows of other columns not counted; 20,001 refused; 600,000 refused at once")
+	void tooManyLines() throws Exception {
+		List<ItemDiscountFile.Line> lines = ItemDiscountFile.read(sheet(20_000, true));
+		assertEquals(20_000, lines.size());
+		assertEquals(40_000, lines.get(19_999).row, "the row as Excel shows it");
+		assertEquals("ITEM_DISCOUNT_FILE_TOO_MANY_ROWS", refusal(sheet(20_001, false)));
+		byte[] far = sheet(600_000, false);
+		org.junit.jupiter.api.Assertions.assertTimeout(java.time.Duration.ofSeconds(10),
+				() -> assertEquals("ITEM_DISCOUNT_FILE_TOO_MANY_ROWS", refusal(far)));
+	}
+
+	/** So many lines at 20 %, written in the file itself; apart: a row of another column between two of them. */
+	static byte[] sheet(int lines, boolean apart) throws Exception {
+		java.io.ByteArrayOutputStream plain = new java.io.ByteArrayOutputStream();
+		plain.write(ItemDiscountBed.file());
+		java.io.ByteArrayOutputStream file = new java.io.ByteArrayOutputStream();
+		try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(plain.toByteArray()));
+				java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(file)) {
+			out.setLevel(9);
+			for (java.util.zip.ZipEntry part = in.getNextEntry(); part != null; part = in.getNextEntry()) {
+				String text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+				out.putNextEntry(new java.util.zip.ZipEntry(part.getName()));
+				if (part.getName().endsWith("sheet1.xml")) {
+					int end = text.indexOf("</sheetData>");
+					StringBuilder rows = new StringBuilder(text.substring(0, end));
+					for (int i = 1, r = 2; i <= lines; i++, r++) {
+						if (apart && i > 1) {
+							rows.append("<row r=\"").append(r).append("\"><c r=\"F").append(r++).append("\"><v>1</v></c></row>");
+						}
+						rows.append("<row r=\"").append(r).append("\"><c><v>").append(700_000 + i % 1_000)
+								.append("</v></c><c><v>20</v></c></row>");
+					}
+					text = rows.append(text.substring(end)).toString();
+				}
+				out.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			}
+		}
+		return file.toByteArray();
+	}
+
 	private static String refusal(byte[] file) {
 		try {
 			ItemDiscountFile.read(file);
