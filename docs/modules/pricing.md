@@ -239,7 +239,8 @@ the key). Off:
 
 **Measured** on ZEN's catalogue (`zen_own_headoffice`, 172,641 items, the discounts in temporary tables): 20,000 item codes with a new
 price: preview 3.6 s, confirmation 4 to 7 s; 20,000 ERP numbers in REPLACE over 20,000 rows: 2.8 s and 9.3 s; the complete result in
-Excel 1 s more than a preview. Cancelling 20,000 codes: 6 s, 40,000: 12 s; its preview 0.7 s; one planned change 0.1 s.
+Excel 1 s more than a preview. Cancelling 20,000 codes: 6 to 9 s, 40,000: 12 to 19 s, a good part of it in the test's own list of the changes for the stores, not
+in the application; the preview of 40,000: 2 s; one planned change 0.2 s.
 
 Tests: `ItemDiscountChangesTest` (every rule, down to the rows), `ItemDiscountCancelTest`, `ItemDiscountAPITest`, `ItemDiscountReadsTest`,
 `ItemDiscountHistoryTablesTest` (the script), `ItemDiscountKeyTest` (the switch), `XlsxFirstSheetTest` (the reading: the
