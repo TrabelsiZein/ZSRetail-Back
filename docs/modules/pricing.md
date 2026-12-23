@@ -104,8 +104,9 @@ database), `ItemDiscountChanges` is the **only place that writes** `item_discoun
 
 **The file**: first sheet, columns found by name (French or English), others ignored: the item number, and "Remise %" or "Nouveau
 prix TTC" or both. 20,000 lines, 5 MB at most. The sheet is read as a stream (`XlsxFirstSheet`, core) and the reading stops at line
-20,001: 32 MB of memory are enough for any file, where one of 4.8 MB with 600,000 rows took 1.3 GB. A file larger than 200 MB once
-unzipped is refused before it is read (`_FILE_NOT_XLSX`).
+20,001: files of 20,000, 300,000 and 600,000 rows are read or refused with 32 MB of memory, where 600,000 rows took 1.3 GB. The
+file's list of texts is still kept whole (it comes before the lines), so a file made of long texts takes more; one larger than 200 MB
+once unzipped is refused before it is read (`_FILE_NOT_XLSX`).
 
 - Item number: an ERP item number (all its variants), else an item code, else a barcode (that one item).
 - Percentage: 20, "20 %", "20,5", a cell shown 20 %; 0 removes. A plain number between 0 and 1 is refused as doubtful ("0,5 %" is
