@@ -142,7 +142,7 @@ read again.
 
 On the Items page: a file gives each item its discount percentage. It must work with
 `pos.pricing.enable-sales-price-group=false`. Taken in 3.12.0: the table and the price calculation are built (`modules/pricing.md`,
-"A discount per item"); the import, the API and the copy to the stores are to come.
+"A discount per item"), imported at the head office and copied to its stores.
 
 ### A line with an ERP sales price and a discount earns points
 

@@ -10,6 +10,8 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,12 +24,14 @@ import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
+import com.digithink.zsretail.core.model.enumeration.BadgePermission;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.service.ItemDiscountsOfDay;
 import com.digithink.zsretail.core.service.LoyaltyEligibility;
 import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.support.InMemoryStock;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO.SaleLineDTO;
+import com.digithink.zsretail.store.exception.ItemDiscountChangedRefusal;
 import com.digithink.zsretail.store.exception.TillRightRequiredException;
 import com.digithink.zsretail.store.support.InMemoryTillRights;
 
@@ -56,7 +60,8 @@ class ItemDiscountSaleTest {
 		PricingService pricing = new PricingService() {
 			@Override
 			public ItemDiscountsOfDay itemDiscountsOn(LocalDate day) {
-				return new ItemDiscountsOfDay(codes -> codes.contains("A") ? Arrays.asList(row) : Arrays.asList());
+				return new ItemDiscountsOfDay(codes -> codes.contains("A") && row.getPercentage() != null
+						? Arrays.asList(row) : Arrays.asList());
 			}
 		};
 		InMemoryStock.set(f.sales, SalesHeaderService.class, "pricingService", pricing);
@@ -115,12 +120,84 @@ class ItemDiscountSaleTest {
 	}
 
 	@Test
-	@DisplayName("More than the item's percentage, or on an item without one: the right is asked")
-	void moreThanItsPercentage() {
+	@DisplayName("The cart open at 20 %, then the discount stopped: refused with its own code, no right asked, not even to a"
+			+ " cashier who has it; priced again it is paid 100")
+	void stoppedWhileTheCartIsOpen() throws Exception {
+		SaleLineDTO before = sent(a, "1", 20);
+		discount.setPercentage(null);
+		for (boolean mayDiscount : new boolean[] { false, true }) {
+			if (mayDiscount) {
+				f.cashier.getAppRole().getPermissions().add(BadgePermission.APPLY_LINE_DISCOUNT.key());
+			}
+			ItemDiscountChangedRefusal refusal = refused(() -> f.sales.processCompleteSale(f.request(sent(plain, "1", 0), before),
+					f.cashier));
+			assertEquals("{error=The discount of an item has changed on 1 line(s): the ticket must be priced again.,"
+					+ " code=ITEM_DISCOUNT_CHANGED, params={lines=[{lineIndex=1, itemId=" + a.getId() + ", itemCode=A, itemName="
+					+ a.getName() + ", sent=20.0, now=0.0}]}}", refusal.body().toString());
+		}
+		assertTrue(rights.log.isEmpty(), "no right used");
+		SalesHeader sale = f.sales.processCompleteSale(f.request(sent(a, "1", 0)), f.cashier);
+		assertEquals(100.0, f.linesOf(sale).get(0).getLineTotalIncludingVat(), 1e-9);
+	}
+
+	@Test
+	@DisplayName("Lowered to 15 %: every line concerned is told, with 15; raised to 30 %: the sale at 20 % passes, as before")
+	void loweredOrRaised() throws Exception {
+		discount.setPercentage(new BigDecimal("15"));
+		ItemDiscountChangedRefusal refusal = refused(() -> f.sales.processCompleteSale(f.request(sent(a, "1", 20), sent(plain, "1", 5),
+				sent(a, "2", 15), sent(a, "2", 20)), f.cashier));
+		assertEquals("[0:20.0>15.0, 1:5.0>0.0, 3:20.0>15.0]", ((List<?>) refusal.getParams().get("lines")).stream()
+				.map(l -> (Map<?, ?>) l).map(l -> l.get("lineIndex") + ":" + l.get("sent") + ">" + l.get("now"))
+				.collect(Collectors.toList()).toString());
+		discount.setPercentage(new BigDecimal("30"));
+		check(f.sales.processCompleteSale(f.request(sent(a, "1", 20)), f.cashier), 80, 20);
+	}
+
+	@Test
+	@DisplayName("A held ticket keeps the 20 % it holds, paid whole or in parts; a line it did not hold is refused, put on hold too")
+	void heldTicketAfterTheChange() throws Exception {
+		SalesHeader ticket = f.sales.savePendingSale(f.request(sent(a, "1", 20)), f.cashier);
+		SalesHeader table = f.sales.savePendingSale(f.request(sent(a, "1", 20), sent(plain, "1", 0)), f.cashier);
+		SalesHeader none = f.sales.savePendingSale(f.request(sent(plain, "1", 0)), f.cashier);
+		discount.setPercentage(null);
+		rights.storedLines.addAll(f.linesOf(ticket));
+		check(f.sales.completePendingSale(ticket.getId(), f.request(sent(a, "1", 20)), f.cashier), 80, 20);
+		check(f.sales.splitAndPay(table.getId(), f.split(table, f.linesOf(table).get(0)), f.cashier), 80, 20);
+		rights.storedLines.clear();
+		refused(() -> f.sales.updatePendingSale(none.getId(), f.request(sent(a, "1", 20)), f.cashier));
+		refused(() -> f.sales.completePendingSale(none.getId(), f.request(sent(a, "1", 20)), f.cashier));
+		refused(() -> f.sales.savePendingSale(f.request(sent(a, "1", 20)), f.cashier));
+	}
+
+	@Test
+	@DisplayName("A false SALES_DISCOUNT made by hand never passes: too high, on an item without a discount, an amount without a"
+			+ " percentage; a discount typed by the cashier still asks the right")
+	void madeByHand() {
+		refused(() -> f.sales.processCompleteSale(f.request(sent(a, "1", 21)), f.cashier));
+		refused(() -> f.sales.processCompleteSale(f.request(sent(plain, "1", 5)), f.cashier));
+		SaleLineDTO amount = sent(a, "1", 90);
+		amount.setDiscountPercentage(null);
+		refused(() -> f.sales.processCompleteSale(f.request(amount), f.cashier));
+		SaleLineDTO typed = sent(a, "1", 25);
+		typed.setDiscountSource("MANUAL");
+		assertThrows(TillRightRequiredException.class, () -> f.sales.processCompleteSale(f.request(typed), f.cashier));
+	}
+
+	@Test
+	@DisplayName("The ERP's discounts used (enable-sales-price-group): the right is asked, as before 3.12.0")
+	void erpDiscounts() {
+		InMemoryStock.set(rights.guard, TillRightsGuard.class, "pricingService", new PricingService() {
+			@Override
+			public boolean usesErpDiscounts() {
+				return true;
+			}
+		});
 		assertThrows(TillRightRequiredException.class,
-				() -> f.sales.processCompleteSale(f.request(sent(a, "1", 21)), f.cashier));
-		assertThrows(TillRightRequiredException.class,
-				() -> f.sales.processCompleteSale(f.request(sent(plain, "1", 5)), f.cashier));
+				() -> f.sales.processCompleteSale(f.request(sent(a, "1", 20)), f.cashier));
+	}
+
+	private static ItemDiscountChangedRefusal refused(org.junit.jupiter.api.function.Executable save) {
+		return assertThrows(ItemDiscountChangedRefusal.class, save);
 	}
 
 	@Test
@@ -187,8 +264,7 @@ class ItemDiscountSaleTest {
 		assertEquals(1, LoyaltyEligibility.mark(program, direct, f.linesOf(direct)).marked().size());
 
 		discount.setPercentage(new BigDecimal("20")); // 15.600: the clearance price alone
-		assertThrows(TillRightRequiredException.class,
-				() -> f.sales.processCompleteSale(f.request(sent(a, "1", 20)), f.cashier));
+		refused(() -> f.sales.processCompleteSale(f.request(sent(a, "1", 20)), f.cashier));
 	}
 
 	// ─── Helpers ──────────────────────────────────────────────────

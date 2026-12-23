@@ -14,13 +14,26 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **The discounts per item at the head office (ZEN), step B2**: imported from Excel (a percentage or a new price with VAT, by ERP
   item number, item code or barcode; add or replace; from a day, to another or permanent), with a preview, its complete result in
   Excel and a confirmation; set or removed for one item; the history of the changes, per change and per item. The item's price is
-  never changed. Not copied to the stores yet. API `/admin/headoffice/item-discounts`, right `write:admin-item-discounts`.
+  never changed. API `/admin/headoffice/item-discounts`, right `write:admin-item-discounts`.
+- **The discounts per item in the stores (ZEN), step B3**: copied down to every store whose promotions are the head office's, in force
+  and planned, within a heartbeat (3 minutes): a planned one starts by itself, the head office reachable or not. A discount waits for
+  its item: a new variant of an ERP number has it at once. The store only reads them. A customer without such discounts, or an older
+  head office: no request (`docs/modules/head-office.md`, "The discounts per item in the stores").
+- A discount per item lowered or removed while a cart is open: the sale, the hold, the held ticket or the exchange is refused with 409
+  `ITEM_DISCOUNT_CHANGED` and the lines concerned, for the till to price the cart again; no right is asked any more. With
+  `pos.pricing.enable-sales-price-group` on, as before.
+- `GET /admin/headoffice/item-discounts/stores-without`: the active stores that will not receive the discounts, and why.
 - The head office's Items list and card: the discount in force and the planned one, the filter `discount`.
 - "Buy N, get M free" against such a discount: the cheaper of the two for the customer, no longer always the offer; the hint "one
   more piece is free" is sent only when that piece would be free. An ERP discount is as before. A line that leaves the offer is
   priced as if it did not exist: a wider promotion may take it.
 - An item in clearance: its discount percentage is off the public price, the customer gets the better of the two prices, never both.
 - `POST /price-calculate/explain`: `itemDiscount`, the item's own discount in force, its dates, whether it is the line's.
+
+### Before deployment (a database at 3.11.0)
+1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0
+   does not receive the discounts per item and sells at the full price: `stores-without` names them. Updated, it receives everything
+   at its first heartbeat, without a new import.
 
 ### Enhancements
 - The condition "soldés seulement / non soldés" of a promotion: soldé is now any discount before a promotion: the clearance price as

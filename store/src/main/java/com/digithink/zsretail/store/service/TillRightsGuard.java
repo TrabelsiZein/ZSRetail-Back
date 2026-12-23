@@ -1,8 +1,11 @@
 package com.digithink.zsretail.store.service;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +29,7 @@ import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.store.dto.ProcessReturnRequestDTO;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
 import com.digithink.zsretail.store.eventlog.TillRequestGrants;
+import com.digithink.zsretail.store.exception.ItemDiscountChangedRefusal;
 import com.digithink.zsretail.store.exception.TillRightRequiredException;
 import com.digithink.zsretail.store.exception.TillRightRequiredException.Reason;
 import com.digithink.zsretail.store.model.TillGrant;
@@ -44,7 +48,8 @@ import com.digithink.zsretail.store.model.TillGrant;
  * SALES_PRICE or SALES_DISCOUNT when the price list gives the item, for the customer, a discount at least as large. A
  * source missing, unknown or not verified counts as MANUAL. A pending ticket saved again or completed keeps what it
  * held: a discount not above the one stored (same item; the percentage, else the amount) passes, authorised when it was
- * stored. The split payment of a table ticket takes its lines from the stored ticket.</li>
+ * stored. The split payment of a table ticket takes its lines from the stored ticket. 3.12.0: a line above its item's own
+ * discount of now is refused with its own code, no right asked ({@link #checkItemDiscounts}).</li>
  * <li>A return: MAKE_RETURN.</li>
  * <li>Closing with a cash difference: {@link #closeWithDifference}.</li>
  * </ul>
@@ -97,6 +102,7 @@ public class TillRightsGuard {
 		List<ProcessSaleRequestDTO.SaleLineDTO> lines = request.getLines() != null ? request.getLines()
 				: Collections.<ProcessSaleRequestDTO.SaleLineDTO>emptyList();
 		Customer customer = customerOf(request, pending);
+		checkItemDiscounts(lines, stored, customer);
 		for (int i = 0; i < lines.size(); i++) {
 			ProcessSaleRequestDTO.SaleLineDTO line = lines.get(i);
 			if (discounted(line.getDiscountPercentage(), line.getDiscountAmount()) && !verifiedLineSource(line, customer)
@@ -107,6 +113,44 @@ public class TillRightsGuard {
 		if (discounted(request.getDiscountPercentage(), request.getDiscountAmount()) && !verifiedHeaderSource(request)
 				&& !creditedHeader(request, pending)) {
 			require(BadgePermission.APPLY_TOTAL_DISCOUNT, request.getTillGrant(), null, user, session, ref, rolePassed);
+		}
+	}
+
+	/**
+	 * 3.12.0 (ZEN): a line above its item's discount of now: lowered or stopped (its end passed) while the cart was open. Not a
+	 * cashier's discount: no right is asked and none lets it pass, the till prices the ticket again
+	 * ({@link ItemDiscountChangedRefusal}, before any grant is used). Only while the ERP's discounts are not used: then a
+	 * SALES_DISCOUNT can only be the item's own; with them the line needs APPLY_LINE_DISCOUNT, as before. What the pending
+	 * ticket held passes.
+	 */
+	private void checkItemDiscounts(List<ProcessSaleRequestDTO.SaleLineDTO> lines, List<SalesLine> stored, Customer customer) {
+		if (pricingService == null || pricingService.usesErpDiscounts()) {
+			return;
+		}
+		List<Map<String, Object>> changed = new ArrayList<>();
+		for (int i = 0; i < lines.size(); i++) {
+			ProcessSaleRequestDTO.SaleLineDTO line = lines.get(i);
+			if (!SALES_DISCOUNT.equals(line.getDiscountSource()) || line.getItemId() == null
+					|| !discounted(line.getDiscountPercentage(), line.getDiscountAmount()) || creditedLine(line, stored)
+					|| verifiedLineSource(line, customer)) {
+				continue;
+			}
+			Item item = itemRepository.findById(line.getItemId()).orElse(null);
+			if (item == null) {
+				continue;
+			}
+			Double now = pricingService.calculateItemPrice(item, customer, line.getQuantity(), null).getDiscountPercentage();
+			Map<String, Object> entry = new LinkedHashMap<>();
+			entry.put("lineIndex", i);
+			entry.put("itemId", item.getId());
+			entry.put("itemCode", item.getItemCode());
+			entry.put("itemName", item.getName());
+			entry.put("sent", line.getDiscountPercentage());
+			entry.put("now", now == null ? 0.0 : now);
+			changed.add(entry);
+		}
+		if (!changed.isEmpty()) {
+			throw new ItemDiscountChangedRefusal(changed);
 		}
 	}
 
@@ -130,6 +174,9 @@ public class TillRightsGuard {
 		}
 		PricingResult priceList = pricingService.calculateItemPrice(item, customer, line.getQuantity(), null);
 		Double listed = priceList == null ? null : priceList.getDiscountPercentage();
+		if (line.getDiscountPercentage() == null && !pricingService.usesErpDiscounts()) {
+			return false; // 3.12.0: an amount alone (never the till's): the item's own discount is a percentage
+		}
 		return positive(listed) && (line.getDiscountPercentage() == null
 				|| line.getDiscountPercentage() <= listed + EPSILON);
 	}

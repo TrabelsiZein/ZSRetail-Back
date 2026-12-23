@@ -721,6 +721,28 @@ class ExchangeServiceTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0: the new item's discount stopped while the exchange was open: refused with its own code, no right asked;"
+			+ " priced again it passes")
+	void itemDiscountStopped() throws Exception {
+		Item b = f.item("B", 100.0);
+		InMemoryTillRights rights = new InMemoryTillRights();
+		set(rights.guard, TillRightsGuard.class, "itemRepository", f.stock.itemRepository());
+		set(rights.guard, TillRightsGuard.class, "pricingService", new com.digithink.zsretail.core.service.PricingService());
+		set(f.sales, SalesHeaderService.class, "tillRightsGuard", rights.guard);
+		SalesHeader original = original(null);
+		ExchangeRequestDTO request = request(original, none(), b);
+		ProcessSaleRequestDTO.SaleLineDTO line = request.getSaleRequest().getLines().get(0);
+		line.setDiscountPercentage(20.0);
+		line.setDiscountSource("SALES_DISCOUNT");
+		com.digithink.zsretail.store.exception.ItemDiscountChangedRefusal refusal = assertThrows(
+				com.digithink.zsretail.store.exception.ItemDiscountChangedRefusal.class, () -> exchange.exchange(request, f.cashier));
+		assertTrue(refusal.getParams().toString().contains("itemCode=B"), refusal.getParams().toString());
+		savedReturns.clear();
+		assertEquals(100.0, exchange.exchange(request(original, none(), b), f.cashier).getSale().getTotalAmount(), 1e-9);
+		assertTrue(rights.log.isEmpty());
+	}
+
+	@Test
 	@DisplayName("EXCHANGE_DONE (Notable) says it all; the return writes no RETURN_DONE; the sale its SALE_VALIDATED")
 	void event() throws Exception {
 		SalesHeader original = original(null);

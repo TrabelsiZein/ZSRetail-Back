@@ -29,8 +29,8 @@
 
 A discount percentage kept on the item, with its dates: `item_discount` (`ItemDiscount`, core: a store and a head office). Never a
 price: `item.unitPrice` is not changed. Not a promotion: it behaves as a discount read from the ERP (source `SALES_DISCOUNT`).
-Built so far: the table and the price calculation (B1), the changes at the head office, from Excel or by hand (B2, below). To
-come: the copy to the stores.
+The table and the price calculation (B1), the changes at the head office, from Excel or by hand (B2, below), their copy to the
+stores (B3: `head-office.md`, "The discounts per item in the stores").
 
 **The table**: `code` (an ERP item number, for all its variants, or one item code), `percentage` (above 0, below 100, 8 decimals
 kept), `start_date`, `end_date` (its last day; empty: permanent), `origin` (LOCAL, or HEAD_OFFICE for a copy received),
@@ -67,6 +67,19 @@ between it and a promotion, never both, a tie keeps it; the ticket promotion aft
 - **"Buy N, get M free"** no longer always wins over it, and it makes the article **soldé** for a promotion's condition:
   `promotion.md`, "A free promotion against a discount per item" and "Soldé condition".
 - **At the till**: no right is asked (`TillRightsGuard` finds it in the price). A held ticket and a bill paid in parts keep it.
+- **Changed while a cart is open** (lowered, removed, its end passed at midnight): the sale is refused with 409
+  `ITEM_DISCOUNT_CHANGED`, no right is asked, and none (role or badge) lets it pass; the till prices the cart again and shows the
+  new total. A direct sale, a ticket put on hold, updated or paid, an exchange (nothing of it saved). A held ticket keeps what it
+  holds, as before, so a bill paid in parts does too. A percentage raised meanwhile: the sale passes at the price shown, as before.
+  Only with `pos.pricing.enable-sales-price-group` off, where a `SALES_DISCOUNT` can only be the item's own; with it on, the
+  answer stays 403 `APPLY_LINE_DISCOUNT`. A `SALES_DISCOUNT` made by hand never passes (too high, or an amount without a percentage).
+
+  ```json
+  {"error":"The discount of an item has changed on 1 line(s): the ticket must be priced again.","code":"ITEM_DISCOUNT_CHANGED",
+   "params":{"lines":[{"lineIndex":1,"itemId":70061,"itemCode":"70061~S","itemName":"Chemise","sent":20.0,"now":0.0}]}}
+  ```
+  `lineIndex` from 0 in the lines sent; `sent` null: an amount without a percentage; `now` 0: no discount any more. `now` is the
+  percentage of the line, so on an item in clearance the one worked out from the public price.
 - **Loyalty**: its line is a discounted line (`promotionLinesEarnPoints`), never a clearance one (`clearanceLinesEarnPoints`).
 - **The explanation** (`POST /price-calculate/explain`): `itemDiscount` (`percentage`: the one kept on the item, `startDate`,
   `endDate`, `applied`: it is the line's discount), left out when the item has none in force.
@@ -79,7 +92,8 @@ Table used: one query per price call, for all the lines of the cart, and one per
 written by a script into an empty table are seen at the next start.
 
 Tests: `ItemDiscountTableTest` (the script, the dates, the queries counted), `ItemDiscountPricingTest` (the engine),
-`ItemDiscountSaleTest` (rights, held ticket, bill in parts, points), `PromotionListFiltersTest.soldeByItsDiscounts`.
+`ItemDiscountSaleTest` (rights, changed while the cart is open, held ticket, bill in parts, points), `ItemDiscountChangedAPITest`,
+`PromotionListFiltersTest.soldeByItsDiscounts`.
 
 ### The import of the discounts per item (3.12.0, head office)
 
@@ -136,6 +150,10 @@ params}`. Dates are `yyyy-MM-dd`.
 | `GET /changes?page=&size=` | the history, the last first |
 | `GET /changes/{id}/lines?page=&size=` | the codes a change changed, before and after |
 | `GET /changes/item?code=&page=&size=` | the history of an ERP number with its variants, or of one item (with its number) |
+| `GET /stores-without` | the active stores that will not receive the discounts, by code; `[]`: all receive them. Asks for `write:admin-item-discounts` |
+
+`/stores-without`: `[{"id":4,"code":"STORE-C","name":"Boutique C","appVersion":"3.11.0","reason":"VERSION_TOO_OLD"}]`; reasons:
+`VERSION_UNKNOWN` (never heard, `appVersion` null), `VERSION_TOO_OLD` (below 3.12.0), `PROMOTIONS_NOT_HEAD_OFFICE`.
 
 Preview (the lists shortened; a value that does not exist is left out of a line):
 ```json

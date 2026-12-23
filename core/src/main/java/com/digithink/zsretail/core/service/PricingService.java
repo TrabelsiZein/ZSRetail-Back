@@ -82,6 +82,11 @@ public class PricingService {
 		return itemDiscounts == null ? ItemDiscountsOfDay.NONE : itemDiscounts.on(day);
 	}
 
+	/** 3.12.0: the ERP's prices and discounts are used (pos.pricing.enable-sales-price-group); off: a discount is the item's own. */
+	public boolean usesErpDiscounts() {
+		return priceGroupEnabled;
+	}
+
 	/** 3.12.0: a price may carry a discount: the ERP's (the setting on) or the item's own (the table used). */
 	public boolean mayDiscount() {
 		return priceGroupEnabled || !itemDiscountsOn(LocalDate.now()).none();

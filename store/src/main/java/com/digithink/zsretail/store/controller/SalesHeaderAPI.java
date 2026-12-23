@@ -29,6 +29,7 @@ import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
 import com.digithink.zsretail.store.dto.SplitBillRequestDTO;
 import com.digithink.zsretail.store.exception.ConventionSaleRefusal;
 import com.digithink.zsretail.store.exception.ExchangeRefusal;
+import com.digithink.zsretail.store.exception.ItemDiscountChangedRefusal;
 import com.digithink.zsretail.store.exception.MemberSaleRefusal;
 import com.digithink.zsretail.store.exception.TillRightRequiredException;
 import com.digithink.zsretail.store.service.SalesHeaderService;
@@ -185,6 +186,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			log.warn("SalesHeaderAPI::processSale: member price refusal {}: {}", e.getCode(), e.getMessage());
 			if (tillEvents != null) tillEvents.memberPriceRefused(e, "Vente", request.getCartId());
 			return ResponseEntity.status(MemberSaleRefusal.STATUS).body(e.body());
+		} catch (ItemDiscountChangedRefusal e) { // 3.12.0: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI::processSale: item discount refusal: {} {}", e.getMessage(), e.getParams());
+			return ResponseEntity.status(ItemDiscountChangedRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::processSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Vente");
@@ -299,6 +303,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			log.warn("SalesHeaderAPI::savePendingSale: member price refusal {}: {}", e.getCode(), e.getMessage());
 			if (tillEvents != null) tillEvents.memberPriceRefused(e, "Mise en attente", request.getCartId());
 			return ResponseEntity.status(MemberSaleRefusal.STATUS).body(e.body());
+		} catch (ItemDiscountChangedRefusal e) { // 3.12.0: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI::savePendingSale: item discount refusal: {} {}", e.getMessage(), e.getParams());
+			return ResponseEntity.status(ItemDiscountChangedRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::savePendingSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Mise en attente");
@@ -568,6 +575,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			log.warn("SalesHeaderAPI::updatePendingSale: member price refusal {}: {}", e.getCode(), e.getMessage());
 			if (tillEvents != null) tillEvents.memberPriceRefused(e, "Ticket en attente mis à jour", request.getCartId());
 			return ResponseEntity.status(MemberSaleRefusal.STATUS).body(e.body());
+		} catch (ItemDiscountChangedRefusal e) { // 3.12.0: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI::updatePendingSale: item discount refusal: {} {}", e.getMessage(), e.getParams());
+			return ResponseEntity.status(ItemDiscountChangedRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::updatePendingSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Ticket en attente mis à jour");
@@ -663,6 +673,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			log.warn("SalesHeaderAPI::completePendingSale: member price refusal {}: {}", e.getCode(), e.getMessage());
 			if (tillEvents != null) tillEvents.memberPriceRefused(e, "Ticket en attente encaissé", request.getCartId());
 			return ResponseEntity.status(MemberSaleRefusal.STATUS).body(e.body());
+		} catch (ItemDiscountChangedRefusal e) { // 3.12.0: {error, code, params}, nothing written
+			log.warn("SalesHeaderAPI::completePendingSale: item discount refusal: {} {}", e.getMessage(), e.getParams());
+			return ResponseEntity.status(ItemDiscountChangedRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::completePendingSale:till right required: " + e.getMessage());
 			if (tillEvents != null) tillEvents.tillRightRefused(e, "Ticket en attente encaissé");

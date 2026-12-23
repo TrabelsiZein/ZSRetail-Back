@@ -111,6 +111,11 @@ public final class InMemoryTillRights {
 			});
 			set(guard, TillRightsGuard.class, "pricingService", new PricingService() {
 				@Override
+				public boolean usesErpDiscounts() { // the ERP's price list (ItemDiscountSaleTest: the items' own discounts)
+					return true;
+				}
+
+				@Override
 				public PricingResult calculateItemPrice(Item item, Customer customer, BigDecimal quantity,
 						String responsibilityCenter) {
 					pricedFor.add(customer);
