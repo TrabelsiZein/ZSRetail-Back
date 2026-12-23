@@ -946,10 +946,10 @@ the domain `ITEM_DISCOUNTS` is a domain of the copies down only too (no ownershi
 - **Versions**: a store older than 3.12.0 never asks for the domain; updated, it receives everything at its first heartbeat.
   `GET /admin/headoffice/item-discounts/stores-without` gives the active stores that will not receive them (`pricing.md`).
 
-Measured on SQL Server (temporary tables, 20,000 item codes of ZEN's catalogue, no network time): recording the changes adds 1.5 to
-2.4 s to the confirmation (3.7 s before, 5.5 to 6.5 s after); 40 pages, read in 24 to 44 ms and applied in 42 to 77 ms each, 2.6 to
-4.9 s of work in all, about 20 s with the 5 s pauses, from the first heartbeat. Prices of five items asked all the time meanwhile:
-median about 1 ms as without pages, 45 to 61 ms for the slowest 1 %, 137 ms at most, none refused.
+Measured on SQL Server (temporary tables, 20,000 item codes of ZEN's catalogue, no network time): recording the changes adds 1.4 to
+3.1 s to the confirmation (3.4 to 3.7 s before, 5.0 to 7.5 s after); 40 pages, read in 22 to 44 ms and applied in 41 to 77 ms each,
+2.6 to 4.9 s of work in all, about 20 s with the 5 s pauses, from the first heartbeat. Prices of five items asked all the time meanwhile:
+median about 1 ms as without pages, 43 to 61 ms or more for the slowest 1 %, 137 ms at most, none refused.
 
 Tests: `ItemDiscountsRoundTripTest` (network-tests: import, feed, heartbeat, pages, price), `HeadOfficeClientTest`,
 `HoVoucherConfirmTest` (the heartbeat answer).
