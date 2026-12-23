@@ -49,6 +49,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - The condition "soldés seulement / non soldés" of a promotion: soldé is now any discount before a promotion: the clearance price as
   before, a discount per item, or an ERP discount with `pos.pricing.enable-sales-price-group` on.
 
+- A discount amount sent with an ERP's or an item's discount (SALES_PRICE, SALES_DISCOUNT) may not be more than that percentage of the
+  line, nor a held ticket's percentage come back with a larger amount: refused, as an amount without its right. The tills never send
+  one.
 - The Excel file of the discounts per item is read as a stream and refused at line 20,001: a small file with 600,000 rows no longer
   takes 1.3 GB of the server's memory; a file made to block the server is refused at once.
 

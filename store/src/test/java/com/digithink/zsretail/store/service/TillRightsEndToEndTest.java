@@ -276,6 +276,7 @@ class TillRightsEndToEndTest {
 		Map<String, Object> line = new HashMap<>();
 		line.put("itemId", 10);
 		line.put("quantity", 1);
+		line.put("unitPrice", 15.0);
 		line.put("discountSource", source);
 		line.put("promotionId", promotionId);
 		line.put("discountPercentage", 10.0);

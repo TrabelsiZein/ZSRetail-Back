@@ -738,6 +738,27 @@ class ExchangeServiceTest {
 				com.digithink.zsretail.store.exception.ItemDiscountChangedRefusal.class, () -> exchange.exchange(request, f.cashier));
 		assertTrue(refusal.getParams().toString().contains("itemCode=B"), refusal.getParams().toString());
 		savedReturns.clear();
+		// the ERP's discounts used, B at 20 %: its percentage with a larger amount asks the right, the till's amount does not
+		set(rights.guard, TillRightsGuard.class, "pricingService", new com.digithink.zsretail.core.service.PricingService() {
+			@Override
+			public boolean usesErpDiscounts() {
+				return true;
+			}
+
+			@Override
+			public com.digithink.zsretail.core.dto.PricingResult calculateItemPrice(Item item,
+					com.digithink.zsretail.core.model.Customer customer, BigDecimal quantity, String center) {
+				return new com.digithink.zsretail.core.dto.PricingResult(100.0, false, 20.0, "SALES_DISCOUNT");
+			}
+		});
+		ExchangeRequestDTO more = request(original, none(), b);
+		ProcessSaleRequestDTO.SaleLineDTO byHand = more.getSaleRequest().getLines().get(0);
+		byHand.setDiscountPercentage(20.0);
+		byHand.setDiscountSource("SALES_DISCOUNT");
+		byHand.setDiscountAmount(50.0);
+		assertThrows(com.digithink.zsretail.store.exception.TillRightRequiredException.class,
+				() -> exchange.exchange(more, f.cashier));
+		savedReturns.clear();
 		assertEquals(100.0, exchange.exchange(request(original, none(), b), f.cashier).getSale().getTotalAmount(), 1e-9);
 		assertTrue(rights.log.isEmpty());
 	}

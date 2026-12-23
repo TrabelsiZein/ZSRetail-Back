@@ -177,14 +177,16 @@ gives them back to a role restricted since). A store restricts them on the Roles
   `complete-pending/{id}`, unless the server verifies its source: `PROMOTION` with its promotion (`promotionId`,
   existing and active; the header's: its cart promotion); `SALES_PRICE` or `SALES_DISCOUNT` when the price list
   (`PricingService`, as `POST /price-calculate`) gives the item, for the request's customer (else the stored ticket's,
-  else the default customer, as the price calculation), a discount at least the line's percentage. A source missing,
+  else the default customer, as the price calculation), a discount at least the line's percentage, and the amount
+  sent is not more than that percentage of the line, VAT included (3.12.0, to the millime; an amount alone: the listed percentage;
+  with the ERP's discounts off it never passes). A source missing,
   unknown or not verified counts as `MANUAL`. The split payment of a table ticket takes its lines from the stored ticket.
 - **Pending tickets keep their sources**: `save-pending` and `update-pending/{id}` store each line's `discount_source`
   and promotion, and the header's, as a completed sale does (the columns of `sales_line` and `sales_header`); the till
   sends them again when it recalls the ticket (the pending list and the table grid). A ticket parked before has none:
   its discounts count as `MANUAL`, and pass as long as they are not above what it held (below).
 - **A pending ticket keeps what it held**: saved again or completed, a discount not above the stored one (same item;
-  not a larger percentage, or not a larger amount) passes: it was authorised, and logged, when stored (a ticket parked
+  not a larger percentage with an amount that is not above it (3.12.0), or not a larger amount) passes: it was authorised, and logged, when stored (a ticket parked
   before the upgrade too). A new ticket is credited nothing.
 - **A pending ticket cancelled** (3.6.0, `cancel-pending/{id}`, the optional body `{tillGrant}`): `EMPTY_CART`, the
   role's (ROLE) or a grant asked for the request (BADGE), else 403; "Removing a line, emptying the cart" above.

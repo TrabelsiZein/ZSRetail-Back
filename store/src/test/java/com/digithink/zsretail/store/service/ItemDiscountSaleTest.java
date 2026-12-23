@@ -178,6 +178,10 @@ class ItemDiscountSaleTest {
 		SaleLineDTO amount = sent(a, "1", 90);
 		amount.setDiscountPercentage(null);
 		refused(() -> f.sales.processCompleteSale(f.request(amount), f.cashier));
+		SaleLineDTO more = sent(a, "1", 20); // its right percentage, a larger amount
+		more.setDiscountAmount(20.002);
+		refused(() -> f.sales.processCompleteSale(f.request(more), f.cashier));
+		refused(() -> f.sales.savePendingSale(f.request(more), f.cashier));
 		SaleLineDTO typed = sent(a, "1", 25);
 		typed.setDiscountSource("MANUAL");
 		assertThrows(TillRightRequiredException.class, () -> f.sales.processCompleteSale(f.request(typed), f.cashier));
@@ -194,6 +198,18 @@ class ItemDiscountSaleTest {
 		});
 		assertThrows(TillRightRequiredException.class,
 				() -> f.sales.processCompleteSale(f.request(sent(a, "1", 20)), f.cashier));
+	}
+
+	@Test
+	@DisplayName("A held ticket at 20 %, sent back by hand with the 20 % and a larger amount: refused, updated or paid")
+	void heldWithALargerAmount() throws Exception {
+		SalesHeader ticket = f.sales.savePendingSale(f.request(sent(a, "1", 20)), f.cashier);
+		rights.storedLines.addAll(f.linesOf(ticket));
+		SaleLineDTO more = sent(a, "1", 20);
+		more.setDiscountAmount(90.0);
+		refused(() -> f.sales.updatePendingSale(ticket.getId(), f.request(more), f.cashier));
+		refused(() -> f.sales.completePendingSale(ticket.getId(), f.request(more), f.cashier));
+		check(f.sales.completePendingSale(ticket.getId(), f.request(sent(a, "1", 20)), f.cashier), 80, 20);
 	}
 
 	private static ItemDiscountChangedRefusal refused(org.junit.jupiter.api.function.Executable save) {

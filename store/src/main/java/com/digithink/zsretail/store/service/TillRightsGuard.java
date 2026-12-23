@@ -26,6 +26,7 @@ import com.digithink.zsretail.core.repository.SalesLineRepository;
 import com.digithink.zsretail.core.service.BadgeService;
 import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.PricingService;
+import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.ProcessReturnRequestDTO;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
 import com.digithink.zsretail.store.eventlog.TillRequestGrants;
@@ -48,7 +49,7 @@ import com.digithink.zsretail.store.model.TillGrant;
  * SALES_PRICE or SALES_DISCOUNT when the price list gives the item, for the customer, a discount at least as large. A
  * source missing, unknown or not verified counts as MANUAL. A pending ticket saved again or completed keeps what it
  * held: a discount not above the one stored (same item; the percentage, else the amount) passes, authorised when it was
- * stored. The split payment of a table ticket takes its lines from the stored ticket. 3.12.0: a line above its item's own
+ * stored. 3.12.0: an amount sent beside a percentage may not be more than it ({@link #within}). The split payment of a table ticket takes its lines from the stored ticket. 3.12.0: a line above its item's own
  * discount of now is refused with its own code, no right asked ({@link #checkItemDiscounts}).</li>
  * <li>A return: MAKE_RETURN.</li>
  * <li>Closing with a cash difference: {@link #closeWithDifference}.</li>
@@ -157,8 +158,9 @@ public class TillRightsGuard {
 	/**
 	 * A line's discount whose source the server verifies, so it needs no right: PROMOTION with its promotion (existing,
 	 * active); SALES_PRICE or SALES_DISCOUNT when the price list gives this item, for this customer, a discount at least
-	 * the line's percentage (PricingService, as POST /price-calculate). False for MANUAL, a missing or unknown source, or
-	 * a claim the server cannot verify: the line then needs APPLY_LINE_DISCOUNT.
+	 * the line's percentage (PricingService, as POST /price-calculate), and the amount sent is not more than that percentage of
+	 * the line. False for MANUAL, a missing or unknown source, or a claim the server cannot verify: the line then needs
+	 * APPLY_LINE_DISCOUNT.
 	 */
 	boolean verifiedLineSource(ProcessSaleRequestDTO.SaleLineDTO line, Customer customer) {
 		String source = line.getDiscountSource();
@@ -177,8 +179,23 @@ public class TillRightsGuard {
 		if (line.getDiscountPercentage() == null && !pricingService.usesErpDiscounts()) {
 			return false; // 3.12.0: an amount alone (never the till's): the item's own discount is a percentage
 		}
-		return positive(listed) && (line.getDiscountPercentage() == null
-				|| line.getDiscountPercentage() <= listed + EPSILON);
+		return positive(listed) && (line.getDiscountPercentage() == null ? within(line, listed)
+				: line.getDiscountPercentage() <= listed + EPSILON && within(line, line.getDiscountPercentage()));
+	}
+
+	/**
+	 * 3.12.0: the discount amount of the line is not more than this percentage of it, VAT included, computed as the till does
+	 * (Payment.vue, lineAmountsInclVat: a till's amount always passes; on hold the quantity counts the free pieces too, its amount
+	 * not).
+	 */
+	static boolean within(ProcessSaleRequestDTO.SaleLineDTO line, double percentage) {
+		if (!positive(line.getDiscountAmount())) {
+			return true;
+		}
+		double unit = line.getUnitPrice() == null ? 0 : line.getUnitPrice();
+		double vat = line.getVatPercent() == null ? 0 : line.getVatPercent();
+		double gross = line.getQuantity() == null ? 0 : Quantities.lineAmount(unit * (1 + vat / 100), line.getQuantity());
+		return line.getDiscountAmount() <= gross * percentage / 100 + EPSILON;
 	}
 
 	/** The header's discount the server verifies: PROMOTION with its cart promotion (existing, active). */
@@ -326,14 +343,18 @@ public class TillRightsGuard {
 		return positive(percentage) || positive(amount);
 	}
 
-	/** A line discount the pending ticket held for the same item: not a larger percentage, else not a larger amount. */
+	/**
+	 * A line discount the pending ticket held for the same item: not a larger percentage (with an amount not above it), else not
+	 * a larger amount.
+	 */
 	static boolean creditedLine(ProcessSaleRequestDTO.SaleLineDTO line, List<SalesLine> stored) {
 		for (SalesLine held : stored) {
 			if (held.getItem() == null || line.getItemId() == null || !line.getItemId().equals(held.getItem().getId())) {
 				continue;
 			}
-			if (notAbove(line.getDiscountPercentage(), line.getDiscountAmount(), held.getDiscountPercentage(),
-					held.getDiscountAmount())) {
+			Double percentage = line.getDiscountPercentage();
+			if (notAbove(percentage != null && within(line, percentage) ? percentage : null, line.getDiscountAmount(),
+					held.getDiscountPercentage(), held.getDiscountAmount())) {
 				return true;
 			}
 		}

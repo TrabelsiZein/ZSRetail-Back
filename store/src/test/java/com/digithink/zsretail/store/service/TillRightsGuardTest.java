@@ -84,6 +84,8 @@ class TillRightsGuardTest {
 		line.setDiscountSource(source);
 		line.setDiscountPercentage(percentage);
 		line.setDiscountAmount(amount);
+		line.setQuantity(java.math.BigDecimal.ONE);
+		line.setUnitPrice(20.0);
 		return line;
 	}
 
@@ -333,6 +335,7 @@ class TillRightsGuardTest {
 				"MANUAL", 5.0, 3.0);
 		assertDoesNotThrow(() -> guard.checkSale(same, cashier, session, held, "SALE P40"));
 		ProcessSaleRequestDTO moreItems = withHeader(sale(line(1, "MANUAL", 10.0, 4.0)), "MANUAL", 2.5, 3.0);
+		moreItems.getLines().get(0).setQuantity(new java.math.BigDecimal("2"));
 		assertDoesNotThrow(() -> guard.checkSale(moreItems, cashier, session, held, "SALE P40"),
 				"same rate on more pieces; same amount on a larger total");
 		assertTrue(rights.log.isEmpty(), "authorised and logged when the ticket was stored");
@@ -348,6 +351,68 @@ class TillRightsGuardTest {
 		assertEquals(TOTAL, largerHeader.getAction());
 		TillRightRequiredException newTicket = refused(() -> guard.checkSale(same, cashier, session, null, "SALE T2"));
 		assertEquals(LINE, newTicket.getAction(), "a new ticket is credited nothing");
+	}
+
+	/** A price with VAT of 11.900 at 19 %. */
+	private static ProcessSaleRequestDTO.SaleLineDTO priced(String source, String quantity, Double percentage, Double amount) {
+		ProcessSaleRequestDTO.SaleLineDTO line = line(2, source, percentage, amount);
+		line.setQuantity(new java.math.BigDecimal(quantity));
+		line.setUnitPrice(10.0);
+		line.setVatPercent(19);
+		return line;
+	}
+
+	@Test
+	@DisplayName("3.12.0, an amount under SALES_DISCOUNT or SALES_PRICE: not more than the percentage of the line, sent or, alone,"
+			+ " listed, to the millime; every amount the till computes passes")
+	void amountOfThePriceList() {
+		rights.priceListDiscounts.put(2L, 20.0);
+		for (String source : new String[] { "SALES_DISCOUNT", "SALES_PRICE" }) {
+			for (Object[] row : new Object[][] { { "1", 20.0, 2.38 }, { "3", 20.0, 7.14 }, { "1", null, 2.38 }, { "3", null, 7.14 },
+					{ "1", null, 2.3809 }, { "0.333", 20.0, 3.963 * 0.2 }, { "1", 10.0, 1.19 }, { "1", 20.0, null },
+					{ "3", 20.0, 4.76 } /* on hold, a free piece */ }) {
+				assertDoesNotThrow(() -> checkSale(sale(priced(source, (String) row[0], (Double) row[1], (Double) row[2])), cashier),
+						Arrays.toString(row));
+			}
+			for (Object[] row : new Object[][] { { "1", 20.0, 2.382 }, { "1", 20.0, 11.9 }, { "3", 20.0, 7.142 }, { "1", null, 2.382 },
+					{ "3", null, 7.142 }, { "1", 10.0, 2.38 }, { "0.333", 20.0, 0.795 } }) {
+				assertEquals(LINE, refused(() -> checkSale(sale(priced(source, (String) row[0], (Double) row[1], (Double) row[2])),
+						cashier)).getAction(), Arrays.toString(row));
+			}
+		}
+		ProcessSaleRequestDTO.SaleLineDTO noPrice = priced("SALES_DISCOUNT", "1", 20.0, 2.38);
+		noPrice.setUnitPrice(null);
+		refused(() -> checkSale(sale(noPrice), cashier));
+		java.util.Random random = new java.util.Random(5);
+		for (int i = 0; i < 2000; i++) { // Payment.vue, lineAmountsInclVat
+			boolean whole = random.nextBoolean();
+			double quantity = whole ? 1 + random.nextInt(50) : (1 + random.nextInt(9000)) / 1000.0;
+			double unit = random.nextInt(3_000_000) / 1190.0;
+			double gross = whole ? unit * quantity * 1.19 : Math.round(unit * 1.19 * quantity * 1000) / 1000.0;
+			ProcessSaleRequestDTO.SaleLineDTO line = priced("SALES_DISCOUNT", whole ? "" + (int) quantity : "" + quantity, 20.0,
+					gross * 0.2);
+			line.setUnitPrice(unit);
+			assertDoesNotThrow(() -> checkSale(sale(line), cashier), line.toString());
+		}
+	}
+
+	@Test
+	@DisplayName("3.12.0, a held ticket: the percentage it held with a larger amount asks the right, any source; its amount alone not above"
+			+ " the held one passes")
+	void amountOfAHeldTicket() {
+		rights.storedLines.add(stored(2, 10.0, 1.19));
+		SalesHeader held = pending(null, null);
+		for (String source : new String[] { "MANUAL", "SALES_DISCOUNT" }) {
+			for (ProcessSaleRequestDTO.SaleLineDTO line : Arrays.asList(priced(source, "1", 10.0, 1.19), priced(source, "4", 10.0, 4.76),
+					priced(source, "1", null, 1.19))) {
+				assertDoesNotThrow(() -> guard.checkSale(sale(line), cashier, session, held, "SALE P40"), line.toString());
+			}
+			for (ProcessSaleRequestDTO.SaleLineDTO line : Arrays.asList(priced(source, "1", 10.0, 1.192), priced(source, "1", 10.0, 9.0),
+					priced(source, "1", null, 1.192))) {
+				assertEquals(LINE, refused(() -> guard.checkSale(sale(line), cashier, session, held, "SALE P40")).getAction(),
+						line.toString());
+			}
+		}
 	}
 
 	// ─── Returns ───────────────────────────────────────────────────
