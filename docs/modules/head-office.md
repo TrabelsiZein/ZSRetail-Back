@@ -2067,6 +2067,16 @@ cards point filter.
   "À ce point" with the row's name and family › sub-family that differ, the description in the tooltip, nothing when
   identical (ZEN and ParaFendri today). Tests `StockPointFilterQueryTest`, `HoNavItemStockPointsTest`,
   `NavItemStockPointsQueryTest`.
+- **Discounts per item, 3.12.0** (`ItemDiscountReads`; `pricing.md`, "A discount per item"). List: each line's `discount`, left out
+  when there is none: `{"percentageMin":10,"percentageMax":10,"items":2,"startDate":"2026-12-23","endDate":"2026-12-31",
+  "sameDates":true,"planned":{"percentage":33.38898164,"startDate":"2027-01-01","endDate":"2027-02-01"}}` (in force today, over the
+  variants of the status: one without any counts as 0; `items` the variants that have one; the dates only when they are the same
+  for all, no `endDate`: permanent; `planned` the first one to come). Filter `discount=WITH|PLANNED|WITHOUT` (in force / one starts
+  later / neither, for no variant of the line). Card: `header.discounts` (the ERP number's own) and `variants[].discounts`:
+  `{"fromItemNumber":true,"current":{"percentage":10,"startDate":"…","endDate":"…","fileName":"remises.xlsx","by":"zen",
+  "at":"2026-12-23T09:40:49"},"planned":[…]}`. Table empty: nothing is read and the list's statement is the same. Measured on
+  `zen_own_headoffice` (172,641 items, 23,433 lines): a page 1.0 to 1.2 s without any discount as with 20,000 (the discounts add 5 to
+  20 ms); WITH 1.4 s, PLANNED 0.5 s, WITHOUT 2.3 s, their counts 0.2 to 1.4 s.
 - **Natural code sort**: the codes of digits only first, by their number (`000002` before `0000016`), then the others
   as text, then the smallest item id; written `code COLLATE Latin1_General_BIN NOT LIKE '%[^0-9]%'` (every SQL Server
   version; 2 to 3 times cheaper than a REPLACE chain under the database's collation: 0.4 to 1.0 s of CPU against 1.5 to

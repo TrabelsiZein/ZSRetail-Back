@@ -46,6 +46,7 @@ import com.digithink.zsretail.core.repository.ItemSectionRepository;
 import com.digithink.zsretail.core.service.ItemCatalogueService;
 import com.digithink.zsretail.core.support.TestModes;
 import com.digithink.zsretail.headoffice.controller.HoItemCatalogueAPI;
+import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountReads;
 import com.digithink.zsretail.headoffice.dto.ItemCatalogueCardDTO;
 import com.digithink.zsretail.headoffice.model.HoStockPoint;
 import com.digithink.zsretail.headoffice.model.HoStockPointItem;
@@ -246,7 +247,7 @@ class ItemCatalogueCardTest {
 					repositories.getRepository(HoItemCatalogueRepository.class), rows, pointsSeen, categories, sections,
 					repositories.getRepository(ItemRepository.class),
 					repositories.getRepository(ItemBarcodeRepository.class), new HoNavItemStockPoints(rows, points),
-					repositories.getRepository(HoStoreStockRepository.class));
+					repositories.getRepository(HoStoreStockRepository.class), mock(ItemDiscountReads.class));
 			return work.apply(service);
 		}
 	}

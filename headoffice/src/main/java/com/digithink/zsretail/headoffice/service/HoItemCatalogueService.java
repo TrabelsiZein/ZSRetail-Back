@@ -1,5 +1,6 @@
 package com.digithink.zsretail.headoffice.service;
 
+import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountReads;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -64,6 +65,7 @@ public class HoItemCatalogueService {
 	private final ItemBarcodeRepository barcodeRepository;
 	private final HoNavItemStockPoints pointPrices;
 	private final HoStoreStockRepository storeStocks;
+	private final ItemDiscountReads discounts;
 
 	/** The page's flags and filter choices, from the data (read once when the page opens), with the points de stock. */
 	public ItemCatalogueFiltersDTO filters() {
@@ -106,6 +108,7 @@ public class HoItemCatalogueService {
 			String rowStatus) {
 		Page<ItemCatalogueLineDTO> found = catalogue.page(criteria, page, size);
 		pointCounts(found.getContent());
+		discounts.lines(found.getContent(), criteria.isActiveOnly());
 		if (stockPointId != null) {
 			pointPrices(found.getContent(), stockPointId, criteria.isActiveOnly(), rowStatus);
 		}
@@ -231,6 +234,7 @@ public class HoItemCatalogueService {
 		}
 		card.setDetails(details(highlighted != null ? highlighted : items.get(0), withStock));
 		storeStocks(card);
+		discounts.card(card);
 		return Optional.of(card);
 	}
 

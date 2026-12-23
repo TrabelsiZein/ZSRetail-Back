@@ -1,0 +1,160 @@
+package com.digithink.zsretail.headoffice.itemdiscount;
+
+import static com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountBed.TODAY;
+import static com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountBed.add;
+import static com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountBed.line;
+import static java.util.Arrays.asList;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.hibernate.Session;
+import org.hibernate.query.NativeQuery;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import com.digithink.zsretail.core.dto.ItemCatalogueLineDTO;
+import com.digithink.zsretail.core.repository.ItemCatalogueQuery;
+import com.digithink.zsretail.core.repository.ItemDiscountRepository;
+import com.digithink.zsretail.core.service.ItemCatalogueService;
+import com.digithink.zsretail.core.service.ItemDiscounts;
+import com.digithink.zsretail.headoffice.dto.ItemCatalogueCardDTO;
+
+/** 3.12.0 (ZEN): the discounts per item on the Items page of a head office: the list, its filter, the card. */
+class ItemDiscountReadsTest {
+
+	private ItemDiscountBed bed;
+
+	@BeforeEach
+	void setUp() {
+		bed = new ItemDiscountBed("itemdiscountreads");
+		bed.item("A", null, "100");
+		bed.item("B", null, "100");
+		bed.item("C", null, "100");
+		bed.item("N~S", "N", "100");
+		bed.item("N~M", "N", "100");
+		bed.item("N~OLD", "N", "100", 0, false);
+		bed.item("V~1", "V", "100");
+		bed.item("V~2", "V", "80");
+		bed.imports(add(), line("A", 20), line("N", 10), line("N~S", 30), line("V", null, 50));
+		bed.imports(add(0, 5), line("N~OLD", 1), line("V~2", 40));
+		bed.imports(add(3, 9), line("B", 15));
+		bed.imports(add(4, null), line("A", 25));
+	}
+
+	@AfterEach
+	void tearDown() {
+		bed.close();
+	}
+
+	private List<ItemCatalogueLineDTO> list(String discount, boolean activeOnly) {
+		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
+		criteria.setActiveOnly(activeOnly);
+		ItemDiscountReads.filter(criteria, discount, TODAY);
+		ItemCatalogueQuery.Built built = ItemCatalogueQuery.build(criteria, true);
+		try (Session session = bed.sessions.openSession()) {
+			NativeQuery<?> query = session.createNativeQuery(built.getLines());
+			NativeQuery<?> count = session.createNativeQuery(built.getCount());
+			built.getParameters().forEach(query::setParameter);
+			built.getParameters().forEach(count::setParameter);
+			List<ItemCatalogueLineDTO> lines = query.getResultList().stream()
+					.map(row -> ItemCatalogueService.line((Object[]) row, false)).collect(Collectors.toList());
+			assertEquals(lines.size(), ((Number) count.getSingleResult()).intValue(), "the count has the filter too");
+			new ItemDiscountReads(bed.jdbc,
+					new ItemDiscounts(new JpaRepositoryFactory(session).getRepository(ItemDiscountRepository.class)))
+							.lines(lines, activeOnly);
+			return lines;
+		}
+	}
+
+	private static String text(ItemCatalogueLineDTO line) {
+		ItemCatalogueLineDTO.Discount d = line.getDiscount();
+		return line.getCode() + (d == null ? "" : " " + d.getPercentageMin() + ".." + d.getPercentageMax() + " on " + d.getItems()
+				+ (Boolean.TRUE.equals(d.getSameDates()) ? " until " + (d.getEndDate() == null ? "-" : d.getEndDate().toEpochDay()
+						- TODAY.toEpochDay()) : "") + (d.getPlanned() == null ? "" : " then " + d.getPlanned().getPercentage()));
+	}
+
+	@Test
+	@DisplayName("The list: the percentage in force with its dates, the planned one, the lowest and highest of the variants of the status")
+	void lines() {
+		assertEquals(asList("A 20..20 on 1 until 3 then 25", "B null..null on 0 then 15", "C", "N 10..30 on 2 until -",
+				"V 40..50 on 2"), list(null, true).stream().map(ItemDiscountReadsTest::text).collect(Collectors.toList()));
+		bed.imports(add(), line("N", 0), line("N~S", 30));
+		assertEquals("N 0..30 on 1 until -", text(list(null, true).get(3)), "a variant without one: from 0");
+	}
+
+	@Test
+	@DisplayName("The filter: in force, planned, neither (for no variant of the line)")
+	void filter() {
+		assertEquals(asList("A", "N", "V"), codes("WITH"));
+		assertEquals(asList("A", "B"), codes("planned"));
+		assertEquals(asList("C"), codes("WITHOUT"));
+		assertEquals(5, codes("").size());
+		bed.imports(add(), line("N", 0));
+		assertEquals(asList("C", "N"), codes("WITHOUT"));
+	}
+
+	private List<String> codes(String discount) {
+		return list(discount, true).stream().map(ItemCatalogueLineDTO::getCode).collect(Collectors.toList());
+	}
+
+	@Test
+	@DisplayName("The card: the number's and each variant's, its own or from the number, planned, with who, when and the file")
+	void card() {
+		bed.imports(add(20, null), line("N~M", 50));
+		ItemCatalogueCardDTO card = new ItemCatalogueCardDTO();
+		card.getHeader().setNavItemNo("N");
+		for (String code : asList("N~S", "N~M")) {
+			ItemCatalogueCardDTO.Variant variant = new ItemCatalogueCardDTO.Variant();
+			variant.setItemCode(code);
+			card.getVariants().add(variant);
+		}
+		try (Session session = bed.sessions.openSession()) {
+			new ItemDiscountReads(bed.jdbc,
+					new ItemDiscounts(new JpaRepositoryFactory(session).getRepository(ItemDiscountRepository.class))).card(card);
+		}
+		assertEquals("10", card.getHeader().getDiscounts().getCurrent().getPercentage().toPlainString());
+		ItemCatalogueCardDTO.Discounts own = card.getVariants().get(0).getDiscounts();
+		assertFalse(own.isFromItemNumber());
+		assertEquals("30", own.getCurrent().getPercentage().toPlainString());
+		assertEquals("zen", own.getCurrent().getBy());
+		assertEquals("remises.xlsx", own.getCurrent().getFileName());
+		assertEquals(TODAY, own.getCurrent().getAt().toLocalDate());
+		ItemCatalogueCardDTO.Discounts fromNumber = card.getVariants().get(1).getDiscounts();
+		assertTrue(fromNumber.isFromItemNumber());
+		assertEquals("10", fromNumber.getCurrent().getPercentage().toPlainString());
+		assertEquals(TODAY.plusDays(20), fromNumber.getPlanned().get(0).getStartDate(), "its own planned one");
+	}
+
+	@Test
+	@DisplayName("An empty table: nothing read for a page nor for a card, the list's statement as before")
+	void emptyTable() {
+		JdbcTemplate jdbc = mock(JdbcTemplate.class);
+		ItemDiscountReads reads = new ItemDiscountReads(jdbc, new ItemDiscounts(mock(ItemDiscountRepository.class)) {
+			@Override
+			public boolean used() {
+				return false;
+			}
+		});
+		ItemCatalogueLineDTO line = new ItemCatalogueLineDTO();
+		line.setCode("A");
+		reads.lines(asList(line), true);
+		reads.card(new ItemCatalogueCardDTO());
+		assertNull(line.getDiscount());
+		verifyNoInteractions(jdbc);
+		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
+		ItemDiscountReads.filter(criteria, null, TODAY);
+		assertEquals(ItemCatalogueQuery.build(new ItemCatalogueQuery.Criteria()).getLines(),
+				ItemCatalogueQuery.build(criteria).getLines());
+	}
+}

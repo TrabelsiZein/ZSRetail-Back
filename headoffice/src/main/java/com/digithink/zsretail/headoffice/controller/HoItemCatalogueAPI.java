@@ -1,5 +1,7 @@
 package com.digithink.zsretail.headoffice.controller;
 
+import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountReads;
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -35,7 +37,7 @@ public class HoItemCatalogueAPI {
 
 	/**
 	 * GET /admin/headoffice/item-catalogue?page&size&search&status&familyId&subFamilyId&divisionCode&categoryCode
-	 * &sectionCode&stockPointId&stockPointStatus&variants&priceMin&priceMax&sort&dir: {content, page, size, totalElements,
+	 * &sectionCode&stockPointId&stockPointStatus&variants&priceMin&priceMax&discount&sort&dir: {content, page, size, totalElements,
 	 * totalPages, withStock, withStockPoints}. status: ACTIVE (the default: the active variants only), ALL, or INACTIVE
 	 * (the lines without an active variant, every variant counted); stockPointStatus (3.1.1, with stockPointId only): the
 	 * row at that point ACTIVE (default), INACTIVE or ALL; variants: ALL (default), YES (2 variants or more of the
@@ -43,7 +45,9 @@ public class HoItemCatalogueAPI {
 	 * price with VAT (HoItemCatalogueQuery.stockPoint), and (step 2) each line's priceMin / priceMax are its rows' selling
 	 * prices there with pointPrice true, clearanceVariants and the normal range (the price sort follows them); sort:
 	 * code (default, natural for the codes of digits only), name,
-	 * family, variants, price (lines without a price last); dir: asc (default) or desc. Every filter optional.
+	 * family, variants, price (lines without a price last); dir: asc (default) or desc. discount (3.12.0): WITH (an item of
+	 * the line has a discount per item in force), PLANNED (one starts later), WITHOUT (neither, for none of its items). Every
+	 * filter optional.
 	 */
 	@GetMapping
 	public ResponseEntity<Map<String, Object>> page(@RequestParam(name = "page", defaultValue = "0") int page,
@@ -60,6 +64,7 @@ public class HoItemCatalogueAPI {
 			@RequestParam(name = "variants", required = false) String variants,
 			@RequestParam(name = "priceMin", required = false) Double priceMin,
 			@RequestParam(name = "priceMax", required = false) Double priceMax,
+			@RequestParam(name = "discount", required = false) String discount,
 			@RequestParam(name = "sort", required = false) String sort,
 			@RequestParam(name = "dir", required = false) String dir) {
 		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
@@ -76,6 +81,7 @@ public class HoItemCatalogueAPI {
 		criteria.setPriceMax(priceMax);
 		// After the prices: with a point, they filter its row's price instead of the item's
 		HoItemCatalogueQuery.stockPoint(criteria, stockPointId, stockPointStatus);
+		ItemDiscountReads.filter(criteria, discount, LocalDate.now());
 		criteria.setSort(sort);
 		criteria.setDescending("desc".equalsIgnoreCase(dir == null ? null : dir.trim()));
 		Page<ItemCatalogueLineDTO> lines = service.page(criteria, page, size, stockPointId, stockPointStatus);

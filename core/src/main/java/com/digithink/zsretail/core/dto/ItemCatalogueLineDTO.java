@@ -1,5 +1,7 @@
 package com.digithink.zsretail.core.dto;
 
+import lombok.AllArgsConstructor;
+import java.time.LocalDate;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -124,4 +126,46 @@ public class ItemCatalogueLineDTO {
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double costMax;
+
+	/** 3.12.0 (ZEN), head office: the discounts per item of the line's items, in force today or planned; null without any. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Discount discount;
+
+	/** The percentages in force of a line's items (their own, else their ERP item number's), and the next one planned. */
+	@Data
+	@NoArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public static class Discount {
+
+		/** The smallest and the largest in force; an item without one counts as 0 beside others with one; null: none. */
+		private BigDecimal percentageMin;
+
+		private BigDecimal percentageMax;
+
+		/** The items with a percentage in force. */
+		private int items;
+
+		/** The dates in force, when they are the same for all these items ({@link #sameDates}); no end: permanent. */
+		private LocalDate startDate;
+
+		private LocalDate endDate;
+
+		private Boolean sameDates;
+
+		/** The first percentage planned after today. */
+		private Planned planned;
+	}
+
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public static class Planned {
+
+		private BigDecimal percentage;
+
+		private LocalDate startDate;
+
+		private LocalDate endDate;
+	}
 }

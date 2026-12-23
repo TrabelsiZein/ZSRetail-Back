@@ -318,8 +318,8 @@ class ItemCatalogueFiltersQueryTest {
 	@DisplayName("The page's flags and filter choices, from the data")
 	void filters() {
 		ItemCatalogueFiltersDTO filters = withQuery(query -> new HoItemCatalogueService(
-				new ItemCatalogueService(query, null, null, null), query, null, null, null, null, null, null, null, null, null)
-				.filters());
+				new ItemCatalogueService(query, null, null, null), query, null, null, null, null, null, null, null, null, null,
+				null).filters());
 		assertTrue(filters.isHasVariants());
 		assertTrue(filters.isHasFamilies());
 		assertTrue(filters.isHasDivision());
