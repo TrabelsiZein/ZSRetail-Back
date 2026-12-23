@@ -26,7 +26,7 @@ import lombok.Setter;
 @Setter
 public class HoItemDiscountChange extends _BaseEntity {
 
-	/** IMPORT, SET, REMOVE. */
+	/** IMPORT, SET, REMOVE, CANCEL. */
 	@Column(name = "kind", nullable = false, length = 10)
 	private String kind;
 
@@ -80,4 +80,14 @@ public class HoItemDiscountChange extends _BaseEntity {
 	/** REPLACE: the codes not in the file whose discount stops. */
 	@Column(name = "stopped_not_in_file", nullable = false)
 	private Integer stoppedNotInFile;
+
+	// The cancellation
+
+	/** Its codes cancelled since, all of them: the whole change is. Empty: written before a change could be cancelled. */
+	@Column(name = "codes_cancelled")
+	private Integer codesCancelled;
+
+	/** CANCEL: the change cancelled, whole or some of its codes. */
+	@Column(name = "cancels_id")
+	private Long cancelsId;
 }

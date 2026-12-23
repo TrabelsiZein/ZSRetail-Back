@@ -26,7 +26,8 @@ import lombok.Setter;
 @Entity
 @Table(name = "ho_item_discount_change_line", indexes = {
 		@Index(name = "ix_ho_item_discount_change_line", columnList = "change_id,id"),
-		@Index(name = "ix_ho_item_discount_change_line_code", columnList = "code") })
+		@Index(name = "ix_ho_item_discount_change_line_code", columnList = "code"),
+		@Index(name = "ix_ho_item_discount_change_line_typed", columnList = "line_code") })
 @Getter
 @Setter
 public class HoItemDiscountChangeLine {
@@ -63,4 +64,13 @@ public class HoItemDiscountChangeLine {
 	/** The percentages planned after the start date that were deleted. */
 	@Column(name = "planned_deleted", nullable = false)
 	private Integer plannedDeleted;
+
+	/** The code of the line that decided it: an ERP item number for the variants its line stopped or set, cancelled with it. */
+	@Nationalized
+	@Column(name = "line_code")
+	private String lineCode;
+
+	/** The change (CANCEL) that gave this code its rows of before back. */
+	@Column(name = "cancelled_id")
+	private Long cancelledId;
 }

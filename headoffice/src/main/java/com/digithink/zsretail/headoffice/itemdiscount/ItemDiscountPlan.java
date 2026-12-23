@@ -230,8 +230,11 @@ final class ItemDiscountPlan {
 		final BigDecimal percentage;
 		final LocalDate end;
 		final List<Row> plannedDeleted;
+		/** The code of the line that decided it: the ERP item number for a variant its line stopped or set. */
+		final String lineCode;
 
-		Change(Live live, Op op, LocalDate end) {
+		Change(Live live, Op op, LocalDate end, String lineCode) {
+			this.lineCode = lineCode;
 			this.code = live == null ? op.code : live.code;
 			this.before = live == null ? null : live.current;
 			this.beforeEnd = before == null ? null : live.until(before.end);
@@ -255,6 +258,8 @@ final class ItemDiscountPlan {
 	private final Options options;
 	private final Map<String, Live> live;
 	private final Map<String, Op> ops = new LinkedHashMap<>();
+	/** The code of the line that decided each op. */
+	private final Map<String, String> lineOf = new HashMap<>();
 	/** The changes by code, in the order decided. */
 	private final Map<String, Change> changes = new LinkedHashMap<>();
 	private final List<ItemDiscountLineDTO> lines = new ArrayList<>();
@@ -320,8 +325,10 @@ final class ItemDiscountPlan {
 		Set<String> stoppedByReplace = stopped.stream().flatMap(e -> e.codes.stream()).collect(Collectors.toSet());
 		refused.stream().filter(e -> !e.target.number).forEach(e -> refusedItem(e, stoppedByReplace));
 
+		known.forEach(e -> e.codes.forEach(key -> lineOf.put(key, e.target.code)));
+		stopped.forEach(e -> e.codes.forEach(key -> lineOf.put(key, e.view.getCode())));
 		ops.forEach((key, op) -> {
-			Change change = change(live.get(key), op);
+			Change change = change(live.get(key), op, lineOf.get(key));
 			if (change != null) {
 				changes.put(key, change);
 			}
@@ -511,6 +518,7 @@ final class ItemDiscountPlan {
 		} else if (before(number) != null) {
 			State present = before(number);
 			ops.put(key, new Op(article.code, present.percentage, present.end, true));
+			lineOf.put(key, article.number);
 			entry.view.warn("KEEPS_PRESENT_PERCENTAGE", "percentage", plain(present.percentage));
 		}
 	}
@@ -518,14 +526,14 @@ final class ItemDiscountPlan {
 	// ─── The changes ─────────────────────────────────────────────────
 
 	/** Null: the code already is so, nothing is written. */
-	private static Change change(Live live, Op op) {
+	private static Change change(Live live, Op op, String lineCode) {
 		Row current = live == null ? null : live.current;
 		LocalDate end = live != null && op.keepPlanned ? live.until(op.end) : op.end;
 		boolean plannedGo = live != null && !op.keepPlanned && !live.planned.isEmpty();
 		boolean same = op.percentage == null ? current == null
 				: current != null && current.percentage.compareTo(op.percentage) == 0
 						&& Objects.equals(live.until(current.end), end);
-		return same && !plannedGo ? null : new Change(live, op, end);
+		return same && !plannedGo ? null : new Change(live, op, end, lineCode);
 	}
 
 	private State before(Article article) {

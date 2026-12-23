@@ -284,6 +284,26 @@ public class ItemDiscountAPI {
 		return body;
 	}
 
+	// ─── The cancellation ────────────────────────────────────────────
+
+	/**
+	 * DELETE /item/planned?code=&startDate=&dryRun=: the discount planned from this day as if it had never been; the state before
+	 * comes back. An ERP item number: with its variants.
+	 */
+	@DeleteMapping("/item/planned")
+	public ResponseEntity<Object> cancelPlanned(@RequestParam String code,
+			@RequestParam @DateTimeFormat(iso = ISO.DATE) LocalDate startDate, @RequestParam(defaultValue = "false") boolean dryRun)
+			throws IOException {
+		return writing(() -> changes.cancelPlanned(code, startDate, dryRun, user()));
+	}
+
+	/** POST /changes/{id}/cancel?dryRun=: every code of the change gets back what it had just before, or none does. */
+	@PostMapping("/changes/{id}/cancel")
+	public ResponseEntity<Object> cancel(@PathVariable long id, @RequestParam(defaultValue = "false") boolean dryRun)
+			throws IOException {
+		return writing(() -> changes.cancel(id, dryRun, user()));
+	}
+
 	// ─── The history ─────────────────────────────────────────────────
 
 	/** GET /changes?page=&size=: the changes, the last first. */

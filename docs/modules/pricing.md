@@ -135,7 +135,7 @@ prix TTC" or both. 20,000 lines, 5 MB at most.
 preview's `startDate` and `fingerprint`, computes again, and is refused when the result is another one (a price, an item or a
 percentage changed). Then one transaction, all or nothing; the refused lines are left out. One change at a time.
 
-**The API**, `/admin/headoffice/item-discounts`. The import, the change and the removal ask for `write:admin-item-discounts` (given to
+**The API**, `/admin/headoffice/item-discounts`. The import, the change, the removal and the cancellations ask for `write:admin-item-discounts` (given to
 ADMIN at the start while `itemdiscount.enabled` is on), the history for `read:admin-headoffice-items`; else 403 `ITEM_DISCOUNT_FORBIDDEN`. A refusal is `{error, code,
 params}`. Dates are `yyyy-MM-dd`.
 
@@ -147,6 +147,8 @@ params}`. Dates are `yyyy-MM-dd`.
 | `POST /import` (the same, `startDate` required, `fingerprint`, `acceptUnknown`) | writes it |
 | `POST /item` (JSON: `code`, `percentage` or `newPrice`, `startDate`, `endDate`, `dryRun`) | one ERP number or one item code, as a line in ADD; here 0.5 is 0.5 % |
 | `DELETE /item?code=&startDate=&dryRun=` | removes it |
+| `DELETE /item/planned?code=&startDate=&dryRun=` | cancels the planned change of one code that starts that day |
+| `POST /changes/{id}/cancel?dryRun=` | cancels a whole change of the history |
 | `GET /changes?page=&size=` | the history, the last first |
 | `GET /changes/{id}/lines?page=&size=` | the codes a change changed, before and after |
 | `GET /changes/item?code=&page=&size=` | the history of an ERP number with its variants, or of one item (with its number) |
@@ -180,21 +182,43 @@ with a warning, whatever their status. The percentages are the ones the items re
   400 with the reason as its code, `{"error":"…","code":"PRICE_NOT_BELOW","params":{"code":"A1","currentPrice":100.000}}`.
 - `/changes`: `{"content":[{"id":3,"at":"2026-12-23T09:40:50","by":"zen","userName":"Responsable ZEN","kind":"SET","fileName":null,
   "startDate":"2026-12-23","endDate":null,"mode":"ADD","codesChanged":1,"linesRead":1,"linesNew":1,"linesChanged":0,
-  "linesUnchanged":0,"linesRemoved":0,"linesRefused":0,"linesRepeated":0,"stoppedNotInFile":0}],"page":0,"size":50,
-  "totalElements":4}`; `kind`: IMPORT, SET, REMOVE.
+  "linesUnchanged":0,"linesRemoved":0,"linesRefused":0,"linesRepeated":0,"stoppedNotInFile":0,"codesCancelled":0,
+  "cancelsId":null,"cancelledAt":null,"cancelledByName":null,"cancelled":false,"cancellable":true}],"page":0,"size":50,
+  "totalElements":4}`; `kind`: IMPORT, SET, REMOVE, CANCEL (`cancelsId`: the change it cancels). `cancelled`: all its codes are;
+  `codesCancelled`: how many (some, when they were cancelled one by one). `cancellable` does not say whether a code was changed
+  since: the preview does.
 - `/changes/{id}/lines`: `{"content":[{"code":"70061","oldPercentage":10,"oldStartDate":"2026-12-23","oldEndDate":null,
   "newPercentage":33.38898164,"newStartDate":"2027-01-01","newEndDate":"2027-02-01","plannedDeleted":0,"itemNumber":true,
-  "name":"Article 70061","variant":null}],…}`; `/changes/item`: the change's fields and the code's together.
+  "name":"Article 70061","variant":null,"cancelledByChangeId":null}],…}`; `/changes/item`: the change's fields and the code's
+  together.
+- A cancellation, its preview (`dryRun=true`, `changeId` null) as well: `{"changeId":6,"cancelsId":5,"startDate":"2027-01-01",
+  "codesChanged":1,"plannedRestored":0,"lines":[{"code":"70061","oldPercentage":30,"oldStartDate":"2027-01-01","oldEndDate":null,
+  "newPercentage":20,"newStartDate":"2026-12-23","newEndDate":null,"itemNumber":true,"name":"Article 70061","variant":null}]}`:
+  `old`: what is there, `new`: what comes back (empty: nothing), on the change's start date; 200 lines at most.
 
 | Codes | |
 |---|---|
 | The whole file (400) | `ITEM_DISCOUNT_FILE_EMPTY`, `_FILE_TOO_BIG` (maxKb), `_FILE_NOT_XLSX`, `_FILE_NO_HEADER` (expected), `_FILE_TOO_MANY_ROWS` (max), `_START_PAST`, `_END_BEFORE_START`, `_MODE`, `_NOTHING_VALID` |
 | The confirmation (409) | `ITEM_DISCOUNT_PREVIEW_CHANGED`; `ITEM_DISCOUNT_BUSY` (another change is being written); `ITEM_DISCOUNT_UNKNOWN_LINES` (lines): REPLACE with numbers no item has, until `acceptUnknown=true` |
+| A cancellation | 409 `ITEM_DISCOUNT_CHANGED_SINCE` (id, count, codes: the first 50); 409 `_ALREADY_CANCELLED`; 409 `_NOT_CANCELLABLE` (a cancellation, or a change written before 3.12.0 kept its rows); 409 `_FROM_NUMBER` (code, number, startDate: cancel it for the number); 400 `_ALREADY_STARTED`; 404 `_NOT_PLANNED`, `_CHANGE_NOT_FOUND`; 409 `_BUSY` |
 | Reasons of a line | `EMPTY`, `CHANGED_BY_EXCEL`, `NOT_FOUND`, `NOT_AVAILABLE`, `NO_VALUE`, `PERCENTAGE_UNREADABLE`, `PERCENTAGE_DOUBTFUL`, `PERCENTAGE_OUT_OF_RANGE`, `PRICE_UNREADABLE`, `PRICE_NOT_ABOVE_ZERO`, `NO_PRICE` (code), `PRICE_NOT_BELOW` (code, currentPrice), `PRICE_NOT_REACHED`, `VALUES_DISAGREE` (code, currentPrice, percentage), `DUPLICATE_DIFFERENT` (rows) |
 | Warnings | `HIGH_PERCENTAGE` (70 or more), `STILL_DISCOUNTED_BY_NUMBER` (percentage, number), `TAKES_NUMBER_PERCENTAGE`, `KEEPS_PRESENT_PERCENTAGE`, `PERMANENT_LOST` (the new one has an end), `PLANNED_AFTER` (percentage, startDate, deleted), `IN_CLEARANCE` (at a point de stock) |
 
-**The history**: `ho_item_discount_change` (who, when, file, dates, mode, counts) and `ho_item_discount_change_line` (one row per code
-really changed), written in the transaction of the change; a head office only. A head office has no event log.
+**The cancellation.** Planning a percentage ends the one before; removing the planned one does not bring the old end date back. Only a
+cancellation does: every code gets back the rows of `item_discount` it had just before the change, as they were (id apart): the end
+dates, the own rows of the variants a line on their ERP number had stopped, the planned rows that were deleted.
+- One planned change: by its code and its start date, with the variants its line had stopped. It undoes the last change made for that
+  day: 30 then 35 planned for the same day gives the 30 back. A variant stopped by its number is refused (`_FROM_NUMBER`). A
+  planned removal is cancelled the same way.
+- A whole change, started or not. Codes already cancelled one by one are skipped.
+- Refused, nothing written, when one of the codes is no longer as the change left it: the later change is cancelled first. All or
+  nothing.
+- A cancellation is a change: a `CANCEL` row of the history, sent to the stores as any other; the tickets sold do not change. It is
+  not cancellable itself: import, or set the percentage, again.
+
+**The history**: `ho_item_discount_change` (who, when, file, dates, mode, counts), `ho_item_discount_change_line` (one row per code
+really changed; `line_code`: the code of the line that did it) and `ho_item_discount_change_row` (the rows of `item_discount` a change
+was about to end, overwrite or delete), written in the transaction of the change; a head office only. A head office has no event log.
 
 **The Items page**: `head-office.md`, "Discounts per item".
 
@@ -209,9 +233,9 @@ the key). Off:
 
 **Measured** on ZEN's catalogue (`zen_own_headoffice`, 172,641 items, the discounts in temporary tables): 20,000 item codes with a new
 price: preview 3.6 s, confirmation 4 to 7 s; 20,000 ERP numbers in REPLACE over 20,000 rows: 2.8 s and 9.3 s; the complete result in
-Excel 1 s more than a preview.
+Excel 1 s more than a preview. Cancelling 20,000 codes: 6 s, 40,000: 12 s; its preview 0.7 s; one planned change 0.1 s.
 
-Tests: `ItemDiscountChangesTest` (every rule, down to the rows), `ItemDiscountAPITest`, `ItemDiscountReadsTest`,
+Tests: `ItemDiscountChangesTest` (every rule, down to the rows), `ItemDiscountCancelTest`, `ItemDiscountAPITest`, `ItemDiscountReadsTest`,
 `ItemDiscountHistoryTablesTest` (the script), `ItemDiscountKeyTest` (the switch).
 
 ### Implementation Details

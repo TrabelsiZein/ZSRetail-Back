@@ -85,6 +85,8 @@ class ItemDiscountAPITest {
 		refused.add(api.set(new ItemDiscountAPI.OneItem()));
 		refused.add(api.remove("A", null, false));
 		refused.add(api.storesWithout());
+		refused.add(api.cancel(1, true));
+		refused.add(api.cancelPlanned("A", TODAY.plusDays(1), true));
 		assertEquals(200, api.changes(0, 10).getStatusCodeValue());
 		when(users.currentUserHasPermission("read:admin-headoffice-items")).thenReturn(false);
 		refused.add(api.changes(0, 10));
@@ -155,6 +157,27 @@ class ItemDiscountAPITest {
 		ResponseEntity<Object> refused = api.set(item);
 		assertEquals(400, refused.getStatusCodeValue());
 		assertEquals("PRICE_NOT_BELOW", body(refused).get("code"));
+	}
+
+	@Test
+	@DisplayName("Cancelled: a planned discount, a change of the history; a refusal is its status with the codes concerned")
+	void cancelled() throws Exception {
+		ItemDiscountAPI.OneItem item = new ItemDiscountAPI.OneItem();
+		item.setCode("A");
+		item.setPercentage(new BigDecimal("20"));
+		Object first = body(api.set(item)).get("changeId");
+		item.setPercentage(new BigDecimal("30"));
+		item.setStartDate(TODAY.plusDays(9));
+		api.set(item);
+		ResponseEntity<Object> refused = api.cancel((Long) first, true);
+		assertEquals(409, refused.getStatusCodeValue());
+		assertEquals("ITEM_DISCOUNT_CHANGED_SINCE", body(refused).get("code"));
+		assertEquals(Arrays.asList("A"), ((Map<?, ?>) body(refused).get("params")).get("codes"));
+		assertEquals(1, body(api.cancelPlanned("A", TODAY.plusDays(9), false)).get("codesChanged"));
+		Map<String, Object> done = body(api.cancel((Long) first, false));
+		assertNotNull(done.get("changeId"));
+		assertEquals(first, done.get("cancelsId"));
+		assertTrue(bed.rows().isEmpty());
 	}
 
 	@Test

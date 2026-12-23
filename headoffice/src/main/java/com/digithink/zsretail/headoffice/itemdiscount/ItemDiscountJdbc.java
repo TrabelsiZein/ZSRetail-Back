@@ -207,8 +207,11 @@ final class ItemDiscountJdbc {
 
 	// ─── The writes ──────────────────────────────────────────────────
 
-	/** The rows of the codes changed, from the start date on: the old one ends the day before, the new one starts. */
-	void write(List<Change> changes, LocalDate start, String fileName, String login, LocalDateTime now) {
+	/**
+	 * The rows of the codes changed, from the start date on: the old one ends the day before, the new one starts. The rows
+	 * touched are kept first, as they were, for a cancellation of the change.
+	 */
+	void write(long changeId, List<Change> changes, LocalDate start, String fileName, String login, LocalDateTime now) {
 		List<Long> deleted = new ArrayList<>();
 		List<Change> ended = new ArrayList<>();
 		List<Change> overwritten = new ArrayList<>();
@@ -230,6 +233,15 @@ final class ItemDiscountJdbc {
 			if (change.percentage != null && !same(change, start)) {
 				inserted.add(change);
 			}
+		}
+		List<Long> touched = new ArrayList<>(deleted);
+		ended.forEach(c -> touched.add(c.before.id));
+		overwritten.forEach(c -> touched.add(c.before.id));
+		for (List<Long> chunk : chunks(touched)) {
+			List<Object> parameters = new ArrayList<>(List.of(changeId));
+			parameters.addAll(chunk);
+			jdbc.update("insert into ho_item_discount_change_row (change_id, " + COLUMNS + ") select cast(? as bigint), " + COLUMNS
+					+ " from item_discount where id in (" + marks(chunk.size(), "?") + ")", parameters.toArray());
 		}
 		Timestamp at = Timestamp.valueOf(now);
 		jdbc.batchUpdate("delete from item_discount where id = ?", deleted, CHUNK, (ps, id) -> ps.setLong(1, id));
@@ -280,12 +292,33 @@ final class ItemDiscountJdbc {
 
 	/** The change and its codes; its id. */
 	long history(HoItemDiscountChange c, List<Change> changes) {
+		long id = change(c);
+		jdbc.batchUpdate("insert into ho_item_discount_change_line (change_id, code, old_percentage, old_start_date, old_end_date,"
+				+ " new_percentage, new_start_date, new_end_date, planned_deleted, line_code) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				changes, CHUNK, (ps, change) -> {
+					ps.setLong(1, id);
+					ps.setString(2, change.code);
+					ps.setBigDecimal(3, change.before == null ? null : change.before.percentage);
+					day(ps, 4, change.before == null ? null : change.before.start);
+					day(ps, 5, change.beforeEnd);
+					ps.setBigDecimal(6, change.percentage);
+					day(ps, 7, change.percentage == null ? null : same(change, c.getStartDate()) ? change.before.start
+							: c.getStartDate());
+					day(ps, 8, change.end);
+					ps.setInt(9, change.plannedDeleted.size());
+					ps.setString(10, change.lineCode);
+				});
+		return id;
+	}
+
+	private long change(HoItemDiscountChange c) {
 		KeyHolder key = new GeneratedKeyHolder();
 		jdbc.update(connection -> {
 			PreparedStatement ps = connection.prepareStatement("insert into ho_item_discount_change (active, created_at,"
 					+ " created_by, updated_at, updated_by, kind, user_name, file_name, start_date, end_date, mode, codes_changed,"
 					+ " lines_read, lines_new, lines_changed, lines_unchanged, lines_removed, lines_refused, lines_repeated,"
-					+ " stopped_not_in_file) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+					+ " stopped_not_in_file, codes_cancelled, cancels_id) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,"
+					+ " ?, ?, ?, 0, ?)",
 					new String[] { "id" });
 			ps.setBoolean(1, true);
 			ps.setTimestamp(2, Timestamp.valueOf(c.getCreatedAt()));
@@ -302,46 +335,183 @@ final class ItemDiscountJdbc {
 			for (Integer count : new Integer[] { c.getCodesChanged(), c.getLinesRead(), c.getLinesNew(), c.getLinesChanged(),
 					c.getLinesUnchanged(), c.getLinesRemoved(), c.getLinesRefused(), c.getLinesRepeated(),
 					c.getStoppedNotInFile() }) {
-				ps.setInt(i++, count);
+				ps.setInt(i++, count == null ? 0 : count);
 			}
+			ps.setObject(i, c.getCancelsId(), Types.BIGINT);
 			return ps;
 		}, key);
-		long id = key.getKey().longValue();
-		jdbc.batchUpdate("insert into ho_item_discount_change_line (change_id, code, old_percentage, old_start_date, old_end_date,"
-				+ " new_percentage, new_start_date, new_end_date, planned_deleted) values (?, ?, ?, ?, ?, ?, ?, ?, ?)", changes,
-				CHUNK, (ps, change) -> {
-					ps.setLong(1, id);
-					ps.setString(2, change.code);
-					ps.setBigDecimal(3, change.before == null ? null : change.before.percentage);
-					day(ps, 4, change.before == null ? null : change.before.start);
-					day(ps, 5, change.beforeEnd);
-					ps.setBigDecimal(6, change.percentage);
-					day(ps, 7, change.percentage == null ? null : same(change, c.getStartDate()) ? change.before.start
-							: c.getStartDate());
-					day(ps, 8, change.end);
-					ps.setInt(9, change.plannedDeleted.size());
-				});
+		return key.getKey().longValue();
+	}
+
+	// ─── The cancellation ────────────────────────────────────────────
+
+	/** A row of item_discount as a cancellation gives it back. */
+	private static final String COLUMNS = "active, created_at, created_by, updated_at, updated_by, code, percentage, start_date,"
+			+ " end_date, origin, file_name";
+	private static final Date NO_END = Date.valueOf("9999-12-31");
+
+	/**
+	 * What is cancelled: the codes of a change not cancelled yet, all of them or the ones of one of its lines (an ERP item number
+	 * with the variants it stopped or set).
+	 */
+	static final class Scope {
+		final HoItemDiscountChange change;
+		private final String where;
+		private final Object[] parameters;
+
+		Scope(HoItemDiscountChange change, String lineCode) {
+			this.change = change;
+			this.where = "l.change_id = ? and l.cancelled_id is null" + (lineCode == null ? "" : " and l.line_code = ?");
+			this.parameters = lineCode == null ? new Object[] { change.getId() } : new Object[] { change.getId(), lineCode };
+		}
+
+		private Object[] after(Object... first) {
+			List<Object> all = new ArrayList<>(java.util.Arrays.asList(first));
+			all.addAll(java.util.Arrays.asList(parameters));
+			return all.toArray();
+		}
+	}
+
+	/** Null: there is none. */
+	HoItemDiscountChange change(long id) {
+		return jdbc.query("select id, kind, file_name, start_date, mode, codes_changed, codes_cancelled from ho_item_discount_change"
+				+ " where id = ?", (rs, i) -> {
+					HoItemDiscountChange change = new HoItemDiscountChange();
+					change.setId(rs.getLong(1));
+					change.setKind(rs.getString(2));
+					change.setFileName(rs.getString(3));
+					change.setStartDate(day(rs, 4));
+					change.setMode(rs.getString(5));
+					change.setCodesChanged(rs.getInt(6));
+					change.setCodesCancelled(rs.getObject(7) == null ? null : rs.getInt(7));
+					return change;
+				}, id).stream().findFirst().orElse(null);
+	}
+
+	/**
+	 * The last change, not cancelled, that touched this code from this day: [its id, the code of the line that did it]; the
+	 * code's own line first. Null: none.
+	 */
+	Object[] lastChange(String code, LocalDate start) {
+		Object[] own = lastChange("l.line_code", code, start);
+		Object[] touched = lastChange("l.code", code, start);
+		return own == null || touched != null && (Long) touched[0] > (Long) own[0] ? touched : own;
+	}
+
+	/** One column at a time: each has its index, an "or" would read the whole history. */
+	private Object[] lastChange(String column, String code, LocalDate start) {
+		return jdbc.query("select l.change_id, l.line_code from ho_item_discount_change_line l join ho_item_discount_change c on"
+				+ " c.id = l.change_id where c.start_date = ? and c.kind <> 'CANCEL' and l.cancelled_id is null and " + column
+				+ " = ? order by l.change_id desc", (rs, i) -> new Object[] { rs.getLong(1), rs.getString(2) }, Date.valueOf(start),
+				code).stream().findFirst().orElse(null);
+	}
+
+	List<String> codes(Scope scope) {
+		return jdbc.queryForList("select l.code from ho_item_discount_change_line l where " + scope.where + " order by l.id",
+				String.class, scope.parameters);
+	}
+
+	/** The rows planned after its start date that come back. */
+	int plannedKept(Scope scope) {
+		return jdbc.queryForObject("select count(*) from ho_item_discount_change_row r join ho_item_discount_change_line l on"
+				+ " l.change_id = r.change_id and l.code = r.code where r.start_date > ? and " + scope.where, Integer.class,
+				scope.after(Date.valueOf(scope.change.getStartDate())));
+	}
+
+	/** The codes no longer as the change left them: changed again since, or a row that is not the one it wrote. */
+	Set<String> changedSince(Scope scope) {
+		Set<String> codes = new java.util.TreeSet<>(jdbc.queryForList("select distinct l.code from ho_item_discount_change_line l"
+				+ " join ho_item_discount_change_line o on o.code = l.code and o.change_id > l.change_id and o.cancelled_id is null"
+				+ " join ho_item_discount_change c on c.id = o.change_id and c.kind <> 'CANCEL' where " + scope.where, String.class,
+				scope.parameters));
+		Date start = Date.valueOf(scope.change.getStartDate());
+		// The row it started that day, or none
+		codes.addAll(jdbc.queryForList("select l.code from ho_item_discount_change_line l left join item_discount d on d.code ="
+				+ " l.code and d.start_date = ? where ((l.new_start_date = ? and (d.id is null or d.percentage <> l.new_percentage"
+				+ " or coalesce(d.end_date, ?) <> coalesce(l.new_end_date, ?))) or ((l.new_start_date is null or l.new_start_date <>"
+				+ " ?) and d.id is not null)) and " + scope.where, String.class,
+				scope.after(start, start, NO_END, NO_END, start)));
+		// The rows it ended the day before, and the planned ones it deleted
+		codes.addAll(jdbc.queryForList("select l.code from ho_item_discount_change_row r join ho_item_discount_change_line l on"
+				+ " l.change_id = r.change_id and l.code = r.code left join item_discount d on d.code = r.code and d.start_date ="
+				+ " r.start_date where ((r.start_date < ? and (d.id is null or d.percentage <> r.percentage or"
+				+ " coalesce(d.end_date, ?) <> ?)) or (r.start_date > ? and d.id is not null)) and " + scope.where, String.class,
+				scope.after(start, NO_END, Date.valueOf(scope.change.getStartDate().minusDays(1)), start)));
+		return codes;
+	}
+
+	/** Gives these codes back the rows they had just before the change, and marks them; the id of the cancellation. */
+	long cancel(HoItemDiscountChange cancellation, Scope scope) {
+		long id = change(cancellation);
+		jdbc.update("insert into ho_item_discount_change_line (change_id, code, line_code, old_percentage, old_start_date,"
+				+ " old_end_date, new_percentage, new_start_date, new_end_date, planned_deleted) select cast(? as bigint), l.code,"
+				+ " l.line_code, l.new_percentage, l.new_start_date, l.new_end_date, l.old_percentage, l.old_start_date,"
+				+ " l.old_end_date, 0 from ho_item_discount_change_line l where " + scope.where + " order by l.id", scope.after(id));
+		int codes = jdbc.update("update ho_item_discount_change_line set cancelled_id = ? where id in (select l.id from"
+				+ " ho_item_discount_change_line l where " + scope.where + ")", scope.after(id));
+		jdbc.update("update ho_item_discount_change set codes_cancelled = codes_cancelled + ? where id = ?", codes,
+				scope.change.getId());
+		String cancelled = "l.change_id = ? and l.cancelled_id = ?";
+		jdbc.update("delete from item_discount where id in (select d.id from item_discount d join ho_item_discount_change_line l on"
+				+ " l.code = d.code where d.start_date = ? and " + cancelled + ")", Date.valueOf(scope.change.getStartDate()),
+				scope.change.getId(), id);
+		String kept = " from ho_item_discount_change_row r join ho_item_discount_change_line l on l.change_id = r.change_id and"
+				+ " l.code = r.code";
+		jdbc.update("delete from item_discount where id in (select d.id" + kept + " join item_discount d on d.code = r.code and"
+				+ " d.start_date = r.start_date where " + cancelled + ")", scope.change.getId(), id);
+		jdbc.update("insert into item_discount (" + COLUMNS + ") select r." + COLUMNS.replace(", ", ", r.") + kept + " where "
+				+ cancelled, scope.change.getId(), id);
 		return id;
 	}
 
+	/** Its codes as the cancellation changes them: what they have now, what comes back. */
+	Map<String, Object> cancelLines(Scope scope, int size) {
+		return named(page("select l.code as \"code\", l.new_percentage as \"oldPercentage\", l.new_start_date as \"oldStartDate\","
+				+ " l.new_end_date as \"oldEndDate\", l.old_percentage as \"newPercentage\", l.old_start_date as \"newStartDate\","
+				+ " l.old_end_date as \"newEndDate\"", " from ho_item_discount_change_line l where " + scope.where, " order by l.id",
+				0, size, scope.parameters));
+	}
+
+	// ─── The history, read ───────────────────────────────────────────
+
 	private static final String CHANGE = "c.id as \"id\", c.created_at as \"at\", c.created_by as \"by\", c.user_name as \"userName\","
-			+ " c.kind as \"kind\", c.file_name as \"fileName\", c.start_date as \"startDate\", c.end_date as \"endDate\", c.mode as \"mode\"";
+			+ " c.kind as \"kind\", c.file_name as \"fileName\", c.start_date as \"startDate\", c.end_date as \"endDate\", c.mode as \"mode\","
+			+ " c.codes_changed as \"codesChanged\", c.codes_cancelled as \"codesCancelled\", c.cancels_id as \"cancelsId\","
+			+ " x.created_at as \"cancelledAt\", x.user_name as \"cancelledByName\"";
+	/** With its last cancellation. */
+	private static final String LAST_CANCEL = " left join ho_item_discount_change x on x.id = (select max(y.id) from"
+			+ " ho_item_discount_change y where y.cancels_id = c.id)";
 	private static final String LINE = "l.code as \"code\", l.old_percentage as \"oldPercentage\", l.old_start_date as \"oldStartDate\","
 			+ " l.old_end_date as \"oldEndDate\", l.new_percentage as \"newPercentage\", l.new_start_date as \"newStartDate\","
-			+ " l.new_end_date as \"newEndDate\", l.planned_deleted as \"plannedDeleted\"";
+			+ " l.new_end_date as \"newEndDate\", l.planned_deleted as \"plannedDeleted\","
+			+ " l.cancelled_id as \"cancelledByChangeId\"";
 
 	/** The changes, the last first. */
 	Map<String, Object> changes(int page, int size) {
-		return page("select " + CHANGE + ", c.codes_changed as \"codesChanged\", c.lines_read as \"linesRead\", c.lines_new as \"linesNew\","
+		return marked(page("select " + CHANGE + ", c.lines_read as \"linesRead\", c.lines_new as \"linesNew\","
 				+ " c.lines_changed as \"linesChanged\", c.lines_unchanged as \"linesUnchanged\", c.lines_removed as \"linesRemoved\","
 				+ " c.lines_refused as \"linesRefused\", c.lines_repeated as \"linesRepeated\", c.stopped_not_in_file as \"stoppedNotInFile\"",
-				" from ho_item_discount_change c", " order by c.id desc", page, size);
+				" from ho_item_discount_change c" + LAST_CANCEL, " order by c.id desc", page, size));
+	}
+
+	/** Each change: cancelled (all its codes are), cancellable (some are not, and what they had before was kept). */
+	private static Map<String, Object> marked(Map<String, Object> changes) {
+		for (Map<String, Object> change : content(changes)) {
+			Integer codes = (Integer) change.get("codesCancelled");
+			boolean cancelled = codes != null && codes >= (Integer) change.get("codesChanged");
+			change.put("cancelled", cancelled);
+			change.put("cancellable", codes != null && !cancelled && !"CANCEL".equals(change.get("kind")));
+		}
+		return changes;
 	}
 
 	/** The codes of a change, in the order written, with their items' names. */
 	Map<String, Object> changeLines(long changeId, int page, int size) {
-		Map<String, Object> lines = page("select " + LINE, " from ho_item_discount_change_line l where l.change_id = ?",
-				" order by l.id", page, size, changeId);
+		return named(page("select " + LINE, " from ho_item_discount_change_line l where l.change_id = ?", " order by l.id", page,
+				size, changeId));
+	}
+
+	private Map<String, Object> named(Map<String, Object> lines) {
 		List<Map<String, Object>> content = content(lines);
 		Catalogue items = catalogue(content.stream().map(l -> (String) l.get("code")).collect(Collectors.toList()));
 		for (Map<String, Object> line : content) {
@@ -357,9 +527,9 @@ final class ItemDiscountJdbc {
 	Map<String, Object> changesOf(Collection<String> codes, int page, int size) {
 		// SQL Server takes 2,100 parameters: an item number has a few dozen variants
 		List<String> asked = new ArrayList<>(new HashSet<>(codes)).subList(0, Math.min(2000, new HashSet<>(codes).size()));
-		return page("select " + CHANGE + ", " + LINE, " from ho_item_discount_change_line l join ho_item_discount_change c on"
-				+ " c.id = l.change_id where l.code in (" + marks(asked.size(), "?") + ")", " order by c.id desc, l.id", page, size,
-				asked.toArray());
+		return marked(page("select " + CHANGE + ", " + LINE, " from ho_item_discount_change_line l join ho_item_discount_change c on"
+				+ " c.id = l.change_id" + LAST_CANCEL + " where l.code in (" + marks(asked.size(), "?") + ")",
+				" order by c.id desc, l.id", page, size, asked.toArray()));
 	}
 
 	@SuppressWarnings("unchecked")
@@ -405,9 +575,9 @@ final class ItemDiscountJdbc {
 		return String.join(", ", Collections.nCopies(n, mark));
 	}
 
-	private static List<List<String>> chunks(Collection<String> values) {
-		List<String> all = new ArrayList<>(values);
-		List<List<String>> chunks = new ArrayList<>();
+	private static <T> List<List<T>> chunks(Collection<T> values) {
+		List<T> all = new ArrayList<>(values);
+		List<List<T>> chunks = new ArrayList<>();
 		for (int from = 0; from < all.size(); from += CHUNK) {
 			chunks.add(all.subList(from, Math.min(all.size(), from + CHUNK)));
 		}
