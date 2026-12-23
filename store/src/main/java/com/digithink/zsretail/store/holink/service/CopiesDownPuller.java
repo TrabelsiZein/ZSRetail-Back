@@ -100,6 +100,11 @@ public class CopiesDownPuller {
 		return handlers.stream().map(DownHandler::getDomain).collect(Collectors.toList());
 	}
 
+	/** 3.12.0: the domains whose records are followed one by one, in order: the counts of the link page. */
+	public List<DataDomain> getTrackedDomains() {
+		return handlers.stream().filter(DownHandler::tracked).map(DownHandler::getDomain).collect(Collectors.toList());
+	}
+
 	/** One cycle over every domain. Never throws for one domain: its failure is in its run. */
 	public Cycle runCycle() {
 		running.lock(); // 3.6.0, D3: a one-domain pull of the heartbeat in progress finishes first

@@ -198,7 +198,7 @@ public class HeadOfficeLinkAPI {
 	@GetMapping("/received/{domain}")
 	public ResponseEntity<?> received(@PathVariable String domain, @RequestParam(required = false) String status,
 			@RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
-		Optional<DataDomain> pulled = puller.flatMap(p -> p.getDomains().stream()
+		Optional<DataDomain> pulled = puller.flatMap(p -> p.getTrackedDomains().stream()
 				.filter(d -> d.name().equalsIgnoreCase(domain == null ? "" : domain.trim())).findFirst());
 		if (!pulled.isPresent() || !downRecords.isPresent()) {
 			return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -300,7 +300,7 @@ public class HeadOfficeLinkAPI {
 		}
 		try {
 			Map<String, Map<String, Long>> received = new LinkedHashMap<>();
-			for (DataDomain domain : puller.get().getDomains()) {
+			for (DataDomain domain : puller.get().getTrackedDomains()) {
 				received.put(domain.name(), downRecords.get().counts(domain));
 			}
 			return received;

@@ -127,11 +127,11 @@ public class CopiesDownJob implements LinkJob {
 	/**
 	 * A domain's run that brought nothing. 3.6.0: the conventions are also pulled at each heartbeat's ONLINE answer
 	 * (HeartbeatJob, every 3 minutes by default), so this job usually finds them already received: said, not to read
-	 * "nothing new" as "the change did not arrive".
+	 * "nothing new" as "the change did not arrive". 3.12.0: the discounts per item too.
 	 */
 	static String nothingNew(DataDomain domain) {
 		return domain == DataDomain.CONVENTIONS ? "nothing new (conventions also arrive with each heartbeat)"
-				: "nothing new";
+				: domain == DataDomain.ITEM_DISCOUNTS ? "nothing new (they also arrive with each heartbeat)" : "nothing new";
 	}
 
 	private static DownApplyResult total(CopiesDownPuller.DomainRun run) {

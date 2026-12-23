@@ -56,6 +56,11 @@ public interface DownHandler {
 	default void prepare() {
 	}
 
+	/** 3.12.0: whether its records are followed one by one (DownRecordLog); false: not in the link page's counts. */
+	default boolean tracked() {
+		return true;
+	}
+
 	/** Applies again the records received earlier and not applied yet, at every cycle; none by default. */
 	default DownApplyResult retry() {
 		return DownApplyResult.none();

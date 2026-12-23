@@ -264,7 +264,8 @@ public class HeadOfficeClient {
 						.withConventionRequiresOnline(answer.body.getConventionRequiresOnline()) // 3.6.0, S1
 						.withForeignReturns(answer.body.getForeignReturns()) // 3.7.0, exchange 2a
 						.withForeignVouchers(answer.body.getForeignVouchers()) // 3.7.0, exchange 3a
-						.withVoucherUsesVersion(answer.body.getVoucherUsesVersion()); // 3.7.0, exchange 3f
+						.withVoucherUsesVersion(answer.body.getVoucherUsesVersion()) // 3.7.0, exchange 3f
+						.withItemDiscountsVersion(answer.body.getItemDiscountsVersion()); // 3.12.0
 	}
 
 	HeadOfficeHeartbeatDTO heartbeatBody() {

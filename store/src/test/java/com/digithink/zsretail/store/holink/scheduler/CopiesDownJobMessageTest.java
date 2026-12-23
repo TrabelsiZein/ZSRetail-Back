@@ -19,8 +19,9 @@ class CopiesDownJobMessageTest {
 	void nothingNew() {
 		assertEquals("nothing new (conventions also arrive with each heartbeat)",
 				CopiesDownJob.nothingNew(DataDomain.CONVENTIONS));
+		assertEquals("nothing new (they also arrive with each heartbeat)", CopiesDownJob.nothingNew(DataDomain.ITEM_DISCOUNTS));
 		for (DataDomain domain : DataDomain.values()) {
-			if (domain != DataDomain.CONVENTIONS) {
+			if (domain != DataDomain.CONVENTIONS && domain != DataDomain.ITEM_DISCOUNTS) {
 				assertEquals("nothing new", CopiesDownJob.nothingNew(domain), domain.name());
 			}
 		}

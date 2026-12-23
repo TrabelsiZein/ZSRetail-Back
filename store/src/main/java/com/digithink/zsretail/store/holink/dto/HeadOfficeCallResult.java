@@ -50,9 +50,12 @@ public final class HeadOfficeCallResult {
 	/** 3.7.0, exchange 3f: the last VOUCHER_USES change for this store at the head office; null when none or not sent. */
 	private final Long voucherUsesVersion;
 
+	/** 3.12.0: the last ITEM_DISCOUNTS change at the head office; null when none or not sent (older one). */
+	private final Long itemDiscountsVersion;
+
 	public static HeadOfficeCallResult online(String serverTime) {
 		return new HeadOfficeCallResult(HeadOfficeLinkState.ONLINE, null, serverTime, null, null, null, null, null, null,
-				null, null, null, null, null);
+				null, null, null, null, null, null);
 	}
 
 	/** Step 4: a heartbeat answer with the store's loyalty rights. */
@@ -70,52 +73,60 @@ public final class HeadOfficeCallResult {
 	public static HeadOfficeCallResult online(String serverTime, Boolean canEditMembers, Boolean canAdjustPoints,
 			Boolean redeemRequiresOnline, Boolean enrolRequiresOnline) {
 		return new HeadOfficeCallResult(HeadOfficeLinkState.ONLINE, null, serverTime, canEditMembers, canAdjustPoints,
-				redeemRequiresOnline, enrolRequiresOnline, null, null, null, null, null, null, null);
+				redeemRequiresOnline, enrolRequiresOnline, null, null, null, null, null, null, null, null);
 	}
 
 	/** Step 6: the same answer with the store's catalogue rights (mayChangePrices, canPurchase). */
 	public HeadOfficeCallResult withCatalogueRights(Boolean mayChangePrices, Boolean canPurchase) {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
-				foreignReturns, foreignVouchers, voucherUsesVersion);
+				foreignReturns, foreignVouchers, voucherUsesVersion, itemDiscountsVersion);
 	}
 
 	/** 3.5.0, ticket templates step 5: the same answer with the "the head office manages the templates" switch. */
 	public HeadOfficeCallResult withTicketTemplatesManaged(Boolean managed) {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, managed, conventionRequiresOnline, foreignReturns,
-				foreignVouchers, voucherUsesVersion);
+				foreignVouchers, voucherUsesVersion, itemDiscountsVersion);
 	}
 
 	/** 3.6.0, conventions S1: the same answer with the "online only" switch of the conventions with limits. */
 	public HeadOfficeCallResult withConventionRequiresOnline(Boolean requiresOnline) {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, requiresOnline, foreignReturns,
-				foreignVouchers, voucherUsesVersion);
+				foreignVouchers, voucherUsesVersion, itemDiscountsVersion);
 	}
 
 	/** 3.7.0, exchange 2a: the same answer with the "takes part in the exchanges between stores" switch. */
 	public HeadOfficeCallResult withForeignReturns(Boolean takesPart) {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
-				takesPart, foreignVouchers, voucherUsesVersion);
+				takesPart, foreignVouchers, voucherUsesVersion, itemDiscountsVersion);
 	}
 
 	/** 3.7.0, exchange 3a: the same answer with the "accepts the vouchers of the other stores" switch. */
 	public HeadOfficeCallResult withForeignVouchers(Boolean takesPart) {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
-				foreignReturns, takesPart, voucherUsesVersion);
+				foreignReturns, takesPart, voucherUsesVersion, itemDiscountsVersion);
 	}
 
 	/** 3.7.0, exchange 3f: the same answer with the last VOUCHER_USES change for this store (null: none, older one). */
 	public HeadOfficeCallResult withVoucherUsesVersion(Long version) {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
-				foreignReturns, foreignVouchers, version);
+				foreignReturns, foreignVouchers, version, itemDiscountsVersion);
+	}
+
+	/** 3.12.0: the same answer with the last change of the discounts per item (null: none, older one). */
+	public HeadOfficeCallResult withItemDiscountsVersion(Long version) {
+		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
+				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
+				foreignReturns, foreignVouchers, voucherUsesVersion, version);
 	}
 
 	public static HeadOfficeCallResult failure(HeadOfficeLinkState state, String message) {
-		return new HeadOfficeCallResult(state, message, null, null, null, null, null, null, null, null, null, null, null, null);
+		return new HeadOfficeCallResult(state, message, null, null, null, null, null, null, null, null, null, null, null, null,
+				null);
 	}
 }

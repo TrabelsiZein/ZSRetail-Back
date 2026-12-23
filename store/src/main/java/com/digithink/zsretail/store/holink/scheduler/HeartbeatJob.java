@@ -26,6 +26,7 @@ import com.digithink.zsretail.store.holink.service.ForeignVouchers;
 import com.digithink.zsretail.store.holink.service.VoucherSnapshot;
 import com.digithink.zsretail.store.holink.service.CopiesDownPuller;
 import com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus;
+import com.digithink.zsretail.store.holink.service.ItemDiscountDownHandler;
 import com.digithink.zsretail.store.holink.service.LinkExchangeLog;
 import com.digithink.zsretail.store.holink.service.LoyaltySwitches;
 import com.digithink.zsretail.store.holink.service.TicketTemplatesManaged;
@@ -42,7 +43,7 @@ import lombok.extern.log4j.Log4j2;
  * pull with nothing new writes no exchange row. The other domains keep the copies down's rhythm. 3.6.0, conventions
  * step 6, part D3: every ONLINE answer also pulls CONVENTIONS (a blocked card within this rhythm), where the store has
  * their handler; a failure never changes the heartbeat's result. 3.7.0, exchange step 3 (A1): an ONLINE answer
- * announcing a VOUCHER_USES change the store does not have yet also pulls that domain.
+ * announcing a VOUCHER_USES change the store does not have yet also pulls that domain. 3.12.0: the same for ITEM_DISCOUNTS.
  */
 @Component
 @ConditionalOnInstallation(Installation.LINKED_TO_HEAD_OFFICE)
@@ -93,6 +94,10 @@ public class HeartbeatJob implements LinkJob {
 	/** 3.7.0, exchange 3f: the uses of the store's vouchers copied down, told the head office's last change for it. */
 	@Autowired(required = false)
 	private ObjectProvider<com.digithink.zsretail.store.holink.service.VoucherUsesDownHandler> voucherUses;
+
+	/** 3.12.0: the discounts per item copied down, where the promotions are the head office's. */
+	@Autowired(required = false)
+	private ObjectProvider<ItemDiscountDownHandler> itemDiscounts;
 
 	/** 3.6.0, L1: the two loyalty switches saved (hol_link_right), on every linked store. */
 	@Autowired(required = false)
@@ -197,6 +202,7 @@ public class HeartbeatJob implements LinkJob {
 		if (online) {
 			pullConventions();
 		}
+		boolean more = online && pullItemDiscounts(result.getItemDiscountsVersion());
 		String detail = online ? "head office time " + result.getServerTime() : result.getMessage();
 		if (previous != result.getState()) {
 			log.info("Head office link: {} -> {} ({})", previous, result.getState(), detail);
@@ -205,7 +211,7 @@ public class HeartbeatJob implements LinkJob {
 		} else {
 			log.debug("Head office link: {} ({})", result.getState(), detail);
 		}
-		return online ? LinkJobRun.success(HeadOfficeLinkState.ONLINE.name())
+		return online ? LinkJobRun.of(LinkJobResult.SUCCESS, HeadOfficeLinkState.ONLINE.name(), more)
 				: LinkJobRun.error(result.getState() + ": " + result.getMessage());
 	}
 
@@ -226,6 +232,28 @@ public class HeartbeatJob implements LinkJob {
 			puller.runDomain(DataDomain.CONVENTIONS);
 		} catch (RuntimeException e) {
 			log.warn("Head office link: the conventions not pulled ({})", e.getMessage());
+		}
+	}
+
+	/**
+	 * 3.12.0 (ZEN): the discounts per item pulled now when the head office tells a change this store does not have
+	 * (ITEM_DISCOUNTS only): a new discount within the heartbeat's rhythm (3 min), not the copies down's (30 min). Nothing told
+	 * (no such discount, or an older head office): no request. True when more is waiting after this run's pages (a big import):
+	 * the heartbeat then comes again after the catch-up delay. A failure never changes the heartbeat's result.
+	 */
+	private boolean pullItemDiscounts(Long version) {
+		ItemDiscountDownHandler discounts = itemDiscounts == null ? null : itemDiscounts.getIfAvailable();
+		CopiesDownPuller puller = copiesDown == null ? null : copiesDown.getIfAvailable();
+		if (discounts == null || puller == null) {
+			return false;
+		}
+		try {
+			discounts.announced(version);
+			CopiesDownPuller.DomainRun run = discounts.isBehind() ? puller.runDomain(DataDomain.ITEM_DISCOUNTS) : null;
+			return run != null && run.isMore();
+		} catch (RuntimeException e) {
+			log.warn("Head office link: the discounts per item not pulled ({})", e.getMessage());
+			return false;
 		}
 	}
 

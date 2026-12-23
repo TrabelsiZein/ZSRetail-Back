@@ -116,6 +116,14 @@ class HeadOfficeClientTest {
 		assertEquals(HeadOfficeLinkState.ONLINE, result.getState());
 		assertEquals(SERVER_TIME, result.getServerTime());
 		assertNull(result.getMessage());
+		assertNull(result.getItemDiscountsVersion()); // an older head office, or none
+	}
+
+	@Test
+	@DisplayName("3.12.0: the last change of the discounts per item, told in the answer")
+	void itemDiscountsVersion() {
+		assertEquals(42L, answer(withSuccess("{\"storeCode\":\"RS01\",\"serverTime\":\"" + SERVER_TIME
+				+ "\",\"itemDiscountsVersion\":42}", MediaType.APPLICATION_JSON)).getItemDiscountsVersion());
 	}
 
 	@Test
