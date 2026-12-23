@@ -29,6 +29,7 @@ import com.digithink.zsretail.store.cashierchange.service.HolderDifferences;
 import com.digithink.zsretail.store.cashmovement.model.CashMovement;
 import com.digithink.zsretail.store.cashmovement.model.ClosingWithdrawal;
 import com.digithink.zsretail.store.cashmovement.model.OpeningFloat;
+import com.digithink.zsretail.store.exception.ItemDiscountChangedRefusal;
 import com.digithink.zsretail.store.exception.MemberSaleRefusal;
 import com.digithink.zsretail.store.exception.TillRightRequiredException;
 import com.digithink.zsretail.store.service.MemberPromotions;
@@ -642,6 +643,40 @@ public class TillEvents {
 			default:
 				return reason.name();
 		}
+	}
+
+	/**
+	 * 3.12.0: a ticket refused because the discount of its items was lowered or stopped while the cart was open
+	 * (ITEM_DISCOUNT_CHANGED): one event, written at once, the request's transaction has rolled back.
+	 * @param gesture what the request did, e.g. "Vente"
+	 */
+	public void itemDiscountRefused(ItemDiscountChangedRefusal refusal, String gesture, String cartId) {
+		run("ITEM_DISCOUNT_CHANGED", () -> {
+			List<String> before = new ArrayList<>();
+			List<String> after = new ArrayList<>();
+			List<String> text = new ArrayList<>();
+			for (Object each : (List<?>) refusal.getParams().get("lines")) {
+				Map<?, ?> line = (Map<?, ?>) each;
+				String sent = percent(line.get("sent"));
+				String now = percent(line.get("now"));
+				before.add(line.get("itemCode") + " : " + sent);
+				after.add(line.get("itemCode") + " : " + now);
+				text.add(line.get("itemCode") + " (" + line.get("itemName") + ") " + (line.get("sent") == null || sent.equals(now)
+						? "un montant au-dessus de sa remise de " + now : sent + " → " + now));
+			}
+			SalesHeader ticket = refusal.getTicket();
+			String number = ticket == null ? null : ticket.getSalesNumber();
+			eventLog.writeNow(NewEvent.of(EventCode.ITEM_DISCOUNT_CHANGED).subject(ticket == null ? null : ticket.getId(), number)
+					.cart(cartId).change(String.join(", ", before), String.join(", ", after))
+					.details("Remise changée pendant la vente, ticket " + (number == null ? "" : number + " ") + "refusé (" + gesture
+							+ ") : " + String.join(", ", text) + "."));
+		});
+	}
+
+	/** 28.57142857: "28,571 %"; none: "0 %". */
+	private static String percent(Object percentage) {
+		return new java.text.DecimalFormat("0.###", new java.text.DecimalFormatSymbols(Locale.FRANCE))
+				.format(percentage == null ? 0 : percentage) + " %";
 	}
 
 	// ─── Till rights refused at the request ──────────────────────────

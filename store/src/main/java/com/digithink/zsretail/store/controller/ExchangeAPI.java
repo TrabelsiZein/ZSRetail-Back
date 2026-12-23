@@ -89,6 +89,10 @@ public class ExchangeAPI {
 			return ResponseEntity.status(MemberSaleRefusal.STATUS).body(e.body());
 		} catch (ItemDiscountChangedRefusal e) { // 3.12.0: {error, code, params}, the whole exchange rolled back
 			log.warn("ExchangeAPI: item discount refusal: {} {}", e.getMessage(), e.getParams());
+			if (tillEvents != null) {
+				tillEvents.itemDiscountRefused(e, "Échange", request.getSaleRequest() == null ? null
+						: request.getSaleRequest().getCartId());
+			}
 			return ResponseEntity.status(ItemDiscountChangedRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("ExchangeAPI: till right required: " + e.getMessage());

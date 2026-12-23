@@ -103,7 +103,7 @@ public class TillRightsGuard {
 		List<ProcessSaleRequestDTO.SaleLineDTO> lines = request.getLines() != null ? request.getLines()
 				: Collections.<ProcessSaleRequestDTO.SaleLineDTO>emptyList();
 		Customer customer = customerOf(request, pending);
-		checkItemDiscounts(lines, stored, customer);
+		checkItemDiscounts(lines, stored, customer, pending);
 		for (int i = 0; i < lines.size(); i++) {
 			ProcessSaleRequestDTO.SaleLineDTO line = lines.get(i);
 			if (discounted(line.getDiscountPercentage(), line.getDiscountAmount()) && !verifiedLineSource(line, customer)
@@ -124,7 +124,8 @@ public class TillRightsGuard {
 	 * SALES_DISCOUNT can only be the item's own; with them the line needs APPLY_LINE_DISCOUNT, as before. What the pending
 	 * ticket held passes.
 	 */
-	private void checkItemDiscounts(List<ProcessSaleRequestDTO.SaleLineDTO> lines, List<SalesLine> stored, Customer customer) {
+	private void checkItemDiscounts(List<ProcessSaleRequestDTO.SaleLineDTO> lines, List<SalesLine> stored, Customer customer,
+			SalesHeader pending) {
 		if (pricingService == null || pricingService.usesErpDiscounts()) {
 			return;
 		}
@@ -151,7 +152,7 @@ public class TillRightsGuard {
 			changed.add(entry);
 		}
 		if (!changed.isEmpty()) {
-			throw new ItemDiscountChangedRefusal(changed);
+			throw new ItemDiscountChangedRefusal(changed, pending);
 		}
 	}
 

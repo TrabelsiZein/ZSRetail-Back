@@ -31,9 +31,84 @@ class ItemDiscountChangedAPITest {
 	private static final ItemDiscountChangedRefusal REFUSAL = new ItemDiscountChangedRefusal(
 			Collections.singletonList(Collections.singletonMap("lineIndex", 2)));
 
+	private final com.digithink.zsretail.core.support.InMemoryEventLog log = new com.digithink.zsretail.core.support.InMemoryEventLog();
+	private final com.digithink.zsretail.store.eventlog.TillEvents events = new com.digithink.zsretail.store.eventlog.TillEvents(
+			log.eventLog());
+
 	@Test
-	@DisplayName("Sale, held saved / updated / paid, exchange: 409 with the code and the lines")
+	@DisplayName("The event: the items with the percentage sent and the one of now, the user, the session, the machine, the held ticket;"
+			+ " nothing when the log is off")
+	void event() {
+		UserAccount cashier = new UserAccount();
+		cashier.setId(5L);
+		cashier.setUsername("sami");
+		log.logged(cashier);
+		log.contexts.add(new com.digithink.zsretail.core.eventlog.service.EventLogContext() {
+			@Override
+			public void complete(com.digithink.zsretail.core.eventlog.model.EventLogEntry entry) {
+				entry.setSessionNumber("S-7");
+				entry.setPosMachineName("Caisse 1");
+			}
+		});
+		java.util.List<Map<String, Object>> lines = new ArrayList<>();
+		lines.add(line("A1", "Robe", 28.57142857, 15.0));
+		lines.add(line("B2", "Sac", 20.0, 0.0));
+		lines.add(line("C3", "Bas", null, 10.0));
+		events.itemDiscountRefused(new ItemDiscountChangedRefusal(lines), "Vente", "cart-1");
+		com.digithink.zsretail.core.eventlog.model.EventLogEntry event = log.only("ITEM_DISCOUNT_CHANGED");
+		assertEquals("sami S-7 Caisse 1 cart-1 null 20", event.getUserLogin() + " " + event.getSessionNumber() + " "
+				+ event.getPosMachineName() + " " + event.getCartId() + " " + event.getSubjectLabel() + " " + event.getImportance());
+		assertEquals("A1 : 28,571 %, B2 : 20 %, C3 : 0 %", event.getOldValue());
+		assertEquals("A1 : 15 %, B2 : 0 %, C3 : 10 %", event.getNewValue());
+		assertEquals("Remise changée pendant la vente, ticket refusé (Vente) : A1 (Robe) 28,571 % → 15 %, B2 (Sac) 20 % → 0 %, C3 (Bas)"
+				+ " un montant au-dessus de sa remise de 10 %.", event.getDetails());
+
+		com.digithink.zsretail.core.model.SalesHeader held = new com.digithink.zsretail.core.model.SalesHeader();
+		held.setId(40L);
+		held.setSalesNumber("P40");
+		log.rows.clear();
+		events.itemDiscountRefused(new ItemDiscountChangedRefusal(lines, held), "Ticket en attente encaissé", null);
+		event = log.only("ITEM_DISCOUNT_CHANGED");
+		assertEquals("40 P40", event.getSubjectId() + " " + event.getSubjectLabel());
+		assertEquals(0, event.getDetails().indexOf("Remise changée pendant la vente, ticket P40 refusé (Ticket en attente encaissé) :"));
+
+		log.rows.clear();
+		log.on = false;
+		events.itemDiscountRefused(new ItemDiscountChangedRefusal(lines), "Vente", null);
+		assertEquals(0, log.rows.size());
+	}
+
+	private static Map<String, Object> line(String code, String name, Double sent, Double now) {
+		Map<String, Object> line = new java.util.LinkedHashMap<>();
+		line.put("itemCode", code);
+		line.put("itemName", name);
+		line.put("sent", sent);
+		line.put("now", now);
+		return line;
+	}
+
+	@Test
+	@DisplayName("Sale, held saved / updated / paid, exchange: 409 with the code and the lines, one event each")
 	void everyEndpoint() throws Exception {
+		everyEndpoint(events);
+		assertEquals("[Vente, Mise en attente, Ticket en attente mis à jour, Ticket en attente encaissé, Échange]", log
+				.all("ITEM_DISCOUNT_CHANGED").stream().map(e -> e.getDetails().replaceAll(".*refusé \\((.*?)\\).*", "$1"))
+				.collect(java.util.stream.Collectors.toList()).toString());
+	}
+
+	@Test
+	@DisplayName("The refusal is the same with the log off, without it, and when the event fails")
+	void theRefusalNeverDependsOnTheEvent() throws Exception {
+		everyEndpoint(null);
+		log.on = false;
+		everyEndpoint(events);
+		log.on = true;
+		everyEndpoint(new com.digithink.zsretail.store.eventlog.TillEvents(new com.digithink.zsretail.core.eventlog.service.EventLog(
+				() -> true, null, () -> null, login -> null, () -> null, new ArrayList<>(), java.time.LocalDateTime::now, () -> 10)));
+		assertEquals(0, log.rows.size());
+	}
+
+	private void everyEndpoint(com.digithink.zsretail.store.eventlog.TillEvents events) throws Exception {
 		SalesHeaderAPI api = new SalesHeaderAPI();
 		inject(api, _BaseController.class, "service", new SalesHeaderService() {
 			@Override
@@ -62,6 +137,7 @@ class ItemDiscountChangedAPITest {
 				return new UserAccount();
 			}
 		});
+		inject(api, SalesHeaderAPI.class, "tillEvents", events);
 		assertRefused(api.processSale(request()));
 		assertRefused(api.savePendingSale(request()));
 		assertRefused(api.updatePendingSale(1L, request()));
@@ -80,6 +156,7 @@ class ItemDiscountChangedAPITest {
 				throw REFUSAL;
 			}
 		});
+		inject(exchange, ExchangeAPI.class, "tillEvents", events);
 		assertRefused(exchange.exchange(new ExchangeRequestDTO()));
 	}
 

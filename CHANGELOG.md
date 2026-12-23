@@ -21,7 +21,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   head office: no request (`docs/modules/head-office.md`, "The discounts per item in the stores").
 - A discount per item lowered or removed while a cart is open: the sale, the hold, the held ticket or the exchange is refused with 409
   `ITEM_DISCOUNT_CHANGED` and the lines concerned, for the till to price the cart again; no right is asked any more. With
-  `pos.pricing.enable-sales-price-group` on, as before.
+  `pos.pricing.enable-sales-price-group` on, as before. Each refusal is one event of the store's log, `ITEM_DISCOUNT_CHANGED`
+  (Notable): the items with the old and the new percentage.
 - `GET /admin/headoffice/item-discounts/stores-without`: the active stores that will not receive the discounts, and why.
 - The head office's Items list and card: the discount in force and the planned one, the filter `discount`.
 - The switch `itemdiscount.enabled` of a head office, off by default; `GET /config` `itemDiscountEnabled`. Off: the management of the

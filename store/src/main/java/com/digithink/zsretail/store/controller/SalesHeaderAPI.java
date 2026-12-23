@@ -188,6 +188,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			return ResponseEntity.status(MemberSaleRefusal.STATUS).body(e.body());
 		} catch (ItemDiscountChangedRefusal e) { // 3.12.0: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI::processSale: item discount refusal: {} {}", e.getMessage(), e.getParams());
+			if (tillEvents != null) tillEvents.itemDiscountRefused(e, "Vente", request.getCartId());
 			return ResponseEntity.status(ItemDiscountChangedRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::processSale:till right required: " + e.getMessage());
@@ -305,6 +306,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			return ResponseEntity.status(MemberSaleRefusal.STATUS).body(e.body());
 		} catch (ItemDiscountChangedRefusal e) { // 3.12.0: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI::savePendingSale: item discount refusal: {} {}", e.getMessage(), e.getParams());
+			if (tillEvents != null) tillEvents.itemDiscountRefused(e, "Mise en attente", request.getCartId());
 			return ResponseEntity.status(ItemDiscountChangedRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::savePendingSale:till right required: " + e.getMessage());
@@ -577,6 +579,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			return ResponseEntity.status(MemberSaleRefusal.STATUS).body(e.body());
 		} catch (ItemDiscountChangedRefusal e) { // 3.12.0: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI::updatePendingSale: item discount refusal: {} {}", e.getMessage(), e.getParams());
+			if (tillEvents != null) tillEvents.itemDiscountRefused(e, "Ticket en attente mis à jour", request.getCartId());
 			return ResponseEntity.status(ItemDiscountChangedRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::updatePendingSale:till right required: " + e.getMessage());
@@ -675,6 +678,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			return ResponseEntity.status(MemberSaleRefusal.STATUS).body(e.body());
 		} catch (ItemDiscountChangedRefusal e) { // 3.12.0: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI::completePendingSale: item discount refusal: {} {}", e.getMessage(), e.getParams());
+			if (tillEvents != null) tillEvents.itemDiscountRefused(e, "Ticket en attente encaissé", request.getCartId());
 			return ResponseEntity.status(ItemDiscountChangedRefusal.STATUS).body(e.body());
 		} catch (TillRightRequiredException e) {
 			log.warn("SalesHeaderAPI::completePendingSale:till right required: " + e.getMessage());

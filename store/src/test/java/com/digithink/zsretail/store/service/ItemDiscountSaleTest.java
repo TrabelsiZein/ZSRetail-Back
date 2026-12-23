@@ -164,7 +164,8 @@ class ItemDiscountSaleTest {
 		check(f.sales.completePendingSale(ticket.getId(), f.request(sent(a, "1", 20)), f.cashier), 80, 20);
 		check(f.sales.splitAndPay(table.getId(), f.split(table, f.linesOf(table).get(0)), f.cashier), 80, 20);
 		rights.storedLines.clear();
-		refused(() -> f.sales.updatePendingSale(none.getId(), f.request(sent(a, "1", 20)), f.cashier));
+		assertEquals(none.getSalesNumber(), refused(() -> f.sales.updatePendingSale(none.getId(), f.request(sent(a, "1", 20)),
+				f.cashier)).getTicket().getSalesNumber(), "named in the event");
 		refused(() -> f.sales.completePendingSale(none.getId(), f.request(sent(a, "1", 20)), f.cashier));
 		refused(() -> f.sales.savePendingSale(f.request(sent(a, "1", 20)), f.cashier));
 	}

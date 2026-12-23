@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.digithink.zsretail.core.exception.CodedRefusal;
+import com.digithink.zsretail.core.model.SalesHeader;
 
 /**
  * 3.12.0 (ZEN): a ticket whose lines carry more than their item's discount of now (lowered or stopped while the cart was
@@ -21,6 +22,13 @@ public class ItemDiscountChangedRefusal extends RuntimeException implements Code
 	public static final String CODE = "ITEM_DISCOUNT_CHANGED";
 
 	private final transient Map<String, Object> params = new LinkedHashMap<>();
+	/** The held ticket, for the event of the refusal; null for a new one. */
+	private transient SalesHeader ticket;
+
+	public ItemDiscountChangedRefusal(List<Map<String, Object>> lines, SalesHeader ticket) {
+		this(lines);
+		this.ticket = ticket;
+	}
 
 	public ItemDiscountChangedRefusal(List<Map<String, Object>> lines) {
 		super("The discount of an item has changed on " + lines.size() + " line(s): the ticket must be priced again.");
@@ -35,6 +43,10 @@ public class ItemDiscountChangedRefusal extends RuntimeException implements Code
 	@Override
 	public Map<String, Object> getParams() {
 		return params;
+	}
+
+	public SalesHeader getTicket() {
+		return ticket;
 	}
 
 	/** The answer's body: {error, code, params}. */
