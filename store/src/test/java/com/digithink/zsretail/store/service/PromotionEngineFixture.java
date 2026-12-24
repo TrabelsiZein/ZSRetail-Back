@@ -45,6 +45,8 @@ class PromotionEngineFixture {
 	final Map<Long, Item> items = new HashMap<>();
 	final Map<Long, Double> erpDiscount = new HashMap<>();
 	final Map<Long, Double> clearance = new HashMap<>();
+	/** 3.12.0: an ERP price (SalesPrice) per item, before VAT: the line's price is then the ERP's, with its discount (erpDiscount) or not. */
+	final Map<Long, Double> salesPrice = new HashMap<>();
 	/** 3.12.0: the rows of item_discount (none: the table is empty), and how many times they were queried. */
 	final List<ItemDiscount> itemDiscounts = new ArrayList<>();
 	int itemDiscountQueries;
@@ -81,6 +83,10 @@ class PromotionEngineFixture {
 					erp.setSource("SALES_DISCOUNT");
 				} else {
 					erp.setSource("BASE_PRICE");
+				}
+				if (salesPrice.containsKey(item.getId())) {
+					erp.setUnitPrice(salesPrice.get(item.getId()));
+					erp.setSource("SALES_PRICE");
 				}
 				return erp;
 			}

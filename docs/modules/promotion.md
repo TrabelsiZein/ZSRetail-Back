@@ -1063,7 +1063,10 @@ when the cart then pays less. Never for a wider level or a lower priority. Befor
   that takes another promotion of the same level. The minimum quantity of a percentage or an amount still counts every piece of its target.
 - An offer that gives no free piece yet does not apply: the wider promotion is tried. The hint is sent only when the piece would be free.
 - Equal totals: the most lines on their item's own discount, then the smallest promotion id.
-- A line at an ERP price or discount keeps its path: an equal percentage or amount before the free pieces, and it never leaves an offer.
+- **A line at an ERP price or discount follows the same rules** (since the review of 2026-12-24; before, an equal percentage came
+  first and the line never left an offer). Only its ERP discount is apart: once a percentage or an amount is chosen, the better of
+  the two; an offer always wins over it, the line never leaves one for its ERP discount alone. All at an ERP price of 100, 2 X and
+  1 Y, "2+1" on both, 10 % on Y: 200 (290 before). 4 at 150 and 4 at 40, "3+2" and "2+2" on both: 420, whichever is older (680 or 600).
 - Every way the lines may leave is tried, within the limit of "How many ways a cart tries", below.
 - No query more. Test: `PromotionTieTest`, `ItemDiscountFreeOfferTest`, the time `PromotionCartSpeedTest`.
 

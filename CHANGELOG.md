@@ -70,6 +70,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   and the ways tried follow the size of the cart (12,000 for 5 lines, 1,000 for 60). Of 750 carts with many equal promotions, 24 paid
   up to 200 TND too much, none now. A line that leaves a "buy N, get M free" is counted right for the next promotion: before, some
   pieces were forgotten in rare carts. Faster too (`docs/modules/promotion.md`, "How many ways a cart tries").
+- **The best price between promotions: a line at an ERP price or discount follows the same rules.** The choice between promotions was
+  apart for these lines (an equal percentage first, never out of an offer). Now the level, the priority, then the lowest amount: 2 X
+  and 1 Y at an ERP price of 100, "2+1" on both and 10 % on Y: 200, no longer 290. As before: the ERP discount against a percentage or
+  an amount, the better of the two; free pieces win over it; it keeps B against a "buy A, get B" at a discount.
 - **The best price between promotions (ZEN): a line with a discount typed by hand.** The till says it (`manualDiscount` on each line of
   `POST /price-calculate` and `/price-calculate/cart`, optional): the line gets no promotion, no free piece and no offer, is not counted in a
   "buy N, get M free", still counts as A in a "buy A, get B"; the free piece goes to another line. Left out: as before. The right to

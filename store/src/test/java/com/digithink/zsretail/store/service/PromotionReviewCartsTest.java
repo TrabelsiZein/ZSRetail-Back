@@ -95,6 +95,64 @@ class PromotionReviewCartsTest {
 		assertPays(270, line(X, 2), line(Y, 2));
 	}
 
+	/** The ERP's discount or its price on these items: 0, none; 1, a discount of 10 %; 2, a price, the item's own amount. */
+	private void erp(int kind, long... items) {
+		for (long id : items) {
+			if (kind == 1) {
+				f.erpDiscount.put(id, 10.0);
+			} else if (kind == 2) {
+				f.salesPrice.put(id, f.items.get(id).getUnitPrice());
+			}
+		}
+	}
+
+	@Test
+	@DisplayName("Point 3: 2 X and 1 Y, \"2+1\" on both, 10 % on Y, one priority: 200, at an ERP price as without")
+	void freeAgainstAPercentageAtAnErpPrice() throws Exception {
+		for (int kind = 0; kind < 3; kind++) {
+			setUp();
+			item(X, 100, 0);
+			item(Y, 100, 0);
+			erp(kind, X, Y);
+			group(f.free("2+1", PromotionScope.ITEM_GROUP, 2, 1), 0, X, Y);
+			group(f.percent("10 %", PromotionScope.ITEM_GROUP, 10), 0, Y);
+			assertEquals(200, total(null, line(X, 2), line(Y, 1)), "ERP " + kind);
+		}
+	}
+
+	@Test
+	@DisplayName("Point 3: 4 at 150 and 4 at 40, \"3+2\" and \"2+2\" on both: 420, whichever is older, at an ERP price as without")
+	void twoFreeOffersAtAnErpPrice() throws Exception {
+		for (int kind = 0; kind < 3; kind++) {
+			for (boolean older : new boolean[] { true, false }) {
+				setUp();
+				item(X, 150, 0);
+				item(Y, 40, 0);
+				erp(kind, X, Y);
+				group(f.free("a", PromotionScope.ITEM_GROUP, older ? 3 : 2, 2), 0, X, Y);
+				group(f.free("b", PromotionScope.ITEM_GROUP, older ? 2 : 3, 2), 0, X, Y);
+				assertEquals(420, total(null, line(X, 4), line(Y, 4)), "ERP " + kind + ", " + older);
+			}
+		}
+	}
+
+	@Test
+	@DisplayName("Point 3: 1 at 40 with its own 35 %, 4 at 100 with an ERP discount, \"3+2\", \"3+1\" and \"1+1\" on every item: 226")
+	void severalFreeOffersAtAnErpPrice() throws Exception {
+		for (int kind = 0; kind < 3; kind++) {
+			setUp();
+			item(X, 40, 0);
+			item(Y, 100, 0);
+			f.itemDiscount("I1", 35);
+			erp(kind, Y);
+			f.free("3+2", PromotionScope.ALL_ITEMS, 3, 2);
+			f.free("3+1", PromotionScope.ALL_ITEMS, 3, 1);
+			f.free("1+1", PromotionScope.ALL_ITEMS, 1, 1);
+			assertEquals(226, total(null, line(Y, 4), line(X, 1)), "ERP " + kind);
+			assertEquals(226, total(null, line(Y, 3), line(X, 1), line(Y, 1)), "ERP " + kind + ", on two lines");
+		}
+	}
+
 	@Test
 	@DisplayName("Point 7: 8 lines, a \"buy A, get B\", a \"2+1\" and a percentage: 950.801")
 	void eightLines() {

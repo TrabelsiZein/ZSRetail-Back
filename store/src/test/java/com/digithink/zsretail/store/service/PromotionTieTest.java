@@ -263,23 +263,27 @@ class PromotionTieTest {
 	}
 
 	@Test
-	@DisplayName("At an ERP discount or price an equal percentage still comes before the free pieces, and the line never leaves")
-	void erpLineAsBefore() {
-		freeOffer(2, 1);
+	@DisplayName("At an ERP discount as any line: \"2+1\" and 10 % equal, 3 pieces: 200; 40 %: 180. Never out of the offer for its ERP 50 % alone")
+	void erpLine() {
+		Promotion offer = freeOffer(2, 1);
 		Promotion ten = percent(10);
 		f.erpDiscount.put(1L, 5.0);
-		assertPays(270, ten, 3);
+		assertPays(200, offer, 3);
+		ten.setDiscountPercentage(40.0);
+		assertPays(180, ten, 3);
 		f.promotions.remove(ten);
-		assertPays(200, f.promotions.get(0), 3);
+		assertPays(200, offer, 3);
+		f.erpDiscount.put(1L, 50.0);
+		assertPays(200, offer, 3);
 	}
 
 	@Test
-	@DisplayName("A piece at another discount is never one paid for the offer: 1 + 1 and 10 % equal, X and Y (ERP 5 %, so 10 %): 180, not 90")
+	@DisplayName("A piece at another discount is never one paid for the offer: 1 + 1 and 10 % equal, X and Y (ERP 5 %): 100, never 90; 2 X, 1 Y: 190")
 	void aPiecePaidHasNoOtherDiscount() {
 		Promotion offer = freeOffer(1, 1);
 		percent(10);
 		f.erpDiscount.put(2L, 5.0);
-		assertCart(180, line(1, 1), line(2, 1));
+		assertCart(100, line(1, 1), line(2, 1));
 		assertCart(190, line(1, 2), line(2, 1)); // the two X: one free
 		assertEquals(offer.getId(), scan(line(1, 2), line(2, 1)).getPromotionId());
 	}

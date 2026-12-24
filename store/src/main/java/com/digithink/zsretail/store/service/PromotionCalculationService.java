@@ -2343,7 +2343,7 @@ public class PromotionCalculationService {
 		return line.ownDiscount;
 	}
 
-	/** The line's price or discount is the ERP's: it never leaves a free promotion, and takes an equal percentage first, as before. */
+	/** The line's price or discount is the ERP's: it keeps it against a "buy A, get B" at a discount, as before (giveCross). */
 	private boolean atErpPrice(CartLine line, Reads reads) {
 		if (line.erpPrice == null) {
 			PricingResult price = pricing(line.item, line.quantity, reads);
@@ -2355,11 +2355,10 @@ public class PromotionCalculationService {
 
 	/**
 	 * A line in a free promotion that may leave it: for its item's own discount, a promotion of the same level and priority, or a
-	 * "buy A, get B" on it (step 5).
+	 * "buy A, get B" on it (step 5). Never for an ERP discount alone: a free promotion wins over it.
 	 */
 	private boolean mayLeave(CartLine line, ItemPromotions found, Cart cart) {
-		return takenByFree(found) && (!found.others.isEmpty() && !atErpPrice(line, cart.reads)
-				|| ownDiscount(line, cart.reads) || mayHaveCross(line, cart));
+		return takenByFree(found) && (!found.others.isEmpty() || ownDiscount(line, cart.reads) || mayHaveCross(line, cart));
 	}
 
 	/** A "buy A, get B" may be the line's; at an ERP price or discount, only its free pieces, as before. */
@@ -2408,8 +2407,9 @@ public class PromotionCalculationService {
 	 * of those lines leave it. A line leaves for one of those only, never for a wider level nor a lower priority; the promotion
 	 * counts the lines that stay, which go on to the next levels when it gives them nothing more. The cart that pays the least
 	 * wins; a tie keeps the most lines on their percentage, then the smallest promotion ids. Never by the place in the cart
-	 * (rank): the order of the lines does not change the total. Never for an ERP price or discount. No query more: what the
-	 * levels hold is read already.
+	 * (rank): the order of the lines does not change the total. A line at an ERP price or discount as any other: it leaves for an
+	 * equal promotion, compared with its ERP discount once chosen (ownPrice), never for that discount alone. No query more: what
+	 * the levels hold is read already.
 	 * <p>
 	 * The lines that share nothing are settled apart (Cart.groups), each group trying every way it has (search). WORK is the one
 	 * limit, shared between the groups by their lines.
@@ -3044,7 +3044,7 @@ public class PromotionCalculationService {
 		LevelPlan plan = plans.get(open);
 		if (plan == null) {
 			plan = new LevelPlan(open.stream().filter(line -> !choices(level, line, cart).all.isEmpty()).toArray(CartLine[]::new),
-					line -> choices(level, line, cart), line -> atErpPrice(line, cart.reads));
+					line -> choices(level, line, cart));
 			plans.put(open, plan);
 		}
 		return plan;
@@ -3054,7 +3054,6 @@ public class PromotionCalculationService {
 	private static final class LevelPlan {
 		/** The lines a promotion of the level reaches. */
 		final CartLine[] on;
-		final boolean[] erpPrice;
 		final Promotion[] promotions;
 		/** A "buy N, get M free": it counts only the lines it takes, a piece paid for it has no other discount. */
 		final boolean[] free;
@@ -3067,14 +3066,13 @@ public class PromotionCalculationService {
 		final int[][] all;
 		final int[][] may;
 
-		LevelPlan(CartLine[] on, Function<CartLine, Choices> choices, Predicate<CartLine> erp) {
+		LevelPlan(CartLine[] on, Function<CartLine, Choices> choices) {
 			this.on = on;
 			Map<Long, Integer> numbers = new HashMap<>();
 			List<Promotion> list = new ArrayList<>();
 			List<List<Integer>> reached = new ArrayList<>();
 			all = new int[on.length][];
 			may = new int[on.length][];
-			erpPrice = new boolean[on.length];
 			for (int i = 0; i < on.length; i++) {
 				int line = i;
 				Choices its = choices.apply(on[i]);
@@ -3085,7 +3083,6 @@ public class PromotionCalculationService {
 					return list.size() - 1;
 				})).distinct().peek(p -> reached.get(p).add(line)).toArray();
 				may[i] = on[i].manual ? new int[0] : its.may.stream().mapToInt(p -> numbers.get(p.getId())).toArray();
-				erpPrice[i] = erp.test(on[i]);
 			}
 			promotions = list.toArray(new Promotion[0]);
 			lines = new int[promotions.length][];
@@ -3108,7 +3105,7 @@ public class PromotionCalculationService {
 	/**
 	 * One way of a level: what each of its lines takes, with the lines that leave a free promotion (leaving). A line's best
 	 * promotion whose quantity is reached; one that left a free promotion takes a promotion of the same priority, or none: never a
-	 * lower priority, nor (resolve) a wider level. At an ERP price, a percentage or an amount comes before equal free pieces, as before.
+	 * lower priority, nor (resolve) a wider level.
 	 */
 	private static final class LevelWay {
 		final LevelPlan plan;
@@ -3174,27 +3171,15 @@ public class PromotionCalculationService {
 		}
 
 		private void pick(int line) {
-			int taken = -1, zeroFree = -1, discount = -1;
+			int taken = -1, zeroFree = -1;
 			for (int p : plan.may[line]) {
 				if (!leftFor(p, line) || !reaches(p, line, pieces[p])) {
 					continue;
 				}
 				zeroFree = zeroFree < 0 ? p : zeroFree;
-				if (plan.free[p] && freePieces(plan.promotions[p], pieces[p]) == 0) {
-					continue;
-				}
-				taken = taken < 0 ? p : taken;
-				if (plan.discount[p]) {
-					discount = p;
+				if (!plan.free[p] || freePieces(plan.promotions[p], pieces[p]) > 0) {
+					taken = p;
 					break;
-				}
-			}
-			if (plan.erpPrice[line] && discount >= 0 && plan.free[zeroFree]) {
-				if (plan.free[taken] && plan.priority[discount] == plan.priority[taken]) {
-					taken = discount;
-				}
-				if (plan.discount[taken] && plan.priority[zeroFree] == plan.priority[taken]) {
-					zeroFree = taken; // the percentage would still win with the piece
 				}
 			}
 			applied[line] = taken;
@@ -3241,8 +3226,7 @@ public class PromotionCalculationService {
 		/** The line would take p before what it holds: nothing, p itself, or a promotion after it. */
 		private boolean comesFirst(int p, int line) {
 			int held = applied[line];
-			if (leftPriority[line] != null && (held < 0 || !leftFor(p, line))
-					|| held >= 0 && plan.erpPrice[line] && plan.discount[held] && plan.priority[held] == plan.priority[p]) {
+			if (leftPriority[line] != null && (held < 0 || !leftFor(p, line))) {
 				return false;
 			}
 			for (int one : plan.may[line]) {

@@ -89,6 +89,8 @@ class PromotionRandomCartsTest {
 	private boolean equalOnly;
 	/** Two promotions in three are a "buy N, get M free", one in two before the others. */
 	private boolean severalFree;
+	/** Half of the discounts are the ERP's, and one line in five at an ERP price. */
+	private boolean erp;
 	/** One line in three has a discount typed by hand. */
 	private boolean typed;
 
@@ -156,7 +158,9 @@ class PromotionRandomCartsTest {
 	private String cart(List<CartItemDTO> lines) {
 		return lines.stream().map(l -> (l.isManualDiscount() ? "typed " : "") + l.getQuantity().toPlainString() + " x I" + l.getItemId() + " at "
 				+ f.items.get(l.getItemId()).getUnitPrice() + f.itemDiscounts.stream().filter(d -> d.getCode().equals("I" + l.getItemId()))
-						.map(d -> " own " + d.getPercentage()).collect(Collectors.joining()))
+						.map(d -> " own " + d.getPercentage()).collect(Collectors.joining())
+				+ (f.salesPrice.containsKey(l.getItemId()) ? " ERP price" : "")
+				+ (f.erpDiscount.containsKey(l.getItemId()) ? " ERP " + f.erpDiscount.get(l.getItemId()) : ""))
 				.collect(Collectors.joining(", ")) + "; "
 				+ f.promotions.stream().map(p -> p.getId() + " " + p.getScope() + " pr" + p.getPriority() + " "
 						+ p.getMinimumQuantity() + "->" + (p.getFreeQuantity() != null ? p.getFreeQuantity() + " free"
@@ -207,6 +211,16 @@ class PromotionRandomCartsTest {
 		assertTrue(with[0] > 200 && with[1] > 200, with[0] + ", " + with[1]);
 	}
 
+	@Test
+	@DisplayName("With lines at an ERP price or discount: the promotions chosen as on any line, the lowest total")
+	void erpLines() throws Exception {
+		erp = true;
+		int[] with = againstCalculator(51, 2500, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		assertTrue(with[0] > 500 && with[1] > 500, with[0] + ", " + with[1]);
+		equalOnly = true;
+		againstCalculator(52, 150, random -> 5, random -> 5 + random.nextInt(2));
+	}
+
 	/** So many drawn carts, each at the calculator's total; how many have an "N+M", and a "buy A, get B". */
 	private int[] againstCalculator(long seed, int count, ToIntFunction<Random> itemsOf, ToIntFunction<Random> promotionsOf)
 			throws Exception {
@@ -221,7 +235,12 @@ class PromotionRandomCartsTest {
 				Item item = f.item(id, family, prices[random.nextInt(5)]);
 				item.setDefaultVAT(0);
 				item.setNavItemNo(random.nextBoolean() ? "NA" : "NB");
-				if (random.nextInt(3) == 0) {
+				if (erp && random.nextInt(5) == 0) {
+					f.salesPrice.put(id, item.getUnitPrice());
+				}
+				if (erp && random.nextInt(3) == 0) {
+					f.erpDiscount.put(id, 10.0 * (1 + random.nextInt(6)));
+				} else if (random.nextInt(3) == 0 && !f.salesPrice.containsKey(id)) {
 					f.itemDiscount("I" + id, 10 * (1 + random.nextInt(6)));
 				}
 			}
@@ -248,8 +267,9 @@ class PromotionRandomCartsTest {
 			long expected = CartCalculator.paid(lines.stream().map(l -> {
 				int id = l.getItemId().intValue();
 				return new CartCalculator.Line(id, l.getQuantity().intValue(), Math.round(f.items.get(l.getItemId()).getUnitPrice() * 1000),
-						f.itemDiscounts.stream().filter(d -> d.getCode().equals("I" + id)).mapToInt(d -> d.getPercentage().intValue()).sum(),
-						l.isManualDiscount());
+						f.erpDiscount.containsKey(l.getItemId()) ? f.erpDiscount.get(l.getItemId()).intValue() : f.itemDiscounts.stream()
+								.filter(d -> d.getCode().equals("I" + id)).mapToInt(d -> d.getPercentage().intValue()).sum(),
+						l.isManualDiscount(), f.erpDiscount.containsKey(l.getItemId()) || f.salesPrice.containsKey(l.getItemId()));
 			}).collect(Collectors.toList()), f.promotions.stream().map(this::offer).collect(Collectors.toList()));
 			double total = total(answer, lines);
 			if (Math.round(total * 1000) != expected) {
