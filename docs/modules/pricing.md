@@ -246,7 +246,7 @@ price: preview 3.6 s, confirmation 4 to 7 s; 20,000 ERP numbers in REPLACE over 
 Excel 1 s more than a preview. Cancelling 20,000 codes: 6 to 9 s, 40,000: 12 to 19 s, a good part of it in the test's own list of the changes for the stores, not
 in the application; the preview of 40,000: 2 s; one planned change 0.2 s.
 
-Tests: `ItemDiscountChangesTest` (every rule, down to the rows), `ItemDiscountCancelTest`, `ItemDiscountAPITest`, `ItemDiscountReadsTest`,
+Tests: `ItemDiscountChangesTest` (every rule, down to the rows), `ItemDiscountCancelTest`, `ItemDiscountCancelAnyOrderTest`, `ItemDiscountAPITest`, `ItemDiscountReadsTest`,
 `ItemDiscountHistoryTablesTest` (the script), `ItemDiscountKeyTest` (the switch), `XlsxFirstSheetTest` (the reading: the
 cells as the whole workbook gives them, the files made to block the server).
 
