@@ -3,6 +3,7 @@ package com.digithink.zsretail.core.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -14,11 +15,14 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import com.digithink.zsretail.core.model.GeneralSetup;
 import com.digithink.zsretail.core.model.Item;
+import com.digithink.zsretail.core.repository.GeneralSetupChangeLogRepository;
 import com.digithink.zsretail.core.repository.GeneralSetupRepository;
 import com.digithink.zsretail.core.repository.ItemRepository;
+import com.digithink.zsretail.core.security.CurrentUserProvider;
 
 /**
  * 2.2.1, step 5: one tax stamp rule for both sides (TaxStampRule): ENABLE_TAX_STAMP reads as on with true in any case
@@ -120,6 +124,42 @@ public class TaxStampRuleTest {
 		}
 		assertEquals(0.1, TaxStampRule.amountOf(null));
 		assertEquals(1.0, TaxStampRule.amountOf(" 1000 "));
+	}
+
+	@Test
+	@DisplayName("3.12.0: saved on the General setup page (GeneralSetupService.updateFromAdmin), the switch and the amount are used at once, no restart")
+	void changedOnTheGeneralSetupPage() throws Exception {
+		TaxStampRule rule = rule("true", true);
+		GeneralSetupRepository setup = (GeneralSetupRepository) read(rule, "generalSetupRepository");
+		GeneralSetup active = setup.findByCode(TaxStampRule.SETTING).get();
+		active.setId(1L);
+		GeneralSetup amount = new GeneralSetup();
+		amount.setId(2L);
+		amount.setCode(TaxStampRule.AMOUNT_SETTING);
+		amount.setValeur("1000");
+		when(setup.findByCode(TaxStampRule.AMOUNT_SETTING)).thenReturn(Optional.of(amount));
+		when(setup.findById(1L)).thenReturn(Optional.of(active));
+		when(setup.findById(2L)).thenReturn(Optional.of(amount));
+		when(setup.save(any(GeneralSetup.class))).thenAnswer(call -> call.getArgument(0));
+		GeneralSetupService page = new GeneralSetupService();
+		ReflectionTestUtils.setField(page, "generalSetupRepository", setup);
+		ReflectionTestUtils.setField(page, "generalSetupChangeLogRepository", mock(GeneralSetupChangeLogRepository.class));
+		ReflectionTestUtils.setField(page, "currentUserProvider", mock(CurrentUserProvider.class));
+		ReflectionTestUtils.setField(page, "changeListeners", Arrays.asList(rule)); // as Spring gives it: every GeneralSetupChangeListener
+		assertEquals(1.0, rule.amount());
+		page.updateFromAdmin(2L, value("600"), null);
+		assertEquals(0.6, rule.amount());
+		page.updateFromAdmin(1L, value("false"), null);
+		assertEquals(0.0, rule.amount());
+		page.updateFromAdmin(2L, value("1000"), null);
+		page.updateFromAdmin(1L, value("true"), null);
+		assertEquals(1.0, rule.amount());
+	}
+
+	private static GeneralSetup value(String value) {
+		GeneralSetup sent = new GeneralSetup();
+		sent.setValeur(value);
+		return sent;
 	}
 
 	private static Object read(TaxStampRule rule, String fieldName) throws Exception {
