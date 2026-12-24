@@ -67,7 +67,7 @@ public enum EventCode {
 	 * 3.12.0, discounts per item (TillRightsGuard): a ticket refused (409) because an item's discount was lowered or stopped while
 	 * the cart was open; the items with the percentage sent and the one of now.
 	 */
-	ITEM_DISCOUNT_CHANGED(EventSubject.TICKET, NOTABLE, "Remise d'un article changée"),
+	ITEM_DISCOUNT_CHANGED(EventSubject.TICKET, NOTABLE, "Remise changée pendant la vente"),
 	/** Sent by the page that prints the duplicate: the ticket printer opens the drawer on every print. */
 	RECEIPT_REPRINTED(EventSubject.TICKET, ALERT, "Ticket réimprimé"),
 	PAYMENT_CHANGED(EventSubject.TICKET, ALERT, "Paiement modifié"),

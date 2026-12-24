@@ -58,7 +58,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   line, nor a held ticket's percentage come back with a larger amount: refused, as an amount without its right. The tills never send
   one.
 - The Excel file of the discounts per item: a formula never calculated (a file made by a program, never opened in Excel) is refused as
-  "no value"; it was read as 0 and removed the discount. A 0 typed still removes it.
+  "no value"; it was read as 0 and removed the discount. A 0 typed still removes it. The result in Excel says what to do with it, as
+  the screen does.
+- The Excel file of the discounts per item: a hidden first sheet is skipped, the first one the user sees is read.
+- The event `ITEM_DISCOUNT_CHANGED` is named "Remise changée pendant la vente", as on the screen.
 - The check of a ticket's discounts prices each line once, no longer twice (40 discounted lines: 40 calculations, not 80).
 - `docs/deploy-note.md`: what to do for the discounts per item after a head office database is restored from a backup.
 - The Excel file of the discounts per item is read as a stream and refused at line 20,001: a small file with 600,000 rows no longer

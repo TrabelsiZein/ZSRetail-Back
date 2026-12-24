@@ -29,7 +29,7 @@ import com.digithink.zsretail.core.utils.XlsxFirstSheet.Cell;
 
 /**
  * 3.12.0 (ZEN): the .xlsx file of the discounts per item, no Spring, no database (docs/modules/pricing.md, "The import of the
- * discounts per item"). Its first sheet, read as a stream (XlsxFirstSheet); the first row with content is the header, its columns found by name in French or
+ * discounts per item"). Its first visible sheet, read as a stream (XlsxFirstSheet); the first row with content is the header, its columns found by name in French or
  * English, the others ignored: the item number, and at least one of the percentage and the new price with VAT. A row empty in
  * these columns is skipped.
  * <p>

@@ -189,9 +189,11 @@ public final class ExportLabels {
 				"Inactive item or pack",
 				"مادة غير نشطة أو حزمة");
 		put("itemDiscount.reason.NO_VALUE",
-				"Ni remise ni nouveau prix",
-				"Neither a discount nor a new price",
-				"لا تخفيض ولا سعر جديد");
+				"Ni remise ni nouveau prix. Si la cellule contient une formule, ouvrez le fichier dans Excel, enregistrez-le, puis"
+						+ " choisissez-le de nouveau",
+				"Neither a discount nor a new price. If the cell holds a formula, open the file in Excel, save it, then choose it"
+						+ " again",
+				"لا تخفيض ولا سعر جديد. إذا كانت الخلية تحتوي على صيغة، فافتح الملف في إكسل واحفظه ثم اختره من جديد");
 		put("itemDiscount.reason.PERCENTAGE_UNREADABLE", "Remise illisible", "Unreadable discount", "تخفيض غير مقروء");
 		put("itemDiscount.reason.PERCENTAGE_DOUBTFUL",
 				"Remise entre 0 et 1 sans le signe % : à préciser",

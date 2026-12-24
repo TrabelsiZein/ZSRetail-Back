@@ -27,6 +27,7 @@ import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.SheetVisibility;
 import org.apache.poi.xssf.usermodel.XSSFCell;
 import org.apache.poi.xssf.usermodel.XSSFRichTextString;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -35,7 +36,7 @@ import org.junit.jupiter.api.Test;
 
 import com.digithink.zsretail.core.convention.service.ConventionCardExcel;
 
-/** 3.12.0: the first sheet read as a stream gives what the whole workbook gives, and a huge file is not kept. */
+/** 3.12.0: the first visible sheet read as a stream gives what the whole workbook gives, and a huge file is not kept. */
 class XlsxFirstSheetTest {
 
 	@Test
@@ -113,6 +114,38 @@ class XlsxFirstSheetTest {
 				(column, cell) -> cells.put(row + ":" + column, cell.notCalculated ? "not calculated"
 						: cell.text + "|" + cell.tooLong + "|" + cell.format)));
 		return cells;
+	}
+
+	@Test
+	@DisplayName("The first sheet hidden, or very hidden: the first one the user sees is read, in the order of the tabs; none visible: no"
+			+ " row")
+	void hiddenSheets() throws Exception {
+		SheetVisibility shown = SheetVisibility.VISIBLE;
+		SheetVisibility hidden = SheetVisibility.HIDDEN;
+		SheetVisibility veryHidden = SheetVisibility.VERY_HIDDEN;
+		assertEquals("{1:0=sheet 0|false|null}", streamed(sheets(shown, hidden, shown)).toString());
+		assertEquals("{1:0=sheet 1|false|null}", streamed(sheets(hidden, shown, shown)).toString());
+		assertEquals("{1:0=sheet 2|false|null}", streamed(sheets(veryHidden, hidden, shown)).toString());
+		assertEquals("{}", streamed(sheets(hidden, veryHidden)).toString());
+		// A tab moved to the front: its part keeps its number in the file
+		try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(sheets(hidden, shown, shown)));
+				ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+			workbook.setSheetOrder("tab 2", 0);
+			workbook.write(out);
+			assertEquals("{1:0=sheet 2|false|null}", streamed(out.toByteArray()).toString());
+		}
+	}
+
+	/** Sheets "tab 0", "tab 1"... in these states, each with its name in A1. */
+	private static byte[] sheets(SheetVisibility... states) throws IOException {
+		try (XSSFWorkbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+			for (int i = 0; i < states.length; i++) {
+				workbook.createSheet("tab " + i).createRow(0).createCell(0).setCellValue("sheet " + i);
+				workbook.setSheetVisibility(i, states[i]);
+			}
+			workbook.write(out);
+			return out.toByteArray();
+		}
 	}
 
 	@Test

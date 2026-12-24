@@ -102,7 +102,7 @@ Project `headoffice`, package `itemdiscount`. `ItemDiscountFile` reads the .xlsx
 database), `ItemDiscountChanges` is the **only place that writes** `item_discount` at the head office: it knows the codes changed.
 `item.unitPrice` is never written.
 
-**The file**: first sheet, columns found by name (French or English), others ignored: the item number, and "Remise %" or "Nouveau
+**The file**: first visible sheet (a hidden one is skipped), columns found by name (French or English), others ignored: the item number, and "Remise %" or "Nouveau
 prix TTC" or both. 20,000 lines, 5 MB at most. The sheet is read as a stream (`XlsxFirstSheet`, core) and the reading stops at line
 20,001: files of 20,000, 300,000 and 600,000 rows are read or refused with 32 MB of memory, where 600,000 rows took 1.3 GB. The
 file's list of texts is still kept whole (it comes before the lines), so a file made of long texts takes more; one larger than 200 MB

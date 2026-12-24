@@ -29,8 +29,9 @@ import org.xml.sax.XMLReader;
 import org.xml.sax.helpers.DefaultHandler;
 
 /**
- * 3.12.0: the first sheet of an .xlsx file read as a stream, row by row (POI's SAX reader, as LoyaltyImportFile): the sheet
- * is never held whole, and a reader that throws stops the reading there. The cells read as ConventionCardExcel.cellText reads
+ * 3.12.0: the first visible sheet of an .xlsx file read as a stream, row by row (POI's SAX reader, as LoyaltyImportFile). A
+ * sheet hidden in Excel (hidden, very hidden) is skipped: the user does not see it. The sheet is never held whole, and a
+ * reader that throws stops the reading there. The cells read as ConventionCardExcel.cellText reads
  * them on a whole workbook, a formula never calculated apart: its value is not known, it is not 0 (Cell.notCalculated). No
  * temporary file.
  * <p>
@@ -99,15 +100,18 @@ public final class XlsxFirstSheet {
 		void row(int number, SortedMap<Integer, Cell> cells);
 	}
 
-	/** What {@code rows} throws stops the reading and goes to the caller. A workbook without a sheet: no row. */
+	/** What {@code rows} throws stops the reading and goes to the caller. A workbook without a visible sheet: no row. */
 	public static void read(byte[] bytes, Rows rows) throws NotXlsx {
 		RuntimeException[] stopped = { null };
 		try (ZipFile zip = new ZipFile(new SeekableInMemoryByteChannel(bytes))) {
 			measure(zip);
 			try (OPCPackage file = OPCPackage.open(new ZipFileZipEntrySource(zip))) {
 				XSSFReader reader = new XSSFReader(file);
-				java.util.Iterator<InputStream> sheets = reader.getSheetsData();
-				if (!sheets.hasNext()) {
+				FirstVisible first = new FirstVisible();
+				try (InputStream workbook = reader.getWorkbookData()) {
+					parse(workbook, first);
+				}
+				if (first.id == null) {
 					return;
 				}
 				Texts texts = new Texts();
@@ -116,7 +120,7 @@ public final class XlsxFirstSheet {
 						parse(shared, texts);
 					}
 				}
-				try (InputStream sheet = sheets.next()) {
+				try (InputStream sheet = reader.getSheet(first.id)) {
 					parse(sheet, new Sheet(reader, texts, (number, cells) -> {
 						try {
 							rows.row(number, cells);
@@ -164,6 +168,24 @@ public final class XlsxFirstSheet {
 
 	private static String name(String localName, String qName) {
 		return localName == null || localName.isEmpty() ? qName : localName;
+	}
+
+	/** The workbook: its sheets in the order of their tabs, each with its state (none: visible) and the id of its part. */
+	private static final class FirstVisible extends DefaultHandler {
+		private String id;
+
+		@Override
+		public void startElement(String uri, String localName, String qName, Attributes attributes) {
+			String state = attributes.getValue("state");
+			if (id != null || !"sheet".equals(name(localName, qName)) || state != null && !"visible".equals(state)) {
+				return;
+			}
+			for (int i = 0; i < attributes.getLength(); i++) {
+				if (attributes.getQName(i).endsWith(":id")) { // r:id, whatever the prefix
+					id = attributes.getValue(i);
+				}
+			}
+		}
 	}
 
 	/** The characters of an element, the first ones only. */
