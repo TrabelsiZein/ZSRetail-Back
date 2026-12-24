@@ -27,6 +27,11 @@ public final class StorePaymentMethodsState {
 		WAITING,
 		/** The store cannot apply the present list and keeps its own: reason, details. */
 		REFUSED,
+		/**
+		 * The store could not write the present list for a technical cause (its database) and tries again at each heartbeat:
+		 * reason TECHNICAL_ERROR, details {kind, error}. It keeps its own list meanwhile.
+		 */
+		ERROR,
 		/** The store is older than 3.12.0. */
 		TOO_OLD,
 		/** The store never called the head office. */
@@ -39,7 +44,7 @@ public final class StorePaymentMethodsState {
 	private final Long storeId;
 	private final String code;
 	private final State state;
-	/** REFUSED only, as docs/modules/payment-methods-head-office.md lists them. */
+	/** REFUSED and ERROR only, as docs/modules/payment-methods-head-office.md lists them. */
 	private final String reason;
 	private final Map<String, String> details;
 
@@ -54,8 +59,9 @@ public final class StorePaymentMethodsState {
 	/** {@code version}: the version the head office announces; null: its list is not validated. */
 	public static StorePaymentMethodsState of(Store store, String version) {
 		State state = state(store, version);
-		return new StorePaymentMethodsState(store, state,
-				state == State.REFUSED ? read(store.getPaymentMethodsRefusal()) : new Refusal());
+		Refusal refusal = state == State.REFUSED ? read(store.getPaymentMethodsRefusal()) : new Refusal();
+		return new StorePaymentMethodsState(store, HeadOfficeHeartbeatDTO.PaymentMethods.TECHNICAL_ERROR.equals(refusal.reason)
+				? State.ERROR : state, refusal);
 	}
 
 	private static State state(Store store, String version) {

@@ -108,9 +108,19 @@ Refused whole, the store keeps its own list and goes on selling:
 
 A refused version is asked again by the copies down (30 minutes) or "Run now", and at once when the head office changes its list.
 
+**A technical error is not a refusal.** The store's database could not write the list (a deadlock, a timeout, a constraint): nothing is
+written, the store keeps its own list and asks again **at each heartbeat**. Until it works:
+
+- the store's page and the head office say `ERROR` with the reason `TECHNICAL_ERROR` and `details: {kind, cause, error}`: `kind` is
+  `DEADLOCK`, `TIMEOUT`, `CONSTRAINT` or `OTHER`, `cause` the exception's class, `error` its text on one line, 200 characters at most;
+- the store's log has **one** ERROR line with the stack trace while the kind and the cause stay the same (a debug line for each
+  further try), and one INFO line when a list is handled again; the communications log has its one row, as before;
+- it is kept in memory only: gone at the next list applied or refused, and at a restart (which asks for the list again).
+
 `GET /payment-method/head-office-state` (a store with `HEAD_OFFICE` only; any user):
 `{state, version, receivedAt, reason, details}`, with `state` one of `RECEIVED`, `WAITING` (not received yet), `REFUSED` (then `reason` and
-`details`), `HEAD_OFFICE_NOT_READY` (the list is not validated, or the head office is older).
+`details`), `ERROR` (a technical error: `TECHNICAL_ERROR` and its details), `HEAD_OFFICE_NOT_READY` (the list is not validated, or the
+head office is older).
 
 ## The state of each store, at the head office
 
@@ -125,6 +135,7 @@ page, or of the payment methods): `[{storeId, code, state, reason, details}]`.
 | `RECEIVED` | It has the present list |
 | `WAITING` | It does not have the present list yet (a few minutes after a change; a few seconds after its start) |
 | `REFUSED` | It cannot apply the present list and keeps its own: `reason` and `details` of the table above |
+| `ERROR` | Its database could not write the present list; it keeps its own and tries again at each heartbeat: `reason` `TECHNICAL_ERROR`, `details` `{kind, cause, error}`. Told in the refusal's columns of `ho_store`: no new column |
 | `TOO_OLD` | Its version is before 3.12.0 |
 | `UNKNOWN` | It never called the head office |
 

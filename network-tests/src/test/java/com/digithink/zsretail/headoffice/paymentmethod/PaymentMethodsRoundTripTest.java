@@ -359,7 +359,8 @@ class PaymentMethodsRoundTripTest {
 	}
 
 	@Test
-	@DisplayName("The store's database fails while it writes: nothing changed, asked again at the next heartbeat, no hurry")
+	@DisplayName("The store's database fails while it writes: nothing changed, asked again at the next heartbeat, no hurry; the"
+			+ " store's page and the head office say the error with a short reason, until the next success")
 	void databaseFails() {
 		office.list.validate();
 		renameAtTheOffice("CLIENT_CHEQUE", "Chèque bancaire");
@@ -368,9 +369,24 @@ class PaymentMethodsRoundTripTest {
 		assertEquals(LinkJobResult.SUCCESS, run.getResult());
 		assertFalse(run.isRunAgainSoon());
 		assertEquals("Chèque", name("CLIENT_CHEQUE"));
+		assertEquals("WAITING", atTheOffice(), "not told yet: at the next heartbeat");
+		assertEquals(1, pulls);
+
+		// 3.12.0, after the review: said to the head office at the next heartbeat, which tries again
+		heartbeat.run();
+		assertEquals(2, pulls, "a technical error is tried again at each heartbeat");
+		String told = atTheOffice();
+		assertTrue(told.startsWith("ERROR TECHNICAL_ERROR {kind=OTHER, cause="), told);
+		assertTrue(told.toLowerCase().contains("hol_down_record"), told);
+		assertEquals(1, exchanges.stream().filter(row -> row.getResult() == LinkJobResult.ERROR).count(),
+				"one line of the exchange log for the two failures");
+
 		store.jdbc.execute("alter table gone rename to hol_down_record");
 		heartbeat.run();
 		assertEquals("Chèque bancaire", name("CLIENT_CHEQUE"));
+		assertEquals("RECEIVED", handler.state().get("state").toString());
+		heartbeat.run();
+		assertEquals("RECEIVED", atTheOffice());
 	}
 
 	@Test

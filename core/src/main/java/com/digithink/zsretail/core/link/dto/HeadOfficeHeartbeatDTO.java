@@ -52,6 +52,13 @@ public class HeadOfficeHeartbeatDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	@JsonIgnoreProperties(ignoreUnknown = true)
 	public static class PaymentMethods {
+
+		/**
+		 * The reason of a list the store could not write for a technical cause (its database: a deadlock, a timeout, a
+		 * constraint), with {@code details} {kind, error}: not a refusal of the list, the store tries again at each heartbeat.
+		 */
+		public static final String TECHNICAL_ERROR = "TECHNICAL_ERROR";
+
 		private String version;
 		private String refusedVersion;
 		/** CODE_OTHER_TYPE, BEHAVIOUR_USED... (docs/modules/payment-methods-head-office.md). */

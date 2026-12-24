@@ -142,6 +142,11 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   switched off, whatever its behaviour there. The store's row keeps its own behaviour and is switched off. Now that the head
   office never deletes a method its stores may know, "switch it off and create another code" puts a refusing store right from the
   head office alone.
+- **After the review, a technical error at the store** (a deadlock, a timeout, a constraint while it writes the list): the head
+  office's Stores page and the store's page say `ERROR` with a short reason (`TECHNICAL_ERROR`, its kind and one line of text)
+  instead of "waiting"; the store's log has one ERROR line while the error stays the same, not one per heartbeat. The store still
+  tries again at each heartbeat and the error goes away at the next list applied. A list whose transaction failed at the commit
+  is no longer reported as received.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 
