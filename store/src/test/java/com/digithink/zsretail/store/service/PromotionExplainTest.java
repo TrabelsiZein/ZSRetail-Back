@@ -330,6 +330,11 @@ class PromotionExplainTest {
 		forMembers(f.onFamily(f.percent("MEM-40", PromotionScope.ITEM_FAMILY, 40), f1));
 		ex = check(1, 1, new ArrayList<>(), cart, null, GOLD);
 		assertEquals("NOT_APPLIED SMALLER_DISCOUNT by BUY3-GET1-50", reason(ex, "MEM-40"), "the member's 60 against 50");
+		assertEquals(59.5, ex.getLineNet(), 1e-9, "item 1 at 119: 71.4 at the member's 40 %, 59.5 at the offer's 50 %: the least");
+		forMembers(f.onFamily(f.percent("MEM-60", PromotionScope.ITEM_FAMILY, 60), f1));
+		ex = check(1, 1, new ArrayList<>(), cart, null, GOLD);
+		assertEquals("APPLIED", reason(ex, "MEM-60"));
+		assertEquals(47.6, ex.getLineNet(), 1e-9, "the member's 60 % pays less than the offer's 59.5");
 
 		f.later.clear();
 		ex = alone(3, 2);
