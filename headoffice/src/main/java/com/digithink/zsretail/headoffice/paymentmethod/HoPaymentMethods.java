@@ -16,6 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.convention.service.ConventionMethodCodes;
+import com.digithink.zsretail.core.link.dto.PaymentMethodListDTO;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
 import com.digithink.zsretail.core.repository.PaymentMethodRepository;
@@ -44,15 +45,17 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 
 	private final PaymentMethodRepository methods;
 	private final HoPaymentMethodLists lists;
+	private final HoPaymentMethodHistory history;
 	private final ConventionMethodCodes conventions;
 	private final CurrentUserProvider users;
 	private final EntityManager entities;
 	private final ObjectMapper mapper;
 	private final TransactionTemplate transaction;
 
-	public HoPaymentMethods(PaymentMethodRepository methods, HoPaymentMethodLists lists, ConventionMethodCodes conventions,
-			CurrentUserProvider users, EntityManager entities, ObjectMapper mapper,
+	public HoPaymentMethods(PaymentMethodRepository methods, HoPaymentMethodLists lists, HoPaymentMethodHistory history,
+			ConventionMethodCodes conventions, CurrentUserProvider users, EntityManager entities, ObjectMapper mapper,
 			PlatformTransactionManager transactions) {
+		this.history = history;
 		this.methods = methods;
 		this.lists = lists;
 		this.conventions = conventions;
@@ -106,6 +109,7 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 			entities.clear(); // what the request read before (the method it changes included) is not the list as stored
 			lists.lock();
 			Map<Long, String> before = codes();
+			PaymentMethodListDTO listBefore = lists.content();
 			ResponseEntity<?> answer = change.get();
 			if (!answer.getStatusCode().is2xxSuccessful()) {
 				status.setRollbackOnly();
@@ -119,7 +123,9 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 					renamed.put(code, after.get(id));
 				}
 			});
-			int followed = conventions.follow(renamed, after.values(), users.getCurrentUserName());
+			String user = users.getCurrentUserName();
+			int followed = conventions.follow(renamed, after.values(), user);
+			history.compared(user, listBefore, lists.content(), renamed);
 			lists.publish();
 			return renamed.isEmpty() ? answer : withConventions(answer, followed);
 		});
@@ -131,6 +137,7 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 		if (PaymentMethodService.settingCodes().contains(code)) {
 			lists.lock();
 			entities.flush();
+			history.setting(users.getCurrentUserName(), code, oldValue, newValue);
 			lists.publish();
 		}
 	}

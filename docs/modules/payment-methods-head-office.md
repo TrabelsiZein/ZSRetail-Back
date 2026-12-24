@@ -115,6 +115,18 @@ page, or of the payment methods): `[{storeId, code, state, reason, details}]`.
 
 A store that stopped calling keeps its last state: read it with the page's own "last contact".
 
+## The history
+
+`GET /admin/headoffice/payment-methods/history?page=0&size=50` (`read:admin-headoffice-payment-methods`; at most 200 a page), the last
+change first: `{total, page, size, rows: [{id, changedAt, changedBy, action, methodCode, methodName, subject, changes: [{field, old, new}]}]}`.
+
+- `action`: `VALIDATED`, `METHOD_CREATED`, `METHOD_CHANGED`, `METHOD_DELETED`, `TICKET_CREATED`, `TICKET_CHANGED`, `TICKET_DELETED`
+  (`subject`: the ticket's code), `SETTING_CHANGED` (`subject`: the setting's code).
+- `field`: the field's name in the API (`code`, `name`, `active`, `layout.barcodeLength`...). `old` or `new` absent: empty.
+
+`HoPaymentMethodHistory` compares the whole list before and after the change, in its transaction (table `ho_payment_method_change`). A
+save that changes nothing writes nothing. A change made by a script on the tables is not in it.
+
 ## Where the code is
 
 | What | Where |

@@ -25,6 +25,7 @@ import org.springframework.boot.orm.jpa.hibernate.SpringImplicitNamingStrategy;
 import org.springframework.boot.orm.jpa.hibernate.SpringPhysicalNamingStrategy;
 
 import com.digithink.zsretail.headoffice.model.Store;
+import com.digithink.zsretail.headoffice.paymentmethod.model.HoPaymentMethodChange;
 import com.digithink.zsretail.headoffice.paymentmethod.model.HoPaymentMethodList;
 
 /**
@@ -33,7 +34,7 @@ import com.digithink.zsretail.headoffice.paymentmethod.model.HoPaymentMethodList
  */
 class HoPaymentMethodTablesTest {
 
-	private static final Class<?>[] ENTITIES = { HoPaymentMethodList.class };
+	private static final Class<?>[] ENTITIES = { HoPaymentMethodList.class, HoPaymentMethodChange.class };
 
 	@Test
 	@DisplayName("The section holds every statement Hibernate writes for its tables, each guarded")

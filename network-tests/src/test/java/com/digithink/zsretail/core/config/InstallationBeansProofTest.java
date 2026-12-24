@@ -76,7 +76,7 @@ class InstallationBeansProofTest {
 	static final List<String> ERP_CONDITIONS = Arrays.asList("OnErpAbilityCondition", "OnErpConnectorCondition");
 
 	/** Every class and @Bean method these questions decide, by name: a lost or new annotation shows here. */
-	static final int EXPECTED_DECIDED = 198; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
+	static final int EXPECTED_DECIDED = 199; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
 	// POS: the sale tags hook, the POS service and its API; item variants (ZEN), step 9: the stores'
 	// ERP customers for the invoices read (HoErpInvoiceCustomers); 3.1.1, orders to the head office: the API, the
 	// service, the status writer, the draft index (store); the reception and admin APIs, the service, the posting
@@ -142,7 +142,8 @@ class InstallationBeansProofTest {
 	// (PaymentMethodSettingsCheck, core, PAYMENT_METHODS_FROM_HEAD_OFFICE) (191 to 192);
 	// step B3: the head office's rules and transaction (HoPaymentMethods, HEAD_OFFICE) (192 to 193);
 	// step B4: the list for the stores and its API (HoPaymentMethodLists, HoPaymentMethodListAPI, HEAD_OFFICE) (193 to 195);
-	// step B5: the store side, the handler, the writer, the state API (PAYMENT_METHODS_FROM_HEAD_OFFICE) (195 to 198)
+	// step B5: the store side, the handler, the writer, the state API (PAYMENT_METHODS_FROM_HEAD_OFFICE) (195 to 198);
+	// step B7: the head office's history (HoPaymentMethodHistory, HEAD_OFFICE) (198 to 199)
 
 	/** True for an annotation whose condition is an installation question (a class of config, not an ERP one). */
 	static boolean isQuestion(Annotation annotation) {

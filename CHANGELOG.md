@@ -114,6 +114,9 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
 - **Step B6, DB script**: each store's state for the Stores page (`GET /admin/headoffice/payment-methods/stores`): received, waiting,
   refused with the reason, the list not validated, the store decides itself, version too old. Told in the store's heartbeat, saved
   in the same update as before (four columns of `ho_store`).
+- **Step B7, DB script**: the history of the head office's payment methods, who, when, before and after, for the methods, their
+  accepted tickets, the four settings and the validation (`GET /admin/headoffice/payment-methods/history`, table
+  `ho_payment_method_change`).
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

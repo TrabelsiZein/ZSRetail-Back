@@ -54,13 +54,15 @@ public class HoPaymentMethodLists implements DownDomainProvider {
 	private final AcceptedTicketRepository tickets;
 	private final GeneralSetupRepository settings;
 	private final HoPaymentMethodListRepository lists;
+	private final HoPaymentMethodHistory history;
 	private final TransactionTemplate transaction;
 	/** Looked up at the call: the feed itself collects the providers, this one included. */
 	private final Supplier<CopiesDownFeed> stores;
 
 	public HoPaymentMethodLists(PaymentMethodRepository methods, AcceptedTicketRepository tickets,
-			GeneralSetupRepository settings, HoPaymentMethodListRepository lists, ObjectProvider<CopiesDownFeed> stores,
-			PlatformTransactionManager transactions) {
+			GeneralSetupRepository settings, HoPaymentMethodListRepository lists, HoPaymentMethodHistory history,
+			ObjectProvider<CopiesDownFeed> stores, PlatformTransactionManager transactions) {
+		this.history = history;
 		this.methods = methods;
 		this.tickets = tickets;
 		this.settings = settings;
@@ -113,6 +115,7 @@ public class HoPaymentMethodLists implements DownDomainProvider {
 			HoPaymentMethodList row = new HoPaymentMethodList();
 			row.setValidatedAt(LocalDateTime.now());
 			row.setValidatedBy(user);
+			history.validated(user);
 			return announce(row, content().getVersion());
 		});
 	}

@@ -62,7 +62,7 @@ public final class HoPaymentBed implements AutoCloseable {
 		context = JpaContext.start(name, "headoffice", Collections.singletonMap("node.type", "HEAD_OFFICE"),
 				new ObjectMapper().registerModule(new JavaTimeModule()), request, users, mock(ApplicationModeService.class),
 				GeneralSetupService.class, PaymentMethodService.class, AcceptedTicketService.class, HoPaymentMethodUses.class,
-				ConventionMethodCodes.class, HoConventionService.class, CopiesDownFeed.class, HoPaymentMethods.class,
+				ConventionMethodCodes.class, HoConventionService.class, CopiesDownFeed.class, HoPaymentMethods.class, HoPaymentMethodHistory.class,
 				HoPaymentMethodLists.class, HoReceivedPaymentCodes.class, HoPaymentMethodListAPI.class,
 				PaymentMethodAPI.class, AcceptedTicketAPI.class);
 		list = context.getBean(HoPaymentMethodListAPI.class);

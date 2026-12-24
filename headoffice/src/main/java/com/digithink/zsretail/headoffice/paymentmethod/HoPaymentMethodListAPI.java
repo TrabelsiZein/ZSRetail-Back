@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
@@ -38,9 +39,11 @@ public class HoPaymentMethodListAPI {
 	private final HoReceivedPaymentCodes received;
 	private final CurrentUserProvider users;
 	private final StoreRepository stores;
+	private final HoPaymentMethodHistory history;
 
 	public HoPaymentMethodListAPI(HoPaymentMethodLists lists, HoReceivedPaymentCodes received, CurrentUserProvider users,
-			StoreRepository stores) {
+			StoreRepository stores, HoPaymentMethodHistory history) {
+		this.history = history;
 		this.stores = stores;
 		this.lists = lists;
 		this.received = received;
@@ -53,9 +56,8 @@ public class HoPaymentMethodListAPI {
 	 */
 	@GetMapping("/state")
 	public ResponseEntity<?> state() {
-		if (!users.currentUserHasPermission(AcceptedTicketAPI.HEAD_OFFICE_READ_PERMISSION) && !canWrite()) {
-			return refused(HttpStatus.FORBIDDEN, new Refusal("FORBIDDEN", "The payment methods of the stores need the right "
-					+ AcceptedTicketAPI.HEAD_OFFICE_READ_PERMISSION + "."));
+		if (!canRead()) {
+			return noRead();
 		}
 		PaymentMethodListDTO content = lists.content();
 		Map<String, Object> state = new LinkedHashMap<>();
@@ -79,14 +81,19 @@ public class HoPaymentMethodListAPI {
 	 */
 	@GetMapping("/stores")
 	public ResponseEntity<?> stores() {
-		if (!users.currentUserHasPermission(STORES_PERMISSION)
-				&& !users.currentUserHasPermission(AcceptedTicketAPI.HEAD_OFFICE_READ_PERMISSION) && !canWrite()) {
+		if (!users.currentUserHasPermission(STORES_PERMISSION) && !canRead()) {
 			return refused(HttpStatus.FORBIDDEN, new Refusal("FORBIDDEN", "The state of the stores needs the right "
 					+ STORES_PERMISSION + "."));
 		}
 		String version = lists.version();
 		return ResponseEntity.ok(stores.findAll().stream().sorted(Comparator.comparing(Store::getCode))
 				.map(store -> StorePaymentMethodsState.of(store, version)).collect(Collectors.toList()));
+	}
+
+	/** Who changed what and when, the last change first (HoPaymentMethodHistory#page). */
+	@GetMapping("/history")
+	public ResponseEntity<?> history(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+		return canRead() ? ResponseEntity.ok(history.page(page, size)) : noRead();
 	}
 
 	/** The list is ready: the stores may receive it. 409 REQUIRED_METHOD without an active cash and return voucher. */
@@ -102,6 +109,15 @@ public class HoPaymentMethodListAPI {
 			return refused(HttpStatus.CONFLICT, refusal);
 		}
 		return state();
+	}
+
+	private boolean canRead() {
+		return users.currentUserHasPermission(AcceptedTicketAPI.HEAD_OFFICE_READ_PERMISSION) || canWrite();
+	}
+
+	private static ResponseEntity<?> noRead() {
+		return refused(HttpStatus.FORBIDDEN, new Refusal("FORBIDDEN", "The payment methods of the stores need the right "
+				+ AcceptedTicketAPI.HEAD_OFFICE_READ_PERMISSION + "."));
 	}
 
 	private boolean canWrite() {
