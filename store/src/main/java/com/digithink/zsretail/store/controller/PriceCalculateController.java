@@ -19,6 +19,7 @@ import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
 import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
 import com.digithink.zsretail.store.dto.PriceCalculateRequestDTO;
 import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
+import com.digithink.zsretail.store.dto.PricingFailureDTO;
 import com.digithink.zsretail.store.service.PromotionCalculationService;
 
 import lombok.extern.log4j.Log4j2;
@@ -75,7 +76,11 @@ public class PriceCalculateController {
 			log.warn("PriceCalculateController::calculateItemPrice:badRequest: {}", e.getMessage());
 			return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
 		} catch (Exception e) {
-			log.error("PriceCalculateController::calculateItemPrice:error: {}", e.getMessage(), e);
+			log.error("PriceCalculateController::calculateItemPrice:error: {}. {}. Item {} x {}{}, cart of {}", e.getMessage(),
+					CartFailureText.who(), request.getItemId(), request.getQuantity(),
+					CartFailureText.ticket(request.getCustomerId(), request.getLoyaltyMemberId(), request.getConventionCardNumber(),
+							request.getAppliedCodes()),
+					CartFailureText.lines(request.getCartLines(), null), e); // 3.12.0: the cart
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 					.body(Map.of("error", "Calculation failed: " + e.getMessage()));
 		}
@@ -151,10 +156,22 @@ public class PriceCalculateController {
 			return ResponseEntity.ok(response);
 
 		} catch (Exception e) {
-			log.error("PriceCalculateController::calculateCartPromotion:error: {}", e.getMessage(), e);
+			log.error("PriceCalculateController::calculateCartPromotion:error: {}. {}. {}", e.getMessage(), CartFailureText.who(),
+					CartFailureText.of(request, null), e); // 3.12.0: the cart
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 					.body(Map.of("error", "Cart calculation failed: " + e.getMessage()));
 		}
+	}
+
+	/**
+	 * 3.12.0: a calculation that failed at the POS and stopped the payment, written in the log with its cart, the ones that never came here
+	 * included (no network, no answer in time, an error of the page). Sent by the page (ZSRetail-Front libs/pricing-failure.js). Nothing is
+	 * saved or read.
+	 */
+	@PostMapping("/failed")
+	public ResponseEntity<Void> calculationFailed(@RequestBody PricingFailureDTO failure) {
+		log.error(CartFailureText.of(failure));
+		return ResponseEntity.noContent().build();
 	}
 
 	/**

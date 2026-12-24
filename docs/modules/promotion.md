@@ -56,6 +56,8 @@
 - **`controller/PriceCalculateController.java`** — Three endpoints:
   - `POST /price-calculate` — per item (called on scan, qty change, customer change, item-scope code applied)
   - `POST /price-calculate/cart` — cart-level (called on proceed to payment, CART-scope code applied)
+  - `POST /price-calculate/failed` — 3.12.0: a calculation that failed and stopped the payment, written in the back end's log with its cart
+    (ERROR, "Payment blocked at the POS"; `CartFailureText`), those that never reached the back end included; nothing saved, no query
   - `GET /price-calculate/promo-code/{code}` — validates a promo code before adding it
 - **`core/dto/report/PromotionReportRowDTO.java`** — `{ promotionCode, promotionName, promotionType, nbTickets, totalDiscount, revenueInfluenced, totalExtraDiscount }` (the last since 3.11.0: "Remise supplémentaire")
 

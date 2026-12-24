@@ -98,6 +98,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   and Arabic at once: the page of before 3.12.0 shows it as it is. No query. `GET /config` says the minimum (`posPageMinimum`, null on a
   head office). **Raised by hand, only when an older page would give wrong prices or save wrong data**: a correction of the front alone or
   of the back end alone blocks nobody (`docs/deploy-note.md`, "The page number").
+- **A calculation that fails and blocks the payment is in the back end's log** (level ERROR), so that support finds the cart: the error, the user,
+  the POS's address, the cart's id (the event log's), the held ticket, the total, the promo codes and every line. Failed in the back end: with
+  its trace. Never arrived (no network, no answer in time, an error of the page): said by the page, as soon as the network is back
+  (`POST /price-calculate/failed`, any logged user, nothing saved, no query). Search "Payment blocked at the POS".
 
 ### Before deployment (a database at 3.11.0)
 1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0
