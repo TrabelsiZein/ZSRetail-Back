@@ -8,6 +8,36 @@ When one is taken, it moves to its module doc and the CHANGELOG, and leaves this
 Seen 2026-12-23: `eventlog.enabled=true` refuses its start. Its changes of the discounts per item are in their own history only
 (`pricing.md`, "The import of the discounts per item").
 
+## A head office database restored from a backup: the stores do not follow
+
+Seen 2026-12-23 (review of the discounts per item). **To solve before the go-live of a head office with its stores.** A store asks for
+the changes after the number of the last one it received (`hol_down_cursor`). A restored head office counts again from an older
+number, for every kind of data sent down: catalogue, promotions, conventions and cards, loyalty members, supply, ticket templates,
+uses of the vouchers, discounts per item.
+- What was created after the backup stays at the stores: nothing tells them to remove it (a promotion goes on, a blocked card
+  stays blocked).
+- When the head office has written again and its number has caught up with the store's, the changes made in between are never
+  received, and nothing says so.
+- The other way, the tickets, returns, loyalty movements and confirmations sent up after the backup are marked as sent at the
+  store: they are not sent again, and the head office does not have them.
+
+**One general way, not one per kind of data**: the stores start again from zero and replace. The head office has an identifier of its
+database's life, changed after a restore (by the operator, or found by itself when a store reports a number the head office never
+gave) and told in the heartbeat answer. A store that hears another identifier marks its copies, asks for everything from the
+beginning, and once all is received removes (or sets inactive) what is still marked; it sends again what it sent since the backup's
+date (the head office already recognises a copy it has). Until then, for the discounts per item only, by hand:
+`deploy-note.md`, "A head office database restored from a backup".
+
+## The server believes the unit price and the line total the till sends
+
+Seen 2026-12-23 (review of the discounts per item). At the sale, on hold and at the payment, `SalesHeaderService` saves the unit
+price, the line totals and the ticket total of the request. The server checks the discounts (`TillRightsGuard`: the source, the
+percentage, the amount against the percentage of the line sent), not the price they apply to: a request made by hand, or a till
+whose catalogue is late, sells at another price and no right is asked. A fix: the unit price compared with the price calculation's
+for the item, the customer and the quantity (a price changed by hand would need its right, as a discount does), the line total worked
+out again from the price, the quantity and the discount, and the ticket total from its lines; first as an event of the log only, to
+see what the tills in use really send.
+
 ## Split bill of a table ticket (`SalesHeaderService.splitAndPay`)
 
 Seen 2026-11-02 (cost topic, step 2). Since 3.1.2 the lines paid apart leave the stock with their SALE movements, keep

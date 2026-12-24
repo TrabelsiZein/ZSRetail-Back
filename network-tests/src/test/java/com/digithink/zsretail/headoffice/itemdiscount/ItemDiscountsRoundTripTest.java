@@ -355,6 +355,69 @@ class ItemDiscountsRoundTripTest {
 		assertEquals("70", pays("A"));
 	}
 
+	/** The steps of docs/deploy-note.md, "A head office database restored from a backup: the discounts per item". */
+	private static final String EXPECTED = "SELECT COUNT(*) FROM item_discount d WHERE d.start_date > CAST(GETDATE() AS date) OR"
+			+ " ((d.end_date IS NULL OR d.end_date >= CAST(GETDATE() AS date)) AND NOT EXISTS (SELECT 1 FROM item_discount o WHERE"
+			+ " o.code = d.code AND o.start_date > d.start_date AND o.start_date <= CAST(GETDATE() AS date)))";
+	private static final String MARK = "UPDATE item_discount SET origin = 'LOCAL'";
+	private static final String FROM_ZERO = "DELETE FROM hol_down_cursor WHERE domain = 'ITEM_DISCOUNTS'";
+	private static final String RECEIVED = "SELECT COUNT(*) FROM item_discount WHERE origin = 'HEAD_OFFICE'";
+	private static final String REMOVE = "DELETE FROM item_discount WHERE origin = 'LOCAL'";
+
+	@Test
+	@DisplayName("The head office restored from a backup: the steps of the deploy note put the store back on it, no price moves before"
+			+ " the last one")
+	void restoredHeadOffice() throws Exception {
+		String note = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("..", "docs", "deploy-note.md")),
+				java.nio.charset.StandardCharsets.UTF_8);
+		for (String step : new String[] { EXPECTED, MARK, FROM_ZERO, RECEIVED, REMOVE }) {
+			assertTrue(note.contains(step), step);
+		}
+		restore(false);
+		assertEquals("[A 20 0..]", shop.rows().toString());
+	}
+
+	@Test
+	@DisplayName("The same when it was written again and its number passed the store's: the change the store had missed is there too")
+	void restoredHeadOfficeWrittenAgain() {
+		restore(true);
+		assertEquals("75", pays("A", TODAY.plusDays(1)));
+	}
+
+	private void restore(boolean writtenAgain) {
+		office.imports(add(), line("A", 20));
+		office.imports(add(), line("N", 40)); // after the backup
+		heartbeat.run();
+		office.close();
+		office = new ItemDiscountBed("roundtriprestored");
+		office.item("A", null, "100");
+		office.imports(add(), line("A", 20));
+		if (writtenAgain) {
+			office.imports(add(1, null), line("A", 25)); // the number the store has: never asked
+			office.item("B", null, "100");
+			office.imports(add(), line("B", 30));
+		}
+		heartbeat.run();
+		assertEquals("80 80 60", pays("A") + " " + pays("A", TODAY.plusDays(1)) + " " + pays("N~M"), "why the steps are needed");
+
+		int expected = office.jdbc.queryForObject(EXPECTED, Integer.class);
+		shop.jdbc.update(MARK);
+		cursors.clear(); // FROM_ZERO
+		assertEquals(0, shop.jdbc.queryForObject(RECEIVED, Integer.class), "not received yet: nothing would be deleted");
+		assertEquals("80 60", pays("A") + " " + pays("N~M"), "the prices do not move");
+		heartbeat.run();
+		assertEquals(expected, shop.jdbc.queryForObject(RECEIVED, Integer.class));
+		assertEquals("80 60", pays("A") + " " + pays("N~M"));
+		assertEquals(1, shop.jdbc.update(REMOVE));
+		assertEquals(office.rows(), shop.rows());
+		assertEquals("80 100", pays("A") + " " + pays("N~M"));
+		office.changes.set("A", BigDecimal.TEN, null, new Options(TODAY, null, false), false, ZEN); // the next change arrives
+		heartbeat.run();
+		assertEquals("90", pays("A"));
+		office.changes.set("A", BigDecimal.valueOf(20), null, new Options(TODAY, null, false), false, ZEN);
+		heartbeat.run();
+	}
+
 	@Test
 	@DisplayName("A store without items' discounts of its head office reads nothing at the till: no version told, the table empty")
 	void nothing() {

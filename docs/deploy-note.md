@@ -245,6 +245,54 @@ changes for each installation: `CHANGELOG.md`, 3.7.0, "Before deployment".
 3. Set the version back: `UPDATE APP_VERSION SET version = '2.2.2'` (`db/2.3.0/update.sql` changed nothing else
    but its own notes and the table above). Deploy the 2.2.2 WAR as `zsretailws`, start.
 
+## A head office database restored from a backup: the discounts per item (3.12.0)
+
+The stores may keep discounts given after the backup, which the head office no longer knows, and miss the next changes: each store
+remembers the number of the last change it received, and the restored head office counts again from an older number. These steps put
+every store back on what the head office has. They are for the discounts per item only; the other data sent to the stores have the
+same problem (`roadmap/open-points.md`, "A head office database restored from a backup").
+
+**The POS may stay open, and no application is stopped at the stores.** The prices do not move while it runs; at the last step, a
+discount the head office no longer has stops, and a cart open with it is priced again by itself. A store that is closed or offline
+does the same steps when it is back.
+
+1. **Head office**: restore the database, start the application, and give again the changes made after the backup (the same Excel
+   files; the page's history ends at the backup). Then no import until step 5 is done.
+2. **Head office**: how many discounts the stores must have. Note the number:
+
+   ```sql
+   SELECT COUNT(*) FROM item_discount d WHERE d.start_date > CAST(GETDATE() AS date) OR ((d.end_date IS NULL OR d.end_date >= CAST(GETDATE() AS date)) AND NOT EXISTS (SELECT 1 FROM item_discount o WHERE o.code = d.code AND o.start_date > d.start_date AND o.start_date <= CAST(GETDATE() AS date)));
+   ```
+3. **Each store**, after a backup of its database: its discounts are marked, still applied, and all are asked again:
+
+   ```sql
+   BEGIN TRANSACTION;
+   UPDATE item_discount SET origin = 'LOCAL';
+   DELETE FROM hol_down_cursor WHERE domain = 'ITEM_DISCOUNTS';
+   COMMIT TRANSACTION;
+   ```
+4. **Wait for the next heartbeat** (3 minutes; about 1 minute more for 20,000 discounts). Every discount the head office has is
+   received again and loses its mark.
+5. **Each store**: the ones still marked are those the head office no longer has. They are deleted only when the store has received
+   the number of step 2, written in the first line:
+
+   ```sql
+   DECLARE @expected int = -1; -- the number of step 2
+   IF @expected = (SELECT COUNT(*) FROM item_discount WHERE origin = 'HEAD_OFFICE')
+   BEGIN
+       DELETE FROM item_discount WHERE origin = 'LOCAL';
+       SELECT 'Done' AS result;
+   END
+   ELSE
+       SELECT 'Nothing deleted' AS result, COUNT(*) AS received FROM item_discount WHERE origin = 'HEAD_OFFICE';
+   ```
+
+   "Nothing deleted": wait for one more heartbeat and run it again. Still so: the store does not reach the head office (page
+   "Lien avec le siège"), the day has changed since step 2 (a discount ended: count again), or a page was being received during step 3
+   (do step 3 again). Nothing is lost meanwhile: every discount still applies.
+
+Tested: `ItemDiscountsRoundTripTest.restoredHeadOffice` runs these statements.
+
 ## Database
 
 Each application creates and checks only its own tables: a new store database has no head office table (`ho_*`), a new
