@@ -159,6 +159,7 @@ params}`. Dates are `yyyy-MM-dd`.
 | `GET /changes?page=&size=` | the history, the last first |
 | `GET /changes/{id}/lines?page=&size=` | the codes a change changed, before and after |
 | `GET /changes/item?code=&page=&size=` | the history of an ERP number with its variants, or of one item (with its number) |
+| `GET /stores` | for the Stores page: whether each store has the last change, and since when (`head-office.md`, "What each store has"). Asks for `read:admin-headoffice-stores` |
 | `GET /stores-without` | the active stores that will not receive the discounts, by code; `[]`: all receive them. Asks for `write:admin-item-discounts` |
 
 `/stores-without`: `[{"id":4,"code":"STORE-C","name":"Boutique C","appVersion":"3.11.0","reason":"VERSION_TOO_OLD"}]`; reasons:

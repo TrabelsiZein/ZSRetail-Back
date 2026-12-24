@@ -106,8 +106,24 @@ public class ItemDiscountDownHandler implements DownHandler {
 	/** The head office has a change this store does not have (or its database was restored: the cursor is after its last one). */
 	public boolean isBehind() {
 		Long last = announced;
-		return last != null && !String.valueOf(last)
-				.equals(cursors.findByDomain(DataDomain.ITEM_DISCOUNTS).map(DownCursor::getCursorValue).orElse("").trim());
+		return last != null && !last.equals(cursor());
+	}
+
+	/**
+	 * What the heartbeat tells the head office: the last change this store has, 0: none. Null, the heartbeat leaves without it:
+	 * nothing was told yet (no query), or it cannot be read.
+	 */
+	public Long received() {
+		try {
+			return announced == null ? null : cursor();
+		} catch (RuntimeException e) {
+			return null;
+		}
+	}
+
+	private Long cursor() {
+		String value = cursors.findByDomain(DataDomain.ITEM_DISCOUNTS).map(DownCursor::getCursorValue).orElse("").trim();
+		return value.isEmpty() ? 0L : Long.valueOf(value);
 	}
 
 	/** Not in the counts of the records received: a page is one line of the exchange log. */

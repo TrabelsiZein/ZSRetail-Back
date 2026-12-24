@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.orm.jpa.hibernate.SpringImplicitNamingStrategy;
 import org.springframework.boot.orm.jpa.hibernate.SpringPhysicalNamingStrategy;
 
+import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.itemdiscount.model.HoItemDiscountChange;
 import com.digithink.zsretail.headoffice.itemdiscount.model.HoItemDiscountChangeLine;
 import com.digithink.zsretail.headoffice.itemdiscount.model.HoItemDiscountChangeRow;
@@ -43,7 +44,7 @@ class ItemDiscountHistoryTablesTest {
 		}
 		String section = normalised(whole.substring(whole.indexOf("-- >>> section item-discount"),
 				whole.indexOf("-- <<< section item-discount")).replaceAll("(?m)--.*$", ""));
-		List<String> ddl = hibernateDdl();
+		List<String> ddl = hibernateDdl(HoItemDiscountChange.class, HoItemDiscountChangeLine.class, HoItemDiscountChangeRow.class);
 		assertEquals(7, ddl.size(), "the three tables, the lines' three indexes and the rows' one: " + ddl);
 		for (String statement : ddl) {
 			assertTrue(section.contains(normalised(statement)), "not in the section: " + statement);
@@ -64,15 +65,34 @@ class ItemDiscountHistoryTablesTest {
 		}
 	}
 
-	private static List<String> hibernateDdl() throws Exception {
+	@Test
+	@DisplayName("The section item-discount-stores: the columns added to ho_store in Hibernate's form, each guarded")
+	void columnsOfTheStores() throws Exception {
+		String whole;
+		try (InputStream in = getClass().getResourceAsStream("/db/3.12.0/update.sql")) {
+			whole = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		}
+		String section = normalised(whole.substring(whole.indexOf("-- >>> section item-discount-stores"),
+				whole.indexOf("-- <<< section item-discount-stores")).replaceAll("(?m)--.*$", ""));
+		String store = hibernateDdl(Store.class).stream().filter(s -> s.startsWith("create table ho_store ")).findFirst().get();
+		for (String column : new String[] { "item_discounts_version bigint", "item_discounts_received_at datetime2" }) {
+			assertTrue(store.contains(", " + column + ","), column + ": " + store);
+			assertTrue(section.contains("if object_id(n'ho_store', n'u') is not null and col_length(n'ho_store', n'"
+					+ column.split(" ")[0] + "') is null alter table ho_store add " + column + ";"), column);
+		}
+	}
+
+	private static List<String> hibernateDdl(Class<?>... entities) throws Exception {
 		StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
 				.applySetting(AvailableSettings.DIALECT, "org.hibernate.dialect.SQLServer2012Dialect")
 				.applySetting("hibernate.temp.use_jdbc_metadata_defaults", "false").build();
 		Path file = Files.createTempFile("item-discount-history-ddl", ".sql");
 		try {
-			Metadata metadata = new MetadataSources(registry).addAnnotatedClass(HoItemDiscountChange.class)
-					.addAnnotatedClass(HoItemDiscountChangeLine.class).addAnnotatedClass(HoItemDiscountChangeRow.class)
-					.getMetadataBuilder()
+			MetadataSources sources = new MetadataSources(registry);
+			for (Class<?> entity : entities) {
+				sources.addAnnotatedClass(entity);
+			}
+			Metadata metadata = sources.getMetadataBuilder()
 					.applyPhysicalNamingStrategy(new SpringPhysicalNamingStrategy())
 					.applyImplicitNamingStrategy(new SpringImplicitNamingStrategy()).build();
 			new SchemaExport().setFormat(false).setDelimiter(";").setOutputFile(file.toString())

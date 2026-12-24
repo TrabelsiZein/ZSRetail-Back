@@ -57,6 +57,12 @@ public interface StoreRepository extends _BaseRepository<Store, Long> {
 			@Param("paymentsVersion") String paymentsVersion, @Param("paymentsRefused") String paymentsRefused,
 			@Param("paymentsRefusal") String paymentsRefusal);
 
+	/** 3.12.0: the discounts per item the store says it has; its time only when the number changes. */
+	@Modifying
+	@Query("update Store s set s.itemDiscountsVersion = :version, s.itemDiscountsReceivedAt = :when where s.id = :id and"
+			+ " (s.itemDiscountsVersion is null or s.itemDiscountsVersion <> :version)")
+	int updateItemDiscounts(@Param("id") Long id, @Param("version") Long version, @Param("when") LocalDateTime when);
+
 	/**
 	 * What the store reported last, read before a heartbeat's update: one row {appVersion, ownerLoyalty, loyaltyEnabled},
 	 * each null when unknown; none for an unknown id. 3.6.0, D4: the version; 3.10.0: the two loyalty values.

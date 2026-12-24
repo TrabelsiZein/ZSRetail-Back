@@ -246,8 +246,9 @@ public class HeartbeatJob implements LinkJob {
 	/**
 	 * 3.12.0 (ZEN): the discounts per item pulled now when the head office tells a change this store does not have
 	 * (ITEM_DISCOUNTS only): a new discount within the heartbeat's rhythm (3 min), not the copies down's (30 min). Nothing told
-	 * (no such discount, or an older head office): no request. True when more is waiting after this run's pages (a big import):
-	 * the heartbeat then comes again after the catch-up delay. A failure never changes the heartbeat's result.
+	 * (no such discount, or an older head office): no request. True after a pull that worked: the heartbeat then comes again after
+	 * the catch-up delay, for the pages still waiting (a big import) or to tell the head office that the store has them all. A
+	 * failure never changes the heartbeat's result.
 	 */
 	private boolean pullItemDiscounts(Long version) {
 		ItemDiscountDownHandler discounts = itemDiscounts == null ? null : itemDiscounts.getIfAvailable();
@@ -258,7 +259,7 @@ public class HeartbeatJob implements LinkJob {
 		try {
 			discounts.announced(version);
 			CopiesDownPuller.DomainRun run = discounts.isBehind() ? puller.runDomain(DataDomain.ITEM_DISCOUNTS) : null;
-			return run != null && run.isMore();
+			return run != null && (run.isMore() || !discounts.isBehind());
 		} catch (RuntimeException e) {
 			log.warn("Head office link: the discounts per item not pulled ({})", e.getMessage());
 			return false;

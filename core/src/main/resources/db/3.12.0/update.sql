@@ -134,6 +134,17 @@ IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'paymen
 GO
 -- <<< section ho-payment-methods
 
+-- >>> section item-discount-stores
+-- 3.12.0 (ZEN): what each store's heartbeat tells of the discounts per item: the last change it has, and since when (the Stores
+-- page). A head office only (guarded by ho_store). Hibernate's form (ItemDiscountHistoryTablesTest). Can be run again.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'item_discounts_version') IS NULL
+	alter table ho_store add item_discounts_version bigint;
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'item_discounts_received_at') IS NULL
+	alter table ho_store add item_discounts_received_at datetime2;
+GO
+-- <<< section item-discount-stores
+
 -- >>> section release-notes
 -- What the application shows of 3.12.0 (French), written again at each run. Empty until a step tells the users
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES

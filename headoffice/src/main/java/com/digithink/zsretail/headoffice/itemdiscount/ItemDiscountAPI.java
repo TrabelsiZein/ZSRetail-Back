@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -65,6 +66,8 @@ import lombok.extern.log4j.Log4j2;
 public class ItemDiscountAPI {
 
 	private static final String READ_PERMISSION = "read:admin-headoffice-items";
+	/** The Stores page's. */
+	private static final String STORES_PERMISSION = "read:admin-headoffice-stores";
 	/** The lines of each status in a preview's answer; all of them are in its Excel file. */
 	static final int LINES_PER_STATUS = 200;
 
@@ -121,7 +124,22 @@ public class ItemDiscountAPI {
 				}).collect(Collectors.toList()));
 	}
 
-	private static String reason(Store store) {
+	/**
+	 * GET /stores, for the Stores page: [{storeId, code, state, receivedAt}], every store, by code; [] while there never was a
+	 * discount. No question to the stores: what their heartbeats told.
+	 */
+	@GetMapping("/stores")
+	public ResponseEntity<Object> stores() throws IOException {
+		return answer(STORES_PERMISSION, () -> {
+			Long last = changes.lastChange();
+			return last == null ? Collections.emptyList()
+					: stores.findAll().stream().sorted(Comparator.comparing(Store::getCode))
+							.map(store -> new StoreItemDiscountsState(store, last)).collect(Collectors.toList());
+		});
+	}
+
+	/** Why a store does not receive them; null: it does. */
+	static String reason(Store store) {
 		if (store.getAppVersion() == null || store.getAppVersion().trim().isEmpty()) {
 			return "VERSION_UNKNOWN";
 		}

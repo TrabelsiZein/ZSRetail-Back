@@ -48,6 +48,7 @@ import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.support.InMemoryStock;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Options;
 import com.digithink.zsretail.headoffice.model.Store;
+import com.digithink.zsretail.headoffice.repository.StoreRepository;
 import com.digithink.zsretail.store.holink.client.HeadOfficeClient;
 import com.digithink.zsretail.store.holink.dto.HeadOfficeCallResult;
 import com.digithink.zsretail.store.holink.dto.LinkJobRun;
@@ -83,6 +84,8 @@ class ItemDiscountsRoundTripTest {
 	private CopiesDownJob copiesDown;
 	private int pulls;
 	private boolean olderHeadOffice;
+	/** What the last heartbeat told of the discounts the store has. */
+	private Long told;
 	/** The head office refuses the store: 401. */
 	private boolean closed;
 	/** The writes the store's database refuses: the insert of a page, after its other rows. */
@@ -126,10 +129,14 @@ class ItemDiscountsRoundTripTest {
 		Store store = new Store();
 		store.setId(5L);
 		HeadOfficeClient client = mock(HeadOfficeClient.class);
-		when(client.heartbeat()).thenAnswer(call -> closed
-				? HeadOfficeCallResult.failure(HeadOfficeLinkState.REFUSED, "store code or key refused by the head office")
-				: HeadOfficeCallResult.online("2026-12-23T10:00:00.000+01:00")
-				.withItemDiscountsVersion(olderHeadOffice ? null : office.feed.lastVersion(DataDomain.ITEM_DISCOUNTS)));
+		when(client.heartbeat()).thenAnswer(call -> {
+			if (closed) {
+				return HeadOfficeCallResult.failure(HeadOfficeLinkState.REFUSED, "store code or key refused by the head office");
+			}
+			told = handler.received();
+			return HeadOfficeCallResult.online("2026-12-23T10:00:00.000+01:00")
+					.withItemDiscountsVersion(olderHeadOffice ? null : office.feed.lastVersion(DataDomain.ITEM_DISCOUNTS));
+		});
 		when(client.pull(eq(DataDomain.ITEM_DISCOUNTS), any(), anyInt())).thenAnswer(call -> {
 			pulls++;
 			return PullAnswer.delivered(office.feed.pull(store, "item_discounts", call.getArgument(1), call.getArgument(2)));
@@ -317,6 +324,59 @@ class ItemDiscountsRoundTripTest {
 	}
 
 	@Test
+	@DisplayName("The head office knows what the store has: told at the heartbeat that comes soon after the pull; its date moves only with"
+			+ " a new change, and a store that starts again without a word keeps it")
+	void toldToTheHeadOffice() {
+		try (Session session = office.sessions.openSession()) {
+			session.beginTransaction();
+			Store store = new Store();
+			store.setCode("S1");
+			store.setAppVersion("3.12.0");
+			store.setOwnerPromotions("HEAD_OFFICE");
+			store.setApiKeyHash("x");
+			store.setName("Magasin");
+			session.persist(store);
+			session.getTransaction().commit();
+		}
+		heartbeat.run();
+		assertNull(told, "nothing to receive: nothing told, no query");
+		office.imports(add(), line("A", 20));
+		assertEquals("WAITING null", state(null, 9));
+		assertTrue(heartbeat.run().isRunAgainSoon());
+		assertEquals("WAITING null", state(told, 10), "it did not know before its pull");
+		assertFalse(heartbeat.run().isRunAgainSoon());
+		assertEquals("RECEIVED 2026-12-24T11:00", state(told, 11));
+		heartbeat.run();
+		assertEquals("RECEIVED 2026-12-24T11:00", state(told, 12), "the same number: the same date");
+		assertEquals("RECEIVED 2026-12-24T11:00", state(null, 13));
+		office.imports(add(), line("A", 30));
+		assertEquals("WAITING null", state(null, 14));
+		heartbeat.run();
+		heartbeat.run();
+		assertEquals("RECEIVED 2026-12-24T15:00", state(told, 15));
+		cursors.clear();
+		assertEquals(0L, handler.received());
+		assertEquals("WAITING null", state(handler.received(), 16), "the store's database was replaced");
+	}
+
+	/** The store's line of the Stores page, once the head office has this number at that hour (null: nothing said). */
+	private String state(Long version, int hour) {
+		try (Session session = office.sessions.openSession()) {
+			session.beginTransaction();
+			StoreRepository rows = new JpaRepositoryFactory(session).getRepository(StoreRepository.class);
+			Long id = rows.findAll().get(0).getId();
+			session.clear();
+			if (version != null) {
+				rows.updateItemDiscounts(id, version, java.time.LocalDateTime.of(2026, 12, 24, hour, 0));
+			}
+			session.getTransaction().commit();
+			StoreItemDiscountsState state = new StoreItemDiscountsState(rows.findById(id).get(),
+					office.feed.lastVersion(DataDomain.ITEM_DISCOUNTS));
+			return state.getState() + " " + state.getReceivedAt();
+		}
+	}
+
+	@Test
 	@DisplayName("More than ten pages: the heartbeat comes back soon until all is received, not in 3 minutes")
 	void moreThanACycle() {
 		office.items(5100);
@@ -329,7 +389,8 @@ class ItemDiscountsRoundTripTest {
 		assertTrue(first.isRunAgainSoon());
 		assertEquals(10, pulls);
 		LinkJobRun second = heartbeat.run();
-		assertFalse(second.isRunAgainSoon());
+		assertTrue(second.isRunAgainSoon(), "once more, to tell the head office");
+		assertFalse(heartbeat.run().isRunAgainSoon());
 		assertEquals(11, pulls);
 		assertEquals(5100, shop.rows().size());
 	}

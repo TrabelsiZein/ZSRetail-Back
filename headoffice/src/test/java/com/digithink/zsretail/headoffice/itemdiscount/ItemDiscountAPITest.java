@@ -1,18 +1,23 @@
 package com.digithink.zsretail.headoffice.itemdiscount;
 
 import static com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountBed.TODAY;
+import static com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountBed.add;
 import static com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountBed.file;
 import static com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountBed.line;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -31,6 +36,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.service.ConventionCardExcel;
 import com.digithink.zsretail.core.model.UserAccount;
+import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
@@ -87,6 +93,7 @@ class ItemDiscountAPITest {
 		refused.add(api.storesWithout());
 		refused.add(api.cancel(1, true));
 		refused.add(api.cancelPlanned("A", TODAY.plusDays(1), true));
+		refused.add(api.stores());
 		assertEquals(200, api.changes(0, 10).getStatusCodeValue());
 		when(users.currentUserHasPermission("read:admin-headoffice-items")).thenReturn(false);
 		refused.add(api.changes(0, 10));
@@ -132,6 +139,31 @@ class ItemDiscountAPITest {
 		assertEquals(Arrays.asList("B 3.11.0 VERSION_TOO_OLD", "C null VERSION_UNKNOWN", "F 3.12.0 PROMOTIONS_NOT_HEAD_OFFICE"),
 				answer.stream().map(s -> (Map<?, ?>) s).map(s -> s.get("code") + " " + s.get("appVersion") + " " + s.get("reason"))
 						.collect(Collectors.toList()));
+	}
+
+	@Test
+	@DisplayName("The Stores page: each store has the last change (since when), waits for it, is too old, decides itself or never"
+			+ " called; [] while there never was a discount, and without a look at the stores")
+	void stores() throws Exception {
+		when(users.currentUserHasPermission("read:admin-headoffice-stores")).thenReturn(true);
+		assertEquals(Collections.emptyList(), api.stores().getBody());
+		verifyNoInteractions(stores);
+		bed.imports(add(), line("A", 20));
+		LocalDateTime at = LocalDateTime.of(2026, 12, 24, 10, 5, 11);
+		Store received = store("B", "3.12.0", "HEAD_OFFICE", true);
+		received.setItemDiscountsVersion(bed.feed.lastVersion(DataDomain.ITEM_DISCOUNTS));
+		received.setItemDiscountsReceivedAt(at);
+		Store before = store("A", "3.12.0", "HEAD_OFFICE", true);
+		before.setItemDiscountsVersion(received.getItemDiscountsVersion() - 1);
+		before.setItemDiscountsReceivedAt(at);
+		when(stores.findAll()).thenReturn(Arrays.asList(store("F", null, null, true), received, before,
+				store("C", "3.12.0", "HEAD_OFFICE", true), store("D", "3.11.0", "HEAD_OFFICE", true),
+				store("E", "3.12.0", "LOCAL", true)));
+		List<?> answer = (List<?>) (Object) api.stores().getBody();
+		assertEquals("[A WAITING null, B RECEIVED 2026-12-24T10:05:11, C WAITING null, D TOO_OLD null, E NOT_FOLLOWING null,"
+				+ " F UNKNOWN null]", answer.stream().map(s -> (StoreItemDiscountsState) s)
+						.map(s -> s.getCode() + " " + s.getState() + " " + s.getReceivedAt()).collect(Collectors.toList()).toString());
+		verify(stores).findAll();
 	}
 
 	private static Store store(String code, String version, String promotions, Boolean active) {

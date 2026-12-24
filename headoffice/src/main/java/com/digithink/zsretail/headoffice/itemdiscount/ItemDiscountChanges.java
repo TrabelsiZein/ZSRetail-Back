@@ -216,6 +216,11 @@ public class ItemDiscountChanges {
 		stores.recordChanges(DataDomain.ITEM_DISCOUNTS, codes, StoreTargets.all());
 	}
 
+	/** The last change told to the stores; null: there never was a discount. */
+	Long lastChange() {
+		return stores.lastVersion(DataDomain.ITEM_DISCOUNTS);
+	}
+
 	// ─── The cancellation ────────────────────────────────────────────
 
 	/** The codes named by a refusal, and the lines shown by a cancellation. */

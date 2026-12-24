@@ -505,6 +505,9 @@ public class StoreService extends _BaseService<Store, Long> {
 				owner(ownership, DataDomain.SUPPLY), upstreams(heartbeat == null ? null : heartbeat.getSalesUpstreams()),
 				loyaltyOn, owner(ownership, DataDomain.PAYMENT_METHODS), StorePaymentMethodsState.version(payments),
 				StorePaymentMethodsState.refusedVersion(payments), StorePaymentMethodsState.refusal(payments));
+		if (heartbeat != null && heartbeat.getItemDiscountsVersion() != null) { // a store that says nothing keeps its last number
+			storeRepository.updateItemDiscounts(id, heartbeat.getItemDiscountsVersion(), when);
+		}
 		if (reserved != null && !HoPromotionService.receivesReserved(before) && HoPromotionService.receivesReserved(version)) {
 			// it got them as removed while older (or before its first heartbeat): its next pull brings them
 			reserved.reservedForStore(id);
