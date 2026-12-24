@@ -38,6 +38,21 @@ for the item, the customer and the quantity (a price changed by hand would need 
 out again from the price, the quantity and the discount, and the ticket total from its lines; first as an event of the log only, to
 see what the tills in use really send.
 
+## Discounts per item: what the last review left (3.12.0)
+
+Logged 2026-12-24. None is built.
+
+- **Topic 2: "buy A, get B" lost on the payment page after a 409.** A at 100, B at 100 with its own 20 %, offer "B at 10 %"; B's 20 % is
+  removed while the cart is open: the customer pays 200 instead of 190.
+- **Topic 2: a free offer and a "buy A, get B" on the same item give two totals by the order of the lines**, without any discount per
+  item, already in 3.11.0. Item 4 x 1 and item 6 x 3 at 40, "2 + 2" on both, "buy 2 of item 6, item 4 at 55 %": 80 or 58.
+- **Before the first soldes of ZEN**: the head office must see which stores have received the discounts.
+- Later:
+  - a formula whose stored value is 0 removes the discount. Kept on purpose: a formula may really give 0;
+  - the memory taken by a file with very large shared texts;
+  - the confirmation of a planned cancellation is not tied to its preview, as an import's is;
+  - `TillRightsGuard` reads the discounts once per discounted line.
+
 ## Split bill of a table ticket (`SalesHeaderService.splitAndPay`)
 
 Seen 2026-11-02 (cost topic, step 2). Since 3.1.2 the lines paid apart leave the stock with their SALE movements, keep

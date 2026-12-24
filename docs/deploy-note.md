@@ -33,6 +33,16 @@ On this PC `devenv\build.ps1` does the same for the dev instances (`C:\zsretail-
 - **The outside file names no type** (code cleanup step 8): the application is the type, and a `spring.profiles.active`
   or `node.type` line stops the start (below, "Upgrade from 2.2.2 to 2.3.0"). With the old lines changed, every key resolves as
   before (`ConfigurationKeysProofTest`).
+- **The Windows time zone of every server and POS is Tunis** (3.12.0): "today", the day a discount per item starts or ends, is the day of
+  the machine. On each one:
+
+  ```
+  tzutil /g
+  ```
+
+  It must answer `W. Central Africa Standard Time` (UTC+01:00 all year). Otherwise `tzutil /s "W. Central Africa Standard Time"` as an
+  administrator, then restart the application. "Romance Standard Time" (Paris) shows the right time in winter and is one hour ahead in
+  summer: a discount would start and end one hour early.
 - **Upgrade of an existing installation**: change its outside file (below), then deploy the WAR of its type (a store:
   the store WAR; a head office: the head office WAR), after the database scripts of the version as before.
 
@@ -247,18 +257,41 @@ changes for each installation: `CHANGELOG.md`, 3.7.0, "Before deployment".
 
 ## A head office database restored from a backup: the discounts per item (3.12.0)
 
-The stores may keep discounts given after the backup, which the head office no longer knows, and miss the next changes: each store
-remembers the number of the last change it received, and the restored head office counts again from an older number. These steps put
-every store back on what the head office has. They are for the discounts per item only; the other data sent to the stores have the
-same problem (`roadmap/open-points.md`, "A head office database restored from a backup").
+Each store remembers the number of the last change it received, and the restored head office counts again from an older number. Three
+things go wrong without these steps:
 
-**The POS may stay open, and no application is stopped at the stores.** The prices do not move while it runs; at the last step, a
-discount the head office no longer has stops, and a cart open with it is priced again by itself. A store that is closed or offline
-does the same steps when it is back.
+- **the prices go back at the stores' first heartbeat.** The backup has X at 20 %, X went to 40 % after it: every store takes back
+  20 %, before anyone could give the 40 % again;
+- a discount given after the backup stays at the stores, and the head office no longer knows it;
+- a change made after the restore may never arrive.
 
-1. **Head office**: restore the database, start the application, and give again the changes made after the backup (the same Excel
-   files; the page's history ends at the backup). Then no import until step 5 is done.
-2. **Head office**: how many discounts the stores must have. Note the number:
+So **the stores must not reach the head office until the changes made after the backup have been given again**. The steps are for the
+discounts per item only; the other data sent to the stores have the same problem (`roadmap/open-points.md`, "A head office database
+restored from a backup").
+
+**The POS may stay open, and no application is stopped at the stores.** With step 1 done in its order, the prices do not move; at step 5
+a discount the head office no longer has stops, and a cart open with it is priced again by itself.
+
+1. **Head office**, in this order:
+   1. Stop the application and restore the database.
+   2. **Before starting it**, close the stores: the head office refuses an inactive store.
+
+      ```sql
+      UPDATE ho_store SET active = 0, updated_by = 'RESTORE' WHERE active = 1;
+      SELECT COUNT(*) AS still_open FROM ho_store WHERE active = 1; -- must be 0
+      ```
+
+      The stores go on selling as without a network, and send their tickets afterwards. What needs the head office's answer is refused
+      meanwhile (the tickets and vouchers of another store, the points of a store set to "online only").
+   3. Start it and give again the changes made after the backup, in the same order (the same Excel files; the page's history ends at
+      the backup). Look at a few items. Then no import until step 5 is done.
+   4. Open the stores that step 1.2 closed, and only those:
+
+      ```sql
+      UPDATE ho_store SET active = 1, updated_by = NULL WHERE active = 0 AND updated_by = 'RESTORE';
+      ```
+2. **Head office**: how many discounts the stores must have. **Count on the day of step 5**: a discount that ended yesterday no longer
+   counts. Note the number:
 
    ```sql
    SELECT COUNT(*) FROM item_discount d WHERE d.start_date > CAST(GETDATE() AS date) OR ((d.end_date IS NULL OR d.end_date >= CAST(GETDATE() AS date)) AND NOT EXISTS (SELECT 1 FROM item_discount o WHERE o.code = d.code AND o.start_date > d.start_date AND o.start_date <= CAST(GETDATE() AS date)));
@@ -273,25 +306,29 @@ does the same steps when it is back.
    ```
 4. **Wait for the next heartbeat** (3 minutes; about 1 minute more for 20,000 discounts). Every discount the head office has is
    received again and loses its mark.
-5. **Each store**: the ones still marked are those the head office no longer has. They are deleted only when the store has received
-   the number of step 2, written in the first line:
+5. **Each store**: the ones still marked are those the head office no longer has. They are deleted only when the store has the number
+   of step 2, counted the same way and the same day. Write it in the first line:
 
    ```sql
-   DECLARE @expected int = -1; -- the number of step 2
-   IF @expected = (SELECT COUNT(*) FROM item_discount WHERE origin = 'HEAD_OFFICE')
-   BEGIN
+   DECLARE @expected int = -1; -- the number of step 2, counted today
+   SET XACT_ABORT ON;
+   BEGIN TRANSACTION;
+   -- The table locked until the end, as when the store receives discounts: a sale waits a moment, it is not refused
+   DECLARE @lock bigint = (SELECT MAX(id) FROM item_discount WITH (TABLOCKX));
+   DECLARE @received int = (SELECT COUNT(*) FROM item_discount d WHERE d.origin = 'HEAD_OFFICE' AND (d.start_date > CAST(GETDATE() AS date) OR ((d.end_date IS NULL OR d.end_date >= CAST(GETDATE() AS date)) AND NOT EXISTS (SELECT 1 FROM item_discount o WHERE o.code = d.code AND o.start_date > d.start_date AND o.start_date <= CAST(GETDATE() AS date)))));
+   IF @received = @expected
        DELETE FROM item_discount WHERE origin = 'LOCAL';
-       SELECT 'Done' AS result;
-   END
-   ELSE
-       SELECT 'Nothing deleted' AS result, COUNT(*) AS received FROM item_discount WHERE origin = 'HEAD_OFFICE';
+   COMMIT TRANSACTION;
+   SELECT CASE WHEN @received = @expected THEN 'Done' ELSE 'Nothing deleted' END AS result, @received AS received;
    ```
 
-   "Nothing deleted": wait for one more heartbeat and run it again. Still so: the store does not reach the head office (page
-   "Lien avec le siège"), the day has changed since step 2 (a discount ended: count again), or a page was being received during step 3
-   (do step 3 again). Nothing is lost meanwhile: every discount still applies.
+   "Nothing deleted": check that step 2 was counted today, wait for one more heartbeat and run it again. Still so: the store does not
+   reach the head office (page "Lien avec le siège"), or a page was being received during step 3 (do step 3 again). Nothing is lost
+   meanwhile: every discount still applies.
 
-Tested: `ItemDiscountsRoundTripTest.restoredHeadOffice` runs these statements.
+**A store closed or offline that day** does steps 3 to 5 when it is back, with step 2 counted again that day.
+
+Tested on H2: `ItemDiscountsRoundTripTest`, the methods `restored...`, run these statements; on SQL Server they were only parsed.
 
 ## Database
 

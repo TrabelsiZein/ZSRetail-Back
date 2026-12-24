@@ -943,7 +943,8 @@ the domain `ITEM_DISCOUNTS` is a domain of the copies down only too (no ownershi
 - `ownership.promotions` back to `LOCAL`: as the promotions received, the rows stay and go on applying. A promotion can then be
   changed at the store, a discount per item cannot: before the switch, remove them at the head office (or give them an end date) and
   let the store receive it.
-- **The head office's database restored from a backup**: the stores may keep discounts given after it: the steps are in
+- **The head office's database restored from a backup**: at their next heartbeat the stores take back the percentages of the backup, and
+  they keep the discounts given after it. The stores are closed before the restored head office starts: the steps are in
   `deploy-note.md`, "A head office database restored from a backup".
 - **Versions**: a store older than 3.12.0 never asks for the domain; updated, it receives everything at its first heartbeat.
   `GET /admin/headoffice/item-discounts/stores-without` gives the active stores that will not receive them (`pricing.md`).

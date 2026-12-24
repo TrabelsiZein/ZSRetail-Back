@@ -52,6 +52,7 @@ import com.digithink.zsretail.store.holink.client.HeadOfficeClient;
 import com.digithink.zsretail.store.holink.dto.HeadOfficeCallResult;
 import com.digithink.zsretail.store.holink.dto.LinkJobRun;
 import com.digithink.zsretail.store.holink.dto.PullAnswer;
+import com.digithink.zsretail.store.holink.enumeration.HeadOfficeLinkState;
 import com.digithink.zsretail.store.holink.enumeration.LinkJobResult;
 import com.digithink.zsretail.store.holink.model.DownCursor;
 import com.digithink.zsretail.store.holink.model.LinkExchange;
@@ -82,6 +83,8 @@ class ItemDiscountsRoundTripTest {
 	private CopiesDownJob copiesDown;
 	private int pulls;
 	private boolean olderHeadOffice;
+	/** The head office refuses the store: 401. */
+	private boolean closed;
 	/** The writes the store's database refuses: the insert of a page, after its other rows. */
 	private int failures;
 
@@ -91,6 +94,7 @@ class ItemDiscountsRoundTripTest {
 		shop = new ItemDiscountBed("roundtripshop");
 		for (ItemDiscountBed bed : new ItemDiscountBed[] { office, shop }) {
 			bed.item("A", null, "100");
+			bed.item("C", null, "100");
 			bed.item("N~S", "N", "100");
 			bed.item("N~M", "N", "100");
 		}
@@ -122,7 +126,9 @@ class ItemDiscountsRoundTripTest {
 		Store store = new Store();
 		store.setId(5L);
 		HeadOfficeClient client = mock(HeadOfficeClient.class);
-		when(client.heartbeat()).thenAnswer(call -> HeadOfficeCallResult.online("2026-12-23T10:00:00.000+01:00")
+		when(client.heartbeat()).thenAnswer(call -> closed
+				? HeadOfficeCallResult.failure(HeadOfficeLinkState.REFUSED, "store code or key refused by the head office")
+				: HeadOfficeCallResult.online("2026-12-23T10:00:00.000+01:00")
 				.withItemDiscountsVersion(olderHeadOffice ? null : office.feed.lastVersion(DataDomain.ITEM_DISCOUNTS)));
 		when(client.pull(eq(DataDomain.ITEM_DISCOUNTS), any(), anyInt())).thenAnswer(call -> {
 			pulls++;
@@ -356,12 +362,16 @@ class ItemDiscountsRoundTripTest {
 	}
 
 	/** The steps of docs/deploy-note.md, "A head office database restored from a backup: the discounts per item". */
-	private static final String EXPECTED = "SELECT COUNT(*) FROM item_discount d WHERE d.start_date > CAST(GETDATE() AS date) OR"
-			+ " ((d.end_date IS NULL OR d.end_date >= CAST(GETDATE() AS date)) AND NOT EXISTS (SELECT 1 FROM item_discount o WHERE"
-			+ " o.code = d.code AND o.start_date > d.start_date AND o.start_date <= CAST(GETDATE() AS date)))";
+	private static final String CLOSE = "UPDATE ho_store SET active = 0, updated_by = 'RESTORE' WHERE active = 1";
+	private static final String OPEN = "UPDATE ho_store SET active = 1, updated_by = NULL WHERE active = 0 AND updated_by = 'RESTORE'";
+	private static final String LIVE = "d.start_date > CAST(GETDATE() AS date) OR ((d.end_date IS NULL OR d.end_date >="
+			+ " CAST(GETDATE() AS date)) AND NOT EXISTS (SELECT 1 FROM item_discount o WHERE o.code = d.code AND o.start_date >"
+			+ " d.start_date AND o.start_date <= CAST(GETDATE() AS date)))";
+	private static final String EXPECTED = "SELECT COUNT(*) FROM item_discount d WHERE " + LIVE;
 	private static final String MARK = "UPDATE item_discount SET origin = 'LOCAL'";
 	private static final String FROM_ZERO = "DELETE FROM hol_down_cursor WHERE domain = 'ITEM_DISCOUNTS'";
-	private static final String RECEIVED = "SELECT COUNT(*) FROM item_discount WHERE origin = 'HEAD_OFFICE'";
+	private static final String LOCK = "SELECT MAX(id) FROM item_discount WITH (TABLOCKX)";
+	private static final String RECEIVED = "SELECT COUNT(*) FROM item_discount d WHERE d.origin = 'HEAD_OFFICE' AND (" + LIVE + ")";
 	private static final String REMOVE = "DELETE FROM item_discount WHERE origin = 'LOCAL'";
 
 	@Test
@@ -370,52 +380,111 @@ class ItemDiscountsRoundTripTest {
 	void restoredHeadOffice() throws Exception {
 		String note = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("..", "docs", "deploy-note.md")),
 				java.nio.charset.StandardCharsets.UTF_8);
-		for (String step : new String[] { EXPECTED, MARK, FROM_ZERO, RECEIVED, REMOVE }) {
+		for (String step : new String[] { CLOSE, OPEN, EXPECTED, MARK, FROM_ZERO, LOCK, RECEIVED, REMOVE }) {
 			assertTrue(note.contains(step), step);
 		}
-		restore(false);
-		assertEquals("[A 20 0..]", shop.rows().toString());
+		assertEquals("[A 20 0.., B 50 0..0, C 40 0..]", restore(false, 0));
 	}
 
 	@Test
 	@DisplayName("The same when it was written again and its number passed the store's: the change the store had missed is there too")
 	void restoredHeadOfficeWrittenAgain() {
-		restore(true);
+		restore(true, 0);
 		assertEquals("75", pays("A", TODAY.plusDays(1)));
 	}
 
-	private void restore(boolean writtenAgain) {
-		office.imports(add(), line("A", 20));
-		office.imports(add(), line("N", 40)); // after the backup
+	@Test
+	@DisplayName("The last step on another day: a discount ended meanwhile counts on neither side, the two numbers are the same")
+	void restoredHeadOfficeAnotherDay() {
+		assertEquals("[A 20 -1.., B 50 -1..-1, C 40 -1..]", restore(false, 1));
+	}
+
+	@Test
+	@DisplayName("Restored without closing the stores: C, 20 % in the backup and 40 % since, goes back to 20 % at the first heartbeat")
+	void restoredHeadOfficeNotClosed() {
+		restored();
 		heartbeat.run();
+		assertEquals("80", pays("C"), "why the stores are closed first");
+	}
+
+	@Test
+	@DisplayName("The stores closed then opened: the ones that were open only")
+	void restoredHeadOfficeStores() {
+		for (String code : new String[] { "S1", "S2", "S3" }) {
+			try (Session session = office.sessions.openSession()) {
+				session.beginTransaction();
+				Store store = new Store();
+				store.setCode(code);
+				store.setName(code);
+				store.setApiKeyHash("x");
+				store.setActive(!"S2".equals(code));
+				session.persist(store);
+				session.getTransaction().commit();
+			}
+		}
+		String open = "select code from ho_store where active = 1 order by code";
+		assertEquals(2, office.jdbc.update(CLOSE));
+		assertTrue(office.jdbc.queryForList(open, String.class).isEmpty());
+		assertEquals(0, office.jdbc.update(CLOSE), "run twice: nothing more");
+		assertEquals(2, office.jdbc.update(OPEN));
+		assertEquals(java.util.Arrays.asList("S1", "S3"), office.jdbc.queryForList(open, String.class));
+	}
+
+	/** Backup: A and C at 20 %. After it, received by the store: C at 40 %, N at 40 %. Then the head office is the backup again. */
+	private void restored() {
+		office.imports(add(), line("A", 20), line("C", 20));
+		office.imports(add(), line("C", 40), line("N", 40));
+		heartbeat.run();
+		assertEquals("80 60 60", pays("A") + " " + pays("C") + " " + pays("N~M"));
 		office.close();
 		office = new ItemDiscountBed("roundtriprestored");
-		office.item("A", null, "100");
-		office.imports(add(), line("A", 20));
+		for (String code : new String[] { "A", "B", "C", "D" }) {
+			office.item(code, null, "100");
+		}
+		office.imports(add(), line("A", 20), line("C", 20));
+	}
+
+	/** The steps, the last one so many days later; the store's rows after it. */
+	private String restore(boolean writtenAgain, int days) {
+		restored();
+		closed = true;
+		heartbeat.run();
+		assertEquals("60", pays("C"), "closed: the store keeps its prices");
+		office.imports(add(), line("C", 40)); // given again; N is not
 		if (writtenAgain) {
 			office.imports(add(1, null), line("A", 25)); // the number the store has: never asked
-			office.item("B", null, "100");
-			office.imports(add(), line("B", 30));
+			office.imports(add(), line("D", 30));
 		}
+		office.imports(add(0, 0), line("B", 50));
 		heartbeat.run();
-		assertEquals("80 80 60", pays("A") + " " + pays("A", TODAY.plusDays(1)) + " " + pays("N~M"), "why the steps are needed");
+		closed = false;
+		heartbeat.run();
+		assertEquals("80 80 60 60", pays("A") + " " + pays("A", TODAY.plusDays(1)) + " " + pays("C") + " " + pays("N~M"),
+				"the 40 % did not move; N, and a change missed, are why the other steps are needed");
 
-		int expected = office.jdbc.queryForObject(EXPECTED, Integer.class);
 		shop.jdbc.update(MARK);
 		cursors.clear(); // FROM_ZERO
 		assertEquals(0, shop.jdbc.queryForObject(RECEIVED, Integer.class), "not received yet: nothing would be deleted");
-		assertEquals("80 60", pays("A") + " " + pays("N~M"), "the prices do not move");
+		assertEquals("80 60 60", pays("A") + " " + pays("C") + " " + pays("N~M"), "the prices do not move");
 		heartbeat.run();
+		for (ItemDiscountBed bed : new ItemDiscountBed[] { office, shop }) { // the days that go by before the last step
+			bed.jdbc.update("update item_discount set start_date = dateadd('DAY', ?, start_date), end_date = dateadd('DAY', ?, end_date)",
+					-days, -days);
+		}
+		int expected = office.jdbc.queryForObject(EXPECTED, Integer.class);
+		int received = shop.jdbc.queryForObject("select count(*) from item_discount where origin = 'HEAD_OFFICE'", Integer.class);
+		assertEquals(days, received - expected, "every row received, the ended one too, is not the number of the head office");
+		shop.jdbc.queryForObject(LOCK, Long.class);
 		assertEquals(expected, shop.jdbc.queryForObject(RECEIVED, Integer.class));
-		assertEquals("80 60", pays("A") + " " + pays("N~M"));
+		assertEquals("80 60 60", pays("A") + " " + pays("C") + " " + pays("N~M"));
 		assertEquals(1, shop.jdbc.update(REMOVE));
 		assertEquals(office.rows(), shop.rows());
-		assertEquals("80 100", pays("A") + " " + pays("N~M"));
-		office.changes.set("A", BigDecimal.TEN, null, new Options(TODAY, null, false), false, ZEN); // the next change arrives
+		assertEquals("80 60 100", pays("A") + " " + pays("C") + " " + pays("N~M"));
+		String rows = shop.rows().toString();
+		office.changes.set("C", BigDecimal.TEN, null, new Options(TODAY, null, false), false, ZEN); // the next change arrives
 		heartbeat.run();
-		assertEquals("90", pays("A"));
-		office.changes.set("A", BigDecimal.valueOf(20), null, new Options(TODAY, null, false), false, ZEN);
-		heartbeat.run();
+		assertEquals("90", pays("C"));
+		return rows;
 	}
 
 	@Test

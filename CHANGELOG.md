@@ -63,7 +63,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - The Excel file of the discounts per item: a hidden first sheet is skipped, the first one the user sees is read.
 - The event `ITEM_DISCOUNT_CHANGED` is named "Remise changée pendant la vente", as on the screen.
 - The check of a ticket's discounts prices each line once, no longer twice (40 discounted lines: 40 calculations, not 80).
-- `docs/deploy-note.md`: what to do for the discounts per item after a head office database is restored from a backup.
+- `docs/deploy-note.md`: what to do for the discounts per item after a head office database is restored from a backup (the stores closed
+  until the changes made after it have been given again, else their prices go back), and the Windows time zone of the servers and POS.
 - The Excel file of the discounts per item is read as a stream and refused at line 20,001: a small file with 600,000 rows no longer
   takes 1.3 GB of the server's memory; a file made to block the server is refused at once.
 

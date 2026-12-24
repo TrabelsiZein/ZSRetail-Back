@@ -41,6 +41,7 @@ import com.digithink.zsretail.headoffice.itemdiscount.model.HoItemDiscountChange
 import com.digithink.zsretail.headoffice.itemdiscount.model.HoItemDiscountChangeRow;
 import com.digithink.zsretail.headoffice.model.HoStockPoint;
 import com.digithink.zsretail.headoffice.model.HoStockPointItem;
+import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
 import com.digithink.zsretail.headoffice.service.InMemoryDownTables;
 
@@ -66,7 +67,7 @@ final class ItemDiscountBed implements AutoCloseable {
 				.addAnnotatedClass(ItemCategory.class).addAnnotatedClass(ItemSection.class)
 				.addAnnotatedClass(HoStockPointItem.class).addAnnotatedClass(ItemDiscount.class)
 				.addAnnotatedClass(HoItemDiscountChange.class).addAnnotatedClass(HoItemDiscountChangeLine.class)
-				.addAnnotatedClass(HoItemDiscountChangeRow.class)
+				.addAnnotatedClass(HoItemDiscountChangeRow.class).addAnnotatedClass(Store.class)
 				.setProperty("hibernate.connection.driver_class", "org.h2.Driver").setProperty("hibernate.connection.url", url)
 				.setProperty("hibernate.dialect", "org.hibernate.dialect.H2Dialect")
 				.setProperty("hibernate.hbm2ddl.auto", "create-drop").buildSessionFactory();
