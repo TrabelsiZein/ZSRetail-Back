@@ -141,7 +141,7 @@ texts in `admin.hoPaymentMethods`; `tools/ho-payment-methods-check.mjs` draws ev
   (`PaymentMethodHistory.vue`), read when it is opened. Without `write:admin-payment-methods`: consulted only.
 - **A store that follows** (`appConfig/paymentMethodsFromHeadOffice`): consulted only, one message (`StoreListMessage.vue`).
 - **A store that decides itself**: the page of before, no call more.
-- **Stores page**: the column "Modes de paiement" (`StorePaymentMethodsCell.vue`), only when one store at least follows; one call beside
+- **Stores page**: the column "Modes de paiement" (`StoreStateCell.vue`), only when one store at least follows; one call beside
   the list, again at the page's silent refresh only then.
 
 ## Where the code is
