@@ -24,7 +24,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   `pos.pricing.enable-sales-price-group` on, as before. Each refusal is one event of the store's log, `ITEM_DISCOUNT_CHANGED`
   (Notable): the items with the old and the new percentage.
 - `GET /admin/headoffice/item-discounts/stores-without`: the active stores that will not receive the discounts, and why.
-- The head office's Items list and card: the discount in force and the planned one, the filter `discount`.
+- The head office's Items list and card: the discount in force and the planned one, the filter `discount`. The card says for each
+  variant whether its planned ones are its item number's (`plannedFromItemNumber`).
 - The switch `itemdiscount.enabled` of a head office, off by default; `GET /config` `itemDiscountEnabled`. Off: the management of the
   discounts per item is hidden and its API answers 404; the discounts there go on applying and being sent to the stores (one WARN at
   the start). ADMIN gets `write:admin-item-discounts` only when it is on.

@@ -99,6 +99,9 @@ public class ItemCatalogueCardDTO {
 		/** True for a variant that has them from its ERP item number. */
 		private boolean fromItemNumber;
 
+		/** True for a variant whose planned ones, those of this list, are its ERP item number's; false: its own, or none. */
+		private boolean plannedFromItemNumber;
+
 		private Discount current;
 
 		private List<Discount> planned = new ArrayList<>();

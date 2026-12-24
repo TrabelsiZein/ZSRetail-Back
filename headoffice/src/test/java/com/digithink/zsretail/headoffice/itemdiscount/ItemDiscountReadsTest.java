@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -32,6 +33,10 @@ import com.digithink.zsretail.core.repository.ItemDiscountRepository;
 import com.digithink.zsretail.core.service.ItemCatalogueService;
 import com.digithink.zsretail.core.service.ItemDiscounts;
 import com.digithink.zsretail.headoffice.dto.ItemCatalogueCardDTO;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -122,18 +127,7 @@ class ItemDiscountReadsTest {
 	@DisplayName("The card: the number's and each variant's, its own or from the number, planned, with who, when and the file")
 	void card() {
 		bed.imports(add(20, null), line("N~M", 50));
-		ItemCatalogueCardDTO card = new ItemCatalogueCardDTO();
-		card.getHeader().setNavItemNo("N");
-		for (String code : asList("N~S", "N~M")) {
-			ItemCatalogueCardDTO.Variant variant = new ItemCatalogueCardDTO.Variant();
-			variant.setItemCode(code);
-			card.getVariants().add(variant);
-		}
-		try (Session session = bed.sessions.openSession()) {
-			new ItemDiscountReads(bed.jdbc,
-					new ItemDiscounts(new JpaRepositoryFactory(session).getRepository(ItemDiscountRepository.class)), mode)
-							.card(card);
-		}
+		ItemCatalogueCardDTO card = card("N", "N~S", "N~M");
 		assertEquals("10", card.getHeader().getDiscounts().getCurrent().getPercentage().toPlainString());
 		ItemCatalogueCardDTO.Discounts own = card.getVariants().get(0).getDiscounts();
 		assertFalse(own.isFromItemNumber());
@@ -145,6 +139,59 @@ class ItemDiscountReadsTest {
 		assertTrue(fromNumber.isFromItemNumber());
 		assertEquals("10", fromNumber.getCurrent().getPercentage().toPlainString());
 		assertEquals(TODAY.plusDays(20), fromNumber.getPlanned().get(0).getStartDate(), "its own planned one");
+	}
+
+	private ItemCatalogueCardDTO card(String number, String... codes) {
+		ItemCatalogueCardDTO card = new ItemCatalogueCardDTO();
+		card.getHeader().setNavItemNo(number);
+		for (String code : codes) {
+			ItemCatalogueCardDTO.Variant variant = new ItemCatalogueCardDTO.Variant();
+			variant.setItemCode(code);
+			card.getVariants().add(variant);
+		}
+		try (Session session = bed.sessions.openSession()) {
+			new ItemDiscountReads(bed.jdbc,
+					new ItemDiscounts(new JpaRepositoryFactory(session).getRepository(ItemDiscountRepository.class)), mode)
+							.card(card);
+		}
+		return card;
+	}
+
+	/** Of a variant: the current percentage, the planned ones, and "number" after each when the card says it is the number's. */
+	private static String text(ItemCatalogueCardDTO.Variant variant) {
+		JsonNode sent = new ObjectMapper().registerModule(new JavaTimeModule()).valueToTree(variant).get("discounts");
+		if (sent == null) {
+			return "none";
+		}
+		List<String> planned = new ArrayList<>();
+		sent.get("planned").forEach(p -> planned.add(p.get("percentage").decimalValue().toPlainString()));
+		return (sent.has("current") ? sent.get("current").get("percentage").decimalValue().toPlainString() : "-")
+				+ (sent.get("fromItemNumber").booleanValue() ? " number" : "") + ", planned " + planned
+				+ (sent.get("plannedFromItemNumber").booleanValue() ? " number" : "");
+	}
+
+	private static String text(ItemCatalogueCardDTO card) {
+		return card.getVariants().stream().map(ItemDiscountReadsTest::text).collect(Collectors.joining(" | "));
+	}
+
+	@Test
+	@DisplayName("The card says whose the planned ones of a variant are: its own even alike its number's, its number's, or none")
+	void plannedFromItemNumber() {
+		for (String number : asList("P", "Q", "R", "T")) {
+			bed.item(number + "~1", number, "100");
+			bed.item(number + "~2", number, "100");
+		}
+		bed.imports(add(5, 9), line("P", 30), line("P~1", 30)); // the number and one variant, the same
+		bed.imports(add(5, 9), line("Q", 30)); // the number only
+		bed.imports(add(5, 9), line("R~1", 30)); // one variant only
+		bed.imports(add(), line("T~1", 20)); // its own today, its number's planned
+		bed.imports(add(5, 9), line("T", 30));
+		assertEquals("-, planned [30] | - number, planned [30] number", text(card("P", "P~1", "P~2")));
+		assertEquals("- number, planned [30] number | - number, planned [30] number", text(card("Q", "Q~1", "Q~2")));
+		assertEquals("-, planned [30] | none", text(card("R", "R~1", "R~2")));
+		assertEquals("20, planned [] | - number, planned [30] number", text(card("T", "T~1", "T~2")));
+		assertEquals("30, planned [] | 10 number, planned []", text(card("N", "N~S", "N~M")), "no planned one");
+		assertFalse(card("Q", "Q~1").getHeader().getDiscounts().isPlannedFromItemNumber(), "the number's own line");
 	}
 
 	@Test

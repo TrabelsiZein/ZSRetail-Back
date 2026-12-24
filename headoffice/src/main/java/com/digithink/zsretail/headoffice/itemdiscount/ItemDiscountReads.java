@@ -165,6 +165,7 @@ public class ItemDiscountReads {
 		view.setFromItemNumber(fromItemNumber);
 		view.setCurrent(live.current == null ? null : view(live, live.current));
 		live.planned.forEach(p -> view.getPlanned().add(view(null, p)));
+		view.setPlannedFromItemNumber(fromItemNumber && !live.planned.isEmpty());
 		return view;
 	}
 

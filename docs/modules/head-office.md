@@ -2113,7 +2113,10 @@ cards point filter.
   for all, no `endDate`: permanent; `planned` the first one to come). Filter `discount=WITH|PLANNED|WITHOUT` (in force / one starts
   later / neither, for no variant of the line). Card: `header.discounts` (the ERP number's own) and `variants[].discounts`:
   `{"fromItemNumber":true,"current":{"percentage":10,"startDate":"…","endDate":"…","fileName":"remises.xlsx","by":"zen",
-  "at":"2026-12-23T09:40:49"},"planned":[…]}`. Table empty: nothing is read and the list's statement is the same. Measured on
+  "at":"2026-12-23T09:40:49"},"planned":[…],"plannedFromItemNumber":true}`. `plannedFromItemNumber`: true when the planned ones
+  listed for the variant are its ERP number's; false when they are its own (even alike the number's: one file with both gives two
+  rows) or when the list is empty. A variant with a row of its own, in force or planned, lists its own planned ones only; the
+  number's are in `header.discounts`. Table empty: nothing is read and the list's statement is the same. Measured on
   `zen_own_headoffice` (172,641 items, 23,433 lines): a page 1.0 to 1.2 s without any discount as with 20,000 (the discounts add 5 to
   20 ms); WITH 1.4 s, PLANNED 0.5 s, WITHOUT 2.3 s, their counts 0.2 to 1.4 s.
 - **Natural code sort**: the codes of digits only first, by their number (`000002` before `0000016`), then the others
