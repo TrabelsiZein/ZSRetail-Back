@@ -27,6 +27,7 @@ import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFCell;
 import org.apache.poi.xssf.usermodel.XSSFRichTextString;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +39,8 @@ import com.digithink.zsretail.core.convention.service.ConventionCardExcel;
 class XlsxFirstSheetTest {
 
 	@Test
-	@DisplayName("100 drawn sheets: every cell as the whole workbook gives it (texts, numbers, formats, formulas, empty rows)")
+	@DisplayName("100 drawn sheets: every cell as the whole workbook gives it (texts, numbers, formats, formulas, empty rows); a formula"
+			+ " never calculated says so")
 	void asTheWholeWorkbook() throws Exception {
 		Random random = new Random(3125);
 		String[] formats = { "General", "0%", "0.00%", "0.00\" %\"", "#,##0.000", "@", "dd/mm/yyyy", "[Red]0.0%;-0%" };
@@ -92,7 +94,9 @@ class XlsxFirstSheetTest {
 			for (Row row : workbook.getSheetAt(0)) {
 				for (Cell cell : row) {
 					String text = ConventionCardExcel.cellText(cell);
-					if (!text.isEmpty()) {
+					if (cell.getCellType() == CellType.FORMULA && !((XSSFCell) cell).getCTCell().isSetV()) {
+						cells.put(row.getRowNum() + 1 + ":" + cell.getColumnIndex(), "not calculated");
+					} else if (!text.isEmpty()) {
 						CellType type = cell.getCellType() == CellType.FORMULA ? cell.getCachedFormulaResultType() : cell.getCellType();
 						cells.put(row.getRowNum() + 1 + ":" + cell.getColumnIndex(), text + "|" + ConventionCardExcel.tooLongForExcel(cell)
 								+ "|" + (type == CellType.NUMERIC ? cell.getCellStyle().getDataFormatString() : null));
@@ -106,7 +110,8 @@ class XlsxFirstSheetTest {
 	private static Map<String, String> streamed(byte[] bytes) throws XlsxFirstSheet.NotXlsx {
 		Map<String, String> cells = new LinkedHashMap<>();
 		XlsxFirstSheet.read(bytes, (row, found) -> found.forEach(
-				(column, cell) -> cells.put(row + ":" + column, cell.text + "|" + cell.tooLong + "|" + cell.format)));
+				(column, cell) -> cells.put(row + ":" + column, cell.notCalculated ? "not calculated"
+						: cell.text + "|" + cell.tooLong + "|" + cell.format)));
 		return cells;
 	}
 
@@ -125,6 +130,19 @@ class XlsxFirstSheetTest {
 			throw stop;
 		})));
 		assertEquals(Arrays.asList(1), rows);
+	}
+
+	@Test
+	@DisplayName("A formula without its value, whatever the program that wrote it: not calculated; its 0 or its empty text calculated:"
+			+ " read; an empty value without a formula: empty")
+	void formulas() throws Exception {
+		String[] written = { "<c><f>B1*2</f></c>", "<c><f>B1*2</f><v></v></c>", "<c><f>B1*2</f><v/></c>", "<c t=\"str\"><f>B1</f></c>",
+				"<c><f>B1*2</f><v>0</v></c>", "<c><v>0</v></c>", "<c t=\"str\"><f>\"\"</f><v></v></c>", "<c><v></v></c>", "<c s=\"0\"/>" };
+		byte[] file = with("xl/worksheets/sheet1.xml", out -> out.write(("<worksheet xmlns=\"http://schemas.openxmlformats.org/"
+				+ "spreadsheetml/2006/main\"><sheetData><row>" + String.join("", written) + "</row></sheetData></worksheet>")
+						.getBytes(StandardCharsets.UTF_8)));
+		assertEquals("{1:0=not calculated, 1:1=not calculated, 1:2=not calculated, 1:3=not calculated, 1:4=0|false|General,"
+				+ " 1:5=0|false|General}", streamed(file).toString());
 	}
 
 	@Test

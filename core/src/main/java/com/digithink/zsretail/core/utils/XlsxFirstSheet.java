@@ -31,7 +31,8 @@ import org.xml.sax.helpers.DefaultHandler;
 /**
  * 3.12.0: the first sheet of an .xlsx file read as a stream, row by row (POI's SAX reader, as LoyaltyImportFile): the sheet
  * is never held whole, and a reader that throws stops the reading there. The cells read as ConventionCardExcel.cellText reads
- * them on a whole workbook. No temporary file.
+ * them on a whole workbook, a formula never calculated apart: its value is not known, it is not 0 (Cell.notCalculated). No
+ * temporary file.
  * <p>
  * A small file can hold a huge one: its parts are unzipped once first, without being kept, and more than
  * {@value #MAX_UNZIPPED} bytes, or {@value #MAX_PART} in a part other than a sheet or the shared texts (POI loads those
@@ -73,16 +74,28 @@ public final class XlsxFirstSheet {
 		public final boolean tooLong;
 		/** A number: its format ("0.00%"); null for the others. */
 		public final String format;
+		/** A formula the file holds without its value (written by a program, never opened in Excel): its text is "". */
+		public final boolean notCalculated;
 
 		Cell(String text, boolean tooLong, String format) {
+			this(text, tooLong, format, false);
+		}
+
+		private Cell(String text, boolean tooLong, String format, boolean notCalculated) {
 			this.text = text;
 			this.tooLong = tooLong;
 			this.format = format;
+			this.notCalculated = notCalculated;
 		}
+
+		static final Cell NOT_CALCULATED = new Cell("", false, null, true);
 	}
 
 	public interface Rows {
-		/** A row with something in it: its number as Excel shows it, its cells that are not empty by column (from 0). */
+		/**
+		 * A row with something in it: its number as Excel shows it, its cells that are not empty by column (from 0), a formula never
+		 * calculated among them.
+		 */
 		void row(int number, SortedMap<Integer, Cell> cells);
 	}
 
@@ -283,7 +296,7 @@ public final class XlsxFirstSheet {
 				break;
 			case "c":
 				Cell cell = cell(value.toString());
-				if (cell == null || cell.text.isEmpty()) {
+				if (cell == null || cell.text.isEmpty() && !cell.notCalculated) {
 					cells.remove(column);
 				} else {
 					cells.put(column, cell);
@@ -300,13 +313,14 @@ public final class XlsxFirstSheet {
 
 		/** Null: empty. */
 		private Cell cell(String raw) {
-			switch (type == null ? "n" : type) {
+			boolean number = type == null || "n".equals(type);
+			if (raw.isEmpty() && (number || !valued)) { // a formula's empty text has its (empty) value
+				return formula ? Cell.NOT_CALCULATED : null;
+			}
+			switch (number ? "n" : type) {
 			case "n":
-				if (!valued && !formula) {
-					return null;
-				}
-				double number = raw.isEmpty() ? 0 : Double.parseDouble(raw.trim()); // a formula never calculated counts 0, as a whole workbook's
-				return new Cell(BigDecimal.valueOf(number).stripTrailingZeros().toPlainString(), Math.abs(number) >= FIFTEEN_DIGITS,
+				double read = Double.parseDouble(raw.trim());
+				return new Cell(BigDecimal.valueOf(read).stripTrailingZeros().toPlainString(), Math.abs(read) >= FIFTEEN_DIGITS,
 						format());
 			case "s":
 				return raw.isEmpty() ? null : text(texts.get(whole(raw)));

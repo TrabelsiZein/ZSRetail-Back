@@ -203,6 +203,23 @@ class ItemDiscountChangesTest {
 	}
 
 	@Test
+	@DisplayName("A formula never calculated, percentage or new price, alone or beside a value: no value, the discount stays; calculated:"
+			+ " read; its 0, or a 0 typed: removed")
+	void formulas() {
+		bed.imports(add(), line("A", 20));
+		ItemDiscountBed.Formula never = new ItemDiscountBed.Formula(null);
+		assertEquals("NO_VALUE", result(add(), "A", never));
+		assertEquals("NO_VALUE", result(add(), "A", null, never));
+		assertEquals("NO_VALUE", result(add(), "A", 30, never), "one of the two is not known: not guessed");
+		assertEquals("NO_VALUE", result(add(), "A", never, 70));
+		assertEquals("EMPTY", only(bed.preview(add(), line(never, 30))).getReason());
+		assertEquals("30", only(bed.preview(add(), line("A", new ItemDiscountBed.Formula(30.0)))).getNewPercentageMax().toPlainString());
+		assertEquals("CHANGED", result(add(), "A", null, new ItemDiscountBed.Formula(70.0)));
+		assertEquals("REMOVED", result(add(), "A", new ItemDiscountBed.Formula(0.0)));
+		assertEquals("REMOVED", result(add(), "A", 0));
+	}
+
+	@Test
 	@DisplayName("A new price of 0 or less, equal to or above the current one, on an item without a price: refused, never written")
 	void prices() {
 		bed.item("FREE", null, null);

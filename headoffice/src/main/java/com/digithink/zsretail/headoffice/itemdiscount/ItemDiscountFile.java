@@ -58,6 +58,7 @@ public final class ItemDiscountFile {
 	/** What a number format shows as it is ("%" in quotes or after a backslash): not a percentage format. */
 	private static final Pattern LITERAL = Pattern.compile("\"[^\"]*\"|\\\\.");
 	private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+	private static final String NO_VALUE = "NO_VALUE";
 
 	private ItemDiscountFile() {
 	}
@@ -83,7 +84,7 @@ public final class ItemDiscountFile {
 			this.percentage = percentage.value;
 			this.newPrice = newPrice.value;
 			this.reason = percentage.reason != null ? percentage.reason : newPrice.reason != null ? newPrice.reason
-					: percentage.value == null && newPrice.value == null ? "NO_VALUE" : null;
+					: percentage.value == null && newPrice.value == null ? NO_VALUE : null;
 		}
 	}
 
@@ -187,8 +188,14 @@ public final class ItemDiscountFile {
 		return columns;
 	}
 
-	/** 20, "20 %", "20,5", a cell of a percentage format (0.2 shown 20 %). A plain number between 0 and 1 is doubtful. */
+	/**
+	 * 20, "20 %", "20,5", a cell of a percentage format (0.2 shown 20 %). A plain number between 0 and 1 is doubtful. A formula
+	 * never calculated has no value: refused, it is not a 0 (which removes the discount).
+	 */
 	static Value percentage(Cell cell) {
+		if (cell != null && cell.notCalculated) {
+			return Value.refused(NO_VALUE);
+		}
 		String text = compact(cell);
 		if (text.isEmpty()) {
 			return Value.NONE;
@@ -207,6 +214,9 @@ public final class ItemDiscountFile {
 	}
 
 	static Value price(Cell cell) {
+		if (cell != null && cell.notCalculated) {
+			return Value.refused(NO_VALUE);
+		}
 		String text = compact(cell);
 		BigDecimal read = decimal(text);
 		return text.isEmpty() ? Value.NONE : read == null ? Value.refused("PRICE_UNREADABLE") : Value.price(read);

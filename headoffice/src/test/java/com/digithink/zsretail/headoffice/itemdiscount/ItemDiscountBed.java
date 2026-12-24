@@ -210,7 +210,12 @@ final class ItemDiscountBed implements AutoCloseable {
 
 	static void row(Row row, CellStyle percent, Object... values) {
 		for (int c = 0; c < values.length; c++) {
-			if (values[c] instanceof Percent) {
+			if (values[c] instanceof Formula) {
+				row.createCell(c).setCellFormula("Z1*2");
+				if (((Formula) values[c]).value != null) {
+					row.getCell(c).setCellValue(((Formula) values[c]).value);
+				}
+			} else if (values[c] instanceof Percent) {
 				row.createCell(c).setCellValue(((Percent) values[c]).value);
 				row.getCell(c).setCellStyle(percent);
 			} else if (values[c] instanceof Number) {
@@ -225,6 +230,15 @@ final class ItemDiscountBed implements AutoCloseable {
 		final double value;
 
 		Percent(double value) {
+			this.value = value;
+		}
+	}
+
+	/** A formula with the value Excel gave it; null: never calculated. */
+	static final class Formula {
+		final Double value;
+
+		Formula(Double value) {
 			this.value = value;
 		}
 	}

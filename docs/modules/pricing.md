@@ -109,6 +109,9 @@ file's list of texts is still kept whole (it comes before the lines), so a file 
 once unzipped is refused before it is read (`_FILE_NOT_XLSX`).
 
 - Item number: an ERP item number (all its variants), else an item code, else a barcode (that one item).
+- A formula is read by the value Excel gave it. One never calculated (a file written by a program and never opened in Excel) has no
+  value: its line is refused, `NO_VALUE`, for the percentage as for the new price, even with the other one filled. It is not a 0:
+  only a 0 typed, or a formula that gives 0, removes the discount. To solve: open the file in Excel, save it, import it.
 - Percentage: 20, "20 %", "20,5", a cell shown 20 %; 0 removes. A plain number between 0 and 1 is refused as doubtful ("0,5 %" is
   accepted). Below 0, 100 or more: refused.
 - New price: % = (1 - new price / current price) x 100, 8 decimals. Current price: `item.unitPrice` with its VAT, to the millime.
