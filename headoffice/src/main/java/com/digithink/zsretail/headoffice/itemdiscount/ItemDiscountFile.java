@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.regex.Pattern;
@@ -18,7 +17,6 @@ import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
-import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 import com.digithink.zsretail.core.convention.ConventionException;
@@ -26,6 +24,7 @@ import com.digithink.zsretail.core.convention.service.ConventionCardExcel;
 import com.digithink.zsretail.core.model.ItemDiscount;
 import com.digithink.zsretail.core.utils.XlsxFirstSheet;
 import com.digithink.zsretail.core.utils.XlsxFirstSheet.Cell;
+
 
 /**
  * 3.12.0 (ZEN): the .xlsx file of the discounts per item, no Spring, no database (docs/modules/pricing.md, "The import of the
@@ -236,11 +235,6 @@ public final class ItemDiscountFile {
 
 	private static Set<String> names(String... names) {
 		return new HashSet<>(Arrays.asList(names));
-	}
-
-	/** A code as SQL Server compares it: any case, no space around. */
-	static String key(String code) {
-		return code == null ? null : code.trim().toLowerCase(Locale.ROOT);
 	}
 
 	// ─── The template ────────────────────────────────────────────────

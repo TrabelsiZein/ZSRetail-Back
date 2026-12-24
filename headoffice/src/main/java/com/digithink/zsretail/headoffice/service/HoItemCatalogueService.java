@@ -1,6 +1,8 @@
 package com.digithink.zsretail.headoffice.service;
 
-import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountReads;
+import com.digithink.zsretail.core.dto.ItemDiscountsDTO;
+import com.digithink.zsretail.core.service.ItemDiscountReads;
+import com.digithink.zsretail.core.service.ItemDiscountRows;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -239,8 +241,16 @@ public class HoItemCatalogueService {
 		}
 		card.setDetails(details(highlighted != null ? highlighted : items.get(0), withStock));
 		storeStocks(card);
-		discounts.card(card);
+		discounts(card, discounts);
 		return Optional.of(card);
+	}
+
+	/** 3.12.0: the discounts per item of the number and of each variant, with who and when. */
+	public static void discounts(ItemCatalogueCardDTO card, ItemDiscountReads reads) {
+		Map<String, ItemDiscountsDTO> found = reads.of(card.getHeader().getNavItemNo(),
+				card.getVariants().stream().map(ItemCatalogueCardDTO.Variant::getItemCode).collect(Collectors.toList()));
+		card.getHeader().setDiscounts(found.get(ItemDiscountReads.NUMBER));
+		card.getVariants().forEach(variant -> variant.setDiscounts(found.get(ItemDiscountRows.key(variant.getItemCode()))));
 	}
 
 	/**

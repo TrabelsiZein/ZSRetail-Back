@@ -233,6 +233,14 @@ was about to end, overwrite or delete), written in the transaction of the change
 
 **The Items page**: `head-office.md`, "Discounts per item".
 
+**The store's screens** (`StoreItemCatalogueAPI`, read only): the column and the filter of the Articles page and the "Remise" tab of the item
+card, by the head office's own code (`ItemDiscountReads` and `ItemDiscountRows`, core). They need no key: they appear once the store holds a
+discount (`ItemDiscounts.used()`, in memory), said by `GET /item-catalogue/filters` `withItemDiscounts`. A store holds the ones in force and
+planned; who set them, when and the file stay at the head office. No address of the store writes one (`StoreContextTest`): only the copy from the
+head office does. A head office's own "Gestion des articles" page (the store's page on the head office's list) does not show them.
+Measured on a ZEN own store (172,641 items, 23,433 lines, 10,000 discounts in a temporary table): the list 1.0 to 1.1 s as before, 10 ms
+more for the discounts of a page of 20, 20 ms for 100; the filters "en cours" 1.0 to 1.1 s, "prévue" 0.7 s, "sans" 1.9 s; the card's tab 1 ms.
+
 **The switch `itemdiscount.enabled`** (head office only, as `convention.enabled`): `true` or `false`; absent or blank: off; another
 value: off with one WARN, never a stop. `GET /config` says it: `itemDiscountEnabled` (always `false` on a store, which does not need
 the key). Off:
@@ -248,7 +256,7 @@ Excel 1 s more than a preview. Cancelling 20,000 codes: 6 to 9 s, 40,000: 12 to 
 in the application; the preview of 40,000: 2 s; one planned change 0.2 s.
 
 Tests: `ItemDiscountChangesTest` (every rule, down to the rows), `ItemDiscountCancelTest`, `ItemDiscountCancelAnyOrderTest`, `ItemDiscountAPITest`, `ItemDiscountReadsTest`,
-`ItemDiscountHistoryTablesTest` (the script), `ItemDiscountKeyTest` (the switch), `XlsxFirstSheetTest` (the reading: the
+`StoreItemDiscountsTest` (the store's screens), `ItemDiscountHistoryTablesTest` (the script), `ItemDiscountKeyTest` (the switch), `XlsxFirstSheetTest` (the reading: the
 cells as the whole workbook gives them, the files made to block the server).
 
 ### Implementation Details

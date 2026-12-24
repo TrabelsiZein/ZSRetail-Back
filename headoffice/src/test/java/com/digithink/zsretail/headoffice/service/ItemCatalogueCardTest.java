@@ -46,7 +46,7 @@ import com.digithink.zsretail.core.repository.ItemSectionRepository;
 import com.digithink.zsretail.core.service.ItemCatalogueService;
 import com.digithink.zsretail.core.support.TestModes;
 import com.digithink.zsretail.headoffice.controller.HoItemCatalogueAPI;
-import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountReads;
+import com.digithink.zsretail.core.service.ItemDiscountReads;
 import com.digithink.zsretail.headoffice.dto.ItemCatalogueCardDTO;
 import com.digithink.zsretail.headoffice.model.HoStockPoint;
 import com.digithink.zsretail.headoffice.model.HoStockPointItem;

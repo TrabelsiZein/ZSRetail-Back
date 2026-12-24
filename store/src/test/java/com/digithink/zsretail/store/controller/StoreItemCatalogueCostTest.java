@@ -25,6 +25,7 @@ import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.repository.ItemCatalogueQuery;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.ItemCatalogueService;
+import com.digithink.zsretail.core.service.ItemDiscountReads;
 import com.digithink.zsretail.core.support.TestModes;
 
 /**
@@ -52,7 +53,7 @@ class StoreItemCatalogueCostTest {
 			public UserAccount getCurrentUser() {
 				return user;
 			}
-		});
+		}, mock(ItemDiscountReads.class), null);
 	}
 
 	@Test
@@ -73,7 +74,7 @@ class StoreItemCatalogueCostTest {
 	@Test
 	@DisplayName("No user (no provider): no cost")
 	void noUser() {
-		assertFalse(new StoreItemCatalogueAPI(null, TestModes.standalone(), null).withCost());
+		assertFalse(new StoreItemCatalogueAPI(null, TestModes.standalone(), null, null, null).withCost());
 	}
 
 	@Test
@@ -98,7 +99,7 @@ class StoreItemCatalogueCostTest {
 
 	/** The item conditions the page asked the catalogue for. */
 	private List<String> conditions(StoreItemCatalogueAPI api, Boolean withoutCost) {
-		api.page(0, 20, null, null, null, null, null, null, null, null, null, null, withoutCost);
+		api.page(0, 20, null, null, null, null, null, null, null, null, null, null, withoutCost, null);
 		ArgumentCaptor<ItemCatalogueQuery.Criteria> criteria = ArgumentCaptor.forClass(ItemCatalogueQuery.Criteria.class);
 		verify(lastService).page(criteria.capture(), anyInt(), anyInt());
 		return criteria.getValue().getItemConditions();

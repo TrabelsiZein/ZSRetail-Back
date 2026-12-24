@@ -28,6 +28,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   `GET /admin/headoffice/item-discounts/stores` for the Stores page (received since when, waiting, too old, decides itself). Nothing is
   said nor read where there are no such discounts. **DB**: section `item-discount-stores` of `db/3.12.0/update.sql`, two columns on
   `ho_store`: run the script again on a head office that already has 3.12.0; a store gets nothing.
+- **The discounts per item on the store's screens (ZEN)**, read only: `GET /item-catalogue` gives each line its discount and takes the
+  filter `discount` (WITH, PLANNED, WITHOUT; the Excel export too), `GET /item-catalogue/filters` says `withItemDiscounts` only where the
+  store received some, `GET /item-catalogue/discounts/{itemId}` gives the card's tab. A store has no call that writes one. Without any, the
+  same statements and answers as before.
 - The head office's Items list and card: the discount in force and the planned one, the filter `discount`. The card says for each
   variant whether its planned ones are its item number's (`plannedFromItemNumber`).
 - The switch `itemdiscount.enabled` of a head office, off by default; `GET /config` `itemDiscountEnabled`. Off: the management of the

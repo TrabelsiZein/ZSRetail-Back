@@ -1,6 +1,7 @@
 package com.digithink.zsretail.headoffice.itemdiscount;
 
-import static com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountFile.key;
+import static com.digithink.zsretail.core.service.ItemDiscountRows.key;
+import static com.digithink.zsretail.core.service.ItemDiscountRows.plain;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -8,7 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
@@ -25,6 +25,9 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import com.digithink.zsretail.core.model.ItemDiscount;
+import com.digithink.zsretail.core.service.ItemDiscountRows.Live;
+import com.digithink.zsretail.core.service.ItemDiscountRows.Row;
+import com.digithink.zsretail.core.service.ItemDiscountRows;
 import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountFile.Line;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountLineDTO.Status;
@@ -138,7 +141,7 @@ final class ItemDiscountPlan {
 		}
 
 		String key() {
-			return ItemDiscountFile.key(code);
+			return ItemDiscountRows.key(code);
 		}
 
 		/** The items a file may name; none (an inactive item, whose discount may still be removed): all of them. */
@@ -146,60 +149,6 @@ final class ItemDiscountPlan {
 			List<Article> targetable = articles.stream().filter(a -> a.targetable).collect(Collectors.toList());
 			return targetable.isEmpty() ? articles : targetable;
 		}
-	}
-
-	/** A row of item_discount. */
-	static final class Row {
-		final long id;
-		final String code;
-		final BigDecimal percentage;
-		final LocalDate start;
-		final LocalDate end;
-		// Who set it, for the item card
-		String fileName;
-		String by;
-		LocalDateTime at;
-
-		Row(long id, String code, BigDecimal percentage, LocalDate start, LocalDate end) {
-			this.id = id;
-			this.code = code;
-			this.percentage = percentage;
-			this.start = start;
-			this.end = end;
-		}
-	}
-
-	/** The rows of one code that count from D on: the one in force that day, and the ones planned after it. */
-	static final class Live {
-		final String code;
-		Row current;
-		/** By start date. */
-		final List<Row> planned = new ArrayList<>();
-
-		Live(String code) {
-			this.code = code;
-		}
-
-		/** The end cut by the next row planned: the later start always wins. */
-		LocalDate until(LocalDate end) {
-			LocalDate last = planned.isEmpty() ? null : planned.get(0).start.minusDays(1);
-			return last == null || end != null && end.isBefore(last) ? end : last;
-		}
-	}
-
-	/** By code. The rows: at most one per code starting on D or before (in force on D), in any order. */
-	static Map<String, Live> live(List<Row> rows, LocalDate day) {
-		Map<String, Live> live = new HashMap<>();
-		for (Row row : rows) {
-			Live of = live.computeIfAbsent(key(row.code), k -> new Live(row.code));
-			if (row.start.isAfter(day)) {
-				of.planned.add(row);
-			} else {
-				of.current = row;
-			}
-		}
-		live.values().forEach(l -> l.planned.sort((a, b) -> a.start.compareTo(b.start)));
-		return live;
 	}
 
 	// ─── What it gives ───────────────────────────────────────────────
@@ -642,12 +591,6 @@ final class ItemDiscountPlan {
 			Consumer<BigDecimal> min, Consumer<BigDecimal> max) {
 		articles.stream().map(value).filter(Objects::nonNull).min(BigDecimal::compareTo).ifPresent(min);
 		articles.stream().map(value).filter(Objects::nonNull).max(BigDecimal::compareTo).ifPresent(max);
-	}
-
-	/** 20, not 20.00000000 nor 2E+1. */
-	static BigDecimal plain(BigDecimal value) {
-		BigDecimal stripped = value == null ? null : value.stripTrailingZeros();
-		return stripped == null || stripped.scale() >= 0 ? stripped : stripped.setScale(0);
 	}
 
 	// ─── The result ──────────────────────────────────────────────────

@@ -3,6 +3,8 @@ package com.digithink.zsretail.core.dto;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -52,6 +54,10 @@ public class ItemCatalogueFiltersDTO {
 
 	/** The points de stock in list order; head office only (empty on a store). */
 	private List<Option> stockPoints = new ArrayList<>();
+
+	/** 3.12.0 (ZEN), a store only: true when its head office sent it discounts per item (the column, the filter, the card's tab). */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Boolean withItemDiscounts;
 
 	@Data
 	@NoArgsConstructor

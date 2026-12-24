@@ -1,6 +1,7 @@
 package com.digithink.zsretail.headoffice.itemdiscount;
 
-import static com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountFile.key;
+import static com.digithink.zsretail.core.service.ItemDiscountRows.key;
+import static com.digithink.zsretail.core.service.ItemDiscountRows.plain;
 
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -33,7 +34,6 @@ import org.springframework.jdbc.support.KeyHolder;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Article;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Catalogue;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Change;
-import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Row;
 import com.digithink.zsretail.headoffice.itemdiscount.model.HoItemDiscountChange;
 
 /**
@@ -48,73 +48,12 @@ final class ItemDiscountJdbc {
 	private static final String ITEM = "select i.id, i.item_code, i.nav_item_no, i.name, i.variant_description, i.unit_price,"
 			+ " i.defaultvat, i.active, i.type";
 
-	private static final String ROWS = "select d.id, d.code, d.percentage, d.start_date, d.end_date, d.file_name,"
-			+ " coalesce(d.updated_by, d.created_by), coalesce(d.updated_at, d.created_at)";
-
-	/** What counts on a day (its three parameters): the row in force of each code, and the ones that start later. */
-	static final String LIVE = "(d.start_date > ? or ((d.end_date is null or d.end_date >= ?) and not exists (select 1 from"
-			+ " item_discount o where o.code = d.code and o.start_date > d.start_date and o.start_date <= ?)))";
-
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
 	private final JdbcTemplate jdbc;
 
 	ItemDiscountJdbc(JdbcTemplate jdbc) {
 		this.jdbc = jdbc;
-	}
-
-	// ─── The discounts ───────────────────────────────────────────────
-
-	/** The rows that count from the day on; codes null: of every code. */
-	List<Row> live(LocalDate day, Collection<String> codes) {
-		List<Row> rows = new ArrayList<>();
-		String sql = ROWS + " from item_discount d where " + LIVE;
-		Object[] days = { Date.valueOf(day), Date.valueOf(day), Date.valueOf(day) };
-		if (codes == null) {
-			jdbc.query(sql, rs -> {
-				rows.add(row(rs));
-			}, days);
-			return rows;
-		}
-		for (List<String> chunk : chunks(codes)) {
-			List<Object> parameters = new ArrayList<>(List.of(days));
-			parameters.addAll(chunk);
-			jdbc.query(sql + " and d.code in (" + marks(chunk.size(), "?") + ")", rs -> {
-				rows.add(row(rs));
-			}, parameters.toArray());
-		}
-		return rows;
-	}
-
-	/** The codes with a percentage in force on the day, or planned. */
-	int codesNotEnded(LocalDate day) {
-		return jdbc.queryForObject("select count(distinct code) from item_discount where end_date is null or end_date >= ?",
-				Integer.class, Date.valueOf(day));
-	}
-
-	private static Row row(ResultSet rs) throws SQLException {
-		Row row = new Row(rs.getLong(1), rs.getString(2), rs.getBigDecimal(3), day(rs, 4), day(rs, 5));
-		row.fileName = rs.getString(6);
-		row.by = rs.getString(7);
-		row.at = rs.getTimestamp(8) == null ? null : rs.getTimestamp(8).toLocalDateTime();
-		return row;
-	}
-
-	/** The rows of the variants of these ERP item numbers that count from the day on; numberOf gets each one's number. */
-	List<Row> liveOfVariants(LocalDate day, Collection<String> numbers, boolean activeOnly, Map<String, String> numberOf) {
-		List<Row> rows = new ArrayList<>();
-		for (List<String> chunk : chunks(numbers)) {
-			List<Object> parameters = new ArrayList<>(List.of(Date.valueOf(day), Date.valueOf(day), Date.valueOf(day)));
-			parameters.addAll(chunk);
-			jdbc.query(ROWS + ", i.nav_item_no from item i join item_discount d on d.code = i.item_code where " + LIVE
-					+ (activeOnly ? " and (i.active is null or i.active = 1)" : "") + " and i.nav_item_no in ("
-					+ marks(chunk.size(), "cast(? as varchar(255))") + ")", rs -> {
-						Row row = row(rs);
-						rows.add(row);
-						numberOf.put(key(row.code), key(rs.getString(9)));
-					}, parameters.toArray());
-		}
-		return rows;
 	}
 
 	private static LocalDate day(ResultSet rs, int column) throws SQLException {
@@ -609,7 +548,7 @@ final class ItemDiscountJdbc {
 
 	private static Object value(Object value) {
 		if (value instanceof BigDecimal) {
-			return ItemDiscountPlan.plain((BigDecimal) value);
+			return plain((BigDecimal) value);
 		}
 		if (value instanceof Date) {
 			return ((Date) value).toLocalDate().toString();
