@@ -285,8 +285,8 @@ class PromotionAcrossLinesTest {
 		p.setNavItemNo("N1");
 		item(13, "N1", shirts, null, 100.0); // taille 36, the same price as taille 38 (item 10)
 		Map<Long, PriceCalculateResponseDTO> lines = lineResults(Arrays.asList(line(13, 2, 100), line(10, 4, 100)));
-		assertFree(p, 2, 0, lines.get(13L));
-		assertFree(p, 0, 0, lines.get(10L));
+		assertFree(p, 0, 0, lines.get(13L)); // 3.12.0: at one price the smallest item id, no longer the first line
+		assertFree(p, 2, 0, lines.get(10L));
 
 		lines = lineResults(Collections.singletonList(line(13, 2, 100)));
 		PriceCalculateResponseDTO left = lines.get(13L);

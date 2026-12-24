@@ -49,6 +49,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   any percentage before any amount: 200 with 10 % and 30 off is 170. The fiscal stamp is no longer in its percentage nor in its
   minimum amount: goods 100, stamp 1, 10 %: 91.000, not 90.900. The till sends the same total as before, an older one is right too
   (`docs/modules/promotion.md`, "The best price between promotions").
+- **The best price between promotions (ZEN), step 2: a fixed order.** The order of the lines never changes the total any more, nor the
+  order the promotions are read in. A free piece goes to the cheapest piece VAT included (it was before VAT), then to the smallest item id: "1+1"
+  with 107 and 119 pays 119 in both orders. Between two promotions alike, the smallest id.
 
 ### Before deployment (a database at 3.11.0)
 1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0

@@ -718,7 +718,7 @@ is priced exactly as before.
   in its NAV item's Q (6b), nor a line taken by a NAV promotion in its famille's. Within a level each line takes its
   best promotion as the cascade does; Q counts every open line of the level that the promotion targets.
 - **Free pieces**: F = freePieces(N, M, Q), repeated per group (6 pieces of "2 → 1" = 2 free), given to the lines it
-  counts cheapest unit price first, then cart order, at most each line's pieces; never a piece added (only scanned
+  counts cheapest unit price first (3.12.0: VAT included), then the smallest item id, at most each line's pieces; never a piece added (only scanned
   pieces are free). With at least 1 free piece the promotion takes every line it counts (decision C): a line given 0
   is at full price with that promotion and no other one. Below N + 1 it takes no line and the hint is as before; the
   pieces still to scan ("N more free") are on the cart's last line of the target only.
@@ -1020,6 +1020,23 @@ members' and the convention's: as before, in money.
 - The amount comes from memory (`TaxStampRule.amount`), no query at the POS: read the first time, again when an administrator saves one
   of the two settings, the switch at each `GET /config`. Changed by hand in the database: restart the store.
 - Tests: `TicketPromotionChoiceTest`, `TaxStampRuleTest`, `MemberSaleCheckTest`.
+
+**The order never changes the total** (step 2; `rank`, `cheapestFirst`): neither the order of the lines nor the one the database
+gives the promotions in.
+
+- **A free piece, or a discounted one of a "buy A, get B"**, goes to the cheapest piece **VAT included** (to the millime), then to
+  the smallest item id, then to the line with the smallest quantity. Before: the price without VAT, then the cart's order.
+- **An item with a discount of its own in the cart** (`item_discount`): at one price, the lowest percentage comes before the item id,
+  as since 3.12.0's first step: two B at 100, one with 50 %, one piece free: the one without a percentage is free, the customer pays 50, not 100.
+- **Between two promotions** nothing else tells apart, of any kind: the smallest id, the oldest.
+- The hint "one more piece is free" is still on the last line of the cart; it changes no price.
+
+| Cart | Before | Now |
+|---|---|---|
+| "1+1", 107 (VAT 7 %) and 119 (VAT 19 %), the same price before VAT | 107 or 119 | 119 |
+| Item 4 x 1 and item 6 x 3 at 40, "2+2" on both, "buy 2 of 6, 4 at -55 %" | 58 or 80 | 80 |
+
+Test: `PromotionFixedOrderTest` (2,000 drawn carts, lines and promotions shuffled; `TillPays` replays the till).
 
 ### Key Design Decisions
 

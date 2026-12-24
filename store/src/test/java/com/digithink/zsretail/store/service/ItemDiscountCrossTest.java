@@ -9,8 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -27,11 +25,9 @@ import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
-import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO;
 import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
-import com.digithink.zsretail.store.dto.CrossProductAdjustmentDTO;
 import com.digithink.zsretail.store.dto.ItemPromotionsExplanationDTO;
 import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
 import com.digithink.zsretail.core.dto.PromotionOfItemDTO;
@@ -509,43 +505,8 @@ class ItemDiscountCrossTest {
 		return cart;
 	}
 
-	/** The 3.11.0 till (ItemSelection.vue: applyLineResults, reconcileCrossAdjustments): what this line then pays. */
+	/** The 3.11.0 till: what this line then pays. */
 	private double tillPays(CartCalculateResponseDTO cart, int i, CartItemDTO... lines) {
-		PriceCalculateResponseDTO r = result(cart, i);
-		long id = lines[i].getItemId();
-		BigDecimal quantity = lines[i].getQuantity();
-		Map<Long, CrossProductAdjustmentDTO> freeOf = new HashMap<>(), discountOf = new HashMap<>();
-		Map<Long, Integer> freeUnits = new LinkedHashMap<>(), units = new LinkedHashMap<>();
-		for (CrossProductAdjustmentDTO adj : cart.getCrossProductAdjustments()) {
-			boolean free = "FREE_QUANTITY".equals(adj.getBenefitType());
-			Map<Long, CrossProductAdjustmentDTO> of = free ? freeOf : discountOf;
-			if (adj.getGetItemId() != null) {
-				of.put(adj.getGetItemId(), adj);
-			}
-			(free ? adj.getFreeByItemId() : adj.getEntitledByItemId()).forEach((item, n) -> {
-				of.put(item, adj);
-				(free ? freeUnits : units).put(item, n);
-			});
-		}
-		boolean whole = Quantities.isWhole(quantity);
-		int free = r.getFreeQuantity() != null ? r.getFreeQuantity() : 0;
-		CrossProductAdjustmentDTO giving = whole ? freeOf.get(id) : null;
-		if (giving != null) {
-			free = Math.max(free, giving.getFreeByItemId().isEmpty() ? giving.getFreeQuantity() : freeUnits.getOrDefault(id, 0));
-		}
-		BigDecimal paid = quantity.subtract(BigDecimal.valueOf(free)).max(BigDecimal.ZERO);
-		double unit = r.getUnitPrice() * 1.19;
-		double gross = Quantities.lineAmount(unit, paid);
-		Double percentage = r.getDiscountPercentage();
-		Double amount = r.getDiscountAmount();
-		CrossProductAdjustmentDTO adj = whole ? discountOf.get(id) : null;
-		boolean blocked = percentage != null || amount != null || "SALES_PRICE".equals(r.getSource())
-				|| "SALES_DISCOUNT".equals(r.getSource());
-		if (adj != null && !blocked) {
-			int n = Math.min(adj.getEntitledByItemId().isEmpty() ? adj.getEntitledUnits() : units.getOrDefault(id, 0), paid.intValue());
-			amount = n * (adj.getDiscountPercentage() != null ? unit * adj.getDiscountPercentage() / 100
-					: Math.min(adj.getDiscountAmount(), unit));
-		}
-		return Quantities.roundAmount(Math.max(0, gross - LineDiscounts.money(gross, percentage, amount)));
+		return TillPays.line(f, cart, i, lines);
 	}
 }

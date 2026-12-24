@@ -44,8 +44,8 @@ Logged 2026-12-24. None is built.
 
 - **Topic 2: "buy A, get B" lost on the payment page after a 409.** A at 100, B at 100 with its own 20 %, offer "B at 10 %"; B's 20 % is
   removed while the cart is open: the customer pays 200 instead of 190.
-- **Topic 2: a free offer and a "buy A, get B" on the same item give two totals by the order of the lines**, without any discount per
-  item, already in 3.11.0. Item 4 x 1 and item 6 x 3 at 40, "2 + 2" on both, "buy 2 of item 6, item 4 at 55 %": 80 or 58.
+- **Topic 2: a free offer and a "buy A, get B" on the same item add up on one line** (already in 3.11.0; the order of the lines no longer
+  changes the total). Three B at 100, "2 + 1" on B, "buy A, get B at -50 %", 3 A: B pay 100, right 150.
 - **Before the first soldes of ZEN**, in one step:
   - the head office must see which stores have received the discounts;
   - in the store, the tab "Remise" of the item card in read only, planned discounts included, and the column "Remise" on the Articles

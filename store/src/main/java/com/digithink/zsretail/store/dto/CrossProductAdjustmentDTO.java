@@ -63,14 +63,14 @@ public class CrossProductAdjustmentDTO {
 	private String getNavItemNo;
 
 	/**
-	 * 3.1.0, FREE_QUANTITY: the free pieces per benefit line (item id → pieces), cheapest unit price first, then cart
-	 * order; their sum is freeQuantity. Empty when none.
+	 * 3.1.0, FREE_QUANTITY: the free pieces per benefit line (item id → pieces), cheapest unit price first (3.12.0: VAT
+	 * included), then the smallest item id; their sum is freeQuantity. Empty when none.
 	 */
 	private java.util.Map<Long, Integer> freeByItemId = new java.util.LinkedHashMap<>();
 
 	/**
 	 * 3.1.0, PERCENTAGE / FIXED: the entitled units per benefit line (item id → units, at most its whole pieces),
-	 * cheapest unit price first, then cart order. 3.12.0: 0 for an item whose own discount (item_discount) was compared with
+	 * in the same order. 3.12.0: 0 for an item whose own discount (item_discount) was compared with
 	 * this benefit: the line's answer (lineResults) holds the better one, the till adds nothing to it.
 	 */
 	private java.util.Map<Long, Integer> entitledByItemId = new java.util.LinkedHashMap<>();

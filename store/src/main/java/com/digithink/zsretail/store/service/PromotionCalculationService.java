@@ -1285,9 +1285,9 @@ public class PromotionCalculationService {
 	 * Evaluate active cross-product quantity promotions against the cart lines.
 	 * Entitlement per promotion (3.1.0, rule 6a) = floor(Q / minimumQuantity), Q the whole pieces of every buy line
 	 * (before: the sum of each line's floor). One adjustment per benefit target (an item, or 3.1.0 an ERP item
-	 * number): the highest-priority matching promotion wins. 2.2.1: a buy line with a quantity not whole (0.2 L) never
-	 * counts. The free pieces (or the entitled units of a discount) go to the benefit lines cheapest unit price first,
-	 * then cart order (freeByItemId, entitledByItemId), at most each line's whole pieces: never a piece added.
+	 * number): the highest-priority matching promotion wins (3.12.0: then the smallest id). 2.2.1: a buy line with a quantity
+	 * not whole (0.2 L) never counts. The free pieces (or the entitled units of a discount) go to the benefit lines cheapest
+	 * unit price first (cheapestFirst; freeByItemId, entitledByItemId), at most each line's whole pieces: never a piece added.
 	 */
 	private List<CrossProductAdjustmentDTO> evaluateCrossProductPromotions(
 			List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<String> codes,
@@ -1298,10 +1298,12 @@ public class PromotionCalculationService {
 			return adjustments;
 		}
 
-		List<Promotion> crossPromos = promotionRepository.findActiveCrossProductPromotions(today);
+		List<Promotion> crossPromos = new ArrayList<>(promotionRepository.findActiveCrossProductPromotions(today));
 		if (crossPromos.isEmpty()) {
 			return adjustments;
 		}
+		crossPromos.sort(Comparator.comparingInt((Promotion p) -> p.getPriority() != null ? p.getPriority() : 0)
+				.thenComparing(OLDEST_LAST).reversed()); // 3.12.0: between equal priorities the smallest id, never the database's order
 
 		// Load the cart's items once for buy-target matching (family/subfamily/group)
 		List<Long> cartItemIds = cartItems.stream()
@@ -1315,7 +1317,7 @@ public class PromotionCalculationService {
 
 		Set<String> targetedGetItems = new HashSet<>();
 
-		for (Promotion p : crossPromos) { // already ordered by priority DESC
+		for (Promotion p : crossPromos) {
 			// 3.6.0, B2: the cross-product pass is public only (a reserved one is refused at the save)
 			if (!PUBLIC.test(p)) continue;
 			if (p.getPromotionType() != com.digithink.zsretail.core.model.enumeration.PromotionType.QUANTITY_PROMOTION) continue;
@@ -1353,11 +1355,11 @@ public class PromotionCalculationService {
 			}
 			int entitled = PromotionOffer.entitled(p.getMinimumQuantity(), pieces);
 			if (entitled <= 0) continue;
-			// 3.12.0: two benefit lines, a discount per item in the cart: their order (rank), as the cart's lines have it
-			if (getLines.size() > 1 && cartItems.stream().anyMatch(line -> line.getQuantity() != null
-					&& line.getQuantity().signum() > 0 && itemsById.containsKey(line.getItemId())
-					&& ownDiscount(itemsById.get(line.getItemId()), line.getQuantity(), reads))) {
-				rank(getLines, reads);
+			// 3.12.0: two benefit lines: their order (rank), as the cart's lines have it
+			if (getLines.size() > 1) {
+				rank(getLines, cartItems.stream().anyMatch(line -> line.getQuantity() != null
+						&& line.getQuantity().signum() > 0 && itemsById.containsKey(line.getItemId())
+						&& ownDiscount(itemsById.get(line.getItemId()), line.getQuantity(), reads)), reads);
 			}
 
 			CrossProductAdjustmentDTO adj = new CrossProductAdjustmentDTO();
@@ -1425,8 +1427,8 @@ public class PromotionCalculationService {
 	}
 
 	/**
-	 * 3.1.0 (decision 5 of 2026-10-23): units given to lines cheapest unit price first, then cart order, at most each
-	 * line's whole pieces (never on a fraction): line → units, the lines given none left out.
+	 * 3.1.0 (decision 5 of 2026-10-23): units given to lines cheapest unit price first (cheapestFirst), at most each line's
+	 * whole pieces (never on a fraction): line → units, the lines given none left out.
 	 */
 	static Map<CartLine, Integer> share(List<CartLine> lines, int units) {
 		Map<CartLine, Integer> given = new LinkedHashMap<>();
@@ -1444,9 +1446,10 @@ public class PromotionCalculationService {
 		return given;
 	}
 
+	/** 3.12.0 (ZEN): by what the customer pays for a piece, VAT included (before: without it), then by rank, never by the cart. */
 	private static List<CartLine> cheapestFirst(List<CartLine> lines) {
 		List<CartLine> order = new ArrayList<>(lines);
-		order.sort(Comparator.comparingDouble((CartLine line) -> line.price).thenComparingInt(line -> line.index));
+		order.sort(Comparator.comparingDouble((CartLine line) -> line.priceTtc).thenComparingInt(line -> line.index));
 		return order;
 	}
 
@@ -1910,13 +1913,14 @@ public class PromotionCalculationService {
 	// ─── 3.1.0: quantity promotions counted across the cart lines (rule 6a, decisions B and C of 2026-10-23) ───
 
 	/**
-	 * A cart line as the engine counts it: its item, its pieces, its unit price (the free pieces' order), its place (index),
-	 * which decides between two lines at one price; 3.12.0: its rank instead, in a cart with a discount per item (rank).
+	 * A cart line as the engine counts it: its item, its pieces, its unit price before VAT and, 3.12.0, with it, to the millime
+	 * (the free pieces' order), and what decides between two lines at one price (index): its rank, never its place in the cart.
 	 */
 	static final class CartLine {
 		final Item item;
 		final BigDecimal quantity;
 		final double price;
+		final double priceTtc;
 		int index;
 		/** The line asked (POST /price-calculate). */
 		final boolean self;
@@ -1925,6 +1929,8 @@ public class PromotionCalculationService {
 			this.item = item;
 			this.quantity = quantity;
 			this.price = price;
+			int vat = item != null && item.getDefaultVAT() != null ? item.getDefaultVAT() : 0;
+			this.priceTtc = Quantities.roundAmount(price * (1 + (vat / 100.0)));
 			this.index = index;
 			this.self = self;
 		}
@@ -1984,20 +1990,19 @@ public class PromotionCalculationService {
 				lines.add(new CartLine(item, line.getQuantity(), priceOf(line, item), lines.size(), false));
 			}
 		}
-		if (lines.stream().anyMatch(line -> ownDiscount(line.item, line.quantity, reads))) {
-			rank(lines, reads);
-		}
+		rank(lines, lines.stream().anyMatch(line -> ownDiscount(line.item, line.quantity, reads)), reads);
 		return lines;
 	}
 
 	/**
-	 * 3.12.0, a cart with a discount per item: two lines at one price are no longer worth the same, so the pieces an offer
-	 * gives go to the one with the lowest percentage first (a free piece there takes off the most), then by the item and the
-	 * quantity: the order of the lines does not change the total. The list itself stays in cart order (the hints' last line).
+	 * 3.12.0: between two lines at one price, by the item (the smallest id) then the quantity: the order of the lines does not
+	 * change the total. In a cart with a discount per item (own), two lines at one price are not worth the same: the pieces an
+	 * offer gives go first to the one with the lowest percentage (a free piece there takes off the most). The list itself
+	 * stays in cart order (the hints' last line).
 	 */
-	private void rank(List<CartLine> lines, Reads reads) {
+	private void rank(List<CartLine> lines, boolean own, Reads reads) {
 		List<CartLine> order = new ArrayList<>(lines);
-		order.sort(Comparator.comparingDouble((CartLine line) -> percentage(line, reads))
+		order.sort(Comparator.comparingDouble((CartLine line) -> own ? percentage(line, reads) : 0.0)
 				.thenComparingLong(line -> line.item.getId() != null ? line.item.getId() : 0L)
 				.thenComparing(line -> line.quantity).thenComparingInt(line -> line.index));
 		for (int i = 0; i < order.size(); i++) {
@@ -2026,7 +2031,7 @@ public class PromotionCalculationService {
 	 * quantity promotion), each line takes its best promotion of the level as the cascade does (priority, then value),
 	 * and a line taken leaves the next levels. A free promotion giving at least 1 free piece takes every line it counts
 	 * (decision C: a line given 0 is priced at full price, no other promotion); its free pieces go cheapest unit price
-	 * first, then cart order, and the pieces still to scan to its last line only. Below N + 1 it takes no line, the
+	 * first (cheapestFirst), and the pieces still to scan to its last line only. Below N + 1 it takes no line, the
 	 * hint as before. Lines of one level that take another promotion of the same level still count in Q.
 	 * 3.12.0: then a free promotion against the discounts of its own lines' items (settle).
 	 */
@@ -2200,7 +2205,7 @@ public class PromotionCalculationService {
 	 */
 	private List<Set<CartLine>> ways(List<CartLine> own, Reads reads) {
 		List<CartLine> sorted = new ArrayList<>(own);
-		sorted.sort(Comparator.comparingDouble((CartLine line) -> -percentage(line, reads)).thenComparingDouble(line -> line.price)
+		sorted.sort(Comparator.comparingDouble((CartLine line) -> -percentage(line, reads)).thenComparingDouble(line -> line.priceTtc)
 				.thenComparingInt(line -> line.index));
 		List<Set<CartLine>> ways = new ArrayList<>();
 		if (sorted.size() <= EVERY_WAY_LINES) {
@@ -2563,7 +2568,8 @@ public class PromotionCalculationService {
 	/**
 	 * From a list of pre-filtered (active + date-valid) promotions for a given scope,
 	 * apply remaining filters and return the highest-priority match.
-	 * Tiebreaker when priorities are equal: highest discount value wins (percentage → amount → freeQuantity).
+	 * Tiebreaker when priorities are equal: highest discount value wins (percentage → amount → freeQuantity), then the
+	 * smallest id (3.12.0).
 	 * 2026-10-12: a free promotion needs its N, and at least 1 free piece unless zeroFreeAllowed (the hint's cascade).
 	 */
 	private Promotion selectBestFromList(List<Promotion> candidates, BigDecimal quantity,
@@ -2596,7 +2602,8 @@ public class PromotionCalculationService {
 						.comparingInt((Promotion p) -> p.getPriority() != null ? p.getPriority() : 0)
 						.thenComparingDouble(p -> p.getDiscountPercentage() != null ? p.getDiscountPercentage() : 0.0)
 						.thenComparingDouble(p -> p.getDiscountAmount() != null ? p.getDiscountAmount() : 0.0)
-						.thenComparingInt(p -> p.getFreeQuantity() != null ? p.getFreeQuantity() : 0))
+						.thenComparingInt(p -> p.getFreeQuantity() != null ? p.getFreeQuantity() : 0)
+						.thenComparing(OLDEST_LAST))
 				.orElse(null);
 	}
 
