@@ -33,9 +33,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   the end date of the percentage before, the own rows of the variants, the planned ones a REPLACE had deleted. Refused with the codes
   when one was changed again since; all or nothing (`docs/modules/pricing.md`, "The cancellation"). Its answer counts the codes
   that have a previous percentage again (`codesBack`) and the ones that have none (`codesNone`).
-- "Buy N, get M free" against such a discount: the cheaper of the two for the customer, no longer always the offer; the hint "one
-  more piece is free" is sent only when that piece would be free. An ERP discount is as before. A line that leaves the offer is
-  priced as if it did not exist: a wider promotion may take it.
+- "Buy N, get M free" against such a discount: the lowest total for the customer, no longer always the offer. Only the lines that
+  gain leave the offer ("2 + 1", X at 100 with 10 % x 3 and Y at 20 with 50 %: 210, Y at its percentage and one X free; not 280):
+  every combination up to 6 discounted lines in an offer, by the percentage above, 200 ways at most for a cart. The order of the
+  lines changes no total, a "buy A, get B" in the same cart included. The hint "one more piece is free" is sent only when that piece
+  would be free. An ERP discount is as before. A line that leaves the offer is priced as if it did not exist: a wider promotion may
+  take it (`docs/modules/promotion.md`, "A free promotion against a discount per item").
 - "Buy A, get B at a percentage or an amount" when B has such a discount: the one that gives more money on B's line, a tie keeps the
   item's, never both. The back end decides: B's price is in `lineResults`, 0 piece in `entitledByItemId`; a till of 3.11.0 is right
   with it. When the item's wins, a member's or a convention's price may reach the line. An ERP discount is as before.

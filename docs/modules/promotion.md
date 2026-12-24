@@ -901,15 +901,34 @@ percentage of one piece, whatever the quantity, and of a price before VAT: the c
 discount. A line in a cart reads the "buy A, get B" promotions for this comparison, only when a fixed amount meets an ERP
 discount. The choice between two ZS Retail promotions (rule 2) does not change. Tests: `FixedAmountAgainstErpTest`.
 
-**A free promotion against a discount per item** (3.12.0, ZEN). When a line of a "buy N, get M free" has a discount of its own
-(`item_discount`, `pricing.md`), two ways are compared in money, VAT included, on what the whole cart pays
-(`PromotionCalculationService.settle`):
+**A free promotion against a discount per item** (3.12.0, ZEN). When lines of a "buy N, get M free" have a discount of their own
+(`item_discount`, `pricing.md`), the ways they may leave the offer are compared in money, VAT included, on what the whole cart
+pays (`PromotionCalculationService.settle`):
 - (a) the offer on every line it counts, as always: a line given no free piece is at full price;
-- (b) the lines with a discount leave the offer and are priced as if it did not exist: the other promotions (the same target, the
-  wider ones, another free offer) against their percentage, the better one; the offer counts the other lines only, which go on to
-  the next levels when it gives them nothing more.
+- (b) some of the lines with a discount leave the offer, each priced as if it did not exist: the other promotions (the same
+  target, the wider ones, another free offer) against its percentage, the better one; the offer counts the lines that stay, which
+  go on to the next levels when it gives them nothing more.
 
-The cart that pays less wins, a tie goes to (b). "2 + 1 free", articles at 100 (X) and 20 (Y):
+The cart that pays the least wins; a tie keeps the most lines on their percentage. The customer gets the best price, so the lines
+with a discount do not always leave together: only those that gain do. Which lines are tried:
+- **up to 6 lines with a discount in the offer** (`EVERY_WAY_LINES`): every combination of them (63 at most): the lowest total
+  there is. Not simply the highest percentages: a free piece goes to the cheapest line, so a cheap line with a small percentage
+  may be the one to take out ("1 + 1", H at 100 with 50 %, L at 10 with 10 %, N at 100: L alone leaves, 109; by the percentage 150);
+- **more than 6**: by their percentage, the highest first (none, the highest, the two highest, ... all); at the same percentage
+  the cheapest piece first. Some of these carts could pay less another way;
+- **one cart tries 200 ways at most** (`WAYS_PER_CART`, the hints have as many): past it, the lines of the offers still to compare
+  leave all together or not at all, and the hint of an offer with such a line is not sent. Only a cart with several free offers on
+  the same lines, each with many discounted lines, comes there;
+- **never more than all together**: when an offer had a choice, the cart is also worked out with the lines leaving all together or
+  not at all, and that one is kept when it pays less;
+- **the order of the lines changes no total**: the offers are compared one after the other by their id, and the lines taken by
+  their percentage, their price and their item, never by their place in the cart. Two free offers at two levels give the same
+  total whichever line was scanned first (X at 40 % x 3 in "2 + 1", Y x 4, "3 + 1" on the famille: 480 in both orders).
+
+The offers are compared one after the other: with several free offers that reach the same lines at several levels, the total may
+stay above the lowest there is (it is never above the offers always winning, nor above all together).
+
+"2 + 1 free", articles at 100 (X) and 20 (Y); (a) every line in the offer, (b) every discounted line out of it:
 
 | Cart | (a) | (b) | Kept |
 |---|---|---|---|
@@ -917,6 +936,7 @@ The cart that pays less wins, a tie goes to (b). "2 + 1 free", articles at 100 (
 | X at 20 % x 3 | 200 | 240 | 200, one free piece |
 | X at 60 % x 2, Y x 3, one group | 240 | 80 + 40 | 120: X at its percentage, one Y free |
 | X at 5 % x 2, Y x 1, one group | 200 | 190 + 20 | 200: Y free, X at full price |
+| X at 10 % x 3, Y at 50 % x 1, one famille | 300 | 270 + 10 | 210: Y alone leaves (10), one X free (200) |
 
 - Article at 5 % which leaves the offer, a promotion of 30 % on its famille: 70. A wider free offer that then takes the line is
   itself compared with the percentage first. The prices of a loyalty member and of a convention may reach the line too, as any line
@@ -925,10 +945,18 @@ The cart that pays less wins, a tie goes to (b). "2 + 1 free", articles at 100 (
   missing pieces on the line that shows the hint. "2 + 2" at 40 %: at 3 pieces the percentage wins (180), the hint is sent, and the
   4th piece makes two free (200).
 - **An ERP discount never leaves the offer**: as before. With both, the higher one is the line's; the ERP's then stays in the offer.
-- A "buy A, get B" is not looked at in this comparison.
+- **A "buy A, get B" is not looked at in this comparison**; it is given after, on the lines as they are. One article that is in a
+  "buy N, get M free" and is also the article given of a "buy A, get B" may then pay more than the best way: B at 100 x 3 in "2 + 1"
+  and at 50 % for each A: 100 without a discount of its own (one free, two at 50 %), 150 with 40 % (it leaves the free offer: 180
+  against 200, then the three at 50 %). To avoid: the two kinds of offers on the same article.
+- **Two lines at one price**: in a cart with a discount per item, the free or reduced pieces of any offer go to the one with the
+  lowest percentage first, then by the item, never by the place in the cart (`rank`): B and C at 100, C with 50 %, one piece free:
+  always B's, 50 to pay. A cart without such a discount: the first line of the cart, as before.
 - The same function prices a line by itself and in the cart pass. The wider levels are read for such a line only (once per cart);
   nothing more for any other. Tests: `ItemDiscountPricingTest` (1,000
-  drawn carts among them).
+  drawn carts among them), `ItemDiscountFreeOfferTest` (the cases above, and drawn carts whose expected total comes from
+  `FreeOfferOracle`, a calculator in integers that does not use the engine: every way the lines may leave), and
+  `ItemDiscountCrossTest` (the two kinds of offers in one cart, 1,000 drawn carts in 4 orders each).
 
 **"Buy A, get B" against a discount per item** (3.12.0, ZEN). B at a percentage or an amount, and B has a discount of its own
 (`item_discount`): the back end decides, in the cart pass and in the line's own price (`chooseCrossDiscounts`). Compared in money on

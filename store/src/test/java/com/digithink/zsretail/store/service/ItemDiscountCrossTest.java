@@ -331,6 +331,106 @@ class ItemDiscountCrossTest {
 		assertTrue(won > 300 && lost > 300, won + " offers won, " + lost + " lines at their percentage");
 	}
 
+	// ─── With a "buy N, get M free" in the same cart ───────────────
+
+	@Test
+	@DisplayName("\"2+1\" on A at 50 with 40 % x 3, \"buy 1 A, get B at 50 %\", B at 100 with 30 %: 90 and 50, 140 in both orders")
+	void freeOfferAndCrossByHand() {
+		f.itemDiscount("I1", 40);
+		f.itemDiscount("I2", 30);
+		f.onItem(f.free("2+1", PromotionScope.ITEM, 2, 1), A);
+		offer(50);
+		assertEquals(140.0, total(line(A, 3), line(B, 1)));
+		assertEquals(140.0, total(line(B, 1), line(A, 3)));
+		f.itemDiscounts.get(0).setPercentage(new BigDecimal("30")); // the free piece (100) is now better than 30 % (105)
+		assertEquals(150.0, total(line(A, 3), line(B, 1)));
+		assertEquals(150.0, total(line(B, 1), line(A, 3)));
+	}
+
+	@Test
+	@DisplayName("Two variants at 100, one with 50 %, one piece of them free or at 80 %: always the one without a percentage, 100 or 120")
+	void samePriceNotTheSameWorth() {
+		item(3, 100);
+		f.items.get(B).setNavItemNo("NB");
+		f.items.get(3L).setNavItemNo("NB");
+		f.itemDiscount("I2", 50);
+		Promotion offer = offer(80);
+		offer.setGetItem(null);
+		offer.setGetNavItemNo("NB");
+		assertEquals(120.0, total(line(A, 1), line(B, 1), line(3, 1)), "A 50, B 50, the other 20");
+		assertEquals(120.0, total(line(3, 1), line(B, 1), line(A, 1)));
+		offer.setBenefitType(PromotionBenefitType.FREE_QUANTITY);
+		offer.setDiscountPercentage(null);
+		offer.setFreeQuantity(1);
+		assertEquals(100.0, total(line(A, 1), line(B, 1), line(3, 1)), "A 50, B 50, the other free");
+		assertEquals(100.0, total(line(3, 1), line(B, 1), line(A, 1)));
+	}
+
+	@Test
+	@DisplayName("A \"buy N, get M free\" and a \"buy A, get B\" in one cart, items with their own %: 1,000 drawn carts, the order of the"
+			+ " lines never changes the total, the line alone is the cart pass's")
+	void freeOfferAndCross() throws Exception {
+		Random random = new Random(Long.getLong("zz.seed", 3125));
+		int both = 0;
+		for (int n = 0; n < Integer.getInteger("zz.n", 1000); n++) {
+			setUp();
+			int[] prices = { 40, 100, 100, 150 };
+			for (long id = 1; id <= 5; id++) {
+				item(id, prices[random.nextInt(4)]).setNavItemNo(id == 1 || id == 5 ? null : "NB");
+				if (random.nextInt(3) > 0) {
+					f.itemDiscount("I" + id, 10 * (1 + random.nextInt(6)));
+				}
+			}
+			int kind = random.nextInt(3); // a percentage, an amount, a free piece
+			Promotion cross = offer(10 * (2 + random.nextInt(6)));
+			if (kind == 1) {
+				cross.setBenefitType(PromotionBenefitType.FIXED_DISCOUNT);
+				cross.setDiscountAmount(10.0 * (1 + random.nextInt(6)));
+				cross.setDiscountPercentage(null);
+			} else if (kind == 2) {
+				cross.setBenefitType(PromotionBenefitType.FREE_QUANTITY);
+				cross.setFreeQuantity(1);
+				cross.setDiscountPercentage(null);
+			}
+			if (random.nextInt(3) > 0) {
+				cross.setGetItem(null);
+				cross.setGetNavItemNo("NB");
+			}
+			if (random.nextInt(3) == 0) {
+				offer(10 * (2 + random.nextInt(6)));
+			}
+			f.onGroup(f.free("N+M", PromotionScope.ITEM_GROUP, 1 + random.nextInt(3), 1), random.nextBoolean() ? new long[] { 1, 2, 3 }
+					: new long[] { 2, 3, 5 });
+			if (random.nextInt(3) == 0) {
+				f.onFamily(f.free("F", PromotionScope.ITEM_FAMILY, 2, 1), family);
+			}
+			List<CartItemDTO> drawn = new ArrayList<>();
+			for (long id = 1; id <= 5; id++) {
+				if (id == 1 || random.nextInt(4) > 0) {
+					drawn.add(line(id, 1 + random.nextInt(4)));
+				}
+			}
+			if (drawn.size() < 2 || drawn.stream().noneMatch(l -> f.itemDiscounts.stream().anyMatch(d -> d.getCode().equals("I" + l.getItemId())))) {
+				continue; // no discount per item in the cart: two lines at one price keep the order of the cart, as before 3.12.0
+			}
+			double total = -1;
+			for (int order = 0; order < 4; order++) {
+				CartItemDTO[] lines = drawn.toArray(new CartItemDTO[0]);
+				CartCalculateResponseDTO cart = checked(lines);
+				double paid = 0;
+				for (int i = 0; i < lines.length; i++) {
+					paid += tillPays(cart, i, lines);
+				}
+				total = order == 0 ? paid : total;
+				assertEquals(total, paid, 0.001, "cart " + n + " " + drawn + " " + f.itemDiscounts);
+				both += order == 0 && !cart.getCrossProductAdjustments().isEmpty()
+						&& cart.getLineResults().stream().anyMatch(r -> r.getFreeQuantity() != null && r.getFreeQuantity() > 0) ? 1 : 0;
+				java.util.Collections.shuffle(drawn, random);
+			}
+		}
+		assertTrue(both > 500, both + " carts with both");
+	}
+
 	// ─── Helpers ───────────────────────────────────────────────────
 
 	/** B and item 3 (120): two variants of the ERP item number NB. */
@@ -389,6 +489,16 @@ class ItemDiscountCrossTest {
 			assertEquals(result(cart, i), price(lines[i], lines), "line " + i + " priced by itself and in the cart pass");
 		}
 		return cart;
+	}
+
+	/** What the cart pays at the till. */
+	private double total(CartItemDTO... lines) {
+		CartCalculateResponseDTO cart = checked(lines);
+		double total = 0;
+		for (int i = 0; i < lines.length; i++) {
+			total += tillPays(cart, i, lines);
+		}
+		return Quantities.roundAmount(total);
 	}
 
 	/** What B's line (the second) pays, and where its own answer comes from. */
