@@ -248,11 +248,13 @@ class PromotionExtraEngineTest {
 	// ─── The choice, then the comparisons ─────────────────────────
 
 	@Test
-	@DisplayName("The choice does not change: the level, the priority, then the promotions' own values, never the total")
+	@DisplayName("The choice: the level, the priority, then the lowest amount to pay, the extra in it (3.12.0)")
 	void choice() {
 		Promotion small = extra(f.onFamily(f.percent("P40", PromotionScope.ITEM_FAMILY, 40), f1), 50); // 70 % in all
 		f.onFamily(f.percent("P50", PromotionScope.ITEM_FAMILY, 50), f1);
-		assertEquals("P50", price(1, "1").getPromotionCode(), "the same priority: the bigger own percentage");
+		assertEquals("P40", price(1, "1").getPromotionCode(), "the same priority: 30 to pay against 50");
+		small.setPriority(-1);
+		assertEquals("P50", price(1, "1").getPromotionCode());
 		small.setPriority(1);
 		assertEquals("P40", price(1, "1").getPromotionCode());
 		assertEquals(70.0, price(1, "1").getDiscountPercentage());
@@ -278,6 +280,19 @@ class PromotionExtraEngineTest {
 		extra(f.onItem(f.fixed("F30", PromotionScope.ITEM, 30), 1), 20);
 		f.erpDiscount.put(1L, 40.0);
 		assertEquals("PROMOTION", price(1, "1").getSource(), "44 % against 40 %");
+	}
+
+	@Test
+	@DisplayName("3.12.0: a tie inside the members' or the convention's promotions: the lowest amount to pay, then compared")
+	void tiesInsideTheRuns() {
+		f.onFamily(f.percent("PUB20", PromotionScope.ITEM_FAMILY, 20), f1);
+		f.onFamily(f.percent("MEM10", PromotionScope.ITEM_FAMILY, 10), f1).setMemberOnly(true);
+		f.onFamily(f.fixed("MEM30", PromotionScope.ITEM_FAMILY, 30), f1).setMemberOnly(true);
+		assertEquals("MEM30", price(1, null, MEMBER).getPromotionCode(), "70 against 80");
+		assertEquals("PUB20", price(1, "1").getPromotionCode());
+		f.onFamily(f.percent("MS15", PromotionScope.ITEM_FAMILY, 15), f1).setConventionId(1L);
+		f.onFamily(f.fixed("MS40", PromotionScope.ITEM_FAMILY, 40), f1).setConventionId(1L);
+		assertEquals("MS40", price(1, CARD, MEMBER).getPromotionCode(), "60 against 70");
 	}
 
 	@Test

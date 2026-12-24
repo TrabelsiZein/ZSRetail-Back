@@ -52,6 +52,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **The best price between promotions (ZEN), step 2: a fixed order.** The order of the lines never changes the total any more, nor the
   order the promotions are read in. A free piece goes to the cheapest piece VAT included (it was before VAT), then to the smallest item id: "1+1"
   with 107 and 119 pays 119 in both orders. Between two promotions alike, the smallest id.
+- **The best price between promotions (ZEN), step 3: percentages, amounts and "Remise supplémentaire".** At the same level and priority, the
+  line pays the lowest amount, from the scan on, no longer any percentage before any amount: at 100 with 10 % and 30 off, 1 piece
+  is 70 and 4 pieces are 360; 40 % then 50 % is taken over 50 %. The priority is still first. Not yet against "buy N, get M free".
 
 ### Before deployment (a database at 3.11.0)
 1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0

@@ -246,6 +246,7 @@ public class PromotionCalculationService {
 		// Read for the other runs; 3.11.0: also for a fixed amount with an extra or against an ERP discount: the paid pieces;
 		// 3.12.0: for an item with a discount of its own, a "buy A, get B" may be its price
 		List<CrossProductAdjustmentDTO> cross = null;
+		chooseTied(oneCart.get(self), item, qty, pricingResult.getUnitPrice());
 		if (member != null || convention.runsTwo || countsPaidPieces(oneCart.get(self), pricingResult)
 				|| pricingResult.isFromItemDiscount()) {
 			cross = evaluateCrossProductPromotions(asCartItems(lines), codes, reads.today, LocalTime.now(),
@@ -306,6 +307,7 @@ public class PromotionCalculationService {
 		boolean hasSalesDiscount = salesDiscountPct != null && salesDiscountPct > 0;
 		Double effectiveUnitPrice = pricingResult.getUnitPrice();
 
+		chooseTied(found, item, qty, effectiveUnitPrice);
 		Promotion bestPromotion = found.applied;
 
 		// A free promotion that gives no free piece yet (Q = N): not applied, only its hint (2026-10-12)
@@ -400,6 +402,40 @@ public class PromotionCalculationService {
 		}
 
 		return response;
+	}
+
+	/**
+	 * 3.12.0 (ZEN): the promotions left equal by their level and their priority, a percentage, an amount, with an extra or not:
+	 * the one that takes the most money off what the line pays (its paid pieces, VAT included, to the millime), then the smallest
+	 * id. Asked where the line is priced: its price, its quantity and its free pieces are known there, nothing more is read. An
+	 * ERP discount is then compared with that one, as before.
+	 */
+	private static void chooseTied(ItemPromotions found, Item item, BigDecimal qty, Double unitPrice) {
+		if (found.tied.size() < 2) {
+			return;
+		}
+		double paid = paidGross(item, unitPrice, qty, found.crossFree);
+		double gross = paid > 0 ? paid : paidGross(item, unitPrice, qty, 0); // every piece free: the choice changes no price
+		found.applied = found.tied.stream().max(Comparator.comparingDouble((Promotion p) -> takesOff(p, found.today, gross))
+				.thenComparing(OLDEST_LAST)).get();
+	}
+
+	/** What a percentage or an amount, with its extra that day, takes off a line that pays gross, to the millime. */
+	private static double takesOff(Promotion p, LocalDate day, double gross) {
+		Double extra = PromotionExtra.on(p, day);
+		double value = valueOf(p);
+		boolean percentage = p.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT;
+		if (extra != null) {
+			value = percentage ? PromotionExtra.totalPercentage(value, extra) : PromotionExtra.totalAmount(value, extra, gross);
+		}
+		return Quantities.roundAmount(percentage ? LineDiscounts.money(gross, value, null) : LineDiscounts.money(gross, null, value));
+	}
+
+	/** Its percentage or its amount; 0 for free pieces. */
+	private static double valueOf(Promotion p) {
+		Double value = p.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT ? p.getDiscountPercentage()
+				: p.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT ? p.getDiscountAmount() : null;
+		return value != null ? value : 0.0;
 	}
 
 	/**
@@ -1794,6 +1830,11 @@ public class PromotionCalculationService {
 		/** 3.11.0: the line's pieces a "buy A, get B" gives free: not paid, so no extra is counted on them. */
 		int crossFree;
 		Promotion applied;
+		/**
+		 * 3.12.0: applied and the other percentages and amounts of its level and priority: the line's price decides between
+		 * them (chooseTied), applied is one of them until then. Empty when nothing is equal to it.
+		 */
+		List<Promotion> tied = List.of();
 		Promotion freeHint;
 		/** 3.12.0: the free promotions that would take the line, left for the item's own discount (settle). */
 		final List<Promotion> left = new ArrayList<>(0);
@@ -2365,9 +2406,10 @@ public class PromotionCalculationService {
 						promotions.quantities.put(p.getId(), quantityOf.apply(p));
 					}
 				}
-				Promotion applied = selectBestFromList(list, quantityOf, codes, now, todayDay, false, pool);
+				List<Promotion> eligible = eligible(list, quantityOf, codes, now, todayDay, false, pool);
+				Promotion applied = best(eligible);
 				if (!hintDone.contains(line)) {
-					Promotion withZeroFree = selectBestFromList(list, quantityOf, codes, now, todayDay, true, pool);
+					Promotion withZeroFree = best(eligible(list, quantityOf, codes, now, todayDay, true, pool));
 					if (withZeroFree != null) {
 						hintDone.add(line);
 						BigDecimal q = quantityOf.apply(withZeroFree);
@@ -2381,6 +2423,7 @@ public class PromotionCalculationService {
 				}
 				if (applied != null) {
 					promotions.applied = applied;
+					promotions.tied = tiedWith(applied, eligible);
 					takenBy.computeIfAbsent(applied.getId(), id -> new ArrayList<>()).add(line);
 					taking.put(applied.getId(), applied);
 				}
@@ -2544,10 +2587,12 @@ public class PromotionCalculationService {
 		for (Supplier<List<Promotion>> scope : scopes) {
 			List<Promotion> candidates = scope.get();
 			if (found.applied == null) {
-				found.applied = selectBestFromList(candidates, quantity, codes, now, todayDay, false, pool);
+				List<Promotion> eligible = eligible(candidates, p -> quantity, codes, now, todayDay, false, pool);
+				found.applied = best(eligible);
+				found.tied = tiedWith(found.applied, eligible);
 			}
 			if (withZeroFree == null) {
-				withZeroFree = selectBestFromList(candidates, quantity, codes, now, todayDay, true, pool);
+				withZeroFree = best(eligible(candidates, p -> quantity, codes, now, todayDay, true, pool));
 			}
 			if (found.applied != null && withZeroFree != null) {
 				break;
@@ -2566,22 +2611,35 @@ public class PromotionCalculationService {
 	}
 
 	/**
-	 * From a list of pre-filtered (active + date-valid) promotions for a given scope,
-	 * apply remaining filters and return the highest-priority match.
-	 * Tiebreaker when priorities are equal: highest discount value wins (percentage → amount → freeQuantity), then the
-	 * smallest id (3.12.0).
-	 * 2026-10-12: a free promotion needs its N, and at least 1 free piece unless zeroFreeAllowed (the hint's cascade).
+	 * The best of a level's eligible promotions: the highest priority; between equal ones a percentage or an amount before free
+	 * pieces, then the smallest id. 3.12.0: between percentages and amounts the line's price then decides (tiedWith, chooseTied).
 	 */
-	private Promotion selectBestFromList(List<Promotion> candidates, BigDecimal quantity,
-			List<String> codes, LocalTime now, DayOfWeek todayDay, boolean zeroFreeAllowed, Predicate<Promotion> pool) {
-		return selectBestFromList(candidates, p -> quantity, codes, now, todayDay, zeroFreeAllowed, pool);
+	private static Promotion best(List<Promotion> eligible) {
+		return eligible.stream().max(Comparator
+				.comparingInt((Promotion p) -> p.getPriority() != null ? p.getPriority() : 0)
+				.thenComparingDouble(p -> p.getDiscountPercentage() != null ? p.getDiscountPercentage() : 0.0)
+				.thenComparingDouble(p -> p.getDiscountAmount() != null ? p.getDiscountAmount() : 0.0)
+				.thenComparingInt(p -> p.getFreeQuantity() != null ? p.getFreeQuantity() : 0)
+				.thenComparing(OLDEST_LAST)).orElse(null);
+	}
+
+	/** 3.12.0: the percentages and amounts of the level at the priority of applied, itself in it; empty for free pieces. */
+	private static List<Promotion> tiedWith(Promotion applied, List<Promotion> eligible) {
+		if (applied == null || valueOf(applied) <= 0) {
+			return List.of();
+		}
+		int priority = applied.getPriority() != null ? applied.getPriority() : 0;
+		return eligible.stream().filter(p -> (p.getPriority() != null ? p.getPriority() : 0) == priority && valueOf(p) > 0)
+				.collect(Collectors.toList());
 	}
 
 	/**
+	 * From a list of pre-filtered (active + date-valid) promotions of a level, the ones the line may have: the remaining filters.
+	 * 2026-10-12: a free promotion needs its N, and at least 1 free piece unless zeroFreeAllowed (the hint's cascade).
 	 * 3.1.0 (rule 6a): each promotion with its own quantity Q (the pieces of the cart lines it counts). 3.6.0, B2: only
 	 * the run's pool (PUBLIC, or reservedTo a convention), beside the code filter.
 	 */
-	private Promotion selectBestFromList(List<Promotion> candidates, Function<Promotion, BigDecimal> quantityOf,
+	private List<Promotion> eligible(List<Promotion> candidates, Function<Promotion, BigDecimal> quantityOf,
 			List<String> codes, LocalTime now, DayOfWeek todayDay, boolean zeroFreeAllowed, Predicate<Promotion> pool) {
 		return candidates.stream()
 				.filter(pool)
@@ -2598,13 +2656,7 @@ public class PromotionCalculationService {
 				.filter(p -> passesQuantityFilter(p, quantityOf.apply(p)))
 				.filter(p -> passesTimeFilter(p, now))
 				.filter(p -> passesDayFilter(p, todayDay))
-				.max(Comparator
-						.comparingInt((Promotion p) -> p.getPriority() != null ? p.getPriority() : 0)
-						.thenComparingDouble(p -> p.getDiscountPercentage() != null ? p.getDiscountPercentage() : 0.0)
-						.thenComparingDouble(p -> p.getDiscountAmount() != null ? p.getDiscountAmount() : 0.0)
-						.thenComparingInt(p -> p.getFreeQuantity() != null ? p.getFreeQuantity() : 0)
-						.thenComparing(OLDEST_LAST))
-				.orElse(null);
+				.collect(Collectors.toList());
 	}
 
 	/** Auto promotions always pass. Code-required ones need their code in appliedCodes. */

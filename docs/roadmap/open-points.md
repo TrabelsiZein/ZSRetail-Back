@@ -180,15 +180,6 @@ recorded). Remove a line when it is done.
 
 Logged 2026-12-22, at the close of 3.11.0. None is built.
 
-### Between two ZS Retail promotions, a percentage is chosen before a fixed amount
-
-At the same level and priority, the engine keeps the highest percentage first and looks at the fixed amount only on a tie of
-percentages, without comparing the money (`PromotionCalculationService.selectBestFromList`). Article at 100 with "10 %" and
-"30 TND off", 1 piece: the 10 % is chosen, the customer pays 90 instead of 70. Ticket promotions are ordered the same way
-(`bestCartPromotion`). Until then, a higher priority on the better promotion avoids it. A fix: compare the money taken off the
-line, as the ERP discount since 3.11.0 (`fixedBeatsErp`), with the quantity of the line; the golden values of the engine must be
-read again.
-
 ### A discount % per item, imported from Excel
 
 On the Items page: a file gives each item its discount percentage. It must work with

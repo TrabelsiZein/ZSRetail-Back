@@ -364,8 +364,8 @@ below, and **The five cards of the form** to enter it.
   the line; absent otherwise, so an answer without an extra is the one of before. For display and for the sale's trace, never to
   be applied again.
 - **The day**: the request reads its day once (`Reads.today`); it picks the promotion and decides its extra.
-- **The choice of the promotion does not change**: level, priority, then own values (50 % is chosen over 40 % + 50 %). The
-  comparisons read the total: with the ERP discount (a tie keeps the ERP's; a fixed amount in money on the line, see "A fixed
+- **The choice of the promotion**: level, priority, then the lowest amount to pay, the extra in it (3.12.0: "40 % then 50 %", 30 to
+  pay, is chosen over 50 %; before, the own values: 50 %). The comparisons read the total: with the ERP discount (a tie keeps the ERP's; a fixed amount in money on the line, see "A fixed
   amount against the ERP discount"), and between public, member and convention prices.
 - **No extra** when nothing is left to take it on: a promotion of 100 %, a fixed amount that takes the whole line.
 - **A fixed amount on a line that also gets free pieces of a "buy A, get B"**: the extra is worked out on the paid pieces only.
@@ -644,7 +644,7 @@ office copy and `Item` equality, 2 counting across cart lines (every scope, deci
   below as before. An item without one reads exactly what it read before (blank counts as none). Both lookups filter
   on the scope. `matchesBuyTarget` (cart pass, cross-product buy side) matches a NAV number the same way; a group by
   the item's own groups (3.10.0), its NAV numbers read only for an item carrying one. A promotion with `getNavItemNo` never discounts the buy line
-  (`selectBestFromList`, as `getItem`); the cart pass gives it to the lines of the NAV number's variants (step 2).
+  (`eligible`, as `getItem`); the cart pass gives it to the lines of the NAV number's variants (step 2).
   Quantities count across the cart lines since step 2 (**Counted across the cart lines** below).
 - **Save** (`PromotionService.normalise`, also for a copy received from the head office): the three trimmed, blank =
   none; an ITEM with both `item` and `navItemNo` is refused; `navItemNo` kept on ITEM only, `groupNavItemNos` on
@@ -723,7 +723,7 @@ is priced exactly as before.
   is at full price with that promotion and no other one. Below N + 1 it takes no line and the hint is as before; the
   pieces still to scan ("N more free") are on the cart's last line of the target only.
 - **Engine** (`PromotionCalculationService.resolveCart`): reads each level's promotions once per key for the cart,
-  `selectBestFromList` with each promotion's own Q, the SalesPrice / SalesDiscount comparison per line as before. A line
+  `eligible` with each promotion's own Q, the SalesPrice / SalesDiscount comparison per line as before. A line
   not whole keeps its own quantity (never a quantity promotion, 2.2.1).
 - **API** (decision A): `POST /price-calculate` takes `cartLines` (`{itemId, quantity, unitPrice}`, the cart in order,
   this line included; absent: first; none or this line alone: priced alone, exactly as before) and answers
@@ -876,8 +876,9 @@ Computed on request, for one item; nothing is read when a list loads. Brand is n
    minimum-quantity, time-window or day-of-week filters. A scope left with no candidate falls
    through to the next one. The first scope with a candidate wins; less specific scopes are not consulted.
    Cross-product promotions (`get_item_id` set) are skipped here; the cart pass handles them.
-2. **Within that scope**: highest `priority`; on a tie, highest `discount_percentage`, then
-   `discount_amount`, then `free_quantity` (raw field values, not converted to money).
+2. **Within that scope**: highest `priority`; on a tie between percentages and amounts, the lowest amount the line pays, then the
+   smallest id (3.12.0, "The best price between promotions", step 3). Against free pieces of the same priority, a percentage
+   or an amount is still taken without comparing; between two free ones, the highest `free_quantity`, then the smallest id.
 3. **ERP comparison**: SalesPrice, if any, is the base price. FREE_QUANTITY always applies (with its N; free pieces
    only among the pieces scanned, 3.1.0), except against a discount per item (3.12.0, below).
    Otherwise the promotion applies only if it beats the customer's SalesDiscount: a percentage by its %, a fixed
@@ -899,7 +900,7 @@ millime, the extra percentage in it ("Remise supplémentaire") and without the f
 The till asks the price again at each change of quantity, so the choice is made again. Before, the amount was turned into a
 percentage of one piece, whatever the quantity, and of a price before VAT: the customer could pay more than with the ERP
 discount. A line in a cart reads the "buy A, get B" promotions for this comparison, only when a fixed amount meets an ERP
-discount. The choice between two ZS Retail promotions (rule 2) does not change. Tests: `FixedAmountAgainstErpTest`.
+discount. Two equal ZS Retail promotions: the better one first (rule 2), then against the ERP discount. Tests: `FixedAmountAgainstErpTest`.
 
 **A free promotion against a discount per item** (3.12.0, ZEN). When lines of a "buy N, get M free" have a discount of their own
 (`item_discount`, `pricing.md`), the ways they may leave the offer are compared in money, VAT included, on what the whole cart
@@ -1038,10 +1039,34 @@ gives the promotions in.
 
 Test: `PromotionFixedOrderTest` (2,000 drawn carts, lines and promotions shuffled; `TillPays` replays the till).
 
+**Between a percentage, an amount and a "Remise supplémentaire"** (step 3; `tiedWith`, `chooseTied`). At the same level and priority,
+the one that takes the most money off what the line pays: its paid pieces, VAT included, the extra of the day in it, to the
+millime; equal, the smallest id. Before, any percentage won over any amount, and the extra was not looked at.
+
+| Item at 100, same level and priority | Pieces on one line | Before | Now |
+|---|---|---|---|
+| 10 %, 30 off | 1 | 90 | 70 |
+| 10 %, 30 off | 2 | 180 | 170 |
+| 10 %, 30 off | 4 | 360 | 360 |
+| 40 % then 50 %, 50 % | 1 | 50 | 30 |
+
+- The level and the priority are first, as before: a promotion of 5 % on the item wins over 30 off on its family.
+- The choice is made where the line is priced (`ownPrice`), so the price asked at the scan is the cart pass's, for the public, the
+  members' and the convention's promotions alike. The till asks again at each quantity. No query more.
+- An amount is still one for the line: on two lines of 2 pieces, "30 off" is taken on each.
+- An ERP discount, or the item's own, is then compared with the promotion chosen, as before: item at 100, ERP 15 %, the two
+  promotions above: 70 (85 before, 10 % having been chosen, then lost). Without a tie, nothing changes.
+- One case waits for the cart pass (0.4 s after the scan): the line also gets a free piece of a "buy A, get B". The scan does not
+  read those promotions for a tie (it would be one query more), so it counts the pieces as all paid: 3 pieces, 1 free, 20 % or
+  50 off: 20 % at the scan, 50 off in the cart, the lowest amount.
+- "Buy N, get M free" against a percentage or an amount: not built yet (step 4).
+
+Test: `PromotionTieTest` (2,000 drawn carts against a rule written apart, the scan and the cart).
+
 ### Key Design Decisions
 
 - **Zero Preloading**: No Vuex preloading of promotions; all calculation is server-side per event (<5ms with DB indexes)
-- **Single promotion per item**: Most specific scope wins (ITEM > ITEM_GROUP > SECTION > ITEM_SUBFAMILY > ITEM_FAMILY > CATEGORY > DIVISION > ALL_ITEMS), then highest priority, then best value — never stacked at item level
+- **Single promotion per item**: Most specific scope wins (ITEM > ITEM_GROUP > SECTION > ITEM_SUBFAMILY > ITEM_FAMILY > CATEGORY > DIVISION > ALL_ITEMS), then highest priority, then the lowest amount to pay — never stacked at item level
 - **ITEM-level + CART-level can coexist**: A line can have an ITEM-scope promotion AND the cart can have a CART-scope discount simultaneously
 - **Priority is absolute within a scope**: Higher `priority` value always wins regardless of discount value — intentional business control. It never overrides scope specificity
 - **ERP pricing vs promotion**: SalesPrice sets the base price the promotion applies to; a percentage/fixed promotion applies only if it beats the customer's SalesDiscount (a fixed amount in money on the line); FREE_QUANTITY always applies
@@ -1135,7 +1160,7 @@ exactly the answers of before (`PromotionEngineGoldenTest`: 71 answers recorded 
   `CARD_BLOCKED`, `CONVENTION_SUSPENDED`, `CONVENTION_NOT_STARTED` (its `startDate`), `CONVENTION_EXPIRED` (its
   `endDate`); "in force" is the rule of the Conventions list (`Convention.stateOn`, the server's date).
 - **Run 1**, for every ticket: the promotions with no convention, exactly as before (the pool beside the code filter in
-  `findBestItemPromotion`, `resolveCart`, `selectBestFromList`, the CART choice). A reserved promotion never reaches a
+  `findBestItemPromotion`, `resolveCart`, `eligible`, the CART choice). A reserved promotion never reaches a
   ticket without a valid card. The cross-product pass ("buy A, get B") is public only.
 - **Run 2**, only with a resolved convention that has an active reserved promotion today
   (`PromotionRepository.countActiveReservedTo`, on `ix_promotion_convention`; none: no run 2): the promotions of that
