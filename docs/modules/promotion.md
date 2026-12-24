@@ -129,8 +129,8 @@ against this back end keeps the old behaviour and the stock stays right. Pending
   (`crossFreePromotionId` / `crossFreePromotionName`), whatever Y's price; Y with its own same-item free promotion: the
   larger of the two (`itemFreeQuantity` keeps the line's own), never the sum. The pieces of Y still to scan are a hint at
   the top of the cart ("<promotion>: 2 × <Y> free, scan them"). The cart pass sends every line with all its pieces. At
-  payment the free line carries the cross-product's promotion when Y's line has no discount of its own, else the line's
-  own promotion (one promotion per payload line). A cross-product discount counts the paid pieces of Y.
+  payment the free line carries the cross-product's promotion (3.12.0: the line's `freePromotionId`, beside the `promotionId` of
+  the paid pieces; without it, a till not updated, the line's own promotion). A cross-product discount counts the paid pieces of Y.
 - **Recall** (`libs/free-pieces.js`, `retrievePendingTicket`, `TableSelection.loadOccupiedTable`): each whole line asks
   its price again and takes back its free pieces, the ones still to scan and the free promotion; the saved price and
   discount are kept (a manual discount on a parked ticket survives, as before); the cart pass gives a cross-product's

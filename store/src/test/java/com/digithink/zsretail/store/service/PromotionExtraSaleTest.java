@@ -160,6 +160,26 @@ class PromotionExtraSaleTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0: a \"buy A, get B\" gives a piece on a line at its own promotion: the free line is saved under the offer,"
+			+ " the paid one under its promotion; at a sale and at a held ticket paid; a till that does not say it: as before")
+	void freePieceOfAnotherOffer() throws Exception {
+		Promotion offer = f.promotion(73, "OFFER");
+		offer.setBenefitType(PromotionBenefitType.FREE_QUANTITY);
+		SaleLineDTO line = sent(a, "1", percent, 50.0, 50.0, null);
+		line.setFreeQuantity(1);
+		line.setFreePromotionId(73L);
+		assertEquals(java.util.Set.of(70L, 73L), ConventionSaleCheck.promotionIdsOf(f.request(line)));
+		SalesHeader held = f.sales.savePendingSale(f.request(sent(a, "2", percent, 50.0, 50.0, null)), f.cashier);
+		for (List<SalesLine> lines : List.of(sold(line), f.linesOf(f.sales.completePendingSale(held.getId(), f.request(line), f.cashier)))) {
+			assertEquals(List.of("P50", "OFFER"), lines.stream().map(l -> l.getPromotion().getCode()).collect(Collectors.toList()));
+			assertEquals(0.0, lines.get(1).getLineTotalIncludingVat());
+		}
+		line.setFreePromotionId(null);
+		assertEquals(List.of("P50", "P50"), sold(line).stream().map(l -> l.getPromotion().getCode()).collect(Collectors.toList()));
+		assertEquals(java.util.Set.of(70L), ConventionSaleCheck.promotionIdsOf(f.request(line)));
+	}
+
+	@Test
 	@DisplayName("The parts do not add up: nothing kept, one WARN each, never a refusal")
 	void mismatches() throws Exception {
 		SaleLineDTO manual = sent(a, "1", percent, 60.0, 60.0, 20.0);

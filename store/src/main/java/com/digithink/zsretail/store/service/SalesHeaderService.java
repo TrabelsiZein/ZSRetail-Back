@@ -469,8 +469,8 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				freeLine.setVatAmount(0.0);
 				freeLine.setUnitPriceIncludingVat(lineDTO.getUnitPriceIncludingVat());
 				freeLine.setLineTotalIncludingVat(0.0);
-				if (lineDTO.getPromotionId() != null) {
-					promotionRepository.findById(lineDTO.getPromotionId())
+				if (lineDTO.promotionOfFreeLine() != null) { // 3.12.0: the offer that gives them, not the paid pieces' promotion
+					promotionRepository.findById(lineDTO.promotionOfFreeLine())
 							.ifPresent(freeLine::setPromotion);
 				}
 				stampConvention(freeLine);
@@ -859,8 +859,8 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 				freeLine.setVatAmount(0.0);
 				freeLine.setUnitPriceIncludingVat(lineDTO.getUnitPriceIncludingVat());
 				freeLine.setLineTotalIncludingVat(0.0);
-				if (lineDTO.getPromotionId() != null) {
-					promotionRepository.findById(lineDTO.getPromotionId())
+				if (lineDTO.promotionOfFreeLine() != null) { // 3.12.0: the offer that gives them, not the paid pieces' promotion
+					promotionRepository.findById(lineDTO.promotionOfFreeLine())
 							.ifPresent(freeLine::setPromotion);
 				}
 				stampConvention(freeLine);

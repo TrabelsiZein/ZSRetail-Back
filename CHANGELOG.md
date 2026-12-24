@@ -78,6 +78,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   exchange's sale, the split bill): a code that no line carries counts in the check of the member prices, so a right price is no longer
   refused with `MEMBER_SALE_PRICE_CHANGED`. The engine checks each code itself. A table's ticket discount with a code is now shared
   when the table is paid in parts. A till that sends none: as before (`docs/modules/promotion.md`, "The check at the save (B4)").
+- **The free pieces of a "buy A, get B" are saved under the offer**, on a B line that has a promotion of its own too (`freePromotionId`
+  on the sale's lines, the price answer's own): they were under B's promotion in the promotions report. The paid pieces keep theirs.
+  A till not updated: as before.
 - **The best price between promotions (ZEN): a line with a discount typed by hand.** The till says it (`manualDiscount` on each line of
   `POST /price-calculate` and `/price-calculate/cart`, optional): the line gets no promotion, no free piece and no offer, is not counted in a
   "buy N, get M free", still counts as A in a "buy A, get B"; the free piece goes to another line. Left out: as before. The right to

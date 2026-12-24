@@ -102,6 +102,17 @@ public class ProcessSaleRequestDTO {
 		@JsonDeserialize(using = WholeQuantityDeserializer.class) // 2.2.1: whole only, 1.5 refused (400)
 		private Integer freeQuantity;
 
+		/**
+		 * 3.12.0: the promotion that gives the free pieces (the price answer's freePromotionId), kept on the free line: a "buy A,
+		 * get B" may give them on a line that has a promotion of its own (promotionId). Null (a till not updated): promotionId.
+		 */
+		private Long freePromotionId;
+
+		/** The promotion of the free line. */
+		public Long promotionOfFreeLine() {
+			return freePromotionId != null ? freePromotionId : promotionId;
+		}
+
 		/** RFID: the tags of the pieces of this line read at the POS (none: empty or null); the paid pieces only. */
 		private List<String> epcs;
 

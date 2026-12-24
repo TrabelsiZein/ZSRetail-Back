@@ -193,15 +193,18 @@ public class ConventionSaleCheck {
 
 	/**
 	 * The promotions a request carries, as the save stores them: a line's with source PROMOTION, a free line's (the
-	 * save keeps its promotion whatever the source), the ticket discount's with source PROMOTION.
+	 * save keeps its promotion whatever the source; 3.12.0: the offer that gives it), the ticket discount's with source PROMOTION.
 	 */
 	static Set<Long> promotionIdsOf(ProcessSaleRequestDTO request) {
 		Set<Long> ids = new LinkedHashSet<>();
 		if (request.getLines() != null) {
 			for (ProcessSaleRequestDTO.SaleLineDTO line : request.getLines()) {
-				if (line != null && line.getPromotionId() != null && (PROMOTION.equals(line.getDiscountSource())
-						|| line.getFreeQuantity() != null && line.getFreeQuantity() > 0)) {
+				boolean free = line != null && line.getFreeQuantity() != null && line.getFreeQuantity() > 0;
+				if (line != null && line.getPromotionId() != null && (PROMOTION.equals(line.getDiscountSource()) || free)) {
 					ids.add(line.getPromotionId());
+				}
+				if (free && line.promotionOfFreeLine() != null) {
+					ids.add(line.promotionOfFreeLine());
 				}
 			}
 		}
