@@ -492,6 +492,7 @@ public class ReturnHeaderAPI extends _BaseController<ReturnHeader, Long, ReturnH
 			// Loyalty points paid on the ticket: the return screen uses the same refund factors as processReturn
 			ticketSummary.put("loyaltyPointsRedeemed", salesHeader.getLoyaltyPointsRedeemed());
 			ticketSummary.put("loyaltyDeductionAmount", salesHeader.getLoyaltyDeductionAmount());
+			ticketSummary.put("refundFactor", ReturnHeaderService.refundFactor(salesHeader, salesLines)); // 3.12.0: every ticket's
 			ticketSummary.put("loyaltyRefundFactor", ReturnHeaderService.loyaltyRefundFactor(salesHeader, salesLines));
 			ticketSummary.put("loyaltyHeaderFactor", ReturnHeaderService.loyaltyHeaderFactor(salesHeader, salesLines));
 			ticketSummary.put("status", salesHeader.getStatus());

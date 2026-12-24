@@ -38,7 +38,7 @@ public class WarrantyService extends _BaseService<Warranty, Long> {
 	 * sale's ticket discount, the returns screen's rule (ReturnProducts.returnDiscountFactor, ReturnHeaderService): a
 	 * ticket paid partly with loyalty points, the ticket discount without the points (loyaltyHeaderFactor: the points
 	 * are a payment, as the returns screen shows them apart); else the ticket's percentage; else a ticket discount amount,
-	 * the ticket's total over its lines' TTC. Null when the ticket has no discount (the warranty prints as before). The
+	 * what was paid of its goods, the fiscal stamp apart (3.12.0: ReturnHeaderService.ticketFactor). Null when the ticket has no discount (the warranty prints as before). The
 	 * sale's lines are read only for an amount or points.
 	 */
 	public static Double ticketDiscountFactor(SalesHeader ticket, Supplier<List<SalesLine>> ticketLines) {
@@ -54,11 +54,8 @@ public class WarrantyService extends _BaseService<Warranty, Long> {
 		} else if (pct != null && pct > 0) {
 			factor = 1.0 - pct / 100.0;
 		} else if (amount != null && amount > 0 && ticket.getTotalAmount() != null && ticket.getTotalAmount() >= 0) {
-			double linesTtc = ticketLines.get().stream()
-					.mapToDouble(l -> l.getLineTotalIncludingVat() != null ? l.getLineTotalIncludingVat() : 0.0).sum();
-			if (linesTtc > 0) {
-				factor = ticket.getTotalAmount() / linesTtc;
-			}
+			double[] goodsAndStamp = ReturnHeaderService.goodsAndStamp(ticketLines.get());
+			factor = ReturnHeaderService.ticketFactor(null, amount, ticket.getTotalAmount(), goodsAndStamp[0], goodsAndStamp[1]);
 		}
 		return factor != null && factor >= 0 && factor < 1 ? factor : null;
 	}

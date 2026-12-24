@@ -110,6 +110,13 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - The Excel file of the discounts per item is read as a stream and refused at line 20,001: a small file with 600,000 rows no longer
   takes 1.3 GB of the server's memory; a file made to block the server is refused at once.
 
+### Fixes
+- **A return of a ticket with a ticket discount of an amount gives back what the goods were paid**, no longer a part of the fiscal stamp's
+  share: goods 200, stamp 1, "30 off", paid 171: 170.000, not 170.149, in one return or in several. A ticket promotion in % sold before
+  3.12.0, taken off the stamp too (180.900 paid): 179.900, not 180.000, and the return says 10.05 %. A ticket of 3.12.0 in % and a ticket
+  without a ticket discount: as before. One place (`ReturnHeaderService.ticketFactor`) for the return, the exchange, a ticket of another
+  store and the warranty ticket; `GET /return-header/ticket-details` sends it (`refundFactor`) to the return screen.
+
 ### Config
 - `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.

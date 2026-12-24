@@ -27,7 +27,7 @@
 - A ticket-wide reduction is a ticket discount, a cart promotion (header `discountAmount` / `discountPercentage`) or
   loyalty points spent (`loyaltyDeductionAmount`, a discount, not a means of payment).
 - The **lines keep their amounts before it** (`lineTotal`, `vatAmount`, `lineTotalIncludingVat`): every reader applies
-  the reduction itself — the return refund (`ReturnHeaderService`), the ERP ticket export (one `Discount_Percent`), the
+  the reduction itself — the return refund (`ReturnHeaderService.ticketFactor`, 3.12.0: (total − stamp) / goods for an amount, the ticket's percentage when it gives the same money), the ERP ticket export (one `Discount_Percent`), the
   sales report (lines × (1 − header %)), the ticket X / Z and the journal (`SessionReportService.addTicketTtcByRate`).
 - The **header** `subtotal` / `taxAmount` carry it: once the sale is saved and the points are known,
   `SalesHeaderService.applyTicketReductionToTotals` spreads the goods total paid (total − fiscal stamp) over the VAT rates

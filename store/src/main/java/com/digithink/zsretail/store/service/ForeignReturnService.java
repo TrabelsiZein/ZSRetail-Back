@@ -347,13 +347,15 @@ public class ForeignReturnService {
 		summary.put("status", ticket.getStatus());
 		summary.put("customerCode", ticket.getCustomerCode());
 		summary.put("customerName", ticket.getCustomerName());
+		double[] goodsAndStamp = goodsAndStamp(ticket);
+		Double byPoints = loyalty == null ? null : ReturnHeaderService.loyaltyRefundFactor(loyalty.figures.getDeductionAmount(),
+				ticket.getTotalAmount(), goodsAndStamp[0], goodsAndStamp[1]);
+		summary.put("refundFactor", byPoints != null ? byPoints : headerFactor(ticket)); // 3.12.0: as a ticket of this store
 		if (loyalty != null) { // 2e: the keys of a ticket of this store (refund factors, the member shown and locked)
-			double[] goodsAndStamp = goodsAndStamp(ticket);
 			Double deduction = loyalty.figures.getDeductionAmount();
 			summary.put("loyaltyPointsRedeemed", loyalty.figures.getPointsRedeemed());
 			summary.put("loyaltyDeductionAmount", deduction);
-			summary.put("loyaltyRefundFactor", ReturnHeaderService.loyaltyRefundFactor(deduction, ticket.getTotalAmount(),
-					goodsAndStamp[0], goodsAndStamp[1]));
+			summary.put("loyaltyRefundFactor", byPoints);
 			summary.put("loyaltyHeaderFactor", ReturnHeaderService.loyaltyHeaderFactor(deduction, ticket.getTotalAmount(),
 					goodsAndStamp[0], goodsAndStamp[1]));
 			Map<String, Object> member = new HashMap<>();
@@ -550,10 +552,11 @@ public class ForeignReturnService {
 			totalReturnAmount += totalTTC;
 		}
 
-		double effective = totalReturnAmount * headerFactor(ticket);
+		double headerFactor = headerFactor(ticket);
+		double effective = totalReturnAmount * headerFactor;
 		// 2e: a ticket paid partly with points refunds only the money paid (the points go back as points), as
 		// doProcessReturn: the same factor, the header discount and the points share in one rate for the ERP
-		Double discountPercentage = ticket.getDiscountPercentage();
+		Double discountPercentage = ReturnHeaderService.percentageKept(ticket.getDiscountPercentage(), headerFactor);
 		double[] goods = loyalty == null ? null : foreignGoods(ticket.getLines(), returnedNow);
 		Double refundFactor = loyalty == null ? null : ReturnHeaderService.loyaltyRefundFactor(
 				loyalty.figures.getDeductionAmount(), ticket.getTotalAmount(), goods[0], goods[1]);
@@ -636,25 +639,11 @@ public class ForeignReturnService {
 		return customerCode == null ? null : customerRepository.findByCustomerCode(customerCode).orElse(null);
 	}
 
-	/**
-	 * The ticket's header discount on the returned lines, as doProcessReturn: its stored %, else the ratio of its total to
-	 * its lines' total (the fiscal stamp included, as there); 1 without either.
-	 */
+	/** The ticket's discount on the returned lines, as doProcessReturn (ReturnHeaderService.ticketFactor: the fiscal stamp apart). */
 	static double headerFactor(ForeignTicketDTO ticket) {
-		Double pct = ticket.getDiscountPercentage();
-		if (pct != null && pct > 0) {
-			return 1.0 - pct / 100.0;
-		}
-		double linesTTC = 0.0;
-		for (ForeignTicketDTO.Line line : ticket.getLines()) {
-			if (line.getLineTotalIncludingVat() != null) {
-				linesTTC += line.getLineTotalIncludingVat();
-			}
-		}
-		if (linesTTC > 0 && ticket.getTotalAmount() != null && ticket.getTotalAmount() >= 0) {
-			return ticket.getTotalAmount() / linesTTC;
-		}
-		return 1.0;
+		double[] goodsAndStamp = goodsAndStamp(ticket);
+		return ReturnHeaderService.ticketFactor(ticket.getDiscountPercentage(), ticket.getDiscountAmount(), ticket.getTotalAmount(),
+				goodsAndStamp[0], goodsAndStamp[1]);
 	}
 
 	/** Not a 200 with a body: the refusal, passed on with its code and params; no answer: FOREIGN_HEAD_OFFICE_OFFLINE. */

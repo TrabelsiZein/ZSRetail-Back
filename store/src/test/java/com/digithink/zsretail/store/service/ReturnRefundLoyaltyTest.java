@@ -313,12 +313,87 @@ class ReturnRefundLoyaltyTest {
 	}
 
 	@Test
-	@DisplayName("Amount discount: the refund applies the ticket ratio (unchanged formula)")
+	@DisplayName("Amount discount: the refund is the goods' part of what was paid (3.12.0: the fiscal stamp apart)")
 	void amountDiscountRefund() throws Exception {
 		SalesHeader sale = sale(null, 15.0, 0, 0.0, 100.0, 50.0);
 		ReturnHeader r = returnLines(sale, ReturnType.SIMPLE_RETURN, 0);
-		assertEquals(100.0 * sale.getTotalAmount() / (150.0 + STAMP), r.getTotalReturnAmount().doubleValue(), 1e-9);
+		assertEquals(90.0, r.getTotalReturnAmount().doubleValue(), 1e-9); // 135 of 150
 		assertNull(r.getDiscountPercentage());
+	}
+
+	/** The ticket of a promotion on the ticket: its stamp and what was paid, set as the till sent them. */
+	private SalesHeader promotionTicket(Double percent, double discount, double paid, double stamp, double... goods) {
+		SalesHeader sale = sale(null, discount, 0, 0.0, goods);
+		sale.setDiscountPercentage(percent);
+		sale.setDiscountSource("PROMOTION");
+		sale.setTotalAmount(paid);
+		List<SalesLine> lines = linesBySale.get(sale);
+		lines.get(lines.size() - 1).setLineTotalIncludingVat(stamp);
+		return sale;
+	}
+
+	private double refund(SalesHeader sale, int... indexes) throws Exception {
+		return returnLines(sale, ReturnType.RETURN_VOUCHER, indexes).getTotalReturnAmount();
+	}
+
+	@Test
+	@DisplayName("3.12.0: goods 200, stamp 1, \"30 off\", paid 171: 170 given back, never a part of the stamp; in parts, the same 170")
+	void fiscalStampNeverGivenBack() throws Exception {
+		assertEquals(170.0, refund(promotionTicket(null, 30.0, 171.0, 1.0, 120.0, 80.0), 0, 1), 1e-9);
+		SalesHeader inParts = promotionTicket(null, 30.0, 171.0, 1.0, 120.0, 80.0);
+		assertEquals(102.0, refund(inParts, 0), 1e-9);
+		assertEquals(68.0, refund(inParts, 1), 1e-9);
+		assertEquals(170.0, refund(promotionTicket(null, 30.0, 170.0, 0.0, 120.0, 80.0), 0, 1), 1e-9, "no stamp");
+		assertEquals(0.0, refund(promotionTicket(null, 200.0, 1.0, 1.0, 120.0, 80.0), 0, 1), 1e-9, "the stamp only was paid");
+	}
+
+	@Test
+	@DisplayName("3.12.0: a ticket promotion in %: 10 % of the goods, 180 given back; sold before 3.12.0, 10 % of the goods and the"
+			+ " stamp (180.900 paid): 179.900, what the goods paid, and the return's percentage says so")
+	void percentageTicketPromotion() throws Exception {
+		SalesHeader now = promotionTicket(10.0, 20.0, 181.0, 1.0, 120.0, 80.0);
+		assertEquals(108.0, refund(now, 0), 1e-9);
+		ReturnHeader rest = returnLines(now, ReturnType.RETURN_VOUCHER, 1);
+		assertEquals(72.0, rest.getTotalReturnAmount(), 1e-9);
+		assertEquals(10.0, rest.getDiscountPercentage());
+
+		SalesHeader before = promotionTicket(10.0, 20.1, 180.9, 1.0, 120.0, 80.0);
+		ReturnHeader first = returnLines(before, ReturnType.RETURN_VOUCHER, 0);
+		assertEquals(107.94, first.getTotalReturnAmount(), 1e-9);
+		assertEquals(10.05, first.getDiscountPercentage(), 1e-9);
+		assertEquals(71.96, refund(before, 1), 1e-9);
+
+		// 33.33 % of 99.999, to the millime: the exact percentage, no share of what was paid
+		SalesHeader rounded = promotionTicket(33.33, 33.33, 67.669, 1.0, 99.999);
+		assertEquals(99.999 * (1 - 0.3333), refund(rounded, 0), 1e-9);
+	}
+
+	@Test
+	@DisplayName("3.12.0: the ticket's details give the return screen the same factor, all its lines counted, a part given back or not;"
+			+ " a ticket of another store follows the same rule")
+	@SuppressWarnings("unchecked")
+	void refundFactorOfTheReturnScreen() throws Exception {
+		SalesHeader sale = promotionTicket(null, 30.0, 171.0, 1.0, 120.0, 80.0);
+		for (int returned = 0; returned < 2; returned++) { // nothing yet, then the first line
+			Map<String, Object> body = (Map<String, Object>) ticketDetailsApi().getTicketDetails(sale.getSalesNumber()).getBody();
+			assertEquals(0.85, (Double) ((Map<String, Object>) body.get("ticket")).get("refundFactor"), 1e-12);
+			if (returned == 0) {
+				refund(sale, 0);
+			}
+		}
+		com.digithink.zsretail.core.link.dto.ForeignTicketDTO foreign = new com.digithink.zsretail.core.link.dto.ForeignTicketDTO();
+		for (double ttc : new double[] { 120.0, 80.0, 1.0 }) {
+			com.digithink.zsretail.core.link.dto.ForeignTicketDTO.Line line = new com.digithink.zsretail.core.link.dto.ForeignTicketDTO.Line();
+			line.setItemCode(ttc == 1.0 ? "TAX_STAMP" : "ART");
+			line.setLineTotalIncludingVat(ttc);
+			foreign.getLines().add(line);
+		}
+		foreign.setTotalAmount(171.0);
+		foreign.setDiscountAmount(30.0);
+		assertEquals(0.85, ForeignReturnService.headerFactor(foreign), 1e-12);
+		foreign.setTotalAmount(180.9);
+		foreign.setDiscountPercentage(10.0);
+		assertEquals(0.8995, ForeignReturnService.headerFactor(foreign), 1e-12);
 	}
 
 	@Test

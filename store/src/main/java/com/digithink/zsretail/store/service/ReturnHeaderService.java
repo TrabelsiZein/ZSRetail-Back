@@ -326,6 +326,43 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 	}
 
 	/**
+	 * What a return gives back of each goods dinar of this ticket: {@link #loyaltyRefundFactor(SalesHeader, List)} for a ticket
+	 * partly paid with points, else its ticket discount ({@link #ticketFactor}).
+	 */
+	public static double refundFactor(SalesHeader ticket, List<SalesLine> ticketLines) {
+		Double points = loyaltyRefundFactor(ticket, ticketLines);
+		double[] goodsAndStamp = goodsAndStamp(ticketLines);
+		return points != null ? points : ticketFactor(ticket.getDiscountPercentage(), ticket.getDiscountAmount(),
+				ticket.getTotalAmount(), goodsAndStamp[0], goodsAndStamp[1]);
+	}
+
+	/**
+	 * 3.12.0: what the ticket discount leaves to pay of the goods: (total - fiscal stamp) / goods: the stamp has no discount and
+	 * is never given back. The ticket's percentage when it gives the same money, so a return says the same one; not on a ticket
+	 * sold before 3.12.0 with a promotion in %, taken off the stamp too. Without a ticket discount: the total over the lines.
+	 */
+	static double ticketFactor(Double percentage, Double discount, Double total, double goods, double stamp) {
+		boolean inPercent = percentage != null && percentage > 0;
+		if (total == null || total < 0 || goods + stamp <= 0) {
+			return inPercent ? 1.0 - percentage / 100.0 : 1.0;
+		}
+		if (!inPercent && (discount == null || discount <= 0) || goods <= 0) {
+			return total / (goods + stamp);
+		}
+		double paid = Math.max(0.0, total - stamp);
+		return inPercent && Math.abs(goods * (1.0 - percentage / 100.0) - paid) <= SAME_MONEY ? 1.0 - percentage / 100.0 : paid / goods;
+	}
+
+	/** The roundings of a ticket's lines, in dinars. */
+	private static final double SAME_MONEY = 0.005;
+
+	/** The percentage the return keeps for the ERP: the ticket's, or the one of what it gives back when the two differ (5 decimals). */
+	static Double percentageKept(Double percentage, double factor) {
+		return percentage == null || percentage <= 0 || Math.abs(1.0 - percentage / 100.0 - factor) < 1e-9 ? percentage
+				: (Double) (Math.round((1.0 - factor) * 100.0 * 100000.0) / 100000.0);
+	}
+
+	/**
 	 * For a ticket partly paid with loyalty points: goods after the header discount and before the
 	 * points, over goods. Lets the return screen show the real discount and the points share on
 	 * separate lines. Null when the ticket used no points.
@@ -640,42 +677,18 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 
 		// Apply the original ticket's header discount to the return amount so the voucher
 		// refunds exactly what the customer paid for the returned lines.
-		// Prefer the stored discountPercentage (the exact rate applied at checkout to
-		// non-tax-stamp lines) over a ratio derived from header totals — a ratio including
-		// the non-discounted tax stamp would dilute the rate and overpay the customer.
-		double effectiveTotalReturnAmount = totalReturnAmount;
-		Double headerDiscountPct = originalSalesHeader.getDiscountPercentage();
-		if (headerDiscountPct != null && headerDiscountPct > 0) {
-			effectiveTotalReturnAmount = totalReturnAmount * (1.0 - headerDiscountPct / 100.0);
-			log.info("Applied ticket discountPercentage to return amount: pct={}, totalReturnAmount={}, effectiveTotalReturnAmount={}",
-					headerDiscountPct, totalReturnAmount, effectiveTotalReturnAmount);
-		} else {
-			double ticketTtcBeforeDiscount = 0.0;
-			for (SalesLine line : originalSalesLines) {
-				if (line.getLineTotalIncludingVat() != null) {
-					ticketTtcBeforeDiscount += line.getLineTotalIncludingVat();
-				}
-			}
-			if (ticketTtcBeforeDiscount > 0 && originalSalesHeader.getTotalAmount() != null && originalSalesHeader.getTotalAmount() >= 0) {
-				double ratio = originalSalesHeader.getTotalAmount() / ticketTtcBeforeDiscount;
-				effectiveTotalReturnAmount = totalReturnAmount * ratio;
-				log.info("Applied ticket discount ratio fallback to return amount: ticketTtcBeforeDiscount={}, ratio={}, totalReturnAmount={}, effectiveTotalReturnAmount={}",
-						ticketTtcBeforeDiscount, ratio, totalReturnAmount, effectiveTotalReturnAmount);
-			}
-		}
+		// 3.12.0: the fiscal stamp apart, in one place (ticketFactor); the return screen shows the same (ticket-details, refundFactor)
+		double refundFactor = refundFactor(originalSalesHeader, originalSalesLines);
+		double effectiveTotalReturnAmount = totalReturnAmount * refundFactor;
+		log.info("Return amount: goods returned {}, refund factor {}, given back {}", totalReturnAmount, refundFactor, effectiveTotalReturnAmount);
 
 		// Ticket partly paid with loyalty points: refund only the money actually paid for the returned
 		// goods; the points go back as points (LoyaltyService.applyReturn). The header discount and the
 		// points share are folded into one rate so NAV reconciles lines x (1 - pct) = refund.
-		// Tickets without points keep the amount computed above, unchanged.
-		Double returnDiscountPercentage = originalSalesHeader.getDiscountPercentage();
-		Double loyaltyRefundFactor = loyaltyRefundFactor(originalSalesHeader, originalSalesLines);
-		if (loyaltyRefundFactor != null) {
-			effectiveTotalReturnAmount = totalReturnAmount * loyaltyRefundFactor;
+		Double returnDiscountPercentage = percentageKept(originalSalesHeader.getDiscountPercentage(), refundFactor);
+		if (loyaltyRefundFactor(originalSalesHeader, originalSalesLines) != null) {
 			// Rounded to 5 decimals, the precision NAV keeps; the refund above uses the exact factor
-			returnDiscountPercentage = Math.round((1.0 - loyaltyRefundFactor) * 100.0 * 100000.0) / 100000.0;
-			log.info("Applied loyalty refund factor to return amount: factor={}, totalReturnAmount={}, effectiveTotalReturnAmount={}",
-					loyaltyRefundFactor, totalReturnAmount, effectiveTotalReturnAmount);
+			returnDiscountPercentage = Math.round((1.0 - refundFactor) * 100.0 * 100000.0) / 100000.0;
 		}
 
 		// Generate return number

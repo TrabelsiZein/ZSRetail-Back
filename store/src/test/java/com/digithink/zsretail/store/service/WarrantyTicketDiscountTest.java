@@ -47,6 +47,11 @@ class WarrantyTicketDiscountTest {
 		assertEquals(0, reads.get(), "a percentage: the lines not read");
 		assertEquals(0.9, WarrantyService.ticketDiscountFactor(ticket(null, 15.0, 135.0, null), lines), 1e-12);
 		assertEquals(1, reads.get());
+		SalesLine stamp = line(1);
+		stamp.setItem(new com.digithink.zsretail.core.model.Item());
+		stamp.getItem().setItemCode("TAX_STAMP");
+		assertEquals(0.9, WarrantyService.ticketDiscountFactor(ticket(null, 15.0, 136.0, null),
+				() -> Arrays.asList(line(100), line(50), stamp)), 1e-12, "3.12.0: the fiscal stamp apart");
 		assertNull(WarrantyService.ticketDiscountFactor(ticket(null, 0.0, 150.0, null), lines), "no ticket discount");
 		assertNull(WarrantyService.ticketDiscountFactor(ticket(0.0, null, 150.0, null), lines));
 		assertEquals(1, reads.get(), "no ticket discount: the lines not read");
