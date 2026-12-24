@@ -38,8 +38,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * <ul>
  * <li>the cash and the return voucher are always active: a store cannot sell nor give a voucher without them;</li>
  * <li>once the list was validated, a method without a fixed type is known by its code in the stores: its code and its
- * behaviour never change (delete it while no ticket uses it, or switch it off, and create another). Before the first
- * validation no store received anything: they can be corrected;</li>
+ * behaviour never change and it is never deleted (a store may have sold with it: the same code created again with another
+ * behaviour would be refused there). Switch it off, and create another. Before the first validation no store received
+ * anything: they can be corrected and deleted;</li>
  * <li>a code that may change changes once the user confirmed it: the ERP receives it, and the conventions follow in the same
  * transaction;</li>
  * <li>the four settings of the cards travel with the list: General setup never creates, writes over nor deletes their rows (POST,
@@ -110,6 +111,15 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 	@Override
 	public boolean addedMethodsLocked() {
 		return lists.validated().isPresent();
+	}
+
+	@Override
+	public Optional<Refusal> deletionRefusal(PaymentMethod method) {
+		if (method.getType() == null && addedMethodsLocked()) {
+			return Optional.of(new Refusal("DELETE_LOCKED", "The payment method " + method.getCode() + " cannot be deleted any"
+					+ " more: the list was validated and the stores know it by its code. Switch it off instead."));
+		}
+		return Optional.empty();
 	}
 
 	/** POST and DELETE /general-setup: the rows of the four settings stay as they are, whatever the user. */

@@ -26,8 +26,8 @@ import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.service.PaymentMethodService;
 
 /**
- * 3.12.0, after the review: what a head office no longer lets through (the rows of the four settings created or deleted), and the
- * one order of its locks.
+ * 3.12.0, after the review: what a head office no longer lets through once its stores may hold the list (a method deleted then
+ * created again, the rows of the four settings created or deleted), and the one order of its locks.
  */
 class HoPaymentMethodLocksTest {
 
@@ -41,6 +41,46 @@ class HoPaymentMethodLocksTest {
 	@AfterEach
 	void tearDown() {
 		bed.close();
+	}
+
+	@Test
+	@DisplayName("Before the first validation an added method is deleted; after it, never: it is switched off")
+	void deleteLockedOnceValidated() {
+		bed.method("WALLET", "Wallet", null, PaymentMethodBehaviour.AMOUNT);
+		bed.method("DRAFT", "Brouillon", null, PaymentMethodBehaviour.AMOUNT);
+		assertEquals(204, bed.api.deleteById(bed.sent("DRAFT").getId()).getStatusCodeValue());
+		assertFalse(bed.methods.findByCode("DRAFT").isPresent());
+
+		bed.lists.validate("Zein");
+		String version = bed.lists.version();
+		ResponseEntity<?> refused = bed.api.deleteById(bed.sent("WALLET").getId());
+		assertEquals(409, refused.getStatusCodeValue());
+		assertEquals("DELETE_LOCKED", reason(refused));
+		assertTrue(bed.methods.findByCode("WALLET").isPresent(), "nothing deleted");
+		assertEquals(version, bed.lists.version(), "nothing told to the stores");
+
+		// The same code with another behaviour cannot come back: the code is taken, the behaviour locked
+		PaymentMethod again = new PaymentMethod();
+		again.setCode("WALLET");
+		again.setName("Wallet");
+		again.setBehaviour(PaymentMethodBehaviour.SCANNED_TICKETS);
+		assertEquals("CODE_TAKEN", reason(bed.api.create(again)));
+		assertEquals(PaymentMethodBehaviour.AMOUNT, bed.sent("WALLET").getBehaviour());
+
+		PaymentMethod off = bed.sent("WALLET");
+		off.setActive(false);
+		assertEquals(200, bed.update(off).getStatusCodeValue());
+		assertFalse(bed.sent("WALLET").getActive());
+	}
+
+	@Test
+	@DisplayName("A fixed method keeps its own refusal: FIXED_TYPE, before and after the validation")
+	void fixedMethodNeverDeleted() {
+		assertEquals("FIXED_TYPE", reason(bed.api.deleteById(bed.sent("CLIENT_CHEQUE").getId())));
+		bed.lists.validate("Zein");
+		ResponseEntity<?> refused = bed.api.deleteById(bed.sent("CLIENT_CHEQUE").getId());
+		assertEquals(409, refused.getStatusCodeValue());
+		assertEquals("FIXED_TYPE", reason(refused));
 	}
 
 	@Test

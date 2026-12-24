@@ -36,7 +36,7 @@ import lombok.SneakyThrows;
  * PaymentMethodService's rules: a refused method answers 400 (a refused deletion 409) with {error, reason}, before
  * anything is written. 3.12.0: 409 HEAD_OFFICE_DECIDES for every write on a store whose payment methods are the head
  * office's; on a head office the rules and the transaction of PaymentMethodHeadOffice (409 CODE_CHANGE_UNCONFIRMED until
- * ?confirmCodeChange=true).
+ * ?confirmCodeChange=true; 409 DELETE_LOCKED for a method without a fixed type once the list was validated).
  */
 @RestController
 @RequestMapping("payment-method")
@@ -127,11 +127,14 @@ public class PaymentMethodAPI extends _BaseController<PaymentMethod, Long, Payme
 		if (!stored.isPresent()) {
 			return ResponseEntity.notFound().build();
 		}
-		Optional<Refusal> refusal = service.deletionRefusal(stored.get());
-		if (refusal.isPresent()) {
-			return refused(HttpStatus.CONFLICT, refusal.get());
-		}
-		ResponseEntity<?> answer = write(headOffice, () -> super.deleteById(id));
+		// 3.12.0: a head office's own reason first (DELETE_LOCKED: nothing the user deletes before would help), in its transaction
+		ResponseEntity<?> answer = write(headOffice, () -> {
+			Optional<Refusal> refusal = headOffice == null ? Optional.empty() : headOffice.deletionRefusal(stored.get());
+			if (!refusal.isPresent()) {
+				refusal = service.deletionRefusal(stored.get());
+			}
+			return refusal.isPresent() ? refused(HttpStatus.CONFLICT, refusal.get()) : super.deleteById(id);
+		});
 		if (adminEvents != null && answer.getStatusCode().is2xxSuccessful()) {
 			adminEvents.paymentMethodDeleted(stored.get());
 		}

@@ -29,8 +29,9 @@ and everything that follows from it, one change at a time.
 | Rule | Refusal |
 |---|---|
 | The cash and the return voucher are always active: a store cannot sell without them | 400 `ALWAYS_ACTIVE` |
-| **Once the list was validated**, a method without a fixed type is known by its code in the stores: its code and behaviour never change. Delete it (never used) or switch it off, and create another. Before the first validation no store received anything: both can be corrected (a behaviour, as on a store: no payment, no accepted ticket) | 400 `CODE_LOCKED`, `BEHAVIOUR_LOCKED` |
-| A method whose code is in a ticket received is never deleted: switch it off | 409 `IN_USE` |
+| **Once the list was validated**, a method without a fixed type is known by its code in the stores: its code and behaviour never change. Switch it off, and create another. Before the first validation no store received anything: both can be corrected (a behaviour, as on a store: no payment, no accepted ticket) | 400 `CODE_LOCKED`, `BEHAVIOUR_LOCKED` |
+| **Once the list was validated**, a method without a fixed type is never deleted, used or not: it is switched off. Deleted and created again with the same code and another behaviour, a store that sold with it would refuse the list (`BEHAVIOUR_USED`) and every later one | 409 `DELETE_LOCKED` |
+| Before the validation, a method whose code is in a ticket received is never deleted: switch it off | 409 `IN_USE` |
 | A code that may change (the 8 fixed methods; the others before the first validation) changes once confirmed: `PUT /payment-method/{id}?confirmCodeChange=true` | 409 `CODE_CHANGE_UNCONFIRMED`, `details: {oldCode, newCode, conventions}` |
 
 | The rows of the four settings are never created, written over nor deleted: `POST /general-setup`, `DELETE /general-setup/{id}`. Their value changes on the method's card or by `PUT /general-setup/{id}`, which make a version and a line of history | 400 `{error, code: "PAYMENT_METHODS_SETTING_ROW", params: {setting}}` |

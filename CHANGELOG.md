@@ -130,6 +130,10 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
     a setting with no new version, no line of history and no right checked. The `PUT` and the method's card stay the way;
   - at a head office a setting saved by General setup takes the list's lock before it writes the row, as a save of a method does: the
     two could wait for each other (a deadlock on SQL Server).
+- **After the review, no deletion once the list was validated**: at a head office a method without a fixed type is only switched
+  off (409 `DELETE_LOCKED`). Deleting it and creating it again with the same code and another behaviour went round `CODE_LOCKED` and
+  `BEHAVIOUR_LOCKED`; a store that had sold with it then refused that list and every later one. Before the first validation it is
+  deleted as before; a store that decides itself: nothing changes.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

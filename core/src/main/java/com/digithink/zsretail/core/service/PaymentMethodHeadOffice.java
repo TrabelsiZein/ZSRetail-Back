@@ -1,5 +1,6 @@
 package com.digithink.zsretail.core.service;
 
+import java.util.Optional;
 import java.util.function.Supplier;
 
 import org.springframework.http.ResponseEntity;
@@ -26,6 +27,12 @@ public interface PaymentMethodHeadOffice {
 	 * never change any more. Before, no store received anything.
 	 */
 	boolean addedMethodsLocked();
+
+	/**
+	 * Why a head office refuses to delete this method, whatever uses it; empty when it does not. Once the list was validated a
+	 * method without a fixed type is only switched off (DELETE_LOCKED, answered 409). Called inside {@link #write}.
+	 */
+	Optional<PaymentMethodService.Refusal> deletionRefusal(PaymentMethod method);
 
 	/**
 	 * Runs a write and what follows from it (the conventions that name a changed code, the list for the stores) in one
