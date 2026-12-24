@@ -43,19 +43,35 @@ On this PC `devenv\build.ps1` does the same for the dev instances (`C:\zsretail-
   It must answer `W. Central Africa Standard Time` (UTC+01:00 all year). Otherwise `tzutil /s "W. Central Africa Standard Time"` as an
   administrator, then restart the application. "Romance Standard Time" (Paris) shows the right time in winter and is one hour ahead in
   summer: a discount would start and end one hour early.
-- **Stores, 3.12.0: the back end and the front together**, never one alone, then **every POS page reloaded (F5)** before the first sale:
-  a page of 3.11.0 left open does not say which lines have a manual discount, does not show every "buy A, get B" on the payment page,
-  and a loyalty member's ticket with a manual discount may be refused ("prix changés"). **The customer may pay more on such a page**: a code
-  typed or removed at the payment loses the "buy A, get B" (200 paid instead of 150). Held tickets are kept.
-  - From 3.12.0 the back end refuses to save a ticket from a page of another version (409 `POS_PAGE_OLD`): "Page de caisse à recharger :
-    appuyez sur F5…", in the three languages. **A front not copied, or another version than the WAR's, therefore stops the sales**: check it
-    before leaving, one sale on each POS.
+- **Stores, 3.12.0: the back end and the front together, the store closed**, then **every POS page reloaded (F5)** before the first sale:
+  - *Store closed, no customer at a POS*: **a reload empties the cart in progress** (written in the event log, "Panier perdu au
+    rechargement"): scan again. A held ticket is kept, only the changes made since it was opened are lost.
+  - *Both installed before the store opens again*: a page of 3.11.0 on the 3.12.0 back end cannot save a ticket (below), and the 3.12.0
+    page on a 3.11.0 back end may show wrong prices (it reads them from the 3.12.0 calculation).
+  - *Why every page is reloaded*: a page of 3.11.0 left open does not say which lines have a manual discount and does not show every
+    "buy A, get B" on the payment page. **The customer may pay more on such a page**: a code typed or removed at the payment loses the
+    "buy A, get B" (200 paid instead of 150). The back end therefore refuses its sales, holds, updates, split bills and exchanges
+    (409 `POS_PAGE_OLD`): "Page de caisse à recharger : appuyez sur F5…", in the three languages, nothing saved.
   - **F5 always brings the new page**: Tomcat answers a reload with the files just copied, without a restart (checked on Tomcat 9.0.43 with
     the `web.xml` we deliver). **Closing the window and opening it from the desktop icon may not**, the first time: Tomcat says no
-    duration for `index.html` and the browser may show its own copy for some days. So press F5 on each POS (right-click, "Actualiser",
-    without a keyboard). From 3.12.0 the page repairs this by itself.
-  - **A reload empties the cart in progress** (written in the event log, "Panier perdu au rechargement"): scan again. A held ticket is
-    kept, only the changes made since it was opened are lost. Update with no customer at the POS.
+    duration for `index.html` and the browser may show its own copy for some days. A page of 3.11.0 does not reload itself: press F5
+    on each POS (right-click, "Actualiser", without a keyboard), then one sale on each.
+- **The page number (from 3.12.0): when to raise it.** The POS page has a number of its own, apart from the version: `PAGE_NUMBER` in the
+  front (`src/libs/page-number.js`), `PosPageNumber.MINIMUM` in the back end, both at 1. The page says its number with each sale, hold,
+  update, split bill and exchange; without a number or below the minimum it is refused, equal or higher it passes. The versions are not
+  compared.
+  - **Raise both by hand, to the same number, only when an older page would give wrong prices or save wrong data.** That delivery is then
+    installed as 3.12.0: front and back end together, store closed, POS pages reloaded. The back end's changelog says it under "Before
+    deployment".
+  - **A normal correction, of the front alone or of the back end alone, changes neither number and blocks nobody.** Do not raise "to be
+    safe": a minimum raised without its front stops the sales of the store.
+  - The front's `node tools/page-number-check.mjs` refuses a page number below the minimum: run it before a delivery.
+  - *The page that reloads itself*: a page below the minimum (the browser's old copy opened by the desktop icon) reloads once, at the very
+    start of the page, before anything is on the screen: no cart, payment or hold can be in progress. Never once the page is open: it is
+    then refused as above, and the cashier presses F5. Never while the tab keeps a cashier's ticket (a visit "Gestion"). Never twice for
+    one minimum in one window: if the page is still too old (the front not copied), it opens and its sales are refused.
+  - A script that saves tickets says the number too, and is raised with it: `devenv/api.ps1` reads it in the sources;
+    `D:\ZS Retail\Docs\presentation\tools\seed-demo.mjs` has its own line (`POS_PAGE`).
 - **After a change of the fiscal stamp** (on or off, or its amount, in General setup): reload every POS page (F5) of the store before the
   next sale. A page left open keeps the old amount: its totals, and a ticket promotion with a minimum amount, are then wrong.
 - **Head office, after the update to 3.12.0**: a user already signed in must sign out and in again to see "Importer des remises (Excel)".

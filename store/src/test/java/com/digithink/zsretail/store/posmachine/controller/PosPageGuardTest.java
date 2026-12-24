@@ -15,24 +15,26 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.method.HandlerMethod;
 
+import com.digithink.zsretail.core.config.PosPageNumber;
 import com.digithink.zsretail.store.controller.ExchangeAPI;
 import com.digithink.zsretail.store.controller.ReturnHeaderAPI;
 import com.digithink.zsretail.store.controller.SalesHeaderAPI;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-/** 3.12.0: a sale, a hold or an update from a POS page without a version, or of another one, is refused. */
-class PosPageVersionGuardTest {
+/** 3.12.0: a sale, a hold or an update from a POS page without a number, or below the minimum, is refused. */
+class PosPageGuardTest {
 
-	private final PosPageVersionGuard guard = new PosPageVersionGuard("3.12.0");
-
-	/** The answer to this method from a page of this version (null: it says none): null when the request goes on. */
-	private static MockHttpServletResponse call(PosPageVersionGuard guard, Class<?> controller, String name, String page)
-			throws Exception {
+	/** The answer to this method from a page of this number (null: it says none): null when the request goes on. */
+	private static MockHttpServletResponse call(PosPageGuard guard, Class<?> controller, String name, String page,
+			String... otherHeaders) throws Exception {
 		Method method = Arrays.stream(controller.getMethods()).filter(m -> m.getName().equals(name) && !m.isBridge())
 				.findFirst().orElseThrow(() -> new AssertionError(controller.getSimpleName() + "." + name));
 		MockHttpServletRequest request = new MockHttpServletRequest("POST", "/" + name);
 		if (page != null) {
-			request.addHeader("X-Pos-Page-Version", page);
+			request.addHeader("X-Pos-Page-Number", page);
+		}
+		for (int i = 0; i < otherHeaders.length; i += 2) {
+			request.addHeader(otherHeaders[i], otherHeaders[i + 1]);
 		}
 		MockHttpServletResponse response = new MockHttpServletResponse();
 		HandlerMethod handler = new HandlerMethod(controller.getDeclaredConstructor().newInstance(), method);
@@ -40,29 +42,53 @@ class PosPageVersionGuardTest {
 	}
 
 	@Test
-	@DisplayName("Every sale, hold and update: the page of this version goes on; without a version, or another one: 409 POS_PAGE_OLD")
+	@DisplayName("Every sale, hold and update, the minimum at 3: no number, not a number or below: 409 POS_PAGE_OLD; equal or higher: goes on")
 	void salesHoldsUpdates() throws Exception {
+		PosPageGuard guard = new PosPageGuard(3);
 		int checked = 0;
-		for (Map.Entry<Class<?>, Set<String>> controller : PosPageVersionGuard.CHECKED.entrySet()) {
+		for (Map.Entry<Class<?>, Set<String>> controller : PosPageGuard.CHECKED.entrySet()) {
 			for (String name : controller.getValue()) {
-				assertNull(call(guard, controller.getKey(), name, "3.12.0"), name);
-				for (String page : new String[] { null, "", "3.11.0", "3.12.1" }) {
+				for (String page : new String[] { "3", " 3 ", "4", "10", "999999999" }) {
+					assertNull(call(guard, controller.getKey(), name, page), name + " from " + page);
+				}
+				for (String page : new String[] { null, "", "0", "1", "2", "-4", "3.12.0", "abc", "9999999999999" }) {
 					MockHttpServletResponse answer = call(guard, controller.getKey(), name, page);
 					assertEquals(409, answer.getStatus(), name + " from " + page);
 					Map<?, ?> body = new ObjectMapper().readValue(answer.getContentAsString(), Map.class);
 					assertEquals("POS_PAGE_OLD", body.get("code"));
+					assertEquals(3, ((Map<?, ?>) body.get("params")).get("minimum"));
 					checked++;
 				}
 			}
 		}
-		assertEquals(4 * 6, checked);
+		assertEquals(9 * 6, checked);
+	}
+
+	@Test
+	@DisplayName("The delivered minimum is 1: a page of 3.11.0 (no number) is refused, the page 1 and any later one pass")
+	void delivered() throws Exception {
+		PosPageGuard guard = new PosPageGuard();
+		assertEquals(1, PosPageNumber.MINIMUM);
+		assertEquals(409, call(guard, SalesHeaderAPI.class, "processSale", null).getStatus());
+		assertNull(call(guard, SalesHeaderAPI.class, "processSale", "1"));
+		assertNull(call(guard, SalesHeaderAPI.class, "processSale", "2"));
+	}
+
+	@Test
+	@DisplayName("A front newer or older than the back end with the same number: the versions are not looked at")
+	void versionsNotCompared() throws Exception {
+		PosPageGuard guard = new PosPageGuard();
+		for (String front : new String[] { "3.12.0", "3.12.7", "3.13.0", "4.0.0" }) {
+			assertNull(call(guard, SalesHeaderAPI.class, "processSale", "1", "X-Pos-Page-Version", front), front);
+		}
+		assertEquals(409, call(guard, SalesHeaderAPI.class, "processSale", null, "X-Pos-Page-Version", "3.12.0").getStatus());
 	}
 
 	@Test
 	@DisplayName("The page of before does not know the code and shows the text: it is in French, English and Arabic, on one line")
 	void textInThreeLanguages() throws Exception {
 		String error = (String) new ObjectMapper().readValue(
-				call(guard, SalesHeaderAPI.class, "processSale", null).getContentAsString(), Map.class).get("error");
+				call(new PosPageGuard(), SalesHeaderAPI.class, "processSale", null).getContentAsString(), Map.class).get("error");
 		assertTrue(error.contains("Page de caisse à recharger : appuyez sur F5"), error);
 		assertTrue(error.contains("POS page to reload: press F5"), error);
 		assertTrue(error.contains("إعادة تحميل"), error);
@@ -70,14 +96,13 @@ class PosPageVersionGuardTest {
 	}
 
 	@Test
-	@DisplayName("Not refused: what saves no total of the page (cancel, preview, table, invoice, return), and a back end without its version")
+	@DisplayName("Not refused: what saves no total of the page (cancel, preview, table, invoice, return)")
 	void notChecked() throws Exception {
+		PosPageGuard guard = new PosPageGuard();
 		for (String name : new String[] { "cancelPendingSale", "splitPreview", "transferTable", "invoiceNow", "changePaymentMethod" }) {
 			assertNull(call(guard, SalesHeaderAPI.class, name, null), name);
 		}
 		assertNull(call(guard, ReturnHeaderAPI.class, "processReturn", null));
-		for (String unknown : new String[] { "unknown", "@project.version@", "", null }) {
-			assertNull(call(new PosPageVersionGuard(unknown), ExchangeAPI.class, "exchange", null), String.valueOf(unknown));
-		}
+		assertEquals(409, call(guard, ExchangeAPI.class, "exchange", null).getStatus());
 	}
 }

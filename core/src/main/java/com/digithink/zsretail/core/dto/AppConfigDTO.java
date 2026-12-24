@@ -361,4 +361,10 @@ public class AppConfigDTO {
 	 * field (an older backend) reads as false: nothing shown.
 	 */
 	private boolean itemDiscountEnabled;
+
+	/**
+	 * 3.12.0: the lowest number of the POS page this store accepts (PosPageNumber.MINIMUM): a page below it reloads itself once
+	 * as it starts, and cannot save a ticket. Null on a head office (no till); a missing field (an older backend): no minimum.
+	 */
+	private Integer posPageMinimum;
 }

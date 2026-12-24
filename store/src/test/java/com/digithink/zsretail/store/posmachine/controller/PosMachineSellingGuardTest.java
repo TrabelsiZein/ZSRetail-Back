@@ -239,12 +239,12 @@ class PosMachineSellingGuardTest {
 			assertFalse(PosMachineSellingGuard.restricted(handler(CashierSessionAPI.class, name)), name);
 		}
 		InterceptorRegistryReader reader = new InterceptorRegistryReader();
-		PosPageVersionGuard pageVersion = new PosPageVersionGuard("3.12.0");
-		new PosMachineWebConfig(guard, pageVersion).addInterceptors(reader);
+		PosPageGuard page = new PosPageGuard();
+		new PosMachineWebConfig(guard, page).addInterceptors(reader);
 		List<Object> interceptors = reader.read();
-		assertEquals(2, interceptors.size()); // 3.12.0: the version of the POS page, after this guard
+		assertEquals(2, interceptors.size()); // 3.12.0: the number of the POS page, after this guard
 		MappedInterceptor second = (MappedInterceptor) interceptors.get(1);
-		assertTrue(second.getInterceptor() == pageVersion);
+		assertTrue(second.getInterceptor() == page);
 		assertTrue(second.matches("/sales-header/process-sale", new AntPathMatcher()));
 		assertTrue(second.matches("/exchange", new AntPathMatcher()));
 		MappedInterceptor mapped = (MappedInterceptor) interceptors.get(0);

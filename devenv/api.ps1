@@ -4,13 +4,16 @@
 # Default logins seeded by ZZDataInitializer on a new database (a head office seeds admin only).
 $DevLogins = @{ admin = 'P@ssw0rd'; responsible = '123.0'; cashier = 'cashier' }
 
+# The minimum these sources accept.
+$DevPosPage = [regex]::Match((Get-Content (Join-Path $DevRepo 'core\src\main\java\com\digithink\zsretail\core\config\PosPageNumber.java') -Raw), 'MINIMUM = (\d+)').Groups[1].Value
+
 function Invoke-DevApi([string]$Name, [string]$Method, [string]$Path, $Body = $null, [string]$Token = $null,
 		[int]$TimeoutSec = 60) {
 	$uri = (Get-DevBaseUrl $Name) + $Path
 	$headers = @{}
 	if ($Token) { $headers['Authorization'] = "Bearer $Token" }
-	# 3.12.0: a sale, a hold or an update without the version of the POS page is refused (PosPageVersionGuard)
-	if ($Path -match '^/(sales-header|exchange)') { $headers['X-Pos-Page-Version'] = ([xml](Get-Content (Join-Path $DevRepo 'pom.xml') -Raw)).project.version }
+	# 3.12.0: a sale, a hold or an update without the number of the POS page is refused (PosPageGuard)
+	if ($Path -match '^/(sales-header|exchange)') { $headers['X-Pos-Page-Number'] = $DevPosPage }
 	$params = @{ Uri = $uri; Method = $Method; Headers = $headers; UseBasicParsing = $true; TimeoutSec = $TimeoutSec }
 	if ($null -ne $Body) {
 		$json = if ($Body -is [string]) { $Body } else { $Body | ConvertTo-Json -Depth 10 -Compress }

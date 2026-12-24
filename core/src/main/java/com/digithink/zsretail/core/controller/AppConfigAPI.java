@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.communication.service.CommunicationSettings;
 import com.digithink.zsretail.core.config.ApplicationModeService;
+import com.digithink.zsretail.core.config.PosPageNumber;
 import com.digithink.zsretail.core.dto.AppConfigDTO;
 import com.digithink.zsretail.core.dto.CashDenominationDTO;
 import com.digithink.zsretail.core.dto.CommunicationConfigDTO;
@@ -325,7 +326,8 @@ public class AppConfigAPI {
 				applicationModeService.isHeadOffice() ? null
 						: cashDenominations.isEmpty() ? "TOTAL" : CASH_COUNT_BY_DENOMINATION, // 3.11.0: CASH_COUNT_INPUT
 				cashDenominations, // 3.11.0
-				applicationModeService.isItemDiscountEnabled() // 3.12.0: itemdiscount.enabled
+				applicationModeService.isItemDiscountEnabled(), // 3.12.0: itemdiscount.enabled
+				applicationModeService.isHeadOffice() ? null : Integer.valueOf(PosPageNumber.MINIMUM) // 3.12.0
 		));
 	}
 

@@ -84,7 +84,7 @@ class AppConfigAPITest {
 			"pendingTicketsEnabled", // 3.9.1
 			"withdrawalNoteRequired", "withdrawalAuthorisationNumber", // 3.9.1
 			"cashCountInput", "cashDenominations", // 3.11.0
-			"itemDiscountEnabled"); // 3.12.0
+			"itemDiscountEnabled", "posPageMinimum"); // 3.12.0
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -296,6 +296,14 @@ class AppConfigAPITest {
 		AppConfigDTO c = headOffice();
 		assertOldFields(c, true, true);
 		assertNewFields(c, "HEAD_OFFICE", L, L, L, L, L);
+	}
+
+	@Test
+	@DisplayName("3.12.0: a store says the lowest POS page number it accepts, a head office none")
+	void posPageMinimum() throws Exception {
+		assertEquals(1, standalone().getPosPageMinimum());
+		assertEquals(1, linkedStore().getPosPageMinimum());
+		assertNull(headOffice().getPosPageMinimum());
 	}
 
 	@Test

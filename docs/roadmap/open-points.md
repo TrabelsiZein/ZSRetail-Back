@@ -88,7 +88,8 @@ Logged 2026-12-24. The back end and the front are built (`docs/modules/promotion
 ## `index.html` is sent without a duration (3.12.0)
 
 Tomcat's `web.xml` of `ROOT` (outside the repositories) sets no `Cache-Control`: the browser may open its own copy of the page after
-an update. From 3.12.0 the page notices and reloads itself. The cleaner way, tested on Tomcat 9.0.43 and not delivered: Tomcat's
+an update. From 3.12.0 a page below the back end's minimum page number reloads itself as it starts, and each start reads the start page
+again for the next one (`docs/deploy-note.md`). The cleaner way, tested on Tomcat 9.0.43 and not delivered: Tomcat's
 `ExpiresFilter` in that `web.xml`, `ExpiresByType text/html` = `access plus 0 seconds`, dispatchers `REQUEST` and `ERROR` (the pages
 served by the 404 rule). The IIS file (`web.config`) already does it.
 

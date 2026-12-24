@@ -92,16 +92,19 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **`crossProductAdjustments` of the cart pass holds its two messages only**: `promotionId`, `promotionName`, `promotionCode`,
   `benefitType`, `getItemId`, `getItemName`, `inCart` (new), `freeQuantityAvailable`. The pieces and amounts per item, at 0 since step 5, are
   gone: what an article pays is in `lineResults`.
-- **A POS page of another version cannot save a ticket any more** (`PosPageVersionGuard`: the sale, the hold, a held ticket saved again or
-  paid, the split bill, the exchange). The page says its version in the header `X-Pos-Page-Version`; without it, or with another one, 409
-  `POS_PAGE_OLD`, nothing written. The text is in French, English and Arabic at once: the page of before 3.12.0 shows it as it is.
-  No query. A script that saves a ticket sends it too (`devenv/api.ps1`). **The front and the back end always have the same version, a correction included** (`docs/deploy-note.md`).
+- **A POS page too old cannot save a ticket any more** (`PosPageGuard`: the sale, the hold, a held ticket saved again or paid, the split
+  bill, the exchange). The page says its number in the header `X-Pos-Page-Number`, apart from the version; without it, or below the
+  minimum (`PosPageNumber.MINIMUM`, 1), 409 `POS_PAGE_OLD`, nothing written; equal or higher, it passes. The text is in French, English
+  and Arabic at once: the page of before 3.12.0 shows it as it is. No query. `GET /config` says the minimum (`posPageMinimum`, null on a
+  head office). **Raised by hand, only when an older page would give wrong prices or save wrong data**: a correction of the front alone or
+  of the back end alone blocks nobody (`docs/deploy-note.md`, "The page number").
 
 ### Before deployment (a database at 3.11.0)
 1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0
    does not receive the discounts per item and sells at the full price: `stores-without` names them. Updated, it receives everything
    at its first heartbeat, without a new import.
-2. **In a store, the back end and the front together, then every POS page reloaded (F5)** (`docs/deploy-note.md`).
+2. **In a store, the back end and the front together, the store closed (the cart in progress is lost), then every POS page reloaded
+   (F5)** (`docs/deploy-note.md`).
 
 ### Enhancements
 - The condition "soldés seulement / non soldés" of a promotion: soldé is now any discount before a promotion: the clearance price as
