@@ -66,8 +66,8 @@ Logged 2026-12-24. The back end is built (steps 1 to 6, `docs/modules/promotion.
 - **After the eight steps: a discount typed by hand.** A line with one is not told to the back end, which still gives it the pieces of
   an offer. A flag on the line, in its own step.
 - **The same B on two lines may pay less than on one**: each line has its own offer. Accepted.
-- **200 ways per cart**: with three or more "buy N, get M free" of one level and priority on the same items, the cart may pay more than
-  the lowest total. To look at only if a customer runs such offers.
+- **A very large group of equal promotions** (about ten lines and more that all share several "buy N, get M free" of one level and
+  priority): the total is the lowest found within the time allowed, not proven the lowest ("How many ways a cart tries").
 - **A scan shows B without the offer for 0.4 s**, until the cart pass, when B has no discount of its own and the ticket no member or
   convention: reading the offers at the scan would be one query more.
 

@@ -567,15 +567,32 @@ public class PromotionCalculationService {
 		final List<List<Long>> linked = new ArrayList<>();
 		/** The offer each item has (giveCross, linePrices). */
 		Map<Long, CrossOffer> chosen = new HashMap<>();
+		/** How many choices were tried (chooseOffers), for the work of a way. */
+		int choices;
+		/** The whole cart's lines, those that buy: a group of its lines (groups) has the same offers. */
+		final List<CartLine> whole;
+		final LocalTime now;
+		/** What each line may take at each level it reached (choices): read and filtered once, whatever the ways tried. */
+		final Map<Level, Map<CartLine, Choices>> reached;
+		/** A level with the lines still open there: worked out once, many ways come to it. */
+		final Map<Level, Map<List<CartLine>, LevelPlan>> plans = new java.util.EnumMap<>(Level.class);
 
 		Cart(List<CartLine> lines, List<String> codes, Predicate<Promotion> pool, Reads reads, List<CrossOffer> offers) {
+			this(lines, lines, codes, pool, reads, offers, LocalTime.now(), new java.util.EnumMap<>(Level.class));
+		}
+
+		private Cart(List<CartLine> lines, List<CartLine> whole, List<String> codes, Predicate<Promotion> pool, Reads reads,
+				List<CrossOffer> offers, LocalTime now, Map<Level, Map<CartLine, Choices>> reached) {
 			this.lines = lines;
+			this.whole = whole;
 			this.codes = codes;
 			this.pool = pool;
 			this.reads = reads;
 			this.offers = offers;
+			this.now = now;
+			this.reached = reached;
 			for (CrossOffer offer : offers) { // the highest priority first, then the smallest id (crossOffers)
-				int given = offer.units(lines);
+				int given = offer.units(whole);
 				if (given <= 0) {
 					continue;
 				}
@@ -600,7 +617,49 @@ public class PromotionCalculationService {
 
 		/** The same with other lines of the same items (a hint's piece scanned). */
 		Cart with(List<CartLine> others) {
-			return new Cart(others, codes, pool, reads, offers);
+			return new Cart(others, others, codes, pool, reads, offers, now, reached);
+		}
+
+		/**
+		 * The groups of lines that share nothing: no promotion both reached at a level, no "buy A, get B" on their items. What one
+		 * group takes changes nothing for another, so each is settled alone: its ways add up with the others', they do not
+		 * multiply. By the levels read so far only (no query more): settle looks again once a way has read another.
+		 */
+		List<Cart> groups() {
+			Map<Object, CartLine> first = new HashMap<>();
+			Map<CartLine, CartLine> up = new HashMap<>();
+			for (CartLine line : lines) {
+				on(line).forEach(offer -> join(up, first.computeIfAbsent(offer, k -> line), line));
+				if (!on(line).isEmpty()) {
+					join(up, first.computeIfAbsent(line.item, k -> line), line);
+				}
+				for (Map<CartLine, Choices> level : reached.values()) {
+					Choices choices = level.get(line);
+					if (choices != null) {
+						choices.may.stream().filter(p -> p.getMinimumQuantity() != null && p.getMinimumQuantity() > 1 || takenByFree(p))
+								.forEach(p -> join(up, first.computeIfAbsent(p.getId(), k -> line), line)); // it counts their pieces together
+					}
+				}
+			}
+			Map<CartLine, List<CartLine>> together = new LinkedHashMap<>();
+			lines.forEach(line -> together.computeIfAbsent(top(up, line), k -> new ArrayList<>()).add(line));
+			return together.values().stream().map(some -> new Cart(some, whole, codes, pool, reads, offers, now, reached))
+					.collect(Collectors.toList());
+		}
+
+		private static CartLine top(Map<CartLine, CartLine> up, CartLine line) {
+			CartLine at = line;
+			while (up.getOrDefault(at, at) != at) {
+				at = up.get(at);
+			}
+			return at;
+		}
+
+		private static void join(Map<CartLine, CartLine> up, CartLine one, CartLine other) {
+			CartLine a = top(up, one), b = top(up, other);
+			if (a != b) {
+				up.put(b, a);
+			}
 		}
 
 		List<CrossOffer> on(CartLine line) {
@@ -612,14 +671,14 @@ public class PromotionCalculationService {
 	 * The "buy A, get B" each item of the cart has, on its lines (found.cross, crossFree, crossAmount). One offer per item B: the
 	 * highest priority, then the lowest amount to pay, then the smallest id. Never on a line a "buy N, get M free" takes.
 	 */
-	private void giveCross(Cart cart, Map<CartLine, ItemPromotions> found) {
+	private void giveCross(Cart cart, Map<CartLine, ItemPromotions> found, int most) {
 		Map<Long, CrossOffer> choice = new HashMap<>();
 		cart.on.forEach((id, offers) -> choice.put(id, offers.get(0)));
 		for (List<Long> items : cart.linked) {
 			List<CartLine> lines = cart.lines.stream().filter(line -> items.contains(line.item.getId())).collect(Collectors.toList());
 			Function<CartLine, PriceCalculateResponseDTO> other = line -> ownPrice(line.item, line.quantity,
 					pricing(line.item, line.quantity, cart.reads), found.get(line));
-			chooseOffers(cart, items, choice, () -> {
+			chooseOffers(cart, items, choice, most, () -> {
 				giveCross(cart, found, lines, choice, other);
 				return lines.stream().mapToLong(line -> paid(line, answerOf(line, found.get(line), cart.reads))).sum();
 			});
@@ -628,18 +687,37 @@ public class PromotionCalculationService {
 		cart.chosen = choice;
 	}
 
-	/** Linked items with several offers of one priority: the choice that pays the least (total), the smallest ids first. */
-	private static void chooseOffers(Cart cart, List<Long> items, Map<Long, CrossOffer> choice, Supplier<Long> total) {
+	/**
+	 * Linked items with several offers of one priority: the choice that pays the least (total), the smallest ids first. Every
+	 * choice, up to most; above, item after item, then two items together, until none pays less or most were tried.
+	 */
+	private static void chooseOffers(Cart cart, List<Long> items, Map<Long, CrossOffer> choice, int most, Supplier<Long> total) {
 		List<Long> several = items.stream().filter(id -> cart.on.get(id).size() > 1).collect(Collectors.toList());
-		long ways = several.stream().mapToLong(id -> cart.on.get(id).size()).reduce(1, (a, b) -> Math.min(a * b, WAYS_PER_CART));
-		if (ways > 1 && ways <= EVERY_CHOICE) {
+		if (several.isEmpty()) {
+			return;
+		}
+		if (several.stream().mapToLong(id -> cart.on.get(id).size()).reduce(1, (a, b) -> Math.min(a * b, most + 1L)) <= most) {
 			tryOffers(cart, several, choice, total);
-		} else {
-			several.forEach(id -> tryOffers(cart, java.util.Collections.singletonList(id), choice, total)); // one item after the other
+			return;
+		}
+		List<List<Long>> together = several.stream().map(java.util.Collections::singletonList).collect(Collectors.toList());
+		for (int j = 1; j < several.size(); j++) {
+			for (int i = 0; i < j; i++) {
+				together.add(List.of(several.get(i), several.get(j)));
+			}
+		}
+		long least = Long.MAX_VALUE;
+		int tried = 0, still = 0; // still: how many in a row changed nothing
+		for (int at = 0; still < together.size() && (at < several.size() || tried < most); at++) {
+			List<Long> some = together.get(at % together.size());
+			long pays = tryOffers(cart, some, choice, total);
+			tried += some.stream().mapToInt(id -> cart.on.get(id).size()).reduce(1, (a, b) -> a * b);
+			still = pays < least ? 1 : still + 1;
+			least = pays;
 		}
 	}
 
-	private static void tryOffers(Cart cart, List<Long> items, Map<Long, CrossOffer> choice, Supplier<Long> total) {
+	private static long tryOffers(Cart cart, List<Long> items, Map<Long, CrossOffer> choice, Supplier<Long> total) {
 		int ways = items.stream().mapToInt(id -> cart.on.get(id).size()).reduce(1, (a, b) -> a * b);
 		Map<Long, CrossOffer> best = null;
 		long least = 0;
@@ -650,6 +728,7 @@ public class PromotionCalculationService {
 				choice.put(items.get(i), offers.get(rest % offers.size()));
 				rest /= offers.size();
 			}
+			cart.choices++;
 			long pays = total.get();
 			if (best == null || pays < least) {
 				least = pays;
@@ -657,10 +736,11 @@ public class PromotionCalculationService {
 			}
 		}
 		choice.putAll(best);
+		return least;
 	}
 
-	/** The choices between offers of one priority tried together for linked items; past it, one item after the other. */
-	private static final int EVERY_CHOICE = 64;
+	/** The choices between offers of one priority tried for linked items: for each way of settle, few when it has many lines; and for the cart settled. */
+	private static final int EVERY_CHOICE = 64, FEW_CHOICES = 16, LAST_CHOICE = 1_024;
 
 	/**
 	 * Each offer's pieces on its lines, the cheapest piece first (cheapestFirst), at most a line's whole pieces. Free pieces first:
@@ -728,7 +808,7 @@ public class PromotionCalculationService {
 				: linePrices(cart, found, member, ConventionRun.NONE, null); // the prices without the convention: a limit's D1
 		Map<Long, CrossOffer> choice = new HashMap<>(cart.chosen);
 		for (List<Long> items : cart.linked) {
-			chooseOffers(cart, items, choice, () -> linePrices(cart, found, choice, member, convention, runs, null).entrySet()
+			chooseOffers(cart, items, choice, EVERY_CHOICE, () -> linePrices(cart, found, choice, member, convention, runs, null).entrySet()
 					.stream().mapToLong(e -> paid(e.getKey(), e.getValue().answer)).sum());
 		}
 		cart.chosen = choice;
@@ -2099,6 +2179,10 @@ public class PromotionCalculationService {
 		int index;
 		/** The line asked (POST /price-calculate). */
 		final boolean self;
+		private final int pieces;
+		/** Its price: the item's own discount, the ERP's price or discount; null: not looked at yet. */
+		Boolean ownDiscount;
+		Boolean erpPrice;
 
 		CartLine(Item item, BigDecimal quantity, double price, int index, boolean self) {
 			this.item = item;
@@ -2108,11 +2192,12 @@ public class PromotionCalculationService {
 			this.priceTtc = Quantities.roundAmount(price * (1 + (vat / 100.0)));
 			this.index = index;
 			this.self = self;
+			this.pieces = Quantities.isWhole(quantity) ? quantity.intValue() : 0;
 		}
 
 		/** Its whole pieces; none for a quantity not whole (never counted by a quantity promotion, 2.2.1). */
 		int pieces() {
-			return Quantities.isWhole(quantity) ? quantity.intValue() : 0;
+			return pieces;
 		}
 	}
 
@@ -2165,7 +2250,7 @@ public class PromotionCalculationService {
 				lines.add(new CartLine(item, line.getQuantity(), priceOf(line, item), lines.size(), false));
 			}
 		}
-		rank(lines, lines.stream().anyMatch(line -> ownDiscount(line.item, line.quantity, reads)), reads);
+		rank(lines, lines.stream().anyMatch(line -> ownDiscount(line, reads)), reads);
 		return lines;
 	}
 
@@ -2212,9 +2297,10 @@ public class PromotionCalculationService {
 	 * of its own lines' items and against the promotions equal to it (settle).
 	 */
 	private Map<CartLine, ItemPromotions> resolveCart(Cart cart) {
-		Settled settled = settle(cart);
-		giveCross(cart, settled.found);
-		keepTrueHints(settled, cart);
+		Map<Set<CartLine>, Settled> known = new HashMap<>();
+		Settled settled = settle(cart, known, WORK);
+		giveCross(cart, settled.found, LAST_CHOICE);
+		keepTrueHints(settled, cart, known);
 		return settled.found;
 	}
 
@@ -2225,11 +2311,21 @@ public class PromotionCalculationService {
 		return reads.discounts().of(item) != null && pricing(item, quantity, reads).isFromItemDiscount();
 	}
 
+	private boolean ownDiscount(CartLine line, Reads reads) {
+		if (line.ownDiscount == null) {
+			line.ownDiscount = ownDiscount(line.item, line.quantity, reads);
+		}
+		return line.ownDiscount;
+	}
+
 	/** The line's price or discount is the ERP's: it never leaves a free promotion, and takes an equal percentage first, as before. */
 	private boolean atErpPrice(CartLine line, Reads reads) {
-		PricingResult price = pricing(line.item, line.quantity, reads);
-		return !price.isFromItemDiscount() && ("SALES_PRICE".equals(price.getSource())
-				|| price.getDiscountPercentage() != null && price.getDiscountPercentage() > 0);
+		if (line.erpPrice == null) {
+			PricingResult price = pricing(line.item, line.quantity, reads);
+			line.erpPrice = !price.isFromItemDiscount() && ("SALES_PRICE".equals(price.getSource())
+					|| price.getDiscountPercentage() != null && price.getDiscountPercentage() > 0);
+		}
+		return line.erpPrice;
 	}
 
 	/**
@@ -2238,7 +2334,7 @@ public class PromotionCalculationService {
 	 */
 	private boolean mayLeave(CartLine line, ItemPromotions found, Cart cart) {
 		return takenByFree(found) && (!found.others.isEmpty() && !atErpPrice(line, cart.reads)
-				|| ownDiscount(line.item, line.quantity, cart.reads) || mayHaveCross(line, cart));
+				|| ownDiscount(line, cart.reads) || mayHaveCross(line, cart));
 	}
 
 	/** A "buy A, get B" may be the line's; at an ERP price or discount, only its free pieces, as before. */
@@ -2250,127 +2346,385 @@ public class PromotionCalculationService {
 
 	/** Every line that left a free promotion has what it left it for (paid asked before); else this way of pricing the cart is none. */
 	private boolean allowed(Map<CartLine, ItemPromotions> found, Reads reads) {
-		return found.entrySet().stream().allMatch(e -> e.getValue().left.isEmpty() || e.getValue().applied != null
-				|| e.getValue().cross != null || ownDiscount(e.getKey().item, e.getKey().quantity, reads));
+		return found.entrySet().stream().allMatch(e -> allowed(e.getKey(), e.getValue(), reads));
 	}
 
-	/**
-	 * The cart's lines settled: per free promotion the lines that leave it, the promotions compared, and for those left who
-	 * would show their hint and how many pieces.
-	 */
+	private boolean allowed(CartLine line, ItemPromotions found, Reads reads) {
+		return found.left.isEmpty() || found.applied != null || found.cross != null || ownDiscount(line, reads);
+	}
+
+	/** The cart's lines settled one way: per free promotion the lines that leave it, what each line takes, what the cart pays. */
 	private static final class Settled {
-		Map<CartLine, ItemPromotions> found;
-		Map<Long, Set<CartLine>> leaving = new HashMap<>();
-		final Set<Long> compared = new HashSet<>();
-		/** promotion:line: a line that left a free promotion for an equal one, compared with that one too. */
-		final Set<String> again = new HashSet<>();
+		Map<CartLine, ItemPromotions> found = new LinkedHashMap<>();
+		final Map<Long, Set<CartLine>> leaving = new HashMap<>();
+		/** What the lines pay this way, in millimes; and of them, those at their item's own discount (-1: not counted yet). */
+		long paid;
+		int own = -1;
+		/** For the promotions all of whose lines left: who would show their hint, and how many pieces. */
 		final Map<Long, CartLine> hintLine = new HashMap<>();
 		final Map<Long, Integer> hintPieces = new HashMap<>();
-		/** The ways tried for the cart so far, one count for the whole comparison (WAYS_PER_CART); [1]: was there a choice. */
-		int[] ways = new int[2];
-		/** The lines of a promotion leave it all together or not at all: the rule the others are measured against. */
-		boolean together;
-		/** What the cart pays this way, in millimes. */
-		long paid;
+		/** Its place among the ways tried, and which line left which promotion (Search): the same way is not tried twice. */
+		int place;
+		final java.util.BitSet gone = new java.util.BitSet();
+		/** What it cost (WORK), and was every way tried: the lowest total there is. */
+		int work;
+		boolean complete = true;
 	}
 
-	/** A free promotion with at most this many lines of discounted items: every way they may leave it is tried (63 at most). */
-	static final int EVERY_WAY_LINES = 6;
-	/** The ways tried for one cart; past it, the discounted lines of a promotion leave it all together or not at all. */
-	private static final int WAYS_PER_CART = 200;
+	/**
+	 * What one cart may cost, in lines priced: a way of pricing 5 lines costs 5. So a group of 5 lines tries up to 12,000 ways and one
+	 * of 60 lines 1,000: the time is the same, whatever the size of the cart.
+	 */
+	static final int WORK = 60_000;
 
 	/**
-	 * "Buy N, get M free" on lines whose item has a discount of its own, or that an equal promotion (same level and priority)
-	 * reaches, in money, VAT included, on the whole cart: the promotion on every line it counts, as always, against each way some
-	 * of those lines leave it. A line leaves for its item's discount or an equal promotion only, never for a wider level nor a
-	 * lower priority; the promotion counts the lines that stay, which go on to the next levels when it gives them nothing more.
-	 * The cart that pays the least wins; a tie keeps the most lines on their percentage, then the smallest promotion ids. Up to
-	 * EVERY_WAY_LINES such lines in the cart every way is tried (everyWay): the lowest total there is. Above, the promotions are
-	 * compared one after the other, by their id: every way up to EVERY_WAY_LINES lines in one, beyond by what the lines gain, the
-	 * most first (none, one, two... all). Never by the place in the cart (rank): the order of the lines does not change the total.
-	 * Never for an ERP price or discount. No query more: what the levels hold is read already.
+	 * "Buy N, get M free" on lines whose item has a discount of its own, or that an equal promotion (same level and priority) or a
+	 * "buy A, get B" reaches, in money, VAT included: the promotion on every line it counts, as always, against each way some
+	 * of those lines leave it. A line leaves for one of those only, never for a wider level nor a lower priority; the promotion
+	 * counts the lines that stay, which go on to the next levels when it gives them nothing more. The cart that pays the least
+	 * wins; a tie keeps the most lines on their percentage, then the smallest promotion ids. Never by the place in the cart
+	 * (rank): the order of the lines does not change the total. Never for an ERP price or discount. No query more: what the
+	 * levels hold is read already.
 	 * <p>
-	 * Two limits. One cart tries WAYS_PER_CART ways at most: past it the lines of a promotion leave it all together or not at
-	 * all, as many comparisons as there are free promotions. And the cart never pays more than with that rule for every
-	 * promotion: the promotions being compared one after the other, a choice that is the best for the first may cost more
-	 * once the next ones are compared; so, when there was a choice, the cart is worked out that way too and the cheaper kept.
+	 * The lines that share nothing are settled apart (Cart.groups), each group trying every way it has (search). WORK is the one
+	 * limit, shared between the groups by their lines.
 	 */
-	private Settled settle(Cart cart) {
-		Settled settled = new Settled();
-		settled.found = resolve(cart, settled.leaving);
-		int choices = (int) cart.lines.stream().filter(line -> mayLeave(line, settled.found.get(line), cart)).count();
-		if (choices == 0) {
-			return settled;
+	private Settled settle(Cart cart, Map<Set<CartLine>, Settled> known, int work) {
+		Settled whole = new Settled();
+		whole.found = resolve(cart, whole.leaving);
+		if (cart.lines.stream().noneMatch(line -> mayLeave(line, whole.found.get(line), cart))) {
+			return whole;
 		}
-		if (choices <= EVERY_WAY_LINES) {
-			Settled best = everyWay(settled, cart);
-			if (best != null) {
-				return best;
+		while (true) {
+			List<Cart> groups = cart.groups();
+			List<Cart> open = groups.stream().filter(group -> group.lines.stream()
+					.anyMatch(line -> mayLeave(line, whole.found.get(line), group))).collect(Collectors.toList());
+			int lines = open.stream().mapToInt(group -> group.lines.size()).sum();
+			Settled all = new Settled();
+			cart.lines.forEach(line -> all.found.put(line, whole.found.get(line)));
+			for (Cart group : open) {
+				Set<CartLine> its = new HashSet<>(group.lines);
+				Settled one = known.get(its);
+				if (one == null) {
+					one = new Search(group, whole, (int) ((long) work * group.lines.size() / lines)).best();
+					all.work += one.work;
+					if (one.complete) {
+						known.put(its, one);
+					}
+				}
+				all.found.putAll(one.found);
+				one.leaving.forEach((id, gone) -> all.leaving.computeIfAbsent(id, k -> new HashSet<>()).addAll(gone));
+				all.hintLine.putAll(one.hintLine);
+				all.hintPieces.putAll(one.hintPieces);
+				all.complete &= one.complete;
+			}
+			if (cart.groups().size() == groups.size()) {
+				return all;
+			} // a way read a level that joins two groups: once more, together
+		}
+	}
+
+	/**
+	 * One group: its ways, the cheapest one looked at first: from it, each line that may leave its free promotion leaves it (one in an
+	 * equal one leaves that one in its turn), and in a large promotion the lines that gain the most leave together. Until there is
+	 * none left: the lowest total there is. A group with too many ways for its work: the cheapest seen, then made cheaper line by
+	 * line (improve), from several starts; not proven the lowest, the same whatever the order of the lines.
+	 */
+	private final class Search {
+		final Cart group;
+		final List<CartLine> ranked;
+		/** The ways it may try, those tried, and what they cost: one each, more with choices between "buy A, get B" (Cart.choices). */
+		final int most;
+		int tried = 1, spent = 1;
+		Settled best;
+		/** Which line left which promotion, one bit each: a promotion's number times size, plus the line's rank. */
+		private final Map<Long, Integer> numbers = new HashMap<>();
+		private final int size;
+
+		Search(Cart group, Settled whole, int work) {
+			this.group = group;
+			this.ranked = ranked(group.lines);
+			this.size = ranked.get(ranked.size() - 1).index + 1;
+			this.most = Math.max(1, work / ranked.size());
+			best = new Settled();
+			group.lines.forEach(line -> best.found.put(line, whole.found.get(line)));
+			best.paid = paid(best.found, group);
+		}
+
+		Settled best() {
+			Settled start = best;
+			Map<Long, CartLine> hintLine = new HashMap<>();
+			Map<Long, Integer> hintPieces = new HashMap<>();
+			Set<java.util.BitSet> seen = new HashSet<>(Set.of(start.gone));
+			java.util.PriorityQueue<Settled> next = new java.util.PriorityQueue<>(
+					Comparator.comparingLong((Settled way) -> way.paid).thenComparingInt(way -> way.place));
+			next.add(start);
+			int first = ranked.size() <= FEW_LINES ? most * 3 / 4 : most / 4;
+			boolean complete = true;
+			while (complete && !next.isEmpty()) {
+				Settled way = next.poll();
+				for (Map.Entry<Promotion, List<CartLine>> e : leavers(way).entrySet()) {
+					Promotion offer = e.getKey();
+					if (!hintLine.containsKey(offer.getId())) {
+						CartLine last = group.lines.stream().filter(line -> applies(offer, way.found.get(line))).reduce((a, b) -> b).get();
+						hintLine.put(offer.getId(), last);
+						hintPieces.put(offer.getId(), way.found.get(last).available);
+					}
+					for (Set<CartLine> out : ways(e.getValue(), way.found, group.reads)) {
+						Settled one = from(way);
+						leave(one, offer.getId(), out);
+						if (!seen.add(one.gone)) {
+							continue;
+						}
+						if (spent >= first) {
+							complete = false;
+							break;
+						}
+						price(one);
+						next.add(one);
+						keep(one);
+					}
+				}
+			}
+			if (!complete) {
+				Map<CartLine, Set<Long>> offers = offers(start);
+				for (Settled from : starts(start)) {
+					improve(from, offers);
+				}
+				while (spent < most && improveTwo(best, offers)) {
+					improve(best, offers);
+				}
+			}
+			best.hintLine.putAll(hintLine);
+			best.hintPieces.putAll(hintPieces);
+			best.work = spent * ranked.size();
+			best.complete = complete;
+			return best;
+		}
+
+		/** Per free promotion of this way, its lines that may leave it. */
+		private Map<Promotion, List<CartLine>> leavers(Settled way) {
+			Map<Promotion, List<CartLine>> leavers = new LinkedHashMap<>();
+			for (CartLine line : ranked) {
+				if (mayLeave(line, way.found.get(line), group)) {
+					leavers.computeIfAbsent(way.found.get(line).applied, k -> new ArrayList<>()).add(line);
+				}
+			}
+			return leavers;
+		}
+
+		private Settled from(Settled way) {
+			Settled one = new Settled();
+			one.leaving.putAll(way.leaving);
+			one.gone.or(way.gone);
+			return one;
+		}
+
+		private void leave(Settled way, Long offer, java.util.Collection<CartLine> lines) {
+			Set<CartLine> gone = new HashSet<>(way.leaving.getOrDefault(offer, Set.of()));
+			gone.addAll(lines);
+			way.leaving.put(offer, gone);
+			int number = size * numbers.computeIfAbsent(offer, k -> numbers.size());
+			lines.forEach(line -> way.gone.set(number + line.index));
+		}
+
+		/** The line leaves nothing any more. */
+		private void comeBack(Settled way, CartLine line) {
+			for (Long offer : new ArrayList<>(way.leaving.keySet())) {
+				if (way.leaving.get(offer).contains(line)) {
+					Set<CartLine> gone = new HashSet<>(way.leaving.get(offer));
+					gone.remove(line);
+					way.leaving.put(offer, gone);
+					way.gone.clear(size * numbers.get(offer) + line.index);
+				}
 			}
 		}
-		settle(settled, new HashSet<>(), new HashSet<>(), cart);
-		if (settled.ways[1] == 0) {
-			return settled; // no promotion had two lines to choose from
-		}
-		Settled together = new Settled();
-		together.together = true;
-		together.found = resolve(cart, together.leaving);
-		settle(together, new HashSet<>(), new HashSet<>(), cart);
-		if (paid(together.found, cart) >= paid(settled.found, cart)) {
-			return settled;
-		}
-		together.ways = settled.ways;
-		return together;
-	}
 
-	/**
-	 * A small cart: every way its lines may leave their free promotions, one after the other, a line in an equal one leaving it in
-	 * its turn: the lowest total there is. Null past WAYS_PER_CART ways: the promotions are then compared one by one.
-	 */
-	private Settled everyWay(Settled whole, Cart cart) {
-		Set<Map<Long, Set<CartLine>>> seen = new HashSet<>();
-		seen.add(whole.leaving);
-		List<Settled> ways = new ArrayList<>();
-		ways.add(whole);
-		Settled best = whole;
-		Map<Long, CartLine> hintLine = new HashMap<>();
-		Map<Long, Integer> hintPieces = new HashMap<>();
-		for (int i = 0; i < ways.size(); i++) {
-			Settled way = ways.get(i);
-			way.paid = paid(way.found, cart);
-			if (i > 0 && allowed(way.found, cart.reads) && better(way, best, cart)) {
+		private void price(Settled way) {
+			group.choices = 0;
+			way.found = resolve(group, way.leaving);
+			way.paid = paid(way.found, group);
+			way.place = tried++;
+			spent += 1 + group.choices / CHOICES;
+		}
+
+		private void keep(Settled way) {
+			if (allowed(way.found, group.reads) && better(way, best, group)) {
 				best = way;
 			}
-			for (CartLine line : cart.lines) {
-				ItemPromotions found = way.found.get(line);
-				if (!mayLeave(line, found, cart)) {
-					continue;
-				}
-				Long offer = found.applied.getId();
-				if (!hintLine.containsKey(offer)) {
-					CartLine last = cart.lines.stream().filter(l -> applies(found.applied, way.found.get(l))).reduce((a, b) -> b).get();
-					hintLine.put(offer, last);
-					hintPieces.put(offer, way.found.get(last).available);
-				}
-				Settled next = new Settled();
-				next.leaving.putAll(way.leaving);
-				Set<CartLine> gone = new HashSet<>(way.leaving.getOrDefault(offer, Set.of()));
-				gone.add(line);
-				next.leaving.put(offer, gone);
-				if (!seen.add(next.leaving)) {
-					continue;
-				}
-				if (seen.size() > WAYS_PER_CART) {
-					return null;
-				}
-				next.found = resolve(cart, next.leaving);
-				ways.add(next);
-			}
 		}
-		best.ways[0] = ways.size();
-		best.hintLine.putAll(hintLine);
-		best.hintPieces.putAll(hintPieces);
-		return best;
+
+		/** The ways to improve: the best seen; the promotions on every line; every line out; every line in one promotion that may be. */
+		private List<Settled> starts(Settled start) {
+			List<Settled> starts = new ArrayList<>(List.of(best, start, onlyIn(start, null)));
+			Set<Promotion> offers = new LinkedHashSet<>(leavers(start).keySet());
+			leavers(start).forEach((p, lines) -> lines.forEach(line -> start.found.get(line).others.stream()
+					.filter(PromotionCalculationService::takenByFree).forEach(offers::add)));
+			offers.stream().sorted(Comparator.comparing(Promotion::getId)).limit(STARTS).forEach(p -> starts.add(onlyIn(start, p)));
+			return starts;
+		}
+
+		/** The lines leave every free promotion but this one, as many times as they are in another; those that may not come back. */
+		private Settled onlyIn(Settled start, Promotion only) {
+			Settled way = start;
+			for (int i = 0; i < STARTS && spent < most; i++) {
+				Settled one = from(way);
+				leavers(way).forEach((offer, lines) -> {
+					if (only == null || !offer.getId().equals(only.getId())) {
+						leave(one, offer.getId(), lines);
+					}
+				});
+				if (one.gone.equals(way.gone)) {
+					break;
+				}
+				price(one);
+				way = one;
+			}
+			Settled back = from(way);
+			for (CartLine line : ranked) {
+				if (!allowed(line, way.found.get(line), group.reads)) {
+					comeBack(back, line);
+				}
+			}
+			if (!back.gone.equals(way.gone)) {
+				price(back);
+				way = back;
+			}
+			keep(way);
+			return way;
+		}
+
+		/** The free promotions of the group each line may be in. */
+		private Map<CartLine, Set<Long>> offers(Settled start) {
+			Map<CartLine, Set<Long>> offers = new HashMap<>();
+			for (CartLine line : ranked) {
+				Set<Long> its = new java.util.TreeSet<>();
+				ItemPromotions found = start.found.get(line);
+				if (mayLeave(line, found, group)) {
+					its.add(found.applied.getId());
+					found.others.stream().filter(PromotionCalculationService::takenByFree).forEach(p -> its.add(p.getId()));
+				}
+				offers.put(line, its);
+			}
+			return offers;
+		}
+
+		/** What the line may do: be where the promotions put it, leave the one it has, be in none, be in one of them only. */
+		private List<java.util.function.Consumer<Settled>> moves(CartLine line, Settled way, Set<Long> offers) {
+			List<java.util.function.Consumer<Settled>> moves = new ArrayList<>();
+			moves.add(one -> comeBack(one, line));
+			if (mayLeave(line, way.found.get(line), group)) {
+				moves.add(one -> leave(one, way.found.get(line).applied.getId(), Set.of(line)));
+			}
+			if (offers.size() > 1) {
+				moves.add(one -> offers.forEach(id -> leave(one, id, Set.of(line))));
+				offers.forEach(only -> moves.add(one -> {
+					comeBack(one, line);
+					offers.stream().filter(id -> !id.equals(only)).forEach(id -> leave(one, id, Set.of(line)));
+				}));
+			}
+			return moves;
+		}
+
+		/** This way with one more change, if the group pays less; else null. */
+		private Settled lower(Settled way, java.util.function.Consumer<Settled> change) {
+			Settled one = from(way);
+			change.accept(one);
+			if (one.gone.equals(way.gone) || spent >= most) {
+				return null;
+			}
+			price(one);
+			return allowed(one.found, group.reads) && better(one, way, group) ? one : null;
+		}
+
+		/**
+		 * Free promotion after free promotion, by their id: the ones that gain the most leave it, one, two, three... all: what makes the
+		 * group pay the least; until none does. A round tries each line once.
+		 */
+		private Settled improveOffers(Settled from) {
+			Settled way = from;
+			boolean better = true;
+			while (better && spent < most) {
+				better = false;
+				Set<Long> offers = new java.util.TreeSet<>();
+				leavers(way).keySet().forEach(offer -> offers.add(offer.getId()));
+				for (Long offer : offers) {
+					Settled now = way;
+					List<CartLine> its = leavers(way).entrySet().stream().filter(e -> e.getKey().getId().equals(offer))
+							.flatMap(e -> e.getValue().stream()).collect(Collectors.toList());
+					for (Set<CartLine> out : together(its, now.found, group.reads)) {
+						if (spent >= most) {
+							break;
+						}
+						Settled one = from(now);
+						leave(one, offer, out);
+						price(one);
+						if (allowed(one.found, group.reads) && better(one, way, group)) {
+							way = one;
+							better = true;
+						}
+					}
+				}
+			}
+			return way;
+		}
+
+		/** Line after line, by their rank, each of its moves that makes the group pay less; until none does. */
+		private void improve(Settled from, Map<CartLine, Set<Long>> offers) {
+			if (!allowed(from.found, group.reads)) {
+				return;
+			}
+			Settled way = improveOffers(from);
+			boolean better = true;
+			while (better) {
+				better = false;
+				for (CartLine line : ranked) {
+					for (java.util.function.Consumer<Settled> move : moves(line, way, offers.get(line))) {
+						Settled one = lower(way, move);
+						if (one != null) {
+							way = one;
+							better = true;
+						}
+					}
+				}
+			}
+			keep(way);
+		}
+
+		/** Two lines that move together, when no line alone makes the group pay less: true at the first pair that does. */
+		private boolean improveTwo(Settled way, Map<CartLine, Set<Long>> offers) {
+			for (int j = 1; j < ranked.size(); j++) {
+				List<java.util.function.Consumer<Settled>> second = moves(ranked.get(j), way, offers.get(ranked.get(j)));
+				for (int i = 0; i < j; i++) {
+					for (java.util.function.Consumer<Settled> a : moves(ranked.get(i), way, offers.get(ranked.get(i)))) {
+						for (java.util.function.Consumer<Settled> b : second) {
+							Settled one = lower(way, a.andThen(b));
+							if (one != null) {
+								best = one;
+								return true;
+							}
+							if (spent >= most) {
+								return false;
+							}
+						}
+					}
+				}
+			}
+			return false;
+		}
+	}
+
+	/** So many choices between "buy A, get B" cost as much as a way. */
+	private static final int CHOICES = 8;
+	/** Up to so many lines a group has a chance to try all its ways: most of its work goes there; above, to improve. */
+	private static final int FEW_LINES = 10;
+	/** The free promotions a group too large for all its ways starts from, at most. */
+	private static final int STARTS = 6;
+
+	private static List<CartLine> ranked(List<CartLine> lines) {
+		List<CartLine> ranked = new ArrayList<>(lines);
+		ranked.sort(Comparator.comparingInt(line -> line.index));
+		return ranked;
 	}
 
 	/**
@@ -2390,9 +2744,7 @@ public class PromotionCalculationService {
 		if (given != 0) {
 			return given > 0;
 		}
-		List<CartLine> ranked = new ArrayList<>(cart.lines);
-		ranked.sort(Comparator.comparingInt(line -> line.index));
-		for (CartLine line : ranked) {
+		for (CartLine line : ranked(cart.lines)) {
 			int compared = Long.compare(appliedId(way.found.get(line)), appliedId(held.found.get(line)));
 			if (compared != 0) {
 				return compared < 0;
@@ -2402,8 +2754,11 @@ public class PromotionCalculationService {
 	}
 
 	private int ownPrices(Settled way, Reads reads) {
-		return (int) way.found.entrySet().stream().filter(e -> ownDiscount(e.getKey().item, e.getKey().quantity, reads)
-				&& !"PROMOTION".equals(answerOf(e.getKey(), e.getValue(), reads).getSource())).count();
+		if (way.own < 0) {
+			way.own = (int) way.found.entrySet().stream().filter(e -> ownDiscount(e.getKey(), reads)
+					&& !"PROMOTION".equals(answerOf(e.getKey(), e.getValue(), reads).getSource())).count();
+		}
+		return way.own;
 	}
 
 	private static long appliedId(ItemPromotions found) {
@@ -2411,121 +2766,37 @@ public class PromotionCalculationService {
 	}
 
 	/**
-	 * waiting: the free promotions of the cart around this comparison, compared in their turn. moved: the lines that left a
-	 * promotion on the way here: one of them a waiting promotion takes is compared with it (it was not in it before).
+	 * The next ways from one: each of a free promotion's lines leaves it; past EVERY_WAY_LINES lines, also the ones that gain the most
+	 * together (two, three... all), so that a large cart does not go there one line at a time.
 	 */
-	private void settle(Settled settled, Set<Long> waiting, Set<CartLine> moved, Cart cart) {
-		while (true) {
-			Map<CartLine, ItemPromotions> whole = settled.found;
-			Promotion offer = null;
-			for (Map.Entry<CartLine, ItemPromotions> e : whole.entrySet()) {
-				Promotion p = e.getValue().applied;
-				if (takenByFree(e.getValue()) && (offer == null || p.getId() < offer.getId())
-						&& mayLeave(e.getKey(), e.getValue(), cart)
-						&& (fresh(p, settled, waiting) || fell(e.getKey(), p, settled, moved))) {
-					offer = p;
-				}
-			}
-			if (offer == null) {
-				return;
-			}
-			Promotion compared = offer;
-			boolean again = !fresh(offer, settled, waiting);
-			List<CartLine> group = cart.lines.stream().filter(line -> applies(compared, whole.get(line))).collect(Collectors.toList());
-			List<CartLine> own = group.stream().filter(line -> mayLeave(line, whole.get(line), cart))
-					.filter(line -> !again || fell(line, compared, settled, moved)).collect(Collectors.toList());
-			if (again) {
-				own.forEach(line -> settled.again.add(compared.getId() + ":" + line.index));
-			} else {
-				settled.compared.add(offer.getId());
-			}
-			Set<Long> around = new HashSet<>(waiting);
-			whole.values().stream().filter(PromotionCalculationService::takenByFree).forEach(f -> around.add(f.applied.getId()));
-			Settled best = null;
-			List<Set<CartLine>> ways = ways(own, whole, cart.reads);
-			for (Set<CartLine> out : ways) {
-				if ((settled.together || settled.ways[0] >= WAYS_PER_CART) && out != ways.get(ways.size() - 1)) {
-					continue;
-				}
-				settled.ways[0]++;
-				settled.ways[1] += ways.size() > 1 ? 1 : 0;
-				Settled apart = new Settled();
-				apart.ways = settled.ways;
-				apart.together = settled.together;
-				apart.compared.addAll(settled.compared);
-				apart.again.addAll(settled.again);
-				apart.leaving.putAll(settled.leaving);
-				Set<CartLine> gone = new HashSet<>(settled.leaving.getOrDefault(offer.getId(), Set.of()));
-				gone.addAll(out);
-				apart.leaving.put(offer.getId(), gone);
-				apart.found = resolve(cart, apart.leaving);
-				Set<CartLine> movedNow = new HashSet<>(moved);
-				movedNow.addAll(out);
-				settle(apart, around, movedNow, cart);
-				apart.paid = paid(apart.found, cart);
-				if (allowed(apart.found, cart.reads) && (best == null || better(apart, best, cart))) {
-					best = apart;
-				}
-			}
-			settled.paid = paid(whole, cart);
-			if (best != null && (!allowed(whole, cart.reads) || better(best, settled, cart))) {
-				CartLine last = group.get(group.size() - 1);
-				settled.hintLine.putAll(best.hintLine);
-				settled.hintPieces.putAll(best.hintPieces);
-				settled.hintLine.put(offer.getId(), last);
-				settled.hintPieces.put(offer.getId(), whole.get(last).available);
-				settled.found = best.found;
-				settled.leaving = best.leaving;
-				settled.compared.addAll(best.compared);
-				settled.again.addAll(best.again);
-			}
-		}
-	}
-
-	/** The promotion was not compared yet, here or around. */
-	private static boolean fresh(Promotion p, Settled settled, Set<Long> waiting) {
-		return !settled.compared.contains(p.getId()) && !waiting.contains(p.getId());
-	}
-
-	/** The line left a promotion on the way here and was not compared with this one since. */
-	private static boolean fell(CartLine line, Promotion p, Settled settled, Set<CartLine> moved) {
-		return moved.contains(line) && !settled.again.contains(p.getId() + ":" + line.index);
-	}
-
-	/**
-	 * The ways the discounted lines of a free promotion may leave it, each the lines that leave: every one of them up to
-	 * EVERY_WAY_LINES lines; above, by their percentage, the highest first. All of them together is the last of the list: the
-	 * only one tried once the cart's count is spent. The lines in an order of their own (percentage, price, item, quantity),
-	 * so that the cart's order decides nothing.
-	 */
-	private List<Set<CartLine>> ways(List<CartLine> own, Map<CartLine, ItemPromotions> whole, Reads reads) {
-		Map<CartLine, Double> gain = new HashMap<>();
-		own.forEach(line -> gain.put(line, percentageOut(line, whole.get(line), reads)));
-		List<CartLine> sorted = new ArrayList<>(own);
-		sorted.sort(Comparator.comparingDouble((CartLine line) -> -gain.get(line)).thenComparingDouble(line -> line.priceTtc)
-				.thenComparingInt(line -> line.index));
-		List<Set<CartLine>> ways = new ArrayList<>();
-		if (sorted.size() <= EVERY_WAY_LINES) {
-			for (int mask = 1; mask < 1 << sorted.size(); mask++) {
-				Set<CartLine> out = new HashSet<>();
-				for (int i = 0; i < sorted.size(); i++) {
-					if ((mask & 1 << i) != 0) {
-						out.add(sorted.get(i));
-					}
-				}
-				ways.add(out);
-			}
-		} else {
-			for (int i = 1; i <= sorted.size(); i++) {
-				ways.add(new HashSet<>(sorted.subList(0, i)));
-			}
+	private List<Set<CartLine>> ways(List<CartLine> own, Map<CartLine, ItemPromotions> found, Reads reads) {
+		List<Set<CartLine>> ways = own.stream().map(java.util.Collections::singleton).collect(Collectors.toList());
+		if (own.size() > EVERY_WAY_LINES) {
+			List<Set<CartLine>> together = together(own, found, reads);
+			ways.addAll(together.subList(1, together.size()));
 		}
 		return ways;
 	}
 
+	/** The line that gains the most out of its free promotion, the two that do, the three... all. */
+	private List<Set<CartLine>> together(List<CartLine> own, Map<CartLine, ItemPromotions> found, Reads reads) {
+		Map<CartLine, Double> gain = new HashMap<>();
+		own.forEach(line -> gain.put(line, percentageOut(line, found.get(line), reads)));
+		List<CartLine> sorted = new ArrayList<>(own);
+		sorted.sort(Comparator.comparingDouble((CartLine line) -> -gain.get(line)).thenComparingDouble(line -> line.priceTtc)
+				.thenComparingInt(line -> line.index));
+		List<Set<CartLine>> together = new ArrayList<>();
+		for (int i = 1; i <= sorted.size(); i++) {
+			together.add(new HashSet<>(sorted.subList(0, i)));
+		}
+		return together;
+	}
+
+	private static final int EVERY_WAY_LINES = 6;
+
 	/** What the line saves out of its free promotion, in percent of its price: its own discount or the best equal promotion. */
 	private double percentageOut(CartLine line, ItemPromotions found, Reads reads) {
-		double best = ownDiscount(line.item, line.quantity, reads) ? percentage(line, reads) : 0.0;
+		double best = ownDiscount(line, reads) ? percentage(line, reads) : 0.0;
 		double gross = paidGross(line.item, pricing(line.item, line.quantity, reads).getUnitPrice(), line.quantity, 0);
 		for (Promotion p : found.others) {
 			best = Math.max(best, p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY
@@ -2541,7 +2812,7 @@ public class PromotionCalculationService {
 
 	/** What the lines pay, VAT included, in millimes, their "buy A, get B" given on the way. */
 	private long paid(Map<CartLine, ItemPromotions> found, Cart cart) {
-		giveCross(cart, found);
+		giveCross(cart, found, cart.lines.size() > FEW_LINES ? FEW_CHOICES : EVERY_CHOICE);
 		return found.entrySet().stream().mapToLong(e -> paid(e.getKey(), answerOf(e.getKey(), e.getValue(), cart.reads))).sum();
 	}
 
@@ -2556,24 +2827,24 @@ public class PromotionCalculationService {
 	/**
 	 * The hint "one more piece is free" of a free promotion with a line of a discounted item: sent only when the piece would
 	 * really be free: the cart settled again with the missing pieces on the line that shows it gives more free pieces.
-	 * Each such cart has its own count of ways, as the cart it would be; all the hints together have WAYS_PER_CART, and none
-	 * when the cart spent its own: the hint is then not sent, never sent unverified.
+	 * The groups of lines the piece does not change are taken as they are (known). All the hints together have half of WORK, none when the
+	 * cart spent its own: the hint is then not sent, never sent unverified.
 	 */
-	private void keepTrueHints(Settled settled, Cart cart) {
+	private void keepTrueHints(Settled settled, Cart cart, Map<Set<CartLine>, Settled> known) {
 		List<CartLine> lines = cart.lines;
 		Map<Long, Promotion> offers = new LinkedHashMap<>();
 		for (CartLine line : lines) {
 			ItemPromotions found = settled.found.get(line);
 			if (!found.left.isEmpty() || mayLeave(line, found, cart) || found.freeHint != null
 					&& (!found.tied.isEmpty() && priority(found.applied) == priority(found.freeHint)
-							|| ownDiscount(line.item, line.quantity, cart.reads) || mayHaveCross(line, cart))) {
+							|| ownDiscount(line, cart.reads) || mayHaveCross(line, cart))) {
 				List<Promotion> free = new ArrayList<>(found.left);
 				free.add(found.freeHint);
 				free.add(takenByFree(found) ? found.applied : null);
 				free.stream().filter(java.util.Objects::nonNull).forEach(p -> offers.putIfAbsent(p.getId(), p));
 			}
 		}
-		int tried = settled.ways[0] < WAYS_PER_CART ? 0 : WAYS_PER_CART; // the hints have the cart's count once more
+		int work = settled.complete ? WORK / 2 : 0; // what is left
 		for (Promotion offer : offers.values()) {
 			CartLine at = null;
 			int pieces = 0;
@@ -2598,10 +2869,10 @@ public class PromotionCalculationService {
 			List<CartLine> after = lines.stream().map(line -> line != shown ? line
 					: new CartLine(line.item, scanned, line.price, line.index, line.self)).collect(Collectors.toList());
 			boolean free = false;
-			if (tried < WAYS_PER_CART) { // past the cart's count the hint is not sent: no hint is better than a false one
-				Settled next = settle(cart.with(after));
-				tried += next.ways[0];
-				free = freeOf(offer, next.found) > freeOf(offer, settled.found);
+			if (work > 0) { // past it, or not every way tried, the hint is not sent: no hint is better than a false one
+				Settled next = settle(cart.with(after), new HashMap<>(known), work);
+				work -= next.work;
+				free = next.complete && freeOf(offer, next.found) > freeOf(offer, settled.found);
 			}
 			for (CartLine line : lines) {
 				ItemPromotions found = settled.found.get(line);
@@ -2626,169 +2897,367 @@ public class PromotionCalculationService {
 	 * not count them and is not one of their promotions (ItemPromotions.left).
 	 */
 	private Map<CartLine, ItemPromotions> resolve(Cart cart, Map<Long, Set<CartLine>> leaving) {
-		List<CartLine> lines = cart.lines;
-		List<String> codes = cart.codes;
-		Predicate<Promotion> pool = cart.pool;
-		Reads reads = cart.reads;
-		LocalDate today = reads.today;
-		LocalTime now = LocalTime.now();
-		DayOfWeek todayDay = today.getDayOfWeek();
 		Map<CartLine, ItemPromotions> found = new LinkedHashMap<>();
-		lines.forEach(line -> found.put(line, new ItemPromotions(today)));
+		cart.lines.forEach(line -> found.put(line, new ItemPromotions(cart.reads.today)));
 		Set<CartLine> hintDone = new HashSet<>();
-		Map<Long, List<CartLine>> hintLines = new LinkedHashMap<>();
-		Map<Long, Integer> hintAvailable = new HashMap<>();
-		List<CartLine> open = new ArrayList<>(lines);
-
-		for (Level level : Level.values()) {
+		Map<Long, CartLine> hintLast = new HashMap<>();
+		List<CartLine> open = cart.lines;
+		for (Level level : LEVELS) {
 			if (open.isEmpty()) {
 				break;
 			}
-			// 3.6.0: the reads shared by the request's runs (each level's keys its own): run 2 reads nothing more
-			Map<CartLine, List<Promotion>> candidates = new LinkedHashMap<>();
-			for (CartLine line : open) {
-				candidates.put(line, read(level, line.item, today, reads));
-			}
-			Map<Long, List<CartLine>> targeted = new HashMap<>();
-			Map<Long, Promotion> promotionsHere = new HashMap<>();
-			for (List<Promotion> list : candidates.values()) {
-				for (Promotion p : list) {
-					promotionsHere.put(p.getId(), p);
-					// 3.10.0: a group's lines are those it was read for: its items are never loaded (2,000 of them: 0.25 s)
-					targeted.computeIfAbsent(p.getId(), id -> open.stream()
-							.filter(line -> level == Level.GROUP ? contains(candidates.get(line), p)
-									: matches(level, p, line.item, reads))
-							.collect(Collectors.toList()));
-				}
-			}
-			// 3.12.0: the lines a free promotion does not count: those that left it, then those another promotion of the level takes:
-			// a piece paid for the offer has no other discount. Read again until no line moves
-			Map<Long, Set<CartLine>> outside = new HashMap<>();
-			leaving.forEach((id, gone) -> outside.put(id, new HashSet<>(gone)));
-			Map<Long, Integer> counted = new HashMap<>();
-			Map<CartLine, Pick> picks = new LinkedHashMap<>();
-			Map<CartLine, List<Promotion>> choices = new HashMap<>(); // with every piece counted: what the line may leave for
-			boolean moved = true;
-			while (moved) {
-				moved = false;
-				targeted.forEach((id, on) -> counted.put(id, on.stream()
-						.filter(line -> !outside.getOrDefault(id, Set.of()).contains(line)).mapToInt(CartLine::pieces).sum()));
-				for (CartLine line : open) {
-					Pick pick = pick(line, candidates.get(line), counted, leaving, codes, now, todayDay, pool, reads);
-					picks.put(line, pick);
-					choices.putIfAbsent(line, pick.eligible);
-				}
-				for (Promotion p : promotionsHere.values()) {
-					if (p.getBenefitType() != PromotionBenefitType.FREE_QUANTITY || p.getGetItem() != null || p.getGetNavItemNo() != null
-							|| freePieces(p, BigDecimal.valueOf(counted.get(p.getId()))) == 0) {
-						continue;
-					}
-					for (CartLine line : targeted.get(p.getId())) {
-						Pick pick = picks.get(line);
-						if (pick.applied != p && (pick.applied != null || !pick.left.isEmpty())) {
-							moved |= outside.computeIfAbsent(p.getId(), id -> new HashSet<>()).add(line);
-						}
-					}
-				}
-			}
-			Map<Long, List<CartLine>> takenBy = new LinkedHashMap<>();
-			Map<Long, Promotion> taking = new HashMap<>();
-			for (CartLine line : new ArrayList<>(open)) {
-				Pick pick = picks.get(line);
-				ItemPromotions promotions = found.get(line);
-				if (line.self) { // 3.11.0, point 5: what each promotion counted for the line asked (explainItemPromotions)
-					if (promotions.quantities == null) {
-						promotions.quantities = new HashMap<>();
-					}
-					for (Promotion p : candidates.get(line)) {
-						promotions.quantities.put(p.getId(), quantityOf(p, line, counted));
-					}
-				}
-				promotions.left.addAll(pick.left);
-				if (!hintDone.contains(line) && pick.withZeroFree != null) {
-					hintDone.add(line);
-					BigDecimal q = quantityOf(pick.withZeroFree, line, counted);
-					if (pick.withZeroFree.getBenefitType() == PromotionBenefitType.FREE_QUANTITY
-							&& freePieces(pick.withZeroFree, q) == 0) {
-						promotions.freeHint = pick.withZeroFree;
-						hintLines.computeIfAbsent(pick.withZeroFree.getId(), id -> new ArrayList<>()).add(line);
-						hintAvailable.put(pick.withZeroFree.getId(), freeAvailable(pick.withZeroFree, q));
-					}
-				}
-				if (pick.applied != null) {
-					promotions.take(pick.applied, choices.get(line));
-					takenBy.computeIfAbsent(pick.applied.getId(), id -> new ArrayList<>()).add(line);
-					taking.put(pick.applied.getId(), pick.applied);
-				} else if (!pick.left.isEmpty()) { // it left the level's offer: never for a wider promotion
-					open.remove(line);
-					hintDone.add(line);
-				}
-			}
-			for (Map.Entry<Long, List<CartLine>> taken : takenBy.entrySet()) {
-				Promotion p = taking.get(taken.getKey());
-				if (p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY) {
-					List<CartLine> group = taken.getValue();
-					BigDecimal q = BigDecimal.valueOf(counted.getOrDefault(p.getId(), 0));
-					Map<CartLine, Integer> shares = share(group, freePieces(p, q));
-					CartLine last = group.get(group.size() - 1);
-					for (CartLine line : group) {
-						found.get(line).free = shares.getOrDefault(line, 0);
-						found.get(line).available = line == last ? freeAvailable(p, q) : 0;
-					}
-				}
-				open.removeAll(taken.getValue());
+			LevelPlan plan = plan(level, open, cart);
+			if (plan.on.length > 0) {
+				LevelWay way = new LevelWay(plan, leaving);
+				way.settle();
+				open = take(plan, way, open, found, hintDone, hintLast);
 			}
 		}
-		// The pieces still to scan of a free promotion below its threshold: on its last line only
-		hintLines.forEach((promotionId, group) -> {
-			CartLine last = group.get(group.size() - 1);
-			group.forEach(line -> found.get(line).hintAvailable = line == last ? hintAvailable.get(promotionId) : 0);
-		});
 		return found;
 	}
 
-	/** What a line takes at a level: its best promotion (null: none), the ones it chose from, and the free ones it left there. */
-	private static final class Pick {
-		Promotion applied;
-		List<Promotion> eligible;
-		/** The best one had a free promotion below its N + 1 been allowed (the hint). */
-		Promotion withZeroFree;
-		final List<Promotion> left = new ArrayList<>(0);
+	private static final Level[] LEVELS = Level.values();
+
+	/** What the level's lines take, written to found; the lines still open for the next levels. */
+	private List<CartLine> take(LevelPlan plan, LevelWay way, List<CartLine> open, Map<CartLine, ItemPromotions> found,
+			Set<CartLine> hintDone, Map<Long, CartLine> hintLast) {
+		Set<CartLine> closed = new HashSet<>();
+		List<List<CartLine>> groups = null; // per free promotion that takes lines, its lines
+		for (int i = 0; i < plan.on.length; i++) {
+			CartLine line = plan.on[i];
+			ItemPromotions promotions = found.get(line);
+			if (line.self) { // 3.11.0, point 5: what each promotion counted for the line asked (explainItemPromotions)
+				if (promotions.quantities == null) {
+					promotions.quantities = new HashMap<>();
+				}
+				for (int p : plan.all[i]) {
+					promotions.quantities.put(plan.promotions[p].getId(), line.pieces() > 0 ? BigDecimal.valueOf(way.pieces[p]) : line.quantity);
+				}
+			}
+			boolean left = way.leftPriority[i] != null;
+			if (left) {
+				for (int p : plan.all[i]) {
+					if (way.left[p] != null && way.left[p][i]) {
+						promotions.left.add(plan.promotions[p]);
+					}
+				}
+			}
+			int hint = way.withZeroFree[i];
+			if (hint >= 0 && hintDone.add(line) && plan.free[hint] && freePieces(plan.promotions[hint], way.pieces[hint]) == 0) {
+				Promotion p = plan.promotions[hint];
+				promotions.freeHint = p;
+				// the pieces still to scan of a free promotion below its threshold: on its last line only
+				CartLine before = hintLast.put(p.getId(), line);
+				if (before != null) {
+					found.get(before).hintAvailable = 0;
+				}
+				promotions.hintAvailable = freeAvailable(p, BigDecimal.valueOf(way.pieces[hint]));
+			}
+			int applied = way.applied[i];
+			if (applied >= 0) {
+				promotions.applied = plan.promotions[applied];
+				way.equals(i, applied, promotions);
+				closed.add(line);
+				if (plan.free[applied]) {
+					groups = groups == null ? new ArrayList<>(java.util.Collections.nCopies(plan.promotions.length, null)) : groups;
+					if (groups.get(applied) == null) {
+						groups.set(applied, new ArrayList<>());
+					}
+					groups.get(applied).add(line);
+				}
+			} else if (left) { // it left the level's offer: never for a wider promotion
+				closed.add(line);
+				hintDone.add(line);
+			}
+		}
+		for (int p = 0; groups != null && p < groups.size(); p++) {
+			List<CartLine> group = groups.get(p);
+			if (group != null) {
+				Map<CartLine, Integer> shares = share(group, freePieces(plan.promotions[p], way.pieces[p]));
+				CartLine last = group.get(group.size() - 1);
+				for (CartLine line : group) {
+					found.get(line).free = shares.getOrDefault(line, 0);
+					found.get(line).available = line == last ? freeAvailable(plan.promotions[p], BigDecimal.valueOf(way.pieces[p])) : 0;
+				}
+			}
+		}
+		if (closed.isEmpty()) {
+			return open;
+		}
+		List<CartLine> next = new ArrayList<>(open.size());
+		open.stream().filter(line -> !closed.contains(line)).forEach(next::add);
+		return next;
+	}
+
+	/** What a line may take at a level: every promotion read for it, and those it may have today with this run and these codes. */
+	private static final class Choices {
+		final List<Promotion> all;
+		/** The best first (best): the first one whose quantity is reached is the line's. */
+		final List<Promotion> may;
+
+		Choices(List<Promotion> all, List<Promotion> may) {
+			this.all = all;
+			this.may = may;
+		}
+	}
+
+	private Choices choices(Level level, CartLine line, Cart cart) {
+		return cart.reached.computeIfAbsent(level, k -> new java.util.IdentityHashMap<>()).computeIfAbsent(line, k -> {
+			// 3.6.0: the reads shared by the request's runs (each level's keys its own): run 2 reads nothing more
+			List<Promotion> all = read(level, line.item, cart.reads.today, cart.reads);
+			if (all.isEmpty()) {
+				return new Choices(all, all);
+			}
+			List<Promotion> may = eligible(all, null, cart.codes, cart.now, cart.reads.today.getDayOfWeek(), true, cart.pool);
+			may.sort(bestFirst(true).reversed());
+			return new Choices(all, may);
+		});
+	}
+
+	private LevelPlan plan(Level level, List<CartLine> open, Cart cart) {
+		Map<List<CartLine>, LevelPlan> plans = cart.plans.computeIfAbsent(level, k -> new HashMap<>());
+		LevelPlan plan = plans.get(open);
+		if (plan == null) {
+			plan = new LevelPlan(open.stream().filter(line -> !choices(level, line, cart).all.isEmpty()).toArray(CartLine[]::new),
+					line -> choices(level, line, cart), line -> atErpPrice(line, cart.reads));
+			plans.put(open, plan);
+		}
+		return plan;
+	}
+
+	/** A level with some lines open: its promotions and the lines each reaches, by number. The same for every way that comes to it. */
+	private static final class LevelPlan {
+		/** The lines a promotion of the level reaches. */
+		final CartLine[] on;
+		final boolean[] erpPrice;
+		final Promotion[] promotions;
+		/** A "buy N, get M free": it counts only the lines it takes, a piece paid for it has no other discount. */
+		final boolean[] free;
+		/** A percentage or an amount. */
+		final boolean[] discount;
+		final int[] minimum;
+		final int[] priority;
+		/** Per promotion its lines; per line its promotions, and those it may have, the best first. */
+		final int[][] lines;
+		final int[][] all;
+		final int[][] may;
+
+		LevelPlan(CartLine[] on, Function<CartLine, Choices> choices, Predicate<CartLine> erp) {
+			this.on = on;
+			Map<Long, Integer> numbers = new HashMap<>();
+			List<Promotion> list = new ArrayList<>();
+			List<List<Integer>> reached = new ArrayList<>();
+			all = new int[on.length][];
+			may = new int[on.length][];
+			erpPrice = new boolean[on.length];
+			for (int i = 0; i < on.length; i++) {
+				int line = i;
+				Choices its = choices.apply(on[i]);
+				// 3.10.0: a promotion's lines are those it was read for: a group's items are never loaded (2,000 of them: 0.25 s)
+				all[i] = its.all.stream().mapToInt(p -> numbers.computeIfAbsent(p.getId(), id -> {
+					list.add(p);
+					reached.add(new ArrayList<>());
+					return list.size() - 1;
+				})).distinct().peek(p -> reached.get(p).add(line)).toArray();
+				may[i] = its.may.stream().mapToInt(p -> numbers.get(p.getId())).toArray();
+				erpPrice[i] = erp.test(on[i]);
+			}
+			promotions = list.toArray(new Promotion[0]);
+			lines = reached.stream().map(some -> some.stream().mapToInt(Integer::intValue).toArray()).toArray(int[][]::new);
+			free = new boolean[promotions.length];
+			discount = new boolean[promotions.length];
+			minimum = new int[promotions.length];
+			priority = new int[promotions.length];
+			for (int p = 0; p < promotions.length; p++) {
+				Promotion one = promotions[p];
+				free[p] = takenByFree(one) && one.getGetItem() == null && one.getGetNavItemNo() == null;
+				discount[p] = valueOf(one) > 0;
+				minimum[p] = one.getMinimumQuantity() == null ? 0 : one.getMinimumQuantity();
+				priority[p] = priority(one);
+			}
+		}
 	}
 
 	/**
-	 * The line's promotion at a level, these pieces counted. 3.12.0: a line that left a free promotion there takes a promotion of
-	 * the same priority, or none: never a lower priority, nor (resolve) a wider level. At an ERP price, a percentage or an amount
-	 * comes before equal free pieces, as before.
+	 * One way of a level: what each of its lines takes, with the lines that leave a free promotion (leaving). A line's best
+	 * promotion whose quantity is reached; one that left a free promotion takes a promotion of the same priority, or none: never a
+	 * lower priority, nor (resolve) a wider level. At an ERP price, a percentage or an amount comes before equal free pieces, as before.
 	 */
-	private Pick pick(CartLine line, List<Promotion> candidates, Map<Long, Integer> counted, Map<Long, Set<CartLine>> leaving,
-			List<String> codes, LocalTime now, DayOfWeek todayDay, Predicate<Promotion> pool, Reads reads) {
-		Pick pick = new Pick();
-		List<Promotion> list = candidates;
-		if (!leaving.isEmpty()) {
-			candidates.stream().filter(p -> leaving.getOrDefault(p.getId(), Set.of()).contains(line)).forEach(pick.left::add);
-			if (!pick.left.isEmpty()) {
-				list = candidates.stream().filter(p -> !pick.left.contains(p) && priority(p) == priority(pick.left.get(0)))
-						.collect(Collectors.toList());
+	private static final class LevelWay {
+		final LevelPlan plan;
+		/** Per promotion, the lines that left it (null: none), and all those it does not count. */
+		final boolean[][] left;
+		private final boolean[][] outside;
+		private final boolean[][] back;
+		/** The pieces each promotion counts, and what it counted first, every line in it: what a line may leave for. */
+		int[] pieces;
+		private int[] firstPieces;
+		/** Per line, its promotion (-1: none), and the one it would have had a free promotion below its N + 1 been allowed (the hint). */
+		final int[] applied;
+		final int[] withZeroFree;
+		/** The priority of the free promotions the line left; null: it left none. */
+		final Integer[] leftPriority;
+
+		LevelWay(LevelPlan plan, Map<Long, Set<CartLine>> leaving) {
+			this.plan = plan;
+			int promotions = plan.promotions.length;
+			left = new boolean[promotions][];
+			outside = new boolean[promotions][];
+			back = new boolean[promotions][];
+			applied = new int[plan.on.length];
+			withZeroFree = new int[plan.on.length];
+			leftPriority = new Integer[plan.on.length];
+			for (int p = 0; p < promotions; p++) {
+				Set<CartLine> gone = leaving.isEmpty() ? null : leaving.get(plan.promotions[p].getId());
+				if (gone != null) {
+					left[p] = new boolean[plan.on.length];
+					for (int i : plan.lines[p]) {
+						if (gone.contains(plan.on[i])) {
+							left[p][i] = true;
+							leftPriority[i] = plan.priority[p];
+						}
+					}
+					outside[p] = left[p].clone();
+				}
 			}
 		}
-		Function<Promotion, BigDecimal> quantityOf = p -> quantityOf(p, line, counted);
-		pick.eligible = eligible(list, quantityOf, codes, now, todayDay, false, pool);
-		pick.applied = best(pick.eligible);
-		if (takenByFree(pick.applied) && pick.eligible.stream()
-				.anyMatch(p -> priority(p) == priority(pick.applied) && valueOf(p) > 0) && atErpPrice(line, reads)) {
-			pick.applied = best(pick.eligible, false);
+
+		void settle() {
+			do {
+				pieces = new int[plan.promotions.length];
+				for (int p = 0; p < pieces.length; p++) {
+					for (int i : plan.lines[p]) {
+						pieces[p] += outside[p] != null && outside[p][i] ? 0 : plan.on[i].pieces();
+					}
+				}
+				firstPieces = firstPieces == null ? pieces : firstPieces;
+				for (int i = 0; i < plan.on.length; i++) {
+					pick(i);
+				}
+			} while (stopsCounting() || countsAgain());
 		}
-		pick.withZeroFree = best(eligible(list, quantityOf, codes, now, todayDay, true, pool));
-		if (pick.withZeroFree != pick.applied && pick.applied != null && valueOf(pick.applied) > 0 && takenByFree(pick.withZeroFree)
-				&& priority(pick.withZeroFree) == priority(pick.applied) && atErpPrice(line, reads)) {
-			pick.withZeroFree = pick.applied; // the percentage would still win with the piece
+
+		/** May the line have the promotion, counting so many pieces: its minimum quantity; never one for a quantity not whole. */
+		private boolean reaches(int p, int line, int counted) {
+			return plan.on[line].pieces() > 0 ? counted >= plan.minimum[p] : !plan.free[p] && plan.minimum[p] <= 0;
 		}
-		return pick;
+
+		private boolean leftFor(int p, int line) {
+			return leftPriority[line] == null || plan.priority[p] == leftPriority[line] && (left[p] == null || !left[p][line]);
+		}
+
+		private void pick(int line) {
+			int taken = -1, zeroFree = -1, discount = -1;
+			for (int p : plan.may[line]) {
+				if (!leftFor(p, line) || !reaches(p, line, pieces[p])) {
+					continue;
+				}
+				zeroFree = zeroFree < 0 ? p : zeroFree;
+				if (plan.free[p] && freePieces(plan.promotions[p], pieces[p]) == 0) {
+					continue;
+				}
+				taken = taken < 0 ? p : taken;
+				if (plan.discount[p]) {
+					discount = p;
+					break;
+				}
+			}
+			if (plan.erpPrice[line] && discount >= 0 && plan.free[zeroFree]) {
+				if (plan.free[taken] && plan.priority[discount] == plan.priority[taken]) {
+					taken = discount;
+				}
+				if (plan.discount[taken] && plan.priority[zeroFree] == plan.priority[taken]) {
+					zeroFree = taken; // the percentage would still win with the piece
+				}
+			}
+			applied[line] = taken;
+			withZeroFree[line] = zeroFree;
+		}
+
+		/** The free promotions no longer count the lines another promotion of the level takes. */
+		private boolean stopsCounting() {
+			boolean moved = false;
+			for (int p = 0; p < pieces.length; p++) {
+				if (!plan.free[p] || freePieces(plan.promotions[p], pieces[p]) == 0) {
+					continue;
+				}
+				for (int i : plan.lines[p]) {
+					if (applied[i] != p && (applied[i] >= 0 || leftPriority[i] != null) && (outside[p] == null || !outside[p][i])) {
+						outside[p] = outside[p] == null ? new boolean[plan.on.length] : outside[p];
+						outside[p][i] = true;
+						moved = true;
+					}
+				}
+			}
+			return moved;
+		}
+
+		/**
+		 * Once none moves: a line is counted again by a free promotion that comes before what it holds now, the other one it had taken
+		 * giving nothing any more. Once per line and promotion: it always ends.
+		 */
+		private boolean countsAgain() {
+			boolean moved = false;
+			for (int p = 0; p < pieces.length; p++) {
+				for (int i = 0; plan.free[p] && outside[p] != null && i < plan.on.length; i++) {
+					if (outside[p][i] && (left[p] == null || !left[p][i]) && (back[p] == null || !back[p][i]) && comesFirst(p, i)) {
+						back[p] = back[p] == null ? new boolean[plan.on.length] : back[p];
+						back[p][i] = true;
+						outside[p][i] = false;
+						moved = true;
+					}
+				}
+			}
+			return moved;
+		}
+
+		/** The line would take p before what it holds: nothing, p itself, or a promotion after it. */
+		private boolean comesFirst(int p, int line) {
+			int held = applied[line];
+			if (leftPriority[line] != null && (held < 0 || !leftFor(p, line))
+					|| held >= 0 && plan.erpPrice[line] && plan.discount[held] && plan.priority[held] == plan.priority[p]) {
+				return false;
+			}
+			for (int one : plan.may[line]) {
+				if (one == p || one == held) {
+					return one == p;
+				}
+			}
+			return false;
+		}
+
+		/**
+		 * The promotions equal to the line's, the same level and priority: the percentages and amounts its price chooses from (tied),
+		 * and all it may leave a free promotion for (others).
+		 */
+		void equals(int line, int taken, ItemPromotions found) {
+			List<Promotion> tied = null, others = null;
+			for (int p : plan.may[line]) {
+				if (plan.priority[p] != plan.priority[taken] || !plan.discount[p] && !plan.free[p] || !leftFor(p, line)
+						|| !reaches(p, line, firstPieces[p]) || plan.free[p] && freePieces(plan.promotions[p], firstPieces[p]) == 0) {
+					continue;
+				}
+				if (plan.discount[p] && plan.discount[taken]) {
+					tied = tied == null ? new ArrayList<>(2) : tied;
+					tied.add(plan.promotions[p]);
+				}
+				if (p != taken) {
+					others = others == null ? new ArrayList<>(2) : others;
+					others.add(plan.promotions[p]);
+				}
+			}
+			found.tied = tied == null ? List.of() : tied;
+			found.others = others == null ? List.of() : others;
+		}
 	}
 
-	private static BigDecimal quantityOf(Promotion p, CartLine line, Map<Long, Integer> counted) {
-		return line.pieces() > 0 ? BigDecimal.valueOf(counted.getOrDefault(p.getId(), 0)) : line.quantity;
+	private static int freePieces(Promotion p, int pieces) {
+		int n = p.getMinimumQuantity() != null ? p.getMinimumQuantity() : 0, m = p.getFreeQuantity() != null ? p.getFreeQuantity() : 0;
+		if (n <= 0 || m <= 0) {
+			return 0;
+		}
+		int rest = pieces % (n + m);
+		return pieces / (n + m) * m + Math.min(m, Math.max(0, rest - n)); // PromotionOffer.freePieces, on a count
 	}
 
 	/**
@@ -2960,12 +3429,17 @@ public class PromotionCalculationService {
 
 	/** freeFirst (3.12.0): between equal ones, free pieces before a percentage or an amount: settle then compares them in money. */
 	private static Promotion best(List<Promotion> eligible, boolean freeFirst) {
-		return eligible.stream().max(Comparator.comparingInt(PromotionCalculationService::priority)
+		return eligible.stream().max(bestFirst(freeFirst)).orElse(null);
+	}
+
+	/** The better the higher (best). */
+	private static Comparator<Promotion> bestFirst(boolean freeFirst) {
+		return Comparator.comparingInt(PromotionCalculationService::priority)
 				.thenComparingInt(p -> freeFirst && p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY ? 1 : 0)
 				.thenComparingDouble(p -> p.getDiscountPercentage() != null ? p.getDiscountPercentage() : 0.0)
 				.thenComparingDouble(p -> p.getDiscountAmount() != null ? p.getDiscountAmount() : 0.0)
 				.thenComparingInt(p -> p.getFreeQuantity() != null ? p.getFreeQuantity() : 0)
-				.thenComparing(OLDEST_LAST)).orElse(null);
+				.thenComparing(OLDEST_LAST);
 	}
 
 	/** 3.12.0: the percentages and amounts of the level at the priority of applied, itself in it; empty for free pieces. */
@@ -2983,7 +3457,8 @@ public class PromotionCalculationService {
 	/**
 	 * From a list of pre-filtered (active + date-valid) promotions of a level, the ones the line may have: the remaining filters.
 	 * 2026-10-12: a free promotion needs its N, and at least 1 free piece unless zeroFreeAllowed (the hint's cascade).
-	 * 3.1.0 (rule 6a): each promotion with its own quantity Q (the pieces of the cart lines it counts). 3.6.0, B2: only
+	 * 3.1.0 (rule 6a): each promotion with its own quantity Q (the pieces of the cart lines it counts); quantityOf null: whatever
+	 * the quantity (choices). 3.6.0, B2: only
 	 * the run's pool (PUBLIC, or reservedTo a convention), beside the code filter.
 	 */
 	private List<Promotion> eligible(List<Promotion> candidates, Function<Promotion, BigDecimal> quantityOf,
@@ -3000,7 +3475,7 @@ public class PromotionCalculationService {
 								&& p.getFreeQuantity() != null && p.getFreeQuantity() > 0
 								: freePieces(p, quantityOf.apply(p)) > 0))
 				.filter(p -> passesCodeFilter(p, codes))
-				.filter(p -> passesQuantityFilter(p, quantityOf.apply(p)))
+				.filter(p -> quantityOf == null || passesQuantityFilter(p, quantityOf.apply(p)))
 				.filter(p -> passesTimeFilter(p, now))
 				.filter(p -> passesDayFilter(p, todayDay))
 				.collect(Collectors.toList());

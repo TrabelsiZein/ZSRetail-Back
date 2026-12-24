@@ -36,7 +36,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   that have a previous percentage again (`codesBack`) and the ones that have none (`codesNone`).
 - "Buy N, get M free" against such a discount: the lowest total for the customer, no longer always the offer. Only the lines that
   gain leave the offer ("2 + 1", X at 100 with 10 % x 3 and Y at 20 with 50 %: 210, Y at its percentage and one X free; not 280):
-  every combination up to 6 discounted lines in an offer, by the percentage above, 200 ways at most for a cart. The order of the
+  every way they may leave is tried, as many as the size of the cart allows in the time. The order of the
   lines changes no total, a "buy A, get B" in the same cart included. The hint "one more piece is free" is sent only when that piece
   would be free. An ERP discount is as before. A line leaves the offer for its own discount, never for a wider promotion
   (`docs/modules/promotion.md`, "A free promotion against a discount per item").
@@ -66,6 +66,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   (`docs/modules/promotion.md`, "The best price between promotions").
 - **The best price between promotions (ZEN), step 6: checked on drawn carts** against a calculator written apart from the engine. No query
   more for an offer the cart does not use; 60 lines and 12 offers under 300 ms. Nothing changes in the prices.
+- **The best price between promotions (ZEN): no fixed limit of 200 ways any more.** Lines that share no promotion are worked out apart
+  and the ways tried follow the size of the cart (12,000 for 5 lines, 1,000 for 60). Of 750 carts with many equal promotions, 24 paid
+  up to 200 TND too much, none now. A line that leaves a "buy N, get M free" is counted right for the next promotion: before, some
+  pieces were forgotten in rare carts. Faster too (`docs/modules/promotion.md`, "How many ways a cart tries").
 
 ### Before deployment (a database at 3.11.0)
 1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterAll;
@@ -84,15 +85,18 @@ class PromotionRandomCartsTest {
 		return Quantities.roundAmount(total);
 	}
 
+	/** The promotions drawn: all of item groups, at priority 0. */
+	private boolean equalOnly;
+
 	/** A promotion drawn on the items 1 to n: "buy N, get M free", a percentage or an amount, or a "buy A, get B". */
 	private Promotion draw(Random random, int items, boolean cross) {
 		PromotionScope[] scopes = { PromotionScope.ITEM, PromotionScope.ITEM_GROUP, PromotionScope.ITEM_GROUP, PromotionScope.ITEM_FAMILY,
 				PromotionScope.ALL_ITEMS };
 		PromotionBenefitType[] benefits = { PromotionBenefitType.FREE_QUANTITY, PromotionBenefitType.FREE_QUANTITY,
 				PromotionBenefitType.PERCENTAGE_DISCOUNT, PromotionBenefitType.FIXED_DISCOUNT };
-		PromotionScope scope = scopes[random.nextInt(5)];
+		PromotionScope scope = equalOnly ? PromotionScope.ITEM_GROUP : scopes[random.nextInt(5)];
 		Promotion p = f.promotion("P" + f.promotions.size(), scope);
-		p.setPriority(random.nextInt(5) == 0 ? 1 : 0);
+		p.setPriority(equalOnly || random.nextInt(5) > 0 ? 0 : 1);
 		p.setPromotionType(PromotionType.QUANTITY_PROMOTION);
 		p.setBenefitType(benefits[random.nextInt(4)]);
 		p.setMinimumQuantity(1 + random.nextInt(3));
@@ -162,13 +166,37 @@ class PromotionRandomCartsTest {
 	@Test
 	@DisplayName("Small carts: the lowest total the rules allow, as the calculator that tries everything finds it")
 	void smallCarts() throws Exception {
-		Random random = new Random(12);
+		int[] with = againstCalculator(12, 5000, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		assertTrue(with[0] > 1000 && with[1] > 1000, with[0] + ", " + with[1]);
+	}
+
+	@Test
+	@DisplayName("750 carts of 5 lines and 5 to 7 equal promotions (all of ZEN's are at priority 0): the lowest total too")
+	void manyEqualPromotions() throws Exception {
+		equalOnly = true;
+		for (int seed = 1; seed <= 3; seed++) {
+			int[] with = againstCalculator(seed, 250, random -> 5, random -> 5 + random.nextInt(3));
+			assertTrue(with[0] > 100 && with[1] > 100, with[0] + ", " + with[1]);
+		}
+	}
+
+	@Test
+	@DisplayName("Carts of 6 to 8 lines: the lowest total too")
+	void sixToEightLines() throws Exception {
+		int[] with = againstCalculator(2, 60, random -> 6 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		assertTrue(with[0] > 15 && with[1] > 15, with[0] + ", " + with[1]);
+	}
+
+	/** So many drawn carts, each at the calculator's total; how many have an "N+M", and a "buy A, get B". */
+	private int[] againstCalculator(long seed, int count, ToIntFunction<Random> itemsOf, ToIntFunction<Random> promotionsOf)
+			throws Exception {
+		Random random = new Random(seed);
 		double[] prices = { 20, 40, 100, 100, 150 };
 		int free = 0, cross = 0, carts = 0;
 		List<String> wrong = new ArrayList<>();
-		for (int n = 0; n < 5000; n++) {
+		for (int n = 0; n < count; n++) {
 			f = new PromotionEngineFixture();
-			int items = 2 + random.nextInt(3);
+			int items = itemsOf.applyAsInt(random);
 			for (long id = 1; id <= items; id++) {
 				Item item = f.item(id, family, prices[random.nextInt(5)]);
 				item.setDefaultVAT(0);
@@ -177,7 +205,7 @@ class PromotionRandomCartsTest {
 					f.itemDiscount("I" + id, 10 * (1 + random.nextInt(6)));
 				}
 			}
-			for (int p = 1 + random.nextInt(4); p > 0; p--) {
+			for (int p = promotionsOf.applyAsInt(random); p > 0; p--) {
 				draw(random, items, random.nextInt(5) < 2);
 			}
 			List<CartItemDTO> lines = new ArrayList<>();
@@ -206,7 +234,7 @@ class PromotionRandomCartsTest {
 		System.out.println("CARTS " + carts + ", with N+M " + free + ", with buy A, get B " + cross + ", wrong " + wrong.size());
 		wrong.stream().sorted(java.util.Comparator.comparingInt(String::length)).limit(6).forEach(System.out::println);
 		assertEquals(0, wrong.size(), () -> wrong.get(0));
-		assertTrue(free > 1000 && cross > 1000, free + ", " + cross);
+		return new int[] { free, cross };
 	}
 
 	private static int pieces(PriceCalculateResponseDTO r) {

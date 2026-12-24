@@ -911,24 +911,12 @@ pays (`PromotionCalculationService.settle`):
   the next levels when it gives them nothing more.
 
 The cart that pays the least wins; a tie keeps the most lines on their percentage. The customer gets the best price, so the lines
-with a discount do not always leave together: only those that gain do. Which lines are tried:
-- **up to 6 such lines in the cart** (`EVERY_WAY_LINES`): every way they may leave every offer: the lowest total
-  there is. Not simply the highest percentages: a free piece goes to the cheapest line, so a cheap line with a small percentage
-  may be the one to take out ("1 + 1", H at 100 with 50 %, L at 10 with 10 %, N at 100: L alone leaves, 109; by the percentage 150);
-- **more than 6**: the offers one after the other, by their id; in each, every combination up to 6 lines, beyond by their percentage,
-  the highest first (none, the highest, the two highest, ... all), at the same percentage the cheapest piece first. Some of these
-  carts could pay less another way;
-- **one cart tries 200 ways at most** (`WAYS_PER_CART`, the hints have as many): past it, the lines of the offers still to compare
-  leave all together or not at all, and the hint of an offer with such a line is not sent. Only a cart with several free offers on
-  the same lines, each with many discounted lines, comes there;
-- **never more than all together**: when an offer had a choice, the cart is also worked out with the lines leaving all together or
-  not at all, and that one is kept when it pays less;
-- **the order of the lines changes no total**: the offers are compared one after the other by their id, and the lines taken by
-  their percentage, their price and their item, never by their place in the cart. Two free offers at two levels give the same
-  total whichever line was scanned first (X at 40 % x 3 in "2 + 1", Y x 4, "3 + 1" on the famille: 480 in both orders).
-
-With more than 6 such lines and several free offers that reach them at several levels, the total may stay above the lowest there is
-(it is never above the offers always winning, nor above all together).
+with a discount do not always leave together: only those that gain do. Not simply the highest percentages: a free piece goes to the
+cheapest line, so a cheap line with a small percentage may be the one to take out ("1 + 1", H at 100 with 50 %, L at 10 with 10 %,
+N at 100: L alone leaves, 109; by the percentage 150). How the ways are tried, and what a large cart may miss: "How many ways a cart
+tries", below. **The order of the lines changes no total**: the lines are taken by their price, their percentage and their item, never by
+their place in the cart. Two free offers at two levels give the same total whichever line was scanned first (X at 40 % x 3 in "2 + 1",
+Y x 4, "3 + 1" on the famille: 480 in both orders).
 
 "2 + 1 free", articles at 100 (X) and 20 (Y); (a) every line in the offer, (b) every discounted line out of it:
 
@@ -1076,8 +1064,7 @@ when the cart then pays less. Never for a wider level or a lower priority. Befor
 - An offer that gives no free piece yet does not apply: the wider promotion is tried. The hint is sent only when the piece would be free.
 - Equal totals: the most lines on their item's own discount, then the smallest promotion id.
 - A line at an ERP price or discount keeps its path: an equal percentage or amount before the free pieces, and it never leaves an offer.
-- The limits are those of "A free promotion against a discount per item": every way up to 6 lines that may leave, 200 ways at most.
-  What they cost: below, "Checked on drawn carts".
+- Every way the lines may leave is tried, within the limit of "How many ways a cart tries", below.
 - No query more. Test: `PromotionTieTest`, `ItemDiscountFreeOfferTest`, the time `PromotionCartSpeedTest`.
 
 **"Buy A, get B" against B's other prices** (step 5; `giveCross`, `linePrices`). The back end decides, no longer the till. B at 100:
@@ -1094,7 +1081,8 @@ when the cart then pays less. Never for a wider level or a lower priority. Befor
 - **One discount per piece.** A percentage or an amount is one per line: 3 B at their own 20 %, one entitled to -50 %, pay 240. A free
   piece is free, the other pieces keep the discount or the promotion the line would have without any A.
 - **One offer per item B**, whatever its target (the item or its ERP number): the highest priority, then the lowest amount to pay,
-  then the smallest id. Several B linked by an offer on their ERP number: up to 64 choices tried together, else one B after the other.
+  then the smallest id. Several B linked by an offer on their ERP number: every choice up to 1,024 for the final price; above, one B
+  after the other, then two together, until none pays less.
 - **An offer at a discount** is taken when it takes strictly more off the line than the best of its other prices: public (own
   discount, promotion), member, convention. Else its pieces go to the next line of B, the cheapest piece first. Equal: the item's own
   discount, then the promotion, then the offer.
@@ -1114,17 +1102,29 @@ The price at the scan reads these offers for an item with a discount of its own,
 For another item the price comes 0.4 s later, with the cart pass. The explanation of a line ("The promotions of an item") reads them in a
 cart, one query, so it always says the cart's price. Test: `PromotionCrossBestPriceTest`, `ItemDiscountCrossTest`.
 
+**How many ways a cart tries** (`settle`, `Search`). There is no fixed number of ways any more (200 before): the limit is the work,
+`WORK` = 60,000 lines priced per cart, so it follows the size of the cart: 12,000 ways for 5 lines, 1,000 for 60.
+- **Lines that share nothing are worked out apart** (`Cart.groups`): two lines are together only when one promotion counts the pieces
+  of both or one "buy A, get B" may give to both. 60 lines in 12 offers are 12 small carts: their ways add up, they do not multiply.
+- **In a group, the cheapest way first**: from it, each line that may leave its offer leaves it, and so on, the same way never tried twice.
+  When none is left, it is the lowest total there is.
+- **A group too large for its work** starts from the cheapest way seen and from a few others (every line out, every line in one
+  offer), then changes one offer, one line, then two lines at a time while the cart pays less. This total is not proven the lowest. The
+  hints are then not sent: no hint is better than a false one.
+- **Measured** (5 lines, 5 to 7 equal promotions, 750 carts): 24 paid 4 to 200 TND too much with 200 ways, none now. 12 to 40 lines
+  with 4 to 12 equal promotions, 400 carts: none pays more than with 200 ways, 268 pay less.
+
 **Checked on drawn carts** (step 6). Test: `PromotionRandomCartsTest`.
 - **Small carts** (2 to 4 items, 1 to 4 promotions of every kind) against `CartCalculator`, written apart from the engine: every line tries
   everything the rules allow with every choice of the others. 25,000 drawn, no difference.
 - **Larger carts** (4 to 10 lines, a member, ERP discounts, two VAT rates, quantities not whole): the order of the lines and of the
   promotions changes no total; no piece has two discounts; a "buy N, get M free" and a "buy A, get B" are never both on a line; the
   explanation says the cart's price.
-- **The 200 ways, where they cost something**: 5 lines with 5 to 7 promotions of one level and one priority on the same items, three
-  "buy N, get M free" or more among them. 24 carts of 750 paid more than the lowest total there is (4 to 200 TND); without the
-  limit, none. Never less than the rules allow. Two priorities, or levels, for such offers avoid it.
+- **Many equal promotions** (all of ZEN's are at priority 0): 750 carts of 5 lines with 5 to 7 promotions of one level and priority on the
+  same items, and 60 carts of 6 to 8 lines: the calculator's total every time.
 - **Queries**: none more for an offer that the cart does not use, at the cart pass as at the scan.
-- **Time**: 60 lines and 12 offers, under 300 ms in the worst case (`PromotionCartSpeedTest`).
+- **Time**: under 300 ms in the worst case (`PromotionCartSpeedTest`): 60 lines and 12 offers, 60 lines that all share the same equal
+  promotions, and 20, 8 and 5 such lines.
 
 ### Key Design Decisions
 

@@ -178,28 +178,27 @@ class ItemDiscountFreeOfferTest {
 	}
 
 	@Test
-	@DisplayName("More than 6 lines with a discount in one offer: they leave by their percentage, the highest first; 100 drawn carts")
-	void aboveSixLinesByThePercentage() throws Exception {
+	@DisplayName("More than 6 lines with a discount in one offer: the lowest total of every way too; 100 drawn carts")
+	void aboveSixLines() throws Exception {
 		Random random = new Random(20261224);
-		int carts = 0, notBest = 0;
+		int carts = 0, less = 0;
 		for (int n = 0; n < 6000 && carts < 100; n++) {
 			List<CartItemDTO> drawn = drawOneOffer(random, 10);
 			CartItemDTO[] lines = drawn.toArray(new CartItemDTO[0]);
-			if (FreeOfferOracle.choices(oracle(lines, true), offers).size() <= PromotionCalculationService.EVERY_WAY_LINES) {
+			if (FreeOfferOracle.choices(oracle(lines, true), offers).size() <= 6) {
 				continue;
 			}
 			carts++;
-			long expected = byPercentage(lines);
+			long expected = best(lines);
 			CartCalculateResponseDTO cart = assertPaid(expected / 1000.0, lines);
 			Collections.shuffle(drawn, random);
 			assertEquals(expected, millimes(paid(cart(drawn.toArray(new CartItemDTO[0])), drawn.toArray(new CartItemDTO[0]))),
 					"another order, cart " + n);
 			assertHintsTrue(cart, lines, "cart " + n);
-			notBest += expected > best(lines) ? 1 : 0;
+			less += expected < byPercentage(lines) ? 1 : 0;
 		}
 		assertEquals(100, carts);
-		// the limit of this rule: some of these carts could pay less another way
-		assertTrue(notBest > 0 && notBest * 2 < carts, notBest + " of " + carts + " above the lowest total of every way");
+		assertTrue(less > 0, less + " of " + carts + " pay less than when the lines leave by their percentage only");
 	}
 
 	@Test
