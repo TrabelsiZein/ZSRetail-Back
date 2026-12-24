@@ -247,7 +247,7 @@ public class PaymentMethodService extends _BaseService<PaymentMethod, Long> {
 	}
 
 	/** A method of behaviour null is AMOUNT (every method of before). */
-	static PaymentMethodBehaviour behaviour(PaymentMethod method) {
+	public static PaymentMethodBehaviour behaviour(PaymentMethod method) {
 		return method.getBehaviour() != null ? method.getBehaviour() : PaymentMethodBehaviour.AMOUNT;
 	}
 

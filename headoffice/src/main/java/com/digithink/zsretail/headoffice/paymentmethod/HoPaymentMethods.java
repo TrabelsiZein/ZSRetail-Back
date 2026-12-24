@@ -1,0 +1,140 @@
+package com.digithink.zsretail.headoffice.paymentmethod;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+
+import javax.persistence.EntityManager;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.digithink.zsretail.core.config.ConditionalOnInstallation;
+import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.convention.service.ConventionMethodCodes;
+import com.digithink.zsretail.core.model.PaymentMethod;
+import com.digithink.zsretail.core.model.enumeration.DataDomain;
+import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
+import com.digithink.zsretail.core.repository.PaymentMethodRepository;
+import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.core.service.PaymentMethodHeadOffice;
+import com.digithink.zsretail.core.service.PaymentMethodService;
+import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
+import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+
+/**
+ * 3.12.0 (ZEN): the payment methods of a head office, the same for all its stores (docs/modules/payment-methods-head-office
+ * .md). The API and the rules are core's (PaymentMethodAPI, AcceptedTicketAPI); here, what a head office adds:
+ * <ul>
+ * <li>the cash and the return voucher are always active: a store cannot sell nor give a voucher without them;</li>
+ * <li>a method without a fixed type is known by its code in the stores: its code and its behaviour never change (delete it
+ * while no ticket uses it, or switch it off, and create another);</li>
+ * <li>the code of a fixed method changes once the user confirmed it: the ERP receives it, and the conventions follow in the
+ * same transaction.</li>
+ * </ul>
+ */
+@Service
+@ConditionalOnInstallation(Installation.HEAD_OFFICE)
+public class HoPaymentMethods implements PaymentMethodHeadOffice {
+
+	private final PaymentMethodRepository methods;
+	private final ConventionMethodCodes conventions;
+	private final CopiesDownFeed stores;
+	private final CurrentUserProvider users;
+	private final EntityManager entities;
+	private final ObjectMapper mapper;
+	private final TransactionTemplate transaction;
+
+	public HoPaymentMethods(PaymentMethodRepository methods, ConventionMethodCodes conventions, CopiesDownFeed stores,
+			CurrentUserProvider users, EntityManager entities, ObjectMapper mapper, PlatformTransactionManager transactions) {
+		this.methods = methods;
+		this.conventions = conventions;
+		this.stores = stores;
+		this.users = users;
+		this.entities = entities;
+		this.mapper = mapper;
+		this.transaction = new TransactionTemplate(transactions);
+	}
+
+	// ─── The rules ───────────────────────────────────────────────────
+
+	@Override
+	public void check(PaymentMethod method, PaymentMethod before, boolean codeChangeConfirmed) {
+		if (alwaysActive(method.getType()) && !Boolean.TRUE.equals(method.getActive())) {
+			throw new Refusal("ALWAYS_ACTIVE", "The payment method " + method.getCode() + " cannot be switched off at the head"
+					+ " office: every store needs the cash and the return voucher.");
+		}
+		if (before == null) {
+			return;
+		}
+		boolean codeChanged = !before.getCode().equals(method.getCode());
+		if (method.getType() == null) {
+			if (codeChanged) {
+				throw new Refusal("CODE_LOCKED", "The code " + before.getCode() + " cannot change: the stores know the payment"
+						+ " method by it. Create another payment method.");
+			}
+			if (PaymentMethodService.behaviour(before) != PaymentMethodService.behaviour(method)) {
+				throw new Refusal("BEHAVIOUR_LOCKED", "The behaviour of the payment method " + before.getCode()
+						+ " cannot change at the head office. Create another payment method.");
+			}
+		} else if (codeChanged && !codeChangeConfirmed) {
+			Map<String, String> details = new LinkedHashMap<>();
+			details.put("oldCode", before.getCode());
+			details.put("newCode", method.getCode());
+			details.put("conventions", String.valueOf(conventions.naming(Collections.singletonList(before.getCode()))));
+			throw new Refusal(CODE_CHANGE_UNCONFIRMED, "The code " + before.getCode() + " becomes " + method.getCode()
+					+ " in every store and for the ERP: confirm it.", details);
+		}
+	}
+
+	static boolean alwaysActive(PaymentMethodType type) {
+		return type == PaymentMethodType.CLIENT_ESPECES || type == PaymentMethodType.RETURN_VOUCHER;
+	}
+
+	// ─── The writes ──────────────────────────────────────────────────
+
+	/** One change at a time: the domain's sequence row is locked first, so what is read after it is the last list. */
+	@Override
+	public ResponseEntity<?> write(Supplier<ResponseEntity<?>> change) {
+		return transaction.execute(status -> {
+			entities.clear(); // what the request read before (the method it changes included) is not the list as stored
+			stores.lockSequence(DataDomain.PAYMENT_METHODS);
+			Map<Long, String> before = codes();
+			ResponseEntity<?> answer = change.get();
+			if (!answer.getStatusCode().is2xxSuccessful()) {
+				status.setRollbackOnly();
+				return answer;
+			}
+			entities.flush();
+			Map<Long, String> after = codes();
+			Map<String, String> renamed = new LinkedHashMap<>();
+			before.forEach((id, code) -> {
+				if (after.containsKey(id) && !after.get(id).equals(code)) {
+					renamed.put(code, after.get(id));
+				}
+			});
+			int followed = conventions.follow(renamed, after.values(), users.getCurrentUserName());
+			return renamed.isEmpty() ? answer : withConventions(answer, followed);
+		});
+	}
+
+	private Map<Long, String> codes() {
+		List<PaymentMethod> all = methods.findAll();
+		Map<Long, String> codes = new LinkedHashMap<>();
+		all.forEach(method -> codes.put(method.getId(), method.getCode()));
+		return codes;
+	}
+
+	/** The saved method with "conventionsChanged": how many conventions followed its new code. */
+	private ResponseEntity<?> withConventions(ResponseEntity<?> answer, int followed) {
+		ObjectNode body = mapper.valueToTree(answer.getBody());
+		body.put("conventionsChanged", followed);
+		return ResponseEntity.status(answer.getStatusCode()).body(body);
+	}
+}

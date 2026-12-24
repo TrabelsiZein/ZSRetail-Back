@@ -25,6 +25,7 @@ import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.AcceptedTicketService;
 import com.digithink.zsretail.core.service.CommonTicketIssuers;
+import com.digithink.zsretail.core.service.PaymentMethodHeadOffice;
 import com.digithink.zsretail.core.service.PaymentMethodService;
 import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
 import com.digithink.zsretail.core.service.PaymentMethodUses;
@@ -46,6 +47,9 @@ public class AcceptedTicketAPI {
 
 	public static final String READ_PERMISSION = "read:admin-payment-methods";
 
+	/** 3.12.0: the same page at a head office. */
+	public static final String HEAD_OFFICE_READ_PERMISSION = "read:admin-headoffice-payment-methods";
+
 	@Autowired
 	private AcceptedTicketService service;
 
@@ -60,6 +64,10 @@ public class AcceptedTicketAPI {
 
 	@Autowired
 	private ApplicationModeService modes;
+
+	/** 3.12.0: the transaction of a head office; null on a store. */
+	@Autowired(required = false)
+	private PaymentMethodHeadOffice headOffice;
 
 	@GetMapping("/ticket-counts")
 	public ResponseEntity<?> counts() {
@@ -101,11 +109,13 @@ public class AcceptedTicketAPI {
 		if (!method.isPresent()) {
 			return ResponseEntity.notFound().build();
 		}
-		try {
-			return ResponseEntity.status(HttpStatus.CREATED).body(service.add(method.get(), line));
-		} catch (Refusal refusal) {
-			return refused(HttpStatus.BAD_REQUEST, refusal);
-		}
+		return PaymentMethodAPI.write(headOffice, () -> {
+			try {
+				return ResponseEntity.status(HttpStatus.CREATED).body(service.add(method.get(), line));
+			} catch (Refusal refusal) {
+				return refused(HttpStatus.BAD_REQUEST, refusal);
+			}
+		});
 	}
 
 	@PutMapping("/{methodId}/tickets/{id}")
@@ -121,11 +131,13 @@ public class AcceptedTicketAPI {
 		if (!stored.isPresent()) {
 			return ResponseEntity.notFound().build();
 		}
-		try {
-			return ResponseEntity.ok(service.edit(stored.get(), line));
-		} catch (Refusal refusal) {
-			return refused(HttpStatus.BAD_REQUEST, refusal);
-		}
+		return PaymentMethodAPI.write(headOffice, () -> {
+			try {
+				return ResponseEntity.ok(service.edit(stored.get(), line));
+			} catch (Refusal refusal) {
+				return refused(HttpStatus.BAD_REQUEST, refusal);
+			}
+		});
 	}
 
 	@DeleteMapping("/{methodId}/tickets/{id}")
@@ -144,8 +156,10 @@ public class AcceptedTicketAPI {
 		if (refusal.isPresent()) {
 			return refused(HttpStatus.CONFLICT, refusal.get());
 		}
-		service.deleteById(id);
-		return ResponseEntity.noContent().build();
+		return PaymentMethodAPI.write(headOffice, () -> {
+			service.deleteById(id);
+			return ResponseEntity.noContent().build();
+		});
 	}
 
 	@PostMapping("/{methodId}/tickets/common")
@@ -161,11 +175,13 @@ public class AcceptedTicketAPI {
 		if (!method.isPresent()) {
 			return ResponseEntity.notFound().build();
 		}
-		try {
-			return ResponseEntity.ok(service.addCommon(method.get(), kind));
-		} catch (Refusal refusal) {
-			return refused(HttpStatus.BAD_REQUEST, refusal);
-		}
+		return PaymentMethodAPI.write(headOffice, () -> {
+			try {
+				return ResponseEntity.ok(service.addCommon(method.get(), kind));
+			} catch (Refusal refusal) {
+				return refused(HttpStatus.BAD_REQUEST, refusal);
+			}
+		});
 	}
 
 	private Optional<AcceptedTicket> lineOf(Long methodId, Long id) {
@@ -173,7 +189,8 @@ public class AcceptedTicketAPI {
 	}
 
 	private boolean canRead() {
-		return currentUserProvider.currentUserHasPermission(READ_PERMISSION) || canWrite();
+		return currentUserProvider.currentUserHasPermission(READ_PERMISSION)
+				|| currentUserProvider.currentUserHasPermission(HEAD_OFFICE_READ_PERMISSION) || canWrite();
 	}
 
 	private boolean canWrite() {

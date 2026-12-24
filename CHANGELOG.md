@@ -95,6 +95,12 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   `HEAD_OFFICE` (a linked store only). With `HEAD_OFFICE` the store refuses every change of a method, of its settings and of its
   accepted tickets (409 `HEAD_OFFICE_DECIDES`), and General setup refuses the four settings of the cards (400
   `PAYMENT_METHODS_HEAD_OFFICE`). Written in the two ZEN store files of `configs/customers`.
+- **Step B3**: a head office changes its payment methods through the same API. Its own rules: the cash and the return voucher are
+  never switched off (`ALWAYS_ACTIVE`); a method without a fixed type keeps its code and its behaviour (`CODE_LOCKED`,
+  `BEHAVIOUR_LOCKED`); a method used by a ticket received is never deleted (`IN_USE`); the code of a fixed method changes with
+  `?confirmCodeChange=true` only (409 `CODE_CHANGE_UNCONFIRMED`, with the number of conventions), and the conventions that name
+  it follow in the same transaction (`conventionsChanged` in the answer). New rights of a head office's ADMIN, given at the start:
+  `read:admin-headoffice-payment-methods`, `write:admin-payment-methods`.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 
