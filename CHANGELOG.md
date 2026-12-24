@@ -140,6 +140,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   tickets and of the tables): before, they were lost and the ticket taken back was dearer (89.910 held, 99.900 taken back). They are
   applied again with the rules of that moment; those that won nothing are kept too. Cleared at the payment
   (`docs/modules/pending-tickets.md`).
+- **Promotions report: the free pieces are counted**, at their value VAT included, under their promotion: a "buy A, get B free" was
+  missing and a "2+1" showed 0.000. A ticket promotion's turnover no longer has the fiscal stamp in it (999, not 1,000). Read from the
+  tickets already saved: nothing to run again.
 
 ### Config
 - `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head

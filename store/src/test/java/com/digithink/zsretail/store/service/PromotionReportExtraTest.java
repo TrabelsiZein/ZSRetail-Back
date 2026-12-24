@@ -79,7 +79,6 @@ class PromotionReportExtraTest {
 			SalesHeader t1 = ticket(day, TransactionStatus.COMPLETED, 96.0);
 			line(t1, half, 60.0, 60.0, 40.0, extra ? 10.0 : null);
 			line(t1, fixed, null, 44.0, 56.0, extra ? 14.0 : null);
-			line(t1, fixed, 100.0, 100.0, 0.0, null); // a free line: counted nowhere, as before
 			SalesHeader t2 = ticket(day, TransactionStatus.COMPLETED, 80.0);
 			t2.setPromotion(cart);
 			t2.setDiscountAmount(10.0);
@@ -105,6 +104,54 @@ class PromotionReportExtraTest {
 		assertEquals("[P50 2 195.0 325.0 | 0.0, F30 1 44.0 100.0 | 0.0, CART10 1 10.0 90.0 | 0.0]", rows(WITHOUT, WITHOUT));
 		assertEquals("[P50 2 195.0 325.0 | 32.5, F30 1 44.0 100.0 | 14.0, CART10 1 10.0 90.0 | 0.0]", rows(WITH, WITH));
 		assertEquals("[P50 4 390.0 650.0 | 32.5, F30 2 88.0 200.0 | 14.0, CART10 2 20.0 180.0 | 0.0]", rows(WITHOUT, WITH));
+	}
+
+	/** The report of one day whose tickets are written here. */
+	private static LocalDate day(int plus) {
+		return WITH.plusDays(plus);
+	}
+
+	@Test
+	@DisplayName("3.12.0: the free pieces under their promotion, at their value VAT included: \"2+1\", \"buy A, get B free\" beside B's own"
+			+ " promotion, two free pieces; each ticket once")
+	void freePieces() {
+		session.beginTransaction();
+		Promotion two = promotion("2PLUS1");
+		Promotion gift = promotion("GIFT");
+		Promotion ten = promotion("P10");
+		SalesHeader t1 = ticket(day(1), TransactionStatus.COMPLETED, 200.0);
+		line(t1, two, null, 0.0, 200.0, null); // the paid pieces, full price
+		line(t1, two, 100.0, 100.0, 0.0, null); // the free one
+		SalesHeader t2 = ticket(day(1), TransactionStatus.COMPLETED, 90.0);
+		line(t2, ten, 10.0, 10.0, 90.0, null); // B, its paid pieces at a promotion of their own
+		line(t2, gift, 100.0, 200.0, 0.0, null); // B, two free pieces of the offer
+		line(ticket(day(1), TransactionStatus.PENDING, 0.0), gift, 100.0, 100.0, 0.0, null);
+		session.getTransaction().commit();
+		assertEquals("[GIFT 1 200.0 200.0 | 0.0, 2PLUS1 1 100.0 300.0 | 0.0, P10 1 10.0 100.0 | 0.0]", rows(day(1), day(1)));
+	}
+
+	@Test
+	@DisplayName("3.12.0: a ticket promotion's turnover leaves the fiscal stamp out: 999, not 1,000; the discount as it is")
+	void stamp() {
+		session.beginTransaction();
+		Item stamp = new Item();
+		stamp.setItemCode("TAX_STAMP");
+		stamp.setName("Timbre fiscal");
+		stamp.setType(ItemType.PRODUCT);
+		session.persist(stamp);
+		Promotion cart = promotion("CART100");
+		for (int i = 0; i < 2; i++) {
+			SalesHeader t = ticket(day(2 + i), TransactionStatus.COMPLETED, 900.0);
+			t.setPromotion(cart);
+			t.setDiscountAmount(100.0);
+			line(t, null, null, 0.0, 999.0, null);
+			if (i == 0) {
+				line(t, null, null, 0.0, 1.0, null, stamp);
+			}
+		}
+		session.getTransaction().commit();
+		assertEquals("[CART100 1 100.0 999.0 | 0.0]", rows(day(2), day(2)));
+		assertEquals("[CART100 1 100.0 1000.0 | 0.0]", rows(day(3), day(3)), "a ticket without a stamp");
 	}
 
 	private static String rows(LocalDate from, LocalDate to) {
@@ -136,6 +183,10 @@ class PromotionReportExtraTest {
 	}
 
 	private static void line(SalesHeader t, Promotion p, Double percentage, double discount, double ttc, Double extra) {
+		line(t, p, percentage, discount, ttc, extra, item);
+	}
+
+	private static void line(SalesHeader t, Promotion p, Double percentage, double discount, double ttc, Double extra, Item item) {
 		SalesLine l = new SalesLine();
 		l.setSalesHeader(t);
 		l.setItem(item);

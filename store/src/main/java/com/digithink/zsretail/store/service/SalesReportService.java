@@ -21,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.digithink.zsretail.core.dto.report.LoyaltyReportRowDTO;
 import com.digithink.zsretail.core.dto.report.PromotionReportRowDTO;
+import com.digithink.zsretail.core.utils.Quantities;
+import com.digithink.zsretail.core.service.TaxStampRule;
 import com.digithink.zsretail.core.dto.report.PurchaseReportRowDTO;
 import com.digithink.zsretail.core.dto.report.SalesReportRowDTO;
 import com.digithink.zsretail.core.dto.report.SessionReportRowDTO;
@@ -403,8 +405,8 @@ public class SalesReportService {
         java.util.Map<String, PromotionReportRowDTO> map = new java.util.LinkedHashMap<>();
 
         // --- Query 1: line-level promotion usage ---
-        // Excludes 100% discount free lines (discountPercentage < 100) to avoid double-counting
-        // "Buy 3 Get 2 Free" as two separate entries.
+        // 3.12.0: the free pieces' line too (100 %): what they are worth, VAT included, is its discount and the paid line has none
+        // for it, so nothing counts twice; the ticket counts once (DISTINCT)
         String lineJpql =
                 "SELECT p.code, p.name, p.promotionType, " +
                 "COUNT(DISTINCT sl.salesHeader.id), " +
@@ -414,7 +416,6 @@ public class SalesReportService {
                 "FROM SalesLine sl JOIN sl.promotion p " +
                 "WHERE sl.salesHeader.status = 'COMPLETED' " +
                 "AND sl.salesHeader.salesDate BETWEEN :from AND :to " +
-                "AND (sl.discountPercentage IS NULL OR sl.discountPercentage < 100) " +
                 "GROUP BY p.id, p.code, p.name, p.promotionType";
 
         for (Object[] r : (List<Object[]>) em.createQuery(lineJpql)
@@ -449,6 +450,21 @@ public class SalesReportService {
                         code, str(r[1]), str(r[2]),
                         toLong(r[3]), toDouble(r[4]), toDouble(r[5]), 0.0)); // a ticket discount has no extra
             }
+        }
+
+        // 3.12.0: a ticket promotion is on the goods: the fiscal stamp of its tickets is not in the turnover it influenced
+        String stampJpql =
+                "SELECT p.code, SUM(COALESCE(sl.lineTotalIncludingVat, 0)) " +
+                "FROM SalesLine sl JOIN sl.salesHeader sh JOIN sh.promotion p " +
+                "WHERE sh.status = 'COMPLETED' " +
+                "AND sh.salesDate BETWEEN :from AND :to " +
+                "AND sl.item.itemCode = :stamp " +
+                "GROUP BY p.code";
+
+        for (Object[] r : (List<Object[]>) em.createQuery(stampJpql).setParameter("stamp", TaxStampRule.ITEM_CODE)
+                .setParameter("from", from).setParameter("to", to).getResultList()) {
+            PromotionReportRowDTO row = map.get(str(r[0]));
+            row.setRevenueInfluenced(Quantities.roundAmount(row.getRevenueInfluenced() - toDouble(r[1])));
         }
 
         List<PromotionReportRowDTO> result = new ArrayList<>(map.values());
