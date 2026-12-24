@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.orm.jpa.hibernate.SpringImplicitNamingStrategy;
 import org.springframework.boot.orm.jpa.hibernate.SpringPhysicalNamingStrategy;
 
+import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.paymentmethod.model.HoPaymentMethodList;
 
 /**
@@ -37,13 +38,8 @@ class HoPaymentMethodTablesTest {
 	@Test
 	@DisplayName("The section holds every statement Hibernate writes for its tables, each guarded")
 	void scriptIsHibernatesForm() throws Exception {
-		String whole;
-		try (InputStream in = getClass().getResourceAsStream("/db/3.12.0/update.sql")) {
-			whole = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-		}
-		String section = normalised(whole.substring(whole.indexOf("-- >>> section ho-payment-methods"),
-				whole.indexOf("-- <<< section ho-payment-methods")).replaceAll("(?m)--.*$", ""));
-		List<String> ddl = hibernateDdl();
+		String section = section();
+		List<String> ddl = hibernateDdl(ENTITIES);
 		assertEquals(ENTITIES.length, ddl.stream().filter(s -> s.startsWith("create table")).count(), ddl.toString());
 		for (String statement : ddl) {
 			assertTrue(section.contains(normalised(statement)), "not in the section: " + statement);
@@ -55,14 +51,36 @@ class HoPaymentMethodTablesTest {
 		}
 	}
 
-	private static List<String> hibernateDdl() throws Exception {
+	@Test
+	@DisplayName("The columns added to ho_store are in Hibernate's form, each guarded")
+	void columnsOfTheStores() throws Exception {
+		String section = section();
+		String store = hibernateDdl(Store.class).stream().filter(s -> s.startsWith("create table ho_store ")).findFirst().get();
+		for (String column : new String[] { "owner_payment_methods varchar(20)", "payment_methods_version varchar(16)",
+				"payment_methods_refused varchar(16)", "payment_methods_refusal nvarchar(1000)" }) {
+			assertTrue(store.contains(", " + column + ","), column + ": " + store);
+			assertTrue(section.contains("if object_id(n'ho_store', n'u') is not null and col_length(n'ho_store', n'"
+					+ column.split(" ")[0] + "') is null alter table ho_store add " + column + ";"), column);
+		}
+	}
+
+	private static String section() throws Exception {
+		String whole;
+		try (InputStream in = HoPaymentMethodTablesTest.class.getResourceAsStream("/db/3.12.0/update.sql")) {
+			whole = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		}
+		return normalised(whole.substring(whole.indexOf("-- >>> section ho-payment-methods"),
+				whole.indexOf("-- <<< section ho-payment-methods")).replaceAll("(?m)--.*$", ""));
+	}
+
+	private static List<String> hibernateDdl(Class<?>... entities) throws Exception {
 		StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
 				.applySetting(AvailableSettings.DIALECT, "org.hibernate.dialect.SQLServer2012Dialect")
 				.applySetting("hibernate.temp.use_jdbc_metadata_defaults", "false").build();
 		Path file = Files.createTempFile("ho-payment-methods-ddl", ".sql");
 		try {
 			MetadataSources sources = new MetadataSources(registry);
-			for (Class<?> entity : ENTITIES) {
+			for (Class<?> entity : entities) {
 				sources.addAnnotatedClass(entity);
 			}
 			Metadata metadata = sources.getMetadataBuilder().applyPhysicalNamingStrategy(new SpringPhysicalNamingStrategy())

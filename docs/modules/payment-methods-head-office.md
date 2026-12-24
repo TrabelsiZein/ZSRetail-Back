@@ -97,6 +97,24 @@ A refused version is asked again by the copies down (30 minutes) or "Run now", a
 `{state, version, receivedAt, reason, details}`, with `state` one of `RECEIVED`, `WAITING` (not received yet), `REFUSED` (then `reason` and
 `details`), `HEAD_OFFICE_NOT_READY` (the list is not validated, or the head office is older).
 
+## The state of each store, at the head office
+
+A store with the setting tells it in its own heartbeat (`paymentMethods: {version, refusedVersion, reason, details}`), saved in the same
+update of `ho_store` as before: no more call, no more query. `GET /admin/headoffice/payment-methods/stores` (the right of the Stores
+page, or of the payment methods): `[{storeId, code, state, reason, details}]`.
+
+| `state` | Meaning |
+|---|---|
+| `NOT_FOLLOWING` | The store decides its payment methods itself |
+| `NOT_VALIDATED` | It waits, but nobody validated the list at the head office |
+| `RECEIVED` | It has the present list |
+| `WAITING` | It does not have the present list yet (a few minutes after a change; a few seconds after its start) |
+| `REFUSED` | It cannot apply the present list and keeps its own: `reason` and `details` of the table above |
+| `TOO_OLD` | Its version is before 3.12.0 |
+| `UNKNOWN` | It never called the head office |
+
+A store that stopped calling keeps its last state: read it with the page's own "last contact".
+
 ## Where the code is
 
 | What | Where |

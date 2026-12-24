@@ -38,9 +38,30 @@ public class HeadOfficeHeartbeatDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Boolean loyaltyEnabled;
 
+	/**
+	 * 3.12.0 (ZEN): where this store is with the head office's list of payment methods; only from a store whose payment methods
+	 * are the head office's. An older head office ignores it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private PaymentMethods paymentMethods;
+
+	/** The version of the list the store applied since its start; and, when the last list was refused, its version and why. */
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class PaymentMethods {
+		private String version;
+		private String refusedVersion;
+		/** CODE_OTHER_TYPE, BEHAVIOUR_USED... (docs/modules/payment-methods-head-office.md). */
+		private String reason;
+		private Map<String, String> details;
+	}
+
 	/** As sent before 3.10.0. */
 	public HeadOfficeHeartbeatDTO(String appVersion, Map<String, String> ownership, List<String> salesUpstreams) {
-		this(appVersion, ownership, salesUpstreams, null);
+		this(appVersion, ownership, salesUpstreams, null, null);
 	}
 
 	/** The version only, as sent before task 3.6. */

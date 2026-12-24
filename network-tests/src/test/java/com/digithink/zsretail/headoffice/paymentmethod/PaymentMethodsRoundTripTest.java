@@ -7,11 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -28,16 +32,31 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.http.MediaType;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.client.ExpectedCount;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestTemplate;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
 import com.digithink.zsretail.core.link.dto.PaymentMethodListDTO;
 import com.digithink.zsretail.core.model.PaymentMethod;
+import com.digithink.zsretail.core.model.enumeration.ConfigType;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
+import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.support.InMemoryStock;
+import com.digithink.zsretail.headoffice.controller.HeadOfficeHeartbeatAPI;
+import com.digithink.zsretail.headoffice.repository.StoreRepository;
+import com.digithink.zsretail.headoffice.service.StoreService;
 import com.digithink.zsretail.store.dto.SessionReportTicketDTO;
 import com.digithink.zsretail.store.holink.client.HeadOfficeClient;
 import com.digithink.zsretail.store.holink.dto.HeadOfficeCallResult;
@@ -57,6 +76,7 @@ import com.digithink.zsretail.store.holink.service.LinkExchangeLog;
 import com.digithink.zsretail.store.holink.service.PaymentMethodsDownHandler;
 import com.digithink.zsretail.store.paymentmethod.StorePaymentBed;
 import com.digithink.zsretail.support.Installations;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * 3.12.0 (ZEN): the payment methods from the head office's page to a sale and a closing at the store. Both sides are real, each on
@@ -72,7 +92,7 @@ class PaymentMethodsRoundTripTest {
 
 	private HoPaymentBed office;
 	private StorePaymentBed store;
-	private HeadOfficeClient client;
+	private String decides = "HEAD_OFFICE";
 	private final List<LinkExchange> exchanges = new ArrayList<>();
 	private PaymentMethodsDownHandler handler;
 	private HeartbeatJob heartbeat;
@@ -85,18 +105,56 @@ class PaymentMethodsRoundTripTest {
 	void setUp() throws Exception {
 		office = new HoPaymentBed("payments_office").usual();
 		store = new StorePaymentBed("payments_store").usual();
-		client = mock(HeadOfficeClient.class);
-		when(client.heartbeat()).thenAnswer(call -> down
-				? HeadOfficeCallResult.failure(HeadOfficeLinkState.OFFLINE, "connection refused")
-				: HeadOfficeCallResult.online("2026-12-24T10:00:00.000+01:00")
-						.withPaymentMethodsVersion(olderHeadOffice ? null : office.lists.version()));
-		when(client.pull(eq(DataDomain.PAYMENT_METHODS), any(), anyInt())).thenAnswer(call -> {
+		store.setting("DEFAULT_LOCATION", "S1", ConfigType.STRING);
+		start();
+	}
+
+	/** The store's client: its heartbeat in JSON to the head office's API, its pull to the head office's feed. */
+	private HeadOfficeClient client() {
+		StoreService stores = new StoreService();
+		InMemoryStock.set(stores, StoreService.class, "storeRepository", office.context.getBean(StoreRepository.class));
+		HeadOfficeHeartbeatAPI api = new HeadOfficeHeartbeatAPI(stores);
+		if (!olderHeadOffice) {
+			InMemoryStock.set(api, HeadOfficeHeartbeatAPI.class, "paymentMethods", office.lists);
+		}
+		RestTemplate rest = new RestTemplate();
+		MockRestServiceServer.bindTo(rest).build().expect(ExpectedCount.manyTimes(), requestTo("http://ho/api/ho/heartbeat"))
+				.andRespond(request -> {
+					if (down) {
+						throw new java.net.ConnectException("connection refused");
+					}
+					ObjectMapper json = new ObjectMapper();
+					HeadOfficeHeartbeatDTO body = json.readValue(((MockClientHttpRequest) request).getBodyAsString(),
+							HeadOfficeHeartbeatDTO.class);
+					TransactionTemplate transaction = new TransactionTemplate(
+							office.context.getBean(PlatformTransactionManager.class));
+					return withSuccess(json.writeValueAsString(transaction.execute(status -> api.heartbeat(office.store("S1"), body))),
+							MediaType.APPLICATION_JSON).createResponse(request);
+				});
+		MockEnvironment file = new MockEnvironment().withProperty("node.type", "STORE").withProperty("headoffice.url", "http://ho/api")
+				.withProperty("headoffice.api-key", "k").withProperty("ownership.payment-methods", decides);
+		ApplicationModeService mode = new ApplicationModeService();
+		InMemoryStock.set(mode, ApplicationModeService.class, "environment", file);
+		ReflectionTestUtils.invokeMethod(mode, "initOwnership");
+		HeadOfficeClient real = spy(new HeadOfficeClient(rest, store.context.getBean(GeneralSetupService.class), "http://ho/api",
+				"k", "3.12.0", mode));
+		if ("HEAD_OFFICE".equals(decides)) {
+			ReflectionTestUtils.setField(real, "paymentMethods", new StaticListableBeanFactory(
+					Collections.singletonMap("s1", handler)).getBeanProvider(PaymentMethodsDownHandler.class));
+		}
+		doAnswer(call -> {
 			pulls++;
 			return down ? PullAnswer.failed(HeadOfficeCallResult.failure(HeadOfficeLinkState.OFFLINE, "connection refused"))
 					: PullAnswer.delivered(office.feed.pull(office.store("S1"), "payment_methods", call.getArgument(1),
 							call.getArgument(2)));
-		});
-		start();
+		}).when(real).pull(eq(DataDomain.PAYMENT_METHODS), any(), anyInt());
+		return real;
+	}
+
+	/** What the head office's page "Stores" says of this store. */
+	private String atTheOffice() {
+		StorePaymentMethodsState state = (StorePaymentMethodsState) ((List<?>) office.list.stores().getBody()).get(0);
+		return state.getState() + (state.getReason() == null ? "" : " " + state.getReason() + " " + state.getDetails());
 	}
 
 	@AfterEach
@@ -109,6 +167,7 @@ class PaymentMethodsRoundTripTest {
 	private void start() {
 		handler = new PaymentMethodsDownHandler(store.writer, store.context.getBean(DownRecordLog.class),
 				store.context.getBean(PlatformTransactionManager.class));
+		HeadOfficeClient client = client();
 		LinkExchangeRepository log = mock(LinkExchangeRepository.class);
 		when(log.save(any())).thenAnswer(call -> {
 			exchanges.add(call.getArgument(0));
@@ -154,8 +213,10 @@ class PaymentMethodsRoundTripTest {
 		heartbeat.run();
 		assertEquals(0, pulls, "not validated: nothing asked");
 		assertEquals("HEAD_OFFICE_NOT_READY", handler.state().get("state").toString());
+		assertEquals("NOT_VALIDATED", atTheOffice());
 
 		office.list.validate();
+		assertEquals("WAITING", atTheOffice());
 		LinkJobRun run = heartbeat.run();
 		assertTrue(run.isRunAgainSoon(), "the next heartbeat tells the head office soon");
 		assertEquals(1, pulls);
@@ -178,6 +239,7 @@ class PaymentMethodsRoundTripTest {
 						.collect(Collectors.toList()));
 
 		assertFalse(heartbeat.run().isRunAgainSoon());
+		assertEquals("RECEIVED", atTheOffice());
 		copiesDown.run();
 		assertEquals(1, pulls, "nothing new: no request, neither by the heartbeat nor by the copies down");
 	}
@@ -222,6 +284,10 @@ class PaymentMethodsRoundTripTest {
 		office.list.validate();
 		heartbeat.run();
 		String version = office.lists.version();
+		decides = "LOCAL";
+		client().heartbeat();
+		assertEquals("NOT_FOLLOWING", atTheOffice());
+		decides = "HEAD_OFFICE";
 		store.jdbc.update("update payment_method set name = 'Local' where code = 'CLIENT_CHEQUE'");
 		store.jdbc.update("update payment_method set active = false where code = 'TR'");
 		store.jdbc.update("update general_setup set valeur = '1' where code = 'PLAFOND_ESPECE'");
@@ -272,6 +338,8 @@ class PaymentMethodsRoundTripTest {
 		assertTrue(exchanges.stream().anyMatch(row -> row.getResult() == LinkJobResult.WARNING), "a line of the exchange log");
 
 		heartbeat.run();
+		assertEquals("REFUSED CODE_OTHER_TYPE {code=VIR, storeName=Virement local, storeType=CLIENT_TPE, headOfficeType=}",
+				atTheOffice());
 		assertEquals(1, pulls);
 		copiesDown.run();
 		assertEquals(2, pulls);
@@ -290,6 +358,8 @@ class PaymentMethodsRoundTripTest {
 		assertFalse(state.containsKey("reason"));
 		assertEquals("Chèque bancaire", name("CLIENT_CHEQUE"));
 		assertEquals("Virement", name("VIREMENT"));
+		heartbeat.run();
+		assertEquals("RECEIVED", atTheOffice());
 	}
 
 	@Test
@@ -311,6 +381,7 @@ class PaymentMethodsRoundTripTest {
 	@DisplayName("An older head office announces nothing: the store asks nothing and keeps its methods")
 	void olderHeadOffice() {
 		olderHeadOffice = true;
+		start();
 		office.list.validate();
 		renameAtTheOffice("CLIENT_CHEQUE", "Chèque bancaire");
 		heartbeat.run();
@@ -318,6 +389,24 @@ class PaymentMethodsRoundTripTest {
 		assertEquals(0, pulls);
 		assertEquals("Chèque", name("CLIENT_CHEQUE"));
 		assertEquals("HEAD_OFFICE_NOT_READY", handler.state().get("state").toString());
+	}
+
+	@Test
+	@DisplayName("A store before 3.12.0 names no payment methods: too old at the head office, told nothing; one that never called:"
+			+ " unknown")
+	void olderStore() {
+		office.list.validate();
+		office.store("S1");
+		assertEquals("UNKNOWN", atTheOffice());
+		StoreService stores = new StoreService();
+		InMemoryStock.set(stores, StoreService.class, "storeRepository", office.context.getBean(StoreRepository.class));
+		HeadOfficeHeartbeatAPI api = new HeadOfficeHeartbeatAPI(stores);
+		InMemoryStock.set(api, HeadOfficeHeartbeatAPI.class, "paymentMethods", office.lists);
+		HeadOfficeHeartbeatDTO older = new HeadOfficeHeartbeatDTO("3.11.0", Collections.singletonMap("PROMOTIONS", "HEAD_OFFICE"),
+				Collections.emptyList());
+		assertNull(new TransactionTemplate(office.context.getBean(PlatformTransactionManager.class))
+				.execute(status -> api.heartbeat(office.store("S1"), older)).getPaymentMethodsVersion());
+		assertEquals("TOO_OLD", atTheOffice());
 	}
 
 	@Test

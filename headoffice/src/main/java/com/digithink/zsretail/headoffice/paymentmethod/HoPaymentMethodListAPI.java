@@ -1,5 +1,6 @@
 package com.digithink.zsretail.headoffice.paymentmethod;
 
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -18,6 +19,8 @@ import com.digithink.zsretail.core.link.dto.PaymentMethodListDTO;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.PaymentMethodService;
 import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
+import com.digithink.zsretail.headoffice.model.Store;
+import com.digithink.zsretail.headoffice.repository.StoreRepository;
 
 /**
  * 3.12.0 (ZEN): the list of payment methods a head office sends to its stores (the methods themselves: PaymentMethodAPI).
@@ -28,11 +31,17 @@ import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
 @ConditionalOnInstallation(Installation.HEAD_OFFICE)
 public class HoPaymentMethodListAPI {
 
+	/** The Stores page's right. */
+	static final String STORES_PERMISSION = "read:admin-headoffice-stores";
+
 	private final HoPaymentMethodLists lists;
 	private final HoReceivedPaymentCodes received;
 	private final CurrentUserProvider users;
+	private final StoreRepository stores;
 
-	public HoPaymentMethodListAPI(HoPaymentMethodLists lists, HoReceivedPaymentCodes received, CurrentUserProvider users) {
+	public HoPaymentMethodListAPI(HoPaymentMethodLists lists, HoReceivedPaymentCodes received, CurrentUserProvider users,
+			StoreRepository stores) {
+		this.stores = stores;
 		this.lists = lists;
 		this.received = received;
 		this.users = users;
@@ -62,6 +71,22 @@ public class HoPaymentMethodListAPI {
 		state.put("missingCodes", received.missingFrom(content.getMethods().stream()
 				.map(PaymentMethodListDTO.Method::getCode).collect(Collectors.toList())));
 		return ResponseEntity.ok(state);
+	}
+
+	/**
+	 * For the Stores page: [{storeId, code, state, reason, details}], every store. No question to the stores: what their
+	 * heartbeats told.
+	 */
+	@GetMapping("/stores")
+	public ResponseEntity<?> stores() {
+		if (!users.currentUserHasPermission(STORES_PERMISSION)
+				&& !users.currentUserHasPermission(AcceptedTicketAPI.HEAD_OFFICE_READ_PERMISSION) && !canWrite()) {
+			return refused(HttpStatus.FORBIDDEN, new Refusal("FORBIDDEN", "The state of the stores needs the right "
+					+ STORES_PERMISSION + "."));
+		}
+		String version = lists.version();
+		return ResponseEntity.ok(stores.findAll().stream().sorted(Comparator.comparing(Store::getCode))
+				.map(store -> StorePaymentMethodsState.of(store, version)).collect(Collectors.toList()));
 	}
 
 	/** The list is ready: the stores may receive it. 409 REQUIRED_METHOD without an active cash and return voucher. */

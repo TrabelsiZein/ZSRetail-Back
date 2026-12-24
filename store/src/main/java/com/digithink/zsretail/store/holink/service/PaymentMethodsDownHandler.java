@@ -12,6 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
 import com.digithink.zsretail.core.link.dto.PaymentMethodListDTO;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.store.holink.dto.DownApplyResult;
@@ -182,9 +183,17 @@ public class PaymentMethodsDownHandler implements DownHandler {
 		});
 	}
 
-	/** What happened since the start, for the heartbeat (no query); null: nothing yet. */
-	public Outcome sinceTheStart() {
-		return last;
+	/** What the next heartbeat tells the head office; empty until this start applied or refused a list. No query. */
+	public HeadOfficeHeartbeatDTO.PaymentMethods report() {
+		HeadOfficeHeartbeatDTO.PaymentMethods report = new HeadOfficeHeartbeatDTO.PaymentMethods();
+		Outcome outcome = last;
+		if (outcome != null) {
+			report.setVersion(outcome.getVersion());
+			report.setRefusedVersion(outcome.getRefusedVersion());
+			report.setReason(outcome.getReason());
+			report.setDetails(outcome.getDetails());
+		}
+		return report;
 	}
 
 	/**

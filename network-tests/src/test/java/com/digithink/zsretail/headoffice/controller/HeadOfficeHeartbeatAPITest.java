@@ -115,6 +115,7 @@ class HeadOfficeHeartbeatAPITest {
 							row.setOwnerSupply((String) args[7]);
 							row.setReportedSalesUpstreams((String) args[8]);
 							row.setLoyaltyEnabled((Boolean) args[9]);
+							row.setOwnerPaymentMethods((String) args[10]);
 							return 1;
 						default:
 							throw new UnsupportedOperationException("Unexpected call: StoreRepository." + method.getName());

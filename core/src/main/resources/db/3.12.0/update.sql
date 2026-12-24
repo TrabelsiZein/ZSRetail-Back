@@ -113,6 +113,19 @@ IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_payment_method_li
 	create table ho_payment_method_list (id bigint identity not null, changed_at datetime2 not null, validated_at datetime2 not null,
 		validated_by nvarchar(255) not null, version varchar(16) not null, primary key (id));
 GO
+-- What each store's heartbeat tells of them: who decides, the version it applied, the version it refused and why.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'owner_payment_methods') IS NULL
+	alter table ho_store add owner_payment_methods varchar(20);
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'payment_methods_version') IS NULL
+	alter table ho_store add payment_methods_version varchar(16);
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'payment_methods_refused') IS NULL
+	alter table ho_store add payment_methods_refused varchar(16);
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'payment_methods_refusal') IS NULL
+	alter table ho_store add payment_methods_refusal nvarchar(1000);
+GO
 -- <<< section ho-payment-methods
 
 -- >>> section release-notes

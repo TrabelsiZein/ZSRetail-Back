@@ -111,6 +111,9 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   ticket never used is deleted, the four settings and the conventions follow. A conflict refuses the whole list with its reason
   and the store keeps its own (`CODE_OTHER_TYPE`, `BEHAVIOUR_USED`, `REQUIRED_METHOD`...). `GET /payment-method/head-office-state`
   tells the store's page. A scanned ticket is read by an active line before one switched off.
+- **Step B6, DB script**: each store's state for the Stores page (`GET /admin/headoffice/payment-methods/stores`): received, waiting,
+  refused with the reason, the list not validated, the store decides itself, version too old. Told in the store's heartbeat, saved
+  in the same update as before (four columns of `ho_store`).
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

@@ -12,6 +12,8 @@ import javax.persistence.EnumType;
 import javax.persistence.Enumerated;
 import javax.persistence.Table;
 
+import org.hibernate.annotations.Nationalized;
+
 import com.digithink.zsretail.core.model._BaseEntity;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.model.enumeration.DataOwner;
@@ -267,10 +269,32 @@ public class Store extends _BaseEntity {
 	@Column(name = "loyalty_enabled")
 	private Boolean loyaltyEnabled;
 
+	/** 3.12.0: DataOwner name the store reported for PAYMENT_METHODS; null: unknown, or a store before 3.12.0. */
+	@JsonIgnore
+	@Column(name = "owner_payment_methods", length = 20)
+	private String ownerPaymentMethods;
+
+	/** 3.12.0: the version of the payment methods' list the store reported as applied since its start; null: none. */
+	@JsonIgnore
+	@Column(name = "payment_methods_version", length = 16)
+	private String paymentMethodsVersion;
+
+	/** 3.12.0: the version of the list the store refused last, null: none; and why, JSON {reason, details}. */
+	@JsonIgnore
+	@Column(name = "payment_methods_refused", length = 16)
+	private String paymentMethodsRefused;
+
+	public static final int PAYMENT_METHODS_REFUSAL_LENGTH = 1000;
+
+	@JsonIgnore
+	@Nationalized
+	@Column(name = "payment_methods_refusal", length = PAYMENT_METHODS_REFUSAL_LENGTH)
+	private String paymentMethodsRefusal;
+
 	/**
 	 * Task 3.6: DataDomain name to DataOwner name as the store reported it at its last heartbeat, in DataDomain order
 	 * (the shape of GET /config "ownership"); null when the store reported nothing (unknown). A domain whose report
-	 * could not be read is null.
+	 * could not be read is null. 3.12.0: PAYMENT_METHODS only when they are the head office's.
 	 */
 	@JsonProperty("ownership")
 	public Map<String, String> getOwnership() {
@@ -284,6 +308,9 @@ public class Store extends _BaseEntity {
 		ownership.put(DataDomain.PROMOTIONS.name(), ownerPromotions);
 		ownership.put(DataDomain.LOYALTY.name(), ownerLoyalty);
 		ownership.put(DataDomain.SUPPLY.name(), ownerSupply);
+		if (DataOwner.HEAD_OFFICE.name().equals(ownerPaymentMethods)) {
+			ownership.put(DataDomain.PAYMENT_METHODS.name(), ownerPaymentMethods);
+		}
 		return ownership;
 	}
 
