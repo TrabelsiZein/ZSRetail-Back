@@ -528,7 +528,7 @@ being typed gives on a few carts. It saves nothing and reads no table; also on a
 - **A draft not finished**, or a value that means nothing (0 %, 101 %, 1.5 piece, an unknown kind): 200 with `rows` empty.
 - **One formula each**: `PromotionOffer` in core holds the engine's rules (the free pieces, the pieces of B a purchase opens, the
   ticket discount, the two minimums) and `PromotionCalculationService` calls them; the discounts are `LineDiscounts` and
-  `PromotionExtra`. The money off B is worked out by the till (`computeCrossDiscountAmount`), the engine giving the pieces only.
+  `PromotionExtra`. The money off B is worked out by the engine since 3.12.0 (`lineResults`).
 - **The offer alone**: no ERP discount, no other promotion, the promotion in force.
 - Tests: `PromotionExampleTest`, `PromotionExampleEngineTest` (each row against the engine for the same cart).
 
@@ -743,7 +743,7 @@ is priced exactly as before.
   promotion with 0 free piece of its own (decision C) shows the promotion's name as a badge (`freeGroupLine`). A line
   keeps `navItemNo` (an ITEM code on an ERP item number re-prices its variants' lines), `freePromotionId` and
   `acrossLines`. Recall and pending list: the ticket's lines go with each question. Payment: its price questions carry
-  the cart; a code with `getNavItemNo` is refused there as one with `getItemId`. Split bill (decision D): a line that
+  the cart; a "buy A, get B" code is accepted there since 3.12.0. Split bill (decision D): a line that
   counts in a free promotion giving a free piece to another line (taken by it, 0 of its own) is not paid alone either.
 - Tests: `PromotionAcrossLinesTest` (NAV item two variants, repeat per group, hint on the last line, 6b, group,
   section, famille and levels, all items, decision C, one line as before, unrelated lines, cross buy side, free item on
@@ -1102,6 +1102,25 @@ The price at the scan reads these offers for an item with a discount of its own,
 For another item the price comes 0.4 s later, with the cart pass. The explanation of a line ("The promotions of an item") reads them in a
 cart, one query, so it always says the cart's price. Test: `PromotionCrossBestPriceTest`, `ItemDiscountCrossTest`.
 
+**The till and the payment page** (steps 7 and 8). Both apply `lineResults` to every line of every ticket, a card or a member or not,
+and add nothing: B's price, its promotion's name and its badge are the ones of the offer applied. `crossProductAdjustments` gives the POS
+screen its two messages only. The payment page accepts the code of a "buy A, get B". "Paiement" waits for the cart's last
+calculation; when it fails, the screen stays once, and pressed again the payment page opens.
+
+**A line with a discount typed by hand** (part 4; `CartItemDTO.manualDiscount`, `CartLine.manual`). The till says it for each line of the
+cart, on every price question (`priceLine`, `libs/free-pieces.js`: source `MANUAL` and a discount above 0).
+- It keeps its discount: no promotion, no free piece, no "buy A, get B" on it. The piece goes to another line that may receive it.
+- It is not in a "buy N, get M free": the pieces paid there are at full price. "2+1" on 3 lines of 1 at 50, 60 and 100, the one at 50 with
+  10 % typed: 205 to pay and no free piece.
+- It counts as A in a "buy A, get B", and for the minimum quantity of a percentage or an amount, which counts every piece of its target.
+- Its answer in `lineResults` is its price before promotions; the till does not apply it (the typed discount stays).
+- Typing a discount on a line may make another line lose its free piece: the count has one line less, the total may go up.
+- Left out (a till of before): the calculation of before.
+- **It opens no right.** The field is read by the calculation only. At the sale `TillRightsGuard` reads the line's own discount and source,
+  whatever was said here: without the right, 403. The check of a member's prices and of a split table (`MemberSaleCheck`,
+  `SplitTicketDiscount`) take the line as typed by the same rule (`LineDiscounts.typed`), so they find the till's total.
+- Test: `PromotionManualLineTest`, `PromotionRandomCartsTest.typedDiscounts` (1,500 drawn carts), `TillRightsGuardTest`, `MemberSaleCheckTest`.
+
 **How many ways a cart tries** (`settle`, `Search`). There is no fixed number of ways any more (200 before): the limit is the work,
 `WORK` = 60,000 lines priced per cart, so it follows the size of the cart: 12,000 ways for 5 lines, 1,000 for 60.
 - **Lines that share nothing are worked out apart** (`Cart.groups`): two lines are together only when one promotion counts the pieces
@@ -1421,7 +1440,7 @@ active). B4 adds one for the member prices alone: **a ticket none of whose promo
 - **A member added, changed or taken off** (searched, scanned, just enrolled, "Retirer"): one cart pass prices every line
   again, a manual discount kept. The same when the head office's answer moves the member's level, on both screens; on the
   payment page a total that changes is said.
-- **The payment page applies the cart pass's lines** for a ticket with a member, as it does with a convention card. The
+- **The payment page applies the cart pass's lines**, for every ticket since 3.12.0 (before, with a member or a card). The
   HT and the VAT follow every new total of this page, with or without a member (`discounts.md`).
 - **The mark "Prix membre"** on the cart line and on the ticket's offer ("Promo" row), from `memberPrice`; a line taken back
   from a held ticket has it from its promotion (`memberOnly`). Not on the printed ticket: a convention price has no mark
@@ -1438,7 +1457,7 @@ active). B4 adds one for the member prices alone: **a ticket none of whose promo
 - **A promo code that no longer applies** (3.10.0, `src/libs/promo-code-check.js`): after a cart pass, each code its answer
   does not use is asked again (`GET /price-calculate/promo-code/{code}`). Refused for the member or the level, switched off,
   ended or deleted: its chip is taken off, one message says it, one event a code is written (`PROMO_CODE_DROPPED`, `event-log.md`). A convention's refusals (card, limits) and no answer keep
-  the chip. On the payment page only for a ticket with a member or a card: the others' lines are not priced again there.
+  the chip. On both screens, for every ticket since 3.12.0.
 - **"Paiement"** prices the ticket a last time before the payment page: a member price it takes off or changes is said with
   the new total, in the words of a refused payment (`sayMemberPricesMoved`).
 - **A table paid in parts**: the window shows the server's sentence (`MEMBER_SALE_SPLIT`). Once the member, or the member

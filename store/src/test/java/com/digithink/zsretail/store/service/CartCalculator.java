@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
  * <li>a line may leave it for its own discount, an equal promotion, or a "buy A, get B";</li>
  * <li>one "buy A, get B" per item B, of the highest priority; never on a line of a "buy N, get M free"; at a discount, only when
  * it takes more off than the line's other price;</li>
+ * <li>a line with a discount typed by hand takes nothing; it counts as A and for a minimum quantity, never in a "buy N, get M free";</li>
  * <li>free or discounted pieces: the cheapest first, then the lowest percentage of its own, the item, the quantity.</li>
  * </ul>
  */
@@ -35,9 +36,11 @@ final class CartCalculator {
 	static final class Line {
 		final int item, quantity, own;
 		final long price;
+		final boolean manual;
 
 		/** price: one piece, in millimes; own: the item's percentage, 0 without one. */
-		Line(int item, int quantity, long price, int own) {
+		Line(int item, int quantity, long price, int own, boolean manual) {
+			this.manual = manual;
 			this.item = item;
 			this.quantity = quantity;
 			this.price = price;
@@ -100,7 +103,7 @@ final class CartCalculator {
 		}
 		for (Line line : lines) {
 			int top = given.keySet().stream().filter(o -> o.gives.contains(line.item)).mapToInt(o -> o.priority).max().orElse(-1);
-			if (top >= 0) {
+			if (top >= 0 && !line.manual) {
 				choices.put(line.item, given.keySet().stream().filter(o -> o.gives.contains(line.item) && o.priority == top)
 						.collect(Collectors.toList()));
 			}
@@ -146,7 +149,7 @@ final class CartCalculator {
 			return;
 		}
 		choose(steps, at, before, now, here, line + 1, next); // as it is: open, or taken before
-		if (now[line] == OPEN) {
+		if (now[line] == OPEN && !lines.get(line).manual) {
 			for (int o : here) {
 				if (offers.get(o).on(lines.get(line))) {
 					next[line] = o;
@@ -169,7 +172,7 @@ final class CartCalculator {
 					targeted += before[i] == OPEN ? pieces : 0;
 					there += now[i] == OPEN ? pieces : 0;
 					in += next[i] == o ? pieces : 0;
-					stillOpen += next[i] == OPEN ? pieces : 0;
+					stillOpen += next[i] == OPEN && !lines.get(i).manual ? pieces : 0;
 				}
 			}
 			boolean free = offer.kind == Kind.FREE;
@@ -195,7 +198,7 @@ final class CartCalculator {
 	private int pieces(Offer offer, int[] now) {
 		int pieces = 0;
 		for (int i = 0; i < now.length; i++) {
-			pieces += now[i] == OPEN && offer.on(lines.get(i)) ? lines.get(i).quantity : 0;
+			pieces += now[i] == OPEN && !lines.get(i).manual && offer.on(lines.get(i)) ? lines.get(i).quantity : 0;
 		}
 		return pieces;
 	}
@@ -240,6 +243,10 @@ final class CartCalculator {
 		long total = 0;
 		for (int i : cheapestFirst) {
 			Line line = lines.get(i);
+			if (line.manual) { // the till takes its discount off
+				total += line.quantity * line.price * (100 - line.own) / 100;
+				continue;
+			}
 			Offer own = taken[i] >= 0 ? offers.get(taken[i]) : null;
 			boolean in = own != null && own.kind == Kind.FREE;
 			Offer cross = in ? null : choice.get(line.item);

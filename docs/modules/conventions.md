@@ -1009,7 +1009,7 @@ prices, within bounds, and recounts under a lock.
   total they give (before L4a it took only the ticket discount: a price asked again there, the card's "x", a promo
   code, lost the cap). The cart pass before the payment page applies them too (a Pay within 400 ms of a scan).
 - **A 409 `CONVENTION_SALE_LIMIT_*`**: not paid; the ticket, its summary and the payments typed kept; every line
-  priced again (`repriceForCard`, then the cart pass caps it anew), the new amount to pay shown (the difference to
+  priced again (the cart pass, which caps it anew), the new amount to pay shown (the difference to
   collect), one warning "Le plafond de la carte a changé : les prix ont été recalculés". A 400
   `CONVENTION_SALE_AMOUNT_INVALID`: its sentence (`serverErrors`, `libs/error-text.js`), priced again once.
 - **A capped table is not split** (`splitBlocked`: the split request carries no amount, the server would count the

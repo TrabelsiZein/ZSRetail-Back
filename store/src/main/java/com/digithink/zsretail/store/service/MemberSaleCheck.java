@@ -152,7 +152,8 @@ public class MemberSaleCheck {
 			goods += line.getLineTotalIncludingVat() != null ? line.getLineTotalIncludingVat()
 					: gross(line, line.getQuantity()) - LineDiscounts.money(gross(line, line.getQuantity()),
 							line.getDiscountPercentage(), line.getDiscountAmount());
-			items.add(new CartCalculateRequestDTO.CartItemDTO(line.getItemId(), pieces(line, paying), line.getUnitPrice()));
+			items.add(new CartCalculateRequestDTO.CartItemDTO(line.getItemId(), pieces(line, paying), line.getUnitPrice(),
+					LineDiscounts.typed(line.getDiscountSource(), line.getDiscountPercentage(), line.getDiscountAmount())));
 		}
 		// a promotion that asks for a code: the till had it, it is on the ticket
 		List<String> codes = new ArrayList<>();

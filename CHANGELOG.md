@@ -70,11 +70,16 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   and the ways tried follow the size of the cart (12,000 for 5 lines, 1,000 for 60). Of 750 carts with many equal promotions, 24 paid
   up to 200 TND too much, none now. A line that leaves a "buy N, get M free" is counted right for the next promotion: before, some
   pieces were forgotten in rare carts. Faster too (`docs/modules/promotion.md`, "How many ways a cart tries").
+- **The best price between promotions (ZEN): a line with a discount typed by hand.** The till says it (`manualDiscount` on each line of
+  `POST /price-calculate` and `/price-calculate/cart`, optional): the line gets no promotion, no free piece and no offer, is not counted in a
+  "buy N, get M free", still counts as A in a "buy A, get B"; the free piece goes to another line. Left out: as before. The right to
+  give a manual discount is checked at the sale as before, whatever this field says.
 
 ### Before deployment (a database at 3.11.0)
 1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0
    does not receive the discounts per item and sells at the full price: `stores-without` names them. Updated, it receives everything
    at its first heartbeat, without a new import.
+2. **In a store, the back end and the front together, then every POS page reloaded (F5)** (`docs/deploy-note.md`).
 
 ### Enhancements
 - The condition "soldés seulement / non soldés" of a promotion: soldé is now any discount before a promotion: the clearance price as

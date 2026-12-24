@@ -11,6 +11,11 @@ public final class LineDiscounts {
 	private LineDiscounts() {
 	}
 
+	/** 3.12.0: a discount typed by hand on the line, by its source, as the till says it to the engine (manualDiscount). */
+	public static boolean typed(String source, Double percentage, Double amount) {
+		return "MANUAL".equals(source) && (percentage != null && percentage > 0 || amount != null && amount > 0);
+	}
+
 	/** The line's discount in money: percentage > 0 first, else the amount > 0 at most the gross; 0 without either. */
 	public static double money(double grossTtc, Double percentage, Double amount) {
 		if (percentage != null && percentage > 0) {

@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
+import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
 import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
@@ -137,7 +138,8 @@ public class SplitTicketDiscount {
 		List<CartCalculateRequestDTO.CartItemDTO> items = new ArrayList<>();
 		for (SalesLine line : lines) {
 			if (line.getItem() != null && line.getQuantity() != null && line.getQuantity().signum() > 0) {
-				items.add(new CartCalculateRequestDTO.CartItemDTO(line.getItem().getId(), line.getQuantity(), line.getUnitPrice()));
+				items.add(new CartCalculateRequestDTO.CartItemDTO(line.getItem().getId(), line.getQuantity(), line.getUnitPrice(),
+						LineDiscounts.typed(line.getDiscountSource(), line.getDiscountPercentage(), line.getDiscountAmount())));
 			}
 		}
 		return pricing.calculateCartPromotion(ttc(lines), items, Collections.emptyList(), customerId, card, memberId);

@@ -282,6 +282,23 @@ class MemberSaleCheckTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0: a discount typed on another line: that line is not in the \"2 + 1\", as the till priced the ticket; without a"
+			+ " discount on it, saying MANUAL changes nothing")
+	void typedLine() throws Exception {
+		Promotion offer = engine.free("2+1", PromotionScope.ALL_ITEMS, 2, 1);
+		offer.setId(90L);
+		f.promotions.put(90L, offer);
+		m10.setScope(PromotionScope.ALL_ITEMS); // a's 10 % and the "2 + 1" are of one level: the offer takes three pieces
+		m10.setItem(null);
+		SaleLineDTO typed = line(b, "1");
+		typed.setDiscountSource("MANUAL");
+		refused(Moment.SALE, null, ticket(LEILA, promoted(a, "1", M10, 10), typed, line(c, "1")), MemberSaleCheck.PRICE_CHANGED);
+		typed.setDiscountPercentage(4.0);
+		typed.setDiscountAmount(2.0);
+		assertNotNull(save(Moment.SALE, null, ticket(LEILA, promoted(a, "1", M10, 10), typed, line(c, "1"))));
+	}
+
+	@Test
 	@DisplayName("To the millime: one above passes (the till's rounding), two are refused; a price lowered in the line's total"
 			+ " alone counts")
 	void millime() throws Exception {

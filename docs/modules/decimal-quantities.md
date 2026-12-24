@@ -171,7 +171,7 @@ the summary said.
   `displayOrder` keep the same reading.
 - **Promotions** (`PromotionCalculationService`): a line with a quantity not whole is not eligible for a promotion with a
   minimum quantity or a free quantity (`passesQuantityFilter`), and never counts as a buy line of buy X get Y; the till
-  never puts a cross-product discount on a decimal get line (`reconcileCrossAdjustments`, `computeCrossDiscountAmount`).
+  never puts a cross-product discount on a decimal get line (since 3.12.0 the engine alone decides it, `giveCross`).
   Percentage and fixed amount without a minimum: as in 2.2.0. A sale with a free quantity on a decimal line is refused
   by name (`SalesHeaderService.checkQuantities`).
 - **Guard, scoped** (Jackson's global setting unchanged): `WholeQuantityDeserializer` on each remaining whole-number

@@ -153,6 +153,22 @@ class TillRightsGuardTest {
 		assertTrue(rights.log.isEmpty());
 	}
 
+	@Test
+	@DisplayName("3.12.0: a line said manual to the price calculation gets nothing at the sale: its discount asks the right, whatever the"
+			+ " request adds (the flag, a promotion, a free piece)")
+	void saidManualOpensNothing() throws Exception {
+		rights.promotion(50, true);
+		ProcessSaleRequestDTO.SaleLineDTO line = new com.fasterxml.jackson.databind.ObjectMapper()
+				.configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+				.readValue("{\"itemId\":1,\"quantity\":1,\"unitPrice\":20,\"discountSource\":\"MANUAL\",\"manualDiscount\":true,"
+						+ "\"discountPercentage\":10,\"discountAmount\":2,\"promotionId\":50,\"freeQuantity\":1}",
+						ProcessSaleRequestDTO.SaleLineDTO.class);
+		TillRightRequiredException refused = refused(() -> checkSale(sale(line), cashier));
+		assertEquals(LINE, refused.getAction());
+		assertEquals(Integer.valueOf(0), refused.getLineIndex());
+		assertDoesNotThrow(() -> checkSale(sale(line), holder), "the role's right");
+	}
+
 	private static ProcessSaleRequestDTO.SaleLineDTO promoted(long itemId, Long promotionId, Double percentage) {
 		ProcessSaleRequestDTO.SaleLineDTO line = line(itemId, "PROMOTION", percentage, 1.0);
 		line.setPromotionId(promotionId);

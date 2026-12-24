@@ -598,7 +598,7 @@ public class PromotionCalculationService {
 				}
 				units.put(offer, given);
 				for (CartLine line : lines) {
-					if (offer.givesOn(line.item)) {
+					if (!line.manual && offer.givesOn(line.item)) {
 						List<CrossOffer> held = on.computeIfAbsent(line.item.getId(), id -> new ArrayList<>());
 						if (!held.contains(offer) && (held.isEmpty() || priority(held.get(0).promotion) == priority(offer.promotion))) {
 							held.add(offer);
@@ -663,7 +663,7 @@ public class PromotionCalculationService {
 		}
 
 		List<CrossOffer> on(CartLine line) {
-			return on.getOrDefault(line.item.getId(), List.of());
+			return line.manual ? List.of() : on.getOrDefault(line.item.getId(), List.of());
 		}
 	}
 
@@ -751,7 +751,7 @@ public class PromotionCalculationService {
 	private void giveCross(Cart cart, Map<CartLine, ItemPromotions> found, List<CartLine> lines, Map<Long, CrossOffer> choice,
 			Function<CartLine, PriceCalculateResponseDTO> other) {
 		lines.forEach(line -> found.get(line).clearCross());
-		List<CartLine> open = cheapestFirst(lines).stream().filter(line -> line.pieces() > 0 && !takenByFree(found.get(line))
+		List<CartLine> open = cheapestFirst(lines).stream().filter(line -> line.pieces() > 0 && !line.manual && !takenByFree(found.get(line))
 				&& choice.containsKey(line.item.getId())).collect(Collectors.toList());
 		Map<CrossOffer, Integer> left = new HashMap<>(cart.units);
 		for (CartLine line : open) {
@@ -1293,7 +1293,8 @@ public class PromotionCalculationService {
 				BigDecimal quantity = line.getQuantity();
 				PricingResult pricing = pricing(lineItem, quantity, reads);
 				ItemPromotions one = findBestItemPromotion(lineItem, quantity, codes, PUBLIC, reads);
-				Priced alone = bestAlone(lineItem, quantity, pricing, one, codes, reads, member, convention);
+				Priced alone = line.isManualDiscount() ? withoutPromotion(lineItem, quantity, pricing, reads)
+						: bestAlone(lineItem, quantity, pricing, one, codes, reads, member, convention);
 				alone.answer.setAcrossLines(false);
 				response.getLineResults().add(alone.answer);
 				if (priced != null) {
@@ -1310,6 +1311,14 @@ public class PromotionCalculationService {
 		for (CartLine line : lines) {
 			PricingResult pricing = pricing(line.item, line.quantity, reads);
 			Priced found = prices.get(line);
+			if (line.manual) {
+				found.answer.setAcrossLines(false);
+				response.getLineResults().add(found.answer);
+				if (priced != null) {
+					priced.add(found);
+				}
+				continue;
+			}
 			ItemPromotions oneAlone = findBestItemPromotion(line.item, line.quantity, codes, PUBLIC, reads);
 			Priced alone = bestAlone(line.item, line.quantity, pricing, oneAlone, codes, reads, member, convention);
 			found.answer.setAcrossLines(!sameAnswer(found.answer, alone.answer));
@@ -1638,7 +1647,7 @@ public class PromotionCalculationService {
 				continue;
 			}
 			List<CartLine> given = cart == null ? List.of()
-					: cart.lines.stream().filter(line -> offer.givesOn(line.item)).collect(Collectors.toList());
+					: cart.lines.stream().filter(line -> !line.manual && offer.givesOn(line.item)).collect(Collectors.toList());
 			List<CartLine> its = given.stream().filter(line -> cart.chosen.get(line.item.getId()) == offer).collect(Collectors.toList());
 			if (given.isEmpty() ? !said.add(offer.navItemNo != null ? "nav:" + offer.navItemNo : "id:" + p.getGetItem().getId())
 					: its.isEmpty()) {
@@ -1917,6 +1926,12 @@ public class PromotionCalculationService {
 		return holder == null ? null : p -> holder.matches(p) && discountOnly(p);
 	}
 
+	/** 3.12.0: a line with a discount typed by hand: its price before any promotion (the till keeps the discount on it). */
+	private Priced withoutPromotion(Item item, BigDecimal quantity, PricingResult pricing, Reads reads) {
+		PriceCalculateResponseDTO answer = price(item, quantity, pricing, new ItemPromotions(reads.today));
+		return new Priced(item, quantity, answer, answer);
+	}
+
 	/** A line priced alone: its public promotions (one), then the member's and the convention's, when they run. */
 	private Priced bestAlone(Item item, BigDecimal quantity, PricingResult pricing, ItemPromotions one, List<String> codes,
 			Reads reads, Predicate<Promotion> member, ConventionRun convention) {
@@ -2177,14 +2192,24 @@ public class PromotionCalculationService {
 		final double price;
 		final double priceTtc;
 		int index;
-		/** The line asked (POST /price-calculate). */
+		/** The line asked (POST /price-calculate): never manual, it is asked to be priced. */
 		final boolean self;
+		/**
+		 * It has a discount typed by hand: it takes nothing, and a "buy N, get M free" does not count it (a piece paid for one is at
+		 * full price). It counts as the A of a "buy A, get B", and for the minimum quantity of a percentage or an amount.
+		 */
+		final boolean manual;
 		private final int pieces;
 		/** Its price: the item's own discount, the ERP's price or discount; null: not looked at yet. */
 		Boolean ownDiscount;
 		Boolean erpPrice;
 
 		CartLine(Item item, BigDecimal quantity, double price, int index, boolean self) {
+			this(item, quantity, price, index, self, false);
+		}
+
+		CartLine(Item item, BigDecimal quantity, double price, int index, boolean self, boolean manual) {
+			this.manual = manual;
 			this.item = item;
 			this.quantity = quantity;
 			this.price = price;
@@ -2247,7 +2272,7 @@ public class PromotionCalculationService {
 			}
 			Item item = items.get(line.getItemId());
 			if (item != null) {
-				lines.add(new CartLine(item, line.getQuantity(), priceOf(line, item), lines.size(), false));
+				lines.add(new CartLine(item, line.getQuantity(), priceOf(line, item), lines.size(), false, line.isManualDiscount()));
 			}
 		}
 		rank(lines, lines.stream().anyMatch(line -> ownDiscount(line, reads)), reads);
@@ -3059,11 +3084,11 @@ public class PromotionCalculationService {
 					reached.add(new ArrayList<>());
 					return list.size() - 1;
 				})).distinct().peek(p -> reached.get(p).add(line)).toArray();
-				may[i] = its.may.stream().mapToInt(p -> numbers.get(p.getId())).toArray();
+				may[i] = on[i].manual ? new int[0] : its.may.stream().mapToInt(p -> numbers.get(p.getId())).toArray();
 				erpPrice[i] = erp.test(on[i]);
 			}
 			promotions = list.toArray(new Promotion[0]);
-			lines = reached.stream().map(some -> some.stream().mapToInt(Integer::intValue).toArray()).toArray(int[][]::new);
+			lines = new int[promotions.length][];
 			free = new boolean[promotions.length];
 			discount = new boolean[promotions.length];
 			minimum = new int[promotions.length];
@@ -3071,6 +3096,8 @@ public class PromotionCalculationService {
 			for (int p = 0; p < promotions.length; p++) {
 				Promotion one = promotions[p];
 				free[p] = takenByFree(one) && one.getGetItem() == null && one.getGetNavItemNo() == null;
+				boolean notManual = free[p];
+				lines[p] = reached.get(p).stream().mapToInt(Integer::intValue).filter(i -> !notManual || !on[i].manual).toArray();
 				discount[p] = valueOf(one) > 0;
 				minimum[p] = one.getMinimumQuantity() == null ? 0 : one.getMinimumQuantity();
 				priority[p] = priority(one);

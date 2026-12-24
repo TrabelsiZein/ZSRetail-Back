@@ -43,6 +43,9 @@ On this PC `devenv\build.ps1` does the same for the dev instances (`C:\zsretail-
   It must answer `W. Central Africa Standard Time` (UTC+01:00 all year). Otherwise `tzutil /s "W. Central Africa Standard Time"` as an
   administrator, then restart the application. "Romance Standard Time" (Paris) shows the right time in winter and is one hour ahead in
   summer: a discount would start and end one hour early.
+- **Stores, 3.12.0: the back end and the front together**, never one alone, then **every POS page reloaded (F5)** before the first sale:
+  a page of 3.11.0 left open does not say which lines have a manual discount, does not show every "buy A, get B" on the payment page,
+  and a loyalty member's ticket with a manual discount may be refused ("prix changés"). Held tickets are kept.
 - **Head office, after the update to 3.12.0**: a user already signed in must sign out and in again to see "Importer des remises (Excel)".
 - **Upgrade of an existing installation**: change its outside file (below), then deploy the WAR of its type (a store:
   the store WAR; a head office: the head office WAR), after the database scripts of the version as before.

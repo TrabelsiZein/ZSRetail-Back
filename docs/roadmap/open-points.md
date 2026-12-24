@@ -59,12 +59,13 @@ Logged 2026-12-24. None is built.
 
 ## The best price between promotions: what is left (3.12.0, topic 2)
 
-Logged 2026-12-24. The back end is built (steps 1 to 6, `docs/modules/promotion.md`, "The best price between promotions").
+Logged 2026-12-24. The back end and the front are built (`docs/modules/promotion.md`, "The best price between promotions").
 
-- **The front, steps 7 and 8**: the till and the payment page read B's price in `lineResults`; without a card, the payment page does
-  not apply it yet. To deliver with the back end, never the back end alone.
-- **After the eight steps: a discount typed by hand.** A line with one is not told to the back end, which still gives it the pieces of
-  an offer. A flag on the line, in its own step.
+- **To deliver together**: the back end and the front, never one alone (`docs/deploy-note.md`).
+- **"Promotions of this item" on a line with a discount typed by hand** explains the line as if it had none: the offers it shows as
+  applied are not, the typed discount stays.
+- **A line's typed discount is lost** when its quantity or the customer changes on the POS screen, as before 3.12.0; a code no longer
+  removes it.
 - **The same B on two lines may pay less than on one**: each line has its own offer. Accepted.
 - **A very large group of equal promotions** (about ten lines and more that all share several "buy N, get M free" of one level and
   priority): the total is the lowest found within the time allowed, not proven the lowest ("How many ways a cart tries").

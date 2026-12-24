@@ -43,5 +43,15 @@ public class CartCalculateRequestDTO {
 		/** 2.2.1: up to 3 decimals when the store allows them (QuantityPolicy). */
 		private BigDecimal quantity;
 		private Double unitPrice;
+		/**
+		 * 3.12.0: the line has a discount typed by hand: no promotion, no free piece and no "buy A, get B" on it; it still counts as
+		 * A. For the calculation only: at the sale the line's discount is checked as any manual one (TillRightsGuard). Left out by
+		 * a till of before: false.
+		 */
+		private boolean manualDiscount;
+
+		public CartItemDTO(Long itemId, BigDecimal quantity, Double unitPrice) {
+			this(itemId, quantity, unitPrice, false);
+		}
 	}
 }

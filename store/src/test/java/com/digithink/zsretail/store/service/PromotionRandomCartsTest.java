@@ -87,6 +87,8 @@ class PromotionRandomCartsTest {
 
 	/** The promotions drawn: all of item groups, at priority 0. */
 	private boolean equalOnly;
+	/** One line in three has a discount typed by hand. */
+	private boolean typed;
 
 	/** A promotion drawn on the items 1 to n: "buy N, get M free", a percentage or an amount, or a "buy A, get B". */
 	private Promotion draw(Random random, int items, boolean cross) {
@@ -150,7 +152,7 @@ class PromotionRandomCartsTest {
 	}
 
 	private String cart(List<CartItemDTO> lines) {
-		return lines.stream().map(l -> l.getQuantity().toPlainString() + " x I" + l.getItemId() + " at "
+		return lines.stream().map(l -> (l.isManualDiscount() ? "typed " : "") + l.getQuantity().toPlainString() + " x I" + l.getItemId() + " at "
 				+ f.items.get(l.getItemId()).getUnitPrice() + f.itemDiscounts.stream().filter(d -> d.getCode().equals("I" + l.getItemId()))
 						.map(d -> " own " + d.getPercentage()).collect(Collectors.joining()))
 				.collect(Collectors.joining(", ")) + "; "
@@ -187,6 +189,14 @@ class PromotionRandomCartsTest {
 		assertTrue(with[0] > 15 && with[1] > 15, with[0] + ", " + with[1]);
 	}
 
+	@Test
+	@DisplayName("With lines at a discount typed by hand: nothing on them, the lowest total for the others")
+	void typedDiscounts() throws Exception {
+		typed = true;
+		int[] with = againstCalculator(31, 1500, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		assertTrue(with[0] > 200 && with[1] > 200, with[0] + ", " + with[1]);
+	}
+
 	/** So many drawn carts, each at the calculator's total; how many have an "N+M", and a "buy A, get B". */
 	private int[] againstCalculator(long seed, int count, ToIntFunction<Random> itemsOf, ToIntFunction<Random> promotionsOf)
 			throws Exception {
@@ -215,18 +225,29 @@ class PromotionRandomCartsTest {
 			if (items < 4 && random.nextInt(3) == 0) {
 				lines.add(line(1 + random.nextInt(items), 1 + random.nextInt(4)));
 			}
+			if (typed) {
+				lines.forEach(l -> l.setManualDiscount(random.nextInt(3) == 0));
+			}
 			Collections.shuffle(lines, random);
 			CartCalculateResponseDTO answer = pass(lines, null);
+			for (int i = 0; i < lines.size(); i++) {
+				PriceCalculateResponseDTO r = answer.getLineResults().get(i);
+				assertTrue(!lines.get(i).isManualDiscount() || r.getPromotionId() == null && r.getFreePromotionId() == null && pieces(r) == 0
+						&& r.getDiscountAmount() == null, "a promotion on a line with a typed discount, cart " + n);
+			}
 			long expected = CartCalculator.paid(lines.stream().map(l -> {
 				int id = l.getItemId().intValue();
 				return new CartCalculator.Line(id, l.getQuantity().intValue(), Math.round(f.items.get(l.getItemId()).getUnitPrice() * 1000),
-						f.itemDiscounts.stream().filter(d -> d.getCode().equals("I" + id)).mapToInt(d -> d.getPercentage().intValue()).sum());
+						f.itemDiscounts.stream().filter(d -> d.getCode().equals("I" + id)).mapToInt(d -> d.getPercentage().intValue()).sum(),
+						l.isManualDiscount());
 			}).collect(Collectors.toList()), f.promotions.stream().map(this::offer).collect(Collectors.toList()));
 			double total = total(answer, lines);
 			if (Math.round(total * 1000) != expected) {
 				wrong.add("cart " + n + ": " + total + ", the calculator " + expected / 1000.0 + ": " + cart(lines));
 			}
-			assertEquals(total, TillPays.cart(f, answer, lines.toArray(new CartItemDTO[0])), "a till of before, cart " + n);
+			if (!typed) { // a till of before does not say it
+				assertEquals(total, TillPays.cart(f, answer, lines.toArray(new CartItemDTO[0])), "a till of before, cart " + n);
+			}
 			carts++;
 			free += answer.getLineResults().stream().anyMatch(r -> freeOffer(r.getPromotionId())) ? 1 : 0;
 			cross += answer.getLineResults().stream().anyMatch(this::hasCross) ? 1 : 0;
