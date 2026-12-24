@@ -81,6 +81,13 @@ Logged 2026-12-24. The back end and the front are built (`docs/modules/promotion
 - **A scan shows B without the offer for 0.4 s**, until the cart pass, when B has no discount of its own and the ticket no member or
   convention: reading the offers at the scan would be one query more.
 
+## `index.html` is sent without a duration (3.12.0)
+
+Tomcat's `web.xml` of `ROOT` (outside the repositories) sets no `Cache-Control`: the browser may open its own copy of the page after
+an update. From 3.12.0 the page notices and reloads itself. The cleaner way, tested on Tomcat 9.0.43 and not delivered: Tomcat's
+`ExpiresFilter` in that `web.xml`, `ExpiresByType text/html` = `access plus 0 seconds`, dispatchers `REQUEST` and `ERROR` (the pages
+served by the 404 rule). The IIS file (`web.config`) already does it.
+
 ## Split bill of a table ticket (`SalesHeaderService.splitAndPay`)
 
 Seen 2026-11-02 (cost topic, step 2). Since 3.1.2 the lines paid apart leave the stock with their SALE movements, keep

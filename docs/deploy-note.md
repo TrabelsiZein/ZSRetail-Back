@@ -45,7 +45,17 @@ On this PC `devenv\build.ps1` does the same for the dev instances (`C:\zsretail-
   summer: a discount would start and end one hour early.
 - **Stores, 3.12.0: the back end and the front together**, never one alone, then **every POS page reloaded (F5)** before the first sale:
   a page of 3.11.0 left open does not say which lines have a manual discount, does not show every "buy A, get B" on the payment page,
-  and a loyalty member's ticket with a manual discount may be refused ("prix changés"). Held tickets are kept.
+  and a loyalty member's ticket with a manual discount may be refused ("prix changés"). **The customer may pay more on such a page**: a code
+  typed or removed at the payment loses the "buy A, get B" (200 paid instead of 150). Held tickets are kept.
+  - From 3.12.0 the back end refuses to save a ticket from a page of another version (409 `POS_PAGE_OLD`): "Page de caisse à recharger :
+    appuyez sur F5…", in the three languages. **A front not copied, or another version than the WAR's, therefore stops the sales**: check it
+    before leaving, one sale on each POS.
+  - **F5 always brings the new page**: Tomcat answers a reload with the files just copied, without a restart (checked on Tomcat 9.0.43 with
+    the `web.xml` we deliver). **Closing the window and opening it from the desktop icon may not**, the first time: Tomcat says no
+    duration for `index.html` and the browser may show its own copy for some days. So press F5 on each POS (right-click, "Actualiser",
+    without a keyboard). From 3.12.0 the page repairs this by itself.
+  - **A reload empties the cart in progress** (written in the event log, "Panier perdu au rechargement"): scan again. A held ticket is
+    kept, only the changes made since it was opened are lost. Update with no customer at the POS.
 - **After a change of the fiscal stamp** (on or off, or its amount, in General setup): reload every POS page (F5) of the store before the
   next sale. A page left open keeps the old amount: its totals, and a ticket promotion with a minimum amount, are then wrong.
 - **Head office, after the update to 3.12.0**: a user already signed in must sign out and in again to see "Importer des remises (Excel)".
