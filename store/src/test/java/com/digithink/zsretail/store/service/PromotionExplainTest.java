@@ -124,14 +124,19 @@ class PromotionExplainTest {
 		PriceCalculateResponseDTO price = g.engine.calculateItemPrice(itemId, q, null, codes, cart, card, member);
 		ItemPromotionsExplanationDTO ex = g.engine.explainItemPromotions(itemId, q, null, codes, cart, card, member);
 		PriceCalculateResponseDTO inCart = cart == null ? null : inCart(g, itemId, q, codes, cart, card, member);
-		if (inCart != null) { // 3.12.0, step 5: with the "buy A, get B" the price call does not read
-			inCart.setConvention(price.getConvention());
-			inCart.setConventionRefusal(price.getConventionRefusal());
-			inCart.setConventionLimit(price.getConventionLimit());
-			price = inCart;
-		}
 		String why = "item " + itemId + " x" + quantity + " codes " + codes + " cart " + cart + " card " + card
 				+ " member " + member + ": " + ex.getPromotions();
+		if (inCart != null) { // 3.12.0, step 5: without a member's run the price call does not read the "buy A, get B": the cart's answer without them
+			PriceCalculateResponseDTO without = g.withoutCrossOffers(() -> inCart(g, itemId, q, codes, cart, card, member));
+			for (PriceCalculateResponseDTO answer : List.of(inCart, without)) {
+				answer.setConvention(price.getConvention());
+				answer.setConventionRefusal(price.getConventionRefusal());
+				answer.setConventionLimit(price.getConventionLimit());
+			}
+			boolean read = member != null && g.promotions.stream().anyMatch(Promotion::isForMembers);
+			assertEquals(JSON.writeValueAsString(read ? inCart : without), JSON.writeValueAsString(price), "the price call and the cart pass, " + why);
+			price = inCart;
+		}
 		assertEquals(JSON.writeValueAsString(price), JSON.writeValueAsString(ex.getPrice()),
 				"the price call's own answer, " + why);
 		List<PromotionOfItemDTO> applied = ex.getPromotions().stream()

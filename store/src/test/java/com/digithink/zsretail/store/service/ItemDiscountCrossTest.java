@@ -141,14 +141,23 @@ class ItemDiscountCrossTest {
 	}
 
 	@Test
-	@DisplayName("One free and another offer at 50 %: one of them for B, the lowest amount: 80; a decimal quantity keeps its percentage")
+	@DisplayName("2 B, an offer at 50 % on one or on both: 150, 100; with another offer that gives one free: one offer for B, the lowest"
+			+ " amount: 80; a decimal quantity keeps its percentage")
 	void paidPiecesOnly() {
 		f.itemDiscount("I2", 20);
 		item(3, 10);
 		offer(50);
-		f.onItem(f.free("Y", PromotionScope.ITEM, 1, 1), 3).setGetNavItemNo("NB");
 		f.items.get(B).setNavItemNo("NB");
-		assertB(80, "SALES_DISCOUNT", line(A, 1), line(B, 2), line(3, 1)); // one free, the other at 20 %; 130 with one at 50 %
+		assertB(150, "PROMOTION", line(A, 1), line(B, 2), line(3, 1)); // one at 50 %, the other at its price: under 160, both at 20 %
+		assertB(100, "PROMOTION", line(A, 2), line(B, 2), line(3, 1));
+		Promotion free = f.onItem(f.free("Y", PromotionScope.ITEM, 1, 1), 3);
+		free.setGetNavItemNo("NB");
+		for (int bought = 1; bought <= 2; bought++) { // one free, the other at 20 %, never one free and the other at 50 %
+			CartCalculateResponseDTO cart = assertB(80, "SALES_DISCOUNT", line(A, bought), line(B, 2), line(3, 1));
+			assertEquals(1, result(cart, 1).getFreeQuantity());
+			assertEquals(free.getId(), result(cart, 1).getFreePromotionId());
+			assertEquals(20.0, result(cart, 1).getDiscountPercentage());
+		}
 		assertB(0, "SALES_DISCOUNT", line(A, 1), line(B, 1), line(3, 1));
 		CartItemDTO half = new CartItemDTO(B, new BigDecimal("1.5"), f.items.get(B).getUnitPrice());
 		assertB(120, "SALES_DISCOUNT", line(A, 2), half);
@@ -484,17 +493,18 @@ class ItemDiscountCrossTest {
 	}
 
 	/**
-	 * The cart pass, each line explained with the cart around it being the same answer; the price call too for an item with a
-	 * discount of its own (3.12.0, step 5: for another one it does not read the "buy A, get B", the cart pass that follows does).
+	 * The cart pass, each line explained with the cart around it being the same answer, and each line's price call: the same
+	 * too for an item with a discount of its own; for another one (3.12.0, step 5) it does not read the "buy A, get B": exactly the
+	 * cart's answer without them.
 	 */
 	private CartCalculateResponseDTO checked(CartItemDTO... lines) {
 		CartCalculateResponseDTO cart = cart(lines);
 		for (int i = 0; i < lines.length; i++) {
 			long id = lines[i].getItemId();
 			assertEquals(result(cart, i), explain(id, lines).getPrice(), "line " + i + " explained and in the cart pass");
-			if (f.itemDiscounts.stream().anyMatch(d -> d.getCode().equals("I" + id)) && f.erpDiscount.get(id) == null) {
-				assertEquals(result(cart, i), price(lines[i], lines), "line " + i + " priced by itself and in the cart pass");
-			}
+			boolean own = f.itemDiscounts.stream().anyMatch(d -> d.getCode().equals("I" + id)) && f.erpDiscount.get(id) == null;
+			assertEquals(result(own ? cart : f.withoutCrossOffers(() -> cart(lines)), i), price(lines[i], lines),
+					"line " + i + " priced by itself and in the cart pass");
 		}
 		return cart;
 	}

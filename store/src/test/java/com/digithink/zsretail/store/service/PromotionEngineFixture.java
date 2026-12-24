@@ -224,6 +224,18 @@ class PromotionEngineFixture {
 				.sorted(Comparator.comparing(Promotion::getPriority).reversed()).collect(Collectors.toList());
 	}
 
+	/** What the engine answers as if there were no "buy A, get B": the price call of a line does not read them, the cart pass does. */
+	<R> R withoutCrossOffers(java.util.function.Supplier<R> asked) {
+		List<Promotion> all = new ArrayList<>(promotions);
+		promotions.removeIf(p -> p.getGetItem() != null || p.getGetNavItemNo() != null);
+		try {
+			return asked.get();
+		} finally {
+			promotions.clear();
+			promotions.addAll(all);
+		}
+	}
+
 	private static boolean hasId(_BaseEntity entity, Object id) {
 		return entity != null && entity.getId() != null && entity.getId().equals(id);
 	}
