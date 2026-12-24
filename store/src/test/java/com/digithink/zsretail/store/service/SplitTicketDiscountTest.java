@@ -123,7 +123,7 @@ class SplitTicketDiscountTest {
 	private SplitBillRequestDTO split(SalesHeader table, SalesLine... paid) {
 		SplitBillRequestDTO request = f.split(table, paid);
 		List<Long> ids = request.getSelectedLineIds();
-		double total = f.sales.splitPreview(table.getId(), ids).total;
+		double total = f.sales.splitPreview(table.getId(), ids, null).total;
 		request.setTotalAmount(total);
 		request.setPaidAmount(total);
 		request.getPayments().get(0).setAmount(total);
@@ -308,7 +308,7 @@ class SplitTicketDiscountTest {
 		offer = (total, card) -> percent(total, 5, 16, null);
 		SalesHeader table = table(null, line(a, "2"), line(b, "1"));
 		SplitTicketDiscount.Share share = f.sales.splitPreview(table.getId(),
-				Collections.singletonList(lineOf(table, a).getId()));
+				Collections.singletonList(lineOf(table, a).getId()), null);
 		assertEquals(23.8, share.linesTotal, 1e-9);
 		assertEquals(1.19, share.discount, 1e-9);
 		assertEquals(22.61, share.total, 1e-9);

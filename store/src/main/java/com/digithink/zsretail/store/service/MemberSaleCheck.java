@@ -39,8 +39,8 @@ import com.digithink.zsretail.store.exception.MemberSaleRefusal;
  * <ul>
  * <li>The member is the one this save puts on the ticket (the request's loyaltyMemberId; an exchange's is the original
  * ticket's). A promotion it may not have, or no member at all: MEMBER_SALE_NOT_QUALIFIED.</li>
- * <li>Else the whole ticket is priced again now, by the cart pass of the till (customer, card, member, the codes of the
- * promotions it carries), and a member discount larger than the server's own by more than one millime is refused:
+ * <li>Else the whole ticket is priced again now, by the cart pass of the till (customer, card, member, the codes typed
+ * and those of the promotions it carries), and a member discount larger than the server's own by more than one millime is refused:
  * MEMBER_SALE_PRICE_CHANGED. A smaller one passes. The unit prices and the public discounts stay the till's.</li>
  * <li>A table bill with a member price is not paid in parts ({@link #checkSplit}): MEMBER_SALE_SPLIT.</li>
  * </ul>
@@ -155,10 +155,12 @@ public class MemberSaleCheck {
 			items.add(new CartCalculateRequestDTO.CartItemDTO(line.getItemId(), pieces(line, paying), line.getUnitPrice(),
 					LineDiscounts.typed(line.getDiscountSource(), line.getDiscountPercentage(), line.getDiscountAmount())));
 		}
-		// a promotion that asks for a code: the till had it, it is on the ticket
-		List<String> codes = new ArrayList<>();
+		// 3.12.0: the codes typed at the till, those that won nothing included (they change the price the members' one is
+		// worked out from; the engine checks each one); and a promotion that asks for a code: it is on the ticket, the till
+		// had it (a till of before sends no codes)
+		List<String> codes = codesOf(request.getAppliedCodes());
 		carried.values().stream().filter(p -> Boolean.TRUE.equals(p.getRequiresCode())).map(Promotion::getCode)
-				.filter(Objects::nonNull).forEach(codes::add);
+				.filter(Objects::nonNull).filter(code -> codes.stream().noneMatch(code::equalsIgnoreCase)).forEach(codes::add);
 		// the total the cart pass prices: the lines as charged. 3.12.0: never the fiscal stamp (PriceCalculateController)
 		double total = Quantities.roundAmount(goods);
 		CartCalculateResponseDTO now = pricing.calculateCartPromotion(total, items, codes, customerId,
@@ -194,6 +196,15 @@ public class MemberSaleCheck {
 				throw changed(ticket, null, asked, allowed);
 			}
 		}
+	}
+
+	/** The codes a till sent, trimmed, the empty ones left out; none (a till of before): an empty list. */
+	static List<String> codesOf(List<String> sent) {
+		List<String> codes = new ArrayList<>();
+		if (sent != null) {
+			sent.stream().filter(Objects::nonNull).map(String::trim).filter(code -> !code.isEmpty()).forEach(codes::add);
+		}
+		return codes;
 	}
 
 	/** A price that no longer holds: the till's fault or the clock's, for the server log only. */

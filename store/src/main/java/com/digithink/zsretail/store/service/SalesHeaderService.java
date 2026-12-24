@@ -990,7 +990,8 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		}
 		// 3.6.0, S1: the part's share of the ticket discount (the cart pass on the table before and after the part leaves);
 		// the total the split window showed must be the one saved (the offer may have changed since: refused, nothing written)
-		SplitTicketDiscount.Share share = splitShare(original, allLines, request.getSelectedLineIds());
+		SplitTicketDiscount.Share share = splitShare(original, allLines, request.getSelectedLineIds(),
+				request.getAppliedCodes());
 		if (memberSaleCheck != null) { // 3.10.0, B4: a table with a member price is not paid in parts
 			memberSaleCheck.checkSplit(original, allLines, share);
 		}
@@ -1149,15 +1150,16 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	/**
 	 * 3.6.0, S1: the split window's preview of a part: its lines' TTC, its share of the ticket discount, what it pays.
 	 * Reads only. The same computation as the split itself.
+	 * @param appliedCodes 3.12.0: the promo codes typed at the till (null: none, a till of before)
 	 */
-	public SplitTicketDiscount.Share splitPreview(Long originalId, List<Long> selectedLineIds) {
+	public SplitTicketDiscount.Share splitPreview(Long originalId, List<Long> selectedLineIds, List<String> appliedCodes) {
 		SalesHeader original = findById(originalId)
 				.orElseThrow(() -> new IllegalArgumentException("Ticket not found: " + originalId));
 		if (original.getStatus() != TransactionStatus.PENDING) {
 			throw new IllegalStateException("Only PENDING tickets can be split");
 		}
 		List<SalesLine> allLines = salesLineRepository.findBySalesHeader(original);
-		SplitTicketDiscount.Share share = splitShare(original, allLines, selectedLineIds);
+		SplitTicketDiscount.Share share = splitShare(original, allLines, selectedLineIds, appliedCodes);
 		if (memberSaleCheck != null) { // 3.10.0, B4: as the split itself, said before the cashier takes the money
 			memberSaleCheck.checkSplit(original, allLines, share);
 		}
@@ -1165,9 +1167,10 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	}
 
 	/** S1: the share, or none (no ticket discount computed: the split as before 3.6.0). */
-	private SplitTicketDiscount.Share splitShare(SalesHeader original, List<SalesLine> allLines, List<Long> selectedLineIds) {
+	private SplitTicketDiscount.Share splitShare(SalesHeader original, List<SalesLine> allLines, List<Long> selectedLineIds,
+			List<String> appliedCodes) {
 		if (splitTicketDiscount != null) {
-			return splitTicketDiscount.of(original, allLines, selectedLineIds);
+			return splitTicketDiscount.of(original, allLines, selectedLineIds, appliedCodes);
 		}
 		java.util.Set<Long> ids = new java.util.HashSet<>(selectedLineIds);
 		List<SalesLine> part = allLines.stream().filter(l -> ids.contains(l.getId())).collect(java.util.stream.Collectors.toList());

@@ -751,7 +751,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 				return ResponseEntity.badRequest().body(createErrorResponse("At least one line must be selected"));
 			}
 			com.digithink.zsretail.store.service.SplitTicketDiscount.Share share = service.splitPreview(id,
-					request.getSelectedLineIds());
+					request.getSelectedLineIds(), request.getAppliedCodes());
 			Map<String, Object> body = new java.util.LinkedHashMap<>();
 			body.put("linesTotal", share.linesTotal);
 			body.put("discount", share.discount);

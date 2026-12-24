@@ -74,6 +74,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   apart for these lines (an equal percentage first, never out of an offer). Now the level, the priority, then the lowest amount: 2 X
   and 1 Y at an ERP price of 100, "2+1" on both and 10 % on Y: 200, no longer 290. As before: the ERP discount against a percentage or
   an amount, the better of the two; free pieces win over it; it keeps B against a "buy A, get B" at a discount.
+- **The promo codes typed are sent with the ticket** (`appliedCodes`: the sale, the hold, the held ticket saved again or paid, the
+  exchange's sale, the split bill): a code that no line carries counts in the check of the member prices, so a right price is no longer
+  refused with `MEMBER_SALE_PRICE_CHANGED`. The engine checks each code itself. A table's ticket discount with a code is now shared
+  when the table is paid in parts. A till that sends none: as before (`docs/modules/promotion.md`, "The check at the save (B4)").
 - **The best price between promotions (ZEN): a line with a discount typed by hand.** The till says it (`manualDiscount` on each line of
   `POST /price-calculate` and `/price-calculate/cart`, optional): the line gets no promotion, no free piece and no offer, is not counted in a
   "buy N, get M free", still counts as A in a "buy A, get B"; the free piece goes to another line. Left out: as before. The right to

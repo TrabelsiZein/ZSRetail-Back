@@ -704,6 +704,24 @@ class ExchangeServiceTest {
 				() -> exchange.exchange(wrong, f.cashier)).getCode());
 		savedReturns.clear();
 
+		// 3.12.0: a promo code typed that no line carries reaches the check with the exchange's sale
+		Item c = f.item("C", 50.0);
+		engine.items.put(c.getId(), c);
+		com.digithink.zsretail.core.model.Promotion code20 = engine.percent("CODE20",
+				com.digithink.zsretail.core.model.enumeration.PromotionScope.ITEM, 20.0);
+		code20.setItem(b);
+		code20.setRequiresCode(true);
+		engine.free("2+1", com.digithink.zsretail.core.model.enumeration.PromotionScope.ALL_ITEMS, 2, 1);
+		m10.setDiscountPercentage(30.0);
+		ExchangeRequestDTO coded = request(original(member), new ArrayList<>(java.util.Arrays.asList(
+				pays(SaleFixture.CASH_METHOD_ID, 145.0))), b, c);
+		coded.getSaleRequest().getLines().set(0, SaleFixture.promoted(b, "3", 70, 30));
+		coded.getSaleRequest().getLines().set(1, SaleFixture.promoted(c, "1", 70, 30));
+		coded.getSaleRequest().setTotalAmount(245.0);
+		coded.getSaleRequest().setAppliedCodes(java.util.Arrays.asList("CODE20"));
+		assertEquals(245.0, exchange.exchange(coded, f.cashier).getSale().getTotalAmount(), 1e-9);
+		savedReturns.clear();
+
 		SalesHeader anonymous = original(null);
 		ExchangeRequestDTO none = request(anonymous, none(), b);
 		none.getSaleRequest().getLines().set(0, SaleFixture.promoted(b, "1", 70, 10));

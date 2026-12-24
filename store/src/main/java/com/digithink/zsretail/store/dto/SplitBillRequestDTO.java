@@ -17,6 +17,9 @@ public class SplitBillRequestDTO {
 	/** IDs of SalesLine records to extract and pay in this split */
 	private List<Long> selectedLineIds;
 
+	/** 3.12.0: the promo codes typed at the till, for the ticket discount and the member prices (null: a till of before). */
+	private List<String> appliedCodes;
+
 	/** Pre-calculated totals for the selected lines (computed on frontend) */
 	private Double subtotal;
 	private Double taxAmount;

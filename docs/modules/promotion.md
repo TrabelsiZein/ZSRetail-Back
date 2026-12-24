@@ -1407,10 +1407,17 @@ active). B4 adds one for the member prices alone: **a ticket none of whose promo
 - **Not qualified**: one of the ticket's member promotions (a line's or the ticket discount's) is not for that member, or the
   ticket has no member: refused, even when the public price is as good (the line would name a promotion the ticket may not
   have).
-- **Priced again**: else the whole ticket goes through the cart pass, with its customer, card, member, the codes of the
-  promotions it carries, and its goods (the lines as charged; 3.12.0: without the fiscal stamp). Refused when a
+- **Priced again**: else the whole ticket goes through the cart pass, with its customer, card, member, its promo codes,
+  and its goods (the lines as charged; 3.12.0: without the fiscal stamp). Refused when a
   member discount is larger than the server's own by more than one millime (the till's rounding). Equal or smaller: saved.
   The unit prices, the public discounts and the totals stay the till's, as before.
+- **The promo codes** (3.12.0): the till sends every code typed with the ticket (`appliedCodes`), those that won nothing
+  included: a code may change the public price of a line, and so the member price of another one ("CODE20", 20 % on X, typed;
+  "2+1" and members 30 % on the famille; 3 X at 100 and 1 Y at 50: 245). Sent with the sale, the hold, the held ticket saved again or
+  paid, the exchange's sale, and with `split-preview` and `split-and-pay`, whose ticket discount counts them now (a part of a
+  table with a "10 % with a code" pays its 90 %; after the part, the code is typed again for the rest: a held ticket keeps none).
+  The price engine checks each code itself (it exists, its dates, its rules): a false one changes nothing. No code sent (a till of
+  before): those of the promotions the ticket carries, as before.
 - So an offer for members that ends at 18:00, priced at 17:59 and paid at 18:01, is refused and priced again; a public one
   is still accepted. A member promotion switched off meanwhile asks for new prices, not for a badge.
 

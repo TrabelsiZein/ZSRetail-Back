@@ -298,6 +298,78 @@ class MemberSaleCheckTest {
 		assertNotNull(save(Moment.SALE, null, ticket(LEILA, promoted(a, "1", M10, 10), typed, line(c, "1"))));
 	}
 
+	/** 3 A at 100 and 1 B at 50, "CODE20" (20 % on A, a promo code), "2+1" on all, members 30 % on all: 245 with the code. */
+	private Promotion codeCart() {
+		Promotion code20 = promotion(84, "CODE20", PromotionScope.ITEM, 20.0);
+		code20.setItem(a);
+		code20.setRequiresCode(true);
+		Promotion offer = engine.free("2+1", PromotionScope.ALL_ITEMS, 2, 1);
+		offer.setId(90L);
+		f.promotions.put(90L, offer);
+		m10.setScope(PromotionScope.ALL_ITEMS);
+		m10.setItem(null);
+		m10.setDiscountPercentage(30.0);
+		return code20;
+	}
+
+	private ProcessSaleRequestDTO codeTicket(String... typed) {
+		ProcessSaleRequestDTO request = ticket(LEILA, promoted(a, "3", M10, 30), promoted(b, "1", M10, 30));
+		request.setAppliedCodes(typed == null ? null : new ArrayList<>(Arrays.asList(typed)));
+		return request;
+	}
+
+	@ParameterizedTest
+	@EnumSource(Moment.class)
+	@DisplayName("3.12.0: a promo code typed that no line carries is sent with the ticket: the member price it leads to is saved, at"
+			+ " each moment")
+	void codeThatNoLineCarries(Moment moment) throws Exception {
+		codeCart();
+		SalesHeader held = heldFor(moment);
+		SalesHeader saved = save(moment, held, codeTicket(null, " ", " code20 "));
+		assertEquals(245.0, saved.getTotalAmount(), 1e-9);
+		assertTrue(passes.get(passes.size() - 1).contains(" [code20] "), passes.toString());
+	}
+
+	@Test
+	@DisplayName("3.12.0: the server checks the codes itself: one unknown, ended or off changes nothing; a till of before sends none:"
+			+ " priced with the codes its lines carry, as before")
+	void codesVerified() throws Exception {
+		Promotion code20 = codeCart();
+		double open = codePass("CODE20");
+		double closed = codePass();
+		assertEquals(closed, codePass("NOTHING", "M10", "2+1"), 1e-9, "not a code, or a promotion that asks for none");
+		code20.setEndDate(LocalDate.now().minusDays(1));
+		assertEquals(closed, codePass("CODE20"), 1e-9);
+		code20.setEndDate(null);
+		code20.setActive(false);
+		assertEquals(closed, codePass("CODE20"), 1e-9);
+		code20.setActive(true);
+		assertEquals(open, codePass("CODE20"), 1e-9);
+
+		m10.setRequiresCode(true); // the codes typed and the one carried, each once
+		passes.clear();
+		try {
+			save(Moment.SALE, null, codeTicket((String[]) null));
+		} catch (MemberSaleRefusal asBefore) {
+			assertEquals(MemberSaleCheck.PRICE_CHANGED, asBefore.getCode());
+		}
+		save(Moment.SALE, null, codeTicket("CODE20"));
+		save(Moment.SALE, null, codeTicket("m10", "CODE20"));
+		assertEquals(Arrays.asList("[M10]", "[CODE20, M10]", "[m10, CODE20]"), passes.stream()
+				.map(p -> p.substring(p.indexOf('['), p.indexOf(']') + 1)).collect(java.util.stream.Collectors.toList()));
+	}
+
+	/** What the codes leave to pay on the cart of codeCart(), without a member. */
+	private double codePass(String... codes) {
+		List<CartCalculateRequestDTO.CartItemDTO> items = Arrays.asList(
+				new CartCalculateRequestDTO.CartItemDTO(a.getId(), new BigDecimal(3), null),
+				new CartCalculateRequestDTO.CartItemDTO(b.getId(), BigDecimal.ONE, null));
+		CartCalculateResponseDTO now = engine.engine.calculateCartPromotion(null, items, MemberSaleCheck.codesOf(Arrays.asList(codes)),
+				null, null, null);
+		return PromotionCalculationService.paidTtc(now.getLineResults().get(0), a, new BigDecimal(3))
+				+ PromotionCalculationService.paidTtc(now.getLineResults().get(1), b, BigDecimal.ONE);
+	}
+
 	@Test
 	@DisplayName("To the millime: one above passes (the till's rounding), two are refused; a price lowered in the line's total"
 			+ " alone counts")
@@ -507,10 +579,37 @@ class MemberSaleCheckTest {
 		splitRefused(table, f.linesOf(table).get(0));
 	}
 
+	@Test
+	@DisplayName("3.12.0: a table's ticket discount with a promo code: the part pays its share with the code sent, the preview as the"
+			+ " split; without it, or with a code that ended, its lines (as before)")
+	void splitWithACode() throws Exception {
+		Promotion code10 = promotion(85, "TICKET10", PromotionScope.CART, 10.0);
+		code10.setRequiresCode(true);
+		member(71, "MT5", PromotionScope.CART, 5.0); // the code's beats it: without the code the table is not split
+		SalesHeader table = save(Moment.HOLD, null, ticket(LEILA, line(a, "1"), line(b, "1")));
+		SalesLine part = f.linesOf(table).get(0);
+		splitRefused(table, part);
+		List<String> typed = Arrays.asList(" ticket10 ");
+		assertEquals(90.0, f.sales.splitPreview(table.getId(), Arrays.asList(part.getId()), typed).total, 1e-9);
+		SplitBillRequestDTO split = f.split(table, part);
+		split.setAppliedCodes(typed);
+		split.setTotalAmount(90.0);
+		SalesHeader paid = f.sales.splitAndPay(table.getId(), split, f.cashier);
+		assertEquals(90.0, paid.getTotalAmount(), 1e-9);
+		assertEquals(10.0, paid.getDiscountAmount(), 1e-9);
+		assertSame(code10, paid.getPromotion());
+		assertEquals(45.0, f.sales.splitPreview(table.getId(), Arrays.asList(f.linesOf(table).get(0).getId()), typed).total, 1e-9);
+
+		m10.setActive(false);
+		f.promotions.get(71L).setActive(false);
+		code10.setEndDate(LocalDate.now().minusDays(1));
+		assertEquals(50.0, f.sales.splitPreview(table.getId(), Arrays.asList(f.linesOf(table).get(0).getId()), typed).total, 1e-9);
+	}
+
 	private void splitRefused(SalesHeader table, SalesLine part) {
 		int tickets = f.headers.size();
 		assertEquals(MemberSaleCheck.SPLIT, assertThrows(MemberSaleRefusal.class,
-				() -> f.sales.splitPreview(table.getId(), Arrays.asList(part.getId()))).getCode());
+				() -> f.sales.splitPreview(table.getId(), Arrays.asList(part.getId()), null)).getCode());
 		assertEquals(MemberSaleCheck.SPLIT, assertThrows(MemberSaleRefusal.class,
 				() -> f.sales.splitAndPay(table.getId(), f.split(table, part), f.cashier)).getCode());
 		assertEquals(tickets, f.headers.size());
@@ -529,13 +628,13 @@ class MemberSaleCheckTest {
 		double paid = 0.0;
 		for (int i = 0; i < 2; i++) {
 			SalesLine part = f.linesOf(table).get(0);
-			double total = f.sales.splitPreview(table.getId(), Arrays.asList(part.getId())).total;
+			double total = f.sales.splitPreview(table.getId(), Arrays.asList(part.getId()), null).total;
 			SplitBillRequestDTO split = f.split(table, part);
 			split.setTotalAmount(total);
 			paid += f.sales.splitAndPay(table.getId(), split, f.cashier).getTotalAmount();
 		}
 		SalesLine last = f.linesOf(table).get(0);
-		paid += f.sales.splitPreview(table.getId(), Arrays.asList(last.getId())).total;
+		paid += f.sales.splitPreview(table.getId(), Arrays.asList(last.getId()), null).total;
 		assertEquals(whole, paid, 1e-9);
 	}
 

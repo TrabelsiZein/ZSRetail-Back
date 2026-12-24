@@ -92,8 +92,12 @@ public class SplitTicketDiscount {
 		return new Share(0.0, 0.0, linesTotal, null, null, null, null);
 	}
 
-	/** The share of the lines partLineIds among the table's lines allLines. */
-	public Share of(SalesHeader table, List<SalesLine> allLines, Collection<Long> partLineIds) {
+	/**
+	 * The share of the lines partLineIds among the table's lines allLines.
+	 * @param appliedCodes 3.12.0: the promo codes typed at the till (null: none, a till of before)
+	 */
+	public Share of(SalesHeader table, List<SalesLine> allLines, Collection<Long> partLineIds, List<String> appliedCodes) {
+		List<String> codes = MemberSaleCheck.codesOf(appliedCodes);
 		Set<Long> partIds = partLineIds == null ? Collections.emptySet() : new HashSet<>(partLineIds);
 		List<SalesLine> part = new ArrayList<>();
 		List<SalesLine> rest = new ArrayList<>();
@@ -104,12 +108,12 @@ public class SplitTicketDiscount {
 		Long customerId = table.getCustomer() != null ? table.getCustomer().getId() : null;
 		String card = cardNumberOf(table);
 		Long memberId = table.getLoyaltyMember() != null ? table.getLoyaltyMember().getId() : null; // 3.10.0, B3
-		CartCalculateResponseDTO before = cartPass(allLines, customerId, card, memberId);
+		CartCalculateResponseDTO before = cartPass(allLines, codes, customerId, card, memberId);
 		double tableDiscount = discountOf(before, ttc(allLines));
 		if (tableDiscount <= 0) {
 			return new Share(0.0, 0.0, linesTotal, null, null, null, null);
 		}
-		CartCalculateResponseDTO stays = rest.isEmpty() ? null : cartPass(rest, customerId, card, memberId);
+		CartCalculateResponseDTO stays = rest.isEmpty() ? null : cartPass(rest, codes, customerId, card, memberId);
 		double after = stays == null ? 0.0 : discountOf(stays, ttc(rest));
 		double discount = Math.max(0.0, Quantities.roundAmount(tableDiscount - after));
 		if (discount <= 0) {
@@ -134,7 +138,8 @@ public class SplitTicketDiscount {
 	}
 
 	/** The cart pass over these lines, as the till asks it: their items, quantities, prices, and their TTC as total. */
-	private CartCalculateResponseDTO cartPass(List<SalesLine> lines, Long customerId, String card, Long memberId) {
+	private CartCalculateResponseDTO cartPass(List<SalesLine> lines, List<String> codes, Long customerId, String card,
+			Long memberId) {
 		List<CartCalculateRequestDTO.CartItemDTO> items = new ArrayList<>();
 		for (SalesLine line : lines) {
 			if (line.getItem() != null && line.getQuantity() != null && line.getQuantity().signum() > 0) {
@@ -142,7 +147,7 @@ public class SplitTicketDiscount {
 						LineDiscounts.typed(line.getDiscountSource(), line.getDiscountPercentage(), line.getDiscountAmount())));
 			}
 		}
-		return pricing.calculateCartPromotion(ttc(lines), items, Collections.emptyList(), customerId, card, memberId);
+		return pricing.calculateCartPromotion(ttc(lines), items, codes, customerId, card, memberId);
 	}
 
 	/**
