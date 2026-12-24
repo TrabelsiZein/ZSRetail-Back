@@ -72,7 +72,11 @@ Logged 2026-12-24. The back end and the front are built (`docs/modules/promotion
   large cart with a member took up to twice the time. The code is on the local branch `draft/point4-other-price-against-free` of the
   working copy, not pushed. To take it up again: one query for all the member's promotions, first.
 - **A line whose pieces are all free goes to the ERP twice**: the sale saves a paid line of quantity 0 beside the free line, and the ticket
-  export sends both. The receipt no longer prints the first one. To check with an ERP that refuses a quantity of 0.
+  export sends both. The receipt no longer prints the first one. **To check with Business Central before ZEN sends its tickets**: does it
+  accept a quantity of 0?
+- **Promotions report: the promotion of such a line (all its pieces free) counts one ticket too many.**
+- **An item's own discount raised or started while the cart is open is not detected on a "buy N, get M free" line**, nor on a "buy A,
+  get B" line with free pieces priced before the discount started: the sale passes at the price of before, without a message.
 - **A "buy N, get M free" always wins over an ERP discount**, as before 3.12.0, even when the ERP's would pay less: 2 at 100, "1+1", the
   ERP's 60 %: 100, not 80. Against the item's own discount and a "buy A, get B" the lowest amount wins.
 - **The fiscal stamp changed while a POS is open**: the POS keeps the old amount until its page is reloaded (`docs/deploy-note.md`).
@@ -210,6 +214,10 @@ recorded). Remove a line when it is done.
 | A `VOU-<store code>-yyyyMM-NNNNNN` voucher barcode on 58 mm paper | 3.7.0 | Print one and scan it at a till (`exchange.md`, part 3c) |
 | The slip of "Ouvrir le tiroir" | 3.9.0 | On a real receipt printer with its drawer: only a simulated print window was used |
 | The topics of 3.9.1 | 3.9.1 | No result recorded: the switch "Tickets en attente", the reason and authorisation number of a prélèvement, the two rights of a return's type |
+
+## Deleting a user who has a session shows a raw technical message
+
+Logged 2026-12-24 (seen on screen, 3.12.0). To do: a clear refusal in the three languages.
 
 ## Carried from 3.11.0
 
