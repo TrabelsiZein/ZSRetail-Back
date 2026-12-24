@@ -63,6 +63,20 @@ class QuantitiesTest {
 	}
 
 	@Test
+	@DisplayName("The fast way away from a half gives the same double as by the 15 digits: 600,000 drawn amounts, half a millime included")
+	void roundAmountFast() {
+		java.util.Random random = new java.util.Random(4);
+		for (int i = 0; i < 600_000; i++) {
+			double amount = i % 6 == 0 ? random.nextInt(2_000_000) / 1000.0 : i % 6 == 1 ? random.nextInt(2_000_000) / 2000.0
+					: i % 6 == 2 ? random.nextInt(100_000) / 100.0 * 1.19 * (1 + random.nextInt(9)) : i % 6 == 3 ? -random.nextDouble() * 5000
+					: i % 6 == 4 ? random.nextDouble() * 1e12 : (random.nextInt(4_000_000) + 0.5) / 1000 + (random.nextInt(5) - 2) * 1e-7;
+			assertEquals(Double.doubleToLongBits(Quantities.roundByDigits(amount)), Double.doubleToLongBits(Quantities.roundAmount(amount)),
+					() -> "amount " + amount);
+		}
+		assertEquals(Double.doubleToLongBits(0.0), Double.doubleToLongBits(Quantities.roundAmount(-0.0004)), "never -0");
+	}
+
+	@Test
 	@DisplayName("Line amount: a whole quantity gives the plain product of 2.2.0, a decimal one the rounded product")
 	void lineAmount() {
 		double unit = 50.0 / 1.19;

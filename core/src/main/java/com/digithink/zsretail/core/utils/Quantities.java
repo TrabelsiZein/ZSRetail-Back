@@ -46,7 +46,7 @@ public final class Quantities {
 
 	/** True when the quantity has no decimal part (2.000 is whole). Null is whole: there is nothing to refuse. */
 	public static boolean isWhole(BigDecimal quantity) {
-		return quantity == null || quantity.signum() == 0 || quantity.stripTrailingZeros().scale() <= 0;
+		return quantity == null || quantity.scale() <= 0 || quantity.signum() == 0 || quantity.stripTrailingZeros().scale() <= 0;
 	}
 
 	/** Decimals the quantity really carries (0.050 carries 2). Code cleanup step 5: ErpQuantities (erp-api). */
@@ -105,6 +105,16 @@ public final class Quantities {
 	 * sides find the same double.
 	 */
 	public static double roundAmount(double amount) {
+		double x = amount * 1000;
+		double below = Math.floor(x);
+		// Away from a half, the 15 digits change nothing (12 before the point, 3 after): the nearest whole number, without BigDecimal
+		if (Math.abs(x) < 1e11 && Math.abs(x - below - 0.5) > 0.001) {
+			return ((x - below < 0.5 ? below : below + 1) + 0.0) / 1000;
+		}
+		return roundByDigits(amount);
+	}
+
+	static double roundByDigits(double amount) {
 		BigDecimal milli = new BigDecimal(amount * 1000).round(FIFTEEN_DIGITS).setScale(0, RoundingMode.HALF_UP);
 		return milli.doubleValue() / 1000;
 	}

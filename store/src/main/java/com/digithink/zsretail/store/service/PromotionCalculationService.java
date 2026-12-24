@@ -340,7 +340,6 @@ public class PromotionCalculationService {
 			} else {
 				response.setSource(hasSalesPrice ? "SALES_PRICE" : "BASE_PRICE");
 			}
-			log.debug("calculateItemPrice: item={} → {} price={}", itemId, response.getSource(), effectiveUnitPrice);
 			return response;
 		}
 
@@ -360,8 +359,6 @@ public class PromotionCalculationService {
 			response.setPromotionCode(bestPromotion.getCode());
 			response.setPromotionType(bestPromotion.getPromotionType().name());
 			response.setSource("PROMOTION");
-			log.debug("calculateItemPrice: item={} → FREE_QUANTITY promotion '{}' on price={}", itemId,
-					bestPromotion.getName(), effectiveUnitPrice);
 			return response;
 		}
 
@@ -400,8 +397,6 @@ public class PromotionCalculationService {
 			response.setPromotionType(bestPromotion.getPromotionType().name());
 			response.setSource("PROMOTION");
 			response.setMemberPrice(Promotion.isForMembers(bestPromotion) ? true : null); // 3.10.0, F2
-			log.debug("calculateItemPrice: item={} → PROMOTION '{}' beats SalesDiscount ({}%)", itemId,
-					bestPromotion.getName(), salesDiscountValue);
 		} else {
 			// SalesDiscount is better or equal — keep ERP pricing
 			response.setUnitPrice(effectiveUnitPrice);
@@ -409,8 +404,6 @@ public class PromotionCalculationService {
 				response.setDiscountPercentage(salesDiscountPct);
 			}
 			response.setSource(hasSalesPrice ? "SALES_PRICE" : (hasSalesDiscount ? "SALES_DISCOUNT" : "BASE_PRICE"));
-			log.debug("calculateItemPrice: item={} → {} ({}%) beats PROMOTION '{}'", itemId,
-					response.getSource(), salesDiscountValue, bestPromotion.getName());
 		}
 
 		return response;
@@ -552,6 +545,23 @@ public class PromotionCalculationService {
 		}
 	}
 
+	/** Items B linked by an offer that may give to several of them, with their lines: worked out once, whatever the ways tried. */
+	private static final class Linked {
+		/** Those with several offers to choose from; how many choices that makes (Integer.MAX_VALUE: too many to count). */
+		final List<Long> several;
+		final int choices;
+		final List<CartLine> lines;
+		/** The lines an offer may give to, the cheapest piece first. */
+		final List<CartLine> cheapest;
+
+		Linked(Cart cart, List<Long> items) {
+			several = items.stream().filter(id -> cart.on.get(id).size() > 1).collect(Collectors.toList());
+			choices = (int) several.stream().mapToLong(id -> cart.on.get(id).size()).reduce(1, (a, b) -> Math.min(a * b, Integer.MAX_VALUE));
+			lines = cart.lines.stream().filter(line -> items.contains(line.item.getId())).collect(Collectors.toList());
+			cheapest = cheapestFirst(lines).stream().filter(line -> line.pieces() > 0 && !line.manual).collect(Collectors.toList());
+		}
+	}
+
 	/** A cart to price: its lines, the promotions that may price them, and the "buy A, get B" on its items. */
 	private static final class Cart {
 		final List<CartLine> lines;
@@ -564,11 +574,13 @@ public class PromotionCalculationService {
 		/** Per item, the offers it may have: of the highest priority only, the smallest id first. One of them applies. */
 		final Map<Long, List<CrossOffer>> on = new java.util.TreeMap<>();
 		/** The items linked by an offer that may give to several of them. */
-		final List<List<Long>> linked = new ArrayList<>();
+		final List<Linked> linked = new ArrayList<>();
+		/** All of them together. */
+		final Linked all;
 		/** The offer each item has (giveCross, linePrices). */
 		Map<Long, CrossOffer> chosen = new HashMap<>();
-		/** How many choices were tried (chooseOffers), for the work of a way. */
-		int choices;
+		/** How many lines were priced for the choices tried (chooseOffers), for the work of a way. */
+		int priced;
 		/** The whole cart's lines, those that buy: a group of its lines (groups) has the same offers. */
 		final List<CartLine> whole;
 		final LocalTime now;
@@ -606,13 +618,16 @@ public class PromotionCalculationService {
 					}
 				}
 			}
+			List<List<Long>> groups = new ArrayList<>();
 			for (Map.Entry<Long, List<CrossOffer>> item : on.entrySet()) {
 				List<Long> together = new ArrayList<>();
-				linked.removeIf(items -> items.stream().anyMatch(id -> on.get(id).stream().anyMatch(item.getValue()::contains))
+				groups.removeIf(items -> items.stream().anyMatch(id -> on.get(id).stream().anyMatch(item.getValue()::contains))
 						&& together.addAll(items));
 				together.add(item.getKey());
-				linked.add(together);
+				groups.add(together);
 			}
+			groups.forEach(items -> linked.add(new Linked(this, items)));
+			all = new Linked(this, new ArrayList<>(on.keySet()));
 		}
 
 		/** The same with other lines of the same items (a hint's piece scanned). */
@@ -674,15 +689,15 @@ public class PromotionCalculationService {
 	private void giveCross(Cart cart, Map<CartLine, ItemPromotions> found, int most) {
 		Map<Long, CrossOffer> choice = new HashMap<>();
 		cart.on.forEach((id, offers) -> choice.put(id, offers.get(0)));
-		for (List<Long> items : cart.linked) {
-			List<CartLine> lines = cart.lines.stream().filter(line -> items.contains(line.item.getId())).collect(Collectors.toList());
-			Function<CartLine, PriceCalculateResponseDTO> other = line -> ownPrice(line.item, line.quantity,
-					pricing(line.item, line.quantity, cart.reads), found.get(line));
+		Function<CartLine, PriceCalculateResponseDTO> other = line -> ownPrice(line.item, line.quantity,
+				pricing(line.item, line.quantity, cart.reads), found.get(line));
+		for (Linked items : cart.linked) {
 			chooseOffers(cart, items, choice, most, () -> {
-				giveCross(cart, found, lines, choice, other);
-				return lines.stream().mapToLong(line -> paid(line, answerOf(line, found.get(line), cart.reads))).sum();
+				giveCross(cart, found, items, choice, other);
+				cart.priced += items.lines.size();
+				return paid(items.lines, found, cart.reads);
 			});
-			giveCross(cart, found, lines, choice, other);
+			giveCross(cart, found, items, choice, other);
 		}
 		cart.chosen = choice;
 	}
@@ -691,12 +706,12 @@ public class PromotionCalculationService {
 	 * Linked items with several offers of one priority: the choice that pays the least (total), the smallest ids first. Every
 	 * choice, up to most; above, item after item, then two items together, until none pays less or most were tried.
 	 */
-	private static void chooseOffers(Cart cart, List<Long> items, Map<Long, CrossOffer> choice, int most, Supplier<Long> total) {
-		List<Long> several = items.stream().filter(id -> cart.on.get(id).size() > 1).collect(Collectors.toList());
+	private static void chooseOffers(Cart cart, Linked items, Map<Long, CrossOffer> choice, int most, Supplier<Long> total) {
+		List<Long> several = items.several;
 		if (several.isEmpty()) {
 			return;
 		}
-		if (several.stream().mapToLong(id -> cart.on.get(id).size()).reduce(1, (a, b) -> Math.min(a * b, most + 1L)) <= most) {
+		if (items.choices <= most) {
 			tryOffers(cart, several, choice, total);
 			return;
 		}
@@ -728,7 +743,6 @@ public class PromotionCalculationService {
 				choice.put(items.get(i), offers.get(rest % offers.size()));
 				rest /= offers.size();
 			}
-			cart.choices++;
 			long pays = total.get();
 			if (best == null || pays < least) {
 				least = pays;
@@ -743,16 +757,24 @@ public class PromotionCalculationService {
 	private static final int EVERY_CHOICE = 64, FEW_CHOICES = 16, LAST_CHOICE = 1_024;
 
 	/**
+	 * The choices tried once the cart is settled, for its "buy A, get B" alone and again with the member's and the convention's
+	 * prices: each time a quarter of WORK at most for the whole cart, a choice pricing every line so many times.
+	 */
+	private static int choices(Cart cart, int most, int times) {
+		return Math.max(1, Math.min(most, WORK / 4 / (Math.max(1, cart.lines.size()) * times * Math.max(1, cart.linked.size()))));
+	}
+
+	/**
 	 * Each offer's pieces on its lines, the cheapest piece first (cheapestFirst), at most a line's whole pieces. Free pieces first:
 	 * the line's other pieces keep their discount or promotion. Then the discounts: one per line, taken only when it takes
 	 * strictly more money off the line than its other price (other); else its pieces go to the next line. An ERP
 	 * discount is compared as the item's own.
 	 */
-	private void giveCross(Cart cart, Map<CartLine, ItemPromotions> found, List<CartLine> lines, Map<Long, CrossOffer> choice,
+	private void giveCross(Cart cart, Map<CartLine, ItemPromotions> found, Linked items, Map<Long, CrossOffer> choice,
 			Function<CartLine, PriceCalculateResponseDTO> other) {
-		lines.forEach(line -> found.get(line).clearCross());
-		List<CartLine> open = cheapestFirst(lines).stream().filter(line -> line.pieces() > 0 && !line.manual && !takenByFree(found.get(line))
-				&& choice.containsKey(line.item.getId())).collect(Collectors.toList());
+		items.lines.forEach(line -> found.get(line).clearCross());
+		List<CartLine> open = new ArrayList<>(items.cheapest);
+		open.removeIf(line -> takenByFree(found.get(line)));
 		Map<CrossOffer, Integer> left = new HashMap<>(cart.units);
 		for (CartLine line : open) {
 			CrossOffer offer = choice.get(line.item.getId());
@@ -807,8 +829,8 @@ public class PromotionCalculationService {
 		Map<CartLine, Priced> before = convention.limit == null || !convention.runsTwo ? null
 				: linePrices(cart, found, member, ConventionRun.NONE, null); // the prices without the convention: a limit's D1
 		Map<Long, CrossOffer> choice = new HashMap<>(cart.chosen);
-		for (List<Long> items : cart.linked) {
-			chooseOffers(cart, items, choice, EVERY_CHOICE, () -> linePrices(cart, found, choice, member, convention, runs, null).entrySet()
+		for (Linked items : cart.linked) {
+			chooseOffers(cart, items, choice, choices(cart, EVERY_CHOICE, 3), () -> linePrices(cart, found, choice, member, convention, runs, null).entrySet()
 					.stream().mapToLong(e -> paid(e.getKey(), e.getValue().answer)).sum());
 		}
 		cart.chosen = choice;
@@ -825,10 +847,22 @@ public class PromotionCalculationService {
 	private Map<CartLine, Priced> linePrices(Cart cart, Map<CartLine, ItemPromotions> found, Map<Long, CrossOffer> choice,
 			Predicate<Promotion> member, ConventionRun convention, Map<Set<CartLine>, OtherRuns> runs, LinePricing trace) {
 		Set<CartLine> taking = new HashSet<>();
+		OtherRuns[] same = { null }; // for the lines not in taking: one set, until taking or the free pieces change
 		Function<CartLine, OtherRuns> runsOf = line -> {
-			Set<CartLine> kept = cart.lines.stream().filter(l -> takenByFree(found.get(l)) || found.get(l).crossFree > 0
-					|| l != line && taking.contains(l)).collect(Collectors.toSet());
-			return runs.computeIfAbsent(kept, k -> otherRuns(cart, k, member, convention));
+			boolean takes = taking.contains(line);
+			if (!takes && same[0] != null) {
+				return same[0];
+			}
+			Set<CartLine> kept = new HashSet<>(taking);
+			cart.lines.stream().filter(l -> takenByFree(found.get(l)) || found.get(l).crossFree > 0).forEach(kept::add);
+			if (takes && !takenByFree(found.get(line)) && found.get(line).crossFree == 0) {
+				kept.remove(line);
+			}
+			OtherRuns others = runs.computeIfAbsent(kept, k -> otherRuns(cart, k, member, convention));
+			if (!takes) {
+				same[0] = others;
+			}
+			return others;
 		};
 		Function<CartLine, Priced> withoutCross = line -> {
 			OtherRuns other = runsOf.apply(line);
@@ -837,9 +871,11 @@ public class PromotionCalculationService {
 					found.get(line), other.member.get(line), other.convention.get(line), convention);
 		};
 		do {
-			giveCross(cart, found, cart.lines, choice, line -> withoutCross.apply(line).answer);
+			same[0] = null;
+			giveCross(cart, found, cart.all, choice, line -> withoutCross.apply(line).answer);
 		} while (taking.addAll(cart.lines.stream().filter(line -> found.get(line).cross != null && found.get(line).crossFree == 0)
 				.collect(Collectors.toList())));
+		same[0] = null;
 		Map<CartLine, Priced> prices = new LinkedHashMap<>();
 		for (CartLine line : cart.lines) {
 			ItemPromotions one = found.get(line);
@@ -2323,7 +2359,7 @@ public class PromotionCalculationService {
 	private Map<CartLine, ItemPromotions> resolveCart(Cart cart) {
 		Map<Set<CartLine>, Settled> known = new HashMap<>();
 		Settled settled = settle(cart, known, WORK);
-		giveCross(cart, settled.found, LAST_CHOICE);
+		giveCross(cart, settled.found, choices(cart, LAST_CHOICE, 1));
 		keepTrueHints(settled, cart, known);
 		return settled.found;
 	}
@@ -2553,11 +2589,11 @@ public class PromotionCalculationService {
 		}
 
 		private void price(Settled way) {
-			group.choices = 0;
+			group.priced = 0;
 			way.found = resolve(group, way.leaving);
 			way.paid = paid(way.found, group);
 			way.place = tried++;
-			spent += 1 + group.choices / CHOICES;
+			spent += 1 + group.priced / (2 * ranked.size()); // a choice prices its lines, without their promotions again: half as long
 		}
 
 		private void keep(Settled way) {
@@ -2726,8 +2762,6 @@ public class PromotionCalculationService {
 		}
 	}
 
-	/** So many choices between "buy A, get B" cost as much as a way. */
-	private static final int CHOICES = 8;
 	/** Up to so many lines a group has a chance to try all its ways: most of its work goes there; above, to improve. */
 	private static final int FEW_LINES = 10;
 	/** The free promotions a group too large for all its ways starts from, at most. */
@@ -2825,7 +2859,15 @@ public class PromotionCalculationService {
 	/** What the lines pay, VAT included, in millimes, their "buy A, get B" given on the way. */
 	private long paid(Map<CartLine, ItemPromotions> found, Cart cart) {
 		giveCross(cart, found, cart.lines.size() > FEW_LINES ? FEW_CHOICES : EVERY_CHOICE);
-		return found.entrySet().stream().mapToLong(e -> paid(e.getKey(), answerOf(e.getKey(), e.getValue(), cart.reads))).sum();
+		return paid(cart.lines, found, cart.reads);
+	}
+
+	private long paid(List<CartLine> lines, Map<CartLine, ItemPromotions> found, Reads reads) {
+		long paid = 0;
+		for (CartLine line : lines) {
+			paid += paid(line, answerOf(line, found.get(line), reads));
+		}
+		return paid;
 	}
 
 	private static long paid(CartLine line, PriceCalculateResponseDTO answer) {

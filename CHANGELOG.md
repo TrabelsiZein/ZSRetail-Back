@@ -110,6 +110,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   until the changes made after it have been given again, else their prices go back), and the Windows time zone of the servers and POS.
 - The Excel file of the discounts per item is read as a stream and refused at line 20,001: a small file with 600,000 rows no longer
   takes 1.3 GB of the server's memory; a file made to block the server is refused at once.
+- The cart pass is faster with several "buy A, get B", a member and a convention card: their choices are counted in the limit of the work
+  (the worst drawn cart of 40 lines: 58 ms, 387 before). No log line at DEBUG per price tried any more.
 
 ### Fixes
 - **A return of a ticket with a ticket discount of an amount gives back what the goods were paid**, no longer a part of the fiscal stamp's

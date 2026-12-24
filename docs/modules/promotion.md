@@ -1084,7 +1084,7 @@ when the cart then pays less. Never for a wider level or a lower priority. Befor
 - **One discount per piece.** A percentage or an amount is one per line: 3 B at their own 20 %, one entitled to -50 %, pay 240. A free
   piece is free, the other pieces keep the discount or the promotion the line would have without any A.
 - **One offer per item B**, whatever its target (the item or its ERP number): the highest priority, then the lowest amount to pay,
-  then the smallest id. Several B linked by an offer on their ERP number: every choice up to 1,024 for the final price; above, one B
+  then the smallest id. Several B linked by an offer on their ERP number: every choice up to 1,024 (250 on 60 lines) for the final price; above, one B
   after the other, then two together, until none pays less.
 - **An offer at a discount** is taken when it takes strictly more off the line than the best of its other prices: public (own
   discount, promotion), member, convention. Else its pieces go to the next line of B, the cheapest piece first. Equal: the item's own
@@ -1129,6 +1129,9 @@ cart, on every price question (`priceLine`, `libs/free-pieces.js`: source `MANUA
 `WORK` = 60,000 lines priced per cart, so it follows the size of the cart: 12,000 ways for 5 lines, 1,000 for 60.
 - **Lines that share nothing are worked out apart** (`Cart.groups`): two lines are together only when one promotion counts the pieces
   of both or one "buy A, get B" may give to both. 60 lines in 12 offers are 12 small carts: their ways add up, they do not multiply.
+- **"Buy A, get B" is in the limit** (since the review of 2026-12-24): a choice between its offers counts for the lines it prices. Once the
+  cart is settled, the last choice and the one with the member's and the convention's prices have a quarter of `WORK` each, never more
+  than 1,024 and 64 choices: a cart prices at most about twice `WORK`.
 - **In a group, the cheapest way first**: from it, each line that may leave its offer leaves it, and so on, the same way never tried twice.
   When none is left, it is the lowest total there is.
 - **A group too large for its work** starts from the cheapest way seen and from a few others (every line out, every line in one
@@ -1147,7 +1150,10 @@ cart, on every price question (`priceLine`, `libs/free-pieces.js`: source `MANUA
   same items, and 60 carts of 6 to 8 lines: the calculator's total every time.
 - **Queries**: none more for an offer that the cart does not use, at the cart pass as at the scan.
 - **Time**: under 300 ms in the worst case (`PromotionCartSpeedTest`): 60 lines and 12 offers, 60 lines that all share the same equal
-  promotions, and 20, 8 and 5 such lines.
+  promotions, and 20, 8 and 5 such lines; 30 lines with three "N+M", three "buy A, get B", a member and a card. Under 1 s the worst drawn
+  carts: 40 and 60 lines, 12 equal offers, a member and a card. Measured on 2026-12-24, the longest of 25 carts of each shape of the review,
+  before and after: 30 lines or fewer 134 and 71 ms, 40 lines 387 and 58 ms, 60 lines 273 and 136 ms.
+- **No log line per price** (they were at DEBUG): one calculation tries thousands of prices.
 
 ### Key Design Decisions
 

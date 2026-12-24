@@ -4,9 +4,12 @@ import static com.digithink.zsretail.store.service.PromotionEngineFixture.codes;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
+import java.util.Random;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -15,21 +18,35 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 
+import com.digithink.zsretail.core.convention.enumeration.ConventionCardStatus;
+import com.digithink.zsretail.core.convention.enumeration.ConventionStatus;
+import com.digithink.zsretail.core.convention.model.Convention;
+import com.digithink.zsretail.core.convention.model.ConventionCard;
+import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
+import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.model.ItemFamily;
+import com.digithink.zsretail.core.model.LoyaltyMember;
+import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
+import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 
-/** 3.12.0 (ZEN, topic 2): the time of the cart pass on 60 lines and 12 offers, one offer for 5 items: under 300 ms each. */
+/**
+ * 3.12.0 (ZEN, topic 2): the time of the cart pass on 60 lines and 12 offers, one offer for 5 items: under 300 ms each. And the carts of
+ * the review of 2026-12-24, with a member and a convention card: a usual one under 300 ms, the worst drawn ones under 1 s.
+ */
 class PromotionCartSpeedTest {
 
 	private static final int LINES = 60, OFFERS = 12;
 
 	private PromotionEngineFixture f;
+	private String card;
+	private Long member;
 
 	/** The engine's log as an installation has it: the debug lines of 60 lines x 200 ways are not the calculation. */
 	private static final Logger LOG = (Logger) LoggerFactory.getLogger(PromotionCalculationService.class);
@@ -88,20 +105,24 @@ class PromotionCartSpeedTest {
 	}
 
 	private void assertFast(String cart, int count) {
+		assertFast(cart, count, 300);
+	}
+
+	private void assertFast(String cart, int count, long most) {
 		List<CartItemDTO> lines = new ArrayList<>();
 		for (long id = 1; id <= count; id++) {
 			lines.add(new CartItemDTO(id, BigDecimal.valueOf(1 + id % 4), null));
 		}
-		Collections.shuffle(lines, new java.util.Random(3));
+		Collections.shuffle(lines, new Random(3));
 		List<Long> times = new ArrayList<>();
-		for (int i = 0; i < 10 || Collections.min(times) >= 300 && i < 25; i++) { // the first ones: the JVM starts; a busy computer: more
+		for (int i = 0; i < 10 || Collections.min(times) >= most && i < 25; i++) { // the first ones: the JVM starts; a busy computer: more
 			long start = System.nanoTime();
-			f.engine.calculateCartPromotion(1000.0, lines, codes(), null);
+			f.engine.calculateCartPromotion(1000.0, lines, codes(), null, card, member);
 			times.add((System.nanoTime() - start) / 1_000_000);
 		}
 		Collections.sort(times);
 		System.out.println("SPEED " + cart + ": " + times + " ms");
-		assertTrue(times.get(0) < 300, cart + ": " + times + " ms");
+		assertTrue(times.get(0) < most, cart + ": " + times + " ms");
 	}
 
 	@Test
@@ -172,6 +193,103 @@ class PromotionCartSpeedTest {
 			f.items.get(id).setNavItemNo("NB");
 		}
 		assertFast("one group of buy A, get B");
+	}
+
+	/** A member and a card of the convention 7 on the ticket. */
+	private void memberAndCard() throws Exception {
+		member = 1L;
+		LoyaltyMember m = new LoyaltyMember();
+		m.setId(member);
+		m.setActive(true);
+		f.inject("memberPromotions", new MemberPromotions(id -> m, LoyaltyProgram::new, () -> true));
+		card = "C-1";
+		Convention convention = new Convention();
+		convention.setId(7L);
+		convention.setCode("C");
+		convention.setStatus(ConventionStatus.ACTIVE);
+		convention.setStartDate(LocalDate.now().minusDays(1));
+		ConventionCard its = new ConventionCard();
+		its.setCardNumber(card);
+		its.setStatus(ConventionCardStatus.ACTIVE);
+		its.setConvention(convention);
+		f.inject("conventionResolver", new ConventionResolver(
+				PromotionEngineFixture.stub(ConventionCardRepository.class,
+						(method, a) -> "findWithConventionByCardNumber".equals(method) ? Optional.of(its) : PromotionEngineFixture.UNHANDLED),
+				PromotionEngineFixture.stub(ConventionRepository.class,
+						(method, a) -> "findById".equals(method) ? Optional.of(convention) : PromotionEngineFixture.UNHANDLED),
+				() -> true, LocalDate::now));
+	}
+
+	/** Two items in three at a percentage of their own, each of one of two ERP item numbers. */
+	private void drawnItems(Random random) {
+		double[] prices = { 20, 40, 40, 100, 100, 150, 33.45 };
+		f.items.values().forEach(item -> {
+			item.setUnitPrice(prices[random.nextInt(prices.length)]);
+			item.setDefaultVAT(random.nextInt(3) == 0 ? 7 : 19);
+			item.setNavItemNo(random.nextBoolean() ? "NA" : "NB");
+			if (random.nextInt(3) > 0) {
+				f.itemDiscount("I" + item.getId(), 5 * (1 + random.nextInt(10)));
+			}
+		});
+	}
+
+	@Test
+	@DisplayName("A usual cart: 30 lines and 10, three \"N+M\" and three \"buy A, get B\" on everything, a member at 15 %, a card at 20 %")
+	void usualCart() throws Exception {
+		memberAndCard();
+		drawnItems(new Random(92));
+		for (int o = 0; o < 3; o++) {
+			f.free("N+M " + o, PromotionScope.ALL_ITEMS, 1 + o, 1);
+			Promotion p = f.free("A->B " + o, PromotionScope.ALL_ITEMS, 2, 1);
+			p.setGetNavItemNo(o == 1 ? "NB" : "NA");
+			if (o > 0) {
+				p.setBenefitType(PromotionBenefitType.PERCENTAGE_DISCOUNT);
+				p.setFreeQuantity(null);
+				p.setDiscountPercentage(20.0 + 20 * o);
+			}
+		}
+		f.percent("members", PromotionScope.ALL_ITEMS, 15).setMemberOnly(true);
+		f.percent("card", PromotionScope.ALL_ITEMS, 20).setConventionId(7L);
+		assertFast("a usual cart, 30 lines", 30);
+		assertFast("a usual cart, 10 lines", 10);
+	}
+
+	@Test
+	@DisplayName("The worst: 40 and 60 lines, 12 drawn offers of one priority, most of them \"buy A, get B\", a member and a card: under 1 s")
+	void worstCarts() throws Exception {
+		for (int cart = 0; cart < 6; cart++) {
+			setUp();
+			memberAndCard();
+			Random random = new Random(cart);
+			drawnItems(random);
+			for (int o = 0; o < OFFERS; o++) {
+				boolean all = random.nextBoolean();
+				Promotion p = f.promotion("P" + o, all ? PromotionScope.ALL_ITEMS : PromotionScope.ITEM_GROUP);
+				if (!all) {
+					f.onGroup(p, random.longs(40, 1, LINES + 1).distinct().toArray());
+				}
+				p.setPriority(0);
+				p.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+				p.setMinimumQuantity(1 + random.nextInt(3));
+				boolean cross = o % 3 > 0;
+				if (random.nextInt(3) == 0) {
+					p.setBenefitType(PromotionBenefitType.FREE_QUANTITY);
+					p.setFreeQuantity(1);
+				} else {
+					p.setBenefitType(PromotionBenefitType.PERCENTAGE_DISCOUNT);
+					p.setDiscountPercentage(5.0 * (1 + random.nextInt(10)));
+					p.setMemberOnly(!cross && random.nextInt(3) == 0);
+					p.setConventionId(!cross && !p.getMemberOnly() && random.nextInt(2) == 0 ? 7L : null);
+				}
+				if (cross && random.nextBoolean()) {
+					p.setGetNavItemNo(random.nextBoolean() ? "NA" : "NB");
+				} else if (cross) {
+					p.setGetItem(f.items.get(1L + random.nextInt(40)));
+				}
+			}
+			assertFast("worst " + cart + ", 40 lines", 40, 1000);
+			assertFast("worst " + cart + ", 60 lines", 60, 1000);
+		}
 	}
 
 	@Test
