@@ -138,7 +138,7 @@ head office is older).
 
 ## The state of each store, at the head office
 
-A store with the setting tells it in its own heartbeat (`paymentMethods: {version, refusedVersion, reason, details}`), saved in the same
+A store with the setting tells it in its own heartbeat (`paymentMethods: {version, refusedVersion, reason, details, codes}`), saved in the same
 update of `ho_store` as before: no more call, no more query. `GET /admin/headoffice/payment-methods/stores` (the right of the Stores
 page, or of the payment methods): `[{storeId, code, state, reason, details}]`.
 
@@ -154,6 +154,30 @@ page, or of the payment methods): `[{storeId, code, state, reason, details}]`.
 | `UNKNOWN` | It never called the head office |
 
 A store that stopped calling keeps its last state: read it with the page's own "last contact".
+
+### The codes of the fixed methods: which store changes which code
+
+A store keeps its row of a fixed method (cash, card, cheque, return voucher...) and gives it **the head office's code**. That code
+is the one the store then sends to the ERP at each closing (and prints on its ticket Z): when the store's code was another one,
+the ERP must know the new one. The head office's page says it **before the validation and after it**.
+
+- **The store tells its codes.** A store that follows adds `codes: {type: code}` to the report of its heartbeat (its fixed
+  methods, as they are now: one read of its few payment methods, `PaymentMethodListWriter.fixedCodes`). A store that decides
+  itself sends what it sent before: nothing of its payment methods.
+- **The head office keeps them** in `ho_store.payment_method_codes` (nvarchar 2000, JSON `{"now": {type: code}, "before":
+  {type: {code, at}}}`), in the same update as the contact: when a code told differs from the one told before, the one before is
+  kept with the date (`StorePaymentMethodCodes.merged`). A heartbeat that tells none keeps what was known.
+- **The page reads them.** `GET /admin/headoffice/payment-methods/state` adds `storeCodes`: `[{storeId, store, storeName, type,
+  name, storeCode, headOfficeCode, state, changedAt}]`, one row per store that follows and per fixed method of the list whose
+  code is another one at that store (`WILL_CHANGE`: replaced when the store applies the list) or was another one before the list
+  (`CHANGED`, with the date the head office saw it); and `storesNotTelling`: the stores that follow and did not tell their codes
+  yet (no heartbeat since they follow).
+- **"The stores will switch these methods off"** (`missingCodes`) stays for the codes no store has as a fixed method: a missing
+  code that is a `storeCode` of `storeCodes` is shown there, as replaced, not as switched off.
+
+Limits, on purpose: a store that does not follow tells nothing, so its codes are compared **by hand before it is connected**
+(`docs/deploy-note.md`); a store connected after the validation tells its codes in the heartbeat that also brings the list: the
+page shows its codes as `CHANGED` a few minutes later, not before.
 
 ## The history
 

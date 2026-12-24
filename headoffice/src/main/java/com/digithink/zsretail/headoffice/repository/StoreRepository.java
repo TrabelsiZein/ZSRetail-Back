@@ -48,20 +48,22 @@ public interface StoreRepository extends _BaseRepository<Store, Long> {
 			+ " s.ownerCatalogue = :catalogue, s.ownerCustomers = :customers, s.ownerPromotions = :promotions,"
 			+ " s.ownerLoyalty = :loyalty, s.ownerSupply = :supply, s.reportedSalesUpstreams = :upstreams,"
 			+ " s.loyaltyEnabled = :loyaltyEnabled, s.ownerPaymentMethods = :payments, s.paymentMethodsVersion = :paymentsVersion,"
-			+ " s.paymentMethodsRefused = :paymentsRefused, s.paymentMethodsRefusal = :paymentsRefusal where s.id = :id")
+			+ " s.paymentMethodsRefused = :paymentsRefused, s.paymentMethodsRefusal = :paymentsRefusal,"
+			+ " s.paymentMethodCodes = :paymentCodes where s.id = :id")
 	int updateContact(@Param("id") Long id, @Param("lastContact") LocalDateTime lastContact,
 			@Param("appVersion") String appVersion, @Param("catalogue") String catalogue,
 			@Param("customers") String customers, @Param("promotions") String promotions,
 			@Param("loyalty") String loyalty, @Param("supply") String supply, @Param("upstreams") String upstreams,
 			@Param("loyaltyEnabled") Boolean loyaltyEnabled, @Param("payments") String payments,
 			@Param("paymentsVersion") String paymentsVersion, @Param("paymentsRefused") String paymentsRefused,
-			@Param("paymentsRefusal") String paymentsRefusal);
+			@Param("paymentsRefusal") String paymentsRefusal, @Param("paymentCodes") String paymentCodes);
 
 	/**
-	 * What the store reported last, read before a heartbeat's update: one row {appVersion, ownerLoyalty, loyaltyEnabled},
-	 * each null when unknown; none for an unknown id. 3.6.0, D4: the version; 3.10.0: the two loyalty values.
+	 * What the store reported last, read before a heartbeat's update: one row {appVersion, ownerLoyalty, loyaltyEnabled,
+	 * paymentMethodCodes}, each null when unknown; none for an unknown id. 3.6.0, D4: the version; 3.10.0: the two loyalty
+	 * values; 3.12.0: the codes of its fixed payment methods.
 	 */
-	@Query("select s.appVersion, s.ownerLoyalty, s.loyaltyEnabled from Store s where s.id = :id")
+	@Query("select s.appVersion, s.ownerLoyalty, s.loyaltyEnabled, s.paymentMethodCodes from Store s where s.id = :id")
 	List<Object[]> findReported(@Param("id") Long id);
 
 	/**

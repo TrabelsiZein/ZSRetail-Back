@@ -64,6 +64,16 @@ public class HeadOfficeHeartbeatDTO {
 		/** CODE_OTHER_TYPE, BEHAVIOUR_USED... (docs/modules/payment-methods-head-office.md). */
 		private String reason;
 		private Map<String, String> details;
+		/**
+		 * After the review: the code of each fixed method of the store (PaymentMethodType name to code), as it is now. A list of
+		 * the head office gives them the head office's codes, the ones the store then sends to the ERP at each closing: the head
+		 * office shows which store changes which code. Absent when the store could not read them.
+		 */
+		private Map<String, String> codes;
+
+		public PaymentMethods(String version, String refusedVersion, String reason, Map<String, String> details) {
+			this(version, refusedVersion, reason, details, null);
+		}
 	}
 
 	/** As sent before 3.10.0. */

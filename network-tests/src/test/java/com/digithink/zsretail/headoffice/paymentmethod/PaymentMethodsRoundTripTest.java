@@ -157,6 +157,17 @@ class PaymentMethodsRoundTripTest {
 		return state.getState() + (state.getReason() == null ? "" : " " + state.getReason() + " " + state.getDetails());
 	}
 
+	/** What the head office's page says of the fixed methods' codes of the stores that follow. */
+	private List<String> codesAtTheOffice() {
+		Map<?, ?> state = (Map<?, ?>) office.list.state().getBody();
+		List<String> shown = ((List<?>) state.get("storeCodes")).stream().map(StorePaymentMethodCodes.Row.class::cast)
+				.map(row -> row.getStore() + " " + row.getName() + ": " + row.getStoreCode() + " -> " + row.getHeadOfficeCode() + " "
+						+ row.getState())
+				.collect(Collectors.toList());
+		((List<?>) state.get("storesNotTelling")).forEach(code -> shown.add(code + " did not tell"));
+		return shown;
+	}
+
 	@AfterEach
 	void tearDown() {
 		office.close();
@@ -210,7 +221,11 @@ class PaymentMethodsRoundTripTest {
 		office.rename("CLIENT_CHEQUE", "CHQ");
 		office.method("VIR", "Virement", null, PaymentMethodBehaviour.AMOUNT);
 		assertEquals(201, office.ticket("TR", "Sodexo", "031").getStatusCodeValue());
+		office.store("S1");
+		assertEquals(Collections.emptyList(), codesAtTheOffice(), "a store that never called: nothing known, nothing said");
 		heartbeat.run();
+		assertEquals(Collections.singletonList("S1 Chèque: CLIENT_CHEQUE -> CHQ WILL_CHANGE"), codesAtTheOffice(),
+				"before the validation: the store's cheque will take the head office's code, the one it sends to the ERP");
 		assertEquals(0, pulls, "not validated: nothing asked");
 		assertEquals("HEAD_OFFICE_NOT_READY", handler.state().get("state").toString());
 		assertEquals("NOT_VALIDATED", atTheOffice());
@@ -226,6 +241,11 @@ class PaymentMethodsRoundTripTest {
 		assertEquals(office.lists.content(), withoutTheOneOff(own));
 		assertEquals("RECEIVED", handler.state().get("state").toString());
 		assertEquals(office.lists.version(), handler.state().get("version"));
+		assertEquals(Collections.singletonList("S1 Chèque: CLIENT_CHEQUE -> CHQ WILL_CHANGE"), codesAtTheOffice(),
+				"until the store's next heartbeat");
+		heartbeat.run();
+		assertEquals(Collections.singletonList("S1 Chèque: CLIENT_CHEQUE -> CHQ CHANGED"), codesAtTheOffice(),
+				"after the validation: said as done, with the code before");
 
 		store.sell(id("VIR"));
 		store.sell(id("TR"), BARCODE);
@@ -284,9 +304,16 @@ class PaymentMethodsRoundTripTest {
 		office.list.validate();
 		heartbeat.run();
 		String version = office.lists.version();
+		String told = office.store("S1").getPaymentMethodCodes();
+		assertTrue(told.startsWith("{\"now\":{"), told);
 		decides = "LOCAL";
-		client().heartbeat();
+		HeadOfficeClient itself = client();
+		assertNull(ReflectionTestUtils.<HeadOfficeHeartbeatDTO>invokeMethod(itself, "heartbeatBody").getPaymentMethods(),
+				"a store that decides itself sends what it sent before: nothing of its payment methods, no query");
+		itself.heartbeat();
 		assertEquals("NOT_FOLLOWING", atTheOffice());
+		assertEquals(told, office.store("S1").getPaymentMethodCodes(), "kept, and not shown");
+		assertEquals(Collections.emptyList(), codesAtTheOffice());
 		decides = "HEAD_OFFICE";
 		store.jdbc.update("update payment_method set name = 'Local' where code = 'CLIENT_CHEQUE'");
 		store.jdbc.update("update payment_method set active = false where code = 'TR'");

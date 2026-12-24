@@ -151,6 +151,12 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   `PAYMENT_METHODS_RECEIVED` (Alert) in the "Journal des événements" and one INFO line in the log, with what it replaced, before
   and after: codes, names, methods switched off, send to the ERP, loyalty points, order, behaviour, the accepted tickets (counts),
   the four settings, the conventions that follow. Nothing when the list changes nothing.
+- **After the review, DB script: which store changes which code.** A store keeps its fixed methods (cash, card, cheque...) and takes
+  the head office's codes, the ones it then sends to the ERP at each closing. A store that follows now tells the codes of its
+  fixed methods in its heartbeat (`paymentMethods.codes`); the head office keeps them with the code each had before
+  (`ho_store.payment_method_codes`, new column) and `GET /admin/headoffice/payment-methods/state` gives `storeCodes` (store,
+  method, the store's code, the head office's code, `WILL_CHANGE` or `CHANGED`) and `storesNotTelling`, before the validation
+  and after it. A store that decides itself sends nothing more.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

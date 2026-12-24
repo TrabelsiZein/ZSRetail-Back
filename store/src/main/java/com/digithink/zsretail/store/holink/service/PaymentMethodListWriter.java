@@ -3,6 +3,7 @@ package com.digithink.zsretail.store.holink.service;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -95,6 +96,17 @@ public class PaymentMethodListWriter {
 	/** Writes the list; false: the store already had it as it is. Throws {@link PaymentMethodListRefused}, nothing written. */
 	public boolean write(PaymentMethodListDTO list) {
 		return apply(list) != null;
+	}
+
+	/**
+	 * The code of each fixed method of this store, by type (the first row of a type, as the list's match): told to the head
+	 * office, which shows the codes its list replaces. A few rows of a small table.
+	 */
+	public Map<String, String> fixedCodes() {
+		Map<String, String> codes = new LinkedHashMap<>();
+		methods.findAll().stream().filter(row -> row.getType() != null).sorted(Comparator.comparing(PaymentMethod::getId))
+				.forEach(row -> codes.putIfAbsent(row.getType().name(), row.getCode()));
+		return codes;
 	}
 
 	/**

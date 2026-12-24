@@ -351,6 +351,11 @@ public class PaymentMethodsDownHandler implements DownHandler {
 			report.setReason(failed.getReason());
 			report.setDetails(failed.getDetails());
 		}
+		try {
+			report.setCodes(writer.fixedCodes());
+		} catch (RuntimeException e) { // the heartbeat leaves without them: the head office keeps what it knew
+			log.debug("Head office link: the codes of the fixed payment methods could not be read: {}", e.toString());
+		}
 		return report;
 	}
 

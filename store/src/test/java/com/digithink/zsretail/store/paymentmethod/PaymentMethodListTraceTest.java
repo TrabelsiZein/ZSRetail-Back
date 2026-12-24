@@ -132,6 +132,20 @@ class PaymentMethodListTraceTest {
 		assertEquals("REFUSED", handler.state().get("state").toString());
 	}
 
+	@Test
+	@DisplayName("The store tells the head office the codes of its fixed methods, as they are now: before a list, and after it")
+	void fixedCodesTold() throws Exception {
+		PaymentMethodsDownHandler handler = new PaymentMethodsDownHandler(store.writer, store.context.getBean(DownRecordLog.class),
+				store.context.getBean(PlatformTransactionManager.class));
+		store.jdbc.update("update payment_method set code = 'ESPECES' where code = 'CLIENT_ESPECES'");
+		assertEquals("{CLIENT_ESPECES=ESPECES, CLIENT_CHEQUE=CLIENT_CHEQUE, RETURN_VOUCHER=RETURN_VOUCHER}",
+				handler.report().getCodes().toString(), "the methods without a type (TR) are not told: they keep their code");
+		handler.apply(page("a1b2c3d4e5f60718"), Collections.emptyList()); // the head office's cash is CLIENT_ESPECES
+		assertEquals("{CLIENT_ESPECES=CLIENT_ESPECES, CLIENT_CHEQUE=CLIENT_CHEQUE, RETURN_VOUCHER=RETURN_VOUCHER}",
+				handler.report().getCodes().toString());
+		assertEquals("a1b2c3d4e5f60718", handler.report().getVersion());
+	}
+
 	private List<JsonNode> page(String version) {
 		list.setVersion(version);
 		return Collections.singletonList(new ObjectMapper().valueToTree(list));

@@ -132,6 +132,11 @@ GO
 IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'payment_methods_refusal') IS NULL
 	alter table ho_store add payment_methods_refusal nvarchar(1000);
 GO
+-- After the review: the codes of each store's fixed methods (cash, card, cheque...), told by its heartbeat, and the code each had
+-- before the head office's list replaced it: the head office's page shows them.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'payment_method_codes') IS NULL
+	alter table ho_store add payment_method_codes nvarchar(2000);
+GO
 -- <<< section ho-payment-methods
 
 -- >>> section release-notes

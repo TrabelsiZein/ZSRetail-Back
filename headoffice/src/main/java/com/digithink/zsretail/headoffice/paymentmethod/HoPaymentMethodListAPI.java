@@ -52,7 +52,11 @@ public class HoPaymentMethodListAPI {
 
 	/**
 	 * {validated, validatedAt, validatedBy, version, changedAt, settings: {code: value}, missingCodes: [{code, name, payments,
-	 * lastDate}]}: the codes of the tickets received that the list does not have.
+	 * lastDate}]}: the codes of the tickets received that the list does not have. After the review, {@code storeCodes}: [{storeId,
+	 * store, storeName, type, name, storeCode, headOfficeCode, state, changedAt}], the fixed methods (cash, card, cheque...) whose
+	 * code a store that follows will take from the list (WILL_CHANGE) or took (CHANGED): the code that store sends to the ERP at
+	 * each closing; and {@code storesNotTelling}: the stores that follow and did not tell their codes yet. A missing code that is
+	 * a {@code storeCode} is not switched off at that store: its row is renamed.
 	 */
 	@GetMapping("/state")
 	public ResponseEntity<?> state() {
@@ -72,6 +76,9 @@ public class HoPaymentMethodListAPI {
 		state.put("settings", content.getSettings());
 		state.put("missingCodes", received.missingFrom(content.getMethods().stream()
 				.map(PaymentMethodListDTO.Method::getCode).collect(Collectors.toList())));
+		StorePaymentMethodCodes.View codes = StorePaymentMethodCodes.view(stores.findAll(), content);
+		state.put("storeCodes", codes.getRows());
+		state.put("storesNotTelling", codes.getNotTelling());
 		return ResponseEntity.ok(state);
 	}
 

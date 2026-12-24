@@ -58,7 +58,8 @@ class HoPaymentMethodTablesTest {
 		String section = section();
 		String store = hibernateDdl(Store.class).stream().filter(s -> s.startsWith("create table ho_store ")).findFirst().get();
 		for (String column : new String[] { "owner_payment_methods varchar(20)", "payment_methods_version varchar(16)",
-				"payment_methods_refused varchar(16)", "payment_methods_refusal nvarchar(1000)" }) {
+				"payment_methods_refused varchar(16)", "payment_methods_refusal nvarchar(1000)",
+				"payment_method_codes nvarchar(2000)" }) {
 			assertTrue(store.contains(", " + column + ","), column + ": " + store);
 			assertTrue(section.contains("if object_id(n'ho_store', n'u') is not null and col_length(n'ho_store', n'"
 					+ column.split(" ")[0] + "') is null alter table ho_store add " + column + ";"), column);

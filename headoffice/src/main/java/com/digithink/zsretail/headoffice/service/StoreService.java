@@ -35,6 +35,7 @@ import com.digithink.zsretail.headoffice.enumeration.PriceListKind;
 import com.digithink.zsretail.headoffice.enumeration.StoreKind;
 import com.digithink.zsretail.headoffice.enumeration.StoreStatus;
 import com.digithink.zsretail.headoffice.model.Store;
+import com.digithink.zsretail.headoffice.paymentmethod.StorePaymentMethodCodes;
 import com.digithink.zsretail.headoffice.paymentmethod.StorePaymentMethodsState;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
 
@@ -504,7 +505,10 @@ public class StoreService extends _BaseService<Store, Long> {
 				owner(ownership, DataDomain.PROMOTIONS), loyaltyOwner,
 				owner(ownership, DataDomain.SUPPLY), upstreams(heartbeat == null ? null : heartbeat.getSalesUpstreams()),
 				loyaltyOn, owner(ownership, DataDomain.PAYMENT_METHODS), StorePaymentMethodsState.version(payments),
-				StorePaymentMethodsState.refusedVersion(payments), StorePaymentMethodsState.refusal(payments));
+				StorePaymentMethodsState.refusedVersion(payments), StorePaymentMethodsState.refusal(payments),
+				// after the review: the codes of its fixed methods, and the one each had before (kept when it tells none)
+				StorePaymentMethodCodes.merged(last.length > 3 ? (String) last[3] : null,
+						payments == null ? null : payments.getCodes(), when));
 		if (reserved != null && !HoPromotionService.receivesReserved(before) && HoPromotionService.receivesReserved(version)) {
 			// it got them as removed while older (or before its first heartbeat): its next pull brings them
 			reserved.reservedForStore(id);

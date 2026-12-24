@@ -291,6 +291,17 @@ public class Store extends _BaseEntity {
 	@Column(name = "payment_methods_refusal", length = PAYMENT_METHODS_REFUSAL_LENGTH)
 	private String paymentMethodsRefusal;
 
+	public static final int PAYMENT_METHOD_CODES_LENGTH = 2000;
+
+	/**
+	 * 3.12.0, after the review: the codes of the store's fixed payment methods as its heartbeats told them, and the code each
+	 * had before it changed (StorePaymentMethodCodes, JSON); null: never told (a store that decides itself, or an older one).
+	 */
+	@JsonIgnore
+	@Nationalized
+	@Column(name = "payment_method_codes", length = PAYMENT_METHOD_CODES_LENGTH)
+	private String paymentMethodCodes;
+
 	/**
 	 * Task 3.6: DataDomain name to DataOwner name as the store reported it at its last heartbeat, in DataDomain order
 	 * (the shape of GET /config "ownership"); null when the store reported nothing (unknown). A domain whose report
