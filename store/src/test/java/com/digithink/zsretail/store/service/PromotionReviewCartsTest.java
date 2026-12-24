@@ -1,0 +1,120 @@
+package com.digithink.zsretail.store.service;
+
+import static com.digithink.zsretail.store.service.PromotionEngineFixture.codes;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import com.digithink.zsretail.core.model.Item;
+import com.digithink.zsretail.core.model.ItemFamily;
+import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.enumeration.PromotionScope;
+import com.digithink.zsretail.core.model.enumeration.PromotionType;
+import com.digithink.zsretail.core.utils.Quantities;
+import com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO;
+import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
+
+/** 3.12.0 (ZEN, topic 2): the carts that the review of the best price between promotions found, each at its right total. */
+class PromotionReviewCartsTest {
+
+	private static final long X = 1, Y = 2;
+
+	private final ItemFamily family = PromotionEngineFixture.family(1, "F1");
+	private PromotionEngineFixture f;
+
+	@BeforeEach
+	void setUp() throws Exception {
+		f = new PromotionEngineFixture();
+	}
+
+	private Item item(long id, double price, int vat) {
+		Item item = f.item(id, family, price);
+		item.setDefaultVAT(vat);
+		return item;
+	}
+
+	private static CartItemDTO line(long id, int quantity) {
+		return new CartItemDTO(id, BigDecimal.valueOf(quantity), null);
+	}
+
+	private Promotion group(Promotion p, int priority, long... items) {
+		p.setPriority(priority);
+		return f.onGroup(p, items);
+	}
+
+	/** What the cart pays, the same in both orders of its lines. */
+	private double total(Long member, CartItemDTO... sent) {
+		double total = -1;
+		List<CartItemDTO> lines = new ArrayList<>(Arrays.asList(sent));
+		for (int order = 0; order < 2; order++) {
+			CartCalculateResponseDTO cart = f.engine.calculateCartPromotion(null, lines, codes(), null, null, member);
+			double now = 0;
+			for (int i = 0; i < lines.size(); i++) {
+				now += Quantities.roundAmount(PromotionCalculationService.paidTtc(cart.getLineResults().get(i),
+						f.items.get(lines.get(i).getItemId()), lines.get(i).getQuantity()));
+			}
+			now = Quantities.roundAmount(now);
+			assertEquals(order == 0 ? now : total, now, "the order of the lines");
+			total = now;
+			Collections.reverse(lines);
+		}
+		return total;
+	}
+
+	private void assertPays(double expected, CartItemDTO... lines) {
+		assertEquals(expected, total(null, lines));
+	}
+
+	@Test
+	@DisplayName("Point 1: \"3+2\" on X and Y, \"1+1\" on X, 10 % on Y first: Y leaves the \"3+2\", X keeps its free piece: 280")
+	void freePieceLost() {
+		item(X, 100, 0);
+		item(Y, 100, 0);
+		group(f.free("3+2", PromotionScope.ITEM_GROUP, 3, 2), 0, X, Y);
+		group(f.free("1+1", PromotionScope.ITEM_GROUP, 1, 1), 0, X);
+		group(f.percent("10 %", PromotionScope.ITEM_GROUP, 10), 1, Y);
+		assertPays(280, line(X, 2), line(Y, 2));
+	}
+
+	@Test
+	@DisplayName("Point 1: \"2+1\" on X and Y, \"1+1\" on X, 30 off Y first: 270")
+	void freePieceLostWithAnAmount() {
+		item(X, 100, 0);
+		item(Y, 100, 0);
+		group(f.free("2+1", PromotionScope.ITEM_GROUP, 2, 1), 0, X, Y);
+		group(f.free("1+1", PromotionScope.ITEM_GROUP, 1, 1), 0, X);
+		group(f.fixed("30 off", PromotionScope.ITEM_GROUP, 30), 1, Y);
+		assertPays(270, line(X, 2), line(Y, 2));
+	}
+
+	@Test
+	@DisplayName("Point 7: 8 lines, a \"buy A, get B\", a \"2+1\" and a percentage: 950.801")
+	void eightLines() {
+		double[] prices = { 150, 40, 100, 33.45, 33.45, 40, 40, 33.45 };
+		int[] vat = { 7, 19, 7, 7, 7, 19, 19, 7 }, own = { 30, 30, 0, 25, 0, 20, 0, 0 }, pieces = { 3, 2, 2, 3, 3, 2, 3, 3 };
+		List<CartItemDTO> lines = new ArrayList<>();
+		for (int id = 1; id <= 8; id++) {
+			item(id, prices[id - 1], vat[id - 1]).setNavItemNo(id == 4 || id == 5 ? "NB" : "NA");
+			if (own[id - 1] > 0) {
+				f.itemDiscount("I" + id, own[id - 1]);
+			}
+			lines.add(line(id, pieces[id - 1]));
+		}
+		Promotion cross = f.onFamily(f.percent("45 % on B", PromotionScope.ITEM_FAMILY, 45), family);
+		cross.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+		cross.setMinimumQuantity(3);
+		cross.setGetNavItemNo("NA");
+		cross.setPriority(1);
+		f.free("2+1", PromotionScope.ALL_ITEMS, 2, 1).setPriority(1);
+		f.onItem(f.percent("15 %", PromotionScope.ITEM, 15), 5).setMinimumQuantity(2);
+		assertPays(950.801, lines.toArray(new CartItemDTO[0]));
+	}
+}

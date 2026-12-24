@@ -87,6 +87,8 @@ class PromotionRandomCartsTest {
 
 	/** The promotions drawn: all of item groups, at priority 0. */
 	private boolean equalOnly;
+	/** Two promotions in three are a "buy N, get M free", one in two before the others. */
+	private boolean severalFree;
 	/** One line in three has a discount typed by hand. */
 	private boolean typed;
 
@@ -98,9 +100,9 @@ class PromotionRandomCartsTest {
 				PromotionBenefitType.PERCENTAGE_DISCOUNT, PromotionBenefitType.FIXED_DISCOUNT };
 		PromotionScope scope = equalOnly ? PromotionScope.ITEM_GROUP : scopes[random.nextInt(5)];
 		Promotion p = f.promotion("P" + f.promotions.size(), scope);
-		p.setPriority(equalOnly || random.nextInt(5) > 0 ? 0 : 1);
+		p.setPriority(equalOnly || random.nextInt(severalFree ? 2 : 5) > 0 ? 0 : 1);
 		p.setPromotionType(PromotionType.QUANTITY_PROMOTION);
-		p.setBenefitType(benefits[random.nextInt(4)]);
+		p.setBenefitType(severalFree && random.nextInt(3) > 0 ? PromotionBenefitType.FREE_QUANTITY : benefits[random.nextInt(4)]);
 		p.setMinimumQuantity(1 + random.nextInt(3));
 		if (p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY) {
 			p.setFreeQuantity(1 + random.nextInt(2));
@@ -180,6 +182,14 @@ class PromotionRandomCartsTest {
 			int[] with = againstCalculator(seed, 250, random -> 5, random -> 5 + random.nextInt(3));
 			assertTrue(with[0] > 100 && with[1] > 100, with[0] + ", " + with[1]);
 		}
+	}
+
+	@Test
+	@DisplayName("Several \"buy N, get M free\" of different priorities: a line one of them loses is counted by the other, the lowest total")
+	void severalFreeOffers() throws Exception {
+		severalFree = true;
+		int[] with = againstCalculator(41, 2500, random -> 2 + random.nextInt(3), random -> 3 + random.nextInt(3));
+		assertTrue(with[0] > 1000, with[0] + "");
 	}
 
 	@Test
