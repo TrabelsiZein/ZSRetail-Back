@@ -344,11 +344,11 @@ class PromotionRandomCartsTest {
 	}
 
 	@Test
-	@DisplayName("Larger carts: one total whatever the order, one discount per piece, never both offers on a line, the explanation the same")
+	@DisplayName("Larger carts: one total and the same hints whatever the order, one discount per piece, never both offers on a line, the explanation the same")
 	void largerCarts() throws Exception {
 		Random random = new Random(4);
 		double[] prices = { 20, 40, 40, 100, 150, 33.45 };
-		int free = 0, cross = 0, memberPrices = 0;
+		int free = 0, cross = 0, memberPrices = 0, hinted = 0;
 		for (int n = 0; n < 1200; n++) {
 			f = new PromotionEngineFixture();
 			LoyaltyMember m = new LoyaltyMember();
@@ -383,6 +383,7 @@ class PromotionRandomCartsTest {
 			Long member = random.nextBoolean() ? 1L : null;
 			double total = -1;
 			CartCalculateResponseDTO answer = null;
+			List<String> hints = null;
 			for (int order = 0; order < 4; order++) {
 				Collections.shuffle(lines, random);
 				Collections.shuffle(f.promotions, random);
@@ -392,6 +393,19 @@ class PromotionRandomCartsTest {
 					throw new AssertionError("cart " + n + ", member " + member + ": " + total + " then " + now + ": " + cart(lines));
 				}
 				total = now;
+				List<String> said = new ArrayList<>();
+				for (int i = 0; i < lines.size(); i++) {
+					PriceCalculateResponseDTO r = answer.getLineResults().get(i);
+					if (r.getFreeQuantityAvailable() != null && r.getFreeQuantityAvailable() > 0) {
+						said.add(lines.get(i).getQuantity() + " x I" + lines.get(i).getItemId() + " +" + r.getFreeQuantityAvailable());
+					}
+				}
+				Collections.sort(said);
+				if (hints != null && !hints.equals(said)) {
+					throw new AssertionError("hints " + hints + " then " + said + ", cart " + n + ": " + cart(lines));
+				}
+				hints = said;
+				hinted += said.isEmpty() ? 0 : 1;
 				for (int i = 0; i < lines.size(); i++) {
 					assertOneDiscount(answer.getLineResults().get(i), lines.get(i), "cart " + n + ", line " + i + ": " + cart(lines));
 				}
@@ -408,7 +422,7 @@ class PromotionRandomCartsTest {
 			memberPrices += answer.getLineResults().stream().anyMatch(r -> Boolean.TRUE.equals(r.getMemberPrice())) ? 1 : 0;
 		}
 		System.out.println("LARGER with N+M " + free + ", with buy A, get B " + cross + ", with a member's price " + memberPrices);
-		assertTrue(free > 400 && cross > 400 && memberPrices > 60, free + ", " + cross + ", " + memberPrices);
+		assertTrue(free > 400 && cross > 400 && memberPrices > 60 && hinted > 400, free + ", " + cross + ", " + memberPrices + ", " + hinted);
 	}
 
 	@Test

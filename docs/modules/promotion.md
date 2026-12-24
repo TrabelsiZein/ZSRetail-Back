@@ -716,7 +716,8 @@ is priced exactly as before.
   counts cheapest unit price first (3.12.0: VAT included), then the smallest item id, at most each line's pieces; never a piece added (only scanned
   pieces are free). With at least 1 free piece the promotion takes every line it counts (decision C): a line given 0
   is at full price with that promotion and no other one. Below N + 1 it takes no line and the hint is as before; the
-  pieces still to scan ("N more free") are on the cart's last line of the target only.
+  pieces still to scan ("N more free") are on one line of the target only, the last by item id then quantity (3.12.0, `lastByRank`:
+  the same whatever the order of the cart).
 - **Engine** (`PromotionCalculationService.resolveCart`): reads each level's promotions once per key for the cart,
   `eligible` with each promotion's own Q, the SalesPrice / SalesDiscount comparison per line as before. A line
   not whole keeps its own quantity (never a quantity promotion, 2.2.1).
@@ -738,7 +739,7 @@ is priced exactly as before.
   `acrossLines`. Recall and pending list: the ticket's lines go with each question. Payment: its price questions carry
   the cart; a "buy A, get B" code is accepted there since 3.12.0. Split bill (decision D): a line that
   counts in a free promotion giving a free piece to another line (taken by it, 0 of its own) is not paid alone either.
-- Tests: `PromotionAcrossLinesTest` (NAV item two variants, repeat per group, hint on the last line, 6b, group,
+- Tests: `PromotionAcrossLinesTest` (NAV item two variants, repeat per group, hint on one line, 6b, group,
   section, famille and levels, all items, decision C, one line as before, unrelated lines, cross buy side, free item on
   any variant); `PromotionAllItemsScopeTest`, `PromotionCategorySectionScopeTest`, `DecimalSafetyNetTest` unchanged.
   Before deploying: check EMTOP and Happyness for quantity promotions with a scope other than ITEM (their counting
@@ -1007,7 +1008,7 @@ gives the promotions in.
 - **An item with a discount of its own in the cart** (`item_discount`): at one price, the lowest percentage comes before the item id,
   as since 3.12.0's first step: two B at 100, one with 50 %, one piece free: the one without a percentage is free, the customer pays 50, not 100.
 - **Between two promotions** nothing else tells apart, of any kind: the smallest id, the oldest.
-- The hint "one more piece is free" is still on the last line of the cart; it changes no price.
+- The hint "one more piece is free" is on one line, the same whatever the order of the cart; it changes no price.
 
 | Cart | Before | Now |
 |---|---|---|

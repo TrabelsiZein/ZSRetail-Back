@@ -132,7 +132,7 @@ class PromotionAcrossLinesTest {
 		assertFree(p, 0, 0, lines.get(10L));
 		assertFree(p, 2, 0, lines.get(11L));
 
-		// 5 pieces = 3 + 2: 1 free (on M, the cheaper), 1 more piece free to scan, said on the cart's last line (M)
+		// 5 pieces = 3 + 2: 1 free (on M, the cheaper), 1 more piece free to scan, said on one line (M)
 		lines = lineResults(Arrays.asList(line(10, 4, 100), line(11, 1, 80)));
 		assertFree(p, 0, 0, lines.get(10L));
 		assertFree(p, 1, 1, lines.get(11L));
@@ -144,17 +144,33 @@ class PromotionAcrossLinesTest {
 	}
 
 	@Test
-	@DisplayName("The pieces still to scan only on the cart's last line of the target")
+	@DisplayName("The pieces still to scan on one line of the target only, the same whatever the order of the lines")
 	void hintOnLastLineOnly() {
 		Promotion p = free("NAV21", PromotionScope.ITEM, 2, 1);
 		p.setNavItemNo("N1");
-		Map<Long, PriceCalculateResponseDTO> lines = lineResults(Arrays.asList(line(10, 1, 100), line(11, 1, 80)));
-		for (PriceCalculateResponseDTO answer : lines.values()) {
-			assertNull(answer.getPromotionId(), "2 pieces: not taken, the hint");
-			assertEquals(p.getId(), answer.getFreePromotionId());
+		for (List<CartCalculateRequestDTO.CartItemDTO> cart : Arrays.asList(Arrays.asList(line(10, 1, 100), line(11, 1, 80)),
+				Arrays.asList(line(11, 1, 80), line(10, 1, 100)))) {
+			Map<Long, PriceCalculateResponseDTO> lines = lineResults(cart);
+			for (PriceCalculateResponseDTO answer : lines.values()) {
+				assertNull(answer.getPromotionId(), "2 pieces: not taken, the hint");
+				assertEquals(p.getId(), answer.getFreePromotionId());
+			}
+			assertEquals(0, lines.get(10L).getFreeQuantityAvailable().intValue(), "the other line");
+			assertEquals(1, lines.get(11L).getFreeQuantityAvailable().intValue(), "1 more piece is free");
 		}
-		assertEquals(0, lines.get(10L).getFreeQuantityAvailable().intValue(), "first line");
-		assertEquals(1, lines.get(11L).getFreeQuantityAvailable().intValue(), "last line: 1 more piece is free");
+	}
+
+	@Test
+	@DisplayName("3.12.0: the hint of an offer taken, 5 pieces of \"2+1\": on the same line in both orders, the prices the same")
+	void hintOfTheOfferTaken() {
+		Promotion p = free("NAV21", PromotionScope.ITEM, 2, 1);
+		p.setNavItemNo("N1");
+		for (List<CartCalculateRequestDTO.CartItemDTO> cart : Arrays.asList(Arrays.asList(line(10, 4, 100), line(11, 1, 80)),
+				Arrays.asList(line(11, 1, 80), line(10, 4, 100)))) {
+			Map<Long, PriceCalculateResponseDTO> lines = lineResults(cart);
+			assertFree(p, 0, 0, lines.get(10L));
+			assertFree(p, 1, 1, lines.get(11L));
+		}
 	}
 
 	@Test
@@ -239,7 +255,7 @@ class PromotionAcrossLinesTest {
 		lines = lineResults(Arrays.asList(line(10, 1, 100), line(11, 1, 80)));
 		assertEquals(family.getId(), lines.get(10L).getPromotionId(), "2 pieces: no free piece, the famille's 10 %");
 		assertEquals(family.getId(), lines.get(11L).getPromotionId());
-		assertEquals(0, lines.get(10L).getFreeQuantityAvailable().intValue(), "the hint on the last line only");
+		assertEquals(0, lines.get(10L).getFreeQuantityAvailable().intValue(), "the hint on one line only");
 		assertEquals(1, lines.get(11L).getFreeQuantityAvailable().intValue(), "2 pieces across the lines: 1 more is free");
 		assertTrue(lines.get(11L).getAcrossLines(), "alone (1 piece, below N) it had no hint");
 	}

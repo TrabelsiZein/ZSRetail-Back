@@ -2296,8 +2296,8 @@ public class PromotionCalculationService {
 	/**
 	 * 3.12.0: between two lines at one price, by the item (the smallest id) then the quantity: the order of the lines does not
 	 * change the total. In a cart with a discount per item (own), two lines at one price are not worth the same: the pieces an
-	 * offer gives go first to the one with the lowest percentage (a free piece there takes off the most). The list itself
-	 * stays in cart order (the hints' last line).
+	 * offer gives go first to the one with the lowest percentage (a free piece there takes off the most). An offer's hint is
+	 * on its last line of this order too ({@link #lastByRank}).
 	 */
 	private void rank(List<CartLine> lines, boolean own, Reads reads) {
 		List<CartLine> order = new ArrayList<>(lines);
@@ -2307,6 +2307,11 @@ public class PromotionCalculationService {
 		for (int i = 0; i < order.size(); i++) {
 			order.get(i).index = i;
 		}
+	}
+
+	/** 3.12.0: of two lines, the last one by rank: the one that shows an offer's hint, whatever the order of the cart. */
+	private static CartLine lastByRank(CartLine a, CartLine b) {
+		return a.index > b.index ? a : b;
 	}
 
 	/** The line's percentage before any promotion; 0 without one. */
@@ -2493,7 +2498,8 @@ public class PromotionCalculationService {
 				for (Map.Entry<Promotion, List<CartLine>> e : leavers(way).entrySet()) {
 					Promotion offer = e.getKey();
 					if (!hintLine.containsKey(offer.getId())) {
-						CartLine last = group.lines.stream().filter(line -> applies(offer, way.found.get(line))).reduce((a, b) -> b).get();
+						CartLine last = group.lines.stream().filter(line -> applies(offer, way.found.get(line)))
+								.reduce(PromotionCalculationService::lastByRank).get();
 						hintLine.put(offer.getId(), last);
 						hintPieces.put(offer.getId(), way.found.get(last).available);
 					}
@@ -2972,7 +2978,7 @@ public class PromotionCalculationService {
 				ItemPromotions found = settled.found.get(line);
 				Integer missing = applies(offer, found) ? found.available
 						: found.freeHint != null && found.freeHint.getId().equals(offer.getId()) ? found.hintAvailable : null;
-				if (missing != null && missing > 0) {
+				if (missing != null && missing > 0 && (at == null || lastByRank(at, line) == line)) {
 					at = line;
 					pieces = missing;
 				}
@@ -3066,12 +3072,17 @@ public class PromotionCalculationService {
 			if (hint >= 0 && hintDone.add(line) && plan.free[hint] && freePieces(plan.promotions[hint], way.pieces[hint]) == 0) {
 				Promotion p = plan.promotions[hint];
 				promotions.freeHint = p;
-				// the pieces still to scan of a free promotion below its threshold: on its last line only
-				CartLine before = hintLast.put(p.getId(), line);
-				if (before != null) {
-					found.get(before).hintAvailable = 0;
+				// the pieces still to scan of a free promotion below its threshold: on one line only, the last by rank (3.12.0: not the
+				// last of the cart, the hint then changed with the order of the lines)
+				CartLine before = hintLast.get(p.getId());
+				boolean shown = before == null || lastByRank(before, line) == line;
+				if (shown) {
+					hintLast.put(p.getId(), line);
+					if (before != null) {
+						found.get(before).hintAvailable = 0;
+					}
 				}
-				promotions.hintAvailable = freeAvailable(p, BigDecimal.valueOf(way.pieces[hint]));
+				promotions.hintAvailable = shown ? freeAvailable(p, BigDecimal.valueOf(way.pieces[hint])) : 0;
 			}
 			int applied = way.applied[i];
 			if (applied >= 0) {
@@ -3094,7 +3105,7 @@ public class PromotionCalculationService {
 			List<CartLine> group = groups.get(p);
 			if (group != null) {
 				Map<CartLine, Integer> shares = share(group, freePieces(plan.promotions[p], way.pieces[p]));
-				CartLine last = group.get(group.size() - 1);
+				CartLine last = group.stream().reduce(PromotionCalculationService::lastByRank).get();
 				for (CartLine line : group) {
 					found.get(line).free = shares.getOrDefault(line, 0);
 					found.get(line).available = line == last ? freeAvailable(plan.promotions[p], BigDecimal.valueOf(way.pieces[p])) : 0;

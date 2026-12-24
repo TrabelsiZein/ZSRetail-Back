@@ -143,6 +143,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **Promotions report: the free pieces are counted**, at their value VAT included, under their promotion: a "buy A, get B free" was
   missing and a "2+1" showed 0.000. A ticket promotion's turnover no longer has the fiscal stamp in it (999, not 1,000). Read from the
   tickets already saved: nothing to run again.
+- The hint "one more piece is free" is on the same line whatever the order of the cart (it was on the cart's last line, and could show or
+  not with the order). No price changes.
 
 ### Config
 - `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head
