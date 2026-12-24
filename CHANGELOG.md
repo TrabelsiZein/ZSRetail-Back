@@ -162,6 +162,7 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   to compare before a store is connected (its cash, card and cheque codes with the head office's list: the store sends the head
   office's codes to the ERP at each closing). `docs/deploy-note.md`: the same comparison in step 2, the error state and the trace
   in step 4, and three things to know (the conventions while a code changes, no deletion after the validation, what a store tells).
+- Docs: the screens after the review (`docs/modules/payment-methods-head-office.md`, "The screens" and "Where the code is").
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

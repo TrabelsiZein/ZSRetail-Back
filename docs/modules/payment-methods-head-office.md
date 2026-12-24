@@ -200,10 +200,23 @@ texts in `admin.hoPaymentMethods`; `tools/ho-payment-methods-check.mjs` draws ev
   (`HeadOfficeListState.vue`): not validated, with the missing codes and "Valider la liste", or validated. What is locked is disabled with
   its reason. A new code is sent once without `confirmCodeChange`; the 409's details make the question. Tab "Historique"
   (`PaymentMethodHistory.vue`), read when it is opened. Without `write:admin-payment-methods`: consulted only.
-- **A store that follows** (`appConfig/paymentMethodsFromHeadOffice`): consulted only, one message (`StoreListMessage.vue`).
+  After the review:
+  - **the codes replaced in the stores**, in the state's panel **before the validation and after it** (`codeRows`): store, method,
+    old code (the store's), new code (the head office's), and "à la validation" / "dès que le magasin reçoit la liste" / "remplacé
+    le ..."; the sentence above says that the store sends the new code to the ERP at each closing; the stores that follow and
+    did not tell their codes yet are named. The table "Les magasins désactiveront ces modes" keeps only the codes no store has
+    as a fixed method (`switchedOffCodes`), with a note for the stores whose codes are not known. The confirmation of the
+    validation lists the codes to be replaced (the first 8, then how many more);
+  - **the delete button of an added method**, once the list is validated: no question, no call, the sentence of `DELETE_LOCKED`
+    ("désactivez-le").
+- **A store that follows** (`appConfig/paymentMethodsFromHeadOffice`): consulted only, one message (`StoreListMessage.vue`); a
+  technical error has its own (`store.ERROR`: the kind, one line of the text, "réessaie toutes les 3 minutes").
 - **A store that decides itself**: the page of before, no call more.
 - **Stores page**: the column "Modes de paiement" (`StorePaymentMethodsCell.vue`), only when one store at least follows; one call beside
-  the list, again at the page's silent refresh only then.
+  the list, again at the page's silent refresh only then. "Erreur technique" with its reason on the row, as a refusal.
+- **Elsewhere**: the Journal des événements of a store names the event `PAYMENT_METHODS_RECEIVED` ("Modes de paiement reçus du
+  siège"); General setup and the final closing show the two new refusals by their texts (`serverErrors.PAYMENT_METHODS_SETTING_ROW`,
+  `serverErrors.FINAL_CLOSING_METHOD_UNKNOWN`), with no change in their screens.
 
 ## Where the code is
 
@@ -212,4 +225,8 @@ texts in `admin.hoPaymentMethods`; `tools/ho-payment-methods-check.mjs` draws ev
 | The API and the rules, both applications | core: `PaymentMethodAPI`, `AcceptedTicketAPI`, `PaymentMethodService`, `AcceptedTicketService` |
 | Is a method used? | `PaymentMethodUses`: `StorePaymentMethodUses` (payments, payment changes, session counts), `HoPaymentMethodUses` (the tickets received, by code) |
 | The till's check of a scanned ticket | store: `ScannedTicketCheckAPI` |
+| The four settings in General setup (spaces, the rows at a head office, the lock's order) | core: `GeneralSetupService.updateFromAdmin`, `GeneralSetupRowCheck`, `PaymentMethodSettingRefusal`; headoffice: `HoPaymentMethods.checkRow`, `changing` |
+| What a list replaced at a store (the event, the log line) | store: `PaymentMethodListTrace`, `PaymentMethodListWriter.apply`, `PaymentMethodsDownHandler.traced`; core: `AdminEvents.paymentMethodsReceived` |
+| A technical error at a store | store: `PaymentMethodsDownHandler.failed`, `worksAgain`; headoffice: `StorePaymentMethodsState.State.ERROR` |
+| The codes of the stores' fixed methods | store: `PaymentMethodListWriter.fixedCodes`; headoffice: `StorePaymentMethodCodes`, `ho_store.payment_method_codes` |
 | Every bean of a head office and of a store that follows, created together | tests: `WholeContext` (core), `HeadOfficeContextTest`, `StoreContextTest` |
