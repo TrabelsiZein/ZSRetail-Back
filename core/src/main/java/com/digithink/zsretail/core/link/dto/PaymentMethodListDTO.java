@@ -110,7 +110,7 @@ public class PaymentMethodListDTO {
 		return list;
 	}
 
-	private static Method copy(PaymentMethod from, List<Ticket> tickets) {
+	public static Method copy(PaymentMethod from, List<Ticket> tickets) {
 		Method to = new Method();
 		to.code = from.getCode();
 		to.name = from.getName();
@@ -133,7 +133,7 @@ public class PaymentMethodListDTO {
 		return to;
 	}
 
-	private static Ticket copy(AcceptedTicket from) {
+	public static Ticket copy(AcceptedTicket from) {
 		Ticket to = new Ticket();
 		to.ticketCode = from.getTicketCode();
 		to.issuerName = from.getIssuerName();

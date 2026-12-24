@@ -149,6 +149,17 @@ class TicketBarcodeParserTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0: a line switched off by the head office's list and its new line for the same code: the active one reads it")
+	void activeFirst() {
+		List<AcceptedTicket> lines = lines();
+		lines.get(0).setActive(false);
+		lines.add(line(99, gift, "031", "Servimax", 0));
+		Reading reading = TicketBarcodeParser.read(SERVIMAX, LocalDate.of(2026, 1, 1), lines, null);
+		assertEquals(Status.OK, reading.getStatus());
+		assertEquals(99L, reading.getTicketId());
+	}
+
+	@Test
 	@DisplayName("Validity: 1 month = 31 January next year, 0 = 31 December, empty = no check; 4-digit years")
 	void validity() {
 		assertEquals(LocalDate.of(2026, 1, 31), TicketBarcodeParser.validUntil(2025, 1));

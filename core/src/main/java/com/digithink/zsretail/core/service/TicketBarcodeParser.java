@@ -23,8 +23,8 @@ import lombok.Data;
  * <ol>
  * <li>digits only, else NOT_DIGITS;</li>
  * <li>the lines whose code starts the barcode: none, UNKNOWN_TICKET; none of the barcode's length, WRONG_LENGTH;</li>
- * <li>among those of its length the longest code wins (the lines kept by AcceptedTicketService never overlap, so only a
- * hand-edited table can need it);</li>
+ * <li>among those of its length an active line first, then the longest code (the lines kept by AcceptedTicketService never
+ * overlap; 3.12.0: a line the head office's list switched off may meet one of its new lines);</li>
  * <li>the fields read with the line's layout: face value (millimes, so in TND / 1000), year (2 digits: 20yy), serial;
  * valid until the end of the month that is {@code validityMonths} after December of the printed year (1: 31 January of
  * the next year; null: no check); counted = face value minus the deduction %, to the millime, half up;</li>
@@ -90,7 +90,7 @@ public final class TicketBarcodeParser {
 		Optional<AcceptedTicket> found = prefixed.stream()
 				.filter(line -> line.getLayout() != null && Integer.valueOf(code.length()).equals(line.getLayout().getBarcodeLength())
 						&& layoutProblem(line.getTicketCode(), line.getLayout()) == null)
-				.findFirst();
+				.min(Comparator.comparing(line -> !Boolean.TRUE.equals(line.getActive()))); // the first of equals
 		if (!found.isPresent()) {
 			AcceptedTicket nearest = prefixed.get(0);
 			describe(reading, nearest);

@@ -59,6 +59,44 @@ rule: switched off.
 `missingCodes`: the codes of the tickets received that the list does not have, so a store would switch that method off. Quick on a large
 database (`HoReceivedPaymentCodes`): the codes by index seeks, a count on the index for the missing ones only.
 
+## What the store does
+
+`PaymentMethodsDownHandler` (when) and `PaymentMethodListWriter` (what). Only on a store with `HEAD_OFFICE`: another one has none of
+these beans, asks nothing more and queries nothing more.
+
+**When.** At each heartbeat (3 minutes) the head office tells its version. The store asks for the list when this version is **another
+one** than the version applied since its start, not only a higher one, so a restored backup of the head office is followed. Nothing is
+remembered across a restart: each start asks once, so a store that was `LOCAL` for a while gets the head office's list back. Nothing new:
+no request. The till never waits for the head office: it reads the store's own tables, as before.
+
+**What.** The whole list in one transaction, or nothing of it:
+
+| Case | What the store does |
+|---|---|
+| Same type (the 8 fixed methods), another code | The same row gets the new code: past payments stay linked, the conventions of the store follow |
+| A method without a type | Found by its code, whatever the case |
+| Two codes exchanged | Works |
+| A method not in the list | Switched off, never deleted. A payment already started finishes; the closing and the ticket Z still show it |
+| An accepted ticket not in the list | It paid a sale: switched off. Never used: deleted |
+| The four settings | Written when they differ |
+| Nothing differs | Nothing written |
+
+Refused whole, the store keeps its own list and goes on selling:
+
+| Reason | Details | What to do |
+|---|---|---|
+| `CODE_OTHER_TYPE` | `code, storeName, storeType, headOfficeType` (a type empty: a method added by hand) | Give another code at the head office; or make the store `LOCAL`, correct its method, set `HEAD_OFFICE` again |
+| `BEHAVIOUR_USED` | `code, storeBehaviour, headOfficeBehaviour` | The same: a method already used takes amounts here and scanned tickets there |
+| `REQUIRED_METHOD` | `type` | An active cash and an active return voucher at the head office |
+| `DUPLICATE` | `code` | Correct the list |
+| `UNREADABLE` | `value` | The store is older than its head office: update it |
+
+A refused version is asked again by the copies down (30 minutes) or "Run now", and at once when the head office changes its list.
+
+`GET /payment-method/head-office-state` (a store with `HEAD_OFFICE` only; any user):
+`{state, version, receivedAt, reason, details}`, with `state` one of `RECEIVED`, `WAITING` (not received yet), `REFUSED` (then `reason` and
+`details`), `HEAD_OFFICE_NOT_READY` (the list is not validated, or the head office is older).
+
 ## Where the code is
 
 | What | Where |

@@ -1,0 +1,347 @@
+package com.digithink.zsretail.headoffice.paymentmethod;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionOperations;
+
+import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.link.dto.PaymentMethodListDTO;
+import com.digithink.zsretail.core.model.PaymentMethod;
+import com.digithink.zsretail.core.model.enumeration.DataDomain;
+import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
+import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
+import com.digithink.zsretail.core.support.InMemoryStock;
+import com.digithink.zsretail.store.dto.SessionReportTicketDTO;
+import com.digithink.zsretail.store.holink.client.HeadOfficeClient;
+import com.digithink.zsretail.store.holink.dto.HeadOfficeCallResult;
+import com.digithink.zsretail.store.holink.dto.LinkJobRun;
+import com.digithink.zsretail.store.holink.dto.PullAnswer;
+import com.digithink.zsretail.store.holink.enumeration.HeadOfficeLinkState;
+import com.digithink.zsretail.store.holink.enumeration.LinkJobResult;
+import com.digithink.zsretail.store.holink.model.LinkExchange;
+import com.digithink.zsretail.store.holink.repository.DownCursorRepository;
+import com.digithink.zsretail.store.holink.repository.LinkExchangeRepository;
+import com.digithink.zsretail.store.holink.scheduler.CopiesDownJob;
+import com.digithink.zsretail.store.holink.scheduler.HeartbeatJob;
+import com.digithink.zsretail.store.holink.service.CopiesDownPuller;
+import com.digithink.zsretail.store.holink.service.DownRecordLog;
+import com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus;
+import com.digithink.zsretail.store.holink.service.LinkExchangeLog;
+import com.digithink.zsretail.store.holink.service.PaymentMethodsDownHandler;
+import com.digithink.zsretail.store.paymentmethod.StorePaymentBed;
+import com.digithink.zsretail.support.Installations;
+
+/**
+ * 3.12.0 (ZEN): the payment methods from the head office's page to a sale and a closing at the store. Both sides are real, each on
+ * its own H2 database: the page's API, the validation, the changes; the heartbeat, the puller, the handler, the sale, the closing,
+ * the ticket Z. Only the HTTP between them is a mock that calls the feed.
+ */
+class PaymentMethodsRoundTripTest {
+
+	private static final String BARCODE = "0310100009800002897009796069";
+
+	@TempDir
+	Path folder;
+
+	private HoPaymentBed office;
+	private StorePaymentBed store;
+	private HeadOfficeClient client;
+	private final List<LinkExchange> exchanges = new ArrayList<>();
+	private PaymentMethodsDownHandler handler;
+	private HeartbeatJob heartbeat;
+	private CopiesDownJob copiesDown;
+	private int pulls;
+	private boolean down;
+	private boolean olderHeadOffice;
+
+	@BeforeEach
+	void setUp() throws Exception {
+		office = new HoPaymentBed("payments_office").usual();
+		store = new StorePaymentBed("payments_store").usual();
+		client = mock(HeadOfficeClient.class);
+		when(client.heartbeat()).thenAnswer(call -> down
+				? HeadOfficeCallResult.failure(HeadOfficeLinkState.OFFLINE, "connection refused")
+				: HeadOfficeCallResult.online("2026-12-24T10:00:00.000+01:00")
+						.withPaymentMethodsVersion(olderHeadOffice ? null : office.lists.version()));
+		when(client.pull(eq(DataDomain.PAYMENT_METHODS), any(), anyInt())).thenAnswer(call -> {
+			pulls++;
+			return down ? PullAnswer.failed(HeadOfficeCallResult.failure(HeadOfficeLinkState.OFFLINE, "connection refused"))
+					: PullAnswer.delivered(office.feed.pull(office.store("S1"), "payment_methods", call.getArgument(1),
+							call.getArgument(2)));
+		});
+		start();
+	}
+
+	@AfterEach
+	void tearDown() {
+		office.close();
+		store.close();
+	}
+
+	/** The store's link after a start: nothing remembered but the database. */
+	private void start() {
+		handler = new PaymentMethodsDownHandler(store.writer, store.context.getBean(DownRecordLog.class),
+				store.context.getBean(PlatformTransactionManager.class));
+		LinkExchangeRepository log = mock(LinkExchangeRepository.class);
+		when(log.save(any())).thenAnswer(call -> {
+			exchanges.add(call.getArgument(0));
+			return call.getArgument(0);
+		});
+		LinkExchangeLog exchangeLog = new LinkExchangeLog(log, TransactionOperations.withoutTransaction(), 30);
+		CopiesDownPuller puller = new CopiesDownPuller(client, Collections.singletonList(handler),
+				store.context.getBean(DownCursorRepository.class), exchangeLog, TransactionOperations.withoutTransaction());
+		copiesDown = new CopiesDownJob(puller, 1800);
+		heartbeat = new HeartbeatJob(client, new HeadOfficeLinkStatus(), exchangeLog, 180);
+		InMemoryStock.set(heartbeat, HeartbeatJob.class, "paymentMethods", new StaticListableBeanFactory(
+				Collections.singletonMap("s1", handler)).getBeanProvider(PaymentMethodsDownHandler.class));
+		InMemoryStock.set(heartbeat, HeartbeatJob.class, "copiesDown",
+				new StaticListableBeanFactory(Collections.singletonMap("s1", puller)).getBeanProvider(CopiesDownPuller.class));
+	}
+
+	private Long id(String code) {
+		return store.methods.findByCode(code).get().getId();
+	}
+
+	private void renameAtTheOffice(String code, String name) {
+		PaymentMethod sent = office.sent(code);
+		sent.setName(name);
+		assertEquals(200, office.update(sent).getStatusCodeValue());
+	}
+
+	private String name(String code) {
+		return store.methods.findByCode(code).get().getName();
+	}
+
+	@Test
+	@DisplayName("The head office prepares its list and validates it; the store receives it, sells with a new method and a scanned"
+			+ " ticket, closes, and its ticket Z has the head office's codes")
+	void fromTheOfficeToTheClosing() throws Exception {
+		Long session = store.open("S1");
+		Long cheque = id("CLIENT_CHEQUE");
+		store.sell(cheque); // before the list
+		Long own = store.method("MOBILE", "Paiement mobile", null, PaymentMethodBehaviour.AMOUNT).getId();
+
+		office.rename("CLIENT_CHEQUE", "CHQ");
+		office.method("VIR", "Virement", null, PaymentMethodBehaviour.AMOUNT);
+		assertEquals(201, office.ticket("TR", "Sodexo", "031").getStatusCodeValue());
+		heartbeat.run();
+		assertEquals(0, pulls, "not validated: nothing asked");
+		assertEquals("HEAD_OFFICE_NOT_READY", handler.state().get("state").toString());
+
+		office.list.validate();
+		LinkJobRun run = heartbeat.run();
+		assertTrue(run.isRunAgainSoon(), "the next heartbeat tells the head office soon");
+		assertEquals(1, pulls);
+		assertEquals(Arrays.asList("CHQ Chèque", "CLIENT_ESPECES Espèces", "MOBILE Paiement mobile off",
+				"RETURN_VOUCHER Bon de retour", "TR Ticket restaurant", "VIR Virement"),
+				store.shown().stream().sorted().collect(Collectors.toList()));
+		assertEquals(office.lists.content(), withoutTheOneOff(own));
+		assertEquals("RECEIVED", handler.state().get("state").toString());
+		assertEquals(office.lists.version(), handler.state().get("version"));
+
+		store.sell(id("VIR"));
+		store.sell(id("TR"), BARCODE);
+		store.sell(id("CHQ"));
+		Map<Long, Double> counted = new LinkedHashMap<>();
+		store.toCount(session).forEach(code -> counted.put(id(code), code.equals("CHQ") ? 20.0 : 10.0));
+		counted.put(id("CLIENT_ESPECES"), 100.0);
+		SessionReportTicketDTO z = store.close(session, counted);
+		assertEquals(Arrays.asList("CHQ 20.0 20.0", "CLIENT_ESPECES 100.0 100.0", "TR 10.0 10.0", "VIR 10.0 10.0"),
+				z.getControl().stream().map(line -> line.getCode() + " " + line.getExpected() + " " + line.getCounted()).sorted()
+						.collect(Collectors.toList()));
+
+		assertFalse(heartbeat.run().isRunAgainSoon());
+		copiesDown.run();
+		assertEquals(1, pulls, "nothing new: no request, neither by the heartbeat nor by the copies down");
+	}
+
+	private PaymentMethodListDTO withoutTheOneOff(Long method) {
+		store.jdbc.update("update payment_method set code = 'zz' where id = ?", method);
+		PaymentMethodListDTO list = store.list();
+		list.getMethods().removeIf(line -> line.getCode().equals("zz"));
+		list.setVersion(office.lists.version());
+		store.jdbc.update("update payment_method set code = 'MOBILE' where id = ?", method);
+		return list;
+	}
+
+	@Test
+	@DisplayName("Head office down: the store sells and closes with its last list; back, it receives what changed meanwhile")
+	void headOfficeDown() {
+		office.list.validate();
+		heartbeat.run();
+		down = true;
+		renameAtTheOffice("CLIENT_CHEQUE", "Chèque bancaire");
+		assertEquals(LinkJobResult.ERROR, heartbeat.run().getResult());
+		copiesDown.run();
+		assertEquals("Chèque", name("CLIENT_CHEQUE"));
+		Long session = store.open("S1");
+		store.sell(id("CLIENT_CHEQUE"));
+		store.close(session, Collections.singletonMap(id("CLIENT_CHEQUE"), 10.0));
+		assertEquals("RECEIVED", handler.state().get("state").toString());
+
+		start(); // a start while it is still down: the last state is kept
+		heartbeat.run();
+		assertEquals("RECEIVED", handler.state().get("state").toString());
+		assertEquals("Chèque", name("CLIENT_CHEQUE"));
+		down = false;
+		heartbeat.run();
+		assertEquals("Chèque bancaire", name("CLIENT_CHEQUE"));
+	}
+
+	@Test
+	@DisplayName("The setting removed, the store changes its methods, the setting set again: the first heartbeat puts the head"
+			+ " office's list back, though it did not change")
+	void settingRemovedThenSetAgain() {
+		office.list.validate();
+		heartbeat.run();
+		String version = office.lists.version();
+		store.jdbc.update("update payment_method set name = 'Local' where code = 'CLIENT_CHEQUE'");
+		store.jdbc.update("update payment_method set active = false where code = 'TR'");
+		store.jdbc.update("update general_setup set valeur = '1' where code = 'PLAFOND_ESPECE'");
+		start();
+		heartbeat.run();
+		assertEquals(version, office.lists.version());
+		assertEquals("Chèque", name("CLIENT_CHEQUE"));
+		assertTrue(store.methods.findByCode("TR").get().getActive());
+		assertEquals("3000", store.setting("PLAFOND_ESPECE"));
+	}
+
+	@Test
+	@DisplayName("A backup of the head office put back: its older list is another version, the store follows it")
+	void backupPutBack() {
+		office.list.validate();
+		heartbeat.run();
+		String before = office.lists.version();
+		String backup = folder.resolve("backup.sql").toString();
+		office.jdbc.execute("script drop to '" + backup + "'");
+		renameAtTheOffice("CLIENT_CHEQUE", "Chèque bancaire");
+		office.method("VIR", "Virement", null, PaymentMethodBehaviour.AMOUNT);
+		renameAtTheOffice("VIR", "Virement bancaire");
+		heartbeat.run();
+		assertEquals("Chèque bancaire", name("CLIENT_CHEQUE"));
+
+		office.jdbc.execute("runscript from '" + backup + "'");
+		assertEquals(before, office.lists.version());
+		heartbeat.run();
+		assertEquals("Chèque", name("CLIENT_CHEQUE"));
+		assertFalse(store.methods.findByCode("VIR").get().getActive());
+	}
+
+	@Test
+	@DisplayName("Refused: the store keeps its whole list and says why, across a restart too; asked again by the copies down, not"
+			+ " at each heartbeat; corrected at the head office, received")
+	void refusedThenCorrected() {
+		store.method("VIR", "Virement local", PaymentMethodType.CLIENT_TPE, null);
+		office.method("VIR", "Virement", null, PaymentMethodBehaviour.AMOUNT);
+		office.list.validate();
+		renameAtTheOffice("CLIENT_CHEQUE", "Chèque bancaire");
+		assertTrue(heartbeat.run().isRunAgainSoon(), "the head office is told soon");
+		assertEquals("Chèque", name("CLIENT_CHEQUE"));
+		Map<String, Object> state = handler.state();
+		assertEquals("REFUSED", state.get("state").toString());
+		assertEquals("CODE_OTHER_TYPE", state.get("reason"));
+		assertEquals("CLIENT_TPE", ((Map<?, ?>) state.get("details")).get("storeType"));
+		assertNull(state.get("version"));
+		assertTrue(exchanges.stream().anyMatch(row -> row.getResult() == LinkJobResult.WARNING), "a line of the exchange log");
+
+		heartbeat.run();
+		assertEquals(1, pulls);
+		copiesDown.run();
+		assertEquals(2, pulls);
+		start();
+		assertEquals("REFUSED", handler.state().get("state").toString());
+
+		// A method the head office added keeps its code: deleted, then made again with another
+		assertTrue(office.api.deleteById(office.sent("VIR").getId()).getStatusCode().is2xxSuccessful());
+		PaymentMethod transfer = new PaymentMethod();
+		transfer.setCode("VIREMENT");
+		transfer.setName("Virement");
+		assertTrue(office.api.create(transfer).getStatusCode().is2xxSuccessful());
+		heartbeat.run();
+		state = handler.state();
+		assertEquals("RECEIVED", state.get("state").toString());
+		assertFalse(state.containsKey("reason"));
+		assertEquals("Chèque bancaire", name("CLIENT_CHEQUE"));
+		assertEquals("Virement", name("VIREMENT"));
+	}
+
+	@Test
+	@DisplayName("The store's database fails while it writes: nothing changed, asked again at the next heartbeat, no hurry")
+	void databaseFails() {
+		office.list.validate();
+		renameAtTheOffice("CLIENT_CHEQUE", "Chèque bancaire");
+		store.jdbc.execute("alter table hol_down_record rename to gone");
+		LinkJobRun run = heartbeat.run();
+		assertEquals(LinkJobResult.SUCCESS, run.getResult());
+		assertFalse(run.isRunAgainSoon());
+		assertEquals("Chèque", name("CLIENT_CHEQUE"));
+		store.jdbc.execute("alter table gone rename to hol_down_record");
+		heartbeat.run();
+		assertEquals("Chèque bancaire", name("CLIENT_CHEQUE"));
+	}
+
+	@Test
+	@DisplayName("An older head office announces nothing: the store asks nothing and keeps its methods")
+	void olderHeadOffice() {
+		olderHeadOffice = true;
+		office.list.validate();
+		renameAtTheOffice("CLIENT_CHEQUE", "Chèque bancaire");
+		heartbeat.run();
+		copiesDown.run();
+		assertEquals(0, pulls);
+		assertEquals("Chèque", name("CLIENT_CHEQUE"));
+		assertEquals("HEAD_OFFICE_NOT_READY", handler.state().get("state").toString());
+	}
+
+	@Test
+	@DisplayName("A store without the setting (EMTOP, Happyness, ParaFendri, the other ZEN stores): no handler; a version told by the"
+			+ " head office changes nothing, no request, no query")
+	void withoutTheSetting() {
+		List<String> with = Installations.machineFiles().stream()
+				.filter(file -> Installation.PAYMENT_METHODS_FROM_HEAD_OFFICE.isTrue(Installations.machine(file)))
+				.sorted().collect(Collectors.toList());
+		assertEquals(Arrays.asList("customers/zen-own-store.properties", "customers/zen-store.properties"), with);
+
+		DownCursorRepository cursors = mock(DownCursorRepository.class);
+		LinkExchangeLog log = mock(LinkExchangeLog.class);
+		HeadOfficeClient other = mock(HeadOfficeClient.class);
+		when(other.heartbeat()).thenReturn(HeadOfficeCallResult.online("2026-12-24T10:00:00.000+01:00")
+				.withPaymentMethodsVersion("0123456789abcdef"));
+		CopiesDownPuller puller = new CopiesDownPuller(other, Collections.emptyList(), cursors, log,
+				TransactionOperations.withoutTransaction());
+		HeartbeatJob job = new HeartbeatJob(other, new HeadOfficeLinkStatus(), log, 180);
+		InMemoryStock.set(job, HeartbeatJob.class, "copiesDown",
+				new StaticListableBeanFactory(Collections.singletonMap("s1", puller)).getBeanProvider(CopiesDownPuller.class));
+		assertFalse(job.run().isRunAgainSoon());
+		new CopiesDownJob(puller, 1800).run();
+		verify(other, never()).pull(any(), any(), anyInt());
+		verifyNoInteractions(cursors);
+	}
+}

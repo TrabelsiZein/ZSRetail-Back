@@ -106,6 +106,11 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   `ho_payment_method_list`). `GET .../state`: validated or not, and the codes found in the tickets received that the list does not
   have, with their payments and last date. Each change makes a new version, told in the heartbeat answer
   (`paymentMethodsVersion`) only to a store that asks for the payment methods. An older store ignores it.
+- **Step B5**: the store receives the list at the heartbeat, when its version is another one, and once after each start. It applies
+  all of it or nothing: the same method gets its new code, a method not in the list is switched off, never deleted, an accepted
+  ticket never used is deleted, the four settings and the conventions follow. A conflict refuses the whole list with its reason
+  and the store keeps its own (`CODE_OTHER_TYPE`, `BEHAVIOUR_USED`, `REQUIRED_METHOD`...). `GET /payment-method/head-office-state`
+  tells the store's page. A scanned ticket is read by an active line before one switched off.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

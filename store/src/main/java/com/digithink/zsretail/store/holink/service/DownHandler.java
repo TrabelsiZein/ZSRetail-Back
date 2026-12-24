@@ -33,6 +33,14 @@ public interface DownHandler {
 	}
 
 	/**
+	 * 3.12.0, payment methods: whether each pull asks for everything, the saved cursor left aside (a list of one record, told
+	 * apart by its version); false by default.
+	 */
+	default boolean fromTheStart() {
+		return false;
+	}
+
+	/**
 	 * Applies one page: saves each record by its business code and handles each removed code (a code the store does not
 	 * have is ignored). Each record on its own: one that cannot be applied is counted as waiting or in error and the
 	 * others go on. Applying the same page twice changes nothing. Throws only when the store cannot work at all (e.g.

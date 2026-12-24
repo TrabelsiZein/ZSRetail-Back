@@ -27,6 +27,7 @@ import com.digithink.zsretail.store.holink.service.VoucherSnapshot;
 import com.digithink.zsretail.store.holink.service.CopiesDownPuller;
 import com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus;
 import com.digithink.zsretail.store.holink.service.ItemDiscountDownHandler;
+import com.digithink.zsretail.store.holink.service.PaymentMethodsDownHandler;
 import com.digithink.zsretail.store.holink.service.LinkExchangeLog;
 import com.digithink.zsretail.store.holink.service.LoyaltySwitches;
 import com.digithink.zsretail.store.holink.service.TicketTemplatesManaged;
@@ -43,7 +44,8 @@ import lombok.extern.log4j.Log4j2;
  * pull with nothing new writes no exchange row. The other domains keep the copies down's rhythm. 3.6.0, conventions
  * step 6, part D3: every ONLINE answer also pulls CONVENTIONS (a blocked card within this rhythm), where the store has
  * their handler; a failure never changes the heartbeat's result. 3.7.0, exchange step 3 (A1): an ONLINE answer
- * announcing a VOUCHER_USES change the store does not have yet also pulls that domain. 3.12.0: the same for ITEM_DISCOUNTS.
+ * announcing a VOUCHER_USES change the store does not have yet also pulls that domain. 3.12.0: the same for ITEM_DISCOUNTS and
+ * PAYMENT_METHODS.
  */
 @Component
 @ConditionalOnInstallation(Installation.LINKED_TO_HEAD_OFFICE)
@@ -98,6 +100,10 @@ public class HeartbeatJob implements LinkJob {
 	/** 3.12.0: the discounts per item copied down, where the promotions are the head office's. */
 	@Autowired(required = false)
 	private ObjectProvider<ItemDiscountDownHandler> itemDiscounts;
+
+	/** 3.12.0: the payment methods copied down, where they are the head office's; no bean elsewhere. */
+	@Autowired(required = false)
+	private ObjectProvider<PaymentMethodsDownHandler> paymentMethods;
 
 	/** 3.6.0, L1: the two loyalty switches saved (hol_link_right), on every linked store. */
 	@Autowired(required = false)
@@ -199,10 +205,12 @@ public class HeartbeatJob implements LinkJob {
 				}
 			}
 		}
+		// Before the conventions: they name the payment methods by code
+		boolean more = online && pullPaymentMethods(result.getPaymentMethodsVersion());
 		if (online) {
 			pullConventions();
 		}
-		boolean more = online && pullItemDiscounts(result.getItemDiscountsVersion());
+		more |= online && pullItemDiscounts(result.getItemDiscountsVersion());
 		String detail = online ? "head office time " + result.getServerTime() : result.getMessage();
 		if (previous != result.getState()) {
 			log.info("Head office link: {} -> {} ({})", previous, result.getState(), detail);
@@ -253,6 +261,26 @@ public class HeartbeatJob implements LinkJob {
 			return run != null && run.isMore();
 		} catch (RuntimeException e) {
 			log.warn("Head office link: the discounts per item not pulled ({})", e.getMessage());
+			return false;
+		}
+	}
+
+	/**
+	 * 3.12.0 (ZEN): the head office's list of payment methods pulled now when it tells a version this store has neither applied nor
+	 * refused. True when the list was handled: the next heartbeat then comes after the catch-up delay and tells the head office.
+	 * Nothing told: no request. A failure never changes the heartbeat's result.
+	 */
+	private boolean pullPaymentMethods(String version) {
+		PaymentMethodsDownHandler methods = paymentMethods == null ? null : paymentMethods.getIfAvailable();
+		CopiesDownPuller puller = copiesDown == null ? null : copiesDown.getIfAvailable();
+		if (methods == null || puller == null) {
+			return false;
+		}
+		try {
+			methods.announced(version);
+			return methods.isBehind() && puller.runDomain(DataDomain.PAYMENT_METHODS) != null && !methods.isBehind();
+		} catch (RuntimeException e) {
+			log.warn("Head office link: the payment methods not pulled ({})", e.getMessage());
 			return false;
 		}
 	}
