@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -31,6 +30,7 @@ import com.digithink.zsretail.core.model.ItemSection;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.service.ItemCatalogueService;
 import com.digithink.zsretail.core.service.NavItemService;
+import com.digithink.zsretail.core.support.Catalogue;
 import com.digithink.zsretail.core.support.TestModes;
 
 /**
@@ -96,14 +96,7 @@ class ItemCatalogueStoreQueryTest {
 	/** The service over one session (Hibernate's Session is the EntityManager), no catégorie or section here. */
 	private static <T> T withService(Function<ItemCatalogueService, T> work) {
 		try (Session session = sessions.openSession()) {
-			ItemCatalogueQuery query = new ItemCatalogueQuery();
-			query.portable = true; // H2: the code sort in portable SQL
-			Field field = ItemCatalogueQuery.class.getDeclaredField("entityManager");
-			field.setAccessible(true);
-			field.set(query, session);
-			return work.apply(new ItemCatalogueService(query, null, null, TestModes.standalone()));
-		} catch (ReflectiveOperationException e) {
-			throw new IllegalStateException(e);
+			return work.apply(new ItemCatalogueService(Catalogue.query(session), null, null, TestModes.standalone()));
 		}
 	}
 
@@ -154,6 +147,26 @@ class ItemCatalogueStoreQueryTest {
 		assertEquals(Arrays.asList("LOCAL-1"), local.stream().map(ItemCatalogueLineDTO::getCode).collect(Collectors.toList()));
 		assertEquals(Collections.singletonList(local1), local.get(0).getMatchedItemIds(), "a local item: itself");
 		assertTrue(searched("nothing-like-it").isEmpty());
+	}
+
+	@Test
+	@DisplayName("3.12.0: the search goes through the cheap test on SQL Server; not a text with a wildcard of LIKE, nor on H2")
+	void searchTestedFirst() {
+		assertEquals("ROBE \u00C9T\u00C9".replace('\u00C9', 'E'), ItemCatalogueQuery.searchWord("%robe \u00E9t\u00E9%"));
+		for (String like : Arrays.asList("%10%%", "%a_1%", "%[ab]%", "%b\u0153uf%", "%?%")) {
+			assertNull(ItemCatalogueQuery.searchWord(like), like);
+		}
+		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
+		criteria.setLike("%robe%");
+		ItemCatalogueQuery.Built built = ItemCatalogueQuery.build(criteria);
+		assertEquals("ROBE", built.getParameters().get("searchWord"));
+		assertTrue(built.getLines().contains(ItemCatalogueQuery.matchedIds(true)), built.getLines());
+		assertTrue(built.getCount().contains(ItemCatalogueQuery.matchedIds(true)), built.getCount());
+		assertTrue(ItemCatalogueQuery.build(criteria, true).getLines().contains(ItemCatalogueQuery.matchedIds(false)));
+		criteria.setLike("%10%%");
+		built = ItemCatalogueQuery.build(criteria);
+		assertTrue(built.getLines().contains(ItemCatalogueQuery.matchedIds(false)), built.getLines());
+		assertTrue(!built.getParameters().containsKey("searchWord"));
 	}
 
 	@Test

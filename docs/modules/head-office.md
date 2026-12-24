@@ -2054,10 +2054,16 @@ cards point filter.
   counts), read by the repository's column constants: SQL Server names an aggregate without an alias "" and Hibernate
   refuses two empty names ("duplicated sql alias []"), while H2 names them itself; `ItemCatalogueQueryTest` checks the
   result column labels. The barcode part is only in the query of a search, and the matching items are a `UNION` (text match, then
-  barcodes) joined as derived tables: written as `OR id IN (barcodes)` and `nav_item_no IN (...)` SQL Server probed
-  `item_barcode` once per variant row (ZEN's test head office: 294,025 probes, 2.5 s for a page and as much for its
-  count). Measured on `zen_headoffice` (21,904 items, 21,940 barcodes, 2,384 NAV numbers): a search 0.3 s for a page and
-  0.25 s for its count, whatever it matches (a barcode, a name, 665 lines, none); no search 70 ms and 40 ms.
+  barcodes) joined as a derived table: written as `OR id IN (barcodes)` SQL Server probed `item_barcode` once per variant row
+  (ZEN's test head office: 294,025 probes, 2.5 s for a page and as much for its count).
+- **SQL, 3.12.0 (ZEN's 172,641 items)**: a page is read in two steps (`ItemCatalogueQuery.lines`): which lines, in the order asked, with
+  nothing but their key and what the sort needs; then the columns of these 20 lines (`columns`). The items are read once: each
+  is marked (`hit`) when it matches the search and the filters, a line is kept when one of its items is (`marked`). The texts go
+  through `SearchPrefilter` first (`backend.md`, "Speed with a large catalogue"). With a search the number of lines comes with the
+  page (`COUNT(*) OVER ()`), without one it is counted apart, which is faster. The family sort compares the places of the names
+  (`DENSE_RANK`), not the names. The index `ix_item_lines` holds what a page reads (`db/3.12.0/update.sql`). Before / after, this PC:
+  list 1.15 s / 0.35 s, "robe" 0.93 / 0.60, a search with a filter up to 2.8 / 0.7, by family 1.3 to 2.3 / 0.54; on one processor
+  2.2 / 0.96 and 4.6 / 1.7. Happyness (40,839 items): list 0.34 / 0.27, search 1.3 / 0.3.
 - **Points de stock**: by NAV number through `HoStockPointItemRepository.countActivePointsOfNavItems` (the ERP items
   page's query, unchanged), by item id for the single items (`HoItemCatalogueRepository.ITEM_POINT_COUNTS`).
 - **The page follows the customer's data** (2026-10-18, after the tests on ZEN and Happyness), no configuration:

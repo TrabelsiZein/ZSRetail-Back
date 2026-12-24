@@ -26,7 +26,9 @@ class ItemPosIndexesTest {
 		for (String create : new String[] {
 				"create index ix_item_pos_name on item (name) include (item_code, active, show_in_pos, unit_price, item_sub_family_id)",
 				"create index ix_item_pos_place on item (item_sub_family_id, section_code, item_family_id) include (category_code,"
-						+ " active, show_in_pos, unit_price)" }) {
+						+ " division_code, active, show_in_pos, unit_price)",
+				"create index ix_item_lines on item (nav_item_no) include (item_code, name, barcode, active, unit_price, defaultvat,"
+						+ " item_family_id, item_sub_family_id, category_code, section_code, division_code)" }) {
 			String name = create.split(" ")[2];
 			assertTrue(section.contains("if not exists (select 1 from sys.indexes where name = n'" + name
 					+ "' and object_id = object_id(n'item')) " + create), section);
@@ -39,7 +41,7 @@ class ItemPosIndexesTest {
 	@DisplayName("Not declared on the entity (Hibernate knows no included column)")
 	void notOnTheEntity() {
 		assertEquals(0, Arrays.stream(Item.class.getAnnotation(Table.class).indexes())
-				.filter(index -> index.name().startsWith("ix_item_pos_")).count());
+				.filter(index -> index.name().startsWith("ix_item_pos_") || index.name().equals("ix_item_lines")).count());
 	}
 
 	private static String section() throws Exception {

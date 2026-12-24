@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
@@ -31,6 +30,7 @@ import com.digithink.zsretail.core.model.ItemSection;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.service.ItemCatalogueService;
 import com.digithink.zsretail.core.service.NavItemService;
+import com.digithink.zsretail.core.support.Catalogue;
 import com.digithink.zsretail.core.support.TestModes;
 
 /**
@@ -126,14 +126,7 @@ class ItemCatalogueExportQueryTest {
 		criteria.setActiveOnly(false);
 		setup.accept(criteria);
 		try (Session session = sessions.openSession()) {
-			ItemCatalogueQuery query = new ItemCatalogueQuery();
-			query.portable = true;
-			Field field = ItemCatalogueQuery.class.getDeclaredField("entityManager");
-			field.setAccessible(true);
-			field.set(query, session);
-			return new ItemCatalogueService(query, null, null, TestModes.standalone()).export(criteria, withCost, limit);
-		} catch (ReflectiveOperationException e) {
-			throw new IllegalStateException(e);
+			return new ItemCatalogueService(Catalogue.query(session), null, null, TestModes.standalone()).export(criteria, withCost, limit);
 		}
 	}
 
