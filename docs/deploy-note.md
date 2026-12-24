@@ -331,6 +331,26 @@ a discount the head office no longer has stops, and a cart open with it is price
 
 Tested on H2: `ItemDiscountsRoundTripTest`, the methods `restored...`, run these statements; on SQL Server they were only parsed.
 
+## The payment methods managed from the head office (3.12.0, ZEN)
+
+Only for a network that wants it. A store without the line `ownership.payment-methods=HEAD_OFFICE` changes nothing. Follow this
+order; do not write the line on every store at once.
+
+1. **Prepare the head office** (3.12.0, script and WAR). In its page of payment methods: create or correct every method, its code, its
+   accepted tickets and its settings (cash limit, validity of a return voucher...).
+2. **Compare the codes with Business Central.** Each code must be written exactly as Business Central knows it: the closing's export
+   sends it. Look also at the codes the page finds in the tickets already received and missing from the list: add them, or decide that
+   they are switched off in the stores.
+3. **Validate the list** at the head office. Nothing leaves before that.
+4. **Connect one store, before it opens** (no session open, 3.12.0): write `ownership.payment-methods=HEAD_OFFICE` in its outside
+   file and restart it. Within a few minutes the head office's page "Stores" says "received". "Refused" gives the reason: correct it
+   at the head office, the store tries again by itself.
+5. **Check one closing and its export**: a sale with each usual method, the closing, then the lines received by Business Central: the
+   same codes as in step 2.
+6. **Then the other stores**, each before it opens.
+
+To go back: write `LOCAL` (or remove the line) and restart. The store keeps the methods it has and decides again.
+
 ## Database
 
 Each application creates and checks only its own tables: a new store database has no head office table (`ho_*`), a new

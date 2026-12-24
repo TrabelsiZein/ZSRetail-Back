@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.model.AcceptedTicket;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
@@ -57,6 +58,9 @@ public class AcceptedTicketAPI {
 	@Autowired
 	private CurrentUserProvider currentUserProvider;
 
+	@Autowired
+	private ApplicationModeService modes;
+
 	@GetMapping("/ticket-counts")
 	public ResponseEntity<?> counts() {
 		return ResponseEntity.ok(service.countPerMethod());
@@ -90,6 +94,9 @@ public class AcceptedTicketAPI {
 		if (!canWrite()) {
 			return forbidden();
 		}
+		if (modes.isPaymentMethodsOwnedByHeadOffice()) {
+			return PaymentMethodAPI.headOfficeDecides();
+		}
 		Optional<PaymentMethod> method = methods.findById(methodId);
 		if (!method.isPresent()) {
 			return ResponseEntity.notFound().build();
@@ -107,6 +114,9 @@ public class AcceptedTicketAPI {
 		if (!canWrite()) {
 			return forbidden();
 		}
+		if (modes.isPaymentMethodsOwnedByHeadOffice()) {
+			return PaymentMethodAPI.headOfficeDecides();
+		}
 		Optional<AcceptedTicket> stored = lineOf(methodId, id);
 		if (!stored.isPresent()) {
 			return ResponseEntity.notFound().build();
@@ -122,6 +132,9 @@ public class AcceptedTicketAPI {
 	public ResponseEntity<?> delete(@PathVariable Long methodId, @PathVariable Long id) {
 		if (!canWrite()) {
 			return forbidden();
+		}
+		if (modes.isPaymentMethodsOwnedByHeadOffice()) {
+			return PaymentMethodAPI.headOfficeDecides();
 		}
 		Optional<AcceptedTicket> stored = lineOf(methodId, id);
 		if (!stored.isPresent()) {
@@ -140,6 +153,9 @@ public class AcceptedTicketAPI {
 			throws Exception {
 		if (!canWrite()) {
 			return forbidden();
+		}
+		if (modes.isPaymentMethodsOwnedByHeadOffice()) {
+			return PaymentMethodAPI.headOfficeDecides();
 		}
 		Optional<PaymentMethod> method = methods.findById(methodId);
 		if (!method.isPresent()) {

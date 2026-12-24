@@ -66,13 +66,20 @@ public class PaymentMethodService extends _BaseService<PaymentMethod, Long> {
 	 * where they always were), by the method's type: the cash method's ceiling, the cash added on the payment page and
 	 * the cash check at closing; the return voucher's validity.
 	 */
-	static final Map<PaymentMethodType, List<String>> SETTINGS;
+	public static final Map<PaymentMethodType, List<String>> SETTINGS;
 	static {
 		Map<PaymentMethodType, List<String>> settings = new EnumMap<>(PaymentMethodType.class);
 		settings.put(PaymentMethodType.CLIENT_ESPECES,
 				Arrays.asList("PLAFOND_ESPECE", "AUTO_ADD_CASH_PAYMENT_ON_PAYMENT_PAGE", "ENABLE_CASH_DISCREPANCY_CHECK"));
 		settings.put(PaymentMethodType.RETURN_VOUCHER, Arrays.asList("RETURN_VOUCHER_VALIDITY_DAYS"));
 		SETTINGS = Collections.unmodifiableMap(settings);
+	}
+
+	/** 3.12.0: every setting of a method's card, whatever its method: they travel with the list to the stores. */
+	public static List<String> settingCodes() {
+		List<String> codes = new ArrayList<>();
+		SETTINGS.values().forEach(codes::addAll);
+		return codes;
 	}
 
 	@Autowired

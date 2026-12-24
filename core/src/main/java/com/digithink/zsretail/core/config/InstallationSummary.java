@@ -13,6 +13,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
+import com.digithink.zsretail.core.model.enumeration.DataOwner;
 import com.digithink.zsretail.erp.api.ErpAbilities;
 
 /**
@@ -39,7 +40,12 @@ public class InstallationSummary {
 		line.add("type " + ownership.getNodeType());
 		line.add("database " + databaseName(env.getProperty("spring.datasource.url")));
 		for (DataDomain domain : DataDomain.ownershipDomains()) {
-			line.add(domain.name().toLowerCase() + " " + ownership.ownerOf(domain));
+			if (domain != DataDomain.PAYMENT_METHODS) {
+				line.add(domain.name().toLowerCase() + " " + ownership.ownerOf(domain));
+			}
+		}
+		if (ownership.ownerOf(DataDomain.PAYMENT_METHODS) != DataOwner.LOCAL) {
+			line.add("payment methods " + ownership.ownerOf(DataDomain.PAYMENT_METHODS)); // 3.12.0: LOCAL says nothing
 		}
 		line.add("sales to " + (ownership.getSalesUpstreams().isEmpty() ? "nowhere" : ownership.getSalesUpstreams()));
 		if (ownership.isErpCatalogueOnly()) {

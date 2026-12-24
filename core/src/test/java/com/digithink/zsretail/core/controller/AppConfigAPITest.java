@@ -210,6 +210,7 @@ class AppConfigAPITest {
 		Map<String, String> owners = new LinkedHashMap<>();
 		owners.put("CATALOGUE", catalogue);
 		owners.put("CUSTOMERS", customers);
+		owners.put("PAYMENT_METHODS", "LOCAL"); // 3.12.0
 		owners.put("PROMOTIONS", promotions);
 		owners.put("LOYALTY", loyalty);
 		owners.put("SUPPLY", supply);
@@ -369,7 +370,7 @@ class AppConfigAPITest {
 
 		JsonNode erp = mapper.valueToTree(dynamics());
 		assertEquals("\"STORE\"", erp.get("nodeType").toString());
-		assertEquals("{\"CATALOGUE\":\"ERP\",\"CUSTOMERS\":\"ERP\",\"PROMOTIONS\":\"LOCAL\",\"LOYALTY\":\"LOCAL\",\"SUPPLY\":\"ERP\"}",
+		assertEquals("{\"CATALOGUE\":\"ERP\",\"CUSTOMERS\":\"ERP\",\"PAYMENT_METHODS\":\"LOCAL\",\"PROMOTIONS\":\"LOCAL\",\"LOYALTY\":\"LOCAL\",\"SUPPLY\":\"ERP\"}",
 				erp.get("ownership").toString());
 		assertEquals("[\"ERP\"]", erp.get("salesUpstreams").toString());
 		assertEquals("[]", mapper.valueToTree(standalone()).get("salesUpstreams").toString());

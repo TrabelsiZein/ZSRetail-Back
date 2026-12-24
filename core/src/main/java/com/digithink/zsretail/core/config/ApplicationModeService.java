@@ -325,6 +325,14 @@ public class ApplicationModeService {
 		return ownership.ownerOf(DataDomain.LOYALTY) == DataOwner.HEAD_OFFICE;
 	}
 
+	/**
+	 * 3.12.0 (ZEN): true on a store whose payment methods are decided by its head office (ownership.payment-methods=
+	 * HEAD_OFFICE, which needs headoffice.url): they are only consulted there, the copies down write them.
+	 */
+	public boolean isPaymentMethodsOwnedByHeadOffice() {
+		return ownership.ownerOf(DataDomain.PAYMENT_METHODS) == DataOwner.HEAD_OFFICE;
+	}
+
 	/** Where sales copies go: sales.upstream, derived from the mode flags when absent. Empty = nowhere. */
 	public Set<SalesUpstream> salesUpstreams() {
 		return ownership.getSalesUpstreams();

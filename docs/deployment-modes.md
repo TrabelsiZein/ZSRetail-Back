@@ -262,6 +262,7 @@ questions). Values are trimmed and case-insensitive.
 | `node.type` | `STORE`, `HEAD_OFFICE`: given by the application (its default properties); a line in any file is refused (code cleanup step 8) | `STORE` |
 | `ownership.catalogue`, `ownership.customers`, `ownership.supply` | `LOCAL`, `HEAD_OFFICE`, `ERP` | `LOCAL` |
 | `ownership.promotions`, `ownership.loyalty` | `LOCAL`, `HEAD_OFFICE` | `LOCAL` |
+| `ownership.payment-methods` (3.12.0) | `LOCAL`, `HEAD_OFFICE` | `LOCAL`, for an empty value too |
 | `sales.upstream` | comma list of `ERP`, `HEAD_OFFICE`; empty = none | none |
 
 Startup checks (the application does not start, the message names the key): an unknown value; `ERP` for promotions or
@@ -483,6 +484,7 @@ own questions stay `@ConditionalOnErpAbility` and `@ConditionalOnErpConnector` (
 | `COPIES_FROM_HEAD_OFFICE` | A linked store with at least one domain owned by the head office: it pulls the copies down. | 3 |
 | `CATALOGUE_FROM_HEAD_OFFICE` | A linked store whose catalogue and selling prices are the head office's. | 5 |
 | `PROMOTIONS_FROM_HEAD_OFFICE` | A linked store whose promotions are the head office's. | 1 |
+| `PAYMENT_METHODS_FROM_HEAD_OFFICE` | 3.12.0: a linked store whose payment methods are the head office's (`modules/payment-methods-head-office.md`). | 2 |
 | `LOYALTY_FROM_HEAD_OFFICE` | A linked store whose loyalty program and members are the head office's. | 8 |
 | `SUPPLY_FROM_HEAD_OFFICE` | A linked store whose goods come from the head office by BL (`ownership.supply=HEAD_OFFICE` written in its file). | 11 (3.1.1: the orders to the head office, 4) |
 | `RFID` | A store that reads RFID tags: `rfid.enabled=true` (`docs/modules/rfid.md`). | 7 (and its 2 repositories) |

@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.PaymentMethodService;
@@ -26,7 +27,8 @@ import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
  * The payment methods: the generic CRUD. Reading stays open to a logged user (the till, the closing, the payment change
  * read the list). 3.2.0, step 2: POST, PUT and DELETE need the right write:admin-payment-methods (403), and go through
  * PaymentMethodService's rules: a refused method answers 400 (a refused deletion 409) with {error, reason}, before
- * anything is written.
+ * anything is written. 3.12.0: 409 HEAD_OFFICE_DECIDES for every write on a store whose payment methods are the head
+ * office's.
  */
 @RestController
 @RequestMapping("payment-method")
@@ -34,6 +36,9 @@ public class PaymentMethodAPI extends _BaseController<PaymentMethod, Long, Payme
 
 	@Autowired
 	private CurrentUserProvider currentUserProvider;
+
+	@Autowired
+	private ApplicationModeService modes;
 
 	/** 3.4.0, event log step 9: a payment method created, changed (before → after) or deleted. */
 	@Autowired(required = false)
@@ -44,6 +49,9 @@ public class PaymentMethodAPI extends _BaseController<PaymentMethod, Long, Payme
 	public ResponseEntity<?> create(@RequestBody PaymentMethod entity) {
 		if (!canWrite()) {
 			return forbidden();
+		}
+		if (modes.isPaymentMethodsOwnedByHeadOffice()) {
+			return headOfficeDecides();
 		}
 		try {
 			service.prepareCreate(entity);
@@ -62,6 +70,9 @@ public class PaymentMethodAPI extends _BaseController<PaymentMethod, Long, Payme
 	public ResponseEntity<?> update(@PathVariable Long id, @RequestBody PaymentMethod entity) {
 		if (!canWrite()) {
 			return forbidden();
+		}
+		if (modes.isPaymentMethodsOwnedByHeadOffice()) {
+			return headOfficeDecides();
 		}
 		Optional<PaymentMethod> stored = service.findById(id);
 		if (!stored.isPresent()) {
@@ -85,6 +96,9 @@ public class PaymentMethodAPI extends _BaseController<PaymentMethod, Long, Payme
 	public ResponseEntity<?> deleteById(@PathVariable Long id) {
 		if (!canWrite()) {
 			return forbidden();
+		}
+		if (modes.isPaymentMethodsOwnedByHeadOffice()) {
+			return headOfficeDecides();
 		}
 		Optional<PaymentMethod> stored = service.findById(id);
 		if (!stored.isPresent()) {
@@ -131,6 +145,9 @@ public class PaymentMethodAPI extends _BaseController<PaymentMethod, Long, Payme
 		if (!canWrite()) {
 			return forbidden();
 		}
+		if (modes.isPaymentMethodsOwnedByHeadOffice()) {
+			return headOfficeDecides();
+		}
 		Optional<PaymentMethod> stored = service.findById(id);
 		if (!stored.isPresent()) {
 			return ResponseEntity.notFound().build();
@@ -152,6 +169,12 @@ public class PaymentMethodAPI extends _BaseController<PaymentMethod, Long, Payme
 	private static ResponseEntity<?> forbidden() {
 		return refused(HttpStatus.FORBIDDEN, new Refusal("FORBIDDEN",
 				"Changing the payment methods needs the right " + PaymentMethodService.WRITE_PERMISSION + "."));
+	}
+
+	/** 3.12.0: a store whose payment methods are its head office's, whatever the user's rights. */
+	static ResponseEntity<?> headOfficeDecides() {
+		return refused(HttpStatus.CONFLICT, new Refusal("HEAD_OFFICE_DECIDES",
+				"The payment methods are managed by the head office: on this store they can only be consulted."));
 	}
 
 	static ResponseEntity<?> refused(HttpStatus status, Refusal refusal) {

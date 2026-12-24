@@ -91,6 +91,10 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   same ones. What only the application knows (is a method used?) is behind `PaymentMethodUses`: a store counts its payments, a head
   office looks at the tickets it received. The till's `GET /payment-method/{id}/tickets/check` stays the store's
   (`ScannedTicketCheckAPI`). Same addresses, same answers.
+- **Step B2, config**: new key `ownership.payment-methods` = `LOCAL` (missing or empty too: the store decides, as today) or
+  `HEAD_OFFICE` (a linked store only). With `HEAD_OFFICE` the store refuses every change of a method, of its settings and of its
+  accepted tickets (409 `HEAD_OFFICE_DECIDES`), and General setup refuses the four settings of the cards (400
+  `PAYMENT_METHODS_HEAD_OFFICE`). Written in the two ZEN store files of `configs/customers`.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

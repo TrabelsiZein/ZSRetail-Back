@@ -26,7 +26,8 @@ class TicketTemplatesDomainTest {
 	void notAnOwnershipDomain() {
 		assertNull(DataDomain.TICKET_TEMPLATES.getPropertyKey());
 		assertFalse(DataDomain.TICKET_TEMPLATES.isOwnership());
-		assertEquals(Arrays.asList(DataDomain.CATALOGUE, DataDomain.CUSTOMERS, DataDomain.PROMOTIONS, DataDomain.LOYALTY,
+		assertEquals(Arrays.asList(DataDomain.CATALOGUE, DataDomain.CUSTOMERS, DataDomain.PAYMENT_METHODS, // 3.12.0
+				DataDomain.PROMOTIONS, DataDomain.LOYALTY,
 				DataDomain.SUPPLY), DataDomain.ownershipDomains());
 		assertTrue(DataDomain.ownershipDomains().stream().allMatch(DataDomain::isOwnership));
 		MockEnvironment linked = new MockEnvironment().withProperty("headoffice.url", "http://localhost:888/zsretail/api")
