@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.digithink.zsretail.core.service.TaxStampRule;
+import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
 import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
 import com.digithink.zsretail.store.dto.PriceCalculateRequestDTO;
@@ -35,6 +37,9 @@ public class PriceCalculateController {
 
 	@Autowired
 	private PromotionCalculationService promotionCalculationService;
+
+	@Autowired
+	private TaxStampRule taxStampRule;
 
 	/**
 	 * Calculate the final price for a single item.
@@ -119,6 +124,10 @@ public class PriceCalculateController {
 	 *
 	 * Request: { customerId, cartTotal, cartItems, appliedCodes }
 	 * Response: { promotionName, cartDiscountAmount, discountPercentage, finalTotal }
+	 *
+	 * 3.12.0: every till sends its total with the fiscal stamp in, and finalTotal is answered with it. The stamp is taken out
+	 * here, and only here: the engine's total is the goods (the split bill and MemberSaleCheck give it theirs), so a ticket
+	 * promotion's percentage and its minimum amount never count it. The stamp off: the total as sent.
 	 */
 	@PostMapping("/cart")
 	public ResponseEntity<?> calculateCartPromotion(@RequestBody CartCalculateRequestDTO request) {
@@ -126,13 +135,18 @@ public class PriceCalculateController {
 			log.info("PriceCalculateController::calculateCartPromotion: cartTotal={}, codes={}",
 					request.getCartTotal(), request.getAppliedCodes());
 
+			Double sent = request.getCartTotal();
+			double stamp = sent != null && sent > 0 ? taxStampRule.amount() : 0.0;
 			CartCalculateResponseDTO response = promotionCalculationService.calculateCartPromotion(
-					request.getCartTotal(),
+					stamp > 0 ? Double.valueOf(Quantities.roundAmount(Math.max(0.0, sent - stamp))) : sent,
 					request.getCartItems(),
 					request.getAppliedCodes(),
 					request.getCustomerId(),
 					request.getConventionCardNumber(),
 					request.getLoyaltyMemberId());
+			if (stamp > 0) {
+				response.setFinalTotal(Quantities.roundAmount(response.getFinalTotal() + stamp));
+			}
 
 			return ResponseEntity.ok(response);
 

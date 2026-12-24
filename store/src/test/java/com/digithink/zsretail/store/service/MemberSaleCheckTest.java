@@ -296,7 +296,7 @@ class MemberSaleCheckTest {
 	}
 
 	@Test
-	@DisplayName("Priced as the till's cart pass: the stamp in the total, the free pieces at a sale, the customer, the card,"
+	@DisplayName("Priced as the till's cart pass: the goods without the stamp, the free pieces at a sale, the customer, the card,"
 			+ " the codes of the promotions carried, the member of the ticket")
 	void askedAsTheTill() throws Exception {
 		m10.setRequiresCode(true);
@@ -328,18 +328,18 @@ class MemberSaleCheckTest {
 				(m, args) -> m.startsWith("find") ? Optional.of(f.customer) : UNHANDLED));
 		save(Moment.HOLD, null, hold);
 		String items = a.getId() + "x1 " + b.getId() + "x3 ";
-		assertEquals(Arrays.asList("191.0 " + items + "[M10] 5 MS-0001 1", "191.0 " + items + "[M10] null null 1"), passes);
+		assertEquals(Arrays.asList("190.0 " + items + "[M10] 5 MS-0001 1", "190.0 " + items + "[M10] null null 1"), passes);
 	}
 
 	@Test
-	@DisplayName("The stamp in the total: a discount the till computed on goods + stamp is right")
+	@DisplayName("3.12.0, the stamp out of the total: 5 % of the goods is saved, 5 % of the goods and the stamp refused")
 	void stamp() throws Exception {
 		member(71, "MT5", PromotionScope.CART, 5.0);
 		f.settings.put("ENABLE_TAX_STAMP", "true");
 		f.settings.put("TAX_STAMP_VALUE_MILLIMES", "1000");
 		item("TAX_STAMP", 1.0);
-		ProcessSaleRequestDTO sale = discounted(ticket(LEILA, line(a, "1")), 71, 5.05); // 5 % of 101.000
-		assertNotNull(save(Moment.SALE, null, sale));
+		assertNotNull(save(Moment.SALE, null, discounted(ticket(LEILA, line(a, "1")), 71, 5.0))); // 5 % of 100.000
+		refused(Moment.SALE, null, discounted(ticket(LEILA, line(a, "1")), 71, 5.05), MemberSaleCheck.PRICE_CHANGED); // of 101.000
 	}
 
 	@Test

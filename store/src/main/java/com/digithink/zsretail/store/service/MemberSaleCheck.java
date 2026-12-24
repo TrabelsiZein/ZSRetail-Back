@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.DoubleSupplier;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -102,10 +101,8 @@ public class MemberSaleCheck {
 	 *        quantity is all its pieces
 	 * @param customerId the customer the ticket is priced for (null: the default one)
 	 * @param held the held ticket saved again or paid, null for a new one
-	 * @param stamp the fiscal stamp of a ticket (the till's cart total holds it), asked only when needed
 	 */
-	public void check(ProcessSaleRequestDTO request, boolean paying, Long customerId, SalesHeader held,
-			DoubleSupplier stamp) {
+	public void check(ProcessSaleRequestDTO request, boolean paying, Long customerId, SalesHeader held) {
 		Set<Long> ids = ConventionSaleCheck.promotionIdsOf(request);
 		if (ids.isEmpty()) {
 			return;
@@ -118,7 +115,7 @@ public class MemberSaleCheck {
 			return; // no member price: saved as before 3.10.0
 		}
 		checkMember(request, paying, carried, held);
-		checkPrices(request, paying, customerId, carried, stamp);
+		checkPrices(request, paying, customerId, carried);
 	}
 
 	private void checkMember(ProcessSaleRequestDTO request, boolean paying, Map<Long, Promotion> carried, SalesHeader held) {
@@ -144,8 +141,7 @@ public class MemberSaleCheck {
 		throw refusal;
 	}
 
-	private void checkPrices(ProcessSaleRequestDTO request, boolean paying, Long customerId, Map<Long, Promotion> carried,
-			DoubleSupplier stamp) {
+	private void checkPrices(ProcessSaleRequestDTO request, boolean paying, Long customerId, Map<Long, Promotion> carried) {
 		List<SaleLineDTO> sent = request.getLines() == null ? Collections.emptyList() : request.getLines();
 		List<CartCalculateRequestDTO.CartItemDTO> items = new ArrayList<>();
 		double goods = 0.0;
@@ -162,8 +158,8 @@ public class MemberSaleCheck {
 		List<String> codes = new ArrayList<>();
 		carried.values().stream().filter(p -> Boolean.TRUE.equals(p.getRequiresCode())).map(Promotion::getCode)
 				.filter(Objects::nonNull).forEach(codes::add);
-		// the total the till's cart pass was asked for: the lines as charged and the fiscal stamp
-		double total = Quantities.roundAmount(goods + stamp.getAsDouble());
+		// the total the cart pass prices: the lines as charged. 3.12.0: never the fiscal stamp (PriceCalculateController)
+		double total = Quantities.roundAmount(goods);
 		CartCalculateResponseDTO now = pricing.calculateCartPromotion(total, items, codes, customerId,
 				request.getConventionCardNumber(), request.getLoyaltyMemberId());
 

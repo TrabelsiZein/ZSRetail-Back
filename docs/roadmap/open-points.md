@@ -46,8 +46,6 @@ Logged 2026-12-24. None is built.
   removed while the cart is open: the customer pays 200 instead of 190.
 - **Topic 2: a free offer and a "buy A, get B" on the same item give two totals by the order of the lines**, without any discount per
   item, already in 3.11.0. Item 4 x 1 and item 6 x 3 at 40, "2 + 2" on both, "buy 2 of item 6, item 4 at 55 %": 80 or 58.
-- **Topic 2: a ticket promotion in % is worked out on the total with the fiscal stamp**, its minimum amount too. Goods 100, stamp 1.000,
-  10 %: 90.900 to pay, right 91.000. The manual ticket discount leaves the stamp out.
 - **Before the first soldes of ZEN**, in one step:
   - the head office must see which stores have received the discounts;
   - in the store, the tab "Remise" of the item card in read only, planned discounts included, and the column "Remise" on the Articles
@@ -212,7 +210,7 @@ per item in place of the ERP's. A fix would look at the line's discount too (`Lo
 | Ticket total to a % on another group | from 200 TND of purchases, a discount on 1 piece of group B |
 | N of A to group B | 2 pieces of group A bought, a discount on 1 piece of group B |
 | 1 of A + 1 of B to 1 of C free | a shirt and trousers bought, the belt free |
-| Fixed amount per piece | 5 TND off each piece (today a fixed amount is taken once for the line) |
+| Fixed amount per piece | 5 TND off each piece (today a fixed amount is taken once for the line: 30 off on two pieces at 100 is 170 on one line, 140 on two lines, the same item sold by two sellers) |
 
 To decide before building: what a return of one piece of such an offer gives back, and whether they may be for members or a
 convention.

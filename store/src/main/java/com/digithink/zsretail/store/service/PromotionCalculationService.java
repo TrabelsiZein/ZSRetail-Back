@@ -800,7 +800,7 @@ public class PromotionCalculationService {
 	 * cross-product adjustments ("buy N of A → benefit on Z") triggered by the
 	 * cart lines. Called on cart changes, promo-code entry, and before payment.
 	 *
-	 * @param cartTotal    Cart total TTC (after all line-level discounts)
+	 * @param cartTotal    Cart total TTC (after all line-level discounts), 3.12.0: the goods only, never the fiscal stamp
 	 * @param cartItems    Current cart lines (auto-added free lines excluded by the POS)
 	 * @param appliedCodes List of promo codes entered by the cashier
 	 * @return Cart discount result (cartDiscountAmount=0 if no promotion matched)
@@ -842,7 +842,7 @@ public class PromotionCalculationService {
 		// Find all active CART-scope promotions valid today
 		List<Promotion> cartPromos = promotionRepository.findActiveByScope(PromotionScope.CART, today);
 
-		// Select best (highest priority; tiebreaker: highest discount value)
+		// Select best (highest priority; tiebreaker: the most money off)
 		Optional<Promotion> best = bestCartPromotion(cartPromos, PUBLIC, codes, cartTotal, now, todayDay);
 		if (member != null) { // 3.10.0, B3
 			Optional<Promotion> ofMember = bestCartPromotion(cartPromos, member, codes, cartTotal, now, todayDay);
@@ -896,7 +896,10 @@ public class PromotionCalculationService {
 		return response;
 	}
 
-	/** The best CART promotion of a pool (highest priority; tiebreaker: highest discount value), as before 3.6.0. */
+	/**
+	 * The best CART promotion of a pool: the highest priority; 3.12.0 (ZEN), between equal ones the one that takes the most
+	 * money off this total (to the millime), then the smallest id. Before: any percentage before any amount.
+	 */
 	private Optional<Promotion> bestCartPromotion(List<Promotion> cartPromos, Predicate<Promotion> pool,
 			List<String> codes, Double cartTotal, LocalTime now, DayOfWeek todayDay) {
 		return cartPromos.stream()
@@ -907,9 +910,13 @@ public class PromotionCalculationService {
 				.filter(p -> passesDayFilter(p, todayDay))
 				.max(Comparator
 						.comparingInt((Promotion p) -> p.getPriority() != null ? p.getPriority() : 0)
-						.thenComparingDouble(p -> p.getDiscountPercentage() != null ? p.getDiscountPercentage() : 0.0)
-						.thenComparingDouble(p -> p.getDiscountAmount() != null ? p.getDiscountAmount() : 0.0));
+						.thenComparingDouble(p -> Quantities.roundAmount(cartDiscount(p, cartTotal)))
+						.thenComparing(OLDEST_LAST));
 	}
+
+	/** 3.12.0: the last tie-break of every choice between promotions: the smallest id wins (it comes last, for a max). */
+	private static final Comparator<Promotion> OLDEST_LAST = Comparator.comparing(Promotion::getId,
+			Comparator.nullsFirst(Comparator.reverseOrder()));
 
 	/** The candidate CART promotion takes strictly more money off the cart than the one held, to the millime. */
 	private static boolean givesMore(Optional<Promotion> candidate, Optional<Promotion> held, double cartTotal) {

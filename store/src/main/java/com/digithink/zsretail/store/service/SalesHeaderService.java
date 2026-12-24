@@ -352,7 +352,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		Customer tillCustomer = exchangeReturn != null ? exchangeCustomer(exchangeReturn)
 				: customerSelectionOff() ? tillCustomerWhenSelectionOff(request.getCustomerId(), null) : null;
 		if (memberSaleCheck != null) { // 3.10.0, B4: the member prices, before the till rights
-			memberSaleCheck.check(request, true, tillCustomer != null ? tillCustomer.getId() : request.getCustomerId(), null, this::taxStamp);
+			memberSaleCheck.check(request, true, tillCustomer != null ? tillCustomer.getId() : request.getCustomerId(), null);
 		}
 		tillRightsGuard.checkSale(request, currentUser, currentSession, null, "SALE " + salesNumber);
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
@@ -553,7 +553,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		// 3.6.0: the customer selection off, another customer than the default one is refused first
 		Customer tillCustomer = customerSelectionOff() ? tillCustomerWhenSelectionOff(request.getCustomerId(), null) : null;
 		if (memberSaleCheck != null) { // 3.10.0, B4: the member prices, before the till rights
-			memberSaleCheck.check(request, false, tillCustomer != null ? tillCustomer.getId() : request.getCustomerId(), null, this::taxStamp);
+			memberSaleCheck.check(request, false, tillCustomer != null ? tillCustomer.getId() : request.getCustomerId(), null);
 		}
 		tillRightsGuard.checkSale(request, currentUser, currentSession, null, "PENDING " + salesNumber);
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
@@ -656,7 +656,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		Customer tillCustomer = customerSelectionOff()
 				? tillCustomerWhenSelectionOff(request.getCustomerId(), salesHeader.getCustomer()) : null;
 		if (memberSaleCheck != null) { // 3.10.0, B4: the member prices, before the till rights
-			memberSaleCheck.check(request, false, pricedFor(tillCustomer, request, salesHeader), salesHeader, this::taxStamp);
+			memberSaleCheck.check(request, false, pricedFor(tillCustomer, request, salesHeader), salesHeader);
 		}
 		tillRightsGuard.checkSale(request, currentUser, openSession, salesHeader, "PENDING " + salesHeader.getSalesNumber());
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
@@ -751,7 +751,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		Customer tillCustomer = customerSelectionOff()
 				? tillCustomerWhenSelectionOff(request.getCustomerId(), salesHeader.getCustomer()) : null;
 		if (memberSaleCheck != null) { // 3.10.0, B4: the member prices, before the till rights
-			memberSaleCheck.check(request, true, pricedFor(tillCustomer, request, salesHeader), salesHeader, this::taxStamp);
+			memberSaleCheck.check(request, true, pricedFor(tillCustomer, request, salesHeader), salesHeader);
 		}
 		tillRightsGuard.checkSale(request, currentUser, currentSession, salesHeader, "SALE " + salesHeader.getSalesNumber());
 		ConventionSaleCheck.Result convention = checkConvention(request); // 3.6.0, B3: refused before anything is written
@@ -1266,11 +1266,6 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		return stampAmount;
 	}
 
-	/** 3.10.0, B4: the stamp a ticket of the till carries, 0 when it is off: the till's cart total holds it. */
-	private double taxStamp() {
-		return taxStampItem() == null ? 0.0 : taxStampAmount();
-	}
-
 	/** 3.10.0, B4: the customer a held ticket is priced for: the default one (selection off), the request's, its own. */
 	private static Long pricedFor(Customer tillCustomer, ProcessSaleRequestDTO request, SalesHeader held) {
 		return tillCustomer != null ? tillCustomer.getId() : request.getCustomerId() != null ? request.getCustomerId()
@@ -1294,17 +1289,8 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 
 	/** The stamp in TND (TAX_STAMP_VALUE_MILLIMES). */
 	private double taxStampAmount() {
-		String valueStr = generalSetupRepository.findByCode("TAX_STAMP_VALUE_MILLIMES")
-				.map(GeneralSetup::getValeur).orElse("100");
-		int millimes = 100;
-		try {
-			if (valueStr != null && !valueStr.trim().isEmpty()) {
-				millimes = Integer.parseInt(valueStr.trim());
-			}
-		} catch (NumberFormatException e) {
-			log.warn("Invalid TAX_STAMP_VALUE_MILLIMES: {}, using 100", valueStr);
-		}
-		return millimes / 1000.0; // millimes to TND
+		return TaxStampRule.amountOf(
+				generalSetupRepository.findByCode(TaxStampRule.AMOUNT_SETTING).map(GeneralSetup::getValeur).orElse(null));
 	}
 
 	/**

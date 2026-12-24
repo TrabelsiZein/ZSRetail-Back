@@ -3,7 +3,9 @@ package com.digithink.zsretail.core.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
@@ -73,6 +75,57 @@ public class TaxStampRuleTest {
 	void itemMissing() throws Exception {
 		assertFalse(rule("true", false).active());
 		assertFalse(rule("1", false).active());
+	}
+
+	@Test
+	@DisplayName("3.12.0: the amount from memory: read once, then no query; a setting saved by an administrator is seen at once")
+	void amountInMemory() throws Exception {
+		TaxStampRule rule = rule("true", true);
+		GeneralSetupRepository setup = (GeneralSetupRepository) read(rule, "generalSetupRepository");
+		GeneralSetup amount = new GeneralSetup();
+		amount.setCode(TaxStampRule.AMOUNT_SETTING);
+		amount.setValeur("1000");
+		when(setup.findByCode(TaxStampRule.AMOUNT_SETTING)).thenReturn(Optional.of(amount));
+		assertEquals(1.0, rule.amount());
+		clearInvocations(setup, read(rule, "itemRepository"));
+		assertEquals(1.0, rule.amount());
+		assertEquals(1.0, rule.amount());
+		verifyNoInteractions(setup, read(rule, "itemRepository"));
+
+		rule.changed(TaxStampRule.AMOUNT_SETTING, "1000", "600");
+		assertEquals(0.6, rule.amount());
+		rule.changed("ANOTHER_SETTING", "true", "false");
+		assertEquals(0.6, rule.amount());
+		rule.changed(TaxStampRule.SETTING, "true", "false");
+		assertEquals(0.0, rule.amount());
+		rule.changed(TaxStampRule.SETTING, "false", "1");
+		assertEquals(0.6, rule.amount());
+	}
+
+	@Test
+	@DisplayName("3.12.0: 0 when the stamp is off or has no item; GET /config says again whether it is on; 100 millimes by default")
+	void amountOffAndDefault() throws Exception {
+		assertEquals(0.0, rule("false", true).amount());
+		assertEquals(0.0, rule("true", false).amount());
+		TaxStampRule rule = rule("true", true); // no row for the amount
+		assertEquals(0.1, rule.amount());
+		GeneralSetup off = new GeneralSetup();
+		off.setValeur("false");
+		when(((GeneralSetupRepository) read(rule, "generalSetupRepository")).findByCode(TaxStampRule.SETTING))
+				.thenReturn(Optional.of(off)); // changed by hand in the database
+		assertFalse(rule.active());
+		assertEquals(0.0, rule.amount());
+		for (String unreadable : Arrays.asList("", "  ", "abc", "1.5")) {
+			assertEquals(0.1, TaxStampRule.amountOf(unreadable), unreadable);
+		}
+		assertEquals(0.1, TaxStampRule.amountOf(null));
+		assertEquals(1.0, TaxStampRule.amountOf(" 1000 "));
+	}
+
+	private static Object read(TaxStampRule rule, String fieldName) throws Exception {
+		Field field = TaxStampRule.class.getDeclaredField(fieldName);
+		field.setAccessible(true);
+		return field.get(rule);
 	}
 
 	private static void inject(Object target, String fieldName, Object value) throws Exception {

@@ -998,6 +998,29 @@ cart line of the target since step 2 of the promotions for variants (rule 6a), a
 cart line except the benefit item's own line. The TAX_STAMP line is added server-side at a fixed
 price and never goes through promotion pricing.
 
+### The best price between promotions (3.12.0, ZEN, topic 2)
+
+Built one step after the other; what is below is built.
+
+**The ticket promotion** (step 1; `bestCartPromotion`). One per ticket: the highest `priority`, then the lowest amount to pay (in
+money on this total, to the millime), then the smallest id. Before, any percentage won over any amount. Between the public one, the
+members' and the convention's: as before, in money.
+
+| Ticket | Promotions, same priority | Before | Now |
+|---|---|---|---|
+| 200 | 10 %, 30 off | 180 | 170 |
+| 400 | 10 %, 30 off | 360 | 360 |
+
+**The fiscal stamp is never in it**: neither in the percentage nor in the minimum amount. Goods 100, stamp 1, 10 %: 91.000 to pay
+(90.900 before). Goods 99.500 and stamp 1 do not reach a minimum of 100. The stamp off: nothing changes.
+
+- The engine's total is always the goods. Every till sends its total with the stamp in, so `POST /price-calculate/cart` takes it out
+  (`PriceCalculateController`, the only place) and answers `finalTotal` with it. The split bill and `MemberSaleCheck` give their goods.
+  A till of before is right without a change.
+- The amount comes from memory (`TaxStampRule.amount`), no query at the POS: read the first time, again when an administrator saves one
+  of the two settings, the switch at each `GET /config`. Changed by hand in the database: restart the store.
+- Tests: `TicketPromotionChoiceTest`, `TaxStampRuleTest`, `MemberSaleCheckTest`.
+
 ### Key Design Decisions
 
 - **Zero Preloading**: No Vuex preloading of promotions; all calculation is server-side per event (<5ms with DB indexes)
@@ -1258,7 +1281,7 @@ active). B4 adds one for the member prices alone: **a ticket none of whose promo
   ticket has no member: refused, even when the public price is as good (the line would name a promotion the ticket may not
   have).
 - **Priced again**: else the whole ticket goes through the cart pass, with its customer, card, member, the codes of the
-  promotions it carries, and its total as the till computes it (the lines as charged, the fiscal stamp in). Refused when a
+  promotions it carries, and its goods (the lines as charged; 3.12.0: without the fiscal stamp). Refused when a
   member discount is larger than the server's own by more than one millime (the till's rounding). Equal or smaller: saved.
   The unit prices, the public discounts and the totals stay the till's, as before.
 - So an offer for members that ends at 18:00, priced at 17:59 and paid at 18:01, is refused and priced again; a public one

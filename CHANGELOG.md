@@ -45,6 +45,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   with it. When the item's wins, a member's or a convention's price may reach the line. An ERP discount is as before.
 - An item in clearance: its discount percentage is off the public price, the customer gets the better of the two prices, never both.
 - `POST /price-calculate/explain`: `itemDiscount`, the item's own discount in force, its dates, whether it is the line's.
+- **The best price between promotions (ZEN), step 1: the ticket promotion.** Between equal priorities the lowest amount to pay, no longer
+  any percentage before any amount: 200 with 10 % and 30 off is 170. The fiscal stamp is no longer in its percentage nor in its
+  minimum amount: goods 100, stamp 1, 10 %: 91.000, not 90.900. The till sends the same total as before, an older one is right too
+  (`docs/modules/promotion.md`, "The best price between promotions").
 
 ### Before deployment (a database at 3.11.0)
 1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0

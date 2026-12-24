@@ -1422,12 +1422,12 @@
     }
   },
   "capped/cart-codes" : {
-    "promotionId" : 117,
-    "promotionName" : "R-CART6",
-    "promotionCode" : "R-CART6",
-    "cartDiscountAmount" : 12.623,
+    "promotionId" : 118,
+    "promotionName" : "R-CART30",
+    "promotionCode" : "R-CART30",
+    "cartDiscountAmount" : 12.69,
     "discountPercentage" : null,
-    "finalTotal" : 482.377,
+    "finalTotal" : 482.31,
     "crossProductAdjustments" : [ {
       "promotionId" : 106,
       "promotionName" : "X-D2-Z50",
@@ -1525,7 +1525,7 @@
       "unitPrice" : 20.0,
       "priceIncludesVat" : false,
       "discountPercentage" : null,
-      "discountAmount" : 2.645,
+      "discountAmount" : 2.646,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
@@ -1578,7 +1578,7 @@
       "unitPrice" : 40.0,
       "priceIncludesVat" : false,
       "discountPercentage" : null,
-      "discountAmount" : 4.915,
+      "discountAmount" : 4.917,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
@@ -1608,7 +1608,7 @@
       "usesThisMonth" : 0,
       "amountThisMonth" : 900.0,
       "remaining" : 100.0,
-      "share" : 0.213054
+      "share" : 0.213191
     }
   },
   "capped/cart-free" : {
@@ -3613,12 +3613,12 @@
     }
   },
   "no-limit/cart-codes" : {
-    "promotionId" : 117,
-    "promotionName" : "R-CART6",
-    "promotionCode" : "R-CART6",
-    "cartDiscountAmount" : 29.7,
-    "discountPercentage" : 6.0,
-    "finalTotal" : 465.3,
+    "promotionId" : 118,
+    "promotionName" : "R-CART30",
+    "promotionCode" : "R-CART30",
+    "cartDiscountAmount" : 30.0,
+    "discountPercentage" : null,
+    "finalTotal" : 465.0,
     "crossProductAdjustments" : [ {
       "promotionId" : 106,
       "promotionName" : "X-D2-Z50",
@@ -8374,12 +8374,12 @@
     }
   },
   "within/cart-codes" : {
-    "promotionId" : 117,
-    "promotionName" : "R-CART6",
-    "promotionCode" : "R-CART6",
-    "cartDiscountAmount" : 29.7,
-    "discountPercentage" : 6.0,
-    "finalTotal" : 465.3,
+    "promotionId" : 118,
+    "promotionName" : "R-CART30",
+    "promotionCode" : "R-CART30",
+    "cartDiscountAmount" : 30.0,
+    "discountPercentage" : null,
+    "finalTotal" : 465.0,
     "crossProductAdjustments" : [ {
       "promotionId" : 106,
       "promotionName" : "X-D2-Z50",
@@ -8418,7 +8418,7 @@
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
       "acrossLines" : false,
-      "conventionAmount" : 100.674
+      "conventionAmount" : 100.609
     }, {
       "itemId" : 2,
       "unitPrice" : 50.0,
@@ -8437,7 +8437,7 @@
       "acrossLines" : false,
       "conventionId" : 1,
       "conventionCode" : "MIN-SANTE",
-      "conventionAmount" : 104.03
+      "conventionAmount" : 103.963
     }, {
       "itemId" : 3,
       "unitPrice" : 30.0,
@@ -8454,7 +8454,7 @@
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
       "acrossLines" : false,
-      "conventionAmount" : 65.103
+      "conventionAmount" : 65.061
     }, {
       "itemId" : 5,
       "unitPrice" : 80.0,
@@ -8471,7 +8471,7 @@
       "promotionType" : null,
       "source" : "SALES_DISCOUNT",
       "acrossLines" : false,
-      "conventionAmount" : 76.065
+      "conventionAmount" : 76.016
     }, {
       "itemId" : 4,
       "unitPrice" : 20.0,
@@ -8490,7 +8490,7 @@
       "acrossLines" : false,
       "conventionId" : 1,
       "conventionCode" : "MIN-SANTE",
-      "conventionAmount" : 38.032
+      "conventionAmount" : 38.008
     }, {
       "itemId" : 7,
       "unitPrice" : 10.0,
@@ -8507,7 +8507,7 @@
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
       "acrossLines" : false,
-      "conventionAmount" : 9.844
+      "conventionAmount" : 9.837
     }, {
       "itemId" : 6,
       "unitPrice" : 45.0,
@@ -8524,7 +8524,7 @@
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
       "acrossLines" : false,
-      "conventionAmount" : 44.297
+      "conventionAmount" : 44.268
     }, {
       "itemId" : 8,
       "unitPrice" : 40.0,
@@ -8543,7 +8543,7 @@
       "acrossLines" : false,
       "conventionId" : 1,
       "conventionCode" : "MIN-SANTE",
-      "conventionAmount" : 31.321
+      "conventionAmount" : 31.301
     } ],
     "conventionId" : 1,
     "conventionCode" : "MIN-SANTE",
