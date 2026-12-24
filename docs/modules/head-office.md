@@ -1992,7 +1992,7 @@ store and head office, `PosCatalogueService` and `ItemService`; the selling side
   `GET /item-family/pos` without parameter is unchanged (both parameters: 400). Empty tiles: catégories follow
   `POS_HIDE_EMPTY_FAMILIES` (a catégorie leads to an item through an active famille with items, or items without
   famille), sections `POS_HIDE_EMPTY_SUB_FAMILIES`; off, the active lists as they are. Counted with two grouped queries
-  beside `countPosGridItems`, on the same conditions (`ItemRepository.POS_LISTED`): `countPosSectionItems` (sous-famille,
+  beside `findPosGridLevels`, on the same conditions (`ItemRepository.POS_LISTED`): `countPosSectionItems` (sous-famille,
   section code) and `countPosCategoryItems` (catégorie code of the items without famille).
 - **Search** (`GET /item/pos/search`): with catégories, `categories` (active, leading to an item); with sections,
   `sections` (active, in an active sous-famille of an active famille, holding an item); at most 10 each, ordered as the

@@ -145,6 +145,20 @@ IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'item_d
 GO
 -- <<< section item-discount-stores
 
+-- >>> section item-speed
+-- 3.12.0: two indexes for a large catalogue, on a store and on a head office: the till's search in the order of its answer
+-- (PosItemSearchRepository), and the levels of its grid that hold an item (ItemRepository.findPosGridLevels). No column a sale
+-- changes. The table item is locked while each is created: under one second with 172,641 items (9 MB and 8 MB). In this script
+-- only, not on the entity (ItemPosIndexesTest). Can be run again.
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_item_pos_name' AND object_id = OBJECT_ID(N'item'))
+	CREATE INDEX ix_item_pos_name ON item (name) INCLUDE (item_code, active, show_in_pos, unit_price, item_sub_family_id);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_item_pos_place' AND object_id = OBJECT_ID(N'item'))
+	CREATE INDEX ix_item_pos_place ON item (item_sub_family_id, section_code, item_family_id)
+		INCLUDE (category_code, active, show_in_pos, unit_price);
+GO
+-- <<< section item-speed
+
 -- >>> section release-notes
 -- What the application shows of 3.12.0 (French), written again at each run. Empty until a step tells the users
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES

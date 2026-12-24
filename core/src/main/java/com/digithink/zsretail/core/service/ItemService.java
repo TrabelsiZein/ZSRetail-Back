@@ -169,7 +169,7 @@ public class ItemService extends _BaseService<Item, Long> {
 				.filter(ItemService::shownInPosGrid);
 	}
 
-	/** {@link #listedInPos} in an active sub-family or none: the items the grid can reach (POS_GRID_COUNTS). */
+	/** {@link #listedInPos} in an active sub-family or none: the items the grid can reach (findPosGridLevels). */
 	static boolean shownInPosGrid(Item item) {
 		ItemSubFamily subFamily = item.getItemSubFamily();
 		return listedInPos(item)
@@ -440,7 +440,7 @@ public class ItemService extends _BaseService<Item, Long> {
 
 	/**
 	 * The POS grid's rule, the one place (2.2.2): an item the grid lists is active (or not set), shown in the POS (or not
-	 * set) and has a unit price above 0. {@code ItemRepository.countPosGridItems} counts with the same conditions in
+	 * set) and has a unit price above 0. {@code ItemRepository.findPosGridLevels} asks with the same conditions in
 	 * JPQL (PosGridCountQueryTest keeps both the same).
 	 */
 	public static boolean listedInPos(Item item) {

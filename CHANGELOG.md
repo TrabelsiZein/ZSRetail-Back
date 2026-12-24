@@ -63,6 +63,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
    at its first heartbeat, without a new import.
 
 ### Enhancements
+- **The POS search is faster with a large catalogue**: 0.1 to 0.6 s of one processor for ZEN's 172,641 items (1.7 s before, spread
+  over all of them: 3 s when the server was busy or short of memory). The same items in the same order. The scan is unchanged.
+  Nothing is kept in memory: prices and discounts are read as before (`docs/backend.md`, "Speed with a large catalogue").
 - The condition "soldés seulement / non soldés" of a promotion: soldé is now any discount before a promotion: the clearance price as
   before, a discount per item, or an ERP discount with `pos.pricing.enable-sales-price-group` on.
 
@@ -85,6 +88,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.
 
 ### DB script
+- Section `item-speed`, two indexes on `item` for the POS search (`ix_item_pos_name`, `ix_item_pos_place`): under 1 s to create and
+  17 MB with 172,641 items. **A database already at 3.12.0 runs the script again**; without them the search works, more slowly.
 - Section `item-discount`: the table `item_discount`, created empty, on a store and on a head office. No price changes until it
   holds a row. On a head office also the history of its changes, `ho_item_discount_change`, `ho_item_discount_change_line` and
   `ho_item_discount_change_row` (what a cancellation gives back): **a head office database already at 3.12.0 runs the script again**.

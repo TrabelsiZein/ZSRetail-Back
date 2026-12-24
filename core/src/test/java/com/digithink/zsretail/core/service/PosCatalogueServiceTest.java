@@ -46,14 +46,14 @@ class PosCatalogueServiceTest {
 
 	@BeforeEach
 	void setUp() throws Exception {
-		// what countPosGridItems answers for this catalogue: {sub-family's family, item's family, sub-family, count}
-		rows.add(new Object[] { 1L, 1L, 11L, 3L });
-		rows.add(new Object[] { null, 1L, null, 1L });
-		rows.add(new Object[] { null, 2L, null, 2L });
+		// what findPosGridLevels answers for this catalogue: {sub-family's family, item's family, sub-family}
+		rows.add(new Object[] { 1L, 1L, 11L });
+		rows.add(new Object[] { null, 1L, null });
+		rows.add(new Object[] { null, 2L, null });
 		ItemRepository repository = stub(ItemRepository.class, (m, a) -> {
 			repositoryCalls.add(m);
 			switch (m) {
-				case "countPosGridItems": return rows;
+				case "findPosGridLevels": return rows;
 				case "findByItemFamilyAndItemSubFamilyIsNull":
 					return items.stream().filter(i -> i.getItemFamily() == a[0] && i.getItemSubFamily() == null)
 							.collect(Collectors.toList());
@@ -135,7 +135,7 @@ class PosCatalogueServiceTest {
 		settings.put(PosCatalogueService.HIDE_EMPTY_SUB_FAMILIES, " true ");
 		assertEquals(Arrays.asList(1L, 2L), ids(service.families(families())));
 		assertEquals(Arrays.asList(11L), ids(service.subFamilies(subFamilies())));
-		assertEquals(Arrays.asList("countPosGridItems", "countPosGridItems"), repositoryCalls);
+		assertEquals(Arrays.asList("findPosGridLevels", "findPosGridLevels"), repositoryCalls);
 	}
 
 	@Test

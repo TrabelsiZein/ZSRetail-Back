@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -18,7 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class PosItemSearchRepositoryTest {
 
 	@Test
-	@DisplayName("One condition per word on name or code, accents ignored, a row limit, by name; the words as LIKE patterns")
+	@DisplayName("One condition per word on name or code, a row limit, by name; each word: the cheap test, then its LIKE patterns")
 	void queryAndParameters() {
 		String[] sql = new String[1];
 		Object[][] args = new Object[1][];
@@ -39,18 +40,29 @@ class PosItemSearchRepositoryTest {
 		assertTrue(sql[0].endsWith(" ORDER BY i.name, i.id"), sql[0]);
 		assertEquals(4, sql[0].split("COLLATE Latin1_General_CI_AI LIKE \\? ESCAPE", -1).length - 1,
 				"name and code for each of the 2 words");
-		assertArrayEquals(new Object[] { 31, "%vanil%", "%vanil%", "%1l%", "%1l%" }, args[0]);
+		assertEquals(2, sql[0].split("CASE WHEN CHARINDEX\\(CAST\\(\\? AS VARCHAR\\(255\\)\\)", -1).length - 1,
+				"the cheap test of each word");
+		assertArrayEquals(new Object[] { 31, "VANIL", "VANIL", "%vanil%", "%vanil%", "1L", "1L", "%1l%", "%1l%" }, args[0]);
 	}
 
 	@Test
-	@DisplayName("The items of the grid: the conditions of ItemService.listedInPos and of POS_GRID_COUNTS (active sub-family or none)")
+	@DisplayName("A word the cheap test cannot follow (\u0153): the collation alone, as before; accents typed: tested without them")
+	void wordsWithoutTest() {
+		List<Object> args = new ArrayList<>();
+		String sql = PosItemSearchRepository.sql(Arrays.asList("b\u0153uf_1", "\u00E9t\u00E9"), args);
+		assertEquals(Arrays.asList("%b\u0153uf\\_1%", "%b\u0153uf\\_1%", "ETE", "ETE", "%\u00E9t\u00E9%", "%\u00E9t\u00E9%"), args);
+		assertTrue(sql.contains(" AND " + PosItemSearchRepository.WORD + " AND " + PosItemSearchRepository.FILTERED_WORD), sql);
+	}
+
+	@Test
+	@DisplayName("The items of the grid: the conditions of ItemService.listedInPos and of findPosGridLevels (active sub-family or none)")
 	void gridConditions() {
-		String sql = PosItemSearchRepository.sql(1);
+		String sql = PosItemSearchRepository.sql(Arrays.asList("robe"), new ArrayList<>());
 		assertTrue(sql.contains("(i.active IS NULL OR i.active = 1)"), sql);
 		assertTrue(sql.contains("(i.show_in_pos IS NULL OR i.show_in_pos = 1)"), sql);
 		assertTrue(sql.contains("i.unit_price > 0"), sql);
 		assertTrue(sql.contains("(sf.id IS NULL OR sf.active IS NULL OR sf.active = 1)"), sql);
-		assertTrue(ItemRepository.POS_GRID_COUNTS.contains("(sf.id is null or sf.active is null or sf.active = true)"));
+		assertTrue(ItemRepository.POS_SUB_FAMILIES_WITH_ITEMS.contains("(sf.active is null or sf.active = true)"));
 	}
 
 	@Test

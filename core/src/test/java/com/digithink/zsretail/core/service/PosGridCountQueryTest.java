@@ -22,9 +22,9 @@ import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.repository.ItemRepository;
 
 /**
- * 2.2.2, step 3: the one grouped query of the POS grid's counts (ItemRepository.POS_GRID_COUNTS), run as it is on the
- * three catalogue entities with Hibernate over an in-memory H2 database (no Spring context), against the grid's own rule
- * in Java (ItemService.listedInPos): the same items, counted per sub-family and per family.
+ * 2.2.2, step 3; 3.12.0: the two queries of the POS grid's levels that hold an item (ItemRepository.findPosGridLevels), run
+ * as they are on the three catalogue entities with Hibernate over an in-memory H2 database (no Spring context), against the
+ * grid's own rule in Java (ItemService.listedInPos).
  */
 class PosGridCountQueryTest {
 
@@ -119,47 +119,48 @@ class PosGridCountQueryTest {
 		session.persist(item);
 	}
 
-	private static PosCatalogueService.GridCounts counts() {
+	private static PosCatalogueService.GridLevels levels() {
 		try (Session session = sessions.openSession()) {
-			List<Object[]> rows = session.createQuery(ItemRepository.POS_GRID_COUNTS, Object[].class).getResultList();
-			return PosCatalogueService.GridCounts.of(rows);
+			return PosCatalogueService.GridLevels.of(ItemRepository.posGridLevels(
+					session.createQuery(ItemRepository.POS_SUB_FAMILIES_WITH_ITEMS, Object[].class).getResultList(),
+					session.createQuery(ItemRepository.POS_FAMILIES_WITH_DIRECT_ITEMS, Long.class).getResultList()));
 		}
 	}
 
 	@Test
-	@DisplayName("Families: a family counts its listed items whatever their sub-family, including none; inactive or hidden items, an inactive sub-family, no item: empty")
+	@DisplayName("Families: a family holds its listed items whatever their sub-family, including none; inactive or hidden items, an inactive sub-family, no item: empty")
 	void families() {
-		PosCatalogueService.GridCounts counts = counts();
-		assertTrue(counts.familyHasItems(ids.get("A")), "listed items in a sub-family and without");
-		assertTrue(counts.familyHasItems(ids.get("B")), "items only without a sub-family");
-		assertFalse(counts.familyHasItems(ids.get("C")), "every item inactive or not shown in the POS");
-		assertFalse(counts.familyHasItems(ids.get("D")), "its only listed item is in an inactive sub-family");
-		assertFalse(counts.familyHasItems(ids.get("E")), "no item of its own: F1-OF-E is shown under F");
-		assertTrue(counts.familyHasItems(ids.get("F")), "the item of its sub-family, whatever the item's own family");
+		PosCatalogueService.GridLevels levels = levels();
+		assertTrue(levels.familyHasItems(ids.get("A")), "listed items in a sub-family and without");
+		assertTrue(levels.familyHasItems(ids.get("B")), "items only without a sub-family");
+		assertFalse(levels.familyHasItems(ids.get("C")), "every item inactive or not shown in the POS");
+		assertFalse(levels.familyHasItems(ids.get("D")), "its only listed item is in an inactive sub-family");
+		assertFalse(levels.familyHasItems(ids.get("E")), "no item of its own: F1-OF-E is shown under F");
+		assertTrue(levels.familyHasItems(ids.get("F")), "the item of its sub-family, whatever the item's own family");
 	}
 
 	@Test
-	@DisplayName("Sub-families: the count of the query is the number of items the grid lists (ItemService.listedInPos)")
+	@DisplayName("Sub-families: the query answers one exactly when the grid lists an item of it (ItemService.listedInPos)")
 	void subFamiliesAsTheGrid() {
-		PosCatalogueService.GridCounts counts = counts();
+		PosCatalogueService.GridLevels levels = levels();
 		try (Session session = sessions.openSession()) {
 			for (String code : new String[] { "A1", "A2", "C1", "D1", "F1" }) {
 				List<Item> items = session.createQuery("from Item i where i.itemSubFamily.id = :id", Item.class)
 						.setParameter("id", ids.get(code)).getResultList();
 				long listed = items.stream().filter(ItemService::listedInPos).count();
 				long expected = "D1".equals(code) ? 0 : listed; // an inactive sub-family is never shown
-				assertEquals(expected, counts.subFamilyCount(ids.get(code)), code);
+				assertEquals(expected > 0, levels.subFamilyHasItems(ids.get(code)), code);
 			}
 		}
-		assertEquals(1, counts.subFamilyCount(ids.get("A1")));
-		assertFalse(counts.subFamilyHasItems(ids.get("A2")));
-		assertFalse(counts.subFamilyHasItems(ids.get("C1")));
+		assertTrue(levels.subFamilyHasItems(ids.get("A1")));
+		assertFalse(levels.subFamilyHasItems(ids.get("A2")));
+		assertFalse(levels.subFamilyHasItems(ids.get("C1")));
 	}
 
 	@Test
 	@DisplayName("The family rule and the query agree item by item: a family has items exactly when the grid lists one under it")
 	void familiesAsTheGrid() {
-		PosCatalogueService.GridCounts counts = counts();
+		PosCatalogueService.GridLevels levels = levels();
 		try (Session session = sessions.openSession()) {
 			List<Item> all = session.createQuery("from Item", Item.class).getResultList();
 			for (String code : new String[] { "A", "B", "C", "D", "E", "F" }) {
@@ -171,7 +172,7 @@ class PosGridCountQueryTest {
 					}
 					return item.getItemFamily() != null && familyId.equals(item.getItemFamily().getId());
 				});
-				assertEquals(listed, counts.familyHasItems(familyId), code);
+				assertEquals(listed, levels.familyHasItems(familyId), code);
 			}
 		}
 	}
