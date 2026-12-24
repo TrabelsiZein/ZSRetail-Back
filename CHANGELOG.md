@@ -147,6 +147,10 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   instead of "waiting"; the store's log has one ERROR line while the error stays the same, not one per heartbeat. The store still
   tries again at each heartbeat and the error goes away at the next list applied. A list whose transaction failed at the commit
   is no longer reported as received.
+- **After the review, the trace of a list at the store**: a list of the head office that changes something leaves one event
+  `PAYMENT_METHODS_RECEIVED` (Alert) in the "Journal des événements" and one INFO line in the log, with what it replaced, before
+  and after: codes, names, methods switched off, send to the ERP, loyalty points, order, behaviour, the accepted tickets (counts),
+  the four settings, the conventions that follow. Nothing when the list changes nothing.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

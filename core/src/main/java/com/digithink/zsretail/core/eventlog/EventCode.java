@@ -244,6 +244,12 @@ public enum EventCode {
 	/** Step 9: a payment method created or changed (its values before → after). */
 	PAYMENT_METHOD_SAVED(EventSubject.PAYMENT_METHOD, NOTABLE, "Mode de paiement enregistré"),
 	PAYMENT_METHOD_DELETED(EventSubject.PAYMENT_METHOD, NOTABLE, "Mode de paiement supprimé"),
+	/**
+	 * 3.12.0 (ZEN): on a store whose payment methods are the head office's, a list received changed something here: what it
+	 * replaced, before and after (codes, names, methods switched off, send to the ERP, loyalty points, order, the four settings).
+	 * An Alert: a code that changes is the one the closing sends to the ERP. Nothing when the list changes nothing.
+	 */
+	PAYMENT_METHODS_RECEIVED(EventSubject.PAYMENT_METHOD, ALERT, "Modes de paiement reçus du siège"),
 	/** Step 9: points given or taken by hand on a member's account: money, an Alert. */
 	LOYALTY_POINTS_ADJUSTED(EventSubject.LOYALTY, ALERT, "Points de fidélité ajustés"),
 	LOYALTY_PROGRAM_SAVED(EventSubject.LOYALTY, NOTABLE, "Programme de fidélité enregistré"),

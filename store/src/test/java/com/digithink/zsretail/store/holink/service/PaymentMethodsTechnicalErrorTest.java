@@ -61,7 +61,7 @@ class PaymentMethodsTechnicalErrorTest {
 			+ " each time, two log lines for three failures, nothing left after the success")
 	void failsThenWorks() throws Exception {
 		handler.announced("v2");
-		doThrow(deadlock(61)).when(writer).write(any());
+		doThrow(deadlock(61)).when(writer).apply(any());
 		assertThrows(DeadlockLoserDataAccessException.class, () -> handler.apply(page("v2"), Collections.emptyList()));
 
 		Map<String, Object> state = handler.state();
@@ -79,17 +79,17 @@ class PaymentMethodsTechnicalErrorTest {
 		assertTrue(handler.isBehind(), "asked again at the next heartbeat, unlike a refusal");
 		assertEquals(1, handler.failuresLogged());
 
-		doThrow(deadlock(74)).when(writer).write(any()); // the same error, another text
+		doThrow(deadlock(74)).when(writer).apply(any()); // the same error, another text
 		assertThrows(RuntimeException.class, () -> handler.apply(page("v2"), Collections.emptyList()));
 		assertEquals(1, handler.failuresLogged(), "not one line per heartbeat");
 		assertTrue(handler.report().getDetails().get("error").contains("Process ID 74"), "the last text is the one told");
 
-		doThrow(new TransactionTimedOutException("Transaction timed out: deadline was ...")).when(writer).write(any());
+		doThrow(new TransactionTimedOutException("Transaction timed out: deadline was ...")).when(writer).apply(any());
 		assertThrows(RuntimeException.class, () -> handler.apply(page("v2"), Collections.emptyList()));
 		assertEquals(2, handler.failuresLogged(), "another error is said");
 		assertEquals("TIMEOUT", handler.report().getDetails().get("kind"));
 
-		doReturn(true).when(writer).write(any());
+		doReturn(null).when(writer).apply(any());
 		handler.apply(page("v2"), Collections.emptyList());
 		assertFalse(handler.isBehind());
 		assertEquals("RECEIVED", handler.state().get("state").toString());
@@ -101,7 +101,7 @@ class PaymentMethodsTechnicalErrorTest {
 
 		// A later failure is a new one: said again
 		handler.announced("v3");
-		doThrow(deadlock(80)).when(writer).write(any());
+		doThrow(deadlock(80)).when(writer).apply(any());
 		assertThrows(RuntimeException.class, () -> handler.apply(page("v3"), Collections.emptyList()));
 		assertEquals(3, handler.failuresLogged());
 		report = handler.report();
@@ -113,9 +113,9 @@ class PaymentMethodsTechnicalErrorTest {
 	@DisplayName("A refusal of the list after a technical error takes its place: the list's own reason, asked again by the copies down only")
 	void refusedAfterAnError() throws Exception {
 		handler.announced("v2");
-		doThrow(deadlock(61)).when(writer).write(any());
+		doThrow(deadlock(61)).when(writer).apply(any());
 		assertThrows(RuntimeException.class, () -> handler.apply(page("v2"), Collections.emptyList()));
-		doThrow(new PaymentMethodListRefused("DUPLICATE", "Twice the payment method TR.", "code", "TR")).when(writer).write(any());
+		doThrow(new PaymentMethodListRefused("DUPLICATE", "Twice the payment method TR.", "code", "TR")).when(writer).apply(any());
 		handler.apply(page("v2"), Collections.emptyList());
 		assertEquals("REFUSED", handler.state().get("state").toString());
 		assertEquals("DUPLICATE", handler.report().getReason());
@@ -135,7 +135,7 @@ class PaymentMethodsTechnicalErrorTest {
 
 		handler.announced("v2");
 		String longText = new String(new char[400]).replace('\0', 'x');
-		doThrow(new IllegalStateException("first line\n\tsecond line " + longText)).when(writer).write(any());
+		doThrow(new IllegalStateException("first line\n\tsecond line " + longText)).when(writer).apply(any());
 		assertThrows(RuntimeException.class, () -> handler.apply(page("v2"), Collections.emptyList()));
 		String error = handler.report().getDetails().get("error");
 		assertEquals(PaymentMethodsDownHandler.ERROR_TEXT_LENGTH, error.length());

@@ -108,6 +108,20 @@ Refused whole, the store keeps its own list and goes on selling:
 
 A refused version is asked again by the copies down (30 minutes) or "Run now", and at once when the head office changes its list.
 
+**The trace of what a list replaced.** A list that changes something on the store leaves, once:
+
+- one event `PAYMENT_METHODS_RECEIVED` (Alert, subject "Modes de paiement", no user: the head office's list) in the "Journal des
+  événements", written after the list's commit; its new value is the version, its details one line per thing replaced, in French,
+  cut at the column's length;
+- one INFO line in the store's log, the same lines in English.
+
+Each line says before and after (`PaymentMethodListTrace`): a method's code, name, active or not, send to the ERP, loyalty points,
+order and behaviour (`CLIENT_ESPECES (Espèces) : code CLIENT_ESPECES → ESP, ordre 0 → 3`); "autres réglages modifiés" for its other
+values (reference, due date, title number...); a method switched off because the list does not have it; a method created; the
+accepted tickets written, switched off and deleted (counts); each of the four settings; the number of conventions that follow the new
+codes. A list that changes nothing (the same list asked again after a restart) leaves no event and no line; a refused list changes
+nothing, its reason is in the state.
+
 **A technical error is not a refusal.** The store's database could not write the list (a deadlock, a timeout, a constraint): nothing is
 written, the store keeps its own list and asks again **at each heartbeat**. Until it works:
 

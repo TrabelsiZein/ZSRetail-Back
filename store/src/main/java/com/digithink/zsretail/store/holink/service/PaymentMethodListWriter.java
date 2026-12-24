@@ -46,7 +46,7 @@ import com.digithink.zsretail.core.service.PromotionService;
  * row then keeps the store's behaviour and is switched off;</li>
  * <li>the settings of the cards and the codes named by the conventions follow.</li>
  * </ul>
- * Everything is read and checked first; only what differs is written.
+ * Everything is read and checked first; only what differs is written, and what it replaces is told ({@link PaymentMethodListTrace}).
  */
 @Component
 @ConditionalOnInstallation(Installation.PAYMENT_METHODS_FROM_HEAD_OFFICE)
@@ -94,6 +94,14 @@ public class PaymentMethodListWriter {
 
 	/** Writes the list; false: the store already had it as it is. Throws {@link PaymentMethodListRefused}, nothing written. */
 	public boolean write(PaymentMethodListDTO list) {
+		return apply(list) != null;
+	}
+
+	/**
+	 * Writes the list and says what it replaced, before and after; null: the store already had it as it is, nothing written.
+	 * Throws {@link PaymentMethodListRefused}, nothing written.
+	 */
+	public PaymentMethodListTrace apply(PaymentMethodListDTO list) {
 		check(list);
 		List<PaymentMethod> stored = methods.findAll();
 		List<Match> matches = match(list, stored);
@@ -135,8 +143,24 @@ public class PaymentMethodListWriter {
 		Map<String, String> newSettings = newSettings(list);
 		if (off.isEmpty() && changed.isEmpty() && linesOff.isEmpty() && linesDeleted.isEmpty() && !ticketsChanged
 				&& newSettings.isEmpty()) {
-			return false;
+			return null;
 		}
+		// What is replaced, read before anything is written
+		PaymentMethodListTrace trace = new PaymentMethodListTrace();
+		off.forEach(row -> trace.switchedOff(row.getCode(), row.getName()));
+		for (Match match : changed) {
+			if (match.row == null) {
+				trace.created(match.method);
+			} else {
+				trace.changed(PaymentMethodListDTO.copy(match.row, new ArrayList<>()), match.method);
+			}
+		}
+		int linesWritten = (int) matches.stream().flatMap(match -> match.method.getTickets().stream().filter(ticket -> {
+			AcceptedTicket line = match.row == null ? null : lineByKey.get(key(match.row.getId(), ticket));
+			return line == null || !PaymentMethodListDTO.copy(line).equals(ticket);
+		})).count();
+		trace.tickets(linesWritten, linesOff.size(), linesDeleted.size());
+		newSettings.forEach((code, value) -> trace.setting(code, settings.findValueByCode(code), value));
 
 		jdbc.queryForObject(LOCK, Long.class);
 		LocalDateTime now = LocalDateTime.now();
@@ -174,9 +198,10 @@ public class PaymentMethodListWriter {
 			writeTickets(match, lineByKey, now);
 		}
 		newSettings.forEach(settings::updateValue);
-		conventions.follow(renamed, list.getMethods().stream().map(Method::getCode).collect(Collectors.toList()), USER);
+		trace.conventions(conventions.follow(renamed, list.getMethods().stream().map(Method::getCode)
+				.collect(Collectors.toList()), USER));
 		methods.flush(); // a constraint not respected is known here, the whole list is then undone
-		return true;
+		return trace;
 	}
 
 	// ─── The checks ──────────────────────────────────────────────────

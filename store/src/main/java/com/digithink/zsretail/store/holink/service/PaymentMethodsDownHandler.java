@@ -10,6 +10,8 @@ import java.sql.SQLException;
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.sql.SQLTimeoutException;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -21,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.eventlog.service.AdminEvents;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
 import com.digithink.zsretail.core.link.dto.PaymentMethodListDTO;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
@@ -88,6 +91,8 @@ public class PaymentMethodsDownHandler implements DownHandler {
 			.registerModule(new JavaTimeModule());
 
 	private final PaymentMethodListWriter writer;
+	/** The "Journal des événements": what a list replaced (one event). */
+	private final ObjectProvider<AdminEvents> events;
 	private final DownRecordLog records;
 	private final TransactionTemplate transactions;
 
@@ -110,8 +115,16 @@ public class PaymentMethodsDownHandler implements DownHandler {
 	private volatile int failedTries;
 	private volatile int failuresLogged;
 
+	/** Without the "Journal des événements": the tests of what the handler does with a list. */
 	public PaymentMethodsDownHandler(PaymentMethodListWriter writer, DownRecordLog records,
 			PlatformTransactionManager transactions) {
+		this(writer, records, transactions, null);
+	}
+
+	@Autowired
+	public PaymentMethodsDownHandler(PaymentMethodListWriter writer, DownRecordLog records,
+			PlatformTransactionManager transactions, ObjectProvider<AdminEvents> events) {
+		this.events = events;
 		this.writer = writer;
 		this.records = records;
 		this.transactions = new TransactionTemplate(transactions);
@@ -169,8 +182,9 @@ public class PaymentMethodsDownHandler implements DownHandler {
 	private void applyOne(JsonNode record, String version, String told, DownApplyResult result) {
 		try {
 			Outcome applied = new Outcome();
-			boolean changed = transactions.execute(status -> {
-				boolean written = writer.write(read(record));
+			PaymentMethodListTrace trace = transactions.execute(status -> {
+				PaymentMethodListTrace written = writer.apply(read(record));
+				traced(version, written);
 				Outcome before = outcome().orElse(new Outcome());
 				applied.setVersion(version);
 				applied.setReceivedAt(version != null && version.equals(before.getVersion()) && before.getReceivedAt() != null
@@ -182,6 +196,11 @@ public class PaymentMethodsDownHandler implements DownHandler {
 			handled = told;
 			refused = null;
 			worksAgain(version);
+			boolean changed = trace != null;
+			if (changed) { // one line, with everything it replaced; nothing when the list changed nothing
+				log.info("Head office link: the head office's list of payment methods (version {}) applied, {} change(s): {}",
+						version, trace.english().size(), String.join("; ", trace.english()));
+			}
 			if (changed) {
 				result.addApplied();
 			} else {
@@ -203,6 +222,14 @@ public class PaymentMethodsDownHandler implements DownHandler {
 			refused = told;
 			worksAgain(version);
 			result.addError(PaymentMethodListDTO.CODE, refusal.getMessage());
+		}
+	}
+
+	/** One event for a list that changed something, written after the list's commit (EventLog); never stops the list. */
+	private void traced(String version, PaymentMethodListTrace trace) {
+		AdminEvents journal = events == null || trace == null ? null : events.getIfAvailable();
+		if (journal != null) {
+			journal.paymentMethodsReceived(version, trace.french());
 		}
 	}
 
