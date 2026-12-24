@@ -71,7 +71,8 @@ public class ProcessSaleRequestDTO {
 	/**
 	 * 3.12.0: the promo codes typed at the till, those that won nothing included: a code changes the public price a member
 	 * price is worked out from, so the server's price check needs them all (MemberSaleCheck). The price engine checks each
-	 * one itself (it exists, its dates, its rules). Null: a till of before, the codes of the promotions carried only.
+	 * one itself (it exists, its dates, its rules). Null: a till of before, the codes of the promotions carried only. A hold
+	 * keeps them with its ticket (SalesHeader.appliedCodes), whatever they win.
 	 */
 	private List<String> appliedCodes;
 

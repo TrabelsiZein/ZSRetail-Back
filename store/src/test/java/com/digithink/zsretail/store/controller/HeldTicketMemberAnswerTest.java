@@ -54,4 +54,16 @@ class HeldTicketMemberAnswerTest {
 		SalesHeaderAPI.putHeldMember(answer, ticket);
 		assertEquals(Boolean.TRUE, answer.get("memberOffer"));
 	}
+
+	@Test
+	@DisplayName("3.12.0: a held ticket gives the till its promo codes; without one, nothing")
+	void heldCodes() {
+		Map<String, Object> answer = new HashMap<>();
+		SalesHeader ticket = new SalesHeader();
+		SalesHeaderAPI.putHeldCodes(answer, ticket);
+		assertTrue(answer.isEmpty());
+		ticket.setAppliedCodes(java.util.List.of("T2L10", "ETE"));
+		SalesHeaderAPI.putHeldCodes(answer, ticket);
+		assertEquals(java.util.List.of("T2L10", "ETE"), answer.get("appliedCodes"));
+	}
 }

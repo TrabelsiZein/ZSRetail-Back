@@ -136,6 +136,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   3.12.0, taken off the stamp too (180.900 paid): 179.900, not 180.000, and the return says 10.05 %. A ticket of 3.12.0 in % and a ticket
   without a ticket discount: as before. One place (`ReturnHeaderService.ticketFactor`) for the return, the exchange, a ticket of another
   store and the warranty ticket; `GET /return-header/ticket-details` sends it (`refundFactor`) to the return screen.
+- **A held ticket, a table's ticket included, keeps the promo codes typed** (`sales_header.applied_codes`, in the answers of the held
+  tickets and of the tables): before, they were lost and the ticket taken back was dearer (89.910 held, 99.900 taken back). They are
+  applied again with the rules of that moment; those that won nothing are kept too. Cleared at the payment
+  (`docs/modules/pending-tickets.md`).
 
 ### Config
 - `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head
@@ -148,6 +152,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   A change written before that cannot be cancelled.
 - `db/3.12.0/update.sql`: the version check (3.11.0 / 3.12.0), an empty `release-notes` section and `APP_VERSION` 3.12.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
+- Section `held-ticket-codes`: the column `sales_header.applied_codes` (a store; nothing at a head office without the table). **A
+  database already at 3.12.0 runs the script again before the back end.** A ticket held before has no code.
 
 ### Build
 - Version 3.12.0 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.12.0`.

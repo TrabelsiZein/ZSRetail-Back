@@ -1421,7 +1421,7 @@ active). B4 adds one for the member prices alone: **a ticket none of whose promo
   included: a code may change the public price of a line, and so the member price of another one ("CODE20", 20 % on X, typed;
   "2+1" and members 30 % on the famille; 3 X at 100 and 1 Y at 50: 245). Sent with the sale, the hold, the held ticket saved again or
   paid, the exchange's sale, and with `split-preview` and `split-and-pay`, whose ticket discount counts them now (a part of a
-  table with a "10 % with a code" pays its 90 %; after the part, the code is typed again for the rest: a held ticket keeps none).
+  table with a "10 % with a code" pays its 90 %; after the part, the rest keeps the codes: `pending-tickets.md`, "Its promo codes").
   The price engine checks each code itself (it exists, its dates, its rules): a false one changes nothing. No code sent (a till of
   before): those of the promotions the ticket carries, as before.
 - So an offer for members that ends at 18:00, priced at 17:59 and paid at 18:01, is refused and priced again; a public one

@@ -579,6 +579,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		keepDiscountSource(salesHeader, request); // the till's rights: a recalled ticket keeps its sources
 		stampConvention(salesHeader, convention);
 		attachLoyaltyMember(salesHeader, request); // 3.9.1: the held ticket keeps its loyalty card (no point moves)
+		salesHeader.setAppliedCodes(request.getAppliedCodes()); // 3.12.0: and its promo codes
 		// completedDate is null for pending sales
 
 		// The request's customer, else the default one (PASSENGER_CUSTOMER); 3.6.0: the selection off, the default one
@@ -681,6 +682,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		keepDiscountSource(salesHeader, request); // the till's rights: a recalled ticket keeps its sources
 		stampConvention(salesHeader, convention);
 		attachLoyaltyMember(salesHeader, request); // 3.9.1: the card it is held with now (none: taken off)
+		salesHeader.setAppliedCodes(request.getAppliedCodes()); // 3.12.0: the promo codes of now
 
 		salesHeader = save(salesHeader);
 
@@ -886,6 +888,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 
 		// Mark header completed and persist
 		UserAccount heldBy = takeHeldTicket(salesHeader, currentUser); // 3.9.0: the ticket is who pays it's
+		salesHeader.setAppliedCodes(null); // 3.12.0: of a held ticket only
 		salesHeader.setStatus(TransactionStatus.COMPLETED);
 		salesHeader.setCompletedDate(LocalDateTime.now());
 		salesHeader = save(salesHeader);

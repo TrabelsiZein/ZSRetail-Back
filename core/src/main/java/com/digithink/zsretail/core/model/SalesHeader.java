@@ -190,6 +190,36 @@ public class SalesHeader extends _BaseEntity {
 	@Column(name = "table_number")
 	private Integer tableNumber;
 
+	/**
+	 * 3.12.0: the promo codes typed on a held ticket (a table's too), one per line, applied again by the till when it is taken
+	 * back; null: none, and on every ticket paid (its promotions say it). Read and written with {@link #getAppliedCodes()}.
+	 */
+	@com.fasterxml.jackson.annotation.JsonIgnore
+	@org.hibernate.annotations.Nationalized
+	@Column(name = "applied_codes", length = APPLIED_CODES_LENGTH)
+	private String appliedCodesText;
+
+	/** Nine codes of the longest there can be (Promotion.code, 100). */
+	public static final int APPLIED_CODES_LENGTH = 1000;
+
+	/** The promo codes typed on the held ticket, in their order; empty: none. In the JSON only when there is one. */
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+	public java.util.List<String> getAppliedCodes() {
+		return appliedCodesText == null ? java.util.Collections.emptyList() : java.util.Arrays.asList(appliedCodesText.split("\n"));
+	}
+
+	/** Each code once, blank ones left out; the ones past the column's length are left out (a hold is never refused for it). */
+	public void setAppliedCodes(java.util.List<String> codes) {
+		StringBuilder text = new StringBuilder();
+		for (String code : new java.util.LinkedHashSet<>(codes == null ? java.util.Collections.<String>emptyList() : codes)) {
+			String kept = code == null ? "" : code.trim();
+			if (!kept.isEmpty() && text.length() + 1 + kept.length() <= APPLIED_CODES_LENGTH) {
+				text.append(text.length() == 0 ? "" : "\n").append(kept);
+			}
+		}
+		appliedCodesText = text.length() == 0 ? null : text.toString();
+	}
+
 	/** Points earned by the loyalty member from this sale */
 	@Column(name = "loyalty_points_earned")
 	private Integer loyaltyPointsEarned;

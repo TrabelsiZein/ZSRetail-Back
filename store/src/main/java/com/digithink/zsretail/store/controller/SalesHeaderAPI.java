@@ -385,6 +385,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 				saleMap.put("salesLines", salesLines);
 				putHeldCard(saleMap, sale, heldCards);
 				putHeldMember(saleMap, sale);
+				putHeldCodes(saleMap, sale);
 
 				result.add(saleMap);
 			}
@@ -436,6 +437,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 				saleMap.put("salesLines", salesLines);
 				putHeldCard(saleMap, sale, heldCards);
 				putHeldMember(saleMap, sale);
+				putHeldCodes(saleMap, sale);
 				// 3.6.0, conventions C4: a table ticket with a card tells its parts already paid apart (the till locks its card)
 				if (saleMap.containsKey("conventionCardNumber")) {
 					saleMap.put("splitPartsPaid", service.splitPartsPaid(sale));
@@ -493,6 +495,13 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			saleMap.put("conventionCardNumber", card.getCardNumber());
 			saleMap.put("conventionCode", card.getCode());
 			saleMap.put("conventionName", card.getName());
+		}
+	}
+
+	/** 3.12.0: the promo codes typed on a held ticket, for the till to apply again on recall; nothing without one. */
+	static void putHeldCodes(Map<String, Object> saleMap, SalesHeader sale) {
+		if (!sale.getAppliedCodes().isEmpty()) {
+			saleMap.put("appliedCodes", sale.getAppliedCodes());
 		}
 	}
 

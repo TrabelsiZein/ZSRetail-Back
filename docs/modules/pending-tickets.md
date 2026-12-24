@@ -3,6 +3,14 @@
 A pending ticket is a sale put on hold at the till: a `sales_header` with the status `PENDING`, its lines, no payment, in
 the cashier's open session. It keeps its convention card and its loyalty member (3.9.1, `loyalty.md`). The window that lists them: `../frontend.md`, "pending tickets window".
 
+## Its promo codes (3.12.0)
+
+`sales_header.applied_codes`: the codes typed, one per line, those that won nothing included (such a code can change another line's
+price). Written at the hold and at each save again, sent back as `appliedCodes` by `GET /sales-header/pending-sales` and the tables'
+tickets, cleared at the payment (the lines then say which promotion they had). The till puts them back in the cart and prices it with the
+rules of that moment: a code that is no longer valid is taken off with a message that names it. After a part of a table was paid, the
+rest keeps them. Tests: `HeldTicketCodesTest`, `HeldTicketCodesColumnTest`, `HeldTicketMemberAnswerTest`; front `tools/pos-to-sale-check.mjs`.
+
 ## The setting
 
 `PENDING_TICKETS_ENABLED`, "Tickets en attente" (General setup, "Caisse et clôture", BOOLEAN, a store only, created `true` at

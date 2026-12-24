@@ -39,6 +39,16 @@ BEGIN
 END
 GO
 
+-- >>> section held-ticket-codes
+-- The promo codes typed on a held ticket or a table's (SalesHeader.appliedCodes; HeldTicketCodesColumnTest): kept with it, applied
+-- again when it is taken back. Empty on the tickets held before: they come back without a code, as until now.
+IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL AND COL_LENGTH(N'sales_header', N'applied_codes') IS NULL
+	alter table sales_header add applied_codes nvarchar(1000);
+GO
+PRINT N'3.12.0 held-ticket-codes: a held ticket keeps its promo codes.';
+GO
+-- <<< section held-ticket-codes
+
 -- >>> section item-discount
 -- A discount percentage per item with its dates (docs/modules/pricing.md, "A discount per item"): item_discount, on a store
 -- and on a head office. In Hibernate's form (ItemDiscount; ItemDiscountTableTest checks that every statement Hibernate
