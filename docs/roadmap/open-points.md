@@ -64,8 +64,8 @@ Logged 2026-12-24. The back end and the front are built (`docs/modules/promotion
 - **To deliver together**: the back end and the front, never one alone (`docs/deploy-note.md`).
 - **"Promotions of this item" on a line with a discount typed by hand** explains the line as if it had none: the offers it shows as
   applied are not, the typed discount stays.
-- **A line's typed discount is lost** when its quantity or the customer changes on the POS screen, as before 3.12.0; a code no longer
-  removes it.
+- **A line's typed discount is lost** when its quantity or the customer changes on the POS screen: it was allowed for that quantity. The
+  cashier now sees which item and which discount.
 - **A member's or a convention's price never takes a line out of a "buy N, get M free"**, even when the cart would then pay less: X at 20,
   2 Y at 100, "2+1" on both, a member's 40 % on Y: 200, 140 is reachable. Built and measured on 2026-12-24, right on 2,150 drawn carts,
   not kept: these runs must read the wider levels for lines that need none today (8 lines of 8 families: 28 queries, 19 today), and a
@@ -77,7 +77,11 @@ Logged 2026-12-24. The back end and the front are built (`docs/modules/promotion
 - **The fiscal stamp changed while a POS is open**: the POS keeps the old amount until its page is reloaded (`docs/deploy-note.md`).
 - **The same B on two lines may pay less than on one**: each line has its own offer. Accepted.
 - **A very large group of equal promotions** (about ten lines and more that all share several "buy N, get M free" of one level and
-  priority): the total is the lowest found within the time allowed, not proven the lowest ("How many ways a cart tries").
+  priority): the total is the lowest found within the time allowed, not proven the lowest ("How many ways a cart tries"). With one
+  "buy N, get M free" and items with their own discount, up to 30 lines, it was the lowest on every cart drawn.
+- **Security, not corrected: a line with a promotion passes the check whatever its amount.** `TillRightsGuard` (lines 171 to 177) accepts
+  any discount on a line that names a promotion: only a request made by hand could use it. To correct with "The server believes the unit
+  price" above.
 - **A scan shows B without the offer for 0.4 s**, until the cart pass, when B has no discount of its own and the ticket no member or
   convention: reading the offers at the scan would be one query more.
 

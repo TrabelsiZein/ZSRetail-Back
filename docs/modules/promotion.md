@@ -1137,6 +1137,11 @@ cart, on every price question (`priceLine`, `libs/free-pieces.js`: source `MANUA
 - **A group too large for its work** starts from the cheapest way seen and from a few others (every line out, every line in one
   offer), then changes one offer, one line, then two lines at a time while the cart pays less. This total is not proven the lowest. The
   hints are then not sent: no hint is better than a false one.
+- **Whole groups of pieces** (`wholeGroups`, since the review of 2026-12-24): a "2+2" gives two more pieces only once four more are in it,
+  which moves several lines at once. For each number of pieces in the offer, the lines from the cheapest, each in it or out: the lowest
+  amount is worked out directly, then that way is priced as any other. One "N+M" and items with their own discount, 23 lines, "2+2":
+  2,316 (2,450 before). The review's 2,600 carts of 3 to 24 lines: all at the lowest total, 89 were above; 300 carts of 13 to 30 lines
+  too (`PromotionLargeCartsTest`).
 - **Measured** (5 lines, 5 to 7 equal promotions, 750 carts): 24 paid 4 to 200 TND too much with 200 ways, none now. 12 to 40 lines
   with 4 to 12 equal promotions, 400 carts: none pays more than with 200 ways, 268 pay less.
 
@@ -1152,7 +1157,7 @@ cart, on every price question (`priceLine`, `libs/free-pieces.js`: source `MANUA
 - **Time**: under 300 ms in the worst case (`PromotionCartSpeedTest`): 60 lines and 12 offers, 60 lines that all share the same equal
   promotions, and 20, 8 and 5 such lines; 30 lines with three "N+M", three "buy A, get B", a member and a card. Under 1 s the worst drawn
   carts: 40 and 60 lines, 12 equal offers, a member and a card. Measured on 2026-12-24, the longest of 25 carts of each shape of the review,
-  before and after: 30 lines or fewer 134 and 71 ms, 40 lines 387 and 58 ms, 60 lines 273 and 136 ms.
+  before and after its points: 30 lines or fewer 256 and 105 ms, 40 lines 338 and 59 ms, 60 lines 531 and 76 ms.
 - **No log line per price** (they were at DEBUG): one calculation tries thousands of prices.
 
 ### Key Design Decisions

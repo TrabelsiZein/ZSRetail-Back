@@ -2578,13 +2578,15 @@ public class PromotionCalculationService {
 
 		/** The line leaves nothing any more. */
 		private void comeBack(Settled way, CartLine line) {
-			for (Long offer : new ArrayList<>(way.leaving.keySet())) {
-				if (way.leaving.get(offer).contains(line)) {
-					Set<CartLine> gone = new HashSet<>(way.leaving.get(offer));
-					gone.remove(line);
-					way.leaving.put(offer, gone);
-					way.gone.clear(size * numbers.get(offer) + line.index);
-				}
+			new ArrayList<>(way.leaving.keySet()).forEach(offer -> comeBack(way, line, offer));
+		}
+
+		private void comeBack(Settled way, CartLine line, Long offer) {
+			if (way.leaving.get(offer).contains(line)) {
+				Set<CartLine> gone = new HashSet<>(way.leaving.get(offer));
+				gone.remove(line);
+				way.leaving.put(offer, gone);
+				way.gone.clear(size * numbers.get(offer) + line.index);
 			}
 		}
 
@@ -2712,9 +2714,92 @@ public class PromotionCalculationService {
 							better = true;
 						}
 					}
+					Settled one = spent < most ? wholeGroups(way, offer) : null;
+					if (one != null && allowed(one.found, group.reads) && better(one, way, group)) {
+						way = one;
+						better = true;
+					}
 				}
 			}
 			return way;
+		}
+
+		/**
+		 * The lines of one free promotion that should stay in it, worked out together: a "3+1" gives one more piece only once four more
+		 * pieces are in it, which no line alone reaches. For each number of pieces in the promotion, so of free ones, the lines from the
+		 * cheapest (its free pieces go there first), each in it or out, at the lowest amount: the way found is then priced as any other,
+		 * its amounts out of the promotion being the line's own (percentageOut). Null when it is the way itself.
+		 */
+		private Settled wholeGroups(Settled way, Long id) {
+			Set<CartLine> gone = way.leaving.getOrDefault(id, Set.of());
+			List<CartLine> lines = cheapestFirst(group.lines.stream()
+					.filter(line -> gone.contains(line) || takenByFree(way.found.get(line)) && id.equals(way.found.get(line).applied.getId()))
+					.collect(Collectors.toList()));
+			Promotion offer = lines.stream().filter(line -> !gone.contains(line)).findFirst().map(line -> way.found.get(line).applied).orElse(null);
+			int count = lines.size(), pieces = lines.stream().mapToInt(CartLine::pieces).sum();
+			if (offer == null || (long) count * pieces * pieces > MOST_STEPS) {
+				return null;
+			}
+			spent += (long) count * pieces * pieces / (STEPS_A_LINE * ranked.size());
+			long[] out = new long[count], price = new long[count];
+			for (int i = 0; i < count; i++) {
+				CartLine line = lines.get(i);
+				ItemPromotions found = way.found.get(line);
+				price[i] = Math.round(line.priceTtc * 1000);
+				out[i] = gone.contains(line) ? paid(line, answerOf(line, found, group.reads)) : !mayLeave(line, found, group) ? NEVER
+						: Math.round(price[i] * line.pieces() * (1 - percentageOut(line, found, group.reads) / 100));
+			}
+			long lowest = NEVER;
+			int in = 0;
+			for (int q = 1; q <= pieces; q++) {
+				int free = freePieces(offer, q);
+				long paid = free <= 0 ? NEVER : lowest(lines, price, out, q, free, null);
+				if (paid < lowest) {
+					lowest = paid;
+					in = q;
+				}
+			}
+			if (lowest >= NEVER) {
+				return null;
+			}
+			boolean[][] stays = new boolean[count][in + 1];
+			lowest(lines, price, out, in, freePieces(offer, in), stays);
+			Settled one = from(way);
+			Set<CartLine> leaves = new HashSet<>();
+			for (int i = count - 1, q = in; i >= 0; i--) {
+				if (stays[i][q]) {
+					q -= lines.get(i).pieces();
+					if (gone.contains(lines.get(i))) {
+						comeBack(one, lines.get(i), id);
+					}
+				} else {
+					leaves.add(lines.get(i));
+				}
+			}
+			leave(one, id, leaves);
+			if (one.gone.equals(way.gone)) {
+				return null;
+			}
+			price(one);
+			return one;
+		}
+
+		/** The lowest amount with these pieces in the promotion, so many of them free, the cheapest first; stays: which lines are in it. */
+		private long lowest(List<CartLine> lines, long[] price, long[] out, int pieces, int free, boolean[][] stays) {
+			long[] paid = new long[pieces + 1];
+			java.util.Arrays.fill(paid, 1, pieces + 1, NEVER);
+			for (int i = 0; i < price.length; i++) {
+				int its = lines.get(i).pieces();
+				for (int q = pieces; q >= 0; q--) {
+					long outside = paid[q] + out[i];
+					long inside = q < its ? NEVER : paid[q - its] + Math.max(0, its - Math.max(0, free - (q - its))) * price[i];
+					paid[q] = Math.min(NEVER, Math.min(inside, outside));
+					if (stays != null) {
+						stays[i][q] = inside <= outside;
+					}
+				}
+			}
+			return paid[pieces];
 		}
 
 		/** Line after line, by their rank, each of its moves that makes the group pay less; until none does. */
@@ -2764,6 +2849,8 @@ public class PromotionCalculationService {
 
 	/** Up to so many lines a group has a chance to try all its ways: most of its work goes there; above, to improve. */
 	private static final int FEW_LINES = 10;
+	/** wholeGroups: its steps at most, how many take the time of one line priced, and an amount no line pays. */
+	private static final long MOST_STEPS = 2_000_000, STEPS_A_LINE = 250, NEVER = Long.MAX_VALUE / 4;
 	/** The free promotions a group too large for all its ways starts from, at most. */
 	private static final int STARTS = 6;
 
