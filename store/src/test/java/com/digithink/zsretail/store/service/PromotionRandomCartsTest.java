@@ -33,9 +33,11 @@ import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.utils.Quantities;
+import com.digithink.zsretail.core.support.InMemoryStock;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO;
 import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
 import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
+import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -264,6 +266,9 @@ class PromotionRandomCartsTest {
 				assertTrue(!lines.get(i).isManualDiscount() || r.getPromotionId() == null && r.getFreePromotionId() == null && pieces(r) == 0
 						&& r.getDiscountAmount() == null, "a promotion on a line with a typed discount, cart " + n);
 			}
+			if (!erp) {
+				assertSaved(answer, lines, "cart " + n + ": " + cart(lines));
+			}
 			long expected = CartCalculator.paid(lines.stream().map(l -> {
 				int id = l.getItemId().intValue();
 				return new CartCalculator.Line(id, l.getQuantity().intValue(), Math.round(f.items.get(l.getItemId()).getUnitPrice() * 1000),
@@ -301,6 +306,58 @@ class PromotionRandomCartsTest {
 	private boolean freeOffer(Long id) {
 		return f.promotions.stream().anyMatch(p -> p.getId().equals(id) && p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY)
 				&& !crossId(id);
+	}
+
+	/**
+	 * 3.12.0: the lines as the till sends them with these prices (Payment.vue, a sale and a hold) pass the check of the items' own
+	 * discounts: a price the engine has just given is never refused, neither above nor below.
+	 */
+	private void assertSaved(CartCalculateResponseDTO answer, List<CartItemDTO> lines, String cart) {
+		for (boolean hold : new boolean[] { false, true }) {
+			ProcessSaleRequestDTO sale = new ProcessSaleRequestDTO();
+			sale.setLines(new ArrayList<>());
+			for (int i = 0; i < lines.size(); i++) {
+				PriceCalculateResponseDTO r = answer.getLineResults().get(i);
+				if (lines.get(i).isManualDiscount()) {
+					continue;
+				}
+				ProcessSaleRequestDTO.SaleLineDTO line = new ProcessSaleRequestDTO.SaleLineDTO();
+				BigDecimal paid = lines.get(i).getQuantity().subtract(BigDecimal.valueOf(pieces(r)));
+				int vat = f.items.get(lines.get(i).getItemId()).getDefaultVAT();
+				double gross = r.getUnitPrice() * paid.doubleValue() * (1 + vat / 100.0);
+				Double percentage = r.getDiscountPercentage() == null || r.getDiscountPercentage() == 0 ? null : r.getDiscountPercentage();
+				double amount = percentage != null ? gross * percentage / 100 : r.getDiscountAmount() == null ? 0
+						: Math.min(r.getDiscountAmount(), gross);
+				line.setItemId(lines.get(i).getItemId());
+				line.setQuantity(hold ? lines.get(i).getQuantity() : paid);
+				line.setUnitPrice(r.getUnitPrice());
+				line.setVatPercent(vat);
+				line.setDiscountPercentage(percentage);
+				line.setDiscountAmount(amount == 0 ? null : amount);
+				line.setDiscountSource(percentage != null || amount != 0 || pieces(r) > 0 ? r.getSource() : null);
+				line.setPromotionId(r.getPromotionId());
+				line.setFreeQuantity(pieces(r) == 0 ? null : pieces(r));
+				line.setFreePromotionId(pieces(r) == 0 ? null : r.getFreePromotionId());
+				sale.getLines().add(line);
+			}
+			try {
+				TillRightsGuard guard = new TillRightsGuard();
+				InMemoryStock.set(guard, TillRightsGuard.class, "pricingService", f.pricing);
+				InMemoryStock.set(guard, TillRightsGuard.class, "itemRepository", f.itemRepository());
+				InMemoryStock.set(guard, TillRightsGuard.class, "promotionRepository", PromotionEngineFixture.stub(
+						com.digithink.zsretail.core.repository.PromotionRepository.class, (method, a) -> "findById".equals(method)
+								? f.promotions.stream().filter(p -> p.getId().equals(a[0])).findFirst() : PromotionEngineFixture.UNHANDLED));
+				InMemoryStock.set(guard, TillRightsGuard.class, "customerService", new com.digithink.zsretail.core.service.CustomerService() {
+					@Override
+					public com.digithink.zsretail.core.model.Customer getDefaultCustomer() {
+						return null;
+					}
+				});
+				guard.checkSale(sale, null, null, null, "SALE");
+			} catch (com.digithink.zsretail.store.exception.ItemDiscountChangedRefusal refusal) {
+				throw new AssertionError("refused " + refusal.getParams() + (hold ? ", on hold" : "") + ": " + cart);
+			}
+		}
 	}
 
 	/** One discount per piece: what the line takes off is one discount on its paid pieces, never two; never two offers on it. */
@@ -410,6 +467,7 @@ class PromotionRandomCartsTest {
 					assertOneDiscount(answer.getLineResults().get(i), lines.get(i), "cart " + n + ", line " + i + ": " + cart(lines));
 				}
 			}
+			assertSaved(answer, lines, "cart " + n + ": " + cart(lines));
 			int asked = random.nextInt(lines.size());
 			CartItemDTO one = lines.get(asked);
 			if (lines.stream().filter(l -> l.getItemId().equals(one.getItemId())).count() == 1) {

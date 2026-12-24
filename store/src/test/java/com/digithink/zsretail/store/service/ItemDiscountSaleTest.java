@@ -121,7 +121,10 @@ class ItemDiscountSaleTest {
 	@Test
 	@DisplayName("Held in a \"buy N, get M\" that gives this line no free piece: full price, the item's percentage not beside it")
 	void heldAtFullPrice() throws Exception {
-		SalesLine line = f.linesOf(f.sales.savePendingSale(f.request(sent(a, "2", 0)), f.cashier)).get(0);
+		f.promotion(71, "2+1").setBenefitType(PromotionBenefitType.FREE_QUANTITY);
+		SaleLineDTO counted = sent(a, "2", 0);
+		counted.setPromotionId(71L); // as the till sends it: the offer has the line, its free piece is on another one
+		SalesLine line = f.linesOf(f.sales.savePendingSale(f.request(counted), f.cashier)).get(0);
 		assertNull(line.getDiscountPercentage());
 		assertEquals(200.0, line.getLineTotalIncludingVat(), 1e-9);
 		assertEquals(200 / 1.19, line.getLineTotal(), 1e-9);
@@ -149,7 +152,7 @@ class ItemDiscountSaleTest {
 	}
 
 	@Test
-	@DisplayName("Lowered to 15 %: every line concerned is told, with 15; raised to 30 %: the sale at 20 % passes, as before")
+	@DisplayName("Lowered to 15 %: every line concerned is told, with 15; raised to 30 %: told too, the sale at 30 % passes")
 	void loweredOrRaised() throws Exception {
 		discount.setPercentage(new BigDecimal("15"));
 		ItemDiscountChangedRefusal refusal = refused(() -> f.sales.processCompleteSale(f.request(sent(a, "1", 20), sent(plain, "1", 5),
@@ -158,7 +161,72 @@ class ItemDiscountSaleTest {
 				.map(l -> (Map<?, ?>) l).map(l -> l.get("lineIndex") + ":" + l.get("sent") + ">" + l.get("now"))
 				.collect(Collectors.toList()).toString());
 		discount.setPercentage(new BigDecimal("30"));
-		check(f.sales.processCompleteSale(f.request(sent(a, "1", 20)), f.cashier), 80, 20);
+		refusal = refused(() -> f.sales.processCompleteSale(f.request(sent(a, "1", 20)), f.cashier));
+		assertEquals("[{lineIndex=0, itemId=" + a.getId() + ", itemCode=A, itemName=" + a.getName()
+				+ ", sent=20.0, now=30.0, raised=true}]", refusal.getParams().get("lines").toString());
+		check(f.sales.processCompleteSale(f.request(sent(a, "1", 30)), f.cashier), 70, 30);
+	}
+
+	@Test
+	@DisplayName("Started or raised while the cart was open: a line without a discount, or at a promotion that gives less now, is"
+			+ " refused, held or paid; not a promotion that gives as much, a typed discount, nor a line of a \"buy N, get M\"")
+	void raisedWhileTheCartIsOpen() throws Exception {
+		rights.promotion(70, true);
+		f.promotion(70, "P");
+		f.promotion(71, "2+1").setBenefitType(PromotionBenefitType.FREE_QUANTITY);
+		rights.promotion(71, true);
+		f.cashier.getAppRole().getPermissions().add(BadgePermission.APPLY_LINE_DISCOUNT.key());
+		assertEquals("0.0>20.0", raised(sent(a, "1", 0)), "it had none when the till priced it");
+		assertEquals("10.0>20.0", raised(promoted("1", 10, true)));
+		assertEquals("null>20.0", raised(promoted("2", 19.9, false)), "a promotion of an amount: 39.8 of 200");
+		SalesHeader ticket = f.sales.savePendingSale(f.request(sent(plain, "1", 0)), f.cashier);
+		refused(() -> f.sales.savePendingSale(f.request(sent(a, "1", 0)), f.cashier));
+		refused(() -> f.sales.updatePendingSale(ticket.getId(), f.request(sent(a, "1", 0)), f.cashier));
+		refused(() -> f.sales.completePendingSale(ticket.getId(), f.request(sent(a, "1", 0)), f.cashier));
+
+		SaleLineDTO typed = sent(a, "1", 5);
+		typed.setDiscountSource("MANUAL");
+		SaleLineDTO free = sent(a, "2", 0);
+		free.setFreeQuantity(1);
+		free.setDiscountSource("PROMOTION");
+		free.setPromotionId(71L);
+		SaleLineDTO counted = sent(a, "2", 0);
+		counted.setPromotionId(71L);
+		for (SaleLineDTO line : new SaleLineDTO[] { promoted("1", 20, true), promoted("2", 20, false), promoted("1", 30, true), typed, free,
+				counted, sent(plain, "1", 0) }) {
+			f.sales.processCompleteSale(f.request(line), f.cashier);
+		}
+	}
+
+	@Test
+	@DisplayName("A held ticket at 20 %, its item raised to 30 % since: refused at 20, paid at 30; paid in parts, the held line as it is")
+	void heldThenRaised() throws Exception {
+		SalesHeader ticket = f.sales.savePendingSale(f.request(sent(a, "1", 20)), f.cashier);
+		SalesHeader table = f.sales.savePendingSale(f.request(sent(a, "1", 20), sent(plain, "1", 0)), f.cashier);
+		discount.setPercentage(new BigDecimal("30"));
+		rights.storedLines.addAll(f.linesOf(ticket));
+		refused(() -> f.sales.completePendingSale(ticket.getId(), f.request(sent(a, "1", 20)), f.cashier));
+		check(f.sales.completePendingSale(ticket.getId(), f.request(sent(a, "1", 30)), f.cashier), 70, 30);
+		check(f.sales.splitAndPay(table.getId(), f.split(table, f.linesOf(table).get(0)), f.cashier), 80, 20);
+	}
+
+	/** "sent>now" of the one line refused, raised. */
+	private String raised(SaleLineDTO line) {
+		Map<?, ?> said = (Map<?, ?>) ((List<?>) refused(() -> f.sales.processCompleteSale(f.request(line), f.cashier)).getParams()
+				.get("lines")).get(0);
+		assertEquals(true, said.get("raised"));
+		return said.get("sent") + ">" + said.get("now");
+	}
+
+	/** Article A at a promotion's percentage, or at the same money as an amount. */
+	private SaleLineDTO promoted(String quantity, double percentage, boolean asPercentage) {
+		SaleLineDTO line = sent(a, quantity, percentage);
+		line.setDiscountSource("PROMOTION");
+		line.setPromotionId(70L);
+		if (!asPercentage) {
+			line.setDiscountPercentage(null);
+		}
+		return line;
 	}
 
 	@Test
@@ -263,9 +331,10 @@ class ItemDiscountSaleTest {
 			}
 
 			@Override
-			public PricingResult calculateItemPrice(Item item, Customer customer, BigDecimal quantity, String center) {
+			public PricingResult calculateItemPrice(Item item, Customer customer, BigDecimal quantity, String center,
+					ItemDiscountsOfDay discounts) {
 				priced[0]++;
-				return super.calculateItemPrice(item, customer, quantity, center);
+				return super.calculateItemPrice(item, customer, quantity, center, discounts);
 			}
 		});
 		SaleLineDTO[] lines = new SaleLineDTO[40];

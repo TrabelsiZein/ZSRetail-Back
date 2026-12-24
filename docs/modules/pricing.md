@@ -68,11 +68,16 @@ between it and a promotion, never both, a tie keeps it; the ticket promotion aft
   `promotion.md`, "A free promotion against a discount per item" and "Soldé condition". **"Buy A, get B"** when B has such a
   discount: the one that gives more on B's line (same file, "Buy A, get B" against a discount per item).
 - **At the till**: no right is asked (`TillRightsGuard` finds it in the price). A held ticket and a bill paid in parts keep it.
-- **Changed while a cart is open** (lowered, removed, its end passed at midnight): the sale is refused with 409
+- **Changed while a cart is open** (lowered, removed, its end passed at midnight; raised or started, below): the sale is refused with 409
   `ITEM_DISCOUNT_CHANGED`, no right is asked, and none (role or badge) lets it pass; the till prices the cart again and shows the
   new total. A direct sale, a ticket put on hold, updated or paid, an exchange (nothing of it saved). A held ticket keeps what it
-  holds, as before, so a bill paid in parts does too. A percentage raised meanwhile: the sale passes at the price shown, as before.
-  Only with `pos.pricing.enable-sales-price-group` off, where a `SALES_DISCOUNT` can only be the item's own; with it on, the
+  holds when its item's was lowered, so a bill paid in parts does too.
+- **Raised or started while a cart is open** (15 % then 30 %): the same refusal, `raised: true` on the line, a held ticket's included, so
+  the customer gets the discount of now and the cashier the same message. Such a line is sent below it: at the item's own discount, without
+  any (`sent` 0), or at a promotion that gives less now. Not refused: a discount typed by the cashier, a line of a "buy N, get M free"
+  (what it pays depends on the whole cart), a line at a promotion with a convention's card (the card's limit), a bill paid in parts.
+  Checked on the drawn carts: a price the engine has just given is never refused (`PromotionRandomCartsTest`).
+- Both only with `pos.pricing.enable-sales-price-group` off, where a `SALES_DISCOUNT` can only be the item's own; with it on, the
   answer stays 403 `APPLY_LINE_DISCOUNT`. A `SALES_DISCOUNT` made by hand never passes (too high, or an amount without a percentage).
 
   ```json

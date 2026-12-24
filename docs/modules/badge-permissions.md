@@ -21,7 +21,7 @@ list of its own (labels: i18n `pos.badge.permissions.<code lower case>`).
 | `MAKE_RETURN` | `till:make-return` | the till's Returns button and the return screen; the one right of an exchange that gives nothing back | `process-return`, `/exchange` |
 | `CASH_REFUND` (3.9.1) | `till:cash-refund` | "Traiter le retour" with the cash refund, on top of `MAKE_RETURN` | `process-return` (`TillRightsGuard.checkReturnType`) |
 | `ISSUE_RETURN_VOUCHER` (3.9.1) | `till:issue-return-voucher` | "Traiter le retour" with the voucher, and "Valider l'échange" when its rest is kept as a voucher, on top of `MAKE_RETURN` | `process-return`, `/exchange` (the same) |
-| `APPLY_LINE_DISCOUNT` | `till:apply-line-discount` | the line discount dialog (till) | each manual line discount of a sale or pending request (3.12.0: a discount per item lowered or removed while the cart was open is no right: 409 `ITEM_DISCOUNT_CHANGED`, `pricing.md`) |
+| `APPLY_LINE_DISCOUNT` | `till:apply-line-discount` | the line discount dialog (till) | each manual line discount of a sale or pending request (3.12.0: a discount per item changed while the cart was open is no right: 409 `ITEM_DISCOUNT_CHANGED`, `pricing.md`) |
 | `APPLY_TOTAL_DISCOUNT` | `till:apply-total-discount` | the total discount dialog (payment page) | the manual header discount of a sale or pending request |
 | `CLOSE_SESSION_WITH_DISCREPANCY` | `till:close-session-with-discrepancy` | closing a session whose counted cash differs from the expected cash | the close |
 | `CASH_MOVEMENT` (3.2.0) | `till:cash-movement` | the till's "Mouvement de caisse" (cash out of / into the drawer) | `POST /cash-movement` (`TillRightsGuard.checkCashMovement`: the role, else the grant; the movement keeps who authorised it) |

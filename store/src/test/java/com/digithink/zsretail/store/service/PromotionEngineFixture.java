@@ -61,6 +61,8 @@ class PromotionEngineFixture {
 	 */
 	final List<Promotion> later = new ArrayList<>();
 	final PromotionCalculationService engine = new PromotionCalculationService();
+	/** The prices of this fixture, as the engine asks them. */
+	PricingService pricing;
 	private long nextId = 100;
 
 	PromotionEngineFixture() throws Exception {
@@ -72,7 +74,7 @@ class PromotionEngineFixture {
 				return new Customer();
 			}
 		});
-		inject("pricingService", new PricingService() {
+		pricing = new PricingService() {
 			@Override
 			public PricingResult calculateItemPrice(Item item, Customer customer, BigDecimal quantity,
 					String responsibilityCenter) {
@@ -104,7 +106,8 @@ class PromotionEngineFixture {
 					String responsibilityCenter, ItemDiscountsOfDay discounts) {
 				return withItemDiscount(item, calculateItemPrice(item, customer, quantity, responsibilityCenter), discounts.of(item));
 			}
-		});
+		};
+		inject("pricingService", pricing);
 	}
 
 	/** ItemDiscountRepository.findInForce in memory (the query itself: ItemDiscountTableTest). */
@@ -263,7 +266,7 @@ class PromotionEngineFixture {
 				&& p.getTargets().stream().anyMatch(t -> t.getLevel() == level && code.equals(t.getCode()));
 	}
 
-	private PromotionRepository promotionRepository() {
+	PromotionRepository promotionRepository() {
 		return stub(PromotionRepository.class, (method, a) -> {
 			calls.merge(method, 1, Integer::sum);
 			switch (method) {
@@ -311,7 +314,7 @@ class PromotionEngineFixture {
 		});
 	}
 
-	private ItemRepository itemRepository() {
+	ItemRepository itemRepository() {
 		return stub(ItemRepository.class, (method, a) -> {
 			switch (method) {
 				case "findById": return Optional.ofNullable(items.get(a[0]));

@@ -147,6 +147,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   not with the order). No price changes.
 - The refusal of an older POS page is short, "Rechargez la page (F5), puis scannez à nouveau.", in the three languages: a page of 3.11.0
   shows it for 3 seconds only, too short for the text of before.
+- **An item's own discount raised or started while a cart is open** (15 % then 30 %): the sale, the hold, the held ticket or the exchange
+  is refused as for a lowered one (409 `ITEM_DISCOUNT_CHANGED`, `raised: true` on the line), no longer sold at the old price without a
+  word. A typed discount and the lines of a "buy N, get M free" are not concerned (`docs/modules/pricing.md`).
 
 ### Config
 - `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head

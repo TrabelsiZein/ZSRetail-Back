@@ -780,7 +780,8 @@ class ExchangeServiceTest {
 
 			@Override
 			public com.digithink.zsretail.core.dto.PricingResult calculateItemPrice(Item item,
-					com.digithink.zsretail.core.model.Customer customer, BigDecimal quantity, String center) {
+					com.digithink.zsretail.core.model.Customer customer, BigDecimal quantity, String center,
+					com.digithink.zsretail.core.service.ItemDiscountsOfDay discounts) {
 				return new com.digithink.zsretail.core.dto.PricingResult(100.0, false, 20.0, "SALES_DISCOUNT");
 			}
 		});

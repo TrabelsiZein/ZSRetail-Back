@@ -1,5 +1,6 @@
 package com.digithink.zsretail.store.service;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -26,6 +27,7 @@ import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.repository.SalesLineRepository;
 import com.digithink.zsretail.core.service.BadgeService;
 import com.digithink.zsretail.core.service.CustomerService;
+import com.digithink.zsretail.core.service.ItemDiscountsOfDay;
 import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.ProcessReturnRequestDTO;
@@ -50,7 +52,7 @@ import com.digithink.zsretail.store.model.TillGrant;
  * SALES_PRICE or SALES_DISCOUNT when the price list gives the item, for the customer, a discount at least as large. A
  * source missing, unknown or not verified counts as MANUAL. A pending ticket saved again or completed keeps what it
  * held: a discount not above the one stored (same item; the percentage, else the amount) passes, authorised when it was
- * stored. 3.12.0: an amount sent beside a percentage may not be more than it ({@link #within}). The split payment of a table ticket takes its lines from the stored ticket. 3.12.0: a line above its item's own
+ * stored. 3.12.0: an amount sent beside a percentage may not be more than it ({@link #within}). The split payment of a table ticket takes its lines from the stored ticket. 3.12.0: a line above or below its item's own
  * discount of now is refused with its own code, no right asked ({@link #checkItemDiscounts}).</li>
  * <li>A return: MAKE_RETURN.</li>
  * <li>Closing with a cash difference: {@link #closeWithDifference}.</li>
@@ -61,6 +63,9 @@ public class TillRightsGuard {
 
 	/** The amounts and percentages compared (a millime). */
 	static final double EPSILON = 0.001;
+
+	/** A promotion's amount below the item's own discount: by more than the roundings of the two. */
+	private static final double AMOUNT_BELOW = 0.005;
 
 	/** The discount sources the till sends (POST /price-calculate, the discount dialogs). */
 	static final String PROMOTION = "PROMOTION";
@@ -104,7 +109,7 @@ public class TillRightsGuard {
 		List<ProcessSaleRequestDTO.SaleLineDTO> lines = request.getLines() != null ? request.getLines()
 				: Collections.<ProcessSaleRequestDTO.SaleLineDTO>emptyList();
 		Customer customer = customerOf(request, pending);
-		Set<Integer> verified = checkItemDiscounts(lines, stored, customer, pending);
+		Set<Integer> verified = checkItemDiscounts(lines, stored, customer, pending, request.getConventionCardNumber() != null);
 		for (int i = 0; i < lines.size(); i++) {
 			ProcessSaleRequestDTO.SaleLineDTO line = lines.get(i);
 			if (!verified.contains(i) && discounted(line.getDiscountPercentage(), line.getDiscountAmount())
@@ -124,28 +129,38 @@ public class TillRightsGuard {
 	 * ({@link ItemDiscountChangedRefusal}, before any grant is used). Only while the ERP's discounts are not used: then a
 	 * SALES_DISCOUNT can only be the item's own; with them the line needs APPLY_LINE_DISCOUNT, as before. What the pending
 	 * ticket held passes. Each line is priced once.
+	 * <p>
+	 * Also a line below it: raised or started meanwhile, what the ticket held included ({@link #below}): the customer gets the
+	 * discount of now, the cashier is told, as for a lowered one.
+	 * @param card a convention's card is on the ticket: its limit may give a line a part of its price only
 	 * @return the lines verified here, by their place: not to be verified again
 	 */
 	private Set<Integer> checkItemDiscounts(List<ProcessSaleRequestDTO.SaleLineDTO> lines, List<SalesLine> stored, Customer customer,
-			SalesHeader pending) {
+			SalesHeader pending, boolean card) {
 		Set<Integer> verified = new HashSet<>();
 		if (pricingService == null || pricingService.usesErpDiscounts()) {
 			return verified;
 		}
+		ItemDiscountsOfDay discounts = pricingService.itemDiscountsOn(LocalDate.now());
 		List<Map<String, Object>> changed = new ArrayList<>();
 		for (int i = 0; i < lines.size(); i++) {
 			ProcessSaleRequestDTO.SaleLineDTO line = lines.get(i);
-			if (!SALES_DISCOUNT.equals(line.getDiscountSource()) || line.getItemId() == null
-					|| !discounted(line.getDiscountPercentage(), line.getDiscountAmount()) || creditedLine(line, stored)) {
+			boolean own = SALES_DISCOUNT.equals(line.getDiscountSource())
+					&& discounted(line.getDiscountPercentage(), line.getDiscountAmount());
+			boolean above = own && !creditedLine(line, stored);
+			if (line.getItemId() == null || !above && (discounts.none() || !mayBeBelow(line, own, card))) {
 				continue;
 			}
 			Item item = itemRepository.findById(line.getItemId()).orElse(null);
 			if (item == null) {
 				continue;
 			}
-			Double now = listed(item, line, customer);
-			if (covers(now, line)) {
-				verified.add(i);
+			Double now = listed(item, line, customer, discounts);
+			boolean raised = below(now, line);
+			if (!raised && (!above || covers(now, line))) {
+				if (above) {
+					verified.add(i);
+				}
 				continue;
 			}
 			Map<String, Object> entry = new LinkedHashMap<>();
@@ -153,14 +168,46 @@ public class TillRightsGuard {
 			entry.put("itemId", item.getId());
 			entry.put("itemCode", item.getItemCode());
 			entry.put("itemName", item.getName());
-			entry.put("sent", line.getDiscountPercentage());
+			entry.put("sent", raised && !discounted(line.getDiscountPercentage(), line.getDiscountAmount()) ? Double.valueOf(0)
+					: line.getDiscountPercentage());
 			entry.put("now", now == null ? 0.0 : now);
+			if (raised) {
+				entry.put("raised", true);
+			}
 			changed.add(entry);
 		}
 		if (!changed.isEmpty()) {
 			throw new ItemDiscountChangedRefusal(changed, pending);
 		}
 		return verified;
+	}
+
+	/**
+	 * 3.12.0: a line that must have its item's own discount at least: at that discount (own), without any, or at a promotion that
+	 * gives less. Never a discount typed by the cashier, nor a line a "buy N, get M free" has (at full price, or with free pieces):
+	 * its price depends on the whole cart. With a convention's card, not a line at a promotion: the card's limit may leave a part.
+	 */
+	private static boolean mayBeBelow(ProcessSaleRequestDTO.SaleLineDTO line, boolean own, boolean card) {
+		if (own) {
+			return true;
+		}
+		if (line.getFreeQuantity() != null && line.getFreeQuantity() > 0) {
+			return false;
+		}
+		boolean discounted = discounted(line.getDiscountPercentage(), line.getDiscountAmount());
+		return PROMOTION.equals(line.getDiscountSource()) ? discounted && !card
+				: line.getDiscountSource() == null && !discounted && line.getPromotionId() == null;
+	}
+
+	/** The line's discount is less than its item's of now: by the percentage, else by the amount. */
+	private static boolean below(Double now, ProcessSaleRequestDTO.SaleLineDTO line) {
+		if (!positive(now)) {
+			return false;
+		}
+		if (positive(line.getDiscountPercentage())) {
+			return line.getDiscountPercentage() < now - EPSILON;
+		}
+		return !positive(line.getDiscountAmount()) || line.getDiscountAmount() < gross(line) * now / 100 - AMOUNT_BELOW;
 	}
 
 	/**
@@ -179,12 +226,12 @@ public class TillRightsGuard {
 			return false;
 		}
 		Item item = line.getItemId() == null ? null : itemRepository.findById(line.getItemId()).orElse(null);
-		return item != null && covers(listed(item, line, customer), line);
+		return item != null && covers(listed(item, line, customer, pricingService.itemDiscountsOn(LocalDate.now())), line);
 	}
 
 	/** The discount percentage the price list gives the line's item, for this customer; null: none. */
-	private Double listed(Item item, ProcessSaleRequestDTO.SaleLineDTO line, Customer customer) {
-		PricingResult priceList = pricingService.calculateItemPrice(item, customer, line.getQuantity(), null);
+	private Double listed(Item item, ProcessSaleRequestDTO.SaleLineDTO line, Customer customer, ItemDiscountsOfDay discounts) {
+		PricingResult priceList = pricingService.calculateItemPrice(item, customer, line.getQuantity(), null, discounts);
 		return priceList == null ? null : priceList.getDiscountPercentage();
 	}
 
@@ -206,10 +253,14 @@ public class TillRightsGuard {
 		if (!positive(line.getDiscountAmount())) {
 			return true;
 		}
+		return line.getDiscountAmount() <= gross(line) * percentage / 100 + EPSILON;
+	}
+
+	/** The line at full price, VAT included. */
+	private static double gross(ProcessSaleRequestDTO.SaleLineDTO line) {
 		double unit = line.getUnitPrice() == null ? 0 : line.getUnitPrice();
 		double vat = line.getVatPercent() == null ? 0 : line.getVatPercent();
-		double gross = line.getQuantity() == null ? 0 : Quantities.lineAmount(unit * (1 + vat / 100), line.getQuantity());
-		return line.getDiscountAmount() <= gross * percentage / 100 + EPSILON;
+		return line.getQuantity() == null ? 0 : Quantities.lineAmount(unit * (1 + vat / 100), line.getQuantity());
 	}
 
 	/** The header's discount the server verifies: PROMOTION with its cart promotion (existing, active). */

@@ -73,6 +73,15 @@ class ItemDiscountChangedAPITest {
 		assertEquals(0, event.getDetails().indexOf("Remise changée pendant la vente, ticket P40 refusé (Ticket en attente encaissé) :"));
 
 		log.rows.clear();
+		Map<String, Object> none = line("A1", "Robe", 0.0, 30.0);
+		none.put("raised", true);
+		Map<String, Object> amount = line("B2", "Sac", null, 20.0);
+		amount.put("raised", true);
+		events.itemDiscountRefused(new ItemDiscountChangedRefusal(java.util.Arrays.asList(none, amount)), "Vente", null);
+		assertEquals("Remise changée pendant la vente, ticket refusé (Vente) : A1 (Robe) 0 % → 30 %, B2 (Sac) un montant au-dessous de sa"
+				+ " remise de 20 %.", log.only("ITEM_DISCOUNT_CHANGED").getDetails(), "raised");
+
+		log.rows.clear();
 		log.on = false;
 		events.itemDiscountRefused(new ItemDiscountChangedRefusal(lines), "Vente", null);
 		assertEquals(0, log.rows.size());

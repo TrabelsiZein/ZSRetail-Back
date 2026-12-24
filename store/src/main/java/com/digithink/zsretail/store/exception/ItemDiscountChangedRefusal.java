@@ -9,9 +9,9 @@ import com.digithink.zsretail.core.model.SalesHeader;
 
 /**
  * 3.12.0 (ZEN): a ticket whose lines carry more than their item's discount of now (lowered or stopped while the cart was
- * open), refused by TillRightsGuard, nothing written, no right asked. 409 {error, code, params}, as {@link MemberSaleRefusal}:
+ * open), or less (raised or started), refused by TillRightsGuard, nothing written, no right asked. 409 {error, code, params}, as {@link MemberSaleRefusal}:
  * the till prices the ticket again. params.lines: one entry per such line, {lineIndex, itemId, itemCode, itemName, sent, now},
- * the last two percentages (now 0: no discount any more). Not an IllegalArgumentException nor an IllegalStateException: the
+ * the last two percentages (sent 0: none; now 0: no discount any more), and raised: true when sent is the lower. Not an IllegalArgumentException nor an IllegalStateException: the
  * sale endpoints answer those with the bare message.
  */
 public class ItemDiscountChangedRefusal extends RuntimeException implements CodedRefusal {

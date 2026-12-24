@@ -117,7 +117,7 @@ public final class InMemoryTillRights {
 
 				@Override
 				public PricingResult calculateItemPrice(Item item, Customer customer, BigDecimal quantity,
-						String responsibilityCenter) {
+						String responsibilityCenter, com.digithink.zsretail.core.service.ItemDiscountsOfDay discounts) {
 					pricedFor.add(customer);
 					return new PricingResult(10.0, false, priceListDiscounts.get(item.getId()), "ITEM");
 				}

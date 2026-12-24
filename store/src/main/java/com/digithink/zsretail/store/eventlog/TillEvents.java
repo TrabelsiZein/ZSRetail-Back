@@ -662,7 +662,7 @@ public class TillEvents {
 				before.add(line.get("itemCode") + " : " + sent);
 				after.add(line.get("itemCode") + " : " + now);
 				text.add(line.get("itemCode") + " (" + line.get("itemName") + ") " + (line.get("sent") == null || sent.equals(now)
-						? "un montant au-dessus de sa remise de " + now : sent + " → " + now));
+						? "un montant " + (Boolean.TRUE.equals(line.get("raised")) ? "au-dessous" : "au-dessus") + " de sa remise de " + now : sent + " → " + now));
 			}
 			SalesHeader ticket = refusal.getTicket();
 			String number = ticket == null ? null : ticket.getSalesNumber();
