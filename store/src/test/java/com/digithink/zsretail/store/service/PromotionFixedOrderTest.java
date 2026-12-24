@@ -69,7 +69,7 @@ class PromotionFixedOrderTest {
 	}
 
 	private double total(CartItemDTO... lines) {
-		return TillPays.cart(f, pass(lines), lines);
+		return f.paid(pass(lines), lines);
 	}
 
 	/** The free pieces of the item in this cart. */

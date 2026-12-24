@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,7 +21,6 @@ import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO;
 import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
-import com.digithink.zsretail.store.dto.CrossProductAdjustmentDTO;
 import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
 
 /**
@@ -138,7 +136,7 @@ class PromotionGroupNotLoadedTest {
 		Promotion x = group(f.free("X21", PromotionScope.ITEM_GROUP, 2, 1));
 		x.setGetItem(f.items.get(5L));
 		CartCalculateResponseDTO found = cart(line(1, 1, 10), line(3, 1, 30), line(5, 1, 50));
-		assertEquals(Collections.singletonMap(5L, 0), found.getCrossProductAdjustments().get(0).getFreeByItemId());
+		assertEquals(0, found.getCrossProductAdjustments().get(0).getFreeQuantityAvailable());
 		assertEquals(1, found.getLineResults().get(2).getFreeQuantity());
 		Map<String, Integer> calls = f.calls;
 		assertEquals(3, calls.get("findActiveByGroupItemId").intValue(), "one read per item for the whole request");

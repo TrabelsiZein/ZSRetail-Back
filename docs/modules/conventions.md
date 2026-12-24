@@ -640,8 +640,8 @@ the pos store's `conventionCard`. No pricing yet (C3): the card is shown and kep
   bulk popup), its cart pass (`refreshCartPromotion`, and the one before the payment page), the promo code
   (`GET /price-calculate/promo-code/{code}?conventionCardNumber=`: a code reserved to a convention is refused without
   its card, `pos.itemSelection.promoCode.reason.RESERVED_TO_CONVENTION` names it), `libs/free-pieces.js`
-  (`askFreeAnswer`, `repriceFreePieces`; the held tickets' list asks each with its own card, given by C1), and the
-  payment page's own calls (`callPriceCalculate`, `refreshCartPromotion`, the promo code). `SplitBillModal` sends
+  (`repriceFreePieces`, a held ticket back in the cart; the held tickets' list runs one cart pass per ticket with its own
+  card, given by C1), and the payment page's own calls (`refreshCartPromotion`, the promo code). `SplitBillModal` sends
   none: its price call only looks for free pieces, the split itself pays with the held ticket's stored card.
 - **The saves carry it**: `process-sale`, `complete-pending`, `save-pending`, `update-pending` (Payment) and the table
   ticket saved on the way back to the tables (`update-pending`, `save-pending` on the items screen). The server checks

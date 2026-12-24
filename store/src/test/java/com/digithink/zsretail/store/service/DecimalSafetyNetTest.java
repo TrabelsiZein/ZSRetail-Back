@@ -394,10 +394,9 @@ class DecimalSafetyNetTest {
 		CartCalculateResponseDTO mixed = service.calculateCartPromotion(null,
 				Arrays.asList(cartLine(1L, "4.5"), cartLine(3L, "4")), null);
 		assertEquals(1, mixed.getCrossProductAdjustments().size());
-		assertEquals(Integer.valueOf(2), mixed.getCrossProductAdjustments().get(0).getEntitledUnits(), "the 4 whole only");
-		assertEquals(Integer.valueOf(2), mixed.getCrossProductAdjustments().get(0).getFreeUnits());
+		assertEquals(Integer.valueOf(2), mixed.getCrossProductAdjustments().get(0).getFreeQuantityAvailable(), "the 4 whole only");
+		assertEquals(false, mixed.getCrossProductAdjustments().get(0).getInCart(), "no gift in the cart");
 		// 2026-10-12: the gift is free only when scanned; a gift line with decimals holds no free piece
-		assertEquals(Integer.valueOf(0), mixed.getCrossProductAdjustments().get(0).getFreeQuantity(), "no gift in the cart");
 		CartCalculateResponseDTO giftAsFraction = service.calculateCartPromotion(null,
 				Arrays.asList(cartLine(1L, "4.5"), cartLine(3L, "4"), cartLine(2L, "1.5")), null, null);
 		assertNull(giftAsFraction.getLineResults().get(2).getFreeQuantity());

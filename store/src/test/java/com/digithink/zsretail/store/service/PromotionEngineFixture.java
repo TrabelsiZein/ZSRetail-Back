@@ -31,7 +31,10 @@ import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.ItemDiscountsOfDay;
 import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.service.PromotionTargetRule;
+import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
+import com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO;
+import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
 
 /**
  * 3.6.0, conventions step 2, part B2: the promotion engine (PromotionCalculationService) over in-memory items and
@@ -138,6 +141,20 @@ class PromotionEngineFixture {
 		f.setId(id);
 		f.setCode(code);
 		return f;
+	}
+
+	/** What the cart pays by its answers, VAT included. */
+	double paid(CartCalculateResponseDTO cart, CartItemDTO... lines) {
+		double total = 0;
+		for (int i = 0; i < lines.length; i++) {
+			total += paid(cart, i, lines[i]);
+		}
+		return Quantities.roundAmount(total);
+	}
+
+	double paid(CartCalculateResponseDTO cart, int i, CartItemDTO line) {
+		return Quantities.roundAmount(PromotionCalculationService.paidTtc(cart.getLineResults().get(i), items.get(line.getItemId()),
+				line.getQuantity()));
 	}
 
 	Item item(long id, ItemFamily family, double price) {

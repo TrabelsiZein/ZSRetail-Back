@@ -275,9 +275,6 @@ class PromotionRandomCartsTest {
 			if (Math.round(total * 1000) != expected) {
 				wrong.add("cart " + n + ": " + total + ", the calculator " + expected / 1000.0 + ": " + cart(lines));
 			}
-			if (!typed) { // a till of before does not say it
-				assertEquals(total, TillPays.cart(f, answer, lines.toArray(new CartItemDTO[0])), "a till of before, cart " + n);
-			}
 			carts++;
 			free += answer.getLineResults().stream().anyMatch(r -> freeOffer(r.getPromotionId())) ? 1 : 0;
 			cross += answer.getLineResults().stream().anyMatch(this::hasCross) ? 1 : 0;

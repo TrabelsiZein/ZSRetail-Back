@@ -1666,8 +1666,7 @@ public class PromotionCalculationService {
 
 	/**
 	 * The answer's list of the "buy A, get B" the cart gives. 3.12.0: for the messages only ("one more piece of B is free"): the
-	 * benefit is in the lines' prices (lineResults), and every line of B says 0 piece here, so that a till of before adds
-	 * nothing to it. An offer is left out when another one is on every B of the cart. cart, found: null for a cart of one item.
+	 * benefit is in the lines' prices (lineResults). An offer is left out when another one is on every B of the cart. cart, found: null for a cart of one item.
 	 */
 	private List<CrossProductAdjustmentDTO> crossMessages(List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<CrossOffer> offers,
 			Cart cart, Map<CartLine, ItemPromotions> found) {
@@ -1695,37 +1694,17 @@ public class PromotionCalculationService {
 			adj.setPromotionCode(p.getCode());
 			adj.setBenefitType(p.getBenefitType().name());
 			if (offer.navItemNo == null) {
-				Item getItem = p.getGetItem();
-				adj.setGetItemId(getItem.getId());
-				adj.setGetItemCode(getItem.getItemCode());
-				adj.setGetItemName(getItem.getName());
-				adj.setGetItemUnitPrice(getItem.getUnitPrice());
-				adj.setGetItemDefaultVat(getItem.getDefaultVAT());
+				adj.setGetItemId(p.getGetItem().getId());
+				adj.setGetItemName(p.getGetItem().getName());
 			} else {
-				adj.setGetNavItemNo(offer.navItemNo);
-				Item variant = given.isEmpty() ? null : given.get(0).item;
-				adj.setGetItemName(variant != null ? variant.getName() : navItemName(offer.navItemNo));
-				adj.setGetItemUnitPrice(variant != null ? variant.getUnitPrice() : null);
-				adj.setGetItemDefaultVat(variant != null ? variant.getDefaultVAT() : null);
+				adj.setGetItemName(given.isEmpty() ? navItemName(offer.navItemNo) : given.get(0).item.getName());
 			}
-			adj.setEntitledUnits(entitled);
-			Map<Long, Integer> none = new LinkedHashMap<>();
-			given.forEach(line -> none.put(line.item.getId(), 0));
+			adj.setInCart(cart != null && cart.lines.stream().anyMatch(line -> offer.givesOn(line.item)));
 			if (offer.free()) {
 				int units = PromotionOffer.freeUnits(entitled, p.getFreeQuantity());
-				adj.setFreeUnits(units);
-				adj.setFreeByItemId(none);
-				adj.setFreeQuantity(0);
 				// The pieces of B still to scan (2026-10-12); none when a "buy N, get M free" has its line: they would not be free
 				adj.setFreeQuantityAvailable(its.stream().anyMatch(line -> takenByFree(found.get(line))) ? 0
 						: units - its.stream().map(line -> found.get(line)).filter(f -> f.cross == offer).mapToInt(f -> f.crossFree).sum());
-			} else {
-				adj.setEntitledByItemId(none);
-				if (p.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT) {
-					adj.setDiscountPercentage(p.getDiscountPercentage());
-				} else {
-					adj.setDiscountAmount(p.getDiscountAmount());
-				}
 			}
 			messages.add(adj);
 		}

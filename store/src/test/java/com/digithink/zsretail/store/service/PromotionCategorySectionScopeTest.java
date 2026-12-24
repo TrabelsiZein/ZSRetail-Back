@@ -188,7 +188,7 @@ class PromotionCategorySectionScopeTest {
 		List<CrossProductAdjustmentDTO> adj = engine.calculateCartPromotion(500.0,
 				Arrays.asList(line(30, 2), line(32, 2), line(40, 1)), new ArrayList<>()).getCrossProductAdjustments();
 		assertEquals(1, adj.size());
-		assertEquals(1, adj.get(0).getEntitledUnits().intValue(), "item 30 (VET) counts, item 32 does not");
+		assertEquals(0, adj.get(0).getFreeQuantityAvailable().intValue(), "item 30 (VET) counts, item 32 does not: one free piece, scanned");
 
 		x.setScope(PromotionScope.SECTION);
 		x.setItemCategory(null);

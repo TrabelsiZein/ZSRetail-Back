@@ -103,17 +103,13 @@ promotion, no hint. A FREE_QUANTITY promotion without N (or N = 0) gives no free
 hint (the line keeps its other promotion or ERP price). A quantity not whole never has a
 free piece (`passesQuantityFilter`, and `checkQuantities` refuses a free quantity on a decimal line).
 
-**Cross-product, "buy N of X, get M of Y free"** (per group, as before): `POST /price-calculate/cart` adjustments carry
-`freeQuantity` = min(freeUnits, Y's whole pieces in the cart lines) and `freeQuantityAvailable` = freeUnits -
-freeQuantity. `freeUnits` (entitled x M) keeps its meaning so a till of before 3.1.0 still running (cached, no version
-check) behaves as before. The free pieces of Y apply whatever Y's price (SalesPrice or SalesDiscount); a manual discount
-on Y's line as for a same-item free promotion; Y with its own same-item free promotion too: the larger of the two, never
-the sum (front).
+**Cross-product, "buy N of X, get M of Y free"** (per group): since 3.12.0 the free pieces are in Y's own answer (`lineResults`), decided
+against Y's other prices ("The best price between promotions", step 5): never with a "buy N, get M free" on the same line, never on a
+line with a discount typed by hand. `crossProductAdjustments` only says how many are still to scan (`freeQuantityAvailable`).
 
 **The split paid / free stays in the front** (decision of 2026-10-12): the payment payload keeps its meaning (line
 `quantity` = paid pieces, `freeQuantity` = free pieces) and `SalesHeaderService` is unchanged: a paid line and a free
-line, `decrementStockForSalesLines` takes both (stock taken = paid + free = pieces scanned). A till of before 3.1.0
-against this back end keeps the old behaviour and the stock stays right. Pending and table tickets save the cart line
+line, `decrementStockForSalesLines` takes both (stock taken = paid + free = pieces scanned). Pending and table tickets save the cart line
 (all Q pieces); the recall re-prices, so the free pieces come back.
 
 **Front (3.1.0, ZSRetail-Front)**:
@@ -124,25 +120,22 @@ against this back end keeps the old behaviour and the stock stays right. Pending
   (all the pieces) with the paid amounts. The line shows "N free" (also collapsed), the full price struck through then
   the total, "N free (included)" with the free promotion in the breakdown, and "<promotion>: N more piece(s) free" while
   `freeQuantityAvailable` > 0 (no toast). `addToCart` counts a free quantity as a discount, as `applyPriceResult` does.
-- **Cross-product**: no free line of Y is added any more (`autoFreePromotionId`, `dismissedFreePromos` and the "added
-  for free" toast are gone). `reconcileCrossAdjustments` puts the adjustment's `freeQuantity` on Y's own line
-  (`crossFreePromotionId` / `crossFreePromotionName`), whatever Y's price; Y with its own same-item free promotion: the
-  larger of the two (`itemFreeQuantity` keeps the line's own), never the sum. The pieces of Y still to scan are a hint at
-  the top of the cart ("<promotion>: 2 × <Y> free, scan them"). The cart pass sends every line with all its pieces. At
-  payment the free line carries the cross-product's promotion (3.12.0: the line's `freePromotionId`, beside the `promotionId` of
-  the paid pieces; without it, a till not updated, the line's own promotion). A cross-product discount counts the paid pieces of Y.
-- **Recall** (`libs/free-pieces.js`, `retrievePendingTicket`, `TableSelection.loadOccupiedTable`): each whole line asks
-  its price again and takes back its free pieces, the ones still to scan and the free promotion; the saved price and
-  discount are kept (a manual discount on a parked ticket survives, as before); the cart pass gives a cross-product's
-  free pieces back.
+- **Cross-product**: no free line of Y is added. What Y pays, its free pieces included, is in its line's answer (3.12.0:
+  `applyLineResults`). `showCrossMessages` only shows the two messages: the pieces of Y still to scan, a hint at the top of the cart
+  ("<promotion>: 2 × <Y> free, scan them"), and once the discount waiting for a Y that is not in the cart. The cart pass sends every
+  line with all its pieces. At payment the free line carries the cross-product's promotion (the line's `freePromotionId`, beside the
+  `promotionId` of the paid pieces).
+- **Recall** (`repriceFreePieces` of `libs/free-pieces.js`, `retrievePendingTicket`, `TableSelection.loadOccupiedTable`): each whole line
+  asks its price again and takes back its free pieces, the ones still to scan and the free promotion; the saved price and discount are
+  kept; a line with a manual discount asks nothing and keeps it (3.12.0). The cart pass then prices every line, a cross-product's free
+  pieces too.
 - **Split bill** (`SplitBillModal`): selecting a line asks its free pieces (the cart's, else its price asked again); a
   line with free pieces is not selected: "This line has free pieces: pay the table normally" (`splitAndPay` copies the
   saved line, whose amount excluding VAT counts all Q pieces, and the completed ticket goes to NAV).
 - **Pending tickets list**: each line shows its amount excluding VAT from the till's amounts (including VAT minus its
   VAT), the paid pieces, as the ticket's subtotal; the saved `lineTotal` counts every piece. A saved line keeps no free
-  count: when the list opens each whole line asks its price again (`askFreeAnswer`, as the recall) and each ticket runs the
-  cart pass on its lines (a cross-product's free pieces; the larger of the two, as in the cart), and a line with free
-  pieces reads "3 x TND 27.65 (1 free) = TND 55.29" (the free pieces of the promotions of today).
+  count: when the list opens each ticket runs the cart pass on its lines (3.12.0: one request per ticket, no longer one per line), and a
+  line with free pieces reads "3 x TND 27.65 (1 free) = TND 55.29" (the free pieces of the promotions of today).
 
 **For the cashiers** (3.1.0): a free piece is never added by the till any more. Scan or read **every** piece the customer
 takes, the free ones too: the till makes the free ones free ("1 free" on the line) and the receipt shows them on their
@@ -732,14 +725,12 @@ is priced exactly as before.
   its line priced alone (screen test case 6 of 2026-10-23: a line left alone by a removal must lose the free pieces of
   the group it was in). A till of before sends no lines and ignores `lineResults`: single-line pricing as before.
 - **Cross-product**: entitled = floor(Q / N) over every buy line (before: the sum of each line's floor); the benefit
-  on an item or on any variant of an ERP item number (`getNavItemNo`): `freeByItemId` (free pieces per line) or
-  `entitledByItemId` (discounted units per line), cheapest first; `getItemName` of a NAV benefit with no variant in
+  on an item or on any variant of an ERP item number (`getNavItemNo`), cheapest first; `getItemName` of a NAV benefit with no variant in
   the cart from `ItemRepository.findNavItemNames`. Promo code (`GET /price-calculate/promo-code/{code}`):
   also `navItemNo`, `groupNavItemNos`, `getNavItemNo`.
 - **Till** (`ItemSelection.vue`): every price question carries the cart's lines (`priceLines`, `libs/free-pieces.js`);
   the cart pass applies `lineResults` (`applyLineResults`) to every line whose answer differs from what it shows, as a
-  per-line answer (the hint included), never to a line with a manual discount (a cross-product's discount on a line is
-  compared apart), then the cross-product adjustments (`freeByItemId`, `entitledByItemId`). A line taken by a free
+  per-line answer (the hint included), never to a line with a manual discount, then shows the cross-product messages. A line taken by a free
   promotion with 0 free piece of its own (decision C) shows the promotion's name as a badge (`freeGroupLine`). A line
   keeps `navItemNo` (an ITEM code on an ERP item number re-prices its variants' lines), `freePromotionId` and
   `acrossLines`. Recall and pending list: the ticket's lines go with each question. Payment: its price questions carry
@@ -959,17 +950,15 @@ wins, a tie keeps the item's; one discount per line. A bought once, B at 100 wit
 | 1 / 2 | one B free | 0 / 80: the free piece is free, the paid one keeps its 20 % |
 
 - **The answer**: `lineResults` holds B's price. The offer wins: `source` `PROMOTION`, `discountAmount` (the whole line's, VAT included),
-  its promotion, no percentage. The item's wins: as any discount per item. Either way `entitledByItemId` says **0** for B: the till
-  adds nothing. The same for every B since step 5 of topic 2 ("The best price between promotions").
+  its promotion, no percentage. The item's wins: as any discount per item. The same for every B since step 5 of topic 2 ("The best price
+  between promotions").
 
   ```json
   {"lineResults":[{"itemId":1,"source":"BASE_PRICE","acrossLines":false},
     {"itemId":2,"unitPrice":84.0336,"source":"PROMOTION","discountAmount":50.0,"discountPercentage":null,"promotionId":12,
      "promotionCode":"A-B50","promotionName":"Un A, un B à -50 %","promotionType":"QUANTITY_PROMOTION","acrossLines":true}],
-   "crossProductAdjustments":[{"promotionId":12,"benefitType":"PERCENTAGE_DISCOUNT","getItemId":2,"entitledUnits":1,
-     "discountPercentage":50.0,"entitledByItemId":{"2":0}}]}
+   "crossProductAdjustments":[{"promotionId":12,"benefitType":"PERCENTAGE_DISCOUNT","getItemId":2,"getItemName":"B","inCart":true}]}
   ```
-- A till of 3.11.0 gives the right price with it: it never adds an offer to a line that has a discount.
 - The item's percentage wins: the line is not held by the offer: a member's or a convention's price may reach it.
 - B is any variant of an ERP item number: the piece a variant leaves for its own percentage goes to the next one, cheapest first.
 - Two offers on B, B's own promotion, the members' and the convention's prices: step 5 of topic 2, below.
@@ -1023,7 +1012,7 @@ gives the promotions in.
 | "1+1", 107 (VAT 7 %) and 119 (VAT 19 %), the same price before VAT | 107 or 119 | 119 |
 | Item 4 x 1 and item 6 x 3 at 40, "2+2" on both, "buy 2 of 6, 4 at -55 %" | 58 or 80 | 80 |
 
-Test: `PromotionFixedOrderTest` (2,000 drawn carts, lines and promotions shuffled; `TillPays` replays the till).
+Test: `PromotionFixedOrderTest` (2,000 drawn carts, lines and promotions shuffled).
 
 **Between a percentage, an amount and a "Remise supplémentaire"** (step 3; `tiedWith`, `chooseTied`). At the same level and priority,
 the one that takes the most money off what the line pays: its paid pieces, VAT included, the extra of the day in it, to the
@@ -1100,7 +1089,8 @@ when the cart then pays less. Never for a wider level or a lower priority. Befor
 The answer: `lineResults` holds each line's one winner. An offer at a discount: `discountAmount` (the whole line's, VAT included), its
 promotion, no percentage. A free piece: `freeQuantity`, `freePromotionId`, `freePromotionName` (the offer), `freeQuantityAvailable` 0;
 `promotionId` is the line's own promotion, else the offer. `crossProductAdjustments` stays for the messages only
-(`freeQuantityAvailable`, an offer at a discount whose B is not in the cart), with **0 piece** everywhere: a till of before adds nothing.
+(`freeQuantityAvailable`; an offer at a discount whose B is not in the cart, `inCart` false). A page of before cannot save a ticket any
+more (`docs/deploy-note.md`).
 
 The price at the scan reads these offers for an item with a discount of its own, a member or a convention, as before: no query more.
 For another item the price comes 0.4 s later, with the cart pass. The explanation of a line ("The promotions of an item") reads them in a
@@ -1109,7 +1099,9 @@ cart, one query, so it always says the cart's price. Test: `PromotionCrossBestPr
 **The till and the payment page** (steps 7 and 8). Both apply `lineResults` to every line of every ticket, a card or a member or not,
 and add nothing: B's price, its promotion's name and its badge are the ones of the offer applied. `crossProductAdjustments` gives the POS
 screen its two messages only. The payment page accepts the code of a "buy A, get B". "Paiement" waits for the cart's last
-calculation; when it fails, the screen stays once, and pressed again the payment page opens.
+calculation; when it fails, the screen stays and says it, and pressed again it asks again: the payment page never opens on a price that
+was not calculated. "Retour aux tables" waits the same way. On the payment page, "Valider", Enter, the hold and the split wait for the
+last calculation; a failed one blocks the payment, with "Recalculer".
 
 **A line with a discount typed by hand** (part 4; `CartItemDTO.manualDiscount`, `CartLine.manual`). The till says it for each line of the
 cart, on every price question (`priceLine`, `libs/free-pieces.js`: source `MANUAL` and a discount above 0).

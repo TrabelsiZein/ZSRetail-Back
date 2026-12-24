@@ -2,7 +2,6 @@ package com.digithink.zsretail.store.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
@@ -10,7 +9,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -205,13 +203,11 @@ class PromotionNavTargetTest {
 		x.setMinimumQuantity(1);
 
 		assertPromotion(null, price(10), "the buy line is not discounted");
-		// Step 2 (was: no adjustment, the cart pass skipped a NAV benefit): 2 entitled units, item 12 holds 1 piece
+		// Step 2 (was: no adjustment, the cart pass skipped a NAV benefit): 2 units, item 12 holds 1 piece
 		List<CrossProductAdjustmentDTO> adj = cart(line(10, 2), line(12, 1));
 		assertEquals(1, adj.size());
-		assertEquals("N2", adj.get(0).getGetNavItemNo());
 		assertNull(adj.get(0).getGetItemId());
-		assertEquals(2, adj.get(0).getEntitledUnits().intValue());
-		assertEquals(Collections.singletonMap(12L, 0), adj.get(0).getEntitledByItemId());
+		assertEquals(true, adj.get(0).getInCart());
 		PriceCalculateResponseDTO given = engine.calculateCartPromotion(500.0, Arrays.asList(line(10, 2), line(12, 1)), new ArrayList<>(),
 				null).getLineResults().get(1);
 		assertPromotion(x, given); // 3.12.0, step 5: in the line's own answer
@@ -224,13 +220,13 @@ class PromotionNavTargetTest {
 		x.setNavItemNo("N1");
 		List<CrossProductAdjustmentDTO> adj = cart(line(10, 2), line(11, 2), line(12, 2), line(40, 1));
 		assertEquals(1, adj.size());
-		assertEquals(2, adj.get(0).getEntitledUnits().intValue(), "items 10 and 11 count (per line, as before), 12 not");
+		assertEquals(1, adj.get(0).getFreeQuantityAvailable().intValue(), "items 10 and 11 count (per line, as before), 12 not: 2, one scanned");
 
 		x.setScope(PromotionScope.ITEM_GROUP);
 		x.setNavItemNo(null);
 		x.getGroupNavItemNos().add("N2");
 		adj = cart(line(10, 2), line(12, 4), line(40, 1));
-		assertEquals(2, adj.get(0).getEntitledUnits().intValue(), "only item 12 (N2) counts");
+		assertEquals(1, adj.get(0).getFreeQuantityAvailable().intValue(), "only item 12 (N2) counts: 2, one scanned");
 	}
 
 	// ─── Helpers ─────────────────────────────────────────────────

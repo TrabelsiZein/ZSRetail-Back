@@ -692,21 +692,9 @@
       "promotionCode" : "X-D2-Z50",
       "benefitType" : "PERCENTAGE_DISCOUNT",
       "getItemId" : 7,
-      "getItemCode" : "I7",
       "getItemName" : "Item 7",
-      "getItemUnitPrice" : 10.0,
-      "getItemDefaultVat" : 19,
-      "entitledUnits" : 1,
-      "freeUnits" : null,
-      "freeQuantity" : null,
-      "freeQuantityAvailable" : null,
-      "discountPercentage" : 50.0,
-      "discountAmount" : null,
-      "getNavItemNo" : null,
-      "freeByItemId" : { },
-      "entitledByItemId" : {
-        "7" : 0
-      }
+      "inCart" : true,
+      "freeQuantityAvailable" : null
     } ],
     "lineResults" : [ {
       "itemId" : 1,
@@ -851,21 +839,9 @@
       "promotionCode" : "X-D2-Z50",
       "benefitType" : "PERCENTAGE_DISCOUNT",
       "getItemId" : 7,
-      "getItemCode" : "I7",
       "getItemName" : "Item 7",
-      "getItemUnitPrice" : 10.0,
-      "getItemDefaultVat" : 19,
-      "entitledUnits" : 1,
-      "freeUnits" : null,
-      "freeQuantity" : null,
-      "freeQuantityAvailable" : null,
-      "discountPercentage" : 50.0,
-      "discountAmount" : null,
-      "getNavItemNo" : null,
-      "freeByItemId" : { },
-      "entitledByItemId" : {
-        "7" : 0
-      }
+      "inCart" : true,
+      "freeQuantityAvailable" : null
     } ],
     "lineResults" : [ {
       "itemId" : 1,
@@ -1010,21 +986,9 @@
       "promotionCode" : "X-A3-Y1",
       "benefitType" : "FREE_QUANTITY",
       "getItemId" : 9,
-      "getItemCode" : "I9",
       "getItemName" : "Item 9",
-      "getItemUnitPrice" : 15.0,
-      "getItemDefaultVat" : 19,
-      "entitledUnits" : 1,
-      "freeUnits" : 1,
-      "freeQuantity" : 0,
-      "freeQuantityAvailable" : 0,
-      "discountPercentage" : null,
-      "discountAmount" : null,
-      "getNavItemNo" : null,
-      "freeByItemId" : {
-        "9" : 0
-      },
-      "entitledByItemId" : { }
+      "inCart" : true,
+      "freeQuantityAvailable" : 0
     } ],
     "lineResults" : [ {
       "itemId" : 3,
@@ -1147,21 +1111,9 @@
       "promotionCode" : "X-D2-Z50",
       "benefitType" : "PERCENTAGE_DISCOUNT",
       "getItemId" : 7,
-      "getItemCode" : "I7",
       "getItemName" : "Item 7",
-      "getItemUnitPrice" : 10.0,
-      "getItemDefaultVat" : 19,
-      "entitledUnits" : 1,
-      "freeUnits" : null,
-      "freeQuantity" : null,
-      "freeQuantityAvailable" : null,
-      "discountPercentage" : 50.0,
-      "discountAmount" : null,
-      "getNavItemNo" : null,
-      "freeByItemId" : { },
-      "entitledByItemId" : {
-        "7" : 0
-      }
+      "inCart" : true,
+      "freeQuantityAvailable" : null
     } ],
     "lineResults" : [ ]
   },

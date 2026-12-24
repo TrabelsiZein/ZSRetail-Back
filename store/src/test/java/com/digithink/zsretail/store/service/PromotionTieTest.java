@@ -59,7 +59,7 @@ class PromotionTieTest {
 	}
 
 	private double cart(CartItemDTO... lines) {
-		return TillPays.cart(f, f.engine.calculateCartPromotion(1000.0, Arrays.asList(lines), codes(), null), lines);
+		return f.paid(f.engine.calculateCartPromotion(1000.0, Arrays.asList(lines), codes(), null), lines);
 	}
 
 	/** The line's price from the price call: alone, or in the cart of the other lines. */

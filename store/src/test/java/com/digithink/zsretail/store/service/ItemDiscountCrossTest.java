@@ -10,7 +10,6 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -94,11 +93,10 @@ class ItemDiscountCrossTest {
 	}
 
 	@Test
-	@DisplayName("B without a percentage: the offer in its own answer; an ERP discount is compared as the item's own, 50; 0 piece for the till")
+	@DisplayName("B without a percentage: the offer in its own answer; an ERP discount is compared as the item's own, 50")
 	void erpDiscount() {
 		offer(50);
 		CartCalculateResponseDTO cart = assertB(50, "PROMOTION", line(A, 1), line(B, 1));
-		assertEquals(0, cart.getCrossProductAdjustments().get(0).getEntitledByItemId().get(B));
 		assertEquals(50.0, result(cart, 1).getDiscountAmount());
 		f.erpDiscount.put(B, 20.0);
 		assertB(50, "PROMOTION", line(A, 1), line(B, 1));
@@ -106,7 +104,6 @@ class ItemDiscountCrossTest {
 		assertB(50, "PROMOTION", line(A, 1), line(B, 1));
 		f.erpDiscount.put(B, 50.0); // equal: the ERP's stays
 		cart = assertB(50, "SALES_DISCOUNT", line(A, 1), line(B, 1));
-		assertEquals(0, cart.getCrossProductAdjustments().get(0).getEntitledByItemId().get(B));
 		f.erpDiscount.put(B, 60.0);
 		assertB(40, "SALES_DISCOUNT", line(A, 1), line(B, 1));
 	}
@@ -139,8 +136,7 @@ class ItemDiscountCrossTest {
 		assertEquals(offer.getName(), b.getPromotionName());
 		assertEquals("QUANTITY_PROMOTION", b.getPromotionType());
 		assertTrue(b.getAcrossLines());
-		assertEquals(Map.of(B, 0), cart.getCrossProductAdjustments().get(0).getEntitledByItemId());
-		assertEquals(1, cart.getCrossProductAdjustments().get(0).getEntitledUnits());
+		assertTrue(cart.getCrossProductAdjustments().get(0).getInCart());
 	}
 
 	@Test
@@ -180,7 +176,7 @@ class ItemDiscountCrossTest {
 		CartCalculateResponseDTO cart = checked(lines);
 		assertEquals(40, tillPays(cart, 1, lines), "60 % is better");
 		assertEquals(60, tillPays(cart, 2, lines), "120 at 50 %, no discount of its own");
-		assertEquals(Map.of(3L, 0, B, 0), cart.getCrossProductAdjustments().get(0).getEntitledByItemId());
+		assertTrue(cart.getCrossProductAdjustments().get(0).getInCart());
 		f.itemDiscount("I3", 10);
 		cart = checked(lines);
 		assertEquals(60, tillPays(cart, 2, lines), "50 % beats its 10 %");
@@ -530,8 +526,8 @@ class ItemDiscountCrossTest {
 		return cart;
 	}
 
-	/** The 3.11.0 till: what this line then pays. */
+	/** What this line pays. */
 	private double tillPays(CartCalculateResponseDTO cart, int i, CartItemDTO... lines) {
-		return TillPays.line(f, cart, i, lines);
+		return f.paid(cart, i, lines[i]);
 	}
 }

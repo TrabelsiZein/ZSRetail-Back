@@ -89,6 +89,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 - **The best price between promotions (ZEN): large carts.** One "buy N, get M free" and items with their own discount, 13 lines and more: the
   lines that complete a group of N + M pieces are worked out together. 23 lines, "2+2": 2,316, not 2,450. No more time.
+- **`crossProductAdjustments` of the cart pass holds its two messages only**: `promotionId`, `promotionName`, `promotionCode`,
+  `benefitType`, `getItemId`, `getItemName`, `inCart` (new), `freeQuantityAvailable`. The pieces and amounts per item, at 0 since step 5, are
+  gone: what an article pays is in `lineResults`.
 - **A POS page of another version cannot save a ticket any more** (`PosPageVersionGuard`: the sale, the hold, a held ticket saved again or
   paid, the split bill, the exchange). The page says its version in the header `X-Pos-Page-Version`; without it, or with another one, 409
   `POS_PAGE_OLD`, nothing written. The text is in French, English and Arabic at once: the page of before 3.12.0 shows it as it is.

@@ -349,7 +349,7 @@ class PromotionExtraEngineTest {
 		give.setGetItem(f.items.get(1L));
 		List<CartItemDTO> cart = Arrays.asList(line(1, 2), line(3, 1));
 		CartCalculateResponseDTO pass = cart(cart, null, null);
-		assertEquals(0, pass.getCrossProductAdjustments().get(0).getFreeByItemId().get(1L).intValue());
+		assertEquals(0, pass.getCrossProductAdjustments().get(0).getFreeQuantityAvailable());
 		assertEquals(1, pass.getLineResults().get(0).getFreeQuantity());
 		assertEquals(44.0, pass.getLineResults().get(0).getDiscountAmount(), "one paid piece: 100 -> 70 -> 56");
 		assertEquals(44.0, inCart(1, "2", cart, null).getDiscountAmount());

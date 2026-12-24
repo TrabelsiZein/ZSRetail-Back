@@ -342,10 +342,8 @@ class PromotionAllItemsScopeTest {
 				Arrays.asList(line(10, 2), line(20, 1)), new ArrayList<>()).getCrossProductAdjustments();
 		assertEquals(1, adj.size());
 		assertEquals(20L, adj.get(0).getGetItemId().longValue());
-		assertEquals(1, adj.get(0).getEntitledUnits().intValue());
-		assertEquals(1, adj.get(0).getFreeUnits().intValue());
-		assertEquals(0, adj.get(0).getFreeQuantity().intValue(), "3.12.0: for the message only, the free piece is in Y's line");
-		assertEquals(0, adj.get(0).getFreeQuantityAvailable().intValue());
+		assertEquals(0, adj.get(0).getFreeQuantityAvailable().intValue(), "3.12.0: for the message only, the free piece is in Y's line");
+		assertEquals(1, freeOfY(line(10, 2), line(20, 1)));
 
 		adj = engine.calculateCartPromotion(400.0, Collections.singletonList(line(20, 4)), new ArrayList<>())
 				.getCrossProductAdjustments();
@@ -354,20 +352,18 @@ class PromotionAllItemsScopeTest {
 	}
 
 	@Test
-	@DisplayName("Cross-product free pieces (2026-10-12): free Y = min(freeUnits, Y's pieces in the cart), in Y's own line since 3.12.0;"
+	@DisplayName("Cross-product free pieces (2026-10-12): free Y = the pieces X gives, at most Y's in the cart, in Y's own line since 3.12.0;"
 			+ " Y absent: none free, all available")
 	void crossProductFreeOnlyWhenScanned() {
 		Promotion x = freePromotion("XFREE", 2, 1);
 		x.setGetItem(items.get(20L));
 
 		CrossProductAdjustmentDTO absent = cross(line(10, 4));
-		assertEquals(2, absent.getEntitledUnits().intValue());
-		assertEquals(2, absent.getFreeUnits().intValue(), "kept: what a till of before 3.1.0 adds on top");
-		assertEquals(0, absent.getFreeQuantity().intValue());
+		assertEquals(false, absent.getInCart());
 		assertEquals(2, absent.getFreeQuantityAvailable().intValue(), "2 pieces of Y are free when scanned");
 
 		CrossProductAdjustmentDTO one = cross(line(10, 4), line(20, 1));
-		assertEquals(0, one.getFreeQuantity().intValue());
+		assertEquals(true, one.getInCart());
 		assertEquals(1, freeOfY(line(10, 4), line(20, 1)));
 		assertEquals(1, one.getFreeQuantityAvailable().intValue());
 

@@ -148,7 +148,7 @@ class PromotionSeveralTargetsTest {
 		cross.setGetItem(f.items.get(5L));
 		CartCalculateResponseDTO cart = cart(line(1, 1, 100), line(2, 1, 60), line(5, 1, 50));
 		assertEquals(1, cart.getCrossProductAdjustments().size());
-		assertEquals(1, cart.getCrossProductAdjustments().get(0).getEntitledUnits());
+		assertEquals(cross.getId(), cart.getLineResults().get(2).getPromotionId());
 		assertEquals(0, cart(line(1, 1, 100), line(3, 1, 40), line(5, 1, 50)).getCrossProductAdjustments().size());
 	}
 
