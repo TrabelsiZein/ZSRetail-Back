@@ -130,6 +130,20 @@ change first: `{total, page, size, rows: [{id, changedAt, changedBy, action, met
 `HoPaymentMethodHistory` compares the whole list before and after the change, in its transaction (table `ho_payment_method_change`). A
 save that changes nothing writes nothing. A change made by a script on the tables is not in it.
 
+## The screens (front)
+
+One page for three cases, `PaymentMethodsManagement.vue` and `PaymentMethodTickets.vue`; the words in `libs/ho-payment-methods.js`, the
+texts in `admin.hoPaymentMethods`; `tools/ho-payment-methods-check.mjs` draws every case and compares the names with this back end.
+
+- **Head office**: Paramètres › Modes de paiement (`/headoffice/settings/payment-methods`). The state at the top
+  (`HeadOfficeListState.vue`): not validated, with the missing codes and "Valider la liste", or validated. What is locked is disabled with
+  its reason. A new code is sent once without `confirmCodeChange`; the 409's details make the question. Tab "Historique"
+  (`PaymentMethodHistory.vue`), read when it is opened. Without `write:admin-payment-methods`: consulted only.
+- **A store that follows** (`appConfig/paymentMethodsFromHeadOffice`): consulted only, one message (`StoreListMessage.vue`).
+- **A store that decides itself**: the page of before, no call more.
+- **Stores page**: the column "Modes de paiement" (`StorePaymentMethodsCell.vue`), only when one store at least follows; one call beside
+  the list, again at the page's silent refresh only then.
+
 ## Where the code is
 
 | What | Where |
@@ -137,3 +151,4 @@ save that changes nothing writes nothing. A change made by a script on the table
 | The API and the rules, both applications | core: `PaymentMethodAPI`, `AcceptedTicketAPI`, `PaymentMethodService`, `AcceptedTicketService` |
 | Is a method used? | `PaymentMethodUses`: `StorePaymentMethodUses` (payments, payment changes, session counts), `HoPaymentMethodUses` (the tickets received, by code) |
 | The till's check of a scanned ticket | store: `ScannedTicketCheckAPI` |
+| Every bean of a head office and of a store that follows, created together | tests: `WholeContext` (core), `HeadOfficeContextTest`, `StoreContextTest` |

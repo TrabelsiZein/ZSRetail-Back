@@ -58,7 +58,9 @@ B7 and the screens to come)
 the table `cashier_change`; a responsible opens the session of a POS machine; step 5: the passations shown) ·
 `drawer-opening` (3.9.0: the button "Ouvrir le tiroir" of the closing, the clôture and the count at a change of cashier; `DRAWER_OPEN_BUTTON`) ·
 `pending-tickets` (3.9.1: the switch "Tickets en attente", `PENDING_TICKETS_ENABLED`, on by default) ·
-`cash-count` (3.11.0: the cash counted by notes and coins, `CASH_COUNT_INPUT`, `TOTAL` by default)
+`cash-count` (3.11.0: the cash counted by notes and coins, `CASH_COUNT_INPUT`, `TOTAL` by default) ·
+`payment-methods-head-office` (3.12.0: the payment methods set once at the head office for its stores,
+`ownership.payment-methods=HEAD_OFFICE`: the validation, the list, what a store does with it, its states, the history, the screens)
 
 ## Specs and plans
 
