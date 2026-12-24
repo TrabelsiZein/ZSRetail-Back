@@ -31,6 +31,7 @@ import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO;
+import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
 import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
 
 /**
@@ -172,18 +173,118 @@ class PromotionTieTest {
 		assertEquals(170.0, pays(line(2, 2), scan(line(2, 2), line(1, 1))));
 	}
 
-	// ─── What does not change ───
+	// ─── Free pieces of the same level and priority (step 4) ───
 
 	@Test
-	@DisplayName("Free pieces of the same priority: as before, a percentage or an amount wins (step 4); a higher priority, the offer")
+	@DisplayName("Free pieces of the same priority: what the cart pays decides, 100 here; a lower priority never")
 	void freePieces() {
 		Promotion offer = f.onFamily(f.free("1+1", PromotionScope.ITEM_FAMILY, 1, 1), family);
 		percent(10);
 		Promotion thirty = fixed(30);
+		assertPays(100, offer, 2);
+		assertPays(70, thirty, 1);
+		thirty.setPriority(1);
 		assertPays(170, thirty, 2);
+		thirty.setPriority(0);
 		offer.setPriority(1);
 		assertPays(100, offer, 2);
+		thirty.setDiscountAmount(150.0); // never for a lower priority
+		assertPays(100, offer, 2);
 	}
+
+	private Promotion freeOffer(int n, int m) {
+		return f.onFamily(f.free(n + "+" + m, PromotionScope.ITEM_FAMILY, n, m), family);
+	}
+
+	/** The cart pays this in both orders of the lines and of the promotions, and each line says the same when priced in it. */
+	private void assertCart(double total, CartItemDTO... lines) {
+		List<CartItemDTO> list = new ArrayList<>(Arrays.asList(lines));
+		for (int order = 0; order < 4; order++) {
+			CartItemDTO[] cart = list.toArray(new CartItemDTO[0]);
+			assertEquals(total, cart(cart), "order " + order);
+			double scans = 0;
+			for (CartItemDTO one : cart) {
+				PriceCalculateResponseDTO r = f.engine.calculateItemPrice(one.getItemId(), one.getQuantity(), null, codes(), list);
+				scans += pays(one, r);
+			}
+			assertEquals(total, Quantities.roundAmount(scans), "the price calls, order " + order);
+			Collections.reverse(order % 2 == 0 ? list : f.promotions);
+		}
+	}
+
+	@Test
+	@DisplayName("3 at 100, 2 + 1 and 10 % equal: 200; 2 pieces: 180; 10 % on the item, 2 + 1 on its famille: 270")
+	void offerAndPercentage() {
+		Promotion offer = freeOffer(2, 1);
+		Promotion ten = percent(10);
+		assertPays(200, offer, 3);
+		assertPays(180, ten, 2);
+		ten.setDiscountPercentage(40.0);
+		assertPays(180, ten, 3);
+		f.promotions.remove(ten);
+		Promotion item = f.onItem(f.percent("I10", PromotionScope.ITEM, 10), 1);
+		assertPays(270, item, 3);
+	}
+
+	@Test
+	@DisplayName("1 + 1 and 30 % equal, 100 + 100 + 20: 114, the small line leaves alone; a line never leaves for a wider 30 %: 120")
+	void lineByLine() {
+		f.item(2, family, 20).setDefaultVAT(0);
+		f.item(3, family, 100).setDefaultVAT(0);
+		freeOffer(1, 1);
+		Promotion thirty = percent(30);
+		assertCart(114, line(1, 1), line(3, 1), line(2, 1));
+		assertCart(114, line(1, 2), line(2, 1));
+		CartCalculateResponseDTO cart = f.engine.calculateCartPromotion(1000.0, Arrays.asList(line(1, 2), line(2, 1)), codes(), null);
+		assertEquals(1, cart.getLineResults().get(0).getFreeQuantity());
+		assertEquals(thirty.getId(), cart.getLineResults().get(1).getPromotionId());
+		f.promotions.remove(thirty);
+		f.percent("ALL", PromotionScope.ALL_ITEMS, 30);
+		assertCart(200, line(1, 1), line(3, 1), line(2, 1)); // 20 free
+	}
+
+	@Test
+	@DisplayName("Two equal free offers, 2 + 1 and 3 + 2: 3 pieces 200, 5 pieces 300, 6 pieces 400: the one that pays less")
+	void twoFreeOffers() {
+		Promotion two = freeOffer(2, 1);
+		Promotion three = freeOffer(3, 2);
+		assertPays(200, two, 3);
+		assertPays(300, three, 5);
+		assertPays(400, two, 6); // equal: the smallest id
+	}
+
+	@Test
+	@DisplayName("Its own 60 % out of 1 + 1: X x 2, Y x 1: 140 (one X free, Y at 40); X x 1, Y x 1: 100, Y is the piece paid")
+	void ownDiscountOutOfTheOffer() {
+		freeOffer(1, 1);
+		f.itemDiscount("I2", 60);
+		assertCart(100, line(1, 1), line(2, 1));
+		assertCart(140, line(1, 2), line(2, 1));
+	}
+
+	@Test
+	@DisplayName("At an ERP discount or price an equal percentage still comes before the free pieces, and the line never leaves")
+	void erpLineAsBefore() {
+		freeOffer(2, 1);
+		Promotion ten = percent(10);
+		f.erpDiscount.put(1L, 5.0);
+		assertPays(270, ten, 3);
+		f.promotions.remove(ten);
+		assertPays(200, f.promotions.get(0), 3);
+	}
+
+	@Test
+	@DisplayName("A piece at another discount is never one paid for the offer: 1 + 1 and 10 % equal, X and Y (ERP 5 %, so 10 %): 180, not 90")
+	void aPiecePaidHasNoOtherDiscount() {
+		Promotion offer = freeOffer(1, 1);
+		percent(10);
+		f.erpDiscount.put(2L, 5.0);
+		assertCart(180, line(1, 1), line(2, 1));
+		assertCart(190, line(1, 2), line(2, 1)); // the two X: one free
+		assertEquals(offer.getId(), scan(line(1, 2), line(2, 1)).getPromotionId());
+	}
+
+	// ─── What does not change ───
 
 	@Test
 	@DisplayName("Against an ERP discount: the best of the two promotions, then as before; without a tie, the answer of before")

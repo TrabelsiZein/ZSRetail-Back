@@ -12,7 +12,8 @@ import java.util.Set;
  * the lines that leave each free promotion, it gives the total; and the lowest total of every way the lines may leave.
  * The rules it repeats (docs/modules/promotion.md): a free promotion counts the pieces of its lines still open, takes them all
  * when it gives at least one free piece, the free pieces to the cheapest unit price first, then cart order; a line it takes is
- * at full price; any other line has the higher of its own percentage and a promotion's, a tie the item's.
+ * at full price; a line that leaves it has its own percentage, never a wider promotion; any other line has the higher of its own
+ * percentage and a promotion's, a tie the item's.
  */
 final class FreeOfferOracle {
 
@@ -86,9 +87,20 @@ final class FreeOfferOracle {
 			List<Integer> counted = new ArrayList<>();
 			int pieces = 0;
 			for (int i = 0; i < lines.size(); i++) {
-				if (open.contains(i) && offer.targets(lines.get(i)) && !left.contains(i * 100 + at)) {
+				if (open.contains(i) && offer.targets(lines.get(i))) {
 					counted.add(i);
 					pieces += lines.get(i).quantity;
+				}
+			}
+			if (offer.percentage == null && free(offer.n, offer.m, pieces) > 0) {
+				for (int i : new ArrayList<>(counted)) {
+					if (left.contains(i * 100 + at)) {
+						Line line = lines.get(i);
+						total += line.quantity * line.price * (100 - line.percentage) / 100;
+						pieces -= line.quantity;
+						counted.remove((Integer) i);
+						open.remove(i);
+					}
 				}
 			}
 			if (offer.percentage != null) {

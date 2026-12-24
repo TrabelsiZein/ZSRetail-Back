@@ -38,8 +38,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   gain leave the offer ("2 + 1", X at 100 with 10 % x 3 and Y at 20 with 50 %: 210, Y at its percentage and one X free; not 280):
   every combination up to 6 discounted lines in an offer, by the percentage above, 200 ways at most for a cart. The order of the
   lines changes no total, a "buy A, get B" in the same cart included. The hint "one more piece is free" is sent only when that piece
-  would be free. An ERP discount is as before. A line that leaves the offer is priced as if it did not exist: a wider promotion may
-  take it (`docs/modules/promotion.md`, "A free promotion against a discount per item").
+  would be free. An ERP discount is as before. A line leaves the offer for its own discount, never for a wider promotion
+  (`docs/modules/promotion.md`, "A free promotion against a discount per item").
 - "Buy A, get B at a percentage or an amount" when B has such a discount: the one that gives more money on B's line, a tie keeps the
   item's, never both. The back end decides: B's price is in `lineResults`, 0 piece in `entitledByItemId`; a till of 3.11.0 is right
   with it. When the item's wins, a member's or a convention's price may reach the line. An ERP discount is as before.
@@ -54,7 +54,11 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   with 107 and 119 pays 119 in both orders. Between two promotions alike, the smallest id.
 - **The best price between promotions (ZEN), step 3: percentages, amounts and "Remise supplémentaire".** At the same level and priority, the
   line pays the lowest amount, from the scan on, no longer any percentage before any amount: at 100 with 10 % and 30 off, 1 piece
-  is 70 and 4 pieces are 360; 40 % then 50 % is taken over 50 %. The priority is still first. Not yet against "buy N, get M free".
+  is 70 and 4 pieces are 360; 40 % then 50 % is taken over 50 %. The priority is still first.
+- **The best price between promotions (ZEN), step 4: "buy N, get M free" against the others.** At the same level and priority the cart
+  pays the lowest total, line by line: 3 at 100 with "2+1" and 10 % is 200, no longer 270; "1+1" and 30 % on 100 + 100 + 20 is 114. A
+  line may leave the offer for its item's own discount or for an equal promotion, never for a wider one nor a lower priority: 5 at 100
+  with "4+1" on the item, its own 5 % and 30 % on the famille is 400. A piece paid for the offer has no other discount.
 
 ### Before deployment (a database at 3.11.0)
 1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0

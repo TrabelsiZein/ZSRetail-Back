@@ -877,8 +877,8 @@ Computed on request, for one item; nothing is read when a list loads. Brand is n
    through to the next one. The first scope with a candidate wins; less specific scopes are not consulted.
    Cross-product promotions (`get_item_id` set) are skipped here; the cart pass handles them.
 2. **Within that scope**: highest `priority`; on a tie between percentages and amounts, the lowest amount the line pays, then the
-   smallest id (3.12.0, "The best price between promotions", step 3). Against free pieces of the same priority, a percentage
-   or an amount is still taken without comparing; between two free ones, the highest `free_quantity`, then the smallest id.
+   smallest id (3.12.0, "The best price between promotions", step 3). With free pieces among them, the lowest amount the cart
+   pays, line by line (step 4).
 3. **ERP comparison**: SalesPrice, if any, is the base price. FREE_QUANTITY always applies (with its N; free pieces
    only among the pieces scanned, 3.1.0), except against a discount per item (3.12.0, below).
    Otherwise the promotion applies only if it beats the customer's SalesDiscount: a percentage by its %, a fixed
@@ -906,17 +906,18 @@ discount. Two equal ZS Retail promotions: the better one first (rule 2), then ag
 (`item_discount`, `pricing.md`), the ways they may leave the offer are compared in money, VAT included, on what the whole cart
 pays (`PromotionCalculationService.settle`):
 - (a) the offer on every line it counts, as always: a line given no free piece is at full price;
-- (b) some of the lines with a discount leave the offer, each priced as if it did not exist: the other promotions (the same
-  target, the wider ones, another free offer) against its percentage, the better one; the offer counts the lines that stay, which
-  go on to the next levels when it gives them nothing more.
+- (b) some of the lines with a discount leave the offer for that discount, or for a promotion of the offer's own level and priority
+  (topic 2, step 4): never for a wider promotion, nor one of a lower priority; the offer counts the lines that stay, which go on to
+  the next levels when it gives them nothing more.
 
 The cart that pays the least wins; a tie keeps the most lines on their percentage. The customer gets the best price, so the lines
 with a discount do not always leave together: only those that gain do. Which lines are tried:
-- **up to 6 lines with a discount in the offer** (`EVERY_WAY_LINES`): every combination of them (63 at most): the lowest total
+- **up to 6 such lines in the cart** (`EVERY_WAY_LINES`): every way they may leave every offer: the lowest total
   there is. Not simply the highest percentages: a free piece goes to the cheapest line, so a cheap line with a small percentage
   may be the one to take out ("1 + 1", H at 100 with 50 %, L at 10 with 10 %, N at 100: L alone leaves, 109; by the percentage 150);
-- **more than 6**: by their percentage, the highest first (none, the highest, the two highest, ... all); at the same percentage
-  the cheapest piece first. Some of these carts could pay less another way;
+- **more than 6**: the offers one after the other, by their id; in each, every combination up to 6 lines, beyond by their percentage,
+  the highest first (none, the highest, the two highest, ... all), at the same percentage the cheapest piece first. Some of these
+  carts could pay less another way;
 - **one cart tries 200 ways at most** (`WAYS_PER_CART`, the hints have as many): past it, the lines of the offers still to compare
   leave all together or not at all, and the hint of an offer with such a line is not sent. Only a cart with several free offers on
   the same lines, each with many discounted lines, comes there;
@@ -926,8 +927,8 @@ with a discount do not always leave together: only those that gain do. Which lin
   their percentage, their price and their item, never by their place in the cart. Two free offers at two levels give the same
   total whichever line was scanned first (X at 40 % x 3 in "2 + 1", Y x 4, "3 + 1" on the famille: 480 in both orders).
 
-The offers are compared one after the other: with several free offers that reach the same lines at several levels, the total may
-stay above the lowest there is (it is never above the offers always winning, nor above all together).
+With more than 6 such lines and several free offers that reach them at several levels, the total may stay above the lowest there is
+(it is never above the offers always winning, nor above all together).
 
 "2 + 1 free", articles at 100 (X) and 20 (Y); (a) every line in the offer, (b) every discounted line out of it:
 
@@ -939,9 +940,10 @@ stay above the lowest there is (it is never above the offers always winning, nor
 | X at 5 % x 2, Y x 1, one group | 200 | 190 + 20 | 200: Y free, X at full price |
 | X at 10 % x 3, Y at 50 % x 1, one famille | 300 | 270 + 10 | 210: Y alone leaves (10), one X free (200) |
 
-- Article at 5 % which leaves the offer, a promotion of 30 % on its famille: 70. A wider free offer that then takes the line is
-  itself compared with the percentage first. The prices of a loyalty member and of a convention may reach the line too, as any line
-  no free promotion takes.
+- 5 pieces at 100 with 5 %, "4 + 1" on the article, 30 % on its famille: 400, one free. The famille's 70 a piece is never compared:
+  a more precise promotion comes first (the decision of 2026-12-23, 350, was withdrawn). At 4 pieces the offer gives nothing yet:
+  the famille's 30 % applies, 280. The prices of a loyalty member and of a convention may reach a line that left, as any line no
+  free promotion takes.
 - **The hint** "one more piece is free" is sent only when that piece would really be free: the cart is worked out again with the
   missing pieces on the line that shows the hint. "2 + 2" at 40 %: at 3 pieces the percentage wins (180), the hint is sent, and the
   4th piece makes two free (200).
@@ -1059,9 +1061,27 @@ millime; equal, the smallest id. Before, any percentage won over any amount, and
 - One case waits for the cart pass (0.4 s after the scan): the line also gets a free piece of a "buy A, get B". The scan does not
   read those promotions for a tie (it would be one query more), so it counts the pieces as all paid: 3 pieces, 1 free, 20 % or
   50 off: 20 % at the scan, 50 off in the cart, the lowest amount.
-- "Buy N, get M free" against a percentage or an amount: not built yet (step 4).
 
 Test: `PromotionTieTest` (2,000 drawn carts against a rule written apart, the scan and the cart).
+
+**"Buy N, get M free" against the others** (step 4; `settle`, `everyWay`). At the same level and priority, what the whole cart pays
+decides, line by line: a line leaves the offer for its item's own discount, or for an equal percentage, amount or other free offer,
+when the cart then pays less. Never for a wider level or a lower priority. Before, an equal percentage or amount always won.
+
+| Cart | Promotions | Before | Now |
+|---|---|---|---|
+| 3 at 100 | "2+1" and 10 %, same level and priority | 270 | 200 |
+| 3 at 100 | 10 % on the item, "2+1" on its famille | 270 | 270 |
+| 5 at 100, own 5 % | "4+1" on the item, 30 % on the famille | 350 | 400 |
+| 100 + 100 + 20 | "1+1" and 30 % on the famille | 154 | 114: the 20 alone takes 30 % |
+
+- A piece paid in an offer is its condition: full price, no other discount. So the offer counts only the lines it takes, no longer one
+  that takes another promotion of the same level. The minimum quantity of a percentage or an amount still counts every piece of its target.
+- An offer that gives no free piece yet does not apply: the wider promotion is tried. The hint is sent only when the piece would be free.
+- Equal totals: the most lines on their item's own discount, then the smallest promotion id.
+- A line at an ERP price or discount keeps its path: an equal percentage or amount before the free pieces, and it never leaves an offer.
+- The limits are those of "A free promotion against a discount per item": every way up to 6 lines that may leave, 200 ways at most.
+- No query more. Test: `PromotionTieTest`, `ItemDiscountFreeOfferTest`, the time `PromotionCartSpeedTest`.
 
 ### Key Design Decisions
 

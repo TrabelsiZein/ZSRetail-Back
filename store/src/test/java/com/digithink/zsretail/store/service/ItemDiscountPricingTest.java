@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.digithink.zsretail.core.dto.PromotionOfItemDTO;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.LoyaltyMember;
@@ -239,15 +240,15 @@ class ItemDiscountPricingTest {
 	}
 
 	@Test
-	@DisplayName("A line that leaves the offer is priced as if it did not exist: 5 % and a promotion of 30 % on the famille: 70 each")
-	void asIfTheOfferDidNotExist() {
+	@DisplayName("5 pieces, 4 + 1 on the item, its own 5 %, 30 % on the famille: 400; the offer is left for the item's discount, never for the famille")
+	void neverForAWiderPromotion() {
 		f.onItem(f.free("4+1", PromotionScope.ITEM, 4, 1), 1);
 		Promotion family = f.percent("FAM", PromotionScope.ALL_ITEMS, 30);
 		f.itemDiscount("I1", 5);
-		assertPaid(350, line(1, 5)); // one free: 400
-		assertEquals("PROMOTION", answer(5).getSource());
-		assertEquals(family.getId(), answer(5).getPromotionId());
-		assertPaid(70, line(1, 1));
+		assertPaid(400, line(1, 5)); // 350 until step 4 (decision of 23/12, withdrawn)
+		assertEquals("4+1", answer(5).getPromotionCode());
+		assertPaid(70, line(1, 1)); // no free piece yet: the famille's
+		assertEquals(family.getId(), answer(1).getPromotionId());
 		family.setDiscountPercentage(3.0);
 		assertPaid(400, line(1, 5));
 		f.itemDiscounts.get(0).setPercentage(new BigDecimal("25"));
@@ -256,14 +257,15 @@ class ItemDiscountPricingTest {
 	}
 
 	@Test
-	@DisplayName("A wider free promotion that then takes the line is compared too: 4 pieces, 3 + 1 then 1 + 1 for all, at 40 % and 60 %")
+	@DisplayName("A wider free promotion does not take the line that leaves: 4 pieces, 3 + 1 on the item, 1 + 1 for all, at 40 % and 60 %")
 	void aWiderOfferBehind() {
 		Promotion narrow = f.onItem(f.free("3+1", PromotionScope.ITEM, 3, 1), 1);
 		Promotion wide = f.free("1+1", PromotionScope.ALL_ITEMS, 1, 1);
 		f.itemDiscount("I1", 40);
-		assertPaid(200, line(1, 4)); // 3 + 1: 300; 40 %: 240; 1 + 1: 200
-		assertEquals(wide.getId(), answer(4).getPromotionId());
-		assertEquals(2, answer(4).getFreeQuantity());
+		assertPaid(240, line(1, 4)); // 3 + 1: 300; 40 %: 240; never 1 + 1 (200)
+		assertEquals("SALES_DISCOUNT", answer(4).getSource());
+		assertPaid(100, line(1, 2)); // 3 + 1 gives nothing yet: 1 + 1
+		assertEquals(wide.getId(), answer(2).getPromotionId());
 		f.itemDiscounts.get(0).setPercentage(new BigDecimal("60"));
 		assertPaid(160, line(1, 4));
 		assertEquals("SALES_DISCOUNT", answer(4).getSource());
@@ -273,11 +275,14 @@ class ItemDiscountPricingTest {
 	}
 
 	@Test
-	@DisplayName("Another promotion of the same target is one of the others")
+	@DisplayName("Another promotion of the same target: never at a lower priority (400), taken at the same one (350)")
 	void sameTarget() {
-		f.onItem(f.free("4+1", PromotionScope.ITEM, 4, 1), 1).setPriority(5);
+		Promotion offer = f.onItem(f.free("4+1", PromotionScope.ITEM, 4, 1), 1);
+		offer.setPriority(5);
 		percentOnItem(30);
 		f.itemDiscount("I1", 5);
+		assertPaid(400, line(1, 5));
+		offer.setPriority(0);
 		assertPaid(350, line(1, 5));
 	}
 
@@ -503,7 +508,7 @@ class ItemDiscountPricingTest {
 	}
 
 	@Test
-	@DisplayName("A percentage reads no promotion more than an empty table; in a free offer: the wider levels, once")
+	@DisplayName("A percentage reads no promotion more than an empty table; in a free offer: no wider level")
 	void promotionReads() {
 		item(2, 20);
 		percentOnItem(10);
@@ -514,13 +519,18 @@ class ItemDiscountPricingTest {
 		cart(line(1, 3), line(2, 3));
 		assertEquals(empty, f.calls);
 		f.promotions.clear();
-		f.calls.clear();
-		cart(line(1, 3)); // every level, no promotion
-		java.util.Map<String, Integer> all = new java.util.HashMap<>(f.calls);
+		f.itemDiscounts.clear();
 		f.onItem(f.free("2+1", PromotionScope.ITEM, 2, 1), 1);
 		f.calls.clear();
 		cart(line(1, 3));
-		assertEquals(all, f.calls);
+		java.util.Map<String, Integer> offerOnly = new java.util.HashMap<>(f.calls);
+		f.itemDiscount("I1", 50);
+		f.calls.clear();
+		cart(line(1, 3));
+		f.calls.remove("findActiveCrossProductPromotions"); // an item at its own discount: the "buy A, get B", once
+		offerOnly.remove("findActiveCrossProductPromotions");
+		assertEquals(offerOnly, f.calls);
+		assertFalse(f.calls.containsKey("findActiveByItemFamilyId"));
 	}
 
 	// ─── The explanation ───────────────────────────────────────────
@@ -546,7 +556,7 @@ class ItemDiscountPricingTest {
 	}
 
 	@Test
-	@DisplayName("The explanation of a free offer left: the discount is better, for a wider promotion too; else the wider one is applied")
+	@DisplayName("The explanation of a free offer left: the discount is better; a wider promotion is kept away by the offer, its discount higher or not")
 	void explainedFreeOffer() {
 		Promotion offer = f.onItem(f.free("2+1", PromotionScope.ITEM, 2, 1), 1);
 		Promotion all = f.percent("ALL", PromotionScope.ALL_ITEMS, 10);
@@ -557,11 +567,13 @@ class ItemDiscountPricingTest {
 		assertEquals(2, e.getPromotions().size());
 		all.setDiscountPercentage(50.0);
 		e = explain(3);
-		assertEquals(all.getId(), e.getAppliedPromotionId());
-		assertFalse(e.getItemDiscount().isApplied());
-		assertEquals("SMALLER_DISCOUNT", e.getPromotions().get(1).getReason());
-		assertEquals(offer.getId(), e.getPromotions().get(1).getPromotionId());
-		assertEquals(all.getId(), e.getPromotions().get(1).getBeatenById());
+		assertNull(e.getAppliedPromotionId());
+		assertTrue(e.getItemDiscount().isApplied());
+		for (PromotionOfItemDTO row : e.getPromotions()) {
+			boolean wide = row.getPromotionId().equals(all.getId());
+			assertEquals(wide ? "MORE_PRECISE_TARGET" : "ERP_DISCOUNT_BETTER", row.getReason());
+			assertEquals(wide ? offer.getId() : null, row.getBeatenById());
+		}
 		all.setClearanceCondition(PromotionClearance.NOT_CLEARANCE);
 		assertTrue(explain(3).getPromotions().stream().anyMatch(row -> "CLEARANCE_NOT_MET".equals(row.getReason())));
 	}
