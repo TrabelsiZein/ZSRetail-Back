@@ -94,18 +94,18 @@ class ItemDiscountCrossTest {
 	}
 
 	@Test
-	@DisplayName("B without a percentage, or with an ERP discount: as before, the answer included")
+	@DisplayName("B without a percentage: the offer in its own answer; with an ERP discount: the ERP's 80 is kept; 0 piece for the till")
 	void asBefore() {
 		offer(50);
-		CartCalculateResponseDTO cart = assertB(50, "BASE_PRICE", line(A, 1), line(B, 1));
-		assertEquals(1, cart.getCrossProductAdjustments().get(0).getEntitledByItemId().get(B));
-		assertNull(result(cart, 1).getDiscountAmount());
+		CartCalculateResponseDTO cart = assertB(50, "PROMOTION", line(A, 1), line(B, 1));
+		assertEquals(0, cart.getCrossProductAdjustments().get(0).getEntitledByItemId().get(B));
+		assertEquals(50.0, result(cart, 1).getDiscountAmount());
 		f.erpDiscount.put(B, 20.0);
 		cart = assertB(80, "SALES_DISCOUNT", line(A, 1), line(B, 1));
-		assertEquals(1, cart.getCrossProductAdjustments().get(0).getEntitledByItemId().get(B), "the till keeps the ERP's");
+		assertEquals(0, cart.getCrossProductAdjustments().get(0).getEntitledByItemId().get(B));
 		f.itemDiscount("I2", 10); // its own, below the ERP's: still the ERP's rule
 		cart = assertB(80, "SALES_DISCOUNT", line(A, 1), line(B, 1));
-		assertEquals(1, cart.getCrossProductAdjustments().get(0).getEntitledByItemId().get(B));
+		assertEquals(0, cart.getCrossProductAdjustments().get(0).getEntitledByItemId().get(B));
 	}
 
 	@Test
@@ -141,14 +141,14 @@ class ItemDiscountCrossTest {
 	}
 
 	@Test
-	@DisplayName("Free pieces of one offer and the 50 % of another: the paid pieces only; a decimal quantity keeps its percentage")
+	@DisplayName("One free and another offer at 50 %: one of them for B, the lowest amount: 80; a decimal quantity keeps its percentage")
 	void paidPiecesOnly() {
 		f.itemDiscount("I2", 20);
 		item(3, 10);
 		offer(50);
 		f.onItem(f.free("Y", PromotionScope.ITEM, 1, 1), 3).setGetNavItemNo("NB");
 		f.items.get(B).setNavItemNo("NB");
-		assertB(50, "PROMOTION", line(A, 2), line(B, 2), line(3, 1));
+		assertB(80, "SALES_DISCOUNT", line(A, 1), line(B, 2), line(3, 1)); // one free, the other at 20 %; 130 with one at 50 %
 		assertB(0, "SALES_DISCOUNT", line(A, 1), line(B, 1), line(3, 1));
 		CartItemDTO half = new CartItemDTO(B, new BigDecimal("1.5"), f.items.get(B).getUnitPrice());
 		assertB(120, "SALES_DISCOUNT", line(A, 2), half);
@@ -168,7 +168,7 @@ class ItemDiscountCrossTest {
 		CartCalculateResponseDTO cart = checked(lines);
 		assertEquals(40, tillPays(cart, 1, lines), "60 % is better");
 		assertEquals(60, tillPays(cart, 2, lines), "120 at 50 %, no discount of its own");
-		assertEquals(Map.of(3L, 1, B, 0), cart.getCrossProductAdjustments().get(0).getEntitledByItemId());
+		assertEquals(Map.of(3L, 0, B, 0), cart.getCrossProductAdjustments().get(0).getEntitledByItemId());
 		f.itemDiscount("I3", 10);
 		cart = checked(lines);
 		assertEquals(60, tillPays(cart, 2, lines), "50 % beats its 10 %");
@@ -195,7 +195,7 @@ class ItemDiscountCrossTest {
 	// ─── The member's prices ───────────────────────────────────────
 
 	@Test
-	@DisplayName("The item's percentage wins: a member's price may reach B; the offer wins: it does not, as before")
+	@DisplayName("The member's 40 wins over the offer, at 10 % as at 50 %; at 70 % the offer wins")
 	void members() throws Exception {
 		LoyaltyMember m = new LoyaltyMember();
 		m.setId(1L);
@@ -210,17 +210,22 @@ class ItemDiscountCrossTest {
 		assertEquals(ofMember.getId(), result(cart, 1).getPromotionId());
 		assertEquals("SMALLER_DISCOUNT", row(explain(B, line(A, 1), line(B, 1)), offer).getReason());
 		offer.setDiscountPercentage(50.0);
-		cart = assertB(50, "PROMOTION", line(A, 1), line(B, 1));
+		cart = assertB(40, "PROMOTION", line(A, 1), line(B, 1));
+		assertEquals(ofMember.getId(), result(cart, 1).getPromotionId());
+		offer.setDiscountPercentage(70.0);
+		cart = assertB(30, "PROMOTION", line(A, 1), line(B, 1));
 		assertEquals(offer.getId(), result(cart, 1).getPromotionId());
 	}
 
 	@Test
-	@DisplayName("A promotion of B that beats its percentage keeps the line, as before 3.12.0")
+	@DisplayName("A promotion of B is one of its prices: 25 % against the offer's 50 %: 50")
 	void publicPromotionOfB() {
 		f.itemDiscount("I2", 20);
 		offer(50);
 		Promotion own = f.onItem(f.percent("P", PromotionScope.ITEM, 25), B);
-		assertB(75, "PROMOTION", line(A, 1), line(B, 1));
+		assertB(50, "PROMOTION", line(A, 1), line(B, 1));
+		own.setDiscountPercentage(60.0);
+		assertB(40, "PROMOTION", line(A, 1), line(B, 1));
 		own.setDiscountPercentage(15.0);
 		assertB(50, "PROMOTION", line(A, 1), line(B, 1));
 	}
@@ -478,11 +483,18 @@ class ItemDiscountCrossTest {
 		return cart.getLineResults().get(i);
 	}
 
-	/** The cart pass, each line priced by itself with the cart around it being the same answer. */
+	/**
+	 * The cart pass, each line explained with the cart around it being the same answer; the price call too for an item with a
+	 * discount of its own (3.12.0, step 5: for another one it does not read the "buy A, get B", the cart pass that follows does).
+	 */
 	private CartCalculateResponseDTO checked(CartItemDTO... lines) {
 		CartCalculateResponseDTO cart = cart(lines);
 		for (int i = 0; i < lines.length; i++) {
-			assertEquals(result(cart, i), price(lines[i], lines), "line " + i + " priced by itself and in the cart pass");
+			long id = lines[i].getItemId();
+			assertEquals(result(cart, i), explain(id, lines).getPrice(), "line " + i + " explained and in the cart pass");
+			if (f.itemDiscounts.stream().anyMatch(d -> d.getCode().equals("I" + id)) && f.erpDiscount.get(id) == null) {
+				assertEquals(result(cart, i), price(lines[i], lines), "line " + i + " priced by itself and in the cart pass");
+			}
 		}
 		return cart;
 	}

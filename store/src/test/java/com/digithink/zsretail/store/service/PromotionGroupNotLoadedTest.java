@@ -137,8 +137,9 @@ class PromotionGroupNotLoadedTest {
 	void crossProduct() {
 		Promotion x = group(f.free("X21", PromotionScope.ITEM_GROUP, 2, 1));
 		x.setGetItem(f.items.get(5L));
-		List<CrossProductAdjustmentDTO> found = cart(line(1, 1, 10), line(3, 1, 30), line(5, 1, 50)).getCrossProductAdjustments();
-		assertEquals(Collections.singletonMap(5L, 1), found.get(0).getFreeByItemId());
+		CartCalculateResponseDTO found = cart(line(1, 1, 10), line(3, 1, 30), line(5, 1, 50));
+		assertEquals(Collections.singletonMap(5L, 0), found.getCrossProductAdjustments().get(0).getFreeByItemId());
+		assertEquals(1, found.getLineResults().get(2).getFreeQuantity());
 		Map<String, Integer> calls = f.calls;
 		assertEquals(3, calls.get("findActiveByGroupItemId").intValue(), "one read per item for the whole request");
 		assertTrue(cart(line(1, 1, 10), line(5, 1, 50)).getCrossProductAdjustments().isEmpty());

@@ -136,15 +136,13 @@ class PromotionExampleEngineTest {
 							? Arrays.asList(PromotionEngineFixture.line(1, row.getPieces(), a.getUnitPrice()))
 							: Arrays.asList(PromotionEngineFixture.line(1, row.getPieces(), a.getUnitPrice()),
 									PromotionEngineFixture.line(2, row.getOtherPieces(), b.getUnitPrice()));
-					CartCalculateResponseDTO answer = f.engine.calculateCartPromotion(row.getGross(), cart, null);
+					CartCalculateResponseDTO answer = f.engine.calculateCartPromotion(row.getGross(), cart, null, null);
 					assertEquals(1, answer.getCrossProductAdjustments().size(), what);
-					CrossProductAdjustmentDTO given = answer.getCrossProductAdjustments().get(0);
-					int free = benefit == FREE ? given.getFreeByItemId().getOrDefault(2L, 0) : 0;
-					int entitled = benefit == FREE ? 0 : given.getEntitledByItemId().getOrDefault(2L, 0);
-					double off = free * PromotionExample.OTHER_PRICE + entitled * LineDiscounts.money(PromotionExample.OTHER_PRICE,
-							given.getDiscountPercentage(), given.getDiscountAmount());
-					assertEquals(row.getPieces() * PromotionExample.PRICE + row.getOtherPieces() * PromotionExample.OTHER_PRICE - off,
-							row.getTotal(), 0.0005001, what);
+					// 3.12.0, step 5: the benefit is in B's own answer
+					PriceCalculateResponseDTO given = row.getOtherPieces() == 0 ? null : answer.getLineResults().get(1);
+					int free = given == null || given.getFreeQuantity() == null ? 0 : given.getFreeQuantity();
+					double other = given == null ? 0 : PromotionCalculationService.paidTtc(given, b, pieces(row.getOtherPieces()));
+					assertEquals(row.getPieces() * PromotionExample.PRICE + other, row.getTotal(), 0.0005001, what);
 					assertEquals(free, row.getFreePieces(), what);
 					break;
 				}

@@ -316,11 +316,13 @@ class PromotionAcrossLinesTest {
 		Promotion x = free("X21", PromotionScope.ITEM_GROUP, 2, 1);
 		x.getGroupItems().addAll(Arrays.asList(items.get(70L), items.get(71L)));
 		x.setGetItem(items.get(30L));
-		List<CrossProductAdjustmentDTO> adj = cross(Arrays.asList(line(70, 1, 20), line(71, 1, 20), line(30, 1, 50)));
+		List<CartCalculateRequestDTO.CartItemDTO> cart = Arrays.asList(line(70, 1, 20), line(71, 1, 20), line(30, 1, 50));
+		List<CrossProductAdjustmentDTO> adj = cross(cart);
 		assertEquals(1, adj.size());
 		assertEquals(1, adj.get(0).getEntitledUnits().intValue());
-		assertEquals(1, adj.get(0).getFreeQuantity().intValue());
-		assertEquals(Collections.singletonMap(30L, 1), adj.get(0).getFreeByItemId());
+		assertEquals(0, adj.get(0).getFreeQuantity().intValue());
+		assertEquals(Collections.singletonMap(30L, 0), adj.get(0).getFreeByItemId());
+		assertFree(x, 1, 0, lineResults(cart).get(30L)); // 3.12.0, step 5: in the line's own answer
 	}
 
 	@Test
@@ -329,16 +331,16 @@ class PromotionAcrossLinesTest {
 		Promotion x = free("XNAV", PromotionScope.ITEM, 2, 1);
 		x.setItem(items.get(70L));
 		x.setGetNavItemNo("N1");
-		List<CrossProductAdjustmentDTO> adj = cross(Arrays.asList(line(70, 2, 20), line(10, 1, 100), line(11, 1, 80)));
+		List<CartCalculateRequestDTO.CartItemDTO> cart = Arrays.asList(line(70, 2, 20), line(10, 1, 100), line(11, 1, 80));
+		List<CrossProductAdjustmentDTO> adj = cross(cart);
 		assertEquals("N1", adj.get(0).getGetNavItemNo());
-		assertEquals(Collections.singletonMap(11L, 1), adj.get(0).getFreeByItemId(), "the cheaper variant");
+		assertFree(x, 1, 0, lineResults(cart).get(11L)); // the cheaper variant
+		assertNull(lineResults(cart).get(10L).getPromotionId());
 		assertEquals(0, adj.get(0).getFreeQuantityAvailable().intValue());
 
-		adj = cross(Arrays.asList(line(70, 4, 20), line(10, 1, 100), line(11, 1, 80)));
-		Map<Long, Integer> both = new LinkedHashMap<>();
-		both.put(11L, 1);
-		both.put(10L, 1);
-		assertEquals(both, adj.get(0).getFreeByItemId());
+		cart = Arrays.asList(line(70, 4, 20), line(10, 1, 100), line(11, 1, 80));
+		assertFree(x, 1, 0, lineResults(cart).get(11L));
+		assertFree(x, 1, 0, lineResults(cart).get(10L));
 
 		adj = cross(Collections.singletonList(line(70, 2, 20)));
 		assertEquals(0, adj.get(0).getFreeQuantity().intValue(), "never a piece added");

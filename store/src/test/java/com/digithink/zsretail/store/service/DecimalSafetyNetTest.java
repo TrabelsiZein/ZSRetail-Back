@@ -43,6 +43,7 @@ import com.digithink.zsretail.core.config.WholeQuantityExceptionResolver;
 import com.digithink.zsretail.core.dto.ImportFieldMappingDTO;
 import com.digithink.zsretail.core.dto.ImportResultDTO;
 import com.digithink.zsretail.core.dto.LoyaltyAdjustmentRequestDTO;
+import com.digithink.zsretail.core.dto.PricingResult;
 import com.digithink.zsretail.core.dto.report.SalesReportRowDTO;
 import com.digithink.zsretail.core.dto.report.StockMovementReportRowDTO;
 import com.digithink.zsretail.core.dto.report.StockReportRowDTO;
@@ -70,8 +71,11 @@ import com.digithink.zsretail.core.repository.SalesPriceRepository;
 import com.digithink.zsretail.core.repository.VendorRepository;
 import com.digithink.zsretail.core.service.CatalogueHeadOfficeHooks;
 import com.digithink.zsretail.core.service.CostHistoryService;
+import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.DataImportService;
 import com.digithink.zsretail.core.service.ItemCompositionService;
+import com.digithink.zsretail.core.service.ItemDiscountsOfDay;
+import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.service.ReportService;
 import com.digithink.zsretail.core.service.StockMovementService;
 import com.digithink.zsretail.core.utils.WholeQuantityDeserializer.NotWholeQuantity;
@@ -369,10 +373,19 @@ class DecimalSafetyNetTest {
 		PromotionRepository promotions = mock(PromotionRepository.class);
 		when(promotions.findActiveCrossProductPromotions(any())).thenReturn(Collections.singletonList(buy2get1));
 		ItemRepository items = mock(ItemRepository.class);
-		when(items.findAllById(any())).thenReturn(Arrays.asList(bulk, whole));
+		when(items.findAllById(any())).thenReturn(Arrays.asList(bulk, whole, gift));
 		PromotionCalculationService service = new PromotionCalculationService();
 		set(service, PromotionCalculationService.class, "promotionRepository", promotions);
 		set(service, PromotionCalculationService.class, "itemRepository", items);
+		// 3.12.0: the free piece is in the gift's own line, so the lines are priced
+		PricingResult price = new PricingResult();
+		price.setSource("BASE_PRICE");
+		price.setUnitPrice(10.0);
+		PricingService pricing = mock(PricingService.class);
+		when(pricing.itemDiscountsOn(any())).thenReturn(ItemDiscountsOfDay.NONE);
+		when(pricing.calculateItemPrice(any(), any(), any(), any())).thenReturn(price);
+		set(service, PromotionCalculationService.class, "pricingService", pricing);
+		set(service, PromotionCalculationService.class, "customerService", mock(CustomerService.class));
 
 		CartCalculateResponseDTO decimalOnly = service.calculateCartPromotion(null,
 				Collections.singletonList(cartLine(1L, "2.5")), null);
@@ -386,11 +399,11 @@ class DecimalSafetyNetTest {
 		// 2026-10-12: the gift is free only when scanned; a gift line with decimals holds no free piece
 		assertEquals(Integer.valueOf(0), mixed.getCrossProductAdjustments().get(0).getFreeQuantity(), "no gift in the cart");
 		CartCalculateResponseDTO giftAsFraction = service.calculateCartPromotion(null,
-				Arrays.asList(cartLine(1L, "4.5"), cartLine(3L, "4"), cartLine(2L, "1.5")), null);
-		assertEquals(Integer.valueOf(0), giftAsFraction.getCrossProductAdjustments().get(0).getFreeQuantity());
+				Arrays.asList(cartLine(1L, "4.5"), cartLine(3L, "4"), cartLine(2L, "1.5")), null, null);
+		assertNull(giftAsFraction.getLineResults().get(2).getFreeQuantity());
 		CartCalculateResponseDTO giftScanned = service.calculateCartPromotion(null,
-				Arrays.asList(cartLine(1L, "4.5"), cartLine(3L, "4"), cartLine(2L, "1")), null);
-		assertEquals(Integer.valueOf(1), giftScanned.getCrossProductAdjustments().get(0).getFreeQuantity());
+				Arrays.asList(cartLine(1L, "4.5"), cartLine(3L, "4"), cartLine(2L, "1")), null, null);
+		assertEquals(Integer.valueOf(1), giftScanned.getLineResults().get(2).getFreeQuantity());
 		assertEquals(Integer.valueOf(1), giftScanned.getCrossProductAdjustments().get(0).getFreeQuantityAvailable());
 	}
 

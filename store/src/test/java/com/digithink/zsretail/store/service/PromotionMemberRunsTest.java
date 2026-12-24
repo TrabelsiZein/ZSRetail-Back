@@ -330,7 +330,9 @@ class PromotionMemberRunsTest {
 		assertEquals(1, cart.getCrossProductAdjustments().size());
 		assertEquals(free.getId(), cart.getLineResults().get(0).getPromotionId());
 		assertEquals("MEM", name(cart.getLineResults().get(1)));
-		assertNull(cart.getLineResults().get(2).getPromotionId());
+		assertEquals(cross.getId(), cart.getLineResults().get(2).getPromotionId());
+		assertEquals(1, cart.getLineResults().get(2).getFreeQuantity());
+		assertNull(cart.getLineResults().get(2).getDiscountPercentage());
 	}
 
 	@Test

@@ -9,9 +9,12 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.Promotion;
@@ -19,12 +22,30 @@ import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+
 /** 3.12.0 (ZEN, topic 2): the time of the cart pass on 60 lines and 12 offers, one offer for 5 items: under 300 ms each. */
 class PromotionCartSpeedTest {
 
 	private static final int LINES = 60, OFFERS = 12;
 
 	private PromotionEngineFixture f;
+
+	/** The engine's log as an installation has it: the debug lines of 60 lines x 200 ways are not the calculation. */
+	private static final Logger LOG = (Logger) LoggerFactory.getLogger(PromotionCalculationService.class);
+	private static Level before;
+
+	@BeforeAll
+	static void logAsInstalled() {
+		before = LOG.getLevel();
+		LOG.setLevel(Level.INFO);
+	}
+
+	@AfterAll
+	static void logAsBefore() {
+		LOG.setLevel(before);
+	}
 
 	@BeforeEach
 	void setUp() throws Exception {

@@ -123,6 +123,13 @@ class PromotionExplainTest {
 		BigDecimal q = BigDecimal.valueOf(quantity);
 		PriceCalculateResponseDTO price = g.engine.calculateItemPrice(itemId, q, null, codes, cart, card, member);
 		ItemPromotionsExplanationDTO ex = g.engine.explainItemPromotions(itemId, q, null, codes, cart, card, member);
+		PriceCalculateResponseDTO inCart = cart == null ? null : inCart(g, itemId, q, codes, cart, card, member);
+		if (inCart != null) { // 3.12.0, step 5: with the "buy A, get B" the price call does not read
+			inCart.setConvention(price.getConvention());
+			inCart.setConventionRefusal(price.getConventionRefusal());
+			inCart.setConventionLimit(price.getConventionLimit());
+			price = inCart;
+		}
 		String why = "item " + itemId + " x" + quantity + " codes " + codes + " cart " + cart + " card " + card
 				+ " member " + member + ": " + ex.getPromotions();
 		assertEquals(JSON.writeValueAsString(price), JSON.writeValueAsString(ex.getPrice()),
@@ -142,6 +149,23 @@ class PromotionExplainTest {
 			assertEquals(PromotionCalculationService.NOT_APPLIED.equals(row.getStatus()), row.getReason() != null, why);
 		}
 		return ex;
+	}
+
+	/** The line in the cart pass of that cart, the item asked once with its own quantity; null: a convention's limit, or one item. */
+	private static PriceCalculateResponseDTO inCart(PromotionEngineFixture g, long itemId, BigDecimal q, List<String> codes,
+			List<CartItemDTO> cart, String card, Long member) {
+		List<CartItemDTO> lines = new ArrayList<>();
+		int at = -1;
+		for (CartItemDTO line : cart) {
+			if (line.getItemId() != itemId) {
+				lines.add(line);
+			} else if (at < 0) {
+				at = lines.size();
+				lines.add(new CartItemDTO(itemId, q, line.getUnitPrice()));
+			}
+		}
+		return at < 0 || lines.size() < 2 || card != null ? null
+				: g.engine.calculateCartPromotion(null, lines, codes, null, null, member).getLineResults().get(at);
 	}
 
 	private ItemPromotionsExplanationDTO alone(long itemId, int quantity, String... codes) throws Exception {
@@ -301,10 +325,11 @@ class PromotionExplainTest {
 
 		List<CartItemDTO> cart = Arrays.asList(PromotionEngineFixture.line(3, 2, 40.0), PromotionEngineFixture.line(1, 1, 100.0));
 		ex = check(1, 1, new ArrayList<>(), cart, null, null);
-		assertEquals("CART", reason(ex, "BUY3-GET1-50"));
+		assertEquals("APPLIED", reason(ex, "BUY3-GET1-50"));
+		assertEquals(59.5, ex.getLineNet(), 1e-9);
 		forMembers(f.onFamily(f.percent("MEM-40", PromotionScope.ITEM_FAMILY, 40), f1));
 		ex = check(1, 1, new ArrayList<>(), cart, null, GOLD);
-		assertEquals("NOT_APPLIED CROSS_PRODUCT_ON_LINE", reason(ex, "MEM-40"), "a line a public benefit reaches keeps run 1");
+		assertEquals("NOT_APPLIED SMALLER_DISCOUNT by BUY3-GET1-50", reason(ex, "MEM-40"), "the member's 60 against 50");
 
 		f.later.clear();
 		ex = alone(3, 2);

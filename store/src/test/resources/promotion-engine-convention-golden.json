@@ -1235,9 +1235,9 @@
     "promotionId" : 117,
     "promotionName" : "R-CART6",
     "promotionCode" : "R-CART6",
-    "cartDiscountAmount" : 25.782,
+    "cartDiscountAmount" : 25.791,
     "discountPercentage" : null,
-    "finalTotal" : 469.218,
+    "finalTotal" : 469.209,
     "crossProductAdjustments" : [ {
       "promotionId" : 106,
       "promotionName" : "X-D2-Z50",
@@ -1257,7 +1257,7 @@
       "getNavItemNo" : null,
       "freeByItemId" : { },
       "entitledByItemId" : {
-        "7" : 1
+        "7" : 0
       }
     } ],
     "lineResults" : [ {
@@ -1276,13 +1276,13 @@
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
       "acrossLines" : false,
-      "conventionAmount" : 20.989
+      "conventionAmount" : 21.176
     }, {
       "itemId" : 2,
       "unitPrice" : 50.0,
       "priceIncludesVat" : false,
       "discountPercentage" : null,
-      "discountAmount" : 6.446,
+      "discountAmount" : 6.451,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
@@ -1295,7 +1295,7 @@
       "acrossLines" : true,
       "conventionId" : 1,
       "conventionCode" : "MIN-SANTE",
-      "conventionAmount" : 21.688
+      "conventionAmount" : 21.882
     }, {
       "itemId" : 3,
       "unitPrice" : 30.0,
@@ -1312,7 +1312,7 @@
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
       "acrossLines" : false,
-      "conventionAmount" : 13.573
+      "conventionAmount" : 13.694
     }, {
       "itemId" : 5,
       "unitPrice" : 80.0,
@@ -1329,13 +1329,13 @@
       "promotionType" : null,
       "source" : "SALES_DISCOUNT",
       "acrossLines" : false,
-      "conventionAmount" : 15.858
+      "conventionAmount" : 16.0
     }, {
       "itemId" : 4,
       "unitPrice" : 20.0,
       "priceIncludesVat" : false,
       "discountPercentage" : null,
-      "discountAmount" : 2.619,
+      "discountAmount" : 2.63,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
@@ -1348,24 +1348,24 @@
       "acrossLines" : true,
       "conventionId" : 1,
       "conventionCode" : "MIN-SANTE",
-      "conventionAmount" : 7.929
+      "conventionAmount" : 8.0
     }, {
       "itemId" : 7,
       "unitPrice" : 10.0,
       "priceIncludesVat" : false,
-      "discountPercentage" : 12.0,
-      "discountAmount" : null,
+      "discountPercentage" : null,
+      "discountAmount" : 5.95,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
       "freePromotionName" : null,
-      "promotionId" : 105,
-      "promotionName" : "P-F3-12",
-      "promotionCode" : "P-F3-12",
-      "promotionType" : "SIMPLE_DISCOUNT",
+      "promotionId" : 106,
+      "promotionName" : "X-D2-Z50",
+      "promotionCode" : "X-D2-Z50",
+      "promotionType" : "QUANTITY_PROMOTION",
       "source" : "PROMOTION",
-      "acrossLines" : false,
-      "conventionAmount" : 2.052
+      "acrossLines" : true,
+      "conventionAmount" : 1.176
     }, {
       "itemId" : 6,
       "unitPrice" : 45.0,
@@ -1382,13 +1382,13 @@
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
       "acrossLines" : false,
-      "conventionAmount" : 9.235
+      "conventionAmount" : 9.318
     }, {
       "itemId" : 8,
       "unitPrice" : 40.0,
       "priceIncludesVat" : false,
       "discountPercentage" : null,
-      "discountAmount" : 2.578,
+      "discountAmount" : 2.58,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
@@ -1401,7 +1401,7 @@
       "acrossLines" : true,
       "conventionId" : 1,
       "conventionCode" : "MIN-SANTE",
-      "conventionAmount" : 8.676
+      "conventionAmount" : 8.754
     } ],
     "conventionId" : 1,
     "conventionCode" : "MIN-SANTE",
@@ -1418,16 +1418,16 @@
       "usesThisMonth" : 0,
       "amountThisMonth" : 900.0,
       "remaining" : 100.0,
-      "share" : 0.208483
+      "share" : 0.210347
     }
   },
   "capped/cart-codes" : {
     "promotionId" : 118,
     "promotionName" : "R-CART30",
     "promotionCode" : "R-CART30",
-    "cartDiscountAmount" : 12.69,
+    "cartDiscountAmount" : 12.733,
     "discountPercentage" : null,
-    "finalTotal" : 482.31,
+    "finalTotal" : 482.267,
     "crossProductAdjustments" : [ {
       "promotionId" : 106,
       "promotionName" : "X-D2-Z50",
@@ -1447,7 +1447,7 @@
       "getNavItemNo" : null,
       "freeByItemId" : { },
       "entitledByItemId" : {
-        "7" : 1
+        "7" : 0
       }
     } ],
     "lineResults" : [ {
@@ -1466,13 +1466,13 @@
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
       "acrossLines" : false,
-      "conventionAmount" : 21.449
+      "conventionAmount" : 21.645
     }, {
       "itemId" : 2,
       "unitPrice" : 50.0,
       "priceIncludesVat" : false,
       "discountPercentage" : null,
-      "discountAmount" : 6.457,
+      "discountAmount" : 6.462,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
@@ -1485,7 +1485,7 @@
       "acrossLines" : true,
       "conventionId" : 1,
       "conventionCode" : "MIN-SANTE",
-      "conventionAmount" : 22.164
+      "conventionAmount" : 22.367
     }, {
       "itemId" : 3,
       "unitPrice" : 30.0,
@@ -1502,7 +1502,7 @@
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
       "acrossLines" : false,
-      "conventionAmount" : 13.87
+      "conventionAmount" : 13.997
     }, {
       "itemId" : 5,
       "unitPrice" : 80.0,
@@ -1519,13 +1519,13 @@
       "promotionType" : null,
       "source" : "SALES_DISCOUNT",
       "acrossLines" : false,
-      "conventionAmount" : 16.206
+      "conventionAmount" : 16.354
     }, {
       "itemId" : 4,
       "unitPrice" : 20.0,
       "priceIncludesVat" : false,
       "discountPercentage" : null,
-      "discountAmount" : 2.646,
+      "discountAmount" : 2.657,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
@@ -1538,24 +1538,24 @@
       "acrossLines" : true,
       "conventionId" : 1,
       "conventionCode" : "MIN-SANTE",
-      "conventionAmount" : 8.103
+      "conventionAmount" : 8.177
     }, {
       "itemId" : 7,
       "unitPrice" : 10.0,
       "priceIncludesVat" : false,
-      "discountPercentage" : 12.0,
-      "discountAmount" : null,
+      "discountPercentage" : null,
+      "discountAmount" : 5.95,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
       "freePromotionName" : null,
-      "promotionId" : 105,
-      "promotionName" : "P-F3-12",
-      "promotionCode" : "P-F3-12",
-      "promotionType" : "SIMPLE_DISCOUNT",
+      "promotionId" : 106,
+      "promotionName" : "X-D2-Z50",
+      "promotionCode" : "X-D2-Z50",
+      "promotionType" : "QUANTITY_PROMOTION",
       "source" : "PROMOTION",
-      "acrossLines" : false,
-      "conventionAmount" : 2.097
+      "acrossLines" : true,
+      "conventionAmount" : 1.203
     }, {
       "itemId" : 6,
       "unitPrice" : 45.0,
@@ -1572,13 +1572,13 @@
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
       "acrossLines" : false,
-      "conventionAmount" : 9.438
+      "conventionAmount" : 9.524
     }, {
       "itemId" : 8,
       "unitPrice" : 40.0,
       "priceIncludesVat" : false,
       "discountPercentage" : null,
-      "discountAmount" : 4.917,
+      "discountAmount" : 4.94,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
@@ -1591,7 +1591,7 @@
       "acrossLines" : true,
       "conventionId" : 1,
       "conventionCode" : "MIN-SANTE",
-      "conventionAmount" : 6.673
+      "conventionAmount" : 6.733
     } ],
     "conventionId" : 1,
     "conventionCode" : "MIN-SANTE",
@@ -1608,16 +1608,16 @@
       "usesThisMonth" : 0,
       "amountThisMonth" : 900.0,
       "remaining" : 100.0,
-      "share" : 0.213191
+      "share" : 0.21514
     }
   },
   "capped/cart-free" : {
     "promotionId" : 117,
     "promotionName" : "R-CART6",
     "promotionCode" : "R-CART6",
-    "cartDiscountAmount" : 23.159,
+    "cartDiscountAmount" : 23.175,
     "discountPercentage" : null,
-    "finalTotal" : 426.841,
+    "finalTotal" : 426.825,
     "crossProductAdjustments" : [ {
       "promotionId" : 107,
       "promotionName" : "X-A3-Y1",
@@ -1630,13 +1630,13 @@
       "getItemDefaultVat" : 19,
       "entitledUnits" : 1,
       "freeUnits" : 1,
-      "freeQuantity" : 1,
+      "freeQuantity" : 0,
       "freeQuantityAvailable" : 0,
       "discountPercentage" : null,
       "discountAmount" : null,
       "getNavItemNo" : null,
       "freeByItemId" : {
-        "9" : 1
+        "9" : 0
       },
       "entitledByItemId" : { }
     } ],
@@ -1656,7 +1656,7 @@
       "promotionType" : "QUANTITY_PROMOTION",
       "source" : "PROMOTION",
       "acrossLines" : true,
-      "conventionAmount" : 9.834
+      "conventionAmount" : 10.075
     }, {
       "itemId" : 10,
       "unitPrice" : 25.0,
@@ -1673,7 +1673,7 @@
       "promotionType" : "QUANTITY_PROMOTION",
       "source" : "PROMOTION",
       "acrossLines" : true,
-      "conventionAmount" : 4.098
+      "conventionAmount" : 4.198
     }, {
       "itemId" : 5,
       "unitPrice" : 80.0,
@@ -1690,7 +1690,7 @@
       "promotionType" : null,
       "source" : "SALES_DISCOUNT",
       "acrossLines" : false,
-      "conventionAmount" : 22.291
+      "conventionAmount" : 22.836
     }, {
       "itemId" : 1,
       "unitPrice" : 100.0,
@@ -1707,24 +1707,24 @@
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
       "acrossLines" : false,
-      "conventionAmount" : 59.007
+      "conventionAmount" : 60.448
     }, {
       "itemId" : 9,
       "unitPrice" : 15.0,
       "priceIncludesVat" : false,
       "discountPercentage" : 3.0,
       "discountAmount" : null,
-      "freeQuantity" : null,
-      "freeQuantityAvailable" : null,
-      "freePromotionId" : null,
-      "freePromotionName" : null,
+      "freeQuantity" : 1,
+      "freeQuantityAvailable" : 0,
+      "freePromotionId" : 107,
+      "freePromotionName" : "X-A3-Y1",
       "promotionId" : 102,
       "promotionName" : "P-ALL3",
       "promotionCode" : "P-ALL3",
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
-      "acrossLines" : false,
-      "conventionAmount" : 4.77
+      "acrossLines" : true,
+      "conventionAmount" : 2.443
     } ],
     "conventionId" : 1,
     "conventionCode" : "MIN-SANTE",
@@ -1741,7 +1741,7 @@
       "usesThisMonth" : 0,
       "amountThisMonth" : 900.0,
       "remaining" : 100.0,
-      "share" : 0.146529
+      "share" : 0.150109
     }
   },
   "capped/cart-one-item" : {
@@ -2023,18 +2023,18 @@
     "itemId" : 7,
     "unitPrice" : 10.0,
     "priceIncludesVat" : false,
-    "discountPercentage" : 12.0,
-    "discountAmount" : null,
+    "discountPercentage" : null,
+    "discountAmount" : 5.95,
     "freeQuantity" : null,
     "freeQuantityAvailable" : null,
     "freePromotionId" : null,
     "freePromotionName" : null,
-    "promotionId" : 105,
-    "promotionName" : "P-F3-12",
-    "promotionCode" : "P-F3-12",
-    "promotionType" : "SIMPLE_DISCOUNT",
+    "promotionId" : 106,
+    "promotionName" : "X-D2-Z50",
+    "promotionCode" : "X-D2-Z50",
+    "promotionType" : "QUANTITY_PROMOTION",
     "source" : "PROMOTION",
-    "acrossLines" : false,
+    "acrossLines" : true,
     "convention" : {
       "cardNumber" : "MS-0001",
       "id" : 1,
@@ -2393,16 +2393,16 @@
     "priceIncludesVat" : false,
     "discountPercentage" : 3.0,
     "discountAmount" : null,
-    "freeQuantity" : null,
-    "freeQuantityAvailable" : null,
-    "freePromotionId" : null,
-    "freePromotionName" : null,
+    "freeQuantity" : 1,
+    "freeQuantityAvailable" : 0,
+    "freePromotionId" : 107,
+    "freePromotionName" : "X-A3-Y1",
     "promotionId" : 102,
     "promotionName" : "P-ALL3",
     "promotionCode" : "P-ALL3",
     "promotionType" : "SIMPLE_DISCOUNT",
     "source" : "PROMOTION",
-    "acrossLines" : false,
+    "acrossLines" : true,
     "convention" : {
       "cardNumber" : "MS-0001",
       "id" : 1,
@@ -3465,7 +3465,7 @@
       "getNavItemNo" : null,
       "freeByItemId" : { },
       "entitledByItemId" : {
-        "7" : 1
+        "7" : 0
       }
     } ],
     "lineResults" : [ {
@@ -3556,18 +3556,18 @@
       "itemId" : 7,
       "unitPrice" : 10.0,
       "priceIncludesVat" : false,
-      "discountPercentage" : 12.0,
-      "discountAmount" : null,
+      "discountPercentage" : null,
+      "discountAmount" : 5.95,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
       "freePromotionName" : null,
-      "promotionId" : 105,
-      "promotionName" : "P-F3-12",
-      "promotionCode" : "P-F3-12",
-      "promotionType" : "SIMPLE_DISCOUNT",
+      "promotionId" : 106,
+      "promotionName" : "X-D2-Z50",
+      "promotionCode" : "X-D2-Z50",
+      "promotionType" : "QUANTITY_PROMOTION",
       "source" : "PROMOTION",
-      "acrossLines" : false
+      "acrossLines" : true
     }, {
       "itemId" : 6,
       "unitPrice" : 45.0,
@@ -3638,7 +3638,7 @@
       "getNavItemNo" : null,
       "freeByItemId" : { },
       "entitledByItemId" : {
-        "7" : 1
+        "7" : 0
       }
     } ],
     "lineResults" : [ {
@@ -3729,18 +3729,18 @@
       "itemId" : 7,
       "unitPrice" : 10.0,
       "priceIncludesVat" : false,
-      "discountPercentage" : 12.0,
-      "discountAmount" : null,
+      "discountPercentage" : null,
+      "discountAmount" : 5.95,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
       "freePromotionName" : null,
-      "promotionId" : 105,
-      "promotionName" : "P-F3-12",
-      "promotionCode" : "P-F3-12",
-      "promotionType" : "SIMPLE_DISCOUNT",
+      "promotionId" : 106,
+      "promotionName" : "X-D2-Z50",
+      "promotionCode" : "X-D2-Z50",
+      "promotionType" : "QUANTITY_PROMOTION",
       "source" : "PROMOTION",
-      "acrossLines" : false
+      "acrossLines" : true
     }, {
       "itemId" : 6,
       "unitPrice" : 45.0,
@@ -3804,13 +3804,13 @@
       "getItemDefaultVat" : 19,
       "entitledUnits" : 1,
       "freeUnits" : 1,
-      "freeQuantity" : 1,
+      "freeQuantity" : 0,
       "freeQuantityAvailable" : 0,
       "discountPercentage" : null,
       "discountAmount" : null,
       "getNavItemNo" : null,
       "freeByItemId" : {
-        "9" : 1
+        "9" : 0
       },
       "entitledByItemId" : { }
     } ],
@@ -3884,16 +3884,16 @@
       "priceIncludesVat" : false,
       "discountPercentage" : 3.0,
       "discountAmount" : null,
-      "freeQuantity" : null,
-      "freeQuantityAvailable" : null,
-      "freePromotionId" : null,
-      "freePromotionName" : null,
+      "freeQuantity" : 1,
+      "freeQuantityAvailable" : 0,
+      "freePromotionId" : 107,
+      "freePromotionName" : "X-A3-Y1",
       "promotionId" : 102,
       "promotionName" : "P-ALL3",
       "promotionCode" : "P-ALL3",
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
-      "acrossLines" : false
+      "acrossLines" : true
     } ],
     "conventionId" : 1,
     "conventionCode" : "MIN-SANTE",
@@ -4126,18 +4126,18 @@
     "itemId" : 7,
     "unitPrice" : 10.0,
     "priceIncludesVat" : false,
-    "discountPercentage" : 12.0,
-    "discountAmount" : null,
+    "discountPercentage" : null,
+    "discountAmount" : 5.95,
     "freeQuantity" : null,
     "freeQuantityAvailable" : null,
     "freePromotionId" : null,
     "freePromotionName" : null,
-    "promotionId" : 105,
-    "promotionName" : "P-F3-12",
-    "promotionCode" : "P-F3-12",
-    "promotionType" : "SIMPLE_DISCOUNT",
+    "promotionId" : 106,
+    "promotionName" : "X-D2-Z50",
+    "promotionCode" : "X-D2-Z50",
+    "promotionType" : "QUANTITY_PROMOTION",
     "source" : "PROMOTION",
-    "acrossLines" : false,
+    "acrossLines" : true,
     "convention" : {
       "cardNumber" : "MS-0001",
       "id" : 1,
@@ -4412,16 +4412,16 @@
     "priceIncludesVat" : false,
     "discountPercentage" : 3.0,
     "discountAmount" : null,
-    "freeQuantity" : null,
-    "freeQuantityAvailable" : null,
-    "freePromotionId" : null,
-    "freePromotionName" : null,
+    "freeQuantity" : 1,
+    "freeQuantityAvailable" : 0,
+    "freePromotionId" : 107,
+    "freePromotionName" : "X-A3-Y1",
     "promotionId" : 102,
     "promotionName" : "P-ALL3",
     "promotionCode" : "P-ALL3",
     "promotionType" : "SIMPLE_DISCOUNT",
     "source" : "PROMOTION",
-    "acrossLines" : false,
+    "acrossLines" : true,
     "convention" : {
       "cardNumber" : "MS-0001",
       "id" : 1,
@@ -5765,7 +5765,7 @@
       "getNavItemNo" : null,
       "freeByItemId" : { },
       "entitledByItemId" : {
-        "7" : 1
+        "7" : 0
       }
     } ],
     "lineResults" : [ {
@@ -5852,18 +5852,18 @@
       "itemId" : 7,
       "unitPrice" : 10.0,
       "priceIncludesVat" : false,
-      "discountPercentage" : 12.0,
-      "discountAmount" : null,
+      "discountPercentage" : null,
+      "discountAmount" : 5.95,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
       "freePromotionName" : null,
-      "promotionId" : 105,
-      "promotionName" : "P-F3-12",
-      "promotionCode" : "P-F3-12",
-      "promotionType" : "SIMPLE_DISCOUNT",
+      "promotionId" : 106,
+      "promotionName" : "X-D2-Z50",
+      "promotionCode" : "X-D2-Z50",
+      "promotionType" : "QUANTITY_PROMOTION",
       "source" : "PROMOTION",
-      "acrossLines" : false
+      "acrossLines" : true
     }, {
       "itemId" : 6,
       "unitPrice" : 45.0,
@@ -5938,7 +5938,7 @@
       "getNavItemNo" : null,
       "freeByItemId" : { },
       "entitledByItemId" : {
-        "7" : 1
+        "7" : 0
       }
     } ],
     "lineResults" : [ {
@@ -6025,18 +6025,18 @@
       "itemId" : 7,
       "unitPrice" : 10.0,
       "priceIncludesVat" : false,
-      "discountPercentage" : 12.0,
-      "discountAmount" : null,
+      "discountPercentage" : null,
+      "discountAmount" : 5.95,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
       "freePromotionName" : null,
-      "promotionId" : 105,
-      "promotionName" : "P-F3-12",
-      "promotionCode" : "P-F3-12",
-      "promotionType" : "SIMPLE_DISCOUNT",
+      "promotionId" : 106,
+      "promotionName" : "X-D2-Z50",
+      "promotionCode" : "X-D2-Z50",
+      "promotionType" : "QUANTITY_PROMOTION",
       "source" : "PROMOTION",
-      "acrossLines" : false
+      "acrossLines" : true
     }, {
       "itemId" : 6,
       "unitPrice" : 45.0,
@@ -6104,13 +6104,13 @@
       "getItemDefaultVat" : 19,
       "entitledUnits" : 1,
       "freeUnits" : 1,
-      "freeQuantity" : 1,
+      "freeQuantity" : 0,
       "freeQuantityAvailable" : 0,
       "discountPercentage" : null,
       "discountAmount" : null,
       "getNavItemNo" : null,
       "freeByItemId" : {
-        "9" : 1
+        "9" : 0
       },
       "entitledByItemId" : { }
     } ],
@@ -6184,16 +6184,16 @@
       "priceIncludesVat" : false,
       "discountPercentage" : 3.0,
       "discountAmount" : null,
-      "freeQuantity" : null,
-      "freeQuantityAvailable" : null,
-      "freePromotionId" : null,
-      "freePromotionName" : null,
+      "freeQuantity" : 1,
+      "freeQuantityAvailable" : 0,
+      "freePromotionId" : 107,
+      "freePromotionName" : "X-A3-Y1",
       "promotionId" : 102,
       "promotionName" : "P-ALL3",
       "promotionCode" : "P-ALL3",
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
-      "acrossLines" : false
+      "acrossLines" : true
     } ],
     "convention" : {
       "cardNumber" : "MS-0001",
@@ -8211,7 +8211,7 @@
       "getNavItemNo" : null,
       "freeByItemId" : { },
       "entitledByItemId" : {
-        "7" : 1
+        "7" : 0
       }
     } ],
     "lineResults" : [ {
@@ -8307,19 +8307,19 @@
       "itemId" : 7,
       "unitPrice" : 10.0,
       "priceIncludesVat" : false,
-      "discountPercentage" : 12.0,
-      "discountAmount" : null,
+      "discountPercentage" : null,
+      "discountAmount" : 5.95,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
       "freePromotionName" : null,
-      "promotionId" : 105,
-      "promotionName" : "P-F3-12",
-      "promotionCode" : "P-F3-12",
-      "promotionType" : "SIMPLE_DISCOUNT",
+      "promotionId" : 106,
+      "promotionName" : "X-D2-Z50",
+      "promotionCode" : "X-D2-Z50",
+      "promotionType" : "QUANTITY_PROMOTION",
       "source" : "PROMOTION",
-      "acrossLines" : false,
-      "conventionAmount" : 9.844
+      "acrossLines" : true,
+      "conventionAmount" : 5.593
     }, {
       "itemId" : 6,
       "unitPrice" : 45.0,
@@ -8399,7 +8399,7 @@
       "getNavItemNo" : null,
       "freeByItemId" : { },
       "entitledByItemId" : {
-        "7" : 1
+        "7" : 0
       }
     } ],
     "lineResults" : [ {
@@ -8495,19 +8495,19 @@
       "itemId" : 7,
       "unitPrice" : 10.0,
       "priceIncludesVat" : false,
-      "discountPercentage" : 12.0,
-      "discountAmount" : null,
+      "discountPercentage" : null,
+      "discountAmount" : 5.95,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
       "freePromotionName" : null,
-      "promotionId" : 105,
-      "promotionName" : "P-F3-12",
-      "promotionCode" : "P-F3-12",
-      "promotionType" : "SIMPLE_DISCOUNT",
+      "promotionId" : 106,
+      "promotionName" : "X-D2-Z50",
+      "promotionCode" : "X-D2-Z50",
+      "promotionType" : "QUANTITY_PROMOTION",
       "source" : "PROMOTION",
-      "acrossLines" : false,
-      "conventionAmount" : 9.837
+      "acrossLines" : true,
+      "conventionAmount" : 5.589
     }, {
       "itemId" : 6,
       "unitPrice" : 45.0,
@@ -8580,13 +8580,13 @@
       "getItemDefaultVat" : 19,
       "entitledUnits" : 1,
       "freeUnits" : 1,
-      "freeQuantity" : 1,
+      "freeQuantity" : 0,
       "freeQuantityAvailable" : 0,
       "discountPercentage" : null,
       "discountAmount" : null,
       "getNavItemNo" : null,
       "freeByItemId" : {
-        "9" : 1
+        "9" : 0
       },
       "entitledByItemId" : { }
     } ],
@@ -8664,17 +8664,17 @@
       "priceIncludesVat" : false,
       "discountPercentage" : 3.0,
       "discountAmount" : null,
-      "freeQuantity" : null,
-      "freeQuantityAvailable" : null,
-      "freePromotionId" : null,
-      "freePromotionName" : null,
+      "freeQuantity" : 1,
+      "freeQuantityAvailable" : 0,
+      "freePromotionId" : 107,
+      "freePromotionName" : "X-A3-Y1",
       "promotionId" : 102,
       "promotionName" : "P-ALL3",
       "promotionCode" : "P-ALL3",
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
-      "acrossLines" : false,
-      "conventionAmount" : 32.551
+      "acrossLines" : true,
+      "conventionAmount" : 16.276
     } ],
     "conventionId" : 1,
     "conventionCode" : "MIN-SANTE",
@@ -8971,18 +8971,18 @@
     "itemId" : 7,
     "unitPrice" : 10.0,
     "priceIncludesVat" : false,
-    "discountPercentage" : 12.0,
-    "discountAmount" : null,
+    "discountPercentage" : null,
+    "discountAmount" : 5.95,
     "freeQuantity" : null,
     "freeQuantityAvailable" : null,
     "freePromotionId" : null,
     "freePromotionName" : null,
-    "promotionId" : 105,
-    "promotionName" : "P-F3-12",
-    "promotionCode" : "P-F3-12",
-    "promotionType" : "SIMPLE_DISCOUNT",
+    "promotionId" : 106,
+    "promotionName" : "X-D2-Z50",
+    "promotionCode" : "X-D2-Z50",
+    "promotionType" : "QUANTITY_PROMOTION",
     "source" : "PROMOTION",
-    "acrossLines" : false,
+    "acrossLines" : true,
     "convention" : {
       "cardNumber" : "MS-0001",
       "id" : 1,
@@ -9341,16 +9341,16 @@
     "priceIncludesVat" : false,
     "discountPercentage" : 3.0,
     "discountAmount" : null,
-    "freeQuantity" : null,
-    "freeQuantityAvailable" : null,
-    "freePromotionId" : null,
-    "freePromotionName" : null,
+    "freeQuantity" : 1,
+    "freeQuantityAvailable" : 0,
+    "freePromotionId" : 107,
+    "freePromotionName" : "X-A3-Y1",
     "promotionId" : 102,
     "promotionName" : "P-ALL3",
     "promotionCode" : "P-ALL3",
     "promotionType" : "SIMPLE_DISCOUNT",
     "source" : "PROMOTION",
-    "acrossLines" : false,
+    "acrossLines" : true,
     "convention" : {
       "cardNumber" : "MS-0001",
       "id" : 1,

@@ -705,7 +705,7 @@
       "getNavItemNo" : null,
       "freeByItemId" : { },
       "entitledByItemId" : {
-        "7" : 1
+        "7" : 0
       }
     } ],
     "lineResults" : [ {
@@ -792,18 +792,18 @@
       "itemId" : 7,
       "unitPrice" : 10.0,
       "priceIncludesVat" : false,
-      "discountPercentage" : 12.0,
-      "discountAmount" : null,
+      "discountPercentage" : null,
+      "discountAmount" : 5.95,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
       "freePromotionName" : null,
-      "promotionId" : 105,
-      "promotionName" : "P-F3-12",
-      "promotionCode" : "P-F3-12",
-      "promotionType" : "SIMPLE_DISCOUNT",
+      "promotionId" : 106,
+      "promotionName" : "X-D2-Z50",
+      "promotionCode" : "X-D2-Z50",
+      "promotionType" : "QUANTITY_PROMOTION",
       "source" : "PROMOTION",
-      "acrossLines" : false
+      "acrossLines" : true
     }, {
       "itemId" : 6,
       "unitPrice" : 45.0,
@@ -864,7 +864,7 @@
       "getNavItemNo" : null,
       "freeByItemId" : { },
       "entitledByItemId" : {
-        "7" : 1
+        "7" : 0
       }
     } ],
     "lineResults" : [ {
@@ -951,18 +951,18 @@
       "itemId" : 7,
       "unitPrice" : 10.0,
       "priceIncludesVat" : false,
-      "discountPercentage" : 12.0,
-      "discountAmount" : null,
+      "discountPercentage" : null,
+      "discountAmount" : 5.95,
       "freeQuantity" : null,
       "freeQuantityAvailable" : null,
       "freePromotionId" : null,
       "freePromotionName" : null,
-      "promotionId" : 105,
-      "promotionName" : "P-F3-12",
-      "promotionCode" : "P-F3-12",
-      "promotionType" : "SIMPLE_DISCOUNT",
+      "promotionId" : 106,
+      "promotionName" : "X-D2-Z50",
+      "promotionCode" : "X-D2-Z50",
+      "promotionType" : "QUANTITY_PROMOTION",
       "source" : "PROMOTION",
-      "acrossLines" : false
+      "acrossLines" : true
     }, {
       "itemId" : 6,
       "unitPrice" : 45.0,
@@ -1016,13 +1016,13 @@
       "getItemDefaultVat" : 19,
       "entitledUnits" : 1,
       "freeUnits" : 1,
-      "freeQuantity" : 1,
+      "freeQuantity" : 0,
       "freeQuantityAvailable" : 0,
       "discountPercentage" : null,
       "discountAmount" : null,
       "getNavItemNo" : null,
       "freeByItemId" : {
-        "9" : 1
+        "9" : 0
       },
       "entitledByItemId" : { }
     } ],
@@ -1096,16 +1096,16 @@
       "priceIncludesVat" : false,
       "discountPercentage" : 3.0,
       "discountAmount" : null,
-      "freeQuantity" : null,
-      "freeQuantityAvailable" : null,
-      "freePromotionId" : null,
-      "freePromotionName" : null,
+      "freeQuantity" : 1,
+      "freeQuantityAvailable" : 0,
+      "freePromotionId" : 107,
+      "freePromotionName" : "X-A3-Y1",
       "promotionId" : 102,
       "promotionName" : "P-ALL3",
       "promotionCode" : "P-ALL3",
       "promotionType" : "SIMPLE_DISCOUNT",
       "source" : "PROMOTION",
-      "acrossLines" : false
+      "acrossLines" : true
     } ]
   },
   "cart-one-item" : {
@@ -1160,7 +1160,7 @@
       "getNavItemNo" : null,
       "freeByItemId" : { },
       "entitledByItemId" : {
-        "7" : 1
+        "7" : 0
       }
     } ],
     "lineResults" : [ ]

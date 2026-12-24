@@ -211,7 +211,10 @@ class PromotionNavTargetTest {
 		assertEquals("N2", adj.get(0).getGetNavItemNo());
 		assertNull(adj.get(0).getGetItemId());
 		assertEquals(2, adj.get(0).getEntitledUnits().intValue());
-		assertEquals(Collections.singletonMap(12L, 1), adj.get(0).getEntitledByItemId());
+		assertEquals(Collections.singletonMap(12L, 0), adj.get(0).getEntitledByItemId());
+		PriceCalculateResponseDTO given = engine.calculateCartPromotion(500.0, Arrays.asList(line(10, 2), line(12, 1)), new ArrayList<>(),
+				null).getLineResults().get(1);
+		assertPromotion(x, given); // 3.12.0, step 5: in the line's own answer
 	}
 
 	@Test

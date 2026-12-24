@@ -948,10 +948,7 @@ With more than 6 such lines and several free offers that reach them at several l
   missing pieces on the line that shows the hint. "2 + 2" at 40 %: at 3 pieces the percentage wins (180), the hint is sent, and the
   4th piece makes two free (200).
 - **An ERP discount never leaves the offer**: as before. With both, the higher one is the line's; the ERP's then stays in the offer.
-- **A "buy A, get B" is not looked at in this comparison**; it is given after, on the lines as they are. One article that is in a
-  "buy N, get M free" and is also the article given of a "buy A, get B" may then pay more than the best way: B at 100 x 3 in "2 + 1"
-  and at 50 % for each A: 100 without a discount of its own (one free, two at 50 %), 150 with 40 % (it leaves the free offer: 180
-  against 200, then the three at 50 %). To avoid: the two kinds of offers on the same article.
+- **A "buy A, get B" on such a line** is compared too (topic 2, step 5): the two never on one line.
 - **Two lines at one price**: in a cart with a discount per item, the free or reduced pieces of any offer go to the one with the
   lowest percentage first, then by the item, never by the place in the cart (`rank`): B and C at 100, C with 50 %, one piece free:
   always B's, 50 to pay. A cart without such a discount: the first line of the cart, as before.
@@ -962,7 +959,7 @@ With more than 6 such lines and several free offers that reach them at several l
   `ItemDiscountCrossTest` (the two kinds of offers in one cart, 1,000 drawn carts in 4 orders each).
 
 **"Buy A, get B" against a discount per item** (3.12.0, ZEN). B at a percentage or an amount, and B has a discount of its own
-(`item_discount`): the back end decides, in the cart pass and in the line's own price (`chooseCrossDiscounts`). Compared in money on
+(`item_discount`): the back end decides, in the cart pass and in the line's own price (`giveCross`). Compared in money on
 B's line, VAT included, to the millime: the offer on the pieces it gives, or the item's percentage on every paid piece. The larger
 wins, a tie keeps the item's; one discount per line. A bought once, B at 100 with 20 %:
 
@@ -975,7 +972,7 @@ wins, a tie keeps the item's; one discount per line. A bought once, B at 100 wit
 
 - **The answer**: `lineResults` holds B's price. The offer wins: `source` `PROMOTION`, `discountAmount` (the whole line's, VAT included),
   its promotion, no percentage. The item's wins: as any discount per item. Either way `entitledByItemId` says **0** for B: the till
-  adds nothing. An item without a discount of its own keeps its units there and its price in `lineResults`, as before.
+  adds nothing. The same for every B since step 5 of topic 2 ("The best price between promotions").
 
   ```json
   {"lineResults":[{"itemId":1,"source":"BASE_PRICE","acrossLines":false},
@@ -986,10 +983,9 @@ wins, a tie keeps the item's; one discount per line. A bought once, B at 100 wit
   ```
 - A till of 3.11.0 gives the right price with it: it never adds an offer to a line that has a discount.
 - The item's percentage wins: the line is not held by the offer: a member's or a convention's price may reach it.
-- B is any variant of an ERP item number: the piece a variant leaves for its own percentage goes to the next one, cheapest first. Two
-  offers on B: the one that gives more.
-- **As before**: an ERP discount (it keeps the line, whatever the offer); B's own promotion when it beats its percentage (it keeps the
-  line too); B free; the ticket promotion, after, on the total.
+- B is any variant of an ERP item number: the piece a variant leaves for its own percentage goes to the next one, cheapest first.
+- Two offers on B, B's own promotion, the members' and the convention's prices: step 5 of topic 2, below.
+- **As before**: an ERP discount (it keeps the line, whatever the offer); the ticket promotion, after, on the total.
 - The price call reads the "buy A, get B" promotions for an item with a discount of its own only. Tests: `ItemDiscountCrossTest`
   (2,000 drawn carts, the 3.11.0 till's rules replayed).
 
@@ -1082,6 +1078,40 @@ when the cart then pays less. Never for a wider level or a lower priority. Befor
 - A line at an ERP price or discount keeps its path: an equal percentage or amount before the free pieces, and it never leaves an offer.
 - The limits are those of "A free promotion against a discount per item": every way up to 6 lines that may leave, 200 ways at most.
 - No query more. Test: `PromotionTieTest`, `ItemDiscountFreeOfferTest`, the time `PromotionCartSpeedTest`.
+
+**"Buy A, get B" against B's other prices** (step 5; `giveCross`, `linePrices`). The back end decides, no longer the till. B at 100:
+
+| Cart | Before | Now |
+|---|---|---|
+| 1 A, 1 B at 25 % by its own promotion, the offer -50 % | 75 | 50 |
+| 1 A, 1 B, the member's price 40, the offer -50 % | 50 | 40 |
+| 0, 1, 2, 3 A and 3 B, "2+1" on B, the offer -50 % for each A | 200, 150, 100, 100 | 200, 200, 200, 150 |
+| 1 A, 2 B at their own 20 %, one B free | 80 | 80 |
+| 1 A, 2 B, one offer "one free", another -50 % on one | 100 or 150, by the id | 100 |
+| 1 A, B on two lines of 1 | 100 with -50 %, 0 with one free | 150, 100 |
+
+- **One discount per piece.** A percentage or an amount is one per line: 3 B at their own 20 %, one entitled to -50 %, pay 240. A free
+  piece is free, the other pieces keep the discount or the promotion the line would have without any A.
+- **One offer per item B**, whatever its target (the item or its ERP number): the highest priority, then the lowest amount to pay,
+  then the smallest id. Several B linked by an offer on their ERP number: up to 64 choices tried together, else one B after the other.
+- **An offer at a discount** is taken when it takes strictly more off the line than the best of its other prices: public (own
+  discount, promotion), member, convention. Else its pieces go to the next line of B, the cheapest piece first. Equal: the item's own
+  discount, then the promotion, then the offer.
+- **A free piece** goes to the cheapest piece of B; such a line keeps its public price, no member's or convention's, as before.
+- **Never with a "buy N, get M free" on one line**: the cart pays the lower of the two, line by line (step 4's comparison, on the public
+  prices). The limit: B split on two lines may pay less than on one, each line having its own offer.
+- **An ERP price or discount** keeps its line against an offer at a discount, as before; a free piece is given.
+- The pieces of a line that takes an offer are not counted for the minimum quantity of a member's or a convention's promotion, as before.
+- **A convention's monthly amount** counts B at what it pays now: its free pieces are no longer in it.
+
+The answer: `lineResults` holds each line's one winner. An offer at a discount: `discountAmount` (the whole line's, VAT included), its
+promotion, no percentage. A free piece: `freeQuantity`, `freePromotionId`, `freePromotionName` (the offer), `freeQuantityAvailable` 0;
+`promotionId` is the line's own promotion, else the offer. `crossProductAdjustments` stays for the messages only
+(`freeQuantityAvailable`, an offer at a discount whose B is not in the cart), with **0 piece** everywhere: a till of before adds nothing.
+
+The price at the scan reads these offers for an item with a discount of its own, a member or a convention, as before: no query more.
+For another item the price comes 0.4 s later, with the cart pass. The explanation of a line ("The promotions of an item") reads them in a
+cart, one query, so it always says the cart's price. Test: `PromotionCrossBestPriceTest`, `ItemDiscountCrossTest`.
 
 ### Key Design Decisions
 

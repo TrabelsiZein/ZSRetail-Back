@@ -152,6 +152,9 @@ class PromotionFixedOrderTest {
 		a.setGetItem(f.items.get(6L));
 		Promotion b = f.onItem(buyGet(PromotionScope.ITEM, 1, PromotionBenefitType.PERCENTAGE_DISCOUNT, 50), 4);
 		b.setGetItem(f.items.get(6L));
+		// 3.12.0, step 5: the lowest amount first (50 %), then the smallest id
+		assertSmallest(b.getCode(), () -> pass(line(4, 1), line(6, 1)).getCrossProductAdjustments().get(0).getPromotionCode());
+		b.setDiscountPercentage(20.0);
 		assertSmallest(a.getCode(), () -> pass(line(4, 1), line(6, 1)).getCrossProductAdjustments().get(0).getPromotionCode());
 		b.setPriority(1);
 		assertSmallest(b.getCode(), () -> pass(line(4, 1), line(6, 1)).getCrossProductAdjustments().get(0).getPromotionCode());

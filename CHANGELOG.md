@@ -59,6 +59,11 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   pays the lowest total, line by line: 3 at 100 with "2+1" and 10 % is 200, no longer 270; "1+1" and 30 % on 100 + 100 + 20 is 114. A
   line may leave the offer for its item's own discount or for an equal promotion, never for a wider one nor a lower priority: 5 at 100
   with "4+1" on the item, its own 5 % and 30 % on the famille is 400. A piece paid for the offer has no other discount.
+- **The best price between promotions (ZEN), step 5: "buy A, get B".** Decided by the back end against all of B's prices: its own
+  discount, its promotion, the member's and the convention's price, a "buy N, get M free" (never both on one line). B at 100 with 25 % and
+  the offer -50 %: 50. One offer per item B: the highest priority, then the lowest amount. B on two lines gets the offer once, no longer
+  twice. The answer of the cart pass holds it in `lineResults`; `crossProductAdjustments` is for the messages, 0 piece to apply
+  (`docs/modules/promotion.md`, "The best price between promotions").
 
 ### Before deployment (a database at 3.11.0)
 1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0

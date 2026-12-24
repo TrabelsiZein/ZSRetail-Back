@@ -344,7 +344,7 @@ class PromotionAllItemsScopeTest {
 		assertEquals(20L, adj.get(0).getGetItemId().longValue());
 		assertEquals(1, adj.get(0).getEntitledUnits().intValue());
 		assertEquals(1, adj.get(0).getFreeUnits().intValue());
-		assertEquals(1, adj.get(0).getFreeQuantity().intValue(), "the Y piece in the cart is free");
+		assertEquals(0, adj.get(0).getFreeQuantity().intValue(), "3.12.0: for the message only, the free piece is in Y's line");
 		assertEquals(0, adj.get(0).getFreeQuantityAvailable().intValue());
 
 		adj = engine.calculateCartPromotion(400.0, Collections.singletonList(line(20, 4)), new ArrayList<>())
@@ -354,7 +354,8 @@ class PromotionAllItemsScopeTest {
 	}
 
 	@Test
-	@DisplayName("Cross-product free pieces (2026-10-12): free Y = min(freeUnits, Y's pieces in the cart); Y absent: none free, all available")
+	@DisplayName("Cross-product free pieces (2026-10-12): free Y = min(freeUnits, Y's pieces in the cart), in Y's own line since 3.12.0;"
+			+ " Y absent: none free, all available")
 	void crossProductFreeOnlyWhenScanned() {
 		Promotion x = freePromotion("XFREE", 2, 1);
 		x.setGetItem(items.get(20L));
@@ -366,18 +367,25 @@ class PromotionAllItemsScopeTest {
 		assertEquals(2, absent.getFreeQuantityAvailable().intValue(), "2 pieces of Y are free when scanned");
 
 		CrossProductAdjustmentDTO one = cross(line(10, 4), line(20, 1));
-		assertEquals(1, one.getFreeQuantity().intValue());
+		assertEquals(0, one.getFreeQuantity().intValue());
+		assertEquals(1, freeOfY(line(10, 4), line(20, 1)));
 		assertEquals(1, one.getFreeQuantityAvailable().intValue());
 
 		CrossProductAdjustmentDTO more = cross(line(10, 4), line(20, 5));
-		assertEquals(2, more.getFreeQuantity().intValue(), "the other 3 pieces of Y are paid");
+		assertEquals(2, freeOfY(line(10, 4), line(20, 5)), "the other 3 pieces of Y are paid");
 		assertEquals(0, more.getFreeQuantityAvailable().intValue());
 
 		CartCalculateRequestDTO.CartItemDTO decimalY = line(20, 1);
 		decimalY.setQuantity(new BigDecimal("1.5"));
 		CrossProductAdjustmentDTO fraction = cross(line(10, 4), decimalY);
-		assertEquals(0, fraction.getFreeQuantity().intValue(), "never a free piece on a fraction");
+		assertEquals(0, freeOfY(line(10, 4), decimalY), "never a free piece on a fraction");
 		assertEquals(2, fraction.getFreeQuantityAvailable().intValue());
+	}
+
+	private int freeOfY(CartCalculateRequestDTO.CartItemDTO... lines) {
+		Integer free = engine.calculateCartPromotion(500.0, Arrays.asList(lines), new ArrayList<>(), null).getLineResults().get(1)
+				.getFreeQuantity();
+		return free == null ? 0 : free;
 	}
 
 	private CrossProductAdjustmentDTO cross(CartCalculateRequestDTO.CartItemDTO... lines) {
