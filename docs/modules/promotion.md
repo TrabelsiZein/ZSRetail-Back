@@ -476,6 +476,9 @@ voulez-vous faire ?" and shows five cards, each with an example. **A card is nev
 
 - **The parts of the form**, from top to bottom: the cards; "Les détails", three questions, "Quand ?", "Quoi ?" and "Sur quoi ?"
   (the target, "Choisir par"; the ticket has none); "Nom et dates" ("Nom, dates et magasins" at a head office); "Options".
+- **100 % on another item is "Offert"** (3.12.0, `benefitToSend`): saved, shown and tried as 1 free piece each time; as a percentage it gave
+  another total (139.800 / 125.820). A promotion already used in a sale keeps its 100 %. One saved before changes only when it is
+  saved again.
 - **One sentence under the details** says on which pieces the discount goes (`whereKey`): a percentage on every piece, an amount
   once per ticket line and not per piece (on another article: on each piece discounted), the free pieces the cheapest ones, the ticket discount on top of the articles' ones.
 - **Another card chosen** (`offerChanges`): the target is kept, except to and from the ticket. The value stays when the new card has
@@ -1105,6 +1108,15 @@ screen its two messages only. The payment page accepts the code of a "buy A, get
 calculation; when it fails, the screen stays and says it, and pressed again it asks again: the payment page never opens on a price that
 was not calculated. "Retour aux tables" waits the same way. On the payment page, "Valider", Enter, the hold and the split wait for the
 last calculation; a failed one blocks the payment, with "Recalculer".
+
+**The payment page calculates the ticket when it opens**, whatever the way to it ("Retour" then "Paiement" at once, the customer list, the
+browser's back button): one cart calculation more for each payment, nothing leaves before its answer. A total it changes is said ("Total
+recalculé"); an unchanged ticket keeps the POS screen's amounts to the last digit. The check of a promo code waits 30 seconds at most, then
+"Recalculer" checks it again. Test: `tools/pos-to-sale-check.mjs` (front).
+
+**A discount typed by hand goes with a new quantity or another customer**, also when the new price is not answered; said each time.
+
+**The receipt** leaves out a line of quantity 0: the sale has one beside the free line when every piece of a line is free.
 
 **A line with a discount typed by hand** (part 4; `CartItemDTO.manualDiscount`, `CartLine.manual`). The till says it for each line of the
 cart, on every price question (`priceLine`, `libs/free-pieces.js`: source `MANUAL` and a discount above 0).
