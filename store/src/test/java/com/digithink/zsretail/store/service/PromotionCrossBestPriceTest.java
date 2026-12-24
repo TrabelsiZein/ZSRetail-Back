@@ -242,14 +242,18 @@ class PromotionCrossBestPriceTest {
 	}
 
 	@Test
-	@DisplayName("At an ERP price or discount as before: 15 % keeps the line against -50 %; a free piece is given, 85")
+	@DisplayName("An ERP discount is compared as the item's own: 15 % against -50 % is 50; a free piece is given, 85; \"1+1\" wins over it, 100")
 	void erpLine() {
 		Promotion offer = offer(50);
 		f.erpDiscount.put(B, 15.0);
-		assertCart(85, line(A, 1), line(B, 1));
+		assertCart(50, line(A, 1), line(B, 1));
+		assertCart(150, line(A, 1), line(B, 2)); // one discount per piece: 50 off one, or 15 % on both (170)
 		offer.setActive(false);
-		oneFree();
+		Promotion free = oneFree();
 		assertCart(85, line(A, 1), line(B, 2));
+		free.setActive(false);
+		onB(f.free("B1+1", PromotionScope.ITEM, 1, 1));
+		assertCart(100, line(B, 2)); // 170 with the ERP's: an "N+M" still wins over it
 	}
 
 	@Test

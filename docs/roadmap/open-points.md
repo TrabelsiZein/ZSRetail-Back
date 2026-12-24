@@ -71,8 +71,8 @@ Logged 2026-12-24. The back end and the front are built (`docs/modules/promotion
   not kept: these runs must read the wider levels for lines that need none today (8 lines of 8 families: 28 queries, 19 today), and a
   large cart with a member took up to twice the time. The code is on the local branch `draft/point4-other-price-against-free` of the
   working copy, not pushed. To take it up again: one query for all the member's promotions, first.
-- **"Buy A, get B at a percentage or an amount" on a B at an ERP price or discount**: the ERP's stays, whatever the offer gives, as before
-  3.12.0 (B at 100, the ERP's 20 %, the offer's 50 %: 80). A free piece of B is given.
+- **A "buy N, get M free" always wins over an ERP discount**, as before 3.12.0, even when the ERP's would pay less: 2 at 100, "1+1", the
+  ERP's 60 %: 100, not 80. Against the item's own discount and a "buy A, get B" the lowest amount wins.
 - **A code typed for a table** is not kept with the held ticket: after a part of the table is paid, it is typed again for the rest.
 - **The fiscal stamp changed while a POS is open**: the POS keeps the old amount until its page is reloaded (`docs/deploy-note.md`).
 - **The same B on two lines may pay less than on one**: each line has its own offer. Accepted.

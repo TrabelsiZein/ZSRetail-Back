@@ -38,11 +38,11 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   gain leave the offer ("2 + 1", X at 100 with 10 % x 3 and Y at 20 with 50 %: 210, Y at its percentage and one X free; not 280):
   every way they may leave is tried, as many as the size of the cart allows in the time. The order of the
   lines changes no total, a "buy A, get B" in the same cart included. The hint "one more piece is free" is sent only when that piece
-  would be free. An ERP discount is as before. A line leaves the offer for its own discount, never for a wider promotion
+  would be free. The offer still always wins over an ERP discount. A line leaves the offer for its own discount, never for a wider promotion
   (`docs/modules/promotion.md`, "A free promotion against a discount per item").
 - "Buy A, get B at a percentage or an amount" when B has such a discount: the one that gives more money on B's line, a tie keeps the
   item's, never both. The back end decides: B's price is in `lineResults`, 0 piece in `entitledByItemId`; a till of 3.11.0 is right
-  with it. When the item's wins, a member's or a convention's price may reach the line. An ERP discount is as before.
+  with it. When the item's wins, a member's or a convention's price may reach the line. An ERP discount is compared the same way.
 - An item in clearance: its discount percentage is off the public price, the customer gets the better of the two prices, never both.
 - `POST /price-calculate/explain`: `itemDiscount`, the item's own discount in force, its dates, whether it is the line's.
 - **The best price between promotions (ZEN), step 1: the ticket promotion.** Between equal priorities the lowest amount to pay, no longer
@@ -73,7 +73,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **The best price between promotions: a line at an ERP price or discount follows the same rules.** The choice between promotions was
   apart for these lines (an equal percentage first, never out of an offer). Now the level, the priority, then the lowest amount: 2 X
   and 1 Y at an ERP price of 100, "2+1" on both and 10 % on Y: 200, no longer 290. As before: the ERP discount against a percentage or
-  an amount, the better of the two; free pieces win over it; it keeps B against a "buy A, get B" at a discount.
+  an amount, the better of the two; free pieces win over it. Against a "buy A, get B" at a discount it is now compared as the item's own
+  discount: B at 100 with the ERP's 20 % and the offer -50 % is 50, no longer 80.
 - **The promo codes typed are sent with the ticket** (`appliedCodes`: the sale, the hold, the held ticket saved again or paid, the
   exchange's sale, the split bill): a code that no line carries counts in the check of the member prices, so a right price is no longer
   refused with `MEMBER_SALE_PRICE_CHANGED`. The engine checks each code itself. A table's ticket discount with a code is now shared

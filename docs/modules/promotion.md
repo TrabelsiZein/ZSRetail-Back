@@ -973,7 +973,7 @@ wins, a tie keeps the item's; one discount per line. A bought once, B at 100 wit
 - The item's percentage wins: the line is not held by the offer: a member's or a convention's price may reach it.
 - B is any variant of an ERP item number: the piece a variant leaves for its own percentage goes to the next one, cheapest first.
 - Two offers on B, B's own promotion, the members' and the convention's prices: step 5 of topic 2, below.
-- **As before**: an ERP discount (it keeps the line, whatever the offer); the ticket promotion, after, on the total.
+- An ERP discount is compared the same way (since topic 2, below; it kept the line before). The ticket promotion: after, on the total.
 - The price call reads the "buy A, get B" promotions for an item with a discount of its own only. Tests: `ItemDiscountCrossTest`
   (2,000 drawn carts, the 3.11.0 till's rules replayed).
 
@@ -1092,7 +1092,8 @@ when the cart then pays less. Never for a wider level or a lower priority. Befor
 - **A free piece** (saved under the offer, 3.12.0) goes to the cheapest piece of B; such a line keeps its public price, no member's or convention's, as before.
 - **Never with a "buy N, get M free" on one line**: the cart pays the lower of the two, line by line (step 4's comparison, on the public
   prices). The limit: B split on two lines may pay less than on one, each line having its own offer.
-- **An ERP price or discount** keeps its line against an offer at a discount, as before; a free piece is given.
+- **An ERP price or discount** is compared with an offer at a discount as the item's own discount (since 2026-12-24): the lowest amount, B at
+  100 with the ERP's 20 % and the offer -50 %: 50 (80 before). A "buy N, get M free" still wins over an ERP discount.
 - The pieces of a line that takes an offer are not counted for the minimum quantity of a member's or a convention's promotion, as before.
 - **A convention's monthly amount** counts B at what it pays now: its free pieces are no longer in it.
 

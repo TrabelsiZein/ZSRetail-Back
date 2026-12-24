@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
  * <li>a line may leave it for its own discount, an equal promotion, or a "buy A, get B";</li>
  * <li>one "buy A, get B" per item B, of the highest priority; never on a line of a "buy N, get M free"; at a discount, only when
  * it takes more off than the line's other price;</li>
- * <li>an ERP discount (erp) is the line's own, but it never leaves for it, nor for a "buy A, get B" at a discount, which it never takes;</li>
+ * <li>an ERP discount (erp) is the line's own, but it never leaves a "buy N, get M free" for it alone;</li>
  * <li>a line with a discount typed by hand takes nothing; it counts as A and for a minimum quantity, never in a "buy N, get M free";</li>
  * <li>free or discounted pieces: the cheapest first, then the lowest percentage of its own, the item, the quantity.</li>
  * </ul>
@@ -265,7 +265,7 @@ final class CartCalculator {
 			long off = Math.max(full * line.own / 100, own == null ? 0 : off(own, full));
 			if (free > 0) {
 				left.merge(giving, -free, Long::sum);
-			} else if (pieces > 0 && giving.kind != Kind.FREE && !line.erp && pieces * off(giving, line.price) > off) {
+			} else if (pieces > 0 && giving.kind != Kind.FREE && pieces * off(giving, line.price) > off) {
 				off = pieces * off(giving, line.price);
 				left.merge(giving, -pieces, Long::sum);
 			} else if (taken[i] == LEFT && (line.own == 0 || line.erp)) {

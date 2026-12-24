@@ -745,8 +745,8 @@ public class PromotionCalculationService {
 	/**
 	 * Each offer's pieces on its lines, the cheapest piece first (cheapestFirst), at most a line's whole pieces. Free pieces first:
 	 * the line's other pieces keep their discount or promotion. Then the discounts: one per line, taken only when it takes
-	 * strictly more money off the line than its other price (other); else its pieces go to the next line. At an ERP price or
-	 * discount the line keeps it, as before.
+	 * strictly more money off the line than its other price (other); else its pieces go to the next line. An ERP
+	 * discount is compared as the item's own.
 	 */
 	private void giveCross(Cart cart, Map<CartLine, ItemPromotions> found, List<CartLine> lines, Map<Long, CrossOffer> choice,
 			Function<CartLine, PriceCalculateResponseDTO> other) {
@@ -769,9 +769,9 @@ public class PromotionCalculationService {
 			if (offer.free() || pieces == 0) {
 				continue;
 			}
-			PriceCalculateResponseDTO held = atErpPrice(line, cart.reads) ? null : other.apply(line);
-			double money = held == null ? 0 : offer.discount(line, held.getUnitPrice(), pieces);
-			if (held == null || money <= Quantities.roundAmount(lineDiscount(held, line.item, line.quantity))) {
+			PriceCalculateResponseDTO held = other.apply(line); // at its ERP price, with its ERP discount or the item's own, as any other
+			double money = offer.discount(line, held.getUnitPrice(), pieces);
+			if (money <= Quantities.roundAmount(lineDiscount(held, line.item, line.quantity))) {
 				found.get(line).crossLeft = offer;
 				continue;
 			}
@@ -2200,9 +2200,8 @@ public class PromotionCalculationService {
 		 */
 		final boolean manual;
 		private final int pieces;
-		/** Its price: the item's own discount, the ERP's price or discount; null: not looked at yet. */
+		/** Its item has a discount of its own; null: not looked at yet. */
 		Boolean ownDiscount;
-		Boolean erpPrice;
 
 		CartLine(Item item, BigDecimal quantity, double price, int index, boolean self) {
 			this(item, quantity, price, index, self, false);
@@ -2343,16 +2342,6 @@ public class PromotionCalculationService {
 		return line.ownDiscount;
 	}
 
-	/** The line's price or discount is the ERP's: it keeps it against a "buy A, get B" at a discount, as before (giveCross). */
-	private boolean atErpPrice(CartLine line, Reads reads) {
-		if (line.erpPrice == null) {
-			PricingResult price = pricing(line.item, line.quantity, reads);
-			line.erpPrice = !price.isFromItemDiscount() && ("SALES_PRICE".equals(price.getSource())
-					|| price.getDiscountPercentage() != null && price.getDiscountPercentage() > 0);
-		}
-		return line.erpPrice;
-	}
-
 	/**
 	 * A line in a free promotion that may leave it: for its item's own discount, a promotion of the same level and priority, or a
 	 * "buy A, get B" on it (step 5). Never for an ERP discount alone: a free promotion wins over it.
@@ -2361,11 +2350,9 @@ public class PromotionCalculationService {
 		return takenByFree(found) && (!found.others.isEmpty() || ownDiscount(line, cart.reads) || mayHaveCross(line, cart));
 	}
 
-	/** A "buy A, get B" may be the line's; at an ERP price or discount, only its free pieces, as before. */
+	/** A "buy A, get B" may be the line's. */
 	private boolean mayHaveCross(CartLine line, Cart cart) {
-		List<CrossOffer> offers = cart.on(line);
-		return !offers.isEmpty() && line.pieces() > 0
-				&& (offers.stream().anyMatch(CrossOffer::free) || !atErpPrice(line, cart.reads));
+		return !cart.on(line).isEmpty() && line.pieces() > 0;
 	}
 
 	/** Every line that left a free promotion has what it left it for (paid asked before); else this way of pricing the cart is none. */
