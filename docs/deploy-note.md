@@ -51,7 +51,7 @@ On this PC `devenv\build.ps1` does the same for the dev instances (`C:\zsretail-
   - *Why every page is reloaded*: a page of 3.11.0 left open does not say which lines have a manual discount and does not show every
     "buy A, get B" on the payment page. **The customer may pay more on such a page**: a code typed or removed at the payment loses the
     "buy A, get B" (200 paid instead of 150). The back end therefore refuses its sales, holds, updates, split bills and exchanges
-    (409 `POS_PAGE_OLD`): "Page de caisse à recharger : appuyez sur F5…", in the three languages, nothing saved.
+    (409 `POS_PAGE_OLD`): "Rechargez la page (F5), puis scannez à nouveau.", in the three languages (short: such a page shows it 3 seconds), nothing saved.
   - **F5 always brings the new page**: Tomcat answers a reload with the files just copied, without a restart (checked on Tomcat 9.0.43 with
     the `web.xml` we deliver). **Closing the window and opening it from the desktop icon may not**, the first time: Tomcat says no
     duration for `index.html` and the browser may show its own copy for some days. A page of 3.11.0 does not reload itself: press F5

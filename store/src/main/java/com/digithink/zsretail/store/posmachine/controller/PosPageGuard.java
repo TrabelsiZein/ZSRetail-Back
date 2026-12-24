@@ -39,10 +39,13 @@ public class PosPageGuard implements HandlerInterceptor {
 
 	public static final String CODE = "POS_PAGE_OLD";
 
-	/** What a page can only see in its own language of today: French, English, Arabic. */
-	static final String MESSAGE = "Page de caisse à recharger : appuyez sur F5, puis scannez à nouveau les articles."
-			+ " / POS page to reload: press F5, then scan the items again."
-			+ " / يجب إعادة تحميل صفحة الصندوق: اضغط على F5 ثم امسح المواد من جديد.";
+	/**
+	 * What a page can only see in its own language of today: French, English, Arabic. Short: the page of 3.11.0 shows it for
+	 * 3 seconds, and nothing here can change that.
+	 */
+	static final String MESSAGE = "Rechargez la page (F5), puis scannez à nouveau."
+			+ " / Reload the page (F5), then scan again."
+			+ " / أعد تحميل الصفحة (F5) ثم امسح من جديد.";
 
 	/** Where the totals computed by the page are saved. */
 	static final Map<Class<?>, Set<String>> CHECKED = checked();

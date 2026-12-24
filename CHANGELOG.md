@@ -145,6 +145,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   tickets already saved: nothing to run again.
 - The hint "one more piece is free" is on the same line whatever the order of the cart (it was on the cart's last line, and could show or
   not with the order). No price changes.
+- The refusal of an older POS page is short, "Rechargez la page (F5), puis scannez à nouveau.", in the three languages: a page of 3.11.0
+  shows it for 3 seconds only, too short for the text of before.
 
 ### Config
 - `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head

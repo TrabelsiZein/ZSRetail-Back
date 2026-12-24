@@ -89,9 +89,10 @@ class PosPageGuardTest {
 	void textInThreeLanguages() throws Exception {
 		String error = (String) new ObjectMapper().readValue(
 				call(new PosPageGuard(), SalesHeaderAPI.class, "processSale", null).getContentAsString(), Map.class).get("error");
-		assertTrue(error.contains("Page de caisse à recharger : appuyez sur F5"), error);
-		assertTrue(error.contains("POS page to reload: press F5"), error);
-		assertTrue(error.contains("إعادة تحميل"), error);
+		assertTrue(error.startsWith("Rechargez la page (F5), puis scannez à nouveau."), error);
+		assertTrue(error.contains("Reload the page (F5), then scan again."), error);
+		assertTrue(error.contains("أعد تحميل الصفحة (F5)"), error);
+		assertTrue(java.util.Arrays.stream(error.split(" / ")).allMatch(text -> text.length() <= 50), "read in the 3 seconds a page of 3.11.0 shows it: " + error);
 		assertTrue(!error.contains("\n"));
 	}
 
