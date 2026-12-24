@@ -1077,6 +1077,7 @@ when the cart then pays less. Never for a wider level or a lower priority. Befor
 - Equal totals: the most lines on their item's own discount, then the smallest promotion id.
 - A line at an ERP price or discount keeps its path: an equal percentage or amount before the free pieces, and it never leaves an offer.
 - The limits are those of "A free promotion against a discount per item": every way up to 6 lines that may leave, 200 ways at most.
+  What they cost: below, "Checked on drawn carts".
 - No query more. Test: `PromotionTieTest`, `ItemDiscountFreeOfferTest`, the time `PromotionCartSpeedTest`.
 
 **"Buy A, get B" against B's other prices** (step 5; `giveCross`, `linePrices`). The back end decides, no longer the till. B at 100:
@@ -1112,6 +1113,18 @@ promotion, no percentage. A free piece: `freeQuantity`, `freePromotionId`, `free
 The price at the scan reads these offers for an item with a discount of its own, a member or a convention, as before: no query more.
 For another item the price comes 0.4 s later, with the cart pass. The explanation of a line ("The promotions of an item") reads them in a
 cart, one query, so it always says the cart's price. Test: `PromotionCrossBestPriceTest`, `ItemDiscountCrossTest`.
+
+**Checked on drawn carts** (step 6). Test: `PromotionRandomCartsTest`.
+- **Small carts** (2 to 4 items, 1 to 4 promotions of every kind) against `CartCalculator`, written apart from the engine: every line tries
+  everything the rules allow with every choice of the others. 25,000 drawn, no difference.
+- **Larger carts** (4 to 10 lines, a member, ERP discounts, two VAT rates, quantities not whole): the order of the lines and of the
+  promotions changes no total; no piece has two discounts; a "buy N, get M free" and a "buy A, get B" are never both on a line; the
+  explanation says the cart's price.
+- **The 200 ways, where they cost something**: 5 lines with 5 to 7 promotions of one level and one priority on the same items, three
+  "buy N, get M free" or more among them. 24 carts of 750 paid more than the lowest total there is (4 to 200 TND); without the
+  limit, none. Never less than the rules allow. Two priorities, or levels, for such offers avoid it.
+- **Queries**: none more for an offer that the cart does not use, at the cart pass as at the scan.
+- **Time**: 60 lines and 12 offers, under 300 ms in the worst case (`PromotionCartSpeedTest`).
 
 ### Key Design Decisions
 

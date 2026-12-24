@@ -44,8 +44,6 @@ Logged 2026-12-24. None is built.
 
 - **Topic 2: "buy A, get B" lost on the payment page after a 409.** A at 100, B at 100 with its own 20 %, offer "B at 10 %"; B's 20 % is
   removed while the cart is open: the customer pays 200 instead of 190.
-- **Topic 2: a free offer and a "buy A, get B" on the same item add up on one line** (already in 3.11.0; the order of the lines no longer
-  changes the total). Three B at 100, "2 + 1" on B, "buy A, get B at -50 %", 3 A: B pay 100, right 150.
 - **Before the first soldes of ZEN**, in one step:
   - the head office must see which stores have received the discounts;
   - in the store, the tab "Remise" of the item card in read only, planned discounts included, and the column "Remise" on the Articles
@@ -58,6 +56,20 @@ Logged 2026-12-24. None is built.
   - the memory taken by a file with very large shared texts;
   - the confirmation of a planned cancellation is not tied to its preview, as an import's is;
   - `TillRightsGuard` reads the discounts once per discounted line.
+
+## The best price between promotions: what is left (3.12.0, topic 2)
+
+Logged 2026-12-24. The back end is built (steps 1 to 6, `docs/modules/promotion.md`, "The best price between promotions").
+
+- **The front, steps 7 and 8**: the till and the payment page read B's price in `lineResults`; without a card, the payment page does
+  not apply it yet. To deliver with the back end, never the back end alone.
+- **After the eight steps: a discount typed by hand.** A line with one is not told to the back end, which still gives it the pieces of
+  an offer. A flag on the line, in its own step.
+- **The same B on two lines may pay less than on one**: each line has its own offer. Accepted.
+- **200 ways per cart**: with three or more "buy N, get M free" of one level and priority on the same items, the cart may pay more than
+  the lowest total. To look at only if a customer runs such offers.
+- **A scan shows B without the offer for 0.4 s**, until the cart pass, when B has no discount of its own and the ticket no member or
+  convention: reading the offers at the scan would be one query more.
 
 ## Split bill of a table ticket (`SalesHeaderService.splitAndPay`)
 

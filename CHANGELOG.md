@@ -64,6 +64,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   the offer -50 %: 50. One offer per item B: the highest priority, then the lowest amount. B on two lines gets the offer once, no longer
   twice. The answer of the cart pass holds it in `lineResults`; `crossProductAdjustments` is for the messages, 0 piece to apply
   (`docs/modules/promotion.md`, "The best price between promotions").
+- **The best price between promotions (ZEN), step 6: checked on drawn carts** against a calculator written apart from the engine. No query
+  more for an offer the cart does not use; 60 lines and 12 offers under 300 ms. Nothing changes in the prices.
 
 ### Before deployment (a database at 3.11.0)
 1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0

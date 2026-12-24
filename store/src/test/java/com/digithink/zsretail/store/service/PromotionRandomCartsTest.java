@@ -1,0 +1,367 @@
+package com.digithink.zsretail.store.service;
+
+import static com.digithink.zsretail.store.service.PromotionEngineFixture.codes;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+
+import com.digithink.zsretail.core.model.Item;
+import com.digithink.zsretail.core.model.ItemFamily;
+import com.digithink.zsretail.core.model.LoyaltyMember;
+import com.digithink.zsretail.core.model.LoyaltyProgram;
+import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionScope;
+import com.digithink.zsretail.core.model.enumeration.PromotionType;
+import com.digithink.zsretail.core.utils.Quantities;
+import com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO;
+import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
+import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+
+/**
+ * 3.12.0 (ZEN, topic 2, step 6): drawn carts. Small ones against a calculator that tries everything (CartCalculator); larger ones,
+ * with a member, ERP discounts, two VAT rates and quantities not whole, for what never changes: the total whatever the order of
+ * the lines and of the promotions, one discount per piece, "buy N, get M free" and "buy A, get B" never on one line. And the
+ * queries: none more for an offer the cart does not use.
+ */
+class PromotionRandomCartsTest {
+
+	private static final Logger LOG = (Logger) LoggerFactory.getLogger(PromotionCalculationService.class);
+	private static Level before;
+
+	private final ItemFamily family = PromotionEngineFixture.family(1, "F1");
+	private PromotionEngineFixture f;
+
+	@BeforeAll
+	static void logAsInstalled() {
+		before = LOG.getLevel();
+		LOG.setLevel(Level.INFO);
+	}
+
+	@AfterAll
+	static void logAsBefore() {
+		LOG.setLevel(before);
+	}
+
+	private static CartItemDTO line(long id, double quantity) {
+		return new CartItemDTO(id, new BigDecimal(String.valueOf(quantity)).stripTrailingZeros(), null);
+	}
+
+	private CartCalculateResponseDTO pass(List<CartItemDTO> lines, Long member) {
+		return f.engine.calculateCartPromotion(null, lines, codes(), null, null, member);
+	}
+
+	private double paid(PriceCalculateResponseDTO answer, CartItemDTO line) {
+		return Quantities.roundAmount(PromotionCalculationService.paidTtc(answer, f.items.get(line.getItemId()), line.getQuantity()));
+	}
+
+	private double total(CartCalculateResponseDTO cart, List<CartItemDTO> lines) {
+		double total = 0;
+		for (int i = 0; i < lines.size(); i++) {
+			total += paid(cart.getLineResults().get(i), lines.get(i));
+		}
+		return Quantities.roundAmount(total);
+	}
+
+	/** A promotion drawn on the items 1 to n: "buy N, get M free", a percentage or an amount, or a "buy A, get B". */
+	private Promotion draw(Random random, int items, boolean cross) {
+		PromotionScope[] scopes = { PromotionScope.ITEM, PromotionScope.ITEM_GROUP, PromotionScope.ITEM_GROUP, PromotionScope.ITEM_FAMILY,
+				PromotionScope.ALL_ITEMS };
+		PromotionBenefitType[] benefits = { PromotionBenefitType.FREE_QUANTITY, PromotionBenefitType.FREE_QUANTITY,
+				PromotionBenefitType.PERCENTAGE_DISCOUNT, PromotionBenefitType.FIXED_DISCOUNT };
+		PromotionScope scope = scopes[random.nextInt(5)];
+		Promotion p = f.promotion("P" + f.promotions.size(), scope);
+		p.setPriority(random.nextInt(5) == 0 ? 1 : 0);
+		p.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+		p.setBenefitType(benefits[random.nextInt(4)]);
+		p.setMinimumQuantity(1 + random.nextInt(3));
+		if (p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY) {
+			p.setFreeQuantity(1 + random.nextInt(2));
+		} else if (p.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT) {
+			p.setDiscountPercentage(10.0 * (1 + random.nextInt(6)));
+		} else {
+			p.setDiscountAmount(10.0 * (1 + random.nextInt(6)));
+		}
+		if (scope == PromotionScope.ITEM) {
+			f.onItem(p, 1 + random.nextInt(items));
+		} else if (scope == PromotionScope.ITEM_GROUP) {
+			for (long id = 1; id <= items; id++) {
+				if (random.nextInt(3) > 0) {
+					f.onGroup(p, id);
+				}
+			}
+		} else if (scope == PromotionScope.ITEM_FAMILY) {
+			f.onFamily(p, family);
+		}
+		if (cross && random.nextBoolean()) {
+			p.setGetNavItemNo(random.nextBoolean() ? "NA" : "NB");
+		} else if (cross) {
+			p.setGetItem(f.items.get(1L + random.nextInt(items)));
+		}
+		return p;
+	}
+
+	private CartCalculator.Offer offer(Promotion p) {
+		boolean cross = p.getGetItem() != null || p.getGetNavItemNo() != null;
+		Set<Integer> on = new HashSet<>(), gives = new HashSet<>();
+		for (Item item : f.items.values()) {
+			int id = item.getId().intValue();
+			if (p.getScope() == PromotionScope.ITEM ? p.getItem().getId() == id
+					: p.getScope() != PromotionScope.ITEM_GROUP || p.getGroupItems().contains(item)) {
+				on.add(id);
+			}
+			if (p.getGetItem() != null ? p.getGetItem().getId() == id : item.getNavItemNo().equals(p.getGetNavItemNo())) {
+				gives.add(id);
+			}
+		}
+		List<PromotionScope> levels = Arrays.asList(PromotionScope.ITEM, PromotionScope.ITEM_GROUP, PromotionScope.ITEM_FAMILY,
+				PromotionScope.ALL_ITEMS);
+		CartCalculator.Kind kind = p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY ? CartCalculator.Kind.FREE
+				: p.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT ? CartCalculator.Kind.PERCENT : CartCalculator.Kind.AMOUNT;
+		long value = kind == CartCalculator.Kind.FREE ? p.getFreeQuantity()
+				: kind == CartCalculator.Kind.PERCENT ? p.getDiscountPercentage().longValue() : Math.round(p.getDiscountAmount() * 1000);
+		return new CartCalculator.Offer(levels.indexOf(p.getScope()), p.getPriority(), kind, p.getMinimumQuantity(), value, on,
+				cross ? gives : null);
+	}
+
+	private String cart(List<CartItemDTO> lines) {
+		return lines.stream().map(l -> l.getQuantity().toPlainString() + " x I" + l.getItemId() + " at "
+				+ f.items.get(l.getItemId()).getUnitPrice() + f.itemDiscounts.stream().filter(d -> d.getCode().equals("I" + l.getItemId()))
+						.map(d -> " own " + d.getPercentage()).collect(Collectors.joining()))
+				.collect(Collectors.joining(", ")) + "; "
+				+ f.promotions.stream().map(p -> p.getId() + " " + p.getScope() + " pr" + p.getPriority() + " "
+						+ p.getMinimumQuantity() + "->" + (p.getFreeQuantity() != null ? p.getFreeQuantity() + " free"
+								: p.getDiscountPercentage() != null ? p.getDiscountPercentage() + " %" : p.getDiscountAmount() + " off")
+						+ (p.getItem() != null ? " I" + p.getItem().getId() : "")
+						+ p.getGroupItems().stream().map(i -> " I" + i.getId()).sorted().collect(Collectors.joining())
+						+ (p.getGetItem() != null ? " gives I" + p.getGetItem().getId() : "")
+						+ (p.getGetNavItemNo() != null ? " gives " + p.getGetNavItemNo() : "")).collect(Collectors.joining("; "));
+	}
+
+	@Test
+	@DisplayName("Small carts: the lowest total the rules allow, as the calculator that tries everything finds it")
+	void smallCarts() throws Exception {
+		Random random = new Random(12);
+		double[] prices = { 20, 40, 100, 100, 150 };
+		int free = 0, cross = 0, carts = 0;
+		List<String> wrong = new ArrayList<>();
+		for (int n = 0; n < 5000; n++) {
+			f = new PromotionEngineFixture();
+			int items = 2 + random.nextInt(3);
+			for (long id = 1; id <= items; id++) {
+				Item item = f.item(id, family, prices[random.nextInt(5)]);
+				item.setDefaultVAT(0);
+				item.setNavItemNo(random.nextBoolean() ? "NA" : "NB");
+				if (random.nextInt(3) == 0) {
+					f.itemDiscount("I" + id, 10 * (1 + random.nextInt(6)));
+				}
+			}
+			for (int p = 1 + random.nextInt(4); p > 0; p--) {
+				draw(random, items, random.nextInt(5) < 2);
+			}
+			List<CartItemDTO> lines = new ArrayList<>();
+			for (long id = 1; id <= items; id++) {
+				lines.add(line(id, 1 + random.nextInt(4)));
+			}
+			if (items < 4 && random.nextInt(3) == 0) {
+				lines.add(line(1 + random.nextInt(items), 1 + random.nextInt(4)));
+			}
+			Collections.shuffle(lines, random);
+			CartCalculateResponseDTO answer = pass(lines, null);
+			long expected = CartCalculator.paid(lines.stream().map(l -> {
+				int id = l.getItemId().intValue();
+				return new CartCalculator.Line(id, l.getQuantity().intValue(), Math.round(f.items.get(l.getItemId()).getUnitPrice() * 1000),
+						f.itemDiscounts.stream().filter(d -> d.getCode().equals("I" + id)).mapToInt(d -> d.getPercentage().intValue()).sum());
+			}).collect(Collectors.toList()), f.promotions.stream().map(this::offer).collect(Collectors.toList()));
+			double total = total(answer, lines);
+			if (Math.round(total * 1000) != expected) {
+				wrong.add("cart " + n + ": " + total + ", the calculator " + expected / 1000.0 + ": " + cart(lines));
+			}
+			assertEquals(total, TillPays.cart(f, answer, lines.toArray(new CartItemDTO[0])), "a till of before, cart " + n);
+			carts++;
+			free += answer.getLineResults().stream().anyMatch(r -> freeOffer(r.getPromotionId())) ? 1 : 0;
+			cross += answer.getLineResults().stream().anyMatch(this::hasCross) ? 1 : 0;
+		}
+		System.out.println("CARTS " + carts + ", with N+M " + free + ", with buy A, get B " + cross + ", wrong " + wrong.size());
+		wrong.stream().sorted(java.util.Comparator.comparingInt(String::length)).limit(6).forEach(System.out::println);
+		assertEquals(0, wrong.size(), () -> wrong.get(0));
+		assertTrue(free > 1000 && cross > 1000, free + ", " + cross);
+	}
+
+	private static int pieces(PriceCalculateResponseDTO r) {
+		return r.getFreeQuantity() != null ? r.getFreeQuantity() : 0;
+	}
+
+	private boolean hasCross(PriceCalculateResponseDTO r) {
+		return crossId(r.getFreePromotionId()) || crossId(r.getPromotionId());
+	}
+
+	private boolean crossId(Long id) {
+		return f.promotions.stream().anyMatch(p -> p.getId().equals(id) && (p.getGetItem() != null || p.getGetNavItemNo() != null));
+	}
+
+	/** The promotion is a "buy N, get M free". */
+	private boolean freeOffer(Long id) {
+		return f.promotions.stream().anyMatch(p -> p.getId().equals(id) && p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY)
+				&& !crossId(id);
+	}
+
+	/** One discount per piece: what the line takes off is one discount on its paid pieces, never two; never two offers on it. */
+	private void assertOneDiscount(PriceCalculateResponseDTO r, CartItemDTO line, String cart) {
+		Item item = f.items.get(line.getItemId());
+		double unit = r.getUnitPrice() * (1 + item.getDefaultVAT() / 100.0);
+		BigDecimal paidPieces = line.getQuantity().subtract(BigDecimal.valueOf(pieces(r)));
+		double gross = Quantities.lineAmount(unit, paidPieces);
+		assertTrue(paidPieces.signum() >= 0, cart);
+		assertTrue(r.getDiscountPercentage() == null || r.getDiscountAmount() == null, cart);
+		if (freeOffer(r.getPromotionId())) {
+			assertTrue(pieces(r) == 0 || r.getPromotionId().equals(r.getFreePromotionId()), "two offers on a line: " + cart);
+			assertNull(r.getDiscountPercentage(), "a discount in a free promotion: " + cart);
+			assertNull(r.getDiscountAmount(), "a discount in a free promotion: " + cart);
+		} else if (pieces(r) > 0) {
+			assertTrue(crossId(r.getFreePromotionId()), cart);
+		}
+		// the discounts there are for one piece, each alone
+		List<Double> off = new ArrayList<>(Arrays.asList(0.0));
+		if (r.getPromotionId() == null) {
+			f.itemDiscounts.stream().filter(d -> d.getCode().equals(item.getItemCode()))
+					.forEach(d -> off.add(gross * d.getPercentage().doubleValue() / 100));
+			off.add(gross * f.erpDiscount.getOrDefault(item.getId(), 0.0) / 100);
+		}
+		for (Promotion p : f.promotions) {
+			if (p.getId().equals(r.getPromotionId()) && p.getBenefitType() != PromotionBenefitType.FREE_QUANTITY) {
+				boolean cross = crossId(p.getId());
+				for (int n = 1; n <= (cross ? paidPieces.intValue() : 1); n++) { // B: so many pieces; else once for the line
+					off.add(p.getDiscountPercentage() != null ? (cross ? unit * n : gross) * p.getDiscountPercentage() / 100
+							: cross ? n * Math.min(p.getDiscountAmount(), unit) : Math.min(p.getDiscountAmount(), gross));
+				}
+			}
+		}
+		if (crossId(r.getPromotionId()) && pieces(r) > 0) { // the offer's name only: the paid pieces have the item's own, or nothing
+			f.itemDiscounts.stream().filter(d -> d.getCode().equals(item.getItemCode()))
+					.forEach(d -> off.add(gross * d.getPercentage().doubleValue() / 100));
+			off.add(gross * f.erpDiscount.getOrDefault(item.getId(), 0.0) / 100);
+		}
+		double money = gross - paid(r, line);
+		assertTrue(off.stream().anyMatch(o -> Math.abs(o - money) < 0.0021), "off " + money + ", one of " + off + ": " + cart);
+	}
+
+	@Test
+	@DisplayName("Larger carts: one total whatever the order, one discount per piece, never both offers on a line, the explanation the same")
+	void largerCarts() throws Exception {
+		Random random = new Random(4);
+		double[] prices = { 20, 40, 40, 100, 150, 33.45 };
+		int free = 0, cross = 0, memberPrices = 0;
+		for (int n = 0; n < 1200; n++) {
+			f = new PromotionEngineFixture();
+			LoyaltyMember m = new LoyaltyMember();
+			m.setId(1L);
+			m.setActive(true);
+			f.inject("memberPromotions", new MemberPromotions(id -> m, LoyaltyProgram::new, () -> true));
+			int items = 4 + random.nextInt(5);
+			for (long id = 1; id <= items; id++) {
+				Item item = f.item(id, family, prices[random.nextInt(6)]);
+				item.setDefaultVAT(random.nextInt(3) == 0 ? 7 : 19);
+				item.setNavItemNo(random.nextBoolean() ? "NA" : "NB");
+				int own = random.nextInt(6);
+				if (own < 2) {
+					f.itemDiscount("I" + id, 5 * (1 + random.nextInt(12)));
+				} else if (own == 2) {
+					f.erpDiscount.put(id, 15.0);
+				}
+			}
+			for (int p = 2 + random.nextInt(6); p > 0; p--) {
+				Promotion drawn = draw(random, items, random.nextInt(3) == 0);
+				if (random.nextInt(4) == 0 && drawn.getGetItem() == null && drawn.getGetNavItemNo() == null) {
+					drawn.setMemberOnly(true);
+				}
+			}
+			List<CartItemDTO> lines = new ArrayList<>();
+			for (long id = 1; id <= items; id++) {
+				lines.add(line(id, random.nextInt(8) == 0 ? 0.5 : 1 + random.nextInt(4)));
+			}
+			for (int twice = random.nextInt(3); twice > 0; twice--) {
+				lines.add(line(1 + random.nextInt(items), 1 + random.nextInt(4)));
+			}
+			Long member = random.nextBoolean() ? 1L : null;
+			double total = -1;
+			CartCalculateResponseDTO answer = null;
+			for (int order = 0; order < 4; order++) {
+				Collections.shuffle(lines, random);
+				Collections.shuffle(f.promotions, random);
+				answer = pass(lines, member);
+				double now = total(answer, lines);
+				if (order > 0 && Math.abs(total - now) > 0.0001) {
+					throw new AssertionError("cart " + n + ", member " + member + ": " + total + " then " + now + ": " + cart(lines));
+				}
+				total = now;
+				for (int i = 0; i < lines.size(); i++) {
+					assertOneDiscount(answer.getLineResults().get(i), lines.get(i), "cart " + n + ", line " + i + ": " + cart(lines));
+				}
+			}
+			int asked = random.nextInt(lines.size());
+			CartItemDTO one = lines.get(asked);
+			if (lines.stream().filter(l -> l.getItemId().equals(one.getItemId())).count() == 1) {
+				PriceCalculateResponseDTO said = f.engine.explainItemPromotions(one.getItemId(), one.getQuantity(), null, codes(), lines,
+						null, member).getPrice();
+				assertEquals(paid(answer.getLineResults().get(asked), one), paid(said, one), "the explanation, cart " + n + ": " + cart(lines));
+			}
+			free += answer.getLineResults().stream().anyMatch(r -> freeOffer(r.getPromotionId())) ? 1 : 0;
+			cross += answer.getLineResults().stream().anyMatch(this::hasCross) ? 1 : 0;
+			memberPrices += answer.getLineResults().stream().anyMatch(r -> Boolean.TRUE.equals(r.getMemberPrice())) ? 1 : 0;
+		}
+		System.out.println("LARGER with N+M " + free + ", with buy A, get B " + cross + ", with a member's price " + memberPrices);
+		assertTrue(free > 400 && cross > 400 && memberPrices > 60, free + ", " + cross + ", " + memberPrices);
+	}
+
+	@Test
+	@DisplayName("No query more: a cart, a scan, with offers it does not use, as without them; each promotion list read once")
+	void queries() throws Exception {
+		Map<String, Integer> without = null;
+		for (int offers = 0; offers < 3; offers++) {
+			f = new PromotionEngineFixture();
+			for (long id = 1; id <= 6; id++) {
+				f.item(id, family, 100);
+			}
+			f.onItem(f.percent("P", PromotionScope.ITEM, 10), 3);
+			if (offers > 0) { // on an item that is not in the cart, then one it holds without enough pieces
+				Promotion cross = f.onItem(f.free("A->B", PromotionScope.ITEM, 5, 1), offers == 1 ? 6 : 1);
+				cross.setGetItem(f.items.get(2L));
+				f.onItem(f.free("4+1", PromotionScope.ITEM, 4, 1), offers == 1 ? 6 : 1);
+			}
+			List<CartItemDTO> lines = Arrays.asList(line(1, 1), line(2, 2), line(3, 1));
+			pass(lines, null);
+			Map<String, Integer> cart = new HashMap<>(f.calls);
+			assertEquals(1, cart.get("findActiveCrossProductPromotions"));
+			assertEquals(3, cart.get("findActiveByItemId"));
+			assertEquals(1, cart.get("findActiveByItemFamilyId"));
+			f.calls.clear();
+			f.engine.calculateItemPrice(1L, BigDecimal.ONE, null, codes(), lines);
+			assertNull(f.calls.get("findActiveCrossProductPromotions"), "the scan");
+			f.calls.forEach((method, times) -> cart.merge("scan " + method, times, Integer::sum));
+			without = without == null ? cart : without;
+			assertEquals(without, cart, "offers " + offers);
+		}
+	}
+}
