@@ -32,6 +32,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   filter `discount` (WITH, PLANNED, WITHOUT; the Excel export too), `GET /item-catalogue/filters` says `withItemDiscounts` only where the
   store received some, `GET /item-catalogue/discounts/{itemId}` gives the card's tab. A store has no call that writes one. Without any, the
   same statements and answers as before.
+- The history of the discounts per item names the item of a change made by hand (`code`: one item number, or one item code). A cancellation
+  says how many variants of an item number keep a discount of their own (`variantsKept`, in the answer for one number, on each line of a
+  whole change): they were never touched, only the text said "all the variants".
 - The head office's Items list and card: the discount in force and the planned one, the filter `discount`. The card says for each
   variant whether its planned ones are its item number's (`plannedFromItemNumber`).
 - The switch `itemdiscount.enabled` of a head office, off by default; `GET /config` `itemDiscountEnabled`. Off: the management of the

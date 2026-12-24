@@ -451,12 +451,41 @@ final class ItemDiscountJdbc {
 		return id;
 	}
 
-	/** Its codes as the cancellation changes them: what they have now, what comes back. */
-	Map<String, Object> cancelLines(Scope scope, int size) {
-		return named(page("select l.code as \"code\", l.new_percentage as \"oldPercentage\", l.new_start_date as \"oldStartDate\","
+	/**
+	 * Its codes as the cancellation changes them: what they have now, what comes back. An ERP item number's line says its
+	 * {@link #variantsKept}.
+	 */
+	List<Map<String, Object>> cancelLines(Scope scope, int size, LocalDate day) {
+		List<Map<String, Object>> lines = content(named(page("select l.code as \"code\", l.new_percentage as \"oldPercentage\", l.new_start_date as \"oldStartDate\","
 				+ " l.new_end_date as \"oldEndDate\", l.old_percentage as \"newPercentage\", l.old_start_date as \"newStartDate\","
 				+ " l.old_end_date as \"newEndDate\"", " from ho_item_discount_change_line l where " + scope.where, " order by l.id",
-				0, size, scope.parameters));
+				0, size, scope.parameters)));
+		List<Map<String, Object>> numbers = lines.stream().filter(l -> Boolean.TRUE.equals(l.get("itemNumber")))
+				.collect(Collectors.toList());
+		Map<String, Integer> kept = variantsKept(scope,
+				numbers.stream().map(l -> (String) l.get("code")).collect(Collectors.toList()), day);
+		numbers.forEach(l -> l.put("variantsKept", kept.getOrDefault(key((String) l.get("code")), 0)));
+		return lines;
+	}
+
+	/**
+	 * By ERP item number ({@link #key}; 200 at most): how many of its variants keep a discount of their own from this day on, one that the
+	 * cancellation does not touch; 0 is not in it.
+	 */
+	Map<String, Integer> variantsKept(Scope scope, Collection<String> numbers, LocalDate day) {
+		Map<String, Integer> kept = new HashMap<>();
+		if (!numbers.isEmpty()) {
+			List<Object> parameters = new ArrayList<>(numbers);
+			parameters.add(Date.valueOf(day));
+			parameters.addAll(java.util.Arrays.asList(scope.parameters));
+			jdbc.query("select i.nav_item_no, count(distinct i.id) from item i join item_discount d on d.code = i.item_code where"
+					+ " i.nav_item_no in (" + marks(numbers.size(), "cast(? as varchar(255))") + ") and i.item_code <> i.nav_item_no and"
+					+ " (d.end_date is null or d.end_date >= ?) and not exists (select 1 from ho_item_discount_change_line l where"
+					+ " l.code = d.code and " + scope.where + ") group by i.nav_item_no", rs -> {
+						kept.put(key(rs.getString(1)), rs.getInt(2));
+					}, parameters.toArray());
+		}
+		return kept;
 	}
 
 	// ─── The history, read ───────────────────────────────────────────
@@ -473,12 +502,22 @@ final class ItemDiscountJdbc {
 			+ " l.new_end_date as \"newEndDate\", l.planned_deleted as \"plannedDeleted\","
 			+ " l.cancelled_id as \"cancelledByChangeId\"";
 
-	/** The changes, the last first. */
+	/** The changes, the last first; one made by hand on a single item (an ERP item number, or an item code) names it: code. */
 	Map<String, Object> changes(int page, int size) {
-		return marked(page("select " + CHANGE + ", c.lines_read as \"linesRead\", c.lines_new as \"linesNew\","
+		Map<String, Object> changes = marked(page("select " + CHANGE + ", c.lines_read as \"linesRead\", c.lines_new as \"linesNew\","
 				+ " c.lines_changed as \"linesChanged\", c.lines_unchanged as \"linesUnchanged\", c.lines_removed as \"linesRemoved\","
 				+ " c.lines_refused as \"linesRefused\", c.lines_repeated as \"linesRepeated\", c.stopped_not_in_file as \"stoppedNotInFile\"",
 				" from ho_item_discount_change c" + LAST_CANCEL, " order by c.id desc", page, size));
+		Map<Long, Map<String, Object>> byHand = new HashMap<>();
+		content(changes).stream().filter(c -> c.get("fileName") == null).forEach(c -> byHand.put(((Number) c.get("id")).longValue(), c));
+		if (!byHand.isEmpty()) {
+			// The line's code: of a number, the variants it stopped are not other items
+			jdbc.query("select l.change_id, min(coalesce(l.line_code, l.code)) from ho_item_discount_change_line l where l.change_id in ("
+					+ marks(byHand.size(), "?") + ") group by l.change_id having count(distinct coalesce(l.line_code, l.code)) = 1", rs -> {
+						byHand.get(rs.getLong(1)).put("code", rs.getString(2));
+					}, byHand.keySet().toArray());
+		}
+		return changes;
 	}
 
 	/** Each change: cancelled (all its codes are), cancellable (some are not, and what they had before was kept). */

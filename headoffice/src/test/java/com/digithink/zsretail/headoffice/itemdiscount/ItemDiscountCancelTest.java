@@ -116,7 +116,54 @@ class ItemDiscountCancelTest {
 		return (List<Map<String, Object>>) bed.changes.changes(0, 50).get("content");
 	}
 
+	private static String kept(Map<String, Object> answer) {
+		return ((List<?>) answer.get("lines")).stream().map(l -> (Map<?, ?>) l)
+				.map(l -> l.get("code") + " " + l.get("variantsKept"))
+				.collect(java.util.stream.Collectors.joining(", ", answer.get("variantsKept") + ": ", ""));
+	}
+
 	// ─── A planned discount ──────────────────────────────────────────
+
+	@Test
+	@DisplayName("Of an item number: how many variants keep a discount of their own, in force or planned; the ones it gives back are not counted")
+	void variantsKept() {
+		set("N~S", 40, add(9, null));
+		set("N", 30, add(9, null)); // stops the variant's own planned one
+		assertEquals("0: N 0, N~S null", kept(bed.changes.cancelPlanned("N", TODAY.plusDays(9), true, OTHER)), "the variant gets its own back");
+		set("N~M", 50, add(12, null));
+		assertEquals("1: N 1, N~S null", kept(bed.changes.cancelPlanned("N", TODAY.plusDays(9), true, OTHER)));
+		cancelPlanned("N", 9);
+		assertEquals(asList("N~M 50 12..", "N~S 40 9.."), bed.rows(), "both have theirs");
+
+		// A new price: a line per variant, none for the number
+		bed.changes.set("V", null, new BigDecimal("50"), add(9, null), false, ZEN);
+		bed.item("V~3", "V", "100");
+		set("V~3", 20, add(12, null));
+		assertEquals("1: V~1 null, V~2 null", kept(bed.changes.cancelPlanned("V", TODAY.plusDays(9), true, OTHER)));
+
+		// A whole change: a variant's own that reaches the day counts, one ended before does not, one of the same change neither
+		bed.item("W~1", "W", "100");
+		bed.item("W~2", "W", "100");
+		bed.item("W~3", "W", "100");
+		bed.imports(add(20, null), line("A", 30), line("W", 30), line("W~3", 35));
+		set("W~1", 20, add());
+		set("W~2", 20, add(0, 3));
+		assertEquals("null: A null, W~3 null, W 1", kept(bed.changes.cancel(bed.jdbc.queryForObject("select max(id) from ho_item_discount_change"
+				+ " where kind = 'IMPORT'", Long.class), true, OTHER)));
+	}
+
+	@Test
+	@DisplayName("The history: a change by hand names its item, once, a number with the variants it stopped too; an import does not")
+	void itemNamed() {
+		bed.imports(add(), line("A", 20));
+		set("N~S", 40, add());
+		set("N", 30, add()); // two codes changed, one line
+		set("A", 0, add());
+		cancel(set("B", 10, add(3, null)));
+		assertEquals(asList("CANCEL B", "SET B", "REMOVE A", "SET N", "SET N~S", "IMPORT null"),
+				history().stream().map(c -> c.get("kind") + " " + c.get("code")).collect(java.util.stream.Collectors.toList()));
+		assertEquals(2, history().get(3).get("codesChanged"));
+	}
 
 	@Test
 	@DisplayName("20 permanent, 30 planned: cancelled, the 20 has no end again, with its own file, date and user")

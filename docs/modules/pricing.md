@@ -224,12 +224,15 @@ dates, the own rows of the variants a line on their ERP number had stopped, the 
 - A whole change, started or not. Codes already cancelled one by one are skipped.
 - Refused, nothing written, when one of the codes is no longer as the change left it: the later change is cancelled first. All or
   nothing.
+- Of an item number, its answer says `variantsKept`: its variants with a discount of their own from that day on (in force or planned) that
+  the cancellation does not touch; on each item number's line too when a whole change is cancelled.
 - A cancellation is a change: a `CANCEL` row of the history, sent to the stores as any other; the tickets sold do not change. It is
   not cancellable itself: import, or set the percentage, again.
 
 **The history**: `ho_item_discount_change` (who, when, file, dates, mode, counts), `ho_item_discount_change_line` (one row per code
 really changed; `line_code`: the code of the line that did it) and `ho_item_discount_change_row` (the rows of `item_discount` a change
-was about to end, overwrite or delete), written in the transaction of the change; a head office only. A head office has no event log.
+was about to end, overwrite or delete), written in the transaction of the change; a head office only. A change
+made by hand on one item is read with its `code` (its lines' `line_code`: a number, whatever the variants it stopped), for the list. A head office has no event log.
 
 **The Items page**: `head-office.md`, "Discounts per item".
 

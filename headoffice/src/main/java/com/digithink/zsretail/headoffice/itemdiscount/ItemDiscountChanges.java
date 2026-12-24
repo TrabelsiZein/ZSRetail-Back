@@ -259,7 +259,7 @@ public class ItemDiscountChanges {
 			String lineCode = (String) last[1];
 			if (lineCode != null && !key(lineCode).equals(key(asked))) {
 				throw new ConventionException(409, "ITEM_DISCOUNT_FROM_NUMBER", "Planned by the line of the ERP item number " + lineCode
-						+ ": cancel it for the number, all its variants with it.", "code", asked, "number", lineCode, "startDate",
+						+ ": cancel it for the number, the variants that follow it with it.", "code", asked, "number", lineCode, "startDate",
 						start.toString());
 			}
 			return cancel((Long) last[0], lineCode, dryRun, user);
@@ -300,7 +300,12 @@ public class ItemDiscountChanges {
 		answer.put("codesBack", back);
 		answer.put("codesNone", codes.size() - back);
 		answer.put("plannedRestored", jdbc.plannedKept(scope));
-		answer.put("lines", jdbc.cancelLines(scope, LINES_SHOWN).get("content"));
+		LocalDate today = LocalDate.now();
+		LocalDate day = cancelled.getStartDate().isBefore(today) ? today : cancelled.getStartDate();
+		// Of one number: its line may not be there (a new price: only its variants have one)
+		answer.put("variantsKept", lineCode == null ? null
+				: jdbc.variantsKept(scope, List.of(lineCode), day).getOrDefault(key(lineCode), 0));
+		answer.put("lines", jdbc.cancelLines(scope, LINES_SHOWN, day));
 		if (!dryRun) {
 			HoItemDiscountChange c = change("CANCEL", user, LocalDateTime.now());
 			c.setCancelsId(changeId);
