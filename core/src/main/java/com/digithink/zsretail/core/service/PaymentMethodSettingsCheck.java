@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.exception.CodedRefusal;
+import com.digithink.zsretail.core.model.GeneralSetup;
 import com.digithink.zsretail.core.repository.GeneralSetupRepository;
 import com.digithink.zsretail.erp.api.GeneralSetupValueCheck;
 
@@ -35,6 +36,22 @@ public class PaymentMethodSettingsCheck implements GeneralSetupValueCheck {
 		String present = settings.findByCode(code).map(s -> s.getValeur()).orElse(null);
 		if (!Objects.equals(trimmed(present), trimmed(value))) {
 			throw new HeadOfficeSetting(code);
+		}
+	}
+
+	/**
+	 * POST and DELETE /general-setup, whatever the value: a row of the four settings is never created, rewritten (a POST that
+	 * carries the id of a row writes over it) nor deleted on this store.
+	 */
+	public void checkRow(Long id, String code) {
+		if (PaymentMethodService.settingCodes().contains(code)) {
+			throw new HeadOfficeSetting(code);
+		}
+		if (id != null) {
+			settings.findById(id).map(GeneralSetup::getCode).filter(PaymentMethodService.settingCodes()::contains)
+					.ifPresent(present -> {
+						throw new HeadOfficeSetting(present);
+					});
 		}
 	}
 

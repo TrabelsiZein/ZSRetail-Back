@@ -15,6 +15,7 @@ With `HEAD_OFFICE`, the store only consults:
 |---|---|
 | `POST`, `PUT`, `DELETE /payment-method`, `PUT /payment-method/{id}/settings`, every write of `/payment-method/{id}/tickets` | 409 `{error, reason: "HEAD_OFFICE_DECIDES"}` (403 first without the right) |
 | `PUT /general-setup/{id}` of `PLAFOND_ESPECE`, `AUTO_ADD_CASH_PAYMENT_ON_PAYMENT_PAGE`, `ENABLE_CASH_DISCREPANCY_CHECK`, `RETURN_VOUCHER_VALIDITY_DAYS` with another value | 400 `{error, code: "PAYMENT_METHODS_HEAD_OFFICE", params: {setting}}` |
+| `POST /general-setup` that creates or writes over one of these four rows (by its code or its id), `DELETE /general-setup/{id}` of one | the same 400 |
 
 ## The rules at the head office
 
