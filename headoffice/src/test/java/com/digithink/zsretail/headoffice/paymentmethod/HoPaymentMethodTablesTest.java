@@ -66,6 +66,26 @@ class HoPaymentMethodTablesTest {
 		}
 	}
 
+	@Test
+	@DisplayName("After the review: the section says what it did (a PRINT for a head office, another for a store), and the release"
+			+ " note tells to compare each store's cash, card and cheque codes before it is connected")
+	void printAndReleaseNote() throws Exception {
+		String section = section();
+		assertTrue(section.endsWith("if object_id(n'ho_store', n'u') is not null print n'3.12.0 ho-payment-methods: the tables"
+				+ " ho_payment_method_list and ho_payment_method_change and the five columns of ho_store are there.'; else print"
+				+ " n'3.12.0 ho-payment-methods: nothing to add on a store.'; go"), section.substring(section.length() - 300));
+		String whole;
+		try (InputStream in = HoPaymentMethodTablesTest.class.getResourceAsStream("/db/3.12.0/update.sql")) {
+			whole = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		}
+		String notes = whole.substring(whole.indexOf("-- >>> section release-notes"), whole.indexOf("-- <<< section release-notes"));
+		assertTrue(notes.indexOf("DELETE FROM APP_RELEASE_NOTES WHERE version = '3.12.0';") < notes.lastIndexOf("INSERT INTO APP_RELEASE_NOTES"),
+				"written again at each run");
+		assertTrue(notes.contains("Comparez donc les codes espèces, carte et chèque de chaque magasin avec la liste du siège avant de"
+				+ " le brancher."), notes);
+		assertTrue(notes.contains("Ce sont ces codes qu''il envoie à l''ERP à chaque clôture."), notes);
+	}
+
 	private static String section() throws Exception {
 		String whole;
 		try (InputStream in = HoPaymentMethodTablesTest.class.getResourceAsStream("/db/3.12.0/update.sql")) {

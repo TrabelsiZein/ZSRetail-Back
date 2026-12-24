@@ -137,6 +137,11 @@ GO
 IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'payment_method_codes') IS NULL
 	alter table ho_store add payment_method_codes nvarchar(2000);
 GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL
+	PRINT N'3.12.0 ho-payment-methods: the tables ho_payment_method_list and ho_payment_method_change and the five columns of ho_store are there.';
+ELSE
+	PRINT N'3.12.0 ho-payment-methods: nothing to add on a store.';
+GO
 -- <<< section ho-payment-methods
 
 -- >>> section release-notes
@@ -144,6 +149,10 @@ GO
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 -- ('3.12.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.12.0';
+GO
+INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
+('3.12.0', 'NEW', N'Siège et magasins : les modes de paiement, leurs tickets acceptés et quatre réglages de caisse (plafond espèces, ajout automatique des espèces, vérification de l''écart à la fermeture, validité d''un bon de retour) peuvent être gérés au siège, pour les magasins configurés pour le suivre. Rien ne part avant « Valider la liste ». Un mode absent de la liste du siège est désactivé au magasin, jamais supprimé. Sans ce réglage, un magasin ne change pas.'),
+('3.12.0', 'NEW', N'Modes de paiement gérés par le siège, à vérifier avant de brancher un magasin : le magasin garde ses modes fixes (espèces, carte, chèque…) et prend les codes du siège. Ce sont ces codes qu''il envoie à l''ERP à chaque clôture. Comparez donc les codes espèces, carte et chèque de chaque magasin avec la liste du siège avant de le brancher. La page « Modes de paiement » du siège indique ensuite, par magasin, chaque code remplacé : ancien code, nouveau code. Chaque liste appliquée est notée dans le Journal des événements du magasin.');
 GO
 -- <<< section release-notes
 

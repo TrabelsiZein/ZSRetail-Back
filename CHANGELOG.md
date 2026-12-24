@@ -157,6 +157,11 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   (`ho_store.payment_method_codes`, new column) and `GET /admin/headoffice/payment-methods/state` gives `storeCodes` (store,
   method, the store's code, the head office's code, `WILL_CHANGE` or `CHANGED`) and `storesNotTelling`, before the validation
   and after it. A store that decides itself sends nothing more.
+- **After the review, DB script**: the section `ho-payment-methods` ends with a `PRINT` (what it added on a head office, nothing on a
+  store). The 3.12.0 release notes get their first two lines (French): the payment methods managed from the head office, and what
+  to compare before a store is connected (its cash, card and cheque codes with the head office's list: the store sends the head
+  office's codes to the ERP at each closing). `docs/deploy-note.md`: the same comparison in step 2, the error state and the trace
+  in step 4, and three things to know (the conventions while a code changes, no deletion after the validation, what a store tells).
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 
