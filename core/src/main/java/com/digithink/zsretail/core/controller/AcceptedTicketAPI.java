@@ -1,4 +1,4 @@
-package com.digithink.zsretail.store.controller;
+package com.digithink.zsretail.core.controller;
 
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -22,11 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 import com.digithink.zsretail.core.model.AcceptedTicket;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.core.service.AcceptedTicketService;
 import com.digithink.zsretail.core.service.CommonTicketIssuers;
-import com.digithink.zsretail.store.service.AcceptedTicketService;
-import com.digithink.zsretail.store.service.PaymentMethodService;
-import com.digithink.zsretail.store.service.ScannedTicketService;
-import com.digithink.zsretail.store.service.PaymentMethodService.Refusal;
+import com.digithink.zsretail.core.service.PaymentMethodService;
+import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
+import com.digithink.zsretail.core.service.PaymentMethodUses;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -36,7 +36,7 @@ import lombok.extern.log4j.Log4j2;
  * stored; ?date= for another day than today). The page's rights: reading and testing read:admin-payment-methods (or the
  * write right), the changes write:admin-payment-methods (403). A refusal is 400 with {error, reason}; a method or line
  * not found, or a line of another method, 404. GET /payment-method/ticket-counts: the number of lines per method (the
- * list of the methods, any logged user).
+ * list of the methods, any logged user). The till's own check of a ticket is the store's ScannedTicketCheckAPI.
  */
 @RestController
 @RequestMapping("payment-method")
@@ -52,7 +52,7 @@ public class AcceptedTicketAPI {
 	private PaymentMethodService methods;
 
 	@Autowired
-	private ScannedTicketService scannedTickets;
+	private PaymentMethodUses uses;
 
 	@Autowired
 	private CurrentUserProvider currentUserProvider;
@@ -82,21 +82,7 @@ public class AcceptedTicketAPI {
 			return ResponseEntity.notFound().build();
 		}
 		// step 4: the sale that holds the barcode given beside (usedSaleNumber...)
-		return ResponseEntity.ok(scannedTickets.test(method.get(), barcode, date != null ? date : LocalDate.now()));
-	}
-
-	/**
-	 * 3.2.0, step 4: the till's check of a scanned ticket for the method, today: the reading and, when a sale holds the
-	 * barcode, ALREADY_USED with its sale number, date, session and cashier. Reserves nothing (the sale decides). Any
-	 * logged user, as a sale.
-	 */
-	@GetMapping("/{methodId}/tickets/check")
-	public ResponseEntity<?> check(@PathVariable Long methodId, @RequestParam String barcode) {
-		Optional<PaymentMethod> method = methods.findById(methodId);
-		if (!method.isPresent()) {
-			return ResponseEntity.notFound().build();
-		}
-		return ResponseEntity.ok(scannedTickets.check(method.get(), barcode));
+		return ResponseEntity.ok(uses.test(method.get(), barcode, date != null ? date : LocalDate.now()));
 	}
 
 	@PostMapping("/{methodId}/tickets")

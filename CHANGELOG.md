@@ -84,6 +84,14 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ### Build
 - Version 3.12.0 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.12.0`.
 
+### Payment methods managed from the head office (ZEN)
+
+The design and the order to follow: `docs/modules/payment-methods-head-office.md`. A store without the setting: nothing changes.
+- **Step B1**: `PaymentMethodAPI`, `AcceptedTicketAPI` and their rules moved from the store to core, for the head office to use the
+  same ones. What only the application knows (is a method used?) is behind `PaymentMethodUses`: a store counts its payments, a head
+  office looks at the tickets it received. The till's `GET /payment-method/{id}/tickets/check` stays the store's
+  (`ScannedTicketCheckAPI`). Same addresses, same answers.
+
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 
 ### What 3.11.0 brings, by topic

@@ -1,4 +1,4 @@
-package com.digithink.zsretail.store.controller;
+package com.digithink.zsretail.core.controller;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -17,11 +17,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.digithink.zsretail.core.controller._BaseController;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
-import com.digithink.zsretail.store.service.PaymentMethodService;
-import com.digithink.zsretail.store.service.PaymentMethodService.Refusal;
+import com.digithink.zsretail.core.service.PaymentMethodService;
+import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
 
 /**
  * The payment methods: the generic CRUD. Reading stays open to a logged user (the till, the closing, the payment change

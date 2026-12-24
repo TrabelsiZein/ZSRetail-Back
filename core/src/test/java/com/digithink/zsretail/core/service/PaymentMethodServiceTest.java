@@ -1,4 +1,4 @@
-package com.digithink.zsretail.store.service;
+package com.digithink.zsretail.core.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -23,7 +24,6 @@ import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.digithink.zsretail.core.model.GeneralSetup;
 import com.digithink.zsretail.core.model.PaymentMethod;
@@ -32,8 +32,7 @@ import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
 import com.digithink.zsretail.core.repository.AcceptedTicketRepository;
 import com.digithink.zsretail.core.repository.PaymentMethodRepository;
-import com.digithink.zsretail.core.service.GeneralSetupService;
-import com.digithink.zsretail.store.service.PaymentMethodService.Refusal;
+import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
 
 /**
  * 3.2.0, steps 2 and 3: the rules in front of the generic CRUD of the payment methods (PaymentMethodService), with an
@@ -43,7 +42,7 @@ class PaymentMethodServiceTest {
 
 	private final PaymentMethodService service = new PaymentMethodService();
 	private final PaymentMethodRepository repository = mock(PaymentMethodRepository.class);
-	private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+	private final PaymentMethodUses uses = mock(PaymentMethodUses.class);
 	private final AcceptedTicketRepository tickets = mock(AcceptedTicketRepository.class);
 	private final GeneralSetupService setup = mock(GeneralSetupService.class);
 
@@ -52,7 +51,7 @@ class PaymentMethodServiceTest {
 	@BeforeEach
 	void setUp() throws Exception {
 		inject("paymentMethodRepository", repository);
-		inject("jdbc", jdbc);
+		inject("uses", uses);
 		inject("acceptedTicketRepository", tickets);
 		inject("generalSetupService", setup);
 		cheque.setRequireTitleNumber(true);
@@ -79,8 +78,7 @@ class PaymentMethodServiceTest {
 	}
 
 	private void uses(long id, int count) {
-		when(jdbc.queryForObject(eq(PaymentMethodService.USES), eq(Integer.class), eq(id), eq(id), eq(id), eq(id)))
-				.thenReturn(count);
+		when(uses.ofMethod(argThat(method -> method != null && Long.valueOf(id).equals(method.getId())))).thenReturn(count);
 	}
 
 	@Test
@@ -233,9 +231,6 @@ class PaymentMethodServiceTest {
 		PaymentMethod unused = method(21L, "TR-NEW", "New", null);
 		uses(21L, 0);
 		assertFalse(service.deletionRefusal(unused).isPresent());
-		assertTrue(PaymentMethodService.USES.contains("FROM payment WHERE payment_method_id = ?"));
-		assertTrue(PaymentMethodService.USES.contains("old_payment_method_id = ? OR new_payment_method_id = ?"));
-		assertTrue(PaymentMethodService.USES.contains("FROM session_cash_count WHERE payment_method_id = ?"));
 	}
 
 	@Test

@@ -1,4 +1,4 @@
-package com.digithink.zsretail.store.controller;
+package com.digithink.zsretail.core.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -16,11 +16,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
-import com.digithink.zsretail.core.controller._BaseController;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
-import com.digithink.zsretail.store.service.PaymentMethodService;
-import com.digithink.zsretail.store.service.PaymentMethodService.Refusal;
+import com.digithink.zsretail.core.service.PaymentMethodService;
+import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
 
 /**
  * 3.2.0, step 2: POST, PUT and DELETE of /payment-method need write:admin-payment-methods (403, nothing written); a

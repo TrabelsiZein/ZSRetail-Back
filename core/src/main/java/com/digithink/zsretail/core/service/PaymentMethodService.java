@@ -1,4 +1,4 @@
-package com.digithink.zsretail.store.service;
+package com.digithink.zsretail.core.service;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import com.digithink.zsretail.core.model.GeneralSetup;
@@ -21,8 +20,6 @@ import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
 import com.digithink.zsretail.core.repository.AcceptedTicketRepository;
 import com.digithink.zsretail.core.repository.PaymentMethodRepository;
 import com.digithink.zsretail.core.repository._BaseRepository;
-import com.digithink.zsretail.core.service.GeneralSetupService;
-import com.digithink.zsretail.core.service._BaseService;
 
 /**
  * 3.2.0, step 2: the rules in front of the generic CRUD (PaymentMethodAPI). A method the admin creates has no type and
@@ -38,11 +35,6 @@ public class PaymentMethodService extends _BaseService<PaymentMethod, Long> {
 	public static final String WRITE_PERMISSION = "write:admin-payment-methods";
 
 	static final int MAX_TITLE_NUMBER_LENGTH = 255;
-
-	/** The rows that point to a method: its payments, the payment changes from or to it, the session count lines. */
-	static final String USES = "SELECT (SELECT COUNT(*) FROM payment WHERE payment_method_id = ?)"
-			+ " + (SELECT COUNT(*) FROM payment_change_log WHERE old_payment_method_id = ? OR new_payment_method_id = ?)"
-			+ " + (SELECT COUNT(*) FROM session_cash_count WHERE payment_method_id = ?)";
 
 	/** A refusal: its reason (the screen's text), the message in English, and (step 3b) details for the screen's text. */
 	public static class Refusal extends RuntimeException {
@@ -86,8 +78,9 @@ public class PaymentMethodService extends _BaseService<PaymentMethod, Long> {
 	@Autowired
 	private PaymentMethodRepository paymentMethodRepository;
 
+	/** 3.12.0: the payments that point to a method, as this application knows them (a store, a head office). */
 	@Autowired
-	private JdbcTemplate jdbc;
+	private PaymentMethodUses uses;
 
 	@Autowired
 	private AcceptedTicketRepository acceptedTicketRepository;
@@ -181,7 +174,7 @@ public class PaymentMethodService extends _BaseService<PaymentMethod, Long> {
 
 	/** Step 3: the behaviour cannot change: a fixed type, or a payment (change, session count) or an accepted ticket. */
 	public boolean behaviourLocked(PaymentMethod method) {
-		return method.getType() != null || uses(method) > 0 || acceptedTicketRepository.countByPaymentMethod(method) > 0;
+		return method.getType() != null || uses.ofMethod(method) > 0 || acceptedTicketRepository.countByPaymentMethod(method) > 0;
 	}
 
 	/** Step 3b: the General setup rows shown on the method's card (none for most methods), in their order. */
@@ -263,19 +256,13 @@ public class PaymentMethodService extends _BaseService<PaymentMethod, Long> {
 		}
 	}
 
-	private int uses(PaymentMethod method) {
-		Long id = method.getId();
-		Integer uses = jdbc.queryForObject(USES, Integer.class, id, id, id, id);
-		return uses != null ? uses : 0;
-	}
-
 	/** Why the method may not be deleted (switch it off instead); empty when it may. */
 	public Optional<Refusal> deletionRefusal(PaymentMethod method) {
 		if (method.getType() != null) {
 			return Optional.of(new Refusal("FIXED_TYPE", "The payment method " + method.getCode()
 					+ " is one of the fixed methods: it cannot be deleted, switch it off instead."));
 		}
-		if (uses(method) > 0) {
+		if (uses.ofMethod(method) > 0) {
 			return Optional.of(new Refusal("IN_USE", "The payment method " + method.getCode()
 					+ " is used by payments or session counts: it cannot be deleted, switch it off instead."));
 		}

@@ -55,7 +55,7 @@
   (0-100 %, 2 decimals, default 0), validity (`validityMonths` after the end of the printed year, default 1 = until 31
   January of the next year; null = no check), barcode layout (`BarcodeLayout`, embedded: total length and the
   position / length of the face value in millimes, the year in 2 or 4 digits, the serial, optional; default 28 digits,
-  4-9, 10-11, 12-28), active. `AcceptedTicketService` (store) keeps the rules: lines only on a scanned-tickets method,
+  4-9, 10-11, 12-28), active. `AcceptedTicketService` (core since 3.12.0) keeps the rules: lines only on a scanned-tickets method,
   two lines of the same total length whose codes are equal or one starts the other refused whatever their method or
   switch (so a barcode matches one line at most). `TicketBarcodeParser` (core, pure: barcode, date, lines, the method
   expected) gives the reading: line, method, issuer, face value (TND), year, serial, valid until, value counted (face
