@@ -101,6 +101,11 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   `?confirmCodeChange=true` only (409 `CODE_CHANGE_UNCONFIRMED`, with the number of conventions), and the conventions that name
   it follow in the same transaction (`conventionsChanged` in the answer). New rights of a head office's ADMIN, given at the start:
   `read:admin-headoffice-payment-methods`, `write:admin-payment-methods`.
+- **Step B4, DB script**: the list for the stores, one record with every method, its accepted tickets and the four settings (copies
+  down `PAYMENT_METHODS`). Nothing leaves before a user validates it once (`POST /admin/headoffice/payment-methods/validate`; table
+  `ho_payment_method_list`). `GET .../state`: validated or not, and the codes found in the tickets received that the list does not
+  have, with their payments and last date. Each change makes a new version, told in the heartbeat answer
+  (`paymentMethodsVersion`) only to a store that asks for the payment methods. An older store ignores it.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

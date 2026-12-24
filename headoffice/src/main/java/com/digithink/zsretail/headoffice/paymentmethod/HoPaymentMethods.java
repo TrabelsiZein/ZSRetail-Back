@@ -17,14 +17,13 @@ import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.convention.service.ConventionMethodCodes;
 import com.digithink.zsretail.core.model.PaymentMethod;
-import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
 import com.digithink.zsretail.core.repository.PaymentMethodRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.core.service.GeneralSetupChangeListener;
 import com.digithink.zsretail.core.service.PaymentMethodHeadOffice;
 import com.digithink.zsretail.core.service.PaymentMethodService;
 import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
-import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -41,21 +40,22 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  */
 @Service
 @ConditionalOnInstallation(Installation.HEAD_OFFICE)
-public class HoPaymentMethods implements PaymentMethodHeadOffice {
+public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupChangeListener {
 
 	private final PaymentMethodRepository methods;
+	private final HoPaymentMethodLists lists;
 	private final ConventionMethodCodes conventions;
-	private final CopiesDownFeed stores;
 	private final CurrentUserProvider users;
 	private final EntityManager entities;
 	private final ObjectMapper mapper;
 	private final TransactionTemplate transaction;
 
-	public HoPaymentMethods(PaymentMethodRepository methods, ConventionMethodCodes conventions, CopiesDownFeed stores,
-			CurrentUserProvider users, EntityManager entities, ObjectMapper mapper, PlatformTransactionManager transactions) {
+	public HoPaymentMethods(PaymentMethodRepository methods, HoPaymentMethodLists lists, ConventionMethodCodes conventions,
+			CurrentUserProvider users, EntityManager entities, ObjectMapper mapper,
+			PlatformTransactionManager transactions) {
 		this.methods = methods;
+		this.lists = lists;
 		this.conventions = conventions;
-		this.stores = stores;
 		this.users = users;
 		this.entities = entities;
 		this.mapper = mapper;
@@ -104,7 +104,7 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice {
 	public ResponseEntity<?> write(Supplier<ResponseEntity<?>> change) {
 		return transaction.execute(status -> {
 			entities.clear(); // what the request read before (the method it changes included) is not the list as stored
-			stores.lockSequence(DataDomain.PAYMENT_METHODS);
+			lists.lock();
 			Map<Long, String> before = codes();
 			ResponseEntity<?> answer = change.get();
 			if (!answer.getStatusCode().is2xxSuccessful()) {
@@ -120,8 +120,19 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice {
 				}
 			});
 			int followed = conventions.follow(renamed, after.values(), users.getCurrentUserName());
+			lists.publish();
 			return renamed.isEmpty() ? answer : withConventions(answer, followed);
 		});
+	}
+
+	/** A setting of the cards changed, on its card or in General setup: in the same transaction, the list has a new version. */
+	@Override
+	public void changed(String code, String oldValue, String newValue) {
+		if (PaymentMethodService.settingCodes().contains(code)) {
+			lists.lock();
+			entities.flush();
+			lists.publish();
+		}
 	}
 
 	private Map<Long, String> codes() {

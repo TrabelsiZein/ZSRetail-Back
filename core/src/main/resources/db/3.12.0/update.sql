@@ -105,6 +105,16 @@ PRINT N'3.12.0 item-discount: the table item_discount is there, and on a head of
 GO
 -- <<< section item-discount
 
+-- >>> section ho-payment-methods
+-- 3.12.0 (ZEN): the payment methods managed from the head office (docs/modules/payment-methods-head-office.md). A head office
+-- only (guarded by ho_store); a store has nothing to add. Hibernate's form (HoPaymentMethodTablesTest). Can be run again.
+-- The list sent to the stores: one row once a user validated it, none before.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_payment_method_list', N'U') IS NULL
+	create table ho_payment_method_list (id bigint identity not null, changed_at datetime2 not null, validated_at datetime2 not null,
+		validated_by nvarchar(255) not null, version varchar(16) not null, primary key (id));
+GO
+-- <<< section ho-payment-methods
+
 -- >>> section release-notes
 -- What the application shows of 3.12.0 (French), written again at each run. Empty until a step tells the users
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES

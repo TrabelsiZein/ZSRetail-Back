@@ -23,6 +23,7 @@ import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.core.model.enumeration.DataOwner;
 import com.digithink.zsretail.headoffice.model.Store;
+import com.digithink.zsretail.headoffice.paymentmethod.HoPaymentMethodLists;
 import com.digithink.zsretail.headoffice.security.StoreApiKeyFilter;
 import com.digithink.zsretail.headoffice.service.StoreService;
 
@@ -62,6 +63,10 @@ public class HeadOfficeHeartbeatAPI {
 	/** 3.7.0, exchange 3f: the copies down, for the last changes announced to the store (absent in hand-built tests). */
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private com.digithink.zsretail.headoffice.service.CopiesDownFeed copiesDownFeed;
+
+	/** 3.12.0: the version of the payment methods' list (absent in hand-built tests). */
+	@Autowired(required = false)
+	private HoPaymentMethodLists paymentMethods;
 
 	/** A head office that supplies its stores (any supply source but NONE). Used by the tests. */
 	public HeadOfficeHeartbeatAPI(StoreService storeService) {
@@ -109,6 +114,10 @@ public class HeadOfficeHeartbeatAPI {
 			// 3.12.0: the last change of the discounts per item (absent when there never was one)
 			answer.setItemDiscountsVersion(copiesDownFeed.lastVersion(DataDomain.ITEM_DISCOUNTS));
 		}
+		// 3.12.0: the version of the payment methods, told to a store that asks for them only (absent until validated)
+		if (paymentMethods != null && ownedByHeadOffice(body, DataDomain.PAYMENT_METHODS)) {
+			answer.setPaymentMethodsVersion(paymentMethods.version());
+		}
 		return answer;
 	}
 
@@ -121,10 +130,15 @@ public class HeadOfficeHeartbeatAPI {
 
 	/** The store reports SUPPLY owned by HEAD_OFFICE (read leniently, like the owners saved); false for an older store. */
 	static boolean suppliedByHeadOffice(HeadOfficeHeartbeatDTO body) {
+		return ownedByHeadOffice(body, DataDomain.SUPPLY);
+	}
+
+	/** The store reports this domain owned by HEAD_OFFICE; false for a store that does not name it. */
+	static boolean ownedByHeadOffice(HeadOfficeHeartbeatDTO body, DataDomain domain) {
 		if (body == null || body.getOwnership() == null) {
 			return false;
 		}
-		String owner = body.getOwnership().get(DataDomain.SUPPLY.name());
+		String owner = body.getOwnership().get(domain.name());
 		return owner != null && DataOwner.HEAD_OFFICE.name().equalsIgnoreCase(owner.trim());
 	}
 

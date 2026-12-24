@@ -76,6 +76,13 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Long itemDiscountsVersion;
 
+	/**
+	 * 3.12.0: the version of the head office's list of payment methods (PaymentMethodListDTO), told to a store that reports
+	 * them owned by the head office; absent while the list is not validated, or from an older head office.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String paymentMethodsVersion;
+
 	public HeadOfficeHeartbeatAnswerDTO(String storeCode, String serverTime, Boolean canEditMembers,
 			Boolean canAdjustPoints, Boolean redeemRequiresOnline, Boolean enrolRequiresOnline) {
 		this(storeCode, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline, enrolRequiresOnline, null,

@@ -33,6 +33,32 @@ their stores receive them. The answer is the method with `conventionsChanged`, t
 
 Rights: `read:admin-headoffice-payment-methods` (the page, the accepted tickets), `write:admin-payment-methods` (every change).
 
+## The list for the stores
+
+`HoPaymentMethodLists`: the domain `PAYMENT_METHODS` of the copies down (`docs/modules/head-office.md`), with **one record**, the whole
+list (`PaymentMethodListDTO`): every method, its accepted tickets, the four settings of the cards. So "not in the list" is one simple
+rule: switched off.
+
+- **Nothing leaves before the validation.** A head office has the default methods from its first start. A user with
+  `write:admin-payment-methods` validates the list once: `POST /admin/headoffice/payment-methods/validate` (409 `REQUIRED_METHOD`
+  without an active cash and return voucher). The row of `ho_payment_method_list` is that validation.
+- **The version is computed from the content** (16 characters). Every change of a method, of an accepted ticket or of one of the four
+  settings (on the card or in General setup) makes a new one, in the same transaction. The same list has the same version; a list put
+  back by a restored backup has its own. The start computes it again.
+- **The announcement**: `paymentMethodsVersion` in the heartbeat's answer, only for a store that reports `PAYMENT_METHODS` owned by
+  `HEAD_OFFICE`. Another store, or an older one: no field, no query.
+
+`GET /admin/headoffice/payment-methods/state` (`read:admin-headoffice-payment-methods`):
+
+```json
+{"validated": true, "validatedAt": "...", "validatedBy": "...", "version": "...", "changedAt": "...",
+ "settings": {"PLAFOND_ESPECE": "3000", "...": "..."},
+ "missingCodes": [{"code": "ENCAISS-ESPECE", "name": "Espèces", "payments": 844, "lastDate": "..."}]}
+```
+
+`missingCodes`: the codes of the tickets received that the list does not have, so a store would switch that method off. Quick on a large
+database (`HoReceivedPaymentCodes`): the codes by index seeks, a count on the index for the missing ones only.
+
 ## Where the code is
 
 | What | Where |

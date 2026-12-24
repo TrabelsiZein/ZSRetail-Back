@@ -46,6 +46,11 @@ public class HoConventionPaymentMethodSource implements ConventionPaymentMethodS
 
 	@Override
 	public Map<String, String> codesUsedInStores() {
+		return codesUsed(jdbc);
+	}
+
+	/** The walk, without the conventions too (3.12.0, the payment methods of the stores: HoReceivedPaymentCodes). */
+	public static Map<String, String> codesUsed(JdbcTemplate jdbc) {
 		Map<String, String> found = new LinkedHashMap<>();
 		String code = first(jdbc.queryForList(FIRST_CODE, String.class));
 		while (code != null && found.size() < MAX_CODES) {

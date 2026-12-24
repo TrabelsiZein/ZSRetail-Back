@@ -46,6 +46,8 @@ public final class HoPaymentBed implements AutoCloseable {
 	public final AnnotationConfigApplicationContext context;
 	public final PaymentMethodAPI api;
 	public final AcceptedTicketAPI tickets;
+	public final HoPaymentMethodListAPI list;
+	public final HoPaymentMethodLists lists;
 	public final PaymentMethodRepository methods;
 	public final ConventionRepository conventions;
 	public final GeneralSetupRepository settings;
@@ -61,7 +63,10 @@ public final class HoPaymentBed implements AutoCloseable {
 				new ObjectMapper().registerModule(new JavaTimeModule()), request, users, mock(ApplicationModeService.class),
 				GeneralSetupService.class, PaymentMethodService.class, AcceptedTicketService.class, HoPaymentMethodUses.class,
 				ConventionMethodCodes.class, HoConventionService.class, CopiesDownFeed.class, HoPaymentMethods.class,
+				HoPaymentMethodLists.class, HoReceivedPaymentCodes.class, HoPaymentMethodListAPI.class,
 				PaymentMethodAPI.class, AcceptedTicketAPI.class);
+		list = context.getBean(HoPaymentMethodListAPI.class);
+		lists = context.getBean(HoPaymentMethodLists.class);
 		api = context.getBean(PaymentMethodAPI.class);
 		tickets = context.getBean(AcceptedTicketAPI.class);
 		methods = context.getBean(PaymentMethodRepository.class);
