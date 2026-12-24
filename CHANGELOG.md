@@ -138,6 +138,10 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   method (renamed or deleted while the window was open) is refused, 400 `FINAL_CLOSING_METHOD_UNKNOWN` with the code, before
   anything changes: the window is opened again. It was saved without a method, so as cash, and the cash's own line under an old
   code counted as 0 for the "Retrait du tiroir". A line without an amount is not looked at, as before.
+- **After the review, the way out of `BEHAVIOUR_USED`**: a store no longer refuses the list for a method that the head office
+  switched off, whatever its behaviour there. The store's row keeps its own behaviour and is switched off. Now that the head
+  office never deletes a method its stores may know, "switch it off and create another code" puts a refusing store right from the
+  head office alone.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

@@ -91,6 +91,7 @@ no request. The till never waits for the head office: it reads the store's own t
 | A method without a type | Found by its code, whatever the case |
 | Two codes exchanged | Works |
 | A method not in the list | Switched off, never deleted. A payment already started finishes; the closing and the ticket Z still show it |
+| A method **switched off in the list**, used here with another behaviour | Accepted: the row keeps the store's behaviour and is switched off (no `BEHAVIOUR_USED`: nobody pays with it any more). Switched on again at the head office: refused again |
 | An accepted ticket not in the list | It paid a sale: switched off. Never used: deleted |
 | The four settings | Written when they differ |
 | Nothing differs | Nothing written |
@@ -99,8 +100,8 @@ Refused whole, the store keeps its own list and goes on selling:
 
 | Reason | Details | What to do |
 |---|---|---|
-| `CODE_OTHER_TYPE` | `code, storeName, storeType, headOfficeType` (a type empty: a method added by hand) | Give another code at the head office; or make the store `LOCAL`, correct its method, set `HEAD_OFFICE` again |
-| `BEHAVIOUR_USED` | `code, storeBehaviour, headOfficeBehaviour` | The same: a method already used takes amounts here and scanned tickets there |
+| `CODE_OTHER_TYPE` | `code, storeName, storeType, headOfficeType` (a type empty: a method added by hand) | A method the store added has the code of a fixed method of the head office: give that fixed method another code at the head office (confirmed); or make the store `LOCAL`, correct its method, set `HEAD_OFFICE` again |
+| `BEHAVIOUR_USED` | `code, storeBehaviour, headOfficeBehaviour` | A method already used takes amounts here and scanned tickets there. At the head office: switch the method off and create another one with another code; or correct the store as above |
 | `REQUIRED_METHOD` | `type` | An active cash and an active return voucher at the head office |
 | `DUPLICATE` | `code` | Correct the list |
 | `UNREADABLE` | `value` | The store is older than its head office: update it |

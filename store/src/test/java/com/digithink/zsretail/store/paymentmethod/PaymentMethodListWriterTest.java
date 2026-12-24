@@ -147,6 +147,17 @@ class PaymentMethodListWriterTest {
 		assertEquals("BEHAVIOUR_USED", refusal.getReason());
 		assertEquals("{code=KDO, storeBehaviour=AMOUNT, headOfficeBehaviour=SCANNED_TICKETS}", refusal.getDetails().toString());
 
+		// Switched off at the head office (it no longer deletes a method): accepted, the store's row keeps its behaviour, off
+		in(list, "KDO").setActive(false);
+		assertTrue(store.write(list));
+		assertEquals(PaymentMethodBehaviour.AMOUNT, store.methods.findByCode("KDO").get().getBehaviour());
+		assertFalse(store.methods.findByCode("KDO").get().getActive());
+		assertEquals(1, store.tickets.count(), "no accepted ticket on a method that takes amounts");
+		assertFalse(store.write(list), "the same list again: nothing to write");
+		// Switched on again at the head office: refused again
+		in(list, "KDO").setActive(true);
+		assertEquals("BEHAVIOUR_USED", refused().getReason());
+
 		store.jdbc.update("delete from payment");
 		assertTrue(store.write(list));
 		assertEquals(PaymentMethodBehaviour.SCANNED_TICKETS, store.methods.findByCode("KDO").get().getBehaviour());

@@ -42,6 +42,8 @@ import com.digithink.zsretail.core.service.PromotionService;
  * payments keep their method;</li>
  * <li>a method the list does not have is switched off, never deleted; the same for an accepted ticket that paid a sale, one never
  * used is deleted;</li>
+ * <li>a method used here with another behaviour refuses the list (BEHAVIOUR_USED), unless the head office switched it off: the
+ * row then keeps the store's behaviour and is switched off;</li>
  * <li>the settings of the cards and the codes named by the conventions follow.</li>
  * </ul>
  * Everything is read and checked first; only what differs is written.
@@ -77,7 +79,7 @@ public class PaymentMethodListWriter {
 
 	/** One method of the list and the store's row for it; row null: a new one. */
 	private static final class Match {
-		private final Method method;
+		private Method method;
 		private PaymentMethod row;
 
 		private Match(Method method, PaymentMethod row) {
@@ -244,13 +246,30 @@ public class PaymentMethodListWriter {
 			if (match.row != null) {
 				PaymentMethodBehaviour here = PaymentMethodService.behaviour(match.row);
 				if (!here.name().equals(match.method.getBehaviour()) && uses.ofMethod(match.row) > 0) {
-					throw new PaymentMethodListRefused("BEHAVIOUR_USED", "The payment method " + match.row.getCode()
-							+ " is already used in this store with another behaviour.", "code", match.row.getCode(), "storeBehaviour",
-							here.name(), "headOfficeBehaviour", match.method.getBehaviour());
+					if (match.method.isActive()) {
+						throw new PaymentMethodListRefused("BEHAVIOUR_USED", "The payment method " + match.row.getCode()
+								+ " is already used in this store with another behaviour.", "code", match.row.getCode(), "storeBehaviour",
+								here.name(), "headOfficeBehaviour", match.method.getBehaviour());
+					}
+					// Switched off at the head office: nobody pays with it any more, so its behaviour there does not matter. The
+					// store's row keeps its own (its past payments read with it) and is switched off: the head office's way
+					// out of this refusal, now that it never deletes a method its stores may know
+					match.method = withTheBehaviour(match.method, here);
 				}
 			}
 		}
 		return matches;
+	}
+
+	/** The method of the list with the store's behaviour, and the accepted tickets only where that is scanned tickets. */
+	private static Method withTheBehaviour(Method method, PaymentMethodBehaviour here) {
+		Method kept = new Method();
+		BeanUtils.copyProperties(method, kept);
+		kept.setBehaviour(here.name());
+		if (here != PaymentMethodBehaviour.SCANNED_TICKETS) {
+			kept.setTickets(new ArrayList<>());
+		}
+		return kept;
 	}
 
 	private static boolean sameCode(PaymentMethod row, Method method) {

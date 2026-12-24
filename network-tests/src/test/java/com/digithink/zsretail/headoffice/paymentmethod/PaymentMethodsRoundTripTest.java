@@ -324,21 +324,21 @@ class PaymentMethodsRoundTripTest {
 	@DisplayName("Refused: the store keeps its whole list and says why, across a restart too; asked again by the copies down, not"
 			+ " at each heartbeat; corrected at the head office, received")
 	void refusedThenCorrected() {
-		store.method("VIR", "Virement local", PaymentMethodType.CLIENT_TPE, null);
-		office.method("VIR", "Virement", null, PaymentMethodBehaviour.AMOUNT);
+		store.method("CHQ", "Chèque cadeau", null, PaymentMethodBehaviour.AMOUNT); // the store's own method has this code
+		office.rename("CLIENT_CHEQUE", "CHQ"); // and the head office's cheque too
 		office.list.validate();
-		renameAtTheOffice("CLIENT_CHEQUE", "Chèque bancaire");
+		renameAtTheOffice("CHQ", "Chèque bancaire");
 		assertTrue(heartbeat.run().isRunAgainSoon(), "the head office is told soon");
 		assertEquals("Chèque", name("CLIENT_CHEQUE"));
 		Map<String, Object> state = handler.state();
 		assertEquals("REFUSED", state.get("state").toString());
 		assertEquals("CODE_OTHER_TYPE", state.get("reason"));
-		assertEquals("CLIENT_TPE", ((Map<?, ?>) state.get("details")).get("storeType"));
+		assertEquals("CLIENT_CHEQUE", ((Map<?, ?>) state.get("details")).get("headOfficeType"));
 		assertNull(state.get("version"));
 		assertTrue(exchanges.stream().anyMatch(row -> row.getResult() == LinkJobResult.WARNING), "a line of the exchange log");
 
 		heartbeat.run();
-		assertEquals("REFUSED CODE_OTHER_TYPE {code=VIR, storeName=Virement local, storeType=CLIENT_TPE, headOfficeType=}",
+		assertEquals("REFUSED CODE_OTHER_TYPE {code=CHQ, storeName=Chèque cadeau, storeType=, headOfficeType=CLIENT_CHEQUE}",
 				atTheOffice());
 		assertEquals(1, pulls);
 		copiesDown.run();
@@ -346,18 +346,14 @@ class PaymentMethodsRoundTripTest {
 		start();
 		assertEquals("REFUSED", handler.state().get("state").toString());
 
-		// A method the head office added keeps its code: deleted, then made again with another
-		assertTrue(office.api.deleteById(office.sent("VIR").getId()).getStatusCode().is2xxSuccessful());
-		PaymentMethod transfer = new PaymentMethod();
-		transfer.setCode("VIREMENT");
-		transfer.setName("Virement");
-		assertTrue(office.api.create(transfer).getStatusCode().is2xxSuccessful());
+		// Corrected at the head office: its cheque takes another code (a fixed method's code changes, once confirmed)
+		assertEquals(200, office.rename("CHQ", "CHEQUE").getStatusCodeValue());
 		heartbeat.run();
 		state = handler.state();
 		assertEquals("RECEIVED", state.get("state").toString());
 		assertFalse(state.containsKey("reason"));
-		assertEquals("Chèque bancaire", name("CLIENT_CHEQUE"));
-		assertEquals("Virement", name("VIREMENT"));
+		assertEquals("Chèque bancaire", name("CHEQUE"));
+		assertFalse(store.methods.findByCode("CHQ").get().getActive(), "the store's own method, not in the list: switched off");
 		heartbeat.run();
 		assertEquals("RECEIVED", atTheOffice());
 	}
