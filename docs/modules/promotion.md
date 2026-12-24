@@ -1089,7 +1089,7 @@ when the cart then pays less. Never for a wider level or a lower priority. Befor
 - **An offer at a discount** is taken when it takes strictly more off the line than the best of its other prices: public (own
   discount, promotion), member, convention. Else its pieces go to the next line of B, the cheapest piece first. Equal: the item's own
   discount, then the promotion, then the offer.
-- **A free piece** goes to the cheapest piece of B; such a line keeps its public price, no member's or convention's, as before.
+- **A free piece** (saved under the offer, 3.12.0) goes to the cheapest piece of B; such a line keeps its public price, no member's or convention's, as before.
 - **Never with a "buy N, get M free" on one line**: the cart pays the lower of the two, line by line (step 4's comparison, on the public
   prices). The limit: B split on two lines may pay less than on one, each line having its own offer.
 - **An ERP price or discount** keeps its line against an offer at a discount, as before; a free piece is given.
