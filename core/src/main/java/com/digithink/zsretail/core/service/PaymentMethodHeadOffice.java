@@ -15,10 +15,17 @@ public interface PaymentMethodHeadOffice {
 	/**
 	 * The rules of a head office, on a method as it would be saved; {@code before}: as it is now, null for a new one.
 	 * Throws a {@link PaymentMethodService.Refusal}; {@link #CODE_CHANGE_UNCONFIRMED} is answered 409, the others 400.
+	 * Called inside {@link #write}: a validation of the list at the same moment is before or after it, never between.
 	 */
 	void check(PaymentMethod method, PaymentMethod before, boolean codeChangeConfirmed);
 
 	String CODE_CHANGE_UNCONFIRMED = "CODE_CHANGE_UNCONFIRMED";
+
+	/**
+	 * The list was validated once: the stores know a method without a fixed type by its code, so its code and its behaviour
+	 * never change any more. Before, no store received anything.
+	 */
+	boolean addedMethodsLocked();
 
 	/**
 	 * Runs a write and what follows from it (the conventions that name a changed code, the list for the stores) in one

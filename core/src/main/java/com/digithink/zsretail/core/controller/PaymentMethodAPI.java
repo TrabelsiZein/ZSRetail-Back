@@ -70,13 +70,13 @@ public class PaymentMethodAPI extends _BaseController<PaymentMethod, Long, Payme
 		}
 		try {
 			service.prepareCreate(entity);
-			if (headOffice != null) {
-				headOffice.check(entity, null, false);
-			}
 		} catch (Refusal refusal) {
 			return refused(HttpStatus.BAD_REQUEST, refusal);
 		}
-		ResponseEntity<?> answer = write(headOffice, () -> super.create(entity));
+		ResponseEntity<?> answer = write(headOffice, () -> {
+			Optional<ResponseEntity<?>> refusal = headOfficeRefusal(entity, null);
+			return refusal.isPresent() ? refusal.get() : super.create(entity);
+		});
 		if (adminEvents != null && answer.getStatusCode().is2xxSuccessful() && answer.getBody() instanceof PaymentMethod) {
 			adminEvents.paymentMethodSaved(null, (PaymentMethod) answer.getBody());
 		}
@@ -101,14 +101,13 @@ public class PaymentMethodAPI extends _BaseController<PaymentMethod, Long, Payme
 		BeanUtils.copyProperties(stored.get(), asItWas);
 		try {
 			service.prepareUpdate(stored.get(), entity);
-			if (headOffice != null) {
-				headOffice.check(stored.get(), asItWas, codeChangeConfirmed());
-			}
 		} catch (Refusal refusal) {
-			return refused(PaymentMethodHeadOffice.CODE_CHANGE_UNCONFIRMED.equals(refusal.getReason()) ? HttpStatus.CONFLICT
-					: HttpStatus.BAD_REQUEST, refusal);
+			return refused(HttpStatus.BAD_REQUEST, refusal);
 		}
-		ResponseEntity<?> answer = write(headOffice, () -> super.update(id, stored.get()));
+		ResponseEntity<?> answer = write(headOffice, () -> {
+			Optional<ResponseEntity<?>> refusal = headOfficeRefusal(stored.get(), asItWas);
+			return refusal.isPresent() ? refusal.get() : super.update(id, stored.get());
+		});
 		if (adminEvents != null && answer.getStatusCode().is2xxSuccessful() && answer.getBody() instanceof PaymentMethod) {
 			adminEvents.paymentMethodSaved(before, (PaymentMethod) answer.getBody());
 		}
@@ -146,9 +145,9 @@ public class PaymentMethodAPI extends _BaseController<PaymentMethod, Long, Payme
 		if (!stored.isPresent()) {
 			return ResponseEntity.notFound().build();
 		}
-		// 3.12.0: always at a head office, the stores know the method as it was created
+		// 3.12.0: always at a head office whose list was validated, the stores know the method as it was then
 		return ResponseEntity.ok(Collections.singletonMap("locked",
-				headOffice != null || service.behaviourLocked(stored.get())));
+				(headOffice != null && headOffice.addedMethodsLocked()) || service.behaviourLocked(stored.get())));
 	}
 
 	/** Step 3b: the General setup rows shown on the method's card (empty for most methods); a logged user. */
@@ -190,7 +189,21 @@ public class PaymentMethodAPI extends _BaseController<PaymentMethod, Long, Payme
 		});
 	}
 
-	/** 3.12.0, a head office: ?confirmCodeChange=true, the user confirmed the new code of a fixed method. */
+	/** 3.12.0: the head office's rules on a method before it is saved, inside its transaction; empty on a store. */
+	private Optional<ResponseEntity<?>> headOfficeRefusal(PaymentMethod method, PaymentMethod before) {
+		if (headOffice == null) {
+			return Optional.empty();
+		}
+		try {
+			headOffice.check(method, before, codeChangeConfirmed());
+			return Optional.empty();
+		} catch (Refusal refusal) {
+			return Optional.of(refused(PaymentMethodHeadOffice.CODE_CHANGE_UNCONFIRMED.equals(refusal.getReason())
+					? HttpStatus.CONFLICT : HttpStatus.BAD_REQUEST, refusal));
+		}
+	}
+
+	/** 3.12.0, a head office: ?confirmCodeChange=true, the user confirmed the new code of a method. */
 	private boolean codeChangeConfirmed() {
 		return request != null && "true".equalsIgnoreCase(request.getParameter("confirmCodeChange"));
 	}

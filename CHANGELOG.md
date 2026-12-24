@@ -117,6 +117,9 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
 - **Step B7, DB script**: the history of the head office's payment methods, who, when, before and after, for the methods, their
   accepted tickets, the four settings and the validation (`GET /admin/headoffice/payment-methods/history`, table
   `ho_payment_method_change`).
+- **Before the first validation** the code and the behaviour of a method without a fixed type can be corrected (`CODE_LOCKED` and
+  `BEHAVIOUR_LOCKED` only once the list was validated): no store received anything yet. The head office's rules are now checked
+  inside the transaction of the change, so a validation at the same moment is before or after it.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

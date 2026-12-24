@@ -57,8 +57,9 @@ class HoPaymentMethodsTest {
 	}
 
 	@Test
-	@DisplayName("An added method keeps its code and its behaviour; its other fields change")
+	@DisplayName("Once the list is validated, an added method keeps its code and its behaviour; its other fields change")
 	void addedMethodFixed() {
+		bed.lists.validate("Zein");
 		PaymentMethod code = bed.sent("TR");
 		code.setCode("TICKETS");
 		assertEquals("CODE_LOCKED", reason(bed.update(code)));
@@ -71,6 +72,47 @@ class HoPaymentMethodsTest {
 		name.setName("Tickets");
 		assertEquals(200, bed.update(name).getStatusCodeValue());
 		assertEquals("Tickets", bed.sent("TR").getName());
+	}
+
+	@Test
+	@DisplayName("Before the first validation, an added method's code (once confirmed, the conventions following) and behaviour can be corrected")
+	void addedMethodCorrectedBeforeValidation() {
+		bed.convention("CNAM", "TR", "CLIENT_CHEQUE");
+		assertEquals(Collections.singletonMap("locked", false), bed.api.behaviourLocked(bed.sent("TR").getId()).getBody());
+		PaymentMethod code = bed.sent("TR");
+		code.setCode("TICKETS");
+		ResponseEntity<?> unconfirmed = bed.update(code);
+		assertEquals(409, unconfirmed.getStatusCodeValue());
+		assertEquals("CODE_CHANGE_UNCONFIRMED", reason(unconfirmed));
+		assertTrue(bed.methods.findByCode("TR").isPresent(), "nothing written");
+		ResponseEntity<?> renamed = bed.rename("TR", "TICKETS");
+		assertEquals(200, renamed.getStatusCodeValue());
+		assertEquals(1, ((JsonNode) renamed.getBody()).get("conventionsChanged").asInt());
+		assertEquals(Arrays.asList("CLIENT_CHEQUE", "TICKETS"), accepted("CNAM"));
+
+		PaymentMethodBehaviour wanted = bed.sent("TICKETS").getBehaviour() == PaymentMethodBehaviour.SCANNED_TICKETS
+				? PaymentMethodBehaviour.AMOUNT : PaymentMethodBehaviour.SCANNED_TICKETS;
+		PaymentMethod behaviour = bed.sent("TICKETS");
+		behaviour.setBehaviour(wanted);
+		assertEquals(200, bed.update(behaviour).getStatusCodeValue());
+		assertEquals(wanted, bed.sent("TICKETS").getBehaviour());
+
+		bed.lists.validate("Zein");
+		assertEquals("CODE_LOCKED", reason(bed.rename("TICKETS", "TR")), "confirmed or not");
+		assertEquals(Collections.singletonMap("locked", true),
+				bed.api.behaviourLocked(bed.sent("TICKETS").getId()).getBody());
+	}
+
+	@Test
+	@DisplayName("Before the validation too, the behaviour of a method that has tickets or payments stays, as on a store")
+	void behaviourWithUses() throws Exception {
+		PaymentMethod scanned = bed.sent("TR");
+		scanned.setBehaviour(PaymentMethodBehaviour.SCANNED_TICKETS);
+		bed.update(scanned);
+		assertEquals(201, bed.ticket("TR", "Sodexo", "52").getStatusCodeValue());
+		PaymentMethod back = bed.sent("TR");
+		back.setBehaviour(PaymentMethodBehaviour.AMOUNT);
+		assertEquals("BEHAVIOUR_LOCKED", reason(bed.update(back)));
 	}
 
 	@Test

@@ -24,9 +24,9 @@ and everything that follows from it, one change at a time.
 | Rule | Refusal |
 |---|---|
 | The cash and the return voucher are always active: a store cannot sell without them | 400 `ALWAYS_ACTIVE` |
-| A method without a fixed type is known by its code in the stores: its code and behaviour never change. Delete it (never used) or switch it off, and create another | 400 `CODE_LOCKED`, `BEHAVIOUR_LOCKED` |
+| **Once the list was validated**, a method without a fixed type is known by its code in the stores: its code and behaviour never change. Delete it (never used) or switch it off, and create another. Before the first validation no store received anything: both can be corrected (a behaviour, as on a store: no payment, no accepted ticket) | 400 `CODE_LOCKED`, `BEHAVIOUR_LOCKED` |
 | A method whose code is in a ticket received is never deleted: switch it off | 409 `IN_USE` |
-| The code of one of the 8 fixed methods changes once confirmed: `PUT /payment-method/{id}?confirmCodeChange=true` | 409 `CODE_CHANGE_UNCONFIRMED`, `details: {oldCode, newCode, conventions}` |
+| A code that may change (the 8 fixed methods; the others before the first validation) changes once confirmed: `PUT /payment-method/{id}?confirmCodeChange=true` | 409 `CODE_CHANGE_UNCONFIRMED`, `details: {oldCode, newCode, conventions}` |
 
 After a code change the conventions that name the old code name the new one, in the same transaction (`ConventionMethodCodes`), and
 their stores receive them. The answer is the method with `conventionsChanged`, their number.
@@ -55,6 +55,8 @@ rule: switched off.
  "settings": {"PLAFOND_ESPECE": "3000", "...": "..."},
  "missingCodes": [{"code": "ENCAISS-ESPECE", "name": "Espèces", "payments": 844, "lastDate": "..."}]}
 ```
+
+`validated` also says whether the code and the behaviour of a method without a fixed type are locked: `false`, they can be corrected.
 
 `missingCodes`: the codes of the tickets received that the list does not have, so a store would switch that method off. Quick on a large
 database (`HoReceivedPaymentCodes`): the codes by index seeks, a count on the index for the missing ones only.

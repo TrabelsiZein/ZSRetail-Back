@@ -33,10 +33,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * .md). The API and the rules are core's (PaymentMethodAPI, AcceptedTicketAPI); here, what a head office adds:
  * <ul>
  * <li>the cash and the return voucher are always active: a store cannot sell nor give a voucher without them;</li>
- * <li>a method without a fixed type is known by its code in the stores: its code and its behaviour never change (delete it
- * while no ticket uses it, or switch it off, and create another);</li>
- * <li>the code of a fixed method changes once the user confirmed it: the ERP receives it, and the conventions follow in the
- * same transaction.</li>
+ * <li>once the list was validated, a method without a fixed type is known by its code in the stores: its code and its
+ * behaviour never change (delete it while no ticket uses it, or switch it off, and create another). Before the first
+ * validation no store received anything: they can be corrected;</li>
+ * <li>a code that may change changes once the user confirmed it: the ERP receives it, and the conventions follow in the same
+ * transaction.</li>
  * </ul>
  */
 @Service
@@ -77,7 +78,7 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 			return;
 		}
 		boolean codeChanged = !before.getCode().equals(method.getCode());
-		if (method.getType() == null) {
+		if (method.getType() == null && addedMethodsLocked()) {
 			if (codeChanged) {
 				throw new Refusal("CODE_LOCKED", "The code " + before.getCode() + " cannot change: the stores know the payment"
 						+ " method by it. Create another payment method.");
@@ -86,7 +87,8 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 				throw new Refusal("BEHAVIOUR_LOCKED", "The behaviour of the payment method " + before.getCode()
 						+ " cannot change at the head office. Create another payment method.");
 			}
-		} else if (codeChanged && !codeChangeConfirmed) {
+		}
+		if (codeChanged && !codeChangeConfirmed) {
 			Map<String, String> details = new LinkedHashMap<>();
 			details.put("oldCode", before.getCode());
 			details.put("newCode", method.getCode());
@@ -94,6 +96,11 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 			throw new Refusal(CODE_CHANGE_UNCONFIRMED, "The code " + before.getCode() + " becomes " + method.getCode()
 					+ " in every store and for the ERP: confirm it.", details);
 		}
+	}
+
+	@Override
+	public boolean addedMethodsLocked() {
+		return lists.validated().isPresent();
 	}
 
 	static boolean alwaysActive(PaymentMethodType type) {
