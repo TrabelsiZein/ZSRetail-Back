@@ -95,7 +95,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **A POS page of another version cannot save a ticket any more** (`PosPageVersionGuard`: the sale, the hold, a held ticket saved again or
   paid, the split bill, the exchange). The page says its version in the header `X-Pos-Page-Version`; without it, or with another one, 409
   `POS_PAGE_OLD`, nothing written. The text is in French, English and Arabic at once: the page of before 3.12.0 shows it as it is.
-  No query. **The front and the back end always have the same version, a correction included** (`docs/deploy-note.md`).
+  No query. A script that saves a ticket sends it too (`devenv/api.ps1`). **The front and the back end always have the same version, a correction included** (`docs/deploy-note.md`).
 
 ### Before deployment (a database at 3.11.0)
 1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0

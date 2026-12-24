@@ -9,6 +9,8 @@ function Invoke-DevApi([string]$Name, [string]$Method, [string]$Path, $Body = $n
 	$uri = (Get-DevBaseUrl $Name) + $Path
 	$headers = @{}
 	if ($Token) { $headers['Authorization'] = "Bearer $Token" }
+	# 3.12.0: a sale, a hold or an update without the version of the POS page is refused (PosPageVersionGuard)
+	if ($Path -match '^/(sales-header|exchange)') { $headers['X-Pos-Page-Version'] = ([xml](Get-Content (Join-Path $DevRepo 'pom.xml') -Raw)).project.version }
 	$params = @{ Uri = $uri; Method = $Method; Headers = $headers; UseBasicParsing = $true; TimeoutSec = $TimeoutSec }
 	if ($null -ne $Body) {
 		$json = if ($Body -is [string]) { $Body } else { $Body | ConvertTo-Json -Depth 10 -Compress }
