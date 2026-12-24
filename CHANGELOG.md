@@ -134,6 +134,10 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   off (409 `DELETE_LOCKED`). Deleting it and creating it again with the same code and another behaviour went round `CODE_LOCKED` and
   `BEHAVIOUR_LOCKED`; a store that had sold with it then refused that list and every later one. Before the first validation it is
   deleted as before; a store that decides itself: nothing changes.
+- **After the review, the final closing** (`POST /cashier-session/verify`, every store): a line whose code is no longer a payment
+  method (renamed or deleted while the window was open) is refused, 400 `FINAL_CLOSING_METHOD_UNKNOWN` with the code, before
+  anything changes: the window is opened again. It was saved without a method, so as cash, and the cash's own line under an old
+  code counted as 0 for the "Retrait du tiroir". A line without an amount is not looked at, as before.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 
