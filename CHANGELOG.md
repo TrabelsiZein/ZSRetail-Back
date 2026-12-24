@@ -122,6 +122,14 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   inside the transaction of the change, so a validation at the same moment is before or after it.
 - On a store that follows the head office, `POST` and `DELETE /general-setup` refuse the four settings of the cards as the `PUT`
   does (400 `PAYMENT_METHODS_HEAD_OFFICE`). Another installation: nothing changes.
+- **After the review, General setup and the four settings of the cards** (`PLAFOND_ESPECE`,
+  `AUTO_ADD_CASH_PAYMENT_ON_PAYMENT_PAGE`, `ENABLE_CASH_DISCREPANCY_CHECK`, `RETURN_VOUCHER_VALIDITY_DAYS`):
+  - on **every installation** their value is stored without the spaces around it (`"true "` read as false at the closing, `"60 "` as
+    30 days for a return voucher). A store that follows its head office could keep such a value by a hand-made `PUT`;
+  - at a **head office**, `POST` and `DELETE /general-setup` refuse these four rows (400 `PAYMENT_METHODS_SETTING_ROW`): they changed
+    a setting with no new version, no line of history and no right checked. The `PUT` and the method's card stay the way;
+  - at a head office a setting saved by General setup takes the list's lock before it writes the row, as a save of a method does: the
+    two could wait for each other (a deadlock on SQL Server).
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

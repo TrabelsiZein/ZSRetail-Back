@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 import javax.persistence.EntityManager;
@@ -19,11 +20,14 @@ import com.digithink.zsretail.core.convention.service.ConventionMethodCodes;
 import com.digithink.zsretail.core.link.dto.PaymentMethodListDTO;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
+import com.digithink.zsretail.core.repository.GeneralSetupRepository;
 import com.digithink.zsretail.core.repository.PaymentMethodRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.GeneralSetupChangeListener;
+import com.digithink.zsretail.core.service.GeneralSetupRowCheck;
 import com.digithink.zsretail.core.service.PaymentMethodHeadOffice;
 import com.digithink.zsretail.core.service.PaymentMethodService;
+import com.digithink.zsretail.core.service.PaymentMethodSettingRefusal;
 import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -37,14 +41,18 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * behaviour never change (delete it while no ticket uses it, or switch it off, and create another). Before the first
  * validation no store received anything: they can be corrected;</li>
  * <li>a code that may change changes once the user confirmed it: the ERP receives it, and the conventions follow in the same
- * transaction.</li>
+ * transaction;</li>
+ * <li>the four settings of the cards travel with the list: General setup never creates, writes over nor deletes their rows (POST,
+ * DELETE), their value changes on the card or by its PUT, which make a version and a line of history.</li>
  * </ul>
+ * One order of locks for every change: the domain's sequence row first ({@link #write}, {@link #changing}), then the rows.
  */
 @Service
 @ConditionalOnInstallation(Installation.HEAD_OFFICE)
-public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupChangeListener {
+public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupChangeListener, GeneralSetupRowCheck {
 
 	private final PaymentMethodRepository methods;
+	private final GeneralSetupRepository settings;
 	private final HoPaymentMethodLists lists;
 	private final HoPaymentMethodHistory history;
 	private final ConventionMethodCodes conventions;
@@ -53,11 +61,12 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 	private final ObjectMapper mapper;
 	private final TransactionTemplate transaction;
 
-	public HoPaymentMethods(PaymentMethodRepository methods, HoPaymentMethodLists lists, HoPaymentMethodHistory history,
-			ConventionMethodCodes conventions, CurrentUserProvider users, EntityManager entities, ObjectMapper mapper,
-			PlatformTransactionManager transactions) {
+	public HoPaymentMethods(PaymentMethodRepository methods, GeneralSetupRepository settings, HoPaymentMethodLists lists,
+			HoPaymentMethodHistory history, ConventionMethodCodes conventions, CurrentUserProvider users, EntityManager entities,
+			ObjectMapper mapper, PlatformTransactionManager transactions) {
 		this.history = history;
 		this.methods = methods;
+		this.settings = settings;
 		this.lists = lists;
 		this.conventions = conventions;
 		this.users = users;
@@ -103,6 +112,14 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 		return lists.validated().isPresent();
 	}
 
+	/** POST and DELETE /general-setup: the rows of the four settings stay as they are, whatever the user. */
+	@Override
+	public void checkRow(Long id, String code) {
+		PaymentMethodSettingRefusal.settingOfRow(settings, id, code).ifPresent(setting -> {
+			throw PaymentMethodSettingRefusal.rowAtHeadOffice(setting);
+		});
+	}
+
 	static boolean alwaysActive(PaymentMethodType type) {
 		return type == PaymentMethodType.CLIENT_ESPECES || type == PaymentMethodType.RETURN_VOUCHER;
 	}
@@ -136,6 +153,18 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 			lists.publish();
 			return renamed.isEmpty() ? answer : withConventions(answer, followed);
 		});
+	}
+
+	/**
+	 * A setting of the cards is about to be saved by General setup: the same lock as {@link #write}, and before the row is
+	 * written as there. Otherwise this save (the row, then the lock) and a save of a method (the lock, then the settings read)
+	 * could wait for each other.
+	 */
+	@Override
+	public void changing(String code) {
+		if (PaymentMethodService.settingCodes().contains(code)) {
+			lists.lock();
+		}
 	}
 
 	/** A setting of the cards changed, on its card or in General setup: in the same transaction, the list has a new version. */

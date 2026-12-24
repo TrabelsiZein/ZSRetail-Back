@@ -21,7 +21,7 @@ import com.digithink.zsretail.core.model.GeneralSetup;
 import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.service.LocationService;
-import com.digithink.zsretail.core.service.PaymentMethodSettingsCheck;
+import com.digithink.zsretail.core.service.GeneralSetupRowCheck;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -36,11 +36,14 @@ public class GeneralSetupAPI extends _BaseController<GeneralSetup, Long, General
 	@Autowired
 	private CustomerService customerService;
 
-	/** 3.12.0: only on a store whose payment methods are the head office's; null elsewhere, nothing more is checked. */
+	/**
+	 * 3.12.0: on a store whose payment methods are the head office's, and on a head office; null elsewhere, nothing more is
+	 * checked.
+	 */
 	@Autowired(required = false)
-	private PaymentMethodSettingsCheck paymentMethodSettings;
+	private GeneralSetupRowCheck paymentMethodSettings;
 
-	/** 3.12.0: the settings that come from the head office refused as by the PUT; else as before. */
+	/** 3.12.0: the four settings of the payment methods' cards refused (GeneralSetupRowCheck); else as before. */
 	@Override
 	@PostMapping
 	public ResponseEntity<?> create(@RequestBody GeneralSetup setting) {

@@ -17,6 +17,10 @@ With `HEAD_OFFICE`, the store only consults:
 | `PUT /general-setup/{id}` of `PLAFOND_ESPECE`, `AUTO_ADD_CASH_PAYMENT_ON_PAYMENT_PAGE`, `ENABLE_CASH_DISCREPANCY_CHECK`, `RETURN_VOUCHER_VALIDITY_DAYS` with another value | 400 `{error, code: "PAYMENT_METHODS_HEAD_OFFICE", params: {setting}}` |
 | `POST /general-setup` that creates or writes over one of these four rows (by its code or its id), `DELETE /general-setup/{id}` of one | the same 400 |
 
+The value a setting already has is accepted, also with spaces around it. On every installation General setup stores these four
+settings without the spaces around their value (`GeneralSetupService.withoutSpaces`): `"true "` would read as false at the closing,
+`"60 "` as no number of days.
+
 ## The rules at the head office
 
 `HoPaymentMethods` (the core API calls it through `PaymentMethodHeadOffice`; a store has no such bean). One transaction for a change
@@ -28,6 +32,12 @@ and everything that follows from it, one change at a time.
 | **Once the list was validated**, a method without a fixed type is known by its code in the stores: its code and behaviour never change. Delete it (never used) or switch it off, and create another. Before the first validation no store received anything: both can be corrected (a behaviour, as on a store: no payment, no accepted ticket) | 400 `CODE_LOCKED`, `BEHAVIOUR_LOCKED` |
 | A method whose code is in a ticket received is never deleted: switch it off | 409 `IN_USE` |
 | A code that may change (the 8 fixed methods; the others before the first validation) changes once confirmed: `PUT /payment-method/{id}?confirmCodeChange=true` | 409 `CODE_CHANGE_UNCONFIRMED`, `details: {oldCode, newCode, conventions}` |
+
+| The rows of the four settings are never created, written over nor deleted: `POST /general-setup`, `DELETE /general-setup/{id}`. Their value changes on the method's card or by `PUT /general-setup/{id}`, which make a version and a line of history | 400 `{error, code: "PAYMENT_METHODS_SETTING_ROW", params: {setting}}` |
+
+One order of locks for every change: the row of the domain in `ho_down_sequence` first, then the rows changed. A save of a method takes
+it in `HoPaymentMethods.write`; a save of one of the four settings by General setup takes it before the row is written
+(`GeneralSetupChangeListener.changing`), so the two never wait for each other.
 
 After a code change the conventions that name the old code name the new one, in the same transaction (`ConventionMethodCodes`), and
 their stores receive them. The answer is the method with `conventionsChanged`, their number.

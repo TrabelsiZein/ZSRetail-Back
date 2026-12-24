@@ -94,8 +94,15 @@ public class GeneralSetupService extends _BaseService<GeneralSetup, Long> {
 			throw new IllegalStateException("This setting is read only and cannot be modified.");
 		}
 
+		// 3.12.0: before anything is written (HoPaymentMethods: the list's lock first, as a save of a payment method takes it)
+		if (changeListeners != null) {
+			for (GeneralSetupChangeListener listener : changeListeners) {
+				listener.changing(existing.getCode());
+			}
+		}
+
 		String oldValue = existing.getValeur();
-		String newValue = updatedSetting.getValeur();
+		String newValue = withoutSpaces(existing.getCode(), updatedSetting.getValeur());
 		if (valueChecks != null) {
 			for (GeneralSetupValueCheck check : valueChecks) {
 				check.check(existing.getCode(), newValue); // IllegalStateException: refused, answered 400
@@ -117,6 +124,14 @@ public class GeneralSetupService extends _BaseService<GeneralSetup, Long> {
 		}
 
 		return saved;
+	}
+
+	/**
+	 * 3.12.0: the four settings of the payment methods' cards are stored without the spaces around their value, on every
+	 * installation: "true " reads as false at the closing, "60 " as no number of days. Any other setting as it was sent.
+	 */
+	static String withoutSpaces(String code, String value) {
+		return value != null && PaymentMethodService.settingCodes().contains(code) ? value.trim() : value;
 	}
 
 	private void logChange(GeneralSetup setup, String oldValue, String newValue, GeneralSetupChangeType changeType,
