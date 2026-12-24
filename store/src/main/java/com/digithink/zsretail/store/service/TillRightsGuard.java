@@ -3,6 +3,7 @@ package com.digithink.zsretail.store.service;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -103,11 +104,11 @@ public class TillRightsGuard {
 		List<ProcessSaleRequestDTO.SaleLineDTO> lines = request.getLines() != null ? request.getLines()
 				: Collections.<ProcessSaleRequestDTO.SaleLineDTO>emptyList();
 		Customer customer = customerOf(request, pending);
-		checkItemDiscounts(lines, stored, customer, pending);
+		Set<Integer> verified = checkItemDiscounts(lines, stored, customer, pending);
 		for (int i = 0; i < lines.size(); i++) {
 			ProcessSaleRequestDTO.SaleLineDTO line = lines.get(i);
-			if (discounted(line.getDiscountPercentage(), line.getDiscountAmount()) && !verifiedLineSource(line, customer)
-					&& !creditedLine(line, stored)) {
+			if (!verified.contains(i) && discounted(line.getDiscountPercentage(), line.getDiscountAmount())
+					&& !verifiedLineSource(line, customer) && !creditedLine(line, stored)) {
 				require(BadgePermission.APPLY_LINE_DISCOUNT, line.getTillGrant(), i, user, session, ref, rolePassed);
 			}
 		}
@@ -122,26 +123,31 @@ public class TillRightsGuard {
 	 * cashier's discount: no right is asked and none lets it pass, the till prices the ticket again
 	 * ({@link ItemDiscountChangedRefusal}, before any grant is used). Only while the ERP's discounts are not used: then a
 	 * SALES_DISCOUNT can only be the item's own; with them the line needs APPLY_LINE_DISCOUNT, as before. What the pending
-	 * ticket held passes.
+	 * ticket held passes. Each line is priced once.
+	 * @return the lines verified here, by their place: not to be verified again
 	 */
-	private void checkItemDiscounts(List<ProcessSaleRequestDTO.SaleLineDTO> lines, List<SalesLine> stored, Customer customer,
+	private Set<Integer> checkItemDiscounts(List<ProcessSaleRequestDTO.SaleLineDTO> lines, List<SalesLine> stored, Customer customer,
 			SalesHeader pending) {
+		Set<Integer> verified = new HashSet<>();
 		if (pricingService == null || pricingService.usesErpDiscounts()) {
-			return;
+			return verified;
 		}
 		List<Map<String, Object>> changed = new ArrayList<>();
 		for (int i = 0; i < lines.size(); i++) {
 			ProcessSaleRequestDTO.SaleLineDTO line = lines.get(i);
 			if (!SALES_DISCOUNT.equals(line.getDiscountSource()) || line.getItemId() == null
-					|| !discounted(line.getDiscountPercentage(), line.getDiscountAmount()) || creditedLine(line, stored)
-					|| verifiedLineSource(line, customer)) {
+					|| !discounted(line.getDiscountPercentage(), line.getDiscountAmount()) || creditedLine(line, stored)) {
 				continue;
 			}
 			Item item = itemRepository.findById(line.getItemId()).orElse(null);
 			if (item == null) {
 				continue;
 			}
-			Double now = pricingService.calculateItemPrice(item, customer, line.getQuantity(), null).getDiscountPercentage();
+			Double now = listed(item, line, customer);
+			if (covers(now, line)) {
+				verified.add(i);
+				continue;
+			}
 			Map<String, Object> entry = new LinkedHashMap<>();
 			entry.put("lineIndex", i);
 			entry.put("itemId", item.getId());
@@ -154,6 +160,7 @@ public class TillRightsGuard {
 		if (!changed.isEmpty()) {
 			throw new ItemDiscountChangedRefusal(changed, pending);
 		}
+		return verified;
 	}
 
 	/**
@@ -172,11 +179,17 @@ public class TillRightsGuard {
 			return false;
 		}
 		Item item = line.getItemId() == null ? null : itemRepository.findById(line.getItemId()).orElse(null);
-		if (item == null) {
-			return false;
-		}
+		return item != null && covers(listed(item, line, customer), line);
+	}
+
+	/** The discount percentage the price list gives the line's item, for this customer; null: none. */
+	private Double listed(Item item, ProcessSaleRequestDTO.SaleLineDTO line, Customer customer) {
 		PricingResult priceList = pricingService.calculateItemPrice(item, customer, line.getQuantity(), null);
-		Double listed = priceList == null ? null : priceList.getDiscountPercentage();
+		return priceList == null ? null : priceList.getDiscountPercentage();
+	}
+
+	/** The line's discount is not more than the one listed. */
+	private boolean covers(Double listed, ProcessSaleRequestDTO.SaleLineDTO line) {
 		if (line.getDiscountPercentage() == null && !pricingService.usesErpDiscounts()) {
 			return false; // 3.12.0: an amount alone (never the till's): the item's own discount is a percentage
 		}

@@ -16,20 +16,28 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.ResponseEntity;
 
+import com.digithink.zsretail.core.controller._BaseController;
+import com.digithink.zsretail.core.dto.PricingResult;
 import com.digithink.zsretail.core.model.AppRole;
+import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ItemDiscount;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
+import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.BadgePermission;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
+import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.ItemDiscountsOfDay;
 import com.digithink.zsretail.core.service.LoyaltyEligibility;
 import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.support.InMemoryStock;
+import com.digithink.zsretail.store.controller.SalesHeaderAPI;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO.SaleLineDTO;
 import com.digithink.zsretail.store.exception.ItemDiscountChangedRefusal;
 import com.digithink.zsretail.store.exception.TillRightRequiredException;
@@ -211,6 +219,65 @@ class ItemDiscountSaleTest {
 		refused(() -> f.sales.updatePendingSale(ticket.getId(), f.request(more), f.cashier));
 		refused(() -> f.sales.completePendingSale(ticket.getId(), f.request(more), f.cashier));
 		check(f.sales.completePendingSale(ticket.getId(), f.request(sent(a, "1", 20)), f.cashier), 80, 20);
+	}
+
+	@Test
+	@DisplayName("Every sale endpoint with the real check behind it: process-sale, save-pending, update-pending, complete-pending: 409,"
+			+ " its code, the line; the held ticket stays as it was; a bill paid in parts takes the held lines, never refused")
+	void everyEndpoint() throws Exception {
+		SalesHeader held = f.sales.savePendingSale(f.request(sent(plain, "1", 0)), f.cashier);
+		SalesHeader table = f.sales.savePendingSale(f.request(sent(a, "1", 20), sent(plain, "1", 0)), f.cashier);
+		discount.setPercentage(null);
+		SalesHeaderAPI api = new SalesHeaderAPI();
+		InMemoryStock.set(api, _BaseController.class, "service", f.sales);
+		InMemoryStock.set(api, SalesHeaderAPI.class, "currentUserProvider", new CurrentUserProvider() {
+			@Override
+			public UserAccount getCurrentUser() {
+				return f.cashier;
+			}
+		});
+		List<ResponseEntity<?>> answers = Arrays.asList(api.processSale(f.request(sent(plain, "1", 0), sent(a, "1", 20))),
+				api.savePendingSale(f.request(sent(plain, "1", 0), sent(a, "1", 20))),
+				api.updatePendingSale(held.getId(), f.request(sent(plain, "1", 0), sent(a, "1", 20))),
+				api.completePendingSale(held.getId(), f.request(sent(plain, "1", 0), sent(a, "1", 20))));
+		for (ResponseEntity<?> answer : answers) {
+			assertEquals(409, answer.getStatusCodeValue());
+			Map<?, ?> body = (Map<?, ?>) answer.getBody();
+			assertEquals("ITEM_DISCOUNT_CHANGED", body.get("code"));
+			Map<?, ?> line = (Map<?, ?>) ((List<?>) ((Map<?, ?>) body.get("params")).get("lines")).get(0);
+			assertEquals("1 A 20.0 0.0", line.get("lineIndex") + " " + line.get("itemCode") + " " + line.get("sent") + " " + line.get("now"));
+		}
+		assertEquals(1, f.linesOf(held).size());
+		assertEquals(TransactionStatus.PENDING, held.getStatus());
+		check(f.sales.splitAndPay(table.getId(), f.split(table, f.linesOf(table).get(0)), f.cashier), 80, 20);
+	}
+
+	@Test
+	@DisplayName("40 discounted lines checked: each priced once, not twice; the same answer")
+	void eachLinePricedOnce() {
+		int[] priced = { 0 };
+		InMemoryStock.set(rights.guard, TillRightsGuard.class, "pricingService", new PricingService() {
+			@Override
+			public ItemDiscountsOfDay itemDiscountsOn(LocalDate day) {
+				return new ItemDiscountsOfDay(codes -> codes.contains("A") ? Arrays.asList(discount) : Arrays.asList());
+			}
+
+			@Override
+			public PricingResult calculateItemPrice(Item item, Customer customer, BigDecimal quantity, String center) {
+				priced[0]++;
+				return super.calculateItemPrice(item, customer, quantity, center);
+			}
+		});
+		SaleLineDTO[] lines = new SaleLineDTO[40];
+		Arrays.setAll(lines, i -> sent(a, String.valueOf(1 + i), 20));
+		rights.guard.checkSale(f.request(lines), f.cashier, null, null, "SALE");
+		assertEquals(40, priced[0]);
+		assertTrue(rights.log.isEmpty(), "no right used");
+		lines[7] = sent(a, "1", 25);
+		priced[0] = 0;
+		assertEquals("7", ((Map<?, ?>) ((List<?>) refused(() -> rights.guard.checkSale(f.request(lines), f.cashier, null, null, "SALE"))
+				.getParams().get("lines")).get(0)).get("lineIndex").toString());
+		assertEquals(40, priced[0]);
 	}
 
 	private static ItemDiscountChangedRefusal refused(org.junit.jupiter.api.function.Executable save) {

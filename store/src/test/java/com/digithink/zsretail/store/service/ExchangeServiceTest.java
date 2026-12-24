@@ -738,6 +738,21 @@ class ExchangeServiceTest {
 				com.digithink.zsretail.store.exception.ItemDiscountChangedRefusal.class, () -> exchange.exchange(request, f.cashier));
 		assertTrue(refusal.getParams().toString().contains("itemCode=B"), refusal.getParams().toString());
 		savedReturns.clear();
+		com.digithink.zsretail.store.controller.ExchangeAPI api = new com.digithink.zsretail.store.controller.ExchangeAPI();
+		set(api, com.digithink.zsretail.store.controller.ExchangeAPI.class, "exchangeService", exchange);
+		set(api, com.digithink.zsretail.store.controller.ExchangeAPI.class, "currentUserProvider",
+				new com.digithink.zsretail.core.security.CurrentUserProvider() {
+					@Override
+					public com.digithink.zsretail.core.model.UserAccount getCurrentUser() {
+						return f.cashier;
+					}
+				});
+		ExchangeRequestDTO again = request(original, none(), b);
+		again.getSaleRequest().getLines().set(0, line);
+		org.springframework.http.ResponseEntity<?> answer = api.exchange(again); // POST /exchange, the real check behind it
+		assertEquals(409, answer.getStatusCodeValue(), String.valueOf(answer.getBody()));
+		assertEquals(refusal.body(), answer.getBody());
+		savedReturns.clear();
 		// the ERP's discounts used, B at 20 %: its percentage with a larger amount asks the right, the till's amount does not
 		set(rights.guard, TillRightsGuard.class, "pricingService", new com.digithink.zsretail.core.service.PricingService() {
 			@Override

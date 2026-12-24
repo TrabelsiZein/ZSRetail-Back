@@ -59,6 +59,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   one.
 - The Excel file of the discounts per item: a formula never calculated (a file made by a program, never opened in Excel) is refused as
   "no value"; it was read as 0 and removed the discount. A 0 typed still removes it.
+- The check of a ticket's discounts prices each line once, no longer twice (40 discounted lines: 40 calculations, not 80).
 - The Excel file of the discounts per item is read as a stream and refused at line 20,001: a small file with 600,000 rows no longer
   takes 1.3 GB of the server's memory; a file made to block the server is refused at once.
 
