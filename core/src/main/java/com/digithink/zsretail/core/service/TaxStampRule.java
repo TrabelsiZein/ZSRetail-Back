@@ -89,6 +89,14 @@ public class TaxStampRule implements GeneralSetupChangeListener {
 		return amount;
 	}
 
+	/**
+	 * 3.12.0: the stamp of one ticket: the one its till counted in the total ({@code sent}, 0: none), whatever the setting is now;
+	 * nothing usable sent (a till of before): the present one.
+	 */
+	public static double ofTicket(Double sent, java.util.function.DoubleSupplier present) {
+		return sent != null && sent >= 0 && !sent.isInfinite() ? sent : present.getAsDouble();
+	}
+
 	/** The amount the setting says, in TND: 100 millimes without a value, or with one that is not a number. */
 	public static double amountOf(String millimes) {
 		if (millimes != null && !millimes.trim().isEmpty()) {

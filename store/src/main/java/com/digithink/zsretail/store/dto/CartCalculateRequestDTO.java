@@ -21,6 +21,9 @@ public class CartCalculateRequestDTO {
 	/** Cart total TTC (including VAT, after all line-level discounts). */
 	private Double cartTotal;
 
+	/** 3.12.0: the fiscal stamp the till counted in cartTotal, in TND, 0 without one; null (a till of before): the present setting. */
+	private Double taxStampAmount;
+
 	private List<CartItemDTO> cartItems = new ArrayList<>();
 
 	/**

@@ -326,6 +326,15 @@ public final class StorePaymentBed implements AutoCloseable {
 
 	/** One article at 10.000, paid whole by this method: an amount, or the barcodes scanned. */
 	public SalesHeader sell(Long methodId, String... barcodes) {
+		return sell(methodId, 0.0, null, barcodes);
+	}
+
+	/** The same with the fiscal stamp of the till's page in its total; {@code sent}: the stamp it tells, null: a till of before. */
+	public SalesHeader sellWithStamp(Long methodId, double inTheTotal, Double sent) {
+		return sell(methodId, inTheTotal, sent);
+	}
+
+	private SalesHeader sell(Long methodId, double stamp, Double sent, String... barcodes) {
 		ProcessSaleRequestDTO.SaleLineDTO line = new ProcessSaleRequestDTO.SaleLineDTO();
 		line.setItemId(item.getId());
 		line.setQuantity(BigDecimal.ONE);
@@ -340,12 +349,13 @@ public final class StorePaymentBed implements AutoCloseable {
 		if (barcodes.length > 0) {
 			payment.setBarcodes(Arrays.asList(barcodes));
 		} else {
-			payment.setAmount(10.0);
+			payment.setAmount(10.0 + stamp);
 		}
 		ProcessSaleRequestDTO request = new ProcessSaleRequestDTO();
-		request.setSubtotal(10.0);
+		request.setTaxStampAmount(sent);
+		request.setSubtotal(10.0 + stamp);
 		request.setTaxAmount(0.0);
-		request.setTotalAmount(10.0);
+		request.setTotalAmount(10.0 + stamp);
 		request.setCustomerId(customer.getId());
 		request.setLines(new ArrayList<>(Arrays.asList(line)));
 		request.setPayments(new ArrayList<>(Arrays.asList(payment)));

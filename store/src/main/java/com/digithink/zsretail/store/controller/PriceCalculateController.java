@@ -141,7 +141,7 @@ public class PriceCalculateController {
 					request.getCartTotal(), request.getAppliedCodes());
 
 			Double sent = request.getCartTotal();
-			double stamp = sent != null && sent > 0 ? taxStampRule.amount() : 0.0;
+			double stamp = sent != null && sent > 0 ? TaxStampRule.ofTicket(request.getTaxStampAmount(), taxStampRule::amount) : 0.0;
 			CartCalculateResponseDTO response = promotionCalculationService.calculateCartPromotion(
 					stamp > 0 ? Double.valueOf(Quantities.roundAmount(Math.max(0.0, sent - stamp))) : sent,
 					request.getCartItems(),

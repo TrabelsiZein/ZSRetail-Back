@@ -163,6 +163,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **Security, General setup**: `PUT`, `POST` and `DELETE /general-setup` need the right of the page (`read:admin-general-setup`; a
   head office: `read:admin-headoffice-general-setup`), else 403. Before, any logged user, a cashier included, could change a
   setting. The reads stay open (the till). ADMIN gets the right at every start (`docs/modules/general-setup.md`).
+- **The fiscal stamp changed while a cart is open at the till**: the ticket had the old stamp in its total and the new one in its lines
+  (10.100 paid, lines 10.600). The sale, the payment of a held ticket and the ticket promotions now take the stamp the till says it
+  counted, `taxStampAmount` (0 without one); the new one counts from the next ticket. A till that does not send it works as before:
+  the front's step sends it.
 - **A return of a ticket with a ticket discount of an amount gives back what the goods were paid**, no longer a part of the fiscal stamp's
   share: goods 200, stamp 1, "30 off", paid 171: 170.000, not 170.149, in one return or in several. A ticket promotion in % sold before
   3.12.0, taken off the stamp too (180.900 paid): 179.900, not 180.000, and the return says 10.05 %. A ticket of 3.12.0 in % and a ticket
