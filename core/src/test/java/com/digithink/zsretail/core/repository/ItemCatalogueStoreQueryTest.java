@@ -1,9 +1,11 @@
 package com.digithink.zsretail.core.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -167,6 +169,74 @@ class ItemCatalogueStoreQueryTest {
 		built = ItemCatalogueQuery.build(criteria);
 		assertTrue(built.getLines().contains(ItemCatalogueQuery.matchedIds(false)), built.getLines());
 		assertTrue(!built.getParameters().containsKey("searchWord"));
+	}
+
+	@Test
+	@DisplayName("3.12.0: a text column that is not a varchar of a checked collation (nvarchar): the LIKE alone, no cheap test sent")
+	void searchWithoutTheCheapTest() {
+		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
+		criteria.setLike("%creme%");
+		ItemCatalogueQuery.Built tested = ItemCatalogueQuery.build(criteria, false, true);
+		for (ItemCatalogueQuery.Built built : Arrays.asList(ItemCatalogueQuery.build(criteria, false, false),
+				ItemCatalogueQuery.items(criteria, false, false))) {
+			assertTrue(built.getLines().contains(ItemCatalogueQuery.matchedIds(false)), built.getLines());
+			assertFalse(built.getLines().contains("CHARINDEX"), built.getLines());
+			assertFalse(built.getLines().contains("Cyrillic"), built.getLines());
+			assertFalse(built.getParameters().containsKey("searchWord"), "no parameter without its place in the statement");
+			assertEquals("%creme%", built.getParameters().get("search"));
+		}
+		ItemCatalogueQuery.Built alone = ItemCatalogueQuery.build(criteria, false, false);
+		assertFalse(alone.getCount().contains("CHARINDEX"), alone.getCount());
+		assertEquals(tested.getLines().replace(ItemCatalogueQuery.matchedIds(true), ItemCatalogueQuery.matchedIds(false)),
+				alone.getLines(), "the same statement, the cheap test apart");
+		assertTrue(ItemCatalogueQuery.items(criteria, false, true).getLines().contains(ItemCatalogueQuery.matchedIds(true)));
+
+		String item = ItemCatalogueQuery.ITEM_MATCHES.replace("{a}", "t");
+		assertEquals("(SELECT t.id FROM item t WHERE " + item + " UNION SELECT b.item_id FROM item_barcode b WHERE "
+				+ ItemCatalogueQuery.BARCODE_MATCHES + ")", ItemCatalogueQuery.matchedIds(false));
+		assertEquals("(SELECT t.id FROM item t WHERE CASE WHEN CHARINDEX(CAST(:searchWord AS VARCHAR(255)) COLLATE"
+				+ " Cyrillic_General_BIN2, UPPER(REPLACE((COALESCE(t.nav_item_no, '') + CHAR(1) + COALESCE(t.item_code, '') + CHAR(1)"
+				+ " + COALESCE(t.name, '') + CHAR(1) + COALESCE(t.barcode, '')) COLLATE Cyrillic_General_BIN2, '?',"
+				+ " CAST(:searchWord AS VARCHAR(255)) COLLATE Cyrillic_General_BIN2))) > 0 THEN CASE WHEN " + item
+				+ " THEN 1 ELSE 0 END ELSE 0 END = 1 UNION SELECT b.item_id FROM item_barcode b WHERE CASE WHEN"
+				+ " CHARINDEX(CAST(:searchWord AS VARCHAR(255)) COLLATE Cyrillic_General_BIN2, UPPER(REPLACE((b.barcode) COLLATE"
+				+ " Cyrillic_General_BIN2, '?', CAST(:searchWord AS VARCHAR(255)) COLLATE Cyrillic_General_BIN2))) > 0 THEN CASE WHEN "
+				+ ItemCatalogueQuery.BARCODE_MATCHES + " THEN 1 ELSE 0 END ELSE 0 END = 1)", ItemCatalogueQuery.matchedIds(true));
+	}
+
+	@Test
+	@DisplayName("3.12.0: the cheap test only on SQL Server and only when the item's four texts and the barcodes are checked columns")
+	void cheapTestOnlyOnCheckedColumns() {
+		List<String> asked = new ArrayList<>();
+		ItemCatalogueQuery query = new ItemCatalogueQuery();
+		assertFalse(query.prefilter(), "built by hand, nothing known of the columns");
+
+		query.prefilterColumns = columns(asked, "item", "item_barcode");
+		assertTrue(query.prefilter());
+		assertEquals(Arrays.asList("item: nav_item_no, item_code, name, barcode", "item_barcode: barcode"), asked,
+				"every text the search reads");
+
+		query.prefilterColumns = columns(asked, "item");
+		assertFalse(query.prefilter(), "the barcodes' column is not a checked one");
+		query.prefilterColumns = columns(asked, "item_barcode");
+		assertFalse(query.prefilter(), "one of the item's texts is not a checked one");
+
+		asked.clear();
+		query.prefilterColumns = columns(asked, "item", "item_barcode");
+		query.portable = true;
+		assertFalse(query.prefilter(), "H2 does not know the test");
+		assertTrue(asked.isEmpty(), "and is not asked about its columns");
+	}
+
+	/** The columns' answer without a database: checked for these tables only; what was asked is kept. */
+	private static SearchPrefilterColumns columns(List<String> asked, String... checkedTables) {
+		return new SearchPrefilterColumns(null) {
+			@Override
+			public boolean checked(String table, String... columns) {
+				asked.add(table + ": " + String.join(", ", columns));
+				return Arrays.asList(checkedTables).contains(table);
+			}
+		};
 	}
 
 	@Test

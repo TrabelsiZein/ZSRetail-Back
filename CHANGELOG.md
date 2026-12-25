@@ -66,6 +66,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **The POS search is faster with a large catalogue**: 0.1 to 0.6 s of one processor for ZEN's 172,641 items (1.7 s before, spread
   over all of them: 3 s when the server was busy or short of memory). The same items in the same order. The scan is unchanged.
   Nothing is kept in memory: prices and discounts are read as before (`docs/backend.md`, "Speed with a large catalogue").
+- The quick test before the search's LIKE (POS search, items list) is sent only for varchar columns under French_CI_AS or
+  SQL_Latin1_General_CP1_CI_AS, where it was checked never to refuse an item the LIKE finds (every ZS Retail database today). On an
+  nvarchar column it refused "Crème" for "creme": there, and under another collation, the LIKE alone is sent, the same items at
+  the speed of before. The columns are read once per table (`SearchPrefilterColumns`).
 - **The items list is faster with a large catalogue** (the head office's Items page, a store's Articles page and its Excel export): with
   ZEN's 172,641 items a page in 0.3 to 0.7 s (1.1 to 2.8 s before, over 8 s when the server was short of memory), the filter choices in
   0.3 s (0.5 s). The same lines in the same order; faster for a small catalogue too (`docs/modules/head-office.md`, "Fiches items").

@@ -19,6 +19,8 @@ import com.digithink.zsretail.core.utils.SearchPrefilter;
  * 3.12.0, ZEN's 172,641 items: ix_item_pos_name (db/3.12.0) holds what the search reads in the order of its answer, so it
  * stops at the last item asked and never sorts; and a word goes through a cheap test before the collation decides
  * ({@link SearchPrefilter}): the same items found, one processor for 0.25 s at most (a word found nowhere), not 0.95 s.
+ * That test only where the name and the code are varchar under a collation it was checked with
+ * ({@link SearchPrefilterColumns}); elsewhere (an nvarchar column) the collation alone, as in 3.1.0.
  */
 @Repository
 public class PosItemSearchRepository {
@@ -38,8 +40,12 @@ public class PosItemSearchRepository {
 
 	private final JdbcTemplate jdbc;
 
-	public PosItemSearchRepository(JdbcTemplate jdbc) {
+	/** Whether the cheap test may be asked on the name and the code of this database (varchar, a checked collation). */
+	private final SearchPrefilterColumns columns;
+
+	public PosItemSearchRepository(JdbcTemplate jdbc, SearchPrefilterColumns columns) {
 		this.jdbc = jdbc;
+		this.columns = columns;
 	}
 
 	/**
@@ -51,15 +57,18 @@ public class PosItemSearchRepository {
 	public List<Long> findIds(List<String> words, int limit) {
 		List<Object> args = new ArrayList<>();
 		args.add(limit);
-		String sql = sql(words, args);
+		String sql = sql(words, args, columns != null && columns.checked("item", "name", "item_code"));
 		return jdbc.queryForList(sql, Long.class, args.toArray());
 	}
 
-	/** The query of these words; their patterns added to args, in the order of its parameters. */
-	static String sql(List<String> words, List<Object> args) {
+	/**
+	 * The query of these words; their patterns added to args, in the order of its parameters. tested: the cheap test before
+	 * the LIKE of each word it can follow; false (the name or the code is not a varchar of a checked collation): the LIKE alone.
+	 */
+	static String sql(List<String> words, List<Object> args, boolean tested) {
 		StringBuilder sql = new StringBuilder(SELECT);
 		for (String word : words) {
-			String filter = SearchPrefilter.word(word);
+			String filter = tested ? SearchPrefilter.word(word) : null;
 			if (filter != null) {
 				args.add(filter);
 				args.add(filter);

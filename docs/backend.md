@@ -157,7 +157,12 @@
   code page without accents, a binary comparison), the `CI_AI` LIKE decides only on the rows kept, so the items found are the same;
   (3) "does this tile lead to an item" is asked tile by tile on `ix_item_pos_place`, no more counted. The indexes are made by
   `db/3.12.0/update.sql` only (section `item-speed`). No cache: a cache could show an old price. A LIKE under a collation costs 2
-  microseconds a value: a new search on item texts goes through `SearchPrefilter` too. The items
+  microseconds a value: a new search on item texts goes through `SearchPrefilter` too. That test is sent only where it was
+  checked never to refuse a row the LIKE finds: **varchar** columns under French_CI_AS or SQL_Latin1_General_CP1_CI_AS, the columns of
+  every ZS Retail database (`core.repository.SearchPrefilterColumns` reads the columns' type and collation once per table; a new
+  search asks it too). An nvarchar column or another collation: the LIKE alone, the same rows at the speed of before, and one INFO
+  line "the quick test before the LIKE is not asked" naming the column. Why not a cast to varchar inside the test: an nvarchar
+  "cre" + U+0300 + "me" (the accent as a character of its own) becomes "cre`me", refused for "creme", which the LIKE finds. The items
   list: `modules/head-office.md`, "Fiches items", "SQL". `GET /item-barcode` alone (every barcode in one answer) is refused with 400:
   `GET /item-barcode/list` gives them by pages.
 - **Cash difference at session closing compares cash with cash (3.1.0)**: `CashierSessionService.closeSessionWithCashCount` compares the cash expected (`calculateRealCash`: opening float + cash sales - change - simple returns) with the cash counted only (`countedCash`: the rows of the `CLIENT_ESPECES` method and the rows without method), no more with the total of every row: a card slip, cheque or voucher counted beside made a false "Écart de caisse" (badge asked) whenever the session took anything else than cash. `actualCash`, when sent, is still compared as it is. `posUserClosureCash` stays the total of every row counted (the session dashboard and the head office's consolidated sales compare it with opening + all sales). Test: `CashierSessionCountedCashTest`.

@@ -2076,7 +2076,8 @@ cards point filter.
 - **SQL, 3.12.0 (ZEN's 172,641 items)**: a page is read in two steps (`ItemCatalogueQuery.lines`): which lines, in the order asked, with
   nothing but their key and what the sort needs; then the columns of these 20 lines (`columns`). The items are read once: each
   is marked (`hit`) when it matches the search and the filters, a line is kept when one of its items is (`marked`). The texts go
-  through `SearchPrefilter` first (`backend.md`, "Speed with a large catalogue"). With a search the number of lines comes with the
+  through `SearchPrefilter` first, where the item's four texts and the barcodes are varchar columns of a checked collation
+  (`SearchPrefilterColumns`; else the LIKE alone) (`backend.md`, "Speed with a large catalogue"). With a search the number of lines comes with the
   page (`COUNT(*) OVER ()`), without one it is counted apart, which is faster. The family sort compares the places of the names
   (`DENSE_RANK`), not the names. The index `ix_item_lines` holds what a page reads (`db/3.12.0/update.sql`). Before / after, this PC:
   list 1.15 s / 0.35 s, "robe" 0.93 / 0.60, a search with a filter up to 2.8 / 0.7, by family 1.3 to 2.3 / 0.54; on one processor

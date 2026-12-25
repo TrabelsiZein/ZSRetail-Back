@@ -13,6 +13,10 @@ import java.util.Locale;
  * holds the word, or a "?" (replaced by the word: the LIKE then says whether that character is the one typed). Checked on SQL Server 2019 for the 255
  * characters of the databases' code page (1252), 2026-12-24: every character equal to a letter or a figure under
  * Latin1_General_CI_AI or French_CI_AS is converted to it or to "?".
+ * <p>
+ * Only for a <b>varchar</b> text of a collation that check was made under: an nvarchar text is not converted (its "Crème"
+ * would be refused for "creme"). A search asks {@code core.repository.SearchPrefilterColumns} first, and sends the LIKE
+ * alone when the answer is no.
  */
 public final class SearchPrefilter {
 

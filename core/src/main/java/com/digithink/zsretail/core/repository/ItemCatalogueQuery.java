@@ -15,6 +15,7 @@ import javax.persistence.Parameter;
 import javax.persistence.PersistenceContext;
 import javax.persistence.Query;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -138,6 +139,20 @@ public class ItemCatalogueQuery {
 	/** True only in the H2 tests: the code sort's digits test in portable SQL. */
 	public boolean portable;
 
+	/** 3.12.0: whether the search's cheap test may be asked on this database's columns; none in a test built by hand. */
+	@Autowired
+	SearchPrefilterColumns prefilterColumns;
+
+	/**
+	 * True when the search goes through the cheap test of {@link SearchPrefilter} first: on SQL Server, where every text it
+	 * reads (the item's four and the barcodes) is a varchar of a checked collation ({@link SearchPrefilterColumns}). False: the
+	 * LIKE alone, the same lines.
+	 */
+	boolean prefilter() {
+		return !portable && prefilterColumns != null && prefilterColumns.checked("item", "nav_item_no", "item_code", "name", "barcode")
+				&& prefilterColumns.checked("item_barcode", "barcode");
+	}
+
 	/** What the list asks for; null (or blank) means no filter. */
 	@Data
 	public static class Criteria {
@@ -209,7 +224,7 @@ public class ItemCatalogueQuery {
 	 * worked out every column of every line to keep 20: 5 to 9 s of processor for ZEN's 172,641 items.
 	 */
 	public Page<Object[]> lines(Criteria criteria, Pageable page) {
-		Built built = build(criteria, portable);
+		Built built = build(criteria, portable, prefilter());
 		Query query = query(built.getLines(), built.getParameters());
 		query.setFirstResult((int) page.getOffset());
 		query.setMaxResults(page.getPageSize());
@@ -268,9 +283,17 @@ public class ItemCatalogueQuery {
 
 	/** The statements of a criteria; portable: the code sort and the search in SQL that H2 knows (the query tests). */
 	public static Built build(Criteria c, boolean portable) {
+		return build(c, portable, !portable);
+	}
+
+	/**
+	 * The statements of a criteria; prefilter: the search through the cheap test of {@link SearchPrefilter} first
+	 * ({@link #prefilter()}), false: the LIKE alone (H2, or a text column that is not a varchar of a checked collation).
+	 */
+	public static Built build(Criteria c, boolean portable, boolean prefilter) {
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		boolean filtered = filtered(c);
-		String from = " FROM " + (filtered ? marked(c, parameters, portable) : "item") + " i";
+		String from = " FROM " + (filtered ? marked(c, parameters, prefilter) : "item") + " i";
 		parameters.put("allStatuses", allStatuses(c));
 		List<String> groups = lineConditions(c, filtered ? "MAX(i.hit)" : null, "COUNT(*)", "MAX(" + ACTIVE_OF_I + ")");
 		String grouped = " WHERE " + STATUS_OF_I + GROUP + (groups.isEmpty() ? "" : " HAVING " + String.join(" AND ", groups));
@@ -349,11 +372,11 @@ public class ItemCatalogueQuery {
 	 * the two derived tables of before (the matching NAV numbers, the matching single items) read them, and searched their
 	 * texts, twice more: up to 2.8 s with a filter beside the search.
 	 */
-	private static String marked(Criteria c, Map<String, Object> parameters, boolean portable) {
+	private static String marked(Criteria c, Map<String, Object> parameters, boolean prefilter) {
 		List<String> match = conditions(c, "m", parameters);
 		String found = "";
 		if (c.getLike() != null) {
-			String word = portable ? null : searchWord(c.getLike());
+			String word = prefilter ? searchWord(c.getLike()) : null;
 			parameters.put("search", c.getLike());
 			if (word != null) {
 				parameters.put("searchWord", word);
@@ -429,9 +452,14 @@ public class ItemCatalogueQuery {
 	 * of the status, one of them active) in a derived table.
 	 */
 	public static Built items(Criteria c, boolean portable) {
+		return items(c, portable, !portable);
+	}
+
+	/** {@link #items(Criteria, boolean)}; prefilter: as for {@link #build(Criteria, boolean, boolean)}. */
+	public static Built items(Criteria c, boolean portable, boolean prefilter) {
 		Map<String, Object> parameters = new LinkedHashMap<>();
 		boolean filtered = filtered(c);
-		String from = " FROM " + (filtered ? marked(c, parameters, portable) : "item") + " i" + FAMILY_JOINS;
+		String from = " FROM " + (filtered ? marked(c, parameters, prefilter) : "item") + " i" + FAMILY_JOINS;
 		parameters.put("allStatuses", allStatuses(c));
 		List<String> groups = lineConditions(c, filtered ? "x.line_hit" : null, "x.line_items", "x.line_active");
 		String inner = ITEM_SELECT + ", COUNT(*) OVER (" + LINE_OF_I + ") AS line_items, MAX(" + ACTIVE_OF_I + ") OVER ("
@@ -469,7 +497,7 @@ public class ItemCatalogueQuery {
 
 	/** The item rows of a criteria ({@link #items}), at most limit of them. */
 	public List<Object[]> itemRows(Criteria criteria, int limit) {
-		Built built = items(criteria, portable);
+		Built built = items(criteria, portable, prefilter());
 		Query query = query(built.getLines(), built.getParameters());
 		query.setMaxResults(limit);
 		List<Object[]> answer = new ArrayList<>();
