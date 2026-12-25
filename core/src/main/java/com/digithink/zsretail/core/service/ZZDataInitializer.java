@@ -489,6 +489,12 @@ public class ZZDataInitializer {
 	static final Set<String> HEAD_OFFICE_PAYMENT_METHOD_PERMISSIONS = new HashSet<>(
 			Arrays.asList("read:admin-headoffice-payment-methods", PaymentMethodService.WRITE_PERMISSION));
 
+	/** 3.12.0 (ZEN), a head office with storesettings.enabled=true: the page "Réglages des magasins". */
+	public static final String STORE_SETTINGS_READ_PERMISSION = "read:admin-headoffice-store-settings";
+
+	/** 3.12.0 (ZEN): changing a setting of the stores, sending it again. */
+	public static final String STORE_SETTINGS_WRITE_PERMISSION = "write:admin-headoffice-store-settings";
+
 	/**
 	 * A head office's ADMIN permissions: every head office page, the stores' orders when it takes them, "Ajuster le CMP"
 	 * when it keeps its own stock (headoffice.stock.enabled true).
@@ -507,6 +513,11 @@ public class ZZDataInitializer {
 		// AcceptedTicketAPI, the head office's HoPaymentMethodListAPI)
 		if (applicationModeService.isPaymentMethodEnabled()) {
 			permissions.addAll(HEAD_OFFICE_PAYMENT_METHOD_PERMISSIONS);
+		}
+		// 3.12.0: the settings sent to the stores, checked by their API (HoStoreSettingAPI)
+		if (applicationModeService.isStoreSettingsEnabled()) {
+			permissions.add(STORE_SETTINGS_READ_PERMISSION);
+			permissions.add(STORE_SETTINGS_WRITE_PERMISSION);
 		}
 		// 3.7.0, loyalty members step 2b: the members import, checked by its API (LoyaltyImportAPI)
 		permissions.add(LOYALTY_IMPORT_PERMISSION);

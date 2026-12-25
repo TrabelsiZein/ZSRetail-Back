@@ -51,6 +51,32 @@ class HeadOfficeContextTest {
 		});
 	}
 
+	@Test
+	@DisplayName("The settings of the stores: storesettings.enabled=true, the four addresses and the stores' pull; without it: no"
+			+ " address (404), no bean, nothing to pull")
+	void settingsOfTheStores() {
+		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
+			assertEquals(4, storeSettingAddresses(context));
+			assertEquals(1, storeSettingProviders(context));
+		}, "storesettings.enabled=true");
+		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
+			assertEquals(0, storeSettingAddresses(context));
+			assertEquals(0, storeSettingProviders(context));
+			assertEquals(0, context.getBeanNamesForType(com.digithink.zsretail.headoffice.storesetting.HoStoreSettings.class).length);
+		});
+	}
+
+	private static long storeSettingAddresses(ConfigurableApplicationContext context) {
+		return context.getBeansOfType(RequestMappingHandlerMapping.class).values().stream()
+				.flatMap(all -> all.getHandlerMethods().keySet().stream()).filter(mapping -> mapping.getPatternsCondition()
+						.getPatterns().stream().anyMatch(address -> address.startsWith("/admin/headoffice/store-settings"))).count();
+	}
+
+	private static long storeSettingProviders(ConfigurableApplicationContext context) {
+		return context.getBeansOfType(DownDomainProvider.class).values().stream()
+				.filter(provider -> provider.getDomain() == DataDomain.STORE_SETTINGS).count();
+	}
+
 	private static List<String> paymentMethodAddresses(ConfigurableApplicationContext context) {
 		List<String> found = new ArrayList<>();
 		context.getBeansOfType(RequestMappingHandlerMapping.class).values().forEach(all -> all.getHandlerMethods().keySet().stream()

@@ -96,6 +96,9 @@ public class ApplicationModeService {
 	/** 3.12.0: a head office with paymentmethod.enabled=true (NodeOwnership.isPaymentMethodSet); false on a store. */
 	private boolean paymentMethodEnabled;
 
+	/** 3.12.0: a head office with storesettings.enabled=true (NodeOwnership.isStoreSettingsSet); false on a store. */
+	private boolean storeSettingsEnabled;
+
 	/** Fails the startup when node.type, ownership.* or sales.upstream holds an invalid value. */
 	@PostConstruct
 	void initOwnership() {
@@ -124,6 +127,7 @@ public class ApplicationModeService {
 		sellerEnabled = NodeOwnership.isSellerSet(environment);
 		itemDiscountEnabled = NodeOwnership.isItemDiscountSet(environment);
 		paymentMethodEnabled = NodeOwnership.isPaymentMethodSet(environment);
+		storeSettingsEnabled = NodeOwnership.isStoreSettingsSet(environment);
 	}
 
 	/**
@@ -239,6 +243,11 @@ public class ApplicationModeService {
 	 */
 	public boolean isPaymentMethodEnabled() {
 		return paymentMethodEnabled;
+	}
+
+	/** 3.12.0: storesettings.enabled=true on a head office: it sends settings to its stores (the page, the API, the copies). */
+	public boolean isStoreSettingsEnabled() {
+		return storeSettingsEnabled;
 	}
 
 	/**

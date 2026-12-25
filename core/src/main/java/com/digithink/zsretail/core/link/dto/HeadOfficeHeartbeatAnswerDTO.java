@@ -90,6 +90,21 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Boolean paymentMethodsOff;
 
+	/** 3.12.0 (ZEN): only from a head office with storesettings.enabled=true; an older store ignores it. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private StoreSettings storeSettings;
+
+	@Data
+	@NoArgsConstructor
+	@lombok.AllArgsConstructor
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class StoreSettings {
+		/** The number of the last copies-down change STORE_SETTINGS; null while no setting was ever set. */
+		private Long version;
+		/** The mark of what the head office knows of this store's settings (HeadOfficeHeartbeatDTO.StoreSettings); null: nothing. */
+		private String mark;
+	}
+
 	public HeadOfficeHeartbeatAnswerDTO(String storeCode, String serverTime, Boolean canEditMembers,
 			Boolean canAdjustPoints, Boolean redeemRequiresOnline, Boolean enrolRequiresOnline) {
 		this(storeCode, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline, enrolRequiresOnline, null,

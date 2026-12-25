@@ -486,6 +486,7 @@ own questions stay `@ConditionalOnErpAbility` and `@ConditionalOnErpConnector` (
 | `CATALOGUE_FROM_HEAD_OFFICE` | A linked store whose catalogue and selling prices are the head office's. | 5 |
 | `PROMOTIONS_FROM_HEAD_OFFICE` | A linked store whose promotions are the head office's. | 1 |
 | `PAYMENT_METHOD` | 3.12.0: a head office that manages the payment methods of its stores (`paymentmethod.enabled=true`, `modules/payment-methods-head-office.md`). | 4 |
+| `STORE_SETTINGS` | 3.12.0: a head office that sends settings to its stores (`storesettings.enabled=true`, `modules/store-settings.md`). | 2 |
 | `PAYMENT_METHOD_PAGES` | 3.12.0: a store, or such a head office: where `/payment-method` answers. | 2 |
 | `PAYMENT_METHODS_FROM_HEAD_OFFICE` | 3.12.0: a linked store whose payment methods are the head office's (`modules/payment-methods-head-office.md`). | 2 |
 | `LOYALTY_FROM_HEAD_OFFICE` | A linked store whose loyalty program and members are the head office's. | 8 |

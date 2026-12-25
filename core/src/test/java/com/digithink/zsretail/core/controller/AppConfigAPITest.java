@@ -84,7 +84,7 @@ class AppConfigAPITest {
 			"pendingTicketsEnabled", // 3.9.1
 			"withdrawalNoteRequired", "withdrawalAuthorisationNumber", // 3.9.1
 			"cashCountInput", "cashDenominations", // 3.11.0
-			"itemDiscountEnabled", "paymentMethodEnabled", "posPageMinimum"); // 3.12.0
+			"itemDiscountEnabled", "paymentMethodEnabled", "storeSettingsEnabled", "posPageMinimum"); // 3.12.0
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -590,6 +590,16 @@ class AppConfigAPITest {
 		assertTrue(config(new MockEnvironment().withProperty("convention.enabled", "true"), false, true)
 				.isConventionEnabled(), "a store with an ERP: the switch alone decides");
 		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("conventionEnabled").toString());
+	}
+
+	@Test
+	@DisplayName("3.12.0: storeSettingsEnabled true only on a head office with storesettings.enabled=true")
+	void storeSettingsEnabled() throws Exception {
+		assertFalse(headOffice().isStoreSettingsEnabled(), "no line");
+		assertTrue(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("storesettings.enabled",
+				"true"), true, true).isStoreSettingsEnabled());
+		assertFalse(config(new MockEnvironment().withProperty("storesettings.enabled", "true"), true, true)
+				.isStoreSettingsEnabled(), "a store");
 	}
 
 	@Test

@@ -43,6 +43,11 @@ public enum DataDomain {
 	 */
 	VOUCHER_USES(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	/**
+	 * 3.12.0 (ZEN): the settings a head office sends to its stores, copied down to every store once it set one
+	 * (storesettings.enabled there); no ownership line: a store may change them again.
+	 */
+	STORE_SETTINGS(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
+	/**
 	 * 3.12.0 (ZEN): the discounts per item, copied down where the promotions are the head office's; no ownership line. Last: an
 	 * import of thousands of codes comes after everything else of a cycle.
 	 */

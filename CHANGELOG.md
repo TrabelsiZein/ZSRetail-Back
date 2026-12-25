@@ -303,6 +303,15 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   `HEAD_OFFICE_OFF` (the heartbeat's answer has the new field `paymentMethodsOff`, for such a store only), one WARN in its log.
 - **Config, ZEN**: `ownership.payment-methods=HEAD_OFFICE` removed from `configs/customers/zen-own-store.properties` and
   `zen-store.properties`; the new line is in neither of its head office files. ZEN does not receive this function until it is decided.
+- **Settings sent to the stores (ZEN), back end** (`docs/modules/store-settings.md`): 36 settings of the stores' General setup may be set at the
+  head office. The one changed is sent alone, to every store, within a heartbeat; nothing is locked, the last change wins; a store
+  that was offline gets the latest values, a new store all of them. API `/admin/headoffice/store-settings` (list, change, send again,
+  the stores with what is different or refused and why), rights `read:` and `write:admin-headoffice-store-settings`. A store writes them
+  as its own page does: checks, change log (source `HEAD_OFFICE`), one event "changé par le headoffice".
+- **Config: `storesettings.enabled`** of a head office, off by default. Off: no page (`GET /config` `storeSettingsEnabled`), no right,
+  404, nothing told nor sent. A store has no line. No customer's file has it.
+- **DB**: section `ho-store-settings` of `db/3.12.0/update.sql`, the tables `ho_store_setting` and `ho_store_setting_report`: run the script again
+  on a head office that already has 3.12.0; a store gets nothing.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

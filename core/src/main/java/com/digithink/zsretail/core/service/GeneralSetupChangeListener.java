@@ -9,6 +9,11 @@ public interface GeneralSetupChangeListener {
 
 	void changed(String code, String oldValue, String newValue);
 
+	/** 3.12.0 (ZEN): the same, the value sent by the head office (GeneralSetupService.updateFromHeadOffice): the same work. */
+	default void changedByHeadOffice(String code, String oldValue, String newValue) {
+		changed(code, oldValue, newValue);
+	}
+
 	/**
 	 * 3.12.0: an administrator is about to save this row, inside the save's transaction and before anything is written:
 	 * for a lock that must come first (HoPaymentMethods). Called also when the value turns out to be the same.

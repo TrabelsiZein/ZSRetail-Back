@@ -26,6 +26,7 @@ import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.paymentmethod.HoPaymentMethodLists;
 import com.digithink.zsretail.headoffice.security.StoreApiKeyFilter;
 import com.digithink.zsretail.headoffice.service.StoreService;
+import com.digithink.zsretail.headoffice.storesetting.HoStoreSettings;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -67,6 +68,10 @@ public class HeadOfficeHeartbeatAPI {
 	/** 3.12.0: the version of the payment methods' list; null without paymentmethod.enabled=true: the stores are told so. */
 	@Autowired(required = false)
 	private HoPaymentMethodLists paymentMethods;
+
+	/** 3.12.0: the settings sent to the stores; null without storesettings.enabled=true: nothing asked, nothing told. */
+	@Autowired(required = false)
+	private HoStoreSettings storeSettings;
 
 	/** A head office that supplies its stores (any supply source but NONE). Used by the tests. */
 	public HeadOfficeHeartbeatAPI(StoreService storeService) {
@@ -121,6 +126,11 @@ public class HeadOfficeHeartbeatAPI {
 			} else {
 				answer.setPaymentMethodsOff(true);
 			}
+		}
+		// 3.12.0: the settings sent to the stores: what the store told is kept first, then told back by its mark
+		if (storeSettings != null) {
+			storeSettings.reported(store.getId(), body == null ? null : body.getStoreSettings());
+			answer.setStoreSettings(storeSettings.answer(store.getId()));
 		}
 		return answer;
 	}

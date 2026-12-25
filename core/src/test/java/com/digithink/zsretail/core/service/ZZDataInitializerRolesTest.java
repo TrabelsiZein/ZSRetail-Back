@@ -243,6 +243,20 @@ class ZZDataInitializerRolesTest {
 		assertFalse(store.contains("read:admin-headoffice-payment-methods"));
 	}
 
+	@Test
+	@DisplayName("3.12.0: the two rights of the settings of the stores given to a head office's ADMIN only with"
+			+ " storesettings.enabled=true; never on a store")
+	void settingsOfTheStores() throws Exception {
+		List<String> rights = java.util.Arrays.asList("read:admin-headoffice-store-settings", "write:admin-headoffice-store-settings");
+		Map<String, AppRole> existing = existingRoles("read:home");
+		seedRoles(headOffice(), true, existing);
+		assertTrue(Collections.disjoint(rights, existing.get("ADMIN").getPermissions()));
+		seedRoles(headOffice().withProperty("storesettings.enabled", "true"), true, existing);
+		assertTrue(existing.get("ADMIN").getPermissions().containsAll(rights));
+		assertTrue(Collections.disjoint(rights, seedRoles(new MockEnvironment().withProperty("storesettings.enabled", "true"), true,
+				Collections.emptyMap()).get("ADMIN").getPermissions()));
+	}
+
 	/** The usernames initUsers() saves on a new database of this mode, the roles already seeded by ensureDefaultRoles(). */
 	private static List<String> seedUsers(MockEnvironment env, boolean standalone) throws Exception {
 		Map<String, AppRole> roles = seedRoles(env, standalone, Collections.emptyMap());

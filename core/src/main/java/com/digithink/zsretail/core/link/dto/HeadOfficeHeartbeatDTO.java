@@ -52,6 +52,45 @@ public class HeadOfficeHeartbeatDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Long itemDiscountsVersion;
 
+	/**
+	 * 3.12.0 (ZEN): the settings of this store the head office may send, as they are now, and what became of the ones it sent; only
+	 * when they are not the ones the head office has (its mark, told in the answer). An older head office ignores it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private StoreSettings storeSettings;
+
+	/** {@code docs/modules/store-settings.md}, "What a store tells". */
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class StoreSettings {
+
+		/** The number of a setting the store could not write for a technical cause (its database): it tries again. */
+		public static final String TECHNICAL_ERROR = "TECHNICAL_ERROR";
+
+		/** 16 characters of the content: the head office keeps it and tells it back. */
+		private String mark;
+		/** Code to value, the settings of the catalogue this store has. */
+		private Map<String, String> values;
+		/** Code to the last revision applied or refused. */
+		private Map<String, Long> received;
+		/** Code to why the last revision was refused; without the ones applied. */
+		private Map<String, Refusal> refused;
+	}
+
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class Refusal {
+		/** The refusal's code (CodedRefusal), REFUSED without one. */
+		private String reason;
+		private String message;
+		private Map<String, Object> params;
+	}
+
 	/** The version of the list the store applied since its start; and, when the last list was refused, its version and why. */
 	@Data
 	@NoArgsConstructor
@@ -85,7 +124,7 @@ public class HeadOfficeHeartbeatDTO {
 
 	/** As sent before 3.10.0. */
 	public HeadOfficeHeartbeatDTO(String appVersion, Map<String, String> ownership, List<String> salesUpstreams) {
-		this(appVersion, ownership, salesUpstreams, null, null, null);
+		this(appVersion, ownership, salesUpstreams, null, null, null, null);
 	}
 
 	/** The version only, as sent before task 3.6. */

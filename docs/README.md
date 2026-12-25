@@ -60,7 +60,9 @@ the table `cashier_change`; a responsible opens the session of a POS machine; st
 `pending-tickets` (3.9.1: the switch "Tickets en attente", `PENDING_TICKETS_ENABLED`, on by default) ·
 `cash-count` (3.11.0: the cash counted by notes and coins, `CASH_COUNT_INPUT`, `TOTAL` by default) ·
 `payment-methods-head-office` (3.12.0: the payment methods set once at the head office for its stores,
-hidden without `paymentmethod.enabled=true` there, `ownership.payment-methods=HEAD_OFFICE` at a store: the validation, the list, what a store does with it, its states, the history, the screens)
+hidden without `paymentmethod.enabled=true` there, `ownership.payment-methods=HEAD_OFFICE` at a store: the validation, the list, what a store does with it, its states, the history, the screens) ·
+`store-settings` (3.12.0: settings of the General setup sent by the head office to its stores, hidden without
+`storesettings.enabled=true` there: the rules, the 36 settings, the API, what a store tells)
 
 ## Specs and plans
 
