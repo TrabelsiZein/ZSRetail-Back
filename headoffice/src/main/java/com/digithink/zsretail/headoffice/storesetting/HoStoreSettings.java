@@ -133,10 +133,18 @@ public class HoStoreSettings implements DownDomainProvider {
 		}
 	}
 
-	/** The part of the answer: the last change to pull, and what is known of this store. */
+	/**
+	 * The part of the answer: the last change to pull, and what is known of this store. Not read: neither is told, which never
+	 * refuses the heartbeat; the store then pulls nothing and tells its settings again, the next answer has them.
+	 */
 	public HeadOfficeHeartbeatAnswerDTO.StoreSettings answer(Long storeId) {
-		return new HeadOfficeHeartbeatAnswerDTO.StoreSettings(stores.get().lastVersion(DataDomain.STORE_SETTINGS),
-				reports.markOf(storeId).stream().findFirst().orElse(null));
+		try {
+			return new HeadOfficeHeartbeatAnswerDTO.StoreSettings(stores.get().lastVersion(DataDomain.STORE_SETTINGS),
+					reports.markOf(storeId).stream().findFirst().orElse(null));
+		} catch (RuntimeException e) {
+			log.warn("Settings of the stores: not read for the heartbeat of the store {} ({})", storeId, e.getMessage());
+			return new HeadOfficeHeartbeatAnswerDTO.StoreSettings(null, null); // not null: null says that none is sent any more
+		}
 	}
 
 	/** What each store last told, by its id. */

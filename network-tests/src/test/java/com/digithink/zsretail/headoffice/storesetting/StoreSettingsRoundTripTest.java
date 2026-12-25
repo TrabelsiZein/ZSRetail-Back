@@ -15,6 +15,8 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.lang.reflect.Field;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -42,9 +44,11 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.ReflectionUtils;
 import org.springframework.web.client.RestTemplate;
 
 import com.digithink.zsretail.core.config.ApplicationModeService;
+import com.digithink.zsretail.core.controller.GeneralSetupAPI;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatAnswerDTO;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
 import com.digithink.zsretail.core.model.GeneralSetup;
@@ -76,6 +80,9 @@ import com.digithink.zsretail.store.holink.service.DownRecordLog;
 import com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus;
 import com.digithink.zsretail.store.holink.service.LinkExchangeLog;
 import com.digithink.zsretail.store.holink.service.StoreSettingsDownHandler;
+import com.digithink.zsretail.store.seller.model.Seller;
+import com.digithink.zsretail.store.seller.repository.SellerRepository;
+import com.digithink.zsretail.store.seller.service.SellerModeCheck;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -111,6 +118,7 @@ class StoreSettingsRoundTripTest {
 		private final List<String> events = new ArrayList<>();
 		private final Check check = new Check();
 		private final List<HeadOfficeHeartbeatDTO> told = new ArrayList<>();
+		private final List<HeadOfficeHeartbeatAnswerDTO> answers = new ArrayList<>();
 		private String version = "3.12.0";
 		private boolean offline;
 		/** A build of before: no handler, and its JSON has none of the new fields. */
@@ -126,6 +134,7 @@ class StoreSettingsRoundTripTest {
 			file.put("node.type", "STORE");
 			file.put("headoffice.url", "http://ho/api");
 			file.put("headoffice.api-key", "k");
+			file.put("seller.enabled", "true");
 			class Journal implements GeneralSetupChangeListener {
 				@Override
 				public void changed(String setting, String before, String after) {
@@ -139,7 +148,7 @@ class StoreSettingsRoundTripTest {
 			}
 			context = JpaContext.start("settings_" + code, "store", file, CurrentUserProvider.class, new Journal(), check,
 					GeneralSetupService.class,
-					TaxStampRule.class, DownRecordLog.class, StoreSettingsDownHandler.class);
+					TaxStampRule.class, DownRecordLog.class, StoreSettingsDownHandler.class, SellerModeCheck.class);
 			row(DAYS, "10", ConfigType.NUMBER);
 			row(IMAGES, "true", ConfigType.BOOLEAN);
 			row("ENABLE_TAX_STAMP", "true", ConfigType.BOOLEAN);
@@ -176,6 +185,34 @@ class StoreSettingsRoundTripTest {
 			}
 		}
 
+		/** The same page through its API: "200", or the refusal's status and code. */
+		String save(String setting, String value) {
+			GeneralSetupAPI page = new GeneralSetupAPI();
+			put(page, "service", context.getBean(GeneralSetupService.class));
+			ReflectionTestUtils.setField(page, "users", users);
+			ReflectionTestUtils.setField(page, "applicationModeService", mode());
+			GeneralSetup sent = new GeneralSetup();
+			sent.setValeur(value);
+			SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("amira", "-"));
+			try {
+				ResponseEntity<?> answer = page.update(context.getBean(GeneralSetupRepository.class).findByCode(setting).get().getId(),
+						sent);
+				return answer.getStatusCode().is2xxSuccessful() ? "200" : refusal(answer);
+			} finally {
+				SecurityContextHolder.clearContext();
+			}
+		}
+
+		void seller(String code, boolean active) {
+			SellerRepository sellers = context.getBean(SellerRepository.class);
+			Seller seller = sellers.findByCode(code).orElseGet(Seller::new);
+			seller.setCode(code);
+			seller.setName(code);
+			seller.setCardNumber("VND-" + code);
+			seller.setActive(active);
+			sellers.save(seller);
+		}
+
 		List<String> sources() {
 			return context.getBean(JdbcTemplate.class).queryForList(
 					"select source from general_setup_change_log order by id", String.class);
@@ -203,6 +240,14 @@ class StoreSettingsRoundTripTest {
 					Collections.singletonMap("one", puller)).getBeanProvider(CopiesDownPuller.class));
 		}
 
+		private ApplicationModeService mode() {
+			ApplicationModeService mode = new ApplicationModeService();
+			ReflectionTestUtils.setField(mode, "environment", new MockEnvironment().withProperty("node.type", "STORE")
+					.withProperty("headoffice.url", "http://ho/api").withProperty("headoffice.api-key", "k"));
+			ReflectionTestUtils.invokeMethod(mode, "initOwnership");
+			return mode;
+		}
+
 		private HeadOfficeClient client() {
 			RestTemplate rest = new RestTemplate();
 			MockRestServiceServer.bindTo(rest).build().expect(ExpectedCount.manyTimes(), requestTo("http://ho/api/ho/heartbeat"))
@@ -214,14 +259,11 @@ class StoreSettingsRoundTripTest {
 						ObjectNode sent = (ObjectNode) json.readTree(((MockClientHttpRequest) request).getBodyAsString());
 						HeadOfficeHeartbeatDTO body = json.treeToValue(sent, HeadOfficeHeartbeatDTO.class);
 						told.add(body);
-						HeadOfficeHeartbeatAnswerDTO answer = new TransactionTemplate(office.getBean(PlatformTransactionManager.class))
-								.execute(status -> heartbeatApi().heartbeat(store(code), body));
+						HeadOfficeHeartbeatAnswerDTO answer = heartbeatApi().heartbeat(store(code), body);
+						answers.add(answer);
 						return withSuccess(json.writeValueAsString(answer), MediaType.APPLICATION_JSON).createResponse(request);
 					});
-			ApplicationModeService mode = new ApplicationModeService();
-			ReflectionTestUtils.setField(mode, "environment", new MockEnvironment().withProperty("node.type", "STORE")
-					.withProperty("headoffice.url", "http://ho/api").withProperty("headoffice.api-key", "k"));
-			ReflectionTestUtils.invokeMethod(mode, "initOwnership");
+			ApplicationModeService mode = mode();
 			HeadOfficeClient real = spy(new HeadOfficeClient(rest, context.getBean(GeneralSetupService.class), "http://ho/api", "k",
 					version, mode));
 			if (!older) {
@@ -295,13 +337,27 @@ class StoreSettingsRoundTripTest {
 	}
 
 	private HeadOfficeHeartbeatAPI heartbeatApi() {
-		StoreService stores = new StoreService();
+		StoreService stores = new StoreService() { // as in the application: a transaction around the contact, none around the heartbeat
+			@Override
+			public void recordContact(Long id, HeadOfficeHeartbeatDTO heartbeat, LocalDateTime when) {
+				new TransactionTemplate(office.getBean(PlatformTransactionManager.class))
+						.executeWithoutResult(status -> super.recordContact(id, heartbeat, when));
+			}
+		};
 		ReflectionTestUtils.setField(stores, "storeRepository", office.getBean(StoreRepository.class));
 		HeadOfficeHeartbeatAPI api = new HeadOfficeHeartbeatAPI(stores);
+		put(api, "copiesDownFeed", office.getBean(CopiesDownFeed.class));
 		if (!hidden) {
 			ReflectionTestUtils.setField(api, "storeSettings", office.getBean(HoStoreSettings.class));
 		}
 		return api;
+	}
+
+	/** Not ReflectionTestUtils: it prints the bean, which a proxy cannot do on JDK 21. */
+	private static void put(Object target, String name, Object proxy) {
+		Field field = ReflectionUtils.findField(target.getClass(), name);
+		ReflectionUtils.makeAccessible(field);
+		ReflectionUtils.setField(field, target, proxy);
 	}
 
 	private Store store(String code) {
@@ -467,6 +523,69 @@ class StoreSettingsRoundTripTest {
 		one.beat();
 		assertEquals("60", one.value(DAYS));
 		assertEquals("REFUSED refused SELLER_MODE MANDATORY/null SETTING_ABSENT", one.shown());
+	}
+
+	@Test
+	@DisplayName("The seller mandatory without an active seller: refused by the store, from the head office and on its own page, with its"
+			+ " reason at the head office; with one, both work")
+	void mandatoryWithoutSeller() {
+		StoreSide one = open("S1");
+		StoreSide two = open("S2");
+		for (StoreSide store : Arrays.asList(one, two)) {
+			store.row("SELLER_MODE", "OPTIONAL", ConfigType.SELECT);
+			store.beat();
+		}
+		one.seller("SAMI", false); // switched off: it does not count
+		two.seller("LINA", true);
+
+		assertEquals("400 SELLER_MODE_NO_ACTIVE_SELLER", one.save("SELLER_MODE", "MANDATORY"));
+		setOk("SELLER_MODE", "MANDATORY");
+		setOk(DAYS, "30");
+		one.beat();
+		two.beat();
+		assertEquals("OPTIONAL MANDATORY", one.value("SELLER_MODE") + " " + two.value("SELLER_MODE"));
+		assertEquals("30", one.value(DAYS), "the others are applied");
+		assertEquals("REFUSED refused SELLER_MODE MANDATORY/OPTIONAL SELLER_MODE_NO_ACTIVE_SELLER", one.shown());
+		assertEquals("UP_TO_DATE", two.shown());
+		assertEquals(1L, ((Map<?, ?>) line("SELLER_MODE").get("stores")).get("refused"));
+
+		assertEquals("200", one.save("SELLER_MODE", "OPTIONAL"), "never refused");
+		one.seller("SAMI", true);
+		assertEquals(200, api().sendAgain("SELLER_MODE").getStatusCodeValue());
+		one.beat();
+		assertEquals("MANDATORY", one.value("SELLER_MODE"));
+		assertEquals("UP_TO_DATE", one.shown());
+		assertEquals("200", one.save("SELLER_MODE", "OPTIONAL"));
+		assertEquals("200", one.save("SELLER_MODE", "MANDATORY"));
+	}
+
+	@Test
+	@DisplayName("The head office cannot read what it tells in its answer (its tables): the store stays connected, keeps its settings and"
+			+ " the last values received; readable again, it receives what it missed")
+	void answerNotRead() {
+		StoreSide one = open("S1");
+		setOk(DAYS, "30");
+		one.beat();
+		setOk(IMAGES, "false");
+		JdbcTemplate jdbc = office.getBean(JdbcTemplate.class);
+		List<String> tables = Arrays.asList("ho_down_sequence", "ho_down_change", "ho_store_setting_report");
+		tables.forEach(table -> jdbc.execute("alter table " + table + " rename to " + table + "_gone"));
+		one.answers.clear();
+		int pulls = one.pulls;
+		assertEquals("ONLINE", one.heartbeat.run().getMessage());
+		HeadOfficeHeartbeatAnswerDTO answer = one.answers.get(0);
+		assertEquals(new HeadOfficeHeartbeatAnswerDTO.StoreSettings(null, null), answer.getStoreSettings(), "still sends settings");
+		assertNull(answer.getVoucherUsesVersion());
+		assertNull(answer.getItemDiscountsVersion());
+		one.beat();
+		assertEquals(pulls, one.pulls);
+		assertEquals("30 true", one.value(DAYS) + " " + one.value(IMAGES));
+		assertEquals("{MAX_DAYS_FOR_RETURN=30}", one.handler.lastReceived().toString());
+
+		tables.forEach(table -> jdbc.execute("alter table " + table + "_gone rename to " + table));
+		one.beat();
+		assertEquals("30 false", one.value(DAYS) + " " + one.value(IMAGES));
+		assertEquals("UP_TO_DATE", one.shown());
 	}
 
 	@Test

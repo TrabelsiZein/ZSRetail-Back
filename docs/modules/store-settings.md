@@ -15,7 +15,8 @@ line to write.
    reaches the store: what the store changed while a head office change was on its way (offline, or within the 3 minutes) is replaced.
 5. A new store receives every value set, once.
 6. A store refuses a value its own rules refuse, keeps its own and says why; the other settings are applied. It is not tried again by
-   itself: change it, or send it again.
+   itself: change it, or send it again. `SELLER_MODE` = `MANDATORY` is refused by a store without an active seller
+   (`SELLER_MODE_NO_ACTIVE_SELLER`, `SellerModeCheck`), on its own General setup page too.
 7. The head office offline: the store sells and changes its settings as always.
 
 There is no "unset": a setting set once at the head office keeps a value there, and a new store receives it.
@@ -70,7 +71,8 @@ older version), `SETTING_ABSENT` (its function is off in the store's file: `SELL
   `libs/general-setup.js`. A new setting is declared there once (its tab, its label, its choices) and shows on both pages.
   - Never set: "Non défini : chaque magasin garde sa valeur". Set: the badges of the stores that are different, refused it or wait for it
     (a click: store, its value, the head office's, why), and "Renvoyer à tous les magasins".
-  - The save asks first (old value, new value, number of active stores), then sends one call per changed setting: one that fails is
+  - The save asks first (old value, new value, number of active stores; one warning line for each change that can stop sales:
+    `SELLER_MODE` = `MANDATORY`, `ALLOW_NEGATIVE_STOCK` = `false`, `ALLOW_DECIMAL_QUANTITY` = `false`), then sends one call per changed setting: one that fails is
     named, the others stay saved. A store older than 3.12.0 is named at the top: the settings do not reach it.
 - **Head office, Stores page**: a badge in "Géré par le headoffice" (the most serious of its states, every count in the tooltip); the store's
   detail lists its settings. No call without the switch or without one of the two rights.
@@ -90,6 +92,9 @@ handled is skipped, so a page pulled again never takes back the store's own chan
 
 The last value received stays with it, applied or refused: `GET /general-setup/head-office-values` `{code: value}` on a linked store,
 `{}` when the head office sends none; the General setup page shows it under a field that is different.
+
+The answer never fails for them: not read (a database error), it is `{null, null}`, logged; the store pulls nothing, keeps what it has
+and the next heartbeat goes on. The same for the versions of the payment methods, the discounts per item and the uses of its vouchers.
 
 A store tells `storeSettings {mark, values, received, refused}` in its heartbeat only when its `mark` (a hash of them) is not the one the
 head office has: about 2 KB when something changed, nothing otherwise.

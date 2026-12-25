@@ -324,6 +324,10 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
 - **Config: `storesettings.enabled`** of a head office, off by default. Off: no page (`GET /config` `storeSettingsEnabled`), no right,
   404, nothing told nor sent. A store has no line. No customer's file has it.
 - A store keeps the last value received of each of these settings: `GET /general-setup/head-office-values`, for its General setup page.
+- `SELLER_MODE` = `MANDATORY` is refused by a store without an active seller (400 `SELLER_MODE_NO_ACTIVE_SELLER`), on its General setup
+  page and from the head office, whose page says why.
+- The heartbeat no longer fails when the head office cannot read one of the versions it tells (settings of the stores, payment methods,
+  discounts per item, uses of the vouchers): logged, not told this time, the store stays connected and keeps what it has.
 - **DB**: section `ho-store-settings` of `db/3.12.0/update.sql`, the tables `ho_store_setting` and `ho_store_setting_report`: run the script again
   on a head office that already has 3.12.0; a store gets nothing.
 

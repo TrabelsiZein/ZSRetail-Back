@@ -25,6 +25,10 @@ public interface SellerRepository extends JpaRepository<Seller, Long> {
 	@Query("select s from Seller s where s.active is null or s.active = true order by s.name, s.code")
 	List<Seller> findActive();
 
+	/** How many active sellers, as {@link #findActive}. */
+	@Query("select count(s) from Seller s where s.active is null or s.active = true")
+	long countActive();
+
 	/** The card numbers of the range (VND-...), for the next number. */
 	@Query("select s.cardNumber from Seller s where s.cardNumber like :pattern")
 	List<String> cardNumbersLike(@Param("pattern") String pattern);
