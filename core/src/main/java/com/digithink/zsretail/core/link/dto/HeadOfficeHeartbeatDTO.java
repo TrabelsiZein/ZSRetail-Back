@@ -45,6 +45,13 @@ public class HeadOfficeHeartbeatDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private PaymentMethods paymentMethods;
 
+	/**
+	 * 3.12.0 (ZEN): the last change of the discounts per item this store has (its cursor; 0: none yet); only once the head office
+	 * told it has some. An older head office ignores it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Long itemDiscountsVersion;
+
 	/** The version of the list the store applied since its start; and, when the last list was refused, its version and why. */
 	@Data
 	@NoArgsConstructor
@@ -78,7 +85,7 @@ public class HeadOfficeHeartbeatDTO {
 
 	/** As sent before 3.10.0. */
 	public HeadOfficeHeartbeatDTO(String appVersion, Map<String, String> ownership, List<String> salesUpstreams) {
-		this(appVersion, ownership, salesUpstreams, null, null);
+		this(appVersion, ownership, salesUpstreams, null, null, null);
 	}
 
 	/** The version only, as sent before task 3.6. */

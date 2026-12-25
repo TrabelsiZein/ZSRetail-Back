@@ -17,11 +17,13 @@ import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.Collections;
 
 import org.apache.http.client.config.RequestConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -44,6 +46,8 @@ import com.digithink.zsretail.store.holink.dto.PullAnswer;
 import com.digithink.zsretail.store.holink.dto.SalesPushAnswer;
 import com.digithink.zsretail.store.holink.enumeration.HeadOfficeLinkState;
 import com.digithink.zsretail.store.holink.enumeration.SalesCopyType;
+import com.digithink.zsretail.store.holink.service.ItemDiscountDownHandler;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * Head office plan, task 1.4: the store's HeadOfficeClient. Every line of the result mapping, both headers on every
@@ -396,6 +400,14 @@ class HeadOfficeClientTest {
 			setting[0] = each[0];
 			assertEquals(each[1], withMode.heartbeatBody().getLoyaltyEnabled(), String.valueOf(each[0]));
 		}
+		// 3.12.0: the discounts per item it has, only once it was told there are some
+		assertFalse(new ObjectMapper().writeValueAsString(withMode.heartbeatBody()).contains("itemDiscountsVersion"));
+		ItemDiscountDownHandler discounts = org.mockito.Mockito.mock(ItemDiscountDownHandler.class);
+		ReflectionTestUtils.setField(withMode, "itemDiscounts", new StaticListableBeanFactory(
+				Collections.singletonMap("s1", discounts)).getBeanProvider(ItemDiscountDownHandler.class));
+		org.mockito.Mockito.when(discounts.received()).thenReturn(null, 42L);
+		assertFalse(new ObjectMapper().writeValueAsString(withMode.heartbeatBody()).contains("itemDiscountsVersion"));
+		assertTrue(new ObjectMapper().writeValueAsString(withMode.heartbeatBody()).contains("\"itemDiscountsVersion\":42"));
 	}
 
 	@Test

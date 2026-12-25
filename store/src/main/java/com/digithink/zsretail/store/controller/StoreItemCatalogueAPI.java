@@ -1,23 +1,30 @@
 package com.digithink.zsretail.store.controller;
 
+import java.time.LocalDate;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.dto.ItemCatalogueFiltersDTO;
 import com.digithink.zsretail.core.dto.ItemCatalogueLineDTO;
+import com.digithink.zsretail.core.dto.ItemDiscountsDTO;
 import com.digithink.zsretail.core.dto.ItemExportDTO;
 import com.digithink.zsretail.core.repository.ItemCatalogueQuery;
 import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.controller.ItemAPI;
+import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.ItemCatalogueService;
+import com.digithink.zsretail.core.service.ItemDiscountReads;
+import com.digithink.zsretail.core.service.ItemDiscountRows;
 import com.digithink.zsretail.core.service.NavItemService;
 
 import lombok.RequiredArgsConstructor;
@@ -38,6 +45,10 @@ public class StoreItemCatalogueAPI {
 
 	private final CurrentUserProvider currentUserProvider;
 
+	private final ItemDiscountReads discounts;
+
+	private final ItemRepository items;
+
 	/**
 	 * GET /item-catalogue?page&amp;size&amp;search&amp;status&amp;familyId&amp;subFamilyId&amp;categoryCode&amp;sectionCode
 	 * &amp;priceMin&amp;priceMax&amp;sort&amp;dir&amp;withoutCost: {content, page, size, totalElements, totalPages, withStock,
@@ -48,7 +59,9 @@ public class StoreItemCatalogueAPI {
 	 * family, variants, price, stock (3.1.2); dir: asc (default) or desc. Every filter optional. 3.1.2: each line also gives what
 	 * the page shows beyond the grouped columns (ItemCatalogueService.storeDetails: a single item's origin, own price,
 	 * price before VAT and VAT, clearance public price, minimum stock, maximum discount) and, with withCost, the line's
-	 * weighted average cost (costMin / costMax).
+	 * weighted average cost (costMin / costMax). 3.12.0 (ZEN), a store that received discounts per item: each line's discount
+	 * and the filter discount, WITH (an item of the line has one in force), PLANNED (one starts later) or WITHOUT (neither);
+	 * anywhere else the filter is ignored and the list is read as before.
 	 */
 	@GetMapping
 	public ResponseEntity<Map<String, Object>> page(@RequestParam(name = "page", defaultValue = "0") int page,
@@ -63,13 +76,16 @@ public class StoreItemCatalogueAPI {
 			@RequestParam(name = "priceMax", required = false) Double priceMax,
 			@RequestParam(name = "sort", required = false) String sort,
 			@RequestParam(name = "dir", required = false) String dir,
-			@RequestParam(name = "withoutCost", required = false) Boolean withoutCost) {
+			@RequestParam(name = "withoutCost", required = false) Boolean withoutCost,
+			@RequestParam(name = "discount", required = false) String discount) {
 		// 3.1.2: what the lines show beyond the grouped columns, the cost only to a role that may see it
 		boolean withCost = withCost();
 		ItemCatalogueQuery.Criteria criteria = criteria(search, status, familyId, subFamilyId, categoryCode, sectionCode,
 				priceMin, priceMax, sort, dir, withCost && Boolean.TRUE.equals(withoutCost));
+		discounts.filter(criteria, discount, LocalDate.now());
 		Page<ItemCatalogueLineDTO> lines = service.page(criteria, page, size);
 		service.storeDetails(lines.getContent(), withCost);
+		discounts.lines(lines.getContent(), criteria.isActiveOnly());
 		Map<String, Object> response = new LinkedHashMap<>();
 		response.put("content", lines.getContent());
 		response.put("page", lines.getNumber());
@@ -97,10 +113,12 @@ public class StoreItemCatalogueAPI {
 			@RequestParam(name = "priceMax", required = false) Double priceMax,
 			@RequestParam(name = "sort", required = false) String sort,
 			@RequestParam(name = "dir", required = false) String dir,
-			@RequestParam(name = "withoutCost", required = false) Boolean withoutCost) {
+			@RequestParam(name = "withoutCost", required = false) Boolean withoutCost,
+			@RequestParam(name = "discount", required = false) String discount) {
 		boolean withCost = withCost();
 		ItemCatalogueQuery.Criteria criteria = criteria(search, status, familyId, subFamilyId, categoryCode, sectionCode,
 				priceMin, priceMax, sort, dir, withCost && Boolean.TRUE.equals(withoutCost));
+		discounts.filter(criteria, discount, LocalDate.now());
 		return ResponseEntity.ok(service.export(criteria, withCost, ItemCatalogueService.EXPORT_MAX));
 	}
 
@@ -129,7 +147,24 @@ public class StoreItemCatalogueAPI {
 	/** GET /item-catalogue/filters: the page's flags and filter choices, from the data; read once when the page opens. */
 	@GetMapping("filters")
 	public ResponseEntity<ItemCatalogueFiltersDTO> filters() {
-		return ResponseEntity.ok(service.filters());
+		ItemCatalogueFiltersDTO filters = service.filters();
+		if (discounts.shown()) {
+			filters.setWithItemDiscounts(true);
+		}
+		return ResponseEntity.ok(filters);
+	}
+
+	/**
+	 * 3.12.0 (ZEN), the card's "Remise" tab: GET /item-catalogue/discounts/{itemId}: the item's discount in force and the planned
+	 * ones, its own or its ERP item number's; nothing in it without any. Read only: they are the head office's, a store has no
+	 * call that writes one.
+	 */
+	@GetMapping("discounts/{itemId}")
+	public ResponseEntity<ItemDiscountsDTO> discounts(@PathVariable("itemId") Long itemId) {
+		return items.findById(itemId).map(item -> ResponseEntity.ok(discounts
+				.of(item.getNavItemNo(), Collections.singletonList(item.getItemCode()))
+				.getOrDefault(ItemDiscountRows.key(item.getItemCode()), new ItemDiscountsDTO())))
+				.orElse(ResponseEntity.notFound().build());
 	}
 
 	/**

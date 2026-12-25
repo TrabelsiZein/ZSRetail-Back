@@ -3,11 +3,16 @@ package com.digithink.zsretail.store;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import com.digithink.zsretail.core.service.PaymentMethodSettingsCheck;
 import com.digithink.zsretail.core.support.WholeContext;
@@ -27,7 +32,29 @@ class StoreContextTest {
 	@Test
 	@DisplayName("An own store of ZEN, its payment methods from its head office: every bean is created")
 	void storeThatFollows() {
-		WholeContext.of(StoreApplication.class, "store", "zen-own-store.properties", folder, context -> each(context, 1));
+		WholeContext.of(StoreApplication.class, "store", "zen-own-store.properties", folder, context -> {
+			each(context, 1);
+			discountsAreReadOnly(context);
+		});
+	}
+
+	/** 3.12.0: the discounts per item are the head office's: over every address of the store, they are only read. */
+	private static void discountsAreReadOnly(ConfigurableApplicationContext context) {
+		List<String> found = new ArrayList<>();
+		context.getBeansOfType(RequestMappingHandlerMapping.class).values()
+				.forEach(all -> all.getHandlerMethods().forEach((mapping, method) -> {
+					boolean ofDiscounts = Arrays.stream(method.getMethod().getParameterTypes())
+							.anyMatch(type -> type.getSimpleName().startsWith("ItemDiscount"))
+							|| method.getBeanType().getSimpleName().startsWith("ItemDiscount")
+							|| mapping.getPatternsCondition().getPatterns().stream()
+									.anyMatch(address -> address.matches(".*(item-?discount|item-catalogue).*"));
+					if (ofDiscounts) {
+						found.add(mapping.getMethodsCondition().getMethods() + " " + mapping.getPatternsCondition().getPatterns());
+					}
+				}));
+		Collections.sort(found);
+		assertEquals(Arrays.asList("[GET] [/item-catalogue/discounts/{itemId}]", "[GET] [/item-catalogue/export]",
+				"[GET] [/item-catalogue/filters]", "[GET] [/item-catalogue]"), found);
 	}
 
 	@Test

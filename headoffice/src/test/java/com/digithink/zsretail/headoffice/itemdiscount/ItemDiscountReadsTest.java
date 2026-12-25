@@ -28,12 +28,15 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.dto.ItemCatalogueLineDTO;
+import com.digithink.zsretail.core.dto.ItemDiscountsDTO;
 import com.digithink.zsretail.core.repository.ItemCatalogueQuery;
 import com.digithink.zsretail.core.repository.ItemDiscountRepository;
 import com.digithink.zsretail.core.service.ItemCatalogueService;
+import com.digithink.zsretail.core.service.ItemDiscountReads;
 import com.digithink.zsretail.core.service.ItemDiscounts;
 import com.digithink.zsretail.headoffice.dto.ItemCatalogueCardDTO;
 
+import com.digithink.zsretail.headoffice.service.HoItemCatalogueService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -51,6 +54,7 @@ class ItemDiscountReadsTest {
 
 	@BeforeEach
 	void setUp() {
+		when(mode.isHeadOffice()).thenReturn(true);
 		when(mode.isItemDiscountEnabled()).thenReturn(true);
 		bed = new ItemDiscountBed("itemdiscountreads");
 		bed.item("A", null, "100");
@@ -129,13 +133,13 @@ class ItemDiscountReadsTest {
 		bed.imports(add(20, null), line("N~M", 50));
 		ItemCatalogueCardDTO card = card("N", "N~S", "N~M");
 		assertEquals("10", card.getHeader().getDiscounts().getCurrent().getPercentage().toPlainString());
-		ItemCatalogueCardDTO.Discounts own = card.getVariants().get(0).getDiscounts();
+		ItemDiscountsDTO own = card.getVariants().get(0).getDiscounts();
 		assertFalse(own.isFromItemNumber());
 		assertEquals("30", own.getCurrent().getPercentage().toPlainString());
 		assertEquals("zen", own.getCurrent().getBy());
 		assertEquals("remises.xlsx", own.getCurrent().getFileName());
 		assertEquals(TODAY, own.getCurrent().getAt().toLocalDate());
-		ItemCatalogueCardDTO.Discounts fromNumber = card.getVariants().get(1).getDiscounts();
+		ItemDiscountsDTO fromNumber = card.getVariants().get(1).getDiscounts();
 		assertTrue(fromNumber.isFromItemNumber());
 		assertEquals("10", fromNumber.getCurrent().getPercentage().toPlainString());
 		assertEquals(TODAY.plusDays(20), fromNumber.getPlanned().get(0).getStartDate(), "its own planned one");
@@ -150,9 +154,8 @@ class ItemDiscountReadsTest {
 			card.getVariants().add(variant);
 		}
 		try (Session session = bed.sessions.openSession()) {
-			new ItemDiscountReads(bed.jdbc,
-					new ItemDiscounts(new JpaRepositoryFactory(session).getRepository(ItemDiscountRepository.class)), mode)
-							.card(card);
+			HoItemCatalogueService.discounts(card, new ItemDiscountReads(bed.jdbc,
+					new ItemDiscounts(new JpaRepositoryFactory(session).getRepository(ItemDiscountRepository.class)), mode));
 		}
 		return card;
 	}
@@ -207,7 +210,7 @@ class ItemDiscountReadsTest {
 		ItemCatalogueLineDTO line = new ItemCatalogueLineDTO();
 		line.setCode("A");
 		reads.lines(asList(line), true);
-		reads.card(new ItemCatalogueCardDTO());
+		HoItemCatalogueService.discounts(new ItemCatalogueCardDTO(), reads);
 		assertNull(line.getDiscount());
 		verifyNoInteractions(jdbc);
 		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
@@ -227,13 +230,49 @@ class ItemDiscountReadsTest {
 		ItemCatalogueLineDTO line = new ItemCatalogueLineDTO();
 		line.setCode("A");
 		reads.lines(asList(line), true);
-		reads.card(new ItemCatalogueCardDTO());
+		HoItemCatalogueService.discounts(new ItemCatalogueCardDTO(), reads);
 		assertNull(line.getDiscount());
 		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
 		reads.filter(criteria, "WITH", TODAY);
 		assertTrue(criteria.getItemConditions().isEmpty());
 		assertTrue(criteria.getItemParameters().isEmpty());
 		verifyNoInteractions(jdbc);
+	}
+
+	@Test
+	@DisplayName("At a store: shown once its head office sent one, without the setting, and without who, when nor the file")
+	void atAStore() {
+		when(mode.isHeadOffice()).thenReturn(false);
+		when(mode.isItemDiscountEnabled()).thenReturn(false);
+		ItemDiscounts discounts = mock(ItemDiscounts.class);
+		when(discounts.used()).thenReturn(true);
+		ItemDiscountReads reads = new ItemDiscountReads(bed.jdbc, discounts, mode);
+		assertTrue(reads.shown());
+		ItemCatalogueLineDTO line = new ItemCatalogueLineDTO();
+		line.setCode("A");
+		line.setSingle(true);
+		line.setVariants(1);
+		reads.lines(asList(line), true);
+		assertEquals("A 20..20 on 1 until 3 then 25", text(line));
+		ItemDiscountsDTO own = reads.of(null, asList("A")).get("a");
+		assertEquals(TODAY.plusDays(3), own.getCurrent().getEndDate(), "until the next one");
+		assertEquals("25", own.getPlanned().get(0).getPercentage().toPlainString());
+		assertNull(own.getCurrent().getBy());
+		assertNull(own.getCurrent().getAt());
+		assertNull(own.getCurrent().getFileName());
+		ItemDiscountsDTO variant = reads.of("N", asList("N~M")).get("n~m");
+		assertTrue(variant.isFromItemNumber());
+		assertEquals("10", variant.getCurrent().getPercentage().toPlainString());
+		assertTrue(reads.of(null, asList("C")).isEmpty(), "none for this one");
+		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
+		reads.filter(criteria, "WITH", TODAY);
+		assertEquals(1, criteria.getItemConditions().size());
+
+		when(discounts.used()).thenReturn(false);
+		criteria = new ItemCatalogueQuery.Criteria();
+		reads.filter(criteria, "WITH", TODAY);
+		assertTrue(criteria.getItemConditions().isEmpty(), "none received: the statement as before");
+		assertFalse(reads.shown());
 	}
 
 	@Test

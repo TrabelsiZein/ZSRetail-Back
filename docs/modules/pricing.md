@@ -164,6 +164,7 @@ params}`. Dates are `yyyy-MM-dd`.
 | `GET /changes?page=&size=` | the history, the last first |
 | `GET /changes/{id}/lines?page=&size=` | the codes a change changed, before and after |
 | `GET /changes/item?code=&page=&size=` | the history of an ERP number with its variants, or of one item (with its number) |
+| `GET /stores` | for the Stores page: whether each store has the last change, and since when (`head-office.md`, "What each store has"). Asks for `read:admin-headoffice-stores` |
 | `GET /stores-without` | the active stores that will not receive the discounts, by code; `[]`: all receive them. Asks for `write:admin-item-discounts` |
 
 `/stores-without`: `[{"id":4,"code":"STORE-C","name":"Boutique C","appVersion":"3.11.0","reason":"VERSION_TOO_OLD"}]`; reasons:
@@ -228,14 +229,25 @@ dates, the own rows of the variants a line on their ERP number had stopped, the 
 - A whole change, started or not. Codes already cancelled one by one are skipped.
 - Refused, nothing written, when one of the codes is no longer as the change left it: the later change is cancelled first. All or
   nothing.
+- Of an item number, its answer says `variantsKept`: its variants with a discount of their own from that day on (in force or planned) that
+  the cancellation does not touch; on each item number's line too when a whole change is cancelled.
 - A cancellation is a change: a `CANCEL` row of the history, sent to the stores as any other; the tickets sold do not change. It is
   not cancellable itself: import, or set the percentage, again.
 
 **The history**: `ho_item_discount_change` (who, when, file, dates, mode, counts), `ho_item_discount_change_line` (one row per code
 really changed; `line_code`: the code of the line that did it) and `ho_item_discount_change_row` (the rows of `item_discount` a change
-was about to end, overwrite or delete), written in the transaction of the change; a head office only. A head office has no event log.
+was about to end, overwrite or delete), written in the transaction of the change; a head office only. A change
+made by hand on one item is read with its `code` (its lines' `line_code`: a number, whatever the variants it stopped), for the list. A head office has no event log.
 
 **The Items page**: `head-office.md`, "Discounts per item".
+
+**The store's screens** (`StoreItemCatalogueAPI`, read only): the column and the filter of the Articles page and the "Remise" tab of the item
+card, by the head office's own code (`ItemDiscountReads` and `ItemDiscountRows`, core). They need no key: they appear once the store holds a
+discount (`ItemDiscounts.used()`, in memory), said by `GET /item-catalogue/filters` `withItemDiscounts`. A store holds the ones in force and
+planned; who set them, when and the file stay at the head office. No address of the store writes one (`StoreContextTest`): only the copy from the
+head office does. A head office's own "Gestion des articles" page (the store's page on the head office's list) does not show them.
+Measured on a ZEN own store (172,641 items, 23,433 lines, 10,000 discounts in a temporary table): the list 1.0 to 1.1 s as before, 10 ms
+more for the discounts of a page of 20, 20 ms for 100; the filters "en cours" 1.0 to 1.1 s, "prévue" 0.7 s, "sans" 1.9 s; the card's tab 1 ms.
 
 **The switch `itemdiscount.enabled`** (head office only, as `convention.enabled`): `true` or `false`; absent or blank: off; another
 value: off with one WARN, never a stop. `GET /config` says it: `itemDiscountEnabled` (always `false` on a store, which does not need
@@ -252,7 +264,7 @@ Excel 1 s more than a preview. Cancelling 20,000 codes: 6 to 9 s, 40,000: 12 to 
 in the application; the preview of 40,000: 2 s; one planned change 0.2 s.
 
 Tests: `ItemDiscountChangesTest` (every rule, down to the rows), `ItemDiscountCancelTest`, `ItemDiscountCancelAnyOrderTest`, `ItemDiscountAPITest`, `ItemDiscountReadsTest`,
-`ItemDiscountHistoryTablesTest` (the script), `ItemDiscountKeyTest` (the switch), `XlsxFirstSheetTest` (the reading: the
+`StoreItemDiscountsTest` (the store's screens), `ItemDiscountHistoryTablesTest` (the script), `ItemDiscountKeyTest` (the switch), `XlsxFirstSheetTest` (the reading: the
 cells as the whole workbook gives them, the files made to block the server).
 
 ### Implementation Details

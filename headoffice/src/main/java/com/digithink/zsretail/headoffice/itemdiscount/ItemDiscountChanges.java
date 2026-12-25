@@ -22,6 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
+import com.digithink.zsretail.core.service.ItemDiscountRows.Live;
+import com.digithink.zsretail.core.service.ItemDiscountRows;
 import com.digithink.zsretail.core.service.ItemDiscounts;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountFile.Line;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountFile.Value;
@@ -29,11 +31,12 @@ import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountJdbc.Scope;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountLineDTO.Status;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Article;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Catalogue;
-import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Live;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Options;
 import com.digithink.zsretail.headoffice.itemdiscount.model.HoItemDiscountChange;
 import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
 import com.digithink.zsretail.headoffice.service.StoreTargets;
+
+import static com.digithink.zsretail.core.service.ItemDiscountRows.key;
 
 /**
  * 3.12.0 (ZEN): the one place that changes the discounts per item at the head office: an import from Excel (preview, then its
@@ -49,6 +52,7 @@ import com.digithink.zsretail.headoffice.service.StoreTargets;
 public class ItemDiscountChanges {
 
 	private final ItemDiscountJdbc jdbc;
+	private final ItemDiscountRows rows;
 	private final CopiesDownFeed stores;
 	private final TransactionTemplate write;
 	private final TransactionTemplate read;
@@ -56,6 +60,7 @@ public class ItemDiscountChanges {
 
 	public ItemDiscountChanges(JdbcTemplate jdbc, PlatformTransactionManager transactions, CopiesDownFeed stores) {
 		this.jdbc = new ItemDiscountJdbc(jdbc);
+		this.rows = new ItemDiscountRows(jdbc);
 		this.stores = stores;
 		this.write = new TransactionTemplate(transactions);
 		this.read = new TransactionTemplate(transactions);
@@ -216,6 +221,11 @@ public class ItemDiscountChanges {
 		stores.recordChanges(DataDomain.ITEM_DISCOUNTS, codes, StoreTargets.all());
 	}
 
+	/** The last change told to the stores; null: there never was a discount. */
+	Long lastChange() {
+		return stores.lastVersion(DataDomain.ITEM_DISCOUNTS);
+	}
+
 	// ─── The cancellation ────────────────────────────────────────────
 
 	/** The codes named by a refusal, and the lines shown by a cancellation. */
@@ -247,9 +257,9 @@ public class ItemDiscountChanges {
 						+ ".", "code", asked, "startDate", start.toString());
 			}
 			String lineCode = (String) last[1];
-			if (lineCode != null && !ItemDiscountFile.key(lineCode).equals(ItemDiscountFile.key(asked))) {
+			if (lineCode != null && !key(lineCode).equals(key(asked))) {
 				throw new ConventionException(409, "ITEM_DISCOUNT_FROM_NUMBER", "Planned by the line of the ERP item number " + lineCode
-						+ ": cancel it for the number, all its variants with it.", "code", asked, "number", lineCode, "startDate",
+						+ ": cancel it for the number, the variants that follow it with it.", "code", asked, "number", lineCode, "startDate",
 						start.toString());
 			}
 			return cancel((Long) last[0], lineCode, dryRun, user);
@@ -290,7 +300,12 @@ public class ItemDiscountChanges {
 		answer.put("codesBack", back);
 		answer.put("codesNone", codes.size() - back);
 		answer.put("plannedRestored", jdbc.plannedKept(scope));
-		answer.put("lines", jdbc.cancelLines(scope, LINES_SHOWN).get("content"));
+		LocalDate today = LocalDate.now();
+		LocalDate day = cancelled.getStartDate().isBefore(today) ? today : cancelled.getStartDate();
+		// Of one number: its line may not be there (a new price: only its variants have one)
+		answer.put("variantsKept", lineCode == null ? null
+				: jdbc.variantsKept(scope, List.of(lineCode), day).getOrDefault(key(lineCode), 0));
+		answer.put("lines", jdbc.cancelLines(scope, LINES_SHOWN, day));
 		if (!dryRun) {
 			HoItemDiscountChange c = change("CANCEL", user, LocalDateTime.now());
 			c.setCancelsId(changeId);
@@ -309,13 +324,13 @@ public class ItemDiscountChanges {
 		Set<String> values = new LinkedHashSet<>();
 		lines.stream().filter(l -> !l.number.isEmpty() && !l.changedByExcel).forEach(l -> values.add(l.number));
 		boolean one = lines.size() == 1 && !options.replace;
-		Map<String, Live> live = one ? null : ItemDiscountPlan.live(jdbc.live(options.start, null), options.start);
+		Map<String, Live> live = one ? null : ItemDiscountRows.live(rows.live(options.start, null), options.start);
 		if (options.replace) {
 			live.values().forEach(l -> values.add(l.code));
 		}
 		Catalogue catalogue = jdbc.catalogue(values);
 		if (one) {
-			live = ItemDiscountPlan.live(jdbc.live(options.start, codes(catalogue)), options.start);
+			live = ItemDiscountRows.live(rows.live(options.start, codes(catalogue)), options.start);
 		}
 		return new ItemDiscountPlan(lines, catalogue, live, options);
 	}

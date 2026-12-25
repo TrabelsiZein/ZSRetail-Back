@@ -1,9 +1,7 @@
 package com.digithink.zsretail.headoffice.dto;
 
+import com.digithink.zsretail.core.dto.ItemDiscountsDTO;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.annotation.JsonFormat;
-import java.time.LocalDateTime;
-import java.time.LocalDate;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -87,47 +85,7 @@ public class ItemCatalogueCardDTO {
 
 		/** 3.12.0 (ZEN): the ERP item number's own discount; null without any, and for a single item. */
 		@JsonInclude(JsonInclude.Include.NON_NULL)
-		private Discounts discounts;
-	}
-
-	/** 3.12.0 (ZEN): the discount per item of a code: in force today, and planned, by start date. */
-	@Data
-	@NoArgsConstructor
-	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public static class Discounts {
-
-		/** True for a variant that has them from its ERP item number. */
-		private boolean fromItemNumber;
-
-		/** True for a variant whose planned ones, those of this list, are its ERP item number's; false: its own, or none. */
-		private boolean plannedFromItemNumber;
-
-		private Discount current;
-
-		private List<Discount> planned = new ArrayList<>();
-	}
-
-	@Data
-	@NoArgsConstructor
-	@AllArgsConstructor
-	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public static class Discount {
-
-		private BigDecimal percentage;
-
-		private LocalDate startDate;
-
-		/** Null: permanent. */
-		private LocalDate endDate;
-
-		/** The file it was imported from; null: by hand. */
-		private String fileName;
-
-		/** The login that set it, and when. */
-		private String by;
-
-		@JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
-		private LocalDateTime at;
+		private ItemDiscountsDTO discounts;
 	}
 
 	@Data
@@ -207,7 +165,7 @@ public class ItemCatalogueCardDTO {
 
 		/** 3.12.0 (ZEN): the discount it is sold with: its own, else its ERP item number's; null without any. */
 		@JsonInclude(JsonInclude.Include.NON_NULL)
-		private Discounts discounts;
+		private ItemDiscountsDTO discounts;
 
 		/** Point id to the variant's row there; empty when no point de stock exists. */
 		private Map<Long, NavItemVariantsDTO.PointPrice> prices = new LinkedHashMap<>();

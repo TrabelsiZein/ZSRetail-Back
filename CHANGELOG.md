@@ -24,6 +24,17 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   `pos.pricing.enable-sales-price-group` on, as before. Each refusal is one event of the store's log, `ITEM_DISCOUNT_CHANGED`
   (Notable): the items with the old and the new percentage.
 - `GET /admin/headoffice/item-discounts/stores-without`: the active stores that will not receive the discounts, and why.
+- **Who has the latest discounts per item (ZEN)**: a store's heartbeat says the last change it has, the head office keeps it with its date;
+  `GET /admin/headoffice/item-discounts/stores` for the Stores page (received since when, waiting, too old, decides itself). Nothing is
+  said nor read where there are no such discounts. **DB**: section `item-discount-stores` of `db/3.12.0/update.sql`, two columns on
+  `ho_store`: run the script again on a head office that already has 3.12.0; a store gets nothing.
+- **The discounts per item on the store's screens (ZEN)**, read only: `GET /item-catalogue` gives each line its discount and takes the
+  filter `discount` (WITH, PLANNED, WITHOUT; the Excel export too), `GET /item-catalogue/filters` says `withItemDiscounts` only where the
+  store received some, `GET /item-catalogue/discounts/{itemId}` gives the card's tab. A store has no call that writes one. Without any, the
+  same statements and answers as before.
+- The history of the discounts per item names the item of a change made by hand (`code`: one item number, or one item code). A cancellation
+  says how many variants of an item number keep a discount of their own (`variantsKept`, in the answer for one number, on each line of a
+  whole change): they were never touched, only the text said "all the variants".
 - The head office's Items list and card: the discount in force and the planned one, the filter `discount`. The card says for each
   variant whether its planned ones are its item number's (`plannedFromItemNumber`).
 - The switch `itemdiscount.enabled` of a head office, off by default; `GET /config` `itemDiscountEnabled`. Off: the management of the

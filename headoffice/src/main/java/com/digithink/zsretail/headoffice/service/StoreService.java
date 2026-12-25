@@ -509,6 +509,9 @@ public class StoreService extends _BaseService<Store, Long> {
 				// after the review: the codes of its fixed methods, and the one each had before (kept when it tells none)
 				StorePaymentMethodCodes.merged(last.length > 3 ? (String) last[3] : null,
 						payments == null ? null : payments.getCodes(), when));
+		if (heartbeat != null && heartbeat.getItemDiscountsVersion() != null) { // a store that says nothing keeps its last number
+			storeRepository.updateItemDiscounts(id, heartbeat.getItemDiscountsVersion(), when);
+		}
 		if (reserved != null && !HoPromotionService.receivesReserved(before) && HoPromotionService.receivesReserved(version)) {
 			// it got them as removed while older (or before its first heartbeat): its next pull brings them
 			reserved.reservedForStore(id);

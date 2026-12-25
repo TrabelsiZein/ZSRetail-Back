@@ -31,6 +31,7 @@ import com.digithink.zsretail.core.model.ItemSection;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.model.enumeration.ItemType;
 import com.digithink.zsretail.core.repository.ItemDiscountRepository;
+import com.digithink.zsretail.core.service.ItemDiscountRows;
 import com.digithink.zsretail.core.service.ItemDiscounts;
 import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountChanges.User;
@@ -182,7 +183,7 @@ final class ItemDiscountBed implements AutoCloseable {
 	/** Every row of the table: "code percentage start..end", the start and the end in days from today. */
 	java.util.List<String> rows() {
 		return jdbc.query("select code, percentage, start_date, end_date from item_discount order by code, start_date",
-				(rs, i) -> rs.getString(1) + " " + ItemDiscountPlan.plain(rs.getBigDecimal(2)).toPlainString() + " "
+				(rs, i) -> rs.getString(1) + " " + ItemDiscountRows.plain(rs.getBigDecimal(2)).toPlainString() + " "
 						+ days(rs.getDate(3)) + ".." + (rs.getDate(4) == null ? "" : days(rs.getDate(4))));
 	}
 

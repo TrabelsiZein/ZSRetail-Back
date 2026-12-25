@@ -931,6 +931,14 @@ the domain `ITEM_DISCOUNTS` is a domain of the copies down only too (no ownershi
   there never was a discount. The store asks for the domain only when it was told a number, and at a heartbeat only when its cursor
   is not that number: a customer without discounts, or a head office older than 3.12.0, gets no request and no error. So a change is
   in the stores at their next heartbeat (3 minutes), not at the copies down's 30; "Run now" on `COPIES_DOWN` brings it at once.
+- **What each store has**: once it was told there are discounts, the store's heartbeat says `itemDiscountsVersion`, the last change it
+  has (its cursor, 0: none yet). After a pull that worked its next heartbeat comes 5 s later, so the head office knows at once. Kept in
+  `ho_store.item_discounts_version` and `item_discounts_received_at` (the head office's clock, only when the number changes; section
+  `item-discount-stores` of `db/3.12.0/update.sql`); a heartbeat that says nothing (a store that just started) changes neither.
+  `GET /admin/headoffice/item-discounts/stores` (right `read:admin-headoffice-stores`), one call for the Stores page, two queries for all
+  the stores: `[{"storeId":4,"code":"STORE-C","state":"RECEIVED","receivedAt":"2026-12-24T10:05:11"}]`; `RECEIVED` (it has the last change),
+  `WAITING`, `TOO_OLD` (before 3.12.0), `NOT_FOLLOWING` (it decides its promotions), `UNKNOWN` (never connected); `[]` while there never was
+  a discount. The page shows its column "Remises par article" only with `itemdiscount.enabled` and a store that takes them.
 - Store: `ItemDiscountDownHandler` (`PROMOTIONS_FROM_HEAD_OFFICE`), pages of 500 codes, 10 pages per run. While more is waiting the
   heartbeat comes back after 5 s. A page is one transaction: it reads the codes' rows, writes only what differs (origin
   `HEAD_OFFICE`), then `ItemDiscounts.written()`. A failure, or a record that cannot be read, refuses the whole page: one `ERROR` row,

@@ -1,6 +1,6 @@
 package com.digithink.zsretail.headoffice.itemdiscount;
 
-import static com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountFile.key;
+import static com.digithink.zsretail.core.service.ItemDiscountRows.key;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.link.dto.ItemDiscountCopyDTO;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
-import com.digithink.zsretail.headoffice.itemdiscount.ItemDiscountPlan.Row;
+import com.digithink.zsretail.core.service.ItemDiscountRows.Row;
+import com.digithink.zsretail.core.service.ItemDiscountRows;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.service.DownDomainProvider;
 import com.digithink.zsretail.headoffice.service.StoreTargets;
@@ -34,10 +35,10 @@ public class ItemDiscountDownProvider implements DownDomainProvider {
 
 	private static final ObjectMapper MAPPER = new ObjectMapper().registerModule(new JavaTimeModule());
 
-	private final ItemDiscountJdbc jdbc;
+	private final ItemDiscountRows rows;
 
 	public ItemDiscountDownProvider(JdbcTemplate jdbc) {
-		this.jdbc = new ItemDiscountJdbc(jdbc);
+		this.rows = new ItemDiscountRows(jdbc);
 	}
 
 	@Override
@@ -68,7 +69,7 @@ public class ItemDiscountDownProvider implements DownDomainProvider {
 
 	private Map<String, ItemDiscountCopyDTO> byCode(Collection<String> codes) {
 		Map<String, ItemDiscountCopyDTO> found = new LinkedHashMap<>();
-		for (Row row : jdbc.live(LocalDate.now(), codes)) {
+		for (Row row : rows.live(LocalDate.now(), codes)) {
 			found.computeIfAbsent(key(row.code), k -> new ItemDiscountCopyDTO(row.code, new ArrayList<>())).getDiscounts()
 					.add(new ItemDiscountCopyDTO.Row(row.percentage, row.start, row.end));
 		}

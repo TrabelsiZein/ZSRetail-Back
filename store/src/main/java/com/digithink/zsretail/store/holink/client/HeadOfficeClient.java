@@ -65,6 +65,7 @@ import com.digithink.zsretail.store.holink.dto.SalesPushAnswer;
 import com.digithink.zsretail.store.holink.enumeration.HeadOfficeLinkState;
 import com.digithink.zsretail.store.holink.enumeration.SalesCopyType;
 import com.digithink.zsretail.store.holink.model.DownCursor;
+import com.digithink.zsretail.store.holink.service.ItemDiscountDownHandler;
 import com.digithink.zsretail.store.holink.service.PaymentMethodsDownHandler;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -275,6 +276,10 @@ public class HeadOfficeClient {
 	@Autowired(required = false)
 	private ObjectProvider<PaymentMethodsDownHandler> paymentMethods;
 
+	/** 3.12.0: the discounts per item received; no bean on a store whose promotions are its own. */
+	@Autowired(required = false)
+	private ObjectProvider<ItemDiscountDownHandler> itemDiscounts;
+
 	HeadOfficeHeartbeatDTO heartbeatBody() {
 		HeadOfficeHeartbeatDTO body = new HeadOfficeHeartbeatDTO(appVersion);
 		if (ownership != null) {
@@ -292,6 +297,10 @@ public class HeadOfficeClient {
 			PaymentMethodsDownHandler payments = paymentMethods == null ? null : paymentMethods.getIfAvailable();
 			if (payments != null) {
 				body.setPaymentMethods(payments.report());
+			}
+			ItemDiscountDownHandler discounts = itemDiscounts == null ? null : itemDiscounts.getIfAvailable();
+			if (discounts != null) {
+				body.setItemDiscountsVersion(discounts.received());
 			}
 		}
 		return body;

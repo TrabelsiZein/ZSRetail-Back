@@ -302,6 +302,16 @@ public class Store extends _BaseEntity {
 	@Column(name = "payment_method_codes", length = PAYMENT_METHOD_CODES_LENGTH)
 	private String paymentMethodCodes;
 
+	/** 3.12.0: the last change of the discounts per item the store said it has, 0: none; null: it never said. */
+	@JsonIgnore
+	@Column(name = "item_discounts_version")
+	private Long itemDiscountsVersion;
+
+	/** 3.12.0: when that number last changed, by the head office's clock. */
+	@JsonIgnore
+	@Column(name = "item_discounts_received_at")
+	private LocalDateTime itemDiscountsReceivedAt;
+
 	/**
 	 * Task 3.6: DataDomain name to DataOwner name as the store reported it at its last heartbeat, in DataDomain order
 	 * (the shape of GET /config "ownership"); null when the store reported nothing (unknown). A domain whose report
