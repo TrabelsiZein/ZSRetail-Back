@@ -123,4 +123,12 @@ public class PriceCalculateResponseDTO {
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private java.util.List<PromotionStepDTO> promotionSteps;
+
+	/**
+	 * 3.12.0, topic 4c: a line at a fixed amount per piece: that amount for one piece, for the screen only ("5 per piece"). The
+	 * line's discount is discountAmount, one amount for the line: the amount on each of its paid pieces, the remise
+	 * supplémentaire in it. Absent for every other line.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double discountAmountPerPiece;
 }

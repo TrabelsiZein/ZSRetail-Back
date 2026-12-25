@@ -673,7 +673,7 @@ final class PromotionFreeOffers {
 		for (Promotion p : found.others) {
 			best = Math.max(best, p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY
 					? 100.0 * p.getFreeQuantity() / (p.getMinimumQuantity() + p.getFreeQuantity())
-					: progressive(p) ? usualPercentage(p) : gross > 0 ? 100.0 * takesOff(p, found.today, gross) / gross : 0.0);
+					: progressive(p) ? usualPercentage(p) : gross > 0 ? 100.0 * takesOff(p, found.today, gross, line.quantity) / gross : 0.0);
 		}
 		if (gross > 0 && mayHaveOther(line, cart)) {
 			best = Math.max(best, 100.0 - othersPaid(cart, Set.of()).get(line) / gross / 10.0);

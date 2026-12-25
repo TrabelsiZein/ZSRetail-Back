@@ -1400,6 +1400,52 @@ promotion, the source `PROMOTION`; no new column of `sales_line`):
   (the search stops at its limit of work, `PromotionFreeOffers.WORK`, as before).
 - **Queries**: none added. The steps come with the promotion; the sale save reads the promotions the ticket carries, as before.
 
+### A fixed amount per piece (3.12.0, topic 4c)
+
+A fixed amount (`benefitType = FIXED_DISCOUNT`) is taken **once for the line**, whatever its pieces, as before. With
+`discountPerPiece = true` it is taken **on each paid piece of the line**: 3 x 20 with 5 off pay 45 per piece, 55 once for the
+line. One piece pays 15 both ways.
+
+- **Data**: `promotion.discount_per_piece` (bit; null, every promotion of before: once for the line; `db/3.12.0/update.sql`,
+  section `promotion-per-piece`). The save keeps it only on a fixed amount asked per piece (`PromotionPerPieceRule`): false, or
+  another benefit, stores null. Refused with 400 `{error, code, params}`, code `PROMOTION_PER_PIECE_KIND`, `kind`: `CART` (a
+  discount on the whole ticket has no pieces) or `CROSS_PRODUCT` (the amount of a "buy A, get B" is taken on each piece of B
+  already). Locked once the promotion is used in a sale (`discountPerPiece` in the message, both ways). Allowed on a simple
+  discount and "from N pieces", for everybody, the loyalty members or a convention, with a remise supplémentaire.
+- **The amount of a line**: the amount x the line's paid pieces (the pieces a "buy A, get B" gives free are not paid; a quantity
+  not whole in proportion: half a piece, 2.5), to the millime, and never more than the line pays (30 a piece on pieces at 20: the
+  line pays 0). One function for every place that compares a fixed amount in money (`PromotionRules.amountOn`,
+  `PromotionOffer.amountPerPiece` in core, shared with the form's example):
+  - against an ERP discount, in money on the line, a tie keeps the ERP's: 3 x 20, 15 against 20 % (12): the promotion; against
+    30 % (18): the ERP discount; once for the line, 5 against 12: the ERP discount, as before;
+  - between equal promotions (`chooseTied`): 15 against 20 % (12): the amount; against 30 % (18): the percentage;
+  - the remise supplémentaire: 15 then 20 % of the 45 left: 24;
+  - the member's and the convention's price, the lowest of all, as for any fixed amount; "from N pieces" counted over the lines
+    of the target, each line then its own pieces (2 x 40 + 1 x 20 from 3 pieces: 10 + 5 off).
+- **The answer** stays one amount for the line, `discountAmount` (15, the remise supplémentaire in it), with
+  `discountAmountPerPiece` (5) for the screen only; that key is absent from every other line. A row of "the promotions of an
+  item" has `discountPerPiece: true`, absent otherwise.
+- **Price call**: a line whose promotion is per piece reads the "buy A, get B" (one query), as a fixed amount against an ERP
+  discount does since 3.11.0: its paid pieces. The cart pass reads nothing more.
+- **Sale save**: a ticket that carries such a promotion is priced again (`MemberSaleCheck.pricedAgain`, with the progressive
+  promotion): a line discount above the server's is refused with 409 `PROMOTION_SALE_PRICE_CHANGED` (`promotionName`, `itemId`,
+  `sent`, `allowed`), nothing written; the till prices the ticket again. The same amount once for the line is not priced again,
+  as before. The extra's part of the saved line counts the amount on the paid pieces (`PromotionExtra.partOf`). The return, a
+  held ticket, the receipt, the reports and the ERP export see a line with one amount, as before.
+- **Head office**: the copy to the stores carries `discountPerPiece` only when true. A store older than 3.12.0 would take the
+  amount once for the line: it never receives such a promotion (its code goes as removed, `HoPromotionService.needs312`, with
+  the progressive promotion), the promotion's stores view names it (`storesTooOld`), and it gets it by itself at the first
+  heartbeat after its upgrade.
+- **The form's example** (`POST /promotion/example`): `discountPerPiece` in the draft, read with a fixed amount on the items.
+- **The journal**: "Remise par pièce : oui" in a promotion's event, only then.
+- **Nothing moves without it**: the recorder (315,327 answers and their query counts) is byte for byte the one of before; a cart
+  pass with an amount per piece reads what it reads with the amount once for the line.
+- **Tests**: `PromotionPerPieceRuleTest` (core: the save, the lock, the copy, the row, the script), `PromotionExampleTest.perPiece`,
+  `PromotionPerPieceEngineTest`, `FixedAmountAgainstErpTest.perPiece`, `PromotionRandomCartsTest.amountsPerPiece` (8,250 drawn
+  carts at the total of `CartCalculator`, which takes the amount per piece its own way; 1,148 where one prices a line),
+  `PromotionProgressiveSaleTest` (the save at its four moments), `PromotionCartSpeedTest.amountsPerPiece`,
+  `HoPromotionServiceTest.amountPerPieceToTheStoresThatKnowIt`.
+
 ### Key Design Decisions
 
 - **Zero Preloading**: No Vuex preloading of promotions; all calculation is server-side per event (<5ms with DB indexes)

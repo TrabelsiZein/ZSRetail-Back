@@ -249,6 +249,63 @@ class PromotionProgressiveSaleTest {
 		assertEquals(244.0, f.sales.completePendingSale(table.getId(), ticket(cart(0, 1, 1, 1, 2, 1, 3, 1)), f.cashier).getTotalAmount(), 1e-9);
 	}
 
+	// ─── A fixed amount per piece (topic 4c) ───────────────────────
+
+	@ParameterizedTest
+	@EnumSource(Moment.class)
+	@DisplayName("Topic 4c, 3 x 40 at 5 off a piece: the saved ticket is 105, the line one amount of 15; priced again at the save:"
+			+ " 20 sent is refused with 409 PROMOTION_SALE_PRICE_CHANGED")
+	void amountPerPiece(Moment moment) throws Exception {
+		prog.setActive(false);
+		Promotion five = perPiece();
+		SalesLine line = f.linesOf(saved(moment, 105.0, cart(4, 3))).get(0);
+		assertEquals(15.0, line.getDiscountAmount(), 1e-9);
+		assertNull(line.getDiscountPercentage());
+		assertSame(five, line.getPromotion());
+		assertEquals(1, passes.size(), "priced again once: " + passes);
+		ProcessSaleRequestDTO wrong = ticket(cart(4, 3));
+		discount(wrong, 0, 20.0);
+		MemberSaleRefusal refusal = refused(moment, wrong, MemberSaleCheck.PROMOTION_PRICE_CHANGED);
+		assertEquals(20.0, refusal.getParams().get("sent"));
+		assertEquals(15.0, refusal.getParams().get("allowed"));
+		assertEquals("FIVE", refusal.getParams().get("promotionName"));
+	}
+
+	@Test
+	@DisplayName("Topic 4c, the same amount once for the line: 115, never priced again at the save, as before")
+	void amountOnceForTheLine() throws Exception {
+		prog.setActive(false);
+		perPiece().setDiscountPerPiece(null);
+		assertEquals(115.0, f.sales.processCompleteSale(ticket(cart(4, 3)), f.cashier).getTotalAmount(), 1e-9);
+		assertTrue(passes.isEmpty(), passes.toString());
+	}
+
+	@Test
+	@DisplayName("Topic 4c, with a remise supplémentaire of 20 %: 3 x 40, 15 then 20 % of 105: the line keeps 36 off, 21 of them the extra's")
+	void amountPerPieceWithExtra() throws Exception {
+		prog.setActive(false);
+		Promotion five = perPiece();
+		five.setExtraDiscountPercentage(20.0);
+		five.setExtraStartDate(java.time.LocalDate.now().minusDays(1));
+		ProcessSaleRequestDTO ticket = ticket(cart(4, 3));
+		ticket.getLines().get(0).setPromotionExtraPercentage(20.0);
+		SalesHeader saved = f.sales.processCompleteSale(ticket, f.cashier);
+		assertEquals(84.0, saved.getTotalAmount(), 1e-9);
+		SalesLine line = f.linesOf(saved).get(0);
+		assertEquals(36.0, line.getDiscountAmount(), 1e-9);
+		assertEquals(20.0, line.getPromotionExtraPercentage());
+		assertEquals(21.0, line.getPromotionExtraAmount(), 1e-9);
+	}
+
+	/** 5 off each piece of the item at 40. */
+	private Promotion perPiece() {
+		Promotion five = engine.fixed("FIVE", PromotionScope.ITEM, 5);
+		five.setItem(engine.items.get(items[4].getId()));
+		five.setDiscountPerPiece(true);
+		f.promotions.put(five.getId(), five);
+		return five;
+	}
+
 	// ─── Helpers ───────────────────────────────────────────────────
 
 	/** A cart: item index, quantity, item index, quantity... */

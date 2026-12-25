@@ -2538,7 +2538,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		double gross = Quantities.lineAmount(unit, paid.max(BigDecimal.ZERO));
 		double discount = line.getDiscountAmount() != null ? line.getDiscountAmount()
 				: LineDiscounts.money(gross, line.getDiscountPercentage(), null);
-		Double amount = PromotionExtra.partOf(line.getPromotion(), extra, gross, discount);
+		Double amount = PromotionExtra.partOf(line.getPromotion(), extra, gross, discount, paid.max(BigDecimal.ZERO));
 		if (amount == null) {
 			log.warn("Extra discount not kept on a sale line: item {}, promotion {}, extra {} %, {} paid at {}, discount {}:"
 					+ " the promotion's part and the extra do not add up to the line's discount", line.getItem().getItemCode(),

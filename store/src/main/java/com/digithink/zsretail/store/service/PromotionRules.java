@@ -48,10 +48,13 @@ final class PromotionRules {
 		return !takenByPieces(p) && p.getGetItem() == null && p.getGetNavItemNo() == null;
 	}
 
-	/** What a percentage or an amount, with its extra that day, takes off a line that pays gross, to the millime. */
-	static double takesOff(Promotion p, LocalDate day, double gross) {
+	/**
+	 * What a percentage or an amount, with its extra that day, takes off a line that pays gross for these paid pieces, to the
+	 * millime. 3.12.0, topic 4c: an amount per piece is taken on each of them.
+	 */
+	static double takesOff(Promotion p, LocalDate day, double gross, BigDecimal paid) {
 		Double extra = PromotionExtra.on(p, day);
-		double value = valueOf(p);
+		double value = Promotion.isPerPiece(p) ? amountOn(p, paid) : valueOf(p);
 		boolean percentage = p.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT;
 		if (extra != null) {
 			value = percentage ? PromotionExtra.totalPercentage(value, extra) : PromotionExtra.totalAmount(value, extra, gross);
@@ -59,7 +62,18 @@ final class PromotionRules {
 		return Quantities.roundAmount(percentage ? LineDiscounts.money(gross, value, null) : LineDiscounts.money(gross, null, value));
 	}
 
-	/** Its percentage or its amount; 0 for free pieces. */
+	/** 3.12.0, topic 4c: a fixed amount's money for a line that pays these pieces: once for the line, or on each paid piece. */
+	static double amountOn(Promotion p, BigDecimal paid) {
+		return Promotion.isPerPiece(p) ? PromotionOffer.amountPerPiece(p.getDiscountAmount(), paid)
+				: p.getDiscountAmount() != null ? p.getDiscountAmount() : 0.0;
+	}
+
+	/** The pieces a line pays: its quantity less its free pieces. */
+	static BigDecimal paidPieces(BigDecimal qty, int free) {
+		return free > 0 ? qty.subtract(BigDecimal.valueOf(free)).max(BigDecimal.ZERO) : qty;
+	}
+
+	/** Its percentage or its amount (of one piece when it is per piece); 0 for free pieces. */
 	static double valueOf(Promotion p) {
 		Double value = p.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT ? p.getDiscountPercentage()
 				: p.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT ? p.getDiscountAmount() : null;

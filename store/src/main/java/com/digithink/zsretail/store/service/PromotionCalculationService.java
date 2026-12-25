@@ -318,7 +318,8 @@ public class PromotionCalculationService {
 	 */
 	private static boolean countsPaidPieces(ItemPromotions found, PricingResult pricing) {
 		return found.applied != null && found.applied.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT
-				&& (PromotionExtra.on(found.applied, found.today) != null
+				&& (Promotion.isPerPiece(found.applied) // 3.12.0, topic 4c: on each paid piece
+						|| PromotionExtra.on(found.applied, found.today) != null
 						|| pricing.getDiscountPercentage() != null && pricing.getDiscountPercentage() > 0);
 	}
 

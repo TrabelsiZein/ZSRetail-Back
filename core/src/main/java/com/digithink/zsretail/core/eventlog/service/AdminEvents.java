@@ -375,6 +375,9 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		m.put("Avantage", p.getBenefitType() == null ? null : p.getBenefitType().name());
 		m.put("Remise %", number(p.getDiscountPercentage()));
 		m.put("Remise", money(p.getDiscountAmount()));
+		if (Promotion.isPerPiece(p)) { // 3.12.0, topic 4c: only for an amount per piece
+			m.put("Remise par pièce", "oui");
+		}
 		m.put("Quantité offerte", p.getFreeQuantity() == null ? null : String.valueOf(p.getFreeQuantity()));
 		// 3.12.0, topic 3: only for a progressive promotion
 		if (p.getProgressiveSteps() != null) {

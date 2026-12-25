@@ -380,6 +380,29 @@ class PromotionCartSpeedTest {
 	}
 
 	@Test
+	@DisplayName("Topic 4c, 12 amounts per piece: alone; with 12 progressive, 12 \"N+M\", 12 percentages tied, 12 \"buy A, get B\" and half of the items at their own %; one group that shares everything: under 150 ms")
+	void amountsPerPiece() {
+		most = 150;
+		for (int o = 0; o < OFFERS; o++) {
+			f.onGroup(f.fixed("-/piece " + o, PromotionScope.ITEM_GROUP, 5 + 2 * o), group(o)).setDiscountPerPiece(true);
+		}
+		assertFast("12 amounts per piece");
+		progressiveOffers();
+		freeOffers();
+		for (int o = 0; o < OFFERS; o++) {
+			f.onGroup(f.percent("% " + o, PromotionScope.ITEM_GROUP, 10 + 3 * o), group(o));
+		}
+		crossOffers();
+		for (long id = 1; id <= LINES; id += 2) {
+			f.itemDiscount("I" + id, 5 + (int) (id % 50));
+		}
+		assertFast("12 amounts per piece, all of it");
+		f.fixed("-/piece, all", PromotionScope.ALL_ITEMS, 7).setDiscountPerPiece(true);
+		name = "per piece, ";
+		oneGroup(60, 20, 8, 5);
+	}
+
+	@Test
 	@DisplayName("Topic 3 (B), one group that shares everything: three progressive promotions, three \"N+M\", a percentage and an amount on all the items, half at their own %: 60 lines, 20, 8, 5: under 150 ms")
 	void progressiveOneGroup() {
 		most = 150;

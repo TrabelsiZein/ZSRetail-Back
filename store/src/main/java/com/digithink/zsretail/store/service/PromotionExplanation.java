@@ -209,7 +209,7 @@ final class PromotionExplanation {
 		int level = levelOf.get(p.getId());
 		if (found.applied == null && winner != null && !takenByPieces(p)) {
 			double unit = run.answer.getUnitPrice() != null ? run.answer.getUnitPrice() : 0.0;
-			if (takesOff(p, found.today, paidGross(run.item, unit, run.quantity, 0))
+			if (takesOff(p, found.today, paidGross(run.item, unit, run.quantity, 0), run.quantity)
 					<= Quantities.roundAmount(lineDiscount(run.answer, run.item, run.quantity))) {
 				return betterThanItsRun(row, run.answer);
 			}

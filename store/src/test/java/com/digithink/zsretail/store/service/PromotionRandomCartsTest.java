@@ -111,6 +111,9 @@ class PromotionRandomCartsTest {
 	/** Topic 3: one promotion in three (not a "buy A, get B") is progressive; the carts where one took a line. */
 	private boolean progressive;
 	private int withSteps;
+	/** Topic 4c: one fixed amount in two (not of a "buy A, get B") is taken on each piece; the carts where one prices a line. */
+	private boolean perPiece;
+	private int withPerPiece;
 
 	/** A promotion drawn on the items 1 to n: "buy N, get M free", a percentage or an amount, or a "buy A, get B". */
 	private Promotion draw(Random random, int items, boolean cross) {
@@ -148,6 +151,9 @@ class PromotionRandomCartsTest {
 			p.setGetItem(f.items.get(1L + random.nextInt(items)));
 		} else if (progressive && random.nextInt(3) == 0) {
 			steps(p, random);
+		}
+		if (perPiece && !cross && p.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT && random.nextBoolean()) {
+			p.setDiscountPerPiece(true);
 		}
 		return p;
 	}
@@ -193,6 +199,7 @@ class PromotionRandomCartsTest {
 		CartCalculator.Offer offer = new CartCalculator.Offer(levels.indexOf(p.getScope()), p.getPriority(), kind, p.getMinimumQuantity(),
 				value, on, cross ? gives : null);
 		offer.run = Promotion.isForMembers(p) ? 1 : p.getConventionId() != null ? 2 : 0;
+		offer.perPiece = Promotion.isPerPiece(p);
 		if (steps != null) {
 			offer.steps = Arrays.stream(steps.percentages()).mapToInt(percentage -> (int) percentage).toArray();
 			offer.keepLast = steps.keepsLast();
@@ -211,7 +218,8 @@ class PromotionRandomCartsTest {
 						+ (Promotion.isForMembers(p) ? "MEMBER " : p.getConventionId() != null ? "CONVENTION " : "")
 						+ p.getMinimumQuantity() + "->" + (p.getProgressiveSteps() != null ? p.getProgressiveSteps() + " " + p.getProgressiveAfterLast()
 								: p.getFreeQuantity() != null ? p.getFreeQuantity() + " free"
-								: p.getDiscountPercentage() != null ? p.getDiscountPercentage() + " %" : p.getDiscountAmount() + " off")
+								: p.getDiscountPercentage() != null ? p.getDiscountPercentage() + " %"
+								: p.getDiscountAmount() + " off" + (Promotion.isPerPiece(p) ? " per piece" : ""))
 						+ (p.getItem() != null ? " I" + p.getItem().getId() : "")
 						+ p.getGroupItems().stream().map(i -> " I" + i.getId()).sorted().collect(Collectors.joining())
 						+ (p.getGetItem() != null ? " gives I" + p.getGetItem().getId() : "")
@@ -357,6 +365,35 @@ class PromotionRandomCartsTest {
 		equalOnly = true;
 		againstCalculator(76, 250, random -> 5, random -> 5 + random.nextInt(2));
 		againstCalculator(77, 40, random -> 6 + random.nextInt(3), random -> 1 + random.nextInt(4));
+	}
+
+	@Test
+	@DisplayName("Topic 4c, amounts per piece among the others: the lowest total the rules allow, as the calculator that tries"
+			+ " everything finds it; with ERP prices and discounts; with a member and a card; typed discounts; progressive promotions; all"
+			+ " of the same level and priority")
+	void amountsPerPiece() throws Exception {
+		perPiece = true;
+		againstCalculator(81, 2500, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		assertTrue(withPerPiece > 300, withPerPiece + " carts with an amount per piece");
+		erp = true;
+		int before = withPerPiece;
+		againstCalculator(82, 2000, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		assertTrue(withPerPiece - before > 150, withPerPiece - before + " carts with an amount per piece and ERP lines");
+		erp = false;
+		others = true;
+		before = withPerPiece;
+		againstCalculator(83, 1500, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		assertTrue(withPerPiece - before > 150, withPerPiece - before + " carts with an amount per piece, a member and a card");
+		others = false;
+		typed = true;
+		againstCalculator(84, 1000, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		typed = false;
+		progressive = true;
+		againstCalculator(85, 1000, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		progressive = false;
+		equalOnly = true;
+		againstCalculator(86, 250, random -> 5, random -> 5 + random.nextInt(2));
+		System.out.println("PER PIECE: " + withPerPiece + " carts where an amount per piece prices a line");
 	}
 
 	@Test
@@ -545,6 +582,7 @@ class PromotionRandomCartsTest {
 			cross += answer.getLineResults().stream().anyMatch(this::hasCross) ? 1 : 0;
 			other += answer.getLineResults().stream().anyMatch(r -> Boolean.TRUE.equals(r.getMemberPrice()) || r.getConventionId() != null) ? 1 : 0;
 			withSteps += answer.getLineResults().stream().anyMatch(r -> r.getPromotionSteps() != null) ? 1 : 0;
+			withPerPiece += answer.getLineResults().stream().anyMatch(r -> r.getDiscountAmountPerPiece() != null) ? 1 : 0;
 		}
 		System.out.println("CARTS " + carts + ", with N+M " + free + ", with buy A, get B " + cross + ", with a member's or a convention's price "
 				+ other + (progressive ? ", with a progressive promotion so far " + withSteps : "") + ", wrong " + wrong.size());

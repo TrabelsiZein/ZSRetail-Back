@@ -501,6 +501,7 @@ public class PromotionDownHandler implements DownHandler {
 		// them); absent: none, every other promotion
 		promotion.setProgressiveSteps(copy.getProgressiveSteps());
 		promotion.setProgressiveAfterLast(copy.getProgressiveAfterLast());
+		promotion.setDiscountPerPiece(copy.getDiscountPerPiece()); // 3.12.0, topic 4c; absent: once for the line
 		return promotion;
 	}
 

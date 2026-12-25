@@ -406,6 +406,19 @@ To know:
 - **A store older than 3.12.0** ignores the list. A store of 3.12.0 that decides itself tells nothing of its codes: the page of
   the head office knows a store's codes only once it follows.
 
+## The new promotions of 3.12.0: the script first, the stores older than 3.12.0
+
+The progressive promotion and the fixed amount per piece (`docs/modules/promotion.md`).
+
+- **The script before the WAR**, on a store and on a head office: the sections `promotion-progressive` and `promotion-per-piece`
+  of `db/3.12.0/update.sql` add columns to `promotion` that every read of a promotion names. A database already at 3.12.0 runs
+  the script again (it can be run twice).
+- **A store older than 3.12.0 never receives one of these promotions from its headoffice**: it could not read a progressive
+  promotion, and it would take an amount per piece once for the line. Its code goes to it as removed; the page of the
+  promotion's stores names the stores that do not receive it; the store gets it by itself at its first heartbeat after its
+  upgrade. Upgrade the headoffice first, as always.
+- **Nothing of today moves**: a fixed amount without "per piece" is taken once for the line, as before.
+
 ## One item on several lines of a ticket: its pieces counted together (3.12.0)
 
 For every customer who uses "buy N, get M free" ("N+M") or a promotion "from N pieces" today. Nothing to run, nothing to set:

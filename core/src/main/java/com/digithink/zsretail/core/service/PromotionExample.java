@@ -34,6 +34,8 @@ public final class PromotionExample {
 	/** Only the value of the benefit is kept: the percentage or the amount, never both. */
 	private Double percentage;
 	private Double amount;
+	/** 3.12.0, topic 4c: the amount is taken on each piece of the line. */
+	private boolean perPiece;
 	/** 3.12.0, topic 3: the steps of a progressive promotion. */
 	private PromotionSteps steps;
 	private final PromotionExampleDTO answer = new PromotionExampleDTO();
@@ -63,6 +65,7 @@ public final class PromotionExample {
 		}
 		if (benefit == PromotionBenefitType.FIXED_DISCOUNT) {
 			amount = sent.getDiscountAmount();
+			perPiece = Boolean.TRUE.equals(sent.getDiscountPerPiece());
 			return amount != null && amount > 0 && !amount.isInfinite();
 		}
 		if (benefit == PromotionBenefitType.PROGRESSIVE_DISCOUNT) {
@@ -116,6 +119,9 @@ public final class PromotionExample {
 	private void line(Integer n, int q, Double extra) {
 		double gross = Quantities.lineAmount(PRICE, BigDecimal.valueOf(q));
 		boolean reached = PromotionOffer.reachesQuantity(n, BigDecimal.valueOf(q));
+		// 3.12.0, topic 4c: an amount per piece, on each piece of the line
+		Double amount = this.amount != null && perPiece ? (Double) PromotionOffer.amountPerPiece(this.amount, BigDecimal.valueOf(q))
+				: this.amount;
 		double discount = reached ? LineDiscounts.money(gross, percentage, amount) : 0;
 		if (extra != null) {
 			double alone = discount;

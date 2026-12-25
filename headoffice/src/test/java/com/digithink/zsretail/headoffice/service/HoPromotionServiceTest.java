@@ -703,6 +703,61 @@ class HoPromotionServiceTest {
 		assertEquals(Collections.singletonList("PROG"), answer.getRemoved());
 	}
 
+	@Test
+	@DisplayName("3.12.0, topic 4c: a fixed amount per piece goes with its mark to a store of 3.12.0; an older store gets it as"
+			+ " removed (it would take the amount once for the line); it goes out by itself at the heartbeat of the store upgraded;"
+			+ " storesTooOld names the stores that do not receive it; the same amount once for the line goes to every store")
+	void amountPerPieceToTheStoresThatKnowIt() throws Exception {
+		a.setAppVersion("3.12.0");
+		a.setOwnerPromotions("HEAD_OFFICE");
+		b.setAppVersion("3.11.0");
+		b.setOwnerPromotions("HEAD_OFFICE");
+		Promotion perPiece = promotionService.save(amount("PIECE", true));
+		Promotion once = promotionService.save(amount("ONCE", null));
+		assertEquals(Boolean.TRUE, perPiece.getDiscountPerPiece());
+		assertTrue(HoPromotionService.needs312(perPiece));
+		assertFalse(HoPromotionService.needs312(once));
+
+		Map<String, JsonNode> copies = service.load(a, Arrays.asList("PIECE", "ONCE"));
+		assertEquals(2, copies.size());
+		assertTrue(copies.get("PIECE").get("discountPerPiece").asBoolean());
+		assertEquals(5.0, copies.get("PIECE").get("discountAmount").asDouble());
+		assertFalse(copies.get("ONCE").has("discountPerPiece"), "the JSON of before");
+		assertEquals(Collections.singletonList("ONCE"), codes(pull(b, "")));
+		assertEquals(1, service.load(b, Arrays.asList("PIECE", "ONCE")).size());
+		assertEquals("[RS02 3.11.0]", service.getTargets(perPiece.getId()).getStoresTooOld().stream()
+				.map(s -> s.getCode() + " " + s.getAppVersion()).collect(Collectors.toList()).toString());
+		assertNull(service.getTargets(once.getId()).getStoresTooOld());
+
+		StoreService storeService = new StoreService();
+		inject(storeService, StoreService.class, "storeRepository", storeRepository());
+		inject(storeService, StoreService.class, "hoPromotions",
+				new StaticListableBeanFactory(Collections.singletonMap("promotions", service))
+						.getBeanProvider(HoPromotionService.class));
+		beat(storeService, b, "3.11.0", "LOCAL", null);
+		CopiesDownAnswerDTO answer = pull(b, "");
+		assertEquals(Collections.singletonList("ONCE"), codes(answer));
+		beat(storeService, b, "3.12.0", "LOCAL", null); // upgraded
+		answer = pull(b, answer.getCursor());
+		assertEquals(Collections.singletonList("PIECE"), codes(answer));
+		assertTrue(answer.getRemoved().isEmpty());
+		beat(storeService, b, "3.11.0", "LOCAL", null); // the WAR of before put back
+		answer = pull(b, answer.getCursor());
+		assertTrue(answer.getRecords().isEmpty());
+		assertEquals(Collections.singletonList("PIECE"), answer.getRemoved());
+	}
+
+	/** 5 off on all the items, on each piece or once for the line. */
+	private static Promotion amount(String code, Boolean perPiece) {
+		Promotion body = promotion(null, code);
+		body.setScope(PromotionScope.ALL_ITEMS);
+		body.setBenefitType(PromotionBenefitType.FIXED_DISCOUNT);
+		body.setDiscountPercentage(null);
+		body.setDiscountAmount(5.0);
+		body.setDiscountPerPiece(perPiece);
+		return body;
+	}
+
 	private static String without(PromotionTargetsDTO view) {
 		return view.getStoresWithoutExtra().stream().map(s -> s.getCode() + " " + s.getAppVersion())
 				.collect(Collectors.toList()).toString();

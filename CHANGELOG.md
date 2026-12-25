@@ -7,6 +7,16 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.12.0 — in progress (branch `release/3.12.0`, opened from tag `v3.11.0` on 2026-12-22)
 
 ### Features
+- **A fixed amount per piece, back end** (topic 4c): a promotion's fixed amount is taken once for the line, as before, or, with
+  `discountPerPiece`, on each paid piece of the line: 3 x 20 with 5 off pay 45 per piece, 55 once for the line. A quantity not
+  whole in proportion, never more than the line pays. Compared in money as any fixed amount: against an ERP discount, between
+  equal promotions, with the remise supplémentaire (15 then 20 % of 45: 24), for the members and a convention, "from N pieces".
+  The answer stays one amount for the line (`discountAmount`), with `discountAmountPerPiece` for the screen. Kept by the save
+  on a fixed amount only; refused on the whole ticket and with an article given (400 `PROMOTION_PER_PIECE_KIND`, `kind` `CART`
+  or `CROSS_PRODUCT`); locked once used. The sale save prices such a ticket again and refuses a larger discount (409
+  `PROMOTION_SALE_PRICE_CHANGED`). A store below 3.12.0 never receives one from its headoffice (`storesTooOld`). Nothing moves
+  without it: the recorder is byte for byte the same, no query added to a cart pass (`docs/modules/promotion.md`, "A fixed
+  amount per piece"). No screen yet.
 - **The progressive promotion, back end** (topic 3, B): a percentage per piece by the piece's number, "2:10;3:30;4:40" (the 2nd
   piece at 10 %, the 3rd at 30 %, the 4th at 40 %), then a new cycle or the last percentage kept. The pieces are counted over all
   the lines of the target, the cheapest pieces get the highest percentages, each line gets one amount: 100 / 80 / 60 / 50 pay 244,
@@ -247,6 +257,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.
 
 ### DB script
+- Section `promotion-per-piece`: the column `promotion.discount_per_piece`, empty for every promotion of before (once for the
+  line), on a store and on a head office. **A database already at 3.12.0 runs the script again before the back end** (a read of
+  a promotion names the column).
 - Section `promotion-progressive`: the columns `promotion.progressive_steps` and `promotion.progressive_after_last`, empty for
   every promotion of before, on a store and on a head office. **A database already at 3.12.0 runs the script again before the
   back end** (a read of a promotion names the two columns).

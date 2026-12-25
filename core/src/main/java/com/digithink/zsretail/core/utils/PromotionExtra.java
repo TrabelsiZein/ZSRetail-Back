@@ -54,6 +54,11 @@ public final class PromotionExtra {
 	 * when the promotion's part and the extra's do not add up to that discount (1 millime), or there is no extra's part.
 	 */
 	public static Double partOf(Promotion promotion, double extra, double gross, double discount) {
+		return partOf(promotion, extra, gross, discount, null);
+	}
+
+	/** 3.12.0, topic 4c: paid, the line's paid pieces: a fixed amount per piece is taken on each of them. */
+	public static Double partOf(Promotion promotion, double extra, double gross, double discount, BigDecimal paid) {
 		if (promotion == null || extra <= 0 || extra >= 100) {
 			return null;
 		}
@@ -61,7 +66,8 @@ public final class PromotionExtra {
 		if (promotion.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT) {
 			own = LineDiscounts.money(gross, promotion.getDiscountPercentage(), null);
 		} else if (promotion.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT) {
-			own = LineDiscounts.money(gross, null, promotion.getDiscountAmount());
+			own = LineDiscounts.money(gross, null, Promotion.isPerPiece(promotion)
+					? (Double) PromotionOffer.amountPerPiece(promotion.getDiscountAmount(), paid) : promotion.getDiscountAmount());
 		} else {
 			return null;
 		}

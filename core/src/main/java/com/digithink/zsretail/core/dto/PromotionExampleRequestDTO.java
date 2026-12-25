@@ -21,6 +21,8 @@ public class PromotionExampleRequestDTO {
 	private String benefitType;
 	private Double discountPercentage;
 	private Double discountAmount;
+	/** 3.12.0, topic 4c: the fixed amount is taken on each piece of the line; read with a fixed amount on the items only. */
+	private Boolean discountPerPiece;
 	private Double minimumQuantity;
 	private Double freeQuantity;
 	private Double minimumAmount;

@@ -183,6 +183,31 @@ class FixedAmountAgainstErpTest {
 		assertEquals("APPLIED", explained("1").getStatus());
 	}
 
+	@Test
+	@DisplayName("Topic 4c, the amount on each piece: ERP 20 %, 30 off a piece: the promotion whatever the quantity; ERP 40 %: the"
+			+ " ERP's whatever the quantity; a tie keeps the ERP's; with 20 % more against ERP 40 %: 44 a piece, the promotion")
+	void perPiece() {
+		Promotion p = fixed(30, null);
+		p.setDiscountPerPiece(true);
+		f.erpDiscount.put(1L, 20.0);
+		check("1", "PROMOTION", 70);
+		check("2", "PROMOTION", 140);
+		check("0.5", "PROMOTION", 35);
+		check("1.6", "PROMOTION", 112);
+		f.erpDiscount.put(1L, 40.0);
+		check("1", ERP, 60);
+		check("2", ERP, 120);
+		f.erpDiscount.put(1L, 30.0);
+		check("3", ERP, 210);
+		extra(p, 20.0);
+		f.erpDiscount.put(1L, 40.0);
+		check("1", "PROMOTION", 56);
+		check("2", "PROMOTION", 112);
+		assertEquals(20.0, price("2").getPromotionExtraPercentage());
+		assertEquals(88.0, price("2").getDiscountAmount());
+		assertEquals(30.0, price("2").getDiscountAmountPerPiece());
+	}
+
 	// ─── Helpers ──────────────────────────────────────────────────
 
 	private Promotion fixed(double amount, Double extra) {

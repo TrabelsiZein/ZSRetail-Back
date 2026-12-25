@@ -234,6 +234,15 @@ public class Promotion extends _BaseEntity {
 	private Double discountAmount;
 
 	/**
+	 * 3.12.0, topic 4c (docs/modules/promotion.md, "A fixed amount per piece"): with a fixed amount, true: the amount is taken
+	 * on each paid piece of the line (3 x 20 with 5 off pay 45); null: once for the line, as before (55). Kept by the save only
+	 * on a fixed amount, never on a ticket's promotion nor with an article given, whose amount is per piece already
+	 * (PromotionPerPieceRule). Read through {@link #isPerPiece}. Locked once the promotion is used in a sale.
+	 */
+	@Column(name = "discount_per_piece")
+	private Boolean discountPerPiece;
+
+	/**
 	 * Number of units given for free.
 	 * Used when benefitType = FREE_QUANTITY (Buy minimumQuantity Get freeQuantity free).
 	 */
@@ -393,5 +402,11 @@ public class Promotion extends _BaseEntity {
 	/** For the loyalty members only. */
 	public static boolean isForMembers(Promotion promotion) {
 		return Boolean.TRUE.equals(promotion.getMemberOnly());
+	}
+
+	/** 3.12.0, topic 4c: a fixed amount taken on each paid piece of the line. */
+	public static boolean isPerPiece(Promotion promotion) {
+		return promotion != null && promotion.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT
+				&& Boolean.TRUE.equals(promotion.getDiscountPerPiece());
 	}
 }

@@ -250,6 +250,15 @@ IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'prog
 GO
 -- <<< section promotion-progressive
 
+-- >>> section promotion-per-piece
+-- 3.12.0, topic 4c: a fixed amount taken on each piece of the line (docs/modules/promotion.md, "A fixed amount per piece").
+-- A store and a head office: null, every promotion of before, is once for the line. In Hibernate's form
+-- (PromotionPerPieceRuleTest): nullable, no default, no data. Can be run again.
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'discount_per_piece') IS NULL
+	alter table promotion add discount_per_piece bit;
+GO
+-- <<< section promotion-per-piece
+
 -- >>> section release-notes
 -- What the application shows of 3.12.0 (French), written again at each run. Empty until a step tells the users
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES

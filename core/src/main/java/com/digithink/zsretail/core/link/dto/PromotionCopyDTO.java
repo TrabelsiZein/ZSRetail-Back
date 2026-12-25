@@ -137,6 +137,12 @@ public class PromotionCopyDTO {
 	 */
 	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 	private String progressiveSteps;
+	/**
+	 * 3.12.0, topic 4c: true for a fixed amount taken on each piece. Not written for any other promotion. A store older than
+	 * 3.12.0 would take the amount once for the line: the head office never sends it one (HoPromotionService.needs312).
+	 */
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Boolean discountPerPiece;
 	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 	private com.digithink.zsretail.core.model.enumeration.PromotionAfterLast progressiveAfterLast;
 
@@ -197,6 +203,7 @@ public class PromotionCopyDTO {
 		copy.extraEndDate = promotion.getExtraEndDate();
 		copy.progressiveSteps = promotion.getProgressiveSteps();
 		copy.progressiveAfterLast = promotion.getProgressiveAfterLast();
+		copy.discountPerPiece = Promotion.isPerPiece(promotion) ? Boolean.TRUE : null;
 		return copy;
 	}
 

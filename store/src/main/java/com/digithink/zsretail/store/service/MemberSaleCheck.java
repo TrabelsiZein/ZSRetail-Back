@@ -122,8 +122,8 @@ public class MemberSaleCheck {
 			promotions.findById(id).ifPresent(promotion -> carried.put(id, promotion));
 		}
 		boolean forMembers = carried.values().stream().anyMatch(Promotion::isForMembers);
-		if (!forMembers && carried.values().stream().noneMatch(PromotionStepsRule::progressive)) {
-			return; // no member price, no progressive promotion: saved as before 3.10.0
+		if (!forMembers && carried.values().stream().noneMatch(MemberSaleCheck::pricedAgain)) {
+			return; // no member price, no progressive promotion, no amount per piece: saved as before 3.10.0
 		}
 		if (forMembers) {
 			checkMember(request, paying, carried, held);
@@ -191,7 +191,7 @@ public class MemberSaleCheck {
 			Deque<PriceCalculateResponseDTO> ofItem = answers.get(line.getItemId());
 			PriceCalculateResponseDTO answer = ofItem == null ? null : ofItem.poll();
 			Promotion promotion = promotionOf(line, carried);
-			if (promotion == null || !Promotion.isForMembers(promotion) && !PromotionStepsRule.progressive(promotion)) {
+			if (promotion == null || !Promotion.isForMembers(promotion) && !pricedAgain(promotion)) {
 				continue;
 			}
 			double asked = discountOf(line, paying);
@@ -220,9 +220,17 @@ public class MemberSaleCheck {
 		return codes;
 	}
 
+	/**
+	 * A public promotion whose line discount the server works out again at the save: a progressive one (it depends on the whole
+	 * cart) and, topic 4c, a fixed amount per piece (it depends on the line's paid pieces).
+	 */
+	static boolean pricedAgain(Promotion promotion) {
+		return PromotionStepsRule.progressive(promotion) || Promotion.isPerPiece(promotion);
+	}
+
 	/** A price that no longer holds: the till's fault or the clock's, for the server log only. */
 	private static MemberSaleRefusal changed(Promotion promotion, Long itemId, double asked, double allowed) {
-		boolean progressive = PromotionStepsRule.progressive(promotion);
+		boolean progressive = !Promotion.isForMembers(promotion);
 		return new MemberSaleRefusal(progressive ? PROMOTION_PRICE_CHANGED : PRICE_CHANGED, "The "
 				+ (progressive ? "discount" : "member price") + " of the promotion " + promotion.getCode()
 				+ " has changed: " + Quantities.roundAmount(asked) + " sent" + (itemId != null ? " on item " + itemId : "")

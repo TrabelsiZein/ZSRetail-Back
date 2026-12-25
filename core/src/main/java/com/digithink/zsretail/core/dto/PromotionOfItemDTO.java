@@ -42,6 +42,8 @@ public class PromotionOfItemDTO {
 	private String benefitType;
 	private Double discountPercentage;
 	private Double discountAmount;
+	/** 3.12.0, topic 4c: true when the fixed amount is taken on each piece of the line; absent: once for the line. */
+	private Boolean discountPerPiece;
 	private Integer minimumQuantity;
 	private Integer freeQuantity;
 	private Double minimumAmount;
@@ -114,6 +116,7 @@ public class PromotionOfItemDTO {
 		dto.setBenefitType(p.getBenefitType() == null ? null : p.getBenefitType().name());
 		dto.setDiscountPercentage(p.getDiscountPercentage());
 		dto.setDiscountAmount(p.getDiscountAmount());
+		dto.setDiscountPerPiece(Promotion.isPerPiece(p) ? Boolean.TRUE : null);
 		dto.setMinimumQuantity(p.getMinimumQuantity());
 		dto.setFreeQuantity(p.getFreeQuantity());
 		dto.setMinimumAmount(p.getMinimumAmount());

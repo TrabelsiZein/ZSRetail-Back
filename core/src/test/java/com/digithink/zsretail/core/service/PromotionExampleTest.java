@@ -93,6 +93,23 @@ class PromotionExampleTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0, topic 4c, an amount per piece: on each piece of the line, never more than it; from N pieces; with an extra;"
+			+ " not read on a ticket nor on another item")
+	void perPiece() throws Exception {
+		String perPiece = ",\"discountPerPiece\":true";
+		assertRows("1:100-30=70 2:200-60=140 3:300-90=210", fixed("SIMPLE_DISCOUNT", 30, perPiece));
+		assertRows("1:100-100=0 2:200-200=0 3:300-300=0", fixed("SIMPLE_DISCOUNT", 150, perPiece));
+		assertRows("2:200-0=200! 3:300-60=240 4:400-80=320 5:500-100=400",
+				fixed("QUANTITY_PROMOTION", 20, ",\"minimumQuantity\":3" + perPiece));
+		assertRows("1:100-0=100! 2:200-60=140 3:300-90=210 4:400-120=280 2:200-88=112+",
+				fixed("QUANTITY_PROMOTION", 30, ",\"minimumQuantity\":2,\"extraDiscountPercentage\":20" + perPiece));
+		assertRows("1:100-30=70 2:200-30=170 3:300-30=270", fixed("SIMPLE_DISCOUNT", 30, ",\"discountPerPiece\":false"));
+		assertRows("T100-100=0 T200-150=50 T300-150=150", fixed("CART_DISCOUNT", 150, perPiece));
+		assertRows("2+0:200-0=200! 2+1:250-50=200 2+2:300-50=250",
+				fixed("QUANTITY_PROMOTION", 80, ",\"otherItem\":true,\"minimumQuantity\":2" + perPiece));
+	}
+
+	@Test
 	@DisplayName("A draft not finished, or a value that means nothing: no row, never an error")
 	void incomplete() throws Exception {
 		String[] drafts = { "{}", "{\"promotionType\":\"SIMPLE_DISCOUNT\"}", "{\"promotionType\":\"\",\"benefitType\":\"\"}",

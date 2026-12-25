@@ -150,6 +150,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		applyClearance(promotion); // 3.10.0: the soldé condition
 		normalise(promotion);
 		PromotionStepsRule.apply(promotion); // 3.12.0, topic 3: the steps of a progressive promotion, its minimum quantity
+		PromotionPerPieceRule.apply(promotion); // 3.12.0, topic 4c: a fixed amount per piece
 		// 3.6.0, conventions step 2, part B1: "Réservée à", its rules (PromotionConventionRule); the stored value kept
 		// while convention.enabled is off
 		if (conventionRule != null) {
@@ -447,6 +448,8 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			violations.add("discountPercentage");
 		if (!Objects.equals(existing.getDiscountAmount(), updated.getDiscountAmount()))
 			violations.add("discountAmount");
+		if (!Objects.equals(PromotionPerPieceRule.wanted(existing), PromotionPerPieceRule.wanted(updated)))
+			violations.add("discountPerPiece"); // 3.12.0, topic 4c
 		if (!Objects.equals(existing.getFreeQuantity(), updated.getFreeQuantity()))
 			violations.add("freeQuantity");
 		if (!Objects.equals(existing.getScope(), updated.getScope()))

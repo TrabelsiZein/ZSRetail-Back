@@ -29,6 +29,17 @@ public final class PromotionOffer {
 		return q / group * m + Math.min(m, Math.max(0, q % group - n));
 	}
 
+	/**
+	 * 3.12.0, topic 4c: a fixed amount taken on each piece, for a line that pays these pieces (a quantity not whole in
+	 * proportion), to the millime: 5 on 3 pieces is 15. Not capped here: LineDiscounts.money takes at most what the line pays.
+	 */
+	public static double amountPerPiece(Double amount, BigDecimal paidPieces) {
+		if (amount == null || paidPieces == null || paidPieces.signum() <= 0) {
+			return 0.0;
+		}
+		return Quantities.roundAmount(BigDecimal.valueOf(amount).multiply(paidPieces).doubleValue());
+	}
+
 	/** "Buy N of A, benefit on B": the pieces of B that may have it, one for each N pieces of A. */
 	public static int entitled(int minimumQuantity, int piecesBought) {
 		return piecesBought / minimumQuantity;

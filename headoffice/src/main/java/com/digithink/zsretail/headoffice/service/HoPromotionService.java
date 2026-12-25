@@ -128,8 +128,9 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 				continue;
 			}
 			// 3.12.0, topic 3: a progressive promotion goes only to a store that knows the kind; an older one could not read the
-			// copy (an unknown benefit type) and would keep what it held under that code: its code goes as removed
-			if (!progressiveAllowed && PromotionStepsRule.progressive(promotion)) {
+			// copy (an unknown benefit type) and would keep what it held under that code: its code goes as removed. Topic 4c: a
+			// fixed amount per piece too: an older store would take it once for the line
+			if (!progressiveAllowed && needs312(promotion)) {
 				continue;
 			}
 			// 3.6.0, conventions step 6, part D4: a promotion reserved to a convention goes with its convention's code,
@@ -196,6 +197,14 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 		return atLeast(version, PROGRESSIVE_FROM_VERSION);
 	}
 
+	/**
+	 * 3.12.0: a promotion a store older than 3.12.0 cannot price, held back from it (receivesProgressive): a progressive one
+	 * (topic 3), a fixed amount per piece (topic 4c).
+	 */
+	static boolean needs312(Promotion promotion) {
+		return PromotionStepsRule.progressive(promotion) || Promotion.isPerPiece(promotion);
+	}
+
 	/** 3.11.0 (ZEN): whether a store reporting this version gets the extra percentage of its promotions; unknown: no. */
 	static boolean receivesExtra(String version) {
 		return Store.knowsPromotionExtra(version);
@@ -253,10 +262,11 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 
 	/**
 	 * 3.12.0, topic 3: a store whose reported version just reached 3.12.0, or went back (StoreService.recordContact): the
-	 * progressive promotions addressed to it, in the same way: it had them as removed while older.
+	 * progressive promotions addressed to it, in the same way: it had them as removed while older. Topic 4c: the fixed amounts
+	 * per piece too (needs312).
 	 */
 	public void progressiveForStore(Long storeId) {
-		recordAgain(storeId, PromotionStepsRule::progressive);
+		recordAgain(storeId, HoPromotionService::needs312);
 	}
 
 	private void recordAgain(Long storeId, Predicate<Promotion> which) {
@@ -536,7 +546,7 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 			if (promotion.getExtraDiscountPercentage() != null) {
 				dto.setStoresWithoutExtra(withoutExtra(current));
 			}
-			if (PromotionStepsRule.progressive(promotion)) {
+			if (needs312(promotion)) {
 				dto.setStoresTooOld(tooOld(current));
 			}
 		}

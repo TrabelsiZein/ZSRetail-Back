@@ -30,7 +30,8 @@ import java.util.stream.Collectors;
  * <li>free or discounted pieces: the cheapest first, then the lowest percentage of its own, the item, the quantity;</li>
  * <li>topic 3, a progressive promotion (STEPS) counts the lines that are in it, as a "buy N, get M free", from its first piece with
  * a percentage: their pieces, the cheapest first, take its percentages, the highest first, each piece's amount to the millime;
- * they have no other discount. A line may leave it as it leaves a "buy N, get M free", and for an ERP discount too.</li>
+ * they have no other discount. A line may leave it as it leaves a "buy N, get M free", and for an ERP discount too;</li>
+ * <li>topic 4c, an amount per piece (perPiece) is taken on each paid piece of the line, not once for the line.</li>
  * </ul>
  */
 final class CartCalculator {
@@ -68,6 +69,8 @@ final class CartCalculator {
 		/** STEPS: the percentage of each piece from the 2nd one, and what follows the last: the last one kept, or a new cycle. */
 		int[] steps;
 		boolean keepLast;
+		/** AMOUNT (topic 4c): taken on each piece of the line, not once for the line. */
+		boolean perPiece;
 
 		/** STEPS: the first piece with a percentage above 0: with fewer pieces it takes no line. */
 		int first() {
@@ -337,11 +340,11 @@ final class CartCalculator {
 				continue;
 			}
 			long other = free > 0 ? 0 : otherOff(taken, i);
-			long off = Math.max(other, Math.max(full * line.own / 100, own == null ? 0 : off(own, full)));
+			long off = Math.max(other, Math.max(full * line.own / 100, own == null ? 0 : off(own, full, line.quantity - free)));
 			if (free > 0) {
 				left.merge(giving, -free, Long::sum);
-			} else if (pieces > 0 && giving.kind != Kind.FREE && pieces * off(giving, line.price) > off) {
-				off = pieces * off(giving, line.price);
+			} else if (pieces > 0 && giving.kind != Kind.FREE && pieces * off(giving, line.price, 1) > off) {
+				off = pieces * off(giving, line.price, 1);
 				left.merge(giving, -pieces, Long::sum);
 			} else if (other == 0 && (taken[i] == LEFT && (line.own == 0 || line.erp) || taken[i] == LEFT_STEPS && line.own == 0)) {
 				return -1;
@@ -370,7 +373,7 @@ final class CartCalculator {
 							pieces += open[j] && o.on(lines.get(j)) ? lines.get(j).quantity : 0;
 						}
 						if (o.run == run && o.level == level && open[i] && o.on(lines.get(i)) && pieces >= o.n && o.priority >= top) {
-							long one = off(o, lines.get(i).quantity * lines.get(i).price);
+							long one = off(o, lines.get(i).quantity * lines.get(i).price, lines.get(i).quantity);
 							off = o.priority > top ? one : Math.max(off, one);
 							top = o.priority;
 						}
@@ -384,7 +387,8 @@ final class CartCalculator {
 		return best;
 	}
 
-	private static long off(Offer offer, long price) {
-		return offer.kind == Kind.PERCENT ? price * offer.value / 100 : Math.min(offer.value, price);
+	/** price: what the line pays for these pieces. */
+	private static long off(Offer offer, long price, long pieces) {
+		return offer.kind == Kind.PERCENT ? price * offer.value / 100 : Math.min(offer.perPiece ? offer.value * pieces : offer.value, price);
 	}
 }

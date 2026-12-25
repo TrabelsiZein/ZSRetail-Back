@@ -1,9 +1,11 @@
 package com.digithink.zsretail.store.service;
 
 import static com.digithink.zsretail.store.service.PromotionRules.OLDEST_LAST;
+import static com.digithink.zsretail.store.service.PromotionRules.amountOn;
 import static com.digithink.zsretail.store.service.PromotionRules.freeAvailable;
 import static com.digithink.zsretail.store.service.PromotionRules.freePieces;
 import static com.digithink.zsretail.store.service.PromotionRules.paidGross;
+import static com.digithink.zsretail.store.service.PromotionRules.paidPieces;
 import static com.digithink.zsretail.store.service.PromotionRules.priority;
 import static com.digithink.zsretail.store.service.PromotionRules.progressive;
 import static com.digithink.zsretail.store.service.PromotionRules.stepsOf;
@@ -129,7 +131,7 @@ final class PromotionLinePrice {
 
 		// FREE_QUANTITY: always apply on effective price — quantity benefit, no comparison needed
 		if (bestPromotion.getBenefitType() == PromotionBenefitType.FREE_QUANTITY) {
-			applyItemPromotionBenefit(response, bestPromotion, effectiveUnitPrice);
+			applyItemPromotionBenefit(response, bestPromotion, effectiveUnitPrice, qty);
 			// 3.1.0: counted with other lines, the line's share of the group's free pieces (0 possible: the line is
 			// still taken by the promotion, decision C of 2026-10-23)
 			int free = found.free != null ? found.free : freePieces(bestPromotion, qty);
@@ -167,11 +169,12 @@ final class PromotionLinePrice {
 		// Apply whichever gives the best discount. 3.11.0: a fixed amount against an ERP discount in money on the line (the
 		// percentage above is of one piece); without an ERP discount, any promotion that takes something off
 		boolean promotionWins = hasSalesDiscount && bestPromotion.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT
-				? fixedBeatsErp(bestPromotion, extra, paidGross(item, effectiveUnitPrice, qty, found.crossFree), salesDiscountPct)
+				? fixedBeatsErp(bestPromotion, extra, paidGross(item, effectiveUnitPrice, qty, found.crossFree), salesDiscountPct,
+						paidPieces(qty, found.crossFree))
 				: promotionEffectivePct > salesDiscountValue;
 		if (promotionWins) {
 			// Promotion wins — applied on the effective price (base or SalesPrice)
-			applyItemPromotionBenefit(response, bestPromotion, effectiveUnitPrice);
+			applyItemPromotionBenefit(response, bestPromotion, effectiveUnitPrice, paidPieces(qty, found.crossFree));
 			if (extra != null) {
 				addExtra(response, extra, paidGross(item, effectiveUnitPrice, qty, found.crossFree));
 			}
@@ -211,16 +214,18 @@ final class PromotionLinePrice {
 		}
 		double paid = paidGross(item, unitPrice, qty, found.crossFree);
 		double gross = paid > 0 ? paid : paidGross(item, unitPrice, qty, 0); // every piece free: the choice changes no price
-		found.applied = found.tied.stream().max(Comparator.comparingDouble((Promotion p) -> takesOff(p, found.today, gross))
+		BigDecimal pieces = paid > 0 ? paidPieces(qty, found.crossFree) : qty;
+		found.applied = found.tied.stream().max(Comparator.comparingDouble((Promotion p) -> takesOff(p, found.today, gross, pieces))
 				.thenComparing(OLDEST_LAST)).get();
 	}
 
 	/**
-	 * 3.11.0: a fixed amount is taken once for the line, whatever its pieces, the ERP's percentage on each of them: compared in
-	 * money on what the line pays (gross, VAT included), the extra in it, to the millime; a tie keeps the ERP discount.
+	 * 3.11.0: a fixed amount is taken once for the line, whatever its pieces (3.12.0, topic 4c: or on each paid piece), the
+	 * ERP's percentage on each of them: compared in money on what the line pays (gross, VAT included), the extra in it, to the
+	 * millime; a tie keeps the ERP discount.
 	 */
-	private static boolean fixedBeatsErp(Promotion p, Double extra, double gross, double erpPercentage) {
-		double amount = p.getDiscountAmount() != null ? p.getDiscountAmount() : 0.0;
+	private static boolean fixedBeatsErp(Promotion p, Double extra, double gross, double erpPercentage, BigDecimal paid) {
+		double amount = amountOn(p, paid);
 		double total = extra != null ? PromotionExtra.totalAmount(amount, extra, gross) : amount;
 		return Quantities.roundAmount(LineDiscounts.money(gross, null, total))
 				> Quantities.roundAmount(LineDiscounts.money(gross, erpPercentage, null));
@@ -241,7 +246,7 @@ final class PromotionLinePrice {
 		if (p.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT) {
 			return p.getDiscountPercentage() == null || p.getDiscountPercentage() < 100 ? extra : null;
 		}
-		double amount = p.getDiscountAmount() != null ? p.getDiscountAmount() : 0.0;
+		double amount = amountOn(p, paidPieces(qty, found.crossFree));
 		return amount < paidGross(item, unitPrice, qty, found.crossFree) ? extra : null;
 	}
 
@@ -321,13 +326,18 @@ final class PromotionLinePrice {
 	}
 
 	/** Set the appropriate discount field on the response based on the promotion's benefit type. */
-	private void applyItemPromotionBenefit(PriceCalculateResponseDTO response, Promotion p, double basePrice) {
+	private void applyItemPromotionBenefit(PriceCalculateResponseDTO response, Promotion p, double basePrice, BigDecimal paid) {
 		response.setUnitPrice(basePrice);
 		switch (p.getBenefitType()) {
 			case PERCENTAGE_DISCOUNT:
 				response.setDiscountPercentage(p.getDiscountPercentage());
 				break;
 			case FIXED_DISCOUNT:
+				if (Promotion.isPerPiece(p)) { // 3.12.0, topic 4c: on each paid piece, one amount for the line
+					response.setDiscountAmount(amountOn(p, paid));
+					response.setDiscountAmountPerPiece(p.getDiscountAmount());
+					break;
+				}
 				response.setDiscountAmount(p.getDiscountAmount());
 				break;
 			case FREE_QUANTITY:
