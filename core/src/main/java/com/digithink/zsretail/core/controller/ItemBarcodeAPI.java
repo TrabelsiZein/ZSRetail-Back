@@ -48,6 +48,18 @@ public class ItemBarcodeAPI extends _BaseController<ItemBarcode, Long, ItemBarco
 	}
 
 	/**
+	 * The generic list, refused (3.12.0): every barcode in one answer, each with its item: 172,641 at ZEN, more than a minute and
+	 * the server's memory. No screen calls it: {@link #listBarcodes} gives them by pages, with a search.
+	 */
+	@Override
+	@GetMapping
+	public ResponseEntity<?> getAll() {
+		return ResponseEntity.badRequest().body(createErrorResponse(ALL_REFUSED));
+	}
+
+	static final String ALL_REFUSED = "The barcodes are read by pages: GET /item-barcode/list?page=0&size=20 (parameter search)";
+
+	/**
 	 * The generic create. Step 6: 409 for a head office item, without the purchase right, or a head office barcode; 400
 	 * for a barcode longer than 90 characters on a head office that sends its catalogue.
 	 */

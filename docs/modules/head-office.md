@@ -1699,10 +1699,27 @@ Done (step 3a), the store's point and the filtered send:
   that store only, in the same transaction as the change (stock point copies, step 2: before, every item and barcode of
   the head office; the copy of any other item does not depend on the point; queries
   `HoStockPointItemRepository.findItemCodesOfPoints` / `findBarcodesOfPoints`): same numbering
-  (`CopiesDownFeed.recordChangesForStore`), rows written with JDBC batches (`JdbcDownChangeBatch`: an UPDATE per code,
-  an INSERT for the codes without a row; a missing update count stops the transaction). A new store created with a
-  point gets the items of its point and their barcodes recorded for it, as for an assignment, in the same transaction
-  as the creation (`StoreService.create`, transactional; stock point copies, step 3); created with no point, nothing.
+  (`CopiesDownFeed.recordChangesForStore`), rows written by `JdbcDownChangeBatch` (3.12.0: one MERGE for 500 codes; another
+  number of rows than of codes stops the transaction). A new store created with a
+  point gets the items of its point and their barcodes recorded for it, as for an assignment
+  (`StoreService.create`, transactional; stock point copies, step 3); created with no point, nothing.
+- **A store's catalogue prepared in the background** (3.12.0; `HoCataloguePreparations`, `HEAD_OFFICE_ERP_CATALOGUE_ONLY`). ZEN's
+  345,281 change rows, written in the request that created the store, took 2 min 26 s and held the catalogue's sequence: every other
+  store's pull waited.
+  - More than 1,000 items: the transaction of the creation, or of the change of point, only writes a row of `ho_catalogue_preparation`
+    (the store, its points, the last item done, how many, why it failed); undone, nothing waits. After the commit one thread takes the
+    items by id, 1,000 at a time with their barcodes: the change rows of a block and the row's progress are one transaction, 0.2 s of
+    the sequence's lock. 1,000 items or fewer: recorded in the request, as before.
+  - Stopped in the middle: the next start goes on after the last block; no item gets two numbers. A block that fails is tried again
+    every minute, the reason on the row. The point changed again before the end: from the start, with the items of every point. The store
+    deleted meanwhile: the row goes.
+  - The store never takes a part of a catalogue for the whole: while its row is there its pull of `CATALOGUE` is answered without a
+    record, with its own cursor, `more` and `preparing: true` (`DownDomainProvider.preparing`, read before the horizon). A 3.12.0 store
+    asks again at its next cycle, 5 s later (the job's message says why); an older one ignores the field, applies the empty page and
+    asks again. The other domains are not held.
+  - `GET /admin/headoffice/stores`: `cataloguePreparation` `{done, total, failure}`, null when it is ready; the Stores page shows it.
+  - **DB**: section `catalogue-preparation` of `db/3.12.0/update.sql`. Tests: `HoCataloguePreparationsTest`,
+    `HoCataloguePreparationTableTest`, `JdbcDownChangeBatchTest`, `CopiesDownPullerTest.beingPrepared`.
 - Packs whose component is not in the store's point, promotions on such an item, and head office BLs keep the 2.1
   wait at the store (documented, no rule).
 - Tests: `HoStockPointCatalogueTest` (two points with different items and prices; no point = 2.1 answer; price list
@@ -1992,7 +2009,7 @@ store and head office, `PosCatalogueService` and `ItemService`; the selling side
   `GET /item-family/pos` without parameter is unchanged (both parameters: 400). Empty tiles: catégories follow
   `POS_HIDE_EMPTY_FAMILIES` (a catégorie leads to an item through an active famille with items, or items without
   famille), sections `POS_HIDE_EMPTY_SUB_FAMILIES`; off, the active lists as they are. Counted with two grouped queries
-  beside `countPosGridItems`, on the same conditions (`ItemRepository.POS_LISTED`): `countPosSectionItems` (sous-famille,
+  beside `findPosGridLevels`, on the same conditions (`ItemRepository.POS_LISTED`): `countPosSectionItems` (sous-famille,
   section code) and `countPosCategoryItems` (catégorie code of the items without famille).
 - **Search** (`GET /item/pos/search`): with catégories, `categories` (active, leading to an item); with sections,
   `sections` (active, in an active sous-famille of an active famille, holding an item); at most 10 each, ordered as the
@@ -2054,10 +2071,17 @@ cards point filter.
   counts), read by the repository's column constants: SQL Server names an aggregate without an alias "" and Hibernate
   refuses two empty names ("duplicated sql alias []"), while H2 names them itself; `ItemCatalogueQueryTest` checks the
   result column labels. The barcode part is only in the query of a search, and the matching items are a `UNION` (text match, then
-  barcodes) joined as derived tables: written as `OR id IN (barcodes)` and `nav_item_no IN (...)` SQL Server probed
-  `item_barcode` once per variant row (ZEN's test head office: 294,025 probes, 2.5 s for a page and as much for its
-  count). Measured on `zen_headoffice` (21,904 items, 21,940 barcodes, 2,384 NAV numbers): a search 0.3 s for a page and
-  0.25 s for its count, whatever it matches (a barcode, a name, 665 lines, none); no search 70 ms and 40 ms.
+  barcodes) joined as a derived table: written as `OR id IN (barcodes)` SQL Server probed `item_barcode` once per variant row
+  (ZEN's test head office: 294,025 probes, 2.5 s for a page and as much for its count).
+- **SQL, 3.12.0 (ZEN's 172,641 items)**: a page is read in two steps (`ItemCatalogueQuery.lines`): which lines, in the order asked, with
+  nothing but their key and what the sort needs; then the columns of these 20 lines (`columns`). The items are read once: each
+  is marked (`hit`) when it matches the search and the filters, a line is kept when one of its items is (`marked`). The texts go
+  through `SearchPrefilter` first, where the item's four texts and the barcodes are varchar columns of a checked collation
+  (`SearchPrefilterColumns`; else the LIKE alone) (`backend.md`, "Speed with a large catalogue"). With a search the number of lines comes with the
+  page (`COUNT(*) OVER ()`), without one it is counted apart, which is faster. The family sort compares the places of the names
+  (`DENSE_RANK`), not the names. The index `ix_item_lines` holds what a page reads (`db/3.12.0/update.sql`). Before / after, this PC:
+  list 1.15 s / 0.35 s, "robe" 0.93 / 0.60, a search with a filter up to 2.8 / 0.7, by family 1.3 to 2.3 / 0.54; on one processor
+  2.2 / 0.96 and 4.6 / 1.7. Happyness (40,839 items): list 0.34 / 0.27, search 1.3 / 0.3.
 - **Points de stock**: by NAV number through `HoStockPointItemRepository.countActivePointsOfNavItems` (the ERP items
   page's query, unchanged), by item id for the single items (`HoItemCatalogueRepository.ITEM_POINT_COUNTS`).
 - **The page follows the customer's data** (2026-10-18, after the tests on ZEN and Happyness), no configuration:

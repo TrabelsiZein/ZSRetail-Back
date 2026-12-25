@@ -22,4 +22,7 @@ public class StoreListItemDTO {
 
 	/** Whole seconds since lastContact (head office clock, never negative); null before the first contact. */
 	private final Long secondsSinceContact;
+
+	/** 3.12.0: how far the head office is with this store's catalogue; null when it is ready. */
+	private final CataloguePreparationDTO cataloguePreparation;
 }

@@ -1,10 +1,11 @@
 package com.digithink.zsretail.core.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -31,6 +32,7 @@ import com.digithink.zsretail.core.model.ItemSection;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.service.ItemCatalogueService;
 import com.digithink.zsretail.core.service.NavItemService;
+import com.digithink.zsretail.core.support.Catalogue;
 import com.digithink.zsretail.core.support.TestModes;
 
 /**
@@ -96,14 +98,7 @@ class ItemCatalogueStoreQueryTest {
 	/** The service over one session (Hibernate's Session is the EntityManager), no catégorie or section here. */
 	private static <T> T withService(Function<ItemCatalogueService, T> work) {
 		try (Session session = sessions.openSession()) {
-			ItemCatalogueQuery query = new ItemCatalogueQuery();
-			query.portable = true; // H2: the code sort in portable SQL
-			Field field = ItemCatalogueQuery.class.getDeclaredField("entityManager");
-			field.setAccessible(true);
-			field.set(query, session);
-			return work.apply(new ItemCatalogueService(query, null, null, TestModes.standalone()));
-		} catch (ReflectiveOperationException e) {
-			throw new IllegalStateException(e);
+			return work.apply(new ItemCatalogueService(Catalogue.query(session), null, null, TestModes.standalone()));
 		}
 	}
 
@@ -154,6 +149,94 @@ class ItemCatalogueStoreQueryTest {
 		assertEquals(Arrays.asList("LOCAL-1"), local.stream().map(ItemCatalogueLineDTO::getCode).collect(Collectors.toList()));
 		assertEquals(Collections.singletonList(local1), local.get(0).getMatchedItemIds(), "a local item: itself");
 		assertTrue(searched("nothing-like-it").isEmpty());
+	}
+
+	@Test
+	@DisplayName("3.12.0: the search goes through the cheap test on SQL Server; not a text with a wildcard of LIKE, nor on H2")
+	void searchTestedFirst() {
+		assertEquals("ROBE \u00C9T\u00C9".replace('\u00C9', 'E'), ItemCatalogueQuery.searchWord("%robe \u00E9t\u00E9%"));
+		for (String like : Arrays.asList("%10%%", "%a_1%", "%[ab]%", "%b\u0153uf%", "%?%")) {
+			assertNull(ItemCatalogueQuery.searchWord(like), like);
+		}
+		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
+		criteria.setLike("%robe%");
+		ItemCatalogueQuery.Built built = ItemCatalogueQuery.build(criteria);
+		assertEquals("ROBE", built.getParameters().get("searchWord"));
+		assertTrue(built.getLines().contains(ItemCatalogueQuery.matchedIds(true)), built.getLines());
+		assertTrue(built.getCount().contains(ItemCatalogueQuery.matchedIds(true)), built.getCount());
+		assertTrue(ItemCatalogueQuery.build(criteria, true).getLines().contains(ItemCatalogueQuery.matchedIds(false)));
+		criteria.setLike("%10%%");
+		built = ItemCatalogueQuery.build(criteria);
+		assertTrue(built.getLines().contains(ItemCatalogueQuery.matchedIds(false)), built.getLines());
+		assertTrue(!built.getParameters().containsKey("searchWord"));
+	}
+
+	@Test
+	@DisplayName("3.12.0: a text column that is not a varchar of a checked collation (nvarchar): the LIKE alone, no cheap test sent")
+	void searchWithoutTheCheapTest() {
+		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
+		criteria.setLike("%creme%");
+		ItemCatalogueQuery.Built tested = ItemCatalogueQuery.build(criteria, false, true);
+		for (ItemCatalogueQuery.Built built : Arrays.asList(ItemCatalogueQuery.build(criteria, false, false),
+				ItemCatalogueQuery.items(criteria, false, false))) {
+			assertTrue(built.getLines().contains(ItemCatalogueQuery.matchedIds(false)), built.getLines());
+			assertFalse(built.getLines().contains("CHARINDEX"), built.getLines());
+			assertFalse(built.getLines().contains("Cyrillic"), built.getLines());
+			assertFalse(built.getParameters().containsKey("searchWord"), "no parameter without its place in the statement");
+			assertEquals("%creme%", built.getParameters().get("search"));
+		}
+		ItemCatalogueQuery.Built alone = ItemCatalogueQuery.build(criteria, false, false);
+		assertFalse(alone.getCount().contains("CHARINDEX"), alone.getCount());
+		assertEquals(tested.getLines().replace(ItemCatalogueQuery.matchedIds(true), ItemCatalogueQuery.matchedIds(false)),
+				alone.getLines(), "the same statement, the cheap test apart");
+		assertTrue(ItemCatalogueQuery.items(criteria, false, true).getLines().contains(ItemCatalogueQuery.matchedIds(true)));
+
+		String item = ItemCatalogueQuery.ITEM_MATCHES.replace("{a}", "t");
+		assertEquals("(SELECT t.id FROM item t WHERE " + item + " UNION SELECT b.item_id FROM item_barcode b WHERE "
+				+ ItemCatalogueQuery.BARCODE_MATCHES + ")", ItemCatalogueQuery.matchedIds(false));
+		assertEquals("(SELECT t.id FROM item t WHERE CASE WHEN CHARINDEX(CAST(:searchWord AS VARCHAR(255)) COLLATE"
+				+ " Cyrillic_General_BIN2, UPPER(REPLACE((COALESCE(t.nav_item_no, '') + CHAR(1) + COALESCE(t.item_code, '') + CHAR(1)"
+				+ " + COALESCE(t.name, '') + CHAR(1) + COALESCE(t.barcode, '')) COLLATE Cyrillic_General_BIN2, '?',"
+				+ " CAST(:searchWord AS VARCHAR(255)) COLLATE Cyrillic_General_BIN2))) > 0 THEN CASE WHEN " + item
+				+ " THEN 1 ELSE 0 END ELSE 0 END = 1 UNION SELECT b.item_id FROM item_barcode b WHERE CASE WHEN"
+				+ " CHARINDEX(CAST(:searchWord AS VARCHAR(255)) COLLATE Cyrillic_General_BIN2, UPPER(REPLACE((b.barcode) COLLATE"
+				+ " Cyrillic_General_BIN2, '?', CAST(:searchWord AS VARCHAR(255)) COLLATE Cyrillic_General_BIN2))) > 0 THEN CASE WHEN "
+				+ ItemCatalogueQuery.BARCODE_MATCHES + " THEN 1 ELSE 0 END ELSE 0 END = 1)", ItemCatalogueQuery.matchedIds(true));
+	}
+
+	@Test
+	@DisplayName("3.12.0: the cheap test only on SQL Server and only when the item's four texts and the barcodes are checked columns")
+	void cheapTestOnlyOnCheckedColumns() {
+		List<String> asked = new ArrayList<>();
+		ItemCatalogueQuery query = new ItemCatalogueQuery();
+		assertFalse(query.prefilter(), "built by hand, nothing known of the columns");
+
+		query.prefilterColumns = columns(asked, "item", "item_barcode");
+		assertTrue(query.prefilter());
+		assertEquals(Arrays.asList("item: nav_item_no, item_code, name, barcode", "item_barcode: barcode"), asked,
+				"every text the search reads");
+
+		query.prefilterColumns = columns(asked, "item");
+		assertFalse(query.prefilter(), "the barcodes' column is not a checked one");
+		query.prefilterColumns = columns(asked, "item_barcode");
+		assertFalse(query.prefilter(), "one of the item's texts is not a checked one");
+
+		asked.clear();
+		query.prefilterColumns = columns(asked, "item", "item_barcode");
+		query.portable = true;
+		assertFalse(query.prefilter(), "H2 does not know the test");
+		assertTrue(asked.isEmpty(), "and is not asked about its columns");
+	}
+
+	/** The columns' answer without a database: checked for these tables only; what was asked is kept. */
+	private static SearchPrefilterColumns columns(List<String> asked, String... checkedTables) {
+		return new SearchPrefilterColumns(null) {
+			@Override
+			public boolean checked(String table, String... columns) {
+				asked.add(table + ": " + String.join(", ", columns));
+				return Arrays.asList(checkedTables).contains(table);
+			}
+		};
 	}
 
 	@Test

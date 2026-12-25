@@ -1,6 +1,7 @@
 package com.digithink.zsretail.core.repository;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -141,30 +142,56 @@ public interface ItemRepository extends _BaseRepository<Item, Long> {
 			+ " and i.unitPrice > 0";
 
 	/**
-	 * 2.2.2, the one grouped query of the POS grid's counts: the items the grid lists ({@code ItemService.listedInPos},
-	 * the same conditions), in an active sub-family (or none), counted by the sub-family's family, the item's own
-	 * family and the sub-family: rows {sub-family's family id, item's family id, sub-family id, count}. An item with a
-	 * sub-family belongs to the sub-family's family (where the grid shows it); one without, to its own family.
+	 * The active sub-families holding an item the POS grid lists ({@code ItemService.listedInPos}, the same conditions):
+	 * rows {its family's id, its id}. 3.12.0: "is there one" for each sub-family, a seek on ix_item_pos_place; 2.2.2 counted
+	 * the items of the whole catalogue (0.45 s of a processor for ZEN's 172,641).
 	 */
-	String POS_GRID_COUNTS = "select sff.id, f.id, sf.id, count(i) from Item i left join i.itemSubFamily sf"
-			+ " left join sf.itemFamily sff left join i.itemFamily f"
-			+ " where " + POS_LISTED + " and (sf.id is null or sf.active is null or sf.active = true)"
-			+ " group by sff.id, f.id, sf.id";
+	String POS_SUB_FAMILIES_WITH_ITEMS = "select sff.id, sf.id from ItemSubFamily sf left join sf.itemFamily sff"
+			+ " where (sf.active is null or sf.active = true)"
+			+ " and exists (select i.id from Item i where i.itemSubFamily = sf and " + POS_LISTED + ")";
 
-	@Query(POS_GRID_COUNTS)
-	List<Object[]> countPosGridItems();
+	@Query(POS_SUB_FAMILIES_WITH_ITEMS)
+	List<Object[]> findPosSubFamiliesWithItems();
+
+	/** The families holding an item the POS grid lists that has no sub-family: their ids. */
+	String POS_FAMILIES_WITH_DIRECT_ITEMS = "select f.id from ItemFamily f where exists (select i.id from Item i"
+			+ " where i.itemSubFamily is null and i.itemFamily = f and " + POS_LISTED + ")";
+
+	@Query(POS_FAMILIES_WITH_DIRECT_ITEMS)
+	List<Long> findPosFamiliesWithDirectItems();
+
+	/**
+	 * The levels of the POS grid that hold an item: rows {sub-family's family id, item's family id, sub-family id}. An item
+	 * with a sub-family belongs to the sub-family's family (where the grid shows it); one without, to its own family.
+	 */
+	default List<Object[]> findPosGridLevels() {
+		return posGridLevels(findPosSubFamiliesWithItems(), findPosFamiliesWithDirectItems());
+	}
+
+	/** The rows of {@link #findPosGridLevels} from the answers of its two queries. */
+	static List<Object[]> posGridLevels(List<Object[]> subFamilies, List<Long> familyIds) {
+		List<Object[]> levels = new ArrayList<>();
+		for (Object[] row : subFamilies) {
+			levels.add(new Object[] { row[0], null, row[1] });
+		}
+		for (Long familyId : familyIds) {
+			levels.add(new Object[] { null, familyId, null });
+		}
+		return levels;
+	}
 
 	/**
 	 * 3.1.0 (ZEN), the till's sections: the items the grid lists in an active sub-family that carry a section code,
 	 * counted by sub-family and section code: rows {sub-family id, section code, count}. A section holds the items of its
-	 * own sub-family that carry its code (PosCatalogueService).
+	 * own sub-family that carry its code (PosCatalogueService). 3.12.0: of these sub-families only (at most 1,000 ids), read
+	 * in ix_item_pos_place; before, the whole catalogue for the sections of one sub-family.
 	 */
 	String POS_SECTION_COUNTS = "select sf.id, i.sectionCode, count(i) from Item i join i.itemSubFamily sf"
-			+ " where " + POS_LISTED + " and (sf.active is null or sf.active = true) and i.sectionCode is not null"
+			+ " where sf.id in :subFamilyIds and " + POS_LISTED + " and (sf.active is null or sf.active = true) and i.sectionCode is not null"
 			+ " group by sf.id, i.sectionCode";
 
 	@Query(POS_SECTION_COUNTS)
-	List<Object[]> countPosSectionItems();
+	List<Object[]> countPosSectionItems(@Param("subFamilyIds") Collection<Long> subFamilyIds);
 
 	/**
 	 * 3.1.0 (ZEN), the till's catégories: the items the grid lists with no famille and no sous-famille, counted by their

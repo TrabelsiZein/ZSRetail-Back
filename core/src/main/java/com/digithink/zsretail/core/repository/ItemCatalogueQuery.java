@@ -7,15 +7,21 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import javax.persistence.EntityManager;
+import javax.persistence.Parameter;
 import javax.persistence.PersistenceContext;
 import javax.persistence.Query;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
+
+import com.digithink.zsretail.core.utils.SearchPrefilter;
 
 import lombok.Data;
 
@@ -39,8 +45,6 @@ public class ItemCatalogueQuery {
 
 	/** Status Active: the active items only (a null active counts as active, as everywhere). */
 	static final String STATUS_OF_I = "(:allStatuses = 1 OR i.active IS NULL OR i.active = 1)";
-
-	static final String STATUS_OF_M = "(:allStatuses = 1 OR m.active IS NULL OR m.active = 1)";
 
 	static final String SEARCH = "CAST(:search AS VARCHAR(255))";
 
@@ -77,22 +81,40 @@ public class ItemCatalogueQuery {
 	/** The alias of the counts. */
 	public static final String COUNT_COLUMN = "line_count";
 
+	private static final String FAMILY_JOINS = " LEFT JOIN item_family f ON f.id = i.item_family_id"
+			+ " LEFT JOIN item_sub_family sf ON sf.id = i.item_sub_family_id";
+
 	static final String SELECT = "SELECT i.nav_item_no AS nav_item_no, MIN(i.id) AS item_id,"
 			+ " MIN(i.item_code) AS item_code, MIN(i.name) AS item_name, MIN(f.name) AS family_name, MIN(sf.name) AS sub_family_name,"
 			+ " MIN(i.category_code) AS category_code, MIN(i.section_code) AS section_code, COUNT(*) AS variant_count,"
 			+ " MAX(CASE WHEN i.active IS NULL OR i.active = 1 THEN 1 ELSE 0 END) AS any_active,"
 			+ " SUM(i.stock_quantity) AS stock_quantity, MIN(" + PRICE_OF_I + ") AS price_min, MAX(" + PRICE_OF_I
-			+ ") AS price_max FROM item i LEFT JOIN item_family f ON f.id = i.item_family_id"
-			+ " LEFT JOIN item_sub_family sf ON sf.id = i.item_sub_family_id";
+			+ ") AS price_max FROM item i" + FAMILY_JOINS;
+
+	/** The search on one item row ({a}: its alias): NAV number, item code, name or legacy barcode, contains. */
+	static final String ITEM_MATCHES = "(LOWER({a}.nav_item_no) LIKE " + SEARCH + " OR LOWER({a}.item_code) LIKE " + SEARCH
+			+ " OR LOWER({a}.name) LIKE " + SEARCH + " OR LOWER({a}.barcode) LIKE " + SEARCH + ")";
+
+	/** The search on one barcode row (alias b), contains. */
+	static final String BARCODE_MATCHES = "LOWER(b.barcode) LIKE " + SEARCH;
+
+	/** The texts of {@link #ITEM_MATCHES} in one, each apart by a character nobody types ({@link SearchPrefilter#sql}). */
+	static final String ITEM_TEXTS = "COALESCE(t.nav_item_no, '') + CHAR(1) + COALESCE(t.item_code, '') + CHAR(1)"
+			+ " + COALESCE(t.name, '') + CHAR(1) + COALESCE(t.barcode, '')";
 
 	/**
-	 * The ids of the items matching the search: NAV number, item code, name or legacy barcode, contains; or one of their
-	 * barcodes. A UNION, read once: written as "OR m.id IN (barcodes)" SQL Server probed item_barcode once per item (on
-	 * ZEN's test head office 294,025 probes, 2.5 s for a page and as much for its count; this way two scans, 0.3 s).
+	 * The ids of the items matching the search, one of their barcodes included. A UNION, read once: written as "OR m.id IN
+	 * (barcodes)" SQL Server probed item_barcode once per item (on ZEN's test head office 294,025 probes, 2.5 s for a page
+	 * and as much for its count; this way two scans, 0.3 s). 3.12.0: filtered, the cheap test of {@link SearchPrefilter}
+	 * first (parameter searchWord), the same items in a quarter of the time.
 	 */
-	static final String MATCHED_IDS = "(SELECT t.id FROM item t WHERE LOWER(t.nav_item_no) LIKE " + SEARCH
-			+ " OR LOWER(t.item_code) LIKE " + SEARCH + " OR LOWER(t.name) LIKE " + SEARCH + " OR LOWER(t.barcode) LIKE "
-			+ SEARCH + " UNION SELECT b.item_id FROM item_barcode b WHERE LOWER(b.barcode) LIKE " + SEARCH + ")";
+	static String matchedIds(boolean filtered) {
+		String item = ITEM_MATCHES.replace("{a}", "t");
+		return "(SELECT t.id FROM item t WHERE "
+				+ (filtered ? SearchPrefilter.sql(ITEM_TEXTS, ":searchWord", item) : item)
+				+ " UNION SELECT b.item_id FROM item_barcode b WHERE "
+				+ (filtered ? SearchPrefilter.sql("b.barcode", ":searchWord", BARCODE_MATCHES) : BARCODE_MATCHES) + ")";
+	}
 
 	/** The line's code: its NAV item number, or the item code of its one item. */
 	static final String CODE = "COALESCE(i.nav_item_no, MIN(i.item_code))";
@@ -116,6 +138,20 @@ public class ItemCatalogueQuery {
 
 	/** True only in the H2 tests: the code sort's digits test in portable SQL. */
 	public boolean portable;
+
+	/** 3.12.0: whether the search's cheap test may be asked on this database's columns; none in a test built by hand. */
+	@Autowired
+	SearchPrefilterColumns prefilterColumns;
+
+	/**
+	 * True when the search goes through the cheap test of {@link SearchPrefilter} first: on SQL Server, where every text it
+	 * reads (the item's four and the barcodes) is a varchar of a checked collation ({@link SearchPrefilterColumns}). False: the
+	 * LIKE alone, the same lines.
+	 */
+	boolean prefilter() {
+		return !portable && prefilterColumns != null && prefilterColumns.checked("item", "nav_item_no", "item_code", "name", "barcode")
+				&& prefilterColumns.checked("item_barcode", "barcode");
+	}
 
 	/** What the list asks for; null (or blank) means no filter. */
 	@Data
@@ -174,7 +210,7 @@ public class ItemCatalogueQuery {
 		private boolean descending;
 	}
 
-	/** The two statements of a criteria and their parameters. */
+	/** The statements of a criteria (the count: of the lines only) and their parameters. */
 	@Data
 	public static class Built {
 		private final String lines;
@@ -182,80 +218,191 @@ public class ItemCatalogueQuery {
 		private final Map<String, Object> parameters;
 	}
 
-	/** One page of lines ([LINE_COLUMNS]) and the number of lines. */
-	@SuppressWarnings("unchecked")
+	/**
+	 * One page of lines ([LINE_COLUMNS]) and the number of lines. 3.12.0, in two steps: which lines, in the order asked, with
+	 * their number ({@link #build}); then their columns, for these lines only ({@link #columns}). In one statement SQL Server
+	 * worked out every column of every line to keep 20: 5 to 9 s of processor for ZEN's 172,641 items.
+	 */
 	public Page<Object[]> lines(Criteria criteria, Pageable page) {
-		Built built = build(criteria, portable);
-		Query lines = entityManager.createNativeQuery(built.getLines());
-		Query count = entityManager.createNativeQuery(built.getCount());
-		built.getParameters().forEach((name, value) -> {
-			lines.setParameter(name, value);
-			count.setParameter(name, value);
+		Built built = build(criteria, portable, prefilter());
+		Query query = query(built.getLines(), built.getParameters());
+		query.setFirstResult((int) page.getOffset());
+		query.setMaxResults(page.getPageSize());
+		// By the line's smallest item id: the same rows are grouped in both steps
+		Map<Long, Object[]> lines = new LinkedHashMap<>();
+		List<String> navItemNos = new ArrayList<>();
+		List<Long> itemIds = new ArrayList<>();
+		Long total = null;
+		for (Object row : query.getResultList()) {
+			Object[] key = (Object[]) row;
+			Long itemId = ((Number) key[1]).longValue();
+			lines.put(itemId, null);
+			if (key[0] == null) {
+				itemIds.add(itemId);
+			} else {
+				navItemNos.add((String) key[0]);
+			}
+			total = key.length > 2 ? Long.valueOf(((Number) key[2]).longValue()) : null;
+		}
+		if (lines.isEmpty() && page.getOffset() == 0) {
+			total = 0L;
+		} else if (total == null) {
+			total = ((Number) query(built.getCount(), built.getParameters()).getSingleResult()).longValue();
+		}
+		for (Built columns : columns(criteria, navItemNos, itemIds)) {
+			for (Object row : query(columns.getLines(), columns.getParameters()).getResultList()) {
+				lines.put(((Number) ((Object[]) row)[COL_ITEM_ID]).longValue(), (Object[]) row);
+			}
+		}
+		// A line changed between the two reads (an import running) is left out
+		lines.values().removeIf(row -> row == null);
+		return new PageImpl<>(new ArrayList<>(lines.values()), page, total);
+	}
+
+	/** A native query with the parameters its statement names (one criteria serves several statements). */
+	private Query query(String sql, Map<String, Object> parameters) {
+		Query query = entityManager.createNativeQuery(sql);
+		Set<String> names = query.getParameters().stream().map(Parameter::getName).collect(Collectors.toSet());
+		parameters.forEach((name, value) -> {
+			if (names.contains(name)) {
+				query.setParameter(name, value);
+			}
 		});
-		lines.setFirstResult((int) page.getOffset());
-		lines.setMaxResults(page.getPageSize());
-		List<Object[]> rows = lines.getResultList();
-		long total = ((Number) count.getSingleResult()).longValue();
-		return new PageImpl<>(rows, page, total);
+		return query;
 	}
 
 	/**
-	 * The statements of a criteria (public for the query test). The matching lines come from two derived tables, each
-	 * computed once and joined: kn, the NAV numbers with a matching variant of the status (the line keeps all its
-	 * variants), and ki, the matching items without NAV number. Measured on Happyness's test head office (40,839 items):
-	 * the filters of the single items written in the outer WHERE, beside "kn.nav IS NOT NULL OR", took 2.3 s for a point
-	 * de stock instead of 0.2 s.
+	 * The statements of a criteria (public for the query tests): the lines' keys [nav_item_no, item_id (the smallest)] in the
+	 * order asked, and the count. With a search the keys have a third column, line_count, so that the texts are read once (the
+	 * count alone then serves a page without a line); without one it would cost more than the count apart (Happyness's 40,839
+	 * lines: 0.31 s, 0.16 s for the two).
 	 */
 	public static Built build(Criteria c) {
 		return build(c, false);
 	}
 
-	/** The statements of a criteria; portable: the code sort in SQL that H2 knows (the query tests). */
+	/** The statements of a criteria; portable: the code sort and the search in SQL that H2 knows (the query tests). */
 	public static Built build(Criteria c, boolean portable) {
+		return build(c, portable, !portable);
+	}
+
+	/**
+	 * The statements of a criteria; prefilter: the search through the cheap test of {@link SearchPrefilter} first
+	 * ({@link #prefilter()}), false: the LIKE alone (H2, or a text column that is not a varchar of a checked collation).
+	 */
+	public static Built build(Criteria c, boolean portable, boolean prefilter) {
 		Map<String, Object> parameters = new LinkedHashMap<>();
-		String[] filter = filter(c, parameters);
-		String joins = filter[0];
-		String where = filter[1];
-		List<String> groups = lineConditions(c, "COUNT(*)", "MAX(" + ACTIVE_OF_I + ")");
-		String having = groups.isEmpty() ? "" : " HAVING " + String.join(" AND ", groups);
-		String lines = select(c) + joins + where + GROUP + having + " ORDER BY " + order(c, portable);
-		String count = "SELECT COUNT(*) AS " + COUNT_COLUMN + " FROM (SELECT i.nav_item_no AS n FROM item i" + joins + where
-				+ GROUP + having + ") g";
+		boolean filtered = filtered(c);
+		String from = " FROM " + (filtered ? marked(c, parameters, prefilter) : "item") + " i";
+		parameters.put("allStatuses", allStatuses(c));
+		List<String> groups = lineConditions(c, filtered ? "MAX(i.hit)" : null, "COUNT(*)", "MAX(" + ACTIVE_OF_I + ")");
+		String grouped = " WHERE " + STATUS_OF_I + GROUP + (groups.isEmpty() ? "" : " HAVING " + String.join(" AND ", groups));
+		String lines = "SELECT i.nav_item_no AS nav_item_no, MIN(i.id) AS item_id"
+				+ (c.getLike() == null ? "" : ", COUNT(*) OVER () AS " + COUNT_COLUMN) + from + sortJoins(c) + grouped
+				+ " ORDER BY " + order(c, portable);
+		String count = "SELECT COUNT(*) AS " + COUNT_COLUMN + " FROM (SELECT i.nav_item_no AS n" + from + grouped + ") g";
 		return new Built(lines, count, parameters);
+	}
+
+	/**
+	 * The families' and sub-families' place in the order of their names, for the family sort: the smallest name of a line is
+	 * at its smallest place, and numbers are compared ten times faster than names.
+	 */
+	private static final String FAMILY_PLACES = " LEFT JOIN (SELECT n.id AS id, DENSE_RANK() OVER (ORDER BY n.name) AS place"
+			+ " FROM item_family n WHERE n.name IS NOT NULL) f ON f.id = i.item_family_id"
+			+ " LEFT JOIN (SELECT n.id AS id, DENSE_RANK() OVER (ORDER BY n.name) AS place"
+			+ " FROM item_sub_family n WHERE n.name IS NOT NULL) sf ON sf.id = i.item_sub_family_id";
+
+	/** What the sort reads beside item: the families' places, or the criteria's own price. */
+	private static String sortJoins(Criteria c) {
+		String sort = trim(c.getSort());
+		if ("family".equalsIgnoreCase(sort)) {
+			return FAMILY_PLACES;
+		}
+		return "price".equalsIgnoreCase(sort) && c.getLinePrice() != null && c.getLinePriceJoin() != null ? c.getLinePriceJoin()
+				: "";
+	}
+
+	/**
+	 * The columns ({@link #LINE_COLUMNS}) of the lines of a page, over their items of the criteria's status: one statement
+	 * for the NAV item numbers, one for the single items (each finds its rows by an index; written with an OR it may not).
+	 */
+	public static List<Built> columns(Criteria c, List<String> navItemNos, List<Long> itemIds) {
+		List<Built> statements = new ArrayList<>();
+		if (!navItemNos.isEmpty()) {
+			Map<String, Object> parameters = columnParameters(c);
+			List<String> numbers = new ArrayList<>();
+			for (String navItemNo : navItemNos) {
+				String name = "nav" + numbers.size();
+				numbers.add("CAST(:" + name + " AS VARCHAR(255))");
+				parameters.put(name, navItemNo);
+			}
+			statements.add(new Built(select(c) + " WHERE " + STATUS_OF_I + " AND i.nav_item_no IN (" + String.join(", ", numbers)
+					+ ")" + GROUP, null, parameters));
+		}
+		if (!itemIds.isEmpty()) {
+			Map<String, Object> parameters = columnParameters(c);
+			parameters.put("itemIds", itemIds);
+			statements.add(new Built(select(c) + " WHERE " + STATUS_OF_I + " AND i.id IN (:itemIds)" + GROUP, null, parameters));
+		}
+		return statements;
+	}
+
+	private static Map<String, Object> columnParameters(Criteria c) {
+		Map<String, Object> parameters = new LinkedHashMap<>(c.getItemParameters());
+		parameters.put("allStatuses", allStatuses(c));
+		return parameters;
+	}
+
+	private static int allStatuses(Criteria c) {
+		return c.isActiveOnly() && !c.isInactiveOnly() ? 0 : 1;
 	}
 
 	/** An item row (alias i) is active: a null active counts as active. */
 	static final String ACTIVE_OF_I = "CASE WHEN i.active IS NULL OR i.active = 1 THEN 1 ELSE 0 END";
 
-	/**
-	 * The joins and the WHERE of a criteria over the item rows (alias i), its parameters added: the rows of the lines
-	 * that match (kn, ki; see {@link #build(Criteria, boolean)}), of the status.
-	 */
-	static String[] filter(Criteria c, Map<String, Object> parameters) {
-		parameters.put("allStatuses", c.isActiveOnly() && !c.isInactiveOnly() ? 0 : 1);
-		List<String> match = conditions(c, "m", parameters);
-		boolean search = c.getLike() != null;
-		if (search) {
-			parameters.put("search", c.getLike());
-		}
-		String joins = "";
-		String where = " WHERE " + STATUS_OF_I;
-		if (search || !match.isEmpty()) {
-			String from = " FROM item m" + (search ? " JOIN " + MATCHED_IDS + " x ON x.id = m.id" : "");
-			joins = " LEFT JOIN (SELECT DISTINCT m.nav_item_no AS nav" + from + " WHERE m.nav_item_no IS NOT NULL AND "
-					+ STATUS_OF_M + and(match) + ") kn ON kn.nav = i.nav_item_no LEFT JOIN (SELECT m.id AS id" + from
-					+ " WHERE m.nav_item_no IS NULL" + and(match) + ") ki ON ki.id = i.id";
-			where += " AND (kn.nav IS NOT NULL OR ki.id IS NOT NULL)";
-		}
-		return new String[] { joins, where };
+	/** True when the criteria asks something of the items (a search, a filter), beyond their status. */
+	private static boolean filtered(Criteria c) {
+		return c.getLike() != null || !conditions(c, "m", new LinkedHashMap<>()).isEmpty();
 	}
 
 	/**
-	 * The conditions on a whole line (variants YES / NO, status Inactive), on its number of items of the status and on
-	 * whether one of them is active, as written by the caller (aggregates of the lines, window values of the items).
+	 * The items, each with hit: 1 when it matches the search and the filters, else 0; a line is kept, with all its items of the
+	 * status, when one of them has a hit. 3.12.0: one reading of the items for every criteria, 0.3 to 0.8 s for ZEN's 172,641;
+	 * the two derived tables of before (the matching NAV numbers, the matching single items) read them, and searched their
+	 * texts, twice more: up to 2.8 s with a filter beside the search.
 	 */
-	static List<String> lineConditions(Criteria c, String itemCount, String anyActive) {
+	private static String marked(Criteria c, Map<String, Object> parameters, boolean prefilter) {
+		List<String> match = conditions(c, "m", parameters);
+		String found = "";
+		if (c.getLike() != null) {
+			String word = prefilter ? searchWord(c.getLike()) : null;
+			parameters.put("search", c.getLike());
+			if (word != null) {
+				parameters.put("searchWord", word);
+			}
+			match.add(0, "x.id IS NOT NULL");
+			found = " LEFT JOIN " + matchedIds(word != null) + " x ON x.id = m.id";
+		}
+		return "(SELECT m.*, CASE WHEN " + String.join(" AND ", match) + " THEN 1 ELSE 0 END AS hit FROM item m" + found + ")";
+	}
+
+	/** The word of a like for {@link SearchPrefilter}; null when the text typed has a wildcard of LIKE, or it cannot follow it. */
+	static String searchWord(String like) {
+		String typed = like.substring(1, like.length() - 1);
+		return typed.matches("[^%_\\[]+") ? SearchPrefilter.word(typed) : null;
+	}
+
+	/**
+	 * The conditions on a whole line (one item found, if anything is asked of them: hit; variants YES / NO; status Inactive), on
+	 * its number of items of the status and on whether one of them is active, as written by the caller (aggregates of the
+	 * lines, window values of the items).
+	 */
+	static List<String> lineConditions(Criteria c, String hit, String itemCount, String anyActive) {
 		List<String> groups = new ArrayList<>();
+		if (hit != null) {
+			groups.add(hit + " = 1");
+		}
 		if ("YES".equalsIgnoreCase(trim(c.getVariants()))) {
 			groups.add(itemCount + " > 1");
 		} else if ("NO".equalsIgnoreCase(trim(c.getVariants()))) {
@@ -305,12 +452,19 @@ public class ItemCatalogueQuery {
 	 * of the status, one of them active) in a derived table.
 	 */
 	public static Built items(Criteria c, boolean portable) {
+		return items(c, portable, !portable);
+	}
+
+	/** {@link #items(Criteria, boolean)}; prefilter: as for {@link #build(Criteria, boolean, boolean)}. */
+	public static Built items(Criteria c, boolean portable, boolean prefilter) {
 		Map<String, Object> parameters = new LinkedHashMap<>();
-		String[] filter = filter(c, parameters);
-		List<String> groups = lineConditions(c, "x.line_items", "x.line_active");
+		boolean filtered = filtered(c);
+		String from = " FROM " + (filtered ? marked(c, parameters, prefilter) : "item") + " i" + FAMILY_JOINS;
+		parameters.put("allStatuses", allStatuses(c));
+		List<String> groups = lineConditions(c, filtered ? "x.line_hit" : null, "x.line_items", "x.line_active");
 		String inner = ITEM_SELECT + ", COUNT(*) OVER (" + LINE_OF_I + ") AS line_items, MAX(" + ACTIVE_OF_I + ") OVER ("
-				+ LINE_OF_I + ") AS line_active FROM item i LEFT JOIN item_family f ON f.id = i.item_family_id"
-				+ " LEFT JOIN item_sub_family sf ON sf.id = i.item_sub_family_id" + filter[0] + filter[1];
+				+ LINE_OF_I + ") AS line_active" + (filtered ? ", MAX(i.hit) OVER (" + LINE_OF_I + ") AS line_hit" : "") + from
+				+ " WHERE " + STATUS_OF_I;
 		String sql = "SELECT x.* FROM (" + inner + ") x" + (groups.isEmpty() ? "" : " WHERE " + String.join(" AND ", groups))
 				+ " ORDER BY " + itemOrder(c, portable);
 		return new Built(sql, null, parameters);
@@ -343,9 +497,8 @@ public class ItemCatalogueQuery {
 
 	/** The item rows of a criteria ({@link #items}), at most limit of them. */
 	public List<Object[]> itemRows(Criteria criteria, int limit) {
-		Built built = items(criteria, portable);
-		Query query = entityManager.createNativeQuery(built.getLines());
-		built.getParameters().forEach(query::setParameter);
+		Built built = items(criteria, portable, prefilter());
+		Query query = query(built.getLines(), built.getParameters());
 		query.setMaxResults(limit);
 		List<Object[]> answer = new ArrayList<>();
 		for (Object row : query.getResultList()) {
@@ -431,7 +584,7 @@ public class ItemCatalogueQuery {
 					+ codeOrder(" ASC", portable);
 		}
 		if ("family".equalsIgnoreCase(sort)) {
-			return "CASE WHEN MIN(f.name) IS NULL THEN 1 ELSE 0 END, MIN(f.name)" + dir + ", MIN(sf.name)" + dir + ", "
+			return "CASE WHEN MIN(f.place) IS NULL THEN 1 ELSE 0 END, MIN(f.place)" + dir + ", MIN(sf.place)" + dir + ", "
 					+ codeOrder(" ASC", portable);
 		}
 		if ("stock".equalsIgnoreCase(sort)) {
@@ -463,11 +616,12 @@ public class ItemCatalogueQuery {
 	/**
 	 * The flags of the page, from the data: [has_variants, has_families, has_division, has_category, has_section,
 	 * has_barcodes]; one existence check each (ZEN has catégories and divisions but no section). The head office counts
-	 * its points de stock apart (HoItemCatalogueQuery).
+	 * its points de stock apart (HoItemCatalogueQuery). has_variants asks for a second item of the same number, not for
+	 * a count per number: it stops at the first.
 	 */
 	public static final String FLAGS = "SELECT"
-			+ " CASE WHEN EXISTS (SELECT 1 FROM item v WHERE v.nav_item_no IS NOT NULL GROUP BY v.nav_item_no"
-			+ " HAVING COUNT(*) > 1) THEN 1 ELSE 0 END AS has_variants,"
+			+ " CASE WHEN EXISTS (SELECT 1 FROM item v JOIN item w ON w.nav_item_no = v.nav_item_no"
+			+ " AND w.id > v.id) THEN 1 ELSE 0 END AS has_variants,"
 			+ " CASE WHEN EXISTS (SELECT 1 FROM item v WHERE v.item_family_id IS NOT NULL) THEN 1 ELSE 0 END AS has_families,"
 			+ " CASE WHEN EXISTS (SELECT 1 FROM item v WHERE v.division_code IS NOT NULL) THEN 1 ELSE 0 END AS has_division,"
 			+ " CASE WHEN EXISTS (SELECT 1 FROM item v WHERE v.category_code IS NOT NULL) THEN 1 ELSE 0 END AS has_category,"
@@ -489,15 +643,15 @@ public class ItemCatalogueQuery {
 			+ " WHERE v.division_code IS NOT NULL ORDER BY code";
 
 	/** The catégorie codes of the items with their name where the table has the code: [code, name]. */
-	public static final String CATEGORIES = "SELECT v.category_code AS code, MIN(c.name) AS name FROM item v"
-			+ " LEFT JOIN item_category c ON c.code = v.category_code WHERE v.category_code IS NOT NULL"
-			+ " GROUP BY v.category_code ORDER BY v.category_code";
+	public static final String CATEGORIES = "SELECT v.code AS code, MIN(c.name) AS name FROM (SELECT DISTINCT t.category_code"
+			+ " AS code FROM item t WHERE t.category_code IS NOT NULL) v LEFT JOIN item_category c ON c.code = v.code"
+			+ " GROUP BY v.code ORDER BY v.code";
 
 	/** The section codes of the items with their name and their sub-family's code: [code, name, sub-family code]. */
-	public static final String SECTIONS = "SELECT v.section_code AS code, MIN(s.name) AS name,"
-			+ " MIN(s.sub_family_code) AS sub_family_code FROM item v"
-			+ " LEFT JOIN item_section s ON s.code = v.section_code WHERE v.section_code IS NOT NULL"
-			+ " GROUP BY v.section_code ORDER BY v.section_code";
+	public static final String SECTIONS = "SELECT v.code AS code, MIN(s.name) AS name,"
+			+ " MIN(s.sub_family_code) AS sub_family_code FROM (SELECT DISTINCT t.section_code AS code FROM item t"
+			+ " WHERE t.section_code IS NOT NULL) v LEFT JOIN item_section s ON s.code = v.code"
+			+ " GROUP BY v.code ORDER BY v.code";
 
 	/**
 	 * 3.1.1 (the store's Articles page): the items of a page's lines that match the search, every status: [item id,
@@ -519,8 +673,9 @@ public class ItemCatalogueQuery {
 			return null;
 		}
 		parameters.put("search", like);
-		String sql = "SELECT m.id AS item_id, m.nav_item_no AS nav_item_no FROM item m JOIN " + MATCHED_IDS
-				+ " x ON x.id = m.id WHERE " + String.join(" OR ", keys) + " ORDER BY m.id";
+		String sql = "SELECT m.id AS item_id, m.nav_item_no AS nav_item_no FROM item m WHERE (" + String.join(" OR ", keys)
+				+ ") AND (" + ITEM_MATCHES.replace("{a}", "m") + " OR EXISTS (SELECT 1 FROM item_barcode b WHERE b.item_id = m.id AND "
+				+ BARCODE_MATCHES + ")) ORDER BY m.id";
 		return new Built(sql, null, parameters);
 	}
 

@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import org.hibernate.Session;
-import org.hibernate.query.NativeQuery;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +33,7 @@ import com.digithink.zsretail.core.repository.ItemDiscountRepository;
 import com.digithink.zsretail.core.service.ItemCatalogueService;
 import com.digithink.zsretail.core.service.ItemDiscountReads;
 import com.digithink.zsretail.core.service.ItemDiscounts;
+import com.digithink.zsretail.core.support.Catalogue;
 import com.digithink.zsretail.headoffice.dto.ItemCatalogueCardDTO;
 
 import com.digithink.zsretail.headoffice.service.HoItemCatalogueService;
@@ -80,15 +80,10 @@ class ItemDiscountReadsTest {
 		ItemCatalogueQuery.Criteria criteria = new ItemCatalogueQuery.Criteria();
 		criteria.setActiveOnly(activeOnly);
 		new ItemDiscountReads(null, null, mode).filter(criteria, discount, TODAY);
-		ItemCatalogueQuery.Built built = ItemCatalogueQuery.build(criteria, true);
 		try (Session session = bed.sessions.openSession()) {
-			NativeQuery<?> query = session.createNativeQuery(built.getLines());
-			NativeQuery<?> count = session.createNativeQuery(built.getCount());
-			built.getParameters().forEach(query::setParameter);
-			built.getParameters().forEach(count::setParameter);
-			List<ItemCatalogueLineDTO> lines = query.getResultList().stream()
-					.map(row -> ItemCatalogueService.line((Object[]) row, false)).collect(Collectors.toList());
-			assertEquals(lines.size(), ((Number) count.getSingleResult()).intValue(), "the count has the filter too");
+			// The count has the filter too (checked there)
+			List<ItemCatalogueLineDTO> lines = Catalogue.lines(session, criteria).stream()
+					.map(row -> ItemCatalogueService.line(row, false)).collect(Collectors.toList());
 			new ItemDiscountReads(bed.jdbc,
 					new ItemDiscounts(new JpaRepositoryFactory(session).getRepository(ItemDiscountRepository.class)), mode)
 							.lines(lines, activeOnly);

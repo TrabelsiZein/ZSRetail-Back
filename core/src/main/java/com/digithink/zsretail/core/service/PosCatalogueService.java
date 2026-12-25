@@ -32,7 +32,7 @@ import com.digithink.zsretail.core.utils.SearchText;
  * a sub-family is empty when the grid would list none of its items ({@link ItemService#listedInPos}); a family counts
  * its items whatever their sub-family, including none. With the store settings {@link #HIDE_EMPTY_FAMILIES} /
  * {@link #HIDE_EMPTY_SUB_FAMILIES} on, the empty ones are left out; off (the default), the lists are returned untouched,
- * so the till gets the answers of 2.2.1. Counted with one grouped query ({@code ItemRepository.countPosGridItems}).
+ * so the till gets the answers of 2.2.1. Which ones hold an item: {@code ItemRepository.findPosGridLevels}.
  * <p>
  * 3.1.0 (ZEN): the two optional levels around them, read-only, for an installation whose tables hold them
  * ({@link ItemTreeService#hasCategories()}, {@link ItemTreeService#hasSections()}, GET /config); else every list of
@@ -80,8 +80,8 @@ public class PosCatalogueService {
 		if (!settingOn(HIDE_EMPTY_FAMILIES)) {
 			return families;
 		}
-		GridCounts counts = counts();
-		return families.stream().filter(family -> counts.familyHasItems(family.getId())).collect(Collectors.toList());
+		GridLevels levels = gridLevels();
+		return families.stream().filter(family -> levels.familyHasItems(family.getId())).collect(Collectors.toList());
 	}
 
 	/** The sub-families for the grid: all, or those with an item when {@link #HIDE_EMPTY_SUB_FAMILIES} is on. */
@@ -89,8 +89,8 @@ public class PosCatalogueService {
 		if (!settingOn(HIDE_EMPTY_SUB_FAMILIES)) {
 			return subFamilies;
 		}
-		GridCounts counts = counts();
-		return subFamilies.stream().filter(subFamily -> counts.subFamilyHasItems(subFamily.getId()))
+		GridLevels levels = gridLevels();
+		return subFamilies.stream().filter(subFamily -> levels.subFamilyHasItems(subFamily.getId()))
 				.collect(Collectors.toList());
 	}
 
@@ -110,7 +110,7 @@ public class PosCatalogueService {
 		if (categories.isEmpty() || !settingOn(HIDE_EMPTY_FAMILIES)) {
 			return categories;
 		}
-		Set<String> withItems = categoryCodesWithItems(counts());
+		Set<String> withItems = categoryCodesWithItems(gridLevels());
 		return categories.stream().filter(category -> withItems.contains(levelCode(category.getCode())))
 				.collect(Collectors.toList());
 	}
@@ -157,7 +157,7 @@ public class PosCatalogueService {
 		if (sections.isEmpty() || !settingOn(HIDE_EMPTY_SUB_FAMILIES)) {
 			return sections;
 		}
-		SectionCounts counts = sectionCounts();
+		SectionCounts counts = sectionCounts(List.of(subFamily.getId()));
 		return sections.stream().filter(section -> counts.has(subFamily.getId(), section.getCode()))
 				.collect(Collectors.toList());
 	}
@@ -222,7 +222,7 @@ public class PosCatalogueService {
 	 * 3.1.0, the till's search (shown before its items): the families and sub-families whose name holds every word typed,
 	 * anywhere and in any order, case and accents ignored ({@link SearchText}). Only tiles that lead to something to sell,
 	 * whatever the settings {@link #HIDE_EMPTY_FAMILIES} / {@link #HIDE_EMPTY_SUB_FAMILIES}: active (a sub-family in an
-	 * active family) and holding an item the grid lists ({@link #counts}, counted only when a name matched). Names
+	 * active family) and holding an item the grid lists ({@link #gridLevels}, read only when a name matched). Names
 	 * starting with the first word come first, then by name.
 	 * <p>
 	 * 3.1.0 (ZEN): with catégories, the catégories found the same way (active, leading to an item); with sections, the
@@ -256,22 +256,23 @@ public class PosCatalogueService {
 			return levels ? new Found(families, subFamilies, withCategories ? categories : null,
 					withSections ? sections : null, new IdentityHashMap<>()) : new Found(families, subFamilies);
 		}
-		GridCounts counts = counts();
-		families = families.stream().filter(family -> counts.familyHasItems(family.getId()))
+		GridLevels grid = gridLevels();
+		families = families.stream().filter(family -> grid.familyHasItems(family.getId()))
 				.sorted(searchOrder(words, ItemFamily::getName)).limit(SEARCH_LIMIT).collect(Collectors.toList());
-		subFamilies = subFamilies.stream().filter(subFamily -> counts.subFamilyHasItems(subFamily.getId()))
+		subFamilies = subFamilies.stream().filter(subFamily -> grid.subFamilyHasItems(subFamily.getId()))
 				.sorted(searchOrder(words, ItemSubFamily::getName)).limit(SEARCH_LIMIT).collect(Collectors.toList());
 		if (!levels) {
 			return new Found(families, subFamilies);
 		}
 		if (!categories.isEmpty()) {
-			Set<String> withItems = categoryCodesWithItems(counts);
+			Set<String> withItems = categoryCodesWithItems(grid);
 			categories = categories.stream().filter(category -> withItems.contains(levelCode(category.getCode())))
 					.sorted(searchOrder(words, ItemCategory::getName)).limit(SEARCH_LIMIT).collect(Collectors.toList());
 		}
 		Map<String, ItemSubFamily> sectionSubFamilies = subFamiliesByCode(sections);
 		if (!sections.isEmpty()) {
-			SectionCounts sectionCounts = sectionCounts();
+			SectionCounts sectionCounts = sectionCounts(sectionSubFamilies.values().stream().map(ItemSubFamily::getId)
+					.distinct().collect(Collectors.toList()));
 			sections = sections.stream().filter(section -> {
 				ItemSubFamily subFamily = sectionSubFamilies.get(levelCode(section.getSubFamilyCode()));
 				return subFamily != null && isActive(subFamily.getActive()) && subFamily.getItemFamily() != null
@@ -354,19 +355,19 @@ public class PosCatalogueService {
 				.thenComparing(entry -> SearchText.fold(name.apply(entry)));
 	}
 
-	GridCounts counts() {
-		return GridCounts.of(itemRepository.countPosGridItems());
+	GridLevels gridLevels() {
+		return GridLevels.of(itemRepository.findPosGridLevels());
 	}
 
 	/**
 	 * 3.1.0 (ZEN): the codes of the catégories leading to an item: an active family of that catégorie holding an item
-	 * of the grid ({@link GridCounts#familyHasItems}), or an item without famille that carries the code.
+	 * of the grid ({@link GridLevels#familyHasItems}), or an item without famille that carries the code.
 	 */
-	Set<String> categoryCodesWithItems(GridCounts counts) {
+	Set<String> categoryCodesWithItems(GridLevels levels) {
 		Set<String> codes = new HashSet<>();
 		for (ItemFamily family : itemFamilyRepository.findAll()) {
 			String code = levelCode(family.getCategoryCode());
-			if (code != null && isActive(family.getActive()) && counts.familyHasItems(family.getId())) {
+			if (code != null && isActive(family.getActive()) && levels.familyHasItems(family.getId())) {
 				codes.add(code);
 			}
 		}
@@ -379,8 +380,17 @@ public class PosCatalogueService {
 		return codes;
 	}
 
-	SectionCounts sectionCounts() {
-		return SectionCounts.of(itemRepository.countPosSectionItems());
+	/** Sub-family ids per query of {@link #sectionCounts}. */
+	static final int SUB_FAMILIES_PER_READ = 1000;
+
+	/** The sections with items of these sub-families. */
+	SectionCounts sectionCounts(List<Long> subFamilyIds) {
+		List<Object[]> rows = new ArrayList<>();
+		for (int from = 0; from < subFamilyIds.size(); from += SUB_FAMILIES_PER_READ) {
+			rows.addAll(itemRepository.countPosSectionItems(
+					subFamilyIds.subList(from, Math.min(from + SUB_FAMILIES_PER_READ, subFamilyIds.size()))));
+		}
+		return SectionCounts.of(rows);
 	}
 
 	private boolean settingOn(String code) {
@@ -388,32 +398,28 @@ public class PosCatalogueService {
 		return value != null && "true".equalsIgnoreCase(value.trim());
 	}
 
-	/** The grid's items counted by family and by sub-family, from the rows of {@code countPosGridItems}. */
-	static final class GridCounts {
+	/** The families and sub-families that hold an item of the grid, from the rows of {@code findPosGridLevels}. */
+	static final class GridLevels {
 
 		private final Set<Long> families = new HashSet<>();
-		private final Map<Long, Long> bySubFamily = new HashMap<>();
+		private final Set<Long> subFamilies = new HashSet<>();
 
-		static GridCounts of(List<Object[]> rows) {
-			GridCounts counts = new GridCounts();
+		static GridLevels of(List<Object[]> rows) {
+			GridLevels levels = new GridLevels();
 			for (Object[] row : rows) {
 				Long subFamilyFamily = (Long) row[0];
 				Long itemFamily = (Long) row[1];
 				Long subFamily = (Long) row[2];
-				long count = ((Number) row[3]).longValue();
-				if (count <= 0) {
-					continue;
-				}
 				// an item with a sub-family is shown under the sub-family's family; one without, under its own family
 				Long family = subFamily != null ? subFamilyFamily : itemFamily;
 				if (family != null) {
-					counts.families.add(family);
+					levels.families.add(family);
 				}
 				if (subFamily != null) {
-					counts.bySubFamily.merge(subFamily, count, Long::sum);
+					levels.subFamilies.add(subFamily);
 				}
 			}
-			return counts;
+			return levels;
 		}
 
 		boolean familyHasItems(Long familyId) {
@@ -421,11 +427,7 @@ public class PosCatalogueService {
 		}
 
 		boolean subFamilyHasItems(Long subFamilyId) {
-			return bySubFamily.getOrDefault(subFamilyId, 0L) > 0;
-		}
-
-		long subFamilyCount(Long subFamilyId) {
-			return bySubFamily.getOrDefault(subFamilyId, 0L);
+			return subFamilies.contains(subFamilyId);
 		}
 	}
 

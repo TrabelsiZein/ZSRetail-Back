@@ -384,6 +384,28 @@ class CopiesDownPullerTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0: the head office still prepares the store's catalogue: nothing applied nor saved, no row, one request; asked"
+			+ " again soon, from the same cursor")
+	void beingPrepared() {
+		cursors.clear();
+		expect("", withSuccess("{\"domain\":\"PROMOTIONS\",\"records\":[],\"removed\":[],\"cursor\":\"0\",\"more\":true,"
+				+ "\"preparing\":true}", MediaType.APPLICATION_JSON));
+		LinkJobRun run = job.run();
+		server.verify();
+		assertTrue(run.isRunAgainSoon());
+		assertTrue(run.getMessage().contains("the head office is preparing this store's records"), run.getMessage());
+		assertEquals(0, applyCalls);
+		assertNull(savedCursor());
+		assertTrue(exchanges.isEmpty());
+
+		setUp(job);
+		expect("", page("1", false, Arrays.asList(record("P1", "a"))));
+		assertFalse(job.run().isRunAgainSoon());
+		server.verify();
+		assertEquals("1", savedCursor());
+	}
+
+	@Test
 	@DisplayName("A page the store cannot apply: the cursor does not move, one ERROR row, the page comes again")
 	void applyFails() {
 		cursors.put(DataDomain.PROMOTIONS, cursor("5"));

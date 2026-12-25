@@ -92,7 +92,7 @@ class PosSearchResponseTest {
 		PosCatalogueService catalogue = new PosCatalogueService();
 		inject(catalogue, "itemRepository", proxy(ItemRepository.class, (method, args) -> {
 			switch (method) {
-				case "countPosGridItems": return List.<Object[]>of(new Object[] { 11L, 11L, 21L, 1L });
+				case "findPosGridLevels": return List.<Object[]>of(new Object[] { 11L, 11L, 21L });
 				case "countPosSectionItems": return List.<Object[]>of(new Object[] { 21L, "MANCHE", 1L });
 				case "countPosCategoryItems": return List.of();
 				default: return UNHANDLED;

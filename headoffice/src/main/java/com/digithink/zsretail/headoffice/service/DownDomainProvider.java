@@ -23,4 +23,12 @@ public interface DownDomainProvider {
 
 	/** Every record that exists now with its targets, by code: the startup backfill gives a change row to those without. */
 	Map<String, StoreTargets> currentTargets();
+
+	/**
+	 * 3.12.0: the store's changes of this domain are still being recorded (a large catalogue): its pull is answered "being
+	 * prepared", without a record. Called inside the pull's transaction, before anything is read.
+	 */
+	default boolean preparing(Store store) {
+		return false;
+	}
 }

@@ -115,6 +115,15 @@ class PosLevelCountQueryTest {
 		}
 	}
 
+	/** The query of the sections of these sub-families. */
+	private static List<Object[]> sectionRows(String... subFamilies) {
+		try (Session session = sessions.openSession()) {
+			return session.createQuery(ItemRepository.POS_SECTION_COUNTS, Object[].class).setParameter("subFamilyIds",
+					java.util.Arrays.stream(subFamilies).map(ids::get).collect(java.util.stream.Collectors.toList()))
+					.getResultList();
+		}
+	}
+
 	private static List<Item> all() {
 		try (Session session = sessions.openSession()) {
 			return session.createQuery("from Item", Item.class).getResultList();
@@ -125,19 +134,21 @@ class PosLevelCountQueryTest {
 	@DisplayName("Sections: the items the grid lists, by their own active sub-family and section code; blank, no sub-family or an inactive one: not counted")
 	void sections() {
 		PosCatalogueService.SectionCounts counts = PosCatalogueService.SectionCounts
-				.of(rows(ItemRepository.POS_SECTION_COUNTS));
+				.of(sectionRows("TEST-SF", "TEST-SF2", "TEST-CLOSED"));
 		assertEquals(2, counts.count(ids.get("TEST-SF"), "TEST-SEC"));
 		assertEquals(2, counts.count(ids.get("TEST-SF"), " TEST-SEC "), "codes compared trimmed");
 		assertEquals(1, counts.count(ids.get("TEST-SF2"), "TEST-SEC"), "the same code, under its own sub-family");
 		assertFalse(counts.has(ids.get("TEST-CLOSED"), "TEST-SEC"), "an inactive sub-family is never shown");
 		assertFalse(counts.has(ids.get("TEST-SF"), ""), "a blank code is no section");
+		assertFalse(PosCatalogueService.SectionCounts.of(sectionRows("TEST-SF2")).has(ids.get("TEST-SF"), "TEST-SEC"),
+				"only the sub-families asked");
 	}
 
 	@Test
 	@DisplayName("Sections: the query agrees with the grid's rule in Java, sub-family by sub-family")
 	void sectionsAsTheGrid() {
 		PosCatalogueService.SectionCounts counts = PosCatalogueService.SectionCounts
-				.of(rows(ItemRepository.POS_SECTION_COUNTS));
+				.of(sectionRows("TEST-SF", "TEST-SF2", "TEST-CLOSED"));
 		List<Item> all = all();
 		for (String subFamily : new String[] { "TEST-SF", "TEST-SF2", "TEST-CLOSED" }) {
 			Long id = ids.get(subFamily);
@@ -162,6 +173,6 @@ class PosLevelCountQueryTest {
 						&& "VET".equals(item.getCategoryCode()))
 				.count();
 		assertEquals(expected, counts.get("VET"));
-		assertTrue(rows(ItemRepository.POS_GRID_COUNTS).size() > 0, "the grid's query still runs with POS_LISTED");
+		assertTrue(rows(ItemRepository.POS_SUB_FAMILIES_WITH_ITEMS).size() > 0, "the grid's query still runs with POS_LISTED");
 	}
 }

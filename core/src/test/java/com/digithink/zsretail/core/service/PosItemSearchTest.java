@@ -65,7 +65,7 @@ class PosItemSearchTest {
 		}));
 		inject(service, "itemBarcodeRepository", proxy(ItemBarcodeRepository.class,
 				(method, args) -> "findByBarcode".equals(method) ? Optional.ofNullable(barcodes.get(args[0])) : UNHANDLED));
-		inject(service, "posItemSearchRepository", new PosItemSearchRepository(null) {
+		inject(service, "posItemSearchRepository", new PosItemSearchRepository(null, null) {
 			@Override
 			public List<Long> findIds(List<String> words, int limit) {
 				searchedWords.add(words);

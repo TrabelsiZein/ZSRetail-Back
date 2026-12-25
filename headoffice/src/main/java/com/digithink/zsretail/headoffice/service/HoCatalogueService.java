@@ -403,11 +403,25 @@ public class HoCatalogueService implements DownDomainProvider, CatalogueHeadOffi
 		feed.get().recordChanges(DataDomain.CATALOGUE, recordCodes, StoreTargets.of(storeIds));
 	}
 
+	/** 3.12.0: a large catalogue is recorded in the background; null in the tests that build the service by hand. */
+	private HoCataloguePreparations preparations;
+
+	@Autowired(required = false)
+	public void setPreparations(HoCataloguePreparations preparations) {
+		this.preparations = preparations;
+	}
+
+	/** 3.12.0: the store's catalogue is not wholly recorded yet: the pull waits for it. */
+	@Override
+	public boolean preparing(Store store) {
+		return preparations != null && preparations.isPreparing(store.getId());
+	}
+
 	/**
 	 * A store's stock point changed (given, changed or taken away; StoreService, same transaction), or a store was
 	 * created with one: the items with a row in the previous or the new point, active or not, and their barcodes, are
-	 * sent again to that store only, recorded in bulk (the copy of any other item does not depend on the point). Returns
-	 * how many codes were recorded.
+	 * sent again to that store only (the copy of any other item does not depend on the point): at once when they are few,
+	 * else in the background after the commit ({@link HoCataloguePreparations}). Returns how many codes were recorded.
 	 */
 	@Transactional
 	public int storeStockPointChanged(long storeId, Long previousId, Long newId) {
@@ -420,14 +434,25 @@ public class HoCatalogueService implements DownDomainProvider, CatalogueHeadOffi
 		if (stockPointItems == null || pointIds.isEmpty()) {
 			return 0;
 		}
+		if (preparations != null && preparations.takes(storeId, pointIds)) {
+			return 0;
+		}
 		feed.get().lockSequence(DataDomain.CATALOGUE); // the rows read after the lock (step 4)
+		return recordPointItems(storeId, pointIds, 0, Long.MAX_VALUE);
+	}
+
+	/**
+	 * The items of these points after one item id up to another, then their barcodes, recorded for this store in bulk, inside
+	 * the caller's transaction, which holds the domain's sequence. Returns how many codes.
+	 */
+	int recordPointItems(long storeId, Collection<Long> pointIds, long after, long upTo) {
 		List<String> recordCodes = new ArrayList<>();
-		for (String code : stockPointItems.findItemCodesOfPoints(pointIds, CatalogueKind.TAX_STAMP_CODE)) {
+		for (String code : stockPointItems.findItemCodesOfPoints(pointIds, after, upTo, CatalogueKind.TAX_STAMP_CODE)) {
 			if (code != null && !code.trim().isEmpty() && fits(CatalogueKind.ITEM, code)) {
 				recordCodes.add(CatalogueKind.ITEM.recordCode(code));
 			}
 		}
-		for (String barcode : stockPointItems.findBarcodesOfPoints(pointIds, CatalogueKind.TAX_STAMP_CODE)) {
+		for (String barcode : stockPointItems.findBarcodesOfPoints(pointIds, after, upTo, CatalogueKind.TAX_STAMP_CODE)) {
 			if (barcode != null && !barcode.trim().isEmpty() && fits(CatalogueKind.BARCODE, barcode)) {
 				recordCodes.add(CatalogueKind.BARCODE.recordCode(barcode));
 			}

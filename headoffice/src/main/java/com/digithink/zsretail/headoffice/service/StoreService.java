@@ -29,6 +29,7 @@ import com.digithink.zsretail.core.model.enumeration.SalesUpstream;
 import com.digithink.zsretail.core.repository._BaseRepository;
 import com.digithink.zsretail.core.service.LoyaltyCardNumbers;
 import com.digithink.zsretail.core.service._BaseService;
+import com.digithink.zsretail.headoffice.dto.CataloguePreparationDTO;
 import com.digithink.zsretail.headoffice.dto.StoreListItemDTO;
 import com.digithink.zsretail.headoffice.dto.StoreWithKeyDTO;
 import com.digithink.zsretail.headoffice.enumeration.PriceListKind;
@@ -95,6 +96,10 @@ public class StoreService extends _BaseService<Store, Long> {
 	@Autowired(required = false)
 	private ObjectProvider<HoStockPointService> stockPoints;
 
+	/** 3.12.0: a large catalogue prepared in the background, on such a head office only. */
+	@Autowired(required = false)
+	private ObjectProvider<HoCataloguePreparations> preparations;
+
 	/** A store whose last contact is older than this is OFFLINE (task 1.5). */
 	@Value("${headoffice.offline-after-seconds:" + DEFAULT_OFFLINE_AFTER_SECONDS + "}")
 	private long offlineAfterSeconds = DEFAULT_OFFLINE_AFTER_SECONDS;
@@ -107,18 +112,25 @@ public class StoreService extends _BaseService<Store, Long> {
 	/** Every store with its status, computed now with the head office clock (Stores page, task 1.5). */
 	public List<StoreListItemDTO> findAllWithStatus() {
 		LocalDateTime now = LocalDateTime.now();
-		return findAll().stream().map(store -> listItem(store, now)).collect(Collectors.toList());
+		java.util.Map<Long, CataloguePreparationDTO> preparing = preparations();
+		return findAll().stream().map(store -> listItem(store, now, preparing.get(store.getId()))).collect(Collectors.toList());
 	}
 
 	/** One store with its status; empty when it does not exist. */
 	public Optional<StoreListItemDTO> findByIdWithStatus(Long id) {
-		return storeRepository.findById(id).map(store -> listItem(store, LocalDateTime.now()));
+		return storeRepository.findById(id).map(store -> listItem(store, LocalDateTime.now(), preparations().get(id)));
 	}
 
-	StoreListItemDTO listItem(Store store, LocalDateTime now) {
+	/** 3.12.0: the stores whose catalogue is being prepared; none on a head office without points de stock. */
+	private java.util.Map<Long, CataloguePreparationDTO> preparations() {
+		HoCataloguePreparations found = preparations == null ? null : preparations.getIfAvailable();
+		return found == null ? java.util.Collections.emptyMap() : found.states();
+	}
+
+	StoreListItemDTO listItem(Store store, LocalDateTime now, CataloguePreparationDTO preparation) {
 		Long seconds = store.getLastContact() == null ? null
 				: Math.max(0, Duration.between(store.getLastContact(), now).getSeconds());
-		return new StoreListItemDTO(store, statusOf(store, now, offlineAfterSeconds), seconds);
+		return new StoreListItemDTO(store, statusOf(store, now, offlineAfterSeconds), seconds, preparation);
 	}
 
 	/**
@@ -138,7 +150,8 @@ public class StoreService extends _BaseService<Store, Long> {
 
 	/**
 	 * New store with a server-generated key. Ignores lastContact, appVersion and any hash sent by the client. A store
-	 * created with a stock point gets the items of its point recorded as an assignment does, in the same transaction.
+	 * created with a stock point gets the items of its point recorded as an assignment does: in the same transaction when they
+	 * are few, else in the background once it is created (3.12.0, HoCataloguePreparations).
 	 */
 	@Transactional
 	public StoreWithKeyDTO create(Store input) throws Exception {
@@ -194,7 +207,7 @@ public class StoreService extends _BaseService<Store, Long> {
 		Store saved = save(store);
 		if (points != null) { // its items recorded for it, as for an assignment
 			int sent = points.storeStockPointChanged(saved.getId(), null, saved.getStockPointId());
-			log.info("Head office: store {} created with stock point {}, {} catalogue records sent", saved.getCode(),
+			log.info("Head office: store {} created with stock point {}, {} catalogue records written with it", saved.getCode(),
 					saved.getStockPointId(), sent);
 		} else {
 			log.info("Head office: store {} created", saved.getCode());
@@ -398,7 +411,7 @@ public class StoreService extends _BaseService<Store, Long> {
 
 	/**
 	 * Stock points (release 2.2, step 3a): the store's point de stock (null: none, the catalogue as before). Every item
-	 * and barcode is sent again to this store only, in the same transaction. 400 (IllegalArgument) for an unknown or
+	 * and barcode of the two points is sent again to this store only (as for a creation, see {@link #create}). 400 (IllegalArgument) for an unknown or
 	 * inactive point, a point without rows, or on a head office without stock points. Empty when the store does not
 	 * exist.
 	 */
@@ -420,7 +433,7 @@ public class StoreService extends _BaseService<Store, Long> {
 		store.setStockPointId(stockPointId);
 		Store saved = save(store);
 		int sent = points.storeStockPointChanged(saved.getId(), previous, stockPointId);
-		log.info("Head office: store {} stock point {} -> {}, {} catalogue records sent again", saved.getCode(), previous,
+		log.info("Head office: store {} stock point {} -> {}, {} catalogue records written with it", saved.getCode(), previous,
 				stockPointId, sent);
 		return Optional.of(saved);
 	}

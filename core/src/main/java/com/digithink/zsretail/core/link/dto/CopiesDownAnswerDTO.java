@@ -4,9 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -17,7 +17,6 @@ import lombok.NoArgsConstructor;
  */
 @Data
 @NoArgsConstructor
-@AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class CopiesDownAnswerDTO {
 
@@ -35,4 +34,19 @@ public class CopiesDownAnswerDTO {
 
 	/** True when more changes wait after this page: the store pulls again at once. */
 	private boolean more;
+
+	/**
+	 * 3.12.0: true while the head office still prepares this store's records (a large catalogue): nothing is in this page, more
+	 * is true; the store asks again at its next cycle. Absent otherwise; a store of 3.11.0 ignores it and asks again too.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Boolean preparing;
+
+	public CopiesDownAnswerDTO(String domain, List<JsonNode> records, List<String> removed, String cursor, boolean more) {
+		this.domain = domain;
+		this.records = records;
+		this.removed = removed;
+		this.cursor = cursor;
+		this.more = more;
+	}
 }
