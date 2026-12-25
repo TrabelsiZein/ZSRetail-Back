@@ -23,7 +23,7 @@ it. The questions for a bean: `Installation.PAYMENT_METHOD` (the head office's o
 
 Off, the head office is as it was before 3.12.0:
 
-- no menu entry, no search entry, no page (its address typed by hand goes to the home), no column "Modes de paiement" on the Stores
+- no menu entry, no search entry, no page (its address typed by hand goes to the home), nothing of them on the Stores
   page and no call for it, no right of it on the Roles page nor given to ADMIN;
 - `/payment-method/**` and `/admin/headoffice/payment-methods/**` answer 404;
 - the heartbeat announces no version and the stores' pull of `PAYMENT_METHODS` answers 404. A store that says it follows is told
@@ -229,7 +229,7 @@ save that changes nothing writes nothing. A change made by a script on the table
 
 One page for three cases, `PaymentMethodsManagement.vue` and `PaymentMethodTickets.vue`; the words in `libs/ho-payment-methods.js`, the
 texts in `admin.hoPaymentMethods`; at a head office only with `paymentmethod.enabled=true` (`hoPaymentMethodsShown`: the menu and the
-search by `meta.paymentMethods`, the routes by `byPaymentMethods`, the Stores page's column); `tools/ho-payment-methods-check.mjs` draws every case and compares the names with this back end.
+search by `meta.paymentMethods`, the routes by `byPaymentMethods`, the Stores page); `tools/ho-payment-methods-check.mjs` draws every case and compares the names with this back end.
 
 - **Head office**: Paramètres › Modes de paiement (`/headoffice/settings/payment-methods`). The state at the top
   (`HeadOfficeListState.vue`): not validated, with the missing codes and "Valider la liste", or validated. What is locked is disabled with
@@ -247,8 +247,10 @@ search by `meta.paymentMethods`, the routes by `byPaymentMethods`, the Stores pa
 - **A store that follows** (`appConfig/paymentMethodsFromHeadOffice`): consulted only, one message (`StoreListMessage.vue`); a
   technical error has its own (`store.ERROR`: the kind, one line of the text, "réessaie toutes les 3 minutes").
 - **A store that decides itself**: the page of before, no call more.
-- **Stores page**: the column "Modes de paiement" (`StoreStateCell.vue`), only when one store at least follows; one call beside
-  the list, again at the page's silent refresh only then. "Erreur technique" with its reason on the row, as a refusal.
+- **Stores page**, only when one store at least follows; one call beside the list, again at the page's silent refresh only then. No
+  column: the badge "Paiements" in "Géré par le headoffice" for a store that follows; under the status the orange badge "Paiements non
+  reçus" (`listNotReceived`: `WAITING`, `REFUSED`, `ERROR`, `NOT_VALIDATED`), its state and the reason in the tooltip; the state and the
+  reason of a refusal or a technical error in the details (eye button, `StoreStateCell.vue`). No date: the API gives none.
 - **Elsewhere**: the Journal des événements of a store names the event `PAYMENT_METHODS_RECEIVED` ("Modes de paiement reçus du
   headoffice"); General setup and the final closing show the two new refusals by their texts (`serverErrors.PAYMENT_METHODS_SETTING_ROW`,
   `serverErrors.FINAL_CLOSING_METHOD_UNKNOWN`), with no change in their screens.
