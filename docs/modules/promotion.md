@@ -1167,6 +1167,37 @@ cart, on every price question (`priceLine`, `libs/free-pieces.js`: source `MANUA
   before and after its points: 30 lines or fewer 256 and 105 ms, 40 lines 338 and 59 ms, 60 lines 531 and 76 ms.
 - **No log line per price** (they were at DEBUG): one calculation tries thousands of prices.
 
+### The engine's files (3.12.0, topic 3)
+
+The engine was one class of 3,669 lines. Since 2026-12-25 it is nine files of `store/.../store/service`, **no rule changed**: every
+method was moved as it was. `PromotionCalculationService` stays the Spring bean and the only class the rest of the store calls.
+
+| File | What it holds |
+|---|---|
+| `PromotionCalculationService` | The calls of the till (a line's price, the cart pass, a promo code, the explanation); the cart and its lines (`Cart`, `CartLine`); the three runs (public, member, convention) and their merge (`linePrices`, `otherRuns`, `best`, `merged`); a convention's limit (`applyLimit`); the ticket promotion (`cartPromotion`). |
+| `PromotionReads` | What a request reads, each thing once (`Reads`): the promotions of a level for an item (`readLevel`), the filters of the day, the hour, the codes and the run (`eligible`), an item's price before any promotion (`pricing`), the customer. |
+| `PromotionLevels` | The cascade level by level, the pieces counted across the lines (`resolve`, `take`, `LevelPlan`, `LevelWay`). |
+| `PromotionFreeOffers` | "Buy N, get M free" settled on the cart's money (`settle`, `Search`), the hints kept true (`keepTrueHints`). |
+| `PromotionCrossOffers` | "Buy A, get B": the offers a cart buys, the one each item has, its pieces on each line (`crossOffers`, `giveCross`, `chooseOffers`). |
+| `PromotionLinePrice` | One line's price from what was found for it (`ItemPromotions`): the promotion against the ERP's discount or the item's own, the remise supplémentaire, the free pieces (`price`, `ownPrice`, `chooseTied`). |
+| `PromotionExplanation` | "The promotions of this item" (`explainItemPromotions`, the reasons). |
+| `PromoCodeCheck` | A promo code checked (`validatePromoCode`). |
+| `PromotionRules` | The rules that read nothing, static: what a promotion takes off a line, the free pieces and who gets them, the order between two promotions, a line's discount in money. |
+
+- **A part reaches the others through the class** (its field `engine`): the calculation goes from one to the other and back (the
+  lowest amount asks the cascade, which asks the reads), so the parts are not layers. What Spring gives (repositories, services) is
+  declared in `PromotionCalculationService` only: the tests set them there.
+- **Seven one-line methods** of the class pass a call on: `explainItemPromotions` and `validatePromoCode` (its public calls), and
+  `paidTtc`, `lineDiscount`, `freePieces`, `freeAvailable`, `passesQuantityFilter`, kept under the class's name for their callers
+  (`MemberSaleCheck`, `ConventionResolver`, `SplitTicketDiscount`, `PriceCalculateController`, the tests). The rules are in
+  `PromotionRules`.
+- **A change that must move no amount** is proven with `PromotionDrawnAnswersRecorder` (store tests; it runs only when asked): it
+  writes every answer of the engine for the two recorded data sets and 2,000 drawn worlds, with the count of each query, to a file.
+  Run it before the change and after, compare the two files: the same bytes, or the change moved something.
+  `mvn -pl store -am test -Dtest=PromotionDrawnAnswersRecorder -Dsurefire.failIfNoSpecifiedTests=false -Dengine.record=<file>`.
+  It was the proof of this split: 187,891,704 bytes, the same before and after; the same file from two runs of the same code.
+- What comes next on these files: `docs/roadmap/progressive-promotion.md`.
+
 ### Key Design Decisions
 
 - **Zero Preloading**: No Vuex preloading of promotions; all calculation is server-side per event (<5ms with DB indexes)

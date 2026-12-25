@@ -161,6 +161,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   takes 1.3 GB of the server's memory; a file made to block the server is refused at once.
 - The cart pass is faster with several "buy A, get B", a member and a convention card: their choices are counted in the limit of the work
   (the worst drawn cart of 40 lines: 58 ms, 387 before). No log line at DEBUG per price tried any more.
+- **The promotion engine in several files, no rule changed** (topic 3, step 1): `PromotionCalculationService` (3,669 lines) is now the
+  class the store calls and eight parts beside it (`PromotionReads`, `PromotionLevels`, `PromotionFreeOffers`, `PromotionCrossOffers`,
+  `PromotionLinePrice`, `PromotionExplanation`, `PromoCodeCheck`, `PromotionRules`), every method moved as it was. Proven by a new
+  tool of the store tests, `PromotionDrawnAnswersRecorder`: every answer of the engine on the two recorded data sets and 2,000 drawn
+  worlds, with the count of each query, is the same byte for byte before and after; the time is the same
+  (`docs/modules/promotion.md`, "The engine's files"; what comes next: `docs/roadmap/progressive-promotion.md`).
 
 ### Fixes
 - **A store created with a large catalogue is really prepared** (found on the screen test of 3.12.0): the hook after the save called Spring's
