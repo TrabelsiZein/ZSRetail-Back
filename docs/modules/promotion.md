@@ -1198,6 +1198,28 @@ method was moved as it was. `PromotionCalculationService` stays the Spring bean 
   It was the proof of this split: 187,891,704 bytes, the same before and after; the same file from two runs of the same code.
 - What comes next on these files: `docs/roadmap/progressive-promotion.md`.
 
+### The members' and a convention's promotions read once (3.12.0, topic 3, A1)
+
+No rule changed, no amount moved. Before, a request with a loyalty member counted the active promotions for members (one query), and
+with a card those reserved to its convention (one query); the two runs then read their promotions level by level, as the public
+run does. Now these two queries return the promotions themselves (`PromotionRepository.findActiveForMembers`,
+`findActiveReservedTo`: they are few), and the two runs take their promotions from these lists, matched to each item in memory
+(`PromotionReads.Listed`, `reaches`).
+
+- **The public run is untouched**: it reads each level by its query, as before. A cart without a member and without a card reads
+  exactly what it read.
+- **The match in memory mirrors the queries** of `PromotionRepository.findActiveBy...`, level by level (the row's query has no
+  scope filter, the section's has one, a code among several targets needs the target's level to be the promotion's scope...). A
+  change of a query changes `PromotionReads.reaches`: `PromotionListedLevelsTest` (store, over the real repository on H2)
+  compares the two for every level and fails otherwise. Codes are compared as SQL Server compares them (in any case, the spaces at
+  the end left out).
+- **An item group's items are never loaded**: which groups hold an item is the query the public run already makes for that item,
+  shared; it is asked only when a listed promotion is on a group.
+- **One statement**: the list's query reads each promotion's targets and its own item, family, sub-family, catégorie and section
+  with it (`WITH_ITS_TARGETS`), so matching reads nothing more (the same test counts the statements).
+- **Never more queries, often fewer**: over the 2,000 drawn worlds of the recorder, every answer the same, no cart with more
+  queries, 3,538 of 13,248 carts with fewer.
+
 ### Key Design Decisions
 
 - **Zero Preloading**: No Vuex preloading of promotions; all calculation is server-side per event (<5ms with DB indexes)
@@ -1298,10 +1320,11 @@ exactly the answers of before (`PromotionEngineGoldenTest`: 71 answers recorded 
   `findBestItemPromotion`, `resolveCart`, `eligible`, the CART choice). A reserved promotion never reaches a
   ticket without a valid card. The cross-product pass ("buy A, get B") is public only.
 - **Run 2**, only with a resolved convention that has an active reserved promotion today
-  (`PromotionRepository.countActiveReservedTo`, on `ix_promotion_convention`; none: no run 2): the promotions of that
-  convention only, never a free-piece or a cross-product one. Each keeps all its conditions: active, dates, days,
-  hours, quantity, its promo code (the card AND the code). Run 2 reads the same promotion lists as run 1 (one read
-  cache per request): no other query.
+  (`PromotionRepository.findActiveReservedTo`, on `ix_promotion_convention`; none: no run 2; before 3.12.0 a count): the
+  promotions of that convention only, never a free-piece or a cross-product one. Each keeps all its conditions: active, dates,
+  days, hours, quantity, its promo code (the card AND the code). 3.12.0: run 2 takes its promotions from that one list
+  ("The members' and a convention's promotions read once"): no other query, but the groups of an item when one of them is on
+  an item group.
 - **Lines kept on run 1** whatever run 2 says, and left out of run 2's cart (their pieces not counted in a reserved
   "from N pieces"): a line a public free promotion takes (the group line given 0 free included), a line a public
   cross-product benefit reaches (free pieces or entitled units given to it). One line, one discount: the till applies
@@ -1420,7 +1443,8 @@ on or not.
 
 - **The call**: `loyaltyMemberId` on `POST /price-calculate` and `POST /price-calculate/cart`,
   `GET /price-calculate/promo-code/{code}?loyaltyMemberId=`. Only the id: the server reads the member and its level, nothing
-  the till says of a level is read. Without it: no query. With it: one count of the active promotions for members; none, the
+  the till says of a level is read. Without it: no query. With it: one query, the active promotions for members (3.12.0: the
+  promotions themselves, which the member run then uses; before, a count); none, the
   member is not even read. A split table asks with its ticket's member.
 - **The member counts** when the loyalty is on (`LOYALTY_ENABLED`) and it is active; else the ticket is priced as without one.
 - **The promotion matches** every such member when it names no level (also without a programme or with its levels off);
@@ -1555,7 +1579,7 @@ active). B4 adds one for the member prices alone: **a ticket none of whose promo
 Tests: `PromotionConventionFilterTest.membersWithoutConventions` (core) for F3;
 `MemberSaleCheckTest`, `ExchangeServiceTest.memberPrice` (store) for B4;
 `PromotionMemberRunsTest`, `PromotionEngineConventionGoldenTest` (store), `LoyaltyLevelsTest.keyHeld`,
-`PromotionConventionFilterTest.countActiveForMembers` (core) for B3;
+`PromotionConventionFilterTest.findActiveForMembers` (core) for B3;
 `PromotionMembersTest`, `PromotionConventionColumnTest.memberColumns`, `PromotionConventionFilterTest.membersNotPublic`
 (core), `PromotionMembersFilterTest` (store), `HoPromotionServiceTest` (head office: B5).
 

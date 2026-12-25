@@ -300,10 +300,10 @@ class PromotionEngineFixture {
 				case "findActiveByScope": return query(p -> p.getScope() == a[0], (LocalDate) a[1]);
 				case "findActiveCrossProductPromotions":
 					return query(p -> p.getGetItem() != null || p.getGetNavItemNo() != null, (LocalDate) a[0]);
-				case "countActiveReservedTo":
-					return (long) query(p -> a[0].equals(p.getConventionId()), (LocalDate) a[1]).size();
-				case "countActiveForMembers":
-					return (long) query(Promotion::isForMembers, (LocalDate) a[0]).size();
+				case "findActiveReservedTo":
+					return query(p -> a[0].equals(p.getConventionId()), (LocalDate) a[1]);
+				case "findActiveForMembers":
+					return query(Promotion::isForMembers, (LocalDate) a[0]);
 				case "findByCode":
 					return promotions.stream().filter(p -> p.getCode().equals(a[0])).findFirst();
 				case "findAll":

@@ -65,6 +65,7 @@ import com.digithink.zsretail.store.service.PromotionLevels.Choices;
 import com.digithink.zsretail.store.service.PromotionLevels.LevelPlan;
 import com.digithink.zsretail.store.service.PromotionLinePrice.ItemPromotions;
 import com.digithink.zsretail.store.service.PromotionReads.Level;
+import com.digithink.zsretail.store.service.PromotionReads.Listed;
 import com.digithink.zsretail.store.service.PromotionReads.Reads;
 
 import lombok.extern.log4j.Log4j2;
@@ -252,9 +253,9 @@ public class PromotionCalculationService {
 
 		BigDecimal qty = (quantity != null && quantity.signum() > 0) ? quantity : BigDecimal.ONE;
 		List<String> codes = (appliedCodes != null) ? appliedCodes : new ArrayList<>();
-		ConventionRun convention = conventionOf(conventionCardNumber);
-		Predicate<Promotion> member = memberPoolOf(loyaltyMemberId);
 		Reads reads = again != null ? again : reading.reads(() -> customer);
+		ConventionRun convention = conventionOf(conventionCardNumber, reads.today);
+		Predicate<Promotion> member = memberPoolOf(loyaltyMemberId, reads.today);
 		List<CartLine> lines = cartLines(cartLines, item, qty, reads);
 
 		// Delegate SalesPrice / SalesDiscount to existing PricingService
@@ -722,11 +723,11 @@ public class PromotionCalculationService {
 	public CartCalculateResponseDTO calculateCartPromotion(Double cartTotal,
 			List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<String> appliedCodes, Long customerId,
 			String conventionCardNumber, Long loyaltyMemberId) {
-		ConventionRun convention = conventionOf(conventionCardNumber);
-		Predicate<Promotion> member = memberPoolOf(loyaltyMemberId);
+		Reads reads = reading.reads(() -> reading.resolveCustomer(customerId));
+		ConventionRun convention = conventionOf(conventionCardNumber, reads.today);
+		Predicate<Promotion> member = memberPoolOf(loyaltyMemberId, reads.today);
 		// limits L2: T1, the ticket discount without the convention, for a capped reserved one
 		double[] baseDiscount = { 0.0 };
-		Reads reads = reading.reads(() -> reading.resolveCustomer(customerId));
 		CartCalculateResponseDTO response = cartPromotion(cartTotal, cartItems, appliedCodes, member, convention,
 				baseDiscount, reads);
 		List<String> codes = (appliedCodes != null) ? appliedCodes : new ArrayList<>();
@@ -950,9 +951,15 @@ public class PromotionCalculationService {
 		}
 
 		ConventionRun(ConventionResolver.Resolution resolution, boolean runsTwo, ConventionLimitDTO limit) {
+			this(resolution, runsTwo, limit, null);
+		}
+
+		/** reserved (A1): the convention's active promotions, read once; run 2 takes them from there. */
+		ConventionRun(ConventionResolver.Resolution resolution, boolean runsTwo, ConventionLimitDTO limit, List<Promotion> reserved) {
 			this.resolution = resolution;
 			this.runsTwo = runsTwo;
-			this.pool = resolution.convention != null ? reservedTo(resolution.convention.getId()) : p -> false;
+			Predicate<Promotion> its = resolution.convention != null ? reservedTo(resolution.convention.getId()) : p -> false;
+			this.pool = reserved != null ? new Listed(reserved, its) : its;
 			this.limit = limit;
 		}
 
@@ -982,9 +989,10 @@ public class PromotionCalculationService {
 
 	/**
 	 * The ticket's convention from the card sent: no card, no resolver or the module off: NONE (no query); else the
-	 * resolver's answer, and with a resolved convention one count of its active reserved promotions (none: no run 2).
+	 * resolver's answer, and with a resolved convention one query: its active reserved promotions (none: no run 2). A1: the
+	 * promotions themselves where a count was read, on the request's day: run 2 reads nothing more.
 	 */
-	private ConventionRun conventionOf(String conventionCardNumber) {
+	private ConventionRun conventionOf(String conventionCardNumber, LocalDate today) {
 		if (conventionResolver == null || !StringUtils.hasText(conventionCardNumber)) {
 			return ConventionRun.NONE;
 		}
@@ -992,27 +1000,31 @@ public class PromotionCalculationService {
 		if (resolution.convention == null) {
 			return resolution.refusal == null ? ConventionRun.NONE : new ConventionRun(resolution, false);
 		}
-		boolean reserved = promotionRepository.countActiveReservedTo(resolution.convention.getId(), LocalDate.now()) > 0;
+		List<Promotion> its = promotionRepository.findActiveReservedTo(resolution.convention.getId(), today);
+		boolean reserved = !its.isEmpty();
 		if (!reserved || resolution.limits == null || conventionUsage == null) {
-			return new ConventionRun(resolution, reserved); // no limit configured: exactly as before L2, nothing counted
+			return new ConventionRun(resolution, reserved, null, its); // no limit configured: exactly as before L2, nothing counted
 		}
 		// Limits L2: the card's counts (two queries); a limit reached: no run 2, the ticket priced public, said
 		ConventionLimitDTO limit = conventionUsage.limitOf(resolution.cardId, resolution.limits, LocalDateTime.now());
-		return new ConventionRun(resolution, !limit.reached(), limit);
+		return new ConventionRun(resolution, !limit.reached(), limit, its);
 	}
 
 	/**
 	 * 3.10.0, B3: the member run's pool: the promotions for members the ticket's one may have (MemberPromotions); null: no
-	 * member run (no member sent: no query; no active promotion for members today: one count, the member not read; no active
-	 * member).
+	 * member run (no member sent: no query; no active promotion for members today: one query, the member not read; no active
+	 * member). A1: the promotions themselves where a count was read, on the request's day: the member run reads nothing more.
 	 */
-	private Predicate<Promotion> memberPoolOf(Long loyaltyMemberId) {
-		if (memberPromotions == null || loyaltyMemberId == null
-				|| promotionRepository.countActiveForMembers(LocalDate.now()) == 0) {
+	private Predicate<Promotion> memberPoolOf(Long loyaltyMemberId, LocalDate today) {
+		if (memberPromotions == null || loyaltyMemberId == null) {
+			return null;
+		}
+		List<Promotion> forMembers = promotionRepository.findActiveForMembers(today);
+		if (forMembers.isEmpty()) {
 			return null;
 		}
 		MemberPromotions.Holder holder = memberPromotions.holderOf(loyaltyMemberId);
-		return holder == null ? null : p -> holder.matches(p) && discountOnly(p);
+		return holder == null ? null : new Listed(forMembers, p -> holder.matches(p) && discountOnly(p));
 	}
 
 	/** 3.12.0: a line with a discount typed by hand: its price before any promotion (the till keeps the discount on it). */
@@ -1286,7 +1298,7 @@ public class PromotionCalculationService {
 		// for (no NAV number, no section, no catégorie, no division...) reads nothing: an item without them reads what it read before.
 		List<Supplier<List<Promotion>>> scopes = new ArrayList<>();
 		for (Level level : Level.values()) {
-			scopes.add(() -> reading.read(level, item, today, reads));
+			scopes.add(() -> reading.read(level, item, pool, reads));
 		}
 
 		ItemPromotions found = new ItemPromotions(today);

@@ -156,7 +156,7 @@ final class PromotionLevels {
 	private Choices choices(Level level, CartLine line, Cart cart) {
 		return cart.reached.computeIfAbsent(level, k -> new java.util.IdentityHashMap<>()).computeIfAbsent(line, k -> {
 			// 3.6.0: the reads shared by the request's runs (each level's keys its own): run 2 reads nothing more
-			List<Promotion> all = engine.reading.read(level, line.item, cart.reads.today, cart.reads);
+			List<Promotion> all = engine.reading.read(level, line.item, cart.pool, cart.reads); // A1: a run's list, or the level's query
 			if (all.isEmpty()) {
 				return new Choices(all, all);
 			}

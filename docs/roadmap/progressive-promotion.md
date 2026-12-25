@@ -264,7 +264,7 @@ answers one row per number of pieces, from 1 to the last step and two more, at o
 | Step | What | Changes an amount? | Proof |
 |---|---|---|---|
 | 1 (built) | The engine in several files | no | recorder, same text, time, suite |
-| A1 | The member's and the convention's promotions read once | no | recorder: same answers, queries the same or fewer |
+| A1 (built) | The member's and the convention's promotions read once | no | recorder: same answers, queries the same or fewer |
 | A2 | A line leaves an "N+M" for the member's or the convention's price | yes, less to pay | the calculator, the known cases, queries and time limits |
 | B1 | Data, the save's rules, the copy to the stores and its hold by version; the engine does not know the kind yet, no card | no | save tests, the hold, recorder |
 | B2 | The engine: cascade, lowest amount, line price, explanation, example | only with such a promotion | the four amounts, the calculator, recorder, time |

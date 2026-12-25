@@ -457,7 +457,7 @@ class PromotionConventionRunsTest {
 		PriceCalculateResponseDTO a = price(1, 1, "MS-0001");
 		assertEquals("MIN-SANTE", a.getConvention().getCode());
 		assertNull(a.getConventionId());
-		assertEquals(1, f.calls.get("countActiveReservedTo").intValue());
+		assertEquals(1, f.calls.get("findActiveReservedTo").intValue());
 	}
 
 	// ─── Speed ──────────────────────────────────────────────────────

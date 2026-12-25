@@ -44,9 +44,12 @@ import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
+import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
 import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO;
+import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
+import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -89,6 +92,22 @@ class PromotionDrawnAnswersRecorder {
 		} catch (RuntimeException e) {
 			return "ERROR " + e.getClass().getName() + ": " + e.getMessage();
 		}
+	}
+
+	/** What each line of a cart pays by its answer, VAT included, in millimes (what the customer pays: the comparisons of two recordings read it). */
+	private static List<Long> paid(PromotionEngineFixture f, List<CartItemDTO> lines, Object cart) {
+		List<Long> paid = new ArrayList<>();
+		if (cart instanceof CartCalculateResponseDTO) {
+			List<PriceCalculateResponseDTO> answers = ((CartCalculateResponseDTO) cart).getLineResults();
+			for (int i = 0; i < lines.size() && i < answers.size(); i++) {
+				paid.add(paid(f, lines.get(i), answers.get(i)));
+			}
+		}
+		return paid;
+	}
+
+	private static long paid(PromotionEngineFixture f, CartItemDTO line, PriceCalculateResponseDTO answer) {
+		return Math.round(Quantities.roundAmount(PromotionCalculationService.paidTtc(answer, f.items.get(line.getItemId()), line.getQuantity())) * 1000);
 	}
 
 	private static final Pattern GROUP_IDS = Pattern.compile("\"groupItemIds\" : \\[ ([0-9, ]+) \\]");
@@ -306,14 +325,19 @@ class PromotionDrawnAnswersRecorder {
 					continue;
 				}
 				String with = name + (given.isEmpty() ? "" : "codes ");
-				out.put(with + "cart", asked(() -> engine.calculateCartPromotion(cartTotal, lines, new ArrayList<>(given), null, card, member)));
+				Object cart = asked(() -> engine.calculateCartPromotion(cartTotal, lines, new ArrayList<>(given), null, card, member));
+				out.put(with + "cart", cart);
+				out.put(with + "paid of the cart", paid(f, lines, cart));
 				out.put(with + "queries of the cart", new TreeMap<>(f.calls) + " item discounts " + f.itemDiscountQueries);
 				for (int i = 0; i < lines.size(); i++) {
 					CartItemDTO line = lines.get(i);
 					out.put(with + "line " + i + " in the cart", asked(() -> engine.calculateItemPrice(line.getItemId(), line.getQuantity(),
 							null, new ArrayList<>(given), lines, card, member)));
-					out.put(with + "line " + i + " alone", asked(() -> engine.calculateItemPrice(line.getItemId(), line.getQuantity(), null,
-							new ArrayList<>(given), null, card, member)));
+					Object alone = asked(() -> engine.calculateItemPrice(line.getItemId(), line.getQuantity(), null,
+							new ArrayList<>(given), null, card, member));
+					out.put(with + "line " + i + " alone", alone);
+					out.put(with + "paid of line " + i + " alone", alone instanceof PriceCalculateResponseDTO
+							? paid(f, line, (PriceCalculateResponseDTO) alone) : -1);
 				}
 				int explained = random.nextInt(lines.size());
 				CartItemDTO line = lines.get(explained);

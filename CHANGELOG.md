@@ -161,6 +161,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   takes 1.3 GB of the server's memory; a file made to block the server is refused at once.
 - The cart pass is faster with several "buy A, get B", a member and a convention card: their choices are counted in the limit of the work
   (the worst drawn cart of 40 lines: 58 ms, 387 before). No log line at DEBUG per price tried any more.
+- **The members' and a convention's promotions read once, no rule changed** (topic 3, A1): a ticket with a loyalty member or a
+  convention card read one count, then its promotions level by level; it now reads them in that one query
+  (`PromotionRepository.findActiveForMembers`, `findActiveReservedTo`) and matches them to the items in memory. No amount moves
+  (the recorder: every answer of 2,000 drawn worlds the same), never more queries and fewer on a quarter of the carts with a member
+  or a card; a cart without them reads exactly what it read (`docs/modules/promotion.md`, "The members' and a convention's
+  promotions read once").
 - **The promotion engine in several files, no rule changed** (topic 3, step 1): `PromotionCalculationService` (3,669 lines) is now the
   class the store calls and eight parts beside it (`PromotionReads`, `PromotionLevels`, `PromotionFreeOffers`, `PromotionCrossOffers`,
   `PromotionLinePrice`, `PromotionExplanation`, `PromoCodeCheck`, `PromotionRules`), every method moved as it was. Proven by a new

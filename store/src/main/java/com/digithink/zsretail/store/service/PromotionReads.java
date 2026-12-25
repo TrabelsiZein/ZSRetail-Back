@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -27,6 +28,7 @@ import com.digithink.zsretail.core.dto.PricingResult;
 import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.PromotionTarget;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
@@ -41,6 +43,10 @@ import com.digithink.zsretail.store.service.PromotionCalculationService.CartLine
  * for an item ({@link Reads}, readLevel), filtered for the day, the hour, the codes and the run (eligible); an item's price
  * before any promotion (pricing: its ERP price and discount, or its own discount); the request's customer. No rule of choice
  * here: {@link PromotionLevels} and {@link PromotionCalculationService} choose.
+ * <p>
+ * A1: the public run reads each level by its query, as before. The members' run and a convention's take their promotions
+ * from one list read at the start of the request ({@link Listed}), matched to each item here, level by level, as the queries
+ * of PromotionRepository would (a change there changes {@link #reaches}; PromotionListedLevelsTest compares the two).
  */
 final class PromotionReads {
 
@@ -228,9 +234,144 @@ final class PromotionReads {
 	 * without those whose soldé condition the item does not meet (the next levels then follow).
 	 */
 	List<Promotion> read(Level level, Item item, LocalDate today, Reads reads) {
-		List<Promotion> found = readLevel(level, item, today, reads);
+		return meeting(readLevel(level, item, today, reads), item, reads);
+	}
+
+	/** A1: the same for a run: the public one by the level's query, the members' or a convention's from its list. */
+	List<Promotion> read(Level level, Item item, Predicate<Promotion> pool, Reads reads) {
+		return pool instanceof Listed ? meeting(listedLevel((Listed) pool, level, item, reads), item, reads)
+				: read(level, item, reads.today, reads);
+	}
+
+	private List<Promotion> meeting(List<Promotion> found, Item item, Reads reads) {
 		return found.stream().allMatch(p -> meetsClearance(p, item, reads)) ? found
 				: found.stream().filter(p -> meetsClearance(p, item, reads)).collect(Collectors.toList());
+	}
+
+	/**
+	 * 3.12.0, topic 3 (A1): the promotions of a run that is not the public one, the members' or a convention's: all read in one
+	 * query at the start of the request (they are few), in the queries' order (the highest priority first), each once. As a
+	 * Predicate it is the run's pool, as before. Its run reads no level: {@link #read(Level, Item, Predicate, Reads)}.
+	 */
+	static final class Listed implements Predicate<Promotion> {
+		private final Predicate<Promotion> run;
+		/** Per level, those the level's query could return: by their scope, or by the column the query reads. */
+		private final Map<Level, List<Promotion>> byLevel = new java.util.EnumMap<>(Level.class);
+		/** Per level and key of the item (readLevel's keys), those that reach it. */
+		private final Map<String, List<Promotion>> known = new HashMap<>();
+
+		Listed(List<Promotion> read, Predicate<Promotion> run) {
+			this.run = run;
+			Set<Long> seen = new java.util.HashSet<>();
+			List<Promotion> once = new ArrayList<>();
+			for (Promotion p : read) { // once per target (the query's join)
+				if (p.getId() == null || seen.add(p.getId())) {
+					once.add(p);
+				}
+			}
+			for (Level level : Level.values()) {
+				List<Promotion> its = once.stream().filter(run).filter(p -> mayBeAt(level, p)).collect(Collectors.toList());
+				if (!its.isEmpty()) {
+					byLevel.put(level, its);
+				}
+			}
+		}
+
+		@Override
+		public boolean test(Promotion p) {
+			return run.test(p);
+		}
+
+		private static boolean mayBeAt(Level level, Promotion p) {
+			switch (level) {
+				case ROW: return p.getItem() != null;
+				case NAV_ITEM: return p.getScope() == PromotionScope.ITEM && p.getNavItemNo() != null;
+				case GROUP: return p.getScope() == PromotionScope.ITEM_GROUP;
+				case SECTION: return p.getScope() == PromotionScope.SECTION;
+				case SUB_FAMILY: return p.getItemSubFamily() != null || p.getScope() == PromotionScope.ITEM_SUBFAMILY;
+				case FAMILY: return p.getItemFamily() != null || p.getScope() == PromotionScope.ITEM_FAMILY;
+				case CATEGORY: return p.getScope() == PromotionScope.CATEGORY;
+				case DIVISION: return p.getScope() == PromotionScope.DIVISION;
+				default: return p.getScope() == PromotionScope.ALL_ITEMS;
+			}
+		}
+	}
+
+	/** The promotions of a run's list at one level for an item, in the list's order; worked out once per key (readLevel's). */
+	private List<Promotion> listedLevel(Listed listed, Level level, Item item, Reads reads) {
+		List<Promotion> at = listed.byLevel.get(level);
+		String key = at == null ? null : keyOf(level, item);
+		if (key == null) {
+			return List.of();
+		}
+		return listed.known.computeIfAbsent(level + ":" + key,
+				k -> at.stream().filter(p -> reaches(level, p, item, reads)).collect(Collectors.toList()));
+	}
+
+	/** What the level reads of the item (readLevel); null: nothing, the level has no promotion for it. */
+	private static String keyOf(Level level, Item item) {
+		String navItemNo = blankToNull(item.getNavItemNo());
+		switch (level) {
+			case ROW: return item.getId() == null ? null : String.valueOf(item.getId());
+			case NAV_ITEM: return item.getId() == null ? null : navItemNo;
+			case GROUP: return item.getId() == null ? null : item.getId() + "/" + navItemNo;
+			case SECTION: return sectionCodeOf(item);
+			case SUB_FAMILY: return item.getItemSubFamily() == null ? null : String.valueOf(item.getItemSubFamily().getId());
+			case FAMILY: return item.getItemFamily() == null ? null : String.valueOf(item.getItemFamily().getId());
+			case CATEGORY: return categoryCodeOf(item);
+			case DIVISION: return divisionCodeOf(item);
+			default: return "";
+		}
+	}
+
+	/**
+	 * A1: would the level's query (PromotionRepository.findActiveBy...) return this promotion for the item? p is active and
+	 * valid today (its list's query). An item group by the item's own groups (the cascade's reads, shared with the public
+	 * run): its items are never loaded.
+	 */
+	private boolean reaches(Level level, Promotion p, Item item, Reads reads) {
+		switch (level) {
+			case ROW:
+				return Objects.equals(p.getItem().getId(), item.getId());
+			case NAV_ITEM:
+				return same(blankToNull(item.getNavItemNo()), p.getNavItemNo());
+			case GROUP:
+				return contains(readLevel(Level.GROUP, item, reads.today, reads), p);
+			case SECTION:
+				return p.getItemSection() != null && same(sectionCodeOf(item), p.getItemSection().getCode())
+						|| among(p, PromotionScope.SECTION, sectionCodeOf(item));
+			case SUB_FAMILY:
+				return p.getItemSubFamily() != null && Objects.equals(p.getItemSubFamily().getId(), item.getItemSubFamily().getId())
+						|| among(p, PromotionScope.ITEM_SUBFAMILY, item.getItemSubFamily().getCode());
+			case FAMILY:
+				return p.getItemFamily() != null && Objects.equals(p.getItemFamily().getId(), item.getItemFamily().getId())
+						|| among(p, PromotionScope.ITEM_FAMILY, item.getItemFamily().getCode());
+			case CATEGORY:
+				return p.getItemCategory() != null && same(categoryCodeOf(item), p.getItemCategory().getCode())
+						|| among(p, PromotionScope.CATEGORY, categoryCodeOf(item));
+			case DIVISION:
+				return among(p, PromotionScope.DIVISION, divisionCodeOf(item));
+			default:
+				return true;
+		}
+	}
+
+	/** The promotion is of this scope and one of its targets, of that level, has this code. */
+	private static boolean among(Promotion p, PromotionScope level, String code) {
+		if (p.getScope() != level || p.getTargets() == null) {
+			return false;
+		}
+		for (PromotionTarget target : p.getTargets()) {
+			if (target.getLevel() == level && same(code, target.getCode())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Two codes are the same as the database compares them: in any case, the spaces at the end left out. */
+	private static boolean same(String a, String b) {
+		return a != null && b != null && a.stripTrailing().equalsIgnoreCase(b.stripTrailing());
 	}
 
 	/**
@@ -296,31 +437,6 @@ final class PromotionReads {
 			}
 			default:
 				return reads.computeIfAbsent("all", key -> engine.promotionRepository.findActiveByScope(PromotionScope.ALL_ITEMS, today));
-		}
-	}
-
-	/**
-	 * Does the promotion, read at this level, target this item (the lines counted in its Q)? 3.10.0: its soldé condition
-	 * too. Not for the level GROUP (resolveCart).
-	 */
-	private boolean matches(Level level, Promotion p, Item item, Reads reads) {
-		if (!meetsClearance(p, item, reads)) {
-			return false;
-		}
-		String navItemNo = blankToNull(item.getNavItemNo());
-		switch (level) {
-			case ROW:
-				return p.getItem() != null && Objects.equals(p.getItem().getId(), item.getId());
-			case NAV_ITEM:
-				return navItemNo != null && navItemNo.equals(p.getNavItemNo());
-			case SECTION:
-			case SUB_FAMILY:
-			case FAMILY:
-			case CATEGORY:
-			case DIVISION:
-				return matchesLevel(p, item);
-			default:
-				return true;
 		}
 	}
 
