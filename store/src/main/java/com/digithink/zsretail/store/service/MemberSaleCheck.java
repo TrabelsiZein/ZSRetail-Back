@@ -202,7 +202,8 @@ public class MemberSaleCheck {
 				continue;
 			}
 			double asked = discountOf(line, paying);
-			double allowed = answer == null ? 0.0 : LineDiscounts.money(gross(line, pieces), answer.getDiscountPercentage(),
+			double allowed = answer == null ? 0.0 : LineDiscounts.money(gross(line, PromotionRules.paidPieces(pieces,
+					answer.getFreeQuantity() != null ? answer.getFreeQuantity() : 0)), answer.getDiscountPercentage(),
 					answer.getDiscountAmount()) + freeOf(line, answer.getFreeQuantity());
 			if (asked > allowed + TOLERANCE) {
 				throw changed(promotion, line.getItemId(), asked, allowed);

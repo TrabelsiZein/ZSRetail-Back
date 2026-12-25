@@ -13,7 +13,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   Given once the cart is priced: one piece of B per N of A, repeated; a piece is never both bought and given (A and B the same
   group, N = 2, -50 %: 60 + 40 + 30 pay 115, 6 pieces at 60 pay 300); the gift is the cheapest piece of B (60 + 40 of A, 80 + 50
   of B at -50 %: 205), never on a line an "N+M", a progressive promotion or a "buy A, get B" has; a discount typed by hand on
-  the cheapest piece: no gift, and the answer says it; a piece whose own price is lower keeps it and the offer is used. The
+  the cheapest piece: no gift, and the answer says it; a piece whose own price is lower keeps it and the offer is used. A free
+  gift takes no discount away from the other pieces of its line (3 at 100, a member at -20 %, one free: 160, on one line or on
+  several); a gift at a percentage is the line's one discount, against its own (3 at 100 with 20 %, one at -50 %: 240). The
   cart's answer says the gift on its line (`giftQuantity`, `giftPercentage`) and what each offer did (`linkedOffers`). The
   sale save prices such a ticket again (409 `PROMOTION_SALE_PRICE_CHANGED`), a table's bill with one is paid at once. Refused
   at the save: 400 `PROMOTION_LINKED_PART`, `PROMOTION_LINKED_BENEFIT`, `PROMOTION_LINKED_NOT_ALLOWED`. A store below 3.12.0
@@ -281,8 +283,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ### DB script
 - Section `promotion-linked`: the table `promotion_part` (the articles of a linked offer: to buy, the gift) and the column
   `promotion.gift_label`, empty for every promotion of before. On a store and on a headoffice, before the WAR.
-- Section `return-with-gift-right`: `till:return-with-gift` for the roles ADMIN and RESPONSIBLE of a store that hold
-  `till:make-return`. Run again, it gives the right back to those two roles.
+- Section `return-with-gift-right`: `till:return-with-gift` for the roles ADMIN and RESPONSIBLE of a store, the first time
+  only (kept in the database's extended property `zsretail.return-with-gift-right`): a right taken away stays away.
 - Section `promotion-per-piece`: the column `promotion.discount_per_piece`, empty for every promotion of before (once for the
   line), on a store and on a head office. **A database already at 3.12.0 runs the script again before the back end** (a read of
   a promotion names the column).

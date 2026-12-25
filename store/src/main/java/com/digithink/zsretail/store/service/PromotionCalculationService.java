@@ -302,7 +302,7 @@ public class PromotionCalculationService {
 				prices = linePrices(cart, oneCart, member, convention, run);
 			}
 		}
-		run.gifts = gifts.give(lines, oneCart, prices, reads); // 3.12.0: the linked offers, when the offers were read
+		run.gifts = gifts.give(lines, oneCart, prices, convention, reads); // 3.12.0: the linked offers, when the offers were read
 		run.cart = cart;
 		run.offersRead = offersRead;
 		run.publicFound = oneCart.get(self);
@@ -636,7 +636,8 @@ public class PromotionCalculationService {
 		}
 		cart.chosen = choice;
 		linePrices(cart, found, choice, member, convention, runs, trace).forEach((line, priced) -> prices.put(line,
-				before == null ? priced : new Priced(line.item, line.quantity, before.get(line).answer, priced.answer)));
+				before == null ? priced : new Priced(line.item, line.quantity, before.get(line).answer, priced.answer, priced.ofMember,
+						priced.ofConvention)));
 		return prices;
 	}
 
@@ -1007,7 +1008,7 @@ public class PromotionCalculationService {
 			}
 		}
 		// 3.12.0: the linked offers, once every line has its price: a line that receives a gift gets its new one
-		List<com.digithink.zsretail.store.dto.LinkedOfferDTO> said = gifts.give(lines, resolved, prices, reads).offers;
+		List<com.digithink.zsretail.store.dto.LinkedOfferDTO> said = gifts.give(lines, resolved, prices, convention, reads).offers;
 		response.setLinkedOffers(said.isEmpty() ? null : said);
 		response.setCrossProductAdjustments(cross.crossMessages(cartItems, offers, cart, resolved));
 		for (CartLine line : lines) {
@@ -1048,12 +1049,26 @@ public class PromotionCalculationService {
 		final BigDecimal quantity;
 		final PriceCalculateResponseDTO baseAnswer;
 		final PriceCalculateResponseDTO answer;
+		/** What the member's and the convention's runs found for the line (null: they do not price it), for a gift on it (withFree). */
+		final ItemPromotions ofMember, ofConvention;
 
 		Priced(Item item, BigDecimal quantity, PriceCalculateResponseDTO baseAnswer, PriceCalculateResponseDTO answer) {
+			this(item, quantity, baseAnswer, answer, null, null);
+		}
+
+		Priced(Item item, BigDecimal quantity, PriceCalculateResponseDTO baseAnswer, PriceCalculateResponseDTO answer,
+				ItemPromotions ofMember, ItemPromotions ofConvention) {
 			this.item = item;
 			this.quantity = quantity;
 			this.baseAnswer = baseAnswer;
 			this.answer = answer;
+			this.ofMember = ofMember;
+			this.ofConvention = ofConvention;
+		}
+
+		/** The pieces the line pays: a gift of a linked offer may be free on a line at the member's or the convention's price. */
+		BigDecimal paidPieces() {
+			return PromotionRules.paidPieces(quantity, answer.getFreeQuantity() != null ? answer.getFreeQuantity() : 0);
 		}
 	}
 
@@ -1110,8 +1125,8 @@ public class PromotionCalculationService {
 		for (int i = 0; i < counted.size(); i++) {
 			Priced p = counted.get(i);
 			if (p.answer.getConventionId() != null) { // a convention line: D1 + g (D2 - D1)
-				double d1 = lineDiscount(p.baseAnswer, p.item, p.quantity);
-				double d2 = lineDiscount(p.answer, p.item, p.quantity);
+				double d1 = lineDiscount(p.baseAnswer, p.item, p.paidPieces());
+				double d2 = lineDiscount(p.answer, p.item, p.paidPieces());
 				p.answer.setDiscountPercentage(null);
 				p.answer.setPromotionExtraPercentage(null); // 3.11.0: a share of the price, no longer "50 % then 20 %"
 				p.answer.setDiscountAmount(Quantities.roundAmount(d1 + g * (d2 - d1)));
@@ -1340,19 +1355,48 @@ public class PromotionCalculationService {
 	 */
 	private Priced best(Item item, BigDecimal quantity, PricingResult pricing, PriceCalculateResponseDTO publicAnswer,
 			ItemPromotions publicFound, ItemPromotions ofMember, ItemPromotions ofConvention, ConventionRun convention) {
+		return best(item, quantity, quantity, pricing, publicAnswer, publicFound, ofMember, ofConvention, convention);
+	}
+
+	/** paid: the pieces the line pays, its free ones left out (withFree): what the discounts are compared on. */
+	private Priced best(Item item, BigDecimal quantity, BigDecimal paid, PricingResult pricing, PriceCalculateResponseDTO publicAnswer,
+			ItemPromotions publicFound, ItemPromotions ofMember, ItemPromotions ofConvention, ConventionRun convention) {
 		PriceCalculateResponseDTO base = publicAnswer;
 		if (ofMember != null) {
-			base = merged(item, quantity, base, publicFound, linePrice.price(item, quantity, pricing, ofMember));
+			base = merged(item, paid, base, publicFound, linePrice.price(item, quantity, pricing, ofMember));
 		}
 		PriceCalculateResponseDTO answer = base;
 		if (ofConvention != null) {
-			answer = merged(item, quantity, base, publicFound, linePrice.price(item, quantity, pricing, ofConvention));
+			answer = merged(item, paid, base, publicFound, linePrice.price(item, quantity, pricing, ofConvention));
 			if (answer != base) {
 				answer.setConventionId(convention.id());
 				answer.setConventionCode(convention.code());
 			}
 		}
-		return new Priced(item, quantity, base, answer);
+		return new Priced(item, quantity, base, answer, ofMember, ofConvention);
+	}
+
+	/**
+	 * 3.12.0, the linked offers (PromotionGifts): the line with so many of its pieces free by this offer, the other ones at the best
+	 * price they have: public, the member's or the convention's (one discount per piece). held: the line's price without the gift.
+	 */
+	Priced withFree(CartLine line, ItemPromotions found, Priced held, CrossOffer offer, int free, ConventionRun convention, Reads reads) {
+		List<ItemPromotions> runs = java.util.stream.Stream.of(found, held.ofMember, held.ofConvention).filter(Objects::nonNull)
+				.collect(Collectors.toList());
+		runs.forEach(run -> { // a line with a "buy A, get B" never has a gift: there is none to keep, but the one left (crossLeft)
+			run.cross = offer;
+			run.crossFree = free;
+		});
+		try {
+			PricingResult pricing = reading.pricing(line.item, line.quantity, reads);
+			return best(line.item, line.quantity, PromotionRules.paidPieces(line.quantity, free), pricing,
+					linePrice.price(line.item, line.quantity, pricing, found), found, held.ofMember, held.ofConvention, convention);
+		} finally {
+			runs.forEach(run -> {
+				run.cross = null;
+				run.crossFree = 0;
+			});
+		}
 	}
 
 	/**

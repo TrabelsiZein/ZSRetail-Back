@@ -200,6 +200,30 @@ class PromotionLinkedSaleTest {
 	}
 
 	@Test
+	@DisplayName("A free gift on a line with 20 % of its own: 60 + 40 + 2 pieces at 50, one free: 140, the paid piece under its own promotion, the"
+			+ " free one under the offer; 30 % sent is refused: 20 % is allowed on the paid piece only, not on the free one")
+	void freeGiftOnADiscountedLine() throws Exception {
+		offer.setActive(false);
+		Promotion free = offer(null);
+		Promotion own = engine.onItem(engine.percent("OWN", com.digithink.zsretail.core.model.enumeration.PromotionScope.ITEM, 20),
+				items[3].getId());
+		f.promotions.put(own.getId(), own);
+		SalesHeader saved = f.sales.processCompleteSale(ticket(cart(0, 1, 1, 1, 3, 2)), f.cashier);
+		assertEquals(140.0, saved.getTotalAmount(), 1e-9);
+		List<SalesLine> lines = f.linesOf(saved);
+		assertSame(own, lines.get(2).getPromotion());
+		assertEquals(40.0, lines.get(2).getLineTotalIncludingVat(), 1e-9);
+		assertSame(free, lines.get(3).getPromotion());
+		ProcessSaleRequestDTO more = ticket(cart(0, 1, 1, 1, 3, 2));
+		SaleLineDTO line = more.getLines().get(2);
+		line.setDiscountPercentage(30.0);
+		line.setLineTotalIncludingVat(35.0);
+		MemberSaleRefusal refusal = assertThrows(MemberSaleRefusal.class, () -> f.sales.processCompleteSale(more, f.cashier));
+		assertEquals(65.0, refusal.getParams().get("sent"));
+		assertEquals(60.0, refusal.getParams().get("allowed"));
+	}
+
+	@Test
 	@DisplayName("\"A + B gives C free\": 60 + 80 + the piece at 20 free: the saved ticket is 140, the gift a free line under the offer;"
 			+ " the same ticket without the piece of B is refused")
 	void aAndBGiveC() throws Exception {

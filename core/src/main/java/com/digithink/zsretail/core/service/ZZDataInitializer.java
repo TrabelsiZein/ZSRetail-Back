@@ -219,7 +219,6 @@ public class ZZDataInitializer {
 			wanted.addAll(EVENT_LOG_ADMIN_PERMISSIONS); // 3.4.0, event log step 6: the Journal page
 			wanted.addAll(TICKET_TEMPLATE_ADMIN_PERMISSIONS); // 3.5.0, ticket templates step 2: "Modèles de tickets"
 			wanted.addAll(CASH_MOVEMENT_PERMISSIONS); // 3.2.0, POS machines step 5: the cash movements at the till
-			wanted.addAll(GIFT_RETURN_PERMISSIONS); // 3.12.0: a return that leaves the gift of a linked offer
 			wanted.add(OPEN_MACHINE_SESSION_PERMISSION); // 3.9.0: open the session of a POS machine
 			// 3.6.0: removing a cart line, emptying the cart (an administrator's badge opens them even where
 			// db/3.6.0/update.sql was not run)
@@ -408,9 +407,9 @@ public class ZZDataInitializer {
 
 	/**
 	 * 3.12.0, the linked offers: the right to return another line of a ticket while the gift of a linked offer is not
-	 * returned (till:return-with-gift). As the cash movement's: ADMIN and RESPONSIBLE of a new store database; ADMIN of every
-	 * store at each start; a role of before gets it from db/3.12.0/update.sql, section return-with-gift-right (ADMIN and
-	 * RESPONSIBLE). Never the cashier's by default: the responsible's badge is asked.
+	 * returned (till:return-with-gift). ADMIN and RESPONSIBLE of a new store database; those of a database of before get it from
+	 * db/3.12.0/update.sql, section return-with-gift-right, once. Never given back at a start, to ADMIN either: a right the
+	 * store took away stays away. Never the cashier's by default: the responsible's badge is asked.
 	 */
 	static final Set<String> GIFT_RETURN_PERMISSIONS = new HashSet<>(
 			Arrays.asList(BadgePermission.RETURN_WITH_GIFT.key()));

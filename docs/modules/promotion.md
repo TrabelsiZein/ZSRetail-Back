@@ -1493,10 +1493,15 @@ the linked offers have their own data and their own pass.
   - **A discount typed by hand** is not passed over: when the cheapest piece is on such a line there is no gift, the offer is
     used, and the answer says it (`typedDiscount`, with the article): the cashier takes the typed discount off. Otherwise 1 %
     typed on the cheap piece would make the dear one free. A typed line of A still buys.
-  - **The line that receives the gift** is priced as a line given a free piece by "buy A, get B": its other pieces at the
-    line's public price (its promotion, the ERP's discount or the item's own). It is kept only when the line then pays less
-    than before. Else the line keeps its price (a promotion of its own on that piece that gives more, the member's or the
-    convention's price) and **the offer is used all the same** (`keptOwnPrice`): the gift does not jump to another piece.
+  - **The line of a free gift**: one discount per piece. Its other pieces keep the best price they have, the member's and the
+    convention's too, worked out on the pieces paid: 3 pieces at 100, a member at -20 %, one free: 160; 2 pieces at 100 with
+    their own 20 %, one free: 80; the same on one line or on several (an amount once for the line is once for each line,
+    as always). ("Buy A, get B free" is not changed: its line is at the public price, 200 for that member.)
+  - **The line of a gift at a percentage**: one discount for the line, the gift's or the line's own (its promotion, the ERP's
+    discount, the item's own, the member's or the convention's price), the bigger one in money, as a "buy A, get B" at a
+    percentage. 3 pieces at 100 with their own 20 %, one at -50 %: 240 (60 against 50).
+  - When the line's own discount is as big or bigger, the line keeps it and **the offer is used all the same**
+    (`keptOwnPrice`): the gift does not jump to another piece.
   - **One piece, one offer**: a piece an offer chose is not chosen by the next one; a line holds the gift of one offer.
   - **"A + B gives C free"**: one piece of A and one piece of B, **two different pieces** (one piece of an article that is in
     both lists buys nothing, two do), give **one** piece of C, free, **once per ticket** whatever the pieces. The gift follows
@@ -1507,10 +1512,10 @@ the linked offers have their own data and their own pass.
     promotion comes after, on what is left: the first cart with 10 % on the ticket pays 162.
 - **The cart's answer** (`POST /price-calculate/cart`):
   - a free gift: the line's `freeQuantity` and `freePromotionId` (the offer), as the free pieces of a "buy A, get B"; its
-    own promotion stays on the paid pieces; `giftQuantity`;
+    own promotion stays on the paid pieces, with `memberPrice` or `conventionId` when it is one of those; `giftQuantity`;
   - a gift at a percentage: one `discountAmount` for the line, VAT included, under the offer (`promotionId`,
-    `promotionType = LINKED_OFFER`, source `PROMOTION`): what the other pieces take off and the percentage of the given
-    piece (3 pieces at 50 with 30 % of their own, one at -50 %: 55); `giftQuantity` and `giftPercentage`;
+    `promotionType = LINKED_OFFER`, source `PROMOTION`): the percentage of the given pieces, the line's only discount;
+    `giftQuantity` and `giftPercentage`;
   - `linkedOffers`, only when an offer has something to say: `{promotionId, promotionName, promotionCode, benefitType,
     discountPercentage, giftLabel, given, available, keptOwnPrice, typedDiscount, typedDiscountItemId,
     typedDiscountItemName}`. `given`: pieces given; `available`: gifts bought and not taken (one more piece of B would be

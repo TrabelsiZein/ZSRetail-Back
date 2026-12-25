@@ -4,7 +4,6 @@ import static com.digithink.zsretail.store.service.PromotionRules.PUBLIC;
 import static com.digithink.zsretail.store.service.PromotionRules.paidTtc;
 import static com.digithink.zsretail.store.service.PromotionRules.takenByPieces;
 
-import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -17,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import com.digithink.zsretail.core.dto.PricingResult;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.PromotionPart;
@@ -29,6 +29,7 @@ import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
 import com.digithink.zsretail.store.dto.LinkedOfferDTO;
 import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
 import com.digithink.zsretail.store.service.PromotionCalculationService.CartLine;
+import com.digithink.zsretail.store.service.PromotionCalculationService.ConventionRun;
 import com.digithink.zsretail.store.service.PromotionCalculationService.Priced;
 import com.digithink.zsretail.store.service.PromotionCrossOffers.CrossOffer;
 import com.digithink.zsretail.store.service.PromotionLinePrice.ItemPromotions;
@@ -50,15 +51,16 @@ import com.digithink.zsretail.store.service.PromotionReads.Reads;
  * cart. Never on a line an "N+M", a progressive promotion, a "buy A, get B" or another offer has: the next cheapest piece
  * then. A line with a discount typed by hand is not passed over: when its piece is the cheapest there is no gift
  * (TYPED_DISCOUNT), the discount must be taken off first.</li>
- * <li>The line that receives the gift: its other pieces at the line's public price (its promotion, the ERP's discount or
- * the item's own), as a line given a free piece by "buy A, get B". It is kept only when the line then pays less than it
- * paid (its member's or convention's price, or a promotion on the given piece itself): else the line keeps its price and
- * the offer is used all the same (OWN_PRICE_BETTER).</li>
+ * <li>A free gift: the other pieces of its line keep their price, the member's or the convention's too (one discount per
+ * piece): 3 pieces at 100, a member at -20 %, one free: 160, on one line or on three.</li>
+ * <li>A gift at a percentage: one discount for the line, the gift's or the line's own, the bigger one in money, as a "buy A,
+ * get B" at a percentage. When the line's own is as big, it keeps its price and the offer is used all the same
+ * (OWN_PRICE_BETTER): 3 pieces at 100 with 20 % of their own, one at -50 %: 240.</li>
  * <li>Offer 5, "A + B gives C free" (an offer with a second list to buy, parts BUY_2): one piece of A and one piece of B,
  * two different pieces, give one piece of C, free, once per ticket. The same rules for the gift: the cheapest piece of C
  * that is neither of the two (40 in A and C, 80 in B: no gift; with a piece of C at 30: the piece at 30).</li>
- * <li>The answer: free pieces as those of "buy A, get B" (freeQuantity, freePromotionId); a percentage as one amount for
- * the line under the offer's promotion; giftQuantity (and giftPercentage) on the line.</li>
+ * <li>The answer: free pieces as those of "buy A, get B" (freeQuantity, freePromotionId), beside the promotion of the paid ones;
+ * a percentage as one amount for the line under the offer's promotion; giftQuantity (and giftPercentage) on the line.</li>
  * </ul>
  */
 final class PromotionGifts {
@@ -198,7 +200,8 @@ final class PromotionGifts {
 	 * The offers' gifts on a cart that is priced: found, what the public run found for each line; prices, each line's price, where
 	 * a line that receives a gift gets its new one. Nothing without an offer.
 	 */
-	Given give(List<CartLine> lines, Map<CartLine, ItemPromotions> found, Map<CartLine, Priced> prices, Reads reads) {
+	Given give(List<CartLine> lines, Map<CartLine, ItemPromotions> found, Map<CartLine, Priced> prices, ConventionRun convention,
+			Reads reads) {
 		if (reads.linked == null || reads.linked.isEmpty() || lines == null) {
 			return Given.NONE;
 		}
@@ -212,13 +215,13 @@ final class PromotionGifts {
 		Set<CartLine> holding = new HashSet<>(); // the lines that hold the gift of an offer
 		Map<CartLine, Integer> used = new HashMap<>(); // the pieces an offer chose: given, or left at their own price
 		for (Offer offer : reads.linked) {
-			give(offer, lines, found, prices, reads, worth, holding, used, given);
+			give(offer, lines, found, prices, convention, reads, worth, holding, used, given);
 		}
 		return given;
 	}
 
-	private void give(Offer offer, List<CartLine> lines, Map<CartLine, ItemPromotions> found, Map<CartLine, Priced> prices, Reads reads,
-			Map<CartLine, Long> worth, Set<CartLine> holding, Map<CartLine, Integer> used, Given given) {
+	private void give(Offer offer, List<CartLine> lines, Map<CartLine, ItemPromotions> found, Map<CartLine, Priced> prices,
+			ConventionRun convention, Reads reads, Map<CartLine, Long> worth, Set<CartLine> holding, Map<CartLine, Integer> used, Given given) {
 		Set<CartLine> buying = new HashSet<>();
 		int bought = 0;
 		boolean pair = offer.pair();
@@ -272,9 +275,13 @@ final class PromotionGifts {
 		int received = 0, kept = 0;
 		for (Map.Entry<CartLine, Integer> one : chosen.entrySet()) {
 			CartLine line = one.getKey();
-			PriceCalculateResponseDTO with = answer(offer, line, one.getValue(), found.get(line), reads);
-			if (PromotionFreeOffers.paid(line, with) < PromotionFreeOffers.paid(line, prices.get(line).answer)) {
-				prices.put(line, new Priced(line.item, line.quantity, with, with));
+			Priced with = offer.free()
+					? engine.withFree(line, found.get(line), prices.get(line), new CrossOffer(offer.promotion, null, Set.of()), one.getValue(),
+							convention, reads)
+					: atPercentage(offer, line, one.getValue(), reads);
+			if (PromotionFreeOffers.paid(line, with.answer) < PromotionFreeOffers.paid(line, prices.get(line).answer)) {
+				with.answer.setGiftQuantity(one.getValue());
+				prices.put(line, with);
 				holding.add(line);
 				received += one.getValue();
 				given.note(line, offer, GIVEN);
@@ -312,49 +319,23 @@ final class PromotionGifts {
 	}
 
 	/**
-	 * The line with so many of its pieces given by the offer: free, as the free pieces of a "buy A, get B" (the other pieces at
-	 * the line's public price, a fixed amount or an extra counted on them only); or at the offer's percentage: one amount for
-	 * the line, VAT included, to the millime: what the other pieces take off as above, and the percentage of each given piece.
+	 * The line with so many of its pieces at the offer's percentage: one amount for the line, VAT included, to the millime, in the
+	 * place of any other discount of the line, as a "buy A, get B" at a percentage.
 	 */
-	private PriceCalculateResponseDTO answer(Offer offer, CartLine line, int pieces, ItemPromotions found, Reads reads) {
-		CrossOffer cross = found.cross, left = found.crossLeft;
-		int free = found.crossFree;
-		double amount = found.crossAmount;
-		PriceCalculateResponseDTO answer;
-		found.cross = new CrossOffer(offer.promotion, null, Set.of());
-		found.crossFree = pieces;
-		try {
-			answer = engine.freeOffers.answerOf(line, found, reads);
-		} finally {
-			found.cross = cross;
-			found.crossLeft = left;
-			found.crossFree = free;
-			found.crossAmount = amount;
-		}
-		answer.setGiftQuantity(pieces);
-		if (offer.free()) {
-			return answer;
-		}
+	private Priced atPercentage(Offer offer, CartLine line, int pieces, Reads reads) {
 		Promotion p = offer.promotion;
-		int vat = line.item.getDefaultVAT() != null ? line.item.getDefaultVAT() : 0;
-		double unit = (answer.getUnitPrice() != null ? answer.getUnitPrice() : 0.0) * (1 + (vat / 100.0));
-		double others = paidTtc(answer, line.item, line.quantity);
-		double gift = Quantities.lineAmount(unit, BigDecimal.valueOf(pieces)) * (1 - p.getDiscountPercentage() / 100.0);
-		answer.setFreeQuantity(null);
-		answer.setFreeQuantityAvailable(null);
-		answer.setFreePromotionId(null);
-		answer.setFreePromotionName(null);
-		answer.setDiscountPercentage(null);
-		answer.setDiscountAmount(Quantities.roundAmount(Math.max(0.0, Quantities.lineAmount(unit, line.quantity) - others - gift)));
-		answer.setDiscountAmountPerPiece(null);
-		answer.setPromotionExtraPercentage(null);
-		answer.setMemberPrice(null);
+		PricingResult pricing = engine.reading.pricing(line.item, line.quantity, reads);
+		PriceCalculateResponseDTO answer = new PriceCalculateResponseDTO();
+		answer.setItemId(line.item.getId());
+		answer.setPriceIncludesVat(pricing.getPriceIncludesVat());
+		answer.setUnitPrice(pricing.getUnitPrice());
+		answer.setDiscountAmount(new CrossOffer(p, null, Set.of()).discount(line, pricing.getUnitPrice(), pieces));
 		answer.setPromotionId(p.getId());
 		answer.setPromotionName(p.getName());
 		answer.setPromotionCode(p.getCode());
 		answer.setPromotionType(p.getPromotionType().name());
 		answer.setSource("PROMOTION");
 		answer.setGiftPercentage(p.getDiscountPercentage());
-		return answer;
+		return new Priced(line.item, line.quantity, answer, answer);
 	}
 }

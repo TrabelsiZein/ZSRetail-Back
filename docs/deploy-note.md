@@ -414,9 +414,9 @@ The progressive promotion, the fixed amount per piece and the linked offers (`do
   and `promotion-linked` of `db/3.12.0/update.sql` add columns to `promotion` that every read of a promotion names, and the
   table `promotion_part`. A database already at 3.12.0 runs the script again (it can be run twice).
 - **The new till right `till:return-with-gift`** (a return of a line of a ticket whose gift is not returned): the section
-  `return-with-gift-right` gives it to the roles ADMIN and RESPONSIBLE of a store that hold `till:make-return`; a cashier asks
-  a responsible's badge. A store that wants its cashiers to do it alone gives the right on the Roles page. Run again, the
-  section gives it back to those two roles.
+  `return-with-gift-right` gives it to the roles ADMIN and RESPONSIBLE of a store, the first time only; a cashier asks a
+  responsible's badge. A store that wants its cashiers to do it alone gives the right on the Roles page. A right taken away
+  there stays away, whatever runs again. Other roles that hold `till:make-return`: give it to them on the Roles page.
 - **A store older than 3.12.0 never receives one of these promotions from its headoffice**: it could not read a progressive
   promotion nor a linked offer, and it would take an amount per piece once for the line. Its code goes to it as removed; the page of the
   promotion's stores names the stores that do not receive it; the store gets it by itself at its first heartbeat after its

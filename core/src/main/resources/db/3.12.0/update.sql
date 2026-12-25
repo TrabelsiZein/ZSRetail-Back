@@ -277,16 +277,26 @@ GO
 
 -- >>> section return-with-gift-right
 -- 3.12.0, the linked offers (docs/modules/badge-permissions.md): the till right "Retourner un article sans le cadeau de son
--- offre" (till:return-with-gift), given to the roles ADMIN and RESPONSIBLE of a store where they lack it (a role that holds
--- till:make-return: no role of a head office does). Never POS_USER: a cashier asks the responsible's badge. Can be run again:
--- a role it was taken from on the Roles page gets it back only if this script runs again (as till:cash-movement, 3.2.0). A
--- new store database gets it from the application (ZZDataInitializer), ADMIN of every store at each start.
-IF OBJECT_ID(N'app_role_permission', N'U') IS NOT NULL AND OBJECT_ID(N'app_role', N'U') IS NOT NULL
+-- offre" (till:return-with-gift), given to the roles ADMIN and RESPONSIBLE of a store (its table cashier_change), once: when
+-- the right is created. Never POS_USER: a cashier asks the responsible's badge. A right taken away on the Roles page stays
+-- away: nothing is given when a role holds it, nor when this section already ran, which the database keeps in its extended
+-- property zsretail.return-with-gift-right (both roles may have lost it). A new store database gets the right from the
+-- application (ZZDataInitializer), which never gives it back at a start.
+IF OBJECT_ID(N'cashier_change', N'U') IS NULL
+	PRINT N'3.12.0 return-with-gift-right: not a store database, no right given.';
+ELSE IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 0 AND name = N'zsretail.return-with-gift-right')
+		OR EXISTS (SELECT 1 FROM app_role_permission WHERE permission_key = N'till:return-with-gift')
+	PRINT N'3.12.0 return-with-gift-right: created before, nothing given (the Roles page keeps its choices).';
+ELSE
+BEGIN
 	INSERT INTO app_role_permission (role_id, permission_key)
-	SELECT r.id, N'till:return-with-gift' FROM app_role r
-	WHERE r.name IN (N'ADMIN', N'RESPONSIBLE')
-		AND EXISTS (SELECT 1 FROM app_role_permission p WHERE p.role_id = r.id AND p.permission_key = N'till:make-return')
-		AND NOT EXISTS (SELECT 1 FROM app_role_permission p WHERE p.role_id = r.id AND p.permission_key = N'till:return-with-gift');
+	SELECT r.id, N'till:return-with-gift' FROM app_role r WHERE r.name IN (N'ADMIN', N'RESPONSIBLE');
+	PRINT N'3.12.0 return-with-gift-right: ' + CAST(@@ROWCOUNT AS nvarchar(10)) + N' role(s).';
+END
+GO
+IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 0 AND name = N'zsretail.return-with-gift-right')
+	EXEC sys.sp_addextendedproperty @name = N'zsretail.return-with-gift-right', @value = N'3.12.0';
 GO
 -- <<< section return-with-gift-right
 

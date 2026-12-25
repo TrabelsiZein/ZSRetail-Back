@@ -5,12 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
@@ -19,12 +21,20 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.digithink.zsretail.core.convention.model.Convention;
+import com.digithink.zsretail.core.convention.model.ConventionCard;
 import com.digithink.zsretail.core.model.ItemFamily;
+import com.digithink.zsretail.core.model.LoyaltyMember;
+import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.convention.enumeration.ConventionCardStatus;
+import com.digithink.zsretail.core.convention.enumeration.ConventionStatus;
 import com.digithink.zsretail.core.model.enumeration.PromotionAfterLast;
 import com.digithink.zsretail.core.model.enumeration.PromotionPartLevel;
 import com.digithink.zsretail.core.model.enumeration.PromotionPartRole;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
+import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
+import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO;
 import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
 import com.digithink.zsretail.store.dto.LinkedOfferDTO;
@@ -35,18 +45,24 @@ import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
  * calculator written apart, piece by piece, in millimes, that knows nothing of the engine. 8 items (famille F1: 1 to 3, F2: 4
  * to 6, none: 7 and 8), each with nothing, a percentage, a "buy N, get M free" or a progressive promotion of its own; 1 to 3
  * offers, "for N pieces of A, one piece of B" (free or at a percentage, A and B by familles or by articles, overlapping or
- * not, of different priorities) and one in three "A + B gives C free" (once per ticket); carts of 1 to 6 lines, each item once, some with a discount typed by hand. The total, what
+ * not, of different priorities) and one in three "A + B gives C free" (once per ticket); carts of 1 to 6 lines, each item once, some with a discount typed by hand. An item without a
+ * "buy N, get M free" nor a progressive promotion may also have a discount of its own, a price for members and one for a
+ * convention: a ticket has a member, a card, both or none. The total, what
  * each offer says (given, kept at its own price, lost to a typed discount, still to add), and the same in any order of the
- * lines.
+ * lines; with one offer whose gift is free, the same total with the pieces of each line on several lines.
  */
 class PromotionLinkedDrawnCartsTest {
 
 	private static final int[] PRICES = { 10, 20, 30, 40, 50, 60, 80, 100 };
-	private static final int NONE = 0, PERCENT = 1, FREE = 2, STEPS = 3;
+	private static final int NONE = 0, PERCENT = 1, FREE = 2, STEPS = 3, AMOUNT = 4, PER_PIECE = 5;
+	private static final long MEMBER = 7L;
+	private static final String CARD = "C-9";
 
 	/** The promotion of an item: its kind; the percentage, or N and M. */
 	private static final class Own {
 		int kind, percent, n, m;
+		/** Percentages: the item's own discount, the members' price, the convention's; 0: none. */
+		int discount, member, card;
 	}
 
 	/** An offer for the calculator. */
@@ -65,20 +81,34 @@ class PromotionLinkedDrawnCartsTest {
 		int item, quantity, used;
 		long price, paid, worth;
 		boolean manual, taken, holding;
+		/** The ticket's member, its card: the prices the line may have. */
+		boolean member, card;
 	}
 
 	// ─── The calculator ────────────────────────────────────────────
 
+	/** These pieces of a line at their best discount: the item's own, its promotion, the members' or the convention's; one of them. */
+	private static long best(Row row, Own own, int pieces) {
+		long gross = row.price * pieces;
+		long off = gross * own.discount / 100;
+		if (!row.manual) {
+			off = Math.max(off, own.kind == PERCENT ? gross * own.percent / 100
+					: own.kind == AMOUNT ? Math.min(gross, own.percent * 1000L)
+							: own.kind == PER_PIECE ? Math.min(gross, own.percent * 1000L * pieces) : 0);
+			off = Math.max(off, row.member ? gross * own.member / 100 : 0);
+			off = Math.max(off, row.card ? gross * own.card / 100 : 0);
+		}
+		return gross - off;
+	}
+
 	/** What the line pays without any offer, in millimes; taken: an "N+M" that gives a free piece or a progressive promotion has it. */
 	private static void alone(Row row, Own own) {
-		row.paid = row.price * row.quantity;
+		row.paid = best(row, own, row.quantity);
 		row.taken = false;
 		if (row.manual) {
 			return;
 		}
-		if (own.kind == PERCENT) {
-			row.paid = row.price * row.quantity * (100 - own.percent) / 100;
-		} else if (own.kind == FREE) {
+		if (own.kind == FREE) {
 			int group = own.n + own.m;
 			int free = row.quantity / group * own.m + Math.min(own.m, Math.max(0, row.quantity % group - own.n));
 			row.taken = free > 0;
@@ -131,7 +161,8 @@ class PromotionLinkedDrawnCartsTest {
 					}
 				}
 			}
-			pieces.sort(Comparator.comparingLong((Row row) -> row.worth).thenComparingInt(row -> row.item));
+			pieces.sort(Comparator.comparingLong((Row row) -> row.worth).thenComparingInt(row -> owns[row.item].discount)
+					.thenComparingInt(row -> row.item));
 			Map<Row, Integer> chosen = new LinkedHashMap<>();
 			int gifts = 0, among = 0;
 			for (Row row : pieces) {
@@ -151,9 +182,8 @@ class PromotionLinkedDrawnCartsTest {
 			for (Map.Entry<Row, Integer> one : chosen.entrySet()) {
 				Row row = one.getKey();
 				int given = one.getValue();
-				int own = owns[row.item].kind == PERCENT ? owns[row.item].percent : 0;
-				long with = row.price * (row.quantity - given) * (100 - own) / 100
-						+ (rule.percent == null ? 0 : row.price * given * (100 - rule.percent) / 100);
+				long with = rule.percent == null ? best(row, owns[row.item], row.quantity - given) // one discount per piece
+						: row.price * row.quantity - row.price * given * rule.percent / 100; // one discount for the line
 				if (with < row.paid) {
 					row.paid = with;
 					row.holding = true;
@@ -196,8 +226,27 @@ class PromotionLinkedDrawnCartsTest {
 				own.kind = STEPS;
 				own.percent = new int[] { 20, 50 }[random.nextInt(2)];
 				f.onItem(f.progressive("S" + id, PromotionScope.ITEM, "2:" + own.percent, PromotionAfterLast.KEEP_LAST), id);
+			} else if (kind < 13) {
+				own.kind = kind == 11 ? AMOUNT : PER_PIECE;
+				own.percent = 5;
+				f.onItem(f.fixed("A" + id, PromotionScope.ITEM, 5), id).setDiscountPerPiece(kind == 11 ? null : true);
+			}
+			if (own.kind != FREE && own.kind != STEPS) {
+				own.discount = random.nextInt(4) == 0 ? new int[] { 10, 20, 40 }[random.nextInt(3)] : 0;
+				own.member = random.nextInt(3) == 0 ? new int[] { 20, 30, 50 }[random.nextInt(3)] : 0;
+				own.card = random.nextInt(3) == 0 ? new int[] { 20, 30, 50 }[random.nextInt(3)] : 0;
+				if (own.discount > 0) {
+					f.itemDiscount("I" + id, own.discount);
+				}
+				if (own.member > 0) {
+					f.onItem(f.percent("M" + id, PromotionScope.ITEM, own.member), id).setMemberOnly(true);
+				}
+				if (own.card > 0) {
+					f.onItem(f.percent("C" + id, PromotionScope.ITEM, own.card), id).setConventionId(1L);
+				}
 			}
 		}
+		people();
 		int offers = 1 + random.nextInt(3);
 		for (int o = 0; o < offers; o++) {
 			Rule rule = new Rule();
@@ -221,6 +270,52 @@ class PromotionLinkedDrawnCartsTest {
 			part(random, p, PromotionPartRole.GIFT, rule.gift);
 			rules.add(rule);
 		}
+	}
+
+	/** The member MEMBER and the card CARD of the convention 1. */
+	private void people() throws Exception {
+		LoyaltyMember member = new LoyaltyMember();
+		member.setId(MEMBER);
+		member.setActive(true);
+		f.inject("memberPromotions", new MemberPromotions(id -> id == MEMBER ? member : null, LoyaltyProgram::new, () -> true));
+		Convention convention = new Convention();
+		convention.setId(1L);
+		convention.setCode("CONV");
+		convention.setName("CONV");
+		convention.setStatus(ConventionStatus.ACTIVE);
+		convention.setStartDate(LocalDate.now());
+		ConventionCard card = new ConventionCard();
+		card.setCardNumber(CARD);
+		card.setStatus(ConventionCardStatus.ACTIVE);
+		card.setConvention(convention);
+		f.inject("conventionResolver", new ConventionResolver(PromotionEngineFixture.stub(ConventionCardRepository.class,
+				(method, a) -> Optional.of(card)), PromotionEngineFixture.stub(ConventionRepository.class,
+						(method, a) -> Optional.of(convention)), () -> true, LocalDate::now));
+	}
+
+	private CartCalculateResponseDTO price(List<Row> rows, CartItemDTO[] lines, double sum) {
+		return f.engine.calculateCartPromotion(sum, new ArrayList<>(List.of(lines)), codes(), null, rows.get(0).card ? CARD : null,
+				rows.get(0).member ? MEMBER : null);
+	}
+
+	/** The same pieces, each line cut in several. */
+	private static List<Row> cut(List<Row> rows, Random random) {
+		List<Row> parts = new ArrayList<>();
+		for (Row row : rows) {
+			for (int left = row.quantity; left > 0;) {
+				Row part = new Row();
+				part.item = row.item;
+				part.price = row.price;
+				part.manual = row.manual;
+				part.member = row.member;
+				part.card = row.card;
+				part.quantity = 1 + random.nextInt(left);
+				left -= part.quantity;
+				parts.add(part);
+			}
+		}
+		Collections.shuffle(parts, random);
+		return parts;
 	}
 
 	/** A part: a famille, or 1 to 3 articles, or both. */
@@ -250,6 +345,7 @@ class PromotionLinkedDrawnCartsTest {
 		}
 		Collections.shuffle(ids, random);
 		List<Row> rows = new ArrayList<>();
+		boolean member = random.nextInt(3) == 0, card = random.nextInt(4) == 0;
 		int size = 1 + random.nextInt(6);
 		for (int i = 0; i < size; i++) {
 			Row row = new Row();
@@ -257,6 +353,8 @@ class PromotionLinkedDrawnCartsTest {
 			row.quantity = 1 + random.nextInt(4);
 			row.price = prices[row.item];
 			row.manual = random.nextInt(10) == 0;
+			row.member = member;
+			row.card = card;
 			rows.add(row);
 		}
 		return rows;
@@ -302,7 +400,10 @@ class PromotionLinkedDrawnCartsTest {
 			Own own = owns[row.item];
 			text.append(row.item).append('x').append(row.quantity).append('@').append(row.price / 1000).append(row.manual ? "m" : "")
 					.append(own.kind == PERCENT ? " -" + own.percent + "%" : own.kind == FREE ? " " + own.n + "+" + own.m
-							: own.kind == STEPS ? " 2:" + own.percent : "").append("; ");
+							: own.kind == STEPS ? " 2:" + own.percent : own.kind == AMOUNT ? " -5 once"
+									: own.kind == PER_PIECE ? " -5 each" : "")
+					.append(own.discount > 0 ? " own" + own.discount : "").append(row.member && own.member > 0 ? " member" + own.member : "")
+					.append(row.card && own.card > 0 ? " card" + own.card : "").append("; ");
 		}
 		for (Rule rule : rules) {
 			text.append(" [").append(rule.id).append(" p").append(rule.priority).append(" N").append(rule.n).append(' ')
@@ -318,7 +419,7 @@ class PromotionLinkedDrawnCartsTest {
 			+ " a line holds the gift of one offer; every kind of case is met")
 	void drawnCarts() throws Exception {
 		Random random = new Random(20261225);
-		int gifts = 0, kept = 0, typed = 0, available = 0, several = 0, moved = 0, pairs = 0;
+		int gifts = 0, kept = 0, typed = 0, available = 0, several = 0, moved = 0, pairs = 0, reserved = 0, onSeveral = 0;
 		for (int world = 0; world < 600; world++) {
 			world(random);
 			for (int c = 0; c < 10; c++) {
@@ -331,8 +432,7 @@ class PromotionLinkedDrawnCartsTest {
 				for (Row row : rows) {
 					sum += row.price / 1000.0 * row.quantity;
 				}
-				CartCalculateResponseDTO answer = f.engine.calculateCartPromotion(sum, new ArrayList<>(List.of(lines)), codes(), null, null,
-						null);
+				CartCalculateResponseDTO answer = price(rows, lines, sum);
 				assertEquals(total / 1000.0, f.paid(answer, lines), 1e-9, cart);
 				assertEquals(expected, said(answer), cart);
 				long before = 0;
@@ -340,12 +440,15 @@ class PromotionLinkedDrawnCartsTest {
 					PriceCalculateResponseDTO line = answer.getLineResults().get(i);
 					Row row = rows.get(i);
 					assertEquals(row.holding, line.getGiftQuantity() != null, cart + " line " + i);
+					reserved += row.holding && (line.getMemberPrice() != null || line.getConventionId() != null) ? 1 : 0;
 					assertEquals(Math.round(row.paid), Math.round(f.paid(answer, i, lines[i]) * 1000), cart + " line " + i);
 					Row alone = new Row();
 					alone.item = row.item;
 					alone.quantity = row.quantity;
 					alone.price = row.price;
 					alone.manual = row.manual;
+					alone.member = row.member;
+					alone.card = row.card;
 					alone(alone, owns[row.item]);
 					before += alone.paid;
 				}
@@ -354,10 +457,17 @@ class PromotionLinkedDrawnCartsTest {
 				List<Row> turned = new ArrayList<>(rows);
 				Collections.shuffle(turned, random);
 				CartItemDTO[] other = sent(turned);
-				CartCalculateResponseDTO again = f.engine.calculateCartPromotion(sum, new ArrayList<>(List.of(other)), codes(), null, null,
-						null);
+				CartCalculateResponseDTO again = price(turned, other, sum);
 				assertEquals(total / 1000.0, f.paid(again, other), 1e-9, "another order: " + cart);
 				assertEquals(expected, said(again), "another order: " + cart);
+				// the pieces of each line on several lines: one free gift or more of one offer, the same total (an amount once for the
+				// line is once for each of them: another total with or without the offer)
+				if (rules.size() == 1 && rules.get(0).percent == null && rows.stream().noneMatch(row -> owns[row.item].kind == AMOUNT)) {
+					List<Row> parts = cut(rows, random);
+					CartItemDTO[] cut = sent(parts);
+					assertEquals(total / 1000.0, f.paid(price(parts, cut, sum), cut), 1e-9, "on several lines: " + cart);
+					onSeveral += rules.get(0).given > 0 ? 1 : 0;
+				}
 				for (Rule rule : rules) {
 					gifts += rule.given;
 					pairs += rule.with != null ? rule.given : 0;
@@ -368,10 +478,11 @@ class PromotionLinkedDrawnCartsTest {
 				several += rules.stream().filter(rule -> rule.given > 0).count() > 1 ? 1 : 0;
 			}
 		}
-		assertTrue(gifts > 1500 && pairs > 300 && kept > 100 && typed > 100 && available > 500 && several > 100 && moved > 1500,
-				"gifts " + gifts + ", of \"A + B gives C\" " + pairs + ", kept at its own price " + kept + ", typed " + typed + ", to add " + available
+		assertTrue(reserved > 100 && onSeveral > 200 && gifts > 1500 && pairs > 300 && kept > 100 && typed > 100 && available > 500 && several > 100 && moved > 1500,
+				"on a member's or a convention's line " + reserved + ", cut in several lines " + onSeveral + ", gifts " + gifts + ", of \"A + B gives C\" " + pairs + ", kept at its own price " + kept + ", typed " + typed + ", to add " + available
 						+ ", carts with the gifts of several offers " + several + ", carts an offer changed " + moved);
-		System.out.println("LINKED DRAWN: 6000 carts, gifts " + gifts + ", of \"A + B gives C\" " + pairs + ", kept at its own price " + kept + ", lost to a typed discount "
+		System.out.println("LINKED DRAWN: 6000 carts, on a member's or a convention's line " + reserved + ", cut in several lines "
+				+ onSeveral + ", gifts " + gifts + ", of \"A + B gives C\" " + pairs + ", kept at its own price " + kept + ", lost to a typed discount "
 				+ typed + ", to add " + available + ", carts with the gifts of several offers " + several + ", carts an offer changed "
 				+ moved);
 	}

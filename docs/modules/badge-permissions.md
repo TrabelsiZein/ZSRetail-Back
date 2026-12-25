@@ -44,10 +44,10 @@ return that holds every gift of the ticket, asks nothing more than any return.
   with `action: RETURN_WITH_GIFT`, nothing written.
 - A ticket of another store (exchange): the same rule, the gifts known by the promotion codes of its lines that are linked
   offers in this store.
-- ADMIN and RESPONSIBLE of a new store database, never POS_USER; ADMIN of every store at each start
-  (`GIFT_RETURN_PERMISSIONS`); the roles ADMIN and RESPONSIBLE of a database of before that hold `till:make-return`: from
-  `db/3.12.0/update.sql`, section `return-with-gift-right` (run again, it gives the right back to those two roles when it
-  was taken off: take it off after the last run). Label: "Retourner un article sans le cadeau de son offre".
+- ADMIN and RESPONSIBLE of a new store database, never POS_USER (`GIFT_RETURN_PERMISSIONS`); those of a database of before:
+  from `db/3.12.0/update.sql`, section `return-with-gift-right`, once, when the right is created (the database keeps it in
+  its extended property `zsretail.return-with-gift-right`). A right taken away on the Roles page stays away: neither a second
+  run nor a start gives it back, to ADMIN either. Label: "Retourner un article sans le cadeau de son offre".
 
 ### A return's type (3.9.1, ZEN)
 

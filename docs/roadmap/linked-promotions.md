@@ -28,14 +28,14 @@ without the gift"). This file keeps the decisions and what is left.
   cheapest piece that leaves the condition complete.
 - Nothing of 3.12.0 is delivered before all these offers are merged; the hold by version stays.
 
-## What was decided while building (to confirm)
+## What was decided while building (Zein's answers: point 1 no, corrected; points 2 to 7 accepted; point 8 corrected)
 
-1. **The line that receives a gift is at its public price** for its other pieces, as a line given a free piece by "buy A,
-   get B". 3 pieces at 100, a member at -20 %, one piece free: 200 (the gift, the two others at 100), not 160. The line's
-   price without the offer is 240: the gift is kept. With a member at -40 % (180) the line keeps the member's price and the
-   offer is used.
-2. **A gift at a percentage is one amount for the line under the offer**: the line's own promotion on its other pieces is in
-   the amount and is no longer named on the ticket line. A free gift keeps the line's promotion on the paid pieces.
+1. **A free gift takes no discount away from the other pieces of its line**: one discount per piece. 3 pieces at 100, a member
+   at -20 %, one piece free: 160, on one line or on several; 2 pieces at 100 with their own 20 %, one free: 80. Today's "buy
+   A, get B free" is not changed: there the line of a member is at its public price (200).
+2. **A gift at a percentage is one amount for the line under the offer**, in the place of the line's other discount, the bigger
+   one in money: 3 pieces at 100 with their own 20 %, one at -50 %: 240 (60 of its own, 50 by the gift), the rule of today's
+   "buy A, get B" at a percentage. (The first build added the two: 210.)
 3. **A line holds the gift of one offer**; a line with a "buy A, get B" is held too, as one with an "N+M".
 4. **"The gift is returned"**: its ticket line wholly returned. For a gift at a percentage that is the whole line, its other
    pieces too.
@@ -44,7 +44,8 @@ without the gift"). This file keeps the decisions and what is left.
    sets the line.
 7. **"A + B gives C" is a linked offer with a second list to buy** (parts `BUY_2`), not another kind of promotion: the same
    save, the same pass, the same answer. A and B are two different pieces.
-8. **The right's script** gives `till:return-with-gift` back to ADMIN and RESPONSIBLE each time it is run.
+8. **The right's script** gives `till:return-with-gift` to ADMIN and RESPONSIBLE the first time only; a right taken away
+   stays away, and no start gives it back.
 
 ## Left
 
