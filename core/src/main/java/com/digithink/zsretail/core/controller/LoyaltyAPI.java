@@ -230,25 +230,6 @@ public class LoyaltyAPI {
 		}
 	}
 
-	@PutMapping("/member/{id}/link-customer")
-	public ResponseEntity<?> linkCustomer(@PathVariable Long id,
-			@RequestBody Map<String, Long> body) {
-		try {
-			Long customerId = body.get("customerId");
-			LoyaltyMemberDTO updated = network != null ? network.linkCustomer(id, customerId)
-					: loyaltyService.linkCustomer(id, customerId);
-			return ResponseEntity.ok(updated);
-		} catch (LoyaltyMemberNetwork.NetworkException e) {
-			return networkRefusal(e);
-		} catch (IllegalArgumentException e) {
-			return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-		} catch (Exception e) {
-			log.error("Error linking customer to loyalty member", e);
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-					.body(Map.of("error", e.getMessage()));
-		}
-	}
-
 	@GetMapping("/member/{id}/transactions")
 	public ResponseEntity<?> getTransactions(
 			@PathVariable Long id,

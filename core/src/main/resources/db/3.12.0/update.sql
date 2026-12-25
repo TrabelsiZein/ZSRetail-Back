@@ -222,6 +222,18 @@ ELSE
 GO
 -- <<< section ho-store-settings
 
+-- >>> section sign-in-key
+-- 3.12.0: the key this installation signs its sign-ins with (docs/modules/sign-in.md; SignInKeyRow, SignInKeyTest), on a store and
+-- on a head office. The table only: the application makes the key itself at its first start and never shows it. Nothing to do by
+-- hand, never copy a row from another database. Can be run again: a key already made stays.
+IF OBJECT_ID(N'sign_in_key', N'U') IS NULL
+	create table sign_in_key (id bigint not null, made_at datetime2 not null, made_for varchar(64) not null,
+		secret varchar(64) not null, primary key (id));
+GO
+PRINT N'3.12.0 sign-in-key: the table is there; the application makes its key at its first start.';
+GO
+-- <<< section sign-in-key
+
 -- >>> section headoffice-word
 -- 3.12.0: the French texts say "headoffice". The one text the program had saved in a table: who saved a ticket template received
 -- from the head office (TicketTemplateService.HEAD_OFFICE_BY, shown on the page "Modeles de tickets"). NCHAR(232) is the e with
@@ -244,6 +256,7 @@ GO
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.12.0';
 GO
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
+('3.12.0', 'IMPROVE', N'Connexion : après la mise à jour, chacun se connecte à nouveau une fois. Ensuite, une connexion reste ouverte tant que l''on travaille ; après 10 heures sans activité, l''application demande de se connecter à nouveau et le ticket en cours est gardé pour le même utilisateur. Un utilisateur désactivé, ou dont le mot de passe vient d''être changé, est refusé à son action suivante.'),
 ('3.12.0', 'NEW', N'Headoffice et magasins, fonction masquée par défaut : les modes de paiement, leurs tickets acceptés et quatre réglages de caisse (plafond espèces, ajout automatique des espèces, vérification de l''écart à la fermeture, validité d''un bon de retour) peuvent être gérés au headoffice, pour les magasins configurés pour le suivre. Rien ne part avant « Valider la liste ». Un mode absent de la liste du headoffice est désactivé au magasin, jamais supprimé, et ses tickets acceptés restent tels quels. Sans ce réglage, un magasin ne change pas.'),
 ('3.12.0', 'NEW', N'Modes de paiement gérés par le headoffice, activation : deux lignes de configuration, paymentmethod.enabled=true au headoffice et ownership.payment-methods=HEAD_OFFICE dans chaque magasin qui suit le headoffice. Sans la première, rien n''est affiché au headoffice ni envoyé aux magasins. Les utilisateurs déjà connectés doivent se déconnecter puis se reconnecter pour voir le nouveau menu.'),
 ('3.12.0', 'NEW', N'Modes de paiement gérés par le headoffice, à vérifier avant de brancher un magasin : le magasin garde ses modes fixes (espèces, carte, chèque…) et prend les codes du headoffice. Ce sont ces codes qu''il envoie à l''ERP à chaque clôture. Comparez donc les codes espèces, carte et chèque de chaque magasin avec la liste du headoffice avant de le brancher. La page « Modes de paiement » du headoffice indique ensuite, par magasin, chaque code remplacé : ancien code, nouveau code. Chaque liste appliquée est notée dans le Journal des événements du magasin.'),

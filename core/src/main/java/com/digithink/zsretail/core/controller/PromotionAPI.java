@@ -31,7 +31,7 @@ import lombok.extern.log4j.Log4j2;
 @RestController
 @RequestMapping("promotion")
 @Log4j2
-public class PromotionAPI extends _BaseController<Promotion, Long, PromotionService> {
+public class PromotionAPI extends _CrudController<Promotion, Long, PromotionService> {
 
 	/** Head office plan, task 3.2: a store whose promotions are owned by the head office only consults them. */
 	static final String OWNED_BY_HEAD_OFFICE = "Promotions are managed by the head office: on this store they can only "
@@ -250,5 +250,12 @@ public class PromotionAPI extends _BaseController<Promotion, Long, PromotionServ
 
 	private static ResponseEntity<?> conflict(String message) {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(message);
+	}
+
+	/** 3.12.0: closed, the page reads /promotion/paginated. */
+	@Override
+	@GetMapping
+	public ResponseEntity<?> getAll() {
+		return closed("GET /promotion");
 	}
 }

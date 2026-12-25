@@ -239,7 +239,6 @@ Under the context path: `/zsretailws/...` in Tomcat, `/zsretail/api/...` from th
 | `GET /rfid/my-machine` | `RfidMachineStatus` (step 6): the address seen, the machine there, its reader, `canRead`, `message` |
 | `POST /rfid/read` | `RfidReadResult` with the reader of my machine: `posMachineName`, `readerName`, `readTimeMs`, `durationMs`, `tags` [`epc`, `bestRssi`, `seen`]; 404 no machine at my address (named), 409 not ready or busy, 503, 502 |
 
-The generic reads of `_BaseController` also exist on both CRUD paths (`/findByField`, `/{id}/exists`, `/count`).
 Create, update and delete are the controllers' own (a broken rule answers 400 or 404 with its message, not the generic
 500).
 

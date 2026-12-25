@@ -156,21 +156,6 @@ public class UserAccountService extends _BaseService<UserAccount, Long> {
 		}
 	}
 
-	/**
-	 * Toggle user active status
-	 */
-	@Transactional
-	public UserAccountDTO toggleUserStatus(Long userId) throws Exception {
-		UserAccount user = findById(userId)
-			.orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
-		
-		user.setActive(!user.getActive());
-		UserAccount savedUser = save(user);
-		if (adminEvents != null) adminEvents.userStatusChanged(savedUser, !Boolean.FALSE.equals(savedUser.getActive())); // 3.4.0
-		
-		return UserAccountDTO.fromEntity(savedUser);
-	}
-
 	@Override
 	public UserAccount save(UserAccount entity) throws Exception {
 		try {

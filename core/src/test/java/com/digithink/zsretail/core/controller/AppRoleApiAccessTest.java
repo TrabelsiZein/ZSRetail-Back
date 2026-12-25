@@ -110,7 +110,6 @@ class AppRoleApiAccessTest {
 		}
 		assertNoWrite();
 		assertEquals(200, call(get("/app-roles")).getStatus());
-		assertEquals(200, call(get("/app-roles/permissions")).getStatus());
 	}
 
 	@Test

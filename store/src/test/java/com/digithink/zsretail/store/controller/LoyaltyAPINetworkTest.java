@@ -83,7 +83,6 @@ class LoyaltyAPINetworkTest {
 		assertEquals(503, edit.getStatusCodeValue());
 		assertEquals(Collections.singletonMap("error", "The head office cannot be reached"), edit.getBody());
 		assertEquals(503, api.toggleMemberActive(1L).getStatusCodeValue());
-		assertEquals(503, api.linkCustomer(1L, Collections.singletonMap("customerId", 3L)).getStatusCodeValue());
 	}
 
 	@Test

@@ -28,7 +28,7 @@ activity. The cashier's login and open session are never touched.
 6. **During a visit the POS is unreachable**: the navbar's "POS" is "Retour à la caisse", "Déconnexion" is the return,
    the `meta.pos` routes are refused. A sale is never made under a visitor's name by accident.
 7. `POST /cashier-session/{id}/close` without a permission check, and a token staying valid after its user is
-   deactivated: noted in `open-points.md`, not fixed in this topic.
+   deactivated: noted, not fixed in this topic. Both solved in 3.12.0 (`modules/sign-in.md`).
 8. No worktree and no feature branch: built on `release/3.6.0` in the main folders; the events in a new store class;
    `ItemSelection.vue` and the locale files last.
 
@@ -175,8 +175,8 @@ kept at a plain reload outside a visit (`SNAPSHOT_AT_TILL`, ready, off).
 
 **Open points** (`open-points.md`): a badge visit and the sensitive changes (B5); a duplicated tab copies the visit; a
 list's column layout saved after the visit's end; a visit token accepted after the visit's end (and a sale with a
-visit token not refused by the server); `POST /cashier-session/{id}/close` without a permission check and a token
-valid after its user is deactivated (decision 7). Also: the idle minutes' range is checked by the page only.
+visit token not refused by the server); (decision 7, the session closed by its id and the token of a deactivated user: solved in 3.12.0,
+`modules/sign-in.md`). Also: the idle minutes' range is checked by the page only.
 
 ## To test in Chrome (F2 to F6)
 

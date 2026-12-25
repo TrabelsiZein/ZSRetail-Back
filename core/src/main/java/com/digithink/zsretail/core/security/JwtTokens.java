@@ -1,13 +1,24 @@
 package com.digithink.zsretail.core.security;
 
 import java.util.Date;
+import java.util.Optional;
+import java.util.function.Function;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
 
 import com.auth0.jwt.JWT;
-import com.auth0.jwt.algorithms.Algorithm;
+import com.auth0.jwt.JWTCreator;
+import com.auth0.jwt.exceptions.TokenExpiredException;
 import com.auth0.jwt.interfaces.DecodedJWT;
+import com.digithink.zsretail.core.model.UserAccount;
+import com.digithink.zsretail.core.repository.UserAccountRepository;
+
+import lombok.extern.log4j.Log4j2;
 
 /**
- * The tokens this application signs, in one place: the login's (POST /login, as before 3.6.0) and, 3.6.0, the visit's
+ * The tokens this application signs, in one place: the login's (POST /login, a badge's, a taken drawer's) and, 3.6.0, the visit's
  * ("Gestion" from a POS machine, the store's POST /pos-access; docs/modules/pos-management-access.md).
  * <p>
  * A visit token is an ordinary token for JWTAuthorizationFilter: its subject is the visitor, so every call made with it
@@ -15,8 +26,27 @@ import com.auth0.jwt.interfaces.DecodedJWT;
  * that say what it is: {@link #CLAIM_VISIT}, {@link #CLAIM_HOST} (the login of the user whose POS machine it is),
  * {@link #CLAIM_VIA} (how the visitor proved who he is) and {@link #CLAIM_SINCE} (when it started). {@link #visitOf}
  * reads them back.
+ * <p>
+ * 3.12.0 (docs/modules/sign-in.md): signed with this installation's own key ({@link SignInKey}). A sign-in, by password or by
+ * badge, lives signin.hours without activity: past {@link #RENEW_AFTER_MINUTES} of its life, each answer carries a new one
+ * ({@link SecurityParams#RENEWED_HEADER}), which the page takes only when somebody works on it. Every token carries a stamp of
+ * its user's password: {@link #check} refuses it at the next request after the password was changed or the user switched off.
  */
-public final class JwtTokens {
+@Component
+@Log4j2
+public class JwtTokens {
+
+	/** 3.12.0: the print of the user's password at the sign-in (SignInKey.stamp). */
+	static final String CLAIM_STAMP = "stamp";
+
+	public static final int DEFAULT_HOURS = 10;
+
+	/** Longer than a visit (its host must still be signed in when it ends), and at most a month. */
+	static final int MIN_HOURS = 5;
+	static final int MAX_HOURS = 24 * 31;
+
+	/** A sign-in older than this is given again with the next answer. */
+	static final long RENEW_AFTER_MINUTES = 15;
 
 	/** true on a visit token; absent on a login's. */
 	public static final String CLAIM_VISIT = "visit";
@@ -41,63 +71,107 @@ public final class JwtTokens {
 
 	/**
 	 * The life of a visit token. The screen gives the POS back after POS_MANAGEMENT_IDLE_MINUTES without activity; this
-	 * is the limit when the screen does not (a browser closed during a visit): four hours, not the login's five months.
+	 * is the limit when the screen does not (a browser closed during a visit): four hours, never renewed.
 	 */
 	public static final long VISIT_MINUTES = 240;
 
-	/**
-	 * 3.9.0, "passation de caisse": the life of the token of a cashier who takes a drawer: a work day, sixteen hours. The
-	 * next morning he identifies himself again.
-	 */
-	public static final long WORK_DAY_MINUTES = 16 * 60;
+	private final SignInKey key;
+	private final Function<String, Optional<SignInState>> users;
+	private final long lifeMillis;
 
-	private JwtTokens() {
+	@Autowired
+	public JwtTokens(SignInKey key, UserAccountRepository users, @Value("${signin.hours:" + DEFAULT_HOURS + "}") int hours) {
+		this(key, users::findSignInState, hours);
 	}
 
-	/** The login's token: the subject alone, SecurityParams.EXPIRATION. */
-	public static Issued login(String issuer, String username) {
-		return login(issuer, username, new Date());
+	/** With the users given: used by the tests. */
+	public JwtTokens(SignInKey key, Function<String, Optional<SignInState>> users, int hours) {
+		this.key = key;
+		this.users = users;
+		int kept = Math.min(MAX_HOURS, Math.max(MIN_HOURS, hours));
+		if (kept != hours) {
+			log.warn("signin.hours={} is not between {} and {}: {} is used", hours, MIN_HOURS, MAX_HOURS, kept);
+		}
+		this.lifeMillis = kept * 3600_000L;
 	}
 
-	static Issued login(String issuer, String username, Date now) {
-		Date expiresAt = new Date(now.getTime() + SecurityParams.EXPIRATION);
-		return new Issued(JWT.create().withIssuer(issuer).withSubject(username).withExpiresAt(expiresAt)
-				.sign(Algorithm.HMAC256(SecurityParams.SECRET)), expiresAt);
+	/** The token of a sign-in, by password or by badge: the user, for signin.hours, renewed while they work. */
+	public Issued login(String issuer, UserAccount user) {
+		return login(issuer, user, new Date());
 	}
 
-	/** 3.9.0: a cashier's token for the day: the login's, the subject alone, {@link #WORK_DAY_MINUTES}. */
-	public static Issued workDay(String issuer, String username) {
-		return workDay(issuer, username, new Date());
+	Issued login(String issuer, UserAccount user, Date now) {
+		return login(issuer, user.getUsername(), key.stamp(user.getPassword()), now);
 	}
 
-	static Issued workDay(String issuer, String username, Date now) {
-		Date expiresAt = new Date(now.getTime() + WORK_DAY_MINUTES * 60_000L);
-		return new Issued(JWT.create().withIssuer(issuer).withSubject(username).withExpiresAt(expiresAt)
-				.sign(Algorithm.HMAC256(SecurityParams.SECRET)), expiresAt);
+	private Issued login(String issuer, String username, String stamp, Date now) {
+		return signed(JWT.create().withIssuer(issuer).withSubject(username).withClaim(CLAIM_STAMP, stamp),
+				new Date(now.getTime() + lifeMillis));
 	}
 
-	/** A visit's token: the visitor as subject, the four claims, {@link #VISIT_MINUTES}. */
-	public static Issued visit(String issuer, String visitor, String host, String via) {
+	/** A visit's token: the visitor as subject, the four claims, {@link #VISIT_MINUTES}; never renewed. */
+	public Issued visit(String issuer, UserAccount visitor, String host, String via) {
 		return visit(issuer, visitor, host, via, new Date());
 	}
 
-	static Issued visit(String issuer, String visitor, String host, String via, Date now) {
-		Date expiresAt = new Date(now.getTime() + VISIT_MINUTES * 60_000L);
-		return new Issued(JWT.create().withIssuer(issuer).withSubject(visitor).withClaim(CLAIM_VISIT, Boolean.TRUE)
-				.withClaim(CLAIM_HOST, host).withClaim(CLAIM_VIA, via).withClaim(CLAIM_SINCE, now.getTime())
-				.withExpiresAt(expiresAt).sign(Algorithm.HMAC256(SecurityParams.SECRET)), expiresAt);
+	Issued visit(String issuer, UserAccount visitor, String host, String via, Date now) {
+		return signed(JWT.create().withIssuer(issuer).withSubject(visitor.getUsername())
+				.withClaim(CLAIM_STAMP, key.stamp(visitor.getPassword())).withClaim(CLAIM_VISIT, Boolean.TRUE)
+				.withClaim(CLAIM_HOST, host).withClaim(CLAIM_VIA, via).withClaim(CLAIM_SINCE, now.getTime()),
+				new Date(now.getTime() + VISIT_MINUTES * 60_000L));
+	}
+
+	private Issued signed(JWTCreator.Builder token, Date expiresAt) {
+		return new Issued(token.withExpiresAt(expiresAt).sign(key.algorithm()), expiresAt);
+	}
+
+	/**
+	 * 3.12.0: whose request this is, asked for each request with a token. One short read of the user: switched off, deleted or
+	 * their password changed, the token is refused at once. A database that does not answer throws: never a refusal, nobody is
+	 * signed out by it.
+	 */
+	public Checked check(String token) {
+		return check(token, new Date());
+	}
+
+	Checked check(String token, Date now) {
+		DecodedJWT read;
+		try {
+			read = JWT.require(key.algorithm()).build().verify(token);
+		} catch (TokenExpiredException e) {
+			return new Checked(null, SignInRefusal.SIGN_IN_EXPIRED, null);
+		} catch (RuntimeException e) {
+			return new Checked(null, SignInRefusal.SIGN_IN_AGAIN, null);
+		}
+		String username = read.getSubject();
+		String stamp = read.getClaim(CLAIM_STAMP).asString();
+		if (username == null || stamp == null || read.getExpiresAt() == null) {
+			return new Checked(null, SignInRefusal.SIGN_IN_AGAIN, null);
+		}
+		SignInState user = users.apply(username).orElse(null);
+		if (user == null || !Boolean.TRUE.equals(user.getActive())) {
+			return new Checked(username, SignInRefusal.SIGN_IN_USER_OFF, null);
+		}
+		if (!stamp.equals(key.stamp(user.getPassword()))) {
+			return new Checked(username, SignInRefusal.SIGN_IN_PASSWORD_CHANGED, null);
+		}
+		boolean visit = Boolean.TRUE.equals(read.getClaim(CLAIM_VISIT).asBoolean());
+		long left = read.getExpiresAt().getTime() - now.getTime();
+		String renewed = visit || left > lifeMillis - RENEW_AFTER_MINUTES * 60_000L ? null
+				: login(read.getIssuer(), username, stamp, now).getToken();
+		return new Checked(username, null, renewed);
 	}
 
 	/**
 	 * 3.6.0, step B4: what a visit token says, read from a request's Authorization header ("Bearer ..."). null when the
 	 * header is not a visit's: absent, not signed by this application, past its end, or a login's token.
 	 */
-	public static Visit visitOf(String authorizationHeader) {
+	public Visit visitOf(String authorizationHeader) {
 		if (authorizationHeader == null || !authorizationHeader.startsWith(SecurityParams.HEADER_PREFIX)) {
 			return null;
 		}
 		try {
-			DecodedJWT token = JWT.require(Algorithm.HMAC256(SecurityParams.SECRET)).build()
+			DecodedJWT token = JWT.require(key.algorithm()).build()
 					.verify(authorizationHeader.substring(SecurityParams.HEADER_PREFIX.length()));
 			if (!Boolean.TRUE.equals(token.getClaim(CLAIM_VISIT).asBoolean())) {
 				return null;
@@ -107,6 +181,34 @@ public final class JwtTokens {
 					token.getClaim(CLAIM_VIA).asString(), since == null ? null : new Date(since), token.getExpiresAt());
 		} catch (RuntimeException e) {
 			return null; // a token the filter would refuse too
+		}
+	}
+
+	/** What a token is worth now: its user, or why it is refused; the new one to give back with the answer, or null. */
+	public static final class Checked {
+
+		private final String username;
+		private final SignInRefusal refusal;
+		private final String renewed;
+
+		Checked(String username, SignInRefusal refusal, String renewed) {
+			this.username = username;
+			this.refusal = refusal;
+			this.renewed = renewed;
+		}
+
+		/** The token's user; null when the token could not be read. */
+		public String getUsername() {
+			return username;
+		}
+
+		/** Why it is refused; null: accepted. */
+		public SignInRefusal getRefusal() {
+			return refusal;
+		}
+
+		public String getRenewed() {
+			return renewed;
 		}
 	}
 

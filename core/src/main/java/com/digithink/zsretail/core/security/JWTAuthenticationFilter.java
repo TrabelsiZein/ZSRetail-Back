@@ -39,9 +39,11 @@ public class JWTAuthenticationFilter extends UsernamePasswordAuthenticationFilte
 	private final ApplicationModeService applicationModeService;
 	/** 3.4.0, event log step 3: LOGIN_OK and LOGIN_REFUSED (null: none written). */
 	private final AccessEvents accessEvents;
+	private final JwtTokens tokens;
 
-	JWTAuthenticationFilter(AuthenticationManager authenticationManager, ApplicationModeService applicationModeService) {
-		this(authenticationManager, applicationModeService, null);
+	JWTAuthenticationFilter(AuthenticationManager authenticationManager, ApplicationModeService applicationModeService,
+			JwtTokens tokens) {
+		this(authenticationManager, applicationModeService, null, tokens);
 	}
 
 	@Override
@@ -93,7 +95,7 @@ public class JWTAuthenticationFilter extends UsernamePasswordAuthenticationFilte
 		}
 
 		// 3.6.0: the token is made by JwtTokens (the same token as before; the store's /pos-access makes its own there)
-		JwtTokens.Issued issued = JwtTokens.login(request.getRequestURI(), user.getUsername());
+		JwtTokens.Issued issued = tokens.login(request.getRequestURI(), user);
 		Date expirationDate = issued.getExpiresAt();
 		String token = issued.getToken();
 

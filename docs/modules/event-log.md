@@ -672,8 +672,8 @@ throws and, off, it builds and reads nothing. The rules:
 
 **Left out.** `ERP_SYNC_RUN` and `HEAD_OFFICE_SYNC_RUN` stay unwritten: an automatic job is not an administrator's
 gesture, and one event a run (every minute for the ERP poll) would bury the page in Steps; the jobs keep their own
-pages (ERP jobs, Head office link). The generic CRUD (`POST` / `DELETE` of `_BaseController`, e.g. `/general-setup`,
-`/sales-header`, `/payment`) writes no event: the generic-CRUD gap left for later. The automatic give-back of own prices
+pages (ERP jobs, Head office link). The generic writes of the documents, the settings and the sales prices, which wrote no event or
+had no page, are closed since 3.12.0 (`sign-in.md`); PRICE_SAVED and PRICE_DELETED stay for the lines already written. The automatic give-back of own prices
 when the head office takes the right off is the link's (no admin gesture).
 
 

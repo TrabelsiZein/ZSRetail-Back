@@ -10,7 +10,6 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -217,36 +216,6 @@ public class BadgeAPI {
 			return ResponseEntity.ok(scanLogs.map(BadgeScanLogDTO::from));
 		} catch (Exception e) {
 			log.error("BadgeAPI::getScanHistory:error: {}", e.getMessage(), e);
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-					.body(createErrorResponse(getDetailedMessage(e)));
-		}
-	}
-
-	/**
-	 * Get scan history for specific badge
-	 * GET /badge/{badgeCode}/scan-history
-	 */
-	@GetMapping("/{badgeCode}/scan-history")
-	public ResponseEntity<?> getBadgeScanHistory(
-			@PathVariable String badgeCode,
-			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fromDate,
-			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime toDate,
-			@RequestParam(required = false) Boolean success,
-			@RequestParam(defaultValue = "0") int page,
-			@RequestParam(defaultValue = "20") int size) {
-		try {
-			log.info("BadgeAPI::getBadgeScanHistory");
-			ResponseEntity<?> refused = refusedUnlessScanHistoryAllowed();
-			if (refused != null) {
-				return refused;
-			}
-
-			Page<BadgeScanLog> scanLogs = badgeScanLogService.getScanHistoryPaginated(
-					badgeCode, null, null, fromDate, toDate, success, GrantedBy.BADGE, page, size);
-
-			return ResponseEntity.ok(scanLogs.map(BadgeScanLogDTO::from));
-		} catch (Exception e) {
-			log.error("BadgeAPI::getBadgeScanHistory:error: {}", e.getMessage(), e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 					.body(createErrorResponse(getDetailedMessage(e)));
 		}

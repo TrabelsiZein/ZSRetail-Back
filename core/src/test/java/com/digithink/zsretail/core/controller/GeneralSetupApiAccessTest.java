@@ -87,7 +87,7 @@ class GeneralSetupApiAccessTest {
 	}
 
 	private static List<MockHttpServletRequestBuilder> writes() {
-		return Arrays.asList(put("/general-setup/3"), post("/general-setup"), delete("/general-setup/3"));
+		return Arrays.asList(put("/general-setup/3"));
 	}
 
 	private void assertWritesRefused(String key) throws Exception {
@@ -109,13 +109,14 @@ class GeneralSetupApiAccessTest {
 	}
 
 	@Test
-	@DisplayName("The right of the General setup page: the three writes go through, as before")
+	@DisplayName("The right of the General setup page: the value changes; no address creates nor deletes a row, whatever the right")
 	void withTheRight() throws Exception {
 		roleHolds(STORE_PAGE);
-		int[] expected = { 200, 201, 204 };
-		for (int i = 0; i < 3; i++) {
-			assertEquals(expected[i], call(writes().get(i)).getStatus());
-		}
+		assertEquals(200, call(put("/general-setup/3")).getStatus());
+		assertEquals(405, call(post("/general-setup")).getStatus());
+		assertEquals(405, call(delete("/general-setup/3")).getStatus());
+		verify(service, never()).save(any());
+		verify(service, never()).deleteById(any());
 	}
 
 	@Test

@@ -235,7 +235,7 @@ class PosMachineSellingGuardTest {
 		PosMachine caisse1 = rfid.machine("Caisse 1", "192.168.1.11", null);
 		loggedUser = user("amira");
 		rfid.session(1L, loggedUser, SessionStatus.OPENED, caisse1);
-		for (String name : Arrays.asList("closeSession", "closeSessionById", "verifySession")) {
+		for (String name : Arrays.asList("closeSession", "verifySession")) {
 			assertFalse(PosMachineSellingGuard.restricted(handler(CashierSessionAPI.class, name)), name);
 		}
 		InterceptorRegistryReader reader = new InterceptorRegistryReader();

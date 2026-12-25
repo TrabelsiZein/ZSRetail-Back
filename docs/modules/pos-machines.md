@@ -109,7 +109,7 @@ answers as it always did).
 | `POST /exchange` (`exchange`) | yes, since 3.9.0: a return and its sale in one |
 | `POST /cash-movement` (`record`) | yes: cash out of / into the drawer |
 | `POST /sales-header/{id}/change-payment-method`, `/{id}/prepare-invoice` | no: after the sale (admin) |
-| the generic `POST`, `PUT /{id}`, `DELETE /{id}` of both controllers (`_BaseController`) | no: not used by the till |
+| the generic `POST`, `PUT /{id}`, `DELETE /{id}` of both controllers | do not exist since 3.12.0 (`sign-in.md`) |
 | every read (`GET`), and all of `CashierSessionAPI` (open, close, verify...), RFID, badges | no |
 
 The endpoint guard: `PosMachineSellingGuardTest.everyEndpointClassed` reads every mapped method of `SalesHeaderAPI`,
@@ -283,7 +283,7 @@ step 2 (above).
 | `PUT /pos-machine/{id}` with `active: false` | step 2 B, the drawer of the POS machine: 400 `POS_MACHINE_OPEN_SESSION` while it has an open session |
 | `GET /pos-machine/my-machine` | `MyPosMachine`: `address` (the request's, normalised), `posMachineId`, `posMachineName`, `posMachineActive` (null when no machine has that address) |
 
-Plus the generic reads of `_BaseController` (`/findByField`, `/{id}/exists`, `/count`). `GET /pos-machine/my-machine` is
+`GET /pos-machine/my-machine` is
 "which address do you see for me, and which POS machine is it": the "Add this machine" button now, the session and the
 ticket at step 2. `GET /rfid/my-machine` (RFID: the reader and whether it can read) is unchanged and exists only with
 RFID.

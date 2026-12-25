@@ -96,40 +96,17 @@ Headers: username=admin, password=Admin@123
 ```
 
 ### User Management
-```bash
-GET  /zsretail/api/user/all                  # List all users
-GET  /zsretail/api/user/detail/{id}          # Get user details
-POST /zsretail/api/user/create               # Create new user
-PUT  /zsretail/api/user/{id}/role            # Update user role
-PUT  /zsretail/api/user/{id}/toggle-status   # Enable/disable user
-DELETE /zsretail/api/user/{id}               # Delete user
-```
-
-## Example: Create a Cashier
-```bash
-POST /zsretail/api/user/create
-Content-Type: application/json
-{
-  "username": "cashier01",
-  "password": "Cashier123!",
-  "fullName": "Jane Cashier",
-  "email": "jane@store.com",
-  "role": "POS_USER"
-}
-```
+`/user-account` (the Users page): see `UserAccountAPI`.
 
 ### POS Entities (All entities follow same pattern)
 
-Each POS entity has 8 REST endpoints automatically:
+An entity whose controller extends `_CrudController` has 5 REST endpoints (`docs/generics.md`):
 ```
 GET    /{entity}                  # List all
 GET    /{entity}/{id}             # Get by ID
-GET    /{entity}/findByField      # Search with operators (=, >, >=, <, <=, !=, LIKE)
 POST   /{entity}                  # Create
 PUT    /{entity}/{id}             # Update
 DELETE /{entity}/{id}             # Delete
-GET    /{entity}/{id}/exists      # Check exists
-GET    /{entity}/count            # Count total
 ```
 
 **Examples:**
@@ -194,7 +171,7 @@ public class ProductService extends _BaseService<Product, Long> {
 // 4. Controller
 @RestController
 @RequestMapping("product")
-public class ProductAPI extends _BaseController<Product, Long, ProductService> {}
+public class ProductAPI extends _CrudController<Product, Long, ProductService> {}
 ```
 
 That's it! You now have:

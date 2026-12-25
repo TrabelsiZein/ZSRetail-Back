@@ -1029,7 +1029,7 @@ class ZZDataInitializerRolesTest {
 				"HEAD_OFFICE_ADMIN_PERMISSIONS" }) {
 			assertTrue(Collections.disjoint(staticSet(set), SESSIONS_DASHBOARD), set);
 		}
-		assertTrue(Collections.disjoint(new com.digithink.zsretail.core.controller.AppRoleAPI().getAllPermissions(),
+		assertTrue(Collections.disjoint(com.digithink.zsretail.core.controller.AppRoleAPI.getAllPermissions(),
 				SESSIONS_DASHBOARD), "the Roles page's list");
 		Map<String, AppRole> roles = seedRoles(new MockEnvironment(), true, Collections.emptyMap());
 		for (String role : new String[] { "ADMIN", "RESPONSIBLE" }) {

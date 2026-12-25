@@ -17,7 +17,7 @@ import com.digithink.zsretail.erp.api.GeneralSetupValueCheck;
  */
 @Component
 @ConditionalOnInstallation(Installation.PAYMENT_METHODS_FROM_HEAD_OFFICE)
-public class PaymentMethodSettingsCheck implements GeneralSetupValueCheck, GeneralSetupRowCheck {
+public class PaymentMethodSettingsCheck implements GeneralSetupValueCheck {
 
 	private final GeneralSetupRepository settings;
 
@@ -34,17 +34,6 @@ public class PaymentMethodSettingsCheck implements GeneralSetupValueCheck, Gener
 		if (!Objects.equals(trimmed(present), trimmed(value))) {
 			throw PaymentMethodSettingRefusal.atStore(code);
 		}
-	}
-
-	/**
-	 * POST and DELETE /general-setup, whatever the value: a row of the four settings is never created, rewritten (a POST that
-	 * carries the id of a row writes over it) nor deleted on this store.
-	 */
-	@Override
-	public void checkRow(Long id, String code) {
-		PaymentMethodSettingRefusal.settingOfRow(settings, id, code).ifPresent(setting -> {
-			throw PaymentMethodSettingRefusal.atStore(setting);
-		});
 	}
 
 	private static String trimmed(String value) {

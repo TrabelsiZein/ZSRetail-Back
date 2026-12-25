@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.digithink.zsretail.core.controller._BaseController;
+import com.digithink.zsretail.core.controller._CrudController;
 import com.digithink.zsretail.store.posmachine.PosMachineException;
 import com.digithink.zsretail.store.posmachine.dto.MyPosMachine;
 import com.digithink.zsretail.store.posmachine.model.PosMachine;
@@ -34,7 +34,7 @@ import com.digithink.zsretail.store.posmachine.service.PosMachineService;
  */
 @RestController
 @RequestMapping("pos-machine")
-public class PosMachineAPI extends _BaseController<PosMachine, Long, PosMachineService> {
+public class PosMachineAPI extends _CrudController<PosMachine, Long, PosMachineService> {
 
 	/**
 	 * GET /pos-machine/my-machine: the request's address as the back end sees it (normalised: 127.0.0.1 for the browser

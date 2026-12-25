@@ -66,7 +66,7 @@ and everything that follows from it, one change at a time.
 | Before the validation, a method whose code is in a ticket received is never deleted: switch it off | 409 `IN_USE` |
 | A code that may change (the 8 fixed methods; the others before the first validation) changes once confirmed: `PUT /payment-method/{id}?confirmCodeChange=true` | 409 `CODE_CHANGE_UNCONFIRMED`, `details: {oldCode, newCode, conventions}` |
 
-| The rows of the four settings are never created, written over nor deleted: `POST /general-setup`, `DELETE /general-setup/{id}`. Their value changes on the method's card or by `PUT /general-setup/{id}`, which make a version and a line of history | 400 `{error, code: "PAYMENT_METHODS_SETTING_ROW", params: {setting}}` |
+| The rows of the four settings are never created, written over nor deleted: no address creates or deletes a setting (3.12.0, `sign-in.md`). Their value changes on the method's card or by `PUT /general-setup/{id}`, which make a version and a line of history | 404 / 405 |
 
 One order of locks for every change: the row of the domain in `ho_down_sequence` first, then the rows changed. A save of a method takes
 it in `HoPaymentMethods.write`; a save of one of the four settings by General setup takes it before the row is written
@@ -252,8 +252,8 @@ search by `meta.paymentMethods`, the routes by `byPaymentMethods`, the Stores pa
   reçus" (`listNotReceived`: `WAITING`, `REFUSED`, `ERROR`, `NOT_VALIDATED`), its state and the reason in the tooltip; the state and the
   reason of a refusal or a technical error in the details (eye button, `StoreStateCell.vue`). No date: the API gives none.
 - **Elsewhere**: the Journal des événements of a store names the event `PAYMENT_METHODS_RECEIVED` ("Modes de paiement reçus du
-  headoffice"); General setup and the final closing show the two new refusals by their texts (`serverErrors.PAYMENT_METHODS_SETTING_ROW`,
-  `serverErrors.FINAL_CLOSING_METHOD_UNKNOWN`), with no change in their screens.
+  headoffice"); the final closing shows its new refusal by its text (`serverErrors.FINAL_CLOSING_METHOD_UNKNOWN`),
+  with no change in its screen.
 
 ## Where the code is
 
@@ -262,7 +262,7 @@ search by `meta.paymentMethods`, the routes by `byPaymentMethods`, the Stores pa
 | The API and the rules, both applications | core: `PaymentMethodAPI`, `AcceptedTicketAPI`, `PaymentMethodService`, `AcceptedTicketService` |
 | Is a method used? | `PaymentMethodUses`: `StorePaymentMethodUses` (payments, payment changes, session counts), `HoPaymentMethodUses` (the tickets received, by code) |
 | The till's check of a scanned ticket | store: `ScannedTicketCheckAPI` |
-| The four settings in General setup (spaces, the rows at a head office, the lock's order) | core: `GeneralSetupService.updateFromAdmin`, `GeneralSetupRowCheck`, `PaymentMethodSettingRefusal`; headoffice: `HoPaymentMethods.checkRow`, `changing` |
+| The four settings in General setup (spaces, the rows at a head office, the lock's order) | core: `GeneralSetupService.updateFromAdmin`, `PaymentMethodSettingRefusal`; headoffice: `HoPaymentMethods.changing` |
 | What a list replaced at a store (the event, the log line) | store: `PaymentMethodListTrace`, `PaymentMethodListWriter.apply`, `PaymentMethodsDownHandler.traced`; core: `AdminEvents.paymentMethodsReceived` |
 | The switch of the head office | core: `NodeOwnership.isPaymentMethodSet`, `Installation.PAYMENT_METHOD`, `PAYMENT_METHOD_PAGES`; store: `PaymentMethodsDownHandler.announced` (off) |
 | A technical error at a store | store: `PaymentMethodsDownHandler.failed`, `worksAgain`; headoffice: `StorePaymentMethodsState.State.ERROR` |

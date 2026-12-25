@@ -141,7 +141,7 @@ the address for five minutes; the count is the drawer's own, not the one of "Ges
 interface (`read:cashier-interface`) and the user be allowed on the POS machine
 (`pos_machine_user`; no line: everyone); those two refusals are written as events and do not count for the block.
 
-**The token** is a normal login token of the new cashier, valid 16 hours (`JwtTokens.WORK_DAY_MINUTES`), so the tickets
+**The token** is a normal sign-in of the new cashier (`signin.hours`, `sign-in.md`; 16 hours before 3.12.0), so the tickets
 carry their name. The next morning the login page takes the badge (step 4b) or the login and password.
 
 **One change at a time** (`DrawerHolders`, the one place that changes `cashier_session.cashier_id` of an open session;
@@ -390,7 +390,7 @@ ticket emptied by them, cancelled by the server, keeps its user. The setting off
 | Call | What |
 |---|---|
 | `GET /login/badge` | `{offered, blocked, seconds, minutes}`: whether this PC takes a badge, and is blocked now |
-| `POST /login/badge` `{badgeCode}` | `BadgeSignedIn`: the fields of a login and `username`, a token valid 16 hours, and `drawer` (`sessionId`, `sessionNumber`, `posMachineName`, `releasedPosMachineName`), null when no drawer was taken |
+| `POST /login/badge` `{badgeCode}` | `BadgeSignedIn`: the fields of a login and `username`, a sign-in like the login page's, and `drawer` (`sessionId`, `sessionNumber`, `posMachineName`, `releasedPosMachineName`), null when no drawer was taken |
 
 - Offered only while the setting is on and from an active POS machine: a badge alone opens nothing from another PC. Refused
   409 `CASHIER_CHANGE_OFF` or `DRAWER_NO_POS_MACHINE` elsewhere. `GET /config` sends `badgeSignInEnabled`: false, the login page

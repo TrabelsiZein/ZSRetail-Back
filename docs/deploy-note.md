@@ -56,6 +56,11 @@ On this PC `devenv\build.ps1` does the same for the dev instances (`C:\zsretail-
     the `web.xml` we deliver). **Closing the window and opening it from the desktop icon may not**, the first time: Tomcat says no
     duration for `index.html` and the browser may show its own copy for some days. A page of 3.11.0 does not reload itself: press F5
     on each POS (right-click, "Actualiser", without a keyboard), then one sale on each.
+- **Everybody signs in again once after the update to 3.12.0** (`modules/sign-in.md`), store and head office: each installation makes its own key at its
+  first start; nothing to write. *Before the update*: finish the tickets or put them on hold, close or count the sessions as usual. *A POS page left
+  open during the update*: its next action brings the login page; a held ticket is safe, and after the sign-in the page of 3.11.0 still has to be reloaded
+  (above), which empties a cart that was not on hold. From 3.12.0 on, the login page says why and keeps the ticket in progress for the same user.
+- **`signin.hours`** (optional, 10): the hours without activity after which a user signs in again. Not needed in an outside file.
 - **The page number (from 3.12.0): when to raise it.** The POS page has a number of its own, apart from the version: `PAGE_NUMBER` in the
   front (`src/libs/page-number.js`), `PosPageNumber.MINIMUM` in the back end, both at 1. The page says its number with each sale, hold,
   update, split bill and exchange; without a number or below the minimum it is refused, equal or higher it passes. The versions are not

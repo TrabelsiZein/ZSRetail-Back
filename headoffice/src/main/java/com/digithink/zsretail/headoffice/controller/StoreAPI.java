@@ -12,12 +12,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
-import com.digithink.zsretail.core.controller._BaseController;
+import com.digithink.zsretail.core.controller._CrudController;
 import com.digithink.zsretail.headoffice.dto.StoreListItemDTO;
 import com.digithink.zsretail.headoffice.dto.StoreWithKeyDTO;
 import com.digithink.zsretail.headoffice.model.Store;
@@ -35,7 +34,7 @@ import lombok.extern.log4j.Log4j2;
 @RequestMapping("admin/headoffice/stores")
 @ConditionalOnInstallation(Installation.HEAD_OFFICE)
 @Log4j2
-public class StoreAPI extends _BaseController<Store, Long, StoreService> {
+public class StoreAPI extends _CrudController<Store, Long, StoreService> {
 
 	/** Every store with its computed status and the age of its last contact (task 1.5). */
 	@Override
@@ -204,14 +203,4 @@ public class StoreAPI extends _BaseController<Store, Long, StoreService> {
 		}
 	}
 
-	/** The generic search, except on the key hash. */
-	@Override
-	@GetMapping("/findByField")
-	public ResponseEntity<?> findByField(@RequestParam String fieldName, @RequestParam String operation,
-			@RequestParam Object value) {
-		if ("apiKeyHash".equalsIgnoreCase(fieldName)) {
-			return ResponseEntity.badRequest().body(createErrorResponse("Search on apiKeyHash is not allowed."));
-		}
-		return super.findByField(fieldName, operation, value);
-	}
 }

@@ -27,9 +27,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.ItemSubFamily;
+import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.ItemFamilyService;
 import com.digithink.zsretail.core.service.ItemService;
 import com.digithink.zsretail.core.service.ItemSubFamilyService;
@@ -43,11 +45,15 @@ import lombok.extern.log4j.Log4j2;
  * Upload resizes to max 400×400 px and saves as JPEG. Images are served with a
  * 24-hour browser cache header to minimise repeat requests.
  *
- * Endpoints: POST /item-image/{type}/{id} – upload (admin only, multipart
- * "file") DELETE /item-image/{type}/{id} – remove image (admin only) GET
- * /item-image/{type}/{id} – serve image (public, cached)
+ * Endpoints: POST /item-image/{type}/{id}: upload (multipart "file"); DELETE /item-image/{type}/{id}: remove the image;
+ * GET /item-image/{type}/{id}: serve the image (public, cached).
  *
  * {type} is one of: family | subfamily | item
+ *
+ * <p>
+ * 3.12.0: the upload and the removal need a sign-in (SecurityConfig opens the GET only) and the right of the page that shows
+ * the image: Articles, Familles or Sous-familles of a store or of a head office. Before, they asked for nothing at all. The
+ * type is checked before a folder or a file is touched.
  */
 @RestController
 @RequestMapping("item-image")
@@ -61,15 +67,39 @@ public class ItemImageController {
 	@Value("${app.upload.dir:uploads/pos-images}")
 	private String uploadBaseDir;
 
+	/** The right that opens the page of each type, on a store and on a head office. */
+	private static final Map<String, String> STORE_PAGES = Map.of("item", "read:admin-item-management", "family",
+			"read:admin-item-families", "subfamily", "read:admin-item-subfamilies");
+	private static final Map<String, String> HEAD_OFFICE_PAGES = Map.of("item", "read:admin-headoffice-items", "family",
+			"read:admin-headoffice-item-families", "subfamily", "read:admin-headoffice-item-subfamilies");
+
 	private final ItemFamilyService itemFamilyService;
 	private final ItemSubFamilyService itemSubFamilyService;
 	private final ItemService itemService;
+	private final CurrentUserProvider users;
+	private final ApplicationModeService applicationModeService;
 
 	public ItemImageController(ItemFamilyService itemFamilyService, ItemSubFamilyService itemSubFamilyService,
-			ItemService itemService) {
+			ItemService itemService, CurrentUserProvider users, ApplicationModeService applicationModeService) {
 		this.itemFamilyService = itemFamilyService;
 		this.itemSubFamilyService = itemSubFamilyService;
 		this.itemService = itemService;
+		this.users = users;
+		this.applicationModeService = applicationModeService;
+	}
+
+	/** 400 for an unknown type, 403 without the right of its page; null when the write goes on. */
+	private ResponseEntity<?> refused(String type) {
+		String right = (applicationModeService.isHeadOffice() ? HEAD_OFFICE_PAGES : STORE_PAGES).get(type);
+		if (right == null) {
+			return ResponseEntity.badRequest().body(Map.of("error", "Unknown image type: " + type));
+		}
+		if (users.currentUserHasPermission(right)) {
+			return null;
+		}
+		log.warn("ItemImageController: refused without the right {}", right);
+		return ResponseEntity.status(HttpStatus.FORBIDDEN)
+				.body(Map.of("error", "Changing this image needs the right " + right + "."));
 	}
 
 	// ── Upload ────────────────────────────────────────────────────────────────
@@ -77,6 +107,10 @@ public class ItemImageController {
 	@PostMapping("/{type}/{id}")
 	public ResponseEntity<?> upload(@PathVariable String type, @PathVariable Long id,
 			@RequestParam MultipartFile file) {
+		ResponseEntity<?> refusal = refused(type);
+		if (refusal != null) {
+			return refusal;
+		}
 		if (file.isEmpty()) {
 			return ResponseEntity.badRequest().body(Map.of("error", "No file provided"));
 		}
@@ -114,6 +148,10 @@ public class ItemImageController {
 
 	@DeleteMapping("/{type}/{id}")
 	public ResponseEntity<?> delete(@PathVariable String type, @PathVariable Long id) {
+		ResponseEntity<?> refusal = refused(type);
+		if (refusal != null) {
+			return refusal;
+		}
 		try {
 			String filename = id + "." + FORMAT;
 			Path file = resolveDir(type).resolve(filename);

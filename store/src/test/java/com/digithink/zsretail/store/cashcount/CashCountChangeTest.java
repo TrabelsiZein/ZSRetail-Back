@@ -233,9 +233,10 @@ class CashCountChangeTest {
 					new CashCountDetails(jpa.getRepository(CashCountDetailRepository.class),
 							new CashDenominations(jpa.getRepository(CashDenominationRepository.class), setups)));
 			Constructor<DrawerTaking> taking = DrawerTaking.class.getConstructor(SessionPosMachineService.class,
-					DrawerHolders.class, DrawerEvents.class, UserAccountRepository.class, PasswordEncoder.class);
+					DrawerHolders.class, DrawerEvents.class, UserAccountRepository.class, PasswordEncoder.class,
+					com.digithink.zsretail.core.security.JwtTokens.class);
 			ResponseEntity<?> answer = call.on(new DrawerAPI(taking.newInstance(machines, holders, events,
-					jpa.getRepository(UserAccountRepository.class), ENCODER), holders, new CurrentUserProvider() {
+					jpa.getRepository(UserAccountRepository.class), ENCODER, com.digithink.zsretail.core.support.Tokens.of()), holders, new CurrentUserProvider() {
 						@Override
 						public UserAccount getCurrentUser() {
 							return db.get(UserAccount.class, userId);

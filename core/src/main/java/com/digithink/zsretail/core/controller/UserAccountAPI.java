@@ -139,25 +139,6 @@ public class UserAccountAPI {
             }
         }
 
-        @GetMapping("/current")
-        public ResponseEntity<?> getCurrentUser() {
-            try {
-                log.info("UserAccountAPI::getCurrentUser");
-                
-                UserAccount currentUser = currentUserProvider.getCurrentUser();
-                if (currentUser == null) {
-                    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(createErrorResponse("User not authenticated"));
-                }
-
-                UserAccountDTO user = UserAccountDTO.ownAccount(currentUser);
-                return ResponseEntity.ok(user);
-            } catch (Exception e) {
-                log.error("UserAccountAPI::getCurrentUser:error: " + e.getMessage(), e);
-                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                        .body(createErrorResponse(getDetailedMessage(e)));
-            }
-        }
-
 	/**
 	 * Create new user (admin only)
 	 */
@@ -362,30 +343,7 @@ public class UserAccountAPI {
 		}
 	}
 
-	/**
-	 * Toggle user active status (admin only)
-	 */
-	@PutMapping("/{id}/toggle-status")
-	public ResponseEntity<?> toggleUserStatus(@PathVariable Long id) {
-		ResponseEntity<?> refused = refusedWithout(WRITE_USERS);
-		if (refused != null) {
-			return refused;
-		}
-		try {
-			log.info("UserAccountAPI::toggleUserStatus: " + id);
-			UserAccountDTO updatedUser = userAccountService.toggleUserStatus(id);
-			return ResponseEntity.ok(updatedUser);
-		} catch (RuntimeException e) {
-			log.error("UserAccountAPI::toggleUserStatus:error: " + e.getMessage(), e);
-			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
-		} catch (Exception e) {
-			log.error("UserAccountAPI::toggleUserStatus:error: " + e.getMessage(), e);
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-					.body(createErrorResponse(getDetailedMessage(e)));
-		}
-	}
-
-	// Helper methods from _BaseController
+	// Helper methods
 	private String getDetailedMessage(Exception e) {
 		return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
 	}

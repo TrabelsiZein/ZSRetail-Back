@@ -163,6 +163,20 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   (the worst drawn cart of 40 lines: 58 ms, 387 before). No log line at DEBUG per price tried any more.
 
 ### Fixes
+- **Security, the sign-in (step 1 of the rights of the API, `docs/modules/sign-in.md`)**: the key that signs the sign-ins was one word in the
+  source, the same for every customer. Each installation now makes its own at its first start and keeps it in its database (`sign_in_key`); no
+  log and no address gives it. **Everybody signs in again once after the update.**
+  - A user switched off or deleted, or whose password was changed, is refused at the next action (401 with a code and a text); before, their
+    sign-in went on for five months.
+  - A sign-in lasts `signin.hours` without activity (10 hours; it was five months, 16 hours by badge) and is renewed while the user works (header
+    `X-Sign-In-Token`). The head office offline changes nothing. A database that does not answer is 503 `SIGN_IN_NOT_CHECKED`, never a sign-out.
+- **Security, the images (step 2)**: `POST` and `DELETE /item-image/{type}/{id}` needed no sign-in at all; they need one and the right of the Articles,
+  Familles or Sous-familles page. An unknown type is refused (400) before a folder is made. The reading stays open.
+  `/company-info` is open without a sign-in for the reading only.
+- **Security, the addresses nothing called are closed (step 2)**: the generic writes and reads of the tickets, their lines, the payments, the
+  returns, the vouchers, the purchases, the sessions (and `POST /cashier-session/{id}/close`), the sales prices and discounts;
+  `GET /findByField`, `/{id}/exists` and `/count` everywhere; the single ones listed in `docs/modules/sign-in.md`. Any signed-in user could
+  use them. `_BaseController` opens no address any more, `_CrudController` does.
 - **Security, General setup**: `PUT`, `POST` and `DELETE /general-setup` need the right of the page (`read:admin-general-setup`; a
   head office: `read:admin-headoffice-general-setup`), else 403. Before, any logged user, a cashier included, could change a
   setting. The reads stay open (the till). ADMIN gets the right at every start (`docs/modules/general-setup.md`).
@@ -199,10 +213,14 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   word. A typed discount and the lines of a "buy N, get M free" are not concerned (`docs/modules/pricing.md`).
 
 ### Config
+- `signin.hours` (store and head office, 10 by default, 5 to 744): the hours without activity after which a user signs in again. Nothing to add to
+  an outside file.
 - `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.
 
 ### DB script
+- Section `sign-in-key`, the table `sign_in_key` (store and head office). The application writes its one row itself. A database that already has
+  3.12.0: run the script again.
 - `db/3.12.0/update.sql`, section `headoffice-word`: the name saved with a ticket template received from the head office (shown on the
   page "Modèles de tickets") becomes "headoffice". Can be run again.
 - Section `item-speed`, three indexes on `item` for the POS search and the items list (`ix_item_pos_name`, `ix_item_pos_place`,

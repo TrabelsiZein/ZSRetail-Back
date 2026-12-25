@@ -157,27 +157,10 @@ class AdminEventsTest {
 	}
 
 	@Test
-	@DisplayName("Prices: created with its values, changed (the fields changed), unchanged (nothing), deleted; a local"
-			+ " item's price, an own price set and given back; money to the millime")
+	@DisplayName("Prices: a local item's price, an own price set and given back; money to the millime")
 	void prices() {
-		SalesPrice p = new SalesPrice();
-		p.setId(5L);
-		p.setItemNo("CAP-SHA-DOC-0003");
-		p.setUnitPrice(21.9);
-		p.setStartingDate(LocalDate.of(2026, 11, 1));
-		events.priceSaved(null, p);
-		assertEquals("Prix de vente créé : Article CAP-SHA-DOC-0003 ; Prix 21,900 ; Du 01/11/2026.", log.rows.get(0).getDetails());
-		Map<String, String> before = AdminEvents.describe(p);
-		events.priceSaved(before, p);
-		assertEquals(1, log.rows.size(), "unchanged: nothing");
-		p.setUnitPrice(19.5);
-		events.priceSaved(before, p);
-		assertEquals("Prix de vente modifié : Prix : 21,900 → 19,500.", log.rows.get(1).getDetails());
-		events.priceDeleted(p);
-		assertEquals("PRICE_DELETED", log.rows.get(2).getCode());
-
 		events.itemPriceChanged(1L, "A - Article", 10.0, 10.0);
-		assertEquals(3, log.rows.size(), "the same price: nothing");
+		assertEquals(0, log.rows.size(), "the same price: nothing");
 		events.itemPriceChanged(1L, "A - Article", 10.0, 12.5);
 		assertEquals("Prix de A - Article changé : 10,000 → 12,500.", log.only("ITEM_PRICE_CHANGED").getDetails());
 		events.ownPrice(true, 2L, "B - Article", 8.9, 8.5);

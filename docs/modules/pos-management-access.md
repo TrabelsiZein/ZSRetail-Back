@@ -98,8 +98,8 @@ typed. In badge mode `username` and `password` are not read.
    `POS_ACCESS_ACCOUNT_INACTIVE`; a cashier role → `POS_ACCESS_CASHIER_ROLE` (the host himself included: a cashier
    has no admin pages; a cashier's badge is told so only once it is a valid badge).
 9. Who enters is the host (same `id`): **the return of before**. Answer `sameUser: true` and the login's fields.
-   By password: a login's token (five months, as `POST /login`). **By badge: `token` is `null`**, the host keeps the
-   token he holds (a badge alone never makes a five-month token). The event `ADMIN_RETURN_VERIFIED` in both modes.
+   By password: a login's token (`signin.hours`, as `POST /login`). **By badge: `token` is `null`**, the host keeps the
+   token he holds (a badge alone never makes a login's token here). The event `ADMIN_RETURN_VERIFIED` in both modes.
 10. Someone else: he must have a role (else `POS_ACCESS_NO_ROLE`: no page to open). **A visit**: answer
     `sameUser: false`, the visitor's fields, a visit token and the visit's terms.
 
@@ -209,7 +209,7 @@ A visit token is an ordinary token for `JWTAuthorizationFilter`: its **subject i
 with it is the visitor's (`CurrentUserProvider`: the user of the rows written, the rights an endpoint checks, the
 events). It differs by:
 
-- its life: `JwtTokens.VISIT_MINUTES`, **four hours** (the login's is five months). The screen ends a visit long
+- its life: `JwtTokens.VISIT_MINUTES`, **four hours** (the login's: `signin.hours`, renewed while they work, `sign-in.md`). The screen ends a visit long
   before (the idle minutes); four hours is the limit when the screen does not (a browser closed during a visit). Past
   it the token is refused with 401, as any expired token (403 before test round 2);
 - four claims: `visit` (true), `host` (the host's login), `via` (`PASSWORD` or `BADGE`), `since` (when it started,

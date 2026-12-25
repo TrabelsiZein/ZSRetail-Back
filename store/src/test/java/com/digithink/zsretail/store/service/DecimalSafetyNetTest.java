@@ -254,7 +254,6 @@ class DecimalSafetyNetTest {
 		org.springframework.http.ResponseEntity<?> created = api.create(decimal);
 		assertEquals(400, created.getStatusCodeValue());
 		assertEquals(text, created.getBody());
-		assertEquals(400, api.update(8L, decimal).getStatusCodeValue());
 	}
 
 	// ─── 3. Excel item import ────────────────────────────────────────

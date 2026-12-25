@@ -59,11 +59,11 @@ public class PosMachineSellingGuard implements HandlerInterceptor {
 			ExchangeAPI.class, names("exchange"), // 3.9.0: a return and its sale in one
 			CashMovementAPI.class, names("record")); // step 5: cash out of / into the drawer
 
-	/** The other mapped methods (the reads aside): after the sale, or the generic CRUD the till does not use. */
+	/** The other mapped methods (the reads aside): after the sale. */
 	public static final Map<Class<?>, Set<String>> NOT_RESTRICTED = classes(
-			SalesHeaderAPI.class, names("changePaymentMethod", "prepareInvoice", "invoiceNow", "create", "update", "deleteById",
+			SalesHeaderAPI.class, names("changePaymentMethod", "prepareInvoice", "invoiceNow",
 					"splitPreview"), // 3.6.0, S1: the split window's preview, a read (the split itself is RESTRICTED)
-			ReturnHeaderAPI.class, names("create", "update", "deleteById"),
+			ReturnHeaderAPI.class, names(),
 			ExchangeAPI.class, names(),
 			CashMovementAPI.class, names());
 

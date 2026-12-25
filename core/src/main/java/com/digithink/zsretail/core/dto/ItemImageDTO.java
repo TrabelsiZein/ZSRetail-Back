@@ -6,7 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/** 3.1.1: one image of an item (GET /item/{id}/images, the variants of a store order). */
+/** 3.1.1: one image of an item (the variants of a store order). */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

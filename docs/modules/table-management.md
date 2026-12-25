@@ -45,7 +45,6 @@ regression for regular POS use.
   - `splitAndPay(originalId, SplitBillRequestDTO, user)`: creates new COMPLETED sale from selected lines (each keeps its discount source and promotion, and takes its unit cost), decrements their stock with their SALE movements as every completed sale (3.1.2; before, a table paid in parts never left the stock), removes them from original, recalculates/cancels original; the lines left go out when the rest is paid (`SplitBillStockTest`); what it still does not do (ERP payment export, loyalty, RFID hook, tax stamp): `docs/roadmap/open-points.md`; 3.6.0 S1: the part gets its share of the ticket discount (the marginal share, `SplitTicketDiscount`, shown first by `POST /sales-header/split-preview/{id}`), stored as a sale (`docs/modules/conventions.md`, "The split's ticket discount (S1)")
 - **`controller/SalesHeaderAPI.java`** — added endpoints:
   - `GET /sales-header/table-tickets` — full pending table tickets with salesLines (used by TableSelection)
-  - `GET /sales-header/table-status` — lightweight map `tableNumber → { salesHeaderId, totalAmount, salesNumber }`
   - `POST /sales-header/update-pending/{id}` — update lines on existing pending ticket
   - `POST /sales-header/split-and-pay/{id}` — split bill
   - `PATCH /sales-header/{id}/table-number` — table transfer

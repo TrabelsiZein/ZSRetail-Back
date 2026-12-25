@@ -37,8 +37,6 @@ public interface CatalogueEditGuard {
 
 	String dataImport(String entityType);
 
-	String salesPriceWrite();
-
 	/** The store's own selling price of a head office item (with the price right). */
 	Item setOwnPrice(Long itemId, Double price);
 

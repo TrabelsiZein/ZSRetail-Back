@@ -18,13 +18,13 @@ import com.digithink.zsretail.core.controller._BaseController;
 import com.digithink.zsretail.store.service.ReturnHeaderService;
 
 /**
- * 3.6.0, conventions L5: DELETE /return-header/{id} answers 405 over HTTP (standalone MockMvc over the real
+ * 3.6.0, conventions L5: DELETE /return-header/{id} does not exist over HTTP (404 since 3.12.0; 405 before) (standalone MockMvc over the real
  * ReturnHeaderAPI, so the mapping itself is checked) and never reaches the service: a return is never deleted.
  */
 class ReturnDeleteClosedTest {
 
 	@Test
-	@DisplayName("DELETE /return-header/{id}: 405, nothing deleted")
+	@DisplayName("DELETE /return-header/{id}: no such address, nothing deleted")
 	void deleteRefused() throws Exception {
 		List<Long> deleted = new ArrayList<>();
 		ReturnHeaderService service = new ReturnHeaderService() {
@@ -39,8 +39,7 @@ class ReturnDeleteClosedTest {
 		field.set(api, service);
 		MockMvc mvc = MockMvcBuilders.standaloneSetup(api).build();
 
-		mvc.perform(delete("/return-header/28")).andExpect(status().isMethodNotAllowed())
-				.andExpect(content().string("A return is never deleted"));
+		mvc.perform(delete("/return-header/28")).andExpect(status().isNotFound());
 		assertTrue(deleted.isEmpty(), "the service was never asked");
 	}
 }

@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
-import com.digithink.zsretail.core.controller._BaseController;
+import com.digithink.zsretail.core.controller._CrudController;
 import com.digithink.zsretail.store.rfid.RfidException;
 import com.digithink.zsretail.store.rfid.dto.RfidConnectionResult;
 import com.digithink.zsretail.store.rfid.dto.RfidReadResult;
@@ -32,7 +32,7 @@ import com.digithink.zsretail.store.rfid.service.RfidReaderService;
 @RestController
 @RequestMapping("rfid-reader")
 @ConditionalOnInstallation(Installation.RFID)
-public class RfidReaderAPI extends _BaseController<RfidReader, Long, RfidReaderService> {
+public class RfidReaderAPI extends _CrudController<RfidReader, Long, RfidReaderService> {
 
 	private final RfidReadService reads;
 

@@ -51,7 +51,7 @@ class DayJournalRightScriptTest {
 	@Test
 	@DisplayName("The Roles page lists read:day-journal beside the Sessions' right")
 	void listed() {
-		java.util.List<String> all = new AppRoleAPI().getAllPermissions();
+		java.util.List<String> all = AppRoleAPI.getAllPermissions();
 		assertTrue(all.contains("read:day-journal"));
 		assertEquals(all.indexOf("read:admin-sessions-history") + 1, all.indexOf("read:day-journal"));
 	}

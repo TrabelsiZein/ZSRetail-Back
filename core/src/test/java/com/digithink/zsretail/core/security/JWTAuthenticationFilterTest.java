@@ -78,7 +78,7 @@ class JWTAuthenticationFilterTest {
 	}
 
 	private static MockHttpServletResponse login(ApplicationModeService mode, UserAccount user) throws Exception {
-		JWTAuthenticationFilter filter = new JWTAuthenticationFilter(null, mode);
+		JWTAuthenticationFilter filter = new JWTAuthenticationFilter(null, mode, com.digithink.zsretail.core.support.Tokens.of());
 		MockHttpServletResponse response = new MockHttpServletResponse();
 		filter.successfulAuthentication(new MockHttpServletRequest("POST", "/login"), response, new MockFilterChain(),
 				new UsernamePasswordAuthenticationToken(user, null));
@@ -152,7 +152,8 @@ class JWTAuthenticationFilterTest {
 		org.springframework.security.authentication.AuthenticationManager refusing = authentication -> {
 			throw new org.springframework.security.authentication.BadCredentialsException("Bad credentials");
 		};
-		JWTAuthenticationFilter filter = new JWTAuthenticationFilter(refusing, mode(new MockEnvironment(), true), events);
+		JWTAuthenticationFilter filter = new JWTAuthenticationFilter(refusing, mode(new MockEnvironment(), true), events,
+				com.digithink.zsretail.core.support.Tokens.of());
 
 		MockHttpServletRequest ok = new MockHttpServletRequest("POST", "/login");
 		ok.setRemoteAddr("192.168.1.21");
@@ -201,7 +202,8 @@ class JWTAuthenticationFilterTest {
 			org.springframework.security.authentication.AuthenticationManager refusing = authentication -> {
 				throw new org.springframework.security.authentication.BadCredentialsException("Bad credentials");
 			};
-			JWTAuthenticationFilter filter = new JWTAuthenticationFilter(refusing, mode(new MockEnvironment(), true));
+			JWTAuthenticationFilter filter = new JWTAuthenticationFilter(refusing, mode(new MockEnvironment(), true),
+					com.digithink.zsretail.core.support.Tokens.of());
 			MockHttpServletRequest refused = new MockHttpServletRequest("POST", "/login");
 			refused.addHeader("username", "MonMotDePasse!2026");
 			refused.addHeader("password", "x");
@@ -235,7 +237,8 @@ class JWTAuthenticationFilterTest {
 		UserAccount cashier = cashier();
 		cashier.setId(3L);
 		JWTAuthenticationFilter filter = new JWTAuthenticationFilter(null, mode(new MockEnvironment(), true),
-				new com.digithink.zsretail.core.eventlog.service.AccessEvents(log.eventLog(), login -> cashier));
+				new com.digithink.zsretail.core.eventlog.service.AccessEvents(log.eventLog(), login -> cashier),
+				com.digithink.zsretail.core.support.Tokens.of());
 		MockHttpServletRequest request = new MockHttpServletRequest("POST", "/login");
 		request.addHeader(JWTAuthenticationFilter.LOGIN_PURPOSE, "TILL_ADMIN_RETURN");
 		MockHttpServletResponse answer = new MockHttpServletResponse();

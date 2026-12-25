@@ -48,7 +48,7 @@ class WarrantyAPITest {
 	}
 
 	@Test
-	@DisplayName("No warranty.enabled line, or false: the five endpoints answer 404 {error}, no service used")
+	@DisplayName("No warranty.enabled line, or false: the endpoints answer 404 {error}, no service used")
 	void offRefusesEverything() {
 		for (ApplicationModeService mode : new ApplicationModeService[] { TestModes.standalone(), TestModes.erp(),
 				TestModes.of(new MockEnvironment().withProperty("warranty.enabled", "false")) }) {
@@ -56,7 +56,7 @@ class WarrantyAPITest {
 			WarrantyAPI api = api(mode, null); // a service call would throw a NullPointerException
 			List<Supplier<ResponseEntity<?>>> calls = List.of(() -> api.getTicketDetails("T-1"),
 					() -> api.create(Collections.singletonMap("salesLineId", 1)), () -> api.list(null, null),
-					() -> api.getById(1L), () -> api.markAsUsed(1L));
+					() -> api.markAsUsed(1L));
 			for (Supplier<ResponseEntity<?>> call : calls) {
 				ResponseEntity<?> answer = call.get();
 				assertEquals(HttpStatus.NOT_FOUND, answer.getStatusCode());

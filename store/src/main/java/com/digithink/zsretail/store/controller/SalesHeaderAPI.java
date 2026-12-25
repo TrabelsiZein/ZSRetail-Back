@@ -528,41 +528,6 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 	}
 
 	/**
-	 * Get table status for current session (table management mode). Returns a map
-	 * of tableNumber -> { salesHeaderId, totalAmount, salesNumber } for all
-	 * occupied tables (pending tickets that have a tableNumber set).
-	 */
-	@GetMapping("/table-status")
-	public ResponseEntity<?> getTableStatus() {
-		try {
-			log.info("SalesHeaderAPI::getTableStatus");
-			UserAccount currentUser = currentUserProvider.getCurrentUser();
-
-			java.util.Optional<com.digithink.zsretail.core.model.CashierSession> currentSessionOpt = service
-					.getCurrentCashierSession(currentUser);
-			if (!currentSessionOpt.isPresent()) {
-				return ResponseEntity.ok(new HashMap<>());
-			}
-
-			java.util.List<SalesHeader> tableTickets = service.getTableTicketsForSession(currentSessionOpt.get());
-
-			Map<Integer, Map<String, Object>> tableMap = new HashMap<>();
-			for (SalesHeader sale : tableTickets) {
-				Map<String, Object> info = new HashMap<>();
-				info.put("salesHeaderId", sale.getId());
-				info.put("totalAmount", sale.getTotalAmount());
-				info.put("salesNumber", sale.getSalesNumber());
-				tableMap.put(sale.getTableNumber(), info);
-			}
-			return ResponseEntity.ok(tableMap);
-		} catch (Exception e) {
-			log.error("SalesHeaderAPI::getTableStatus:error: " + getDetailedMessage(e), e);
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-					.body(createErrorResponse(getDetailedMessage(e)));
-		}
-	}
-
-	/**
 	 * Update a pending sale's lines and totals (used in table management when
 	 * returning to the table grid).
 	 */

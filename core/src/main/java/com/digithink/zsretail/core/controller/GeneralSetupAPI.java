@@ -6,9 +6,7 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,7 +21,6 @@ import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.service.LocationService;
-import com.digithink.zsretail.core.service.GeneralSetupRowCheck;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -32,7 +29,8 @@ import lombok.extern.log4j.Log4j2;
 @Log4j2
 public class GeneralSetupAPI extends _BaseController<GeneralSetup, Long, GeneralSetupService> {
 
-	/** 3.12.0: every write (PUT, POST, DELETE) needs the right of the General setup page; the reads need none (the till reads). */
+	/** 3.12.0: the write needs the right of the General setup page; the reads need none (the till reads). No address creates nor
+	 * deletes a row: the application makes them at its start. */
 	static final String STORE_PERMISSION = "read:admin-general-setup";
 
 	/** The same page of a head office, whose Roles page lists only its own keys. */
@@ -50,47 +48,16 @@ public class GeneralSetupAPI extends _BaseController<GeneralSetup, Long, General
 	@Autowired
 	private ApplicationModeService applicationModeService;
 
-	/**
-	 * 3.12.0: on a store whose payment methods are the head office's, and on a head office; null elsewhere, nothing more is
-	 * checked.
-	 */
-	@Autowired(required = false)
-	private GeneralSetupRowCheck paymentMethodSettings;
-
-	/** 3.12.0: the four settings of the payment methods' cards refused (GeneralSetupRowCheck); else as before. */
-	@Override
-	@PostMapping
-	public ResponseEntity<?> create(@RequestBody GeneralSetup setting) {
-		ResponseEntity<?> forbidden = refusedWithoutRight();
-		if (forbidden != null) {
-			return forbidden;
+	/** Every setting: the General setup page. */
+	@GetMapping
+	public ResponseEntity<?> getAll() {
+		try {
+			log.info("GeneralSetupAPI::getAll");
+			return ResponseEntity.ok(service.findAll());
+		} catch (Exception e) {
+			log.error("GeneralSetupAPI::getAll:error: " + getDetailedMessage(e), e);
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createErrorResponse(getDetailedMessage(e)));
 		}
-		if (paymentMethodSettings != null) {
-			try {
-				paymentMethodSettings.checkRow(setting.getId(), setting.getCode());
-			} catch (IllegalStateException e) {
-				return refused(e);
-			}
-		}
-		return super.create(setting);
-	}
-
-	/** 3.12.0: as {@link #create}. */
-	@Override
-	@DeleteMapping("/{id}")
-	public ResponseEntity<?> deleteById(@PathVariable Long id) {
-		ResponseEntity<?> forbidden = refusedWithoutRight();
-		if (forbidden != null) {
-			return forbidden;
-		}
-		if (paymentMethodSettings != null) {
-			try {
-				paymentMethodSettings.checkRow(id, null);
-			} catch (IllegalStateException e) {
-				return refused(e);
-			}
-		}
-		return super.deleteById(id);
 	}
 
 	/**

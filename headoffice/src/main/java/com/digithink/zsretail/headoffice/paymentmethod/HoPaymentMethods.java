@@ -24,10 +24,8 @@ import com.digithink.zsretail.core.repository.GeneralSetupRepository;
 import com.digithink.zsretail.core.repository.PaymentMethodRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.GeneralSetupChangeListener;
-import com.digithink.zsretail.core.service.GeneralSetupRowCheck;
 import com.digithink.zsretail.core.service.PaymentMethodHeadOffice;
 import com.digithink.zsretail.core.service.PaymentMethodService;
-import com.digithink.zsretail.core.service.PaymentMethodSettingRefusal;
 import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -50,7 +48,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  */
 @Service
 @ConditionalOnInstallation(Installation.PAYMENT_METHOD)
-public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupChangeListener, GeneralSetupRowCheck {
+public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupChangeListener {
 
 	private final PaymentMethodRepository methods;
 	private final GeneralSetupRepository settings;
@@ -120,14 +118,6 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 					+ " more: the list was validated and the stores know it by its code. Switch it off instead."));
 		}
 		return Optional.empty();
-	}
-
-	/** POST and DELETE /general-setup: the rows of the four settings stay as they are, whatever the user. */
-	@Override
-	public void checkRow(Long id, String code) {
-		PaymentMethodSettingRefusal.settingOfRow(settings, id, code).ifPresent(setting -> {
-			throw PaymentMethodSettingRefusal.rowAtHeadOffice(setting);
-		});
 	}
 
 	static boolean alwaysActive(PaymentMethodType type) {

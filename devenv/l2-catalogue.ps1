@@ -516,7 +516,7 @@ $imports = @('ITEMS', 'FAMILIES', 'SUBFAMILIES', 'BARCODES', 'SALES_PRICES') | F
 $impB = [int](Scalar 'store-b' "SELECT COUNT(*) FROM item WHERE item_code LIKE 'IMP-$Run-%' AND origin = 'HEAD_OFFICE'")
 $impC = [int](Scalar 'store-c' "SELECT COUNT(*) FROM item WHERE item_code LIKE 'IMP-$Run-%' AND origin = 'HEAD_OFFICE'")
 $ok = $status.salesPriceRowsOnHeadOfficeItems -eq $expected -and $expected -ge 1 -and $network.salesPriceRowsOnHeadOfficeItems -eq $expected -and
-	@($spWrites | Where-Object { $_ -ne 409 }).Count -eq 0 -and @($imports | Where-Object { $_ -ne '409' }).Count -eq 0 -and $impB -eq 121 -and $impC -eq 121
+	@($spWrites | Where-Object { $_ -notin 404, 405 }).Count -eq 0 -and @($imports | Where-Object { $_ -ne '409' }).Count -eq 0 -and $impB -eq 121 -and $impC -eq 121
 Result 14 $ok "sales_price rows on head office items: status $($status.salesPriceRowsOnHeadOfficeItems), network $($network.salesPriceRowsOnHeadOfficeItems), SQL $expected; writes $($spWrites -join '/'); store imports $($imports -join '/'); head office import [$hoImport] reached B $impB, C $impC of 121"
 if ($StopAfter -le 14) { return }
 

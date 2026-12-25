@@ -35,7 +35,6 @@ import com.digithink.zsretail.core.dto.ProcessPurchaseRequestDTO;
 import com.digithink.zsretail.core.link.dto.CopiesDownAnswerDTO;
 import com.digithink.zsretail.core.model.CompanyInformation;
 import com.digithink.zsretail.core.model.Item;
-import com.digithink.zsretail.core.model.PurchaseHeader;
 import com.digithink.zsretail.core.model.PurchaseInvoiceHeader;
 import com.digithink.zsretail.core.model.PurchaseInvoiceLine;
 import com.digithink.zsretail.core.model.Vendor;
@@ -292,7 +291,7 @@ class SupplyInvoiceRoundTripTest {
 		withCode.setVendorCode("head_office");
 		assertEquals(409, api.create(withCode).getStatusCodeValue());
 		assertEquals(409, api.update(headOffice.getId(), new Vendor()).getStatusCodeValue());
-		assertEquals(409, api.deleteById(headOffice.getId()).getStatusCodeValue());
+		assertEquals(403, api.deleteById(headOffice.getId()).getStatusCodeValue(), "3.12.0: no vendor is deleted, whoever it is");
 		Vendor renamed = new Vendor();
 		renamed.setVendorCode("HEAD_OFFICE");
 		assertEquals(409, api.update(other.getId(), renamed).getStatusCodeValue(), "taking its code");
@@ -302,7 +301,7 @@ class SupplyInvoiceRoundTripTest {
 	}
 
 	@Test
-	@DisplayName("No purchase by hand on the head office vendor: process-purchase, create, update and a purchase invoice answer 409; another vendor goes on")
+	@DisplayName("No purchase by hand on the head office vendor: process-purchase and a purchase invoice answer 409 (the addresses create and update are gone, 3.12.0); another vendor goes on")
 	void noPurchaseByHandOnHeadOfficeVendor() throws Exception {
 		deliverAndConfirm("B001");
 		pull();
@@ -324,10 +323,6 @@ class SupplyInvoiceRoundTripTest {
 		ResponseEntity<?> answer = purchases.processPurchase(request);
 		assertEquals(409, answer.getStatusCodeValue());
 		assertEquals(SupplyVendorGuard.NO_PURCHASE, answer.getBody());
-		PurchaseHeader onHeadOffice = new PurchaseHeader();
-		onHeadOffice.setVendor(headOffice);
-		assertEquals(409, purchases.create(onHeadOffice).getStatusCodeValue());
-		assertEquals(409, purchases.update(1L, onHeadOffice).getStatusCodeValue(), "moving a purchase onto it");
 
 		PurchaseInvoiceAPI purchaseInvoices = new PurchaseInvoiceAPI();
 		set(purchaseInvoices, PurchaseInvoiceAPI.class, "applicationModeService", mode);

@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -48,10 +47,9 @@ public class ItemBarcodeAPI extends _BaseController<ItemBarcode, Long, ItemBarco
 	}
 
 	/**
-	 * The generic list, refused (3.12.0): every barcode in one answer, each with its item: 172,641 at ZEN, more than a minute and
+	 * The whole list, refused (3.12.0): every barcode in one answer, each with its item: 172,641 at ZEN, more than a minute and
 	 * the server's memory. No screen calls it: {@link #listBarcodes} gives them by pages, with a search.
 	 */
-	@Override
 	@GetMapping
 	public ResponseEntity<?> getAll() {
 		return ResponseEntity.badRequest().body(createErrorResponse(ALL_REFUSED));
@@ -60,10 +58,9 @@ public class ItemBarcodeAPI extends _BaseController<ItemBarcode, Long, ItemBarco
 	static final String ALL_REFUSED = "The barcodes are read by pages: GET /item-barcode/list?page=0&size=20 (parameter search)";
 
 	/**
-	 * The generic create. Step 6: 409 for a head office item, without the purchase right, or a head office barcode; 400
+	 * A barcode created on the item card. Step 6: 409 for a head office item, without the purchase right, or a head office barcode; 400
 	 * for a barcode longer than 90 characters on a head office that sends its catalogue.
 	 */
-	@Override
 	@PostMapping
 	public ResponseEntity<?> create(@RequestBody ItemBarcode entity) {
 		CatalogueEditGuard guard = catalogueGuard();
@@ -82,38 +79,7 @@ public class ItemBarcodeAPI extends _BaseController<ItemBarcode, Long, ItemBarco
 		}
 	}
 
-	/** The generic update. Step 6: 409 for a head office barcode, or moving a barcode to a head office item. */
-	@Override
-	@PutMapping("/{id}")
-	public ResponseEntity<?> update(@PathVariable Long id, @RequestBody ItemBarcode entity) {
-		CatalogueEditGuard guard = catalogueGuard();
-		if (guard != null) {
-			String refusal = guard.barcodeWrite(id);
-			if (refusal == null && entity != null && entity.getItem() != null) {
-				refusal = guard.itemWrite(entity.getItem().getId());
-			}
-			if (refusal != null) {
-				return ResponseEntity.status(HttpStatus.CONFLICT).body(createErrorResponse(refusal));
-			}
-		}
-		try {
-			log.info("ItemBarcodeAPI::update::" + id);
-			Optional<ItemBarcode> existing = service.findById(id);
-			if (!existing.isPresent()) {
-				return ResponseEntity.notFound().build();
-			}
-			entity.setId(existing.get().getId());
-			return ResponseEntity.ok(service.save(entity));
-		} catch (CatalogueCodeTooLongException e) {
-			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage())); // step 6, head office
-		} catch (Exception e) {
-			log.error("ItemBarcodeAPI::update:error: " + getDetailedMessage(e), e);
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createErrorResponse(getDetailedMessage(e)));
-		}
-	}
-
-	/** The generic delete. Step 6: 409 for a head office barcode. */
-	@Override
+	/** A barcode deleted on the item card. Step 6: 409 for a head office barcode. */
 	@DeleteMapping("/{id}")
 	public ResponseEntity<?> deleteById(@PathVariable Long id) {
 		CatalogueEditGuard guard = catalogueGuard();
@@ -121,7 +87,14 @@ public class ItemBarcodeAPI extends _BaseController<ItemBarcode, Long, ItemBarco
 		if (refusal != null) {
 			return ResponseEntity.status(HttpStatus.CONFLICT).body(createErrorResponse(refusal));
 		}
-		return super.deleteById(id);
+		try {
+			log.info("ItemBarcodeAPI::deleteById::" + id);
+			service.deleteById(id);
+			return ResponseEntity.noContent().build();
+		} catch (Exception e) {
+			log.error("ItemBarcodeAPI::deleteById:error: " + getDetailedMessage(e), e);
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createErrorResponse(getDetailedMessage(e)));
+		}
 	}
 
 	/**
