@@ -46,8 +46,11 @@ import lombok.extern.log4j.Log4j2;
  * items by id, {@value #BLOCK} at a time with their barcodes; a block's change rows and the row's new last item are one
  * transaction. So a head office stopped in the middle goes on at its next start where it was, and no item is recorded twice.
  * While the row is there the store's pull of the catalogue is answered "being prepared", without a record ({@link
- * CopiesDownFeed}): the store never takes a part of a catalogue for the whole. A failed block is tried again every
- * minute, its reason on the row (the Stores page).
+ * CopiesDownFeed}): the store never takes a part of a catalogue for the whole. A failed block, whatever failed (a Java error
+ * too), is tried again a minute later, its reason in the log and on the row (the Stores page).
+ * <p>
+ * The save wakes the thread ({@link #wake}); the thread also looks every {@value #CHECK_SECONDS} seconds for a store that waits,
+ * so a lost call never leaves one. Both run on the one thread, one after the other, never beside a preparation under way.
  * <p>
  * A point of {@value #BLOCK} items or fewer is recorded in the request, as before. See docs/modules/head-office.md, "A store's
  * catalogue prepared in the background".
@@ -63,7 +66,11 @@ public class HoCataloguePreparations {
 	/** {@link #BLOCK}; smaller in a test. */
 	int blockItems = BLOCK;
 
-	static final int RETRY_SECONDS = 60;
+	/** The check of a store that waits, this long after the end of the last run: one short read when none does. */
+	static final int CHECK_SECONDS = 60;
+
+	/** {@link #CHECK_SECONDS}; shorter in a test. */
+	int checkSeconds = CHECK_SECONDS;
 
 	private final HoCataloguePreparationRepository preparations;
 	private final HoStockPointItemRepository rows;
@@ -118,7 +125,7 @@ public class HoCataloguePreparations {
 		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 			@Override
 			public void afterCommit() {
-				resume();
+				wake(); // a name TransactionSynchronization does not have: its own resume() was called here, and does nothing
 			}
 		});
 		return true;
@@ -135,9 +142,16 @@ public class HoCataloguePreparations {
 				.collect(Collectors.toMap(HoCataloguePreparation::getStoreId, CataloguePreparationDTO::of));
 	}
 
-	/** At the start: what the last run left goes on. */
+	/** At the start: what the last run left goes on; then the check of every minute, which also tries a failed store again. */
 	@EventListener(ApplicationReadyEvent.class)
-	public void resume() {
+	public void start() {
+		if (!thread.isShutdown()) {
+			thread.scheduleWithFixedDelay(this::run, 0, checkSeconds, TimeUnit.SECONDS);
+		}
+	}
+
+	/** After a save: the stores that wait, now. Behind the run under way when there is one. */
+	void wake() {
 		if (!thread.isShutdown()) {
 			thread.execute(this::run);
 		}
@@ -148,30 +162,19 @@ public class HoCataloguePreparations {
 		thread.shutdown();
 	}
 
-	/** Read and written by the one thread. */
-	private boolean retryWaiting;
-
-	/** Every waiting store, one after the other; a store whose block fails is left for a next run, in a minute. Never throws. */
+	/**
+	 * Every waiting store, one after the other; a store whose block fails is left for the next check. Never throws: a throw,
+	 * even of a Java error, would end the check of every minute without a word.
+	 */
 	void run() {
-		boolean failed = false;
 		try {
-			for (HoCataloguePreparation preparation : preparations.findAll()) {
-				failed |= !run(preparation.getStoreId());
-			}
-		} catch (RuntimeException e) {
+			preparations.findStoreIds().forEach(this::prepare);
+		} catch (Throwable e) {
 			log.warn("Head office: the catalogues to prepare could not be read, tried again in a minute ({})", ErrorTexts.cause(e));
-			failed = true;
-		}
-		if (failed && !retryWaiting && !thread.isShutdown()) {
-			retryWaiting = true;
-			thread.schedule(() -> {
-				retryWaiting = false;
-				run();
-			}, RETRY_SECONDS, TimeUnit.SECONDS);
 		}
 	}
 
-	private boolean run(Long storeId) {
+	private void prepare(Long storeId) {
 		long started = System.nanoTime();
 		try {
 			while (!thread.isShutdown() && Boolean.TRUE.equals(transaction.execute(status -> block(storeId)))) {
@@ -181,19 +184,18 @@ public class HoCataloguePreparations {
 				log.info("Head office: the catalogue of store {} is ready to be received ({} s)", storeId,
 						TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started));
 			}
-			return true;
-		} catch (RuntimeException e) {
+		} catch (Throwable e) { // a class that cannot be loaded, the memory: said like the rest
 			String cause = ErrorTexts.cause(e);
-			log.warn("Head office: the catalogue of store {} is not wholly prepared, tried again in a minute ({})", storeId, cause);
+			log.warn("Head office: the catalogue of store {} is not wholly prepared, tried again in a minute ({})", storeId, cause,
+					e instanceof Error ? e : null);
 			try {
 				transaction.executeWithoutResult(status -> preparations.lockByStoreId(storeId).ifPresent(preparation -> {
-					preparation.setFailure(cause == null ? "?" : cause.substring(0, Math.min(cause.length(), 500)));
+					preparation.setFailure(cause.substring(0, Math.min(cause.length(), 500)));
 					preparations.save(preparation);
 				}));
-			} catch (RuntimeException again) {
-				log.debug("The failure could not be written", again);
+			} catch (Throwable again) {
+				log.warn("Head office: the failure of store {} could not be written on its row ({})", storeId, ErrorTexts.cause(again));
 			}
-			return false;
 		}
 	}
 

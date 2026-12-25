@@ -1710,15 +1710,20 @@ Done (step 3a), the store's point and the filtered send:
     (the store, its points, the last item done, how many, why it failed); undone, nothing waits. After the commit one thread takes the
     items by id, 1,000 at a time with their barcodes: the change rows of a block and the row's progress are one transaction, 0.2 s of
     the sequence's lock. 1,000 items or fewer: recorded in the request, as before.
-  - Stopped in the middle: the next start goes on after the last block; no item gets two numbers. A block that fails is tried again
-    every minute, the reason on the row. The point changed again before the end: from the start, with the items of every point. The store
+  - The save's after-commit hook wakes the thread (`wake()`). The same thread also looks every minute for a store that waits (one
+    short read when none does), so a lost call never leaves one: on a screen test the hook called Spring's own `resume()`, which
+    does nothing (a `TransactionSynchronization` has a method of that name), and the store waited for ever. One thread for both:
+    never two preparations at once, no block done twice.
+  - Stopped in the middle: the next start goes on after the last block; no item gets two numbers. A block that fails, a Java error
+    included, is tried again a minute later, the reason in the log and on the row. The point changed again before the end: from the start, with the items of every point. The store
     deleted meanwhile: the row goes.
   - The store never takes a part of a catalogue for the whole: while its row is there its pull of `CATALOGUE` is answered without a
     record, with its own cursor, `more` and `preparing: true` (`DownDomainProvider.preparing`, read before the horizon). A 3.12.0 store
     asks again at its next cycle, 5 s later (the job's message says why); an older one ignores the field, applies the empty page and
     asks again. The other domains are not held.
   - `GET /admin/headoffice/stores`: `cataloguePreparation` `{done, total, failure}`, null when it is ready; the Stores page shows it.
-  - **DB**: section `catalogue-preparation` of `db/3.12.0/update.sql`. Tests: `HoCataloguePreparationsTest`,
+  - **DB**: section `catalogue-preparation` of `db/3.12.0/update.sql`. Tests: `StoreCreationPreparationTest` (the
+    real save, its hook and the thread), `HoCataloguePreparationsTest`,
     `HoCataloguePreparationTableTest`, `JdbcDownChangeBatchTest`, `CopiesDownPullerTest.beingPrepared`.
 - Packs whose component is not in the store's point, promotions on such an item, and head office BLs keep the 2.1
   wait at the store (documented, no rule).

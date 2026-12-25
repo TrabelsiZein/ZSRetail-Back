@@ -8,8 +8,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
@@ -113,14 +115,19 @@ class HoCataloguePreparationsTest {
 		}
 	}
 
-	/** A head office's service, its own thread stopped: a test runs the blocks itself. */
+	/** True: the service's own thread works, as in the application; false: a test runs the blocks itself. */
+	private boolean alone;
+
+	/** A head office's service; its thread only when {@link #alone}. */
 	private HoCataloguePreparations started() {
 		HoCataloguePreparations service = new HoCataloguePreparations(waiting, context.getBean(HoStockPointItemRepository.class),
 				context.getBean(StoreRepository.class), provider(() -> catalogue), provider(() -> feed),
 				context.getBean(PlatformTransactionManager.class)) {
 			@Override
-			public void resume() {
-				// the test calls run()
+			void wake() {
+				if (alone) {
+					super.wake();
+				} // else the test calls run()
 			}
 		};
 		service.blockItems = BLOCK;
@@ -155,6 +162,14 @@ class HoCataloguePreparationsTest {
 			cursor = page.getCursor();
 		} while (page.isMore());
 		return codes;
+	}
+
+	private void waitUntil(java.util.function.BooleanSupplier done) throws InterruptedException {
+		long until = System.currentTimeMillis() + 10_000;
+		while (!done.getAsBoolean() && System.currentTimeMillis() < until) {
+			Thread.sleep(20);
+		}
+		assertTrue(done.getAsBoolean(), "not reached in 10 s");
 	}
 
 	private void failAt(int block) {
@@ -271,6 +286,80 @@ class HoCataloguePreparationsTest {
 		preparations.run();
 		assertTrue(waiting.findAll().isEmpty());
 		assertEquals(0, recorded());
+	}
+
+	@Test
+	@DisplayName("The check of every minute finds a store nobody woke the thread for; with none waiting it only reads the list")
+	void checkedEveryMinute() throws Exception {
+		preparations.checkSeconds = 1;
+		preparations.start();
+		Thread.sleep(300);
+		verify(catalogue, never()).recordPointItems(anyLong(), any(), anyLong(), anyLong());
+		changePoint(null, 1L); // its wake() is lost: this service's does nothing
+		waitUntil(() -> waiting.findAll().isEmpty());
+		assertEquals(500, recorded());
+		assertEquals(60, HoCataloguePreparations.CHECK_SECONDS);
+	}
+
+	@Test
+	@DisplayName("Woken many times during a preparation, with the check too: one thread, never two at once, no block done twice")
+	void neverTwice() throws Exception {
+		alone = true;
+		preparations.checkSeconds = 1;
+		java.util.Set<String> threads = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		java.util.concurrent.atomic.AtomicInteger now = new java.util.concurrent.atomic.AtomicInteger();
+		java.util.concurrent.atomic.AtomicInteger most = new java.util.concurrent.atomic.AtomicInteger();
+		List<Long> blocks = Collections.synchronizedList(new ArrayList<>());
+		org.mockito.Mockito.doAnswer(call -> {
+			threads.add(Thread.currentThread().getName());
+			most.accumulateAndGet(now.incrementAndGet(), Math::max);
+			blocks.add(call.getArgument(2));
+			Thread.sleep(700); // the check comes due during the work
+			try {
+				return call.callRealMethod();
+			} finally {
+				now.decrementAndGet();
+			}
+		}).when(catalogue).recordPointItems(anyLong(), any(), anyLong(), anyLong());
+		preparations.start();
+		changePoint(null, 1L);
+		for (int i = 0; i < 20; i++) {
+			preparations.wake();
+			Thread.sleep(20);
+		}
+		waitUntil(() -> waiting.findAll().isEmpty());
+		Thread.sleep(1_300); // one more check, and the wakes left in the queue
+		assertEquals(Collections.singleton("catalogue-preparation"), threads);
+		assertEquals(1, most.get(), "never two at once");
+		assertEquals(3, blocks.size(), "250 items by 100: " + blocks);
+		assertEquals(3, blocks.stream().distinct().count(), blocks.toString());
+		assertEquals(500, recorded());
+		assertEquals(500L, jdbc.queryForObject("select last_version from ho_down_sequence where domain = 'CATALOGUE'", Long.class),
+				"no code was given two numbers");
+	}
+
+	@Test
+	@DisplayName("A Java error, not only an exception: nothing of its block kept, its name on the Stores page, tried again by itself"
+			+ " until it goes")
+	void javaError() throws Exception {
+		alone = true;
+		preparations.checkSeconds = 1;
+		java.util.concurrent.atomic.AtomicBoolean broken = new java.util.concurrent.atomic.AtomicBoolean(true);
+		org.mockito.Mockito.doAnswer(call -> {
+			Object done = call.callRealMethod();
+			if (broken.get()) {
+				throw new NoClassDefFoundError("com/digithink/Gone");
+			}
+			return done;
+		}).when(catalogue).recordPointItems(anyLong(), any(), anyLong(), anyLong());
+		preparations.start();
+		changePoint(null, 1L);
+		waitUntil(() -> preparations.states().get(store.getId()).getFailure() != null);
+		assertEquals("NoClassDefFoundError: com/digithink/Gone", preparations.states().get(store.getId()).getFailure());
+		assertEquals(0, recorded());
+		broken.set(false);
+		waitUntil(() -> waiting.findAll().isEmpty());
+		assertEquals(500, recorded());
 	}
 
 	@Test

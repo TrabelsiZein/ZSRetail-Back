@@ -12,7 +12,7 @@ public final class ErrorTexts {
 	}
 
 	/** The most specific cause, e.g. "SQLServerException: The query has timed out." */
-	public static String cause(Exception e) {
+	public static String cause(Throwable e) {
 		Throwable cause = NestedExceptionUtils.getMostSpecificCause(e);
 		return cause.getClass().getSimpleName() + (cause.getMessage() == null ? "" : ": " + cause.getMessage());
 	}

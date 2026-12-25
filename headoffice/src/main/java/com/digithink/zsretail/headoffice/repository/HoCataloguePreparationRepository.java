@@ -1,5 +1,6 @@
 package com.digithink.zsretail.headoffice.repository;
 
+import java.util.List;
 import java.util.Optional;
 
 import javax.persistence.LockModeType;
@@ -19,4 +20,8 @@ public interface HoCataloguePreparationRepository extends _BaseRepository<HoCata
 	Optional<HoCataloguePreparation> lockByStoreId(@Param("storeId") Long storeId);
 
 	boolean existsByStoreId(Long storeId);
+
+	/** The stores that wait, the first asked first: what the check of every minute reads. */
+	@Query("select p.storeId from HoCataloguePreparation p order by p.id")
+	List<Long> findStoreIds();
 }
