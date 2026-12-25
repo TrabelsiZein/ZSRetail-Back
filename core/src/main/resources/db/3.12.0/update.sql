@@ -164,6 +164,20 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_item_lines' AND objec
 GO
 -- <<< section item-speed
 
+-- >>> section catalogue-preparation
+-- 3.12.0: the catalogue of a new store, or of a store whose point de stock changes, prepared in the background
+-- (docs/modules/head-office.md, "A store's catalogue prepared in the background"): one row per store being prepared, deleted at
+-- the end. A head office only (guarded by ho_store). Hibernate's form (HoCataloguePreparationTableTest). Can be run again.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_catalogue_preparation', N'U') IS NULL
+	create table ho_catalogue_preparation (id bigint identity not null, active bit, created_at datetime2, created_by varchar(255),
+		updated_at datetime2, updated_by varchar(255), done_items bigint not null, failure varchar(500), last_item_id bigint not null,
+		point_ids varchar(1000) not null, store_id bigint not null, total_items bigint not null, primary key (id));
+GO
+IF OBJECT_ID(N'ho_catalogue_preparation', N'U') IS NOT NULL AND OBJECT_ID(N'uk_ho_catalogue_preparation', N'UQ') IS NULL
+	alter table ho_catalogue_preparation add constraint uk_ho_catalogue_preparation unique (store_id);
+GO
+-- <<< section catalogue-preparation
+
 -- >>> section release-notes
 -- What the application shows of 3.12.0 (French), written again at each run. Empty until a step tells the users
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES

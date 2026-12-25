@@ -151,9 +151,13 @@ class StockPointCopiesQueryTest {
 	}
 
 	private static List<String> codes(String jpql, Collection<Long> pointIds) {
+		return codes(jpql, pointIds, 0, Long.MAX_VALUE);
+	}
+
+	private static List<String> codes(String jpql, Collection<Long> pointIds, long after, long upTo) {
 		try (Session session = sessions.openSession()) {
 			return session.createQuery(jpql, String.class).setParameter("pointIds", pointIds)
-					.setParameter("excludedItemCode", CatalogueKind.TAX_STAMP_CODE).getResultList();
+					.setParameter("after", after).setParameter("upTo", upTo).setParameter("excludedItemCode", CatalogueKind.TAX_STAMP_CODE).getResultList();
 		}
 	}
 
@@ -219,6 +223,27 @@ class StockPointCopiesQueryTest {
 		assertEquals(Arrays.asList("A1", "A2", "AB", "B1"), codes(HoStockPointItemRepository.ITEM_CODES_OF_POINTS,
 				Arrays.asList(P1, P2)), "the previous and the new point: an item of both once");
 		assertTrue(codes(HoStockPointItemRepository.ITEM_CODES_OF_POINTS, Collections.singletonList(P3)).isEmpty());
+	}
+
+	@Test
+	@DisplayName("3.12.0, a block of them: the items after one id up to another, with their barcodes; the blocks together are the whole")
+	void aBlock() {
+		List<Long> points = Arrays.asList(P1, P2);
+		for (String jpql : Arrays.asList(HoStockPointItemRepository.ITEM_CODES_OF_POINTS, HoStockPointItemRepository.BARCODES_OF_POINTS)) {
+			Set<String> blocks = new TreeSet<>();
+			int count = 0;
+			long after = 0;
+			for (Long id : new TreeSet<>(itemCodes.keySet())) {
+				List<String> block = codes(jpql, points, after, id);
+				count += block.size();
+				blocks.addAll(block);
+				after = id;
+			}
+			assertEquals(new TreeSet<>(codes(jpql, points)), blocks);
+			assertEquals(blocks.size(), count, "none in two blocks");
+		}
+		assertEquals(Collections.singletonList("A2"),
+				codes(HoStockPointItemRepository.ITEM_CODES_OF_POINTS, points, idOf("A2") - 1, idOf("A2")));
 	}
 
 	@Test

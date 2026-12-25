@@ -125,6 +125,11 @@ public class CopiesDownFeed {
 			targets.putAll(second.currentTargets());
 			return targets;
 		}
+
+		@Override
+		public boolean preparing(Store store) {
+			return first.preparing(store) || second.preparing(store);
+		}
 	}
 
 	/** Stock points (speed): the JDBC batch of {@link #recordChangesForStore}; null in the tests (the JPA path). */
@@ -320,6 +325,12 @@ public class CopiesDownFeed {
 
 	private CopiesDownAnswerDTO answer(DownDomainProvider provider, Store store, long after, int size) {
 		DataDomain domain = provider.getDomain();
+		if (provider.preparing(store)) { // read before the horizon: once it says no, every record is up to it
+			CopiesDownAnswerDTO wait = new CopiesDownAnswerDTO(domain.name(), new ArrayList<>(), new ArrayList<>(),
+					String.valueOf(after), true);
+			wait.setPreparing(true);
+			return wait;
+		}
 		List<Long> last = sequences.lastVersion(domain);
 		long horizon = last.isEmpty() ? 0 : last.get(0); // read first: every change up to it is committed
 		long from = after > horizon ? 0 : after;

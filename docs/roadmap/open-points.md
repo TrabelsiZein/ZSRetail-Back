@@ -217,12 +217,6 @@ per item in place of the ERP's. A fix would look at the line's discount too (`Lo
 To decide before building: what a return of one piece of such an offer gives back, and whether they may be for members or a
 convention.
 
-### Speed with a large catalogue
-
-- The Items page and the item search are slow with 172,640 items.
-- Creating a store with a point de stock records its whole catalogue inside the request: 2 min 26 s. To do in the background, with
-  a message to the user.
-
 ### Promotions report: free pieces count 0 TND of discount
 
 A promotion that gives free pieces shows its tickets with a total discount of 0: the value of the pieces given is not counted.

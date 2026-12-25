@@ -69,6 +69,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **The items list is faster with a large catalogue** (the head office's Items page, a store's Articles page and its Excel export): with
   ZEN's 172,641 items a page in 0.3 to 0.7 s (1.1 to 2.8 s before, over 8 s when the server was short of memory), the filter choices in
   0.3 s (0.5 s). The same lines in the same order; faster for a small catalogue too (`docs/modules/head-office.md`, "Fiches items").
+- **A store with a large catalogue is created at once** (a head office whose items come from the ERP only; its point de stock changed too):
+  the 345,281 records of ZEN's catalogue are prepared in the background, in blocks of 1,000 items (2 min 26 s in the request before, the
+  other stores waiting). It goes on by itself after a restart, no record twice. Until the end the store receives nothing of the
+  catalogue, never a part of it; `GET /admin/headoffice/stores` gives `cataloguePreparation`. 1,000 items or fewer: in the request, as
+  before. The changes of many codes (this, a data import, the images) are written 4 times faster (`docs/modules/head-office.md`, "A
+  store's catalogue prepared in the background").
 - The condition "soldés seulement / non soldés" of a promotion: soldé is now any discount before a promotion: the clearance price as
   before, a discount per item, or an ERP discount with `pos.pricing.enable-sales-price-group` on.
 
@@ -94,6 +100,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - Section `item-speed`, three indexes on `item` for the POS search and the items list (`ix_item_pos_name`, `ix_item_pos_place`,
   `ix_item_lines`): 1.5 s to create and 34 MB with 172,641 items. **A database already at 3.12.0 runs the script again**, a store
   and a head office; without them everything works, more slowly.
+- Section `catalogue-preparation`: the table `ho_catalogue_preparation`, on a head office only, created empty. **A head office already at
+  3.12.0 runs the script again** before this WAR; a store gets nothing from this section.
 - Section `item-discount`: the table `item_discount`, created empty, on a store and on a head office. No price changes until it
   holds a row. On a head office also the history of its changes, `ho_item_discount_change`, `ho_item_discount_change_line` and
   `ho_item_discount_change_row` (what a cancellation gives back): **a head office database already at 3.12.0 runs the script again**.

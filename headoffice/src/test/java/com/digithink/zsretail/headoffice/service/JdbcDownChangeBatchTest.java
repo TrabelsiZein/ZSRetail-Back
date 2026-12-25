@@ -1,15 +1,10 @@
 package com.digithink.zsretail.headoffice.service;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -17,47 +12,90 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
+import com.digithink.zsretail.core.support.JpaContext;
 import com.digithink.zsretail.headoffice.model.HoDownChange;
 
 /**
- * Stock points (speed): the JDBC batch of a store whose point changed. An UPDATE per code, an INSERT for the codes
- * without a row; a count the driver does not give stops the transaction. Through CopiesDownFeed, the numbers are those of
- * the JPA path.
+ * Stock points (speed): the JDBC write of many codes, one statement for many (3.12.0): on H2, the statement SQL Server runs.
+ * Through CopiesDownFeed, the numbers are those of the JPA path.
  */
 class JdbcDownChangeBatchTest {
 
-	@Test
-	@DisplayName("Updated where the store has a row, inserted where it has none, with the code's number")
-	@SuppressWarnings("unchecked")
-	void updateThenInsert() {
-		JdbcTemplate jdbc = mock(JdbcTemplate.class);
-		when(jdbc.batchUpdate(eq(JdbcDownChangeBatch.UPDATE), anyList())).thenReturn(new int[] { 1, 0, 1 });
-		Map<String, Long> versions = new LinkedHashMap<>();
-		versions.put("ITEM:A", 11L);
-		versions.put("ITEM:B", 12L);
-		versions.put("BARCODE:1", 13L);
-		assertEquals(1, new JdbcDownChangeBatch(jdbc).write(DataDomain.CATALOGUE, 7, versions));
-		ArgumentCaptor<List<Object[]>> inserts = ArgumentCaptor.forClass(List.class);
-		verify(jdbc).batchUpdate(eq(JdbcDownChangeBatch.INSERT), inserts.capture());
-		assertEquals(1, inserts.getValue().size());
-		Object[] row = inserts.getValue().get(0);
-		assertArrayEquals(new Object[] { 12L, "CATALOGUE", "ITEM:B", 7L }, Arrays.copyOfRange(row, 2, 6));
+	private static AnnotationConfigApplicationContext context;
+
+	@BeforeAll
+	static void start() {
+		context = JpaContext.start("down-change-batch", "headoffice", Collections.emptyMap());
+	}
+
+	@AfterAll
+	static void stop() {
+		context.close();
+	}
+
+	private static JdbcDownChangeBatch batch() {
+		return new JdbcDownChangeBatch(context.getBean(JdbcTemplate.class));
+	}
+
+	private static List<String> stored(DataDomain domain) {
+		return context.getBean(JdbcTemplate.class).query("select record_code, store_id, change_version, active, created_by from"
+				+ " ho_down_change where domain = ? and created_at is not null and updated_at is not null order by record_code,"
+				+ " store_id", (rs, i) -> rs.getString(1) + " " + rs.getString(2) + " " + rs.getLong(3) + " " + rs.getBoolean(4) + " "
+						+ rs.getString(5), domain.name());
 	}
 
 	@Test
-	@DisplayName("No count from the driver: the batch stops (the transaction rolls back), nothing inserted")
-	void noCount() {
+	@DisplayName("Updated where the store has a row, inserted where it has none, with the code's number; the rows of another"
+			+ " store, of every store and of another domain untouched; the every-store rows apart")
+	void updateOrInsert() {
+		JdbcDownChangeBatch batch = batch();
+		Map<String, Long> first = new LinkedHashMap<>();
+		first.put("ITEM:A", 11L);
+		first.put("BARCODE:1", 12L);
+		batch.write(DataDomain.CATALOGUE, 7, first);
+		batch.write(DataDomain.CATALOGUE, 8, Collections.singletonMap("ITEM:A", 13L));
+		batch.write(DataDomain.CUSTOMERS, 7, Collections.singletonMap("ITEM:A", 1L));
+		batch.writeEveryStore(DataDomain.CATALOGUE, Collections.singletonMap("ITEM:A", 14L));
+		Map<String, Long> second = new LinkedHashMap<>();
+		second.put("ITEM:A", 21L);
+		second.put("ITEM:B", 22L);
+		batch.write(DataDomain.CATALOGUE, 7, second);
+		batch.writeEveryStore(DataDomain.CATALOGUE, second);
+		assertEquals(Arrays.asList("BARCODE:1 7 12 true System", "ITEM:A null 21 true System", "ITEM:A 7 21 true System",
+				"ITEM:A 8 13 true System", "ITEM:B null 22 true System", "ITEM:B 7 22 true System"), stored(DataDomain.CATALOGUE));
+		assertEquals(Arrays.asList("ITEM:A 7 1 true System"), stored(DataDomain.CUSTOMERS));
+	}
+
+	@Test
+	@DisplayName("More codes than one statement takes: every one with its number")
+	void severalStatements() {
+		Map<String, Long> versions = new LinkedHashMap<>();
+		for (long i = 0; i < JdbcDownChangeBatch.BATCH * 2 + 3; i++) {
+			versions.put(String.format("ITEM:%05d", i), i + 1);
+		}
+		batch().write(DataDomain.SUPPLY, 7, versions);
+		List<String> rows = stored(DataDomain.SUPPLY);
+		assertEquals(versions.size(), rows.size());
+		assertEquals("ITEM:01002 7 1003 true System", rows.get(1002));
+	}
+
+	@Test
+	@DisplayName("Another number of rows than of codes: stopped, the caller's transaction is undone; the casts are in the statement")
+	void wrongCount() {
 		JdbcTemplate jdbc = mock(JdbcTemplate.class);
-		when(jdbc.batchUpdate(eq(JdbcDownChangeBatch.UPDATE), anyList())).thenReturn(new int[] { -2 });
 		assertThrows(IllegalStateException.class, () -> new JdbcDownChangeBatch(jdbc).write(DataDomain.CATALOGUE, 7,
 				Collections.singletonMap("ITEM:A", 1L)));
-		verify(jdbc, never()).batchUpdate(eq(JdbcDownChangeBatch.INSERT), anyList());
+		String sql = JdbcDownChangeBatch.statement(2, true);
+		assertTrue(sql.contains("(CAST(? AS varchar(100)), CAST(? AS bigint)), (CAST") && sql.contains("CAST(? AS varchar(20))")
+				&& sql.contains("h.store_id IS NULL"), sql);
 	}
 
 	@Test
@@ -84,29 +122,6 @@ class JdbcDownChangeBatchTest {
 		verify(batch).write(DataDomain.CATALOGUE, 7, expected);
 		assertEquals(Long.valueOf(102), jdbcTables.sequences.get(DataDomain.CATALOGUE));
 		assertEquals(0, jdbcTables.changes.size(), "the batch wrote the rows, not JPA");
-	}
-
-	@Test
-	@DisplayName("3.1.1, every store: the update finds the row by store_id IS NULL (casts kept), the insert has no store")
-	@SuppressWarnings("unchecked")
-	void everyStore() {
-		JdbcTemplate jdbc = mock(JdbcTemplate.class);
-		when(jdbc.batchUpdate(eq(JdbcDownChangeBatch.UPDATE_EVERY_STORE), anyList())).thenReturn(new int[] { 1, 0 });
-		Map<String, Long> versions = new LinkedHashMap<>();
-		versions.put("ITEM:A", 21L);
-		versions.put("ITEM:B", 22L);
-		assertEquals(1, new JdbcDownChangeBatch(jdbc).writeEveryStore(DataDomain.CATALOGUE, versions));
-		ArgumentCaptor<List<Object[]>> updates = ArgumentCaptor.forClass(List.class);
-		verify(jdbc).batchUpdate(eq(JdbcDownChangeBatch.UPDATE_EVERY_STORE), updates.capture());
-		assertEquals(4, updates.getValue().get(0).length, "no store parameter");
-		ArgumentCaptor<List<Object[]>> inserts = ArgumentCaptor.forClass(List.class);
-		verify(jdbc).batchUpdate(eq(JdbcDownChangeBatch.INSERT_EVERY_STORE), inserts.capture());
-		assertArrayEquals(new Object[] { 22L, "CATALOGUE", "ITEM:B" },
-				Arrays.copyOfRange(inserts.getValue().get(0), 2, 5));
-		verify(jdbc, never()).batchUpdate(eq(JdbcDownChangeBatch.UPDATE), anyList());
-		assertTrue(JdbcDownChangeBatch.UPDATE_EVERY_STORE.contains("CAST(? AS varchar(20))")
-				&& JdbcDownChangeBatch.UPDATE_EVERY_STORE.contains("CAST(? AS varchar(100))")
-				&& JdbcDownChangeBatch.UPDATE_EVERY_STORE.endsWith("store_id IS NULL"));
 	}
 
 	@Test

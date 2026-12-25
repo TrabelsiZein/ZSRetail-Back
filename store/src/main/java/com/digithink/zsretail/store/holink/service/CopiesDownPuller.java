@@ -227,6 +227,11 @@ public class CopiesDownPuller {
 			return null;
 		}
 		CopiesDownAnswerDTO page = answer.getPage();
+		if (Boolean.TRUE.equals(page.getPreparing())) { // 3.12.0: nothing yet, asked again at the next cycle, 5 s later
+			run.preparing = true;
+			run.more = true;
+			return null;
+		}
 		int count = page.getRecords().size() + page.getRemoved().size();
 		DownApplyResult result;
 		try {
@@ -317,6 +322,9 @@ public class CopiesDownPuller {
 		private boolean serverError;
 
 		private boolean more;
+
+		/** 3.12.0: the head office still prepares this store's records of the domain (a large catalogue). */
+		private boolean preparing;
 
 		DomainRun(DataDomain domain) {
 			this.domain = domain;

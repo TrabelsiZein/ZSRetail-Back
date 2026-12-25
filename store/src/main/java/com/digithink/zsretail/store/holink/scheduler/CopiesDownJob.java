@@ -117,6 +117,9 @@ public class CopiesDownJob implements LinkJob {
 		if (run.getFailure() != null) {
 			return local + run.getFailure();
 		}
+		if (run.isPreparing()) {
+			return local + "the head office is preparing this store's records, asked again in a few seconds";
+		}
 		DownApplyResult total = total(run);
 		if (run.getRecords() + run.getRemovedCodes() == 0 && total.isEmpty()) {
 			return local + nothingNew(run.getDomain());

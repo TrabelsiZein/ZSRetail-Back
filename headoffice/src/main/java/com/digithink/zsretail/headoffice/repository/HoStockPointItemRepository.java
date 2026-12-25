@@ -3,6 +3,7 @@ package com.digithink.zsretail.headoffice.repository;
 import java.util.Collection;
 import java.util.List;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -20,14 +21,25 @@ public interface HoStockPointItemRepository extends _BaseRepository<HoStockPoint
 	String STORE_AND_ITEM_IDS = "select s.id, r.itemId from Store s, HoStockPointItem r"
 			+ " where s.stockPointId = r.stockPointId and r.itemId in :itemIds";
 
+	/** The items of these points by id, those after one id up to another (3.12.0: a block of HoCataloguePreparations). */
+	String IN_BLOCK = " and r.stockPointId in :pointIds and r.itemId > :after and r.itemId <= :upTo";
+
 	/** The codes of the items with a row in these points, active or not, except one item (TAX_STAMP), by code. */
 	String ITEM_CODES_OF_POINTS = "select distinct i.itemCode from HoStockPointItem r, Item i where r.itemId = i.id"
-			+ " and r.stockPointId in :pointIds and i.itemCode <> :excludedItemCode order by i.itemCode";
+			+ IN_BLOCK + " and i.itemCode <> :excludedItemCode order by i.itemCode";
 
 	/** The barcodes of the items with a row in these points, active or not, except one item's (TAX_STAMP), by value. */
 	String BARCODES_OF_POINTS = "select distinct b.barcode from HoStockPointItem r, ItemBarcode b join b.item i"
-			+ " where i.id = r.itemId and r.stockPointId in :pointIds and i.itemCode <> :excludedItemCode"
-			+ " order by b.barcode";
+			+ " where i.id = r.itemId" + IN_BLOCK + " and i.itemCode <> :excludedItemCode order by b.barcode";
+
+	/** 3.12.0: the items with a row in these points, active or not, each once. */
+	@Query("select count(distinct r.itemId) from HoStockPointItem r where r.stockPointId in :pointIds")
+	long countItemsOfPoints(@Param("pointIds") Collection<Long> pointIds);
+
+	/** 3.12.0: the same items' ids after one id, in order, a page of them. */
+	@Query("select distinct r.itemId from HoStockPointItem r where r.stockPointId in :pointIds and r.itemId > :after"
+			+ " order by r.itemId")
+	List<Long> findItemIdsOfPoints(@Param("pointIds") Collection<Long> pointIds, @Param("after") long after, Pageable page);
 
 	/** [store id, item id] of every store and every row of its point, active or not (the startup backfill). */
 	String ALL_STORE_AND_ITEM_IDS = "select s.id, r.itemId from Store s, HoStockPointItem r"
@@ -76,12 +88,14 @@ public interface HoStockPointItemRepository extends _BaseRepository<HoStockPoint
 
 	/** Copies down: the items sent again to a store whose point changed (the previous and the new point). */
 	@Query(ITEM_CODES_OF_POINTS)
-	List<String> findItemCodesOfPoints(@Param("pointIds") Collection<Long> pointIds,
+	List<String> findItemCodesOfPoints(@Param("pointIds") Collection<Long> pointIds, @Param("after") long after,
+			@Param("upTo") long upTo,
 			@Param("excludedItemCode") String excludedItemCode);
 
 	/** Copies down: the barcodes sent again to a store whose point changed (the previous and the new point). */
 	@Query(BARCODES_OF_POINTS)
-	List<String> findBarcodesOfPoints(@Param("pointIds") Collection<Long> pointIds,
+	List<String> findBarcodesOfPoints(@Param("pointIds") Collection<Long> pointIds, @Param("after") long after,
+			@Param("upTo") long upTo,
 			@Param("excludedItemCode") String excludedItemCode);
 
 	/**

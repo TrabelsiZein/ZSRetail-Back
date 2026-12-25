@@ -1699,10 +1699,27 @@ Done (step 3a), the store's point and the filtered send:
   that store only, in the same transaction as the change (stock point copies, step 2: before, every item and barcode of
   the head office; the copy of any other item does not depend on the point; queries
   `HoStockPointItemRepository.findItemCodesOfPoints` / `findBarcodesOfPoints`): same numbering
-  (`CopiesDownFeed.recordChangesForStore`), rows written with JDBC batches (`JdbcDownChangeBatch`: an UPDATE per code,
-  an INSERT for the codes without a row; a missing update count stops the transaction). A new store created with a
-  point gets the items of its point and their barcodes recorded for it, as for an assignment, in the same transaction
-  as the creation (`StoreService.create`, transactional; stock point copies, step 3); created with no point, nothing.
+  (`CopiesDownFeed.recordChangesForStore`), rows written by `JdbcDownChangeBatch` (3.12.0: one MERGE for 500 codes; another
+  number of rows than of codes stops the transaction). A new store created with a
+  point gets the items of its point and their barcodes recorded for it, as for an assignment
+  (`StoreService.create`, transactional; stock point copies, step 3); created with no point, nothing.
+- **A store's catalogue prepared in the background** (3.12.0; `HoCataloguePreparations`, `HEAD_OFFICE_ERP_CATALOGUE_ONLY`). ZEN's
+  345,281 change rows, written in the request that created the store, took 2 min 26 s and held the catalogue's sequence: every other
+  store's pull waited.
+  - More than 1,000 items: the transaction of the creation, or of the change of point, only writes a row of `ho_catalogue_preparation`
+    (the store, its points, the last item done, how many, why it failed); undone, nothing waits. After the commit one thread takes the
+    items by id, 1,000 at a time with their barcodes: the change rows of a block and the row's progress are one transaction, 0.2 s of
+    the sequence's lock. 1,000 items or fewer: recorded in the request, as before.
+  - Stopped in the middle: the next start goes on after the last block; no item gets two numbers. A block that fails is tried again
+    every minute, the reason on the row. The point changed again before the end: from the start, with the items of every point. The store
+    deleted meanwhile: the row goes.
+  - The store never takes a part of a catalogue for the whole: while its row is there its pull of `CATALOGUE` is answered without a
+    record, with its own cursor, `more` and `preparing: true` (`DownDomainProvider.preparing`, read before the horizon). A 3.12.0 store
+    asks again at its next cycle, 5 s later (the job's message says why); an older one ignores the field, applies the empty page and
+    asks again. The other domains are not held.
+  - `GET /admin/headoffice/stores`: `cataloguePreparation` `{done, total, failure}`, null when it is ready; the Stores page shows it.
+  - **DB**: section `catalogue-preparation` of `db/3.12.0/update.sql`. Tests: `HoCataloguePreparationsTest`,
+    `HoCataloguePreparationTableTest`, `JdbcDownChangeBatchTest`, `CopiesDownPullerTest.beingPrepared`.
 - Packs whose component is not in the store's point, promotions on such an item, and head office BLs keep the 2.1
   wait at the store (documented, no rule).
 - Tests: `HoStockPointCatalogueTest` (two points with different items and prices; no point = 2.1 answer; price list
