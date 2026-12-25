@@ -14,6 +14,7 @@ import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.core.repository.CashierSessionRepository;
+import com.digithink.zsretail.core.security.FactoryPasswords;
 import com.digithink.zsretail.core.security.JwtTokens;
 
 import lombok.extern.log4j.Log4j2;
@@ -186,6 +187,8 @@ public class PosAccessEvents {
 				return (who != null ? who : "l'utilisateur") + " a un rôle de caissier" + (tried != null ? role(tried) : "");
 			case PosAccessRefusal.NO_ROLE:
 				return (who != null ? who : "l'utilisateur") + " n'a aucun rôle";
+			case FactoryPasswords.CHANGE_REQUIRED:
+				return (who != null ? who : "l'utilisateur") + " a encore le mot de passe donné à l'installation";
 			case PosAccessRefusal.OFF_FOR_CASHIERS:
 				return "l'accès n'est pas ouvert sur les postes des caissiers";
 			case PosAccessRefusal.BADGE_NOT_ACCEPTED:

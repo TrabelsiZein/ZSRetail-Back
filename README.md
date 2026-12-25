@@ -56,19 +56,10 @@ spring.datasource.password=your_password
 mvn spring-boot:run
 ```
 
-### Default Credentials
+### The first sign-in
 
-**System Admin:**
-- **Username:** admin
-- **Password:** Admin@123
-
-**Responsible Manager:**
-- **Username:** responsible
-- **Password:** Resp@123
-
-**Cashier / POS User:**
-- **Username:** cashier
-- **Password:** Cashier@123
+A new database has one user, `admin`, with the password `P@ssw0rd`. The first sign-in asks for a new one before anything else. The
+administrator then creates the other users on the Users page (`docs/modules/sign-in.md`, "The factory passwords").
 
 ## API Documentation
 Once running, access Swagger UI at:
@@ -92,7 +83,7 @@ Basic POS operations - cashier access to sell products and create tickets.
 ### Authentication
 ```bash
 POST /zsretail/api/login
-Headers: username=admin, password=Admin@123
+Headers: username=<login>, password=<password>
 ```
 
 ### User Management

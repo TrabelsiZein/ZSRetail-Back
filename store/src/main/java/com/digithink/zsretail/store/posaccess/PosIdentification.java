@@ -12,6 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.repository.UserAccountRepository;
+import com.digithink.zsretail.core.security.FactoryPasswords;
 
 /**
  * Who a person at a POS machine is, by password or by badge: the checks of POST /pos-access (3.6.0, "Gestion"), shared
@@ -47,6 +48,13 @@ public final class PosIdentification {
 	/** A hash no password matches: a login that is nobody's costs the time of a real check. */
 	private final String nobodysHash;
 
+	/** 3.12.0: who must choose their own password first (null, by hand in a test: nobody). */
+	private FactoryPasswords factoryPasswords;
+
+	public void setFactoryPasswords(FactoryPasswords factoryPasswords) {
+		this.factoryPasswords = factoryPasswords;
+	}
+
 	public PosIdentification(UserAccountRepository users, PasswordEncoder passwordEncoder, Supplier<LocalDateTime> clock) {
 		this.users = users;
 		this.passwordEncoder = passwordEncoder;
@@ -66,6 +74,9 @@ public final class PosIdentification {
 		boolean matches = passwordEncoder.matches(password, hasPassword ? entering.getPassword() : nobodysHash);
 		if (!hasPassword || !matches) {
 			return new Result(entering, forbidden(PosAccessRefusal.WRONG_CREDENTIALS, "Incorrect login or password."));
+		}
+		if (factoryPasswords != null && Boolean.TRUE.equals(entering.getActive()) && factoryPasswords.mustChange(entering, password)) {
+			return new Result(entering, forbidden(FactoryPasswords.CHANGE_REQUIRED, FactoryPasswords.CHANGE_REQUIRED_TEXT));
 		}
 		return checked(entering);
 	}

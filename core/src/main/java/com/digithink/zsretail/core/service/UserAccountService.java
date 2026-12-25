@@ -18,6 +18,7 @@ import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.repository.AppRoleRepository;
 import com.digithink.zsretail.core.repository.UserAccountRepository;
 import com.digithink.zsretail.core.repository._BaseRepository;
+import com.digithink.zsretail.core.security.FactoryPasswords;
 import com.digithink.zsretail.core.security.SystemRoles;
 
 import lombok.extern.log4j.Log4j2;
@@ -35,6 +36,10 @@ public class UserAccountService extends _BaseService<UserAccount, Long> {
 	@Autowired
 	private AppRoleRepository appRoleRepository;
 
+	/** 3.12.0: who still has the password given at the installation (absent in the hand-built tests). */
+	@Autowired(required = false)
+	private FactoryPasswords factoryPasswords;
+
 
 	/** 3.4.0, event log step 9: the administrator's gestures (absent in the hand-built tests: nothing written). */
 	@Autowired(required = false)
@@ -51,7 +56,11 @@ public class UserAccountService extends _BaseService<UserAccount, Long> {
 	public List<UserAccountDTO> getAllUsers() {
 		List<UserAccount> users = accountRepository.findAll();
 		return users.stream()
-				.map(user -> UserAccountDTO.fromEntity(user))
+				.map(user -> {
+					UserAccountDTO dto = UserAccountDTO.fromEntity(user);
+					dto.setFactoryPassword(factoryPasswords != null && factoryPasswords.stillHas(user));
+					return dto;
+				})
 				.collect(Collectors.toList());
 	}
 

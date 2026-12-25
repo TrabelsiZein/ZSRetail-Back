@@ -100,7 +100,17 @@ public final class SignInPath {
 	private final PasswordEncoder encoder;
 	private final JwtTokens tokens;
 
+	/** With the three users, their passwords their own. */
 	public SignInPath(ConfigurableApplicationContext context, boolean headOffice, Path images) {
+		this(context, headOffice, images, true);
+	}
+
+	/** An empty database: no role, no user. */
+	static SignInPath withoutUsers(ConfigurableApplicationContext context, boolean headOffice, Path images) {
+		return new SignInPath(context, headOffice, images, false);
+	}
+
+	private SignInPath(ConfigurableApplicationContext context, boolean headOffice, Path images, boolean withUsers) {
 		this.context = context;
 		this.headOffice = headOffice;
 		this.images = images;
@@ -112,6 +122,9 @@ public final class SignInPath {
 		ReflectionTestUtils.setField(context.getBean(LicenseFilter.class), "licenseService", valid);
 		this.mvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) context)
 				.addFilters(context.getBean("springSecurityFilterChain", Filter.class)).build();
+		if (!withUsers) {
+			return;
+		}
 		user(CASHIER, role("POS_USER", true, "POS_PERMISSIONS"));
 		user(RESPONSIBLE, role("RESPONSIBLE", false, "RESPONSIBLE_PERMISSIONS"));
 		user(ADMIN, headOffice ? role("ADMIN", false, "HEAD_OFFICE_ADMIN_PERMISSIONS", "API_CHECKED_ADMIN_PERMISSIONS")
@@ -166,9 +179,13 @@ public final class SignInPath {
 
 	/** Signs in at the login page: the token given, or null when refused. */
 	public String signIn(String login, String password) {
-		MockHttpServletResponse answer = send(
-				MockMvcRequestBuilders.post("/login").servletPath("/login").header("username", login).header("password", password));
+		MockHttpServletResponse answer = signInAnswer(login, password);
 		return answer.getStatus() == 200 ? answer.getHeader(SecurityParams.JWT_HEADER_NAME) : null;
+	}
+
+	public MockHttpServletResponse signInAnswer(String login, String password) {
+		return send(
+				MockMvcRequestBuilders.post("/login").servletPath("/login").header("username", login).header("password", password));
 	}
 
 	/** "GET /item/1", signed in with {@code token} (null: without a sign-in), a JSON body when it is a write. */

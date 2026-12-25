@@ -13,6 +13,7 @@
 
 # The sign-in and the till
 POST /login/badge | OPEN this is the sign-in, by badge | -
+POST /login/password | OPEN this is the sign-in: the current password is the check | OPEN this is the sign-in: the current password is the check
 POST /logout | OPEN the user signs out | OPEN the user signs out
 POST /pos-access | OPEN the "Gestion" visit: it asks its own password or badge | -
 POST /pos-access/end | OPEN the "Gestion" visit: it asks its own password or badge | -

@@ -101,7 +101,7 @@ without one the type file applies. Step 8: a `spring.profiles.active` or `node.t
 - **Money and VAT**: totals are computed VAT-inclusive first, then reduced backwards to
   the excluding-VAT amounts. See `docs/modules/discounts.md`.
 - New public endpoints must be added to `SecurityConfig` `permitAll()` explicitly, with their verb when only the reading is public.
-- **Sign-in** (3.12.0, `docs/modules/sign-in.md`): the key is the installation's own (`SignInKey`), `JwtTokens` makes and checks every token,
+- **Sign-in** (3.12.0, `docs/modules/sign-in.md`): a new database has `admin` alone, who chooses a password first (`FactoryPasswords`); the key is the installation's own (`SignInKey`), `JwtTokens` makes and checks every token,
   each request reads whether the user is active and their password unchanged; `signin.hours`. No secret in the source.
 
 ## Tests (code cleanup step 6.7)

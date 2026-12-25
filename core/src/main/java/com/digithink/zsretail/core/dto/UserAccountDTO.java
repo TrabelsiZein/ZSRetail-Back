@@ -31,6 +31,9 @@ public class UserAccountDTO {
 	private LocalDateTime badgeRevokedAt;
 	private Long badgeRevokedById;
 	private String badgeRevokeReason;
+
+	/** 3.12.0: still the password given at the installation (the list of the Users page only). */
+	private boolean factoryPassword;
 	
 	public static UserAccountDTO fromEntity(UserAccount user) {
 		UserAccountDTO dto = new UserAccountDTO();

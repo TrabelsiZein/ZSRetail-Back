@@ -128,6 +128,13 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		});
 	}
 
+	/** 3.12.0: the password given at the installation replaced by its user, at their sign-in (NewPasswordAPI). */
+	public void ownPasswordChosen(UserAccount u, String address) {
+		run("PASSWORD_CHANGED", () -> eventLog.write(NewEvent.of(EventCode.PASSWORD_CHANGED).subject(u.getId(), u.getUsername())
+				.user(u).from(address).details(AccessEvents.sentence("Mot de passe de " + who(u)
+						+ " choisi à la connexion, à la place de celui donné à l'installation"))));
+	}
+
 	private void status(UserAccount u, boolean active) {
 		eventLog.write(NewEvent.of(active ? EventCode.USER_ENABLED : EventCode.USER_DISABLED).subject(u.getId(), u.getUsername())
 				.details(AccessEvents.sentence("Utilisateur " + who(u) + (active ? " réactivé" : " désactivé"))));

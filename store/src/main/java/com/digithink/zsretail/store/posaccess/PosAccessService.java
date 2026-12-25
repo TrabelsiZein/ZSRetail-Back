@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -15,6 +16,7 @@ import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.posaccess.PosManagementSettings;
 import com.digithink.zsretail.core.repository.UserAccountRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.core.security.FactoryPasswords;
 import com.digithink.zsretail.core.security.JwtTokens;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 
@@ -71,6 +73,12 @@ public class PosAccessService {
 		this.events = events;
 		this.tokens = tokens;
 		this.identification = new PosIdentification(users, passwordEncoder, LocalDateTime::now);
+	}
+
+	/** 3.12.0: the password given at the installation is not accepted here either. */
+	@Autowired(required = false)
+	void setFactoryPasswords(FactoryPasswords factoryPasswords) {
+		identification.setFactoryPasswords(factoryPasswords);
 	}
 
 	/**

@@ -12,6 +12,7 @@ import com.digithink.zsretail.core.model.AppRole;
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.repository.UserAccountRepository;
+import com.digithink.zsretail.core.security.FactoryPasswords;
 import com.digithink.zsretail.core.security.JwtTokens;
 import com.digithink.zsretail.store.cashierchange.dto.DrawerTakeRequest;
 import com.digithink.zsretail.store.cashierchange.dto.DrawerTaken;
@@ -82,6 +83,12 @@ public class DrawerTaking {
 		this.tries = tries;
 		this.tokens = tokens;
 		this.identification = new PosIdentification(users, passwordEncoder, LocalDateTime::now);
+	}
+
+	/** 3.12.0: the password given at the installation is not accepted here either. */
+	@Autowired(required = false)
+	void setFactoryPasswords(FactoryPasswords factoryPasswords) {
+		identification.setFactoryPasswords(factoryPasswords);
 	}
 
 	/** Who stands at this POS machine, identified and allowed to hold its drawer, and its open session. */

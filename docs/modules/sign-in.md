@@ -22,7 +22,7 @@ Steps 1 and 2 of the rights of the API. Step 3, the right of each address that c
   minutes (`src/libs/sign-in-renewal.js`): the screens that read by themselves do not hold a sign-in open.
 - **Why 10 hours**: longer than a day's pause between two actions at a till, shorter than a night. A cashier who works is never signed out,
   neither in a ticket nor in a closing; a PC left open at night asks for the sign-in in the morning.
-- **Each request reads the user** (two columns): switched off or deleted, or their password changed, the next action is refused.
+- **Each request reads the user** (three columns): switched off or deleted, or their password changed, the next action is refused.
   Who changes their own password signs in again too.
 - It is made and checked by the store alone: the headoffice offline changes nothing. The link store / headoffice has its own key
   (`X-Store-Api-Key`) and its own chain, `/ho/**`.
@@ -46,9 +46,31 @@ Steps 1 and 2 of the rights of the API. Step 3, the right of each address that c
 - The login page says why, and that the ticket in progress is kept for the same user (`services/signInAgain.js`,
   `services/tokenRefused.js`). Another user signs in: that ticket is emptied, as before. Held tickets are in the database.
 
+## The factory passwords
+
+The passwords given at the installations were the same for every customer, and written in the README (`core.security.FactoryPasswords` has
+them, those of older versions too).
+
+- **A new installation has `admin` alone**, store and headoffice (`ZZDataInitializer.initUsers`); before, a store had a `responsible` and a
+  `cashier` too. The roles are the same. No badge code is made nor written in the log: the administrator gives it on the Users page.
+- **`admin` and `responsible` still on such a password choose their own at their next sign-in with it.** `POST /login` answers 403
+  `PASSWORD_CHANGE_REQUIRED` and gives **no sign-in**: nothing else of the API answers them. The login page asks for the new one and sends
+  `POST /login/password {username, password, newPassword}` (204), then signs in with it. That address serves nobody else (409
+  `PASSWORD_NOT_FACTORY`). "Gestion" and the drawer refuse such a password with the same code: it is changed on the login page.
+- **`cashier` is never stopped**: several people may share it, and the first one would lock out the others. The Users page shows a warning
+  on every active user who still has such a password (`factoryPassword` of `GET /user-account`); the administrator gives a new one there.
+- **By badge**: not concerned. **An existing user is never deleted, switched off nor changed** by the update.
+- **The new password** (400): not one of the factory ones (`PASSWORD_FACTORY`), at least 6 characters (`PASSWORD_SHORT`), not the login
+  (`PASSWORD_IS_LOGIN`). The Users page refuses the factory ones only, for any user.
+- The event `PASSWORD_CHANGED` says that the user chose it at the sign-in. A wrong password there is a refused sign-in, as at `/login`.
+- **`signin.factory-passwords=true`** keeps them all, nothing asked nor shown: a developer's machine and tests only (`configs/local`), one
+  WARN line at each start.
+- **The only administrator forgot their password**: nothing exists for it yet. Another user with the right of the Users page gives a new one.
+- The dev scripts (`devenv/api.ps1`) give `admin` a dev password at the first sign-in and create the responsible and the cashier they use.
+
 ## Without a sign-in
 
-`POST /login`, `/login/badge`, `GET /config`, `/license/**`, the API documentation, `GET /company-info`, `GET /item-image/{type}/{id}`;
+`POST /login`, `/login/badge`, `/login/password`, `GET /config`, `/license/**`, the API documentation, `GET /company-info`, `GET /item-image/{type}/{id}`;
 `/ho/**` with the store's key. Everything else asks for one. `/company-info` and `/item-image` are open for the reading only.
 
 **Images**: `POST` and `DELETE /item-image/{type}/{id}` need the right of the page that shows the image. Until 3.12.0 they needed nothing.
@@ -97,4 +119,6 @@ address closed on one entity).
 - `SignInPathTest` (store and headoffice, `core.security.SignInPath`): the whole application, its real login and filters, with a cashier, a
   responsible and an administrator, on a store alone, a store of a headoffice, a store with an ERP, a headoffice without and with an ERP. The badge
   and the visit on the first.
+- `FactoryAccountsTest` (store and headoffice, `core.security.FactoryAccounts`): an empty database until the first sale of a cashier the
+  administrator created; a store of before with its three users. `FactoryPasswordsTest`: the rules.
 - `SignInKeyTest`, `JwtTokensTest`, `TokenRefusalTest`. Front: `tools/sign-in-check.mjs`.

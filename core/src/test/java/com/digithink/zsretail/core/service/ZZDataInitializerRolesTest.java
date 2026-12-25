@@ -273,17 +273,11 @@ class ZZDataInitializerRolesTest {
 				usernames.add(((com.digithink.zsretail.core.model.UserAccount) args[0]).getUsername());
 				return args[0];
 			}
-			if ("findByBadgeCode".equals(method)) {
-				return Optional.empty(); // step S: the responsible's generated badge code is free
-			}
 			return UNHANDLED;
 		});
-		BadgeService badgeService = new BadgeService();
-		inject(badgeService, BadgeService.class, "userAccountRepository", users);
 		ZZDataInitializer initializer = new ZZDataInitializer();
 		inject(initializer, ZZDataInitializer.class, "appRoleRepository", roleRepository);
 		inject(initializer, ZZDataInitializer.class, "userRepository", users);
-		inject(initializer, ZZDataInitializer.class, "badgeService", badgeService);
 		inject(initializer, ZZDataInitializer.class, "applicationModeService", mode);
 		inject(initializer, ZZDataInitializer.class, "passwordEncoder",
 				org.springframework.security.crypto.password.NoOpPasswordEncoder.getInstance());
@@ -294,11 +288,11 @@ class ZZDataInitializerRolesTest {
 	}
 
 	@Test
-	@DisplayName("Release 2.2, new database: a head office gets the admin user only; a store its three users, as before")
+	@DisplayName("New database: the admin user only, on a head office (2.2) and on a store (3.12.0)")
 	void defaultUsers() throws Exception {
 		assertEquals(Collections.singletonList("admin"), seedUsers(headOffice(), true));
 		for (boolean[] flags : STORE_PROFILES) {
-			assertEquals(java.util.Arrays.asList("admin", "responsible", "cashier"), seedUsers(new MockEnvironment(), flags[0]));
+			assertEquals(Collections.singletonList("admin"), seedUsers(new MockEnvironment(), flags[0]));
 		}
 	}
 

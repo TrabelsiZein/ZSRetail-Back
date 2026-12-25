@@ -60,6 +60,10 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
 	@Autowired
 	private JwtTokens jwtTokens;
 
+	/** 3.12.0: the passwords given at the installation are changed at the sign-in. */
+	@Autowired
+	private FactoryPasswords factoryPasswords;
+
 	/** 3.4.0, event log step 3: the login events. Lazy: resolved at the first login, never a cycle at the start. */
 	@Autowired
 	@Lazy
@@ -85,7 +89,7 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
 				// 3.6.0 test round 2: no token on a protected path is 401 (before, Spring's default 403)
 				.exceptionHandling().authenticationEntryPoint(NO_TOKEN).and()
 				.addFilter(new JWTAuthenticationFilter(authenticationManagerBean(), applicationModeService, accessEvents,
-						jwtTokens))
+						jwtTokens, factoryPasswords))
 				.addFilterBefore(new JWTAuthorizationFilter(jwtTokens), UsernamePasswordAuthenticationFilter.class);
 
 		// License filter runs after JWT auth so we have the authenticated user context when needed

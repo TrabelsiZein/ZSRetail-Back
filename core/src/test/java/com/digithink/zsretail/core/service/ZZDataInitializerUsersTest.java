@@ -1,7 +1,7 @@
 package com.digithink.zsretail.core.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -24,9 +24,8 @@ import com.digithink.zsretail.core.repository.UserAccountRepository;
 import com.digithink.zsretail.core.support.TestModes;
 
 /**
- * Head office plan, task 1.1: on a new database a head office gets only the admin account; the 4 store
- * profiles get admin, responsible and cashier as today. Calls the private initUsers() with in-memory stubs
- * (no Spring context). init() runs initUsers() only when the user table is empty; that guard is unchanged
+ * On a new database only the admin account is created: a head office since the head office plan (task 1.1), a store since
+ * 3.12.0 (before: a responsible and a cashier too). Calls the private initUsers() with in-memory stubs (no Spring context). init() runs initUsers() only when the user table is empty; that guard is unchanged
  * and not covered here.
  */
 class ZZDataInitializerUsersTest {
@@ -49,17 +48,12 @@ class ZZDataInitializerUsersTest {
 
 		List<UserAccount> saved = new ArrayList<>();
 		UserAccountRepository users = stub(UserAccountRepository.class, (method, args) -> {
-			if ("findByBadgeCode".equals(method)) {
-				return Optional.empty(); // step S: the responsible's generated badge code is free
-			}
 			if (!"save".equals(method)) {
 				return UNHANDLED;
 			}
 			saved.add((UserAccount) args[0]);
 			return args[0];
 		});
-		BadgeService badgeService = new BadgeService();
-		inject(badgeService, BadgeService.class, "userAccountRepository", users);
 		AppRoleRepository roles = stub(AppRoleRepository.class, (method, args) -> "findByName".equals(method)
 				? Optional.of(new AppRole((String) args[0], (String) args[0], "POS_USER".equals(args[0])))
 				: UNHANDLED);
@@ -77,7 +71,6 @@ class ZZDataInitializerUsersTest {
 
 		ZZDataInitializer initializer = new ZZDataInitializer();
 		inject(initializer, ZZDataInitializer.class, "userRepository", users);
-		inject(initializer, ZZDataInitializer.class, "badgeService", badgeService);
 		inject(initializer, ZZDataInitializer.class, "appRoleRepository", roles);
 		inject(initializer, ZZDataInitializer.class, "passwordEncoder", encoder);
 		inject(initializer, ZZDataInitializer.class, "applicationModeService", mode);
@@ -103,14 +96,12 @@ class ZZDataInitializerUsersTest {
 	}
 
 	@Test
-	@DisplayName("Stores (standalone and ERP profiles): admin, responsible and cashier are created as today")
-	void storesSeedThreeAccounts() throws Exception {
+	@DisplayName("Stores (standalone and ERP profiles): only the admin account too (3.12.0), without a badge")
+	void storesSeedAdminOnly() throws Exception {
 		for (boolean[] flags : STORE_PROFILES) {
 			List<UserAccount> saved = seedUsers(new MockEnvironment(), flags[0]);
-			assertEquals(Arrays.asList("admin/ADMIN", "responsible/RESPONSIBLE",
-					"cashier/POS_USER"), usernames(saved));
-			// step S: a generated badge code, no longer the fixed RESP-BADGE-001
-			assertTrue(saved.get(1).getBadgeCode().matches("RESPONSIBL-\\d{4}"), saved.get(1).getBadgeCode());
+			assertEquals(Arrays.asList("admin/ADMIN"), usernames(saved));
+			assertNull(saved.get(0).getBadgeCode());
 		}
 	}
 

@@ -18,7 +18,7 @@
 #
 # Instances (devenv\common.ps1): reh-headoffice 889 pos_rehearsal_ho, reh-store-1 557 pos_rehearsal_s1 (STORE-1),
 # reh-store-2 558 pos_rehearsal_s2 (STORE-2). Machine files: configs\rehearsal\. Logs: C:\zsretail-rehearsal\<name>\backend.log.
-# Logins (a new database): head office admin / P@ssw0rd; stores admin / P@ssw0rd, responsible / 123.0, cashier / cashier.
+# Logins (a new database, 3.12.0): admin alone. The setup signs in by api.ps1, which gives it the dev password written there.
 param(
 	[Parameter(Mandatory = $true)][ValidateSet('setup', 'start', 'stop', 'status', 'set-key', 'reset')][string]$Action,
 	[ValidateSet('store-1', 'store-2')][string]$Store,

@@ -21,6 +21,7 @@ import com.digithink.zsretail.core.dto.UserAccountDTO;
 import com.digithink.zsretail.core.exception.RoleChangeRefusedException;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.core.security.FactoryPasswords;
 import com.digithink.zsretail.core.service.BadgeService;
 import com.digithink.zsretail.core.service.UserAccountService;
 
@@ -65,6 +66,21 @@ public class UserAccountAPI {
 
 	@Autowired
 	private com.digithink.zsretail.core.repository.UserAccountRepository accountRepository;
+
+	/** 3.12.0: the passwords given at the installation (absent in the hand-built tests: none refused). */
+	@Autowired(required = false)
+	private FactoryPasswords factoryPasswords;
+
+	/** 3.12.0: 400 for a password everybody knows, the one given at an installation; null: another one. */
+	private ResponseEntity<?> refusedFactoryPassword(String password) {
+		if (factoryPasswords == null || !factoryPasswords.isOne(password)) {
+			return null;
+		}
+		Map<String, String> answer = new HashMap<>(createErrorResponse(
+				FactoryPasswords.Refusal.PASSWORD_FACTORY.getText()));
+		answer.put("code", FactoryPasswords.Refusal.PASSWORD_FACTORY.name());
+		return ResponseEntity.badRequest().body(answer);
+	}
 
 	/** The 403 of a logged user whose role lacks the key; null when it holds it. */
 	private ResponseEntity<?> refusedWithout(String key) {
@@ -176,6 +192,10 @@ public class UserAccountAPI {
 			if (request.getPassword() == null || request.getPassword().trim().isEmpty()) {
 				return ResponseEntity.badRequest().body(createErrorResponse("Password is required"));
 			}
+			ResponseEntity<?> known = refusedFactoryPassword(request.getPassword());
+			if (known != null) {
+				return known;
+			}
 			if (request.getAppRoleId() == null) {
 				return ResponseEntity.badRequest().body(createErrorResponse("Role is required"));
 			}
@@ -238,6 +258,10 @@ public class UserAccountAPI {
 			if (request.containsKey("password")) {
 				String password = (String) request.get("password");
 				if (password != null && !password.trim().isEmpty()) {
+					ResponseEntity<?> known = refusedFactoryPassword(password);
+					if (known != null) {
+						return known;
+					}
 					user.setPassword(password);
 					passwordSet = true;
 				}

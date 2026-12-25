@@ -175,6 +175,11 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   more. **`apirights.mode=LOG`, the default, refuses nothing**: the log says who did what without its right, one line per user and address per day.
   `REFUSE` (403 `RIGHT_MISSING`) is ready and tested, not switched on. No new right, no role changed. A new address without its line fails
   `ApiRightsListTest`.
+- **Security, the factory accounts (`docs/modules/sign-in.md`, "The factory passwords")**: a new store has the user `admin` alone, as a headoffice
+  (no `responsible` nor `cashier` any more, no badge code in the log). `admin` and `responsible` still on the password given at the installation
+  choose their own at their next sign-in with it: `POST /login` answers 403 `PASSWORD_CHANGE_REQUIRED` without a sign-in, `POST /login/password`
+  replaces it; "Gestion" and the drawer refuse it too. `cashier` is not stopped: `GET /user-account` says who still has one
+  (`factoryPassword`). No user takes one of these passwords any more. No existing user is changed. By badge: nothing changes.
 - **Security, the images (step 2)**: `POST` and `DELETE /item-image/{type}/{id}` needed no sign-in at all; they need one and the right of the Articles,
   Familles or Sous-familles page. An unknown type is refused (400) before a folder is made. The reading stays open.
   `/company-info` is open without a sign-in for the reading only.
@@ -218,6 +223,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   word. A typed discount and the lines of a "buy N, get M free" are not concerned (`docs/modules/pricing.md`).
 
 ### Config
+- `signin.factory-passwords` (store and head office, false by default): true keeps the passwords given at the installation, on a developer's machine
+  only. Nothing to add to a customer's outside file.
 - `apirights.mode` (store and head office, LOG by default, or REFUSE): the rights of the API. Nothing to add to an outside file.
 - `signin.hours` (store and head office, 10 by default, 5 to 744): the hours without activity after which a user signs in again. Nothing to add to
   an outside file.

@@ -40,10 +40,17 @@ public class JWTAuthenticationFilter extends UsernamePasswordAuthenticationFilte
 	/** 3.4.0, event log step 3: LOGIN_OK and LOGIN_REFUSED (null: none written). */
 	private final AccessEvents accessEvents;
 	private final JwtTokens tokens;
+	/** 3.12.0: who must choose their own password first (null, by hand in a test: nobody). */
+	private final FactoryPasswords factoryPasswords;
 
 	JWTAuthenticationFilter(AuthenticationManager authenticationManager, ApplicationModeService applicationModeService,
 			JwtTokens tokens) {
-		this(authenticationManager, applicationModeService, null, tokens);
+		this(authenticationManager, applicationModeService, null, tokens, null);
+	}
+
+	JWTAuthenticationFilter(AuthenticationManager authenticationManager, ApplicationModeService applicationModeService,
+			AccessEvents accessEvents, JwtTokens tokens) {
+		this(authenticationManager, applicationModeService, accessEvents, tokens, null);
 	}
 
 	@Override
@@ -90,6 +97,18 @@ public class JWTAuthenticationFilter extends UsernamePasswordAuthenticationFilte
 			response.setContentType("application/json");
 			response.setCharacterEncoding("UTF-8");
 			response.getWriter().write(authRep.toString());
+			response.getWriter().flush();
+			return;
+		}
+
+		// 3.12.0: still the password given at the installation: no sign-in before their own one (POST /login/password)
+		if (factoryPasswords != null && factoryPasswords.mustChange(user, request.getHeader("password"))) {
+			log.info("The user '{}' must choose their own password first", user.getUsername());
+			response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+			response.setContentType("application/json");
+			response.setCharacterEncoding("UTF-8");
+			response.getWriter().write(new JSONObject().put("code", FactoryPasswords.CHANGE_REQUIRED)
+					.put("msg", FactoryPasswords.CHANGE_REQUIRED_TEXT).put("error", FactoryPasswords.CHANGE_REQUIRED_TEXT).toString());
 			response.getWriter().flush();
 			return;
 		}

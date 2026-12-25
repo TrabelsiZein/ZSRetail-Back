@@ -61,7 +61,7 @@ the table `cashier_change`; a responsible opens the session of a POS machine; st
 `cash-count` (3.11.0: the cash counted by notes and coins, `CASH_COUNT_INPUT`, `TOTAL` by default) ·
 `payment-methods-head-office` (3.12.0: the payment methods set once at the head office for its stores,
 hidden without `paymentmethod.enabled=true` there, `ownership.payment-methods=HEAD_OFFICE` at a store: the validation, the list, what a store does with it, its states, the history, the screens) ·
-`sign-in` (3.12.0: the key of an installation, how long a sign-in lasts, `signin.hours`, its refusals, the images' rights, the closed
+`sign-in` (3.12.0: the key of an installation, how long a sign-in lasts, `signin.hours`, the factory passwords, its refusals, the images' rights, the closed
 addresses) ·
 `api-rights` (3.12.0: the right each address that changes something needs, the one list `api-rights.txt`, `apirights.mode` LOG or REFUSE) ·
 `store-settings` (3.12.0: settings of the General setup sent by the head office to its stores, hidden without
