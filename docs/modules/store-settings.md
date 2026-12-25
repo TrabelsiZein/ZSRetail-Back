@@ -2,7 +2,7 @@
 
 A head office sets a value of the stores' General setup once, for every store. **No lock**: a store's administrator still changes
 every setting; the last change wins. Hidden without `storesettings.enabled=true` in the head office's outside file. A store has no
-line to write. Back end built; the head office's page "Réglages des magasins" comes next.
+line to write.
 
 ## The rules
 
@@ -62,6 +62,22 @@ older version), `SETTING_ABSENT` (its function is off in the store's file: `SELL
 (its database: tried again at each heartbeat, by itself).
 
 `GET /config` `storeSettingsEnabled`: whether to show the page.
+
+## The screens
+
+- **Head office, Paramètres > "Réglages des magasins"** (`headoffice/StoresGeneralSetup.vue`, `libs/ho-store-settings.js`). The tabs, the fields and
+  their texts are the ones of a store's General setup page: one component, `general-setup/GeneralSetupTabs.vue`, on the declarations of
+  `libs/general-setup.js`. A new setting is declared there once (its tab, its label, its choices) and shows on both pages.
+  - Never set: "Non défini : chaque magasin garde sa valeur". Set: the badges of the stores that are different, refused it or wait for it
+    (a click: store, its value, the head office's, why), and "Renvoyer à tous les magasins".
+  - The save asks first (old value, new value, number of active stores), then sends one call per changed setting: one that fails is
+    named, the others stay saved. A store older than 3.12.0 is named at the top: the settings do not reach it.
+- **Head office, Stores page**: a badge in "Géré par le headoffice" (the most serious of its states, every count in the tooltip); the store's
+  detail lists its settings. No call without the switch or without one of the two rights.
+- **Store, General setup**: "Valeur du headoffice : 10" under a field whose value is not the last one received. Nothing is locked.
+- **Till**: `libs/tax-stamp.js` (below).
+
+Checks: `tools/store-settings-check.mjs`, `tools/pos-to-sale-check.mjs`.
 
 ## The link
 
