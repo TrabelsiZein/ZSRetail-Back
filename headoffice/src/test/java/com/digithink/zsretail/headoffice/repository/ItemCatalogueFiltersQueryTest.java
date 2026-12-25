@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
@@ -31,6 +30,7 @@ import com.digithink.zsretail.core.model.ItemSection;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.dto.ItemCatalogueFiltersDTO;
 import com.digithink.zsretail.core.dto.ItemCatalogueLineDTO;
+import com.digithink.zsretail.core.support.Catalogue;
 import com.digithink.zsretail.headoffice.model.HoStockPoint;
 import com.digithink.zsretail.headoffice.model.HoStockPointItem;
 import com.digithink.zsretail.core.repository.ItemCatalogueQuery;
@@ -173,14 +173,7 @@ class ItemCatalogueFiltersQueryTest {
 	/** The real query over one session (Hibernate's Session is the EntityManager). */
 	private static <T> T withQuery(Function<ItemCatalogueQuery, T> work) {
 		try (Session session = sessions.openSession()) {
-			ItemCatalogueQuery query = new ItemCatalogueQuery();
-			query.portable = true; // H2: the code sort in portable SQL
-			Field field = ItemCatalogueQuery.class.getDeclaredField("entityManager");
-			field.setAccessible(true);
-			field.set(query, session);
-			return work.apply(query);
-		} catch (ReflectiveOperationException e) {
-			throw new IllegalStateException(e);
+			return work.apply(Catalogue.query(session));
 		}
 	}
 

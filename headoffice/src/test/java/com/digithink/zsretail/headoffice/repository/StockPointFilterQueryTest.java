@@ -14,7 +14,6 @@ import java.util.stream.Collectors;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
-import org.hibernate.query.NativeQuery;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -31,6 +30,7 @@ import com.digithink.zsretail.core.model.ItemSection;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.repository.ItemCatalogueQuery;
 import com.digithink.zsretail.core.service.ItemCatalogueService;
+import com.digithink.zsretail.core.support.Catalogue;
 import com.digithink.zsretail.headoffice.model.HoStockPoint;
 import com.digithink.zsretail.headoffice.model.HoStockPointItem;
 import com.digithink.zsretail.headoffice.service.HoItemCatalogueService;
@@ -146,16 +146,9 @@ class StockPointFilterQueryTest {
 	}
 
 	private static List<ItemCatalogueLineDTO> lines(ItemCatalogueQuery.Criteria criteria) {
-		ItemCatalogueQuery.Built built = ItemCatalogueQuery.build(criteria, true);
 		try (Session session = sessions.openSession()) {
-			NativeQuery<?> query = session.createNativeQuery(built.getLines());
-			built.getParameters().forEach(query::setParameter);
-			List<ItemCatalogueLineDTO> lines = query.list().stream()
-					.map(row -> ItemCatalogueService.line((Object[]) row, false)).collect(Collectors.toList());
-			NativeQuery<?> count = session.createNativeQuery(built.getCount());
-			built.getParameters().forEach(count::setParameter);
-			assertEquals(lines.size(), ((Number) count.uniqueResult()).intValue(), "the count of the lines");
-			return lines;
+			return Catalogue.lines(session, criteria).stream().map(row -> ItemCatalogueService.line(row, false))
+					.collect(Collectors.toList());
 		}
 	}
 
@@ -263,23 +256,29 @@ class StockPointFilterQueryTest {
 	}
 
 	@Test
-	@DisplayName("Without a point the lines' SQL is core's own, unchanged; with one it differs only by the line price and its join")
+	@DisplayName("Without a point the lines' SQL is core's own; with one it differs only by the line price and its join")
 	void lineSqlUnchanged() {
 		ItemCatalogueQuery.Criteria plain = criteria(true, 10.0, null);
 		plain.setSort("price");
-		String own = ItemCatalogueQuery.build(plain, true).getLines();
+		String own = statements(plain);
 		assertFalse(own.contains("ho_stock_point_item pr"), own);
 		assertTrue(own.contains("MIN(" + OWN_PRICE + ") AS price_min"), own);
 		assertTrue(own.contains("MIN(" + OWN_PRICE + ") ASC"), own);
 
 		ItemCatalogueQuery.Criteria point = at(criteria(true, 10.0, null), p1, "ACTIVE");
 		point.setSort("price");
-		String withPoint = ItemCatalogueQuery.build(point, true).getLines();
+		String withPoint = statements(point);
 		point.setLinePrice(null);
 		point.setLinePriceJoin(null);
-		String withoutHook = ItemCatalogueQuery.build(point, true).getLines();
+		String withoutHook = statements(point);
 		assertEquals(withoutHook, withPoint.replace(HoItemCatalogueQuery.LINE_PRICE, OWN_PRICE)
 				.replace(HoItemCatalogueQuery.LINE_PRICE_JOIN + " AND (pr.active IS NULL OR pr.active = 1)", ""));
+	}
+
+	/** The page's two statements: which lines, then the columns of NAV items. */
+	private static String statements(ItemCatalogueQuery.Criteria criteria) {
+		return ItemCatalogueQuery.build(criteria, true).getLines() + "; "
+				+ ItemCatalogueQuery.columns(criteria, Arrays.asList("100"), Arrays.asList()).get(0).getLines();
 	}
 
 	@Test

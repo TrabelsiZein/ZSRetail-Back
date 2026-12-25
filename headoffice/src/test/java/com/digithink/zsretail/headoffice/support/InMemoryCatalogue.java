@@ -179,11 +179,11 @@ public final class InMemoryCatalogue extends InMemoryItems {
 						.collect(Collectors.toList());
 			}
 			if ("findItemCodesOfPoints".equals(method)) {
-				return itemsOfPoints((Collection<?>) args[0], (String) args[1]).stream().map(Item::getItemCode)
+				return itemsOfPoints(args).stream().map(Item::getItemCode)
 						.distinct().sorted().collect(Collectors.toList());
 			}
 			if ("findBarcodesOfPoints".equals(method)) {
-				List<Long> ofPoints = itemsOfPoints((Collection<?>) args[0], (String) args[1]).stream().map(Item::getId)
+				List<Long> ofPoints = itemsOfPoints(args).stream().map(Item::getId)
 						.collect(Collectors.toList());
 				return barcodes.values().stream().filter(b -> b.getItem() != null && ofPoints.contains(b.getItem().getId()))
 						.map(ItemBarcode::getBarcode).distinct().sorted().collect(Collectors.toList());
@@ -193,10 +193,12 @@ public final class InMemoryCatalogue extends InMemoryItems {
 	}
 
 
-	/** The items with a row in these points, except the one of this code (the rules of the two queries). */
-	private List<Item> itemsOfPoints(Collection<?> pointIds, String excludedItemCode) {
-		return stockPointItems.values().stream().filter(r -> pointIds.contains(r.getStockPointId()))
-				.map(r -> items.get(r.getItemId())).filter(i -> i != null && !excludedItemCode.equals(i.getItemCode()))
+	/** The items with a row in these points, after one id up to another, except the one of this code (the two queries). */
+	private List<Item> itemsOfPoints(Object[] args) {
+		Collection<?> pointIds = (Collection<?>) args[0];
+		return stockPointItems.values().stream()
+				.filter(r -> pointIds.contains(r.getStockPointId()) && r.getItemId() > (Long) args[1] && r.getItemId() <= (Long) args[2])
+				.map(r -> items.get(r.getItemId())).filter(i -> i != null && !args[3].equals(i.getItemCode()))
 				.distinct().collect(Collectors.toList());
 	}
 

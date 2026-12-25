@@ -132,6 +132,7 @@ class StoreStatusTest {
 			mapper.valueToTree(item.getStore()).fieldNames().forEachRemaining(expected::add);
 			expected.add("status");
 			expected.add("secondsSinceContact");
+			expected.add("cataloguePreparation"); // 3.12.0, null: none
 			JsonNode json = mapper.valueToTree(item);
 			Set<String> keys = new TreeSet<>();
 			json.fieldNames().forEachRemaining(keys::add);

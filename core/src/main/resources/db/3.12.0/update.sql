@@ -165,6 +165,39 @@ IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'item_d
 GO
 -- <<< section item-discount-stores
 
+-- >>> section item-speed
+-- 3.12.0: three indexes for a large catalogue, on a store and on a head office: the till's search in the order of its answer
+-- (PosItemSearchRepository); the levels of its grid that hold an item (ItemRepository.findPosGridLevels) and the filters of the
+-- items list; the lines of that list (ItemCatalogueQuery), beside ix_item_nav_item_no of Hibernate's. No column a sale changes.
+-- The table item is locked while each is created: under one second with 172,641 items (9, 8 and 17 MB). In this script
+-- only, not on the entity (ItemPosIndexesTest). Can be run again.
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_item_pos_name' AND object_id = OBJECT_ID(N'item'))
+	CREATE INDEX ix_item_pos_name ON item (name) INCLUDE (item_code, active, show_in_pos, unit_price, item_sub_family_id);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_item_pos_place' AND object_id = OBJECT_ID(N'item'))
+	CREATE INDEX ix_item_pos_place ON item (item_sub_family_id, section_code, item_family_id)
+		INCLUDE (category_code, division_code, active, show_in_pos, unit_price);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_item_lines' AND object_id = OBJECT_ID(N'item'))
+	CREATE INDEX ix_item_lines ON item (nav_item_no) INCLUDE (item_code, name, barcode, active, unit_price, defaultvat,
+		item_family_id, item_sub_family_id, category_code, section_code, division_code);
+GO
+-- <<< section item-speed
+
+-- >>> section catalogue-preparation
+-- 3.12.0: the catalogue of a new store, or of a store whose point de stock changes, prepared in the background
+-- (docs/modules/head-office.md, "A store's catalogue prepared in the background"): one row per store being prepared, deleted at
+-- the end. A head office only (guarded by ho_store). Hibernate's form (HoCataloguePreparationTableTest). Can be run again.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_catalogue_preparation', N'U') IS NULL
+	create table ho_catalogue_preparation (id bigint identity not null, active bit, created_at datetime2, created_by varchar(255),
+		updated_at datetime2, updated_by varchar(255), done_items bigint not null, failure varchar(500), last_item_id bigint not null,
+		point_ids varchar(1000) not null, store_id bigint not null, total_items bigint not null, primary key (id));
+GO
+IF OBJECT_ID(N'ho_catalogue_preparation', N'U') IS NOT NULL AND OBJECT_ID(N'uk_ho_catalogue_preparation', N'UQ') IS NULL
+	alter table ho_catalogue_preparation add constraint uk_ho_catalogue_preparation unique (store_id);
+GO
+-- <<< section catalogue-preparation
+
 -- >>> section release-notes
 -- What the application shows of 3.12.0 (French), written again at each run. Empty until a step tells the users
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES

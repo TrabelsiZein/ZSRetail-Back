@@ -30,7 +30,7 @@ class PosCatalogueSearchTest {
 
 	private final List<ItemFamily> families = new ArrayList<>();
 	private final List<ItemSubFamily> subFamilies = new ArrayList<>();
-	/** countPosGridItems rows: {sub-family's family, item's family, sub-family, count}. */
+	/** findPosGridLevels rows: {sub-family's family, item's family, sub-family}. */
 	private final List<Object[]> rows = new ArrayList<>();
 	private int counted;
 	private PosCatalogueService service;
@@ -39,7 +39,7 @@ class PosCatalogueSearchTest {
 	void setUp() {
 		service = new PosCatalogueService();
 		inject(service, "itemRepository", proxy(ItemRepository.class, (method, args) -> {
-			if ("countPosGridItems".equals(method)) {
+			if ("findPosGridLevels".equals(method)) {
 				counted++;
 				return rows;
 			}
@@ -84,7 +84,7 @@ class PosCatalogueSearchTest {
 
 	/** A listed item in this sub-family (and its family). */
 	private void listed(ItemSubFamily subFamily) {
-		rows.add(new Object[] { subFamily.getItemFamily().getId(), subFamily.getItemFamily().getId(), subFamily.getId(), 1L });
+		rows.add(new Object[] { subFamily.getItemFamily().getId(), subFamily.getItemFamily().getId(), subFamily.getId() });
 	}
 
 	private static List<String> names(List<?> entries) {

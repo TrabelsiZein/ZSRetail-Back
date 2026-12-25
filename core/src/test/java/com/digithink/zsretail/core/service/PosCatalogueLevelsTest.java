@@ -45,7 +45,7 @@ class PosCatalogueLevelsTest {
 	private final List<ItemFamily> families = new ArrayList<>();
 	private final List<ItemSubFamily> subFamilies = new ArrayList<>();
 	private final List<ItemSection> sections = new ArrayList<>();
-	/** countPosGridItems rows: {sub-family's family, item's family, sub-family, count}. */
+	/** findPosGridLevels rows: {sub-family's family, item's family, sub-family}. */
 	private final List<Object[]> gridRows = new ArrayList<>();
 	/** countPosSectionItems rows: {sub-family, section code, count}. */
 	private final List<Object[]> sectionRows = new ArrayList<>();
@@ -63,8 +63,10 @@ class PosCatalogueLevelsTest {
 		inject(service, "itemRepository", proxy(ItemRepository.class, (method, args) -> {
 			calls.add(method);
 			switch (method) {
-				case "countPosGridItems": return gridRows;
-				case "countPosSectionItems": return sectionRows;
+				case "findPosGridLevels": return gridRows;
+				case "countPosSectionItems":
+					return sectionRows.stream().filter(row -> ((java.util.Collection<?>) args[0]).contains(row[0]))
+							.collect(java.util.stream.Collectors.toList());
 				case "countPosCategoryItems": return categoryRows;
 				default: return UNHANDLED;
 			}
@@ -155,11 +157,11 @@ class PosCatalogueLevelsTest {
 		section(34, "TEST-SEC", "TEST Section", "TEST-SF", 0, true);
 		section(35, "ORPH", "Section orpheline", "NOPE", 0, true);
 		section(36, "VIDE", "Manche vide", "PANT", 0, true);
-		gridRows.add(new Object[] { hom.getId(), hom.getId(), chem.getId(), 3L });
-		gridRows.add(new Object[] { hom.getId(), hom.getId(), pant.getId(), 1L });
-		gridRows.add(new Object[] { testFam.getId(), testFam.getId(), testSf.getId(), 2L });
-		gridRows.add(new Object[] { null, enf.getId(), null, 1L });
-		gridRows.add(new Object[] { null, arch.getId(), null, 1L });
+		gridRows.add(new Object[] { hom.getId(), hom.getId(), chem.getId() });
+		gridRows.add(new Object[] { hom.getId(), hom.getId(), pant.getId() });
+		gridRows.add(new Object[] { testFam.getId(), testFam.getId(), testSf.getId() });
+		gridRows.add(new Object[] { null, enf.getId(), null });
+		gridRows.add(new Object[] { null, arch.getId(), null });
 		sectionRows.add(new Object[] { chem.getId(), "MANCHE", 2L });
 		sectionRows.add(new Object[] { chem.getId(), "SANS", 1L });
 		sectionRows.add(new Object[] { chem.getId(), " ", 1L });
@@ -353,7 +355,7 @@ class PosCatalogueLevelsTest {
 		assertNull(found.getSections());
 		assertFalse(found.hasPaths());
 		assertNull(found.pathOf(found.getSubFamilies().get(0)));
-		assertEquals(Arrays.asList("findAll", "findAll", "countPosGridItems"), calls,
+		assertEquals(Arrays.asList("findAll", "findAll", "findPosGridLevels"), calls,
 				"families, sub-families, the grid's count: the reads of before");
 	}
 
@@ -374,7 +376,7 @@ class PosCatalogueLevelsTest {
 		assertTrue(found.getCategories().isEmpty());
 		assertTrue(found.getSections().isEmpty());
 		assertTrue(found.hasPaths());
-		assertFalse(calls.contains("countPosGridItems"));
+		assertFalse(calls.contains("findPosGridLevels"));
 		assertFalse(calls.contains("countPosSectionItems"));
 	}
 

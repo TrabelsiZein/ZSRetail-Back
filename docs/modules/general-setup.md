@@ -98,10 +98,9 @@ empty sub-families in the POS screen".
   every other caller keep the full lists (they still call the old endpoints). Head office and sync: unchanged. Scan and
   search: unchanged. 3.1.0 (ZEN): the catégories follow `POS_HIDE_EMPTY_FAMILIES` and the sections
   `POS_HIDE_EMPTY_SUB_FAMILIES` (`modules/head-office.md`, "Till levels catégorie and section").
-- **Counted with one grouped query**, `ItemRepository.countPosGridItems` (JPQL, the conditions of `listedInPos`; kept the
-  same by `PosGridCountQueryTest` on H2), run once per list when a setting is on. Local timing (2026-10-10, SQL Server,
-  equivalent SQL): 7 806 items (copy of a store with 63 families, 193 sub-families) 19 ms cold, 7 to 8 ms warm; 3 181
-  items (store B copy) 14 to 21 ms.
+- **Asked with two queries**, "is there an item to sell" for each sub-family and for each family's direct items:
+  `ItemRepository.findPosGridLevels` (JPQL, the conditions of `listedInPos`; kept the same by `PosGridCountQueryTest` on H2),
+  run once per list when a setting is on. Until 3.11.0 one grouped query counted every item (0.45 s for 172,641 items).
 - **Always on (a fix, not a setting)**: until 2.2.1 an item with a family but no sub-family could not be reached from the
   grid (items were loaded by sub-family only). Now, when a family is opened, its items without sub-family are listed under
   one extra tile at the end of its sub-families ("Without sub-family" / "Sans sous-famille" / Arabic), shown only when such

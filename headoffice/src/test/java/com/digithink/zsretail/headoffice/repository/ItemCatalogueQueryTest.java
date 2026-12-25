@@ -24,7 +24,6 @@ import java.util.stream.Collectors;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
-import org.hibernate.query.NativeQuery;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -40,10 +39,12 @@ import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.service.NavItemService;
 import com.digithink.zsretail.core.dto.ItemCatalogueLineDTO;
+import com.digithink.zsretail.core.support.Catalogue;
 import com.digithink.zsretail.headoffice.model.HoStockPoint;
 import com.digithink.zsretail.headoffice.model.HoStockPointItem;
 import com.digithink.zsretail.core.repository.ItemCatalogueQuery;
 import com.digithink.zsretail.core.service.ItemCatalogueService;
+import org.springframework.data.domain.PageRequest;
 
 /**
  * Fiches items (3.1.0), step 1: the native queries of the head office page "Fiches items"
@@ -157,12 +158,9 @@ class ItemCatalogueQueryTest {
 	}
 
 	private static List<ItemCatalogueLineDTO> lines(String search, boolean all, int first, int max) {
-		ItemCatalogueQuery.Built built = ItemCatalogueQuery.build(criteria(search, all), true);
 		try (Session session = sessions.openSession()) {
-			NativeQuery<?> query = session.createNativeQuery(built.getLines());
-			built.getParameters().forEach(query::setParameter);
-			return query.setFirstResult(first).setMaxResults(max).list().stream()
-					.map(row -> ItemCatalogueService.line((Object[]) row, true)).collect(Collectors.toList());
+			return Catalogue.query(session).lines(criteria(search, all), PageRequest.of(first / max, max)).getContent().stream()
+					.map(row -> ItemCatalogueService.line(row, true)).collect(Collectors.toList());
 		}
 	}
 
@@ -171,11 +169,8 @@ class ItemCatalogueQueryTest {
 	}
 
 	private static long count(String search, boolean all) {
-		ItemCatalogueQuery.Built built = ItemCatalogueQuery.build(criteria(search, all), true);
 		try (Session session = sessions.openSession()) {
-			NativeQuery<?> query = session.createNativeQuery(built.getCount());
-			built.getParameters().forEach(query::setParameter);
-			return ((Number) query.uniqueResult()).longValue();
+			return Catalogue.lines(session, criteria(search, all)).size();
 		}
 	}
 
@@ -235,11 +230,8 @@ class ItemCatalogueQueryTest {
 		ItemCatalogueQuery.Criteria criteria = criteria(null, !activeOnly);
 		criteria.setSort(sort);
 		criteria.setDescending(descending);
-		ItemCatalogueQuery.Built built = ItemCatalogueQuery.build(criteria, true);
 		try (Session session = sessions.openSession()) {
-			NativeQuery<?> query = session.createNativeQuery(built.getLines());
-			built.getParameters().forEach(query::setParameter);
-			return codes(query.list().stream().map(row -> ItemCatalogueService.line((Object[]) row, true))
+			return codes(Catalogue.lines(session, criteria).stream().map(row -> ItemCatalogueService.line(row, true))
 					.collect(Collectors.toList()));
 		}
 	}
@@ -312,11 +304,13 @@ class ItemCatalogueQueryTest {
 	 */
 	static List<String> columnLabels(SessionFactory sessions, String sql, Map<String, Object> parameters) {
 		List<Object> values = new ArrayList<>();
-		Matcher parameter = Pattern.compile(":([A-Za-z]+)\\b").matcher(sql);
+		Matcher parameter = Pattern.compile(":([A-Za-z]+[0-9]*)\\b").matcher(sql);
 		StringBuffer jdbc = new StringBuffer();
 		while (parameter.find()) {
-			values.add(parameters.get(parameter.group(1)));
-			parameter.appendReplacement(jdbc, "?");
+			Object value = parameters.get(parameter.group(1));
+			List<?> list = value instanceof List ? (List<?>) value : Arrays.asList(value);
+			values.addAll(list);
+			parameter.appendReplacement(jdbc, String.join(", ", java.util.Collections.nCopies(list.size(), "?")));
 		}
 		parameter.appendTail(jdbc);
 		try (Session session = sessions.openSession()) {
@@ -354,9 +348,16 @@ class ItemCatalogueQueryTest {
 		every.setSort("family");
 		for (ItemCatalogueQuery.Criteria criteria : Arrays.asList(criteria(null, true), criteria("a", false), every)) {
 			ItemCatalogueQuery.Built built = ItemCatalogueQuery.build(criteria, true);
-			assertEquals(ItemCatalogueQuery.LINE_COLUMNS, columnLabels(sessions, built.getLines(), built.getParameters()));
+			assertEquals(criteria.getLike() == null ? Arrays.asList("nav_item_no", "item_id")
+					: Arrays.asList("nav_item_no", "item_id", ItemCatalogueQuery.COUNT_COLUMN),
+					columnLabels(sessions, built.getLines(), built.getParameters()));
 			assertEquals(Arrays.asList(ItemCatalogueQuery.COUNT_COLUMN),
 					columnLabels(sessions, built.getCount(), built.getParameters()));
+			List<ItemCatalogueQuery.Built> two = ItemCatalogueQuery.columns(criteria, Arrays.asList("70061", "DEAD"),
+					Arrays.asList(1L));
+			assertEquals(2, two.size(), "the NAV items, the single items");
+			two.forEach(columns -> assertEquals(ItemCatalogueQuery.LINE_COLUMNS,
+					columnLabels(sessions, columns.getLines(), columns.getParameters())));
 		}
 		assertEquals(Arrays.asList("has_variants", "has_families", "has_division", "has_category", "has_section",
 				"has_barcodes"), columnLabels(sessions, ItemCatalogueQuery.FLAGS));
