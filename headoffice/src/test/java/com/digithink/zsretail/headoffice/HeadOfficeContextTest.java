@@ -66,6 +66,32 @@ class HeadOfficeContextTest {
 		});
 	}
 
+	@Test
+	@DisplayName("The sellers of the stores: seller.enabled=true, the ten addresses and the stores' pull; without it: no address (404),"
+			+ " no bean, nothing to pull")
+	void sellersOfTheStores() {
+		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
+			assertEquals(10, sellerAddresses(context));
+			assertEquals(1, sellerProviders(context));
+		}, "seller.enabled=true");
+		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
+			assertEquals(0, sellerAddresses(context));
+			assertEquals(0, sellerProviders(context));
+			assertEquals(0, context.getBeanNamesForType(com.digithink.zsretail.headoffice.seller.HoSellers.class).length);
+		});
+	}
+
+	private static long sellerAddresses(ConfigurableApplicationContext context) {
+		return context.getBeansOfType(RequestMappingHandlerMapping.class).values().stream()
+				.flatMap(all -> all.getHandlerMethods().keySet().stream()).filter(mapping -> mapping.getPatternsCondition()
+						.getPatterns().stream().anyMatch(address -> address.startsWith("/admin/headoffice/sellers"))).count();
+	}
+
+	private static long sellerProviders(ConfigurableApplicationContext context) {
+		return context.getBeansOfType(DownDomainProvider.class).values().stream()
+				.filter(provider -> provider.getDomain() == DataDomain.SELLERS).count();
+	}
+
 	private static long storeSettingAddresses(ConfigurableApplicationContext context) {
 		return context.getBeansOfType(RequestMappingHandlerMapping.class).values().stream()
 				.flatMap(all -> all.getHandlerMethods().keySet().stream()).filter(mapping -> mapping.getPatternsCondition()

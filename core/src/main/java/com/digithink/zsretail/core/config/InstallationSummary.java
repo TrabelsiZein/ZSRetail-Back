@@ -40,12 +40,15 @@ public class InstallationSummary {
 		line.add("type " + ownership.getNodeType());
 		line.add("database " + databaseName(env.getProperty("spring.datasource.url")));
 		for (DataDomain domain : DataDomain.ownershipDomains()) {
-			if (domain != DataDomain.PAYMENT_METHODS) {
+			if (domain != DataDomain.PAYMENT_METHODS && domain != DataDomain.SELLERS) {
 				line.add(domain.name().toLowerCase() + " " + ownership.ownerOf(domain));
 			}
 		}
 		if (ownership.ownerOf(DataDomain.PAYMENT_METHODS) != DataOwner.LOCAL) {
 			line.add("payment methods " + ownership.ownerOf(DataDomain.PAYMENT_METHODS)); // 3.12.0: LOCAL says nothing
+		}
+		if (ownership.ownerOf(DataDomain.SELLERS) != DataOwner.LOCAL) {
+			line.add("sellers " + ownership.ownerOf(DataDomain.SELLERS)); // 3.12.0: the same
 		}
 		line.add("sales to " + (ownership.getSalesUpstreams().isEmpty() ? "nowhere" : ownership.getSalesUpstreams()));
 		if (ownership.isErpCatalogueOnly()) {
@@ -86,6 +89,9 @@ public class InstallationSummary {
 		}
 		if (NodeOwnership.isPaymentMethodSet(env)) {
 			line.add("payment methods of the stores on"); // 3.12.0: off says nothing
+		}
+		if (NodeOwnership.isHeadOfficeSellersSet(env)) {
+			line.add("sellers of the stores on"); // 3.12.0: off says nothing
 		}
 		if (NodeOwnership.isStoreSettingsSet(env)) {
 			line.add("settings of the stores on"); // 3.12.0: off says nothing

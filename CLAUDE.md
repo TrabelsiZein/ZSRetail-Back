@@ -93,7 +93,8 @@ without one the type file applies. Step 8: a `spring.profiles.active` or `node.t
   (`read:admin-general-setup`; head office `read:admin-headoffice-general-setup`), "set as default" of a customer
   (`write:admin-customers`) and of a location (`read:admin-locations`) since 3.12.0, the payment methods of a head office since 3.12.0
   (`write:admin-payment-methods`, with `paymentmethod.enabled`; without it no such API there) and its settings of the stores
-  (`read:` and `write:admin-headoffice-store-settings`, with `storesettings.enabled`, the same). Most of the API
+  (`read:` and `write:admin-headoffice-store-settings`, with `storesettings.enabled`, the same), its sellers of the stores
+  (`read:` and `write:admin-headoffice-sellers`, with `seller.enabled` there, the same). Most of the API
   still asks only for a logged user: a new endpoint that changes something sensitive checks its permission itself, and
   its key joins `ZZDataInitializer.API_CHECKED_ADMIN_PERMISSIONS` (or a set given to ADMIN where the page exists).
 - **Money and VAT**: totals are computed VAT-inclusive first, then reduced backwards to

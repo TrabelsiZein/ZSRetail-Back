@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.eventlog.EventCode;
+import com.digithink.zsretail.core.eventlog.model.EventLogEntry;
 import com.digithink.zsretail.core.eventlog.service.AdminEvents;
 import com.digithink.zsretail.core.eventlog.service.EventLog;
 import com.digithink.zsretail.core.eventlog.service.NewEvent;
@@ -74,6 +75,16 @@ public class SellerEvents {
 		run(EventCode.SELLER_CARD_REPLACED, () -> eventLog.write(NewEvent.of(EventCode.SELLER_CARD_REPLACED)
 				.subject(s.getId(), s.getCode()).change(before, s.getCardNumber())
 				.details(label(s) + " : nouvelle carte " + s.getCardNumber() + ", l'ancienne " + before + " n'est plus lue.")));
+	}
+
+	/** 3.12.0 (ZEN): the head office's list changed these sellers; written after the list's commit. The log has every line. */
+	public void received(String version, List<String> changes, int notApplied) {
+		run(EventCode.SELLERS_RECEIVED, () -> eventLog.write(NewEvent.of(EventCode.SELLERS_RECEIVED).subject("SELLERS", "Vendeurs")
+				.change(null, version).details(EventLog.cut("Liste des vendeurs du headoffice appliquée (version " + version + "), "
+						+ changes.size() + (changes.size() > 1 ? " changements" : " changement")
+						+ (notApplied == 0 ? "" : ", " + notApplied + (notApplied > 1 ? " vendeurs non appliqués" : " vendeur non appliqué")
+								+ " (code déjà utilisé ici pour un autre nom)")
+						+ " : " + String.join(" ; ", changes) + ".", EventLogEntry.DETAILS_LENGTH))));
 	}
 
 	private static String label(Seller s) {

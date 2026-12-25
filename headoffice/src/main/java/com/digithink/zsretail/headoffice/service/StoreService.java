@@ -521,7 +521,8 @@ public class StoreService extends _BaseService<Store, Long> {
 				StorePaymentMethodsState.refusedVersion(payments), StorePaymentMethodsState.refusal(payments),
 				// after the review: the codes of its fixed methods, and the one each had before (kept when it tells none)
 				StorePaymentMethodCodes.merged(last.length > 3 ? (String) last[3] : null,
-						payments == null ? null : payments.getCodes(), when));
+						payments == null ? null : payments.getCodes(), when),
+				owner(ownership, DataDomain.SELLERS)); // 3.12.0
 		if (heartbeat != null && heartbeat.getItemDiscountsVersion() != null) { // a store that says nothing keeps its last number
 			storeRepository.updateItemDiscounts(id, heartbeat.getItemDiscountsVersion(), when);
 		}

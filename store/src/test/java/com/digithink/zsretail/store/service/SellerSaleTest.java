@@ -54,7 +54,7 @@ import com.digithink.zsretail.core.support.TestModes;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
 import com.digithink.zsretail.store.dto.SplitBillRequestDTO;
 import com.digithink.zsretail.store.erp.service.SessionExportService;
-import com.digithink.zsretail.store.seller.SellerRefusal;
+import com.digithink.zsretail.core.seller.SellerRefusal;
 import com.digithink.zsretail.store.seller.model.Seller;
 import com.digithink.zsretail.store.seller.repository.SellerRepository;
 import com.digithink.zsretail.store.seller.service.SellerLines;

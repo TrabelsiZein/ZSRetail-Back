@@ -49,14 +49,15 @@ public interface StoreRepository extends _BaseRepository<Store, Long> {
 			+ " s.ownerLoyalty = :loyalty, s.ownerSupply = :supply, s.reportedSalesUpstreams = :upstreams,"
 			+ " s.loyaltyEnabled = :loyaltyEnabled, s.ownerPaymentMethods = :payments, s.paymentMethodsVersion = :paymentsVersion,"
 			+ " s.paymentMethodsRefused = :paymentsRefused, s.paymentMethodsRefusal = :paymentsRefusal,"
-			+ " s.paymentMethodCodes = :paymentCodes where s.id = :id")
+			+ " s.paymentMethodCodes = :paymentCodes, s.ownerSellers = :sellers where s.id = :id")
 	int updateContact(@Param("id") Long id, @Param("lastContact") LocalDateTime lastContact,
 			@Param("appVersion") String appVersion, @Param("catalogue") String catalogue,
 			@Param("customers") String customers, @Param("promotions") String promotions,
 			@Param("loyalty") String loyalty, @Param("supply") String supply, @Param("upstreams") String upstreams,
 			@Param("loyaltyEnabled") Boolean loyaltyEnabled, @Param("payments") String payments,
 			@Param("paymentsVersion") String paymentsVersion, @Param("paymentsRefused") String paymentsRefused,
-			@Param("paymentsRefusal") String paymentsRefusal, @Param("paymentCodes") String paymentCodes);
+			@Param("paymentsRefusal") String paymentsRefusal, @Param("paymentCodes") String paymentCodes,
+			@Param("sellers") String sellers);
 
 	/** 3.12.0: the discounts per item the store says it has; its time only when the number changes. */
 	@Modifying

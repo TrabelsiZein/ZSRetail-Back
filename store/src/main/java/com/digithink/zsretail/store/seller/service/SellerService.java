@@ -14,9 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
-import com.digithink.zsretail.core.convention.ConventionNumbers;
 import com.digithink.zsretail.core.repository.SalesLineRepository;
-import com.digithink.zsretail.store.seller.SellerRefusal;
+import com.digithink.zsretail.core.seller.SellerRefusal;
+import com.digithink.zsretail.core.seller.SellerRules;
 import com.digithink.zsretail.store.seller.model.Seller;
 import com.digithink.zsretail.store.seller.repository.SellerRepository;
 
@@ -82,8 +82,8 @@ public class SellerService {
 	@Transactional
 	public synchronized Map<String, Object> create(Form form, String user) {
 		Form f = form == null ? new Form() : form;
-		String code = code(f.code);
-		String name = name(f.name);
+		String code = SellerRules.code(f.code);
+		String name = SellerRules.name(f.name);
 		codeFree(code, null);
 		Seller s = new Seller();
 		s.setCode(code);
@@ -102,8 +102,8 @@ public class SellerService {
 		Form f = form == null ? new Form() : form;
 		Seller s = seller(id);
 		Map<String, String> before = SellerEvents.describe(s);
-		String code = code(f.code);
-		String name = name(f.name);
+		String code = SellerRules.code(f.code);
+		String name = SellerRules.name(f.name);
 		boolean used = lines.existsBySellerId(s.getId());
 		if (!code.equals(s.getCode())) {
 			if (used) {
@@ -112,6 +112,9 @@ public class SellerService {
 						"code", s.getCode());
 			}
 			codeFree(code, s.getId());
+		}
+		if (!code.equals(s.getCode()) || !name.equals(s.getName())) {
+			s.setHeadOfficeKey(null); // 3.12.0: another code or name given here: the store's own seller again
 		}
 		s.setCode(code);
 		s.setName(name);
@@ -177,36 +180,6 @@ public class SellerService {
 			throw SellerRefusal.conflict(SellerRefusal.CODE_TAKEN, "The code " + code + " is already the seller "
 					+ other.getName() + "'s.", "code", code, "name", other.getName());
 		});
-	}
-
-	/** Trimmed, upper-cased; A-Z, 0-9 and "-"; at most 20 characters. */
-	static String code(String value) {
-		String code = ConventionNumbers.normalise(value);
-		if (code == null) {
-			throw SellerRefusal.badRequest(SellerRefusal.CODE_REQUIRED, "A seller needs its code.");
-		}
-		if (code.length() > Seller.CODE_LENGTH) {
-			throw SellerRefusal.badRequest(SellerRefusal.CODE_TOO_LONG, "A seller's code has at most " + Seller.CODE_LENGTH
-					+ " characters.", "max", Seller.CODE_LENGTH);
-		}
-		if (!ConventionNumbers.wellFormed(code)) {
-			throw SellerRefusal.badRequest(SellerRefusal.CODE_INVALID, "A seller's code may only hold the letters A to Z,"
-					+ " the digits 0 to 9 and '-'.", "code", code);
-		}
-		return code;
-	}
-
-	/** Trimmed; required; at most 100 characters. */
-	static String name(String value) {
-		String name = value == null ? "" : value.trim();
-		if (name.isEmpty()) {
-			throw SellerRefusal.badRequest(SellerRefusal.NAME_REQUIRED, "A seller needs its name.");
-		}
-		if (name.length() > Seller.NAME_LENGTH) {
-			throw SellerRefusal.badRequest(SellerRefusal.NAME_TOO_LONG, "A seller's name has at most " + Seller.NAME_LENGTH
-					+ " characters.", "max", Seller.NAME_LENGTH);
-		}
-		return name;
 	}
 
 	/** {id, code, name, cardNumber, active, used}. */

@@ -18,11 +18,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.seller.SellerSettings;
-import com.digithink.zsretail.store.seller.SellerRefusal;
+import com.digithink.zsretail.core.seller.SellerRefusal;
 import com.digithink.zsretail.store.seller.service.SellerReport;
 import com.digithink.zsretail.store.seller.service.SellerService;
 
@@ -40,7 +41,8 @@ import lombok.extern.log4j.Log4j2;
  * <li>GET /sellers/report?dateFrom&amp;dateTo&amp;sellerId (read:admin-report-sellers, B7): the report per seller
  * (SellerReport).</li>
  * </ul>
- * A refusal is {error, code, params} with its status (SellerRefusal); 403 SELLER_FORBIDDEN without the right.
+ * A refusal is {error, code, params} with its status (SellerRefusal); 403 SELLER_FORBIDDEN without the right; 3.12.0: 409
+ * SELLER_HEAD_OFFICE_DECIDES on every change of a store whose sellers are the head office's (ownership.sellers).
  */
 @RestController
 @RequestMapping("sellers")
@@ -60,6 +62,9 @@ public class SellerAPI {
 
 	@Autowired
 	private CurrentUserProvider currentUserProvider;
+
+	@Autowired
+	private ApplicationModeService modes;
 
 	@GetMapping
 	public ResponseEntity<?> list() {
@@ -120,9 +125,11 @@ public class SellerAPI {
 	/** permission null: any logged user. */
 	private ResponseEntity<?> answer(String permission, Supplier<Object> call) {
 		if (permission != null && !currentUserProvider.currentUserHasPermission(permission)) {
-			return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new SellerRefusal(HttpStatus.FORBIDDEN.value(),
-					SellerRefusal.FORBIDDEN, "The Sellers page needs the permission " + permission, "permission",
-					permission).body());
+			return ResponseEntity.status(HttpStatus.FORBIDDEN).body(SellerRefusal.forbidden(permission).body());
+		}
+		if (SellerSettings.WRITE.equals(permission) && modes.isSellersOwnedByHeadOffice()) { // 3.12.0
+			return ResponseEntity.status(HttpStatus.CONFLICT).body(SellerRefusal.conflict(SellerRefusal.HEAD_OFFICE_DECIDES,
+					"The sellers of this store are managed at the head office: they are only consulted here.").body());
 		}
 		try {
 			return ResponseEntity.ok(call.get());

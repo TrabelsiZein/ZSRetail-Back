@@ -19,7 +19,7 @@ import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.service.TaxStampRule;
 import com.digithink.zsretail.core.seller.SellerSettings;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
-import com.digithink.zsretail.store.seller.SellerRefusal;
+import com.digithink.zsretail.core.seller.SellerRefusal;
 import com.digithink.zsretail.store.seller.model.Seller;
 import com.digithink.zsretail.store.seller.repository.SellerRepository;
 

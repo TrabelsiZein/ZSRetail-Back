@@ -67,6 +67,7 @@ import com.digithink.zsretail.store.holink.enumeration.SalesCopyType;
 import com.digithink.zsretail.store.holink.model.DownCursor;
 import com.digithink.zsretail.store.holink.service.ItemDiscountDownHandler;
 import com.digithink.zsretail.store.holink.service.PaymentMethodsDownHandler;
+import com.digithink.zsretail.store.holink.service.SellersDownHandler;
 import com.digithink.zsretail.store.holink.service.StoreSettingsDownHandler;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -272,8 +273,13 @@ public class HeadOfficeClient {
 						.withItemDiscountsVersion(answer.body.getItemDiscountsVersion()) // 3.12.0
 						.withPaymentMethodsVersion(answer.body.getPaymentMethodsVersion()) // 3.12.0
 						.withPaymentMethodsOff(answer.body.getPaymentMethodsOff())
-						.withStoreSettings(answer.body.getStoreSettings()); // 3.12.0
+						.withStoreSettings(answer.body.getStoreSettings()) // 3.12.0
+						.withSellers(answer.body.getSellers()); // 3.12.0
 	}
+
+	/** 3.12.0: the head office's sellers; no bean on a store that decides its own. */
+	@Autowired(required = false)
+	private ObjectProvider<SellersDownHandler> sellers;
 
 	/** 3.12.0: the settings the head office sends, on every linked store. */
 	@Autowired(required = false)
@@ -312,6 +318,10 @@ public class HeadOfficeClient {
 			StoreSettingsDownHandler settings = storeSettings == null ? null : storeSettings.getIfAvailable();
 			if (settings != null) {
 				body.setStoreSettings(settings.report()); // null when the head office has them
+			}
+			SellersDownHandler followed = sellers == null ? null : sellers.getIfAvailable();
+			if (followed != null) {
+				body.setSellers(followed.report()); // the same
 			}
 		}
 		return body;

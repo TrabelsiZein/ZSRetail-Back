@@ -8,7 +8,7 @@ import java.util.Set;
 
 /**
  * 3.7.0, sellers ("conseillers de vente", docs/modules/sellers.md): what both applications know of the module. The
- * switch is seller.enabled (NodeOwnership.isSellerSet, a store only); the mode is the store's General setup row
+ * switch is seller.enabled (a store: NodeOwnership.isSellerSet; a head office, 3.12.0: isHeadOfficeSellersSet); the mode is the store's General setup row
  * {@link #MODE}, seeded by ZZDataInitializer on a store with the module on; the rights of the Sellers page; the card
  * numbers' range {@link #CARD_START}, kept from the convention cards (ConventionNumbers.inSellerRange).
  */
@@ -30,6 +30,12 @@ public final class SellerSettings {
 	public static final String REPORT = "read:admin-report-sellers";
 	public static final Set<String> ADMIN_PERMISSIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(READ, WRITE,
 			REPORT)));
+
+	/** 3.12.0 (ZEN), a head office with seller.enabled=true: the sellers of its stores, read; created, changed, validated. */
+	public static final String HEAD_OFFICE_READ = "read:admin-headoffice-sellers";
+	public static final String HEAD_OFFICE_WRITE = "write:admin-headoffice-sellers";
+	public static final Set<String> HEAD_OFFICE_PERMISSIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+			HEAD_OFFICE_READ, HEAD_OFFICE_WRITE)));
 
 	/** Every seller card number the server makes starts with it: VND-000001, VND-000002... */
 	public static final String CARD_START = "VND-";

@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
-import com.digithink.zsretail.store.seller.SellerRefusal;
+import com.digithink.zsretail.core.seller.SellerRefusal;
 import com.digithink.zsretail.store.seller.model.Seller;
 import com.digithink.zsretail.store.service.SalesReportService;
 

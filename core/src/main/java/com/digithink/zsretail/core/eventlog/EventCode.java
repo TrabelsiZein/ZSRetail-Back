@@ -307,6 +307,11 @@ public enum EventCode {
 	SELLER_DELETED(EventSubject.SELLER, NOTABLE, "Vendeur supprimé"),
 	/** A new card for a seller (a lost card): the old number and the new one; the old card no longer reads. */
 	SELLER_CARD_REPLACED(EventSubject.SELLER, NOTABLE, "Carte de vendeur remplacée"),
+	/**
+	 * 3.12.0 (ZEN): on a store whose sellers are the head office's, a list received changed something here: the sellers created,
+	 * taken over, renamed, given another card, switched on or off. Nothing when the list changes nothing.
+	 */
+	SELLERS_RECEIVED(EventSubject.SELLER, NOTABLE, "Vendeurs reçus du headoffice"),
 
 
 	// ── Stock, inventory, purchases ──

@@ -222,6 +222,62 @@ ELSE
 GO
 -- <<< section ho-store-settings
 
+-- >>> section sellers-from-headoffice
+-- 3.12.0 (ZEN): the sellers of the stores managed from the head office (docs/modules/sellers.md, "Sellers from the headoffice").
+-- A head office (guarded by ho_store): its sellers, their stores, the validation, what each store last told. A store (guarded by its
+-- table seller): one column. Hibernate's form (HoSellerTablesTest, SellerTableTest). Can be run again.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_seller', N'U') IS NULL
+	create table ho_seller (id bigint identity not null, active bit, created_at datetime2, created_by varchar(255), updated_at datetime2,
+		updated_by varchar(255), card_number nvarchar(30) not null, code nvarchar(20) not null, name nvarchar(100) not null,
+		seller_key varchar(36) not null, primary key (id));
+GO
+IF OBJECT_ID(N'ho_seller', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'UK_2lx2mef0aq6x7b6is30grolwi' AND object_id = OBJECT_ID(N'ho_seller'))
+	alter table ho_seller add constraint UK_2lx2mef0aq6x7b6is30grolwi unique (card_number);
+GO
+IF OBJECT_ID(N'ho_seller', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'UK_ocl2ufl6cqxuhwfthmak87s7y' AND object_id = OBJECT_ID(N'ho_seller'))
+	alter table ho_seller add constraint UK_ocl2ufl6cqxuhwfthmak87s7y unique (code);
+GO
+IF OBJECT_ID(N'ho_seller', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'UK_misxjkfr8ixql7mwwrkn8tmuj' AND object_id = OBJECT_ID(N'ho_seller'))
+	alter table ho_seller add constraint UK_misxjkfr8ixql7mwwrkn8tmuj unique (seller_key);
+GO
+-- The stores of a seller: no row, every store.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_seller_store', N'U') IS NULL
+	create table ho_seller_store (id bigint identity not null, seller_id bigint not null, store_id bigint not null, primary key (id));
+GO
+IF OBJECT_ID(N'ho_seller_store', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'uk_ho_seller_store' AND object_id = OBJECT_ID(N'ho_seller_store'))
+	alter table ho_seller_store add constraint uk_ho_seller_store unique (seller_id, store_id);
+GO
+-- The validation: one row once a user validated the list, none before (nothing is sent).
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_seller_list', N'U') IS NULL
+	create table ho_seller_list (id bigint identity not null, validated_at datetime2 not null, validated_by nvarchar(255) not null,
+		primary key (id));
+GO
+-- What each store that follows last told of its sellers: one row per store.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_seller_report', N'U') IS NULL
+	create table ho_seller_report (store_id bigint not null, mark varchar(16) not null, report nvarchar(MAX) not null,
+		reported_at datetime2 not null, primary key (store_id));
+GO
+-- Who decides the sellers of a store, from its heartbeat.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'owner_sellers') IS NULL
+	alter table ho_store add owner_sellers varchar(20);
+GO
+-- On a store: which seller of the head office a seller is; empty, the store's own.
+IF OBJECT_ID(N'seller', N'U') IS NOT NULL AND COL_LENGTH(N'seller', N'head_office_key') IS NULL
+	alter table seller add head_office_key varchar(36);
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL
+	PRINT N'3.12.0 sellers-from-headoffice: the four tables ho_seller, ho_seller_store, ho_seller_list and ho_seller_report and the column ho_store.owner_sellers are there.';
+ELSE IF COL_LENGTH(N'seller', N'head_office_key') IS NOT NULL
+	PRINT N'3.12.0 sellers-from-headoffice: the column seller.head_office_key is there.';
+ELSE
+	PRINT N'3.12.0 sellers-from-headoffice: nothing to add here.';
+GO
+-- <<< section sellers-from-headoffice
+
 -- >>> section headoffice-word
 -- 3.12.0: the French texts say "headoffice". The one text the program had saved in a table: who saved a ticket template received
 -- from the head office (TicketTemplateService.HEAD_OFFICE_BY, shown on the page "Modeles de tickets"). NCHAR(232) is the e with
@@ -248,6 +304,8 @@ INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.12.0', 'NEW', N'Modes de paiement gérés par le headoffice, activation : deux lignes de configuration, paymentmethod.enabled=true au headoffice et ownership.payment-methods=HEAD_OFFICE dans chaque magasin qui suit le headoffice. Sans la première, rien n''est affiché au headoffice ni envoyé aux magasins. Les utilisateurs déjà connectés doivent se déconnecter puis se reconnecter pour voir le nouveau menu.'),
 ('3.12.0', 'NEW', N'Modes de paiement gérés par le headoffice, à vérifier avant de brancher un magasin : le magasin garde ses modes fixes (espèces, carte, chèque…) et prend les codes du headoffice. Ce sont ces codes qu''il envoie à l''ERP à chaque clôture. Comparez donc les codes espèces, carte et chèque de chaque magasin avec la liste du headoffice avant de le brancher. La page « Modes de paiement » du headoffice indique ensuite, par magasin, chaque code remplacé : ancien code, nouveau code. Chaque liste appliquée est notée dans le Journal des événements du magasin.'),
 ('3.12.0', 'NEW', N'Headoffice et magasins, fonction masquée par défaut (storesettings.enabled=true au headoffice) : 36 réglages des Paramètres généraux des magasins peuvent être changés depuis le headoffice. Seul le réglage changé est envoyé, à tous les magasins. Rien n''est bloqué : un magasin peut encore changer ses réglages, la dernière modification compte. Le headoffice voit les réglages différents ou refusés de chaque magasin et peut renvoyer sa valeur.'),
+('3.12.0', 'NEW', N'Vendeurs gérés par le headoffice, fonction masquée par défaut : le headoffice crée les vendeurs, choisit leurs magasins (tous, ou un ou plusieurs) et donne leur carte. Rien ne part avant « Valider la liste ». Un vendeur du magasin qui a le même code et le même nom est repris avec son historique ; même code et autre nom : non appliqué, signalé au headoffice. Un vendeur absent de la liste devient inactif au magasin, jamais supprimé.'),
+('3.12.0', 'NEW', N'Vendeurs gérés par le headoffice, activation : seller.enabled=true au headoffice et ownership.sellers=HEAD_OFFICE dans chaque magasin qui suit le headoffice. Les anciennes cartes des vendeurs repris ne sont plus lues : imprimez les nouvelles avant de valider la liste. Sans ces lignes, un magasin ne change pas. Les utilisateurs déjà connectés doivent se déconnecter puis se reconnecter pour voir le nouveau menu.'),
 ('3.12.0', 'FIX', N'Timbre fiscal changé pendant qu''un ticket est ouvert à la caisse : le ticket garde le timbre affiché au client, le nouveau compte à partir du ticket suivant.');
 GO
 -- <<< section release-notes

@@ -1,4 +1,4 @@
-package com.digithink.zsretail.store.seller;
+package com.digithink.zsretail.core.seller;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -19,6 +19,9 @@ import com.digithink.zsretail.core.exception.CodedRefusal;
  * <li>at a sale (SalesHeaderAPI): 400 SELLER_UNKNOWN (sellerId): no such seller; 409 SELLER_REQUIRED (lines: the
  * 1-based positions of the lines without a seller): SELLER_MODE is MANDATORY.</li>
  * <li>the report (B7): 400 SELLER_REPORT_PERIOD (from, to): the period ends before it starts.</li>
+ * <li>3.12.0 (ZEN), a store whose sellers are the head office's: 409 SELLER_HEAD_OFFICE_DECIDES on every change;</li>
+ * <li>3.12.0 (ZEN), at the head office: 400 SELLER_STORES (every store, or at least one known store); 409 SELLER_CODE_LOCKED and
+ * SELLER_DELETE_LOCKED (code): the list was validated, the stores know the seller; 409 SELLER_LIST_EMPTY: nobody to send.</li>
  * </ul>
  */
 public class SellerRefusal extends RuntimeException implements CodedRefusal {
@@ -39,6 +42,14 @@ public class SellerRefusal extends RuntimeException implements CodedRefusal {
 	public static final String REQUIRED = "SELLER_REQUIRED";
 	/** B7: the report's period ends before it starts (from, to). */
 	public static final String REPORT_PERIOD = "SELLER_REPORT_PERIOD";
+
+	/** 3.12.0: this store's sellers are the head office's. */
+	public static final String HEAD_OFFICE_DECIDES = "SELLER_HEAD_OFFICE_DECIDES";
+	/** 3.12.0, at the head office. */
+	public static final String STORES = "SELLER_STORES";
+	public static final String CODE_LOCKED = "SELLER_CODE_LOCKED";
+	public static final String DELETE_LOCKED = "SELLER_DELETE_LOCKED";
+	public static final String LIST_EMPTY = "SELLER_LIST_EMPTY";
 
 	private final int status;
 	private final String code;
@@ -61,6 +72,10 @@ public class SellerRefusal extends RuntimeException implements CodedRefusal {
 
 	public static SellerRefusal conflict(String code, String message, Object... keysAndValues) {
 		return new SellerRefusal(409, code, message, keysAndValues);
+	}
+
+	public static SellerRefusal forbidden(String permission) {
+		return new SellerRefusal(403, FORBIDDEN, "The Sellers page needs the permission " + permission, "permission", permission);
 	}
 
 	public static SellerRefusal notFound(long id) {

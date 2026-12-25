@@ -33,6 +33,7 @@ import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.repository.SalesLineRepository;
 import com.digithink.zsretail.core.support.InMemoryEventLog;
+import com.digithink.zsretail.core.seller.SellerRefusal;
 import com.digithink.zsretail.store.seller.repository.SellerRepository;
 import com.digithink.zsretail.store.seller.service.SellerCards;
 import com.digithink.zsretail.store.seller.service.SellerEvents;

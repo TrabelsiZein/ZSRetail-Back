@@ -50,7 +50,7 @@ popup in password mode; F3, the visit's strip, "Retour à la caisse" and the rou
 the "Badge | Mot de passe" switch; F6, the settings on the General setup page and the unsaved-work warning: the topic
 is closed) · `pos-management-access-guide` (its user's guide, in French) · `exchange-guide` (3.7.0: the exchange at
 the till, user's guide in French) · `sellers` (3.7.0: "Vendeurs", a seller on
-each ticket line set at the till; `seller.enabled`, `SELLER_MODE`, the table `seller`, the API `/sellers` and its
+each ticket line set at the till; 3.12.0, managed from the headoffice with `ownership.sellers=HEAD_OFFICE`; `seller.enabled`, `SELLER_MODE`, the table `seller`, the API `/sellers` and its
 refusal codes, the cards `VND-`, `sales_line.seller_id`, the head office copies; back end B1 to B6 built, the report
 B7 and the screens to come)
  ·

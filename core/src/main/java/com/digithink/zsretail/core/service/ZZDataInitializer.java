@@ -520,6 +520,10 @@ public class ZZDataInitializer {
 			permissions.add(STORE_SETTINGS_READ_PERMISSION);
 			permissions.add(STORE_SETTINGS_WRITE_PERMISSION);
 		}
+		// 3.12.0: the sellers of the stores, checked by their API (HoSellerAPI)
+		if (applicationModeService.isHeadOfficeSellersEnabled()) {
+			permissions.addAll(SellerSettings.HEAD_OFFICE_PERMISSIONS);
+		}
 		// 3.7.0, loyalty members step 2b: the members import, checked by its API (LoyaltyImportAPI)
 		permissions.add(LOYALTY_IMPORT_PERMISSION);
 		// 3.8.0, loyalty levels B5: "run now" of the levels, checked by its API (LoyaltyLevelsAPI)

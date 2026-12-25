@@ -6,7 +6,6 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 
 import com.digithink.zsretail.store.seller.model.Seller;
 
@@ -28,10 +27,6 @@ public interface SellerRepository extends JpaRepository<Seller, Long> {
 	/** How many active sellers, as {@link #findActive}. */
 	@Query("select count(s) from Seller s where s.active is null or s.active = true")
 	long countActive();
-
-	/** The card numbers of the range (VND-...), for the next number. */
-	@Query("select s.cardNumber from Seller s where s.cardNumber like :pattern")
-	List<String> cardNumbersLike(@Param("pattern") String pattern);
 
 	/** The sellers of these ids (a ticket's lines, read back), any state. */
 	List<Seller> findByIdIn(Collection<Long> ids);

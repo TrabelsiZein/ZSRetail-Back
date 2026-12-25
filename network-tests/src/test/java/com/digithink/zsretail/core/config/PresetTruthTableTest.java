@@ -30,28 +30,28 @@ class PresetTruthTableTest {
 
 	static {
 		row("store", "machine:customers/store-prod.properties", "",
-				"STORE CATALOGUE=LOCAL CUSTOMERS=LOCAL PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=LOCAL up=[] link=false push=false pull=false catalogueHO=false supplyHO=false hoErp=false hoNoErp=false erp=false nav=false");
+				"STORE CATALOGUE=LOCAL CUSTOMERS=LOCAL PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=LOCAL SELLERS=LOCAL up=[] link=false push=false pull=false catalogueHO=false supplyHO=false hoErp=false hoNoErp=false erp=false nav=false");
 		row("store-erp", "machine:customers/erp-prod.properties", "",
-				"STORE CATALOGUE=ERP CUSTOMERS=ERP PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=ERP up=[ERP] link=false push=false pull=false catalogueHO=false supplyHO=false hoErp=false hoNoErp=false erp=true nav=true");
+				"STORE CATALOGUE=ERP CUSTOMERS=ERP PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=ERP SELLERS=LOCAL up=[ERP] link=false push=false pull=false catalogueHO=false supplyHO=false hoErp=false hoNoErp=false erp=true nav=true");
 		row("headoffice", "machine:dev/headoffice.properties", "",
-				"HEAD_OFFICE CATALOGUE=LOCAL CUSTOMERS=LOCAL PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=LOCAL up=[] link=false push=false pull=false catalogueHO=false supplyHO=false hoErp=false hoNoErp=true erp=false nav=false");
+				"HEAD_OFFICE CATALOGUE=LOCAL CUSTOMERS=LOCAL PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=LOCAL SELLERS=LOCAL up=[] link=false push=false pull=false catalogueHO=false supplyHO=false hoErp=false hoNoErp=true erp=false nav=false");
 		row("headoffice-erp", "machine:dev/headoffice-erp.properties", "",
-				"HEAD_OFFICE CATALOGUE=ERP CUSTOMERS=ERP PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=ERP up=[] link=false push=false pull=false catalogueHO=false supplyHO=false hoErp=true hoNoErp=false erp=true nav=true");
+				"HEAD_OFFICE CATALOGUE=ERP CUSTOMERS=ERP PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=ERP SELLERS=LOCAL up=[] link=false push=false pull=false catalogueHO=false supplyHO=false hoErp=true hoNoErp=false erp=true nav=true");
 		row("network-store", "preset:network-store", LINK,
-				"STORE CATALOGUE=HEAD_OFFICE CUSTOMERS=LOCAL PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=HEAD_OFFICE up=[HEAD_OFFICE] link=true push=true pull=true catalogueHO=true supplyHO=true hoErp=false hoNoErp=false erp=false nav=false");
+				"STORE CATALOGUE=HEAD_OFFICE CUSTOMERS=LOCAL PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=HEAD_OFFICE SELLERS=LOCAL up=[HEAD_OFFICE] link=true push=true pull=true catalogueHO=true supplyHO=true hoErp=false hoNoErp=false erp=false nav=false");
 		row("network-store-erp", "preset:network-store-erp", LINK,
-				"STORE CATALOGUE=ERP CUSTOMERS=ERP PAYMENT_METHODS=LOCAL PROMOTIONS=HEAD_OFFICE LOYALTY=HEAD_OFFICE SUPPLY=ERP up=[ERP, HEAD_OFFICE] link=true push=true pull=true catalogueHO=false supplyHO=false hoErp=false hoNoErp=false erp=true nav=true");
+				"STORE CATALOGUE=ERP CUSTOMERS=ERP PAYMENT_METHODS=LOCAL PROMOTIONS=HEAD_OFFICE LOYALTY=HEAD_OFFICE SUPPLY=ERP SELLERS=LOCAL up=[ERP, HEAD_OFFICE] link=true push=true pull=true catalogueHO=false supplyHO=false hoErp=false hoNoErp=false erp=true nav=true");
 		// The dev machines of the L2 (devenv): store A linked for its sales, stores B and C of the pair
 		row("dev store A (store + link)", "machine:dev/store-a.properties", "",
-				"STORE CATALOGUE=LOCAL CUSTOMERS=LOCAL PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=LOCAL up=[HEAD_OFFICE] link=true push=true pull=false catalogueHO=false supplyHO=false hoErp=false hoNoErp=false erp=false nav=false");
+				"STORE CATALOGUE=LOCAL CUSTOMERS=LOCAL PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=LOCAL SELLERS=LOCAL up=[HEAD_OFFICE] link=true push=true pull=false catalogueHO=false supplyHO=false hoErp=false hoNoErp=false erp=false nav=false");
 		row("dev store B (network-store + loyalty)", "machine:dev/store-b.properties", "",
-				"STORE CATALOGUE=HEAD_OFFICE CUSTOMERS=LOCAL PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=HEAD_OFFICE SUPPLY=HEAD_OFFICE up=[HEAD_OFFICE] link=true push=true pull=true catalogueHO=true supplyHO=true hoErp=false hoNoErp=false erp=false nav=false");
+				"STORE CATALOGUE=HEAD_OFFICE CUSTOMERS=LOCAL PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=HEAD_OFFICE SUPPLY=HEAD_OFFICE SELLERS=LOCAL up=[HEAD_OFFICE] link=true push=true pull=true catalogueHO=true supplyHO=true hoErp=false hoNoErp=false erp=false nav=false");
 		row("dev store C (network-store + loyalty, supply local)", "machine:dev/store-c.properties", "",
-				"STORE CATALOGUE=HEAD_OFFICE CUSTOMERS=LOCAL PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=HEAD_OFFICE SUPPLY=LOCAL up=[HEAD_OFFICE] link=true push=true pull=true catalogueHO=true supplyHO=false hoErp=false hoNoErp=false erp=false nav=false");
+				"STORE CATALOGUE=HEAD_OFFICE CUSTOMERS=LOCAL PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=HEAD_OFFICE SUPPLY=LOCAL SELLERS=LOCAL up=[HEAD_OFFICE] link=true push=true pull=true catalogueHO=true supplyHO=false hoErp=false hoNoErp=false erp=false nav=false");
 		row("dev test NAV (store-erp)", "machine:dev/store-test-nav.properties", "",
-				"STORE CATALOGUE=ERP CUSTOMERS=ERP PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=ERP up=[ERP] link=false push=false pull=false catalogueHO=false supplyHO=false hoErp=false hoNoErp=false erp=true nav=true");
+				"STORE CATALOGUE=ERP CUSTOMERS=ERP PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=ERP SELLERS=LOCAL up=[ERP] link=false push=false pull=false catalogueHO=false supplyHO=false hoErp=false hoNoErp=false erp=true nav=true");
 		row("dev store A on the ERP (store-erp)", "machine:dev/store-a-erp.properties", "",
-				"STORE CATALOGUE=ERP CUSTOMERS=ERP PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=ERP up=[ERP] link=false push=false pull=false catalogueHO=false supplyHO=false hoErp=false hoNoErp=false erp=true nav=true");
+				"STORE CATALOGUE=ERP CUSTOMERS=ERP PAYMENT_METHODS=LOCAL PROMOTIONS=LOCAL LOYALTY=LOCAL SUPPLY=ERP SELLERS=LOCAL up=[ERP] link=false push=false pull=false catalogueHO=false supplyHO=false hoErp=false hoNoErp=false erp=true nav=true");
 	}
 
 	private static void row(String shape, String source, String extraKeys, String expected) {

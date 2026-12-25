@@ -74,7 +74,7 @@ public class ExchangeAPI {
 						: request.getReturnRequest().getTicketNumber(), e, "Échange");
 			}
 			return ResponseEntity.status(e.getStatus()).body(e.body());
-		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) {
+		} catch (com.digithink.zsretail.core.seller.SellerRefusal e) {
 			log.warn("ExchangeAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (ConventionSaleRefusal e) {

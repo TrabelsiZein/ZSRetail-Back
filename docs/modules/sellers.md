@@ -6,7 +6,8 @@ B1 to B7 and the screens (front F1 to F5 and the report's page) are built.
 
 ## The decisions (accepted 2026-12-06)
 
-1. A seller list per store. Store only: on a head office `seller.enabled=true` gives one WARN and nothing else.
+1. A seller list per store. 3.12.0: a store manages its own list (`ownership.sellers=LOCAL`, the default), or receives it from its
+   headoffice (`HEAD_OFFICE`): see "Sellers from the headoffice".
 2. The card numbers are `VND-` and six digits. The range is checked both ways: a seller card never takes a number
    another code of the till already holds, and a convention prefix or card cannot enter the `VND-` range.
 3. The switch `seller.enabled` lives in the properties file. Absent or blank means false, never an exception. The mode
@@ -23,7 +24,8 @@ B1 to B7 and the screens (front F1 to F5 and the report's page) are built.
 - `seller.enabled` (store, default false; `docs/config/reference-store.properties`).
   - Blank or `false`: off.
   - Another value: off with one WARN.
-  - `true` on a head office: off with one WARN.
+  - `true` on a headoffice: it never sells, no seller bean of a store; 3.12.0: it manages the sellers of its stores
+    (`isHeadOfficeSellersSet`, `Installation.HEAD_OFFICE_SELLERS`). Until 3.11.0 the line did nothing there but a WARN.
   - It is never a reason to stop a start. This follows the `convention.enabled` model
     (`NodeOwnership.isSellerSet`, `Installation.SELLER`).
 - When the module is off there is no seller bean: `/sellers` answers 404, and a line's `sellerId` is ignored at a save.
@@ -47,6 +49,7 @@ B1 to B7 and the screens (front F1 to F5 and the report's page) are built.
 | `name` | nvarchar(100) | required |
 | `card_number` | nvarchar(30) | unique (`uk_seller_card_number`); made by the server |
 | `active` | bit | from `_BaseEntity`; an inactive seller is out of the till's list |
+| `head_office_key` | varchar(36) | 3.12.0: the headoffice's seller this one is; null: the store's own |
 
 There is no login and no password. The script section `seller-table` creates the table on a store database only.
 
@@ -98,6 +101,7 @@ written only when the event log stores it:
 - `SELLER_REACTIVATED`
 - `SELLER_DELETED`
 - `SELLER_CARD_REPLACED` (old and new number)
+- `SELLERS_RECEIVED` (3.12.0, subject `SELLERS`): a list of the headoffice changed something here, a line per seller
 
 ## The seller of a ticket line (B3, B4)
 
@@ -195,6 +199,100 @@ the returns by their date), an endpoint and a page with a store filter: about a 
 the copies' (the head office's sales report's), and a seller is known by code and name only (a renamed seller shows
 under each name it was sent with).
 
+## Sellers from the headoffice (3.12.0, ZEN)
+
+The headoffice creates the sellers, says in which stores each one works and makes his card; a store that follows only consults them.
+Two lines, without which nothing changes anywhere:
+
+| Where | Line | Without it |
+|---|---|---|
+| Headoffice | `seller.enabled=true` | no page, no API (404), nothing sent |
+| Each store that follows | `ownership.sellers=HEAD_OFFICE`, with its `seller.enabled=true` | the store manages its own sellers, as before |
+
+`ownership.sellers` missing or blank is `LOCAL` and never stops a start. `HEAD_OFFICE` needs `headoffice.url`; without
+`seller.enabled=true` on the store it is ignored with one WARN. `GET /config`: `ownership.SELLERS`, `headOfficeSellersEnabled` (the
+headoffice; `sellerEnabled` stays false there).
+
+### The rules
+
+1. **Nothing leaves before the validation** (`POST /validate`, once, at least one active seller). After it every change reaches the
+   stores concerned within a heartbeat (3 minutes).
+2. **The stores of a seller**: every store (the ones created later too), or chosen ones, as a promotion (`StoreTargets.checked`).
+3. **A store receives its whole list**: the active sellers addressed to it. A seller of the store that is not in it becomes inactive, never
+   deleted: a seller removed from the store, switched off, or the store's own. The old tickets, the held ones and the returns keep him; a held
+   ticket is paid with him.
+4. **Same code and same name** (capitals and spaces apart; an accent makes another name): the same person, taken over with his history. His old
+   card is not read any more.
+5. **Same code, another name**: not applied. The store's own seller stays as he is, active, and the headoffice shows him. To settle it: give the
+   headoffice's seller the same name (it is the same person), or switch him off and create him with another code (the store's own is then
+   absent from the list: inactive). The other sellers of the list are applied.
+6. **A name changed at the headoffice is still the same person**: each seller has a hidden key, kept on the store's row
+   (`seller.head_office_key`). The names are compared only for a row that has not this key.
+7. **The cards** start at `VND-900001` at the headoffice (`SellerCardNumbers`); a store's own ones stay below. An old card never reads as
+   somebody else in another store. A number an item, a loyalty card, a convention card or a badge known at the headoffice has is skipped.
+8. **After the validation** a seller's code does not change any more (409 `SELLER_CODE_LOCKED`) and he is not deleted (409
+   `SELLER_DELETE_LOCKED`): he is switched off.
+9. **A mandatory seller** (`SELLER_MODE` = `MANDATORY` at the store): a list that would leave no active seller there is refused whole,
+   `NO_ACTIVE_SELLER`; the store keeps its sellers and sells. It is asked again when the list changes, or once a seller is not mandatory there.
+10. **The headoffice offline**: the store keeps its last list and sells, a restart included.
+11. **Back to `LOCAL`** (the line, a restart): the store keeps the list and edits it; its new cards are its own part of the range. A seller given
+    another code or name there is its own again. `HEAD_OFFICE` again: the list comes back at the next heartbeat.
+
+### The headoffice (`headoffice.seller`)
+
+Tables (`db/3.12.0/update.sql`, section `sellers-from-headoffice`): `ho_seller` (key, code, name, card, active), `ho_seller_store` (no row:
+every store), `ho_seller_list` (the validation), `ho_seller_report` (what each store last told), `ho_store.owner_sellers`.
+
+API `/admin/headoffice/sellers`. Rights, given to ADMIN with the switch only: `read:admin-headoffice-sellers`,
+`write:admin-headoffice-sellers` (it reads too). Refusals `{error, code, params}`, 403 `SELLER_FORBIDDEN` `{permission}`.
+
+| Call | Right | Answer |
+|---|---|---|
+| `GET /` | read | `[{id, code, name, cardNumber, active, allStores, storeIds, codeLocked}]`, active first, then by name |
+| `GET /{id}` | read | one of them |
+| `GET /state` | read | `{validated, validatedAt, validatedBy}` |
+| `GET /stores` | read, or `read:admin-headoffice-stores` | every store, below |
+| `POST /` `{code, name, allStores, storeIds}` | write | the new seller; no store named: every store |
+| `PUT /{id}` `{code, name, allStores, storeIds}` | write | the seller; no store named: unchanged |
+| `PUT /{id}/active` `{active}` | write | the seller |
+| `POST /{id}/new-card` | write | the seller with another number |
+| `DELETE /{id}` | write | `{deleted}`, before the validation only |
+| `POST /validate` | write | the state; 409 `SELLER_LIST_EMPTY` without an active seller |
+
+The refusals of a store's page (`SELLER_CODE_...`, `SELLER_NAME_...`, `SELLER_CODE_TAKEN`, `SELLER_NOT_FOUND`), and 400
+`SELLER_STORES` (neither every store nor one, or an unknown one). Every change is in the headoffice's log with its user.
+
+A store of `GET /stores`: `{storeId, code, name, active, lastContact, state, toldAt, reason, details, mandatory, conflicts, expected}`; what is
+not known is absent.
+
+| `state` | |
+|---|---|
+| `UNKNOWN` | never called |
+| `TOO_OLD` | before 3.12.0 |
+| `NOT_FOLLOWING` | manages its sellers itself |
+| `NOT_VALIDATED` | waits for the validation |
+| `WAITING` | does not have its present list yet |
+| `RECEIVED` | has it |
+| `REFUSED` | `reason` `NO_ACTIVE_SELLER`, or `UNREADABLE` (a store older than its headoffice, `details.value`) |
+| `ERROR` | the store's database: `reason` `TECHNICAL_ERROR`, `details` `{kind, cause}`, tried again at each heartbeat |
+
+`conflicts`: `[{code, name, storeName}]`, rule 5. `expected`, while the store has not its list: `{created, takenOver, switchedOff, refusal}`, each
+one `[{code, name}]`: **what the list will do there, before the validation too** (`SellerListPlan`, the rules the store applies, run on what the
+store told).
+
+### The store (`SellersDownHandler`, `SellerListWriter`)
+
+- One record of the copies down `SELLERS`: the whole list of this store (`SellerListDTO`), its version made from its content. The heartbeat
+  answer tells the version; another one than the store's: pulled at once, before the settings (a seller made mandatory needs the sellers).
+- Written whole in one transaction, or not at all. Each start asks once more.
+- `GET /sellers/head-office-state` (`read:admin-sellers`; 404 where the store decides): `{state, version, receivedAt, conflicts, reason,
+  details}`; `state` `RECEIVED`, `WAITING`, `REFUSED`, `ERROR`, `HEAD_OFFICE_NOT_READY` (not validated, or an older headoffice),
+  `HEAD_OFFICE_OFF` (no `seller.enabled=true` there: the store keeps its sellers).
+- Every change of `/sellers` (POST, PUT, DELETE, a new card) is 409 `SELLER_HEAD_OFFICE_DECIDES`, the headoffice reachable or not.
+
+**What a store tells**, in its heartbeat, only when the headoffice does not have it (its mark): the code, the name, the state and the key of each
+of its sellers, whether a seller is mandatory, the version applied, the refusal. Nothing from a store that decides itself.
+
 ## The script (`db/3.7.0/update.sql`)
 
 | Section | What |
@@ -261,6 +359,9 @@ false on a head office too).
 | B5 | `SellerReadbackTest` |
 | B6 | `SalesCopyMapperTest.sellers`, `HoLineSellerColumnsTest` |
 | B7 | `SellerReportTest` (the figures, the returns, the total equal to the sales report's, the rows, one seller, the refusals, the rows adding up to the total with a ticket discount), `TicketsHistoryExportTest` (the seller of a line), `ZZDataInitializerRolesTest.sellerRightsGivenToAdmin` |
+
+3.12.0, from the headoffice: `SellersRoundTripTest` (network-tests: both sides on their databases, every rule above), `HoSellerTablesTest`,
+`SellerKeyTest`, `ApplicationModeOwnershipTest.sellers`, `HeadOfficeContextTest.sellersOfTheStores`.
 
 `InstallationBeansProofTest` records six beans decided by `Installation.SELLER` (161 to 167): `SellerAPI`,
 `SellerService`, `SellerCards`, `SellerEvents`, `SellerLines` and `SellerReport`. Front: `tools/sellers-check.mjs`

@@ -99,6 +99,9 @@ public class ApplicationModeService {
 	/** 3.12.0: a head office with storesettings.enabled=true (NodeOwnership.isStoreSettingsSet); false on a store. */
 	private boolean storeSettingsEnabled;
 
+	/** 3.12.0: a head office with seller.enabled=true (NodeOwnership.isHeadOfficeSellersSet); false on a store. */
+	private boolean headOfficeSellersEnabled;
+
 	/** Fails the startup when node.type, ownership.* or sales.upstream holds an invalid value. */
 	@PostConstruct
 	void initOwnership() {
@@ -128,6 +131,7 @@ public class ApplicationModeService {
 		itemDiscountEnabled = NodeOwnership.isItemDiscountSet(environment);
 		paymentMethodEnabled = NodeOwnership.isPaymentMethodSet(environment);
 		storeSettingsEnabled = NodeOwnership.isStoreSettingsSet(environment);
+		headOfficeSellersEnabled = NodeOwnership.isHeadOfficeSellersSet(environment);
 	}
 
 	/**
@@ -250,6 +254,11 @@ public class ApplicationModeService {
 		return storeSettingsEnabled;
 	}
 
+	/** 3.12.0: seller.enabled=true on a head office: it manages the sellers of its stores. A store asks {@link #isSellerEnabled}. */
+	public boolean isHeadOfficeSellersEnabled() {
+		return headOfficeSellersEnabled;
+	}
+
 	/**
 	 * 3.6.0, part B3: the module on and the conventions changed here, a head office or a store that owns its promotions
 	 * (decision 2: they follow the promotions). False on a store whose promotions are the head office's: no page, the
@@ -352,6 +361,11 @@ public class ApplicationModeService {
 	 */
 	public boolean isPaymentMethodsOwnedByHeadOffice() {
 		return ownership.ownerOf(DataDomain.PAYMENT_METHODS) == DataOwner.HEAD_OFFICE;
+	}
+
+	/** 3.12.0 (ZEN): true on a store whose sellers are its head office's (ownership.sellers=HEAD_OFFICE): only consulted there. */
+	public boolean isSellersOwnedByHeadOffice() {
+		return ownership.ownerOf(DataDomain.SELLERS) == DataOwner.HEAD_OFFICE;
 	}
 
 	/** Where sales copies go: sales.upstream, derived from the mode flags when absent. Empty = nowhere. */

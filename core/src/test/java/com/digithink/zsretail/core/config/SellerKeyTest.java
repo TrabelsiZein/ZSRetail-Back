@@ -12,8 +12,8 @@ import com.digithink.zsretail.core.seller.SellerSettings;
 
 /**
  * 3.7.0, sellers (docs/modules/sellers.md, decision 3): seller.enabled. Absent, blank or false: off. True, trimmed and in
- * any case, on a store: on. Any other value, or true on a head office (decision 1: it never sells): off with one WARN,
- * never a refused start.
+ * any case, on a store: on. Any other value: off with one WARN, never a refused start. 3.12.0, true on a head office: the sellers
+ * of its stores managed there, another question; it still never sells.
  */
 class SellerKeyTest {
 
@@ -45,6 +45,8 @@ class SellerKeyTest {
 		assertFalse(NodeOwnership.isSellerSet(env));
 		assertFalse(Installation.SELLER.isTrue(env));
 		assertFalse(mode(env).isSellerEnabled());
+		assertFalse(NodeOwnership.isHeadOfficeSellersSet(env));
+		assertFalse(Installation.HEAD_OFFICE_SELLERS.isTrue(env));
 	}
 
 	@Test
@@ -66,14 +68,33 @@ class SellerKeyTest {
 			assertTrue(NodeOwnership.isSellerSet(env));
 			assertTrue(Installation.SELLER.isTrue(env));
 			assertTrue(mode(env).isSellerEnabled());
+			assertFalse(mode(env).isHeadOfficeSellersEnabled(), "a store");
 		}
+		MockEnvironment office = headOffice().withProperty(NodeOwnership.SELLER_KEY, " True ");
+		assertFalse(Installation.SELLER.isTrue(office), "a head office never sells");
+		assertTrue(Installation.HEAD_OFFICE_SELLERS.isTrue(office));
+		assertTrue(mode(office).isHeadOfficeSellersEnabled());
+		assertFalse(mode(office).isSellerEnabled());
 	}
 
 	@Test
-	@DisplayName("Another value, or true on a head office: the module off with one WARN, never a refused start")
-	void wrongValueOrHeadOffice() {
+	@DisplayName("3.12.0: ownership.sellers=HEAD_OFFICE on a store with the module on: the head office's; without the module: LOCAL")
+	void owner() {
+		MockEnvironment follows = store().withProperty("ownership.sellers", "HEAD_OFFICE").withProperty("headoffice.url",
+				"http://ho/api").withProperty("headoffice.api-key", "k");
+		assertFalse(mode(follows).isSellersOwnedByHeadOffice(), "seller.enabled is not true: ignored, the start goes on");
+		assertFalse(Installation.SELLERS_FROM_HEAD_OFFICE.isTrue(follows));
+		follows.withProperty(NodeOwnership.SELLER_KEY, "true");
+		assertTrue(mode(follows).isSellersOwnedByHeadOffice());
+		assertTrue(Installation.SELLERS_FROM_HEAD_OFFICE.isTrue(follows));
+		assertFalse(mode(store().withProperty(NodeOwnership.SELLER_KEY, "true")).isSellersOwnedByHeadOffice(), "no line: LOCAL");
+	}
+
+	@Test
+	@DisplayName("Another value: the module off with one WARN, never a refused start")
+	void wrongValue() {
 		for (MockEnvironment env : new MockEnvironment[] { store().withProperty(NodeOwnership.SELLER_KEY, "yes"),
-				store().withProperty(NodeOwnership.SELLER_KEY, "1"), headOffice().withProperty(NodeOwnership.SELLER_KEY, "true"),
+				store().withProperty(NodeOwnership.SELLER_KEY, "1"),
 				headOffice().withProperty(NodeOwnership.SELLER_KEY, "ture") }) {
 			assertOff(env);
 		}

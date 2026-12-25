@@ -329,6 +329,7 @@ public class AppConfigAPI {
 				applicationModeService.isItemDiscountEnabled(), // 3.12.0: itemdiscount.enabled
 				applicationModeService.isPaymentMethodEnabled(), // 3.12.0: paymentmethod.enabled
 				applicationModeService.isStoreSettingsEnabled(), // 3.12.0: storesettings.enabled
+				applicationModeService.isHeadOfficeSellersEnabled(), // 3.12.0: seller.enabled on a head office
 				applicationModeService.isHeadOffice() ? null : Integer.valueOf(PosPageNumber.MINIMUM) // 3.12.0
 		));
 	}

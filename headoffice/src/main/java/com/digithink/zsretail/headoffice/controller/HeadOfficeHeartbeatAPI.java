@@ -26,6 +26,7 @@ import com.digithink.zsretail.core.model.enumeration.DataOwner;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.paymentmethod.HoPaymentMethodLists;
 import com.digithink.zsretail.headoffice.security.StoreApiKeyFilter;
+import com.digithink.zsretail.headoffice.seller.HoSellerLists;
 import com.digithink.zsretail.headoffice.service.StoreService;
 import com.digithink.zsretail.headoffice.storesetting.HoStoreSettings;
 
@@ -73,6 +74,10 @@ public class HeadOfficeHeartbeatAPI {
 	/** 3.12.0: the settings sent to the stores; null without storesettings.enabled=true: nothing asked, nothing told. */
 	@Autowired(required = false)
 	private HoStoreSettings storeSettings;
+
+	/** 3.12.0: the sellers of the stores; null without seller.enabled=true: the stores that ask for them are told so. */
+	@Autowired(required = false)
+	private HoSellerLists sellers;
 
 	/** A head office that supplies its stores (any supply source but NONE). Used by the tests. */
 	public HeadOfficeHeartbeatAPI(StoreService storeService) {
@@ -129,6 +134,13 @@ public class HeadOfficeHeartbeatAPI {
 			} else {
 				answer.setPaymentMethodsOff(true);
 			}
+		}
+		// 3.12.0: the same for the sellers, one list per store; what a store that decides again told before is forgotten
+		if (ownedByHeadOffice(body, DataDomain.SELLERS)) {
+			answer.setSellers(sellers != null ? sellers.heartbeat(store.getId(), body.getSellers())
+					: new HeadOfficeHeartbeatAnswerDTO.Sellers(null, null, true));
+		} else if (sellers != null) {
+			sellers.forget(store.getId());
 		}
 		// 3.12.0: the settings sent to the stores: what the store told is kept first, then told back by its mark
 		if (storeSettings != null) {

@@ -176,7 +176,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 		} catch (ExchangeRefusal e) { // 3.7.0, exchange 3d + 3e: a voucher refused by the head office, nothing written
 			log.warn("SalesHeaderAPI::processSale: voucher refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());
-		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
+		} catch (com.digithink.zsretail.core.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
@@ -294,7 +294,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 		} catch (com.digithink.zsretail.store.pendingticket.PendingTicketsRefusal e) { // 3.9.1: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI::savePendingSale: refused {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(HttpStatus.CONFLICT).body(e.body());
-		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
+		} catch (com.digithink.zsretail.core.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
@@ -576,7 +576,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 		} catch (com.digithink.zsretail.store.pendingticket.PendingTicketsRefusal e) { // 3.9.1: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI::updatePendingSale: refused {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(HttpStatus.CONFLICT).body(e.body());
-		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
+		} catch (com.digithink.zsretail.core.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
@@ -675,7 +675,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 		} catch (ExchangeRefusal e) { // 3.7.0, exchange 3d + 3e: a voucher refused by the head office, nothing written
 			log.warn("SalesHeaderAPI::completePendingSale: voucher refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());
-		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
+		} catch (com.digithink.zsretail.core.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: {error, code, params}, nothing written
@@ -807,7 +807,7 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 			// 3.5.0, ticket templates step 2: the VAT by rate, for the block "TVA par taux" of the split bill
 			response.put("vatLines", SessionReportService.ticketVatLines(splitSale, lines));
 			return ResponseEntity.ok(response);
-		} catch (com.digithink.zsretail.store.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
+		} catch (com.digithink.zsretail.core.seller.SellerRefusal e) { // 3.7.0, sellers B4: {error, code, params}, nothing written
 			log.warn("SalesHeaderAPI: seller refusal {}: {}", e.getCode(), e.getMessage());
 			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (ConventionSaleRefusal e) { // 3.6.0, B3: the held ticket's card at the split

@@ -94,6 +94,23 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private StoreSettings storeSettings;
 
+	/** 3.12.0 (ZEN): only to a store that reports its sellers owned by the head office; absent from an older head office. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Sellers sellers;
+
+	@Data
+	@NoArgsConstructor
+	@lombok.AllArgsConstructor
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class Sellers {
+		/** The version of this store's list (SellerListDTO); null: the list is not validated, or could not be read this time. */
+		private String version;
+		/** The mark of what the head office knows of this store's sellers (HeadOfficeHeartbeatDTO.Sellers); null: nothing. */
+		private String mark;
+		/** This head office does not manage the sellers (seller.enabled is not true there): the store keeps its own. */
+		private boolean off;
+	}
+
 	@Data
 	@NoArgsConstructor
 	@lombok.AllArgsConstructor

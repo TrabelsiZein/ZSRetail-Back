@@ -5,6 +5,8 @@ import java.util.Collections;
 import java.util.Set;
 import java.util.TreeSet;
 
+import com.digithink.zsretail.headoffice.repository.StoreRepository;
+
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
 
@@ -15,6 +17,8 @@ import lombok.ToString;
 @EqualsAndHashCode
 @ToString
 public final class StoreTargets {
+
+	static final String LIST_REQUIRED = "Choose every store, or at least one store.";
 
 	private static final StoreTargets ALL = new StoreTargets(true, Collections.emptySet());
 
@@ -41,6 +45,29 @@ public final class StoreTargets {
 			}
 		}
 		return new StoreTargets(false, ids);
+	}
+
+	/**
+	 * What a user asked for (a promotion; 3.12.0: a seller). allStores true: every store. Otherwise the list, which must hold at
+	 * least one store, all existing. Both absent: every store when {@code defaultAll}. IllegalArgumentException when refused.
+	 */
+	public static StoreTargets checked(Boolean allStores, Collection<Long> storeIds, boolean defaultAll, StoreRepository stores) {
+		if (Boolean.TRUE.equals(allStores)) {
+			return all();
+		}
+		StoreTargets list = of(storeIds);
+		if (list.storeIds.isEmpty()) {
+			if (defaultAll && allStores == null) {
+				return all();
+			}
+			throw new IllegalArgumentException(LIST_REQUIRED);
+		}
+		Set<Long> unknown = new TreeSet<>(list.storeIds);
+		stores.findAllById(list.storeIds).forEach(store -> unknown.remove(store.getId()));
+		if (!unknown.isEmpty()) {
+			throw new IllegalArgumentException("Unknown store id(s): " + unknown);
+		}
+		return list;
 	}
 
 	public boolean isAllStores() {

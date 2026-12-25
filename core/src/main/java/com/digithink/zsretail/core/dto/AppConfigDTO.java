@@ -376,6 +376,13 @@ public class AppConfigDTO {
 	private boolean storeSettingsEnabled;
 
 	/**
+	 * 3.12.0: true on a head office with seller.enabled=true: it manages the sellers of its stores (the page "Vendeurs"). False
+	 * elsewhere, always on a store (sellerEnabled there; ownership.SELLERS says who decides its sellers), and a missing field (an
+	 * older backend) reads as false: nothing shown.
+	 */
+	private boolean headOfficeSellersEnabled;
+
+	/**
 	 * 3.12.0: the lowest number of the POS page this store accepts (PosPageNumber.MINIMUM): a page below it reloads itself once
 	 * as it starts, and cannot save a ticket. Null on a head office (no till); a missing field (an older backend): no minimum.
 	 */

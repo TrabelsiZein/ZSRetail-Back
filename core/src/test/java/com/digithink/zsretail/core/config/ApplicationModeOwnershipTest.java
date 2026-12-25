@@ -539,6 +539,26 @@ class ApplicationModeOwnershipTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0: ownership.sellers absent or blank is LOCAL and never stops the start; HEAD_OFFICE needs the URL; ERP, an unknown word and a head office's HEAD_OFFICE are refused")
+	void sellers() {
+		assertEquals(L, standalone(new MockEnvironment()).ownerOf(DataDomain.SELLERS));
+		for (String blank : new String[] { "", "   " }) {
+			assertEquals(L, standalone(linkEnv().withProperty("ownership.sellers", blank)).ownerOf(DataDomain.SELLERS));
+			assertEquals(L, standalone(headOfficeEnv().withProperty("ownership.sellers", blank)).ownerOf(DataDomain.SELLERS));
+		}
+		assertEquals(HO, erp(linkEnv().withProperty("ownership.sellers", " head_office ").withProperty("seller.enabled", "true"))
+				.ownerOf(DataDomain.SELLERS));
+		for (String refused : new String[] { "ERP", "YES" }) {
+			assertThrows(IllegalStateException.class, () -> standalone(linkEnv().withProperty("ownership.sellers", refused)), refused);
+		}
+		IllegalStateException noUrl = assertThrows(IllegalStateException.class, () -> standalone(new MockEnvironment()
+				.withProperty("ownership.sellers", "HEAD_OFFICE").withProperty("seller.enabled", "true")));
+		assertTrue(noUrl.getMessage().startsWith("Missing value for property headoffice.url"), noUrl.getMessage());
+		assertThrows(IllegalStateException.class,
+				() -> standalone(headOfficeEnv().withProperty("ownership.sellers", "HEAD_OFFICE")));
+	}
+
+	@Test
 	@DisplayName("Task 3.1: a head office keeps its own message for ownership.promotions=HEAD_OFFICE")
 	void headOfficePromotionsOnHeadOffice() {
 		IllegalStateException e = assertThrows(IllegalStateException.class,

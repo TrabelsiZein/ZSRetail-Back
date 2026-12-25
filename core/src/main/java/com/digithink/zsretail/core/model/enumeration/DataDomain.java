@@ -34,6 +34,11 @@ public enum DataDomain {
 	PROMOTIONS("ownership.promotions", DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	LOYALTY("ownership.loyalty", DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	SUPPLY("ownership.supply", DataOwner.LOCAL, DataOwner.HEAD_OFFICE, DataOwner.ERP),
+	/**
+	 * 3.12.0 (ZEN): the sellers of the store (docs/modules/sellers.md, "Sellers from the headoffice"). Before the settings of the
+	 * stores: the sellers arrive before a seller is made mandatory. A blank line is LOCAL.
+	 */
+	SELLERS("ownership.sellers", DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	/** 3.5.0, step 5: the ticket templates, copied down to the stores whose switch is on; no ownership line. */
 	TICKET_TEMPLATES(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	/**

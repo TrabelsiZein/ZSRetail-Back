@@ -103,14 +103,18 @@ class SellerTableTest {
 
 	/** The section of db/3.7.0/update.sql, its comments removed. */
 	static String section(String name) throws Exception {
+		return section("3.7.0", name);
+	}
+
+	private static String section(String version, String name) throws Exception {
 		String whole;
-		try (InputStream in = SellerTableTest.class.getResourceAsStream("/db/3.7.0/update.sql")) {
-			assertTrue(in != null, "db/3.7.0/update.sql on the class path");
+		try (InputStream in = SellerTableTest.class.getResourceAsStream("/db/" + version + "/update.sql")) {
+			assertTrue(in != null, "db/" + version + "/update.sql on the class path");
 			whole = new String(in.readAllBytes(), StandardCharsets.UTF_8);
 		}
 		int start = whole.indexOf("-- >>> section " + name);
 		int end = whole.indexOf("-- <<< section " + name);
-		assertTrue(start >= 0 && end > start, "the section " + name + " in db/3.7.0/update.sql");
+		assertTrue(start >= 0 && end > start, "the section " + name + " in db/" + version + "/update.sql");
 		return whole.substring(start, end).replaceAll("(?m)--.*$", "");
 	}
 
@@ -120,9 +124,14 @@ class SellerTableTest {
 		List<String> ddl = hibernateDdl();
 		assertEquals(3, ddl.size(), "the table and its two unique keys: " + ddl);
 		String section = normalised(section("seller-table"));
-		for (String statement : ddl) {
-			assertTrue(section.contains(normalised(statement)), "not in the section: " + statement);
+		for (String statement : ddl) { // 3.12.0 added a column, by its own section
+			assertTrue(section.contains(normalised(statement).replace(" head_office_key varchar(36),", "")), "not in the section: "
+					+ statement);
 		}
+		String added = normalised(section("3.12.0", "sellers-from-headoffice"));
+		assertTrue(ddl.get(0).contains(" head_office_key varchar(36),"), ddl.get(0));
+		assertTrue(added.contains("if object_id(n'seller', n'u') is not null and col_length(n'seller', n'head_office_key') is null"
+				+ " alter table seller add head_office_key varchar(36);"));
 		assertTrue(section.contains("if object_id(n'quick_quantity', n'u') is not null and object_id(n'seller', n'u') is null"),
 				"created on a store database only, once");
 		String joined = String.join("\n", ddl);

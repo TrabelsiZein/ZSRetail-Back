@@ -108,6 +108,9 @@ import com.digithink.zsretail.erp.api.ErpAbility;
  * only ({@link #isPaymentMethodSet}). Off: nothing of it is shown, answered, announced nor sent.
  * <p>
  * Settings sent to the stores (3.12.0): {@code storesettings.enabled}, the same ({@link #isStoreSettingsSet}).
+ * <p>
+ * Sellers (3.7.0): {@code seller.enabled}, on a store its sellers module ({@link #isSellerSet}); on a head office, since 3.12.0,
+ * the sellers managed there for its stores ({@link #isHeadOfficeSellersSet}).
  */
 public final class NodeOwnership {
 
@@ -186,17 +189,20 @@ public final class NodeOwnership {
 	public static final String PAYMENT_METHOD_KEY = "paymentmethod.enabled";
 	/** 3.12.0: a head office that sends settings to its stores (true), or not (false, absent or blank). */
 	public static final String STORE_SETTINGS_KEY = "storesettings.enabled";
-	/** 3.7.0: the sellers module ("conseillers de vente") is on (true, a store only) or off (false, absent or blank). */
+	/**
+	 * 3.7.0: the sellers module ("conseillers de vente") is on (true) or off (false, absent or blank); 3.12.0, on a head office: it
+	 * manages the sellers of its stores.
+	 */
 	public static final String SELLER_KEY = "seller.enabled";
 
 	/**
 	 * Domains a store receives as copies down from its head office today (step 3: promotions; step 4: loyalty; step 6:
-	 * catalogue; step 7A: supply, the BLs; 3.12.0: the payment methods). An explicit owner HEAD_OFFICE for one of them
-	 * needs headoffice.url.
+	 * catalogue; step 7A: supply, the BLs; 3.12.0: the payment methods, the sellers). An explicit owner HEAD_OFFICE for one of
+	 * them needs headoffice.url.
 	 */
 	static final Set<DataDomain> COPIES_DOWN_DOMAINS = Collections.unmodifiableSet(
 			EnumSet.of(DataDomain.CATALOGUE, DataDomain.PAYMENT_METHODS, DataDomain.PROMOTIONS, DataDomain.LOYALTY,
-					DataDomain.SUPPLY));
+					DataDomain.SUPPLY, DataDomain.SELLERS));
 
 	/** Largest batch a store may send in one request. */
 	public static final int SALES_PUSH_MAX_BATCH_SIZE = 1000;
@@ -680,11 +686,24 @@ public final class NodeOwnership {
 
 	/**
 	 * 3.7.0, sellers (docs/modules/sellers.md): seller.enabled, trimmed and case-insensitive. Absent or blank: false (the
-	 * module does nothing). Any value other than true or false is one WARN naming the key and the module off; true on a
-	 * head office (it never sells) is one WARN and the module off. Never a startup stop. Also used by
+	 * module does nothing). Any value other than true or false is one WARN naming the key and the module off. Never a startup
+	 * stop. False on a head office, which never sells: there the key is {@link #isHeadOfficeSellersSet}'s. Also used by
 	 * {@link Installation#SELLER}.
 	 */
 	public static boolean isSellerSet(PropertyResolver env) {
+		return isSellerKeyTrue(env) && nodeTypeOf(env) != NodeType.HEAD_OFFICE;
+	}
+
+	/**
+	 * 3.12.0 (ZEN): a head office that manages the sellers of its stores (docs/modules/sellers.md, "Sellers from the headoffice"):
+	 * seller.enabled=true there; until 3.11.0 the line did nothing on a head office. False on a store. Also used by
+	 * {@link Installation#HEAD_OFFICE_SELLERS}.
+	 */
+	public static boolean isHeadOfficeSellersSet(PropertyResolver env) {
+		return isSellerKeyTrue(env) && nodeTypeOf(env) == NodeType.HEAD_OFFICE;
+	}
+
+	private static boolean isSellerKeyTrue(PropertyResolver env) {
 		String raw = env.getProperty(SELLER_KEY);
 		String value = raw == null ? "" : raw.trim();
 		if (value.isEmpty() || "false".equalsIgnoreCase(value)) {
@@ -697,19 +716,24 @@ public final class NodeOwnership {
 			}
 			return false;
 		}
-		if (nodeTypeOf(env) == NodeType.HEAD_OFFICE) {
-			if (SELLER_WARNED.add(HEAD_OFFICE_WARNING)) {
-				org.apache.logging.log4j.LogManager.getLogger(NodeOwnership.class).warn("Sellers: {}=true is ignored on a"
-						+ " head office (it never sells): the sellers module is off. Remove the line.", SELLER_KEY);
-			}
-			return false;
-		}
 		return true;
 	}
 
-	/** The wrong values of seller.enabled already warned about (one WARN each), and true on a head office. */
+	/** The wrong values of seller.enabled already warned about (one WARN each), and an owner without the module. */
 	private static final Set<String> SELLER_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
-	private static final String HEAD_OFFICE_WARNING = "\u0000head office";
+	private static final String OWNER_WITHOUT_MODULE = "\u0000owner";
+
+	/** 3.12.0: ownership.sellers=HEAD_OFFICE on a store without seller.enabled=true: LOCAL, nothing to receive; one WARN. */
+	private static DataOwner sellersOwner(PropertyResolver env, DataOwner owner) {
+		if (owner != DataOwner.HEAD_OFFICE || isSellerSet(env)) {
+			return owner;
+		}
+		if (SELLER_WARNED.add(OWNER_WITHOUT_MODULE)) {
+			org.apache.logging.log4j.LogManager.getLogger(NodeOwnership.class).warn("Sellers: {}=HEAD_OFFICE is ignored without"
+					+ " {}=true: this store has no sellers", DataDomain.SELLERS.getPropertyKey(), SELLER_KEY);
+		}
+		return DataOwner.LOCAL;
+	}
 
 	/**
 	 * 3.3.0, step 3: the module on, where the loyalty is owned: it makes and sends its own messages. Step 6: a store
@@ -909,7 +933,7 @@ public final class NodeOwnership {
 		isPosCustomerSelectionSet(env); // 3.6.0
 		isCommunicationSet(env);
 		isConventionSet(env); // 3.6.0: a wrong value warns here, at the start, never stops it
-		isSellerSet(env); // 3.7.0: the same, and true on a head office warns
+		isSellerSet(env); // 3.7.0: the same
 		isItemDiscountSet(env); // 3.12.0: a wrong value warns here
 		isPaymentMethodSet(env); // 3.12.0: the same
 		isStoreSettingsSet(env); // 3.12.0: the same
@@ -926,7 +950,7 @@ public final class NodeOwnership {
 		Map<DataDomain, DataOwner> owners = new EnumMap<>(DataDomain.class);
 		for (DataDomain domain : DataDomain.ownershipDomains()) {
 			String key = domain.getPropertyKey();
-			if (env.containsProperty(key) && !isBlankPaymentMethods(domain, env.getProperty(key))) {
+			if (env.containsProperty(key) && !isBlankLocal(domain, env.getProperty(key))) {
 				String raw = env.getProperty(key);
 				DataOwner owner = parse(DataOwner.class, key, raw);
 				if (!domain.allows(owner)) {
@@ -942,7 +966,7 @@ public final class NodeOwnership {
 							+ key + " is HEAD_OFFICE ('" + raw + "'). Set the head office URL and key, or set " + key
 							+ " to LOCAL.");
 				}
-				owners.put(domain, owner);
+				owners.put(domain, domain == DataDomain.SELLERS ? sellersOwner(env, owner) : owner);
 			} else {
 				owners.put(domain, derivedOwners.get(domain));
 			}
@@ -983,9 +1007,9 @@ public final class NodeOwnership {
 		return new NodeOwnership(nodeType, owners, upstreams);
 	}
 
-	/** 3.12.0: a blank ownership.payment-methods is LOCAL, as an absent line; a blank line of another domain stops the start. */
-	private static boolean isBlankPaymentMethods(DataDomain domain, String raw) {
-		return domain == DataDomain.PAYMENT_METHODS && (raw == null || raw.trim().isEmpty());
+	/** 3.12.0: a blank line of the payment methods or the sellers is LOCAL, as an absent one; of another domain it stops the start. */
+	private static boolean isBlankLocal(DataDomain domain, String raw) {
+		return (domain == DataDomain.PAYMENT_METHODS || domain == DataDomain.SELLERS) && (raw == null || raw.trim().isEmpty());
 	}
 
 	public NodeType getNodeType() {
@@ -1163,7 +1187,7 @@ public final class NodeOwnership {
 		}
 	}
 
-	/** Owners of the domains: catalogue, customers, promotions, loyalty, supply; the payment methods LOCAL (3.12.0). */
+	/** Owners of the domains: catalogue, customers, promotions, loyalty, supply; payment methods and sellers LOCAL (3.12.0). */
 	private static Map<DataDomain, DataOwner> owners(DataOwner catalogue, DataOwner customers, DataOwner promotions,
 			DataOwner loyalty, DataOwner supply) {
 		Map<DataDomain, DataOwner> map = new EnumMap<>(DataDomain.class);
@@ -1173,6 +1197,7 @@ public final class NodeOwnership {
 		map.put(DataDomain.PROMOTIONS, promotions);
 		map.put(DataDomain.LOYALTY, loyalty);
 		map.put(DataDomain.SUPPLY, supply);
+		map.put(DataDomain.SELLERS, DataOwner.LOCAL);
 		return map;
 	}
 

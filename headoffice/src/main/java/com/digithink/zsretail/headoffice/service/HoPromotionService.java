@@ -60,7 +60,7 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 	static final ObjectMapper COPY_MAPPER = new ObjectMapper().registerModule(new JavaTimeModule())
 			.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
-	static final String LIST_REQUIRED = "Choose every store, or at least one store.";
+	static final String LIST_REQUIRED = StoreTargets.LIST_REQUIRED;
 
 	private final PromotionRepository promotions;
 	private final HoPromotionStoreRepository targets;
@@ -424,24 +424,7 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 	 * store when {@code defaultAll}, refused otherwise.
 	 */
 	StoreTargets parse(Boolean allStores, List<Long> storeIds, boolean defaultAll) {
-		if (Boolean.TRUE.equals(allStores)) {
-			return StoreTargets.all();
-		}
-		StoreTargets list = StoreTargets.of(storeIds);
-		if (list.getStoreIds().isEmpty()) {
-			if (defaultAll && allStores == null) {
-				return StoreTargets.all();
-			}
-			throw new IllegalArgumentException(LIST_REQUIRED);
-		}
-		Set<Long> known = new TreeSet<>();
-		stores.findAllById(list.getStoreIds()).forEach(store -> known.add(store.getId()));
-		Set<Long> unknown = new TreeSet<>(list.getStoreIds());
-		unknown.removeAll(known);
-		if (!unknown.isEmpty()) {
-			throw new IllegalArgumentException("Unknown store id(s): " + unknown);
-		}
-		return list;
+		return StoreTargets.checked(allStores, storeIds, defaultAll, stores);
 	}
 
 	/**

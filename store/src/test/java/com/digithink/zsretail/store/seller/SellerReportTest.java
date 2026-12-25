@@ -35,6 +35,7 @@ import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
 import com.digithink.zsretail.core.model.enumeration.ItemType;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
+import com.digithink.zsretail.core.seller.SellerRefusal;
 import com.digithink.zsretail.store.seller.model.Seller;
 import com.digithink.zsretail.store.seller.service.SellerReport;
 import com.digithink.zsretail.store.service.SalesReportService;

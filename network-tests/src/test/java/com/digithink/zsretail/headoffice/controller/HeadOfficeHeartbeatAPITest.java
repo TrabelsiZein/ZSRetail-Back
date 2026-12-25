@@ -378,7 +378,7 @@ class HeadOfficeHeartbeatAPITest {
 			server.verify();
 		}
 		assertEquals("{\"appVersion\":\"2.1.0\",\"ownership\":{\"CATALOGUE\":\"LOCAL\",\"CUSTOMERS\":\"LOCAL\",\"PAYMENT_METHODS\":\"LOCAL\","
-				+ "\"PROMOTIONS\":\"HEAD_OFFICE\",\"LOYALTY\":\"LOCAL\",\"SUPPLY\":\"LOCAL\"},\"salesUpstreams\":[\"HEAD_OFFICE\"],"
+				+ "\"PROMOTIONS\":\"HEAD_OFFICE\",\"LOYALTY\":\"LOCAL\",\"SUPPLY\":\"LOCAL\",\"SELLERS\":\"LOCAL\"},\"salesUpstreams\":[\"HEAD_OFFICE\"],"
 				+ "\"loyaltyEnabled\":true}", bodies.get(0));
 		assertEquals("{\"appVersion\":\"2.1.0\"}", bodies.get(1), "as before task 3.6");
 

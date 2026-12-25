@@ -8,6 +8,7 @@ import javax.persistence.UniqueConstraint;
 import org.hibernate.annotations.Nationalized;
 
 import com.digithink.zsretail.core.model._BaseEntity;
+import com.digithink.zsretail.core.seller.SellerRules;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -29,9 +30,10 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class Seller extends _BaseEntity {
 
-	public static final int CODE_LENGTH = 20;
-	public static final int NAME_LENGTH = 100;
-	public static final int CARD_NUMBER_LENGTH = 30;
+	public static final int CODE_LENGTH = SellerRules.CODE_LENGTH;
+	public static final int NAME_LENGTH = SellerRules.NAME_LENGTH;
+	public static final int CARD_NUMBER_LENGTH = SellerRules.CARD_NUMBER_LENGTH;
+	public static final int HEAD_OFFICE_KEY_LENGTH = 36;
 
 	@Nationalized
 	@Column(name = "code", nullable = false, length = CODE_LENGTH)
@@ -44,4 +46,11 @@ public class Seller extends _BaseEntity {
 	@Nationalized
 	@Column(name = "card_number", nullable = false, length = CARD_NUMBER_LENGTH)
 	private String cardNumber;
+
+	/**
+	 * 3.12.0 (ZEN): the head office's seller this one is (SellerListDTO.Seller.key), so a name changed there is still the same
+	 * person; null: the store's own seller. Kept when the store decides itself again, gone when it gives him another code or name.
+	 */
+	@Column(name = "head_office_key", length = HEAD_OFFICE_KEY_LENGTH)
+	private String headOfficeKey;
 }

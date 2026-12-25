@@ -59,6 +59,52 @@ public class HeadOfficeHeartbeatDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private StoreSettings storeSettings;
 
+	/**
+	 * 3.12.0 (ZEN): the sellers of this store and where it is with the head office's list; only from a store whose sellers are the
+	 * head office's, and only when the head office does not know it yet (its mark, told in the answer). An older one ignores it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Sellers sellers;
+
+	/** docs/modules/sellers.md, "What a store tells". */
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class Sellers {
+
+		/** The reason of a list the store could not write for a technical cause (its database): it tries again at each heartbeat. */
+		public static final String TECHNICAL_ERROR = "TECHNICAL_ERROR";
+
+		/** 16 characters of the content: the head office keeps it and tells it back. */
+		private String mark;
+		/** The version of the list applied since the store's start; null: none. */
+		private String version;
+		/** The version of the last list refused, or not written, and why; null: it was not. */
+		private String refusedVersion;
+		private String reason;
+		private Map<String, String> details;
+		/** SELLER_MODE is MANDATORY there. */
+		private boolean mandatory;
+		/** Every seller of the store, by code. */
+		private List<SellerRow> rows;
+	}
+
+	/** A seller of a store. */
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class SellerRow {
+		private String code;
+		private String name;
+		private boolean active;
+		/** The head office's seller this one is (SellerListDTO.Seller.key); null: the store's own. */
+		private String key;
+	}
+
 	/** {@code docs/modules/store-settings.md}, "What a store tells". */
 	@Data
 	@NoArgsConstructor
@@ -124,7 +170,7 @@ public class HeadOfficeHeartbeatDTO {
 
 	/** As sent before 3.10.0. */
 	public HeadOfficeHeartbeatDTO(String appVersion, Map<String, String> ownership, List<String> salesUpstreams) {
-		this(appVersion, ownership, salesUpstreams, null, null, null, null);
+		this(appVersion, ownership, salesUpstreams, null, null, null, null, null);
 	}
 
 	/** The version only, as sent before task 3.6. */

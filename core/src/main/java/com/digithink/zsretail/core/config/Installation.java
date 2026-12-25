@@ -94,6 +94,10 @@ public enum Installation {
 	PAYMENT_METHODS_FROM_HEAD_OFFICE("A linked store whose payment methods are the head office's.",
 			env -> NodeOwnership.isOwnedByHeadOffice(env, DataDomain.PAYMENT_METHODS)),
 
+	/** 3.12.0: a linked store with the sellers module on whose sellers are the head office's (ownership.sellers=HEAD_OFFICE). */
+	SELLERS_FROM_HEAD_OFFICE("A linked store whose sellers are the head office's.",
+			env -> NodeOwnership.isOwnedByHeadOffice(env, DataDomain.SELLERS)),
+
 	/** A linked store whose goods come from the head office by BL (ownership.supply=HEAD_OFFICE written in its file). */
 	SUPPLY_FROM_HEAD_OFFICE("A linked store whose goods come from the head office by BL (ownership.supply=HEAD_OFFICE"
 			+ " written in its file).", NodeOwnership::isSupplyFromHeadOffice),
@@ -137,6 +141,10 @@ public enum Installation {
 	/** 3.12.0: a head office that manages the payment methods of its stores (paymentmethod.enabled=true). */
 	PAYMENT_METHOD("A head office that manages the payment methods of its stores: paymentmethod.enabled=true.",
 			NodeOwnership::isPaymentMethodSet),
+
+	/** 3.12.0: a head office that manages the sellers of its stores (seller.enabled=true there). */
+	HEAD_OFFICE_SELLERS("A head office that manages the sellers of its stores: seller.enabled=true.",
+			NodeOwnership::isHeadOfficeSellersSet),
 
 	/** 3.12.0: a head office that sends settings to its stores (storesettings.enabled=true). */
 	STORE_SETTINGS("A head office that sends settings to its stores: storesettings.enabled=true.",

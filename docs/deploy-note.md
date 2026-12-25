@@ -362,6 +362,21 @@ a discount the head office no longer has stops, and a cart open with it is price
 
 Tested on H2: `ItemDiscountsRoundTripTest`, the methods `restored...`, run these statements; on SQL Server they were only parsed.
 
+## The sellers managed from the headoffice (3.12.0, ZEN)
+
+Hidden by default; `docs/modules/sellers.md`, "Sellers from the headoffice". No file of `configs/customers` has the lines.
+
+1. **The headoffice**: `db/3.12.0/update.sql` (again on a database already at 3.12.0), the WAR, `seller.enabled=true` in its outside file, a
+   restart. Users already signed in sign out and in again to see the menu.
+2. **The stores that follow**: the script (again), the WAR, `ownership.sellers=HEAD_OFFICE` in the outside file, a restart. Their page only
+   consults from now on; their sellers stay and sell. Nothing else changes yet.
+3. **Create the sellers at the headoffice**, with the same code and the same name as in their store: they are taken over with their history.
+   The page then says, for each store, who will be taken over, created, switched off, who has another name, and a list that will be refused.
+4. **Print the new cards** and give them out: the old card of a seller taken over is not read any more once the list is received.
+5. **Validate the list.** The stores have it within 3 minutes.
+
+To go back: `LOCAL` (or no line) and a restart; the store keeps the sellers it has and edits them.
+
 ## The payment methods managed from the head office (3.12.0, ZEN)
 
 Only for a network that wants it, and **hidden by default**: two lines give it to a customer, `paymentmethod.enabled=true` in the head

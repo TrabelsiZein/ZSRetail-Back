@@ -114,6 +114,15 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   its trace. Never arrived (no network, no answer in time, an error of the page): said by the page, as soon as the network is back
   (`POST /price-calculate/failed`, any logged user, nothing saved, no query). Search "Payment blocked at the POS".
 
+- **The sellers managed from the headoffice (ZEN), back end**, hidden by default: the headoffice creates the sellers, chooses their stores (every
+  store, or one or several) and makes their cards (`VND-900001` and after). Nothing leaves before the list is validated; then each store has its
+  own whole list within a heartbeat. Same code and same name: taken over with his history and a new card; same code, another name: not
+  applied, shown at the headoffice; absent from the list: inactive, never deleted. A list that leaves a store without an active seller while
+  one is mandatory is refused there. The store only consults (409 `SELLER_HEAD_OFFICE_DECIDES`); offline it keeps its last list; back to
+  `LOCAL` it keeps it and edits it. API `/admin/headoffice/sellers` and `GET /sellers/head-office-state`, rights
+  `read:admin-headoffice-sellers` and `write:admin-headoffice-sellers`, event `SELLERS_RECEIVED`
+  (`docs/modules/sellers.md`, "Sellers from the headoffice"). A store without the line is unchanged.
+
 ### Before deployment (a database at 3.11.0)
 1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0
    does not receive the discounts per item and sells at the full price: `stores-without` names them. Updated, it receives everything
@@ -199,12 +208,17 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   word. A typed discount and the lines of a "buy N, get M free" are not concerned (`docs/modules/pricing.md`).
 
 ### Config
+- `ownership.sellers` (`LOCAL` by default; a store: `HEAD_OFFICE`), and `seller.enabled=true` now shows the sellers of the stores on a
+  headoffice (it did nothing there but a WARN): a headoffice file that already has the line gets the page.
 - `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.
 
 ### DB script
 - `db/3.12.0/update.sql`, section `headoffice-word`: the name saved with a ticket template received from the head office (shown on the
   page "Modèles de tickets") becomes "headoffice". Can be run again.
+- Section `sellers-from-headoffice`: on a headoffice the tables `ho_seller`, `ho_seller_store`, `ho_seller_list`, `ho_seller_report`, created
+  empty, and the column `ho_store.owner_sellers`; on a store the column `seller.head_office_key`. **A database already at 3.12.0 runs the
+  script again**, a store and a headoffice.
 - Section `item-speed`, three indexes on `item` for the POS search and the items list (`ix_item_pos_name`, `ix_item_pos_place`,
   `ix_item_lines`): 1.5 s to create and 34 MB with 172,641 items. **A database already at 3.12.0 runs the script again**, a store
   and a head office; without them everything works, more slowly.
