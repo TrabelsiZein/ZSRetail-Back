@@ -170,6 +170,11 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
     sign-in went on for five months.
   - A sign-in lasts `signin.hours` without activity (10 hours; it was five months, 16 hours by badge) and is renewed while the user works (header
     `X-Sign-In-Token`). The head office offline changes nothing. A database that does not answer is 503 `SIGN_IN_NOT_CHECKED`, never a sign-out.
+- **Security, the right of each address (step 3, `docs/modules/api-rights.md`)**: every address that is not a read has its line in one list
+  (`api-rights.txt`): the right of the page that uses it, open and why, or closed. One guard reads it before the controllers, without any query
+  more. **`apirights.mode=LOG`, the default, refuses nothing**: the log says who did what without its right, one line per user and address per day.
+  `REFUSE` (403 `RIGHT_MISSING`) is ready and tested, not switched on. No new right, no role changed. A new address without its line fails
+  `ApiRightsListTest`.
 - **Security, the images (step 2)**: `POST` and `DELETE /item-image/{type}/{id}` needed no sign-in at all; they need one and the right of the Articles,
   Familles or Sous-familles page. An unknown type is refused (400) before a folder is made. The reading stays open.
   `/company-info` is open without a sign-in for the reading only.
@@ -213,6 +218,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   word. A typed discount and the lines of a "buy N, get M free" are not concerned (`docs/modules/pricing.md`).
 
 ### Config
+- `apirights.mode` (store and head office, LOG by default, or REFUSE): the rights of the API. Nothing to add to an outside file.
 - `signin.hours` (store and head office, 10 by default, 5 to 744): the hours without activity after which a user signs in again. Nothing to add to
   an outside file.
 - `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head

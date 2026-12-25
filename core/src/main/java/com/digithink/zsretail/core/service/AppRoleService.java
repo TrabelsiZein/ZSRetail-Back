@@ -30,6 +30,10 @@ public class AppRoleService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.digithink.zsretail.core.eventlog.service.AdminEvents adminEvents;
 
+    /** 3.12.0: the rights kept in memory for the check of the API (absent in hand-built tests). */
+    @Autowired(required = false)
+    private com.digithink.zsretail.core.security.RoleRights roleRights;
+
     public AppRole create(String name, String label, boolean isPosRole, Set<String> permissions, String createdBy) {
         if (appRoleRepository.existsByName(name)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Role name already exists: " + name);
@@ -53,6 +57,7 @@ public class AppRoleService {
         role.setPermissions(permissions);
         role.setUpdatedBy(updatedBy);
         AppRole saved = appRoleRepository.save(role);
+        if (roleRights != null) roleRights.forget(id);
         if (adminEvents != null) {
             adminEvents.roleRenamed(saved, labelBefore, saved.getLabel()); // 3.4.0, event log step 9
             adminEvents.roleRightsChanged(saved, rightsBefore, saved.getPermissions());
@@ -63,6 +68,7 @@ public class AppRoleService {
     public void delete(Long id) {
         AppRole role = findById(id);
         appRoleRepository.delete(role);
+        if (roleRights != null) roleRights.forget(id);
         if (adminEvents != null) adminEvents.roleDeleted(role); // 3.4.0, event log step 9
     }
 }

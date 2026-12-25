@@ -159,7 +159,7 @@ public class JwtTokens {
 		long left = read.getExpiresAt().getTime() - now.getTime();
 		String renewed = visit || left > lifeMillis - RENEW_AFTER_MINUTES * 60_000L ? null
 				: login(read.getIssuer(), username, stamp, now).getToken();
-		return new Checked(username, null, renewed);
+		return new Checked(username, user.getRoleId(), renewed);
 	}
 
 	/**
@@ -190,11 +190,21 @@ public class JwtTokens {
 		private final String username;
 		private final SignInRefusal refusal;
 		private final String renewed;
+		private final Long roleId;
 
 		Checked(String username, SignInRefusal refusal, String renewed) {
 			this.username = username;
 			this.refusal = refusal;
 			this.renewed = renewed;
+			this.roleId = null;
+		}
+
+		/** Accepted. */
+		Checked(String username, Long roleId, String renewed) {
+			this.username = username;
+			this.refusal = null;
+			this.renewed = renewed;
+			this.roleId = roleId;
 		}
 
 		/** The token's user; null when the token could not be read. */
@@ -209,6 +219,11 @@ public class JwtTokens {
 
 		public String getRenewed() {
 			return renewed;
+		}
+
+		/** The number of the user's role; null: no role, or refused. */
+		public Long getRoleId() {
+			return roleId;
 		}
 	}
 

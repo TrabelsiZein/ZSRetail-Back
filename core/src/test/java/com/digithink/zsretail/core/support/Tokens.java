@@ -34,6 +34,11 @@ public final class Tokens {
 			public String getPassword() {
 				return user.getPassword();
 			}
+
+			@Override
+			public Long getRoleId() {
+				return user.getAppRole() == null ? null : user.getAppRole().getId();
+			}
 		};
 	}
 }

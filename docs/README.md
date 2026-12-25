@@ -63,6 +63,7 @@ the table `cashier_change`; a responsible opens the session of a POS machine; st
 hidden without `paymentmethod.enabled=true` there, `ownership.payment-methods=HEAD_OFFICE` at a store: the validation, the list, what a store does with it, its states, the history, the screens) ·
 `sign-in` (3.12.0: the key of an installation, how long a sign-in lasts, `signin.hours`, its refusals, the images' rights, the closed
 addresses) ·
+`api-rights` (3.12.0: the right each address that changes something needs, the one list `api-rights.txt`, `apirights.mode` LOG or REFUSE) ·
 `store-settings` (3.12.0: settings of the General setup sent by the head office to its stores, hidden without
 `storesettings.enabled=true` there: the rules, the 36 settings, the API, what a store tells)
 

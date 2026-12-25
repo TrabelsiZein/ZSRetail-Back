@@ -95,6 +95,8 @@ public final class SignInPath {
 	private final Path images;
 	public final MockMvc mvc;
 	public final UserAccountRepository users;
+	/** Sent with every call, as a page does (the POS page's number). */
+	public final java.util.Map<String, String> headers = new java.util.HashMap<>();
 	private final PasswordEncoder encoder;
 	private final JwtTokens tokens;
 
@@ -176,6 +178,7 @@ public final class SignInPath {
 		if (!"GET".equals(parts[0])) {
 			request.contentType(MediaType.APPLICATION_JSON).content(body == null ? "{}" : body);
 		}
+		headers.forEach(request::header);
 		return send(token == null ? request : request.header(SecurityParams.JWT_HEADER_NAME, token));
 	}
 
@@ -349,7 +352,8 @@ public final class SignInPath {
 		assertFalse(Files.exists(file));
 	}
 
-	private MockHttpServletResponse picture(String url, String token) throws Exception {
+	/** A file sent to {@code url}. */
+	MockHttpServletResponse picture(String url, String token) throws Exception {
 		ByteArrayOutputStream png = new ByteArrayOutputStream();
 		ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", png);
 		MockHttpServletRequestBuilder request = MockMvcRequestBuilders.multipart(url)

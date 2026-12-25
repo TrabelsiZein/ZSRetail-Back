@@ -7,4 +7,7 @@ public interface SignInState {
 
 	/** The bcrypt hash, only to be stamped. */
 	String getPassword();
+
+	/** The number of the role, for {@link ApiRightsGuard}; null: no role. */
+	Long getRoleId();
 }

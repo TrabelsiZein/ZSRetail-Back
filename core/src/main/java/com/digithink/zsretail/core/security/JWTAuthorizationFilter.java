@@ -74,7 +74,7 @@ public class JWTAuthorizationFilter extends OncePerRequestFilter {
 			checked = tokens.check(jwtToken.substring(SecurityParams.HEADER_PREFIX.length()));
 		} catch (RuntimeException e) {
 			log.error("The sign-in of a request could not be checked ({} {})", request.getMethod(), request.getRequestURI(), e);
-			answer(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, NOT_CHECKED, NOT_CHECKED_TEXT);
+			notChecked(response);
 			return;
 		}
 		if (checked.getRefusal() != null) {
@@ -84,11 +84,17 @@ public class JWTAuthorizationFilter extends OncePerRequestFilter {
 		} else {
 			SecurityContextHolder.getContext().setAuthentication(
 					new UsernamePasswordAuthenticationToken(checked.getUsername(), null, null));
+			request.setAttribute(ApiRightsGuard.ROLE, checked.getRoleId());
 			if (checked.getRenewed() != null) {
 				response.setHeader(SecurityParams.RENEWED_HEADER, checked.getRenewed());
 			}
 		}
 		filterChain.doFilter(request, response);
+	}
+
+	/** The database does not answer: never a refusal of the user. */
+	static void notChecked(HttpServletResponse response) throws IOException {
+		answer(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, NOT_CHECKED, NOT_CHECKED_TEXT);
 	}
 
 	/** A coded refusal, as every other one of the application. */

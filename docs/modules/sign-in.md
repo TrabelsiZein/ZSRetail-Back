@@ -1,7 +1,6 @@
 # Sign-in and the closed addresses (3.12.0)
 
-Steps 1 and 2 of the rights of the API. The rule kept for the next steps: every address that writes names its right, says why
-it is open, or is closed; the right is the one that opens the page.
+Steps 1 and 2 of the rights of the API. Step 3, the right of each address that changes something: `api-rights.md`.
 
 ## The key
 
