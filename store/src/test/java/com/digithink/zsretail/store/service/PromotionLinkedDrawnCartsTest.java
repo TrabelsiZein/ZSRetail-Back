@@ -34,8 +34,8 @@ import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
  * 3.12.0, the linked offers (docs/modules/promotion.md, "Linked offers"), on drawn carts: what the engine answers against a
  * calculator written apart, piece by piece, in millimes, that knows nothing of the engine. 8 items (famille F1: 1 to 3, F2: 4
  * to 6, none: 7 and 8), each with nothing, a percentage, a "buy N, get M free" or a progressive promotion of its own; 1 to 3
- * offers "for N pieces of A, one piece of B" (free or at a percentage, A and B by familles or by articles, overlapping or
- * not, of different priorities); carts of 1 to 6 lines, each item once, some with a discount typed by hand. The total, what
+ * offers, "for N pieces of A, one piece of B" (free or at a percentage, A and B by familles or by articles, overlapping or
+ * not, of different priorities) and one in three "A + B gives C free" (once per ticket); carts of 1 to 6 lines, each item once, some with a discount typed by hand. The total, what
  * each offer says (given, kept at its own price, lost to a typed discount, still to add), and the same in any order of the
  * lines.
  */
@@ -55,6 +55,8 @@ class PromotionLinkedDrawnCartsTest {
 		int priority, n;
 		Integer percent; // null: free
 		final Set<Integer> buy = new TreeSet<>(), gift = new TreeSet<>();
+		/** "A + B gives C free": B; null: "for N pieces of A, one piece of B". */
+		Set<Integer> with;
 		int given, kept, typed, available;
 	}
 
@@ -87,6 +89,18 @@ class PromotionLinkedDrawnCartsTest {
 		}
 	}
 
+	/** "A + B gives C": the pieces, one of them left out (-1: none), hold a piece of A and another piece, of B. */
+	private static boolean buys(List<Row> all, int without, Rule rule) {
+		for (int a = 0; a < all.size(); a++) {
+			for (int b = 0; b < all.size(); b++) {
+				if (a != b && a != without && b != without && rule.buy.contains(all.get(a).item) && rule.with.contains(all.get(b).item)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	/** The cart's total in millimes; each rule filled with what it did. */
 	private static long total(List<Row> rows, Own[] owns, List<Rule> rules) {
 		for (Row row : rows) {
@@ -100,7 +114,13 @@ class PromotionLinkedDrawnCartsTest {
 		for (Rule rule : order) {
 			rule.given = rule.kept = rule.typed = rule.available = 0;
 			int bought = rows.stream().filter(row -> rule.buy.contains(row.item)).mapToInt(row -> row.quantity).sum();
-			if (bought < rule.n) {
+			List<Row> all = new ArrayList<>(); // every piece of the cart
+			for (Row row : rows) {
+				for (int piece = 0; piece < row.quantity; piece++) {
+					all.add(row);
+				}
+			}
+			if (rule.with != null ? !buys(all, -1, rule) : bought < rule.n) {
 				continue;
 			}
 			List<Row> pieces = new ArrayList<>(); // every piece the offer may choose, the cheapest first
@@ -116,7 +136,8 @@ class PromotionLinkedDrawnCartsTest {
 			int gifts = 0, among = 0;
 			for (Row row : pieces) {
 				int bought1 = rule.buy.contains(row.item) ? 1 : 0;
-				if ((bought - among - bought1) / rule.n - gifts > 0) { // the pieces left still buy it
+				if (rule.with != null ? gifts == 0 && buys(all, all.indexOf(row), rule) // once, a piece that is neither of the two
+						: (bought - among - bought1) / rule.n - gifts > 0) { // the pieces left still buy it
 					gifts++;
 					among += bought1;
 					row.used++;
@@ -141,7 +162,7 @@ class PromotionLinkedDrawnCartsTest {
 					rule.kept += given;
 				}
 			}
-			rule.available = (bought - among) / rule.n - gifts;
+			rule.available = rule.with != null ? gifts == 0 ? 1 : 0 : (bought - among) / rule.n - gifts;
 		}
 		return rows.stream().mapToLong(row -> row.paid).sum();
 	}
@@ -186,6 +207,16 @@ class PromotionLinkedDrawnCartsTest {
 			Promotion p = f.linked("L" + o, rule.n, rule.percent == null ? null : Double.valueOf(rule.percent));
 			p.setPriority(rule.priority);
 			rule.id = p.getId();
+			if (random.nextInt(3) == 0) { // "A + B gives C free"
+				rule.n = 1;
+				rule.percent = null;
+				p.setMinimumQuantity(1);
+				p.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.FREE_QUANTITY);
+				p.setDiscountPercentage(null);
+				p.setFreeQuantity(1);
+				rule.with = new TreeSet<>();
+				part(random, p, PromotionPartRole.BUY_2, rule.with);
+			}
 			part(random, p, PromotionPartRole.BUY, rule.buy);
 			part(random, p, PromotionPartRole.GIFT, rule.gift);
 			rules.add(rule);
@@ -275,7 +306,8 @@ class PromotionLinkedDrawnCartsTest {
 		}
 		for (Rule rule : rules) {
 			text.append(" [").append(rule.id).append(" p").append(rule.priority).append(" N").append(rule.n).append(' ')
-					.append(rule.percent == null ? "free" : rule.percent + "%").append(" A").append(rule.buy).append(" B").append(rule.gift)
+					.append(rule.percent == null ? "free" : rule.percent + "%").append(" A").append(rule.buy)
+					.append(rule.with == null ? "" : " +" + rule.with).append(" B").append(rule.gift)
 					.append(']');
 		}
 		return text.toString();
@@ -286,7 +318,7 @@ class PromotionLinkedDrawnCartsTest {
 			+ " a line holds the gift of one offer; every kind of case is met")
 	void drawnCarts() throws Exception {
 		Random random = new Random(20261225);
-		int gifts = 0, kept = 0, typed = 0, available = 0, several = 0, moved = 0;
+		int gifts = 0, kept = 0, typed = 0, available = 0, several = 0, moved = 0, pairs = 0;
 		for (int world = 0; world < 600; world++) {
 			world(random);
 			for (int c = 0; c < 10; c++) {
@@ -328,6 +360,7 @@ class PromotionLinkedDrawnCartsTest {
 				assertEquals(expected, said(again), "another order: " + cart);
 				for (Rule rule : rules) {
 					gifts += rule.given;
+					pairs += rule.with != null ? rule.given : 0;
 					kept += rule.kept;
 					typed += rule.typed;
 					available += rule.available;
@@ -335,10 +368,10 @@ class PromotionLinkedDrawnCartsTest {
 				several += rules.stream().filter(rule -> rule.given > 0).count() > 1 ? 1 : 0;
 			}
 		}
-		assertTrue(gifts > 1500 && kept > 100 && typed > 100 && available > 500 && several > 100 && moved > 1500,
-				"gifts " + gifts + ", kept at its own price " + kept + ", typed " + typed + ", to add " + available
+		assertTrue(gifts > 1500 && pairs > 300 && kept > 100 && typed > 100 && available > 500 && several > 100 && moved > 1500,
+				"gifts " + gifts + ", of \"A + B gives C\" " + pairs + ", kept at its own price " + kept + ", typed " + typed + ", to add " + available
 						+ ", carts with the gifts of several offers " + several + ", carts an offer changed " + moved);
-		System.out.println("LINKED DRAWN: 6000 carts, gifts " + gifts + ", kept at its own price " + kept + ", lost to a typed discount "
+		System.out.println("LINKED DRAWN: 6000 carts, gifts " + gifts + ", of \"A + B gives C\" " + pairs + ", kept at its own price " + kept + ", lost to a typed discount "
 				+ typed + ", to add " + available + ", carts with the gifts of several offers " + several + ", carts an offer changed "
 				+ moved);
 	}

@@ -54,6 +54,9 @@ import com.digithink.zsretail.store.service.PromotionReads.Reads;
  * the item's own), as a line given a free piece by "buy A, get B". It is kept only when the line then pays less than it
  * paid (its member's or convention's price, or a promotion on the given piece itself): else the line keeps its price and
  * the offer is used all the same (OWN_PRICE_BETTER).</li>
+ * <li>Offer 5, "A + B gives C free" (an offer with a second list to buy, parts BUY_2): one piece of A and one piece of B,
+ * two different pieces, give one piece of C, free, once per ticket. The same rules for the gift: the cheapest piece of C
+ * that is neither of the two (40 in A and C, 80 in B: no gift; with a piece of C at 30: the piece at 30).</li>
  * <li>The answer: free pieces as those of "buy A, get B" (freeQuantity, freePromotionId); a percentage as one amount for
  * the line under the offer's promotion; giftQuantity (and giftPercentage) on the line.</li>
  * </ul>
@@ -105,6 +108,28 @@ final class PromotionGifts {
 			return promotion.getBenefitType() == PromotionBenefitType.FREE_QUANTITY;
 		}
 
+		/** Offer 5, "A + B gives C free": it has a second list to buy; one gift, once per ticket. */
+		boolean pair() {
+			return codes.containsKey(PromotionPartRole.BUY_2);
+		}
+
+		/**
+		 * Offer 5: where the item counts: 0 in A only, 1 in B only, 2 in both, -1 in neither.
+		 */
+		int side(Item item) {
+			boolean a = reaches(PromotionPartRole.BUY, item), b = reaches(PromotionPartRole.BUY_2, item);
+			return a && b ? 2 : a ? 0 : b ? 1 : -1;
+		}
+
+		/**
+		 * Offer 5: these pieces (of A only, of B only, of both) still hold one piece of A and another one of B, once a piece
+		 * of this side is left out (-1: none).
+		 */
+		static boolean complete(int[] pieces, int without) {
+			int a = pieces[0] - (without == 0 ? 1 : 0), b = pieces[1] - (without == 1 ? 1 : 0), both = pieces[2] - (without == 2 ? 1 : 0);
+			return a + both >= 1 && b + both >= 1 && a + b + both >= 2;
+		}
+
 		/** N: the pieces of A that buy one gift. */
 		int needed() {
 			return promotion.getMinimumQuantity() != null && promotion.getMinimumQuantity() > 0 ? promotion.getMinimumQuantity() : 1;
@@ -143,7 +168,8 @@ final class PromotionGifts {
 	}
 
 	/**
-	 * A cart of one line an offer speaks of (the line buys a gift: its item is of A, with N pieces at least): the line, to be
+	 * A cart of one line an offer speaks of (the line buys a gift: its item is of A, with N pieces at least; offer 5: of A and
+	 * of B, with two pieces): the line, to be
 	 * priced as a cart, so that its own pieces may be given, or the piece to add is told. Null: priced alone, as before.
 	 */
 	List<CartLine> lineAlone(List<CartCalculateRequestDTO.CartItemDTO> sent, Reads reads) {
@@ -158,7 +184,8 @@ final class PromotionGifts {
 		CartCalculateRequestDTO.CartItemDTO one = usable.get(0);
 		Item item = engine.itemRepository.findById(one.getItemId()).orElse(null);
 		int pieces = one.getQuantity().intValue();
-		if (item == null || reads.linked.stream().noneMatch(offer -> pieces >= offer.needed() && offer.reaches(PromotionPartRole.BUY, item))) {
+		if (item == null || reads.linked.stream().noneMatch(offer -> offer.pair() ? pieces >= 2 && offer.side(item) == 2
+				: pieces >= offer.needed() && offer.reaches(PromotionPartRole.BUY, item))) {
 			return null;
 		}
 		reads.expect(List.of(item));
@@ -194,13 +221,20 @@ final class PromotionGifts {
 			Map<CartLine, Long> worth, Set<CartLine> holding, Map<CartLine, Integer> used, Given given) {
 		Set<CartLine> buying = new HashSet<>();
 		int bought = 0;
+		boolean pair = offer.pair();
+		int[] sides = new int[3]; // offer 5: the pieces of A only, of B only, of both
+		Map<CartLine, Integer> side = new HashMap<>();
 		for (CartLine line : lines) {
 			if (line.pieces() > 0 && offer.reaches(PromotionPartRole.BUY, line.item)) {
 				buying.add(line);
 				bought += line.pieces();
 			}
+			if (pair && line.pieces() > 0 && offer.side(line.item) >= 0) {
+				side.put(line, offer.side(line.item));
+				sides[offer.side(line.item)] += line.pieces();
+			}
 		}
-		if (bought < offer.needed()) {
+		if (pair ? !Offer.complete(sides, -1) : bought < offer.needed()) {
 			return;
 		}
 		List<CartLine> open = lines.stream().filter(line -> line.pieces() > 0 && !holding.contains(line) && !taken(found.get(line))
@@ -213,8 +247,8 @@ final class PromotionGifts {
 		while (true) {
 			CartLine next = null;
 			for (CartLine line : open) { // the cheapest piece that leaves enough pieces to buy it
-				if (line.pieces() - used.getOrDefault(line, 0) > 0
-						&& offer.more(bought, gifts, amongBought + (buying.contains(line) ? 1 : 0)) > 0) {
+				if (line.pieces() - used.getOrDefault(line, 0) > 0 && (pair ? gifts == 0 && Offer.complete(sides, side.getOrDefault(line, -1))
+						: offer.more(bought, gifts, amongBought + (buying.contains(line) ? 1 : 0)) > 0)) {
 					next = line;
 					break;
 				}
@@ -249,7 +283,7 @@ final class PromotionGifts {
 				given.note(line, offer, OWN_PRICE_BETTER);
 			}
 		}
-		int more = offer.more(bought, gifts, amongBought);
+		int more = pair ? gifts == 0 ? 1 : 0 : offer.more(bought, gifts, amongBought); // offer 5: once per ticket
 		if (received + kept + typed + more == 0) {
 			return;
 		}

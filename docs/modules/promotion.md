@@ -1446,15 +1446,21 @@ line. One piece pays 15 both ways.
   `PromotionProgressiveSaleTest` (the save at its four moments), `PromotionCartSpeedTest.amountsPerPiece`,
   `HoPromotionServiceTest.amountPerPieceToTheStoresThatKnowIt`.
 
-### Linked offers (3.12.0, topic 4b)
+### Linked offers (3.12.0, topics 4b and 5)
 
-"For N pieces of A, one piece of B free or at a percentage": A and B are each a list of articles, and a list may hold
-articles, ERP item numbers, familles, sous-familles, sections, catégories and divisions together. Today's "buy A, get B" (one
-article given, `getItem` / `getNavItemNo`) is not changed: the linked offers have their own data and their own pass.
+Two offers on one base:
+
+- **4b, "for N pieces of A, one piece of B free or at a percentage"**, repeated: one piece of B for each N of A;
+- **5, "A + B gives C free"**, once per ticket: one piece of A and one piece of B give one piece of C.
+
+A, B and C are each a list of articles, and a list may hold articles, ERP item numbers, familles, sous-familles, sections,
+catégories and divisions together. Today's "buy A, get B" (one article given, `getItem` / `getNavItemNo`) is not changed:
+the linked offers have their own data and their own pass.
 
 - **Data**: a promotion of scope `LINKED` and type `LINKED_OFFER` (either one sent is enough: the save sets both). Its
-  articles are its **parts**, table `promotion_part (promotion_id, part, target_level, code)`: `part` is `BUY` (A) or
-  `GIFT` (B), `level` one of `ITEM` (the item's code), `NAV_ITEM` (the ERP item number: every variant), `ITEM_FAMILY`,
+  articles are its **parts**, table `promotion_part (promotion_id, part, target_level, code)`: `part` is `BUY` (the
+  articles to buy), `GIFT` (the articles the gift is taken from) or `BUY_2` (offer 5 only: the second list to buy; **an offer
+  with a `BUY_2` row is an "A + B gives C"**, A its `BUY` rows, B its `BUY_2` rows, C its `GIFT` rows), `level` one of `ITEM` (the item's code), `NAV_ITEM` (the ERP item number: every variant), `ITEM_FAMILY`,
   `ITEM_SUBFAMILY`, `SECTION`, `CATEGORY`, `DIVISION` (the code of each), one row per code. By codes only, never an id:
   the rows travel to the stores as they are, and a code a store does not hold yet matches nothing until it does. N is
   `minimumQuantity` (1 when empty). The gift is `benefitType = FREE_QUANTITY` (one piece, `freeQuantity` forced to 1) or
@@ -1462,7 +1468,8 @@ article given, `getItem` / `getNavItemNo`) is not changed: the linked offers hav
   cashier is told of the gift ("un article de la collection été"); empty: the promotion's name. Script: `db/3.12.0/update.sql`,
   section `promotion-linked`.
 - **The save** (`PromotionLinkedRule`, 400 `{error, code, params}`): `PROMOTION_LINKED_PART` (`part`: `BUY` or `GIFT`,
-  the part without a complete row), `PROMOTION_LINKED_BENEFIT` (`benefitType`: not free nor a valid percentage),
+  the part without a complete row), `PROMOTION_LINKED_BENEFIT` (`benefitType`: not free nor a valid percentage; "A + B gives
+  C": anything but free; its `minimumQuantity` is 1 whatever is sent),
   `PROMOTION_LINKED_NOT_ALLOWED` (`field`: `memberOnly`, `conventionId`, `clearanceCondition`,
   `extraDiscountPercentage`: a linked offer is for everybody, without a soldé condition nor a remise supplémentaire). Rows
   without a part, a level or a code are dropped, codes trimmed, each row once. No single target, no amount, no minimum amount.
@@ -1491,6 +1498,13 @@ article given, `getItem` / `getNavItemNo`) is not changed: the linked offers hav
     than before. Else the line keeps its price (a promotion of its own on that piece that gives more, the member's or the
     convention's price) and **the offer is used all the same** (`keptOwnPrice`): the gift does not jump to another piece.
   - **One piece, one offer**: a piece an offer chose is not chosen by the next one; a line holds the gift of one offer.
+  - **"A + B gives C free"**: one piece of A and one piece of B, **two different pieces** (one piece of an article that is in
+    both lists buys nothing, two do), give **one** piece of C, free, **once per ticket** whatever the pieces. The gift follows
+    the rules above: the cheapest piece of C that is neither of the two pieces that buy, never on a held line, lost to a typed
+    discount on it. 100 (A) + 80 (B) + 30 (C) pay 180; with another piece of C at 10: 210; without B: 130. A polo at 40 (in A
+    and in C) + trousers at 80 (B) pay 120: the polo buys, it is not the gift; with a belt at 30 (C): 120 still, the belt is
+    the gift. `available` is 1 while A and B are there and no piece of C can be given: one to add would be free. The ticket's
+    promotion comes after, on what is left: the first cart with 10 % on the ticket pays 162.
 - **The cart's answer** (`POST /price-calculate/cart`):
   - a free gift: the line's `freeQuantity` and `freePromotionId` (the offer), as the free pieces of a "buy A, get B"; its
     own promotion stays on the paid pieces; `giftQuantity`;
@@ -1533,7 +1547,8 @@ article given, `getItem` / `getNavItemNo`) is not changed: the linked offers hav
   amounts above, each rule, the queries, the price call, the popup), `PromotionLinkedDrawnCartsTest` (6,000 drawn carts
   against a calculator written apart, piece by piece: the total, each line, what each offer says, any order of the lines),
   `PromotionLinkedSaleTest` (the real save at its four moments), `ExchangeServiceTest.returnWithGift`,
-  `TillRightsEndToEndTest.returnWithGift`, `PromotionCartSpeedTest.linkedOffers` (13 offers with everything else: 43 ms),
+  `PromotionLinkedPairEngineTest` (offer 5: the amounts above), `TillRightsEndToEndTest.returnWithGift`,
+  `PromotionCartSpeedTest.linkedOffers` (25 offers of the two kinds with everything else, under 150 ms),
   `PromotionDownHandlerTest.linkedOffer`, `HoPromotionServiceTest.linkedOfferToTheStoresThatKnowIt`. The recorder: byte for
   byte the answers and the query counts of before.
 

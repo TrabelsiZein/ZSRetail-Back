@@ -154,6 +154,33 @@ class PromotionLinkedRuleTest {
 		assertNull(stored, "nothing saved");
 	}
 
+	// ─── "A + B gives C free" ─────────────────────────────────────
+
+	@Test
+	@DisplayName("\"A + B gives C free\": a linked offer with a second list to buy (BUY_2): free only, one piece of each whatever N is"
+			+ " sent; a percentage is refused; the second list is locked with the others; it travels in the copy")
+	void pair() throws Exception {
+		String with = "{\"part\":\"BUY_2\",\"level\":\"CATEGORY\",\"code\":\"C2\"}";
+		Promotion pair = save(FREE + ",\"minimumQuantity\":3,\"parts\":[" + BUY + "," + with + "," + GIFT + "]");
+		assertTrue(PromotionLinkedRule.pair(pair));
+		assertEquals(List.of("BUY ITEM_FAMILY FA", "BUY_2 CATEGORY C2", "GIFT ITEM I5"), parts(pair));
+		assertEquals(1, pair.getMinimumQuantity(), "once per ticket: one piece of each");
+		assertEquals(1, pair.getFreeQuantity());
+		String copied = json.writeValueAsString(PromotionCopyDTO.of(pair));
+		assertTrue(copied.contains("{\"part\":\"BUY_2\",\"level\":\"CATEGORY\",\"code\":\"C2\"}"), copied);
+		assertEquals(PromotionCopyDTO.of(pair), json.readValue(copied, PromotionCopyDTO.class));
+		used = true;
+		assertLocked(FREE + PARTS, "parts");
+		assertLocked(FREE + ",\"parts\":[" + BUY + ",{\"part\":\"BUY_2\",\"level\":\"CATEGORY\",\"code\":\"C3\"}," + GIFT + "]", "parts");
+		used = false;
+		stored = null;
+		refused(HALF + ",\"parts\":[" + BUY + "," + with + "," + GIFT + "]", PromotionLinkedRule.BENEFIT, "benefitType",
+				"PERCENTAGE_DISCOUNT");
+		refused(FREE + ",\"parts\":[" + with + "," + GIFT + "]", PromotionLinkedRule.PART, "part", "BUY");
+		assertNull(stored);
+		assertFalse(PromotionLinkedRule.pair(save(FREE + PARTS)), "without a second list: for N of A, one of B");
+	}
+
 	// ─── A promotion already used ─────────────────────────────────
 
 	@Test

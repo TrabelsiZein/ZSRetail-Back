@@ -98,7 +98,8 @@ final class PromotionExplanation {
 		Map<Long, PromotionGifts.Offer> linked = new HashMap<>();
 		for (PromotionGifts.Offer offer : run.reads.linked != null ? run.reads.linked
 				: engine.gifts.offers(linkedInForce, run.codes, now, run.reads)) {
-			if (offer.reaches(PromotionPartRole.GIFT, item) || offer.reaches(PromotionPartRole.BUY, item)) {
+			if (offer.reaches(PromotionPartRole.GIFT, item) || offer.reaches(PromotionPartRole.BUY, item)
+					|| offer.reaches(PromotionPartRole.BUY_2, item)) {
 				linked.put(offer.promotion.getId(), offer);
 				reached.putIfAbsent(offer.promotion.getId(), offer.promotion);
 			}

@@ -199,6 +199,36 @@ class PromotionLinkedSaleTest {
 		assertEquals("A-B", refusal.getParams().get("promotionName"));
 	}
 
+	@Test
+	@DisplayName("\"A + B gives C free\": 60 + 80 + the piece at 20 free: the saved ticket is 140, the gift a free line under the offer;"
+			+ " the same ticket without the piece of B is refused")
+	void aAndBGiveC() throws Exception {
+		offer.setActive(false);
+		Promotion pair = engine.linked("A+B", 1, null);
+		engine.part(pair, PromotionPartRole.BUY, PromotionPartLevel.ITEM, "I" + items[0].getId());
+		engine.part(pair, PromotionPartRole.BUY_2, PromotionPartLevel.ITEM, "I" + items[2].getId());
+		engine.part(pair, PromotionPartRole.GIFT, PromotionPartLevel.ITEM, "I" + items[4].getId());
+		f.promotions.put(pair.getId(), pair);
+		ProcessSaleRequestDTO ticket = ticket(cart(0, 1, 2, 1, 4, 1));
+		SaleLineDTO gift = ticket.getLines().get(2);
+		assertEquals(0, gift.getQuantity().signum(), "no paid piece");
+		assertEquals(1, gift.getFreeQuantity());
+		assertEquals(pair.getId(), gift.getFreePromotionId());
+		SalesHeader saved = f.sales.processCompleteSale(ticket, f.cashier);
+		assertEquals(140.0, saved.getTotalAmount(), 1e-9);
+		List<SalesLine> lines = f.linesOf(saved);
+		SalesLine free = lines.get(lines.size() - 1);
+		assertSame(pair, free.getPromotion());
+		assertEquals(0.0, free.getLineTotalIncludingVat(), 1e-9);
+		assertEquals(1, passes.size(), passes.toString());
+
+		ProcessSaleRequestDTO without = f.request(ticket.getLines().get(0), ticket.getLines().get(2));
+		MemberSaleRefusal refusal = assertThrows(MemberSaleRefusal.class, () -> f.sales.processCompleteSale(without, f.cashier));
+		assertEquals(MemberSaleCheck.PROMOTION_PRICE_CHANGED, refusal.getCode());
+		assertEquals(20.0, refusal.getParams().get("sent"));
+		assertEquals(0.0, refusal.getParams().get("allowed"));
+	}
+
 	// ─── A table's bill ────────────────────────────────────────────
 
 	@Test

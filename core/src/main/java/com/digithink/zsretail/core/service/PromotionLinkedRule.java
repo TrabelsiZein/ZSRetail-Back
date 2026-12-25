@@ -21,11 +21,13 @@ import com.digithink.zsretail.core.model.enumeration.PromotionType;
  * and what it sets itself. "For N pieces of A, one piece of B free or at a percentage": the articles to buy (parts BUY), the
  * articles the gift is taken from (parts GIFT), N (minimumQuantity, 1 when absent) and the benefit: FREE_QUANTITY (one piece)
  * or PERCENTAGE_DISCOUNT. A group may be in both parts: a piece is then never both bought and given (the engine's rule).
+ * "A + B gives C free" (offer 5): the same promotion with a second list to buy (parts BUY_2): one piece of each list gives one
+ * piece of the gift's list, free only, once per ticket: its minimumQuantity is 1 whatever is sent.
  * Refused with 400 {error, code, params}:
  * <ul>
  * <li>PROMOTION_LINKED_PART (part: BUY or GIFT): the part has no row;</li>
  * <li>PROMOTION_LINKED_BENEFIT (benefitType): another benefit than a free piece or a percentage, or a percentage not above
- * 0 and at most 100;</li>
+ * 0 and at most 100; with a second list to buy: anything but a free piece;</li>
  * <li>PROMOTION_LINKED_NOT_ALLOWED (field: clearanceCondition, conventionId, memberOnly, extraDiscountPercentage): a linked
  * offer is public, without a soldé condition nor a remise supplémentaire.</li>
  * </ul>
@@ -44,6 +46,12 @@ public final class PromotionLinkedRule {
 	/** The promotion is sent as a linked offer: by its scope or by its type. */
 	public static boolean wanted(Promotion promotion) {
 		return promotion.getScope() == PromotionScope.LINKED || promotion.getPromotionType() == PromotionType.LINKED_OFFER;
+	}
+
+	/** Offer 5, "A + B gives C free": a linked offer with a second list to buy. */
+	public static boolean pair(Promotion promotion) {
+		return Promotion.isLinked(promotion) && promotion.getParts() != null
+				&& promotion.getParts().stream().anyMatch(part -> part != null && part.getPart() == PromotionPartRole.BUY_2);
 	}
 
 	/** At the save, once the promotion is normalised. The collection is never null (a null one would be skipped by merge). */
@@ -72,22 +80,24 @@ public final class PromotionLinkedRule {
 			promotion.getParts().clear();
 			promotion.getParts().addAll(parts);
 		}
+		boolean pair = parts.stream().anyMatch(part -> part.getPart() == PromotionPartRole.BUY_2);
 		if (promotion.getBenefitType() == PromotionBenefitType.FREE_QUANTITY) {
 			promotion.setFreeQuantity(1);
 			promotion.setDiscountPercentage(null);
-		} else if (promotion.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT
+		} else if (!pair && promotion.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT
 				&& promotion.getDiscountPercentage() != null && promotion.getDiscountPercentage() > 0
 				&& promotion.getDiscountPercentage() <= 100) {
 			promotion.setFreeQuantity(null);
 		} else {
-			throw ConventionException.refused(BENEFIT, "The gift of a linked offer is free or at a percentage above 0, at most 100.",
+			throw ConventionException.refused(BENEFIT, pair ? "The gift of \"A + B gives C\" is free."
+					: "The gift of a linked offer is free or at a percentage above 0, at most 100.",
 					"benefitType", promotion.getBenefitType() == null ? null : promotion.getBenefitType().name());
 		}
 		promotion.setDiscountAmount(null);
 		promotion.setDiscountPerPiece(null);
 		promotion.setMinimumAmount(null);
-		if (promotion.getMinimumQuantity() == null || promotion.getMinimumQuantity() < 1) {
-			promotion.setMinimumQuantity(1);
+		if (pair || promotion.getMinimumQuantity() == null || promotion.getMinimumQuantity() < 1) {
+			promotion.setMinimumQuantity(1); // "A + B gives C": one piece of each, once per ticket
 		}
 		if (promotion.getClearanceCondition() != null && promotion.getClearanceCondition() != PromotionClearance.ALL) {
 			throw notAllowed("clearanceCondition");

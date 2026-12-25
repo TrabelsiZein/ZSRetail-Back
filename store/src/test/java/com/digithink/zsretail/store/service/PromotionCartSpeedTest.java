@@ -404,7 +404,7 @@ class PromotionCartSpeedTest {
 
 	@Test
 	@DisplayName("The linked offers, 12 \"for N pieces of A, one piece of B\" (each group buys the next one's gift, half free, half at a"
-			+ " percentage) and one on all the 60 items: alone; with 12 progressive, 12 \"N+M\", 12 percentages tied, 12 \"buy A, get B\""
+			+ " percentage), 12 \"A + B gives C free\" and one on all the 60 items: alone; with 12 progressive, 12 \"N+M\", 12 percentages tied, 12 \"buy A, get B\""
 			+ " and half of the items at their own %: under 150 ms")
 	void linkedOffers() {
 		most = 150;
@@ -419,14 +419,23 @@ class PromotionCartSpeedTest {
 						com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
 			}
 		}
-		Promotion all = f.linked("lié, tout", 4, 50.0); // A and B the same 60 articles
-		for (long id = 1; id <= LINES; id++) {
-			for (com.digithink.zsretail.core.model.enumeration.PromotionPartRole role
-					: com.digithink.zsretail.core.model.enumeration.PromotionPartRole.values()) {
-				f.part(all, role, com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+		for (int o = 0; o < OFFERS; o++) { // "A + B gives C free": a group and the next one give a piece of the third
+			Promotion p = f.linked("A+B " + o, 1, null);
+			for (int part = 0; part < 3; part++) {
+				for (long id : group((o + part) % OFFERS)) {
+					f.part(p, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.values()[part],
+							com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+				}
 			}
 		}
-		assertFast("13 linked offers");
+		Promotion all = f.linked("lié, tout", 4, 50.0); // A and B the same 60 articles
+		for (long id = 1; id <= LINES; id++) {
+			f.part(all, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.BUY,
+					com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+			f.part(all, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT,
+					com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+		}
+		assertFast("25 linked offers");
 		progressiveOffers();
 		freeOffers();
 		for (int o = 0; o < OFFERS; o++) {
@@ -436,7 +445,7 @@ class PromotionCartSpeedTest {
 		for (long id = 1; id <= LINES; id += 2) {
 			f.itemDiscount("I" + id, 5 + (int) (id % 50));
 		}
-		assertFast("13 linked offers, all of it");
+		assertFast("25 linked offers, all of it");
 	}
 
 	@Test

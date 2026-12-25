@@ -382,9 +382,11 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		if (Promotion.isLinked(p) && p.getParts() != null) { // 3.12.0: only for a linked offer
 			for (com.digithink.zsretail.core.model.enumeration.PromotionPartRole role
 					: com.digithink.zsretail.core.model.enumeration.PromotionPartRole.values()) {
+				String listed = p.getParts().stream().filter(part -> part.getPart() == role)
+						.map(part -> part.getLevel() + " " + part.getCode()).sorted().collect(Collectors.joining(", "));
 				m.put(role == com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT ? "Articles du cadeau"
-						: "Articles à acheter", p.getParts().stream().filter(part -> part.getPart() == role)
-								.map(part -> part.getLevel() + " " + part.getCode()).sorted().collect(Collectors.joining(", ")));
+						: role == com.digithink.zsretail.core.model.enumeration.PromotionPartRole.BUY_2 ? "Articles à acheter avec"
+								: "Articles à acheter", listed.isEmpty() ? null : listed);
 			}
 			m.put("Libellé du cadeau", p.getGiftLabel());
 		}

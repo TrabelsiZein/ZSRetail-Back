@@ -8,10 +8,10 @@ without the gift"). This file keeps the decisions and what is left.
 
 | | Offer | State |
 |---|---|---|
-| 4a | not handed yet | waits for Zein |
+| 4a | not handed yet | waits for Zein; what its build needs: `linked-promotions-4a.md` |
 | 4b | for N pieces of A, one piece of B free or at a percentage; one piece of B per N of A, repeated | back end built |
 | 4c | a fixed amount per piece | back end built |
-| 5 | A + B gives C free, once per ticket | see "Offer 5" below |
+| 5 | A + B gives C free, once per ticket | back end built |
 
 ## Zein's answers of 2026-12-25
 
@@ -42,7 +42,9 @@ without the gift"). This file keeps the decisions and what is left.
 5. **A line with a typed discount still buys** (it is counted in A), as it buys a "buy A, get B" today.
 6. **The price call of one line** shows the gift only when it already reads the "buy A, get B": no query more. The cart pass
    sets the line.
-7. **The right's script** gives `till:return-with-gift` back to ADMIN and RESPONSIBLE each time it is run.
+7. **"A + B gives C" is a linked offer with a second list to buy** (parts `BUY_2`), not another kind of promotion: the same
+   save, the same pass, the same answer. A and B are two different pieces.
+8. **The right's script** gives `till:return-with-gift` back to ADMIN and RESPONSIBLE each time it is run.
 
 ## Left
 

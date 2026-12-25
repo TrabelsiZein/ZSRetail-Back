@@ -19,6 +19,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   at the save: 400 `PROMOTION_LINKED_PART`, `PROMOTION_LINKED_BENEFIT`, `PROMOTION_LINKED_NOT_ALLOWED`. A store below 3.12.0
   never receives one from its headoffice. Nothing moves without one: the recorder is byte for byte the same, no query added to
   a cart (`docs/modules/promotion.md`, "Linked offers"). No screen yet.
+- **"A + B gives C free", back end** (topic 5): a linked offer with a second list to buy (parts `BUY_2`): one piece of A and
+  one piece of B, two different pieces, give one piece of C, free, once per ticket. 100 + 80 + 30 pay 180, with another piece of
+  C at 10: 210, without B: 130; a polo at 40 (in A and in C) + trousers at 80 pay 120, and still 120 with a belt at 30 (C); the
+  ticket's promotion after it (10 %: 162). The gift as for every linked offer: the cheapest piece that leaves A and B
+  complete, never on a held line, lost to a typed discount on it. Free only (400 `PROMOTION_LINKED_BENEFIT` otherwise). No
+  screen yet.
 - **A return without the gift: a new till right** (`RETURN_WITH_GIFT`, `till:return-with-gift`): on a ticket that holds the
   gift of a linked offer, the return or the exchange of any other line asks it while a gift is not returned (403
   `TILL_RIGHT_REQUIRED`, the badge's grant as `giftGrant`). ADMIN and RESPONSIBLE, not the cashier
