@@ -183,7 +183,7 @@ class AdminEventsTest {
 		events.ownPrice(true, 2L, "B - Article", 8.9, 8.5);
 		events.ownPrice(false, 2L, "B - Article", 8.5, 8.9);
 		assertEquals("Prix propre fixé pour B - Article : 8,900 → 8,500.", log.only("OWN_PRICE_SET").getDetails());
-		assertEquals("Prix du siège rendu à B - Article : 8,500 → 8,900.", log.only("OWN_PRICE_GIVEN_BACK").getDetails());
+		assertEquals("Prix du headoffice rendu à B - Article : 8,500 → 8,900.", log.only("OWN_PRICE_GIVEN_BACK").getDetails());
 	}
 
 	@Test

@@ -88,7 +88,7 @@ class PaymentMethodListTraceTest {
 				"ENABLE_CASH_DISCREPANCY_CHECK: false -> true",
 				"1 convention(s) follow the new codes"), trace.english());
 		assertEquals(Arrays.asList(
-				"TR (Ticket restaurant) : désactivé, absent de la liste du siège",
+				"TR (Ticket restaurant) : désactivé, absent de la liste du headoffice",
 				"CLIENT_CHEQUE (Chèque) : nom Chèque → Chèque bancaire, envoi à l'ERP oui → non, donne des points fidélité oui → non",
 				"CLIENT_ESPECES (Espèces) : code CLIENT_ESPECES → ESP, ordre 0 → 3",
 				"RETURN_VOUCHER (Bon de retour) : autres réglages modifiés",
@@ -122,8 +122,8 @@ class PaymentMethodListTraceTest {
 		assertEquals("PAYMENT_METHOD", event.getSubjectType().toString());
 		assertEquals("Modes de paiement", event.getSubjectLabel());
 		assertEquals("a1b2c3d4e5f60718", event.getNewValue());
-		assertTrue(event.getDetails().startsWith("Liste des modes de paiement du siège appliquée (version a1b2c3d4e5f60718), 7"
-				+ " changements : TR (Ticket restaurant) : désactivé, absent de la liste du siège ; CLIENT_CHEQUE (Chèque) : nom"
+		assertTrue(event.getDetails().startsWith("Liste des modes de paiement du headoffice appliquée (version a1b2c3d4e5f60718), 7"
+				+ " changements : TR (Ticket restaurant) : désactivé, absent de la liste du headoffice ; CLIENT_CHEQUE (Chèque) : nom"
 				+ " Chèque → Chèque bancaire"), event.getDetails());
 		assertTrue(event.getDetails().contains("CLIENT_ESPECES (Espèces) : code CLIENT_ESPECES → ESP"), event.getDetails());
 		assertTrue(event.getDetails().endsWith("Vérification d'écart de caisse à la fermeture : false → true."), event.getDetails());

@@ -28,7 +28,7 @@ import com.digithink.zsretail.store.holink.repository.TicketTemplateSavedReposit
 import lombok.extern.log4j.Log4j2;
 
 /**
- * 3.5.0, ticket templates step 5: "Le siège gère les modèles de tickets", the switch of this store's row on the head
+ * 3.5.0, ticket templates step 5: "Le headoffice gère les modèles de tickets", the switch of this store's row on the head
  * office's Stores page, received with each heartbeat answer and saved (hol_link_right, {@link #CODE}): it holds after a
  * restart and while the head office is unreachable; never received: off (the store keeps its own templates).
  * <p>

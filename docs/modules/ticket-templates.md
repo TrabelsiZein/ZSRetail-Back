@@ -311,7 +311,7 @@ wrote them into the HTML as they are).
 
 ## The head office (step 5, back end)
 
-A head office manages the templates of the stores whose switch "Le siège gère les modèles de tickets" is on (its
+A head office manages the templates of the stores whose switch "Le headoffice gère les modèles de tickets" is on (its
 Stores page, `ho_store.manages_ticket_templates`; `modules/head-office.md`, "Copies down", "Ticket templates").
 - `TicketTemplateAPI` is in core: the same API at a head office. There the defaults are the built-in ones (no linked
   setting read: no address line, the thank-you line, the ZS Retail label, the loyalty rows, no tombola slip), every
@@ -338,12 +338,12 @@ The front (step 5, parts 7-8):
   "ancienne impression" warning, no POS machine width, the "Textes" tab starts from the built-in texts ("Merci pour
   votre achat !", no footer text), no "linked" hints, a notice under the preview "Chaque magasin imprime son nom, son
   logo et son MF"; the preview shows the tombola slip when its block is on.
-- The Stores page: the switch "Le siège gère les modèles de tickets" (`managesTicketTemplates`, off by default) under
+- The Stores page: the switch "Le headoffice gère les modèles de tickets" (`managesTicketTemplates`, off by default) under
   Active in the store's form and in its details (saved at once). Turning it on asks first (the store's own templates
   replaced, kept aside, its page read-only); off never asks. On for a store whose reported version is older than 3.5.0
-  or unknown: a warning that it ignores it until upgraded. The list shows "Modèles du siège" under the status (orange
+  or unknown: a warning that it ignores it until upgraded. The list shows "Modèles du headoffice" under the status (orange
   with that warning).
-- A managed store's page: read-only, every tab (notice "Géré par le siège"; no save, no reset, no "Copier depuis…"); the
+- A managed store's page: read-only, every tab (notice "Géré par le headoffice"; no save, no reset, no "Copier depuis…"); the
   preview still works; the POS machine's paper width stays on the POS machines page. A 403 `TICKET_TEMPLATE_MANAGED`
   (the switch turned on while the page was open) shows its `serverErrors` text and reads the page again.
 

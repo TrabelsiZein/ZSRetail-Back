@@ -478,7 +478,7 @@ The head office keeps one record per store; a store's API key (task 1.3) identif
 | `sellingPriceListId` | Step 6, task 6.4 (`selling_price_list_id`): the store's selling price list (`ho_price_list.id`), null = the base price. Accepted by `POST` (an unknown or inactive list: 400); the generic `PUT` ignores it: it is changed with `PUT /{id}/selling-price-list` (below), which sends the items of the old and the new list to this store again. Never sent to the store (it receives one price per item). Only on a head office without an ERP (elsewhere a list is refused with 400) |
 | `mayChangePrices` | Step 6, task 6.5 (`may_change_prices`), same rules as the loyalty switches (false on create unless sent, kept by a `PUT` without it, null read as false). True: the store may put its own selling price on a head office item and keeps it across the pulls. Sent with each heartbeat answer |
 | `canPurchase` | Step 6, task 6.6 (`can_purchase`), same rules. True: a store whose catalogue is the head office's may purchase from its own suppliers and create its own items. Sent with each heartbeat answer |
-| `managesTicketTemplates` | 3.5.0, ticket templates step 5 (`manages_ticket_templates`, db/3.5.0), same rules (false on create unless sent, kept by a `PUT` without it, null read as false). "Le siège gère les modèles de tickets": the store takes the head office's ticket templates (copies down `TICKET_TEMPLATES`, below) and cannot change them. Not an `ownership.<x>` line: a switch per store, some on and others off under one head office. Sent with each heartbeat answer (`ticketTemplatesManaged`) |
+| `managesTicketTemplates` | 3.5.0, ticket templates step 5 (`manages_ticket_templates`, db/3.5.0), same rules (false on create unless sent, kept by a `PUT` without it, null read as false). "Le headoffice gère les modèles de tickets": the store takes the head office's ticket templates (copies down `TICKET_TEMPLATES`, below) and cannot change them. Not an `ownership.<x>` line: a switch per store, some on and others off under one head office. Sent with each heartbeat answer (`ticketTemplatesManaged`) |
 | `lastContact`, `appVersion` | Null until the first heartbeat. Written only by `POST /ho/heartbeat` (task 1.4): head office clock; version trimmed, blank gives null, cut to 255 characters (`Store.APP_VERSION_LENGTH`). `/ho/ping` does not write them. Read-only in JSON, never taken from the admin API |
 | `webAddress` | 3.10.0 (`web_address`, db/3.10.0 section `ho-store-address`): "Adresse du magasin", optional; see "Open a store" below |
 | `apiKeyHash` | SHA-256 (hex) of the API key. Never serialized (`@JsonIgnore`), never in `toString`, never logged |
@@ -650,10 +650,10 @@ Without the URL these keys are not checked. The URL scheme is not checked: HTTP 
 - Exists only when `headOfficeLinked` is true: otherwise the route is redirected to `home`, the menu entry is hidden and the Roles page does not list the permission (`HEAD_OFFICE_LINK_ROUTES`, `HEAD_OFFICE_LINK_PERMISSIONS` in `src/navigation/head-office.js`). A head office is never linked.
 - Task 2.6: the page has three parts, see "Head office link: jobs and exchange log", "Page".
 
-**Permission** `read:admin-holink-status` ("Lien siège", Roles page group "Paramètres & Outils"), ADMIN only by default. Seeded (`ZZDataInitializer.HEAD_OFFICE_LINK_ADMIN_PERMISSIONS`) when the ADMIN role is created on a store that has `headoffice.url`; the 4 profiles without the URL seed exactly the roles of before. **A store database whose ADMIN role already exists** (every existing install, and a store linked after its first start) does not get it: on that store, once `headoffice.url` is set, open the Roles page, tick "Lien siège" for ADMIN, save, then log out and in (abilities are built at login). No startup top-up.
+**Permission** `read:admin-holink-status` ("Lien headoffice", Roles page group "Paramètres & Outils"), ADMIN only by default. Seeded (`ZZDataInitializer.HEAD_OFFICE_LINK_ADMIN_PERMISSIONS`) when the ADMIN role is created on a store that has `headoffice.url`; the 4 profiles without the URL seed exactly the roles of before. **A store database whose ADMIN role already exists** (every existing install, and a store linked after its first start) does not get it: on that store, once `headoffice.url` is set, open the Roles page, tick "Lien headoffice" for ADMIN, save, then log out and in (abilities are built at login). No startup top-up.
 
 ### Head office link pages (store, 2026-10-08)
-The store's menu group **Head office** had four entries, in this order (`src/navigation/vertical/index.js`). 3.2.0: the group is gone, Réceptions is in **Achats** and Jobs ("Tâches siège"), Communications and Data exchanged are in **Synchronisation** ("Communications siège", "Données échangées siège") (`docs/admin-pages.md`, "Store menu (3.2.0)"):
+The store's menu group **Head office** had four entries, in this order (`src/navigation/vertical/index.js`). 3.2.0: the group is gone, Réceptions is in **Achats** and Jobs ("Tâches headoffice"), Communications and Data exchanged are in **Synchronisation** ("Communications headoffice", "Données échangées headoffice") (`docs/admin-pages.md`, "Store menu (3.2.0)"):
 
 | Entry | Page | Route | Permission |
 |---|---|---|---|
@@ -2580,7 +2580,7 @@ The three permissions are in `ZZDataInitializer.HEAD_OFFICE_ADMIN_PERMISSIONS` (
 | `DEFAULT_LOCATION` emptied in the store | `-> NOT_CONFIGURED` | last contact stops |
 | `headoffice.url` commented out again | no `Head office link` line | — |
 
-**L2 checks (task 1.5)** (same pair; on the store, "Lien siège" ticked for ADMIN as described above):
+**L2 checks (task 1.5)** (same pair; on the store, "Lien headoffice" ticked for ADMIN as described above):
 
 | Case | Store: Head office link page | Head office: Stores page |
 |---|---|---|

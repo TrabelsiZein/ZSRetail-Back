@@ -222,6 +222,21 @@ ELSE
 GO
 -- <<< section ho-store-settings
 
+-- >>> section headoffice-word
+-- 3.12.0: the French texts say "headoffice". The one text the program had saved in a table: who saved a ticket template received
+-- from the head office (TicketTemplateService.HEAD_OFFICE_BY, shown on the page "Modeles de tickets"). NCHAR(232) is the e with
+-- its accent, whatever the code page the script is read with. Can be run again: the old word is no longer found.
+IF OBJECT_ID(N'ticket_template', N'U') IS NOT NULL
+BEGIN
+	UPDATE ticket_template SET created_by = 'headoffice' WHERE created_by = N'si' + NCHAR(232) + N'ge';
+	UPDATE ticket_template SET updated_by = 'headoffice' WHERE updated_by = N'si' + NCHAR(232) + N'ge';
+END
+GO
+IF OBJECT_ID(N'ticket_template_saved', N'U') IS NOT NULL
+	UPDATE ticket_template_saved SET template_updated_by = 'headoffice' WHERE template_updated_by = N'si' + NCHAR(232) + N'ge';
+GO
+-- <<< section headoffice-word
+
 -- >>> section release-notes
 -- What the application shows of 3.12.0 (French), written again at each run. Empty until a step tells the users
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
@@ -229,9 +244,9 @@ GO
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.12.0';
 GO
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
-('3.12.0', 'NEW', N'Siège et magasins, fonction masquée par défaut : les modes de paiement, leurs tickets acceptés et quatre réglages de caisse (plafond espèces, ajout automatique des espèces, vérification de l''écart à la fermeture, validité d''un bon de retour) peuvent être gérés au siège, pour les magasins configurés pour le suivre. Rien ne part avant « Valider la liste ». Un mode absent de la liste du siège est désactivé au magasin, jamais supprimé, et ses tickets acceptés restent tels quels. Sans ce réglage, un magasin ne change pas.'),
-('3.12.0', 'NEW', N'Modes de paiement gérés par le siège, activation : deux lignes de configuration, paymentmethod.enabled=true au siège et ownership.payment-methods=HEAD_OFFICE dans chaque magasin qui suit le siège. Sans la première, rien n''est affiché au siège ni envoyé aux magasins. Les utilisateurs déjà connectés doivent se déconnecter puis se reconnecter pour voir le nouveau menu.'),
-('3.12.0', 'NEW', N'Modes de paiement gérés par le siège, à vérifier avant de brancher un magasin : le magasin garde ses modes fixes (espèces, carte, chèque…) et prend les codes du siège. Ce sont ces codes qu''il envoie à l''ERP à chaque clôture. Comparez donc les codes espèces, carte et chèque de chaque magasin avec la liste du siège avant de le brancher. La page « Modes de paiement » du siège indique ensuite, par magasin, chaque code remplacé : ancien code, nouveau code. Chaque liste appliquée est notée dans le Journal des événements du magasin.'),
+('3.12.0', 'NEW', N'Headoffice et magasins, fonction masquée par défaut : les modes de paiement, leurs tickets acceptés et quatre réglages de caisse (plafond espèces, ajout automatique des espèces, vérification de l''écart à la fermeture, validité d''un bon de retour) peuvent être gérés au headoffice, pour les magasins configurés pour le suivre. Rien ne part avant « Valider la liste ». Un mode absent de la liste du headoffice est désactivé au magasin, jamais supprimé, et ses tickets acceptés restent tels quels. Sans ce réglage, un magasin ne change pas.'),
+('3.12.0', 'NEW', N'Modes de paiement gérés par le headoffice, activation : deux lignes de configuration, paymentmethod.enabled=true au headoffice et ownership.payment-methods=HEAD_OFFICE dans chaque magasin qui suit le headoffice. Sans la première, rien n''est affiché au headoffice ni envoyé aux magasins. Les utilisateurs déjà connectés doivent se déconnecter puis se reconnecter pour voir le nouveau menu.'),
+('3.12.0', 'NEW', N'Modes de paiement gérés par le headoffice, à vérifier avant de brancher un magasin : le magasin garde ses modes fixes (espèces, carte, chèque…) et prend les codes du headoffice. Ce sont ces codes qu''il envoie à l''ERP à chaque clôture. Comparez donc les codes espèces, carte et chèque de chaque magasin avec la liste du headoffice avant de le brancher. La page « Modes de paiement » du headoffice indique ensuite, par magasin, chaque code remplacé : ancien code, nouveau code. Chaque liste appliquée est notée dans le Journal des événements du magasin.'),
 ('3.12.0', 'NEW', N'Headoffice et magasins, fonction masquée par défaut (storesettings.enabled=true au headoffice) : 36 réglages des Paramètres généraux des magasins peuvent être changés depuis le headoffice. Seul le réglage changé est envoyé, à tous les magasins. Rien n''est bloqué : un magasin peut encore changer ses réglages, la dernière modification compte. Le headoffice voit les réglages différents ou refusés de chaque magasin et peut renvoyer sa valeur.'),
 ('3.12.0', 'FIX', N'Timbre fiscal changé pendant qu''un ticket est ouvert à la caisse : le ticket garde le timbre affiché au client, le nouveau compte à partir du ticket suivant.');
 GO

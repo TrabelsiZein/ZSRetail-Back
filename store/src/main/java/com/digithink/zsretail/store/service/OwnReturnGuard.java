@@ -103,7 +103,7 @@ public class OwnReturnGuard {
 			answer = headOfficeClient.ownReturn((ReturnCopyDTO) copy);
 		} catch (RuntimeException e) {
 			log.warn("Return {}: call 2 not made ({})", returned.getReturnNumber(), e.toString());
-			notChecked(returned, "appel au siège impossible");
+			notChecked(returned, "appel au headoffice impossible");
 			return;
 		}
 		if (answer.isOk()) {
@@ -112,7 +112,7 @@ public class OwnReturnGuard {
 						returned.getOriginalSalesHeader().getSalesNumber());
 				return;
 			}
-			notChecked(returned, "copie non acceptée par le siège"
+			notChecked(returned, "copie non acceptée par le headoffice"
 					+ (answer.getBody().getMessage() == null ? "" : " (" + answer.getBody().getMessage() + ")"));
 			return;
 		}
@@ -120,8 +120,8 @@ public class OwnReturnGuard {
 			throw new ExchangeRefusal(409, RETURN_OVER, answer.getError() == null
 					? "Another store already returned part of this ticket" : answer.getError(), answer.getParams());
 		}
-		notChecked(returned, !answer.isAnswered() ? "le siège ne répond pas"
-				: "refus du siège " + (answer.getCode() == null ? String.valueOf(answer.getStatus()) : answer.getCode()));
+		notChecked(returned, !answer.isAnswered() ? "le headoffice ne répond pas"
+				: "refus du headoffice " + (answer.getCode() == null ? String.valueOf(answer.getStatus()) : answer.getCode()));
 	}
 
 	private void notChecked(ReturnHeader returned, String reason) {
@@ -213,7 +213,7 @@ public class OwnReturnGuard {
 			log.warn("Ticket {}: the head office does not answer ({}); the points taken by other stores are not counted",
 					ticket.getSalesNumber(), answer.getMessage());
 			if (returning != null) {
-				returning.setHeadOfficeSilence("le siège ne répond pas");
+				returning.setHeadOfficeSilence("le headoffice ne répond pas");
 			}
 			return null;
 		}

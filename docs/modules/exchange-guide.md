@@ -79,18 +79,18 @@ de nouveaux articles, le droit « Vider le panier » est demandé).
 - **Tickets X et Z** : dans le bloc des retours, la ligne **« dont échanges (n) »** avec le crédit des échanges (déjà
   compté dans les retours en bon : les totaux ne changent pas).
 - **Journal du jour** et **détail d'une session** : la marque « Échange » sur le retour et le nouveau ticket.
-- **Siège** : les pages Tickets et Retours du siège montrent la même marque, avec le numéro de l'autre document (un
-  siège plus ancien ignore simplement ces informations).
+- **Headoffice** : les pages Tickets et Retours du headoffice montrent la même marque, avec le numéro de l'autre document (un
+  headoffice plus ancien ignore simplement ces informations).
 
 ## Le ticket d'un autre magasin
 
 Un ticket acheté dans un autre magasin du réseau peut être **échangé** ici, quand les deux magasins participent aux
-échanges entre magasins (réglage de chaque magasin, au siège). Saisissez ou scannez son numéro comme pour un ticket de ce
-magasin : la caisse le demande au siège.
+échanges entre magasins (réglage de chaque magasin, au headoffice). Saisissez ou scannez son numéro comme pour un ticket de ce
+magasin : la caisse le demande au headoffice.
 
 - **L'échange seulement** : pas de remboursement en espèces ni de bon de retour à la place de l'échange. Le reste d'un
   échange suit la même règle que pour un ticket de ce magasin.
 - Les quantités déjà reprises dans un autre magasin sont décomptées : un article n'est jamais repris deux fois.
-- Le **siège doit répondre** : sinon le ticket ne peut pas être repris pour le moment.
+- Le **headoffice doit répondre** : sinon le ticket ne peut pas être repris pour le moment.
 - Ne peuvent pas être repris ici : un ticket vendu avec une carte de convention, et un article inconnu dans ce magasin. Un
-  ticket avec une carte de fidélité se reprend quand la fidélité est partagée par le siège.
+  ticket avec une carte de fidélité se reprend quand la fidélité est partagée par le headoffice.

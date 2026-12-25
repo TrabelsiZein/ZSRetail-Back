@@ -355,7 +355,7 @@ a discount the head office no longer has stops, and a cart open with it is price
    ```
 
    "Nothing deleted": check that step 2 was counted today, wait for one more heartbeat and run it again. Still so: the store does not
-   reach the head office (page "Lien avec le siège"), or a page was being received during step 3 (do step 3 again). Nothing is lost
+   reach the head office (page "Lien avec le headoffice"), or a page was being received during step 3 (do step 3 again). Nothing is lost
    meanwhile: every discount still applies.
 
 **A store closed or offline that day** does steps 3 to 5 when it is back, with step 2 counted again that day.
@@ -384,7 +384,7 @@ them: **ZEN does not receive this function until it is decided**. Follow this or
    at the head office, the store tries again by itself. "Error" is a technical error of the store's database, with a short reason:
    the store tries again every 3 minutes and its log has the stack trace once. The head office's page "Modes de paiement" then
    lists, for this store, each fixed method whose code was replaced (old code, new code), and the store's "Journal des
-   événements" has one event "Modes de paiement reçus du siège" with everything the list replaced.
+   événements" has one event "Modes de paiement reçus du headoffice" with everything the list replaced.
 5. **Check one closing and its export**: a sale with each usual method, the closing, then the lines received by Business Central: the
    same codes as in step 2.
 6. **Then the other stores**, each before it opens.

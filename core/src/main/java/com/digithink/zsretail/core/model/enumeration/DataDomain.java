@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
  * <p>
  * 3.5.0, ticket templates step 5: {@link #TICKET_TEMPLATES} is a domain of the copies down only: it has no property
  * key (no ownership.&lt;x&gt; line); whether a store takes the head office's templates is a switch of its row on the head
- * office's Stores page ("Le siège gère les modèles de tickets"), sent with the heartbeat. The ownership code (reading the
+ * office's Stores page ("Le headoffice gère les modèles de tickets"), sent with the heartbeat. The ownership code (reading the
  * lines, the summary, GET /config, the heartbeat's report) loops over {@link #ownershipDomains()} only.
  * <p>
  * 3.6.0, conventions step 6, part D1: {@link #CONVENTIONS} is a domain of the copies down only too: the conventions

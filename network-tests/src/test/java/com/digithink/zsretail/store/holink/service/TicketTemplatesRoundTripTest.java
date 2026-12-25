@@ -55,7 +55,7 @@ import com.digithink.zsretail.store.holink.repository.LinkRightRepository;
 import com.digithink.zsretail.store.holink.repository.TicketTemplateSavedRepository;
 
 /**
- * 3.5.0, ticket templates step 5: a head office and a store whose switch "Le siège gère les modèles de tickets" is on,
+ * 3.5.0, ticket templates step 5: a head office and a store whose switch "Le headoffice gère les modèles de tickets" is on,
  * over the real copies down (the head office's service, TicketTemplateDownProvider and CopiesDownFeed; the store's
  * service, TicketTemplatesManaged and TicketTemplateDownHandler; the tables in memory). The heartbeat's value is the
  * store row's switch (HeadOfficeHeartbeatAPI), and while managed the heartbeat pulls the domain as HeartbeatJob does

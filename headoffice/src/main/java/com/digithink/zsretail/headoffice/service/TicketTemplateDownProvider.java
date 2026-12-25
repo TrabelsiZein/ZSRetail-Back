@@ -22,7 +22,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 /**
  * 3.5.0, ticket templates step 5: the head office side of the copies down TICKET_TEMPLATES. A record per document that
  * has a template saved here, its code the document type, sent to every store ({@link StoreTargets#all()}): a store
- * applies it only while its switch "Le siège gère les modèles de tickets" is on (off, it does not pull the domain; on,
+ * applies it only while its switch "Le headoffice gère les modèles de tickets" is on (off, it does not pull the domain; on,
  * it pulls everything again from the start). A save or a reset here is a change in its transaction
  * ({@link TicketTemplateChanges}); a reset's code is answered as removed (no template any more: the stores print the
  * built-in default). The copy is the template as saved, a text left null sent as the built-in one

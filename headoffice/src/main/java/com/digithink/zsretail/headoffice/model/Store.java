@@ -163,7 +163,7 @@ public class Store extends _BaseEntity {
 	private Boolean canPurchase;
 
 	/**
-	 * 3.5.0, ticket templates step 5: "Le siège gère les modèles de tickets": the store takes the head office's ticket
+	 * 3.5.0, ticket templates step 5: "Le headoffice gère les modèles de tickets": the store takes the head office's ticket
 	 * templates (copies down, domain TICKET_TEMPLATES) and cannot change them. Null read as false (the store keeps its
 	 * own). Sent with each heartbeat answer.
 	 */

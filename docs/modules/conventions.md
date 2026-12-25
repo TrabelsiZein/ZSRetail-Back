@@ -1565,7 +1565,7 @@ The front's rules (`ZSRetail-Front`, commits `bcd4546` the till, `b764468` the p
   head office); `conventionShown` keeps "the conventions made here"; `conventionEnabled` "the module on". No new back
   end answer.
 - **The pages** (where `conventionsFromHeadOffice`): shown (before F1, hidden), read-only. The list, a convention's page
-  and its tabs carry the Promotions page's info note ("Les conventions sont gérées par le siège : …"); `canWrite` is
+  and its tabs carry the Promotions page's info note ("Les conventions sont gérées par le headoffice : …"); `canWrite` is
   false whatever the role (no new, save, suspend, reactivate, delete; the Cartes tab without generate, add, import,
   export or block; the Promotions tab without "Nouvelle promotion"); the fields disabled; `/new` goes back to the list.
   The menu entry with `read:admin-conventions` (A1 gives it to ADMIN); the Roles page lists that key only. A change
@@ -1593,8 +1593,8 @@ Front commits `4ff4ef2` (the head office) and `b34a59c` (the domains' labels):
   promotion's form on the head office's own Promotions page (`admin-headoffice-promotions`, `promotionFormRoute`
   headOffice), "Nouvelle promotion" a new one already reserved to it; closing goes back to the head office's
   convention page (`conventionTabRoute`, `conventionRouteNames`).
-- **The Stores page**: "Conventions : seulement avec la réponse du siège" (`conventionRequiresOnline`, S1), a switch in
-  the form's first section next to "Le siège gère les modèles de tickets" and in the details (saved at once, as the
+- **The Stores page**: "Conventions : seulement avec la réponse du headoffice" (`conventionRequiresOnline`, S1), a switch in
+  the form's first section next to "Le headoffice gère les modèles de tickets" and in the details (saved at once, as the
   loyalty switches), with its help: on, a convention with limits gives its price at that store only when the head
   office answers as the card is set, else public prices and the sale goes on; off, the store counts with what it has.
   Shown with the module on, for a store whose promotions are the head office's or not reported yet.
@@ -1612,7 +1612,7 @@ Front commit `eb3321d`. At a store "online only" (S1) with no current answer of 
 `conventionLimit.code` is `HEAD_OFFICE_UNREACHABLE`: a reason of its own in `libs/convention-limit.js`, never a limit
 reached.
 
-- **The sentence** (`pos.convention.limit.unreachable`): fr "Plafonds non vérifiés auprès du siège : vente aux prix
+- **The sentence** (`pos.convention.limit.unreachable`): fr "Plafonds non vérifiés auprès du headoffice : vente aux prix
   publics", en "Limits not checked with the head office: sale at public prices", ar "تعذّر التحقق من السقوف لدى
   المقر: البيع بالأسعار العامة". The "limit reached" sentences unchanged.
 - **Where the cashier sees it**: the card set (the card's toast, its text), each price answer and cart pass on the items
@@ -1621,7 +1621,7 @@ reached.
   the network's), a recalled held ticket (said at once) or table ticket (its pill), a reserved promo code refused
   (`promoRefusalSaid`, the limit's sentence; before F3 the L2 codes `USES_PER_DAY_REACHED`… showed raw there). The
   save does not judge the switch (S1): no 409 for it. The event `CONVENTION_LIMIT_REACHED`, reason
-  `HEAD_OFFICE_UNREACHABLE`, "plafonds non vérifiés (siège injoignable), prix publics".
+  `HEAD_OFFICE_UNREACHABLE`, "plafonds non vérifiés (headoffice injoignable), prix publics".
 - **A store not "online only"** whose head office does not answer: N2 (own count, or the day's last figures); the till
   says nothing. A hint was proposed, not built.
 - Checks: `tools/conventions-check.mjs` (the rules, each place, the three sentences, their length).

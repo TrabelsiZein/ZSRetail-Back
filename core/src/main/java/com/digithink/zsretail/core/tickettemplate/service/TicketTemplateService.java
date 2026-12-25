@@ -335,7 +335,7 @@ public class TicketTemplateService {
 	}
 
 	/** Step 5: the "by" of a row received from the head office. */
-	public static final String HEAD_OFFICE_BY = "siège";
+	public static final String HEAD_OFFICE_BY = "headoffice";
 
 	private static TicketDocumentType availableType(String typeName) {
 		TicketDocumentType type = TicketDocumentType.of(typeName);

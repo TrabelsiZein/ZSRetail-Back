@@ -81,7 +81,7 @@ class HoPaymentMethodTablesTest {
 		String notes = whole.substring(whole.indexOf("-- >>> section release-notes"), whole.indexOf("-- <<< section release-notes"));
 		assertTrue(notes.indexOf("DELETE FROM APP_RELEASE_NOTES WHERE version = '3.12.0';") < notes.lastIndexOf("INSERT INTO APP_RELEASE_NOTES"),
 				"written again at each run");
-		assertTrue(notes.contains("Comparez donc les codes espèces, carte et chèque de chaque magasin avec la liste du siège avant de"
+		assertTrue(notes.contains("Comparez donc les codes espèces, carte et chèque de chaque magasin avec la liste du headoffice avant de"
 				+ " le brancher."), notes);
 		assertTrue(notes.contains("Ce sont ces codes qu''il envoie à l''ERP à chaque clôture."), notes);
 	}
