@@ -938,7 +938,9 @@ the domain `ITEM_DISCOUNTS` is a domain of the copies down only too (no ownershi
   `GET /admin/headoffice/item-discounts/stores` (right `read:admin-headoffice-stores`), one call for the Stores page, two queries for all
   the stores: `[{"storeId":4,"code":"STORE-C","state":"RECEIVED","receivedAt":"2026-12-24T10:05:11"}]`; `RECEIVED` (it has the last change),
   `WAITING`, `TOO_OLD` (before 3.12.0), `NOT_FOLLOWING` (it decides its promotions), `UNKNOWN` (never connected); `[]` while there never was
-  a discount. The page shows its column "Remises par article" only with `itemdiscount.enabled` and a store that takes them.
+  a discount. The page says it only with `itemdiscount.enabled` and a store that takes them: the state and the date
+  in the details (eye button), and under the status the orange badge "Remises non reçues" for `WAITING`, or `TOO_OLD` when the store's
+  promotions are the head office's.
 - Store: `ItemDiscountDownHandler` (`PROMOTIONS_FROM_HEAD_OFFICE`), pages of 500 codes, 10 pages per run. While more is waiting the
   heartbeat comes back after 5 s. A page is one transaction: it reads the codes' rows, writes only what differs (origin
   `HEAD_OFFICE`), then `ItemDiscounts.written()`. A failure, or a record that cannot be read, refuses the whole page: one `ERROR` row,
