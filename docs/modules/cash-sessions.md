@@ -509,6 +509,12 @@ What the responsible takes out of the drawer at the verification, and what he le
 session on the same drawer. Store only (`store.cashmovement`: `DrawerHandoverService`); nothing at the head office, to
 the ERP, no new right (the verification's). The cashier's closing window and its blind count do not change.
 
+**3.12.0, a code that no longer exists.** The final closing sends its lines by the payment methods' **codes**, read when the window
+opened. A line with an amount whose code is neither the cash's nor a payment method's (renamed or deleted meanwhile: by the admin, or
+by the head office's list on a store that follows it) refuses the whole closing: 400
+`{error, reason, code: "FINAL_CLOSING_METHOD_UNKNOWN", params: {code}}`, nothing saved; the window says to close it and open it again.
+Before, such a line was saved without a method, so as cash.
+
 **At the verification of a CLOSED session** (`POST /cashier-session/verify`), after the responsible's count, a
 **required** answer `drawerWithdrawal: {choice, amount}` ("Retrait du tiroir", none chosen by default):
 - `ALL` "Tout retirer": taken = the cash he counted, left = 0;

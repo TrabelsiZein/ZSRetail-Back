@@ -168,6 +168,86 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ### Build
 - Version 3.12.0 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.12.0`.
 
+### Payment methods managed from the head office (ZEN)
+
+The design and the order to follow: `docs/modules/payment-methods-head-office.md`. A store without the setting: nothing changes.
+- **Step B1**: `PaymentMethodAPI`, `AcceptedTicketAPI` and their rules moved from the store to core, for the head office to use the
+  same ones. What only the application knows (is a method used?) is behind `PaymentMethodUses`: a store counts its payments, a head
+  office looks at the tickets it received. The till's `GET /payment-method/{id}/tickets/check` stays the store's
+  (`ScannedTicketCheckAPI`). Same addresses, same answers.
+- **Step B2, config**: new key `ownership.payment-methods` = `LOCAL` (missing or empty too: the store decides, as today) or
+  `HEAD_OFFICE` (a linked store only). With `HEAD_OFFICE` the store refuses every change of a method, of its settings and of its
+  accepted tickets (409 `HEAD_OFFICE_DECIDES`), and General setup refuses the four settings of the cards (400
+  `PAYMENT_METHODS_HEAD_OFFICE`). Written in the two ZEN store files of `configs/customers`.
+- **Step B3**: a head office changes its payment methods through the same API. Its own rules: the cash and the return voucher are
+  never switched off (`ALWAYS_ACTIVE`); a method without a fixed type keeps its code and its behaviour (`CODE_LOCKED`,
+  `BEHAVIOUR_LOCKED`); a method used by a ticket received is never deleted (`IN_USE`); the code of a fixed method changes with
+  `?confirmCodeChange=true` only (409 `CODE_CHANGE_UNCONFIRMED`, with the number of conventions), and the conventions that name
+  it follow in the same transaction (`conventionsChanged` in the answer). New rights of a head office's ADMIN, given at the start:
+  `read:admin-headoffice-payment-methods`, `write:admin-payment-methods`.
+- **Step B4, DB script**: the list for the stores, one record with every method, its accepted tickets and the four settings (copies
+  down `PAYMENT_METHODS`). Nothing leaves before a user validates it once (`POST /admin/headoffice/payment-methods/validate`; table
+  `ho_payment_method_list`). `GET .../state`: validated or not, and the codes found in the tickets received that the list does not
+  have, with their payments and last date. Each change makes a new version, told in the heartbeat answer
+  (`paymentMethodsVersion`) only to a store that asks for the payment methods. An older store ignores it.
+- **Step B5**: the store receives the list at the heartbeat, when its version is another one, and once after each start. It applies
+  all of it or nothing: the same method gets its new code, a method not in the list is switched off, never deleted, an accepted
+  ticket never used is deleted, the four settings and the conventions follow. A conflict refuses the whole list with its reason
+  and the store keeps its own (`CODE_OTHER_TYPE`, `BEHAVIOUR_USED`, `REQUIRED_METHOD`...). `GET /payment-method/head-office-state`
+  tells the store's page. A scanned ticket is read by an active line before one switched off.
+- **Step B6, DB script**: each store's state for the Stores page (`GET /admin/headoffice/payment-methods/stores`): received, waiting,
+  refused with the reason, the list not validated, the store decides itself, version too old. Told in the store's heartbeat, saved
+  in the same update as before (four columns of `ho_store`).
+- **Step B7, DB script**: the history of the head office's payment methods, who, when, before and after, for the methods, their
+  accepted tickets, the four settings and the validation (`GET /admin/headoffice/payment-methods/history`, table
+  `ho_payment_method_change`).
+- **Before the first validation** the code and the behaviour of a method without a fixed type can be corrected (`CODE_LOCKED` and
+  `BEHAVIOUR_LOCKED` only once the list was validated): no store received anything yet. The head office's rules are now checked
+  inside the transaction of the change, so a validation at the same moment is before or after it.
+- On a store that follows the head office, `POST` and `DELETE /general-setup` refuse the four settings of the cards as the `PUT`
+  does (400 `PAYMENT_METHODS_HEAD_OFFICE`). Another installation: nothing changes.
+- **After the review, General setup and the four settings of the cards** (`PLAFOND_ESPECE`,
+  `AUTO_ADD_CASH_PAYMENT_ON_PAYMENT_PAGE`, `ENABLE_CASH_DISCREPANCY_CHECK`, `RETURN_VOUCHER_VALIDITY_DAYS`):
+  - on **every installation** their value is stored without the spaces around it (`"true "` read as false at the closing, `"60 "` as
+    30 days for a return voucher). A store that follows its head office could keep such a value by a hand-made `PUT`;
+  - at a **head office**, `POST` and `DELETE /general-setup` refuse these four rows (400 `PAYMENT_METHODS_SETTING_ROW`): they changed
+    a setting with no new version, no line of history and no right checked. The `PUT` and the method's card stay the way;
+  - at a head office a setting saved by General setup takes the list's lock before it writes the row, as a save of a method does: the
+    two could wait for each other (a deadlock on SQL Server).
+- **After the review, no deletion once the list was validated**: at a head office a method without a fixed type is only switched
+  off (409 `DELETE_LOCKED`). Deleting it and creating it again with the same code and another behaviour went round `CODE_LOCKED` and
+  `BEHAVIOUR_LOCKED`; a store that had sold with it then refused that list and every later one. Before the first validation it is
+  deleted as before; a store that decides itself: nothing changes.
+- **After the review, the final closing** (`POST /cashier-session/verify`, every store): a line whose code is no longer a payment
+  method (renamed or deleted while the window was open) is refused, 400 `FINAL_CLOSING_METHOD_UNKNOWN` with the code, before
+  anything changes: the window is opened again. It was saved without a method, so as cash, and the cash's own line under an old
+  code counted as 0 for the "Retrait du tiroir". A line without an amount is not looked at, as before.
+- **After the review, the way out of `BEHAVIOUR_USED`**: a store no longer refuses the list for a method that the head office
+  switched off, whatever its behaviour there. The store's row keeps its own behaviour and is switched off. Now that the head
+  office never deletes a method its stores may know, "switch it off and create another code" puts a refusing store right from the
+  head office alone.
+- **After the review, a technical error at the store** (a deadlock, a timeout, a constraint while it writes the list): the head
+  office's Stores page and the store's page say `ERROR` with a short reason (`TECHNICAL_ERROR`, its kind and one line of text)
+  instead of "waiting"; the store's log has one ERROR line while the error stays the same, not one per heartbeat. The store still
+  tries again at each heartbeat and the error goes away at the next list applied. A list whose transaction failed at the commit
+  is no longer reported as received.
+- **After the review, the trace of a list at the store**: a list of the head office that changes something leaves one event
+  `PAYMENT_METHODS_RECEIVED` (Alert) in the "Journal des événements" and one INFO line in the log, with what it replaced, before
+  and after: codes, names, methods switched off, send to the ERP, loyalty points, order, behaviour, the accepted tickets (counts),
+  the four settings, the conventions that follow. Nothing when the list changes nothing.
+- **After the review, DB script: which store changes which code.** A store keeps its fixed methods (cash, card, cheque...) and takes
+  the head office's codes, the ones it then sends to the ERP at each closing. A store that follows now tells the codes of its
+  fixed methods in its heartbeat (`paymentMethods.codes`); the head office keeps them with the code each had before
+  (`ho_store.payment_method_codes`, new column) and `GET /admin/headoffice/payment-methods/state` gives `storeCodes` (store,
+  method, the store's code, the head office's code, `WILL_CHANGE` or `CHANGED`) and `storesNotTelling`, before the validation
+  and after it. A store that decides itself sends nothing more.
+- **After the review, DB script**: the section `ho-payment-methods` ends with a `PRINT` (what it added on a head office, nothing on a
+  store). The 3.12.0 release notes get their first two lines (French): the payment methods managed from the head office, and what
+  to compare before a store is connected (its cash, card and cheque codes with the head office's list: the store sends the head
+  office's codes to the ERP at each closing). `docs/deploy-note.md`: the same comparison in step 2, the error state and the trace
+  in step 4, and three things to know (the conventions while a code changes, no deletion after the validation, what a store tells).
+- Docs: the screens after the review (`docs/modules/payment-methods-head-office.md`, "The screens" and "Where the code is").
+
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 
 ### What 3.11.0 brings, by topic

@@ -41,6 +41,10 @@ public interface ConventionRepository extends _BaseRepository<Convention, Long> 
 	@Query("select count(p) from Promotion p where p.conventionId = :id")
 	long countPromotions(@Param("id") Long id);
 
+	/** 3.12.0: the conventions that accept one of these payment method codes (ConventionPaymentMethods.key: upper case). */
+	@Query("select distinct c from Convention c join c.acceptedPaymentMethodCodes m where upper(trim(m)) in :keys")
+	java.util.List<Convention> findAccepting(@Param("keys") java.util.Collection<String> keys);
+
 	/**
 	 * Step 2, part B1, the promotion form's choices: the conventions not suspended and not over on this day (in force or
 	 * to come), by code. The state of each is worked out by Convention.stateOn, the list's rule.

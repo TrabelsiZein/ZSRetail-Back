@@ -24,6 +24,11 @@ import java.util.stream.Collectors;
 public enum DataDomain {
 	CATALOGUE("ownership.catalogue", DataOwner.LOCAL, DataOwner.HEAD_OFFICE, DataOwner.ERP),
 	CUSTOMERS("ownership.customers", DataOwner.LOCAL, DataOwner.HEAD_OFFICE, DataOwner.ERP),
+	/**
+	 * 3.12.0 (ZEN): the payment methods, their accepted tickets and the settings of their cards. Before the conventions: they
+	 * name the methods' codes, so a code arrives before the convention that accepts it. A blank line is LOCAL.
+	 */
+	PAYMENT_METHODS("ownership.payment-methods", DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	/** 3.6.0, step 6: the conventions and their cards, copied down where the promotions are; no ownership line. */
 	CONVENTIONS(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	PROMOTIONS("ownership.promotions", DataOwner.LOCAL, DataOwner.HEAD_OFFICE),

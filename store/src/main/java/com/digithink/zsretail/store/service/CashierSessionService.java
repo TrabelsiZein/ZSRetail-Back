@@ -740,6 +740,14 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		// before anything changes (CashMovementException, 400); outside the expected cash
 		String cashCode = paymentMethodRepository.findByType(PaymentMethodType.CLIENT_ESPECES)
 				.map(PaymentMethod::getCode).orElse(null);
+		// 3.12.0: a line whose code is no longer a payment method (renamed or deleted while the window was open) was saved
+		// without a method, so as cash, and left out of the cash counted: refused before anything changes
+		String unknown = unknownMethod(paymentDetails, cashCode);
+		if (unknown != null) {
+			throw new com.digithink.zsretail.store.cashmovement.CashMovementException(FINAL_CLOSING_METHOD_UNKNOWN,
+					"The payment method " + unknown + " no longer exists under this code: close the window of the final closing"
+							+ " and open it again.", "code", unknown);
+		}
 		double cashCounted = responsibleCash(paymentDetails, cashCode, responsibleClosureCash);
 		com.digithink.zsretail.store.cashmovement.service.DrawerHandoverService.Answer withdrawal =
 				com.digithink.zsretail.store.cashmovement.service.DrawerHandoverService.check(withdrawalChoice,
@@ -838,6 +846,27 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 			Double withdrawalAmount) throws Exception {
 		return verifySession(sessionId, responsibleClosureCash, verificationNotes, responsibleUser, paymentDetails,
 				withdrawalChoice, withdrawalAmount, null);
+	}
+
+	static final String FINAL_CLOSING_METHOD_UNKNOWN = "FINAL_CLOSING_METHOD_UNKNOWN";
+
+	/**
+	 * 3.12.0: the first code of the lines the final closing would save (an amount above 0) that is neither the cash's nor a
+	 * payment method's; null: every line has its method. The codes are those the window read when it opened.
+	 */
+	private String unknownMethod(List<Map<String, Object>> paymentDetails, String cashCode) {
+		if (paymentDetails == null) {
+			return null;
+		}
+		for (Map<String, Object> detail : paymentDetails) {
+			Object code = detail.get("code");
+			Object amount = detail.get("amount");
+			if (code instanceof String && amount instanceof Number && ((Number) amount).doubleValue() > 0
+					&& !code.equals(cashCode) && !paymentMethodRepository.findByCode((String) code).isPresent()) {
+				return (String) code;
+			}
+		}
+		return null;
 	}
 
 	/**

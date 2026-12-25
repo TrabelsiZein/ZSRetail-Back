@@ -1,4 +1,4 @@
-package com.digithink.zsretail.store.service;
+package com.digithink.zsretail.core.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -18,11 +18,7 @@ import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
 import com.digithink.zsretail.core.repository.AcceptedTicketRepository;
 import com.digithink.zsretail.core.repository._BaseRepository;
-import com.digithink.zsretail.core.service.CommonTicketIssuers;
-import com.digithink.zsretail.core.service.TicketBarcodeParser;
-import com.digithink.zsretail.core.service._BaseService;
-import com.digithink.zsretail.store.repository.ScannedTicketPaymentRepository;
-import com.digithink.zsretail.store.service.PaymentMethodService.Refusal;
+import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
 
 /**
  * 3.2.0, step 3: the accepted tickets of a scanned-tickets method ("tickets acceptés"). A line belongs to a method of
@@ -42,7 +38,7 @@ public class AcceptedTicketService extends _BaseService<AcceptedTicket, Long> {
 	private AcceptedTicketRepository acceptedTicketRepository;
 
 	@Autowired
-	private ScannedTicketPaymentRepository scannedTicketPaymentRepository;
+	private PaymentMethodUses uses;
 
 	@Override
 	protected _BaseRepository<AcceptedTicket, Long> getRepository() {
@@ -99,7 +95,7 @@ public class AcceptedTicketService extends _BaseService<AcceptedTicket, Long> {
 	 * past sales as they were). French message: the screen shows it as it is.
 	 */
 	public Optional<Refusal> deletionRefusal(AcceptedTicket line) {
-		long used = scannedTicketPaymentRepository.countByAcceptedTicket(line);
+		long used = uses.ofTicket(line);
 		if (used > 0) {
 			return Optional.of(new Refusal("USED_BY_SALES", "Le ticket « " + line.getIssuerName() + " » (" + line.getTicketCode()
 					+ ") a déjà payé " + used + " vente(s) : il ne se supprime pas, désactivez-le."));

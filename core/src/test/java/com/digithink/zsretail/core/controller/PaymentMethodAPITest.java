@@ -1,4 +1,4 @@
-package com.digithink.zsretail.store.controller;
+package com.digithink.zsretail.core.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -16,11 +16,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 
-import com.digithink.zsretail.core.controller._BaseController;
 import com.digithink.zsretail.core.model.PaymentMethod;
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
-import com.digithink.zsretail.store.service.PaymentMethodService;
-import com.digithink.zsretail.store.service.PaymentMethodService.Refusal;
+import com.digithink.zsretail.core.service.PaymentMethodService;
+import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
 
 /**
  * 3.2.0, step 2: POST, PUT and DELETE of /payment-method need write:admin-payment-methods (403, nothing written); a
@@ -32,6 +32,7 @@ class PaymentMethodAPITest {
 	private final PaymentMethodAPI api = new PaymentMethodAPI();
 	private final PaymentMethodService service = mock(PaymentMethodService.class);
 	private final CurrentUserProvider users = mock(CurrentUserProvider.class);
+	private final ApplicationModeService modes = mock(ApplicationModeService.class);
 	private final PaymentMethod stored = new PaymentMethod();
 
 	@BeforeEach
@@ -42,9 +43,30 @@ class PaymentMethodAPITest {
 		Field usersField = PaymentMethodAPI.class.getDeclaredField("currentUserProvider");
 		usersField.setAccessible(true);
 		usersField.set(api, users);
+		Field modesField = PaymentMethodAPI.class.getDeclaredField("modes");
+		modesField.setAccessible(true);
+		modesField.set(api, modes);
 		stored.setId(20L);
 		stored.setCode("TR-SERVIMAX");
 		when(service.findById(20L)).thenReturn(Optional.of(stored));
+	}
+
+	@Test
+	@DisplayName("3.12.0: payment methods of the head office: 409 HEAD_OFFICE_DECIDES on every write, with the right too; read as before")
+	void headOfficeDecides() throws Exception {
+		right(true);
+		when(modes.isPaymentMethodsOwnedByHeadOffice()).thenReturn(true);
+		for (ResponseEntity<?> answer : java.util.Arrays.asList(api.create(new PaymentMethod()),
+				api.update(20L, new PaymentMethod()), api.deleteById(20L),
+				api.saveSettings(20L, java.util.Collections.emptyMap()))) {
+			assertEquals(409, answer.getStatusCodeValue());
+			assertEquals("HEAD_OFFICE_DECIDES", ((Map<?, ?>) answer.getBody()).get("reason"));
+		}
+		verify(service, never()).prepareCreate(any());
+		verify(service, never()).save(any());
+		verify(service, never()).deleteById(any());
+		right(false);
+		assertEquals(403, api.create(new PaymentMethod()).getStatusCodeValue(), "without the right: as before");
 	}
 
 	private void right(boolean granted) {

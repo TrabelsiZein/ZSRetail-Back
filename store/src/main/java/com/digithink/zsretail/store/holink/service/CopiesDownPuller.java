@@ -184,8 +184,8 @@ public class CopiesDownPuller {
 		}
 		String cursor;
 		try {
-			cursor = transactions.execute(status -> cursors.findByDomain(domain).map(DownCursor::getCursorValue)
-					.orElse(""));
+			cursor = handler.fromTheStart() ? "" // 3.12.0, payment methods
+					: transactions.execute(status -> cursors.findByDomain(domain).map(DownCursor::getCursorValue).orElse(""));
 		} catch (RuntimeException e) {
 			run.failure = "cursor could not be read (" + SalesCopyFinder.cause(e) + ")";
 			cursor = null;

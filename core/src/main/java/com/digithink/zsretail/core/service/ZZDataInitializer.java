@@ -450,6 +450,7 @@ public class ZZDataInitializer {
 			"read:admin-headoffice-company-information", // hidden when the stores' invoices come from the ERP
 			"read:admin-headoffice-license", // the Licence page (the licence left Company information)
 			"read:admin-headoffice-ticket-templates", // 3.5.0, ticket templates step 5: "Modèles de tickets" of the stores
+			"read:admin-headoffice-payment-methods", // 3.12.0: the payment methods of the stores
 			"read:admin-headoffice-general-setup",
 			"read:admin-headoffice-users",
 			"read:admin-headoffice-roles",
@@ -499,6 +500,8 @@ public class ZZDataInitializer {
 		}
 		// 3.5.0, ticket templates step 5: the save of "Modèles de tickets" (the page: read:admin-headoffice-ticket-templates)
 		permissions.add(TICKET_TEMPLATES_WRITE_PERMISSION);
+		// 3.12.0: the changes of the payment methods, checked by their API (PaymentMethodAPI, AcceptedTicketAPI)
+		permissions.add(PaymentMethodService.WRITE_PERMISSION);
 		// 3.7.0, loyalty members step 2b: the members import, checked by its API (LoyaltyImportAPI)
 		permissions.add(LOYALTY_IMPORT_PERMISSION);
 		// 3.8.0, loyalty levels B5: "run now" of the levels, checked by its API (LoyaltyLevelsAPI)

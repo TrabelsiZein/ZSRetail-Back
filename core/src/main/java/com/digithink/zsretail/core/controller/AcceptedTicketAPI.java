@@ -1,4 +1,4 @@
-package com.digithink.zsretail.store.controller;
+package com.digithink.zsretail.core.controller;
 
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -19,14 +19,16 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.model.AcceptedTicket;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.core.service.AcceptedTicketService;
 import com.digithink.zsretail.core.service.CommonTicketIssuers;
-import com.digithink.zsretail.store.service.AcceptedTicketService;
-import com.digithink.zsretail.store.service.PaymentMethodService;
-import com.digithink.zsretail.store.service.ScannedTicketService;
-import com.digithink.zsretail.store.service.PaymentMethodService.Refusal;
+import com.digithink.zsretail.core.service.PaymentMethodHeadOffice;
+import com.digithink.zsretail.core.service.PaymentMethodService;
+import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
+import com.digithink.zsretail.core.service.PaymentMethodUses;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -36,7 +38,7 @@ import lombok.extern.log4j.Log4j2;
  * stored; ?date= for another day than today). The page's rights: reading and testing read:admin-payment-methods (or the
  * write right), the changes write:admin-payment-methods (403). A refusal is 400 with {error, reason}; a method or line
  * not found, or a line of another method, 404. GET /payment-method/ticket-counts: the number of lines per method (the
- * list of the methods, any logged user).
+ * list of the methods, any logged user). The till's own check of a ticket is the store's ScannedTicketCheckAPI.
  */
 @RestController
 @RequestMapping("payment-method")
@@ -45,6 +47,9 @@ public class AcceptedTicketAPI {
 
 	public static final String READ_PERMISSION = "read:admin-payment-methods";
 
+	/** 3.12.0: the same page at a head office. */
+	public static final String HEAD_OFFICE_READ_PERMISSION = "read:admin-headoffice-payment-methods";
+
 	@Autowired
 	private AcceptedTicketService service;
 
@@ -52,10 +57,17 @@ public class AcceptedTicketAPI {
 	private PaymentMethodService methods;
 
 	@Autowired
-	private ScannedTicketService scannedTickets;
+	private PaymentMethodUses uses;
 
 	@Autowired
 	private CurrentUserProvider currentUserProvider;
+
+	@Autowired
+	private ApplicationModeService modes;
+
+	/** 3.12.0: the transaction of a head office; null on a store. */
+	@Autowired(required = false)
+	private PaymentMethodHeadOffice headOffice;
 
 	@GetMapping("/ticket-counts")
 	public ResponseEntity<?> counts() {
@@ -82,21 +94,7 @@ public class AcceptedTicketAPI {
 			return ResponseEntity.notFound().build();
 		}
 		// step 4: the sale that holds the barcode given beside (usedSaleNumber...)
-		return ResponseEntity.ok(scannedTickets.test(method.get(), barcode, date != null ? date : LocalDate.now()));
-	}
-
-	/**
-	 * 3.2.0, step 4: the till's check of a scanned ticket for the method, today: the reading and, when a sale holds the
-	 * barcode, ALREADY_USED with its sale number, date, session and cashier. Reserves nothing (the sale decides). Any
-	 * logged user, as a sale.
-	 */
-	@GetMapping("/{methodId}/tickets/check")
-	public ResponseEntity<?> check(@PathVariable Long methodId, @RequestParam String barcode) {
-		Optional<PaymentMethod> method = methods.findById(methodId);
-		if (!method.isPresent()) {
-			return ResponseEntity.notFound().build();
-		}
-		return ResponseEntity.ok(scannedTickets.check(method.get(), barcode));
+		return ResponseEntity.ok(uses.test(method.get(), barcode, date != null ? date : LocalDate.now()));
 	}
 
 	@PostMapping("/{methodId}/tickets")
@@ -104,15 +102,20 @@ public class AcceptedTicketAPI {
 		if (!canWrite()) {
 			return forbidden();
 		}
+		if (modes.isPaymentMethodsOwnedByHeadOffice()) {
+			return PaymentMethodAPI.headOfficeDecides();
+		}
 		Optional<PaymentMethod> method = methods.findById(methodId);
 		if (!method.isPresent()) {
 			return ResponseEntity.notFound().build();
 		}
-		try {
-			return ResponseEntity.status(HttpStatus.CREATED).body(service.add(method.get(), line));
-		} catch (Refusal refusal) {
-			return refused(HttpStatus.BAD_REQUEST, refusal);
-		}
+		return PaymentMethodAPI.write(headOffice, () -> {
+			try {
+				return ResponseEntity.status(HttpStatus.CREATED).body(service.add(method.get(), line));
+			} catch (Refusal refusal) {
+				return refused(HttpStatus.BAD_REQUEST, refusal);
+			}
+		});
 	}
 
 	@PutMapping("/{methodId}/tickets/{id}")
@@ -121,21 +124,29 @@ public class AcceptedTicketAPI {
 		if (!canWrite()) {
 			return forbidden();
 		}
+		if (modes.isPaymentMethodsOwnedByHeadOffice()) {
+			return PaymentMethodAPI.headOfficeDecides();
+		}
 		Optional<AcceptedTicket> stored = lineOf(methodId, id);
 		if (!stored.isPresent()) {
 			return ResponseEntity.notFound().build();
 		}
-		try {
-			return ResponseEntity.ok(service.edit(stored.get(), line));
-		} catch (Refusal refusal) {
-			return refused(HttpStatus.BAD_REQUEST, refusal);
-		}
+		return PaymentMethodAPI.write(headOffice, () -> {
+			try {
+				return ResponseEntity.ok(service.edit(stored.get(), line));
+			} catch (Refusal refusal) {
+				return refused(HttpStatus.BAD_REQUEST, refusal);
+			}
+		});
 	}
 
 	@DeleteMapping("/{methodId}/tickets/{id}")
 	public ResponseEntity<?> delete(@PathVariable Long methodId, @PathVariable Long id) {
 		if (!canWrite()) {
 			return forbidden();
+		}
+		if (modes.isPaymentMethodsOwnedByHeadOffice()) {
+			return PaymentMethodAPI.headOfficeDecides();
 		}
 		Optional<AcceptedTicket> stored = lineOf(methodId, id);
 		if (!stored.isPresent()) {
@@ -145,8 +156,10 @@ public class AcceptedTicketAPI {
 		if (refusal.isPresent()) {
 			return refused(HttpStatus.CONFLICT, refusal.get());
 		}
-		service.deleteById(id);
-		return ResponseEntity.noContent().build();
+		return PaymentMethodAPI.write(headOffice, () -> {
+			service.deleteById(id);
+			return ResponseEntity.noContent().build();
+		});
 	}
 
 	@PostMapping("/{methodId}/tickets/common")
@@ -155,15 +168,20 @@ public class AcceptedTicketAPI {
 		if (!canWrite()) {
 			return forbidden();
 		}
+		if (modes.isPaymentMethodsOwnedByHeadOffice()) {
+			return PaymentMethodAPI.headOfficeDecides();
+		}
 		Optional<PaymentMethod> method = methods.findById(methodId);
 		if (!method.isPresent()) {
 			return ResponseEntity.notFound().build();
 		}
-		try {
-			return ResponseEntity.ok(service.addCommon(method.get(), kind));
-		} catch (Refusal refusal) {
-			return refused(HttpStatus.BAD_REQUEST, refusal);
-		}
+		return PaymentMethodAPI.write(headOffice, () -> {
+			try {
+				return ResponseEntity.ok(service.addCommon(method.get(), kind));
+			} catch (Refusal refusal) {
+				return refused(HttpStatus.BAD_REQUEST, refusal);
+			}
+		});
 	}
 
 	private Optional<AcceptedTicket> lineOf(Long methodId, Long id) {
@@ -171,7 +189,8 @@ public class AcceptedTicketAPI {
 	}
 
 	private boolean canRead() {
-		return currentUserProvider.currentUserHasPermission(READ_PERMISSION) || canWrite();
+		return currentUserProvider.currentUserHasPermission(READ_PERMISSION)
+				|| currentUserProvider.currentUserHasPermission(HEAD_OFFICE_READ_PERMISSION) || canWrite();
 	}
 
 	private boolean canWrite() {

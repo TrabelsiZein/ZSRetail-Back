@@ -182,10 +182,12 @@ public final class NodeOwnership {
 
 	/**
 	 * Domains a store receives as copies down from its head office today (step 3: promotions; step 4: loyalty; step 6:
-	 * catalogue; step 7A: supply, the BLs). An explicit owner HEAD_OFFICE for one of them needs headoffice.url.
+	 * catalogue; step 7A: supply, the BLs; 3.12.0: the payment methods). An explicit owner HEAD_OFFICE for one of them
+	 * needs headoffice.url.
 	 */
 	static final Set<DataDomain> COPIES_DOWN_DOMAINS = Collections.unmodifiableSet(
-			EnumSet.of(DataDomain.CATALOGUE, DataDomain.PROMOTIONS, DataDomain.LOYALTY, DataDomain.SUPPLY));
+			EnumSet.of(DataDomain.CATALOGUE, DataDomain.PAYMENT_METHODS, DataDomain.PROMOTIONS, DataDomain.LOYALTY,
+					DataDomain.SUPPLY));
 
 	/** Largest batch a store may send in one request. */
 	public static final int SALES_PUSH_MAX_BATCH_SIZE = 1000;
@@ -859,7 +861,7 @@ public final class NodeOwnership {
 		Map<DataDomain, DataOwner> owners = new EnumMap<>(DataDomain.class);
 		for (DataDomain domain : DataDomain.ownershipDomains()) {
 			String key = domain.getPropertyKey();
-			if (env.containsProperty(key)) {
+			if (env.containsProperty(key) && !isBlankPaymentMethods(domain, env.getProperty(key))) {
 				String raw = env.getProperty(key);
 				DataOwner owner = parse(DataOwner.class, key, raw);
 				if (!domain.allows(owner)) {
@@ -914,6 +916,11 @@ public final class NodeOwnership {
 		}
 
 		return new NodeOwnership(nodeType, owners, upstreams);
+	}
+
+	/** 3.12.0: a blank ownership.payment-methods is LOCAL, as an absent line; a blank line of another domain stops the start. */
+	private static boolean isBlankPaymentMethods(DataDomain domain, String raw) {
+		return domain == DataDomain.PAYMENT_METHODS && (raw == null || raw.trim().isEmpty());
 	}
 
 	public NodeType getNodeType() {
@@ -1091,12 +1098,13 @@ public final class NodeOwnership {
 		}
 	}
 
-	/** Owners in DataDomain order: catalogue, customers, promotions, loyalty, supply. */
+	/** Owners of the domains: catalogue, customers, promotions, loyalty, supply; the payment methods LOCAL (3.12.0). */
 	private static Map<DataDomain, DataOwner> owners(DataOwner catalogue, DataOwner customers, DataOwner promotions,
 			DataOwner loyalty, DataOwner supply) {
 		Map<DataDomain, DataOwner> map = new EnumMap<>(DataDomain.class);
 		map.put(DataDomain.CATALOGUE, catalogue);
 		map.put(DataDomain.CUSTOMERS, customers);
+		map.put(DataDomain.PAYMENT_METHODS, DataOwner.LOCAL);
 		map.put(DataDomain.PROMOTIONS, promotions);
 		map.put(DataDomain.LOYALTY, loyalty);
 		map.put(DataDomain.SUPPLY, supply);

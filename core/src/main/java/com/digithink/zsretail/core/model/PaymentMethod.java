@@ -80,7 +80,7 @@ public class PaymentMethod extends _BaseEntity {
 	 * 3.11.0 (ZEN): the till shows this method's system amount at the count (the cashier's closing, prefilled; the count at
 	 * the passation, read-only), GET /cashier-session/current/system-amounts. Null (every method of before) or false: off,
 	 * the count blind as before. Never on the cash method (PaymentMethodService, CASH_ALWAYS_BLIND): cash is always blind.
-	 * Per store, nothing from the head office.
+	 * Per store; 3.12.0: the head office's where the payment methods are its own (ownership.payment-methods).
 	 */
 	@Column(name = "show_system_amount_at_count")
 	private Boolean showSystemAmountAtCount;

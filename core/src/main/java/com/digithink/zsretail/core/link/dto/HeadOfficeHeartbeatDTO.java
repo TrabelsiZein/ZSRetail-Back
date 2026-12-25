@@ -38,9 +38,47 @@ public class HeadOfficeHeartbeatDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Boolean loyaltyEnabled;
 
+	/**
+	 * 3.12.0 (ZEN): where this store is with the head office's list of payment methods; only from a store whose payment methods
+	 * are the head office's. An older head office ignores it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private PaymentMethods paymentMethods;
+
+	/** The version of the list the store applied since its start; and, when the last list was refused, its version and why. */
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class PaymentMethods {
+
+		/**
+		 * The reason of a list the store could not write for a technical cause (its database: a deadlock, a timeout, a
+		 * constraint), with {@code details} {kind, error}: not a refusal of the list, the store tries again at each heartbeat.
+		 */
+		public static final String TECHNICAL_ERROR = "TECHNICAL_ERROR";
+
+		private String version;
+		private String refusedVersion;
+		/** CODE_OTHER_TYPE, BEHAVIOUR_USED... (docs/modules/payment-methods-head-office.md). */
+		private String reason;
+		private Map<String, String> details;
+		/**
+		 * After the review: the code of each fixed method of the store (PaymentMethodType name to code), as it is now. A list of
+		 * the head office gives them the head office's codes, the ones the store then sends to the ERP at each closing: the head
+		 * office shows which store changes which code. Absent when the store could not read them.
+		 */
+		private Map<String, String> codes;
+
+		public PaymentMethods(String version, String refusedVersion, String reason, Map<String, String> details) {
+			this(version, refusedVersion, reason, details, null);
+		}
+	}
+
 	/** As sent before 3.10.0. */
 	public HeadOfficeHeartbeatDTO(String appVersion, Map<String, String> ownership, List<String> salesUpstreams) {
-		this(appVersion, ownership, salesUpstreams, null);
+		this(appVersion, ownership, salesUpstreams, null, null);
 	}
 
 	/** The version only, as sent before task 3.6. */

@@ -27,7 +27,8 @@ class ConventionsDomainTest {
 	void notAnOwnershipDomain() {
 		assertNull(DataDomain.CONVENTIONS.getPropertyKey());
 		assertFalse(DataDomain.CONVENTIONS.isOwnership());
-		assertEquals(Arrays.asList(DataDomain.CATALOGUE, DataDomain.CUSTOMERS, DataDomain.PROMOTIONS, DataDomain.LOYALTY,
+		assertEquals(Arrays.asList(DataDomain.CATALOGUE, DataDomain.CUSTOMERS, DataDomain.PAYMENT_METHODS, // 3.12.0
+				DataDomain.PROMOTIONS, DataDomain.LOYALTY,
 				DataDomain.SUPPLY), DataDomain.ownershipDomains());
 		MockEnvironment linked = new MockEnvironment().withProperty("headoffice.url", "http://localhost:888/zsretail/api")
 				.withProperty("headoffice.api-key", "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde")
@@ -44,7 +45,7 @@ class ConventionsDomainTest {
 	@DisplayName("Before PROMOTIONS in DataDomain order: the conventions are pulled first in each cycle")
 	void beforePromotions() {
 		assertTrue(DataDomain.CONVENTIONS.compareTo(DataDomain.PROMOTIONS) < 0);
-		assertEquals(Arrays.asList(DataDomain.CATALOGUE, DataDomain.CUSTOMERS, DataDomain.CONVENTIONS,
+		assertEquals(Arrays.asList(DataDomain.CATALOGUE, DataDomain.CUSTOMERS, DataDomain.PAYMENT_METHODS, DataDomain.CONVENTIONS,
 				DataDomain.PROMOTIONS, DataDomain.LOYALTY, DataDomain.SUPPLY, DataDomain.TICKET_TEMPLATES,
 				DataDomain.VOUCHER_USES, DataDomain.ITEM_DISCOUNTS), // 3.7.0 exchange 3f, 3.12.0: copies down only, last
 				Arrays.asList(DataDomain.values()));

@@ -514,6 +514,31 @@ class ApplicationModeOwnershipTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0: ownership.payment-methods absent or blank is LOCAL and never stops the start; HEAD_OFFICE needs the URL; ERP, an unknown word and a head office's HEAD_OFFICE are refused")
+	void paymentMethods() {
+		assertEquals(L, standalone(new MockEnvironment()).ownerOf(DataDomain.PAYMENT_METHODS));
+		for (String blank : new String[] { "", "   " }) {
+			assertEquals(L, standalone(linkEnv().withProperty("ownership.payment-methods", blank))
+					.ownerOf(DataDomain.PAYMENT_METHODS));
+			assertEquals(L, standalone(headOfficeEnv().withProperty("ownership.payment-methods", blank))
+					.ownerOf(DataDomain.PAYMENT_METHODS));
+		}
+		assertEquals(HO, standalone(linkEnv().withProperty("ownership.payment-methods", " head_office "))
+				.ownerOf(DataDomain.PAYMENT_METHODS));
+		assertEquals(HO, erp(linkEnv().withProperty("ownership.payment-methods", "HEAD_OFFICE"))
+				.ownerOf(DataDomain.PAYMENT_METHODS), "a store on an ERP");
+		for (String refused : new String[] { "ERP", "YES" }) {
+			assertThrows(IllegalStateException.class,
+					() -> standalone(linkEnv().withProperty("ownership.payment-methods", refused)), refused);
+		}
+		IllegalStateException noUrl = assertThrows(IllegalStateException.class,
+				() -> standalone(new MockEnvironment().withProperty("ownership.payment-methods", "HEAD_OFFICE")));
+		assertTrue(noUrl.getMessage().startsWith("Missing value for property headoffice.url"), noUrl.getMessage());
+		assertThrows(IllegalStateException.class,
+				() -> standalone(headOfficeEnv().withProperty("ownership.payment-methods", "HEAD_OFFICE")));
+	}
+
+	@Test
 	@DisplayName("Task 3.1: a head office keeps its own message for ownership.promotions=HEAD_OFFICE")
 	void headOfficePromotionsOnHeadOffice() {
 		IllegalStateException e = assertThrows(IllegalStateException.class,

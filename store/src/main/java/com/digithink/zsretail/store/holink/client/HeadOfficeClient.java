@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.NestedExceptionUtils;
@@ -64,6 +65,7 @@ import com.digithink.zsretail.store.holink.dto.SalesPushAnswer;
 import com.digithink.zsretail.store.holink.enumeration.HeadOfficeLinkState;
 import com.digithink.zsretail.store.holink.enumeration.SalesCopyType;
 import com.digithink.zsretail.store.holink.model.DownCursor;
+import com.digithink.zsretail.store.holink.service.PaymentMethodsDownHandler;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -265,8 +267,13 @@ public class HeadOfficeClient {
 						.withForeignReturns(answer.body.getForeignReturns()) // 3.7.0, exchange 2a
 						.withForeignVouchers(answer.body.getForeignVouchers()) // 3.7.0, exchange 3a
 						.withVoucherUsesVersion(answer.body.getVoucherUsesVersion()) // 3.7.0, exchange 3f
-						.withItemDiscountsVersion(answer.body.getItemDiscountsVersion()); // 3.12.0
+						.withItemDiscountsVersion(answer.body.getItemDiscountsVersion()) // 3.12.0
+						.withPaymentMethodsVersion(answer.body.getPaymentMethodsVersion()); // 3.12.0
 	}
+
+	/** 3.12.0: where the store is with the head office's payment methods; no bean on a store that decides itself. */
+	@Autowired(required = false)
+	private ObjectProvider<PaymentMethodsDownHandler> paymentMethods;
 
 	HeadOfficeHeartbeatDTO heartbeatBody() {
 		HeadOfficeHeartbeatDTO body = new HeadOfficeHeartbeatDTO(appVersion);
@@ -282,6 +289,10 @@ public class HeadOfficeClient {
 			body.setOwnership(owners);
 			body.setSalesUpstreams(upstreams);
 			body.setLoyaltyEnabled(loyaltyEnabled());
+			PaymentMethodsDownHandler payments = paymentMethods == null ? null : paymentMethods.getIfAvailable();
+			if (payments != null) {
+				body.setPaymentMethods(payments.report());
+			}
 		}
 		return body;
 	}

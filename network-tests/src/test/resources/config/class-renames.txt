@@ -411,7 +411,7 @@ com.digithink.zsretail.controller.CashierSessionAPI com.digithink.zsretail.store
 com.digithink.zsretail.controller.DashboardAPI com.digithink.zsretail.store.controller.DashboardAPI
 com.digithink.zsretail.controller.InvoiceAPI com.digithink.zsretail.store.controller.InvoiceAPI
 com.digithink.zsretail.controller.PaymentAPI com.digithink.zsretail.store.controller.PaymentAPI
-com.digithink.zsretail.controller.PaymentMethodAPI com.digithink.zsretail.store.controller.PaymentMethodAPI
+com.digithink.zsretail.controller.PaymentMethodAPI com.digithink.zsretail.core.controller.PaymentMethodAPI
 com.digithink.zsretail.controller.PriceCalculateController com.digithink.zsretail.store.controller.PriceCalculateController
 com.digithink.zsretail.controller.ReturnHeaderAPI com.digithink.zsretail.store.controller.ReturnHeaderAPI
 com.digithink.zsretail.controller.ReturnVoucherAPI com.digithink.zsretail.store.controller.ReturnVoucherAPI
@@ -550,7 +550,7 @@ com.digithink.zsretail.service.BadgeScanLogService com.digithink.zsretail.store.
 com.digithink.zsretail.service.CashierSessionService com.digithink.zsretail.store.service.CashierSessionService
 com.digithink.zsretail.service.DashboardService com.digithink.zsretail.store.service.DashboardService
 com.digithink.zsretail.service.InvoiceService com.digithink.zsretail.store.service.InvoiceService
-com.digithink.zsretail.service.PaymentMethodService com.digithink.zsretail.store.service.PaymentMethodService
+com.digithink.zsretail.service.PaymentMethodService com.digithink.zsretail.core.service.PaymentMethodService
 com.digithink.zsretail.service.PaymentService com.digithink.zsretail.store.service.PaymentService
 com.digithink.zsretail.service.PromotionCalculationService com.digithink.zsretail.store.service.PromotionCalculationService
 com.digithink.zsretail.service.ReturnHeaderService com.digithink.zsretail.store.service.ReturnHeaderService

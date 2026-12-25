@@ -1,4 +1,4 @@
-package com.digithink.zsretail.store.service;
+package com.digithink.zsretail.core.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -27,10 +27,7 @@ import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
 import com.digithink.zsretail.core.repository.AcceptedTicketRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
-import com.digithink.zsretail.core.service.CommonTicketIssuers;
-import com.digithink.zsretail.core.service.TicketBarcodeParser;
-import com.digithink.zsretail.core.service._BaseService;
-import com.digithink.zsretail.store.service.PaymentMethodService.Refusal;
+import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
 
 /**
  * 3.2.0, step 3: the rules of the accepted tickets (AcceptedTicketService), the table in memory: only under a
@@ -41,8 +38,7 @@ class AcceptedTicketServiceTest {
 
 	private final AcceptedTicketService service = new AcceptedTicketService();
 	private final List<AcceptedTicket> table = new ArrayList<>();
-	private final com.digithink.zsretail.store.repository.ScannedTicketPaymentRepository scanned = mock(
-			com.digithink.zsretail.store.repository.ScannedTicketPaymentRepository.class);
+	private final PaymentMethodUses uses = mock(PaymentMethodUses.class);
 	private long nextId = 100;
 
 	private final PaymentMethod meal = method(1L, "TICKET_RESTAURANT", "Ticket Restaurant", PaymentMethodBehaviour.SCANNED_TICKETS);
@@ -68,9 +64,9 @@ class AcceptedTicketServiceTest {
 		Field field = AcceptedTicketService.class.getDeclaredField("acceptedTicketRepository");
 		field.setAccessible(true);
 		field.set(service, repository);
-		Field scannedField = AcceptedTicketService.class.getDeclaredField("scannedTicketPaymentRepository");
+		Field scannedField = AcceptedTicketService.class.getDeclaredField("uses");
 		scannedField.setAccessible(true);
-		scannedField.set(service, scanned);
+		scannedField.set(service, uses);
 		Field users = _BaseService.class.getDeclaredField("currentUserProvider");
 		users.setAccessible(true);
 		users.set(service, mock(CurrentUserProvider.class));
@@ -181,7 +177,7 @@ class AcceptedTicketServiceTest {
 	void deletionOfAUsedLine() throws Exception {
 		AcceptedTicket servimax = service.add(meal, sent("031", "Servimax Repas", "10"));
 		AcceptedTicket sodexo = service.add(gift, sent("042", "Sodexo Cadeau", "0"));
-		when(scanned.countByAcceptedTicket(servimax)).thenReturn(3L);
+		when(uses.ofTicket(servimax)).thenReturn(3L);
 		Refusal refusal = service.deletionRefusal(servimax).get();
 		assertEquals("USED_BY_SALES", refusal.getReason());
 		assertEquals("Le ticket « Servimax Repas » (031) a déjà payé 3 vente(s) : il ne se supprime pas, désactivez-le.",

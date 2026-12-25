@@ -6,7 +6,9 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -19,6 +21,7 @@ import com.digithink.zsretail.core.model.GeneralSetup;
 import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.service.LocationService;
+import com.digithink.zsretail.core.service.GeneralSetupRowCheck;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -32,6 +35,41 @@ public class GeneralSetupAPI extends _BaseController<GeneralSetup, Long, General
 
 	@Autowired
 	private CustomerService customerService;
+
+	/**
+	 * 3.12.0: on a store whose payment methods are the head office's, and on a head office; null elsewhere, nothing more is
+	 * checked.
+	 */
+	@Autowired(required = false)
+	private GeneralSetupRowCheck paymentMethodSettings;
+
+	/** 3.12.0: the four settings of the payment methods' cards refused (GeneralSetupRowCheck); else as before. */
+	@Override
+	@PostMapping
+	public ResponseEntity<?> create(@RequestBody GeneralSetup setting) {
+		if (paymentMethodSettings != null) {
+			try {
+				paymentMethodSettings.checkRow(setting.getId(), setting.getCode());
+			} catch (IllegalStateException e) {
+				return refused(e);
+			}
+		}
+		return super.create(setting);
+	}
+
+	/** 3.12.0: as {@link #create}. */
+	@Override
+	@DeleteMapping("/{id}")
+	public ResponseEntity<?> deleteById(@PathVariable Long id) {
+		if (paymentMethodSettings != null) {
+			try {
+				paymentMethodSettings.checkRow(id, null);
+			} catch (IllegalStateException e) {
+				return refused(e);
+			}
+		}
+		return super.deleteById(id);
+	}
 
 	/**
 	 * Find GeneralSetup by code
@@ -75,23 +113,27 @@ public class GeneralSetupAPI extends _BaseController<GeneralSetup, Long, General
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(createErrorResponse(e.getMessage()));
         } catch (IllegalStateException e) {
-            if (e instanceof CodedRefusal) {
-                // 3.2.0: a refusal with a code (e.g. the store's drawer choice): {error, code, params}, shown by the
-                // front in the language of the screen
-                CodedRefusal refusal = (CodedRefusal) e;
-                Map<String, Object> body = new LinkedHashMap<>();
-                body.put("error", e.getMessage());
-                body.put("code", refusal.getCode());
-                body.put("params", refusal.getParams());
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
-            }
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(createErrorResponse(e.getMessage()));
+            return refused(e);
         } catch (Exception e) {
             String detailedMessage = getDetailedMessage(e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(createErrorResponse(detailedMessage));
         }
+    }
+
+    private ResponseEntity<?> refused(IllegalStateException e) {
+        if (e instanceof CodedRefusal) {
+            // 3.2.0: a refusal with a code (e.g. the store's drawer choice): {error, code, params}, shown by the
+            // front in the language of the screen
+            CodedRefusal refusal = (CodedRefusal) e;
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("error", e.getMessage());
+            body.put("code", refusal.getCode());
+            body.put("params", refusal.getParams());
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+        }
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(createErrorResponse(e.getMessage()));
     }
 
     private void updateLocationDefaultFlag(String locationCode) {

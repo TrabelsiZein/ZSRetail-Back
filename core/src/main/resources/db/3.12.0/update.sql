@@ -115,11 +115,54 @@ PRINT N'3.12.0 item-discount: the table item_discount is there, and on a head of
 GO
 -- <<< section item-discount
 
+-- >>> section ho-payment-methods
+-- 3.12.0 (ZEN): the payment methods managed from the head office (docs/modules/payment-methods-head-office.md). A head office
+-- only (guarded by ho_store); a store has nothing to add. Hibernate's form (HoPaymentMethodTablesTest). Can be run again.
+-- The list sent to the stores: one row once a user validated it, none before.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_payment_method_list', N'U') IS NULL
+	create table ho_payment_method_list (id bigint identity not null, changed_at datetime2 not null, validated_at datetime2 not null,
+		validated_by nvarchar(255) not null, version varchar(16) not null, primary key (id));
+GO
+-- The history: who changed what and when.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_payment_method_change', N'U') IS NULL
+	create table ho_payment_method_change (id bigint identity not null, action varchar(20) not null, changed_at datetime2 not null,
+		changed_by nvarchar(255) not null, changes nvarchar(MAX), method_code nvarchar(255), method_name nvarchar(255),
+		subject nvarchar(255), primary key (id));
+GO
+-- What each store's heartbeat tells of them: who decides, the version it applied, the version it refused and why.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'owner_payment_methods') IS NULL
+	alter table ho_store add owner_payment_methods varchar(20);
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'payment_methods_version') IS NULL
+	alter table ho_store add payment_methods_version varchar(16);
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'payment_methods_refused') IS NULL
+	alter table ho_store add payment_methods_refused varchar(16);
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'payment_methods_refusal') IS NULL
+	alter table ho_store add payment_methods_refusal nvarchar(1000);
+GO
+-- After the review: the codes of each store's fixed methods (cash, card, cheque...), told by its heartbeat, and the code each had
+-- before the head office's list replaced it: the head office's page shows them.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'payment_method_codes') IS NULL
+	alter table ho_store add payment_method_codes nvarchar(2000);
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL
+	PRINT N'3.12.0 ho-payment-methods: the tables ho_payment_method_list and ho_payment_method_change and the five columns of ho_store are there.';
+ELSE
+	PRINT N'3.12.0 ho-payment-methods: nothing to add on a store.';
+GO
+-- <<< section ho-payment-methods
+
 -- >>> section release-notes
 -- What the application shows of 3.12.0 (French), written again at each run. Empty until a step tells the users
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 -- ('3.12.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.12.0';
+GO
+INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
+('3.12.0', 'NEW', N'Siège et magasins : les modes de paiement, leurs tickets acceptés et quatre réglages de caisse (plafond espèces, ajout automatique des espèces, vérification de l''écart à la fermeture, validité d''un bon de retour) peuvent être gérés au siège, pour les magasins configurés pour le suivre. Rien ne part avant « Valider la liste ». Un mode absent de la liste du siège est désactivé au magasin, jamais supprimé. Sans ce réglage, un magasin ne change pas.'),
+('3.12.0', 'NEW', N'Modes de paiement gérés par le siège, à vérifier avant de brancher un magasin : le magasin garde ses modes fixes (espèces, carte, chèque…) et prend les codes du siège. Ce sont ces codes qu''il envoie à l''ERP à chaque clôture. Comparez donc les codes espèces, carte et chèque de chaque magasin avec la liste du siège avant de le brancher. La page « Modes de paiement » du siège indique ensuite, par magasin, chaque code remplacé : ancien code, nouveau code. Chaque liste appliquée est notée dans le Journal des événements du magasin.');
 GO
 -- <<< section release-notes
 

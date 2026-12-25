@@ -496,6 +496,22 @@ public class AdminEvents implements GeneralSetupChangeListener {
 				describe(p), "Mode de paiement " + text(p.getCode())));
 	}
 
+	/**
+	 * 3.12.0 (ZEN): the head office's list of payment methods changed something on this store: each thing replaced, before and
+	 * after ({@code changes}, French, from the store's PaymentMethodListTrace). Written by the heartbeat (no user), after the
+	 * list's commit. The details are cut to the column: the store's log has every line.
+	 */
+	public void paymentMethodsReceived(String version, List<String> changes) {
+		if (changes == null || changes.isEmpty()) {
+			return;
+		}
+		run("PAYMENT_METHODS_RECEIVED", () -> eventLog.write(NewEvent.of(EventCode.PAYMENT_METHODS_RECEIVED)
+				.subject("PAYMENT_METHODS", "Modes de paiement").change(null, version)
+				.details(EventLog.cut("Liste des modes de paiement du siège appliquée (version " + text(version) + "), "
+						+ changes.size() + (changes.size() > 1 ? " changements : " : " changement : ") + String.join(" ; ", changes)
+						+ ".", com.digithink.zsretail.core.eventlog.model.EventLogEntry.DETAILS_LENGTH))));
+	}
+
 	// ─── Ticket templates (3.5.0) ────────────────────────────────────
 
 	/**

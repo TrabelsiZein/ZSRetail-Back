@@ -90,6 +90,10 @@ public enum Installation {
 	LOYALTY_FROM_HEAD_OFFICE("A linked store whose loyalty program and members are the head office's.",
 			env -> NodeOwnership.isOwnedByHeadOffice(env, DataDomain.LOYALTY)),
 
+	/** 3.12.0: a linked store whose payment methods are the head office's (ownership.payment-methods=HEAD_OFFICE). */
+	PAYMENT_METHODS_FROM_HEAD_OFFICE("A linked store whose payment methods are the head office's.",
+			env -> NodeOwnership.isOwnedByHeadOffice(env, DataDomain.PAYMENT_METHODS)),
+
 	/** A linked store whose goods come from the head office by BL (ownership.supply=HEAD_OFFICE written in its file). */
 	SUPPLY_FROM_HEAD_OFFICE("A linked store whose goods come from the head office by BL (ownership.supply=HEAD_OFFICE"
 			+ " written in its file).", NodeOwnership::isSupplyFromHeadOffice),

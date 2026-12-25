@@ -115,6 +115,7 @@ class HeadOfficeHeartbeatAPITest {
 							row.setOwnerSupply((String) args[7]);
 							row.setReportedSalesUpstreams((String) args[8]);
 							row.setLoyaltyEnabled((Boolean) args[9]);
+							row.setOwnerPaymentMethods((String) args[10]);
 							return 1;
 						default:
 							throw new UnsupportedOperationException("Unexpected call: StoreRepository." + method.getName());
@@ -376,7 +377,7 @@ class HeadOfficeHeartbeatAPITest {
 			new HeadOfficeClient(restTemplate, setup, "http://ho:888/zsretail/api", "k", "2.1.0", withMode).heartbeat();
 			server.verify();
 		}
-		assertEquals("{\"appVersion\":\"2.1.0\",\"ownership\":{\"CATALOGUE\":\"LOCAL\",\"CUSTOMERS\":\"LOCAL\","
+		assertEquals("{\"appVersion\":\"2.1.0\",\"ownership\":{\"CATALOGUE\":\"LOCAL\",\"CUSTOMERS\":\"LOCAL\",\"PAYMENT_METHODS\":\"LOCAL\","
 				+ "\"PROMOTIONS\":\"HEAD_OFFICE\",\"LOYALTY\":\"LOCAL\",\"SUPPLY\":\"LOCAL\"},\"salesUpstreams\":[\"HEAD_OFFICE\"],"
 				+ "\"loyaltyEnabled\":true}", bodies.get(0));
 		assertEquals("{\"appVersion\":\"2.1.0\"}", bodies.get(1), "as before task 3.6");

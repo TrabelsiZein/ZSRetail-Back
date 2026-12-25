@@ -666,6 +666,7 @@ throws and, off, it builds and reads nothing. The rules:
 | Reception | a BL received | `RECEPTION_DONE` (Notable) | `DeliveryReceptionService.receive` |
 | Import | one run, its counts | `IMPORT_RUN` (Notable) | `DataImportService.executeImport` |
 | Payment method | created, changed, deleted | `PAYMENT_METHOD_SAVED`, `_DELETED` (Notable, new) | `PaymentMethodAPI` |
+| Payment method | the head office's list replaced something on the store (3.12.0): before and after, no user | `PAYMENT_METHODS_RECEIVED` (Alert, new) | `PaymentMethodsDownHandler` |
 | Loyalty | points adjusted by hand | `LOYALTY_POINTS_ADJUSTED` (Alert, new) | `LoyaltyService.adjustPoints`, `StoreLoyaltyNetwork.adjust` |
 | Loyalty | program created, changed, deactivated, deleted | `LOYALTY_PROGRAM_SAVED`, `_DELETED` (Notable, new) | `LoyaltyService` |
 

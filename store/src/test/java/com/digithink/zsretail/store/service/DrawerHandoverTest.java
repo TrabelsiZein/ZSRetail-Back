@@ -289,6 +289,34 @@ class DrawerHandoverTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0: a line whose code is no longer a payment method (renamed while the window was open) refuses the final"
+			+ " closing, nothing saved; never saved as cash")
+	void unknownMethodRefused() throws Exception {
+		CashierSession session = closed(amira, 10, null);
+		meal.setCode("TICKET_RESTO"); // the head office's list, or the admin, renamed it after the window read "TR"
+		CashMovementException refused = assertThrows(CashMovementException.class, () -> verify(session, "NONE", null));
+		assertEquals("FINAL_CLOSING_METHOD_UNKNOWN", refused.getCode());
+		assertEquals("TR", refused.getParams().get("code"));
+		assertEquals(SessionStatus.CLOSED, session.getStatus());
+		assertNull(session.getResponsibleClosureCash());
+		assertTrue(counts.isEmpty() && withdrawals.isEmpty());
+
+		// The cash renamed: its old code is no method either (it was saved as cash, and counted as 0 for the withdrawal)
+		meal.setCode("TR");
+		cash.setCode("ESPECES");
+		refused = assertThrows(CashMovementException.class, () -> verify(session, "ALL", null));
+		assertEquals("ESP", refused.getParams().get("code"));
+		assertTrue(counts.isEmpty() && withdrawals.isEmpty());
+
+		// A line without an amount is not saved: its code is not looked at, as before
+		cash.setCode("ESP");
+		service.verifySession(session.getId(), 100.0, null, karim, Arrays.asList(line("ESP", 100.0), line("GONE", 0.0)), "NONE",
+				null);
+		assertEquals(SessionStatus.TERMINATED, session.getStatus());
+		assertEquals(1, counts.size());
+	}
+
+	@Test
 	@DisplayName("The amount: above 0, not above the cash counted (equal passes); a session with no cash takes nothing")
 	void amountLimits() {
 		for (Double amount : new Double[] { null, 0.0, -1.0, 0.0004, 100.001 }) {
