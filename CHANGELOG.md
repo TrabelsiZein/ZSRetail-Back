@@ -174,6 +174,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   counted, `taxStampAmount` (0 without one); the new one counts from the next ticket. Only an amount really in force is taken: the
   present one, or one that a change replaced in the last 24 hours (the settings' change log); for any other the server uses its own. A
   till that does not send it works as before.
+- **A store created with a large catalogue is really prepared** (found on the screen test of 3.12.0): the hook after the save called Spring's
+  own `resume()`, which does nothing, so the preparation never started; the same when the point of a store changed. The thread now also
+  looks every minute for a store that waits, and a Java error is said in the log and on the Stores page like any failure, then tried
+  again. Measured on ZEN's 172,640 items: saved in 0.2 s, prepared in about 40 s.
 - **A return of a ticket with a ticket discount of an amount gives back what the goods were paid**, no longer a part of the fiscal stamp's
   share: goods 200, stamp 1, "30 off", paid 171: 170.000, not 170.149, in one return or in several. A ticket promotion in % sold before
   3.12.0, taken off the stamp too (180.900 paid): 179.900, not 180.000, and the return says 10.05 %. A ticket of 3.12.0 in % and a ticket
