@@ -101,6 +101,7 @@ written only when the event log stores it:
 - `SELLER_REACTIVATED`
 - `SELLER_DELETED`
 - `SELLER_CARD_REPLACED` (old and new number)
+- `SELLERS_REFUSED` (3.12.0, subject `SELLERS`, alert): such a list refused whole, with the reason; the store keeps its sellers.
 - `SELLERS_RECEIVED` (3.12.0, subject `SELLERS`): a list of the headoffice changed something here, a line per seller
 
 ## The seller of a ticket line (B3, B4)
@@ -221,14 +222,16 @@ headoffice; `sellerEnabled` stays false there).
 3. **A store receives its whole list**: the active sellers addressed to it. A seller of the store that is not in it becomes inactive, never
    deleted: a seller removed from the store, switched off, or the store's own. The old tickets, the held ones and the returns keep him; a held
    ticket is paid with him.
-4. **Same code and same name** (capitals and spaces apart; an accent makes another name): the same person, taken over with his history. His old
+4. **Same code and same name** (capitals, accents and extra spaces apart): the same person, taken over with his history. His old
    card is not read any more.
 5. **Same code, another name**: not applied. The store's own seller stays as he is, active, and the headoffice shows him. To settle it: give the
-   headoffice's seller the same name (it is the same person), or switch him off and create him with another code (the store's own is then
-   absent from the list: inactive). The other sellers of the list are applied.
+   headoffice's seller the same name (it is the same person); or, two persons, give the headoffice's seller another code and add the store's
+   one to the list (else the store's own is absent from it: inactive). Once the list is validated, the code is locked: switch him off and
+   create both with other codes. The other sellers of the list are applied.
 6. **A name changed at the headoffice is still the same person**: each seller has a hidden key, kept on the store's row
    (`seller.head_office_key`). The names are compared only for a row that has not this key.
-7. **The cards** start at `VND-900001` at the headoffice (`SellerCardNumbers`); a store's own ones stay below. An old card never reads as
+7. **The cards** start at `VND-900001` at the headoffice (`SellerCardNumbers`); a store's own ones stay below, also back in `LOCAL` with
+   the headoffice's in its list (past `VND-899999`: the lowest free number). An old card never reads as
    somebody else in another store. A number an item, a loyalty card, a convention card or a badge known at the headoffice has is skipped.
 8. **After the validation** a seller's code does not change any more (409 `SELLER_CODE_LOCKED`) and he is not deleted (409
    `SELLER_DELETE_LOCKED`): he is switched off.
@@ -241,7 +244,8 @@ headoffice; `sellerEnabled` stays false there).
 ### The headoffice (`headoffice.seller`)
 
 Tables (`db/3.12.0/update.sql`, section `sellers-from-headoffice`): `ho_seller` (key, code, name, card, active), `ho_seller_store` (no row:
-every store), `ho_seller_list` (the validation), `ho_seller_report` (what each store last told), `ho_store.owner_sellers`.
+every store), `ho_seller_list` (the validation), `ho_seller_report` (what each store last told), `ho_seller_change` (the history),
+`ho_store.owner_sellers`.
 
 API `/admin/headoffice/sellers`. Rights, given to ADMIN with the switch only: `read:admin-headoffice-sellers`,
 `write:admin-headoffice-sellers` (it reads too). Refusals `{error, code, params}`, 403 `SELLER_FORBIDDEN` `{permission}`.
@@ -251,6 +255,7 @@ API `/admin/headoffice/sellers`. Rights, given to ADMIN with the switch only: `r
 | `GET /` | read | `[{id, code, name, cardNumber, active, allStores, storeIds, codeLocked}]`, active first, then by name |
 | `GET /{id}` | read | one of them |
 | `GET /state` | read | `{validated, validatedAt, validatedBy}` |
+| `GET /history?page=0&size=50` | read | `{total, page, size, rows}`, the last change first, at most 200 a page, below |
 | `GET /stores` | read, or `read:admin-headoffice-stores` | every store, below |
 | `POST /` `{code, name, allStores, storeIds}` | write | the new seller; no store named: every store |
 | `PUT /{id}` `{code, name, allStores, storeIds}` | write | the seller; no store named: unchanged |
@@ -261,6 +266,11 @@ API `/admin/headoffice/sellers`. Rights, given to ADMIN with the switch only: `r
 
 The refusals of a store's page (`SELLER_CODE_...`, `SELLER_NAME_...`, `SELLER_CODE_TAKEN`, `SELLER_NOT_FOUND`), and 400
 `SELLER_STORES` (neither every store nor one, or an unknown one). Every change is in the headoffice's log with its user.
+
+**The history** (`HoSellerHistory`, written in the transaction of the change; nothing when nothing changed). The event log is a store's
+(`eventlog.enabled` stops the start of a headoffice): the headoffice keeps a history of its own, as for the payment methods. A row:
+`{id, changedAt, changedBy, action, sellerCode, sellerName, changes}`, `action` `VALIDATED`, `CREATED`, `CHANGED`, `SWITCHED_ON`,
+`SWITCHED_OFF`, `CARD_REPLACED`, `DELETED`, `changes` `[{field, old, new}]` on `code`, `name`, `cardNumber`, `stores` (their codes, or `ALL`).
 
 A store of `GET /stores`: `{storeId, code, name, active, lastContact, state, toldAt, reason, details, mandatory, conflicts, expected}`; what is
 not known is absent.
@@ -285,9 +295,25 @@ store told).
 - One record of the copies down `SELLERS`: the whole list of this store (`SellerListDTO`), its version made from its content. The heartbeat
   answer tells the version; another one than the store's: pulled at once, before the settings (a seller made mandatory needs the sellers).
 - Written whole in one transaction, or not at all. Each start asks once more.
+- Its event log: `SELLERS_RECEIVED` (what the list changed) and `SELLERS_REFUSED` (why; once for the same list and reason, a restart
+  included). A technical error is not a refusal: it is in the log and in the state below.
 - `GET /sellers/head-office-state` (`read:admin-sellers`; 404 where the store decides): `{state, version, receivedAt, conflicts, reason,
   details}`; `state` `RECEIVED`, `WAITING`, `REFUSED`, `ERROR`, `HEAD_OFFICE_NOT_READY` (not validated, or an older headoffice),
   `HEAD_OFFICE_OFF` (no `seller.enabled=true` there: the store keeps its sellers).
+
+### The screens (front `libs/ho-sellers.js`, `tools/ho-sellers-check.mjs`)
+
+- **One page**, `SellersManagement.vue`, for the headoffice (`/headoffice/settings/sellers`, menu Paramètres) and the stores. The
+  headoffice adds: the state of the list, the tabs Vendeurs, Magasins and Historique (the payment methods' components), the stores of a
+  seller (`PromotionStoresField`, a store that manages its own sellers cannot be chosen, as for the promotions), where each store is
+  with him, a box per row to print several cards. The states are read again every 30 seconds.
+- **"Aperçu et validation"** opens a large window (`SellerStores.vue`): per store, who is created, taken over, switched off or has another
+  name, and whether the store will refuse. "Valider la liste" then asks, and says that the old cards stop working.
+- The Stores page: an orange badge while a store has not the list, the state and its reason in the details, "Vendeurs" among what the
+  headoffice manages.
+- **A store that follows**: the page is read only, with the state of the list in one message. Its cards can still be printed.
+- **The till** is unchanged: a `VND-` card it does not know makes it read the sellers once more, so a new card works without reloading the
+  page. The lines of the ticket are not touched.
 - Every change of `/sellers` (POST, PUT, DELETE, a new card) is 409 `SELLER_HEAD_OFFICE_DECIDES`, the headoffice reachable or not.
 
 **What a store tells**, in its heartbeat, only when the headoffice does not have it (its mark): the code, the name, the state and the key of each

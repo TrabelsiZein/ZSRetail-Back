@@ -1,5 +1,6 @@
 package com.digithink.zsretail.core.seller;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -103,13 +104,14 @@ public final class SellerListPlan {
 		return found;
 	}
 
-	/** The capitals and the spaces apart; an accent makes another name. */
+	/** The capitals, the accents and the spaces too many apart. */
 	public static boolean sameName(String one, String two) {
 		return words(one).equals(words(two));
 	}
 
 	private static String words(String name) {
-		return name == null ? "" : name.trim().replaceAll("[\\s\\u00A0]+", " ").toUpperCase(Locale.ROOT);
+		return name == null ? "" : Normalizer.normalize(name, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
+				.replaceAll("[\\s\\u00A0]+", " ").trim().toUpperCase(Locale.ROOT);
 	}
 
 	private static String upper(String code) {

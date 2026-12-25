@@ -192,6 +192,9 @@ public class SellersDownHandler implements DownHandler {
 		} catch (SellerListWriter.Refused refusal) {
 			Outcome outcome = transactions.execute(status -> {
 				Outcome kept = outcome().orElse(new Outcome());
+				if (version == null || !version.equals(kept.getRefusedVersion()) || !refusal.getReason().equals(kept.getReason())) {
+					events.refused(version, refusal.getReason());
+				}
 				kept.setRefusedVersion(version);
 				kept.setReason(refusal.getReason());
 				kept.setDetails(new LinkedHashMap<>(refusal.getDetails()));

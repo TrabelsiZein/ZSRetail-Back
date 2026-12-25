@@ -35,7 +35,7 @@ Nothing in the code contradicts them. Three points needed a choice:
 ## What is new
 
 - `ownership.sellers` (store), `seller.enabled` on a headoffice, `GET /config`: `ownership.SELLERS`, `headOfficeSellersEnabled`.
-- Headoffice: the tables `ho_seller`, `ho_seller_store`, `ho_seller_list`, `ho_seller_report`, `ho_store.owner_sellers`; the API
+- Headoffice: the tables `ho_seller`, `ho_seller_store`, `ho_seller_list`, `ho_seller_change`, `ho_seller_report`, `ho_store.owner_sellers`; the API
   `/admin/headoffice/sellers`; two rights.
 - The list is **one per store**: the active sellers addressed to it.
 - `SellerListPlan` (core): what a list does to the sellers of a store. The store applies it; the headoffice runs the same rules on what
@@ -50,4 +50,6 @@ Nothing in the code contradicts them. Three points needed a choice:
 3. **S3, the store**: the plan, the writer, the handler, the heartbeat, read-only API, back to `LOCAL`.
 4. **S4, the state of the stores** at the headoffice, before and after the validation.
 5. **S5, the tests by the real path**, the guards, the script, the docs.
-6. The front, after Zein's review of the back end.
+6. The front, after Zein's review of the back end: built on 2026-12-25 (`modules/sellers.md`, "The screens"), with five checks on the
+   back end: a store never makes a card from 900001 on; a name is the same without its accents; the history of the headoffice and
+   `SELLERS_REFUSED`; the reference files; `update.sql` run twice on SQL Server, on a database of a headoffice and on a store's.

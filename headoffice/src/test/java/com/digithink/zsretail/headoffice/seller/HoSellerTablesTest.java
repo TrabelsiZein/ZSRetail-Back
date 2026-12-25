@@ -35,7 +35,8 @@ import com.digithink.zsretail.headoffice.seller.model.HoSellerStore;
  */
 class HoSellerTablesTest {
 
-	private static final Class<?>[] ENTITIES = { HoSeller.class, HoSellerStore.class, HoSellerList.class, HoSellerReport.class };
+	private static final Class<?>[] ENTITIES = { HoSeller.class, HoSellerStore.class, HoSellerList.class, HoSellerReport.class,
+			com.digithink.zsretail.headoffice.seller.model.HoSellerChange.class };
 
 	@Test
 	@DisplayName("The section holds every statement Hibernate writes for its tables, each guarded")

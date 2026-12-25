@@ -87,6 +87,7 @@ final class AdminLabels {
 		r.put("read:admin-erp-jobs", "Tâches ERP");
 		r.put("read:admin-event-log", "Journal des événements");
 		r.put("read:admin-general-setup", "Configuration générale");
+		r.put("read:admin-headoffice-sellers", "Vendeurs des magasins (consulter)");
 		r.put("read:admin-headoffice-store-orders", "Commandes des magasins (consulter)");
 		r.put("read:admin-headoffice-store-settings", "Réglages des magasins (consulter)");
 		r.put("read:admin-holink-deliveries", "Réceptions du headoffice");
@@ -152,6 +153,7 @@ final class AdminLabels {
 		r.put("write:admin-conventions", "Conventions (créer, modifier, gérer les cartes)");
 		r.put("write:admin-customers", "Clients (modifier)");
 		r.put("write:admin-data-import", "Import données (exécuter)");
+		r.put("write:admin-headoffice-sellers", "Vendeurs des magasins (modifier, valider)");
 		r.put("write:admin-headoffice-store-orders", "Commandes des magasins (poster, rejeter, relancer)");
 		r.put("write:admin-headoffice-store-settings", "Réglages des magasins (modifier, renvoyer)");
 		r.put("write:admin-headoffice-voucher-holds", "Bons entre magasins (libérer une réservation)");

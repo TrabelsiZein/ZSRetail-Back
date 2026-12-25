@@ -26,6 +26,7 @@ import com.digithink.zsretail.core.seller.SellerRefusal;
 import com.digithink.zsretail.core.seller.SellerRules;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
 import com.digithink.zsretail.headoffice.seller.model.HoSeller;
+import com.digithink.zsretail.headoffice.seller.model.HoSellerChange.Action;
 import com.digithink.zsretail.headoffice.seller.model.HoSellerStore;
 import com.digithink.zsretail.headoffice.seller.repository.HoSellerRepository;
 import com.digithink.zsretail.headoffice.seller.repository.HoSellerStoreRepository;
@@ -54,15 +55,17 @@ public class HoSellers {
 	private final HoSellerRepository sellers;
 	private final HoSellerStoreRepository targets;
 	private final HoSellerLists lists;
+	private final HoSellerHistory history;
 	private final StoreRepository stores;
 	private final EntityManager entities;
 	private final TransactionTemplate transaction;
 
-	public HoSellers(HoSellerRepository sellers, HoSellerStoreRepository targets, HoSellerLists lists, StoreRepository stores,
-			EntityManager entities, PlatformTransactionManager transactions) {
+	public HoSellers(HoSellerRepository sellers, HoSellerStoreRepository targets, HoSellerLists lists, HoSellerHistory history,
+			StoreRepository stores, EntityManager entities, PlatformTransactionManager transactions) {
 		this.sellers = sellers;
 		this.targets = targets;
 		this.lists = lists;
+		this.history = history;
 		this.stores = stores;
 		this.entities = entities;
 		this.transaction = new TransactionTemplate(transactions);
@@ -98,6 +101,7 @@ public class HoSellers {
 			seller.setUpdatedBy(user);
 			sellers.saveAndFlush(seller);
 			replaceStores(seller.getId(), chosen);
+			history.changed(user, Action.CREATED, null, history.fields(seller, chosen));
 			log.info("Sellers of the stores: {} ({}) created by {}, card {}, {}", seller.getCode(), seller.getName(), user,
 					seller.getCardNumber(), chosen);
 			return seller;
@@ -118,10 +122,12 @@ public class HoSellers {
 			StoreTargets chosen = stores(asked, before);
 			log.info("Sellers of the stores: {} ({}, {}) becomes {} ({}, {}), by {}", seller.getCode(), seller.getName(), before, code,
 					name, chosen, user);
+			Map<String, String> was = history.fields(seller, before);
 			seller.setCode(code);
 			seller.setName(name);
 			seller.setUpdatedBy(user);
 			replaceStores(id, chosen);
+			history.changed(user, Action.CHANGED, was, history.fields(seller, chosen));
 			return seller;
 		});
 	}
@@ -130,6 +136,11 @@ public class HoSellers {
 	public Map<String, Object> setActive(long id, boolean active, String user) {
 		return change(() -> {
 			HoSeller seller = find(id);
+			if (active(seller) == active) {
+				return seller;
+			}
+			Map<String, String> same = history.fields(seller, storesOf(id));
+			history.changed(user, active ? Action.SWITCHED_ON : Action.SWITCHED_OFF, same, same);
 			seller.setActive(active);
 			seller.setUpdatedBy(user);
 			log.info("Sellers of the stores: {} ({}) switched {} by {}", seller.getCode(), seller.getName(), active ? "on" : "off", user);
@@ -142,10 +153,12 @@ public class HoSellers {
 		return change(() -> {
 			HoSeller seller = find(id);
 			String before = seller.getCardNumber();
+			Map<String, String> was = history.fields(seller, storesOf(id));
 			seller.setCardNumber(SellerCardNumbers.nextOfHeadOffice(sellers.cardNumbers(), entities));
 			seller.setUpdatedBy(user);
 			log.info("Sellers of the stores: {} ({}), card {} -> {} by {}", seller.getCode(), seller.getName(), before,
 					seller.getCardNumber(), user);
+			history.changed(user, Action.CARD_REPLACED, was, history.fields(seller, storesOf(id)));
 			return seller;
 		});
 	}
@@ -160,6 +173,7 @@ public class HoSellers {
 						+ " more: the list was validated and the stores may have him on their tickets. Switch him off instead.", "code",
 						seller.getCode());
 			}
+			history.changed(user, Action.DELETED, history.fields(seller, storesOf(id)), null);
 			targets.deleteAll(targets.findBySellerId(id));
 			sellers.delete(seller);
 			log.info("Sellers of the stores: {} ({}) deleted by {}", seller.getCode(), seller.getName(), user);

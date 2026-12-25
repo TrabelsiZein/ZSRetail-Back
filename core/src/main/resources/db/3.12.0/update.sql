@@ -256,6 +256,12 @@ IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_seller_list', N'U
 	create table ho_seller_list (id bigint identity not null, validated_at datetime2 not null, validated_by nvarchar(255) not null,
 		primary key (id));
 GO
+-- The history: who changed what and when.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_seller_change', N'U') IS NULL
+	create table ho_seller_change (id bigint identity not null, action varchar(20) not null, changed_at datetime2 not null,
+		changed_by nvarchar(255) not null, changes nvarchar(MAX), seller_code nvarchar(20), seller_name nvarchar(100),
+		primary key (id));
+GO
 -- What each store that follows last told of its sellers: one row per store.
 IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_seller_report', N'U') IS NULL
 	create table ho_seller_report (store_id bigint not null, mark varchar(16) not null, report nvarchar(MAX) not null,
@@ -270,7 +276,7 @@ IF OBJECT_ID(N'seller', N'U') IS NOT NULL AND COL_LENGTH(N'seller', N'head_offic
 	alter table seller add head_office_key varchar(36);
 GO
 IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL
-	PRINT N'3.12.0 sellers-from-headoffice: the four tables ho_seller, ho_seller_store, ho_seller_list and ho_seller_report and the column ho_store.owner_sellers are there.';
+	PRINT N'3.12.0 sellers-from-headoffice: the five tables ho_seller, ho_seller_store, ho_seller_list, ho_seller_change and ho_seller_report and the column ho_store.owner_sellers are there.';
 ELSE IF COL_LENGTH(N'seller', N'head_office_key') IS NOT NULL
 	PRINT N'3.12.0 sellers-from-headoffice: the column seller.head_office_key is there.';
 ELSE

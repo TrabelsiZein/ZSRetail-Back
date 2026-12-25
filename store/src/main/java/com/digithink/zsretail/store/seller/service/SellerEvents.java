@@ -12,6 +12,7 @@ import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.eventlog.EventCode;
 import com.digithink.zsretail.core.eventlog.model.EventLogEntry;
 import com.digithink.zsretail.core.eventlog.service.AdminEvents;
+import com.digithink.zsretail.core.seller.SellerListPlan;
 import com.digithink.zsretail.core.eventlog.service.EventLog;
 import com.digithink.zsretail.core.eventlog.service.NewEvent;
 import com.digithink.zsretail.store.seller.model.Seller;
@@ -85,6 +86,16 @@ public class SellerEvents {
 						+ (notApplied == 0 ? "" : ", " + notApplied + (notApplied > 1 ? " vendeurs non appliqués" : " vendeur non appliqué")
 								+ " (code déjà utilisé ici pour un autre nom)")
 						+ " : " + String.join(" ; ", changes) + ".", EventLogEntry.DETAILS_LENGTH))));
+	}
+
+	/** 3.12.0 (ZEN): the head office's list refused whole; the store keeps its sellers. */
+	public void refused(String version, String reason) {
+		run(EventCode.SELLERS_REFUSED, () -> eventLog.write(NewEvent.of(EventCode.SELLERS_REFUSED).subject("SELLERS", "Vendeurs")
+				.change(null, reason).details("Liste des vendeurs du headoffice refusée (version " + version + ") : "
+						+ (SellerListPlan.NO_ACTIVE_SELLER.equals(reason)
+								? "elle ne laisse aucun vendeur actif dans ce magasin, où le vendeur est obligatoire"
+								: "ce magasin ne sait pas la lire, sa version est plus ancienne que celle du headoffice")
+						+ ". Le magasin garde ses vendeurs.")));
 	}
 
 	private static String label(Seller s) {

@@ -371,7 +371,7 @@ class SellersRoundTripTest {
 			file.put("node.type", "HEAD_OFFICE");
 			file.put("seller.enabled", "true");
 			office = JpaContext.start("sellers_office", "headoffice", file, users, CopiesDownFeed.class, HoSellerLists.class,
-					HoSellers.class, HoSellerAPI.class);
+					HoSellers.class, HoSellerHistory.class, HoSellerAPI.class);
 		}
 		empty(office);
 	}
@@ -588,6 +588,76 @@ class SellersRoundTripTest {
 	}
 
 	@Test
+	@DisplayName("Back to LOCAL with VND-900005 in its list: the store never makes a card in the headoffice's part, not even after its last"
+			+ " number; the numbers the till reads otherwise are skipped")
+	void cardsOfAStoreBackToLocal() {
+		StoreSide one = open("S1", false);
+		SellerRepository sellers = one.sellers();
+		for (String card : Arrays.asList("VND-000001", "VND-900000", "VND-900005")) {
+			Seller seller = new Seller();
+			seller.setCode("C" + card.substring(4));
+			seller.setName(card);
+			seller.setCardNumber(card);
+			sellers.save(seller);
+		}
+		one.own("N1", "Nour");
+		assertEquals("VND-000002", one.seller("N1").getCardNumber(), "past 900000: the lowest free number");
+		long id = one.own("N2", "Nadia");
+		assertEquals("VND-000003", one.seller("N2").getCardNumber());
+		ok(one.page().newCard(id));
+		assertEquals("VND-000004", one.seller("N2").getCardNumber());
+		sellers.delete(one.seller("C900000"));
+		one.own("N3", "Nizar");
+		assertEquals("VND-000005", one.seller("N3").getCardNumber());
+	}
+
+	@Test
+	@DisplayName("The same name: capitals, accents and extra spaces apart")
+	void sameName() {
+		for (String[] pair : new String[][] { { "Émilie  Lefèvre", " emilie LEFEVRE " }, { "Zoé\u00A0Ben Ali", "ZOE BEN ALI" },
+				{ "François", "Franc\u0327ois" }, { "أمل", "امل" } }) {
+			assertTrue(com.digithink.zsretail.core.seller.SellerListPlan.sameName(pair[0], pair[1]), pair[0]);
+		}
+		for (String[] pair : new String[][] { { "Emilie", "Emile" }, { "Ben Ali", "Benali" }, { "Amel", "" } }) {
+			assertFalse(com.digithink.zsretail.core.seller.SellerListPlan.sameName(pair[0], pair[1]), pair[0]);
+		}
+		StoreSide one = open("S1");
+		long emilie = one.own("E1", "Emilie Lefevre");
+		create("E1", "Émilie Lefèvre");
+		validate();
+		one.beat();
+		assertEquals(emilie, one.seller("E1").getId().longValue());
+		assertEquals("Émilie Lefèvre true", one.seller("E1").getName() + " " + one.seller("E1").getActive());
+	}
+
+	@Test
+	@DisplayName("The history of the headoffice: created, changed, switched off and on, new card, validated; nothing when nothing changed")
+	void history() {
+		store("S1");
+		long amel = create("A1", "Amel");
+		update(amel, "A1", "Amel B", "S1");
+		update(amel, "A1", "Amel B", "S1");
+		active(amel, false);
+		active(amel, false);
+		active(amel, true);
+		ok(api().newCard(amel));
+		ok(api().delete(create("Z1", "Zied")));
+		validate();
+		validate();
+		Map<?, ?> page = ok(api().history(0, 50));
+		List<String> lines = ((List<?>) page.get("rows")).stream().map(Map.class::cast).map(row -> row.get("action") + " "
+				+ row.get("sellerCode") + " " + row.get("changedBy") + " " + row.get("changes")).collect(Collectors.toList());
+		Collections.reverse(lines);
+		assertEquals(Arrays.asList("CREATED A1 zen [{field=code, new=A1}, {field=name, new=Amel}, {field=cardNumber, new=VND-900001},"
+				+ " {field=stores, new=ALL}]", "CHANGED A1 zen [{field=name, old=Amel, new=Amel B}, {field=stores, old=ALL, new=S1}]",
+				"SWITCHED_OFF A1 zen []", "SWITCHED_ON A1 zen []",
+				"CARD_REPLACED A1 zen [{field=cardNumber, old=VND-900001, new=VND-900002}]",
+				"CREATED Z1 zen [{field=code, new=Z1}, {field=name, new=Zied}, {field=cardNumber, new=VND-900003}, {field=stores, new=ALL}]",
+				"DELETED Z1 zen [{field=code, old=Z1}, {field=name, old=Zied}, {field=cardNumber, old=VND-900003}, {field=stores, old=ALL}]",
+				"VALIDATED null zen []"), lines);
+	}
+
+	@Test
 	@DisplayName("Same code, same name (capitals and spaces apart): the same seller, his tickets kept, his card replaced. Same code,"
 			+ " another name: not applied, the store's own stays, shown at the head office until it is settled there")
 	void sameCode() {
@@ -674,6 +744,12 @@ class SellersRoundTripTest {
 		int pulls = one.pulls;
 		one.beat();
 		assertEquals(pulls, one.pulls, "refused: not asked at each heartbeat");
+		one.restart(true);
+		one.beat();
+		List<NewEvent> refusals = one.events.stream().filter(event -> event.getCode().name().equals("SELLERS_REFUSED"))
+				.collect(Collectors.toList());
+		assertEquals(1, refusals.size(), "in the store's event log once, a restart included");
+		assertTrue(refusals.get(0).getDetails().contains("aucun vendeur actif"), refusals.get(0).getDetails());
 
 		update(amel, "A1", "Amel", "S1", "S2");
 		one.beat();
@@ -896,7 +972,7 @@ class SellersRoundTripTest {
 	void rights() {
 		long amel = create("A1", "Amel");
 		when(users.currentUserHasPermission(anyString())).thenReturn(false);
-		for (ResponseEntity<?> answer : Arrays.asList(api().list(), api().get(amel), api().state(), api().stores(),
+		for (ResponseEntity<?> answer : Arrays.asList(api().list(), api().get(amel), api().state(), api().stores(), api().history(0, 50),
 				api().create(asked("B1", "B")), api().update(amel, asked("A1", "B")), api().active(amel, null), api().newCard(amel),
 				api().delete(amel), api().validate())) {
 			assertEquals("403 SELLER_FORBIDDEN", refusal(answer));

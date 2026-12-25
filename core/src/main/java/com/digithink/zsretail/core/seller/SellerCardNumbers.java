@@ -39,25 +39,42 @@ public final class SellerCardNumbers {
 		return Long.parseLong(digits);
 	}
 
-	/** The next free number of a store, after the highest of its own cards; the ones of a head office do not count. */
+	/**
+	 * The next free number of a store, after the highest of its own cards; the ones of a head office do not count. Never in the head
+	 * office's part, which would be a future card of somebody else: past the end, the lowest free number.
+	 */
 	public static String nextOfStore(Collection<String> cards, EntityManager em) {
-		return next(0, cards.stream().mapToLong(card -> sequence(upper(card))).filter(n -> n < HEAD_OFFICE_FIRST).max().orElse(0),
-				cards, em);
+		Set<String> taken = taken(cards, em);
+		long next = free(cards.stream().mapToLong(card -> sequence(upper(card))).filter(n -> n < HEAD_OFFICE_FIRST).max().orElse(0),
+				taken);
+		if (next >= HEAD_OFFICE_FIRST) {
+			next = free(0, taken);
+		}
+		if (next >= HEAD_OFFICE_FIRST) {
+			throw new IllegalStateException("No seller card number is free below " + number(HEAD_OFFICE_FIRST) + ".");
+		}
+		return number(next);
 	}
 
 	/** The next free number of a head office, after the highest it made. */
 	public static String nextOfHeadOffice(Collection<String> cards, EntityManager em) {
-		return next(HEAD_OFFICE_FIRST - 1, cards.stream().mapToLong(card -> sequence(upper(card))).max().orElse(0), cards, em);
+		return number(free(Math.max(HEAD_OFFICE_FIRST - 1, cards.stream().mapToLong(card -> sequence(upper(card))).max().orElse(0)),
+				taken(cards, em)));
 	}
 
-	private static String next(long before, long highest, Collection<String> cards, EntityManager em) {
+	private static Set<String> taken(Collection<String> cards, EntityManager em) {
 		Set<String> taken = readElsewhere(em);
 		addUpper(taken, cards);
-		long next = Math.max(before, highest) + 1;
+		return taken;
+	}
+
+	/** The first number after this one that nothing has. */
+	private static long free(long after, Set<String> taken) {
+		long next = after + 1;
 		while (taken.contains(number(next))) {
 			next++;
 		}
-		return number(next);
+		return next;
 	}
 
 	/** The numbers of the range the till reads as something else (upper-cased). */

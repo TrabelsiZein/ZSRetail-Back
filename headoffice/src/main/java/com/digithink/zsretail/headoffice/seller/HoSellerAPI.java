@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
@@ -54,12 +55,15 @@ public class HoSellerAPI {
 
 	private final HoSellers sellers;
 	private final HoSellerLists lists;
+	private final HoSellerHistory history;
 	private final StoreRepository stores;
 	private final CurrentUserProvider users;
 
-	public HoSellerAPI(HoSellers sellers, HoSellerLists lists, StoreRepository stores, CurrentUserProvider users) {
+	public HoSellerAPI(HoSellers sellers, HoSellerLists lists, HoSellerHistory history, StoreRepository stores,
+			CurrentUserProvider users) {
 		this.sellers = sellers;
 		this.lists = lists;
+		this.history = history;
 		this.stores = stores;
 		this.users = users;
 	}
@@ -79,6 +83,12 @@ public class HoSellerAPI {
 	@GetMapping("/state")
 	public ResponseEntity<?> state() {
 		return read(this::validation);
+	}
+
+	/** Who changed what and when, the last change first (HoSellerHistory#page). */
+	@GetMapping("/history")
+	public ResponseEntity<?> history(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+		return read(() -> history.page(page, size));
 	}
 
 	/** Every store by code ({@link StoreSellersState}). No question to the stores: what their heartbeats told. */

@@ -120,7 +120,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   applied, shown at the headoffice; absent from the list: inactive, never deleted. A list that leaves a store without an active seller while
   one is mandatory is refused there. The store only consults (409 `SELLER_HEAD_OFFICE_DECIDES`); offline it keeps its last list; back to
   `LOCAL` it keeps it and edits it. API `/admin/headoffice/sellers` and `GET /sellers/head-office-state`, rights
-  `read:admin-headoffice-sellers` and `write:admin-headoffice-sellers`, event `SELLERS_RECEIVED`
+  `read:admin-headoffice-sellers` and `write:admin-headoffice-sellers`, events `SELLERS_RECEIVED` and
+  `SELLERS_REFUSED`, a history at the headoffice (`GET /history`: who changed what). The same name:
+  capitals, accents and extra spaces apart. A store back to `LOCAL` never makes a card from `VND-900001` on
   (`docs/modules/sellers.md`, "Sellers from the headoffice"). A store without the line is unchanged.
 
 ### Before deployment (a database at 3.11.0)
@@ -216,8 +218,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ### DB script
 - `db/3.12.0/update.sql`, section `headoffice-word`: the name saved with a ticket template received from the head office (shown on the
   page "Modèles de tickets") becomes "headoffice". Can be run again.
-- Section `sellers-from-headoffice`: on a headoffice the tables `ho_seller`, `ho_seller_store`, `ho_seller_list`, `ho_seller_report`, created
-  empty, and the column `ho_store.owner_sellers`; on a store the column `seller.head_office_key`. **A database already at 3.12.0 runs the
+- Section `sellers-from-headoffice`: on a headoffice the tables `ho_seller`, `ho_seller_store`, `ho_seller_list`, `ho_seller_change`,
+  `ho_seller_report`, created empty, and the column `ho_store.owner_sellers`; on a store the column `seller.head_office_key`. **A database already at 3.12.0 runs the
   script again**, a store and a headoffice.
 - Section `item-speed`, three indexes on `item` for the POS search and the items list (`ix_item_pos_name`, `ix_item_pos_place`,
   `ix_item_lines`): 1.5 s to create and 34 MB with 172,641 items. **A database already at 3.12.0 runs the script again**, a store

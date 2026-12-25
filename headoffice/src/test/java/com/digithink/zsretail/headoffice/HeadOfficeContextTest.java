@@ -67,11 +67,11 @@ class HeadOfficeContextTest {
 	}
 
 	@Test
-	@DisplayName("The sellers of the stores: seller.enabled=true, the ten addresses and the stores' pull; without it: no address (404),"
+	@DisplayName("The sellers of the stores: seller.enabled=true, the eleven addresses and the stores' pull; without it: no address (404),"
 			+ " no bean, nothing to pull")
 	void sellersOfTheStores() {
 		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
-			assertEquals(10, sellerAddresses(context));
+			assertEquals(11, sellerAddresses(context));
 			assertEquals(1, sellerProviders(context));
 		}, "seller.enabled=true");
 		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {

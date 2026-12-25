@@ -312,6 +312,8 @@ public enum EventCode {
 	 * taken over, renamed, given another card, switched on or off. Nothing when the list changes nothing.
 	 */
 	SELLERS_RECEIVED(EventSubject.SELLER, NOTABLE, "Vendeurs reçus du headoffice"),
+	/** 3.12.0 (ZEN): such a list refused whole, with its reason; the store keeps its sellers. Once for the same list and reason. */
+	SELLERS_REFUSED(EventSubject.SELLER, ALERT, "Vendeurs du headoffice refusés"),
 
 
 	// ── Stock, inventory, purchases ──

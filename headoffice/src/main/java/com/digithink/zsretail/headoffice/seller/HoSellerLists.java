@@ -57,16 +57,18 @@ public class HoSellerLists implements DownDomainProvider {
 	private final HoSellerStoreRepository targets;
 	private final HoSellerListRepository lists;
 	private final HoSellerReportRepository reports;
+	private final HoSellerHistory history;
 	private final TransactionTemplate transaction;
 	/** Looked up at the call: the feed itself collects the providers, this one included. */
 	private final Supplier<CopiesDownFeed> feed;
 
 	public HoSellerLists(HoSellerRepository sellers, HoSellerStoreRepository targets, HoSellerListRepository lists,
-			HoSellerReportRepository reports, ObjectProvider<CopiesDownFeed> feed, PlatformTransactionManager transactions) {
+			HoSellerReportRepository reports, HoSellerHistory history, ObjectProvider<CopiesDownFeed> feed, PlatformTransactionManager transactions) {
 		this.sellers = sellers;
 		this.targets = targets;
 		this.lists = lists;
 		this.reports = reports;
+		this.history = history;
 		this.feed = feed::getObject;
 		this.transaction = new TransactionTemplate(transactions);
 	}
@@ -136,6 +138,7 @@ public class HoSellerLists implements DownDomainProvider {
 			row.setValidatedAt(LocalDateTime.now());
 			row.setValidatedBy(user == null ? "" : user);
 			lists.saveAndFlush(row);
+			history.validated(user);
 			publish();
 			log.info("Sellers of the stores: the list validated by {}, sent to the stores that ask for it", user);
 		});
