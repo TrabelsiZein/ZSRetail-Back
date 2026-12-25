@@ -105,7 +105,31 @@ class PromotionCartSpeedTest {
 	}
 
 	private void assertFast(String cart, int count) {
-		assertFast(cart, count, 300);
+		assertFast(cart, count, most);
+	}
+
+	/** The limit of a cart, in ms: 300; 150 with the member's prices against "N+M" (topic 3, A2). */
+	private long most = 300;
+
+	/**
+	 * Topic 3 (A2), a member on the ticket: a percentage for members on each group, one in two from 3 pieces, and one on all the
+	 * items from 3 pieces (they count the pieces across the lines): every line may leave its "N+M" for them.
+	 */
+	private void memberPrices() throws Exception {
+		member = 1L;
+		LoyaltyMember one = new LoyaltyMember();
+		one.setId(member);
+		one.setActive(true);
+		f.inject("memberPromotions", new MemberPromotions(id -> one, LoyaltyProgram::new, () -> true));
+		for (int o = 0; o < OFFERS; o++) {
+			Promotion p = f.onGroup(f.percent("member " + o, PromotionScope.ITEM_GROUP, 15 + 2 * o), group(o));
+			p.setMemberOnly(true);
+			p.setMinimumQuantity(o % 2 == 0 ? 3 : null);
+		}
+		Promotion all = f.percent("member, all", PromotionScope.ALL_ITEMS, 30);
+		all.setMemberOnly(true);
+		all.setMinimumQuantity(3);
+		most = 150;
 	}
 
 	private void assertFast(String cart, int count, long most) {
@@ -193,6 +217,33 @@ class PromotionCartSpeedTest {
 			f.items.get(id).setNavItemNo("NB");
 		}
 		assertFast("one group of buy A, get B");
+	}
+
+	@Test
+	@DisplayName("Topic 3 (A2), with a member whose prices are on every line: 12 \"N+M\"; with 12 percentages and 12 amounts tied; with 12 \"buy A, get B\" and half of the items at their own %: under 150 ms")
+	void withAMember() throws Exception {
+		memberPrices();
+		freeOffers();
+		assertFast("member, 12 N+M");
+		for (int o = 0; o < OFFERS; o++) {
+			f.onGroup(f.percent("% " + o, PromotionScope.ITEM_GROUP, 10 + 3 * o), group(o));
+			f.onGroup(f.fixed("- " + o, PromotionScope.ITEM_GROUP, 5 + 2 * o), group(o));
+		}
+		assertFast("member, 12 N+M, 12 %, 12 amounts tied");
+		crossOffers();
+		for (long id = 1; id <= LINES; id += 2) {
+			f.itemDiscount("I" + id, 5 + (int) (id % 50));
+		}
+		assertFast("member, all of it");
+	}
+
+	@Test
+	@DisplayName("Topic 3 (A2), with a member: one group that shares everything, 60 lines, 20, 8, 5; the same with \"buy A, get B\": under 150 ms")
+	void oneGroupWithAMember() throws Exception {
+		memberPrices();
+		oneGroup();
+		f.promotions.removeIf(p -> !Promotion.isForMembers(p));
+		oneGroupOfCrossOffers();
 	}
 
 	/** A member and a card of the convention 7 on the ticket. */

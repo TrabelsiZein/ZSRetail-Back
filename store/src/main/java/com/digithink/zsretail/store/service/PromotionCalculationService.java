@@ -106,7 +106,8 @@ import lombok.extern.log4j.Log4j2;
  *     code). Never a free-piece or a cross-product promotion (refused at the save: CONVENTION_PROMOTION_KIND).
  *   - Lines kept on run 1 and left out of run 2's cart (their pieces not counted there): the lines a public free
  *     promotion takes (the group line given 0 free included), the lines a public cross-product benefit reaches
- *     (3.12.0: a line it only gives a discount on may take run 2's price when better).
+ *     (3.12.0: a line it only gives a discount on may take run 2's price when better). 3.12.0, topic 3 (A2): a line leaves
+ *     its free promotion for run 2's price, or the member run's, when the cart then pays less (Others, settle).
  *   - Per line, in money on the line (LineDiscounts, the sale save's formula): run 2 wins only when strictly bigger; a
  *     tie keeps the public price; run 1's free hint is kept. The ticket discount the same on the cart total.
  *
@@ -270,7 +271,8 @@ public class PromotionCalculationService {
 		CartLine self = lines.stream().filter(line -> line.self).findFirst().orElseThrow(IllegalStateException::new);
 		// The "buy A, get B" promotions, one query, read for the other runs, and 3.12.0 for an item with a discount of its own
 		boolean offersRead = again != null || member != null || convention.runsTwo || pricingResult.isFromItemDiscount();
-		Cart cart = new Cart(lines, codes, PUBLIC, reads, offersRead ? cross.crossOffers(asCartItems(lines), codes, reads) : List.of());
+		Cart cart = new Cart(lines, codes, PUBLIC, reads, offersRead ? cross.crossOffers(asCartItems(lines), codes, reads) : List.of(),
+				others(member, convention));
 		Map<CartLine, ItemPromotions> oneCart = resolveCart(cart);
 		chooseTied(oneCart.get(self), item, qty, pricingResult.getUnitPrice());
 		if (!offersRead && countsPaidPieces(oneCart.get(self), pricingResult)) {
@@ -279,10 +281,26 @@ public class PromotionCalculationService {
 			cart = new Cart(lines, codes, PUBLIC, reads, cross.crossOffers(asCartItems(lines), codes, reads));
 			oneCart = resolveCart(cart);
 		}
+		Map<CartLine, Priced> prices = linePrices(cart, oneCart, member, convention, run);
+		if (overLimit(oneCart, prices, convention, 1.0)) { // A2: the convention then takes no line out of a free promotion
+			cart = new Cart(lines, codes, PUBLIC, reads, cart.offers, others(member, ConventionRun.NONE));
+			oneCart = resolveCart(cart);
+			prices = linePrices(cart, oneCart, member, convention, run);
+		}
+		if (cart.others != null && !cart.complete) { // A2: as before too (asBefore), the same choice as the cart pass
+			Cart before = new Cart(lines, codes, PUBLIC, reads, cart.offers);
+			Map<CartLine, ItemPromotions> its = resolveCart(before);
+			chooseTied(its.get(self), item, qty, pricingResult.getUnitPrice());
+			if (paidInAll(linePrices(before, its, member, convention, null)) < paidInAll(prices)) {
+				cart = before;
+				oneCart = its;
+				prices = linePrices(cart, oneCart, member, convention, run);
+			}
+		}
 		run.cart = cart;
 		run.offersRead = offersRead;
 		run.publicFound = oneCart.get(self);
-		PriceCalculateResponseDTO answer = linePrices(cart, oneCart, member, convention, run).get(self).answer;
+		PriceCalculateResponseDTO answer = prices.get(self).answer;
 		ItemPromotions oneAlone = findBestItemPromotion(item, qty, codes, PUBLIC, reads);
 		PriceCalculateResponseDTO alone = bestAlone(item, qty, pricingResult, oneAlone, codes, reads, member, convention).answer;
 		answer.setAcrossLines(!sameAnswer(answer, alone));
@@ -326,13 +344,28 @@ public class PromotionCalculationService {
 		final Map<Level, Map<CartLine, Choices>> reached;
 		/** A level with the lines still open there: worked out once, many ways come to it. */
 		final Map<Level, Map<List<CartLine>, LevelPlan>> plans = new java.util.EnumMap<>(Level.class);
+		/** A2: the member's and the convention's promotions, for the public run only; null: none on this ticket. */
+		final Others others;
+		/** A2: per set of lines these runs leave out, what each of the others pays at them (PromotionFreeOffers.othersPaid). */
+		final Map<Set<CartLine>, Map<CartLine, Long>> othersPaid = new HashMap<>();
+		/** A2: the same with "buy A, get B" in the cart: what these runs found, by the lines left out (linePrices). */
+		final Map<Set<CartLine>, OtherRuns> othersRuns = new HashMap<>();
+		/** A2, in a member's or a convention's run with every line in it: its promotions "from N pieces" are noted here (Counted). */
+		List<Counted> counts;
+		/** Every way its free promotions have was tried (resolveCart); false: too many for its work, the best found. */
+		boolean complete = true;
 
 		Cart(List<CartLine> lines, List<String> codes, Predicate<Promotion> pool, Reads reads, List<CrossOffer> offers) {
-			this(lines, lines, codes, pool, reads, offers, LocalTime.now(), new java.util.EnumMap<>(Level.class));
+			this(lines, codes, pool, reads, offers, null);
+		}
+
+		Cart(List<CartLine> lines, List<String> codes, Predicate<Promotion> pool, Reads reads, List<CrossOffer> offers, Others others) {
+			this(lines, lines, codes, pool, reads, offers, LocalTime.now(), new java.util.EnumMap<>(Level.class), others);
 		}
 
 		private Cart(List<CartLine> lines, List<CartLine> whole, List<String> codes, Predicate<Promotion> pool, Reads reads,
-				List<CrossOffer> offers, LocalTime now, Map<Level, Map<CartLine, Choices>> reached) {
+				List<CrossOffer> offers, LocalTime now, Map<Level, Map<CartLine, Choices>> reached, Others others) {
+			this.others = others;
 			this.lines = lines;
 			this.whole = whole;
 			this.codes = codes;
@@ -370,7 +403,7 @@ public class PromotionCalculationService {
 
 		/** The same with other lines of the same items (a hint's piece scanned). */
 		Cart with(List<CartLine> others) {
-			return new Cart(others, others, codes, pool, reads, offers, now, reached);
+			return new Cart(others, others, codes, pool, reads, offers, now, reached, this.others);
 		}
 
 		/**
@@ -393,11 +426,22 @@ public class PromotionCalculationService {
 								.forEach(p -> join(up, first.computeIfAbsent(p.getId(), k -> line), line)); // it counts their pieces together
 					}
 				}
+				if (others != null) { // A2: the lines a member's or a convention's promotion counts together
+					others.counting(line).forEach(p -> join(up, first.computeIfAbsent(p.getId(), k -> line), line));
+				}
 			}
 			Map<CartLine, List<CartLine>> together = new LinkedHashMap<>();
 			lines.forEach(line -> together.computeIfAbsent(top(up, line), k -> new ArrayList<>()).add(line));
-			return together.values().stream().map(some -> new Cart(some, whole, codes, pool, reads, offers, now, reached))
-					.collect(Collectors.toList());
+			Map<CartLine, Long> paid = othersPaid.get(Set.of());
+			OtherRuns runs = othersRuns.get(Set.of());
+			return together.values().stream().map(some -> {
+				Cart group = new Cart(some, whole, codes, pool, reads, offers, now, reached, others);
+				if (paid != null && runs != null) { // the other runs, every line in them, and what each line pays there: the same in its group
+					group.othersPaid.put(Set.of(), paid);
+					group.othersRuns.put(Set.of(), runs);
+				}
+				return group;
+			}).collect(Collectors.toList());
 		}
 
 		private static CartLine top(Map<CartLine, CartLine> up, CartLine line) {
@@ -420,10 +464,132 @@ public class PromotionCalculationService {
 		}
 	}
 
+	/**
+	 * 3.12.0, topic 3 (A2): the member's and the convention's promotions a line may leave a "buy N, get M free" for, when the cart
+	 * then pays less. Compared in money only: each run has its own levels and priorities.
+	 */
+	static final class Others {
+		final Predicate<Promotion> member;
+		final ConventionRun convention;
+		/** What each line may take at each level of these runs: read once (Cart.reached), whatever the lines left out. */
+		final Map<Level, Map<CartLine, Choices>> ofMember = new java.util.EnumMap<>(Level.class);
+		final Map<Level, Map<CartLine, Choices>> ofConvention = new java.util.EnumMap<>(Level.class);
+
+		Others(Predicate<Promotion> member, ConventionRun convention) {
+			this.member = member;
+			this.convention = convention;
+		}
+
+		/** The promotions of these runs that count the line with other lines of the cart ("from N pieces"). */
+		List<Promotion> counting(CartLine line) {
+			List<Promotion> counting = new ArrayList<>(0);
+			for (Map<Level, Map<CartLine, Choices>> reached : List.of(ofMember, ofConvention)) {
+				for (Map<CartLine, Choices> level : reached.values()) {
+					Choices choices = level.get(line);
+					if (choices != null) {
+						choices.may.stream().filter(p -> p.getMinimumQuantity() != null && p.getMinimumQuantity() > 1).forEach(counting::add);
+					}
+				}
+			}
+			return counting;
+		}
+	}
+
+	/**
+	 * null when no other run may take a line out of a free promotion. A convention without its limit: it is looked at once the
+	 * cart is priced (overLimit).
+	 */
+	private static Others others(Predicate<Promotion> member, ConventionRun convention) {
+		return member == null && !convention.runsTwo ? null
+				: new Others(member, convention.runsTwo ? convention.withoutLimit() : ConventionRun.NONE);
+	}
+
+	/**
+	 * A2: a convention's price took a line out of a free promotion, and its lines count more than the card has left this month:
+	 * the convention may then take none out (its discount would be capped, and the free piece lost). factor: what the ticket
+	 * discount leaves to pay.
+	 */
+	private static boolean overLimit(Map<CartLine, ItemPromotions> found, Map<CartLine, Priced> prices, ConventionRun convention,
+			double factor) {
+		return convention.limit != null && convention.limit.getRemaining() != null
+				&& prices.entrySet().stream().anyMatch(e -> !found.get(e.getKey()).left.isEmpty() && e.getValue().answer.getConventionId() != null)
+				&& Quantities.roundAmount(prices.values().stream().filter(p -> p.answer.getConventionId() != null)
+						.mapToDouble(p -> paidTtc(p.answer, p.item, p.quantity) * factor).sum()) > convention.limit.getRemaining();
+	}
+
+	/**
+	 * A2, the work of settle (Cart.priced, in lines priced; a way of settle is 2 a line): one of the other runs worked out for the
+	 * lines of a cart, and the cart's lines priced with them and its "buy A, get B" (each line at its three prices, more than once
+	 * while the offers are given).
+	 */
+	static final int OTHER_RUN = 2, WITH_OTHERS = 4;
+
+	/**
+	 * A2: the search of settle with a member's or a convention's prices has a quarter of the work (WORK / OTHERS_SHARE). A cart with
+	 * too many ways for it is settled as before too, with all of the work, and the lower total is kept: never more than before,
+	 * and the time stays near the time of before (PromotionCartSpeedTest).
+	 */
+	static final int OTHERS_SHARE = 4;
+
 	/** What the member's and the convention's runs found for the cart's lines; a line run 1 keeps is in neither. */
-	private static final class OtherRuns {
+	static final class OtherRuns {
 		Map<CartLine, ItemPromotions> member = java.util.Collections.emptyMap();
 		Map<CartLine, ItemPromotions> convention = java.util.Collections.emptyMap();
+		/** Every line in them: their promotions "from N pieces" that reached their quantity. null: some lines were left out. */
+		List<Counted> counts;
+		/** Not runs of their own: those with every line in them, without the lines left out (sameWithout). */
+		boolean same;
+
+		/**
+		 * Leaving these lines out changes nothing for the others: each promotion "from N pieces" still counts its quantity, and one
+		 * below it stays below. The levels then go the same way for every other line (PromotionLevels: a line's promotion at a
+		 * level depends on the other lines only by the quantities reached).
+		 */
+		boolean sameWithout(Set<CartLine> kept) {
+			for (Counted counted : counts) {
+				int spare = counted.spare;
+				for (CartLine line : kept) {
+					if (spare >= 0 && counted.lines.contains(line)) {
+						spare -= line.pieces();
+					}
+				}
+				if (spare < 0) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		OtherRuns without(Set<CartLine> kept) {
+			OtherRuns runs = new OtherRuns();
+			runs.same = true;
+			runs.member = without(member, kept);
+			runs.convention = without(convention, kept);
+			return runs;
+		}
+
+		private static Map<CartLine, ItemPromotions> without(Map<CartLine, ItemPromotions> found, Set<CartLine> kept) {
+			if (found.isEmpty()) {
+				return found;
+			}
+			Map<CartLine, ItemPromotions> rest = new LinkedHashMap<>(found);
+			rest.keySet().removeAll(kept);
+			return rest;
+		}
+	}
+
+	/**
+	 * A promotion "from N pieces" of a member's or a convention's run that reached its quantity at its level: the lines it counted
+	 * and the pieces it has to spare (below 0: a run this cannot be said of, never the same without a line).
+	 */
+	static final class Counted {
+		final Set<CartLine> lines;
+		final int spare;
+
+		Counted(Set<CartLine> lines, int spare) {
+			this.lines = lines;
+			this.spare = spare;
+		}
 	}
 
 	/**
@@ -434,6 +600,15 @@ public class PromotionCalculationService {
 	 */
 	private Map<CartLine, Priced> linePrices(Cart cart, Map<CartLine, ItemPromotions> found, Predicate<Promotion> member,
 			ConventionRun convention, LinePricing trace) {
+		return linePrices(cart, found, member, convention, trace, EVERY_CHOICE, new HashMap<>());
+	}
+
+	/**
+	 * most: the choices between "buy A, get B" tried at most (chooseOffers). runs: the other runs worked out already, by the lines
+	 * left out (A2: a way of settle asks them many times).
+	 */
+	Map<CartLine, Priced> linePrices(Cart cart, Map<CartLine, ItemPromotions> found, Predicate<Promotion> member,
+			ConventionRun convention, LinePricing trace, int most, Map<Set<CartLine>, OtherRuns> runs) {
 		Map<CartLine, Priced> prices = new LinkedHashMap<>();
 		if (member == null && !convention.runsTwo) {
 			cart.lines.forEach(line -> {
@@ -442,13 +617,15 @@ public class PromotionCalculationService {
 			});
 			return prices;
 		}
-		Map<Set<CartLine>, OtherRuns> runs = new HashMap<>();
 		Map<CartLine, Priced> before = convention.limit == null || !convention.runsTwo ? null
 				: linePrices(cart, found, member, ConventionRun.NONE, null); // the prices without the convention: a limit's D1
 		Map<Long, CrossOffer> choice = new HashMap<>(cart.chosen);
 		for (Linked items : cart.linked) {
-			chooseOffers(cart, items, choice, choices(cart, EVERY_CHOICE, 3), () -> linePrices(cart, found, choice, member, convention, runs, null).entrySet()
-					.stream().mapToLong(e -> paid(e.getKey(), e.getValue().answer)).sum());
+			chooseOffers(cart, items, choice, choices(cart, most, 3), () -> {
+				cart.priced += WITH_OTHERS * cart.lines.size();
+				return linePrices(cart, found, choice, member, convention, runs, null).entrySet()
+						.stream().mapToLong(e -> paid(e.getKey(), e.getValue().answer)).sum();
+			});
 		}
 		cart.chosen = choice;
 		linePrices(cart, found, choice, member, convention, runs, trace).forEach((line, priced) -> prices.put(line,
@@ -475,7 +652,7 @@ public class PromotionCalculationService {
 			if (takes && !takenByFree(found.get(line)) && found.get(line).crossFree == 0) {
 				kept.remove(line);
 			}
-			OtherRuns others = runs.computeIfAbsent(kept, k -> otherRuns(cart, k, member, convention));
+			OtherRuns others = otherRuns(cart, kept, member, convention, runs, trace != null);
 			if (!takes) {
 				same[0] = others;
 			}
@@ -512,14 +689,47 @@ public class PromotionCalculationService {
 		return prices;
 	}
 
+	/**
+	 * A2: the member's and the convention's runs without the lines kept, worked out once per set of lines (known). Most sets
+	 * need no run: when leaving them out changes no quantity reached (OtherRuns.sameWithout), the other lines have what they have
+	 * with every line in. exact: the runs themselves (the line explained: they say the pieces each promotion counted). A run is
+	 * as much work as a way of settle (Cart.priced).
+	 */
+	OtherRuns otherRuns(Cart cart, Set<CartLine> kept, Predicate<Promotion> member, ConventionRun convention,
+			Map<Set<CartLine>, OtherRuns> known, boolean exact) {
+		OtherRuns runs = known.get(kept);
+		if (runs != null && !(exact && runs.same)) {
+			return runs;
+		}
+		runs = null;
+		if (!exact && !kept.isEmpty()) {
+			OtherRuns all = otherRuns(cart, Set.of(), member, convention, known, false);
+			runs = all.sameWithout(kept) ? all.without(kept) : null;
+		}
+		if (runs == null) {
+			runs = otherRuns(cart, kept, member, convention);
+			cart.priced += OTHER_RUN * (member != null && convention.runsTwo ? 2 : 1) * cart.lines.size();
+		}
+		known.put(kept, runs);
+		return runs;
+	}
+
+	/** The member's and the convention's runs over the cart's lines but those kept. A2: what a line may take there is read once (Others). */
 	private OtherRuns otherRuns(Cart cart, Set<CartLine> kept, Predicate<Promotion> member, ConventionRun convention) {
 		OtherRuns runs = new OtherRuns();
 		List<CartLine> open = cart.lines.stream().filter(line -> !kept.contains(line)).collect(Collectors.toList());
+		runs.counts = kept.isEmpty() ? new ArrayList<>() : null;
 		if (member != null) {
-			runs.member = resolveCart(new Cart(open, cart.codes, member, cart.reads, List.of()));
+			Cart its = new Cart(open, open, cart.codes, member, cart.reads, List.of(), cart.now,
+					cart.others == null ? new java.util.EnumMap<>(Level.class) : cart.others.ofMember, null);
+			its.counts = runs.counts;
+			runs.member = resolveCart(its);
 		}
 		if (convention.runsTwo) {
-			runs.convention = resolveCart(new Cart(open, cart.codes, convention.pool, cart.reads, List.of()));
+			Cart its = new Cart(open, open, cart.codes, convention.pool, cart.reads, List.of(), cart.now,
+					cart.others == null ? new java.util.EnumMap<>(Level.class) : cart.others.ofConvention, null);
+			its.counts = runs.counts;
+			runs.convention = resolveCart(its);
 		}
 		return runs;
 	}
@@ -764,9 +974,26 @@ public class PromotionCalculationService {
 			applyLimit(response, priced, cartTotal, baseDiscount[0], convention);
 			return convention.describe(response);
 		}
-		Cart cart = new Cart(lines, codes, PUBLIC, reads, offers);
+		Cart cart = new Cart(lines, codes, PUBLIC, reads, offers, others(member, convention));
 		Map<CartLine, ItemPromotions> resolved = resolveCart(cart);
 		Map<CartLine, Priced> prices = linePrices(cart, resolved, member, convention, null);
+		if (overLimit(resolved, prices, convention, ticketFactor(response, cartTotal))) { // A2: the convention then takes no line out
+			cart = new Cart(lines, codes, PUBLIC, reads, offers, others(member, ConventionRun.NONE));
+			resolved = resolveCart(cart);
+			prices = linePrices(cart, resolved, member, convention, null);
+		}
+		if (cart.others != null && !cart.complete) {
+			// A2, never more than before: a cart with too many ways for all to be tried is settled as before too (the public promotions
+			// alone, then each line at the member's or the convention's price when it is less), and the lower total is the cart's
+			Cart before = new Cart(lines, codes, PUBLIC, reads, offers);
+			Map<CartLine, ItemPromotions> its = resolveCart(before);
+			Map<CartLine, Priced> asBefore = linePrices(before, its, member, convention, null);
+			if (paidInAll(asBefore) < paidInAll(prices)) {
+				cart = before;
+				resolved = its;
+				prices = asBefore;
+			}
+		}
 		response.setCrossProductAdjustments(cross.crossMessages(cartItems, offers, cart, resolved));
 		for (CartLine line : lines) {
 			PricingResult pricing = reading.pricing(line.item, line.quantity, reads);
@@ -791,11 +1018,16 @@ public class PromotionCalculationService {
 		return convention.describe(response);
 	}
 
+	/** What the cart pays at these prices, VAT included, in millimes. */
+	private static long paidInAll(Map<CartLine, Priced> prices) {
+		return prices.entrySet().stream().mapToLong(e -> paid(e.getKey(), e.getValue().answer)).sum();
+	}
+
 	/**
 	 * Limits L2: a line of the cart pass, its answer without the convention (run 1, 3.10.0 or the member run when it won)
 	 * and the one given (run 2 when it won).
 	 */
-	private static final class Priced {
+	static final class Priced {
 
 		final Item item;
 		final BigDecimal quantity;
@@ -844,7 +1076,7 @@ public class PromotionCalculationService {
 		}
 		double total = cartTotal != null ? cartTotal : 0.0;
 		double ticket = response.getCartDiscountAmount() != null ? response.getCartDiscountAmount() : 0.0;
-		double factor = total > 0 ? Math.max(0.0, 1.0 - ticket / total) : 1.0;
+		double factor = ticketFactor(response, cartTotal);
 		double[] value = new double[counted.size()];
 		double c = 0.0;
 		for (int i = 0; i < counted.size(); i++) {
@@ -884,6 +1116,12 @@ public class PromotionCalculationService {
 		}
 		limit.setCode(ConventionLimitDTO.AMOUNT_CAPPED);
 		limit.setShare(Math.round(g * 1_000_000d) / 1_000_000d);
+	}
+
+	/** What the ticket discount leaves to pay of a line, as the save's ConventionUsage.ticketFactor. */
+	private static double ticketFactor(CartCalculateResponseDTO response, Double cartTotal) {
+		double ticket = response.getCartDiscountAmount() != null ? response.getCartDiscountAmount() : 0.0;
+		return cartTotal != null && cartTotal > 0 ? Math.max(0.0, 1.0 - ticket / cartTotal) : 1.0;
 	}
 
 	/** Two answers give the line the same price, free pieces and promotion. */
@@ -963,6 +1201,18 @@ public class PromotionCalculationService {
 			this.limit = limit;
 		}
 
+		/** A2: the same run without its limit (the same promotions, read once). */
+		ConventionRun withoutLimit() {
+			return limit == null ? this : new ConventionRun(this);
+		}
+
+		private ConventionRun(ConventionRun limited) {
+			this.resolution = limited.resolution;
+			this.runsTwo = limited.runsTwo;
+			this.pool = limited.pool;
+			this.limit = null;
+		}
+
 		Long id() {
 			return resolution.convention.getId();
 		}
@@ -992,7 +1242,7 @@ public class PromotionCalculationService {
 	 * resolver's answer, and with a resolved convention one query: its active reserved promotions (none: no run 2). A1: the
 	 * promotions themselves where a count was read, on the request's day: run 2 reads nothing more.
 	 */
-	private ConventionRun conventionOf(String conventionCardNumber, LocalDate today) {
+	ConventionRun conventionOf(String conventionCardNumber, LocalDate today) {
 		if (conventionResolver == null || !StringUtils.hasText(conventionCardNumber)) {
 			return ConventionRun.NONE;
 		}
@@ -1015,7 +1265,7 @@ public class PromotionCalculationService {
 	 * member run (no member sent: no query; no active promotion for members today: one query, the member not read; no active
 	 * member). A1: the promotions themselves where a count was read, on the request's day: the member run reads nothing more.
 	 */
-	private Predicate<Promotion> memberPoolOf(Long loyaltyMemberId, LocalDate today) {
+	Predicate<Promotion> memberPoolOf(Long loyaltyMemberId, LocalDate today) {
 		if (memberPromotions == null || loyaltyMemberId == null) {
 			return null;
 		}
@@ -1040,8 +1290,21 @@ public class PromotionCalculationService {
 	}
 
 	/** The same, what each run found written to trace (3.11.0, point 5; null: not kept). */
-	private Priced bestAlone(Item item, BigDecimal quantity, PricingResult pricing, ItemPromotions one, List<String> codes,
+	private Priced bestAlone(Item item, BigDecimal quantity, PricingResult pricing, ItemPromotions found, List<String> codes,
 			Reads reads, Predicate<Promotion> member, ConventionRun convention, LinePricing trace) {
+		ItemPromotions one = found;
+		if (takenByFree(found)) { // A2: it may leave its free promotion for the member's or the convention's price: a cart of this line
+			for (Others others = others(member, convention); others != null; others = others(member, ConventionRun.NONE)) {
+				CartLine line = new CartLine(item, quantity, priceOf(null, item), 0, false);
+				Cart cart = new Cart(List.of(line), codes, PUBLIC, reads, List.of(), others);
+				Map<CartLine, ItemPromotions> resolved = resolveCart(cart);
+				one = resolved.get(line);
+				if (!others.convention.runsTwo || !overLimit(resolved, linePrices(cart, resolved, member, convention, null), convention, 1.0)) {
+					break;
+				}
+				one = found; // over the card's limit: the convention takes it out of nothing
+			}
+		}
 		boolean open = !takenByFree(one); // a line a free promotion takes: the other runs read nothing
 		PriceCalculateResponseDTO publicAnswer = linePrice.price(item, quantity, pricing, one);
 		ItemPromotions ofMember = open && member != null ? findBestItemPromotion(item, quantity, codes, member, reads) : null;
@@ -1188,7 +1451,7 @@ public class PromotionCalculationService {
 	 * quantity, first when absent from the list. Lines without an item or a quantity are left out. Null when the cart
 	 * holds no two items: the line is priced alone, as before.
 	 */
-	private List<CartLine> cartLines(List<CartCalculateRequestDTO.CartItemDTO> sent, Item self, BigDecimal selfQuantity,
+	List<CartLine> cartLines(List<CartCalculateRequestDTO.CartItemDTO> sent, Item self, BigDecimal selfQuantity,
 			Reads reads) {
 		if (sent == null || sent.isEmpty()) {
 			return null;
@@ -1270,6 +1533,7 @@ public class PromotionCalculationService {
 	private Map<CartLine, ItemPromotions> resolveCart(Cart cart) {
 		Map<Set<CartLine>, Settled> known = new HashMap<>();
 		Settled settled = freeOffers.settle(cart, known, WORK);
+		cart.complete = settled.complete;
 		cross.giveCross(cart, settled.found, choices(cart, LAST_CHOICE, 1));
 		freeOffers.keepTrueHints(settled, cart, known);
 		return settled.found;

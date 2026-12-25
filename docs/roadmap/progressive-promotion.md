@@ -90,7 +90,14 @@ costs:
   whole cart, only when such a promotion is an item group (its items are never loaded: which of the cart's items are in it).
   Their runs read no level any more: **never more queries than today, and fewer on a cart whose lines a public promotion takes
   early**. Proven as step 1: the recorder's answers the same, and its query counts the same or lower on every world.
-- **A2, the rule.** The draft's rule on top of A1, with two changes for the time:
+- **A2 (built 2026-12-25).** What was built and measured is in `docs/modules/promotion.md`, "The member's or the convention's
+  price against a buy N, get M free", and every amount that changed in `progressive-promotion-a2-amounts.md`. Against the plan
+  below: the runs are worked out again only when leaving lines out makes a promotion "from N pieces" miss its quantity (not for
+  each new set of lines: that was too slow with "buy A, get B", 166 ms on the worst cart); a cart with too many ways is settled
+  as before too and the lower total kept, so no cart pays more than before (one drawn cart of 8,436 did, by 9.375, the search's
+  work being spent sooner); the checks below hold, but one: with a member or a card, 43 of the 2,000 worlds read a few more
+  queries (858 of 4.43 million), never a cart without them.
+- **A2, the rule** (the plan). The draft's rule on top of A1, with two changes for the time:
   - when no promotion of these runs counts pieces ("from N pieces"), the usual case (ZEN: a percentage for members), a line's
     member price depends on nothing else: worked out once per line, read in a table by every way the search tries, as the
     item's own discount is today;
@@ -106,8 +113,9 @@ costs:
 
 **The figures** are in "What was measured" below.
 
-**The known case (269.700 paid, 227.220 possible)** is not in the repository: its lines are needed to record it as a test of A2.
-Until then the reference case is the one of `open-points.md`: 200 paid, 140 reachable.
+**The known case (269.700 paid, 227.220 possible)** is a test since A2, with the lines Zein gave (149.800 + 119.900 + 54.900, a
+"2+1", the members' 30 % on everything): `PromotionReviewCartsTest.theMemberPaysTheLowest`. The case of `open-points.md` (200
+paid, 140 reachable) is in the same class.
 
 ## 3. B in the same calculation
 
@@ -265,7 +273,7 @@ answers one row per number of pieces, from 1 to the last step and two more, at o
 |---|---|---|---|
 | 1 (built) | The engine in several files | no | recorder, same text, time, suite |
 | A1 (built) | The member's and the convention's promotions read once | no | recorder: same answers, queries the same or fewer |
-| A2 | A line leaves an "N+M" for the member's or the convention's price | yes, less to pay | the calculator, the known cases, queries and time limits |
+| A2 (built) | A line leaves an "N+M" for the member's or the convention's price | yes, less to pay: 320 of 8,436 drawn carts, none more | the calculator, the known cases, the recorder, queries and time limits |
 | B1 | Data, the save's rules, the copy to the stores and its hold by version; the engine does not know the kind yet, no card | no | save tests, the hold, recorder |
 | B2 | The engine: cascade, lowest amount, line price, explanation, example | only with such a promotion | the four amounts, the calculator, recorder, time |
 | B3 | Front: the sixth card, the steps, the example; the till's line and popup | - | the front's check tools, Zein's screen test |

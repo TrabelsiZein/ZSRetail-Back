@@ -1220,6 +1220,50 @@ run does. Now these two queries return the promotions themselves (`PromotionRepo
 - **Never more queries, often fewer**: over the 2,000 drawn worlds of the recorder, every answer the same, no cart with more
   queries, 3,538 of 13,248 carts with fewer.
 
+### The member's or the convention's price against a "buy N, get M free" (3.12.0, topic 3, A2)
+
+**The rule.** Before, a line a public "buy N, get M free" took kept it, whatever the promotions for members or of the ticket's
+convention gave. Goods for 324.600 (149.800 + 119.900 + 54.900) in a "2+1" paid 269.700, the cheapest piece free; the members'
+30 % on everything gives 227.220. Now **a line leaves the free promotion for the member's or the convention's price when the
+cart then pays less**, as it leaves it for its item's own discount (topic 2): the member pays 227.220
+(`PromotionReviewCartsTest.theMemberPaysTheLowest`).
+
+- **What is compared** is the cart's total, VAT included, to the millime: every way some lines leave the offer is priced, the
+  offer counting the lines that stay (`PromotionFreeOffers.settle`, the search of topic 2). A tie keeps the public offer: at the
+  same total, the fewest lines at the member's or the convention's price. With the members at 10 % the "2+1" stays (269.700
+  against 292.140, and at 16.9 % too); at 17 % every line leaves it (269.418).
+- **One discount per line, as before**: a line at the member's price has no free piece, and the offer no longer counts it. A piece
+  a "buy A, get B" gives free stays free; a line that leaves an offer may take a "buy A, get B" at a discount, the member's price
+  or the convention's, whichever makes the cart pay the least.
+- **A line priced alone follows the same rule**: 3 pieces in a "2+1" against the members' 50 % pay 150, not 200.
+- **A convention with a monthly limit**: when the lines it would take out of a free promotion count more than the card has left,
+  it takes none out (the cap would lower its discount and the free piece would be lost): `overLimit`.
+- **The hint "one more piece is free"** is checked with the member's and the convention's prices too: it is shown only when the
+  piece, once scanned, is really free.
+- **Nothing changes without a member and without a card**: the cart goes through the code of before (`Cart.others` is null). A
+  member or a card whose promotions price no line of the cart: the same.
+- **Never more than before.** A cart with too many ways for all to be tried (`Cart.complete` false) is also settled as before, the
+  public promotions alone then each line's best price, with all of the work, and the lower of the two totals is the cart's. The
+  search with the member's prices has a quarter of the work (`OTHERS_SHARE`).
+- **The member's and the convention's runs are worked out once.** The search asks what the other lines pay there without the
+  lines a free promotion keeps, for many sets of lines. Leaving lines out changes something for the others only when a
+  promotion "from N pieces" then no longer reaches its quantity: each run notes these promotions with their lines and the pieces
+  they have to spare (`Counted`), and a set of lines that passes none of them is answered from the runs with every line
+  (`OtherRuns.sameWithout`); else the runs are worked out again, once per set, charged to the search's work.
+  `PromotionOtherRunsTest`: on 400 drawn carts, what is answered that way is what the runs themselves find.
+- **Queries.** A cart without a member and without a card: exactly the queries of before. With one: the queries of before when the
+  lines stay or leave as a whole (8 lines of 8 families in a "2+1", the members' 15 % or 40 %: 19, the same test); a few more in
+  43 of the 2,000 drawn worlds (858 of 4.43 million): the groups of an item a free promotion took, for a member's promotion on an
+  item group, and the wider public levels of a line whose offer gives nothing once others left it.
+- **Proven**: the independent calculator (`CartCalculator`, which now knows the two other prices) on 2,150 drawn carts with a
+  member and a card, at the lowest total; 240 large carts never dearer with a member and a card than without
+  (`PromotionRandomCartsTest.neverMoreWithAMember`); the recorder against A1: every answer without a member and a card the same,
+  320 of 8,436 carts with one pay less, none more (`docs/roadmap/progressive-promotion-a2-amounts.md`, the list).
+- **Time** (`PromotionCartSpeedTest`, fastest of ten, the two versions one after the other, twice): of the worst drawn carts (40
+  and 60 lines, 12 offers of one priority, a member and a card) the slowest took 132 ms before and 101 ms now; the next ones 45
+  to 67 ms before, 62 to 88 ms now (up to 26 ms more: the cart settled as before too); a usual cart of 30 lines 42 then 43 ms; a
+  cart without a member the same; the new carts with a member 16 to 89 ms, under their limit of 150 ms.
+
 ### Key Design Decisions
 
 - **Zero Preloading**: No Vuex preloading of promotions; all calculation is server-side per event (<5ms with DB indexes)
@@ -1325,7 +1369,9 @@ exactly the answers of before (`PromotionEngineGoldenTest`: 71 answers recorded 
   days, hours, quantity, its promo code (the card AND the code). 3.12.0: run 2 takes its promotions from that one list
   ("The members' and a convention's promotions read once"): no other query, but the groups of an item when one of them is on
   an item group.
-- **Lines kept on run 1** whatever run 2 says, and left out of run 2's cart (their pieces not counted in a reserved
+- **Lines kept on run 1** (3.12.0, topic 3, A2: a line a free promotion takes leaves it for run 2's price when the cart then
+  pays less, see "The member's or the convention's price against a buy N, get M free"; the rest of this point is for the lines
+  that stay) whatever run 2 says, and left out of run 2's cart (their pieces not counted in a reserved
   "from N pieces"): a line a public free promotion takes (the group line given 0 free included), a line a public
   cross-product benefit reaches (free pieces or entitled units given to it). One line, one discount: the till applies
   a cross-product discount only to a line without its own discount, and keeps the larger free count, never the sum.

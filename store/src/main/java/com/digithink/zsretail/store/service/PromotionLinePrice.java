@@ -252,6 +252,8 @@ final class PromotionLinePrice {
 		/** 3.12.0: the other promotions of applied's level and priority, of any kind: the line may leave a free promotion for them. */
 		List<Promotion> others = List.of();
 		Promotion freeHint;
+		/** 3.12.0, topic 3 (A2): the member's or the convention's promotion gives the line less to pay than all this (paid). */
+		boolean other;
 		/** 3.12.0: the free promotions that would take the line, left for its item's own discount or an equal promotion (settle). */
 		final List<Promotion> left = new ArrayList<>(0);
 		/**

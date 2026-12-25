@@ -338,11 +338,12 @@ class PromotionConventionRunsTest {
 	// ─── The lines kept on run 1 ────────────────────────────────────
 
 	@Test
-	@DisplayName("A public free group keeps its lines, the 0-free one too, whatever a reserved promotion gives")
+	@DisplayName("A public free group keeps its lines, the 0-free one too, when the reserved promotion makes the cart pay more; 3.12.0 (A2): they leave it when the cart then pays less")
 	void freeGroupKept() {
 		Promotion group = f.onGroup(f.free("P-GRP21", PromotionScope.ITEM_GROUP, 2, 1), 3, 4);
-		reserve(f.onFamily(f.percent("R-F2-50", PromotionScope.ITEM_FAMILY, 50), f2), 1L);
+		Promotion reserved = reserve(f.onFamily(f.percent("R-F2", PromotionScope.ITEM_FAMILY, 20), f2), 1L);
 		List<CartCalculateRequestDTO.CartItemDTO> cart = Arrays.asList(line(3, 2, 40), line(4, 1, 30));
+		// 2 x 40 + 30: the group gives the 30 (80 to pay), 20 % on all would leave 88
 		Map<Long, PriceCalculateResponseDTO> lines = lines(f.engine.calculateCartPromotion(200.0, cart, codes(), null,
 				"MS-0001"));
 		assertEquals(group.getId(), lines.get(3L).getPromotionId());
@@ -353,6 +354,20 @@ class PromotionConventionRunsTest {
 		PriceCalculateResponseDTO asked = f.engine.calculateItemPrice(3L, BigDecimal.valueOf(2), null, codes(), cart, "MS-0001");
 		assertEquals(group.getId(), asked.getPromotionId(), "asked alone with the cart: kept too");
 		assertNull(asked.getConventionId());
+
+		reserved.setDiscountPercentage(50.0); // 50 % on all leaves 55: less than 80, the two lines leave the group
+		lines = lines(f.engine.calculateCartPromotion(200.0, cart, codes(), null, "MS-0001"));
+		for (long id : new long[] { 3, 4 }) {
+			assertEquals(reserved.getId(), lines.get(id).getPromotionId(), "line of item " + id);
+			assertEquals(1L, lines.get(id).getConventionId().longValue());
+			assertEquals(50.0, lines.get(id).getDiscountPercentage());
+			assertTrue(lines.get(id).getFreeQuantity() == null || lines.get(id).getFreeQuantity() == 0, "no free piece any more");
+		}
+		asked = f.engine.calculateItemPrice(3L, BigDecimal.valueOf(2), null, codes(), cart, "MS-0001");
+		assertEquals(reserved.getId(), asked.getPromotionId(), "asked alone with the cart: the same");
+		lines = lines(f.engine.calculateCartPromotion(200.0, cart, codes(), null, null));
+		assertEquals(group.getId(), lines.get(4L).getPromotionId(), "without the card: the group, as before");
+		assertEquals(1, lines.get(4L).getFreeQuantity().intValue());
 	}
 
 	@Test

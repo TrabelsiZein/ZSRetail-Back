@@ -57,6 +57,9 @@ final class PromotionLevels {
 			if (plan.on.length > 0) {
 				LevelWay way = new LevelWay(plan, leaving);
 				way.settle();
+				if (cart.counts != null) {
+					way.count(cart.counts);
+				}
 				open = take(plan, way, open, found, hintDone, hintLast);
 			}
 		}
@@ -286,6 +289,24 @@ final class PromotionLevels {
 					pick(i);
 				}
 			} while (stopsCounting() || countsAgain());
+		}
+
+		/**
+		 * A2 (OtherRuns.sameWithout): the promotions "from N pieces" that reached their quantity, each with its lines and the pieces
+		 * it has to spare. A free promotion counts in another way (stopsCounting): the run is then never said the same without a line.
+		 */
+		void count(List<PromotionCalculationService.Counted> counts) {
+			for (int p = 0; p < pieces.length; p++) {
+				if (plan.free[p]) {
+					counts.add(new PromotionCalculationService.Counted(Set.of(), -1));
+				} else if (plan.minimum[p] > 1 && pieces[p] >= plan.minimum[p]) {
+					Set<CartLine> lines = new HashSet<>();
+					for (int i : plan.lines[p]) {
+						lines.add(plan.on[i]);
+					}
+					counts.add(new PromotionCalculationService.Counted(lines, pieces[p] - plan.minimum[p]));
+				}
+			}
 		}
 
 		/** May the line have the promotion, counting so many pieces: its minimum quantity; never one for a quantity not whole. */

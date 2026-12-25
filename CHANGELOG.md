@@ -161,6 +161,14 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   takes 1.3 GB of the server's memory; a file made to block the server is refused at once.
 - The cart pass is faster with several "buy A, get B", a member and a convention card: their choices are counted in the limit of the work
   (the worst drawn cart of 40 lines: 58 ms, 387 before). No log line at DEBUG per price tried any more.
+- **The member's or the convention's price against a "buy N, get M free"** (topic 3, A2): a line a public "buy N, get M free" takes
+  now leaves it for the price of a promotion for members or of the ticket's convention **when the cart then pays less** (goods for
+  324.600 in a "2+1": 269.700 before, 227.220 with the members' 30 %); a tie keeps the public offer. Only a ticket with a loyalty
+  member or a convention card may change, and it only pays less: on 2,000 drawn worlds, 320 of 8,436 such carts pay less, none
+  more, and every answer without a member and a card is the same, queries included
+  (`docs/roadmap/progressive-promotion-a2-amounts.md`). A cart too large for every way to be tried is settled as before too, and
+  the lower total kept. No new query for a cart without them; the worst cart 101 ms (132 before on the same cart)
+  (`docs/modules/promotion.md`, "The member's or the convention's price against a buy N, get M free").
 - **The members' and a convention's promotions read once, no rule changed** (topic 3, A1): a ticket with a loyalty member or a
   convention card read one count, then its promotions level by level; it now reads them in that one query
   (`PromotionRepository.findActiveForMembers`, `findActiveReservedTo`) and matches them to the items in memory. No amount moves
