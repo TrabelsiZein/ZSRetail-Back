@@ -1,5 +1,8 @@
 # Offer 4a: what the next session needs
 
+**Built on 2026-12-26**: `docs/modules/promotion.md` "Linked offers", decisions in `linked-promotions.md`. This page is kept as the
+note written before; where they differ (the typed discount, the order of the offers) the module's page is right.
+
 Written 2026-12-25 on `feature/linked-promotions`, after 4b, 4c and 5 (`docs/roadmap/linked-promotions.md`,
 `docs/modules/promotion.md` "Linked offers"). Nothing of 4a is built. Zein hands the request: wait for it, then read this.
 

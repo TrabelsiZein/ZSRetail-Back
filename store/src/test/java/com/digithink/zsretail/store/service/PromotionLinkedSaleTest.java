@@ -253,6 +253,64 @@ class PromotionLinkedSaleTest {
 		assertEquals(0.0, refusal.getParams().get("allowed"));
 	}
 
+	// ─── By the ticket's amount ────────────────────────────────────
+
+	/** From 120, one piece of the items at 80, 50 and 20 free. */
+	private Promotion byAmount() {
+		offer.setActive(false);
+		Promotion p = engine.linked("DES120", 1, null);
+		p.setMinimumAmount(120.0);
+		for (int i = 2; i < 5; i++) {
+			engine.part(p, PromotionPartRole.GIFT, PromotionPartLevel.ITEM, "I" + items[i].getId());
+		}
+		f.promotions.put(p.getId(), p);
+		return p;
+	}
+
+	/** The free pieces are the server's when the ticket is paid; put on hold they are not written nor checked, as every free piece. */
+	@ParameterizedTest
+	@EnumSource(value = Moment.class, names = { "SALE", "PAY" })
+	@DisplayName("From 120, one piece free: 60 + 80 + 20: 140, the piece at 20 a free line under the offer; an article taken off without being"
+			+ " priced again: refused, nothing written")
+	void giftByTheAmount(Moment moment) throws Exception {
+		Promotion p = byAmount();
+		ProcessSaleRequestDTO ticket = ticket(cart(0, 1, 2, 1, 4, 1));
+		SalesHeader saved = save(moment, heldFor(moment), ticket);
+		assertEquals(140.0, saved.getTotalAmount(), 1e-9);
+		List<SalesLine> given = f.linesOf(saved).stream().filter(line -> line.getPromotion() != null).collect(Collectors.toList());
+		assertEquals(1, given.size());
+		assertSame(p, given.get(0).getPromotion());
+		assertSame(items[4], given.get(0).getItem());
+		assertEquals(0.0, given.get(0).getLineTotalIncludingVat(), 1e-9);
+		ProcessSaleRequestDTO less = f.request(ticket.getLines().get(1), ticket.getLines().get(2));
+		MemberSaleRefusal refusal = refused(moment, less, MemberSaleCheck.PROMOTION_PRICE_CHANGED);
+		assertEquals(20.0, refusal.getParams().get("sent"));
+		assertEquals(0.0, refusal.getParams().get("allowed"));
+	}
+
+	@Test
+	@DisplayName("A typed discount on another line, as the ticket sends it (an amount or a percentage): 80 at -15 leaves 125: saved; at -30, or"
+			+ " at -40 %, less than 120: the gift is refused")
+	void typedDiscountUnderTheAmount() throws Exception {
+		byAmount();
+		assertEquals(125.0, f.sales.processCompleteSale(typed(15.0, null), f.cashier).getTotalAmount(), 1e-9);
+		for (ProcessSaleRequestDTO more : Arrays.asList(typed(30.0, null), typed(32.0, 40.0))) {
+			assertEquals(MemberSaleCheck.PROMOTION_PRICE_CHANGED, assertThrows(MemberSaleRefusal.class,
+					() -> f.sales.processCompleteSale(more, f.cashier)).getCode());
+		}
+		assertEquals(124.0, f.sales.processCompleteSale(typed(16.0, 20.0), f.cashier).getTotalAmount(), 1e-9);
+	}
+
+	/** 60 + 80 with this discount typed + the piece at 20 sent free. */
+	private ProcessSaleRequestDTO typed(double amount, Double percentage) {
+		ProcessSaleRequestDTO ticket = ticket(cart(0, 1, 2, 1, 4, 1));
+		SaleLineDTO line = ticket.getLines().get(1);
+		line.setDiscountPercentage(percentage);
+		line.setDiscountSource("MANUAL");
+		discount(ticket, 1, amount);
+		return ticket;
+	}
+
 	// ─── A table's bill ────────────────────────────────────────────
 
 	@Test

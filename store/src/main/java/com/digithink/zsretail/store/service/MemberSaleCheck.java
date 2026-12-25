@@ -168,8 +168,13 @@ public class MemberSaleCheck {
 			goods += line.getLineTotalIncludingVat() != null ? line.getLineTotalIncludingVat()
 					: gross(line, line.getQuantity()) - LineDiscounts.money(gross(line, line.getQuantity()),
 							line.getDiscountPercentage(), line.getDiscountAmount());
-			items.add(new CartCalculateRequestDTO.CartItemDTO(line.getItemId(), pieces(line, paying), line.getUnitPrice(),
-					LineDiscounts.typed(line.getDiscountSource(), line.getDiscountPercentage(), line.getDiscountAmount())));
+			CartCalculateRequestDTO.CartItemDTO item = new CartCalculateRequestDTO.CartItemDTO(line.getItemId(), pieces(line, paying),
+					line.getUnitPrice(), LineDiscounts.typed(line.getDiscountSource(), line.getDiscountPercentage(), line.getDiscountAmount()));
+			if (item.isManualDiscount()) { // what the line pays, for a linked offer by the ticket's amount
+				item.setManualDiscountAmount(LineDiscounts.money(gross(line, line.getQuantity()), line.getDiscountPercentage(),
+						line.getDiscountAmount()));
+			}
+			items.add(item);
 		}
 		// 3.12.0: the codes typed at the till, those that won nothing included (they change the price the members' one is
 		// worked out from; the engine checks each one); and a promotion that asks for a code: it is on the ticket, the till

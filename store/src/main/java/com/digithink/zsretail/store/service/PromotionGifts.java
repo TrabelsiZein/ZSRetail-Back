@@ -4,6 +4,7 @@ import static com.digithink.zsretail.store.service.PromotionRules.PUBLIC;
 import static com.digithink.zsretail.store.service.PromotionRules.paidTtc;
 import static com.digithink.zsretail.store.service.PromotionRules.takenByPieces;
 
+import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -24,6 +25,7 @@ import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionPartLevel;
 import com.digithink.zsretail.core.model.enumeration.PromotionPartRole;
 import com.digithink.zsretail.core.service.PromotionLinkedRule;
+import com.digithink.zsretail.core.service.TaxStampRule;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
 import com.digithink.zsretail.store.dto.LinkedOfferDTO;
@@ -59,6 +61,9 @@ import com.digithink.zsretail.store.service.PromotionReads.Reads;
  * <li>Offer 5, "A + B gives C free" (an offer with a second list to buy, parts BUY_2): one piece of A and one piece of B,
  * two different pieces, give one piece of C, free, once per ticket. The same rules for the gift: the cheapest piece of C
  * that is neither of the two (40 in A and C, 80 in B: no gift; with a piece of C at 30: the piece at 30).</li>
+ * <li>Offer 4a, "the ticket reaches an amount" (no article to buy, a minimumAmount): one piece of B per ticket, the cheapest one, by
+ * the same rules, after every other offer. The amount is the server's sum of what the lines pay without that piece; a line with a
+ * typed discount counts for what the till says it pays. Short: what is missing is said.</li>
  * <li>The answer: free pieces as those of "buy A, get B" (freeQuantity, freePromotionId), beside the promotion of the paid ones;
  * a percentage as one amount for the line under the offer's promotion; giftQuantity (and giftPercentage) on the line.</li>
  * </ul>
@@ -108,6 +113,16 @@ final class PromotionGifts {
 
 		boolean free() {
 			return promotion.getBenefitType() == PromotionBenefitType.FREE_QUANTITY;
+		}
+
+		/** Offer 4a, by the ticket's amount: no article to buy (PromotionLinkedRule.byAmount). */
+		boolean byAmount() {
+			return PromotionLinkedRule.byAmount(promotion);
+		}
+
+		/** Offer 4a: the amount the ticket must reach, in millimes. */
+		long amount() {
+			return Math.round(promotion.getMinimumAmount() * 1000);
 		}
 
 		/** Offer 5, "A + B gives C free": it has a second list to buy; one gift, once per ticket. */
@@ -180,19 +195,25 @@ final class PromotionGifts {
 		}
 		List<CartCalculateRequestDTO.CartItemDTO> usable = sent.stream().filter(line -> line != null && line.getItemId() != null
 				&& line.getQuantity() != null && line.getQuantity().signum() > 0).collect(Collectors.toList());
-		if (usable.size() != 1 || !Quantities.isWhole(usable.get(0).getQuantity())) {
+		if (usable.size() != 1) {
 			return null;
 		}
 		CartCalculateRequestDTO.CartItemDTO one = usable.get(0);
 		Item item = engine.itemRepository.findById(one.getItemId()).orElse(null);
-		int pieces = one.getQuantity().intValue();
-		if (item == null || reads.linked.stream().noneMatch(offer -> offer.pair() ? pieces >= 2 && offer.side(item) == 2
-				: pieces >= offer.needed() && offer.reaches(PromotionPartRole.BUY, item))) {
+		if (item == null) {
+			return null;
+		}
+		CartLine alone = new CartLine(item, one.getQuantity(), PromotionCalculationService.priceOf(one, item), 0, false,
+				one.isManualDiscount(), one.getManualDiscountAmount());
+		int pieces = alone.pieces();
+		if (reads.linked.stream().noneMatch(offer -> offer.byAmount() // its piece (what is missing), or the amount (a piece to add)
+				? offer.reaches(PromotionPartRole.GIFT, item) || Math.round(grossTtc(alone.price, item, alone.quantity) * 1000) >= offer.amount()
+				: offer.pair() ? pieces >= 2 && offer.side(item) == 2 : pieces >= offer.needed() && offer.reaches(PromotionPartRole.BUY, item))) {
 			return null;
 		}
 		reads.expect(List.of(item));
 		List<CartLine> lines = new ArrayList<>();
-		lines.add(new CartLine(item, one.getQuantity(), PromotionCalculationService.priceOf(one, item), 0, false, one.isManualDiscount()));
+		lines.add(alone);
 		return lines;
 	}
 
@@ -215,9 +236,97 @@ final class PromotionGifts {
 		Set<CartLine> holding = new HashSet<>(); // the lines that hold the gift of an offer
 		Map<CartLine, Integer> used = new HashMap<>(); // the pieces an offer chose: given, or left at their own price
 		for (Offer offer : reads.linked) {
-			give(offer, lines, found, prices, convention, reads, worth, holding, used, given);
+			if (!offer.byAmount()) {
+				give(offer, lines, found, prices, convention, reads, worth, holding, used, given);
+			}
+		}
+		// the offers by the ticket's amount last: every other gift is given, the amount is the one the ticket pays
+		List<long[]> reached = new ArrayList<>(); // of each one that gave its piece: its amount, what that piece pays
+		for (Offer offer : reads.linked) {
+			if (offer.byAmount()) {
+				giveByAmount(offer, lines, found, prices, convention, reads, worth, holding, used, reached, given);
+			}
 		}
 		return given;
+	}
+
+	/** The lines whose pieces the offer may give, the cheapest piece first: never one an "N+M", a progressive, a cross or another gift has. */
+	private static List<CartLine> open(Offer offer, List<CartLine> lines, Map<CartLine, ItemPromotions> found, Map<CartLine, Long> worth,
+			Set<CartLine> holding) {
+		return lines.stream().filter(line -> line.pieces() > 0 && !holding.contains(line) && !taken(found.get(line))
+				&& offer.reaches(PromotionPartRole.GIFT, line.item))
+				.sorted(Comparator.comparingLong((CartLine line) -> worth.get(line)).thenComparingInt(line -> line.index))
+				.collect(Collectors.toList());
+	}
+
+	/** The line with so many of its pieces given by the offer. */
+	private Priced with(Offer offer, CartLine line, int pieces, Map<CartLine, ItemPromotions> found, Map<CartLine, Priced> prices,
+			ConventionRun convention, Reads reads) {
+		return offer.free()
+				? engine.withFree(line, found.get(line), prices.get(line), new CrossOffer(offer.promotion, null, Set.of()), pieces, convention, reads)
+				: atPercentage(offer, line, pieces, reads);
+	}
+
+	/**
+	 * Offer 4a: one piece of B once the ticket reaches the amount: the sum of what the lines pay on the final ticket, the piece
+	 * given left out, never the fiscal stamp, before the ticket's promotion. Not given when it would take the amount of an offer
+	 * that already gave its piece below its own: the gift of the first one stays right.
+	 */
+	private void giveByAmount(Offer offer, List<CartLine> lines, Map<CartLine, ItemPromotions> found, Map<CartLine, Priced> prices,
+			ConventionRun convention, Reads reads, Map<CartLine, Long> worth, Set<CartLine> holding, Map<CartLine, Integer> used,
+			List<long[]> reached, Given given) {
+		long all = lines.stream().mapToLong(line -> counted(line, prices.get(line).answer)).sum();
+		CartLine piece = open(offer, lines, found, worth, holding).stream()
+				.filter(line -> line.pieces() - used.getOrDefault(line, 0) > 0).findFirst().orElse(null);
+		if (piece == null) {
+			if (all >= offer.amount()) {
+				say(offer, 0, 1, 0, null, null, given);
+			}
+			return;
+		}
+		PriceCalculateResponseDTO own = prices.get(piece).answer;
+		Priced with = piece.manual ? null : with(offer, piece, 1, found, prices, convention, reads);
+		boolean better = with != null && PromotionFreeOffers.paid(piece, with.answer) < PromotionFreeOffers.paid(piece, own);
+		long before = counted(piece, own), after = better ? counted(piece, with.answer) : before;
+		// what the other pieces of its line pay: beside a gift at a percentage, their price
+		long others = !better ? before - Math.round(before / (double) piece.pieces()) : offer.free() ? after
+				: Math.round(grossTtc(with.answer.getUnitPrice(), piece.item, BigDecimal.valueOf(piece.pieces() - 1)) * 1000);
+		long missing = offer.amount() - (all - before + others);
+		if (better) {
+			for (long[] other : reached) {
+				missing = Math.max(missing, other[0] - (all - before + after - other[1]));
+			}
+		}
+		if (missing > 0) {
+			say(offer, 0, 0, 0, null, missing / 1000.0, given);
+			return;
+		}
+		used.merge(piece, 1, Integer::sum);
+		if (better) {
+			with.answer.setGiftQuantity(1);
+			prices.put(piece, with);
+			holding.add(piece);
+			reached.add(new long[] { offer.amount(), after - others });
+		}
+		given.note(piece, offer, piece.manual ? TYPED_DISCOUNT : better ? GIVEN : OWN_PRICE_BETTER);
+		say(offer, better ? 1 : 0, 0, piece.manual || better ? 0 : 1, piece.manual ? piece : null, null, given);
+	}
+
+	/** What a line counts for the ticket's amount, in millimes: what the customer pays for it; nothing for the fiscal stamp. */
+	private static long counted(CartLine line, PriceCalculateResponseDTO answer) {
+		if (TaxStampRule.ITEM_CODE.equals(line.item.getItemCode())) {
+			return 0;
+		}
+		if (!line.manual) {
+			return PromotionFreeOffers.paid(line, answer);
+		}
+		return line.typed == null ? 0
+				: Math.round(Math.max(0, Quantities.roundAmount(grossTtc(line.price, line.item, line.quantity)) - Math.max(0, line.typed)) * 1000);
+	}
+
+	private static double grossTtc(Double unitPrice, Item item, BigDecimal quantity) {
+		return Quantities.lineAmount((unitPrice != null ? unitPrice : 0.0) * (1 + (item.getDefaultVAT() != null ? item.getDefaultVAT() : 0) / 100.0),
+				quantity);
 	}
 
 	private void give(Offer offer, List<CartLine> lines, Map<CartLine, ItemPromotions> found, Map<CartLine, Priced> prices,
@@ -240,10 +349,7 @@ final class PromotionGifts {
 		if (pair ? !Offer.complete(sides, -1) : bought < offer.needed()) {
 			return;
 		}
-		List<CartLine> open = lines.stream().filter(line -> line.pieces() > 0 && !holding.contains(line) && !taken(found.get(line))
-				&& offer.reaches(PromotionPartRole.GIFT, line.item))
-				.sorted(Comparator.comparingLong((CartLine line) -> worth.get(line)).thenComparingInt(line -> line.index))
-				.collect(Collectors.toList());
+		List<CartLine> open = open(offer, lines, found, worth, holding);
 		Map<CartLine, Integer> chosen = new LinkedHashMap<>();
 		int gifts = 0, amongBought = 0, typed = 0;
 		CartLine typedOn = null;
@@ -275,10 +381,7 @@ final class PromotionGifts {
 		int received = 0, kept = 0;
 		for (Map.Entry<CartLine, Integer> one : chosen.entrySet()) {
 			CartLine line = one.getKey();
-			Priced with = offer.free()
-					? engine.withFree(line, found.get(line), prices.get(line), new CrossOffer(offer.promotion, null, Set.of()), one.getValue(),
-							convention, reads)
-					: atPercentage(offer, line, one.getValue(), reads);
+			Priced with = with(offer, line, one.getValue(), found, prices, convention, reads);
 			if (PromotionFreeOffers.paid(line, with.answer) < PromotionFreeOffers.paid(line, prices.get(line).answer)) {
 				with.answer.setGiftQuantity(one.getValue());
 				prices.put(line, with);
@@ -291,9 +394,16 @@ final class PromotionGifts {
 			}
 		}
 		int more = pair ? gifts == 0 ? 1 : 0 : offer.more(bought, gifts, amongBought); // offer 5: once per ticket
-		if (received + kept + typed + more == 0) {
-			return;
+		if (received + kept + typed + more > 0) {
+			say(offer, received, more, kept, typedOn, null, given);
+			if (typed > 0) {
+				given.offers.get(given.offers.size() - 1).setTypedDiscount(typed);
+			}
 		}
+	}
+
+	/** What the answer says of an offer; typedOn: the line whose typed discount keeps a gift from being given. */
+	private static void say(Offer offer, int received, int more, int kept, CartLine typedOn, Double missing, Given given) {
 		Promotion p = offer.promotion;
 		LinkedOfferDTO said = new LinkedOfferDTO();
 		said.setPromotionId(p.getId());
@@ -305,8 +415,9 @@ final class PromotionGifts {
 		said.setGiven(received);
 		said.setAvailable(more);
 		said.setKeptOwnPrice(kept);
-		said.setTypedDiscount(typed);
+		said.setMissingAmount(missing);
 		if (typedOn != null) {
+			said.setTypedDiscount(1);
 			said.setTypedDiscountItemId(typedOn.item.getId());
 			said.setTypedDiscountItemName(typedOn.item.getName());
 		}

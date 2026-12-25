@@ -44,4 +44,11 @@ public class LinkedOfferDTO {
 	private Long typedDiscountItemId;
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private String typedDiscountItemName;
+
+	/**
+	 * An offer by the ticket's amount, with a piece of the gift's articles in the cart: what the ticket still misses for that piece
+	 * to be given, in TND ("Encore 20,000 pour ..."). Null: every other case.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double missingAmount;
 }

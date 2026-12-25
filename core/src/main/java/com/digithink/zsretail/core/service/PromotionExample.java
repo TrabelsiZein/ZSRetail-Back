@@ -172,10 +172,18 @@ public final class PromotionExample {
 
 	/**
 	 * 3.12.0, a linked offer: free or at a percentage only. N pieces of A alone, then with one piece of B, then twice both; "A + B
-	 * gives C free": A and B alone, then with one piece of C, then with two (one gift per ticket).
+	 * gives C free": A and B alone, then with one piece of C, then with two (one gift per ticket). By the ticket's amount: the
+	 * amount alone, a little less with one piece of B (what is missing), the amount with one piece of B.
 	 */
 	private void linkedOffer(PromotionExampleRequestDTO sent, Integer n, boolean free) {
 		boolean pair = Boolean.TRUE.equals(sent.getSecondCondition());
+		Double reached = sent.getMinimumAmount();
+		if (amount == null && !pair && reached != null && reached > 0 && !reached.isInfinite()) {
+			fromAmount(reached, 0, 0);
+			fromAmount(reached - Math.min(20, reached / 2), 1, 0);
+			fromAmount(reached, 1, 1);
+			return;
+		}
 		if (amount != null || pair && !free || !pair && n == null) {
 			return;
 		}
@@ -188,6 +196,20 @@ public final class PromotionExample {
 			linked(n, false, 0, 0);
 			linked(n, false, 1, 1);
 			linked(2 * n, false, 2, 2);
+		}
+	}
+
+	/** The other articles of the ticket pay goods, with pieces of the gift's list, so many of them given. */
+	private void fromAmount(double goods, int other, int given) {
+		double off = percentage == null ? given * OTHER_PRICE : PromotionOffer.otherItemDiscount(given, OTHER_PRICE, percentage, null);
+		add(Kind.LINKED, null, other, goods + other * OTHER_PRICE, off, percentage == null ? given : 0, false);
+		Row row = rows.get(rows.size() - 1);
+		row.setPiecePrices(new java.util.ArrayList<>(List.of(Quantities.roundAmount(goods))));
+		row.setPieceParts(new java.util.ArrayList<>(List.of("TICKET")));
+		if (other > 0) {
+			row.getPiecePrices().add(Quantities.roundAmount(OTHER_PRICE - off));
+			row.getPieceParts().add(PromotionPartRole.GIFT.name());
+			row.setMissingAmount(given > 0 ? null : (Double) Quantities.roundAmount(Math.min(20, goods)));
 		}
 	}
 
@@ -234,7 +256,7 @@ public final class PromotionExample {
 			boolean withExtra) {
 		double off = Quantities.roundAmount(discount);
 		rows.add(new Row(kind, pieces, otherPieces, Quantities.roundAmount(gross), off, free,
-				Quantities.roundAmount(gross - off), off > 0, withExtra, null, null));
+				Quantities.roundAmount(gross - off), off > 0, withExtra, null, null, null));
 	}
 
 	/** A whole quantity of 1 or more; null: not typed yet, or no quantity at all (1.5, 0, -2). */

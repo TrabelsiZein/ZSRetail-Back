@@ -181,6 +181,38 @@ class PromotionLinkedRuleTest {
 		assertFalse(PromotionLinkedRule.pair(save(FREE + PARTS)), "without a second list: for N of A, one of B");
 	}
 
+	// ─── By the ticket's amount ───────────────────────────────────
+
+	@Test
+	@DisplayName("By the ticket's amount: no article to buy and a minimumAmount: kept, one piece per ticket, free or at a percentage; with a"
+			+ " row to buy no amount is kept; no amount, 0, or a second list alone: refused; the amount is locked and travels")
+	void byAmount() throws Exception {
+		String gift = ",\"parts\":[" + GIFT + "]";
+		Promotion half = save(HALF + ",\"minimumAmount\":200,\"minimumQuantity\":4" + gift);
+		assertTrue(PromotionLinkedRule.byAmount(half));
+		assertEquals("200.0 1 50.0 null", half.getMinimumAmount() + " " + half.getMinimumQuantity() + " " + half.getDiscountPercentage() + " "
+				+ half.getFreeQuantity());
+		stored = null;
+		Promotion free = save(FREE + ",\"minimumAmount\":200" + gift);
+		assertEquals("200.0 1 1", free.getMinimumAmount() + " " + free.getMinimumQuantity() + " " + free.getFreeQuantity());
+		assertEquals("Dès un montant, avantage sur B", com.digithink.zsretail.core.eventlog.service.AdminEvents.describe(free).get("Type"));
+		String copied = json.writeValueAsString(PromotionCopyDTO.of(free));
+		assertTrue(copied.contains("\"minimumAmount\":200.0"), copied);
+		used = true;
+		assertLocked(FREE + ",\"minimumAmount\":150" + gift, "minimumAmount");
+		used = false;
+		stored = null;
+		Promotion bought = save(FREE + ",\"minimumAmount\":200" + PARTS);
+		assertNull(bought.getMinimumAmount(), "with articles to buy: as before");
+		assertFalse(PromotionLinkedRule.byAmount(bought));
+		stored = null;
+		refused(FREE + ",\"minimumAmount\":0" + gift, PromotionLinkedRule.PART, "part", "BUY");
+		refused(FREE + ",\"minimumAmount\":-5" + gift, PromotionLinkedRule.PART, "part", "BUY");
+		refused(FREE + ",\"minimumAmount\":200,\"parts\":[{\"part\":\"BUY_2\",\"level\":\"CATEGORY\",\"code\":\"C2\"}," + GIFT + "]",
+				PromotionLinkedRule.PART, "part", "BUY");
+		refused(FREE + ",\"minimumAmount\":200", PromotionLinkedRule.PART, "part", "GIFT");
+	}
+
 	// ─── A promotion already used ─────────────────────────────────
 
 	@Test

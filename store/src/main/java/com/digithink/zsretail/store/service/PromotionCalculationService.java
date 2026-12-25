@@ -764,7 +764,9 @@ public class PromotionCalculationService {
 		TAKEN_BY_FREE_PROMOTION, CROSS_PRODUCT_ON_LINE, MORE_PRECISE_TARGET, MIN_QUANTITY_NOT_MET, FREE_PIECES_NOT_REACHED,
 		LOWER_PRIORITY, SMALLER_DISCOUNT, ERP_DISCOUNT_BETTER, UNEXPLAINED,
 		/** 3.12.0, topic 3: as TAKEN_BY_FREE_PROMOTION, the line taken by a progressive promotion. */
-		TAKEN_BY_PROGRESSIVE_PROMOTION
+		TAKEN_BY_PROGRESSIVE_PROMOTION,
+		/** 3.12.0, a linked offer by the ticket's amount: the ticket is below it (without the piece that would be given). */
+		AMOUNT_NOT_REACHED
 	}
 
 	/**
@@ -1481,6 +1483,8 @@ public class PromotionCalculationService {
 		 * full price). It counts as the A of a "buy A, get B", and for the minimum quantity of a percentage or an amount.
 		 */
 		final boolean manual;
+		/** What that discount takes off, VAT included, as the till sent it; null: not told. */
+		final Double typed;
 		private final int pieces;
 		/** Its item has a discount of its own; null: not looked at yet. */
 		Boolean ownDiscount;
@@ -1490,7 +1494,12 @@ public class PromotionCalculationService {
 		}
 
 		CartLine(Item item, BigDecimal quantity, double price, int index, boolean self, boolean manual) {
+			this(item, quantity, price, index, self, manual, null);
+		}
+
+		CartLine(Item item, BigDecimal quantity, double price, int index, boolean self, boolean manual, Double typed) {
 			this.manual = manual;
+			this.typed = typed;
 			this.item = item;
 			this.quantity = quantity;
 			this.price = price;
@@ -1556,7 +1565,8 @@ public class PromotionCalculationService {
 			}
 			Item item = items.get(line.getItemId());
 			if (item != null) {
-				lines.add(new CartLine(item, line.getQuantity(), priceOf(line, item), lines.size(), false, line.isManualDiscount()));
+				lines.add(new CartLine(item, line.getQuantity(), priceOf(line, item), lines.size(), false, line.isManualDiscount(),
+						line.getManualDiscountAmount()));
 			}
 		}
 		rank(lines, lines.stream().anyMatch(line -> reading.ownDiscount(line, reads)), reads);

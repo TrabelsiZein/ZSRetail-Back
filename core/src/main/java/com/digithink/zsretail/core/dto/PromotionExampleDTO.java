@@ -27,7 +27,7 @@ public class PromotionExampleDTO {
 
 	public enum Kind {
 		PIECES, OTHER_ITEM, TICKET,
-		/** 3.12.0, a linked offer: pieces of the articles to buy (pieces) and of the articles of the gift (otherPieces). */
+		/** 3.12.0, a linked offer: pieces of the articles to buy (pieces; null by the ticket's amount) and of the gift's (otherPieces). */
 		LINKED
 	}
 
@@ -57,8 +57,14 @@ public class PromotionExampleDTO {
 		 */
 		@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 		private java.util.List<Double> piecePrices;
-		/** 3.12.0, a linked offer: the part of each piece of piecePrices (BUY, BUY_2, GIFT), at the same place. */
+		/**
+		 * 3.12.0, a linked offer: the part of each piece of piecePrices (BUY, BUY_2, GIFT), at the same place; TICKET: the rest of
+		 * the ticket in one amount, for an offer by the ticket's amount.
+		 */
 		@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 		private java.util.List<String> pieceParts;
+		/** 3.12.0, an offer by the ticket's amount, not reached: what is missing. */
+		@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+		private Double missingAmount;
 	}
 }

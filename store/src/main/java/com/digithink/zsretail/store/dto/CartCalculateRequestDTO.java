@@ -53,9 +53,19 @@ public class CartCalculateRequestDTO {
 		 * a till of before: false.
 		 */
 		private boolean manualDiscount;
+		/**
+		 * 3.12.0, for a linked offer by the ticket's amount: what the discount typed by hand takes off the line, in TND, VAT
+		 * included (the line's discountAmount as the sale sends it, the percentage in money too), with manualDiscount. Read for
+		 * that amount only: the line then counts for what the customer pays. Null with manualDiscount: the line counts for 0.
+		 */
+		private Double manualDiscountAmount;
 
 		public CartItemDTO(Long itemId, BigDecimal quantity, Double unitPrice) {
 			this(itemId, quantity, unitPrice, false);
+		}
+
+		public CartItemDTO(Long itemId, BigDecimal quantity, Double unitPrice, boolean manualDiscount) {
+			this(itemId, quantity, unitPrice, manualDiscount, null);
 		}
 	}
 }

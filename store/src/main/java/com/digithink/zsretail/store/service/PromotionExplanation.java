@@ -171,6 +171,9 @@ final class PromotionExplanation {
 			row.setStatus(CART);
 		} else if (PromotionGifts.OWN_PRICE_BETTER.equals(did)) {
 			notApplied(row, betterThanItsRun(row, run.answer));
+		} else if (offer.byAmount() && (run.gifts == null || run.gifts.offers.stream().anyMatch(said -> said.getMissingAmount() != null
+				&& said.getPromotionId().equals(offer.promotion.getId())))) {
+			notApplied(row, Reason.AMOUNT_NOT_REACHED);
 		} else {
 			notApplied(row, offer.reaches(PromotionPartRole.GIFT, run.item) ? Reason.CROSS_PRODUCT_BENEFIT : Reason.CROSS_PRODUCT_BUY);
 		}

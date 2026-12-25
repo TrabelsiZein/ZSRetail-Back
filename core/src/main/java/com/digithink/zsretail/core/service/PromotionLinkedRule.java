@@ -23,9 +23,11 @@ import com.digithink.zsretail.core.model.enumeration.PromotionType;
  * or PERCENTAGE_DISCOUNT. A group may be in both parts: a piece is then never both bought and given (the engine's rule).
  * "A + B gives C free" (offer 5): the same promotion with a second list to buy (parts BUY_2): one piece of each list gives one
  * piece of the gift's list, free only, once per ticket: its minimumQuantity is 1 whatever is sent.
+ * Offer 4a, "the ticket reaches an amount": no row to buy and a minimumAmount above 0 ({@link #byAmount}); one piece per ticket, its
+ * minimumQuantity is 1 whatever is sent. With a row to buy the amount is not kept.
  * Refused with 400 {error, code, params}:
  * <ul>
- * <li>PROMOTION_LINKED_PART (part: BUY or GIFT): the part has no row;</li>
+ * <li>PROMOTION_LINKED_PART (part: BUY or GIFT): the part has no row (BUY: and there is no amount);</li>
  * <li>PROMOTION_LINKED_BENEFIT (benefitType): another benefit than a free piece or a percentage, or a percentage not above
  * 0 and at most 100; with a second list to buy: anything but a free piece;</li>
  * <li>PROMOTION_LINKED_NOT_ALLOWED (field: clearanceCondition, conventionId, memberOnly, extraDiscountPercentage): a linked
@@ -54,6 +56,19 @@ public final class PromotionLinkedRule {
 				&& promotion.getParts().stream().anyMatch(part -> part != null && part.getPart() == PromotionPartRole.BUY_2);
 	}
 
+	/**
+	 * Offer 4a, "the ticket reaches an amount, one piece of B free or at a percentage": a linked offer without any article to buy,
+	 * with a minimum amount.
+	 */
+	public static boolean byAmount(Promotion promotion) {
+		return Promotion.isLinked(promotion) && byAmount(promotion.getMinimumAmount(), promotion.getParts());
+	}
+
+	private static boolean byAmount(Double amount, Set<PromotionPart> parts) {
+		return amount != null && amount > 0 && !amount.isInfinite() && (parts == null
+				|| parts.stream().noneMatch(part -> part != null && part.getPart() != PromotionPartRole.GIFT));
+	}
+
 	/** At the save, once the promotion is normalised. The collection is never null (a null one would be skipped by merge). */
 	public static void apply(Promotion promotion) {
 		if (!wanted(promotion)) {
@@ -68,9 +83,10 @@ public final class PromotionLinkedRule {
 		promotion.setScope(PromotionScope.LINKED);
 		promotion.setPromotionType(PromotionType.LINKED_OFFER);
 		Set<PromotionPart> parts = clean(promotion.getParts());
+		boolean byAmount = byAmount(promotion.getMinimumAmount(), parts);
 		for (PromotionPartRole role : new PromotionPartRole[] { PromotionPartRole.BUY, PromotionPartRole.GIFT }) {
-			if (parts.stream().noneMatch(part -> part.getPart() == role)) {
-				throw ConventionException.refused(PART, role == PromotionPartRole.BUY ? "A linked offer needs the articles to buy."
+			if (!(byAmount && role == PromotionPartRole.BUY) && parts.stream().noneMatch(part -> part.getPart() == role)) {
+				throw ConventionException.refused(PART, role == PromotionPartRole.BUY ? "A linked offer needs the articles to buy, or an amount."
 						: "A linked offer needs the articles the gift is taken from.", "part", role.name());
 			}
 		}
@@ -95,9 +111,11 @@ public final class PromotionLinkedRule {
 		}
 		promotion.setDiscountAmount(null);
 		promotion.setDiscountPerPiece(null);
-		promotion.setMinimumAmount(null);
-		if (pair || promotion.getMinimumQuantity() == null || promotion.getMinimumQuantity() < 1) {
-			promotion.setMinimumQuantity(1); // "A + B gives C": one piece of each, once per ticket
+		if (!byAmount) {
+			promotion.setMinimumAmount(null);
+		}
+		if (pair || byAmount || promotion.getMinimumQuantity() == null || promotion.getMinimumQuantity() < 1) {
+			promotion.setMinimumQuantity(1); // "A + B gives C": one piece of each, once per ticket; by amount: once per ticket
 		}
 		if (promotion.getClearanceCondition() != null && promotion.getClearanceCondition() != PromotionClearance.ALL) {
 			throw notAllowed("clearanceCondition");

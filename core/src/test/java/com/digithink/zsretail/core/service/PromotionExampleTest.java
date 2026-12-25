@@ -154,6 +154,21 @@ class PromotionExampleTest {
 				PromotionExampleRequestDTO.class)).getSecondUnitPrice());
 	}
 
+	@Test
+	@DisplayName("3.12.0, a linked offer by the ticket's amount: 200 alone, 180 with a piece of B at 50 (20 missing), 200 with it")
+	void linkedByAmount() throws Exception {
+		String amount = ",\"minimumAmount\":200";
+		assertRows("Lnull+0:200-0=200! Lnull+1:230-0=230! Lnull+1:250-50=200(1)", free("LINKED_OFFER", amount));
+		assertRows("Lnull+0:200-0=200! Lnull+1:230-0=230! Lnull+1:250-25=225", percent("LINKED_OFFER", 50, amount));
+		assertEquals("[180.0, 50.0] [TICKET, GIFT]", pieces(free("LINKED_OFFER", amount), 1));
+		assertEquals("[200.0, 0.0] [TICKET, GIFT]", pieces(free("LINKED_OFFER", amount), 2));
+		assertEquals("null 20.0 null", rows(free("LINKED_OFFER", amount)).stream().map(r -> String.valueOf(r.getMissingAmount()))
+				.collect(Collectors.joining(" ")));
+		assertRows("Lnull+0:30-0=30! Lnull+1:65-0=65! Lnull+1:80-50=30(1)", free("LINKED_OFFER", ",\"minimumAmount\":30"));
+		assertEquals(15.0, rows(free("LINKED_OFFER", ",\"minimumAmount\":30")).get(1).getMissingAmount());
+		assertTrue(rows(fixed("LINKED_OFFER", 10, amount)).isEmpty());
+	}
+
 	private static String pieces(String draft, int row) throws Exception {
 		return rows(draft).get(row).getPiecePrices() + " " + rows(draft).get(row).getPieceParts();
 	}

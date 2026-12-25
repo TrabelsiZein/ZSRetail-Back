@@ -27,6 +27,13 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   ticket's promotion after it (10 %: 162). The gift as for every linked offer: the cheapest piece that leaves A and B
   complete, never on a held line, lost to a typed discount on it. Free only (400 `PROMOTION_LINKED_BENEFIT` otherwise). No
   screen yet.
+- **"The ticket reaches an amount, one piece of B free or at a percentage", back end** (topic 4a): a linked offer without
+  articles to buy, with a `minimumAmount`, once per ticket. The amount is the server's sum of what the lines pay without the
+  piece given nor the stamp, before the ticket's promotion. For 200: 120 + 90 + B 30 pay 210; 120 + 60 + B 30 pay 210 without
+  gift; 175 + B 30 + B 20 pay 205. After every other linked offer, and each offer given keeps its amount on the final ticket.
+  What is missing is told (`linkedOffers[].missingAmount`), as in the promotions of an article (`AMOUNT_NOT_REACHED`). A line with
+  a typed discount counts for what it pays: the till sends `manualDiscountAmount` with `manualDiscount` on the cart's line. The
+  form's example knows it (`docs/modules/promotion.md`, "Linked offers"). No DB script, no screen yet.
 - **The new promotions in the lists and the reports, back end**: the promotions list has a filter `kind` (`PROGRESSIVE`,
   `LINKED`); a linked offer is found by the filter "by article" and by "the promotions of an item" (`linkedParts`: the parts that
   name it); `GET /admin/headoffice/store-options` says the stores too old for these kinds (`promotionKindsIgnored`), before the

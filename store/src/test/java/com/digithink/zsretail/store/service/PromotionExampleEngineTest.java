@@ -101,6 +101,37 @@ class PromotionExampleEngineTest {
 		sameLinked(1, null, true);
 	}
 
+	@Test
+	@DisplayName("3.12.0, a linked offer by the ticket's amount: the engine's total, gift and missing amount")
+	void linkedByAmount() throws Exception {
+		for (double amount : new double[] { 30, 40, 99.95, 200 }) {
+			for (Double percentage : new Double[] { null, 50.0, 33.33 }) {
+				PromotionExampleRequestDTO draft = new PromotionExampleRequestDTO();
+				draft.setPromotionType(PromotionType.LINKED_OFFER.name());
+				draft.setBenefitType((percentage == null ? FREE : PERCENT).name());
+				draft.setDiscountPercentage(percentage);
+				draft.setMinimumAmount(amount);
+				for (Row row : PromotionExample.of(draft).getRows()) {
+					PromotionEngineFixture f = new PromotionEngineFixture();
+					f.item(1, null, row.getPiecePrices().get(0) / 1.19);
+					f.item(2, null, PromotionExample.OTHER_PRICE / 1.19);
+					Promotion p = f.linked("L", 1, percentage);
+					p.setMinimumAmount(amount);
+					f.part(p, PromotionPartRole.GIFT, PromotionPartLevel.ITEM, "I2");
+					List<CartItemDTO> cart = new java.util.ArrayList<>(List.of(PromotionEngineFixture.line(1, 1, f.items.get(1L).getUnitPrice())));
+					if (row.getOtherPieces() > 0) {
+						cart.add(PromotionEngineFixture.line(2, 1, f.items.get(2L).getUnitPrice()));
+					}
+					CartCalculateResponseDTO answer = f.engine.calculateCartPromotion(row.getGross(), cart, null, null);
+					String what = draft + " " + row;
+					assertEquals(row.getTotal(), f.paid(answer, cart.toArray(new CartItemDTO[0])), 0.0005001, what);
+					assertEquals(row.isReached() ? 1 : 0, answer.getLinkedOffers().get(0).getGiven(), what);
+					assertEquals(row.getMissingAmount(), answer.getLinkedOffers().get(0).getMissingAmount(), what);
+				}
+			}
+		}
+	}
+
 	private static void sameLinked(int n, Double percentage, boolean pair) throws Exception {
 		PromotionExampleRequestDTO draft = new PromotionExampleRequestDTO();
 		draft.setPromotionType(PromotionType.LINKED_OFFER.name());

@@ -435,7 +435,15 @@ class PromotionCartSpeedTest {
 			f.part(all, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT,
 					com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
 		}
-		assertFast("25 linked offers");
+		for (int o = 0; o < OFFERS; o++) { // by the ticket's amount: a group gives its cheapest piece
+			Promotion p = f.linked("dès " + o, 1, o % 2 == 0 ? null : Double.valueOf(20 + 5 * o));
+			p.setMinimumAmount(100.0 * (o + 1));
+			for (long id : group(o)) {
+				f.part(p, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT,
+						com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+			}
+		}
+		assertFast("37 linked offers");
 		progressiveOffers();
 		freeOffers();
 		for (int o = 0; o < OFFERS; o++) {
@@ -445,7 +453,7 @@ class PromotionCartSpeedTest {
 		for (long id = 1; id <= LINES; id += 2) {
 			f.itemDiscount("I" + id, 5 + (int) (id % 50));
 		}
-		assertFast("25 linked offers, all of it");
+		assertFast("37 linked offers, all of it");
 	}
 
 	@Test

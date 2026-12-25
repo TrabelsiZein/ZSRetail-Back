@@ -1456,10 +1456,11 @@ line. One piece pays 15 both ways.
   `PromotionProgressiveSaleTest` (the save at its four moments), `PromotionCartSpeedTest.amountsPerPiece`,
   `HoPromotionServiceTest.amountPerPieceToTheStoresThatKnowIt`.
 
-### Linked offers (3.12.0, topics 4b and 5)
+### Linked offers (3.12.0, topics 4a, 4b and 5)
 
-Two offers on one base:
+Three offers on one base:
 
+- **4a, "the ticket reaches an amount, one piece of B free or at a percentage"**, once per ticket;
 - **4b, "for N pieces of A, one piece of B free or at a percentage"**, repeated: one piece of B for each N of A;
 - **5, "A + B gives C free"**, once per ticket: one piece of A and one piece of B give one piece of C.
 
@@ -1473,16 +1474,18 @@ the linked offers have their own data and their own pass.
   with a `BUY_2` row is an "A + B gives C"**, A its `BUY` rows, B its `BUY_2` rows, C its `GIFT` rows), `level` one of `ITEM` (the item's code), `NAV_ITEM` (the ERP item number: every variant), `ITEM_FAMILY`,
   `ITEM_SUBFAMILY`, `SECTION`, `CATEGORY`, `DIVISION` (the code of each), one row per code. By codes only, never an id:
   the rows travel to the stores as they are, and a code a store does not hold yet matches nothing until it does. N is
-  `minimumQuantity` (1 when empty). The gift is `benefitType = FREE_QUANTITY` (one piece, `freeQuantity` forced to 1) or
+  `minimumQuantity` (1 when empty). **An offer without any `BUY` nor `BUY_2` row, with a `minimumAmount` above 0, is an offer by
+  the ticket's amount** (4a, `PromotionLinkedRule.byAmount`; its `minimumQuantity` is 1 whatever is sent). The gift is `benefitType = FREE_QUANTITY` (one piece, `freeQuantity` forced to 1) or
   `PERCENTAGE_DISCOUNT` with `discountPercentage` above 0, at most 100. `promotion.gift_label` (100 characters): what the
   cashier is told of the gift ("un article de la collection été"); empty: the promotion's name. Script: `db/3.12.0/update.sql`,
   section `promotion-linked`.
 - **The save** (`PromotionLinkedRule`, 400 `{error, code, params}`): `PROMOTION_LINKED_PART` (`part`: `BUY` or `GIFT`,
-  the part without a complete row), `PROMOTION_LINKED_BENEFIT` (`benefitType`: not free nor a valid percentage; "A + B gives
+  the part without a complete row; `BUY` is not asked with a `minimumAmount` above 0), `PROMOTION_LINKED_BENEFIT` (`benefitType`: not free nor a valid percentage; "A + B gives
   C": anything but free; its `minimumQuantity` is 1 whatever is sent),
   `PROMOTION_LINKED_NOT_ALLOWED` (`field`: `memberOnly`, `conventionId`, `clearanceCondition`,
   `extraDiscountPercentage`: a linked offer is for everybody, without a soldé condition nor a remise supplémentaire). Rows
-  without a part, a level or a code are dropped, codes trimmed, each row once. No single target, no amount, no minimum amount.
+  without a part, a level or a code are dropped, codes trimmed, each row once. No single target, no amount, and no minimum amount beside a
+  `BUY` or a `BUY_2` row (one sent is not kept).
   Once used in a sale the parts are locked (`parts` in the message), as the other fields of a promotion; the label is not. Any
   other promotion keeps no part and no label. A group may be in A and in B: nothing is refused for that.
 - **Read**: with the "buy A, get B", by the same query (`findActiveCrossProductPromotions` also returns scope `LINKED`): no
@@ -1520,6 +1523,19 @@ the linked offers have their own data and their own pass.
     and in C) + trousers at 80 (B) pay 120: the polo buys, it is not the gift; with a belt at 30 (C): 120 still, the belt is
     the gift. `available` is 1 while A and B are there and no piece of C can be given: one to add would be free. The ticket's
     promotion comes after, on what is left: the first cart with 10 % on the ticket pays 162.
+  - **"The ticket reaches an amount"** (4a): one piece of B, the cheapest, by the rules above. **The offers by amount come after
+    every other linked offer** (between them the priority, then the oldest), so the amount is the one of the final lines.
+    - **The amount** is the server's own sum of what the lines pay, without the piece given (its other pieces count), without the
+      fiscal stamp, before the ticket's promotion or any discount on the whole ticket. A quantity not whole counts. For 200:
+      120 + 90 + B 30 pay 210; 120 + 60 + B 30 pay 210 without gift (180); 175 + B 30 + B 20 pay 205; 199.999: no gift.
+    - **A line with a typed discount** counts for what the customer pays: the till sends `manualDiscountAmount` with
+      `manualDiscount` (what the discount takes off the line, VAT included, in TND: the `discountAmount` of the line it will
+      save, a typed percentage in money too). Not sent: the line counts for 0, so a gift is never promised that the save
+      would refuse. The save works it out from the ticket's own line.
+    - **Several offers by amount**: one whose gift would take an earlier one below its own amount is not given (what is missing
+      is said): on the final ticket each offer given has its amount.
+    - A piece of B is there and the amount is short: `missingAmount` ("Encore 20,000 pour <offre>"). The amount is reached and
+      no piece of B can be given: `available` is 1. Neither: nothing is said.
 - **The cart's answer** (`POST /price-calculate/cart`):
   - a free gift: the line's `freeQuantity` and `freePromotionId` (the offer), as the free pieces of a "buy A, get B"; its
     own promotion stays on the paid pieces, with `memberPrice` or `conventionId` when it is one of those; `giftQuantity`;
@@ -1528,18 +1544,19 @@ the linked offers have their own data and their own pass.
     `giftQuantity` and `giftPercentage`;
   - `linkedOffers`, only when an offer has something to say: `{promotionId, promotionName, promotionCode, benefitType,
     discountPercentage, giftLabel, given, available, keptOwnPrice, typedDiscount, typedDiscountItemId,
-    typedDiscountItemName}`. `given`: pieces given; `available`: gifts bought and not taken (one more piece of B would be
+    typedDiscountItemName, missingAmount}` (`missingAmount` only for an offer by amount that is short). `given`: pieces given; `available`: gifts bought and not taken (one more piece of B would be
     the gift); `keptOwnPrice`: pieces that kept their own price; `typedDiscount`: gifts lost to a typed discount. A cart
     without an offer has none of these keys: the answer of before.
   - A cart of one line that buys a gift (its item in A, N pieces at least) is priced as a cart, so its own pieces may be
-    given and the piece to add is told. Any other cart of one line: as before.
+    given and the piece to add is told; so is one that reaches the amount of an offer by amount, or whose item is in its B. Any other cart of one line: as before.
 - **The price call of a line** (`POST /price-calculate`) says the gift only when it reads the "buy A, get B" already (a
   member, a card, an item's own discount...): it never reads more than before. The cart pass sets the line, as for "buy A,
   get B".
 - **The promotions of an article** (the popup): an offer in force that names the article, to buy or as its gift, has its row
   (`scope = LINKED`, `giftLabel`): `APPLIED` on the line that holds its percentage, `CART` on the line of its free piece,
   `NOT_APPLIED` with `SMALLER_DISCOUNT` (the line kept its own price), `CROSS_PRODUCT_BENEFIT` (the gift is not on this
-  line) or `CROSS_PRODUCT_BUY` (the article only buys). Not listed: an offer to come, or out of its hours. No query more:
+  line) , `CROSS_PRODUCT_BUY` (the article only buys) or `AMOUNT_NOT_REACHED` (an offer by amount that is short; the
+  row's `minimumAmount` is its amount). Not listed: an offer to come, or out of its hours. No query more:
   for a line priced alone the popup reads the offers in the query it already runs for the promotions to come
   (`PromotionsOfItem.linked`).
 - **Sale save**: a ticket that carries a linked offer is priced again (`MemberSaleCheck`): a gift above the server's (a
@@ -1556,7 +1573,8 @@ the linked offers have their own data and their own pass.
   than 3.12.0 does not know the scope: it never receives one (`HoPromotionService.needs312`, `storesTooOld`), and gets it
   by itself at the first heartbeat after its upgrade.
 - **The journal**: "Articles à acheter", "Articles du cadeau", "Libellé du cadeau" in a promotion's event, each article with its
-  level in words ("famille CEINT"). The type is a name, never a code: "Achetez A, avantage sur B"; a progressive promotion
+  level in words ("famille CEINT"). The type is a name, never a code: "Achetez A, avantage sur B", or "Dès un montant, avantage sur B" with its
+  amount; a progressive promotion
   "Remise progressive par pièce", its steps "2e pièce 10 %, 3e pièce 30 %" (`PromotionKind`).
 - **The promotions report**: `promotionKind` on each row (`LINKED`, `PROGRESSIVE`, null for any other): the screen shows its
   name in place of `promotionType`'s.

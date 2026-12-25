@@ -8,7 +8,7 @@ without the gift"). This file keeps the decisions and what is left.
 
 | | Offer | State |
 |---|---|---|
-| 4a | not handed yet | waits for Zein; what its build needs: `linked-promotions-4a.md` |
+| 4a | the ticket reaches an amount: one piece of B free or at a percentage, once per ticket | back end built (2026-12-26) |
 | 4b | for N pieces of A, one piece of B free or at a percentage; one piece of B per N of A, repeated | back end built |
 | 4c | a fixed amount per piece | back end built |
 | 5 | A + B gives C free, once per ticket | back end built |
@@ -47,7 +47,15 @@ without the gift"). This file keeps the decisions and what is left.
 8. **The right's script** gives `till:return-with-gift` to ADMIN and RESPONSIBLE the first time only; a right taken away
    stays away, and no start gives it back.
 
+## 4a, decided while building (2026-12-26)
+
+1. **The offers by amount come after the other linked offers**: every other gift is given, the amount is the one the ticket
+   pays. Between two of them, the second is not given when its gift would take the first below its amount.
+2. **The typed discount**: the POS sends `manualDiscountAmount`; without it the line counts for 0 (never a gift the save refuses).
+3. **The cheapest piece** is chosen by the server's price, as for the other linked offers: a piece with a typed discount
+   is ranked by its price without it, and gives no gift when it is the cheapest (`typedDiscount`).
+4. **A discount on the whole ticket**, typed or by a promotion, is not taken off the amount.
+
 ## Left
 
-- The front: the form of a linked offer, the till's messages (`linkedOffers`), the badge for `RETURN_WITH_GIFT`.
-- 4a.
+- The front: the form of a linked offer, the till's messages (`linkedOffers`, `missingAmount` for 4a, and `manualDiscountAmount` to send), the badge for `RETURN_WITH_GIFT`.
