@@ -75,6 +75,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   catalogue, never a part of it; `GET /admin/headoffice/stores` gives `cataloguePreparation`. 1,000 items or fewer: in the request, as
   before. The changes of many codes (this, a data import, the images) are written 4 times faster (`docs/modules/head-office.md`, "A
   store's catalogue prepared in the background").
+- `GET /item-barcode` alone, every barcode in one answer (over a minute with ZEN's 172,641), is refused with 400: `/item-barcode/list`
+  gives them by pages. No screen called it.
 - The condition "soldés seulement / non soldés" of a promotion: soldé is now any discount before a promotion: the clearance price as
   before, a discount per item, or an ERP discount with `pos.pricing.enable-sales-price-group` on.
 
