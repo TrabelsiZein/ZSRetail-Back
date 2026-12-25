@@ -21,8 +21,14 @@ import com.digithink.zsretail.core.model.AppRole;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.PromotionPart;
 import com.digithink.zsretail.core.model.SalesPrice;
 import com.digithink.zsretail.core.model.UserAccount;
+import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionPartLevel;
+import com.digithink.zsretail.core.model.enumeration.PromotionPartRole;
+import com.digithink.zsretail.core.model.enumeration.PromotionScope;
+import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.support.InMemoryEventLog;
 
 /**
@@ -209,6 +215,43 @@ class AdminEventsTest {
 				log.rows.get(0).getDetails());
 		assertEquals("Promotion HOMME50 modifié : Remise supplémentaire : 20 % du 25/01 au 31/01 → —.",
 				log.rows.get(1).getDetails());
+	}
+
+	@Test
+	@DisplayName("3.12.0: a progressive promotion and a linked offer say their names, their steps and their articles in words, never a"
+			+ " code; any other promotion as before")
+	void newKinds() {
+		Promotion p = new Promotion();
+		p.setCode("P");
+		p.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+		p.setScope(PromotionScope.ITEM_FAMILY);
+		p.setBenefitType(PromotionBenefitType.PERCENTAGE_DISCOUNT);
+		Map<String, String> before = AdminEvents.describe(p);
+		assertEquals("QUANTITY_PROMOTION PERCENTAGE_DISCOUNT", before.get("Type") + " " + before.get("Avantage"));
+		p.setBenefitType(PromotionBenefitType.PROGRESSIVE_DISCOUNT);
+		p.setProgressiveSteps("2:10;3:12.5");
+		Map<String, String> progressive = AdminEvents.describe(p);
+		assertEquals("Remise progressive par pièce, un % par pièce", progressive.get("Type") + ", " + progressive.get("Avantage"));
+		assertEquals("2e pièce 10 %, 3e pièce 12,5 %, puis on recommence", progressive.get("Paliers"));
+
+		p = new Promotion();
+		p.setCode("L");
+		p.setPromotionType(PromotionType.LINKED_OFFER);
+		p.setScope(PromotionScope.LINKED);
+		p.setBenefitType(PromotionBenefitType.FREE_QUANTITY);
+		p.setParts(new HashSet<>());
+		for (PromotionPartLevel level : PromotionPartLevel.values()) {
+			p.getParts().add(new PromotionPart(PromotionPartRole.BUY, level, "C1"));
+		}
+		p.getParts().add(new PromotionPart(PromotionPartRole.GIFT, PromotionPartLevel.ITEM_FAMILY, "CEINT"));
+		Map<String, String> linked = AdminEvents.describe(p);
+		assertEquals("Achetez A, avantage sur B, articles de l'offre, une pièce offerte",
+				linked.get("Type") + ", " + linked.get("Portée") + ", " + linked.get("Avantage"));
+		assertEquals("article C1, article ERP C1, catégorie C1, division C1, famille C1, section C1, sous-famille C1",
+				linked.get("Articles à acheter"));
+		assertEquals("famille CEINT", linked.get("Articles du cadeau"));
+		assertFalse(progressive.toString().contains("_DISCOUNT") || progressive.toString().contains("QUANTITY"), progressive.toString());
+		assertFalse(linked.toString().matches(".*[A-Z]+_[A-Z]+.*|.*LINKED.*"), linked.toString());
 	}
 
 	@Test

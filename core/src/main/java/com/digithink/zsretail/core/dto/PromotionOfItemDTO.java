@@ -5,9 +5,12 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.PromotionTarget;
+import com.digithink.zsretail.core.model.enumeration.PromotionPartRole;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
+import com.digithink.zsretail.core.service.PromotionLinkedRule;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Data;
@@ -46,6 +49,8 @@ public class PromotionOfItemDTO {
 	private Boolean discountPerPiece;
 	/** 3.12.0, a linked offer (scope LINKED): what the cashier is told of its gift; absent: every other promotion. */
 	private String giftLabel;
+	/** 3.12.0, a linked offer: the parts that name the item: BUY, BUY_2 ("A + B gives C") or GIFT, one or several. */
+	private List<String> linkedParts;
 	private Integer minimumQuantity;
 	private Integer freeQuantity;
 	private Double minimumAmount;
@@ -147,6 +152,16 @@ public class PromotionOfItemDTO {
 		dto.setGetNavItemNo(p.getGetNavItemNo());
 		dto.setState(p.getStartDate() != null && p.getStartDate().isAfter(today) ? State.UPCOMING : State.CURRENT);
 		return dto;
+	}
+
+	/** 3.12.0: with the parts of a linked offer that name one of these items; any other promotion: unchanged. */
+	public PromotionOfItemDTO linkedParts(Promotion p, java.util.Collection<Item> items) {
+		if (Promotion.isLinked(p)) {
+			linkedParts = java.util.Arrays.stream(PromotionPartRole.values())
+					.filter(role -> items.stream().anyMatch(item -> PromotionLinkedRule.reaches(p, role, item)))
+					.map(Enum::name).collect(java.util.stream.Collectors.toList());
+		}
+		return this;
 	}
 
 	private static List<String> targetCodes(Promotion p) {

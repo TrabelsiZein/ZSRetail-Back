@@ -27,6 +27,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   ticket's promotion after it (10 %: 162). The gift as for every linked offer: the cheapest piece that leaves A and B
   complete, never on a held line, lost to a typed discount on it. Free only (400 `PROMOTION_LINKED_BENEFIT` otherwise). No
   screen yet.
+- **The new promotions in the lists and the reports, back end**: the promotions list has a filter `kind` (`PROGRESSIVE`,
+  `LINKED`); a linked offer is found by the filter "by article" and by "the promotions of an item" (`linkedParts`: the parts that
+  name it); `GET /admin/headoffice/store-options` says the stores too old for these kinds (`promotionKindsIgnored`), before the
+  first save; the form's example knows a linked offer (`kind` `LINKED`, the price and the part of each piece); the event log
+  names a progressive promotion and a linked offer in words, their steps and their articles too; the promotions report says
+  their kind (`promotionKind`). No amount moves (`docs/modules/promotion.md`).
 - **A return without the gift: a new till right** (`RETURN_WITH_GIFT`, `till:return-with-gift`): on a ticket that holds the
   gift of a linked offer, the return or the exchange of any other line asks it while a gift is not returned (403
   `TILL_RIGHT_REQUIRED`, the badge's grant as `giftGrant`). ADMIN and RESPONSIBLE, not the cashier

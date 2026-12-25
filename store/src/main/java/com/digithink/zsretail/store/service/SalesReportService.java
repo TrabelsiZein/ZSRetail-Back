@@ -21,6 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.digithink.zsretail.core.dto.report.LoyaltyReportRowDTO;
 import com.digithink.zsretail.core.dto.report.PromotionReportRowDTO;
+import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionKind;
+import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.core.service.TaxStampRule;
 import com.digithink.zsretail.core.dto.report.PurchaseReportRowDTO;
@@ -412,18 +415,20 @@ public class SalesReportService {
                 "COUNT(DISTINCT sl.salesHeader.id), " +
                 "SUM(COALESCE(sl.discountAmount, 0)), " +
                 "SUM(COALESCE(sl.lineTotalIncludingVat, 0) + COALESCE(sl.discountAmount, 0)), " +
-                "SUM(COALESCE(sl.promotionExtraAmount, 0)) " + // 3.11.0, already in the discount
+                "SUM(COALESCE(sl.promotionExtraAmount, 0)), " + // 3.11.0, already in the discount
+                "p.benefitType " + // 3.12.0, for its kind
                 "FROM SalesLine sl JOIN sl.promotion p " +
                 "WHERE sl.salesHeader.status = 'COMPLETED' " +
                 "AND sl.salesHeader.salesDate BETWEEN :from AND :to " +
-                "GROUP BY p.id, p.code, p.name, p.promotionType";
+                "GROUP BY p.id, p.code, p.name, p.promotionType, p.benefitType";
 
         for (Object[] r : (List<Object[]>) em.createQuery(lineJpql)
                 .setParameter("from", from).setParameter("to", to).getResultList()) {
             String code = str(r[0]);
+            PromotionKind kind = PromotionKind.of((PromotionType) r[2], (PromotionBenefitType) r[7]);
             map.put(code, new PromotionReportRowDTO(
                     code, str(r[1]), str(r[2]),
-                    toLong(r[3]), toDouble(r[4]), toDouble(r[5]), toDouble(r[6])));
+                    toLong(r[3]), toDouble(r[4]), toDouble(r[5]), toDouble(r[6]), kind == null ? null : kind.name()));
         }
 
         // --- Query 2: header-level (cart) promotion usage ---
@@ -448,7 +453,7 @@ public class SalesReportService {
             } else {
                 map.put(code, new PromotionReportRowDTO(
                         code, str(r[1]), str(r[2]),
-                        toLong(r[3]), toDouble(r[4]), toDouble(r[5]), 0.0)); // a ticket discount has no extra
+                        toLong(r[3]), toDouble(r[4]), toDouble(r[5]), 0.0, null)); // a ticket discount has no extra
             }
         }
 

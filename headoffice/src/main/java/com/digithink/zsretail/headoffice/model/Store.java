@@ -379,6 +379,26 @@ public class Store extends _BaseEntity {
 		return appVersion != null && DataOwner.HEAD_OFFICE.name().equals(ownerPromotions) && !knowsPromotionExtra(appVersion);
 	}
 
+	/**
+	 * 3.12.0: the first version that knows the new promotions: progressive, an amount per piece, linked
+	 * (HoPromotionService.needs312).
+	 */
+	static final int[] PROMOTION_KINDS_FROM_VERSION = { 3, 12, 0 };
+
+	/** 3.12.0: whether a store reporting this version receives the promotions of these kinds; unknown (no heartbeat): no. */
+	public static boolean knowsPromotionKinds(String version) {
+		return versionAtLeast(version, PROMOTION_KINDS_FROM_VERSION);
+	}
+
+	/**
+	 * 3.12.0: its promotions are the head office's and its version is too old for those kinds: it receives none of them before
+	 * its upgrade. False while the store has reported nothing, as for the extra percentage.
+	 */
+	@JsonIgnore
+	public boolean isPromotionKindsIgnored() {
+		return appVersion != null && DataOwner.HEAD_OFFICE.name().equals(ownerPromotions) && !knowsPromotionKinds(appVersion);
+	}
+
 	/** Whether a version a store reports is this one ({ 3, 6, 0 }) or later, part by part as numbers; unknown: no. */
 	public static boolean versionAtLeast(String version, int[] first) {
 		if (version == null) {

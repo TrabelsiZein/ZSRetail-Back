@@ -297,6 +297,47 @@ class PromotionProgressiveSaleTest {
 		assertEquals(21.0, line.getPromotionExtraAmount(), 1e-9);
 	}
 
+	@Test
+	@DisplayName("Topic 4c, a table paid in parts: 3 x 40 at 5 off a piece and 100: the line paid first keeps its 15 off (105), the"
+			+ " rest pays 100; the other way round too; the parts are the table at once (205)")
+	void amountPerPieceOnASplitTable() throws Exception {
+		prog.setActive(false);
+		Promotion five = perPiece();
+		for (int first = 0; first < 2; first++) {
+			SalesHeader table = f.sales.savePendingSale(ticket(cart(4, 3, 0, 1)), f.cashier);
+			SalesLine line = f.linesOf(table).get(first);
+			double[] amounts = first == 0 ? new double[] { 105, 100 } : new double[] { 100, 105 };
+			assertEquals(amounts[0], f.sales.splitPreview(table.getId(), Arrays.asList(line.getId()), null).total, 1e-9);
+			SalesHeader part = f.sales.splitAndPay(table.getId(), f.split(table, line), f.cashier);
+			assertEquals(amounts[0], part.getTotalAmount(), 1e-9);
+			SalesHeader rest = f.sales.completePendingSale(table.getId(), ticket(first == 0 ? cart(0, 1) : cart(4, 3)), f.cashier);
+			assertEquals(amounts[1], rest.getTotalAmount(), 1e-9);
+			SalesLine reduced = f.linesOf(first == 0 ? part : rest).get(0);
+			assertEquals(15.0, reduced.getDiscountAmount(), 1e-9);
+			assertEquals(105.0, reduced.getLineTotalIncludingVat(), 1e-9);
+			assertNull(reduced.getDiscountPercentage());
+			assertSame(five, reduced.getPromotion());
+		}
+	}
+
+	@Test
+	@DisplayName("Topic 4c, a table paid in parts, 5 off a piece from 3 pieces, two lines (1 + 2): the piece paid first keeps its 5;"
+			+ " the two left are no more 3: their old amount is refused, priced again they pay 80")
+	void amountPerPieceFromThreeOnASplitTable() throws Exception {
+		prog.setActive(false);
+		Promotion five = perPiece();
+		five.setPromotionType(com.digithink.zsretail.core.model.enumeration.PromotionType.QUANTITY_PROMOTION);
+		five.setMinimumQuantity(3);
+		ProcessSaleRequestDTO bill = ticket(cart(4, 1, 4, 2));
+		assertEquals(105.0, bill.getTotalAmount(), 1e-9);
+		SalesHeader table = f.sales.savePendingSale(bill, f.cashier);
+		assertEquals(35.0, f.sales.splitAndPay(table.getId(), f.split(table, f.linesOf(table).get(0)), f.cashier).getTotalAmount(), 1e-9);
+		ProcessSaleRequestDTO old = f.request(bill.getLines().get(1));
+		assertEquals(MemberSaleCheck.PROMOTION_PRICE_CHANGED, assertThrows(MemberSaleRefusal.class,
+				() -> f.sales.completePendingSale(table.getId(), old, f.cashier)).getCode());
+		assertEquals(80.0, f.sales.completePendingSale(table.getId(), ticket(cart(4, 2)), f.cashier).getTotalAmount(), 1e-9);
+	}
+
 	/** 5 off each piece of the item at 40. */
 	private Promotion perPiece() {
 		Promotion five = engine.fixed("FIVE", PromotionScope.ITEM, 5);

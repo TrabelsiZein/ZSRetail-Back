@@ -154,6 +154,31 @@ class PromotionReportExtraTest {
 		assertEquals("[CART100 1 100.0 1000.0 | 0.0]", rows(day(3), day(3)), "a ticket without a stamp");
 	}
 
+	@Test
+	@DisplayName("3.12.0: a progressive promotion and a linked offer say their kind, for a clear name; any other promotion none")
+	void kinds() {
+		session.beginTransaction();
+		Promotion prog = promotion("PROG");
+		prog.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+		prog.setBenefitType(PromotionBenefitType.PROGRESSIVE_DISCOUNT);
+		Promotion linked = promotion("LINKED");
+		linked.setPromotionType(PromotionType.LINKED_OFFER);
+		linked.setBenefitType(PromotionBenefitType.FREE_QUANTITY);
+		Promotion from3 = promotion("FROM3");
+		from3.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+		SalesHeader t = ticket(day(4), TransactionStatus.COMPLETED, 100.0);
+		line(t, prog, null, 30.0, 70.0, null);
+		line(t, linked, 100.0, 20.0, 0.0, null);
+		line(t, from3, 10.0, 10.0, 90.0, null);
+		Promotion cart = promotion("CART5");
+		t.setPromotion(cart);
+		t.setDiscountAmount(5.0);
+		session.getTransaction().commit();
+		assertEquals("[PROG QUANTITY_PROMOTION PROGRESSIVE, LINKED LINKED_OFFER LINKED, FROM3 QUANTITY_PROMOTION null,"
+				+ " CART5 SIMPLE_DISCOUNT null]", report.getPromotionReport(day(4), day(4)).stream().map(r -> r.getPromotionCode() + " "
+						+ r.getPromotionType() + " " + r.getPromotionKind()).collect(Collectors.toList()).toString());
+	}
+
 	private static String rows(LocalDate from, LocalDate to) {
 		List<PromotionReportRowDTO> rows = report.getPromotionReport(from, to);
 		return rows.stream().map(r -> r.getPromotionCode() + " " + r.getNbTickets() + " " + r.getTotalDiscount() + " "

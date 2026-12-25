@@ -124,12 +124,38 @@ class PromotionExampleTest {
 				free("QUANTITY_PROMOTION", ",\"minimumQuantity\":2"), free("QUANTITY_PROMOTION", ",\"freeQuantity\":1"),
 				free("QUANTITY_PROMOTION", ",\"otherItem\":true,\"minimumQuantity\":2"), free("SIMPLE_DISCOUNT", ""),
 				free("CART_DISCOUNT", ",\"minimumQuantity\":2,\"freeQuantity\":1"),
-				// 3.12.0: a linked offer has no example
-				free("LINKED_OFFER", ",\"minimumQuantity\":2,\"freeQuantity\":1"), percent("LINKED_OFFER", 50, ",\"minimumQuantity\":2") };
+				// 3.12.0: a linked offer without its number of pieces, with an amount; "A + B gives C" at a percentage
+				free("LINKED_OFFER", ""), percent("LINKED_OFFER", 50, ""), percent("LINKED_OFFER", 0, ",\"minimumQuantity\":2"),
+				fixed("LINKED_OFFER", 10, ",\"minimumQuantity\":2"), percent("LINKED_OFFER", 50, ",\"secondCondition\":true") };
 		for (String draft : drafts) {
 			assertTrue(rows(draft).isEmpty(), draft);
 		}
 		assertTrue(PromotionExample.of(null).getRows().isEmpty());
+	}
+
+	@Test
+	@DisplayName("3.12.0, a linked offer: N pieces of A at 100 alone, with one piece of B at 50, twice both: each piece's price and its"
+			+ " part; free or at a percentage; \"A + B gives C free\": B at 80, one gift per ticket; no list above 50 pieces")
+	void linked() throws Exception {
+		assertRows("L2+0:200-0=200! L2+1:250-50=200(1) L4+2:500-100=400(2)", free("LINKED_OFFER", ",\"minimumQuantity\":2"));
+		assertRows("L2+0:200-0=200! L2+1:250-25=225 L4+2:500-50=450", percent("LINKED_OFFER", 50, ",\"minimumQuantity\":2"));
+		assertRows("L1+0:100-0=100! L1+1:150-16.665=133.335 L2+2:300-33.33=266.67",
+				percent("LINKED_OFFER", 33.33, ",\"minimumQuantity\":1"));
+		assertRows("L1+0:180-0=180! L1+1:230-50=180(1) L1+2:280-50=230(1)", free("LINKED_OFFER", ",\"secondCondition\":true"));
+		assertEquals("[100.0, 100.0, 0.0] [BUY, BUY, GIFT]", pieces(free("LINKED_OFFER", ",\"minimumQuantity\":2"), 1));
+		assertEquals("[100.0, 100.0, 100.0, 100.0, 25.0, 25.0] [BUY, BUY, BUY, BUY, GIFT, GIFT]",
+				pieces(percent("LINKED_OFFER", 50, ",\"minimumQuantity\":2"), 2));
+		assertEquals("[100.0, 80.0, 0.0, 50.0] [BUY, BUY_2, GIFT, GIFT]", pieces(free("LINKED_OFFER", ",\"secondCondition\":true"), 2));
+		assertEquals("null null", pieces(free("LINKED_OFFER", ",\"minimumQuantity\":60"), 1));
+		String json = JSON.writeValueAsString(PromotionExample.of(JSON.readValue(free("LINKED_OFFER", ",\"minimumQuantity\":2"),
+				PromotionExampleRequestDTO.class)));
+		assertTrue(!json.contains("secondUnitPrice") && json.contains("\"kind\":\"LINKED\""), json);
+		assertEquals(80.0, PromotionExample.of(JSON.readValue(free("LINKED_OFFER", ",\"secondCondition\":true"),
+				PromotionExampleRequestDTO.class)).getSecondUnitPrice());
+	}
+
+	private static String pieces(String draft, int row) throws Exception {
+		return rows(draft).get(row).getPiecePrices() + " " + rows(draft).get(row).getPieceParts();
 	}
 
 	@Test
@@ -200,7 +226,11 @@ class PromotionExampleTest {
 	private static void assertRows(String expected, String draft) throws Exception {
 		assertEquals(expected, rows(draft).stream().map(r -> {
 			assertEquals(r.getGross() - r.getDiscount(), r.getTotal(), 1e-9);
+			if (r.getPiecePrices() != null) {
+				assertEquals(r.getTotal(), r.getPiecePrices().stream().mapToDouble(Double::doubleValue).sum(), 1e-9);
+			}
 			String cart = r.getKind() == PromotionExampleDTO.Kind.TICKET ? "T"
+					: r.getKind() == PromotionExampleDTO.Kind.LINKED ? "L" + r.getPieces() + "+" + r.getOtherPieces() + ":"
 					: r.getKind() == PromotionExampleDTO.Kind.OTHER_ITEM ? r.getPieces() + "+" + r.getOtherPieces() + ":"
 							: r.getPieces() + ":";
 			return cart + text(r.getGross()) + "-" + text(r.getDiscount()) + "=" + text(r.getTotal())

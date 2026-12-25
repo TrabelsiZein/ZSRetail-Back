@@ -22,4 +22,6 @@ public class PromotionReportRowDTO {
      * included (sales_line.promotion_extra_amount); 0 without one. Already in totalDiscount.
      */
     private Double totalExtraDiscount;
+    /** 3.12.0: PROGRESSIVE or LINKED (PromotionKind), the name to show in place of promotionType's; null: any other promotion. */
+    private String promotionKind;
 }

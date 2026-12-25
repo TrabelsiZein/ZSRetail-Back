@@ -50,6 +50,4 @@ without the gift"). This file keeps the decisions and what is left.
 ## Left
 
 - The front: the form of a linked offer, the till's messages (`linkedOffers`), the badge for `RETURN_WITH_GIFT`.
-- The list's filter "by article" and the admin page "the promotions of an item" do not list a linked offer.
-- The form's example (`POST /promotion/example`) does not know a linked offer.
 - 4a.

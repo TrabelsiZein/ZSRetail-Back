@@ -189,12 +189,9 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 				|| PromotionTargetRule.hasTargets(promotion);
 	}
 
-	/** 3.12.0, topic 3: the first version that knows a progressive promotion (PromotionBenefitType.PROGRESSIVE_DISCOUNT). */
-	static final int[] PROGRESSIVE_FROM_VERSION = { 3, 12, 0 };
-
-	/** 3.12.0: whether a store reporting this version may receive one; unknown (no heartbeat yet): no. */
+	/** 3.12.0: whether a store reporting this version may receive a promotion of {@link #needs312}; unknown (no heartbeat yet): no. */
 	static boolean receivesProgressive(String version) {
-		return atLeast(version, PROGRESSIVE_FROM_VERSION);
+		return Store.knowsPromotionKinds(version);
 	}
 
 	/**
@@ -559,8 +556,7 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 	 */
 	private List<PromotionTargetsDTO.StoreWithoutExtraDTO> tooOld(StoreTargets current) {
 		List<Store> addressed = current.isAllStores() ? stores.findAll() : stores.findAllById(current.getStoreIds());
-		return addressed.stream().filter(store -> !Boolean.FALSE.equals(store.getActive()) && store.getAppVersion() != null
-				&& DataOwner.HEAD_OFFICE.name().equals(store.getOwnerPromotions()) && !receivesProgressive(store.getAppVersion()))
+		return addressed.stream().filter(store -> !Boolean.FALSE.equals(store.getActive()) && store.isPromotionKindsIgnored())
 				.map(store -> new PromotionTargetsDTO.StoreWithoutExtraDTO(store.getId(), store.getCode(), store.getName(),
 						store.getAppVersion()))
 				.sorted((one, two) -> one.getCode().compareToIgnoreCase(two.getCode())).collect(Collectors.toList());

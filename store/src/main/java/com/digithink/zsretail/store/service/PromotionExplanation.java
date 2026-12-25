@@ -126,7 +126,7 @@ final class PromotionExplanation {
 
 		List<PromotionOfItemDTO> rows = new ArrayList<>();
 		for (Promotion p : reached.values()) {
-			PromotionOfItemDTO row = PromotionOfItemDTO.of(p, today);
+			PromotionOfItemDTO row = PromotionOfItemDTO.of(p, today).linkedParts(p, java.util.Collections.singletonList(item));
 			if (row.getState() == PromotionOfItemDTO.State.UPCOMING) {
 				notApplied(row, Reason.NOT_STARTED);
 			} else if (promoted && p.getId().equals(answer.getPromotionId())) {

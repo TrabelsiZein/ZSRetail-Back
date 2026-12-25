@@ -35,6 +35,7 @@ import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.PromotionTarget;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
+import com.digithink.zsretail.core.model.enumeration.PromotionKind;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
@@ -620,6 +621,11 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		if (filter.getType() != null) {
 			all.add((root, query, cb) -> cb.equal(root.get("promotionType"), filter.getType()));
 		}
+		if (filter.getKind() != null) { // 3.12.0
+			all.add((root, query, cb) -> filter.getKind() == PromotionKind.PROGRESSIVE
+					? cb.equal(root.get("benefitType"), PromotionBenefitType.PROGRESSIVE_DISCOUNT)
+					: cb.equal(root.get("promotionType"), PromotionType.LINKED_OFFER));
+		}
 		if (filter.getScope() != null) {
 			all.add((root, query, cb) -> cb.equal(root.get("scope"), filter.getScope()));
 		}
@@ -675,7 +681,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		if (conventionRule != null) {
 			conventionRule.label(found);
 		}
-		return found.stream().map(p -> com.digithink.zsretail.core.dto.PromotionOfItemDTO.of(p, today))
+		return found.stream().map(p -> com.digithink.zsretail.core.dto.PromotionOfItemDTO.of(p, today).linkedParts(p, items))
 				.sorted(java.util.Comparator.comparing((com.digithink.zsretail.core.dto.PromotionOfItemDTO row) -> row.getState())
 						.thenComparing(row -> row.getStartDate() != null ? row.getStartDate() : LocalDate.MIN)
 						.thenComparing(row -> -(row.getPriority() != null ? row.getPriority() : 0))

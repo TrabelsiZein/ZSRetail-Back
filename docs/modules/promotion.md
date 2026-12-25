@@ -508,7 +508,8 @@ being typed gives on a few carts. It saves nothing and reads no table; also on a
 
 - **Request** (`PromotionExampleRequestDTO`, every field optional): `promotionType`, `benefitType`, `discountPercentage`,
   `discountAmount`, `minimumQuantity`, `freeQuantity`, `minimumAmount`, `otherItem` (true: the benefit goes to another item; read
-  on a quantity promotion only), `extraDiscountPercentage`.
+  on a quantity promotion only), `extraDiscountPercentage`; 3.12.0 `discountPerPiece`, `progressiveSteps`,
+  `progressiveAfterLast`, and for a linked offer (`promotionType` `LINKED_OFFER`) `secondCondition` (true: "A + B gives C").
 - **Answer** (`PromotionExampleDTO`): `unitPrice` 100 and `otherUnitPrice` 50, the sample prices, VAT included, and `rows`:
 
 | Offer | `kind` | Rows |
@@ -518,11 +519,17 @@ being typed gives on a few carts. It saves nothing and reads no table; also on a
 | N bought, M free | `PIECES` | N, N+M, 2(N+M) pieces |
 | N of A, the benefit on B | `OTHER_ITEM` | N of A alone, with 1 B, with 2 B |
 | A ticket discount | `TICKET` | the minimum - 50, the minimum, the minimum + 100 (a total of 0 or less left out); 100, 200, 300 without one |
+| 3.12.0, a linked offer: N of A, one piece of B | `LINKED` | N of A alone; with 1 piece of B; 2N of A with 2 pieces of B |
+| 3.12.0, "A + B gives C free" | `LINKED` | A and B alone; with 1 piece of C; with 2 pieces of C (one gift per ticket) |
 | An extra percentage, on the first two offers | `PIECES` | one row more, `withExtra` true: the first quantity that gets the promotion; none when nothing is left to take it on |
 
 - **A row**: `kind`, `pieces` (null for a ticket), `otherPieces` (null but for `OTHER_ITEM`), `gross` (every piece at its price, the
   free ones too), `discount` (all that is taken off, the value of the free pieces too), `freePieces`, `total` (always `gross` −
   `discount`), `reached` (the offer takes something off this cart), `withExtra`. Codes and numbers only: the front writes the text.
+- **A linked offer's row** (3.12.0): `pieces` (of A), `otherPieces` (of the gift's list), `freePieces` (0 at a percentage), and
+  piece by piece `piecePrices` (what each pays, the gift 0 or its reduced price) with `pieceParts` at the same place (`BUY`,
+  `BUY_2`, `GIFT`); their sum is `total`. Not written above 50 pieces. A piece of A at 100, the gift at 50, a piece of B of
+  "A + B gives C" at 80 (`secondUnitPrice`, written for it only).
 - **A draft not finished**, or a value that means nothing (0 %, 101 %, 1.5 piece, an unknown kind): 200 with `rows` empty.
 - **One formula each**: `PromotionOffer` in core holds the engine's rules (the free pieces, the pieces of B a purchase opens, the
   ticket discount, the two minimums) and `PromotionCalculationService` calls them; the discounts are `LineDiscounts` and
@@ -774,6 +781,8 @@ then the id (two promotions of the same priority and time keep their place from 
 - `type` (`SIMPLE_DISCOUNT`, `QUANTITY_PROMOTION`, `CART_DISCOUNT`): a filter of its own. Before, the page put the type into
   the search text (`search=chemise SIMPLE_DISCOUNT`), which no code or name contains: a search with a type found almost
   nothing. The page now sends `type` apart.
+- `kind` (3.12.0, `PromotionKind`): `PROGRESSIVE` or `LINKED`. The type does not tell them apart: a progressive promotion is a
+  `QUANTITY_PROMOTION` (and still comes with that `type`).
 - `scope`: the target level. `clearance`: `CLEARANCE_ONLY`, `NOT_CLEARANCE`, or `ALL` (those without the condition).
   `requiresCode`: `true` the promo codes, `false` the automatic ones.
 - `storeId`, a head office only (`PromotionHeadOfficeHooks.addressedTo`, `HoPromotionService`): the promotions this store
@@ -795,8 +804,8 @@ store), for the list's filter and for the promotions of an item (below). It read
 come from `PromotionsOfItem`, which the engine now calls): its row (`item_id`), its ERP item number (scope ITEM), the
 groups (its row or its ERP number), the section, the sub-family, the family, the catégorie (its own, else its family's), the
 division, each alone or among several (`promotion_target`), and every promotion "all the articles". With its soldé condition
-read at the item's price today. "Buy A, get B" reaches B too (`get_item_id`, `get_nav_item_no`). Never a ticket discount
-(CART). Several items (the variants): grouped by what decides (ERP number, levels, soldé), one condition per group. 3.12.0: the
+read at the item's price today. "Buy A, get B" reaches B too (`get_item_id`, `get_nav_item_no`). 3.12.0: a linked offer that
+names the item in any part (`promotion_part`, at any of its seven levels, in any case). Never a ticket discount (CART). Several items (the variants): grouped by what decides (ERP number, levels, soldé), one condition per group. 3.12.0: the
 caller says which items are soldé (`reaching(items, solde)`: `PromotionService`, the explanation).
 It says which promotions concern the item, not which one the till applies (the most specific level, the priority, the days
 and hours, the quantities, the code and the customer are not looked at). Subqueries, never a join on a collection: a
@@ -1344,7 +1353,8 @@ and what follows them join the fields locked once the promotion is used in a sal
 **The stores** (`HoPromotionService`): the copy carries the two fields (`PromotionCopyDTO`). A store whose version is below 3.12.0
 never receives a progressive promotion (`PROGRESSIVE_FROM_VERSION`): it has it as removed, and receives it by itself once its
 version reaches 3.12.0 (`StoreService.recordContact`, `progressiveForStore`). It is needed: an older store cannot read the kind
-and would keep what it held under that code. The promotion's view names the stores held back: `storesTooOld`
+and would keep what it held under that code. `GET /admin/headoffice/store-options` says it before the first save
+(`promotionKindsIgnored` on each store). The promotion's view names the stores held back: `storesTooOld`
 (`PromotionTargetsDTO`, as `storesWithoutExtra`).
 
 **What the till receives and sends.**
@@ -1545,9 +1555,14 @@ the linked offers have their own data and their own pass.
 - **Headoffice**: the copy to the stores carries `parts` (sorted) and `giftLabel` only for a linked offer. A store older
   than 3.12.0 does not know the scope: it never receives one (`HoPromotionService.needs312`, `storesTooOld`), and gets it
   by itself at the first heartbeat after its upgrade.
-- **The journal**: "Articles à acheter", "Articles du cadeau", "Libellé du cadeau" in a promotion's event.
-- **Not built**: the list's filter "by article" and the admin page "the promotions of an item" do not list a linked offer; no
-  Excel import of the parts; the form's example.
+- **The journal**: "Articles à acheter", "Articles du cadeau", "Libellé du cadeau" in a promotion's event, each article with its
+  level in words ("famille CEINT"). The type is a name, never a code: "Achetez A, avantage sur B"; a progressive promotion
+  "Remise progressive par pièce", its steps "2e pièce 10 %, 3e pièce 30 %" (`PromotionKind`).
+- **The promotions report**: `promotionKind` on each row (`LINKED`, `PROGRESSIVE`, null for any other): the screen shows its
+  name in place of `promotionType`'s.
+- **The lists**: a linked offer is found by the list's filter "by article" and by "the promotions of an item", from any article
+  of any part; there its row says the parts that name the article (`linkedParts`: `BUY`, `BUY_2`, `GIFT`), as in the popup.
+- **Not built**: no Excel import of the parts.
 - **Tests**: `PromotionLinkedRuleTest` (core: the save, the lock, the copy, the script), `PromotionLinkedEngineTest` (the
   amounts above, each rule, the queries, the price call, the popup), `PromotionLinkedDrawnCartsTest` (6,000 drawn carts
   against a calculator written apart, piece by piece: the total, each line, what each offer says, any order of the lines),
