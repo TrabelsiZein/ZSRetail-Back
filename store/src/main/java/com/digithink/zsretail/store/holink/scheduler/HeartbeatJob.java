@@ -206,7 +206,7 @@ public class HeartbeatJob implements LinkJob {
 			}
 		}
 		// Before the conventions: they name the payment methods by code
-		boolean more = online && pullPaymentMethods(result.getPaymentMethodsVersion());
+		boolean more = online && pullPaymentMethods(result);
 		if (online) {
 			pullConventions();
 		}
@@ -271,14 +271,14 @@ public class HeartbeatJob implements LinkJob {
 	 * refused. True when the list was handled: the next heartbeat then comes after the catch-up delay and tells the head office.
 	 * Nothing told: no request. A failure never changes the heartbeat's result.
 	 */
-	private boolean pullPaymentMethods(String version) {
+	private boolean pullPaymentMethods(HeadOfficeCallResult result) {
 		PaymentMethodsDownHandler methods = paymentMethods == null ? null : paymentMethods.getIfAvailable();
 		CopiesDownPuller puller = copiesDown == null ? null : copiesDown.getIfAvailable();
 		if (methods == null || puller == null) {
 			return false;
 		}
 		try {
-			methods.announced(version);
+			methods.announced(result.getPaymentMethodsVersion(), Boolean.TRUE.equals(result.getPaymentMethodsOff()));
 			return methods.isBehind() && puller.runDomain(DataDomain.PAYMENT_METHODS) != null && !methods.isBehind();
 		} catch (RuntimeException e) {
 			log.warn("Head office link: the payment methods not pulled ({})", e.getMessage());

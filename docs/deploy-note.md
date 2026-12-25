@@ -364,11 +364,14 @@ Tested on H2: `ItemDiscountsRoundTripTest`, the methods `restored...`, run these
 
 ## The payment methods managed from the head office (3.12.0, ZEN)
 
-Only for a network that wants it. A store without the line `ownership.payment-methods=HEAD_OFFICE` changes nothing. Follow this
-order; do not write the line on every store at once.
+Only for a network that wants it, and **hidden by default**: two lines give it to a customer, `paymentmethod.enabled=true` in the head
+office's outside file and `ownership.payment-methods=HEAD_OFFICE` in the file of each store that must follow. Without the first one the
+head office shows nothing of it and sends nothing; a store without the second one changes nothing. No file of `configs/customers` has
+them: **ZEN does not receive this function until it is decided**. Follow this order; do not write the line on every store at once.
 
-1. **Prepare the head office** (3.12.0, script and WAR), then sign in again: the rights are new. In Paramètres › Modes de paiement: create or correct every method, its code, its
-   accepted tickets and its settings (cash limit, validity of a return voucher...).
+1. **Prepare the head office** (3.12.0, script and WAR): write `paymentmethod.enabled=true` in its outside file and restart it. **Users
+   already signed in must sign out and in again to see the new menu.** In Paramètres › Modes de paiement: create or correct every
+   method, its code, its accepted tickets and its settings (cash limit, validity of a return voucher...).
 2. **Compare the codes with Business Central.** Each code must be written exactly as Business Central knows it: the closing's export
    sends it. **Compare also each store's cash, card and cheque codes with the head office's list, before the store is
    connected**: a store keeps its fixed methods and takes the head office's codes, so its next closing sends the head office's code
@@ -386,7 +389,8 @@ order; do not write the line on every store at once.
    same codes as in step 2.
 6. **Then the other stores**, each before it opens.
 
-To go back: write `LOCAL` (or remove the line) and restart. The store keeps the methods it has and decides again.
+To go back: write `LOCAL` (or remove the line) and restart. The store keeps the methods it has and decides again. A method the head
+office's list did not have was switched off, with its accepted tickets as they were: switch it on again on the store's page.
 
 To know:
 
@@ -397,6 +401,8 @@ To know:
   closed, and correct a refusal first.
 - **Once the list is validated, a method added at the head office is never deleted**, only switched off (the stores know it by its
   code). A wrong code or behaviour after the validation: switch the method off and create another one with another code.
+- **`paymentmethod.enabled` removed at the head office while stores still follow**: they keep their methods and sell; their page is read
+  only and says why. Write `LOCAL` in each of them to let it decide again.
 - **A store older than 3.12.0** ignores the list. A store of 3.12.0 that decides itself tells nothing of its codes: the page of
   the head office knows a store's codes only once it follows.
 

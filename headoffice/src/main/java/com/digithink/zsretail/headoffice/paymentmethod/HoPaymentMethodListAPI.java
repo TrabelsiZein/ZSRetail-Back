@@ -29,7 +29,7 @@ import com.digithink.zsretail.headoffice.repository.StoreRepository;
  */
 @RestController
 @RequestMapping("admin/headoffice/payment-methods")
-@ConditionalOnInstallation(Installation.HEAD_OFFICE)
+@ConditionalOnInstallation(Installation.PAYMENT_METHOD)
 public class HoPaymentMethodListAPI {
 
 	/** The Stores page's right. */

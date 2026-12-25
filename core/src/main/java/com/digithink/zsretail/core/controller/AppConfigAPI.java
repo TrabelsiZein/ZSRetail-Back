@@ -327,6 +327,7 @@ public class AppConfigAPI {
 						: cashDenominations.isEmpty() ? "TOTAL" : CASH_COUNT_BY_DENOMINATION, // 3.11.0: CASH_COUNT_INPUT
 				cashDenominations, // 3.11.0
 				applicationModeService.isItemDiscountEnabled(), // 3.12.0: itemdiscount.enabled
+				applicationModeService.isPaymentMethodEnabled(), // 3.12.0: paymentmethod.enabled
 				applicationModeService.isHeadOffice() ? null : Integer.valueOf(PosPageNumber.MINIMUM) // 3.12.0
 		));
 	}

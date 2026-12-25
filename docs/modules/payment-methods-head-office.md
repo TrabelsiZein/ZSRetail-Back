@@ -3,6 +3,38 @@
 A head office sets the payment methods once; its stores receive the whole list and only consult it. A store without the
 setting decides itself, exactly as before.
 
+**Two lines give it to a customer**, each in its installation's outside file:
+
+| Where | Line | Without it |
+|---|---|---|
+| The head office | `paymentmethod.enabled=true` | Nothing of it is shown at the head office, nothing is sent |
+| Each store that must follow | `ownership.payment-methods=HEAD_OFFICE` | The store decides itself |
+
+Then the users already signed in at the head office sign out and in again: a session keeps the rights, so the menu, it was opened with.
+No committed file of a customer has either line today; ZEN receives them when it is decided. The order to follow: `docs/deploy-note.md`.
+
+## The switch paymentmethod.enabled (a head office)
+
+`true` or `false`; absent or blank: off; another value: off with one WARN naming the key, never a refused start. A store never reads
+it. The questions for a bean: `Installation.PAYMENT_METHOD` (the head office's own classes) and `PAYMENT_METHOD_PAGES` (core's
+`PaymentMethodAPI` and `AcceptedTicketAPI`: every store, and a head office with the switch); for the code:
+`ApplicationModeService.isPaymentMethodEnabled()`; for the front: `GET /config`, `paymentMethodEnabled` (getter
+`appConfig/hoPaymentMethodsShown`).
+
+Off, the head office is as it was before 3.12.0:
+
+- no menu entry, no search entry, no page (its address typed by hand goes to the home), no column "Modes de paiement" on the Stores
+  page and no call for it, no right of it on the Roles page nor given to ADMIN;
+- `/payment-method/**` and `/admin/headoffice/payment-methods/**` answer 404;
+- the heartbeat announces no version and the stores' pull of `PAYMENT_METHODS` answers 404. A store that says it follows is told
+  `paymentMethodsOff: true`;
+- nothing is deleted: the methods, the validation and the history stay in the tables. On again, the start announces the list if it changed,
+  and the stores follow again.
+
+**A store that follows while the head office has it off** keeps the methods it has, sells and closes with them, and asks for nothing. Its
+page is read only and says why (state `HEAD_OFFICE_OFF`), its log has one WARN. To change its methods: switch the function on at the head
+office, or write `LOCAL` again in the store's file.
+
 ## The setting (a store)
 
 `ownership.payment-methods=LOCAL | HEAD_OFFICE`. Missing or empty: `LOCAL`, and it never stops the start. `HEAD_OFFICE` needs
@@ -43,7 +75,8 @@ it in `HoPaymentMethods.write`; a save of one of the four settings by General se
 After a code change the conventions that name the old code name the new one, in the same transaction (`ConventionMethodCodes`), and
 their stores receive them. The answer is the method with `conventionsChanged`, their number.
 
-Rights: `read:admin-headoffice-payment-methods` (the page, the accepted tickets), `write:admin-payment-methods` (every change).
+Rights: `read:admin-headoffice-payment-methods` (the page, the accepted tickets), `write:admin-payment-methods` (every change); given to
+the head office's ADMIN at a start with `paymentmethod.enabled=true` only.
 
 ## The list for the stores
 
@@ -135,7 +168,7 @@ written, the store keeps its own list and asks again **at each heartbeat**. Unti
 `GET /payment-method/head-office-state` (a store with `HEAD_OFFICE` only; any user):
 `{state, version, receivedAt, reason, details}`, with `state` one of `RECEIVED`, `WAITING` (not received yet), `REFUSED` (then `reason` and
 `details`), `ERROR` (a technical error: `TECHNICAL_ERROR` and its details), `HEAD_OFFICE_NOT_READY` (the list is not validated, or the
-head office is older).
+head office is older), `HEAD_OFFICE_OFF` (the head office does not manage them: `paymentmethod.enabled` is not `true` there).
 
 ## The state of each store, at the head office
 
@@ -195,7 +228,8 @@ save that changes nothing writes nothing. A change made by a script on the table
 ## The screens (front)
 
 One page for three cases, `PaymentMethodsManagement.vue` and `PaymentMethodTickets.vue`; the words in `libs/ho-payment-methods.js`, the
-texts in `admin.hoPaymentMethods`; `tools/ho-payment-methods-check.mjs` draws every case and compares the names with this back end.
+texts in `admin.hoPaymentMethods`; at a head office only with `paymentmethod.enabled=true` (`hoPaymentMethodsShown`: the menu and the
+search by `meta.paymentMethods`, the routes by `byPaymentMethods`, the Stores page's column); `tools/ho-payment-methods-check.mjs` draws every case and compares the names with this back end.
 
 - **Head office**: Paramètres › Modes de paiement (`/headoffice/settings/payment-methods`). The state at the top
   (`HeadOfficeListState.vue`): not validated, with the missing codes and "Valider la liste", or validated. What is locked is disabled with
@@ -228,6 +262,7 @@ texts in `admin.hoPaymentMethods`; `tools/ho-payment-methods-check.mjs` draws ev
 | The till's check of a scanned ticket | store: `ScannedTicketCheckAPI` |
 | The four settings in General setup (spaces, the rows at a head office, the lock's order) | core: `GeneralSetupService.updateFromAdmin`, `GeneralSetupRowCheck`, `PaymentMethodSettingRefusal`; headoffice: `HoPaymentMethods.checkRow`, `changing` |
 | What a list replaced at a store (the event, the log line) | store: `PaymentMethodListTrace`, `PaymentMethodListWriter.apply`, `PaymentMethodsDownHandler.traced`; core: `AdminEvents.paymentMethodsReceived` |
+| The switch of the head office | core: `NodeOwnership.isPaymentMethodSet`, `Installation.PAYMENT_METHOD`, `PAYMENT_METHOD_PAGES`; store: `PaymentMethodsDownHandler.announced` (off) |
 | A technical error at a store | store: `PaymentMethodsDownHandler.failed`, `worksAgain`; headoffice: `StorePaymentMethodsState.State.ERROR` |
 | The codes of the stores' fixed methods | store: `PaymentMethodListWriter.fixedCodes`; headoffice: `StorePaymentMethodCodes`, `ho_store.payment_method_codes` |
 | Every bean of a head office and of a store that follows, created together | tests: `WholeContext` (core), `HeadOfficeContextTest`, `StoreContextTest` |

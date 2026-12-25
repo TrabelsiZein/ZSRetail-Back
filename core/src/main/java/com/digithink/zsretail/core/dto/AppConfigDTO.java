@@ -363,6 +363,13 @@ public class AppConfigDTO {
 	private boolean itemDiscountEnabled;
 
 	/**
+	 * 3.12.0: true on a head office with paymentmethod.enabled=true: it manages the payment methods of its stores (the page, the
+	 * column of the Stores page). False elsewhere, always on a store (whose own page never depends on it), and a missing field (an
+	 * older backend) reads as false: nothing shown.
+	 */
+	private boolean paymentMethodEnabled;
+
+	/**
 	 * 3.12.0: the lowest number of the POS page this store accepts (PosPageNumber.MINIMUM): a page below it reloads itself once
 	 * as it starts, and cannot save a ticket. Null on a head office (no till); a missing field (an older backend): no minimum.
 	 */

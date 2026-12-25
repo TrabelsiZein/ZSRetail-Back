@@ -269,7 +269,8 @@ public class HeadOfficeClient {
 						.withForeignVouchers(answer.body.getForeignVouchers()) // 3.7.0, exchange 3a
 						.withVoucherUsesVersion(answer.body.getVoucherUsesVersion()) // 3.7.0, exchange 3f
 						.withItemDiscountsVersion(answer.body.getItemDiscountsVersion()) // 3.12.0
-						.withPaymentMethodsVersion(answer.body.getPaymentMethodsVersion()); // 3.12.0
+						.withPaymentMethodsVersion(answer.body.getPaymentMethodsVersion()) // 3.12.0
+						.withPaymentMethodsOff(answer.body.getPaymentMethodsOff());
 	}
 
 	/** 3.12.0: where the store is with the head office's payment methods; no bean on a store that decides itself. */

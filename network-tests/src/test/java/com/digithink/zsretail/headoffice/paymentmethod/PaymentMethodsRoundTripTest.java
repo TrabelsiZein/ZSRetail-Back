@@ -45,6 +45,7 @@ import org.springframework.web.client.RestTemplate;
 
 import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatAnswerDTO;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
 import com.digithink.zsretail.core.link.dto.PaymentMethodListDTO;
 import com.digithink.zsretail.core.model.PaymentMethod;
@@ -100,6 +101,8 @@ class PaymentMethodsRoundTripTest {
 	private int pulls;
 	private boolean down;
 	private boolean olderHeadOffice;
+	/** paymentmethod.enabled is not true at the head office: the heartbeat has no list to announce, the feed no provider. */
+	private boolean hidden;
 
 	@BeforeEach
 	void setUp() throws Exception {
@@ -114,7 +117,7 @@ class PaymentMethodsRoundTripTest {
 		StoreService stores = new StoreService();
 		InMemoryStock.set(stores, StoreService.class, "storeRepository", office.context.getBean(StoreRepository.class));
 		HeadOfficeHeartbeatAPI api = new HeadOfficeHeartbeatAPI(stores);
-		if (!olderHeadOffice) {
+		if (!olderHeadOffice && !hidden) {
 			InMemoryStock.set(api, HeadOfficeHeartbeatAPI.class, "paymentMethods", office.lists);
 		}
 		RestTemplate rest = new RestTemplate();
@@ -128,8 +131,11 @@ class PaymentMethodsRoundTripTest {
 							HeadOfficeHeartbeatDTO.class);
 					TransactionTemplate transaction = new TransactionTemplate(
 							office.context.getBean(PlatformTransactionManager.class));
-					return withSuccess(json.writeValueAsString(transaction.execute(status -> api.heartbeat(office.store("S1"), body))),
-							MediaType.APPLICATION_JSON).createResponse(request);
+					HeadOfficeHeartbeatAnswerDTO answer = transaction.execute(status -> api.heartbeat(office.store("S1"), body));
+					if (olderHeadOffice) {
+						answer.setPaymentMethodsOff(null); // a field it does not have
+					}
+					return withSuccess(json.writeValueAsString(answer), MediaType.APPLICATION_JSON).createResponse(request);
 				});
 		MockEnvironment file = new MockEnvironment().withProperty("node.type", "STORE").withProperty("headoffice.url", "http://ho/api")
 				.withProperty("headoffice.api-key", "k").withProperty("ownership.payment-methods", decides);
@@ -431,6 +437,37 @@ class PaymentMethodsRoundTripTest {
 	}
 
 	@Test
+	@DisplayName("The head office hides the function (paymentmethod.enabled off) with a store that follows: nothing asked, the store keeps"
+			+ " its methods, sells and closes, its page says why; shown again, the store follows again")
+	void hiddenAtTheHeadOffice() {
+		office.list.validate();
+		heartbeat.run();
+		assertEquals("RECEIVED", handler.state().get("state").toString());
+		assertEquals(1, pulls);
+		hidden = true;
+		renameAtTheOffice("CLIENT_CHEQUE", "Chèque bancaire");
+		List<String> before = store.shown();
+		for (int start = 0; start < 2; start++) { // the running store, then the store after a restart
+			start();
+			assertFalse(heartbeat.run().isRunAgainSoon());
+			copiesDown.run();
+			assertEquals("HEAD_OFFICE_OFF", handler.state().get("state").toString());
+			assertEquals(office.lists.version().length(), handler.state().get("version").toString().length(), "the list it has");
+		}
+		assertEquals(1, pulls, "no request");
+		assertEquals(before, store.shown());
+		Long session = store.open("S1");
+		store.sell(id("CLIENT_CHEQUE"));
+		store.close(session, Collections.singletonMap(id("CLIENT_CHEQUE"), 10.0));
+
+		hidden = false;
+		start();
+		heartbeat.run();
+		assertEquals("RECEIVED", handler.state().get("state").toString());
+		assertEquals("Chèque bancaire", name("CLIENT_CHEQUE"));
+	}
+
+	@Test
 	@DisplayName("A store before 3.12.0 names no payment methods: too old at the head office, told nothing; one that never called:"
 			+ " unknown")
 	void olderStore() {
@@ -449,13 +486,13 @@ class PaymentMethodsRoundTripTest {
 	}
 
 	@Test
-	@DisplayName("A store without the setting (EMTOP, Happyness, ParaFendri, the other ZEN stores): no handler; a version told by the"
+	@DisplayName("A store without the setting (EMTOP, Happyness, ParaFendri, ZEN today): no handler; a version told by the"
 			+ " head office changes nothing, no request, no query")
 	void withoutTheSetting() {
 		List<String> with = Installations.machineFiles().stream()
 				.filter(file -> Installation.PAYMENT_METHODS_FROM_HEAD_OFFICE.isTrue(Installations.machine(file)))
 				.sorted().collect(Collectors.toList());
-		assertEquals(Arrays.asList("customers/zen-own-store.properties", "customers/zen-store.properties"), with);
+		assertEquals(Collections.emptyList(), with, "no file of a customer: ZEN's stores neither, until it is decided");
 
 		DownCursorRepository cursors = mock(DownCursorRepository.class);
 		LinkExchangeLog log = mock(LinkExchangeLog.class);

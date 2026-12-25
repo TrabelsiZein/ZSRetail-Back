@@ -180,7 +180,8 @@ class HoPaymentMethodListTest {
 	}
 
 	@Test
-	@DisplayName("The heartbeat tells the version to a store that asks for the payment methods only; to another one, no field and no query")
+	@DisplayName("The heartbeat tells the version, or that they are not managed here, to a store that asks for the payment methods only;"
+			+ " to another one, no field and no query")
 	void announcement() {
 		StoreService stores = mock(StoreService.class);
 		HeadOfficeHeartbeatAPI heartbeat = new HeadOfficeHeartbeatAPI(stores);
@@ -192,6 +193,12 @@ class HoPaymentMethodListTest {
 		HeadOfficeHeartbeatAnswerDTO answer = heartbeat.heartbeat(bed.store("S1"), follows);
 		assertEquals(bed.lists.version(), answer.getPaymentMethodsVersion());
 		verify(stores, org.mockito.Mockito.times(2)).recordContact(any(), any(HeadOfficeHeartbeatDTO.class), any());
+
+		assertNull(answer.getPaymentMethodsOff());
+		ReflectionTestUtils.setField(heartbeat, "paymentMethods", null); // paymentmethod.enabled is not true: no such bean
+		HeadOfficeHeartbeatAnswerDTO hidden = heartbeat.heartbeat(bed.store("S1"), follows);
+		assertEquals(true, hidden.getPaymentMethodsOff());
+		assertNull(hidden.getPaymentMethodsVersion(), "validated, and yet nothing is announced");
 
 		HoPaymentMethodLists unasked = mock(HoPaymentMethodLists.class);
 		ReflectionTestUtils.setField(heartbeat, "paymentMethods", unasked);

@@ -93,6 +93,9 @@ public class ApplicationModeService {
 	/** 3.12.0: a head office with itemdiscount.enabled=true (NodeOwnership.isItemDiscountSet); false on a store. */
 	private boolean itemDiscountEnabled;
 
+	/** 3.12.0: a head office with paymentmethod.enabled=true (NodeOwnership.isPaymentMethodSet); false on a store. */
+	private boolean paymentMethodEnabled;
+
 	/** Fails the startup when node.type, ownership.* or sales.upstream holds an invalid value. */
 	@PostConstruct
 	void initOwnership() {
@@ -120,6 +123,7 @@ public class ApplicationModeService {
 		conventionEnabled = NodeOwnership.isConventionSet(environment);
 		sellerEnabled = NodeOwnership.isSellerSet(environment);
 		itemDiscountEnabled = NodeOwnership.isItemDiscountSet(environment);
+		paymentMethodEnabled = NodeOwnership.isPaymentMethodSet(environment);
 	}
 
 	/**
@@ -227,6 +231,14 @@ public class ApplicationModeService {
 	 */
 	public boolean isItemDiscountEnabled() {
 		return itemDiscountEnabled;
+	}
+
+	/**
+	 * 3.12.0: paymentmethod.enabled=true on a head office: it manages the payment methods of its stores (the page, the API, the
+	 * list for the stores). Not {@link #isPaymentMethodsOwnedByHeadOffice()}, a store's own question.
+	 */
+	public boolean isPaymentMethodEnabled() {
+		return paymentMethodEnabled;
 	}
 
 	/**

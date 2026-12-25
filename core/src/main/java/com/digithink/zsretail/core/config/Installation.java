@@ -132,7 +132,18 @@ public enum Installation {
 
 	/** 3.12.0: a head office that manages the discounts per item (itemdiscount.enabled=true). */
 	ITEM_DISCOUNT("A head office that manages the discounts per item: itemdiscount.enabled=true.",
-			NodeOwnership::isItemDiscountSet);
+			NodeOwnership::isItemDiscountSet),
+
+	/** 3.12.0: a head office that manages the payment methods of its stores (paymentmethod.enabled=true). */
+	PAYMENT_METHOD("A head office that manages the payment methods of its stores: paymentmethod.enabled=true.",
+			NodeOwnership::isPaymentMethodSet),
+
+	/**
+	 * 3.12.0: where the payment methods and their accepted tickets have an API: every store, and a head office that manages them. A
+	 * head office without the switch answers 404, as before 3.12.0.
+	 */
+	PAYMENT_METHOD_PAGES("A store, or a head office with paymentmethod.enabled=true.",
+			env -> !HEAD_OFFICE.isTrue(env) || NodeOwnership.isPaymentMethodSet(env));
 
 	private final String meaning;
 	private final Predicate<PropertyResolver> answer;

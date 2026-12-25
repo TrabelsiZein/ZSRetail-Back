@@ -30,12 +30,12 @@ class StoreContextTest {
 	Path folder;
 
 	@Test
-	@DisplayName("An own store of ZEN, its payment methods from its head office: every bean is created")
+	@DisplayName("An own store of ZEN given its payment methods from its head office: every bean is created")
 	void storeThatFollows() {
 		WholeContext.of(StoreApplication.class, "store", "zen-own-store.properties", folder, context -> {
 			each(context, 1);
 			discountsAreReadOnly(context);
-		});
+		}, "ownership.payment-methods=HEAD_OFFICE");
 	}
 
 	/** 3.12.0: the discounts per item are the head office's: over every address of the store, they are only read. */

@@ -5,6 +5,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 
@@ -59,7 +60,10 @@ public final class HoPaymentBed implements AutoCloseable {
 	public HoPaymentBed(String name) {
 		when(users.getCurrentUserName()).thenReturn("zen");
 		when(users.currentUserHasPermission(PaymentMethodService.WRITE_PERMISSION)).thenReturn(true);
-		context = JpaContext.start(name, "headoffice", Collections.singletonMap("node.type", "HEAD_OFFICE"),
+		Map<String, Object> file = new HashMap<>();
+		file.put("node.type", "HEAD_OFFICE");
+		file.put("paymentmethod.enabled", "true");
+		context = JpaContext.start(name, "headoffice", file,
 				new ObjectMapper().registerModule(new JavaTimeModule()), request, users, mock(ApplicationModeService.class),
 				GeneralSetupService.class, PaymentMethodService.class, AcceptedTicketService.class, HoPaymentMethodUses.class,
 				ConventionMethodCodes.class, HoConventionService.class, CopiesDownFeed.class, HoPaymentMethods.class, HoPaymentMethodHistory.class,

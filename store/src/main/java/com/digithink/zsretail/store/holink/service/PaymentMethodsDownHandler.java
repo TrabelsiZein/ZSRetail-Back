@@ -62,7 +62,9 @@ public class PaymentMethodsDownHandler implements DownHandler {
 
 	/** What the store's page and the head office show. */
 	public enum State {
-		RECEIVED, WAITING, REFUSED, ERROR, HEAD_OFFICE_NOT_READY
+		RECEIVED, WAITING, REFUSED, ERROR, HEAD_OFFICE_NOT_READY,
+		/** The head office does not manage the payment methods (paymentmethod.enabled is not true there). */
+		HEAD_OFFICE_OFF
 	}
 
 	/** The reason told for a list not written for a technical cause. */
@@ -99,6 +101,8 @@ public class PaymentMethodsDownHandler implements DownHandler {
 	/** The version last told by the head office, and whether it answered since the start. */
 	private volatile String announced;
 	private volatile boolean heard;
+	/** The head office's last answer: it does not manage the payment methods. */
+	private volatile boolean off;
 
 	/** Since the start: the version told when a list was applied, or refused. */
 	private volatile String handled;
@@ -138,6 +142,20 @@ public class PaymentMethodsDownHandler implements DownHandler {
 
 	/** The paymentMethodsVersion of a heartbeat answer; null: the list is not validated, or the head office is older. */
 	public void announced(String version) {
+		announced(version, false);
+	}
+
+	/**
+	 * The same, with "this head office does not manage the payment methods" ({@code headOfficeOff}, no version then): nothing is
+	 * asked, the store keeps the methods it has and sells with them; its page says why it is read only.
+	 */
+	public void announced(String version, boolean headOfficeOff) {
+		if (headOfficeOff && !off) {
+			log.warn("Head office link: this store has ownership.payment-methods=HEAD_OFFICE but its head office does not manage the"
+					+ " payment methods (paymentmethod.enabled is not true there). The store keeps its own and sells with them; they"
+					+ " cannot be changed here until one of the two lines is.");
+		}
+		off = headOfficeOff;
 		announced = version;
 		heard = true;
 	}
@@ -377,7 +395,9 @@ public class PaymentMethodsDownHandler implements DownHandler {
 			return answer;
 		}
 		State state;
-		if (!heard || announced == null) {
+		if (off) {
+			state = State.HEAD_OFFICE_OFF;
+		} else if (!heard || announced == null) {
 			state = outcome.getReason() != null ? State.REFUSED : outcome.getVersion() != null ? State.RECEIVED
 					: heard ? State.HEAD_OFFICE_NOT_READY : State.WAITING;
 		} else {

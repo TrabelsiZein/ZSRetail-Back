@@ -146,6 +146,10 @@ import com.digithink.zsretail.support.Installations;
  * 3.12.0, discounts per item: the record gained itemdiscount.enabled (the head office type file says false; the ZEN own head
  * office of configs/customers says true): "keys 129" and one line per configuration, true on that head office, false on the
  * others, (none) on a store; every other line unchanged.
+ * <p>
+ * 3.12.0, payment methods from the head office: the record gained paymentmethod.enabled (the head office type file says false, no
+ * customer's file has the line): "keys 131" and one line per configuration, false on a head office, (none) on a store; ZEN's two
+ * store files lost ownership.payment-methods=HEAD_OFFICE (LOCAL, the store type file's); every other line unchanged.
  */
 class ConfigurationKeysProofTest {
 

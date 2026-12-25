@@ -83,6 +83,13 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private String paymentMethodsVersion;
 
+	/**
+	 * 3.12.0: true, to a store that reports its payment methods owned by the head office, when this head office does not manage
+	 * them (paymentmethod.enabled is not true): the store keeps its own and its page says why it is read only. Absent otherwise.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Boolean paymentMethodsOff;
+
 	public HeadOfficeHeartbeatAnswerDTO(String storeCode, String serverTime, Boolean canEditMembers,
 			Boolean canAdjustPoints, Boolean redeemRequiresOnline, Boolean enrolRequiresOnline) {
 		this(storeCode, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline, enrolRequiresOnline, null,

@@ -189,7 +189,7 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
 - **Step B2, config**: new key `ownership.payment-methods` = `LOCAL` (missing or empty too: the store decides, as today) or
   `HEAD_OFFICE` (a linked store only). With `HEAD_OFFICE` the store refuses every change of a method, of its settings and of its
   accepted tickets (409 `HEAD_OFFICE_DECIDES`), and General setup refuses the four settings of the cards (400
-  `PAYMENT_METHODS_HEAD_OFFICE`). Written in the two ZEN store files of `configs/customers`.
+  `PAYMENT_METHODS_HEAD_OFFICE`). No customer's file has it.
 - **Step B3**: a head office changes its payment methods through the same API. Its own rules: the cash and the return voucher are
   never switched off (`ALWAYS_ACTIVE`); a method without a fixed type keeps its code and its behaviour (`CODE_LOCKED`,
   `BEHAVIOUR_LOCKED`); a method used by a ticket received is never deleted (`IN_USE`); the code of a fixed method changes with
@@ -264,6 +264,15 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   `LOCAL` again finds its tickets, edits its methods and switches them on again, a method the head office had made an amount included
   (`BEHAVIOUR_LOCKED` looks at the accepted tickets of a scanned-tickets method only). A barcode is read by a ticket of an active
   method before one kept under a method switched off.
+- **Config: the new line `paymentmethod.enabled`** of a head office, off by default (missing, blank or `false`; another value: one WARN), as
+  `itemdiscount.enabled`. Off: no page, no menu nor search entry, no column on the Stores page, no right given, `/payment-method` and
+  `/admin/headoffice/payment-methods` answer 404, no list is announced nor sent. `GET /config` `paymentMethodEnabled`. **To give the function
+  to a customer, two lines**: `paymentmethod.enabled=true` at the head office and `ownership.payment-methods=HEAD_OFFICE` at each store that
+  follows; users already signed in must sign out and in again to see the new menu.
+- A store that follows while the head office has it off keeps its methods and sells; `GET /payment-method/head-office-state` says
+  `HEAD_OFFICE_OFF` (the heartbeat's answer has the new field `paymentMethodsOff`, for such a store only), one WARN in its log.
+- **Config, ZEN**: `ownership.payment-methods=HEAD_OFFICE` removed from `configs/customers/zen-own-store.properties` and
+  `zen-store.properties`; the new line is in neither of its head office files. ZEN does not receive this function until it is decided.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

@@ -64,7 +64,7 @@ public class HeadOfficeHeartbeatAPI {
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private com.digithink.zsretail.headoffice.service.CopiesDownFeed copiesDownFeed;
 
-	/** 3.12.0: the version of the payment methods' list (absent in hand-built tests). */
+	/** 3.12.0: the version of the payment methods' list; null without paymentmethod.enabled=true: the stores are told so. */
 	@Autowired(required = false)
 	private HoPaymentMethodLists paymentMethods;
 
@@ -115,8 +115,12 @@ public class HeadOfficeHeartbeatAPI {
 			answer.setItemDiscountsVersion(copiesDownFeed.lastVersion(DataDomain.ITEM_DISCOUNTS));
 		}
 		// 3.12.0: the version of the payment methods, told to a store that asks for them only (absent until validated)
-		if (paymentMethods != null && ownedByHeadOffice(body, DataDomain.PAYMENT_METHODS)) {
-			answer.setPaymentMethodsVersion(paymentMethods.version());
+		if (ownedByHeadOffice(body, DataDomain.PAYMENT_METHODS)) {
+			if (paymentMethods != null) {
+				answer.setPaymentMethodsVersion(paymentMethods.version());
+			} else {
+				answer.setPaymentMethodsOff(true);
+			}
 		}
 		return answer;
 	}

@@ -31,7 +31,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * the same transaction: whatever the call was, what changed is written, and nothing when nothing did.
  */
 @Service
-@ConditionalOnInstallation(Installation.HEAD_OFFICE)
+@ConditionalOnInstallation(Installation.PAYMENT_METHOD)
 public class HoPaymentMethodHistory {
 
 	static final int MAX_PAGE = 200;

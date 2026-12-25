@@ -22,6 +22,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.config.ApplicationModeService;
+import com.digithink.zsretail.core.config.ConditionalOnInstallation;
+import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.PaymentMethodHeadOffice;
@@ -37,8 +39,10 @@ import lombok.SneakyThrows;
  * anything is written. 3.12.0: 409 HEAD_OFFICE_DECIDES for every write on a store whose payment methods are the head
  * office's; on a head office the rules and the transaction of PaymentMethodHeadOffice (409 CODE_CHANGE_UNCONFIRMED until
  * ?confirmCodeChange=true; 409 DELETE_LOCKED for a method without a fixed type once the list was validated).
+ * A head office without paymentmethod.enabled=true has no such API (404).
  */
 @RestController
+@ConditionalOnInstallation(Installation.PAYMENT_METHOD_PAGES)
 @RequestMapping("payment-method")
 public class PaymentMethodAPI extends _BaseController<PaymentMethod, Long, PaymentMethodService> {
 

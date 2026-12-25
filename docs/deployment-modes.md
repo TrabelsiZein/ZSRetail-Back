@@ -446,6 +446,7 @@ the "Connect a store" procedure: `docs/modules/head-office.md`, "Head office lin
   - `warrantyEnabled` (3.3.0, last field): `true` on a store with `warranty.enabled=true`; the frontend shows the Warranties page only then (a missing field reads as `false`; `docs/modules/warranties.md`).
   - `eventLogEnabled` (3.4.0): `true` on a store with `eventlog.enabled=true`, the event log is written (a missing field reads as `false`; `docs/modules/event-log.md`).
   - `conventionEnabled` (3.6.0): `true` with `convention.enabled=true`, on a store and on a head office alike (a missing field reads as `false`; `docs/roadmap/conventions.md`).
+  - `paymentMethodEnabled` (3.12.0): `true` on a head office with `paymentmethod.enabled=true`; always `false` on a store (a missing field reads as `false`; `docs/modules/payment-methods-head-office.md`).
   - `erpInvoiceNow` (3.6.0, ParaFendri step 3, last field): `true` on a store whose ERP connector posts tickets whole and makes their invoices (`WHOLE_TICKET_EXPORT`: `POST /sales-header/{id}/invoice-now`, `GET .../erp-invoice-pdf`); `false` for EMTOP, no ERP and a head office (a missing field reads as `false`).
 - **Frontend store** (`store/app-config/index.js`, task 0.5): state `nodeType` (default `'STORE'`), `ownership` (default `{}`), `salesUpstreams` (default `[]`). Getters `nodeType`, `ownerOf(domain)` (owner name, `null` when unknown) and `salesUpstreams`. Defaults when talking to an older backend, or when the call fails: a missing or unknown `nodeType` gives `'STORE'`, a missing or non-object `ownership` gives `{}`, a missing or non-array `salesUpstreams` gives `[]`. No component, route or menu reads them yet.
 
@@ -484,6 +485,8 @@ own questions stay `@ConditionalOnErpAbility` and `@ConditionalOnErpConnector` (
 | `COPIES_FROM_HEAD_OFFICE` | A linked store with at least one domain owned by the head office: it pulls the copies down. | 3 |
 | `CATALOGUE_FROM_HEAD_OFFICE` | A linked store whose catalogue and selling prices are the head office's. | 5 |
 | `PROMOTIONS_FROM_HEAD_OFFICE` | A linked store whose promotions are the head office's. | 1 |
+| `PAYMENT_METHOD` | 3.12.0: a head office that manages the payment methods of its stores (`paymentmethod.enabled=true`, `modules/payment-methods-head-office.md`). | 4 |
+| `PAYMENT_METHOD_PAGES` | 3.12.0: a store, or such a head office: where `/payment-method` answers. | 2 |
 | `PAYMENT_METHODS_FROM_HEAD_OFFICE` | 3.12.0: a linked store whose payment methods are the head office's (`modules/payment-methods-head-office.md`). | 2 |
 | `LOYALTY_FROM_HEAD_OFFICE` | A linked store whose loyalty program and members are the head office's. | 8 |
 | `SUPPLY_FROM_HEAD_OFFICE` | A linked store whose goods come from the head office by BL (`ownership.supply=HEAD_OFFICE` written in its file). | 11 (3.1.1: the orders to the head office, 4) |

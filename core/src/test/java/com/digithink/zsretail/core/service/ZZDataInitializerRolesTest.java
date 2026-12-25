@@ -48,7 +48,7 @@ class ZZDataInitializerRolesTest {
 			"read:admin-headoffice-loyalty-programs", "read:admin-headoffice-loyalty-members",
 			"read:admin-headoffice-loyalty-member-functions", "read:admin-headoffice-loyalty-transactions",
 			"read:admin-headoffice-company-information", "read:admin-headoffice-license",
-			"read:admin-headoffice-ticket-templates", "read:admin-headoffice-payment-methods", "read:admin-headoffice-general-setup",
+			"read:admin-headoffice-ticket-templates", "read:admin-headoffice-general-setup",
 			"read:admin-headoffice-users", "read:admin-headoffice-roles", "read:admin-headoffice-data-import",
 			"read:admin-headoffice-erp-jobs", "read:admin-headoffice-erp-communications",
 			"read:admin-headoffice-erp-reference-location", "read:admin-headoffice-loyalty-overspends",
@@ -224,6 +224,23 @@ class ZZDataInitializerRolesTest {
 		assertFalse(existing.get("RESPONSIBLE").getPermissions().contains(right));
 		seedRoles(headOffice(), true, existing);
 		assertTrue(existing.get("ADMIN").getPermissions().contains(right));
+	}
+
+	@Test
+	@DisplayName("3.12.0: the two rights of the payment methods given to a head office's ADMIN only with paymentmethod.enabled=true, a"
+			+ " new database and one of before; a store's ADMIN keeps its own")
+	void paymentMethodsOfTheStores() throws Exception {
+		List<String> rights = java.util.Arrays.asList("read:admin-headoffice-payment-methods", "write:admin-payment-methods");
+		MockEnvironment on = headOffice().withProperty("paymentmethod.enabled", "true");
+		assertTrue(seedRoles(on, true, Collections.emptyMap()).get("ADMIN").getPermissions().containsAll(rights));
+		Map<String, AppRole> existing = existingRoles("read:home");
+		seedRoles(headOffice(), true, existing);
+		assertTrue(Collections.disjoint(rights, existing.get("ADMIN").getPermissions()));
+		seedRoles(on, true, existing);
+		assertTrue(existing.get("ADMIN").getPermissions().containsAll(rights));
+		Set<String> store = seedRoles(new MockEnvironment(), true, Collections.emptyMap()).get("ADMIN").getPermissions();
+		assertTrue(store.contains("write:admin-payment-methods"));
+		assertFalse(store.contains("read:admin-headoffice-payment-methods"));
 	}
 
 	/** The usernames initUsers() saves on a new database of this mode, the roles already seeded by ensureDefaultRoles(). */
@@ -458,7 +475,6 @@ class ZZDataInitializerRolesTest {
 		expected.add("write:admin-loyalty-import"); // 3.7.0, loyalty members step 2b, topped up at the start
 		expected.add("write:admin-headoffice-voucher-holds"); // 3.7.0, exchange 3f, topped up at the start
 		expected.add("write:admin-loyalty-levels-run"); // 3.8.0, loyalty levels B5, topped up at the start
-		expected.add("write:admin-payment-methods"); // 3.12.0, topped up at the start
 		expected.add("read:home");
 		expected.add("read:admin-headoffice");
 		assertEquals(expected, existing.get("ADMIN").getPermissions(), "nothing removed");

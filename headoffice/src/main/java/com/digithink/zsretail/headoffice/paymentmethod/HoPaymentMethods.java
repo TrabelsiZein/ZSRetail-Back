@@ -49,7 +49,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * One order of locks for every change: the domain's sequence row first ({@link #write}, {@link #changing}), then the rows.
  */
 @Service
-@ConditionalOnInstallation(Installation.HEAD_OFFICE)
+@ConditionalOnInstallation(Installation.PAYMENT_METHOD)
 public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupChangeListener, GeneralSetupRowCheck {
 
 	private final PaymentMethodRepository methods;

@@ -103,6 +103,9 @@ import com.digithink.zsretail.erp.api.ErpAbility;
  * <p>
  * Discounts per item (3.12.0): {@code itemdiscount.enabled}, as convention.enabled but read on a head office only
  * ({@link #isItemDiscountSet}). It hides their management, never their price.
+ * <p>
+ * Payment methods managed from the head office (3.12.0): {@code paymentmethod.enabled}, as itemdiscount.enabled, a head office
+ * only ({@link #isPaymentMethodSet}). Off: nothing of it is shown, answered, announced nor sent.
  */
 public final class NodeOwnership {
 
@@ -177,6 +180,8 @@ public final class NodeOwnership {
 	public static final String CONVENTION_KEY = "convention.enabled";
 	/** 3.12.0: the management of the discounts per item, a head office only (true), or off (false, absent or blank). */
 	public static final String ITEM_DISCOUNT_KEY = "itemdiscount.enabled";
+	/** 3.12.0: a head office that manages the payment methods of its stores (true), or not (false, absent or blank). */
+	public static final String PAYMENT_METHOD_KEY = "paymentmethod.enabled";
 	/** 3.7.0: the sellers module ("conseillers de vente") is on (true, a store only) or off (false, absent or blank). */
 	public static final String SELLER_KEY = "seller.enabled";
 
@@ -616,6 +621,34 @@ public final class NodeOwnership {
 	private static final Set<String> ITEM_DISCOUNT_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
 	/**
+	 * 3.12.0 (ZEN), the payment methods managed from the head office (docs/modules/payment-methods-head-office.md, "The switch
+	 * paymentmethod.enabled"): trimmed and case-insensitive. Absent or blank: false. Any value other than true or false is one
+	 * WARN naming the key and the management off, never a startup stop. A store never reads it: false there. Also used by
+	 * {@link Installation#PAYMENT_METHOD} and {@link Installation#PAYMENT_METHOD_PAGES}.
+	 */
+	public static boolean isPaymentMethodSet(PropertyResolver env) {
+		if (nodeTypeOf(env) != NodeType.HEAD_OFFICE) {
+			return false;
+		}
+		String raw = env.getProperty(PAYMENT_METHOD_KEY);
+		String value = raw == null ? "" : raw.trim();
+		if (value.isEmpty() || "false".equalsIgnoreCase(value)) {
+			return false;
+		}
+		if ("true".equalsIgnoreCase(value)) {
+			return true;
+		}
+		if (PAYMENT_METHOD_WARNED.add(raw)) {
+			org.apache.logging.log4j.LogManager.getLogger(NodeOwnership.class).warn("Payment methods: {}='{}' is neither"
+					+ " true nor false: they are not managed from this head office", PAYMENT_METHOD_KEY, raw);
+		}
+		return false;
+	}
+
+	/** The wrong values of paymentmethod.enabled already warned about (one WARN each). */
+	private static final Set<String> PAYMENT_METHOD_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/**
 	 * 3.7.0, sellers (docs/modules/sellers.md): seller.enabled, trimmed and case-insensitive. Absent or blank: false (the
 	 * module does nothing). Any value other than true or false is one WARN naming the key and the module off; true on a
 	 * head office (it never sells) is one WARN and the module off. Never a startup stop. Also used by
@@ -848,6 +881,7 @@ public final class NodeOwnership {
 		isConventionSet(env); // 3.6.0: a wrong value warns here, at the start, never stops it
 		isSellerSet(env); // 3.7.0: the same, and true on a head office warns
 		isItemDiscountSet(env); // 3.12.0: a wrong value warns here
+		isPaymentMethodSet(env); // 3.12.0: the same
 		if (headOffice) {
 			checkWholeSeconds(env, OFFLINE_AFTER_KEY);
 			headOfficeStockEnabled(env);

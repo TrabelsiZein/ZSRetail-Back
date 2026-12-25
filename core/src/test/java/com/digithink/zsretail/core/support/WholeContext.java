@@ -44,9 +44,12 @@ public final class WholeContext {
 	private WholeContext() {
 	}
 
-	/** {@code file}: an outside file of configs/customers; {@code check} reads the context, closed after it. */
+	/**
+	 * {@code file}: an outside file of configs/customers; {@code check} reads the context, closed after it; {@code lines}: "key=value"
+	 * written after the file's own.
+	 */
 	public static void of(Class<? extends ZsRetailApplication> application, String type, String file, Path folder,
-			Consumer<ConfigurableApplicationContext> check) {
+			Consumer<ConfigurableApplicationContext> check, String... lines) {
 		boolean[] checked = { false };
 		SpringApplication spring = new SpringApplication(application) {
 			@Override
@@ -63,6 +66,9 @@ public final class WholeContext {
 		spring.setRegisterShutdownHook(false);
 		spring.setLogStartupInfo(false);
 		Map<String, String> settings = settings(file, type, folder);
+		for (String line : lines) {
+			settings.put(line.substring(0, line.indexOf('=')), line.substring(line.indexOf('=') + 1));
+		}
 		try {
 			spring.run(settings.entrySet().stream().map(line -> "--" + line.getKey() + "=" + line.getValue())
 					.toArray(String[]::new));

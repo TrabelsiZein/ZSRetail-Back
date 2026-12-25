@@ -44,7 +44,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * ticket or of a setting of the cards makes a new version ({@link #publish}), told to the stores in their heartbeat.
  */
 @Service
-@ConditionalOnInstallation(Installation.HEAD_OFFICE)
+@ConditionalOnInstallation(Installation.PAYMENT_METHOD)
 public class HoPaymentMethodLists implements DownDomainProvider {
 
 	private static final Logger log = LoggerFactory.getLogger(HoPaymentMethodLists.class);

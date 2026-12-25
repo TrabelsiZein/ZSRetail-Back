@@ -69,6 +69,13 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.12.0, itemdiscount.enabled: ItemDiscountAPI decided by it (ITEM_DISCOUNT), on that ZEN head office and in the new shape
  * "head office, discounts per item on"; every other line unchanged.
+ * <p>
+ * 3.12.0, paymentmethod.enabled: the head office's payment methods (HoPaymentMethods, HoPaymentMethodLists,
+ * HoPaymentMethodHistory, HoPaymentMethodListAPI) are decided by it (PAYMENT_METHOD), no longer by HEAD_OFFICE: gone from every
+ * head office's line, in the new shape "head office, payment methods on" only. PaymentMethodAPI and AcceptedTicketAPI of core
+ * decided too (PAYMENT_METHOD_PAGES): on every store's line, and in that shape. ZEN's two store files no longer say
+ * ownership.payment-methods=HEAD_OFFICE: their lines lost the four beans of a store that follows, in the new shape "store, payment
+ * methods from the head office" only.
  */
 class InstallationBeansProofTest {
 
@@ -76,7 +83,7 @@ class InstallationBeansProofTest {
 	static final List<String> ERP_CONDITIONS = Arrays.asList("OnErpAbilityCondition", "OnErpConnectorCondition");
 
 	/** Every class and @Bean method these questions decide, by name: a lost or new annotation shows here. */
-	static final int EXPECTED_DECIDED = 199; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
+	static final int EXPECTED_DECIDED = 201; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
 	// POS: the sale tags hook, the POS service and its API; item variants (ZEN), step 9: the stores'
 	// ERP customers for the invoices read (HoErpInvoiceCustomers); 3.1.1, orders to the head office: the API, the
 	// service, the status writer, the draft index (store); the reception and admin APIs, the service, the posting
@@ -143,7 +150,8 @@ class InstallationBeansProofTest {
 	// step B3: the head office's rules and transaction (HoPaymentMethods, HEAD_OFFICE) (192 to 193);
 	// step B4: the list for the stores and its API (HoPaymentMethodLists, HoPaymentMethodListAPI, HEAD_OFFICE) (193 to 195);
 	// step B5: the store side, the handler, the writer, the state API (PAYMENT_METHODS_FROM_HEAD_OFFICE) (195 to 198);
-	// step B7: the head office's history (HoPaymentMethodHistory, HEAD_OFFICE) (198 to 199)
+	// step B7: the head office's history (HoPaymentMethodHistory, HEAD_OFFICE) (198 to 199); paymentmethod.enabled: core's
+	// PaymentMethodAPI and AcceptedTicketAPI (PAYMENT_METHOD_PAGES), the four beans of before now PAYMENT_METHOD (199 to 201)
 
 	/** True for an annotation whose condition is an installation question (a class of config, not an ERP one). */
 	static boolean isQuestion(Annotation annotation) {
@@ -309,6 +317,12 @@ class InstallationBeansProofTest {
 		environments.put("store, conventions on", conventionStore);
 		environments.put("head office, conventions on", headOffice("convention.enabled=true"));
 		environments.put("head office, discounts per item on", headOffice("itemdiscount.enabled=true")); // 3.12.0
+		environments.put("head office, payment methods on", headOffice("paymentmethod.enabled=true")); // 3.12.0
+		MockEnvironment paymentMethodsStore = Installations.type("store");
+		paymentMethodsStore.setProperty("ownership.payment-methods", "HEAD_OFFICE");
+		paymentMethodsStore.setProperty("headoffice.url", "http://localhost:888/zsretail/api");
+		paymentMethodsStore.setProperty("headoffice.api-key", "key");
+		environments.put("store, payment methods from the head office", paymentMethodsStore);
 		MockEnvironment conventionPromotionsStore = Installations.type("store");
 		conventionPromotionsStore.setProperty("convention.enabled", "true");
 		conventionPromotionsStore.setProperty("ownership.promotions", "HEAD_OFFICE");
