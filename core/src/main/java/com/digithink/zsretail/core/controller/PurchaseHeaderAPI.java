@@ -16,12 +16,10 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -70,43 +68,6 @@ public class PurchaseHeaderAPI extends _BaseController<PurchaseHeader, Long, Pur
 		VendorEditGuard guard = supplyVendorGuard == null ? null : supplyVendorGuard.getIfAvailable();
 		String refusal = guard == null ? null : guard.purchase(vendorId);
 		return refusal == null ? null : ResponseEntity.status(HttpStatus.CONFLICT).body(createErrorResponse(refusal));
-	}
-
-	private static Long vendorId(PurchaseHeader entity) {
-		return entity == null || entity.getVendor() == null ? null : entity.getVendor().getId();
-	}
-
-	/**
-	 * The generic create; step 6: 409 without the purchase right on a store whose items come from the head office;
-	 * step 7B: 409 on the head office vendor.
-	 */
-	@Override
-	@PostMapping
-	public ResponseEntity<?> create(@RequestBody PurchaseHeader entity) {
-		ResponseEntity<?> refusal = refused(CatalogueEditGuard::purchase);
-		if (refusal == null) {
-			refusal = headOfficeVendorRefused(vendorId(entity));
-		}
-		return refusal != null ? refusal : super.create(entity);
-	}
-
-	/** The generic update (the body may change the vendor); steps 6 and 7B: as create. */
-	@Override
-	@PutMapping("/{id}")
-	public ResponseEntity<?> update(@PathVariable Long id, @RequestBody PurchaseHeader entity) {
-		ResponseEntity<?> refusal = refused(CatalogueEditGuard::purchase);
-		if (refusal == null) {
-			refusal = headOfficeVendorRefused(vendorId(entity));
-		}
-		return refusal != null ? refusal : super.update(id, entity);
-	}
-
-	/** The generic delete; step 6: as create. */
-	@Override
-	@DeleteMapping("/{id}")
-	public ResponseEntity<?> deleteById(@PathVariable Long id) {
-		ResponseEntity<?> refusal = refused(CatalogueEditGuard::purchase);
-		return refusal != null ? refusal : super.deleteById(id);
 	}
 
 	/**

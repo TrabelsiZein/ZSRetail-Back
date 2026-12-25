@@ -21,7 +21,7 @@ import lombok.extern.log4j.Log4j2;
 @RestController
 @RequestMapping("location")
 @Log4j2
-public class LocationAPI extends _BaseController<Location, Long, LocationService> {
+public class LocationAPI extends _CrudController<Location, Long, LocationService> {
 
 	/** 3.12.0: set-default changes the store's DEFAULT_LOCATION, its code at the head office: the right of the Locations page. */
 	static final String PAGE_PERMISSION = "read:admin-locations";

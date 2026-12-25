@@ -38,7 +38,7 @@ import lombok.extern.log4j.Log4j2;
  * <li>Right "can purchase from its own suppliers" off: purchases, purchase invoices and vendors answer 409, creating an
  * item, family, sub-family or barcode is refused; the store's own items stay sellable and editable. On: everything is
  * open, but a purchase line with a head office item is refused.</li>
- * <li>Selling prices come from the head office: sales_price writes and imports answer 409.</li>
+ * <li>Selling prices come from the head office: sales_price imports answer 409 (no address writes one).</li>
  * </ul>
  * See docs/modules/head-office.md, "Catalogue owned by the head office".
  */
@@ -57,8 +57,6 @@ public class StoreCatalogueGuard implements CatalogueEditGuard {
 			+ " (purchase right off on the head office Stores page).";
 	public static final String PRICE_RIGHT_OFF = "This store may not change the price of head office items: the head"
 			+ " office gives the right on its Stores page.";
-	public static final String SALES_PRICES_FROM_HEAD_OFFICE = "Selling prices come from the head office on this store:"
-			+ " sales prices cannot be written here.";
 	public static final String IMPORT_REFUSED = "Items, families, sub-families, barcodes and sales prices come from the head"
 			+ " office on this store: they cannot be imported here.";
 
@@ -183,11 +181,6 @@ public class StoreCatalogueGuard implements CatalogueEditGuard {
 			return IMPORT_REFUSED;
 		}
 		return "VENDORS".equals(type) ? purchase() : null;
-	}
-
-	/** Writes to sales_price: selling prices come from the head office. */
-	public String salesPriceWrite() {
-		return SALES_PRICES_FROM_HEAD_OFFICE;
 	}
 
 	// ─── Own price (task 6.5) ────────────────────────────────────

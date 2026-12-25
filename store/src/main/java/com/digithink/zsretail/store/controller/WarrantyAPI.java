@@ -180,21 +180,6 @@ public class WarrantyAPI {
 		}
 	}
 
-	@GetMapping("/{id}")
-	public ResponseEntity<?> getById(@PathVariable Long id) {
-		ResponseEntity<?> off = refusedWhenOff();
-		if (off != null) {
-			return off;
-		}
-		return warrantyService.findById(id)
-				.map(w -> {
-					w.setTicketDiscountFactor(warrantyService.ticketDiscountFactor(w.getSalesHeader())); // 3.5.0
-					return w;
-				})
-				.map(ResponseEntity::ok)
-				.orElse(ResponseEntity.notFound().build());
-	}
-
 	/**
 	 * Mark warranty as used (customer used the warranty). Status becomes USED.
 	 */

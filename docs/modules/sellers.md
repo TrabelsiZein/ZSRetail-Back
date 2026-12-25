@@ -119,8 +119,8 @@ written only when the event log stores it:
   - `complete-pending`.
 - The free line of a FREE_QUANTITY promotion takes its paid line's seller. The split payment copies each held line's
   stored seller.
-- The generic `/sales-line` API never writes `sellerId`: it is cleared on create and kept on update. Decision 6 rules
-  out corrections after the sale.
+- No address writes a ticket line outside its ticket (`/sales-line` closed in 3.12.0, `sign-in.md`). Decision 6 rules out
+  corrections after the sale.
 - `SellerLines` checks the lines before anything is written:
   - at every save, an id no seller has gives 400 `SELLER_UNKNOWN` (params `sellerId`). An inactive seller passes:
     a ticket held before its seller's deactivation can still be paid.

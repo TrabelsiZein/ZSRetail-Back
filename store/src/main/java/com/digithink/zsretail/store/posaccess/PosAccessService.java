@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -15,6 +16,7 @@ import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.posaccess.PosManagementSettings;
 import com.digithink.zsretail.core.repository.UserAccountRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.core.security.FactoryPasswords;
 import com.digithink.zsretail.core.security.JwtTokens;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 
@@ -59,16 +61,24 @@ public class PosAccessService {
 	private final PosAccessEvents events;
 	/** 3.9.0: who he is, shared with the taking of a drawer ("passation de caisse"). */
 	private final PosIdentification identification;
+	private final JwtTokens tokens;
 
 	public PosAccessService(CurrentUserProvider currentUserProvider, UserAccountRepository users,
 			PasswordEncoder passwordEncoder, GeneralSetupService generalSetupService, PosAccessTries tries,
-			PosAccessEvents events) {
+			PosAccessEvents events, JwtTokens tokens) {
 		this.currentUserProvider = currentUserProvider;
 		this.users = users;
 		this.generalSetupService = generalSetupService;
 		this.tries = tries;
 		this.events = events;
+		this.tokens = tokens;
 		this.identification = new PosIdentification(users, passwordEncoder, LocalDateTime::now);
+	}
+
+	/** 3.12.0: the password given at the installation is not accepted here either. */
+	@Autowired(required = false)
+	void setFactoryPasswords(FactoryPasswords factoryPasswords) {
+		identification.setFactoryPasswords(factoryPasswords);
 	}
 
 	/**
@@ -136,7 +146,7 @@ public class PosAccessService {
 			tries.succeeded(address);
 			// by badge: it proves who he is, no more; he keeps the token he holds
 			PosAccessAnswer answer = PosAccessAnswer.of(entering,
-					byBadge ? null : JwtTokens.login(issuer, entering.getUsername()).getToken());
+					byBadge ? null : tokens.login(issuer, entering).getToken());
 			answer.setSameUser(true);
 			log.info("POS access: {} returns to the admin pages from his own POS ({})", entering.getUsername(),
 					via.toLowerCase());
@@ -149,7 +159,7 @@ public class PosAccessService {
 					PosAccessRefusal.NO_ROLE, "This account has no role: it has no page to open."));
 		}
 		tries.succeeded(address);
-		JwtTokens.Issued issued = JwtTokens.visit(issuer, entering.getUsername(), host.getUsername(), via);
+		JwtTokens.Issued issued = tokens.visit(issuer, entering, host.getUsername(), via);
 		PosAccessAnswer answer = PosAccessAnswer.of(entering, issued.getToken());
 		answer.setSameUser(false);
 		PosAccessAnswer.Visit visit = new PosAccessAnswer.Visit();
@@ -184,7 +194,7 @@ public class PosAccessService {
 	 * @throws PosAccessRefusal NOT_A_VISIT: the call is not made with a visit's token (the host's own, for one)
 	 */
 	public void end(String authorization, String reason, String address) {
-		JwtTokens.Visit visit = JwtTokens.visitOf(authorization);
+		JwtTokens.Visit visit = tokens.visitOf(authorization);
 		if (visit == null) {
 			throw new PosAccessRefusal(HttpStatus.BAD_REQUEST, PosAccessRefusal.NOT_A_VISIT,
 					"This call is not made with a visit's token: there is no visit to end.");

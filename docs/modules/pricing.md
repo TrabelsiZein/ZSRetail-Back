@@ -282,7 +282,7 @@ cells as the whole workbook gives them, the files made to block the server).
   - `SalesPriceRepository.findAllMatchingSalesPrices()`: Returns all matches ordered by `unitPrice ASC`
   - `SalesDiscountRepository.findAllMatchingDiscounts()`: Returns all matches ordered by `lineDiscount DESC`
 - **API Endpoints**:
-  - `GET /item/{itemId}/calculate-price`: Calculates price for specific item with customer
+  - `POST /price-calculate`: the price of an item for a customer (`GET /item/{itemId}/calculate-price`, which the till no longer called, closed in 3.12.0)
   - `GET /item/pricing-config`: Returns pricing feature enabled status
 - **ERP Sync**: 
   - `ErpItemBootstrapService` handles `priceIncludesVat`, `itemDiscGroup`, enum conversion
@@ -291,7 +291,7 @@ cells as the whole workbook gives them, the files made to block the server).
 
 **Frontend:**
 - **ItemSelection.vue**: 
-  - Calls `/item/{itemId}/calculate-price` when adding items to cart (if pricing enabled)
+  - Calls `/price-calculate` when adding items to cart (if pricing enabled)
   - Loads default customer on mount to prevent false "customer change" detection
   - Auto-recalculates cart when customer changes (detected via sessionStorage)
 - **CustomerList.vue** (POS):

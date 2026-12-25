@@ -31,7 +31,7 @@ Backend:
 - **No cashier session.** `CashierSessionService.openSession` and `save()` of a **new** session throw `IllegalStateException("This installation is a head office: cashier sessions cannot be opened.")`. `POST /cashier-session/open` answers 400 with that plain string (shown by `OpenSession.vue`); the generic `POST /cashier-session` answers 500 with the same string. Existing sessions are saved as before.
 - Every selling endpoint that needs an open session (`process-sale`, `save-pending`, `complete-pending`, `cancel-pending`, `process-return`) is therefore refused too, with today's "No open cashier session found".
 - **No cashier login.** `JWTAuthenticationFilter.successfulAuthentication`: when `isHeadOffice()` and the user's `AppRole.isPosRole` is true (the flag the login response sends as `isPosRole`), the answer is 403 `{"code":403,"msg":"This installation is a head office: cashier accounts cannot sign in here."}` and no token. `Login.vue` shows `msg`. On a store the check is not evaluated.
-- Known gap, out of task 1.1: the generic CRUD endpoints (`POST`/`PUT` on `/sales-header`, `/payment`, `/sales-line`, `/return-header`, `/return-voucher`) are not guarded, on a head office as on a store.
+- The generic CRUD endpoints of `/sales-header`, `/payment`, `/sales-line`, `/return-header` and `/return-voucher`, a known gap of task 1.1, do not exist since 3.12.0 (`sign-in.md`).
 
 Frontend: since task 1.6 a head office has only its own routes (see "Head office pages and menu"), so no POS route and no selling page exists there.
 - Router guard (`src/router/index.js`), before the cashier session check: a store route redirects to its head office twin, or to the head office home. A head office never calls `/cashier-session/current`.
@@ -488,8 +488,6 @@ The head office keeps one record per store; a store's API key (task 1.3) identif
 | Request | Answer |
 |---|---|
 | `GET /`, `GET /{id}` | The store's JSON as before (no hash) plus `status` and `secondsSinceContact` (task 1.5, see "Status" below); `GET /{id}` 404 when unknown |
-| `GET /count`, `GET /{id}/exists` | Generic `_BaseController` reads |
-| `GET /findByField` | Generic search; 400 on `apiKeyHash` |
 | `POST /` `{code, name, kind, active, canEditMembers, canAdjustPoints}` | 201 `{store, apiKey}`. 400 when code or name is missing, and (step 4) for the code `HO`, kept for the head office's own loyalty cards `LYL-HO-...`: `The code HO is kept for the head office's own loyalty cards (LYL-HO-...): choose another code.`; 409 when the code exists. `lastContact`, `appVersion` and any hash sent are ignored |
 | `PUT /{id}` with `canEditMembers`, `canAdjustPoints` (step 4) | Each applied when sent, kept when absent |
 | `PUT /{id}` | Applies `name`, `kind`, `active` (each when sent). 400 when the code differs from the stored one |
@@ -523,7 +521,7 @@ The head office keeps one record per store; a store's API key (task 1.3) identif
 - `headoffice.voucher-issuer-offline-after-seconds`: head office setting, default `360` (3.7.0, exchange part 3c: two missed heartbeats at the store's default 3 min): beyond it without a heartbeat, a store's vouchers are refused in the other stores (`FOREIGN_VOUCHER_STORE_OFFLINE`); never its own.
 - `headoffice.voucher-hold-unconfirmed-after-hours`: head office setting, default `24` (3.7.0, exchange part 3f): a voucher hold still `HOLD` after it is listed by `GET /admin/headoffice/voucher-holds/unconfirmed`; nothing is released automatically.
 - `secondsSinceContact`: whole seconds since `lastContact`, same clock, never negative; null before the first contact. The page shows "x min ago" from it, so a browser with a wrong clock does not contradict the badge.
-- The list item is `StoreListItemDTO`: the `Store` with `@JsonUnwrapped` (same fields as before, the hash still out), then the two values. `StoreAPI` overrides `getAll` and `getById`; create, update, regenerate-key and `findByField` answer as before.
+- The list item is `StoreListItemDTO`: the `Store` with `@JsonUnwrapped` (same fields as before, the hash still out), then the two values. `StoreAPI` overrides `getAll` and `getById`; create, update, regenerate-key answer as before.
 
 **Frontend**: page `src/views/admin/headoffice/StoresManagement.vue`, route `admin-headoffice-stores` (`/headoffice/stores` since task 1.6, `meta.resource` checked by CASL), menu group **Network** → **Stores** of the head office menu.
 - Columns: code, name, kind, status, last contact, version. Status is the computed badge (ONLINE green, OFFLINE red, NEVER light grey, INACTIVE dark; `store-status.js`); last contact shows the date and time and "x min ago" under it (task 1.5). The list refreshes silently every 30 s while the page is open (no spinner, no toast; a load in progress is not doubled), stopped when the page is left. Actions: create, edit (code read-only), deactivate / activate, regenerate key (with confirmation), delete (shown only while `lastContact` is empty).
@@ -693,7 +691,7 @@ The ERP export takes `COMPLETED` tickets and returns and `TERMINATED` sessions. 
 
 **Can a finished document leave its status?** (checked in step 2, item 1)
 - Through the selling services, no. `CANCELLED` is written only from `PENDING` (`cancelPending`, guarded; a split bill that empties the parked ticket). `REFUNDED` is never written (a return does not change the ticket). A completed ticket's later changes are a payment method change and an invoice prepared. A return is created `COMPLETED` and never changed. `OPENED` is written only when a session is opened; a session only goes `CLOSED` → `TERMINATED` (no reopen).
-- Through the generic CRUD, yes: `PUT /sales-header/{id}`, `PUT /return-header/{id}` and `PUT /cashier-session/{id}` (`_BaseController.update`, not guarded, see "Guards") can write any status. The rule above covers it: the change moves `updated_at`, the search finds the tracked document, the push sends it with its new status.
+- Through the generic CRUD, no more since 3.12.0 (`sign-in.md`); before, `PUT /sales-header/{id}` and `PUT /return-header/{id}` could write any status. The rule above covers it: the change moves `updated_at`, the search finds the tracked document, the push sends it with its new status.
 - The search reads documents of every status and dates sessions by their opening date (never empty), so a tracked document is found again whatever happens to it, a reopened session included. Before item 1 sessions were dated by their closing date, which a reopen could clear.
 - Not covered: a document deleted at the store after it was sent (generic `DELETE /{id}`) stays at the head office as it was; its tracking row becomes `ERROR` "the document no longer exists in the store".
 
@@ -1131,7 +1129,7 @@ Member edit from a store: a blank `memberFunctionCode` keeps the member's own fu
 3. Not found, or no answer (unreachable, refused, timeout; an INFO line `Loyalty: phone not checked at the head office, checked here only (...)`): `LoyaltyService.createMember` as today, with the hooks above. Enrolling never fails because of the head office.
 4. The `LOYALTY_PUSH` job sends the member up. A merge answer (the phone had another card in the network, enrolled elsewhere while this store was offline or before its pull) deactivates the card here and saves the surviving member; this card's movements go to it at the head office.
 
-**Member changes** (`StoreLoyaltyNetwork`, called by `LoyaltyAPI` instead of `LoyaltyService`): `PUT /loyalty/member/{id}` (the form: function by id, sent as its code; customer by id, sent as its code), `PUT /loyalty/member/{id}/toggle-active` and `PUT /loyalty/member/{id}/link-customer` (the member as it is, function blank) go to `PUT /ho/loyalty/members/{card}` with the live timeouts; the head office answer is saved here and returned as today's `LoyaltyMemberDTO`.
+**Member changes** (`StoreLoyaltyNetwork`, called by `LoyaltyAPI` instead of `LoyaltyService`): `PUT /loyalty/member/{id}` (the form: function by id, sent as its code; customer by id, sent as its code), `PUT /loyalty/member/{id}/toggle-active` (the member as it is, function blank; `link-customer`, which no page called, closed in 3.12.0) go to `PUT /ho/loyalty/members/{card}` with the live timeouts; the head office answer is saved here and returned as today's `LoyaltyMemberDTO`.
 
 | Case | Answer at the store (`{"error": ...}`) |
 |---|---|
@@ -2728,7 +2726,7 @@ status | set-key | reset`.
 - `AppConfigAPITest`: `headoffice-dev` row, old `/config` fields unchanged. Task 1.5: `headOfficeLinked` true only with a non-blank `headoffice.url`, last in the key order.
 - `CashierSessionHeadOfficeTest`: `openSession` and a new-session `save()` refused on a head office; existing session saved; the 4 store profiles open sessions as today.
 - `JWTAuthenticationFilterTest`: cashier refused on a head office; admin and a user without AppRole accepted; a cashier login on the 4 store profiles answers exactly as before.
-- `ZZDataInitializerUsersTest`: head office seeds `admin` only; the 4 store profiles seed admin, responsible and cashier. The "empty user table" guard in `init()` is not covered.
+- `ZZDataInitializerUsersTest`: a head office seeds `admin` only, and so does a store since 3.12.0 (`sign-in.md`, "The factory passwords"). The "empty user table" guard in `init()` is not covered.
 - `ZZDataInitializerRolesTest`: covers the 4 store profiles and the head office.
   - New head office database: ADMIN gets today's permissions plus the 23 head office ones (17, plus tickets, sessions and returns in task 2.5, plus the three ERP pages in task 3.4), each role saved once. `HEAD_OFFICE_ADMIN_PERMISSIONS` equals the test's copy of the frontend list, without `read:admin-headoffice`.
   - Existing head office ADMIN: it receives the missing permissions once and keeps its others (also `read:admin-headoffice`); the next start saves nothing; RESPONSIBLE and POS_USER are untouched.

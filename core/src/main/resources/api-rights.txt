@@ -1,0 +1,285 @@
+# Every address of the API that is not a read, and who may call it (3.12.0, docs/modules/api-rights.md).
+#
+#   METHOD /address | in a store | in a headoffice
+#
+# Each column is one of:
+#   read:admin-x                  the right of the page that uses the address (of its button, when the page asks one)
+#   read:admin-x or read:admin-y  several pages use it: any one of the rights is enough
+#   OPEN why                      nothing but a sign-in, and why
+#   CLOSED                        nobody: no screen and no application uses it there
+#   -                             this application does not have the address
+#
+# A new address that is not a read is added here, or ApiRightsListTest (store and headoffice) fails.
+
+# The sign-in and the till
+POST /login/badge | OPEN this is the sign-in, by badge | -
+POST /login/password | OPEN this is the sign-in: the current password is the check | OPEN this is the sign-in: the current password is the check
+POST /logout | OPEN the user signs out | OPEN the user signs out
+POST /pos-access | OPEN the "Gestion" visit: it asks its own password or badge | -
+POST /pos-access/end | OPEN the "Gestion" visit: it asks its own password or badge | -
+POST /badge/scan | OPEN the badge is the check | -
+POST /badge/pass | OPEN the badge is the check | -
+POST /cashier-session/open | OPEN the user's own session | -
+POST /cashier-session/close | OPEN the user's own session | -
+POST /cashier-session/drawer/take | OPEN the drawer, by its own rules (passation de caisse) | -
+POST /cashier-session/drawer/leave | OPEN the drawer, by its own rules (passation de caisse) | -
+POST /cashier-session/drawer/opening | OPEN the till opens the drawer; the opening of a final closing asks its own right | -
+POST /cashier-session/{id}/drawer-opening | OPEN the till opens the drawer; the opening of a final closing asks its own right | -
+POST /cash-movement | OPEN the cash movement of the own session; it asks its till right | -
+POST /sales-header/process-sale | OPEN the sale; it asks its till rights | -
+POST /sales-header/complete-pending/{id} | OPEN the sale; it asks its till rights | -
+POST /sales-header/split-and-pay/{id} | OPEN the sale; it asks its till rights | -
+POST /sales-header/split-preview/{id} | OPEN the sale; it asks its till rights | -
+POST /sales-header/save-pending | OPEN the held ticket; it asks its till rights | -
+POST /sales-header/update-pending/{id} | OPEN the held ticket; it asks its till rights | -
+POST /sales-header/cancel-pending/{id} | OPEN the held ticket; it asks its till rights | -
+PATCH /sales-header/{id}/table-number | OPEN the held ticket; it asks its till rights | -
+POST /return-header/process-return | OPEN the return; it asks its till rights | -
+POST /exchange | OPEN the exchange; it asks its till rights | -
+POST /price-calculate | OPEN the till calculates a price; nothing is written | -
+POST /price-calculate/cart | OPEN the till calculates a price; nothing is written | -
+POST /price-calculate/explain | OPEN the till calculates a price; nothing is written | -
+POST /price-calculate/failed | OPEN the till says that a price could not be calculated | -
+POST /rfid/read | OPEN the till reads the tags on its reader | -
+POST /rfid/pos-read | OPEN the till reads the tags on its reader | -
+POST /event-log/batch | OPEN the till sends its events to the Journal | -
+POST /loyalty/member | OPEN the cashier creates a loyalty member at the till | read:admin-headoffice-loyalty-members
+
+# Caisse
+POST /cashier-session/open-machine | write:open-machine-session | -
+POST /cashier-session/verify | read:admin-sessions-history | -
+POST /pos-machine | read:admin-rfid-pos-machines | -
+PUT /pos-machine/{id} | read:admin-rfid-pos-machines | -
+DELETE /pos-machine/{id} | read:admin-rfid-pos-machines | -
+POST /payment-method | write:admin-payment-methods | write:admin-payment-methods
+PUT /payment-method/{id} | write:admin-payment-methods | write:admin-payment-methods
+DELETE /payment-method/{id} | write:admin-payment-methods | write:admin-payment-methods
+PUT /payment-method/{id}/settings | write:admin-payment-methods | write:admin-payment-methods
+POST /payment-method/{methodId}/tickets | write:admin-payment-methods | write:admin-payment-methods
+PUT /payment-method/{methodId}/tickets/{id} | write:admin-payment-methods | write:admin-payment-methods
+DELETE /payment-method/{methodId}/tickets/{id} | write:admin-payment-methods | write:admin-payment-methods
+POST /payment-method/{methodId}/tickets/common | write:admin-payment-methods | write:admin-payment-methods
+POST /admin/headoffice/payment-methods/validate | - | write:admin-payment-methods
+POST /quick-quantity | write:admin-payment-methods | -
+PUT /quick-quantity/{id} | write:admin-payment-methods | -
+DELETE /quick-quantity/{id} | write:admin-payment-methods | -
+
+# Ventes
+POST /sales-header/{id}/change-payment-method | read:change-payment-method | -
+POST /sales-header/{id}/prepare-invoice | read:tickets-history | -
+POST /sales-header/{id}/invoice-now | read:prepare-invoice | -
+POST /admin/invoices/from-ticket/{ticketId} | read:tickets-history | -
+POST /admin/invoices | read:admin-invoices | -
+POST /warranty | read:admin-warranty | -
+PATCH /warranty/{id}/use | read:admin-warranty | -
+
+# Clients et fidélité
+POST /customer | read:admin-customers | read:admin-headoffice-customers
+PUT /customer/{id} | read:admin-customers | read:admin-headoffice-customers
+PUT /customer/{id}/set-default | write:admin-customers | write:admin-customers
+DELETE /customer/{id} | CLOSED | CLOSED
+PUT /loyalty/member/{id} | read:admin-loyalty-members | read:admin-headoffice-loyalty-members
+PUT /loyalty/member/{id}/toggle-active | read:admin-loyalty-members | read:admin-headoffice-loyalty-members
+POST /loyalty/member/{id}/adjust | read:admin-loyalty-members | read:admin-headoffice-loyalty-members
+POST /loyalty/programs | read:admin-loyalty-programs | read:admin-headoffice-loyalty-programs
+PUT /loyalty/programs/{id} | read:admin-loyalty-programs | read:admin-headoffice-loyalty-programs
+DELETE /loyalty/programs/{id} | read:admin-loyalty-programs | read:admin-headoffice-loyalty-programs
+POST /loyalty/programs/{id}/deactivate | read:admin-loyalty-programs | read:admin-headoffice-loyalty-programs
+POST /loyalty/levels/run | write:admin-loyalty-levels-run | write:admin-loyalty-levels-run
+POST /member-function | read:admin-loyalty-member-functions | read:admin-headoffice-loyalty-member-functions
+PUT /member-function/{id} | read:admin-loyalty-member-functions | read:admin-headoffice-loyalty-member-functions
+DELETE /member-function/{id} | read:admin-loyalty-member-functions | read:admin-headoffice-loyalty-member-functions
+POST /loyalty/import/runs | - | write:admin-loyalty-import
+POST /conventions | write:admin-conventions | write:admin-conventions
+PUT /conventions/{id} | write:admin-conventions | write:admin-conventions
+PUT /conventions/{id}/status | write:admin-conventions | write:admin-conventions
+DELETE /conventions/{id} | write:admin-conventions | write:admin-conventions
+POST /conventions/{id}/cards | write:admin-conventions | write:admin-conventions
+POST /conventions/{id}/cards/generate | write:admin-conventions | write:admin-conventions
+PUT /conventions/{id}/cards/status | write:admin-conventions | write:admin-conventions
+PUT /conventions/{id}/cards/{cardId}/holder | write:admin-conventions | write:admin-conventions
+POST /conventions/{id}/cards/import | write:admin-conventions | write:admin-conventions
+POST /conventions/{id}/cards/export | write:admin-conventions | write:admin-conventions
+POST /communication/campaigns/audience | read:admin-communication | read:admin-communication
+POST /communication/templates/preview | read:admin-communication | read:admin-communication
+POST /communication/campaigns | write:admin-communication-campaigns | write:admin-communication-campaigns
+POST /communication/campaigns/{id}/cancel | write:admin-communication-campaigns | write:admin-communication-campaigns
+POST /communication/messages/{id}/resend | write:admin-communication | write:admin-communication
+POST /communication/channels/{channel}/test | write:admin-communication | write:admin-communication
+POST /communication/rules | write:admin-communication | write:admin-communication
+PUT /communication/rules/{id} | write:admin-communication | write:admin-communication
+PUT /communication/rules/{id}/active | write:admin-communication | write:admin-communication
+POST /communication/templates | write:admin-communication | write:admin-communication
+PUT /communication/templates/{id} | write:admin-communication | write:admin-communication
+PUT /communication/templates/{id}/active | write:admin-communication | write:admin-communication
+
+# Catalogue
+POST /item | read:admin-item-management | read:admin-headoffice-items
+PUT /item/{id} | read:admin-item-management | read:admin-headoffice-items
+DELETE /item/{id} | read:admin-item-management | read:admin-headoffice-items
+PUT /item/{id}/package-flag | read:admin-item-management | read:admin-headoffice-items
+PUT /item/{id}/bulk-flag | read:admin-item-management | read:admin-headoffice-items
+POST /item/{id}/adjust-stock | read:admin-item-management | read:admin-headoffice-items
+POST /item-barcode | read:admin-item-management | read:admin-headoffice-items
+DELETE /item-barcode/{id} | read:admin-item-management | read:admin-headoffice-items
+POST /item-composition | read:admin-item-management | read:admin-headoffice-items
+DELETE /item-composition/{id} | read:admin-item-management | read:admin-headoffice-items
+PUT /item/{id}/own-price | read:admin-item-management | CLOSED
+DELETE /item/{id}/own-price | read:admin-item-management | CLOSED
+POST /item/{id}/adjust-cost | write:admin-item-cost | write:admin-item-cost
+POST /item/quick-product | read:admin-item-barcodes | read:admin-headoffice-item-barcodes
+POST /item-image/{type}/{id} | read:admin-item-management or read:admin-item-families or read:admin-item-subfamilies | read:admin-headoffice-items or read:admin-headoffice-item-families or read:admin-headoffice-item-subfamilies
+DELETE /item-image/{type}/{id} | read:admin-item-management or read:admin-item-families or read:admin-item-subfamilies | read:admin-headoffice-items or read:admin-headoffice-item-families or read:admin-headoffice-item-subfamilies
+POST /item-family | read:admin-item-families | read:admin-headoffice-item-families
+PUT /item-family/{id} | read:admin-item-families | read:admin-headoffice-item-families
+DELETE /item-family/{id} | read:admin-item-families | read:admin-headoffice-item-families
+POST /item-sub-family | read:admin-item-subfamilies | read:admin-headoffice-item-subfamilies
+PUT /item-sub-family/{id} | read:admin-item-subfamilies | read:admin-headoffice-item-subfamilies
+DELETE /item-sub-family/{id} | read:admin-item-subfamilies | read:admin-headoffice-item-subfamilies
+POST /admin/headoffice/item-discounts/preview | - | write:admin-item-discounts
+POST /admin/headoffice/item-discounts/preview/export | - | write:admin-item-discounts
+POST /admin/headoffice/item-discounts/import | - | write:admin-item-discounts
+POST /admin/headoffice/item-discounts/item | - | write:admin-item-discounts
+DELETE /admin/headoffice/item-discounts/item | - | write:admin-item-discounts
+DELETE /admin/headoffice/item-discounts/item/planned | - | write:admin-item-discounts
+POST /admin/headoffice/item-discounts/changes/{id}/cancel | - | write:admin-item-discounts
+POST /admin/headoffice/price-lists | - | read:admin-headoffice-price-lists
+PUT /admin/headoffice/price-lists/{id} | - | read:admin-headoffice-price-lists
+DELETE /admin/headoffice/price-lists/{id} | - | read:admin-headoffice-price-lists
+PUT /admin/headoffice/price-lists/{id}/lines | - | read:admin-headoffice-price-lists
+DELETE /admin/headoffice/price-lists/{id}/lines/{lineId} | - | read:admin-headoffice-price-lists
+
+# Promotions
+POST /promotion | read:admin-promotions | read:admin-headoffice-promotions
+PUT /promotion/{id} | read:admin-promotions | read:admin-headoffice-promotions
+DELETE /promotion/{id} | read:admin-promotions | read:admin-headoffice-promotions
+POST /promotion/example | read:admin-promotions | read:admin-headoffice-promotions
+POST /promotion/group-items/import | read:admin-promotions | read:admin-headoffice-promotions
+POST /admin/headoffice/promotions | - | read:admin-headoffice-promotions
+PUT /admin/headoffice/promotions/{id}/targets | - | read:admin-headoffice-promotions
+
+# Stock et achats
+POST /location | read:admin-locations | CLOSED
+PUT /location/{id} | read:admin-locations | CLOSED
+PUT /location/{id}/set-default | read:admin-locations | CLOSED
+DELETE /location/{id} | read:admin-locations | CLOSED
+POST /admin/inventory-counts | write:admin-inventory-counts | -
+POST /admin/inventory-counts/{id}/file | write:admin-inventory-counts | -
+POST /admin/inventory-counts/{id}/validate | write:admin-inventory-counts | -
+DELETE /admin/inventory-counts/{id} | write:admin-inventory-counts | -
+POST /transfer-receptions | write:admin-transfer-receptions | -
+POST /transfer-receptions/{id}/scan | write:admin-transfer-receptions | -
+POST /transfer-receptions/{id}/lines/{lineId}/reset | write:admin-transfer-receptions | -
+POST /transfer-receptions/{id}/cancel | write:admin-transfer-receptions | -
+POST /transfer-receptions/{id}/validate | write:admin-transfer-receptions | -
+POST /transfer-receptions/{id}/verify | write:admin-transfer-receptions | -
+POST /admin/deliveries/{id}/receive | read:admin-holink-deliveries | -
+POST /store-order/draft/lines | write:admin-store-orders | -
+DELETE /store-order/draft/lines/{itemId} | write:admin-store-orders | -
+POST /store-order/draft/colis | write:admin-store-orders | -
+DELETE /store-order/draft/colis | write:admin-store-orders | -
+PUT /store-order/draft/note | write:admin-store-orders | -
+POST /store-order/{id}/send | write:admin-store-orders | -
+POST /store-order/{id}/cancel | write:admin-store-orders | -
+POST /vendor | read:admin-vendors | read:admin-headoffice-vendors
+PUT /vendor/{id} | read:admin-vendors | read:admin-headoffice-vendors
+DELETE /vendor/{id} | CLOSED | CLOSED
+POST /purchase-header/process-purchase | read:purchase-new or read:purchase-history | read:admin-headoffice-purchase-new
+PATCH /purchase-header/{id}/set-paid | read:purchase-history | read:admin-headoffice-purchases
+POST /admin/purchase-invoices | read:admin-purchase-invoices or read:purchase-history | read:admin-headoffice-purchase-invoices or read:admin-headoffice-purchases
+
+# RFID
+POST /rfid-reader | read:admin-rfid-readers | -
+PUT /rfid-reader/{id} | read:admin-rfid-readers | -
+DELETE /rfid-reader/{id} | read:admin-rfid-readers | -
+POST /rfid-reader/{id}/test-connection | read:admin-rfid-readers | -
+POST /rfid-reader/{id}/test-read | read:admin-rfid-readers | -
+PUT /rfid-tag/{id}/item | read:admin-rfid-tags | -
+DELETE /rfid-tag/{id} | read:admin-rfid-tags | -
+POST /rfid-tag/assignment/read | read:admin-rfid-assignment | -
+POST /rfid-tag/assignment/save | read:admin-rfid-assignment | -
+
+# Users, settings, licence, links
+POST /user-account | write:admin-users | write:admin-users or read:admin-headoffice-users
+PUT /user-account/{id} | write:admin-users | write:admin-users or read:admin-headoffice-users
+POST /user-account/{id}/badge/generate | write:admin-users | write:admin-users or read:admin-headoffice-users
+POST /user-account/{id}/badge/revoke | write:admin-users | write:admin-users or read:admin-headoffice-users
+POST /user-account/{id}/badge/reactivate | write:admin-users | write:admin-users or read:admin-headoffice-users
+DELETE /user-account/{id} | delete:admin-users | delete:admin-users or read:admin-headoffice-users
+POST /app-roles | write:admin-roles | write:admin-roles or read:admin-headoffice-roles
+PUT /app-roles/{id} | write:admin-roles | write:admin-roles or read:admin-headoffice-roles
+DELETE /app-roles/{id} | delete:admin-roles | delete:admin-roles or read:admin-headoffice-roles
+POST /sellers | write:admin-sellers | -
+PUT /sellers/{id} | write:admin-sellers | -
+PUT /sellers/{id}/active | write:admin-sellers | -
+POST /sellers/{id}/new-card | write:admin-sellers | -
+DELETE /sellers/{id} | write:admin-sellers | -
+POST /admin/headoffice/sellers | - | write:admin-headoffice-sellers
+PUT /admin/headoffice/sellers/{id} | - | write:admin-headoffice-sellers
+PUT /admin/headoffice/sellers/{id}/active | - | write:admin-headoffice-sellers
+POST /admin/headoffice/sellers/{id}/new-card | - | write:admin-headoffice-sellers
+DELETE /admin/headoffice/sellers/{id} | - | write:admin-headoffice-sellers
+POST /admin/headoffice/sellers/validate | - | write:admin-headoffice-sellers
+PUT /general-setup/{id} | read:admin-general-setup | read:admin-headoffice-general-setup
+PUT /cash-denominations | read:admin-general-setup | -
+PUT /company-info | write:admin-company-information | read:admin-headoffice-company-information
+PUT /ticket-templates/{type} | write:admin-ticket-templates | write:admin-ticket-templates
+DELETE /ticket-templates/{type} | write:admin-ticket-templates | write:admin-ticket-templates
+POST /admin/license/upload | read:admin-license | read:admin-headoffice-license
+POST /admin/import/preview | read:admin-data-import | read:admin-data-import or read:admin-headoffice-data-import
+POST /admin/import/execute | write:admin-data-import | write:admin-data-import or read:admin-headoffice-data-import
+POST /event-log/cleanup | delete:admin-event-log | -
+POST /admin/erp/jobs/{id}/run | read:admin-erp-jobs | read:admin-headoffice-erp-jobs
+PATCH /admin/erp/jobs/{id} | read:admin-erp-jobs | read:admin-headoffice-erp-jobs
+PUT /admin/erp/jobs/{id} | read:admin-erp-jobs | read:admin-headoffice-erp-jobs
+POST /admin/holink/check | read:admin-holink-status | -
+POST /admin/holink/jobs/{code}/run | read:admin-holink-status | -
+PUT /admin/holink/jobs/{code}/interval | read:admin-holink-status | -
+
+# The headoffice's own pages
+POST /admin/headoffice/stores | - | read:admin-headoffice-stores
+PUT /admin/headoffice/stores/{id} | - | read:admin-headoffice-stores
+DELETE /admin/headoffice/stores/{id} | - | read:admin-headoffice-stores
+PUT /admin/headoffice/stores/{id}/selling-price-list | - | read:admin-headoffice-stores
+PUT /admin/headoffice/stores/{id}/supply-price-list | - | read:admin-headoffice-stores
+PUT /admin/headoffice/stores/{id}/stock-point | - | read:admin-headoffice-stores
+POST /admin/headoffice/stores/{id}/regenerate-key | - | read:admin-headoffice-stores
+PUT /admin/headoffice/store-settings/{code} | - | write:admin-headoffice-store-settings
+POST /admin/headoffice/store-settings/{code}/send-again | - | write:admin-headoffice-store-settings
+POST /admin/headoffice/store-orders/{id}/mark-posted | - | write:admin-headoffice-store-orders
+POST /admin/headoffice/store-orders/{id}/reject | - | write:admin-headoffice-store-orders
+POST /admin/headoffice/store-orders/{id}/retry | - | write:admin-headoffice-store-orders
+POST /admin/headoffice/stock-points | - | read:admin-headoffice-stock-points
+PUT /admin/headoffice/stock-points/{id} | - | read:admin-headoffice-stock-points
+PUT /admin/headoffice/stock-points/order | - | read:admin-headoffice-stock-points
+DELETE /admin/headoffice/stock-points/{id} | - | read:admin-headoffice-stock-points
+POST /admin/headoffice/deliveries | - | read:admin-headoffice-deliveries
+PUT /admin/headoffice/deliveries/{id} | - | read:admin-headoffice-deliveries
+DELETE /admin/headoffice/deliveries/{id} | - | read:admin-headoffice-deliveries
+POST /admin/headoffice/deliveries/{id}/validate | - | read:admin-headoffice-deliveries
+PUT /admin/headoffice/supply-prices | - | read:admin-headoffice-supply-prices
+POST /admin/headoffice/supply-invoices | - | read:admin-headoffice-supply-invoices
+POST /admin/headoffice/supply-invoices/preview | - | read:admin-headoffice-supply-invoices
+PATCH /admin/headoffice/supply-invoices/{id}/paid | - | read:admin-headoffice-supply-invoices
+POST /admin/headoffice/erp-invoices/match-stores | - | read:admin-headoffice-erp-invoices
+POST /admin/headoffice/erp-invoices/run-now | - | read:admin-headoffice-erp-invoices
+PUT /admin/headoffice/erp/reference-location | - | read:admin-headoffice-erp-reference-location
+POST /admin/headoffice/voucher-holds/{id}/release | - | write:admin-headoffice-voucher-holds
+
+# The link of the stores: another door, with the key of the store (HeadOfficeApiSecurityConfig)
+POST /ho/communication/events | - | OPEN the key of the store is the check
+POST /ho/heartbeat | - | OPEN the key of the store is the check
+POST /ho/loyalty/members | - | OPEN the key of the store is the check
+POST /ho/loyalty/members/{cardNumber}/adjust | - | OPEN the key of the store is the check
+POST /ho/loyalty/movements | - | OPEN the key of the store is the check
+POST /ho/orders | - | OPEN the key of the store is the check
+POST /ho/returns/live | - | OPEN the key of the store is the check
+POST /ho/sales/returns | - | OPEN the key of the store is the check
+POST /ho/sales/sessions | - | OPEN the key of the store is the check
+POST /ho/sales/tickets | - | OPEN the key of the store is the check
+POST /ho/supply/confirmations | - | OPEN the key of the store is the check
+POST /ho/supply/stock | - | OPEN the key of the store is the check
+POST /ho/vouchers/snapshot | - | OPEN the key of the store is the check
+POST /ho/vouchers/{number}/hold | - | OPEN the key of the store is the check
+POST /ho/vouchers/{number}/release | - | OPEN the key of the store is the check
+PUT /ho/loyalty/members/{cardNumber} | - | OPEN the key of the store is the check

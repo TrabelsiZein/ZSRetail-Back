@@ -8,6 +8,6 @@ import com.digithink.zsretail.core.service.MemberFunctionService;
 
 @RestController
 @RequestMapping("member-function")
-public class MemberFunctionAPI extends _BaseController<MemberFunction, Long, MemberFunctionService> {
+public class MemberFunctionAPI extends _CrudController<MemberFunction, Long, MemberFunctionService> {
 
 }

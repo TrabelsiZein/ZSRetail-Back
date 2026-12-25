@@ -12,6 +12,7 @@ import com.digithink.zsretail.core.model.AppRole;
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.repository.UserAccountRepository;
+import com.digithink.zsretail.core.security.FactoryPasswords;
 import com.digithink.zsretail.core.security.JwtTokens;
 import com.digithink.zsretail.store.cashierchange.dto.DrawerTakeRequest;
 import com.digithink.zsretail.store.cashierchange.dto.DrawerTaken;
@@ -40,7 +41,7 @@ import lombok.extern.log4j.Log4j2;
  * <li>the role has the cashier interface and the POS machine is not for other users only: refused, not counted (they are
  * who they say);</li>
  * <li>the drawer passes to them (DrawerHolders.take, in one transaction);</li>
- * <li>their own token, for the work day (JwtTokens.workDay): the tickets carry their name.</li>
+ * <li>their own token, a sign-in like the login page's (JwtTokens.login): the tickets carry their name.</li>
  * </ol>
  * The token of the call is only asked to be somebody's: it may be the old cashier's, whose screen it is; a count sent
  * with the take is theirs only then, else who takes the drawer counts in their place (step 6, DrawerCounts).
@@ -65,21 +66,29 @@ public class DrawerTaking {
 	private final DrawerEvents events;
 	private final PosAccessTries tries;
 	private final PosIdentification identification;
+	private final JwtTokens tokens;
 
 	@Autowired
 	public DrawerTaking(SessionPosMachineService machines, DrawerHolders holders, DrawerEvents events,
-			UserAccountRepository users, PasswordEncoder passwordEncoder) {
-		this(machines, holders, events, users, passwordEncoder, new PosAccessTries());
+			UserAccountRepository users, PasswordEncoder passwordEncoder, JwtTokens tokens) {
+		this(machines, holders, events, users, passwordEncoder, tokens, new PosAccessTries());
 	}
 
 	/** With the count of the refusals given: used by the tests. */
 	DrawerTaking(SessionPosMachineService machines, DrawerHolders holders, DrawerEvents events,
-			UserAccountRepository users, PasswordEncoder passwordEncoder, PosAccessTries tries) {
+			UserAccountRepository users, PasswordEncoder passwordEncoder, JwtTokens tokens, PosAccessTries tries) {
 		this.machines = machines;
 		this.holders = holders;
 		this.events = events;
 		this.tries = tries;
+		this.tokens = tokens;
 		this.identification = new PosIdentification(users, passwordEncoder, LocalDateTime::now);
+	}
+
+	/** 3.12.0: the password given at the installation is not accepted here either. */
+	@Autowired(required = false)
+	void setFactoryPasswords(FactoryPasswords factoryPasswords) {
+		identification.setFactoryPasswords(factoryPasswords);
 	}
 
 	/** Who stands at this POS machine, identified and allowed to hold its drawer, and its open session. */
@@ -179,7 +188,7 @@ public class DrawerTaking {
 			throw e;
 		}
 		tries.succeeded(address);
-		JwtTokens.Issued issued = JwtTokens.workDay(issuer, cashier.getUsername());
+		JwtTokens.Issued issued = tokens.login(issuer, cashier);
 		log.info("Drawer of '{}' (session {}) {} by {} ({}){}", machine.getName(), taken.getSession().getSessionNumber(),
 				taken.isChanged() ? "taken" : "already held", cashier.getUsername(), via.toLowerCase(),
 				taken.getReleasedMachine() == null ? "" : ", the drawer of '" + taken.getReleasedMachine() + "' released");

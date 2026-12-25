@@ -125,8 +125,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   capitals, accents and extra spaces apart. A store back to `LOCAL` never makes a card from `VND-900001` on.
   A card number given once is never given again, in a store and at the headoffice (new card, seller deleted or taken over): the last one is
   kept in the existing `number_counter` and `ho_number_sequence`, series `VND`, no script; past `VND-900000` a store refuses
-  (409 `SELLER_NO_CARD_LEFT`)
-  (`docs/modules/sellers.md`, "Sellers from the headoffice"). A store without the line is unchanged.
+  (409 `SELLER_NO_CARD_LEFT`;
+  `docs/modules/sellers.md`, "Sellers from the headoffice"). A store without the line is unchanged.
 
 ### Before deployment (a database at 3.11.0)
 1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0
@@ -177,6 +177,30 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   (the worst drawn cart of 40 lines: 58 ms, 387 before). No log line at DEBUG per price tried any more.
 
 ### Fixes
+- **Security, the sign-in (step 1 of the rights of the API, `docs/modules/sign-in.md`)**: the key that signs the sign-ins was one word in the
+  source, the same for every customer. Each installation now makes its own at its first start and keeps it in its database (`sign_in_key`); no
+  log and no address gives it. **Everybody signs in again once after the update.**
+  - A user switched off or deleted, or whose password was changed, is refused at the next action (401 with a code and a text); before, their
+    sign-in went on for five months.
+  - A sign-in lasts `signin.hours` without activity (10 hours; it was five months, 16 hours by badge) and is renewed while the user works (header
+    `X-Sign-In-Token`). The head office offline changes nothing. A database that does not answer is 503 `SIGN_IN_NOT_CHECKED`, never a sign-out.
+- **Security, the right of each address (step 3, `docs/modules/api-rights.md`)**: every address that is not a read has its line in one list
+  (`api-rights.txt`): the right of the page that uses it, open and why, or closed. One guard reads it before the controllers, without any query
+  more. **`apirights.mode=LOG`, the default, refuses nothing**: the log says who did what without its right, one line per user and address per day.
+  `REFUSE` (403 `RIGHT_MISSING`) is ready and tested, not switched on. No new right, no role changed. A new address without its line fails
+  `ApiRightsListTest`.
+- **Security, the factory accounts (`docs/modules/sign-in.md`, "The factory passwords")**: a new store has the user `admin` alone, as a headoffice
+  (no `responsible` nor `cashier` any more, no badge code in the log). `admin` and `responsible` still on the password given at the installation
+  choose their own at their next sign-in with it: `POST /login` answers 403 `PASSWORD_CHANGE_REQUIRED` without a sign-in, `POST /login/password`
+  replaces it; "Gestion" and the drawer refuse it too. `cashier` is not stopped: `GET /user-account` says who still has one
+  (`factoryPassword`). No user takes one of these passwords any more. No existing user is changed. By badge: nothing changes.
+- **Security, the images (step 2)**: `POST` and `DELETE /item-image/{type}/{id}` needed no sign-in at all; they need one and the right of the Articles,
+  Familles or Sous-familles page. An unknown type is refused (400) before a folder is made. The reading stays open.
+  `/company-info` is open without a sign-in for the reading only.
+- **Security, the addresses nothing called are closed (step 2)**: the generic writes and reads of the tickets, their lines, the payments, the
+  returns, the vouchers, the purchases, the sessions (and `POST /cashier-session/{id}/close`), the sales prices and discounts;
+  `GET /findByField`, `/{id}/exists` and `/count` everywhere; the single ones listed in `docs/modules/sign-in.md`. Any signed-in user could
+  use them. `_BaseController` opens no address any more, `_CrudController` does.
 - **Security, General setup**: `PUT`, `POST` and `DELETE /general-setup` need the right of the page (`read:admin-general-setup`; a
   head office: `read:admin-headoffice-general-setup`), else 403. Before, any logged user, a cashier included, could change a
   setting. The reads stay open (the till). ADMIN gets the right at every start (`docs/modules/general-setup.md`).
@@ -215,10 +239,21 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ### Config
 - `ownership.sellers` (`LOCAL` by default; a store: `HEAD_OFFICE`), and `seller.enabled=true` now shows the sellers of the stores on a
   headoffice (it did nothing there but a WARN): a headoffice file that already has the line gets the page.
+- `signin.reset-admin=<value>` (store and head office, absent by default): a forgotten password of `admin`. At the next start the user has the
+  installation's password again, is active, and chooses a new one at the sign-in; each value works once; said in the log and the Journal.
+- `signin.factory-passwords` (store and head office, false by default): true keeps the passwords given at the installation, on a developer's machine
+  only. Nothing to add to a customer's outside file.
+- `apirights.mode` (store and head office, LOG by default, or REFUSE): the rights of the API. Nothing to add to an outside file.
+- `signin.hours` (store and head office, 10 by default, 5 to 744): the hours without activity after which a user signs in again. Nothing to add to
+  an outside file.
 - `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.
 
 ### DB script
+- Section `admin-reset`, the table `admin_reset` (store and head office): the values of `signin.reset-admin` already used. A database that already
+  has 3.12.0: run the script again, or let the application make the table at its start.
+- Section `sign-in-key`, the table `sign_in_key` (store and head office). The application writes its one row itself. A database that already has
+  3.12.0: run the script again.
 - `db/3.12.0/update.sql`, section `headoffice-word`: the name saved with a ticket template received from the head office (shown on the
   page "Modèles de tickets") becomes "headoffice". Can be run again.
 - Section `sellers-from-headoffice`: on a headoffice the tables `ho_seller`, `ho_seller_store`, `ho_seller_list`, `ho_seller_change`,

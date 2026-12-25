@@ -272,7 +272,7 @@ class StoreApiKeyFilterTest {
 	@Test
 	@DisplayName("A user token alone does not pass /ho/**; with a store key the store replaces the user")
 	void userTokenAlone() throws Exception {
-		String jwt = JWT.create().withSubject("admin").sign(Algorithm.HMAC256(SecurityParams.SECRET));
+		String jwt = JWT.create().withSubject("admin").sign(Algorithm.HMAC256("a user's token, whatever its key"));
 
 		// As if JWTAuthorizationFilter had run (it is not in the /ho/** chain)
 		SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("admin", null,
@@ -300,7 +300,7 @@ class StoreApiKeyFilterTest {
 			+ " CONVENTIONS pull, the copies up, the heartbeat with the switch) need the store's key; a user token, even an"
 			+ " admin's, never passes")
 	void conventionCallsNeedTheStoreKey() throws Exception {
-		String jwt = JWT.create().withSubject("admin").sign(Algorithm.HMAC256(SecurityParams.SECRET));
+		String jwt = JWT.create().withSubject("admin").sign(Algorithm.HMAC256("a user's token, whatever its key"));
 		for (String path : new String[] { "/ho/conventions/usage", "/ho/down", "/ho/sales", "/ho/heartbeat" }) {
 			SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("admin", null,
 					Collections.emptyList()));

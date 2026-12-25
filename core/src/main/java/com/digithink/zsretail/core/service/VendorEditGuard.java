@@ -13,7 +13,5 @@ public interface VendorEditGuard {
 
 	String update(Long id, Vendor input);
 
-	String delete(Long id);
-
 	String purchase(Long vendorId);
 }

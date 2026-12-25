@@ -32,7 +32,7 @@ import lombok.extern.log4j.Log4j2;
 @RestController
 @RequestMapping("item-sub-family")
 @Log4j2
-public class ItemSubFamilyAPI extends _BaseController<ItemSubFamily, Long, ItemSubFamilyService> {
+public class ItemSubFamilyAPI extends _CrudController<ItemSubFamily, Long, ItemSubFamilyService> {
 
 	@Autowired(required = false)
 	private ObjectProvider<CatalogueEditGuard> catalogueGuard;

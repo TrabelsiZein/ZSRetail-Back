@@ -8,11 +8,9 @@ import javax.servlet.http.HttpServletRequest;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -52,67 +50,9 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 	/** 3.2.0: the right of the Sessions page, its popup and Écarts de caisse; /history and /{id}/details 403 without it. */
 	public static final String SESSIONS_PERMISSION = "read:admin-sessions-history";
 
-	// ─── 3.2.0: the generic endpoints of _BaseController, closed for a session ───────────────────────────────────────
-	// A session is opened, closed, verified and read through its own endpoints only: the generic ones sent the whole
-	// entity (its expected cash, realCash, and the counts) to any logged user, and could create, change or delete one.
-	// Each answers 403 and touches nothing. Nothing called them (the till, the admin pages, the head office, the jobs).
-
-	@Override
-	@GetMapping
-	public ResponseEntity<?> getAll() {
-		return genericClosed("GET /cashier-session");
-	}
-
-	@Override
-	@GetMapping("/{id}")
-	public ResponseEntity<?> getById(@PathVariable(required = false) Long id) {
-		return genericClosed("GET /cashier-session/{id}");
-	}
-
-	@Override
-	@GetMapping("/findByField")
-	public ResponseEntity<?> findByField(@RequestParam(required = false) String fieldName,
-			@RequestParam(required = false) String operation, @RequestParam(required = false) Object value) {
-		return genericClosed("GET /cashier-session/findByField");
-	}
-
-	@Override
-	@PostMapping
-	public ResponseEntity<?> create(@RequestBody(required = false) CashierSession entity) {
-		return genericClosed("POST /cashier-session");
-	}
-
-	@Override
-	@PutMapping("/{id}")
-	public ResponseEntity<?> update(@PathVariable(required = false) Long id,
-			@RequestBody(required = false) CashierSession entity) {
-		return genericClosed("PUT /cashier-session/{id}");
-	}
-
-	@Override
-	@DeleteMapping("/{id}")
-	public ResponseEntity<?> deleteById(@PathVariable(required = false) Long id) {
-		return genericClosed("DELETE /cashier-session/{id}");
-	}
-
-	@Override
-	@GetMapping("/{id}/exists")
-	public ResponseEntity<?> existsById(@PathVariable(required = false) Long id) {
-		return genericClosed("GET /cashier-session/{id}/exists");
-	}
-
-	@Override
-	@GetMapping("/count")
-	public ResponseEntity<?> count() {
-		return genericClosed("GET /cashier-session/count");
-	}
-
-	private ResponseEntity<?> genericClosed(String endpoint) {
-		log.warn("CashierSessionAPI: refused " + endpoint + " (closed in 3.2.0)");
-		return ResponseEntity.status(403).body(createErrorResponse(endpoint
-				+ " is closed: a session is opened, closed and read through its own endpoints (open, close, history,"
-				+ " details, report-ticket)"));
-	}
+	// 3.2.0, 3.12.0: a session is opened, closed, verified and read through its own addresses only. The generic ones
+	// (_CrudController) and POST /{id}/close do not exist here: they gave the whole entity to any logged user and could
+	// create, change, close or delete a session. Nothing called them.
 
 	/** 3.9.0: the user's role may open the session of a POS machine (asked while the change of cashier is on only). */
 	private boolean mayOpenSession() {
@@ -434,103 +374,6 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 			return ResponseEntity.badRequest().body(createErrorResponse(e.getMessage()));
 		} catch (Exception e) {
 			log.error("CashierSessionAPI::closeSession:error: " + e.getMessage(), e);
-			return ResponseEntity.status(500).body(createErrorResponse(getDetailedMessage(e)));
-		}
-	}
-
-	/**
-	 * Close a session by ID (for admin users)
-	 */
-	@PostMapping("/{id}/close")
-	public ResponseEntity<?> closeSessionById(@PathVariable Long id, @RequestBody Map<String, Object> request) {
-		try {
-			log.info("CashierSessionAPI::closeSessionById: " + id);
-
-			// Get session
-			java.util.Optional<CashierSession> sessionOpt = service.findById(id);
-			if (!sessionOpt.isPresent()) {
-				return ResponseEntity.badRequest().body(createErrorResponse("Session not found"));
-			}
-			
-			CashierSession session = sessionOpt.get();
-			
-			// Check if session is already closed
-			if (session.getStatus() != com.digithink.zsretail.core.model.enumeration.SessionStatus.OPENED) {
-				return ResponseEntity.badRequest().body(createErrorResponse("Session is not open"));
-			}
-			
-			// Parse request similar to closeSession method
-			com.digithink.zsretail.store.dto.CloseSessionRequestDTO closeRequest = new com.digithink.zsretail.store.dto.CloseSessionRequestDTO();
-			
-			String notes = (String) request.get("notes");
-			closeRequest.setNotes(notes);
-			
-			// Parse cash count lines
-			@SuppressWarnings("unchecked")
-			java.util.List<Map<String, Object>> cashCountLinesData = 
-				(java.util.List<Map<String, Object>>) request.get("cashCountLines");
-			
-			if (cashCountLinesData != null && !cashCountLinesData.isEmpty()) {
-				java.util.List<com.digithink.zsretail.store.dto.CloseSessionRequestDTO.CashCountLineDTO> cashCountLines = 
-					new java.util.ArrayList<>();
-				
-				for (Map<String, Object> lineData : cashCountLinesData) {
-					com.digithink.zsretail.store.dto.CloseSessionRequestDTO.CashCountLineDTO lineDTO = 
-						new com.digithink.zsretail.store.dto.CloseSessionRequestDTO.CashCountLineDTO();
-					
-					// Denomination value
-					if (lineData.get("denominationValue") != null) {
-						if (lineData.get("denominationValue") instanceof Number) {
-							lineDTO.setDenominationValue(((Number) lineData.get("denominationValue")).doubleValue());
-						} else if (lineData.get("denominationValue") instanceof String) {
-							lineDTO.setDenominationValue(Double.parseDouble((String) lineData.get("denominationValue")));
-						}
-					}
-					
-					// Quantity
-					if (lineData.get("quantity") != null) {
-						if (lineData.get("quantity") instanceof Number) {
-							lineDTO.setQuantity(cashCountQuantity((Number) lineData.get("quantity")));
-						} else if (lineData.get("quantity") instanceof String) {
-							lineDTO.setQuantity(Integer.parseInt((String) lineData.get("quantity")));
-						}
-					}
-					
-					// Payment method ID (optional)
-					if (lineData.get("paymentMethodId") != null) {
-						if (lineData.get("paymentMethodId") instanceof Number) {
-							lineDTO.setPaymentMethodId(((Number) lineData.get("paymentMethodId")).longValue());
-						} else if (lineData.get("paymentMethodId") instanceof String) {
-							lineDTO.setPaymentMethodId(Long.parseLong((String) lineData.get("paymentMethodId")));
-						}
-					}
-					
-					// Reference number (optional)
-					if (lineData.get("referenceNumber") != null) {
-						lineDTO.setReferenceNumber((String) lineData.get("referenceNumber"));
-					}
-					
-					// Notes (optional)
-					if (lineData.get("notes") != null) {
-						lineDTO.setNotes((String) lineData.get("notes"));
-					}
-					
-					cashCountLines.add(lineDTO);
-				}
-				
-				closeRequest.setCashCountLines(cashCountLines);
-			} else {
-				closeRequest.setCashCountLines(new java.util.ArrayList<>());
-			}
-			
-			CashierSession closedSession = service.closeSessionWithCashCount(id, closeRequest);
-			com.digithink.zsretail.store.dto.SessionCloseTicketDTO ticketData = service.getSessionCloseTicketData(closedSession.getId());
-			return ResponseEntity.ok(java.util.Map.of("session", closedSession, "sessionCloseTicket", ticketData));
-		} catch (DrawerRuleException e) { // 3.9.0: only who holds the drawer closes its session
-			log.info("CashierSessionAPI::closeSessionById refused: {}", e.getMessage());
-			return ResponseEntity.status(409).body(e.body());
-		} catch (Exception e) {
-			log.error("CashierSessionAPI::closeSessionById:error: " + e.getMessage(), e);
 			return ResponseEntity.status(500).body(createErrorResponse(getDetailedMessage(e)));
 		}
 	}

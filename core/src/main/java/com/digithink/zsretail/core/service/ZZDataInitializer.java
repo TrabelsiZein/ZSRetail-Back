@@ -33,6 +33,7 @@ import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
 import com.digithink.zsretail.core.posaccess.PosManagementSettings;
 import com.digithink.zsretail.core.returns.ReturnSettings;
+import com.digithink.zsretail.core.security.FactoryPasswords;
 import com.digithink.zsretail.core.seller.SellerSettings;
 import com.digithink.zsretail.core.repository.AppReleaseNoteRepository;
 import com.digithink.zsretail.core.repository.AppRoleRepository;
@@ -66,8 +67,6 @@ public class ZZDataInitializer {
 
 	@Autowired
 	private UserAccountRepository userRepository;
-	@Autowired
-	private BadgeService badgeService;
 	@Autowired
 	private TillSchemaUpgrade tillSchemaUpgrade;
 	@Autowired
@@ -769,60 +768,22 @@ public class ZZDataInitializer {
 	}
 
 	/**
-	 * Create initial users: Admin, Responsible, POS User
+	 * An empty database: the administrator alone (3.12.0; before, a responsible and a cashier too, with passwords everybody knew). They
+	 * choose their own password at their first sign-in, then create the other users on the Users page.
 	 */
 	private void initUsers() {
-		AppRole adminRole = appRoleRepository.findByName("ADMIN").orElse(null);
-		AppRole responsibleRole = appRoleRepository.findByName("RESPONSIBLE").orElse(null);
-		AppRole posRole = appRoleRepository.findByName("POS_USER").orElse(null);
-
-		// System Administrator
 		UserAccount admin = new UserAccount();
-		admin.setUsername("admin");
+		admin.setUsername(FactoryPasswords.ADMIN);
 		admin.setFullName("System Administrator");
-		admin.setPassword(passwordEncoder.encode("P@ssw0rd"));
+		admin.setPassword(passwordEncoder.encode(FactoryPasswords.OF_ADMIN));
 		admin.setEmail("admin@zsretail.tn");
 		admin.setActive(true);
-		admin.setAppRole(adminRole);
+		admin.setAppRole(appRoleRepository.findByName("ADMIN").orElse(null));
 		admin.setCreatedBy("System");
 		admin.setUpdatedBy("System");
 		userRepository.save(admin);
-
-		// A head office has no till: only the admin account (docs/modules/head-office.md)
-		if (applicationModeService.isHeadOffice()) {
-			return;
-		}
-
-		// Responsible
-		UserAccount responsible = new UserAccount();
-		responsible.setUsername("responsible");
-		responsible.setFullName("Responsible Manager");
-		responsible.setPassword(passwordEncoder.encode("123.0"));
-		responsible.setEmail("responsible@zsretail.tn");
-		responsible.setActive(true);
-		responsible.setAppRole(responsibleRole);
-		// Step S (3.1.0): a generated code, no longer the fixed RESP-BADGE-001 written in this source; logged once here,
-		// at the first start (the only time initUsers runs), so the installer can print the badge or change it
-		responsible.setBadgeCode(badgeService.generateBadgeCode(responsible));
-		log.info("First start: the badge code of the user '{}' is {} (Users page: print it or change it)",
-				responsible.getUsername(), responsible.getBadgeCode());
-		responsible.setBadgeExpirationDate(LocalDateTime.now().plusYears(10));
-		responsible.setBadgeRevoked(false);
-		responsible.setCreatedBy("System");
-		responsible.setUpdatedBy("System");
-		userRepository.save(responsible);
-
-		// POS User / Cashier
-		UserAccount posUser = new UserAccount();
-		posUser.setUsername("cashier");
-		posUser.setFullName("Cashier User");
-		posUser.setPassword(passwordEncoder.encode("cashier"));
-		posUser.setEmail("123");
-		posUser.setActive(true);
-		posUser.setAppRole(posRole);
-		posUser.setCreatedBy("System");
-		posUser.setUpdatedBy("System");
-		userRepository.save(posUser);
+		log.info("First start: the user '{}' was created; they choose their password at the first sign-in, then create the others",
+				admin.getUsername());
 	}
 
 	/**

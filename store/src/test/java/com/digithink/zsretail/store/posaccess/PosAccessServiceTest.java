@@ -87,6 +87,8 @@ class PosAccessServiceTest {
 	private final UserAccount cashier = user(12L, "caissier1", "Karim Caissier", "caisse-pw", cashierRole);
 	private final UserAccount otherCashier = user(13L, "caissier2", "Sami Caissier", "caisse2-pw", cashierRole);
 
+	private final JwtTokens tokens = com.digithink.zsretail.core.support.Tokens.of(users::findByUsername);
+
 	private static AppRole role(Long id, String name, String label, boolean pos, String... permissions) {
 		AppRole role = new AppRole(name, label, pos);
 		role.setId(id);
@@ -123,7 +125,7 @@ class PosAccessServiceTest {
 				return setup.get(code);
 			}
 		};
-		service = new PosAccessService(current, users, encoder, generalSetup, new PosAccessTries(() -> now), events);
+		service = new PosAccessService(current, users, encoder, generalSetup, new PosAccessTries(() -> now), events, tokens);
 		encoder.checks = 0;
 		logged = admin;
 	}
@@ -136,8 +138,10 @@ class PosAccessServiceTest {
 		return assertThrows(PosAccessRefusal.class, () -> open(username, password));
 	}
 
-	private static DecodedJWT verified(String token) {
-		return JWT.require(Algorithm.HMAC256(SecurityParams.SECRET)).build().verify(token);
+	/** Accepted by the filter's check, then read. */
+	private DecodedJWT verified(String token) {
+		assertNull(tokens.check(token).getRefusal());
+		return JWT.decode(token);
 	}
 
 	// ─── The POS machine's own user ─────────────────────────────────
@@ -161,8 +165,8 @@ class PosAccessServiceTest {
 			assertEquals("admin", token.getSubject());
 			assertEquals(ISSUER, token.getIssuer());
 			assertTrue(token.getClaim(JwtTokens.CLAIM_VISIT).isNull(), "a login's token, not a visit's");
-			assertTrue(token.getExpiresAt().getTime() > System.currentTimeMillis() + SecurityParams.EXPIRATION - 60_000L,
-					"the login's five months");
+			assertTrue(token.getExpiresAt().getTime() > System.currentTimeMillis() + JwtTokens.DEFAULT_HOURS * 3600_000L - 60_000L,
+					"a sign-in's whole life");
 		}
 		assertEquals(Collections.nCopies(5, "ADMIN_RETURN_VERIFIED"), log.codes());
 		EventLogEntry event = log.rows.get(0);
@@ -454,7 +458,7 @@ class PosAccessServiceTest {
 			public String findValueByCode(String code) {
 				return setup.get(code);
 			}
-		}, new PosAccessTries(() -> now), new PosAccessEvents(broken, user -> Optional.empty())));
+		}, new PosAccessTries(() -> now), new PosAccessEvents(broken, user -> Optional.empty()), tokens));
 	}
 
 	private void answersAreTheSame(PosAccessService tested) {

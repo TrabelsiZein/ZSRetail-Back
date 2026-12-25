@@ -151,19 +151,14 @@ public class AppRoleAPI {
         ALL_PERMISSIONS_WITH_TILL = Collections.unmodifiableList(all);
     }
 
-    @GetMapping
-    public List<AppRole> getAll() {
-        return appRoleService.findAll();
-    }
-
-    @GetMapping("/permissions")
-    public List<String> getAllPermissions() {
+    /** Every right a role may hold. No address gives it (3.12.0): the Roles page has its own list, grouped by section. */
+    public static List<String> getAllPermissions() {
         return ALL_PERMISSIONS_WITH_TILL;
     }
 
-    @GetMapping("/{id}")
-    public AppRole getById(@PathVariable Long id) {
-        return appRoleService.findById(id);
+    @GetMapping
+    public List<AppRole> getAll() {
+        return appRoleService.findAll();
     }
 
     @PostMapping

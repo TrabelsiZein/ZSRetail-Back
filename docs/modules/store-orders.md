@@ -68,7 +68,7 @@ Nothing in the sales, returns, BL, stock or copies-down paths changed. The only 
 | `store.holink.service.StoreOrderStatusWriter` | what the head office did with an order (copies down) |
 | `store.holink.service.StoreOrderDraftIndex` | creates `ux_hol_order_draft` at the start when missing |
 | `store.holink.controller.StoreOrderAPI` | REST, `store-order` |
-| `core.model.ItemImage`, `core.repository.ItemImageRepository`, `core.controller.ItemImageAPI` | `item_image`, any number of images per item, read only |
+| `core.model.ItemImage`, `core.repository.ItemImageRepository` | `item_image`, any number of images per item, read only |
 | `core.link.dto.StoreOrderDTO`, `StoreOrderStatusCopyDTO`, `VariantStockDTO` | the link DTOs (below) |
 
 ## Tables
@@ -159,7 +159,6 @@ draft, a cancelled order or an unknown number is left as it is, noted on the tra
 | `POST /store-order/{id}/cancel` | the order `CANCELLED`; 409 not a draft |
 | `GET /store-order?status&from&to&search&page&size` | `{content, totalElements, totalPages, number, size}`, newest first, without lines; `status` one of the statuses or `ALL`; `from`, `to` `yyyy-MM-dd`, the creation day, both included; `search` in the order number, the head office's order number, a line's item code, ERP item number or name (any case, a `%` or `_` a character; blank: every order) |
 | `GET /store-order/{id}` | the order with its lines |
-| `GET /item/{id}/images` | `[{id, source, path, sortOrder, main}]`, the main one first (core: store and head office) |
 
 An order is `{id, number, status, createdAt, createdBy, sentAt, navOrderNo, errorMessage, navMessage, invoiceNo,
 deliveredAt, note, lineCount, totalQty, lines: [{id, itemId, itemCode, navItemNo, variantCode, description, variantDescription, quantity,

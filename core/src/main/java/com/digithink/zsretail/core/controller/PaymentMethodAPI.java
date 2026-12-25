@@ -44,7 +44,7 @@ import lombok.SneakyThrows;
 @RestController
 @ConditionalOnInstallation(Installation.PAYMENT_METHOD_PAGES)
 @RequestMapping("payment-method")
-public class PaymentMethodAPI extends _BaseController<PaymentMethod, Long, PaymentMethodService> {
+public class PaymentMethodAPI extends _CrudController<PaymentMethod, Long, PaymentMethodService> {
 
 	@Autowired
 	private CurrentUserProvider currentUserProvider;

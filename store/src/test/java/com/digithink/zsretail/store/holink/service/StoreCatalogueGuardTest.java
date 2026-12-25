@@ -193,7 +193,6 @@ class StoreCatalogueGuardTest {
 		assertNull(guard.dataImport("CUSTOMERS"));
 		assertNull(guard.dataImport("LOCATIONS"));
 		assertNull(guard.dataImport("SALES_DISCOUNTS"));
-		assertEquals(StoreCatalogueGuard.SALES_PRICES_FROM_HEAD_OFFICE, guard.salesPriceWrite());
 	}
 
 	@Test

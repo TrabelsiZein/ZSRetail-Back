@@ -1,6 +1,6 @@
 # General Setup
 
-**Right** (3.12.0): every write of `/general-setup` (`PUT`, `POST`, `DELETE`) needs the right of the page,
+**Right** (3.12.0): the write of `/general-setup` (`PUT`; `POST` and `DELETE` do not exist any more, `sign-in.md`) needs the right of the page,
 `read:admin-general-setup` (a head office: `read:admin-headoffice-general-setup`), else 403 naming it; until then any logged
 user could change a setting. The reads need none: the till reads its settings there. ADMIN gets the right at every start.
 `PUT /payment-method/{id}/settings` keeps its own right. Two other calls write one row each, with the right of their page, else 403: the

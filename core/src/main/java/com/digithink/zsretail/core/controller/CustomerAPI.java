@@ -29,7 +29,7 @@ import lombok.extern.log4j.Log4j2;
 @RestController
 @RequestMapping("customer")
 @Log4j2
-public class CustomerAPI extends _BaseController<Customer, Long, CustomerService> {
+public class CustomerAPI extends _CrudController<Customer, Long, CustomerService> {
 
 	@Autowired
 	private CustomerService customerService;
@@ -211,39 +211,6 @@ public class CustomerAPI extends _BaseController<Customer, Long, CustomerService
 	}
 
 	/**
-	 * Delete customer by ID - override to prevent deletion of passenger customer
-	 */
-	@DeleteMapping("/{id}")
-	public ResponseEntity<?> deleteById(@PathVariable Long id) {
-		try {
-			log.info("CustomerAPI::deleteById::" + id);
-			
-			// Get customer to check if it's the passenger customer
-			java.util.Optional<Customer> customerOpt = customerService.findById(id);
-			if (!customerOpt.isPresent()) {
-				return ResponseEntity.status(HttpStatus.NOT_FOUND).body(createErrorResponse("Customer not found"));
-			}
-			
-			Customer customer = customerOpt.get();
-			
-			// Prevent deletion of passenger customer
-			if (customer.getCustomerCode() != null && customer.getCustomerCode().equals("PASSENGER")) {
-				log.warn("Attempt to delete passenger customer blocked: " + id);
-				return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-					.body(createErrorResponse("The passenger customer cannot be deleted as it is required by the system."));
-			}
-			
-			// Proceed with deletion
-			customerService.deleteById(id);
-			return ResponseEntity.noContent().build();
-		} catch (Exception e) {
-			String detailedMessage = getDetailedMessage(e);
-			log.error("CustomerAPI::deleteById:error: " + detailedMessage, e);
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createErrorResponse(detailedMessage));
-		}
-	}
-
-	/**
 	 * Set customer as default
 	 * Prevents setting inactive customers as default
 	 */
@@ -278,5 +245,18 @@ public class CustomerAPI extends _BaseController<Customer, Long, CustomerService
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createErrorResponse(detailedMessage));
 		}
 	}
-}
 
+	/** 3.12.0: closed, no page reads every customer at once (they are read by pages and by search). */
+	@Override
+	@GetMapping
+	public ResponseEntity<?> getAll() {
+		return closed("GET /customer");
+	}
+
+	/** 3.12.0: closed, no page deletes a customer: a card is switched off. */
+	@Override
+	@DeleteMapping("/{id}")
+	public ResponseEntity<?> deleteById(@PathVariable Long id) {
+		return closed("DELETE /customer/{id}");
+	}
+}

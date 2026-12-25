@@ -69,8 +69,8 @@ without one the type file applies. Step 8: a `spring.profiles.active` or `node.t
 ## Conventions
 
 - **Generic CRUD first.** New entities extend `_BaseEntity` and reuse
-  `_BaseRepository` / `_BaseService` / `_BaseController`. Read `docs/generics.md` before
-  hand-writing a controller.
+  `_BaseRepository` / `_BaseService` / `_CrudController` (GET, GET /{id}, POST, PUT, DELETE; `_BaseController`, its parent, opens no
+  address: a document extends that one, 3.12.0). Read `docs/generics.md` before hand-writing a controller.
 - **Controllers are named `<Entity>API.java`**, not `*Controller`.
 - **A new class goes to its project**: used by both applications, core; only by a store, store; only by a head office,
   headoffice; under that project's package root.
@@ -94,12 +94,16 @@ without one the type file applies. Step 8: a `spring.profiles.active` or `node.t
   (`write:admin-customers`) and of a location (`read:admin-locations`) since 3.12.0, the payment methods of a head office since 3.12.0
   (`write:admin-payment-methods`, with `paymentmethod.enabled`; without it no such API there) and its settings of the stores
   (`read:` and `write:admin-headoffice-store-settings`, with `storesettings.enabled`, the same), its sellers of the stores
-  (`read:` and `write:admin-headoffice-sellers`, with `seller.enabled` there, the same). Most of the API
-  still asks only for a logged user: a new endpoint that changes something sensitive checks its permission itself, and
+  (`read:` and `write:admin-headoffice-sellers`, with `seller.enabled` there, the same). **Since
+  3.12.0 every address that is not a read has its line in `core/src/main/resources/api-rights.txt`** (its right, OPEN and why, or CLOSED;
+  `ApiRightsListTest` fails without it), read by `ApiRightsGuard`: `apirights.mode=LOG` (default) only writes in the log, REFUSE answers 403
+  (`docs/modules/api-rights.md`). While it is LOG, a new endpoint that changes something sensitive also checks its permission itself, and
   its key joins `ZZDataInitializer.API_CHECKED_ADMIN_PERMISSIONS` (or a set given to ADMIN where the page exists).
 - **Money and VAT**: totals are computed VAT-inclusive first, then reduced backwards to
   the excluding-VAT amounts. See `docs/modules/discounts.md`.
-- New public endpoints must be added to `SecurityConfig` `permitAll()` explicitly.
+- New public endpoints must be added to `SecurityConfig` `permitAll()` explicitly, with their verb when only the reading is public.
+- **Sign-in** (3.12.0, `docs/modules/sign-in.md`): a new database has `admin` alone, who chooses a password first (`FactoryPasswords`); the key is the installation's own (`SignInKey`), `JwtTokens` makes and checks every token,
+  each request reads whether the user is active and their password unchanged; `signin.hours`. No secret in the source.
 
 ## Tests (code cleanup step 6.7)
 

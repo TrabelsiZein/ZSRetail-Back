@@ -28,7 +28,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.auth0.jwt.JWT;
-import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
 import com.digithink.zsretail.core.eventlog.EventImportance;
 import com.digithink.zsretail.core.eventlog.model.EventLogEntry;
@@ -38,7 +37,6 @@ import com.digithink.zsretail.core.posaccess.PosManagementSettings;
 import com.digithink.zsretail.core.repository.UserAccountRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.security.JwtTokens;
-import com.digithink.zsretail.core.security.SecurityParams;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.support.InMemoryEventLog;
 
@@ -70,6 +68,8 @@ class PosAccessBadgeTest {
 	private final UserAccount admin = user(10L, "admin", "Amal Admin", "admin-pw", "BDG-ADMIN", adminRole);
 	private final UserAccount responsible = user(11L, "resp", "Rim Responsable", "resp-pw", "BDG-RESP", responsibleRole);
 	private final UserAccount cashier = user(12L, "caissier1", "Karim Caissier", "caisse-pw", "BDG-CAISSE", cashierRole);
+
+	private final JwtTokens tokens = com.digithink.zsretail.core.support.Tokens.of(users::findByUsername);
 
 	private static AppRole role(Long id, String name, String label, boolean pos, String... permissions) {
 		AppRole role = new AppRole(name, label, pos);
@@ -119,7 +119,7 @@ class PosAccessBadgeTest {
 				return encoded.equals("hash:" + raw);
 			}
 		};
-		service = new PosAccessService(current, users, encoder, generalSetup, new PosAccessTries(() -> now), events);
+		service = new PosAccessService(current, users, encoder, generalSetup, new PosAccessTries(() -> now), events, tokens);
 		// a cashier's POS with the button on: the case the badge is made for
 		setup.put(PosManagementSettings.FOR_CASHIERS, "true");
 		logged = cashier;
@@ -141,8 +141,9 @@ class PosAccessBadgeTest {
 		return assertThrows(PosAccessRefusal.class, () -> password(login, password, address));
 	}
 
-	private static DecodedJWT verified(String token) {
-		return JWT.require(Algorithm.HMAC256(SecurityParams.SECRET)).build().verify(token);
+	private DecodedJWT verified(String token) {
+		assertNull(tokens.check(token).getRefusal());
+		return JWT.decode(token);
 	}
 
 	// ─── A badge that opens ─────────────────────────────────────────

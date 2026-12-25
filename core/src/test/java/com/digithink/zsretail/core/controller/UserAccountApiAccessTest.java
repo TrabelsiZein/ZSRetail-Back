@@ -116,7 +116,6 @@ class UserAccountApiAccessTest {
 		roleHolds();
 		assertEquals(403, status(json(post("/user-account"), "{\"username\":\"x\",\"password\":\"y\",\"appRoleId\":1}")));
 		assertEquals(403, status(delete("/user-account/1")));
-		assertEquals(403, status(put("/user-account/1/toggle-status")));
 		assertEquals(403, status(json(post("/user-account/1/badge/revoke"), "{\"reason\":\"x\"}")));
 		assertEquals(403, status(post("/user-account/1/badge/reactivate")));
 		verifyNoInteractions(users, badges);
@@ -138,7 +137,6 @@ class UserAccountApiAccessTest {
 		assertTrue(generated.contains("\"badgeCode\":\"A-NEW-BADGE-CODE\""), "the new code, to print the badge: " + generated);
 		assertEquals(200, status(json(put("/user-account/1"), NEW_PASSWORD)));
 		assertEquals("probe-password", target.getPassword());
-		assertEquals(200, status(put("/user-account/1/toggle-status")));
 		assertEquals(200, status(json(post("/user-account/1/badge/revoke"), "{\"reason\":\"x\"}")));
 		assertEquals(200, status(post("/user-account/1/badge/reactivate")));
 		assertEquals(200, status(delete("/user-account/1")));
@@ -173,17 +171,13 @@ class UserAccountApiAccessTest {
 	}
 
 	@Test
-	@DisplayName("Open to any logged user: the names for the history filters and one's own account, neither with a badge code")
+	@DisplayName("Open to any logged user: the names for the history filters, without a badge code; one's own account has no address any more (3.12.0)")
 	void stayOpen() throws Exception {
 		roleHolds();
 		String names = mvc.perform(get("/user-account/cashiers").accept(MediaType.APPLICATION_JSON)).andReturn().getResponse()
 				.getContentAsString();
 		assertTrue(names.contains("\"username\":\"admin\""), names);
 		assertFalse(names.contains("BADGE"), names);
-		String own = mvc.perform(get("/user-account/current").accept(MediaType.APPLICATION_JSON)).andReturn().getResponse()
-				.getContentAsString();
-		assertTrue(own.contains("\"username\":\"actor\""), own);
-		assertFalse(own.contains("MY-OWN-BADGE-CODE"), "one's own code is not sent back either: " + own);
 	}
 
 	@Test

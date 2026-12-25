@@ -201,7 +201,7 @@ $new5 = CurlApi 'store-b' POST '/vendor' @{ vendorCode = 'head_office'; name = '
 $invEdit = (Api 'store-b' PUT "/admin/purchase-invoices/$invB" @{ notes = 'changed' }).Status
 $invDel = (Api 'store-b' DELETE "/admin/purchase-invoices/$invB").Status
 $details = Api 'store-b' GET "/admin/purchase-invoices/$invB/details"
-$ok = $edit5 -like '409|*consult-only*' -and $del5 -like '409|*consult-only*' -and $new5 -like '409|*kept*' -and $invEdit -ge 400 -and $invDel -ge 400 -and
+$ok = $edit5 -like '409|*consult-only*' -and $del5 -like '403|*closed*' -and $new5 -like '409|*kept*' -and $invEdit -ge 400 -and $invDel -ge 400 -and
 	$details.Status -eq 200 -and (Scalar 'store-b' "SELECT name FROM vendor WHERE id = $hoVendor") -ne 'Changed'
 Result 5 $ok "HEAD_OFFICE vendor: edit [$($edit5.Split('|')[0])], delete [$($del5.Split('|')[0])], a new one with its code [$($new5.Split('|')[0])]; invoice: PUT $invEdit, DELETE $invDel, details $($details.Status)"
 

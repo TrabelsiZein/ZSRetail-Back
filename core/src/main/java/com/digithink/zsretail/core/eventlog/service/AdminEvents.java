@@ -24,8 +24,6 @@ import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.PromotionTarget;
 import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
-import com.digithink.zsretail.core.model.SalesDiscount;
-import com.digithink.zsretail.core.model.SalesPrice;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.service.GeneralSetupChangeListener;
 import com.digithink.zsretail.core.service.LoyaltyLevels;
@@ -130,8 +128,23 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		});
 	}
 
-	public void userStatusChanged(UserAccount u, boolean active) {
-		run("USER_STATUS", () -> status(u, active));
+	/** 3.12.0: the password given at the installation replaced by its user, at their sign-in (NewPasswordAPI). */
+	public void ownPasswordChosen(UserAccount u, String address) {
+		run("PASSWORD_CHANGED", () -> eventLog.write(NewEvent.of(EventCode.PASSWORD_CHANGED).subject(u.getId(), u.getUsername())
+				.user(u).from(address).details(AccessEvents.sentence("Mot de passe de " + who(u)
+						+ " choisi à la connexion, à la place de celui donné à l'installation"))));
+	}
+
+	/** 3.12.0: admin given the password of the installation again, at a start (AdminReset): nobody is signed in. */
+	public void adminReset(UserAccount u, boolean wasOff) {
+		run("PASSWORD_CHANGED", () -> {
+			eventLog.write(NewEvent.of(EventCode.PASSWORD_CHANGED).subject(u.getId(), u.getUsername())
+					.details(AccessEvents.sentence("Mot de passe de " + who(u) + " remis à celui de l'installation au démarrage de"
+							+ " l'application (ligne signin.reset-admin du fichier de configuration)")));
+			if (wasOff) {
+				status(u, true);
+			}
+		});
 	}
 
 	private void status(UserAccount u, boolean active) {
@@ -273,59 +286,7 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		return code != null && SECRET.matcher(code.toUpperCase()).find();
 	}
 
-	// ─── Prices, discounts ───────────────────────────────────────────
-
-	public static Map<String, String> describe(SalesPrice p) {
-		Map<String, String> m = new LinkedHashMap<>();
-		if (p == null) {
-			return m;
-		}
-		m.put("Article", p.getItemNo());
-		m.put("Variante", p.getVariantCode());
-		m.put("Type", p.getSalesType() == null ? null : p.getSalesType().name());
-		m.put("Code", p.getSalesCode());
-		m.put("Prix", money(p.getUnitPrice()));
-		m.put("TTC", p.getPriceIncludesVat() == null ? null : p.getPriceIncludesVat() ? "oui" : "non");
-		m.put("Du", p.getStartingDate() == null ? null : p.getStartingDate().format(DAY));
-		m.put("Au", p.getEndingDate() == null ? null : p.getEndingDate().format(DAY));
-		m.put("Quantité minimum", number(p.getMinimumQuantity()));
-		return m;
-	}
-
-	public static Map<String, String> describe(SalesDiscount d) {
-		Map<String, String> m = new LinkedHashMap<>();
-		if (d == null) {
-			return m;
-		}
-		m.put("Type", d.getType() == null ? null : d.getType().name());
-		m.put("Code", d.getCode());
-		m.put("Client", d.getSalesType() == null ? null : d.getSalesType().name() + (blank(d.getSalesCode()) ? "" : " " + d.getSalesCode()));
-		m.put("Remise", d.getLineDiscount() == null ? null : number(d.getLineDiscount()) + " %");
-		m.put("Du", d.getStartingDate() == null ? null : d.getStartingDate().format(DAY));
-		m.put("Au", d.getEndingDate() == null ? null : d.getEndingDate().format(DAY));
-		return m;
-	}
-
-	/** A sales price created ({@code before} empty) or changed; nothing when no value changed. */
-	public void priceSaved(Map<String, String> before, SalesPrice p) {
-		run("PRICE_SAVED", () -> saved(EventCode.PRICE_SAVED, p.getId(), "Prix " + text(p.getItemNo()), before, describe(p),
-				"Prix de vente"));
-	}
-
-	public void priceDeleted(SalesPrice p) {
-		run("PRICE_DELETED", () -> deleted(EventCode.PRICE_DELETED, p.getId(), "Prix " + text(p.getItemNo()), describe(p),
-				"Prix de vente"));
-	}
-
-	public void discountSaved(Map<String, String> before, SalesDiscount d) {
-		run("PRICE_SAVED", () -> saved(EventCode.PRICE_SAVED, d.getId(), "Remise " + text(d.getCode()), before, describe(d),
-				"Remise"));
-	}
-
-	public void discountDeleted(SalesDiscount d) {
-		run("PRICE_DELETED", () -> deleted(EventCode.PRICE_DELETED, d.getId(), "Remise " + text(d.getCode()), describe(d),
-				"Remise"));
-	}
+	// ─── Prices ───────────────────────────────────────────
 
 	/** Step 9: a local item's price changed on its card (not a sales price, not an own price). */
 	public void itemPriceChanged(Object itemId, String itemLabel, Double before, Double after) {

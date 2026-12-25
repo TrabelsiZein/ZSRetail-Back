@@ -42,8 +42,8 @@ import com.digithink.zsretail.store.service.SessionReportService;
 
 /**
  * 3.2.0: the endpoints of /cashier-session over HTTP (standalone MockMvc over the real CashierSessionAPI, so the
- * mappings themselves are checked, the overridden generic ones included). The eight generic endpoints of
- * _BaseController answer 403 and touch no session; the cashier's till keeps its endpoints (open, current, the ticket
+ * mappings themselves are checked, the generic ones included). The eight generic endpoints and
+ * POST /{id}/close do not exist and touch no session; the cashier's till keeps its endpoints (open, current, the ticket
  * count and methods, close, their own ticket Z); /history and /{id}/details need read:admin-sessions-history.
  */
 class CashierSessionEndpointsTest {
@@ -183,7 +183,7 @@ class CashierSessionEndpointsTest {
 	}
 
 	@Test
-	@DisplayName("The eight generic endpoints answer 403 to anyone (even an administrator with every session right) and"
+	@DisplayName("The eight generic endpoints and POST /{id}/close do not exist (3.12.0; 403 before), for anyone, and"
 			+ " never reach the service: no session read, created, changed or deleted")
 	void genericEndpointsClosed() throws Exception {
 		login(responsible, SESSIONS, "read:view-session-amounts", "read:verify-session", "read:day-journal");
@@ -197,11 +197,11 @@ class CashierSessionEndpointsTest {
 				put("/cashier-session/7").contentType(MediaType.APPLICATION_JSON).content(body),
 				delete("/cashier-session/7"),
 				get("/cashier-session/7/exists"),
-				get("/cashier-session/count") };
+				get("/cashier-session/count"),
+				post("/cashier-session/7/close").contentType(MediaType.APPLICATION_JSON).content(body) };
 		for (RequestBuilder request : generic) {
 			MockHttpServletResponse answer = mvc.perform(request).andReturn().getResponse();
-			assertEquals(403, answer.getStatus(), answer.getContentAsString());
-			assertTrue(answer.getContentAsString().contains("is closed"), answer.getContentAsString());
+			assertTrue(answer.getStatus() == 404 || answer.getStatus() == 405, answer.getStatus() + " " + answer.getContentAsString());
 		}
 		assertEquals(new ArrayList<>(), touched, "the generic CRUD was reached");
 		assertEquals(SessionStatus.OPENED, session.getStatus(), "the session unchanged");

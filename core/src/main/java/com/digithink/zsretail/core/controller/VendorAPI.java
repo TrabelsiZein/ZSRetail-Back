@@ -30,7 +30,7 @@ import lombok.extern.log4j.Log4j2;
 @RestController
 @RequestMapping("vendor")
 @Log4j2
-public class VendorAPI extends _BaseController<Vendor, Long, VendorService> {
+public class VendorAPI extends _CrudController<Vendor, Long, VendorService> {
 
 	@Autowired
 	private VendorService vendorService;
@@ -107,30 +107,6 @@ public class VendorAPI extends _BaseController<Vendor, Long, VendorService> {
 		}
 	}
 
-	@DeleteMapping("/{id}")
-	public ResponseEntity<?> deleteById(@PathVariable Long id) {
-		if (applicationModeService.isSupplyFromErp()) {
-			return ResponseEntity.status(HttpStatus.FORBIDDEN)
-					.body(createErrorResponse("Vendor deletion is not available with an ERP."));
-		}
-		ResponseEntity<?> refusal = purchaseRefused(); // step 6
-		if (refusal == null) {
-			refusal = headOfficeVendorRefused(guard -> guard.delete(id)); // step 7B
-		}
-		if (refusal != null) {
-			return refusal;
-		}
-		try {
-			log.info("VendorAPI::deleteById::" + id);
-			vendorService.deleteById(id);
-			return ResponseEntity.noContent().build();
-		} catch (Exception e) {
-			String detailedMessage = getDetailedMessage(e);
-			log.error("VendorAPI::deleteById:error: " + detailedMessage, e);
-			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createErrorResponse(detailedMessage));
-		}
-	}
-
 	@GetMapping("/admin/paginated")
 	public ResponseEntity<?> getVendorsPaginatedForAdmin(
 			@RequestParam(defaultValue = "0") int page,
@@ -158,5 +134,12 @@ public class VendorAPI extends _BaseController<Vendor, Long, VendorService> {
 			log.error("VendorAPI::getVendorsPaginatedForAdmin:error: " + e.getMessage(), e);
 			return ResponseEntity.status(500).body(createErrorResponse(getDetailedMessage(e)));
 		}
+	}
+
+	/** 3.12.0: closed, no page deletes a vendor: a card is switched off. */
+	@Override
+	@DeleteMapping("/{id}")
+	public ResponseEntity<?> deleteById(@PathVariable Long id) {
+		return closed("DELETE /vendor/{id}");
 	}
 }

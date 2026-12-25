@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.digithink.zsretail.core.controller._BaseController;
+import com.digithink.zsretail.core.controller._CrudController;
 import com.digithink.zsretail.store.model.QuickQuantity;
 import com.digithink.zsretail.store.service.QuickQuantityService;
 
@@ -19,7 +19,7 @@ import com.digithink.zsretail.store.service.QuickQuantityService;
  */
 @RestController
 @RequestMapping("quick-quantity")
-public class QuickQuantityAPI extends _BaseController<QuickQuantity, Long, QuickQuantityService> {
+public class QuickQuantityAPI extends _CrudController<QuickQuantity, Long, QuickQuantityService> {
 
 	@Override
 	@PostMapping

@@ -14,7 +14,9 @@ __BaseService (Interface)
     ↓
 _BaseService (Implementation)
     ↓
-_BaseController (API Endpoints)
+_BaseController (the service and the error answers, no address)
+    ↓
+_CrudController (API Endpoints)
 ```
 
 ## Components
@@ -113,26 +115,30 @@ public class ProductService extends _BaseService<Product, Long> {
 }
 ```
 
-### 5. _BaseController
-Base REST controller providing common HTTP endpoints.
+### 5. _BaseController and _CrudController
+`_BaseController` holds the service and the error answers. **It opens no address** (3.12.0): a document (a sale, a return, a
+purchase, a session) extends it and is written through its own addresses only.
+
+`_CrudController` extends it with the common HTTP endpoints, for an entity whose page uses them.
 
 **Endpoints:**
 ```
 GET    /entity              - Get all entities
 GET    /entity/{id}         - Get by ID
-GET    /entity/findByField  - Search by field
 POST   /entity              - Create new entity
 PUT    /entity/{id}         - Update entity
 DELETE /entity/{id}         - Delete entity
-GET    /entity/{id}/exists  - Check if exists
-GET    /entity/count        - Get count
 ```
+
+`GET /findByField`, `/{id}/exists` and `/count` were removed in 3.12.0: nothing called them. One of the five that no page uses is
+closed by an override: `return closed("DELETE /customer/{id}");` (403). **They check no right**: a new controller checks the right of its page on
+each write (`docs/modules/sign-in.md`).
 
 **Example:**
 ```java
 @RestController
 @RequestMapping("product")
-public class ProductAPI extends _BaseController<Product, Long, ProductService> {
+public class ProductAPI extends _CrudController<Product, Long, ProductService> {
     // All CRUD operations are available!
     
     // Add custom endpoints if needed
@@ -187,14 +193,13 @@ public class ProductService extends _BaseService<Product, Long> {
 ```java
 @RestController
 @RequestMapping("product")
-public class ProductAPI extends _BaseController<Product, Long, ProductService> {
+public class ProductAPI extends _CrudController<Product, Long, ProductService> {
     // Done! All CRUD operations are available automatically
 }
 ```
 
 **That's it!** Your entity now has:
 - ✅ Full CRUD operations
-- ✅ Advanced search capabilities
 - ✅ Audit trail
 - ✅ RESTful API
 - ✅ Error handling
@@ -242,23 +247,6 @@ Content-Type: application/json
 DELETE /zsretail/api/product/1
 ```
 
-### Search by Field
-```bash
-GET /zsretail/api/product/findByField?fieldName=price&operation=>&value=500
-```
-
-### Check if Exists
-```bash
-GET /zsretail/api/product/1/exists
-Response: true
-```
-
-### Get Count
-```bash
-GET /zsretail/api/product/count
-Response: 42
-```
-
 ## Repository Query Methods
 
 When you extend `_BaseRepository`, you get access to Spring Data JPA magic methods:
@@ -270,33 +258,6 @@ List<Product> findByNameContaining(String substring);
 List<Product> findByPriceGreaterThan(Double price);
 List<Product> findByStockGreaterThan(Integer stock);
 Optional<Product> findByIdAndActiveTrue(Long id);
-```
-
-## Search Operations
-
-The `findByField` endpoint supports multiple operators:
-
-```bash
-# Exact match
-GET /entity/findByField?fieldName=name&operation==&value=Product
-
-# Greater than
-GET /entity/findByField?fieldName=price&operation=>&value=100
-
-# Less than
-GET /entity/findByField?fieldName=stock&operation=<&value=10
-
-# Not equal
-GET /entity/findByField?fieldName=name&operation=!=&value=Deleted
-
-# Contains (LIKE)
-GET /entity/findByField?fieldName=name&operation=LIKE&value=laptop
-
-# Greater than or equal
-GET /entity/findByField?fieldName=price&operation=>=&value=50
-
-# Less than or equal
-GET /entity/findByField?fieldName=stock&operation=<=&value=100
 ```
 
 ## Benefits
@@ -326,7 +287,7 @@ You can override methods or add custom endpoints:
 ```java
 @RestController
 @RequestMapping("product")
-public class ProductAPI extends _BaseController<Product, Long, ProductService> {
+public class ProductAPI extends _CrudController<Product, Long, ProductService> {
     
     @Autowired
     private ProductService productService;
@@ -398,7 +359,7 @@ public class OrderService extends _BaseService<Order, Long> {
 // 4. Controller
 @RestController
 @RequestMapping("order")
-public class OrderAPI extends _BaseController<Order, Long, OrderService> {
+public class OrderAPI extends _CrudController<Order, Long, OrderService> {
     
     @PostMapping("/create")
     public ResponseEntity<?> createOrder(@RequestBody Order order) throws Exception {
@@ -455,7 +416,6 @@ The generic system provides:
 - ✅ Zero boilerplate code
 - ✅ Consistent API structure
 - ✅ Built-in audit trail
-- ✅ Advanced search capabilities
 - ✅ Error handling
 - ✅ Complete CRUD operations
 - ✅ Easy to extend and customize

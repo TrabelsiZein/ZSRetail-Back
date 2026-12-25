@@ -63,6 +63,7 @@ import com.digithink.zsretail.core.repository.CashierSessionRepository;
 import com.digithink.zsretail.core.repository.GeneralSetupRepository;
 import com.digithink.zsretail.core.repository.UserAccountRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.core.security.JwtTokens;
 import com.digithink.zsretail.core.service._BaseService;
 import com.digithink.zsretail.core.support.InMemoryEventLog;
 import com.digithink.zsretail.store.cashierchange.controller.BadgeSignInAPI;
@@ -119,6 +120,7 @@ class DrawerTakingTest {
 	private final InMemoryEventLog log = new InMemoryEventLog();
 	private Instant now = Instant.parse("2026-12-16T08:00:00Z");
 	private final PosAccessTries tries = new PosAccessTries(() -> now);
+	private final JwtTokens tokens = com.digithink.zsretail.core.support.Tokens.of();
 	private final PosAccessTries loginTries = new PosAccessTries(() -> now);
 	private final List<Request> open = new ArrayList<>();
 	/** The cash sold in every session so far: the expected cash is 200 + this. */
@@ -288,17 +290,17 @@ class DrawerTakingTest {
 				set(holders, DrawerHolders.class, "em", db);
 				java.lang.reflect.Constructor<DrawerTaking> taker = DrawerTaking.class.getDeclaredConstructor(
 						SessionPosMachineService.class, DrawerHolders.class, DrawerEvents.class, UserAccountRepository.class,
-						org.springframework.security.crypto.password.PasswordEncoder.class, PosAccessTries.class);
+						org.springframework.security.crypto.password.PasswordEncoder.class, JwtTokens.class, PosAccessTries.class);
 				taker.setAccessible(true);
 				taking = taker.newInstance(machines, holders, events, jpa.getRepository(UserAccountRepository.class), ENCODER,
-						tries);
+						tokens, tries);
 				java.lang.reflect.Constructor<BadgeSignIn> signIn = BadgeSignIn.class.getDeclaredConstructor(
 						CashierChangeSetting.class, SessionPosMachineService.class, DrawerHolders.class,
 						BadgeSignInEvents.class, UserAccountRepository.class, org.springframework.security.crypto.password.PasswordEncoder.class,
-						PosAccessTries.class);
+						JwtTokens.class, PosAccessTries.class);
 				signIn.setAccessible(true);
 				login = new BadgeSignInAPI(signIn.newInstance(setting, machines, holders, new BadgeSignInEvents(log.eventLog()),
-						jpa.getRepository(UserAccountRepository.class), ENCODER, loginTries));
+						jpa.getRepository(UserAccountRepository.class), ENCODER, tokens, loginTries));
 				ApplicationModeService mode = new ApplicationModeService();
 				set(mode, ApplicationModeService.class, "environment", new MockEnvironment().withProperty("eventlog.enabled", "true"));
 				Method initOwnership = ApplicationModeService.class.getDeclaredMethod("initOwnership");
@@ -529,7 +531,7 @@ class DrawerTakingTest {
 
 	@Test
 	@DisplayName("First take by badge, then another cashier by password: the holder, one line each (OPEN, TAKE, CHANGE), the"
-			+ " new cashier's own token for sixteen hours, the events; the same cashier again: a token, nothing written")
+			+ " new cashier's own token, a sign-in's, the events; the same cashier again: a token, nothing written")
 	void takeAndChange() {
 		Long session = opened(caisse1);
 		long before = System.currentTimeMillis();
@@ -537,8 +539,7 @@ class DrawerTakingTest {
 		assertEquals(amira, held(session));
 		assertEquals("amira", first.getLogin().getUsername());
 		assertEquals("amira", JWT.decode(first.getLogin().getToken()).getSubject(), "the tickets carry the new cashier's name");
-		long hours16 = 16 * 3600_000L;
-		assertTrue(Math.abs(first.getExpiresAt() - before - hours16) < 60_000, "the work day, not the login's months");
+		assertTrue(Math.abs(first.getExpiresAt() - before - JwtTokens.DEFAULT_HOURS * 3600_000L) < 60_000, "the life of a sign-in");
 		assertEquals(first.getExpiresAt() / 1000, JWT.decode(first.getLogin().getToken()).getExpiresAt().getTime() / 1000);
 		assertNull(first.getPreviousCashierName());
 		assertTrue(first.getLogin().getPermissions().contains("read:cashier-interface"));
@@ -1387,20 +1388,18 @@ class DrawerTakingTest {
 	}
 
 	@Test
-	@DisplayName("Only the holder closes: the old cashier, anybody while nobody holds it, and the closing by id refused 409"
+	@DisplayName("Only the holder closes: the old cashier, anybody while nobody holds it, refused 409"
 			+ " before anything; who holds it passes, read from the table and not from the session loaded")
 	void closing() {
 		Long session = opened(caisse1);
 		MockHttpServletRequest pc = new MockHttpServletRequest();
 		pc.setRemoteAddr(CAISSE_1);
 		refused(409, "DRAWER_WAITING", run(karim, r -> r.api.closeSession(new HashMap<>(), pc)));
-		refused(409, "DRAWER_WAITING", run(karim, r -> r.api.closeSessionById(session, new HashMap<>())));
 		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
 		taken(take(amira, badge("B-sami", session, amira), CAISSE_1));
 		ResponseEntity<?> old = run(amira, r -> r.api.closeSession(new HashMap<>(), pc));
 		refused(409, "DRAWER_TAKEN_OVER", old);
 		assertEquals("Sami", param(old, "cashier"));
-		refused(409, "DRAWER_TAKEN_OVER", run(karim, r -> r.api.closeSessionById(session, new HashMap<>())));
 		assertEquals(SessionStatus.OPENED, run(null, r -> r.sessions.findById(session).get().getStatus()));
 
 		Request stale = new Request(sami);
@@ -1452,7 +1451,7 @@ class DrawerTakingTest {
 	}
 
 	@Test
-	@DisplayName("Login page, a cashier's badge, no session open: the fields of a login and a work day's token, a LOGIN_OK"
+	@DisplayName("Login page, a cashier's badge, no session open: the fields of a login and its token, a LOGIN_OK"
 			+ " naming the badge and the POS machine; a known user who cannot hold this drawer refused, not counted")
 	void badgeSignIn() {
 		BadgeSignedIn answer = signedIn(signIn(" B-amira ", CAISSE_2));
@@ -1463,7 +1462,7 @@ class DrawerTakingTest {
 		assertTrue(login.getPermissions().contains("read:cashier-interface"));
 		assertEquals("amira", JWT.decode(login.getToken()).getSubject());
 		long minutes = (JWT.decode(login.getToken()).getExpiresAt().getTime() - System.currentTimeMillis()) / 60_000;
-		assertTrue(minutes >= 16 * 60 - 1 && minutes <= 16 * 60, minutes + " min");
+		assertTrue(minutes >= JwtTokens.DEFAULT_HOURS * 60 - 1 && minutes <= JwtTokens.DEFAULT_HOURS * 60, minutes + " min");
 		EventLogEntry event = log.only("LOGIN_OK");
 		assertEquals("Connexion de Amira par badge au poste « Caisse 2 ».", event.getDetails());
 		assertEquals("amira", event.getUserLogin());

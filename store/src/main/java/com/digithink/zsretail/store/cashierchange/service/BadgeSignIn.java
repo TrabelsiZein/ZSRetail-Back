@@ -37,7 +37,7 @@ import lombok.extern.log4j.Log4j2;
  * alone, and the till's screens of those cases. A drawer that cannot be taken never refuses the sign-in. Step 6: when the
  * cashier before could not count it, the drawer is not taken and the answer says whose count is due.
  * <p>
- * The token is a work day's (JwtTokens.workDay). It is the user's own, with their rights: that a responsible who signs in
+ * The token is a sign-in's, like the login page's (JwtTokens.login). It is the user's own, with their rights: that a responsible who signs in
  * with a badge stays on the till is the front's rule (its till mode), the admin pages ask "Gestion" again.
  */
 @Service
@@ -50,21 +50,24 @@ public class BadgeSignIn {
 	private final BadgeSignInEvents events;
 	private final PosAccessTries tries;
 	private final PosIdentification identification;
+	private final JwtTokens tokens;
 
 	@Autowired
 	public BadgeSignIn(CashierChangeSetting setting, SessionPosMachineService machines, DrawerHolders holders,
-			BadgeSignInEvents events, UserAccountRepository users, PasswordEncoder passwordEncoder) {
-		this(setting, machines, holders, events, users, passwordEncoder, new PosAccessTries());
+			BadgeSignInEvents events, UserAccountRepository users, PasswordEncoder passwordEncoder, JwtTokens tokens) {
+		this(setting, machines, holders, events, users, passwordEncoder, tokens, new PosAccessTries());
 	}
 
 	/** With the count of the refusals given: used by the tests. */
 	BadgeSignIn(CashierChangeSetting setting, SessionPosMachineService machines, DrawerHolders holders,
-			BadgeSignInEvents events, UserAccountRepository users, PasswordEncoder passwordEncoder, PosAccessTries tries) {
+			BadgeSignInEvents events, UserAccountRepository users, PasswordEncoder passwordEncoder, JwtTokens tokens,
+			PosAccessTries tries) {
 		this.setting = setting;
 		this.machines = machines;
 		this.holders = holders;
 		this.events = events;
 		this.tries = tries;
+		this.tokens = tokens;
 		this.identification = new PosIdentification(users, passwordEncoder, LocalDateTime::now);
 	}
 
@@ -120,7 +123,7 @@ public class BadgeSignIn {
 		log.info("Badge sign-in of {} on '{}' ({})", user.getUsername(), machine.getName(), address);
 		events.signedIn(machine, user, address);
 		return withWaitingDrawer(user, machine,
-				PosAccessAnswer.of(user, JwtTokens.workDay(issuer, user.getUsername()).getToken()));
+				PosAccessAnswer.of(user, tokens.login(issuer, user).getToken()));
 	}
 
 	/** The sign-in, with the drawer of this POS machine when its session waits for a cashier, or the count due for it. */

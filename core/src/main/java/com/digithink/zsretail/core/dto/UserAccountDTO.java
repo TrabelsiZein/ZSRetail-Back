@@ -31,6 +31,9 @@ public class UserAccountDTO {
 	private LocalDateTime badgeRevokedAt;
 	private Long badgeRevokedById;
 	private String badgeRevokeReason;
+
+	/** 3.12.0: still the password given at the installation (the list of the Users page only). */
+	private boolean factoryPassword;
 	
 	public static UserAccountDTO fromEntity(UserAccount user) {
 		UserAccountDTO dto = new UserAccountDTO();
@@ -59,14 +62,4 @@ public class UserAccountDTO {
 		return dto;
 	}
 
-	/**
-	 * One's own account, as GET /user-account/current answers it to any logged user: everything but the badge code. The code
-	 * grants a till right and no screen reads it there (the till reads a code only where it is typed). The Users pages keep it:
-	 * they read it from the answers behind read:admin-users and send it back on a save, so it is not write-only here.
-	 */
-	public static UserAccountDTO ownAccount(UserAccount user) {
-		UserAccountDTO dto = fromEntity(user);
-		dto.setBadgeCode(null);
-		return dto;
-	}
 }

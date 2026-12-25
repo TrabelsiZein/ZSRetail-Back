@@ -37,9 +37,7 @@ import com.digithink.zsretail.core.dto.AdjustStockRequestDTO;
 import com.digithink.zsretail.core.dto.ItemLookupFilterDTO;
 import com.digithink.zsretail.core.dto.ItemLookupLineDTO;
 import com.digithink.zsretail.core.dto.PosLevelDTO;
-import com.digithink.zsretail.core.dto.PricingResult;
 import com.digithink.zsretail.core.dto.QuickProductRequestDTO;
-import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.StockMovement;
 import com.digithink.zsretail.core.model.ItemBarcode;
@@ -73,7 +71,7 @@ import lombok.extern.log4j.Log4j2;
 @RestController
 @RequestMapping("item")
 @Log4j2
-public class ItemAPI extends _BaseController<Item, Long, ItemService> {
+public class ItemAPI extends _CrudController<Item, Long, ItemService> {
 
 	@Autowired
 	private PricingService pricingService;
@@ -480,15 +478,6 @@ public class ItemAPI extends _BaseController<Item, Long, ItemService> {
 		return ResponseEntity.ok(service.divisionCodes());
 	}
 
-	@GetMapping("/by-family/{familyId}")
-	public ResponseEntity<?> getByFamily(@PathVariable Long familyId) {
-		try {
-			return ResponseEntity.ok(service.findActiveByFamilyId(familyId));
-		} catch (Exception e) {
-			return ResponseEntity.badRequest().body(createErrorResponse(getDetailedMessage(e)));
-		}
-	}
-
 	@GetMapping("/by-sub-family/{subFamilyId}")
 	public ResponseEntity<?> getBySubFamily(@PathVariable Long subFamilyId) {
 		try {
@@ -610,59 +599,6 @@ public class ItemAPI extends _BaseController<Item, Long, ItemService> {
 		Map<String, Object> config = new HashMap<>();
 		config.put("priceGroupEnabled", priceGroupEnabled);
 		return ResponseEntity.ok(config);
-	}
-
-	/**
-	 * Calculate price for an item (for POS cart) Returns calculated price,
-	 * discount, and source
-	 */
-	@GetMapping("/{itemId}/calculate-price")
-	public ResponseEntity<?> calculateItemPrice(@PathVariable Long itemId,
-			@RequestParam(name = "customerId", required = false) Long customerId,
-			@RequestParam(name = "quantity", defaultValue = "1") Integer quantity) {
-		try {
-			log.info("ItemAPI::calculateItemPrice: itemId={}, customerId={}, quantity={}", itemId, customerId,
-					quantity);
-
-			Item item = service.findById(itemId)
-					.orElseThrow(() -> new IllegalArgumentException("Item not found: " + itemId));
-
-			// Early exit: If pricing is disabled (3.12.0: and no item has a discount of its own), return item price without fetching customer
-			// This avoids unnecessary database calls when feature is disabled
-			if (!pricingService.mayDiscount()) {
-				Map<String, Object> response = new HashMap<>();
-				response.put("itemId", itemId);
-				response.put("unitPrice", item.getUnitPrice() != null ? item.getUnitPrice() : 0.0);
-				response.put("priceIncludesVat", false);
-				response.put("discountPercentage", null);
-				response.put("source", "ITEM");
-				return ResponseEntity.ok(response);
-			}
-
-			// Pricing is enabled - fetch customer for price calculation
-			Customer customer = null;
-			if (customerId != null) {
-				customer = customerRepository.findById(customerId).orElse(null);
-			}
-			// If no customer provided, use default customer from GeneralSetup
-			if (customer == null) {
-				customer = customerService.getDefaultCustomer();
-			}
-
-			PricingResult pricingResult = pricingService.calculateItemPrice(item, customer, Quantities.of(quantity), null);
-
-			Map<String, Object> response = new HashMap<>();
-			response.put("itemId", itemId);
-			response.put("unitPrice", pricingResult.getUnitPrice());
-			response.put("priceIncludesVat", pricingResult.getPriceIncludesVat());
-			response.put("discountPercentage", pricingResult.getDiscountPercentage());
-			response.put("source", pricingResult.getSource());
-
-			return ResponseEntity.ok(response);
-		} catch (Exception e) {
-			log.error("ItemAPI::calculateItemPrice:error: " + e.getMessage(), e);
-			return ResponseEntity.status(500).body(createErrorResponse(getDetailedMessage(e)));
-		}
 	}
 
 	/**
@@ -870,5 +806,12 @@ public class ItemAPI extends _BaseController<Item, Long, ItemService> {
 			log.error("ItemAPI::ownPrice:error: " + e.getMessage(), e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createErrorResponse(getDetailedMessage(e)));
 		}
+	}
+
+	/** 3.12.0: closed, no page reads the whole catalogue at once (the pages read /item/search, /item-catalogue and /nav-item). */
+	@Override
+	@GetMapping
+	public ResponseEntity<?> getAll() {
+		return closed("GET /item");
 	}
 }

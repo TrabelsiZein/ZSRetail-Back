@@ -1,148 +1,230 @@
 package com.digithink.zsretail.core.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Date;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockFilterChain;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
+import com.digithink.zsretail.core.model.UserAccount;
+import com.digithink.zsretail.core.support.Tokens;
 
 /**
- * 3.6.0, "Gestion" from a POS machine, B2 and B4: the two tokens JwtTokens signs, what JWTAuthorizationFilter makes of a
- * visit token (the visitor's calls, until it ends), and what visitOf reads back from one.
+ * The tokens JwtTokens signs (a sign-in's, a visit's), what a request's check makes of them, and what visitOf reads back.
+ * 3.12.0: a key per installation, the user read at each check, a short life renewed.
  */
 class JwtTokensTest {
 
+	private static final String LOGIN = "/zsretail/api/login";
 	private static final String ISSUER = "/zsretail/api/pos-access";
+	private static final long HOUR = 3600_000L;
+	private static final long MINUTE = 60_000L;
 
-	@AfterEach
-	void noUserLeft() {
-		SecurityContextHolder.clearContext();
+	private final UserAccount amal = user("amal");
+	private final UserAccount resp = user("responsable");
+	private final JwtTokens tokens = Tokens.of(amal, resp);
+
+	private static UserAccount user(String login) {
+		UserAccount user = new UserAccount();
+		user.setUsername(login);
+		user.setPassword("$2a$10$hash-of-" + login);
+		user.setActive(true);
+		return user;
 	}
 
-	private static DecodedJWT verified(String token) {
-		return JWT.require(Algorithm.HMAC256(SecurityParams.SECRET)).build().verify(token);
+	private static Date ago(long millis) {
+		return new Date(System.currentTimeMillis() - millis);
 	}
 
-	/** What the filter makes of a request carrying this token: the response, the logged user in user[0]. */
-	private static MockHttpServletResponse filtered(String token, Authentication[] user) throws Exception {
-		MockHttpServletRequest request = new MockHttpServletRequest("GET", "/zsretail/api/item");
-		request.addHeader(SecurityParams.JWT_HEADER_NAME, SecurityParams.HEADER_PREFIX + token);
-		MockHttpServletResponse response = new MockHttpServletResponse();
-		SecurityContextHolder.clearContext();
-		new JWTAuthorizationFilter().doFilter(request, response, new MockFilterChain());
-		user[0] = SecurityContextHolder.getContext().getAuthentication();
-		return response;
+	private SignInRefusal refusal(String token) {
+		JwtTokens.Checked checked = tokens.check(token);
+		assertTrue(checked.getRefusal() == null || checked.getRenewed() == null, "a refused token gives no new one");
+		return checked.getRefusal();
 	}
 
 	@Test
-	@DisplayName("The login's token is the one of before: the issuer, the subject, five months, no visit claim")
-	void loginToken() {
+	@DisplayName("A sign-in: the user, ten hours by default, no visit claim, and the password is not readable in it")
+	void signInToken() {
 		Date now = new Date();
-		JwtTokens.Issued issued = JwtTokens.login("/zsretail/api/login", "amal", now);
-		DecodedJWT token = verified(issued.getToken());
+		JwtTokens.Issued issued = tokens.login(LOGIN, amal, now);
+		assertEquals(now.getTime() + 10 * HOUR, issued.getExpiresAt().getTime());
+		DecodedJWT token = JWT.decode(issued.getToken());
 		assertEquals("amal", token.getSubject());
-		assertEquals("/zsretail/api/login", token.getIssuer());
-		assertEquals(now.getTime() + SecurityParams.EXPIRATION, issued.getExpiresAt().getTime());
+		assertEquals(LOGIN, token.getIssuer());
 		assertEquals(issued.getExpiresAt().getTime() / 1000, token.getExpiresAt().getTime() / 1000);
-		assertTrue(token.getClaim(JwtTokens.CLAIM_VISIT).isNull(), "no visit claim");
-		assertTrue(token.getClaim(JwtTokens.CLAIM_HOST).isNull(), "no host claim");
-		assertTrue(token.getClaim(JwtTokens.CLAIM_VIA).isNull(), "no via claim");
+		assertTrue(token.getClaim(JwtTokens.CLAIM_VISIT).isNull());
+		String said = new String(Base64.getUrlDecoder().decode(token.getPayload()), StandardCharsets.UTF_8);
+		assertFalse(said.contains("hash-of") || said.contains("$2a$"), said);
+		assertEquals(16, token.getClaim(JwtTokens.CLAIM_STAMP).asString().length());
+
+		JwtTokens.Checked checked = tokens.check(issued.getToken());
+		assertNull(checked.getRefusal());
+		assertEquals("amal", checked.getUsername());
+		assertNull(checked.getRenewed(), "just made");
 	}
 
 	@Test
-	@DisplayName("A visit's token: the visitor as subject, the claims visit, host and via, four hours")
+	@DisplayName("signin.hours: its value; under 5 h or over a month, the nearest accepted, never a refused start")
+	void hours() {
+		int[][] cases = { { 24, 24 }, { 5, 5 }, { 1, 5 }, { 0, 5 }, { -3, 5 }, { 744, 744 }, { 100000, 744 } };
+		for (int[] one : cases) {
+			JwtTokens configured = new JwtTokens(SignInKey.inMemory(), login -> java.util.Optional.empty(), one[0]);
+			Date now = new Date();
+			assertEquals(one[1] * HOUR, configured.login(LOGIN, amal, now).getExpiresAt().getTime() - now.getTime(), one[0] + " h");
+		}
+		assertTrue(JwtTokens.MIN_HOURS * 60 > JwtTokens.VISIT_MINUTES, "the host is still signed in at the end of a visit");
+	}
+
+	@Test
+	@DisplayName("Renewed while the user works: nothing for a quarter of an hour, then a new full life with each answer;"
+			+ " the one before stays good until its own end")
+	void renewed() {
+		assertNull(tokens.check(tokens.login(LOGIN, amal, ago(14 * MINUTE)).getToken()).getRenewed());
+
+		String before = tokens.login(LOGIN, amal, ago(16 * MINUTE)).getToken();
+		String renewed = tokens.check(before).getRenewed();
+		assertNotNull(renewed);
+		assertNotEquals(before, renewed);
+		long left = JWT.decode(renewed).getExpiresAt().getTime() - System.currentTimeMillis();
+		assertTrue(left > 10 * HOUR - MINUTE && left <= 10 * HOUR, left + " ms");
+		assertNull(refusal(renewed));
+		assertNull(refusal(before), "a request already sent with it is answered");
+
+		// a whole day of work, an action every hour: never refused
+		Date at = ago(24 * HOUR);
+		String token = tokens.login(LOGIN, amal, at).getToken();
+		for (int hour = 1; hour <= 9; hour++) {
+			JwtTokens.Checked checked = tokens.check(token, new Date(System.currentTimeMillis()));
+			if (hour == 1) {
+				assertEquals(SignInRefusal.SIGN_IN_EXPIRED, checked.getRefusal(), "nobody worked for 24 hours");
+				token = tokens.login(LOGIN, amal, ago(9 * HOUR + 59 * MINUTE)).getToken();
+			} else {
+				assertNull(checked.getRefusal());
+				token = checked.getRenewed() == null ? token : checked.getRenewed();
+			}
+		}
+	}
+
+	@Test
+	@DisplayName("Ten hours without anything: refused, SIGN_IN_EXPIRED")
+	void expired() {
+		assertEquals(SignInRefusal.SIGN_IN_EXPIRED, refusal(tokens.login(LOGIN, amal, ago(10 * HOUR + MINUTE)).getToken()));
+		assertNull(refusal(tokens.login(LOGIN, amal, ago(10 * HOUR - MINUTE)).getToken()));
+	}
+
+	@Test
+	@DisplayName("The user switched off, deleted, or their password changed: refused at the next check, a visit too")
+	void theUserIsReadEachTime() {
+		String own = tokens.login(LOGIN, amal).getToken();
+		String visit = tokens.visit(ISSUER, amal, "caissier1", JwtTokens.VIA_PASSWORD).getToken();
+		assertNull(refusal(own));
+		assertNull(refusal(visit));
+
+		amal.setActive(false);
+		assertEquals(SignInRefusal.SIGN_IN_USER_OFF, refusal(own));
+		assertEquals(SignInRefusal.SIGN_IN_USER_OFF, refusal(visit));
+		amal.setActive(null);
+		assertEquals(SignInRefusal.SIGN_IN_USER_OFF, refusal(own));
+		amal.setActive(true);
+		assertNull(refusal(own), "switched on again");
+
+		amal.setPassword("$2a$10$another-hash");
+		assertEquals(SignInRefusal.SIGN_IN_PASSWORD_CHANGED, refusal(own));
+		assertEquals(SignInRefusal.SIGN_IN_PASSWORD_CHANGED, refusal(visit));
+		assertNull(refusal(tokens.login(LOGIN, amal).getToken()), "the new sign-in");
+		assertNull(refusal(tokens.login(LOGIN, resp).getToken()), "the others are not touched");
+
+		amal.setUsername("amal2");
+		assertEquals(SignInRefusal.SIGN_IN_USER_OFF, refusal(tokens.login(LOGIN, user("amal")).getToken()), "nobody of this name");
+	}
+
+	@Test
+	@DisplayName("Not signed by this installation: another store's key, the key written in the code before 3.12.0, no stamp,"
+			+ " not a token: SIGN_IN_AGAIN")
+	void anotherKey() {
+		assertEquals(SignInRefusal.SIGN_IN_AGAIN, refusal(Tokens.of(amal).login(LOGIN, amal).getToken()));
+		String before = JWT.create().withIssuer(LOGIN).withSubject("amal").withExpiresAt(new Date(System.currentTimeMillis() + HOUR))
+				.sign(Algorithm.HMAC256("POS_SYSTEM_SECRET_KEY_CHANGE_IN_PRODUCTION"));
+		assertEquals(SignInRefusal.SIGN_IN_AGAIN, refusal(before));
+		String[] parts = tokens.login(LOGIN, amal).getToken().split("\\.");
+		String other = Base64.getUrlEncoder().withoutPadding().encodeToString(
+				new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8).replace("amal", "responsable").getBytes(StandardCharsets.UTF_8));
+		assertEquals(SignInRefusal.SIGN_IN_AGAIN, refusal(parts[0] + "." + other + "." + parts[2]), "a name changed by hand");
+		for (String text : new String[] { "", "abc", "abc.def.ghi" }) {
+			assertEquals(SignInRefusal.SIGN_IN_AGAIN, refusal(text));
+		}
+	}
+
+	@Test
+	@DisplayName("A database that does not answer: thrown, never a refusal")
+	void databaseDown() {
+		JwtTokens[] down = new JwtTokens[1];
+		boolean[] broken = { false };
+		down[0] = Tokens.of(login -> {
+			if (broken[0]) throw new IllegalStateException("no connection");
+			return java.util.Optional.of(amal);
+		});
+		String token = down[0].login(LOGIN, amal).getToken();
+		broken[0] = true;
+		assertThrows(IllegalStateException.class, () -> down[0].check(token));
+	}
+
+	// ─── The visit ("Gestion" from a POS machine) ───────────────────
+
+	@Test
+	@DisplayName("A visit's token: the visitor as subject, the claims visit, host, via and since, four hours, never renewed")
 	void visitToken() {
-		Date now = new Date();
-		JwtTokens.Issued issued = JwtTokens.visit(ISSUER, "responsable", "caissier1", JwtTokens.VIA_PASSWORD, now);
-		DecodedJWT token = verified(issued.getToken());
+		Date now = ago(12 * MINUTE);
+		JwtTokens.Issued issued = tokens.visit(ISSUER, resp, "caissier1", JwtTokens.VIA_PASSWORD, now);
+		DecodedJWT token = JWT.decode(issued.getToken());
 		assertEquals("responsable", token.getSubject(), "the calls are the visitor's");
 		assertEquals(ISSUER, token.getIssuer());
 		assertEquals(Boolean.TRUE, token.getClaim(JwtTokens.CLAIM_VISIT).asBoolean());
 		assertEquals("caissier1", token.getClaim(JwtTokens.CLAIM_HOST).asString());
 		assertEquals("PASSWORD", token.getClaim(JwtTokens.CLAIM_VIA).asString());
+		assertEquals(Long.valueOf(now.getTime()), token.getClaim(JwtTokens.CLAIM_SINCE).asLong());
+		assertNull(token.getIssuedAt(), "no iat: a clock set back must not refuse a visit");
 		assertEquals(240, JwtTokens.VISIT_MINUTES);
-		assertEquals(now.getTime() + 240 * 60_000L, issued.getExpiresAt().getTime());
-		assertEquals(issued.getExpiresAt().getTime() / 1000, token.getExpiresAt().getTime() / 1000);
-		assertTrue(issued.getExpiresAt().getTime() < now.getTime() + SecurityParams.EXPIRATION / 100,
-				"far shorter than a login");
+		assertEquals(now.getTime() + 240 * MINUTE, issued.getExpiresAt().getTime());
+
+		JwtTokens.Checked checked = tokens.check(tokens.visit(ISSUER, resp, "caissier1", JwtTokens.VIA_BADGE, ago(239 * MINUTE)).getToken());
+		assertNull(checked.getRefusal());
+		assertEquals("responsable", checked.getUsername());
+		assertNull(checked.getRenewed(), "never renewed");
+		assertEquals(SignInRefusal.SIGN_IN_EXPIRED,
+				refusal(tokens.visit(ISSUER, resp, "caissier1", JwtTokens.VIA_BADGE, ago(241 * MINUTE)).getToken()));
 	}
 
 	@Test
-	@DisplayName("A request with a visit token is the visitor's, never the host's")
-	void theFilterReadsTheVisitor() throws Exception {
-		Authentication[] user = new Authentication[1];
-		MockHttpServletResponse response = filtered(
-				JwtTokens.visit(ISSUER, "responsable", "caissier1", JwtTokens.VIA_PASSWORD).getToken(), user);
-		assertEquals(200, response.getStatus());
-		assertEquals("responsable", user[0].getPrincipal());
-		assertNotEquals("caissier1", user[0].getPrincipal());
-	}
-
-	@Test
-	@DisplayName("A visit token past its four hours is refused with 401 (test round 2: the front ends the visit, the POS stays signed in)")
-	void anEndedVisitTokenIsRefused() throws Exception {
-		Date fiveHoursAgo = new Date(System.currentTimeMillis() - 5 * 3600_000L);
-		Authentication[] user = new Authentication[1];
-		MockHttpServletResponse response = filtered(
-				JwtTokens.visit(ISSUER, "responsable", "caissier1", JwtTokens.VIA_PASSWORD, fiveHoursAgo).getToken(), user);
-		assertEquals(401, response.getStatus());
-		assertNull(user[0], "no user");
-
-		// the same visit one minute before its end is still accepted
-		Date almostFourHoursAgo = new Date(System.currentTimeMillis() - 239 * 60_000L);
-		response = filtered(JwtTokens.visit(ISSUER, "responsable", "caissier1", JwtTokens.VIA_PASSWORD,
-				almostFourHoursAgo).getToken(), user);
-		assertEquals(200, response.getStatus());
-		assertEquals("responsable", user[0].getPrincipal());
-	}
-
-	@Test
-	@DisplayName("B4: a visit token says when it started, and visitOf reads a visit back from the Authorization header")
+	@DisplayName("B4: visitOf reads a visit back from the Authorization header; null for anything else")
 	void visitOf() {
-		Date now = new Date(System.currentTimeMillis() - 12 * 60_000L);
-		String token = JwtTokens.visit(ISSUER, "responsable", "caissier1", JwtTokens.VIA_BADGE, now).getToken();
-		assertEquals(Long.valueOf(now.getTime()), verified(token).getClaim(JwtTokens.CLAIM_SINCE).asLong());
-		assertNull(verified(token).getIssuedAt(), "no iat: a clock set back must not refuse a visit");
-
-		JwtTokens.Visit visit = JwtTokens.visitOf(SecurityParams.HEADER_PREFIX + token);
+		Date now = ago(12 * MINUTE);
+		String token = tokens.visit(ISSUER, resp, "caissier1", JwtTokens.VIA_BADGE, now).getToken();
+		JwtTokens.Visit visit = tokens.visitOf(SecurityParams.HEADER_PREFIX + token);
 		assertEquals("responsable", visit.getVisitor());
 		assertEquals("caissier1", visit.getHost());
 		assertEquals("BADGE", visit.getVia());
 		assertEquals(now, visit.getSince());
-		assertEquals((now.getTime() + 240 * 60_000L) / 1000, visit.getExpiresAt().getTime() / 1000);
-	}
+		assertEquals((now.getTime() + 240 * MINUTE) / 1000, visit.getExpiresAt().getTime() / 1000);
 
-	@Test
-	@DisplayName("B4: visitOf is null for anything that is not a visit: no header, a login's token, a token past its end,"
-			+ " another signature, no Bearer prefix")
-	void visitOfNothing() {
-		assertNull(JwtTokens.visitOf(null));
-		assertNull(JwtTokens.visitOf(""));
-		assertNull(JwtTokens.visitOf(SecurityParams.HEADER_PREFIX + "not.a.token"));
-		assertNull(JwtTokens.visitOf(SecurityParams.HEADER_PREFIX + JwtTokens.login("/zsretail/api/login", "amal").getToken()),
-				"the host's own token is no visit");
-		String visit = JwtTokens.visit(ISSUER, "responsable", "caissier1", JwtTokens.VIA_PASSWORD).getToken();
-		assertNull(JwtTokens.visitOf(visit), "no Bearer prefix");
-		Date fiveHoursAgo = new Date(System.currentTimeMillis() - 5 * 3600_000L);
-		assertNull(JwtTokens.visitOf(SecurityParams.HEADER_PREFIX
-				+ JwtTokens.visit(ISSUER, "responsable", "caissier1", JwtTokens.VIA_PASSWORD, fiveHoursAgo).getToken()),
-				"past its four hours");
 		String forged = JWT.create().withSubject("responsable").withClaim(JwtTokens.CLAIM_VISIT, Boolean.TRUE)
 				.withClaim(JwtTokens.CLAIM_HOST, "caissier1").sign(Algorithm.HMAC256("another secret"));
-		assertNull(JwtTokens.visitOf(SecurityParams.HEADER_PREFIX + forged), "not signed by this application");
+		String past = tokens.visit(ISSUER, resp, "caissier1", JwtTokens.VIA_BADGE, ago(5 * HOUR)).getToken();
+		for (String header : new String[] { null, "", "Bearer not.a.token", token, SecurityParams.HEADER_PREFIX + forged,
+				SecurityParams.HEADER_PREFIX + past, SecurityParams.HEADER_PREFIX + tokens.login(LOGIN, amal).getToken() }) {
+			assertNull(tokens.visitOf(header), header);
+		}
 	}
 }

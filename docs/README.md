@@ -15,7 +15,7 @@ repositories.
 | `config/reference-store.properties`, `config/reference-headoffice.properties` | Every configuration key of a store / a head office, the models of a new outside file (`ReferenceConfigFilesTest` keeps them complete) |
 | `backend.md` | Backend behaviour notes and recent changes |
 | `frontend.md` | Frontend behaviour notes and recent changes |
-| `generics.md` | `_BaseEntity` / `_BaseService` / `_BaseController` CRUD scaffolding |
+| `generics.md` | `_BaseEntity` / `_BaseService` / `_BaseController` / `_CrudController` CRUD scaffolding |
 | `ui-design-system.md` | Touch-screen POS layout rules (Payment, ItemSelection) |
 | `admin-pages.md` | Inventory of admin screens |
 | `printing-barcodes.md` | Receipts, return vouchers, CODE128 |
@@ -61,6 +61,9 @@ the table `cashier_change`; a responsible opens the session of a POS machine; st
 `cash-count` (3.11.0: the cash counted by notes and coins, `CASH_COUNT_INPUT`, `TOTAL` by default) ·
 `payment-methods-head-office` (3.12.0: the payment methods set once at the head office for its stores,
 hidden without `paymentmethod.enabled=true` there, `ownership.payment-methods=HEAD_OFFICE` at a store: the validation, the list, what a store does with it, its states, the history, the screens) ·
+`sign-in` (3.12.0: the key of an installation, how long a sign-in lasts, `signin.hours`, the factory passwords, its refusals, the images' rights, the closed
+addresses) ·
+`api-rights` (3.12.0: the right each address that changes something needs, the one list `api-rights.txt`, `apirights.mode` LOG or REFUSE) ·
 `store-settings` (3.12.0: settings of the General setup sent by the head office to its stores, hidden without
 `storesettings.enabled=true` there: the rules, the 36 settings, the API, what a store tells)
 
@@ -76,7 +79,7 @@ hidden without `paymentmethod.enabled=true` there, `ownership.payment-methods=HE
 - `roadmap/pos-management-access.md` — 3.6.0 "Gestion" from a POS machine: the decisions, the steps B1 to B5 and F1 to F6
 - `roadmap/exchange.md` — 3.7.0 exchange (échange, ZEN, generic): the model, the decisions, step 1's parts 1a to 1e
 - `roadmap/open-points.md` — gaps seen and left for later (split bill, the item cost in the till's JSON, a badge visit's
-  sensitive changes, the session close by id, a token after its user is deactivated)
+  sensitive changes)
 
 ## History — `history/`
 

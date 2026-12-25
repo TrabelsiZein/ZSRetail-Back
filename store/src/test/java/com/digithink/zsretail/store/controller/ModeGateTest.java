@@ -149,7 +149,7 @@ class ModeGateTest {
 			set(vendors, VendorAPI.class, "applicationModeService", mode);
 			refused("vendor create", vendors.create(new Vendor()), "Vendor creation is not available with an ERP");
 			refused("vendor update", vendors.update(1L, new Vendor()), "Vendor update is not available with an ERP");
-			refused("vendor delete", vendors.deleteById(1L), "Vendor deletion is not available with an ERP");
+			refused("vendor delete", vendors.deleteById(1L), "DELETE /vendor/{id} is closed");
 
 			LocationAPI locations = new LocationAPI(mode);
 			refused("location create", locations.create(new Location()),

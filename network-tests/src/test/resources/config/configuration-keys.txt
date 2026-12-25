@@ -1,6 +1,7 @@
-keys 133
+keys 136
 == configs/customers/erp-prod.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=C:/uploads/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -119,6 +120,8 @@ sales.upstream=ERP
 seller.enabled=false
 server.port=(none)
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=pos_db_prod
@@ -136,6 +139,7 @@ warranty.enabled=false
 zsretail.machine-file.loaded=<repo>/configs/customers/erp-prod.properties
 == configs/customers/happyness-headoffice.properties
 profiles=headoffice
+apirights.mode=LOG
 app.upload.dir=uploads/headoffice/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -254,6 +258,8 @@ sales.upstream=
 seller.enabled=false
 server.port=888
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=happyness_franchise
@@ -271,6 +277,7 @@ warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/customers/happyness-headoffice.properties
 == configs/customers/parafendri-headoffice.properties
 profiles=headoffice
+apirights.mode=LOG
 app.upload.dir=C:/zsretail-parafendri/headoffice/uploads/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -389,6 +396,8 @@ sales.upstream=
 seller.enabled=false
 server.port=888
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=CHANGE_ME
@@ -406,6 +415,7 @@ warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/customers/parafendri-headoffice.properties
 == configs/customers/parafendri-store.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=C:/zsretail-parafendri/store/uploads/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -524,6 +534,8 @@ sales.upstream=ERP,HEAD_OFFICE
 seller.enabled=true
 server.port=444
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=CHANGE_ME
@@ -541,6 +553,7 @@ warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/customers/parafendri-store.properties
 == configs/customers/store-prod.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=C://zsretail/uploads/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -659,6 +672,8 @@ sales.upstream=
 seller.enabled=false
 server.port=(none)
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://127.0.0.1:14330;databaseName=pos_db;encrypt=true;trustServerCertificate=true
@@ -676,6 +691,7 @@ warranty.enabled=false
 zsretail.machine-file.loaded=<repo>/configs/customers/store-prod.properties
 == configs/customers/zen-headoffice.properties
 profiles=headoffice
+apirights.mode=LOG
 app.upload.dir=uploads/headoffice/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -794,6 +810,8 @@ sales.upstream=
 seller.enabled=false
 server.port=888
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=zen_headoffice
@@ -811,6 +829,7 @@ warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/customers/zen-headoffice.properties
 == configs/customers/zen-own-headoffice.properties
 profiles=headoffice
+apirights.mode=LOG
 app.upload.dir=C:/zsretail-zen/own-headoffice/uploads/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -929,6 +948,8 @@ sales.upstream=
 seller.enabled=false
 server.port=888
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=CHANGE_ME
@@ -946,6 +967,7 @@ warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/customers/zen-own-headoffice.properties
 == configs/customers/zen-own-store.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=C:/zsretail-zen/own-store/uploads/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -1064,6 +1086,8 @@ sales.upstream=ERP,HEAD_OFFICE
 seller.enabled=true
 server.port=444
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=CHANGE_ME
@@ -1081,6 +1105,7 @@ warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/customers/zen-own-store.properties
 == configs/customers/zen-store.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=C:/zsretail-zen/store/uploads/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -1199,6 +1224,8 @@ sales.upstream=HEAD_OFFICE
 seller.enabled=false
 server.port=444
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=zen_store
@@ -1216,6 +1243,7 @@ warranty.enabled=false
 zsretail.machine-file.loaded=<repo>/configs/customers/zen-store.properties
 == configs/dev/headoffice-erp.properties
 profiles=headoffice
+apirights.mode=LOG
 app.upload.dir=uploads/headoffice/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -1334,6 +1362,8 @@ sales.upstream=
 seller.enabled=false
 server.port=888
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=pos_headoffice
@@ -1351,6 +1381,7 @@ warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/dev/headoffice-erp.properties
 == configs/dev/headoffice.properties
 profiles=headoffice
+apirights.mode=LOG
 app.upload.dir=uploads/headoffice/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -1469,6 +1500,8 @@ sales.upstream=
 seller.enabled=false
 server.port=888
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=pos_headoffice
@@ -1486,6 +1519,7 @@ warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/dev/headoffice.properties
 == configs/dev/store-a-erp.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=(none)
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -1604,6 +1638,8 @@ sales.upstream=ERP
 seller.enabled=false
 server.port=(none)
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=pos_db_prod
@@ -1621,6 +1657,7 @@ warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/dev/store-a-erp.properties
 == configs/dev/store-a.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=(none)
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -1739,6 +1776,8 @@ sales.upstream=HEAD_OFFICE
 seller.enabled=false
 server.port=(none)
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=pos_db_prod
@@ -1756,6 +1795,7 @@ warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/dev/store-a.properties
 == configs/dev/store-b.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=uploads/store-b/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -1874,6 +1914,8 @@ sales.upstream=HEAD_OFFICE
 seller.enabled=false
 server.port=555
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=pos_store_b
@@ -1891,6 +1933,7 @@ warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/dev/store-b.properties
 == configs/dev/store-c.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=uploads/store-c/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -2009,6 +2052,8 @@ sales.upstream=HEAD_OFFICE
 seller.enabled=false
 server.port=556
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=pos_store_c
@@ -2026,6 +2071,7 @@ warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/dev/store-c.properties
 == configs/dev/store-d.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=uploads/store-d/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -2144,6 +2190,8 @@ sales.upstream=HEAD_OFFICE
 seller.enabled=false
 server.port=559
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=pos_store_d
@@ -2161,6 +2209,7 @@ warranty.enabled=false
 zsretail.machine-file.loaded=<repo>/configs/dev/store-d.properties
 == configs/dev/store-e.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=uploads/store-e/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -2279,6 +2328,8 @@ sales.upstream=HEAD_OFFICE
 seller.enabled=false
 server.port=561
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=pos_store_e
@@ -2296,6 +2347,7 @@ warranty.enabled=false
 zsretail.machine-file.loaded=<repo>/configs/dev/store-e.properties
 == configs/dev/store-test-nav.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=C:/uploads/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -2414,6 +2466,8 @@ sales.upstream=ERP
 seller.enabled=false
 server.port=(none)
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=pos_db_test
@@ -2431,6 +2485,7 @@ warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/dev/store-test-nav.properties
 == configs/rehearsal/headoffice.properties
 profiles=headoffice
+apirights.mode=LOG
 app.upload.dir=C:/zsretail-rehearsal/headoffice/uploads/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -2549,6 +2604,8 @@ sales.upstream=
 seller.enabled=false
 server.port=889
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=pos_rehearsal_ho
@@ -2566,6 +2623,7 @@ warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/rehearsal/headoffice.properties
 == configs/rehearsal/store-1.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=C:/zsretail-rehearsal/store-1/uploads/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -2684,6 +2742,8 @@ sales.upstream=HEAD_OFFICE
 seller.enabled=false
 server.port=557
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=pos_rehearsal_s1
@@ -2701,6 +2761,7 @@ warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/rehearsal/store-1.properties
 == configs/rehearsal/store-2.properties
 profiles=store
+apirights.mode=LOG
 app.upload.dir=C:/zsretail-rehearsal/store-2/uploads/pos-images
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -2819,6 +2880,8 @@ sales.upstream=HEAD_OFFICE
 seller.enabled=false
 server.port=558
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(set)
 spring.datasource.url=jdbc:sqlserver://localhost;databaseName=pos_rehearsal_s2
@@ -2836,6 +2899,7 @@ warranty.enabled=true
 zsretail.machine-file.loaded=<repo>/configs/rehearsal/store-2.properties
 == no outside file, store
 profiles=store
+apirights.mode=LOG
 app.upload.dir=(none)
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -2954,6 +3018,8 @@ sales.upstream=
 seller.enabled=false
 server.port=(none)
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(none)
 spring.datasource.url=(none)
@@ -2971,6 +3037,7 @@ warranty.enabled=false
 zsretail.machine-file.loaded=(none)
 == no outside file, headoffice
 profiles=headoffice
+apirights.mode=LOG
 app.upload.dir=(none)
 app.version=3.12.0
 communication.cycle-seconds=60
@@ -3089,6 +3156,8 @@ sales.upstream=
 seller.enabled=false
 server.port=(none)
 server.servlet.context-path=/zsretail/api
+signin.factory-passwords=(set)
+signin.hours=10
 spring.datasource.driverClassName=com.microsoft.sqlserver.jdbc.SQLServerDriver
 spring.datasource.password=(none)
 spring.datasource.url=(none)

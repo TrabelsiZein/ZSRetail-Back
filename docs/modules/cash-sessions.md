@@ -386,8 +386,8 @@ Part B, General setup "Le tiroir-caisse appartient" (`CASH_DRAWER_OWNER`): **au 
 **Au poste de caisse**: a session opens only on a registered, active POS machine, one open session per machine, and
 selling, putting on hold and returns only from the session's machine (409 `OTHER_POS_MACHINE`, one check in front of the
 sales and returns endpoints: the sale, return and closing code is unchanged). **Closing is never restricted**: the
-cashier closes their own session from any PC (`POST /cashier-session/close`), a responsible or an admin closes
-(`/{id}/close`) and verifies (`/verify`) from any PC. The choice does not change while a session is open. Details and the
+cashier closes their own session from any PC (`POST /cashier-session/close`), a responsible or an admin verifies
+(`/verify`) from any PC. The choice does not change while a session is open. Details and the
 endpoint table: `pos-machines.md`, "The drawer belongs to".
 
 Step 3, the day per POS machine, only with the drawer of the POS machine: the Journal's day groups "Sessions de la
@@ -705,10 +705,9 @@ sent when true). The same rule on the page Écarts de caisse (`CashDifferencesSe
 `read:admin-sessions-history` (`CashierSessionAPI.SESSIONS_PERMISSION`), as Écarts de caisse. The till never calls them;
 the cashier keeps `/current`, `/current/*`, `/opening-proposal`, `/open`, `/close` and their own `/{id}/report-ticket`.
 
-**The generic endpoints are closed** (3.2.0): the eight of `_BaseController` (GET `/cashier-session`, `/{id}`,
-`/findByField`, `/{id}/exists`, `/count`, POST, PUT `/{id}`, DELETE `/{id}`) answer 403 to anyone and touch nothing:
-they sent the whole entity (`realCash`, the counts) to any logged user and could create, change or delete a session.
-Nothing called them (the front, the till, the head office, the jobs, the devenv scripts, the tests).
+**The generic endpoints do not exist** (403 since 3.2.0, removed in 3.12.0): the list, `/{id}`, `/findByField`, `/{id}/exists`, `/count`, POST,
+PUT, DELETE, and `POST /{id}/close`, which closed anybody's session without a right. They sent the whole entity (`realCash`, the counts) to any
+logged user and could create, change or delete a session. Nothing called them (`docs/modules/sign-in.md`).
 
 **The Journal's right**, `read:day-journal` ("Voir le Journal"): the days (`/store-days` and its Excel), the day
 journal (`/day-journal` and its Excel), the store tickets X / Z (`/store-report-ticket/x`, `/z`): 403 without it
