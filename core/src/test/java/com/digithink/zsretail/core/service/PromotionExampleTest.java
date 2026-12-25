@@ -123,7 +123,9 @@ class PromotionExampleTest {
 				percent("QUANTITY_PROMOTION", 10, ",\"minimumQuantity\":2000000000"),
 				free("QUANTITY_PROMOTION", ",\"minimumQuantity\":2"), free("QUANTITY_PROMOTION", ",\"freeQuantity\":1"),
 				free("QUANTITY_PROMOTION", ",\"otherItem\":true,\"minimumQuantity\":2"), free("SIMPLE_DISCOUNT", ""),
-				free("CART_DISCOUNT", ",\"minimumQuantity\":2,\"freeQuantity\":1") };
+				free("CART_DISCOUNT", ",\"minimumQuantity\":2,\"freeQuantity\":1"),
+				// 3.12.0: a linked offer has no example
+				free("LINKED_OFFER", ",\"minimumQuantity\":2,\"freeQuantity\":1"), percent("LINKED_OFFER", 50, ",\"minimumQuantity\":2") };
 		for (String draft : drafts) {
 			assertTrue(rows(draft).isEmpty(), draft);
 		}

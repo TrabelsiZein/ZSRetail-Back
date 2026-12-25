@@ -250,6 +250,7 @@ final class PromotionCrossOffers {
 				.filter(id -> id != null).distinct().collect(Collectors.toList()));
 		reads.expect(items);
 		LocalTime now = LocalTime.now();
+		reads.linked = engine.gifts.offers(promotions, codes, now, reads); // 3.12.0: the linked offers come with the same query
 		for (Promotion p : promotions) {
 			// 3.6.0, B2: public only (a reserved one is refused at the save)
 			if (!PUBLIC.test(p) || p.getPromotionType() != com.digithink.zsretail.core.model.enumeration.PromotionType.QUANTITY_PROMOTION

@@ -202,7 +202,7 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 	 * (topic 3), a fixed amount per piece (topic 4c).
 	 */
 	static boolean needs312(Promotion promotion) {
-		return PromotionStepsRule.progressive(promotion) || Promotion.isPerPiece(promotion);
+		return PromotionStepsRule.progressive(promotion) || Promotion.isPerPiece(promotion) || Promotion.isLinked(promotion);
 	}
 
 	/** 3.11.0 (ZEN): whether a store reporting this version gets the extra percentage of its promotions; unknown: no. */

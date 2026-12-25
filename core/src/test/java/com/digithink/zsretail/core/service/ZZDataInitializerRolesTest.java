@@ -141,6 +141,7 @@ class ZZDataInitializerRolesTest {
 		expected.add(CASHIER_INTERFACE);
 		expected.addAll(TILL_RIGHTS);
 		expected.add(CASH_MOVEMENT); // 3.2.0, POS machines step 5
+		expected.add(RETURN_WITH_GIFT); // 3.12.0, the linked offers
 		expected.add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		expected.addAll(CART_RIGHTS); // 3.6.0: removing a cart line, emptying the cart
 		expected.addAll(RETURN_TYPE_RIGHTS); // 3.9.1: a return in cash, as a voucher
@@ -384,6 +385,35 @@ class ZZDataInitializerRolesTest {
 		assertFalse(headOffice.get("ADMIN").getPermissions().contains(CASH_MOVEMENT), "head office");
 	}
 
+	private static final String RETURN_WITH_GIFT = "till:return-with-gift";
+
+	@Test
+	@DisplayName("3.12.0, the linked offers: till:return-with-gift on ADMIN and RESPONSIBLE of a new store, never POS_USER; ADMIN"
+			+ " of a store of before gets it at the start; never on a head office; the script gives it to the roles of before")
+	void returnWithGiftRight() throws Exception {
+		assertEquals(Collections.singleton(RETURN_WITH_GIFT), staticSet("GIFT_RETURN_PERMISSIONS"));
+		assertFalse(TILL_RIGHTS.contains(RETURN_WITH_GIFT), "not one of the five of step C");
+		for (boolean[] flags : STORE_PROFILES) {
+			Map<String, AppRole> roles = seedRoles(new MockEnvironment(), flags[0], Collections.emptyMap());
+			assertTrue(roles.get("ADMIN").getPermissions().contains(RETURN_WITH_GIFT));
+			assertTrue(roles.get("RESPONSIBLE").getPermissions().contains(RETURN_WITH_GIFT));
+			assertFalse(roles.get("POS_USER").getPermissions().contains(RETURN_WITH_GIFT), "a cashier asks a badge");
+		}
+		Map<String, AppRole> before = existingRoles("read:home");
+		seedRoles(new MockEnvironment(), false, before, new ArrayList<>());
+		assertTrue(before.get("ADMIN").getPermissions().contains(RETURN_WITH_GIFT), "ADMIN of before, at the start");
+		assertFalse(before.get("RESPONSIBLE").getPermissions().contains(RETURN_WITH_GIFT), "RESPONSIBLE of before: the script");
+		Map<String, AppRole> headOffice = seedRoles(headOffice(), true, Collections.emptyMap());
+		assertFalse(headOffice.get("ADMIN").getPermissions().contains(RETURN_WITH_GIFT), "head office");
+
+		String section = com.digithink.zsretail.core.model.PromotionTargetsScriptTest.section("3.12.0", "return-with-gift-right");
+		assertEquals("if object_id(n'app_role_permission', n'u') is not null and object_id(n'app_role', n'u') is not null"
+				+ " insert into app_role_permission (role_id, permission_key) select r.id, n'till:return-with-gift' from app_role r"
+				+ " where r.name in (n'admin', n'responsible') and exists (select 1 from app_role_permission p where p.role_id = r.id"
+				+ " and p.permission_key = n'till:make-return') and not exists (select 1 from app_role_permission p where"
+				+ " p.role_id = r.id and p.permission_key = n'till:return-with-gift'); go", section);
+	}
+
 	/** 3.6.0 (ZEN): removing a cart line, emptying the cart. */
 	private static final Set<String> CART_RIGHTS = new HashSet<>(
 			java.util.Arrays.asList("till:remove-line", "till:empty-cart"));
@@ -538,6 +568,7 @@ class ZZDataInitializerRolesTest {
 		before.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		before.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		before.add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		before.add(RETURN_WITH_GIFT); // 3.12.0: given to ADMIN at each start
 		before.add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		before.addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		assertEquals(before, store.get("ADMIN").getPermissions());
@@ -762,6 +793,7 @@ class ZZDataInitializerRolesTest {
 		rfidStore.get("ADMIN").getPermissions().addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		rfidStore.get("ADMIN").getPermissions().addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		rfidStore.get("ADMIN").getPermissions().add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		rfidStore.get("ADMIN").getPermissions().add(RETURN_WITH_GIFT); // 3.12.0: given to ADMIN at each start
 		rfidStore.get("ADMIN").getPermissions().add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		rfidStore.get("ADMIN").getPermissions().addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		List<String> saves = new ArrayList<>();
@@ -843,6 +875,7 @@ class ZZDataInitializerRolesTest {
 		expected.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		expected.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		expected.add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		expected.add(RETURN_WITH_GIFT); // 3.12.0: given to ADMIN at each start
 		expected.add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		expected.addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		expected.addAll(RFID);
@@ -860,6 +893,7 @@ class ZZDataInitializerRolesTest {
 		offStore.get("ADMIN").getPermissions().addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		offStore.get("ADMIN").getPermissions().addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		offStore.get("ADMIN").getPermissions().add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		offStore.get("ADMIN").getPermissions().add(RETURN_WITH_GIFT); // 3.12.0: given to ADMIN at each start
 		offStore.get("ADMIN").getPermissions().add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		offStore.get("ADMIN").getPermissions().addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		List<String> offSaves = new ArrayList<>();
@@ -896,6 +930,7 @@ class ZZDataInitializerRolesTest {
 				expected.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 				expected.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 				expected.add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+				expected.add(RETURN_WITH_GIFT); // 3.12.0: given to ADMIN at each start
 				expected.add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 				expected.addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 				if (flags[0]) {
@@ -952,6 +987,7 @@ class ZZDataInitializerRolesTest {
 		toppedUp.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
 		toppedUp.addAll(TICKET_TEMPLATES); // 3.5.0, ticket templates step 2: the page, every store
 		toppedUp.add(CASH_MOVEMENT); // 3.2.0, step 5: given to ADMIN at each start
+		toppedUp.add(RETURN_WITH_GIFT); // 3.12.0: given to ADMIN at each start
 		toppedUp.add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		toppedUp.addAll(CART_RIGHTS); // 3.6.0: the cart rights, given to ADMIN at each start
 		toppedUp.addAll(INVENTORY);

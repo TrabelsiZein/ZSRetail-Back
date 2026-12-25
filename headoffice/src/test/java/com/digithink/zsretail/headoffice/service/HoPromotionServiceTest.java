@@ -747,6 +747,43 @@ class HoPromotionServiceTest {
 		assertEquals(Collections.singletonList("PIECE"), answer.getRemoved());
 	}
 
+	@Test
+	@DisplayName("3.12.0, the linked offers: an offer goes with its parts to a store of 3.12.0; an older store gets it as removed (it"
+			+ " does not know the scope); storesTooOld names the stores that do not receive it")
+	void linkedOfferToTheStoresThatKnowIt() throws Exception {
+		a.setAppVersion("3.12.0");
+		a.setOwnerPromotions("HEAD_OFFICE");
+		b.setAppVersion("3.11.0");
+		b.setOwnerPromotions("HEAD_OFFICE");
+		Promotion body = promotion(null, "LIE");
+		body.setScope(PromotionScope.LINKED);
+		body.setDiscountPercentage(50.0);
+		body.setMinimumQuantity(2);
+		body.setGiftLabel("un article à -50 %");
+		body.setParts(new java.util.HashSet<>(Arrays.asList(
+				new com.digithink.zsretail.core.model.PromotionPart(com.digithink.zsretail.core.model.enumeration.PromotionPartRole.BUY, com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM_FAMILY, "FA"),
+				new com.digithink.zsretail.core.model.PromotionPart(com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT, com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.NAV_ITEM, "N-1"))));
+		Promotion offer = promotionService.save(body);
+		Promotion once = promotionService.save(amount("ONCE", null));
+		assertTrue(Promotion.isLinked(offer));
+		assertTrue(HoPromotionService.needs312(offer));
+
+		Map<String, JsonNode> copies = service.load(a, Arrays.asList("LIE", "ONCE"));
+		assertEquals(2, copies.size());
+		assertEquals("LINKED", copies.get("LIE").get("scope").asText());
+		assertEquals("LINKED_OFFER", copies.get("LIE").get("promotionType").asText());
+		assertEquals("[{\"part\":\"BUY\",\"level\":\"ITEM_FAMILY\",\"code\":\"FA\"},{\"part\":\"GIFT\",\"level\":\"NAV_ITEM\",\"code\":\"N-1\"}]",
+				copies.get("LIE").get("parts").toString());
+		assertEquals("un article à -50 %", copies.get("LIE").get("giftLabel").asText());
+		assertFalse(copies.get("ONCE").has("parts"), "the JSON of before");
+		assertFalse(copies.get("ONCE").has("giftLabel"));
+		assertEquals(Collections.singletonList("ONCE"), codes(pull(b, "")));
+		assertEquals(1, service.load(b, Arrays.asList("LIE", "ONCE")).size());
+		assertEquals("[RS02 3.11.0]", service.getTargets(offer.getId()).getStoresTooOld().stream()
+				.map(s -> s.getCode() + " " + s.getAppVersion()).collect(Collectors.toList()).toString());
+		assertEquals(Arrays.asList("LIE", "ONCE"), codes(pull(a, "")).stream().sorted().collect(Collectors.toList()));
+	}
+
 	/** 5 off on all the items, on each piece or once for the line. */
 	private static Promotion amount(String code, Boolean perPiece) {
 		Promotion body = promotion(null, code);

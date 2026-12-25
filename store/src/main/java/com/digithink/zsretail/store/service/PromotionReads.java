@@ -162,6 +162,8 @@ final class PromotionReads {
 		final transient Supplier<Customer> customerSource;
 		transient Customer customer;
 		final transient Map<Long, PricingResult> prices = new HashMap<>();
+		/** 3.12.0: the linked offers of the request, read with the "buy A, get B" (crossOffers); null: not read. */
+		transient List<PromotionGifts.Offer> linked;
 
 		Reads(LocalDate today, Function<LocalDate, ItemDiscountsOfDay> discountsSource, Supplier<Customer> customerSource) {
 			this.today = today;

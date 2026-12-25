@@ -187,6 +187,7 @@ public class PromotionCalculationService {
 	final PromotionLevels levels = new PromotionLevels(this);
 	final PromotionFreeOffers freeOffers = new PromotionFreeOffers(this);
 	final PromotionCrossOffers cross = new PromotionCrossOffers(this);
+	final PromotionGifts gifts = new PromotionGifts(this);
 	final PromotionExplanation explanation = new PromotionExplanation(this);
 	final PromoCodeCheck promoCodes = new PromoCodeCheck(this);
 
@@ -301,6 +302,7 @@ public class PromotionCalculationService {
 				prices = linePrices(cart, oneCart, member, convention, run);
 			}
 		}
+		run.gifts = gifts.give(lines, oneCart, prices, reads); // 3.12.0: the linked offers, when the offers were read
 		run.cart = cart;
 		run.offersRead = offersRead;
 		run.publicFound = oneCart.get(self);
@@ -954,6 +956,9 @@ public class PromotionCalculationService {
 		List<CrossOffer> offers = cross.crossOffers(cartItems, codes, reads);
 		List<CartLine> lines = cartLines(cartItems, null, null, reads);
 		if (lines == null) {
+			lines = gifts.lineAlone(cartItems, reads); // 3.12.0: one line that buys the gift of a linked offer: priced as a cart
+		}
+		if (lines == null) {
 			response.setCrossProductAdjustments(cross.crossMessages(cartItems, offers, null, null));
 			// One line left (a line removed, the cart's last one): priced alone, so the till never keeps the
 			// free pieces or the hint of a group that no longer exists (screen test of 2026-10-23, case 6)
@@ -1001,6 +1006,9 @@ public class PromotionCalculationService {
 				prices = asBefore;
 			}
 		}
+		// 3.12.0: the linked offers, once every line has its price: a line that receives a gift gets its new one
+		List<com.digithink.zsretail.store.dto.LinkedOfferDTO> said = gifts.give(lines, resolved, prices, reads).offers;
+		response.setLinkedOffers(said.isEmpty() ? null : said);
 		response.setCrossProductAdjustments(cross.crossMessages(cartItems, offers, cart, resolved));
 		for (CartLine line : lines) {
 			PricingResult pricing = reading.pricing(line.item, line.quantity, reads);
@@ -1392,6 +1400,8 @@ public class PromotionCalculationService {
 		ItemPromotions publicFound;
 		ItemPromotions memberFound;
 		ItemPromotions conventionFound;
+		/** 3.12.0: what the linked offers did with the cart's lines (PromotionGifts); null: the line priced alone. */
+		PromotionGifts.Given gifts;
 		/** The member's and the convention's runs read the line (not taken by a free promotion, not kept on run 1). */
 		boolean othersRead;
 		PriceCalculateResponseDTO answer;
@@ -1526,7 +1536,7 @@ public class PromotionCalculationService {
 	}
 
 	/** The unit price the till sent for the line, else the item's; 0 without one. */
-	private static double priceOf(CartCalculateRequestDTO.CartItemDTO line, Item item) {
+	static double priceOf(CartCalculateRequestDTO.CartItemDTO line, Item item) {
 		if (line != null && line.getUnitPrice() != null) {
 			return line.getUnitPrice();
 		}

@@ -1446,6 +1446,97 @@ line. One piece pays 15 both ways.
   `PromotionProgressiveSaleTest` (the save at its four moments), `PromotionCartSpeedTest.amountsPerPiece`,
   `HoPromotionServiceTest.amountPerPieceToTheStoresThatKnowIt`.
 
+### Linked offers (3.12.0, topic 4b)
+
+"For N pieces of A, one piece of B free or at a percentage": A and B are each a list of articles, and a list may hold
+articles, ERP item numbers, familles, sous-familles, sections, catégories and divisions together. Today's "buy A, get B" (one
+article given, `getItem` / `getNavItemNo`) is not changed: the linked offers have their own data and their own pass.
+
+- **Data**: a promotion of scope `LINKED` and type `LINKED_OFFER` (either one sent is enough: the save sets both). Its
+  articles are its **parts**, table `promotion_part (promotion_id, part, target_level, code)`: `part` is `BUY` (A) or
+  `GIFT` (B), `level` one of `ITEM` (the item's code), `NAV_ITEM` (the ERP item number: every variant), `ITEM_FAMILY`,
+  `ITEM_SUBFAMILY`, `SECTION`, `CATEGORY`, `DIVISION` (the code of each), one row per code. By codes only, never an id:
+  the rows travel to the stores as they are, and a code a store does not hold yet matches nothing until it does. N is
+  `minimumQuantity` (1 when empty). The gift is `benefitType = FREE_QUANTITY` (one piece, `freeQuantity` forced to 1) or
+  `PERCENTAGE_DISCOUNT` with `discountPercentage` above 0, at most 100. `promotion.gift_label` (100 characters): what the
+  cashier is told of the gift ("un article de la collection été"); empty: the promotion's name. Script: `db/3.12.0/update.sql`,
+  section `promotion-linked`.
+- **The save** (`PromotionLinkedRule`, 400 `{error, code, params}`): `PROMOTION_LINKED_PART` (`part`: `BUY` or `GIFT`,
+  the part without a complete row), `PROMOTION_LINKED_BENEFIT` (`benefitType`: not free nor a valid percentage),
+  `PROMOTION_LINKED_NOT_ALLOWED` (`field`: `memberOnly`, `conventionId`, `clearanceCondition`,
+  `extraDiscountPercentage`: a linked offer is for everybody, without a soldé condition nor a remise supplémentaire). Rows
+  without a part, a level or a code are dropped, codes trimmed, each row once. No single target, no amount, no minimum amount.
+  Once used in a sale the parts are locked (`parts` in the message), as the other fields of a promotion; the label is not. Any
+  other promotion keeps no part and no label. A group may be in A and in B: nothing is refused for that.
+- **Read**: with the "buy A, get B", by the same query (`findActiveCrossProductPromotions` also returns scope `LINKED`): no
+  query more for a cart, and none of the queries of a level returns a linked offer. Public only, with its promo code, its days
+  and hours.
+- **The pass** (`PromotionGifts`), once the cart is priced as before (every line at its best price, the "buy A, get B"
+  given): an offer changes no choice made before it. The offers one after the other: the highest priority, then the oldest.
+  - **What buys**: the whole pieces of every line whose item is in A, whatever those lines take (a promotion, a typed discount,
+    the gift of another offer). A quantity not whole never buys and is never given.
+  - **How many**: one piece of B for each N pieces of A, repeated. **A piece is never both bought and given** by one offer;
+    a group may be both: a piece of A and B is given only when the pieces left still buy it. A and B the same group, N = 2, at
+    -50 %: 60 + 40 + 30 pay 115 (the piece at 30 is the gift), 6 pieces at 60 pay 300 (4 bought, 2 at half price).
+  - **Which piece**: the cheapest piece of B by what it pays without the offer (its line's amount after its own promotion, per
+    piece), then by the lines' rank (the item, the quantity): never by the place in the cart. 60 + 40 of A, 80 + 50 of B at
+    -50 %, N = 2: 205.
+  - **Never on a line** that an "N+M" or a progressive promotion has, nor with a "buy A, get B", nor the gift of another
+    offer: the gift goes to the cheapest piece of the other lines. A line below its "N+M" (it takes nothing) may receive it.
+  - **A discount typed by hand** is not passed over: when the cheapest piece is on such a line there is no gift, the offer is
+    used, and the answer says it (`typedDiscount`, with the article): the cashier takes the typed discount off. Otherwise 1 %
+    typed on the cheap piece would make the dear one free. A typed line of A still buys.
+  - **The line that receives the gift** is priced as a line given a free piece by "buy A, get B": its other pieces at the
+    line's public price (its promotion, the ERP's discount or the item's own). It is kept only when the line then pays less
+    than before. Else the line keeps its price (a promotion of its own on that piece that gives more, the member's or the
+    convention's price) and **the offer is used all the same** (`keptOwnPrice`): the gift does not jump to another piece.
+  - **One piece, one offer**: a piece an offer chose is not chosen by the next one; a line holds the gift of one offer.
+- **The cart's answer** (`POST /price-calculate/cart`):
+  - a free gift: the line's `freeQuantity` and `freePromotionId` (the offer), as the free pieces of a "buy A, get B"; its
+    own promotion stays on the paid pieces; `giftQuantity`;
+  - a gift at a percentage: one `discountAmount` for the line, VAT included, under the offer (`promotionId`,
+    `promotionType = LINKED_OFFER`, source `PROMOTION`): what the other pieces take off and the percentage of the given
+    piece (3 pieces at 50 with 30 % of their own, one at -50 %: 55); `giftQuantity` and `giftPercentage`;
+  - `linkedOffers`, only when an offer has something to say: `{promotionId, promotionName, promotionCode, benefitType,
+    discountPercentage, giftLabel, given, available, keptOwnPrice, typedDiscount, typedDiscountItemId,
+    typedDiscountItemName}`. `given`: pieces given; `available`: gifts bought and not taken (one more piece of B would be
+    the gift); `keptOwnPrice`: pieces that kept their own price; `typedDiscount`: gifts lost to a typed discount. A cart
+    without an offer has none of these keys: the answer of before.
+  - A cart of one line that buys a gift (its item in A, N pieces at least) is priced as a cart, so its own pieces may be
+    given and the piece to add is told. Any other cart of one line: as before.
+- **The price call of a line** (`POST /price-calculate`) says the gift only when it reads the "buy A, get B" already (a
+  member, a card, an item's own discount...): it never reads more than before. The cart pass sets the line, as for "buy A,
+  get B".
+- **The promotions of an article** (the popup): an offer in force that names the article, to buy or as its gift, has its row
+  (`scope = LINKED`, `giftLabel`): `APPLIED` on the line that holds its percentage, `CART` on the line of its free piece,
+  `NOT_APPLIED` with `SMALLER_DISCOUNT` (the line kept its own price), `CROSS_PRODUCT_BENEFIT` (the gift is not on this
+  line) or `CROSS_PRODUCT_BUY` (the article only buys). Not listed: an offer to come, or out of its hours. No query more:
+  for a line priced alone the popup reads the offers in the query it already runs for the promotions to come
+  (`PromotionsOfItem.linked`).
+- **Sale save**: a ticket that carries a linked offer is priced again (`MemberSaleCheck`): a gift above the server's (a
+  larger amount, another piece, pieces that no longer buy it) is refused with 409 `PROMOTION_SALE_PRICE_CHANGED`
+  (`promotionName`, `itemId`, `sent`, `allowed`), nothing written. A table's bill with one is paid at once (409
+  `PROMOTION_SALE_SPLIT`). The saved ticket: a free gift is a free line under the offer (as every free piece), a gift at a
+  percentage a line with one amount under the offer.
+- **The return** (`GiftReturnRule`): on a ticket that holds a gift, the return of any other line asks the till right
+  `RETURN_WITH_GIFT` while a gift is not returned; the same for an exchange and for a ticket of another store. The gift of a
+  ticket: a line whose promotion is a linked offer (the free line, or the line at the offer's percentage: the whole line).
+  Returned: every piece of it, by the returns of before and this one together. The gift alone, or with every gift of the
+  ticket, asks nothing more. `docs/modules/badge-permissions.md`, "A return without the gift".
+- **Headoffice**: the copy to the stores carries `parts` (sorted) and `giftLabel` only for a linked offer. A store older
+  than 3.12.0 does not know the scope: it never receives one (`HoPromotionService.needs312`, `storesTooOld`), and gets it
+  by itself at the first heartbeat after its upgrade.
+- **The journal**: "Articles à acheter", "Articles du cadeau", "Libellé du cadeau" in a promotion's event.
+- **Not built**: the list's filter "by article" and the admin page "the promotions of an item" do not list a linked offer; no
+  Excel import of the parts; the form's example.
+- **Tests**: `PromotionLinkedRuleTest` (core: the save, the lock, the copy, the script), `PromotionLinkedEngineTest` (the
+  amounts above, each rule, the queries, the price call, the popup), `PromotionLinkedDrawnCartsTest` (6,000 drawn carts
+  against a calculator written apart, piece by piece: the total, each line, what each offer says, any order of the lines),
+  `PromotionLinkedSaleTest` (the real save at its four moments), `ExchangeServiceTest.returnWithGift`,
+  `TillRightsEndToEndTest.returnWithGift`, `PromotionCartSpeedTest.linkedOffers` (13 offers with everything else: 43 ms),
+  `PromotionDownHandlerTest.linkedOffer`, `HoPromotionServiceTest.linkedOfferToTheStoresThatKnowIt`. The recorder: byte for
+  byte the answers and the query counts of before.
+
 ### Key Design Decisions
 
 - **Zero Preloading**: No Vuex preloading of promotions; all calculation is server-side per event (<5ms with DB indexes)

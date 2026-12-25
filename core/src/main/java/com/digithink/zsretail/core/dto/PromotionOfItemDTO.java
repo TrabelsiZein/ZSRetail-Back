@@ -44,6 +44,8 @@ public class PromotionOfItemDTO {
 	private Double discountAmount;
 	/** 3.12.0, topic 4c: true when the fixed amount is taken on each piece of the line; absent: once for the line. */
 	private Boolean discountPerPiece;
+	/** 3.12.0, a linked offer (scope LINKED): what the cashier is told of its gift; absent: every other promotion. */
+	private String giftLabel;
 	private Integer minimumQuantity;
 	private Integer freeQuantity;
 	private Double minimumAmount;
@@ -117,6 +119,7 @@ public class PromotionOfItemDTO {
 		dto.setDiscountPercentage(p.getDiscountPercentage());
 		dto.setDiscountAmount(p.getDiscountAmount());
 		dto.setDiscountPerPiece(Promotion.isPerPiece(p) ? Boolean.TRUE : null);
+		dto.setGiftLabel(Promotion.isLinked(p) ? p.getGiftLabel() != null ? p.getGiftLabel() : p.getName() : null);
 		dto.setMinimumQuantity(p.getMinimumQuantity());
 		dto.setFreeQuantity(p.getFreeQuantity());
 		dto.setMinimumAmount(p.getMinimumAmount());

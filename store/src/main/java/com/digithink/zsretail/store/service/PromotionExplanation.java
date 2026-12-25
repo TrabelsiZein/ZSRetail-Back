@@ -28,6 +28,7 @@ import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ItemDiscount;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionPartRole;
 import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.service.PromotionsOfItem;
 import com.digithink.zsretail.core.utils.Quantities;
@@ -74,15 +75,34 @@ final class PromotionExplanation {
 				reached.putIfAbsent(p.getId(), p);
 			}
 		}
-		// The ones to come and the article given of a "buy A, get B" (PromotionsOfItem: one query)
+		// The ones to come and the article given of a "buy A, get B" (PromotionsOfItem: one query). 3.12.0: the linked offers
+		// come with them (no query more): the ones in force are kept for a line the price call priced without reading them
+		List<Promotion> linkedInForce = new java.util.ArrayList<>();
 		for (Promotion p : engine.promotionRepository.findAll(PromotionsOfItem.reaching(java.util.Collections.singletonList(item),
-				one -> PricingService.solde(one, called.pricing)).and(PromotionsOfItem.inForceOrLater(today)))) {
+				one -> PricingService.solde(one, called.pricing)).or(PromotionsOfItem.linked())
+				.and(PromotionsOfItem.inForceOrLater(today)))) {
+			if (Promotion.isLinked(p)) {
+				if (p.getStartDate() == null || !p.getStartDate().isAfter(today)) {
+					linkedInForce.add(p);
+				}
+				continue; // listed below, when it names the item
+			}
 			reached.putIfAbsent(p.getId(), p);
 		}
 		// 3.12.0: in a cart, the "buy A, get B" the price call did not read: the line as the cart pass prices it
 		LinePricing run = called.cart == null || called.offersRead ? called
 				: engine.priceLine(itemId, quantity, customerId, appliedCodes, cartLines, conventionCardNumber, loyaltyMemberId, called.reads);
 		PriceCalculateResponseDTO answer = run.answer;
+		// 3.12.0, the linked offers in force that name the item, to buy or as their gift: the ones the price call read with the
+		// "buy A, get B", else (a line priced alone) the ones of the query above
+		Map<Long, PromotionGifts.Offer> linked = new HashMap<>();
+		for (PromotionGifts.Offer offer : run.reads.linked != null ? run.reads.linked
+				: engine.gifts.offers(linkedInForce, run.codes, now, run.reads)) {
+			if (offer.reaches(PromotionPartRole.GIFT, item) || offer.reaches(PromotionPartRole.BUY, item)) {
+				linked.put(offer.promotion.getId(), offer);
+				reached.putIfAbsent(offer.promotion.getId(), offer.promotion);
+			}
+		}
 
 		ItemPromotionsExplanationDTO result = new ItemPromotionsExplanationDTO();
 		result.setItemId(item.getId());
@@ -112,6 +132,8 @@ final class PromotionExplanation {
 				row.setStatus(APPLIED);
 			} else if (run.publicFound.crossFree > 0 && p.getId().equals(run.publicFound.cross.promotion.getId())) {
 				row.setStatus(CART); // its free pieces, on a line with another discount
+			} else if (linked.containsKey(p.getId())) {
+				linkedOffer(row, linked.get(p.getId()), run);
 			} else if (!levelOf.containsKey(p.getId())
 					|| run.publicFound.crossLeft != null && p.getId().equals(run.publicFound.crossLeft.promotion.getId())) {
 				notApplied(row, whyNotGiven(p, run, row)); // the article given of a "buy A, get B"
@@ -130,6 +152,27 @@ final class PromotionExplanation {
 				.thenComparing(row -> row.getCode() != null ? row.getCode() : ""));
 		result.setPromotions(rows);
 		return result;
+	}
+
+	/**
+	 * 3.12.0, a linked offer that names the item: its free piece is on the line (CART; at a percentage the line's price is the
+	 * offer's: APPLIED, above); the line kept its own price, lower; else the reasons of a "buy A, get B": the gift is not on this
+	 * line (not bought, or given to a cheaper piece), or the item only buys it.
+	 */
+	private static void linkedOffer(PromotionOfItemDTO row, PromotionGifts.Offer offer, LinePricing run) {
+		String did = null;
+		if (run.cart != null && run.gifts != null) {
+			for (Map.Entry<PromotionCalculationService.CartLine, Map<Long, String>> line : run.gifts.lines.entrySet()) {
+				did = line.getKey().self ? line.getValue().get(offer.promotion.getId()) : did;
+			}
+		}
+		if (PromotionGifts.GIVEN.equals(did)) {
+			row.setStatus(CART);
+		} else if (PromotionGifts.OWN_PRICE_BETTER.equals(did)) {
+			notApplied(row, betterThanItsRun(row, run.answer));
+		} else {
+			notApplied(row, offer.reaches(PromotionPartRole.GIFT, run.item) ? Reason.CROSS_PRODUCT_BENEFIT : Reason.CROSS_PRODUCT_BUY);
+		}
 	}
 
 	private static void notApplied(PromotionOfItemDTO row, Reason reason) {

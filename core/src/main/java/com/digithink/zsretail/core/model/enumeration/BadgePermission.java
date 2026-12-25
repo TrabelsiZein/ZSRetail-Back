@@ -1,9 +1,10 @@
 package com.digithink.zsretail.core.model.enumeration;
 
 /**
- * The ten till actions that need a right (customer list, return, line and total discount, closing a session with a
+ * The eleven till actions that need a right (customer list, return, line and total discount, closing a session with a
  * cash difference; 3.2.0, POS machines step 5: a cash movement; 3.6.0: removing a cart line, emptying the cart; 3.9.1:
- * a return refunded in cash, a return given as a voucher). The constant name is what the database stores
+ * a return refunded in cash, a return given as a voucher; 3.12.0: a return that leaves the gift of a linked offer with the
+ * customer). The constant name is what the database stores
  * (badge_scan_log.functionality, till_grant.action) and what the till sends to POST /badge/scan; {@link #key()} is the
  * role permission key (app_role_permission) that holds the right since step C, served to the frontend by GET /config
  * (tillActions).
@@ -18,6 +19,12 @@ public enum BadgePermission {
 	 * exchange that gives nothing back needs MAKE_RETURN only.
 	 */
 	ISSUE_RETURN_VOUCHER("till:issue-return-voucher", true),
+	/**
+	 * 3.12.0, the linked offers (docs/modules/promotion.md, "Linked offers"): on a ticket that holds the gift of a linked
+	 * offer, the return or the exchange of another line while a gift is not returned, on top of MAKE_RETURN
+	 * (TillRightsGuard.checkReturnWithGift). ADMIN and RESPONSIBLE hold it, a cashier does not.
+	 */
+	RETURN_WITH_GIFT("till:return-with-gift", true),
 	APPLY_LINE_DISCOUNT("till:apply-line-discount", true),
 	APPLY_TOTAL_DISCOUNT("till:apply-total-discount", true),
 	CLOSE_SESSION_WITH_DISCREPANCY("till:close-session-with-discrepancy", true),

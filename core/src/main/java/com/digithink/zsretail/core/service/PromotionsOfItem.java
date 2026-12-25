@@ -126,6 +126,14 @@ public final class PromotionsOfItem {
 				cb.or(cb.isNull(root.get("endDate")), cb.greaterThanOrEqualTo(root.get("endDate"), today)));
 	}
 
+	/**
+	 * 3.12.0, topic 4b: the linked offers (their articles are in promotion_part, not on the promotion). The store's explanation
+	 * adds them to {@link #reaching}, so that it reads them in the query it already runs.
+	 */
+	public static Specification<Promotion> linked() {
+		return (root, query, cb) -> cb.equal(root.get("scope"), PromotionScope.LINKED);
+	}
+
 	/** An ITEM_GROUP promotion whose group holds one of these values. A subquery: a promotion comes once, whatever the page. */
 	private static Predicate inGroup(Root<Promotion> p, CriteriaQuery<?> query, CriteriaBuilder cb, String group,
 			Collection<?> values) {

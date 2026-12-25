@@ -429,6 +429,37 @@ class PromotionDownHandlerTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0, the linked offers: stored with its parts and its gift's label as they come, by their codes (an article not in"
+			+ " this store yet does not hold it back); twice, nothing written; a part more: written; another promotion's copy has neither")
+	void linkedOffer() throws Exception {
+		Promotion p = hoPromotion("LIE", PromotionScope.LINKED);
+		assertFalse(copy(hoPromotion("AUTRE", PromotionScope.ALL_ITEMS)).toString().contains("parts"), "the JSON of before");
+		p.setPromotionType(com.digithink.zsretail.core.model.enumeration.PromotionType.LINKED_OFFER);
+		p.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.FREE_QUANTITY);
+		p.setDiscountPercentage(null);
+		p.setFreeQuantity(1);
+		p.setMinimumQuantity(2);
+		p.setGiftLabel("un article offert");
+		p.setParts(new java.util.HashSet<>(java.util.Arrays.asList(
+				new com.digithink.zsretail.core.model.PromotionPart(com.digithink.zsretail.core.model.enumeration.PromotionPartRole.BUY, com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM_FAMILY, "FA"),
+				new com.digithink.zsretail.core.model.PromotionPart(com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT, com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "PAS-ICI"))));
+		assertEquals(1, apply(p).getApplied());
+		Promotion here = stored("LIE");
+		assertTrue(Promotion.isLinked(here));
+		assertEquals(PromotionScope.LINKED, here.getScope());
+		assertEquals(p.getParts(), here.getParts());
+		assertEquals("un article offert", here.getGiftLabel());
+		assertEquals(2, here.getMinimumQuantity());
+		assertEquals(1, apply(p).getUnchanged());
+		p.getParts().add(new com.digithink.zsretail.core.model.PromotionPart(com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT, com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.SECTION, "S1"));
+		assertEquals(1, apply(p).getApplied());
+		assertEquals(3, stored("LIE").getParts().size());
+		p.setGiftLabel(null);
+		assertEquals(1, apply(p).getApplied());
+		assertNull(stored("LIE").getGiftLabel());
+	}
+
+	@Test
 	@DisplayName("D4: a reserved copy is linked by code to the head office's convention at this store; the same copy twice"
 			+ " changes nothing; a public copy carries no convention, stored for everybody as before")
 	void reservedLinkedByCode() throws Exception {

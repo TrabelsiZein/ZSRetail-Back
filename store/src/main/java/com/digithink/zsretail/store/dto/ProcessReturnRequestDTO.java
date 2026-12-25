@@ -39,6 +39,13 @@ public class ProcessReturnRequestDTO {
 	private String typeGrant;
 
 	/**
+	 * 3.12.0, the linked offers: the grant token of a badge scan for RETURN_WITH_GIFT: another line given back while a gift of
+	 * the ticket is not returned. Null when the role holds it, or when the badge of {@link #tillGrant} covers it
+	 * (TillRightsGuard.checkReturnWithGift).
+	 */
+	private String giftGrant;
+
+	/**
 	 * 3.9.1: the grant this request used for MAKE_RETURN, set by TillRightsGuard.checkReturn, never read from the request:
 	 * one badge scan is enough for one return.
 	 */

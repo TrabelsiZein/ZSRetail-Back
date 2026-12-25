@@ -145,6 +145,15 @@ public class PromotionCopyDTO {
 	private Boolean discountPerPiece;
 	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 	private com.digithink.zsretail.core.model.enumeration.PromotionAfterLast progressiveAfterLast;
+	/**
+	 * 3.12.0, the linked offers: the parts of a promotion of scope LINKED (the articles to buy, those of the gift), by codes,
+	 * sorted, and the gift's label. Not written for any other promotion, whose copy is the JSON of before. A store older than
+	 * 3.12.0 cannot read the scope: the head office never sends it one (HoPromotionService.needs312).
+	 */
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private List<com.digithink.zsretail.core.model.PromotionPart> parts;
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private String giftLabel;
 
 	/** The copy of a promotion; reads its lazy group items and benefit item (call inside a transaction). */
 	public static PromotionCopyDTO of(Promotion promotion) {
@@ -204,6 +213,13 @@ public class PromotionCopyDTO {
 		copy.progressiveSteps = promotion.getProgressiveSteps();
 		copy.progressiveAfterLast = promotion.getProgressiveAfterLast();
 		copy.discountPerPiece = Promotion.isPerPiece(promotion) ? Boolean.TRUE : null;
+		if (Promotion.isLinked(promotion)) { // the parts of any other promotion are not even read (LAZY)
+			copy.parts = promotion.getParts() == null ? new ArrayList<>() : promotion.getParts().stream()
+					.sorted(java.util.Comparator.comparing((com.digithink.zsretail.core.model.PromotionPart part) -> part.getPart())
+							.thenComparing(part -> part.getLevel()).thenComparing(part -> part.getCode()))
+					.collect(Collectors.toList());
+			copy.giftLabel = promotion.getGiftLabel();
+		}
 		return copy;
 	}
 

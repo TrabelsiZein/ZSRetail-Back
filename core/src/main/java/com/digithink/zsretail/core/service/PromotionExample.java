@@ -52,7 +52,8 @@ public final class PromotionExample {
 		PromotionExampleRequestDTO sent = draft == null ? new PromotionExampleRequestDTO() : draft;
 		PromotionExample example = new PromotionExample(read(PromotionBenefitType.class, sent.getBenefitType()));
 		PromotionType type = read(PromotionType.class, sent.getPromotionType());
-		if (type != null && example.readBenefit(sent)) {
+		// 3.12.0: no example of a linked offer (its pieces are of several articles): no row, never those of an "N+M"
+		if (type != null && type != PromotionType.LINKED_OFFER && example.readBenefit(sent)) {
 			example.fill(type, sent);
 		}
 		return example.answer;

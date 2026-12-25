@@ -121,7 +121,21 @@ class ExchangeServiceTest {
 	/** 3.9.1: the rights of a return's type asked ("ISSUE_RETURN_VOUCHER EXCHANGE of T1"), refused while true. */
 	private final List<String> typesAsked = new ArrayList<>();
 	private boolean refuseTypes;
+	/** 3.12.0, the linked offers: the right RETURN_WITH_GIFT asked ("RETURN of T1"), refused while true. */
+	private final List<String> giftsAsked = new ArrayList<>();
+	private boolean refuseGift;
 	private final TillRightsGuard typeGuard = new TillRightsGuard() {
+		@Override
+		public void checkReturnWithGift(ProcessReturnRequestDTO request, com.digithink.zsretail.core.model.UserAccount user,
+				com.digithink.zsretail.core.model.CashierSession session, String ref) {
+			giftsAsked.add(ref);
+			if (refuseGift) {
+				throw new com.digithink.zsretail.store.exception.TillRightRequiredException(
+						com.digithink.zsretail.core.model.enumeration.BadgePermission.RETURN_WITH_GIFT,
+						com.digithink.zsretail.store.exception.TillRightRequiredException.Reason.NO_GRANT, null);
+			}
+		}
+
 		@Override
 		public void checkReturn(ProcessReturnRequestDTO request, com.digithink.zsretail.core.model.UserAccount user,
 				com.digithink.zsretail.core.model.CashierSession session, String ref) {
@@ -461,6 +475,73 @@ class ExchangeServiceTest {
 		assertEquals(244.0, four.getTotalAmount(), 1e-9);
 		assertEquals(30.0, giveBack(four, 3).getTotalReturnAmount(), 1e-9);
 		assertEquals(100.0, giveBack(four, 0).getTotalReturnAmount(), 1e-9, "the dearest piece: the three kept cost 144, 169 bought alone");
+	}
+
+	@Test
+	@DisplayName("3.12.0, the linked offers: on a ticket that holds a gift, the return or the exchange of another line asks"
+			+ " RETURN_WITH_GIFT while the gift is not returned; the gift alone, with it, or after it: nothing more; refused: nothing written")
+	void returnWithGift() throws Exception {
+		com.digithink.zsretail.core.model.Promotion offer = f.promotion(80, "A-B");
+		Item b = f.item("B50", 50.0);
+		// the gift at a percentage: 2 pieces of B, one amount for the line under the offer
+		SalesHeader ticket = f.sales.processCompleteSale(f.request(SaleFixture.line(a, "2"), progressive(b, "2", 25.0)), f.cashier);
+		ticket.setSalesNumber("GIFT");
+		offer.setPromotionType(com.digithink.zsretail.core.model.enumeration.PromotionType.LINKED_OFFER);
+		String ref = "RETURN of GIFT";
+
+		giveBack(ticket, 1);
+		assertEquals(Arrays.asList(), giftsAsked, "a piece of the gift's line alone");
+		giveBack(ticket, 0);
+		assertEquals(Arrays.asList(ref), giftsAsked, "another line, the gift's line not wholly returned");
+		refuseGift = true;
+		int returnsBefore = savedReturns.size();
+		assertEquals(com.digithink.zsretail.core.model.enumeration.BadgePermission.RETURN_WITH_GIFT,
+				assertThrows(com.digithink.zsretail.store.exception.TillRightRequiredException.class, () -> giveBack(ticket, 0)).getAction());
+		assertEquals(returnsBefore, savedReturns.size(), "nothing written");
+		ExchangeRequestDTO swap = request(ticket, none(), b);
+		int tickets = f.headers.size();
+		assertEquals(com.digithink.zsretail.core.model.enumeration.BadgePermission.RETURN_WITH_GIFT,
+				assertThrows(com.digithink.zsretail.store.exception.TillRightRequiredException.class,
+						() -> exchange.exchange(swap, f.cashier)).getAction(), "the same for an exchange");
+		assertEquals(tickets, f.headers.size());
+		assertEquals(Arrays.asList(ref, ref, ref), giftsAsked);
+		giveBack(ticket, 1);
+		giftsAsked.clear();
+		giveBack(ticket, 0);
+		assertEquals(Arrays.asList(), giftsAsked, "the gift is returned: any return");
+
+		// a free gift: its free line under the offer; the paid piece of the same item is another line
+		refuseGift = false;
+		ProcessSaleRequestDTO.SaleLineDTO withFree = SaleFixture.line(b, "1");
+		withFree.setFreeQuantity(1);
+		withFree.setFreePromotionId(80L);
+		SalesHeader free = f.sales.processCompleteSale(f.request(SaleFixture.line(a, "2"), withFree), f.cashier);
+		free.setSalesNumber("FREE");
+		assertEquals(3, f.linesOf(free).size());
+		giveBack(free, 1);
+		assertEquals(Arrays.asList("RETURN of FREE"), giftsAsked);
+		ProcessReturnRequestDTO both = new ProcessReturnRequestDTO();
+		both.setTicketNumber("FREE");
+		both.setReturnType(ReturnType.RETURN_VOUCHER);
+		both.setReturnLines(new ArrayList<>());
+		for (int index : new int[] { 0, 2 }) {
+			ProcessReturnRequestDTO.ReturnLineDTO line = new ProcessReturnRequestDTO.ReturnLineDTO();
+			line.setSalesLineId(f.linesOf(free).get(index).getId());
+			line.setQuantity(BigDecimal.ONE);
+			both.getReturnLines().add(line);
+		}
+		giftsAsked.clear();
+		returns.processReturn(both, f.cashier);
+		assertEquals(Arrays.asList(), giftsAsked, "the gift in the same return");
+
+		// a ticket with a promotion that is no linked offer: never asked
+		f.promotion(81, "PLAIN");
+		ProcessSaleRequestDTO.SaleLineDTO plain = progressive(b, "2", 25.0);
+		plain.setPromotionId(81L);
+		SalesHeader other = f.sales.processCompleteSale(f.request(SaleFixture.line(a, "2"), plain), f.cashier);
+		other.setSalesNumber("PLAIN");
+		giveBack(other, 0);
+		assertEquals(Arrays.asList(), giftsAsked);
 	}
 
 	/** A line the till sends for a progressive promotion: one amount, no percentage. */

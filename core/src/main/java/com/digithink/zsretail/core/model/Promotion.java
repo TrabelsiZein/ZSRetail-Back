@@ -184,6 +184,26 @@ public class Promotion extends _BaseEntity {
 	private Set<PromotionTarget> targets;
 
 	/**
+	 * 3.12.0, the linked offers (docs/modules/promotion.md, "Linked offers"): the parts of a promotion of scope LINKED: the
+	 * articles to buy and the articles the gift is taken from, each a list of rows (a level and a code). Empty for every
+	 * other promotion (PromotionLinkedRule). LAZY: read by the engine only for a linked offer. Locked once the promotion is
+	 * used in a sale.
+	 */
+	@ElementCollection(fetch = FetchType.LAZY)
+	@CollectionTable(
+		name = "promotion_part",
+		joinColumns = @JoinColumn(name = "promotion_id"),
+		foreignKey = @ForeignKey(name = "fk_promotion_part_promotion"))
+	@BatchSize(size = 100)
+	@lombok.ToString.Exclude
+	@lombok.EqualsAndHashCode.Exclude
+	private Set<PromotionPart> parts;
+
+	/** 3.12.0, the linked offers: what the till calls the gift ("une ceinture"); null: the promotion's name. */
+	@Column(name = "gift_label", length = 100)
+	private String giftLabel;
+
+	/**
 	 * Optional cross-product benefit target (QUANTITY_PROMOTION only).
 	 * When set, the benefit (percentage / fixed / free units) applies to THIS
 	 * item instead of the purchased one: "buy N of <target> → benefit on getItem".
@@ -402,6 +422,11 @@ public class Promotion extends _BaseEntity {
 	/** For the loyalty members only. */
 	public static boolean isForMembers(Promotion promotion) {
 		return Boolean.TRUE.equals(promotion.getMemberOnly());
+	}
+
+	/** 3.12.0: a linked offer (scope LINKED): its articles are in its parts, the cart pass gives its gift (PromotionGifts). */
+	public static boolean isLinked(Promotion promotion) {
+		return promotion != null && promotion.getPromotionType() == PromotionType.LINKED_OFFER;
 	}
 
 	/** 3.12.0, topic 4c: a fixed amount taken on each paid piece of the line. */

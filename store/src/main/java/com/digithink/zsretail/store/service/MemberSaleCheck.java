@@ -51,6 +51,9 @@ import com.digithink.zsretail.store.exception.MemberSaleRefusal;
  * depends on the other lines of the cart): a line of it with a discount larger than the server's own by more than one
  * millime is refused, PROMOTION_SALE_PRICE_CHANGED (the same params); a table bill with such a line is not paid in parts,
  * PROMOTION_SALE_SPLIT. Both through {@link MemberSaleRefusal}: 409 {error, code, params}, no event.
+ * <p>
+ * 3.12.0, the linked offers: the same for a ticket carrying one (a line at its percentage, or the free pieces it gives): the
+ * gift depends on the other lines of the cart.
  */
 @Service
 public class MemberSaleCheck {
@@ -123,7 +126,7 @@ public class MemberSaleCheck {
 		}
 		boolean forMembers = carried.values().stream().anyMatch(Promotion::isForMembers);
 		if (!forMembers && carried.values().stream().noneMatch(MemberSaleCheck::pricedAgain)) {
-			return; // no member price, no progressive promotion, no amount per piece: saved as before 3.10.0
+			return; // no member price, no progressive promotion, no amount per piece, no linked offer: saved as before 3.10.0
 		}
 		if (forMembers) {
 			checkMember(request, paying, carried, held);
@@ -191,6 +194,10 @@ public class MemberSaleCheck {
 			Deque<PriceCalculateResponseDTO> ofItem = answers.get(line.getItemId());
 			PriceCalculateResponseDTO answer = ofItem == null ? null : ofItem.poll();
 			Promotion promotion = promotionOf(line, carried);
+			Promotion gift = free(line) > 0 && line.promotionOfFreeLine() != null ? carried.get(line.promotionOfFreeLine()) : null;
+			if (Promotion.isLinked(gift)) { // 3.12.0: its free pieces are the gift of a linked offer
+				promotion = gift;
+			}
 			if (promotion == null || !Promotion.isForMembers(promotion) && !pricedAgain(promotion)) {
 				continue;
 			}
@@ -222,10 +229,11 @@ public class MemberSaleCheck {
 
 	/**
 	 * A public promotion whose line discount the server works out again at the save: a progressive one (it depends on the whole
-	 * cart) and, topic 4c, a fixed amount per piece (it depends on the line's paid pieces).
+	 * cart), topic 4c, a fixed amount per piece (it depends on the line's paid pieces), and a linked offer (its gift depends on
+	 * the other lines).
 	 */
 	static boolean pricedAgain(Promotion promotion) {
-		return PromotionStepsRule.progressive(promotion) || Promotion.isPerPiece(promotion);
+		return PromotionStepsRule.progressive(promotion) || Promotion.isPerPiece(promotion) || Promotion.isLinked(promotion);
 	}
 
 	/** A price that no longer holds: the till's fault or the clock's, for the server log only. */
@@ -246,9 +254,9 @@ public class MemberSaleCheck {
 	 */
 	public void checkSplit(SalesHeader table, List<SalesLine> tableLines, SplitTicketDiscount.Share share) {
 		for (SalesLine line : tableLines) { // 3.12.0, topic 3: a part would keep amounts worked out for the whole table
-			if (PromotionStepsRule.progressive(line.getPromotion())) {
-				throw new MemberSaleRefusal(PROMOTION_SPLIT, "This table has a progressive promotion (" + line.getPromotion().getCode()
-						+ "): it is paid at once.", "promotionName", line.getPromotion().getName());
+			if (PromotionStepsRule.progressive(line.getPromotion()) || Promotion.isLinked(line.getPromotion())) {
+				throw new MemberSaleRefusal(PROMOTION_SPLIT, "This table has a promotion worked out on all its lines ("
+						+ line.getPromotion().getCode() + "): it is paid at once.", "promotionName", line.getPromotion().getName());
 			}
 		}
 		Promotion found = null;

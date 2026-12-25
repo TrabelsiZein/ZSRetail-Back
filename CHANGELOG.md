@@ -7,6 +7,22 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.12.0 — in progress (branch `release/3.12.0`, opened from tag `v3.11.0` on 2026-12-22)
 
 ### Features
+- **Linked offers, back end** (topic 4b): "for N pieces of A, one piece of B free or at a percentage", A and B each a list of
+  articles, ERP item numbers, familles, sous-familles, sections, catégories or divisions. A new kind of promotion (scope
+  `LINKED`, type `LINKED_OFFER`, its articles in `parts`, `giftLabel`), public only; today's "buy A, get B" is not changed.
+  Given once the cart is priced: one piece of B per N of A, repeated; a piece is never both bought and given (A and B the same
+  group, N = 2, -50 %: 60 + 40 + 30 pay 115, 6 pieces at 60 pay 300); the gift is the cheapest piece of B (60 + 40 of A, 80 + 50
+  of B at -50 %: 205), never on a line an "N+M", a progressive promotion or a "buy A, get B" has; a discount typed by hand on
+  the cheapest piece: no gift, and the answer says it; a piece whose own price is lower keeps it and the offer is used. The
+  cart's answer says the gift on its line (`giftQuantity`, `giftPercentage`) and what each offer did (`linkedOffers`). The
+  sale save prices such a ticket again (409 `PROMOTION_SALE_PRICE_CHANGED`), a table's bill with one is paid at once. Refused
+  at the save: 400 `PROMOTION_LINKED_PART`, `PROMOTION_LINKED_BENEFIT`, `PROMOTION_LINKED_NOT_ALLOWED`. A store below 3.12.0
+  never receives one from its headoffice. Nothing moves without one: the recorder is byte for byte the same, no query added to
+  a cart (`docs/modules/promotion.md`, "Linked offers"). No screen yet.
+- **A return without the gift: a new till right** (`RETURN_WITH_GIFT`, `till:return-with-gift`): on a ticket that holds the
+  gift of a linked offer, the return or the exchange of any other line asks it while a gift is not returned (403
+  `TILL_RIGHT_REQUIRED`, the badge's grant as `giftGrant`). ADMIN and RESPONSIBLE, not the cashier
+  (`docs/modules/badge-permissions.md`, "A return without the gift").
 - **A fixed amount per piece, back end** (topic 4c): a promotion's fixed amount is taken once for the line, as before, or, with
   `discountPerPiece`, on each paid piece of the line: 3 x 20 with 5 off pay 45 per piece, 55 once for the line. A quantity not
   whole in proportion, never more than the line pays. Compared in money as any fixed amount: against an ERP discount, between
@@ -257,6 +273,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.
 
 ### DB script
+- Section `promotion-linked`: the table `promotion_part` (the articles of a linked offer: to buy, the gift) and the column
+  `promotion.gift_label`, empty for every promotion of before. On a store and on a headoffice, before the WAR.
+- Section `return-with-gift-right`: `till:return-with-gift` for the roles ADMIN and RESPONSIBLE of a store that hold
+  `till:make-return`. Run again, it gives the right back to those two roles.
 - Section `promotion-per-piece`: the column `promotion.discount_per_piece`, empty for every promotion of before (once for the
   line), on a store and on a head office. **A database already at 3.12.0 runs the script again before the back end** (a read of
   a promotion names the column).

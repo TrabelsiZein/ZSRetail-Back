@@ -131,4 +131,14 @@ public class PriceCalculateResponseDTO {
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double discountAmountPerPiece;
+
+	/**
+	 * 3.12.0, the linked offers: the pieces of this line that are the gift of a linked offer. Free: they are in freeQuantity,
+	 * under freePromotionId. At a percentage (giftPercentage): the line's discountAmount holds it, one amount for the line under
+	 * the offer's promotionId, with what the line's other pieces take off. Absent for every other line.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Integer giftQuantity;
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double giftPercentage;
 }

@@ -87,6 +87,8 @@ class TillRightsEndToEndTest {
 	private MockMvc mvc;
 	/** 3.9.1: the return asks the right of its type too (off: the matrix of MAKE_RETURN alone). */
 	private boolean types;
+	/** 3.12.0, the linked offers: the return gives back another line of a ticket whose gift is not returned. */
+	private boolean gift;
 	/** 3.4.0, event log step 3: the events of the badge and of the refused requests. */
 	private final com.digithink.zsretail.core.support.InMemoryEventLog events = new com.digithink.zsretail.core.support.InMemoryEventLog();
 
@@ -193,6 +195,10 @@ class TillRightsEndToEndTest {
 				if (types) {
 					rights.guard.checkReturnType(request, BadgePermission.ISSUE_RETURN_VOUCHER, user,
 							openSessions.get(user.getId()), "RETURN of " + request.getTicketNumber());
+				}
+				if (gift) {
+					rights.guard.checkReturnWithGift(request, user, openSessions.get(user.getId()),
+							"RETURN of " + request.getTicketNumber());
 				}
 				ReturnHeader done = new ReturnHeader();
 				done.setId(200L);
@@ -437,6 +443,32 @@ class TillRightsEndToEndTest {
 		cashier.setAppRole(role("POS_USER"));
 		assertEquals(200, request(RETURN, scan(responsible, RETURN)).getStatus(), "one scan, the owner holds both");
 		assertEquals(BadgePermission.ISSUE_RETURN_VOUCHER, lastRow().getFunctionality());
+	}
+
+	@Test
+	@DisplayName("3.12.0, the linked offers: a return without the gift by a cashier holding MAKE_RETURN only: 403 RETURN_WITH_GIFT (a"
+			+ " TILL_RIGHT_REFUSED event), then a badge's grant as giftGrant passes; a badge at the opening is enough; a role holding it passes")
+	void returnWithGift() throws Exception {
+		gift = true;
+		logged = cashier;
+		cashier.setAppRole(role("POS_USER", RETURN));
+		assertRefused(request(RETURN, null), BadgePermission.RETURN_WITH_GIFT, "NO_GRANT");
+		assertTrue(events.only("TILL_RIGHT_REFUSED").getDetails().contains("Retourner un article sans le cadeau de son offre"),
+				events.only("TILL_RIGHT_REFUSED").getDetails());
+
+		Map<String, Object> request = returnRequest(null);
+		request.put("giftGrant", scan(responsible, BadgePermission.RETURN_WITH_GIFT));
+		assertEquals(200, send("/return-header/process-return", request).getStatus());
+		assertEquals(GrantedBy.BADGE, lastRow().getGrantedBy());
+		assertEquals(BadgePermission.RETURN_WITH_GIFT, lastRow().getFunctionality());
+
+		cashier.setAppRole(role("POS_USER"));
+		assertEquals(200, request(RETURN, scan(responsible, RETURN)).getStatus(), "one scan, the owner holds both");
+		assertEquals(BadgePermission.RETURN_WITH_GIFT, lastRow().getFunctionality());
+
+		cashier.setAppRole(role("POS_USER", RETURN, BadgePermission.RETURN_WITH_GIFT));
+		assertEquals(200, request(RETURN, null).getStatus());
+		assertEquals(GrantedBy.ROLE, lastRow().getGrantedBy());
 	}
 
 	@Test

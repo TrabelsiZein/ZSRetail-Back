@@ -203,11 +203,13 @@ public class TillRightsGuard {
 	/**
 	 * 3.12.0, topic 3: a line at a progressive promotion: its amount depends on the whole cart, as the price of a line a "buy N,
 	 * get M free" has (the engine keeps it there when the cart then pays less; the sale save prices it again, MemberSaleCheck).
-	 * The promotion is one the save has read already.
+	 * The promotion is one the save has read already. And a line at the percentage of a linked offer: one amount for the line,
+	 * its gift's and what its other pieces take off.
 	 */
 	private boolean progressiveLine(ProcessSaleRequestDTO.SaleLineDTO line) {
 		return PROMOTION.equals(line.getDiscountSource()) && line.getPromotionId() != null
-				&& promotionRepository.findById(line.getPromotionId()).filter(PromotionStepsRule::progressive).isPresent();
+				&& promotionRepository.findById(line.getPromotionId())
+						.filter(p -> PromotionStepsRule.progressive(p) || com.digithink.zsretail.core.model.Promotion.isLinked(p)).isPresent();
 	}
 
 	/** The line's discount is less than its item's of now: by the percentage, else by the amount. */
@@ -316,12 +318,27 @@ public class TillRightsGuard {
 	 */
 	public void checkReturnType(ProcessReturnRequestDTO request, BadgePermission action, UserAccount user,
 			CashierSession session, String ref) {
+		checkWithReturn(request, action, request.getTypeGrant(), user, session, ref);
+	}
+
+	/**
+	 * 3.12.0, the linked offers: a return that gives back another line of a ticket while a gift of that ticket is not returned
+	 * (GiftReturnRule), after {@link #checkReturn} in the same request: RETURN_WITH_GIFT, as {@link #checkReturnType}: the
+	 * role, else the badge that authorised this very return, else the grant of its own scan ({@code giftGrant}); else 403
+	 * naming it.
+	 */
+	public void checkReturnWithGift(ProcessReturnRequestDTO request, UserAccount user, CashierSession session, String ref) {
+		checkWithReturn(request, BadgePermission.RETURN_WITH_GIFT, request.getGiftGrant(), user, session, ref);
+	}
+
+	private void checkWithReturn(ProcessReturnRequestDTO request, BadgePermission action, String token, UserAccount user,
+			CashierSession session, String ref) {
 		TillGrant used = request.getReturnGrantUsed();
 		if (used != null && !badgeService.roleHolds(user, action) && badgeService.roleHolds(used.getBadgeOwner(), action)) {
 			badgeService.logBadgePass(used.getScannedBy(), used.getBadgeOwner(), used.getBadgeCode(), action, idOf(session));
 			return;
 		}
-		require(action, request.getTypeGrant(), null, user, session, ref, EnumSet.noneOf(BadgePermission.class));
+		require(action, token, null, user, session, ref, EnumSet.noneOf(BadgePermission.class));
 	}
 
 	/**

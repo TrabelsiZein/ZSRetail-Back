@@ -4,11 +4,12 @@ The design of 3.1.0 (till authorisation, steps S to E). A till right belongs to 
 lends its owner's role rights at the till; the server checks the rights on the requests that do the actions, and logs
 every pass. The history of the steps is at the end.
 
-## The ten actions
+## The eleven actions
 
 Five since 3.1.0 (step C: `BadgePermission.STEP_C`), the sixth, `CASH_MOVEMENT`, since 3.2.0 (POS machines step 5:
 `cash-sessions.md`, "Cash movements"), `REMOVE_LINE` and `EMPTY_CART` since 3.6.0 (`BadgePermission.CART`, below),
-`CASH_REFUND` and `ISSUE_RETURN_VOUCHER` since 3.9.1 (`BadgePermission.RETURN_TYPES`, "A return's type" below).
+`CASH_REFUND` and `ISSUE_RETURN_VOUCHER` since 3.9.1 (`BadgePermission.RETURN_TYPES`, "A return's type" below),
+`RETURN_WITH_GIFT` since 3.12.0 ("A return without the gift" below).
 
 `BadgePermission` (core) is the one registry: the constant name is what the database stores and what the till sends,
 `key()` the role permission, `checkedOnRequest()` whether one request does the action (step D). `GET /config` serves
@@ -21,12 +22,32 @@ list of its own (labels: i18n `pos.badge.permissions.<code lower case>`).
 | `MAKE_RETURN` | `till:make-return` | the till's Returns button and the return screen; the one right of an exchange that gives nothing back | `process-return`, `/exchange` |
 | `CASH_REFUND` (3.9.1) | `till:cash-refund` | "Traiter le retour" with the cash refund, on top of `MAKE_RETURN` | `process-return` (`TillRightsGuard.checkReturnType`) |
 | `ISSUE_RETURN_VOUCHER` (3.9.1) | `till:issue-return-voucher` | "Traiter le retour" with the voucher, and "Valider l'échange" when its rest is kept as a voucher, on top of `MAKE_RETURN` | `process-return`, `/exchange` (the same) |
+| `RETURN_WITH_GIFT` (3.12.0) | `till:return-with-gift` | a return or an exchange of a line of a ticket that holds the gift of a linked offer, while that gift is not returned, on top of `MAKE_RETURN` | `process-return`, `/exchange` (`TillRightsGuard.checkReturnWithGift`) |
 | `APPLY_LINE_DISCOUNT` | `till:apply-line-discount` | the line discount dialog (till) | each manual line discount of a sale or pending request (3.12.0: a discount per item changed while the cart was open is no right: 409 `ITEM_DISCOUNT_CHANGED`, `pricing.md`) |
 | `APPLY_TOTAL_DISCOUNT` | `till:apply-total-discount` | the total discount dialog (payment page) | the manual header discount of a sale or pending request |
 | `CLOSE_SESSION_WITH_DISCREPANCY` | `till:close-session-with-discrepancy` | closing a session whose counted cash differs from the expected cash | the close |
 | `CASH_MOVEMENT` (3.2.0) | `till:cash-movement` | the till's "Mouvement de caisse" (cash out of / into the drawer) | `POST /cash-movement` (`TillRightsGuard.checkCashMovement`: the role, else the grant; the movement keeps who authorised it) |
 | `REMOVE_LINE` (3.6.0) | `till:remove-line` | a cart line's bin; the minus button at a quantity of 1 or less (the line goes) | no |
 | `EMPTY_CART` (3.6.0) | `till:empty-cart` | "Vider le panier" (after its confirmation); a held ticket taken back while the cart has lines | no |
+
+### A return without the gift (3.12.0)
+
+A linked offer gives a piece for other pieces bought (`promotion.md`, "Linked offers"). On a ticket that holds such a gift,
+giving back any other line while a gift is not returned asks `RETURN_WITH_GIFT`: the customer would keep the gift without
+what bought it. The gift of a ticket is a line whose promotion is a linked offer (the free line, or the line at the offer's
+percentage); it is returned when every piece of it is, by the returns of before and this one together. The gift alone, or a
+return that holds every gift of the ticket, asks nothing more than any return.
+
+- The right is checked after `MAKE_RETURN` in the same request, as a return's type: the logged user's role holds it; else
+  the badge that authorised this return belongs to a role that holds it (one scan is enough); else the grant of its own scan,
+  sent as `giftGrant` in the return's body (`returnRequest.giftGrant` for an exchange); else 403 `TILL_RIGHT_REQUIRED`
+  with `action: RETURN_WITH_GIFT`, nothing written.
+- A ticket of another store (exchange): the same rule, the gifts known by the promotion codes of its lines that are linked
+  offers in this store.
+- ADMIN and RESPONSIBLE of a new store database, never POS_USER; ADMIN of every store at each start
+  (`GIFT_RETURN_PERMISSIONS`); the roles ADMIN and RESPONSIBLE of a database of before that hold `till:make-return`: from
+  `db/3.12.0/update.sql`, section `return-with-gift-right` (run again, it gives the right back to those two roles when it
+  was taken off: take it off after the last run). Label: "Retourner un article sans le cadeau de son offre".
 
 ### A return's type (3.9.1, ZEN)
 

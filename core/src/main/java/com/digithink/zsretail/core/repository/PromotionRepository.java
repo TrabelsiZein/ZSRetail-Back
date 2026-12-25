@@ -184,9 +184,11 @@ public interface PromotionRepository extends _BaseRepository<Promotion, Long> {
 
 	/**
 	 * Active cross-product promotions (benefit lands on getItem, or 3.1.0 on any variant of getNavItemNo, instead of
-	 * the purchased product), valid today. Evaluated only by the cart pass.
+	 * the purchased product), valid today. Evaluated only by the cart pass. 3.12.0: and the linked offers (scope LINKED),
+	 * which only the cart pass gives too: the same query, none more for a cart.
 	 */
-	@Query("SELECT p FROM Promotion p WHERE p.active = true AND (p.getItem IS NOT NULL OR p.getNavItemNo IS NOT NULL) "
+	@Query("SELECT p FROM Promotion p WHERE p.active = true AND (p.getItem IS NOT NULL OR p.getNavItemNo IS NOT NULL "
+		+ "OR p.scope = com.digithink.zsretail.core.model.enumeration.PromotionScope.LINKED) "
 		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
 		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today) "
 		+ "ORDER BY p.priority DESC")

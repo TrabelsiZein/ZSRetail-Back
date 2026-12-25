@@ -403,6 +403,43 @@ class PromotionCartSpeedTest {
 	}
 
 	@Test
+	@DisplayName("The linked offers, 12 \"for N pieces of A, one piece of B\" (each group buys the next one's gift, half free, half at a"
+			+ " percentage) and one on all the 60 items: alone; with 12 progressive, 12 \"N+M\", 12 percentages tied, 12 \"buy A, get B\""
+			+ " and half of the items at their own %: under 150 ms")
+	void linkedOffers() {
+		most = 150;
+		for (int o = 0; o < OFFERS; o++) {
+			Promotion p = f.linked("lié " + o, 1 + o % 3, o % 2 == 0 ? null : Double.valueOf(20 + 5 * o));
+			for (long id : group(o)) {
+				f.part(p, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.BUY,
+						com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+			}
+			for (long id : group((o + 1) % OFFERS)) {
+				f.part(p, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT,
+						com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+			}
+		}
+		Promotion all = f.linked("lié, tout", 4, 50.0); // A and B the same 60 articles
+		for (long id = 1; id <= LINES; id++) {
+			for (com.digithink.zsretail.core.model.enumeration.PromotionPartRole role
+					: com.digithink.zsretail.core.model.enumeration.PromotionPartRole.values()) {
+				f.part(all, role, com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+			}
+		}
+		assertFast("13 linked offers");
+		progressiveOffers();
+		freeOffers();
+		for (int o = 0; o < OFFERS; o++) {
+			f.onGroup(f.percent("% " + o, PromotionScope.ITEM_GROUP, 10 + 3 * o), group(o));
+		}
+		crossOffers();
+		for (long id = 1; id <= LINES; id += 2) {
+			f.itemDiscount("I" + id, 5 + (int) (id % 50));
+		}
+		assertFast("13 linked offers, all of it");
+	}
+
+	@Test
 	@DisplayName("Topic 3 (B), one group that shares everything: three progressive promotions, three \"N+M\", a percentage and an amount on all the items, half at their own %: 60 lines, 20, 8, 5: under 150 ms")
 	void progressiveOneGroup() {
 		most = 150;

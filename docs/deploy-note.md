@@ -408,13 +408,17 @@ To know:
 
 ## The new promotions of 3.12.0: the script first, the stores older than 3.12.0
 
-The progressive promotion and the fixed amount per piece (`docs/modules/promotion.md`).
+The progressive promotion, the fixed amount per piece and the linked offers (`docs/modules/promotion.md`).
 
-- **The script before the WAR**, on a store and on a head office: the sections `promotion-progressive` and `promotion-per-piece`
-  of `db/3.12.0/update.sql` add columns to `promotion` that every read of a promotion names. A database already at 3.12.0 runs
-  the script again (it can be run twice).
+- **The script before the WAR**, on a store and on a headoffice: the sections `promotion-progressive`, `promotion-per-piece`
+  and `promotion-linked` of `db/3.12.0/update.sql` add columns to `promotion` that every read of a promotion names, and the
+  table `promotion_part`. A database already at 3.12.0 runs the script again (it can be run twice).
+- **The new till right `till:return-with-gift`** (a return of a line of a ticket whose gift is not returned): the section
+  `return-with-gift-right` gives it to the roles ADMIN and RESPONSIBLE of a store that hold `till:make-return`; a cashier asks
+  a responsible's badge. A store that wants its cashiers to do it alone gives the right on the Roles page. Run again, the
+  section gives it back to those two roles.
 - **A store older than 3.12.0 never receives one of these promotions from its headoffice**: it could not read a progressive
-  promotion, and it would take an amount per piece once for the line. Its code goes to it as removed; the page of the
+  promotion nor a linked offer, and it would take an amount per piece once for the line. Its code goes to it as removed; the page of the
   promotion's stores names the stores that do not receive it; the store gets it by itself at its first heartbeat after its
   upgrade. Upgrade the headoffice first, as always.
 - **Nothing of today moves**: a fixed amount without "per piece" is taken once for the line, as before.

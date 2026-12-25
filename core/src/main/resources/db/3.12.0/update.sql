@@ -259,6 +259,37 @@ IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'disc
 GO
 -- <<< section promotion-per-piece
 
+-- >>> section promotion-linked
+-- 3.12.0, the linked offers (docs/modules/promotion.md, "Linked offers"), a store and a head office: the parts of a promotion
+-- of scope LINKED (the articles to buy, the articles the gift is taken from), one row for each level and code, and the gift's
+-- label. No promotion of before is written. In Hibernate's form (PromotionLinkedRuleTest). Can be run again.
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND OBJECT_ID(N'promotion_part', N'U') IS NULL
+	create table promotion_part (promotion_id bigint not null, code varchar(255) not null,
+		target_level varchar(30) not null, part varchar(10) not null, primary key (promotion_id, code, target_level, part));
+GO
+IF OBJECT_ID(N'promotion_part', N'U') IS NOT NULL AND OBJECT_ID(N'fk_promotion_part_promotion', N'F') IS NULL
+	alter table promotion_part add constraint fk_promotion_part_promotion foreign key (promotion_id) references promotion;
+GO
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'gift_label') IS NULL
+	alter table promotion add gift_label varchar(100);
+GO
+-- <<< section promotion-linked
+
+-- >>> section return-with-gift-right
+-- 3.12.0, the linked offers (docs/modules/badge-permissions.md): the till right "Retourner un article sans le cadeau de son
+-- offre" (till:return-with-gift), given to the roles ADMIN and RESPONSIBLE of a store where they lack it (a role that holds
+-- till:make-return: no role of a head office does). Never POS_USER: a cashier asks the responsible's badge. Can be run again:
+-- a role it was taken from on the Roles page gets it back only if this script runs again (as till:cash-movement, 3.2.0). A
+-- new store database gets it from the application (ZZDataInitializer), ADMIN of every store at each start.
+IF OBJECT_ID(N'app_role_permission', N'U') IS NOT NULL AND OBJECT_ID(N'app_role', N'U') IS NOT NULL
+	INSERT INTO app_role_permission (role_id, permission_key)
+	SELECT r.id, N'till:return-with-gift' FROM app_role r
+	WHERE r.name IN (N'ADMIN', N'RESPONSIBLE')
+		AND EXISTS (SELECT 1 FROM app_role_permission p WHERE p.role_id = r.id AND p.permission_key = N'till:make-return')
+		AND NOT EXISTS (SELECT 1 FROM app_role_permission p WHERE p.role_id = r.id AND p.permission_key = N'till:return-with-gift');
+GO
+-- <<< section return-with-gift-right
+
 -- >>> section release-notes
 -- What the application shows of 3.12.0 (French), written again at each run. Empty until a step tells the users
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
