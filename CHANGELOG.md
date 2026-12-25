@@ -223,6 +223,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   word. A typed discount and the lines of a "buy N, get M free" are not concerned (`docs/modules/pricing.md`).
 
 ### Config
+- `signin.reset-admin=<value>` (store and head office, absent by default): a forgotten password of `admin`. At the next start the user has the
+  installation's password again, is active, and chooses a new one at the sign-in; each value works once; said in the log and the Journal.
 - `signin.factory-passwords` (store and head office, false by default): true keeps the passwords given at the installation, on a developer's machine
   only. Nothing to add to a customer's outside file.
 - `apirights.mode` (store and head office, LOG by default, or REFUSE): the rights of the API. Nothing to add to an outside file.
@@ -232,6 +234,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.
 
 ### DB script
+- Section `admin-reset`, the table `admin_reset` (store and head office): the values of `signin.reset-admin` already used. A database that already
+  has 3.12.0: run the script again, or let the application make the table at its start.
 - Section `sign-in-key`, the table `sign_in_key` (store and head office). The application writes its one row itself. A database that already has
   3.12.0: run the script again.
 - `db/3.12.0/update.sql`, section `headoffice-word`: the name saved with a ticket template received from the head office (shown on the

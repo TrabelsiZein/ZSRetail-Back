@@ -69,6 +69,31 @@ public final class FactoryAccounts {
 				+ user.getAppRole().getId() + " " + user.getBadgeCode()).sorted().collect(Collectors.toList());
 	}
 
+	/** signin.reset-admin: admin, switched off, their password forgotten, comes back; each value works once. */
+	public void forgottenByAdmin(String own) {
+		AdminReset reset = context.getBean(AdminReset.class);
+		String before = path.signIn("admin", own);
+		UserAccount admin = path.account("admin");
+		admin.setActive(false);
+		path.users.save(admin);
+		List<String> others = rows().stream().filter(row -> !row.startsWith("admin ")).collect(Collectors.toList());
+		reset.atStart(); // no line in the file: nothing
+		assertEquals("403", path.value(path.signInAnswer("admin", FactoryPasswords.OF_ADMIN), "code"), "an ordinary refusal");
+
+		reset.reset("2026-12-25");
+		assertEquals(401, path.call("GET /general-setup", before).getStatus(), "the sign-in of before ends");
+		choosesFirst("admin", FactoryPasswords.OF_ADMIN, "Own-Pass-8");
+		assertEquals(others, rows().stream().filter(row -> !row.startsWith("admin ")).collect(Collectors.toList()));
+
+		reset.reset("2026-12-25"); // the line left in the file, at the next start
+		assertNotNull(path.signIn("admin", "Own-Pass-8"));
+		reset.reset("2026-12-26");
+		choosesFirst("admin", FactoryPasswords.OF_ADMIN, "Own-Pass-9");
+		reset.reset("2026-12-25"); // an older one never works again
+		reset.reset(String.join("", java.util.Collections.nCopies(65, "x")));
+		assertNotNull(path.signIn("admin", "Own-Pass-9"));
+	}
+
 	/** Refused everywhere with the password of the installation, then their own one: the token of the sign-in with it. */
 	public String choosesFirst(String login, String given, String own) {
 		MockHttpServletResponse refused = path.signInAnswer(login, given);

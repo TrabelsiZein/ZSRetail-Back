@@ -64,7 +64,8 @@ On this PC `devenv\build.ps1` does the same for the dev instances (`C:\zsretail-
 - **The passwords given at the installation** (3.12.0, `modules/sign-in.md`): a new installation has the user `admin` alone, who chooses a
   password at the first sign-in, then creates the others. *An existing one*: `admin` and `responsible` still on such a password are asked for a new
   one at their next sign-in: **tell the customer before the update, and have them keep it safe**; `cashier` goes on, with a warning on the Users
-  page. Never `signin.factory-passwords=true` at a customer's.
+  page. Never `signin.factory-passwords=true` at a customer's. *admin's password forgotten*: `signin.reset-admin=<the day>` in the outside
+  file, restart, sign in with the installation's password, choose a new one, remove the line.
 - **`apirights.mode`** (optional, LOG): the log names, once a day, who changed something without the right of its page (`Rights of the API`); nothing
   is refused. Not needed in an outside file. REFUSE only after the logs were read (`modules/api-rights.md`).
 - **The page number (from 3.12.0): when to raise it.** The POS page has a number of its own, apart from the version: `PAGE_NUMBER` in the

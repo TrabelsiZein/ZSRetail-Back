@@ -65,7 +65,12 @@ them, those of older versions too).
 - The event `PASSWORD_CHANGED` says that the user chose it at the sign-in. A wrong password there is a refused sign-in, as at `/login`.
 - **`signin.factory-passwords=true`** keeps them all, nothing asked nor shown: a developer's machine and tests only (`configs/local`), one
   WARN line at each start.
-- **The only administrator forgot their password**: nothing exists for it yet. Another user with the right of the Users page gives a new one.
+- **The only administrator forgot their password** (another user with the right of the Users page gives a new one, when there is one): a line
+  **`signin.reset-admin=<value>`** in the outside file and a restart (`AdminReset`). The user `admin` has the installation's password again, is
+  active, and chooses a new one at the sign-in; their sign-ins still open end. Only who has the server can write it.
+  - **Each value works once** (table `admin_reset`): the day, for example. The line left there does nothing more; another value resets again. Remove it.
+  - One WARN line in the log says what was done or not; the Journal has `PASSWORD_CHANGED` (and `USER_ENABLED`), without a user.
+  - Their role is not changed, and a user `admin` who was deleted is not made again (the log says it).
 - The dev scripts (`devenv/api.ps1`) give `admin` a dev password at the first sign-in and create the responsible and the cashier they use.
 
 ## Without a sign-in
@@ -120,5 +125,5 @@ address closed on one entity).
   responsible and an administrator, on a store alone, a store of a headoffice, a store with an ERP, a headoffice without and with an ERP. The badge
   and the visit on the first.
 - `FactoryAccountsTest` (store and headoffice, `core.security.FactoryAccounts`): an empty database until the first sale of a cashier the
-  administrator created; a store of before with its three users. `FactoryPasswordsTest`: the rules.
+  administrator created; a store of before with its three users; the reset of admin. `FactoryPasswordsTest`: the rules.
 - `SignInKeyTest`, `JwtTokensTest`, `TokenRefusalTest`. Front: `tools/sign-in-check.mjs`.

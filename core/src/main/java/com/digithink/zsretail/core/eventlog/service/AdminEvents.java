@@ -135,6 +135,18 @@ public class AdminEvents implements GeneralSetupChangeListener {
 						+ " choisi à la connexion, à la place de celui donné à l'installation"))));
 	}
 
+	/** 3.12.0: admin given the password of the installation again, at a start (AdminReset): nobody is signed in. */
+	public void adminReset(UserAccount u, boolean wasOff) {
+		run("PASSWORD_CHANGED", () -> {
+			eventLog.write(NewEvent.of(EventCode.PASSWORD_CHANGED).subject(u.getId(), u.getUsername())
+					.details(AccessEvents.sentence("Mot de passe de " + who(u) + " remis à celui de l'installation au démarrage de"
+							+ " l'application (ligne signin.reset-admin du fichier de configuration)")));
+			if (wasOff) {
+				status(u, true);
+			}
+		});
+	}
+
 	private void status(UserAccount u, boolean active) {
 		eventLog.write(NewEvent.of(active ? EventCode.USER_ENABLED : EventCode.USER_DISABLED).subject(u.getId(), u.getUsername())
 				.details(AccessEvents.sentence("Utilisateur " + who(u) + (active ? " réactivé" : " désactivé"))));

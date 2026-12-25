@@ -29,6 +29,7 @@ class FactoryAccountsTest {
 			accounts.create(admin, "sami", "ADMIN");
 			assertNotNull(accounts.path.signIn("sami", SignInPath.password("sami")));
 			assertEquals(Collections.emptyList(), accounts.shown(admin));
+			accounts.forgottenByAdmin("Own-Pass-1");
 		});
 	}
 }

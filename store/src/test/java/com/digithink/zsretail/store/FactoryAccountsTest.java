@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import com.digithink.zsretail.core.config.PosPageNumber;
+import com.digithink.zsretail.core.eventlog.repository.EventLogEntryRepository;
 import com.digithink.zsretail.core.model.Customer;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.PaymentMethod;
@@ -71,6 +73,11 @@ class FactoryAccountsTest {
 			accounts.create(admin, "amel", "POS_USER");
 			assertNotNull(accounts.path.signIn("sami", SignInPath.password("sami")));
 			sells(accounts.path, context, accounts.path.signIn("amel", SignInPath.password("amel")));
+			accounts.forgottenByAdmin("Own-Pass-1");
+			List<String> journal = context.getBean(EventLogEntryRepository.class).findAll().stream()
+					.filter(event -> event.getDetails() != null && event.getDetails().contains("signin.reset-admin"))
+					.map(event -> event.getCode() + " " + event.getSubjectLabel() + " " + event.getUserLogin()).collect(Collectors.toList());
+			assertEquals(Arrays.asList("PASSWORD_CHANGED admin null", "PASSWORD_CHANGED admin null"), journal);
 		});
 	}
 

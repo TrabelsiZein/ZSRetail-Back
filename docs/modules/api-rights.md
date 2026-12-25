@@ -52,8 +52,9 @@ A visit ("Gestion") has the rights of the visitor. The checks the addresses made
 who must not (nothing to do), or a role that needs a right (tick it on the Roles page), or a mistake of the list (correct it). No
 line of the last two kinds left: `apirights.mode=REFUSE` in the outside file and restart.
 
-## Choices to know
+## Choices to know (accepted by Zein)
 
+- `POST /loyalty/member`: open in a store, the cashier creates members; at a headoffice, where no cashier works, the right of its members page.
 - `POST /cashier-session/verify` (final closing) asks the right of its page, Sessions history. The Roles page has a right "Clôturer la session"
   (`read:verify-session`) that nothing reads.
 - `POST /purchase-header/process-purchase` in a store: New purchase or Purchases history, whose page has the button.

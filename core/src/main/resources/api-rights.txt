@@ -43,7 +43,7 @@ POST /price-calculate/failed | OPEN the till says that a price could not be calc
 POST /rfid/read | OPEN the till reads the tags on its reader | -
 POST /rfid/pos-read | OPEN the till reads the tags on its reader | -
 POST /event-log/batch | OPEN the till sends its events to the Journal | -
-POST /loyalty/member | OPEN the cashier creates a loyalty member at the till | OPEN the cashier creates a loyalty member at the till
+POST /loyalty/member | OPEN the cashier creates a loyalty member at the till | read:admin-headoffice-loyalty-members
 
 # Caisse
 POST /cashier-session/open-machine | write:open-machine-session | -
