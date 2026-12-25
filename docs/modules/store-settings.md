@@ -80,5 +80,7 @@ head office has: about 2 KB when something changed, nothing otherwise.
 - **The seller mode**: the sale is refused (409 `SELLER_REQUIRED`) until each line has its seller; no amount changes.
 - **The fiscal stamp**: the till keeps the stamp it read when its page opened, the server added the present one: total 10.100, lines
   10.600. Corrected: the sale and the ticket promotions take the stamp the till says it counted (`taxStampAmount` of the sale and of
-  `POST /price-calculate/cart`, 0 without one), the new one counts from the next ticket. **A till that does not send the field (the
-  front before its step) works as before.**
+  `POST /price-calculate/cart`, 0 without one), the new one counts from the next ticket. Only an amount that was really in force:
+  the present one, or one that a change replaced in the last 24 hours, read in `general_setup_change_log`
+  (`TaxStampRule.ofTicket`); any other: the server's own. A till that does not send the field works as before. The till reads the
+  stamp again when a new ticket starts, so one left open for days never counts an older one.
