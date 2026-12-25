@@ -271,10 +271,12 @@ public class PromotionCalculationService {
 			return run;
 		}
 		CartLine self = lines.stream().filter(line -> line.self).findFirst().orElseThrow(IllegalStateException::new);
-		// The "buy A, get B" promotions, one query, read for the other runs, and 3.12.0 for an item with a discount of its own
-		boolean offersRead = again != null || member != null || convention.runsTwo || pricingResult.isFromItemDiscount();
-		Cart cart = new Cart(lines, codes, PUBLIC, reads, offersRead ? cross.crossOffers(asCartItems(lines), codes, reads) : List.of(),
-				others(member, convention));
+		// The "buy A, get B" promotions, one query, read for the other runs, and 3.12.0 for an item with a discount of its own.
+		// One item on every line (3.12.0): none to read, the article given never buys
+		boolean oneItem = lines.stream().allMatch(line -> line.item.getId().equals(item.getId()));
+		boolean offersRead = oneItem || again != null || member != null || convention.runsTwo || pricingResult.isFromItemDiscount();
+		Cart cart = new Cart(lines, codes, PUBLIC, reads,
+				offersRead && !oneItem ? cross.crossOffers(asCartItems(lines), codes, reads) : List.of(), others(member, convention));
 		Map<CartLine, ItemPromotions> oneCart = resolveCart(cart);
 		chooseTied(oneCart.get(self), item, qty, pricingResult.getUnitPrice());
 		if (!offersRead && countsPaidPieces(oneCart.get(self), pricingResult)) {
@@ -915,7 +917,7 @@ public class PromotionCalculationService {
 	/**
 	 * The cart pass of the till (POST /price-calculate/cart): the cart promotion and the cross-product adjustments as
 	 * above, and 3.1.0 (rule 6a) each line priced with the cart around it (lineResults, acrossLines when it differs
-	 * from the line priced alone), so the till corrects the lines another line's change moved. A cart of one item: its line(s) priced alone.
+	 * from the line priced alone), so the till corrects the lines another line's change moved. A cart of one line: priced alone (3.12.0: two lines of one item are counted together, cartLines).
 	 */
 	public CartCalculateResponseDTO calculateCartPromotion(Double cartTotal,
 			List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<String> appliedCodes, Long customerId) {
@@ -952,7 +954,7 @@ public class PromotionCalculationService {
 		List<CartLine> lines = cartLines(cartItems, null, null, reads);
 		if (lines == null) {
 			response.setCrossProductAdjustments(cross.crossMessages(cartItems, offers, null, null));
-			// One item left (a line removed, the cart's last one): each line priced alone, so the till never keeps the
+			// One line left (a line removed, the cart's last one): priced alone, so the till never keeps the
 			// free pieces or the hint of a group that no longer exists (screen test of 2026-10-23, case 6)
 			for (CartCalculateRequestDTO.CartItemDTO line : cartItems == null ? List.<CartCalculateRequestDTO.CartItemDTO>of()
 					: cartItems) {
@@ -1453,7 +1455,12 @@ public class PromotionCalculationService {
 	/**
 	 * The cart lines sent, as the engine counts them, in cart order: the line asked (self, when given) with its own
 	 * quantity, first when absent from the list. Lines without an item or a quantity are left out. Null when the cart
-	 * holds no two items: the line is priced alone, as before.
+	 * holds one line: it is priced alone, as before.
+	 * <p>
+	 * 3.12.0 (Zein, 2026-12-25): two lines of one item are two lines (an item sold by two sellers, a bulk line): their pieces
+	 * are counted together, as those of two items. Before, a cart of one item priced each of its lines alone, and the line
+	 * asked stood for every line of its item. The line asked is the first line of its item with its quantity, else the first
+	 * line of its item.
 	 */
 	List<CartLine> cartLines(List<CartCalculateRequestDTO.CartItemDTO> sent, Item self, BigDecimal selfQuantity,
 			Reads reads) {
@@ -1464,29 +1471,32 @@ public class PromotionCalculationService {
 				.filter(line -> line != null && line.getItemId() != null && line.getQuantity() != null
 						&& line.getQuantity().signum() > 0)
 				.collect(Collectors.toList());
+		CartCalculateRequestDTO.CartItemDTO asked = self == null ? null : usable.stream()
+				.filter(line -> line.getItemId().equals(self.getId()) && line.getQuantity().compareTo(selfQuantity) == 0).findFirst()
+				.orElseGet(() -> usable.stream().filter(line -> line.getItemId().equals(self.getId())).findFirst().orElse(null));
+		if (usable.size() - (asked != null ? 1 : 0) < (self != null ? 1 : 2)) {
+			return null;
+		}
 		Set<Long> others = usable.stream().map(CartCalculateRequestDTO.CartItemDTO::getItemId)
 				.collect(Collectors.toCollection(LinkedHashSet::new));
 		if (self != null) {
 			others.remove(self.getId());
 		}
-		if (others.size() < (self != null ? 1 : 2)) {
-			return null;
-		}
 		Map<Long, Item> items = new HashMap<>();
-		itemRepository.findAllById(others).forEach(item -> items.put(item.getId(), item));
+		if (!others.isEmpty()) {
+			itemRepository.findAllById(others).forEach(item -> items.put(item.getId(), item));
+		}
 		reads.expect(items.values());
+		if (self != null) {
+			items.put(self.getId(), self); // its other lines
+		}
 		List<CartLine> lines = new ArrayList<>();
-		boolean selfPlaced = false;
-		if (self != null && usable.stream().noneMatch(line -> line.getItemId().equals(self.getId()))) {
+		if (self != null && asked == null) {
 			lines.add(new CartLine(self, selfQuantity, priceOf(null, self), 0, true));
-			selfPlaced = true;
 		}
 		for (CartCalculateRequestDTO.CartItemDTO line : usable) {
-			if (self != null && line.getItemId().equals(self.getId())) {
-				if (!selfPlaced) { // the line asked counts once, with its own quantity
-					lines.add(new CartLine(self, selfQuantity, priceOf(line, self), lines.size(), true));
-					selfPlaced = true;
-				}
+			if (line == asked) { // the line asked counts once, with its own quantity
+				lines.add(new CartLine(self, selfQuantity, priceOf(line, self), lines.size(), true));
 				continue;
 			}
 			Item item = items.get(line.getItemId());

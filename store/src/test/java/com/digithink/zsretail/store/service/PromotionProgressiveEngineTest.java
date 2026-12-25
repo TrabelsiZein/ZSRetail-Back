@@ -87,15 +87,12 @@ class PromotionProgressiveEngineTest {
 	}
 
 	@Test
-	@DisplayName("A rule of before, kept: a cart that holds one item only prices each of its lines alone, for this promotion as"
-			+ " for \"buy N, get M free\": 2 + 2 pieces of one item and nothing else pay 190 + 190, not 320")
+	@DisplayName("One item on two lines and nothing else in the cart is counted together too (Zein, 2026-12-25; each line alone"
+			+ " before): 2 + 2 pieces pay 320, not 190 + 190 (PromotionOneItemLinesTest)")
 	void oneItemAloneInTheCart() {
 		f.progressive("PROG", PromotionScope.ALL_ITEMS, STEPS, PromotionAfterLast.NEW_CYCLE);
-		assertEquals(380.0, f.paid(cart(null, line(1, 2), line(1, 2)), line(1, 2), line(1, 2)), 1e-9);
-		f.promotions.clear();
-		f.free("2+1", PromotionScope.ALL_ITEMS, 2, 1);
-		assertEquals(300.0, f.paid(cart(null, line(1, 2), line(1, 1)), line(1, 2), line(1, 1)), 1e-9, "no free piece either");
-		assertEquals(200.0, f.paid(cart(null, line(1, 3)), line(1, 3)), 1e-9);
+		everyOrder(320.0, line(1, 2), line(1, 2));
+		everyOrder(320.0, line(1, 3), line(1, 1));
 	}
 
 	@Test
@@ -311,7 +308,7 @@ class PromotionProgressiveEngineTest {
 			List<CartItemDTO> lines = new ArrayList<>();
 			List<Double> pieces = new ArrayList<>();
 			for (int i = 2 + random.nextInt(5), first = 1 + random.nextInt(PRICES.length); i > 0; i--) {
-				// two items at least: a cart of one item prices each line alone (oneItemAloneInTheCart)
+				// two items at least
 				int item = lines.isEmpty() ? first : lines.size() == 1 ? first % PRICES.length + 1 : 1 + random.nextInt(PRICES.length);
 				int quantity = 1 + random.nextInt(4);
 				lines.add(line(item, quantity));

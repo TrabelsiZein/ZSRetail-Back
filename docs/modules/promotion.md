@@ -727,9 +727,22 @@ is priced exactly as before.
 - **API** (decision A): `POST /price-calculate` takes `cartLines` (`{itemId, quantity, unitPrice}`, the cart in order,
   this line included; absent: first; none or this line alone: priced alone, exactly as before) and answers
   `acrossLines` (the answer differs from the line priced alone). The cart pass (`POST /price-calculate/cart`, with
-  `customerId`) adds `lineResults`: every line priced with the cart around it, with `acrossLines`; a cart of one item,
-  its line priced alone (screen test case 6 of 2026-10-23: a line left alone by a removal must lose the free pieces of
+  `customerId`) adds `lineResults`: every line priced with the cart around it, with `acrossLines`; a cart of one line,
+  priced alone (screen test case 6 of 2026-10-23: a line left alone by a removal must lose the free pieces of
   the group it was in). A till of before sends no lines and ignores `lineResults`: single-line pricing as before.
+- **One item on several lines (3.12.0, Zein 2026-12-25)**: the lines count, not the items. As soon as a cart has two lines its
+  pieces are counted over all of them, even when they are the same item (two sellers, a bulk line beside a whole one): "buy N,
+  get M free", "from N pieces" and the progressive promotion. Such a cart is priced exactly as the same lines in a cart that holds
+  another item too. Before (rule 6a of 3.1.0, written when one item was always one line), a cart that held one item only priced
+  each of its lines alone: "2+1" on lines of 2 and 1 pieces at 100 paid 300, now 200; "from 3 pieces, 10 %" 300, now 270; and one
+  amount goes up, as on one line of 3 pieces: with an ERP discount of 40 % the "2+1" paid 180 (the ERP discount on each line),
+  now 200 (the group is complete, the free piece replaces the ERP discount). In the price call the line asked is the first line
+  of its item with the quantity asked, else the first line of its item, and the item's other lines are kept (before, the line
+  asked stood for every line of its item: it could answer the free pieces of its twin line; the request names no line, the cart
+  pass does and sets the lines). A cart of one line: not one byte moves. Without a promotion counted by pieces, the same answers
+  and the same queries as before, with nobody, a member, a card (a price call of one item on every line reads no "buy A, get B":
+  the article given never buys). `PromotionOneItemLinesTest`; the amounts for the customers: `docs/deploy-note.md`, "One item
+  on several lines of a ticket".
 - **Cross-product**: entitled = floor(Q / N) over every buy line (before: the sum of each line's floor); the benefit
   on an item or on any variant of an ERP item number (`getNavItemNo`), cheapest first; `getItemName` of a NAV benefit with no variant in
   the cart from `ItemRepository.findNavItemNames`. Promo code (`GET /price-calculate/promo-code/{code}`):
@@ -1301,10 +1314,9 @@ through the same passes and takes their guarantees with it.
 - Against a "buy N, get M free" of the same level and priority: the cart that pays the least.
 - "Buy A, get B" never gives on a line a progressive promotion keeps. No remise supplémentaire. No hint "one more piece".
 - **A line priced alone** (`POST /price-calculate` without the cart) is a cart of one line.
-- **A rule of before, kept**: a cart that holds **one item only** prices each of its lines alone (rule 6a, "a cart of one item,
-  its line priced alone"). So one item on two lines (two sellers) and nothing else in the cart: 2 + 2 pieces pay 190 + 190, not
-  320, as a "2+1" gives them no free piece today. With a second item in the cart the lines are counted together
-  (`PromotionProgressiveEngineTest.oneItemAloneInTheCart`; open point for Zein).
+- **One item on several lines** is counted together as soon as the cart has two lines (Zein, 2026-12-25; "One item on several
+  lines" above): 2 + 2 pieces at 100, steps 2:10, 3:30, 4:40, pay 320, as 3 + 1, 1 + 1 + 1 + 1 and one line of 4
+  (`PromotionOneItemLinesTest`, `PromotionProgressiveEngineTest.oneItemAloneInTheCart`).
 
 **Data.** `PromotionBenefitType.PROGRESSIVE_DISCOUNT` with `promotionType = QUANTITY_PROMOTION`; two columns of `promotion`
 (`db/3.12.0/update.sql`, section `promotion-progressive`): `progressive_steps` varchar(255), the text "2:10;3:30;4:40", and

@@ -136,6 +136,16 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
    (F5)** (`docs/deploy-note.md`).
 
 ### Enhancements
+- **One item on several lines of a ticket: its pieces are counted together** (topic 3, step 0; Zein, 2026-12-25). As soon as a
+  cart has two lines, the pieces are counted over all of them, even when they are the same item (two sellers, a bulk line): "buy
+  N, get M free", "from N pieces" and the progressive promotion. Before, a cart that held one item only priced each of its lines
+  alone (rule 6a of 3.1.0). **Amounts that move**, only on a ticket of one item on two lines or more: "2+1" on lines of 2 and 1
+  pieces at 100 pays 200 (300 before), "from 3 pieces, 10 %" 270 (300), the progressive promotion 2:10, 3:30, 4:40 on 2 + 2
+  pieces 320 (380); one goes **up**: "2+1" on an item with an ERP discount of 40 % pays 200 (180 before), as one line of 3 pieces
+  does. Such a cart is priced as the same lines in a cart with another item. The price call of a line whose item is on another
+  line too keeps that other line (it stood for both before): the line asked is the first of its item with the quantity asked. A
+  cart of one line: nothing moves; without a promotion counted by pieces: the same answers and the same queries
+  (`PromotionOneItemLinesTest`; `docs/deploy-note.md`, "One item on several lines of a ticket").
 - **"headoffice" in every French text**, instead of the word used until now: the events of the journal, the messages, the names of the
   rights in the events, the release note of 3.12.0, the exchange guide. No key, table or configuration line is renamed; the old
   events and the release notes of older versions keep their text. `HeadOfficeWordGuardTest` keeps the old word out.

@@ -30,12 +30,12 @@ design not built yet, or something not checked).
 4. One amount per sale line.
 5. Priced again at the save: a bigger discount is refused with a 409, the same message as for a changed discount.
 
-**Open point found while building B, for Zein**: a cart that holds one item only prices each of its lines alone (a rule of
-3.1.0, "a cart of one item, its line priced alone"). So the same item on two lines (two sellers) and nothing else in the cart
-is not counted together: 2 + 2 pieces pay 190 + 190 = 380, not 320; a "2+1" gives them no free piece today either. With a
-second item in the cart they are counted together. Kept as it is, pinned by a test
-(`PromotionProgressiveEngineTest.oneItemAloneInTheCart`); counting them together would lower amounts of "buy N, get M free"
-too: his decision.
+**The open point found while building B, decided by Zein on 2026-12-25 and built (step 0)**: a cart that held one item only
+priced each of its lines alone (rule 6a of 3.1.0, commit `c4779a3d` of 2026-10-23, written as a test on the items when one
+item was always one line). As soon as a cart has two lines, its pieces are now counted over all of them, even when they are the
+same item: the progressive promotion (2 + 2 pieces pay 320, 380 before), "buy N, get M free" ("2+1" on lines of 2 and 1: 200,
+300 before) and "from N pieces". A cart of one line: nothing moves. The amounts that move, one of them up, and the checks:
+`docs/modules/promotion.md`, "One item on several lines"; for the customers, `docs/deploy-note.md`.
 
 The amounts, steps 2:10, 3:30, 4:40, worked out by hand:
 

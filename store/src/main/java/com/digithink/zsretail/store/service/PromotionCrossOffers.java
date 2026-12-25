@@ -276,7 +276,7 @@ final class PromotionCrossOffers {
 
 	/**
 	 * The answer's list of the "buy A, get B" the cart gives. 3.12.0: for the messages only ("one more piece of B is free"): the
-	 * benefit is in the lines' prices (lineResults). An offer is left out when another one is on every B of the cart. cart, found: null for a cart of one item.
+	 * benefit is in the lines' prices (lineResults). An offer is left out when another one is on every B of the cart. cart, found: null for a cart of one line.
 	 */
 	List<CrossProductAdjustmentDTO> crossMessages(List<CartCalculateRequestDTO.CartItemDTO> cartItems, List<CrossOffer> offers,
 			Cart cart, Map<CartLine, ItemPromotions> found) {

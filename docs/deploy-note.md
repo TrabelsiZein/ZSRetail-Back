@@ -406,6 +406,34 @@ To know:
 - **A store older than 3.12.0** ignores the list. A store of 3.12.0 that decides itself tells nothing of its codes: the page of
   the head office knows a store's codes only once it follows.
 
+## One item on several lines of a ticket: its pieces counted together (3.12.0)
+
+For every customer who uses "buy N, get M free" ("N+M") or a promotion "from N pieces" today. Nothing to run, nothing to set:
+tell the cashiers.
+
+Before 3.12.0 a ticket that held **one item only, on two lines or more** (an item sold by two sellers, a bulk line beside a
+whole one) priced each line alone: the pieces of the two lines were not counted together. With a second item on the ticket they
+were. From 3.12.0 they are counted together in both cases: such a ticket is priced exactly as the same lines on a ticket that
+holds another item too.
+
+| The ticket: one item at 100, nothing else | Before | From 3.12.0 | |
+|---|---|---|---|
+| "2+1", lines of 2 and 1 pieces | 300 | 200 | less: the third piece is free |
+| "2+1", lines of 1, 1 and 1 piece | 300 | 200 | less |
+| "2+1", lines of 2 and 2 pieces | 400 | 300 | less: one free piece |
+| "from 3 pieces, 10 %", lines of 2 and 1 pieces | 300 | 270 | less |
+| "2+1" and an ERP discount of 40 % on the item, lines of 2 and 1 pieces | 180 | 200 | **more**: the group is complete, the free piece replaces the ERP discount, as on one line of 3 pieces (200 before too) |
+| one line, whatever its quantity | | | the same |
+| the same lines with another item on the ticket | | | the same |
+
+- **Less** in every case but one: the pieces that complete a group or reach the quantity together.
+- **More** in one case: an "N+M" whose group is completed by the two lines, on an item with an ERP discount better than the
+  free piece. The rule is the one of a line of 3 pieces and of a ticket with another item: a complete "N+M" takes its lines. A
+  customer who does not want it leaves such an item out of the "N+M".
+- The till's price of one line (`POST /price-calculate` with the cart): the line asked is the first line of its item with the
+  quantity asked, and the item's other lines are counted. Before, it stood for every line of its item and could show the free
+  pieces of its twin line until the cart pass corrected it.
+
 ## Database
 
 Each application creates and checks only its own tables: a new store database has no head office table (`ho_*`), a new
