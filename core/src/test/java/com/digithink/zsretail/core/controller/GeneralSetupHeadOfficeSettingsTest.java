@@ -35,6 +35,7 @@ class GeneralSetupHeadOfficeSettingsTest {
 	@BeforeEach
 	void setUp() throws Exception {
 		ReflectionTestUtils.setField(api, "service", service);
+		GeneralSetupApiAccessTest.withTheRight(api);
 		when(service.save(any())).thenAnswer(call -> call.getArgument(0));
 		when(rows.findById(anyLong())).thenReturn(Optional.empty());
 	}

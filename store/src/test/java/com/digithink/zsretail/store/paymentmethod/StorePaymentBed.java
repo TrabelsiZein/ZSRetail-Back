@@ -59,6 +59,7 @@ import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.dto.PricingResult;
 import com.digithink.zsretail.core.service.StockMovementService;
 import com.digithink.zsretail.core.service.StockService;
+import com.digithink.zsretail.core.service.TaxStampRule;
 import com.digithink.zsretail.core.support.JpaContext;
 import com.digithink.zsretail.store.dto.CloseSessionRequestDTO;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
@@ -122,7 +123,7 @@ public final class StorePaymentBed implements AutoCloseable {
 				ConventionMethodCodes.class, ScannedTicketService.class, PaymentService.class, SalesLineService.class,
 				SessionCashCountService.class, StorePaymentMethodUses.class, DownRecordLog.class, PaymentMethodListWriter.class,
 				PaymentMethodsDownHandler.class, PaymentMethodService.class, AcceptedTicketService.class, PaymentMethodAPI.class,
-				AcceptedTicketAPI.class);
+				AcceptedTicketAPI.class, TaxStampRule.class);
 		page = context.getBean(PaymentMethodAPI.class);
 		ticketsPage = context.getBean(AcceptedTicketAPI.class);
 		handler = context.getBean(PaymentMethodsDownHandler.class);
@@ -326,6 +327,52 @@ public final class StorePaymentBed implements AutoCloseable {
 
 	/** One article at 10.000, paid whole by this method: an amount, or the barcodes scanned. */
 	public SalesHeader sell(Long methodId, String... barcodes) {
+		return sell(methodId, 0.0, null, barcodes);
+	}
+
+	/** The same with the fiscal stamp of the till's page in its total; {@code sent}: the stamp it tells, null: a till of before. */
+	public SalesHeader sellWithStamp(Long methodId, double inTheTotal, Double sent) {
+		return sell(methodId, inTheTotal, sent);
+	}
+
+	/** The same ticket put on hold, with this stamp in its total. */
+	public Long hold(double inTheTotal, Double sent) {
+		ProcessSaleRequestDTO request = request(null, inTheTotal, sent);
+		request.setPayments(new ArrayList<>());
+		return done(() -> sales.savePendingSale(request, cashier)).getId();
+	}
+
+	/** A held ticket paid, perhaps at another till. */
+	public SalesHeader payHeld(Long id, Long methodId, double inTheTotal, Double sent) {
+		return done(() -> sales.completePendingSale(id, request(methodId, inTheTotal, sent), cashier));
+	}
+
+	/** A setting changed on the General setup page. */
+	public void change(String code, String value) {
+		GeneralSetup row = settings.findByCode(code).get();
+		GeneralSetup typed = new GeneralSetup();
+		typed.setValeur(value);
+		typed.setDescription(row.getDescription());
+		done(() -> context.getBean(GeneralSetupService.class).updateFromAdmin(row.getId(), typed, null));
+	}
+
+	private SalesHeader sell(Long methodId, double stamp, Double sent, String... barcodes) {
+		return done(() -> sales.processCompleteSale(request(methodId, stamp, sent, barcodes), cashier));
+	}
+
+	private <T> T done(java.util.concurrent.Callable<T> call) {
+		return transaction.execute(status -> {
+			try {
+				return call.call();
+			} catch (RuntimeException e) {
+				throw e;
+			} catch (Exception e) {
+				throw new IllegalStateException(e);
+			}
+		});
+	}
+
+	private ProcessSaleRequestDTO request(Long methodId, double stamp, Double sent, String... barcodes) {
 		ProcessSaleRequestDTO.SaleLineDTO line = new ProcessSaleRequestDTO.SaleLineDTO();
 		line.setItemId(item.getId());
 		line.setQuantity(BigDecimal.ONE);
@@ -340,24 +387,17 @@ public final class StorePaymentBed implements AutoCloseable {
 		if (barcodes.length > 0) {
 			payment.setBarcodes(Arrays.asList(barcodes));
 		} else {
-			payment.setAmount(10.0);
+			payment.setAmount(10.0 + stamp);
 		}
 		ProcessSaleRequestDTO request = new ProcessSaleRequestDTO();
-		request.setSubtotal(10.0);
+		request.setTaxStampAmount(sent);
+		request.setSubtotal(10.0 + stamp);
 		request.setTaxAmount(0.0);
-		request.setTotalAmount(10.0);
+		request.setTotalAmount(10.0 + stamp);
 		request.setCustomerId(customer.getId());
 		request.setLines(new ArrayList<>(Arrays.asList(line)));
 		request.setPayments(new ArrayList<>(Arrays.asList(payment)));
-		return transaction.execute(status -> {
-			try {
-				return sales.processCompleteSale(request, cashier);
-			} catch (RuntimeException e) {
-				throw e;
-			} catch (Exception e) {
-				throw new IllegalStateException(e);
-			}
-		});
+		return request;
 	}
 
 	/** The codes and names of the methods the closing counts for this session, switched off or not. */

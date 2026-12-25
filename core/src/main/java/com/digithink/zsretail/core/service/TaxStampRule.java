@@ -1,12 +1,17 @@
 package com.digithink.zsretail.core.service;
 
+import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.Optional;
+import java.util.function.DoubleSupplier;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.digithink.zsretail.core.model.GeneralSetup;
+import com.digithink.zsretail.core.model.GeneralSetupChangeLog;
 import com.digithink.zsretail.core.model.Item;
+import com.digithink.zsretail.core.repository.GeneralSetupChangeLogRepository;
 import com.digithink.zsretail.core.repository.GeneralSetupRepository;
 import com.digithink.zsretail.core.repository.ItemRepository;
 
@@ -33,8 +38,14 @@ public class TaxStampRule implements GeneralSetupChangeListener {
 
 	public static final String ITEM_CODE = "TAX_STAMP";
 
+	/** 3.12.0: how long after a change a ticket may still carry the stamp of before: longer than any cart stays open. */
+	public static final int TICKET_HOURS = 24;
+
 	@Autowired
 	private GeneralSetupRepository generalSetupRepository;
+
+	@Autowired
+	private GeneralSetupChangeLogRepository changes;
 
 	@Autowired
 	private ItemRepository itemRepository;
@@ -87,6 +98,52 @@ public class TaxStampRule implements GeneralSetupChangeListener {
 			knownAmount = amount;
 		}
 		return amount;
+	}
+
+	/**
+	 * 3.12.0: the stamp of one ticket, in TND. The one its till counted in the total ({@code sent}, 0: none) when it was really in
+	 * force: the present one, or one that a change replaced in the last {@link #TICKET_HOURS} hours. Any other amount, or none sent
+	 * (a till of before): the present one.
+	 */
+	public double ofTicket(Double sent, DoubleSupplier present) {
+		double now = present.getAsDouble();
+		if (sent == null || millimes(sent) == millimes(now)) {
+			return now;
+		}
+		if (wasInForce(sent, LocalDateTime.now().minusHours(TICKET_HOURS))) {
+			return millimes(sent) / 1000.0;
+		}
+		log.warn("A till sent the fiscal stamp {}, not in force in the last {} hours: {} is used", sent, TICKET_HOURS, now);
+		return now;
+	}
+
+	/** Whether the stamp was this amount at a moment since then: the two settings of now, their changes undone one by one. */
+	private boolean wasInForce(double amount, LocalDateTime since) {
+		if (amount < 0 || Double.isNaN(amount) || amount > 0 && !itemRepository.findByItemCode(ITEM_CODE).isPresent()) {
+			return false;
+		}
+		String on = valueOf(SETTING);
+		String millimes = valueOf(AMOUNT_SETTING);
+		for (GeneralSetupChangeLog change : changes
+				.findByCodeInAndCreatedAtGreaterThanEqualOrderByIdDesc(Arrays.asList(SETTING, AMOUNT_SETTING), since)) {
+			if (SETTING.equals(change.getCode())) {
+				on = change.getOldValue();
+			} else {
+				millimes = change.getOldValue();
+			}
+			if (millimes(settingOn(on) ? amountOf(millimes) : 0.0) == millimes(amount)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private String valueOf(String code) {
+		return generalSetupRepository.findByCode(code).map(GeneralSetup::getValeur).orElse(null);
+	}
+
+	private static long millimes(double amount) {
+		return Math.round(amount * 1000);
 	}
 
 	/** The amount the setting says, in TND: 100 millimes without a value, or with one that is not a number. */

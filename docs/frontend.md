@@ -294,6 +294,9 @@
   `GET /admin/headoffice/promotions/of-item`, never "applied". Till (`ItemSelection.vue`): a tag button on each cart line
   and item tile (not on a pack), `components/pos/ItemPromotionsPopup.vue` read on the click with the price call's body
   (`POST /price-calculate/explain`): a cart line with its quantity, a tile with its cart line or one piece beside the cart.
+- **3.12.0, settings sent to the stores** (`modules/store-settings.md`, "The screens"): the tabs and fields of General setup are one component
+  (`general-setup/GeneralSetupTabs.vue`, declared in `libs/general-setup.js`) for a store's page and the head office's "Réglages des magasins"
+  (`headoffice/StoresGeneralSetup.vue`). The till sends the fiscal stamp it shows (`libs/tax-stamp.js`), read when a ticket starts.
 - **3.12.0, payment methods managed from the head office** (`modules/payment-methods-head-office.md`, "The screens"): one page for a head
   office, a store that follows it (consulted only) and a store that decides itself (as before); `AdminListPage` has a slot `top` under
   the banner and `list-shown` (false: another tab of the page is shown).

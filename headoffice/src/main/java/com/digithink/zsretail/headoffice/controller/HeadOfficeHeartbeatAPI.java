@@ -3,6 +3,7 @@ package com.digithink.zsretail.headoffice.controller;
 import java.time.OffsetDateTime;
 import java.util.Collections;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -26,6 +27,7 @@ import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.paymentmethod.HoPaymentMethodLists;
 import com.digithink.zsretail.headoffice.security.StoreApiKeyFilter;
 import com.digithink.zsretail.headoffice.service.StoreService;
+import com.digithink.zsretail.headoffice.storesetting.HoStoreSettings;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -67,6 +69,10 @@ public class HeadOfficeHeartbeatAPI {
 	/** 3.12.0: the version of the payment methods' list; null without paymentmethod.enabled=true: the stores are told so. */
 	@Autowired(required = false)
 	private HoPaymentMethodLists paymentMethods;
+
+	/** 3.12.0: the settings sent to the stores; null without storesettings.enabled=true: nothing asked, nothing told. */
+	@Autowired(required = false)
+	private HoStoreSettings storeSettings;
 
 	/** A head office that supplies its stores (any supply source but NONE). Used by the tests. */
 	public HeadOfficeHeartbeatAPI(StoreService storeService) {
@@ -110,19 +116,40 @@ public class HeadOfficeHeartbeatAPI {
 		answer.setForeignVouchers(Boolean.TRUE.equals(store.getForeignVouchers()));
 		// 3.7.0, exchange 3f: the last use of its vouchers confirmed elsewhere to copy down (absent when none)
 		if (copiesDownFeed != null) {
-			answer.setVoucherUsesVersion(copiesDownFeed.lastVersionForStore(DataDomain.VOUCHER_USES, store.getId()));
+			answer.setVoucherUsesVersion(told(store, "uses of its vouchers",
+					() -> copiesDownFeed.lastVersionForStore(DataDomain.VOUCHER_USES, store.getId())));
 			// 3.12.0: the last change of the discounts per item (absent when there never was one)
-			answer.setItemDiscountsVersion(copiesDownFeed.lastVersion(DataDomain.ITEM_DISCOUNTS));
+			answer.setItemDiscountsVersion(told(store, "discounts per item",
+					() -> copiesDownFeed.lastVersion(DataDomain.ITEM_DISCOUNTS)));
 		}
 		// 3.12.0: the version of the payment methods, told to a store that asks for them only (absent until validated)
 		if (ownedByHeadOffice(body, DataDomain.PAYMENT_METHODS)) {
 			if (paymentMethods != null) {
-				answer.setPaymentMethodsVersion(paymentMethods.version());
+				answer.setPaymentMethodsVersion(told(store, "payment methods", paymentMethods::version));
 			} else {
 				answer.setPaymentMethodsOff(true);
 			}
 		}
+		// 3.12.0: the settings sent to the stores: what the store told is kept first, then told back by its mark
+		if (storeSettings != null) {
+			storeSettings.reported(store.getId(), body == null ? null : body.getStoreSettings());
+			answer.setStoreSettings(storeSettings.answer(store.getId()));
+		}
 		return answer;
+	}
+
+	/**
+	 * 3.12.0: a version read for the answer. It cannot be read: not told (null), logged, and the heartbeat works; the store then
+	 * pulls nothing of it and keeps what it has, until the next heartbeat.
+	 */
+	private static <T> T told(Store store, String what, Supplier<T> version) {
+		try {
+			return version.get();
+		} catch (RuntimeException e) {
+			log.warn("Heartbeat of store {}: the version of the {} could not be read, not told this time ({})", store.getCode(), what,
+					e.getMessage());
+			return null;
+		}
 	}
 
 	/** 3.1.1: 409 {"error"} for a refused heartbeat. */

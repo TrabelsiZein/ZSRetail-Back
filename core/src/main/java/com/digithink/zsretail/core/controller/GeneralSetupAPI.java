@@ -16,8 +16,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.exception.CodedRefusal;
 import com.digithink.zsretail.core.model.GeneralSetup;
+import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.service.LocationService;
@@ -30,11 +32,23 @@ import lombok.extern.log4j.Log4j2;
 @Log4j2
 public class GeneralSetupAPI extends _BaseController<GeneralSetup, Long, GeneralSetupService> {
 
+	/** 3.12.0: every write (PUT, POST, DELETE) needs the right of the General setup page; the reads need none (the till reads). */
+	static final String STORE_PERMISSION = "read:admin-general-setup";
+
+	/** The same page of a head office, whose Roles page lists only its own keys. */
+	static final String HEAD_OFFICE_PERMISSION = "read:admin-headoffice-general-setup";
+
 	@Autowired
 	private LocationService locationService;
 
 	@Autowired
 	private CustomerService customerService;
+
+	@Autowired
+	private CurrentUserProvider users;
+
+	@Autowired
+	private ApplicationModeService applicationModeService;
 
 	/**
 	 * 3.12.0: on a store whose payment methods are the head office's, and on a head office; null elsewhere, nothing more is
@@ -47,6 +61,10 @@ public class GeneralSetupAPI extends _BaseController<GeneralSetup, Long, General
 	@Override
 	@PostMapping
 	public ResponseEntity<?> create(@RequestBody GeneralSetup setting) {
+		ResponseEntity<?> forbidden = refusedWithoutRight();
+		if (forbidden != null) {
+			return forbidden;
+		}
 		if (paymentMethodSettings != null) {
 			try {
 				paymentMethodSettings.checkRow(setting.getId(), setting.getCode());
@@ -61,6 +79,10 @@ public class GeneralSetupAPI extends _BaseController<GeneralSetup, Long, General
 	@Override
 	@DeleteMapping("/{id}")
 	public ResponseEntity<?> deleteById(@PathVariable Long id) {
+		ResponseEntity<?> forbidden = refusedWithoutRight();
+		if (forbidden != null) {
+			return forbidden;
+		}
 		if (paymentMethodSettings != null) {
 			try {
 				paymentMethodSettings.checkRow(id, null);
@@ -94,6 +116,10 @@ public class GeneralSetupAPI extends _BaseController<GeneralSetup, Long, General
 
     @PutMapping("/{id}")
     public ResponseEntity<?> update(@PathVariable Long id, @RequestBody GeneralSetup updatedSetting) {
+        ResponseEntity<?> forbidden = refusedWithoutRight();
+        if (forbidden != null) {
+            return forbidden;
+        }
         try {
             String oldValue = service.findById(id).map(GeneralSetup::getValeur).orElse(null);
             GeneralSetup saved = service.updateFromAdmin(id, updatedSetting, null);
@@ -119,6 +145,17 @@ public class GeneralSetupAPI extends _BaseController<GeneralSetup, Long, General
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(createErrorResponse(detailedMessage));
         }
+    }
+
+    /** 403 of a logged user whose role lacks the page's right, whatever the write; null when the role holds it. */
+    private ResponseEntity<?> refusedWithoutRight() {
+        String key = applicationModeService.isHeadOffice() ? HEAD_OFFICE_PERMISSION : STORE_PERMISSION;
+        if (users.currentUserHasPermission(key)) {
+            return null;
+        }
+        log.warn("GeneralSetupAPI: refused without the right {}", key);
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(createErrorResponse("Changing a setting needs the right " + key + "."));
     }
 
     private ResponseEntity<?> refused(IllegalStateException e) {

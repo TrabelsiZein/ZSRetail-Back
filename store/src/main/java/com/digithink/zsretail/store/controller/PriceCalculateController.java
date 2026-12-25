@@ -141,7 +141,7 @@ public class PriceCalculateController {
 					request.getCartTotal(), request.getAppliedCodes());
 
 			Double sent = request.getCartTotal();
-			double stamp = sent != null && sent > 0 ? taxStampRule.amount() : 0.0;
+			double stamp = sent != null && sent > 0 ? taxStampOf(request) : 0.0;
 			CartCalculateResponseDTO response = promotionCalculationService.calculateCartPromotion(
 					stamp > 0 ? Double.valueOf(Quantities.roundAmount(Math.max(0.0, sent - stamp))) : sent,
 					request.getCartItems(),
@@ -161,6 +161,12 @@ public class PriceCalculateController {
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 					.body(Map.of("error", "Cart calculation failed: " + e.getMessage()));
 		}
+	}
+
+	/** 3.12.0: the stamp in the till's total: the one it tells when it was in force (TaxStampRule.ofTicket), else the present one. */
+	private double taxStampOf(CartCalculateRequestDTO request) {
+		return request.getTaxStampAmount() == null ? taxStampRule.amount()
+				: taxStampRule.ofTicket(request.getTaxStampAmount(), taxStampRule::amount);
 	}
 
 	/**

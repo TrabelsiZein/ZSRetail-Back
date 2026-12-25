@@ -33,6 +33,8 @@ B1 to B7 and the screens (front F1 to F5 and the report's page) are built.
 - The General setup row `SELLER_MODE`:
   - seeded `OPTIONAL` with the options `OPTIONAL,MANDATORY`, on a store with the module on only;
   - its label is "Vendeurs › Vendeur sur chaque ligne (facultatif ou obligatoire)";
+  - 3.12.0: `MANDATORY` is refused while the store has no active seller (400 `SELLER_MODE_NO_ACTIVE_SELLER`, `SellerModeCheck`),
+    on the General setup page and from the head office;
   - any value other than `MANDATORY` (in any case) reads as `OPTIONAL` (`SellerSettings.mode`).
 - The rights are `read:admin-sellers` and `write:admin-sellers`. ADMIN receives them on a store with the module on
   (`SellerSettings.ADMIN_PERMISSIONS`).

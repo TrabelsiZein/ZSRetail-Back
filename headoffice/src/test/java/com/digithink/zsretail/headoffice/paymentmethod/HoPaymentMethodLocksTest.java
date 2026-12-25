@@ -4,6 +4,8 @@ import static com.digithink.zsretail.headoffice.paymentmethod.HoPaymentBed.reaso
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.Collections;
 import java.util.Map;
@@ -17,11 +19,13 @@ import org.springframework.util.ReflectionUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.controller.GeneralSetupAPI;
 import com.digithink.zsretail.core.model.GeneralSetup;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.enumeration.ConfigType;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
+import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.service.PaymentMethodService;
 
@@ -92,6 +96,12 @@ class HoPaymentMethodLocksTest {
 		GeneralSetupAPI api = new GeneralSetupAPI();
 		set(api, "service", bed.context.getBean(GeneralSetupService.class));
 		set(api, "paymentMethodSettings", bed.context.getBean(HoPaymentMethods.class));
+		CurrentUserProvider admin = mock(CurrentUserProvider.class);
+		when(admin.currentUserHasPermission("read:admin-headoffice-general-setup")).thenReturn(true);
+		ApplicationModeService headOffice = mock(ApplicationModeService.class);
+		when(headOffice.isHeadOffice()).thenReturn(true);
+		set(api, "users", admin);
+		set(api, "applicationModeService", headOffice);
 		assertEquals(4, PaymentMethodService.settingCodes().size());
 		for (String code : PaymentMethodService.settingCodes()) {
 			GeneralSetup stored = bed.settings.findByCode(code).get();

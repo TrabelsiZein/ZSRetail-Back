@@ -28,6 +28,7 @@ import com.digithink.zsretail.store.holink.service.CopiesDownPuller;
 import com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus;
 import com.digithink.zsretail.store.holink.service.ItemDiscountDownHandler;
 import com.digithink.zsretail.store.holink.service.PaymentMethodsDownHandler;
+import com.digithink.zsretail.store.holink.service.StoreSettingsDownHandler;
 import com.digithink.zsretail.store.holink.service.LinkExchangeLog;
 import com.digithink.zsretail.store.holink.service.LoyaltySwitches;
 import com.digithink.zsretail.store.holink.service.TicketTemplatesManaged;
@@ -44,8 +45,8 @@ import lombok.extern.log4j.Log4j2;
  * pull with nothing new writes no exchange row. The other domains keep the copies down's rhythm. 3.6.0, conventions
  * step 6, part D3: every ONLINE answer also pulls CONVENTIONS (a blocked card within this rhythm), where the store has
  * their handler; a failure never changes the heartbeat's result. 3.7.0, exchange step 3 (A1): an ONLINE answer
- * announcing a VOUCHER_USES change the store does not have yet also pulls that domain. 3.12.0: the same for ITEM_DISCOUNTS and
- * PAYMENT_METHODS.
+ * announcing a VOUCHER_USES change the store does not have yet also pulls that domain. 3.12.0: the same for ITEM_DISCOUNTS,
+ * PAYMENT_METHODS and STORE_SETTINGS.
  */
 @Component
 @ConditionalOnInstallation(Installation.LINKED_TO_HEAD_OFFICE)
@@ -104,6 +105,10 @@ public class HeartbeatJob implements LinkJob {
 	/** 3.12.0: the payment methods copied down, where they are the head office's; no bean elsewhere. */
 	@Autowired(required = false)
 	private ObjectProvider<PaymentMethodsDownHandler> paymentMethods;
+
+	/** 3.12.0: the settings the head office sends, on every linked store. */
+	@Autowired(required = false)
+	private ObjectProvider<StoreSettingsDownHandler> storeSettings;
 
 	/** 3.6.0, L1: the two loyalty switches saved (hol_link_right), on every linked store. */
 	@Autowired(required = false)
@@ -211,6 +216,7 @@ public class HeartbeatJob implements LinkJob {
 			pullConventions();
 		}
 		more |= online && pullItemDiscounts(result.getItemDiscountsVersion());
+		more |= online && pullStoreSettings(result);
 		String detail = online ? "head office time " + result.getServerTime() : result.getMessage();
 		if (previous != result.getState()) {
 			log.info("Head office link: {} -> {} ({})", previous, result.getState(), detail);
@@ -262,6 +268,30 @@ public class HeartbeatJob implements LinkJob {
 			return run != null && (run.isMore() || !discounts.isBehind());
 		} catch (RuntimeException e) {
 			log.warn("Head office link: the discounts per item not pulled ({})", e.getMessage());
+			return false;
+		}
+	}
+
+	/**
+	 * 3.12.0 (ZEN): the settings the head office sends pulled now when it tells a change this store does not have. True when the
+	 * head office does not know the present settings of this store: the next heartbeat then comes after the catch-up delay and
+	 * tells them, once for the same settings. A head office that sends none: no request, no query. A failure never changes the
+	 * heartbeat's result.
+	 */
+	private boolean pullStoreSettings(HeadOfficeCallResult result) {
+		StoreSettingsDownHandler settings = storeSettings == null ? null : storeSettings.getIfAvailable();
+		CopiesDownPuller puller = copiesDown == null ? null : copiesDown.getIfAvailable();
+		if (settings == null || puller == null) {
+			return false;
+		}
+		try {
+			settings.announced(result.getStoreSettings());
+			if (settings.isBehind()) {
+				puller.runDomain(DataDomain.STORE_SETTINGS);
+			}
+			return settings.tellSoon();
+		} catch (RuntimeException e) {
+			log.warn("Head office link: the settings of the head office not pulled ({})", e.getMessage());
 			return false;
 		}
 	}

@@ -1,5 +1,6 @@
 package com.digithink.zsretail.store.holink.dto;
 
+import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatAnswerDTO.StoreSettings;
 import com.digithink.zsretail.store.holink.enumeration.HeadOfficeLinkState;
 
 import lombok.AccessLevel;
@@ -59,9 +60,12 @@ public final class HeadOfficeCallResult {
 	/** 3.12.0: true: the head office does not manage the payment methods this store expects from it; else null. */
 	private final Boolean paymentMethodsOff;
 
+	/** 3.12.0: the head office sends settings to its stores: the last change, what it knows of this one; else null. */
+	private final StoreSettings storeSettings;
+
 	public static HeadOfficeCallResult online(String serverTime) {
 		return new HeadOfficeCallResult(HeadOfficeLinkState.ONLINE, null, serverTime, null, null, null, null, null, null,
-				null, null, null, null, null, null, null, null);
+				null, null, null, null, null, null, null, null, null);
 	}
 
 	/** Step 4: a heartbeat answer with the store's loyalty rights. */
@@ -79,7 +83,7 @@ public final class HeadOfficeCallResult {
 	public static HeadOfficeCallResult online(String serverTime, Boolean canEditMembers, Boolean canAdjustPoints,
 			Boolean redeemRequiresOnline, Boolean enrolRequiresOnline) {
 		return new HeadOfficeCallResult(HeadOfficeLinkState.ONLINE, null, serverTime, canEditMembers, canAdjustPoints,
-				redeemRequiresOnline, enrolRequiresOnline, null, null, null, null, null, null, null, null, null, null);
+				redeemRequiresOnline, enrolRequiresOnline, null, null, null, null, null, null, null, null, null, null, null);
 	}
 
 	/** Step 6: the same answer with the store's catalogue rights (mayChangePrices, canPurchase). */
@@ -87,7 +91,7 @@ public final class HeadOfficeCallResult {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
 				foreignReturns, foreignVouchers, voucherUsesVersion, itemDiscountsVersion, paymentMethodsVersion,
-				paymentMethodsOff);
+				paymentMethodsOff, storeSettings);
 	}
 
 	/** 3.5.0, ticket templates step 5: the same answer with the "the head office manages the templates" switch. */
@@ -95,7 +99,7 @@ public final class HeadOfficeCallResult {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, managed, conventionRequiresOnline, foreignReturns,
 				foreignVouchers, voucherUsesVersion, itemDiscountsVersion, paymentMethodsVersion,
-				paymentMethodsOff);
+				paymentMethodsOff, storeSettings);
 	}
 
 	/** 3.6.0, conventions S1: the same answer with the "online only" switch of the conventions with limits. */
@@ -103,7 +107,7 @@ public final class HeadOfficeCallResult {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, requiresOnline, foreignReturns,
 				foreignVouchers, voucherUsesVersion, itemDiscountsVersion, paymentMethodsVersion,
-				paymentMethodsOff);
+				paymentMethodsOff, storeSettings);
 	}
 
 	/** 3.7.0, exchange 2a: the same answer with the "takes part in the exchanges between stores" switch. */
@@ -111,7 +115,7 @@ public final class HeadOfficeCallResult {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
 				takesPart, foreignVouchers, voucherUsesVersion, itemDiscountsVersion, paymentMethodsVersion,
-				paymentMethodsOff);
+				paymentMethodsOff, storeSettings);
 	}
 
 	/** 3.7.0, exchange 3a: the same answer with the "accepts the vouchers of the other stores" switch. */
@@ -119,7 +123,7 @@ public final class HeadOfficeCallResult {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
 				foreignReturns, takesPart, voucherUsesVersion, itemDiscountsVersion, paymentMethodsVersion,
-				paymentMethodsOff);
+				paymentMethodsOff, storeSettings);
 	}
 
 	/** 3.7.0, exchange 3f: the same answer with the last VOUCHER_USES change for this store (null: none, older one). */
@@ -127,32 +131,40 @@ public final class HeadOfficeCallResult {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
 				foreignReturns, foreignVouchers, version, itemDiscountsVersion, paymentMethodsVersion,
-				paymentMethodsOff);
+				paymentMethodsOff, storeSettings);
 	}
 
 	/** 3.12.0: the same answer with the last change of the discounts per item (null: none, older one). */
 	public HeadOfficeCallResult withItemDiscountsVersion(Long version) {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
-				foreignReturns, foreignVouchers, voucherUsesVersion, version, paymentMethodsVersion, paymentMethodsOff);
+				foreignReturns, foreignVouchers, voucherUsesVersion, version, paymentMethodsVersion, paymentMethodsOff, storeSettings);
 	}
 
 	/** 3.12.0: the same answer with the version of the list of payment methods (null: not validated, older one). */
 	public HeadOfficeCallResult withPaymentMethodsVersion(String version) {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
-				foreignReturns, foreignVouchers, voucherUsesVersion, itemDiscountsVersion, version, paymentMethodsOff);
+				foreignReturns, foreignVouchers, voucherUsesVersion, itemDiscountsVersion, version, paymentMethodsOff, storeSettings);
 	}
 
 	/** 3.12.0: the same answer with "this head office does not manage the payment methods" (null: it does, or an older one). */
 	public HeadOfficeCallResult withPaymentMethodsOff(Boolean off) {
 		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
 				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
-				foreignReturns, foreignVouchers, voucherUsesVersion, itemDiscountsVersion, paymentMethodsVersion, off);
+				foreignReturns, foreignVouchers, voucherUsesVersion, itemDiscountsVersion, paymentMethodsVersion, off, storeSettings);
+	}
+
+	/** 3.12.0: the same answer with the settings sent to the stores (null: this head office sends none, or an older one). */
+	public HeadOfficeCallResult withStoreSettings(StoreSettings settings) {
+		return new HeadOfficeCallResult(state, message, serverTime, canEditMembers, canAdjustPoints, redeemRequiresOnline,
+				enrolRequiresOnline, mayChangePrices, canPurchase, ticketTemplatesManaged, conventionRequiresOnline,
+				foreignReturns, foreignVouchers, voucherUsesVersion, itemDiscountsVersion, paymentMethodsVersion, paymentMethodsOff,
+				settings);
 	}
 
 	public static HeadOfficeCallResult failure(HeadOfficeLinkState state, String message) {
 		return new HeadOfficeCallResult(state, message, null, null, null, null, null, null, null, null, null, null, null, null,
-				null, null, null);
+				null, null, null, null);
 	}
 }

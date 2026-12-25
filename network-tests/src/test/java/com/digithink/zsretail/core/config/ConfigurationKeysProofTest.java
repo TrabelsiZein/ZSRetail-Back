@@ -150,6 +150,9 @@ import com.digithink.zsretail.support.Installations;
  * 3.12.0, payment methods from the head office: the record gained paymentmethod.enabled (the head office type file says false, no
  * customer's file has the line): "keys 131" and one line per configuration, false on a head office, (none) on a store; ZEN's two
  * store files lost ownership.payment-methods=HEAD_OFFICE (LOCAL, the store type file's); every other line unchanged.
+ * <p>
+ * 3.12.0, settings sent to the stores: the record gained storesettings.enabled (the head office type file says false, no
+ * customer's file has the line): one key more and one line per configuration, false on a head office, (none) on a store.
  */
 class ConfigurationKeysProofTest {
 

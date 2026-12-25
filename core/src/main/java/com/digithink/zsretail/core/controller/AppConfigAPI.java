@@ -328,6 +328,7 @@ public class AppConfigAPI {
 				cashDenominations, // 3.11.0
 				applicationModeService.isItemDiscountEnabled(), // 3.12.0: itemdiscount.enabled
 				applicationModeService.isPaymentMethodEnabled(), // 3.12.0: paymentmethod.enabled
+				applicationModeService.isStoreSettingsEnabled(), // 3.12.0: storesettings.enabled
 				applicationModeService.isHeadOffice() ? null : Integer.valueOf(PosPageNumber.MINIMUM) // 3.12.0
 		));
 	}

@@ -370,6 +370,12 @@ public class AppConfigDTO {
 	private boolean paymentMethodEnabled;
 
 	/**
+	 * 3.12.0: true on a head office with storesettings.enabled=true: it sends settings to its stores (the page "Réglages des
+	 * magasins"). False elsewhere, always on a store, and a missing field (an older backend) reads as false: nothing shown.
+	 */
+	private boolean storeSettingsEnabled;
+
+	/**
 	 * 3.12.0: the lowest number of the POS page this store accepts (PosPageNumber.MINIMUM): a page below it reloads itself once
 	 * as it starts, and cannot save a ticket. Null on a head office (no till); a missing field (an older backend): no minimum.
 	 */

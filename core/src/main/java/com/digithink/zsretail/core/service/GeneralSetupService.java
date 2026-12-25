@@ -89,7 +89,27 @@ public class GeneralSetupService extends _BaseService<GeneralSetup, Long> {
 			throw new IllegalArgumentException("Setting not found");
 		}
 
-		GeneralSetup existing = existingOpt.get();
+		return change(existingOpt.get(), updatedSetting.getValeur(), updatedSetting.getDescription(),
+				GeneralSetupChangeSource.ADMIN_UI, reason);
+	}
+
+	/**
+	 * 3.12.0 (ZEN): a value the head office sent to its stores (docs/modules/store-settings.md), by the same path as an
+	 * administrator's: the read only rows, the checks (IllegalStateException: refused), the change log (HEAD_OFFICE) and the
+	 * listeners, which refresh what is kept in memory and write the event. A value that is already the store's writes nothing.
+	 */
+	@Transactional
+	public GeneralSetup updateFromHeadOffice(String code, String value) throws Exception {
+		GeneralSetup existing = findByCode(code);
+		if (existing == null) {
+			throw new IllegalArgumentException("Setting not found: " + code);
+		}
+		return Objects.equals(existing.getValeur(), value) ? existing
+				: change(existing, value, existing.getDescription(), GeneralSetupChangeSource.HEAD_OFFICE, null);
+	}
+
+	private GeneralSetup change(GeneralSetup existing, String value, String description, GeneralSetupChangeSource source,
+			String reason) throws Exception {
 		if (Boolean.TRUE.equals(existing.getReadOnly())) {
 			throw new IllegalStateException("This setting is read only and cannot be modified.");
 		}
@@ -102,7 +122,7 @@ public class GeneralSetupService extends _BaseService<GeneralSetup, Long> {
 		}
 
 		String oldValue = existing.getValeur();
-		String newValue = withoutSpaces(existing.getCode(), updatedSetting.getValeur());
+		String newValue = withoutSpaces(existing.getCode(), value);
 		if (valueChecks != null) {
 			for (GeneralSetupValueCheck check : valueChecks) {
 				check.check(existing.getCode(), newValue); // IllegalStateException: refused, answered 400
@@ -110,15 +130,26 @@ public class GeneralSetupService extends _BaseService<GeneralSetup, Long> {
 		}
 
 		existing.setValeur(newValue);
-		existing.setDescription(updatedSetting.getDescription());
+		existing.setDescription(description);
 
-		GeneralSetup saved = this.save(existing);
+		GeneralSetup saved;
+		if (source == GeneralSetupChangeSource.HEAD_OFFICE) { // the link's own thread: no user is logged in, save() needs one
+			existing.setUpdatedBy(PromotionService.HEAD_OFFICE_USER);
+			existing.setUpdatedAt(LocalDateTime.now());
+			saved = generalSetupRepository.save(existing);
+		} else {
+			saved = this.save(existing);
+		}
 
 		if (!Objects.equals(oldValue, newValue)) {
-			logChange(saved, oldValue, newValue, GeneralSetupChangeType.UPDATE, GeneralSetupChangeSource.ADMIN_UI, reason);
+			logChange(saved, oldValue, newValue, GeneralSetupChangeType.UPDATE, source, reason);
 			if (changeListeners != null) {
 				for (GeneralSetupChangeListener listener : changeListeners) {
-					listener.changed(saved.getCode(), oldValue, newValue);
+					if (source == GeneralSetupChangeSource.HEAD_OFFICE) {
+						listener.changedByHeadOffice(saved.getCode(), oldValue, newValue);
+					} else {
+						listener.changed(saved.getCode(), oldValue, newValue);
+					}
 				}
 			}
 		}

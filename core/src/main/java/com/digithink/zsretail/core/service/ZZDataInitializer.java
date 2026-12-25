@@ -213,6 +213,7 @@ public class ZZDataInitializer {
 			Set<String> wanted = new HashSet<>(LICENSE_ADMIN_PERMISSIONS);
 			// 3.1.2: the keys the API now checks, so that an administrator of an older database is never locked out
 			wanted.addAll(API_CHECKED_ADMIN_PERMISSIONS);
+			wanted.addAll(SET_DEFAULT_ADMIN_PERMISSIONS); // 3.12.0
 			wanted.addAll(SCANNED_TICKETS_ADMIN_PERMISSIONS); // 3.2.0, step 7: the scanned tickets taken
 			wanted.addAll(POS_MACHINES_ADMIN_PERMISSIONS); // 3.2.0: the POS machines page, RFID or not
 			wanted.addAll(EVENT_LOG_ADMIN_PERMISSIONS); // 3.4.0, event log step 6: the Journal page
@@ -489,6 +490,12 @@ public class ZZDataInitializer {
 	static final Set<String> HEAD_OFFICE_PAYMENT_METHOD_PERMISSIONS = new HashSet<>(
 			Arrays.asList("read:admin-headoffice-payment-methods", PaymentMethodService.WRITE_PERMISSION));
 
+	/** 3.12.0 (ZEN), a head office with storesettings.enabled=true: the page "Réglages des magasins". */
+	public static final String STORE_SETTINGS_READ_PERMISSION = "read:admin-headoffice-store-settings";
+
+	/** 3.12.0 (ZEN): changing a setting of the stores, sending it again. */
+	public static final String STORE_SETTINGS_WRITE_PERMISSION = "write:admin-headoffice-store-settings";
+
 	/**
 	 * A head office's ADMIN permissions: every head office page, the stores' orders when it takes them, "Ajuster le CMP"
 	 * when it keeps its own stock (headoffice.stock.enabled true).
@@ -507,6 +514,11 @@ public class ZZDataInitializer {
 		// AcceptedTicketAPI, the head office's HoPaymentMethodListAPI)
 		if (applicationModeService.isPaymentMethodEnabled()) {
 			permissions.addAll(HEAD_OFFICE_PAYMENT_METHOD_PERMISSIONS);
+		}
+		// 3.12.0: the settings sent to the stores, checked by their API (HoStoreSettingAPI)
+		if (applicationModeService.isStoreSettingsEnabled()) {
+			permissions.add(STORE_SETTINGS_READ_PERMISSION);
+			permissions.add(STORE_SETTINGS_WRITE_PERMISSION);
 		}
 		// 3.7.0, loyalty members step 2b: the members import, checked by its API (LoyaltyImportAPI)
 		permissions.add(LOYALTY_IMPORT_PERMISSION);
@@ -555,11 +567,20 @@ public class ZZDataInitializer {
 	 * old prepare-invoice call still checks nothing). 3.7.0: the Data import's preview (read) and import (write), checked
 	 * by DataImportAPI (a head office: its read:admin-headoffice-data-import, in HEAD_OFFICE_ADMIN_PERMISSIONS). 3.8.0: "run now"
 	 * of the loyalty levels (LoyaltyLevelsAPI; a store whose loyalty the head office holds refuses it whatever the right).
+	 * 3.12.0: the writes of the General setup (GeneralSetupAPI).
 	 */
 	static final Set<String> API_CHECKED_ADMIN_PERMISSIONS = new HashSet<>(Arrays.asList("read:admin-users", "write:admin-users",
 			"delete:admin-users", "read:admin-company-information", "write:admin-company-information", "write:admin-roles",
 			"delete:admin-roles", "read:prepare-invoice", "read:admin-data-import", "write:admin-data-import",
-			"write:admin-loyalty-levels-run")); // LOYALTY_LEVELS_RUN_PERMISSION (declared below)
+			"write:admin-loyalty-levels-run", // LOYALTY_LEVELS_RUN_PERMISSION (declared below)
+			"read:admin-general-setup"));
+
+	/**
+	 * 3.12.0: the keys "set as default" now checks (LocationAPI, CustomerAPI), given to ADMIN at every start for a store database
+	 * of before. The responsible has the customers' one already; the locations' only where the store ticks it.
+	 */
+	static final Set<String> SET_DEFAULT_ADMIN_PERMISSIONS = new HashSet<>(
+			Arrays.asList("read:admin-locations", "write:admin-customers"));
 
 	/**
 	 * RFID (3.1.0): the RFID pages (readers, tags, tag assignment), on a store with rfid.enabled=true only: in ADMIN's set

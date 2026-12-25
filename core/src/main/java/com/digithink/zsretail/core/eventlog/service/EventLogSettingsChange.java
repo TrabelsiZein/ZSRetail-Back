@@ -51,12 +51,22 @@ public class EventLogSettingsChange implements GeneralSetupValueCheck, GeneralSe
 
 	@Override
 	public void changed(String code, String oldValue, String newValue) {
+		changed(code, oldValue, newValue, "Réglage du journal changé : ");
+	}
+
+	/** 3.12.0 (ZEN): the same event and the same refresh, the value sent by the head office. */
+	@Override
+	public void changedByHeadOffice(String code, String oldValue, String newValue) {
+		changed(code, oldValue, newValue, "Réglage du journal changé par le headoffice : ");
+	}
+
+	private void changed(String code, String oldValue, String newValue, String how) {
 		if (!EventLogSettings.CODES.contains(code)) {
 			return;
 		}
 		eventLog.write(NewEvent.of(EventCode.EVENTLOG_SETTINGS_CHANGED).subject(code, label(code))
 				.change(text(code, oldValue), text(code, newValue))
-				.details("Réglage du journal changé : " + label(code) + ", " + text(code, oldValue) + " → "
+				.details(how + label(code) + ", " + text(code, oldValue) + " → "
 						+ text(code, newValue) + "."));
 		if (TransactionSynchronizationManager.isSynchronizationActive()) {
 			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronizationAdapter() {

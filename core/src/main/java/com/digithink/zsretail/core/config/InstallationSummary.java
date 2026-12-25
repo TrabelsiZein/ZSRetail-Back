@@ -87,6 +87,9 @@ public class InstallationSummary {
 		if (NodeOwnership.isPaymentMethodSet(env)) {
 			line.add("payment methods of the stores on"); // 3.12.0: off says nothing
 		}
+		if (NodeOwnership.isStoreSettingsSet(env)) {
+			line.add("settings of the stores on"); // 3.12.0: off says nothing
+		}
 		line.add("ERP connector " + ErpAbilities.connectorInEffect(env));
 		String address = ErpConnectorEnvironmentPostProcessor.summaryAddress(env);
 		if (address != null) {

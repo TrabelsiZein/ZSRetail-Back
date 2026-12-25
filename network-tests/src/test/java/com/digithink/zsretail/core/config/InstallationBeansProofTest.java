@@ -76,6 +76,10 @@ import com.digithink.zsretail.support.Installations;
  * decided too (PAYMENT_METHOD_PAGES): on every store's line, and in that shape. ZEN's two store files no longer say
  * ownership.payment-methods=HEAD_OFFICE: their lines lost the four beans of a store that follows, in the new shape "store, payment
  * methods from the head office" only.
+ * <p>
+ * 3.12.0, storesettings.enabled: the settings sent to the stores (HoStoreSettings, HoStoreSettingAPI) decided by it
+ * (STORE_SETTINGS), in the new shape "head office, settings of the stores on" only; their handler (StoreSettingsDownHandler) on
+ * every linked store.
  */
 class InstallationBeansProofTest {
 
@@ -83,7 +87,7 @@ class InstallationBeansProofTest {
 	static final List<String> ERP_CONDITIONS = Arrays.asList("OnErpAbilityCondition", "OnErpConnectorCondition");
 
 	/** Every class and @Bean method these questions decide, by name: a lost or new annotation shows here. */
-	static final int EXPECTED_DECIDED = 202; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
+	static final int EXPECTED_DECIDED = 207; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
 	// POS: the sale tags hook, the POS service and its API; item variants (ZEN), step 9: the stores'
 	// ERP customers for the invoices read (HoErpInvoiceCustomers); 3.1.1, orders to the head office: the API, the
 	// service, the status writer, the draft index (store); the reception and admin APIs, the service, the posting
@@ -153,7 +157,10 @@ class InstallationBeansProofTest {
 	// step B7: the head office's history (HoPaymentMethodHistory, HEAD_OFFICE) (198 to 199); paymentmethod.enabled: core's
 	// PaymentMethodAPI and AcceptedTicketAPI (PAYMENT_METHOD_PAGES), the four beans of before now PAYMENT_METHOD (199 to 201);
 	// 3.12.0, speed: a store's catalogue prepared in the background (HoCataloguePreparations,
-	// HEAD_OFFICE_ERP_CATALOGUE_ONLY) (201 to 202)
+	// HEAD_OFFICE_ERP_CATALOGUE_ONLY) (201 to 202); the settings sent to the stores: their service and API
+	// (STORE_SETTINGS), the handler of a linked store (202 to 205); the last value received of each one, for the
+	// store's page (HeadOfficeSettingsAPI, LINKED_TO_HEAD_OFFICE) (205 to 206);
+	// SELLER_MODE not mandatory without an active seller (SellerModeCheck, SELLER) (206 to 207)
 
 	/** True for an annotation whose condition is an installation question (a class of config, not an ERP one). */
 	static boolean isQuestion(Annotation annotation) {
@@ -320,6 +327,7 @@ class InstallationBeansProofTest {
 		environments.put("head office, conventions on", headOffice("convention.enabled=true"));
 		environments.put("head office, discounts per item on", headOffice("itemdiscount.enabled=true")); // 3.12.0
 		environments.put("head office, payment methods on", headOffice("paymentmethod.enabled=true")); // 3.12.0
+		environments.put("head office, settings of the stores on", headOffice("storesettings.enabled=true")); // 3.12.0
 		MockEnvironment paymentMethodsStore = Installations.type("store");
 		paymentMethodsStore.setProperty("ownership.payment-methods", "HEAD_OFFICE");
 		paymentMethodsStore.setProperty("headoffice.url", "http://localhost:888/zsretail/api");
