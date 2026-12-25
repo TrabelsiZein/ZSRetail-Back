@@ -450,7 +450,7 @@ from the head office's member at processing and again before sending):
 **The head office's page**: route `admin-headoffice-communication` (twin of `admin-communication`, menu Clients, only
 with `communicationShown`), rights `read:admin-communication` and `write:admin-communication` (the store's keys) given to
 ADMIN at start where it sends, listed on its Roles page (`meta.writePermission`). Messages and events left out show the
-store (code and name; "Siège" for the head office's own) and have a store filter (`store=<code>`, `__HO__` for its own);
+store (code and name; "Headoffice" for the head office's own) and have a store filter (`store=<code>`, `__HO__` for its own);
 the counters follow it (`GET /communication/counters?store=`); `GET /communication/stores`.
 
 Tests: `SharedCommunicationRoundTripTest` (network-tests: duplicate push, event before member, alias card for both

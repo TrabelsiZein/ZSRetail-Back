@@ -48,7 +48,7 @@ public final class PaymentMethodListTrace {
 	/** A method of this store that the list does not have. */
 	void switchedOff(String code, String name) {
 		english.add(method(code, name) + ": switched off, not in the head office's list");
-		french.add(method(code, name) + " : désactivé, absent de la liste du siège");
+		french.add(method(code, name) + " : désactivé, absent de la liste du headoffice");
 	}
 
 	/** A method of the list this store did not have. */

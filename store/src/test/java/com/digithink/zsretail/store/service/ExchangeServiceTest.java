@@ -1552,7 +1552,7 @@ class ExchangeServiceTest {
 		assertEquals(1, log.all("RETURN_DONE").size());
 		EventLogEntry row = log.only("RETURN_NOT_CHECKED");
 		assertTrue(row.getDetails().startsWith("Retour " + done.getReturnNumber() + " du ticket "), row.getDetails());
-		assertTrue(row.getDetails().contains("(le siège ne répond pas)"), row.getDetails());
+		assertTrue(row.getDetails().contains("(le headoffice ne répond pas)"), row.getDetails());
 	}
 
 	@Test
@@ -1938,7 +1938,7 @@ class ExchangeServiceTest {
 		assertEquals(Arrays.asList("own ticket " + original.getSalesNumber()), calls, "no call 2");
 		assertTrue(ownCopies.isEmpty(), "no copy read for call 2");
 		assertEquals(1, log.all("RETURN_NOT_CHECKED").size());
-		assertTrue(log.only("RETURN_NOT_CHECKED").getDetails().contains("le siège ne répond pas"),
+		assertTrue(log.only("RETURN_NOT_CHECKED").getDetails().contains("le headoffice ne répond pas"),
 				log.only("RETURN_NOT_CHECKED").getDetails());
 	}
 

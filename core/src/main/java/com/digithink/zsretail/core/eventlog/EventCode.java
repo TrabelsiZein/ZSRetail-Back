@@ -86,7 +86,7 @@ public enum EventCode {
 	 * the head office's check of the other stores' returns (offline, too slow, another refusal); its copy leaves with the
 	 * scheduled push.
 	 */
-	RETURN_NOT_CHECKED(EventSubject.RETURN, ALERT, "Retour non vérifié par le siège"),
+	RETURN_NOT_CHECKED(EventSubject.RETURN, ALERT, "Retour non vérifié par le headoffice"),
 	/**
 	 * 3.7.0, exchange step 2 fixes (TillEvents.foreignReturnRefused): a refused attempt between stores, its FOREIGN_*
 	 * code in the change's after: a ticket of another store looked up, exchanged or returned, or the store's own ticket
@@ -98,7 +98,7 @@ public enum EventCode {
 	 * part in the vouchers between stores, the head office not checked (offline, too slow, the voucher not there yet):
 	 * the local balance was used, the other stores' uses not counted. Written after the commit.
 	 */
-	VOUCHER_NOT_CHECKED(EventSubject.TICKET, ALERT, "Bon non vérifié par le siège"),
+	VOUCHER_NOT_CHECKED(EventSubject.TICKET, ALERT, "Bon non vérifié par le headoffice"),
 	/**
 	 * 3.7.0, exchange step 3, part 3h (NetworkVouchers): a sale paid with a voucher of another store, held at the head
 	 * office: the voucher, its store, the amount and the rest after it. Written after the commit (a sale kept).
@@ -110,7 +110,7 @@ public enum EventCode {
 	 * elsewhere, above its rest, ambiguous...). Its code in the change's after. Never for a number no store has
 	 * (FOREIGN_VOUCHER_UNKNOWN). Written at once: the request's transaction has rolled back.
 	 */
-	FOREIGN_VOUCHER_REFUSED(EventSubject.TICKET, ALERT, "Bon refusé par le siège"),
+	FOREIGN_VOUCHER_REFUSED(EventSubject.TICKET, ALERT, "Bon refusé par le headoffice"),
 	/**
 	 * 3.7.0, exchange step 3, part 3f: a hold of a voucher never confirmed, released by hand at the head office (POST
 	 * /admin/headoffice/voucher-holds/{id}/release). The event log is off on a head office in version 1: the use row keeps who
@@ -249,7 +249,7 @@ public enum EventCode {
 	 * replaced, before and after (codes, names, methods switched off, send to the ERP, loyalty points, order, the four settings).
 	 * An Alert: a code that changes is the one the closing sends to the ERP. Nothing when the list changes nothing.
 	 */
-	PAYMENT_METHODS_RECEIVED(EventSubject.PAYMENT_METHOD, ALERT, "Modes de paiement reçus du siège"),
+	PAYMENT_METHODS_RECEIVED(EventSubject.PAYMENT_METHOD, ALERT, "Modes de paiement reçus du headoffice"),
 	/** Step 9: points given or taken by hand on a member's account: money, an Alert. */
 	LOYALTY_POINTS_ADJUSTED(EventSubject.LOYALTY, ALERT, "Points de fidélité ajustés"),
 	LOYALTY_PROGRAM_SAVED(EventSubject.LOYALTY, NOTABLE, "Programme de fidélité enregistré"),
@@ -269,7 +269,7 @@ public enum EventCode {
 	 * 3.5.0, step 5: the head office manages this store's templates now (the switch of its row turned on): the store's
 	 * own templates kept aside (ticket_template_saved) and replaced by the head office's. An Alert: what prints changes.
 	 */
-	TICKET_TEMPLATES_MANAGED_ON(EventSubject.TICKET_TEMPLATE, ALERT, "Modèles de tickets gérés par le siège"),
+	TICKET_TEMPLATES_MANAGED_ON(EventSubject.TICKET_TEMPLATE, ALERT, "Modèles de tickets gérés par le headoffice"),
 	/** 3.5.0, step 5: the switch turned off: the templates received are kept, the store's own again, editable. */
 	TICKET_TEMPLATES_MANAGED_OFF(EventSubject.TICKET_TEMPLATE, NOTABLE, "Modèles de tickets rendus au magasin"),
 	/** 3.6.0, conventions step 1, part B3 (core.convention.service.ConventionEvents): a convention created, its values. */
@@ -322,7 +322,7 @@ public enum EventCode {
 	// ── Runs: one event per run ──
 	IMPORT_RUN(EventSubject.IMPORT, NOTABLE, "Import de données"),
 	ERP_SYNC_RUN(EventSubject.SYNC, STEP, "Synchronisation ERP"),
-	HEAD_OFFICE_SYNC_RUN(EventSubject.SYNC, STEP, "Synchronisation siège"),
+	HEAD_OFFICE_SYNC_RUN(EventSubject.SYNC, STEP, "Synchronisation headoffice"),
 
 	// ── The event log itself ──
 	/**

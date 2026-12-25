@@ -122,6 +122,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
    (F5)** (`docs/deploy-note.md`).
 
 ### Enhancements
+- **"headoffice" in every French text**, instead of the word used until now: the events of the journal, the messages, the names of the
+  rights in the events, the release note of 3.12.0, the exchange guide. No key, table or configuration line is renamed; the old
+  events and the release notes of older versions keep their text. `HeadOfficeWordGuardTest` keeps the old word out.
 - **The POS search is faster with a large catalogue**: 0.1 to 0.6 s of one processor for ZEN's 172,641 items (1.7 s before, spread
   over all of them: 3 s when the server was busy or short of memory). The same items in the same order. The scan is unchanged.
   Nothing is kept in memory: prices and discounts are read as before (`docs/backend.md`, "Speed with a large catalogue").
@@ -185,6 +188,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.
 
 ### DB script
+- `db/3.12.0/update.sql`, section `headoffice-word`: the name saved with a ticket template received from the head office (shown on the
+  page "Modèles de tickets") becomes "headoffice". Can be run again.
 - Section `item-speed`, three indexes on `item` for the POS search and the items list (`ix_item_pos_name`, `ix_item_pos_place`,
   `ix_item_lines`): 1.5 s to create and 34 MB with 172,641 items. **A database already at 3.12.0 runs the script again**, a store
   and a head office; without them everything works, more slowly.

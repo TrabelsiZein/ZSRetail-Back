@@ -88,8 +88,8 @@ final class AdminLabels {
 		r.put("read:admin-event-log", "Journal des événements");
 		r.put("read:admin-general-setup", "Configuration générale");
 		r.put("read:admin-headoffice-store-orders", "Commandes des magasins (consulter)");
-		r.put("read:admin-holink-deliveries", "Réceptions du siège");
-		r.put("read:admin-holink-status", "Lien siège");
+		r.put("read:admin-holink-deliveries", "Réceptions du headoffice");
+		r.put("read:admin-holink-status", "Lien headoffice");
 		r.put("read:admin-inventory-counts", "Inventaires (consulter)");
 		r.put("read:admin-invoices", "Factures");
 		r.put("read:admin-item-barcodes", "Codes-barres");

@@ -164,7 +164,7 @@ public class TillEvents {
 			SalesHeader original = done.getOriginalSalesHeader();
 			String text = (done.getExchangeSalesHeaderId() != null ? "Échange, retour " : "Retour ") + done.getReturnNumber()
 					+ (original != null ? " du ticket " + original.getSalesNumber() : "")
-					+ " enregistré sans la vérification du siège (" + reason + ")."
+					+ " enregistré sans la vérification du headoffice (" + reason + ")."
 					+ " Les retours des autres magasins n'ont pas été comptés ; sa copie part avec l'envoi programmé.";
 			CashierSession session = done.getCashierSession();
 			eventLog.write(NewEvent.of(EventCode.RETURN_NOT_CHECKED).subject(done.getId(), done.getReturnNumber())
@@ -180,7 +180,7 @@ public class TillEvents {
 	public void voucherNotChecked(SalesHeader sale, String voucherNumber, double amount, String reason) {
 		run("VOUCHER_NOT_CHECKED", () -> {
 			String text = "Ticket " + sale.getSalesNumber() + " payé avec " + money(amount) + " du bon " + voucherNumber
-					+ " sans la vérification du siège (" + reason + "). Le solde du magasin a été utilisé ; les"
+					+ " sans la vérification du headoffice (" + reason + "). Le solde du magasin a été utilisé ; les"
 					+ " utilisations du bon dans les autres magasins n'ont pas été comptées.";
 			CashierSession session = sale.getCashierSession();
 			eventLog.write(NewEvent.of(EventCode.VOUCHER_NOT_CHECKED).subject(sale.getId(), sale.getSalesNumber())
@@ -201,7 +201,7 @@ public class TillEvents {
 			String text = "Bon " + voucher.getVoucherNumber() + " : utilisé " + money(used) + " sur " + money(total)
 					+ (forfeited > 0 ? " (" + money(forfeited) + " abandonné)" : "") + ", dépassement " + money(over)
 					+ ". La vente " + salesNumber + " du magasin " + storeCode + " (" + money(useAmount)
-					+ ", confirmée par le siège) est arrivée après une utilisation ici non vérifiée par le siège.";
+					+ ", confirmée par le headoffice) est arrivée après une utilisation ici non vérifiée par le headoffice.";
 			ReturnHeader made = voucher.getReturnHeader();
 			eventLog.write(NewEvent.of(EventCode.VOUCHER_OVER_USED)
 					.subject(made == null ? null : made.getId(), made == null ? voucher.getVoucherNumber() : made.getReturnNumber())
@@ -217,7 +217,7 @@ public class TillEvents {
 		run("FOREIGN_VOUCHER_USED", () -> {
 			String text = "Ticket " + sale.getSalesNumber() + " payé avec " + money(amount) + " du bon " + voucherNumber
 					+ (blank(storeCode) ? "" : " du magasin " + storeCode)
-					+ (rest == null ? "" : ", reste sur le bon " + money(rest)) + " (réservé au siège).";
+					+ (rest == null ? "" : ", reste sur le bon " + money(rest)) + " (réservé au headoffice).";
 			CashierSession session = sale.getCashierSession();
 			eventLog.write(NewEvent.of(EventCode.FOREIGN_VOUCHER_USED).subject(sale.getId(), sale.getSalesNumber())
 					.session(session == null ? null : session.getId(), session == null ? null : session.getSessionNumber())
@@ -264,17 +264,17 @@ public class TillEvents {
 	static String voucherReason(String code, Map<String, Object> params) {
 		switch (code) {
 			case "FOREIGN_VOUCHER_HEAD_OFFICE_OFFLINE":
-				return "le siège ne répond pas";
+				return "le headoffice ne répond pas";
 			case "FOREIGN_VOUCHER_HEAD_OFFICE_REFUSED":
-				return "refusé par le siège";
+				return "refusé par le headoffice";
 			case "FOREIGN_VOUCHER_NOT_ARRIVED":
-				return "le bon n'est pas encore arrivé au siège";
+				return "le bon n'est pas encore arrivé au headoffice";
 			case "FOREIGN_VOUCHER_AMBIGUOUS":
 				return "plusieurs magasins ont un bon de ce numéro" + (params.get("stores") != null ? " (" + params.get("stores") + ")" : "");
 			case "FOREIGN_VOUCHER_STORE_OFF":
 				return "le magasin du bon ne participe pas aux bons entre magasins";
 			case "FOREIGN_VOUCHER_STORE_OFFLINE":
-				return "le magasin du bon ne communique plus avec le siège";
+				return "le magasin du bon ne communique plus avec le headoffice";
 			case "FOREIGN_VOUCHER_EXPIRED":
 				return "bon expiré";
 			case "FOREIGN_VOUCHER_USED_UP":
@@ -286,7 +286,7 @@ public class TillEvents {
 			case "FOREIGN_VOUCHERS_OFF":
 				return "ce magasin ne participe pas aux bons entre magasins";
 			case "FOREIGN_VOUCHER_NO_SALES_PUSH":
-				return "ce magasin n'envoie pas ses ventes au siège";
+				return "ce magasin n'envoie pas ses ventes au headoffice";
 			default:
 				return code;
 		}
@@ -379,15 +379,15 @@ public class TillEvents {
 						+ (params.get("requested") != null ? ", demandé " + params.get("requested") : "")
 						+ (params.get("remaining") != null ? ", reste " + params.get("remaining") : "");
 			case "FOREIGN_HEAD_OFFICE_OFFLINE":
-				return "le siège ne répond pas";
+				return "le headoffice ne répond pas";
 			case "FOREIGN_HEAD_OFFICE_REFUSED":
-				return "refusé par le siège";
+				return "refusé par le headoffice";
 			case "FOREIGN_TICKET_AMBIGUOUS":
 				return "plusieurs magasins ont un ticket de ce numéro";
 			case "FOREIGN_TICKET_STORE_OFF":
 				return "le magasin vendeur ne participe pas aux échanges entre magasins";
 			case "FOREIGN_RETURNS_OFF":
-				return "ce magasin ne participe pas aux échanges entre magasins au siège";
+				return "ce magasin ne participe pas aux échanges entre magasins au headoffice";
 			case "FOREIGN_CONVENTION_TICKET":
 				return "ticket vendu avec une carte de convention";
 			case "FOREIGN_LOYALTY_TICKET":
@@ -403,9 +403,9 @@ public class TillEvents {
 			case "FOREIGN_EXCHANGE_ONLY":
 				return "un ticket d'un autre magasin se reprend en échange seulement";
 			case "FOREIGN_RETURN_LINE_UNKNOWN":
-				return "ligne inconnue sur le ticket du siège";
+				return "ligne inconnue sur le ticket du headoffice";
 			case "FOREIGN_RETURN_INVALID":
-				return "retour refusé par le siège";
+				return "retour refusé par le headoffice";
 			default:
 				return code;
 		}

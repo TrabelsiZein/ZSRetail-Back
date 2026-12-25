@@ -220,7 +220,7 @@ class StoreServiceTest {
 	// --- Update ---
 
 	@Test
-	@DisplayName("3.5.0, ticket templates step 5: \"Le siège gère les modèles de tickets\" off by default, set on create,"
+	@DisplayName("3.5.0, ticket templates step 5: \"Le headoffice gère les modèles de tickets\" off by default, set on create,"
 			+ " changed by an update, kept by an update that does not send it")
 	void managesTicketTemplates() throws Exception {
 		Store created = service.create(input("RS01", "Store Sousse")).getStore();

@@ -213,7 +213,7 @@ class HeadOfficeHeartbeatAPITest {
 		HeadOfficeHeartbeatAnswerDTO catalogue = api.heartbeat(allowed, new HeadOfficeHeartbeatDTO("2.1.0"));
 		assertEquals(Boolean.TRUE, catalogue.getMayChangePrices());
 		assertEquals(Boolean.TRUE, catalogue.getCanPurchase());
-		// 3.5.0, ticket templates step 5: "Le siège gère les modèles de tickets" (null in the row is false)
+		// 3.5.0, ticket templates step 5: "Le headoffice gère les modèles de tickets" (null in the row is false)
 		assertEquals(Boolean.FALSE, answer.getTicketTemplatesManaged());
 		allowed.setManagesTicketTemplates(true);
 		assertEquals(Boolean.TRUE, api.heartbeat(allowed, new HeadOfficeHeartbeatDTO("3.5.0")).getTicketTemplatesManaged());

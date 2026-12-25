@@ -38,7 +38,7 @@ import com.digithink.zsretail.store.holink.repository.LinkRightRepository;
 import com.digithink.zsretail.store.holink.repository.TicketTemplateSavedRepository;
 
 /**
- * 3.5.0, ticket templates step 5: "Le siège gère les modèles de tickets" at the store (the tables in memory): saved
+ * 3.5.0, ticket templates step 5: "Le headoffice gère les modèles de tickets" at the store (the tables in memory): saved
  * when it changes; off → on the cursor deleted and the replacement waiting: the store's own templates copied aside and
  * deleted, with an Alert, only when a page of the head office is in hand (replaceIfWaiting); on → off the templates
  * received kept and the store's own again (LOCAL), an event, a waiting replacement dropped; a value not sent keeps the
@@ -189,7 +189,7 @@ class TicketTemplatesManagedTest {
 		assertTrue(saved.isEmpty());
 		assertTrue(log.rows.stream().noneMatch(r -> EventCode.TICKET_TEMPLATES_MANAGED_ON.name().equals(r.getCode())));
 		// step 6: the Journal says the store's own templates print, not the defaults
-		assertEquals("Le siège ne gère plus les modèles de tickets de ce magasin : aucun modèle reçu, le magasin imprime ses"
+		assertEquals("Le headoffice ne gère plus les modèles de tickets de ce magasin : aucun modèle reçu, le magasin imprime ses"
 				+ " propres modèles (Ticket de vente).", log.rows.get(log.rows.size() - 1).getDetails());
 	}
 }

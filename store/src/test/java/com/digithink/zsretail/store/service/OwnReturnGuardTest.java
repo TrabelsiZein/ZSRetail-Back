@@ -245,8 +245,8 @@ class OwnReturnGuardTest {
 				LiveAnswer.refused(409, "line", "FOREIGN_RETURN_LINE_UNKNOWN", null),
 				LiveAnswer.refused(403, "off", "FOREIGN_RETURNS_OFF", null), LiveAnswer.refused(500, "boom"),
 				LiveAnswer.ok(SalesCopyResultDTO.rejected("R-40", "bad copy")));
-		String[] reasons = { "le siège ne répond pas", "refus du siège FOREIGN_RETURN_LINE_UNKNOWN",
-				"refus du siège FOREIGN_RETURNS_OFF", "refus du siège 500", "copie non acceptée par le siège (bad copy)" };
+		String[] reasons = { "le headoffice ne répond pas", "refus du headoffice FOREIGN_RETURN_LINE_UNKNOWN",
+				"refus du headoffice FOREIGN_RETURNS_OFF", "refus du headoffice 500", "copie non acceptée par le headoffice (bad copy)" };
 		OwnReturnGuard guard = guard();
 		for (int i = 0; i < answers.size(); i++) {
 			returnAnswer = answers.get(i);
@@ -257,7 +257,7 @@ class OwnReturnGuardTest {
 			assertTrue(row.getDetails().contains("(" + reasons[i] + ")"), row.getDetails());
 		}
 		EventLogEntry first = log.rows.get(0);
-		assertEquals("Retour R-40 du ticket S01-T-1 enregistré sans la vérification du siège (le siège ne répond pas). Les"
+		assertEquals("Retour R-40 du ticket S01-T-1 enregistré sans la vérification du headoffice (le headoffice ne répond pas). Les"
 				+ " retours des autres magasins n'ont pas été comptés ; sa copie part avec l'envoi programmé.",
 				first.getDetails());
 		assertEquals("40", first.getSubjectId());
@@ -266,7 +266,7 @@ class OwnReturnGuardTest {
 		SalesDocumentSource failing = mock(SalesDocumentSource.class);
 		when(failing.loadCopy(any(), any())).thenThrow(new IllegalStateException("db"));
 		guard(client(), failing).confirm(returned);
-		assertTrue(log.rows.get(5).getDetails().contains("(appel au siège impossible)"));
+		assertTrue(log.rows.get(5).getDetails().contains("(appel au headoffice impossible)"));
 
 		returned.setExchangeSalesHeaderId(77L);
 		returnAnswer = offline();

@@ -334,7 +334,7 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		}
 		run("OWN_PRICE", () -> eventLog.write(NewEvent.of(set ? EventCode.OWN_PRICE_SET : EventCode.OWN_PRICE_GIVEN_BACK)
 				.subject(itemId, itemLabel).change(money(before), money(after)).amount(after)
-				.details((set ? "Prix propre fixé pour " : "Prix du siège rendu à ") + itemLabel + " : " + text(money(before))
+				.details((set ? "Prix propre fixé pour " : "Prix du headoffice rendu à ") + itemLabel + " : " + text(money(before))
 						+ " → " + text(money(after)) + ".")));
 	}
 
@@ -507,7 +507,7 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		}
 		run("PAYMENT_METHODS_RECEIVED", () -> eventLog.write(NewEvent.of(EventCode.PAYMENT_METHODS_RECEIVED)
 				.subject("PAYMENT_METHODS", "Modes de paiement").change(null, version)
-				.details(EventLog.cut("Liste des modes de paiement du siège appliquée (version " + text(version) + "), "
+				.details(EventLog.cut("Liste des modes de paiement du headoffice appliquée (version " + text(version) + "), "
 						+ changes.size() + (changes.size() > 1 ? " changements : " : " changement : ") + String.join(" ; ", changes)
 						+ ".", com.digithink.zsretail.core.eventlog.model.EventLogEntry.DETAILS_LENGTH))));
 	}
@@ -538,10 +538,10 @@ public class AdminEvents implements GeneralSetupChangeListener {
 	public void ticketTemplatesManagedOn(List<String> replaced) {
 		run("TICKET_TEMPLATES_MANAGED_ON", () -> eventLog.write(NewEvent.of(EventCode.TICKET_TEMPLATES_MANAGED_ON)
 				.subject("TICKET_TEMPLATES", "Modèles de tickets")
-				.details("Le siège gère désormais les modèles de tickets de ce magasin : "
+				.details("Le headoffice gère désormais les modèles de tickets de ce magasin : "
 						+ (replaced.isEmpty() ? "le magasin n'en avait pas enregistré."
 								: "ceux du magasin (" + String.join(", ", replaced)
-										+ ") sont gardés à part (ticket_template_saved) et remplacés par ceux du siège."))));
+										+ ") sont gardés à part (ticket_template_saved) et remplacés par ceux du headoffice."))));
 	}
 
 	/**
@@ -557,7 +557,7 @@ public class AdminEvents implements GeneralSetupChangeListener {
 						: "aucun modèle reçu, les modèles par défaut s'impriment.";
 		run("TICKET_TEMPLATES_MANAGED_OFF", () -> eventLog.write(NewEvent.of(EventCode.TICKET_TEMPLATES_MANAGED_OFF)
 				.subject("TICKET_TEMPLATES", "Modèles de tickets")
-				.details("Le siège ne gère plus les modèles de tickets de ce magasin : " + text)));
+				.details("Le headoffice ne gère plus les modèles de tickets de ce magasin : " + text)));
 	}
 
 	/** Points given or taken by hand on a loyalty member's account (money: an Alert). */

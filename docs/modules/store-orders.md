@@ -36,7 +36,7 @@ where `GET /config` gives `supplyFromHeadOffice` **and** `navItems` **and** (3.3
 - The head office's key is unchanged: `headoffice.storeorders.post` (MANUAL or ERP) makes it take orders.
 - `GET /config` `storeOrdersEnabled`; the startup summary says `store orders on`.
 - **On**: the behaviour of 3.2.0.
-- **Off**: no menu entries (Catalogue du siège, Mes commandes), no tile, no search entry, no permission lines on the
+- **Off**: no menu entries (Catalogue du headoffice, Mes commandes), no tile, no search entry, no permission lines on the
   Roles page (ADMIN keeps them, not counted); a typed address goes to the dashboard; every `/store-order` endpoint
   answers 404 `{"error": "Store orders are off on this store (storeorders.enabled=true turns them on)."}` before reading
   anything (`StoreOrderAPITest`). Nothing is deleted: the tables and the orders stay, and the statuses that come down

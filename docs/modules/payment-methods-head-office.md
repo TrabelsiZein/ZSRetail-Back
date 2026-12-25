@@ -250,7 +250,7 @@ search by `meta.paymentMethods`, the routes by `byPaymentMethods`, the Stores pa
 - **Stores page**: the column "Modes de paiement" (`StoreStateCell.vue`), only when one store at least follows; one call beside
   the list, again at the page's silent refresh only then. "Erreur technique" with its reason on the row, as a refusal.
 - **Elsewhere**: the Journal des événements of a store names the event `PAYMENT_METHODS_RECEIVED` ("Modes de paiement reçus du
-  siège"); General setup and the final closing show the two new refusals by their texts (`serverErrors.PAYMENT_METHODS_SETTING_ROW`,
+  headoffice"); General setup and the final closing show the two new refusals by their texts (`serverErrors.PAYMENT_METHODS_SETTING_ROW`,
   `serverErrors.FINAL_CLOSING_METHOD_UNKNOWN`), with no change in their screens.
 
 ## Where the code is
