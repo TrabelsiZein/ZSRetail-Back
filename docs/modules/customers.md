@@ -66,7 +66,8 @@ Tests: `PosCustomerSelectionKeyTest`, `AppConfigAPITest.posCustomerSelectionEnab
 - **CustomerAPI**:
   - `/customer/paginated`: POS endpoint with selected customer support
   - `/customer/admin/paginated`: Admin endpoint with status filter
-  - `PUT /customer/{id}/set-default`: Validates customer is active before setting as default
+  - `PUT /customer/{id}/set-default`: Validates customer is active before setting as default; 3.12.0: needs
+    `write:admin-customers`, else 403 (any logged user until 3.11.0)
 
 **Translation Keys Added:**
 - `pos.customerManagement.selectedCustomer`: "Selected customer" (en/fr/ar)

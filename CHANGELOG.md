@@ -166,6 +166,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **Security, General setup**: `PUT`, `POST` and `DELETE /general-setup` need the right of the page (`read:admin-general-setup`; a
   head office: `read:admin-headoffice-general-setup`), else 403. Before, any logged user, a cashier included, could change a
   setting. The reads stay open (the till). ADMIN gets the right at every start (`docs/modules/general-setup.md`).
+- **Security, "set as default"**: `PUT /location/{id}/set-default` (the default location, the store's code at its head office) needs
+  `read:admin-locations`, `PUT /customer/{id}/set-default` needs `write:admin-customers`, else 403. Before, any logged user, a cashier
+  included. ADMIN gets both at every start.
 - **The fiscal stamp changed while a cart is open at the till**: the ticket had the old stamp in its total and the new one in its lines
   (10.100 paid, lines 10.600). The sale, the payment of a held ticket and the ticket promotions now take the stamp the till says it
   counted, `taxStampAmount` (0 without one); the new one counts from the next ticket. A till that does not send it works as before:

@@ -90,7 +90,8 @@ without one the type file applies. Step 8: a `spring.profiles.active` or `node.t
   preview and import since 3.7.0 (`read:admin-data-import`, `write:admin-data-import`; head office
   `read:admin-headoffice-data-import` for both), the discounts per item of a head office since 3.12.0
   (`write:admin-item-discounts`, with `itemdiscount.enabled`), the writes of `/general-setup` since 3.12.0
-  (`read:admin-general-setup`; head office `read:admin-headoffice-general-setup`), the payment methods of a head office since 3.12.0
+  (`read:admin-general-setup`; head office `read:admin-headoffice-general-setup`), "set as default" of a customer
+  (`write:admin-customers`) and of a location (`read:admin-locations`) since 3.12.0, the payment methods of a head office since 3.12.0
   (`write:admin-payment-methods`, with `paymentmethod.enabled`; without it no such API there) and its settings of the stores
   (`read:` and `write:admin-headoffice-store-settings`, with `storesettings.enabled`, the same). Most of the API
   still asks only for a logged user: a new endpoint that changes something sensitive checks its permission itself, and

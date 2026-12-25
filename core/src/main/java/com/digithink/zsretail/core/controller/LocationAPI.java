@@ -1,5 +1,6 @@
 package com.digithink.zsretail.core.controller;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.model.Location;
+import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.LocationService;
 
 import lombok.extern.log4j.Log4j2;
@@ -21,7 +23,13 @@ import lombok.extern.log4j.Log4j2;
 @Log4j2
 public class LocationAPI extends _BaseController<Location, Long, LocationService> {
 
+	/** 3.12.0: set-default changes the store's DEFAULT_LOCATION, its code at the head office: the right of the Locations page. */
+	static final String PAGE_PERMISSION = "read:admin-locations";
+
 	private final ApplicationModeService applicationModeService;
+
+	@Autowired
+	private CurrentUserProvider users;
 
 	public LocationAPI(ApplicationModeService applicationModeService) {
 		this.applicationModeService = applicationModeService;
@@ -29,6 +37,11 @@ public class LocationAPI extends _BaseController<Location, Long, LocationService
 
 	@PutMapping("/{id}/set-default")
 	public ResponseEntity<?> setAsDefault(@PathVariable Long id) {
+		if (!users.currentUserHasPermission(PAGE_PERMISSION)) {
+			log.warn("LocationAPI: set-default refused without the right {}", PAGE_PERMISSION);
+			return ResponseEntity.status(HttpStatus.FORBIDDEN)
+					.body(createErrorResponse("Setting the default location needs the right " + PAGE_PERMISSION + "."));
+		}
 		try {
 			log.info(this.getClass().getSimpleName() + "::setAsDefault::" + id);
 			Location location = service.setAsDefault(id);

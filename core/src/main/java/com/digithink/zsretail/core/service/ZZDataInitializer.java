@@ -213,6 +213,7 @@ public class ZZDataInitializer {
 			Set<String> wanted = new HashSet<>(LICENSE_ADMIN_PERMISSIONS);
 			// 3.1.2: the keys the API now checks, so that an administrator of an older database is never locked out
 			wanted.addAll(API_CHECKED_ADMIN_PERMISSIONS);
+			wanted.addAll(SET_DEFAULT_ADMIN_PERMISSIONS); // 3.12.0
 			wanted.addAll(SCANNED_TICKETS_ADMIN_PERMISSIONS); // 3.2.0, step 7: the scanned tickets taken
 			wanted.addAll(POS_MACHINES_ADMIN_PERMISSIONS); // 3.2.0: the POS machines page, RFID or not
 			wanted.addAll(EVENT_LOG_ADMIN_PERMISSIONS); // 3.4.0, event log step 6: the Journal page
@@ -573,6 +574,13 @@ public class ZZDataInitializer {
 			"delete:admin-roles", "read:prepare-invoice", "read:admin-data-import", "write:admin-data-import",
 			"write:admin-loyalty-levels-run", // LOYALTY_LEVELS_RUN_PERMISSION (declared below)
 			"read:admin-general-setup"));
+
+	/**
+	 * 3.12.0: the keys "set as default" now checks (LocationAPI, CustomerAPI), given to ADMIN at every start for a store database
+	 * of before. The responsible has the customers' one already; the locations' only where the store ticks it.
+	 */
+	static final Set<String> SET_DEFAULT_ADMIN_PERMISSIONS = new HashSet<>(
+			Arrays.asList("read:admin-locations", "write:admin-customers"));
 
 	/**
 	 * RFID (3.1.0): the RFID pages (readers, tags, tag assignment), on a store with rfid.enabled=true only: in ADMIN's set

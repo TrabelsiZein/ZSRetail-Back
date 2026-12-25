@@ -532,6 +532,7 @@ class ZZDataInitializerRolesTest {
 		assertEquals(Collections.singletonList("ADMIN"), saves);
 		Set<String> before = new HashSet<>(java.util.Arrays.asList("read:home", "read:admin-company-information", LICENSE));
 		before.addAll(API_CHECKED);
+		before.addAll(SET_DEFAULT); // 3.12.0
 		before.addAll(SCANNED_TICKETS);
 		before.addAll(POS_MACHINES);
 		before.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
@@ -556,6 +557,10 @@ class ZZDataInitializerRolesTest {
 			"delete:admin-roles", "read:prepare-invoice", "read:admin-data-import", "write:admin-data-import",
 			"write:admin-loyalty-levels-run", // 3.8.0, loyalty levels B5
 			"read:admin-general-setup")); // 3.12.0, the writes of GeneralSetupAPI
+
+	/** 3.12.0: "set as default" of a location, of a customer. */
+	private static final Set<String> SET_DEFAULT = new HashSet<>(
+			java.util.Arrays.asList("read:admin-locations", "write:admin-customers"));
 
 	@Test
 	@DisplayName("3.1.2: the keys the API checks reach the ADMIN of a store of before at its start, once, so no administrator is"
@@ -750,6 +755,7 @@ class ZZDataInitializerRolesTest {
 		// An RFID store of 3.1.x: its ADMIN already has the key with the other start keys: nothing saved
 		Map<String, AppRole> rfidStore = existingRoles("read:home", LICENSE);
 		rfidStore.get("ADMIN").getPermissions().addAll(API_CHECKED);
+		rfidStore.get("ADMIN").getPermissions().addAll(SET_DEFAULT); // 3.12.0
 		rfidStore.get("ADMIN").getPermissions().addAll(SCANNED_TICKETS);
 		rfidStore.get("ADMIN").getPermissions().addAll(RFID);
 		rfidStore.get("ADMIN").getPermissions().addAll(POS_MACHINES);
@@ -831,6 +837,7 @@ class ZZDataInitializerRolesTest {
 		assertEquals(Collections.singletonList("ADMIN"), saves);
 		Set<String> expected = new HashSet<>(java.util.Arrays.asList("read:home", LICENSE));
 		expected.addAll(API_CHECKED);
+		expected.addAll(SET_DEFAULT); // 3.12.0
 		expected.addAll(SCANNED_TICKETS);
 		expected.addAll(POS_MACHINES);
 		expected.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
@@ -847,6 +854,7 @@ class ZZDataInitializerRolesTest {
 		// The same store with RFID off: nothing saved
 		Map<String, AppRole> offStore = existingRoles("read:home", LICENSE);
 		offStore.get("ADMIN").getPermissions().addAll(API_CHECKED);
+		offStore.get("ADMIN").getPermissions().addAll(SET_DEFAULT); // 3.12.0
 		offStore.get("ADMIN").getPermissions().addAll(SCANNED_TICKETS);
 		offStore.get("ADMIN").getPermissions().addAll(POS_MACHINES);
 		offStore.get("ADMIN").getPermissions().addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
@@ -882,6 +890,7 @@ class ZZDataInitializerRolesTest {
 
 				Set<String> expected = new HashSet<>(java.util.Arrays.asList("read:home", LICENSE));
 				expected.addAll(API_CHECKED);
+				expected.addAll(SET_DEFAULT); // 3.12.0
 				expected.addAll(SCANNED_TICKETS);
 				expected.addAll(POS_MACHINES);
 				expected.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
@@ -937,6 +946,7 @@ class ZZDataInitializerRolesTest {
 		Set<String> toppedUp = new HashSet<>(java.util.Arrays.asList("read:home", "read:admin-holink-status",
 				"read:admin-holink-deliveries", LICENSE));
 		toppedUp.addAll(API_CHECKED);
+		toppedUp.addAll(SET_DEFAULT); // 3.12.0
 		toppedUp.addAll(SCANNED_TICKETS);
 		toppedUp.addAll(POS_MACHINES);
 		toppedUp.addAll(EVENT_LOG); // 3.4.0, event log step 6: the Journal page, every store
