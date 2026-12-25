@@ -157,6 +157,7 @@ public class SellerService {
 			throw SellerRefusal.conflict(SellerRefusal.USED, "The seller " + s.getCode() + " is named by ticket lines:"
 					+ " deactivate it, it is never deleted.", "code", s.getCode());
 		}
+		cards.remember(); // the card may be printed: its number is never given again
 		sellers.delete(s);
 		events.deleted(s);
 	}

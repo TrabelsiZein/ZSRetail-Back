@@ -9,7 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.digithink.zsretail.store.model.NumberCounter;
 
-/** 3.7.0, exchange part 3b: the store's number series (number_counter), read and written by VoucherNumbers only. */
+/** 3.7.0, exchange part 3b: the store's number series (number_counter), read and written by VoucherNumbers and (3.12.0) SellerCards. */
 public interface NumberCounterRepository extends JpaRepository<NumberCounter, Long> {
 
 	/** Adds 1 to a series; the row stays locked until the transaction ends. 0 when it has no row yet. */
@@ -25,6 +25,11 @@ public interface NumberCounterRepository extends JpaRepository<NumberCounter, Lo
 	@Modifying(flushAutomatically = true)
 	@Query("update NumberCounter c set c.lastValue = 1, c.counterMonth = :month where c.code = :code")
 	int restart(@Param("code") String code, @Param("month") String month);
+
+	/** The last value is at least this one: it never goes down (the seller cards, SellerCardNumbers). 0 when it was, or has no row. */
+	@Modifying(flushAutomatically = true)
+	@Query("update NumberCounter c set c.lastValue = :value where c.code = :code and c.lastValue < :value")
+	int raise(@Param("code") String code, @Param("value") long value);
 
 	/** Whether the series has its row. */
 	boolean existsByCode(String code);

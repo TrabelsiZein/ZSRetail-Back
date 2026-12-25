@@ -19,4 +19,9 @@ public interface HoNumberSequenceRepository extends _BaseRepository<HoNumberSequ
 	/** The sequence's last value (as written by this transaction); empty when it has no row. */
 	@Query("select s.lastValue from HoNumberSequence s where s.code = :code")
 	List<Long> lastValue(@Param("code") String code);
+
+	/** The last value is at least this one: it never goes down (the seller cards, SellerCardNumbers). 0 when it was, or has no row. */
+	@Modifying(flushAutomatically = true)
+	@Query("update HoNumberSequence s set s.lastValue = :value where s.code = :code and s.lastValue < :value")
+	int raise(@Param("code") String code, @Param("value") long value);
 }

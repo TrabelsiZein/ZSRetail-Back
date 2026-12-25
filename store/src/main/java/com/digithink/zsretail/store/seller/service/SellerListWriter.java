@@ -121,6 +121,7 @@ public class SellerListWriter {
 			throw new Refused(plan.getRefusal(), "The list leaves this store without an active seller, and a seller is mandatory here"
 					+ " (SELLER_MODE = MANDATORY): no sale could be paid.");
 		}
+		cards.remember(); // the cards the list replaces: their numbers are never given again
 		Done done = new Done();
 		Map<Seller, String> moved = freeCards(plan, present);
 		for (SellerListPlan.Line line : plan.getLines()) {

@@ -81,10 +81,13 @@ There is no login and no password. The script section `seller-table` creates the
 | `SELLER_NAME_TOO_LONG` | 400 | the name is longer than 100 characters (params `max`) |
 | `SELLER_CODE_TAKEN` | 409 | another seller has this code (params `code`, `name`: the other seller's name) |
 | `SELLER_CODE_FIXED` | 409 | the seller is used: its code stays, only its name may change (params `code`) |
+| `SELLER_NO_CARD_LEFT` | 409 | the store gave its last card number (params `last`: `VND-900000`) |
 | `SELLER_USED` | 409 | delete refused: the seller is used, so it is deactivated instead (params `code`) |
 
-**The card (`SellerCards`).** The card number is `VND-000001`, `VND-000002`, and so on: the highest seller card plus
-one. It skips a number the till would already read as something else: an item's code or barcode (`item`,
+**The card (`SellerCards`).** The card number is `VND-000001`, `VND-000002`, and so on: the last number given plus
+one. **A number given once is never given again** (3.12.0), whatever happens to the seller: a new card, deleted, taken over by the
+headoffice, back to `LOCAL`. The last number is kept in `number_counter` (series `VND`), written in the seller's transaction; a database
+without that row starts from its highest card. After `VND-900000`, the store's last one: 409 `SELLER_NO_CARD_LEFT`. It skips a number the till would already read as something else: an item's code or barcode (`item`,
 `item_barcode`), a loyalty card, a convention card, or a user's badge.
 
 **The convention side, both ways.** The convention side refuses the `VND-` range:
@@ -231,8 +234,8 @@ headoffice; `sellerEnabled` stays false there).
 6. **A name changed at the headoffice is still the same person**: each seller has a hidden key, kept on the store's row
    (`seller.head_office_key`). The names are compared only for a row that has not this key.
 7. **The cards** start at `VND-900001` at the headoffice (`SellerCardNumbers`); a store's own ones stay below, also back in `LOCAL` with
-   the headoffice's in its list (past `VND-899999`: the lowest free number). An old card never reads as
-   somebody else in another store. A number an item, a loyalty card, a convention card or a badge known at the headoffice has is skipped.
+   the headoffice's in its list. A number given once is never given again, in a store and at the headoffice (`ho_number_sequence`, series
+   `VND`), also when its seller was deleted before the validation: an old card never reads as somebody else. A number an item, a loyalty card, a convention card or a badge known at the headoffice has is skipped.
 8. **After the validation** a seller's code does not change any more (409 `SELLER_CODE_LOCKED`) and he is not deleted (409
    `SELLER_DELETE_LOCKED`): he is switched off.
 9. **A mandatory seller** (`SELLER_MODE` = `MANDATORY` at the store): a list that would leave no active seller there is refused whole,

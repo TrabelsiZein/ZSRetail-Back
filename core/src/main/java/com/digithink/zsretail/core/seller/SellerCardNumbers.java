@@ -12,12 +12,28 @@ import javax.persistence.EntityManager;
  * The numbers of the seller cards, VND- and six digits. A store's own cards start at VND-000001; 3.12.0: the cards a head office
  * makes start at {@link #HEAD_OFFICE_FIRST}, VND-900001, and a store never makes one there. So a card a store printed before never
  * reads as a seller of the head office, and the cards of the head office stay unique in the network.
+ *
+ * <p>A number given once is never given again, whatever happens to its seller (another card, taken over, deleted, back to LOCAL): the
+ * plastic card still exists. So the last number given is remembered ({@link Given}), not read from the cards that are left.
  */
 public final class SellerCardNumbers {
 
 	public static final long HEAD_OFFICE_FIRST = 900_001;
 
 	private static final String PATTERN = SellerSettings.CARD_START + "%";
+
+	/** The series of the seller cards in the installation's table of last numbers. */
+	public static final String SERIES = "VND";
+
+	/** The last number given, a row of the installation's database, written in the transaction that writes the seller. */
+	public interface Given {
+
+		/** At least this one: it never goes down. */
+		void atLeast(long number);
+
+		/** One more, and that number; the row stays locked until the transaction ends. */
+		long next();
+	}
 
 	private SellerCardNumbers() {
 	}
@@ -40,41 +56,57 @@ public final class SellerCardNumbers {
 	}
 
 	/**
-	 * The next free number of a store, after the highest of its own cards; the ones of a head office do not count. Never in the head
-	 * office's part, which would be a future card of somebody else: past the end, the lowest free number.
+	 * Before a card of a store disappears: its number is remembered, also in a database whose cards were made before the numbers were.
+	 * The cards of a head office do not count.
 	 */
-	public static String nextOfStore(Collection<String> cards, EntityManager em) {
-		Set<String> taken = taken(cards, em);
-		long next = free(cards.stream().mapToLong(card -> sequence(upper(card))).filter(n -> n < HEAD_OFFICE_FIRST).max().orElse(0),
-				taken);
+	public static void rememberOfStore(Given given, Collection<String> cards) {
+		given.atLeast(cards.stream().mapToLong(card -> sequence(upper(card))).filter(n -> n < HEAD_OFFICE_FIRST).max().orElse(0));
+	}
+
+	/** The same at a head office. */
+	public static void rememberOfHeadOffice(Given given, Collection<String> cards) {
+		given.atLeast(Math.max(HEAD_OFFICE_FIRST - 1, cards.stream().mapToLong(card -> sequence(upper(card))).max().orElse(0)));
+	}
+
+	/**
+	 * The next number of a store. Never in the head office's part, which would be a future card of somebody else: past the end it is
+	 * refused, a number that looks free may have been printed.
+	 */
+	public static String nextOfStore(Given given, Collection<String> cards, EntityManager em) {
+		rememberOfStore(given, cards);
+		long next = next(given, cards, em);
 		if (next >= HEAD_OFFICE_FIRST) {
-			next = free(0, taken);
-		}
-		if (next >= HEAD_OFFICE_FIRST) {
-			throw new IllegalStateException("No seller card number is free below " + number(HEAD_OFFICE_FIRST) + ".");
+			throw SellerRefusal.conflict(SellerRefusal.NO_CARD_LEFT, "No seller card number is left in this store: the last one, "
+					+ number(HEAD_OFFICE_FIRST - 1) + ", was given, and a number given once is never given again.", "last",
+					number(HEAD_OFFICE_FIRST - 1));
 		}
 		return number(next);
 	}
 
-	/** The next free number of a head office, after the highest it made. */
-	public static String nextOfHeadOffice(Collection<String> cards, EntityManager em) {
-		return number(free(Math.max(HEAD_OFFICE_FIRST - 1, cards.stream().mapToLong(card -> sequence(upper(card))).max().orElse(0)),
-				taken(cards, em)));
+	/** The next number of a head office. */
+	public static String nextOfHeadOffice(Given given, Collection<String> cards, EntityManager em) {
+		rememberOfHeadOffice(given, cards);
+		return number(next(given, cards, em));
+	}
+
+	/** The first number after the last one given that nothing else has. */
+	private static long next(Given given, Collection<String> cards, EntityManager em) {
+		long next = given.next();
+		Set<String> taken = taken(cards, em);
+		long free = next;
+		while (taken.contains(number(free))) {
+			free++;
+		}
+		if (free > next) {
+			given.atLeast(free);
+		}
+		return free;
 	}
 
 	private static Set<String> taken(Collection<String> cards, EntityManager em) {
 		Set<String> taken = readElsewhere(em);
 		addUpper(taken, cards);
 		return taken;
-	}
-
-	/** The first number after this one that nothing has. */
-	private static long free(long after, Set<String> taken) {
-		long next = after + 1;
-		while (taken.contains(number(next))) {
-			next++;
-		}
-		return next;
 	}
 
 	/** The numbers of the range the till reads as something else (upper-cased). */

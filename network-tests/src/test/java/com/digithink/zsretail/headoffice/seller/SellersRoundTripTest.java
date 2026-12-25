@@ -588,12 +588,12 @@ class SellersRoundTripTest {
 	}
 
 	@Test
-	@DisplayName("Back to LOCAL with VND-900005 in its list: the store never makes a card in the headoffice's part, not even after its last"
-			+ " number; the numbers the till reads otherwise are skipped")
+	@DisplayName("Back to LOCAL with VND-900005 in its list: the store never makes a card in the headoffice's part; after its last"
+			+ " number, VND-900000, it is refused, never a lower number that may have been given")
 	void cardsOfAStoreBackToLocal() {
 		StoreSide one = open("S1", false);
 		SellerRepository sellers = one.sellers();
-		for (String card : Arrays.asList("VND-000001", "VND-900000", "VND-900005")) {
+		for (String card : Arrays.asList("VND-000001", "VND-899998", "VND-900005")) {
 			Seller seller = new Seller();
 			seller.setCode("C" + card.substring(4));
 			seller.setName(card);
@@ -601,14 +601,62 @@ class SellersRoundTripTest {
 			sellers.save(seller);
 		}
 		one.own("N1", "Nour");
-		assertEquals("VND-000002", one.seller("N1").getCardNumber(), "past 900000: the lowest free number");
+		assertEquals("VND-899999", one.seller("N1").getCardNumber(), "after the store's own, not after VND-900005");
 		long id = one.own("N2", "Nadia");
-		assertEquals("VND-000003", one.seller("N2").getCardNumber());
-		ok(one.page().newCard(id));
-		assertEquals("VND-000004", one.seller("N2").getCardNumber());
-		sellers.delete(one.seller("C900000"));
-		one.own("N3", "Nizar");
-		assertEquals("VND-000005", one.seller("N3").getCardNumber());
+		assertEquals("VND-900000", one.seller("N2").getCardNumber());
+		assertEquals("409 SELLER_NO_CARD_LEFT", refusal(one.page().newCard(id)));
+		assertEquals("409 SELLER_NO_CARD_LEFT", refusal(one.page().create(form("N3", "Nizar"))));
+		assertEquals("VND-900000", one.seller("N2").getCardNumber());
+		assertFalse(sellers.findByCode("N3").isPresent());
+	}
+
+	@Test
+	@DisplayName("The old card of a seller taken over is never given to somebody else, the store back to LOCAL")
+	void oldCardAfterTakenOver() {
+		StoreSide one = open("S1");
+		one.own("A1", "Amel");
+		assertEquals("VND-000001", one.seller("A1").getCardNumber(), "the plastic card Amel has");
+		create("A1", "Amel");
+		validate();
+		one.beat();
+		assertEquals("VND-900001", one.seller("A1").getCardNumber(), "taken over: the headoffice's card");
+		one.restart(false); // back to LOCAL
+		one.beat();
+		long nour = one.own("N1", "Nour");
+		assertEquals("VND-000002", one.sellers().findById(nour).get().getCardNumber(), "never VND-000001, Amel's old card");
+	}
+
+	@Test
+	@DisplayName("The same with a new card for another seller, and when the taken over card was made before the numbers were remembered")
+	void oldCardAfterNewCard() {
+		StoreSide one = open("S1");
+		one.own("A1", "Amel");
+		one.context.getBean(JdbcTemplate.class).update("delete from number_counter"); // a database of before
+		create("A1", "Amel");
+		create("B1", "Bilel");
+		validate();
+		one.beat();
+		one.restart(false);
+		one.beat();
+		ok(one.page().newCard(one.seller("B1").getId()));
+		assertEquals("VND-000002", one.seller("B1").getCardNumber(), "never VND-000001, Amel's old card");
+	}
+
+	@Test
+	@DisplayName("At the headoffice, a seller deleted before the validation, or given a new card: the old number is not given again")
+	void headOfficeCardGivenOnce() {
+		create("A1", "Amel");
+		long bilel = create("B1", "Bilel");
+		String printed = card(bilel);
+		assertEquals("VND-900002", printed);
+		office.getBean(JdbcTemplate.class).update("delete from ho_number_sequence"); // a database of before
+		ok(api().delete(bilel));
+		long chokri = create("C1", "Chokri");
+		assertEquals("VND-900003", card(chokri), "never " + printed + ", maybe printed");
+		ok(api().newCard(chokri));
+		assertEquals("VND-900004", card(chokri));
+		ok(api().delete(chokri));
+		assertEquals("VND-900005", card(create("D1", "Dora")));
 	}
 
 	@Test

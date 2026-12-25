@@ -122,7 +122,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   `LOCAL` it keeps it and edits it. API `/admin/headoffice/sellers` and `GET /sellers/head-office-state`, rights
   `read:admin-headoffice-sellers` and `write:admin-headoffice-sellers`, events `SELLERS_RECEIVED` and
   `SELLERS_REFUSED`, a history at the headoffice (`GET /history`: who changed what). The same name:
-  capitals, accents and extra spaces apart. A store back to `LOCAL` never makes a card from `VND-900001` on
+  capitals, accents and extra spaces apart. A store back to `LOCAL` never makes a card from `VND-900001` on.
+  A card number given once is never given again, in a store and at the headoffice (new card, seller deleted or taken over): the last one is
+  kept in the existing `number_counter` and `ho_number_sequence`, series `VND`, no script; past `VND-900000` a store refuses
+  (409 `SELLER_NO_CARD_LEFT`)
   (`docs/modules/sellers.md`, "Sellers from the headoffice"). A store without the line is unchanged.
 
 ### Before deployment (a database at 3.11.0)

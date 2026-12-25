@@ -60,7 +60,8 @@ class SellerServiceTest {
 			ClassPathScanningCandidateComponentProvider scan = new ClassPathScanningCandidateComponentProvider(false);
 			scan.addIncludeFilter(new AnnotationTypeFilter(Entity.class));
 			for (String base : new String[] { "com.digithink.zsretail.core.model",
-					"com.digithink.zsretail.core.convention.model", "com.digithink.zsretail.store.seller.model" }) {
+					"com.digithink.zsretail.core.convention.model", "com.digithink.zsretail.store.seller.model",
+					"com.digithink.zsretail.store.model" }) {
 				for (BeanDefinition entity : scan.findCandidateComponents(base)) {
 					try {
 						configuration.addAnnotatedClass(Class.forName(entity.getBeanClassName()));
@@ -87,6 +88,7 @@ class SellerServiceTest {
 		SalesLineRepository lines = repositories.getRepository(SalesLineRepository.class);
 		SellerCards cards = new SellerCards();
 		inject(cards, "em", session);
+		inject(cards, "counters", repositories.getRepository(com.digithink.zsretail.store.repository.NumberCounterRepository.class));
 		service = new SellerService();
 		inject(service, "sellers", sellers);
 		inject(service, "lines", lines);
@@ -94,7 +96,7 @@ class SellerServiceTest {
 		inject(service, "events", new SellerEvents(log.eventLog()));
 		tx(() -> {
 			session.createNativeQuery("SET REFERENTIAL_INTEGRITY FALSE").executeUpdate();
-			for (String table : new String[] { "sales_line", "seller", "item_barcode", "item", "loyalty_member" }) {
+			for (String table : new String[] { "sales_line", "seller", "number_counter", "item_barcode", "item", "loyalty_member" }) {
 				session.createNativeQuery("delete from " + table).executeUpdate();
 			}
 			return null;
@@ -194,6 +196,68 @@ class SellerServiceTest {
 		assertEquals("VND-000007", replaced.get("cardNumber"), "VND-000006 was Nour's first card");
 		assertEquals("VND-000006", log.only("SELLER_CARD_REPLACED").getOldValue());
 		assertEquals("VND-000007", log.only("SELLER_CARD_REPLACED").getNewValue());
+	}
+
+	@Test
+	@DisplayName("A database of before, its highest card VND-000007 and no number remembered: the next one is VND-000008")
+	void existingDatabase() {
+		for (String card : new String[] { "VND-000002", "VND-000007" }) {
+			existing(card);
+		}
+		assertEquals("VND-000008", create("S01", "Sami").get("cardNumber"));
+		assertEquals("VND-000009", create("S02", "Amel").get("cardNumber"));
+	}
+
+	@Test
+	@DisplayName("A number is given once: not after a new card, not after the seller is deleted, made before the numbers were remembered too")
+	void numberGivenOnce() {
+		long old = existing("VND-000007");
+		tx(() -> {
+			service.delete(old);
+			return null;
+		});
+		long sami = id(create("S01", "Sami"));
+		assertEquals("VND-000008", tx(() -> service.get(sami)).get("cardNumber"));
+		assertEquals("VND-000009", tx(() -> service.newCard(sami, "admin")).get("cardNumber"));
+		tx(() -> {
+			service.delete(sami);
+			return null;
+		});
+		assertEquals("VND-000010", create("S02", "Amel").get("cardNumber"));
+		refused(SellerRefusal.CODE_TAKEN, 409, () -> create("S02", "Autre"));
+		assertThrows(IllegalStateException.class, () -> tx(() -> {
+			service.create(form("S03", "Nour"), "admin");
+			throw new IllegalStateException("not saved");
+		}));
+		assertEquals("VND-000011", create("S03", "Nour").get("cardNumber"), "a seller not saved had no card");
+	}
+
+	@Test
+	@DisplayName("VND-900000 given: refused, though lower numbers look free, also once its seller is deleted; nothing written")
+	void noNumberLeft() {
+		long last = existing("VND-900000");
+		SellerRefusal refusal = refused(SellerRefusal.NO_CARD_LEFT, 409, () -> create("S01", "Sami"));
+		assertEquals("VND-900000", refusal.getParams().get("last"));
+		refused(SellerRefusal.NO_CARD_LEFT, 409, () -> tx(() -> service.newCard(last, "admin")));
+		assertEquals("VND-900000", tx(() -> service.get(last)).get("cardNumber"));
+		tx(() -> {
+			service.delete(last);
+			return null;
+		});
+		refused(SellerRefusal.NO_CARD_LEFT, 409, () -> create("S01", "Sami"));
+		assertEquals(0, tx(() -> sellers.findAll()).size());
+	}
+
+	/** A seller written before the numbers were remembered; his id. */
+	private long existing(String card) {
+		return tx(() -> {
+			com.digithink.zsretail.store.seller.model.Seller seller = new com.digithink.zsretail.store.seller.model.Seller();
+			seller.setCode("OLD" + card.substring(4));
+			seller.setName("Ancien");
+			seller.setCardNumber(card);
+			seller.setActive(true);
+			return sellers.save(seller).getId();
+		});
 	}
 
 	@Test

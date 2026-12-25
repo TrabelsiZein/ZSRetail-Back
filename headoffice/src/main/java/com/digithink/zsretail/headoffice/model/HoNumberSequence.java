@@ -12,8 +12,8 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 /**
- * Step 7A: a document sequence of the head office, one row per code (BL). A number is taken by incrementing the row
- * inside the caller's transaction: the row stays locked until that transaction ends, so two numbers are never the same,
+ * Step 7A: a document sequence of the head office, one row per code (BL; 3.12.0: VND, the seller cards). A number is
+ * taken by incrementing the row inside the caller's transaction: the row stays locked until that transaction ends, so two numbers are never the same,
  * and a transaction that rolls back gives its number back. Head office only data (prefix ho_).
  */
 @Entity

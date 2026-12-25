@@ -24,6 +24,8 @@ import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.seller.SellerCardNumbers;
 import com.digithink.zsretail.core.seller.SellerRefusal;
 import com.digithink.zsretail.core.seller.SellerRules;
+import com.digithink.zsretail.headoffice.model.HoNumberSequence;
+import com.digithink.zsretail.headoffice.repository.HoNumberSequenceRepository;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
 import com.digithink.zsretail.headoffice.seller.model.HoSeller;
 import com.digithink.zsretail.headoffice.seller.model.HoSellerChange.Action;
@@ -57,16 +59,19 @@ public class HoSellers {
 	private final HoSellerLists lists;
 	private final HoSellerHistory history;
 	private final StoreRepository stores;
+	private final HoNumberSequenceRepository numbers;
 	private final EntityManager entities;
 	private final TransactionTemplate transaction;
 
 	public HoSellers(HoSellerRepository sellers, HoSellerStoreRepository targets, HoSellerLists lists, HoSellerHistory history,
-			StoreRepository stores, EntityManager entities, PlatformTransactionManager transactions) {
+			StoreRepository stores, HoNumberSequenceRepository numbers, EntityManager entities,
+			PlatformTransactionManager transactions) {
 		this.sellers = sellers;
 		this.targets = targets;
 		this.lists = lists;
 		this.history = history;
 		this.stores = stores;
+		this.numbers = numbers;
 		this.entities = entities;
 		this.transaction = new TransactionTemplate(transactions);
 	}
@@ -95,7 +100,7 @@ public class HoSellers {
 			seller.setCode(freeCode(asked.code, null));
 			seller.setName(SellerRules.name(asked.name));
 			StoreTargets chosen = stores(asked, StoreTargets.all());
-			seller.setCardNumber(SellerCardNumbers.nextOfHeadOffice(sellers.cardNumbers(), entities));
+			seller.setCardNumber(SellerCardNumbers.nextOfHeadOffice(given, sellers.cardNumbers(), entities));
 			seller.setActive(true);
 			seller.setCreatedBy(user);
 			seller.setUpdatedBy(user);
@@ -154,7 +159,7 @@ public class HoSellers {
 			HoSeller seller = find(id);
 			String before = seller.getCardNumber();
 			Map<String, String> was = history.fields(seller, storesOf(id));
-			seller.setCardNumber(SellerCardNumbers.nextOfHeadOffice(sellers.cardNumbers(), entities));
+			seller.setCardNumber(SellerCardNumbers.nextOfHeadOffice(given, sellers.cardNumbers(), entities));
 			seller.setUpdatedBy(user);
 			log.info("Sellers of the stores: {} ({}), card {} -> {} by {}", seller.getCode(), seller.getName(), before,
 					seller.getCardNumber(), user);
@@ -174,6 +179,7 @@ public class HoSellers {
 						seller.getCode());
 			}
 			history.changed(user, Action.DELETED, history.fields(seller, storesOf(id)), null);
+			SellerCardNumbers.rememberOfHeadOffice(given, sellers.cardNumbers()); // his card may be printed: never given again
 			targets.deleteAll(targets.findBySellerId(id));
 			sellers.delete(seller);
 			log.info("Sellers of the stores: {} ({}) deleted by {}", seller.getCode(), seller.getName(), user);
@@ -181,6 +187,26 @@ public class HoSellers {
 	}
 
 	// ─── What they share ─────────────────────────────────────────────
+
+	/** The last card number given: ho_number_sequence, series VND, written under the lock of the lists. */
+	private final SellerCardNumbers.Given given = new SellerCardNumbers.Given() {
+
+		@Override
+		public void atLeast(long number) {
+			if (numbers.raise(SellerCardNumbers.SERIES, number) == 0 && numbers.lastValue(SellerCardNumbers.SERIES).isEmpty()) {
+				HoNumberSequence first = new HoNumberSequence();
+				first.setCode(SellerCardNumbers.SERIES);
+				first.setLastValue(number);
+				numbers.saveAndFlush(first);
+			}
+		}
+
+		@Override
+		public long next() {
+			numbers.increment(SellerCardNumbers.SERIES);
+			return numbers.lastValue(SellerCardNumbers.SERIES).get(0);
+		}
+	};
 
 	/** One change at a time: the domain's sequence row is locked first, so what is read after it is the last list. */
 	private Map<String, Object> change(Supplier<HoSeller> action) {

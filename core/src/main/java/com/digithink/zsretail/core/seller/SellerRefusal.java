@@ -50,6 +50,8 @@ public class SellerRefusal extends RuntimeException implements CodedRefusal {
 	public static final String CODE_LOCKED = "SELLER_CODE_LOCKED";
 	public static final String DELETE_LOCKED = "SELLER_DELETE_LOCKED";
 	public static final String LIST_EMPTY = "SELLER_LIST_EMPTY";
+	/** 3.12.0: the store gave its last card number (last). */
+	public static final String NO_CARD_LEFT = "SELLER_NO_CARD_LEFT";
 
 	private final int status;
 	private final String code;
