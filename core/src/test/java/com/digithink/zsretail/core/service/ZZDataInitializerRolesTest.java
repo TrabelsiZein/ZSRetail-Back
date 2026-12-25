@@ -540,7 +540,8 @@ class ZZDataInitializerRolesTest {
 	private static final Set<String> API_CHECKED = new HashSet<>(java.util.Arrays.asList("read:admin-users", "write:admin-users",
 			"delete:admin-users", "read:admin-company-information", "write:admin-company-information", "write:admin-roles",
 			"delete:admin-roles", "read:prepare-invoice", "read:admin-data-import", "write:admin-data-import",
-			"write:admin-loyalty-levels-run")); // 3.8.0, loyalty levels B5
+			"write:admin-loyalty-levels-run", // 3.8.0, loyalty levels B5
+			"read:admin-general-setup")); // 3.12.0, the writes of GeneralSetupAPI
 
 	@Test
 	@DisplayName("3.1.2: the keys the API checks reach the ADMIN of a store of before at its start, once, so no administrator is"

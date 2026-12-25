@@ -1,5 +1,12 @@
 # General Setup
 
+**Right** (3.12.0): every write of `/general-setup` (`PUT`, `POST`, `DELETE`) needs the right of the page,
+`read:admin-general-setup` (a head office: `read:admin-headoffice-general-setup`), else 403 naming it; until then any logged
+user could change a setting. The reads need none: the till reads its settings there. ADMIN gets the right at every start.
+`PUT /payment-method/{id}/settings` keeps its own right. Two older calls still write one row each without this right, with the
+default customer (`PUT /customer/{id}/set-default`: `PASSENGER_CUSTOMER`) and the default location
+(`PUT /location/{id}/set-default`: `DEFAULT_LOCATION`).
+
 **Status**: ✅ Complete (Migration 026)
 
 **Migration**: `026_add_config_type_to_general_setup.sql`

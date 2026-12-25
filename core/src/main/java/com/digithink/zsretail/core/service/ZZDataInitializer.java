@@ -555,11 +555,13 @@ public class ZZDataInitializer {
 	 * old prepare-invoice call still checks nothing). 3.7.0: the Data import's preview (read) and import (write), checked
 	 * by DataImportAPI (a head office: its read:admin-headoffice-data-import, in HEAD_OFFICE_ADMIN_PERMISSIONS). 3.8.0: "run now"
 	 * of the loyalty levels (LoyaltyLevelsAPI; a store whose loyalty the head office holds refuses it whatever the right).
+	 * 3.12.0: the writes of the General setup (GeneralSetupAPI).
 	 */
 	static final Set<String> API_CHECKED_ADMIN_PERMISSIONS = new HashSet<>(Arrays.asList("read:admin-users", "write:admin-users",
 			"delete:admin-users", "read:admin-company-information", "write:admin-company-information", "write:admin-roles",
 			"delete:admin-roles", "read:prepare-invoice", "read:admin-data-import", "write:admin-data-import",
-			"write:admin-loyalty-levels-run")); // LOYALTY_LEVELS_RUN_PERMISSION (declared below)
+			"write:admin-loyalty-levels-run", // LOYALTY_LEVELS_RUN_PERMISSION (declared below)
+			"read:admin-general-setup"));
 
 	/**
 	 * RFID (3.1.0): the RFID pages (readers, tags, tag assignment), on a store with rfid.enabled=true only: in ADMIN's set

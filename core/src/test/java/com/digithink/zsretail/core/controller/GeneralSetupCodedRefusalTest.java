@@ -56,6 +56,7 @@ class GeneralSetupCodedRefusalTest {
 		Field field = _BaseController.class.getDeclaredField("service");
 		field.setAccessible(true);
 		field.set(api, service);
+		GeneralSetupApiAccessTest.withTheRight(api);
 		return api;
 	}
 
