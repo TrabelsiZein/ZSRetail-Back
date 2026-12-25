@@ -84,6 +84,9 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	private SalesHeaderRepository salesHeaderRepository;
 
 	@Autowired
+	private TaxStampRule taxStampRule; // 3.12.0: the stamp a till counted before a change
+
+	@Autowired
 	private SalesLineService salesLineService;
 
 	@Autowired
@@ -481,7 +484,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		}
 
 		// Tax stamp (timbre fiscal) - add one line per receipt when enabled (e.g. Tunisia 100 millimes)
-		double taxStampAmount = addTaxStampLineIfEnabled(salesHeader, salesLines);
+		double taxStampAmount = addTaxStampLineIfEnabled(salesHeader, salesLines, request.getTaxStampAmount());
 		warnIfDecimalLinesDifferFromTotals(salesHeader, salesLines);
 		stampConventionUse(salesHeader, salesLines); // 3.6.0, limits L1 (the header saved below)
 
@@ -873,7 +876,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		}
 
 		// Tax stamp line, as for a direct sale (the ticket's previous lines were deleted above)
-		double taxStampAmount = addTaxStampLineIfEnabled(salesHeader, salesLines);
+		double taxStampAmount = addTaxStampLineIfEnabled(salesHeader, salesLines, request.getTaxStampAmount());
 		warnIfDecimalLinesDifferFromTotals(salesHeader, salesLines);
 		stampConventionUse(salesHeader, salesLines); // 3.6.0, limits L1 (the header saved below)
 
@@ -1247,15 +1250,30 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 	 * Tax stamp (timbre fiscal): adds one TAX_STAMP line per receipt when ENABLE_TAX_STAMP is true
 	 * (e.g. Tunisia 100 millimes). Header totals are set from the request; the frontend includes
 	 * the stamp in them when enabled. Shared by processCompleteSale and completePendingSale.
+	 * <p>
+	 * 3.12.0: the stamp the till counted in these totals ({@code sent}) is the ticket's when it was really in force
+	 * (TaxStampRule.ofTicket): the setting changed while the cart was open (by the store, or by its head office) counts from the
+	 * next ticket. Before, the line had the new stamp and the total the old one. Nothing sent: the present setting.
 	 *
 	 * @return the stamp amount in TND, or 0 when no stamp line was added
 	 */
-	private double addTaxStampLineIfEnabled(SalesHeader salesHeader, List<SalesLine> salesLines) throws Exception {
+	private double addTaxStampLineIfEnabled(SalesHeader salesHeader, List<SalesLine> salesLines, Double sent) throws Exception {
 		Item taxStampItem = taxStampItem();
+		double present = taxStampItem == null ? 0.0 : taxStampAmount();
+		double stampAmount = sent == null ? present : Quantities.roundAmount(taxStampRule.ofTicket(sent, () -> present));
+		if (stampAmount != present) {
+			log.warn("Ticket {}: the fiscal stamp changed while it was open, it keeps the one of its total: {} instead of {}",
+					salesHeader.getSalesNumber(), stampAmount, present);
+			if (stampAmount == 0.0) {
+				return 0.0;
+			}
+			if (taxStampItem == null) {
+				taxStampItem = itemRepository.findByItemCode(TaxStampRule.ITEM_CODE).orElse(null);
+			}
+		}
 		if (taxStampItem == null) {
 			return 0.0;
 		}
-		double stampAmount = taxStampAmount();
 		SalesLine taxStampLine = new SalesLine();
 		taxStampLine.setSalesHeader(salesHeader);
 		taxStampLine.setItem(taxStampItem);

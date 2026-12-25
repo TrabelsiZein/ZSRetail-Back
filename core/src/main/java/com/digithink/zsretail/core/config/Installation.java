@@ -138,6 +138,10 @@ public enum Installation {
 	PAYMENT_METHOD("A head office that manages the payment methods of its stores: paymentmethod.enabled=true.",
 			NodeOwnership::isPaymentMethodSet),
 
+	/** 3.12.0: a head office that sends settings to its stores (storesettings.enabled=true). */
+	STORE_SETTINGS("A head office that sends settings to its stores: storesettings.enabled=true.",
+			NodeOwnership::isStoreSettingsSet),
+
 	/**
 	 * 3.12.0: where the payment methods and their accepted tickets have an API: every store, and a head office that manages them. A
 	 * head office without the switch answers 404, as before 3.12.0.

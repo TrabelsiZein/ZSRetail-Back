@@ -169,6 +169,17 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   (`docs/modules/promotion.md`, "The engine's files"; what comes next: `docs/roadmap/progressive-promotion.md`).
 
 ### Fixes
+- **Security, General setup**: `PUT`, `POST` and `DELETE /general-setup` need the right of the page (`read:admin-general-setup`; a
+  head office: `read:admin-headoffice-general-setup`), else 403. Before, any logged user, a cashier included, could change a
+  setting. The reads stay open (the till). ADMIN gets the right at every start (`docs/modules/general-setup.md`).
+- **Security, "set as default"**: `PUT /location/{id}/set-default` (the default location, the store's code at its head office) needs
+  `read:admin-locations`, `PUT /customer/{id}/set-default` needs `write:admin-customers`, else 403. Before, any logged user, a cashier
+  included. ADMIN gets both at every start.
+- **The fiscal stamp changed while a cart is open at the till**: the ticket had the old stamp in its total and the new one in its lines
+  (10.100 paid, lines 10.600). The sale, the payment of a held ticket and the ticket promotions now take the stamp the till says it
+  counted, `taxStampAmount` (0 without one); the new one counts from the next ticket. Only an amount really in force is taken: the
+  present one, or one that a change replaced in the last 24 hours (the settings' change log); for any other the server uses its own. A
+  till that does not send it works as before.
 - **A store created with a large catalogue is really prepared** (found on the screen test of 3.12.0): the hook after the save called Spring's
   own `resume()`, which does nothing, so the preparation never started; the same when the point of a store changed. The thread now also
   looks every minute for a store that waits, and a Java error is said in the log and on the Stores page like any failure, then tried
@@ -311,6 +322,20 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   `HEAD_OFFICE_OFF` (the heartbeat's answer has the new field `paymentMethodsOff`, for such a store only), one WARN in its log.
 - **Config, ZEN**: `ownership.payment-methods=HEAD_OFFICE` removed from `configs/customers/zen-own-store.properties` and
   `zen-store.properties`; the new line is in neither of its head office files. ZEN does not receive this function until it is decided.
+- **Settings sent to the stores (ZEN), back end** (`docs/modules/store-settings.md`): 36 settings of the stores' General setup may be set at the
+  head office. The one changed is sent alone, to every store, within a heartbeat; nothing is locked, the last change wins; a store
+  that was offline gets the latest values, a new store all of them. API `/admin/headoffice/store-settings` (list, change, send again,
+  the stores with what is different or refused and why), rights `read:` and `write:admin-headoffice-store-settings`. A store writes them
+  as its own page does: checks, change log (source `HEAD_OFFICE`), one event "changé par le headoffice".
+- **Config: `storesettings.enabled`** of a head office, off by default. Off: no page (`GET /config` `storeSettingsEnabled`), no right,
+  404, nothing told nor sent. A store has no line. No customer's file has it.
+- A store keeps the last value received of each of these settings: `GET /general-setup/head-office-values`, for its General setup page.
+- `SELLER_MODE` = `MANDATORY` is refused by a store without an active seller (400 `SELLER_MODE_NO_ACTIVE_SELLER`), on its General setup
+  page and from the head office, whose page says why.
+- The heartbeat no longer fails when the head office cannot read one of the versions it tells (settings of the stores, payment methods,
+  discounts per item, uses of the vouchers): logged, not told this time, the store stays connected and keeps what it has.
+- **DB**: section `ho-store-settings` of `db/3.12.0/update.sql`, the tables `ho_store_setting` and `ho_store_setting_report`: run the script again
+  on a head office that already has 3.12.0; a store gets nothing.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

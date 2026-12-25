@@ -198,6 +198,30 @@ IF OBJECT_ID(N'ho_catalogue_preparation', N'U') IS NOT NULL AND OBJECT_ID(N'uk_h
 GO
 -- <<< section catalogue-preparation
 
+-- >>> section ho-store-settings
+-- 3.12.0 (ZEN): the settings a head office sends to its stores (docs/modules/store-settings.md). A head office only (guarded by
+-- ho_store); a store has nothing to add. Hibernate's form (HoStoreSettingTablesTest). Can be run again.
+-- The value of each setting set for the stores: no row at the beginning, nothing is sent.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_store_setting', N'U') IS NULL
+	create table ho_store_setting (id bigint identity not null, changed_at datetime2 not null, changed_by nvarchar(255) not null,
+		code varchar(64) not null, revision bigint not null, setting_value nvarchar(255) not null, primary key (id));
+GO
+IF OBJECT_ID(N'ho_store_setting', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'UK_52hpw6u9thk14jpf08j95p6hm' AND object_id = OBJECT_ID(N'ho_store_setting'))
+	alter table ho_store_setting add constraint UK_52hpw6u9thk14jpf08j95p6hm unique (code);
+GO
+-- What each store last told of its settings: one row per store.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_store_setting_report', N'U') IS NULL
+	create table ho_store_setting_report (store_id bigint not null, mark varchar(16) not null, report nvarchar(MAX) not null,
+		reported_at datetime2 not null, primary key (store_id));
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL
+	PRINT N'3.12.0 ho-store-settings: the tables ho_store_setting and ho_store_setting_report are there.';
+ELSE
+	PRINT N'3.12.0 ho-store-settings: nothing to add on a store.';
+GO
+-- <<< section ho-store-settings
+
 -- >>> section headoffice-word
 -- 3.12.0: the French texts say "headoffice". The one text the program had saved in a table: who saved a ticket template received
 -- from the head office (TicketTemplateService.HEAD_OFFICE_BY, shown on the page "Modeles de tickets"). NCHAR(232) is the e with
@@ -222,7 +246,9 @@ GO
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.12.0', 'NEW', N'Headoffice et magasins, fonction masquée par défaut : les modes de paiement, leurs tickets acceptés et quatre réglages de caisse (plafond espèces, ajout automatique des espèces, vérification de l''écart à la fermeture, validité d''un bon de retour) peuvent être gérés au headoffice, pour les magasins configurés pour le suivre. Rien ne part avant « Valider la liste ». Un mode absent de la liste du headoffice est désactivé au magasin, jamais supprimé, et ses tickets acceptés restent tels quels. Sans ce réglage, un magasin ne change pas.'),
 ('3.12.0', 'NEW', N'Modes de paiement gérés par le headoffice, activation : deux lignes de configuration, paymentmethod.enabled=true au headoffice et ownership.payment-methods=HEAD_OFFICE dans chaque magasin qui suit le headoffice. Sans la première, rien n''est affiché au headoffice ni envoyé aux magasins. Les utilisateurs déjà connectés doivent se déconnecter puis se reconnecter pour voir le nouveau menu.'),
-('3.12.0', 'NEW', N'Modes de paiement gérés par le headoffice, à vérifier avant de brancher un magasin : le magasin garde ses modes fixes (espèces, carte, chèque…) et prend les codes du headoffice. Ce sont ces codes qu''il envoie à l''ERP à chaque clôture. Comparez donc les codes espèces, carte et chèque de chaque magasin avec la liste du headoffice avant de le brancher. La page « Modes de paiement » du headoffice indique ensuite, par magasin, chaque code remplacé : ancien code, nouveau code. Chaque liste appliquée est notée dans le Journal des événements du magasin.');
+('3.12.0', 'NEW', N'Modes de paiement gérés par le headoffice, à vérifier avant de brancher un magasin : le magasin garde ses modes fixes (espèces, carte, chèque…) et prend les codes du headoffice. Ce sont ces codes qu''il envoie à l''ERP à chaque clôture. Comparez donc les codes espèces, carte et chèque de chaque magasin avec la liste du headoffice avant de le brancher. La page « Modes de paiement » du headoffice indique ensuite, par magasin, chaque code remplacé : ancien code, nouveau code. Chaque liste appliquée est notée dans le Journal des événements du magasin.'),
+('3.12.0', 'NEW', N'Headoffice et magasins, fonction masquée par défaut (storesettings.enabled=true au headoffice) : 36 réglages des Paramètres généraux des magasins peuvent être changés depuis le headoffice. Seul le réglage changé est envoyé, à tous les magasins. Rien n''est bloqué : un magasin peut encore changer ses réglages, la dernière modification compte. Le headoffice voit les réglages différents ou refusés de chaque magasin et peut renvoyer sa valeur.'),
+('3.12.0', 'FIX', N'Timbre fiscal changé pendant qu''un ticket est ouvert à la caisse : le ticket garde le timbre affiché au client, le nouveau compte à partir du ticket suivant.');
 GO
 -- <<< section release-notes
 

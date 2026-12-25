@@ -222,6 +222,16 @@ public class AdminEvents implements GeneralSetupChangeListener {
 	 */
 	@Override
 	public void changed(String code, String oldValue, String newValue) {
+		settingChanged(code, oldValue, newValue, " changé : ");
+	}
+
+	/** 3.12.0 (ZEN): the same event, the value sent by the head office. */
+	@Override
+	public void changedByHeadOffice(String code, String oldValue, String newValue) {
+		settingChanged(code, oldValue, newValue, " changé par le headoffice : ");
+	}
+
+	private void settingChanged(String code, String oldValue, String newValue, String how) {
 		if (EventLogSettings.CODES.contains(code)) {
 			return;
 		}
@@ -231,7 +241,7 @@ public class AdminEvents implements GeneralSetupChangeListener {
 			String after = secret ? MASK : newValue;
 			String label = AdminLabels.SETTINGS.get(code);
 			eventLog.write(NewEvent.of(EventCode.SETTING_CHANGED).subject(code, label != null ? label : code).change(before, after)
-					.details("Paramètre " + (label != null ? "« " + label + " » (" + code + ")" : code) + " changé : "
+					.details("Paramètre " + (label != null ? "« " + label + " » (" + code + ")" : code) + how
 							+ text(yesNo(before)) + " → " + text(yesNo(after)) + (secret ? " (valeur secrète, non écrite)." : ".")));
 		});
 	}

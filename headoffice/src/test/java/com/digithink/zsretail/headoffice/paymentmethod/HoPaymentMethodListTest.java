@@ -200,6 +200,15 @@ class HoPaymentMethodListTest {
 		assertEquals(true, hidden.getPaymentMethodsOff());
 		assertNull(hidden.getPaymentMethodsVersion(), "validated, and yet nothing is announced");
 
+		ReflectionTestUtils.setField(heartbeat, "paymentMethods", bed.lists);
+		bed.jdbc.execute("alter table ho_payment_method_list rename to gone");
+		HeadOfficeHeartbeatAnswerDTO unread = heartbeat.heartbeat(bed.store("S1"), follows);
+		assertEquals("S1", unread.getStoreCode(), "not read: the heartbeat works all the same");
+		assertNull(unread.getPaymentMethodsVersion());
+		assertNull(unread.getPaymentMethodsOff(), "it is not said to be off");
+		bed.jdbc.execute("alter table gone rename to ho_payment_method_list");
+		assertEquals(bed.lists.version(), heartbeat.heartbeat(bed.store("S1"), follows).getPaymentMethodsVersion());
+
 		HoPaymentMethodLists unasked = mock(HoPaymentMethodLists.class);
 		ReflectionTestUtils.setField(heartbeat, "paymentMethods", unasked);
 		for (HeadOfficeHeartbeatDTO other : new HeadOfficeHeartbeatDTO[] { null, new HeadOfficeHeartbeatDTO("3.11.0"),

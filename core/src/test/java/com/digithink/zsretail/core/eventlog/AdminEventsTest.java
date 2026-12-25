@@ -282,6 +282,16 @@ class AdminEventsTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0: a setting the head office sent: the same event, which says it; the event log's own by its own event")
+	void settingOfTheHeadOffice() {
+		events.changedByHeadOffice("POS_SHOW_STOCK", "false", "true");
+		events.changedByHeadOffice("EVENTLOG_STORE_FROM", "STEP", "NOTABLE");
+		assertEquals(Collections.singletonList("SETTING_CHANGED"), log.codes());
+		assertEquals("Paramètre « Comportement POS › Afficher le stock dans le POS » (POS_SHOW_STOCK) changé par le headoffice :"
+				+ " non → oui.", log.rows.get(0).getDetails());
+	}
+
+	@Test
 	@DisplayName("Off: nothing at all; a failure inside never reaches the gesture")
 	void offAndFailures() {
 		log.on = false;

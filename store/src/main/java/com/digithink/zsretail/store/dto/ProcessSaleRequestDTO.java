@@ -22,6 +22,12 @@ public class ProcessSaleRequestDTO {
 	private Double discountAmount;
 	private Double discountPercentage;
 	private Double totalAmount;
+	/**
+	 * 3.12.0: the fiscal stamp the till counted in subtotal and totalAmount, in TND, 0 without one: the ticket keeps it when the
+	 * setting changed meanwhile, so its lines add up to what the customer paid. An amount that was not in force in the last hours
+	 * (TaxStampRule.ofTicket) is not taken. Null (a till of before): the present setting.
+	 */
+	private Double taxStampAmount;
 
 	/** MANUAL | PROMOTION — null when no header discount. */
 	private String discountSource;

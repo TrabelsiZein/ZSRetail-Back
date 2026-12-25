@@ -106,6 +106,8 @@ import com.digithink.zsretail.erp.api.ErpAbility;
  * <p>
  * Payment methods managed from the head office (3.12.0): {@code paymentmethod.enabled}, as itemdiscount.enabled, a head office
  * only ({@link #isPaymentMethodSet}). Off: nothing of it is shown, answered, announced nor sent.
+ * <p>
+ * Settings sent to the stores (3.12.0): {@code storesettings.enabled}, the same ({@link #isStoreSettingsSet}).
  */
 public final class NodeOwnership {
 
@@ -182,6 +184,8 @@ public final class NodeOwnership {
 	public static final String ITEM_DISCOUNT_KEY = "itemdiscount.enabled";
 	/** 3.12.0: a head office that manages the payment methods of its stores (true), or not (false, absent or blank). */
 	public static final String PAYMENT_METHOD_KEY = "paymentmethod.enabled";
+	/** 3.12.0: a head office that sends settings to its stores (true), or not (false, absent or blank). */
+	public static final String STORE_SETTINGS_KEY = "storesettings.enabled";
 	/** 3.7.0: the sellers module ("conseillers de vente") is on (true, a store only) or off (false, absent or blank). */
 	public static final String SELLER_KEY = "seller.enabled";
 
@@ -649,6 +653,32 @@ public final class NodeOwnership {
 	private static final Set<String> PAYMENT_METHOD_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
 	/**
+	 * 3.12.0 (ZEN), the settings sent to the stores (docs/modules/store-settings.md): read as {@link #isPaymentMethodSet}. A store
+	 * never reads it: false there. Also used by {@link Installation#STORE_SETTINGS}.
+	 */
+	public static boolean isStoreSettingsSet(PropertyResolver env) {
+		if (nodeTypeOf(env) != NodeType.HEAD_OFFICE) {
+			return false;
+		}
+		String raw = env.getProperty(STORE_SETTINGS_KEY);
+		String value = raw == null ? "" : raw.trim();
+		if (value.isEmpty() || "false".equalsIgnoreCase(value)) {
+			return false;
+		}
+		if ("true".equalsIgnoreCase(value)) {
+			return true;
+		}
+		if (STORE_SETTINGS_WARNED.add(raw)) {
+			org.apache.logging.log4j.LogManager.getLogger(NodeOwnership.class).warn("Settings of the stores: {}='{}' is neither"
+					+ " true nor false: this head office sends none", STORE_SETTINGS_KEY, raw);
+		}
+		return false;
+	}
+
+	/** The wrong values of storesettings.enabled already warned about (one WARN each). */
+	private static final Set<String> STORE_SETTINGS_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/**
 	 * 3.7.0, sellers (docs/modules/sellers.md): seller.enabled, trimmed and case-insensitive. Absent or blank: false (the
 	 * module does nothing). Any value other than true or false is one WARN naming the key and the module off; true on a
 	 * head office (it never sells) is one WARN and the module off. Never a startup stop. Also used by
@@ -882,6 +912,7 @@ public final class NodeOwnership {
 		isSellerSet(env); // 3.7.0: the same, and true on a head office warns
 		isItemDiscountSet(env); // 3.12.0: a wrong value warns here
 		isPaymentMethodSet(env); // 3.12.0: the same
+		isStoreSettingsSet(env); // 3.12.0: the same
 		if (headOffice) {
 			checkWholeSeconds(env, OFFLINE_AFTER_KEY);
 			headOfficeStockEnabled(env);

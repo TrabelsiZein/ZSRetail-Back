@@ -1,0 +1,118 @@
+package com.digithink.zsretail.headoffice.storesetting;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+
+import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
+import com.digithink.zsretail.core.storesetting.StoreSettingCatalogue;
+import com.digithink.zsretail.headoffice.model.Store;
+import com.digithink.zsretail.headoffice.storesetting.model.HoStoreSetting;
+import com.digithink.zsretail.headoffice.storesetting.model.HoStoreSettingReport;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import lombok.Getter;
+
+/** 3.12.0 (ZEN): where one store is with the settings of the head office, from what it last told. */
+@Getter
+public final class StoreSettingsState {
+
+	public enum State {
+		/** The store never called the head office. */
+		NOT_CONNECTED,
+		/** Older than 3.12.0: it receives nothing until it is updated. */
+		TOO_OLD,
+		/** It did not tell its settings yet (at its next heartbeats). */
+		NOT_TOLD,
+		/** At least one setting refused. */
+		REFUSED,
+		/** None refused, at least one the store changed since. */
+		DIFFERENT,
+		/** At least one not received yet, nothing else. */
+		WAITING,
+		/** Every setting set here has the same value in the store. */
+		UP_TO_DATE
+	}
+
+	/** A setting set here whose value is not the store's. */
+	@Getter
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public static final class Line {
+		private String code;
+		private String headOfficeValue;
+		/** Absent: the store has no such setting. */
+		private String storeValue;
+		/** Refused only: the code of the refusal, its English text, the values of its message. */
+		private String reason;
+		private String message;
+		private Map<String, Object> params;
+	}
+
+	static final int[] FROM_VERSION = { 3, 12, 0 };
+	private static final ObjectMapper MAPPER = new ObjectMapper();
+
+	private final Long storeId;
+	private final String code;
+	private final String name;
+	private final boolean active;
+	private State state;
+	/** When the store told its settings last (it tells them only when they changed). */
+	private LocalDateTime toldAt;
+	private final List<Line> different = new ArrayList<>();
+	private final List<Line> refused = new ArrayList<>();
+	private final List<Line> waiting = new ArrayList<>();
+
+	StoreSettingsState(Store store, Collection<HoStoreSetting> settings, HoStoreSettingReport row) {
+		this.storeId = store.getId();
+		this.code = store.getCode();
+		this.name = store.getName();
+		this.active = Boolean.TRUE.equals(store.getActive());
+		HeadOfficeHeartbeatDTO.StoreSettings report = row == null ? null : read(row.getReport());
+		if (store.getLastContact() == null) {
+			state = State.NOT_CONNECTED;
+		} else if (!Store.versionAtLeast(store.getAppVersion(), FROM_VERSION)) {
+			state = State.TOO_OLD;
+		} else if (report == null) {
+			state = State.NOT_TOLD;
+		} else {
+			toldAt = row.getReportedAt();
+			settings.forEach(setting -> compare(setting, report));
+			state = !refused.isEmpty() ? State.REFUSED : !different.isEmpty() ? State.DIFFERENT
+					: !waiting.isEmpty() ? State.WAITING : State.UP_TO_DATE;
+		}
+	}
+
+	private void compare(HoStoreSetting setting, HeadOfficeHeartbeatDTO.StoreSettings report) {
+		String here = setting.getCode();
+		Line line = new Line();
+		line.code = here;
+		line.headOfficeValue = setting.getValue();
+		line.storeValue = report.getValues() == null ? null : report.getValues().get(here);
+		if (line.storeValue != null && StoreSettingCatalogue.same(here, line.headOfficeValue, line.storeValue)) {
+			return; // whatever happened before: nothing to do
+		}
+		Long received = report.getReceived() == null ? null : report.getReceived().get(here);
+		HeadOfficeHeartbeatDTO.Refusal refusal = report.getRefused() == null ? null : report.getRefused().get(here);
+		boolean present = received != null && received >= setting.getRevision();
+		if (refusal != null && (present || HeadOfficeHeartbeatDTO.StoreSettings.TECHNICAL_ERROR.equals(refusal.getReason()))) {
+			line.reason = refusal.getReason();
+			line.message = refusal.getMessage();
+			line.params = refusal.getParams();
+			refused.add(line);
+		} else {
+			(present ? different : waiting).add(line);
+		}
+	}
+
+	private static HeadOfficeHeartbeatDTO.StoreSettings read(String text) {
+		try {
+			return MAPPER.readValue(text, HeadOfficeHeartbeatDTO.StoreSettings.class);
+		} catch (JsonProcessingException e) {
+			return null;
+		}
+	}
+}

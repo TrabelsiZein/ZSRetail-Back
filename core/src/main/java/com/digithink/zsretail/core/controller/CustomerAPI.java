@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.model.Customer;
+import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 
@@ -38,6 +39,12 @@ public class CustomerAPI extends _BaseController<Customer, Long, CustomerService
 
 	@Autowired
 	private ApplicationModeService applicationModeService;
+
+	/** 3.12.0: set-default changes the store's PASSENGER_CUSTOMER: the right to change of the Customers page. */
+	static final String CHANGE_PERMISSION = "write:admin-customers";
+
+	@Autowired
+	private CurrentUserProvider users;
 
 	/**
 	 * Create customer. Refused with an ERP (customers come from the ERP sync).
@@ -242,6 +249,11 @@ public class CustomerAPI extends _BaseController<Customer, Long, CustomerService
 	 */
 	@PutMapping("/{id}/set-default")
 	public ResponseEntity<?> setAsDefault(@PathVariable Long id) {
+		if (!users.currentUserHasPermission(CHANGE_PERMISSION)) {
+			log.warn("CustomerAPI: set-default refused without the right {}", CHANGE_PERMISSION);
+			return ResponseEntity.status(HttpStatus.FORBIDDEN)
+					.body(createErrorResponse("Setting the default customer needs the right " + CHANGE_PERMISSION + "."));
+		}
 		try {
 			log.info(this.getClass().getSimpleName() + "::setAsDefault::" + id);
 			
