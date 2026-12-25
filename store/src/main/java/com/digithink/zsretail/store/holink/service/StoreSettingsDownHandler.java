@@ -59,11 +59,12 @@ public class StoreSettingsDownHandler implements DownHandler {
 	/** The reason of a refusal without a code. */
 	static final String REFUSED = "REFUSED";
 
-	/** The tracking row's payload: the last revision handled, and why it was refused (reason null: it was not). */
+	/** The tracking row's payload: the last revision handled, its value, and why it was refused (reason null: it was not). */
 	@Data
 	@NoArgsConstructor
 	public static class Outcome {
 		private long revision;
+		private String value;
 		private String reason;
 		private Map<String, Object> params;
 	}
@@ -77,6 +78,8 @@ public class StoreSettingsDownHandler implements DownHandler {
 
 	/** The storeSettings of the last heartbeat answer; null: this head office sends no setting, or is not heard since the start. */
 	private volatile HeadOfficeHeartbeatAnswerDTO.StoreSettings announced;
+	/** The last answer heard had none: this head office no longer sends settings, or is older. */
+	private volatile boolean off;
 	/** The settings not written for a technical cause at the last try: tried again at the next heartbeat. */
 	private final Map<String, HeadOfficeHeartbeatDTO.Refusal> failed = new ConcurrentHashMap<>();
 	/** The mark a heartbeat was asked for at once: once each, whatever the head office does with it. */
@@ -101,6 +104,28 @@ public class StoreSettingsDownHandler implements DownHandler {
 	/** The storeSettings of a heartbeat answer; null: the head office sends none, or is older. */
 	public void announced(HeadOfficeHeartbeatAnswerDTO.StoreSettings answer) {
 		announced = answer;
+		off = answer == null;
+	}
+
+	/**
+	 * The last value received from the head office of each setting, applied or refused, by code; for the store's General setup page.
+	 * Kept in the database, so the same after a start and while the head office is not reachable. Empty when it no longer sends any.
+	 */
+	public Map<String, String> lastReceived() {
+		Map<String, String> values = new TreeMap<>();
+		if (!off) {
+			for (DownRecord row : records()) {
+				String value = outcome(row).getValue();
+				if (value != null && StoreSettingCatalogue.find(row.getRecordCode()).isPresent()) {
+					values.put(row.getRecordCode(), value);
+				}
+			}
+		}
+		return values;
+	}
+
+	private List<DownRecord> records() {
+		return recordRows.findByDomainAndStatusIn(DataDomain.STORE_SETTINGS, Arrays.asList(DownRecordStatus.values()));
 	}
 
 	/** Once a setting was set at the head office. */
@@ -170,7 +195,7 @@ public class StoreSettingsDownHandler implements DownHandler {
 			}
 		} catch (Refused e) {
 			transactions.executeWithoutResult(status -> track(code, DownRecordStatus.ERROR, e.getMessage(),
-					outcome(received.getRevision(), e)));
+					outcome(received, e)));
 			log.warn("Head office link: the setting {} = '{}' of the head office refused, the store keeps its own ({})", code,
 					received.getValue(), e.getMessage());
 			result.addError(code, e.getMessage());
@@ -191,7 +216,7 @@ public class StoreSettingsDownHandler implements DownHandler {
 				throw new StoreSettingRefusal(StoreSettingRefusal.SETTING_ABSENT, "This store has no setting " + code
 						+ " (its function is off in the store's file).", "setting", code);
 			}
-			track(code, DownRecordStatus.APPLIED, null, outcome(received.getRevision(), null));
+			track(code, DownRecordStatus.APPLIED, null, outcome(received, null));
 			if (StoreSettingCatalogue.same(code, row.getValeur(), value)) {
 				return false;
 			}
@@ -215,9 +240,10 @@ public class StoreSettingsDownHandler implements DownHandler {
 		}
 	}
 
-	private static Outcome outcome(long revision, Refused refused) {
+	private static Outcome outcome(StoreSettingDTO received, Refused refused) {
 		Outcome outcome = new Outcome();
-		outcome.setRevision(revision);
+		outcome.setRevision(received.getRevision());
+		outcome.setValue(received.getValue() == null ? "" : received.getValue().trim());
 		if (refused != null) {
 			CodedRefusal coded = refused.getCause() instanceof CodedRefusal ? (CodedRefusal) refused.getCause() : null;
 			outcome.setReason(coded == null ? REFUSED : coded.getCode());
@@ -277,8 +303,7 @@ public class StoreSettingsDownHandler implements DownHandler {
 		}
 		Map<String, Long> received = new TreeMap<>();
 		Map<String, HeadOfficeHeartbeatDTO.Refusal> refused = new TreeMap<>();
-		for (DownRecord row : recordRows.findByDomainAndStatusIn(DataDomain.STORE_SETTINGS,
-				Arrays.asList(DownRecordStatus.values()))) {
+		for (DownRecord row : records()) {
 			Outcome outcome = outcome(row);
 			received.put(row.getRecordCode(), outcome.getRevision());
 			if (outcome.getReason() != null) {

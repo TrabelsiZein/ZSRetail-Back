@@ -319,6 +319,7 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   as its own page does: checks, change log (source `HEAD_OFFICE`), one event "changé par le headoffice".
 - **Config: `storesettings.enabled`** of a head office, off by default. Off: no page (`GET /config` `storeSettingsEnabled`), no right,
   404, nothing told nor sent. A store has no line. No customer's file has it.
+- A store keeps the last value received of each of these settings: `GET /general-setup/head-office-values`, for its General setup page.
 - **DB**: section `ho-store-settings` of `db/3.12.0/update.sql`, the tables `ho_store_setting` and `ho_store_setting_report`: run the script again
   on a head office that already has 3.12.0; a store gets nothing.
 

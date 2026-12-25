@@ -72,6 +72,9 @@ only with the switch on; without it a store tells and asks nothing. The store pu
 listeners (the stamp and the event log settings kept in memory) and one event, "changé par le headoffice". A revision already
 handled is skipped, so a page pulled again never takes back the store's own change.
 
+The last value received stays with it, applied or refused: `GET /general-setup/head-office-values` `{code: value}` on a linked store,
+`{}` when the head office sends none; the General setup page shows it under a field that is different.
+
 A store tells `storeSettings {mark, values, received, refused}` in its heartbeat only when its `mark` (a hash of them) is not the one the
 head office has: about 2 KB when something changed, nothing otherwise.
 

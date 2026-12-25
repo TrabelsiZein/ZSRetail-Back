@@ -553,6 +553,34 @@ class StoreSettingsRoundTripTest {
 	}
 
 	@Test
+	@DisplayName("The store keeps the last value received of each setting, applied, refused or changed since; nothing of a head office"
+			+ " that no longer sends any")
+	void lastReceivedKept() {
+		StoreSide one = open("S1");
+		one.beat();
+		assertEquals(Collections.emptyMap(), one.handler.lastReceived());
+		setOk(DAYS, "30");
+		setOk(IMAGES, "false");
+		one.beat();
+		one.change(DAYS, "15");
+		assertEquals("{MAX_DAYS_FOR_RETURN=30, POS_SHOW_IMAGES=false}", one.handler.lastReceived().toString());
+		setOk(DAYS, "77");
+		one.beat();
+		assertEquals("15 77", one.value(DAYS) + " " + one.handler.lastReceived().get(DAYS), "refused, received all the same");
+		setOk(DAYS, "");
+		one.offline = true;
+		one.beat();
+		one.start();
+		assertEquals("77", one.handler.lastReceived().get(DAYS), "offline, after a start: the last one received");
+		one.offline = false;
+		one.beat();
+		assertEquals("", one.handler.lastReceived().get(DAYS));
+		hidden = true;
+		one.beat();
+		assertEquals(Collections.emptyMap(), one.handler.lastReceived());
+	}
+
+	@Test
 	@DisplayName("The stamp's amount kept in memory follows the head office's value at once")
 	void listeners() {
 		StoreSide one = open("S1");
