@@ -80,13 +80,13 @@ public final class PaymentMethodListTrace {
 		french.add(method(before.getCode(), before.getName()) + " : " + String.join(", ", fr));
 	}
 
-	/** The accepted tickets, by their number: written (new or changed), switched off (they paid a sale), deleted (never used). */
-	void tickets(int written, int off, int deleted) {
-		if (written + off + deleted == 0) {
+	/** The accepted tickets, by their number: written (new or changed), switched off (not in the list, under a method of it). */
+	void tickets(int written, int off) {
+		if (written + off == 0) {
 			return;
 		}
-		english.add("accepted tickets: " + written + " written, " + off + " switched off, " + deleted + " deleted");
-		french.add("tickets acceptés : " + written + " enregistré(s), " + off + " désactivé(s), " + deleted + " supprimé(s)");
+		english.add("accepted tickets: " + written + " written, " + off + " switched off");
+		french.add("tickets acceptés : " + written + " enregistré(s), " + off + " désactivé(s)");
 	}
 
 	void setting(String code, String before, String after) {

@@ -1,5 +1,6 @@
 package com.digithink.zsretail.store.paymentmethod;
 
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -23,6 +24,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.digithink.zsretail.core.config.ApplicationModeService;
+import com.digithink.zsretail.core.controller.AcceptedTicketAPI;
+import com.digithink.zsretail.core.controller.PaymentMethodAPI;
 import com.digithink.zsretail.core.convention.model.Convention;
 import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.convention.service.ConventionMethodCodes;
@@ -49,6 +52,7 @@ import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.repository.PaymentMethodRepository;
 import com.digithink.zsretail.core.repository.UserAccountRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
+import com.digithink.zsretail.core.service.AcceptedTicketService;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.service.PaymentMethodService;
 import com.digithink.zsretail.core.service.PricingService;
@@ -90,6 +94,9 @@ public final class StorePaymentBed implements AutoCloseable {
 	public final ConventionRepository conventions;
 	public final GeneralSetupRepository settings;
 	public final JdbcTemplate jdbc;
+	/** The page's own calls, on a store that is LOCAL (again): the ApplicationModeService of this bed says so. */
+	public final PaymentMethodAPI page;
+	public final AcceptedTicketAPI ticketsPage;
 	public final SalesHeaderService sales = new SalesHeaderService();
 	public final ScannedTicketService scannedTickets;
 	public final CashierSessionService sessions = new CashierSessionService();
@@ -102,6 +109,7 @@ public final class StorePaymentBed implements AutoCloseable {
 	public StorePaymentBed(String name) throws Exception {
 		CurrentUserProvider users = mock(CurrentUserProvider.class);
 		when(users.getCurrentUserName()).thenReturn("amira");
+		when(users.currentUserHasPermission(anyString())).thenReturn(true);
 		Map<String, Object> file = new HashMap<>();
 		file.put("node.type", "STORE");
 		file.put("headoffice.url", "http://ho/api");
@@ -113,7 +121,10 @@ public final class StorePaymentBed implements AutoCloseable {
 		context = JpaContext.start(name, "store", file, users, mock(ApplicationModeService.class), GeneralSetupService.class,
 				ConventionMethodCodes.class, ScannedTicketService.class, PaymentService.class, SalesLineService.class,
 				SessionCashCountService.class, StorePaymentMethodUses.class, DownRecordLog.class, PaymentMethodListWriter.class,
-				PaymentMethodsDownHandler.class);
+				PaymentMethodsDownHandler.class, PaymentMethodService.class, AcceptedTicketService.class, PaymentMethodAPI.class,
+				AcceptedTicketAPI.class);
+		page = context.getBean(PaymentMethodAPI.class);
+		ticketsPage = context.getBean(AcceptedTicketAPI.class);
 		handler = context.getBean(PaymentMethodsDownHandler.class);
 		writer = context.getBean(PaymentMethodListWriter.class);
 		methods = context.getBean(PaymentMethodRepository.class);

@@ -25,6 +25,7 @@ import org.springframework.beans.BeanUtils;
 import com.digithink.zsretail.core.link.dto.PaymentMethodListDTO;
 import com.digithink.zsretail.core.link.dto.PaymentMethodListDTO.Method;
 import com.digithink.zsretail.core.link.dto.PaymentMethodListDTO.Ticket;
+import com.digithink.zsretail.core.model.AcceptedTicket;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
@@ -227,8 +228,8 @@ class PaymentMethodListWriterTest {
 	}
 
 	@Test
-	@DisplayName("Accepted tickets not in the list: one that paid a sale is switched off, one never used is deleted; a new one of the"
-			+ " same code in another method reads the barcode")
+	@DisplayName("A method of the list: its accepted tickets the list does not have are switched off, used or not, never deleted; a new"
+			+ " one of the same code in another method reads the barcode")
 	void acceptedTickets() {
 		store.open("S1");
 		store.sell(id("TR"), BARCODE);
@@ -238,13 +239,81 @@ class PaymentMethodListWriterTest {
 		tr.setTickets(Arrays.asList(ticket(tr, "055")));
 		added(list, "TR2", PaymentMethodBehaviour.SCANNED_TICKETS, same);
 		assertTrue(store.write(list));
-		assertEquals(Arrays.asList("031 off", "031 on", "055 on"), store.tickets.findAll().stream()
+		assertEquals(Arrays.asList("031 off", "031 on", "055 on", "077 off"), store.tickets.findAll().stream()
 				.map(line -> line.getTicketCode() + (line.getActive() ? " on" : " off")).sorted().collect(Collectors.toList()));
 		assertEquals(1, store.jdbc.queryForObject("select count(*) from scanned_ticket_payment", Integer.class));
 		String another = "0310100009800002897009796070";
 		assertEquals(Status.OK, store.scannedTickets.check(store.methods.findByCode("TR2").get(), another).getStatus());
 		store.sell(id("TR2"), another);
 		assertFalse(store.write(list), "the same list again: nothing");
+	}
+
+	private List<Map<String, Object>> rowsOf(Long methodId) {
+		return store.jdbc.queryForList("select * from accepted_ticket where payment_method_id = ? order by id", methodId);
+	}
+
+	@Test
+	@DisplayName("A store with tickets follows the head office, then is LOCAL again: a method the list does not have is switched off and"
+			+ " its tickets are exactly as they were; the page edits it, its tickets, and switches it on again")
+	void followsThenLocalAgain() throws Exception {
+		PaymentMethod gifts = store.method("CHEQUE_CADEAU", "Chèque Cadeau", null, PaymentMethodBehaviour.SCANNED_TICKETS);
+		AcceptedTicket sodexo = store.ticket(gifts, "042", "Sodexo Cadeau");
+		sodexo.setActive(false);
+		store.tickets.save(sodexo);
+		Long meals = id("TR");
+		List<Map<String, Object>> mealRows = rowsOf(meals);
+		List<Map<String, Object>> giftRows = rowsOf(gifts.getId());
+		Ticket same = ticket(in(list, "TR"), "031");
+		list.getMethods().remove(in(list, "TR")); // the list of a head office that never had them: neither method, the code 031 in its own
+		added(list, "HO_MEALS", PaymentMethodBehaviour.SCANNED_TICKETS, same);
+		assertTrue(store.write(list));
+
+		assertEquals(false, store.methods.findById(meals).get().getActive());
+		assertEquals(false, store.methods.findById(gifts.getId()).get().getActive());
+		assertEquals(mealRows, rowsOf(meals), "active as before, not even its date changed");
+		assertEquals(giftRows, rowsOf(gifts.getId()));
+		assertEquals(Status.OK, store.scannedTickets.check(store.methods.findByCode("HO_MEALS").get(), BARCODE).getStatus(),
+				"the ticket still active under a method switched off does not take the barcode");
+		assertFalse(store.write(list), "the same list again: nothing");
+
+		// LOCAL again: the page's own calls
+		PaymentMethod edited = new PaymentMethod();
+		BeanUtils.copyProperties(store.methods.findById(gifts.getId()).get(), edited);
+		edited.setName("Chèques cadeaux");
+		edited.setActive(true);
+		assertEquals(200, store.page.update(gifts.getId(), edited).getStatusCodeValue());
+		assertEquals("Chèques cadeaux", store.methods.findById(gifts.getId()).get().getName());
+		assertEquals(true, store.methods.findById(gifts.getId()).get().getActive());
+		AcceptedTicket line = store.tickets.findById(sodexo.getId()).get();
+		line.setActive(true);
+		assertEquals(200, store.ticketsPage.edit(gifts.getId(), line.getId(), line).getStatusCodeValue());
+		assertEquals(Status.OK, store.scannedTickets.check(store.methods.findById(gifts.getId()).get(),
+				"0420100009800002897009796069").getStatus());
+		PaymentMethod back = store.methods.findById(meals).get();
+		back.setActive(true);
+		assertEquals(200, store.page.update(meals, back).getStatusCodeValue());
+		assertEquals(mealRows, rowsOf(meals));
+	}
+
+	@Test
+	@DisplayName("A method the head office made an amount: its tickets are switched off and stay; LOCAL again, the page gives it back its"
+			+ " scanned tickets")
+	void amountThenScannedAgain() throws Exception {
+		Method tr = in(list, "TR");
+		tr.setBehaviour(PaymentMethodBehaviour.AMOUNT.name());
+		tr.setTickets(Collections.emptyList());
+		assertTrue(store.write(list));
+		assertEquals(PaymentMethodBehaviour.AMOUNT, store.methods.findByCode("TR").get().getBehaviour());
+		assertEquals(Arrays.asList(false), store.tickets.findAll().stream().map(AcceptedTicket::getActive)
+				.collect(Collectors.toList()));
+
+		PaymentMethod back = new PaymentMethod();
+		BeanUtils.copyProperties(store.methods.findByCode("TR").get(), back);
+		back.setBehaviour(PaymentMethodBehaviour.SCANNED_TICKETS);
+		assertEquals(200, store.page.update(back.getId(), back).getStatusCodeValue());
+		AcceptedTicket line = store.tickets.findAll().get(0);
+		line.setActive(true);
+		assertEquals(200, store.ticketsPage.edit(back.getId(), line.getId(), line).getStatusCodeValue());
 	}
 
 	@Test

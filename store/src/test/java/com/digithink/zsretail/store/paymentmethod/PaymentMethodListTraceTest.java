@@ -84,7 +84,6 @@ class PaymentMethodListTraceTest {
 				"CLIENT_ESPECES (Espèces): code CLIENT_ESPECES -> ESP, order 0 -> 3",
 				"RETURN_VOUCHER (Bon de retour): other details changed",
 				"VIR: created",
-				"accepted tickets: 0 written, 0 switched off, 1 deleted",
 				"PLAFOND_ESPECE: 3000 -> 5000",
 				"ENABLE_CASH_DISCREPANCY_CHECK: false -> true",
 				"1 convention(s) follow the new codes"), trace.english());
@@ -94,12 +93,20 @@ class PaymentMethodListTraceTest {
 				"CLIENT_ESPECES (Espèces) : code CLIENT_ESPECES → ESP, ordre 0 → 3",
 				"RETURN_VOUCHER (Bon de retour) : autres réglages modifiés",
 				"VIR : créé",
-				"tickets acceptés : 0 enregistré(s), 0 désactivé(s), 1 supprimé(s)",
 				"Plafond espèce : 3000 → 5000",
 				"Vérification d'écart de caisse à la fermeture : false → true",
 				"1 convention(s) suivent les nouveaux codes"), trace.french());
 
 		assertNull(apply(), "the same list again: nothing written, nothing to tell");
+	}
+
+	@Test
+	@DisplayName("The accepted tickets of a method of the list: written and switched off, no word of a deleted ticket")
+	void ticketsOfAMethodOfTheList() {
+		in(list, "TR").getTickets().get(0).setTicketCode("055");
+		PaymentMethodListTrace trace = apply();
+		assertEquals(Arrays.asList("accepted tickets: 1 written, 1 switched off"), trace.english());
+		assertEquals(Arrays.asList("tickets acceptés : 1 enregistré(s), 1 désactivé(s)"), trace.french());
 	}
 
 	@Test
@@ -115,7 +122,7 @@ class PaymentMethodListTraceTest {
 		assertEquals("PAYMENT_METHOD", event.getSubjectType().toString());
 		assertEquals("Modes de paiement", event.getSubjectLabel());
 		assertEquals("a1b2c3d4e5f60718", event.getNewValue());
-		assertTrue(event.getDetails().startsWith("Liste des modes de paiement du siège appliquée (version a1b2c3d4e5f60718), 8"
+		assertTrue(event.getDetails().startsWith("Liste des modes de paiement du siège appliquée (version a1b2c3d4e5f60718), 7"
 				+ " changements : TR (Ticket restaurant) : désactivé, absent de la liste du siège ; CLIENT_CHEQUE (Chèque) : nom"
 				+ " Chèque → Chèque bancaire"), event.getDetails());
 		assertTrue(event.getDetails().contains("CLIENT_ESPECES (Espèces) : code CLIENT_ESPECES → ESP"), event.getDetails());

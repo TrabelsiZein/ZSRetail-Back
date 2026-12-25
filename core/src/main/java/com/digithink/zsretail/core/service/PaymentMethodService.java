@@ -132,7 +132,7 @@ public class PaymentMethodService extends _BaseService<PaymentMethod, Long> {
 	/**
 	 * The stored method with what the admin may change from {@code incoming}; the type kept, the switches only on a method
 	 * without type. Step 3: the behaviour changes only on a method without type that has no payment (nor payment change
-	 * or session count) and no accepted ticket (BEHAVIOUR_LOCKED). Throws a Refusal.
+	 * or session count) and that does not take scanned tickets with accepted tickets (BEHAVIOUR_LOCKED). Throws a Refusal.
 	 */
 	public PaymentMethod prepareUpdate(PaymentMethod stored, PaymentMethod incoming) {
 		PaymentMethodBehaviour current = behaviour(stored);
@@ -179,9 +179,14 @@ public class PaymentMethodService extends _BaseService<PaymentMethod, Long> {
 		return stored;
 	}
 
-	/** Step 3: the behaviour cannot change: a fixed type, or a payment (change, session count) or an accepted ticket. */
+	/**
+	 * Step 3: the behaviour cannot change: a fixed type, or a payment (change, session count), or the accepted tickets of a
+	 * scanned-tickets method. 3.12.0: not the ones kept under a method of the behaviour AMOUNT (the head office's list changed it):
+	 * a store that is LOCAL again gives it back its scanned tickets.
+	 */
 	public boolean behaviourLocked(PaymentMethod method) {
-		return method.getType() != null || uses.ofMethod(method) > 0 || acceptedTicketRepository.countByPaymentMethod(method) > 0;
+		return method.getType() != null || uses.ofMethod(method) > 0 || behaviour(method) == PaymentMethodBehaviour.SCANNED_TICKETS
+				&& acceptedTicketRepository.countByPaymentMethod(method) > 0;
 	}
 
 	/** Step 3b: the General setup rows shown on the method's card (none for most methods), in their order. */

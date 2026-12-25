@@ -41,8 +41,8 @@ import com.digithink.zsretail.core.service.PromotionService;
  * <ul>
  * <li>a fixed method is found by its type (its code may differ), another one by its code; the row stays the same, so the past
  * payments keep their method;</li>
- * <li>a method the list does not have is switched off, never deleted; the same for an accepted ticket that paid a sale, one never
- * used is deleted;</li>
+ * <li>nothing is ever deleted: a method the list does not have is switched off and its accepted tickets stay exactly as they are;
+ * a method of the list takes the head office's tickets, a ticket the list does not have there is switched off;</li>
  * <li>a method used here with another behaviour refuses the list (BEHAVIOUR_USED), unless the head office switched it off: the
  * row then keeps the store's behaviour and is switched off;</li>
  * <li>the settings of the cards and the codes named by the conventions follow.</li>
@@ -137,24 +137,16 @@ public class PaymentMethodListWriter {
 				}
 			}
 		}
-		List<AcceptedTicket> linesOff = new ArrayList<>();
-		List<AcceptedTicket> linesDeleted = new ArrayList<>();
-		for (AcceptedTicket line : lines) {
-			if (!kept.contains(line.getId())) {
-				if (uses.ofTicket(line) == 0) {
-					linesDeleted.add(line);
-				} else if (!Boolean.FALSE.equals(line.getActive())) {
-					linesOff.add(line);
-				}
-			}
-		}
+		// Only under a method of the list: the tickets of a method it does not have are left alone, for the day the store is LOCAL again
+		List<AcceptedTicket> linesOff = lines.stream().filter(line -> matched.contains(line.getPaymentMethodId()))
+				.filter(line -> !kept.contains(line.getId()) && !Boolean.FALSE.equals(line.getActive()))
+				.collect(Collectors.toList());
 		boolean ticketsChanged = matches.stream().anyMatch(match -> match.method.getTickets().stream().anyMatch(ticket -> {
 			AcceptedTicket line = match.row == null ? null : lineByKey.get(key(match.row.getId(), ticket));
 			return line == null || !PaymentMethodListDTO.copy(line).equals(ticket);
 		}));
 		Map<String, String> newSettings = newSettings(list);
-		if (off.isEmpty() && changed.isEmpty() && linesOff.isEmpty() && linesDeleted.isEmpty() && !ticketsChanged
-				&& newSettings.isEmpty()) {
+		if (off.isEmpty() && changed.isEmpty() && linesOff.isEmpty() && !ticketsChanged && newSettings.isEmpty()) {
 			return null;
 		}
 		// What is replaced, read before anything is written
@@ -171,7 +163,7 @@ public class PaymentMethodListWriter {
 			AcceptedTicket line = match.row == null ? null : lineByKey.get(key(match.row.getId(), ticket));
 			return line == null || !PaymentMethodListDTO.copy(line).equals(ticket);
 		})).count();
-		trace.tickets(linesWritten, linesOff.size(), linesDeleted.size());
+		trace.tickets(linesWritten, linesOff.size());
 		newSettings.forEach((code, value) -> trace.setting(code, settings.findValueByCode(code), value));
 
 		jdbc.queryForObject(LOCK, Long.class);
@@ -197,8 +189,7 @@ public class PaymentMethodListWriter {
 			touch(line, now);
 		});
 		tickets.saveAll(linesOff);
-		tickets.deleteAll(linesDeleted);
-		methods.flush(); // before the new rows: a code or a ticket freed above may be theirs
+		methods.flush(); // before the new rows: a code freed above may be theirs
 		for (Match match : matches) {
 			if (match.row == null) {
 				PaymentMethod row = new PaymentMethod();

@@ -90,9 +90,10 @@ no request. The till never waits for the head office: it reads the store's own t
 | Same type (the 8 fixed methods), another code | The same row gets the new code: past payments stay linked, the conventions of the store follow |
 | A method without a type | Found by its code, whatever the case |
 | Two codes exchanged | Works |
-| A method not in the list | Switched off, never deleted. A payment already started finishes; the closing and the ticket Z still show it |
+| A method not in the list | Switched off, never deleted. A payment already started finishes; the closing and the ticket Z still show it. **Its accepted tickets stay exactly as they are**: the store finds them again the day it is `LOCAL`. One still active there never takes a barcode from the head office's own ticket (`TicketBarcodeParser`: an active method first) |
 | A method **switched off in the list**, used here with another behaviour | Accepted: the row keeps the store's behaviour and is switched off (no `BEHAVIOUR_USED`: nobody pays with it any more). Switched on again at the head office: refused again |
-| An accepted ticket not in the list | It paid a sale: switched off. Never used: deleted |
+| A method of the list, one of its accepted tickets not in the list | The ticket is switched off, used or not, **never deleted** |
+| A method of the list that is an amount there, scanned tickets here, never used | It becomes an amount, its tickets are switched off. `LOCAL` again, the page gives it back its scanned tickets (`PaymentMethodService.behaviourLocked`: tickets kept under an amount lock nothing) |
 | The four settings | Written when they differ |
 | Nothing differs | Nothing written |
 
@@ -118,7 +119,7 @@ A refused version is asked again by the copies down (30 minutes) or "Run now", a
 Each line says before and after (`PaymentMethodListTrace`): a method's code, name, active or not, send to the ERP, loyalty points,
 order and behaviour (`CLIENT_ESPECES (Espèces) : code CLIENT_ESPECES → ESP, ordre 0 → 3`); "autres réglages modifiés" for its other
 values (reference, due date, title number...); a method switched off because the list does not have it; a method created; the
-accepted tickets written, switched off and deleted (counts); each of the four settings; the number of conventions that follow the new
+accepted tickets written and switched off (counts); each of the four settings; the number of conventions that follow the new
 codes. A list that changes nothing (the same list asked again after a restart) leaves no event and no line; a refused list changes
 nothing, its reason is in the state.
 

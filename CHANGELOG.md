@@ -202,8 +202,8 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   have, with their payments and last date. Each change makes a new version, told in the heartbeat answer
   (`paymentMethodsVersion`) only to a store that asks for the payment methods. An older store ignores it.
 - **Step B5**: the store receives the list at the heartbeat, when its version is another one, and once after each start. It applies
-  all of it or nothing: the same method gets its new code, a method not in the list is switched off, never deleted, an accepted
-  ticket never used is deleted, the four settings and the conventions follow. A conflict refuses the whole list with its reason
+  all of it or nothing: the same method gets its new code, a method not in the list is switched off, never deleted, nor any
+  accepted ticket, the four settings and the conventions follow. A conflict refuses the whole list with its reason
   and the store keeps its own (`CODE_OTHER_TYPE`, `BEHAVIOUR_USED`, `REQUIRED_METHOD`...). `GET /payment-method/head-office-state`
   tells the store's page. A scanned ticket is read by an active line before one switched off.
 - **Step B6, DB script**: each store's state for the Stores page (`GET /admin/headoffice/payment-methods/stores`): received, waiting,
@@ -258,6 +258,12 @@ The design and the order to follow: `docs/modules/payment-methods-head-office.md
   office's codes to the ERP at each closing). `docs/deploy-note.md`: the same comparison in step 2, the error state and the trace
   in step 4, and three things to know (the conventions while a code changes, no deletion after the validation, what a store tells).
 - Docs: the screens after the review (`docs/modules/payment-methods-head-office.md`, "The screens" and "Where the code is").
+- **After the screen test, a store never deletes an accepted ticket**: a method the head office's list does not have is switched off and
+  its accepted tickets stay exactly as they are; under a method of the list, a ticket the list does not have is switched off. They were
+  deleted when no sale had used them. The event and the log line speak only of written and switched off tickets. A store that is
+  `LOCAL` again finds its tickets, edits its methods and switches them on again, a method the head office had made an amount included
+  (`BEHAVIOUR_LOCKED` looks at the accepted tickets of a scanned-tickets method only). A barcode is read by a ticket of an active
+  method before one kept under a method switched off.
 
 ## 3.11.0 — closed 2026-12-22 (branch `release/3.11.0`, tag `v3.11.0`, opened from tag `v3.10.0` on 2026-12-21)
 

@@ -63,6 +63,18 @@ class TicketBarcodeParserTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0: an active line of a method switched off gives way to the same code under an active method")
+	void methodSwitchedOff() {
+		PaymentMethod off = method(3L, "Ancien");
+		off.setActive(false);
+		List<AcceptedTicket> both = new ArrayList<>(Arrays.asList(line(1, off, "0310", "Ancien", 0),
+				line(31, meal, "031", "Servimax Repas", 10)));
+		assertEquals(31L, TicketBarcodeParser.read(SERVIMAX, LocalDate.of(2026, 1, 31), both, 1L).getTicketId());
+		both.remove(1);
+		assertEquals(1L, TicketBarcodeParser.read(SERVIMAX, LocalDate.of(2026, 1, 31), both, 3L).getTicketId());
+	}
+
+	@Test
 	@DisplayName("Servimax Repas: 031, 7.000, 2025, its serial, 10 % off: 6.300; valid on 2026-01-31")
 	void servimax() {
 		Reading reading = TicketBarcodeParser.read(SERVIMAX, LocalDate.of(2026, 1, 31), lines(), null);
