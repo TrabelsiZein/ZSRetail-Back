@@ -1264,6 +1264,130 @@ cart then pays less**, as it leaves it for its item's own discount (topic 2): th
   to 67 ms before, 62 to 88 ms now (up to 26 ms more: the cart settled as before too); a usual cart of 30 lines 42 then 43 ms; a
   cart without a member the same; the new carts with a member 16 to 89 ms, under their limit of 150 ms.
 
+### The progressive promotion (3.12.0, topic 3, B)
+
+Back end built; the form's card and the till's display are the front's step (`docs/roadmap/progressive-promotion.md`, B3).
+
+**The rule.** A percentage per piece, by the piece's number: "2:10;3:30;4:40" is the 2nd piece at 10 %, the 3rd at 30 %, the 4th
+at 40 %; the 1st piece has none. "Buy 2, the 3rd at -20 %" is "2:0;3:20".
+
+- **Pieces are counted over all the lines of the target**, whole quantities only, as "buy N, get M free" counts them (the same
+  levels, the same lines: `PromotionLevels`). With Q pieces counted, the piece number k has its step's percentage; past the last
+  step, the promotion says: **a new cycle** (`NEW_CYCLE`: the piece `(k - 1) mod last + 1`, so the piece after the last one has
+  none) or **the last percentage kept** (`KEEP_LAST`).
+- **The cheapest pieces get the highest percentages**: the Q percentages highest first, against the pieces cheapest first (unit
+  price VAT included, then the line's rank: never its place in the cart). `PromotionLevels.take`, `PromotionSteps.highestFirst`.
+- **One amount per sale line**, VAT included: the sum over its pieces of `price x % / 100`, each piece rounded to the millime
+  (`PromotionSteps.takesOff`). No percentage on the line. A line whose pieces all got 0 % carries the promotion and no amount.
+- **It starts at the first piece with a percentage above 0** (`minimumQuantity`, set by the save): below it the promotion takes
+  no line and the lines are free for the wider levels and the ERP discount.
+
+| Pieces | % given, the highest to the cheapest | Total |
+|---|---|---|
+| 100 / 80 / 60 / 50 | 0 / 10 / 30 / 40 | 100 + 72 + 42 + 30 = **244** |
+| 4 x 100 | 0 / 10 / 30 / 40 | 100 + 90 + 70 + 60 = **320** |
+| 100 / 80 / 60 / 50 / 40, a new cycle | 0 / 0 / 10 / 30 / 40 | 100 + 80 + 54 + 35 + 24 = **293** |
+| the same, the last % kept | 0 / 10 / 30 / 40 / 40 | 100 + 72 + 42 + 30 + 24 = **268** |
+
+**In the engine it is a promotion "taken by pieces", as "buy N, get M free" is** (`PromotionRules.takenByPieces`): it goes
+through the same passes and takes their guarantees with it.
+
+- All the rules of topic 2 stay: one discount per piece, the most precise target, then the priority, then the lowest amount to
+  pay, the ticket promotion last, the stamp out.
+- **A line leaves it when the cart then pays less** (`PromotionFreeOffers.settle`, the search of topic 2), for: its item's own
+  discount or **the ERP's discount** (Zein, 2026-12-25; a "buy N, get M free" still never leaves for the ERP's), a promotion of
+  the same level and priority, a "buy A, get B", the member's or the convention's price (A2). Never for nothing; a tie keeps the
+  progressive promotion. The lines that stay are counted again: 4 x 100 with one line at its own 30 % pay 70 + 100 + 90 + 70.
+- Against a "buy N, get M free" of the same level and priority: the cart that pays the least.
+- "Buy A, get B" never gives on a line a progressive promotion keeps. No remise supplémentaire. No hint "one more piece".
+- **A line priced alone** (`POST /price-calculate` without the cart) is a cart of one line.
+- **A rule of before, kept**: a cart that holds **one item only** prices each of its lines alone (rule 6a, "a cart of one item,
+  its line priced alone"). So one item on two lines (two sellers) and nothing else in the cart: 2 + 2 pieces pay 190 + 190, not
+  320, as a "2+1" gives them no free piece today. With a second item in the cart the lines are counted together
+  (`PromotionProgressiveEngineTest.oneItemAloneInTheCart`; open point for Zein).
+
+**Data.** `PromotionBenefitType.PROGRESSIVE_DISCOUNT` with `promotionType = QUANTITY_PROMOTION`; two columns of `promotion`
+(`db/3.12.0/update.sql`, section `promotion-progressive`): `progressive_steps` varchar(255), the text "2:10;3:30;4:40", and
+`progressive_after_last` varchar(20), `NEW_CYCLE` or `KEEP_LAST`. A text, not a table: the POS reads the steps with the promotion,
+no query more. `core.utils.PromotionSteps` reads the text.
+
+**At the save** (`PromotionStepsRule`, called by `PromotionService`; 400 `{error, code, params}`):
+
+| Code | Params | When |
+|---|---|---|
+| `PROMOTION_STEPS` | `reason` = `EMPTY` | no step |
+| | `FORMAT` | not "piece:percentage" separated by ";" |
+| | `MISSING_STEP`, `piece` | a piece between the 2nd and the last one has no step (Zein: every piece is named, 0 allowed) |
+| | `PERCENTAGE` | a percentage below 0, above 100 or with more than 2 decimals |
+| | `NO_DISCOUNT` | every percentage is 0 |
+| | `TOO_MANY`, `most` = 20 | the last piece is past the 20th |
+| `PROMOTION_STEPS_KIND` | `kind` = `CART`, `CROSS_PRODUCT` or the type sent | on the whole ticket, with an article given, not a quantity promotion |
+| `CONVENTION_PROMOTION_KIND`, `PROMOTION_MEMBERS_KIND`, `PROMOTION_EXTRA_KIND` | `kind` = `PROGRESSIVE_DISCOUNT` | reserved to a convention, to the members, with a remise supplémentaire: public offers only |
+
+The save writes the steps in one form ("2:10;3:30"), `NEW_CYCLE` when nothing is said, the minimum quantity (the first piece with
+a percentage above 0), and empties the percentage, the amount and the free quantity. Any other promotion keeps no step. The steps
+and what follows them join the fields locked once the promotion is used in a sale. The admin event of a change names them
+("Paliers").
+
+**The stores** (`HoPromotionService`): the copy carries the two fields (`PromotionCopyDTO`). A store whose version is below 3.12.0
+never receives a progressive promotion (`PROGRESSIVE_FROM_VERSION`): it has it as removed, and receives it by itself once its
+version reaches 3.12.0 (`StoreService.recordContact`, `progressiveForStore`). It is needed: an older store cannot read the kind
+and would keep what it held under that code. The promotion's view names the stores held back: `storesTooOld`
+(`PromotionTargetsDTO`, as `storesWithoutExtra`).
+
+**What the till receives and sends.**
+
+- `POST /price-calculate` and each `lineResults` row of `POST /price-calculate/cart`: `discountAmount` (the line's amount, VAT
+  included; absent when every piece got 0 %), no `discountPercentage`, `promotionId`, `promotionName`, `promotionCode`,
+  `promotionType` = `QUANTITY_PROMOTION`, `source` = `PROMOTION`, and **`promotionSteps`**: `[{percentage, pieces}]`, the line's
+  pieces by percentage, the highest first (for the screen only; absent on any other line: the answers of before are unchanged).
+- The till computes nothing: it sends the line as it received it (`discountAmount`, `discountSource` = `PROMOTION`,
+  `promotionId`), as a "buy A, get B" at a discount.
+- `POST /price-calculate/explain`: the row of a progressive promotion carries `progressiveSteps` and `progressiveAfterLast`; its
+  reasons are those of the other kinds (`MIN_QUANTITY_NOT_MET` below the first step), and a promotion beaten because the line is
+  a progressive one's says `TAKEN_BY_PROGRESSIVE_PROMOTION` (new, beside `TAKEN_BY_FREE_PROMOTION`).
+- `GET /promotion/...` and the promotions of an item (`PromotionOfItemDTO`): `progressiveSteps`, `progressiveAfterLast`.
+- **The live example**, `POST /promotion/example`: the request takes `benefitType` = `PROGRESSIVE_DISCOUNT`, `progressiveSteps`,
+  `progressiveAfterLast`; the answer is one row per number of pieces, from 1 to the last step and two more, at the example's
+  price, each with **`piecePrices`** ("100 + 90 + 70 + 60"), its total and what is taken off.
+
+**At the sale save** (`MemberSaleCheck`, Zein's answer 5): a ticket that carries a progressive promotion is priced again by the
+engine, as one with a member's price is. A progressive line with a discount above the server's own by more than a millime is
+refused: **409 `PROMOTION_SALE_PRICE_CHANGED`** (`promotionName`, `itemId`, `sent`, `allowed`), nothing written, no event: the
+till prices the ticket again, the same message as for a changed discount. A smaller discount passes. A ticket without such a
+promotion is not priced again. The check of the discounts per item (`TillRightsGuard.checkItemDiscounts`) leaves a progressive
+line alone, as a line of a "buy N, get M free": its amount depends on the whole cart.
+
+**Nothing built, because the line is stored as a fixed amount is** (one discount amount VAT included, no percentage, the
+promotion, the source `PROMOTION`; no new column of `sales_line`):
+
+- **A held ticket**: held as sent, checked as above when put on hold and when paid, priced again by the till at its recall.
+- **The return of a piece**: today's way, the line's total divided by its quantity (Zein's answer 1): of 4 x 100 paid 320, a
+  piece gives back 80; of the ticket paid 244, the 50 gives back 30 and the 100 gives back 100. The fair refund is a later topic,
+  for this kind and "buy N, get M free" together. `BLOCK_RETURN_FOR_PROMOTION` refuses such a return where a store wants it.
+- **A table's bill** is not paid in parts when a line has a progressive promotion: **409 `PROMOTION_SALE_SPLIT`**
+  (`promotionName`), at the preview and at the payment; paid at once, it is saved as any ticket.
+- **The receipt, the reports, the Journal, the Excel export, the tickets X and Z** read the line's discount amount.
+- **The ERP export**: the percentage worked out from the line's total, as for a fixed amount (`TicketExportService.lineDiscountPercent`:
+  4 x 100 paid 320 is sent at 20 %).
+
+**Proven.**
+
+- **Nothing moves without one**: the recorder (`PromotionDrawnAnswersRecorder`) against A2, the two recorded data sets and the
+  2,000 drawn worlds (315,327 answers, none with a progressive promotion): the same file byte for byte, the count of each query
+  included.
+- **The four amounts by the real path**, from the cart to the saved ticket (`PromotionProgressiveSaleTest`: the real engine, the
+  real sale save, a sale, a held ticket, its update and its payment); `PromotionProgressiveEngineTest`: every order of the lines,
+  the millimes, the levels, each way a line leaves.
+- **The lowest total**: the independent calculator (`CartCalculator`, which learned the kind) on 8,790 drawn carts with
+  progressive promotions among the offers (ERP discounts, a member and a card, typed discounts): none wrong; 800 larger carts:
+  one total whatever the order of the lines (`PromotionRandomCartsTest`).
+- **Time** (`PromotionCartSpeedTest`, the fastest of ten, limit 150 ms): 12 progressive promotions on 60 lines 2 ms; with 12
+  "N+M", 12 percentages and 12 amounts tied 42 ms; with "buy A, get B" and the items' own discounts too 50 ms; with a member's
+  prices 62 ms; the worst built, three progressive promotions and three "N+M" on all the items, 75 to 120 ms from 4 to 60 lines
+  (the search stops at its limit of work, `PromotionFreeOffers.WORK`, as before).
+- **Queries**: none added. The steps come with the promotion; the sale save reads the promotions the ticket carries, as before.
+
 ### Key Design Decisions
 
 - **Zero Preloading**: No Vuex preloading of promotions; all calculation is server-side per event (<5ms with DB indexes)

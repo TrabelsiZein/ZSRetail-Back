@@ -52,6 +52,9 @@ public class PromotionOfItemDTO {
 	private Double extraDiscountPercentage;
 	private LocalDate extraStartDate;
 	private LocalDate extraEndDate;
+	/** 3.12.0, topic 3: a progressive promotion's steps ("2:10;3:30;4:40") and what follows the last piece (NEW_CYCLE, KEEP_LAST). */
+	private String progressiveSteps;
+	private String progressiveAfterLast;
 	private Boolean requiresCode;
 	private String dayOfWeek;
 	private LocalTime timeStart;
@@ -120,6 +123,8 @@ public class PromotionOfItemDTO {
 		dto.setExtraDiscountPercentage(p.getExtraDiscountPercentage());
 		dto.setExtraStartDate(p.getExtraStartDate());
 		dto.setExtraEndDate(p.getExtraEndDate());
+		dto.setProgressiveSteps(p.getProgressiveSteps());
+		dto.setProgressiveAfterLast(p.getProgressiveAfterLast() == null ? null : p.getProgressiveAfterLast().name());
 		dto.setRequiresCode(Boolean.TRUE.equals(p.getRequiresCode()));
 		dto.setDayOfWeek(p.getDayOfWeek());
 		dto.setTimeStart(p.getTimeStart());

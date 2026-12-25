@@ -442,6 +442,46 @@ class ExchangeServiceTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0, topic 3: a piece of a progressive line given back: its share of the line, as any line with an amount: 4 x 100"
+			+ " paid 320 give back 80 each; 100 + 80 + 60 + 50 paid 244: the 50 gives back its 30, the 100 its 100")
+	void progressiveGivenBack() throws Exception {
+		com.digithink.zsretail.core.model.Promotion p = f.promotion(80, "PROG");
+		p.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.PROGRESSIVE_DISCOUNT);
+		p.setProgressiveSteps("2:10;3:30;4:40");
+		SalesHeader one = f.sales.processCompleteSale(f.request(progressive(a, "4", 80.0)), f.cashier);
+		one.setSalesNumber("ONE");
+		assertEquals(320.0, one.getTotalAmount(), 1e-9);
+		for (int piece = 0; piece < 4; piece++) {
+			assertEquals(80.0, giveBack(one, 0).getTotalReturnAmount(), 1e-9);
+		}
+
+		SalesHeader four = f.sales.processCompleteSale(f.request(SaleFixture.line(a, "1"), progressive(f.item("B80", 80.0), "1", 8.0),
+				progressive(f.item("C60", 60.0), "1", 18.0), progressive(f.item("D50", 50.0), "1", 20.0)), f.cashier);
+		four.setSalesNumber("FOUR");
+		assertEquals(244.0, four.getTotalAmount(), 1e-9);
+		assertEquals(30.0, giveBack(four, 3).getTotalReturnAmount(), 1e-9);
+		assertEquals(100.0, giveBack(four, 0).getTotalReturnAmount(), 1e-9, "the dearest piece: the three kept cost 144, 169 bought alone");
+	}
+
+	/** A line the till sends for a progressive promotion: one amount, no percentage. */
+	private ProcessSaleRequestDTO.SaleLineDTO progressive(Item item, String quantity, double discount) {
+		ProcessSaleRequestDTO.SaleLineDTO line = withExtra(item, quantity, discount, null);
+		line.setPromotionExtraPercentage(null);
+		return line;
+	}
+
+	private ReturnHeader giveBack(SalesHeader sale, int index) throws Exception {
+		ProcessReturnRequestDTO request = new ProcessReturnRequestDTO();
+		request.setTicketNumber(sale.getSalesNumber());
+		request.setReturnType(ReturnType.RETURN_VOUCHER);
+		ProcessReturnRequestDTO.ReturnLineDTO line = new ProcessReturnRequestDTO.ReturnLineDTO();
+		line.setSalesLineId(f.linesOf(sale).get(index).getId());
+		line.setQuantity(BigDecimal.ONE);
+		request.setReturnLines(new ArrayList<>(Arrays.asList(line)));
+		return returns.processReturn(request, f.cashier);
+	}
+
+	@Test
 	@DisplayName("3.11.0: an exchange: the new ticket's line keeps its extra, as a sale's")
 	void extraInAnExchange() throws Exception {
 		com.digithink.zsretail.core.model.Promotion p = f.promotion(80, "EXTRA");

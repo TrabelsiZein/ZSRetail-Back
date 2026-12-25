@@ -11,8 +11,10 @@ import static com.digithink.zsretail.store.service.PromotionRules.OLDEST_LAST;
 import static com.digithink.zsretail.store.service.PromotionRules.PUBLIC;
 import static com.digithink.zsretail.store.service.PromotionRules.discountOnly;
 import static com.digithink.zsretail.store.service.PromotionRules.priority;
+import static com.digithink.zsretail.store.service.PromotionRules.progressive;
 import static com.digithink.zsretail.store.service.PromotionRules.reservedTo;
 import static com.digithink.zsretail.store.service.PromotionRules.takenByFree;
+import static com.digithink.zsretail.store.service.PromotionRules.takenByPieces;
 
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
@@ -422,7 +424,7 @@ public class PromotionCalculationService {
 				for (Map<CartLine, Choices> level : reached.values()) {
 					Choices choices = level.get(line);
 					if (choices != null) {
-						choices.may.stream().filter(p -> p.getMinimumQuantity() != null && p.getMinimumQuantity() > 1 || takenByFree(p))
+						choices.may.stream().filter(p -> p.getMinimumQuantity() != null && p.getMinimumQuantity() > 1 || takenByPieces(p))
 								.forEach(p -> join(up, first.computeIfAbsent(p.getId(), k -> line), line)); // it counts their pieces together
 					}
 				}
@@ -648,8 +650,8 @@ public class PromotionCalculationService {
 				return same[0];
 			}
 			Set<CartLine> kept = new HashSet<>(taking);
-			cart.lines.stream().filter(l -> takenByFree(found.get(l)) || found.get(l).crossFree > 0).forEach(kept::add);
-			if (takes && !takenByFree(found.get(line)) && found.get(line).crossFree == 0) {
+			cart.lines.stream().filter(l -> takenByPieces(found.get(l)) || found.get(l).crossFree > 0).forEach(kept::add);
+			if (takes && !takenByPieces(found.get(line)) && found.get(line).crossFree == 0) {
 				kept.remove(line);
 			}
 			OtherRuns others = otherRuns(cart, kept, member, convention, runs, trace != null);
@@ -681,7 +683,7 @@ public class PromotionCalculationService {
 			}
 			if (trace != null && line.self) {
 				OtherRuns other = runsOf.apply(line);
-				trace.othersRead = !takenByFree(one) && one.crossFree == 0;
+				trace.othersRead = !takenByPieces(one) && one.crossFree == 0;
 				trace.memberFound = other.member.get(line);
 				trace.conventionFound = other.convention.get(line);
 			}
@@ -754,7 +756,9 @@ public class PromotionCalculationService {
 		NOT_STARTED, RESERVED_TO_MEMBERS, RESERVED_TO_MEMBER_LEVELS, RESERVED_TO_CONVENTION, CONVENTION_LIMIT_REACHED,
 		CLEARANCE_NOT_MET, CROSS_PRODUCT_BUY, CROSS_PRODUCT_BENEFIT, REQUIRES_CODE, DAY_NOT_MET, TIME_NOT_MET,
 		TAKEN_BY_FREE_PROMOTION, CROSS_PRODUCT_ON_LINE, MORE_PRECISE_TARGET, MIN_QUANTITY_NOT_MET, FREE_PIECES_NOT_REACHED,
-		LOWER_PRIORITY, SMALLER_DISCOUNT, ERP_DISCOUNT_BETTER, UNEXPLAINED
+		LOWER_PRIORITY, SMALLER_DISCOUNT, ERP_DISCOUNT_BETTER, UNEXPLAINED,
+		/** 3.12.0, topic 3: as TAKEN_BY_FREE_PROMOTION, the line taken by a progressive promotion. */
+		TAKEN_BY_PROGRESSIVE_PROMOTION
 	}
 
 	/**
@@ -1293,7 +1297,7 @@ public class PromotionCalculationService {
 	private Priced bestAlone(Item item, BigDecimal quantity, PricingResult pricing, ItemPromotions found, List<String> codes,
 			Reads reads, Predicate<Promotion> member, ConventionRun convention, LinePricing trace) {
 		ItemPromotions one = found;
-		if (takenByFree(found)) { // A2: it may leave its free promotion for the member's or the convention's price: a cart of this line
+		if (takenByPieces(found)) { // A2: it may leave its free promotion for the member's or the convention's price: a cart of this line
 			for (Others others = others(member, convention); others != null; others = others(member, ConventionRun.NONE)) {
 				CartLine line = new CartLine(item, quantity, priceOf(null, item), 0, false);
 				Cart cart = new Cart(List.of(line), codes, PUBLIC, reads, List.of(), others);
@@ -1305,7 +1309,7 @@ public class PromotionCalculationService {
 				one = found; // over the card's limit: the convention takes it out of nothing
 			}
 		}
-		boolean open = !takenByFree(one); // a line a free promotion takes: the other runs read nothing
+		boolean open = !takenByPieces(one); // a line a free or a progressive promotion takes: the other runs read nothing
 		PriceCalculateResponseDTO publicAnswer = linePrice.price(item, quantity, pricing, one);
 		ItemPromotions ofMember = open && member != null ? findBestItemPromotion(item, quantity, codes, member, reads) : null;
 		ItemPromotions ofConvention = open && convention.runsTwo
@@ -1347,7 +1351,7 @@ public class PromotionCalculationService {
 	 */
 	private static PriceCalculateResponseDTO merged(Item item, BigDecimal quantity, PriceCalculateResponseDTO one,
 			ItemPromotions publicFound, PriceCalculateResponseDTO two) {
-		if (takenByFree(publicFound)) {
+		if (takenByPieces(publicFound)) {
 			return one;
 		}
 		if (two.getPromotionId() == null || !"PROMOTION".equals(two.getSource())) {
@@ -1584,9 +1588,10 @@ public class PromotionCalculationService {
 				&& freePieces(withZeroFree, quantity) == 0) {
 			found.freeHint = withZeroFree;
 		}
-		if ((takenByFree(found) || found.freeHint != null)
+		if (progressive(found.applied) || (takenByFree(found) || found.freeHint != null)
 				&& (found.applied != found.freeHint && !found.tied.isEmpty() || !found.others.isEmpty() || reading.ownDiscount(item, quantity, reads))) {
-			// 3.12.0: a free promotion against the item's own discount or an equal promotion: the cart's rule, on a cart of this line
+			// 3.12.0: a free promotion against the item's own discount or an equal promotion: the cart's rule, on a cart of this line.
+			// Topic 3: a progressive promotion always: the cascade gives its pieces their percentages (PromotionLevels.take)
 			CartLine line = new CartLine(item, quantity, priceOf(null, item), 0, false);
 			return resolveCart(new Cart(List.of(line), codes, pool, reads, List.of())).get(line);
 		}

@@ -29,6 +29,7 @@ import com.digithink.zsretail.core.service.BadgeService;
 import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.ItemDiscountsOfDay;
 import com.digithink.zsretail.core.service.PricingService;
+import com.digithink.zsretail.core.service.PromotionStepsRule;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.ProcessReturnRequestDTO;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
@@ -148,7 +149,7 @@ public class TillRightsGuard {
 			boolean own = SALES_DISCOUNT.equals(line.getDiscountSource())
 					&& discounted(line.getDiscountPercentage(), line.getDiscountAmount());
 			boolean above = own && !creditedLine(line, stored);
-			if (line.getItemId() == null || !above && (discounts.none() || !mayBeBelow(line, own, card))) {
+			if (line.getItemId() == null || !above && (discounts.none() || !mayBeBelow(line, own, card) || progressiveLine(line))) {
 				continue;
 			}
 			Item item = itemRepository.findById(line.getItemId()).orElse(null);
@@ -197,6 +198,16 @@ public class TillRightsGuard {
 		boolean discounted = discounted(line.getDiscountPercentage(), line.getDiscountAmount());
 		return PROMOTION.equals(line.getDiscountSource()) ? discounted && !card
 				: line.getDiscountSource() == null && !discounted && line.getPromotionId() == null;
+	}
+
+	/**
+	 * 3.12.0, topic 3: a line at a progressive promotion: its amount depends on the whole cart, as the price of a line a "buy N,
+	 * get M free" has (the engine keeps it there when the cart then pays less; the sale save prices it again, MemberSaleCheck).
+	 * The promotion is one the save has read already.
+	 */
+	private boolean progressiveLine(ProcessSaleRequestDTO.SaleLineDTO line) {
+		return PROMOTION.equals(line.getDiscountSource()) && line.getPromotionId() != null
+				&& promotionRepository.findById(line.getPromotionId()).filter(PromotionStepsRule::progressive).isPresent();
 	}
 
 	/** The line's discount is less than its item's of now: by the percentage, else by the amount. */

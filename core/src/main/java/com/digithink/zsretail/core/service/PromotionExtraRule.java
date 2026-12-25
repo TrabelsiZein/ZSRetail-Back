@@ -66,6 +66,10 @@ final class PromotionExtraRule {
 			throw ConventionException.refused("PROMOTION_EXTRA_KIND",
 					"A free-piece promotion (buy N, get M free) cannot have an extra discount.", "kind", "FREE_QUANTITY");
 		}
+		if (promotion.getBenefitType() == PromotionBenefitType.PROGRESSIVE_DISCOUNT) { // 3.12.0, topic 3
+			throw ConventionException.refused("PROMOTION_EXTRA_KIND", "A progressive promotion cannot have an extra discount.",
+					"kind", "PROGRESSIVE_DISCOUNT");
+		}
 		if (promotion.getGetItem() != null || promotion.getGetNavItemNo() != null) {
 			throw ConventionException.refused("PROMOTION_EXTRA_KIND",
 					"A promotion on another item (buy A, get B) cannot have an extra discount.", "kind", "CROSS_PRODUCT");

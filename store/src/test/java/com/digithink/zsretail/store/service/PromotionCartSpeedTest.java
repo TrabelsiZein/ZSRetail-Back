@@ -28,6 +28,7 @@ import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.enumeration.PromotionAfterLast;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
@@ -108,8 +109,11 @@ class PromotionCartSpeedTest {
 		assertFast(cart, count, most);
 	}
 
-	/** The limit of a cart, in ms: 300; 150 with the member's prices against "N+M" (topic 3, A2). */
+	/** The limit of a cart, in ms: 300; 150 with the member's prices against "N+M" (topic 3, A2) and with progressive promotions (B). */
 	private long most = 300;
+
+	/** What the cart's name starts with in the times printed. */
+	private String name = "";
 
 	/**
 	 * Topic 3 (A2), a member on the ticket: a percentage for members on each group, one in two from 3 pieces, and one on all the
@@ -187,6 +191,10 @@ class PromotionCartSpeedTest {
 	@Test
 	@DisplayName("One group that shares everything: three \"N+M\", a percentage and an amount on all the items, half at their own %: 60 lines, 20, 8, 5")
 	void oneGroup() {
+		oneGroup(60, 20, 8, 5);
+	}
+
+	private void oneGroup(int... counts) {
 		for (int o = 0; o < 3; o++) {
 			f.free("N+M " + o, PromotionScope.ALL_ITEMS, 1 + o, 1);
 		}
@@ -195,8 +203,8 @@ class PromotionCartSpeedTest {
 		for (long id = 1; id <= LINES; id += 2) {
 			f.itemDiscount("I" + id, 5 + (int) (id % 50));
 		}
-		for (int count : new int[] { 60, 20, 8, 5 }) {
-			assertFast("one group, " + count + " lines", count);
+		for (int count : counts) {
+			assertFast(name + "one group, " + count + " lines", count);
 		}
 	}
 
@@ -341,6 +349,58 @@ class PromotionCartSpeedTest {
 			assertFast("worst " + cart + ", 40 lines", 40, 1000);
 			assertFast("worst " + cart + ", 60 lines", 60, 1000);
 		}
+	}
+
+	/** Topic 3 (B): a progressive promotion on each group, one in two that keeps its last percentage. */
+	private void progressiveOffers() {
+		String[] steps = { "2:10;3:30;4:40", "2:0;3:20", "2:15", "2:5;3:10;4:15;5:20;6:25" };
+		for (int o = 0; o < OFFERS; o++) {
+			f.onGroup(f.progressive("steps " + o, PromotionScope.ITEM_GROUP, steps[o % steps.length],
+					o % 2 == 0 ? PromotionAfterLast.NEW_CYCLE : PromotionAfterLast.KEEP_LAST), group(o));
+		}
+	}
+
+	@Test
+	@DisplayName("Topic 3 (B), 12 progressive promotions: alone; with 12 \"N+M\", 12 percentages and 12 amounts tied; with 12 \"buy A, get B\" and half of the items at their own %: under 150 ms")
+	void progressivePromotions() {
+		most = 150;
+		progressiveOffers();
+		assertFast("12 progressive");
+		freeOffers();
+		for (int o = 0; o < OFFERS; o++) {
+			f.onGroup(f.percent("% " + o, PromotionScope.ITEM_GROUP, 10 + 3 * o), group(o));
+			f.onGroup(f.fixed("- " + o, PromotionScope.ITEM_GROUP, 5 + 2 * o), group(o));
+		}
+		assertFast("12 progressive, 12 N+M, 12 %, 12 amounts tied");
+		crossOffers();
+		for (long id = 1; id <= LINES; id += 2) {
+			f.itemDiscount("I" + id, 5 + (int) (id % 50));
+		}
+		assertFast("12 progressive, all of it");
+	}
+
+	@Test
+	@DisplayName("Topic 3 (B), one group that shares everything: three progressive promotions, three \"N+M\", a percentage and an amount on all the items, half at their own %: 60 lines, 20, 8, 5: under 150 ms")
+	void progressiveOneGroup() {
+		most = 150;
+		f.progressive("steps 0", PromotionScope.ALL_ITEMS, "2:10;3:30;4:40", PromotionAfterLast.NEW_CYCLE);
+		f.progressive("steps 1", PromotionScope.ALL_ITEMS, "2:0;3:35", PromotionAfterLast.KEEP_LAST);
+		f.progressive("steps 2", PromotionScope.ALL_ITEMS, "2:20", PromotionAfterLast.NEW_CYCLE);
+		name = "progressive, ";
+		oneGroup(60, 40, 20, 12, 10, 8, 7, 6, 5, 4);
+	}
+
+	@Test
+	@DisplayName("Topic 3 (B), with a member whose prices are on every line: 12 progressive promotions and 12 \"N+M\"; one group that shares everything: under 150 ms")
+	void progressiveWithAMember() throws Exception {
+		memberPrices();
+		progressiveOffers();
+		assertFast("member, 12 progressive");
+		freeOffers();
+		assertFast("member, 12 progressive, 12 N+M");
+		f.progressive("steps, all", PromotionScope.ALL_ITEMS, "2:10;3:30;4:40", PromotionAfterLast.KEEP_LAST);
+		name = "member, progressive, ";
+		oneGroup();
 	}
 
 	@Test

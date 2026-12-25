@@ -497,6 +497,10 @@ public class PromotionDownHandler implements DownHandler {
 		promotion.setExtraDiscountPercentage(copy.getExtraDiscountPercentage());
 		promotion.setExtraStartDate(copy.getExtraStartDate());
 		promotion.setExtraEndDate(copy.getExtraEndDate());
+		// 3.12.0, topic 3: a progressive promotion's steps and what follows the last piece as they come (the head office checked
+		// them); absent: none, every other promotion
+		promotion.setProgressiveSteps(copy.getProgressiveSteps());
+		promotion.setProgressiveAfterLast(copy.getProgressiveAfterLast());
 		return promotion;
 	}
 

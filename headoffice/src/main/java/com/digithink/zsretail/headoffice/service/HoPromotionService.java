@@ -33,6 +33,7 @@ import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.service.PromotionHeadOfficeHooks;
 import com.digithink.zsretail.core.service.PromotionService;
+import com.digithink.zsretail.core.service.PromotionStepsRule;
 import com.digithink.zsretail.core.service.PromotionTargetRule;
 import com.digithink.zsretail.headoffice.dto.PromotionTargetsDTO;
 import com.digithink.zsretail.headoffice.dto.PromotionWithTargetsDTO;
@@ -109,6 +110,7 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 		boolean membersAllowed = receivesMembers(store.getAppVersion(), store.getOwnerLoyalty(), store.getLoyaltyEnabled());
 		boolean targetsAllowed = receivesTargets(store.getAppVersion());
 		boolean extraAllowed = receivesExtra(store.getAppVersion());
+		boolean progressiveAllowed = receivesProgressive(store.getAppVersion());
 		Map<Long, String> conventionCodes = reservedAllowed ? conventionCodesOf(found) : new HashMap<>();
 		Map<String, JsonNode> copies = new LinkedHashMap<>();
 		for (Promotion promotion : found) {
@@ -123,6 +125,11 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 			// 3.10.0: a promotion on several targets, on a division or with a soldé condition goes only to a store that
 			// understands them; to an older one its code goes as removed, so it never gives the benefit to other articles
 			if (!targetsAllowed && needsTargets(promotion)) {
+				continue;
+			}
+			// 3.12.0, topic 3: a progressive promotion goes only to a store that knows the kind; an older one could not read the
+			// copy (an unknown benefit type) and would keep what it held under that code: its code goes as removed
+			if (!progressiveAllowed && PromotionStepsRule.progressive(promotion)) {
 				continue;
 			}
 			// 3.6.0, conventions step 6, part D4: a promotion reserved to a convention goes with its convention's code,
@@ -181,6 +188,14 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 				|| PromotionTargetRule.hasTargets(promotion);
 	}
 
+	/** 3.12.0, topic 3: the first version that knows a progressive promotion (PromotionBenefitType.PROGRESSIVE_DISCOUNT). */
+	static final int[] PROGRESSIVE_FROM_VERSION = { 3, 12, 0 };
+
+	/** 3.12.0: whether a store reporting this version may receive one; unknown (no heartbeat yet): no. */
+	static boolean receivesProgressive(String version) {
+		return atLeast(version, PROGRESSIVE_FROM_VERSION);
+	}
+
 	/** 3.11.0 (ZEN): whether a store reporting this version gets the extra percentage of its promotions; unknown: no. */
 	static boolean receivesExtra(String version) {
 		return Store.knowsPromotionExtra(version);
@@ -234,6 +249,14 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 	 */
 	public void extrasForStore(Long storeId) {
 		recordAgain(storeId, p -> p.getExtraDiscountPercentage() != null);
+	}
+
+	/**
+	 * 3.12.0, topic 3: a store whose reported version just reached 3.12.0, or went back (StoreService.recordContact): the
+	 * progressive promotions addressed to it, in the same way: it had them as removed while older.
+	 */
+	public void progressiveForStore(Long storeId) {
+		recordAgain(storeId, PromotionStepsRule::progressive);
 	}
 
 	private void recordAgain(Long storeId, Predicate<Promotion> which) {
@@ -513,8 +536,24 @@ public class HoPromotionService implements DownDomainProvider, PromotionHeadOffi
 			if (promotion.getExtraDiscountPercentage() != null) {
 				dto.setStoresWithoutExtra(withoutExtra(current));
 			}
+			if (PromotionStepsRule.progressive(promotion)) {
+				dto.setStoresTooOld(tooOld(current));
+			}
 		}
 		return dto;
+	}
+
+	/**
+	 * 3.12.0, topic 3: the active stores among these that do not receive a progressive promotion, their version too old for the
+	 * kind, by code. A store that has reported nothing is not in it, as for the extra.
+	 */
+	private List<PromotionTargetsDTO.StoreWithoutExtraDTO> tooOld(StoreTargets current) {
+		List<Store> addressed = current.isAllStores() ? stores.findAll() : stores.findAllById(current.getStoreIds());
+		return addressed.stream().filter(store -> !Boolean.FALSE.equals(store.getActive()) && store.getAppVersion() != null
+				&& DataOwner.HEAD_OFFICE.name().equals(store.getOwnerPromotions()) && !receivesProgressive(store.getAppVersion()))
+				.map(store -> new PromotionTargetsDTO.StoreWithoutExtraDTO(store.getId(), store.getCode(), store.getName(),
+						store.getAppVersion()))
+				.sorted((one, two) -> one.getCode().compareToIgnoreCase(two.getCode())).collect(Collectors.toList());
 	}
 
 	/** 3.11.0 (ZEN): the active stores among these that receive a promotion without its extra percentage, by code. */

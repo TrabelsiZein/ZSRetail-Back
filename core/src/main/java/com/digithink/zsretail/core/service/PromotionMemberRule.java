@@ -94,6 +94,10 @@ public class PromotionMemberRule {
 			throw ConventionException.refused("PROMOTION_MEMBERS_KIND", "A free-piece promotion (buy N, get M free) cannot be"
 					+ " for loyalty members only.", "kind", "FREE_QUANTITY");
 		}
+		if (promotion.getBenefitType() == PromotionBenefitType.PROGRESSIVE_DISCOUNT) { // 3.12.0, topic 3
+			throw ConventionException.refused("PROMOTION_MEMBERS_KIND", "A progressive promotion cannot be for loyalty members"
+					+ " only.", "kind", "PROGRESSIVE_DISCOUNT");
+		}
 		if (promotion.getGetItem() != null || (promotion.getGetNavItemNo() != null && !promotion.getGetNavItemNo().trim()
 				.isEmpty())) {
 			throw ConventionException.refused("PROMOTION_MEMBERS_KIND", "A promotion on another item (buy A, get B) cannot be"

@@ -130,6 +130,16 @@ public class PromotionCopyDTO {
 	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 	private LocalDate extraEndDate;
 
+	/**
+	 * 3.12.0, topic 3: the steps of a progressive promotion and what follows the last piece, as stored. Not written for any
+	 * other promotion, whose copy is the JSON of before. A store older than 3.12.0 cannot read the kind: the head office never
+	 * sends it one (HoPromotionService.receivesProgressive).
+	 */
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private String progressiveSteps;
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private com.digithink.zsretail.core.model.enumeration.PromotionAfterLast progressiveAfterLast;
+
 	/** The copy of a promotion; reads its lazy group items and benefit item (call inside a transaction). */
 	public static PromotionCopyDTO of(Promotion promotion) {
 		PromotionCopyDTO copy = new PromotionCopyDTO();
@@ -185,6 +195,8 @@ public class PromotionCopyDTO {
 		copy.extraDiscountPercentage = promotion.getExtraDiscountPercentage();
 		copy.extraStartDate = promotion.getExtraStartDate();
 		copy.extraEndDate = promotion.getExtraEndDate();
+		copy.progressiveSteps = promotion.getProgressiveSteps();
+		copy.progressiveAfterLast = promotion.getProgressiveAfterLast();
 		return copy;
 	}
 

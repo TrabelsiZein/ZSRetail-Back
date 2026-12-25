@@ -7,6 +7,20 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.12.0 — in progress (branch `release/3.12.0`, opened from tag `v3.11.0` on 2026-12-22)
 
 ### Features
+- **The progressive promotion, back end** (topic 3, B): a percentage per piece by the piece's number, "2:10;3:30;4:40" (the 2nd
+  piece at 10 %, the 3rd at 30 %, the 4th at 40 %), then a new cycle or the last percentage kept. The pieces are counted over all
+  the lines of the target, the cheapest pieces get the highest percentages, each line gets one amount: 100 / 80 / 60 / 50 pay 244,
+  4 x 100 pay 320, a fifth piece at 40 pays 293 (a new cycle) or 268 (the last % kept). A new kind of promotion
+  (`PROGRESSIVE_DISCOUNT`, a quantity promotion), public only (refused for members, a convention, with a remise supplémentaire,
+  on the ticket, with an article given); every piece from the 2nd to the last one has its step, 0 allowed
+  (`PROMOTION_STEPS`, `PROMOTION_STEPS_KIND`). It follows the rules of the best price: a line leaves it for its item's own
+  discount, the ERP's, an equal promotion, the member's or the convention's price when the cart then pays less. The sale save
+  prices such a ticket again and refuses a larger discount (409 `PROMOTION_SALE_PRICE_CHANGED`); a table's bill with one is paid
+  at once (409 `PROMOTION_SALE_SPLIT`). A store below 3.12.0 never receives one from its head office (`storesTooOld`). The
+  return, a held ticket, the receipt, the reports and the ERP export take the line as one with a fixed amount. Nothing moves
+  without such a promotion (the recorder: every answer and every query count the same), no query added, the worst cart built
+  120 ms. No screen yet: the form's card and the till's display are the front's step (`docs/modules/promotion.md`, "The
+  progressive promotion").
 - **A discount percentage per item (ZEN), step B1**: the table `item_discount` (an ERP item number or an item code, a percentage
   with 8 decimals, its dates) and the price calculation. It works with `pos.pricing.enable-sales-price-group` off, as a discount read
   from the ERP: the better one between it and a promotion, a tie keeps the item's
@@ -223,6 +237,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.
 
 ### DB script
+- Section `promotion-progressive`: the columns `promotion.progressive_steps` and `promotion.progressive_after_last`, empty for
+  every promotion of before, on a store and on a head office. **A database already at 3.12.0 runs the script again before the
+  back end** (a read of a promotion names the two columns).
 - `db/3.12.0/update.sql`, section `headoffice-word`: the name saved with a ticket template received from the head office (shown on the
   page "Modèles de tickets") becomes "headoffice". Can be run again.
 - Section `item-speed`, three indexes on `item` for the POS search and the items list (`ix_item_pos_name`, `ix_item_pos_place`,

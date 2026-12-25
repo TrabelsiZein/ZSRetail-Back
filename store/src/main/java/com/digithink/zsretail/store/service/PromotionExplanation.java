@@ -8,7 +8,8 @@ import static com.digithink.zsretail.store.service.PromotionRules.freePieces;
 import static com.digithink.zsretail.store.service.PromotionRules.lineDiscount;
 import static com.digithink.zsretail.store.service.PromotionRules.paidGross;
 import static com.digithink.zsretail.store.service.PromotionRules.passesQuantityFilter;
-import static com.digithink.zsretail.store.service.PromotionRules.takenByFree;
+import static com.digithink.zsretail.store.service.PromotionRules.progressive;
+import static com.digithink.zsretail.store.service.PromotionRules.takenByPieces;
 import static com.digithink.zsretail.store.service.PromotionRules.takesOff;
 
 import java.math.BigDecimal;
@@ -144,8 +145,8 @@ final class PromotionExplanation {
 			return Reason.CROSS_PRODUCT_BENEFIT; // A is not in the cart
 		}
 		ItemPromotions found = run.publicFound;
-		if (takenByFree(found)) {
-			return beaten(row, found.applied, Reason.TAKEN_BY_FREE_PROMOTION);
+		if (takenByPieces(found)) {
+			return beaten(row, found.applied, takenBy(found.applied));
 		}
 		List<CrossOffer> offers = run.cart.on.getOrDefault(run.item.getId(), List.of());
 		if (!offers.isEmpty() && !offers.contains(offer)) {
@@ -197,7 +198,7 @@ final class PromotionExplanation {
 			return Reason.TIME_NOT_MET;
 		}
 		if (found == null) { // its run did not read the line
-			return takenByFree(run.publicFound) ? Reason.TAKEN_BY_FREE_PROMOTION : Reason.CROSS_PRODUCT_ON_LINE;
+			return takenByPieces(run.publicFound) ? takenBy(run.publicFound.applied) : Reason.CROSS_PRODUCT_ON_LINE;
 		}
 		if (found.left.stream().anyMatch(offer -> offer.getId().equals(p.getId()))) {
 			// 3.12.0: a free promotion the line left for its item's discount, an equal promotion or a "buy A, get B"
@@ -206,7 +207,7 @@ final class PromotionExplanation {
 		// 3.12.0: a line that left a free promotion for its item's discount: that promotion still keeps the wider ones away
 		Promotion winner = found.applied != null || found.left.isEmpty() ? found.applied : found.left.get(0);
 		int level = levelOf.get(p.getId());
-		if (found.applied == null && winner != null && !takenByFree(p)) {
+		if (found.applied == null && winner != null && !takenByPieces(p)) {
 			double unit = run.answer.getUnitPrice() != null ? run.answer.getUnitPrice() : 0.0;
 			if (takesOff(p, found.today, paidGross(run.item, unit, run.quantity, 0))
 					<= Quantities.roundAmount(lineDiscount(run.answer, run.item, run.quantity))) {
@@ -233,6 +234,11 @@ final class PromotionExplanation {
 			return beaten(row, winner, mine < theirs ? Reason.LOWER_PRIORITY : Reason.SMALLER_DISCOUNT);
 		}
 		return betterThanItsRun(row, run.answer);
+	}
+
+	/** The line is another promotion's, one that takes pieces: free ones, or (3.12.0, topic 3) a progressive one. */
+	private static Reason takenBy(Promotion applied) {
+		return progressive(applied) ? Reason.TAKEN_BY_PROGRESSIVE_PROMOTION : Reason.TAKEN_BY_FREE_PROMOTION;
 	}
 
 	/** Its run's choice, not the line's price: another run's promotion gave more, or the ERP price is kept. */

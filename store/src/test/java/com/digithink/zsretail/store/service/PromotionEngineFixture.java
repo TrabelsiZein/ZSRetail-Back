@@ -22,6 +22,7 @@ import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model._BaseEntity;
+import com.digithink.zsretail.core.model.enumeration.PromotionAfterLast;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
@@ -30,6 +31,7 @@ import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.ItemDiscountsOfDay;
 import com.digithink.zsretail.core.service.PricingService;
+import com.digithink.zsretail.core.service.PromotionStepsRule;
 import com.digithink.zsretail.core.service.PromotionTargetRule;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
@@ -207,6 +209,17 @@ class PromotionEngineFixture {
 		p.setBenefitType(PromotionBenefitType.FREE_QUANTITY);
 		p.setMinimumQuantity(n);
 		p.setFreeQuantity(m);
+		return p;
+	}
+
+	/** 3.12.0, topic 3: a progressive promotion ("2:10;3:30;4:40"), as the save leaves it (PromotionStepsRule). */
+	Promotion progressive(String code, PromotionScope scope, String steps, PromotionAfterLast after) {
+		Promotion p = promotion(code, scope);
+		p.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+		p.setBenefitType(PromotionBenefitType.PROGRESSIVE_DISCOUNT);
+		p.setProgressiveSteps(steps);
+		p.setProgressiveAfterLast(after);
+		PromotionStepsRule.apply(p);
 		return p;
 	}
 

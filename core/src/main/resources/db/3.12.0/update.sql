@@ -237,6 +237,19 @@ IF OBJECT_ID(N'ticket_template_saved', N'U') IS NOT NULL
 GO
 -- <<< section headoffice-word
 
+-- >>> section promotion-progressive
+-- 3.12.0, topic 3: the progressive promotion (docs/modules/promotion.md, "The progressive promotion"): its steps, one text
+-- ("2:10;3:30;4:40": the percentage of each piece from the 2nd one), and what the pieces past the last step get (NEW_CYCLE,
+-- KEEP_LAST). A store and a head office: null, every promotion of before, has none. In Hibernate's form
+-- (PromotionStepsRuleTest): nullable, no default, no data. Can be run again.
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'progressive_steps') IS NULL
+	alter table promotion add progressive_steps varchar(255);
+GO
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'progressive_after_last') IS NULL
+	alter table promotion add progressive_after_last varchar(20);
+GO
+-- <<< section promotion-progressive
+
 -- >>> section release-notes
 -- What the application shows of 3.12.0 (French), written again at each run. Empty until a step tells the users
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES

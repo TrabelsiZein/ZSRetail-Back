@@ -17,8 +17,10 @@ import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.PromotionExtra;
 import com.digithink.zsretail.core.utils.PromotionOffer;
+import com.digithink.zsretail.core.utils.PromotionSteps;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
+import com.digithink.zsretail.store.dto.PromotionStepDTO;
 import com.digithink.zsretail.store.service.PromotionCalculationService.CartLine;
 import com.digithink.zsretail.store.service.PromotionLinePrice.ItemPromotions;
 
@@ -43,8 +45,7 @@ final class PromotionRules {
 
 	/** Neither a free-piece nor a cross-product promotion: what a convention or the members may have. */
 	static boolean discountOnly(Promotion p) {
-		return p.getBenefitType() != PromotionBenefitType.FREE_QUANTITY && p.getGetItem() == null
-				&& p.getGetNavItemNo() == null;
+		return !takenByPieces(p) && p.getGetItem() == null && p.getGetNavItemNo() == null;
 	}
 
 	/** What a percentage or an amount, with its extra that day, takes off a line that pays gross, to the millime. */
@@ -150,6 +151,41 @@ final class PromotionRules {
 		return applied != null && applied.getBenefitType() == PromotionBenefitType.FREE_QUANTITY;
 	}
 
+	/** 3.12.0, topic 3: a progressive promotion, a percentage per piece by the piece's number (PromotionSteps). */
+	static boolean progressive(Promotion p) {
+		return p != null && p.getBenefitType() == PromotionBenefitType.PROGRESSIVE_DISCOUNT;
+	}
+
+	/**
+	 * A promotion that takes pieces: "buy N, get M free" or, 3.12.0, a progressive one. It counts only the lines it takes, gives
+	 * the most to the cheapest pieces, a piece paid for it has no other discount, and a line leaves it when the cart then pays
+	 * less (settle). The other runs and "buy A, get B" leave its lines alone.
+	 */
+	static boolean takenByPieces(ItemPromotions found) {
+		return found != null && takenByPieces(found.applied);
+	}
+
+	static boolean takenByPieces(Promotion applied) {
+		return takenByFree(applied) || progressive(applied);
+	}
+
+	/** A line's pieces by percentage for the screen, the highest first, equal ones together; null without any. */
+	static List<PromotionStepDTO> stepsOf(double[] given) {
+		if (given == null || given.length == 0) {
+			return null;
+		}
+		List<PromotionStepDTO> steps = new ArrayList<>();
+		for (double percentage : given) {
+			PromotionStepDTO last = steps.isEmpty() ? null : steps.get(steps.size() - 1);
+			if (last != null && last.getPercentage() == percentage) {
+				last.setPieces(last.getPieces() + 1);
+			} else {
+				steps.add(new PromotionStepDTO(percentage, 1));
+			}
+		}
+		return steps;
+	}
+
 	/**
 	 * An answer's discount in money on the line, as the till and the sale save compute it (LineDiscounts): the unit
 	 * price (before VAT) with the item's VAT, times the quantity, then its percentage, else its fixed amount at most
@@ -196,7 +232,7 @@ final class PromotionRules {
 	/** The better the higher (best). */
 	static Comparator<Promotion> bestFirst(boolean freeFirst) {
 		return Comparator.comparingInt(PromotionRules::priority)
-				.thenComparingInt(p -> freeFirst && p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY ? 1 : 0)
+				.thenComparingInt(p -> freeFirst && takenByPieces(p) ? 1 : 0)
 				.thenComparingDouble(p -> p.getDiscountPercentage() != null ? p.getDiscountPercentage() : 0.0)
 				.thenComparingDouble(p -> p.getDiscountAmount() != null ? p.getDiscountAmount() : 0.0)
 				.thenComparingInt(p -> p.getFreeQuantity() != null ? p.getFreeQuantity() : 0)
@@ -222,8 +258,11 @@ final class PromotionRules {
 	 */
 	static boolean passesQuantityFilter(Promotion p, BigDecimal quantity) {
 		if (!Quantities.isWhole(quantity)) {
-			return (p.getMinimumQuantity() == null || p.getMinimumQuantity() <= 0)
-					&& p.getBenefitType() != PromotionBenefitType.FREE_QUANTITY;
+			return (p.getMinimumQuantity() == null || p.getMinimumQuantity() <= 0) && !takenByPieces(p);
+		}
+		if (progressive(p)) { // 3.12.0, topic 3: from its first piece with a percentage (its steps say it, as the save stored it)
+			PromotionSteps steps = PromotionSteps.of(p);
+			return steps != null && quantity != null && quantity.intValue() >= steps.first();
 		}
 		return PromotionOffer.reachesQuantity(p.getMinimumQuantity(), quantity);
 	}

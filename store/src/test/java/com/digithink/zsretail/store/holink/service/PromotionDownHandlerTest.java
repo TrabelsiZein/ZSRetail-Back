@@ -405,6 +405,30 @@ class PromotionDownHandlerTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0, topic 3: a progressive promotion stored with its steps and what follows the last piece, as they"
+			+ " come; twice, nothing written; another promotion's copy: the JSON of before, no steps stored")
+	void progressive() throws Exception {
+		Promotion p = hoPromotion("PROG", PromotionScope.ALL_ITEMS);
+		assertFalse(copy(p).toString().contains("progressive"), "any other promotion: the JSON of before");
+		p.setPromotionType(com.digithink.zsretail.core.model.enumeration.PromotionType.QUANTITY_PROMOTION);
+		p.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.PROGRESSIVE_DISCOUNT);
+		p.setDiscountPercentage(null);
+		p.setMinimumQuantity(2);
+		p.setProgressiveSteps("2:10;3:30;4:40");
+		p.setProgressiveAfterLast(com.digithink.zsretail.core.model.enumeration.PromotionAfterLast.KEEP_LAST);
+		assertEquals(1, apply(p).getApplied());
+		Promotion here = stored("PROG");
+		assertEquals(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.PROGRESSIVE_DISCOUNT, here.getBenefitType());
+		assertEquals("2:10;3:30;4:40", here.getProgressiveSteps());
+		assertEquals(com.digithink.zsretail.core.model.enumeration.PromotionAfterLast.KEEP_LAST, here.getProgressiveAfterLast());
+		assertEquals(2, here.getMinimumQuantity());
+		assertEquals(1, apply(p).getUnchanged());
+		p.setProgressiveSteps("2:10;3:30;4:45");
+		assertEquals(1, apply(p).getApplied());
+		assertEquals("2:10;3:30;4:45", stored("PROG").getProgressiveSteps());
+	}
+
+	@Test
 	@DisplayName("D4: a reserved copy is linked by code to the head office's convention at this store; the same copy twice"
 			+ " changes nothing; a public copy carries no convention, stored for everybody as before")
 	void reservedLinkedByCode() throws Exception {

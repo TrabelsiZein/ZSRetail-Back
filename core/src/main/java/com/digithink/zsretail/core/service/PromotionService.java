@@ -149,6 +149,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		}
 		applyClearance(promotion); // 3.10.0: the soldé condition
 		normalise(promotion);
+		PromotionStepsRule.apply(promotion); // 3.12.0, topic 3: the steps of a progressive promotion, its minimum quantity
 		// 3.6.0, conventions step 2, part B1: "Réservée à", its rules (PromotionConventionRule); the stored value kept
 		// while convention.enabled is off
 		if (conventionRule != null) {
@@ -418,7 +419,8 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	 * groupItems, getItem, navItemNo, groupNavItemNos, getNavItemNo (3.1.0), minimumQuantity, minimumAmount,
 	 * requiresCode, code, conventionId (3.6.0: "Réservée à", as the save gives it),
 	 * memberOnly, memberLevelKeys (3.10.0, as the save gives them), targets (3.10.0: adding or taking off one is refused),
-	 * clearanceCondition (3.10.0, as the save gives it).
+	 * clearanceCondition (3.10.0, as the save gives it), progressiveSteps with what follows the last piece (3.12.0, as the
+	 * save gives them: a return reads the steps of the sale).
 	 *
 	 * Allowed fields (always): name, description, startDate, endDate, active,
 	 * priority, timeStart, timeEnd, dayOfWeek.
@@ -473,8 +475,11 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			violations.add("getItem");
 		if (!Objects.equals(trimToNull(existing.getGetNavItemNo()), trimToNull(updated.getGetNavItemNo())))
 			violations.add("getNavItemNo");
-		if (!Objects.equals(existing.getMinimumQuantity(), updated.getMinimumQuantity()))
+		// 3.12.0, topic 3: a progressive promotion's minimum quantity is its steps' (the save sets it, whatever is sent)
+		if (!Objects.equals(existing.getMinimumQuantity(), PromotionStepsRule.wantedMinimum(updated)))
 			violations.add("minimumQuantity");
+		if (!PromotionStepsRule.same(existing, updated))
+			violations.add("progressiveSteps");
 		if (!Objects.equals(existing.getMinimumAmount(), updated.getMinimumAmount()))
 			violations.add("minimumAmount");
 		if (!Objects.equals(existing.getRequiresCode(), updated.getRequiresCode()))

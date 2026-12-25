@@ -27,13 +27,16 @@ import java.util.stream.Collectors;
  * <li>a line with a discount typed by hand takes nothing; it counts as A and for a minimum quantity, never in a "buy N, get M free";</li>
  * <li>the promotions for members, and those of the convention, are each a list of their own (run 1, run 2), on the lines that are in no
  * "buy N, get M free" and have no free piece: the line pays the lowest of all, and may leave a "buy N, get M free" for one;</li>
- * <li>free or discounted pieces: the cheapest first, then the lowest percentage of its own, the item, the quantity.</li>
+ * <li>free or discounted pieces: the cheapest first, then the lowest percentage of its own, the item, the quantity;</li>
+ * <li>topic 3, a progressive promotion (STEPS) counts the lines that are in it, as a "buy N, get M free", from its first piece with
+ * a percentage: their pieces, the cheapest first, take its percentages, the highest first, each piece's amount to the millime;
+ * they have no other discount. A line may leave it as it leaves a "buy N, get M free", and for an ERP discount too.</li>
  * </ul>
  */
 final class CartCalculator {
 
 	enum Kind {
-		FREE, PERCENT, AMOUNT
+		FREE, PERCENT, AMOUNT, STEPS
 	}
 
 	static final class Line {
@@ -62,6 +65,26 @@ final class CartCalculator {
 		final Set<Integer> gives;
 		/** 0: for everybody; 1: for members; 2: the convention's (a percentage or an amount on its own items). */
 		int run;
+		/** STEPS: the percentage of each piece from the 2nd one, and what follows the last: the last one kept, or a new cycle. */
+		int[] steps;
+		boolean keepLast;
+
+		/** STEPS: the first piece with a percentage above 0: with fewer pieces it takes no line. */
+		int first() {
+			for (int i = 0; i < steps.length; i++) {
+				if (steps[i] > 0) {
+					return i + 2;
+				}
+			}
+			return Integer.MAX_VALUE;
+		}
+
+		/** STEPS: the percentage of the piece counted at this rank, 1 the first. */
+		int percentageOf(int piece) {
+			int last = steps.length + 1;
+			int at = keepLast ? Math.min(piece, last) : (piece - 1) % last + 1;
+			return at < 2 ? 0 : steps[at - 2];
+		}
 
 		Offer(int level, int priority, Kind kind, int n, long value, Set<Integer> items, Set<Integer> gives) {
 			this.level = level;
@@ -80,6 +103,11 @@ final class CartCalculator {
 
 	/** What a line does besides being in a promotion (its place in the list). */
 	private static final int OPEN = -1, LEFT = -2;
+	/**
+	 * It left the progressive promotions of the level only: an ERP discount is then enough for it; the "buy N, get M free" there
+	 * still count it, and must not reach it.
+	 */
+	private static final int LEFT_STEPS = -3;
 
 	private final List<Line> lines;
 	private final List<Offer> offers = new ArrayList<>();
@@ -170,6 +198,10 @@ final class CartCalculator {
 			}
 			next[line] = LEFT;
 			choose(steps, at, before, now, here, line + 1, next);
+			if (here.stream().map(offers::get).anyMatch(offer -> offer.kind == Kind.STEPS && offer.on(lines.get(line)))) {
+				next[line] = LEFT_STEPS;
+				choose(steps, at, before, now, here, line + 1, next);
+			}
 			next[line] = OPEN;
 		}
 	}
@@ -177,7 +209,7 @@ final class CartCalculator {
 	private boolean allowed(int[] before, int[] now, List<Integer> here, int[] next) {
 		for (int o : here) {
 			Offer offer = offers.get(o);
-			int targeted = 0, there = 0, in = 0, stillOpen = 0;
+			int targeted = 0, there = 0, in = 0, stillOpen = 0, leftSteps = 0;
 			for (int i = 0; i < next.length; i++) {
 				if (offer.on(lines.get(i))) {
 					int pieces = lines.get(i).quantity;
@@ -185,14 +217,18 @@ final class CartCalculator {
 					there += now[i] == OPEN ? pieces : 0;
 					in += next[i] == o ? pieces : 0;
 					stillOpen += next[i] == OPEN && !lines.get(i).manual ? pieces : 0;
+					leftSteps += next[i] == LEFT_STEPS && now[i] == OPEN ? pieces : 0;
 				}
 			}
-			boolean free = offer.kind == Kind.FREE;
-			if (in > 0 && (free ? free(offer, in) == 0 : targeted < offer.n)) {
+			boolean free = offer.kind == Kind.FREE, steps = offer.kind == Kind.STEPS;
+			if (in > 0 && (free ? free(offer, in) == 0 : steps ? in < offer.first() : targeted < offer.n)) {
 				return false; // it does not apply
 			}
-			if (stillOpen > 0 && (free ? free(offer, in + stillOpen) > 0 : targeted >= offer.n)) {
+			if (stillOpen > 0 && (free ? free(offer, in + stillOpen) > 0 : steps ? in + stillOpen >= offer.first() : targeted >= offer.n)) {
 				return false; // it reaches a line that goes on to the next promotions
+			}
+			if (free && leftSteps > 0 && free(offer, in + stillOpen + leftSteps) > 0) {
+				return false; // it reaches a line that left a progressive promotion only (it still counts it): the line is its own
 			}
 		}
 		for (int i = 0; i < next.length; i++) {
@@ -201,6 +237,13 @@ final class CartCalculator {
 				if ((line.own == 0 || line.erp) && !choices.containsKey(line.item) && others.stream().noneMatch(o -> o.on(line)) || here.stream().map(offers::get).noneMatch(offer -> offer.on(line)
 						&& offer.kind == Kind.FREE && free(offer, pieces(offer, now)) > 0)) {
 					return false; // nothing to leave, or nothing to leave it for
+				}
+			}
+			if (next[i] == LEFT_STEPS && now[i] == OPEN) {
+				Line line = lines.get(i);
+				if (line.own == 0 && !choices.containsKey(line.item) && others.stream().noneMatch(o -> o.on(line)) || here.stream().map(offers::get)
+						.noneMatch(offer -> offer.on(line) && offer.kind == Kind.STEPS && pieces(offer, now) >= offer.first())) {
+					return false; // the same; its own discount may be the ERP's
 				}
 			}
 		}
@@ -253,6 +296,25 @@ final class CartCalculator {
 			}
 		}
 		long total = 0;
+		for (int o = 0; o < offers.size(); o++) {
+			if (offers.get(o).kind == Kind.STEPS) { // its pieces, the cheapest first, against its percentages, the highest first
+				List<Long> prices = new ArrayList<>();
+				for (int i = 0; i < taken.length; i++) {
+					for (int piece = 0; taken[i] == o && piece < lines.get(i).quantity; piece++) {
+						prices.add(lines.get(i).price);
+					}
+				}
+				prices.sort(Comparator.naturalOrder());
+				List<Integer> percentages = new ArrayList<>();
+				for (int piece = 1; piece <= prices.size(); piece++) {
+					percentages.add(offers.get(o).percentageOf(piece));
+				}
+				percentages.sort(Comparator.reverseOrder());
+				for (int piece = 0; piece < prices.size(); piece++) {
+					total += prices.get(piece) - (prices.get(piece) * percentages.get(piece) + 50) / 100;
+				}
+			}
+		}
 		for (int i : cheapestFirst) {
 			Line line = lines.get(i);
 			if (line.manual) { // the till takes its discount off
@@ -260,6 +322,9 @@ final class CartCalculator {
 				continue;
 			}
 			Offer own = taken[i] >= 0 ? offers.get(taken[i]) : null;
+			if (own != null && own.kind == Kind.STEPS) {
+				continue; // paid above, with the other lines of its promotion
+			}
 			boolean in = own != null && own.kind == Kind.FREE;
 			Offer cross = in ? null : choice.get(line.item);
 			Offer giving = in ? own : cross;
@@ -278,7 +343,7 @@ final class CartCalculator {
 			} else if (pieces > 0 && giving.kind != Kind.FREE && pieces * off(giving, line.price) > off) {
 				off = pieces * off(giving, line.price);
 				left.merge(giving, -pieces, Long::sum);
-			} else if (taken[i] == LEFT && (line.own == 0 || line.erp) && other == 0) {
+			} else if (other == 0 && (taken[i] == LEFT && (line.own == 0 || line.erp) || taken[i] == LEFT_STEPS && line.own == 0)) {
 				return -1;
 			}
 			total += full - off;
@@ -292,7 +357,7 @@ final class CartCalculator {
 		for (int run = 1; run <= 2; run++) {
 			boolean[] open = new boolean[taken.length];
 			for (int i = 0; i < taken.length; i++) {
-				open[i] = taken[i] < 0 || offers.get(taken[i]).kind != Kind.FREE;
+				open[i] = taken[i] < 0 || offers.get(taken[i]).kind != Kind.FREE && offers.get(taken[i]).kind != Kind.STEPS;
 			}
 			for (int level = 0; level < 10 && open[at]; level++) {
 				boolean[] now = open.clone();

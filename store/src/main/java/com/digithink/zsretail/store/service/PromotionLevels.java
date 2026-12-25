@@ -1,6 +1,7 @@
 package com.digithink.zsretail.store.service;
 
 import static com.digithink.zsretail.store.service.PromotionRules.bestFirst;
+import static com.digithink.zsretail.store.service.PromotionRules.cheapestFirst;
 import static com.digithink.zsretail.store.service.PromotionRules.freeAvailable;
 import static com.digithink.zsretail.store.service.PromotionRules.freePieces;
 import static com.digithink.zsretail.store.service.PromotionRules.lastByRank;
@@ -20,6 +21,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.utils.PromotionSteps;
 import com.digithink.zsretail.store.service.PromotionCalculationService.Cart;
 import com.digithink.zsretail.store.service.PromotionCalculationService.CartLine;
 import com.digithink.zsretail.store.service.PromotionLinePrice.ItemPromotions;
@@ -93,7 +95,8 @@ final class PromotionLevels {
 				}
 			}
 			int hint = way.withZeroFree[i];
-			if (hint >= 0 && hintDone.add(line) && plan.free[hint] && freePieces(plan.promotions[hint], way.pieces[hint]) == 0) {
+			if (hint >= 0 && hintDone.add(line) && plan.free[hint] && plan.steps[hint] == null
+					&& freePieces(plan.promotions[hint], way.pieces[hint]) == 0) {
 				Promotion p = plan.promotions[hint];
 				promotions.freeHint = p;
 				// the pieces still to scan of a free promotion below its threshold: on one line only, the last by rank (3.12.0: not the
@@ -127,7 +130,18 @@ final class PromotionLevels {
 		}
 		for (int p = 0; groups != null && p < groups.size(); p++) {
 			List<CartLine> group = groups.get(p);
-			if (group != null) {
+			if (group != null && plan.steps[p] != null) {
+				// 3.12.0, topic 3: the pieces of the lines taken, the cheapest first, against the percentages, the highest first
+				double[] given = plan.steps[p].highestFirst(group.stream().mapToInt(CartLine::pieces).sum());
+				int at = 0;
+				for (CartLine line : cheapestFirst(group)) {
+					ItemPromotions its = found.get(line);
+					its.steps = java.util.Arrays.copyOfRange(given, at, at + line.pieces());
+					its.free = 0;
+					its.available = 0; // no hint "one more piece" for this kind
+					at += line.pieces();
+				}
+			} else if (group != null) {
 				Map<CartLine, Integer> shares = share(group, freePieces(plan.promotions[p], way.pieces[p]));
 				CartLine last = group.stream().reduce(PromotionRules::lastByRank).get();
 				for (CartLine line : group) {
@@ -185,8 +199,13 @@ final class PromotionLevels {
 		/** The lines a promotion of the level reaches. */
 		final CartLine[] on;
 		final Promotion[] promotions;
-		/** A "buy N, get M free": it counts only the lines it takes, a piece paid for it has no other discount. */
+		/**
+		 * A promotion that takes pieces, "buy N, get M free" or (3.12.0, topic 3) a progressive one: it counts only the lines it
+		 * takes, a piece paid for it has no other discount.
+		 */
 		final boolean[] free;
+		/** A progressive promotion's steps; null for any other. */
+		final PromotionSteps[] steps;
 		/** A percentage or an amount. */
 		final boolean[] discount;
 		final int[] minimum;
@@ -217,18 +236,25 @@ final class PromotionLevels {
 			promotions = list.toArray(new Promotion[0]);
 			lines = new int[promotions.length][];
 			free = new boolean[promotions.length];
+			steps = new PromotionSteps[promotions.length];
 			discount = new boolean[promotions.length];
 			minimum = new int[promotions.length];
 			priority = new int[promotions.length];
 			for (int p = 0; p < promotions.length; p++) {
 				Promotion one = promotions[p];
-				free[p] = takenByFree(one) && one.getGetItem() == null && one.getGetNavItemNo() == null;
+				steps[p] = PromotionSteps.of(one);
+				free[p] = (takenByFree(one) || steps[p] != null) && one.getGetItem() == null && one.getGetNavItemNo() == null;
 				boolean notManual = free[p];
 				lines[p] = reached.get(p).stream().mapToInt(Integer::intValue).filter(i -> !notManual || !on[i].manual).toArray();
 				discount[p] = valueOf(one) > 0;
-				minimum[p] = one.getMinimumQuantity() == null ? 0 : one.getMinimumQuantity();
+				minimum[p] = steps[p] != null ? steps[p].first() : one.getMinimumQuantity() == null ? 0 : one.getMinimumQuantity();
 				priority[p] = priority(one);
 			}
+		}
+
+		/** A promotion that takes pieces gives something with so many: a free piece, or a piece with a percentage. */
+		boolean gives(int p, int pieces) {
+			return steps[p] != null ? pieces >= steps[p].first() : freePieces(promotions[p], pieces) > 0;
 		}
 	}
 
@@ -325,7 +351,7 @@ final class PromotionLevels {
 					continue;
 				}
 				zeroFree = zeroFree < 0 ? p : zeroFree;
-				if (!plan.free[p] || freePieces(plan.promotions[p], pieces[p]) > 0) {
+				if (!plan.free[p] || plan.gives(p, pieces[p])) {
 					taken = p;
 					break;
 				}
@@ -338,7 +364,7 @@ final class PromotionLevels {
 		private boolean stopsCounting() {
 			boolean moved = false;
 			for (int p = 0; p < pieces.length; p++) {
-				if (!plan.free[p] || freePieces(plan.promotions[p], pieces[p]) == 0) {
+				if (!plan.free[p] || !plan.gives(p, pieces[p])) {
 					continue;
 				}
 				for (int i : plan.lines[p]) {
@@ -393,7 +419,7 @@ final class PromotionLevels {
 			List<Promotion> tied = null, others = null;
 			for (int p : plan.may[line]) {
 				if (plan.priority[p] != plan.priority[taken] || !plan.discount[p] && !plan.free[p] || !leftFor(p, line)
-						|| !reaches(p, line, firstPieces[p]) || plan.free[p] && freePieces(plan.promotions[p], firstPieces[p]) == 0) {
+						|| !reaches(p, line, firstPieces[p]) || plan.free[p] && !plan.gives(p, firstPieces[p])) {
 					continue;
 				}
 				if (plan.discount[p] && plan.discount[taken]) {

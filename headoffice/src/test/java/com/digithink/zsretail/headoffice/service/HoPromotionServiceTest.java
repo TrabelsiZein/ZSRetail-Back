@@ -643,6 +643,66 @@ class HoPromotionServiceTest {
 				without((PromotionTargetsDTO) service.createWithTargets(body).get("targets")), "the answer of the creation");
 	}
 
+	@Test
+	@DisplayName("3.12.0, topic 3: a progressive promotion goes with its steps to a store of 3.12.0; an older store, or one never"
+			+ " heard, gets it as removed (it could not read the kind); it goes out by itself at the heartbeat of the store"
+			+ " upgraded, once; storesTooOld names the stores that do not receive it")
+	void progressiveToTheStoresThatKnowIt() throws Exception {
+		a.setAppVersion("3.12.0");
+		a.setOwnerPromotions("HEAD_OFFICE");
+		b.setAppVersion("3.11.0");
+		b.setOwnerPromotions("HEAD_OFFICE");
+		Store silent = store(6L, "RS06");
+		Promotion body = promotion(null, "PROG");
+		body.setScope(PromotionScope.ALL_ITEMS);
+		body.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+		body.setBenefitType(PromotionBenefitType.PROGRESSIVE_DISCOUNT);
+		body.setProgressiveSteps("2:10;3:30;4:40");
+		Promotion progressive = promotionService.save(body);
+		create("PUBLIC");
+
+		Map<String, JsonNode> copies = service.load(a, Arrays.asList("PROG", "PUBLIC"));
+		assertEquals(2, copies.size());
+		assertEquals("PROGRESSIVE_DISCOUNT", copies.get("PROG").get("benefitType").asText());
+		assertEquals("2:10;3:30;4:40", copies.get("PROG").get("progressiveSteps").asText());
+		assertEquals("NEW_CYCLE", copies.get("PROG").get("progressiveAfterLast").asText());
+		assertEquals(2, copies.get("PROG").get("minimumQuantity").asInt());
+		assertFalse(copies.get("PUBLIC").has("progressiveSteps") || copies.get("PUBLIC").has("progressiveAfterLast"),
+				"the JSON of before");
+		for (Store older : Arrays.asList(b, silent)) {
+			assertEquals(Collections.singletonList("PUBLIC"), codes(pull(older, "")), older.getCode());
+			assertEquals(1, service.load(older, Arrays.asList("PROG", "PUBLIC")).size());
+		}
+		assertTrue(HoPromotionService.receivesProgressive("3.12.0") && HoPromotionService.receivesProgressive("3.12.1")
+				&& HoPromotionService.receivesProgressive("4.0.0"));
+		assertFalse(HoPromotionService.receivesProgressive("3.11.9") || HoPromotionService.receivesProgressive(null)
+				|| HoPromotionService.receivesProgressive("?"));
+
+		// the stores that do not receive it: an active store of the head office's promotions that told an older version
+		assertEquals("[RS02 3.11.0]", service.getTargets(progressive.getId()).getStoresTooOld().stream()
+				.map(s -> s.getCode() + " " + s.getAppVersion()).collect(Collectors.toList()).toString());
+		assertNull(service.getTargets(promotionService.save(promotion(null, "OTHER")).getId()).getStoresTooOld());
+
+		StoreService storeService = new StoreService();
+		inject(storeService, StoreService.class, "storeRepository", storeRepository());
+		inject(storeService, StoreService.class, "hoPromotions",
+				new StaticListableBeanFactory(Collections.singletonMap("promotions", service))
+						.getBeanProvider(HoPromotionService.class));
+		beat(storeService, b, "3.11.0", "LOCAL", null);
+		CopiesDownAnswerDTO answer = pull(b, "");
+		assertEquals(Arrays.asList("PUBLIC", "OTHER"), codes(answer));
+		beat(storeService, b, "3.12.0", "LOCAL", null); // upgraded
+		answer = pull(b, answer.getCursor());
+		assertEquals(Collections.singletonList("PROG"), codes(answer));
+		assertTrue(answer.getRemoved().isEmpty());
+		beat(storeService, b, "3.12.0", "LOCAL", null);
+		assertNothing(pull(b, answer.getCursor()));
+		beat(storeService, b, "3.11.0", "LOCAL", null); // the WAR of before put back
+		answer = pull(b, answer.getCursor());
+		assertTrue(answer.getRecords().isEmpty());
+		assertEquals(Collections.singletonList("PROG"), answer.getRemoved());
+	}
+
 	private static String without(PromotionTargetsDTO view) {
 		return view.getStoresWithoutExtra().stream().map(s -> s.getCode() + " " + s.getAppVersion())
 				.collect(Collectors.toList()).toString();

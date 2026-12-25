@@ -115,4 +115,12 @@ public class PriceCalculateResponseDTO {
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double promotionExtraPercentage;
+
+	/**
+	 * 3.12.0, topic 3: a line a progressive promotion takes: its pieces by percentage, the highest first ("1 piece at 30 %, 1
+	 * at 10 %"), for the screen only. The line's discount is discountAmount, one amount for the line, VAT included (absent
+	 * when every piece of the line is at 0 %); no discountPercentage. Absent for every other line.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private java.util.List<PromotionStepDTO> promotionSteps;
 }

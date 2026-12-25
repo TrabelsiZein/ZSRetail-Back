@@ -7,11 +7,13 @@ import com.digithink.zsretail.core.dto.PromotionExampleDTO;
 import com.digithink.zsretail.core.dto.PromotionExampleDTO.Kind;
 import com.digithink.zsretail.core.dto.PromotionExampleDTO.Row;
 import com.digithink.zsretail.core.dto.PromotionExampleRequestDTO;
+import com.digithink.zsretail.core.model.enumeration.PromotionAfterLast;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.PromotionExtra;
 import com.digithink.zsretail.core.utils.PromotionOffer;
+import com.digithink.zsretail.core.utils.PromotionSteps;
 import com.digithink.zsretail.core.utils.Quantities;
 
 /**
@@ -32,6 +34,8 @@ public final class PromotionExample {
 	/** Only the value of the benefit is kept: the percentage or the amount, never both. */
 	private Double percentage;
 	private Double amount;
+	/** 3.12.0, topic 3: the steps of a progressive promotion. */
+	private PromotionSteps steps;
 	private final PromotionExampleDTO answer = new PromotionExampleDTO();
 	private final List<Row> rows = answer.getRows();
 
@@ -61,6 +65,10 @@ public final class PromotionExample {
 			amount = sent.getDiscountAmount();
 			return amount != null && amount > 0 && !amount.isInfinite();
 		}
+		if (benefit == PromotionBenefitType.PROGRESSIVE_DISCOUNT) {
+			steps = PromotionSteps.parse(sent.getProgressiveSteps(), read(PromotionAfterLast.class, sent.getProgressiveAfterLast()));
+			return steps != null;
+		}
 		return benefit == PromotionBenefitType.FREE_QUANTITY;
 	}
 
@@ -68,6 +76,13 @@ public final class PromotionExample {
 		Integer n = pieces(sent.getMinimumQuantity());
 		Integer m = pieces(sent.getFreeQuantity());
 		boolean free = benefit == PromotionBenefitType.FREE_QUANTITY;
+		if (steps != null) { // 3.12.0, topic 3: from one piece to two past the last step, at one price; never a ticket's
+			for (int q = 1; type == PromotionType.QUANTITY_PROMOTION && !Boolean.TRUE.equals(sent.getOtherItem())
+					&& q <= steps.last() + 2; q++) {
+				progressive(q);
+			}
+			return;
+		}
 		if (type == PromotionType.CART_DISCOUNT) {
 			if (!free) {
 				ticket(sent.getMinimumAmount());
@@ -113,6 +128,18 @@ public final class PromotionExample {
 		add(Kind.PIECES, q, null, gross, discount, 0, extra != null);
 	}
 
+	/** A progressive promotion: each piece at its step's percentage, the row's pieces at their prices. */
+	private void progressive(int q) {
+		double[] given = new double[q];
+		List<Double> prices = new java.util.ArrayList<>();
+		for (int piece = 1; piece <= q; piece++) {
+			given[piece - 1] = steps.percentageOf(piece);
+			prices.add(Quantities.roundAmount(PRICE - PromotionSteps.takesOff(PRICE, new double[] { given[piece - 1] })));
+		}
+		add(Kind.PIECES, q, null, q * PRICE, PromotionSteps.takesOff(PRICE, given), 0, false);
+		rows.get(rows.size() - 1).setPiecePrices(prices);
+	}
+
 	/** Buy N, get M free of the same item. */
 	private void freePieces(int n, int m, int q) {
 		int free = PromotionOffer.freePieces(n, m, BigDecimal.valueOf(q));
@@ -149,7 +176,7 @@ public final class PromotionExample {
 			boolean withExtra) {
 		double off = Quantities.roundAmount(discount);
 		rows.add(new Row(kind, pieces, otherPieces, Quantities.roundAmount(gross), off, free,
-				Quantities.roundAmount(gross - off), off > 0, withExtra));
+				Quantities.roundAmount(gross - off), off > 0, withExtra, null));
 	}
 
 	/** A whole quantity of 1 or more; null: not typed yet, or no quantity at all (1.5, 0, -2). */

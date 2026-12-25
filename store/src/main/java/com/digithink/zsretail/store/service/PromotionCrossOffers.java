@@ -6,7 +6,7 @@ import static com.digithink.zsretail.store.service.PromotionRules.PUBLIC;
 import static com.digithink.zsretail.store.service.PromotionRules.blankToNull;
 import static com.digithink.zsretail.store.service.PromotionRules.cheapestFirst;
 import static com.digithink.zsretail.store.service.PromotionRules.lineDiscount;
-import static com.digithink.zsretail.store.service.PromotionRules.takenByFree;
+import static com.digithink.zsretail.store.service.PromotionRules.takenByPieces;
 import static com.digithink.zsretail.store.service.PromotionRules.valueOf;
 
 import java.time.LocalTime;
@@ -200,7 +200,7 @@ final class PromotionCrossOffers {
 			Function<CartLine, PriceCalculateResponseDTO> other) {
 		items.lines.forEach(line -> found.get(line).clearCross());
 		List<CartLine> open = new ArrayList<>(items.cheapest);
-		open.removeIf(line -> takenByFree(found.get(line)));
+		open.removeIf(line -> takenByPieces(found.get(line)));
 		Map<CrossOffer, Integer> left = new HashMap<>(cart.units);
 		for (CartLine line : open) {
 			CrossOffer offer = choice.get(line.item.getId());
@@ -313,7 +313,7 @@ final class PromotionCrossOffers {
 			if (offer.free()) {
 				int units = PromotionOffer.freeUnits(entitled, p.getFreeQuantity());
 				// The pieces of B still to scan (2026-10-12); none when a "buy N, get M free" has its line: they would not be free
-				adj.setFreeQuantityAvailable(its.stream().anyMatch(line -> takenByFree(found.get(line))) ? 0
+				adj.setFreeQuantityAvailable(its.stream().anyMatch(line -> takenByPieces(found.get(line))) ? 0
 						: units - its.stream().map(line -> found.get(line)).filter(f -> f.cross == offer).mapToInt(f -> f.crossFree).sum());
 			}
 			messages.add(adj);

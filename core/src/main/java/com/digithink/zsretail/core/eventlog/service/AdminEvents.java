@@ -376,6 +376,12 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		m.put("Remise %", number(p.getDiscountPercentage()));
 		m.put("Remise", money(p.getDiscountAmount()));
 		m.put("Quantité offerte", p.getFreeQuantity() == null ? null : String.valueOf(p.getFreeQuantity()));
+		// 3.12.0, topic 3: only for a progressive promotion
+		if (p.getProgressiveSteps() != null) {
+			m.put("Paliers", p.getProgressiveSteps() + (p.getProgressiveAfterLast()
+					== com.digithink.zsretail.core.model.enumeration.PromotionAfterLast.KEEP_LAST ? ", puis le dernier %"
+							: ", puis on recommence"));
+		}
 		m.put("Du", p.getStartDate() == null ? null : p.getStartDate().format(DAY));
 		m.put("Au", p.getEndDate() == null ? null : p.getEndDate().format(DAY));
 		// 3.11.0: only for a promotion with an extra discount

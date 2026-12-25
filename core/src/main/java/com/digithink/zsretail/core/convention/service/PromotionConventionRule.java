@@ -89,6 +89,10 @@ public class PromotionConventionRule {
 			throw ConventionException.refused("CONVENTION_PROMOTION_KIND", "A free-piece promotion (buy N, get M free) cannot"
 					+ " be reserved to a convention.", "kind", "FREE_QUANTITY");
 		}
+		if (promotion.getBenefitType() == PromotionBenefitType.PROGRESSIVE_DISCOUNT) { // 3.12.0, topic 3
+			throw ConventionException.refused("CONVENTION_PROMOTION_KIND", "A progressive promotion cannot be reserved to a"
+					+ " convention.", "kind", "PROGRESSIVE_DISCOUNT");
+		}
 		if (promotion.getGetItem() != null || (promotion.getGetNavItemNo() != null && !promotion.getGetNavItemNo().trim()
 				.isEmpty())) {
 			throw ConventionException.refused("CONVENTION_PROMOTION_KIND", "A promotion on another item (buy A, get B)"

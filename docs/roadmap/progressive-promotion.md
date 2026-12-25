@@ -1,7 +1,8 @@
 # Topic 3 of 3.12.0: the best price with a member or a convention, and the progressive promotion
 
-Written 2026-12-25 on `feature/progressive-promotion`. **A plan, waiting for Zein's answer**: only its step 1 (the engine in
-several files) is built. Two goals:
+Written 2026-12-25 on `feature/progressive-promotion`. **Accepted by Zein on 2026-12-25, with his answers below. Built: step
+1, A1, A2 and the back end of B (B1, B2, B4). Left: the front (B3), the user guide and the release note.** What B built is
+in `docs/modules/promotion.md`, "The progressive promotion". Two goals:
 
 - **A.** A member's or a convention's price against "buy N, get M free": the customer always pays the lowest amount. Left open
   by topic 2 (`open-points.md`, "The best price between promotions: what is left"): built as a draft, right, too slow.
@@ -19,6 +20,22 @@ design not built yet, or something not checked).
   ticket promotion last, the stamp out.
 - No remise supplémentaire on it. Public offers only at first: refused at the save for members and conventions.
 - The server computes every amount. A store that does not know this kind never receives it.
+
+**Zein's answers of 2026-12-25** to the plan's five questions:
+
+1. The return of a piece: today's way, its share of the line. The fair refund is a later topic, for the two kinds.
+2. A line leaves the progressive promotion for its item's own discount or the ERP's when the cart then pays less.
+3. A missing step is refused, by the form and by the server: the form shows every piece from the 2nd to the last one with its
+   %, and 0 is allowed. "Buy 2, the 3rd at -20 %" is 2:0, 3:20.
+4. One amount per sale line.
+5. Priced again at the save: a bigger discount is refused with a 409, the same message as for a changed discount.
+
+**Open point found while building B, for Zein**: a cart that holds one item only prices each of its lines alone (a rule of
+3.1.0, "a cart of one item, its line priced alone"). So the same item on two lines (two sellers) and nothing else in the cart
+is not counted together: 2 + 2 pieces pay 190 + 190 = 380, not 320; a "2+1" gives them no free piece today either. With a
+second item in the cart they are counted together. Kept as it is, pinned by a test
+(`PromotionProgressiveEngineTest.oneItemAloneInTheCart`); counting them together would lower amounts of "buy N, get M free"
+too: his decision.
 
 The amounts, steps 2:10, 3:30, 4:40, worked out by hand:
 
@@ -132,8 +149,8 @@ total whatever the order of the lines, the time limit).
   `progressive_after_last` (`NEW_CYCLE` / `KEEP_LAST`). **A column, not a table**: the engine reads promotions by level; a
   table of steps would be one more query per promotion at the POS. The steps are read from the text once per request.
 - `minimumQuantity` is the first step's piece number, set by the server at the save.
-- The save (`PromotionService`, a new `PromotionStepsRule`): piece numbers from 2, rising; each % above 0 and at most 100; 10
-  steps at most; refused with a convention (`PromotionConventionRule`), for members (`PromotionMemberRule`), with a remise
+- The save (`PromotionService`, a new `PromotionStepsRule`): **as built, after Zein's answer 3**: every piece from the 2nd to
+  the last one, each % from 0 to 100 with one above 0, the last piece the 20th at most; refused with a convention (`PromotionConventionRule`), for members (`PromotionMemberRule`), with a remise
   supplémentaire (`PromotionExtraRule`), with an article given ("buy A, get B"). The steps join the fields locked once the
   promotion is used in a sale (`PromotionService`, the lock list): a return then reads the steps of the sale.
 - **The stores**: `PromotionCopyDTO` carries the two fields; `HoPromotionService.load` holds a progressive promotion back from
@@ -274,10 +291,10 @@ answers one row per number of pieces, from 1 to the last step and two more, at o
 | 1 (built) | The engine in several files | no | recorder, same text, time, suite |
 | A1 (built) | The member's and the convention's promotions read once | no | recorder: same answers, queries the same or fewer |
 | A2 (built) | A line leaves an "N+M" for the member's or the convention's price | yes, less to pay: 320 of 8,436 drawn carts, none more | the calculator, the known cases, the recorder, queries and time limits |
-| B1 | Data, the save's rules, the copy to the stores and its hold by version; the engine does not know the kind yet, no card | no | save tests, the hold, recorder |
-| B2 | The engine: cascade, lowest amount, line price, explanation, example | only with such a promotion | the four amounts, the calculator, recorder, time |
+| B1 (built) | Data, the save's rules, the copy to the stores and its hold by version | no | save tests, the hold, recorder |
+| B2 (built) | The engine: cascade, lowest amount, line price, explanation, example | only with such a promotion | the four amounts by the real path, the calculator on 8,790 drawn carts, the recorder (the same bytes), time under 150 ms |
 | B3 | Front: the sixth card, the steps, the example; the till's line and popup | - | the front's check tools, Zein's screen test |
-| B4 | The sale save's check, the table refused, the guide, the release note | - | tests |
+| B4 (built, but the guide and the release note) | The sale save's check, the table refused | - | tests |
 
 A before B: B then gets "against the member's price" for nothing. B1 and B2 may be merged without B3: nobody can create one
 without the card.

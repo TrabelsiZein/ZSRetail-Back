@@ -114,6 +114,29 @@ class PromotionExampleTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0, a progressive promotion: from 1 piece to two past the last step, each piece's price; then a new cycle,"
+			+ " or the last percentage kept; no row for steps that cannot be read")
+	void progressive() throws Exception {
+		String steps = ",\"progressiveSteps\":\"2:10;3:30;4:40\"";
+		assertRows("1:100-0=100! 2:200-10=190 3:300-40=260 4:400-80=320 5:500-80=420 6:600-90=510",
+				offer("QUANTITY_PROMOTION", "PROGRESSIVE_DISCOUNT", steps));
+		assertRows("1:100-0=100! 2:200-10=190 3:300-40=260 4:400-80=320 5:500-120=380 6:600-160=440",
+				offer("QUANTITY_PROMOTION", "PROGRESSIVE_DISCOUNT", steps + ",\"progressiveAfterLast\":\"KEEP_LAST\""));
+		assertEquals(java.util.Arrays.asList(100.0, 90.0, 70.0, 60.0),
+				rows(offer("QUANTITY_PROMOTION", "PROGRESSIVE_DISCOUNT", steps)).get(3).getPiecePrices());
+		assertRows("1:100-0=100! 2:200-0=200! 3:300-20=280 4:400-20=380 5:500-20=480",
+				offer("QUANTITY_PROMOTION", "PROGRESSIVE_DISCOUNT", ",\"progressiveSteps\":\"2:0;3:20\""));
+		for (String draft : new String[] { offer("QUANTITY_PROMOTION", "PROGRESSIVE_DISCOUNT", ""),
+				offer("QUANTITY_PROMOTION", "PROGRESSIVE_DISCOUNT", ",\"progressiveSteps\":\"2:10;4:40\""),
+				offer("SIMPLE_DISCOUNT", "PROGRESSIVE_DISCOUNT", steps), offer("CART_DISCOUNT", "PROGRESSIVE_DISCOUNT", steps),
+				offer("QUANTITY_PROMOTION", "PROGRESSIVE_DISCOUNT", steps + ",\"otherItem\":true") }) {
+			assertTrue(rows(draft).isEmpty(), draft);
+		}
+		assertTrue(JSON.writeValueAsString(rows(percent("SIMPLE_DISCOUNT", 30, "")).get(0)).indexOf("piecePrices") < 0,
+				"any other row is the row of before");
+	}
+
+	@Test
 	@DisplayName("POST /promotion/example: 200, the keys of a row, the sample prices; an empty draft or no body: 200, []")
 	void endpoint() throws Exception {
 		MockMvc mvc = MockMvcBuilders.standaloneSetup(new PromotionAPI()).build(); // nothing behind it

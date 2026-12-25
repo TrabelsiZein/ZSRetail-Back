@@ -4,6 +4,7 @@ import static com.digithink.zsretail.store.service.PromotionRules.blankToNull;
 import static com.digithink.zsretail.store.service.PromotionRules.contains;
 import static com.digithink.zsretail.store.service.PromotionRules.freePieces;
 import static com.digithink.zsretail.store.service.PromotionRules.passesQuantityFilter;
+import static com.digithink.zsretail.store.service.PromotionRules.progressive;
 
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
@@ -36,6 +37,7 @@ import com.digithink.zsretail.core.service.ItemDiscountsOfDay;
 import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.service.PromotionsOfItem;
 import com.digithink.zsretail.core.utils.PromotionOffer;
+import com.digithink.zsretail.core.utils.PromotionSteps;
 import com.digithink.zsretail.store.service.PromotionCalculationService.CartLine;
 
 /**
@@ -460,6 +462,8 @@ final class PromotionReads {
 						|| (zeroFreeAllowed ? p.getMinimumQuantity() != null && p.getMinimumQuantity() > 0
 								&& p.getFreeQuantity() != null && p.getFreeQuantity() > 0
 								: freePieces(p, quantityOf.apply(p)) > 0))
+				// 3.12.0, topic 3: a progressive promotion whose steps cannot be read gives nothing
+				.filter(p -> !progressive(p) || PromotionSteps.of(p) != null)
 				.filter(p -> passesCodeFilter(p, codes))
 				.filter(p -> quantityOf == null || passesQuantityFilter(p, quantityOf.apply(p)))
 				.filter(p -> passesTimeFilter(p, now))

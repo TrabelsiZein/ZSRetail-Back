@@ -11,7 +11,9 @@ import static com.digithink.zsretail.store.service.PromotionRules.lastByRank;
 import static com.digithink.zsretail.store.service.PromotionRules.paidGross;
 import static com.digithink.zsretail.store.service.PromotionRules.paidTtc;
 import static com.digithink.zsretail.store.service.PromotionRules.priority;
+import static com.digithink.zsretail.store.service.PromotionRules.progressive;
 import static com.digithink.zsretail.store.service.PromotionRules.takenByFree;
+import static com.digithink.zsretail.store.service.PromotionRules.takenByPieces;
 import static com.digithink.zsretail.store.service.PromotionRules.takesOff;
 
 import java.math.BigDecimal;
@@ -30,6 +32,7 @@ import java.util.stream.Collectors;
 
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.utils.PromotionSteps;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
 import com.digithink.zsretail.store.service.PromotionCalculationService.Cart;
@@ -57,11 +60,12 @@ final class PromotionFreeOffers {
 	/**
 	 * A line in a free promotion that may leave it: for its item's own discount, a promotion of the same level and priority, a
 	 * "buy A, get B" on it (step 5), or, topic 3 (A2), the member's or the convention's price. Never for an ERP discount alone: a
-	 * free promotion wins over it.
+	 * free promotion wins over it. Topic 3, a progressive promotion: the same, and for an ERP discount too (Zein's answer 2:
+	 * its own or the ERP discount, when the cart then pays less).
 	 */
 	private boolean mayLeave(CartLine line, ItemPromotions found, Cart cart) {
-		return takenByFree(found) && (!found.others.isEmpty() || engine.reading.ownDiscount(line, cart.reads) || mayHaveCross(line, cart)
-				|| mayHaveOther(line, cart));
+		return takenByPieces(found) && (!found.others.isEmpty() || engine.reading.ownDiscount(line, cart.reads) || mayHaveCross(line, cart)
+				|| mayHaveOther(line, cart) || progressive(found.applied) && engine.reading.percentage(line, cart.reads) > 0);
 	}
 
 	/** A2: the member's or the convention's promotions price the line, every line of the cart in their runs. */
@@ -109,7 +113,8 @@ final class PromotionFreeOffers {
 	}
 
 	private boolean allowed(CartLine line, ItemPromotions found, Reads reads) {
-		return found.left.isEmpty() || found.applied != null || found.cross != null || found.other || engine.reading.ownDiscount(line, reads);
+		return found.left.isEmpty() || found.applied != null || found.cross != null || found.other || engine.reading.ownDiscount(line, reads)
+				|| engine.reading.percentage(line, reads) > 0 && found.left.stream().allMatch(PromotionRules::progressive);
 	}
 
 	/** The cart's lines settled one way: per free promotion the lines that leave it, what each line takes, what the cart pays. */
@@ -329,7 +334,7 @@ final class PromotionFreeOffers {
 			List<Settled> starts = new ArrayList<>(List.of(best, start, onlyIn(start, null)));
 			Set<Promotion> offers = new LinkedHashSet<>(leavers(start).keySet());
 			leavers(start).forEach((p, lines) -> lines.forEach(line -> start.found.get(line).others.stream()
-					.filter(PromotionRules::takenByFree).forEach(offers::add)));
+					.filter(PromotionRules::takenByPieces).forEach(offers::add)));
 			offers.stream().sorted(Comparator.comparing(Promotion::getId)).limit(STARTS).forEach(p -> starts.add(onlyIn(start, p)));
 			return starts;
 		}
@@ -372,7 +377,7 @@ final class PromotionFreeOffers {
 				ItemPromotions found = start.found.get(line);
 				if (mayLeave(line, found, group)) {
 					its.add(found.applied.getId());
-					found.others.stream().filter(PromotionRules::takenByFree).forEach(p -> its.add(p.getId()));
+					found.others.stream().filter(PromotionRules::takenByPieces).forEach(p -> its.add(p.getId()));
 				}
 				offers.put(line, its);
 			}
@@ -457,8 +462,8 @@ final class PromotionFreeOffers {
 					.collect(Collectors.toList()));
 			Promotion offer = lines.stream().filter(line -> !gone.contains(line)).findFirst().map(line -> way.found.get(line).applied).orElse(null);
 			int count = lines.size(), pieces = lines.stream().mapToInt(CartLine::pieces).sum();
-			if (offer == null || (long) count * pieces * pieces > MOST_STEPS) {
-				return null;
+			if (offer == null || progressive(offer) || (long) count * pieces * pieces > MOST_STEPS) {
+				return null; // a progressive promotion has no whole groups: its lines move one by one, or together (improveOffers)
 			}
 			spent += (long) count * pieces * pieces / (STEPS_A_LINE * ranked.size());
 			long[] out = new long[count], price = new long[count];
@@ -663,17 +668,27 @@ final class PromotionFreeOffers {
 	 */
 	private double percentageOut(CartLine line, ItemPromotions found, Cart cart) {
 		Reads reads = cart.reads;
-		double best = engine.reading.ownDiscount(line, reads) ? engine.reading.percentage(line, reads) : 0.0;
+		double best = engine.reading.ownDiscount(line, reads) || progressive(found.applied) ? engine.reading.percentage(line, reads) : 0.0;
 		double gross = paidGross(line.item, engine.reading.pricing(line.item, line.quantity, reads).getUnitPrice(), line.quantity, 0);
 		for (Promotion p : found.others) {
 			best = Math.max(best, p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY
 					? 100.0 * p.getFreeQuantity() / (p.getMinimumQuantity() + p.getFreeQuantity())
-					: gross > 0 ? 100.0 * takesOff(p, found.today, gross) / gross : 0.0);
+					: progressive(p) ? usualPercentage(p) : gross > 0 ? 100.0 * takesOff(p, found.today, gross) / gross : 0.0);
 		}
 		if (gross > 0 && mayHaveOther(line, cart)) {
 			best = Math.max(best, 100.0 - othersPaid(cart, Set.of()).get(line) / gross / 10.0);
 		}
 		return best;
+	}
+
+	/** What a progressive promotion gives a piece on the whole: the mean of a cycle, or its last percentage when it is kept. */
+	private static double usualPercentage(Promotion p) {
+		PromotionSteps steps = PromotionSteps.of(p);
+		if (steps == null) {
+			return 0.0;
+		}
+		return steps.keepsLast() ? steps.percentageOf(steps.last())
+				: java.util.Arrays.stream(steps.percentages()).sum() / steps.last();
 	}
 
 	/** What a line out of its free promotion pays: its own price, or the member's or the convention's when less. */
@@ -699,12 +714,12 @@ final class PromotionFreeOffers {
 		}
 		long total = 0;
 		if (cart.linked.isEmpty()) { // no "buy A, get B" on these lines
-			Map<CartLine, Long> others = othersPaid(cart, cart.lines.stream().filter(line -> takenByFree(found.get(line)))
+			Map<CartLine, Long> others = othersPaid(cart, cart.lines.stream().filter(line -> takenByPieces(found.get(line)))
 					.collect(Collectors.toSet()));
 			for (CartLine line : cart.lines) {
 				ItemPromotions one = found.get(line);
 				long pays = paid(line, answerOf(line, one, cart.reads));
-				long other = takenByFree(one) ? pays : others.getOrDefault(line, pays);
+				long other = takenByPieces(one) ? pays : others.getOrDefault(line, pays);
 				one.other = other < pays;
 				total += Math.min(pays, other);
 			}
@@ -755,7 +770,8 @@ final class PromotionFreeOffers {
 				List<Promotion> free = new ArrayList<>(found.left);
 				free.add(found.freeHint);
 				free.add(takenByFree(found) ? found.applied : null);
-				free.stream().filter(java.util.Objects::nonNull).forEach(p -> offers.putIfAbsent(p.getId(), p));
+				// only "buy N, get M free" has this hint (topic 3: a progressive promotion has none)
+				free.stream().filter(PromotionRules::takenByFree).forEach(p -> offers.putIfAbsent(p.getId(), p));
 			}
 		}
 		int work = settled.complete ? WORK / 2 : 0; // what is left

@@ -46,5 +46,11 @@ public class PromotionExampleDTO {
 		private boolean reached;
 		/** The total holds the promotion's extra percentage too. */
 		private boolean withExtra;
+		/**
+		 * 3.12.0, topic 3, a progressive promotion only: what each piece pays, the 1st piece first ("100 + 90 + 70 + 60"); not
+		 * written for any other row.
+		 */
+		@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+		private java.util.List<Double> piecePrices;
 	}
 }

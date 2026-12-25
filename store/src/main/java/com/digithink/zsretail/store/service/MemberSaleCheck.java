@@ -21,6 +21,7 @@ import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
 import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.repository.SalesLineRepository;
+import com.digithink.zsretail.core.service.PromotionStepsRule;
 import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
@@ -45,6 +46,11 @@ import com.digithink.zsretail.store.exception.MemberSaleRefusal;
  * <li>A table bill with a member price is not paid in parts ({@link #checkSplit}): MEMBER_SALE_SPLIT.</li>
  * </ul>
  * {@link #removedFrom}: what a held ticket loses when it is saved without the member price its member no longer gets.
+ * <p>
+ * 3.12.0, topic 3: a ticket carrying a progressive promotion is priced again the same way (the discount of such a line
+ * depends on the other lines of the cart): a line of it with a discount larger than the server's own by more than one
+ * millime is refused, PROMOTION_SALE_PRICE_CHANGED (the same params); a table bill with such a line is not paid in parts,
+ * PROMOTION_SALE_SPLIT. Both through {@link MemberSaleRefusal}: 409 {error, code, params}, no event.
  */
 @Service
 public class MemberSaleCheck {
@@ -52,6 +58,10 @@ public class MemberSaleCheck {
 	public static final String NOT_QUALIFIED = "MEMBER_SALE_NOT_QUALIFIED";
 	public static final String PRICE_CHANGED = "MEMBER_SALE_PRICE_CHANGED";
 	public static final String SPLIT = "MEMBER_SALE_SPLIT";
+	/** 3.12.0, topic 3: a progressive promotion's discount larger than the server's own. */
+	public static final String PROMOTION_PRICE_CHANGED = "PROMOTION_SALE_PRICE_CHANGED";
+	/** 3.12.0, topic 3: a table bill with a progressive promotion is not paid in parts. */
+	public static final String PROMOTION_SPLIT = "PROMOTION_SALE_SPLIT";
 
 	private static final String PROMOTION = "PROMOTION";
 	/** One millime: the till's rounding of a discount, and the rounding of the doubles. */
@@ -111,10 +121,13 @@ public class MemberSaleCheck {
 		for (Long id : ids) {
 			promotions.findById(id).ifPresent(promotion -> carried.put(id, promotion));
 		}
-		if (carried.values().stream().noneMatch(Promotion::isForMembers)) {
-			return; // no member price: saved as before 3.10.0
+		boolean forMembers = carried.values().stream().anyMatch(Promotion::isForMembers);
+		if (!forMembers && carried.values().stream().noneMatch(PromotionStepsRule::progressive)) {
+			return; // no member price, no progressive promotion: saved as before 3.10.0
 		}
-		checkMember(request, paying, carried, held);
+		if (forMembers) {
+			checkMember(request, paying, carried, held);
+		}
 		checkPrices(request, paying, customerId, carried);
 	}
 
@@ -178,7 +191,7 @@ public class MemberSaleCheck {
 			Deque<PriceCalculateResponseDTO> ofItem = answers.get(line.getItemId());
 			PriceCalculateResponseDTO answer = ofItem == null ? null : ofItem.poll();
 			Promotion promotion = promotionOf(line, carried);
-			if (promotion == null || !Promotion.isForMembers(promotion)) {
+			if (promotion == null || !Promotion.isForMembers(promotion) && !PromotionStepsRule.progressive(promotion)) {
 				continue;
 			}
 			double asked = discountOf(line, paying);
@@ -209,7 +222,9 @@ public class MemberSaleCheck {
 
 	/** A price that no longer holds: the till's fault or the clock's, for the server log only. */
 	private static MemberSaleRefusal changed(Promotion promotion, Long itemId, double asked, double allowed) {
-		return new MemberSaleRefusal(PRICE_CHANGED, "The member price of the promotion " + promotion.getCode()
+		boolean progressive = PromotionStepsRule.progressive(promotion);
+		return new MemberSaleRefusal(progressive ? PROMOTION_PRICE_CHANGED : PRICE_CHANGED, "The "
+				+ (progressive ? "discount" : "member price") + " of the promotion " + promotion.getCode()
 				+ " has changed: " + Quantities.roundAmount(asked) + " sent" + (itemId != null ? " on item " + itemId : "")
 				+ ", " + Quantities.roundAmount(allowed) + " now. The ticket must be priced again.", "promotionName",
 				promotion.getName(), "itemId", itemId, "sent", Quantities.roundAmount(asked), "allowed",
@@ -222,6 +237,12 @@ public class MemberSaleCheck {
 	 * the member as it is then: only the whole bill paid at once is sure to add up. The split window's preview asks it too.
 	 */
 	public void checkSplit(SalesHeader table, List<SalesLine> tableLines, SplitTicketDiscount.Share share) {
+		for (SalesLine line : tableLines) { // 3.12.0, topic 3: a part would keep amounts worked out for the whole table
+			if (PromotionStepsRule.progressive(line.getPromotion())) {
+				throw new MemberSaleRefusal(PROMOTION_SPLIT, "This table has a progressive promotion (" + line.getPromotion().getCode()
+						+ "): it is paid at once.", "promotionName", line.getPromotion().getName());
+			}
+		}
 		Promotion found = null;
 		for (SalesLine line : tableLines) {
 			if (line.getPromotion() != null && Promotion.isForMembers(line.getPromotion())) {

@@ -373,6 +373,23 @@ public class Promotion extends _BaseEntity {
 	@Column(name = "extra_end_date")
 	private LocalDate extraEndDate;
 
+	// ─── The progressive promotion (3.12.0, topic 3) ─────────────────────────────────
+
+	/**
+	 * benefitType PROGRESSIVE_DISCOUNT only (docs/modules/promotion.md, "The progressive promotion"): the percentage of each
+	 * piece from the 2nd to the last one, "piece:percentage" separated by ";": "2:10;3:30;4:40". Every piece has its step, 0
+	 * allowed ("buy 2, the 3rd at 20 %" is "2:0;3:20"); the 1st piece has none. Read by PromotionSteps only; checked and
+	 * written in its stored form by the save (PromotionStepsRule), which also sets minimumQuantity to the first piece with a
+	 * percentage above 0. Null for every other promotion. Locked once the promotion is used in a sale.
+	 */
+	@Column(name = "progressive_steps", length = 255)
+	private String progressiveSteps;
+
+	/** With steps: what the pieces past the last one get; set by the save (NEW_CYCLE when nothing is sent). */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "progressive_after_last", length = 20)
+	private com.digithink.zsretail.core.model.enumeration.PromotionAfterLast progressiveAfterLast;
+
 	/** For the loyalty members only. */
 	public static boolean isForMembers(Promotion promotion) {
 		return Boolean.TRUE.equals(promotion.getMemberOnly());

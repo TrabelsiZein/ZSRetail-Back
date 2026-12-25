@@ -35,11 +35,14 @@ import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.convention.enumeration.ConventionCardStatus;
 import com.digithink.zsretail.core.convention.enumeration.ConventionStatus;
+import com.digithink.zsretail.core.model.enumeration.PromotionAfterLast;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.convention.repository.ConventionCardRepository;
 import com.digithink.zsretail.core.convention.repository.ConventionRepository;
+import com.digithink.zsretail.core.service.PromotionStepsRule;
+import com.digithink.zsretail.core.utils.PromotionSteps;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.core.support.InMemoryStock;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO;
@@ -105,6 +108,9 @@ class PromotionRandomCartsTest {
 	private boolean others;
 	/** One line in three has a discount typed by hand. */
 	private boolean typed;
+	/** Topic 3: one promotion in three (not a "buy A, get B") is progressive; the carts where one took a line. */
+	private boolean progressive;
+	private int withSteps;
 
 	/** A promotion drawn on the items 1 to n: "buy N, get M free", a percentage or an amount, or a "buy A, get B". */
 	private Promotion draw(Random random, int items, boolean cross) {
@@ -140,8 +146,27 @@ class PromotionRandomCartsTest {
 			p.setGetNavItemNo(random.nextBoolean() ? "NA" : "NB");
 		} else if (cross) {
 			p.setGetItem(f.items.get(1L + random.nextInt(items)));
+		} else if (progressive && random.nextInt(3) == 0) {
+			steps(p, random);
 		}
 		return p;
+	}
+
+	/** Topic 3: the promotion drawn becomes progressive: 1 to 3 steps of 0 to 60 %, one above 0, then a new cycle or the last one kept. */
+	private static void steps(Promotion p, Random random) {
+		int last = 2 + random.nextInt(3);
+		StringBuilder steps = new StringBuilder();
+		boolean some = false;
+		for (int piece = 2; piece <= last; piece++) {
+			int percentage = 10 * random.nextInt(7);
+			percentage = piece == last && !some && percentage == 0 ? 30 : percentage;
+			some |= percentage > 0;
+			steps.append(piece > 2 ? ";" : "").append(piece).append(':').append(percentage);
+		}
+		p.setBenefitType(PromotionBenefitType.PROGRESSIVE_DISCOUNT);
+		p.setProgressiveSteps(steps.toString());
+		p.setProgressiveAfterLast(random.nextBoolean() ? PromotionAfterLast.NEW_CYCLE : PromotionAfterLast.KEEP_LAST);
+		PromotionStepsRule.apply(p);
 	}
 
 	private CartCalculator.Offer offer(Promotion p) {
@@ -159,13 +184,19 @@ class PromotionRandomCartsTest {
 		}
 		List<PromotionScope> levels = Arrays.asList(PromotionScope.ITEM, PromotionScope.ITEM_GROUP, PromotionScope.ITEM_FAMILY,
 				PromotionScope.ALL_ITEMS);
-		CartCalculator.Kind kind = p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY ? CartCalculator.Kind.FREE
+		PromotionSteps steps = PromotionSteps.of(p);
+		CartCalculator.Kind kind = steps != null ? CartCalculator.Kind.STEPS
+				: p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY ? CartCalculator.Kind.FREE
 				: p.getBenefitType() == PromotionBenefitType.PERCENTAGE_DISCOUNT ? CartCalculator.Kind.PERCENT : CartCalculator.Kind.AMOUNT;
-		long value = kind == CartCalculator.Kind.FREE ? p.getFreeQuantity()
+		long value = steps != null ? 0 : kind == CartCalculator.Kind.FREE ? p.getFreeQuantity()
 				: kind == CartCalculator.Kind.PERCENT ? p.getDiscountPercentage().longValue() : Math.round(p.getDiscountAmount() * 1000);
 		CartCalculator.Offer offer = new CartCalculator.Offer(levels.indexOf(p.getScope()), p.getPriority(), kind, p.getMinimumQuantity(),
 				value, on, cross ? gives : null);
 		offer.run = Promotion.isForMembers(p) ? 1 : p.getConventionId() != null ? 2 : 0;
+		if (steps != null) {
+			offer.steps = Arrays.stream(steps.percentages()).mapToInt(percentage -> (int) percentage).toArray();
+			offer.keepLast = steps.keepsLast();
+		}
 		return offer;
 	}
 
@@ -178,7 +209,8 @@ class PromotionRandomCartsTest {
 				.collect(Collectors.joining(", ")) + "; "
 				+ f.promotions.stream().map(p -> p.getId() + " " + p.getScope() + " pr" + p.getPriority() + " "
 						+ (Promotion.isForMembers(p) ? "MEMBER " : p.getConventionId() != null ? "CONVENTION " : "")
-						+ p.getMinimumQuantity() + "->" + (p.getFreeQuantity() != null ? p.getFreeQuantity() + " free"
+						+ p.getMinimumQuantity() + "->" + (p.getProgressiveSteps() != null ? p.getProgressiveSteps() + " " + p.getProgressiveAfterLast()
+								: p.getFreeQuantity() != null ? p.getFreeQuantity() + " free"
 								: p.getDiscountPercentage() != null ? p.getDiscountPercentage() + " %" : p.getDiscountAmount() + " off")
 						+ (p.getItem() != null ? " I" + p.getItem().getId() : "")
 						+ p.getGroupItems().stream().map(i -> " I" + i.getId()).sorted().collect(Collectors.joining())
@@ -299,11 +331,117 @@ class PromotionRandomCartsTest {
 		assertTrue(less > 100, less + " carts pay less");
 	}
 
+	@Test
+	@DisplayName("Topic 3, progressive promotions among the others: the lowest total the rules allow, as the calculator that tries"
+			+ " everything finds it; with ERP prices and discounts; with a member and a card; all of the same level and priority")
+	void progressivePromotions() throws Exception {
+		progressive = true;
+		againstCalculator(71, 2500, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		assertTrue(withSteps > 400, withSteps + " carts with a progressive promotion");
+		severalFree = true;
+		againstCalculator(72, 1500, random -> 2 + random.nextInt(3), random -> 3 + random.nextInt(3));
+		severalFree = false;
+		erp = true;
+		int before = withSteps;
+		againstCalculator(73, 2000, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		assertTrue(withSteps - before > 300, withSteps - before + " carts with a progressive promotion and ERP lines");
+		erp = false;
+		others = true;
+		before = withSteps;
+		againstCalculator(74, 1500, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		assertTrue(withSteps - before > 100, withSteps - before + " carts with a progressive promotion, a member and a card");
+		others = false;
+		typed = true;
+		againstCalculator(75, 1000, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		typed = false;
+		equalOnly = true;
+		againstCalculator(76, 250, random -> 5, random -> 5 + random.nextInt(2));
+		againstCalculator(77, 40, random -> 6 + random.nextInt(3), random -> 1 + random.nextInt(4));
+	}
+
+	@Test
+	@DisplayName("Topic 3, larger carts with progressive promotions, a member one time in two: one total whatever the order of the"
+			+ " lines and of the promotions; the explanation's price is the cart's")
+	void progressiveLargerCarts() throws Exception {
+		progressive = true;
+		Random random = new Random(78);
+		double[] prices = { 20, 40, 40, 100, 150, 33.45 };
+		int with = 0;
+		for (int n = 0; n < 800; n++) {
+			f = new PromotionEngineFixture();
+			LoyaltyMember m = new LoyaltyMember();
+			m.setId(1L);
+			m.setActive(true);
+			f.inject("memberPromotions", new MemberPromotions(id -> m, LoyaltyProgram::new, () -> true));
+			int items = 4 + random.nextInt(5);
+			for (long id = 1; id <= items; id++) {
+				Item item = f.item(id, family, prices[random.nextInt(6)]);
+				item.setDefaultVAT(random.nextInt(3) == 0 ? 7 : 19);
+				item.setNavItemNo(random.nextBoolean() ? "NA" : "NB");
+				int own = random.nextInt(6);
+				if (own < 2) {
+					f.itemDiscount("I" + id, 5 * (1 + random.nextInt(12)));
+				} else if (own == 2) {
+					f.erpDiscount.put(id, 15.0);
+				}
+			}
+			for (int p = 2 + random.nextInt(6); p > 0; p--) {
+				Promotion drawn = draw(random, items, random.nextInt(3) == 0);
+				if (random.nextInt(4) == 0 && drawn.getGetItem() == null && drawn.getGetNavItemNo() == null
+						&& drawn.getProgressiveSteps() == null) {
+					drawn.setMemberOnly(true);
+				}
+			}
+			List<CartItemDTO> lines = new ArrayList<>();
+			for (long id = 1; id <= items; id++) {
+				lines.add(line(id, random.nextInt(8) == 0 ? 0.5 : 1 + random.nextInt(4)));
+			}
+			for (int twice = random.nextInt(3); twice > 0; twice--) {
+				lines.add(line(1 + random.nextInt(items), 1 + random.nextInt(4)));
+			}
+			Long member = random.nextBoolean() ? 1L : null;
+			double total = -1;
+			CartCalculateResponseDTO answer = null;
+			for (int order = 0; order < 4; order++) {
+				Collections.shuffle(lines, random);
+				Collections.shuffle(f.promotions, random);
+				answer = pass(lines, member);
+				double now = total(answer, lines);
+				if (order > 0 && Math.abs(total - now) > 0.0001) {
+					throw new AssertionError("cart " + n + ", member " + member + ": " + total + " then " + now + ": " + cart(lines));
+				}
+				total = now;
+				for (int i = 0; i < lines.size(); i++) {
+					PriceCalculateResponseDTO r = answer.getLineResults().get(i);
+					if (r.getPromotionSteps() != null) { // one amount at most, its pieces all said, nothing else on the line
+						assertNull(r.getDiscountPercentage(), cart(lines));
+						assertTrue(pieces(r) == 0 && r.getPromotionExtraPercentage() == null, cart(lines));
+						assertEquals(lines.get(i).getQuantity().intValue(), r.getPromotionSteps().stream().mapToInt(s -> s.getPieces()).sum(),
+								cart(lines));
+					}
+				}
+			}
+			int asked = random.nextInt(lines.size());
+			CartItemDTO one = lines.get(asked);
+			if (lines.stream().filter(l -> l.getItemId().equals(one.getItemId())).count() == 1) {
+				PriceCalculateResponseDTO said = f.engine.explainItemPromotions(one.getItemId(), one.getQuantity(), null, codes(), lines,
+						null, member).getPrice();
+				assertEquals(paid(answer.getLineResults().get(asked), one), paid(said, one), "the explanation, cart " + n + ": " + cart(lines));
+			}
+			with += answer.getLineResults().stream().anyMatch(r -> r.getPromotionSteps() != null) ? 1 : 0;
+		}
+		System.out.println("LARGER with a progressive promotion " + with);
+		assertTrue(with > 200, with + " carts with a progressive promotion");
+	}
+
 	/** One to three promotions for members or of the convention; they count pieces when no "buy A, get B" is in the cart. */
 	private void drawOthers(Random random, int items) {
 		boolean cross = f.promotions.stream().anyMatch(p -> p.getGetItem() != null || p.getGetNavItemNo() != null);
+		boolean steps = progressive;
 		for (int p = 1 + random.nextInt(3); p > 0; p--) {
+			progressive = false; // never for members nor of a convention (refused at the save)
 			Promotion drawn = draw(random, items, false);
+			progressive = steps;
 			if (drawn.getBenefitType() == PromotionBenefitType.FREE_QUANTITY) {
 				drawn.setBenefitType(PromotionBenefitType.PERCENTAGE_DISCOUNT);
 				drawn.setFreeQuantity(null);
@@ -406,9 +544,10 @@ class PromotionRandomCartsTest {
 			free += answer.getLineResults().stream().anyMatch(r -> freeOffer(r.getPromotionId())) ? 1 : 0;
 			cross += answer.getLineResults().stream().anyMatch(this::hasCross) ? 1 : 0;
 			other += answer.getLineResults().stream().anyMatch(r -> Boolean.TRUE.equals(r.getMemberPrice()) || r.getConventionId() != null) ? 1 : 0;
+			withSteps += answer.getLineResults().stream().anyMatch(r -> r.getPromotionSteps() != null) ? 1 : 0;
 		}
 		System.out.println("CARTS " + carts + ", with N+M " + free + ", with buy A, get B " + cross + ", with a member's or a convention's price "
-				+ other + ", wrong " + wrong.size());
+				+ other + (progressive ? ", with a progressive promotion so far " + withSteps : "") + ", wrong " + wrong.size());
 		wrong.stream().sorted(java.util.Comparator.comparingInt(String::length)).limit(6).forEach(System.out::println);
 		assertEquals(0, wrong.size(), () -> wrong.get(0));
 		return new int[] { free, cross, other };
