@@ -15,12 +15,6 @@ split pays the quantity saved before the change. The split works on the table's 
 is not the saved ticket any more, take the lines' new ids, then open the window. The other gaps of the split: below, "Split bill of a
 table ticket".
 
-### "Failed to load report." in English only
-
-The sales, sessions, purchases and loyalty reports (`SalesReport.vue`, `SessionReport.vue`, `PurchaseReport.vue`, `LoyaltyReport.vue`):
-the message when the report cannot be loaded is written in the page, in English, its title too. To do: the three languages, as the
-promotions report since 3.12.0.
-
 ### Back end stopped: the front says "Licence requise, Non activée"
 
 When `GET /config` does not answer, the front takes the licence as `MISSING` (`store/app-config/index.js`) and shows the licence page.
