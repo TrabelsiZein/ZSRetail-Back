@@ -141,6 +141,15 @@ class PromotionLinkedDrawnCartsTest {
 		return !row.manual ? row.paid : row.typed == null ? 0 : Math.max(0, row.price * row.quantity - row.typed);
 	}
 
+	/**
+	 * The order of the pieces an offer chooses from: what the customer pays for one, a typed discount in it; at one price the one with a
+	 * typed discount; then the article (its own discount, its number), the pieces of the line, the amount typed. Never the place.
+	 */
+	private static Comparator<Row> cheapest(Own[] owns) {
+		return Comparator.comparingLong((Row row) -> row.worth).thenComparing(row -> !row.manual).thenComparingInt(row -> owns[row.item].discount)
+				.thenComparingInt(row -> row.item).thenComparingInt(row -> row.quantity);
+	}
+
 	/** The offers by the ticket's amount, after the others: one piece, the cheapest; every offer already given keeps its amount. */
 	private static void byAmount(List<Row> rows, Own[] owns, List<Rule> order) {
 		Map<Rule, Long> pays = new LinkedHashMap<>(); // the ones given: what their piece pays
@@ -152,8 +161,7 @@ class PromotionLinkedDrawnCartsTest {
 			rule.missing = 0;
 			long all = rows.stream().mapToLong(row -> counts(row)).sum();
 			Row row = rows.stream().filter(one -> !one.taken && !one.holding && rule.gift.contains(one.item) && one.used < one.quantity)
-					.min(Comparator.comparingLong((Row one) -> one.worth).thenComparingInt(one -> owns[one.item].discount)
-							.thenComparingInt(one -> one.item)).orElse(null);
+					.min(cheapest(owns)).orElse(null);
 			if (row == null) {
 				rule.available = all >= rule.amount ? 1 : 0;
 				continue;
@@ -189,7 +197,7 @@ class PromotionLinkedDrawnCartsTest {
 	private static long total(List<Row> rows, Own[] owns, List<Rule> rules) {
 		for (Row row : rows) {
 			alone(row, owns[row.item]);
-			row.worth = Math.round(row.paid / (double) row.quantity);
+			row.worth = Math.round((row.manual && row.typed != null ? counts(row) : row.paid) / (double) row.quantity);
 			row.used = 0;
 			row.holding = false;
 		}
@@ -218,8 +226,7 @@ class PromotionLinkedDrawnCartsTest {
 					}
 				}
 			}
-			pieces.sort(Comparator.comparingLong((Row row) -> row.worth).thenComparingInt(row -> owns[row.item].discount)
-					.thenComparingInt(row -> row.item));
+			pieces.sort(cheapest(owns));
 			Map<Row, Integer> chosen = new LinkedHashMap<>();
 			int gifts = 0, among = 0;
 			for (Row row : pieces) {
@@ -494,6 +501,121 @@ class PromotionLinkedDrawnCartsTest {
 					.append(']');
 		}
 		return text.toString();
+	}
+
+	/** 2 to 7 lines, the same articles again and again, a discount typed on one line in four; whole: also those a count over the lines decides. */
+	private List<Row> repeated(Random random, boolean whole) {
+		int articles = 1 + random.nextInt(3);
+		List<Integer> ids = new ArrayList<>();
+		while (ids.size() < articles) {
+			ids.add(1 + random.nextInt(PRICES.length));
+		}
+		boolean member = random.nextInt(3) == 0, card = random.nextInt(4) == 0;
+		List<Row> rows = new ArrayList<>();
+		for (int i = 2 + random.nextInt(6); i > 0; i--) {
+			Row row = new Row();
+			row.item = ids.get(random.nextInt(articles));
+			int kind = owns[row.item].kind;
+			if (!whole && (kind == FREE || kind == STEPS) && rows.stream().anyMatch(one -> one.item == row.item)) {
+				continue; // counted over its lines: the calculator prices each line alone
+			}
+			row.quantity = 1 + random.nextInt(3);
+			row.price = prices[row.item];
+			row.manual = random.nextInt(4) == 0;
+			row.typed = row.manual && random.nextInt(5) > 0 ? (Long) (1000L * random.nextInt((int) (row.price / 1000)) * row.quantity) : null;
+			row.member = member;
+			row.card = card;
+			rows.add(row);
+		}
+		return rows;
+	}
+
+	private static double sum(List<Row> rows) {
+		return rows.stream().mapToDouble(row -> row.price / 1000.0 * row.quantity).sum();
+	}
+
+	/** What the customer pays: a line with a typed discount less that discount. */
+	private long pays(List<Row> rows, CartCalculateResponseDTO answer, CartItemDTO[] lines) throws Exception {
+		long pays = 0;
+		for (int i = 0; i < lines.length; i++) {
+			Row row = rows.get(i);
+			pays += row.manual && row.typed != null ? counts(row) : Math.round(f.paid(answer, i, lines[i]) * 1000);
+		}
+		return pays;
+	}
+
+	/** The same cart without this offer; null: without any of them. */
+	private long without(Long offer, List<Row> rows, CartItemDTO[] lines) throws Exception {
+		List<Promotion> off = new ArrayList<>();
+		for (Rule rule : rules) {
+			if (offer == null || rule.id == offer) {
+				f.promotions.stream().filter(p -> p.getId() == rule.id).forEach(off::add);
+			}
+		}
+		off.forEach(p -> p.setActive(false));
+		try {
+			return pays(rows, price(rows, lines, sum(rows)), lines);
+		} finally {
+			off.forEach(p -> p.setActive(true));
+		}
+	}
+
+	@Test
+	@DisplayName("Drawn carts with the same articles on several lines and discounts typed by hand: the calculator's total and messages, the"
+			+ " same in any order of the lines, and never more than without the linked offers")
+	void anyOrderAndNeverMore() throws Exception {
+		Random random = new Random(20261227);
+		int counted = 0, twins = 0, lost = 0, lower = 0, alone = 0, dearerThanWithoutOne = 0;
+		String example = null;
+		for (int world = 0; world < 900; world++) {
+			world(random);
+			for (int c = 0; c < 8; c++) {
+				boolean whole = c % 2 == 1; // every kind of article on several lines: no calculator, the other rules all the same
+				List<Row> rows = repeated(random, whole);
+				CartItemDTO[] lines = sent(rows);
+				CartCalculateResponseDTO answer = price(rows, lines, sum(rows));
+				long pays = pays(rows, answer, lines);
+				String cart = describe(rows);
+				Map<Long, String> said = said(answer);
+				if (!whole) {
+					assertEquals(total(rows, owns, rules) / 1000.0, f.paid(answer, lines), 1e-9, cart);
+					assertEquals(expected(), said, cart);
+					counted++;
+					lost += rules.stream().mapToInt(rule -> rule.typed).sum();
+				}
+				twins += rows.stream().map(row -> row.item).distinct().count() < rows.size() ? 1 : 0;
+				for (int order = 0; order < 3; order++) {
+					List<Row> turned = new ArrayList<>(rows);
+					if (order == 0) {
+						Collections.reverse(turned);
+					} else {
+						Collections.shuffle(turned, random);
+					}
+					CartItemDTO[] other = sent(turned);
+					CartCalculateResponseDTO again = price(turned, other, sum(turned));
+					assertEquals(pays, pays(turned, again, other), "another order: " + cart);
+					assertEquals(said, said(again), "another order: " + cart);
+					assertEquals(keptOn(answer), keptOn(again), "another order: " + cart);
+				}
+				long none = without(null, rows, lines);
+				assertTrue(pays <= none, "more than without the linked offers, " + pays + " against " + none + ": " + cart);
+				lower += pays < none ? 1 : 0;
+				if (rules.size() == 1) {
+					alone++;
+				}
+				for (Rule rule : rules.size() > 1 ? rules : List.<Rule>of()) { // the accepted limit: a line holds the gift of one offer
+					long less = without(rule.id, rows, lines);
+					if (less < pays) {
+						dearerThanWithoutOne++;
+						example = example == null || cart.length() < example.length() ? cart + " " + pays + " / " + less : example;
+					}
+				}
+			}
+		}
+		System.out.println("LINKED DRAWN ANY ORDER: 7200 carts, " + twins + " with an article on several lines, " + counted + " by the calculator, "
+				+ lost + " gifts lost to a typed discount, none more than without the linked offers, " + lower + " less; with several offers, "
+				+ dearerThanWithoutOne + " times one offer less would pay less: " + example);
+		assertTrue(twins > 4000 && counted > 3000 && lost > 300 && lower > 1500 && alone > 1000, twins + " " + counted + " " + lost + " " + lower + " " + alone);
 	}
 
 	@Test

@@ -22,7 +22,7 @@ list of its own (labels: i18n `pos.badge.permissions.<code lower case>`).
 | `MAKE_RETURN` | `till:make-return` | the till's Returns button and the return screen; the one right of an exchange that gives nothing back | `process-return`, `/exchange` |
 | `CASH_REFUND` (3.9.1) | `till:cash-refund` | "Traiter le retour" with the cash refund, on top of `MAKE_RETURN` | `process-return` (`TillRightsGuard.checkReturnType`) |
 | `ISSUE_RETURN_VOUCHER` (3.9.1) | `till:issue-return-voucher` | "Traiter le retour" with the voucher, and "Valider l'échange" when its rest is kept as a voucher, on top of `MAKE_RETURN` | `process-return`, `/exchange` (the same) |
-| `RETURN_WITH_GIFT` (3.12.0) | `till:return-with-gift` | a return or an exchange of a line of a ticket that holds the gift of a linked offer, while that gift is not returned, on top of `MAKE_RETURN` | `process-return`, `/exchange` (`TillRightsGuard.checkReturnWithGift`) |
+| `RETURN_WITH_GIFT` (3.12.0) | `till:return-with-gift` | a return or an exchange of a line of a ticket that holds the gift of a linked offer, while that gift is not returned, or of a part of the line of a gift at a percentage, on top of `MAKE_RETURN` | `process-return`, `/exchange` (`TillRightsGuard.checkReturnWithGift`) |
 | `APPLY_LINE_DISCOUNT` | `till:apply-line-discount` | the line discount dialog (till) | each manual line discount of a sale or pending request (3.12.0: a discount per item changed while the cart was open is no right: 409 `ITEM_DISCOUNT_CHANGED`, `pricing.md`) |
 | `APPLY_TOTAL_DISCOUNT` | `till:apply-total-discount` | the total discount dialog (payment page) | the manual header discount of a sale or pending request |
 | `CLOSE_SESSION_WITH_DISCREPANCY` | `till:close-session-with-discrepancy` | closing a session whose counted cash differs from the expected cash | the close |
@@ -37,6 +37,10 @@ giving back any other line while a gift is not returned asks `RETURN_WITH_GIFT`:
 what bought it. The gift of a ticket is a line whose promotion is a linked offer (the free line, or the line at the offer's
 percentage); it is returned when every piece of it is, by the returns of before and this one together. The gift alone, or a
 return that holds every gift of the ticket, asks nothing more than any return.
+
+**A part of the line of a gift at a percentage** asks it too: the line holds the reduced piece beside the others, and the piece kept
+may be that one (3 x 60, one at -50 %, pay 150; 2 given back). The whole line asks nothing. A free gift has a line of its own: a part of
+its free pieces pays nothing and asks nothing.
 
 - The right is checked after `MAKE_RETURN` in the same request, as a return's type: the logged user's role holds it; else
   the badge that authorised this return belongs to a role that holds it (one scan is enough); else the grant of its own scan,

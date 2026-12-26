@@ -30,6 +30,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import com.digithink.zsretail.core.dto.PricingResult;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.utils.PromotionSteps;
@@ -75,7 +76,8 @@ final class PromotionFreeOffers {
 
 	/**
 	 * A2: what each line pays at its best promotion of the member's and the convention's runs, in millimes; a line they do not
-	 * price is not in it. kept: the lines a free promotion takes: these runs do not count their pieces. Worked out once per set of
+	 * price is not in it. A line whose ERP discount is as good as that promotion, or better, is in it at the promotion's price: the line
+	 * may leave for it, as without the ERP discount, and then pays its best price. kept: the lines a free promotion takes: these runs do not count their pieces. Worked out once per set of
 	 * lines kept; no run again when leaving them out changes no quantity a promotion "from N pieces" reached (engine.otherRuns):
 	 * the other lines then pay what they pay with every line in.
 	 */
@@ -92,6 +94,9 @@ final class PromotionFreeOffers {
 			for (Map<CartLine, ItemPromotions> run : List.of(runs.member, runs.convention)) {
 				for (Map.Entry<CartLine, ItemPromotions> e : run.entrySet()) {
 					PriceCalculateResponseDTO answer = answerOf(e.getKey(), e.getValue(), cart.reads);
+					if (e.getValue().applied != null && answer.getPromotionId() == null) {
+						answer = withoutErpDiscount(e.getKey(), e.getValue(), cart.reads);
+					}
 					if (answer.getPromotionId() != null && "PROMOTION".equals(answer.getSource())) {
 						known.merge(e.getKey(), paid(e.getKey(), answer), Math::min);
 					}
@@ -100,6 +105,21 @@ final class PromotionFreeOffers {
 			cart.othersPaid.put(kept, known);
 		}
 		return known;
+	}
+
+	/** The line at its promotion's price, its ERP discount left out. */
+	private PriceCalculateResponseDTO withoutErpDiscount(CartLine line, ItemPromotions found, Reads reads) {
+		PricingResult erp = engine.reading.pricing(line.item, line.quantity, reads);
+		return engine.linePrice.price(line.item, line.quantity,
+				new PricingResult(erp.getUnitPrice(), erp.getPriceIncludesVat(), null, erp.getSource()), found);
+	}
+
+	/**
+	 * A line out of its free promotion for the member's or the convention's price, its ERP discount as good or better: that price
+	 * decides (other, counted for it), never the ERP discount; the line then pays the lower of the two. False: another line.
+	 */
+	private boolean leftForOther(CartLine line, ItemPromotions found, Long other, Reads reads) {
+		return !found.other && other != null && !allowed(line, found, reads);
 	}
 
 	/** A "buy A, get B" may be the line's. */
@@ -721,6 +741,10 @@ final class PromotionFreeOffers {
 				long pays = paid(line, answerOf(line, one, cart.reads));
 				long other = takenByPieces(one) ? pays : others.getOrDefault(line, pays);
 				one.other = other < pays;
+				if (leftForOther(line, one, others.get(line), cart.reads)) {
+					one.other = true;
+					pays = other;
+				}
 				total += Math.min(pays, other);
 			}
 			return total;
@@ -730,8 +754,13 @@ final class PromotionFreeOffers {
 		for (Map.Entry<CartLine, Priced> e : engine.linePrices(cart, found, cart.others.member, cart.others.convention, null, most,
 				cart.othersRuns).entrySet()) {
 			PriceCalculateResponseDTO answer = e.getValue().answer;
-			found.get(e.getKey()).other = Boolean.TRUE.equals(answer.getMemberPrice()) || answer.getConventionId() != null;
-			total += paid(e.getKey(), answer);
+			ItemPromotions one = found.get(e.getKey());
+			one.other = Boolean.TRUE.equals(answer.getMemberPrice()) || answer.getConventionId() != null;
+			Long other = one.left.isEmpty() || one.other ? null : othersPaid(cart, cart.lines.stream()
+					.filter(line -> takenByPieces(found.get(line))).collect(Collectors.toSet())).get(e.getKey());
+			boolean decides = leftForOther(e.getKey(), one, other, cart.reads);
+			one.other |= decides;
+			total += decides ? other : paid(e.getKey(), answer);
 		}
 		cart.priced += WITH_OTHERS * cart.lines.size();
 		return total;
@@ -761,7 +790,7 @@ final class PromotionFreeOffers {
 	 */
 	void keepTrueHints(Settled settled, Cart cart, Map<Set<CartLine>, Settled> known) {
 		List<CartLine> lines = cart.lines;
-		Map<Long, Promotion> offers = new LinkedHashMap<>();
+		Map<Long, Promotion> offers = new java.util.TreeMap<>(); // by id: they share the work, never by the place in the cart
 		for (CartLine line : lines) {
 			ItemPromotions found = settled.found.get(line);
 			if (!found.left.isEmpty() || mayLeave(line, found, cart) || found.freeHint != null

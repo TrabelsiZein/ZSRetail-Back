@@ -1613,7 +1613,8 @@ public class PromotionCalculationService {
 
 	/**
 	 * 3.12.0: between two lines at one price, by the item (the smallest id) then the quantity: the order of the lines does not
-	 * change the total. In a cart with a discount per item (own), two lines at one price are not worth the same: the pieces an
+	 * change the total. Two lines of one item and one quantity: by their discount typed by hand and their price; what is left are
+	 * two lines with nothing between them. In a cart with a discount per item (own), two lines at one price are not worth the same: the pieces an
 	 * offer gives go first to the one with the lowest percentage (a free piece there takes off the most). An offer's hint is
 	 * on its last line of this order too ({@link PromotionRules#lastByRank}).
 	 */
@@ -1621,7 +1622,9 @@ public class PromotionCalculationService {
 		List<CartLine> order = new ArrayList<>(lines);
 		order.sort(Comparator.comparingDouble((CartLine line) -> own ? reading.percentage(line, reads) : 0.0)
 				.thenComparingLong(line -> line.item.getId() != null ? line.item.getId() : 0L)
-				.thenComparing(line -> line.quantity).thenComparingInt(line -> line.index));
+				.thenComparing(line -> line.quantity).thenComparing(line -> line.manual)
+				.thenComparingDouble(line -> line.typed != null ? line.typed : -1.0).thenComparingDouble(line -> line.price)
+				.thenComparingInt(line -> line.index));
 		for (int i = 0; i < order.size(); i++) {
 			order.get(i).index = i;
 		}

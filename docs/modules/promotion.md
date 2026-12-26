@@ -1273,6 +1273,10 @@ cart then pays less**, as it leaves it for its item's own discount (topic 2): th
   a "buy A, get B" gives free stays free; a line that leaves an offer may take a "buy A, get B" at a discount, the member's price
   or the convention's, whichever makes the cart pay the least.
 - **A line priced alone follows the same rule**: 3 pieces in a "2+1" against the members' 50 % pay 150, not 200.
+- **An ERP discount as good as the member's price, or better, does not keep the line in the offer** (since 2026-12-26): 3 x 25 in a
+  "1+1", the members' 40 % and the ERP's 40 % pay 45 (50 before: the member's price was forgotten beside the ERP discount). The
+  member's or the convention's price decides, so the cart must pay less with it; the line then pays the lower of the two (the ERP at 50 %:
+  37.500). The ERP discount alone never takes a line out of an "N+M" (50, as before).
 - **A convention with a monthly limit**: when the lines it would take out of a free promotion count more than the card has left,
   it takes none out (the cap would lower its discount and the free piece would be lost): `overLimit`.
 - **The hint "one more piece is free"** is checked with the member's and the convention's prices too: it is shown only when the
@@ -1529,14 +1533,17 @@ own data and its own pass, but one price rule holds for both: one discount per p
   - **How many**: one piece of B for each N pieces of A, repeated. **A piece is never both bought and given** by one offer;
     a group may be both: a piece of A and B is given only when the pieces left still buy it. A and B the same group, N = 2, at
     -50 %: 60 + 40 + 30 pay 115 (the piece at 30 is the gift), 6 pieces at 60 pay 300 (4 bought, 2 at half price).
-  - **Which piece**: the cheapest piece of B by what it pays without the offer (its line's amount after its own promotion, per
-    piece), then by the lines' rank (the item, the quantity): never by the place in the cart. 60 + 40 of A, 80 + 50 of B at
-    -50 %, N = 2: 205.
+  - **Which piece**: the cheapest piece of B by what the customer pays for it without the offer (its line's amount after its own
+    promotion or its typed discount, per piece); at one price, the line with a typed discount, then the lines' rank (the item, the
+    quantity, the typed discount): never by the place in the cart. 60 + 40 of A, 80 + 50 of B at -50 %, N = 2: 205.
   - **Never on a line** that an "N+M" or a progressive promotion has, nor with a "buy A, get B", nor the gift of another
     offer: the gift goes to the cheapest piece of the other lines. A line below its "N+M" (it takes nothing) may receive it.
   - **A discount typed by hand** is not passed over: when the cheapest piece is on such a line there is no gift, the offer is
     used, and the answer says it (`typedDiscount`, with the article): the cashier takes the typed discount off. Otherwise 1 %
-    typed on the cheap piece would make the dear one free. A typed line of A still buys.
+    typed on the cheap piece would make the dear one free. A typed line of A still buys. The typed discount counts in "the
+    cheapest": 2 x 30 with 4 typed and 2 x 30, "3 of A, one A free": 116, no gift, in any order of the lines; 80 with 40 typed
+    and 50: the piece at 40 is the cheapest, no gift. The till sends `manualDiscountAmount`; not sent, the line counts at its
+    price before the discount.
   - **The line of a free gift**: one discount per piece. Its other pieces keep the best price they have, the member's and the
     convention's too, worked out on the pieces paid: 3 pieces at 100, a member at -20 %, one free: 160; 2 pieces at 100 with
     their own 20 %, one free: 80; the same on one line or on several (an amount once for the line is once for each line,
@@ -1551,6 +1558,19 @@ own data and its own pass, but one price rule holds for both: one discount per p
   - When a piece's own price is as low or lower, the line keeps it and **the offer is used all the same**
     (`keptOwnPrice`): the gift does not jump to another piece.
   - **One piece, one offer**: a piece an offer chose is not chosen by the next one; a line holds the gift of one offer.
+  - **An accepted limit (Zein, 2026-12-26): the same article on one line or on two may pay another total when several offers apply at
+    once.** A line enters or leaves a promotion whole, and holds the gift of one offer only. Not corrected; what a line pays is always
+    a right price, and no cart pays more than without the linked offers.
+
+    | The article | The offers | One line | Two lines |
+    |---|---|---|---|
+    | 5 at 50 | "3 of A, one A at -20 %" and "2 of A, one A at -20 %" | 240: one gift | 3 + 2: 230, one gift on each line |
+    | 6 at 100 | "3+1" and "from 3 pieces, 20 %", one priority; "1 of A, one A free" | 240: the line at 20 %, 3 pieces free | 1 + 5: 400, the line of 5 is in the "3+1" and receives no gift, the piece alone is free |
+
+    `PromotionLinkedEngineTest.oneLineOrTwoWithSeveralOffers`. Checked by `PromotionLinkedDrawnCartsTest.anyOrderAndNeverMore`: 7,200
+    drawn carts, 5,895 with an article on several lines, typed discounts, a member and a card: **none pays more than without its linked
+    offers**, and the order of the lines changes no total. That is before the ticket's promotion, which comes after: a gift lowers the
+    total, and the ticket may then miss that promotion's minimum amount, as with any discount on a line.
   - **"A + B gives C free"**: one piece of A and one piece of B, **two different pieces** (one piece of an article that is in
     both lists buys nothing, two do), give **one** piece of C, free, **once per ticket** whatever the pieces. The gift follows
     the rules above: the cheapest piece of C that is neither of the two pieces that buy, never on a held line, lost to a typed
@@ -1606,6 +1626,8 @@ own data and its own pass, but one price rule holds for both: one discount per p
 - **The return** (`GiftReturnRule`): on a ticket that holds a gift, the return of any other line asks the till right
   `RETURN_WITH_GIFT` while a gift is not returned; the same for an exchange and for a ticket of another store. The gift of a
   ticket: a line whose promotion is a linked offer (the free line, or the line at the offer's percentage: the whole line).
+  **A part of the line of a gift at a percentage** asks it too: 3 x 60 with one at -50 % pay 150, and 2 pieces given back may leave
+  the customer the reduced one. The whole line does not.
   Returned: every piece of it, by the returns of before and this one together. The gift alone, or with every gift of the
   ticket, asks nothing more. `docs/modules/badge-permissions.md`, "A return without the gift".
 - **Headoffice**: the copy to the stores carries `parts` (sorted) and `giftLabel` only for a linked offer. A store older
@@ -1628,9 +1650,10 @@ own data and its own pass, but one price rule holds for both: one discount per p
 - **Not built**: no Excel import of the parts.
 - **Tests**: `PromotionLinkedRuleTest` (core: the save, the lock, the copy, the script), `PromotionLinkedEngineTest` (the
   amounts above, each rule, the queries, the price call, the popup), `PromotionLinkedDrawnCartsTest` (6,000 drawn carts
-  against a calculator written apart, piece by piece: the total, each line, what each offer says, any order of the lines),
+  against a calculator written apart, piece by piece: the total, each line, what each offer says, any order of the lines; 7,200
+  more with an article on several lines and typed discounts),
   `PromotionLinkedSaleTest` (the real save at its four moments), `ExchangeServiceTest.returnWithGift`,
-  `PromotionLinkedPairEngineTest` (offer 5: the amounts above), `TillRightsEndToEndTest.returnWithGift`,
+  `PromotionLinkedPairEngineTest` (offer 5: the amounts above), `GiftReturnRuleTest`, `TillRightsEndToEndTest.returnWithGift`,
   `PromotionCartSpeedTest.linkedOffers` (25 offers of the two kinds with everything else, under 150 ms),
   `PromotionDownHandlerTest.linkedOffer`, `HoPromotionServiceTest.linkedOfferToTheStoresThatKnowIt`. The recorder: byte for
   byte the answers and the query counts of before.

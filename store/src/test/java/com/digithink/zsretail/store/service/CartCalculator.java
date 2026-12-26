@@ -25,7 +25,8 @@ import java.util.stream.Collectors;
  * it takes more off than the line's other price; then the pieces no line took go, in the same order, to a line that pays less
  * with them. One discount per piece: the line's other pieces keep its other price, beside free ones and discounted ones;</li>
  * <li>a line's other price is its lowest: it never takes a dearer one of equal promotions so that another line pays less;</li>
- * <li>an ERP discount (erp) is the line's own, but it never leaves a "buy N, get M free" for it alone;</li>
+ * <li>an ERP discount (erp) is the line's own, but it never leaves a "buy N, get M free" for it alone; it may for the members' or the
+ * convention's price, which then decides alone (that price is counted), and the line pays the lower of the two;</li>
  * <li>a line with a discount typed by hand takes nothing; it counts as A and for a minimum quantity, never in a "buy N, get M free";</li>
  * <li>the promotions for members, and those of the convention, are each a list of their own (run 1, run 2), on the lines that are in no
  * "buy N, get M free": the line pays the lowest of all, and may leave a "buy N, get M free" for one;</li>
@@ -122,6 +123,10 @@ final class CartCalculator {
 	private final Map<Integer, List<Offer>> choices = new TreeMap<>();
 	private final List<Offer> others = new ArrayList<>();
 	private long least = Long.MAX_VALUE;
+	/** What the ways that count the least pay: one amount, but for lines whose ERP discount is better than the price that decided. */
+	private final TreeSet<Long> paid = new TreeSet<>();
+	/** In the way being paid: what its lines pay less than what they are counted for. */
+	private long less;
 	/** Per line, the percentages and the amounts that reach it at the level and priority where it stopped (the way being tried). */
 	private final List<List<Offer>> equal = new ArrayList<>();
 
@@ -158,15 +163,15 @@ final class CartCalculator {
 		}
 	}
 
-	/** The lowest total the rules allow, in millimes. */
-	static long paid(List<Line> lines, List<Offer> offers) {
+	/** The lowest total the rules allow, in millimes; several only when ways that count the same pay different amounts (less). */
+	static TreeSet<Long> paid(List<Line> lines, List<Offer> offers) {
 		CartCalculator cart = new CartCalculator(lines, offers);
 		TreeSet<Integer> steps = new TreeSet<>(); // a level then a priority, the first to look at first
 		cart.offers.forEach(o -> steps.add(o.level * 100 - o.priority));
 		int[] all = new int[lines.size()];
 		Arrays.fill(all, OPEN);
 		cart.step(new ArrayList<>(steps), 0, all, all);
-		return cart.least;
+		return cart.paid;
 	}
 
 	/** One level and priority: every line still open tries everything; atLevel: the lines as they were when the level began. */
@@ -301,8 +306,16 @@ final class CartCalculator {
 				choice.put(item, choices.get(item).get(rest % choices.get(item).size()));
 				rest /= choices.get(item).size();
 			}
+			less = 0;
 			long total = pay(taken, choice);
-			least = total < 0 ? least : Math.min(least, total);
+			if (total < 0 || total > least) {
+				continue;
+			}
+			if (total < least) {
+				paid.clear();
+			}
+			least = total;
+			paid.add(total - less);
 		}
 	}
 
@@ -381,9 +394,13 @@ final class CartCalculator {
 			if (with > off) {
 				off = with;
 				left.merge(giving, -pieces, Long::sum);
-			} else if ((taken[i] == LEFT && (line.own == 0 || line.erp) || taken[i] == LEFT_STEPS && line.own == 0)
-					&& otherOff(taken, i, line.quantity) == 0) {
-				return -1;
+			} else if (taken[i] == LEFT && (line.own == 0 || line.erp) || taken[i] == LEFT_STEPS && line.own == 0) {
+				long other = otherOff(taken, i, line.quantity);
+				if (other == 0) {
+					return -1;
+				}
+				less += off - other;
+				off = other; // counted at the price it left for
 			}
 			total += line.quantity * line.price - off;
 		}

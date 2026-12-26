@@ -284,6 +284,135 @@ class PromotionOneItemLinesTest {
 		assertTrue(priced > 4000, "lines priced: " + priced);
 	}
 
+	/** "From N pieces, x %". */
+	private Promotion from(String code, PromotionScope scope, int pieces, double percentage) {
+		Promotion p = f.percent(code, scope, percentage);
+		p.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+		p.setMinimumQuantity(pieces);
+		return p;
+	}
+
+	/** Item 1 on two lines: what each line paid alone (before), what the ticket pays now, and one line of all the pieces the same. */
+	private void moves(double before, double now, int one, int other) {
+		assertEquals(before, paid(line(1, one)) + paid(line(1, other)), 1e-9, "each line alone, as before");
+		assertEquals(now, paid(line(1, one), line(1, other)), 1e-9);
+		assertEquals(now, paid(line(1, other), line(1, one)), 1e-9, "the other order");
+		assertEquals(now, paid(line(1, one + other)), 1e-9, "one line of all the pieces");
+	}
+
+	@Test
+	@DisplayName("The amounts that go up (docs/deploy-note.md): the pieces reach together a promotion that comes before the one each line had:"
+			+ " on the article before on every article, or of a higher priority")
+	void reachedTogetherAndMore() throws Exception {
+		f.onItem(from("FROM4", PromotionScope.ITEM, 4, 5), 3);
+		f.percent("ALL30", PromotionScope.ALL_ITEMS, 30);
+		CartItemDTO[] lines = { line(3, 1), line(3, 3) };
+		assertEquals(168.0, paid(line(3, 1)) + paid(line(3, 3)), 1e-9, "60: 30 % on each line, before");
+		assertEquals(228.0, paid(lines), 1e-9, "5 % on the 4 pieces");
+		assertEquals(228.0, paid(line(3, 4)), 1e-9, "as on one line");
+
+		setUp();
+		f.onItem(f.free("3+1", PromotionScope.ITEM, 3, 1), 1);
+		f.percent("ALL40", PromotionScope.ALL_ITEMS, 40);
+		moves(240, 300, 2, 2);
+
+		setUp();
+		f.onItem(f.free("3+1", PromotionScope.ITEM, 3, 1), 1).setPriority(1);
+		f.onItem(f.free("1+1", PromotionScope.ITEM, 1, 1), 1);
+		moves(200, 300, 2, 2);
+
+		setUp();
+		f.onItem(from("FROM3", PromotionScope.ITEM, 3, 10), 1);
+		f.fixed("OFF30", PromotionScope.ALL_ITEMS, 30); // once for each line
+		moves(240, 270, 2, 1);
+
+		setUp();
+		f.onItem(from("FROM4", PromotionScope.ITEM, 4, 10), 1);
+		f.fixed("OFF40", PromotionScope.ALL_ITEMS, 40);
+		f.itemDiscount("I1", 20); // better than the 10 %, but the amount of the line of 1 is no longer read
+		moves(300, 320, 1, 3);
+	}
+
+	@Test
+	@DisplayName("The member's or the convention's price (docs/deploy-note.md): 5 at 30 and 1 at 50, \"3+1\", the convention's 45 % from 2 pieces:"
+			+ " 110 (170 before, the free piece kept); without the card 170")
+	void conventionFromTwoPieces() throws Exception {
+		people();
+		f.item(7, null, 30 / 1.19);
+		f.free("3+1", PromotionScope.ALL_ITEMS, 3, 1);
+		from("CONV45", PromotionScope.ALL_ITEMS, 2, 45).setConventionId(CONVENTION);
+		CartItemDTO[] lines = { line(7, 5), line(4, 1) };
+		for (String card : new String[] { null, CARD }) {
+			CartCalculateResponseDTO cart = f.engine.calculateCartPromotion(200.0, Arrays.asList(lines), codes(), null, card, null);
+			assertEquals(card == null ? 170.0 : 110.0, f.paid(cart, lines), 1e-9);
+		}
+	}
+
+	@Test
+	@DisplayName("4,000 drawn tickets of one article on 2 or 3 lines, each line alone (before) against the ticket: one that pays more has always the"
+			+ " cause of the deploy note, and never pays more than one line of all its pieces")
+	void moreOnlyWhenReachedTogether() throws Exception {
+		Random random = new Random(20261226);
+		int more = 0, less = 0;
+		for (int world = 0; world < 4000; world++) {
+			f = new PromotionEngineFixture();
+			f.item(1, null, new int[] { 20, 60, 100 }[random.nextInt(3)] / 1.19);
+			Map<Long, Integer> reachedAt = new HashMap<>(); // the promotions counted by pieces: from how many they give something
+			for (int k = 1 + random.nextInt(3); k > 0; k--) {
+				PromotionScope scope = random.nextInt(3) > 0 ? PromotionScope.ITEM : PromotionScope.ALL_ITEMS;
+				int kind = random.nextInt(4), n = 1 + random.nextInt(4);
+				Promotion p = kind == 0 ? f.free("N" + k, scope, n, 1) : kind == 1 ? from("Q" + k, scope, n + 1, 5 * (1 + random.nextInt(9)))
+						: kind == 2 ? f.percent("P" + k, scope, 5 * (1 + random.nextInt(9))) : f.fixed("A" + k, scope, 5 * (1 + random.nextInt(5)));
+				p.setPriority(random.nextInt(3) == 0 ? 1 : 0);
+				if (scope == PromotionScope.ITEM) {
+					f.onItem(p, 1);
+				}
+				if (kind < 2) {
+					reachedAt.put(p.getId(), n + 1);
+				}
+			}
+			int own = random.nextInt(4);
+			if (own == 0) {
+				f.itemDiscount("I1", 10 * (1 + random.nextInt(5)));
+			} else if (own == 1) {
+				f.erpDiscount.put(1L, 10.0 * (1 + random.nextInt(5)));
+			}
+			CartItemDTO[] lines = new CartItemDTO[2 + random.nextInt(2)];
+			long before = 0;
+			int pieces = 0, smallest = 9;
+			List<PriceCalculateResponseDTO> had = new ArrayList<>();
+			for (int i = 0; i < lines.length; i++) {
+				int quantity = 1 + random.nextInt(3);
+				lines[i] = line(1, quantity);
+				before += Math.round(paid(lines[i]) * 1000);
+				had.add(cart(lines[i]).getLineResults().get(0));
+				pieces += quantity;
+				smallest = Math.min(smallest, quantity);
+			}
+			long now = Math.round(paid(lines) * 1000);
+			less += now < before ? 1 : 0;
+			if (now <= before) {
+				continue;
+			}
+			more++;
+			int all = pieces, least = smallest;
+			assertTrue(now <= Math.round(paid(line(1, pieces)) * 1000), "world " + world + ": one line of " + pieces + " pays less");
+			assertTrue(f.promotions.stream().filter(p -> reachedAt.getOrDefault(p.getId(), 99) <= all && reachedAt.get(p.getId()) > least)
+					.anyMatch(p -> had.stream().anyMatch(line -> comesBefore(p, line))), "world " + world + ": " + before + " -> " + now);
+		}
+		System.out.println("ONE ITEM LINES, AGAINST BEFORE: 4000 carts, " + less + " pay less, " + more + " more");
+		assertTrue(more > 100 && less > 500, more + " more, " + less + " less");
+	}
+
+	/** The promotion comes before what the line had: an "N+M" before an ERP discount, else its level then its priority. */
+	private boolean comesBefore(Promotion p, PriceCalculateResponseDTO line) {
+		if (line.getPromotionId() == null) {
+			return p.getFreeQuantity() != null && f.erpDiscount.getOrDefault(1L, 0.0) > 0;
+		}
+		Promotion had = f.promotions.stream().filter(one -> one.getId().equals(line.getPromotionId())).findFirst().get();
+		return had.getScope() == p.getScope() ? p.getPriority() > had.getPriority() : p.getScope() == PromotionScope.ITEM;
+	}
+
 	// ─── Helpers ───────────────────────────────────────────────────
 
 	/** The queries of promotions and of discounts per item one call makes. */

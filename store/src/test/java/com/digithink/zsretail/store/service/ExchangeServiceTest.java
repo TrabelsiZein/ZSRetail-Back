@@ -478,6 +478,38 @@ class ExchangeServiceTest {
 	}
 
 	@Test
+	@DisplayName("3 x 60 on one line, \"2 of A, one A at -50 %\", pays 150: 2 of the 3 pieces given back or exchanged ask RETURN_WITH_GIFT"
+			+ " (the reduced piece may be the one kept); the 3 pieces, or the ones left, do not")
+	void partOfTheLineOfAPercentageGift() throws Exception {
+		com.digithink.zsretail.core.model.Promotion offer = f.promotion(80, "2A-A");
+		offer.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.PERCENTAGE_DISCOUNT);
+		offer.setDiscountPercentage(50.0);
+		Item sixty = f.item("A60", 60.0);
+		SalesHeader ticket = f.sales.processCompleteSale(f.request(progressive(sixty, "3", 30.0)), f.cashier);
+		ticket.setSalesNumber("HALF");
+		SalesHeader whole = f.sales.processCompleteSale(f.request(progressive(sixty, "3", 30.0)), f.cashier);
+		whole.setSalesNumber("WHOLE");
+		assertEquals(150.0, ticket.getTotalAmount(), 1e-9);
+		offer.setPromotionType(com.digithink.zsretail.core.model.enumeration.PromotionType.LINKED_OFFER);
+		refuseGift = true;
+		assertEquals(com.digithink.zsretail.core.model.enumeration.BadgePermission.RETURN_WITH_GIFT,
+				assertThrows(com.digithink.zsretail.store.exception.TillRightRequiredException.class, () -> giveBack(ticket, 0, "2")).getAction());
+		ExchangeRequestDTO swap = request(ticket, none(), sixty);
+		assertEquals(com.digithink.zsretail.core.model.enumeration.BadgePermission.RETURN_WITH_GIFT,
+				assertThrows(com.digithink.zsretail.store.exception.TillRightRequiredException.class,
+						() -> exchange.exchange(swap, f.cashier)).getAction(), "one piece exchanged");
+		refuseGift = false;
+		giftsAsked.clear();
+		assertEquals(100.0, giveBack(ticket, 0, "2").getTotalReturnAmount(), 1e-9);
+		assertEquals(Arrays.asList("RETURN of HALF"), giftsAsked);
+		giftsAsked.clear();
+		assertEquals(50.0, giveBack(ticket, 0, "1").getTotalReturnAmount(), 1e-9);
+		assertEquals(Arrays.asList(), giftsAsked, "the pieces left: nothing kept");
+		giveBack(whole, 0, "3");
+		assertEquals(Arrays.asList(), giftsAsked, "the whole line");
+	}
+
+	@Test
 	@DisplayName("3.12.0, the linked offers: on a ticket that holds a gift, the return or the exchange of another line asks"
 			+ " RETURN_WITH_GIFT while the gift is not returned; the gift alone, with it, or after it: nothing more; refused: nothing written")
 	void returnWithGift() throws Exception {
@@ -489,8 +521,6 @@ class ExchangeServiceTest {
 		offer.setPromotionType(com.digithink.zsretail.core.model.enumeration.PromotionType.LINKED_OFFER);
 		String ref = "RETURN of GIFT";
 
-		giveBack(ticket, 1);
-		assertEquals(Arrays.asList(), giftsAsked, "a piece of the gift's line alone");
 		giveBack(ticket, 0);
 		assertEquals(Arrays.asList(ref), giftsAsked, "another line, the gift's line not wholly returned");
 		refuseGift = true;
@@ -505,8 +535,9 @@ class ExchangeServiceTest {
 						() -> exchange.exchange(swap, f.cashier)).getAction(), "the same for an exchange");
 		assertEquals(tickets, f.headers.size());
 		assertEquals(Arrays.asList(ref, ref, ref), giftsAsked);
-		giveBack(ticket, 1);
 		giftsAsked.clear();
+		giveBack(ticket, 1, "2");
+		assertEquals(Arrays.asList(), giftsAsked, "the gift's line alone, whole");
 		giveBack(ticket, 0);
 		assertEquals(Arrays.asList(), giftsAsked, "the gift is returned: any return");
 
@@ -552,12 +583,16 @@ class ExchangeServiceTest {
 	}
 
 	private ReturnHeader giveBack(SalesHeader sale, int index) throws Exception {
+		return giveBack(sale, index, "1");
+	}
+
+	private ReturnHeader giveBack(SalesHeader sale, int index, String quantity) throws Exception {
 		ProcessReturnRequestDTO request = new ProcessReturnRequestDTO();
 		request.setTicketNumber(sale.getSalesNumber());
 		request.setReturnType(ReturnType.RETURN_VOUCHER);
 		ProcessReturnRequestDTO.ReturnLineDTO line = new ProcessReturnRequestDTO.ReturnLineDTO();
 		line.setSalesLineId(f.linesOf(sale).get(index).getId());
-		line.setQuantity(BigDecimal.ONE);
+		line.setQuantity(new BigDecimal(quantity));
 		request.setReturnLines(new ArrayList<>(Arrays.asList(line)));
 		return returns.processReturn(request, f.cashier);
 	}
