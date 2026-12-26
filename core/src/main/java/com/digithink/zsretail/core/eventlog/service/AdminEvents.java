@@ -31,6 +31,7 @@ import com.digithink.zsretail.core.model.enumeration.PromotionPartLevel;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.service.GeneralSetupChangeListener;
 import com.digithink.zsretail.core.service.LoyaltyLevels;
+import com.digithink.zsretail.core.service.OpenSessionOfUser;
 import com.digithink.zsretail.core.service.PromotionLinkedRule;
 import com.digithink.zsretail.core.service.PromotionTargetRule;
 import com.digithink.zsretail.core.utils.PromotionSteps;
@@ -106,6 +107,11 @@ public class AdminEvents implements GeneralSetupChangeListener {
 	 * USER_DISABLED), the password set (PASSWORD_CHANGED, never its value). Nothing when nothing changed.
 	 */
 	public void userUpdated(Map<String, String> before, UserAccount u, boolean passwordSet) {
+		userUpdated(before, u, passwordSet, null);
+	}
+
+	/** The same; 3.13.0, {@code held}: the open session the user holds when they are switched off, told by USER_DISABLED; null: none. */
+	public void userUpdated(Map<String, String> before, UserAccount u, boolean passwordSet, OpenSessionOfUser.Held held) {
 		run("USER_UPDATED", () -> {
 			Map<String, String> after = describe(u);
 			Map<String, String> plain = new LinkedHashMap<>(before);
@@ -125,7 +131,7 @@ public class AdminEvents implements GeneralSetupChangeListener {
 								+ text(before.get("Rôle")) + " → " + text(after.get("Rôle")) + "."));
 			}
 			if (!Objects.equals(before.get("Actif"), after.get("Actif"))) {
-				status(u, "oui".equals(after.get("Actif")));
+				status(u, "oui".equals(after.get("Actif")), held);
 			}
 			if (passwordSet) {
 				eventLog.write(NewEvent.of(EventCode.PASSWORD_CHANGED).subject(u.getId(), u.getUsername())
@@ -148,14 +154,21 @@ public class AdminEvents implements GeneralSetupChangeListener {
 					.details(AccessEvents.sentence("Mot de passe de " + who(u) + " remis à celui de l'installation au démarrage de"
 							+ " l'application (ligne signin.reset-admin du fichier de configuration)")));
 			if (wasOff) {
-				status(u, true);
+				status(u, true, null);
 			}
 		});
 	}
 
-	private void status(UserAccount u, boolean active) {
-		eventLog.write(NewEvent.of(active ? EventCode.USER_ENABLED : EventCode.USER_DISABLED).subject(u.getId(), u.getUsername())
-				.details(AccessEvents.sentence("Utilisateur " + who(u) + (active ? " réactivé" : " désactivé"))));
+	private void status(UserAccount u, boolean active, OpenSessionOfUser.Held held) {
+		NewEvent event = NewEvent.of(active ? EventCode.USER_ENABLED : EventCode.USER_DISABLED).subject(u.getId(), u.getUsername());
+		String text = "Utilisateur " + who(u) + (active ? " réactivé" : " désactivé");
+		if (!active && held != null) {
+			event.session(held.getSessionId(), held.getSessionNumber());
+			text += " alors qu'une session de caisse était ouverte à son nom : " + held.getSessionNumber()
+					+ (held.getOpenedAt() == null ? "" : ", ouverte le " + held.getOpenedAt().format(TIME))
+					+ (held.getPosMachine() == null ? "" : ", poste de caisse « " + held.getPosMachine() + " »");
+		}
+		eventLog.write(event.details(AccessEvents.sentence(text)));
 	}
 
 	public void userDeleted(UserAccount u) {

@@ -64,6 +64,7 @@ import com.digithink.zsretail.core.repository.GeneralSetupRepository;
 import com.digithink.zsretail.core.repository.UserAccountRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.security.JwtTokens;
+import com.digithink.zsretail.core.service.OpenSessionOfUser;
 import com.digithink.zsretail.core.service._BaseService;
 import com.digithink.zsretail.core.support.InMemoryEventLog;
 import com.digithink.zsretail.store.cashierchange.controller.BadgeSignInAPI;
@@ -84,6 +85,7 @@ import com.digithink.zsretail.store.cashierchange.service.DrawerHolders;
 import com.digithink.zsretail.store.cashierchange.service.DrawerLock;
 import com.digithink.zsretail.store.cashierchange.service.DrawerTaking;
 import com.digithink.zsretail.store.cashierchange.service.GivenCount;
+import com.digithink.zsretail.store.cashierchange.service.HeldSessionOfUser;
 import com.digithink.zsretail.store.cashierchange.service.HolderDifferences;
 import com.digithink.zsretail.store.cashierchange.service.SessionOpeners;
 import com.digithink.zsretail.store.cashmovement.controller.CashMovementAPI;
@@ -1613,5 +1615,67 @@ class DrawerTakingTest {
 			}
 		});
 		assertTrue(third.endsWith("003"), third);
+	}
+
+	// ─── A user switched off with an open session (3.13.0) ───────────
+
+	private static OpenSessionOfUser.Held heldBy(Request r, Long userId) {
+		GeneralSetupRepository setups = new JpaRepositoryFactory(r.db).getRepository(GeneralSetupRepository.class);
+		return new HeldSessionOfUser(r.sessions, r.machines, new CashierChangeSetting(setups, new CashDrawerSetting(setups)))
+				.heldBy(r.user(userId));
+	}
+
+	@Test
+	@DisplayName("3.13.0, the open session of a user to switch off: its number, its opening, its POS machine; with \"passation de caisse\" another"
+			+ " cashier takes the drawer of the user switched off, and may close; without it nobody else can; the database refuses to delete them")
+	void switchedOffWithAnOpenSession() {
+		assertNull(run(null, r -> heldBy(r, amira)));
+		Long session = opened(caisse1);
+		assertNull(run(null, r -> heldBy(r, amira)), "a drawer that waits is nobody's");
+		taken(take(karim, badge("B-amira", session, null), CAISSE_1));
+		OpenSessionOfUser.Held held = run(null, r -> heldBy(r, amira));
+		CashierSession row = run(null, r -> r.sessions.findById(session).get());
+		assertEquals(Arrays.asList(session, row.getSessionNumber(), row.getOpenedAt(), "Caisse 1", true, true), Arrays.asList(
+				held.getSessionId(), held.getSessionNumber(), held.getOpenedAt(), held.getPosMachine(), held.isDrawerTakeable(), held.isMachineHeld()));
+		assertNull(run(null, r -> heldBy(r, sami)));
+
+		Request delete = new Request(karim);
+		delete.db.delete(delete.user(amira));
+		assertThrows(javax.persistence.PersistenceException.class, delete.db::flush, "a user who has a session is never deleted");
+		delete.end();
+
+		run(karim, r -> {
+			r.user(amira).setActive(false);
+			return null;
+		});
+		assertEquals(amira, held(session), "switching the user off touches nothing of the session");
+		off();
+		held = run(null, r -> heldBy(r, amira));
+		assertEquals(Arrays.asList("Caisse 1", false, true), Arrays.asList(held.getPosMachine(), held.isDrawerTakeable(), held.isMachineHeld()));
+		MockHttpServletRequest pc = new MockHttpServletRequest("POST", "/cashier-session/close");
+		pc.setRemoteAddr(CAISSE_1);
+		for (Long other : Arrays.asList(sami, karim)) {
+			assertEquals(400, run(other, r -> r.api.closeSession(new HashMap<>(), pc)).getStatusCodeValue(), "nobody else closes it");
+		}
+		run(sami, r -> assertThrows(DrawerRuleException.class, () -> r.service.openSession(r.user(sami), 200.0, CAISSE_1),
+				"nor opens another one on this POS machine"));
+		run(null, r -> {
+			setting(r.db, AppConfigAPI.CASH_DRAWER_OWNER, "CASHIER");
+			return null;
+		});
+		held = run(null, r -> heldBy(r, amira));
+		assertEquals(Arrays.asList("Caisse 1", false, false), Arrays.asList(held.getPosMachine(), held.isDrawerTakeable(), held.isMachineHeld()));
+
+		run(null, r -> {
+			setting(r.db, AppConfigAPI.CASH_DRAWER_OWNER, "POS_MACHINE");
+			setting(r.db, AppConfigAPI.CASHIER_CHANGE, "WITHOUT_COUNT");
+			return null;
+		});
+		taken(take(sami, badge("B-sami", session, amira), CAISSE_1));
+		run(sami, r -> {
+			r.holders.requireHolder(r.sessions.findById(session).get(), r.user(sami)); // who may close it now
+			return null;
+		});
+		assertNull(run(null, r -> heldBy(r, amira)));
 	}
 }

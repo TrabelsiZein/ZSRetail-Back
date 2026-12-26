@@ -20,6 +20,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **The sellers of the headoffice: which ones a store still waits for**, `waiting` in `GET /admin/headoffice/sellers/stores`: after one change only
   that seller waits, a replaced card included. The headoffice remembers the cards of the last list each store has, in the JSON it already keeps: no new
   column, no change in what the stores send. `docs/modules/sellers.md`.
+- **A user who has an open session is not switched off without a word** (store): `PUT /user-account/{id}` answers 409 `USER_HAS_OPEN_SESSION` with the
+  session, its opening and its POS machine, until it is sent again with `openSessionConfirmed: true`. The event says that a session was open, and which
+  one. `docs/modules/sign-in.md`.
 
 ### Fixes
 - **The POS search by article asks SQL Server for 1 MB of memory, no more 66.7 MB** (it used 1): on a server short of memory it waited

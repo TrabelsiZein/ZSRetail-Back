@@ -100,6 +100,29 @@ class AdminEventsTest {
 	}
 
 	@Test
+	@DisplayName("3.13.0, a user switched off with an open session: the event names it and carries it; with none, or another change, as before")
+	void switchedOffWithAnOpenSession() {
+		UserAccount u = user();
+		com.digithink.zsretail.core.service.OpenSessionOfUser.Held held = new com.digithink.zsretail.core.service.OpenSessionOfUser.Held(7L,
+				"SESSION261226001", java.time.LocalDateTime.of(2026, 12, 26, 8, 5), "Caisse 1", false, true);
+		Map<String, String> before = AdminEvents.describe(u);
+		u.setActive(false);
+		events.userUpdated(before, u, false, held);
+		EventLogEntry off = log.only("USER_DISABLED");
+		assertEquals("Utilisateur Caissier Test (caissier_test) désactivé alors qu'une session de caisse était ouverte à son nom :"
+				+ " SESSION261226001, ouverte le 26/12/2026 08:05, poste de caisse « Caisse 1 ».", off.getDetails());
+		assertEquals(Long.valueOf(7), off.getSessionId());
+		assertEquals("SESSION261226001", off.getSessionNumber());
+		log.rows.clear();
+		events.userUpdated(before, u, false, new com.digithink.zsretail.core.service.OpenSessionOfUser.Held(7L, "SESSION261226001", null, null,
+				false, false));
+		assertTrue(log.only("USER_DISABLED").getDetails().endsWith("à son nom : SESSION261226001."));
+		log.rows.clear();
+		events.userUpdated(before, u, false);
+		assertEquals("Utilisateur Caissier Test (caissier_test) désactivé.", log.only("USER_DISABLED").getDetails());
+	}
+
+	@Test
 	@DisplayName("Badges: generated (replacing one said), revoked with its reason, reactivated; the owner kept, no code")
 	void badges() {
 		UserAccount u = user();

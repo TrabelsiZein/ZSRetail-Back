@@ -49,6 +49,30 @@ Steps 1 and 2 of the rights of the API. Step 3, the right of each address that c
 3.13.0: a sign-in the server could not take (no answer, 404, 5xx) is no refusal: the login page says "Le serveur ne répond pas" until the
 next try (front `serverSilent`, `tools/server-stopped-check.mjs`).
 
+## Switching off a user who has an open session (3.13.0, store)
+
+`PUT /user-account/{id}` from active to inactive while the user holds an `OPENED` session: **409 `USER_HAS_OPEN_SESSION`**, nothing of the body
+saved; the same call with `openSessionConfirmed: true` goes through. A warning, never a block. `params`: `{username, session, openedAt, posMachine,
+drawerTakeable, machineHeld}` (`posMachine` null: a PC not registered). `core.service.OpenSessionOfUser`, answered by the store's
+`HeldSessionOfUser`; a headoffice has no such bean, nothing is asked there.
+
+What happens then, and what the Users page says (`libs/open-session-warning.js`):
+
+- **The sign-in**: refused at the next action (`SIGN_IN_USER_OFF`), no new one.
+- **The ticket on the screen**: it cannot be paid. It is in the memory of that page only: a reload loses it, another user's sign-in empties it.
+  A held ticket is in the database, in the session, which does not close with one.
+- **The session** stays `OPENED`, nothing of it is touched, and the clôture of the responsible needs it closed first. Who can close it:
+  - `CASHIER_CHANGE` off: **nobody else** (`POST /cashier-session/close` closes the user's own session). The user must be activated again. With the
+    drawer of the POS machine (`CASH_DRAWER_OWNER`), no other session opens on that machine meanwhile (`machineHeld`);
+  - `CASHIER_CHANGE` on: another cashier allowed on the POS machine takes its drawer, then closes (`drawerTakeable`).
+
+The event `USER_DISABLED` names the session, its opening and its POS machine, and carries it (the session filter of the Journal finds it).
+
+**The deletion asks nothing**: a user who has a session, open or not, cannot be deleted, `cashier_session.cashier_id` refuses it (400, as before).
+
+Tests: `UserSwitchOffOpenSessionTest` (core), `DrawerTakingTest.switchedOffWithAnOpenSession` (store), `AdminEventsTest`; front
+`tools/user-switch-off-check.mjs`.
+
 ## The factory passwords
 
 The passwords given at the installations were the same for every customer, and written in the README (`core.security.FactoryPasswords` has

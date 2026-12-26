@@ -23,9 +23,12 @@ import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.security.FactoryPasswords;
 import com.digithink.zsretail.core.service.BadgeService;
+import com.digithink.zsretail.core.service.OpenSessionOfUser;
 import com.digithink.zsretail.core.service.UserAccountService;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -70,6 +73,37 @@ public class UserAccountAPI {
 	/** 3.12.0: the passwords given at the installation (absent in the hand-built tests: none refused). */
 	@Autowired(required = false)
 	private FactoryPasswords factoryPasswords;
+
+	/** 3.13.0: the open session of a user, on a store only (absent on a head office and in the hand-built tests: never asked). */
+	@Autowired(required = false)
+	private OpenSessionOfUser openSessions;
+
+	static final String USER_HAS_OPEN_SESSION = "USER_HAS_OPEN_SESSION";
+	/** In the body of the update: the person saw that a session is open and switches the user off all the same. */
+	static final String OPEN_SESSION_CONFIRMED = "openSessionConfirmed";
+
+	/** 3.13.0: 409, the session the user holds and what becomes of it: params, the words of the Users page. */
+	private static ResponseEntity<?> openSession(UserAccount user, OpenSessionOfUser.Held held) {
+		Map<String, Object> params = new LinkedHashMap<>();
+		params.put("username", user.getUsername());
+		params.put("session", held.getSessionNumber());
+		params.put("openedAt", held.getOpenedAt() == null ? null : held.getOpenedAt().truncatedTo(ChronoUnit.SECONDS).toString());
+		params.put("posMachine", held.getPosMachine());
+		params.put("drawerTakeable", held.isDrawerTakeable());
+		params.put("machineHeld", held.isMachineHeld());
+		Map<String, Object> answer = new LinkedHashMap<>();
+		answer.put("error", "The user '" + user.getUsername() + "' has an open session, " + held.getSessionNumber()
+				+ ". To switch them off all the same, send " + OPEN_SESSION_CONFIRMED + ": true.");
+		answer.put("code", USER_HAS_OPEN_SESSION);
+		answer.put("params", params);
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(answer);
+	}
+
+	/** The value of "active" sent; null: not sent, or nothing readable (the user stays as they are). */
+	private static Boolean activeSent(Map<String, Object> request) {
+		Object active = request.get("active");
+		return active instanceof Boolean ? (Boolean) active : active instanceof String ? Boolean.valueOf((String) active) : null;
+	}
 
 	/** 3.12.0: 400 for a password everybody knows, the one given at an installation; null: another one. */
 	private ResponseEntity<?> refusedFactoryPassword(String password) {
@@ -232,7 +266,9 @@ public class UserAccountAPI {
 	}
 
 	/**
-	 * Update user (admin only)
+	 * Update user (admin only). 3.13.0: a user switched off while they hold an open session is refused 409 USER_HAS_OPEN_SESSION,
+	 * nothing changed, until the body says openSessionConfirmed: true. The deletion needs no such question: the database
+	 * refuses to delete a user who has a session, open or not.
 	 */
 	@PutMapping("/{id}")
 	public ResponseEntity<?> updateUser(@PathVariable Long id, @RequestBody Map<String, Object> request) {
@@ -246,6 +282,12 @@ public class UserAccountAPI {
 					.orElseThrow(() -> new RuntimeException("User not found with id: " + id));
 			// 3.4.0, event log step 9: the values before (the loaded user is changed in place)
 			Map<String, String> before = com.digithink.zsretail.core.eventlog.service.AdminEvents.describe(user);
+			OpenSessionOfUser.Held held = openSessions != null && !Boolean.FALSE.equals(user.getActive())
+					&& Boolean.FALSE.equals(activeSent(request)) ? openSessions.heldBy(user) : null;
+			if (held != null && !Boolean.TRUE.equals(request.get(OPEN_SESSION_CONFIRMED))) {
+				log.info("UserAccountAPI::updateUser: {} has the open session {}: to be confirmed", id, held.getSessionNumber());
+				return openSession(user, held);
+			}
 			boolean passwordSet = false;
 
 			// Update fields if provided
@@ -281,13 +323,8 @@ public class UserAccountAPI {
 					userAccountService.applyAppRole(user, appRoleId);
 				}
 			}
-			if (request.containsKey("active")) {
-				Object activeObj = request.get("active");
-				if (activeObj instanceof Boolean) {
-					user.setActive((Boolean) activeObj);
-				} else if (activeObj instanceof String) {
-					user.setActive(Boolean.parseBoolean((String) activeObj));
-				}
+			if (activeSent(request) != null) {
+				user.setActive(activeSent(request));
 			}
 
 			// Badge fields
@@ -319,7 +356,7 @@ public class UserAccountAPI {
 			}
 
 			UserAccount updatedUser = userAccountService.save(user);
-			if (adminEvents != null) adminEvents.userUpdated(before, updatedUser, passwordSet); // 3.4.0, event log step 9
+			if (adminEvents != null) adminEvents.userUpdated(before, updatedUser, passwordSet, held); // 3.4.0, event log step 9
 			return ResponseEntity.ok(UserAccountDTO.fromEntity(updatedUser));
 		} catch (RoleChangeRefusedException e) {
 			log.warn("UserAccountAPI::updateUser:refused: {}", e.getMessage());
