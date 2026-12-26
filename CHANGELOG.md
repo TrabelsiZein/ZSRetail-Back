@@ -15,7 +15,8 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   of B at -50 %: 205), never on a line an "N+M", a progressive promotion or a "buy A, get B" has; a discount typed by hand on
   the cheapest piece: no gift, and the answer says it; a piece whose own price is lower keeps it and the offer is used. A free
   gift takes no discount away from the other pieces of its line (3 at 100, a member at -20 %, one free: 160, on one line or on
-  several); a gift at a percentage is the line's one discount, against its own (3 at 100 with 20 %, one at -50 %: 240). The
+  several), nor does a gift at a percentage (3 at 100 with 20 %, one at -50 %: 80 + 80 + 50 = 210, a member's or a
+  convention's price too: the line then counts for the card's limit and keeps the convention at the save). The
   cart's answer says the gift on its line (`giftQuantity`, `giftPercentage`) and what each offer did (`linkedOffers`). The
   sale save prices such a ticket again (409 `PROMOTION_SALE_PRICE_CHANGED`), a table's bill with one is paid at once. Refused
   at the save: 400 `PROMOTION_LINKED_PART`, `PROMOTION_LINKED_BENEFIT`, `PROMOTION_LINKED_NOT_ALLOWED`. A store below 3.12.0

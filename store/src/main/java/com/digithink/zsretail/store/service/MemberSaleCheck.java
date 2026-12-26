@@ -206,6 +206,8 @@ public class MemberSaleCheck {
 			if (promotion == null || !Promotion.isForMembers(promotion) && !pricedAgain(promotion)) {
 				continue;
 			}
+			line.setGiftLineConventionId(answer != null && Objects.equals(answer.getPromotionId(), line.getPromotionId())
+					&& !Promotion.isForMembers(promotion) && promotion.getConventionId() == null ? answer.getConventionId() : null);
 			double asked = discountOf(line, paying);
 			double allowed = answer == null ? 0.0 : LineDiscounts.money(gross(line, PromotionRules.paidPieces(pieces,
 					answer.getFreeQuantity() != null ? answer.getFreeQuantity() : 0)), answer.getDiscountPercentage(),

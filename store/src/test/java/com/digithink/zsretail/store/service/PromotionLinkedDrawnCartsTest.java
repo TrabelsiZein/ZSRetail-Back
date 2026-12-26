@@ -49,7 +49,7 @@ import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
  * "buy N, get M free" nor a progressive promotion may also have a discount of its own, a price for members and one for a
  * convention: a ticket has a member, a card, both or none. The total, what
  * each offer says (given, kept at its own price, lost to a typed discount, still to add), and the same in any order of the
- * lines; with one offer whose gift is free, the same total with the pieces of each line on several lines.
+ * lines; with one offer, the same total with the pieces of each line on several lines.
  */
 class PromotionLinkedDrawnCartsTest {
 
@@ -159,8 +159,7 @@ class PromotionLinkedDrawnCartsTest {
 				continue;
 			}
 			long own = counts(row);
-			long given = rule.percent == null ? best(row, owns[row.item], row.quantity - 1)
-					: row.price * row.quantity - row.price * rule.percent / 100;
+			long given = best(row, owns[row.item], row.quantity - 1) + (rule.percent == null ? 0 : row.price * (100 - rule.percent) / 100);
 			boolean better = !row.manual && given < row.paid;
 			long gift = !better ? Math.round(own / (double) row.quantity) : rule.percent == null ? 0 : row.price * (100 - rule.percent) / 100;
 			long after = all - own + (better ? given : own);
@@ -240,8 +239,8 @@ class PromotionLinkedDrawnCartsTest {
 			for (Map.Entry<Row, Integer> one : chosen.entrySet()) {
 				Row row = one.getKey();
 				int given = one.getValue();
-				long with = rule.percent == null ? best(row, owns[row.item], row.quantity - given) // one discount per piece
-						: row.price * row.quantity - row.price * given * rule.percent / 100; // one discount for the line
+				long with = best(row, owns[row.item], row.quantity - given) // one discount per piece
+						+ (rule.percent == null ? 0 : row.price * given * (100 - rule.percent) / 100);
 				if (with < row.paid) {
 					row.paid = with;
 					row.holding = true;
@@ -553,9 +552,9 @@ class PromotionLinkedDrawnCartsTest {
 				CartCalculateResponseDTO again = price(turned, other, sum);
 				assertEquals(total / 1000.0, f.paid(again, other), 1e-9, "another order: " + cart);
 				assertEquals(expected, said(again), "another order: " + cart);
-				// the pieces of each line on several lines: one free gift or more of one offer, the same total (an amount once for the
+				// the pieces of each line on several lines: the gifts of one offer, free or not, the same total (an amount once for the
 				// line is once for each of them: another total with or without the offer)
-				if (rules.size() == 1 && rules.get(0).percent == null && rows.stream().noneMatch(row -> owns[row.item].kind == AMOUNT)) {
+				if (rules.size() == 1 && rows.stream().noneMatch(row -> owns[row.item].kind == AMOUNT)) {
 					List<Row> parts = cut(rows, random);
 					CartItemDTO[] cut = sent(parts);
 					assertEquals(total / 1000.0, f.paid(price(parts, cut, sum), cut), 1e-9, "on several lines: " + cart);

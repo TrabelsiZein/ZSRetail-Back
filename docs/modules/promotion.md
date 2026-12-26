@@ -1510,10 +1510,14 @@ the linked offers have their own data and their own pass.
     convention's too, worked out on the pieces paid: 3 pieces at 100, a member at -20 %, one free: 160; 2 pieces at 100 with
     their own 20 %, one free: 80; the same on one line or on several (an amount once for the line is once for each line,
     as always). ("Buy A, get B free" is not changed: its line is at the public price, 200 for that member.)
-  - **The line of a gift at a percentage**: one discount for the line, the gift's or the line's own (its promotion, the ERP's
-    discount, the item's own, the member's or the convention's price), the bigger one in money, as a "buy A, get B" at a
-    percentage. 3 pieces at 100 with their own 20 %, one at -50 %: 240 (60 against 50).
-  - When the line's own discount is as big or bigger, the line keeps it and **the offer is used all the same**
+  - **The line of a gift at a percentage**: one discount per piece too. The given piece pays the offer's price, the others keep
+    their own (their promotion, the ERP's discount, the item's own, the member's or the convention's price). 3 pieces at 100 with
+    their own 20 %, one at -50 %: 80 + 80 + 50 = 210, on one line or on three; the same when the 20 % is a member's or a
+    convention's price.
+  - **An amount taken once for the line** stays whole on the other pieces, for a free gift and for one at a percentage: 3 pieces
+    at 100 with 15 off once, one at -50 %: 200 - 15 + 50 = 235. It is not shared between the pieces: it was never a piece's
+    price. A line whose only piece is the gift has the better of the two.
+  - When a piece's own price is as low or lower, the line keeps it and **the offer is used all the same**
     (`keptOwnPrice`): the gift does not jump to another piece.
   - **One piece, one offer**: a piece an offer chose is not chosen by the next one; a line holds the gift of one offer.
   - **"A + B gives C free"**: one piece of A and one piece of B, **two different pieces** (one piece of an article that is in
@@ -1540,8 +1544,11 @@ the linked offers have their own data and their own pass.
   - a free gift: the line's `freeQuantity` and `freePromotionId` (the offer), as the free pieces of a "buy A, get B"; its
     own promotion stays on the paid pieces, with `memberPrice` or `conventionId` when it is one of those; `giftQuantity`;
   - a gift at a percentage: one `discountAmount` for the line, VAT included, under the offer (`promotionId`,
-    `promotionType = LINKED_OFFER`, source `PROMOTION`): the percentage of the given pieces, the line's only discount;
-    `giftQuantity` and `giftPercentage`;
+    `promotionType = LINKED_OFFER`, source `PROMOTION`): what the offer takes off the given pieces and what the other ones
+    take off by their own price, in one sum (90 for 3 pieces at 100, 20 % and one at -50 %); `giftQuantity` and
+    `giftPercentage`; `memberPrice` or `conventionId` when the other pieces have one of those prices. The line of a
+    convention's price counts for the card's limit, in the cart and at the save, which keeps the convention on the line
+    (`sales_line.convention_id`) although its promotion, the offer, is public;
   - `linkedOffers`, only when an offer has something to say: `{promotionId, promotionName, promotionCode, benefitType,
     discountPercentage, giftLabel, given, available, keptOwnPrice, typedDiscount, typedDiscountItemId,
     typedDiscountItemName, missingAmount}` (`missingAmount` only for an offer by amount that is short). `given`: pieces given; `available`: gifts bought and not taken (one more piece of B would be
@@ -1553,7 +1560,7 @@ the linked offers have their own data and their own pass.
   member, a card, an item's own discount...): it never reads more than before. The cart pass sets the line, as for "buy A,
   get B".
 - **The promotions of an article** (the popup): an offer in force that names the article, to buy or as its gift, has its row
-  (`scope = LINKED`, `giftLabel`): `APPLIED` on the line that holds its percentage, `CART` on the line of its free piece,
+  (`scope = LINKED`, `giftLabel`): `APPLIED` on the line that holds its percentage (and so is the promotion of its other pieces), `CART` on the line of its free piece,
   `NOT_APPLIED` with `SMALLER_DISCOUNT` (the line kept its own price), `CROSS_PRODUCT_BENEFIT` (the gift is not on this
   line) , `CROSS_PRODUCT_BUY` (the article only buys) or `AMOUNT_NOT_REACHED` (an offer by amount that is short; the
   row's `minimumAmount` is its amount). Not listed: an offer to come, or out of its hours. No query more:

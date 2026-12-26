@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import com.digithink.zsretail.core.dto.PricingResult;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.PromotionPart;
@@ -55,9 +54,10 @@ import com.digithink.zsretail.store.service.PromotionReads.Reads;
  * (TYPED_DISCOUNT), the discount must be taken off first.</li>
  * <li>A free gift: the other pieces of its line keep their price, the member's or the convention's too (one discount per
  * piece): 3 pieces at 100, a member at -20 %, one free: 160, on one line or on three.</li>
- * <li>A gift at a percentage: one discount for the line, the gift's or the line's own, the bigger one in money, as a "buy A,
- * get B" at a percentage. When the line's own is as big, it keeps its price and the offer is used all the same
- * (OWN_PRICE_BETTER): 3 pieces at 100 with 20 % of their own, one at -50 %: 240.</li>
+ * <li>A gift at a percentage: one discount per piece too. The given piece pays the offer's price, the others their own (public,
+ * the member's or the convention's): 3 pieces at 100 with 20 % of their own, one at -50 %: 80 + 80 + 50 = 210, on one line or on
+ * three. An amount taken once for the line stays whole on the other pieces, as beside a free gift. When the line would not pay
+ * less, it keeps its price and the offer is used all the same (OWN_PRICE_BETTER).</li>
  * <li>Offer 5, "A + B gives C free" (an offer with a second list to buy, parts BUY_2): one piece of A and one piece of B,
  * two different pieces, give one piece of C, free, once per ticket. The same rules for the gift: the cheapest piece of C
  * that is neither of the two (40 in A and C, 80 in B: no gift; with a piece of C at 30: the piece at 30).</li>
@@ -65,7 +65,8 @@ import com.digithink.zsretail.store.service.PromotionReads.Reads;
  * the same rules, after every other offer. The amount is the server's sum of what the lines pay without that piece; a line with a
  * typed discount counts for what the till says it pays. Short: what is missing is said.</li>
  * <li>The answer: free pieces as those of "buy A, get B" (freeQuantity, freePromotionId), beside the promotion of the paid ones;
- * a percentage as one amount for the line under the offer's promotion; giftQuantity (and giftPercentage) on the line.</li>
+ * a percentage as one amount for the line under the offer's promotion, what its other pieces take off in it; giftQuantity
+ * (and giftPercentage) on the line.</li>
  * </ul>
  */
 final class PromotionGifts {
@@ -163,6 +164,8 @@ final class PromotionGifts {
 		static final Given NONE = new Given();
 		final List<LinkedOfferDTO> offers = new ArrayList<>();
 		final Map<CartLine, Map<Long, String>> lines = new HashMap<>();
+		/** A line with a gift at a percentage: the promotion that prices its other pieces (the line's answer names the offer). */
+		final Map<CartLine, Long> beside = new HashMap<>();
 
 		private void note(CartLine line, Offer offer, String what) {
 			lines.computeIfAbsent(line, l -> new LinkedHashMap<>()).put(offer.promotion.getId(), what);
@@ -262,9 +265,29 @@ final class PromotionGifts {
 	/** The line with so many of its pieces given by the offer. */
 	private Priced with(Offer offer, CartLine line, int pieces, Map<CartLine, ItemPromotions> found, Map<CartLine, Priced> prices,
 			ConventionRun convention, Reads reads) {
-		return offer.free()
-				? engine.withFree(line, found.get(line), prices.get(line), new CrossOffer(offer.promotion, null, Set.of()), pieces, convention, reads)
-				: atPercentage(offer, line, pieces, reads);
+		CrossOffer gift = new CrossOffer(offer.promotion, null, Set.of());
+		Priced free = engine.withFree(line, found.get(line), prices.get(line), gift, pieces, convention, reads);
+		if (offer.free()) {
+			return free;
+		}
+		// at a percentage: the other pieces as beside a free one, and what the offer takes off the given ones
+		PriceCalculateResponseDTO base = atPercentage(gift, line, pieces, free, free.baseAnswer);
+		Priced with = new Priced(line.item, line.quantity, base, free.answer == free.baseAnswer ? base
+				: atPercentage(gift, line, pieces, free, free.answer), free.ofMember, free.ofConvention);
+		with.beside = PromotionRules.lineDiscount(free.answer, line.item, free.paidPieces()) > 0 ? free.answer.getPromotionId() : null;
+		return with;
+	}
+
+	/** The line holds the gift from now on; beside a percentage, the promotion its other pieces keep is noted. */
+	private static void hold(Offer offer, CartLine line, Priced with, int pieces, Map<CartLine, Priced> prices, Set<CartLine> holding,
+			Given given) {
+		with.answer.setGiftQuantity(pieces);
+		prices.put(line, with);
+		holding.add(line);
+		given.note(line, offer, GIVEN);
+		if (with.beside != null && !with.beside.equals(offer.promotion.getId())) {
+			given.beside.put(line, with.beside);
+		}
 	}
 
 	/**
@@ -288,9 +311,10 @@ final class PromotionGifts {
 		Priced with = piece.manual ? null : with(offer, piece, 1, found, prices, convention, reads);
 		boolean better = with != null && PromotionFreeOffers.paid(piece, with.answer) < PromotionFreeOffers.paid(piece, own);
 		long before = counted(piece, own), after = better ? counted(piece, with.answer) : before;
-		// what the other pieces of its line pay: beside a gift at a percentage, their price
+		// what the other pieces of its line pay
 		long others = !better ? before - Math.round(before / (double) piece.pieces()) : offer.free() ? after
-				: Math.round(grossTtc(with.answer.getUnitPrice(), piece.item, BigDecimal.valueOf(piece.pieces() - 1)) * 1000);
+				: after - Math.round(Quantities.roundAmount(grossTtc(with.answer.getUnitPrice(), piece.item, BigDecimal.ONE)
+						* (1 - offer.promotion.getDiscountPercentage() / 100)) * 1000);
 		long missing = offer.amount() - (all - before + others);
 		if (better) {
 			for (long[] other : reached) {
@@ -303,12 +327,11 @@ final class PromotionGifts {
 		}
 		used.merge(piece, 1, Integer::sum);
 		if (better) {
-			with.answer.setGiftQuantity(1);
-			prices.put(piece, with);
-			holding.add(piece);
+			hold(offer, piece, with, 1, prices, holding, given);
 			reached.add(new long[] { offer.amount(), after - others });
+		} else {
+			given.note(piece, offer, piece.manual ? TYPED_DISCOUNT : OWN_PRICE_BETTER);
 		}
-		given.note(piece, offer, piece.manual ? TYPED_DISCOUNT : better ? GIVEN : OWN_PRICE_BETTER);
 		say(offer, better ? 1 : 0, 0, piece.manual || better ? 0 : 1, piece.manual ? piece : null, null, given);
 	}
 
@@ -383,11 +406,8 @@ final class PromotionGifts {
 			CartLine line = one.getKey();
 			Priced with = with(offer, line, one.getValue(), found, prices, convention, reads);
 			if (PromotionFreeOffers.paid(line, with.answer) < PromotionFreeOffers.paid(line, prices.get(line).answer)) {
-				with.answer.setGiftQuantity(one.getValue());
-				prices.put(line, with);
-				holding.add(line);
+				hold(offer, line, with, one.getValue(), prices, holding, given);
 				received += one.getValue();
-				given.note(line, offer, GIVEN);
 			} else { // its own price is better: kept, and the offer is used
 				kept += one.getValue();
 				given.note(line, offer, OWN_PRICE_BETTER);
@@ -430,23 +450,28 @@ final class PromotionGifts {
 	}
 
 	/**
-	 * The line with so many of its pieces at the offer's percentage: one amount for the line, VAT included, to the millime, in the
-	 * place of any other discount of the line, as a "buy A, get B" at a percentage.
+	 * The line with so many of its pieces at the offer's percentage, the other ones as others prices them beside so many free
+	 * pieces: one amount for the line, VAT included, to the millime, under the offer. The member's or the convention's price of the
+	 * other pieces is still said (memberPrice, conventionId): a convention's limit counts the line.
 	 */
-	private Priced atPercentage(Offer offer, CartLine line, int pieces, Reads reads) {
-		Promotion p = offer.promotion;
-		PricingResult pricing = engine.reading.pricing(line.item, line.quantity, reads);
+	private static PriceCalculateResponseDTO atPercentage(CrossOffer gift, CartLine line, int pieces, Priced free,
+			PriceCalculateResponseDTO others) {
+		Promotion p = gift.promotion;
 		PriceCalculateResponseDTO answer = new PriceCalculateResponseDTO();
 		answer.setItemId(line.item.getId());
-		answer.setPriceIncludesVat(pricing.getPriceIncludesVat());
-		answer.setUnitPrice(pricing.getUnitPrice());
-		answer.setDiscountAmount(new CrossOffer(p, null, Set.of()).discount(line, pricing.getUnitPrice(), pieces));
+		answer.setPriceIncludesVat(others.getPriceIncludesVat());
+		answer.setUnitPrice(others.getUnitPrice());
+		answer.setDiscountAmount(Quantities.roundAmount(gift.discount(line, others.getUnitPrice(), pieces)
+				+ PromotionRules.lineDiscount(others, line.item, free.paidPieces())));
+		answer.setMemberPrice(others.getMemberPrice());
+		answer.setConventionId(others.getConventionId());
+		answer.setConventionCode(others.getConventionCode());
 		answer.setPromotionId(p.getId());
 		answer.setPromotionName(p.getName());
 		answer.setPromotionCode(p.getCode());
 		answer.setPromotionType(p.getPromotionType().name());
 		answer.setSource("PROMOTION");
 		answer.setGiftPercentage(p.getDiscountPercentage());
-		return new Priced(line.item, line.quantity, answer, answer);
+		return answer;
 	}
 }

@@ -188,6 +188,57 @@ class ConventionSaleLimitSaveTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0: a line under a linked offer (a gift at a percentage) whose other pieces have the convention's price: kept under the"
+			+ " convention, its amount stored, the ticket a use; more than is left now: refused; without the convention's price: nothing")
+	void giftLineAtTheConventionsPrice() throws Exception {
+		limits(null, null, 100.0);
+		com.digithink.zsretail.core.model.Promotion offer = f.promotion(50, "GIFT");
+		offer.setPromotionType(com.digithink.zsretail.core.model.enumeration.PromotionType.LINKED_OFFER);
+		Long[] convention = { 1L };
+		PromotionCalculationService pricing = new PromotionCalculationService() {
+			@Override
+			public com.digithink.zsretail.store.dto.CartCalculateResponseDTO calculateCartPromotion(Double total,
+					List<com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO> cart, List<String> codes, Long customerId,
+					String card, Long memberId) {
+				com.digithink.zsretail.store.dto.CartCalculateResponseDTO now = new com.digithink.zsretail.store.dto.CartCalculateResponseDTO();
+				now.setLineResults(new ArrayList<>());
+				cart.forEach(item -> {
+					com.digithink.zsretail.store.dto.PriceCalculateResponseDTO answer = new com.digithink.zsretail.store.dto.PriceCalculateResponseDTO();
+					answer.setItemId(item.getItemId());
+					if (item.getItemId().equals(a.getId())) {
+						answer.setDiscountPercentage(30.0);
+						answer.setPromotionId(50L);
+						answer.setConventionId(convention[0]);
+					}
+					now.getLineResults().add(answer);
+				});
+				return now;
+			}
+		};
+		PromotionRepository promotions = proxy(PromotionRepository.class,
+				(m, x) -> "findById".equals(m) ? Optional.ofNullable(f.promotions.get(x[0])) : UNHANDLED);
+		set(f.sales, SalesHeaderService.class, "memberSaleCheck", new MemberSaleCheck(promotions, null, pricing, null));
+		ProcessSaleRequestDTO.SaleLineDTO gift = promoted(a, "2", 50, 30);
+		gift.setConventionAmount(16.66);
+		ProcessSaleRequestDTO r = f.request(gift, line(c, "1"));
+		r.setConventionCardNumber(CARD);
+		r.setConventionRemaining(100.0);
+		SalesHeader sale = f.sales.processCompleteSale(r, f.cashier);
+		assertEquals(1L, lineOf(sale, a).getConventionId());
+		assertEquals(16.66, lineOf(sale, a).getConventionAmount(), 1e-9);
+		assertNull(lineOf(sale, c).getConventionId());
+		assertEquals(Boolean.TRUE, sale.getConventionUse());
+		usage.amountThisMonth = 90.0;
+		assertEquals(409, refused(r).status());
+		usage.amountThisMonth = 0.0;
+		convention[0] = null;
+		gift.setConventionAmount(null);
+		SalesHeader without = f.sales.processCompleteSale(r, f.cashier);
+		assertNull(lineOf(without, a).getConventionId());
+		assertNull(without.getConventionUse());
+	}
+
+	@Test
 	@DisplayName("The uses of the day reached between the price and the save: 409 USES_PER_DAY, max and used, nothing written")
 	void usesPerDayReachedAtSave() throws Exception {
 		limits(2, null, 100.0);

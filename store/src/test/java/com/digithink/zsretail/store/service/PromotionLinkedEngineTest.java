@@ -244,8 +244,8 @@ class PromotionLinkedEngineTest {
 	}
 
 	@Test
-	@DisplayName("A gift piece whose own promotion is better keeps it, and the offer is used; at a percentage, one discount for the line:"
-			+ " the bigger one")
+	@DisplayName("A gift piece whose own promotion is better keeps it, and the offer is used; at a percentage, one discount per piece:"
+			+ " the other pieces keep their own")
 	void ownPromotion() {
 		aGivesB(2, 50.0);
 		Promotion own = f.onItem(f.percent("OWN", PromotionScope.ITEM, 60), 5);
@@ -257,32 +257,39 @@ class PromotionLinkedEngineTest {
 		assertEquals(1, cart.getLinkedOffers().get(0).getKeptOwnPrice());
 		assertEquals(0, cart.getLinkedOffers().get(0).getGiven());
 		assertEquals(0, cart.getLinkedOffers().get(0).getAvailable());
-		// 30 % of its own on 3 pieces at 50 is 45, the gift at -50 % is 25: the line keeps its own; at 10 % (15), the gift
-		own.setDiscountPercentage(30.0);
+		// 30 % of its own on 3 pieces at 50, one at -50 %: 35 + 35 + 25; at 10 %: 45 + 45 + 25; at 60 %, the line keeps its own
 		CartItemDTO[] three = { line(1, 1), line(2, 1), line(5, 3) };
-		assertEquals(100.0 + 105, paid(three), 1e-9);
+		assertEquals(100.0 + 60, paid(three), 1e-9);
 		assertEquals(1, cart(three).getLinkedOffers().get(0).getKeptOwnPrice());
+		own.setDiscountPercentage(30.0);
+		assertEquals(100.0 + 95, paid(three), 1e-9);
 		own.setDiscountPercentage(10.0);
-		assertEquals(100.0 + 125, paid(three), 1e-9);
-		assertEquals(25.0, cart(three).getLineResults().get(2).getDiscountAmount());
+		assertEquals(100.0 + 115, paid(three), 1e-9);
+		assertEquals(35.0, cart(three).getLineResults().get(2).getDiscountAmount());
 		assertEquals(1, cart(three).getLineResults().get(2).getGiftQuantity());
 		// the cheapest piece is the one that pays the least without the offer: item 4 at 80 with 50 % of its own pays 40
 		own.setItem(f.items.get(4L));
 		own.setDiscountPercentage(50.0);
 		assertEquals(100.0 + 40 + 50, paid(lines), 1e-9, "the gift would give it 40 too: it keeps its own, the offer is used");
-		// an amount, once for the line or on each piece, against the gift's 25: never the two
+		// an amount once for the line stays whole on the other pieces (45 + 50 + 25), as beside a free gift; per piece, on each of them
 		f.promotions.remove(own);
 		Promotion five = f.onItem(f.fixed("FIVE", PromotionScope.ITEM, 5), 5);
-		assertEquals(100.0 + 125, paid(three), 1e-9);
+		assertEquals(100.0 + 120, paid(three), 1e-9);
+		CartItemDTO[] alone = { line(1, 1), line(2, 1), line(5, 1) };
+		assertEquals(100.0 + 25, paid(alone), 1e-9, "no other piece: the better of the two, never both");
+		five.setDiscountAmount(30.0);
+		assertEquals(100.0 + 20, paid(alone), 1e-9);
+		assertEquals(100.0 + 70 + 25, paid(three), 1e-9);
+		five.setDiscountAmount(5.0);
 		five.setDiscountPerPiece(true);
-		assertEquals(100.0 + 125, paid(three), 1e-9);
-		five.setDiscountAmount(10.0);
-		assertEquals(100.0 + 120, paid(three), 1e-9, "3 x 10 is more than 25");
+		assertEquals(100.0 + 115, paid(three), 1e-9);
+		five.setDiscountAmount(30.0);
+		assertEquals(100.0 + 60, paid(three), 1e-9, "20 a piece of its own, better than 25");
 	}
 
 	@Test
 	@DisplayName("Zein's amounts of 2026-12-25: 3 B at 100, a member at -20 %, one free: 160; 2 B with their own 20 %, one free: 80; the same on"
-			+ " one line or on several; 3 B with their own 20 %, one at -50 %: 240")
+			+ " one line or on several; 3 B with their own 20 %, a member's or a convention's, one at -50 %: 80 + 80 + 50 = 210")
 	void oneDiscountPerPiece() throws Exception {
 		member();
 		Promotion p = f.linked("1-100", 1, null);
@@ -331,8 +338,11 @@ class PromotionLinkedEngineTest {
 			assertEquals(20.0 + 80, paid(apart), 1e-9);
 			p.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.PERCENTAGE_DISCOUNT);
 			p.setDiscountPercentage(50.0);
-			assertEquals(20.0 + 240, paid(one), 1e-9, "60 of its own, 50 by the gift");
-			assertEquals(1, cart(one).getLinkedOffers().get(0).getKeptOwnPrice());
+			assertEquals(20.0 + 210, paid(one), 1e-9);
+			assertEquals(20.0 + 210, paid(split), 1e-9);
+			PriceCalculateResponseDTO gift = cart(one).getLineResults().get(1);
+			assertEquals("90.0 null " + p.getId() + " 1 50.0 null", gift.getDiscountAmount() + " " + gift.getDiscountPercentage() + " "
+					+ gift.getPromotionId() + " " + gift.getGiftQuantity() + " " + gift.getGiftPercentage() + " " + gift.getMemberPrice());
 			p.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.FREE_QUANTITY);
 			p.setDiscountPercentage(null);
 		}
@@ -346,7 +356,7 @@ class PromotionLinkedEngineTest {
 	}
 
 	@Test
-	@DisplayName("A member's line with a free gift: its other pieces keep the member's price; at a percentage: the bigger discount")
+	@DisplayName("A member's line with a gift, free or at a percentage: its other pieces keep the member's price")
 	void memberPrice() throws Exception {
 		member();
 		Promotion p = aGivesB(2, null);
@@ -358,9 +368,13 @@ class PromotionLinkedEngineTest {
 		p.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.PERCENTAGE_DISCOUNT);
 		p.setDiscountPercentage(50.0);
 		CartCalculateResponseDTO cart = cart(MEMBER, lines);
-		assertEquals(100.0 + 120, f.paid(cart, lines), 1e-9, "30 off for the member, 25 by the gift: the offer is used");
-		assertEquals(1, cart.getLinkedOffers().get(0).getKeptOwnPrice());
+		assertEquals(100.0 + 105, f.paid(cart, lines), 1e-9, "40 + 40 for the member, 25 by the gift");
+		assertEquals(1, cart.getLinkedOffers().get(0).getGiven());
+		assertEquals(p.getId(), cart.getLineResults().get(2).getPromotionId());
 		assertEquals(Boolean.TRUE, cart.getLineResults().get(2).getMemberPrice());
+		members.setDiscountPercentage(50.0);
+		assertEquals(100.0 + 75, f.paid(cart(MEMBER, lines), lines), 1e-9);
+		assertEquals(1, cart(MEMBER, lines).getLinkedOffers().get(0).getKeptOwnPrice(), "the member's price is as good: kept");
 		p.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.FREE_QUANTITY);
 		p.setDiscountPercentage(null);
 		members.setDiscountPercentage(40.0);
@@ -459,13 +473,13 @@ class PromotionLinkedEngineTest {
 		com.digithink.zsretail.store.dto.ItemPromotionsExplanationDTO gift = f.engine.explainItemPromotions(5L, BigDecimal.valueOf(3),
 				null, codes(), lines, null, null);
 		assertEquals(p.getId(), gift.getAppliedPromotionId());
-		assertEquals(100.0, gift.getLineNet(), 1e-9, "50 by the gift, 45 of its own");
+		assertEquals(70.0, gift.getLineNet(), 1e-9, "50 by the gift, 30 of its own on the two others");
 		assertEquals("APPLIED", row(gift, p).getStatus());
 		assertEquals("A-B", row(gift, p).getGiftLabel());
 		assertEquals("LINKED", row(gift, p).getScope());
-		assertEquals("NOT_APPLIED SMALLER_DISCOUNT", row(gift, own).getStatus() + " " + row(gift, own).getReason());
-		assertEquals(p.getId(), row(gift, own).getBeatenById());
+		assertEquals("APPLIED null", row(gift, own).getStatus() + " " + row(gift, own).getReason(), "on the two other pieces");
 		own.setDiscountPercentage(60.0);
+		p.setDiscountPercentage(50.0);
 		com.digithink.zsretail.store.dto.ItemPromotionsExplanationDTO kept = f.engine.explainItemPromotions(5L, BigDecimal.valueOf(3),
 				null, codes(), lines, null, null);
 		assertEquals(own.getId(), kept.getAppliedPromotionId());

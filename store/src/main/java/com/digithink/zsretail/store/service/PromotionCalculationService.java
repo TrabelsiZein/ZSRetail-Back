@@ -1053,6 +1053,8 @@ public class PromotionCalculationService {
 		final PriceCalculateResponseDTO answer;
 		/** What the member's and the convention's runs found for the line (null: they do not price it), for a gift on it (withFree). */
 		final ItemPromotions ofMember, ofConvention;
+		/** With a gift at a percentage (PromotionGifts): the promotion that prices the line's other pieces, if one does. */
+		Long beside;
 
 		Priced(Item item, BigDecimal quantity, PriceCalculateResponseDTO baseAnswer, PriceCalculateResponseDTO answer) {
 			this(item, quantity, baseAnswer, answer, null, null);

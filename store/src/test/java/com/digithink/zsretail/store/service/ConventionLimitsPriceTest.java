@@ -176,6 +176,21 @@ class ConventionLimitsPriceTest {
 		assertEquals(20.0, capped.getLineResults().get(1).getDiscountAmount(), 1e-9);
 		assertEquals(80.0, capped.getLineResults().get(1).getConventionAmount(), 1e-9);
 		assertEquals(1, capped.getLineResults().get(1).getFreeQuantity());
+
+		// the gift at -50 %: 80 + 80 + 50 with the convention's, 100 + 100 + 50 without
+		offer.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.PERCENTAGE_DISCOUNT);
+		offer.setDiscountPercentage(50.0);
+		limits(null, null, null);
+		CartCalculateResponseDTO percentage = cart(340.0, lines);
+		assertEquals(40.0 + 210, f.paid(percentage, lines), 1e-9);
+		assertEquals("MIN-SANTE " + offer.getId(), percentage.getLineResults().get(1).getConventionCode() + " "
+				+ percentage.getLineResults().get(1).getPromotionId());
+		limits(null, null, 1000.0);
+		assertEquals(210.0, cart(340.0, lines).getLineResults().get(1).getConventionAmount(), 1e-9);
+		limits(null, null, 105.0);
+		capped = cart(340.0, lines);
+		assertEquals(40.0 + 230, f.paid(capped, lines), 1e-9, "half of the convention's 40 on the two others, the gift's 50 whole");
+		assertEquals(105.0, capped.getLineResults().get(1).getConventionAmount(), 1e-9);
 	}
 
 	// ─── A limit reached: public prices, the card kept ───────────────

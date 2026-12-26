@@ -109,6 +109,9 @@ final class PromotionExplanation {
 		result.setItemId(item.getId());
 		result.setQuantity(run.quantity);
 		result.setPrice(answer);
+		// 3.12.0: a line with a gift at a percentage: the promotion of its other pieces
+		Long besideGift = run.gifts == null ? null : run.gifts.beside.entrySet().stream().filter(line -> line.getKey().self)
+				.map(Map.Entry::getValue).findFirst().orElse(null);
 		boolean promoted = answer.getPromotionId() != null && "PROMOTION".equals(answer.getSource());
 		result.setAppliedPromotionId(promoted ? answer.getPromotionId() : null);
 		double unit = answer.getUnitPrice() != null ? answer.getUnitPrice() : 0.0;
@@ -129,8 +132,8 @@ final class PromotionExplanation {
 			PromotionOfItemDTO row = PromotionOfItemDTO.of(p, today).linkedParts(p, java.util.Collections.singletonList(item));
 			if (row.getState() == PromotionOfItemDTO.State.UPCOMING) {
 				notApplied(row, Reason.NOT_STARTED);
-			} else if (promoted && p.getId().equals(answer.getPromotionId())) {
-				row.setStatus(APPLIED);
+			} else if (promoted && (p.getId().equals(answer.getPromotionId()) || p.getId().equals(besideGift))) {
+				row.setStatus(APPLIED); // besideGift: on the pieces that are not the gift
 			} else if (run.publicFound.crossFree > 0 && p.getId().equals(run.publicFound.cross.promotion.getId())) {
 				row.setStatus(CART); // its free pieces, on a line with another discount
 			} else if (linked.containsKey(p.getId())) {
