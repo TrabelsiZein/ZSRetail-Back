@@ -12,12 +12,20 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   `GET /item/pos/variants?article=`: the variants for sale of one. Without the parameter the answers are those of before.
   `GET /config`: `posGroupVariants`. `docs/modules/pos-variants.md`, with the times measured.
 
+### Enhancements
+- **The choice of a variant (ZEN) is never shown, first or second**: the connector builds the description with the size and the colour only
+  ("Taille 39 / Marron", before "Taille 39 / Marron / 2e choix"; 3.12.0 left out the first choice only). `choice_code` and
+  `choice_description` stay on the item, with the column and the filter of the item cards. The lines of the store orders added from now
+  on have no choice in their text either. `docs/modules/erp-sync.md`.
+
 ### Fixes
 - **The ticket details of the headoffice**: each line has its seller and the name of its promotion, as in the store (only the promotion's code
   before). The seller was already received (3.7.0); the name is sent by a 3.13.0 store and kept in `ho_ticket_line.promotion_name`. Tickets
   received before, and those of an older store, show the code as before.
 
 ### DB script
+- `db/3.13.0/update.sql`, section `zen-choice`: the choice taken out of `item.variant_description`, where it ends with the item's own
+  `choice_description`, on a store and on a headoffice.
 - `db/3.13.0/update.sql`, section `ho-line-promotion-name`: the column `ho_ticket_line.promotion_name` (headoffice only).
 - `db/3.13.0/update.sql`, section `pos-variants`: the index `ix_item_pos_article` on `item (name, nav_item_no)`, for that search.
 - `db/3.13.0/update.sql`: the version check (3.12.0 / 3.13.0), a `release-notes` section and `APP_VERSION` 3.13.0.

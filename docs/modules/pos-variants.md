@@ -38,14 +38,18 @@ the article with the variants of that level, and the window all of them.
 `libs/till-variants.js` (the rules), `components/pos/ItemVariantsPopup.vue` and `ItemVariantBox.vue`, `ItemSelection.vue`.
 
 - **The tile of an article**: its name, "6 variantes", its price ("à partir de" when the prices with VAT differ), its number when it has no
-  picture, the pieces of all its variants in the cart. No stock and no promotions button: they are on each box. An article with one variant:
+  picture, the pieces of all its variants in the cart. No stock (it is on each box) and no promotions button (it is on the cart line). An article with one variant:
   its name, the variant under it, and everything of an item's tile.
 - **The click**: one variant for sale, in the cart at once; else the window. Sizes in columns (`compareSizes`, as the store orders), colours in
-  rows, nothing where a variant does not exist. A choice other than the first (`isFirstChoice`: code 1, or "1er", "Premier") has its own row under
-  its colour. Two variants of the same place each have their row, with their code. One dimension only, or variants without both a size and a
-  colour: a list of boxes.
-- **A box**: the price only when the prices differ, the stock only with `POS_SHOW_STOCK` (the colours of the tile), the pieces in the cart, the
-  item's promotions on a button of its own. A box without stock is clickable, as its tile.
+  rows, nothing where a variant does not exist. **The choice is never shown** (first or second, as in the variant's description): a variant is
+  in the row of its colour; two variants of the same size and colour each have their row, the second with its item code, none is hidden. One
+  dimension only, or variants without both a size and a colour: a list of boxes.
+- **The titles**: "35", "36", "S" and the word "Taille" once, in the corner of the table (above the boxes in a list): the ERP writes it in every
+  size. The size titles, the colour names and the corner stay visible when the table scrolls.
+- **The window** has three widths, by its number of sizes or boxes (`popupWidth`): 94 % of the screen from 9 sizes, as the ticket details.
+- **A box** does one thing, add. It is at least 60 px high and shows the price only when the prices differ, the stock only with `POS_SHOW_STOCK`
+  (the colours of the tile) and the pieces in the cart. A box without stock is clickable, as its tile. The item's promotions are read on its
+  cart line.
 - **A click on a box** is `pickItem`, the path of a tile (price, promotions, seller, bulk quantity, pack), and closes the window. Escape or a
   click outside adds nothing. The focus goes back to the scan field.
 - **Double clicks**: for 300 ms after the boxes appear, and after the window closes, a click is not a choice.

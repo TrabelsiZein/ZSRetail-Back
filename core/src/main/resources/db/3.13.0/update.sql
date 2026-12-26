@@ -45,7 +45,8 @@ GO
 -- ('3.13.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.13.0';
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
-('3.13.0', 'NEW', N'Écran de caisse : une seule tuile par article, ses tailles et couleurs dans une fenêtre. À activer dans Configuration générale › Comportement POS › « Regrouper les variantes dans l''écran de caisse ». Désactivé : rien ne change.');
+('3.13.0', 'NEW', N'Écran de caisse : une seule tuile par article, ses tailles et couleurs dans une fenêtre. À activer dans Configuration générale › Comportement POS › « Regrouper les variantes dans l''écran de caisse ». Désactivé : rien ne change.'),
+('3.13.0', 'IMPROVE', N'Tailles et couleurs : le choix d''un article (« 1er choix », « 2e choix ») n''est plus affiché en caisse, sur les tickets et sur les étiquettes. Il reste visible dans la fiche article, colonne « Choix ».');
 GO
 -- <<< section release-notes
 
@@ -58,6 +59,30 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_item_pos_article' AND
 	CREATE INDEX ix_item_pos_article ON item (name, nav_item_no);
 GO
 -- <<< section pos-variants
+
+-- >>> section zen-choice
+-- 3.13.0 (ZEN): no choice, first or second, in a variant's description ("Taille 39 / Marron / 2e choix" becomes "Taille 39 /
+-- Marron"), as the connector now builds it (ZenMapper.variantDescription; docs/modules/erp-sync.md). 3.12.0 took out the first
+-- one only. A store and a headoffice, each with this script. Written only where the description ends, letter for letter, with
+-- the item's own choice_description, after its separator (or is it alone: empty then, the name alone is shown). A description
+-- that already is size / colour is left alone, even when the colour is named as the choice: it can be run again. choice_code,
+-- choice_description and updated_at are not touched: the item card keeps its column and its filter.
+IF OBJECT_ID(N'item', N'U') IS NOT NULL
+BEGIN
+	UPDATE i SET variant_description = CASE WHEN p.saved = p.choice THEN NULL
+		ELSE LEFT(p.saved, LEN(p.saved) - LEN(p.choice) - 3) END
+	FROM item i
+	CROSS APPLY (SELECT LTRIM(RTRIM(i.variant_description)) COLLATE Latin1_General_BIN2 AS saved,
+		LTRIM(RTRIM(i.choice_description)) COLLATE Latin1_General_BIN2 AS choice,
+		ISNULL(STUFF(ISNULL(' / ' + NULLIF(LTRIM(RTRIM(i.size_description)), ''), '')
+			+ ISNULL(' / ' + NULLIF(LTRIM(RTRIM(i.color_description)), ''), ''), 1, 3, ''), '') COLLATE Latin1_General_BIN2 AS size_color) p
+	WHERE i.nav_item_no IS NOT NULL AND p.choice <> ''
+		AND (p.saved = p.choice OR RIGHT(p.saved, LEN(p.choice) + 3) = ' / ' + p.choice)
+		AND p.saved <> p.size_color;
+	PRINT N'3.13.0 zen-choice: ' + CAST(@@ROWCOUNT AS nvarchar(10)) + N' variant description(s) without the choice.';
+END
+GO
+-- <<< section zen-choice
 
 -- >>> section ho-line-promotion-name
 -- 3.13.0: the name of each line's promotion in the copies of the stores' tickets, as an up-to-date store sends it; null for the

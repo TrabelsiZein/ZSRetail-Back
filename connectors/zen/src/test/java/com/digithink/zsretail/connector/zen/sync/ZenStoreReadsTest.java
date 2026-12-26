@@ -183,9 +183,8 @@ class ZenStoreReadsTest {
 	}
 
 	@Test
-	@DisplayName("3.12.0, a ZEN own store: the first choice is not in the variant description, another choice is; the choice"
-			+ " stays on the item")
-	void firstChoiceNotShown() {
+	@DisplayName("3.13.0, a ZEN own store: no choice, first or second, is in the variant description; it stays on the item")
+	void choiceNotShown() {
 		expectReference("MAG01", "MAG01");
 		String variant = "\"unitPrice\":10,\"sizeDescription\":\"Taille STD\",\"colorDescription\":\"Gris\",";
 		server.expect(requestTo(ROOT + "stockPoints?$filter=locationCode%20eq%20'MAG01'")).andExpect(method(HttpMethod.GET))
@@ -200,7 +199,8 @@ class ZenStoreReadsTest {
 		assertEquals("Taille STD / Gris", items.get(0).getVariantDescription());
 		assertEquals("001", items.get(0).getChoiceCode());
 		assertEquals("Premier choix", items.get(0).getChoiceDescription());
-		assertEquals("Taille STD / Gris / Second choix", items.get(1).getVariantDescription());
+		assertEquals("Taille STD / Gris", items.get(1).getVariantDescription());
+		assertEquals("Second choix", items.get(1).getChoiceDescription());
 	}
 
 	@Test

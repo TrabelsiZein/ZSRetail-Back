@@ -81,15 +81,8 @@ public class ZenMapper {
 	/** Between the item number and the variant code in an item code. */
 	public static final String SEPARATOR = "~";
 
-	/** Between the size, colour and choice descriptions in a variant description. */
+	/** Between the size and colour descriptions in a variant description. */
 	public static final String VARIANT_PARTS = " / ";
-
-	/**
-	 * 3.12.0: the first choice of ZEN's two companies, its code and its description together: the own stores' and the
-	 * franchise's. Never written in a variant description ({@link #firstChoice}). db/3.12.0/update.sql, section
-	 * zen-first-choice, holds the same pairs.
-	 */
-	private static final String[][] FIRST_CHOICES = { { "001", "Premier choix" }, { "01", "1er Choix" } };
 
 	public static final String BLANK_ITEM_NO = "blank itemNo";
 	public static final String SEPARATOR_IN_CODE = "~ in itemNo or variantCode";
@@ -166,38 +159,20 @@ public class ZenMapper {
 	}
 
 	/**
-	 * The variant's description: the size, colour and choice descriptions, trimmed, the blank ones left out, in that
-	 * order, joined with {@link #VARIANT_PARTS}; "" when nothing is left. The first choice ({@link #firstChoice}) is left
-	 * out (3.12.0): nobody wants it at the till; any other choice stays, it is another product. db/3.12.0/update.sql,
-	 * section zen-first-choice, takes it out of the items saved before.
+	 * The variant's description: the size and colour descriptions, trimmed, the blank ones left out, in that order, joined
+	 * with {@link #VARIANT_PARTS}; "" when nothing is left. The choice, first or second, is never in it (3.13.0; 3.12.0 left
+	 * out the first one only): no cashier and no customer sees it. It stays in choiceCode and choiceDescription.
+	 * db/3.13.0/update.sql, section zen-choice, takes it out of the items saved before.
 	 */
-	public static String variantDescription(String size, String color, String choiceCode, String choice) {
+	public static String variantDescription(String size, String color) {
 		StringBuilder text = new StringBuilder();
-		for (String part : new String[] { size, color, firstChoice(choiceCode, choice) ? null : choice }) {
+		for (String part : new String[] { size, color }) {
 			String trimmed = trimmed(part);
 			if (!trimmed.isEmpty()) {
 				text.append(text.length() == 0 ? "" : VARIANT_PARTS).append(trimmed);
 			}
 		}
 		return text.toString();
-	}
-
-	/**
-	 * True for one of {@link #FIRST_CHOICES}: the code and the description of the same pair, whatever the case and the
-	 * spaces. The code alone is not enough: one company may use the other's code for another choice, which stays written.
-	 */
-	public static boolean firstChoice(String code, String description) {
-		for (String[] first : FIRST_CHOICES) {
-			if (withoutSpaces(first[0]).equalsIgnoreCase(withoutSpaces(code))
-					&& withoutSpaces(first[1]).equalsIgnoreCase(withoutSpaces(description))) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	private static String withoutSpaces(String text) {
-		return trimmed(text).replace(" ", "");
 	}
 
 	// ─── Items ──────────────────────────────────────────────────
@@ -265,8 +240,7 @@ public class ZenMapper {
 		}
 		item.setNavItemNo(itemNo);
 		item.setVariantCode(blankToNull(row.getVariantCode()));
-		item.setVariantDescription(variantDescription(row.getSizeDescription(), row.getColorDescription(),
-				row.getChoiceCode(), row.getChoiceDescription()));
+		item.setVariantDescription(variantDescription(row.getSizeDescription(), row.getColorDescription()));
 		item.setSizeCode(blankToNull(row.getSizeCode()));
 		item.setSizeDescription(blankToNull(row.getSizeDescription()));
 		item.setSizeSortOrder(row.getSizeSortOrder());

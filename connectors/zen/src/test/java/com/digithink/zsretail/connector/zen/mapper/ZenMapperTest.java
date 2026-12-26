@@ -108,7 +108,7 @@ class ZenMapperTest {
 		assertEquals("14ZDU05", tie.getNavItemNo());
 		assertEquals("001", tie.getVariantCode());
 		assertEquals("Taille Standard / VERT PISTACHE", tie.getVariantDescription(),
-				"built from the descriptions, without the first choice; NAV's variantDescription (the item description) not read");
+				"built from the descriptions, without the choice; NAV's variantDescription (the item description) not read");
 		assertEquals("STD", tie.getSizeCode());
 		assertEquals("Taille Standard", tie.getSizeDescription());
 		assertEquals(60, tie.getSizeSortOrder());
@@ -156,7 +156,7 @@ class ZenMapperTest {
 	}
 
 	@Test
-	@DisplayName("Variant description: size / colour / choice descriptions, trimmed, the blank ones left out, \"\" when"
+	@DisplayName("Variant description: size / colour descriptions, trimmed, the blank ones left out, \"\" when"
 			+ " none; NAV's variantDescription never read")
 	void variantDescription() throws IOException {
 		ErpRead<ErpItemDTO> read = mapper.items(null, Arrays.asList(
@@ -170,57 +170,40 @@ class ZenMapperTest {
 
 		Map<String, ErpItemDTO> items = byCode(read);
 		ErpItemDTO tie = items.get("14ZDU05~001");
-		assertEquals("Taille Standard / VERT PISTACHE / 1er Choix", tie.getVariantDescription());
+		assertEquals("Taille Standard / VERT PISTACHE", tie.getVariantDescription());
 		assertEquals("CRAVATE HM PETIT CARREAUX SATINE", tie.getName(), "the item description, untouched");
-		assertEquals("S / 1er Choix", items.get("A~1").getVariantDescription(), "no double separator");
+		assertEquals("S", items.get("A~1").getVariantDescription(), "no trailing separator");
 		assertEquals("", items.get("B~1").getVariantDescription(), "all blank: \"\", not null, not NAV's");
-		assertEquals("", ZenMapper.variantDescription(null, null, null, null));
-		assertEquals("Noir", ZenMapper.variantDescription("", "Noir", null, " "));
-		assertEquals("S", ZenMapper.variantDescription("S", null, "", ""), "no trailing separator");
+		assertEquals("", ZenMapper.variantDescription(null, null));
+		assertEquals("Noir", ZenMapper.variantDescription("", "Noir"));
+		assertEquals("S", ZenMapper.variantDescription("S", " "), "no trailing separator");
 		// A colour description changed at ZEN changes the variant description (the engine compares it)
 		ErpItemDTO recoloured = mapper.items(null, Collections.singletonList(
 				row("{`itemNo`:`14ZDU05`,`variantCode`:`001`,`itemDescription`:`CRAVATE`,`sizeDescription`:`Taille Standard`,"
 						+ "`colorDescription`:`VERT D'EAU`,`choiceDescription`:`1er Choix`,`unitPrice`:16.38655}")))
 				.getRows().get(0);
-		assertEquals("Taille Standard / VERT D'EAU / 1er Choix", recoloured.getVariantDescription());
+		assertEquals("Taille Standard / VERT D'EAU", recoloured.getVariantDescription());
 	}
 
 	@Test
-	@DisplayName("3.12.0: the first choice (001 Premier choix, 01 1er Choix: the code and the description together, any case"
-			+ " and spaces) is never in the variant description; its code and description stay on the item")
-	void firstChoiceLeftOut() throws IOException {
-		assertEquals("Taille STD / Gris", ZenMapper.variantDescription("Taille STD", "Gris", "001", "Premier choix"));
-		assertEquals("Taille STD / Gris", ZenMapper.variantDescription("Taille STD", "Gris", "01", "1er Choix"));
-		assertEquals("Taille STD / Gris", ZenMapper.variantDescription("Taille STD", "Gris", " 001 ", " PREMIER  CHOIX "));
-		assertEquals("Taille STD / Gris", ZenMapper.variantDescription("Taille STD", "Gris", "01", "1ER choix"));
-		assertEquals("Taille STD / Gris", ZenMapper.variantDescription("Taille STD", "Gris", "0 1", "1erChoix"));
-		assertEquals("Gris", ZenMapper.variantDescription("", "Gris", "001", "Premier choix"), "no separator left");
-		assertEquals("", ZenMapper.variantDescription(null, " ", "001", "Premier choix"),
-				"only a first choice: nothing, the item's name alone is shown");
-
-		ErpItemDTO own = mapper.items(null, Collections.singletonList(
-				row("{`itemNo`:`A`,`variantCode`:`1`,`itemDescription`:`A`,`sizeDescription`:`Taille STD`,"
-						+ "`colorDescription`:`Gris`,`choiceCode`:`001`,`choiceDescription`:`Premier choix`,`unitPrice`:1}")))
-				.getRows().get(0);
-		assertEquals("Taille STD / Gris", own.getVariantDescription());
-		assertEquals("001", own.getChoiceCode(), "kept: the column and the filter of the item card");
-		assertEquals("Premier choix", own.getChoiceDescription());
+	@DisplayName("3.13.0: no choice, first or second, is in the variant description; its code and description stay on the item")
+	void choiceLeftOut() throws IOException {
+		for (String[] choice : new String[][] { { "001", "Premier choix" }, { "01", "1er Choix" }, { "002", "2e choix" },
+				{ "02", "2ème Choix" }, { "001", "Deuxième choix" }, { "", "Second choix" } }) {
+			ErpItemDTO item = choiceItem("Taille STD", "Gris", choice);
+			assertEquals("Taille STD / Gris", item.getVariantDescription(), choice[1]);
+			assertEquals(choice[0].isEmpty() ? null : choice[0], item.getChoiceCode(), "kept: the item card's column and filter");
+			assertEquals(choice[1], item.getChoiceDescription());
+			assertEquals("Gris", choiceItem("", "Gris", choice).getVariantDescription(), "no separator left");
+			assertEquals("", choiceItem("", " ", choice).getVariantDescription(),
+					"only a choice: nothing, the item's name alone is shown");
+		}
 	}
 
-	@Test
-	@DisplayName("3.12.0: any other choice stays written: the same code with another text, the text of the other company's"
-			+ " pair, another code, no code; no choice changes nothing")
-	void otherChoicesStay() {
-		assertEquals("S / Noir / Deuxième choix", ZenMapper.variantDescription("S", "Noir", "001", "Deuxième choix"));
-		assertEquals("S / Noir / 2ème Choix", ZenMapper.variantDescription("S", "Noir", "01", "2ème Choix"));
-		assertEquals("S / Noir / 1er Choix", ZenMapper.variantDescription("S", "Noir", "001", "1er Choix"));
-		assertEquals("S / Noir / Premier choix", ZenMapper.variantDescription("S", "Noir", "01", "Premier choix"));
-		assertEquals("S / Noir / Premier choix", ZenMapper.variantDescription("S", "Noir", "002", "Premier choix"));
-		assertEquals("S / Noir / Deuxième choix", ZenMapper.variantDescription("S", "Noir", "002", "Deuxième choix"));
-		assertEquals("S / Noir / Premier choix", ZenMapper.variantDescription("S", "Noir", null, "Premier choix"));
-		assertEquals("Deuxième choix", ZenMapper.variantDescription(null, null, "002", "Deuxième choix"));
-		assertEquals("S / Noir", ZenMapper.variantDescription("S", "Noir", null, null), "no choice");
-		assertEquals("S / Noir", ZenMapper.variantDescription("S", "Noir", "001", " "), "a code without a description");
+	private ErpItemDTO choiceItem(String size, String color, String[] choice) throws IOException {
+		return mapper.items(null, Collections.singletonList(row("{`itemNo`:`A`,`variantCode`:`1`,`itemDescription`:`A`,"
+				+ "`sizeDescription`:`" + size + "`,`colorDescription`:`" + color + "`,`choiceCode`:`" + choice[0]
+				+ "`,`choiceDescription`:`" + choice[1] + "`,`unitPrice`:1}"))).getRows().get(0);
 	}
 
 	@Test

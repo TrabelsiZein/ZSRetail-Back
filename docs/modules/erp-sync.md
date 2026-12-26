@@ -604,14 +604,12 @@ GET (`ZenConfig`, `ZenRestClient`, following `@odata.nextLink`), the mapper (`Ze
   `itemCategories`; the barcodes, ZEN's page `barCodes` (step 12a, by default; a page may be given as a whole address).
 - Items: one per row, code `itemNo~variantCode` (`itemNo` alone without a variant); name and description the
   `itemDescription`; the 14 variant fields (blank as null), except the variant description, which the mapper builds:
-  `sizeDescription`, `colorDescription`, `choiceDescription`, trimmed, the blank ones left out, joined with " / "
-  ("Taille Standard / VERT PISTACHE"; "" when none, stored null as every blank variant field). **The first choice is never
-  written** (3.12.0, `ZenMapper.firstChoice`): built-in pairs, no configuration key, the code and the description together,
-  any case and spaces: 001 "Premier choix" (own stores), 01 "1er Choix" (franchise). Any other pair stays written ("Taille
-  STD / Gris / Second choix"), the same code with another text too. `choiceCode` and `choiceDescription` stay on the item
-  (the item card's column and filter); a variant with a first choice only, no size and no colour, has no description: its
-  name alone is shown (its code in the variant lists). The items saved before: `db/3.12.0/update.sql`, section
-  `zen-first-choice`, the same rule, a head office before its stores; an order already sent keeps its line's text. NAV's
+  `sizeDescription`, `colorDescription`, trimmed, the blank ones left out, joined with " / "
+  ("Taille Standard / VERT PISTACHE"; "" when none, stored null as every blank variant field). **The choice, first or second,
+  is never written** (3.13.0; 3.12.0 left out the first one only). `choiceCode` and `choiceDescription` stay on the item
+  (the item card's column and filter); a variant with a choice only, no size and no colour, has no description: its
+  name alone is shown (its code in the variant lists). The items saved before: `db/3.13.0/update.sql`, section
+  `zen-choice` (after `zen-first-choice` of 3.12.0), a headoffice before its stores; an order already sent keeps its line's text. NAV's
   `variantDescription` is not read: on ZEN's platform it is always the item description. A change of one of the three
   descriptions is a change of the item (the engine compares `variantDescription` with the other variant fields).
   `db/3.1.0/update.sql` had rebuilt (with the first choice) `item.variant_description` the same way for the items with a `nav_item_no`; brand `brandCode`; family and sub-family `familyCode`,
