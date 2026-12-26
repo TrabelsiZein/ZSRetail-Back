@@ -195,7 +195,9 @@ class PromotionLinkedRuleTest {
 		stored = null;
 		Promotion free = save(FREE + ",\"minimumAmount\":200" + gift);
 		assertEquals("200.0 1 1", free.getMinimumAmount() + " " + free.getMinimumQuantity() + " " + free.getFreeQuantity());
-		assertEquals("Dès un montant, avantage sur B", com.digithink.zsretail.core.eventlog.service.AdminEvents.describe(free).get("Type"));
+		java.util.Map<String, String> said = com.digithink.zsretail.core.eventlog.service.AdminEvents.describe(free);
+		assertEquals("Avantage sur d'autres articles", said.get("Type"), "the name of the form's card, its amount beside");
+		assertTrue(said.get("Montant minimum").startsWith("200"), said.toString());
 		String copied = json.writeValueAsString(PromotionCopyDTO.of(free));
 		assertTrue(copied.contains("\"minimumAmount\":200.0"), copied);
 		used = true;

@@ -34,6 +34,7 @@ import com.digithink.zsretail.core.service.PromotionsOfItem;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
 import com.digithink.zsretail.store.dto.ItemPromotionsExplanationDTO;
+import com.digithink.zsretail.store.dto.LinkedOfferDTO;
 import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
 import com.digithink.zsretail.store.service.PromotionCalculationService.ConventionRun;
 import com.digithink.zsretail.store.service.PromotionCalculationService.LinePricing;
@@ -167,6 +168,9 @@ final class PromotionExplanation {
 	 */
 	private static void linkedOffer(PromotionOfItemDTO row, PromotionGifts.Offer offer, LinePricing run) {
 		String did = null;
+		Double missing = run.gifts == null ? null : run.gifts.offers.stream()
+				.filter(said -> said.getPromotionId().equals(offer.promotion.getId())).map(LinkedOfferDTO::getMissingAmount)
+				.filter(java.util.Objects::nonNull).findFirst().orElse(null);
 		if (run.cart != null && run.gifts != null) {
 			for (Map.Entry<PromotionCalculationService.CartLine, Map<Long, String>> line : run.gifts.lines.entrySet()) {
 				did = line.getKey().self ? line.getValue().get(offer.promotion.getId()) : did;
@@ -176,9 +180,9 @@ final class PromotionExplanation {
 			row.setStatus(CART);
 		} else if (PromotionGifts.OWN_PRICE_BETTER.equals(did)) {
 			notApplied(row, betterThanItsRun(row, run.answer));
-		} else if (offer.byAmount() && (run.gifts == null || run.gifts.offers.stream().anyMatch(said -> said.getMissingAmount() != null
-				&& said.getPromotionId().equals(offer.promotion.getId())))) {
+		} else if (offer.byAmount() && (run.gifts == null || missing != null)) {
 			notApplied(row, Reason.AMOUNT_NOT_REACHED);
+			row.setMissingAmount(missing);
 		} else {
 			notApplied(row, offer.reaches(PromotionPartRole.GIFT, run.item) ? Reason.CROSS_PRODUCT_BENEFIT : Reason.CROSS_PRODUCT_BUY);
 		}

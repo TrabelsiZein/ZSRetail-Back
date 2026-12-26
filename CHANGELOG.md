@@ -36,8 +36,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   a typed discount counts for what it pays: the till sends `manualDiscountAmount` with `manualDiscount` on the cart's line. The
   form's example knows it (`docs/modules/promotion.md`, "Linked offers"). No DB script, no screen yet.
 - **For the screens of the linked offers**: `linkedOffers[].keptOwnPriceItemId` and `keptOwnPriceItemName` (the article that kept
-  its own price); `secondCondition: true` on the row of an offer "A + B gives C" in "the promotions of an item"; the names of
-  articles and of ERP numbers by list, `POST /item/names`, read only, a logged user (`docs/modules/promotion.md`).
+  its own price); `secondCondition: true` on the row of an offer "A + B gives C" in "the promotions of an item"; the ids and names of
+  articles, and the names of ERP numbers, by list, `POST /item/names`, read only, a logged user; `missingAmount` on the row
+  `AMOUNT_NOT_REACHED` of a store's promotions of an item; the event log names a linked offer "Avantage sur d'autres articles" (`docs/modules/promotion.md`).
 - **The new promotions in the lists and the reports, back end**: the promotions list has a filter `kind` (`PROGRESSIVE`,
   `LINKED`); a linked offer is found by the filter "by article" and by "the promotions of an item" (`linkedParts`: the parts that
   name it); `GET /admin/headoffice/store-options` says the stores too old for these kinds (`promotionKindsIgnored`), before the

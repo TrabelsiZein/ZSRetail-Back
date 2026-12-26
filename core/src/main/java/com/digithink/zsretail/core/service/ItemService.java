@@ -586,7 +586,7 @@ public class ItemService extends _BaseService<Item, Long> {
 	public ItemNamesDTO names(Collection<String> itemCodes, Collection<String> navItemNos) {
 		ItemNamesDTO names = new ItemNamesDTO();
 		rowsOf(itemCodes, itemRepository::findNamesByCode)
-				.forEach(row -> names.getItems().add(new ItemNamesDTO.ItemName((String) row[0], (String) row[1])));
+				.forEach(row -> names.getItems().add(new ItemNamesDTO.ItemName((Long) row[0], (String) row[1], (String) row[2])));
 		rowsOf(navItemNos, itemRepository::findNavItemNames)
 				.forEach(row -> names.getNavItems().add(new ItemNamesDTO.NavItemName((String) row[0], (String) row[1])));
 		return names;

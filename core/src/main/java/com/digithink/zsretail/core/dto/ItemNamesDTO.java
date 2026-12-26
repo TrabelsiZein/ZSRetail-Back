@@ -21,6 +21,7 @@ public class ItemNamesDTO {
 	@Data
 	@AllArgsConstructor
 	public static class ItemName {
+		private Long id;
 		private String code;
 		private String name;
 	}

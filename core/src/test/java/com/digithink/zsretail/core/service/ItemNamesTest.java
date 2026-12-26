@@ -36,6 +36,8 @@ class ItemNamesTest {
 	private ConventionTestBed bed;
 	private MockMvc mvc;
 	private ItemService service;
+	private Item belt;
+	private Item old;
 	/** The repository's calls: the method and how many values. */
 	private final List<String> calls = new ArrayList<>();
 
@@ -43,8 +45,8 @@ class ItemNamesTest {
 	void setUp() throws Exception {
 		bed = new ConventionTestBed();
 		bed.tx(() -> {
-			item("BELT", "Ceinture", null, true);
-			item("OLD", "Ancien article", null, false);
+			belt = item("BELT", "Ceinture", null, true);
+			old = item("OLD", "Ancien article", null, false);
 			item("N1~M", "Chemise M", "N1", true);
 			item("N1~S", "Chemise", "N1", false);
 			return null;
@@ -80,7 +82,7 @@ class ItemNamesTest {
 	@DisplayName("Items by their codes, inactive too; ERP numbers by their first name; a code no article has: not in the answer")
 	void names() throws Exception {
 		answer("{\"itemCodes\":[\"BELT\",\" OLD \",\"NONE\",\"\",null,\"belt\"],\"navItemNos\":[\"N1\",\"N9\"]}",
-				"{\"items\":[{\"code\":\"BELT\",\"name\":\"Ceinture\"},{\"code\":\"OLD\",\"name\":\"Ancien article\"}],"
+				"{\"items\":[{\"id\":" + belt.getId() + ",\"code\":\"BELT\",\"name\":\"Ceinture\"},{\"id\":" + old.getId() + ",\"code\":\"OLD\",\"name\":\"Ancien article\"}],"
 						+ "\"navItems\":[{\"navItemNo\":\"N1\",\"name\":\"Chemise\"}]}");
 		assertEquals("[findNamesByCode 3, findNavItemNames 2]", calls.toString(), "one query per list, each value once");
 	}
@@ -109,7 +111,7 @@ class ItemNamesTest {
 				.andExpect(status().isOk()).andExpect(content().json(expected, true));
 	}
 
-	private void item(String code, String name, String navItemNo, boolean active) {
+	private Item item(String code, String name, String navItemNo, boolean active) {
 		Item item = new Item();
 		item.setItemCode(code);
 		item.setName(name);
@@ -117,6 +119,7 @@ class ItemNamesTest {
 		item.setActive(active);
 		item.setUnitPrice(10.0);
 		bed.session.persist(item);
+		return item;
 	}
 
 	private static void set(Object target, Class<?> type, String name, Object value) throws Exception {

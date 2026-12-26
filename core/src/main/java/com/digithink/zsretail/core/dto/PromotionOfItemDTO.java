@@ -91,6 +91,11 @@ public class PromotionOfItemDTO {
 	/** The promotion that took the line instead, when one did (a more precise target, a higher priority...). */
 	private Long beatenById;
 	private String beatenByCode;
+	/**
+	 * 3.12.0, with the reason AMOUNT_NOT_REACHED: what the ticket still misses, in TND, as the cart says it
+	 * (LinkedOfferDTO.missingAmount). Absent: any other reason, and an article asked without a ticket (minimumAmount says it all).
+	 */
+	private Double missingAmount;
 
 	// ─── A head office's list ───
 

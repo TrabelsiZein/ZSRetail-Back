@@ -9,7 +9,7 @@ import com.digithink.zsretail.core.model.Promotion;
  */
 public enum PromotionKind {
 	PROGRESSIVE("Remise progressive par pièce"),
-	LINKED("Achetez A, avantage sur B");
+	LINKED("Avantage sur d'autres articles");
 
 	/** Its name in the event log, the one of the promotion form's card. */
 	private final String label;

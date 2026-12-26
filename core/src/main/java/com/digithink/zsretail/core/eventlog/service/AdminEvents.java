@@ -364,7 +364,7 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		m.put("Nom", p.getName());
 		// 3.12.0: a progressive promotion and a linked offer by their names, never a code; any other promotion as before
 		PromotionKind kind = PromotionKind.of(p);
-		m.put("Type", PromotionLinkedRule.byAmount(p) ? "Dès un montant, avantage sur B" : kind != null ? kind.getLabel() : p.getPromotionType() == null ? null : p.getPromotionType().name());
+		m.put("Type", kind != null ? kind.getLabel() : p.getPromotionType() == null ? null : p.getPromotionType().name());
 		m.put("Portée", kind == PromotionKind.LINKED ? "articles de l'offre" : p.getScope() == null ? null : p.getScope().name());
 		m.put("Article", p.getItem() != null ? p.getItem().getItemCode() : p.getNavItemNo());
 		m.put("Famille", p.getItemFamily() == null ? null : String.valueOf(p.getItemFamily().getId()));

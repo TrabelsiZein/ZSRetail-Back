@@ -27,7 +27,7 @@ public class PromotionListFilter {
 	@DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
 	private LocalDate to;
 	private PromotionType type;
-	/** 3.12.0: PROGRESSIVE or LINKED ("Achetez A, avantage sur B"), the kinds the type does not tell apart. */
+	/** 3.12.0: PROGRESSIVE or LINKED ("Avantage sur d'autres articles"), the kinds the type does not tell apart. */
 	private PromotionKind kind;
 	/** The target level. */
 	private PromotionScope scope;

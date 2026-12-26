@@ -245,7 +245,7 @@ class AdminEventsTest {
 		}
 		p.getParts().add(new PromotionPart(PromotionPartRole.GIFT, PromotionPartLevel.ITEM_FAMILY, "CEINT"));
 		Map<String, String> linked = AdminEvents.describe(p);
-		assertEquals("Achetez A, avantage sur B, articles de l'offre, une pièce offerte",
+		assertEquals("Avantage sur d'autres articles, articles de l'offre, une pièce offerte",
 				linked.get("Type") + ", " + linked.get("Portée") + ", " + linked.get("Avantage"));
 		assertEquals("article C1, article ERP C1, catégorie C1, division C1, famille C1, section C1, sous-famille C1",
 				linked.get("Articles à acheter"));

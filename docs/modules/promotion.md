@@ -1595,7 +1595,7 @@ own data and its own pass, but one price rule holds for both: one discount per p
   (`scope = LINKED`, `giftLabel`): `APPLIED` on the line that holds its percentage (and so is the promotion of its other pieces), `CART` on the line of its free piece,
   `NOT_APPLIED` with `SMALLER_DISCOUNT` (the line kept its own price), `CROSS_PRODUCT_BENEFIT` (the gift is not on this
   line) , `CROSS_PRODUCT_BUY` (the article only buys) or `AMOUNT_NOT_REACHED` (an offer by amount that is short; the
-  row's `minimumAmount` is its amount). Not listed: an offer to come, or out of its hours. No query more:
+  row's `minimumAmount` is its amount, `missingAmount` what the ticket still misses, as the cart says it; absent without a ticket). Not listed: an offer to come, or out of its hours. No query more:
   for a line priced alone the popup reads the offers in the query it already runs for the promotions to come
   (`PromotionsOfItem.linked`).
 - **Sale save**: a ticket that carries a linked offer is priced again (`MemberSaleCheck`): a gift above the server's (a
@@ -1612,8 +1612,8 @@ own data and its own pass, but one price rule holds for both: one discount per p
   than 3.12.0 does not know the scope: it never receives one (`HoPromotionService.needs312`, `storesTooOld`), and gets it
   by itself at the first heartbeat after its upgrade.
 - **The journal**: "Articles à acheter", "Articles du cadeau", "Libellé du cadeau" in a promotion's event, each article with its
-  level in words ("famille CEINT"). The type is a name, never a code: "Achetez A, avantage sur B", or "Dès un montant, avantage sur B" with its
-  amount; a progressive promotion
+  level in words ("famille CEINT"). The type is a name, never a code: "Avantage sur d'autres articles" for the three offers, as the form's card (the
+  amount of an offer by amount is its "Montant minimum"); a progressive promotion
   "Remise progressive par pièce", its steps "2e pièce 10 %, 3e pièce 30 %" (`PromotionKind`).
 - **The promotions report**: `promotionKind` on each row (`LINKED`, `PROGRESSIVE`, null for any other): the screen shows its
   name in place of `promotionType`'s.
@@ -1621,7 +1621,7 @@ own data and its own pass, but one price rule holds for both: one discount per p
   of any part; there its row says the parts that name the article (`linkedParts`: `BUY`, `BUY_2`, `GIFT`), as in the popup;
   `secondCondition: true` on the row of an offer "A + B gives C", whichever part names the article (absent on any other row).
 - **The names of its articles** (an offer keeps codes only): `POST /item/names {itemCodes: [...], navItemNos: [...]}` answers
-  `{items: [{code, name}], navItems: [{navItemNo, name}]}`, in a store and in a headoffice, inactive articles too. A code no
+  `{items: [{id, code, name}], navItems: [{navItemNo, name}]}`, in a store and in a headoffice, inactive articles too. A code no
   article has is not in the answer; the codes come back as the articles have them, in no order (compare without the case). One
   query per list that has a value, one more for each 2,000 values (SQL Server's limit). It writes nothing: a logged user, no
   other right, as `GET /item/lookup`.

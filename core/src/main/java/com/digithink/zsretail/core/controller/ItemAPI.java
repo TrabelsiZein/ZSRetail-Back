@@ -473,7 +473,7 @@ public class ItemAPI extends _BaseController<Item, Long, ItemService> {
 	}
 
 	/**
-	 * 3.12.0: POST /item/names {itemCodes, navItemNos}: {items: [{code, name}], navItems: [{navItemNo, name}]}. Read only (a
+	 * 3.12.0: POST /item/names {itemCodes, navItemNos}: {items: [{id, code, name}], navItems: [{navItemNo, name}]}. Read only (a
 	 * POST because an offer may name hundreds of articles): a logged user, as GET /item/lookup; both applications.
 	 */
 	@PostMapping("/names")
