@@ -409,6 +409,8 @@ ticket emptied by them, cancelled by the server, keeps its user. The setting off
   alone, then the screens of those cases. A drawer that cannot be taken (somebody quicker) never refuses the sign-in. The
   login by password takes no drawer.
 - The way chosen (Badge | Mot de passe) is kept on the POS machine (`localStorage` `loginMode`), the badge first.
+- 3.13.0: a badge scanned on the "Mot de passe" side signs in as from the scan zone, where the badge is offered; the same in the
+  window that takes the drawer. How: `pos-management-access.md`, "A badge scanned on the password side".
 
 **The sessions report**: `GET /report/sessions` answers `{rows, totalSessions}`. Per cashier, a session shared by several is in
 the row of each and once in the total (`SessionReport.vue`); the other groupings compute their total as before.

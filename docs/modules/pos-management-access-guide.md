@@ -20,7 +20,8 @@ En haut de la fenêtre, le choix **« Badge | Mot de passe »** (quand le magasi
 du dernier mode utilisé ; la première fois, elle s'ouvre sur le badge.
 
 - **Badge** : la zone « Scannez votre badge » est prête dès l'ouverture : passez le badge sur le lecteur. Si la zone
-  indique « Touchez ici, puis passez le badge. », touchez-la d'abord.
+  indique « Touchez ici, puis passez le badge. », touchez-la d'abord. Un badge passé alors que « Mot de passe » est
+  affiché est lu aussi.
 - **Mot de passe** : un responsable connecté à la caisse saisit seulement son mot de passe (« Un autre utilisateur ? »
   pour entrer sous un autre nom) ; sur la caisse d'un caissier, saisissez l'identifiant et le mot de passe de celui qui
   entre.

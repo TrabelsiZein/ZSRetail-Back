@@ -110,7 +110,7 @@ answers, which gives the same line when an item has one line.
   0, an amount too small for 0.001, an item without price). A keypad (the payment keypad's keys and C) types into the
   last box focused, the quantity at first; the floating keyboard of the till stays as it is (its feature flag is off
   and it follows only the scan and search fields). Validate is off until the choice is good; Cancel adds nothing.
-- **A scan while the popup is open** (`onBulkScanKeydown`, rule `watchScanKey`): a scanner types its characters a few
+- **A scan while the popup is open** (`onBulkScanKeydown`, rule `watchScanKey` of `libs/scan-keys.js`): a scanner types its characters a few
   ms apart, then Enter; a character within 30 ms of the previous one continues a burst, and 4 of them (or 3 then a fast
   Enter) make a scan. Nothing is kept out before that: once the burst is a scan, the boxes are put back as they were
   before its first character (its first 3 characters stay in a box a few ms), its later keys are kept out, its Enter is

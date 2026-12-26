@@ -444,6 +444,13 @@ Zein's decisions of 2026-12-05.
   prevented), and choosing "Badge" or a refusal gives the field the focus at once and again 150 ms later
   (`focusSoon`): a scan never goes to the tab. In the browsers without the masked text field, the password field is
   `autocomplete="new-password"`.
+- **A badge scanned on the password side** (3.13.0) is a badge too, where the store accepts it. `badgeScanReader` of
+  `libs/scan-keys.js` reads the keys before the fields: characters at most 30 ms apart, known to be a scan at the 4th (or at a
+  fast Enter after 3). The fields go back to what they had (the first three characters may show for a few hundredths of a second),
+  the whole code goes to `identify(badgeBody(code))`, never as a password. No Enter within 120 ms: a person, their keys go into the
+  field. The side shown and the one remembered do not change; refused, the fields stay filled and the field in use has the
+  focus again. The same in the drawer window (`DrawerIdentification.vue`) and on the login page (`BadgeSignIn.vue`,
+  `besideFields`). `tools/badge-on-password-check.mjs`.
 - **The call**: `POST /pos-access` `{mode: "BADGE", badgeCode}` (`badgeBody`: the code trimmed) with the signed-in
   user's token. The field is emptied as the call leaves: the code is kept nowhere. A visit starts as by password; **the
   host's own badge** is the same user (`sameUser: true`, no token): he keeps his own token and leaves the till mode for
