@@ -221,7 +221,11 @@ class PromotionLinkedAmountEngineTest {
 		assertEquals("NOT_APPLIED AMOUNT_NOT_REACHED 200.0 missing 20.0", popup(5, lines));
 		assertEquals(20.0, cart(lines).getLinkedOffers().get(0).getMissingAmount(), "as the cart says it");
 		assertEquals("NOT_APPLIED AMOUNT_NOT_REACHED 200.0", popup(5), "no ticket: nothing is missing yet");
-		assertEquals("NOT_APPLIED AMOUNT_NOT_REACHED 200.0 missing 200.0", popup(5, line(5, 1)), "the piece itself never counts");
+		assertEquals("NOT_APPLIED AMOUNT_NOT_REACHED 200.0 missing 200.0", popup(5, line(5, 1)), "one line: the piece itself never counts");
+		assertEquals("APPLIED null 200.0", popup(5, 8, line(5, 8)), "one line of 8 pieces at 30: its 7 others pay 210, the cart gives one");
+		assertEquals(1, cart(line(5, 8)).getLinkedOffers().get(0).getGiven());
+		assertEquals("NOT_APPLIED AMOUNT_NOT_REACHED 200.0 missing 20.0", popup(5, 7, line(5, 7)));
+		assertEquals(20.0, cart(line(5, 7)).getLinkedOffers().get(0).getMissingAmount());
 		assertEquals("APPLIED null 200.0", popup(5, line(1, 1), line(2, 1), line(5, 1)));
 		assertEquals("NOT_APPLIED CROSS_PRODUCT_BENEFIT 200.0", popup(7, line(9, 1), line(5, 1), line(7, 1)), "the gift is the piece at 30");
 		offer.setActive(false);
@@ -230,7 +234,11 @@ class PromotionLinkedAmountEngineTest {
 	}
 
 	private String popup(long item, CartItemDTO... lines) {
-		PromotionOfItemDTO row = f.engine.explainItemPromotions(item, BigDecimal.ONE, null, codes(), Arrays.asList(lines), null, null)
+		return popup(item, 1, lines);
+	}
+
+	private String popup(long item, int quantity, CartItemDTO... lines) {
+		PromotionOfItemDTO row = f.engine.explainItemPromotions(item, BigDecimal.valueOf(quantity), null, codes(), Arrays.asList(lines), null, null)
 				.getPromotions().stream().filter(one -> offer.getId().equals(one.getPromotionId())).findFirst().get();
 		return row.getStatus() + " " + row.getReason() + " " + row.getMinimumAmount()
 				+ (row.getMissingAmount() == null ? "" : " missing " + row.getMissingAmount());

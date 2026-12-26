@@ -193,6 +193,11 @@ final class PromotionGifts {
 	 * priced as a cart, so that its own pieces may be given, or the piece to add is told. Null: priced alone, as before.
 	 */
 	List<CartLine> lineAlone(List<CartCalculateRequestDTO.CartItemDTO> sent, Reads reads) {
+		return lineAlone(sent, null, null, reads);
+	}
+
+	/** The same for the promotions of an item: self, the item asked, with its own quantity (as cartLines); null: the cart pass. */
+	List<CartLine> lineAlone(List<CartCalculateRequestDTO.CartItemDTO> sent, Item self, BigDecimal selfQuantity, Reads reads) {
 		if (reads.linked == null || reads.linked.isEmpty() || sent == null) {
 			return null;
 		}
@@ -202,11 +207,14 @@ final class PromotionGifts {
 			return null;
 		}
 		CartCalculateRequestDTO.CartItemDTO one = usable.get(0);
-		Item item = engine.itemRepository.findById(one.getItemId()).orElse(null);
+		if (self != null && !self.getId().equals(one.getItemId())) {
+			return null;
+		}
+		Item item = self != null ? self : engine.itemRepository.findById(one.getItemId()).orElse(null);
 		if (item == null) {
 			return null;
 		}
-		CartLine alone = new CartLine(item, one.getQuantity(), PromotionCalculationService.priceOf(one, item), 0, false,
+		CartLine alone = self != null ? new CartLine(self, selfQuantity, PromotionCalculationService.priceOf(one, self), 0, true) : new CartLine(item, one.getQuantity(), PromotionCalculationService.priceOf(one, item), 0, false,
 				one.isManualDiscount(), one.getManualDiscountAmount());
 		int pieces = alone.pieces();
 		if (reads.linked.stream().noneMatch(offer -> offer.byAmount() // its piece (what is missing), or the amount (a piece to add)

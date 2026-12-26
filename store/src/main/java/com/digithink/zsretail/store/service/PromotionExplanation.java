@@ -90,8 +90,15 @@ final class PromotionExplanation {
 			}
 			reached.putIfAbsent(p.getId(), p);
 		}
-		// 3.12.0: in a cart, the "buy A, get B" the price call did not read: the line as the cart pass prices it
-		LinePricing run = called.cart == null || called.offersRead ? called
+		// 3.12.0: in a cart, the "buy A, get B" the price call did not read: the line as the cart pass prices it;
+		// the same for a cart of one line a linked offer speaks of (PromotionGifts.lineAlone): its gift, or what is missing
+		boolean aloneWithOffer = false;
+		if (called.cart == null && cartLines != null && !linkedInForce.isEmpty()) {
+			linkedInForce.sort(Comparator.comparingInt(PromotionRules::priority).thenComparing(PromotionRules.OLDEST_LAST).reversed());
+			called.reads.linked = engine.gifts.offers(linkedInForce, called.codes, now, called.reads);
+			aloneWithOffer = engine.gifts.lineAlone(cartLines, item, called.quantity, called.reads) != null;
+		}
+		LinePricing run = !aloneWithOffer && (called.cart == null || called.offersRead) ? called
 				: engine.priceLine(itemId, quantity, customerId, appliedCodes, cartLines, conventionCardNumber, loyaltyMemberId, called.reads,
 						true);
 		PriceCalculateResponseDTO answer = run.answer;

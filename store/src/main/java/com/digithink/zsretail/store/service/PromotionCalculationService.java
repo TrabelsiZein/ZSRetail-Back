@@ -266,6 +266,9 @@ public class PromotionCalculationService {
 		ConventionRun convention = conventionOf(conventionCardNumber, reads.today);
 		Predicate<Promotion> member = memberPoolOf(loyaltyMemberId, reads.today);
 		List<CartLine> lines = cartLines(cartLines, item, qty, reads);
+		if (lines == null && again != null) {
+			lines = gifts.lineAlone(cartLines, item, qty, reads); // 3.12.0: as the cart pass, for a linked offer
+		}
 
 		// Delegate SalesPrice / SalesDiscount to existing PricingService
 		PricingResult pricingResult = reading.pricing(item, qty, reads);
