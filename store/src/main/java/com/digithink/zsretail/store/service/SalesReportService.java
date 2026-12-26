@@ -409,7 +409,8 @@ public class SalesReportService {
 
         // --- Query 1: line-level promotion usage ---
         // 3.12.0: the free pieces' line too (100 %): what they are worth, VAT included, is its discount and the paid line has none
-        // for it, so nothing counts twice; the ticket counts once (DISTINCT)
+        // for it, so nothing counts twice; the ticket counts once (DISTINCT). A line whose pieces are all free is saved with a paid
+        // line of quantity 0 beside the free one: it holds no amount, and its own promotion gave nothing (left out)
         String lineJpql =
                 "SELECT p.code, p.name, p.promotionType, " +
                 "COUNT(DISTINCT sl.salesHeader.id), " +
@@ -420,6 +421,7 @@ public class SalesReportService {
                 "FROM SalesLine sl JOIN sl.promotion p " +
                 "WHERE sl.salesHeader.status = 'COMPLETED' " +
                 "AND sl.salesHeader.salesDate BETWEEN :from AND :to " +
+                "AND sl.quantity <> 0 " +
                 "GROUP BY p.id, p.code, p.name, p.promotionType, p.benefitType";
 
         for (Object[] r : (List<Object[]>) em.createQuery(lineJpql)

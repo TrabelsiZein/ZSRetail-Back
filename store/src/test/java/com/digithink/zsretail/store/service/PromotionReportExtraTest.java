@@ -131,6 +131,21 @@ class PromotionReportExtraTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0: B with its own promotion, all its pieces free under another offer (a paid line of quantity 0 beside the free"
+			+ " line): the offer counts one ticket, B's own promotion is not in the report")
+	void allPiecesFree() {
+		session.beginTransaction();
+		Promotion offer = promotion("OFFER");
+		Promotion own = promotion("OWN20");
+		SalesHeader t = ticket(day(5), TransactionStatus.COMPLETED, 100.0);
+		line(t, null, null, 0.0, 100.0, null); // A, bought
+		line(t, own, 20.0, 0.0, 0.0, null).setQuantity(BigDecimal.ZERO); // B, no piece to pay
+		line(t, offer, 100.0, 100.0, 0.0, null); // B, its free piece
+		session.getTransaction().commit();
+		assertEquals("[OFFER 1 100.0 100.0 | 0.0]", rows(day(5), day(5)));
+	}
+
+	@Test
 	@DisplayName("3.12.0: a ticket promotion's turnover leaves the fiscal stamp out: 999, not 1,000; the discount as it is")
 	void stamp() {
 		session.beginTransaction();
@@ -207,11 +222,11 @@ class PromotionReportExtraTest {
 		return t;
 	}
 
-	private static void line(SalesHeader t, Promotion p, Double percentage, double discount, double ttc, Double extra) {
-		line(t, p, percentage, discount, ttc, extra, item);
+	private static SalesLine line(SalesHeader t, Promotion p, Double percentage, double discount, double ttc, Double extra) {
+		return line(t, p, percentage, discount, ttc, extra, item);
 	}
 
-	private static void line(SalesHeader t, Promotion p, Double percentage, double discount, double ttc, Double extra, Item item) {
+	private static SalesLine line(SalesHeader t, Promotion p, Double percentage, double discount, double ttc, Double extra, Item item) {
 		SalesLine l = new SalesLine();
 		l.setSalesHeader(t);
 		l.setItem(item);
@@ -227,5 +242,6 @@ class PromotionReportExtraTest {
 		l.setPromotionExtraPercentage(extra == null ? null : 20.0);
 		l.setPromotionExtraAmount(extra);
 		session.persist(l);
+		return l;
 	}
 }

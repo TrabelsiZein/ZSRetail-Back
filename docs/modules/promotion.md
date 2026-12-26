@@ -69,7 +69,7 @@
 - **`service/SalesHeaderService.java`**:
   - `processCompleteSale()`: persists `discountSource` + `promotion` on header and each line; creates FREE_QUANTITY free lines (discountPercentage=100, lineTotalIncludingVat=0, discountSource=PROMOTION)
   - `completePendingSale()`: mirrored to match `processCompleteSale` — same discountSource/promotionId persistence and free line creation
-- **`service/ReportService.java`** — added `getPromotionReport(dateFrom, dateTo)`: two JPQL queries (line-level + header-level), merged by promotionCode, sorted by totalDiscount DESC. 3.12.0: the free pieces' line counts, its `discountAmount` being what the pieces are worth VAT included (tickets before 3.1.0 stored it before VAT); the paid line has no discount for them, the ticket counts once. A ticket promotion's turnover is without the fiscal stamp's line
+- **`service/ReportService.java`** — added `getPromotionReport(dateFrom, dateTo)`: two JPQL queries (line-level + header-level), merged by promotionCode, sorted by totalDiscount DESC. 3.12.0: the free pieces' line counts, its `discountAmount` being what the pieces are worth VAT included (tickets before 3.1.0 stored it before VAT); the paid line has no discount for them, the ticket counts once. A paid line of quantity 0 (all the pieces of the line free) is left out: its own promotion gave nothing. A ticket promotion's turnover is without the fiscal stamp's line
 - **`controller/ReportAPI.java`** — added `GET /report/promotions?dateFrom=&dateTo=`
 
 ### FREE_QUANTITY Lines
@@ -171,7 +171,7 @@ Tests: `PromotionAllItemsScopeTest` (`freeTable`: buy 2 get 1 and buy 3 get 2, t
   - 4 summary cards: promotions used, ticket uses, total discount given, revenue influenced
   - Bar chart (top 15 by discount, orange)
   - Table: code, name, type badge, nbTickets, totalDiscount, revenueInfluenced, discountRate (%)
-  - Export Excel + Print
+  - Export Excel (the type named as in the table, the amounts numbers of 3 decimals) + Print
 
 ### Frontend — Modified Files
 

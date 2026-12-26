@@ -77,7 +77,6 @@ Logged 2026-12-24. The back end and the front are built (`docs/modules/promotion
 - **A line whose pieces are all free goes to the ERP twice**: the sale saves a paid line of quantity 0 beside the free line, and the ticket
   export sends both. The receipt no longer prints the first one. **To check with Business Central before ZEN sends its tickets**: does it
   accept a quantity of 0?
-- **Promotions report: the promotion of such a line (all its pieces free) counts one ticket too many.**
 - **An item's own discount raised or started while the cart is open is not detected on a "buy N, get M free" line**, nor on a "buy A,
   get B" line with free pieces priced before the discount started: the sale passes at the price of before, without a message.
 - **A "buy N, get M free" always wins over an ERP discount**, as before 3.12.0, even when the ERP's would pay less: 2 at 100, "1+1", the
@@ -234,21 +233,13 @@ per item in place of the ERP's. A fix would look at the line's discount too (`Lo
 To decide before building: what a return of one piece of such an offer gives back, and whether they may be for members or a
 convention.
 
-### Promotions report: free pieces count 0 TND of discount
-
-A promotion that gives free pieces shows its tickets with a total discount of 0: the value of the pieces given is not counted.
-
 ### Three imports load the whole Excel file before counting its lines
 
 `ConventionCardExcel`, `PromotionItemsImport` and `DataImportService`: a small file with very many rows can take more than 1 GB of
 memory. `XlsxFirstSheet` (core) reads a sheet as a stream and stops at the limit: the discounts per item use it since 3.12.0.
 
-### Two points of the review of 3.11.0 (E and F)
+### A point of the review of 3.11.0 (F)
 
-- **E. The server never corrects an old fixed amount with "Remise supplémentaire".** The discount depends on the quantity. Two pieces
-  at 100, "30 TND off" then 20 %: discount 64. The quantity goes down to 1 while the line's price call, the cart pass and the pass
-  of "Paiement" all fail, then the sale goes through: the till keeps 64 and the customer pays 36 instead of 56. The server only
-  writes a WARN line (`SalesHeaderService`, the extra kept on the sale line). It needs three failed requests in a row.
 - **F. Three small points, no wrong amount.** (1) A recalled line can carry both a percentage and an amount until the cart pass
   runs: the till's line total then takes the amount first (`ItemSelection.vue`), the payment page and the server the percentage.
   (2) `GET /promotion` returns three more fields, null for a promotion without an extra. (3) The server adds up the free pieces of
