@@ -174,10 +174,24 @@ public class SessionReportService {
 
 		Double expectedCash = !open && session.getRealCash() != null ? session.getRealCash()
 				: cashierSessionService.getExpectedCash(session.getId());
+		// 3.12.0: the credit of an exchange stays in PAIEMENTS, it is not expected (ExchangeCredits): a method that took
+		// only credits has no line in CONTRÔLE, unless it was counted
+		Set<Long> creditsOnly = ExchangeCredits.onlyMethodIds(payments);
+		Map<String, Double> credits = new HashMap<>();
+		Set<String> notExpected = new HashSet<>();
+		for (Payment payment : payments) {
+			if (ExchangeCredits.is(payment) && payment.getPaymentMethod() != null) {
+				String key = methods.add(payment.getPaymentMethod());
+				credits.merge(key, payment.getTotalAmount() != null ? payment.getTotalAmount() : 0.0, Double::sum);
+				if (creditsOnly.contains(payment.getPaymentMethod().getId())) {
+					notExpected.add(key);
+				}
+			}
+		}
 		Map<String, Double> expected = new HashMap<>();
 		for (Map.Entry<String, Double> e : paid.entrySet()) {
-			if (!methods.isCash(e.getKey())) {
-				expected.put(e.getKey(), e.getValue());
+			if (!methods.isCash(e.getKey()) && !notExpected.contains(e.getKey())) {
+				expected.put(e.getKey(), e.getValue() - credits.getOrDefault(e.getKey(), 0.0));
 			}
 		}
 		expected.put(methods.cashKey(), expectedCash != null ? expectedCash : 0.0);

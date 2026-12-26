@@ -123,8 +123,10 @@ class ConsolidatedSalesServiceTest {
 							.filter(t -> t.getStore().getId().equals(args[0]) && args[1].equals(t.getSessionNumber())
 									&& ((Collection<?>) args[2]).contains(t.getStatus()))
 							.flatMap(t -> t.getPayments().stream().map(p -> new Object[] { t.getId(),
-									p.getPaymentMethodCode(), p.getPaymentMethodName(), p.getAmount() }))
+									p.getPaymentMethodCode(), p.getPaymentMethodName(), p.getAmount(), p.getId() }))
 							.collect(Collectors.toList());
+				case "exchangeCreditsBySession":
+					return new ArrayList<>(); // no exchange here: ExchangeCreditSessionsTest, the query itself
 				case "salesBetween":
 					List<HoTicket> sold = ticketTable.stream().filter(t -> !t.getSalesDate().isBefore((LocalDateTime) args[0])
 							&& t.getSalesDate().isBefore((LocalDateTime) args[1])

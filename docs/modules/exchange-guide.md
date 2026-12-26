@@ -77,7 +77,10 @@ de nouveaux articles, le droit « Vider le panier » est demandé).
   paiement « Échange » ne peut pas changer de mode de paiement (« Crédit d'échange : non modifiable »), et aucun
   paiement d'un ticket d'échange ne peut devenir un bon de retour.
 - **Tickets X et Z** : dans le bloc des retours, la ligne **« dont échanges (n) »** avec le crédit des échanges (déjà
-  compté dans les retours en bon : les totaux ne changent pas).
+  compté dans les retours en bon : les totaux ne changent pas). Le crédit reste dans les paiements, il n'est pas dans le contrôle.
+- **Clôture de la session** : le crédit d'un échange n'est pas à compter, il n'y a aucun papier dans le tiroir. Le montant
+  attendu et l'écart ne le contiennent pas. Si la session n'a que des échanges, « Bon de Retour » n'est pas demandé. Un vrai bon de
+  retour papier se compte comme avant. Le détail de la session indique « Crédit d'échange (n), non compté » avec le montant.
 - **Journal du jour** et **détail d'une session** : la marque « Échange » sur le retour et le nouveau ticket.
 - **Headoffice** : les pages Tickets et Retours du headoffice montrent la même marque, avec le numéro de l'autre document (un
   headoffice plus ancien ignore simplement ces informations).

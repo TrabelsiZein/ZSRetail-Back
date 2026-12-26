@@ -669,7 +669,8 @@ class ExchangeServiceTest {
 		List<Payment> paid = paymentsOf(result.getSale());
 		assertEquals(Arrays.asList(voucherMethod, card), paid.stream().map(Payment::getPaymentMethod).collect(Collectors.toList()));
 		assertEquals(Arrays.asList(100.0, 30.0), paid.stream().map(Payment::getTotalAmount).collect(Collectors.toList()));
-		assertEquals(Boolean.TRUE, paid.get(0).getExchangeCredit());
+		assertEquals(Boolean.TRUE, paid.get(0).getExchangeCredit(), "always the ticket's first payment: the head office's"
+				+ " copies carry no mark and are read so (HoTicketRepository.exchangeCreditsBySession)");
 		assertNull(paid.get(1).getExchangeCredit(), "the customer's payment is not the credit");
 		assertEquals(130.0, result.getSale().getPaidAmount(), 1e-9);
 		assertEquals(TransactionStatus.COMPLETED, result.getVoucher().getStatus());

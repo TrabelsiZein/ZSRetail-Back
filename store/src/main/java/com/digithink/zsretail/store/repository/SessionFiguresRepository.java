@@ -29,6 +29,16 @@ public interface SessionFiguresRepository extends Repository<CashierSession, Lon
 	List<Object[]> saleAmounts(@Param("ids") Collection<Long> ids,
 			@Param("excludedStatuses") Collection<TransactionStatus> excludedStatuses);
 
+	/**
+	 * 3.12.0: [session id, amount, its ticket's user's id] of the exchange credits of these sessions (the payments marked
+	 * exchangeCredit, whatever their method), the tickets of saleAmounts, by id: in the tickets' totals, never counted.
+	 */
+	@Query("SELECT s.cashierSession.id, p.totalAmount, s.createdByUser.id FROM Payment p JOIN p.salesHeader s"
+			+ " WHERE s.cashierSession.id IN :ids AND p.exchangeCredit = true"
+			+ " AND (s.status IS NULL OR s.status NOT IN :excludedStatuses) ORDER BY p.id")
+	List<Object[]> exchangeCredits(@Param("ids") Collection<Long> ids,
+			@Param("excludedStatuses") Collection<TransactionStatus> excludedStatuses);
+
 	/** [session id, returnType, totalReturnAmount, its own user's id] of the returns of these sessions, by id. */
 	@Query("SELECT r.cashierSession.id, r.returnType, r.totalReturnAmount, r.createdByUser.id FROM ReturnHeader r"
 			+ " WHERE r.cashierSession.id IN :ids ORDER BY r.id")

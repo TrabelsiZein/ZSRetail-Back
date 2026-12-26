@@ -10,8 +10,10 @@ report is in the conversation of that day; what it decided is below.
 - No new payment method. An exchange is a return of type `RETURN_VOUCHER` (the existing `processReturn`) whose voucher
   pays the new sale at once (the existing `processCompleteSale`, a payment of type `RETURN_VOUCHER`), both in one
   transaction (both or nothing) and linked. The voucher is not printed, unless a rest stays on it (voucher allowed).
-- The ERP, the session closing, the tickets X and Z need no change: the voucher payment is never sent
-  (`SessionExportService.sentToErp`), the voucher return is counted as such.
+- The ERP, the tickets X and Z need no change: the voucher payment is never sent
+  (`SessionExportService.sentToErp`), the voucher return is counted as such. The session closing did: the credit was
+  expected like a paper voucher, a false shortage at every closing. Corrected in 3.12.0: the closing counts only the
+  difference really paid (`docs/modules/cash-sessions.md`, "The credit of an exchange").
 - The credit: what was really paid for the returned items, as a return computes it. The new items: a normal sale.
 
 ## Decisions (2026-12-12)
@@ -151,7 +153,8 @@ The screen test of step 1 on store B (2026-12-12) passed; its five fixes and par
   return voucher on an exchange ticket (409 `EXCHANGE_CREDIT_PAYMENT_LOCKED`, fr / en / ar), before anything is
   written; the generic voucher refusals stay as they were for other tickets.
 - Tickets X / Z: `Returns.exchangeCount` / `exchangeAmount`, printed "dont échanges (n)" with the credit, only when
-  there is one. The exchange's return stays counted where it was (a voucher return): no total changes.
+  there is one. The exchange's return stays counted where it was (a voucher return): no total changes. 3.12.0: CONTRÔLE
+  no longer expects the credit.
 - Day journal (screen, print): `JournalLine.exchange` true on the return and the new ticket (absent otherwise; the
   Excel export unchanged). Session details: `exchangesCount`, `exchangesAmount` under the returns count. Live cash
   and the cash differences show no documents: nothing added.

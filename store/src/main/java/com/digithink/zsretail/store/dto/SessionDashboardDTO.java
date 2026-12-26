@@ -86,13 +86,15 @@ public class SessionDashboardDTO {
 	}
 
 	/**
-	 * 3.2.0: {@code scannedFaceGap} = the session's scanned tickets' face total - their net (deduction + excess kept). A
-	 * scanned-tickets method is declared at its face total and the sales hold its net: the system side gets the gap, so the
-	 * list's differences follow the session details' rule (face against face) and a right count reads 0.
+	 * 3.2.0: {@code systemExtra} = what the system side adds to opening + sales - simple returns. The session's scanned
+	 * tickets' face total - their net (deduction + excess kept): a scanned-tickets method is declared at its face total and
+	 * the sales hold its net, so the list's differences follow the session details' rule (face against face) and a right
+	 * count reads 0. The cash movements' net. Less, 3.12.0, the credits of the exchanges: the sales hold them, nobody can
+	 * count them.
 	 */
 	public static SessionDashboardDTO fromEntity(CashierSession session, Long salesCount, Double totalSalesAmount,
 			Long returnsCount, Double totalReturnsAmount, Double simpleReturnsAmount, Double voucherReturnsAmount,
-			Double calculatedRealCash, double scannedFaceGap) {
+			Double calculatedRealCash, double systemExtra) {
 		SessionDashboardDTO dto = new SessionDashboardDTO();
 		dto.setId(session.getId());
 		dto.setSessionNumber(session.getSessionNumber());
@@ -125,7 +127,7 @@ public class SessionDashboardDTO {
 		double openingCashVal = session.getOpeningCash() != null ? session.getOpeningCash() : 0.0;
 		double salesVal = totalSalesAmount != null ? totalSalesAmount : 0.0;
 		double simpleRetVal = simpleReturnsAmount != null ? simpleReturnsAmount : 0.0;
-		double totalSystemAmount = openingCashVal + salesVal - simpleRetVal + scannedFaceGap;
+		double totalSystemAmount = openingCashVal + salesVal - simpleRetVal + systemExtra;
 		if (session.getPosUserClosureCash() != null) {
 			dto.setCashDifference(com.digithink.zsretail.core.utils.Quantities.roundAmount(session.getPosUserClosureCash() - totalSystemAmount));
 		}

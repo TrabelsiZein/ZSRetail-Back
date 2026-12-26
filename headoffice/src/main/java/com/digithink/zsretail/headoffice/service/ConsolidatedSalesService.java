@@ -245,7 +245,7 @@ public class ConsolidatedSalesService {
 				counts.add(row);
 			}
 			detail.put("counts", counts);
-			putPaymentSummary(detail, session);
+			putPaymentSummary(detail, session, totals.exchangeCreditPayments);
 			List<Map<String, Object>> byCashier = salesByCashier(session);
 			if (byCashier.size() > 1) { // 3.9.0, "passation de caisse": one cashier, nothing added
 				detail.put("salesByCashier", byCashier);
@@ -317,7 +317,7 @@ public class ConsolidatedSalesService {
 	 * for it): it goes to the head office's CLIENT_ESPECES method, which is also the row whose system amount is the
 	 * session's realCash. Puts paymentSummary and hasPerMethodRespClosure.
 	 */
-	private void putPaymentSummary(Map<String, Object> detail, HoSession session) {
+	private void putPaymentSummary(Map<String, Object> detail, HoSession session, Set<Long> exchangeCreditPayments) {
 		PaymentMethod especeMethod = paymentMethods.findByType(PaymentMethodType.CLIENT_ESPECES).orElse(null);
 		String especeCode = especeMethod != null ? especeMethod.getCode() : null;
 
@@ -325,6 +325,9 @@ public class ConsolidatedSalesService {
 		Map<String, String> codeToName = new LinkedHashMap<>();
 		Map<String, Set<Long>> codeToTicketIds = new LinkedHashMap<>();
 		Map<String, Double> codeToRawAmount = new LinkedHashMap<>();
+		// 3.12.0: the credits of the exchanges apart, as on the store: shown on their method's row, not expected
+		Map<String, Double> codeToExchangeCredit = new LinkedHashMap<>();
+		Map<String, Long> codeToExchangeCredits = new LinkedHashMap<>();
 		for (Object[] row : tickets.paymentsBySession(session.getStore().getId(), session.getSessionNumber(),
 				FINISHED_TICKETS)) {
 			String code = (String) row[1];
@@ -332,6 +335,11 @@ public class ConsolidatedSalesService {
 				continue; // as on the store: a payment without a method is not summarised
 			}
 			codeToName.put(code, (String) row[2]);
+			if (exchangeCreditPayments.contains(longOf(row[4]))) {
+				codeToExchangeCredit.merge(code, doubleOf(row[3]), Double::sum);
+				codeToExchangeCredits.merge(code, 1L, Long::sum);
+				continue;
+			}
 			codeToTicketIds.computeIfAbsent(code, k -> new HashSet<>()).add((Long) row[0]);
 			codeToRawAmount.merge(code, doubleOf(row[3]), Double::sum);
 		}
@@ -373,6 +381,7 @@ public class ConsolidatedSalesService {
 
 		Set<String> allCodes = new LinkedHashSet<>();
 		allCodes.addAll(codeToTicketIds.keySet());
+		allCodes.addAll(codeToExchangeCredits.keySet());
 		allCodes.addAll(posClosureByCode.keySet());
 		allCodes.addAll(respClosureByCode.keySet());
 
@@ -421,6 +430,12 @@ public class ConsolidatedSalesService {
 			boolean hasClosure = posClosureByCode.containsKey(code) || respClosureByCode.containsKey(code);
 			row.put("countOnly", !hasSystem && hasClosure);
 			row.put("systemOnly", hasSystem && !hasClosure);
+			if (codeToExchangeCredits.containsKey(code)) { // absent without any, as on the store
+				row.put("exchangeCreditAmount",
+						com.digithink.zsretail.core.utils.Quantities.roundAmount(codeToExchangeCredit.get(code)));
+				row.put("exchangeCreditCount", codeToExchangeCredits.get(code));
+				row.put("exchangeCreditOnly", !codeToRawAmount.containsKey(code));
+			}
 			paymentSummary.add(row);
 		}
 		detail.put("paymentSummary", paymentSummary);
@@ -563,7 +578,8 @@ public class ConsolidatedSalesService {
 		// send its scanned tickets' expected values (scannedFaceGap null)
 		double system = (session.getOpeningCash() == null ? 0.0 : session.getOpeningCash()) + totals.salesAmount
 				- totals.simpleReturnsAmount + (scannedFaceGap == null ? 0.0 : scannedFaceGap)
-				+ cashMovementsNet(session); // 3.2.0, step 5: the store's movements in - out (none from an older copy)
+				+ cashMovementsNet(session) // 3.2.0, step 5: the store's movements in - out (none from an older copy)
+				- totals.exchangeCredit; // 3.12.0: in the sales' totals, not money to count
 		row.put("cashDifference", session.getPosUserClosureCash() == null || scannedFaceGap == null ? null
 				: com.digithink.zsretail.core.utils.Quantities.roundAmount(session.getPosUserClosureCash() - system));
 		row.put("responsibleDifference", session.getResponsibleClosureCash() == null || scannedFaceGap == null ? null
@@ -655,6 +671,13 @@ public class ConsolidatedSalesService {
 			if (total != null) { // the store and number lists are crossed
 				total.salesCount = longOf(row[2]);
 				total.salesAmount = doubleOf(row[3]);
+			}
+		}
+		for (Object[] row : tickets.exchangeCreditsBySession(storeIds, numbers, FINISHED_TICKETS)) {
+			SessionTotals total = totals.get(row[0] + "|" + row[1]);
+			if (total != null) {
+				total.exchangeCredit += doubleOf(row[3]);
+				total.exchangeCreditPayments.add(longOf(row[2]));
 			}
 		}
 		for (Object[] row : returns.returnsBySession(storeIds, numbers, FINISHED_RETURNS)) {
@@ -749,6 +772,9 @@ public class ConsolidatedSalesService {
 		double returnsAmount;
 		double simpleReturnsAmount;
 		double voucherReturnsAmount;
+		/** 3.12.0: the credits of the session's exchanges, and the ids of their payments. */
+		double exchangeCredit;
+		final Set<Long> exchangeCreditPayments = new HashSet<>();
 	}
 
 	/**

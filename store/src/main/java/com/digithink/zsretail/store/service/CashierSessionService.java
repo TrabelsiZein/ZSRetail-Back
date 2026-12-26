@@ -618,17 +618,27 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 
 	/**
 	 * Step 6 polish: the payment methods of a session's sales (PENDING and CANCELLED left out), active or not, each once:
-	 * the till's closing window gives a row to a method switched off that still took payments. No amount.
+	 * the till's closing window gives a row to a method switched off that still took payments. No amount. 3.12.0: without the
+	 * credits of the exchanges, which are not counted ({@link #methodsNotCounted}).
 	 */
 	public List<PaymentMethod> sessionPaymentMethods(CashierSession session) {
 		Map<Long, PaymentMethod> methods = new LinkedHashMap<>();
 		for (Payment payment : paymentRepository.findByCashierSession(session,
 				Arrays.asList(TransactionStatus.PENDING, TransactionStatus.CANCELLED))) {
-			if (payment.getPaymentMethod() != null) {
+			if (payment.getPaymentMethod() != null && !ExchangeCredits.is(payment)) {
 				methods.putIfAbsent(payment.getPaymentMethod().getId(), payment.getPaymentMethod());
 			}
 		}
 		return new ArrayList<>(methods.values());
+	}
+
+	/**
+	 * 3.12.0: the ids of the payment methods of which this session took only credits of exchanges (PENDING and CANCELLED
+	 * left out): the till's closing window does not ask them, nothing of them is in the drawer. No amount.
+	 */
+	public List<Long> methodsNotCounted(CashierSession session) {
+		return new ArrayList<>(ExchangeCredits.onlyMethodIds(paymentRepository.findByCashierSession(session,
+				Arrays.asList(TransactionStatus.PENDING, TransactionStatus.CANCELLED))));
 	}
 
 	/**
@@ -1062,20 +1072,28 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 				diffRetSub.select(cb.coalesce(cb.sum(diffRh.<Double>get("totalReturnAmount")), 0.0));
 				diffRetSub.where(cb.equal(diffRh.get("cashierSession"), root),
 						cb.equal(diffRh.get("returnType"), ReturnType.SIMPLE_RETURN));
-				// totalSystemAmount = openingCash + totalSales - simpleReturns
+				// 3.12.0: the credits of the exchanges, in the sales' totals and never counted (ExchangeCredits)
+				javax.persistence.criteria.Subquery<Double> diffCreditSub = query.subquery(Double.class);
+				javax.persistence.criteria.Root<Payment> diffPay = diffCreditSub.from(Payment.class);
+				diffCreditSub.select(cb.coalesce(cb.sum(diffPay.<Double>get("totalAmount")), 0.0));
+				diffCreditSub.where(cb.equal(diffPay.get("salesHeader").get("cashierSession"), root),
+						cb.isTrue(diffPay.<Boolean>get("exchangeCredit")), cb.not(diffPay.get("salesHeader").get("status")
+								.in(Arrays.asList(TransactionStatus.PENDING, TransactionStatus.CANCELLED))));
+				// totalSystemAmount = openingCash + totalSales - simpleReturns - exchange credits
 				javax.persistence.criteria.Expression<Double> openingExpr = cb.coalesce(root.<Double>get("openingCash"),
 						0.0);
 				javax.persistence.criteria.Expression<Double> totalSystemExpr = cb
-						.diff(cb.sum(openingExpr, diffSalesSub), diffRetSub);
+						.diff(cb.diff(cb.sum(openingExpr, diffSalesSub), diffRetSub), diffCreditSub);
 				// Use responsibleClosureCash when available (TERMINATED), fall back to
 				// posUserClosureCash
 				javax.persistence.criteria.Expression<Double> effectiveClosure = cb
 						.coalesce(root.<Double>get("responsibleClosureCash"), root.<Double>get("posUserClosureCash"));
 				javax.persistence.criteria.Expression<Double> diff = cb.diff(effectiveClosure, totalSystemExpr);
+				// a sum of doubles is rarely exactly 0: half a millime, or a session shown at 0.000 would be found
 				if ("POSITIVE".equals(fDiffSign))
-					predicates.add(cb.gt(diff, 0.0));
+					predicates.add(cb.gt(diff, 0.0005));
 				else if ("NEGATIVE".equals(fDiffSign))
-					predicates.add(cb.lt(diff, 0.0));
+					predicates.add(cb.lt(diff, -0.0005));
 				else if ("ZERO".equals(fDiffSign))
 					predicates.add(cb.between(diff, -0.005, 0.005));
 			}
@@ -1183,11 +1201,19 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		Map<String, String> codeToName = new LinkedHashMap<>();
 		Map<String, Set<Long>> codeToTicketIds = new LinkedHashMap<>();
 		Map<String, Double> codeToRawAmount = new LinkedHashMap<>();
+		// 3.12.0: the credits of the exchanges apart, shown on their method's row and neither expected nor in a difference
+		Map<String, Double> codeToExchangeCredit = new LinkedHashMap<>();
+		Map<String, Long> codeToExchangeCredits = new LinkedHashMap<>();
 		for (Payment p : allPayments) {
 			if (p.getPaymentMethod() == null)
 				continue;
 			String code = p.getPaymentMethod().getCode();
 			codeToName.put(code, p.getPaymentMethod().getName());
+			if (ExchangeCredits.is(p)) {
+				codeToExchangeCredit.merge(code, p.getTotalAmount() != null ? p.getTotalAmount() : 0.0, Double::sum);
+				codeToExchangeCredits.merge(code, 1L, Long::sum);
+				continue;
+			}
 			codeToTicketIds.computeIfAbsent(code, k -> new HashSet<>()).add(p.getSalesHeader().getId());
 			codeToRawAmount.merge(code, p.getTotalAmount() != null ? p.getTotalAmount() : 0.0, Double::sum);
 		}
@@ -1294,6 +1320,11 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 			boolean hasClosure = posClosureByCode.containsKey(code) || respClosureByCode.containsKey(code);
 			row.put("countOnly", !hasSystem && hasClosure);
 			row.put("systemOnly", hasSystem && !hasClosure);
+			if (codeToExchangeCredits.containsKey(code)) { // absent without any, so a session without exchange answers as before
+				row.put("exchangeCreditAmount", Quantities.roundAmount(codeToExchangeCredit.get(code)));
+				row.put("exchangeCreditCount", codeToExchangeCredits.get(code));
+				row.put("exchangeCreditOnly", !codeToRawAmount.containsKey(code));
+			}
 
 			paymentSummary.add(row);
 		}
@@ -1302,7 +1333,7 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		Map<String, Object> response = new HashMap<>();
 		SessionDashboardDTO sessionDto = SessionDashboardDTO.fromEntity(session, salesCount, totalSalesAmount,
 				returnsCount, totalReturnsAmount, simpleReturnsAmount, voucherReturnsAmount, realCash,
-				scannedFaceGap(session) + cashMovementNet(session)); // 3.2.0: the list's computation, movements included
+				scannedFaceGap(session) + cashMovementNet(session) - ExchangeCredits.total(allPayments)); // 3.2.0: the list's computation, movements included; 3.12.0: less the exchange credits
 		sessionDto.setPosMachineName(sessionPosMachineService.nameOf(session.getId())); // 3.2.0, POS machines step 2
 		if (sessionFiguresService != null) {
 			sessionFiguresService.addErpOurAmount(sessionDto, session); // 3.6.0: in conflict with the ERP, our receipts

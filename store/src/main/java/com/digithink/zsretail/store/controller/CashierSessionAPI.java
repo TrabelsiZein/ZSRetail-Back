@@ -139,6 +139,23 @@ public class CashierSessionAPI extends _BaseController<CashierSession, Long, Cas
 	}
 
 	/**
+	 * 3.12.0: the ids of the payment methods the current user's open session took only for credits of exchanges (empty
+	 * without a session): the closing window does not ask them, the credit of an exchange is no paper in the drawer. Ids
+	 * only, never an amount (a blind count).
+	 */
+	@GetMapping("/current/methods-not-counted")
+	public ResponseEntity<?> getCurrentMethodsNotCounted() {
+		try {
+			UserAccount currentUser = currentUserProvider.getCurrentUser();
+			return ResponseEntity.ok(service.getCurrentOpenSession(currentUser).map(service::methodsNotCounted)
+					.orElse(Collections.emptyList()));
+		} catch (Exception e) {
+			log.error("CashierSessionAPI::getCurrentMethodsNotCounted:error: " + e.getMessage(), e);
+			return ResponseEntity.status(500).body(createErrorResponse(getDetailedMessage(e)));
+		}
+	}
+
+	/**
 	 * 3.11.0 (ZEN): the system amounts the till shows at the count (the closing, prefilled; the count at the passation,
 	 * read-only): the payment methods ticked "show the system amount at the count", never cash, of the current user's own
 	 * open session (empty without one): [{paymentMethodId, code, name, scanned, systemAmount, ticketCount}], a

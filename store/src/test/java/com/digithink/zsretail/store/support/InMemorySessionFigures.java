@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 
 import com.digithink.zsretail.core.model.BadgeScanLog;
 import com.digithink.zsretail.core.model.CashierSession;
+import com.digithink.zsretail.core.model.Payment;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
@@ -35,7 +36,7 @@ import com.digithink.zsretail.store.repository.SessionFiguresRepository;
 import com.digithink.zsretail.store.service.SessionFiguresService;
 
 /**
- * 3.2.0, the differences, step B: SessionFiguresService over in-memory tables. Its repository answers the five queries
+ * 3.2.0, the differences, step B: SessionFiguresService over in-memory tables. Its repository answers the six queries
  * of SessionFiguresRepository in Java, as their JPQL reads (sales without PENDING / CANCELLED, by id; the period's
  * sessions newest first, of a cashier and a POS machine), and counts its calls (one per kind and chunk, never one per
  * session). The POS machine of a session ({@link #machineOf}), the floats proposed and the openings without the
@@ -48,6 +49,8 @@ public final class InMemorySessionFigures {
 	public final List<ReturnHeader> returns = new ArrayList<>();
 	public final List<ScannedTicketPayment> tickets = new ArrayList<>();
 	public final List<CashMovement> movements = new ArrayList<>();
+	/** 3.12.0: the payments; only those marked exchangeCredit are read. */
+	public final List<Payment> payments = new ArrayList<>();
 	public final Map<Long, PosMachine> machineOf = new HashMap<>();
 	public final List<OpeningFloat> openings = new ArrayList<>();
 	public final List<OpeningUnverified> unverified = new ArrayList<>();
@@ -91,6 +94,16 @@ public final class InMemorySessionFigures {
 				Collection<?> ids = (Collection<?>) a[0];
 				return movements.stream().filter(mv -> ids.contains(mv.getCashierSession().getId()))
 						.collect(Collectors.toList());
+			}
+			case "exchangeCredits": {
+				Collection<?> ids = (Collection<?>) a[0];
+				Collection<?> excluded = (Collection<?>) a[1];
+				return payments.stream().filter(p -> {
+					SalesHeader sale = p.getSalesHeader();
+					return Boolean.TRUE.equals(p.getExchangeCredit()) && ids.contains(sale.getCashierSession().getId())
+							&& (sale.getStatus() == null || !excluded.contains(sale.getStatus()));
+				}).map(p -> new Object[] { p.getSalesHeader().getCashierSession().getId(), p.getTotalAmount(),
+						id(p.getSalesHeader().getCreatedByUser()) }).collect(Collectors.toList());
 			}
 			case "openedBetween": {
 				LocalDateTime from = (LocalDateTime) a[0];

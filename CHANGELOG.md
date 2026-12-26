@@ -348,6 +348,13 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **An item's own discount raised or started while a cart is open** (15 % then 30 %): the sale, the hold, the held ticket or the exchange
   is refused as for a lowered one (409 `ITEM_DISCOUNT_CHANGED`, `raised: true` on the line), no longer sold at the old price without a
   word. A typed discount and the lines of a "buy N, get M free" are not concerned (`docs/modules/pricing.md`).
+- **The credit of an exchange is no longer a false shortage** (since 3.7.0; found on the screen test: three exchanges, 209.700). It was
+  expected like a paper voucher and nobody can count it. The payments marked `exchangeCredit` leave the expected amount and the difference:
+  session details, Sessions list and its filter, "Écarts de caisse", CONTRÔLE of the tickets X and Z, system amounts shown at the count, and
+  the sessions of the headoffice (the copies already received too). They stay shown as an information. A paper voucher does not change.
+  `GET /cashier-session/current/methods-not-counted`: "Bon de Retour" is not asked at the closing of a session with only exchange credits.
+  Nothing sent to the ERP changes, no session is rewritten: those already closed show the right difference
+  (`docs/modules/cash-sessions.md`, "The credit of an exchange").
 
 ### Config
 - `ownership.sellers` (`LOCAL` by default; a store: `HEAD_OFFICE`), and `seller.enabled=true` now shows the sellers of the stores on a

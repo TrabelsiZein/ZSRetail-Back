@@ -99,7 +99,7 @@ public final class SessionAmounts {
 			for (Map<String, Object> row : (List<Map<String, Object>>) summary) {
 				for (String key : new String[] { "systemAmount", "netAmount", "posClosureAmount", "deltaPOS",
 						"respClosureAmount", "deltaResp", "systemCount", "posClosureCount", "deltaCountPOS",
-						"respClosureCount", "deltaCountResp" }) {
+						"respClosureCount", "deltaCountResp", "exchangeCreditAmount" }) {
 					if (row.containsKey(key)) {
 						row.put(key, null);
 					}

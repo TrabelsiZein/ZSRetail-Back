@@ -27,7 +27,7 @@ import com.digithink.zsretail.store.repository.SessionFiguresRepository;
 
 /**
  * 3.2.0, the differences, step B: the Sessions list's line of many sessions at once (SessionDashboardDTO, its
- * differences by SessionDashboardDTO.fromEntity): the sales, returns, scanned tickets and cash movements of a group of
+ * differences by SessionDashboardDTO.fromEntity): the sales, returns, scanned tickets, cash movements and exchange credits of a group of
  * sessions in one query each (by chunks of {@link #CHUNK} ids, under SQL Server's 2,100 parameters), then the same sums
  * as the session's details (CashierSessionService.getSessionDetails, kept equal by CashDifferencesTest). Used by the
  * Sessions list (getSessionHistory) and the page "Écarts de caisse" (CashDifferencesService): one computation.
@@ -75,6 +75,8 @@ public class SessionFiguresService {
 		private final List<Object[]> returns = new ArrayList<>();
 		private final List<ScannedTicketPayment> scannedTickets = new ArrayList<>();
 		private final List<CashMovement> movements = new ArrayList<>();
+		/** 3.12.0: [session id, amount, its ticket's user] of the exchange credits. */
+		private final List<Object[]> exchangeCredits = new ArrayList<>();
 
 		/**
 		 * 3.9.0, "À surveiller": the same numbers per user, each document and cash movement for its own user, {@code cashierId}
@@ -90,6 +92,9 @@ public class SessionFiguresService {
 			}
 			for (CashMovement movement : movements) {
 				of(out, movement.getDoneBy() == null ? null : movement.getDoneBy().getId(), cashierId).movements.add(movement);
+			}
+			for (Object[] row : exchangeCredits) {
+				of(out, row[2] == null ? null : ((Number) row[2]).longValue(), cashierId).exchangeCredits.add(row);
 			}
 			return out;
 		}
@@ -123,9 +128,17 @@ public class SessionFiguresService {
 			return CashMovementTotals.of(movements);
 		}
 
-		/** What the system side adds to opening + sales - simple returns: the scanned face gap and the movements' net. */
+		/** 3.12.0: the credits of the session's exchanges: in the sales' totals, not money to count (ExchangeCredits). */
+		public double exchangeCredit() {
+			return exchangeCredits.stream().mapToDouble(row -> amount(row[1])).sum();
+		}
+
+		/**
+		 * What the system side adds to opening + sales - simple returns: the scanned face gap and the movements' net, less the
+		 * exchange credits (3.12.0).
+		 */
 		public double systemExtra() {
-			return faceGap(scannedTickets) + CashMovementTotals.of(movements).getNet().doubleValue();
+			return faceGap(scannedTickets) + CashMovementTotals.of(movements).getNet().doubleValue() - exchangeCredit();
 		}
 
 		private static double amount(Object value) {
@@ -163,6 +176,9 @@ public class SessionFiguresService {
 			}
 			for (CashMovement movement : figures.cashMovements(chunk)) {
 				out.get(movement.getCashierSession().getId()).movements.add(movement);
+			}
+			for (Object[] row : figures.exchangeCredits(chunk, NOT_COUNTED)) {
+				out.get(((Number) row[0]).longValue()).exchangeCredits.add(row);
 			}
 		}
 		return out;

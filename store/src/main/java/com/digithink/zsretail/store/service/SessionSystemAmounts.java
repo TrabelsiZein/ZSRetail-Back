@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
@@ -26,7 +27,8 @@ import lombok.Value;
  * the count" ({@link PaymentMethod#showsSystemAmountAtCount()}), never cash. The rule of the session's details
  * (CashierSessionService.getSessionDetails), the same figures: a method's payments in the session (PENDING and CANCELLED
  * left out); a scanned-tickets method, its tickets' number and face total (what the cashier declares). The methods: the
- * ticked ones that are active or took a payment in the session, in the till's order.
+ * ticked ones that are active or took a payment in the session, in the till's order. 3.12.0: the credit of an exchange is
+ * not money to count ({@link ExchangeCredits}): in no amount, and a method that took nothing else has no row.
  */
 @Service
 public class SessionSystemAmounts {
@@ -80,8 +82,10 @@ public class SessionSystemAmounts {
 		}
 		List<TransactionStatus> excluded = Arrays.asList(TransactionStatus.PENDING, TransactionStatus.CANCELLED);
 		Map<Long, Double> paid = new LinkedHashMap<>();
-		for (Payment payment : paymentRepository.findByCashierSession(session, excluded)) {
-			if (payment.getPaymentMethod() != null) {
+		List<Payment> payments = paymentRepository.findByCashierSession(session, excluded);
+		Set<Long> creditsOnly = ExchangeCredits.onlyMethodIds(payments);
+		for (Payment payment : payments) {
+			if (payment.getPaymentMethod() != null && !ExchangeCredits.is(payment)) {
 				paid.merge(payment.getPaymentMethod().getId(),
 						payment.getTotalAmount() != null ? payment.getTotalAmount() : 0.0, Double::sum);
 			}
@@ -91,7 +95,8 @@ public class SessionSystemAmounts {
 				.thenComparing(PaymentMethod::getId, Comparator.nullsLast(Comparator.naturalOrder())));
 		List<Row> rows = new ArrayList<>();
 		for (PaymentMethod method : ticked) {
-			if (!Boolean.TRUE.equals(method.getActive()) && !paid.containsKey(method.getId())) {
+			if (creditsOnly.contains(method.getId())
+					|| (!Boolean.TRUE.equals(method.getActive()) && !paid.containsKey(method.getId()))) {
 				continue;
 			}
 			if (ScannedTicketsSummary.isScanned(method)) {

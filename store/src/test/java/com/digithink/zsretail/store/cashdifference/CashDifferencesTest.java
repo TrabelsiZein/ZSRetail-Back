@@ -180,7 +180,7 @@ class CashDifferencesTest {
 		}
 		assertEquals(20, all(true).getListedSessions());
 		for (String query : new String[] { "openedBetween", "saleAmounts", "returnAmounts", "scannedTickets",
-				"cashMovements" }) {
+				"cashMovements", "exchangeCredits" }) {
 			assertEquals(1, db.calls.get(query), query);
 		}
 	}

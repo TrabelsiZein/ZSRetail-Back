@@ -84,7 +84,8 @@ voucher spent is the `RETURN_VOUCHER` method. The sum of the payment lines is `t
 - Expected: the cash is the stored `realCash` of a `CLOSED` or `TERMINATED` session (recomputed by
   `recalculateRealCashForClosedSession` when an admin changes a payment method), else
   `CashierSessionService.getExpectedCash` (`calculateRealCash`: opening cash + cash payments - change - simple returns).
-  Another method: its payments. The cash line is always there (the opening cash).
+  Another method: its payments, without the credits of exchanges (3.12.0, "The credit of an exchange"). The cash line is
+  always there (the opening cash).
 - Counted (Z): the `POS_USER` rows per method, the rows without method (the float) as cash. A method without a row
   was not declared: counted and difference null ("—", as the session history's detail); a row of 0 stays 0. Since
   3.1.0 the till sends no row of 0 (an empty line is not sent), so a method declared 0 at the till reads as not
@@ -594,7 +595,7 @@ or the opening.
 (`SessionDashboardDTO`, its differences by `SessionDashboardDTO.fromEntity`) for many sessions at once: the sales
 (PENDING and CANCELLED left out), the returns, the scanned tickets (face - net) and the cash movements (in - out) of a
 group of sessions in one query each (`SessionFiguresRepository`, by chunks of 1,000 ids, under SQL Server's 2,100
-parameters), then the details' sums; the POS machine and the écart d'ouverture in one query each too. `GET
+parameters), and the credits of the exchanges (3.12.0, taken off), then the details' sums; the POS machine and the écart d'ouverture in one query each too. `GET
 /cashier-session/history` uses it since this step (before: 5 to 6 queries per session of the page, and the expected
 cash computed for nothing); the details (`/{id}/details`) keep their own reading of the session, kept equal by
 `ScannedTicketsClosingTest` / `CashMovementTest` (`loaderEqualsDetails`). `scannedFaceGap` is `SessionFiguresService.faceGap`.
@@ -770,6 +771,40 @@ per drawer. Read again every 30 s while the tab is visible (stopped when hidden 
 shown again), the banner's Actualiser, the time of the last reading; a failed reading keeps the data shown with a small
 note, no error popup. "******" and the eye note without "Voir montants session". Tests: `LiveCashTest` (the expected cash
 as the closing, the drawers' states, without the amounts' right, the endpoint's 403, nothing open).
+
+## The credit of an exchange (3.12.0)
+
+The credit of an exchange is saved as a payment of the new ticket with the method of the return vouchers ("Bon de Retour").
+It is in the ticket's total, and there is no paper in the drawer: nobody can count it. From 3.7.0 to 3.11.0 it was expected
+like a paper voucher, so every session with an exchange showed a false shortage of that amount.
+
+**The rule** (`ExchangeCredits`, store): a payment marked `Payment.exchangeCredit` is neither expected nor counted, so in no
+difference. The mark decides, never the method: a real paper voucher, on the exchange's own new ticket too, stays expected,
+counted and in the difference. The expected total of a session is opening + sales - simple returns + scanned tickets' face
+gap + cash movements **- the credits of its exchanges**. The credit stays in the sales, the returns and PAIEMENTS.
+
+| Where | What changed |
+|---|---|
+| Sessions list, "Écarts de caisse" (page, totals per cashier, Excel, "À surveiller") | `SessionFiguresService.Figures.systemExtra`, one query more per group of sessions (`SessionFiguresRepository.exchangeCredits`); each credit on its ticket's user |
+| Sessions list, filter by difference | the credits taken off in SQL; above or below 0 by half a millime (a sum of doubles is rarely 0 exactly) |
+| Session details | the row of the method expects its other payments only; `exchangeCreditAmount`, `exchangeCreditCount`, `exchangeCreditOnly` (no other payment) say the credits, absent without any; the amount hidden with the others ("Voir montants session") |
+| Cashier's closing | `GET /cashier-session/current/methods-not-counted`: the ids of the methods that took only credits, never an amount; the window does not ask them. A session without any voucher keeps the row, as before |
+| Final closing | no row for a method with only credits, unless the cashier counted some; "Add a payment method" gives it |
+| System amounts shown at the count | without the credits; no row for a method with only credits |
+| Tickets X / Z, session and store | CONTRÔLE and the verification without the credits; no line for a method with only credits, unless counted. PAIEMENTS, RETOURS and "dont échanges (n)" as before |
+| Parts per cashier ("passation de caisse") | they follow the session's difference; the cash never had the credit |
+| Headoffice, sessions | the same rule on the copies (`HoTicketRepository.exchangeCreditsBySession`): they carry no mark, the credit is the first payment of an exchange's new ticket, except when the goods given back were worth nothing. No new column and no new field in the messages: the copies already received and the stores of before are read right |
+
+**Not changed**: what goes to the ERP (`SessionExportService`: the amounts counted, as stored; a voucher payment was never sent),
+the copies sent to the headoffice, the expected cash (`realCash`), the events of the Journal.
+
+**The sessions already closed** are not rewritten. The differences are computed at each reading, so they are right at once: a
+session whose credit was not counted shows its real difference. One where somebody typed the credit on "Bon de Retour" to
+balance it shows a surplus of that amount: it was counted, and it is not in the drawer.
+
+Tests: `ExchangeCreditClosingTest` (store, on H2: only exchanges, only paper vouchers, both, none; the two closings, the list and
+its filter, the tickets X and Z, "Écarts de caisse" and its Excel), `ExchangeCreditSessionsTest` (headoffice, on H2);
+`tools/exchange-credit-check.mjs` of the front.
 
 ## System amounts shown at the count (3.11.0, ZEN)
 

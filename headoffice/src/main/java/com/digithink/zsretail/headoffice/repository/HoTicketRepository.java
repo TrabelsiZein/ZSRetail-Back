@@ -97,10 +97,26 @@ public interface HoTicketRepository extends _BaseRepository<HoTicket, Long> {
 			@Param("statuses") Collection<String> statuses);
 
 	/**
-	 * Session details, payment summary: [ticket id, payment method code, payment method name, amount] of every payment
-	 * of the tickets with these statuses of one store's session (the tickets salesBySession counts). One query.
+	 * 3.12.0: [store id, session number, payment id, amount] of the credits of the exchanges in these sessions, the tickets
+	 * salesBySession counts: the credit is in the ticket's total and nobody can count it (the store's ExchangeCredits). The
+	 * copies carry no mark of the credit; it is the first payment of an exchange's new ticket (the store adds it before the
+	 * customer's payments, the copy keeps the store's order), except when the goods given back were worth nothing: no
+	 * credit payment then. So every copy already received is read right, whatever the store's version. The store and number
+	 * lists are crossed: the caller keeps only its own (store, session) pairs.
 	 */
-	@Query("select p.ticket.id, p.paymentMethodCode, p.paymentMethodName, p.amount from HoTicketPayment p"
+	@Query("select t.store.id, t.sessionNumber, p.id, p.amount from HoTicketPayment p join p.ticket t"
+			+ " where t.store.id in :storeIds and t.sessionNumber in :sessionNumbers and t.status in :statuses"
+			+ " and t.exchangeReturnNumber is not null and p.lineNo = 1"
+			+ " and not exists (select r.id from HoReturn r where r.store.id = t.store.id"
+			+ " and r.returnNumber = t.exchangeReturnNumber and coalesce(r.totalReturnAmount, 0.0) <= 0.0)")
+	List<Object[]> exchangeCreditsBySession(@Param("storeIds") Collection<Long> storeIds,
+			@Param("sessionNumbers") Collection<String> sessionNumbers, @Param("statuses") Collection<String> statuses);
+
+	/**
+	 * Session details, payment summary: [ticket id, payment method code, payment method name, amount, payment id] of every
+	 * payment of the tickets with these statuses of one store's session (the tickets salesBySession counts). One query.
+	 */
+	@Query("select p.ticket.id, p.paymentMethodCode, p.paymentMethodName, p.amount, p.id from HoTicketPayment p"
 			+ " where p.ticket.store.id = :storeId and p.ticket.sessionNumber = :sessionNumber"
 			+ " and p.ticket.status in :statuses")
 	List<Object[]> paymentsBySession(@Param("storeId") Long storeId, @Param("sessionNumber") String sessionNumber,

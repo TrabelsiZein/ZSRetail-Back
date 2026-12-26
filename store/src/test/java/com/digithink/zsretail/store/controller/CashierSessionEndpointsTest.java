@@ -129,6 +129,11 @@ class CashierSessionEndpointsTest {
 			}
 
 			@Override
+			public List<Long> methodsNotCounted(CashierSession s) {
+				return java.util.Arrays.asList(4L);
+			}
+
+			@Override
 			public CashierSession closeSessionWithCashCount(Long sessionId, CloseSessionRequestDTO request) {
 				session.setStatus(SessionStatus.CLOSED);
 				return session;
@@ -220,6 +225,8 @@ class CashierSessionEndpointsTest {
 		assertTrue(current.getContentAsString().contains("SESSION7"), current.getContentAsString());
 		assertTrue(call(get("/cashier-session/current/ticket-count")).getContentAsString().contains("\"ticketCount\":3"));
 		assertEquals(200, call(get("/cashier-session/current/payment-methods")).getStatus());
+		assertEquals("[4]", call(get("/cashier-session/current/methods-not-counted")).getContentAsString(),
+				"3.12.0: only credits of exchanges, ids alone");
 		MockHttpServletResponse closed = call(post("/cashier-session/close").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"notes\":\"fin\"}"));
 		assertEquals(200, closed.getStatus(), closed.getContentAsString());
