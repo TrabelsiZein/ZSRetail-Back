@@ -183,6 +183,27 @@ class ZenStoreReadsTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0, a ZEN own store: the first choice is not in the variant description, another choice is; the choice"
+			+ " stays on the item")
+	void firstChoiceNotShown() {
+		expectReference("MAG01", "MAG01");
+		String variant = "\"unitPrice\":10,\"sizeDescription\":\"Taille STD\",\"colorDescription\":\"Gris\",";
+		server.expect(requestTo(ROOT + "stockPoints?$filter=locationCode%20eq%20'MAG01'")).andExpect(method(HttpMethod.GET))
+				.andRespond(withSuccess(json(stockPoint("001", "10", false, "0", "2026-12-02T08:00:00Z").replace(
+						"\"unitPrice\":10,", variant + "\"choiceCode\":\"001\",\"choiceDescription\":\"Premier choix\",") + ","
+						+ stockPoint("002", "10", false, "0", "2026-12-02T08:00:00Z").replace("\"unitPrice\":10,",
+								variant + "\"choiceCode\":\"002\",\"choiceDescription\":\"Second choix\",")),
+						MediaType.APPLICATION_JSON));
+
+		List<ErpItemDTO> items = reads.items(null, reported::add);
+
+		assertEquals("Taille STD / Gris", items.get(0).getVariantDescription());
+		assertEquals("001", items.get(0).getChoiceCode());
+		assertEquals("Premier choix", items.get(0).getChoiceDescription());
+		assertEquals("Taille STD / Gris / Second choix", items.get(1).getVariantDescription());
+	}
+
+	@Test
 	@DisplayName("Items: no DEFAULT_LOCATION is a warning, nothing read; a row of the old page (publicPrice, no"
 			+ " unitPrice) fails the read as on the head office")
 	void itemsRefused() {

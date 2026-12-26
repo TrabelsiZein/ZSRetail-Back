@@ -206,6 +206,11 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
    (F5)** (`docs/deploy-note.md`).
 
 ### Enhancements
+- **The first choice is no longer written in the variant description (ZEN)**: "Taille STD / Gris" instead of "Taille STD / Gris /
+  Premier choix", at the till, on the tickets and in the lists. Recognised by its code and its description together, any case and
+  spaces: 001 "Premier choix" (own stores), 01 "1er Choix" (franchise), built in the connector, no configuration key. Any other
+  choice stays written; the choice's code and description stay on the item (the "Choix" column and filter). A reprint of an old
+  ticket shows the new text. EMTOP, Happyness and ParaFendri do not change (`docs/modules/erp-sync.md`).
 - **One item on several lines of a ticket: its pieces are counted together** (topic 3, step 0; Zein, 2026-12-25). As soon as a
   cart has two lines, the pieces are counted over all of them, even when they are the same item (two sellers, a bulk line): "buy
   N, get M free", "from N pieces" and the progressive promotion. Before, a cart that held one item only priced each of its lines
@@ -374,6 +379,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.
 
 ### DB script
+- Section `zen-first-choice`: the first choice taken out of `item.variant_description`, by the connector's rule, on a store and on
+  a headoffice, **the headoffice first**. **A database already at 3.12.0 runs the script again with this WAR**: without it the next
+  full import writes every item again. Can be run again; nothing for a customer without variants.
 - Section `admin-reset`, the table `admin_reset` (store and head office): the values of `signin.reset-admin` already used. A database that already
   has 3.12.0: run the script again, or let the application make the table at its start.
 - Section `sign-in-key`, the table `sign_in_key` (store and head office). The application writes its one row itself. A database that already has

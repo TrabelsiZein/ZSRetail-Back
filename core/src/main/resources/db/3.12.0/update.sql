@@ -384,6 +384,32 @@ IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL
 GO
 -- <<< section return-with-gift-right
 
+-- >>> section zen-first-choice
+-- 3.12.0 (ZEN): the first choice is no longer written in a variant's description ("Taille STD / Gris / Premier choix" becomes
+-- "Taille STD / Gris"), as the connector now builds it (ZenMapper.variantDescription, the same two pairs; docs/modules/erp-sync.md).
+-- A store and a head office, each with this script: the texts end the same, and the next import finds no item changed.
+-- The first choice is a code AND its description, whatever the case and the spaces: 001 "Premier choix" (own stores), 01 "1er
+-- Choix" (franchise). Any other pair stays written. Written only where the description is, letter for letter, the one the
+-- connector built: size / colour / choice, the blank ones left out. Nothing for a customer without variants (nav_item_no), nor for
+-- a variant without a choice. choice_code, choice_description and updated_at are not touched: the item card keeps its column and
+-- its filter. A variant with a first choice only, no size and no colour: empty, its name alone is shown. Can be run again.
+IF OBJECT_ID(N'item', N'U') IS NOT NULL
+BEGIN
+	UPDATE i SET variant_description = NULLIF(STUFF(p.size_part + p.color_part, 1, 3, ''), '')
+	FROM item i
+	CROSS APPLY (SELECT ISNULL(' / ' + NULLIF(LTRIM(RTRIM(i.size_description)), ''), '') AS size_part,
+		ISNULL(' / ' + NULLIF(LTRIM(RTRIM(i.color_description)), ''), '') AS color_part,
+		' / ' + LTRIM(RTRIM(i.choice_description)) AS choice_part,
+		UPPER(REPLACE(i.choice_code, ' ', '')) COLLATE Latin1_General_BIN2 AS code,
+		UPPER(REPLACE(i.choice_description, ' ', '')) COLLATE Latin1_General_BIN2 AS label) p
+	WHERE i.nav_item_no IS NOT NULL
+		AND ((p.code = '001' AND p.label = 'PREMIERCHOIX') OR (p.code = '01' AND p.label = '1ERCHOIX'))
+		AND i.variant_description COLLATE Latin1_General_BIN2 = STUFF(p.size_part + p.color_part + p.choice_part, 1, 3, '');
+	PRINT N'3.12.0 zen-first-choice: ' + CAST(@@ROWCOUNT AS nvarchar(10)) + N' variant description(s) without the first choice.';
+END
+GO
+-- <<< section zen-first-choice
+
 -- >>> section release-notes
 -- What the application shows of 3.12.0 (French), written again at each run. Empty until a step tells the users
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
@@ -399,7 +425,8 @@ INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.12.0', 'NEW', N'Headoffice et magasins, fonction masquée par défaut (storesettings.enabled=true au headoffice) : 36 réglages des Paramètres généraux des magasins peuvent être changés depuis le headoffice. Seul le réglage changé est envoyé, à tous les magasins. Rien n''est bloqué : un magasin peut encore changer ses réglages, la dernière modification compte. Le headoffice voit les réglages différents ou refusés de chaque magasin et peut renvoyer sa valeur.'),
 ('3.12.0', 'NEW', N'Vendeurs gérés par le headoffice, fonction masquée par défaut : le headoffice crée les vendeurs, choisit leurs magasins (tous, ou un ou plusieurs) et donne leur carte. Rien ne part avant « Valider la liste ». Un vendeur du magasin qui a le même code et le même nom est repris avec son historique ; même code et autre nom : non appliqué, signalé au headoffice. Un vendeur absent de la liste devient inactif au magasin, jamais supprimé.'),
 ('3.12.0', 'NEW', N'Vendeurs gérés par le headoffice, activation : seller.enabled=true au headoffice et ownership.sellers=HEAD_OFFICE dans chaque magasin qui suit le headoffice. Les anciennes cartes des vendeurs repris ne sont plus lues : imprimez les nouvelles avant de valider la liste. Sans ces lignes, un magasin ne change pas. Les utilisateurs déjà connectés doivent se déconnecter puis se reconnecter pour voir le nouveau menu.'),
-('3.12.0', 'FIX', N'Timbre fiscal changé pendant qu''un ticket est ouvert à la caisse : le ticket garde le timbre affiché au client, le nouveau compte à partir du ticket suivant.');
+('3.12.0', 'FIX', N'Timbre fiscal changé pendant qu''un ticket est ouvert à la caisse : le ticket garde le timbre affiché au client, le nouveau compte à partir du ticket suivant.'),
+('3.12.0', 'IMPROVE', N'Articles à variantes : le premier choix n''est plus écrit dans la description de la variante (« Taille STD / Gris » au lieu de « Taille STD / Gris / Premier choix »), à la caisse, sur les tickets et dans les listes. Un autre choix reste écrit. La colonne et le filtre « Choix » de la fiche article ne changent pas.');
 GO
 -- <<< section release-notes
 
