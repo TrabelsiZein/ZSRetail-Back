@@ -188,7 +188,14 @@ public class ConsolidatedSalesService {
 				row.put("discountPercentage", line.getDiscountPercentage());
 				row.put("discountAmount", line.getDiscountAmount());
 				row.put("discountSource", line.getDiscountSource());
-				row.put("promotion", line.getPromotionCode() == null ? null : object("code", line.getPromotionCode()));
+				// 3.13.0: with the name an up-to-date store sends (an older one: the code alone, as before)
+				row.put("promotion", line.getPromotionCode() == null ? null : line.getPromotionName() == null
+						? object("code", line.getPromotionCode())
+						: object("code", line.getPromotionCode(), "name", line.getPromotionName()));
+				if (line.getSellerCode() != null) { // 3.13.0: as a store's line, only when set (sent since 3.7.0)
+					row.put("sellerCode", line.getSellerCode());
+					row.put("sellerName", line.getSellerName());
+				}
 				if (line.getPromotionExtraPercentage() != null) { // 3.11.0: as a store's line, only when set
 					row.put("promotionExtraPercentage", line.getPromotionExtraPercentage());
 					row.put("promotionExtraAmount", line.getPromotionExtraAmount());

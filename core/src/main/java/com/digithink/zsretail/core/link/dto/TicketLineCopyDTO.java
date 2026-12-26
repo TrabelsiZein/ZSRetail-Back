@@ -43,6 +43,10 @@ public class TicketLineCopyDTO {
 
 	private String promotionCode;
 
+	/** 3.13.0: the promotion's name at the store when the copy is sent; only in the JSON when set (none without a promotion). */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String promotionName;
+
 	/** Excluding VAT. */
 	private Double lineTotal;
 

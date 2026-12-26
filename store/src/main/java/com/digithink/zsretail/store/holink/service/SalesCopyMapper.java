@@ -153,6 +153,7 @@ public final class SalesCopyMapper {
 			lineCopy.setDiscountAmount(line.getDiscountAmount());
 			lineCopy.setDiscountSource(line.getDiscountSource());
 			lineCopy.setPromotionCode(line.getPromotion() == null ? null : line.getPromotion().getCode());
+			lineCopy.setPromotionName(line.getPromotion() == null ? null : line.getPromotion().getName()); // 3.13.0
 			lineCopy.setLineTotal(line.getLineTotal());
 			lineCopy.setLineTotalIncludingVat(line.getLineTotalIncludingVat());
 			lineCopy.setConventionAmount(line.getConventionAmount());

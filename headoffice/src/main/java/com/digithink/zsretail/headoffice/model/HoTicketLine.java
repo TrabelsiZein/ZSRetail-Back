@@ -65,6 +65,12 @@ public class HoTicketLine extends _BaseEntity {
 
 	private String promotionCode;
 
+	/** 3.13.0: the promotion's name as the store sent it; null from an older store (the code alone, as before). */
+	@Column(name = "promotion_name", length = 255)
+	@Nationalized
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String promotionName;
+
 	private Double lineTotal;
 
 	private Double lineTotalIncludingVat;

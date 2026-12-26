@@ -12,7 +12,13 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   `GET /item/pos/variants?article=`: the variants for sale of one. Without the parameter the answers are those of before.
   `GET /config`: `posGroupVariants`. `docs/modules/pos-variants.md`, with the times measured.
 
+### Fixes
+- **The ticket details of the headoffice**: each line has its seller and the name of its promotion, as in the store (only the promotion's code
+  before). The seller was already received (3.7.0); the name is sent by a 3.13.0 store and kept in `ho_ticket_line.promotion_name`. Tickets
+  received before, and those of an older store, show the code as before.
+
 ### DB script
+- `db/3.13.0/update.sql`, section `ho-line-promotion-name`: the column `ho_ticket_line.promotion_name` (headoffice only).
 - `db/3.13.0/update.sql`, section `pos-variants`: the index `ix_item_pos_article` on `item (name, nav_item_no)`, for that search.
 - `db/3.13.0/update.sql`: the version check (3.12.0 / 3.13.0), a `release-notes` section and `APP_VERSION` 3.13.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.

@@ -59,6 +59,14 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_item_pos_article' AND
 GO
 -- <<< section pos-variants
 
+-- >>> section ho-line-promotion-name
+-- 3.13.0: the name of each line's promotion in the copies of the stores' tickets, as an up-to-date store sends it; null for the
+-- tickets already there and those of an older store (the code alone is shown, as before). Head office only.
+IF OBJECT_ID(N'ho_ticket_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket_line', N'promotion_name') IS NULL
+	ALTER TABLE ho_ticket_line ADD promotion_name nvarchar(255);
+GO
+-- <<< section ho-line-promotion-name
+
 UPDATE APP_VERSION SET version = '3.13.0';
 
 PRINT N'3.13.0: APP_VERSION is 3.13.0.';

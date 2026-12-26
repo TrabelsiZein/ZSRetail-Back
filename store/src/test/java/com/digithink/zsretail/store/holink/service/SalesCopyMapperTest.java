@@ -588,10 +588,16 @@ class SalesCopyMapperTest {
 	/** The copy hash of that ticket in 2.2.0 (SalesPushService.hash). */
 	private static final String WHOLE_TICKET_HASH_220 = "de22aa270c20adfdb8ad74ffd992589da4f1ecd997a0dcee1452ffbc104aaa93";
 
+	/** 3.13.0 adds the name of each line's promotion to the copy: without it, the copy of before. */
+	private static TicketCopyDTO withoutPromotionNames(TicketCopyDTO copy) {
+		copy.getLines().forEach(line -> line.setPromotionName(null));
+		return copy;
+	}
+
 	@Test
 	@DisplayName("2.2.1: a ticket with whole quantities only gives the JSON and the copy hash of 2.2.0 (2, never 2.000)")
 	void wholeQuantitiesAsIn220() throws Exception {
-		TicketCopyDTO copy = wholeTicketFromDecimalColumns();
+		TicketCopyDTO copy = withoutPromotionNames(wholeTicketFromDecimalColumns());
 		String sorted = mapper.copy().configure(com.fasterxml.jackson.databind.MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, true)
 				.writeValueAsString(copy);
 		assertEquals(WHOLE_TICKET_JSON_220, sorted);
@@ -647,7 +653,7 @@ class SalesCopyMapperTest {
 		ReturnCopyDTO copy = returnWithoutConvention();
 		assertEquals(RETURN_JSON_350, sorted(copy));
 		assertEquals(RETURN_HASH_350, SalesPushService.hash(copy));
-		TicketCopyDTO ticket = wholeTicketFromDecimalColumns();
+		TicketCopyDTO ticket = withoutPromotionNames(wholeTicketFromDecimalColumns());
 		assertEquals(WHOLE_TICKET_HASH_220, SalesPushService.hash(ticket));
 		assertFalse(sorted(ticket).contains("convention"), "no convention key without a card");
 	}
@@ -874,6 +880,17 @@ class SalesCopyMapperTest {
 		String json = sorted(copy);
 		assertTrue(json.contains("\"promotionExtraAmount\":10.0,\"promotionExtraPercentage\":20.0"), json);
 		assertEquals(1, json.split("\"promotionExtraAmount\"", -1).length - 1, json);
+	}
+
+	@Test
+	@DisplayName("3.13.0: the name of a line's promotion beside its code; a line without a promotion writes no key")
+	void promotionName() throws Exception {
+		SalesLine with = line(IDS[5], item(IDS[8], "ITM-100", "Soap"), 1, "PROMOTION", promotion(IDS[7], "PROMO-SOAP", "Savons -50 %"));
+		SalesLine none = line(IDS[6], item(IDS[9], "ITM-200", "Shampoo"), 1, null, null);
+		TicketCopyDTO copy = SalesCopyMapper.ticket(fullTicket(), Arrays.asList(with, none), null);
+		assertEquals("PROMO-SOAP", copy.getLines().get(0).getPromotionCode());
+		assertEquals("Savons -50 %", copy.getLines().get(0).getPromotionName());
+		assertFalse(mapper.writeValueAsString(copy.getLines().get(1)).contains("promotionName"));
 	}
 
 	// --- 3.7.0, sellers B6 (decision 8): the seller's code and name in the copies ---

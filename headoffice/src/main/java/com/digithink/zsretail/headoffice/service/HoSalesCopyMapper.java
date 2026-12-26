@@ -88,6 +88,7 @@ final class HoSalesCopyMapper {
 			row.setDiscountAmount(line.getDiscountAmount());
 			row.setDiscountSource(line.getDiscountSource());
 			row.setPromotionCode(line.getPromotionCode());
+			row.setPromotionName(line.getPromotionName()); // 3.13.0: null from an older store
 			row.setLineTotal(line.getLineTotal());
 			row.setLineTotalIncludingVat(line.getLineTotalIncludingVat());
 			row.setConventionAmount(line.getConventionAmount());

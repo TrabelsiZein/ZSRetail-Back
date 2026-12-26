@@ -476,6 +476,18 @@ class ConsolidatedSalesServiceTest {
 		assertEquals(map("code", "ESP", "name", "Espèces"), payments.get(0).get("paymentMethod"));
 		assertEquals(100.0, payments.get(0).get("totalAmount"));
 		assertFalse(service.ticket(999L).isPresent());
+
+		// 3.13.0: above, a line of an older store: the promotion's code alone, no seller; an up-to-date one sends both
+		assertFalse(lines.get(0).containsKey("sellerCode") || lines.get(0).containsKey("sellerName"));
+		ticket.getLines().get(0).setPromotionName("Savons -50 %");
+		ticket.getLines().get(0).setSellerCode("S01");
+		ticket.getLines().get(0).setSellerName("Sami");
+		@SuppressWarnings("unchecked")
+		List<Map<String, Object>> now = (List<Map<String, Object>>) service.ticket(ticket.getId()).get().get("salesLines");
+		assertEquals(map("code", "PROMO-SOAP", "name", "Savons -50 %"), now.get(0).get("promotion"));
+		assertEquals("S01 Sami", now.get(0).get("sellerCode") + " " + now.get(0).get("sellerName"));
+		assertNull(now.get(1).get("promotion"));
+		assertFalse(now.get(1).containsKey("sellerCode"));
 	}
 
 	@Test
