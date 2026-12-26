@@ -32,7 +32,7 @@ without the gift"). This file keeps the decisions and what is left.
 
 1. **A free gift takes no discount away from the other pieces of its line**: one discount per piece. 3 pieces at 100, a member
    at -20 %, one piece free: 160, on one line or on several; 2 pieces at 100 with their own 20 %, one free: 80. Today's "buy
-   A, get B free" is not changed: there the line of a member is at its public price (200).
+   A, get B" follows the same rule since 2026-12-26 (it gave 200, and 240 for one piece of 3 at -50 % with their own 20 %).
 2. **A gift at a percentage takes no discount away from the other pieces either**: 3 pieces at 100 with their own 20 %, one at
    -50 %: 80 + 80 + 50 = 210, on one line or on several, the same for a member's or a convention's price. The ticket's line has
    one amount under the offer, the sum of the two. (Built at 240 for a day, the bigger of the two in money: corrected by Zein,

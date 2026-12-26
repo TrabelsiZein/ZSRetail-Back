@@ -239,6 +239,31 @@ class ConventionSaleLimitSaveTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0: a line under a \"buy A, get B\" with the amount the cart said for the convention's price of its other pieces: kept under the"
+			+ " convention, with or without a limit; without that amount: a public line")
+	void buyGetLineAtTheConventionsPrice() throws Exception {
+		com.digithink.zsretail.core.model.Promotion offer = f.promotion(51, "A->B");
+		offer.setGetItem(a);
+		ProcessSaleRequestDTO.SaleLineDTO gift = promoted(a, "2", 51, 30);
+		gift.setConventionAmount(16.66);
+		ProcessSaleRequestDTO r = f.request(gift, line(c, "1"));
+		r.setConventionCardNumber(CARD);
+		SalesHeader sale = f.sales.processCompleteSale(r, f.cashier);
+		assertEquals(1L, lineOf(sale, a).getConventionId());
+		assertEquals(16.66, lineOf(sale, a).getConventionAmount(), 1e-9);
+		assertNull(lineOf(sale, c).getConventionId());
+		assertEquals(Boolean.TRUE, sale.getConventionUse());
+		limits(null, null, 100.0);
+		r.setConventionRemaining(100.0);
+		assertEquals(16.66, lineOf(f.sales.processCompleteSale(r, f.cashier), a).getConventionAmount(), 1e-9);
+		usage.amountThisMonth = 90.0;
+		assertEquals(409, refused(r).status());
+		gift.setConventionAmount(null);
+		gift.setGiftLineConventionId(null);
+		assertNull(lineOf(f.sales.processCompleteSale(r, f.cashier), a).getConventionId());
+	}
+
+	@Test
 	@DisplayName("The uses of the day reached between the price and the save: 409 USES_PER_DAY, max and used, nothing written")
 	void usesPerDayReachedAtSave() throws Exception {
 		limits(2, null, 100.0);

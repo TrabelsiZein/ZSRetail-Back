@@ -9,7 +9,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ### Features
 - **Linked offers, back end** (topic 4b): "for N pieces of A, one piece of B free or at a percentage", A and B each a list of
   articles, ERP item numbers, familles, sous-familles, sections, catégories or divisions. A new kind of promotion (scope
-  `LINKED`, type `LINKED_OFFER`, its articles in `parts`, `giftLabel`), public only; today's "buy A, get B" is not changed.
+  `LINKED`, type `LINKED_OFFER`, its articles in `parts`, `giftLabel`), public only.
   Given once the cart is priced: one piece of B per N of A, repeated; a piece is never both bought and given (A and B the same
   group, N = 2, -50 %: 60 + 40 + 30 pay 115, 6 pieces at 60 pay 300); the gift is the cheapest piece of B (60 + 40 of A, 80 + 50
   of B at -50 %: 205), never on a line an "N+M", a progressive promotion or a "buy A, get B" has; a discount typed by hand on
@@ -113,8 +113,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   lines changes no total, a "buy A, get B" in the same cart included. The hint "one more piece is free" is sent only when that piece
   would be free. The offer still always wins over an ERP discount. A line leaves the offer for its own discount, never for a wider promotion
   (`docs/modules/promotion.md`, "A free promotion against a discount per item").
+- **"Buy A, get B" takes no discount away from the other pieces of B's line**, one rule with the linked offers. A free gift, 3 pieces at 100,
+  a member at -20 %: 160 (200 before); one piece at -50 %, 3 pieces with their own 20 %: 210 (240 before). A member's or a
+  convention's price counts too; the convention's line stays under the convention at the save. Amounts only go down, only where B's
+  line has several pieces and a discount of its own; the list: `docs/deploy-note.md`.
 - "Buy A, get B at a percentage or an amount" when B has such a discount: the one that gives more money on B's line, a tie keeps the
-  item's, never both. The back end decides: B's price is in `lineResults`, 0 piece in `entitledByItemId`; a till of 3.11.0 is right
+  item's, never both on one piece. The back end decides: B's price is in `lineResults`, 0 piece in `entitledByItemId`; a till of 3.11.0 is right
   with it. When the item's wins, a member's or a convention's price may reach the line. An ERP discount is compared the same way.
 - An item in clearance: its discount percentage is off the public price, the customer gets the better of the two prices, never both.
 - `POST /price-calculate/explain`: `itemDiscount`, the item's own discount in force, its dates, whether it is the line's.

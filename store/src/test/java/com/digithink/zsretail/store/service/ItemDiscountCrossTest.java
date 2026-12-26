@@ -72,14 +72,14 @@ class ItemDiscountCrossTest {
 	}
 
 	@Test
-	@DisplayName("3 B at 20 %, one piece at 50 %: 240, the item's; the three: 150. B at 5 %, one piece at 50 %: 250, the offer's")
+	@DisplayName("3 B at 20 %, one piece at 50 %: 80 + 80 + 50 = 210; the three: 150. B at 5 %, one piece at 50 %: 95 + 95 + 50 = 240")
 	void threePieces() {
 		f.itemDiscount("I2", 20);
 		offer(50);
-		assertB(240, "SALES_DISCOUNT", line(A, 1), line(B, 3));
+		assertB(210, "PROMOTION", line(A, 1), line(B, 3));
 		assertB(150, "PROMOTION", line(A, 3), line(B, 3));
 		f.itemDiscounts.get(0).setPercentage(new BigDecimal("5"));
-		assertB(250, "PROMOTION", line(A, 1), line(B, 3));
+		assertB(240, "PROMOTION", line(A, 1), line(B, 3));
 	}
 
 	@Test
@@ -140,14 +140,14 @@ class ItemDiscountCrossTest {
 	}
 
 	@Test
-	@DisplayName("2 B, an offer at 50 % on one or on both: 150, 100; with another offer that gives one free: one offer for B, the lowest"
+	@DisplayName("2 B, an offer at 50 % on one or on both: 130, 100; with another offer that gives one free: one offer for B, the lowest"
 			+ " amount: 80; a decimal quantity keeps its percentage")
 	void paidPiecesOnly() {
 		f.itemDiscount("I2", 20);
 		item(3, 10);
 		offer(50);
 		f.items.get(B).setNavItemNo("NB");
-		assertB(150, "PROMOTION", line(A, 1), line(B, 2), line(3, 1)); // one at 50 %, the other at its price: under 160, both at 20 %
+		assertB(130, "PROMOTION", line(A, 1), line(B, 2), line(3, 1)); // one at 50 %, the other at its 20 %
 		assertB(100, "PROMOTION", line(A, 2), line(B, 2), line(3, 1));
 		Promotion free = f.onItem(f.free("Y", PromotionScope.ITEM, 1, 1), 3);
 		free.setGetNavItemNo("NB");

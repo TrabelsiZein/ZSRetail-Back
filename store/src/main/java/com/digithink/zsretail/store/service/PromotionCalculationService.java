@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -241,12 +242,16 @@ public class PromotionCalculationService {
 	 */
 	LinePricing priceLine(Long itemId, BigDecimal quantity, Long customerId, List<String> appliedCodes,
 			List<CartCalculateRequestDTO.CartItemDTO> cartLines, String conventionCardNumber, Long loyaltyMemberId) {
-		return priceLine(itemId, quantity, customerId, appliedCodes, cartLines, conventionCardNumber, loyaltyMemberId, null);
+		return priceLine(itemId, quantity, customerId, appliedCodes, cartLines, conventionCardNumber, loyaltyMemberId, null, false);
 	}
 
-	/** again (3.12.0, the explanation): a call's reads, to price the line once more with the cart's "buy A, get B"; null: the price call. */
+	/**
+	 * again (3.12.0, the explanation): a call's reads, to price the line once more with the cart's "buy A, get B"; null: the first call.
+	 * explained: the explanation, not the price call (LinePricing.explained).
+	 */
 	LinePricing priceLine(Long itemId, BigDecimal quantity, Long customerId, List<String> appliedCodes,
-			List<CartCalculateRequestDTO.CartItemDTO> cartLines, String conventionCardNumber, Long loyaltyMemberId, Reads again) {
+			List<CartCalculateRequestDTO.CartItemDTO> cartLines, String conventionCardNumber, Long loyaltyMemberId, Reads again,
+			boolean explained) {
 
 		// Load item
 		Item item = itemRepository.findById(itemId)
@@ -265,6 +270,7 @@ public class PromotionCalculationService {
 		// Delegate SalesPrice / SalesDiscount to existing PricingService
 		PricingResult pricingResult = reading.pricing(item, qty, reads);
 		LinePricing run = new LinePricing(item, qty, codes, pricingResult, convention, member, reads);
+		run.explained = explained;
 		if (lines == null) {
 			ItemPromotions one = findBestItemPromotion(item, qty, codes, PUBLIC, reads);
 			run.answer = convention.describe(bestAlone(item, qty, pricingResult, one, codes, reads, member, convention, run)
@@ -601,9 +607,9 @@ public class PromotionCalculationService {
 
 	/**
 	 * Each line of the cart at its best price: public (found, its "buy A, get B" given already), then the member's, then the
-	 * convention's, each when strictly better; 3.12.0: a "buy A, get B" at a discount only when better than all three. A line a
-	 * free promotion takes, or given free pieces, keeps its public price and is left out of the other runs. trace: the line
-	 * asked, for the explanation.
+	 * convention's, each when strictly better; 3.12.0: a "buy A, get B" beside it, one discount per piece (giveCross). A line a
+	 * free promotion takes keeps its public price; it is left out of the other runs' counts, as one given free pieces is.
+	 * trace: the line asked, for the explanation.
 	 */
 	private Map<CartLine, Priced> linePrices(Cart cart, Map<CartLine, ItemPromotions> found, Predicate<Promotion> member,
 			ConventionRun convention, LinePricing trace) {
@@ -644,20 +650,25 @@ public class PromotionCalculationService {
 	/**
 	 * The same with the "buy A, get B" chosen for each item. The other runs count the pieces of the lines they may price: not those
 	 * of a line a free promotion takes or a "buy A, get B" is given to, as before; so a line that takes one at a discount leaves
-	 * their count, and the prices are worked out again until no other line does. Its own price there still counts itself.
+	 * their count, and the prices are worked out again until no other line does. Its own price there still counts itself, and so
+	 * does the one of a line given free pieces, for its paid ones. A line that takes the pieces no other took (crossLast) stays in
+	 * the count: no other line pays more for it.
 	 */
 	private Map<CartLine, Priced> linePrices(Cart cart, Map<CartLine, ItemPromotions> found, Map<Long, CrossOffer> choice,
 			Predicate<Promotion> member, ConventionRun convention, Map<Set<CartLine>, OtherRuns> runs, LinePricing trace) {
 		Set<CartLine> taking = new HashSet<>();
+		// the price call of one line does not read the member's and the convention's promotions of a line given free pieces, as before:
+		// the cart pass, which has read them, sets its price
+		boolean ofFree = trace == null || trace.explained;
 		OtherRuns[] same = { null }; // for the lines not in taking: one set, until taking or the free pieces change
 		Function<CartLine, OtherRuns> runsOf = line -> {
-			boolean takes = taking.contains(line);
+			boolean takes = taking.contains(line) || ofFree && found.get(line).crossFree > 0;
 			if (!takes && same[0] != null) {
 				return same[0];
 			}
 			Set<CartLine> kept = new HashSet<>(taking);
 			cart.lines.stream().filter(l -> takenByPieces(found.get(l)) || found.get(l).crossFree > 0).forEach(kept::add);
-			if (takes && !takenByPieces(found.get(line)) && found.get(line).crossFree == 0) {
+			if (takes && !takenByPieces(found.get(line))) {
 				kept.remove(line);
 			}
 			OtherRuns others = otherRuns(cart, kept, member, convention, runs, trace != null);
@@ -666,17 +677,21 @@ public class PromotionCalculationService {
 			}
 			return others;
 		};
-		Function<CartLine, Priced> withoutCross = line -> {
+		BiFunction<CartLine, Integer, Priced> withoutCross = (line, given) -> { // given: so many pieces have their own price
 			OtherRuns other = runsOf.apply(line);
+			if (given > 0) {
+				return withFree(line, found.get(line), other.member.get(line), other.convention.get(line),
+						choice.get(line.item.getId()), given, convention, cart.reads);
+			}
 			PricingResult pricing = reading.pricing(line.item, line.quantity, cart.reads);
 			return best(line.item, line.quantity, pricing, linePrice.price(line.item, line.quantity, pricing, found.get(line)),
 					found.get(line), other.member.get(line), other.convention.get(line), convention);
 		};
 		do {
 			same[0] = null;
-			cross.giveCross(cart, found, cart.all, choice, line -> withoutCross.apply(line).answer);
-		} while (taking.addAll(cart.lines.stream().filter(line -> found.get(line).cross != null && found.get(line).crossFree == 0)
-				.collect(Collectors.toList())));
+			cross.giveCross(cart, found, cart.all, choice, (line, given) -> withoutCross.apply(line, given).answer);
+		} while (taking.addAll(cart.lines.stream().filter(line -> found.get(line).cross != null && found.get(line).crossFree == 0
+				&& !found.get(line).crossLast).collect(Collectors.toList())));
 		same[0] = null;
 		Map<CartLine, Priced> prices = new LinkedHashMap<>();
 		for (CartLine line : cart.lines) {
@@ -685,11 +700,11 @@ public class PromotionCalculationService {
 				PriceCalculateResponseDTO answer = freeOffers.answerOf(line, one, cart.reads);
 				prices.put(line, new Priced(line.item, line.quantity, answer, answer));
 			} else {
-				prices.put(line, withoutCross.apply(line));
+				prices.put(line, withoutCross.apply(line, one.crossFree));
 			}
 			if (trace != null && line.self) {
 				OtherRuns other = runsOf.apply(line);
-				trace.othersRead = !takenByPieces(one) && one.crossFree == 0;
+				trace.othersRead = !takenByPieces(one) && (ofFree || one.crossFree == 0);
 				trace.memberFound = other.member.get(line);
 				trace.conventionFound = other.convention.get(line);
 			}
@@ -1027,6 +1042,12 @@ public class PromotionCalculationService {
 			ItemPromotions oneAlone = findBestItemPromotion(line.item, line.quantity, codes, PUBLIC, reads);
 			Priced alone = bestAlone(line.item, line.quantity, pricing, oneAlone, codes, reads, member, convention);
 			found.answer.setAcrossLines(!sameAnswer(found.answer, alone.answer));
+			ItemPromotions its = resolved.get(line);
+			if (convention.limit == null && its.cross != null && its.crossFree == 0 && found.answer.getConventionId() != null) {
+				// a "buy A, get B" on a line whose other pieces have the convention's price: the till sends it back, the save keeps
+				// the convention (ConventionSaleCheck); with a limit, applyLimit says it on every line that counts
+				found.answer.setConventionAmount(Quantities.roundAmount(paidTtc(found.answer, line.item, line.quantity)));
+			}
 			response.getLineResults().add(found.answer);
 			if (priced != null) {
 				priced.add(found);
@@ -1385,21 +1406,31 @@ public class PromotionCalculationService {
 	 * price they have: public, the member's or the convention's (one discount per piece). held: the line's price without the gift.
 	 */
 	Priced withFree(CartLine line, ItemPromotions found, Priced held, CrossOffer offer, int free, ConventionRun convention, Reads reads) {
-		List<ItemPromotions> runs = java.util.stream.Stream.of(found, held.ofMember, held.ofConvention).filter(Objects::nonNull)
+		return withFree(line, found, held.ofMember, held.ofConvention, offer, free, convention, reads);
+	}
+
+	/** The same, and for a "buy A, get B" (linePrices): its free pieces, or the ones at its discount left out. */
+	private Priced withFree(CartLine line, ItemPromotions found, ItemPromotions ofMember, ItemPromotions ofConvention, CrossOffer offer,
+			int free, ConventionRun convention, Reads reads) {
+		CrossOffer cross = found.cross; // the "buy A, get B" the line has: put back
+		int crossFree = found.crossFree;
+		List<ItemPromotions> runs = java.util.stream.Stream.of(found, ofMember, ofConvention).filter(Objects::nonNull)
 				.collect(Collectors.toList());
-		runs.forEach(run -> { // a line with a "buy A, get B" never has a gift: there is none to keep, but the one left (crossLeft)
+		runs.forEach(run -> {
 			run.cross = offer;
 			run.crossFree = free;
 		});
 		try {
 			PricingResult pricing = reading.pricing(line.item, line.quantity, reads);
 			return best(line.item, line.quantity, PromotionRules.paidPieces(line.quantity, free), pricing,
-					linePrice.price(line.item, line.quantity, pricing, found), found, held.ofMember, held.ofConvention, convention);
+					linePrice.price(line.item, line.quantity, pricing, found), found, ofMember, ofConvention, convention);
 		} finally {
 			runs.forEach(run -> {
 				run.cross = null;
 				run.crossFree = 0;
 			});
+			found.cross = cross;
+			found.crossFree = crossFree;
 		}
 	}
 
@@ -1442,6 +1473,8 @@ public class PromotionCalculationService {
 		final ConventionRun convention;
 		final Predicate<Promotion> member;
 		final Reads reads;
+		/** 3.12.0: for the explanation, which reads every level of the item: the member's and the convention's price beside free pieces. */
+		boolean explained;
 		/** The cart the line is counted in; null: the line priced alone. Its "buy A, get B" when they were read (3.12.0). */
 		Cart cart;
 		boolean offersRead;

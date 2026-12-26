@@ -421,7 +421,34 @@ The progressive promotion, the fixed amount per piece and the linked offers (`do
   promotion nor a linked offer, and it would take an amount per piece once for the line. Its code goes to it as removed; the page of the
   promotion's stores names the stores that do not receive it; the store gets it by itself at its first heartbeat after its
   upgrade. Upgrade the headoffice first, as always.
-- **Nothing of today moves**: a fixed amount without "per piece" is taken once for the line, as before.
+- **Nothing of today moves** with them: a fixed amount without "per piece" is taken once for the line, as before.
+
+## "Buy A, get B": the other pieces of B keep their own discount (3.12.0)
+
+For every customer who uses "buy A, get B" today. Nothing to run, nothing to set: tell the cashiers. The amounts only go down.
+
+One discount per piece, the rule of the linked offers: the pieces given are free or at the offer's discount, **the other pieces of the
+same line keep the best price they have** (the item's or the ERP's discount, a promotion, the member's or the convention's price).
+Before, an offer at a percentage or an amount was the line's only discount, and a line with a free piece was at the public price.
+
+Only the tickets where the line of B has **several pieces and a discount of its own** move. B at 100, before this change and after:
+
+| The line of B | Given | Before | After |
+|---|---|---|---|
+| 3 pieces, a member (or a convention) at -20 % | one free | 200 | 160 |
+| 2 pieces, a member at -40 % | one free | 100 | 60 |
+| 3 pieces at their own 20 % | one at -50 % | 240 | 210 |
+| 3 pieces at their own 20 % | two at -50 % | 200 | 180 |
+| 3 pieces at their own 5 % | one at -50 % | 250 | 240 |
+| 2 pieces at their own 20 % | one at -50 % | 150 | 130 |
+| 2 pieces at the ERP's 15 % | one at -50 % | 150 | 135 |
+| 2 pieces at 11.900, a convention at -20 % (the recorded answers) | one at -50 % | 17.850 | 15.470 |
+
+- The same pieces on several lines of one piece already paid the "after" amounts: one line and several now pay the same.
+- On 11,248 drawn cart prices recorded before and after, 209 moved, every one down. In 7 of them another line pays more, for less in all:
+  its promotion ("buy N, get M free") is left for a cheaper way for the whole ticket.
+- A ticket promotion comes after: on a lower total, a minimum amount may no longer be reached, as with any discount on a line.
+- No query more for a cart nor for a scan. The popup of a line's promotions may read a few more, with a member or a card and a free piece.
 
 ## One item on several lines of a ticket: its pieces counted together (3.12.0)
 

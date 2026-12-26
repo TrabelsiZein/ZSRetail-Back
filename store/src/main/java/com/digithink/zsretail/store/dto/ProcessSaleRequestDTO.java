@@ -153,8 +153,9 @@ public class ProcessSaleRequestDTO {
 
 		/**
 		 * 3.12.0, never read from nor written to the request: the convention whose price the other pieces of a line with a gift at a
-		 * percentage have, as the save's own price check found it (MemberSaleCheck). Its promotion is the offer, a public one: the
-		 * line is kept under this convention, and counts for the card's limit, as the price call counted it.
+		 * percentage have, as the save's own price check found it (MemberSaleCheck; a "buy A, get B": ConventionSaleCheck). Its
+		 * promotion is the offer, a public one: the line is kept under this convention, and counts for the card's limit, as the
+		 * price call counted it.
 		 */
 		@com.fasterxml.jackson.annotation.JsonIgnore
 		private Long giftLineConventionId;

@@ -685,10 +685,20 @@ class PromotionRandomCartsTest {
 		}
 		for (Promotion p : f.promotions) {
 			if (p.getId().equals(r.getPromotionId()) && p.getBenefitType() != PromotionBenefitType.FREE_QUANTITY) {
-				boolean cross = crossId(p.getId());
-				for (int n = 1; n <= (cross ? paidPieces.intValue() : 1); n++) { // B: so many pieces; else once for the line
-					off.add(p.getDiscountPercentage() != null ? (cross ? unit * n : gross) * p.getDiscountPercentage() / 100
-							: cross ? n * Math.min(p.getDiscountAmount(), unit) : Math.min(p.getDiscountAmount(), gross));
+				if (!crossId(p.getId())) { // once for the line
+					off.add(p.getDiscountPercentage() != null ? gross * p.getDiscountPercentage() / 100 : Math.min(p.getDiscountAmount(), gross));
+					continue;
+				}
+				for (int n = 1; n <= paidPieces.intValue(); n++) { // B: so many pieces, the others at one other discount
+					double given = p.getDiscountPercentage() != null ? unit * n * p.getDiscountPercentage() / 100
+							: n * Math.min(p.getDiscountAmount(), unit), rest = Math.max(0, gross - unit * n);
+					off.add(given);
+					f.itemDiscounts.stream().filter(d -> d.getCode().equals(item.getItemCode()))
+							.forEach(d -> off.add(given + rest * d.getPercentage().doubleValue() / 100));
+					off.add(given + rest * f.erpDiscount.getOrDefault(item.getId(), 0.0) / 100);
+					f.promotions.stream().filter(o -> !crossId(o.getId()) && o.getBenefitType() != PromotionBenefitType.FREE_QUANTITY)
+							.forEach(o -> off.add(given + (o.getDiscountPercentage() != null ? rest * o.getDiscountPercentage() / 100
+									: Math.min(o.getDiscountAmount(), rest))));
 				}
 			}
 		}

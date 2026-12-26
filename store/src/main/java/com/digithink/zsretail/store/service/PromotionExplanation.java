@@ -60,7 +60,7 @@ final class PromotionExplanation {
 			List<String> appliedCodes, List<CartCalculateRequestDTO.CartItemDTO> cartLines, String conventionCardNumber,
 			Long loyaltyMemberId) {
 		LinePricing called = engine.priceLine(itemId, quantity, customerId, appliedCodes, cartLines, conventionCardNumber,
-				loyaltyMemberId);
+				loyaltyMemberId, null, true);
 		Item item = called.item;
 		LocalDate today = called.reads.today; // the price call's day
 		LocalTime now = LocalTime.now();
@@ -91,7 +91,8 @@ final class PromotionExplanation {
 		}
 		// 3.12.0: in a cart, the "buy A, get B" the price call did not read: the line as the cart pass prices it
 		LinePricing run = called.cart == null || called.offersRead ? called
-				: engine.priceLine(itemId, quantity, customerId, appliedCodes, cartLines, conventionCardNumber, loyaltyMemberId, called.reads);
+				: engine.priceLine(itemId, quantity, customerId, appliedCodes, cartLines, conventionCardNumber, loyaltyMemberId, called.reads,
+						true);
 		PriceCalculateResponseDTO answer = run.answer;
 		// 3.12.0, the linked offers in force that name the item, to buy or as their gift: the ones the price call read with the
 		// "buy A, get B", else (a line priced alone) the ones of the query above
@@ -109,9 +110,10 @@ final class PromotionExplanation {
 		result.setItemId(item.getId());
 		result.setQuantity(run.quantity);
 		result.setPrice(answer);
-		// 3.12.0: a line with a gift at a percentage: the promotion of its other pieces
-		Long besideGift = run.gifts == null ? null : run.gifts.beside.entrySet().stream().filter(line -> line.getKey().self)
-				.map(Map.Entry::getValue).findFirst().orElse(null);
+		// 3.12.0: a line with a gift or a "buy A, get B" at a discount: the promotion of its other pieces
+		Long besideGift = run.publicFound.crossOthers != null ? run.publicFound.crossOthers.getPromotionId()
+				: run.gifts == null ? null : run.gifts.beside.entrySet().stream().filter(line -> line.getKey().self)
+						.map(Map.Entry::getValue).findFirst().orElse(null);
 		boolean promoted = answer.getPromotionId() != null && "PROMOTION".equals(answer.getSource());
 		result.setAppliedPromotionId(promoted ? answer.getPromotionId() : null);
 		double unit = answer.getUnitPrice() != null ? answer.getUnitPrice() : 0.0;

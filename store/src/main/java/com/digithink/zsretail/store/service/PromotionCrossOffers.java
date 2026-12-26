@@ -6,6 +6,7 @@ import static com.digithink.zsretail.store.service.PromotionRules.PUBLIC;
 import static com.digithink.zsretail.store.service.PromotionRules.blankToNull;
 import static com.digithink.zsretail.store.service.PromotionRules.cheapestFirst;
 import static com.digithink.zsretail.store.service.PromotionRules.lineDiscount;
+import static com.digithink.zsretail.store.service.PromotionRules.paidPieces;
 import static com.digithink.zsretail.store.service.PromotionRules.takenByPieces;
 import static com.digithink.zsretail.store.service.PromotionRules.valueOf;
 
@@ -17,7 +18,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -115,8 +115,15 @@ final class PromotionCrossOffers {
 	void giveCross(Cart cart, Map<CartLine, ItemPromotions> found, int most) {
 		Map<Long, CrossOffer> choice = new HashMap<>();
 		cart.on.forEach((id, offers) -> choice.put(id, offers.get(0)));
-		Function<CartLine, PriceCalculateResponseDTO> other = line -> engine.linePrice.ownPrice(line.item, line.quantity,
-				engine.reading.pricing(line.item, line.quantity, cart.reads), found.get(line));
+		OtherPrice other = (line, given) -> {
+			ItemPromotions one = found.get(line);
+			one.crossFree = given;
+			try {
+				return engine.linePrice.ownPrice(line.item, line.quantity, engine.reading.pricing(line.item, line.quantity, cart.reads), one);
+			} finally {
+				one.crossFree = 0;
+			}
+		};
 		for (Linked items : cart.linked) {
 			chooseOffers(cart, items, choice, most, () -> {
 				giveCross(cart, found, items, choice, other);
@@ -190,14 +197,19 @@ final class PromotionCrossOffers {
 		return Math.max(1, Math.min(most, WORK / 4 / (Math.max(1, cart.lines.size()) * times * Math.max(1, cart.linked.size()))));
 	}
 
+	/** A line's price without its "buy A, get B": of all its pieces (given 0), or of those left beside so many given ones. */
+	interface OtherPrice {
+		PriceCalculateResponseDTO of(CartLine line, int given);
+	}
+
 	/**
-	 * Each offer's pieces on its lines, the cheapest piece first (cheapestFirst), at most a line's whole pieces. Free pieces first:
-	 * the line's other pieces keep their discount or promotion. Then the discounts: one per line, taken only when it takes
-	 * strictly more money off the line than its other price (other); else its pieces go to the next line. An ERP
-	 * discount is compared as the item's own.
+	 * Each offer's pieces on its lines, the cheapest piece first (cheapestFirst), at most a line's whole pieces. Free pieces first,
+	 * then the discounts: taken only when the given pieces take strictly more money off than the line's other price (other) on all
+	 * of them; else they go to the next line. An ERP discount is compared as the item's own. One discount per piece, as a linked
+	 * offer's gift (3.12.0): the line's other pieces keep their other price. So the pieces no line took go back to the lines
+	 * that kept their other price, when the line then pays less (3 at 100 with 20 % of their own, one at -50 %: 80 + 80 + 50).
 	 */
-	void giveCross(Cart cart, Map<CartLine, ItemPromotions> found, Linked items, Map<Long, CrossOffer> choice,
-			Function<CartLine, PriceCalculateResponseDTO> other) {
+	void giveCross(Cart cart, Map<CartLine, ItemPromotions> found, Linked items, Map<Long, CrossOffer> choice, OtherPrice other) {
 		items.lines.forEach(line -> found.get(line).clearCross());
 		List<CartLine> open = new ArrayList<>(items.cheapest);
 		open.removeIf(line -> takenByPieces(found.get(line)));
@@ -217,16 +229,42 @@ final class PromotionCrossOffers {
 			if (offer.free() || pieces == 0) {
 				continue;
 			}
-			PriceCalculateResponseDTO held = other.apply(line); // at its ERP price, with its ERP discount or the item's own, as any other
+			PriceCalculateResponseDTO held = other.of(line, 0); // at its ERP price, with its ERP discount or the item's own, as any other
 			double money = offer.discount(line, held.getUnitPrice(), pieces);
 			if (money <= Quantities.roundAmount(lineDiscount(held, line.item, line.quantity))) {
 				found.get(line).crossLeft = offer;
 				continue;
 			}
-			found.get(line).cross = offer;
-			found.get(line).crossAmount = money;
+			discounted(line, found.get(line), offer, pieces, other);
 			left.merge(offer, -pieces, Integer::sum);
 		}
+		for (CartLine line : open) {
+			ItemPromotions one = found.get(line);
+			CrossOffer offer = one.crossLeft;
+			int pieces = offer == null ? 0 : Math.min(left.get(offer), line.pieces());
+			if (pieces == 0 || paidPieces(line.quantity, pieces).signum() == 0) {
+				continue; // every piece given: compared above
+			}
+			double held = Quantities.roundAmount(lineDiscount(other.of(line, 0), line.item, line.quantity));
+			discounted(line, one, offer, pieces, other);
+			if (one.crossAmount <= held) {
+				one.clearCross();
+				one.crossLeft = offer;
+				continue;
+			}
+			one.crossLeft = null;
+			one.crossLast = true;
+			left.merge(offer, -pieces, Integer::sum);
+		}
+	}
+
+	/** So many pieces of the line at the offer's discount, the others at the line's other price: one amount for the line. */
+	private static void discounted(CartLine line, ItemPromotions found, CrossOffer offer, int pieces, OtherPrice other) {
+		PriceCalculateResponseDTO beside = other.of(line, pieces);
+		double others = lineDiscount(beside, line.item, paidPieces(line.quantity, pieces));
+		found.cross = offer;
+		found.crossAmount = Quantities.roundAmount(offer.discount(line, beside.getUnitPrice(), pieces) + others);
+		found.crossOthers = others > 0 ? beside : null;
 	}
 
 	// ─── Cross-Product Promotions ("buy N of A → benefit on Z") ─────────────────

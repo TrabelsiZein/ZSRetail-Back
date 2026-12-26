@@ -61,9 +61,14 @@ final class PromotionLinePrice {
 			if ("BASE_PRICE".equals(response.getSource())) {
 				response.setSource("PROMOTION");
 			}
-		} else { // one amount for the line, more than its other discount
+		} else { // one amount for the line: the given pieces' and what the other ones take off at the line's other price
 			response.setDiscountPercentage(null);
 			response.setDiscountAmount(found.crossAmount);
+			if (found.crossOthers != null) {
+				response.setMemberPrice(found.crossOthers.getMemberPrice());
+				response.setConventionId(found.crossOthers.getConventionId());
+				response.setConventionCode(found.crossOthers.getConventionCode());
+			}
 			response.setPromotionExtraPercentage(null);
 			response.setSource("PROMOTION");
 		}
@@ -270,12 +275,15 @@ final class PromotionLinePrice {
 		final LocalDate today;
 		/**
 		 * The "buy A, get B" the line takes (giveCross): its free pieces, not paid (3.11.0: no extra is counted on them), or with
-		 * none its money off the line, VAT included; crossLeft: the one that gave less than the line's other price.
+		 * none the money off the line, VAT included, its other pieces' in it (crossOthers: their price, null when it takes nothing
+		 * off); crossLeft: the one that gave less than the line's other price; crossLast: the pieces no other line took.
 		 */
 		CrossOffer cross;
 		int crossFree;
 		double crossAmount;
+		PriceCalculateResponseDTO crossOthers;
 		CrossOffer crossLeft;
+		boolean crossLast;
 		Promotion applied;
 		/**
 		 * 3.12.0: applied and the other percentages and amounts of its level and priority: the line's price decides between
@@ -312,7 +320,9 @@ final class PromotionLinePrice {
 			cross = null;
 			crossFree = 0;
 			crossAmount = 0;
+			crossOthers = null;
 			crossLeft = null;
+			crossLast = false;
 		}
 
 		/** The promotion taken at a level, and the ones equal to it. */

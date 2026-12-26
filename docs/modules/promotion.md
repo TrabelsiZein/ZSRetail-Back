@@ -968,13 +968,13 @@ Y x 4, "3 + 1" on the famille: 480 in both orders).
 **"Buy A, get B" against a discount per item** (3.12.0, ZEN). B at a percentage or an amount, and B has a discount of its own
 (`item_discount`): the back end decides, in the cart pass and in the line's own price (`giveCross`). Compared in money on
 B's line, VAT included, to the millime: the offer on the pieces it gives, or the item's percentage on every paid piece. The larger
-wins, a tie keeps the item's; one discount per line. A bought once, B at 100 with 20 %:
+wins, a tie keeps the item's; one discount per piece (below). A bought once, B at 100 with 20 %:
 
 | B | Offer | B's line pays |
 |---|---|---|
 | 1 | 50 % / 10 % / 20 % / 30 off | 50 / 80 / 80 (the item's) / 70 |
-| 3 | one piece at 50 % / the three at 50 % | 240 (the item's) / 150 |
-| 3, B at 5 % | one piece at 50 % | 250 (the offer) |
+| 3 | one piece at 50 % / the three at 50 % | 80 + 80 + 50 = 210 / 150 |
+| 3, B at 5 % | one piece at 50 % | 95 + 95 + 50 = 240 |
 | 1 / 2 | one B free | 0 / 80: the free piece is free, the paid one keeps its 20 % |
 
 - **The answer**: `lineResults` holds B's price. The offer wins: `source` `PROMOTION`, `discountAmount` (the whole line's, VAT included),
@@ -1095,27 +1095,42 @@ when the cart then pays less. Never for a wider level or a lower priority. Befor
 | 1 A, 1 B, the member's price 40, the offer -50 % | 50 | 40 |
 | 0, 1, 2, 3 A and 3 B, "2+1" on B, the offer -50 % for each A | 200, 150, 100, 100 | 200, 200, 200, 150 |
 | 1 A, 2 B at their own 20 %, one B free | 80 | 80 |
+| 1 A, 3 B, a member at -20 %, one B free | 200 | 160 |
+| 1 A, 3 B at their own 20 %, one B at -50 % | 240 | 210 |
 | 1 A, 2 B, one offer "one free", another -50 % on one | 100 or 150, by the id | 100 |
 | 1 A, B on two lines of 1 | 100 with -50 %, 0 with one free | 150, 100 |
 
-- **One discount per piece.** A percentage or an amount is one per line: 3 B at their own 20 %, one entitled to -50 %, pay 240. A free
-  piece is free, the other pieces keep the discount or the promotion the line would have without any A.
+- **One discount per piece**, the rule of the linked offers (since 2026-12-26; before, an offer at a percentage or an amount was the
+  line's only discount, and a line with a free piece was at the public price). The pieces the offer gives are free or at its
+  discount; the other ones keep the best price they have, public, the member's or the convention's: 3 B at their own 20 %, one
+  entitled to -50 %, pay 80 + 80 + 50 = 210, on one line or on three. An amount taken once for the line stays whole on the other
+  pieces (15 off once: 200 - 15 + 50 = 235). The list of the amounts that moved: `docs/deploy-note.md`.
 - **One offer per item B**, whatever its target (the item or its ERP number): the highest priority, then the lowest amount to pay,
   then the smallest id. Several B linked by an offer on their ERP number: every choice up to 1,024 (250 on 60 lines) for the final price; above, one B
   after the other, then two together, until none pays less.
-- **An offer at a discount** is taken when it takes strictly more off the line than the best of its other prices: public (own
-  discount, promotion), member, convention. Else its pieces go to the next line of B, the cheapest piece first. Equal: the item's own
-  discount, then the promotion, then the offer.
-- **A free piece** (saved under the offer, 3.12.0) goes to the cheapest piece of B; such a line keeps its public price, no member's or convention's, as before.
+- **An offer at a discount** is taken when its pieces take strictly more off than the best of the line's other prices on all of them:
+  public (own discount, promotion), member, convention. Else they go to the next line of B, the cheapest piece first; **the pieces
+  no line took** then go, in the same order, to a line that pays less with them (the 210 above: 50 against 60, then 50 + 40).
+  Equal: the item's own discount, then the promotion, then the offer.
+- So with several variants of an ERP number the pieces may go to a dearer line, as always: 3 at 100 with 20 % and one at 110, one
+  piece at -50 %: 240 + 55 = 295. (A linked offer gives the cheapest piece: 320. Not followed here: that cart would pay more than before.)
+- **A free piece** (saved under the offer, 3.12.0) goes to the cheapest piece of B.
 - **Never with a "buy N, get M free" on one line**: the cart pays the lower of the two, line by line (step 4's comparison, on the public
   prices). The limit: B split on two lines may pay less than on one, each line having its own offer.
 - **An ERP price or discount** is compared with an offer at a discount as the item's own discount (since 2026-12-24): the lowest amount, B at
   100 with the ERP's 20 % and the offer -50 %: 50 (80 before). A "buy N, get M free" still wins over an ERP discount.
-- The pieces of a line that takes an offer are not counted for the minimum quantity of a member's or a convention's promotion, as before.
+- The pieces of a line that takes an offer are not counted for the minimum quantity of a member's or a convention's promotion on the
+  other lines, as before; for its own other pieces the whole line counts. A line that takes the pieces no other took is still counted.
+- **The price at the scan** of a line with a free piece does not read the member's nor the convention's promotions (it would be queries
+  more): the public price, then the cart pass sets the line. The promotions of an article (the popup) say the cart's price.
+- **A convention's price beside an offer at a discount**: the line is saved under the offer, a public promotion. The cart says
+  `conventionId`, and `conventionAmount` with or without a limit; the till sends that amount back, as it does for every line, and
+  the save keeps the line under the convention (`ConventionSaleCheck`): counted by its limit and its reports.
 - **A convention's monthly amount** counts B at what it pays now: its free pieces are no longer in it.
 
 The answer: `lineResults` holds each line's one winner. An offer at a discount: `discountAmount` (the whole line's, VAT included), its
-promotion, no percentage. A free piece: `freeQuantity`, `freePromotionId`, `freePromotionName` (the offer), `freeQuantityAvailable` 0;
+promotion, no percentage, what the other pieces take off at their own price in it, with `memberPrice` or `conventionId` when it is one of
+those. A free piece: `freeQuantity`, `freePromotionId`, `freePromotionName` (the offer), `freeQuantityAvailable` 0;
 `promotionId` is the line's own promotion, else the offer. `crossProductAdjustments` stays for the messages only
 (`freeQuantityAvailable`; an offer at a discount whose B is not in the cart, `inCart` false). A page of before cannot save a ticket any
 more (`docs/deploy-note.md`).
@@ -1465,8 +1480,8 @@ Three offers on one base:
 - **5, "A + B gives C free"**, once per ticket: one piece of A and one piece of B give one piece of C.
 
 A, B and C are each a list of articles, and a list may hold articles, ERP item numbers, familles, sous-familles, sections,
-catégories and divisions together. Today's "buy A, get B" (one article given, `getItem` / `getNavItemNo`) is not changed:
-the linked offers have their own data and their own pass.
+catégories and divisions together. Today's "buy A, get B" (one article given, `getItem` / `getNavItemNo`) keeps its
+own data and its own pass, but one price rule holds for both: one discount per piece.
 
 - **Data**: a promotion of scope `LINKED` and type `LINKED_OFFER` (either one sent is enough: the save sets both). Its
   articles are its **parts**, table `promotion_part (promotion_id, part, target_level, code)`: `part` is `BUY` (the
@@ -1509,7 +1524,7 @@ the linked offers have their own data and their own pass.
   - **The line of a free gift**: one discount per piece. Its other pieces keep the best price they have, the member's and the
     convention's too, worked out on the pieces paid: 3 pieces at 100, a member at -20 %, one free: 160; 2 pieces at 100 with
     their own 20 %, one free: 80; the same on one line or on several (an amount once for the line is once for each line,
-    as always). ("Buy A, get B free" is not changed: its line is at the public price, 200 for that member.)
+    as always). "Buy A, get B free" follows the same rule since 2026-12-26.
   - **The line of a gift at a percentage**: one discount per piece too. The given piece pays the offer's price, the others keep
     their own (their promotion, the ERP's discount, the item's own, the member's or the convention's price). 3 pieces at 100 with
     their own 20 %, one at -50 %: 80 + 80 + 50 = 210, on one line or on three; the same when the 20 % is a member's or a

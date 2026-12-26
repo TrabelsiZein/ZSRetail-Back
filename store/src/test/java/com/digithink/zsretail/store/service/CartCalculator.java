@@ -22,11 +22,13 @@ import java.util.stream.Collectors;
  * <li>a "buy N, get M free" counts the lines that are in it, and is one only when it gives a free piece; they pay full price;</li>
  * <li>a line may leave it for its own discount, an equal promotion, or a "buy A, get B";</li>
  * <li>one "buy A, get B" per item B, of the highest priority; never on a line of a "buy N, get M free"; at a discount, only when
- * it takes more off than the line's other price;</li>
+ * it takes more off than the line's other price; then the pieces no line took go, in the same order, to a line that pays less
+ * with them. One discount per piece: the line's other pieces keep its other price, beside free ones and discounted ones;</li>
+ * <li>a line's other price is its lowest: it never takes a dearer one of equal promotions so that another line pays less;</li>
  * <li>an ERP discount (erp) is the line's own, but it never leaves a "buy N, get M free" for it alone;</li>
  * <li>a line with a discount typed by hand takes nothing; it counts as A and for a minimum quantity, never in a "buy N, get M free";</li>
  * <li>the promotions for members, and those of the convention, are each a list of their own (run 1, run 2), on the lines that are in no
- * "buy N, get M free" and have no free piece: the line pays the lowest of all, and may leave a "buy N, get M free" for one;</li>
+ * "buy N, get M free": the line pays the lowest of all, and may leave a "buy N, get M free" for one;</li>
  * <li>free or discounted pieces: the cheapest first, then the lowest percentage of its own, the item, the quantity;</li>
  * <li>topic 3, a progressive promotion (STEPS) counts the lines that are in it, as a "buy N, get M free", from its first piece with
  * a percentage: their pieces, the cheapest first, take its percentages, the highest first, each piece's amount to the millime;
@@ -120,11 +122,14 @@ final class CartCalculator {
 	private final Map<Integer, List<Offer>> choices = new TreeMap<>();
 	private final List<Offer> others = new ArrayList<>();
 	private long least = Long.MAX_VALUE;
+	/** Per line, the percentages and the amounts that reach it at the level and priority where it stopped (the way being tried). */
+	private final List<List<Offer>> equal = new ArrayList<>();
 
 	private CartCalculator(List<Line> lines, List<Offer> all) {
 		this.lines = lines;
 		for (int i = 0; i < lines.size(); i++) {
 			cheapestFirst.add(i);
+			equal.add(List.of());
 		}
 		boolean own = lines.stream().anyMatch(line -> line.own > 0 && !line.erp);
 		cheapestFirst.sort(Comparator.comparingLong((Integer i) -> lines.get(i).price).thenComparingInt(i -> own ? lines.get(i).own : 0)
@@ -187,6 +192,13 @@ final class CartCalculator {
 	private void choose(List<Integer> steps, int at, int[] before, int[] now, List<Integer> here, int line, int[] next) {
 		if (line == now.length) {
 			if (allowed(before, now, here, next)) {
+				for (int i = 0; i < next.length; i++) {
+					if (next[i] != OPEN && now[i] == OPEN) {
+						Line stopped = lines.get(i);
+						equal.set(i, here.stream().map(offers::get).filter(offer -> (offer.kind == Kind.PERCENT || offer.kind == Kind.AMOUNT)
+								&& offer.on(stopped) && targeted(offer, before) >= offer.n).collect(Collectors.toList()));
+					}
+				}
 				step(steps, at + 1, before, next.clone());
 			}
 			return;
@@ -207,6 +219,14 @@ final class CartCalculator {
 			}
 			next[line] = OPEN;
 		}
+	}
+
+	private int targeted(Offer offer, int[] before) {
+		int pieces = 0;
+		for (int i = 0; i < before.length; i++) {
+			pieces += before[i] == OPEN && offer.on(lines.get(i)) ? lines.get(i).quantity : 0;
+		}
+		return pieces;
 	}
 
 	private boolean allowed(int[] before, int[] now, List<Integer> here, int[] next) {
@@ -318,6 +338,7 @@ final class CartCalculator {
 				}
 			}
 		}
+		List<Integer> second = new ArrayList<>();
 		for (int i : cheapestFirst) {
 			Line line = lines.get(i);
 			if (line.manual) { // the till takes its discount off
@@ -339,23 +360,46 @@ final class CartCalculator {
 				total += full;
 				continue;
 			}
-			long other = free > 0 ? 0 : otherOff(taken, i);
-			long off = Math.max(other, Math.max(full * line.own / 100, own == null ? 0 : off(own, full, line.quantity - free)));
+			long off = ownOff(taken, i, line.quantity - free);
 			if (free > 0) {
 				left.merge(giving, -free, Long::sum);
-			} else if (pieces > 0 && giving.kind != Kind.FREE && pieces * off(giving, line.price, 1) > off) {
-				off = pieces * off(giving, line.price, 1);
+			} else if (pieces > 0 && pieces * off(giving, line.price, 1) > off) {
+				off = pieces * off(giving, line.price, 1) + ownOff(taken, i, line.quantity - pieces);
 				left.merge(giving, -pieces, Long::sum);
-			} else if (other == 0 && (taken[i] == LEFT && (line.own == 0 || line.erp) || taken[i] == LEFT_STEPS && line.own == 0)) {
-				return -1;
+			} else {
+				second.add(i);
+				continue;
 			}
 			total += full - off;
+		}
+		for (int i : second) { // the pieces no line took
+			Line line = lines.get(i);
+			Offer giving = choice.get(line.item);
+			long pieces = giving == null || giving.kind == Kind.FREE ? 0 : Math.min(left.get(giving), line.quantity);
+			long off = ownOff(taken, i, line.quantity);
+			long with = pieces == 0 ? 0 : pieces * off(giving, line.price, 1) + ownOff(taken, i, line.quantity - pieces);
+			if (with > off) {
+				off = with;
+				left.merge(giving, -pieces, Long::sum);
+			} else if ((taken[i] == LEFT && (line.own == 0 || line.erp) || taken[i] == LEFT_STEPS && line.own == 0)
+					&& otherOff(taken, i, line.quantity) == 0) {
+				return -1;
+			}
+			total += line.quantity * line.price - off;
 		}
 		return total;
 	}
 
-	/** What the members' promotions, or the convention's, take off the line: each run level by level, its highest priority, its best. */
-	private long otherOff(int[] taken, int at) {
+	/** What the line's other price takes off so many of its pieces: its own discount, its promotion, the members' or the convention's. */
+	private long ownOff(int[] taken, int at, long pieces) {
+		Line line = lines.get(at);
+		long price = pieces * line.price;
+		long own = taken[at] == OPEN ? 0 : equal.get(at).stream().mapToLong(offer -> off(offer, price, pieces)).max().orElse(0);
+		return Math.max(otherOff(taken, at, pieces), Math.max(price * line.own / 100, own));
+	}
+
+	/** What the members' promotions, or the convention's, take off these pieces of the line: each run level by level, its highest priority, its best. */
+	private long otherOff(int[] taken, int at, long paid) {
 		long best = 0;
 		for (int run = 1; run <= 2; run++) {
 			boolean[] open = new boolean[taken.length];
@@ -373,7 +417,7 @@ final class CartCalculator {
 							pieces += open[j] && o.on(lines.get(j)) ? lines.get(j).quantity : 0;
 						}
 						if (o.run == run && o.level == level && open[i] && o.on(lines.get(i)) && pieces >= o.n && o.priority >= top) {
-							long one = off(o, lines.get(i).quantity * lines.get(i).price, lines.get(i).quantity);
+							long one = i == at ? off(o, paid * lines.get(i).price, paid) : 0;
 							off = o.priority > top ? one : Math.max(off, one);
 							top = o.priority;
 						}
