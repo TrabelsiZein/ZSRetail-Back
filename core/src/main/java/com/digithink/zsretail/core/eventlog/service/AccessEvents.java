@@ -213,6 +213,8 @@ public class AccessEvents {
 				return "Rembourser en espèces";
 			case ISSUE_RETURN_VOUCHER:
 				return "Émettre un bon de retour";
+			case RETURN_WITH_GIFT:
+				return "Retourner un article sans le cadeau de son offre";
 			case APPLY_LINE_DISCOUNT:
 				return "Appliquer une remise sur la ligne";
 			case APPLY_TOTAL_DISCOUNT:

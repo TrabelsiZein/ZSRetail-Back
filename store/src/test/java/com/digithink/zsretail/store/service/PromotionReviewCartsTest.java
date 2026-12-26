@@ -2,6 +2,7 @@ package com.digithink.zsretail.store.service;
 
 import static com.digithink.zsretail.store.service.PromotionEngineFixture.codes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -15,6 +16,8 @@ import org.junit.jupiter.api.Test;
 
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ItemFamily;
+import com.digithink.zsretail.core.model.LoyaltyMember;
+import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
@@ -151,6 +154,53 @@ class PromotionReviewCartsTest {
 			assertEquals(226, total(null, line(Y, 4), line(X, 1)), "ERP " + kind);
 			assertEquals(226, total(null, line(Y, 3), line(X, 1), line(Y, 1)), "ERP " + kind + ", on two lines");
 		}
+	}
+
+	private void member() throws Exception {
+		LoyaltyMember m = new LoyaltyMember();
+		m.setId(1L);
+		m.setActive(true);
+		f.inject("memberPromotions", new MemberPromotions(id -> m, LoyaltyProgram::new, () -> true));
+	}
+
+	@Test
+	@DisplayName("Point 4: \"2+1\" on X and Y, the member's 40 % on Y: Y at 60 leaves it when the cart pays less")
+	void aMembersPriceAgainstFreePieces() throws Exception {
+		member();
+		item(X, 20, 0);
+		item(Y, 100, 0);
+		group(f.free("2+1", PromotionScope.ITEM_GROUP, 2, 1), 0, X, Y);
+		group(f.percent("40 %", PromotionScope.ITEM_GROUP, 40), 0, Y).setMemberOnly(true);
+		assertEquals(200, total(null, line(X, 1), line(Y, 2)));
+		assertEquals(140, total(1L, line(X, 1), line(Y, 2)));
+	}
+
+	@Test
+	@DisplayName("Topic 3 (A2), the case of the shop: 149.800 + 119.900 + 54.900, \"2+1\" gives 269.700, the members' 30 % on everything 227.220: the member pays 227.220")
+	void theMemberPaysTheLowest() throws Exception {
+		member();
+		item(1, 149.8, 0);
+		item(2, 119.9, 0);
+		item(3, 54.9, 0);
+		f.free("2+1", PromotionScope.ALL_ITEMS, 2, 1);
+		Promotion members = f.percent("30 % members", PromotionScope.ALL_ITEMS, 30);
+		members.setMemberOnly(true);
+		assertEquals(269.7, total(null, line(1, 1), line(2, 1), line(3, 1)), "nobody: 324.600 less the cheapest piece");
+		assertEquals(227.22, total(1L, line(1, 1), line(2, 1), line(3, 1)), "the member: 30 % of 324.600 off");
+		CartCalculateResponseDTO cart = f.engine.calculateCartPromotion(null, Arrays.asList(line(1, 1), line(2, 1), line(3, 1)), codes(),
+				null, null, 1L);
+		cart.getLineResults().forEach(line -> {
+			assertEquals(members.getId(), line.getPromotionId());
+			assertEquals(30.0, line.getDiscountPercentage());
+			assertEquals(Boolean.TRUE, line.getMemberPrice());
+			assertTrue(line.getFreeQuantity() == null || line.getFreeQuantity() == 0, "no piece shown free");
+		});
+		members.setDiscountPercentage(10.0); // 292.140 at the members' price: more than 269.700, the "2+1" stays
+		assertEquals(269.7, total(1L, line(1, 1), line(2, 1), line(3, 1)), "never more than without the member");
+		members.setDiscountPercentage(16.9); // 269.743: 43 millimes more than the "2+1"
+		assertEquals(269.7, total(1L, line(1, 1), line(2, 1), line(3, 1)));
+		members.setDiscountPercentage(17.0); // 269.418: less
+		assertEquals(269.418, total(1L, line(1, 1), line(2, 1), line(3, 1)));
 	}
 
 	@Test

@@ -119,6 +119,7 @@ PUT /item/{id} | read:admin-item-management | read:admin-headoffice-items
 DELETE /item/{id} | read:admin-item-management | read:admin-headoffice-items
 PUT /item/{id}/package-flag | read:admin-item-management | read:admin-headoffice-items
 PUT /item/{id}/bulk-flag | read:admin-item-management | read:admin-headoffice-items
+POST /item/names | OPEN the names of articles by their codes; nothing is written | OPEN the names of articles by their codes; nothing is written
 POST /item/{id}/adjust-stock | read:admin-item-management | read:admin-headoffice-items
 POST /item-barcode | read:admin-item-management | read:admin-headoffice-items
 DELETE /item-barcode/{id} | read:admin-item-management | read:admin-headoffice-items

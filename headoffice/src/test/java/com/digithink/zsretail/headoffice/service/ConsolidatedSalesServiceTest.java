@@ -944,10 +944,20 @@ class ConsolidatedSalesServiceTest {
 	void storeOptions() {
 		List<Map<String, Object>> options = service.storeOptions();
 		assertEquals(Arrays.asList("RS01", "RS02"), options.stream().map(o -> o.get("code")).collect(Collectors.toList()));
-		assertEquals(Arrays.asList("id", "code", "name", "active", "ownership", "promotionExtraIgnored"),
-				new ArrayList<>(options.get(0).keySet()),
-				"task 3.6: ownership (null while the store has reported nothing); 3.11.0: promotionExtraIgnored last");
+		assertEquals(Arrays.asList("id", "code", "name", "active", "ownership", "promotionExtraIgnored",
+				"promotionKindsIgnored"), new ArrayList<>(options.get(0).keySet()),
+				"task 3.6: ownership (null while the store has reported nothing); 3.11.0: promotionExtraIgnored; 3.12.0: the new kinds");
 		assertEquals(false, options.get(0).get("promotionExtraIgnored"), "nothing reported: no warning");
+		assertEquals(false, options.get(0).get("promotionKindsIgnored"), "the same for the new kinds");
+
+		// 3.12.0: its promotions from the head office and its version: 3.11.9 is too old for the new kinds alone, 3.12.0 is not
+		for (String[] told : new String[][] { { "HEAD_OFFICE", "3.10.4", "true true" }, { "HEAD_OFFICE", "3.11.9", "false true" },
+				{ "HEAD_OFFICE", "3.12.0", "false false" }, { "STORE", "3.10.4", "false false" }, { "HEAD_OFFICE", null, "false false" } }) {
+			rs01.setOwnerPromotions(told[0]);
+			rs01.setAppVersion(told[1]);
+			Map<String, Object> option = service.storeOptions().get(0);
+			assertEquals(told[2], option.get("promotionExtraIgnored") + " " + option.get("promotionKindsIgnored"), Arrays.toString(told));
+		}
 	}
 
 	@Test

@@ -5,9 +5,12 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.PromotionTarget;
+import com.digithink.zsretail.core.model.enumeration.PromotionPartRole;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
+import com.digithink.zsretail.core.service.PromotionLinkedRule;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Data;
@@ -42,6 +45,14 @@ public class PromotionOfItemDTO {
 	private String benefitType;
 	private Double discountPercentage;
 	private Double discountAmount;
+	/** 3.12.0, topic 4c: true when the fixed amount is taken on each piece of the line; absent: once for the line. */
+	private Boolean discountPerPiece;
+	/** 3.12.0, a linked offer (scope LINKED): what the cashier is told of its gift; absent: every other promotion. */
+	private String giftLabel;
+	/** 3.12.0, a linked offer: the parts that name the item: BUY, BUY_2 ("A + B gives C") or GIFT, one or several. */
+	private List<String> linkedParts;
+	/** 3.12.0: true on the row of an offer "A + B gives C" (it has a second list to buy); absent: every other promotion. */
+	private Boolean secondCondition;
 	private Integer minimumQuantity;
 	private Integer freeQuantity;
 	private Double minimumAmount;
@@ -52,6 +63,9 @@ public class PromotionOfItemDTO {
 	private Double extraDiscountPercentage;
 	private LocalDate extraStartDate;
 	private LocalDate extraEndDate;
+	/** 3.12.0, topic 3: a progressive promotion's steps ("2:10;3:30;4:40") and what follows the last piece (NEW_CYCLE, KEEP_LAST). */
+	private String progressiveSteps;
+	private String progressiveAfterLast;
 	private Boolean requiresCode;
 	private String dayOfWeek;
 	private LocalTime timeStart;
@@ -77,6 +91,11 @@ public class PromotionOfItemDTO {
 	/** The promotion that took the line instead, when one did (a more precise target, a higher priority...). */
 	private Long beatenById;
 	private String beatenByCode;
+	/**
+	 * 3.12.0, with the reason AMOUNT_NOT_REACHED: what the ticket still misses, in TND, as the cart says it
+	 * (LinkedOfferDTO.missingAmount). Absent: any other reason, and an article asked without a ticket (minimumAmount says it all).
+	 */
+	private Double missingAmount;
 
 	// ─── A head office's list ───
 
@@ -111,6 +130,8 @@ public class PromotionOfItemDTO {
 		dto.setBenefitType(p.getBenefitType() == null ? null : p.getBenefitType().name());
 		dto.setDiscountPercentage(p.getDiscountPercentage());
 		dto.setDiscountAmount(p.getDiscountAmount());
+		dto.setDiscountPerPiece(Promotion.isPerPiece(p) ? Boolean.TRUE : null);
+		dto.setGiftLabel(Promotion.isLinked(p) ? p.getGiftLabel() != null ? p.getGiftLabel() : p.getName() : null);
 		dto.setMinimumQuantity(p.getMinimumQuantity());
 		dto.setFreeQuantity(p.getFreeQuantity());
 		dto.setMinimumAmount(p.getMinimumAmount());
@@ -120,6 +141,8 @@ public class PromotionOfItemDTO {
 		dto.setExtraDiscountPercentage(p.getExtraDiscountPercentage());
 		dto.setExtraStartDate(p.getExtraStartDate());
 		dto.setExtraEndDate(p.getExtraEndDate());
+		dto.setProgressiveSteps(p.getProgressiveSteps());
+		dto.setProgressiveAfterLast(p.getProgressiveAfterLast() == null ? null : p.getProgressiveAfterLast().name());
 		dto.setRequiresCode(Boolean.TRUE.equals(p.getRequiresCode()));
 		dto.setDayOfWeek(p.getDayOfWeek());
 		dto.setTimeStart(p.getTimeStart());
@@ -136,6 +159,17 @@ public class PromotionOfItemDTO {
 		dto.setGetNavItemNo(p.getGetNavItemNo());
 		dto.setState(p.getStartDate() != null && p.getStartDate().isAfter(today) ? State.UPCOMING : State.CURRENT);
 		return dto;
+	}
+
+	/** 3.12.0: with the parts of a linked offer that name one of these items, and secondCondition; any other promotion: unchanged. */
+	public PromotionOfItemDTO linkedParts(Promotion p, java.util.Collection<Item> items) {
+		if (Promotion.isLinked(p)) {
+			linkedParts = java.util.Arrays.stream(PromotionPartRole.values())
+					.filter(role -> items.stream().anyMatch(item -> PromotionLinkedRule.reaches(p, role, item)))
+					.map(Enum::name).collect(java.util.stream.Collectors.toList());
+			secondCondition = PromotionLinkedRule.pair(p) ? Boolean.TRUE : null;
+		}
+		return this;
 	}
 
 	private static List<String> targetCodes(Promotion p) {

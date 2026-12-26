@@ -44,6 +44,14 @@ public class PromotionTargetsDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private List<StoreWithoutExtraDTO> storesWithoutExtra;
 
+	/**
+	 * 3.12.0, topic 3: the active stores the promotion is addressed to that do not receive it, their version too old for a
+	 * progressive promotion (HoPromotionService.receivesProgressive), by code; answer only (the single promotion view), only
+	 * for a progressive promotion, empty when every store receives it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private List<StoreWithoutExtraDTO> storesTooOld;
+
 	@Data
 	@NoArgsConstructor
 	@AllArgsConstructor

@@ -19,11 +19,16 @@ public class PromotionExampleDTO {
 	/** The sample price of a piece of the promotion's item, and of the other item. */
 	private double unitPrice;
 	private double otherUnitPrice;
+	/** 3.12.0, "A + B gives C free": the sample price of a piece of B; not written for any other offer. */
+	@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+	private Double secondUnitPrice;
 	/** Empty for a draft not finished. */
 	private List<Row> rows = new ArrayList<>();
 
 	public enum Kind {
-		PIECES, OTHER_ITEM, TICKET
+		PIECES, OTHER_ITEM, TICKET,
+		/** 3.12.0, a linked offer: pieces of the articles to buy (pieces; null by the ticket's amount) and of the gift's (otherPieces). */
+		LINKED
 	}
 
 	@Data
@@ -46,5 +51,20 @@ public class PromotionExampleDTO {
 		private boolean reached;
 		/** The total holds the promotion's extra percentage too. */
 		private boolean withExtra;
+		/**
+		 * 3.12.0, a progressive promotion and a linked offer: what each piece pays, the 1st piece first ("100 + 90 + 70 + 60");
+		 * not written for any other row, nor for a linked offer from too many pieces (PromotionExample.MOST_LISTED).
+		 */
+		@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+		private java.util.List<Double> piecePrices;
+		/**
+		 * 3.12.0, a linked offer: the part of each piece of piecePrices (BUY, BUY_2, GIFT), at the same place; TICKET: the rest of
+		 * the ticket in one amount, for an offer by the ticket's amount.
+		 */
+		@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+		private java.util.List<String> pieceParts;
+		/** 3.12.0, an offer by the ticket's amount, not reached: what is missing. */
+		@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+		private Double missingAmount;
 	}
 }

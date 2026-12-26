@@ -460,7 +460,9 @@ public class ConsolidatedSalesService {
 
 	/**
 	 * The stores for the page filters: id, code, name, active, ownership (task 3.6, null when unknown), 3.11.0
-	 * promotionExtraIgnored (too old for a promotion's extra percentage: the promotion form warns before the save); by code.
+	 * promotionExtraIgnored (too old for a promotion's extra percentage: the promotion form warns before the save), 3.12.0
+	 * promotionKindsIgnored (the same for a progressive promotion, an amount per piece and a linked offer: the store receives
+	 * none before its upgrade); by code.
 	 */
 	@Transactional(readOnly = true)
 	public List<Map<String, Object>> storeOptions() {
@@ -468,7 +470,7 @@ public class ConsolidatedSalesService {
 		for (Store store : stores.findAll(Sort.by("code"))) {
 			options.add(object("id", store.getId(), "code", store.getCode(), "name", store.getName(), "active",
 					store.getActive(), "ownership", store.getOwnership(), "promotionExtraIgnored",
-					store.isPromotionExtraIgnored()));
+					store.isPromotionExtraIgnored(), "promotionKindsIgnored", store.isPromotionKindsIgnored()));
 		}
 		return options;
 	}

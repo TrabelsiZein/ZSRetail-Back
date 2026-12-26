@@ -16,6 +16,8 @@ import com.digithink.zsretail.core.dto.PromotionExampleRequestDTO;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionPartLevel;
+import com.digithink.zsretail.core.model.enumeration.PromotionPartRole;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.service.PromotionExample;
@@ -84,6 +86,91 @@ class PromotionExampleEngineTest {
 				}
 				same(PromotionType.CART_DISCOUNT, FIXED, value, null, null, minimum, false, null);
 			}
+		}
+	}
+
+	@Test
+	@DisplayName("3.12.0, a linked offer: the engine's total and the price of each piece, free, at a percentage, \"A + B gives C free\"")
+	void linked() throws Exception {
+		for (int n = 1; n <= 4; n++) {
+			sameLinked(n, null, false);
+			for (double percentage : new double[] { 10, 33.33, 50, 99.99, 100 }) {
+				sameLinked(n, percentage, false);
+			}
+		}
+		sameLinked(1, null, true);
+	}
+
+	@Test
+	@DisplayName("3.12.0, a linked offer by the ticket's amount: the engine's total, gift and missing amount")
+	void linkedByAmount() throws Exception {
+		for (double amount : new double[] { 30, 40, 99.95, 200 }) {
+			for (Double percentage : new Double[] { null, 50.0, 33.33 }) {
+				PromotionExampleRequestDTO draft = new PromotionExampleRequestDTO();
+				draft.setPromotionType(PromotionType.LINKED_OFFER.name());
+				draft.setBenefitType((percentage == null ? FREE : PERCENT).name());
+				draft.setDiscountPercentage(percentage);
+				draft.setMinimumAmount(amount);
+				for (Row row : PromotionExample.of(draft).getRows()) {
+					PromotionEngineFixture f = new PromotionEngineFixture();
+					f.item(1, null, row.getPiecePrices().get(0) / 1.19);
+					f.item(2, null, PromotionExample.OTHER_PRICE / 1.19);
+					Promotion p = f.linked("L", 1, percentage);
+					p.setMinimumAmount(amount);
+					f.part(p, PromotionPartRole.GIFT, PromotionPartLevel.ITEM, "I2");
+					List<CartItemDTO> cart = new java.util.ArrayList<>(List.of(PromotionEngineFixture.line(1, 1, f.items.get(1L).getUnitPrice())));
+					if (row.getOtherPieces() > 0) {
+						cart.add(PromotionEngineFixture.line(2, 1, f.items.get(2L).getUnitPrice()));
+					}
+					CartCalculateResponseDTO answer = f.engine.calculateCartPromotion(row.getGross(), cart, null, null);
+					String what = draft + " " + row;
+					assertEquals(row.getTotal(), f.paid(answer, cart.toArray(new CartItemDTO[0])), 0.0005001, what);
+					assertEquals(row.isReached() ? 1 : 0, answer.getLinkedOffers().get(0).getGiven(), what);
+					assertEquals(row.getMissingAmount(), answer.getLinkedOffers().get(0).getMissingAmount(), what);
+				}
+			}
+		}
+	}
+
+	private static void sameLinked(int n, Double percentage, boolean pair) throws Exception {
+		PromotionExampleRequestDTO draft = new PromotionExampleRequestDTO();
+		draft.setPromotionType(PromotionType.LINKED_OFFER.name());
+		draft.setBenefitType((percentage == null ? FREE : PERCENT).name());
+		draft.setDiscountPercentage(percentage);
+		draft.setMinimumQuantity((double) n);
+		draft.setSecondCondition(pair);
+		List<Row> rows = PromotionExample.of(draft).getRows();
+		assertEquals(3, rows.size(), draft.toString());
+		PromotionEngineFixture f = new PromotionEngineFixture();
+		double[] prices = { PromotionExample.PRICE, PromotionExample.OTHER_PRICE, PromotionExample.SECOND_PRICE };
+		for (int id = 1; id <= 3; id++) {
+			f.item(id, PromotionEngineFixture.family(id, "F" + id), prices[id - 1] / 1.19);
+		}
+		Promotion p = f.linked("L", n, percentage);
+		f.part(p, PromotionPartRole.BUY, PromotionPartLevel.ITEM_FAMILY, "F1");
+		f.part(p, PromotionPartRole.GIFT, PromotionPartLevel.ITEM_FAMILY, "F2");
+		if (pair) {
+			f.part(p, PromotionPartRole.BUY_2, PromotionPartLevel.ITEM_FAMILY, "F3");
+		}
+		for (Row row : rows) {
+			String what = draft + " " + row;
+			List<CartItemDTO> cart = new java.util.ArrayList<>();
+			for (int piece = 0; piece < row.getPiecePrices().size(); piece++) { // each piece on its line
+				int id = "BUY".equals(row.getPieceParts().get(piece)) ? 1 : "GIFT".equals(row.getPieceParts().get(piece)) ? 2 : 3;
+				cart.add(PromotionEngineFixture.line(id, 1, prices[id - 1] / 1.19));
+			}
+			CartCalculateResponseDTO answer = f.engine.calculateCartPromotion(row.getGross(), cart, null, null);
+			int free = 0;
+			double total = 0;
+			for (int piece = 0; piece < cart.size(); piece++) {
+				PriceCalculateResponseDTO line = answer.getLineResults().get(piece);
+				double paid = PromotionCalculationService.paidTtc(line, f.items.get(cart.get(piece).getItemId()), BigDecimal.ONE);
+				assertEquals(row.getPiecePrices().get(piece), paid, 0.0005001, what);
+				free += line.getFreeQuantity() == null ? 0 : line.getFreeQuantity();
+				total += paid;
+			}
+			assertEquals(row.getTotal(), total, 0.0010001, what);
+			assertEquals(row.getFreePieces(), free, what);
 		}
 	}
 

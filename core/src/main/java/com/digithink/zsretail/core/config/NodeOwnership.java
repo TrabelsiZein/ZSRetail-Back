@@ -111,6 +111,9 @@ import com.digithink.zsretail.erp.api.ErpAbility;
  * <p>
  * Sellers (3.7.0): {@code seller.enabled}, on a store its sellers module ({@link #isSellerSet}); on a head office, since 3.12.0,
  * the sellers managed there for its stores ({@link #isHeadOfficeSellersSet}).
+ * <p>
+ * The new promotion offers (3.12.0): {@code promotion.new-offers.enabled}, as convention.enabled, a store and a head office
+ * alike ({@link #isPromotionNewOffersSet}). It hides their management, never their price.
  */
 public final class NodeOwnership {
 
@@ -189,6 +192,8 @@ public final class NodeOwnership {
 	public static final String PAYMENT_METHOD_KEY = "paymentmethod.enabled";
 	/** 3.12.0: a head office that sends settings to its stores (true), or not (false, absent or blank). */
 	public static final String STORE_SETTINGS_KEY = "storesettings.enabled";
+	/** 3.12.0: the new promotion offers may be created and changed here (true), or not (false, absent or blank: the default). */
+	public static final String PROMOTION_NEW_OFFERS_KEY = "promotion.new-offers.enabled";
 	/**
 	 * 3.7.0: the sellers module ("conseillers de vente") is on (true) or off (false, absent or blank); 3.12.0, on a head office: it
 	 * manages the sellers of its stores.
@@ -599,6 +604,30 @@ public final class NodeOwnership {
 		return false;
 	}
 
+	/**
+	 * 3.12.0: promotion.new-offers.enabled, read as {@link #isConventionSet}, a store and a head office alike: the progressive
+	 * promotion, the linked offers and the amount per piece may be created and changed here (docs/modules/promotion.md, "The
+	 * switch of the new offers"). Read by the save and by GET /config only: never by a price, a sale, a return nor a copy received.
+	 */
+	public static boolean isPromotionNewOffersSet(PropertyResolver env) {
+		String raw = env.getProperty(PROMOTION_NEW_OFFERS_KEY);
+		String value = raw == null ? "" : raw.trim();
+		if (value.isEmpty() || "false".equalsIgnoreCase(value)) {
+			return false;
+		}
+		if ("true".equalsIgnoreCase(value)) {
+			return true;
+		}
+		if (PROMOTION_NEW_OFFERS_WARNED.add(raw)) {
+			org.apache.logging.log4j.LogManager.getLogger(NodeOwnership.class).warn("New promotion offers: {}='{}' is neither true"
+					+ " nor false: they are hidden", PROMOTION_NEW_OFFERS_KEY, raw);
+		}
+		return false;
+	}
+
+	/** The wrong values of promotion.new-offers.enabled already warned about (one WARN each). */
+	private static final Set<String> PROMOTION_NEW_OFFERS_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
 	/** The wrong values of convention.enabled already warned about (one WARN each, whatever reads the key). */
 	private static final Set<String> CONVENTION_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
@@ -937,6 +966,7 @@ public final class NodeOwnership {
 		isItemDiscountSet(env); // 3.12.0: a wrong value warns here
 		isPaymentMethodSet(env); // 3.12.0: the same
 		isStoreSettingsSet(env); // 3.12.0: the same
+		isPromotionNewOffersSet(env); // 3.12.0: the same
 		if (headOffice) {
 			checkWholeSeconds(env, OFFLINE_AFTER_KEY);
 			headOfficeStockEnabled(env);

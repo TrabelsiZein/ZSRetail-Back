@@ -156,6 +156,9 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.12.0, sellers from the head office: the record gained ownership.sellers (LOCAL in both type files); seller.enabled is false on a
  * head office (its type file says it now).
+ * <p>
+ * 3.12.0, the new promotion offers: the record gained promotion.new-offers.enabled (core's application.properties says false, no
+ * file of configs/ has the line): one key more and "false" in every configuration.
  */
 class ConfigurationKeysProofTest {
 

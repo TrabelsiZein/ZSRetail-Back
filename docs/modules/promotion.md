@@ -508,7 +508,8 @@ being typed gives on a few carts. It saves nothing and reads no table; also on a
 
 - **Request** (`PromotionExampleRequestDTO`, every field optional): `promotionType`, `benefitType`, `discountPercentage`,
   `discountAmount`, `minimumQuantity`, `freeQuantity`, `minimumAmount`, `otherItem` (true: the benefit goes to another item; read
-  on a quantity promotion only), `extraDiscountPercentage`.
+  on a quantity promotion only), `extraDiscountPercentage`; 3.12.0 `discountPerPiece`, `progressiveSteps`,
+  `progressiveAfterLast`, and for a linked offer (`promotionType` `LINKED_OFFER`) `secondCondition` (true: "A + B gives C").
 - **Answer** (`PromotionExampleDTO`): `unitPrice` 100 and `otherUnitPrice` 50, the sample prices, VAT included, and `rows`:
 
 | Offer | `kind` | Rows |
@@ -518,11 +519,17 @@ being typed gives on a few carts. It saves nothing and reads no table; also on a
 | N bought, M free | `PIECES` | N, N+M, 2(N+M) pieces |
 | N of A, the benefit on B | `OTHER_ITEM` | N of A alone, with 1 B, with 2 B |
 | A ticket discount | `TICKET` | the minimum - 50, the minimum, the minimum + 100 (a total of 0 or less left out); 100, 200, 300 without one |
+| 3.12.0, a linked offer: N of A, one piece of B | `LINKED` | N of A alone; with 1 piece of B; 2N of A with 2 pieces of B |
+| 3.12.0, "A + B gives C free" | `LINKED` | A and B alone; with 1 piece of C; with 2 pieces of C (one gift per ticket) |
 | An extra percentage, on the first two offers | `PIECES` | one row more, `withExtra` true: the first quantity that gets the promotion; none when nothing is left to take it on |
 
 - **A row**: `kind`, `pieces` (null for a ticket), `otherPieces` (null but for `OTHER_ITEM`), `gross` (every piece at its price, the
   free ones too), `discount` (all that is taken off, the value of the free pieces too), `freePieces`, `total` (always `gross` −
   `discount`), `reached` (the offer takes something off this cart), `withExtra`. Codes and numbers only: the front writes the text.
+- **A linked offer's row** (3.12.0): `pieces` (of A), `otherPieces` (of the gift's list), `freePieces` (0 at a percentage), and
+  piece by piece `piecePrices` (what each pays, the gift 0 or its reduced price) with `pieceParts` at the same place (`BUY`,
+  `BUY_2`, `GIFT`); their sum is `total`. Not written above 50 pieces. A piece of A at 100, the gift at 50, a piece of B of
+  "A + B gives C" at 80 (`secondUnitPrice`, written for it only).
 - **A draft not finished**, or a value that means nothing (0 %, 101 %, 1.5 piece, an unknown kind): 200 with `rows` empty.
 - **One formula each**: `PromotionOffer` in core holds the engine's rules (the free pieces, the pieces of B a purchase opens, the
   ticket discount, the two minimums) and `PromotionCalculationService` calls them; the discounts are `LineDiscounts` and
@@ -727,9 +734,22 @@ is priced exactly as before.
 - **API** (decision A): `POST /price-calculate` takes `cartLines` (`{itemId, quantity, unitPrice}`, the cart in order,
   this line included; absent: first; none or this line alone: priced alone, exactly as before) and answers
   `acrossLines` (the answer differs from the line priced alone). The cart pass (`POST /price-calculate/cart`, with
-  `customerId`) adds `lineResults`: every line priced with the cart around it, with `acrossLines`; a cart of one item,
-  its line priced alone (screen test case 6 of 2026-10-23: a line left alone by a removal must lose the free pieces of
+  `customerId`) adds `lineResults`: every line priced with the cart around it, with `acrossLines`; a cart of one line,
+  priced alone (screen test case 6 of 2026-10-23: a line left alone by a removal must lose the free pieces of
   the group it was in). A till of before sends no lines and ignores `lineResults`: single-line pricing as before.
+- **One item on several lines (3.12.0, Zein 2026-12-25)**: the lines count, not the items. As soon as a cart has two lines its
+  pieces are counted over all of them, even when they are the same item (two sellers, a bulk line beside a whole one): "buy N,
+  get M free", "from N pieces" and the progressive promotion. Such a cart is priced exactly as the same lines in a cart that holds
+  another item too. Before (rule 6a of 3.1.0, written when one item was always one line), a cart that held one item only priced
+  each of its lines alone: "2+1" on lines of 2 and 1 pieces at 100 paid 300, now 200; "from 3 pieces, 10 %" 300, now 270; and one
+  amount goes up, as on one line of 3 pieces: with an ERP discount of 40 % the "2+1" paid 180 (the ERP discount on each line),
+  now 200 (the group is complete, the free piece replaces the ERP discount). In the price call the line asked is the first line
+  of its item with the quantity asked, else the first line of its item, and the item's other lines are kept (before, the line
+  asked stood for every line of its item: it could answer the free pieces of its twin line; the request names no line, the cart
+  pass does and sets the lines). A cart of one line: not one byte moves. Without a promotion counted by pieces, the same answers
+  and the same queries as before, with nobody, a member, a card (a price call of one item on every line reads no "buy A, get B":
+  the article given never buys). `PromotionOneItemLinesTest`; the amounts for the customers: `docs/deploy-note.md`, "One item
+  on several lines of a ticket".
 - **Cross-product**: entitled = floor(Q / N) over every buy line (before: the sum of each line's floor); the benefit
   on an item or on any variant of an ERP item number (`getNavItemNo`), cheapest first; `getItemName` of a NAV benefit with no variant in
   the cart from `ItemRepository.findNavItemNames`. Promo code (`GET /price-calculate/promo-code/{code}`):
@@ -761,6 +781,8 @@ then the id (two promotions of the same priority and time keep their place from 
 - `type` (`SIMPLE_DISCOUNT`, `QUANTITY_PROMOTION`, `CART_DISCOUNT`): a filter of its own. Before, the page put the type into
   the search text (`search=chemise SIMPLE_DISCOUNT`), which no code or name contains: a search with a type found almost
   nothing. The page now sends `type` apart.
+- `kind` (3.12.0, `PromotionKind`): `PROGRESSIVE` or `LINKED`. The type does not tell them apart: a progressive promotion is a
+  `QUANTITY_PROMOTION` (and still comes with that `type`).
 - `scope`: the target level. `clearance`: `CLEARANCE_ONLY`, `NOT_CLEARANCE`, or `ALL` (those without the condition).
   `requiresCode`: `true` the promo codes, `false` the automatic ones.
 - `storeId`, a head office only (`PromotionHeadOfficeHooks.addressedTo`, `HoPromotionService`): the promotions this store
@@ -782,8 +804,8 @@ store), for the list's filter and for the promotions of an item (below). It read
 come from `PromotionsOfItem`, which the engine now calls): its row (`item_id`), its ERP item number (scope ITEM), the
 groups (its row or its ERP number), the section, the sub-family, the family, the catégorie (its own, else its family's), the
 division, each alone or among several (`promotion_target`), and every promotion "all the articles". With its soldé condition
-read at the item's price today. "Buy A, get B" reaches B too (`get_item_id`, `get_nav_item_no`). Never a ticket discount
-(CART). Several items (the variants): grouped by what decides (ERP number, levels, soldé), one condition per group. 3.12.0: the
+read at the item's price today. "Buy A, get B" reaches B too (`get_item_id`, `get_nav_item_no`). 3.12.0: a linked offer that
+names the item in any part (`promotion_part`, at any of its seven levels, in any case). Never a ticket discount (CART). Several items (the variants): grouped by what decides (ERP number, levels, soldé), one condition per group. 3.12.0: the
 caller says which items are soldé (`reaching(items, solde)`: `PromotionService`, the explanation).
 It says which promotions concern the item, not which one the till applies (the most specific level, the priority, the days
 and hours, the quantities, the code and the customer are not looked at). Subqueries, never a join on a collection: a
@@ -946,13 +968,13 @@ Y x 4, "3 + 1" on the famille: 480 in both orders).
 **"Buy A, get B" against a discount per item** (3.12.0, ZEN). B at a percentage or an amount, and B has a discount of its own
 (`item_discount`): the back end decides, in the cart pass and in the line's own price (`giveCross`). Compared in money on
 B's line, VAT included, to the millime: the offer on the pieces it gives, or the item's percentage on every paid piece. The larger
-wins, a tie keeps the item's; one discount per line. A bought once, B at 100 with 20 %:
+wins, a tie keeps the item's; one discount per piece (below). A bought once, B at 100 with 20 %:
 
 | B | Offer | B's line pays |
 |---|---|---|
 | 1 | 50 % / 10 % / 20 % / 30 off | 50 / 80 / 80 (the item's) / 70 |
-| 3 | one piece at 50 % / the three at 50 % | 240 (the item's) / 150 |
-| 3, B at 5 % | one piece at 50 % | 250 (the offer) |
+| 3 | one piece at 50 % / the three at 50 % | 80 + 80 + 50 = 210 / 150 |
+| 3, B at 5 % | one piece at 50 % | 95 + 95 + 50 = 240 |
 | 1 / 2 | one B free | 0 / 80: the free piece is free, the paid one keeps its 20 % |
 
 - **The answer**: `lineResults` holds B's price. The offer wins: `source` `PROMOTION`, `discountAmount` (the whole line's, VAT included),
@@ -1073,27 +1095,42 @@ when the cart then pays less. Never for a wider level or a lower priority. Befor
 | 1 A, 1 B, the member's price 40, the offer -50 % | 50 | 40 |
 | 0, 1, 2, 3 A and 3 B, "2+1" on B, the offer -50 % for each A | 200, 150, 100, 100 | 200, 200, 200, 150 |
 | 1 A, 2 B at their own 20 %, one B free | 80 | 80 |
+| 1 A, 3 B, a member at -20 %, one B free | 200 | 160 |
+| 1 A, 3 B at their own 20 %, one B at -50 % | 240 | 210 |
 | 1 A, 2 B, one offer "one free", another -50 % on one | 100 or 150, by the id | 100 |
 | 1 A, B on two lines of 1 | 100 with -50 %, 0 with one free | 150, 100 |
 
-- **One discount per piece.** A percentage or an amount is one per line: 3 B at their own 20 %, one entitled to -50 %, pay 240. A free
-  piece is free, the other pieces keep the discount or the promotion the line would have without any A.
+- **One discount per piece**, the rule of the linked offers (since 2026-12-26; before, an offer at a percentage or an amount was the
+  line's only discount, and a line with a free piece was at the public price). The pieces the offer gives are free or at its
+  discount; the other ones keep the best price they have, public, the member's or the convention's: 3 B at their own 20 %, one
+  entitled to -50 %, pay 80 + 80 + 50 = 210, on one line or on three. An amount taken once for the line stays whole on the other
+  pieces (15 off once: 200 - 15 + 50 = 235). The list of the amounts that moved: `docs/deploy-note.md`.
 - **One offer per item B**, whatever its target (the item or its ERP number): the highest priority, then the lowest amount to pay,
   then the smallest id. Several B linked by an offer on their ERP number: every choice up to 1,024 (250 on 60 lines) for the final price; above, one B
   after the other, then two together, until none pays less.
-- **An offer at a discount** is taken when it takes strictly more off the line than the best of its other prices: public (own
-  discount, promotion), member, convention. Else its pieces go to the next line of B, the cheapest piece first. Equal: the item's own
-  discount, then the promotion, then the offer.
-- **A free piece** (saved under the offer, 3.12.0) goes to the cheapest piece of B; such a line keeps its public price, no member's or convention's, as before.
+- **An offer at a discount** is taken when its pieces take strictly more off than the best of the line's other prices on all of them:
+  public (own discount, promotion), member, convention. Else they go to the next line of B, the cheapest piece first; **the pieces
+  no line took** then go, in the same order, to a line that pays less with them (the 210 above: 50 against 60, then 50 + 40).
+  Equal: the item's own discount, then the promotion, then the offer.
+- So with several variants of an ERP number the pieces may go to a dearer line, as always: 3 at 100 with 20 % and one at 110, one
+  piece at -50 %: 240 + 55 = 295. (A linked offer gives the cheapest piece: 320. Not followed here: that cart would pay more than before.)
+- **A free piece** (saved under the offer, 3.12.0) goes to the cheapest piece of B.
 - **Never with a "buy N, get M free" on one line**: the cart pays the lower of the two, line by line (step 4's comparison, on the public
   prices). The limit: B split on two lines may pay less than on one, each line having its own offer.
 - **An ERP price or discount** is compared with an offer at a discount as the item's own discount (since 2026-12-24): the lowest amount, B at
   100 with the ERP's 20 % and the offer -50 %: 50 (80 before). A "buy N, get M free" still wins over an ERP discount.
-- The pieces of a line that takes an offer are not counted for the minimum quantity of a member's or a convention's promotion, as before.
+- The pieces of a line that takes an offer are not counted for the minimum quantity of a member's or a convention's promotion on the
+  other lines, as before; for its own other pieces the whole line counts. A line that takes the pieces no other took is still counted.
+- **The price at the scan** of a line with a free piece does not read the member's nor the convention's promotions (it would be queries
+  more): the public price, then the cart pass sets the line. The promotions of an article (the popup) say the cart's price.
+- **A convention's price beside an offer at a discount**: the line is saved under the offer, a public promotion. The cart says
+  `conventionId`, and `conventionAmount` with or without a limit; the till sends that amount back, as it does for every line, and
+  the save keeps the line under the convention (`ConventionSaleCheck`): counted by its limit and its reports.
 - **A convention's monthly amount** counts B at what it pays now: its free pieces are no longer in it.
 
 The answer: `lineResults` holds each line's one winner. An offer at a discount: `discountAmount` (the whole line's, VAT included), its
-promotion, no percentage. A free piece: `freeQuantity`, `freePromotionId`, `freePromotionName` (the offer), `freeQuantityAvailable` 0;
+promotion, no percentage, what the other pieces take off at their own price in it, with `memberPrice` or `conventionId` when it is one of
+those. A free piece: `freeQuantity`, `freePromotionId`, `freePromotionName` (the offer), `freeQuantityAvailable` 0;
 `promotionId` is the line's own promotion, else the offer. `crossProductAdjustments` stays for the messages only
 (`freeQuantityAvailable`; an offer at a discount whose B is not in the cart, `inCart` false). A page of before cannot save a ticket any
 more (`docs/deploy-note.md`).
@@ -1166,6 +1203,437 @@ cart, on every price question (`priceLine`, `libs/free-pieces.js`: source `MANUA
   carts: 40 and 60 lines, 12 equal offers, a member and a card. Measured on 2026-12-24, the longest of 25 carts of each shape of the review,
   before and after its points: 30 lines or fewer 256 and 105 ms, 40 lines 338 and 59 ms, 60 lines 531 and 76 ms.
 - **No log line per price** (they were at DEBUG): one calculation tries thousands of prices.
+
+### The engine's files (3.12.0, topic 3)
+
+The engine was one class of 3,669 lines. Since 2026-12-25 it is nine files of `store/.../store/service`, **no rule changed**: every
+method was moved as it was. `PromotionCalculationService` stays the Spring bean and the only class the rest of the store calls.
+
+| File | What it holds |
+|---|---|
+| `PromotionCalculationService` | The calls of the till (a line's price, the cart pass, a promo code, the explanation); the cart and its lines (`Cart`, `CartLine`); the three runs (public, member, convention) and their merge (`linePrices`, `otherRuns`, `best`, `merged`); a convention's limit (`applyLimit`); the ticket promotion (`cartPromotion`). |
+| `PromotionReads` | What a request reads, each thing once (`Reads`): the promotions of a level for an item (`readLevel`), the filters of the day, the hour, the codes and the run (`eligible`), an item's price before any promotion (`pricing`), the customer. |
+| `PromotionLevels` | The cascade level by level, the pieces counted across the lines (`resolve`, `take`, `LevelPlan`, `LevelWay`). |
+| `PromotionFreeOffers` | "Buy N, get M free" settled on the cart's money (`settle`, `Search`), the hints kept true (`keepTrueHints`). |
+| `PromotionCrossOffers` | "Buy A, get B": the offers a cart buys, the one each item has, its pieces on each line (`crossOffers`, `giveCross`, `chooseOffers`). |
+| `PromotionLinePrice` | One line's price from what was found for it (`ItemPromotions`): the promotion against the ERP's discount or the item's own, the remise supplémentaire, the free pieces (`price`, `ownPrice`, `chooseTied`). |
+| `PromotionExplanation` | "The promotions of this item" (`explainItemPromotions`, the reasons). |
+| `PromoCodeCheck` | A promo code checked (`validatePromoCode`). |
+| `PromotionRules` | The rules that read nothing, static: what a promotion takes off a line, the free pieces and who gets them, the order between two promotions, a line's discount in money. |
+
+- **A part reaches the others through the class** (its field `engine`): the calculation goes from one to the other and back (the
+  lowest amount asks the cascade, which asks the reads), so the parts are not layers. What Spring gives (repositories, services) is
+  declared in `PromotionCalculationService` only: the tests set them there.
+- **Seven one-line methods** of the class pass a call on: `explainItemPromotions` and `validatePromoCode` (its public calls), and
+  `paidTtc`, `lineDiscount`, `freePieces`, `freeAvailable`, `passesQuantityFilter`, kept under the class's name for their callers
+  (`MemberSaleCheck`, `ConventionResolver`, `SplitTicketDiscount`, `PriceCalculateController`, the tests). The rules are in
+  `PromotionRules`.
+- **A change that must move no amount** is proven with `PromotionDrawnAnswersRecorder` (store tests; it runs only when asked): it
+  writes every answer of the engine for the two recorded data sets and 2,000 drawn worlds, with the count of each query, to a file.
+  Run it before the change and after, compare the two files: the same bytes, or the change moved something.
+  `mvn -pl store -am test -Dtest=PromotionDrawnAnswersRecorder -Dsurefire.failIfNoSpecifiedTests=false -Dengine.record=<file>`.
+  It was the proof of this split: 187,891,704 bytes, the same before and after; the same file from two runs of the same code.
+- What comes next on these files: `docs/roadmap/progressive-promotion.md`.
+
+### The members' and a convention's promotions read once (3.12.0, topic 3, A1)
+
+No rule changed, no amount moved. Before, a request with a loyalty member counted the active promotions for members (one query), and
+with a card those reserved to its convention (one query); the two runs then read their promotions level by level, as the public
+run does. Now these two queries return the promotions themselves (`PromotionRepository.findActiveForMembers`,
+`findActiveReservedTo`: they are few), and the two runs take their promotions from these lists, matched to each item in memory
+(`PromotionReads.Listed`, `reaches`).
+
+- **The public run is untouched**: it reads each level by its query, as before. A cart without a member and without a card reads
+  exactly what it read.
+- **The match in memory mirrors the queries** of `PromotionRepository.findActiveBy...`, level by level (the row's query has no
+  scope filter, the section's has one, a code among several targets needs the target's level to be the promotion's scope...). A
+  change of a query changes `PromotionReads.reaches`: `PromotionListedLevelsTest` (store, over the real repository on H2)
+  compares the two for every level and fails otherwise. Codes are compared as SQL Server compares them (in any case, the spaces at
+  the end left out).
+- **An item group's items are never loaded**: which groups hold an item is the query the public run already makes for that item,
+  shared; it is asked only when a listed promotion is on a group.
+- **One statement**: the list's query reads each promotion's targets and its own item, family, sub-family, catégorie and section
+  with it (`WITH_ITS_TARGETS`), so matching reads nothing more (the same test counts the statements).
+- **Never more queries, often fewer**: over the 2,000 drawn worlds of the recorder, every answer the same, no cart with more
+  queries, 3,538 of 13,248 carts with fewer.
+
+### The member's or the convention's price against a "buy N, get M free" (3.12.0, topic 3, A2)
+
+**The rule.** Before, a line a public "buy N, get M free" took kept it, whatever the promotions for members or of the ticket's
+convention gave. Goods for 324.600 (149.800 + 119.900 + 54.900) in a "2+1" paid 269.700, the cheapest piece free; the members'
+30 % on everything gives 227.220. Now **a line leaves the free promotion for the member's or the convention's price when the
+cart then pays less**, as it leaves it for its item's own discount (topic 2): the member pays 227.220
+(`PromotionReviewCartsTest.theMemberPaysTheLowest`).
+
+- **What is compared** is the cart's total, VAT included, to the millime: every way some lines leave the offer is priced, the
+  offer counting the lines that stay (`PromotionFreeOffers.settle`, the search of topic 2). A tie keeps the public offer: at the
+  same total, the fewest lines at the member's or the convention's price. With the members at 10 % the "2+1" stays (269.700
+  against 292.140, and at 16.9 % too); at 17 % every line leaves it (269.418).
+- **One discount per line, as before**: a line at the member's price has no free piece, and the offer no longer counts it. A piece
+  a "buy A, get B" gives free stays free; a line that leaves an offer may take a "buy A, get B" at a discount, the member's price
+  or the convention's, whichever makes the cart pay the least.
+- **A line priced alone follows the same rule**: 3 pieces in a "2+1" against the members' 50 % pay 150, not 200.
+- **A convention with a monthly limit**: when the lines it would take out of a free promotion count more than the card has left,
+  it takes none out (the cap would lower its discount and the free piece would be lost): `overLimit`.
+- **The hint "one more piece is free"** is checked with the member's and the convention's prices too: it is shown only when the
+  piece, once scanned, is really free.
+- **Nothing changes without a member and without a card**: the cart goes through the code of before (`Cart.others` is null). A
+  member or a card whose promotions price no line of the cart: the same.
+- **Never more than before.** A cart with too many ways for all to be tried (`Cart.complete` false) is also settled as before, the
+  public promotions alone then each line's best price, with all of the work, and the lower of the two totals is the cart's. The
+  search with the member's prices has a quarter of the work (`OTHERS_SHARE`).
+- **The member's and the convention's runs are worked out once.** The search asks what the other lines pay there without the
+  lines a free promotion keeps, for many sets of lines. Leaving lines out changes something for the others only when a
+  promotion "from N pieces" then no longer reaches its quantity: each run notes these promotions with their lines and the pieces
+  they have to spare (`Counted`), and a set of lines that passes none of them is answered from the runs with every line
+  (`OtherRuns.sameWithout`); else the runs are worked out again, once per set, charged to the search's work.
+  `PromotionOtherRunsTest`: on 400 drawn carts, what is answered that way is what the runs themselves find.
+- **Queries.** A cart without a member and without a card: exactly the queries of before. With one: the queries of before when the
+  lines stay or leave as a whole (8 lines of 8 families in a "2+1", the members' 15 % or 40 %: 19, the same test); a few more in
+  43 of the 2,000 drawn worlds (858 of 4.43 million): the groups of an item a free promotion took, for a member's promotion on an
+  item group, and the wider public levels of a line whose offer gives nothing once others left it.
+- **Proven**: the independent calculator (`CartCalculator`, which now knows the two other prices) on 2,150 drawn carts with a
+  member and a card, at the lowest total; 240 large carts never dearer with a member and a card than without
+  (`PromotionRandomCartsTest.neverMoreWithAMember`); the recorder against A1: every answer without a member and a card the same,
+  320 of 8,436 carts with one pay less, none more (`docs/roadmap/progressive-promotion-a2-amounts.md`, the list).
+- **Time** (`PromotionCartSpeedTest`, fastest of ten, the two versions one after the other, twice): of the worst drawn carts (40
+  and 60 lines, 12 offers of one priority, a member and a card) the slowest took 132 ms before and 101 ms now; the next ones 45
+  to 67 ms before, 62 to 88 ms now (up to 26 ms more: the cart settled as before too); a usual cart of 30 lines 42 then 43 ms; a
+  cart without a member the same; the new carts with a member 16 to 89 ms, under their limit of 150 ms.
+
+### The progressive promotion (3.12.0, topic 3, B)
+
+Back end built; the form's card and the till's display are the front's step (`docs/roadmap/progressive-promotion.md`, B3).
+
+**The rule.** A percentage per piece, by the piece's number: "2:10;3:30;4:40" is the 2nd piece at 10 %, the 3rd at 30 %, the 4th
+at 40 %; the 1st piece has none. "Buy 2, the 3rd at -20 %" is "2:0;3:20".
+
+- **Pieces are counted over all the lines of the target**, whole quantities only, as "buy N, get M free" counts them (the same
+  levels, the same lines: `PromotionLevels`). With Q pieces counted, the piece number k has its step's percentage; past the last
+  step, the promotion says: **a new cycle** (`NEW_CYCLE`: the piece `(k - 1) mod last + 1`, so the piece after the last one has
+  none) or **the last percentage kept** (`KEEP_LAST`).
+- **The cheapest pieces get the highest percentages**: the Q percentages highest first, against the pieces cheapest first (unit
+  price VAT included, then the line's rank: never its place in the cart). `PromotionLevels.take`, `PromotionSteps.highestFirst`.
+- **One amount per sale line**, VAT included: the sum over its pieces of `price x % / 100`, each piece rounded to the millime
+  (`PromotionSteps.takesOff`). No percentage on the line. A line whose pieces all got 0 % carries the promotion and no amount.
+- **It starts at the first piece with a percentage above 0** (`minimumQuantity`, set by the save): below it the promotion takes
+  no line and the lines are free for the wider levels and the ERP discount.
+
+| Pieces | % given, the highest to the cheapest | Total |
+|---|---|---|
+| 100 / 80 / 60 / 50 | 0 / 10 / 30 / 40 | 100 + 72 + 42 + 30 = **244** |
+| 4 x 100 | 0 / 10 / 30 / 40 | 100 + 90 + 70 + 60 = **320** |
+| 100 / 80 / 60 / 50 / 40, a new cycle | 0 / 0 / 10 / 30 / 40 | 100 + 80 + 54 + 35 + 24 = **293** |
+| the same, the last % kept | 0 / 10 / 30 / 40 / 40 | 100 + 72 + 42 + 30 + 24 = **268** |
+
+**In the engine it is a promotion "taken by pieces", as "buy N, get M free" is** (`PromotionRules.takenByPieces`): it goes
+through the same passes and takes their guarantees with it.
+
+- All the rules of topic 2 stay: one discount per piece, the most precise target, then the priority, then the lowest amount to
+  pay, the ticket promotion last, the stamp out.
+- **A line leaves it when the cart then pays less** (`PromotionFreeOffers.settle`, the search of topic 2), for: its item's own
+  discount or **the ERP's discount** (Zein, 2026-12-25; a "buy N, get M free" still never leaves for the ERP's), a promotion of
+  the same level and priority, a "buy A, get B", the member's or the convention's price (A2). Never for nothing; a tie keeps the
+  progressive promotion. The lines that stay are counted again: 4 x 100 with one line at its own 30 % pay 70 + 100 + 90 + 70.
+- Against a "buy N, get M free" of the same level and priority: the cart that pays the least.
+- "Buy A, get B" never gives on a line a progressive promotion keeps. No remise supplémentaire. No hint "one more piece".
+- **A line priced alone** (`POST /price-calculate` without the cart) is a cart of one line.
+- **One item on several lines** is counted together as soon as the cart has two lines (Zein, 2026-12-25; "One item on several
+  lines" above): 2 + 2 pieces at 100, steps 2:10, 3:30, 4:40, pay 320, as 3 + 1, 1 + 1 + 1 + 1 and one line of 4
+  (`PromotionOneItemLinesTest`, `PromotionProgressiveEngineTest.oneItemAloneInTheCart`).
+
+**Data.** `PromotionBenefitType.PROGRESSIVE_DISCOUNT` with `promotionType = QUANTITY_PROMOTION`; two columns of `promotion`
+(`db/3.12.0/update.sql`, section `promotion-progressive`): `progressive_steps` varchar(255), the text "2:10;3:30;4:40", and
+`progressive_after_last` varchar(20), `NEW_CYCLE` or `KEEP_LAST`. A text, not a table: the POS reads the steps with the promotion,
+no query more. `core.utils.PromotionSteps` reads the text.
+
+**At the save** (`PromotionStepsRule`, called by `PromotionService`; 400 `{error, code, params}`):
+
+| Code | Params | When |
+|---|---|---|
+| `PROMOTION_STEPS` | `reason` = `EMPTY` | no step |
+| | `FORMAT` | not "piece:percentage" separated by ";" |
+| | `MISSING_STEP`, `piece` | a piece between the 2nd and the last one has no step (Zein: every piece is named, 0 allowed) |
+| | `PERCENTAGE` | a percentage below 0, above 100 or with more than 2 decimals |
+| | `NO_DISCOUNT` | every percentage is 0 |
+| | `TOO_MANY`, `most` = 20 | the last piece is past the 20th |
+| `PROMOTION_STEPS_KIND` | `kind` = `CART`, `CROSS_PRODUCT` or the type sent | on the whole ticket, with an article given, not a quantity promotion |
+| `CONVENTION_PROMOTION_KIND`, `PROMOTION_MEMBERS_KIND`, `PROMOTION_EXTRA_KIND` | `kind` = `PROGRESSIVE_DISCOUNT` | reserved to a convention, to the members, with a remise supplémentaire: public offers only |
+
+The save writes the steps in one form ("2:10;3:30"), `NEW_CYCLE` when nothing is said, the minimum quantity (the first piece with
+a percentage above 0), and empties the percentage, the amount and the free quantity. Any other promotion keeps no step. The steps
+and what follows them join the fields locked once the promotion is used in a sale. The admin event of a change names them
+("Paliers").
+
+**The stores** (`HoPromotionService`): the copy carries the two fields (`PromotionCopyDTO`). A store whose version is below 3.12.0
+never receives a progressive promotion (`PROGRESSIVE_FROM_VERSION`): it has it as removed, and receives it by itself once its
+version reaches 3.12.0 (`StoreService.recordContact`, `progressiveForStore`). It is needed: an older store cannot read the kind
+and would keep what it held under that code. `GET /admin/headoffice/store-options` says it before the first save
+(`promotionKindsIgnored` on each store). The promotion's view names the stores held back: `storesTooOld`
+(`PromotionTargetsDTO`, as `storesWithoutExtra`).
+
+**What the till receives and sends.**
+
+- `POST /price-calculate` and each `lineResults` row of `POST /price-calculate/cart`: `discountAmount` (the line's amount, VAT
+  included; absent when every piece got 0 %), no `discountPercentage`, `promotionId`, `promotionName`, `promotionCode`,
+  `promotionType` = `QUANTITY_PROMOTION`, `source` = `PROMOTION`, and **`promotionSteps`**: `[{percentage, pieces}]`, the line's
+  pieces by percentage, the highest first (for the screen only; absent on any other line: the answers of before are unchanged).
+- The till computes nothing: it sends the line as it received it (`discountAmount`, `discountSource` = `PROMOTION`,
+  `promotionId`), as a "buy A, get B" at a discount.
+- `POST /price-calculate/explain`: the row of a progressive promotion carries `progressiveSteps` and `progressiveAfterLast`; its
+  reasons are those of the other kinds (`MIN_QUANTITY_NOT_MET` below the first step), and a promotion beaten because the line is
+  a progressive one's says `TAKEN_BY_PROGRESSIVE_PROMOTION` (new, beside `TAKEN_BY_FREE_PROMOTION`).
+- `GET /promotion/...` and the promotions of an item (`PromotionOfItemDTO`): `progressiveSteps`, `progressiveAfterLast`.
+- **The live example**, `POST /promotion/example`: the request takes `benefitType` = `PROGRESSIVE_DISCOUNT`, `progressiveSteps`,
+  `progressiveAfterLast`; the answer is one row per number of pieces, from 1 to the last step and two more, at the example's
+  price, each with **`piecePrices`** ("100 + 90 + 70 + 60"), its total and what is taken off.
+
+**At the sale save** (`MemberSaleCheck`, Zein's answer 5): a ticket that carries a progressive promotion is priced again by the
+engine, as one with a member's price is. A progressive line with a discount above the server's own by more than a millime is
+refused: **409 `PROMOTION_SALE_PRICE_CHANGED`** (`promotionName`, `itemId`, `sent`, `allowed`), nothing written, no event: the
+till prices the ticket again, the same message as for a changed discount. A smaller discount passes. A ticket without such a
+promotion is not priced again. The check of the discounts per item (`TillRightsGuard.checkItemDiscounts`) leaves a progressive
+line alone, as a line of a "buy N, get M free": its amount depends on the whole cart.
+
+**Nothing built, because the line is stored as a fixed amount is** (one discount amount VAT included, no percentage, the
+promotion, the source `PROMOTION`; no new column of `sales_line`):
+
+- **A held ticket**: held as sent, checked as above when put on hold and when paid, priced again by the till at its recall.
+- **The return of a piece**: today's way, the line's total divided by its quantity (Zein's answer 1): of 4 x 100 paid 320, a
+  piece gives back 80; of the ticket paid 244, the 50 gives back 30 and the 100 gives back 100. The fair refund is a later topic,
+  for this kind and "buy N, get M free" together. `BLOCK_RETURN_FOR_PROMOTION` refuses such a return where a store wants it.
+- **A table's bill** is not paid in parts when a line has a progressive promotion: **409 `PROMOTION_SALE_SPLIT`**
+  (`promotionName`), at the preview and at the payment; paid at once, it is saved as any ticket.
+- **The receipt, the reports, the Journal, the Excel export, the tickets X and Z** read the line's discount amount.
+- **The ERP export**: the percentage worked out from the line's total, as for a fixed amount (`TicketExportService.lineDiscountPercent`:
+  4 x 100 paid 320 is sent at 20 %).
+
+**Proven.**
+
+- **Nothing moves without one**: the recorder (`PromotionDrawnAnswersRecorder`) against A2, the two recorded data sets and the
+  2,000 drawn worlds (315,327 answers, none with a progressive promotion): the same file byte for byte, the count of each query
+  included.
+- **The four amounts by the real path**, from the cart to the saved ticket (`PromotionProgressiveSaleTest`: the real engine, the
+  real sale save, a sale, a held ticket, its update and its payment); `PromotionProgressiveEngineTest`: every order of the lines,
+  the millimes, the levels, each way a line leaves.
+- **The lowest total**: the independent calculator (`CartCalculator`, which learned the kind) on 8,790 drawn carts with
+  progressive promotions among the offers (ERP discounts, a member and a card, typed discounts): none wrong; 800 larger carts:
+  one total whatever the order of the lines (`PromotionRandomCartsTest`).
+- **Time** (`PromotionCartSpeedTest`, the fastest of ten, limit 150 ms): 12 progressive promotions on 60 lines 2 ms; with 12
+  "N+M", 12 percentages and 12 amounts tied 42 ms; with "buy A, get B" and the items' own discounts too 50 ms; with a member's
+  prices 62 ms; the worst built, three progressive promotions and three "N+M" on all the items, 75 to 120 ms from 4 to 60 lines
+  (the search stops at its limit of work, `PromotionFreeOffers.WORK`, as before).
+- **Queries**: none added. The steps come with the promotion; the sale save reads the promotions the ticket carries, as before.
+
+### A fixed amount per piece (3.12.0, topic 4c)
+
+A fixed amount (`benefitType = FIXED_DISCOUNT`) is taken **once for the line**, whatever its pieces, as before. With
+`discountPerPiece = true` it is taken **on each paid piece of the line**: 3 x 20 with 5 off pay 45 per piece, 55 once for the
+line. One piece pays 15 both ways.
+
+- **Data**: `promotion.discount_per_piece` (bit; null, every promotion of before: once for the line; `db/3.12.0/update.sql`,
+  section `promotion-per-piece`). The save keeps it only on a fixed amount asked per piece (`PromotionPerPieceRule`): false, or
+  another benefit, stores null. Refused with 400 `{error, code, params}`, code `PROMOTION_PER_PIECE_KIND`, `kind`: `CART` (a
+  discount on the whole ticket has no pieces) or `CROSS_PRODUCT` (the amount of a "buy A, get B" is taken on each piece of B
+  already). Locked once the promotion is used in a sale (`discountPerPiece` in the message, both ways). Allowed on a simple
+  discount and "from N pieces", for everybody, the loyalty members or a convention, with a remise supplémentaire.
+- **The amount of a line**: the amount x the line's paid pieces (the pieces a "buy A, get B" gives free are not paid; a quantity
+  not whole in proportion: half a piece, 2.5), to the millime, and never more than the line pays (30 a piece on pieces at 20: the
+  line pays 0). One function for every place that compares a fixed amount in money (`PromotionRules.amountOn`,
+  `PromotionOffer.amountPerPiece` in core, shared with the form's example):
+  - against an ERP discount, in money on the line, a tie keeps the ERP's: 3 x 20, 15 against 20 % (12): the promotion; against
+    30 % (18): the ERP discount; once for the line, 5 against 12: the ERP discount, as before;
+  - between equal promotions (`chooseTied`): 15 against 20 % (12): the amount; against 30 % (18): the percentage;
+  - the remise supplémentaire: 15 then 20 % of the 45 left: 24;
+  - the member's and the convention's price, the lowest of all, as for any fixed amount; "from N pieces" counted over the lines
+    of the target, each line then its own pieces (2 x 40 + 1 x 20 from 3 pieces: 10 + 5 off).
+- **The answer** stays one amount for the line, `discountAmount` (15, the remise supplémentaire in it), with
+  `discountAmountPerPiece` (5) for the screen only; that key is absent from every other line. A row of "the promotions of an
+  item" has `discountPerPiece: true`, absent otherwise.
+- **Price call**: a line whose promotion is per piece reads the "buy A, get B" (one query), as a fixed amount against an ERP
+  discount does since 3.11.0: its paid pieces. The cart pass reads nothing more.
+- **Sale save**: a ticket that carries such a promotion is priced again (`MemberSaleCheck.pricedAgain`, with the progressive
+  promotion): a line discount above the server's is refused with 409 `PROMOTION_SALE_PRICE_CHANGED` (`promotionName`, `itemId`,
+  `sent`, `allowed`), nothing written; the till prices the ticket again. The same amount once for the line is not priced again,
+  as before. The extra's part of the saved line counts the amount on the paid pieces (`PromotionExtra.partOf`). The return, a
+  held ticket, the receipt, the reports and the ERP export see a line with one amount, as before.
+- **Head office**: the copy to the stores carries `discountPerPiece` only when true. A store older than 3.12.0 would take the
+  amount once for the line: it never receives such a promotion (its code goes as removed, `HoPromotionService.needs312`, with
+  the progressive promotion), the promotion's stores view names it (`storesTooOld`), and it gets it by itself at the first
+  heartbeat after its upgrade.
+- **The form's example** (`POST /promotion/example`): `discountPerPiece` in the draft, read with a fixed amount on the items.
+- **The journal**: "Remise par pièce : oui" in a promotion's event, only then.
+- **Nothing moves without it**: the recorder (315,327 answers and their query counts) is byte for byte the one of before; a cart
+  pass with an amount per piece reads what it reads with the amount once for the line.
+- **Tests**: `PromotionPerPieceRuleTest` (core: the save, the lock, the copy, the row, the script), `PromotionExampleTest.perPiece`,
+  `PromotionPerPieceEngineTest`, `FixedAmountAgainstErpTest.perPiece`, `PromotionRandomCartsTest.amountsPerPiece` (8,250 drawn
+  carts at the total of `CartCalculator`, which takes the amount per piece its own way; 1,148 where one prices a line),
+  `PromotionProgressiveSaleTest` (the save at its four moments), `PromotionCartSpeedTest.amountsPerPiece`,
+  `HoPromotionServiceTest.amountPerPieceToTheStoresThatKnowIt`.
+
+### Linked offers (3.12.0, topics 4a, 4b and 5)
+
+**The switch of the new offers.** The progressive promotion, the linked offers (the three below) and the amount per piece are given to a
+customer by one configuration line, `promotion.new-offers.enabled=true`, on the installation that manages the promotions, a store or a
+headoffice. Absent or empty: off, never a stop at the start (another value: off, one WARN). `GET /config` says it (`promotionNewOffers`).
+Off:
+
+- `POST /promotion`, `PUT /promotion/{id}` and `POST /admin/headoffice/promotions` refuse a promotion of one of these kinds, 400
+  `PROMOTION_NEW_OFFERS_OFF` (`kind`: `PROGRESSIVE`, `LINKED` or `PER_PIECE`), before any other rule, used in a sale or not; and a stored
+  one sent as another kind (a caller that does not know "per piece" would make its amount one for the whole line);
+- the save that only stops one is accepted: the stored promotion sent back as it is with `active: false` (any other field changed or
+  left out: refused). So is `DELETE`;
+- every other promotion is saved as before.
+
+It is read by that save and by `/config` only (`PromotionAPIGuardTest.newOffersSwitchReadBy`): the prices, the sale, the return and the
+promotions a store receives from its headoffice never look at it, and `till:return-with-gift` is given to ADMIN and RESPONSIBLE all
+the same.
+
+Three offers on one base:
+
+- **4a, "the ticket reaches an amount, one piece of B free or at a percentage"**, once per ticket;
+- **4b, "for N pieces of A, one piece of B free or at a percentage"**, repeated: one piece of B for each N of A;
+- **5, "A + B gives C free"**, once per ticket: one piece of A and one piece of B give one piece of C.
+
+A, B and C are each a list of articles, and a list may hold articles, ERP item numbers, familles, sous-familles, sections,
+catégories and divisions together. Today's "buy A, get B" (one article given, `getItem` / `getNavItemNo`) keeps its
+own data and its own pass, but one price rule holds for both: one discount per piece.
+
+- **Data**: a promotion of scope `LINKED` and type `LINKED_OFFER` (either one sent is enough: the save sets both). Its
+  articles are its **parts**, table `promotion_part (promotion_id, part, target_level, code)`: `part` is `BUY` (the
+  articles to buy), `GIFT` (the articles the gift is taken from) or `BUY_2` (offer 5 only: the second list to buy; **an offer
+  with a `BUY_2` row is an "A + B gives C"**, A its `BUY` rows, B its `BUY_2` rows, C its `GIFT` rows), `level` one of `ITEM` (the item's code), `NAV_ITEM` (the ERP item number: every variant), `ITEM_FAMILY`,
+  `ITEM_SUBFAMILY`, `SECTION`, `CATEGORY`, `DIVISION` (the code of each), one row per code. By codes only, never an id:
+  the rows travel to the stores as they are, and a code a store does not hold yet matches nothing until it does. N is
+  `minimumQuantity` (1 when empty). **An offer without any `BUY` nor `BUY_2` row, with a `minimumAmount` above 0, is an offer by
+  the ticket's amount** (4a, `PromotionLinkedRule.byAmount`; its `minimumQuantity` is 1 whatever is sent). The gift is `benefitType = FREE_QUANTITY` (one piece, `freeQuantity` forced to 1) or
+  `PERCENTAGE_DISCOUNT` with `discountPercentage` above 0, at most 100. `promotion.gift_label` (100 characters): what the
+  cashier is told of the gift ("un article de la collection été"); empty: the promotion's name. Script: `db/3.12.0/update.sql`,
+  section `promotion-linked`.
+- **The save** (`PromotionLinkedRule`, 400 `{error, code, params}`): `PROMOTION_LINKED_PART` (`part`: `BUY` or `GIFT`,
+  the part without a complete row; `BUY` is not asked with a `minimumAmount` above 0), `PROMOTION_LINKED_BENEFIT` (`benefitType`: not free nor a valid percentage; "A + B gives
+  C": anything but free; its `minimumQuantity` is 1 whatever is sent),
+  `PROMOTION_LINKED_NOT_ALLOWED` (`field`: `memberOnly`, `conventionId`, `clearanceCondition`,
+  `extraDiscountPercentage`: a linked offer is for everybody, without a soldé condition nor a remise supplémentaire). Rows
+  without a part, a level or a code are dropped, codes trimmed, each row once. No single target, no amount, and no minimum amount beside a
+  `BUY` or a `BUY_2` row (one sent is not kept).
+  Once used in a sale the parts are locked (`parts` in the message), as the other fields of a promotion; the label is not. Any
+  other promotion keeps no part and no label. A group may be in A and in B: nothing is refused for that.
+- **Read**: with the "buy A, get B", by the same query (`findActiveCrossProductPromotions` also returns scope `LINKED`): no
+  query more for a cart, and none of the queries of a level returns a linked offer. Public only, with its promo code, its days
+  and hours.
+- **The pass** (`PromotionGifts`), once the cart is priced as before (every line at its best price, the "buy A, get B"
+  given): an offer changes no choice made before it. The offers one after the other: the highest priority, then the oldest.
+  - **What buys**: the whole pieces of every line whose item is in A, whatever those lines take (a promotion, a typed discount,
+    the gift of another offer). A quantity not whole never buys and is never given.
+  - **How many**: one piece of B for each N pieces of A, repeated. **A piece is never both bought and given** by one offer;
+    a group may be both: a piece of A and B is given only when the pieces left still buy it. A and B the same group, N = 2, at
+    -50 %: 60 + 40 + 30 pay 115 (the piece at 30 is the gift), 6 pieces at 60 pay 300 (4 bought, 2 at half price).
+  - **Which piece**: the cheapest piece of B by what it pays without the offer (its line's amount after its own promotion, per
+    piece), then by the lines' rank (the item, the quantity): never by the place in the cart. 60 + 40 of A, 80 + 50 of B at
+    -50 %, N = 2: 205.
+  - **Never on a line** that an "N+M" or a progressive promotion has, nor with a "buy A, get B", nor the gift of another
+    offer: the gift goes to the cheapest piece of the other lines. A line below its "N+M" (it takes nothing) may receive it.
+  - **A discount typed by hand** is not passed over: when the cheapest piece is on such a line there is no gift, the offer is
+    used, and the answer says it (`typedDiscount`, with the article): the cashier takes the typed discount off. Otherwise 1 %
+    typed on the cheap piece would make the dear one free. A typed line of A still buys.
+  - **The line of a free gift**: one discount per piece. Its other pieces keep the best price they have, the member's and the
+    convention's too, worked out on the pieces paid: 3 pieces at 100, a member at -20 %, one free: 160; 2 pieces at 100 with
+    their own 20 %, one free: 80; the same on one line or on several (an amount once for the line is once for each line,
+    as always). "Buy A, get B free" follows the same rule since 2026-12-26.
+  - **The line of a gift at a percentage**: one discount per piece too. The given piece pays the offer's price, the others keep
+    their own (their promotion, the ERP's discount, the item's own, the member's or the convention's price). 3 pieces at 100 with
+    their own 20 %, one at -50 %: 80 + 80 + 50 = 210, on one line or on three; the same when the 20 % is a member's or a
+    convention's price.
+  - **An amount taken once for the line** stays whole on the other pieces, for a free gift and for one at a percentage: 3 pieces
+    at 100 with 15 off once, one at -50 %: 200 - 15 + 50 = 235. It is not shared between the pieces: it was never a piece's
+    price. A line whose only piece is the gift has the better of the two.
+  - When a piece's own price is as low or lower, the line keeps it and **the offer is used all the same**
+    (`keptOwnPrice`): the gift does not jump to another piece.
+  - **One piece, one offer**: a piece an offer chose is not chosen by the next one; a line holds the gift of one offer.
+  - **"A + B gives C free"**: one piece of A and one piece of B, **two different pieces** (one piece of an article that is in
+    both lists buys nothing, two do), give **one** piece of C, free, **once per ticket** whatever the pieces. The gift follows
+    the rules above: the cheapest piece of C that is neither of the two pieces that buy, never on a held line, lost to a typed
+    discount on it. 100 (A) + 80 (B) + 30 (C) pay 180; with another piece of C at 10: 210; without B: 130. A polo at 40 (in A
+    and in C) + trousers at 80 (B) pay 120: the polo buys, it is not the gift; with a belt at 30 (C): 120 still, the belt is
+    the gift. `available` is 1 while A and B are there and no piece of C can be given: one to add would be free. The ticket's
+    promotion comes after, on what is left: the first cart with 10 % on the ticket pays 162.
+  - **"The ticket reaches an amount"** (4a): one piece of B, the cheapest, by the rules above. **The offers by amount come after
+    every other linked offer** (between them the priority, then the oldest), so the amount is the one of the final lines.
+    - **The amount** is the server's own sum of what the lines pay, without the piece given (its other pieces count), without the
+      fiscal stamp, before the ticket's promotion or any discount on the whole ticket. A quantity not whole counts. For 200:
+      120 + 90 + B 30 pay 210; 120 + 60 + B 30 pay 210 without gift (180); 175 + B 30 + B 20 pay 205; 199.999: no gift.
+    - **A line with a typed discount** counts for what the customer pays: the till sends `manualDiscountAmount` with
+      `manualDiscount` (what the discount takes off the line, VAT included, in TND: the `discountAmount` of the line it will
+      save, a typed percentage in money too). Not sent: the line counts for 0, so a gift is never promised that the save
+      would refuse. The save works it out from the ticket's own line.
+    - **Several offers by amount**: one whose gift would take an earlier one below its own amount is not given (what is missing
+      is said): on the final ticket each offer given has its amount.
+    - A piece of B is there and the amount is short: `missingAmount` ("Encore 20,000 pour <offre>"). The amount is reached and
+      no piece of B can be given: `available` is 1. Neither: nothing is said.
+- **The cart's answer** (`POST /price-calculate/cart`):
+  - a free gift: the line's `freeQuantity` and `freePromotionId` (the offer), as the free pieces of a "buy A, get B"; its
+    own promotion stays on the paid pieces, with `memberPrice` or `conventionId` when it is one of those; `giftQuantity`;
+  - a gift at a percentage: one `discountAmount` for the line, VAT included, under the offer (`promotionId`,
+    `promotionType = LINKED_OFFER`, source `PROMOTION`): what the offer takes off the given pieces and what the other ones
+    take off by their own price, in one sum (90 for 3 pieces at 100, 20 % and one at -50 %); `giftQuantity` and
+    `giftPercentage`; `memberPrice` or `conventionId` when the other pieces have one of those prices. The line of a
+    convention's price counts for the card's limit, in the cart and at the save, which keeps the convention on the line
+    (`sales_line.convention_id`) although its promotion, the offer, is public;
+  - `linkedOffers`, only when an offer has something to say: `{promotionId, promotionName, promotionCode, benefitType,
+    discountPercentage, giftLabel, given, available, keptOwnPrice, keptOwnPriceItemId, keptOwnPriceItemName, typedDiscount,
+    typedDiscountItemId, typedDiscountItemName, missingAmount}` (`missingAmount` only for an offer by amount that is short). `given`: pieces given; `available`: gifts bought and not taken (one more piece of B would be
+    the gift); `keptOwnPrice`: pieces that kept their own price, `keptOwnPriceItemId` and `keptOwnPriceItemName` the article of the first
+    line that did (absent when 0); `typedDiscount`: gifts lost to a typed discount. A cart
+    without an offer has none of these keys: the answer of before.
+  - A cart of one line that buys a gift (its item in A, N pieces at least) is priced as a cart, so its own pieces may be
+    given and the piece to add is told; so is one that reaches the amount of an offer by amount, or whose item is in its B. Any other cart of one line: as before.
+- **The price call of a line** (`POST /price-calculate`) says the gift only when it reads the "buy A, get B" already (a
+  member, a card, an item's own discount...): it never reads more than before. The cart pass sets the line, as for "buy A,
+  get B".
+- **The promotions of an article** (the popup): an offer in force that names the article, to buy or as its gift, has its row
+  (`scope = LINKED`, `giftLabel`): `APPLIED` on the line that holds its percentage (and so is the promotion of its other pieces), `CART` on the line of its free piece,
+  `NOT_APPLIED` with `SMALLER_DISCOUNT` (the line kept its own price), `CROSS_PRODUCT_BENEFIT` (the gift is not on this
+  line) , `CROSS_PRODUCT_BUY` (the article only buys) or `AMOUNT_NOT_REACHED` (an offer by amount that is short; the
+  row's `minimumAmount` is its amount, `missingAmount` what the ticket still misses, as the cart says it; absent without a ticket). Not listed: an offer to come, or out of its hours. No query more:
+  for a line priced alone the popup reads the offers in the query it already runs for the promotions to come
+  (`PromotionsOfItem.linked`).
+- **Sale save**: a ticket that carries a linked offer is priced again (`MemberSaleCheck`): a gift above the server's (a
+  larger amount, another piece, pieces that no longer buy it) is refused with 409 `PROMOTION_SALE_PRICE_CHANGED`
+  (`promotionName`, `itemId`, `sent`, `allowed`), nothing written. A table's bill with one is paid at once (409
+  `PROMOTION_SALE_SPLIT`). The saved ticket: a free gift is a free line under the offer (as every free piece), a gift at a
+  percentage a line with one amount under the offer.
+- **The return** (`GiftReturnRule`): on a ticket that holds a gift, the return of any other line asks the till right
+  `RETURN_WITH_GIFT` while a gift is not returned; the same for an exchange and for a ticket of another store. The gift of a
+  ticket: a line whose promotion is a linked offer (the free line, or the line at the offer's percentage: the whole line).
+  Returned: every piece of it, by the returns of before and this one together. The gift alone, or with every gift of the
+  ticket, asks nothing more. `docs/modules/badge-permissions.md`, "A return without the gift".
+- **Headoffice**: the copy to the stores carries `parts` (sorted) and `giftLabel` only for a linked offer. A store older
+  than 3.12.0 does not know the scope: it never receives one (`HoPromotionService.needs312`, `storesTooOld`), and gets it
+  by itself at the first heartbeat after its upgrade.
+- **The journal**: "Articles à acheter", "Articles du cadeau", "Libellé du cadeau" in a promotion's event, each article with its
+  level in words ("famille CEINT"). The type is a name, never a code: "Avantage sur d'autres articles" for the three offers, as the form's card (the
+  amount of an offer by amount is its "Montant minimum"); a progressive promotion
+  "Remise progressive par pièce", its steps "2e pièce 10 %, 3e pièce 30 %" (`PromotionKind`).
+- **The promotions report**: `promotionKind` on each row (`LINKED`, `PROGRESSIVE`, null for any other): the screen shows its
+  name in place of `promotionType`'s.
+- **The lists**: a linked offer is found by the list's filter "by article" and by "the promotions of an item", from any article
+  of any part; there its row says the parts that name the article (`linkedParts`: `BUY`, `BUY_2`, `GIFT`), as in the popup;
+  `secondCondition: true` on the row of an offer "A + B gives C", whichever part names the article (absent on any other row).
+- **The names of its articles** (an offer keeps codes only): `POST /item/names {itemCodes: [...], navItemNos: [...]}` answers
+  `{items: [{id, code, name}], navItems: [{navItemNo, name}]}`, in a store and in a headoffice, inactive articles too. A code no
+  article has is not in the answer; the codes come back as the articles have them, in no order (compare without the case). One
+  query per list that has a value, one more for each 2,000 values (SQL Server's limit). It writes nothing: a logged user, no
+  other right, as `GET /item/lookup`.
+- **Not built**: no Excel import of the parts.
+- **Tests**: `PromotionLinkedRuleTest` (core: the save, the lock, the copy, the script), `PromotionLinkedEngineTest` (the
+  amounts above, each rule, the queries, the price call, the popup), `PromotionLinkedDrawnCartsTest` (6,000 drawn carts
+  against a calculator written apart, piece by piece: the total, each line, what each offer says, any order of the lines),
+  `PromotionLinkedSaleTest` (the real save at its four moments), `ExchangeServiceTest.returnWithGift`,
+  `PromotionLinkedPairEngineTest` (offer 5: the amounts above), `TillRightsEndToEndTest.returnWithGift`,
+  `PromotionCartSpeedTest.linkedOffers` (25 offers of the two kinds with everything else, under 150 ms),
+  `PromotionDownHandlerTest.linkedOffer`, `HoPromotionServiceTest.linkedOfferToTheStoresThatKnowIt`. The recorder: byte for
+  byte the answers and the query counts of before.
 
 ### Key Design Decisions
 
@@ -1267,11 +1735,14 @@ exactly the answers of before (`PromotionEngineGoldenTest`: 71 answers recorded 
   `findBestItemPromotion`, `resolveCart`, `eligible`, the CART choice). A reserved promotion never reaches a
   ticket without a valid card. The cross-product pass ("buy A, get B") is public only.
 - **Run 2**, only with a resolved convention that has an active reserved promotion today
-  (`PromotionRepository.countActiveReservedTo`, on `ix_promotion_convention`; none: no run 2): the promotions of that
-  convention only, never a free-piece or a cross-product one. Each keeps all its conditions: active, dates, days,
-  hours, quantity, its promo code (the card AND the code). Run 2 reads the same promotion lists as run 1 (one read
-  cache per request): no other query.
-- **Lines kept on run 1** whatever run 2 says, and left out of run 2's cart (their pieces not counted in a reserved
+  (`PromotionRepository.findActiveReservedTo`, on `ix_promotion_convention`; none: no run 2; before 3.12.0 a count): the
+  promotions of that convention only, never a free-piece or a cross-product one. Each keeps all its conditions: active, dates,
+  days, hours, quantity, its promo code (the card AND the code). 3.12.0: run 2 takes its promotions from that one list
+  ("The members' and a convention's promotions read once"): no other query, but the groups of an item when one of them is on
+  an item group.
+- **Lines kept on run 1** (3.12.0, topic 3, A2: a line a free promotion takes leaves it for run 2's price when the cart then
+  pays less, see "The member's or the convention's price against a buy N, get M free"; the rest of this point is for the lines
+  that stay) whatever run 2 says, and left out of run 2's cart (their pieces not counted in a reserved
   "from N pieces"): a line a public free promotion takes (the group line given 0 free included), a line a public
   cross-product benefit reaches (free pieces or entitled units given to it). One line, one discount: the till applies
   a cross-product discount only to a line without its own discount, and keeps the larger free count, never the sum.
@@ -1389,7 +1860,8 @@ on or not.
 
 - **The call**: `loyaltyMemberId` on `POST /price-calculate` and `POST /price-calculate/cart`,
   `GET /price-calculate/promo-code/{code}?loyaltyMemberId=`. Only the id: the server reads the member and its level, nothing
-  the till says of a level is read. Without it: no query. With it: one count of the active promotions for members; none, the
+  the till says of a level is read. Without it: no query. With it: one query, the active promotions for members (3.12.0: the
+  promotions themselves, which the member run then uses; before, a count); none, the
   member is not even read. A split table asks with its ticket's member.
 - **The member counts** when the loyalty is on (`LOYALTY_ENABLED`) and it is active; else the ticket is priced as without one.
 - **The promotion matches** every such member when it names no level (also without a programme or with its levels off);
@@ -1524,7 +1996,7 @@ active). B4 adds one for the member prices alone: **a ticket none of whose promo
 Tests: `PromotionConventionFilterTest.membersWithoutConventions` (core) for F3;
 `MemberSaleCheckTest`, `ExchangeServiceTest.memberPrice` (store) for B4;
 `PromotionMemberRunsTest`, `PromotionEngineConventionGoldenTest` (store), `LoyaltyLevelsTest.keyHeld`,
-`PromotionConventionFilterTest.countActiveForMembers` (core) for B3;
+`PromotionConventionFilterTest.findActiveForMembers` (core) for B3;
 `PromotionMembersTest`, `PromotionConventionColumnTest.memberColumns`, `PromotionConventionFilterTest.membersNotPublic`
 (core), `PromotionMembersFilterTest` (store), `HoPromotionServiceTest` (head office: B5).
 

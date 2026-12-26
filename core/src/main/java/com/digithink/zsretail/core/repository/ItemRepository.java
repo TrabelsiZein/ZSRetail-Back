@@ -325,6 +325,10 @@ public interface ItemRepository extends _BaseRepository<Item, Long> {
 	@Query(NAV_ITEM_NAMES)
 	List<Object[]> findNavItemNames(@Param("navItemNos") Collection<String> navItemNos);
 
+	/** 3.12.0, POST /item/names: rows {id, item code, name} of the items of these codes, active or not. */
+	@Query("select i.id, i.itemCode, i.name from Item i where i.itemCode in :itemCodes")
+	List<Object[]> findNamesByCode(@Param("itemCodes") Collection<String> itemCodes);
+
 	/** An item a promotion may target (ItemLookupQuery): active, not a pack. */
 	String TARGETABLE = "(i.active is null or i.active = true) and (i.type is null or i.type <> 'PACKAGE')";
 

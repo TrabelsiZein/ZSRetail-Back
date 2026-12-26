@@ -147,6 +147,10 @@ class PromotionMembersTest {
 				quantity + ",\"getNavItemNo\":\"N1\"").getParams().get("kind"));
 		assertEquals("CROSS_PRODUCT", assertRefused("PROMOTION_MEMBERS_KIND", null,
 				quantity + ",\"getItem\":{\"id\":3}").getParams().get("kind"));
+		// 3.12.0, topic 3: nor a progressive promotion
+		assertEquals("PROGRESSIVE_DISCOUNT", assertRefused("PROMOTION_MEMBERS_KIND", null, MEMBERS
+				+ ",\"promotionType\":\"QUANTITY_PROMOTION\",\"benefitType\":\"PROGRESSIVE_DISCOUNT\",\"progressiveSteps\":\"2:10\"")
+				.getParams().get("kind"));
 		assertFields(save(null, quantity), true, null);
 	}
 

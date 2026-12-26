@@ -21,6 +21,7 @@ import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
 import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.repository.SalesLineRepository;
+import com.digithink.zsretail.core.service.PromotionStepsRule;
 import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
@@ -45,6 +46,14 @@ import com.digithink.zsretail.store.exception.MemberSaleRefusal;
  * <li>A table bill with a member price is not paid in parts ({@link #checkSplit}): MEMBER_SALE_SPLIT.</li>
  * </ul>
  * {@link #removedFrom}: what a held ticket loses when it is saved without the member price its member no longer gets.
+ * <p>
+ * 3.12.0, topic 3: a ticket carrying a progressive promotion is priced again the same way (the discount of such a line
+ * depends on the other lines of the cart): a line of it with a discount larger than the server's own by more than one
+ * millime is refused, PROMOTION_SALE_PRICE_CHANGED (the same params); a table bill with such a line is not paid in parts,
+ * PROMOTION_SALE_SPLIT. Both through {@link MemberSaleRefusal}: 409 {error, code, params}, no event.
+ * <p>
+ * 3.12.0, the linked offers: the same for a ticket carrying one (a line at its percentage, or the free pieces it gives): the
+ * gift depends on the other lines of the cart.
  */
 @Service
 public class MemberSaleCheck {
@@ -52,6 +61,10 @@ public class MemberSaleCheck {
 	public static final String NOT_QUALIFIED = "MEMBER_SALE_NOT_QUALIFIED";
 	public static final String PRICE_CHANGED = "MEMBER_SALE_PRICE_CHANGED";
 	public static final String SPLIT = "MEMBER_SALE_SPLIT";
+	/** 3.12.0, topic 3: a progressive promotion's discount larger than the server's own. */
+	public static final String PROMOTION_PRICE_CHANGED = "PROMOTION_SALE_PRICE_CHANGED";
+	/** 3.12.0, topic 3: a table bill with a progressive promotion is not paid in parts. */
+	public static final String PROMOTION_SPLIT = "PROMOTION_SALE_SPLIT";
 
 	private static final String PROMOTION = "PROMOTION";
 	/** One millime: the till's rounding of a discount, and the rounding of the doubles. */
@@ -111,10 +124,13 @@ public class MemberSaleCheck {
 		for (Long id : ids) {
 			promotions.findById(id).ifPresent(promotion -> carried.put(id, promotion));
 		}
-		if (carried.values().stream().noneMatch(Promotion::isForMembers)) {
-			return; // no member price: saved as before 3.10.0
+		boolean forMembers = carried.values().stream().anyMatch(Promotion::isForMembers);
+		if (!forMembers && carried.values().stream().noneMatch(MemberSaleCheck::pricedAgain)) {
+			return; // no member price, no progressive promotion, no amount per piece, no linked offer: saved as before 3.10.0
 		}
-		checkMember(request, paying, carried, held);
+		if (forMembers) {
+			checkMember(request, paying, carried, held);
+		}
 		checkPrices(request, paying, customerId, carried);
 	}
 
@@ -152,8 +168,13 @@ public class MemberSaleCheck {
 			goods += line.getLineTotalIncludingVat() != null ? line.getLineTotalIncludingVat()
 					: gross(line, line.getQuantity()) - LineDiscounts.money(gross(line, line.getQuantity()),
 							line.getDiscountPercentage(), line.getDiscountAmount());
-			items.add(new CartCalculateRequestDTO.CartItemDTO(line.getItemId(), pieces(line, paying), line.getUnitPrice(),
-					LineDiscounts.typed(line.getDiscountSource(), line.getDiscountPercentage(), line.getDiscountAmount())));
+			CartCalculateRequestDTO.CartItemDTO item = new CartCalculateRequestDTO.CartItemDTO(line.getItemId(), pieces(line, paying),
+					line.getUnitPrice(), LineDiscounts.typed(line.getDiscountSource(), line.getDiscountPercentage(), line.getDiscountAmount()));
+			if (item.isManualDiscount()) { // what the line pays, for a linked offer by the ticket's amount
+				item.setManualDiscountAmount(LineDiscounts.money(gross(line, line.getQuantity()), line.getDiscountPercentage(),
+						line.getDiscountAmount()));
+			}
+			items.add(item);
 		}
 		// 3.12.0: the codes typed at the till, those that won nothing included (they change the price the members' one is
 		// worked out from; the engine checks each one); and a promotion that asks for a code: it is on the ticket, the till
@@ -178,11 +199,18 @@ public class MemberSaleCheck {
 			Deque<PriceCalculateResponseDTO> ofItem = answers.get(line.getItemId());
 			PriceCalculateResponseDTO answer = ofItem == null ? null : ofItem.poll();
 			Promotion promotion = promotionOf(line, carried);
-			if (promotion == null || !Promotion.isForMembers(promotion)) {
+			Promotion gift = free(line) > 0 && line.promotionOfFreeLine() != null ? carried.get(line.promotionOfFreeLine()) : null;
+			if (Promotion.isLinked(gift)) { // 3.12.0: its free pieces are the gift of a linked offer
+				promotion = gift;
+			}
+			if (promotion == null || !Promotion.isForMembers(promotion) && !pricedAgain(promotion)) {
 				continue;
 			}
+			line.setGiftLineConventionId(answer != null && Objects.equals(answer.getPromotionId(), line.getPromotionId())
+					&& !Promotion.isForMembers(promotion) && promotion.getConventionId() == null ? answer.getConventionId() : null);
 			double asked = discountOf(line, paying);
-			double allowed = answer == null ? 0.0 : LineDiscounts.money(gross(line, pieces), answer.getDiscountPercentage(),
+			double allowed = answer == null ? 0.0 : LineDiscounts.money(gross(line, PromotionRules.paidPieces(pieces,
+					answer.getFreeQuantity() != null ? answer.getFreeQuantity() : 0)), answer.getDiscountPercentage(),
 					answer.getDiscountAmount()) + freeOf(line, answer.getFreeQuantity());
 			if (asked > allowed + TOLERANCE) {
 				throw changed(promotion, line.getItemId(), asked, allowed);
@@ -207,9 +235,20 @@ public class MemberSaleCheck {
 		return codes;
 	}
 
+	/**
+	 * A public promotion whose line discount the server works out again at the save: a progressive one (it depends on the whole
+	 * cart), topic 4c, a fixed amount per piece (it depends on the line's paid pieces), and a linked offer (its gift depends on
+	 * the other lines).
+	 */
+	static boolean pricedAgain(Promotion promotion) {
+		return PromotionStepsRule.progressive(promotion) || Promotion.isPerPiece(promotion) || Promotion.isLinked(promotion);
+	}
+
 	/** A price that no longer holds: the till's fault or the clock's, for the server log only. */
 	private static MemberSaleRefusal changed(Promotion promotion, Long itemId, double asked, double allowed) {
-		return new MemberSaleRefusal(PRICE_CHANGED, "The member price of the promotion " + promotion.getCode()
+		boolean progressive = !Promotion.isForMembers(promotion);
+		return new MemberSaleRefusal(progressive ? PROMOTION_PRICE_CHANGED : PRICE_CHANGED, "The "
+				+ (progressive ? "discount" : "member price") + " of the promotion " + promotion.getCode()
 				+ " has changed: " + Quantities.roundAmount(asked) + " sent" + (itemId != null ? " on item " + itemId : "")
 				+ ", " + Quantities.roundAmount(allowed) + " now. The ticket must be priced again.", "promotionName",
 				promotion.getName(), "itemId", itemId, "sent", Quantities.roundAmount(asked), "allowed",
@@ -222,6 +261,12 @@ public class MemberSaleCheck {
 	 * the member as it is then: only the whole bill paid at once is sure to add up. The split window's preview asks it too.
 	 */
 	public void checkSplit(SalesHeader table, List<SalesLine> tableLines, SplitTicketDiscount.Share share) {
+		for (SalesLine line : tableLines) { // 3.12.0, topic 3: a part would keep amounts worked out for the whole table
+			if (PromotionStepsRule.progressive(line.getPromotion()) || Promotion.isLinked(line.getPromotion())) {
+				throw new MemberSaleRefusal(PROMOTION_SPLIT, "This table has a promotion worked out on all its lines ("
+						+ line.getPromotion().getCode() + "): it is paid at once.", "promotionName", line.getPromotion().getName());
+			}
+		}
 		Promotion found = null;
 		for (SalesLine line : tableLines) {
 			if (line.getPromotion() != null && Promotion.isForMembers(line.getPromotion())) {

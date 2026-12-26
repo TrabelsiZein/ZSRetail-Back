@@ -321,6 +321,69 @@ IF OBJECT_ID(N'ticket_template_saved', N'U') IS NOT NULL
 GO
 -- <<< section headoffice-word
 
+-- >>> section promotion-progressive
+-- 3.12.0, topic 3: the progressive promotion (docs/modules/promotion.md, "The progressive promotion"): its steps, one text
+-- ("2:10;3:30;4:40": the percentage of each piece from the 2nd one), and what the pieces past the last step get (NEW_CYCLE,
+-- KEEP_LAST). A store and a head office: null, every promotion of before, has none. In Hibernate's form
+-- (PromotionStepsRuleTest): nullable, no default, no data. Can be run again.
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'progressive_steps') IS NULL
+	alter table promotion add progressive_steps varchar(255);
+GO
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'progressive_after_last') IS NULL
+	alter table promotion add progressive_after_last varchar(20);
+GO
+-- <<< section promotion-progressive
+
+-- >>> section promotion-per-piece
+-- 3.12.0, topic 4c: a fixed amount taken on each piece of the line (docs/modules/promotion.md, "A fixed amount per piece").
+-- A store and a head office: null, every promotion of before, is once for the line. In Hibernate's form
+-- (PromotionPerPieceRuleTest): nullable, no default, no data. Can be run again.
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'discount_per_piece') IS NULL
+	alter table promotion add discount_per_piece bit;
+GO
+-- <<< section promotion-per-piece
+
+-- >>> section promotion-linked
+-- 3.12.0, the linked offers (docs/modules/promotion.md, "Linked offers"), a store and a head office: the parts of a promotion
+-- of scope LINKED (the articles to buy, the articles the gift is taken from), one row for each level and code, and the gift's
+-- label. No promotion of before is written. In Hibernate's form (PromotionLinkedRuleTest). Can be run again.
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND OBJECT_ID(N'promotion_part', N'U') IS NULL
+	create table promotion_part (promotion_id bigint not null, code varchar(255) not null,
+		target_level varchar(30) not null, part varchar(10) not null, primary key (promotion_id, code, target_level, part));
+GO
+IF OBJECT_ID(N'promotion_part', N'U') IS NOT NULL AND OBJECT_ID(N'fk_promotion_part_promotion', N'F') IS NULL
+	alter table promotion_part add constraint fk_promotion_part_promotion foreign key (promotion_id) references promotion;
+GO
+IF OBJECT_ID(N'promotion', N'U') IS NOT NULL AND COL_LENGTH(N'promotion', N'gift_label') IS NULL
+	alter table promotion add gift_label varchar(100);
+GO
+-- <<< section promotion-linked
+
+-- >>> section return-with-gift-right
+-- 3.12.0, the linked offers (docs/modules/badge-permissions.md): the till right "Retourner un article sans le cadeau de son
+-- offre" (till:return-with-gift), given to the roles ADMIN and RESPONSIBLE of a store (its table cashier_change), once: when
+-- the right is created. Never POS_USER: a cashier asks the responsible's badge. A right taken away on the Roles page stays
+-- away: nothing is given when a role holds it, nor when this section already ran, which the database keeps in its extended
+-- property zsretail.return-with-gift-right (both roles may have lost it). A new store database gets the right from the
+-- application (ZZDataInitializer), which never gives it back at a start.
+IF OBJECT_ID(N'cashier_change', N'U') IS NULL
+	PRINT N'3.12.0 return-with-gift-right: not a store database, no right given.';
+ELSE IF EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 0 AND name = N'zsretail.return-with-gift-right')
+		OR EXISTS (SELECT 1 FROM app_role_permission WHERE permission_key = N'till:return-with-gift')
+	PRINT N'3.12.0 return-with-gift-right: created before, nothing given (the Roles page keeps its choices).';
+ELSE
+BEGIN
+	INSERT INTO app_role_permission (role_id, permission_key)
+	SELECT r.id, N'till:return-with-gift' FROM app_role r WHERE r.name IN (N'ADMIN', N'RESPONSIBLE');
+	PRINT N'3.12.0 return-with-gift-right: ' + CAST(@@ROWCOUNT AS nvarchar(10)) + N' role(s).';
+END
+GO
+IF OBJECT_ID(N'cashier_change', N'U') IS NOT NULL
+		AND NOT EXISTS (SELECT 1 FROM sys.extended_properties WHERE class = 0 AND name = N'zsretail.return-with-gift-right')
+	EXEC sys.sp_addextendedproperty @name = N'zsretail.return-with-gift-right', @value = N'3.12.0';
+GO
+-- <<< section return-with-gift-right
+
 -- >>> section release-notes
 -- What the application shows of 3.12.0 (French), written again at each run. Empty until a step tells the users
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES

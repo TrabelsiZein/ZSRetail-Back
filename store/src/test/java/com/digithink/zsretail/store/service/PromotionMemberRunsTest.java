@@ -320,19 +320,34 @@ class PromotionMemberRunsTest {
 	}
 
 	@Test
-	@DisplayName("A line a public free promotion takes, or \"buy A, get B\" reaches, keeps it: never the member price on top")
+	@DisplayName("A line a public free promotion takes, or \"buy A, get B\" reaches, keeps it: never the member price on top; 3.12.0 (A2): it leaves the free promotion for the member price when the cart then pays less")
 	void freePiecesKept() {
 		Promotion free = f.onItem(f.free("PUB-21", PromotionScope.ITEM, 2, 1), 1);
 		Promotion cross = f.onItem(f.free("PUB-X", PromotionScope.ITEM, 1, 1), 2);
 		cross.setGetItem(f.items.get(3L));
-		forMembers(f.percent("MEM", PromotionScope.ALL_ITEMS, 50));
+		Promotion mem = forMembers(f.percent("MEM", PromotionScope.ALL_ITEMS, 30));
+		// 3 x 100 at "2+1": 200 to pay; the members' 30 % would leave 210
 		CartCalculateResponseDTO cart = cart(464.1, codes(), GOLD, null, line(1, 3, 100), line(2, 1, 50), line(3, 1, 40));
 		assertEquals(1, cart.getCrossProductAdjustments().size());
 		assertEquals(free.getId(), cart.getLineResults().get(0).getPromotionId());
+		assertEquals(1, cart.getLineResults().get(0).getFreeQuantity());
 		assertEquals("MEM", name(cart.getLineResults().get(1)));
 		assertEquals(cross.getId(), cart.getLineResults().get(2).getPromotionId());
 		assertEquals(1, cart.getLineResults().get(2).getFreeQuantity());
 		assertNull(cart.getLineResults().get(2).getDiscountPercentage());
+
+		mem.setDiscountPercentage(50.0); // 50 % leaves 150: less than 200, the line leaves the "2+1"
+		cart = cart(464.1, codes(), GOLD, null, line(1, 3, 100), line(2, 1, 50), line(3, 1, 40));
+		assertEquals("MEM", name(cart.getLineResults().get(0)));
+		assertEquals(50.0, cart.getLineResults().get(0).getDiscountPercentage());
+		assertEquals(Boolean.TRUE, cart.getLineResults().get(0).getMemberPrice());
+		assertTrue(cart.getLineResults().get(0).getFreeQuantity() == null || cart.getLineResults().get(0).getFreeQuantity() == 0);
+		assertEquals(cross.getId(), cart.getLineResults().get(2).getPromotionId(), "the piece a \"buy A, get B\" gives stays free");
+		assertEquals(1, cart.getLineResults().get(2).getFreeQuantity());
+		cart = cart(464.1, codes(), null, null, line(1, 3, 100), line(2, 1, 50), line(3, 1, 40));
+		assertEquals(free.getId(), cart.getLineResults().get(0).getPromotionId(), "without the member: the \"2+1\", as before");
+		PriceCalculateResponseDTO alone = f.engine.calculateItemPrice(1L, BigDecimal.valueOf(3), null, codes(), null, null, GOLD);
+		assertEquals("MEM", name(alone), "the line priced alone: the same rule");
 	}
 
 	@Test

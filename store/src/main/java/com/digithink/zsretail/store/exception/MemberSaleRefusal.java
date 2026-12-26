@@ -15,6 +15,8 @@ import com.digithink.zsretail.store.service.MemberSaleCheck;
  * <li>MEMBER_SALE_PRICE_CHANGED (promotionName, itemId for a line, sent, allowed): the member discount sent is larger
  * than the one the server computes now;</li>
  * <li>MEMBER_SALE_SPLIT: a table bill with a member price is not paid in parts.</li>
+ * <li>3.12.0, topic 3, the same two for a progressive promotion, no member needed: PROMOTION_SALE_PRICE_CHANGED
+ * (promotionName, itemId, sent, allowed) and PROMOTION_SALE_SPLIT (promotionName).</li>
  * </ul>
  * The till prices the ticket again and the sale goes on without the member price: never a blocked ticket. Not an
  * IllegalArgumentException nor an IllegalStateException: the sale endpoints answer those with the bare message.

@@ -448,7 +448,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			if (limitAmountsSent) { // 3.6.0, limits L3: the till's amount, checked under the card's lock
 				salesLine.setConventionAmount(lineDTO.getConventionAmount());
 			}
-			stampConvention(salesLine); // 3.6.0, B3: the convention of its promotion
+			stampConvention(salesLine, lineDTO); // 3.6.0, B3: the convention of its promotion
 			stampPromotionExtra(salesLine, lineDTO, salesLine.getQuantity()); // 3.11.0
 			salesLine = salesLineService.save(salesLine);
 			salesLines.add(salesLine);
@@ -611,7 +611,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			applyPricingToSalesLine(salesLine, item, customer, lineDTO);
 			keepDiscountSource(salesLine, lineDTO);
 
-			stampConvention(salesLine); // 3.6.0, B3: the convention of its promotion
+			stampConvention(salesLine, lineDTO); // 3.6.0, B3: the convention of its promotion
 			salesLine = salesLineService.save(salesLine);
 			salesLines.add(salesLine);
 			addLineTags(lineTags, salesLine, lineDTO);
@@ -705,7 +705,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			salesLine.setSellerId(sellerOf(lineDTO)); // 3.7.0, sellers B4
 			applyPricingToSalesLine(salesLine, item, customer, lineDTO);
 			keepDiscountSource(salesLine, lineDTO);
-			stampConvention(salesLine); // 3.6.0, B3: the convention of its promotion
+			stampConvention(salesLine, lineDTO); // 3.6.0, B3: the convention of its promotion
 			salesLineService.save(salesLine);
 			addLineTags(lineTags, salesLine, lineDTO);
 		}
@@ -840,7 +840,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 			if (limitAmountsSent) { // 3.6.0, limits L3: the till's amount, checked under the card's lock
 				salesLine.setConventionAmount(lineDTO.getConventionAmount());
 			}
-			stampConvention(salesLine); // 3.6.0, B3: the convention of its promotion
+			stampConvention(salesLine, lineDTO); // 3.6.0, B3: the convention of its promotion
 			stampPromotionExtra(salesLine, lineDTO, salesLine.getQuantity()); // 3.11.0
 			salesLine = salesLineService.save(salesLine);
 			salesLines.add(salesLine);
@@ -2459,7 +2459,8 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		for (ProcessSaleRequestDTO.SaleLineDTO line : request.getLines()) {
 			double ttc = lineTtc(line);
 			boolean counted = ttc > 0 && (reservedTicket || "PROMOTION".equals(line.getDiscountSource())
-					&& line.getPromotionId() != null && convention.reservedPromotionIds.contains(line.getPromotionId()));
+					&& line.getPromotionId() != null && convention.reservedPromotionIds.contains(line.getPromotionId())
+					|| line.getGiftLineConventionId() != null && line.getGiftLineConventionId().equals(convention.conventionId));
 			lines.add(new ConventionSaleLimit.Line(ttc, counted, line.getConventionAmount()));
 		}
 		double factor = ConventionUsage.ticketFactor(request.getDiscountPercentage(), request.getDiscountAmount(), goods);
@@ -2503,6 +2504,14 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		return value != null && value > 0;
 	}
 
+	/** 3.12.0: as below; a line with a gift at a percentage, the convention whose price its other pieces have (MemberSaleCheck). */
+	private static void stampConvention(SalesLine salesLine, ProcessSaleRequestDTO.SaleLineDTO lineDTO) {
+		stampConvention(salesLine);
+		if (salesLine.getConventionId() == null && salesLine.getPromotion() != null) {
+			salesLine.setConventionId(lineDTO.getGiftLineConventionId());
+		}
+	}
+
 	/** 3.6.0, B3: a line's convention, from the promotion the save has just read (no query). */
 	private static void stampConvention(SalesLine salesLine) {
 		salesLine.setConventionId(salesLine.getPromotion() != null ? salesLine.getPromotion().getConventionId() : null);
@@ -2538,7 +2547,7 @@ public class SalesHeaderService extends _BaseService<SalesHeader, Long> {
 		double gross = Quantities.lineAmount(unit, paid.max(BigDecimal.ZERO));
 		double discount = line.getDiscountAmount() != null ? line.getDiscountAmount()
 				: LineDiscounts.money(gross, line.getDiscountPercentage(), null);
-		Double amount = PromotionExtra.partOf(line.getPromotion(), extra, gross, discount);
+		Double amount = PromotionExtra.partOf(line.getPromotion(), extra, gross, discount, paid.max(BigDecimal.ZERO));
 		if (amount == null) {
 			log.warn("Extra discount not kept on a sale line: item {}, promotion {}, extra {} %, {} paid at {}, discount {}:"
 					+ " the promotion's part and the extra do not add up to the line's discount", line.getItem().getItemCode(),

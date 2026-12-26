@@ -2537,7 +2537,7 @@ Order: newest first (`salesDate`, `openedAt`, `returnDate` descending, then id).
 
 **`GET /admin/headoffice/returns/{id}`**: `{returnHeader: <row>, returnLines: [...]}`, `returnLines[]`: `lineNo`, `item` (`{itemCode, name}`), `quantity`, `unitPrice`, `unitPriceIncludingVat`, `lineTotal`, `lineTotalIncludingVat`, `notes`.
 
-**`GET /admin/headoffice/store-options`**: `[{id, code, name, active}]` by code, for the store filter of the three pages (the Stores page's `GET /admin/headoffice/stores` belongs to that page and carries more).
+**`GET /admin/headoffice/store-options`**: `[{id, code, name, active, ownership, promotionExtraIgnored, promotionKindsIgnored}]` by code (3.11.0 `promotionExtraIgnored`: too old for a promotion's extra percentage; 3.12.0 `promotionKindsIgnored`: older than 3.12.0, so it receives no progressive promotion, no amount per piece and no linked offer before its upgrade; both false for a store that has reported nothing or that owns its promotions), for the store filter of the three pages (the Stores page's `GET /admin/headoffice/stores` belongs to that page and carries more).
 
 **`GET /admin/headoffice/dashboard/today`** (home cards): the fields of the store's `GET admin/dashboard/today`, all stores together, today on the head office clock.
 

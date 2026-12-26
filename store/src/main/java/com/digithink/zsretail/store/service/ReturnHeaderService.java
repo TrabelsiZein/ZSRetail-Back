@@ -588,6 +588,11 @@ public class ReturnHeaderService extends _BaseService<ReturnHeader, Long> {
 		Returned returned = Returned.of(previousReturns, returnLineRepository);
 		double previouslyReturnedGoods = returned.goods();
 
+		// 3.12.0, the linked offers: another line given back while a gift of the ticket is not: its own right, for an exchange too
+		if (GiftReturnRule.asksRight(originalSalesLines, returned::quantity, request.getReturnLines())) {
+			tillRightsGuard.checkReturnWithGift(request, currentUser, currentSession, "RETURN of " + request.getTicketNumber());
+		}
+
 		// Validate return quantities
 		double totalReturnAmount = 0.0;
 		List<ReturnLine> returnLines = new ArrayList<>();

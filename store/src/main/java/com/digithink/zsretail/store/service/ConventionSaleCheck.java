@@ -91,16 +91,38 @@ public class ConventionSaleCheck {
 		}
 		Set<Long> reserved = new LinkedHashSet<>();
 		Set<Long> reservedPromotions = new LinkedHashSet<>();
+		Set<Long> buyGet = new LinkedHashSet<>();
 		for (Long id : promotionIds) { // the save's own reads (one per distinct promotion, already loaded)
-			promotions.findById(id).map(Promotion::getConventionId).ifPresent(conventionId -> {
-				reserved.add(conventionId);
+			Promotion promotion = promotions.findById(id).orElse(null);
+			if (promotion != null && promotion.getConventionId() != null) {
+				reserved.add(promotion.getConventionId());
 				reservedPromotions.add(id);
-			});
+			} else if (promotion != null && (promotion.getGetItem() != null || promotion.getGetNavItemNo() != null)) {
+				buyGet.add(id);
+			}
 		}
 		boolean reservedTicket = PROMOTION.equals(request.getDiscountSource()) && request.getPromotionId() != null
 				&& reservedPromotions.contains(request.getPromotionId());
-		return decide(reserved, cardSent ? () -> resolver.lookupCard(request.getConventionCardNumber()) : null,
+		Result result = decide(reserved, cardSent ? () -> resolver.lookupCard(request.getConventionCardNumber()) : null,
 				reservedPromotions, reservedTicket);
+		besideBuyGet(request, buyGet, result.conventionId);
+		return result;
+	}
+
+	/**
+	 * 3.12.0: a line under a "buy A, get B" (a public promotion) whose other pieces have the price of the card's convention: the cart's
+	 * answer said an amount for it (conventionAmount) and the till sends it back: the line is kept under the convention, and counts.
+	 */
+	private static void besideBuyGet(ProcessSaleRequestDTO request, Set<Long> buyGet, Long convention) {
+		if (convention == null || buyGet.isEmpty() || request.getLines() == null) {
+			return;
+		}
+		for (ProcessSaleRequestDTO.SaleLineDTO line : request.getLines()) {
+			if (line != null && PROMOTION.equals(line.getDiscountSource()) && buyGet.contains(line.getPromotionId())
+					&& line.getConventionAmount() != null && line.getConventionAmount() > 0) {
+				line.setGiftLineConventionId(convention);
+			}
+		}
 	}
 
 	/**

@@ -25,6 +25,7 @@ import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO.CartItemDTO;
 import com.digithink.zsretail.store.dto.CartCalculateResponseDTO;
 import com.digithink.zsretail.store.dto.CrossProductAdjustmentDTO;
+import com.digithink.zsretail.store.dto.ItemPromotionsExplanationDTO;
 import com.digithink.zsretail.store.dto.PriceCalculateResponseDTO;
 
 /**
@@ -120,7 +121,7 @@ class PromotionCrossBestPriceTest {
 	}
 
 	@Test
-	@DisplayName("The member's price 40 against the offer at 50: 40; the member's 60: 50; a free piece keeps the line public: 100")
+	@DisplayName("The member's price 40 against the offer at 50: 40; the member's 60: 50; beside a free piece the other one has it: 60")
 	void memberPrice() throws Exception {
 		member();
 		Promotion offer = offer(50);
@@ -134,7 +135,91 @@ class PromotionCrossBestPriceTest {
 		assertEquals(offer.getId(), cart.getLineResults().get(1).getPromotionId());
 		offer.setActive(false);
 		oneFree();
-		assertCart(100, line(A, 1), line(B, 2));
+		cart = assertCart(60, line(A, 1), line(B, 2));
+		assertTrue(cart.getLineResults().get(1).getMemberPrice());
+		assertEquals(ofMember.getId(), cart.getLineResults().get(1).getPromotionId());
+	}
+
+	@Test
+	@DisplayName("One discount per piece, the rule of the linked offers: 3 pieces at 100, a member at -20 %, one free: 160 on one line or on three;"
+			+ " with one at -50 %: 210, the same for the item's own 20 %, a promotion's, the ERP's; 15 off once for the line: 235")
+	void oneDiscountPerPiece() throws Exception {
+		member();
+		Promotion free = oneFree();
+		Promotion twenty = onB(f.percent("P", PromotionScope.ITEM, 20));
+		twenty.setMemberOnly(true);
+		PriceCalculateResponseDTO b = assertCart(160, line(A, 1), line(B, 3)).getLineResults().get(1);
+		assertEquals("1 " + free.getId() + " " + twenty.getId() + " true", b.getFreeQuantity() + " " + b.getFreePromotionId() + " "
+				+ b.getPromotionId() + " " + b.getMemberPrice());
+		assertCart(160, line(A, 1), line(B, 1), line(B, 1), line(B, 1));
+		free.setActive(false);
+		Promotion half = offer(50);
+		b = assertCart(210, line(A, 1), line(B, 3)).getLineResults().get(1);
+		assertEquals(half.getId() + " 90.0 null true", b.getPromotionId() + " " + b.getDiscountAmount() + " " + b.getDiscountPercentage()
+				+ " " + b.getMemberPrice());
+		assertCart(210, line(A, 1), line(B, 1), line(B, 1), line(B, 1));
+		twenty.setMemberOnly(false);
+		assertNull(assertCart(210, line(A, 1), line(B, 3)).getLineResults().get(1).getMemberPrice());
+		twenty.setActive(false);
+		f.itemDiscount("I2", 20);
+		assertCart(210, line(A, 1), line(B, 3));
+		assertCart(210, line(A, 1), line(B, 1), line(B, 1), line(B, 1));
+		f.itemDiscounts.clear();
+		f.erpDiscount.put(B, 20.0);
+		assertCart(210, line(A, 1), line(B, 3));
+		f.erpDiscount.clear();
+		onB(f.fixed("F", PromotionScope.ITEM, 15));
+		assertCart(235, line(A, 1), line(B, 3));
+		assertCart(50, line(A, 1), line(B, 1));
+	}
+
+	@Test
+	@DisplayName("The promotions of an article: the offer and the price of the other pieces, both applied; beside a free piece the member's price"
+			+ " is applied and the offer in the cart; the same amounts")
+	void explainedBesideTheOffer() throws Exception {
+		member();
+		Promotion half = offer(50);
+		Promotion twenty = onB(f.percent("P", PromotionScope.ITEM, 20));
+		twenty.setMemberOnly(true);
+		CartItemDTO[] lines = { line(A, 1), line(B, 3) };
+		assertCart(210, lines);
+		assertEquals("APPLIED APPLIED", said(half, lines) + " " + said(twenty, lines));
+		half.setActive(false);
+		Promotion free = oneFree();
+		assertCart(160, lines);
+		assertEquals("CART APPLIED", said(free, lines) + " " + said(twenty, lines));
+		ItemPromotionsExplanationDTO b = f.engine.explainItemPromotions(B, BigDecimal.valueOf(3), null, codes(), Arrays.asList(lines), null,
+				member);
+		assertEquals(160.0, PromotionCalculationService.paidTtc(b.getPrice(), f.items.get(B), BigDecimal.valueOf(3)), 1e-9);
+		assertEquals(Boolean.TRUE, b.getPrice().getMemberPrice());
+	}
+
+	@Test
+	@DisplayName("A line that takes the offer today still takes its pieces first, the dearer one too: 3 at 100 with 20 % and a variant at 110: 240 + 55;"
+			+ " with two pieces: 50 + 50 + 80 and 110")
+	void theLinesOfToday() {
+		f.itemDiscount("I2", 20);
+		f.items.get(C).setUnitPrice(110.0);
+		onVariants(offer(50));
+		assertCart(295, line(A, 1), line(B, 3), line(C, 1));
+		assertCart(290, line(A, 2), line(B, 3), line(C, 1));
+	}
+
+	@Test
+	@DisplayName("The member's -30 % from 4 pieces: B takes one piece at -50 % beside two at 70 and still counts for the other line: 190 + 70; so"
+			+ " does a line with a free piece as before: it counts for itself only: 140 + 100")
+	void stillCounted() throws Exception {
+		member();
+		Promotion from4 = f.percent("M4", PromotionScope.ALL_ITEMS, 30);
+		from4.setMinimumQuantity(4);
+		from4.setPromotionType(com.digithink.zsretail.core.model.enumeration.PromotionType.QUANTITY_PROMOTION);
+		from4.setMemberOnly(true);
+		assertCart(280, line(A, 1), line(B, 3), line(C, 1));
+		Promotion half = offer(50);
+		assertCart(260, line(A, 1), line(B, 3), line(C, 1));
+		half.setActive(false);
+		oneFree();
+		assertCart(240, line(A, 1), line(B, 3), line(C, 1));
 	}
 
 	@Test
@@ -151,7 +236,7 @@ class PromotionCrossBestPriceTest {
 	}
 
 	@Test
-	@DisplayName("2 B, one free, B's own 20 %: 80; 3 B at 20 %, one entitled to -50 %: 240")
+	@DisplayName("2 B, one free, B's own 20 %: 80; 3 B at 20 %, one entitled to -50 %: 210")
 	void ownDiscount() {
 		f.itemDiscount("I2", 20);
 		Promotion free = oneFree();
@@ -163,8 +248,8 @@ class PromotionCrossBestPriceTest {
 		assertCart(0, line(A, 2), line(B, 2));
 		f.promotions.clear();
 		offer(50);
-		assertCart(240, line(A, 1), line(B, 3));
-		assertCart(200, line(A, 2), line(B, 3)); // two at 50 %, the third at 100
+		assertCart(210, line(A, 1), line(B, 3));
+		assertCart(180, line(A, 2), line(B, 3)); // two at 50 %, the third at 80
 	}
 
 	@Test
@@ -233,7 +318,7 @@ class PromotionCrossBestPriceTest {
 		Promotion offer = offer(50);
 		f.erpDiscount.put(B, 15.0);
 		assertCart(50, line(A, 1), line(B, 1));
-		assertCart(150, line(A, 1), line(B, 2)); // one discount per piece: 50 off one, or 15 % on both (170)
+		assertCart(135, line(A, 1), line(B, 2)); // one discount per piece: 50 off one, 15 % on the other
 		offer.setActive(false);
 		Promotion free = oneFree();
 		assertCart(85, line(A, 1), line(B, 2));

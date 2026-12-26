@@ -70,7 +70,10 @@ Logged 2026-12-24. The back end and the front are built (`docs/modules/promotion
   2 Y at 100, "2+1" on both, a member's 40 % on Y: 200, 140 is reachable. Built and measured on 2026-12-24, right on 2,150 drawn carts,
   not kept: these runs must read the wider levels for lines that need none today (8 lines of 8 families: 28 queries, 19 today), and a
   large cart with a member took up to twice the time. The code is on the local branch `draft/point4-other-price-against-free` of the
-  working copy, not pushed. To take it up again: one query for all the member's promotions, first.
+  working copy, not pushed. To take it up again: one query for all the member's promotions, first. **Taken up again in topic 3**: the plan and the
+  draft's figures measured again are in `roadmap/progressive-promotion.md`, section 2. **Done on 2026-12-25 (topic 3, A1 then A2)**: the
+  line leaves the offer when the cart then pays less, 140 in this case (`docs/modules/promotion.md`, "The member's or the
+  convention's price against a buy N, get M free").
 - **A line whose pieces are all free goes to the ERP twice**: the sale saves a paid line of quantity 0 beside the free line, and the ticket
   export sends both. The receipt no longer prints the first one. **To check with Business Central before ZEN sends its tickets**: does it
   accept a quantity of 0?

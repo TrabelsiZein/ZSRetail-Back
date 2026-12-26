@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.convention.ConventionException;
 import com.digithink.zsretail.core.convention.service.PromotionConventionRule;
 import com.digithink.zsretail.core.dto.PromotionListFilter;
@@ -35,6 +36,7 @@ import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.PromotionTarget;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
+import com.digithink.zsretail.core.model.enumeration.PromotionKind;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
@@ -81,6 +83,10 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	/** 3.10.0: the rules of a promotion on several targets of a level (always present; null in the older unit tests). */
 	@Autowired(required = false)
 	private PromotionTargetRule targetRule;
+
+	/** 3.12.0: promotion.new-offers.enabled (always present; null in the older unit tests: nothing is refused). */
+	@Autowired(required = false)
+	private ApplicationModeService mode;
 
 	/** 3.12.0: whether an item is soldé, for the promotions of an item (always present; null in the older unit tests). */
 	@Autowired(required = false)
@@ -142,6 +148,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	@Override
 	@Transactional
 	public Promotion save(Promotion promotion) throws Exception {
+		checkNewOffers(promotion.getId(), promotion); // 3.12.0
 		loadGroupItems(promotion);
 		if (targetRule != null) { // 3.10.0: several families, sub-families, sections or catégories
 			targetRule.apply(promotion, promotion.getId() == null ? null
@@ -149,6 +156,9 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		}
 		applyClearance(promotion); // 3.10.0: the soldé condition
 		normalise(promotion);
+		PromotionStepsRule.apply(promotion); // 3.12.0, topic 3: the steps of a progressive promotion, its minimum quantity
+		PromotionPerPieceRule.apply(promotion); // 3.12.0, topic 4c: a fixed amount per piece
+		PromotionLinkedRule.apply(promotion); // 3.12.0: a linked offer's parts and benefit; no part for any other promotion
 		// 3.6.0, conventions step 2, part B1: "Réservée à", its rules (PromotionConventionRule); the stored value kept
 		// while convention.enabled is off
 		if (conventionRule != null) {
@@ -163,6 +173,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		// 3.11.0 (ZEN): the extra discount, once the promotion is normalised; never locked (validateUpdateAllowed)
 		PromotionExtraRule.apply(promotion, promotion.getId() == null ? null
 				: promotionRepository.findById(promotion.getId()).orElse(null));
+		PromotionLinkedRule.checkAllowed(promotion); // 3.12.0: a linked offer is public, without an extra
 		PromotionHeadOfficeHooks hooks = headOfficeHooks();
 		String previousCode = hooks == null || promotion.getId() == null ? null
 				: promotionRepository.findById(promotion.getId()).map(Promotion::getCode).orElse(null);
@@ -171,6 +182,52 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			hooks.afterSave(previousCode, saved);
 		}
 		return saved;
+	}
+
+	/**
+	 * 3.12.0, promotion.new-offers.enabled off: a promotion of a new kind, sent or stored, is refused (PromotionNewOffers), unless
+	 * it is stored and sent back as it is with active false. A stored one sent as another kind is refused too: a caller that does
+	 * not know "per piece" would make its amount one for the whole line.
+	 */
+	private void checkNewOffers(Long id, Promotion sent) {
+		if (mode == null || mode.isPromotionNewOffersEnabled()) {
+			return;
+		}
+		Promotion stored = id == null ? null : promotionRepository.findById(id).orElse(null);
+		String kind = PromotionNewOffers.kindOf(sent);
+		String storedKind = PromotionNewOffers.kindOf(stored);
+		if (kind == null && storedKind == null) {
+			return;
+		}
+		if (storedKind == null || !Boolean.FALSE.equals(sent.getActive()) || changed(stored, sent)) {
+			throw PromotionNewOffers.refused(kind != null ? kind : storedKind);
+		}
+	}
+
+	private boolean changed(Promotion stored, Promotion sent) {
+		try {
+			return otherChange(stored, sent) || !lockedChanges(stored, sent).isEmpty();
+		} catch (ConventionException e) { // sent as the save's rules refuse it: not what is stored
+			return true;
+		}
+	}
+
+	/** A change of what stays free on a used promotion (validateUpdateAllowed), its state left out. */
+	private static boolean otherChange(Promotion stored, Promotion sent) {
+		boolean sameExtra = sent.getExtraDiscountPercentage() == null && sent.getExtraStartDate() == null
+				&& sent.getExtraEndDate() == null // absent: kept (PromotionExtraRule)
+				|| Objects.equals(stored.getExtraDiscountPercentage(), sent.getExtraDiscountPercentage())
+						&& Objects.equals(stored.getExtraStartDate(), sent.getExtraStartDate())
+						&& Objects.equals(stored.getExtraEndDate(), sent.getExtraEndDate());
+		return !sameExtra || !Objects.equals(trimToNull(stored.getName()), trimToNull(sent.getName()))
+				|| !Objects.equals(trimToNull(stored.getDescription()), trimToNull(sent.getDescription()))
+				|| !Objects.equals(trimToNull(stored.getGiftLabel()), trimToNull(sent.getGiftLabel()))
+				|| !Objects.equals(stored.getPriority(), sent.getPriority())
+				|| !Objects.equals(stored.getStartDate(), sent.getStartDate())
+				|| !Objects.equals(stored.getEndDate(), sent.getEndDate())
+				|| !Objects.equals(trimToNull(stored.getDayOfWeek()), trimToNull(sent.getDayOfWeek()))
+				|| !Objects.equals(stored.getTimeStart(), sent.getTimeStart())
+				|| !Objects.equals(stored.getTimeEnd(), sent.getTimeEnd());
 	}
 
 	/** 3.10.0: the soldé condition set from what was sent and stored; refused on a ticket discount. */
@@ -263,6 +320,11 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 
 	/** The target normalisation of {@link #save}, also applied to a promotion received from the head office. */
 	public void normalise(Promotion promotion) {
+		// 3.12.0: a linked offer, sent by its scope or by its type: both, before the rules of the scope (its articles are its parts)
+		if (PromotionLinkedRule.wanted(promotion)) {
+			promotion.setScope(PromotionScope.LINKED);
+			promotion.setPromotionType(PromotionType.LINKED_OFFER);
+		}
 		// 3.1.0 (ZEN): the NAV item number targets, trimmed, blank = none
 		promotion.setNavItemNo(trimToNull(promotion.getNavItemNo()));
 		promotion.setGetNavItemNo(trimToNull(promotion.getGetNavItemNo()));
@@ -317,8 +379,8 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		}
 
 		// ALL_ITEMS has no target. The per-item lookups match by FK without a scope filter,
-		// so a leftover FK would make this promotion win at a more specific scope.
-		if (promotion.getScope() == PromotionScope.ALL_ITEMS) {
+		// so a leftover FK would make this promotion win at a more specific scope. 3.12.0: nor has a linked offer (its parts)
+		if (promotion.getScope() == PromotionScope.ALL_ITEMS || promotion.getScope() == PromotionScope.LINKED) {
 			promotion.setItem(null);
 			promotion.setItemFamily(null);
 			promotion.setItemSubFamily(null);
@@ -418,7 +480,8 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	 * groupItems, getItem, navItemNo, groupNavItemNos, getNavItemNo (3.1.0), minimumQuantity, minimumAmount,
 	 * requiresCode, code, conventionId (3.6.0: "Réservée à", as the save gives it),
 	 * memberOnly, memberLevelKeys (3.10.0, as the save gives them), targets (3.10.0: adding or taking off one is refused),
-	 * clearanceCondition (3.10.0, as the save gives it).
+	 * clearanceCondition (3.10.0, as the save gives it), progressiveSteps with what follows the last piece (3.12.0, as the
+	 * save gives them: a return reads the steps of the sale), parts (3.12.0, a linked offer's, as the save gives them).
 	 *
 	 * Allowed fields (always): name, description, startDate, endDate, active,
 	 * priority, timeStart, timeEnd, dayOfWeek.
@@ -426,17 +489,35 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	public void validateUpdateAllowed(Long promotionId, Promotion updated) {
 		Promotion existing = findById(promotionId)
 				.orElseThrow(() -> new IllegalArgumentException("Promotion not found: " + promotionId));
+		checkNewOffers(promotionId, updated); // 3.12.0: its own refusal first, on a used promotion too
 
 		long usageCount = getUsageCount(promotionId);
 		if (usageCount == 0) return; // Never used — full edit allowed
 
+		List<String> violations = lockedChanges(existing, updated);
+		if (!violations.isEmpty()) {
+			throw new IllegalStateException(
+				"Promotion has been used in " + usageCount + " sale(s). Cannot modify: " + violations);
+		}
+	}
+
+	/** The fields of {@link #validateUpdateAllowed} that the save would change. */
+	private List<String> lockedChanges(Promotion existing, Promotion updated) {
 		// 3.10.0: the target, or targets, as the save stores them, so the same ones sent the other way are no change
 		if (targetRule != null) {
 			targetRule.apply(updated, existing);
 		}
 
+		// 3.12.0: a linked offer as the save stores it (its scope and type, its one free piece, N), so the same one sent again
+		// is no change
+		if (PromotionLinkedRule.wanted(updated)) {
+			PromotionLinkedRule.apply(updated);
+		}
+
 		List<String> violations = new ArrayList<>();
 
+		if (!PromotionLinkedRule.partsOf(existing).equals(PromotionLinkedRule.partsOf(updated)))
+			violations.add("parts"); // 3.12.0, the linked offers
 		if (!Objects.equals(existing.getPromotionType(), updated.getPromotionType()))
 			violations.add("promotionType");
 		if (!Objects.equals(existing.getBenefitType(), updated.getBenefitType()))
@@ -445,6 +526,8 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			violations.add("discountPercentage");
 		if (!Objects.equals(existing.getDiscountAmount(), updated.getDiscountAmount()))
 			violations.add("discountAmount");
+		if (!Objects.equals(PromotionPerPieceRule.wanted(existing), PromotionPerPieceRule.wanted(updated)))
+			violations.add("discountPerPiece"); // 3.12.0, topic 4c
 		if (!Objects.equals(existing.getFreeQuantity(), updated.getFreeQuantity()))
 			violations.add("freeQuantity");
 		if (!Objects.equals(existing.getScope(), updated.getScope()))
@@ -473,8 +556,11 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			violations.add("getItem");
 		if (!Objects.equals(trimToNull(existing.getGetNavItemNo()), trimToNull(updated.getGetNavItemNo())))
 			violations.add("getNavItemNo");
-		if (!Objects.equals(existing.getMinimumQuantity(), updated.getMinimumQuantity()))
+		// 3.12.0, topic 3: a progressive promotion's minimum quantity is its steps' (the save sets it, whatever is sent)
+		if (!Objects.equals(existing.getMinimumQuantity(), PromotionStepsRule.wantedMinimum(updated)))
 			violations.add("minimumQuantity");
+		if (!PromotionStepsRule.same(existing, updated))
+			violations.add("progressiveSteps");
 		if (!Objects.equals(existing.getMinimumAmount(), updated.getMinimumAmount()))
 			violations.add("minimumAmount");
 		if (!Objects.equals(existing.getRequiresCode(), updated.getRequiresCode()))
@@ -491,11 +577,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 			violations.add("memberOnly");
 		if (!PromotionMemberRule.wantedKeys(updated, existing).equals(PromotionMemberRule.keysOf(existing)))
 			violations.add("memberLevelKeys");
-
-		if (!violations.isEmpty()) {
-			throw new IllegalStateException(
-				"Promotion has been used in " + usageCount + " sale(s). Cannot modify: " + violations);
-		}
+		return violations;
 	}
 
 	/** 3.10.0: the targets of a promotion on several, as a plain set; empty for any other (its own column says it). */
@@ -597,6 +679,11 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		if (filter.getType() != null) {
 			all.add((root, query, cb) -> cb.equal(root.get("promotionType"), filter.getType()));
 		}
+		if (filter.getKind() != null) { // 3.12.0
+			all.add((root, query, cb) -> filter.getKind() == PromotionKind.PROGRESSIVE
+					? cb.equal(root.get("benefitType"), PromotionBenefitType.PROGRESSIVE_DISCOUNT)
+					: cb.equal(root.get("promotionType"), PromotionType.LINKED_OFFER));
+		}
 		if (filter.getScope() != null) {
 			all.add((root, query, cb) -> cb.equal(root.get("scope"), filter.getScope()));
 		}
@@ -652,7 +739,7 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 		if (conventionRule != null) {
 			conventionRule.label(found);
 		}
-		return found.stream().map(p -> com.digithink.zsretail.core.dto.PromotionOfItemDTO.of(p, today))
+		return found.stream().map(p -> com.digithink.zsretail.core.dto.PromotionOfItemDTO.of(p, today).linkedParts(p, items))
 				.sorted(java.util.Comparator.comparing((com.digithink.zsretail.core.dto.PromotionOfItemDTO row) -> row.getState())
 						.thenComparing(row -> row.getStartDate() != null ? row.getStartDate() : LocalDate.MIN)
 						.thenComparing(row -> -(row.getPriority() != null ? row.getPriority() : 0))

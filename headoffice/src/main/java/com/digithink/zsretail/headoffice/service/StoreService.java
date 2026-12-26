@@ -544,6 +544,10 @@ public class StoreService extends _BaseService<Store, Long> {
 		if (reserved != null && !HoPromotionService.receivesExtra(before) && HoPromotionService.receivesExtra(version)) {
 			reserved.extrasForStore(id);
 		}
+		// 3.12.0, topic 3: the progressive promotions, held back from a store that does not know the kind
+		if (reserved != null && HoPromotionService.receivesProgressive(before) != HoPromotionService.receivesProgressive(version)) {
+			reserved.progressiveForStore(id);
+		}
 		if (loyalty != null && !HoLoyaltyService.keepsLevelKeys(before) && HoLoyaltyService.keepsLevelKeys(version)) {
 			loyalty.levelKeysForStore(id);
 		}

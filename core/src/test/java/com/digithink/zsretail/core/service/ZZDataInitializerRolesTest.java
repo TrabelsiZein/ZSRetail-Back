@@ -141,6 +141,7 @@ class ZZDataInitializerRolesTest {
 		expected.add(CASHIER_INTERFACE);
 		expected.addAll(TILL_RIGHTS);
 		expected.add(CASH_MOVEMENT); // 3.2.0, POS machines step 5
+		expected.add(RETURN_WITH_GIFT); // 3.12.0, the linked offers
 		expected.add(OPEN_MACHINE_SESSION); // 3.9.0, "passation de caisse"
 		expected.addAll(CART_RIGHTS); // 3.6.0: removing a cart line, emptying the cart
 		expected.addAll(RETURN_TYPE_RIGHTS); // 3.9.1: a return in cash, as a voucher
@@ -390,6 +391,40 @@ class ZZDataInitializerRolesTest {
 		assertTrue(before.get("ADMIN").getPermissions().contains(CASH_MOVEMENT), "ADMIN of before, at the start");
 		Map<String, AppRole> headOffice = seedRoles(headOffice(), true, Collections.emptyMap());
 		assertFalse(headOffice.get("ADMIN").getPermissions().contains(CASH_MOVEMENT), "head office");
+	}
+
+	private static final String RETURN_WITH_GIFT = "till:return-with-gift";
+
+	@Test
+	@DisplayName("3.12.0, the linked offers: till:return-with-gift on ADMIN and RESPONSIBLE of a new store, never POS_USER; no role"
+			+ " gets it at a start (taken away, it stays away); never on a head office; the script gives it once to the roles of before")
+	void returnWithGiftRight() throws Exception {
+		assertEquals(Collections.singleton(RETURN_WITH_GIFT), staticSet("GIFT_RETURN_PERMISSIONS"));
+		assertFalse(TILL_RIGHTS.contains(RETURN_WITH_GIFT), "not one of the five of step C");
+		for (boolean[] flags : STORE_PROFILES) {
+			for (MockEnvironment env : new MockEnvironment[] { new MockEnvironment(), // whatever promotion.new-offers.enabled says
+					new MockEnvironment().withProperty("promotion.new-offers.enabled", "false"),
+					new MockEnvironment().withProperty("promotion.new-offers.enabled", "true") }) {
+				Map<String, AppRole> roles = seedRoles(env, flags[0], Collections.emptyMap());
+				assertTrue(roles.get("ADMIN").getPermissions().contains(RETURN_WITH_GIFT));
+				assertTrue(roles.get("RESPONSIBLE").getPermissions().contains(RETURN_WITH_GIFT));
+				assertFalse(roles.get("POS_USER").getPermissions().contains(RETURN_WITH_GIFT), "a cashier asks a badge");
+			}
+		}
+		Map<String, AppRole> before = existingRoles("read:home");
+		seedRoles(new MockEnvironment(), false, before, new ArrayList<>());
+		assertFalse(before.get("ADMIN").getPermissions().contains(RETURN_WITH_GIFT), "ADMIN of before: the script, once");
+		assertFalse(before.get("RESPONSIBLE").getPermissions().contains(RETURN_WITH_GIFT), "RESPONSIBLE of before: the script");
+		Map<String, AppRole> headOffice = seedRoles(headOffice(), true, Collections.emptyMap());
+		assertFalse(headOffice.get("ADMIN").getPermissions().contains(RETURN_WITH_GIFT), "head office");
+
+		String section = com.digithink.zsretail.core.model.PromotionTargetsScriptTest.section("3.12.0", "return-with-gift-right");
+		assertTrue(section.contains("else if exists (select 1 from sys.extended_properties where class = 0 and name ="
+				+ " n'zsretail.return-with-gift-right') or exists (select 1 from app_role_permission where permission_key ="
+				+ " n'till:return-with-gift')"), section);
+		assertTrue(section.contains("insert into app_role_permission (role_id, permission_key) select r.id, n'till:return-with-gift'"
+				+ " from app_role r where r.name in (n'admin', n'responsible')"), section);
+		assertTrue(section.contains("exec sys.sp_addextendedproperty @name = n'zsretail.return-with-gift-right'"), section);
 	}
 
 	/** 3.6.0 (ZEN): removing a cart line, emptying the cart. */

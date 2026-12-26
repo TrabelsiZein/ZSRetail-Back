@@ -110,7 +110,7 @@ class HeadOfficeErpCatalogueFilterTest {
 				{ "DELETE", "/item/12" }, { "POST", "/item/quick-product" }, { "POST", "/admin/import/preview" },
 				{ "POST", "/admin/import/execute" },
 				// Open on purpose
-				{ "PUT", "/item/12/package-flag" }, { "POST", "/item-composition" }, { "PUT", "/item-composition/7" },
+				{ "POST", "/item/names" }, { "PUT", "/item/12/package-flag" }, { "POST", "/item-composition" }, { "PUT", "/item-composition/7" },
 				{ "DELETE", "/item-composition/7" }, { "POST", "/item-image/item/12" }, { "DELETE", "/item-image/item/12" },
 				{ "PUT", "/admin/headoffice/supply-prices" }, { "POST", "/admin/erp/jobs/1/run" },
 				{ "PUT", "/admin/headoffice/stores/1" }, { "PUT", "/admin/headoffice/stores/1/stock-point" },

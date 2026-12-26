@@ -128,6 +128,10 @@ public class ForeignReturnService {
 	@Autowired
 	private QuantityPolicy quantityPolicy;
 
+	// 3.12.0, the linked offers: the promotions of the ticket this store knows, by their code (absent in tests built by hand)
+	@Autowired(required = false)
+	private com.digithink.zsretail.core.repository.PromotionRepository promotionRepository;
+
 	@Autowired
 	private StockService stockService;
 
@@ -446,6 +450,41 @@ public class ForeignReturnService {
 		return data;
 	}
 
+	/**
+	 * 3.12.0, the linked offers: this return gives back another line while a gift of the ticket is not returned. The gifts: the
+	 * lines whose promotion code is a linked offer of this store (the network's promotions are the same in every store; a
+	 * promotion this store does not know is not counted). One query, only for a ticket with a promotion on a line.
+	 */
+	private boolean giftLeft(ForeignTicketDTO ticket, ProcessReturnRequestDTO request) {
+		Set<String> codes = new LinkedHashSet<>();
+		for (ForeignTicketDTO.Line line : ticket.getLines()) {
+			if (line.getPromotionCode() != null && !line.getPromotionCode().trim().isEmpty()) {
+				codes.add(line.getPromotionCode());
+			}
+		}
+		if (codes.isEmpty() || promotionRepository == null) {
+			return false;
+		}
+		Set<String> linked = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+		promotionRepository.findByCodeIn(codes).stream().filter(com.digithink.zsretail.core.model.Promotion::isLinked)
+				.forEach(promotion -> linked.add(promotion.getCode()));
+		if (linked.isEmpty()) {
+			return false;
+		}
+		Map<Integer, BigDecimal> now = new HashMap<>();
+		for (ProcessReturnRequestDTO.ReturnLineDTO asked : request.getReturnLines()) {
+			if (asked != null && asked.getLineNo() != null && asked.getQuantity() != null && asked.getQuantity().signum() > 0) {
+				now.merge(asked.getLineNo(), asked.getQuantity(), BigDecimal::add);
+			}
+		}
+		List<GiftReturnRule.Line> lines = new ArrayList<>();
+		for (ForeignTicketDTO.Line line : ticket.getLines()) {
+			lines.add(new GiftReturnRule.Line(line.getPromotionCode() != null && linked.contains(line.getPromotionCode()),
+					line.getQuantity(), line.getReturnedQuantity(), now.get(line.getLineNo())));
+		}
+		return GiftReturnRule.asksRight(lines);
+	}
+
 	static String unknownItem(ForeignTicketDTO.Line line) {
 		return "Article inconnu dans ce magasin : " + Quantities.itemLabel(line.getItemCode(), line.getItemName())
 				+ ". Il ne peut pas être repris ici.";
@@ -473,6 +512,9 @@ public class ForeignReturnService {
 			throw new IllegalStateException("Ce ticket bénéficie d'une promotion globale. Aucun retour n'est autorisé pour les articles en promotion.");
 		}
 		tillRightsGuard.checkReturn(request, currentUser, session, "RETURN of " + request.getTicketNumber());
+		if (giftLeft(ticket, request)) { // 3.12.0, the linked offers: as for a ticket of this store (GiftReturnRule)
+			tillRightsGuard.checkReturnWithGift(request, currentUser, session, "RETURN of " + request.getTicketNumber());
+		}
 
 		Map<Integer, ForeignTicketDTO.Line> byLineNo = new HashMap<>();
 		for (ForeignTicketDTO.Line line : ticket.getLines()) {

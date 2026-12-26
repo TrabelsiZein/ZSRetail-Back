@@ -497,6 +497,15 @@ public class PromotionDownHandler implements DownHandler {
 		promotion.setExtraDiscountPercentage(copy.getExtraDiscountPercentage());
 		promotion.setExtraStartDate(copy.getExtraStartDate());
 		promotion.setExtraEndDate(copy.getExtraEndDate());
+		// 3.12.0, topic 3: a progressive promotion's steps and what follows the last piece as they come (the head office checked
+		// them); absent: none, every other promotion
+		promotion.setProgressiveSteps(copy.getProgressiveSteps());
+		promotion.setProgressiveAfterLast(copy.getProgressiveAfterLast());
+		promotion.setDiscountPerPiece(copy.getDiscountPerPiece()); // 3.12.0, topic 4c; absent: once for the line
+		// 3.12.0, the linked offers: the parts by their codes as they come (a code not in this store yet matches nothing until it
+		// is) and the gift's label; absent: none, every other promotion
+		promotion.setParts(copy.getParts() == null ? new HashSet<>() : new HashSet<>(copy.getParts()));
+		promotion.setGiftLabel(copy.getGiftLabel());
 		return promotion;
 	}
 

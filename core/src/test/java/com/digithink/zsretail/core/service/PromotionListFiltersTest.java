@@ -35,10 +35,14 @@ import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.ItemSection;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.PromotionPart;
 import com.digithink.zsretail.core.model.PromotionTarget;
 import com.digithink.zsretail.core.model.SalesDiscount;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
+import com.digithink.zsretail.core.model.enumeration.PromotionKind;
+import com.digithink.zsretail.core.model.enumeration.PromotionPartLevel;
+import com.digithink.zsretail.core.model.enumeration.PromotionPartRole;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.model.enumeration.SalesDiscountSalesType;
@@ -181,6 +185,78 @@ class PromotionListFiltersTest {
 		assertEquals("", codes(f -> f.setNavItemNo("N9")));
 		assertEquals("CAT CATS", codes(f -> { f.setItemId(shirt.getId()); f.setSearch("cat"); f.setType(PromotionType.SIMPLE_DISCOUNT);
 			f.setActive(true); f.setFrom(D10); f.setTo(D20); }), "with the other filters");
+	}
+
+	@Test
+	@DisplayName("3.12.0, the kinds: progressive and linked, with the other filters; from the address, another value: 400")
+	void kinds() throws Exception {
+		promotion("PLAIN", p -> { });
+		promotion("FROM3", p -> p.setPromotionType(PromotionType.QUANTITY_PROMOTION));
+		promotion("PROG", p -> progressive(p));
+		promotion("PROG-OFF", p -> { progressive(p); p.setActive(false); });
+		linked("LINKED", part(PromotionPartRole.BUY, PromotionPartLevel.SECTION, "SEC"));
+		assertEquals("PROG PROG-OFF", codes(f -> f.setKind(PromotionKind.PROGRESSIVE)));
+		assertEquals("PROG", codes(f -> { f.setKind(PromotionKind.PROGRESSIVE); f.setActive(true); }));
+		assertEquals("LINKED", codes(f -> f.setKind(PromotionKind.LINKED)));
+		assertEquals("", codes(f -> { f.setKind(PromotionKind.LINKED); f.setSearch("prog"); }));
+	}
+
+	private static void progressive(Promotion p) {
+		p.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+		p.setBenefitType(PromotionBenefitType.PROGRESSIVE_DISCOUNT);
+		p.setProgressiveSteps("2:10;3:30");
+	}
+
+	@Test
+	@DisplayName("3.12.0, the linked offers of an item: named by any level of any part, in any case, a variant's own code only for it;"
+			+ " in the list's filter and in ofItem, which says the parts; once each; never another item's")
+	void linkedOffers() {
+		linked("L-ITEM", part(PromotionPartRole.BUY, PromotionPartLevel.ITEM, "shirt-s"));
+		linked("L-NAV", part(PromotionPartRole.GIFT, PromotionPartLevel.NAV_ITEM, "n1"));
+		linked("L-FAM", part(PromotionPartRole.BUY_2, PromotionPartLevel.ITEM_FAMILY, "FAM"));
+		linked("L-SUB", part(PromotionPartRole.BUY, PromotionPartLevel.ITEM_SUBFAMILY, "SUB"));
+		linked("L-SEC", part(PromotionPartRole.GIFT, PromotionPartLevel.SECTION, "SEC"));
+		linked("L-CAT", part(PromotionPartRole.BUY, PromotionPartLevel.CATEGORY, "CAT"));
+		linked("L-DIV", part(PromotionPartRole.BUY, PromotionPartLevel.DIVISION, "DIV"));
+		linked("L-BOTH", part(PromotionPartRole.BUY, PromotionPartLevel.SECTION, "SEC"),
+				part(PromotionPartRole.BUY, PromotionPartLevel.ITEM_FAMILY, "FAM"),
+				part(PromotionPartRole.GIFT, PromotionPartLevel.NAV_ITEM, "N1"));
+		linked("L-M", part(PromotionPartRole.BUY, PromotionPartLevel.ITEM, "SHIRT-M"));
+		linked("L-OTHER", part(PromotionPartRole.BUY, PromotionPartLevel.SECTION, "FAM"),
+				part(PromotionPartRole.GIFT, PromotionPartLevel.ITEM_FAMILY, "SEC"));
+		String all = "L-BOTH L-CAT L-DIV L-FAM L-ITEM L-NAV L-SEC L-SUB";
+		assertEquals(all, codes(f -> f.setItemId(shirt.getId())));
+		assertEquals("L-BOTH L-CAT L-DIV L-FAM L-M L-NAV L-SEC L-SUB", codes(f -> f.setItemId(shirtSolde.getId())));
+		assertEquals(sorted(all + " L-M"), codes(f -> f.setNavItemNo("N1")), "both variants");
+		assertEquals("", codes(f -> f.setItemId(bare.getId())));
+		assertEquals("L-BOTH", codes(f -> { f.setItemId(shirt.getId()); f.setKind(PromotionKind.LINKED); f.setSearch("both"); }));
+		assertEquals(all, ofItem(shirt));
+		assertEquals("[BUY, GIFT]", linkedParts("L-BOTH"));
+		assertEquals("[BUY_2]", linkedParts("L-FAM"));
+		promotion("PLAIN", p -> { });
+		assertEquals("null", linkedParts("PLAIN"), "not written for any other promotion");
+		assertEquals("L-FAM", service.ofItem(shirt.getId(), null).stream().filter(r -> Boolean.TRUE.equals(r.getSecondCondition()))
+				.map(r -> r.getCode()).collect(Collectors.joining(" ")), "the one with a second list to buy");
+		assertTrue(service.ofItem(shirt.getId(), null).stream().filter(r -> !"L-FAM".equals(r.getCode()))
+				.allMatch(r -> r.getSecondCondition() == null), "absent on every other row");
+	}
+
+	private String linkedParts(String code) {
+		return String.valueOf(service.ofItem(shirt.getId(), null).stream().filter(r -> code.equals(r.getCode())).findFirst().get()
+				.getLinkedParts());
+	}
+
+	private static PromotionPart part(PromotionPartRole role, PromotionPartLevel level, String code) {
+		return new PromotionPart(role, level, code);
+	}
+
+	private void linked(String code, PromotionPart... parts) {
+		promotion(code, p -> {
+			p.setScope(PromotionScope.LINKED);
+			p.setPromotionType(PromotionType.LINKED_OFFER);
+			p.setBenefitType(PromotionBenefitType.FREE_QUANTITY);
+			p.setParts(new java.util.LinkedHashSet<>(Arrays.asList(parts)));
+		});
 	}
 
 	@Test
@@ -375,6 +451,9 @@ class PromotionListFiltersTest {
 		assertEquals(200, status(mvc, "?from=2027-01-10&to=2027-01-20&type=SIMPLE_DISCOUNT&scope=ITEM&clearance=ALL"
 				+ "&requiresCode=false&storeId=1&itemId=" + shirt.getId() + "&navItemNo=&active=true&search=&state=CURRENT"));
 		assertEquals(400, status(mvc, "?state=SOON"));
+		assertEquals(200, status(mvc, "?kind=PROGRESSIVE"));
+		assertEquals(200, status(mvc, "?kind=LINKED&itemId=" + shirt.getId()));
+		assertEquals(400, status(mvc, "?kind=NOTHING"));
 		assertEquals(400, status(mvc, "?from=2027-01-20&to=2027-01-10"));
 		assertEquals(400, status(mvc, "?type=NOTHING"));
 		assertEquals(400, status(mvc, "?from=20/01/2027"));

@@ -4,12 +4,15 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import javax.persistence.criteria.Predicate;
@@ -27,6 +30,7 @@ import org.springframework.util.StringUtils;
 
 import com.digithink.zsretail.core.dto.ItemLookupFilterDTO;
 import com.digithink.zsretail.core.dto.ItemLookupLineDTO;
+import com.digithink.zsretail.core.dto.ItemNamesDTO;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ItemBarcode;
 import com.digithink.zsretail.core.model.ItemFamily;
@@ -573,6 +577,33 @@ public class ItemService extends _BaseService<Item, Long> {
 			hooks.afterSave(CatalogueKind.SUBFAMILY, subFamily.getCode(), subFamily);
 		}
 		return saveWithHooks(item);
+	}
+
+	/** The values of one query of {@link #names} (SQL Server takes 2,100 parameters at most). */
+	static final int NAMES_CHUNK = 2000;
+
+	/** 3.12.0, POST /item/names: one query per list that has a value (one more for each {@value #NAMES_CHUNK} values). */
+	public ItemNamesDTO names(Collection<String> itemCodes, Collection<String> navItemNos) {
+		ItemNamesDTO names = new ItemNamesDTO();
+		rowsOf(itemCodes, itemRepository::findNamesByCode)
+				.forEach(row -> names.getItems().add(new ItemNamesDTO.ItemName((Long) row[0], (String) row[1], (String) row[2])));
+		rowsOf(navItemNos, itemRepository::findNavItemNames)
+				.forEach(row -> names.getNavItems().add(new ItemNamesDTO.NavItemName((String) row[0], (String) row[1])));
+		return names;
+	}
+
+	/** Trimmed, blanks left out, each value once whatever its case (as SQL Server compares them). */
+	private static List<Object[]> rowsOf(Collection<String> asked, Function<List<String>, List<Object[]>> query) {
+		TreeSet<String> once = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+		if (asked != null) {
+			asked.stream().filter(StringUtils::hasText).map(String::trim).forEach(once::add);
+		}
+		List<String> values = new ArrayList<>(once);
+		List<Object[]> rows = new ArrayList<>();
+		for (int from = 0; from < values.size(); from += NAMES_CHUNK) {
+			rows.addAll(query.apply(values.subList(from, Math.min(from + NAMES_CHUNK, values.size()))));
+		}
+		return rows;
 	}
 
 	private String generateQuickProductItemCode() {

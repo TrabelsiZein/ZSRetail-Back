@@ -36,6 +36,7 @@ import com.digithink.zsretail.core.dto.ItemStockMovementDTO;
 import com.digithink.zsretail.core.dto.AdjustStockRequestDTO;
 import com.digithink.zsretail.core.dto.ItemLookupFilterDTO;
 import com.digithink.zsretail.core.dto.ItemLookupLineDTO;
+import com.digithink.zsretail.core.dto.ItemNamesDTO;
 import com.digithink.zsretail.core.dto.PosLevelDTO;
 import com.digithink.zsretail.core.dto.QuickProductRequestDTO;
 import com.digithink.zsretail.core.model.Item;
@@ -465,6 +466,20 @@ public class ItemAPI extends _CrudController<Item, Long, ItemService> {
 			return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(createErrorResponse(e.getMessage()));
 		} catch (Exception e) {
 			log.error("ItemAPI::lookup:error: " + e.getMessage(), e);
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createErrorResponse(getDetailedMessage(e)));
+		}
+	}
+
+	/**
+	 * 3.12.0: POST /item/names {itemCodes, navItemNos}: {items: [{id, code, name}], navItems: [{navItemNo, name}]}. Read only (a
+	 * POST because an offer may name hundreds of articles): a logged user, as GET /item/lookup; both applications.
+	 */
+	@PostMapping("/names")
+	public ResponseEntity<?> names(@RequestBody ItemNamesDTO.Request request) {
+		try {
+			return ResponseEntity.ok(service.names(request.getItemCodes(), request.getNavItemNos()));
+		} catch (Exception e) {
+			log.error("ItemAPI::names:error: " + e.getMessage(), e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(createErrorResponse(getDetailedMessage(e)));
 		}
 	}

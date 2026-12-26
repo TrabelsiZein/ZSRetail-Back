@@ -78,6 +78,8 @@ addresses) ·
 - `roadmap/conventions.md` — 3.6.0 conventions: the decisions (the reference), step 1's parts B1 to B5 and F1 to F4
 - `roadmap/pos-management-access.md` — 3.6.0 "Gestion" from a POS machine: the decisions, the steps B1 to B5 and F1 to F6
 - `roadmap/exchange.md` — 3.7.0 exchange (échange, ZEN, generic): the model, the decisions, step 1's parts 1a to 1e
+- `roadmap/linked-promotions.md` — 3.12.0 topics 4 and 5: the linked offers ("for N of A, one of B", "A + B gives C"), the amount per piece: Zein's answers, what was built and how, what is left to decide
+- `roadmap/progressive-promotion.md` — 3.12.0 topic 3: the plan (a member's or a convention's price against "buy N, get M free", the progressive promotion); step 1, A1, A2 and the back end of the progressive promotion built, its front to come
 - `roadmap/open-points.md` — gaps seen and left for later (split bill, the item cost in the till's JSON, a badge visit's
   sensitive changes)
 

@@ -22,6 +22,7 @@ import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.ItemSubFamily;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model._BaseEntity;
+import com.digithink.zsretail.core.model.enumeration.PromotionAfterLast;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
@@ -30,6 +31,7 @@ import com.digithink.zsretail.core.repository.PromotionRepository;
 import com.digithink.zsretail.core.service.CustomerService;
 import com.digithink.zsretail.core.service.ItemDiscountsOfDay;
 import com.digithink.zsretail.core.service.PricingService;
+import com.digithink.zsretail.core.service.PromotionStepsRule;
 import com.digithink.zsretail.core.service.PromotionTargetRule;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.store.dto.CartCalculateRequestDTO;
@@ -57,7 +59,8 @@ class PromotionEngineFixture {
 	final Map<String, Integer> calls = new HashMap<>();
 	/**
 	 * 3.11.0, point 5: what PromotionsOfItem finds (a Specification, not evaluated here): the promotions to come and the
-	 * article given of a "buy A, get B" a test sets; the price call never asks it.
+	 * article given of a "buy A, get B" a test sets; the price call never asks it. 3.12.0: the explanation asks the linked
+	 * offers with them, and the stub adds the ones in force.
 	 */
 	final List<Promotion> later = new ArrayList<>();
 	final PromotionCalculationService engine = new PromotionCalculationService();
@@ -210,6 +213,41 @@ class PromotionEngineFixture {
 		return p;
 	}
 
+	/** 3.12.0, topic 3: a progressive promotion ("2:10;3:30;4:40"), as the save leaves it (PromotionStepsRule). */
+	Promotion progressive(String code, PromotionScope scope, String steps, PromotionAfterLast after) {
+		Promotion p = promotion(code, scope);
+		p.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+		p.setBenefitType(PromotionBenefitType.PROGRESSIVE_DISCOUNT);
+		p.setProgressiveSteps(steps);
+		p.setProgressiveAfterLast(after);
+		PromotionStepsRule.apply(p);
+		return p;
+	}
+
+	/**
+	 * 3.12.0: a linked offer as the save leaves it (PromotionLinkedRule): for n pieces of its articles to buy, one piece of its
+	 * gift, free (percentage null) or at a percentage. Its articles: part().
+	 */
+	Promotion linked(String code, int n, Double percentage) {
+		Promotion p = promotion(code, PromotionScope.LINKED);
+		p.setPromotionType(PromotionType.LINKED_OFFER);
+		p.setBenefitType(percentage == null ? PromotionBenefitType.FREE_QUANTITY : PromotionBenefitType.PERCENTAGE_DISCOUNT);
+		p.setDiscountPercentage(percentage);
+		p.setFreeQuantity(percentage == null ? 1 : null);
+		p.setMinimumQuantity(n);
+		return p;
+	}
+
+	/** An article of a linked offer: to buy or the gift, by its level and its code (an item: its itemCode, "I" + its id here). */
+	Promotion part(Promotion p, com.digithink.zsretail.core.model.enumeration.PromotionPartRole role,
+			com.digithink.zsretail.core.model.enumeration.PromotionPartLevel level, String code) {
+		if (p.getParts() == null) {
+			p.setParts(new java.util.HashSet<>());
+		}
+		p.getParts().add(new com.digithink.zsretail.core.model.PromotionPart(role, level, code));
+		return p;
+	}
+
 	Promotion onItem(Promotion p, long itemId) {
 		p.setItem(items.get(itemId));
 		return p;
@@ -299,16 +337,21 @@ class PromotionEngineFixture {
 					return query(p -> among(p, PromotionScope.DIVISION, a[0]), (LocalDate) a[1]);
 				case "findActiveByScope": return query(p -> p.getScope() == a[0], (LocalDate) a[1]);
 				case "findActiveCrossProductPromotions":
-					return query(p -> p.getGetItem() != null || p.getGetNavItemNo() != null, (LocalDate) a[0]);
-				case "countActiveReservedTo":
-					return (long) query(p -> a[0].equals(p.getConventionId()), (LocalDate) a[1]).size();
-				case "countActiveForMembers":
-					return (long) query(Promotion::isForMembers, (LocalDate) a[0]).size();
+					return query(p -> p.getGetItem() != null || p.getGetNavItemNo() != null || p.getScope() == PromotionScope.LINKED,
+							(LocalDate) a[0]);
+				case "findActiveReservedTo":
+					return query(p -> a[0].equals(p.getConventionId()), (LocalDate) a[1]);
+				case "findActiveForMembers":
+					return query(Promotion::isForMembers, (LocalDate) a[0]);
 				case "findByCode":
 					return promotions.stream().filter(p -> p.getCode().equals(a[0])).findFirst();
 				case "findAll":
-					return a.length == 1 && a[0] instanceof org.springframework.data.jpa.domain.Specification
-							? new ArrayList<>(later) : UNHANDLED;
+					if (a.length != 1 || !(a[0] instanceof org.springframework.data.jpa.domain.Specification)) {
+						return UNHANDLED;
+					}
+					List<Promotion> found = new ArrayList<>(later);
+					found.addAll(query(Promotion::isLinked, LocalDate.now()));
+					return found;
 				default: return UNHANDLED;
 			}
 		});

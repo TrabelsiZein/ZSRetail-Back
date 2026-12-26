@@ -433,6 +433,84 @@ To know:
 - **A store older than 3.12.0** ignores the list. A store of 3.12.0 that decides itself tells nothing of its codes: the page of
   the head office knows a store's codes only once it follows.
 
+## The new promotions of 3.12.0: the script first, the stores older than 3.12.0
+
+The progressive promotion, the fixed amount per piece and the linked offers (`docs/modules/promotion.md`).
+
+- **The script before the WAR**, on a store and on a headoffice: the sections `promotion-progressive`, `promotion-per-piece`
+  and `promotion-linked` of `db/3.12.0/update.sql` add columns to `promotion` that every read of a promotion names, and the
+  table `promotion_part`. A database already at 3.12.0 runs the script again (it can be run twice).
+- **The new till right `till:return-with-gift`** (a return of a line of a ticket whose gift is not returned): the section
+  `return-with-gift-right` gives it to the roles ADMIN and RESPONSIBLE of a store, the first time only; a cashier asks a
+  responsible's badge. A store that wants its cashiers to do it alone gives the right on the Roles page. A right taken away
+  there stays away, whatever runs again. Other roles that hold `till:make-return`: give it to them on the Roles page.
+- **A store older than 3.12.0 never receives one of these promotions from its headoffice**: it could not read a progressive
+  promotion nor a linked offer, and it would take an amount per piece once for the line. Its code goes to it as removed; the page of the
+  promotion's stores names the stores that do not receive it; the store gets it by itself at its first heartbeat after its
+  upgrade. Upgrade the headoffice first, as always.
+- **They are hidden until `promotion.new-offers.enabled=true`** in the outside file, on a headoffice and on a store alike (absent or
+  empty: hidden, never a stop at the start). The delivery of 3.12.0 changes no file: a customer gets these offers the day the line is
+  added and the application restarted, on the installation that manages the promotions. Off, a promotion of these kinds cannot
+  be created nor changed there (400 `PROMOTION_NEW_OFFERS_OFF`), only deactivated or deleted. The line changes no price: the POS
+  applies the ones that exist, and a store takes the ones of its headoffice, whatever its own line says. The right
+  `till:return-with-gift` is given all the same.
+- **Nothing of today moves** with them: a fixed amount without "per piece" is taken once for the line, as before.
+
+## "Buy A, get B": the other pieces of B keep their own discount (3.12.0)
+
+For every customer who uses "buy A, get B" today. Nothing to run, nothing to set: tell the cashiers. The amounts only go down.
+
+One discount per piece, the rule of the linked offers: the pieces given are free or at the offer's discount, **the other pieces of the
+same line keep the best price they have** (the item's or the ERP's discount, a promotion, the member's or the convention's price).
+Before, an offer at a percentage or an amount was the line's only discount, and a line with a free piece was at the public price.
+
+Only the tickets where the line of B has **several pieces and a discount of its own** move. B at 100, before this change and after:
+
+| The line of B | Given | Before | After |
+|---|---|---|---|
+| 3 pieces, a member (or a convention) at -20 % | one free | 200 | 160 |
+| 2 pieces, a member at -40 % | one free | 100 | 60 |
+| 3 pieces at their own 20 % | one at -50 % | 240 | 210 |
+| 3 pieces at their own 20 % | two at -50 % | 200 | 180 |
+| 3 pieces at their own 5 % | one at -50 % | 250 | 240 |
+| 2 pieces at their own 20 % | one at -50 % | 150 | 130 |
+| 2 pieces at the ERP's 15 % | one at -50 % | 150 | 135 |
+| 2 pieces at 11.900, a convention at -20 % (the recorded answers) | one at -50 % | 17.850 | 15.470 |
+
+- The same pieces on several lines of one piece already paid the "after" amounts: one line and several now pay the same.
+- On 11,248 drawn cart prices recorded before and after, 209 moved, every one down. In 7 of them another line pays more, for less in all:
+  its promotion ("buy N, get M free") is left for a cheaper way for the whole ticket.
+- A ticket promotion comes after: on a lower total, a minimum amount may no longer be reached, as with any discount on a line.
+- No query more for a cart nor for a scan. The popup of a line's promotions may read a few more, with a member or a card and a free piece.
+
+## One item on several lines of a ticket: its pieces counted together (3.12.0)
+
+For every customer who uses "buy N, get M free" ("N+M") or a promotion "from N pieces" today. Nothing to run, nothing to set:
+tell the cashiers.
+
+Before 3.12.0 a ticket that held **one item only, on two lines or more** (an item sold by two sellers, a bulk line beside a
+whole one) priced each line alone: the pieces of the two lines were not counted together. With a second item on the ticket they
+were. From 3.12.0 they are counted together in both cases: such a ticket is priced exactly as the same lines on a ticket that
+holds another item too.
+
+| The ticket: one item at 100, nothing else | Before | From 3.12.0 | |
+|---|---|---|---|
+| "2+1", lines of 2 and 1 pieces | 300 | 200 | less: the third piece is free |
+| "2+1", lines of 1, 1 and 1 piece | 300 | 200 | less |
+| "2+1", lines of 2 and 2 pieces | 400 | 300 | less: one free piece |
+| "from 3 pieces, 10 %", lines of 2 and 1 pieces | 300 | 270 | less |
+| "2+1" and an ERP discount of 40 % on the item, lines of 2 and 1 pieces | 180 | 200 | **more**: the group is complete, the free piece replaces the ERP discount, as on one line of 3 pieces (200 before too) |
+| one line, whatever its quantity | | | the same |
+| the same lines with another item on the ticket | | | the same |
+
+- **Less** in every case but one: the pieces that complete a group or reach the quantity together.
+- **More** in one case: an "N+M" whose group is completed by the two lines, on an item with an ERP discount better than the
+  free piece. The rule is the one of a line of 3 pieces and of a ticket with another item: a complete "N+M" takes its lines. A
+  customer who does not want it leaves such an item out of the "N+M".
+- The till's price of one line (`POST /price-calculate` with the cart): the line asked is the first line of its item with the
+  quantity asked, and the item's other lines are counted. Before, it stood for every line of its item and could show the free
+  pieces of its twin line until the cart pass corrected it.
+
 ## Database
 
 Each application creates and checks only its own tables: a new store database has no head office table (`ho_*`), a new

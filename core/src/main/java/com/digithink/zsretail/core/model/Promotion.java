@@ -184,6 +184,26 @@ public class Promotion extends _BaseEntity {
 	private Set<PromotionTarget> targets;
 
 	/**
+	 * 3.12.0, the linked offers (docs/modules/promotion.md, "Linked offers"): the parts of a promotion of scope LINKED: the
+	 * articles to buy and the articles the gift is taken from, each a list of rows (a level and a code). Empty for every
+	 * other promotion (PromotionLinkedRule). LAZY: read by the engine only for a linked offer. Locked once the promotion is
+	 * used in a sale.
+	 */
+	@ElementCollection(fetch = FetchType.LAZY)
+	@CollectionTable(
+		name = "promotion_part",
+		joinColumns = @JoinColumn(name = "promotion_id"),
+		foreignKey = @ForeignKey(name = "fk_promotion_part_promotion"))
+	@BatchSize(size = 100)
+	@lombok.ToString.Exclude
+	@lombok.EqualsAndHashCode.Exclude
+	private Set<PromotionPart> parts;
+
+	/** 3.12.0, the linked offers: what the till calls the gift ("une ceinture"); null: the promotion's name. */
+	@Column(name = "gift_label", length = 100)
+	private String giftLabel;
+
+	/**
 	 * Optional cross-product benefit target (QUANTITY_PROMOTION only).
 	 * When set, the benefit (percentage / fixed / free units) applies to THIS
 	 * item instead of the purchased one: "buy N of <target> → benefit on getItem".
@@ -232,6 +252,15 @@ public class Promotion extends _BaseEntity {
 	/** Fixed discount in TND. Used when benefitType = FIXED_DISCOUNT. */
 	@Column(name = "discount_amount")
 	private Double discountAmount;
+
+	/**
+	 * 3.12.0, topic 4c (docs/modules/promotion.md, "A fixed amount per piece"): with a fixed amount, true: the amount is taken
+	 * on each paid piece of the line (3 x 20 with 5 off pay 45); null: once for the line, as before (55). Kept by the save only
+	 * on a fixed amount, never on a ticket's promotion nor with an article given, whose amount is per piece already
+	 * (PromotionPerPieceRule). Read through {@link #isPerPiece}. Locked once the promotion is used in a sale.
+	 */
+	@Column(name = "discount_per_piece")
+	private Boolean discountPerPiece;
 
 	/**
 	 * Number of units given for free.
@@ -373,8 +402,36 @@ public class Promotion extends _BaseEntity {
 	@Column(name = "extra_end_date")
 	private LocalDate extraEndDate;
 
+	// ─── The progressive promotion (3.12.0, topic 3) ─────────────────────────────────
+
+	/**
+	 * benefitType PROGRESSIVE_DISCOUNT only (docs/modules/promotion.md, "The progressive promotion"): the percentage of each
+	 * piece from the 2nd to the last one, "piece:percentage" separated by ";": "2:10;3:30;4:40". Every piece has its step, 0
+	 * allowed ("buy 2, the 3rd at 20 %" is "2:0;3:20"); the 1st piece has none. Read by PromotionSteps only; checked and
+	 * written in its stored form by the save (PromotionStepsRule), which also sets minimumQuantity to the first piece with a
+	 * percentage above 0. Null for every other promotion. Locked once the promotion is used in a sale.
+	 */
+	@Column(name = "progressive_steps", length = 255)
+	private String progressiveSteps;
+
+	/** With steps: what the pieces past the last one get; set by the save (NEW_CYCLE when nothing is sent). */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "progressive_after_last", length = 20)
+	private com.digithink.zsretail.core.model.enumeration.PromotionAfterLast progressiveAfterLast;
+
 	/** For the loyalty members only. */
 	public static boolean isForMembers(Promotion promotion) {
 		return Boolean.TRUE.equals(promotion.getMemberOnly());
+	}
+
+	/** 3.12.0: a linked offer (scope LINKED): its articles are in its parts, the cart pass gives its gift (PromotionGifts). */
+	public static boolean isLinked(Promotion promotion) {
+		return promotion != null && promotion.getPromotionType() == PromotionType.LINKED_OFFER;
+	}
+
+	/** 3.12.0, topic 4c: a fixed amount taken on each paid piece of the line. */
+	public static boolean isPerPiece(Promotion promotion) {
+		return promotion != null && promotion.getBenefitType() == PromotionBenefitType.FIXED_DISCOUNT
+				&& Boolean.TRUE.equals(promotion.getDiscountPerPiece());
 	}
 }

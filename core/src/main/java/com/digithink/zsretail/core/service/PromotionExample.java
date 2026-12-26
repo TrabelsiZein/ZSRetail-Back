@@ -7,11 +7,14 @@ import com.digithink.zsretail.core.dto.PromotionExampleDTO;
 import com.digithink.zsretail.core.dto.PromotionExampleDTO.Kind;
 import com.digithink.zsretail.core.dto.PromotionExampleDTO.Row;
 import com.digithink.zsretail.core.dto.PromotionExampleRequestDTO;
+import com.digithink.zsretail.core.model.enumeration.PromotionAfterLast;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionPartRole;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.utils.LineDiscounts;
 import com.digithink.zsretail.core.utils.PromotionExtra;
 import com.digithink.zsretail.core.utils.PromotionOffer;
+import com.digithink.zsretail.core.utils.PromotionSteps;
 import com.digithink.zsretail.core.utils.Quantities;
 
 /**
@@ -24,6 +27,10 @@ public final class PromotionExample {
 	/** The sample prices, VAT included. */
 	public static final double PRICE = 100;
 	public static final double OTHER_PRICE = 50;
+	/** 3.12.0, "A + B gives C free": a piece of B. */
+	public static final double SECOND_PRICE = 80;
+	/** 3.12.0: the pieces of a linked offer's row are listed one by one up to this number. */
+	static final int MOST_LISTED = 50;
 
 	/** A quantity above it gives no example (nobody types it; the sums stay far from the integers' limit). */
 	private static final int MOST_PIECES = 1_000_000;
@@ -32,6 +39,10 @@ public final class PromotionExample {
 	/** Only the value of the benefit is kept: the percentage or the amount, never both. */
 	private Double percentage;
 	private Double amount;
+	/** 3.12.0, topic 4c: the amount is taken on each piece of the line. */
+	private boolean perPiece;
+	/** 3.12.0, topic 3: the steps of a progressive promotion. */
+	private PromotionSteps steps;
 	private final PromotionExampleDTO answer = new PromotionExampleDTO();
 	private final List<Row> rows = answer.getRows();
 
@@ -59,7 +70,12 @@ public final class PromotionExample {
 		}
 		if (benefit == PromotionBenefitType.FIXED_DISCOUNT) {
 			amount = sent.getDiscountAmount();
+			perPiece = Boolean.TRUE.equals(sent.getDiscountPerPiece());
 			return amount != null && amount > 0 && !amount.isInfinite();
+		}
+		if (benefit == PromotionBenefitType.PROGRESSIVE_DISCOUNT) {
+			steps = PromotionSteps.parse(sent.getProgressiveSteps(), read(PromotionAfterLast.class, sent.getProgressiveAfterLast()));
+			return steps != null;
 		}
 		return benefit == PromotionBenefitType.FREE_QUANTITY;
 	}
@@ -68,6 +84,17 @@ public final class PromotionExample {
 		Integer n = pieces(sent.getMinimumQuantity());
 		Integer m = pieces(sent.getFreeQuantity());
 		boolean free = benefit == PromotionBenefitType.FREE_QUANTITY;
+		if (steps != null) { // 3.12.0, topic 3: from one piece to two past the last step, at one price; never a ticket's
+			for (int q = 1; type == PromotionType.QUANTITY_PROMOTION && !Boolean.TRUE.equals(sent.getOtherItem())
+					&& q <= steps.last() + 2; q++) {
+				progressive(q);
+			}
+			return;
+		}
+		if (type == PromotionType.LINKED_OFFER) {
+			linkedOffer(sent, n, free);
+			return;
+		}
 		if (type == PromotionType.CART_DISCOUNT) {
 			if (!free) {
 				ticket(sent.getMinimumAmount());
@@ -101,6 +128,9 @@ public final class PromotionExample {
 	private void line(Integer n, int q, Double extra) {
 		double gross = Quantities.lineAmount(PRICE, BigDecimal.valueOf(q));
 		boolean reached = PromotionOffer.reachesQuantity(n, BigDecimal.valueOf(q));
+		// 3.12.0, topic 4c: an amount per piece, on each piece of the line
+		Double amount = this.amount != null && perPiece ? (Double) PromotionOffer.amountPerPiece(this.amount, BigDecimal.valueOf(q))
+				: this.amount;
 		double discount = reached ? LineDiscounts.money(gross, percentage, amount) : 0;
 		if (extra != null) {
 			double alone = discount;
@@ -111,6 +141,18 @@ public final class PromotionExample {
 			}
 		}
 		add(Kind.PIECES, q, null, gross, discount, 0, extra != null);
+	}
+
+	/** A progressive promotion: each piece at its step's percentage, the row's pieces at their prices. */
+	private void progressive(int q) {
+		double[] given = new double[q];
+		List<Double> prices = new java.util.ArrayList<>();
+		for (int piece = 1; piece <= q; piece++) {
+			given[piece - 1] = steps.percentageOf(piece);
+			prices.add(Quantities.roundAmount(PRICE - PromotionSteps.takesOff(PRICE, new double[] { given[piece - 1] })));
+		}
+		add(Kind.PIECES, q, null, q * PRICE, PromotionSteps.takesOff(PRICE, given), 0, false);
+		rows.get(rows.size() - 1).setPiecePrices(prices);
 	}
 
 	/** Buy N, get M free of the same item. */
@@ -126,6 +168,71 @@ public final class PromotionExample {
 		double discount = benefit == PromotionBenefitType.FREE_QUANTITY ? free * OTHER_PRICE
 				: PromotionOffer.otherItemDiscount(Math.min(other, entitled), OTHER_PRICE, percentage, amount);
 		add(Kind.OTHER_ITEM, n, other, n * PRICE + other * OTHER_PRICE, discount, free, false);
+	}
+
+	/**
+	 * 3.12.0, a linked offer: free or at a percentage only. N pieces of A alone, then with one piece of B, then twice both; "A + B
+	 * gives C free": A and B alone, then with one piece of C, then with two (one gift per ticket). By the ticket's amount: the
+	 * amount alone, a little less with one piece of B (what is missing), the amount with one piece of B.
+	 */
+	private void linkedOffer(PromotionExampleRequestDTO sent, Integer n, boolean free) {
+		boolean pair = Boolean.TRUE.equals(sent.getSecondCondition());
+		Double reached = sent.getMinimumAmount();
+		if (amount == null && !pair && reached != null && reached > 0 && !reached.isInfinite()) {
+			fromAmount(reached, 0, 0);
+			fromAmount(reached - Math.min(20, reached / 2), 1, 0);
+			fromAmount(reached, 1, 1);
+			return;
+		}
+		if (amount != null || pair && !free || !pair && n == null) {
+			return;
+		}
+		if (pair) {
+			answer.setSecondUnitPrice(SECOND_PRICE);
+			linked(1, true, 0, 0);
+			linked(1, true, 1, 1);
+			linked(1, true, 2, 1);
+		} else {
+			linked(n, false, 0, 0);
+			linked(n, false, 1, 1);
+			linked(2 * n, false, 2, 2);
+		}
+	}
+
+	/** The other articles of the ticket pay goods, with pieces of the gift's list, so many of them given. */
+	private void fromAmount(double goods, int other, int given) {
+		double off = percentage == null ? given * OTHER_PRICE : PromotionOffer.otherItemDiscount(given, OTHER_PRICE, percentage, null);
+		add(Kind.LINKED, null, other, goods + other * OTHER_PRICE, off, percentage == null ? given : 0, false);
+		Row row = rows.get(rows.size() - 1);
+		row.setPiecePrices(new java.util.ArrayList<>(List.of(Quantities.roundAmount(goods))));
+		row.setPieceParts(new java.util.ArrayList<>(List.of("TICKET")));
+		if (other > 0) {
+			row.getPiecePrices().add(Quantities.roundAmount(OTHER_PRICE - off));
+			row.getPieceParts().add(PromotionPartRole.GIFT.name());
+			row.setMissingAmount(given > 0 ? null : (Double) Quantities.roundAmount(Math.min(20, goods)));
+		}
+	}
+
+	/** Pieces to buy (one of B with them when there are two lists) and pieces of the gift's list, so many of them given. */
+	private void linked(int buy, boolean second, int other, int given) {
+		double off = percentage == null ? given * OTHER_PRICE : PromotionOffer.otherItemDiscount(given, OTHER_PRICE, percentage, null);
+		add(Kind.LINKED, buy, other, buy * PRICE + (second ? SECOND_PRICE : 0) + other * OTHER_PRICE, off, percentage == null ? given : 0, false);
+		if (buy + other > MOST_LISTED) {
+			return;
+		}
+		List<Double> prices = new java.util.ArrayList<>(java.util.Collections.nCopies(buy, PRICE));
+		List<String> parts = new java.util.ArrayList<>(java.util.Collections.nCopies(buy, PromotionPartRole.BUY.name()));
+		if (second) {
+			prices.add(SECOND_PRICE);
+			parts.add(PromotionPartRole.BUY_2.name());
+		}
+		for (int piece = 0; piece < other; piece++) {
+			prices.add(piece < given ? Quantities.roundAmount(OTHER_PRICE - off / given) : OTHER_PRICE);
+			parts.add(PromotionPartRole.GIFT.name());
+		}
+		Row row = rows.get(rows.size() - 1);
+		row.setPiecePrices(prices);
+		row.setPieceParts(parts);
 	}
 
 	/** Around the minimum amount; without one, three totals. */
@@ -149,7 +256,7 @@ public final class PromotionExample {
 			boolean withExtra) {
 		double off = Quantities.roundAmount(discount);
 		rows.add(new Row(kind, pieces, otherPieces, Quantities.roundAmount(gross), off, free,
-				Quantities.roundAmount(gross - off), off > 0, withExtra));
+				Quantities.roundAmount(gross - off), off > 0, withExtra, null, null, null));
 	}
 
 	/** A whole quantity of 1 or more; null: not typed yet, or no quantity at all (1.5, 0, -2). */

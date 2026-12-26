@@ -387,4 +387,10 @@ public class AppConfigDTO {
 	 * as it starts, and cannot save a ticket. Null on a head office (no till); a missing field (an older backend): no minimum.
 	 */
 	private Integer posPageMinimum;
+
+	/**
+	 * 3.12.0: true with promotion.new-offers.enabled=true, on a store and on a head office alike: the Promotions page shows the
+	 * progressive promotion, the linked offers and the amount per piece. False, and a missing field (an older backend): hidden.
+	 */
+	private boolean promotionNewOffers;
 }

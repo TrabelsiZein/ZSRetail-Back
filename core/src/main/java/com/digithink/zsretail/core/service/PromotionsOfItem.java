@@ -4,8 +4,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import javax.persistence.criteria.CriteriaBuilder;
 import javax.persistence.criteria.CriteriaQuery;
@@ -21,6 +23,7 @@ import org.springframework.data.jpa.domain.Specification;
 import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
+import com.digithink.zsretail.core.model.enumeration.PromotionPartLevel;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 
 /**
@@ -103,6 +106,8 @@ public final class PromotionsOfItem {
 			target.add(amongTargets(p, query, cb, codes));
 		}
 
+		target.add(inParts(p, query, cb, same));
+
 		// 3.10.0: the soldé condition, by the item's price of today (3.12.0: and its discounts, never a promotion's)
 		boolean clearance = solde.test(item);
 		Path<PromotionClearance> condition = p.get("clearanceCondition");
@@ -126,6 +131,14 @@ public final class PromotionsOfItem {
 				cb.or(cb.isNull(root.get("endDate")), cb.greaterThanOrEqualTo(root.get("endDate"), today)));
 	}
 
+	/**
+	 * 3.12.0, topic 4b: every linked offer, whatever its articles. The store's explanation adds them to {@link #reaching}, so
+	 * that it reads in the query it already runs those the other lines of the cart need.
+	 */
+	public static Specification<Promotion> linked() {
+		return (root, query, cb) -> cb.equal(root.get("scope"), PromotionScope.LINKED);
+	}
+
 	/** An ITEM_GROUP promotion whose group holds one of these values. A subquery: a promotion comes once, whatever the page. */
 	private static Predicate inGroup(Root<Promotion> p, CriteriaQuery<?> query, CriteriaBuilder cb, String group,
 			Collection<?> values) {
@@ -134,6 +147,24 @@ public final class PromotionsOfItem {
 		Join<Promotion, ?> member = q.join(group);
 		held.select(q.get("id")).where("groupItems".equals(group) ? member.get("id").in(values) : member.in(values));
 		return cb.and(cb.equal(p.get("scope"), PromotionScope.ITEM_GROUP), p.get("id").in(held));
+	}
+
+	/** 3.12.0: a linked offer that names one of these items in a part, to buy or as its gift (PromotionLinkedRule.reaches). */
+	private static Predicate inParts(Root<Promotion> p, CriteriaQuery<?> query, CriteriaBuilder cb, List<Item> same) {
+		Subquery<Long> held = query.subquery(Long.class);
+		Root<Promotion> q = held.from(Promotion.class);
+		Join<Promotion, ?> part = q.join("parts");
+		List<Predicate> one = new ArrayList<>();
+		for (PromotionPartLevel level : PromotionPartLevel.values()) {
+			Set<String> codes = new LinkedHashSet<>();
+			same.forEach(item -> codes.add(PromotionLinkedRule.key(PromotionLinkedRule.codeOf(level, item))));
+			codes.remove(""); // the item has no code at this level
+			if (!codes.isEmpty()) {
+				one.add(cb.and(cb.equal(part.get("level"), level), cb.upper(part.get("code")).in(codes)));
+			}
+		}
+		held.select(q.get("id")).where(cb.or(one.toArray(new Predicate[0])));
+		return cb.and(cb.equal(p.get("scope"), PromotionScope.LINKED), p.get("id").in(held));
 	}
 
 	private static Predicate amongTargets(Root<Promotion> p, CriteriaQuery<?> query, CriteriaBuilder cb,

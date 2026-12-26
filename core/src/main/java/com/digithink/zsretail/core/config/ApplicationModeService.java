@@ -102,6 +102,9 @@ public class ApplicationModeService {
 	/** 3.12.0: a head office with seller.enabled=true (NodeOwnership.isHeadOfficeSellersSet); false on a store. */
 	private boolean headOfficeSellersEnabled;
 
+	/** 3.12.0: promotion.new-offers.enabled=true (NodeOwnership.isPromotionNewOffersSet), a store and a head office alike. */
+	private boolean promotionNewOffersEnabled;
+
 	/** Fails the startup when node.type, ownership.* or sales.upstream holds an invalid value. */
 	@PostConstruct
 	void initOwnership() {
@@ -132,6 +135,7 @@ public class ApplicationModeService {
 		paymentMethodEnabled = NodeOwnership.isPaymentMethodSet(environment);
 		storeSettingsEnabled = NodeOwnership.isStoreSettingsSet(environment);
 		headOfficeSellersEnabled = NodeOwnership.isHeadOfficeSellersSet(environment);
+		promotionNewOffersEnabled = NodeOwnership.isPromotionNewOffersSet(environment);
 	}
 
 	/**
@@ -257,6 +261,14 @@ public class ApplicationModeService {
 	/** 3.12.0: seller.enabled=true on a head office: it manages the sellers of its stores. A store asks {@link #isSellerEnabled}. */
 	public boolean isHeadOfficeSellersEnabled() {
 		return headOfficeSellersEnabled;
+	}
+
+	/**
+	 * 3.12.0: promotion.new-offers.enabled=true: the progressive promotion, the linked offers and the amount per piece may be
+	 * created and changed here (PromotionNewOffers). Never asked by a price, a sale, a return nor a copy received.
+	 */
+	public boolean isPromotionNewOffersEnabled() {
+		return promotionNewOffersEnabled;
 	}
 
 	/**

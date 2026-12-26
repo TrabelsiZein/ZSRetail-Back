@@ -9,11 +9,14 @@ package com.digithink.zsretail.core.model.enumeration;
  *                     a % discount, fixed discount, or free items (Buy N Get M Free).
  * CART_DISCOUNT     — applies a % or fixed discount to the whole cart total;
  *                     optionally triggered when minimumAmount is reached.
+ * LINKED_OFFER      — 3.12.0: buying some articles gives one piece of other articles, free or at a percentage
+ *                     (scope LINKED, Promotion.parts); given by the cart pass once the cart is priced (PromotionGifts).
  */
 public enum PromotionType {
 	SIMPLE_DISCOUNT("Simple Discount"),
 	QUANTITY_PROMOTION("Quantity Promotion"),
-	CART_DISCOUNT("Cart Discount");
+	CART_DISCOUNT("Cart Discount"),
+	LINKED_OFFER("Linked Offer");
 
 	private final String displayName;
 

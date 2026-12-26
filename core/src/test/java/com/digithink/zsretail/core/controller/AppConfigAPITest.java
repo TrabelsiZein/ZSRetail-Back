@@ -85,7 +85,7 @@ class AppConfigAPITest {
 			"withdrawalNoteRequired", "withdrawalAuthorisationNumber", // 3.9.1
 			"cashCountInput", "cashDenominations", // 3.11.0
 			"itemDiscountEnabled", "paymentMethodEnabled", "storeSettingsEnabled", "headOfficeSellersEnabled",
-			"posPageMinimum"); // 3.12.0
+			"posPageMinimum", "promotionNewOffers"); // 3.12.0
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -400,12 +400,12 @@ class AppConfigAPITest {
 	}
 
 	@Test
-	@DisplayName("Step B: tillActions is the registry, the ten BadgePermission constants (3.2.0: CASH_MOVEMENT; 3.6.0: REMOVE_LINE, EMPTY_CART; 3.9.1: CASH_REFUND, ISSUE_RETURN_VOUCHER) with their till:* keys in order, on every store; empty on a head office")
+	@DisplayName("Step B: tillActions is the registry, the eleven BadgePermission constants (3.2.0: CASH_MOVEMENT; 3.6.0: REMOVE_LINE, EMPTY_CART; 3.9.1: CASH_REFUND, ISSUE_RETURN_VOUCHER; 3.12.0: RETURN_WITH_GIFT) with their till:* keys in order, on every store; empty on a head office")
 	void tillActions() throws Exception {
 		List<String> codes = Arrays.asList("CONSULT_CUSTOMER_LIST", "MAKE_RETURN", "CASH_REFUND",
-				"ISSUE_RETURN_VOUCHER", "APPLY_LINE_DISCOUNT", "APPLY_TOTAL_DISCOUNT", "CLOSE_SESSION_WITH_DISCREPANCY", "CASH_MOVEMENT", "REMOVE_LINE", "EMPTY_CART");
+				"ISSUE_RETURN_VOUCHER", "RETURN_WITH_GIFT", "APPLY_LINE_DISCOUNT", "APPLY_TOTAL_DISCOUNT", "CLOSE_SESSION_WITH_DISCREPANCY", "CASH_MOVEMENT", "REMOVE_LINE", "EMPTY_CART");
 		List<String> keys = Arrays.asList("till:consult-customer-list", "till:make-return", "till:cash-refund",
-				"till:issue-return-voucher", "till:apply-line-discount",
+				"till:issue-return-voucher", "till:return-with-gift", "till:apply-line-discount",
 				"till:apply-total-discount", "till:close-session-with-discrepancy", "till:cash-movement",
 				"till:remove-line", "till:empty-cart");
 		for (AppConfigDTO store : Arrays.asList(standalone(), dynamics(), linkedStore())) {
@@ -420,7 +420,7 @@ class AppConfigAPITest {
 			assertEquals(codes, actualCodes, "codes");
 			assertEquals(keys, actualKeys, "keys");
 			// step D: no request checks the customer list; 3.6.0: nor the two cart rights (the cart is the browser's)
-			assertEquals(Arrays.asList(false, true, true, true, true, true, true, true, false, false), actualChecked,
+			assertEquals(Arrays.asList(false, true, true, true, true, true, true, true, true, false, false), actualChecked,
 					"checkedOnRequest");
 			for (BadgePermission action : BadgePermission.values()) {
 				assertEquals("till:" + action.name().toLowerCase().replace('_', '-'), action.key(), action.name());
@@ -592,6 +592,19 @@ class AppConfigAPITest {
 		assertTrue(config(new MockEnvironment().withProperty("convention.enabled", "true"), false, true)
 				.isConventionEnabled(), "a store with an ERP: the switch alone decides");
 		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("conventionEnabled").toString());
+	}
+
+	@Test
+	@DisplayName("3.12.0: promotionNewOffers true only with promotion.new-offers.enabled=true, on a store and on a head office alike")
+	void promotionNewOffers() throws Exception {
+		assertFalse(headOffice().isPromotionNewOffers(), "no line");
+		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("promotionNewOffers").toString(), "a store, no line");
+		assertTrue(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("promotion.new-offers.enabled",
+				"true"), true, true).isPromotionNewOffers());
+		assertTrue(config(new MockEnvironment().withProperty("promotion.new-offers.enabled", "true"), true, true).isPromotionNewOffers());
+		for (String off : new String[] { "", "false", "yes" }) {
+			assertFalse(config(new MockEnvironment().withProperty("promotion.new-offers.enabled", off), true, true).isPromotionNewOffers(), off);
+		}
 	}
 
 	@Test

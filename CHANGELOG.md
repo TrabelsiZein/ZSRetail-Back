@@ -7,6 +7,72 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 ## 3.12.0 — in progress (branch `release/3.12.0`, opened from tag `v3.11.0` on 2026-12-22)
 
 ### Features
+- **Linked offers, back end** (topic 4b): "for N pieces of A, one piece of B free or at a percentage", A and B each a list of
+  articles, ERP item numbers, familles, sous-familles, sections, catégories or divisions. A new kind of promotion (scope
+  `LINKED`, type `LINKED_OFFER`, its articles in `parts`, `giftLabel`), public only.
+  Given once the cart is priced: one piece of B per N of A, repeated; a piece is never both bought and given (A and B the same
+  group, N = 2, -50 %: 60 + 40 + 30 pay 115, 6 pieces at 60 pay 300); the gift is the cheapest piece of B (60 + 40 of A, 80 + 50
+  of B at -50 %: 205), never on a line an "N+M", a progressive promotion or a "buy A, get B" has; a discount typed by hand on
+  the cheapest piece: no gift, and the answer says it; a piece whose own price is lower keeps it and the offer is used. A free
+  gift takes no discount away from the other pieces of its line (3 at 100, a member at -20 %, one free: 160, on one line or on
+  several), nor does a gift at a percentage (3 at 100 with 20 %, one at -50 %: 80 + 80 + 50 = 210, a member's or a
+  convention's price too: the line then counts for the card's limit and keeps the convention at the save). The
+  cart's answer says the gift on its line (`giftQuantity`, `giftPercentage`) and what each offer did (`linkedOffers`). The
+  sale save prices such a ticket again (409 `PROMOTION_SALE_PRICE_CHANGED`), a table's bill with one is paid at once. Refused
+  at the save: 400 `PROMOTION_LINKED_PART`, `PROMOTION_LINKED_BENEFIT`, `PROMOTION_LINKED_NOT_ALLOWED`. A store below 3.12.0
+  never receives one from its headoffice. Nothing moves without one: the recorder is byte for byte the same, no query added to
+  a cart (`docs/modules/promotion.md`, "Linked offers"). No screen yet.
+- **"A + B gives C free", back end** (topic 5): a linked offer with a second list to buy (parts `BUY_2`): one piece of A and
+  one piece of B, two different pieces, give one piece of C, free, once per ticket. 100 + 80 + 30 pay 180, with another piece of
+  C at 10: 210, without B: 130; a polo at 40 (in A and in C) + trousers at 80 pay 120, and still 120 with a belt at 30 (C); the
+  ticket's promotion after it (10 %: 162). The gift as for every linked offer: the cheapest piece that leaves A and B
+  complete, never on a held line, lost to a typed discount on it. Free only (400 `PROMOTION_LINKED_BENEFIT` otherwise). No
+  screen yet.
+- **"The ticket reaches an amount, one piece of B free or at a percentage", back end** (topic 4a): a linked offer without
+  articles to buy, with a `minimumAmount`, once per ticket. The amount is the server's sum of what the lines pay without the
+  piece given nor the stamp, before the ticket's promotion. For 200: 120 + 90 + B 30 pay 210; 120 + 60 + B 30 pay 210 without
+  gift; 175 + B 30 + B 20 pay 205. After every other linked offer, and each offer given keeps its amount on the final ticket.
+  What is missing is told (`linkedOffers[].missingAmount`), as in the promotions of an article (`AMOUNT_NOT_REACHED`). A line with
+  a typed discount counts for what it pays: the till sends `manualDiscountAmount` with `manualDiscount` on the cart's line. The
+  form's example knows it (`docs/modules/promotion.md`, "Linked offers"). No DB script, no screen yet.
+- **For the screens of the linked offers**: `linkedOffers[].keptOwnPriceItemId` and `keptOwnPriceItemName` (the article that kept
+  its own price); `secondCondition: true` on the row of an offer "A + B gives C" in "the promotions of an item"; the ids and names of
+  articles, and the names of ERP numbers, by list, `POST /item/names`, read only, a logged user; `missingAmount` on the row
+  `AMOUNT_NOT_REACHED` of a store's promotions of an item, which now price a ticket of one line with these offers, as the cart does; the event log names a linked offer "Avantage sur d'autres articles" (`docs/modules/promotion.md`).
+- **The new promotions in the lists and the reports, back end**: the promotions list has a filter `kind` (`PROGRESSIVE`,
+  `LINKED`); a linked offer is found by the filter "by article" and by "the promotions of an item" (`linkedParts`: the parts that
+  name it); `GET /admin/headoffice/store-options` says the stores too old for these kinds (`promotionKindsIgnored`), before the
+  first save; the form's example knows a linked offer (`kind` `LINKED`, the price and the part of each piece); the event log
+  names a progressive promotion and a linked offer in words, their steps and their articles too; the promotions report says
+  their kind (`promotionKind`). No amount moves (`docs/modules/promotion.md`).
+- **A return without the gift: a new till right** (`RETURN_WITH_GIFT`, `till:return-with-gift`): on a ticket that holds the
+  gift of a linked offer, the return or the exchange of any other line asks it while a gift is not returned (403
+  `TILL_RIGHT_REQUIRED`, the badge's grant as `giftGrant`). ADMIN and RESPONSIBLE, not the cashier
+  (`docs/modules/badge-permissions.md`, "A return without the gift").
+- **A fixed amount per piece, back end** (topic 4c): a promotion's fixed amount is taken once for the line, as before, or, with
+  `discountPerPiece`, on each paid piece of the line: 3 x 20 with 5 off pay 45 per piece, 55 once for the line. A quantity not
+  whole in proportion, never more than the line pays. Compared in money as any fixed amount: against an ERP discount, between
+  equal promotions, with the remise supplémentaire (15 then 20 % of 45: 24), for the members and a convention, "from N pieces".
+  The answer stays one amount for the line (`discountAmount`), with `discountAmountPerPiece` for the screen. Kept by the save
+  on a fixed amount only; refused on the whole ticket and with an article given (400 `PROMOTION_PER_PIECE_KIND`, `kind` `CART`
+  or `CROSS_PRODUCT`); locked once used. The sale save prices such a ticket again and refuses a larger discount (409
+  `PROMOTION_SALE_PRICE_CHANGED`). A store below 3.12.0 never receives one from its headoffice (`storesTooOld`). Nothing moves
+  without it: the recorder is byte for byte the same, no query added to a cart pass (`docs/modules/promotion.md`, "A fixed
+  amount per piece"). No screen yet.
+- **The progressive promotion, back end** (topic 3, B): a percentage per piece by the piece's number, "2:10;3:30;4:40" (the 2nd
+  piece at 10 %, the 3rd at 30 %, the 4th at 40 %), then a new cycle or the last percentage kept. The pieces are counted over all
+  the lines of the target, the cheapest pieces get the highest percentages, each line gets one amount: 100 / 80 / 60 / 50 pay 244,
+  4 x 100 pay 320, a fifth piece at 40 pays 293 (a new cycle) or 268 (the last % kept). A new kind of promotion
+  (`PROGRESSIVE_DISCOUNT`, a quantity promotion), public only (refused for members, a convention, with a remise supplémentaire,
+  on the ticket, with an article given); every piece from the 2nd to the last one has its step, 0 allowed
+  (`PROMOTION_STEPS`, `PROMOTION_STEPS_KIND`). It follows the rules of the best price: a line leaves it for its item's own
+  discount, the ERP's, an equal promotion, the member's or the convention's price when the cart then pays less. The sale save
+  prices such a ticket again and refuses a larger discount (409 `PROMOTION_SALE_PRICE_CHANGED`); a table's bill with one is paid
+  at once (409 `PROMOTION_SALE_SPLIT`). A store below 3.12.0 never receives one from its head office (`storesTooOld`). The
+  return, a held ticket, the receipt, the reports and the ERP export take the line as one with a fixed amount. Nothing moves
+  without such a promotion (the recorder: every answer and every query count the same), no query added, the worst cart built
+  120 ms. No screen yet: the form's card and the till's display are the front's step (`docs/modules/promotion.md`, "The
+  progressive promotion").
 - **A discount percentage per item (ZEN), step B1**: the table `item_discount` (an ERP item number or an item code, a percentage
   with 8 decimals, its dates) and the price calculation. It works with `pos.pricing.enable-sales-price-group` off, as a discount read
   from the ERP: the better one between it and a promotion, a tie keeps the item's
@@ -51,8 +117,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   lines changes no total, a "buy A, get B" in the same cart included. The hint "one more piece is free" is sent only when that piece
   would be free. The offer still always wins over an ERP discount. A line leaves the offer for its own discount, never for a wider promotion
   (`docs/modules/promotion.md`, "A free promotion against a discount per item").
+- **"Buy A, get B" takes no discount away from the other pieces of B's line**, one rule with the linked offers. A free gift, 3 pieces at 100,
+  a member at -20 %: 160 (200 before); one piece at -50 %, 3 pieces with their own 20 %: 210 (240 before). A member's or a
+  convention's price counts too; the convention's line stays under the convention at the save. Amounts only go down, only where B's
+  line has several pieces and a discount of its own; the list: `docs/deploy-note.md`.
 - "Buy A, get B at a percentage or an amount" when B has such a discount: the one that gives more money on B's line, a tie keeps the
-  item's, never both. The back end decides: B's price is in `lineResults`, 0 piece in `entitledByItemId`; a till of 3.11.0 is right
+  item's, never both on one piece. The back end decides: B's price is in `lineResults`, 0 piece in `entitledByItemId`; a till of 3.11.0 is right
   with it. When the item's wins, a member's or a convention's price may reach the line. An ERP discount is compared the same way.
 - An item in clearance: its discount percentage is off the public price, the customer gets the better of the two prices, never both.
 - `POST /price-calculate/explain`: `itemDiscount`, the item's own discount in force, its dates, whether it is the line's.
@@ -136,6 +206,16 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
    (F5)** (`docs/deploy-note.md`).
 
 ### Enhancements
+- **One item on several lines of a ticket: its pieces are counted together** (topic 3, step 0; Zein, 2026-12-25). As soon as a
+  cart has two lines, the pieces are counted over all of them, even when they are the same item (two sellers, a bulk line): "buy
+  N, get M free", "from N pieces" and the progressive promotion. Before, a cart that held one item only priced each of its lines
+  alone (rule 6a of 3.1.0). **Amounts that move**, only on a ticket of one item on two lines or more: "2+1" on lines of 2 and 1
+  pieces at 100 pays 200 (300 before), "from 3 pieces, 10 %" 270 (300), the progressive promotion 2:10, 3:30, 4:40 on 2 + 2
+  pieces 320 (380); one goes **up**: "2+1" on an item with an ERP discount of 40 % pays 200 (180 before), as one line of 3 pieces
+  does. Such a cart is priced as the same lines in a cart with another item. The price call of a line whose item is on another
+  line too keeps that other line (it stood for both before): the line asked is the first of its item with the quantity asked. A
+  cart of one line: nothing moves; without a promotion counted by pieces: the same answers and the same queries
+  (`PromotionOneItemLinesTest`; `docs/deploy-note.md`, "One item on several lines of a ticket").
 - **"headoffice" in every French text**, instead of the word used until now: the events of the journal, the messages, the names of the
   rights in the events, the release note of 3.12.0, the exchange guide. No key, table or configuration line is renamed; the old
   events and the release notes of older versions keep their text. `HeadOfficeWordGuardTest` keeps the old word out.
@@ -175,6 +255,26 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   takes 1.3 GB of the server's memory; a file made to block the server is refused at once.
 - The cart pass is faster with several "buy A, get B", a member and a convention card: their choices are counted in the limit of the work
   (the worst drawn cart of 40 lines: 58 ms, 387 before). No log line at DEBUG per price tried any more.
+- **The member's or the convention's price against a "buy N, get M free"** (topic 3, A2): a line a public "buy N, get M free" takes
+  now leaves it for the price of a promotion for members or of the ticket's convention **when the cart then pays less** (goods for
+  324.600 in a "2+1": 269.700 before, 227.220 with the members' 30 %); a tie keeps the public offer. Only a ticket with a loyalty
+  member or a convention card may change, and it only pays less: on 2,000 drawn worlds, 320 of 8,436 such carts pay less, none
+  more, and every answer without a member and a card is the same, queries included
+  (`docs/roadmap/progressive-promotion-a2-amounts.md`). A cart too large for every way to be tried is settled as before too, and
+  the lower total kept. No new query for a cart without them; the worst cart 101 ms (132 before on the same cart)
+  (`docs/modules/promotion.md`, "The member's or the convention's price against a buy N, get M free").
+- **The members' and a convention's promotions read once, no rule changed** (topic 3, A1): a ticket with a loyalty member or a
+  convention card read one count, then its promotions level by level; it now reads them in that one query
+  (`PromotionRepository.findActiveForMembers`, `findActiveReservedTo`) and matches them to the items in memory. No amount moves
+  (the recorder: every answer of 2,000 drawn worlds the same), never more queries and fewer on a quarter of the carts with a member
+  or a card; a cart without them reads exactly what it read (`docs/modules/promotion.md`, "The members' and a convention's
+  promotions read once").
+- **The promotion engine in several files, no rule changed** (topic 3, step 1): `PromotionCalculationService` (3,669 lines) is now the
+  class the store calls and eight parts beside it (`PromotionReads`, `PromotionLevels`, `PromotionFreeOffers`, `PromotionCrossOffers`,
+  `PromotionLinePrice`, `PromotionExplanation`, `PromoCodeCheck`, `PromotionRules`), every method moved as it was. Proven by a new
+  tool of the store tests, `PromotionDrawnAnswersRecorder`: every answer of the engine on the two recorded data sets and 2,000 drawn
+  worlds, with the count of each query, is the same byte for byte before and after; the time is the same
+  (`docs/modules/promotion.md`, "The engine's files"; what comes next: `docs/roadmap/progressive-promotion.md`).
 
 ### Fixes
 - **Security, the sign-in (step 1 of the rights of the API, `docs/modules/sign-in.md`)**: the key that signs the sign-ins was one word in the
@@ -246,6 +346,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - `apirights.mode` (store and head office, LOG by default, or REFUSE): the rights of the API. Nothing to add to an outside file.
 - `signin.hours` (store and head office, 10 by default, 5 to 744): the hours without activity after which a user signs in again. Nothing to add to
   an outside file.
+- `promotion.new-offers.enabled` (a store and a headoffice, `false` by default): the progressive promotion, the linked offers and the
+  amount per piece may be created and changed. Off, their save is refused (400 `PROMOTION_NEW_OFFERS_OFF`, `kind`), but the one that
+  only deactivates them; their deletion is accepted. `GET /config` `promotionNewOffers`. Never read by a price, a sale, a return nor by a
+  store that receives them from its headoffice (`docs/modules/promotion.md`, "The switch of the new offers").
 - `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.
 
@@ -254,6 +358,16 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   has 3.12.0: run the script again, or let the application make the table at its start.
 - Section `sign-in-key`, the table `sign_in_key` (store and head office). The application writes its one row itself. A database that already has
   3.12.0: run the script again.
+- Section `promotion-linked`: the table `promotion_part` (the articles of a linked offer: to buy, the gift) and the column
+  `promotion.gift_label`, empty for every promotion of before. On a store and on a headoffice, before the WAR.
+- Section `return-with-gift-right`: `till:return-with-gift` for the roles ADMIN and RESPONSIBLE of a store, the first time
+  only (kept in the database's extended property `zsretail.return-with-gift-right`): a right taken away stays away.
+- Section `promotion-per-piece`: the column `promotion.discount_per_piece`, empty for every promotion of before (once for the
+  line), on a store and on a head office. **A database already at 3.12.0 runs the script again before the back end** (a read of
+  a promotion names the column).
+- Section `promotion-progressive`: the columns `promotion.progressive_steps` and `promotion.progressive_after_last`, empty for
+  every promotion of before, on a store and on a head office. **A database already at 3.12.0 runs the script again before the
+  back end** (a read of a promotion names the two columns).
 - `db/3.12.0/update.sql`, section `headoffice-word`: the name saved with a ticket template received from the head office (shown on the
   page "Modèles de tickets") becomes "headoffice". Can be run again.
 - Section `sellers-from-headoffice`: on a headoffice the tables `ho_seller`, `ho_seller_store`, `ho_seller_list`, `ho_seller_change`,

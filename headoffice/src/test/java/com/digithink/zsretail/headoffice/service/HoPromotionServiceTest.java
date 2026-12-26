@@ -643,6 +643,179 @@ class HoPromotionServiceTest {
 				without((PromotionTargetsDTO) service.createWithTargets(body).get("targets")), "the answer of the creation");
 	}
 
+	@Test
+	@DisplayName("3.12.0, promotion.new-offers.enabled off: a new kind created with its stores is refused, nothing written; one of before is created")
+	void newOffersOff() throws Exception {
+		com.digithink.zsretail.core.config.ApplicationModeService off = new com.digithink.zsretail.core.config.ApplicationModeService();
+		inject(promotionService, PromotionService.class, "mode", off);
+		PromotionWithTargetsDTO body = new PromotionWithTargetsDTO();
+		Promotion perPiece = promotion(null, "PIECE");
+		perPiece.setBenefitType(PromotionBenefitType.FIXED_DISCOUNT);
+		perPiece.setDiscountPercentage(null);
+		perPiece.setDiscountAmount(5.0);
+		perPiece.setDiscountPerPiece(true);
+		body.setPromotion(perPiece);
+		body.setAllStores(true);
+		int before = promotions.size();
+		assertEquals("PROMOTION_NEW_OFFERS_OFF", org.junit.jupiter.api.Assertions.assertThrows(
+				com.digithink.zsretail.core.convention.ConventionException.class, () -> service.createWithTargets(body)).getCode());
+		assertEquals(before, promotions.size());
+		create("P1");
+		assertEquals(before + 1, promotions.size());
+	}
+
+	@Test
+	@DisplayName("3.12.0, topic 3: a progressive promotion goes with its steps to a store of 3.12.0; an older store, or one never"
+			+ " heard, gets it as removed (it could not read the kind); it goes out by itself at the heartbeat of the store"
+			+ " upgraded, once; storesTooOld names the stores that do not receive it")
+	void progressiveToTheStoresThatKnowIt() throws Exception {
+		a.setAppVersion("3.12.0");
+		a.setOwnerPromotions("HEAD_OFFICE");
+		b.setAppVersion("3.11.0");
+		b.setOwnerPromotions("HEAD_OFFICE");
+		Store silent = store(6L, "RS06");
+		Promotion body = promotion(null, "PROG");
+		body.setScope(PromotionScope.ALL_ITEMS);
+		body.setPromotionType(PromotionType.QUANTITY_PROMOTION);
+		body.setBenefitType(PromotionBenefitType.PROGRESSIVE_DISCOUNT);
+		body.setProgressiveSteps("2:10;3:30;4:40");
+		Promotion progressive = promotionService.save(body);
+		create("PUBLIC");
+
+		Map<String, JsonNode> copies = service.load(a, Arrays.asList("PROG", "PUBLIC"));
+		assertEquals(2, copies.size());
+		assertEquals("PROGRESSIVE_DISCOUNT", copies.get("PROG").get("benefitType").asText());
+		assertEquals("2:10;3:30;4:40", copies.get("PROG").get("progressiveSteps").asText());
+		assertEquals("NEW_CYCLE", copies.get("PROG").get("progressiveAfterLast").asText());
+		assertEquals(2, copies.get("PROG").get("minimumQuantity").asInt());
+		assertFalse(copies.get("PUBLIC").has("progressiveSteps") || copies.get("PUBLIC").has("progressiveAfterLast"),
+				"the JSON of before");
+		for (Store older : Arrays.asList(b, silent)) {
+			assertEquals(Collections.singletonList("PUBLIC"), codes(pull(older, "")), older.getCode());
+			assertEquals(1, service.load(older, Arrays.asList("PROG", "PUBLIC")).size());
+		}
+		assertTrue(HoPromotionService.receivesProgressive("3.12.0") && HoPromotionService.receivesProgressive("3.12.1")
+				&& HoPromotionService.receivesProgressive("4.0.0"));
+		assertFalse(HoPromotionService.receivesProgressive("3.11.9") || HoPromotionService.receivesProgressive(null)
+				|| HoPromotionService.receivesProgressive("?"));
+
+		// the stores that do not receive it: an active store of the head office's promotions that told an older version
+		assertEquals("[RS02 3.11.0]", service.getTargets(progressive.getId()).getStoresTooOld().stream()
+				.map(s -> s.getCode() + " " + s.getAppVersion()).collect(Collectors.toList()).toString());
+		assertNull(service.getTargets(promotionService.save(promotion(null, "OTHER")).getId()).getStoresTooOld());
+
+		StoreService storeService = new StoreService();
+		inject(storeService, StoreService.class, "storeRepository", storeRepository());
+		inject(storeService, StoreService.class, "hoPromotions",
+				new StaticListableBeanFactory(Collections.singletonMap("promotions", service))
+						.getBeanProvider(HoPromotionService.class));
+		beat(storeService, b, "3.11.0", "LOCAL", null);
+		CopiesDownAnswerDTO answer = pull(b, "");
+		assertEquals(Arrays.asList("PUBLIC", "OTHER"), codes(answer));
+		beat(storeService, b, "3.12.0", "LOCAL", null); // upgraded
+		answer = pull(b, answer.getCursor());
+		assertEquals(Collections.singletonList("PROG"), codes(answer));
+		assertTrue(answer.getRemoved().isEmpty());
+		beat(storeService, b, "3.12.0", "LOCAL", null);
+		assertNothing(pull(b, answer.getCursor()));
+		beat(storeService, b, "3.11.0", "LOCAL", null); // the WAR of before put back
+		answer = pull(b, answer.getCursor());
+		assertTrue(answer.getRecords().isEmpty());
+		assertEquals(Collections.singletonList("PROG"), answer.getRemoved());
+	}
+
+	@Test
+	@DisplayName("3.12.0, topic 4c: a fixed amount per piece goes with its mark to a store of 3.12.0; an older store gets it as"
+			+ " removed (it would take the amount once for the line); it goes out by itself at the heartbeat of the store upgraded;"
+			+ " storesTooOld names the stores that do not receive it; the same amount once for the line goes to every store")
+	void amountPerPieceToTheStoresThatKnowIt() throws Exception {
+		a.setAppVersion("3.12.0");
+		a.setOwnerPromotions("HEAD_OFFICE");
+		b.setAppVersion("3.11.0");
+		b.setOwnerPromotions("HEAD_OFFICE");
+		Promotion perPiece = promotionService.save(amount("PIECE", true));
+		Promotion once = promotionService.save(amount("ONCE", null));
+		assertEquals(Boolean.TRUE, perPiece.getDiscountPerPiece());
+		assertTrue(HoPromotionService.needs312(perPiece));
+		assertFalse(HoPromotionService.needs312(once));
+
+		Map<String, JsonNode> copies = service.load(a, Arrays.asList("PIECE", "ONCE"));
+		assertEquals(2, copies.size());
+		assertTrue(copies.get("PIECE").get("discountPerPiece").asBoolean());
+		assertEquals(5.0, copies.get("PIECE").get("discountAmount").asDouble());
+		assertFalse(copies.get("ONCE").has("discountPerPiece"), "the JSON of before");
+		assertEquals(Collections.singletonList("ONCE"), codes(pull(b, "")));
+		assertEquals(1, service.load(b, Arrays.asList("PIECE", "ONCE")).size());
+		assertEquals("[RS02 3.11.0]", service.getTargets(perPiece.getId()).getStoresTooOld().stream()
+				.map(s -> s.getCode() + " " + s.getAppVersion()).collect(Collectors.toList()).toString());
+		assertNull(service.getTargets(once.getId()).getStoresTooOld());
+
+		StoreService storeService = new StoreService();
+		inject(storeService, StoreService.class, "storeRepository", storeRepository());
+		inject(storeService, StoreService.class, "hoPromotions",
+				new StaticListableBeanFactory(Collections.singletonMap("promotions", service))
+						.getBeanProvider(HoPromotionService.class));
+		beat(storeService, b, "3.11.0", "LOCAL", null);
+		CopiesDownAnswerDTO answer = pull(b, "");
+		assertEquals(Collections.singletonList("ONCE"), codes(answer));
+		beat(storeService, b, "3.12.0", "LOCAL", null); // upgraded
+		answer = pull(b, answer.getCursor());
+		assertEquals(Collections.singletonList("PIECE"), codes(answer));
+		assertTrue(answer.getRemoved().isEmpty());
+		beat(storeService, b, "3.11.0", "LOCAL", null); // the WAR of before put back
+		answer = pull(b, answer.getCursor());
+		assertTrue(answer.getRecords().isEmpty());
+		assertEquals(Collections.singletonList("PIECE"), answer.getRemoved());
+	}
+
+	@Test
+	@DisplayName("3.12.0, the linked offers: an offer goes with its parts to a store of 3.12.0; an older store gets it as removed (it"
+			+ " does not know the scope); storesTooOld names the stores that do not receive it")
+	void linkedOfferToTheStoresThatKnowIt() throws Exception {
+		a.setAppVersion("3.12.0");
+		a.setOwnerPromotions("HEAD_OFFICE");
+		b.setAppVersion("3.11.0");
+		b.setOwnerPromotions("HEAD_OFFICE");
+		Promotion body = promotion(null, "LIE");
+		body.setScope(PromotionScope.LINKED);
+		body.setDiscountPercentage(50.0);
+		body.setMinimumQuantity(2);
+		body.setGiftLabel("un article à -50 %");
+		body.setParts(new java.util.HashSet<>(Arrays.asList(
+				new com.digithink.zsretail.core.model.PromotionPart(com.digithink.zsretail.core.model.enumeration.PromotionPartRole.BUY, com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM_FAMILY, "FA"),
+				new com.digithink.zsretail.core.model.PromotionPart(com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT, com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.NAV_ITEM, "N-1"))));
+		Promotion offer = promotionService.save(body);
+		Promotion once = promotionService.save(amount("ONCE", null));
+		assertTrue(Promotion.isLinked(offer));
+		assertTrue(HoPromotionService.needs312(offer));
+
+		Map<String, JsonNode> copies = service.load(a, Arrays.asList("LIE", "ONCE"));
+		assertEquals(2, copies.size());
+		assertEquals("LINKED", copies.get("LIE").get("scope").asText());
+		assertEquals("LINKED_OFFER", copies.get("LIE").get("promotionType").asText());
+		assertEquals("[{\"part\":\"BUY\",\"level\":\"ITEM_FAMILY\",\"code\":\"FA\"},{\"part\":\"GIFT\",\"level\":\"NAV_ITEM\",\"code\":\"N-1\"}]",
+				copies.get("LIE").get("parts").toString());
+		assertEquals("un article à -50 %", copies.get("LIE").get("giftLabel").asText());
+		assertFalse(copies.get("ONCE").has("parts"), "the JSON of before");
+		assertFalse(copies.get("ONCE").has("giftLabel"));
+		assertEquals(Collections.singletonList("ONCE"), codes(pull(b, "")));
+		assertEquals(1, service.load(b, Arrays.asList("LIE", "ONCE")).size());
+		assertEquals("[RS02 3.11.0]", service.getTargets(offer.getId()).getStoresTooOld().stream()
+				.map(s -> s.getCode() + " " + s.getAppVersion()).collect(Collectors.toList()).toString());
+		assertEquals(Arrays.asList("LIE", "ONCE"), codes(pull(a, "")).stream().sorted().collect(Collectors.toList()));
+	}
+
+	/** 5 off on all the items, on each piece or once for the line. */
+	private static Promotion amount(String code, Boolean perPiece) {
+		Promotion body = promotion(null, code);
+		body.setScope(PromotionScope.ALL_ITEMS);
+		body.setBenefitType(PromotionBenefitType.FIXED_DISCOUNT);
+		body.setDiscountPercentage(null);
+		body.setDiscountAmount(5.0);
+		body.setDiscountPerPiece(perPiece);
+		return body;
+	}
+
 	private static String without(PromotionTargetsDTO view) {
 		return view.getStoresWithoutExtra().stream().map(s -> s.getCode() + " " + s.getAppVersion())
 				.collect(Collectors.toList()).toString();

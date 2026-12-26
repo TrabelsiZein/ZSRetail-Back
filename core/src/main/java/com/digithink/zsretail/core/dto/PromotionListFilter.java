@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
+import com.digithink.zsretail.core.model.enumeration.PromotionKind;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
 
@@ -26,6 +27,8 @@ public class PromotionListFilter {
 	@DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
 	private LocalDate to;
 	private PromotionType type;
+	/** 3.12.0: PROGRESSIVE or LINKED ("Avantage sur d'autres articles"), the kinds the type does not tell apart. */
+	private PromotionKind kind;
 	/** The target level. */
 	private PromotionScope scope;
 	/** The soldé condition; ALL: the promotions without one. */

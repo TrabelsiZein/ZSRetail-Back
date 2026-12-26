@@ -137,6 +137,11 @@ class PromotionReservedTest {
 				",\"promotionType\":\"QUANTITY_PROMOTION\",\"minimumQuantity\":2,\"getNavItemNo\":\"N1\"")));
 		assertEquals("CONVENTION_PROMOTION_KIND", cross.getCode());
 		assertEquals("CROSS_PRODUCT", cross.getParams().get("kind"));
+		// 3.12.0, topic 3: nor a progressive promotion
+		ConventionException progressive = assertThrows(ConventionException.class, () -> service.save(promotion(null, minSante,
+				",\"promotionType\":\"QUANTITY_PROMOTION\",\"benefitType\":\"PROGRESSIVE_DISCOUNT\",\"progressiveSteps\":\"2:10\"")));
+		assertEquals("CONVENTION_PROMOTION_KIND", progressive.getCode());
+		assertEquals("PROGRESSIVE_DISCOUNT", progressive.getParams().get("kind"));
 		assertTrue(table.isEmpty());
 		// "From 2 pieces, 10 %" (no benefit item) may be reserved
 		Promotion quantity = assertSaved(promotion(null, minSante,

@@ -34,6 +34,7 @@ import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.enumeration.PromotionAfterLast;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
@@ -269,6 +270,45 @@ class PromotionExplainTest {
 		assertEquals(1, ex.getPrice().getFreeQuantityAvailable());
 		assertEquals("NOT_APPLIED MORE_PRECISE_TARGET by ITEM-2+1", reason(alone(2, 3), "FAM-3PCS"));
 		assertEquals("APPLIED", reason(alone(2, 3), "ITEM-2+1"));
+	}
+
+	@Test
+	@DisplayName("3.12.0, topic 3, a progressive promotion: below its first step; applied, its steps on the row, the line's pieces in"
+			+ " the price; a wider promotion and a member's smaller price on a line it takes; left for the member's bigger price")
+	void progressive() throws Exception {
+		f.onFamily(f.progressive("PROG", PromotionScope.ITEM_FAMILY, "2:10;3:30", PromotionAfterLast.NEW_CYCLE), f1);
+		f.percent("ALL-5", PromotionScope.ALL_ITEMS, 5);
+		ItemPromotionsExplanationDTO ex = alone(1, 1);
+		assertEquals("NOT_APPLIED MIN_QUANTITY_NOT_MET", reason(ex, "PROG"));
+		assertEquals("APPLIED", reason(ex, "ALL-5"));
+		assertEquals("2:10;3:30", row(ex, "PROG").getProgressiveSteps());
+		assertEquals("NEW_CYCLE", row(ex, "PROG").getProgressiveAfterLast());
+		assertNull(row(ex, "ALL-5").getProgressiveSteps());
+
+		ex = alone(1, 3);
+		assertEquals("APPLIED", reason(ex, "PROG"));
+		assertEquals("NOT_APPLIED MORE_PRECISE_TARGET by PROG", reason(ex, "ALL-5"));
+		assertEquals("30.0x1 10.0x1 0.0x1", ex.getPrice().getPromotionSteps().stream().map(s -> s.getPercentage() + "x" + s.getPieces())
+				.collect(java.util.stream.Collectors.joining(" ")));
+		assertEquals(47.6, ex.getLineDiscount(), 1e-9, "119 x 40 %");
+
+		// counted with the cart's other line of the family: item 1 is the dearest piece, at 0 %: the promotion is its line's still
+		List<CartItemDTO> cart = Arrays.asList(PromotionEngineFixture.line(1, 1, 100.0), PromotionEngineFixture.line(2, 1, 50.0));
+		ex = check(1, 1, new ArrayList<>(), cart, null, null);
+		assertEquals("APPLIED", reason(ex, "PROG"));
+		assertEquals(0.0, ex.getLineDiscount(), 1e-9);
+		ex = check(2, 1, new ArrayList<>(), cart, null, null);
+		assertEquals("APPLIED", reason(ex, "PROG"));
+		assertEquals(5.95, ex.getLineDiscount(), 1e-9, "59.5 x 10 %");
+
+		Promotion members = forMembers(f.percent("MEM-3", PromotionScope.ALL_ITEMS, 3));
+		ex = check(1, 3, new ArrayList<>(), null, null, GOLD);
+		assertEquals("APPLIED", reason(ex, "PROG"));
+		assertEquals("NOT_APPLIED TAKEN_BY_PROGRESSIVE_PROMOTION", reason(ex, "MEM-3"));
+		members.setDiscountPercentage(60.0);
+		ex = check(1, 3, new ArrayList<>(), null, null, GOLD);
+		assertEquals("APPLIED", reason(ex, "MEM-3"));
+		assertEquals("NOT_APPLIED SMALLER_DISCOUNT by MEM-3", reason(ex, "PROG"));
 	}
 
 	@Test

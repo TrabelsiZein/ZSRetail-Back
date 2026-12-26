@@ -28,6 +28,7 @@ import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.LoyaltyMember;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
 import com.digithink.zsretail.core.model.Promotion;
+import com.digithink.zsretail.core.model.enumeration.PromotionAfterLast;
 import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionScope;
 import com.digithink.zsretail.core.model.enumeration.PromotionType;
@@ -105,7 +106,34 @@ class PromotionCartSpeedTest {
 	}
 
 	private void assertFast(String cart, int count) {
-		assertFast(cart, count, 300);
+		assertFast(cart, count, most);
+	}
+
+	/** The limit of a cart, in ms: 300; 150 with the member's prices against "N+M" (topic 3, A2) and with progressive promotions (B). */
+	private long most = 300;
+
+	/** What the cart's name starts with in the times printed. */
+	private String name = "";
+
+	/**
+	 * Topic 3 (A2), a member on the ticket: a percentage for members on each group, one in two from 3 pieces, and one on all the
+	 * items from 3 pieces (they count the pieces across the lines): every line may leave its "N+M" for them.
+	 */
+	private void memberPrices() throws Exception {
+		member = 1L;
+		LoyaltyMember one = new LoyaltyMember();
+		one.setId(member);
+		one.setActive(true);
+		f.inject("memberPromotions", new MemberPromotions(id -> one, LoyaltyProgram::new, () -> true));
+		for (int o = 0; o < OFFERS; o++) {
+			Promotion p = f.onGroup(f.percent("member " + o, PromotionScope.ITEM_GROUP, 15 + 2 * o), group(o));
+			p.setMemberOnly(true);
+			p.setMinimumQuantity(o % 2 == 0 ? 3 : null);
+		}
+		Promotion all = f.percent("member, all", PromotionScope.ALL_ITEMS, 30);
+		all.setMemberOnly(true);
+		all.setMinimumQuantity(3);
+		most = 150;
 	}
 
 	private void assertFast(String cart, int count, long most) {
@@ -163,6 +191,10 @@ class PromotionCartSpeedTest {
 	@Test
 	@DisplayName("One group that shares everything: three \"N+M\", a percentage and an amount on all the items, half at their own %: 60 lines, 20, 8, 5")
 	void oneGroup() {
+		oneGroup(60, 20, 8, 5);
+	}
+
+	private void oneGroup(int... counts) {
 		for (int o = 0; o < 3; o++) {
 			f.free("N+M " + o, PromotionScope.ALL_ITEMS, 1 + o, 1);
 		}
@@ -171,8 +203,8 @@ class PromotionCartSpeedTest {
 		for (long id = 1; id <= LINES; id += 2) {
 			f.itemDiscount("I" + id, 5 + (int) (id % 50));
 		}
-		for (int count : new int[] { 60, 20, 8, 5 }) {
-			assertFast("one group, " + count + " lines", count);
+		for (int count : counts) {
+			assertFast(name + "one group, " + count + " lines", count);
 		}
 	}
 
@@ -193,6 +225,33 @@ class PromotionCartSpeedTest {
 			f.items.get(id).setNavItemNo("NB");
 		}
 		assertFast("one group of buy A, get B");
+	}
+
+	@Test
+	@DisplayName("Topic 3 (A2), with a member whose prices are on every line: 12 \"N+M\"; with 12 percentages and 12 amounts tied; with 12 \"buy A, get B\" and half of the items at their own %: under 150 ms")
+	void withAMember() throws Exception {
+		memberPrices();
+		freeOffers();
+		assertFast("member, 12 N+M");
+		for (int o = 0; o < OFFERS; o++) {
+			f.onGroup(f.percent("% " + o, PromotionScope.ITEM_GROUP, 10 + 3 * o), group(o));
+			f.onGroup(f.fixed("- " + o, PromotionScope.ITEM_GROUP, 5 + 2 * o), group(o));
+		}
+		assertFast("member, 12 N+M, 12 %, 12 amounts tied");
+		crossOffers();
+		for (long id = 1; id <= LINES; id += 2) {
+			f.itemDiscount("I" + id, 5 + (int) (id % 50));
+		}
+		assertFast("member, all of it");
+	}
+
+	@Test
+	@DisplayName("Topic 3 (A2), with a member: one group that shares everything, 60 lines, 20, 8, 5; the same with \"buy A, get B\": under 150 ms")
+	void oneGroupWithAMember() throws Exception {
+		memberPrices();
+		oneGroup();
+		f.promotions.removeIf(p -> !Promotion.isForMembers(p));
+		oneGroupOfCrossOffers();
 	}
 
 	/** A member and a card of the convention 7 on the ticket. */
@@ -290,6 +349,135 @@ class PromotionCartSpeedTest {
 			assertFast("worst " + cart + ", 40 lines", 40, 1000);
 			assertFast("worst " + cart + ", 60 lines", 60, 1000);
 		}
+	}
+
+	/** Topic 3 (B): a progressive promotion on each group, one in two that keeps its last percentage. */
+	private void progressiveOffers() {
+		String[] steps = { "2:10;3:30;4:40", "2:0;3:20", "2:15", "2:5;3:10;4:15;5:20;6:25" };
+		for (int o = 0; o < OFFERS; o++) {
+			f.onGroup(f.progressive("steps " + o, PromotionScope.ITEM_GROUP, steps[o % steps.length],
+					o % 2 == 0 ? PromotionAfterLast.NEW_CYCLE : PromotionAfterLast.KEEP_LAST), group(o));
+		}
+	}
+
+	@Test
+	@DisplayName("Topic 3 (B), 12 progressive promotions: alone; with 12 \"N+M\", 12 percentages and 12 amounts tied; with 12 \"buy A, get B\" and half of the items at their own %: under 150 ms")
+	void progressivePromotions() {
+		most = 150;
+		progressiveOffers();
+		assertFast("12 progressive");
+		freeOffers();
+		for (int o = 0; o < OFFERS; o++) {
+			f.onGroup(f.percent("% " + o, PromotionScope.ITEM_GROUP, 10 + 3 * o), group(o));
+			f.onGroup(f.fixed("- " + o, PromotionScope.ITEM_GROUP, 5 + 2 * o), group(o));
+		}
+		assertFast("12 progressive, 12 N+M, 12 %, 12 amounts tied");
+		crossOffers();
+		for (long id = 1; id <= LINES; id += 2) {
+			f.itemDiscount("I" + id, 5 + (int) (id % 50));
+		}
+		assertFast("12 progressive, all of it");
+	}
+
+	@Test
+	@DisplayName("Topic 4c, 12 amounts per piece: alone; with 12 progressive, 12 \"N+M\", 12 percentages tied, 12 \"buy A, get B\" and half of the items at their own %; one group that shares everything: under 150 ms")
+	void amountsPerPiece() {
+		most = 150;
+		for (int o = 0; o < OFFERS; o++) {
+			f.onGroup(f.fixed("-/piece " + o, PromotionScope.ITEM_GROUP, 5 + 2 * o), group(o)).setDiscountPerPiece(true);
+		}
+		assertFast("12 amounts per piece");
+		progressiveOffers();
+		freeOffers();
+		for (int o = 0; o < OFFERS; o++) {
+			f.onGroup(f.percent("% " + o, PromotionScope.ITEM_GROUP, 10 + 3 * o), group(o));
+		}
+		crossOffers();
+		for (long id = 1; id <= LINES; id += 2) {
+			f.itemDiscount("I" + id, 5 + (int) (id % 50));
+		}
+		assertFast("12 amounts per piece, all of it");
+		f.fixed("-/piece, all", PromotionScope.ALL_ITEMS, 7).setDiscountPerPiece(true);
+		name = "per piece, ";
+		oneGroup(60, 20, 8, 5);
+	}
+
+	@Test
+	@DisplayName("The linked offers, 12 \"for N pieces of A, one piece of B\" (each group buys the next one's gift, half free, half at a"
+			+ " percentage), 12 \"A + B gives C free\" and one on all the 60 items: alone; with 12 progressive, 12 \"N+M\", 12 percentages tied, 12 \"buy A, get B\""
+			+ " and half of the items at their own %: under 150 ms")
+	void linkedOffers() {
+		most = 150;
+		for (int o = 0; o < OFFERS; o++) {
+			Promotion p = f.linked("lié " + o, 1 + o % 3, o % 2 == 0 ? null : Double.valueOf(20 + 5 * o));
+			for (long id : group(o)) {
+				f.part(p, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.BUY,
+						com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+			}
+			for (long id : group((o + 1) % OFFERS)) {
+				f.part(p, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT,
+						com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+			}
+		}
+		for (int o = 0; o < OFFERS; o++) { // "A + B gives C free": a group and the next one give a piece of the third
+			Promotion p = f.linked("A+B " + o, 1, null);
+			for (int part = 0; part < 3; part++) {
+				for (long id : group((o + part) % OFFERS)) {
+					f.part(p, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.values()[part],
+							com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+				}
+			}
+		}
+		Promotion all = f.linked("lié, tout", 4, 50.0); // A and B the same 60 articles
+		for (long id = 1; id <= LINES; id++) {
+			f.part(all, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.BUY,
+					com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+			f.part(all, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT,
+					com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+		}
+		for (int o = 0; o < OFFERS; o++) { // by the ticket's amount: a group gives its cheapest piece
+			Promotion p = f.linked("dès " + o, 1, o % 2 == 0 ? null : Double.valueOf(20 + 5 * o));
+			p.setMinimumAmount(100.0 * (o + 1));
+			for (long id : group(o)) {
+				f.part(p, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT,
+						com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I" + id);
+			}
+		}
+		assertFast("37 linked offers");
+		progressiveOffers();
+		freeOffers();
+		for (int o = 0; o < OFFERS; o++) {
+			f.onGroup(f.percent("% " + o, PromotionScope.ITEM_GROUP, 10 + 3 * o), group(o));
+		}
+		crossOffers();
+		for (long id = 1; id <= LINES; id += 2) {
+			f.itemDiscount("I" + id, 5 + (int) (id % 50));
+		}
+		assertFast("37 linked offers, all of it");
+	}
+
+	@Test
+	@DisplayName("Topic 3 (B), one group that shares everything: three progressive promotions, three \"N+M\", a percentage and an amount on all the items, half at their own %: 60 lines, 20, 8, 5: under 150 ms")
+	void progressiveOneGroup() {
+		most = 150;
+		f.progressive("steps 0", PromotionScope.ALL_ITEMS, "2:10;3:30;4:40", PromotionAfterLast.NEW_CYCLE);
+		f.progressive("steps 1", PromotionScope.ALL_ITEMS, "2:0;3:35", PromotionAfterLast.KEEP_LAST);
+		f.progressive("steps 2", PromotionScope.ALL_ITEMS, "2:20", PromotionAfterLast.NEW_CYCLE);
+		name = "progressive, ";
+		oneGroup(60, 40, 20, 12, 10, 8, 7, 6, 5, 4);
+	}
+
+	@Test
+	@DisplayName("Topic 3 (B), with a member whose prices are on every line: 12 progressive promotions and 12 \"N+M\"; one group that shares everything: under 150 ms")
+	void progressiveWithAMember() throws Exception {
+		memberPrices();
+		progressiveOffers();
+		assertFast("member, 12 progressive");
+		freeOffers();
+		assertFast("member, 12 progressive, 12 N+M");
+		f.progressive("steps, all", PromotionScope.ALL_ITEMS, "2:10;3:30;4:40", PromotionAfterLast.KEEP_LAST);
+		name = "member, progressive, ";
+		oneGroup();
 	}
 
 	@Test

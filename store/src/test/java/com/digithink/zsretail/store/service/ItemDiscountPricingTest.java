@@ -352,7 +352,7 @@ class ItemDiscountPricingTest {
 	}
 
 	@Test
-	@DisplayName("A member's price reaches a line that left the free offer, not a line the offer keeps")
+	@DisplayName("A member's price reaches a line that left the free offer; topic 3, A2: and a line the offer kept, when the cart then pays less")
 	void memberAfterTheOffer() throws Exception {
 		f.onItem(f.free("2+1", PromotionScope.ITEM, 2, 1), 1);
 		Promotion p = percentOnItem(50);
@@ -360,7 +360,12 @@ class ItemDiscountPricingTest {
 		withMember();
 		f.itemDiscount("I1", 40);
 		assertPaid(150, line(1, 3));
+		// the item's 20 % alone would not take the line out of the "2+1" (240 against 200); before A2 the member paid 200 there.
+		// The members' 50 % does: 150
 		f.itemDiscounts.get(0).setPercentage(new BigDecimal("20"));
+		assertPaid(150, line(1, 3));
+		// members' 30 %: 210, the "2+1" keeps the line
+		p.setDiscountPercentage(30.0);
 		assertPaid(200, line(1, 3));
 	}
 

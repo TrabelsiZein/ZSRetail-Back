@@ -128,19 +128,19 @@ class PromotionConventionFilterTest {
 	}
 
 	@Test
-	@DisplayName("3.10.0, B3: countActiveForMembers, what starts the engine's member run: active, for members, valid today")
-	void countActiveForMembers() {
+	@DisplayName("3.10.0, B3: findActiveForMembers, what starts the engine's member run and (3.12.0) gives it its promotions: active, for members, valid today")
+	void findActiveForMembers() {
 		PromotionRepository promotions = new JpaRepositoryFactory(bed.session).getRepository(PromotionRepository.class);
 		LocalDate today = LocalDate.of(2026, 12, 19);
-		assertEquals(0L, promotions.countActiveForMembers(today));
+		assertEquals(0, promotions.findActiveForMembers(today).size());
 		bed.tx(() -> bed.session.createQuery("update Promotion set memberOnly = true where code in ('PUB-1', 'PUB-2')")
 				.executeUpdate()); // PUB-2 is inactive
-		assertEquals(1L, promotions.countActiveForMembers(today));
+		assertEquals(1, promotions.findActiveForMembers(today).size());
 		bed.tx(() -> bed.session.createQuery("update Promotion set startDate = :d, endDate = :d where code = 'PUB-1'")
 				.setParameter("d", today).executeUpdate());
-		assertEquals(1L, promotions.countActiveForMembers(today), "its first and last day");
-		assertEquals(0L, promotions.countActiveForMembers(today.minusDays(1)));
-		assertEquals(0L, promotions.countActiveForMembers(today.plusDays(1)));
+		assertEquals(1, promotions.findActiveForMembers(today).size(), "its first and last day");
+		assertEquals(0, promotions.findActiveForMembers(today.minusDays(1)).size());
+		assertEquals(0, promotions.findActiveForMembers(today.plusDays(1)).size());
 	}
 
 	@Test

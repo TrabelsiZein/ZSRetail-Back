@@ -346,6 +346,7 @@ public class ZZDataInitializer {
 		permissions.add("read:cashier-interface");
 		permissions.addAll(TILL_PERMISSIONS); // step C: the five till rights, on every role of a new store
 		permissions.addAll(CASH_MOVEMENT_PERMISSIONS); // 3.2.0, POS machines step 5
+		permissions.addAll(GIFT_RETURN_PERMISSIONS); // 3.12.0: a return that leaves the gift of a linked offer
 		permissions.add(OPEN_MACHINE_SESSION_PERMISSION); // 3.9.0: open the session of a POS machine
 		permissions.addAll(CART_PERMISSIONS); // 3.6.0: removing a cart line, emptying the cart
 		permissions.addAll(RETURN_TYPE_PERMISSIONS); // 3.9.1: a return in cash, as a voucher
@@ -402,6 +403,15 @@ public class ZZDataInitializer {
 	 */
 	static final Set<String> CASH_MOVEMENT_PERMISSIONS = new HashSet<>(
 			Arrays.asList(BadgePermission.CASH_MOVEMENT.key()));
+
+	/**
+	 * 3.12.0, the linked offers: the right to return another line of a ticket while the gift of a linked offer is not
+	 * returned (till:return-with-gift). ADMIN and RESPONSIBLE of a new store database; those of a database of before get it from
+	 * db/3.12.0/update.sql, section return-with-gift-right, once. Never given back at a start, to ADMIN either: a right the
+	 * store took away stays away. Never the cashier's by default: the responsible's badge is asked.
+	 */
+	static final Set<String> GIFT_RETURN_PERMISSIONS = new HashSet<>(
+			Arrays.asList(BadgePermission.RETURN_WITH_GIFT.key()));
 
 	/**
 	 * 3.9.0, "passation de caisse" step 3: open the session of a POS machine (MachineSessionAPI, and the opening from the
@@ -754,6 +764,7 @@ public class ZZDataInitializer {
 	static {
 		RESPONSIBLE_PERMISSIONS.addAll(TILL_PERMISSIONS); // step C: a role of a store only
 		RESPONSIBLE_PERMISSIONS.addAll(CASH_MOVEMENT_PERMISSIONS); // 3.2.0, POS machines step 5 (not the cashier's)
+		RESPONSIBLE_PERMISSIONS.addAll(GIFT_RETURN_PERMISSIONS); // 3.12.0 (not the cashier's)
 		RESPONSIBLE_PERMISSIONS.add(OPEN_MACHINE_SESSION_PERMISSION); // 3.9.0: not the cashier's
 		RESPONSIBLE_PERMISSIONS.addAll(CART_PERMISSIONS); // 3.6.0: removing a cart line, emptying the cart
 		RESPONSIBLE_PERMISSIONS.addAll(RETURN_TYPE_PERMISSIONS); // 3.9.1: a return in cash, as a voucher

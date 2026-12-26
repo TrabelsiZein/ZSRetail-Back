@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.springframework.stereotype.Component;
 
@@ -23,11 +24,16 @@ import com.digithink.zsretail.core.model.LoyaltyProgramLevel;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.PromotionTarget;
+import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
 import com.digithink.zsretail.core.model.enumeration.PromotionClearance;
+import com.digithink.zsretail.core.model.enumeration.PromotionKind;
+import com.digithink.zsretail.core.model.enumeration.PromotionPartLevel;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.service.GeneralSetupChangeListener;
 import com.digithink.zsretail.core.service.LoyaltyLevels;
+import com.digithink.zsretail.core.service.PromotionLinkedRule;
 import com.digithink.zsretail.core.service.PromotionTargetRule;
+import com.digithink.zsretail.core.utils.PromotionSteps;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -317,8 +323,10 @@ public class AdminEvents implements GeneralSetupChangeListener {
 			return m;
 		}
 		m.put("Nom", p.getName());
-		m.put("Type", p.getPromotionType() == null ? null : p.getPromotionType().name());
-		m.put("Portée", p.getScope() == null ? null : p.getScope().name());
+		// 3.12.0: a progressive promotion and a linked offer by their names, never a code; any other promotion as before
+		PromotionKind kind = PromotionKind.of(p);
+		m.put("Type", kind != null ? kind.getLabel() : p.getPromotionType() == null ? null : p.getPromotionType().name());
+		m.put("Portée", kind == PromotionKind.LINKED ? "articles de l'offre" : p.getScope() == null ? null : p.getScope().name());
 		m.put("Article", p.getItem() != null ? p.getItem().getItemCode() : p.getNavItemNo());
 		m.put("Famille", p.getItemFamily() == null ? null : String.valueOf(p.getItemFamily().getId()));
 		m.put("Sous-famille", p.getItemSubFamily() == null ? null : String.valueOf(p.getItemSubFamily().getId()));
@@ -333,10 +341,32 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		}
 		m.put("Quantité minimum", p.getMinimumQuantity() == null ? null : String.valueOf(p.getMinimumQuantity()));
 		m.put("Montant minimum", money(p.getMinimumAmount()));
-		m.put("Avantage", p.getBenefitType() == null ? null : p.getBenefitType().name());
+		m.put("Avantage", kind == PromotionKind.PROGRESSIVE ? "un % par pièce"
+				: kind == PromotionKind.LINKED ? p.getBenefitType() == PromotionBenefitType.FREE_QUANTITY ? "une pièce offerte" : "un % sur une pièce"
+						: p.getBenefitType() == null ? null : p.getBenefitType().name());
 		m.put("Remise %", number(p.getDiscountPercentage()));
 		m.put("Remise", money(p.getDiscountAmount()));
+		if (Promotion.isPerPiece(p)) { // 3.12.0, topic 4c: only for an amount per piece
+			m.put("Remise par pièce", "oui");
+		}
 		m.put("Quantité offerte", p.getFreeQuantity() == null ? null : String.valueOf(p.getFreeQuantity()));
+		if (Promotion.isLinked(p) && p.getParts() != null) { // 3.12.0: only for a linked offer
+			for (com.digithink.zsretail.core.model.enumeration.PromotionPartRole role
+					: com.digithink.zsretail.core.model.enumeration.PromotionPartRole.values()) {
+				String listed = p.getParts().stream().filter(part -> part.getPart() == role)
+						.map(part -> PART_LEVELS.get(part.getLevel()) + " " + part.getCode()).sorted().collect(Collectors.joining(", "));
+				m.put(role == com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT ? "Articles du cadeau"
+						: role == com.digithink.zsretail.core.model.enumeration.PromotionPartRole.BUY_2 ? "Articles à acheter avec"
+								: "Articles à acheter", listed.isEmpty() ? null : listed);
+			}
+			m.put("Libellé du cadeau", p.getGiftLabel());
+		}
+		// 3.12.0, topic 3: only for a progressive promotion
+		if (p.getProgressiveSteps() != null) {
+			m.put("Paliers", steps(p) + (p.getProgressiveAfterLast()
+					== com.digithink.zsretail.core.model.enumeration.PromotionAfterLast.KEEP_LAST ? ", puis le dernier %"
+							: ", puis on recommence"));
+		}
 		m.put("Du", p.getStartDate() == null ? null : p.getStartDate().format(DAY));
 		m.put("Au", p.getEndDate() == null ? null : p.getEndDate().format(DAY));
 		// 3.11.0: only for a promotion with an extra discount
@@ -361,6 +391,18 @@ public class AdminEvents implements GeneralSetupChangeListener {
 		}
 		return m;
 	}
+
+	/** "2e pièce 10 %, 3e pièce 30 %". */
+	private static String steps(Promotion p) {
+		PromotionSteps steps = PromotionSteps.of(p);
+		return steps == null ? p.getProgressiveSteps() : IntStream.rangeClosed(2, steps.last())
+				.mapToObj(piece -> piece + "e pièce " + number(steps.percentageOf(piece)) + " %").collect(Collectors.joining(", "));
+	}
+
+	private static final Map<PromotionPartLevel, String> PART_LEVELS = Map.of(PromotionPartLevel.ITEM, "article",
+			PromotionPartLevel.NAV_ITEM, "article ERP", PromotionPartLevel.ITEM_FAMILY, "famille",
+			PromotionPartLevel.ITEM_SUBFAMILY, "sous-famille", PromotionPartLevel.SECTION, "section",
+			PromotionPartLevel.CATEGORY, "catégorie", PromotionPartLevel.DIVISION, "division");
 
 	public void promotionSaved(Map<String, String> before, Promotion p) {
 		run("PROMOTION_SAVED", () -> saved(EventCode.PROMOTION_SAVED, p.getId(), "Promotion " + text(p.getCode()), before,

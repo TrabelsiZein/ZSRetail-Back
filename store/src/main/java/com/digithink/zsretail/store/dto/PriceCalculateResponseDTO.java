@@ -75,13 +75,19 @@ public class PriceCalculateResponseDTO {
 	 */
 	private Boolean acrossLines;
 
-	/** 3.10.0, F2: true when this price comes from a promotion for loyalty members (the till marks the line); else absent. */
+	/**
+	 * 3.10.0, F2: true when this price comes from a promotion for loyalty members (the till marks the line); else absent. 3.12.0: on
+	 * a line with a gift at a percentage, the price of its other pieces.
+	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Boolean memberPrice;
 
 	// 3.6.0, conventions step 2, part B2: each field only when set (a call without a card answers the JSON of before)
 
-	/** This line's price comes from a promotion reserved to this convention (run 2 beat the public price). */
+	/**
+	 * This line's price comes from a promotion reserved to this convention (run 2 beat the public price). 3.12.0: or, on a line with
+	 * a gift at a percentage (promotionId: the offer), the price of its other pieces: the line counts for the card's limit.
+	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Long conventionId;
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -115,4 +121,30 @@ public class PriceCalculateResponseDTO {
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Double promotionExtraPercentage;
+
+	/**
+	 * 3.12.0, topic 3: a line a progressive promotion takes: its pieces by percentage, the highest first ("1 piece at 30 %, 1
+	 * at 10 %"), for the screen only. The line's discount is discountAmount, one amount for the line, VAT included (absent
+	 * when every piece of the line is at 0 %); no discountPercentage. Absent for every other line.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private java.util.List<PromotionStepDTO> promotionSteps;
+
+	/**
+	 * 3.12.0, topic 4c: a line at a fixed amount per piece: that amount for one piece, for the screen only ("5 per piece"). The
+	 * line's discount is discountAmount, one amount for the line: the amount on each of its paid pieces, the remise
+	 * supplémentaire in it. Absent for every other line.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double discountAmountPerPiece;
+
+	/**
+	 * 3.12.0, the linked offers: the pieces of this line that are the gift of a linked offer. Free: they are in freeQuantity,
+	 * under freePromotionId. At a percentage (giftPercentage): the line's discountAmount holds it, one amount for the line under
+	 * the offer's promotionId, with what the line's other pieces take off. Absent for every other line.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Integer giftQuantity;
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Double giftPercentage;
 }

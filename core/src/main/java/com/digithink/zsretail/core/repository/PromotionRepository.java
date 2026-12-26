@@ -184,31 +184,46 @@ public interface PromotionRepository extends _BaseRepository<Promotion, Long> {
 
 	/**
 	 * Active cross-product promotions (benefit lands on getItem, or 3.1.0 on any variant of getNavItemNo, instead of
-	 * the purchased product), valid today. Evaluated only by the cart pass.
+	 * the purchased product), valid today. Evaluated only by the cart pass. 3.12.0: and the linked offers (scope LINKED),
+	 * which only the cart pass gives too: the same query, none more for a cart.
 	 */
-	@Query("SELECT p FROM Promotion p WHERE p.active = true AND (p.getItem IS NOT NULL OR p.getNavItemNo IS NOT NULL) "
+	@Query("SELECT p FROM Promotion p WHERE p.active = true AND (p.getItem IS NOT NULL OR p.getNavItemNo IS NOT NULL "
+		+ "OR p.scope = com.digithink.zsretail.core.model.enumeration.PromotionScope.LINKED) "
 		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
 		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today) "
 		+ "ORDER BY p.priority DESC")
 	List<Promotion> findActiveCrossProductPromotions(@Param("today") LocalDate today);
 
 	/**
-	 * 3.6.0, conventions step 2, part B2: the active promotions reserved to a convention, valid today (on
-	 * ix_promotion_convention). None: the engine's run 2 is skipped (the ticket priced as without the convention).
+	 * What the two lists below read with each promotion, in their one query: its targets and its own item, family, sub-family,
+	 * catégorie and section, so that the engine matches them to the cart's items without a query more (a promotion comes
+	 * once per target: the engine keeps each once).
 	 */
-	@Query("SELECT count(p) FROM Promotion p WHERE p.active = true AND p.conventionId = :conventionId "
+	String WITH_ITS_TARGETS = "SELECT p FROM Promotion p LEFT JOIN FETCH p.targets LEFT JOIN FETCH p.item i "
+		+ "LEFT JOIN FETCH i.itemFamily LEFT JOIN FETCH i.itemSubFamily LEFT JOIN FETCH p.itemFamily "
+		+ "LEFT JOIN FETCH p.itemSubFamily LEFT JOIN FETCH p.itemCategory LEFT JOIN FETCH p.itemSection ";
+
+	/**
+	 * 3.6.0, conventions step 2, part B2: the active promotions reserved to a convention, valid today (on
+	 * ix_promotion_convention). None: the engine's run 2 is skipped (the ticket priced as without the convention). 3.12.0,
+	 * topic 3 (A1): the promotions themselves, where a count was read: run 2 takes them from this list.
+	 */
+	@Query(WITH_ITS_TARGETS + "WHERE p.active = true AND p.conventionId = :conventionId "
 		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
-		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today)")
-	long countActiveReservedTo(@Param("conventionId") Long conventionId, @Param("today") LocalDate today);
+		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today) "
+		+ "ORDER BY p.priority DESC")
+	List<Promotion> findActiveReservedTo(@Param("conventionId") Long conventionId, @Param("today") LocalDate today);
 
 	/**
 	 * 3.10.0, promotions for loyalty members, B3: the active promotions for members, valid today. None: the engine's member
-	 * run is skipped, the member not even read (the ticket priced as without it).
+	 * run is skipped, the member not even read (the ticket priced as without it). 3.12.0, topic 3 (A1): the promotions
+	 * themselves, where a count was read: the member run takes them from this list.
 	 */
-	@Query("SELECT count(p) FROM Promotion p WHERE p.active = true AND p.memberOnly = true "
+	@Query(WITH_ITS_TARGETS + "WHERE p.active = true AND p.memberOnly = true "
 		+ "AND (p.startDate IS NULL OR p.startDate <= :today) "
-		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today)")
-	long countActiveForMembers(@Param("today") LocalDate today);
+		+ "AND (p.endDate   IS NULL OR p.endDate   >= :today) "
+		+ "ORDER BY p.priority DESC")
+	List<Promotion> findActiveForMembers(@Param("today") LocalDate today);
 
 	/** 3.10.0: {promotion id, items of its group, ERP item numbers of its group}, without reading them (the list page). */
 	@Query("SELECT p.id, size(p.groupItems), size(p.groupNavItemNos) FROM Promotion p WHERE p.id IN :ids")

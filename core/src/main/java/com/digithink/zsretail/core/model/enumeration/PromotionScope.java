@@ -19,7 +19,12 @@ public enum PromotionScope {
 	DIVISION("Division"),
 	/** Every item, no target. Least specific item-level scope: used only when no other scope matched. */
 	ALL_ITEMS("All Items"),
-	CART("Cart");
+	CART("Cart"),
+	/**
+	 * 3.12.0, the linked offers (docs/modules/promotion.md, "Linked offers"): the articles to buy and the articles the gift is
+	 * taken from are in Promotion.parts, never in the columns of the other scopes: no query of a level returns such a promotion.
+	 */
+	LINKED("Linked Offer");
 
 	private final String displayName;
 

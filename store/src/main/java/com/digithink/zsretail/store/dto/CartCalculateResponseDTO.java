@@ -73,4 +73,11 @@ public class CartCalculateResponseDTO {
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private ConventionLimitDTO conventionLimit;
+
+	/**
+	 * 3.12.0, the linked offers the cart buys ("for N pieces of A, one piece of B"): what each gave, what is still to add, what
+	 * holds a gift back. Absent without one: the answer of before.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_EMPTY)
+	private List<LinkedOfferDTO> linkedOffers;
 }

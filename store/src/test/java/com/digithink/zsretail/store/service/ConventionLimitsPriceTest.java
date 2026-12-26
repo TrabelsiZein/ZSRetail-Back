@@ -154,6 +154,77 @@ class ConventionLimitsPriceTest {
 		return out;
 	}
 
+	@Test
+	@DisplayName("3.12.0: a free gift of a linked offer on a convention's line: 160 for 3 pieces at 100 -20 %, one free; with 80 left of the"
+			+ " month's amount, half of the convention's discount on the 2 paid pieces: 180, never on the free one")
+	void giftOnAConventionLine() throws Exception {
+		f.item(1, f1, 100.0 / 1.19);
+		f.item(3, PromotionEngineFixture.family(2, "F2"), 40.0 / 1.19);
+		reserved(f.onItem(f.percent("R-20", PromotionScope.ITEM, 20), 1));
+		com.digithink.zsretail.core.model.Promotion offer = f.linked("GIFT", 1, null);
+		f.part(offer, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.BUY,
+				com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I3");
+		f.part(offer, com.digithink.zsretail.core.model.enumeration.PromotionPartRole.GIFT,
+				com.digithink.zsretail.core.model.enumeration.PromotionPartLevel.ITEM, "I1");
+		CartCalculateRequestDTO.CartItemDTO[] lines = { line(3, 1, 40.0 / 1.19), line(1, 3, 100.0 / 1.19) };
+		CartCalculateResponseDTO cart = cart(340.0, lines);
+		assertEquals(40.0 + 160, f.paid(cart, lines), 1e-9);
+		assertEquals("MIN-SANTE", cart.getLineResults().get(1).getConventionCode());
+		limits(null, null, 80.0);
+		CartCalculateResponseDTO capped = cart(340.0, lines);
+		assertEquals(40.0 + 180, f.paid(capped, lines), 1e-9);
+		assertEquals(20.0, capped.getLineResults().get(1).getDiscountAmount(), 1e-9);
+		assertEquals(80.0, capped.getLineResults().get(1).getConventionAmount(), 1e-9);
+		assertEquals(1, capped.getLineResults().get(1).getFreeQuantity());
+
+		// the gift at -50 %: 80 + 80 + 50 with the convention's, 100 + 100 + 50 without
+		offer.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.PERCENTAGE_DISCOUNT);
+		offer.setDiscountPercentage(50.0);
+		limits(null, null, null);
+		CartCalculateResponseDTO percentage = cart(340.0, lines);
+		assertEquals(40.0 + 210, f.paid(percentage, lines), 1e-9);
+		assertEquals("MIN-SANTE " + offer.getId(), percentage.getLineResults().get(1).getConventionCode() + " "
+				+ percentage.getLineResults().get(1).getPromotionId());
+		limits(null, null, 1000.0);
+		assertEquals(210.0, cart(340.0, lines).getLineResults().get(1).getConventionAmount(), 1e-9);
+		limits(null, null, 105.0);
+		capped = cart(340.0, lines);
+		assertEquals(40.0 + 230, f.paid(capped, lines), 1e-9, "half of the convention's 40 on the two others, the gift's 50 whole");
+		assertEquals(105.0, capped.getLineResults().get(1).getConventionAmount(), 1e-9);
+	}
+
+	@Test
+	@DisplayName("3.12.0: a \"buy A, get B\" on a convention's line, the same amounts: one free of 3: 160, one at -50 %: 210; the amount that counts"
+			+ " is said without a limit too, for the save; 105 left of the month's amount: 230")
+	void buyGetOnAConventionLine() throws Exception {
+		f.item(1, f1, 100.0 / 1.19);
+		f.item(3, PromotionEngineFixture.family(2, "F2"), 40.0 / 1.19);
+		Promotion twenty = reserved(f.onItem(f.percent("R-20", PromotionScope.ITEM, 20), 1));
+		Promotion offer = f.onItem(f.free("A->B", PromotionScope.ITEM, 1, 1), 3);
+		offer.setGetItem(f.items.get(1L));
+		CartCalculateRequestDTO.CartItemDTO[] lines = { line(3, 1, 40.0 / 1.19), line(1, 3, 100.0 / 1.19) };
+		CartCalculateResponseDTO free = cart(340.0, lines);
+		assertEquals(40.0 + 160, f.paid(free, lines), 1e-9);
+		assertEquals(twenty.getId() + " 1 " + offer.getId() + " 1", free.getLineResults().get(1).getPromotionId() + " "
+				+ free.getLineResults().get(1).getConventionId() + " " + free.getLineResults().get(1).getFreePromotionId() + " "
+				+ free.getLineResults().get(1).getFreeQuantity());
+		assertNull(free.getLineResults().get(1).getConventionAmount(), "its promotion is the convention's: the save knows it");
+		offer.setBenefitType(com.digithink.zsretail.core.model.enumeration.PromotionBenefitType.PERCENTAGE_DISCOUNT);
+		offer.setDiscountPercentage(50.0);
+		offer.setFreeQuantity(null);
+		CartCalculateResponseDTO half = cart(340.0, lines);
+		assertEquals(40.0 + 210, f.paid(half, lines), 1e-9);
+		assertEquals(offer.getId() + " 1 210.0", half.getLineResults().get(1).getPromotionId() + " "
+				+ half.getLineResults().get(1).getConventionId() + " " + half.getLineResults().get(1).getConventionAmount());
+		assertNull(half.getLineResults().get(0).getConventionAmount());
+		assertNull(f.engine.calculateCartPromotion(340.0, Arrays.asList(lines), codes(), null, null).getLineResults().get(1)
+				.getConventionAmount());
+		limits(null, null, 105.0);
+		CartCalculateResponseDTO capped = cart(340.0, lines);
+		assertEquals(40.0 + 230, f.paid(capped, lines), 1e-9);
+		assertEquals(105.0, capped.getLineResults().get(1).getConventionAmount(), 1e-9);
+	}
+
 	// ─── A limit reached: public prices, the card kept ───────────────
 
 	@Test
