@@ -48,8 +48,8 @@ import com.digithink.zsretail.store.service.PromotionReads.Reads;
  * <li>An offer counts the whole pieces of the lines of A, whatever those lines take, and gives one piece of B for each N of
  * them. A piece is never both bought and given by one offer: where A and B share articles, a piece is given only when the
  * pieces left still buy it (60 + 40 + 30 of one group, N = 2: the piece at 30).</li>
- * <li>The gift is the cheapest piece of B by what it pays without the offer, then by the item: never by its place in the
- * cart. Never on a line an "N+M", a progressive promotion, a "buy A, get B" or another offer has: the next cheapest piece
+ * <li>The gift is the cheapest piece of B by what the customer pays for it without the offer, its discount typed by hand in it
+ * (between two at one price, the typed one), then by the item: never by its place in the cart. Never on a line an "N+M", a progressive promotion, a "buy A, get B" or another offer has: the next cheapest piece
  * then. A line with a discount typed by hand is not passed over: when its piece is the cheapest there is no gift
  * (TYPED_DISCOUNT), the discount must be taken off first.</li>
  * <li>A free gift: the other pieces of its line keep their price, the member's or the convention's too (one discount per
@@ -241,7 +241,8 @@ final class PromotionGifts {
 		Map<CartLine, Long> worth = new HashMap<>(); // what a piece of the line pays without any offer, in millimes
 		for (CartLine line : lines) {
 			if (line.pieces() > 0) {
-				worth.put(line, Math.round(paidTtc(prices.get(line).answer, line.item, line.quantity) * 1000 / line.pieces()));
+				worth.put(line, line.manual && line.typed != null ? Math.round(counted(line, null) / (double) line.pieces())
+						: Math.round(paidTtc(prices.get(line).answer, line.item, line.quantity) * 1000 / line.pieces()));
 			}
 		}
 		Set<CartLine> holding = new HashSet<>(); // the lines that hold the gift of an offer
@@ -266,7 +267,8 @@ final class PromotionGifts {
 			Set<CartLine> holding) {
 		return lines.stream().filter(line -> line.pieces() > 0 && !holding.contains(line) && !taken(found.get(line))
 				&& offer.reaches(PromotionPartRole.GIFT, line.item))
-				.sorted(Comparator.comparingLong((CartLine line) -> worth.get(line)).thenComparingInt(line -> line.index))
+				.sorted(Comparator.comparingLong((CartLine line) -> worth.get(line)).thenComparing(line -> !line.manual)
+						.thenComparingInt(line -> line.index))
 				.collect(Collectors.toList());
 	}
 

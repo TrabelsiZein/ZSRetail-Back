@@ -211,11 +211,24 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   N, get M free", "from N pieces" and the progressive promotion. Before, a cart that held one item only priced each of its lines
   alone (rule 6a of 3.1.0). **Amounts that move**, only on a ticket of one item on two lines or more: "2+1" on lines of 2 and 1
   pieces at 100 pays 200 (300 before), "from 3 pieces, 10 %" 270 (300), the progressive promotion 2:10, 3:30, 4:40 on 2 + 2
-  pieces 320 (380); one goes **up**: "2+1" on an item with an ERP discount of 40 % pays 200 (180 before), as one line of 3 pieces
-  does. Such a cart is priced as the same lines in a cart with another item. The price call of a line whose item is on another
+  pieces 320 (380). Some go **up**, for one reason: the lines reach together a promotion that comes before the one each had (on
+  the item before on every item, a higher priority, an "N+M" before an ERP discount): "2+1" on an item with an ERP discount of 40 %
+  pays 200 (180 before), 5 % from 4 pieces on an item at 60 with 30 % on everything, lines of 1 and 3 pieces, 228 (168); as one
+  line of all the pieces does, never more. Such a cart is priced as the same lines in a cart with another item. The price call of a line whose item is on another
   line too keeps that other line (it stood for both before): the line asked is the first of its item with the quantity asked. A
   cart of one line: nothing moves; without a promotion counted by pieces: the same answers and the same queries
   (`PromotionOneItemLinesTest`; `docs/deploy-note.md`, "One item on several lines of a ticket").
+- **Linked offers, the order of the lines with a typed discount**: the cheapest piece is chosen by what the customer pays for it, the
+  typed discount in it, then by a rule that never reads the place in the cart (A at 30, "3 of A, one A free", 2 pieces with 4 typed
+  off and 2 without: 116 in any order, no gift, the article named; 86 in one order before). A piece of a dearer article that its typed
+  discount makes the cheapest now keeps the gift from the others (80 with 40 typed and 50: no gift). The till sends
+  `manualDiscountAmount`, as for the offers by amount.
+- **The member's or the convention's price takes a line out of an "N+M" also when its ERP discount is as good**: 3 at 25, "1+1", the
+  members' 40 %, the ERP's 40 %: 45 (50 before), 37.500 with the ERP at 50 %. Only a ticket with a member or a card, only less; the
+  ERP discount alone changes nothing (50) (`docs/modules/promotion.md`).
+- **A return of a part of a line that holds a gift at a percentage asks `RETURN_WITH_GIFT`** (3 x 60, one at -50 %, pay 150: 2 given
+  back left the customer the reduced piece); the whole line does not. The same for an exchange and for a ticket of another store
+  (`docs/modules/badge-permissions.md`).
 - **"headoffice" in every French text**, instead of the word used until now: the events of the journal, the messages, the names of the
   rights in the events, the release note of 3.12.0, the exchange guide. No key, table or configuration line is renamed; the old
   events and the release notes of older versions keep their text. `HeadOfficeWordGuardTest` keeps the old word out.

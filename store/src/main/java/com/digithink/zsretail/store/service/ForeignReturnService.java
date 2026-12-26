@@ -465,9 +465,9 @@ public class ForeignReturnService {
 		if (codes.isEmpty() || promotionRepository == null) {
 			return false;
 		}
-		Set<String> linked = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+		Map<String, com.digithink.zsretail.core.model.Promotion> linked = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 		promotionRepository.findByCodeIn(codes).stream().filter(com.digithink.zsretail.core.model.Promotion::isLinked)
-				.forEach(promotion -> linked.add(promotion.getCode()));
+				.forEach(promotion -> linked.put(promotion.getCode(), promotion));
 		if (linked.isEmpty()) {
 			return false;
 		}
@@ -479,7 +479,7 @@ public class ForeignReturnService {
 		}
 		List<GiftReturnRule.Line> lines = new ArrayList<>();
 		for (ForeignTicketDTO.Line line : ticket.getLines()) {
-			lines.add(new GiftReturnRule.Line(line.getPromotionCode() != null && linked.contains(line.getPromotionCode()),
+			lines.add(new GiftReturnRule.Line(line.getPromotionCode() == null ? null : linked.get(line.getPromotionCode()),
 					line.getQuantity(), line.getReturnedQuantity(), now.get(line.getLineNo())));
 		}
 		return GiftReturnRule.asksRight(lines);

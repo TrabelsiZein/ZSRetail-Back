@@ -3,6 +3,7 @@ package com.digithink.zsretail.store.service;
 import static com.digithink.zsretail.store.service.PromotionEngineFixture.codes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -532,6 +533,85 @@ class PromotionLinkedEngineTest {
 		} catch (Exception e) {
 			return String.valueOf(value);
 		}
+	}
+
+	/** A line with a discount typed by hand: what it takes off, VAT included; null: the till did not say it. */
+	private CartItemDTO typed(CartItemDTO line, Double off) {
+		line.setManualDiscount(true);
+		line.setManualDiscountAmount(off);
+		return line;
+	}
+
+	@Test
+	@DisplayName("A at 30, \"3 of A, one A free\", 2 pieces with 4 typed off and 2 without: 116 in any order of the lines, no gift, and the"
+			+ " article is named: the cheapest piece is the one the customer pays the least, its typed discount in it")
+	void typedDiscountOnOneOfTwoLinesOfAnArticle() {
+		Promotion p = f.linked("3A-A", 3, null);
+		f.part(p, PromotionPartRole.BUY, PromotionPartLevel.ITEM, "I3");
+		f.part(p, PromotionPartRole.GIFT, PromotionPartLevel.ITEM, "I3");
+		for (Double off : new Double[] { 4.0, null }) { // not said: the typed line all the same
+			for (boolean typedFirst : new boolean[] { true, false }) {
+				CartItemDTO typed = typed(line(3, 2), off), plain = line(3, 2);
+				CartItemDTO[] lines = typedFirst ? new CartItemDTO[] { typed, plain } : new CartItemDTO[] { plain, typed };
+				CartCalculateResponseDTO cart = cart(lines);
+				String where = off + ", typed first " + typedFirst;
+				assertEquals(116.0, f.paid(cart, lines) - 4, 1e-9, where);
+				LinkedOfferDTO said = cart.getLinkedOffers().get(0);
+				assertEquals(0, said.getGiven(), where);
+				assertEquals(1, said.getTypedDiscount(), where);
+				assertEquals(3L, said.getTypedDiscountItemId(), where);
+				assertNotNull(said.getTypedDiscountItemName(), where);
+			}
+		}
+	}
+
+	@Test
+	@DisplayName("A discount typed on a dearer article makes its piece the cheapest: no gift; on the dearest one it changes nothing")
+	void typedDiscountMakesThePieceTheCheapest() {
+		aGivesB(2, null); // B: 80 and 50
+		CartItemDTO[] lines = { line(1, 1), line(2, 1), typed(line(4, 1), 40.0), line(5, 1) };
+		assertEquals(230.0, paid(lines), 1e-9, "80 less 40 is below 50: that piece is the gift's, no gift");
+		assertEquals(4L, cart(lines).getLinkedOffers().get(0).getTypedDiscountItemId());
+		CartItemDTO[] less = { line(1, 1), line(2, 1), typed(line(4, 1), 10.0), line(5, 1) };
+		assertEquals(180.0, paid(less), 1e-9, "70 is above 50: the piece at 50 is free");
+		assertEquals(1, cart(less).getLinkedOffers().get(0).getGiven());
+	}
+
+	/** One article at this price, alone in its world. */
+	private void alone(double price) throws Exception {
+		f = new PromotionEngineFixture();
+		f.item(1, null, price / 1.19);
+	}
+
+	private void givesItself(String code, int n, Double percentage) {
+		Promotion p = f.linked(code, n, percentage);
+		f.part(p, PromotionPartRole.BUY, PromotionPartLevel.ITEM, "I1");
+		f.part(p, PromotionPartRole.GIFT, PromotionPartLevel.ITEM, "I1");
+	}
+
+	@Test
+	@DisplayName("The accepted limit (promotion.md, \"Linked offers\"): a line is in a promotion whole and holds the gift of one offer: with several"
+			+ " offers at once, the same article on one line or on two may pay 240 or 230, 240 or 400; never more than without the offer")
+	void oneLineOrTwoWithSeveralOffers() throws Exception {
+		alone(50);
+		givesItself("L1", 3, 20.0);
+		givesItself("L2", 2, 20.0);
+		assertEquals(240.0, paid(line(1, 5)), 1e-9, "one line: the gift of one offer");
+		assertEquals(230.0, paid(line(1, 3), line(1, 2)), 1e-9, "two lines: one gift each");
+		assertEquals(230.0, paid(line(1, 2), line(1, 3)), 1e-9);
+
+		alone(100);
+		Promotion free = f.free("3+1", PromotionScope.ALL_ITEMS, 3, 1);
+		Promotion from = f.percent("FROM3", PromotionScope.ALL_ITEMS, 20);
+		from.setPromotionType(com.digithink.zsretail.core.model.enumeration.PromotionType.QUANTITY_PROMOTION);
+		from.setMinimumQuantity(3);
+		assertEquals(480.0, paid(line(1, 6)), 1e-9, "without a linked offer");
+		assertEquals(480.0, paid(line(1, 1), line(1, 5)), 1e-9, "without a linked offer: the line of 5 in the 3+1 (400) + 80");
+		assertEquals(free.getId(), cart(line(1, 1), line(1, 5)).getLineResults().get(1).getPromotionId());
+		givesItself("L1", 1, null);
+		assertEquals(240.0, paid(line(1, 6)), 1e-9, "one line at 20 %: 3 pieces free, 3 at 80");
+		assertEquals(400.0, paid(line(1, 1), line(1, 5)), 1e-9, "two lines: the line of 5 is the 3+1's, the piece alone is free");
+		assertEquals(400.0, paid(line(1, 5), line(1, 1)), 1e-9);
 	}
 
 	// ─── Helpers ───────────────────────────────────────────────────

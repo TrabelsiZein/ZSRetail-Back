@@ -204,6 +204,28 @@ class PromotionReviewCartsTest {
 	}
 
 	@Test
+	@DisplayName("3 at 25, \"1+1\", the member's 40 %: 45, with an ERP discount as good (40 %) or not (30 %) too; the ERP's alone never takes the"
+			+ " line out: 50")
+	void theMembersPriceBesideAnErpDiscountAsGood() throws Exception {
+		member();
+		item(X, 25, 0);
+		f.free("1+1", PromotionScope.ALL_ITEMS, 1, 1);
+		Promotion members = f.percent("40 % members", PromotionScope.ALL_ITEMS, 40);
+		members.setMemberOnly(true);
+		for (double erp : new double[] { 0, 30, 40 }) {
+			f.erpDiscount.put(X, erp);
+			assertEquals(45, total(1L, line(X, 3)), "ERP " + erp);
+			assertEquals(50, total(null, line(X, 3)), "nobody, ERP " + erp);
+		}
+		f.erpDiscount.put(X, 50.0); // the member's 45 takes the line out of the "1+1", then it pays its best price
+		assertEquals(37.5, total(1L, line(X, 3)));
+		assertEquals(50, total(null, line(X, 3)));
+		members.setDiscountPercentage(20.0); // 60 at the member's price: the "1+1" stays, whatever the ERP gives
+		f.erpDiscount.put(X, 40.0);
+		assertEquals(50, total(1L, line(X, 3)));
+	}
+
+	@Test
 	@DisplayName("Point 7: 8 lines, a \"buy A, get B\", a \"2+1\" and a percentage: 950.801")
 	void eightLines() {
 		double[] prices = { 150, 40, 100, 33.45, 33.45, 40, 40, 33.45 };

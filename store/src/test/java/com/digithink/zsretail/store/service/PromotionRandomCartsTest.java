@@ -340,6 +340,20 @@ class PromotionRandomCartsTest {
 	}
 
 	@Test
+	@DisplayName("ERP prices and discounts with a member and a card: the member's or the convention's price takes a line out of an \"N+M\" with an"
+			+ " ERP discount as good or better too, the ERP's alone never: the total of the calculator that tries everything")
+	void erpLinesWithAMemberAndACard() throws Exception {
+		erp = true;
+		others = true;
+		againstCalculator(91, 2500, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+		severalFree = true;
+		againstCalculator(92, 1000, random -> 2 + random.nextInt(3), random -> 2 + random.nextInt(3));
+		severalFree = false;
+		progressive = true;
+		againstCalculator(93, 1500, random -> 2 + random.nextInt(3), random -> 1 + random.nextInt(4));
+	}
+
+	@Test
 	@DisplayName("Topic 3, progressive promotions among the others: the lowest total the rules allow, as the calculator that tries"
 			+ " everything finds it; with ERP prices and discounts; with a member and a card; all of the same level and priority")
 	void progressivePromotions() throws Exception {
@@ -566,7 +580,7 @@ class PromotionRandomCartsTest {
 			if (!erp) {
 				assertSaved(answer, lines, "cart " + n + ": " + cart(lines));
 			}
-			long expected = CartCalculator.paid(lines.stream().map(l -> {
+			java.util.TreeSet<Long> expected = CartCalculator.paid(lines.stream().map(l -> {
 				int id = l.getItemId().intValue();
 				return new CartCalculator.Line(id, l.getQuantity().intValue(), Math.round(f.items.get(l.getItemId()).getUnitPrice() * 1000),
 						f.erpDiscount.containsKey(l.getItemId()) ? f.erpDiscount.get(l.getItemId()).intValue() : f.itemDiscounts.stream()
@@ -574,8 +588,8 @@ class PromotionRandomCartsTest {
 						l.isManualDiscount(), f.erpDiscount.containsKey(l.getItemId()) || f.salesPrice.containsKey(l.getItemId()));
 			}).collect(Collectors.toList()), f.promotions.stream().map(this::offer).collect(Collectors.toList()));
 			double total = total(answer, lines);
-			if (Math.round(total * 1000) != expected) {
-				wrong.add("cart " + n + ": " + total + ", the calculator " + expected / 1000.0 + ": " + cart(lines));
+			if (!expected.contains(Math.round(total * 1000))) {
+				wrong.add("cart " + n + ": " + total + ", the calculator " + expected + ": " + cart(lines));
 			}
 			carts++;
 			free += answer.getLineResults().stream().anyMatch(r -> freeOffer(r.getPromotionId())) ? 1 : 0;
