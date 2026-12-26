@@ -250,8 +250,22 @@ gone by then. Labels: `admin.sessionReport.*`, fr, en, ar (de and pt removed in 
 - CONTRÔLE and the verification per method: two lines per method (the name, then the amounts in three columns of a
   third of the width each under a header line "Attendu / Compté / Écart"; "Attendu" only on a ticket X), 12 px; the
   name beside three amounts did not fit 80 mm.
-- The admin page: a button in the session details of `SessionHistory.vue`, "Imprimer ticket X" for an open session,
+- The admin page: a button in the session details (`SessionDetailsModal.vue`, for Sessions and Écarts de caisse), "Imprimer ticket X" for an open session,
   "Imprimer ticket Z" otherwise (`admin.sessionReport.printX` / `printZ`).
+
+## Session details (3.13.0)
+
+One display for the store and the headoffice: `components/admin/sessions/SessionDetails.vue`, in the frame of the ticket details
+(`DetailsModal.vue`).
+
+- Tabs on the left (Paiements, Caissiers, Mouvements, Billets et pièces, Tiroir), each only when it has content.
+- On the right, the figures and the final difference, or the responsible's form for a session to close; the tab "Ventes et contrôle" then
+  holds the figures.
+- The responsible's columns and the final difference appear only after their closing. An open session has no colour of the lines "in the
+  system but not counted": nothing is counted yet.
+- Every amount goes through `SessionAmount.vue`, which hides it without "Voir montants session"; the tab "Billets et pièces" is then not
+  shown, even if the back end sent the counts.
+- Check: `tools/session-details-check.mjs` (front).
 
 ## The cashier's closing ticket (step 2)
 

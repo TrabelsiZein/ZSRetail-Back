@@ -486,7 +486,10 @@ anything else alphabetically; the ERP's `sizeOrder` is not used); a cell with `d
 **The variants window** (3.1.1 enhancements, `StoreOrderVariantsModal.vue`, rules in `store-orders-api.js`, proved by
 `tools/store-orders-check.mjs`):
 
-- **Headers**: a size, colour or choice whose description is empty or shared by another code of the item shows its code
+- **Rows** (3.13.0): the colours, never the choice (before: colour / choice). A second variant of the same size and colour has its own row under
+  its colour, with its item code, so none is hidden; each cell orders its own item. The same rule as the POS variants popup
+  (`colourRows`, used by both; `pos-variants.md`).
+- **Headers**: a size or colour whose description is empty or shared by another code of the item shows its code
   (`dimensionLabels`: belts with three sizes "TAILLE" show 85, 90, 95).
 - **Totals**: a column and a row "Total" (per colour row, per size, in all), live as the cells are typed (`matrixTotals`,
   the cells counted as the footer counts them).
@@ -523,6 +526,8 @@ number, a line's code or name; debounced 400 ms, Enter at once) and keep their f
 page**, the same on both sides: a header card (`OrderHeaderCard`) in three groups, Document (number, store, dates),
 Processing (status, ERP order number, the head office's posting mode and attempts, the messages) and Totals (lines,
 pieces), the note in its own block; the lines (`OrderLinesTable`) with their number in the order and a sortable code.
+3.13.0: the item code is under the name, in the lines and in the cart (it tells apart two variants of the same size and colour); the choice
+is never shown, even on orders saved before (`withoutChoice`).
 
 **NAV's answer** on both order pages (the store's and the head office's): the message on the order in an info box, and
 once a line carries an answer the columns accepted and message; a line accepted below its quantity is highlighted

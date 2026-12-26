@@ -46,6 +46,9 @@ Steps 1 and 2 of the rights of the API. Step 3, the right of each address that c
 - The login page says why, and that the ticket in progress is kept for the same user (`services/signInAgain.js`,
   `services/tokenRefused.js`). Another user signs in: that ticket is emptied, as before. Held tickets are in the database.
 
+3.13.0: a sign-in the server could not take (no answer, 404, 5xx) is no refusal: the login page says "Le serveur ne répond pas" until the
+next try (front `serverSilent`, `tools/server-stopped-check.mjs`).
+
 ## The factory passwords
 
 The passwords given at the installations were the same for every customer, and written in the README (`core.security.FactoryPasswords` has

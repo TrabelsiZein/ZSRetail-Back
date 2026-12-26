@@ -11,6 +11,8 @@ The store's side menu (`src/navigation/vertical/index.js`), in this order: **Tab
 
 ## Admin Management Pages
 - Returns: list with validity, remaining amount, linked tickets, duplicate voucher print.
+- 3.13.0: the details of a ticket, a return (store and headoffice), a sales invoice and a session share one frame, `components/admin/details/DetailsModal.vue`; a new details popup uses it with `libs/details-popup.js`.
+- 3.13.0: a page that says one thing (the server does not answer, an address that does not exist) uses `components/FullPageCard.vue`.
 - Locations: searchable paginated list for admins.
 - General Setup: editable when `readOnly` is false, with modal form and validation.
 - Item Families/Subfamilies: each on dedicated page with CRUD modals and pagination.
