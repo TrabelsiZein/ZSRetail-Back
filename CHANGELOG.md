@@ -4,7 +4,58 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
-## 3.12.0 — in progress (branch `release/3.12.0`, opened from tag `v3.11.0` on 2026-12-22)
+## 3.12.0 — closed 2026-12-26 (branch `release/3.12.0`, tag `v3.12.0`, opened from tag `v3.11.0` on 2026-12-22)
+
+### What 3.12.0 brings, by topic
+Asked by ZEN:
+1. **A discount percentage per item.** Imported from Excel at the headoffice (a percentage or a new price, from a day, to another or
+   permanent) with a preview, its history and its cancellation, and sent to the stores. Shown on the item card and in the lists.
+   Hidden without `itemdiscount.enabled=true` at the headoffice.
+2. **The best price between promotions.** At the same level and priority, the customer pays the lowest amount; the order of the
+   scans no longer changes the total. The priority is still first.
+3. **New promotion offers**: the progressive promotion (2nd piece at 10 %, 3rd at 30 %...), an amount per piece, an advantage on a group
+   of articles (N of A; A + B; a ticket that reaches an amount). **Hidden without `promotion.new-offers.enabled=true`.**
+4. **Managed from the headoffice**, three functions, each hidden by default: the payment methods, the General setup of the stores
+   (36 settings), the sellers and their cards.
+5. **Speed with a large catalogue**: the POS search, the items list, the creation of a store.
+6. **The first choice is no longer written in the description** of a variant.
+
+Security:
+
+7. **The sign-in.** Each installation has its own key; a sign-in ends after 10 hours without activity; a user switched off or whose
+   password changed is refused at once. `admin` and `responsible` replace the password given at the installation.
+8. **The rights of the API.** Every address that changes something has its right in one list. The default only writes in the log.
+
+Corrections:
+
+9. **The POS and the payment page**: "Paiement" and the payment wait for the last calculation; a held ticket keeps its promo codes; a
+   manual ticket discount in % follows the total; the fiscal stamp changed while a ticket is open; a page too old cannot save.
+10. **The return of a ticket with a ticket discount** gives back what the goods were paid, without a part of the fiscal stamp.
+11. **The credit of an exchange** is no longer a false shortage at the closing.
+12. **The promotions report** counts the free pieces, and its turnover no longer has the fiscal stamp.
+
+### Before deployment (a database at 3.11.0)
+In order, in detail and with the prices that change: `docs/deploy-note.md`, "Upgrade from 3.11.0 to 3.12.0".
+1. **The script before the WAR**, on each installation: `db/3.12.0/update.sql` (sqlcmd `-I -f 65001`; in SSMS open it as UTF-8), then the 3.12.0 WAR of
+   the installation's type and the 3.12.0 front, together. It stops, changing nothing, while `APP_VERSION` is not 3.11.0 or
+   3.12.0. **A database that already received an early 3.12.0 must run it again before the new WAR.** It may run any number of times.
+2. **The headoffice first, then every store.** A store still on 3.11.0 does not receive the discounts per item nor the new
+   promotion offers and sells without them; updated, it receives them at its first heartbeat.
+3. **In a store, the store closed**: a cart in progress is lost; a held ticket is kept. Then **every POS page reloaded (F5)** before the
+   first sale: a page of 3.11.0 cannot save a ticket any more.
+4. **Everybody signs in again once**, and `admin` and `responsible` may have to choose a password: tell the customer before.
+5. **Some prices change with no setting touched**, most of them down, a few up: tell the cashiers.
+6. **No line to add for an ordinary customer.** Everything new is hidden or off until its line is written. Never
+   `signin.factory-passwords=true` at a customer's.
+
+### Carried to the next version
+Detail: `docs/roadmap/open-points.md` (branch `release/3.13.0`).
+- A table's bill split right after a quantity was changed pays the quantity saved before: to correct before any customer uses tables.
+- "Failed to load report." in English only on four reports; "Licence requise, Non activée" shown when the server does not answer.
+- A line whose pieces are all free goes to the ERP with a second line of quantity 0: to check with Business Central.
+- A headoffice database restored from a backup: the stores do not follow by themselves.
+
+The steps in detail:
 
 ### Features
 - **Linked offers, back end** (topic 4b): "for N pieces of A, one piece of B free or at a percentage", A and B each a list of
@@ -21,20 +72,19 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   sale save prices such a ticket again (409 `PROMOTION_SALE_PRICE_CHANGED`), a table's bill with one is paid at once. Refused
   at the save: 400 `PROMOTION_LINKED_PART`, `PROMOTION_LINKED_BENEFIT`, `PROMOTION_LINKED_NOT_ALLOWED`. A store below 3.12.0
   never receives one from its headoffice. Nothing moves without one: the recorder is byte for byte the same, no query added to
-  a cart (`docs/modules/promotion.md`, "Linked offers"). No screen yet.
+  a cart (`docs/modules/promotion.md`, "Linked offers").
 - **"A + B gives C free", back end** (topic 5): a linked offer with a second list to buy (parts `BUY_2`): one piece of A and
   one piece of B, two different pieces, give one piece of C, free, once per ticket. 100 + 80 + 30 pay 180, with another piece of
   C at 10: 210, without B: 130; a polo at 40 (in A and in C) + trousers at 80 pay 120, and still 120 with a belt at 30 (C); the
   ticket's promotion after it (10 %: 162). The gift as for every linked offer: the cheapest piece that leaves A and B
-  complete, never on a held line, lost to a typed discount on it. Free only (400 `PROMOTION_LINKED_BENEFIT` otherwise). No
-  screen yet.
+  complete, never on a held line, lost to a typed discount on it. Free only (400 `PROMOTION_LINKED_BENEFIT` otherwise).
 - **"The ticket reaches an amount, one piece of B free or at a percentage", back end** (topic 4a): a linked offer without
   articles to buy, with a `minimumAmount`, once per ticket. The amount is the server's sum of what the lines pay without the
   piece given nor the stamp, before the ticket's promotion. For 200: 120 + 90 + B 30 pay 210; 120 + 60 + B 30 pay 210 without
   gift; 175 + B 30 + B 20 pay 205. After every other linked offer, and each offer given keeps its amount on the final ticket.
   What is missing is told (`linkedOffers[].missingAmount`), as in the promotions of an article (`AMOUNT_NOT_REACHED`). A line with
   a typed discount counts for what it pays: the till sends `manualDiscountAmount` with `manualDiscount` on the cart's line. The
-  form's example knows it (`docs/modules/promotion.md`, "Linked offers"). No DB script, no screen yet.
+  form's example knows it (`docs/modules/promotion.md`, "Linked offers"). No DB script.
 - **For the screens of the linked offers**: `linkedOffers[].keptOwnPriceItemId` and `keptOwnPriceItemName` (the article that kept
   its own price); `secondCondition: true` on the row of an offer "A + B gives C" in "the promotions of an item"; the ids and names of
   articles, and the names of ERP numbers, by list, `POST /item/names`, read only, a logged user; `missingAmount` on the row
@@ -58,7 +108,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   or `CROSS_PRODUCT`); locked once used. The sale save prices such a ticket again and refuses a larger discount (409
   `PROMOTION_SALE_PRICE_CHANGED`). A store below 3.12.0 never receives one from its headoffice (`storesTooOld`). Nothing moves
   without it: the recorder is byte for byte the same, no query added to a cart pass (`docs/modules/promotion.md`, "A fixed
-  amount per piece"). No screen yet.
+  amount per piece").
 - **The progressive promotion, back end** (topic 3, B): a percentage per piece by the piece's number, "2:10;3:30;4:40" (the 2nd
   piece at 10 %, the 3rd at 30 %, the 4th at 40 %), then a new cycle or the last percentage kept. The pieces are counted over all
   the lines of the target, the cheapest pieces get the highest percentages, each line gets one amount: 100 / 80 / 60 / 50 pay 244,
@@ -71,8 +121,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   at once (409 `PROMOTION_SALE_SPLIT`). A store below 3.12.0 never receives one from its head office (`storesTooOld`). The
   return, a held ticket, the receipt, the reports and the ERP export take the line as one with a fixed amount. Nothing moves
   without such a promotion (the recorder: every answer and every query count the same), no query added, the worst cart built
-  120 ms. No screen yet: the form's card and the till's display are the front's step (`docs/modules/promotion.md`, "The
-  progressive promotion").
+  120 ms (`docs/modules/promotion.md`, "The progressive promotion").
 - **A discount percentage per item (ZEN), step B1**: the table `item_discount` (an ERP item number or an item code, a percentage
   with 8 decimals, its dates) and the price calculation. It works with `pos.pricing.enable-sales-price-group` off, as a discount read
   from the ERP: the better one between it and a promotion, a tie keeps the item's
@@ -197,13 +246,6 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   kept in the existing `number_counter` and `ho_number_sequence`, series `VND`, no script; past `VND-900000` a store refuses
   (409 `SELLER_NO_CARD_LEFT`;
   `docs/modules/sellers.md`, "Sellers from the headoffice"). A store without the line is unchanged.
-
-### Before deployment (a database at 3.11.0)
-1. **The head office first, then every store**, each with `db/3.12.0/update.sql` before its 3.12.0 WAR. A store still on 3.11.0
-   does not receive the discounts per item and sells at the full price: `stores-without` names them. Updated, it receives everything
-   at its first heartbeat, without a new import.
-2. **In a store, the back end and the front together, the store closed (the cart in progress is lost), then every POS page reloaded
-   (F5)** (`docs/deploy-note.md`).
 
 ### Enhancements
 - **The first choice is no longer written in the variant description (ZEN)**: "Taille STD / Gris" instead of "Taille STD / Gris /
@@ -412,7 +454,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   holds a row. On a head office also the history of its changes, `ho_item_discount_change`, `ho_item_discount_change_line` and
   `ho_item_discount_change_row` (what a cancellation gives back): **a head office database already at 3.12.0 runs the script again**.
   A change written before that cannot be cancelled.
-- `db/3.12.0/update.sql`: the version check (3.11.0 / 3.12.0), an empty `release-notes` section and `APP_VERSION` 3.12.0.
+- `db/3.12.0/update.sql`: the version check (3.11.0 / 3.12.0), the French `release-notes` and `APP_VERSION` 3.12.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 - Section `held-ticket-codes`: the column `sales_header.applied_codes` (a store; nothing at a head office without the table). **A
   database already at 3.12.0 runs the script again before the back end.** A ticket held before has no code.

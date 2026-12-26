@@ -84,8 +84,8 @@ On this PC `devenv\build.ps1` does the same for the dev instances (`C:\zsretail-
     one minimum in one window: if the page is still too old (the front not copied), it opens and its sales are refused.
   - A script that saves tickets says the number too, and is raised with it: `devenv/api.ps1` reads it in the sources;
     `D:\ZS Retail\Docs\presentation\tools\seed-demo.mjs` has its own line (`POS_PAGE`).
-- **After a change of the fiscal stamp** (on or off, or its amount, in General setup): reload every POS page (F5) of the store before the
-  next sale. A page left open keeps the old amount: its totals, and a ticket promotion with a minimum amount, are then wrong.
+- **After a change of the fiscal stamp** (on or off, or its amount, in General setup): nothing to do since 3.12.0. The POS reads it again when
+  a ticket starts or is taken back: an open ticket keeps the amount shown to the customer, the new one counts from the next ticket.
 - **Head office, after the update to 3.12.0**: a user already signed in must sign out and in again to see "Importer des remises (Excel)".
 - **Upgrade of an existing installation**: change its outside file (below), then deploy the WAR of its type (a store:
   the store WAR; a head office: the head office WAR), after the database scripts of the version as before.
@@ -277,6 +277,56 @@ keeps them until they sign out. The new rights of 3.7.0 (`read:admin-sellers`, `
 before: without a new sign-in, the Sellers menu (Utilisateurs › Vendeurs) and the report (Rapports › Vendeurs) stay
 hidden, and their pages send back to the home page. The same after giving a role one of these rights later on. What
 changes for each installation: `CHANGELOG.md`, 3.7.0, "Before deployment".
+
+## Upgrade from 3.11.0 to 3.12.0: the steps in order
+
+An older database first runs the scripts of the versions in between, in order (the delivery's `db/` has them from 3.4.0 on), each followed by its version check. A new installation runs no script.
+
+**Before the day**
+1. Tell the customer: everybody signs in again once; `admin` and `responsible` may be asked to choose a password (they keep it safe);
+   some prices change (below).
+2. The outside files: **nothing to add for an ordinary customer**. `signin.factory-passwords` is in none of them. The lines that show a
+   new function, only where it was decided:
+
+   | Function | Headoffice | Each store that follows |
+   |---|---|---|
+   | Discounts per item | `itemdiscount.enabled=true` | nothing |
+   | New promotion offers | `promotion.new-offers.enabled=true` where the promotions are managed | the same line on a store that manages its own promotions |
+   | Payment methods | `paymentmethod.enabled=true` | `ownership.payment-methods=HEAD_OFFICE` |
+   | Settings of the stores | `storesettings.enabled=true` | nothing |
+   | Sellers | `seller.enabled=true` (**a headoffice file that already has it now shows the page**) | `ownership.sellers=HEAD_OFFICE` |
+
+**The day: the headoffice first, then every store, the store closed**
+3. Put the tickets in progress on hold, count or close the sessions as usual. A cart in progress is lost.
+4. Stop the application, back up the database.
+5. **The script before the WAR**: `db/3.12.0/update.sql` (sqlcmd `-I -f 65001 -b`; in SSMS open it as UTF-8), the same on a store and on a
+   headoffice. It stops, changing nothing, while `APP_VERSION` is not 3.11.0 or 3.12.0; it may run again. Then
+   `SELECT version FROM APP_VERSION` gives `3.12.0`. A database that already received an early 3.12.0 runs it again.
+6. The 3.12.0 WAR of the installation's type and the 3.12.0 front, together, then start.
+7. **Every POS page reloaded (F5)**, a sign-in, one sale on each POS. A page of 3.11.0 is refused ("Rechargez la page").
+8. At the headoffice, sign out and in again to see the menus of a function just switched on.
+
+The headoffice before its stores: a store of 3.11.0 works with a headoffice of 3.12.0, but receives neither the discounts per item nor the
+new promotion offers. For ZEN's items it matters too: the section `zen-first-choice` corrects the descriptions on both sides, and a
+headoffice sends its catalogue to its franchise stores.
+
+**The prices that change with no setting touched** (tell the cashiers)
+
+| What | Example | Before | From 3.12.0 | Detail |
+|---|---|---|---|---|
+| Two ticket promotions of one priority | 200, 10 % and 30 off | 180 | 170 | `modules/promotion.md`, "The best price between promotions" |
+| Two promotions of one level and priority on an item | 100, 10 % and 30 off | 90 | 70 | the same |
+| "2+1" and 10 %, one level and priority | 3 at 100 | 270 | 200 | the same |
+| **Up**: a line with its own or the ERP's discount in an offer that comes before the promotion it had | 5 at 100, own 5 %, "4+1" on the item, 30 % on the famille | 350 | 400 | the same |
+| A ticket promotion in % with the fiscal stamp | goods 100, stamp 1, 10 % | 90.900 | 91.000 | the stamp is no longer reduced, nor counted in the minimum amount |
+| "Buy A, get B", several pieces of B with their own discount | 3 at 100, a member at -20 %, one free | 200 | 160 | below |
+| **Up**: "buy A, get B", B on two lines | 1 A, B at 100 on two lines, one at -50 % | 100 | 150 | the offer was given twice |
+| "N+M" against the member's or the convention's price | 149.800 + 119.900 + 54.900, members -30 % | 269.700 | 227.220 | below |
+| One item on several lines | "2+1", lines of 2 and 1 at 100 | 300 | 200 | below |
+| **Up**, the same | the same with an ERP discount of 40 % | 180 | 200 | below |
+| The return of a ticket with a ticket discount of an amount | goods 200, stamp 1, 30 off | 170.149 | 170.000 | the stamp is no longer given back in part |
+
+The first cases need two promotions in force at once with the same priority: a customer who runs one promotion at a time sees none of them.
 
 ## Rollback from 2.3.0 to 2.2.2
 

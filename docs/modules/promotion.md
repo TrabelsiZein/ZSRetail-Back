@@ -1307,7 +1307,7 @@ cart then pays less**, as it leaves it for its item's own discount (topic 2): th
 
 ### The progressive promotion (3.12.0, topic 3, B)
 
-Back end built; the form's card and the till's display are the front's step (`docs/roadmap/progressive-promotion.md`, B3).
+Back end and front built (`docs/roadmap/progressive-promotion.md`, B3).
 
 **The rule.** A percentage per piece, by the piece's number: "2:10;3:30;4:40" is the 2nd piece at 10 %, the 3rd at 30 %, the 4th
 at 40 %; the 1st piece has none. "Buy 2, the 3rd at -20 %" is "2:0;3:20".
