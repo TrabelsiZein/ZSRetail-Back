@@ -7,7 +7,7 @@ user could change a setting. The reads need none: the till reads its settings th
 default customer (`PUT /customer/{id}/set-default`: `PASSENGER_CUSTOMER`, `write:admin-customers`) and the default location
 (`PUT /location/{id}/set-default`: `DEFAULT_LOCATION`, the store's code at its head office, `read:admin-locations`).
 
-**From the head office** (3.12.0): 36 of a store's settings may be sent by its head office; the store changes them again as it
+**From the head office** (3.12.0): 37 (3.13.0) of a store's settings may be sent by its head office; the store changes them again as it
 wants (`store-settings.md`).
 
 **Status**: ✅ Complete (Migration 026)
@@ -24,7 +24,7 @@ Added two columns to `general_setup`:
 
 | Type | Codes |
 |---|---|
-| BOOLEAN | `ENABLE_SIMPLE_RETURN`, `AUTO_ADD_CASH_PAYMENT_ON_PAYMENT_PAGE`, `ENABLE_CASH_DISCREPANCY_CHECK`, `ENABLE_TAX_STAMP`, `LOYALTY_ENABLED`, `ALLOW_NEGATIVE_STOCK`, `POS_SHOW_IMAGES`, `ALLOW_DECIMAL_QUANTITY` (2.2.1, stores only, see `decimal-quantities.md`), `POS_HIDE_EMPTY_FAMILIES`, `POS_HIDE_EMPTY_SUB_FAMILIES`, `POS_AMOUNTS_3_DECIMALS` (2.2.2, stores only, see below), `POS_CATALOGUE_VISIBLE` (3.1.1, stores only, see below), `POS_MANAGEMENT_FOR_CASHIERS` and `POS_MANAGEMENT_BADGE` (3.6.0, stores only, see below), `RETURN_VOUCHER_ENABLED` and `EXCHANGE_ENABLED` (3.7.0, stores only, see "Returns" below) (`ALWAYS_SHOW_BADGE_SCAN_POPUP` retired at 3.1.0, step C: `badge-permissions.md`) |
+| BOOLEAN | `ENABLE_SIMPLE_RETURN`, `AUTO_ADD_CASH_PAYMENT_ON_PAYMENT_PAGE`, `ENABLE_CASH_DISCREPANCY_CHECK`, `ENABLE_TAX_STAMP`, `LOYALTY_ENABLED`, `ALLOW_NEGATIVE_STOCK`, `POS_SHOW_IMAGES`, `ALLOW_DECIMAL_QUANTITY` (2.2.1, stores only, see `decimal-quantities.md`), `POS_HIDE_EMPTY_FAMILIES`, `POS_HIDE_EMPTY_SUB_FAMILIES`, `POS_AMOUNTS_3_DECIMALS` (2.2.2, stores only, see below), `POS_CATALOGUE_VISIBLE` (3.1.1, stores only, see below), `POS_GROUP_VARIANTS` (3.13.0, stores only, `pos-variants.md`), `POS_MANAGEMENT_FOR_CASHIERS` and `POS_MANAGEMENT_BADGE` (3.6.0, stores only, see below), `RETURN_VOUCHER_ENABLED` and `EXCHANGE_ENABLED` (3.7.0, stores only, see "Returns" below) (`ALWAYS_SHOW_BADGE_SCAN_POPUP` retired at 3.1.0, step C: `badge-permissions.md`) |
 | NUMBER | `MAX_DAYS_FOR_RETURN`, `RETURN_VOUCHER_VALIDITY_DAYS`, `TAX_STAMP_VALUE_MILLIMES`, `TILL_GRANT_MAX_MINUTES` (3.1.0, step D, stores only, `badge-permissions.md`), `POS_MANAGEMENT_IDLE_MINUTES` (3.6.0, stores only, see below) |
 | DATETIME | All `ERP_SYNC_LAST_*` checkpoints (×9) (the two `FRANCHISE_LAST_*` rows of an older install stay, unused since step 9) |
 | SELECT | `ERP_SYNC_TRACKING_LEVEL` (options: `ERRORS_ONLY,ERRORS_AND_WARNINGS,ALL`), `CASHIER_CLOSING_TICKET` (3.1.0, stores only, options `Z,DECLARED`, see below), `CASH_DRAWER_OWNER` (3.2.0, stores only, options `CASHIER,POS_MACHINE`, see below), `TICKET_RENDERER` (3.5.0, stores only, options `OLD,NEW`, see below) |

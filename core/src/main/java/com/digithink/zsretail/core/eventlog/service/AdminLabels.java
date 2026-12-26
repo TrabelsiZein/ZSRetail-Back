@@ -55,6 +55,7 @@ final class AdminLabels {
 		s.put("PASSENGER_CUSTOMER", "Comportement POS › Code client passager");
 		s.put("PENDING_TICKETS_ENABLED", "Caisse et clôture › Tickets en attente");
 		s.put("POS_CATALOGUE_VISIBLE", "Comportement POS › Catalogue visible par défaut dans l'écran de caisse");
+		s.put("POS_GROUP_VARIANTS", "Comportement POS › Regrouper les variantes dans l'écran de caisse");
 		s.put("POS_HIDE_EMPTY_FAMILIES", "Comportement POS › Masquer les familles vides dans l'écran de caisse");
 		s.put("POS_HIDE_EMPTY_SUB_FAMILIES", "Comportement POS › Masquer les sous-familles vides dans l'écran de caisse");
 		s.put("POS_MANAGEMENT_BADGE", "Caisse et clôture › Entrer dans « Gestion » avec un badge");

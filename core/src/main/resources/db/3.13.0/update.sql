@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.13.0 (in progress) — nothing yet but the version check, the release notes section and the version
+-- Version 3.13.0 (in progress) — the version check, the release notes, the index of the POS search by article, the version
 -- ============================================================
 -- Deployment order (a database at 3.12.0; CHANGELOG.md, 3.13.0, "Before deployment"):
 --   1) Bring the database to 3.12.0 first (db/3.12.0/update.sql). This script stops, without changing anything, while
@@ -44,8 +44,20 @@ GO
 -- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 -- ('3.13.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.13.0';
+INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
+('3.13.0', 'NEW', N'Écran de caisse : une seule tuile par article, ses tailles et couleurs dans une fenêtre. À activer dans Configuration générale › Comportement POS › « Regrouper les variantes dans l''écran de caisse ». Désactivé : rien ne change.');
 GO
 -- <<< section release-notes
+
+-- >>> section pos-variants
+-- 3.13.0: the search of the POS screen by article (POS_GROUP_VARIANTS; PosItemSearchRepository.findArticles): the names and the ERP
+-- item numbers alone, in the order of its answer. On a store and on a head office; no column a sale changes. The table item is
+-- locked while it is created: under one second with 172,641 items (8 MB). In this script only, not on the entity
+-- (ItemPosIndexesTest). Can be run again. The setting's row (false) is created by the start of the application, on a store only.
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_item_pos_article' AND object_id = OBJECT_ID(N'item'))
+	CREATE INDEX ix_item_pos_article ON item (name, nav_item_no);
+GO
+-- <<< section pos-variants
 
 UPDATE APP_VERSION SET version = '3.13.0';
 

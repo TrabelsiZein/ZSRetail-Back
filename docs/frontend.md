@@ -65,6 +65,8 @@
   without sub-family), in the grid and in the results, shows a folder icon, a chevron in its corner (mirrored in Arabic)
   and a light purple tint, so a cashier never takes it for an item (which shows its price). While searching, the
   breadcrumb is dimmed and a "🔍 text ✕" chip follows it (a click clears the search).
+- **3.13.0, the variants grouped by article** (`POS_GROUP_VARIANTS`, off by default): one tile per article and a window of its variants;
+  off, the same tiles and requests as below. `modules/pos-variants.md`.
 - **3.1.0, item tiles** (grid and search alike): the name is read first (larger, bold, up to 3 lines, since similar
   items differ at the end of their names; the full name as the tile's tooltip), no blank line kept under a short name,
   the price at the bottom (prices line up in a row). Without a picture, a small grey package mark instead of the large

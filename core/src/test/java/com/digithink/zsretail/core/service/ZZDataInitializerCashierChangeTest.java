@@ -124,6 +124,17 @@ class ZZDataInitializerCashierChangeTest {
 	}
 
 	@Test
+	@DisplayName("3.13.0: every store gets POS_GROUP_VARIANTS, off, a switch; a head office none")
+	void posGroupVariants() throws Exception {
+		GeneralSetup row = start(TestModes.standalone(), Collections.emptyMap()).get(AppConfigAPI.POS_GROUP_VARIANTS);
+		assertEquals("false", row.getValeur());
+		assertEquals(ConfigType.BOOLEAN, row.getConfigType());
+		assertTrue(row.getDescription().length() <= 255);
+		assertFalse(start(TestModes.of(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE")),
+				Collections.emptyMap()).containsKey(AppConfigAPI.POS_GROUP_VARIANTS));
+	}
+
+	@Test
 	@DisplayName("3.11.0: every store gets CASH_COUNT_INPUT = TOTAL, its two choices; a head office none")
 	void cashCountInput() throws Exception {
 		GeneralSetup row = start(TestModes.standalone(), Collections.emptyMap()).get(AppConfigAPI.CASH_COUNT_INPUT);

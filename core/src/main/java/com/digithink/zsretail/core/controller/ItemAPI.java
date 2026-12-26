@@ -60,6 +60,7 @@ import com.digithink.zsretail.core.service.ItemCompositionService;
 import com.digithink.zsretail.core.service.ItemDeletionCheck;
 import com.digithink.zsretail.core.service.ItemMainImages;
 import com.digithink.zsretail.core.service.ItemService;
+import com.digithink.zsretail.core.service.PosArticles;
 import com.digithink.zsretail.core.service.PosCatalogueService;
 import com.digithink.zsretail.core.service.PricingService;
 import com.digithink.zsretail.core.service.QuantityPolicy;
@@ -494,11 +495,10 @@ public class ItemAPI extends _CrudController<Item, Long, ItemService> {
 	}
 
 	@GetMapping("/by-sub-family/{subFamilyId}")
-	public ResponseEntity<?> getBySubFamily(@PathVariable Long subFamilyId) {
+	public ResponseEntity<?> getBySubFamily(@PathVariable Long subFamilyId, @RequestParam(defaultValue = "false") boolean articles) {
 		try {
 			List<Item> items = service.findActiveBySubFamilyId(subFamilyId);
-			tileImages(items);
-			return ResponseEntity.ok(items);
+			return ResponseEntity.ok(tiles(items, articles));
 		} catch (Exception e) {
 			return ResponseEntity.badRequest().body(createErrorResponse(getDetailedMessage(e)));
 		}
@@ -517,16 +517,16 @@ public class ItemAPI extends _CrudController<Item, Long, ItemService> {
 	 * catégorie and section found carries its path (PosLevelDTO); without both, the answer above, unchanged.
 	 */
 	@GetMapping("/pos/search")
-	public ResponseEntity<?> searchForPos(@RequestParam(defaultValue = "") String q) {
+	public ResponseEntity<?> searchForPos(@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "false") boolean articles) {
 		try {
 			PosCatalogueService.Found found = posCatalogue.search(q);
-			ItemService.PosSearch search = service.searchPos(q);
+			ItemService.PosSearch search = articles ? service.searchPosArticles(q) : service.searchPos(q);
 			List<Item> items = search.getItems();
 			if (!isPosShowImages()) {
 				found.getFamilies().forEach(f -> f.setImageFilename(null));
 				found.getSubFamilies().forEach(sf -> sf.setImageFilename(null));
 			}
-			tileImages(items);
+			List<?> tiles = tiles(items, articles);
 			Map<String, Object> response = new HashMap<>();
 			response.put("families", hits(found, found.getFamilies()));
 			response.put("subFamilies", hits(found, found.getSubFamilies()));
@@ -536,7 +536,7 @@ public class ItemAPI extends _CrudController<Item, Long, ItemService> {
 			if (found.getSections() != null) {
 				response.put("sections", hits(found, found.getSections()));
 			}
-			response.put("content", items);
+			response.put("content", tiles);
 			response.put("more", search.isMore());
 			response.put("exactId", search.getExactId());
 			return ResponseEntity.ok(response);
@@ -556,20 +556,20 @@ public class ItemAPI extends _CrudController<Item, Long, ItemService> {
 	}
 
 	@GetMapping("/pos/without-sub-family/{familyId}")
-	public ResponseEntity<?> getWithoutSubFamilyForPos(@PathVariable Long familyId) {
-		return posItems(() -> service.findPosItemsWithoutSubFamily(familyId));
+	public ResponseEntity<?> getWithoutSubFamilyForPos(@PathVariable Long familyId, @RequestParam(defaultValue = "false") boolean articles) {
+		return posItems(() -> service.findPosItemsWithoutSubFamily(familyId), articles);
 	}
 
 	/** 3.1.0 (ZEN): the items of a section (ItemService.findPosItemsOfSection); [] without sections. */
 	@GetMapping("/pos/by-section/{sectionId}")
-	public ResponseEntity<?> getBySectionForPos(@PathVariable Long sectionId) {
-		return posItems(() -> service.findPosItemsOfSection(sectionId));
+	public ResponseEntity<?> getBySectionForPos(@PathVariable Long sectionId, @RequestParam(defaultValue = "false") boolean articles) {
+		return posItems(() -> service.findPosItemsOfSection(sectionId), articles);
 	}
 
 	/** 3.1.0 (ZEN): the items of a sub-family that none of its sections holds; [] without sections. */
 	@GetMapping("/pos/without-section/{subFamilyId}")
-	public ResponseEntity<?> getWithoutSectionForPos(@PathVariable Long subFamilyId) {
-		return posItems(() -> service.findPosItemsWithoutSection(subFamilyId));
+	public ResponseEntity<?> getWithoutSectionForPos(@PathVariable Long subFamilyId, @RequestParam(defaultValue = "false") boolean articles) {
+		return posItems(() -> service.findPosItemsWithoutSection(subFamilyId), articles);
 	}
 
 	/**
@@ -577,19 +577,36 @@ public class ItemAPI extends _CrudController<Item, Long, ItemService> {
 	 * catégories.
 	 */
 	@GetMapping("/pos/without-family")
-	public ResponseEntity<?> getWithoutFamilyForPos(@RequestParam(name = "category", defaultValue = "") String category) {
-		return posItems(() -> service.findPosItemsWithoutFamily(category));
+	public ResponseEntity<?> getWithoutFamilyForPos(@RequestParam(name = "category", defaultValue = "") String category,
+			@RequestParam(defaultValue = "false") boolean articles) {
+		return posItems(() -> service.findPosItemsWithoutFamily(category), articles);
+	}
+
+	/**
+	 * 3.13.0 (POS_GROUP_VARIANTS): the variants of an article the POS sells, whole items as the tiles have them, for the popup of
+	 * its tile (the number as a parameter: it may hold a '/'); [] for an unknown number.
+	 */
+	@GetMapping("/pos/variants")
+	public ResponseEntity<?> getVariantsForPos(@RequestParam(name = "article", defaultValue = "") String article) {
+		return posItems(() -> service.findPosVariants(article), false);
 	}
 
 	/** The till's items of one tile, their images as tileImages gives them; 400 with the message on an error. */
-	private ResponseEntity<?> posItems(Supplier<List<Item>> items) {
+	private ResponseEntity<?> posItems(Supplier<List<Item>> items, boolean articles) {
 		try {
-			List<Item> list = items.get();
-			tileImages(list);
-			return ResponseEntity.ok(list);
+			return ResponseEntity.ok(tiles(items.get(), articles));
 		} catch (Exception e) {
 			return ResponseEntity.badRequest().body(createErrorResponse(getDetailedMessage(e)));
 		}
+	}
+
+	/**
+	 * The tiles of these items: one per item, as always; 3.13.0, articles=true (a till with POS_GROUP_VARIANTS on asks it): one per
+	 * article ({@link PosArticles}). A till that does not ask gets the answer of before, whatever the setting.
+	 */
+	private List<?> tiles(List<Item> items, boolean articles) {
+		tileImages(items);
+		return articles ? PosArticles.tiles(items) : items;
 	}
 
 	/**

@@ -22,7 +22,7 @@ class ItemPosIndexesTest {
 	@Test
 	@DisplayName("Each index is created when missing, on item, and the section writes no row")
 	void guarded() throws Exception {
-		String section = section();
+		String section = section("3.12.0", "item-speed");
 		for (String create : new String[] {
 				"create index ix_item_pos_name on item (name) include (item_code, active, show_in_pos, unit_price, item_sub_family_id)",
 				"create index ix_item_pos_place on item (item_sub_family_id, section_code, item_family_id) include (category_code,"
@@ -38,17 +38,24 @@ class ItemPosIndexesTest {
 	}
 
 	@Test
+	@DisplayName("3.13.0: the index of the search by article, the same way")
+	void articleIndex() throws Exception {
+		assertEquals("if not exists (select 1 from sys.indexes where name = n'ix_item_pos_article' and object_id = object_id(n'item'))"
+				+ " create index ix_item_pos_article on item (name, nav_item_no); go", section("3.13.0", "pos-variants"));
+	}
+
+	@Test
 	@DisplayName("Not declared on the entity (Hibernate knows no included column)")
 	void notOnTheEntity() {
 		assertEquals(0, Arrays.stream(Item.class.getAnnotation(Table.class).indexes())
 				.filter(index -> index.name().startsWith("ix_item_pos_") || index.name().equals("ix_item_lines")).count());
 	}
 
-	private static String section() throws Exception {
-		try (InputStream in = ItemPosIndexesTest.class.getResourceAsStream("/db/3.12.0/update.sql")) {
+	private static String section(String version, String name) throws Exception {
+		try (InputStream in = ItemPosIndexesTest.class.getResourceAsStream("/db/" + version + "/update.sql")) {
 			String script = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-			String section = script.substring(script.indexOf("-- >>> section item-speed"),
-					script.indexOf("-- <<< section item-speed"));
+			String section = script.substring(script.indexOf("-- >>> section " + name),
+					script.indexOf("-- <<< section " + name));
 			return section.replaceAll("(?m)^\\s*--.*$", "").toLowerCase().replaceAll("\\s+", " ").trim();
 		}
 	}

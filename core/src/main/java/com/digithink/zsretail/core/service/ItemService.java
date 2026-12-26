@@ -164,6 +164,54 @@ public class ItemService extends _BaseService<Item, Long> {
 		return new PosSearch(items, more, exactId);
 	}
 
+	/**
+	 * 3.13.0 (POS_GROUP_VARIANTS): {@link #searchPos} by article: at most {@link #POS_SEARCH_LIMIT} articles whose name or ERP
+	 * item number holds every word, by name, and all the variants the POS sells of each, one article after the other, so
+	 * {@link PosArticles#tiles} never cuts one. The item of a whole barcode or code typed comes first, alone: the cashier asked for
+	 * that variant, its article is not shown beside it. A catalogue without ERP item number: searchPos itself.
+	 */
+	public PosSearch searchPosArticles(String query) {
+		List<String> words = SearchText.words(query);
+		if (words.isEmpty() || !itemRepository.existsByNavItemNoIsNotNull()) {
+			return searchPos(query);
+		}
+		Item exact = exactPosMatch(query.trim()).orElse(null);
+		String exactArticle = exact == null ? null : PosArticles.articleKey(exact.getNavItemNo());
+		List<PosItemSearchRepository.ArticleHit> hits = posItemSearchRepository.findArticles(words, POS_SEARCH_LIMIT + 1);
+		Map<Long, Item> itemsById = itemRepository.findAllById(hits.stream()
+				.map(PosItemSearchRepository.ArticleHit::getItemId).filter(Objects::nonNull).collect(Collectors.toList())).stream()
+				.collect(Collectors.toMap(Item::getId, item -> item));
+		Set<String> numbers = hits.stream().map(PosItemSearchRepository.ArticleHit::getNavItemNo).filter(Objects::nonNull)
+				.collect(Collectors.toCollection(TreeSet::new));
+		Map<String, List<Item>> variants = numbers.isEmpty() ? Map.of()
+				: itemRepository.findVariantsOfNavItems(numbers, null).stream().filter(ItemService::shownInPosGrid)
+						.collect(Collectors.groupingBy(item -> PosArticles.articleKey(item.getNavItemNo())));
+
+		Map<String, List<Item>> tiles = new LinkedHashMap<>(); // by article ("#" + id without one): two names of one article make one tile
+		if (exact != null) {
+			tiles.put(exactArticle == null ? "#" + exact.getId() : exactArticle, List.of(exact));
+		}
+		for (PosItemSearchRepository.ArticleHit hit : hits) {
+			String article = PosArticles.articleKey(hit.getNavItemNo());
+			Item alone = article == null ? itemsById.get(hit.getItemId()) : null;
+			List<Item> found = article == null ? (alone == null ? List.of() : List.of(alone)) : variants.getOrDefault(article, List.of());
+			if (!found.isEmpty()) {
+				tiles.putIfAbsent(article == null ? "#" + hit.getItemId() : article, found);
+			}
+		}
+		boolean more = hits.size() > POS_SEARCH_LIMIT || tiles.size() > POS_SEARCH_LIMIT;
+		return new PosSearch(tiles.values().stream().limit(POS_SEARCH_LIMIT).flatMap(List::stream).collect(Collectors.toList()),
+				more, exact == null ? null : exact.getId());
+	}
+
+	/** 3.13.0: the variants of an ERP item number the POS sells, in the order of the sizes (the popup of its tile). */
+	public List<Item> findPosVariants(String articleNo) {
+		String article = PosArticles.articleKey(articleNo);
+		return article == null ? new ArrayList<>()
+				: itemRepository.findNavItemVariants(article, null).stream().filter(ItemService::shownInPosGrid)
+						.collect(Collectors.toList());
+	}
+
 	/** The item of a whole barcode (active) or item code typed, when the grid would list it. */
 	private Optional<Item> exactPosMatch(String text) {
 		Optional<Item> byBarcode = itemBarcodeRepository.findByBarcode(text)

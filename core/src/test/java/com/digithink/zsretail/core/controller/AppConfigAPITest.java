@@ -85,7 +85,8 @@ class AppConfigAPITest {
 			"withdrawalNoteRequired", "withdrawalAuthorisationNumber", // 3.9.1
 			"cashCountInput", "cashDenominations", // 3.11.0
 			"itemDiscountEnabled", "paymentMethodEnabled", "storeSettingsEnabled", "headOfficeSellersEnabled",
-			"posPageMinimum", "promotionNewOffers"); // 3.12.0
+			"posPageMinimum", "promotionNewOffers", // 3.12.0
+			"posGroupVariants"); // 3.13.0
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";

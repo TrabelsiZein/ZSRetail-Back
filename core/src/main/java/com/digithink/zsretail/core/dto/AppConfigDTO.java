@@ -393,4 +393,10 @@ public class AppConfigDTO {
 	 * progressive promotion, the linked offers and the amount per piece. False, and a missing field (an older backend): hidden.
 	 */
 	private boolean promotionNewOffers;
+
+	/**
+	 * 3.13.0: the POS shows one tile per article, GeneralSetup POS_GROUP_VARIANTS "true" (any case). False when off or absent (a
+	 * head office), and a missing field (an older backend) reads as false: one tile per item, as before.
+	 */
+	private boolean posGroupVariants;
 }

@@ -111,6 +111,30 @@ class PosItemSearchRepositoryTest {
 	}
 
 	@Test
+	@DisplayName("3.13.0, the articles: the words on the name and the ERP item number, outside the grouping; the items without a number with the conditions of before")
+	void articles() {
+		List<PosItemSearchRepository.ArticleHit> found = new PosItemSearchRepository(new JdbcTemplate() {
+			@Override
+			public <T> List<T> query(String query, org.springframework.jdbc.core.RowMapper<T> mapper, Object... values) {
+				sql[0] = query;
+				args[0] = values;
+				return new ArrayList<>();
+			}
+		}, columns(true)).findArticles(Arrays.asList("robe", "b\u0153uf"), 31);
+
+		assertTrue(found.isEmpty());
+		assertEquals(Arrays.asList("item: name, nav_item_no", "item: name, item_code"), columnsAsked);
+		assertArrayEquals(new Object[] { 31, 31, "ROBE", "ROBE", "%robe%", "%robe%", "%b\u0153uf%", "%b\u0153uf%", 31, "ROBE", "ROBE",
+				"%robe%", "%robe%", "%b\u0153uf%", "%b\u0153uf%" }, args[0]);
+		assertEquals(args[0].length, sql[0].chars().filter(c -> c == '?').count() - 2, "one value per parameter (and the '?' of each cheap test)");
+		String grouping = sql[0].substring(sql[0].indexOf("(SELECT TOP (2147483647)"), sql[0].indexOf(") g WHERE"));
+		assertFalse(grouping.contains("LIKE"), "a word is tested once per article: " + grouping);
+		String grid = PosItemSearchRepository.SELECT.substring(PosItemSearchRepository.SELECT.indexOf(" FROM item i"));
+		assertEquals(3, sql[0].split(java.util.regex.Pattern.quote(grid), -1).length, "the grid's conditions on both parts");
+		assertTrue(sql[0].endsWith(" ORDER BY x.name, x.nav_item_no, x.id"), sql[0]);
+	}
+
+	@Test
 	@DisplayName("A typed % _ [ or \\ is searched as itself, never as a wildcard")
 	void wildcardsEscaped() {
 		assertEquals("10\\%", PosItemSearchRepository.escapeLike("10%"));

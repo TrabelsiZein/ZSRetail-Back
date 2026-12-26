@@ -54,7 +54,7 @@ class StoreSettingCatalogueTest {
 	@DisplayName("Every setting is a row of a store, changeable, of the same type and choices, and its first value is accepted")
 	void asTheStoreHasThem() {
 		Map<String, GeneralSetup> rows = storeRows();
-		assertEquals(36, StoreSettingCatalogue.all().size());
+		assertEquals(37, StoreSettingCatalogue.all().size());
 		for (Setting setting : StoreSettingCatalogue.all()) {
 			GeneralSetup row = rows.get(setting.getCode());
 			assertNotNull(row, setting.getCode());

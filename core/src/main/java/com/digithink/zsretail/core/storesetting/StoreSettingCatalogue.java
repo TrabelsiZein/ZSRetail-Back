@@ -65,7 +65,7 @@ public final class StoreSettingCatalogue {
 
 	static {
 		on("posBehavior", "POS_SHOW_IMAGES", "POS_SHOW_STOCK", PosCatalogueService.HIDE_EMPTY_FAMILIES,
-				PosCatalogueService.HIDE_EMPTY_SUB_FAMILIES, AppConfigAPI.POS_CATALOGUE_VISIBLE);
+				PosCatalogueService.HIDE_EMPTY_SUB_FAMILIES, AppConfigAPI.POS_CATALOGUE_VISIBLE, AppConfigAPI.POS_GROUP_VARIANTS);
 
 		on("returns", "ENABLE_SIMPLE_RETURN", ReturnSettings.VOUCHER, ReturnSettings.EXCHANGE);
 		number("returns", "MAX_DAYS_FOR_RETURN", 0, LARGEST).emptyAllowed = true; // empty: no limit

@@ -59,6 +59,12 @@ public class AppConfigAPI {
 	public static final String POS_CATALOGUE_VISIBLE = "POS_CATALOGUE_VISIBLE";
 
 	/**
+	 * 3.13.0: a store setting, the POS shows one tile per article and a popup of its variants ("true"), or one tile per item
+	 * (false, also when the row is absent: the POS of before); docs/modules/pos-variants.md.
+	 */
+	public static final String POS_GROUP_VARIANTS = "POS_GROUP_VARIANTS";
+
+	/**
 	 * 3.1.0: a store setting, the ticket the till prints when the cashier closes the session: "Z" (the ticket Z, also
 	 * when the row is absent) or "DECLARED" (the amounts declared only, the closing ticket of before).
 	 */
@@ -331,7 +337,8 @@ public class AppConfigAPI {
 				applicationModeService.isStoreSettingsEnabled(), // 3.12.0: storesettings.enabled
 				applicationModeService.isHeadOfficeSellersEnabled(), // 3.12.0: seller.enabled on a head office
 				applicationModeService.isHeadOffice() ? null : Integer.valueOf(PosPageNumber.MINIMUM), // 3.12.0
-				applicationModeService.isPromotionNewOffersEnabled() // 3.12.0: promotion.new-offers.enabled
+				applicationModeService.isPromotionNewOffersEnabled(), // 3.12.0: promotion.new-offers.enabled
+				"true".equalsIgnoreCase(generalSetupService.findValueByCode(POS_GROUP_VARIANTS)) // 3.13.0
 		));
 	}
 

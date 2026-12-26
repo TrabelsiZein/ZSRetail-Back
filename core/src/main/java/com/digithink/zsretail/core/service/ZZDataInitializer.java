@@ -1411,6 +1411,10 @@ public class ZZDataInitializer {
 			ensureConfig(AppConfigAPI.POS_CATALOGUE_VISIBLE, "false",
 					"Show the item catalogue (families and tiles) when the POS screen opens. Off: the screen opens on the ticket, the icon at the top left shows the catalogue. Each till then keeps the cashier's choice; table management always shows it.",
 					false, ConfigType.BOOLEAN);
+			// 3.13.0: one tile per article in the POS screen (docs/modules/pos-variants.md)
+			ensureConfig(AppConfigAPI.POS_GROUP_VARIANTS, "false",
+					"One tile per article in the POS screen, its sizes and colours in a popup. Off: one tile per variant. Nothing changes for a catalogue without variants.",
+					false, ConfigType.BOOLEAN);
 			// 3.1.0: the ticket printed when the cashier closes the session (docs/modules/cash-sessions.md)
 			ensureConfigWithOptions(AppConfigAPI.CASHIER_CLOSING_TICKET, "Z",
 					"Ticket printed when the cashier closes the session: Z = the full ticket Z (sales, VAT, returns, payments, control), DECLARED = the amounts declared only.",

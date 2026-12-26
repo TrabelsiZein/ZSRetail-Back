@@ -159,7 +159,7 @@ class PosSearchResponseTest {
 	}
 
 	private String answer(String q) throws Exception {
-		return json.writeValueAsString(api.searchForPos(q).getBody());
+		return json.writeValueAsString(api.searchForPos(q, false).getBody());
 	}
 
 	private static Set<String> keys(JsonNode node) {

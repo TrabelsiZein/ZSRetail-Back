@@ -6,10 +6,15 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.13.0 — in progress (branch `release/3.13.0`, opened from tag `v3.12.0` on 2026-12-26)
 
-No topic yet.
+### Features
+- **The variants grouped by article in the POS screen** (ZEN), setting `POS_GROUP_VARIANTS`, off by default, a store only, also sent by the
+  headoffice (37 settings). `articles=true` on the POS item lists and the search: one tile per ERP item number, grouped by the back end, never cut;
+  `GET /item/pos/variants?article=`: the variants for sale of one. Without the parameter the answers are those of before.
+  `GET /config`: `posGroupVariants`. `docs/modules/pos-variants.md`, with the times measured.
 
 ### DB script
-- `db/3.13.0/update.sql`: the version check (3.12.0 / 3.13.0), an empty `release-notes` section and `APP_VERSION` 3.13.0.
+- `db/3.13.0/update.sql`, section `pos-variants`: the index `ix_item_pos_article` on `item (name, nav_item_no)`, for that search.
+- `db/3.13.0/update.sql`: the version check (3.12.0 / 3.13.0), a `release-notes` section and `APP_VERSION` 3.13.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

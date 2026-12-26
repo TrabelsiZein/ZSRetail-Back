@@ -400,7 +400,7 @@ class StoreSettingsRoundTripTest {
 		assertEquals(0, one.pulls);
 		assertEquals("UP_TO_DATE", one.shown());
 		assertEquals(Boolean.FALSE, line(DAYS).get("set"));
-		assertEquals(36, ((List<?>) api().list().getBody()).size());
+		assertEquals(37, ((List<?>) api().list().getBody()).size());
 
 		setOk(DAYS, "30");
 		assertEquals("waiting MAX_DAYS_FOR_RETURN 30/10", one.shown().substring("WAITING ".length()));

@@ -21,13 +21,13 @@ line to write.
 
 There is no "unset": a setting set once at the head office keeps a value there, and a new store receives it.
 
-## The settings (36)
+## The settings (37)
 
 `core.storesetting.StoreSettingCatalogue`, read by both sides. A setting of a store not in it is never written, whatever is received.
 
 | Tab (`section`) | Codes |
 |---|---|
-| `posBehavior` | `POS_SHOW_IMAGES`, `POS_SHOW_STOCK`, `POS_HIDE_EMPTY_FAMILIES`, `POS_HIDE_EMPTY_SUB_FAMILIES`, `POS_CATALOGUE_VISIBLE` |
+| `posBehavior` | `POS_SHOW_IMAGES`, `POS_SHOW_STOCK`, `POS_HIDE_EMPTY_FAMILIES`, `POS_HIDE_EMPTY_SUB_FAMILIES`, `POS_CATALOGUE_VISIBLE`, `POS_GROUP_VARIANTS` (3.13.0) |
 | `returns` | `ENABLE_SIMPLE_RETURN`, `RETURN_VOUCHER_ENABLED`, `EXCHANGE_ENABLED`, `MAX_DAYS_FOR_RETURN`, `BLOCK_RETURN_FOR_PROMOTION` |
 | `tillAndClosing` | `TILL_GRANT_MAX_MINUTES`, `CASHIER_CLOSING_TICKET`, `CASH_COUNT_INPUT`, `FIXED_OPENING_AMOUNT`, `DRAWER_OPEN_BUTTON`, `PENDING_TICKETS_ENABLED`, `WITHDRAWAL_NOTE_REQUIRED`, `WITHDRAWAL_AUTHORISATION_NUMBER`, `VERIFY_PREVIOUS_SESSION_BEFORE_OPENING`, `ENABLE_PAYMENT_METHOD_CHANGE`, `POS_MANAGEMENT_FOR_CASHIERS`, `POS_MANAGEMENT_BADGE`, `POS_MANAGEMENT_IDLE_MINUTES`, `SELLER_MODE` |
 | `taxStamp` | `ENABLE_TAX_STAMP`, `TAX_STAMP_VALUE_MILLIMES`, `TAX_STAMP_ERP_ITEM_CODE` |
@@ -51,7 +51,7 @@ API `/admin/headoffice/store-settings` (404 without the switch). Rights, given t
 
 | Call | Answer |
 |---|---|
-| `GET /` | the 36, in the order of the store's page: `{code, section, type, options, min, max, decimals, emptyAllowed, set, value, changedAt, changedBy, stores: {different, refused, waiting}}`; the counts are of the active stores |
+| `GET /` | the 37, in the order of the store's page: `{code, section, type, options, min, max, decimals, emptyAllowed, set, value, changedAt, changedBy, stores: {different, refused, waiting}}`; the counts are of the active stores |
 | `PUT /{code}` `{value}` | sent to every store; answers the list. 400 `INVALID_VALUE` `{setting, value}`, 404 `UNKNOWN_SETTING` `{setting}`, 403 `FORBIDDEN` `{right}` |
 | `POST /{code}/send-again` | the value once more to every store, over what they changed; answers the list. 409 `NOT_SET` `{setting}` |
 | `GET /stores` | every store: `{storeId, code, name, active, state, toldAt, different, refused, waiting}`; each line `{code, headOfficeValue, storeValue}`, a refused one `reason, message, params` too |
