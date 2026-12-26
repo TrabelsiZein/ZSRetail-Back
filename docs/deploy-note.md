@@ -421,6 +421,12 @@ The progressive promotion, the fixed amount per piece and the linked offers (`do
   promotion nor a linked offer, and it would take an amount per piece once for the line. Its code goes to it as removed; the page of the
   promotion's stores names the stores that do not receive it; the store gets it by itself at its first heartbeat after its
   upgrade. Upgrade the headoffice first, as always.
+- **They are hidden until `promotion.new-offers.enabled=true`** in the outside file, on a headoffice and on a store alike (absent or
+  empty: hidden, never a stop at the start). The delivery of 3.12.0 changes no file: a customer gets these offers the day the line is
+  added and the application restarted, on the installation that manages the promotions. Off, a promotion of these kinds cannot
+  be created nor changed there (400 `PROMOTION_NEW_OFFERS_OFF`), only deactivated or deleted. The line changes no price: the POS
+  applies the ones that exist, and a store takes the ones of its headoffice, whatever its own line says. The right
+  `till:return-with-gift` is given all the same.
 - **Nothing of today moves** with them: a fixed amount without "per piece" is taken once for the line, as before.
 
 ## "Buy A, get B": the other pieces of B keep their own discount (3.12.0)

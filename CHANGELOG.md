@@ -298,6 +298,10 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   word. A typed discount and the lines of a "buy N, get M free" are not concerned (`docs/modules/pricing.md`).
 
 ### Config
+- `promotion.new-offers.enabled` (a store and a headoffice, `false` by default): the progressive promotion, the linked offers and the
+  amount per piece may be created and changed. Off, their save is refused (400 `PROMOTION_NEW_OFFERS_OFF`, `kind`), but the one that
+  only deactivates them; their deletion is accepted. `GET /config` `promotionNewOffers`. Never read by a price, a sale, a return nor by a
+  store that receives them from its headoffice (`docs/modules/promotion.md`, "The switch of the new offers").
 - `itemdiscount.enabled` (head office only, `false` by default): `true` in `configs/customers/zen-own-headoffice.properties`. **A head
   office that uses the discounts per item adds the line to its outside file.** A store does not need it.
 

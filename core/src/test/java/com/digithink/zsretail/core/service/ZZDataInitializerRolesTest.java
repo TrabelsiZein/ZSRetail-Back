@@ -394,10 +394,14 @@ class ZZDataInitializerRolesTest {
 		assertEquals(Collections.singleton(RETURN_WITH_GIFT), staticSet("GIFT_RETURN_PERMISSIONS"));
 		assertFalse(TILL_RIGHTS.contains(RETURN_WITH_GIFT), "not one of the five of step C");
 		for (boolean[] flags : STORE_PROFILES) {
-			Map<String, AppRole> roles = seedRoles(new MockEnvironment(), flags[0], Collections.emptyMap());
-			assertTrue(roles.get("ADMIN").getPermissions().contains(RETURN_WITH_GIFT));
-			assertTrue(roles.get("RESPONSIBLE").getPermissions().contains(RETURN_WITH_GIFT));
-			assertFalse(roles.get("POS_USER").getPermissions().contains(RETURN_WITH_GIFT), "a cashier asks a badge");
+			for (MockEnvironment env : new MockEnvironment[] { new MockEnvironment(), // whatever promotion.new-offers.enabled says
+					new MockEnvironment().withProperty("promotion.new-offers.enabled", "false"),
+					new MockEnvironment().withProperty("promotion.new-offers.enabled", "true") }) {
+				Map<String, AppRole> roles = seedRoles(env, flags[0], Collections.emptyMap());
+				assertTrue(roles.get("ADMIN").getPermissions().contains(RETURN_WITH_GIFT));
+				assertTrue(roles.get("RESPONSIBLE").getPermissions().contains(RETURN_WITH_GIFT));
+				assertFalse(roles.get("POS_USER").getPermissions().contains(RETURN_WITH_GIFT), "a cashier asks a badge");
+			}
 		}
 		Map<String, AppRole> before = existingRoles("read:home");
 		seedRoles(new MockEnvironment(), false, before, new ArrayList<>());

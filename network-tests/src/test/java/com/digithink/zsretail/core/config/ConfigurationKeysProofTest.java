@@ -153,6 +153,9 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.12.0, settings sent to the stores: the record gained storesettings.enabled (the head office type file says false, no
  * customer's file has the line): one key more and one line per configuration, false on a head office, (none) on a store.
+ * <p>
+ * 3.12.0, the new promotion offers: the record gained promotion.new-offers.enabled (core's application.properties says false, no
+ * file of configs/ has the line): one key more and "false" in every configuration.
  */
 class ConfigurationKeysProofTest {
 

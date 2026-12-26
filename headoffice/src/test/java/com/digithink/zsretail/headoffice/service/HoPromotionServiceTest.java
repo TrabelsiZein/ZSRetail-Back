@@ -644,6 +644,27 @@ class HoPromotionServiceTest {
 	}
 
 	@Test
+	@DisplayName("3.12.0, promotion.new-offers.enabled off: a new kind created with its stores is refused, nothing written; one of before is created")
+	void newOffersOff() throws Exception {
+		com.digithink.zsretail.core.config.ApplicationModeService off = new com.digithink.zsretail.core.config.ApplicationModeService();
+		inject(promotionService, PromotionService.class, "mode", off);
+		PromotionWithTargetsDTO body = new PromotionWithTargetsDTO();
+		Promotion perPiece = promotion(null, "PIECE");
+		perPiece.setBenefitType(PromotionBenefitType.FIXED_DISCOUNT);
+		perPiece.setDiscountPercentage(null);
+		perPiece.setDiscountAmount(5.0);
+		perPiece.setDiscountPerPiece(true);
+		body.setPromotion(perPiece);
+		body.setAllStores(true);
+		int before = promotions.size();
+		assertEquals("PROMOTION_NEW_OFFERS_OFF", org.junit.jupiter.api.Assertions.assertThrows(
+				com.digithink.zsretail.core.convention.ConventionException.class, () -> service.createWithTargets(body)).getCode());
+		assertEquals(before, promotions.size());
+		create("P1");
+		assertEquals(before + 1, promotions.size());
+	}
+
+	@Test
 	@DisplayName("3.12.0, topic 3: a progressive promotion goes with its steps to a store of 3.12.0; an older store, or one never"
 			+ " heard, gets it as removed (it could not read the kind); it goes out by itself at the heartbeat of the store"
 			+ " upgraded, once; storesTooOld names the stores that do not receive it")

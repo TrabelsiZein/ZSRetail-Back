@@ -1473,6 +1473,22 @@ line. One piece pays 15 both ways.
 
 ### Linked offers (3.12.0, topics 4a, 4b and 5)
 
+**The switch of the new offers.** The progressive promotion, the linked offers (the three below) and the amount per piece are given to a
+customer by one configuration line, `promotion.new-offers.enabled=true`, on the installation that manages the promotions, a store or a
+headoffice. Absent or empty: off, never a stop at the start (another value: off, one WARN). `GET /config` says it (`promotionNewOffers`).
+Off:
+
+- `POST /promotion`, `PUT /promotion/{id}` and `POST /admin/headoffice/promotions` refuse a promotion of one of these kinds, 400
+  `PROMOTION_NEW_OFFERS_OFF` (`kind`: `PROGRESSIVE`, `LINKED` or `PER_PIECE`), before any other rule, used in a sale or not; and a stored
+  one sent as another kind (a caller that does not know "per piece" would make its amount one for the whole line);
+- the save that only stops one is accepted: the stored promotion sent back as it is with `active: false` (any other field changed or
+  left out: refused). So is `DELETE`;
+- every other promotion is saved as before.
+
+It is read by that save and by `/config` only (`PromotionAPIGuardTest.newOffersSwitchReadBy`): the prices, the sale, the return and the
+promotions a store receives from its headoffice never look at it, and `till:return-with-gift` is given to ADMIN and RESPONSIBLE all
+the same.
+
 Three offers on one base:
 
 - **4a, "the ticket reaches an amount, one piece of B free or at a percentage"**, once per ticket;

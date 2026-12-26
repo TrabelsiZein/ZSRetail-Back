@@ -85,6 +85,10 @@ read as `communication.enabled`. `false` in core's `application.properties`; an 
 `convention.enabled=true` in its outside file (trimmed, any case). Absent or empty is off; any other value is off with
 one WARN line, never a refused start. On, the startup summary adds `conventions on`. No customer file names it.
 
+**New promotion offers** (3.12.0, `docs/modules/promotion.md`, "The switch of the new offers"): `promotion.new-offers.enabled`,
+read as `convention.enabled`, a store and a headoffice alike, `false` in core's `application.properties`. On, the startup
+summary adds `new promotion offers on`. No customer file names it yet.
+
 **Communication module** (3.3.0, `docs/modules/communication.md`): `communication.enabled`, a store and a head office
 alike. `false` in core's `application.properties`; an installation turns it on with `communication.enabled=true` in its
 outside file (trimmed, any case). Absent or empty is off too: the module does nothing and the application behaves as
@@ -446,6 +450,7 @@ the "Connect a store" procedure: `docs/modules/head-office.md`, "Head office lin
   - `warrantyEnabled` (3.3.0, last field): `true` on a store with `warranty.enabled=true`; the frontend shows the Warranties page only then (a missing field reads as `false`; `docs/modules/warranties.md`).
   - `eventLogEnabled` (3.4.0): `true` on a store with `eventlog.enabled=true`, the event log is written (a missing field reads as `false`; `docs/modules/event-log.md`).
   - `conventionEnabled` (3.6.0): `true` with `convention.enabled=true`, on a store and on a head office alike (a missing field reads as `false`; `docs/roadmap/conventions.md`).
+  - `promotionNewOffers` (3.12.0): `true` with `promotion.new-offers.enabled=true`, on a store and on a headoffice alike (a missing field reads as `false`; `docs/modules/promotion.md`).
   - `paymentMethodEnabled` (3.12.0): `true` on a head office with `paymentmethod.enabled=true`; always `false` on a store (a missing field reads as `false`; `docs/modules/payment-methods-head-office.md`).
   - `erpInvoiceNow` (3.6.0, ParaFendri step 3, last field): `true` on a store whose ERP connector posts tickets whole and makes their invoices (`WHOLE_TICKET_EXPORT`: `POST /sales-header/{id}/invoice-now`, `GET .../erp-invoice-pdf`); `false` for EMTOP, no ERP and a head office (a missing field reads as `false`).
 - **Frontend store** (`store/app-config/index.js`, task 0.5): state `nodeType` (default `'STORE'`), `ownership` (default `{}`), `salesUpstreams` (default `[]`). Getters `nodeType`, `ownerOf(domain)` (owner name, `null` when unknown) and `salesUpstreams`. Defaults when talking to an older backend, or when the call fails: a missing or unknown `nodeType` gives `'STORE'`, a missing or non-object `ownership` gives `{}`, a missing or non-array `salesUpstreams` gives `[]`. No component, route or menu reads them yet.

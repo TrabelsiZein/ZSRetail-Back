@@ -84,7 +84,8 @@ class AppConfigAPITest {
 			"pendingTicketsEnabled", // 3.9.1
 			"withdrawalNoteRequired", "withdrawalAuthorisationNumber", // 3.9.1
 			"cashCountInput", "cashDenominations", // 3.11.0
-			"itemDiscountEnabled", "paymentMethodEnabled", "storeSettingsEnabled", "posPageMinimum"); // 3.12.0
+			"itemDiscountEnabled", "paymentMethodEnabled", "storeSettingsEnabled", "posPageMinimum",
+			"promotionNewOffers"); // 3.12.0
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -590,6 +591,19 @@ class AppConfigAPITest {
 		assertTrue(config(new MockEnvironment().withProperty("convention.enabled", "true"), false, true)
 				.isConventionEnabled(), "a store with an ERP: the switch alone decides");
 		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("conventionEnabled").toString());
+	}
+
+	@Test
+	@DisplayName("3.12.0: promotionNewOffers true only with promotion.new-offers.enabled=true, on a store and on a head office alike")
+	void promotionNewOffers() throws Exception {
+		assertFalse(headOffice().isPromotionNewOffers(), "no line");
+		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("promotionNewOffers").toString(), "a store, no line");
+		assertTrue(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("promotion.new-offers.enabled",
+				"true"), true, true).isPromotionNewOffers());
+		assertTrue(config(new MockEnvironment().withProperty("promotion.new-offers.enabled", "true"), true, true).isPromotionNewOffers());
+		for (String off : new String[] { "", "false", "yes" }) {
+			assertFalse(config(new MockEnvironment().withProperty("promotion.new-offers.enabled", off), true, true).isPromotionNewOffers(), off);
+		}
 	}
 
 	@Test
