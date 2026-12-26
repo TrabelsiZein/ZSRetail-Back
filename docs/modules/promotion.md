@@ -1565,9 +1565,10 @@ own data and its own pass, but one price rule holds for both: one discount per p
     convention's price counts for the card's limit, in the cart and at the save, which keeps the convention on the line
     (`sales_line.convention_id`) although its promotion, the offer, is public;
   - `linkedOffers`, only when an offer has something to say: `{promotionId, promotionName, promotionCode, benefitType,
-    discountPercentage, giftLabel, given, available, keptOwnPrice, typedDiscount, typedDiscountItemId,
-    typedDiscountItemName, missingAmount}` (`missingAmount` only for an offer by amount that is short). `given`: pieces given; `available`: gifts bought and not taken (one more piece of B would be
-    the gift); `keptOwnPrice`: pieces that kept their own price; `typedDiscount`: gifts lost to a typed discount. A cart
+    discountPercentage, giftLabel, given, available, keptOwnPrice, keptOwnPriceItemId, keptOwnPriceItemName, typedDiscount,
+    typedDiscountItemId, typedDiscountItemName, missingAmount}` (`missingAmount` only for an offer by amount that is short). `given`: pieces given; `available`: gifts bought and not taken (one more piece of B would be
+    the gift); `keptOwnPrice`: pieces that kept their own price, `keptOwnPriceItemId` and `keptOwnPriceItemName` the article of the first
+    line that did (absent when 0); `typedDiscount`: gifts lost to a typed discount. A cart
     without an offer has none of these keys: the answer of before.
   - A cart of one line that buys a gift (its item in A, N pieces at least) is priced as a cart, so its own pieces may be
     given and the piece to add is told; so is one that reaches the amount of an offer by amount, or whose item is in its B. Any other cart of one line: as before.
@@ -1601,7 +1602,13 @@ own data and its own pass, but one price rule holds for both: one discount per p
 - **The promotions report**: `promotionKind` on each row (`LINKED`, `PROGRESSIVE`, null for any other): the screen shows its
   name in place of `promotionType`'s.
 - **The lists**: a linked offer is found by the list's filter "by article" and by "the promotions of an item", from any article
-  of any part; there its row says the parts that name the article (`linkedParts`: `BUY`, `BUY_2`, `GIFT`), as in the popup.
+  of any part; there its row says the parts that name the article (`linkedParts`: `BUY`, `BUY_2`, `GIFT`), as in the popup;
+  `secondCondition: true` on the row of an offer "A + B gives C", whichever part names the article (absent on any other row).
+- **The names of its articles** (an offer keeps codes only): `POST /item/names {itemCodes: [...], navItemNos: [...]}` answers
+  `{items: [{code, name}], navItems: [{navItemNo, name}]}`, in a store and in a headoffice, inactive articles too. A code no
+  article has is not in the answer; the codes come back as the articles have them, in no order (compare without the case). One
+  query per list that has a value, one more for each 2,000 values (SQL Server's limit). It writes nothing: a logged user, no
+  other right, as `GET /item/lookup`.
 - **Not built**: no Excel import of the parts.
 - **Tests**: `PromotionLinkedRuleTest` (core: the save, the lock, the copy, the script), `PromotionLinkedEngineTest` (the
   amounts above, each rule, the queries, the price call, the popup), `PromotionLinkedDrawnCartsTest` (6,000 drawn carts

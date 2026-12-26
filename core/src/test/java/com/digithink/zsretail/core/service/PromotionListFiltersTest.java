@@ -235,6 +235,10 @@ class PromotionListFiltersTest {
 		assertEquals("[BUY_2]", linkedParts("L-FAM"));
 		promotion("PLAIN", p -> { });
 		assertEquals("null", linkedParts("PLAIN"), "not written for any other promotion");
+		assertEquals("L-FAM", service.ofItem(shirt.getId(), null).stream().filter(r -> Boolean.TRUE.equals(r.getSecondCondition()))
+				.map(r -> r.getCode()).collect(Collectors.joining(" ")), "the one with a second list to buy");
+		assertTrue(service.ofItem(shirt.getId(), null).stream().filter(r -> !"L-FAM".equals(r.getCode()))
+				.allMatch(r -> r.getSecondCondition() == null), "absent on every other row");
 	}
 
 	private String linkedParts(String code) {

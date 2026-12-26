@@ -243,6 +243,10 @@ class PromotionLinkedEngineTest {
 		assertEquals(100.0 + 0 + 45 + 20, paid(three), 1e-9);
 	}
 
+	private static String keptOn(CartCalculateResponseDTO cart) {
+		return cart.getLinkedOffers().get(0).getKeptOwnPriceItemId() + " " + cart.getLinkedOffers().get(0).getKeptOwnPriceItemName();
+	}
+
 	@Test
 	@DisplayName("A gift piece whose own promotion is better keeps it, and the offer is used; at a percentage, one discount per piece:"
 			+ " the other pieces keep their own")
@@ -255,13 +259,16 @@ class PromotionLinkedEngineTest {
 		assertEquals(own.getId(), cart.getLineResults().get(3).getPromotionId());
 		assertNull(cart.getLineResults().get(3).getGiftQuantity());
 		assertEquals(1, cart.getLinkedOffers().get(0).getKeptOwnPrice());
+		assertEquals("5 Item 5", keptOn(cart));
 		assertEquals(0, cart.getLinkedOffers().get(0).getGiven());
 		assertEquals(0, cart.getLinkedOffers().get(0).getAvailable());
 		// 30 % of its own on 3 pieces at 50, one at -50 %: 35 + 35 + 25; at 10 %: 45 + 45 + 25; at 60 %, the line keeps its own
 		CartItemDTO[] three = { line(1, 1), line(2, 1), line(5, 3) };
 		assertEquals(100.0 + 60, paid(three), 1e-9);
 		assertEquals(1, cart(three).getLinkedOffers().get(0).getKeptOwnPrice());
+		assertEquals("5 Item 5", keptOn(cart(three)));
 		own.setDiscountPercentage(30.0);
+		assertEquals("null null", keptOn(cart(three)), "given: no line kept its own price");
 		assertEquals(100.0 + 95, paid(three), 1e-9);
 		own.setDiscountPercentage(10.0);
 		assertEquals(100.0 + 115, paid(three), 1e-9);

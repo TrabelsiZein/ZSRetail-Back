@@ -303,7 +303,7 @@ final class PromotionGifts {
 				.filter(line -> line.pieces() - used.getOrDefault(line, 0) > 0).findFirst().orElse(null);
 		if (piece == null) {
 			if (all >= offer.amount()) {
-				say(offer, 0, 1, 0, null, null, given);
+				say(offer, 0, 1, 0, null, null, null, given);
 			}
 			return;
 		}
@@ -322,7 +322,7 @@ final class PromotionGifts {
 			}
 		}
 		if (missing > 0) {
-			say(offer, 0, 0, 0, null, missing / 1000.0, given);
+			say(offer, 0, 0, 0, null, null, missing / 1000.0, given);
 			return;
 		}
 		used.merge(piece, 1, Integer::sum);
@@ -332,7 +332,8 @@ final class PromotionGifts {
 		} else {
 			given.note(piece, offer, piece.manual ? TYPED_DISCOUNT : OWN_PRICE_BETTER);
 		}
-		say(offer, better ? 1 : 0, 0, piece.manual || better ? 0 : 1, piece.manual ? piece : null, null, given);
+		boolean kept = !piece.manual && !better;
+		say(offer, better ? 1 : 0, 0, kept ? 1 : 0, kept ? piece : null, piece.manual ? piece : null, null, given);
 	}
 
 	/** What a line counts for the ticket's amount, in millimes: what the customer pays for it; nothing for the fiscal stamp. */
@@ -402,6 +403,7 @@ final class PromotionGifts {
 			}
 		}
 		int received = 0, kept = 0;
+		CartLine keptOn = null;
 		for (Map.Entry<CartLine, Integer> one : chosen.entrySet()) {
 			CartLine line = one.getKey();
 			Priced with = with(offer, line, one.getValue(), found, prices, convention, reads);
@@ -410,20 +412,25 @@ final class PromotionGifts {
 				received += one.getValue();
 			} else { // its own price is better: kept, and the offer is used
 				kept += one.getValue();
+				keptOn = keptOn == null ? line : keptOn;
 				given.note(line, offer, OWN_PRICE_BETTER);
 			}
 		}
 		int more = pair ? gifts == 0 ? 1 : 0 : offer.more(bought, gifts, amongBought); // offer 5: once per ticket
 		if (received + kept + typed + more > 0) {
-			say(offer, received, more, kept, typedOn, null, given);
+			say(offer, received, more, kept, keptOn, typedOn, null, given);
 			if (typed > 0) {
 				given.offers.get(given.offers.size() - 1).setTypedDiscount(typed);
 			}
 		}
 	}
 
-	/** What the answer says of an offer; typedOn: the line whose typed discount keeps a gift from being given. */
-	private static void say(Offer offer, int received, int more, int kept, CartLine typedOn, Double missing, Given given) {
+	/**
+	 * What the answer says of an offer; keptOn: the first line that kept its own price; typedOn: the line whose typed discount
+	 * keeps a gift from being given.
+	 */
+	private static void say(Offer offer, int received, int more, int kept, CartLine keptOn, CartLine typedOn, Double missing,
+			Given given) {
 		Promotion p = offer.promotion;
 		LinkedOfferDTO said = new LinkedOfferDTO();
 		said.setPromotionId(p.getId());
@@ -435,6 +442,10 @@ final class PromotionGifts {
 		said.setGiven(received);
 		said.setAvailable(more);
 		said.setKeptOwnPrice(kept);
+		if (keptOn != null) {
+			said.setKeptOwnPriceItemId(keptOn.item.getId());
+			said.setKeptOwnPriceItemName(keptOn.item.getName());
+		}
 		said.setMissingAmount(missing);
 		if (typedOn != null) {
 			said.setTypedDiscount(1);

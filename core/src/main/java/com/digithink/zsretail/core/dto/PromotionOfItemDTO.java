@@ -51,6 +51,8 @@ public class PromotionOfItemDTO {
 	private String giftLabel;
 	/** 3.12.0, a linked offer: the parts that name the item: BUY, BUY_2 ("A + B gives C") or GIFT, one or several. */
 	private List<String> linkedParts;
+	/** 3.12.0: true on the row of an offer "A + B gives C" (it has a second list to buy); absent: every other promotion. */
+	private Boolean secondCondition;
 	private Integer minimumQuantity;
 	private Integer freeQuantity;
 	private Double minimumAmount;
@@ -154,12 +156,13 @@ public class PromotionOfItemDTO {
 		return dto;
 	}
 
-	/** 3.12.0: with the parts of a linked offer that name one of these items; any other promotion: unchanged. */
+	/** 3.12.0: with the parts of a linked offer that name one of these items, and secondCondition; any other promotion: unchanged. */
 	public PromotionOfItemDTO linkedParts(Promotion p, java.util.Collection<Item> items) {
 		if (Promotion.isLinked(p)) {
 			linkedParts = java.util.Arrays.stream(PromotionPartRole.values())
 					.filter(role -> items.stream().anyMatch(item -> PromotionLinkedRule.reaches(p, role, item)))
 					.map(Enum::name).collect(java.util.stream.Collectors.toList());
+			secondCondition = PromotionLinkedRule.pair(p) ? Boolean.TRUE : null;
 		}
 		return this;
 	}

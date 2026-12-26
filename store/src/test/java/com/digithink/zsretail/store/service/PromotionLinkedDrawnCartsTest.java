@@ -453,6 +453,18 @@ class PromotionLinkedDrawnCartsTest {
 		return said;
 	}
 
+	/** The item each offer names for a piece kept at its own price: one exactly when it says such a piece. */
+	private static String keptOn(CartCalculateResponseDTO cart) {
+		StringBuilder items = new StringBuilder();
+		if (cart.getLinkedOffers() != null) {
+			for (LinkedOfferDTO offer : cart.getLinkedOffers()) {
+				assertEquals(offer.getKeptOwnPrice() > 0, offer.getKeptOwnPriceItemId() != null);
+				items.append(offer.getPromotionId()).append(':').append(offer.getKeptOwnPriceItemId()).append(' ');
+			}
+		}
+		return items.toString();
+	}
+
 	private Map<Long, String> expected() {
 		Map<Long, String> said = new TreeMap<>();
 		for (Rule rule : rules) {
@@ -505,6 +517,7 @@ class PromotionLinkedDrawnCartsTest {
 				CartCalculateResponseDTO answer = price(rows, lines, sum);
 				assertEquals(total / 1000.0, f.paid(answer, lines), 1e-9, cart);
 				assertEquals(expected, said(answer), cart);
+				String keptOn = keptOn(answer);
 				long before = 0;
 				for (int i = 0; i < lines.length; i++) {
 					PriceCalculateResponseDTO line = answer.getLineResults().get(i);
@@ -552,6 +565,7 @@ class PromotionLinkedDrawnCartsTest {
 				CartCalculateResponseDTO again = price(turned, other, sum);
 				assertEquals(total / 1000.0, f.paid(again, other), 1e-9, "another order: " + cart);
 				assertEquals(expected, said(again), "another order: " + cart);
+				assertEquals(keptOn, keptOn(again), "another order: " + cart);
 				// the pieces of each line on several lines: the gifts of one offer, free or not, the same total (an amount once for the
 				// line is once for each of them: another total with or without the offer)
 				if (rules.size() == 1 && rows.stream().noneMatch(row -> owns[row.item].kind == AMOUNT)) {

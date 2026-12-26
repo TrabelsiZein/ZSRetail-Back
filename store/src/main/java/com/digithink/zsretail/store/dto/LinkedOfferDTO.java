@@ -34,6 +34,11 @@ public class LinkedOfferDTO {
 
 	/** The gifts used on a piece that kept its own price, better than the offer's: nothing to do. */
 	private int keptOwnPrice;
+	/** The item of the first line that kept its own price, for the message; absent when keptOwnPrice is 0. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Long keptOwnPriceItemId;
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String keptOwnPriceItemName;
 
 	/**
 	 * The gifts not given because the cheapest piece is on a line with a discount typed by hand: that discount must be taken

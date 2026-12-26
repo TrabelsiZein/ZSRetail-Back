@@ -170,6 +170,8 @@ class PromotionLinkedAmountEngineTest {
 		Promotion own = f.onItem(f.percent("OWN", PromotionScope.ITEM, 60), 5);
 		assertEquals(200.0 + 12, paid(line(9, 1), line(5, 1)), 1e-9);
 		assertEquals("0 0 0 1 null", said(line(9, 1), line(5, 1)));
+		LinkedOfferDTO kept = cart(line(9, 1), line(5, 1)).getLinkedOffers().get(0);
+		assertEquals("5 Item 5", kept.getKeptOwnPriceItemId() + " " + kept.getKeptOwnPriceItemName());
 		half.setActive(false);
 		offer.setActive(true);
 		own.setDiscountPercentage(20.0);

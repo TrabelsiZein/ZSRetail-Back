@@ -128,6 +128,21 @@ class PromotionLinkedPairEngineTest {
 	}
 
 	@Test
+	@DisplayName("The popup's row of the offer says its second condition, on an article of each list; an offer with one list does not")
+	void secondCondition() {
+		for (long item : new long[] { 1, 2, 3 }) {
+			assertEquals(Boolean.TRUE, row(item).getSecondCondition());
+		}
+		offer.getParts().removeIf(part -> part.getPart() == PromotionPartRole.BUY_2);
+		assertNull(row(1).getSecondCondition());
+	}
+
+	private com.digithink.zsretail.core.dto.PromotionOfItemDTO row(long item) {
+		return f.engine.explainItemPromotions(item, java.math.BigDecimal.ONE, null, codes(), null, null, null).getPromotions().stream()
+				.filter(one -> offer.getId().equals(one.getPromotionId())).findFirst().get();
+	}
+
+	@Test
 	@DisplayName("The first cart with a ticket promotion of 10 %: 162")
 	void ticketPromotion() {
 		Promotion ticket = f.percent("TICKET", PromotionScope.CART, 10);
