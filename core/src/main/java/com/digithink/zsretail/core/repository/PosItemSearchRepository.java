@@ -1,7 +1,11 @@
 package com.digithink.zsretail.core.repository;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -40,24 +44,33 @@ public class PosItemSearchRepository {
 			+ " WHERE (i.active IS NULL OR i.active = 1) AND (i.show_in_pos IS NULL OR i.show_in_pos = 1)"
 			+ " AND i.unit_price > 0 AND (sf.id IS NULL OR sf.active IS NULL OR sf.active = 1)";
 
+	static final String ITEMS_ORDER = " ORDER BY i.name, i.id";
+
 	/**
-	 * 3.13.0, the articles found (POS_GROUP_VARIANTS): rows {the ERP item number, or null; the item of a row without one}, by
-	 * name, each number once per name. Every word in the article's name or number: the names and numbers are grouped first,
+	 * 3.13.0, the articles found (POS_GROUP_VARIANTS): rows {one of its variants, the ERP item number}, by name, each number once
+	 * per name. Every word in the article's name or number: the names and numbers are grouped first,
 	 * alone, in the order of ix_item_pos_article (db/3.13.0), so a word is tested once per article and no more once per variant,
 	 * and the read stops at the last article asked. "One of its variants is listed" is asked of the articles found only.
 	 * The TOP inside holds the words out of the grouping (SQL Server would test them on each variant).
+	 * <p>
+	 * Asked alone, never in one statement with {@link #OTHER_ITEMS}: beside this read of the whole index, SQL Server 2019 does
+	 * the sort of the other items in batch mode, which asks for 66 MB of memory for one row (it used 1), and a server short of
+	 * memory made the search wait seconds for them. Alone, this one sorts nothing and asks for none; the others ask for 1 MB.
+	 * No hint: older versions refuse MAX_GRANT_PERCENT.
 	 */
-	static final String ARTICLES = "SELECT TOP (?) x.nav_item_no, x.id FROM (SELECT * FROM (SELECT TOP (?) g.name, g.nav_item_no,"
-			+ " CAST(NULL AS BIGINT) AS id FROM (SELECT TOP (2147483647) name, nav_item_no FROM item WHERE nav_item_no <> ''"
+	static final String ARTICLES = "SELECT TOP (?) (SELECT MIN(v.id) FROM item v"
+			+ " WHERE v.name = g.name AND v.nav_item_no = g.nav_item_no) AS id, g.nav_item_no"
+			+ " FROM (SELECT TOP (2147483647) name, nav_item_no FROM item WHERE nav_item_no <> ''"
 			+ " GROUP BY name, nav_item_no ORDER BY name, nav_item_no) g WHERE EXISTS (" + SELECT.replace("SELECT TOP (?) i.id", "SELECT 1")
 			+ " AND i.name = g.name AND i.nav_item_no = g.nav_item_no)";
 
-	/** Then the items without an ERP item number, as {@link #SELECT} finds them. */
-	static final String OTHER_ITEMS = " ORDER BY g.name, g.nav_item_no) a UNION ALL SELECT * FROM ("
-			+ SELECT.replace("i.id FROM", "i.name, CAST(NULL AS VARCHAR(255)) AS nav_item_no, i.id FROM")
-			+ " AND (i.nav_item_no IS NULL OR i.nav_item_no = '')";
+	static final String ARTICLES_ORDER = " ORDER BY g.name, g.nav_item_no";
 
-	static final String ARTICLES_END = " ORDER BY i.name, i.id) b) x ORDER BY x.name, x.nav_item_no, x.id";
+	/** Then the items without an ERP item number, as {@link #SELECT} finds them. */
+	static final String OTHER_ITEMS = SELECT + " AND (i.nav_item_no IS NULL OR i.nav_item_no = '')";
+
+	/** The two lists in one, when both found something (a catalogue with and without numbers): the order is the database's. */
+	static final String BOTH_ORDER = " ORDER BY i.name, NULLIF(i.nav_item_no, ''), i.id";
 
 	private final JdbcTemplate jdbc;
 
@@ -93,14 +106,25 @@ public class PosItemSearchRepository {
 	public List<ArticleHit> findArticles(List<String> words, int limit) {
 		List<Object> args = new ArrayList<>();
 		args.add(limit);
-		args.add(limit);
 		StringBuilder sql = new StringBuilder(ARTICLES);
 		words(sql, args, words, "g.name", "g.nav_item_no", columns != null && columns.checked("item", "name", "nav_item_no"));
-		sql.append(OTHER_ITEMS);
+		Map<Long, ArticleHit> hits = new LinkedHashMap<>();
+		jdbc.query(sql.append(ARTICLES_ORDER).toString(), (row, n) -> hits.put(row.getLong(1), new ArticleHit(row.getString(2), null)),
+				args.toArray());
+
+		args = new ArrayList<>();
 		args.add(limit);
+		sql = new StringBuilder(OTHER_ITEMS);
 		words(sql, args, words, "i.name", "i.item_code", columns != null && columns.checked("item", "name", "item_code"));
-		return jdbc.query(sql.append(ARTICLES_END).toString(), (row, n) -> new ArticleHit(row.getString(1),
-				row.getObject(2) == null ? null : row.getLong(2)), args.toArray());
+		List<Long> others = jdbc.queryForList(sql.append(ITEMS_ORDER).toString(), Long.class, args.toArray());
+		boolean both = !hits.isEmpty() && !others.isEmpty();
+		others.forEach(id -> hits.put(id, new ArticleHit(null, id)));
+		if (!both) {
+			return new ArrayList<>(hits.values());
+		}
+		String ids = String.join(", ", Collections.nCopies(hits.size(), "?"));
+		return jdbc.queryForList("SELECT i.id FROM item i WHERE i.id IN (" + ids + ")" + BOTH_ORDER, Long.class, hits.keySet().toArray())
+				.stream().limit(limit).map(hits::get).collect(Collectors.toList());
 	}
 
 	/**
@@ -110,7 +134,7 @@ public class PosItemSearchRepository {
 	static String sql(List<String> words, List<Object> args, boolean tested) {
 		StringBuilder sql = new StringBuilder(SELECT);
 		words(sql, args, words, "i.name", "i.item_code", tested);
-		return sql.append(" ORDER BY i.name, i.id").toString();
+		return sql.append(ITEMS_ORDER).toString();
 	}
 
 	/** One condition per word on these two texts, {@link #FILTERED_WORD} or {@link #WORD} written for them. */

@@ -19,6 +19,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   on have no choice in their text either. `docs/modules/erp-sync.md`.
 
 ### Fixes
+- **The POS search by article asks SQL Server for 1 MB of memory, no more 66.7 MB** (it used 1): on a server short of memory it waited
+  seconds for them. The articles and the items without a number are asked in two statements; same articles, same order, same speed, no
+  hint, so every version of SQL Server takes it. `docs/modules/pos-variants.md`, "Memory of the search".
 - **The ticket details of the headoffice**: each line has its seller and the name of its promotion, as in the store (only the promotion's code
   before). The seller was already received (3.7.0); the name is sent by a 3.13.0 store and kept in `ho_ticket_line.promotion_name`. Tickets
   received before, and those of an older store, show the code as before.

@@ -78,4 +78,22 @@ The last search is slower on. Off, it stops at the 31st variant, all of the firs
 the longest one of before. Faster ways were tried: some were slower (another grouping), one could miss an article without saying so (the numbers that
 start with the text only).
 
+### Memory of the search
+
+SQL Server reserves the memory of a query before it starts; short of memory, it makes the query wait. `findArticles` asks for the articles and
+for the items without an ERP item number **in two statements**, and must stay so. In one statement, SQL Server 2019 did the sort of the
+second part (one row) in batch mode, because the first part reads the whole index, and reserved 66 MB for it. Batch mode on such tables is in
+the Enterprise and Developer editions only, from 2019: an Express or a Standard was not concerned.
+
+| zs_zen_gremda, 2026-12-26 | Before (one statement) | After |
+|---|---|---|
+| Memory reserved / used | 66,744 KB / 984 KB | articles 0; other items 1,024 KB (the least SQL Server gives) / 16 KB |
+| `polo`, `chemise` (query alone) | 97 ms, 37 ms | 99 ms, 40 ms |
+| Nothing found, `34ZJIB` | 359 ms, 365 ms | 379 ms, 351 ms |
+| Average of 39 searches | 189 ms | 193 ms |
+
+When both parts find something (a catalogue with and without numbers), a third statement reads the rows found, 62 at most, in the order of the
+database (1,024 KB / 24 KB). No query wrote to tempdb (`max_spills` 0). No hint: `MAX_GRANT_PERCENT` is a syntax error on older versions.
+To measure: `max_grant_kb`, `max_used_grant_kb` and `max_spills` of `sys.dm_exec_query_stats`.
+
 Tests: `PosArticlesTest`, `PosItemSearchRepositoryTest`, `PosSearchResponseTest`, `ItemPosIndexesTest`; front `tools/pos-variants-check.mjs`.

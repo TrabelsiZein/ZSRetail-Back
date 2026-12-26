@@ -4,7 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -12,6 +16,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 
 /**
  * 3.1.0: the till's search query (PosItemSearchRepository). Native SQL Server (COLLATE), so its text is checked here; it
@@ -110,28 +115,93 @@ class PosItemSearchRepositoryTest {
 		assertTrue(ItemRepository.POS_SUB_FAMILIES_WITH_ITEMS.contains("(sf.active is null or sf.active = true)"));
 	}
 
+	private final List<String> asked = new ArrayList<>();
+	private final List<Object[]> values = new ArrayList<>();
+
+	/** findArticles over these answers: the articles {a variant, its number}, the items without a number, both in order. */
+	private List<PosItemSearchRepository.ArticleHit> articles(Object[][] articles, List<Long> others, List<Long> ordered, int limit) {
+		return new PosItemSearchRepository(new JdbcTemplate() {
+			@Override
+			public <T> List<T> query(String query, RowMapper<T> mapper, Object... args) {
+				asked.add(query);
+				values.add(args);
+				List<T> rows = new ArrayList<>();
+				for (Object[] article : articles) {
+					ResultSet row = mock(ResultSet.class);
+					try {
+						when(row.getLong(1)).thenReturn((Long) article[0]);
+						when(row.getString(2)).thenReturn((String) article[1]);
+						rows.add(mapper.mapRow(row, rows.size()));
+					} catch (SQLException e) {
+						throw new IllegalStateException(e);
+					}
+				}
+				return rows;
+			}
+
+			@Override
+			@SuppressWarnings("unchecked")
+			public <T> List<T> queryForList(String query, Class<T> type, Object... args) {
+				asked.add(query);
+				values.add(args);
+				return (List<T>) (query.contains("i.id IN (") ? ordered : others);
+			}
+		}, columns(true)).findArticles(Arrays.asList("robe", "b\u0153uf"), limit);
+	}
+
+	private static PosItemSearchRepository.ArticleHit hit(String navItemNo, Long itemId) {
+		return new PosItemSearchRepository.ArticleHit(navItemNo, itemId);
+	}
+
 	@Test
 	@DisplayName("3.13.0, the articles: the words on the name and the ERP item number, outside the grouping; the items without a number with the conditions of before")
 	void articles() {
-		List<PosItemSearchRepository.ArticleHit> found = new PosItemSearchRepository(new JdbcTemplate() {
-			@Override
-			public <T> List<T> query(String query, org.springframework.jdbc.core.RowMapper<T> mapper, Object... values) {
-				sql[0] = query;
-				args[0] = values;
-				return new ArrayList<>();
-			}
-		}, columns(true)).findArticles(Arrays.asList("robe", "b\u0153uf"), 31);
+		assertTrue(articles(new Object[0][], Arrays.asList(), null, 31).isEmpty());
 
-		assertTrue(found.isEmpty());
 		assertEquals(Arrays.asList("item: name, nav_item_no", "item: name, item_code"), columnsAsked);
-		assertArrayEquals(new Object[] { 31, 31, "ROBE", "ROBE", "%robe%", "%robe%", "%b\u0153uf%", "%b\u0153uf%", 31, "ROBE", "ROBE",
-				"%robe%", "%robe%", "%b\u0153uf%", "%b\u0153uf%" }, args[0]);
-		assertEquals(args[0].length, sql[0].chars().filter(c -> c == '?').count() - 2, "one value per parameter (and the '?' of each cheap test)");
-		String grouping = sql[0].substring(sql[0].indexOf("(SELECT TOP (2147483647)"), sql[0].indexOf(") g WHERE"));
+		Object[] words = { 31, "ROBE", "ROBE", "%robe%", "%robe%", "%b\u0153uf%", "%b\u0153uf%" };
+		assertEquals(2, asked.size());
+		for (int q = 0; q < 2; q++) {
+			assertArrayEquals(words, values.get(q));
+			assertEquals(words.length, asked.get(q).chars().filter(c -> c == '?').count() - 1,
+					"one value per parameter (and the '?' of the cheap test)");
+			assertTrue(asked.get(q).contains(PosItemSearchRepository.SELECT.substring(PosItemSearchRepository.SELECT.indexOf(" FROM item i"))),
+					"the grid's conditions on both: " + asked.get(q));
+		}
+		String grouping = asked.get(0).substring(asked.get(0).indexOf("(SELECT TOP (2147483647)"), asked.get(0).indexOf(") g WHERE"));
 		assertFalse(grouping.contains("LIKE"), "a word is tested once per article: " + grouping);
-		String grid = PosItemSearchRepository.SELECT.substring(PosItemSearchRepository.SELECT.indexOf(" FROM item i"));
-		assertEquals(3, sql[0].split(java.util.regex.Pattern.quote(grid), -1).length, "the grid's conditions on both parts");
-		assertTrue(sql[0].endsWith(" ORDER BY x.name, x.nav_item_no, x.id"), sql[0]);
+		assertTrue(asked.get(1).contains(" AND (i.nav_item_no IS NULL OR i.nav_item_no = '')"), asked.get(1));
+	}
+
+	@Test
+	@DisplayName("The memory requested: the read of every article sorts nothing and is alone in its statement (beside it SQL Server 2019 asked for 66 MB for the sort of the others); no hint, which an older version refuses")
+	void articlesAskForLittleMemory() {
+		articles(new Object[][] { { 7L, "A1" } }, Arrays.asList(3L), Arrays.asList(3L, 7L), 31);
+
+		assertEquals(3, asked.size());
+		String articles = asked.get(0);
+		assertFalse(articles.contains("UNION"), articles);
+		assertFalse(articles.contains("(i.nav_item_no IS NULL"), "the items without a number are asked apart: " + articles);
+		assertTrue(articles.contains(" GROUP BY name, nav_item_no ORDER BY name, nav_item_no) g WHERE"), "grouped in the index's order: " + articles);
+		assertTrue(articles.endsWith(" ORDER BY g.name, g.nav_item_no"), "and answered in it, nothing to sort: " + articles);
+		assertFalse(asked.get(1).contains("GROUP BY"), asked.get(1));
+		assertTrue(asked.get(1).endsWith(" ORDER BY i.name, i.id"), asked.get(1));
+		assertEquals("SELECT i.id FROM item i WHERE i.id IN (?, ?) ORDER BY i.name, NULLIF(i.nav_item_no, ''), i.id", asked.get(2),
+				"only the rows found are sorted");
+		asked.forEach(query -> assertFalse(query.contains("OPTION") || query.contains("MAX_GRANT"), query));
+	}
+
+	@Test
+	@DisplayName("One list found alone: as it came, no third query; both: the database's order, cut at the limit")
+	void articlesAndOtherItemsInOrder() {
+		Object[][] two = { { 7L, "A1" }, { 5L, "B2" } };
+		assertEquals(Arrays.asList(hit("A1", null), hit("B2", null)), articles(two, Arrays.asList(), null, 31));
+		assertEquals(Arrays.asList(hit(null, 9L), hit(null, 2L)), articles(new Object[0][], Arrays.asList(9L, 2L), null, 31));
+		assertEquals(4, asked.size());
+
+		assertEquals(Arrays.asList(hit("A1", null), hit(null, 9L), hit("B2", null)),
+				articles(two, Arrays.asList(9L, 2L), Arrays.asList(7L, 9L, 5L, 2L), 3));
+		assertArrayEquals(new Object[] { 7L, 5L, 9L, 2L }, values.get(6));
 	}
 
 	@Test
