@@ -65,6 +65,9 @@
   without sub-family), in the grid and in the results, shows a folder icon, a chevron in its corner (mirrored in Arabic)
   and a light purple tint, so a cashier never takes it for an item (which shows its price). While searching, the
   breadcrumb is dimmed and a "🔍 text ✕" chip follows it (a click clears the search).
+- **3.13.0, the back end does not answer** (`libs/server-page.js`): when `GET /config` fails at a start or a sign-in, `appConfig/serverAnswered`
+  is false and the router sends a signed-in user to `/server-unreachable?to=<page>`, before every other rule; "Réessayer" reads the
+  configuration again and loads that page. The licence page is for a licence the server itself says missing or expired.
 - **3.13.0, the variants grouped by article** (`POS_GROUP_VARIANTS`, off by default): one tile per article and a window of its variants;
   off, the same tiles and requests as below. `modules/pos-variants.md`.
 - **3.1.0, item tiles** (grid and search alike): the name is read first (larger, bold, up to 3 lines, since similar

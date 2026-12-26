@@ -15,11 +15,6 @@ split pays the quantity saved before the change. The split works on the table's 
 is not the saved ticket any more, take the lines' new ids, then open the window. The other gaps of the split: below, "Split bill of a
 table ticket".
 
-### Back end stopped: the front says "Licence requise, Non activée"
-
-When `GET /config` does not answer, the front takes the licence as `MISSING` (`store/app-config/index.js`) and shows the licence page.
-It must say that the server does not answer, and try again; the licence page only when the server said it.
-
 ## A head office has no event log
 
 Seen 2026-12-23: `eventlog.enabled=true` refuses its start. Its changes of the discounts per item are in their own history only
