@@ -275,8 +275,8 @@ The refusals of a store's page (`SELLER_CODE_...`, `SELLER_NAME_...`, `SELLER_CO
 `{id, changedAt, changedBy, action, sellerCode, sellerName, changes}`, `action` `VALIDATED`, `CREATED`, `CHANGED`, `SWITCHED_ON`,
 `SWITCHED_OFF`, `CARD_REPLACED`, `DELETED`, `changes` `[{field, old, new}]` on `code`, `name`, `cardNumber`, `stores` (their codes, or `ALL`).
 
-A store of `GET /stores`: `{storeId, code, name, active, lastContact, state, toldAt, reason, details, mandatory, conflicts, expected}`; what is
-not known is absent.
+A store of `GET /stores`: `{storeId, code, name, active, lastContact, state, toldAt, reason, details, mandatory, conflicts, expected,
+waiting}`; what is not known is absent.
 
 | `state` | |
 |---|---|
@@ -292,6 +292,16 @@ not known is absent.
 `conflicts`: `[{code, name, storeName}]`, rule 5. `expected`, while the store has not its list: `{created, takenOver, switchedOff, refusal}`, each
 one `[{code, name}]`: **what the list will do there, before the validation too** (`SellerListPlan`, the rules the store applies, run on what the
 store told).
+
+`waiting` (3.13.0), only in the state `WAITING` and once the store told its sellers: the codes of the sellers it does not have as they are now. A
+seller is there when the store does not have him, has him under another name or code, switched off, or with another card, and when he is still
+active there though its list does not have him any more (switched off, taken away from the store). **The others are received**: after one change,
+only that seller waits. `conflicts` are never in it. `state` stays the one of the whole list.
+
+The card is not among what a store tells. The headoffice therefore keeps, beside what the store told (`ToldSellers`, in
+`ho_seller_report.report`, no new column), the cards of the last list the store is known to have: they are taken from that list at the
+heartbeat where the version told is the present one. No date is compared: a store tells its sellers again at a start, with the list of the
+day before. After an update from 3.12.0 the cards are known at the next heartbeat; until then every seller waits, as before.
 
 ### The store (`SellersDownHandler`, `SellerListWriter`)
 
@@ -310,6 +320,8 @@ store told).
   headoffice adds: the state of the list, the tabs Vendeurs, Magasins and Historique (the payment methods' components), the stores of a
   seller (`PromotionStoresField`, a store that manages its own sellers cannot be chosen, as for the promotions), where each store is
   with him, a box per row to print several cards. The states are read again every 30 seconds.
+  Where each store is with a seller is his own state (3.13.0, `sellerState`): "Reçu" while the store waits for the list because of
+  another seller. The tab Magasins and the Stores page keep the state of the whole list.
 - **"Aperçu et validation"** opens a large window (`SellerStores.vue`): per store, who is created, taken over, switched off or has another
   name, and whether the store will refuse. "Valider la liste" then asks, and says that the old cards stop working.
 - The Stores page: an orange badge while a store has not the list, the state and its reason in the details, "Vendeurs" among what the
@@ -389,7 +401,7 @@ false on a head office too).
 | B6 | `SalesCopyMapperTest.sellers`, `HoLineSellerColumnsTest` |
 | B7 | `SellerReportTest` (the figures, the returns, the total equal to the sales report's, the rows, one seller, the refusals, the rows adding up to the total with a ticket discount), `TicketsHistoryExportTest` (the seller of a line), `ZZDataInitializerRolesTest.sellerRightsGivenToAdmin` |
 
-3.12.0, from the headoffice: `SellersRoundTripTest` (network-tests: both sides on their databases, every rule above), `HoSellerTablesTest`,
+3.12.0, from the headoffice: `SellersRoundTripTest` (network-tests: both sides on their databases, every rule above; 3.13.0: `whichSellersWait`, `aCardWaits`, `cardsOfAnOlderReport`), `HoSellerTablesTest`,
 `SellerKeyTest`, `ApplicationModeOwnershipTest.sellers`, `HeadOfficeContextTest.sellersOfTheStores`.
 
 `InstallationBeansProofTest` records six beans decided by `Installation.SELLER` (161 to 167): `SellerAPI`,

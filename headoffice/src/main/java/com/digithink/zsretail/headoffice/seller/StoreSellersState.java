@@ -12,8 +12,6 @@ import com.digithink.zsretail.core.seller.SellerListPlan;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.seller.model.HoSellerReport;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -74,7 +72,6 @@ public final class StoreSellersState {
 	}
 
 	private static final int[] FROM_VERSION = { 3, 12, 0 };
-	private static final ObjectMapper MAPPER = new ObjectMapper();
 
 	private final Long storeId;
 	private final String code;
@@ -91,6 +88,11 @@ public final class StoreSellersState {
 	/** Known once the store told its sellers. */
 	private List<Conflict> conflicts;
 	private Expected expected;
+	/**
+	 * 3.13.0, only {@link State#WAITING} and once the store told its sellers: the codes of the ones it does not have as they are now (new,
+	 * another name, another card, switched on), or still has active though its list does not have them. The others are received.
+	 */
+	private List<String> waiting;
 
 	StoreSellersState(Store store, boolean validated, SellerListDTO list, HoSellerReport row) {
 		this.storeId = store.getId();
@@ -98,7 +100,7 @@ public final class StoreSellersState {
 		this.name = store.getName();
 		this.active = Boolean.TRUE.equals(store.getActive());
 		this.lastContact = store.getLastContact();
-		HeadOfficeHeartbeatDTO.Sellers told = row == null ? null : read(row.getReport());
+		ToldSellers told = ToldSellers.read(row);
 		if (store.getLastContact() == null) {
 			state = State.UNKNOWN;
 		} else if (!Store.versionAtLeast(store.getAppVersion(), FROM_VERSION)) {
@@ -126,7 +128,7 @@ public final class StoreSellersState {
 		return version.equals(told.getVersion()) ? State.RECEIVED : State.WAITING;
 	}
 
-	private void compare(HeadOfficeHeartbeatDTO.Sellers told, SellerListDTO list) {
+	private void compare(ToldSellers told, SellerListDTO list) {
 		if (told.getRows() == null) {
 			return;
 		}
@@ -141,19 +143,31 @@ public final class StoreSellersState {
 		plan.getSwitchedOff().forEach(gone -> off.add(new Person(gone.getCode(), gone.getName())));
 		expected = new Expected(people(plan, SellerListPlan.Kind.CREATED), people(plan, SellerListPlan.Kind.TAKEN_OVER), off,
 				plan.getRefusal());
+		if (state == State.WAITING) {
+			waiting = waiting(plan, told);
+		}
+	}
+
+	private static List<String> waiting(SellerListPlan plan, ToldSellers told) {
+		List<String> codes = new ArrayList<>();
+		for (SellerListPlan.Line line : plan.getLines()) {
+			if (line.getKind() != SellerListPlan.Kind.OTHER_NAME && !hasAsNow(line, told)) {
+				codes.add(line.getSeller().getCode());
+			}
+		}
+		plan.getSwitchedOff().forEach(row -> codes.add(row.getCode()));
+		return codes;
+	}
+
+	private static boolean hasAsNow(SellerListPlan.Line line, ToldSellers told) {
+		return line.getKind() == SellerListPlan.Kind.KEPT && line.getRow().isActive()
+				&& line.getSeller().getCode().equals(line.getRow().getCode()) && line.getSeller().getName().equals(line.getRow().getName())
+				&& told.hasCard(line.getSeller());
 	}
 
 	private static List<Person> people(SellerListPlan plan, SellerListPlan.Kind kind) {
 		List<Person> people = new ArrayList<>();
 		plan.lines(kind).forEach(line -> people.add(new Person(line.getSeller().getCode(), line.getSeller().getName())));
 		return people;
-	}
-
-	private static HeadOfficeHeartbeatDTO.Sellers read(String text) {
-		try {
-			return MAPPER.readValue(text, HeadOfficeHeartbeatDTO.Sellers.class);
-		} catch (JsonProcessingException e) {
-			return null;
-		}
 	}
 }

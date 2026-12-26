@@ -29,7 +29,7 @@ public class HoSellerReport {
 	@Column(nullable = false, length = MARK_LENGTH)
 	private String mark;
 
-	/** The JSON of the heartbeat's part. */
+	/** The JSON of the heartbeat's part, and the cards the store has (ToldSellers). */
 	@Nationalized
 	@Column(nullable = false, length = Integer.MAX_VALUE)
 	private String report;

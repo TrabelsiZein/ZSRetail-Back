@@ -36,7 +36,6 @@ import com.digithink.zsretail.headoffice.seller.repository.HoSellerStoreReposito
 import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
 import com.digithink.zsretail.headoffice.service.DownDomainProvider;
 import com.digithink.zsretail.headoffice.service.StoreTargets;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -157,7 +156,7 @@ public class HoSellerLists implements DownDomainProvider {
 					HoSellerReport row = reports.findById(storeId).orElseGet(HoSellerReport::new);
 					row.setStoreId(storeId);
 					row.setMark(report.getMark());
-					row.setReport(write(report));
+					row.setReport(ToldSellers.of(report, ToldSellers.read(row)).write());
 					row.setReportedAt(LocalDateTime.now());
 					reports.save(row);
 				});
@@ -166,11 +165,30 @@ public class HoSellerLists implements DownDomainProvider {
 			}
 		}
 		try {
-			return new HeadOfficeHeartbeatAnswerDTO.Sellers(validated().isPresent() ? content(storeId).getVersion() : null,
+			SellerListDTO present = validated().isPresent() ? content(storeId) : null;
+			if (present != null) {
+				keepCards(storeId, present);
+			}
+			return new HeadOfficeHeartbeatAnswerDTO.Sellers(present == null ? null : present.getVersion(),
 					reports.markOf(storeId).stream().findFirst().orElse(null), false);
 		} catch (RuntimeException e) {
 			log.warn("Sellers of the stores: not read for the heartbeat of the store {} ({})", storeId, e.getMessage());
 			return new HeadOfficeHeartbeatAnswerDTO.Sellers(null, null, false);
+		}
+	}
+
+	/** 3.13.0: the cards of a store that has its present list, for the state of each seller once the list changes. */
+	private void keepCards(Long storeId, SellerListDTO present) {
+		try {
+			transaction.executeWithoutResult(status -> reports.findById(storeId).ifPresent(row -> {
+				ToldSellers told = ToldSellers.read(row);
+				if (told != null && told.learn(present)) {
+					row.setReport(told.write());
+					reports.save(row);
+				}
+			}));
+		} catch (RuntimeException e) {
+			log.warn("Sellers of the stores: the cards the store {} has were not kept ({})", storeId, e.getMessage());
 		}
 	}
 
@@ -192,14 +210,6 @@ public class HoSellerLists implements DownDomainProvider {
 		Map<Long, HoSellerReport> rows = new HashMap<>();
 		reports.findAll().forEach(row -> rows.put(row.getStoreId(), row));
 		return rows;
-	}
-
-	private static String write(Object value) {
-		try {
-			return MAPPER.writeValueAsString(value);
-		} catch (JsonProcessingException e) {
-			throw new IllegalStateException(e);
-		}
 	}
 
 	// ─── Copies down ─────────────────────────────────────────────────

@@ -17,6 +17,9 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
   ("Taille 39 / Marron", before "Taille 39 / Marron / 2e choix"; 3.12.0 left out the first choice only). `choice_code` and
   `choice_description` stay on the item, with the column and the filter of the item cards. The lines of the store orders added from now
   on have no choice in their text either. `docs/modules/erp-sync.md`.
+- **The sellers of the headoffice: which ones a store still waits for**, `waiting` in `GET /admin/headoffice/sellers/stores`: after one change only
+  that seller waits, a replaced card included. The headoffice remembers the cards of the last list each store has, in the JSON it already keeps: no new
+  column, no change in what the stores send. `docs/modules/sellers.md`.
 
 ### Fixes
 - **The POS search by article asks SQL Server for 1 MB of memory, no more 66.7 MB** (it used 1): on a server short of memory it waited

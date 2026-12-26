@@ -945,6 +945,99 @@ class SellersRoundTripTest {
 		assertEquals("RECEIVED", one.state());
 	}
 
+	/** The codes the page shows "En attente" at this store: "WAITING A1,B1"; "RECEIVED null" once it has its list. */
+	private static String waiting(StoreSide store) {
+		StoreSellersState shown = store.shown();
+		return shown.getState() + " " + (shown.getWaiting() == null ? null : String.join(",", shown.getWaiting()));
+	}
+
+	@Test
+	@DisplayName("3.13.0, while a store waits for its list: only the sellers it does not have as they are now are waiting: new, another"
+			+ " name, another card, switched off or on, taken away or given back")
+	void whichSellersWait() {
+		StoreSide one = open("S1");
+		StoreSide two = open("S2");
+		one.own("L1", "Lina");
+		long amel = create("A1", "Amel");
+		long bilel = create("B1", "Bilel");
+		long chiheb = create("C1", "Chiheb", "S1");
+		opened.forEach(StoreSide::beat);
+		assertEquals("NOT_VALIDATED null", waiting(one));
+		validate();
+		assertEquals("WAITING A1,B1,C1,L1", waiting(one), "it has its own seller only, and still sells with him");
+		opened.forEach(StoreSide::beat);
+		assertEquals("RECEIVED null", waiting(one));
+
+		create("D1", "Dora");
+		assertEquals("WAITING D1", waiting(one), "a new one, the others are there");
+		update(amel, "A1", "Amel Trabelsi");
+		ok(api().newCard(bilel));
+		assertEquals("WAITING A1,B1,D1", waiting(one));
+		assertEquals("WAITING A1,B1,D1", waiting(two));
+		one.beat();
+		assertEquals("RECEIVED null", waiting(one));
+		assertEquals("WAITING A1,B1,D1", waiting(two), "each store its own");
+
+		active(amel, false);
+		update(chiheb, "C1", "Chiheb", "S2");
+		assertEquals("WAITING A1,C1", waiting(one), "switched off, and taken away: until the store did it");
+		one.beat();
+		active(amel, true);
+		update(chiheb, "C1", "Chiheb", "S1", "S2");
+		assertEquals("WAITING A1,C1", waiting(one), "back again");
+		one.beat();
+		assertEquals("RECEIVED null", waiting(one));
+	}
+
+	@Test
+	@DisplayName("3.13.0, a card replaced waits until the store has it: the store restarted, telling again, or refusing the list between;"
+			+ " changed back to nothing else, a store that has everything again waits for nobody")
+	void aCardWaits() {
+		StoreSide one = open("S1");
+		create("A1", "Amel");
+		long bilel = create("B1", "Bilel");
+		validate();
+		one.beat();
+		ok(api().newCard(bilel));
+		one.offline = true;
+		one.restart(true); // the evening: the store did not take it; the morning: it starts and tells its sellers again
+		one.mandatory(true);
+		one.offline = false;
+		one.broken = true;
+		one.beat();
+		assertEquals("ERROR null", waiting(one));
+		create("C1", "Chiheb");
+		assertEquals("WAITING B1,C1", waiting(one), "told after the card was replaced, still without it");
+		one.broken = false;
+		one.beat();
+		assertEquals("RECEIVED null", waiting(one));
+		create("D1", "Dora");
+		assertEquals("WAITING D1", waiting(one), "the new card is there now");
+	}
+
+	@Test
+	@DisplayName("3.13.0, a store that told its sellers to a 3.12.0 headoffice: its cards are known at its next heartbeat, without telling"
+			+ " again; until then all of them wait; another name in the store is not waiting")
+	void cardsOfAnOlderReport() {
+		StoreSide one = open("S1");
+		one.own("X1", "Xavier");
+		create("A1", "Amel");
+		create("X1", "Xena");
+		validate();
+		one.beat();
+		JdbcTemplate jdbc = office.getBean(JdbcTemplate.class);
+		assertEquals(1, jdbc.update("update ho_seller_report set report = regexp_replace(report, ',\"cards\":\\{[^}]*\\}', '')"));
+		assertFalse(jdbc.queryForObject("select report from ho_seller_report", String.class).contains("cards"));
+		one.told.clear();
+		one.beat();
+		assertNull(one.told.get(0).getSellers());
+		create("B1", "Bilel");
+		assertEquals("WAITING B1", waiting(one));
+		assertEquals(1, one.shown().getConflicts().size());
+		jdbc.update("update ho_seller_report set report = regexp_replace(report, ',\"cards\":\\{[^}]*\\}', '')");
+		assertEquals("WAITING A1,B1", waiting(one));
+	}
+
 	@Test
 	@DisplayName("A list this version of the store cannot read (a newer head office): refused whole, nothing written")
 	void unreadable() {
