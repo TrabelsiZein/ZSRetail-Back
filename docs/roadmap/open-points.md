@@ -3,6 +3,29 @@
 Gaps seen in the code and decided "not now". Each one names where it lives and what a fix would do; none is built.
 When one is taken, it moves to its module doc and the CHANGELOG, and leaves this file.
 
+## Carried from 3.12.0
+
+Logged 2026-12-26, at the close of 3.12.0. None is built.
+
+### Split of a table's bill: the quantity saved before is paid
+
+**To correct before any customer uses tables.** A table is recalled, a quantity is changed, then "Paiement" and the split at once: the
+split pays the quantity saved before the change. The split works on the table's saved ticket, and `tableReadyToSplit`
+(`Payment.vue`) saves the table again only when its member or its member prices are gone. A fix: save the table again whenever the cart
+is not the saved ticket any more, take the lines' new ids, then open the window. The other gaps of the split: below, "Split bill of a
+table ticket".
+
+### "Failed to load report." in English only
+
+The sales, sessions, purchases and loyalty reports (`SalesReport.vue`, `SessionReport.vue`, `PurchaseReport.vue`, `LoyaltyReport.vue`):
+the message when the report cannot be loaded is written in the page, in English, its title too. To do: the three languages, as the
+promotions report since 3.12.0.
+
+### Back end stopped: the front says "Licence requise, Non activée"
+
+When `GET /config` does not answer, the front takes the licence as `MISSING` (`store/app-config/index.js`) and shows the licence page.
+It must say that the server does not answer, and try again; the licence page only when the server said it.
+
 ## A head office has no event log
 
 Seen 2026-12-23: `eventlog.enabled=true` refuses its start. Its changes of the discounts per item are in their own history only
@@ -42,15 +65,6 @@ see what the tills in use really send.
 
 Logged 2026-12-24. None is built.
 
-- **Topic 2: "buy A, get B" lost on the payment page after a 409.** A at 100, B at 100 with its own 20 %, offer "B at 10 %"; B's 20 % is
-  removed while the cart is open: the customer pays 200 instead of 190.
-- **Before the first soldes of ZEN**, in one step:
-  - the head office must see which stores have received the discounts;
-  - in the store, the tab "Remise" of the item card in read only, planned discounts included, and the column "Remise" on the Articles
-    page;
-  - the history of the discounts shows the item's code when a change by hand has only one item;
-  - cancelling a planned discount of an item number says "toutes les variantes", but a variant with its own planned discount keeps it:
-    the text must say so.
 - Later:
   - a formula whose stored value is 0 removes the discount. Kept on purpose: a formula may really give 0;
   - the memory taken by a file with very large shared texts;
@@ -61,19 +75,10 @@ Logged 2026-12-24. None is built.
 
 Logged 2026-12-24. The back end and the front are built (`docs/modules/promotion.md`, "The best price between promotions").
 
-- **To deliver together**: the back end and the front, never one alone (`docs/deploy-note.md`).
 - **"Promotions of this item" on a line with a discount typed by hand** explains the line as if it had none: the offers it shows as
   applied are not, the typed discount stays.
 - **A line's typed discount is lost** when its quantity or the customer changes on the POS screen: it was allowed for that quantity. The
   cashier now sees which item and which discount.
-- **A member's or a convention's price never takes a line out of a "buy N, get M free"**, even when the cart would then pay less: X at 20,
-  2 Y at 100, "2+1" on both, a member's 40 % on Y: 200, 140 is reachable. Built and measured on 2026-12-24, right on 2,150 drawn carts,
-  not kept: these runs must read the wider levels for lines that need none today (8 lines of 8 families: 28 queries, 19 today), and a
-  large cart with a member took up to twice the time. The code is on the local branch `draft/point4-other-price-against-free` of the
-  working copy, not pushed. To take it up again: one query for all the member's promotions, first. **Taken up again in topic 3**: the plan and the
-  draft's figures measured again are in `roadmap/progressive-promotion.md`, section 2. **Done on 2026-12-25 (topic 3, A1 then A2)**: the
-  line leaves the offer when the cart then pays less, 140 in this case (`docs/modules/promotion.md`, "The member's or the
-  convention's price against a buy N, get M free").
 - **A line whose pieces are all free goes to the ERP twice**: the sale saves a paid line of quantity 0 beside the free line, and the ticket
   export sends both. The receipt no longer prints the first one. **To check with Business Central before ZEN sends its tickets**: does it
   accept a quantity of 0?
@@ -81,7 +86,6 @@ Logged 2026-12-24. The back end and the front are built (`docs/modules/promotion
   get B" line with free pieces priced before the discount started: the sale passes at the price of before, without a message.
 - **A "buy N, get M free" always wins over an ERP discount**, as before 3.12.0, even when the ERP's would pay less: 2 at 100, "1+1", the
   ERP's 60 %: 100, not 80. Against the item's own discount and a "buy A, get B" the lowest amount wins.
-- **The fiscal stamp changed while a POS is open**: the POS keeps the old amount until its page is reloaded (`docs/deploy-note.md`).
 - **The same B on two lines may pay less than on one**: each line has its own offer. Accepted.
 - **A very large group of equal promotions** (about ten lines and more that all share several "buy N, get M free" of one level and
   priority): the total is the lowest found within the time allowed, not proven the lowest ("How many ways a cart tries"). With one
@@ -207,31 +211,12 @@ Logged 2026-12-24 (seen on screen, 3.12.0). To do: a clear refusal in the three 
 
 Logged 2026-12-22, at the close of 3.11.0. None is built.
 
-### A discount % per item, imported from Excel
-
-On the Items page: a file gives each item its discount percentage. It must work with
-`pos.pricing.enable-sales-price-group=false`. Taken in 3.12.0: the table and the price calculation are built (`modules/pricing.md`,
-"A discount per item"), imported at the head office and copied to its stores.
-
 ### A line with an ERP sales price and a discount earns points
 
 Logged 2026-12-22 (3.12.0). Only with `pos.pricing.enable-sales-price-group=true`. A line with an ERP sales price **and** an ERP
 discount has the source `SALES_PRICE` (`PromotionCalculationService.price`), so it earns loyalty points even with "the lines in
 promotion earn points" (`promotionLinesEarnPoints`) off, where a line with the discount alone earns none. The same with a discount
 per item in place of the ERP's. A fix would look at the line's discount too (`LoyaltyEligibility.discountedLine`).
-
-### New kinds of promotion
-
-| Offer | Example |
-|---|---|
-| Progressive promotion | 2nd piece 10 %, 3rd piece 30 %, 4th piece 40 % |
-| Ticket total to a % on another group | from 200 TND of purchases, a discount on 1 piece of group B |
-| N of A to group B | 2 pieces of group A bought, a discount on 1 piece of group B |
-| 1 of A + 1 of B to 1 of C free | a shirt and trousers bought, the belt free |
-| Fixed amount per piece | 5 TND off each piece (today a fixed amount is taken once for the line: 30 off on two pieces at 100 is 170 on one line, 140 on two lines, the same item sold by two sellers) |
-
-To decide before building: what a return of one piece of such an offer gives back, and whether they may be for members or a
-convention.
 
 ### Three imports load the whole Excel file before counting its lines
 
