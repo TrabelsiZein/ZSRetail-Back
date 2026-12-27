@@ -4,7 +4,7 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
-## 3.13.0 — in progress (branch `release/3.13.0`, opened from tag `v3.12.0` on 2026-12-26)
+## 3.13.0 — closed 2026-12-27 (branch `release/3.13.0`, tag `v3.13.0`, opened from tag `v3.12.0` on 2026-12-26)
 
 ### Features
 - **The variants grouped by article in the POS screen** (ZEN), setting `POS_GROUP_VARIANTS`, off by default, a store only, also sent by the
