@@ -97,6 +97,13 @@ The steps in detail:
   an upload are coded (`LICENSE_...`), an expired file is refused too. The signed file counts, no longer the columns of `license_record`: a date changed in the
   database changes nothing. `GET /license/status`: `machineState`, `machineSources`, `machineDiskSerial`. The key of the sign-ins follows the ID: a new one at the first
   start, everybody signs in again once. `LicenseGenerator`: same arguments, a file named after the company and the machine, never written over. `docs/modules/licensing.md`.
+  After its review (2026-12-29): **an ID that is not the one of the licence in place is read again every minute**, and the licence is valid again by itself, without a
+  restart, when Windows had answered badly at its start (a really different machine stays refused); the start waits 60 seconds in all for Windows, never more; a
+  system disk Windows cannot name (mirror, dynamic disk) counts as a disk that proves nothing, the one good value alone is the ID; more factory values in the lists
+  (`11111111-2222-...`, `00112233-4455-...`, one byte repeated, "Type2 - Board Serial Number", "Unknow"), before any licence is given; **the packaging of the two WARs
+  fails without `license/public_key.pem`**, and a WAR without it has its own status `KEY_MISSING`, never "signature"; the upload is one transaction; the signature is
+  checked with a JSON mapper of `LicenseFile`'s own; `LicenseGenerator` keeps a local register (`licences-given.tsv`, not in git) and warns, without refusing, of an ID
+  already given to another company.
 - **The badge scan history is read by `POST /badge/scan-history`**, no longer by GET: the code searched is in the body `{badgeCode}`, never in an
   address. Same right, same filters.
 

@@ -63,7 +63,9 @@ class MachineIdTest {
 	@ValueSource(strings = { "", " ", "00000000-0000-0000-0000-000000000000", "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF", "ffffffff-ffff-ffff-ffff-ffffffffffff",
 			"03000200-0400-0500-0006-000700080009", "00020003-0004-0005-0006-000700080009", "03020100-0504-0706-0809-0A0B0C0D0E0F",
 			"00010203-0405-0607-0809-0a0b0c0d0e0f", "12345678-1234-1234-1234-123456789012", "12345678-1234-5678-90AB-CDDEEFAABBCC",
-			"4C4C4544-0000-2010-8020-80C04F202020", "To be filled by O.E.M.", "Not Settable" })
+			"4C4C4544-0000-2010-8020-80C04F202020", "To be filled by O.E.M.", "Not Settable", "11111111-2222-3333-4444-555555555555",
+			"00112233-4455-6677-8899-AABBCCDDEEFF", "00112233-4455-6677-8899-aabbccddeeff", "FEFEFEFE-FEFE-FEFE-FEFE-FEFEFEFEFEFE",
+			"fefefefe-fefe-fefe-fefe-fefefefefefe", "A5A5A5A5-A5A5-A5A5-A5A5-A5A5A5A5A5A5" })
 	@DisplayName("A UUID that proves nothing: the disk takes its place")
 	void uselessUuid(String uuid) {
 		MachineId machine = id(uuid, BOARD, DISK);
@@ -76,10 +78,18 @@ class MachineIdTest {
 	@NullSource
 	@ValueSource(strings = { "", "   ", "0", "00000000", "FFFFFFFF", "xxxxxxxxxx", ".........", "To be filled by O.E.M.", "To Be Filled By O.E.M", "TobefilledbyO.E.M.",
 			"Default string", "Defaultstring", "None", "N/A", "Not Applicable", "Not Specified", "Base Board Serial Number", "System Serial Number", "123456789",
-			"OEM", "00000001", "BSN12345678901234567" })
+			"OEM", "00000001", "BSN12345678901234567", "Type2 - Board Serial Number", "Unknow", "UNKNOW", "Unknown" })
 	@DisplayName("A motherboard serial that proves nothing: the disk takes its place")
 	void uselessBoard(String board) {
 		assertEquals(Arrays.asList(Source.UUID, Source.DISK), id(UUID, board, DISK).getSources());
+	}
+
+	@Test
+	@DisplayName("A real number that looks like a filler is still one: FE repeated but for its last byte, a serial that only starts with \"Unknow\"")
+	void nearFillers() {
+		assertEquals(Arrays.asList(Source.UUID, Source.BOARD), id("FEFEFEFE-FEFE-FEFE-FEFE-FEFEFEFEFE01", BOARD, DISK).getSources());
+		assertEquals(Arrays.asList(Source.UUID, Source.BOARD), id("11111111-2222-3333-4444-555555555556", BOARD, DISK).getSources());
+		assertEquals(Arrays.asList(Source.UUID, Source.BOARD), id(UUID, "UNKNOW7731", DISK).getSources());
 	}
 
 	@Test

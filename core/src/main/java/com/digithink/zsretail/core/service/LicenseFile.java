@@ -31,6 +31,12 @@ public final class LicenseFile {
 	/** The version of the file this application reads, the only one. */
 	public static final int VERSION = 2;
 
+	/**
+	 * Its own, never the one of the application: the signature is checked on the compact JSON this one writes, and a setting of the
+	 * application's (an indentation, another Jackson) would make every licence in place a changed file.
+	 */
+	private static final ObjectMapper JSON = new ObjectMapper();
+
 	/** Why a file is refused; the front has a sentence for each (serverErrors.LICENSE_...). */
 	public enum Refusal {
 		/** Not a licence file, or one of a version made after this application. */
@@ -69,11 +75,11 @@ public final class LicenseFile {
 	private final LocalDate expiresAt;
 
 	/** The signature first: of a file that was changed, nothing is believed, its version neither. */
-	static LicenseFile read(String text, PublicKey key, ObjectMapper json) {
+	static LicenseFile read(String text, PublicKey key) {
 		JsonNode data;
 		String signature;
 		try {
-			JsonNode root = json.readTree(text);
+			JsonNode root = JSON.readTree(text);
 			data = root == null ? null : root.get("data");
 			signature = root == null ? "" : root.path("signature").asText();
 		} catch (JsonProcessingException e) {
@@ -82,7 +88,7 @@ public final class LicenseFile {
 		if (data == null || !data.isObject() || signature.isBlank()) {
 			throw new Refused(Refusal.LICENSE_FILE_INVALID);
 		}
-		if (!signed(data, signature, key, json)) {
+		if (!signed(data, signature, key)) {
 			throw new Refused(Refusal.LICENSE_BAD_SIGNATURE);
 		}
 		if (!data.has("version")) {
@@ -100,11 +106,11 @@ public final class LicenseFile {
 		}
 	}
 
-	private static boolean signed(JsonNode data, String signature, PublicKey key, ObjectMapper json) {
+	private static boolean signed(JsonNode data, String signature, PublicKey key) {
 		try {
 			Signature check = Signature.getInstance("SHA256withRSA");
 			check.initVerify(key);
-			check.update(json.writeValueAsString(data).getBytes(StandardCharsets.UTF_8));
+			check.update(JSON.writeValueAsString(data).getBytes(StandardCharsets.UTF_8));
 			return check.verify(Base64.getDecoder().decode(signature));
 		} catch (GeneralSecurityException | JsonProcessingException | IllegalArgumentException e) {
 			return false; // not base 64, not the length of a signature: not one of ours

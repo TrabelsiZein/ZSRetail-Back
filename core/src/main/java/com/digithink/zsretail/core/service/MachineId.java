@@ -45,18 +45,26 @@ public final class MachineId {
 	/** Written in the ID: another way to make it is another number. */
 	private static final String FORMAT = "ZSR2";
 
-	/** Factory UUIDs seen on many PCs, letters and digits only. One character repeated (all 0, all F) needs no line. */
+	/**
+	 * Factory UUIDs seen on many PCs, letters and digits only. One character repeated (all 0, all F) and one byte repeated (FE FE FE...) need
+	 * no line.
+	 */
 	private static final Set<String> FILLER_UUIDS = new HashSet<>(Arrays.asList(
 			"03000200040005000006000700080009", // boards whose maker left the BIOS editor's value (Gigabyte and others)
 			"00020003000400050006000700080009", // the same, its first bytes read in the other order (MSI)
 			"030201000504070608090A0B0C0D0E0F", "000102030405060708090A0B0C0D0E0F", // 00 to 0F, both orders
 			"12345678123412341234123456789012", "123456781234567890ABCDDEEFAABBCC",
+			"11111111222233334444555555555555", "00112233445566778899AABBCCDDEEFF", // each group one digit, the bytes 00 11 22 ... FF
 			"4C4C454400002010802080C04F202020")); // Dell without its service tag
+
+	/** A UUID made of one byte written 16 times (FEFEFEFE-FEFE-...): a memory never written, not a number. */
+	private static final String ONE_BYTE_REPEATED = "(..)\\1{15}";
 
 	/** Texts and counts written where a serial should be, letters and digits only. */
 	private static final Set<String> FILLER_SERIALS = new HashSet<>(Arrays.asList("TOBEFILLEDBYOEM", "TOBEFILLED", "FILLBYOEM", "DEFAULTSTRING",
-			"DEFAULT", "NONE", "NOTAPPLICABLE", "NOTAVAILABLE", "NOTSPECIFIED", "NOTDEFINED", "UNKNOWN", "UNDEFINED", "INVALID", "EMPTY", "NULL",
-			"SERIAL", "SERIALNUMBER", "SYSTEMSERIALNUMBER", "BASEBOARDSERIALNUMBER", "BOARDSERIALNUMBER", "CHASSISSERIALNUMBER", "SERNUM0", "OEMSERIAL",
+			"DEFAULT", "NONE", "NOTAPPLICABLE", "NOTAVAILABLE", "NOTSPECIFIED", "NOTDEFINED", "UNKNOWN", "UNKNOW", "UNDEFINED", "INVALID", "EMPTY", "NULL",
+			"SERIAL", "SERIALNUMBER", "SYSTEMSERIALNUMBER", "BASEBOARDSERIALNUMBER", "BOARDSERIALNUMBER", "TYPE2BOARDSERIALNUMBER", "CHASSISSERIALNUMBER",
+			"SERNUM0", "OEMSERIAL",
 			"0123456789", "1234567890", "123456789", "12345678", "1234567", "123456", "12345", "MB1234567890", "BSN12345678901234567",
 			"0123456789ABCDEF", "123456789ABCDEF"));
 
@@ -108,7 +116,7 @@ public final class MachineId {
 			return false; // empty, all 0, all F, XXXXXXXX
 		}
 		if (source == Source.UUID) {
-			return plain.matches("[0-9A-F]{32}") && !FILLER_UUIDS.contains(plain);
+			return plain.matches("[0-9A-F]{32}") && !plain.matches(ONE_BYTE_REPEATED) && !FILLER_UUIDS.contains(plain);
 		}
 		// 0000_0000_0000_0001: what some disks answer for "none"
 		return plain.length() >= SHORTEST && plain.replace("0", "").length() >= 3 && !FILLER_SERIALS.contains(plain);

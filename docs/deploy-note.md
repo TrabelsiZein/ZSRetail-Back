@@ -348,6 +348,10 @@ same machine have the same ID: the same file, uploaded in each.
 (`license-<company>-<start of the ID>.json`), upload it on the same page. Another message than "Valide" says why.
 
 - *The page says that the hardware is not read yet*: wait a minute, open it again. If it stays, the log has the reason on the lines "Machine ID"; a licence already valid works meanwhile.
+- *"Autre machine" on a PC that had its licence the day before*: Windows may have answered badly at its start. The application reads the hardware again every minute by
+  itself: wait two minutes and press F5, no restart. If it stays, the hardware has changed (motherboard, BIOS, or the system disk where it is used): a new licence.
+- *"Clé de vérification absente"*: the WAR was built without the licence's public key; the licence is not at fault. Install a WAR built on the PC of the deliveries
+  (the build now refuses to make a WAR without the key).
 - *"Ce PC ne donne ni UUID..."*: no licence can be made for that PC. Another PC, or the manufacturer's tool that writes the serials in its BIOS.
 - *Before giving ZS Retail a virtual machine*: its host must give each copy its own UUID.
 

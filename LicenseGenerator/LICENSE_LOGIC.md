@@ -29,6 +29,19 @@ file **on one physical machine only**: the one whose ID is written in it.
 - It refuses an ID that does not have 64 characters and a date already passed.
 - **An ID copied from a version before 3.13.0 is worth nothing now**: it looks the same, the licence would be refused ("made for another machine").
 
+## The register of the licences made
+
+`licences-given.tsv`, in this folder, written by the generator: one line per licence made, separated by tabs: the date, the ID, the end, the company, the file.
+**Not in git** (`.gitignore`): it names the customers and their machines. Keep it with the private key, on the PC that makes the licences.
+
+When the ID asked for is already in it **for another company**, the generator writes a WARNING with the lines found, and makes the licence all the same. One
+machine has one ID, so there are two cases:
+- the ID was copied from the Licence page of another machine: ask for the right one, do not send the file;
+- two PCs really show the same ID: their UUID and motherboard serial are factory values the application does not know yet, and one licence works on both. Tell
+  the developers before sending, with the model of the PCs.
+
+The same company again (a renewal, another spelling of its spaces or capitals) is not a warning. A licence made on another PC is not in this register.
+
 ## The ID of a machine
 
 `SHA-256("ZSR2|UUID=<uuid>|BOARD=<serial>")` in upper case: the UUID of the PC and the serial of its motherboard, letters and digits only. When one of them proves nothing

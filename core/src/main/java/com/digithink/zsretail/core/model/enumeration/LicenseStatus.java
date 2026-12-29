@@ -17,7 +17,9 @@ public enum LicenseStatus {
     /** 3.13.0: its content is not the one that was signed, or was signed by somebody else. */
     BAD_SIGNATURE,
     /** 3.13.0: this PC gives no value an ID can be made of. */
-    MACHINE_UNUSABLE;
+    MACHINE_UNUSABLE,
+    /** 3.13.0: the application was built without the public key (license/public_key.pem): it checks no license, the one in place neither. */
+    KEY_MISSING;
 
     public boolean isBlocking() {
         return this != VALID && this != WARNING;

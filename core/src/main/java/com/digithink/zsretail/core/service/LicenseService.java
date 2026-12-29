@@ -19,13 +19,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.digithink.zsretail.core.model.LicenseRecord;
 import com.digithink.zsretail.core.model.enumeration.LicenseStatus;
 import com.digithink.zsretail.core.repository.LicenseRecordRepository;
 import com.digithink.zsretail.core.service.LicenseFile.Refusal;
 import com.digithink.zsretail.core.service.LicenseFile.Refused;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 
@@ -43,7 +43,6 @@ public class LicenseService {
     private static final int WARNING_DAYS = 14;
 
     private final LicenseRecordRepository licenseRepo;
-    private final ObjectMapper objectMapper;
     private final MachineFingerprintService machineFingerprintService;
 
     private PublicKey publicKey;
@@ -63,7 +62,8 @@ public class LicenseService {
     private void loadPublicKey() {
         try (InputStream is = getClass().getResourceAsStream("/license/public_key.pem")) {
             if (is == null) {
-                log.error("public_key.pem not found in classpath at /license/public_key.pem");
+                log.error("License public key: /license/public_key.pem is not in this application (a WAR built without it). No license can be"
+                        + " checked, the one in place neither: the application is stopped (KEY_MISSING) until a WAR built with the key is installed.");
                 return;
             }
             String pem = new String(is.readAllBytes(), StandardCharsets.UTF_8)
@@ -87,6 +87,8 @@ public class LicenseService {
     private LicenseStatus statusOf(LicenseRecord current) {
         Checked checked = check(current.getRawJson());
         if (checked.refused != null) return checked.refused;
+        // An ID read here that is not this one is read again in the background: a Windows that answered badly once stops nobody for the day
+        machineFingerprintService.licenceIs(checked.file.getInstallationId());
         switch (machineFingerprintService.getState()) {
             case READ:
                 if (!isThisMachine(checked.file)) return LicenseStatus.OTHER_MACHINE;
@@ -122,18 +124,30 @@ public class LicenseService {
         try {
             now = new Checked(text, read(text), null);
         } catch (Refused e) {
-            now = new Checked(text, null, e.getRefusal() == Refusal.LICENSE_OLD_FORMAT ? LicenseStatus.OLD_FORMAT : LicenseStatus.BAD_SIGNATURE);
+            now = new Checked(text, null, refusedStatus(e.getRefusal()));
             log.warn("The current license is refused: {}", e.getMessage());
         }
         lastChecked = now;
         return now;
     }
 
+    /** A license in place that cannot be read: the old format and the application without its key say so, anything else is a changed file. */
+    private static LicenseStatus refusedStatus(Refusal refusal) {
+        switch (refusal) {
+            case LICENSE_OLD_FORMAT:
+                return LicenseStatus.OLD_FORMAT;
+            case LICENSE_KEY_MISSING:
+                return LicenseStatus.KEY_MISSING;
+            default:
+                return LicenseStatus.BAD_SIGNATURE;
+        }
+    }
+
     private LicenseFile read(String text) {
         if (publicKey == null) {
             throw new Refused(Refusal.LICENSE_KEY_MISSING);
         }
-        return LicenseFile.read(text == null ? "" : text, publicKey, objectMapper);
+        return LicenseFile.read(text == null ? "" : text, publicKey);
     }
 
     public Optional<LicenseRecord> getCurrentLicense() {
@@ -149,7 +163,11 @@ public class LicenseService {
     /**
      * Checks a license file, then keeps it as the new current license. Throws {@link Refused} with its reason; a refused
      * file changes nothing, the current license stays.
+     * <p>
+     * One transaction: the license in place stops being the current one and the new one takes its place together, or neither. Before,
+     * a failure of the database between the two left the installation without a current license, stopped.
      */
+    @Transactional
     public LicenseRecord uploadLicense(String licenseJson) {
         LicenseFile file = read(licenseJson);
         switch (machineFingerprintService.readNow()) {

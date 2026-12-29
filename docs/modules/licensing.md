@@ -20,12 +20,19 @@ headoffice on the same machine have the same ID and take the same file; the same
 
 - **No value of Windows** (until 3.12.0: `MachineGuid` and the serial of the volume `C:`): a disk image carries them to every PC it is copied on, and
   one licence worked on all of them.
-- **A value that proves nothing is not used**: empty, one character repeated (all 0, all F), "To be filled by O.E.M.", "Default string", the
-  factory UUIDs seen on many PCs (lists in `MachineId`). The system disk's serial takes its place, and the Licence page says it with the serial.
+- **A value that proves nothing is not used**: empty, one character repeated (all 0, all F), a UUID of one byte repeated (FE FE FE...), "To be filled by
+  O.E.M.", "Default string", "Type2 - Board Serial Number", "Unknow", the factory UUIDs seen on many PCs (`03000200-0400-...`, `11111111-2222-3333-4444-555555555555`,
+  `00112233-4455-6677-8899-AABBCCDDEEFF`...; the lists are in `MachineId`). The system disk's serial takes its place, and the Licence page says it with the serial.
   The disk proves nothing either: the one good value alone (a virtual machine). None at all: **no ID** (`UNUSABLE`), a message, no licence possible.
-- **A failed read is not a value.** A timeout, an error of WMI, an answer cut before its end: tried again, 3 times during the start (about a
-  minute when Windows does not answer at all), then in the background (after 15 seconds, then twice as long each time, 10 minutes at most) until Windows answers. Meanwhile
-  there is no ID (`NOT_READ`), never another one. A value missing or worthless is believed only when two reads in a row say the same.
+- **A system disk Windows cannot name** (a mirror or a dynamic disk of Windows, a storage space: no physical disk behind the system drive) is a disk that proves
+  nothing, not a failed read: the one good value alone is the ID. Before, such a PC never had an ID.
+- **A failed read is not a value.** A timeout, an error of WMI, an answer cut before its end: tried again during the start, 3 times at most and **60 seconds in all,
+  never more** (a question to Windows gets what is left of them), then in the background (after 15 seconds, then twice as long each time, 10 minutes at most) until Windows answers. Meanwhile
+  there is no ID (`NOT_READ`), never another one. A value missing or worthless, a disk not named too, is believed only when two reads in a row say the same.
+- **An ID that is not the one of the licence in place is read again**, every minute, for as long as they differ (`MachineFingerprintService.licenceIs`, said by
+  `LicenseService` at each look at the licence). A Windows that answered badly at its start, twice the same, gives the right values at a later read: the status is
+  `VALID` again **by itself, without a restart** (the pages show it at their next reading of `/config`). A really different machine gives the same other ID at each
+  read and stays `OTHER_MACHINE`: no day of grace. One WARN line when these reads begin, one when the ID changes; the reads that change nothing are DEBUG lines.
 - **Meanwhile a valid licence goes on**: its signature, its version and its end are checked, the machine is not. The page shows it in red and each failed read is a WARN
   line ("Machine ID: the hardware could not be read"). The limit of this choice: a cloned PC where somebody breaks WMI on purpose is not stopped.
 - **The account of the Tomcat service** (`LocalService`) is enough: these classes are open to every account of the PC. The reading is a
@@ -34,7 +41,8 @@ headoffice on the same machine have the same ID and take the same file; the same
   Windows installed again, another disk on the other PCs, another network card, another name of the PC.
 - **A virtual machine** has the UUID its host gives it. Copied with its UUID, it is the same machine for the licence.
 
-**The rules of `MachineId` never change**: a filler added to a list, and the PCs that have it get another ID, their licence refused. `MachineIdTest.neverChanges`.
+**The rules of `MachineId` never change once a licence of version 2 was given**: a filler added to a list, and the PCs that have it get another ID, their licence
+refused. `MachineIdTest.neverChanges`. The lists were completed on 2026-12-29, before the first one.
 
 ## The licence file (`LicenseFile`)
 
@@ -44,8 +52,14 @@ headoffice on the same machine have the same ID and take the same file; the same
 ```
 
 Every field of `data` is signed, `version` too. A file without `version` is of the old format: refused, no compatibility. The signature is checked
-first: nothing is believed of a changed file. The public key is in the WAR (`core/src/main/resources/license/public_key.pem`, not in git: **a WAR built without
-it refuses every licence, the one in place too**).
+first: nothing is believed of a changed file. It is checked on the compact JSON written by a mapper of `LicenseFile`'s own, never the application's: no setting of
+Jackson (an indentation, another version) can make the licences in place changed files.
+
+**The public key** is in the WAR (`core/src/main/resources/license/public_key.pem`, not in git). A WAR without it checks no licence, the one in place neither:
+- **the packaging of the two WARs fails without the file** (maven-enforcer, `licence-public-key`, at `prepare-package` of store and headoffice; the parent pom), with
+  a message that says where to put it. Compiling and testing need no key;
+- a WAR that lacks it all the same has the status **`KEY_MISSING`**, its own words on the pages ("Clé de vérification absente", the licence is not at fault) and an
+  ERROR line at the start. Never "signature".
 
 **The signed file counts, not the columns of `license_record`** (`raw_json` holds it): it is checked again at the start; a date or an ID changed in the
 database changes nothing.
@@ -55,10 +69,11 @@ database changes nothing.
 | Status (`GET /config`, `GET /license/status`) | The application |
 |---|---|
 | `VALID`, `WARNING` (14 days or less) | works |
-| `MISSING`, `EXPIRED`, `OTHER_MACHINE`, `OLD_FORMAT`, `BAD_SIGNATURE`, `MACHINE_UNUSABLE` | stopped: 402 `{licenseError, status}` (`LicenseFilter`), but the sign-in, `/config`, the company and the licence |
+| `MISSING`, `EXPIRED`, `OTHER_MACHINE`, `OLD_FORMAT`, `BAD_SIGNATURE`, `MACHINE_UNUSABLE`, `KEY_MISSING` | stopped: 402 `{licenseError, status}` (`LicenseFilter`), but the sign-in, `/config`, the company and the licence |
 
 `POST /admin/license/upload` (right of the Licence page): 400 `{error, code}`, the sentence in the language of the screen (`serverErrors.<code>`). A refused
-file changes nothing, the licence in place stays.
+file changes nothing, the licence in place stays. The upload is one transaction: the licence in place stops being the current one and the new one takes its
+place together, or neither.
 
 | Code | When |
 |---|---|
@@ -95,14 +110,20 @@ java LicenseGenerator.java "<company>" "<installationId>" "<expiresAt>"
 It writes `license-<company>-<first 8 characters of the ID>.json` and never writes over a file. When a licence is needed, and when to upload it:
 `docs/deploy-note.md`, "The licence of each machine".
 
+**Its register**, `LicenseGenerator/licences-given.tsv` (not in git: it names the customers and their machines): one line per licence made. An ID asked for
+another company than the one it was given to is said in a WARNING, and the licence is made all the same: either the ID was copied from the wrong page, or two PCs
+have hardware that says the same (factory values not yet in the lists of `MachineId`: one licence would then work on both).
+
 Do not make a new pair of keys unless the private one is known to somebody else: every licence would be refused.
 
 ## The key of the sign-ins
 
 `SignInKey` (`sign-in.md`) knows its installation by this ID: **the first start of 3.13.0 finds another ID and makes a new key, everybody signs in again
-once**. Then nothing changes from one start to the next. While the ID is not read, the key in place is kept.
+once**. Then nothing changes from one start to the next. While the ID is not read, the key in place is kept. The key follows the ID read at the start: a
+start that read a wrong ID (corrected by the reads of every minute) makes a new key, and the next start, with the right ID, one more.
 
 ## Tests
 
-`MachineIdTest`, `MachineFingerprintServiceTest` (with the real reading of the PC that runs it), `LicenseServiceTest` (keys of its own; the generator run for real),
-`SignInKeyTest.machineNotRead`. Front: `tools/license-check.mjs`.
+`MachineIdTest`, `MachineFingerprintServiceTest` (with the real reading of the PC that runs it; `readAgain`, `otherMachine`, `diskNotFound`, `startLimit`),
+`LicenseServiceTest` (keys of its own; the generator run for real, with its register; `keyMissing`, `readAgain`), `SignInKeyTest.machineNotRead`. Front:
+`tools/license-check.mjs`.

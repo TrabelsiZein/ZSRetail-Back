@@ -11,7 +11,9 @@ import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +37,8 @@ class MachineFingerprintServiceTest {
 	private static class Windows extends HardwareReader {
 		private final Deque<String[]> answers = new ArrayDeque<>();
 		private volatile boolean diskAnswers = true;
+		/** Empty: Windows names no physical disk for the system drive. */
+		private volatile List<String> disks = List.of("S4EVNX0N812345");
 		private volatile int reads;
 
 		Windows(String[]... answers) {
@@ -56,7 +60,23 @@ class MachineFingerprintServiceTest {
 			if (!diskAnswers) {
 				throw new ReadFailed("no answer for the disk");
 			}
-			return List.of("S4EVNX0N812345");
+			return disks;
+		}
+	}
+
+	/** A Windows that never answers: each question takes all the time it is given. */
+	private static class Mute extends HardwareReader {
+		private final List<Duration> given = new CopyOnWriteArrayList<>();
+
+		@Override
+		Firmware firmware(Duration timeout) throws ReadFailed {
+			given.add(timeout);
+			try {
+				Thread.sleep(timeout.toMillis());
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			throw new ReadFailed("no answer");
 		}
 	}
 
@@ -65,10 +85,23 @@ class MachineFingerprintServiceTest {
 
 	private MachineFingerprintService service;
 
+	/** The minute between two reads of an ID that is not the licence's, here. */
+	private static final Duration AGAIN = Duration.ofMillis(40);
+
 	private MachineFingerprintService start(HardwareReader windows) {
-		service = new MachineFingerprintService(windows, new AtomicReference<>(), Duration.ofMillis(5));
+		return start(windows, Duration.ofSeconds(60));
+	}
+
+	private MachineFingerprintService start(HardwareReader windows, Duration startLimit) {
+		service = new MachineFingerprintService(windows, new AtomicReference<>(), Duration.ofMillis(5), startLimit, AGAIN);
 		service.init();
 		return service;
+	}
+
+	private static void waitFor(BooleanSupplier done) throws InterruptedException {
+		for (int i = 0; i < 500 && !done.getAsBoolean(); i++) {
+			Thread.sleep(10);
+		}
 	}
 
 	@AfterEach
@@ -153,6 +186,96 @@ class MachineFingerprintServiceTest {
 		});
 		assertEquals(State.UNUSABLE, service.getState());
 		assertNull(service.getInstallationId());
+	}
+
+	@Test
+	@DisplayName("A system disk Windows cannot name, said twice: a disk that proves nothing, the one good value alone is the ID; none good: unusable")
+	void diskNotFound() {
+		Windows windows = new Windows(new String[] { UUID, FILLER });
+		windows.disks = List.of();
+		start(windows);
+		assertEquals(State.READ, service.getState());
+		assertEquals(List.of(Source.UUID), service.getMachine().getSources());
+		assertNull(service.getMachine().getDiskSerial());
+		assertEquals(2, windows.reads, "believed once two reads say the same");
+		service.stop();
+
+		Windows nothing = new Windows(new String[] { "", FILLER });
+		nothing.disks = List.of();
+		assertEquals(State.UNUSABLE, start(nothing).getState());
+	}
+
+	@Test
+	@DisplayName("The disk found at one read and not at the next: a failed read, not an ID without it")
+	void diskFoundOnce() throws Exception {
+		Windows windows = new Windows(new String[] { UUID, FILLER }) {
+			private int asked;
+
+			@Override
+			List<String> systemDisk(Duration timeout) {
+				return asked++ % 2 == 0 ? List.of() : List.of("S4EVNX0N812345");
+			}
+		};
+		start(windows);
+		assertEquals(State.NOT_READ, service.getState());
+		assertNull(service.getInstallationId());
+	}
+
+	@Test
+	@DisplayName("An ID that is not the licence's (Windows answered badly at the start): read again, the right one comes back, no restart; then no more reads")
+	void readAgain() throws Exception {
+		Windows windows = new Windows(new String[] { UUID, "" }, new String[] { UUID, "" }, GOOD);
+		start(windows);
+		assertEquals(Arrays.asList(Source.UUID, Source.DISK), service.getMachine().getSources(), "the bad answer, said twice, was believed");
+		assertEquals(2, windows.reads);
+
+		service.licenceIs(EXPECTED);
+		waitFor(() -> EXPECTED.equals(service.getInstallationId()));
+		assertEquals(EXPECTED, service.getInstallationId());
+		assertEquals(State.READ, service.getState());
+		int reads = windows.reads;
+		service.licenceIs(EXPECTED);
+		Thread.sleep(AGAIN.toMillis() * 5);
+		assertEquals(reads, windows.reads, "the same as the licence: nothing more to read");
+	}
+
+	@Test
+	@DisplayName("A really different machine: read again and again, the same other ID, a failed read changes nothing; without a licence, or its own: no read")
+	void otherMachine() throws Exception {
+		String licence = MachineId.of(List.of(UUID.replace("33", "34")), List.of(BOARD), List.of()).getValue();
+		Windows windows = new Windows(GOOD, GOOD, GOOD, SILENT);
+		start(windows);
+		assertEquals(1, windows.reads);
+		service.licenceIs(null);
+		service.licenceIs(EXPECTED.toLowerCase());
+		Thread.sleep(AGAIN.toMillis() * 4);
+		assertEquals(1, windows.reads);
+
+		service.licenceIs(licence);
+		service.licenceIs(licence);
+		waitFor(() -> windows.reads >= 6);
+		assertTrue(windows.reads >= 6, "read every \"minute\" while they differ, Windows silent or not");
+		assertEquals(EXPECTED, service.getInstallationId());
+		assertEquals(State.READ, service.getState());
+
+		service.licenceIs(EXPECTED); // the licence of this machine was uploaded
+		Thread.sleep(AGAIN.toMillis() * 3);
+		int reads = windows.reads;
+		Thread.sleep(AGAIN.toMillis() * 5);
+		assertEquals(reads, windows.reads);
+	}
+
+	@Test
+	@DisplayName("The start waits for Windows no longer than its limit, whatever each question may take; the read goes on in the background")
+	void startLimit() {
+		Mute windows = new Mute();
+		long before = System.nanoTime();
+		start(windows, Duration.ofMillis(400));
+		long waited = Duration.ofNanos(System.nanoTime() - before).toMillis();
+		assertTrue(waited >= 350 && waited < 3000, "waited " + waited + " ms");
+		assertEquals(State.NOT_READ, service.getState());
+		assertNull(service.getInstallationId());
+		assertTrue(windows.given.get(0).toMillis() <= 400, "a question may take what is left of the start, not its own 20 s: " + windows.given);
 	}
 
 	// ─── The real reading ───

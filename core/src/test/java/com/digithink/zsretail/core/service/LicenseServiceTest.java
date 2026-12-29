@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
@@ -41,6 +44,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.digithink.zsretail.core.controller.LicenseAPI;
 import com.digithink.zsretail.core.model.LicenseRecord;
@@ -50,7 +54,6 @@ import com.digithink.zsretail.core.security.LicenseFilter;
 import com.digithink.zsretail.core.service.LicenseFile.Refusal;
 import com.digithink.zsretail.core.service.LicenseFile.Refused;
 import com.digithink.zsretail.core.service.MachineFingerprintService.State;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 /** 3.13.0: a licence works on one machine, each refusal says its reason, a machine not read yet stops nobody. Keys of the test's own. */
 class LicenseServiceTest {
@@ -90,7 +93,7 @@ class LicenseServiceTest {
 		});
 		machine = mock(MachineFingerprintService.class);
 		machineIs(State.READ, HERE);
-		service = new LicenseService(repository, new ObjectMapper(), machine);
+		service = new LicenseService(repository, machine);
 		ReflectionTestUtils.setField(service, "publicKey", ours.getPublic());
 		api = new LicenseAPI(service, machine);
 	}
@@ -216,6 +219,43 @@ class LicenseServiceTest {
 	}
 
 	@Test
+	@DisplayName("An ID read badly, then read again (MachineFingerprintService): the licence of this machine is valid again by itself; the reader is told the licence's ID")
+	void readAgain() {
+		stored(licence(HERE.getValue(), 300));
+		MachineId badAnswer = MachineId.of(List.of(), List.of("None"), List.of("S4EVNX0N812345"));
+		machineIs(State.READ, badAnswer);
+		assertEquals(LicenseStatus.OTHER_MACHINE, service.getStatus());
+		verify(machine, atLeastOnce()).licenceIs(HERE.getValue());
+		machineIs(State.READ, HERE);
+		assertEquals(LicenseStatus.VALID, service.getStatus());
+
+		// A file that was changed says nothing of the ID to look for
+		stored(licence(ELSEWHERE, 300).replace(ELSEWHERE, HERE.getValue()));
+		assertEquals(LicenseStatus.BAD_SIGNATURE, service.getStatus());
+		verify(machine, never()).licenceIs(ELSEWHERE);
+	}
+
+	@Test
+	@DisplayName("An application built without the public key: its own status and refusal, never \"signature\"")
+	void keyMissing() {
+		stored(licence(HERE.getValue(), 300));
+		assertEquals(LicenseStatus.VALID, service.getStatus());
+		LicenseRecordRepository repository = (LicenseRecordRepository) ReflectionTestUtils.getField(service, "licenseRepo");
+		LicenseService withoutKey = new LicenseService(repository, machine);
+		assertEquals(LicenseStatus.KEY_MISSING, withoutKey.getStatus());
+		assertEquals(-1, withoutKey.getDaysUntilExpiry());
+		assertTrue(LicenseStatus.KEY_MISSING.isBlocking());
+		assertEquals(Refusal.LICENSE_KEY_MISSING, assertThrows(Refused.class, () -> withoutKey.uploadLicense(licence(HERE.getValue(), 300))).getRefusal());
+		assertEquals(1, rows.size());
+	}
+
+	@Test
+	@DisplayName("The upload is one transaction: the licence in place and the new one change together")
+	void oneTransaction() throws Exception {
+		assertTrue(LicenseService.class.getMethod("uploadLicense", String.class).isAnnotationPresent(Transactional.class));
+	}
+
+	@Test
 	@DisplayName("The filter: 402 with the reason for every status but VALID and WARNING; the licence's own addresses pass")
 	void filter() throws Exception {
 		for (LicenseStatus status : LicenseStatus.values()) {
@@ -260,7 +300,7 @@ class LicenseServiceTest {
 	}
 
 	@Test
-	@DisplayName("LicenseGenerator: its file is taken by the application; its name has the company, a second run writes another file")
+	@DisplayName("LicenseGenerator: its file is taken by the application; its name has the company, a second run writes another file; its register warns of an ID given to another company")
 	void generator(@TempDir Path folder) throws Exception {
 		String pem = "-----BEGIN PRIVATE KEY-----\n" + Base64.getMimeEncoder(64, new byte[] { '\n' }).encodeToString(ours.getPrivate().getEncoded())
 				+ "\n-----END PRIVATE KEY-----\n";
@@ -268,17 +308,32 @@ class LicenseServiceTest {
 		String expires = LocalDate.now().plusYears(1).toString();
 		String start = HERE.getValue().substring(0, 8);
 		assertEquals(0, generate(folder, "Para & Fendri / Sfax", HERE.getValue(), expires));
-		assertEquals(0, generate(folder, "Para & Fendri / Sfax", HERE.getValue(), expires));
+		assertEquals(0, generate(folder, "Para &  Fendri / Sfax ", HERE.getValue().toLowerCase(), expires));
+		assertFalse(said(folder).contains("WARNING"), "the same company again, with other spaces: nothing to say");
 		assertEquals(1, generate(folder, "Para", HERE.getValue().substring(1), expires));
 		assertEquals(1, generate(folder, "Para", HERE.getValue(), "2020-01-01"));
+		// The register: the ID asked for another company is said, and the licence is made all the same
+		assertEquals(0, generate(folder, "Autre Client", HERE.getValue(), expires));
+		String warning = said(folder);
+		assertTrue(warning.contains("WARNING") && warning.contains("Para & Fendri / Sfax") && warning.contains("made all the same"), warning);
+		assertEquals(0, generate(folder, "Third Company", ELSEWHERE, expires));
+		assertFalse(said(folder).contains("WARNING"), "an ID never given");
+		List<String> register = Files.readAllLines(folder.resolve("licences-given.tsv"), StandardCharsets.UTF_8);
+		assertEquals(4, register.size(), "one line per licence made, none for a refusal");
+		assertTrue(register.get(2).contains(HERE.getValue() + "\t" + expires + "\tAutre Client\tlicense-Autre-Client-" + start + ".json"), register.get(2));
 		List<String> files;
 		try (Stream<Path> all = Files.list(folder)) {
-			files = all.map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".json")).sorted().collect(Collectors.toList());
+			files = all.map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".json") && n.contains("Para")).sorted().collect(Collectors.toList());
 		}
 		assertEquals(Arrays.asList("license-Para-Fendri-Sfax-" + start + "-2.json", "license-Para-Fendri-Sfax-" + start + ".json"), files);
-		LicenseRecord taken = service.uploadLicense(new String(Files.readAllBytes(folder.resolve(files.get(0))), StandardCharsets.UTF_8));
+		LicenseRecord taken = service.uploadLicense(new String(Files.readAllBytes(folder.resolve(files.get(1))), StandardCharsets.UTF_8));
 		assertEquals("Para & Fendri / Sfax", taken.getCompanyName());
 		assertEquals(LicenseStatus.VALID, service.getStatus());
+	}
+
+	/** What the last run of the generator wrote on the screen. */
+	private static String said(Path folder) throws Exception {
+		return new String(Files.readAllBytes(folder.resolve("out.txt")), StandardCharsets.UTF_8);
 	}
 
 	private static int generate(Path folder, String... args) throws Exception {

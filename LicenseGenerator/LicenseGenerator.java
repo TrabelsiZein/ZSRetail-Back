@@ -18,6 +18,11 @@
  * 3.13.0: the licence has a version (2), and the installationId is the one the Licence page of 3.13.0 or later shows.
  * An ID copied from an older version is not the ID of the machine any more.
  *
+ * The register: licences-given.tsv, in this folder, one line per licence made (date, ID, end, company, file). Never committed
+ * (.gitignore): it names the customers and their machines. An ID already given to ANOTHER company is said in a WARNING and the
+ * licence is made all the same: one machine has one ID, so the same ID for two companies is an ID copied from the wrong page, or
+ * two PCs whose hardware says the same.
+ *
  * IMPORTANT: Keep private_key.pem SECRET. Never share it or commit it to git.
  */
 
@@ -28,12 +33,18 @@ import java.security.*;
 import java.security.spec.*;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
 
 public class LicenseGenerator {
 
     /** The version of the licence file: LicenseFile.VERSION of the application. */
     private static final int VERSION = 2;
+
+    /** The licences made here: date, ID, end, company and file, separated by a tab. Local, never committed. */
+    private static final Path REGISTER = Path.of("licences-given.tsv");
 
     public static void main(String[] args) throws Exception {
         if (args.length < 3) {
@@ -101,9 +112,13 @@ public class LicenseGenerator {
             + "  \"signature\": \"" + signature + "\"\n"
             + "}";
 
+        // Read before the licence is written: what the register says of this ID is about the licences of before
+        List<String[]> givenToOthers = givenToOthers(company, installationId);
+
         // Write output
         Path outputPath = freePath("license-" + fileName(company) + "-" + installationId.substring(0, 8));
         Files.writeString(outputPath, licenseJson, StandardOpenOption.CREATE_NEW);
+        register(issuedAt, installationId, expiresAt, company, outputPath);
 
         System.out.println("✅ License generated successfully!");
         System.out.println("   Company  : " + company);
@@ -114,6 +129,55 @@ public class LicenseGenerator {
         System.out.println("");
         System.out.println("📧 Send this file to the customer: it works on that machine only.");
         System.out.println("   Customer uploads it on the Licence page (user menu > Licence).");
+
+        if (!givenToOthers.isEmpty()) {
+            System.err.println("");
+            System.err.println("WARNING: this installationId already has a licence made for ANOTHER company:");
+            for (String[] line : givenToOthers) {
+                System.err.println("   " + line[0] + "  \"" + line[3] + "\", until " + line[2] + (line.length > 4 ? "  (" + line[4] + ")" : ""));
+            }
+            System.err.println("   One machine has one ID. Check that the ID was copied from the Licence page of the right machine;");
+            System.err.println("   two PCs that show the same ID have hardware numbers that say the same: tell the support before sending.");
+            System.err.println("   The licence was made all the same.");
+        }
+    }
+
+    /** The lines of the register that have this ID and another company; a register that is not there or cannot be read: none. */
+    private static List<String[]> givenToOthers(String company, String installationId) {
+        List<String[]> others = new ArrayList<>();
+        if (!Files.exists(REGISTER)) {
+            return others;
+        }
+        try {
+            for (String line : Files.readAllLines(REGISTER, StandardCharsets.UTF_8)) {
+                String[] fields = line.split("\t");
+                if (fields.length >= 4 && fields[1].equalsIgnoreCase(installationId) && !sameCompany(fields[3], company)) {
+                    others.add(fields);
+                }
+            }
+        } catch (IOException | UncheckedIOException e) {
+            System.err.println("WARNING: the register " + REGISTER + " could not be read (" + e.getMessage() + "): this ID was not looked for in it.");
+        }
+        return others;
+    }
+
+    /** One more line; the licence is made, a register that cannot be written is said and stops nothing. */
+    private static void register(String issuedAt, String installationId, String expiresAt, String company, Path file) {
+        String line = String.join("\t", issuedAt, installationId, expiresAt, oneLine(company), file.getFileName().toString()) + System.lineSeparator();
+        try {
+            Files.writeString(REGISTER, line, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            System.err.println("WARNING: the register " + REGISTER + " could not be written (" + e.getMessage() + "): add this licence to it by hand.");
+        }
+    }
+
+    /** "Para Fendri", "para  fendri " and "PARA FENDRI" are one company. */
+    private static boolean sameCompany(String a, String b) {
+        return oneLine(a).toLowerCase(Locale.ROOT).equals(oneLine(b).toLowerCase(Locale.ROOT));
+    }
+
+    private static String oneLine(String text) {
+        return text.replaceAll("\\s+", " ").trim();
     }
 
     private static void refuse(String why) {

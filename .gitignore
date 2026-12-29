@@ -5,6 +5,9 @@ target/
 private_key.pem
 *.pem
 
+# The register of the licences made (LicenseGenerator): it names the customers and their machines, it stays on the PC that makes them
+/LicenseGenerator/licences-given.tsv
+
 # User-uploaded POS images — stored on disk, not in version control
 /uploads/
 

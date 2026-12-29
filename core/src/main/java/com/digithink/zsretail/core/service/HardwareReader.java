@@ -45,16 +45,22 @@ class HardwareReader {
 			+ "if ($p.Count -eq 0) { throw 'Win32_ComputerSystemProduct is empty' }; " + "$b=@(Get-CimInstance Win32_BaseBoard -OperationTimeoutSec 60); "
 			+ "$p | ForEach-Object { Say 'UUID' $_.UUID }; $b | ForEach-Object { Say 'BOARD' $_.SerialNumber }; ";
 
-	/** The physical disk that holds the drive Windows starts from; the others (data, USB) are never read. */
+	/**
+	 * The physical disk that holds the drive Windows starts from; the others (data, USB) are never read. Windows names none for some system
+	 * drives (a mirror or a dynamic disk of Windows, a storage space): that is an answer, with no line, not an error. Such a disk proves
+	 * nothing, as one without a serial: the ID is made of the one good value of the firmware ({@link MachineId}), believed as every value
+	 * that is missing, once two reads in a row say the same.
+	 */
 	static final String DISK = SAY + "$c=Get-CimInstance Win32_LogicalDisk -OperationTimeoutSec 60 -Filter ('DeviceID=''' + $env:SystemDrive + ''''); "
 			+ "$d=@($c | Get-CimAssociatedInstance -ResultClassName Win32_DiskPartition | Get-CimAssociatedInstance -ResultClassName Win32_DiskDrive); "
-			+ "if ($d.Count -eq 0) { throw 'no physical disk found for the system drive' }; " + "$d | ForEach-Object { Say 'DISK' $_.SerialNumber }; ";
+			+ "$d | ForEach-Object { Say 'DISK' $_.SerialNumber }; ";
 
 	Firmware firmware(Duration timeout) throws ReadFailed {
 		List<String> lines = run(FIRMWARE, timeout);
 		return new Firmware(values(lines, "UUID="), values(lines, "BOARD="));
 	}
 
+	/** The serials of the system disk; empty when Windows names no physical disk for the system drive. */
 	List<String> systemDisk(Duration timeout) throws ReadFailed {
 		return values(run(DISK, timeout), "DISK=");
 	}

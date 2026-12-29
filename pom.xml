@@ -98,4 +98,39 @@
 			</snapshots>
 		</repository>
 	</repositories>
+
+	<build>
+		<pluginManagement>
+			<plugins>
+				<!--
+					3.13.0: the packaging of a WAR (store, headoffice: they name this plugin) fails without the licence's public key. The file is
+					not in git: a build from a new clone has none, and such a WAR checks no licence, the one in place neither: every
+					installation it is put on stops (KEY_MISSING). Compiling and testing need no key: the check is at prepare-package.
+				-->
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-enforcer-plugin</artifactId>
+					<executions>
+						<execution>
+							<id>licence-public-key</id>
+							<phase>prepare-package</phase>
+							<goals>
+								<goal>enforce</goal>
+							</goals>
+							<configuration>
+								<rules>
+									<requireFilesExist>
+										<files>
+											<file>${project.basedir}/../core/src/main/resources/license/public_key.pem</file>
+										</files>
+										<message>The licence's public key is missing: core/src/main/resources/license/public_key.pem. This WAR would check no licence and stop every installation it is put on, the licensed ones too. The file is not in git: copy it from the PC that makes the deliveries (docs/modules/licensing.md), then build again.</message>
+									</requireFilesExist>
+								</rules>
+							</configuration>
+						</execution>
+					</executions>
+				</plugin>
+			</plugins>
+		</pluginManagement>
+	</build>
 </project>

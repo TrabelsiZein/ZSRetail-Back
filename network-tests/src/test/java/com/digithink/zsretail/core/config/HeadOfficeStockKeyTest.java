@@ -207,7 +207,7 @@ class HeadOfficeStockKeyTest {
 	// GET /config, built like AppConfigAPITest (also used by RfidKeyTest)
 
 	static AppConfigDTO config(MockEnvironment env) throws Exception {
-		LicenseService license = new LicenseService(null, null, null) {
+		LicenseService license = new LicenseService(null, null) {
 			@Override
 			public LicenseStatus getStatus() {
 				return LicenseStatus.VALID;
