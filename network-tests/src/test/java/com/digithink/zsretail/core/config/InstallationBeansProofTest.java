@@ -90,7 +90,7 @@ class InstallationBeansProofTest {
 	static final List<String> ERP_CONDITIONS = Arrays.asList("OnErpAbilityCondition", "OnErpConnectorCondition");
 
 	/** Every class and @Bean method these questions decide, by name: a lost or new annotation shows here. */
-	static final int EXPECTED_DECIDED = 214; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
+	static final int EXPECTED_DECIDED = 218; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
 	// POS: the sale tags hook, the POS service and its API; item variants (ZEN), step 9: the stores'
 	// ERP customers for the invoices read (HoErpInvoiceCustomers); 3.1.1, orders to the head office: the API, the
 	// service, the status writer, the draft index (store); the reception and admin APIs, the service, the posting
@@ -165,7 +165,10 @@ class InstallationBeansProofTest {
 	// store's page (HeadOfficeSettingsAPI, LINKED_TO_HEAD_OFFICE) (205 to 206);
 	// SELLER_MODE not mandatory without an active seller (SellerModeCheck, SELLER) (206 to 207);
 	// the sellers from the head office: its list, its rules, its history, its API (HEAD_OFFICE_SELLERS), the store's writer, handler and
-	// state API (SELLERS_FROM_HEAD_OFFICE) (207 to 214)
+	// state API (SELLERS_FROM_HEAD_OFFICE) (207 to 214);
+	// 3.13.0, the company information sent to the stores: its service and API (HoCompanyInfos, HoCompanyInfoAPI, COMPANY_INFO), the
+	// handler of a linked store and the last values received, for its page (CompanyInfoDownHandler, HeadOfficeCompanyInfoAPI,
+	// LINKED_TO_HEAD_OFFICE) (214 to 218)
 
 	/** True for an annotation whose condition is an installation question (a class of config, not an ERP one). */
 	static boolean isQuestion(Annotation annotation) {
@@ -334,6 +337,7 @@ class InstallationBeansProofTest {
 		environments.put("head office, payment methods on", headOffice("paymentmethod.enabled=true")); // 3.12.0
 		environments.put("head office, settings of the stores on", headOffice("storesettings.enabled=true")); // 3.12.0
 		environments.put("head office, sellers of the stores on", headOffice("seller.enabled=true")); // 3.12.0
+		environments.put("head office, company information of the stores on", headOffice("companyinfo.enabled=true")); // 3.13.0
 		MockEnvironment sellersStore = Installations.type("store");
 		sellersStore.setProperty("seller.enabled", "true");
 		sellersStore.setProperty("ownership.sellers", "HEAD_OFFICE");

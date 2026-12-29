@@ -7,24 +7,24 @@ import java.util.List;
 import java.util.Map;
 
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
-import com.digithink.zsretail.core.storesetting.StoreSettingCatalogue;
 import com.digithink.zsretail.headoffice.model.Store;
-import com.digithink.zsretail.headoffice.storesetting.model.HoStoreSetting;
-import com.digithink.zsretail.headoffice.storesetting.model.HoStoreSettingReport;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.Getter;
 
-/** 3.12.0 (ZEN): where one store is with the settings of the head office, from what it last told. */
+/**
+ * 3.12.0 (ZEN): where one store is with the settings of the head office, from what it last told; 3.13.0: with its company
+ * information too ({@link HoCompanyInfoAPI}).
+ */
 @Getter
 public final class StoreSettingsState {
 
 	public enum State {
 		/** The store never called the head office. */
 		NOT_CONNECTED,
-		/** Older than 3.12.0: it receives nothing until it is updated. */
+		/** Older than the version that brought them: it receives nothing until it is updated. */
 		TOO_OLD,
 		/** It did not tell its settings yet (at its next heartbeats). */
 		NOT_TOLD,
@@ -52,7 +52,20 @@ public final class StoreSettingsState {
 		private Map<String, Object> params;
 	}
 
-	static final int[] FROM_VERSION = { 3, 12, 0 };
+	/** What the head office set: a setting, a field of the company information. */
+	public interface Sent {
+		String getCode();
+
+		String getValue();
+
+		long getRevision();
+	}
+
+	/** Whether a store's value is the head office's. */
+	interface Same {
+		boolean same(String code, String headOfficeValue, String storeValue);
+	}
+
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 
 	private final Long storeId;
@@ -66,33 +79,35 @@ public final class StoreSettingsState {
 	private final List<Line> refused = new ArrayList<>();
 	private final List<Line> waiting = new ArrayList<>();
 
-	StoreSettingsState(Store store, Collection<HoStoreSetting> settings, HoStoreSettingReport row) {
+	/** {@code told}: what the store last told (the JSON of HeadOfficeHeartbeatDTO.StoreSettings) and when; null: nothing yet. */
+	StoreSettingsState(Store store, Collection<? extends Sent> settings, String told, LocalDateTime toldAt, int[] fromVersion,
+			Same same) {
 		this.storeId = store.getId();
 		this.code = store.getCode();
 		this.name = store.getName();
 		this.active = Boolean.TRUE.equals(store.getActive());
-		HeadOfficeHeartbeatDTO.StoreSettings report = row == null ? null : read(row.getReport());
+		HeadOfficeHeartbeatDTO.StoreSettings report = told == null ? null : read(told);
 		if (store.getLastContact() == null) {
 			state = State.NOT_CONNECTED;
-		} else if (!Store.versionAtLeast(store.getAppVersion(), FROM_VERSION)) {
+		} else if (!Store.versionAtLeast(store.getAppVersion(), fromVersion)) {
 			state = State.TOO_OLD;
 		} else if (report == null) {
 			state = State.NOT_TOLD;
 		} else {
-			toldAt = row.getReportedAt();
-			settings.forEach(setting -> compare(setting, report));
+			this.toldAt = toldAt;
+			settings.forEach(setting -> compare(setting, report, same));
 			state = !refused.isEmpty() ? State.REFUSED : !different.isEmpty() ? State.DIFFERENT
 					: !waiting.isEmpty() ? State.WAITING : State.UP_TO_DATE;
 		}
 	}
 
-	private void compare(HoStoreSetting setting, HeadOfficeHeartbeatDTO.StoreSettings report) {
+	private void compare(Sent setting, HeadOfficeHeartbeatDTO.StoreSettings report, Same same) {
 		String here = setting.getCode();
 		Line line = new Line();
 		line.code = here;
 		line.headOfficeValue = setting.getValue();
 		line.storeValue = report.getValues() == null ? null : report.getValues().get(here);
-		if (line.storeValue != null && StoreSettingCatalogue.same(here, line.headOfficeValue, line.storeValue)) {
+		if (line.storeValue != null && same.same(here, line.headOfficeValue, line.storeValue)) {
 			return; // whatever happened before: nothing to do
 		}
 		Long received = report.getReceived() == null ? null : report.getReceived().get(here);

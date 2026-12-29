@@ -66,6 +66,13 @@ public class HeadOfficeHeartbeatDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Sellers sellers;
 
+	/**
+	 * 3.13.0: the company information of this store the head office may send, told as {@link #storeSettings} is, by the code of
+	 * each field (CompanyField); the logo by its mark only, never the image. An older head office ignores it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private StoreSettings companyInfo;
+
 	/** docs/modules/sellers.md, "What a store tells". */
 	@Data
 	@NoArgsConstructor
@@ -170,7 +177,7 @@ public class HeadOfficeHeartbeatDTO {
 
 	/** As sent before 3.10.0. */
 	public HeadOfficeHeartbeatDTO(String appVersion, Map<String, String> ownership, List<String> salesUpstreams) {
-		this(appVersion, ownership, salesUpstreams, null, null, null, null, null);
+		this(appVersion, ownership, salesUpstreams, null, null, null, null, null, null);
 	}
 
 	/** The version only, as sent before task 3.6. */

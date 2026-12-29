@@ -399,4 +399,11 @@ public class AppConfigDTO {
 	 * head office), and a missing field (an older backend) reads as false: one tile per item, as before.
 	 */
 	private boolean posGroupVariants;
+
+	/**
+	 * 3.13.0: true on a head office with companyinfo.enabled=true: it sends company information to its stores (the page
+	 * "Informations société des magasins"). False elsewhere, always on a store, and a missing field (an older backend) reads as
+	 * false: nothing shown.
+	 */
+	private boolean storeCompanyInfoEnabled;
 }

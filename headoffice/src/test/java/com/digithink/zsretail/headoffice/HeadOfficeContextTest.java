@@ -67,6 +67,29 @@ class HeadOfficeContextTest {
 	}
 
 	@Test
+	@DisplayName("The company information of the stores: companyinfo.enabled=true, the five addresses and the stores' pull; without it: no"
+			+ " address (404), no bean, nothing to pull")
+	void companyInformationOfTheStores() {
+		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
+			assertEquals(5, companyInfoAddresses(context));
+			assertEquals(1, context.getBeansOfType(DownDomainProvider.class).values().stream()
+					.filter(provider -> provider.getDomain() == DataDomain.COMPANY_INFO).count());
+		}, "companyinfo.enabled=true");
+		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
+			assertEquals(0, companyInfoAddresses(context));
+			assertEquals(0, context.getBeansOfType(DownDomainProvider.class).values().stream()
+					.filter(provider -> provider.getDomain() == DataDomain.COMPANY_INFO).count());
+			assertEquals(0, context.getBeanNamesForType(com.digithink.zsretail.headoffice.storesetting.HoCompanyInfos.class).length);
+		});
+	}
+
+	private static long companyInfoAddresses(ConfigurableApplicationContext context) {
+		return context.getBeansOfType(RequestMappingHandlerMapping.class).values().stream()
+				.flatMap(all -> all.getHandlerMethods().keySet().stream()).filter(mapping -> mapping.getPatternsCondition()
+						.getPatterns().stream().anyMatch(address -> address.startsWith("/admin/headoffice/store-company-info"))).count();
+	}
+
+	@Test
 	@DisplayName("The sellers of the stores: seller.enabled=true, the eleven addresses and the stores' pull; without it: no address (404),"
 			+ " no bean, nothing to pull")
 	void sellersOfTheStores() {

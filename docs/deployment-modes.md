@@ -486,13 +486,14 @@ own questions stay `@ConditionalOnErpAbility` and `@ConditionalOnErpConnector` (
 | `HEAD_OFFICE_WITHOUT_STOCK` | A head office that keeps no stock and makes no purchases. | 1 |
 | `HEAD_OFFICE_STORE_ORDERS` | A head office that takes its stores' orders: `headoffice.storeorders.post` is MANUAL or ERP (`docs/modules/store-orders.md`). | 3 |
 | `HEAD_OFFICE_STORE_ORDERS_ERP` | A head office whose job posts its stores' orders into the ERP: `headoffice.storeorders.post=ERP`. | 1 |
-| `LINKED_TO_HEAD_OFFICE` | A store that calls a head office: `headoffice.url` is set. | 7 |
+| `LINKED_TO_HEAD_OFFICE` | A store that calls a head office: `headoffice.url` is set. | 9 |
 | `SALES_TO_HEAD_OFFICE` | A linked store that copies its sales to the head office. | 5 |
 | `COPIES_FROM_HEAD_OFFICE` | A linked store with at least one domain owned by the head office: it pulls the copies down. | 3 |
 | `CATALOGUE_FROM_HEAD_OFFICE` | A linked store whose catalogue and selling prices are the head office's. | 5 |
 | `PROMOTIONS_FROM_HEAD_OFFICE` | A linked store whose promotions are the head office's. | 1 |
 | `PAYMENT_METHOD` | 3.12.0: a head office that manages the payment methods of its stores (`paymentmethod.enabled=true`, `modules/payment-methods-head-office.md`). | 4 |
 | `STORE_SETTINGS` | 3.12.0: a head office that sends settings to its stores (`storesettings.enabled=true`, `modules/store-settings.md`). | 2 |
+| `COMPANY_INFO` | 3.13.0: a head office that sends the company information of its stores (`companyinfo.enabled=true`, `modules/store-company-info.md`). | 2 |
 | `HEAD_OFFICE_SELLERS` | 3.12.0: a headoffice that manages the sellers of its stores (`seller.enabled=true` there, `modules/sellers.md`). | 3 |
 | `SELLERS_FROM_HEAD_OFFICE` | 3.12.0: a linked store whose sellers are the headoffice's (`modules/sellers.md`). | 3 |
 | `PAYMENT_METHOD_PAGES` | 3.12.0: a store, or such a head office: where `/payment-method` answers. | 2 |
