@@ -96,6 +96,10 @@ them, those of older versions too).
   `PASSWORD_CHANGE_REQUIRED` and gives **no sign-in**: nothing else of the API answers them. The login page asks for the new one and sends
   `POST /login/password {username, password, newPassword}` (204), then signs in with it. That address serves nobody else (409
   `PASSWORD_NOT_FACTORY`). "Gestion" and the drawer refuse such a password with the same code: it is changed on the login page.
+- **A refused sign-in says why by a word** (3.13.0), beside its English sentence: `POST /login` answers 403 `{code: 403, msg, reason}`, `reason`
+  `WRONG_CREDENTIALS` (a wrong login, a wrong password, an inactive account: one answer, it never says which) or `HEAD_OFFICE_CASHIER` (a
+  cashier account on a headoffice). The login page shows the text of the reason in the screen's language (`auth.login.invalidCredentials`,
+  `auth.login.headOfficeCashier`); an answer without a known reason is shown as before (`msg`).
 - **3.13.0: so does a user of the headoffice on the first password they were given** with "Doit choisir son mot de passe" (`store-users.md`,
   "The first password"): the same refusal, the same page, the same address. Their new password must be another one (400 `PASSWORD_SAME`).
 - **`cashier` is never stopped**: several people may share it, and the first one would lock out the others. The Users page shows a warning

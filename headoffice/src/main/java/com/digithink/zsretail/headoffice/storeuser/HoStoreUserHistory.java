@@ -2,6 +2,9 @@ package com.digithink.zsretail.headoffice.storeuser;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,13 +14,13 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
+import com.digithink.zsretail.headoffice.service.ChangeFilter;
 import com.digithink.zsretail.headoffice.service.StoreTargets;
 import com.digithink.zsretail.headoffice.storeuser.model.HoRole;
 import com.digithink.zsretail.headoffice.storeuser.model.HoUser;
@@ -36,7 +39,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @ConditionalOnInstallation(Installation.HEAD_OFFICE_USERS)
 public class HoStoreUserHistory {
 
-	static final int MAX_PAGE = 200;
 	/** The stores of a user of every store. */
 	static final String EVERY_STORE = "ALL";
 	/** A badge, whichever it is. */
@@ -47,6 +49,13 @@ public class HoStoreUserHistory {
 	static final String AT_CLOSING = "AT_CLOSING";
 	/** Taken off before the row is written: tells another badge from the same one. */
 	private static final String BADGE_NUMBER = "badgeNumber";
+
+	/** The history's two kinds for its filter: the changes of a user, those of a role. The validation is neither. */
+	static final Map<String, Collection<Action>> KINDS = new HashMap<>();
+	static {
+		KINDS.put("USER", Arrays.asList(Action.CREATED, Action.CHANGED, Action.SWITCHED_ON, Action.SWITCHED_OFF, Action.PASSWORD_GIVEN, Action.DELETED));
+		KINDS.put("ROLE", Arrays.asList(Action.ROLE_CREATED, Action.ROLE_CHANGED, Action.ROLE_DELETED));
+	}
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 	private static final TypeReference<List<Map<String, String>>> CHANGES = new TypeReference<List<Map<String, String>>>() {
@@ -155,13 +164,22 @@ public class HoStoreUserHistory {
 
 	/** {total, page, size, rows: [{id, changedAt, changedBy, action, code, name, changes}]}, the last first. */
 	Map<String, Object> page(int page, int size) {
-		int kept = Math.max(1, Math.min(size, MAX_PAGE));
-		Page<HoUserChange> found = rows.findAllByOrderByIdDesc(PageRequest.of(Math.max(0, page), kept));
+		return page(new ChangeFilter(), page, size);
+	}
+
+	/**
+	 * The same, of the changes the filters keep (ChangeFilter: the period, the action, who did it, a part of the login, the technical name of a role or the name,
+	 * the kind USER or ROLE); `total` counts them. `people`: who appears in the whole history, for the filter's list.
+	 */
+	Map<String, Object> page(ChangeFilter filter, int page, int size) {
+		Page<HoUserChange> found = rows.findAll(filter.<HoUserChange, Action>spec(Action.class, KINDS, "code", "name"),
+				ChangeFilter.page(page, size));
 		Map<String, Object> answer = new LinkedHashMap<>();
 		answer.put("total", found.getTotalElements());
 		answer.put("page", found.getNumber());
-		answer.put("size", kept);
+		answer.put("size", found.getSize());
 		answer.put("rows", found.getContent().stream().map(HoStoreUserHistory::shown).collect(Collectors.toList()));
+		answer.put("people", ChangeFilter.people(rows.people()));
 		return answer;
 	}
 

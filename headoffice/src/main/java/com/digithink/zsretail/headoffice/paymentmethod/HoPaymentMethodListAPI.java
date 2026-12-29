@@ -22,6 +22,7 @@ import com.digithink.zsretail.core.service.PaymentMethodService;
 import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
+import com.digithink.zsretail.headoffice.service.ChangeFilter;
 
 /**
  * 3.12.0 (ZEN): the list of payment methods a head office sends to its stores (the methods themselves: PaymentMethodAPI).
@@ -97,10 +98,16 @@ public class HoPaymentMethodListAPI {
 				.map(store -> StorePaymentMethodsState.of(store, version)).collect(Collectors.toList()));
 	}
 
-	/** Who changed what and when, the last change first (HoPaymentMethodHistory#page). */
+	/** Who changed what and when, the last change first; the address's from, to, action, by, text filter it (ChangeFilter;
+	 * HoPaymentMethodHistory#page). */
 	@GetMapping("/history")
-	public ResponseEntity<?> history(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
-		return canRead() ? ResponseEntity.ok(history.page(page, size)) : noRead();
+	public ResponseEntity<?> history(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size, ChangeFilter filter) {
+		return canRead() ? ResponseEntity.ok(history.page(filter, page, size)) : noRead();
+	}
+
+	/** The same without a filter. */
+	public ResponseEntity<?> history(int page, int size) {
+		return history(page, size, new ChangeFilter());
 	}
 
 	/** The list is ready: the stores may receive it. 409 REQUIRED_METHOD without an active cash and return voucher. */

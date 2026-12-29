@@ -73,6 +73,7 @@ import com.digithink.zsretail.core.support.JpaContext;
 import com.digithink.zsretail.headoffice.controller.HeadOfficeHeartbeatAPI;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
+import com.digithink.zsretail.headoffice.service.ChangeFilter;
 import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
 import com.digithink.zsretail.headoffice.service.StoreService;
 import com.digithink.zsretail.headoffice.storeuser.HoStoreUserAPI;
@@ -1141,6 +1142,17 @@ class StoreUsersRoundTripTest {
 		assertEquals("USERS_REFUSED", one.events.get(events).getCode().name());
 	}
 
+	/** "action code" of the changes of a kind (USER, ROLE) with a text, the last first. */
+	private String historyOf(String kind, String text) {
+		ChangeFilter filter = new ChangeFilter();
+		filter.setKind(kind);
+		filter.setText(text);
+		Map<?, ?> page = ok(api().history(0, 50, filter));
+		assertEquals(Arrays.asList("System", "zen"), page.get("people"), "of the whole history: the two first roles are the start's");
+		return ((List<?>) page.get("rows")).stream().map(Map.class::cast).map(row -> row.get("action") + " " + row.get("code"))
+				.collect(Collectors.joining(", "));
+	}
+
 	@Test
 	@DisplayName("The page: its refusals, its rights; the login locked and no deletion after the validation; the history without a secret")
 	void page() {
@@ -1169,6 +1181,13 @@ class StoreUsersRoundTripTest {
 		Collections.reverse(history);
 		assertEquals(Arrays.asList("ROLE_CREATED RESPONSIBLE", "ROLE_CREATED POS_USER", "CREATED amel", "CHANGED amel2", "CREATED zied",
 				"DELETED zied", "VALIDATED null", "PASSWORD_GIVEN amel2"), history);
+		// The filters, by the server: the users or the roles (the validation is neither), a part of the login or of the role's name
+		assertEquals("PASSWORD_GIVEN amel2, DELETED zied, CREATED zied, CHANGED amel2, CREATED amel", historyOf("USER", null));
+		assertEquals("ROLE_CREATED POS_USER, ROLE_CREATED RESPONSIBLE", historyOf("ROLE", null));
+		assertEquals("DELETED zied, CREATED zied", historyOf("USER", "ZIED"));
+		assertEquals("ROLE_CREATED POS_USER", historyOf(null, "pos_user"));
+		assertEquals("", historyOf("ROLE", "zied"));
+		assertEquals("", historyOf("OTHER", null));
 
 		when(users.currentUserHasPermission(anyString())).thenAnswer(call -> "read:admin-headoffice-store-users".equals(call.getArgument(0)));
 		assertEquals(200, api().list().getStatusCodeValue());

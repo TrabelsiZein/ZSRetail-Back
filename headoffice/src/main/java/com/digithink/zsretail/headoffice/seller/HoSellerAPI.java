@@ -33,6 +33,7 @@ import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
 import com.digithink.zsretail.headoffice.seller.model.HoSellerList;
 import com.digithink.zsretail.headoffice.seller.model.HoSellerReport;
+import com.digithink.zsretail.headoffice.service.ChangeFilter;
 
 /**
  * 3.12.0 (ZEN): the page "Vendeurs" of a head office with seller.enabled=true (else no bean, 404). Reading:
@@ -85,10 +86,16 @@ public class HoSellerAPI {
 		return read(this::validation);
 	}
 
-	/** Who changed what and when, the last change first (HoSellerHistory#page). */
+	/** Who changed what and when, the last change first; the address's from, to, action, by, text filter it (ChangeFilter;
+	 * HoSellerHistory#page). */
 	@GetMapping("/history")
-	public ResponseEntity<?> history(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
-		return read(() -> history.page(page, size));
+	public ResponseEntity<?> history(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size, ChangeFilter filter) {
+		return read(() -> history.page(filter, page, size));
+	}
+
+	/** The same without a filter. */
+	public ResponseEntity<?> history(int page, int size) {
+		return history(page, size, new ChangeFilter());
 	}
 
 	/** Every store by code ({@link StoreSellersState}). No question to the stores: what their heartbeats told. */

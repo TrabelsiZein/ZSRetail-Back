@@ -2,6 +2,7 @@ package com.digithink.zsretail.headoffice.seller;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,7 +10,6 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
@@ -20,6 +20,7 @@ import com.digithink.zsretail.headoffice.seller.model.HoSeller;
 import com.digithink.zsretail.headoffice.seller.model.HoSellerChange;
 import com.digithink.zsretail.headoffice.seller.model.HoSellerChange.Action;
 import com.digithink.zsretail.headoffice.seller.repository.HoSellerChangeRepository;
+import com.digithink.zsretail.headoffice.service.ChangeFilter;
 import com.digithink.zsretail.headoffice.service.StoreTargets;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -33,7 +34,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @ConditionalOnInstallation(Installation.HEAD_OFFICE_SELLERS)
 public class HoSellerHistory {
 
-	static final int MAX_PAGE = 200;
 	/** The stores of a seller of every store. */
 	static final String EVERY_STORE = "ALL";
 
@@ -105,13 +105,21 @@ public class HoSellerHistory {
 
 	/** {total, page, size, rows: [{id, changedAt, changedBy, action, sellerCode, sellerName, changes}]}, the last first. */
 	Map<String, Object> page(int page, int size) {
-		int kept = Math.max(1, Math.min(size, MAX_PAGE));
-		Page<HoSellerChange> found = rows.findAllByOrderByIdDesc(PageRequest.of(Math.max(0, page), kept));
+		return page(new ChangeFilter(), page, size);
+	}
+
+	/**
+	 * The same, of the changes the filters keep (ChangeFilter: the period, the action, who did it, a part of the seller's code or name); `total` counts them. `people`: who appears in the whole history, for the filter's list.
+	 */
+	Map<String, Object> page(ChangeFilter filter, int page, int size) {
+		Page<HoSellerChange> found = rows.findAll(filter.<HoSellerChange, Action>spec(Action.class, Collections.emptyMap(), "sellerCode", "sellerName"),
+				ChangeFilter.page(page, size));
 		Map<String, Object> answer = new LinkedHashMap<>();
 		answer.put("total", found.getTotalElements());
 		answer.put("page", found.getNumber());
-		answer.put("size", kept);
+		answer.put("size", found.getSize());
 		answer.put("rows", found.getContent().stream().map(HoSellerHistory::shown).collect(Collectors.toList()));
+		answer.put("people", ChangeFilter.people(rows.people()));
 		return answer;
 	}
 

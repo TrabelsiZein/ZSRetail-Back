@@ -4,10 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
@@ -19,6 +23,7 @@ import org.springframework.http.ResponseEntity;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
 import com.digithink.zsretail.core.service.PaymentMethodService;
+import com.digithink.zsretail.headoffice.service.ChangeFilter;
 
 /** 3.12.0: the history of the head office's payment methods, on its real API and database. */
 class HoPaymentMethodHistoryTest {
@@ -103,6 +108,79 @@ class HoPaymentMethodHistoryTest {
 		assertEquals(1, ((List<?>) second.get("rows")).size());
 		assertEquals(200, page(0, 100000).get("size"));
 		assertEquals(1, page(-1, 0).get("size"));
+	}
+
+	/** "action method/subject" of the changes a filter keeps, the last first; the total counts them. */
+	private List<String> kept(Consumer<ChangeFilter> set) {
+		ChangeFilter filter = new ChangeFilter();
+		set.accept(filter);
+		Map<?, ?> page = (Map<?, ?>) bed.list.history(0, 50, filter).getBody();
+		List<String> kept = ((List<?>) page.get("rows")).stream().map(row -> (Map<?, ?>) row)
+				.map(row -> row.get("action") + " " + row.get("methodCode") + "/" + row.get("subject")).collect(Collectors.toList());
+		assertEquals((long) kept.size(), page.get("total"));
+		return kept;
+	}
+
+	@Test
+	@DisplayName("The filters, by the server: the period with both its days, the action, who did it, a part of the code, the name or"
+			+ " the subject in any case, a % and a _ as letters; the count and the pages follow; who appears in the history")
+	void filters() throws Exception {
+		PaymentMethod cheque = bed.sent("CLIENT_CHEQUE");
+		cheque.setName("Chèque 100%");
+		bed.update(cheque);
+		bed.ticket("TR", "Sodexo", "042");
+		when(bed.users.getCurrentUserName()).thenReturn("amel");
+		bed.api.saveSettings(bed.sent("CLIENT_ESPECES").getId(), Collections.singletonMap("PLAFOND_ESPECE", "5000"));
+		bed.list.validate();
+		String changed = "METHOD_CHANGED CLIENT_CHEQUE/null";
+		String ticket = "TICKET_CREATED TR/042";
+		String setting = "SETTING_CHANGED null/PLAFOND_ESPECE";
+		String validated = "VALIDATED null/null";
+		assertEquals(Arrays.asList(validated, setting, ticket, changed), kept(filter -> {
+		}));
+
+		assertEquals(Arrays.asList(ticket), kept(filter -> filter.setAction("TICKET_CREATED")));
+		assertEquals(Collections.emptyList(), kept(filter -> filter.setAction("NOT_AN_ACTION")));
+		assertEquals(Collections.emptyList(), kept(filter -> filter.setKind("USER")), "this history has no kind");
+		assertEquals(Arrays.asList(validated, setting), kept(filter -> filter.setBy("amel")));
+		assertEquals(Arrays.asList(ticket, changed), kept(filter -> filter.setBy(" zen ")));
+		assertEquals(Arrays.asList(validated), kept(filter -> {
+			filter.setBy("amel");
+			filter.setAction("VALIDATED");
+		}));
+
+		assertEquals(Arrays.asList(changed), kept(filter -> filter.setText("cheq")), "the code, any case");
+		assertEquals(Arrays.asList(changed), kept(filter -> filter.setText("CHÈQUE 100")), "the name, any case");
+		assertEquals(Arrays.asList(ticket), kept(filter -> filter.setText("042")), "the subject");
+		assertEquals(Arrays.asList(setting), kept(filter -> filter.setText(" plafond ")));
+		assertEquals(Arrays.asList(changed), kept(filter -> filter.setText("%")), "a % is a letter");
+		assertEquals(Arrays.asList(setting, changed), kept(filter -> filter.setText("_")), "a _ is a letter");
+		assertEquals(Collections.emptyList(), kept(filter -> filter.setText("nobody")));
+
+		LocalDate today = LocalDate.now();
+		assertEquals(4, kept(filter -> {
+			filter.setFrom(today.toString());
+			filter.setTo(today.toString());
+		}).size());
+		assertEquals(Collections.emptyList(), kept(filter -> filter.setFrom(today.plusDays(1).toString())));
+		assertEquals(Collections.emptyList(), kept(filter -> filter.setTo(today.minusDays(1).toString())));
+		assertEquals(4, kept(filter -> filter.setFrom("yesterday")).size(), "a day that cannot be read is no filter");
+		bed.jdbc.update("update ho_payment_method_change set changed_at = ? where action = 'METHOD_CHANGED'",
+				Timestamp.valueOf(LocalDateTime.now().minusDays(3)));
+		LocalDate before = today.minusDays(3);
+		assertEquals(Arrays.asList(changed), kept(filter -> {
+			filter.setFrom(before.toString());
+			filter.setTo(before.toString());
+		}));
+		assertEquals(Arrays.asList(changed), kept(filter -> filter.setTo(today.minusDays(1).toString())));
+		assertEquals(Arrays.asList(validated, setting, ticket), kept(filter -> filter.setFrom(today.minusDays(2).toString())));
+
+		ChangeFilter zen = new ChangeFilter();
+		zen.setBy("zen");
+		Map<?, ?> second = (Map<?, ?>) bed.list.history(1, 1, zen).getBody();
+		assertEquals(2L, second.get("total"));
+		assertEquals("METHOD_CHANGED", String.valueOf(((Map<?, ?>) ((List<?>) second.get("rows")).get(0)).get("action")));
+		assertEquals(Arrays.asList("amel", "zen"), second.get("people"), "of the whole history, whatever the filter");
 	}
 
 	@Test

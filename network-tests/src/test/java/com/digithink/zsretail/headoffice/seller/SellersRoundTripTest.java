@@ -72,6 +72,7 @@ import com.digithink.zsretail.core.support.JpaContext;
 import com.digithink.zsretail.headoffice.controller.HeadOfficeHeartbeatAPI;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
+import com.digithink.zsretail.headoffice.service.ChangeFilter;
 import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
 import com.digithink.zsretail.headoffice.service.StoreService;
 import com.digithink.zsretail.store.dto.ProcessSaleRequestDTO;
@@ -703,6 +704,18 @@ class SellersRoundTripTest {
 				"CREATED Z1 zen [{field=code, new=Z1}, {field=name, new=Zied}, {field=cardNumber, new=VND-900003}, {field=stores, new=ALL}]",
 				"DELETED Z1 zen [{field=code, old=Z1}, {field=name, old=Zied}, {field=cardNumber, old=VND-900003}, {field=stores, old=ALL}]",
 				"VALIDATED null zen []"), lines);
+
+		// The filters, by the server: a part of the code or of the name in any case, the action; who appears in the history
+		ChangeFilter filter = new ChangeFilter();
+		filter.setText("a1");
+		assertEquals(5L, ok(api().history(0, 2, filter)).get("total"));
+		filter.setText("ZIED");
+		filter.setAction("DELETED");
+		Map<?, ?> kept = ok(api().history(0, 10, filter));
+		assertEquals(1L, kept.get("total"));
+		assertEquals("DELETED Z1", ((List<?>) kept.get("rows")).stream().map(Map.class::cast).map(row -> row.get("action") + " " + row.get("sellerCode"))
+				.collect(Collectors.joining()));
+		assertEquals(Arrays.asList("zen"), kept.get("people"));
 	}
 
 	@Test

@@ -35,6 +35,14 @@ public class JWTAuthenticationFilter extends UsernamePasswordAuthenticationFilte
 
 	static final String HEAD_OFFICE_CASHIER_REFUSAL = "This installation is a head office: cashier accounts cannot sign in here.";
 
+	/**
+	 * 3.13.0: why a sign-in is refused, beside the English sentence ("reason"): the login page says it in the screen's language. A wrong
+	 * login and a wrong password have the same one: the answer never says which of the two.
+	 */
+	static final String REASON = "reason";
+	static final String WRONG_CREDENTIALS = "WRONG_CREDENTIALS";
+	static final String HEAD_OFFICE_CASHIER = "HEAD_OFFICE_CASHIER";
+
 	private final AuthenticationManager authenticationManager;
 	private final ApplicationModeService applicationModeService;
 	/** 3.4.0, event log step 3: LOGIN_OK and LOGIN_REFUSED (null: none written). */
@@ -70,6 +78,7 @@ public class JWTAuthenticationFilter extends UsernamePasswordAuthenticationFilte
 			JSONObject authRep = new JSONObject();
 			authRep.put("code", 403);
 			authRep.put("msg", "Incorrect login or password");
+			authRep.put(REASON, WRONG_CREDENTIALS);
 			response.setStatus(HttpServletResponse.SC_FORBIDDEN);
 			try {
 				response.getWriter().write(authRep.toString());
@@ -93,6 +102,7 @@ public class JWTAuthenticationFilter extends UsernamePasswordAuthenticationFilte
 			JSONObject authRep = new JSONObject();
 			authRep.put("code", 403);
 			authRep.put("msg", HEAD_OFFICE_CASHIER_REFUSAL);
+			authRep.put(REASON, HEAD_OFFICE_CASHIER);
 			response.setStatus(HttpServletResponse.SC_FORBIDDEN);
 			response.setContentType("application/json");
 			response.setCharacterEncoding("UTF-8");

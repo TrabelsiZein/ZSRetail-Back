@@ -2,6 +2,7 @@ package com.digithink.zsretail.headoffice.paymentmethod;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,7 +12,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
@@ -22,6 +22,7 @@ import com.digithink.zsretail.core.link.dto.PaymentMethodListDTO.Ticket;
 import com.digithink.zsretail.headoffice.paymentmethod.model.HoPaymentMethodChange;
 import com.digithink.zsretail.headoffice.paymentmethod.model.HoPaymentMethodChange.Action;
 import com.digithink.zsretail.headoffice.paymentmethod.repository.HoPaymentMethodChangeRepository;
+import com.digithink.zsretail.headoffice.service.ChangeFilter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -34,7 +35,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @ConditionalOnInstallation(Installation.PAYMENT_METHOD)
 public class HoPaymentMethodHistory {
 
-	static final int MAX_PAGE = 200;
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 	private static final TypeReference<Map<String, Object>> FIELDS = new TypeReference<Map<String, Object>>() {
@@ -153,13 +153,21 @@ public class HoPaymentMethodHistory {
 
 	/** {total, page, size, rows: [{id, changedAt, changedBy, action, methodCode, methodName, subject, changes}]}, the last first. */
 	Map<String, Object> page(int page, int size) {
-		int kept = Math.max(1, Math.min(size, MAX_PAGE));
-		Page<HoPaymentMethodChange> found = rows.findAllByOrderByIdDesc(PageRequest.of(Math.max(0, page), kept));
+		return page(new ChangeFilter(), page, size);
+	}
+
+	/**
+	 * The same, of the changes the filters keep (ChangeFilter: the period, the action, who did it, a part of the method's code or name, or of the subject (a ticket's code, a setting)); `total` counts them. `people`: who appears in the whole history, for the filter's list.
+	 */
+	Map<String, Object> page(ChangeFilter filter, int page, int size) {
+		Page<HoPaymentMethodChange> found = rows.findAll(filter.<HoPaymentMethodChange, Action>spec(Action.class, Collections.emptyMap(), "methodCode", "methodName", "subject"),
+				ChangeFilter.page(page, size));
 		Map<String, Object> answer = new LinkedHashMap<>();
 		answer.put("total", found.getTotalElements());
 		answer.put("page", found.getNumber());
-		answer.put("size", kept);
+		answer.put("size", found.getSize());
 		answer.put("rows", found.getContent().stream().map(HoPaymentMethodHistory::shown).collect(Collectors.toList()));
+		answer.put("people", ChangeFilter.people(rows.people()));
 		return answer;
 	}
 
