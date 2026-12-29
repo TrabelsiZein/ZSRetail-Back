@@ -422,7 +422,7 @@ spring.servlet.multipart.max-request-size=20MB
 storeorders.enabled=(none)
 storesettings.enabled=true
 transferreception.enabled=(none)
-user.enabled=false
+user.enabled=true
 warranty.enabled=(none)
 zsretail.machine-file.loaded=<repo>/configs/customers/parafendri-headoffice.properties
 == configs/customers/parafendri-store.properties

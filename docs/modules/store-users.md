@@ -244,6 +244,11 @@ closing, unknownRights, expected, waiting, waitingRoles}`; what is not known is 
 
 The hashes and the badges go over the link of `headoffice.url`: use `https://`, or a private network.
 
+**Who has it (3.13.0).** Only ParaFendri's headoffice file has its line (`configs/customers/parafendri-headoffice.properties`,
+`user.enabled=true`): the page is shown there and nothing is sent, because no store file has `ownership.users` (ParaFendri's stores stay
+`LOCAL`). Each store joins by its own line, one at a time, after its preview. The record of the installations follows
+(`installation-beans.txt`: the four classes of `headoffice.storeuser` at ParaFendri's headoffice; `configuration-keys.txt`).
+
 ## Tests
 
 `StoreUserPlanTest`, `StoreRightsTest`, `UserKeyTest`, `UserAccountApiAccessTest` (core), `HoStoreUserTablesTest` (the script against
