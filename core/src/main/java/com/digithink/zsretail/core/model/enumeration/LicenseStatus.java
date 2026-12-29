@@ -1,5 +1,6 @@
 package com.digithink.zsretail.core.model.enumeration;
 
+/** The licence of this installation. Every value but VALID and WARNING stops the application (402), each for its own reason. */
 public enum LicenseStatus {
     /** No license has been uploaded yet. */
     MISSING,
@@ -8,5 +9,17 @@ public enum LicenseStatus {
     /** License exists and is valid, but expires within 14 days. */
     WARNING,
     /** License exists but the expiry date has passed. */
-    EXPIRED
+    EXPIRED,
+    /** 3.13.0: made for another machine than this one. */
+    OTHER_MACHINE,
+    /** 3.13.0: a license of before the ID of the hardware: a new one is needed. */
+    OLD_FORMAT,
+    /** 3.13.0: its content is not the one that was signed, or was signed by somebody else. */
+    BAD_SIGNATURE,
+    /** 3.13.0: this PC gives no value an ID can be made of. */
+    MACHINE_UNUSABLE;
+
+    public boolean isBlocking() {
+        return this != VALID && this != WARNING;
+    }
 }

@@ -548,7 +548,7 @@ Store-to-head-office calls, server to server: no user, no JWT, no CORS. The stor
 | Case | Answer |
 |---|---|
 | Header missing or blank, unknown store, wrong key, inactive store | 401 `{"code":401,"msg":"Invalid store credentials."}`, `application/json;charset=UTF-8`, the same for all four |
-| Valid key, head office license missing or expired | 402 `{"licenseError":true,"status":"MISSING"}` (or `"EXPIRED"`), from `LicenseFilter`. The store shows it as `REFUSED`, "the head office has no valid license": the head office is reachable and the key is good, but the head office license is not valid |
+| Valid key, head office license missing, expired or refused | 402 `{"licenseError":true,"status":"MISSING"}` (or another status of `licensing.md`), from `LicenseFilter`. The store shows it as `REFUSED`, "the head office has no valid license": the head office is reachable and the key is good, but the head office license is not valid |
 | Valid key and license | the endpoint's answer |
 | Any `/ho/**` on a store installation | 401, same body, with or without a user token |
 

@@ -29,7 +29,6 @@ param(
 $Rehearsal = @('reh-headoffice', 'reh-store-1', 'reh-store-2')
 $Stores = @('reh-store-1', 'reh-store-2')
 $NotRegistered = 'NOT-REGISTERED-YET'
-$LicenseFile = Join-Path $DevRepo 'LicenseGenerator\license.json'
 
 function Assert-RehearsalDb([string]$Db) {
 	if ($Db -notlike 'pos_rehearsal_*') { throw "Refused: $Db is not a rehearsal database" }
@@ -60,7 +59,7 @@ function Initialize-Rehearsal {
 		$token = Get-DevToken $name
 		$license = Invoke-DevApi $name GET '/license/status' $null $token
 		if ($license.Body.status -ne 'VALID') {
-			$null = Send-DevLicense $name $token $LicenseFile
+			$null = Send-DevLicense $name $token (Get-DevLicenseFile)
 			$license = Invoke-DevApi $name GET '/license/status' $null $token
 		}
 		Write-Output "$name license: $($license.Body.status)"

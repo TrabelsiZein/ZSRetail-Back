@@ -12,7 +12,11 @@
  *   java LicenseGenerator.java "My Dev Machine" "A1B2C3...F9" "2099-12-31"
  *
  * Output:
- *   license.json  — ready to upload via Company Information page
+ *   license-<company>-<first 8 characters of the installationId>.json — to upload on the Licence page of that machine.
+ *   A file that exists is never written over: the next one ends with -2, -3...
+ *
+ * 3.13.0: the licence has a version (2), and the installationId is the one the Licence page of 3.13.0 or later shows.
+ * An ID copied from an older version is not the ID of the machine any more.
  *
  * IMPORTANT: Keep private_key.pem SECRET. Never share it or commit it to git.
  */
@@ -28,6 +32,9 @@ import java.util.Base64;
 
 public class LicenseGenerator {
 
+    /** The version of the licence file: LicenseFile.VERSION of the application. */
+    private static final int VERSION = 2;
+
     public static void main(String[] args) throws Exception {
         if (args.length < 3) {
             System.err.println("Usage: java LicenseGenerator.java <company> <installationId> <expiresAt>");
@@ -40,12 +47,21 @@ public class LicenseGenerator {
         }
 
         String company   = args[0];
-        String installationId = args[1];
+        String installationId = args[1].trim().toUpperCase();
         String expiresAt = args[2];
         String issuedAt  = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE);
 
+        if (company.isBlank()) {
+            refuse("the company is empty.");
+        }
+        if (!installationId.matches("[0-9A-F]{64}")) {
+            refuse("the installationId has 64 characters, 0 to 9 and A to F; this one has " + installationId.length()
+                    + ". Copy it with the button of the Licence page.");
+        }
         // Validate date format
-        LocalDate.parse(expiresAt); // throws if invalid
+        if (LocalDate.parse(expiresAt).isBefore(LocalDate.now())) { // parse throws if invalid
+            refuse(expiresAt + " is already passed, the application would refuse this licence.");
+        }
 
         // Load private key
         Path keyPath = Path.of("private_key.pem");
@@ -66,6 +82,7 @@ public class LicenseGenerator {
 
         // Build data JSON (compact, deterministic key order for reliable signing)
         String dataJson = "{"
+            + "\"version\":" + VERSION + ","
             + "\"company\":\"" + escape(company) + "\","
             + "\"installationId\":\"" + escape(installationId) + "\","
             + "\"issuedAt\":\"" + issuedAt + "\","
@@ -85,8 +102,8 @@ public class LicenseGenerator {
             + "}";
 
         // Write output
-        Path outputPath = Path.of("license.json");
-        Files.writeString(outputPath, licenseJson);
+        Path outputPath = freePath("license-" + fileName(company) + "-" + installationId.substring(0, 8));
+        Files.writeString(outputPath, licenseJson, StandardOpenOption.CREATE_NEW);
 
         System.out.println("✅ License generated successfully!");
         System.out.println("   Company  : " + company);
@@ -95,8 +112,28 @@ public class LicenseGenerator {
         System.out.println("   Expires  : " + expiresAt);
         System.out.println("   Output   : " + outputPath.toAbsolutePath());
         System.out.println("");
-        System.out.println("📧 Send license.json to the customer.");
-        System.out.println("   Customer uploads it via: Admin > Company Information > License section.");
+        System.out.println("📧 Send this file to the customer: it works on that machine only.");
+        System.out.println("   Customer uploads it on the Licence page (user menu > Licence).");
+    }
+
+    private static void refuse(String why) {
+        System.err.println("ERROR: " + why + " No licence was made.");
+        System.exit(1);
+    }
+
+    /** The company as a file name: no accent, everything but letters and digits is a dash. */
+    private static String fileName(String company) {
+        String name = java.text.Normalizer.normalize(company, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
+                .replaceAll("[^\\p{L}\\p{N}]+", "-").replaceAll("^-+|-+$", "");
+        return name.isEmpty() ? "company" : name;
+    }
+
+    private static Path freePath(String name) {
+        Path path = Path.of(name + ".json");
+        for (int i = 2; Files.exists(path); i++) {
+            path = Path.of(name + "-" + i + ".json");
+        }
+        return path;
     }
 
     private static String escape(String s) {

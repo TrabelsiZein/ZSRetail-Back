@@ -1,93 +1,108 @@
-# On-Prem Licensing
+# On-prem licensing
 
-**Status**: ✅ Implemented and active
+A signed file, checked by the back end without internet, that works on **one physical machine**. Rewritten in 3.13.0: the ID of the machine is
+its hardware's, the licences of before are refused.
 
-### Goal
-- Prevent POS usage without a valid license in on-prem deployments (offline-capable).
-- Bind each license to a specific machine to reduce license sharing/cloning risk.
+## The rule
 
-### Current Model
-- License file is a **signed JSON** (RSA signature, verified in backend).
-- Required `data` fields:
-  - `company`
-  - `installationId` (machine fingerprint hash)
-  - `issuedAt`
-  - `expiresAt`
-- `signature` contains `SHA256withRSA` signature over compact `data` JSON.
+The licence depends only on the PC (or server) where ZS Retail is installed. Not on the store, its code, its place nor its type: a store and a
+headoffice on the same machine have the same ID and take the same file; the same store moved to another PC needs a new licence.
 
-### Security Design
-- Backend uses embedded **public key** (`core/src/main/resources/license/public_key.pem`) for verification.
-- Private key is kept outside app deployment and used only in generator tool.
-- Validation is backend-side only (never trusted on frontend).
-- `appId` was removed from active logic/config/generator/frontend; machine binding now relies on `installationId`.
+## The ID of a machine (`MachineId`, `HardwareReader`, `MachineFingerprintService`)
 
-### Machine Fingerprint
-- New service: `MachineFingerprintService`
-- Fingerprint inputs (Windows):
-  - `MachineGuid` from registry
-  - `C:` volume serial
-- Final `installationId` = `SHA-256(MachineGuid + "|" + VolumeSerial)` (uppercase hex).
-- Fingerprint is computed at startup and cached in memory.
+`SHA-256("ZSR2|UUID=<uuid>|BOARD=<serial>")`, 64 characters in upper case, each value in upper case with its letters and digits only:
 
-### Validation Rules
-- License is valid only if:
-  1. Signature is valid.
-  2. `installationId` in license equals runtime machine fingerprint.
-  3. `expiresAt` not passed.
-- Statuses used by backend/frontend:
-  - `MISSING`
-  - `WARNING` (<= 14 days left)
-  - `VALID`
-  - `EXPIRED`
-- If license is missing/expired/invalid-machine-binding, app is blocked except allowed paths.
+| Part | Windows (WMI, `root\cimv2`) |
+|---|---|
+| `UUID` | `Win32_ComputerSystemProduct.UUID` |
+| `BOARD` | `Win32_BaseBoard.SerialNumber` |
+| `DISK`, only when one of the two proves nothing | `Win32_DiskDrive.SerialNumber` of the physical disk that holds the system drive |
 
-### Backend Components Added/Updated
-- **New**
-  - `service/MachineFingerprintService.java`
-  - `db/migration/016_add_license_installation_id.sql`
-- **Updated**
-  - `service/LicenseService.java` (machine-bound verification + status checks)
-  - `controller/LicenseAPI.java` (`/license/status` returns both machine and licensed IDs)
-  - `model/LicenseRecord.java` (stores `installationId`; legacy `appId` removed from active use)
-  - `core/security/LicenseFilter.java` bypass list includes `/admin/license` so upload works when license is missing.
+- **No value of Windows** (until 3.12.0: `MachineGuid` and the serial of the volume `C:`): a disk image carries them to every PC it is copied on, and
+  one licence worked on all of them.
+- **A value that proves nothing is not used**: empty, one character repeated (all 0, all F), "To be filled by O.E.M.", "Default string", the
+  factory UUIDs seen on many PCs (lists in `MachineId`). The system disk's serial takes its place, and the Licence page says it with the serial.
+  The disk proves nothing either: the one good value alone (a virtual machine). None at all: **no ID** (`UNUSABLE`), a message, no licence possible.
+- **A failed read is not a value.** A timeout, an error of WMI, an answer cut before its end: tried again, 3 times during the start (about a
+  minute when Windows does not answer at all), then in the background (after 15 seconds, then twice as long each time, 10 minutes at most) until Windows answers. Meanwhile
+  there is no ID (`NOT_READ`), never another one. A value missing or worthless is believed only when two reads in a row say the same.
+- **Meanwhile a valid licence goes on**: its signature, its version and its end are checked, the machine is not. The page shows it in red and each failed read is a WARN
+  line ("Machine ID: the hardware could not be read"). The limit of this choice: a cloned PC where somebody breaks WMI on purpose is not stopped.
+- **The account of the Tomcat service** (`LocalService`) is enough: these classes are open to every account of the PC. The reading is a
+  PowerShell started by its whole path. A site that forbids PowerShell to that account (AppLocker) has no ID: `NOT_READ`.
+- **What changes the ID**: another motherboard, a BIOS update that writes other numbers (rare), and another system disk on the PCs that use its serial. Not:
+  Windows installed again, another disk on the other PCs, another network card, another name of the PC.
+- **A virtual machine** has the UUID its host gives it. Copied with its UUID, it is the same machine for the licence.
 
-### Frontend UX
-- The **Licence** page (2.3.0; before, a card of the Company Information page), in the Settings menu: store route
-  `admin-license` (`/admin/license`, permission `read:admin-license`), head office twin `admin-headoffice-license`
-  (`/headoffice/settings/license`, `read:admin-headoffice-license`), one component `views/admin/License.vue`, the same API:
-  - Current status
-  - **This Machine Installation ID** (with copy button)
-  - **Licensed Installation ID** (shown only when different/missing to avoid duplication)
-  - Upload area for `license.json`
-  - License history
-- Warning banner (`LicenseWarningBanner.vue`) on every admin page when the license is close to expiry; a click opens the
-  Licence page. Never on the POS screens (since 3.9.0: it covered the scan bar, and a cashier cannot renew).
-- Dedicated `/admin/license-expired` page blocks normal navigation when invalid. Its upload button opens the Licence page,
-  the only page besides login and itself that a blocked licence lets through (`licenseBypassRoutes` in `router/index.js`,
-  the head office twin by `meta.twinOf`). The page still needs its permission: without it (a session opened before the
-  upgrade, or a role without it) the button is replaced by a line asking to log in again.
-- **The permission at the upgrade**: a store's ADMIN role receives `read:admin-license` at every start when it lacks it
-  (`ZZDataInitializer.LICENSE_ADMIN_PERMISSIONS`, `addMissingPermissions`), a head office's ADMIN role
-  `read:admin-headoffice-license` with its other head office pages (`HEAD_OFFICE_ADMIN_PERMISSIONS`): a database of before
-  (EMTOP, the Happyness head office and stores) gets it at its first 2.3.0 start, no SQL script, nothing to tick. An admin
-  logged in before the upgrade logs in again to receive it (the abilities are read at login).
+**The rules of `MachineId` never change**: a filler added to a list, and the PCs that have it get another ID, their licence refused. `MachineIdTest.neverChanges`.
 
-### Important Fixes During Implementation
-- i18n issue fixed: license keys correctly placed under `admin.license` in `en/fr/ar`.
-- French locale encoding corruption (`SociÃ©tÃ©`) was repaired and JSON revalidated.
-- Layout transition warning fixed by wrapping banner + router view in a single root node in vertical layout.
+## The licence file (`LicenseFile`)
 
-### License Generator (Developer-side)
-- File: `ZSRetail-Back/LicenseGenerator/LicenseGenerator.java`
-- New usage:
-  - `java LicenseGenerator.java "<company>" "<installationId>" "<expiresAt>"`
-- Example:
-  - `java LicenseGenerator.java "Client ABC" "A1B2...F9" "2030-12-31"`
-- Output: `license.json` to send customer for upload.
+```json
+{ "data": { "version": 2, "company": "...", "installationId": "<the ID>", "issuedAt": "2026-12-29", "expiresAt": "2027-12-31" },
+  "signature": "<base 64, SHA256withRSA of the compact JSON of data>" }
+```
 
-### Operational Notes
-- Do **not** rotate RSA keys unless private key compromise is suspected (rotation invalidates existing licenses).
-- For each customer machine:
-  1. Read/copy machine installation ID from the Licence page.
-  2. Generate signed license with that ID.
-  3. Upload license on the Licence page.
+Every field of `data` is signed, `version` too. A file without `version` is of the old format: refused, no compatibility. The signature is checked
+first: nothing is believed of a changed file. The public key is in the WAR (`core/src/main/resources/license/public_key.pem`, not in git: **a WAR built without
+it refuses every licence, the one in place too**).
+
+**The signed file counts, not the columns of `license_record`** (`raw_json` holds it): it is checked again at the start; a date or an ID changed in the
+database changes nothing.
+
+## Statuses and refusals
+
+| Status (`GET /config`, `GET /license/status`) | The application |
+|---|---|
+| `VALID`, `WARNING` (14 days or less) | works |
+| `MISSING`, `EXPIRED`, `OTHER_MACHINE`, `OLD_FORMAT`, `BAD_SIGNATURE`, `MACHINE_UNUSABLE` | stopped: 402 `{licenseError, status}` (`LicenseFilter`), but the sign-in, `/config`, the company and the licence |
+
+`POST /admin/license/upload` (right of the Licence page): 400 `{error, code}`, the sentence in the language of the screen (`serverErrors.<code>`). A refused
+file changes nothing, the licence in place stays.
+
+| Code | When |
+|---|---|
+| `LICENSE_OTHER_MACHINE` | made for another machine |
+| `LICENSE_OLD_FORMAT` | a licence of before 3.13.0 |
+| `LICENSE_EXPIRED` | its end is passed (until 3.12.0 such a file was taken, and replaced the good one) |
+| `LICENSE_BAD_SIGNATURE` | changed, or not made by us |
+| `LICENSE_FILE_INVALID` | not a licence, or of a version this application does not know |
+| `LICENSE_MACHINE_NOT_READ` | Windows does not give the hardware values now: again in a minute |
+| `LICENSE_MACHINE_UNUSABLE` | this PC can have no ID |
+| `LICENSE_KEY_MISSING` | the WAR was built without the public key |
+
+`GET /license/status` answers without a sign-in: the ID (a digest), `machineState`, `machineSources`. The serial of the disk (`machineDiskSerial`) only to who is signed in.
+
+## The screens
+
+- **The Licence page** (`views/admin/License.vue`; store `admin-license`, `/admin/license`, `read:admin-license`; headoffice twin
+  `admin-headoffice-license`, `/headoffice/settings/license`, `read:admin-headoffice-license`): the status and its reason, the ID of this machine with its button "Copier"
+  (also by http on a network address), what to know of that ID, the upload, the history.
+- **The application stopped** (`views/admin/LicenseExpired.vue`) says the reason. Its button opens the Licence page, the only page besides the login and itself
+  that a stopped licence lets through (`licenseBypassRoutes` in `router/index.js`, the headoffice twin by `meta.twinOf`). Without the right, a line asks to sign in again.
+- The banner of the last 14 days (`LicenseWarningBanner.vue`) on the admin pages, never on the POS screens (3.9.0).
+- The words of a status and its reason: `libs/license.js`. A status the page does not know stops the application too.
+- The right is given at every start to the ADMIN role that lacks it (`ZZDataInitializer.LICENSE_ADMIN_PERMISSIONS`, `HEAD_OFFICE_ADMIN_PERMISSIONS`).
+
+## Making a licence
+
+`LicenseGenerator/` (developer side, never delivered; it needs `private_key.pem`, never committed): `LicenseGenerator/LICENSE_LOGIC.md`.
+
+```
+java LicenseGenerator.java "<company>" "<installationId>" "<expiresAt>"
+```
+
+It writes `license-<company>-<first 8 characters of the ID>.json` and never writes over a file. When a licence is needed, and when to upload it:
+`docs/deploy-note.md`, "The licence of each machine".
+
+Do not make a new pair of keys unless the private one is known to somebody else: every licence would be refused.
+
+## The key of the sign-ins
+
+`SignInKey` (`sign-in.md`) knows its installation by this ID: **the first start of 3.13.0 finds another ID and makes a new key, everybody signs in again
+once**. Then nothing changes from one start to the next. While the ID is not read, the key in place is kept.
+
+## Tests
+
+`MachineIdTest`, `MachineFingerprintServiceTest` (with the real reading of the PC that runs it), `LicenseServiceTest` (keys of its own; the generator run for real),
+`SignInKeyTest.machineNotRead`. Front: `tools/license-check.mjs`.

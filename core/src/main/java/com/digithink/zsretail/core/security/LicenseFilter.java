@@ -18,7 +18,7 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * Intercepts every API request and blocks it with HTTP 402 when the license is
- * MISSING or EXPIRED. Paths listed in BYPASS_PATHS are always allowed so the
+ * not valid (LicenseStatus.isBlocking); the body says why. Paths listed in BYPASS_PATHS are always allowed so the
  * frontend can still reach login, config, company-info, and the license upload
  * endpoint even when no valid license exists.
  */
@@ -60,7 +60,7 @@ public class LicenseFilter extends OncePerRequestFilter {
 
         LicenseStatus status = licenseService.getStatus();
 
-        if (status == LicenseStatus.MISSING || status == LicenseStatus.EXPIRED) {
+        if (status.isBlocking()) {
             response.setStatus(402);
             response.setContentType("application/json;charset=UTF-8");
             response.getWriter().write(

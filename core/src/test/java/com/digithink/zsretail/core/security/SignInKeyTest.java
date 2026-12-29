@@ -106,6 +106,26 @@ class SignInKeyTest {
 	}
 
 	@Test
+	@DisplayName("3.13.0: the machine could not be read at this start: the key stays, nobody signs in again; without a key, one is made and the first"
+			+ " start that knows the machine makes the installation's")
+	void machineNotRead() {
+		start("PC-1");
+		String first = kept();
+		start(null);
+		assertEquals(first, kept());
+		start("PC-1");
+		assertEquals(first, kept());
+
+		jdbc.update("delete from sign_in_key");
+		start(null);
+		String meanwhile = kept();
+		start(null);
+		assertEquals(meanwhile, kept());
+		start("PC-1");
+		assertNotEquals(meanwhile, kept());
+	}
+
+	@Test
 	@DisplayName("Several starts at the same moment, a new database or a copied one: one key, the same for all")
 	void startsTogether() throws Exception {
 		startTogether("PC-1");
