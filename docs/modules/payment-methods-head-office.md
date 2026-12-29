@@ -216,7 +216,14 @@ page shows its codes as `CHANGED` a few minutes later, not before.
 ## The history
 
 `GET /admin/headoffice/payment-methods/history?page=0&size=50` (`read:admin-headoffice-payment-methods`; at most 200 a page), the last
-change first: `{total, page, size, rows: [{id, changedAt, changedBy, action, methodCode, methodName, subject, changes: [{field, old, new}]}]}`.
+change first: `{total, page, size, people, rows: [{id, changedAt, changedBy, action, methodCode, methodName, subject, changes: [{field, old, new}]}]}`.
+
+3.13.0, its filters, done by the server with the pages (`ChangeFilter`, the same class for the histories of the sellers and of the users of
+the stores): `from` and `to` (YYYY-MM-DD, both days included), `action`, `by` (who did it, as written), `text` (a part of the method's code
+or name, of the ticket's or the setting's code; any case, `%` and `_` are letters). An unknown action gives no row; a day that cannot be read
+is no filter. `people`: everybody who appears in the whole history, whatever the filters. The page (`PaymentMethodHistory.vue`, shared by
+the three histories) is the lists' own card "Filtres" and footer (`AdminListPage` `embedded`): 10 changes a page, a change with all its
+fields on one page, one call for each page, size or filter (a search: once the typing stops).
 
 - `action`: `VALIDATED`, `METHOD_CREATED`, `METHOD_CHANGED`, `METHOD_DELETED`, `TICKET_CREATED`, `TICKET_CHANGED`, `TICKET_DELETED`
   (`subject`: the ticket's code), `SETTING_CHANGED` (`subject`: the setting's code).

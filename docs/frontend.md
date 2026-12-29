@@ -1,5 +1,11 @@
 # Frontend Notes
 
+- **3.13.0, a list inside a tab: `AdminListPage` with `embedded`**, not a table and a pagination of its own. It gives the lists' card
+  "Filtres" (slot `filters`, `active-filters-count`, `clear-filters`) and footer ("Lignes par page", "Affichage a–b sur N", the page
+  numbers), without the banner and without a second margin. Used by the tab Rôles, the tabs Magasins of "Utilisateurs des magasins" and of
+  the Sellers page, and the three histories of the headoffice (`PaymentMethodHistory.vue`, filtered and paged by the server). A list's
+  `perPage` is one of the footer's sizes (5, 10, 20, 50, 100): another value leaves "Lignes par page" empty. Known and left as it is:
+  `InventoryCountDetail.vue` has 25.
 - **3.13.0, the landing page: one rule** (`src/navigation/landing-rule.js`, read by `getHomeRouteForLoggedInUser` of
   `src/auth/utils.js`). The page a signed-in person arrives on, for the login, every redirect of the router's guard, the
   button of the page "Accès non autorisé", the logo and every link to the home ("/" and the home's name go through the

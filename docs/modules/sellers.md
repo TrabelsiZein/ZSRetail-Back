@@ -258,7 +258,7 @@ API `/admin/headoffice/sellers`. Rights, given to ADMIN with the switch only: `r
 | `GET /` | read | `[{id, code, name, cardNumber, active, allStores, storeIds, codeLocked}]`, active first, then by name |
 | `GET /{id}` | read | one of them |
 | `GET /state` | read | `{validated, validatedAt, validatedBy}` |
-| `GET /history?page=0&size=50` | read | `{total, page, size, rows}`, the last change first, at most 200 a page, below |
+| `GET /history?page=0&size=50` | read | `{total, page, size, rows, people}`, the last change first, at most 200 a page, its filters below |
 | `GET /stores` | read, or `read:admin-headoffice-stores` | every store, below |
 | `POST /` `{code, name, allStores, storeIds}` | write | the new seller; no store named: every store |
 | `PUT /{id}` `{code, name, allStores, storeIds}` | write | the seller; no store named: unchanged |
@@ -274,6 +274,9 @@ The refusals of a store's page (`SELLER_CODE_...`, `SELLER_NAME_...`, `SELLER_CO
 (`eventlog.enabled` stops the start of a headoffice): the headoffice keeps a history of its own, as for the payment methods. A row:
 `{id, changedAt, changedBy, action, sellerCode, sellerName, changes}`, `action` `VALIDATED`, `CREATED`, `CHANGED`, `SWITCHED_ON`,
 `SWITCHED_OFF`, `CARD_REPLACED`, `DELETED`, `changes` `[{field, old, new}]` on `code`, `name`, `cardNumber`, `stores` (their codes, or `ALL`).
+3.13.0, its filters, done by the server with the pages (`ChangeFilter`, shared with the payment methods and the users of the stores): `from`
+and `to` (YYYY-MM-DD, both days included), `action`, `by` (who did it), `text` (a part of the seller's code or name, any case). An unknown
+action gives no row, a day that cannot be read is no filter. `people`: everybody who appears in the whole history, whatever the filters.
 
 A store of `GET /stores`: `{storeId, code, name, active, lastContact, state, toldAt, reason, details, mandatory, conflicts, expected,
 waiting}`; what is not known is absent.
@@ -322,6 +325,11 @@ day before. After an update from 3.12.0 the cards are known at the next heartbea
   with him, a box per row to print several cards. The states are read again every 30 seconds.
   Where each store is with a seller is his own state (3.13.0, `sellerState`): "Reçu" while the store waits for the list because of
   another seller. The tab Magasins and the Stores page keep the state of the whole list.
+  3.13.0, the headoffice's page: the lists' card "Filtres" with Magasin (who is addressed to it, "Tous les magasins" included) and Réception
+  ("Reçu", "En attente", "Refusé": the list refused, an error, another name there; "Non envoyé": the list not validated, or no store that
+  follows; with a store chosen, the reception in that store), filtered in the page (`sellerInFilters`); the tab Magasins by pages with a search
+  (`SellerStores`' `storeIds`); the tab Historique with its card "Filtres" and the lists' footer, filtered by the server
+  (`PaymentMethodHistory.vue`). A store's own page has no card.
 - **"Aperçu et validation"** opens a large window (`SellerStores.vue`): per store, who is created, taken over, switched off or has another
   name, and whether the store will refuse. "Valider la liste" then asks, and says that the old cards stop working.
 - The Stores page: an orange badge while a store has not the list, the state and its reason in the details, "Vendeurs" among what the

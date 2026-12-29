@@ -127,7 +127,7 @@ API `/admin/headoffice/store-users`. Rights, given to ADMIN with the switch only
 | `GET /` | read | `[{id, login, name, roleId, roleName, roleLabel, hasBadge, active, offNow, allStores, storeIds, mustChoose, loginLocked}]`, active first, then by name; never a password **nor the code of a badge** |
 | `GET /{id}` | read | one of them; with the write right, `badgeCode` too: the only answer that has it |
 | `GET /state` | read | `{validated, validatedAt, validatedBy}` |
-| `GET /history?page=0&size=50` | read | `{total, page, size, rows}`, the last change first |
+| `GET /history?page=0&size=50` | read | `{total, page, size, rows, people}`, the last change first, at most 200 a page; its filters below |
 | `GET /stores` | read, or `read:admin-headoffice-stores` | every store, below |
 | `POST /` `{login, name, roleId, badgeCode, allStores, storeIds, password, mustChoose}` | write | the new user; no store named: every store |
 | `PUT /{id}`, the same without the password | write | the user; the stores or the badge absent: unchanged; a blank badge: taken off |
@@ -162,6 +162,11 @@ An error of the page is written in the log by its class and where it happened, w
 **The history** (`HoStoreUserHistory`, in the transaction of the change). `{id, changedAt, changedBy, action, code, name, changes}`, `action`
 `VALIDATED`, `CREATED`, `CHANGED`, `SWITCHED_ON`, `SWITCHED_OFF`, `PASSWORD_GIVEN`, `DELETED`, `ROLE_CREATED`, `ROLE_CHANGED`,
 `ROLE_DELETED`; `changes` `[{field, old, new}]`. A badge is said `GIVEN`, never its code. A switch-off says `when`: `NOW` or `AT_CLOSING`.
+Its filters, done by the server with the pages (`ChangeFilter`, shared with the sellers and the payment methods; each one alone or together):
+`from` and `to` (YYYY-MM-DD, both days included), `action` (one of the above), `by` (who did it, as written), `text` (a part of the login or
+of the name, of the role's name for a role; any case, `%` and `_` are letters) and `kind`: `USER` (the six actions on a user) or `ROLE` (the
+three on a role); the validation is neither. An unknown action or kind gives no row; a day that cannot be read is no filter. `people`: everybody
+who appears in the whole history, whatever the filters (the start writes the two first roles as `System`).
 
 A store of `GET /stores` (`StoreUsersState`): `{storeId, code, name, active, lastContact, state, toldAt, reason, details, conflicts, toSettle,
 closing, unknownRights, expected, waiting, waitingRoles}`; what is not known is absent.
@@ -225,7 +230,14 @@ closing, unknownRights, expected, waiting, waitingRoles}`; what is not known is 
     unknown rights; "réactivé" beside a taken over account that was inactive, "tout de suite" beside a user switched off at once,
     "Liste retenue" with its reason on a store that holds its list. "Aperçu et validation" shows the same before the first sending; its
     question names the stores where a role loses rights and the administrators who will no longer be.
-  - Historique.
+  - Historique (`PaymentMethodHistory.vue`): the card "Filtres" (period, action, who did it, "Utilisateur" or "Rôle", a search) and the lists'
+    footer; the server filters and gives the pages, 10 changes a page, a change with all its fields on one page.
+  - The lists' card "Filtres" on the tab Utilisateurs: Magasin (who is addressed to it, "Tous les magasins" included), Rôle, Badge (avec / sans),
+    Réception: "Reçu", "En attente" (also the closing of a session), "Refusé" (the list refused, an error, a list held, another name there, a badge
+    refused), "Non envoyé" (the list not validated, or no store that follows); with a store chosen, the reception in that store. The list is read
+    whole and filtered in the page (`userInFilters`), beside the state buttons and the search; "Effacer les filtres" empties the card and the search.
+  - The tabs Rôles and Magasins have the lists' footer and a search (`AdminListPage` `embedded`): the roles by their name, the stores by their code
+    or name (`storesMatching`, `StoreUsersPreview`'s `storeIds`). The store's own Roles page has the same search and pages.
 - The Stores page: an orange badge while a store has not the list (held too), the state and its reason in the details.
 - **A store that follows**: the pages Utilisateurs and Rôles say the state of the list. What is the headoffice's has a badge and opens read only.
   "À régler" on each active user absent from the list, all of them named on top. A headoffice user who waits for the closing of their

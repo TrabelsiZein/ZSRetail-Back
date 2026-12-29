@@ -102,6 +102,12 @@ The steps in detail:
   back. Without `fields`: as before.
 
 ### Enhancements
+- **The histories of the headoffice are filtered by the server** (users and roles of the stores, sellers, payment methods): `GET .../history`
+  takes `from` and `to` (YYYY-MM-DD, both days included), `action`, `by` (who did it), `text` (a part of the code or of the name, any case;
+  for the payment methods also the ticket's or the setting's code) and, for the users, `kind` (`USER` or `ROLE`), with `page` and `size` as
+  before (at most 200). The answer gains `people`: everybody who appears in the whole history, for the page's choice. One class for the three,
+  `ChangeFilter` (headoffice); an unknown action or kind gives no row, a day that cannot be read is no filter. No new table, no script, no key.
+  `docs/modules/store-users.md`, `sellers.md`, `payment-methods-head-office.md`.
 - **The choice of a variant (ZEN) is never shown, first or second**: the connector builds the description with the size and the colour only
   ("Taille 39 / Marron", before "Taille 39 / Marron / 2e choix"; 3.12.0 left out the first choice only). `choice_code` and
   `choice_description` stay on the item, with the column and the filter of the item cards. The lines of the store orders added from now
