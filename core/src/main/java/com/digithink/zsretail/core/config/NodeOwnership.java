@@ -109,6 +109,8 @@ import com.digithink.zsretail.erp.api.ErpAbility;
  * <p>
  * Settings sent to the stores (3.12.0): {@code storesettings.enabled}, the same ({@link #isStoreSettingsSet}).
  * <p>
+ * Company information sent to the stores (3.13.0): {@code companyinfo.enabled}, the same ({@link #isCompanyInfoSet}).
+ * <p>
  * Sellers (3.7.0): {@code seller.enabled}, on a store its sellers module ({@link #isSellerSet}); on a head office, since 3.12.0,
  * the sellers managed there for its stores ({@link #isHeadOfficeSellersSet}).
  * <p>
@@ -192,6 +194,8 @@ public final class NodeOwnership {
 	public static final String PAYMENT_METHOD_KEY = "paymentmethod.enabled";
 	/** 3.12.0: a head office that sends settings to its stores (true), or not (false, absent or blank). */
 	public static final String STORE_SETTINGS_KEY = "storesettings.enabled";
+	/** 3.13.0: a head office that sends company information to its stores (true), or not (false, absent or blank). */
+	public static final String COMPANY_INFO_KEY = "companyinfo.enabled";
 	/** 3.12.0: the new promotion offers may be created and changed here (true), or not (false, absent or blank: the default). */
 	public static final String PROMOTION_NEW_OFFERS_KEY = "promotion.new-offers.enabled";
 	/**
@@ -714,6 +718,32 @@ public final class NodeOwnership {
 	private static final Set<String> STORE_SETTINGS_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
 	/**
+	 * 3.13.0, the company information sent to the stores (docs/modules/store-company-info.md): read as
+	 * {@link #isStoreSettingsSet}. A store never reads it: false there. Also used by {@link Installation#COMPANY_INFO}.
+	 */
+	public static boolean isCompanyInfoSet(PropertyResolver env) {
+		if (nodeTypeOf(env) != NodeType.HEAD_OFFICE) {
+			return false;
+		}
+		String raw = env.getProperty(COMPANY_INFO_KEY);
+		String value = raw == null ? "" : raw.trim();
+		if (value.isEmpty() || "false".equalsIgnoreCase(value)) {
+			return false;
+		}
+		if ("true".equalsIgnoreCase(value)) {
+			return true;
+		}
+		if (COMPANY_INFO_WARNED.add(raw)) {
+			org.apache.logging.log4j.LogManager.getLogger(NodeOwnership.class).warn("Company information of the stores: {}='{}'"
+					+ " is neither true nor false: this head office sends none", COMPANY_INFO_KEY, raw);
+		}
+		return false;
+	}
+
+	/** The wrong values of companyinfo.enabled already warned about (one WARN each). */
+	private static final Set<String> COMPANY_INFO_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/**
 	 * 3.7.0, sellers (docs/modules/sellers.md): seller.enabled, trimmed and case-insensitive. Absent or blank: false (the
 	 * module does nothing). Any value other than true or false is one WARN naming the key and the module off. Never a startup
 	 * stop. False on a head office, which never sells: there the key is {@link #isHeadOfficeSellersSet}'s. Also used by
@@ -966,6 +996,7 @@ public final class NodeOwnership {
 		isItemDiscountSet(env); // 3.12.0: a wrong value warns here
 		isPaymentMethodSet(env); // 3.12.0: the same
 		isStoreSettingsSet(env); // 3.12.0: the same
+		isCompanyInfoSet(env); // 3.13.0: the same
 		isPromotionNewOffersSet(env); // 3.12.0: the same
 		if (headOffice) {
 			checkWholeSeconds(env, OFFLINE_AFTER_KEY);

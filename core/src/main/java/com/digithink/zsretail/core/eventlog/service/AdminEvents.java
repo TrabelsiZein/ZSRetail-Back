@@ -538,6 +538,22 @@ public class AdminEvents implements GeneralSetupChangeListener {
 						+ ".", com.digithink.zsretail.core.eventlog.model.EventLogEntry.DETAILS_LENGTH))));
 	}
 
+	/**
+	 * 3.13.0: the head office's company information changed something on this store, one event for the fields that arrived
+	 * together: {@code before} and {@code after} by the field's French name ({@link #changes}). Written by the heartbeat (no
+	 * user), after the commit. Nothing when nothing changed.
+	 */
+	public void companyInfoReceived(Map<String, String> before, Map<String, String> after) {
+		List<String> changes = changes(before, after);
+		if (changes.isEmpty()) {
+			return;
+		}
+		run("COMPANY_INFO_RECEIVED", () -> eventLog.write(NewEvent.of(EventCode.COMPANY_INFO_RECEIVED)
+				.subject("COMPANY_INFO", "Informations société")
+				.details(EventLog.cut("Informations société changées par le headoffice : " + String.join(" ; ", changes) + ".",
+						com.digithink.zsretail.core.eventlog.model.EventLogEntry.DETAILS_LENGTH))));
+	}
+
 	// ─── Ticket templates (3.5.0) ────────────────────────────────────
 
 	/**

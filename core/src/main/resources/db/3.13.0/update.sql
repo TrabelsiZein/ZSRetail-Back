@@ -98,6 +98,32 @@ IF OBJECT_ID(N'ho_ticket_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket_lin
 GO
 -- <<< section ho-line-promotion-name
 
+-- >>> section ho-company-info
+-- 3.13.0: the company information a headoffice sends to its stores (companyinfo.enabled; docs/modules/store-company-info.md). A
+-- headoffice only (guarded by ho_store); a store has nothing to add, and its company_information is not touched, nor the
+-- headoffice's own. Hibernate's form (HoCompanyInfoTablesTest). Can be run again, also on a database already at 3.13.0.
+-- The value of each field set for the stores: no row at the beginning, nothing is sent. field_value: the logo's mark, its image in
+-- logo.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_company_info', N'U') IS NULL
+	create table ho_company_info (id bigint identity not null, changed_at datetime2 not null, changed_by nvarchar(255) not null,
+		code varchar(32) not null, logo varchar(MAX), revision bigint not null, field_value nvarchar(1000) not null, primary key (id));
+GO
+IF OBJECT_ID(N'ho_company_info', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'UK_3s9dsu72bd6rkg1cdens6y32g' AND object_id = OBJECT_ID(N'ho_company_info'))
+	alter table ho_company_info add constraint UK_3s9dsu72bd6rkg1cdens6y32g unique (code);
+GO
+-- What each store last told of its company information: one row per store.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_company_info_report', N'U') IS NULL
+	create table ho_company_info_report (store_id bigint not null, mark varchar(16) not null, report nvarchar(MAX) not null,
+		reported_at datetime2 not null, primary key (store_id));
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL
+	PRINT N'3.13.0 ho-company-info: the tables ho_company_info and ho_company_info_report are there.';
+ELSE
+	PRINT N'3.13.0 ho-company-info: nothing to add on a store.';
+GO
+-- <<< section ho-company-info
+
 UPDATE APP_VERSION SET version = '3.13.0';
 
 PRINT N'3.13.0: APP_VERSION is 3.13.0.';

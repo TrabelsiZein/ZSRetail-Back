@@ -48,6 +48,9 @@ public class HoStoreSettingAPI {
 		private String value;
 	}
 
+	/** The first version of a store that receives the settings. */
+	private static final int[] FROM_VERSION = { 3, 12, 0 };
+
 	private final HoStoreSettings settings;
 	private final StoreRepository stores;
 	private final CurrentUserProvider users;
@@ -123,10 +126,14 @@ public class HoStoreSettingAPI {
 				.collect(Collectors.toList());
 		Map<Long, HoStoreSettingReport> told = settings.reports();
 		return stores.findAll().stream().sorted(Comparator.comparing(Store::getCode))
-				.map(store -> new StoreSettingsState(store, ordered, told.get(store.getId()))).collect(Collectors.toList());
+				.map(store -> {
+					HoStoreSettingReport row = told.get(store.getId());
+					return new StoreSettingsState(store, ordered, row == null ? null : row.getReport(),
+							row == null ? null : row.getReportedAt(), FROM_VERSION, StoreSettingCatalogue::same);
+				}).collect(Collectors.toList());
 	}
 
-	private static Map<String, Long> count(List<StoreSettingsState> states,
+	static Map<String, Long> count(List<StoreSettingsState> states,
 			Function<StoreSettingsState, List<StoreSettingsState.Line>> lines) {
 		return states.stream().filter(StoreSettingsState::isActive).flatMap(state -> lines.apply(state).stream())
 				.collect(Collectors.groupingBy(StoreSettingsState.Line::getCode, Collectors.counting()));
@@ -159,7 +166,7 @@ public class HoStoreSettingAPI {
 				Collections.singletonMap("right", right));
 	}
 
-	private static ResponseEntity<?> refused(HttpStatus status, String message, String code, Map<String, Object> params) {
+	static ResponseEntity<?> refused(HttpStatus status, String message, String code, Map<String, Object> params) {
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("error", message);
 		body.put("code", code);

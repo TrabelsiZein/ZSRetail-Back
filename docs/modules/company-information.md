@@ -6,6 +6,8 @@
 - Dedicated `company_information` DB table (singleton — always exactly one row, `id=1`) storing all company/store profile data used on printed documents.
 - Replaces the previously hardcoded `receiptBranding.js` static file.
 - Admin-only PUT endpoint; public GET endpoint (loaded at startup alongside `GET /config`).
+- 3.13.0: a head office may send nine of its fields to its stores (`store-company-info.md`); `PUT /company-info` writes only the `fields` named
+  when the page names them.
 
 ### Database — New Table
 

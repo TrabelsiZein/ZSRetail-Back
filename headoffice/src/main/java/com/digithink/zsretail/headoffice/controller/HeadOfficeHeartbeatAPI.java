@@ -28,6 +28,7 @@ import com.digithink.zsretail.headoffice.paymentmethod.HoPaymentMethodLists;
 import com.digithink.zsretail.headoffice.security.StoreApiKeyFilter;
 import com.digithink.zsretail.headoffice.seller.HoSellerLists;
 import com.digithink.zsretail.headoffice.service.StoreService;
+import com.digithink.zsretail.headoffice.storesetting.HoCompanyInfos;
 import com.digithink.zsretail.headoffice.storesetting.HoStoreSettings;
 
 import lombok.extern.log4j.Log4j2;
@@ -74,6 +75,10 @@ public class HeadOfficeHeartbeatAPI {
 	/** 3.12.0: the settings sent to the stores; null without storesettings.enabled=true: nothing asked, nothing told. */
 	@Autowired(required = false)
 	private HoStoreSettings storeSettings;
+
+	/** 3.13.0: the company information sent to the stores; null without companyinfo.enabled=true: nothing asked, nothing told. */
+	@Autowired(required = false)
+	private HoCompanyInfos companyInfos;
 
 	/** 3.12.0: the sellers of the stores; null without seller.enabled=true: the stores that ask for them are told so. */
 	@Autowired(required = false)
@@ -146,6 +151,11 @@ public class HeadOfficeHeartbeatAPI {
 		if (storeSettings != null) {
 			storeSettings.reported(store.getId(), body == null ? null : body.getStoreSettings());
 			answer.setStoreSettings(storeSettings.answer(store.getId()));
+		}
+		// 3.13.0: the same for the company information
+		if (companyInfos != null) {
+			companyInfos.reported(store.getId(), body == null ? null : body.getCompanyInfo());
+			answer.setCompanyInfo(companyInfos.answer(store.getId()));
 		}
 		return answer;
 	}

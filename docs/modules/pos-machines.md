@@ -89,6 +89,9 @@ machine of the opening (part A) is information only. A store that registered no 
 3.9.0: the choice does not go back to `CASHIER` either while "Passation de caisse" is on (`cashier-change.md`). While it is on, the selling guard also refuses a user who no longer holds the drawer of
 the session (`DRAWER_*`), and the allowed users are checked when the drawer is taken.
 
+3.13.0: a head office may send the choice to its stores (`store-settings.md`, "The three rules of the drawer"): it waits while a session is open, and
+`POS_MACHINE` is refused in a store without a registered, active POS machine (`CASH_DRAWER_OWNER_NO_POS_MACHINE`; the store's own page does not check it).
+
 The opening checks the cashier's own open session first (as before: "Cashier already has an open session"), then rule 1,
 then the machine's users (step 4, below: 409 `POS_MACHINE_USER_NOT_ALLOWED`), then rule 2; a refusal opens nothing. The body of every refusal: `{error (English), reason (the code), code, params}`; the
 front shows `serverErrors.<code>` in the language of the screen.
