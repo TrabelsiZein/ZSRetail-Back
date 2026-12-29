@@ -80,32 +80,38 @@ public class RfidReadService {
 	public RfidMachineStatus machineStatus(String remoteAddress) {
 		String address = RfidAddresses.normalise(remoteAddress);
 		PosMachine machine = machines.findByRequestAddress(address).orElse(null);
-		String refusal = null;
+		RfidException refusal = null;
 		try {
 			readyMachine(address);
 		} catch (RfidException e) {
-			refusal = e.getMessage();
+			refusal = e;
 		}
 		return new RfidMachineStatus(address, machine == null ? null : machine.getId(),
 				machine == null ? null : machine.getName(),
 				machine == null || machine.getReader() == null ? null : machine.getReader().getName(), refusal == null,
-				refusal);
+				refusal == null ? null : refusal.getMessage(), refusal == null ? null : refusal.getCode(),
+				refusal == null ? null : refusal.getParams());
 	}
 
 	/**
 	 * The POS machine at this address (normalised), active, with an active reader. NOT_FOUND naming the address when no
-	 * machine has it, NOT_READY when the machine or its reader cannot read.
+	 * machine has it, NOT_READY when the machine or its reader cannot read. 3.13.0: each with its code and values
+	 * ({@link RfidException}), for the text in the language of the screen.
 	 */
 	private PosMachine readyMachine(String address) {
 		PosMachine machine = machines.findByRequestAddress(address).orElseThrow(() -> new RfidException(Reason.NOT_FOUND,
+				RfidException.MACHINE_UNKNOWN, new String[] { "address", address },
 				"No POS machine has the address " + address + ": add this machine on the RFID POS machines page"
 						+ " (it needs a fixed address)."));
 		if (!Boolean.TRUE.equals(machine.getActive())) {
-			throw new RfidException(Reason.NOT_READY, "The POS machine '" + machine.getName() + "' is inactive.");
+			throw new RfidException(Reason.NOT_READY, RfidException.MACHINE_INACTIVE,
+					new String[] { "machine", machine.getName() }, "The POS machine '" + machine.getName() + "' is inactive.");
 		}
 		RfidReader reader = machine.getReader();
 		if (reader == null) {
-			throw new RfidException(Reason.NOT_READY, "The POS machine '" + machine.getName() + "' has no RFID reader.");
+			throw new RfidException(Reason.NOT_READY, RfidException.MACHINE_NO_READER,
+					new String[] { "machine", machine.getName() },
+					"The POS machine '" + machine.getName() + "' has no RFID reader.");
 		}
 		ready(reader, machine);
 		return machine;
@@ -114,7 +120,11 @@ public class RfidReadService {
 	/** An inactive reader is never read. */
 	private static void ready(RfidReader reader, PosMachine machine) {
 		if (!Boolean.TRUE.equals(reader.getActive())) {
-			throw new RfidException(Reason.NOT_READY, "The RFID reader '" + reader.getName() + "'"
+			throw new RfidException(Reason.NOT_READY,
+					machine == null ? RfidException.READER_INACTIVE : RfidException.MACHINE_READER_INACTIVE,
+					machine == null ? new String[] { "reader", reader.getName() }
+							: new String[] { "reader", reader.getName(), "machine", machine.getName() },
+					"The RFID reader '" + reader.getName() + "'"
 					+ (machine == null ? "" : " of the POS machine '" + machine.getName() + "'") + " is inactive.");
 		}
 	}

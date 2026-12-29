@@ -87,7 +87,9 @@ class RfidAPITest {
 				.andExpect(jsonPath("$.posMachineName").value("PC bureau"))
 				.andExpect(jsonPath("$.readerName").isEmpty())
 				.andExpect(jsonPath("$.canRead").value(false))
-				.andExpect(jsonPath("$.message").value("The POS machine 'PC bureau' has no RFID reader."));
+				.andExpect(jsonPath("$.message").value("The POS machine 'PC bureau' has no RFID reader."))
+				.andExpect(jsonPath("$.code").value("RFID_MACHINE_NO_READER"))
+				.andExpect(jsonPath("$.params.machine").value("PC bureau"));
 
 		rfid.machine("PC caisse 1", "192.168.1.11", desk);
 		desk.setActive(false);
@@ -95,7 +97,10 @@ class RfidAPITest {
 				.andExpect(jsonPath("$.readerName").value("Caisse 1"))
 				.andExpect(jsonPath("$.canRead").value(false))
 				.andExpect(jsonPath("$.message").value("The RFID reader 'Caisse 1' of the POS machine 'PC caisse 1' is"
-						+ " inactive."));
+						+ " inactive."))
+				.andExpect(jsonPath("$.code").value("RFID_MACHINE_READER_INACTIVE"))
+				.andExpect(jsonPath("$.params.reader").value("Caisse 1"))
+				.andExpect(jsonPath("$.params.machine").value("PC caisse 1"));
 	}
 
 	@Test
@@ -121,6 +126,8 @@ class RfidAPITest {
 		mvc.perform(from("0:0:0:0:0:0:0:1", post("/rfid/read"))).andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.error").value("No POS machine has the address 127.0.0.1: add this machine on the"
 						+ " RFID POS machines page (it needs a fixed address)."))
+				.andExpect(jsonPath("$.code").value("RFID_MACHINE_UNKNOWN"))
+				.andExpect(jsonPath("$.params.address").value("127.0.0.1"))
 				.andExpect(jsonPath("$.reason").value("NOT_FOUND"));
 
 		rfid.machine("PC bureau", "192.168.1.20", null);
@@ -136,6 +143,7 @@ class RfidAPITest {
 		mvc.perform(from("192.168.1.12", post("/rfid/read"))).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.error").value("The RFID reader 'Caisse 1' is busy with another read: try again in a"
 						+ " moment."))
+				.andExpect(jsonPath("$.code").doesNotExist())
 				.andExpect(jsonPath("$.reason").value("BUSY"));
 		release.countDown();
 		first.get(5, TimeUnit.SECONDS);
@@ -162,7 +170,10 @@ class RfidAPITest {
 		for (Reason reason : Reason.values()) {
 			assertTrue(RfidErrors.statusOf(reason) != HttpStatus.INTERNAL_SERVER_ERROR, reason.name());
 		}
-		java.util.Map<String, String> body = RfidErrors.answer(new RfidException(Reason.BUSY, "busy")).getBody();
+		java.util.Map<String, Object> body = RfidErrors.answer(new RfidException(Reason.BUSY, "busy")).getBody();
 		assertEquals("{error=busy, reason=BUSY}", String.valueOf(body));
+		assertEquals("{error=off, reason=NOT_READY, code=RFID_READER_INACTIVE, params={reader=R1}}",
+				String.valueOf(RfidErrors.answer(new RfidException(Reason.NOT_READY, RfidException.READER_INACTIVE,
+						new String[] { "reader", "R1" }, "off")).getBody()));
 	}
 }

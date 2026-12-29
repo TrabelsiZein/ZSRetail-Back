@@ -45,10 +45,16 @@ class RfidReadServiceTest {
 		return result.getTags().stream().map(RfidTag::getEpc).collect(Collectors.toList());
 	}
 
-	private static void assertRefused(Reason reason, String message, Executable call) {
+	private static RfidException assertRefused(Reason reason, String message, Executable call) {
 		RfidException e = assertThrows(RfidException.class, call);
 		assertEquals(reason, e.getReason());
 		assertEquals(message, e.getMessage());
+		return e;
+	}
+
+	/** The refusal's code and its values, "name=value" joined by commas, in their order. */
+	private static String coded(RfidException e) {
+		return e.getCode() + " " + e.getParams();
 	}
 
 	@Test
@@ -111,6 +117,34 @@ class RfidReadServiceTest {
 		assertRefused(Reason.NOT_FOUND, "No RFID reader number 99.", () -> service.testConnection(99L));
 		desk.setActive(false);
 		assertRefused(Reason.NOT_READY, "The RFID reader 'Caisse 1' is inactive.", () -> service.testRead(desk.getId()));
+		assertTrue(device.calls.isEmpty(), "the reader was not called: " + device.calls);
+	}
+
+	@Test
+	@DisplayName("3.13.0: each refusal about the machine of a request has its code and values, the English message kept;"
+			+ " the status of a machine says them too; a refusal of another kind has no code")
+	void refusalCodes() {
+		assertEquals("RFID_MACHINE_UNKNOWN {address=192.168.1.99}",
+				coded(assertThrows(RfidException.class, () -> service.readForRequest("192.168.1.99"))));
+		PosMachine machine = rfid.machine("PC bureau", "192.168.1.20", null);
+		assertEquals("RFID_MACHINE_NO_READER {machine=PC bureau}",
+				coded(assertThrows(RfidException.class, () -> service.readForRequest("192.168.1.20"))));
+		assertEquals("RFID_MACHINE_NO_READER", service.machineStatus("192.168.1.20").getCode());
+		assertEquals("The POS machine 'PC bureau' has no RFID reader.", service.machineStatus("192.168.1.20").getMessage());
+		machine.setReader(desk);
+		assertEquals(null, service.machineStatus("192.168.1.20").getCode());
+		assertEquals(null, service.machineStatus("192.168.1.20").getParams());
+		machine.setActive(false);
+		assertEquals("RFID_MACHINE_INACTIVE {machine=PC bureau}",
+				coded(assertThrows(RfidException.class, () -> service.readForRequest("192.168.1.20"))));
+		machine.setActive(true);
+		desk.setActive(false);
+		assertEquals("RFID_MACHINE_READER_INACTIVE {reader=Caisse 1, machine=PC bureau}",
+				coded(assertThrows(RfidException.class, () -> service.readForRequest("192.168.1.20"))));
+		assertEquals("{reader=Caisse 1, machine=PC bureau}", service.machineStatus("192.168.1.20").getParams().toString());
+		assertEquals("RFID_READER_INACTIVE {reader=Caisse 1}",
+				coded(assertThrows(RfidException.class, () -> service.testRead(desk.getId()))));
+		assertEquals("null {}", coded(assertThrows(RfidException.class, () -> service.testRead(99L))));
 		assertTrue(device.calls.isEmpty(), "the reader was not called: " + device.calls);
 	}
 

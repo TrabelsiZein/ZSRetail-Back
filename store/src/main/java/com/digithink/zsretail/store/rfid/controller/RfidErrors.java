@@ -10,7 +10,8 @@ import com.digithink.zsretail.store.rfid.RfidException;
 
 /**
  * RFID step 6: the answer of a refusal, for every RFID endpoint: {"error": its message, "reason": its reason}, with the
- * status of its reason.
+ * status of its reason. 3.13.0: "code" and "params" too when the refusal has a code (the POS machine of a request and
+ * its reader), for the text in the language of the screen.
  *
  * <pre>
  * INVALID 400 · NOT_FOUND 404 · NOT_READY 409 · BUSY 409 · READER_ERROR 502 · UNREACHABLE 503
@@ -39,10 +40,14 @@ public final class RfidErrors {
 		}
 	}
 
-	public static ResponseEntity<Map<String, String>> answer(RfidException e) {
-		Map<String, String> body = new LinkedHashMap<>();
+	public static ResponseEntity<Map<String, Object>> answer(RfidException e) {
+		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("error", e.getMessage());
 		body.put("reason", e.getReason().name());
+		if (e.getCode() != null) {
+			body.put("code", e.getCode());
+			body.put("params", e.getParams());
+		}
 		return ResponseEntity.status(statusOf(e.getReason())).body(body);
 	}
 }

@@ -199,7 +199,8 @@ each; the absent address `UNREACHABLE` after 2016 ms.
 `GET /rfid/my-machine` (`RfidAPI`, logged users): `RfidMachineStatus` = `address` (the request's address, normalised:
 `127.0.0.1` for the browser on the PC of the back end), `posMachineId` and `posMachineName` (the machine recorded at that
 address, null when none), `readerName` (its reader, null when none), `canRead`, and `message` (why it cannot read: the
-refusal a read would give, null when it can). The reader is never called. Used by the "Add this machine" button (the
+refusal a read would give, null when it can), and since 3.13.0 `code` and `params` (that refusal's code and values, below;
+null when it can). The reader is never called. Used by the "Add this machine" button (the
 address to record) and the POS (show the RFID button only when `canRead`).
 
 `RfidReadService.machineStatus` and `readForRequest` share one check (`readyMachine`): the same address, the same
@@ -208,6 +209,24 @@ messages.
 **Refusals of every RFID endpoint** (`RfidErrors`): `{"error": "<message>", "reason": "<reason>"}`, status by reason:
 `INVALID` 400, `NOT_FOUND` 404, `NOT_READY` 409, `BUSY` 409, `READER_ERROR` 502, `UNREACHABLE` 503. The project's other
 endpoints answer `{"error"}` too; `reason` is added so the frontend can tell a busy reader from a wrong link.
+
+**Refusals with a code (3.13.0)**: a refusal about the POS machine of a request also has `"code"` and `"params"`
+(`RfidException`), and the front shows its own text in French, English and Arabic (`serverErrors.<code>`, by the
+interceptor of every answer: `libs/server-messages.js`); the English `error` stays, for a front that does not know the
+code. The other RFID refusals have no code and keep their English message.
+
+| Code | Values | When |
+|---|---|---|
+| `RFID_MACHINE_UNKNOWN` | `address` | no POS machine has the request's address (404) |
+| `RFID_MACHINE_INACTIVE` | `machine` | the POS machine is inactive (409) |
+| `RFID_MACHINE_NO_READER` | `machine` | the POS machine has no reader (409) |
+| `RFID_MACHINE_READER_INACTIVE` | `reader`, `machine` | the reader of the POS machine is inactive (409) |
+| `RFID_READER_INACTIVE` | `reader` | a test read of an inactive reader (409) |
+| `RFID_NO_READER_HERE` | `address` | `POST /rfid/pos-read` from a PC that is no POS machine, or one without a reader (409) |
+
+A POS machine without a reader is normal (a machine that reads no tag): the POS machines page says "sans lecteur" and
+shows no warning for `RFID_MACHINE_NO_READER` (`rfidStatusRefusal`, `rfid-api.js`); for the three other refusals of
+`GET /rfid/my-machine` it shows the text of the code. Front check: `tools/rfid-refusal-check.mjs`.
 
 The endpoints answer JSON to a request that asks for it (`Accept: application/json`, as axios sends); `jackson-dataformat-xml`
 is in the WAR, so a request with no `Accept` header may get XML, as for the other endpoints.
@@ -364,7 +383,7 @@ back in stock loses `sold_at` and `ticket_number`; its row keeps the return line
   `alreadySold`, `inCart` (in `cartEpcs`), `onPendingTicket` (held by a pending ticket other than
   `pendingTicketId`), else added: `items` [{`itemId`, `itemCode`, `itemName`, `epcs`}], one piece per tag. Plus
   `added`, `posMachineName`, `readerName`, `durationMs`. No machine at my address, or a machine with no reader:
-  409 NOT_READY `This POS machine (<ip>) has no reader.` (the reader is not called); the other refusals as
+  409 NOT_READY `This POS machine (<ip>) has no reader.`, code `RFID_NO_READER_HERE` (the reader is not called); the other refusals as
   `POST /rfid/read`.
 - `GET /rfid/ticket-tags?salesHeaderId=` or `?ticketNumber=`: the ticket's tags [{`epc`, `itemId`, `salesLineId`
   (null on a pending ticket), `returned`}]; 404 no such ticket, 400 neither given.
@@ -405,7 +424,7 @@ its reader parts shown only with `rfidEnabled`.
 - **POS machines**: the list (name, IP address, its reader with its address), add / edit / delete, the reader chosen in
   a dropdown of the active readers (the machine's own reader stays in it when it became inactive). At the top, **This
   PC** from `GET /rfid/my-machine`: the address the back end sees, its POS machine and reader and "Ready to read", or
-  why it cannot read; **Add this machine** (when no machine has that address) opens the add form with the address
+  why it cannot read (3.13.0: in the language of the screen, and nothing for a machine without a reader); **Add this machine** (when no machine has that address) opens the add form with the address
   filled in. From the dev server the address is `127.0.0.1` (the browser calls the back end on the same PC).
 - **Field checks in the two popups** (front d8947ec, vee-validate as the Roles page, `@validations`): each field while
   typing and on leaving it, the message under it in red, Save off while a field is wrong or a required one is empty; the

@@ -69,6 +69,8 @@ class RfidPosAPITest {
 	void noReader() throws Exception {
 		mvc.perform(RfidAPITest.from("::ffff:192.168.1.99", post("/rfid/pos-read"))).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.error").value("This POS machine (192.168.1.99) has no reader."))
+				.andExpect(jsonPath("$.code").value("RFID_NO_READER_HERE"))
+				.andExpect(jsonPath("$.params.address").value("192.168.1.99"))
 				.andExpect(jsonPath("$.reason").value("NOT_READY"));
 		rfid.machine("PC bureau", "192.168.1.20", null);
 		mvc.perform(RfidAPITest.from("192.168.1.20", post("/rfid/pos-read"))).andExpect(status().isConflict())

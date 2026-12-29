@@ -108,6 +108,10 @@ The steps in detail:
   address. Same right, same filters.
 
 ### Fixes
+- **RFID: the refusals about the POS machine of a request have a code and their values** (unknown address, inactive machine, machine
+  without a reader, inactive reader; `RfidException`, `{"error", "reason", "code", "params"}`, and `code`, `params` in
+  `GET /rfid/my-machine`), so the front shows them in French, English and Arabic; the English message stays. The page "Postes de caisse"
+  showed "The POS machine 'X' has no RFID reader." on a French screen. `docs/modules/rfid.md`, "Refusals with a code".
 - **The POS search by article asks SQL Server for 1 MB of memory, no more 66.7 MB** (it used 1): on a server short of memory it waited
   seconds for them. The articles and the items without a number are asked in two statements; same articles, same order, same speed, no
   hint, so every version of SQL Server takes it. `docs/modules/pos-variants.md`, "Memory of the search".
