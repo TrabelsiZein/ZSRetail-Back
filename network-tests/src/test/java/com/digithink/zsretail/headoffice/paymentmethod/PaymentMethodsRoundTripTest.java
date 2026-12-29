@@ -486,13 +486,14 @@ class PaymentMethodsRoundTripTest {
 	}
 
 	@Test
-	@DisplayName("A store without the setting (EMTOP, Happyness, ParaFendri, ZEN today): no handler; a version told by the"
+	@DisplayName("ParaFendri's store alone follows the head office; a store without the setting (EMTOP, Happyness, ZEN today): no handler; a version told by the"
 			+ " head office changes nothing, no request, no query")
 	void withoutTheSetting() {
 		List<String> with = Installations.machineFiles().stream()
 				.filter(file -> Installation.PAYMENT_METHODS_FROM_HEAD_OFFICE.isTrue(Installations.machine(file)))
 				.sorted().collect(Collectors.toList());
-		assertEquals(Collections.emptyList(), with, "no file of a customer: ZEN's stores neither, until it is decided");
+		assertEquals(Collections.singletonList("customers/parafendri-store.properties"), with,
+				"ParaFendri's store only; every other one LOCAL, ZEN's stores too until it is decided");
 
 		DownCursorRepository cursors = mock(DownCursorRepository.class);
 		LinkExchangeLog log = mock(LinkExchangeLog.class);

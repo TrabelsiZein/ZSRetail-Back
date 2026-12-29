@@ -332,7 +332,7 @@ The first cases need two promotions in force at once with the same priority: a c
 
 A new installation runs no script. No line to add in the outside file, no price that changes, nobody has to sign in again. One line shows a
 new function, at a headoffice only, where it was decided: `companyinfo.enabled=true`, the company information of the stores
-(`modules/store-company-info.md`; nothing in the stores; set the values once every store is updated: an older one does not receive them).
+(ParaFendri's headoffice file has it; `modules/store-company-info.md`; nothing in the stores; set the values once every store is updated: an older one does not receive them).
 What the version brings: `CHANGELOG.md`, 3.13.0, "What 3.13.0 brings, by topic".
 
 **The headoffice first, then every store, the store closed**

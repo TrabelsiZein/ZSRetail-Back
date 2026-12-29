@@ -154,7 +154,8 @@ import com.digithink.zsretail.support.Installations;
  * 3.12.0, settings sent to the stores: the record gained storesettings.enabled (the head office type file says false, no
  * customer's file has the line): one key more and one line per configuration, false on a head office, (none) on a store.
  * <p>
- * 3.13.0, company information sent to the stores: the record gained companyinfo.enabled, in the same way.
+ * 3.13.0, company information sent to the stores: the record gained companyinfo.enabled, in the same way; true in
+ * ParaFendri's head office file.
  * <p>
  * 3.12.0, sellers from the head office: the record gained ownership.sellers (LOCAL in both type files); seller.enabled is false on a
  * head office (its type file says it now).

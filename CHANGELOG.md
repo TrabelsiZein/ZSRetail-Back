@@ -108,7 +108,8 @@ The steps in detail:
   sent. No line in a store.
 - `configs/customers/parafendri-store.properties`: promotions, loyalty, payment methods and sellers from the headoffice, RFID, warranties,
   communication and the choice of the customer in the POS off, the headoffice's address in its Tomcat form (`/zsretailws`).
-  `parafendri-headoffice.properties`: the payment methods, the sellers, the settings of the stores and the new promotion offers on. `docs/deploy-note.md` has the
+  `parafendri-headoffice.properties`: the payment methods, the sellers, the settings and the company information of the stores
+  (`companyinfo.enabled=true`), the new promotion offers on. `docs/deploy-note.md` has the
   upgrade from 3.12.0 and the scripts to run from each version since 3.6.0.
 
 ### Build
