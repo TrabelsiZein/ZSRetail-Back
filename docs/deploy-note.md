@@ -353,8 +353,10 @@ same machine have the same ID: the same file, uploaded in each.
 
 ## Upgrade from 3.12.0 to 3.13.0: the steps in order
 
-A new installation runs no script. No new line in the outside file, no new right, no price that changes. **Every machine needs a new licence, and
-everybody signs in again once.**
+A new installation runs no script. No line to add in the outside file, no price that changes. **Every machine needs a new licence, and
+everybody signs in again once.** One line shows a
+new function, at a headoffice only, where it was decided: `companyinfo.enabled=true`, the company information of the stores
+(ParaFendri's headoffice file has it; `modules/store-company-info.md`; nothing in the stores; set the values once every store is updated: an older one does not receive them).
 What the version brings: `CHANGELOG.md`, 3.13.0, "What 3.13.0 brings, by topic".
 
 **The headoffice first, then every store, the store closed**
@@ -393,7 +395,7 @@ Read `SELECT version FROM APP_VERSION` first, never the version one remembers. T
 | 3.10.0 | 3.11.0, 3.12.0, 3.13.0 |
 | 3.11.0 | 3.12.0, 3.13.0 |
 | 3.12.0 | 3.13.0 |
-| 3.13.0, before 2026-12-29 | 3.13.0 again (the French release notes were completed that day); its licence is refused too |
+| 3.13.0, before 2026-12-29 | 3.13.0 again (the French release notes were completed that day; the tables of the company information of the stores at a headoffice); its licence is refused too |
 
 - One backup before the first script, the application stopped until the last one. Only the 3.13.0 WAR and front are installed, not those
   of the versions in between.

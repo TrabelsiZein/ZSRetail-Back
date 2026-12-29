@@ -34,9 +34,14 @@ Corrections:
 10. **The ticket details of the headoffice**: each line has its seller and the name of its promotion.
 11. **The ERP jobs page** writes the real schedule of each job.
 
+From the headoffice:
+
+12. **The company information of the stores**: name, logo, matricule fiscal, bank... set once for every store. Hidden without
+    `companyinfo.enabled=true` at the headoffice.
+
 Licence:
 
-12. **A licence works on one physical machine.** Its ID is made of the hardware (UUID and motherboard), no longer of values copied with a disk: PCs
+13. **A licence works on one physical machine.** Its ID is made of the hardware (UUID and motherboard), no longer of values copied with a disk: PCs
    installed from one image each need their own. Every machine needs a new licence at the update.
 
 ### Before deployment (a database at 3.12.0)
@@ -49,7 +54,7 @@ In order and in detail: `docs/deploy-note.md`, "Upgrade from 3.12.0 to 3.13.0". 
 4. **A new licence for each machine, during the update**: the ones of before are refused and the application stays stopped until the new one is
    uploaded. The ID it is made with is shown by the Licence page of 3.13.0 only: have who makes the licences at hand. `docs/deploy-note.md`, "The licence of each machine".
 5. **Everybody signs in again once.**
-6. No new configuration key, no new right, no price that changes.
+6. **Nothing else to do**: no configuration key to add (`companyinfo.enabled=true` at a headoffice only to show the new page), no price that changes.
 
 The steps in detail:
 
@@ -58,6 +63,17 @@ The steps in detail:
   headoffice (37 settings). `articles=true` on the POS item lists and the search: one tile per ERP item number, grouped by the back end, never cut;
   `GET /item/pos/variants?article=`: the variants for sale of one. Without the parameter the answers are those of before.
   `GET /config`: `posGroupVariants`. `docs/modules/pos-variants.md`, with the times measured.
+- **Company information sent to the stores, back end** (`docs/modules/store-company-info.md`): the company name, logo, matricule fiscal, website,
+  country, bank, account, RIB and invoice footer note of the stores may be set once at the headoffice, each on its own, and are sent to every
+  store within a heartbeat. No lock: the last change wins, "send again". The address, the phone and the e-mail stay the store's. API
+  `/admin/headoffice/store-company-info`, rights `read:` and `write:admin-headoffice-store-company-info`, event `COMPANY_INFO_RECEIVED` in the
+  store's journal. The logo travels once per change, never in a heartbeat.
+- **The three rules of the drawer sent with the settings of the stores** ("Le tiroir-caisse appartient", "Passation de caisse", the count at the
+  passation; 40 settings). A store applies them in the right order and never while a session is open: the value waits, is tried again
+  at each heartbeat and is applied once no session is open; the headoffice shows `SESSION_OPEN` in `waiting`. The drawer to the POS machine
+  is refused by a store without a registered, active one (`CASH_DRAWER_OWNER_NO_POS_MACHINE`). `docs/modules/store-settings.md`.
+- `PUT /company-info` takes `fields`, the names changed by the user: only these are written. A page opened before no longer puts old values
+  back. Without `fields`: as before.
 
 ### Enhancements
 - **The choice of a variant (ZEN) is never shown, first or second**: the connector builds the description with the size and the colour only
@@ -97,13 +113,18 @@ The steps in detail:
   `choice_description`, on a store and on a headoffice.
 - `db/3.13.0/update.sql`, section `ho-line-promotion-name`: the column `ho_ticket_line.promotion_name` (headoffice only).
 - `db/3.13.0/update.sql`, section `pos-variants`: the index `ix_item_pos_article` on `item (name, nav_item_no)`, for that search.
+- `db/3.13.0/update.sql`, section `ho-company-info`: the tables `ho_company_info` and `ho_company_info_report` (headoffice only). Run the script again on
+  a headoffice already at 3.13.0.
 - `db/3.13.0/update.sql`: the version check (3.12.0 / 3.13.0), a `release-notes` section and `APP_VERSION` 3.13.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Config
-- No new key. `configs/customers/parafendri-store.properties`: promotions, loyalty, payment methods and sellers from the headoffice, RFID, warranties,
+- `companyinfo.enabled` of a headoffice, off by default (`GET /config` `storeCompanyInfoEnabled`): without it no page, no right, no address, nothing
+  sent. No line in a store.
+- `configs/customers/parafendri-store.properties`: promotions, loyalty, payment methods and sellers from the headoffice, RFID, warranties,
   communication and the choice of the customer in the POS off, the headoffice's address in its Tomcat form (`/zsretailws`).
-  `parafendri-headoffice.properties`: the payment methods, the sellers, the settings of the stores and the new promotion offers on. `docs/deploy-note.md` has the
+  `parafendri-headoffice.properties`: the payment methods, the sellers, the settings and the company information of the stores
+  (`companyinfo.enabled=true`), the new promotion offers on. `docs/deploy-note.md` has the
   upgrade from 3.12.0 and the scripts to run from each version since 3.6.0.
 
 ### Build

@@ -248,6 +248,8 @@ PUT /admin/headoffice/stores/{id}/stock-point | - | read:admin-headoffice-stores
 POST /admin/headoffice/stores/{id}/regenerate-key | - | read:admin-headoffice-stores
 PUT /admin/headoffice/store-settings/{code} | - | write:admin-headoffice-store-settings
 POST /admin/headoffice/store-settings/{code}/send-again | - | write:admin-headoffice-store-settings
+PUT /admin/headoffice/store-company-info | - | write:admin-headoffice-store-company-info
+POST /admin/headoffice/store-company-info/{code}/send-again | - | write:admin-headoffice-store-company-info
 POST /admin/headoffice/store-orders/{id}/mark-posted | - | write:admin-headoffice-store-orders
 POST /admin/headoffice/store-orders/{id}/reject | - | write:admin-headoffice-store-orders
 POST /admin/headoffice/store-orders/{id}/retry | - | write:admin-headoffice-store-orders

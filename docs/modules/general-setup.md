@@ -7,7 +7,7 @@ user could change a setting. The reads need none: the till reads its settings th
 default customer (`PUT /customer/{id}/set-default`: `PASSENGER_CUSTOMER`, `write:admin-customers`) and the default location
 (`PUT /location/{id}/set-default`: `DEFAULT_LOCATION`, the store's code at its head office, `read:admin-locations`).
 
-**From the head office** (3.12.0): 37 (3.13.0) of a store's settings may be sent by its head office; the store changes them again as it
+**From the head office** (3.12.0): 40 (3.13.0) of a store's settings may be sent by its head office; the store changes them again as it
 wants (`store-settings.md`).
 
 **Status**: ✅ Complete (Migration 026)

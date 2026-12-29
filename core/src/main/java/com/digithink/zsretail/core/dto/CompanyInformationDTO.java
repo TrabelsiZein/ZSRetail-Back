@@ -1,5 +1,9 @@
 package com.digithink.zsretail.core.dto;
 
+import java.util.List;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -28,4 +32,11 @@ public class CompanyInformationDTO {
     private String bankAccount;
     private String rib;
     private String invoiceFooterNote; // the A4 invoices' footer (3.5.0 step 6: no longer on the tickets)
+
+    /**
+     * 3.13.0, a save only: the names of the fields the user changed (CompanyField), the only ones written; null: all of them, as
+     * before. A page opened before the head office sent a value never puts the old one back.
+     */
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private List<String> fields;
 }

@@ -94,6 +94,13 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private StoreSettings storeSettings;
 
+	/**
+	 * 3.13.0: only from a head office with companyinfo.enabled=true, as storeSettings: the last change COMPANY_INFO and the mark of
+	 * what it knows of this store's company information; an older store ignores it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private StoreSettings companyInfo;
+
 	/** 3.12.0 (ZEN): only to a store that reports its sellers owned by the head office; absent from an older head office. */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Sellers sellers;
