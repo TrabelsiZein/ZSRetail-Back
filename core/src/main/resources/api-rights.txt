@@ -19,6 +19,7 @@ POST /pos-access | OPEN the "Gestion" visit: it asks its own password or badge |
 POST /pos-access/end | OPEN the "Gestion" visit: it asks its own password or badge | -
 POST /badge/scan | OPEN the badge is the check | -
 POST /badge/pass | OPEN the badge is the check | -
+POST /badge/scan-history | read:admin-badge-scan-history | -
 POST /cashier-session/open | OPEN the user's own session | -
 POST /cashier-session/close | OPEN the user's own session | -
 POST /cashier-session/drawer/take | OPEN the drawer, by its own rules (passation de caisse) | -

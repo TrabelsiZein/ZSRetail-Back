@@ -172,11 +172,12 @@ public class BadgeAPI {
 
 	/**
 	 * Get badge scan history with filters
-	 * GET /badge/scan-history; step C (3.1.0): grantedBy ROLE or BADGE filters the two kinds of rows
+	 * POST /badge/scan-history; step C (3.1.0): grantedBy ROLE or BADGE filters the two kinds of rows.
+	 * A read by POST: the code searched comes in the body {badgeCode}, a badge code is never in an address (the server's logs).
 	 */
-	@GetMapping("/scan-history")
+	@PostMapping("/scan-history")
 	public ResponseEntity<?> getScanHistory(
-			@RequestParam(required = false) String badgeCode,
+			@RequestBody(required = false) Map<String, String> search,
 			@RequestParam(required = false) Long userId,
 			@RequestParam(required = false) String permission,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fromDate,
@@ -192,6 +193,8 @@ public class BadgeAPI {
 				return refused;
 			}
 
+			String badgeCode = search == null || search.get("badgeCode") == null || search.get("badgeCode").trim().isEmpty()
+					? null : search.get("badgeCode").trim();
 			BadgePermission permissionEnum = null;
 			if (permission != null && !permission.trim().isEmpty()) {
 				try {

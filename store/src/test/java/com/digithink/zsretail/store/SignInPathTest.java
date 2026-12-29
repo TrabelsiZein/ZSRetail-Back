@@ -67,6 +67,10 @@ class SignInPathTest {
 		check("parafendri-store.properties", (path, context) -> { });
 	}
 
+	private static void ok(MockHttpServletResponse answer) {
+		assertEquals(200, answer.getStatus(), SignInPath.text(answer));
+	}
+
 	private void badgeAndVisit(SignInPath path, ConfigurableApplicationContext context) {
 		path.setting("CASH_DRAWER_OWNER", "POS_MACHINE");
 		path.setting("CASHIER_CHANGE", "WITHOUT_COUNT");
@@ -89,8 +93,26 @@ class SignInPathTest {
 		String cashier = SecurityParams.HEADER_PREFIX + path.value(badge, "token");
 		assertEquals(200, path.call("GET /general-setup", cashier).getStatus());
 
-		// a visit by password and by badge: it answers with the visitor's rights, the till's sign-in goes on
+		// the codes of real printed badges: given on the Users page, saved, then found by every scan of the badge
 		String admin = path.signIn(SignInPath.ADMIN, SignInPath.password(SignInPath.ADMIN));
+		String cashierRow = "PUT /user-account/" + path.account(SignInPath.CASHIER).getId();
+		String responsibleRow = "PUT /user-account/" + path.account(SignInPath.RESPONSIBLE).getId();
+		for (String code : new String[] { "KTR7B3&m!wD5", "N8pE%XCkvLqz", "a47tYJ9H#K#U", "sLDD3f!B$y8R" }) {
+			String given = "{\"badgeCode\":\"" + code + "\"}";
+			ok(path.call(cashierRow, admin, given));
+			assertEquals(code, path.account(SignInPath.CASHIER).getBadgeCode());
+			ok(path.call("POST /login/badge", null, given));
+			ok(path.call("POST /badge/scan", cashier, "{\"permission\":\"EMPTY_CART\",\"badgeCode\":\"" + code + "\"}"));
+			MockHttpServletResponse taken = path.call(responsibleRow, admin, given);
+			assertEquals(400, taken.getStatus());
+			assertEquals("BADGE_CODE_TAKEN", path.value(taken, "code"));
+			ok(path.call(cashierRow, admin, "{\"badgeCode\":\"CAISSIER-01\"}"));
+			ok(path.call(responsibleRow, admin, given));
+			ok(path.call("POST /pos-access", cashier, "{\"mode\":\"BADGE\",\"badgeCode\":\"" + code + "\"}"));
+		}
+		ok(path.call(responsibleRow, admin, "{\"badgeCode\":\"" + BADGE + "\"}"));
+
+		// a visit by password and by badge: it answers with the visitor's rights, the till's sign-in goes on
 		String[] ways = { "{\"mode\":\"PASSWORD\",\"username\":\"" + SignInPath.RESPONSIBLE + "\",\"password\":\""
 				+ SignInPath.password(SignInPath.RESPONSIBLE) + "\"}", "{\"mode\":\"BADGE\",\"badgeCode\":\"" + BADGE + "\"}" };
 		for (String way : ways) {

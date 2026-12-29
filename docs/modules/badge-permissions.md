@@ -155,10 +155,20 @@ gives them back to a role restricted since). A store restricts them on the Roles
 
 - A user's badge: `badge_code` (unique when not null, `ux_user_account_badge_code`), an expiry, revoked or not; the
   Users page keeps the code, Generate, the expiry and Revoke / Reactivate. No list per user (step C).
+- **What a code may hold** (3.13.0, after its tag): every visible ASCII character, `!` (0x21) to `~` (0x7E), 6 to 50 of them; no space, no
+  accent (`BadgeService.validateBadgeCode`; before: letters, digits, hyphens). The spaces around it are removed. Asked when a code is
+  given (`POST` / `PUT /user-account`), never at a scan, and not for the code a user already has: a code stored before stays
+  valid and its user can be edited. Refused 400: `BADGE_CODE_FORMAT` (`min`, `max`) or `BADGE_CODE_TAKEN` (`username`, who has it).
+- **Upper and lower case**: SQL Server compares the codes under the database's collation, and those of ZS Retail (French_CI_AS,
+  SQL_Latin1_General_CP1_CI_AS) ignore the case. So `N8pE%XCkvLqz` and `n8pe%xckvlqz` are one code: two badges that differ by
+  the case only cannot be given to two users (`BADGE_CODE_TAKEN`), and a scan whose case is changed (Caps Lock) still finds its user.
+- **The scanner is a keyboard**: it must be set to the keyboard layout of Windows. Set to another one it types other characters (`é` for `2`
+  on a French keyboard): the code is refused when it is given, or not known when it is scanned. `^`, `~` and the grave accent are dead keys
+  on a French keyboard: not to be printed on a badge.
 - The code is a secret: it grants a till right. Since 3.1.2 it is not written in an entity's JSON nor in a `toString`
   (`UserAccount.badgeCode`), and the Users pages read it from `/user-account`, behind `read:admin-users`
   (`write:admin-users` for the badge actions; on a head office `read:admin-headoffice-users`). Before, any logged user read
-  every code. `POST /badge/scan` stays open to the till, with a code from a real badge. The Users page needs the code
+  every code. `POST /badge/scan` stays open to the till, with a code from a real badge. It is sent in a body, never in an address (the server's logs), the search of the scan history included. The Users page needs the code
   in its answers: it shows it and sends it back on a save, so the DTO's field is not write-only.
 - Scanned at the till (`POST /badge/scan {badgeCode, permission}`), it opens the action when, in this order: the code is
   known (`BADGE_NOT_EXISTS`), not revoked (`BADGE_REVOKED`), not expired (`BADGE_EXPIRED`), its owner active
@@ -234,7 +244,7 @@ gives them back to a role restricted since). A store restricts them on the Roles
   `TILL_RIGHT_REFUSED`. A pass on the role's own right writes no event. `badge_scan_log` is written as before.
 - The Badge scan history page (`read:admin-badge-scan-history`, else 403): flat rows (`BadgeScanLogDTO`, never a badge
   code), newest first (3.6.0: ordered by the server, `timestamp` then `id` descending; before, each page was sorted
-  alone and page 1 held the table's oldest rows), filters by badge code, user, action, success, `grantedBy` and dates;
+  alone and page 1 held the table's oldest rows), read by `POST /badge/scan-history` (the code searched in the body), filters by badge code, user, action, success, `grantedBy` and dates;
   an "Accordé par" column; CSV export. The
   statistics (`/badge/scan-statistics`, the tiles Total / Accordés / Refusés / taux) count every row of the period, ROLE
   and BADGE, as the list shows them.
@@ -280,7 +290,10 @@ Nothing changes for anyone on the day of the upgrade until an administrator edit
   body's grant), `BadgeScanLogOrderTest` (the history newest first),
   `AppConfigAPITest.tillActions` (the registry's order); helper `store.support.InMemoryTillRights` (the real guard over in-memory
   tables; `allowAll()` for the tests of something else).
-- Frontend: `tools/till-auth-check.mjs`.
+- The codes: `UserAccountCreateBadgeTest` (the rule, character by character, the two refusals), `SignInPathTest` (real codes given
+  on the Users page, then found by the login page, "Gestion" and the till, over the real queries), `BadgeScanHistoryRightTest`.
+- Frontend: `tools/till-auth-check.mjs`; `tools/badge-code-check.mjs` (the badge field of the Users page, the codes as sent by every scan);
+  `tools/badge-on-password-check.mjs` (the same codes scanned on the password side).
 
 ## Known limits
 

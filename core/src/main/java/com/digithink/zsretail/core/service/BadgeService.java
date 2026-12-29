@@ -36,6 +36,13 @@ public class BadgeService {
 	/** Step S (3.1.0): the failure reason of a scan of a deactivated user's badge. */
 	public static final String BADGE_OWNER_INACTIVE = "BADGE_OWNER_INACTIVE";
 
+	/** The length of a badge code given to a user (50: badge_scan_log.scanned_badge_code, till_grant.badge_code). */
+	public static final int BADGE_CODE_MIN = 6;
+	public static final int BADGE_CODE_MAX = 50;
+
+	/** Every visible ASCII character, "!" (0x21) to "~" (0x7E): a printed badge may hold any of them; no space, no accent. */
+	private static final String BADGE_CODE = "[!-~]{" + BADGE_CODE_MIN + "," + BADGE_CODE_MAX + "}";
+
 	/** Step S (3.1.0): the random part of a generated badge code (was java.util.Random, predictable). */
 	private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -263,16 +270,11 @@ public class BadgeService {
 	}
 
 	/**
-	 * Validate badge code format
+	 * The format of a code given to a user, the spaces around it apart. Asked when a code is given only, never at a scan: a
+	 * code stored before opens what it opened.
 	 */
 	public boolean validateBadgeCode(String badgeCode) {
-		if (badgeCode == null || badgeCode.trim().isEmpty()) {
-			return false;
-		}
-
-		String trimmed = badgeCode.trim();
-		// Minimum 6 characters, maximum 50 characters, alphanumeric and hyphens
-		return trimmed.length() >= 6 && trimmed.length() <= 50 && trimmed.matches("^[A-Za-z0-9\\-]+$");
+		return badgeCode != null && badgeCode.trim().matches(BADGE_CODE);
 	}
 
 	/**

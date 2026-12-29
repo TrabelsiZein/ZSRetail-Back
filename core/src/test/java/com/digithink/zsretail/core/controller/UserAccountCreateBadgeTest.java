@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -94,7 +95,7 @@ class UserAccountCreateBadgeTest {
 		String body = "{\"username\":\"caissier_test\",\"password\":\"probe-password\",\"fullName\":\"Caissier Test\","
 				+ "\"appRoleId\":3" + (badge == null ? "" : ",\"badgeCode\":\"" + badge + "\"")
 				+ (expiration == null ? "" : ",\"badgeExpirationDate\":\"" + expiration + "\"") + "}";
-		return mvc.perform(post("/user-account").contentType(MediaType.APPLICATION_JSON).content(body)).andReturn()
+		return mvc.perform(post("/user-account").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).content(body)).andReturn()
 				.getResponse();
 	}
 
@@ -122,10 +123,13 @@ class UserAccountCreateBadgeTest {
 	void duplicateBadge() throws Exception {
 		UserAccount holder = new UserAccount();
 		holder.setId(4L);
+		holder.setUsername("amira");
 		when(accounts.findByBadgeCode("CAISSIER-TEST-001")).thenReturn(Optional.of(holder));
 		MockHttpServletResponse answer = create("CAISSIER-TEST-001", null);
 		assertEquals(400, answer.getStatus());
 		assertTrue(answer.getContentAsString().contains("Badge code already exists"), answer.getContentAsString());
+		assertTrue(answer.getContentAsString().contains("\"code\":\"BADGE_CODE_TAKEN\",\"params\":{\"username\":\"amira\"}"),
+				answer.getContentAsString());
 		verify(accounts, never()).save(any());
 		assertTrue(log.rows.isEmpty(), "refused: no event");
 	}
@@ -140,5 +144,83 @@ class UserAccountCreateBadgeTest {
 		assertEquals(400, answer.getStatus());
 		assertTrue(answer.getContentAsString().contains("Invalid badge expiration date"), answer.getContentAsString());
 		verify(accounts, never()).save(any());
+	}
+
+	/** Codes of real printed badges. */
+	private static final String[] PRINTED = { "KTR7B3&m!wD5", "N8pE%XCkvLqz", "a47tYJ9H#K#U", "sLDD3f!B$y8R" };
+
+	private MockHttpServletResponse update(UserAccount user, String badge) throws Exception {
+		when(accounts.findById(user.getId())).thenReturn(Optional.of(user));
+		String body = new com.fasterxml.jackson.databind.ObjectMapper()
+				.writeValueAsString(java.util.Collections.singletonMap("badgeCode", badge));
+		return mvc.perform(put("/user-account/" + user.getId()).contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).content(body))
+				.andReturn().getResponse();
+	}
+
+	private static UserAccount user(long id, String badge) {
+		UserAccount user = new UserAccount();
+		user.setId(id);
+		user.setUsername("user" + id);
+		user.setBadgeCode(badge);
+		return user;
+	}
+
+	@Test
+	@DisplayName("The printed badges with signs: given at the creation and by an update, saved as they are")
+	void printedBadges() throws Exception {
+		for (String code : PRINTED) {
+			assertEquals(201, create(code, null).getStatus(), code);
+			assertEquals(code, saved.get().getBadgeCode());
+			MockHttpServletResponse answer = update(user(9, "OLD-1234"), code);
+			assertEquals(200, answer.getStatus(), answer.getContentAsString());
+			assertEquals(code, saved.get().getBadgeCode());
+		}
+	}
+
+	@Test
+	@DisplayName("The rule: every visible ASCII character, 6 to 50; no space inside, no accent, nothing else")
+	void rule() {
+		BadgeService badges = new BadgeService();
+		for (char c = 0; c < 0x180; c++) {
+			assertEquals(c >= 0x21 && c <= 0x7E, badges.validateBadgeCode("ABC" + c + "DEF"), "character " + (int) c);
+		}
+		String fifty = new String(new char[50]).replace('\0', '#');
+		assertTrue(badges.validateBadgeCode("A!2$5&"), "6");
+		assertTrue(badges.validateBadgeCode(fifty), "50");
+		for (String refused : new String[] { null, "", "      ", "A!2$5", fifty + "#", "KTR7 B3&m", "KTR7B3\n&m!wD5" }) {
+			assertEquals(false, badges.validateBadgeCode(refused), String.valueOf(refused));
+		}
+		for (String before : new String[] { "CAISSIER-01", "AMIRA-4821", "123456", "abc-DEF-99" }) {
+			assertTrue(badges.validateBadgeCode(before), before);
+		}
+	}
+
+	@Test
+	@DisplayName("A space, 5 or 51 characters: refused with the rule, at the creation and by an update, nothing saved")
+	void refusedWithTheRule() throws Exception {
+		for (String wrong : new String[] { "KTR7 B3&m!wD5", "A!2$5", new String(new char[51]).replace('\0', 'A') }) {
+			for (MockHttpServletResponse answer : new MockHttpServletResponse[] { create(wrong, null), update(user(9, "OLD-1234"), wrong) }) {
+				assertEquals(400, answer.getStatus(), wrong);
+				assertTrue(answer.getContentAsString().contains("\"code\":\"BADGE_CODE_FORMAT\",\"params\":{\"min\":6,\"max\":50}"),
+						answer.getContentAsString());
+			}
+		}
+		verify(accounts, never()).save(any());
+	}
+
+	@Test
+	@DisplayName("An update: another user's code refused, their name said; their own code, and one stored before outside the rule, kept")
+	void updateKeepsItsOwn() throws Exception {
+		UserAccount holder = user(4, "N8pE%XCkvLqz");
+		when(accounts.findByBadgeCode("N8pE%XCkvLqz")).thenReturn(Optional.of(holder));
+		MockHttpServletResponse answer = update(user(9, null), "N8pE%XCkvLqz");
+		assertEquals(400, answer.getStatus());
+		assertTrue(answer.getContentAsString().contains("\"code\":\"BADGE_CODE_TAKEN\",\"params\":{\"username\":\"user4\"}"),
+				answer.getContentAsString());
+		verify(accounts, never()).save(any());
+
+		assertEquals(200, update(holder, "N8pE%XCkvLqz").getStatus());
+		assertEquals(200, update(user(9, "-1234"), "-1234").getStatus(), "five characters, stored before");
+		assertEquals("-1234", saved.get().getBadgeCode());
 	}
 }

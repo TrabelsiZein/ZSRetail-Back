@@ -6,6 +6,14 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.13.0 — closed 2026-12-27 (branch `release/3.13.0`, tag `v3.13.0`, opened from tag `v3.12.0` on 2026-12-26)
 
+### After the tag `v3.13.0` (not in it)
+- **A badge code takes every visible ASCII character** (0x21 to 0x7E, no space), 6 to 50 characters: before, letters, digits and hyphens only, so a
+  printed badge as `KTR7B3&m!wD5` could not be given to a user. One user per code, as before; the codes stored before stay valid, and a
+  user whose code is outside the rule can be edited. Refusals coded: `BADGE_CODE_FORMAT` (`min`, `max`) and `BADGE_CODE_TAKEN` (`username`).
+  `docs/modules/badge-permissions.md`, "The badge is a credential".
+- **The badge scan history is read by `POST /badge/scan-history`**, no longer by GET: the code searched is in the body `{badgeCode}`, never in an
+  address. Same right, same filters.
+
 ### Features
 - **The variants grouped by article in the POS screen** (ZEN), setting `POS_GROUP_VARIANTS`, off by default, a store only, also sent by the
   headoffice (37 settings). `articles=true` on the POS item lists and the search: one tile per ERP item number, grouped by the back end, never cut;

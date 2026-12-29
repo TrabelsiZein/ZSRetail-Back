@@ -189,27 +189,47 @@ public class UserAccountAPI {
             }
         }
 
+	static final String BADGE_CODE_FORMAT = "BADGE_CODE_FORMAT";
+	static final String BADGE_CODE_TAKEN = "BADGE_CODE_TAKEN";
+
 	/**
-	 * Create new user (admin only)
+	 * The refusal (400, coded) of a badge code for {@code user} (null: a new user), or null when it may be given: none, the code
+	 * they already have (the form sends it back at each save), or a valid code no other user holds. The add popup and the edit
+	 * popup check it alike.
 	 */
-	/**
-	 * The refusal of a badge code for the user {@code selfId} (null: a new user), or null when it may be given (none, or a
-	 * valid code no other user holds). The add popup and the edit popup check it alike.
-	 */
-	private String badgeRefusal(String badgeCode, Long selfId) {
-		if (badgeCode == null || badgeCode.trim().isEmpty()) {
+	private ResponseEntity<?> badgeRefusal(String badgeCode, UserAccount user) {
+		String code = badgeCode == null ? "" : badgeCode.trim();
+		if (code.isEmpty() || (user != null && code.equals(user.getBadgeCode()))) {
 			return null;
 		}
-		if (!badgeService.validateBadgeCode(badgeCode)) {
-			return "Invalid badge code format. Must be 6-50 alphanumeric characters.";
+		if (!badgeService.validateBadgeCode(code)) {
+			Map<String, Object> rule = new LinkedHashMap<>();
+			rule.put("min", BadgeService.BADGE_CODE_MIN);
+			rule.put("max", BadgeService.BADGE_CODE_MAX);
+			return refusedBadge(BADGE_CODE_FORMAT, "Invalid badge code format: " + BadgeService.BADGE_CODE_MIN + " to "
+					+ BadgeService.BADGE_CODE_MAX + " characters, letters without accents, digits and signs, no space.", rule);
 		}
-		java.util.Optional<UserAccount> holder = accountRepository.findByBadgeCode(badgeCode.trim());
-		if (holder.isPresent() && !holder.get().getId().equals(selfId)) {
-			return "Badge code already exists";
+		UserAccount holder = accountRepository.findByBadgeCode(code).orElse(null);
+		if (holder != null && (user == null || !holder.getId().equals(user.getId()))) {
+			Map<String, Object> taken = new LinkedHashMap<>();
+			taken.put("username", holder.getUsername());
+			return refusedBadge(BADGE_CODE_TAKEN, "Badge code already exists: it is the badge of the user '"
+					+ holder.getUsername() + "'.", taken);
 		}
 		return null;
 	}
 
+	private static ResponseEntity<?> refusedBadge(String code, String text, Map<String, Object> params) {
+		Map<String, Object> answer = new LinkedHashMap<>();
+		answer.put("error", text);
+		answer.put("code", code);
+		answer.put("params", params);
+		return ResponseEntity.badRequest().body(answer);
+	}
+
+	/**
+	 * Create new user (admin only)
+	 */
 	@PostMapping
 	public ResponseEntity<?> createUser(@RequestBody CreateUserRequestDTO request) {
 		ResponseEntity<?> refused = refusedWithout(WRITE_USERS);
@@ -234,9 +254,9 @@ public class UserAccountAPI {
 				return ResponseEntity.badRequest().body(createErrorResponse("Role is required"));
 			}
 			// 3.4.0: the badge typed in the add popup, checked as an update checks it (it was dropped)
-			String badgeRefused = badgeRefusal(request.getBadgeCode(), null);
+			ResponseEntity<?> badgeRefused = badgeRefusal(request.getBadgeCode(), null);
 			if (badgeRefused != null) {
-				return ResponseEntity.badRequest().body(createErrorResponse(badgeRefused));
+				return badgeRefused;
 			}
 			if (request.getBadgeExpirationDate() != null && !request.getBadgeExpirationDate().trim().isEmpty()) {
 				try {
@@ -331,9 +351,9 @@ public class UserAccountAPI {
 			if (request.containsKey("badgeCode")) {
 				String badgeCode = (String) request.get("badgeCode");
 				if (badgeCode != null && !badgeCode.trim().isEmpty()) {
-					String badgeRefused = badgeRefusal(badgeCode, user.getId());
+					ResponseEntity<?> badgeRefused = badgeRefusal(badgeCode, user);
 					if (badgeRefused != null) {
-						return ResponseEntity.badRequest().body(createErrorResponse(badgeRefused));
+						return badgeRefused;
 					}
 					user.setBadgeCode(badgeCode.trim());
 				} else {
