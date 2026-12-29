@@ -108,6 +108,8 @@ The steps in detail:
   address. Same right, same filters.
 
 ### Fixes
+- **Docs: the landing page of a role without the home page's right** (front only, `docs/frontend.md`): one rule, `read:home` asked by the
+  store's home page, no redirect loop. No change in the back end: ADMIN and RESPONSIBLE hold `read:home` since their creation.
 - **The store's home page no longer shows the day's amounts to everybody**: `GET /admin/dashboard/today` follows the rule of "Voir montants
   session" (`SessionAmounts.dayHidden`), as Caisse en direct. Without the right, while a session of the day is not finally closed, the sales
   and returns amounts are sent null with `amountsHidden: true`; the numbers of tickets and returns stay. With the right nothing changes, and
