@@ -52,7 +52,7 @@ public class RfidPosAPI {
 	}
 
 	@ExceptionHandler(RfidException.class)
-	public ResponseEntity<Map<String, String>> refused(RfidException e) {
+	public ResponseEntity<Map<String, Object>> refused(RfidException e) {
 		return RfidErrors.answer(e);
 	}
 }

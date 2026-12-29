@@ -1,5 +1,29 @@
 # Frontend Notes
 
+- **3.13.0, the landing page: one rule** (`src/navigation/landing-rule.js`, read by `getHomeRouteForLoggedInUser` of
+  `src/auth/utils.js`). The page a signed-in person arrives on, for the login, every redirect of the router's guard, the
+  button of the page "Accès non autorisé", the logo and every link to the home ("/" and the home's name go through the
+  guard):
+  1. the till for a cashier role and in till mode (a store only), as before;
+  2. else the home page when the person holds its right: `read:home` on a store, `read:admin-headoffice-home` on a
+     headoffice. The store's route `home` asks `read:home` since 3.13.0 (it opened without it); the seeded roles
+     ADMIN and RESPONSIBLE hold it, POS_USER is a cashier role and never lands there;
+  3. else the first page of the menu, in the menu's order, that the person may open and that this installation shows:
+     the menu's own filters (`shownStoreMenuRoutes`, then the settings pages of the user dropdown,
+     `shownStoreUserMenuRoutes`; `headOfficeMenu()` on a headoffice), then the router's own answer for the page's right;
+  4. else no page: `misc-not-authorized`, which then says that the role gives no page and to ask an administrator
+     (`notAuthorized.noPage`), with "Se déconnecter" (during a "Gestion" visit: "Retour à la caisse", never a logout).
+  Before, a headoffice user without the home right landed on the refusal page, whose button led back to it. During a
+  "Gestion" visit the person is the visitor: without the home right the visit opens their first page, in the layout
+  that has the strip and "Retour à la caisse".
+  **No redirect loop**: the guard never sends a person to the page it is refusing (`notALoop`: the refusal page
+  instead, which redirects nowhere), in the global guard and in the head office routes' own guards.
+  `tools/router-guard-check.mjs` runs the real router: the home right or not, one page, no page, a store and a
+  headoffice, a cashier role, till mode, a visit, a first page hidden by the configuration; every move fails after 25
+  redirects; and for every page of every menu (3 kinds of store, 3 of headoffice), a role with that page alone lands on
+  a page that opens.
+  Known and left as it is: about forty store routes still ask no right themselves (`tickets-history`,
+  `admin-customers`, ...): the menu hides them, an address typed by hand opens them.
 - `ReceiptTemplate.vue`, `Payment.vue`, `ReturnProducts.vue`: unified barcode generation using `JsBarcode`; async print flows.
 - Admin views: Returns, Locations, General Setup (with guarded editing), Item Families, Item Subfamilies; consistent pagination UI (per-page selector + "Showing X–Y of Z").
 - Navigation (`src/navigation/vertical/index.js`) cleaned to avoid duplicate keys; new menu entries added for recent admin pages.

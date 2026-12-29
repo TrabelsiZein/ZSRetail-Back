@@ -35,7 +35,8 @@ Backend:
 
 Frontend: since task 1.6 a head office has only its own routes (see "Head office pages and menu"), so no POS route and no selling page exists there.
 - Router guard (`src/router/index.js`), before the cashier session check: a store route redirects to its head office twin, or to the head office home. A head office never calls `/cashier-session/current`.
-- `getHomeRouteForLoggedInUser` (`src/auth/utils.js`) returns the head office home (`admin-headoffice-home`) on a head office; `Login.vue` uses it instead of sending cashier roles straight to the POS.
+- `getHomeRouteForLoggedInUser` (`src/auth/utils.js`) returns the head office home (`admin-headoffice-home`) on a head office; `Login.vue` uses it instead of sending cashier roles straight to the POS. 3.13.0: only with the right of that home
+  (`read:admin-headoffice-home`); without it, the first page of the user's menu, or the page that says the role gives none (`docs/frontend.md`, "the landing page").
 - The six POS routes still carry `meta.pos: true` (store routes are not changed); nothing reads it since task 1.6.
 
 ### Head office pages and menu (task 1.6)
@@ -548,7 +549,7 @@ Store-to-head-office calls, server to server: no user, no JWT, no CORS. The stor
 | Case | Answer |
 |---|---|
 | Header missing or blank, unknown store, wrong key, inactive store | 401 `{"code":401,"msg":"Invalid store credentials."}`, `application/json;charset=UTF-8`, the same for all four |
-| Valid key, head office license missing or expired | 402 `{"licenseError":true,"status":"MISSING"}` (or `"EXPIRED"`), from `LicenseFilter`. The store shows it as `REFUSED`, "the head office has no valid license": the head office is reachable and the key is good, but the head office license is not valid |
+| Valid key, head office license missing, expired or refused | 402 `{"licenseError":true,"status":"MISSING"}` (or another status of `licensing.md`), from `LicenseFilter`. The store shows it as `REFUSED`, "the head office has no valid license": the head office is reachable and the key is good, but the head office license is not valid |
 | Valid key and license | the endpoint's answer |
 | Any `/ho/**` on a store installation | 401, same body, with or without a user token |
 

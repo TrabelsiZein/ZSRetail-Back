@@ -40,6 +40,11 @@ From the headoffice, hidden by default:
     `companyinfo.enabled=true` at the headoffice.
 13. **The users and the roles of the stores**, sent to each store that follows. Hidden without `user.enabled=true` at the headoffice.
 
+Licence:
+
+14. **A licence works on one physical machine.** Its ID is made of the hardware (UUID and motherboard), no longer of values copied with a disk: PCs
+   installed from one image each need their own. Every machine needs a new licence at the update.
+
 ### Before deployment (a database at 3.12.0)
 In order and in detail: `docs/deploy-note.md`, "Upgrade from 3.12.0 to 3.13.0". An older database: the table of scripts of the same document.
 1. **A backup**, then **the script before the WAR** on each installation: `db/3.13.0/update.sql` (sqlcmd `-I -f 65001 -b`; in SSMS open it as UTF-8), then
@@ -47,9 +52,12 @@ In order and in detail: `docs/deploy-note.md`, "Upgrade from 3.12.0 to 3.13.0". 
    or 3.13.0. It may run any number of times.
 2. **The headoffice first, then every store.** A headoffice of 3.12.0 does not keep the promotion names a 3.13.0 store sends.
 3. **Every POS page reloaded (F5)** after the update of its store: a page of 3.12.0 still sells, with the screens of before.
-4. **Nothing else to do**: no configuration key to add (`companyinfo.enabled=true` at a headoffice only to show the new page; no line for a
-   customer who does not want the users from the headoffice), no price that changes, nobody has to sign in again. **A database that already
-   received the 3.13.0 script runs it again before the new WAR.**
+4. **A new licence for each machine, during the update**: the ones of before are refused and the application stays stopped until the new one is
+   uploaded. The ID it is made with is shown by the Licence page of 3.13.0 only: have who makes the licences at hand. `docs/deploy-note.md`, "The licence of each machine".
+5. **Everybody signs in again once.**
+6. **Nothing else to do**: no configuration key to add (`companyinfo.enabled=true` at a headoffice only to show the new page; no line for a
+   customer who does not want the users from the headoffice), no price that changes. **A database that already received the 3.13.0 script
+   runs it again before the new WAR.**
 
 The steps in detail:
 
@@ -108,10 +116,34 @@ The steps in detail:
   printed badge as `AB12&c!D34` could not be given to a user. One user per code, as before; the codes stored before stay valid, and a
   user whose code is outside the rule can be edited. Refusals coded: `BADGE_CODE_FORMAT` (`min`, `max`) and `BADGE_CODE_TAKEN` (`username`).
   `docs/modules/badge-permissions.md`, "The badge is a credential".
+- **The licence works on one physical machine.** The ID of a machine is made of its hardware: the UUID of the PC and the serial of its motherboard; the serial of the system
+  disk in the place of one that proves nothing ("To be filled by O.E.M.", all 0). Before, two values of Windows, the same on every PC cloned from one disk. A
+  read that fails is tried again and never makes another ID; meanwhile a valid licence goes on. The licence file has a version (2), signed;
+  **the ones of before are refused** (`OLD_FORMAT`). New statuses `OTHER_MACHINE`, `OLD_FORMAT`, `BAD_SIGNATURE`, `MACHINE_UNUSABLE` (before, all "expired"); the refusals of
+  an upload are coded (`LICENSE_...`), an expired file is refused too. The signed file counts, no longer the columns of `license_record`: a date changed in the
+  database changes nothing. `GET /license/status`: `machineState`, `machineSources`, `machineDiskSerial`. The key of the sign-ins follows the ID: a new one at the first
+  start, everybody signs in again once. `LicenseGenerator`: same arguments, a file named after the company and the machine, never written over. `docs/modules/licensing.md`.
+  After its review (2026-12-29): **an ID that is not the one of the licence in place is read again every minute**, and the licence is valid again by itself, without a
+  restart, when Windows had answered badly at its start (a really different machine stays refused); the start waits 60 seconds in all for Windows, never more; a
+  system disk Windows cannot name (mirror, dynamic disk) counts as a disk that proves nothing, the one good value alone is the ID; more factory values in the lists
+  (`11111111-2222-...`, `00112233-4455-...`, one byte repeated, "Type2 - Board Serial Number", "Unknow"), before any licence is given; **the packaging of the two WARs
+  fails without `license/public_key.pem`**, and a WAR without it has its own status `KEY_MISSING`, never "signature"; the upload is one transaction; the signature is
+  checked with a JSON mapper of `LicenseFile`'s own; `LicenseGenerator` keeps a local register (`licences-given.tsv`, not in git) and warns, without refusing, of an ID
+  already given to another company.
 - **The badge scan history is read by `POST /badge/scan-history`**, no longer by GET: the code searched is in the body `{badgeCode}`, never in an
   address. Same right, same filters.
 
 ### Fixes
+- **Docs: the landing page of a role without the home page's right** (front only, `docs/frontend.md`): one rule, `read:home` asked by the
+  store's home page, no redirect loop. No change in the back end: ADMIN and RESPONSIBLE hold `read:home` since their creation.
+- **The store's home page no longer shows the day's amounts to everybody**: `GET /admin/dashboard/today` follows the rule of "Voir montants
+  session" (`SessionAmounts.dayHidden`), as Caisse en direct. Without the right, while a session of the day is not finally closed, the sales
+  and returns amounts are sent null with `amountsHidden: true`; the numbers of tickets and returns stay. With the right nothing changes, and
+  the headoffice home page does not change. `docs/modules/cash-sessions.md`, "Amounts hidden".
+- **RFID: the refusals about the POS machine of a request have a code and their values** (unknown address, inactive machine, machine
+  without a reader, inactive reader; `RfidException`, `{"error", "reason", "code", "params"}`, and `code`, `params` in
+  `GET /rfid/my-machine`), so the front shows them in French, English and Arabic; the English message stays. The page "Postes de caisse"
+  showed "The POS machine 'X' has no RFID reader." on a French screen. `docs/modules/rfid.md`, "Refusals with a code".
 - **The POS search by article asks SQL Server for 1 MB of memory, no more 66.7 MB** (it used 1): on a server short of memory it waited
   seconds for them. The articles and the items without a number are asked in two statements; same articles, same order, same speed, no
   hint, so every version of SQL Server takes it. `docs/modules/pos-variants.md`, "Memory of the search".
@@ -130,11 +162,17 @@ The steps in detail:
 - `db/3.13.0/update.sql`, section `pos-variants`: the index `ix_item_pos_article` on `item (name, nav_item_no)`, for that search.
 - `db/3.13.0/update.sql`, section `ho-company-info`: the tables `ho_company_info` and `ho_company_info_report` (headoffice only). Run the script again on
   a headoffice already at 3.13.0.
+- `db/3.13.0/update.sql`, section `release-notes` (French, written again at each run), completed at the final merge: the company information
+  of the stores, the three rules of the drawer with the settings of the stores, the users and the roles with their two ways to switch off
+  and the list held, the licence (a new one for each machine), the home page's amounts, the landing page, the RFID messages.
 - `db/3.13.0/update.sql`: the version check (3.12.0 / 3.13.0), a `release-notes` section and `APP_VERSION` 3.13.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Config
-- `user.enabled` (headoffice, false) and `ownership.users` (store, `LOCAL`), both in the reference files. No customer file has them.
+- `user.enabled` (headoffice, false) and `ownership.users` (store, `LOCAL`), both in the reference files.
+  `configs/customers/parafendri-headoffice.properties` has `user.enabled=true` (the page is shown); ParaFendri's store file has no
+  `ownership.users` line: its stores keep their own users until it is added. The records of the installations follow
+  (`configuration-keys.txt`: the key at ParaFendri's headoffice; `installation-beans.txt`: its four classes of `headoffice.storeuser`, 87 to 91).
 - `companyinfo.enabled` of a headoffice, off by default (`GET /config` `storeCompanyInfoEnabled`): without it no page, no right, no address, nothing
   sent. No line in a store.
 - `configs/customers/parafendri-store.properties`: promotions, loyalty, payment methods and sellers from the headoffice, RFID, warranties,

@@ -44,6 +44,15 @@ function Get-DevArtifact([string]$Name) {
 	return $artifact
 }
 
+# 3.13.0: the licence of this PC, made by LicenseGenerator: the last file of the version the application reads (the older ones are refused).
+function Get-DevLicenseFile {
+	$folder = Join-Path $DevRepo 'LicenseGenerator'
+	$file = Get-ChildItem $folder -Filter 'license-*.json' | Where-Object { (Get-Content $_.FullName -Raw) -match '"version"\s*:\s*2\b' } |
+		Sort-Object LastWriteTime -Descending | Select-Object -First 1
+	if (-not $file) { throw "No licence of version 2 in ${folder}: make one with the ID of the Licence page (LICENSE_LOGIC.md)" }
+	return $file.FullName
+}
+
 function Get-DevInstance([string]$Name) {
 	if (-not $DevInstances.Contains($Name)) { throw "Unknown instance '$Name' (known: $($DevInstances.Keys -join ', '))" }
 	return $DevInstances[$Name]

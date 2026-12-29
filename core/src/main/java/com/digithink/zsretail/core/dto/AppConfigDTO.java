@@ -32,7 +32,7 @@ public class AppConfigDTO {
 	private boolean loyaltyEnabled;
 
 	/**
-	 * Current license status: VALID, WARNING, EXPIRED, or MISSING.
+	 * Current license status: VALID, WARNING, or the reason it blocks (LicenseStatus).
 	 * Frontend uses this to show warning banners and block access when needed.
 	 */
 	private String licenseStatus;

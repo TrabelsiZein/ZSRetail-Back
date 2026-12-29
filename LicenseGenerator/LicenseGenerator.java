@@ -12,7 +12,16 @@
  *   java LicenseGenerator.java "My Dev Machine" "A1B2C3...F9" "2099-12-31"
  *
  * Output:
- *   license.json  — ready to upload via Company Information page
+ *   license-<company>-<first 8 characters of the installationId>.json — to upload on the Licence page of that machine.
+ *   A file that exists is never written over: the next one ends with -2, -3...
+ *
+ * 3.13.0: the licence has a version (2), and the installationId is the one the Licence page of 3.13.0 or later shows.
+ * An ID copied from an older version is not the ID of the machine any more.
+ *
+ * The register: licences-given.tsv, in this folder, one line per licence made (date, ID, end, company, file). Never committed
+ * (.gitignore): it names the customers and their machines. An ID already given to ANOTHER company is said in a WARNING and the
+ * licence is made all the same: one machine has one ID, so the same ID for two companies is an ID copied from the wrong page, or
+ * two PCs whose hardware says the same.
  *
  * IMPORTANT: Keep private_key.pem SECRET. Never share it or commit it to git.
  */
@@ -24,9 +33,18 @@ import java.security.*;
 import java.security.spec.*;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
+import java.util.Locale;
 
 public class LicenseGenerator {
+
+    /** The version of the licence file: LicenseFile.VERSION of the application. */
+    private static final int VERSION = 2;
+
+    /** The licences made here: date, ID, end, company and file, separated by a tab. Local, never committed. */
+    private static final Path REGISTER = Path.of("licences-given.tsv");
 
     public static void main(String[] args) throws Exception {
         if (args.length < 3) {
@@ -40,12 +58,21 @@ public class LicenseGenerator {
         }
 
         String company   = args[0];
-        String installationId = args[1];
+        String installationId = args[1].trim().toUpperCase();
         String expiresAt = args[2];
         String issuedAt  = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE);
 
+        if (company.isBlank()) {
+            refuse("the company is empty.");
+        }
+        if (!installationId.matches("[0-9A-F]{64}")) {
+            refuse("the installationId has 64 characters, 0 to 9 and A to F; this one has " + installationId.length()
+                    + ". Copy it with the button of the Licence page.");
+        }
         // Validate date format
-        LocalDate.parse(expiresAt); // throws if invalid
+        if (LocalDate.parse(expiresAt).isBefore(LocalDate.now())) { // parse throws if invalid
+            refuse(expiresAt + " is already passed, the application would refuse this licence.");
+        }
 
         // Load private key
         Path keyPath = Path.of("private_key.pem");
@@ -66,6 +93,7 @@ public class LicenseGenerator {
 
         // Build data JSON (compact, deterministic key order for reliable signing)
         String dataJson = "{"
+            + "\"version\":" + VERSION + ","
             + "\"company\":\"" + escape(company) + "\","
             + "\"installationId\":\"" + escape(installationId) + "\","
             + "\"issuedAt\":\"" + issuedAt + "\","
@@ -84,9 +112,13 @@ public class LicenseGenerator {
             + "  \"signature\": \"" + signature + "\"\n"
             + "}";
 
+        // Read before the licence is written: what the register says of this ID is about the licences of before
+        List<String[]> givenToOthers = givenToOthers(company, installationId);
+
         // Write output
-        Path outputPath = Path.of("license.json");
-        Files.writeString(outputPath, licenseJson);
+        Path outputPath = freePath("license-" + fileName(company) + "-" + installationId.substring(0, 8));
+        Files.writeString(outputPath, licenseJson, StandardOpenOption.CREATE_NEW);
+        register(issuedAt, installationId, expiresAt, company, outputPath);
 
         System.out.println("✅ License generated successfully!");
         System.out.println("   Company  : " + company);
@@ -95,8 +127,77 @@ public class LicenseGenerator {
         System.out.println("   Expires  : " + expiresAt);
         System.out.println("   Output   : " + outputPath.toAbsolutePath());
         System.out.println("");
-        System.out.println("📧 Send license.json to the customer.");
-        System.out.println("   Customer uploads it via: Admin > Company Information > License section.");
+        System.out.println("📧 Send this file to the customer: it works on that machine only.");
+        System.out.println("   Customer uploads it on the Licence page (user menu > Licence).");
+
+        if (!givenToOthers.isEmpty()) {
+            System.err.println("");
+            System.err.println("WARNING: this installationId already has a licence made for ANOTHER company:");
+            for (String[] line : givenToOthers) {
+                System.err.println("   " + line[0] + "  \"" + line[3] + "\", until " + line[2] + (line.length > 4 ? "  (" + line[4] + ")" : ""));
+            }
+            System.err.println("   One machine has one ID. Check that the ID was copied from the Licence page of the right machine;");
+            System.err.println("   two PCs that show the same ID have hardware numbers that say the same: tell the support before sending.");
+            System.err.println("   The licence was made all the same.");
+        }
+    }
+
+    /** The lines of the register that have this ID and another company; a register that is not there or cannot be read: none. */
+    private static List<String[]> givenToOthers(String company, String installationId) {
+        List<String[]> others = new ArrayList<>();
+        if (!Files.exists(REGISTER)) {
+            return others;
+        }
+        try {
+            for (String line : Files.readAllLines(REGISTER, StandardCharsets.UTF_8)) {
+                String[] fields = line.split("\t");
+                if (fields.length >= 4 && fields[1].equalsIgnoreCase(installationId) && !sameCompany(fields[3], company)) {
+                    others.add(fields);
+                }
+            }
+        } catch (IOException | UncheckedIOException e) {
+            System.err.println("WARNING: the register " + REGISTER + " could not be read (" + e.getMessage() + "): this ID was not looked for in it.");
+        }
+        return others;
+    }
+
+    /** One more line; the licence is made, a register that cannot be written is said and stops nothing. */
+    private static void register(String issuedAt, String installationId, String expiresAt, String company, Path file) {
+        String line = String.join("\t", issuedAt, installationId, expiresAt, oneLine(company), file.getFileName().toString()) + System.lineSeparator();
+        try {
+            Files.writeString(REGISTER, line, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            System.err.println("WARNING: the register " + REGISTER + " could not be written (" + e.getMessage() + "): add this licence to it by hand.");
+        }
+    }
+
+    /** "Para Fendri", "para  fendri " and "PARA FENDRI" are one company. */
+    private static boolean sameCompany(String a, String b) {
+        return oneLine(a).toLowerCase(Locale.ROOT).equals(oneLine(b).toLowerCase(Locale.ROOT));
+    }
+
+    private static String oneLine(String text) {
+        return text.replaceAll("\\s+", " ").trim();
+    }
+
+    private static void refuse(String why) {
+        System.err.println("ERROR: " + why + " No licence was made.");
+        System.exit(1);
+    }
+
+    /** The company as a file name: no accent, everything but letters and digits is a dash. */
+    private static String fileName(String company) {
+        String name = java.text.Normalizer.normalize(company, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
+                .replaceAll("[^\\p{L}\\p{N}]+", "-").replaceAll("^-+|-+$", "");
+        return name.isEmpty() ? "company" : name;
+    }
+
+    private static Path freePath(String name) {
+        Path path = Path.of(name + ".json");
+        for (int i = 2; Files.exists(path); i++) {
+            path = Path.of(name + "-" + i + ".json");
+        }
+        return path;
     }
 
     private static String escape(String s) {

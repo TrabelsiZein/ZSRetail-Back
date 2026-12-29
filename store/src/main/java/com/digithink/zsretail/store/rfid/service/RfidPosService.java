@@ -67,7 +67,8 @@ public class RfidPosService {
 		String address = RfidAddresses.normalise(remoteAddress);
 		PosMachine machine = machines.findByRequestAddress(address).orElse(null);
 		if (machine == null || machine.getReader() == null) {
-			throw new RfidException(Reason.NOT_READY, "This POS machine (" + address + ") has no reader.");
+			throw new RfidException(Reason.NOT_READY, RfidException.NO_READER_HERE, new String[] { "address", address },
+					"This POS machine (" + address + ") has no reader.");
 		}
 		RfidReadResult read = reads.readForRequest(remoteAddress);
 		RfidPosReadResult result = new RfidPosReadResult();

@@ -1,13 +1,24 @@
 package com.digithink.zsretail.core.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+/**
+ * The home cards of the day. 3.13.0, a store: without the right "Voir montants session", while a session of the day is
+ * not finally closed, the two amounts are not sent (null) and amountsHidden is true; the counts stay. A headoffice sends
+ * its answer as before, without amountsHidden.
+ */
 public class DashboardTodayDTO {
 
     private long todaySalesCount;
-    private double todaySalesAmount;
+    private Double todaySalesAmount;
     private long openSessionsCount;
     private long todayReturnsCount;
-    private double todayReturnsAmount;
+    private Double todayReturnsAmount;
     private long pendingTicketsCount;
+
+    /** True when the two amounts were not sent; absent from the answer otherwise. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean amountsHidden;
 
     public DashboardTodayDTO() {}
 
@@ -26,8 +37,8 @@ public class DashboardTodayDTO {
     public long getTodaySalesCount() { return todaySalesCount; }
     public void setTodaySalesCount(long todaySalesCount) { this.todaySalesCount = todaySalesCount; }
 
-    public double getTodaySalesAmount() { return todaySalesAmount; }
-    public void setTodaySalesAmount(double todaySalesAmount) { this.todaySalesAmount = todaySalesAmount; }
+    public Double getTodaySalesAmount() { return todaySalesAmount; }
+    public void setTodaySalesAmount(Double todaySalesAmount) { this.todaySalesAmount = todaySalesAmount; }
 
     public long getOpenSessionsCount() { return openSessionsCount; }
     public void setOpenSessionsCount(long openSessionsCount) { this.openSessionsCount = openSessionsCount; }
@@ -35,9 +46,12 @@ public class DashboardTodayDTO {
     public long getTodayReturnsCount() { return todayReturnsCount; }
     public void setTodayReturnsCount(long todayReturnsCount) { this.todayReturnsCount = todayReturnsCount; }
 
-    public double getTodayReturnsAmount() { return todayReturnsAmount; }
-    public void setTodayReturnsAmount(double todayReturnsAmount) { this.todayReturnsAmount = todayReturnsAmount; }
+    public Double getTodayReturnsAmount() { return todayReturnsAmount; }
+    public void setTodayReturnsAmount(Double todayReturnsAmount) { this.todayReturnsAmount = todayReturnsAmount; }
 
     public long getPendingTicketsCount() { return pendingTicketsCount; }
     public void setPendingTicketsCount(long pendingTicketsCount) { this.pendingTicketsCount = pendingTicketsCount; }
+
+    public Boolean getAmountsHidden() { return amountsHidden; }
+    public void setAmountsHidden(Boolean amountsHidden) { this.amountsHidden = amountsHidden; }
 }

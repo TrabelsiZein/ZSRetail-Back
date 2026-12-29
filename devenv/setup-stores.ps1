@@ -9,7 +9,6 @@ param([Parameter(Mandatory = $true)][ValidateSet('databases', 'register', 'seed'
 	[string[]]$Store = @('store-b', 'store-c'))
 . "$PSScriptRoot\api.ps1"
 
-$LicenseFile = Join-Path $DevRepo 'LicenseGenerator\license.json'
 
 switch ($Phase) {
 	'databases' {
@@ -78,7 +77,7 @@ SELECT 'families ' + CAST((SELECT COUNT(*) FROM item_family) AS varchar) + ', su
 			Invoke-DevSql $name $copy
 			# License (machine-bound, the same file as the other instances of this PC)
 			$token = Get-DevToken $name
-			Write-Output ("license upload: " + ((Send-DevLicense $name $token $LicenseFile) -join ' '))
+			Write-Output ("license upload: " + ((Send-DevLicense $name $token (Get-DevLicenseFile)) -join ' '))
 			$status = Invoke-DevApi $name GET '/license/status' $null $token
 			Write-Output "license status: $($status.Body.status)"
 			# A member function, required to enrol a member

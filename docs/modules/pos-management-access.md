@@ -344,7 +344,8 @@ Zein's five decisions of 2026-12-05.
   source), read again by the start, the end and every route change (`refreshVisit()` in the layout's `$route`
   watcher).
 - **The route guard** (`router/index.js`, after the till mode's rule, before the session check): during a visit a
-  till route (`meta.pos`) goes to the visitor's home, the admin home, without a message. A sale is never made under the
+  till route (`meta.pos`) goes to the visitor's home, the admin home (3.13.0: his landing page, the first page of his menu when he has
+  not the right of the home, `docs/frontend.md`), without a message. A sale is never made under the
   visitor's name. "Retour à la caisse" ends the visit before it goes to the till. A page the visitor has no right on
   (test round 2) opens the admin home with a toast ("Page non autorisée", `pos.posVisit.noRightTitle`, `noRightText`),
   the strip with it, never the bare "You are not authorized" page, which has neither; the visit goes on.

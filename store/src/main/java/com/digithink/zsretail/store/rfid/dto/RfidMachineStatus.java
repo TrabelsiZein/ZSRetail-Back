@@ -1,5 +1,7 @@
 package com.digithink.zsretail.store.rfid.dto;
 
+import java.util.Map;
+
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -29,4 +31,8 @@ public class RfidMachineStatus {
 
 	/** Why it cannot read (the message the read would answer); null when it can. */
 	private String message;
+
+	/** 3.13.0: the code of that refusal (RfidException) and its values, for the text in the language of the screen. */
+	private String code;
+	private Map<String, String> params;
 }

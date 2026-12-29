@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -13,8 +16,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.digithink.zsretail.core.model.LicenseRecord;
 import com.digithink.zsretail.core.model.enumeration.LicenseStatus;
+import com.digithink.zsretail.core.service.LicenseFile;
 import com.digithink.zsretail.core.service.LicenseService;
 import com.digithink.zsretail.core.service.MachineFingerprintService;
+import com.digithink.zsretail.core.service.MachineId;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -51,6 +56,13 @@ public class LicenseAPI {
         dto.setStatus(status.name());
         dto.setDaysUntilExpiry(daysLeft);
         dto.setMachineInstallationId(machineFingerprintService.getInstallationId());
+        dto.setMachineState(machineFingerprintService.getState().name());
+        MachineId machine = machineFingerprintService.getMachine();
+        if (machine != null) {
+            dto.setMachineSources(machine.getSources().stream().map(Enum::name).collect(Collectors.toList()));
+            // This address answers without a sign-in: a serial of the hardware is for who is signed in
+            dto.setMachineDiskSerial(isSignedIn() ? machine.getDiskSerial() : null);
+        }
         if (current != null) {
             dto.setCompany(current.getCompanyName());
             dto.setInstallationId(current.getInstallationId());
@@ -75,11 +87,16 @@ public class LicenseAPI {
             LicenseRecord saved = licenseService.uploadLicense(json);
             LicenseHistoryDTO result = LicenseHistoryDTO.from(saved);
             return ResponseEntity.ok(result);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
+        } catch (LicenseFile.Refused e) {
+            return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage(), e.getRefusal().name()));
         } catch (Exception e) {
-            return ResponseEntity.status(500).body(new ErrorResponse("Failed to upload license: " + e.getMessage()));
+            return ResponseEntity.status(500).body(new ErrorResponse("Failed to upload license: " + e.getMessage(), null));
         }
+    }
+
+    private static boolean isSignedIn() {
+        Authentication user = SecurityContextHolder.getContext().getAuthentication();
+        return user != null && user.isAuthenticated() && !(user instanceof AnonymousAuthenticationToken);
     }
 
     // ─── DTOs ─────────────────────────────────────────────────────────────────
@@ -91,7 +108,12 @@ public class LicenseAPI {
         private long daysUntilExpiry;
         private String company;
         private String installationId;
+        /** The ID of this machine, null while it is not known; {@code machineState} says why: READ, NOT_READ, UNUSABLE. */
         private String machineInstallationId;
+        private String machineState;
+        /** What the ID is made of: UUID, BOARD, and DISK when one of them proves nothing. */
+        private List<String> machineSources;
+        private String machineDiskSerial;
         private LocalDate issuedAt;
         private LocalDate expiresAt;
         private String uploadedAt;
@@ -129,6 +151,8 @@ public class LicenseAPI {
     @Data
     @AllArgsConstructor
     public static class ErrorResponse {
-        private String message;
+        private String error;
+        /** LicenseFile.Refusal: the front says it in the language of the screen (serverErrors.<code>). */
+        private String code;
     }
 }
