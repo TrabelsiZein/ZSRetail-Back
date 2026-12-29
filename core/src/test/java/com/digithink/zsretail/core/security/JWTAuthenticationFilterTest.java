@@ -95,6 +95,7 @@ class JWTAuthenticationFilterTest {
 		JSONObject body = new JSONObject(response.getContentAsString());
 		assertEquals(403, body.getInt("code"));
 		assertEquals(JWTAuthenticationFilter.HEAD_OFFICE_CASHIER_REFUSAL, body.getString("msg"));
+		assertEquals("HEAD_OFFICE_CASHIER", body.getString("reason"), "the login page says it in the screen's language");
 		assertFalse(body.has("token"));
 	}
 
@@ -174,6 +175,8 @@ class JWTAuthenticationFilterTest {
 			assertEquals(403, answer.getStatus());
 			JSONObject body = new JSONObject(answer.getContentAsString());
 			assertEquals("Incorrect login or password", body.getString("msg"), "the answer never says which");
+			assertEquals("WRONG_CREDENTIALS", body.getString("reason"), "one reason for a wrong login and a wrong password");
+			assertEquals(new java.util.TreeSet<>(Arrays.asList("code", "msg", "reason")), new java.util.TreeSet<>(body.keySet()), "nothing else in the answer");
 		}
 		assertEquals(Arrays.asList("LOGIN_OK", "LOGIN_REFUSED", "LOGIN_REFUSED"), log.codes());
 		assertEquals("cashier", log.rows.get(1).getUserLogin());

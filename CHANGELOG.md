@@ -140,6 +140,9 @@ The steps in detail:
   address. Same right, same filters.
 
 ### Fixes
+- **A refused sign-in says why by a word**: `POST /login` answers 403 with `reason` beside `code` and the English `msg`, `WRONG_CREDENTIALS`
+  (a wrong login, a wrong password, an inactive account: one answer, it never says which of the two) or `HEAD_OFFICE_CASHIER`. The login
+  page showed the English sentence under a French title; it now says it in the screen's language. `docs/modules/sign-in.md`.
 - **Docs: the landing page of a role without the home page's right** (front only, `docs/frontend.md`): one rule, `read:home` asked by the
   store's home page, no redirect loop. No change in the back end: ADMIN and RESPONSIBLE hold `read:home` since their creation.
 - **The store's home page no longer shows the day's amounts to everybody**: `GET /admin/dashboard/today` follows the rule of "Voir montants

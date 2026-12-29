@@ -226,7 +226,7 @@ closing, unknownRights, expected, waiting, waitingRoles}`; what is not known is 
   - Rôles: saving a role that loses rights names them, the users and the stores first ("Enregistrer quand même"); the till right has its
     own sentence.
   - Rôles: the store's own Roles page (`RoleManagement.vue`, `storeRoles`), with every right a store may have, whatever the headoffice's modules.
-  - Magasins: a block per store (`StoreUsersPreview.vue`): refused, to settle, roles, created, taken over, switched off, waiting for a closing,
+  - Magasins: a block per store (`StoreUsersPreview.vue`; the reason of its state, "Liste retenue" too, on the whole width under its name): refused, to settle, roles, created, taken over, switched off, waiting for a closing,
     unknown rights; "réactivé" beside a taken over account that was inactive, "tout de suite" beside a user switched off at once,
     "Liste retenue" with its reason on a store that holds its list. "Aperçu et validation" shows the same before the first sending; its
     question names the stores where a role loses rights and the administrators who will no longer be.
