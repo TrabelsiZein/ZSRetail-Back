@@ -328,9 +328,37 @@ headoffice sends its catalogue to its franchise stores.
 
 The first cases need two promotions in force at once with the same priority: a customer who runs one promotion at a time sees none of them.
 
+## The licence of each machine (3.13.0)
+
+A licence works on the one physical machine whose ID it has (`modules/licensing.md`): one per PC or server where ZS Retail is installed, not one per customer. A store and a headoffice on the
+same machine have the same ID: the same file, uploaded in each.
+
+**When a new one is needed**
+- A new installation.
+- **The update of an installation from any version before 3.13.0**: the ID is made another way, the licence in place is refused ("Ancien format"), even with years left.
+- Another PC, another motherboard, or another system disk on a PC whose Licence page says that the disk is used.
+- Not for the updates after 3.13.0: the ID does not change any more.
+
+**When to upload it**
+- *An update*: just after the first start of 3.13.0, **the store still closed**. The new ID is shown by 3.13.0 only, so the licence cannot be made before: plan the update when who makes the
+  licences can answer at once. Until the upload the POS does not sell and the stores' exchanges with a headoffice in this state wait (402 `no valid license`); nothing is lost.
+- *A new installation*: the day it is installed, not the day it opens. On PCs installed from one disk image too: one ID and one licence each.
+
+**How**: the administrator signs in, menu of the user > Licence > "Copier" beside "ID d'installation de cette machine", sends the ID. The file comes back
+(`license-<company>-<start of the ID>.json`), upload it on the same page. Another message than "Valide" says why.
+
+- *The page says that the hardware is not read yet*: wait a minute, open it again. If it stays, the log has the reason on the lines "Machine ID"; a licence already valid works meanwhile.
+- *"Autre machine" on a PC that had its licence the day before*: Windows may have answered badly at its start. The application reads the hardware again every minute by
+  itself: wait two minutes and press F5, no restart. If it stays, the hardware has changed (motherboard, BIOS, or the system disk where it is used): a new licence.
+- *"Clé de vérification absente"*: the WAR was built without the licence's public key; the licence is not at fault. Install a WAR built on the PC of the deliveries
+  (the build now refuses to make a WAR without the key).
+- *"Ce PC ne donne ni UUID..."*: no licence can be made for that PC. Another PC, or the manufacturer's tool that writes the serials in its BIOS.
+- *Before giving ZS Retail a virtual machine*: its host must give each copy its own UUID.
+
 ## Upgrade from 3.12.0 to 3.13.0: the steps in order
 
-A new installation runs no script. No line to add in the outside file, no price that changes, nobody has to sign in again. One line shows a
+A new installation runs no script. No line to add in the outside file, no price that changes. **Every machine needs a new licence, and
+everybody signs in again once.** One line shows a
 new function, at a headoffice only, where it was decided: `companyinfo.enabled=true`, the company information of the stores
 (ParaFendri's headoffice file has it; `modules/store-company-info.md`; nothing in the stores; set the values once every store is updated: an older one does not receive them).
 What the version brings: `CHANGELOG.md`, 3.13.0, "What 3.13.0 brings, by topic".
@@ -345,9 +373,11 @@ What the version brings: `CHANGELOG.md`, 3.13.0, "What 3.13.0 brings, by topic".
    It ends with "3.13.0: APP_VERSION is 3.13.0." and `SELECT version FROM APP_VERSION` gives `3.13.0`. It stops, changing nothing, while
    `APP_VERSION` is not 3.12.0 or 3.13.0. It may run again. Without it the 3.13.0 WAR refuses to start.
 4. The 3.13.0 WAR of the installation's type and the 3.13.0 front, together, then start.
-5. **F5 on every POS**, then a sign-in and one sale on each. Nothing refuses a page of 3.12.0 this time: it goes on selling with the screens
+5. **The new licence, now**: the application is stopped until it is uploaded ("The licence of each machine", below). Sign in as the administrator, copy the ID
+   of the Licence page, have the licence made, upload it: the page says "Valide".
+6. **F5 on every POS**, then a sign-in and one sale on each. Nothing refuses a page of 3.12.0 this time: it goes on selling with the screens
    of before, so nobody sees that a POS was forgotten.
-6. At the headoffice, F5 too, then the page "Magasins": every store updated is seen again, with its version.
+7. At the headoffice, F5 too, then the page "Magasins": every store updated is seen again, with its version.
 
 Why the headoffice first: a store of 3.13.0 sends the name of each line's promotion with its tickets. A headoffice of 3.12.0 does not keep it, and
 the tickets received meanwhile show the promotion's code only. A store of 3.12.0 works with a headoffice of 3.13.0. Switch on
@@ -369,7 +399,7 @@ Read `SELECT version FROM APP_VERSION` first, never the version one remembers. T
 | 3.10.0 | 3.11.0, 3.12.0, 3.13.0 |
 | 3.11.0 | 3.12.0, 3.13.0 |
 | 3.12.0 | 3.13.0 |
-| 3.13.0, before 2026-12-29 | 3.13.0 again (the French release notes were completed that day; the tables of the company information of the stores at a headoffice) |
+| 3.13.0, before 2026-12-29 | 3.13.0 again (the French release notes were completed that day; the tables of the company information of the stores at a headoffice); its licence is refused too |
 
 - One backup before the first script, the application stopped until the last one. Only the 3.13.0 WAR and front are installed, not those
   of the versions in between.

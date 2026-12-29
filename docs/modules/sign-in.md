@@ -10,6 +10,9 @@ Steps 1 and 2 of the rights of the API. Step 3, the right of each address that c
 - The row says for which installation it was made (a print of the machine and of the database's name). **A database copied or
   restored elsewhere makes a new key**: a sign-in of one is worth nothing on the other. Restored on the same machine under the same
   name: the same key.
+- **3.13.0: the ID of the machine is made another way (`licensing.md`), so the first start after the update makes a new key: everybody signs in again once**, as for a copied
+  database. A POS page left open goes to the login page and keeps its ticket for the same user. While the hardware is not read (Windows starting), the key in
+  place is kept and compared at the next start; a database without a key gets one, replaced at the first start that knows the machine.
 - Two starts at the same moment make one key (a strict insert, then a read).
 - To sign everybody out of an installation: delete the row and restart.
 

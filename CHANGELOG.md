@@ -39,6 +39,11 @@ From the headoffice:
 12. **The company information of the stores**: name, logo, matricule fiscal, bank... set once for every store. Hidden without
     `companyinfo.enabled=true` at the headoffice.
 
+Licence:
+
+13. **A licence works on one physical machine.** Its ID is made of the hardware (UUID and motherboard), no longer of values copied with a disk: PCs
+   installed from one image each need their own. Every machine needs a new licence at the update.
+
 ### Before deployment (a database at 3.12.0)
 In order and in detail: `docs/deploy-note.md`, "Upgrade from 3.12.0 to 3.13.0". An older database: the table of scripts of the same document.
 1. **A backup**, then **the script before the WAR** on each installation: `db/3.13.0/update.sql` (sqlcmd `-I -f 65001 -b`; in SSMS open it as UTF-8), then
@@ -46,7 +51,10 @@ In order and in detail: `docs/deploy-note.md`, "Upgrade from 3.12.0 to 3.13.0". 
    or 3.13.0. It may run any number of times.
 2. **The headoffice first, then every store.** A headoffice of 3.12.0 does not keep the promotion names a 3.13.0 store sends.
 3. **Every POS page reloaded (F5)** after the update of its store: a page of 3.12.0 still sells, with the screens of before.
-4. **Nothing else to do**: no configuration key to add (`companyinfo.enabled=true` at a headoffice only to show the new page), no price that changes, nobody has to sign in again.
+4. **A new licence for each machine, during the update**: the ones of before are refused and the application stays stopped until the new one is
+   uploaded. The ID it is made with is shown by the Licence page of 3.13.0 only: have who makes the licences at hand. `docs/deploy-note.md`, "The licence of each machine".
+5. **Everybody signs in again once.**
+6. **Nothing else to do**: no configuration key to add (`companyinfo.enabled=true` at a headoffice only to show the new page), no price that changes.
 
 The steps in detail:
 
@@ -82,6 +90,20 @@ The steps in detail:
   printed badge as `AB12&c!D34` could not be given to a user. One user per code, as before; the codes stored before stay valid, and a
   user whose code is outside the rule can be edited. Refusals coded: `BADGE_CODE_FORMAT` (`min`, `max`) and `BADGE_CODE_TAKEN` (`username`).
   `docs/modules/badge-permissions.md`, "The badge is a credential".
+- **The licence works on one physical machine.** The ID of a machine is made of its hardware: the UUID of the PC and the serial of its motherboard; the serial of the system
+  disk in the place of one that proves nothing ("To be filled by O.E.M.", all 0). Before, two values of Windows, the same on every PC cloned from one disk. A
+  read that fails is tried again and never makes another ID; meanwhile a valid licence goes on. The licence file has a version (2), signed;
+  **the ones of before are refused** (`OLD_FORMAT`). New statuses `OTHER_MACHINE`, `OLD_FORMAT`, `BAD_SIGNATURE`, `MACHINE_UNUSABLE` (before, all "expired"); the refusals of
+  an upload are coded (`LICENSE_...`), an expired file is refused too. The signed file counts, no longer the columns of `license_record`: a date changed in the
+  database changes nothing. `GET /license/status`: `machineState`, `machineSources`, `machineDiskSerial`. The key of the sign-ins follows the ID: a new one at the first
+  start, everybody signs in again once. `LicenseGenerator`: same arguments, a file named after the company and the machine, never written over. `docs/modules/licensing.md`.
+  After its review (2026-12-29): **an ID that is not the one of the licence in place is read again every minute**, and the licence is valid again by itself, without a
+  restart, when Windows had answered badly at its start (a really different machine stays refused); the start waits 60 seconds in all for Windows, never more; a
+  system disk Windows cannot name (mirror, dynamic disk) counts as a disk that proves nothing, the one good value alone is the ID; more factory values in the lists
+  (`11111111-2222-...`, `00112233-4455-...`, one byte repeated, "Type2 - Board Serial Number", "Unknow"), before any licence is given; **the packaging of the two WARs
+  fails without `license/public_key.pem`**, and a WAR without it has its own status `KEY_MISSING`, never "signature"; the upload is one transaction; the signature is
+  checked with a JSON mapper of `LicenseFile`'s own; `LicenseGenerator` keeps a local register (`licences-given.tsv`, not in git) and warns, without refusing, of an ID
+  already given to another company.
 - **The badge scan history is read by `POST /badge/scan-history`**, no longer by GET: the code searched is in the body `{badgeCode}`, never in an
   address. Same right, same filters.
 

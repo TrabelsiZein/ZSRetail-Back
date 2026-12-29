@@ -151,7 +151,7 @@ class AppConfigAPITest {
 		initOwnership.setAccessible(true);
 		initOwnership.invoke(mode);
 
-		LicenseService license = new LicenseService(null, null, null) {
+		LicenseService license = new LicenseService(null, null) {
 			@Override
 			public LicenseStatus getStatus() {
 				return LicenseStatus.WARNING;

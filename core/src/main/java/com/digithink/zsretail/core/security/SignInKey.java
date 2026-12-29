@@ -34,13 +34,17 @@ import lombok.extern.log4j.Log4j2;
  * <p>
  * A store is often installed from a copy of another one's database: the row says which installation it was made for (this
  * machine and the database's name). At a start where it is another one, a new key is made, so two stores never share one;
- * everybody signs in once more there. A new key on purpose (a stolen one): delete the row and start again.
+ * everybody signs in once more there. The machine is known by the ID of the licence: 3.13.0 makes it another way, so its first
+ * start makes a new key too. While the hardware cannot be read ({@link MachineFingerprintService}) nothing says that it is another
+ * installation: the key of the database is kept, the next start compares. A new key on purpose (a stolen one): delete the row and start again.
  */
 @Component
 @Log4j2
 public class SignInKey {
 
 	private static final int BYTES = 32;
+	/** Made while the machine was not known: the first start that knows it makes the key of the installation. */
+	private static final String NOT_KNOWN = "not known";
 
 	private final SignInKeyRepository rows;
 	private final ObjectProvider<AppVersionGuard> versionGuard;
@@ -76,11 +80,13 @@ public class SignInKey {
 		}
 		String here = here();
 		SignInKeyRow row = rows.findById(SignInKeyRow.ONLY_ID).orElse(null);
-		if (row == null || !here.equals(row.getMadeFor())) {
+		if (row != null && here == null) {
+			log.warn("Sign-in key: the machine is not known yet, the key of the database is kept");
+		} else if (row == null || !here.equals(row.getMadeFor())) {
 			String copiedFrom = row == null ? null : row.getMadeFor();
-			row = make(copiedFrom, here);
-			log.info(copiedFrom != null ? "Sign-in key: this database comes from another installation, a new key was made; everybody signs in"
-					+ " again once" : "Sign-in key made for this installation; everybody signs in again once");
+			row = make(copiedFrom, here == null ? NOT_KNOWN : here);
+			log.info(copiedFrom != null ? "Sign-in key: this database comes from another installation, or its machine has a new ID (3.13.0): a new"
+					+ " key was made; everybody signs in again once" : "Sign-in key made for this installation; everybody signs in again once");
 		}
 		key = Base64.getDecoder().decode(row.getSecret());
 	}
@@ -101,8 +107,12 @@ public class SignInKey {
 				.orElseThrow(() -> new IllegalStateException("The sign-in key could not be kept in the database (sign_in_key)."));
 	}
 
-	/** This installation: the machine (as the licence knows it) and the name of its database, digested. */
+	/** This installation: the machine (as the licence knows it) and the name of its database, digested; null: the machine is not known. */
 	private String here() {
+		String id = machine.getInstallationId();
+		if (id == null) {
+			return null;
+		}
 		String database;
 		try (Connection connection = dataSource.getConnection()) {
 			database = connection.getCatalog();
@@ -111,7 +121,7 @@ public class SignInKey {
 		}
 		try {
 			byte[] digest = MessageDigest.getInstance("SHA-256").digest(
-					(machine.getInstallationId() + "|" + String.valueOf(database).toLowerCase()).getBytes(StandardCharsets.UTF_8));
+					(id + "|" + String.valueOf(database).toLowerCase()).getBytes(StandardCharsets.UTF_8));
 			return Base64.getEncoder().encodeToString(digest);
 		} catch (GeneralSecurityException e) {
 			throw new IllegalStateException(e);
