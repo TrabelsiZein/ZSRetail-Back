@@ -159,6 +159,10 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.12.0, the new promotion offers: the record gained promotion.new-offers.enabled (core's application.properties says false, no
  * file of configs/ has the line): one key more and "false" in every configuration.
+ * <p>
+ * 3.13.0, ParaFendri's go-live: the lines of its two files alone changed (the store: promotions, loyalty, payment methods and
+ * sellers HEAD_OFFICE, four modules off, the head office's address in its Tomcat; the head office: payment methods, sellers,
+ * settings of the stores and new promotion offers on); every other configuration unchanged.
  */
 class ConfigurationKeysProofTest {
 

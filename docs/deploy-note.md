@@ -280,7 +280,7 @@ changes for each installation: `CHANGELOG.md`, 3.7.0, "Before deployment".
 
 ## Upgrade from 3.11.0 to 3.12.0: the steps in order
 
-An older database first runs the scripts of the versions in between, in order (the delivery's `db/` has them from 3.4.0 on), each followed by its version check. A new installation runs no script.
+An older database first runs the scripts of the versions in between, in order (the delivery's `db/` has them from 3.4.0 on; the table of "Upgrade from 3.12.0 to 3.13.0" below), each followed by its version check. A new installation runs no script.
 
 **Before the day**
 1. Tell the customer: everybody signs in again once; `admin` and `responsible` may be asked to choose a password (they keep it safe);
@@ -327,6 +327,57 @@ headoffice sends its catalogue to its franchise stores.
 | The return of a ticket with a ticket discount of an amount | goods 200, stamp 1, 30 off | 170.149 | 170.000 | the stamp is no longer given back in part |
 
 The first cases need two promotions in force at once with the same priority: a customer who runs one promotion at a time sees none of them.
+
+## Upgrade from 3.12.0 to 3.13.0: the steps in order
+
+A new installation runs no script. No new line in the outside file, no new right, no price that changes, nobody has to sign in again.
+What the version brings: `CHANGELOG.md`, 3.13.0, "What 3.13.0 brings, by topic".
+
+**The headoffice first, then every store, the store closed**
+1. In a store: put the tickets in progress on hold, count or close the sessions as usual. A cart in progress is lost.
+2. Stop the application, then **back up the database**. No backup, no script.
+3. **The script before the WAR**: `db/3.13.0/update.sql`, the same on a store and on a headoffice (in SSMS open it as UTF-8):
+   ```
+   sqlcmd -S <server> -U <login> -d <database> -I -f 65001 -b -i update.sql
+   ```
+   It ends with "3.13.0: APP_VERSION is 3.13.0." and `SELECT version FROM APP_VERSION` gives `3.13.0`. It stops, changing nothing, while
+   `APP_VERSION` is not 3.12.0 or 3.13.0. It may run again. Without it the 3.13.0 WAR refuses to start.
+4. The 3.13.0 WAR of the installation's type and the 3.13.0 front, together, then start.
+5. **F5 on every POS**, then a sign-in and one sale on each. Nothing refuses a page of 3.12.0 this time: it goes on selling with the screens
+   of before, so nobody sees that a POS was forgotten.
+6. At the headoffice, F5 too, then the page "Magasins": every store updated is seen again, with its version.
+
+Why the headoffice first: a store of 3.13.0 sends the name of each line's promotion with its tickets. A headoffice of 3.12.0 does not keep it, and
+the tickets received meanwhile show the promotion's code only. A store of 3.12.0 works with a headoffice of 3.13.0. Switch on
+"Regrouper les variantes dans l'écran de caisse" from the headoffice only once the stores are updated: a store of 3.12.0 does not know this setting
+and refuses it.
+
+### From an older version: the scripts to run
+
+Read `SELECT version FROM APP_VERSION` first, never the version one remembers. Then run each script of the row, **in this order, none left out**
+(`db/<version>/update.sql`), with the version check after each one. **3.9.1 is a version of its own, between 3.9.0 and 3.10.0.**
+
+| The database is at | Scripts to run, in this order |
+|---|---|
+| 3.6.0 | 3.7.0, 3.8.0, 3.9.0, 3.9.1, 3.10.0, 3.11.0, 3.12.0, 3.13.0 |
+| 3.7.0 | 3.8.0, 3.9.0, 3.9.1, 3.10.0, 3.11.0, 3.12.0, 3.13.0 |
+| 3.8.0 | 3.9.0, 3.9.1, 3.10.0, 3.11.0, 3.12.0, 3.13.0 |
+| 3.9.0 | 3.9.1, 3.10.0, 3.11.0, 3.12.0, 3.13.0 |
+| 3.9.1 | 3.10.0, 3.11.0, 3.12.0, 3.13.0 |
+| 3.10.0 | 3.11.0, 3.12.0, 3.13.0 |
+| 3.11.0 | 3.12.0, 3.13.0 |
+| 3.12.0 | 3.13.0 |
+| 3.13.0, before 2026-12-29 | 3.13.0 again (the French release notes were completed that day) |
+
+- One backup before the first script, the application stopped until the last one. Only the 3.13.0 WAR and front are installed, not those
+  of the versions in between.
+- A script refuses a database that is not at the version before its own: it stops and changes nothing. Do not go on with the next one.
+- **A database that received a script before its version was closed runs that script again first**, while `APP_VERSION` is still that
+  version: the next script does not see what is missing, and afterwards the older one is refused. Two known cases: ZEN's package 3.7.0 of
+  2026-12-09 (run 3.7.0 again, then 3.8.0...), and any database with an early 3.12.0 (run 3.12.0 again, then 3.13.0).
+- Read "Before deployment" in `CHANGELOG.md` for **each version passed**, not 3.13.0's only: that is where the lines of the outside file and
+  what the users notice are. From before 3.12.0, "Upgrade from 3.11.0 to 3.12.0" above applies too: everybody signs in again, some prices change,
+  and a POS page not reloaded is refused.
 
 ## Rollback from 2.3.0 to 2.2.2
 
@@ -426,7 +477,7 @@ Tested on H2: `ItemDiscountsRoundTripTest`, the methods `restored...`, run these
 
 ## The sellers managed from the headoffice (3.12.0, ZEN)
 
-Hidden by default; `docs/modules/sellers.md`, "Sellers from the headoffice". No file of `configs/customers` has the lines.
+Hidden by default; `docs/modules/sellers.md`, "Sellers from the headoffice". In `configs/customers` only ParaFendri's two files have the lines (3.13.0).
 
 1. **The headoffice**: `db/3.12.0/update.sql` (again on a database already at 3.12.0), the WAR, `seller.enabled=true` in its outside file, a
    restart. Users already signed in sign out and in again to see the menu.
@@ -443,8 +494,8 @@ To go back: `LOCAL` (or no line) and a restart; the store keeps the sellers it h
 
 Only for a network that wants it, and **hidden by default**: two lines give it to a customer, `paymentmethod.enabled=true` in the head
 office's outside file and `ownership.payment-methods=HEAD_OFFICE` in the file of each store that must follow. Without the first one the
-head office shows nothing of it and sends nothing; a store without the second one changes nothing. No file of `configs/customers` has
-them: **ZEN does not receive this function until it is decided**. Follow this order; do not write the line on every store at once.
+head office shows nothing of it and sends nothing; a store without the second one changes nothing. In `configs/customers` only
+ParaFendri's two files have them (3.13.0): **ZEN does not receive this function until it is decided**. Follow this order; do not write the line on every store at once.
 
 1. **Prepare the head office** (3.12.0, script and WAR): write `paymentmethod.enabled=true` in its outside file and restart it. **Users
    already signed in must sign out and in again to see the new menu.** In Paramètres › Modes de paiement: create or correct every

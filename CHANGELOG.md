@@ -4,15 +4,46 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
-## 3.13.0 — closed 2026-12-27 (branch `release/3.13.0`, tag `v3.13.0`, opened from tag `v3.12.0` on 2026-12-26)
+## 3.13.0 — closed 2026-12-27, completed 2026-12-29 (branch `release/3.13.0`, tag `v3.13.0`, opened from tag `v3.12.0` on 2026-12-26)
 
-### After the tag `v3.13.0` (not in it)
-- **A badge code takes every visible ASCII character** (0x21 to 0x7E, no space), 6 to 50 characters: before, letters, digits and hyphens only, so a
-  printed badge as `KTR7B3&m!wD5` could not be given to a user. One user per code, as before; the codes stored before stay valid, and a
-  user whose code is outside the rule can be edited. Refusals coded: `BADGE_CODE_FORMAT` (`min`, `max`) and `BADGE_CODE_TAKEN` (`username`).
-  `docs/modules/badge-permissions.md`, "The badge is a credential".
-- **The badge scan history is read by `POST /badge/scan-history`**, no longer by GET: the code searched is in the body `{badgeCode}`, never in an
-  address. Same right, same filters.
+### What 3.13.0 brings, by topic
+Asked by ZEN:
+1. **One tile per article in the POS screen**, its sizes and colours in a window. Off until "Regrouper les variantes dans l'écran de
+   caisse" is switched on (Configuration générale, Comportement POS); a headoffice can switch it on for its stores.
+2. **The choice of a variant (first, second) is never shown** in the POS, on the tickets, on the labels and in the store orders. It stays on the item card.
+
+Badges and users:
+
+3. **A badge code may contain signs** (& ! % # $...), 6 to 50 characters, no space. ParaFendri's printed badges need it.
+4. **A badge scanned on the "Mot de passe" side** of "Gestion", of the window that takes the drawer and of the login page is read as a badge.
+5. **A user who has an open session** is switched off only after a question that names the session and its POS machine.
+
+Screens:
+
+6. **The details of a ticket, a return, an invoice and a session** in one design, in the stores and at the headoffice.
+7. **The sellers of the headoffice**: the state of each seller in each store. After one change only that seller waits.
+
+Languages:
+
+8. **Arabic**: the amounts, the dates and the rows read in the right direction. The texts still in English are in the three languages, and
+   a date is written the same way on every PC.
+
+Corrections:
+
+9. **The server does not answer**: the page says it, no longer "Licence requise" nor "mot de passe invalide".
+10. **The ticket details of the headoffice**: each line has its seller and the name of its promotion.
+11. **The ERP jobs page** writes the real schedule of each job.
+
+### Before deployment (a database at 3.12.0)
+In order and in detail: `docs/deploy-note.md`, "Upgrade from 3.12.0 to 3.13.0". An older database: the table of scripts of the same document.
+1. **A backup**, then **the script before the WAR** on each installation: `db/3.13.0/update.sql` (sqlcmd `-I -f 65001 -b`; in SSMS open it as UTF-8), then
+   the 3.13.0 WAR of the installation's type and the 3.13.0 front, together. It stops, changing nothing, while `APP_VERSION` is not 3.12.0
+   or 3.13.0. It may run any number of times.
+2. **The headoffice first, then every store.** A headoffice of 3.12.0 does not keep the promotion names a 3.13.0 store sends.
+3. **Every POS page reloaded (F5)** after the update of its store: a page of 3.12.0 still sells, with the screens of before.
+4. **Nothing else to do**: no new configuration key, no new right, no price that changes, nobody has to sign in again.
+
+The steps in detail:
 
 ### Features
 - **The variants grouped by article in the POS screen** (ZEN), setting `POS_GROUP_VARIANTS`, off by default, a store only, also sent by the
@@ -31,6 +62,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - **A user who has an open session is not switched off without a word** (store): `PUT /user-account/{id}` answers 409 `USER_HAS_OPEN_SESSION` with the
   session, its opening and its POS machine, until it is sent again with `openSessionConfirmed: true`. The event says that a session was open, and which
   one. `docs/modules/sign-in.md`.
+- **A badge code takes every visible ASCII character** (0x21 to 0x7E, no space), 6 to 50 characters: before, letters, digits and hyphens only, so a
+  printed badge as `AB12&c!D34` could not be given to a user. One user per code, as before; the codes stored before stay valid, and a
+  user whose code is outside the rule can be edited. Refusals coded: `BADGE_CODE_FORMAT` (`min`, `max`) and `BADGE_CODE_TAKEN` (`username`).
+  `docs/modules/badge-permissions.md`, "The badge is a credential".
+- **The badge scan history is read by `POST /badge/scan-history`**, no longer by GET: the code searched is in the body `{badgeCode}`, never in an
+  address. Same right, same filters.
 
 ### Fixes
 - **The POS search by article asks SQL Server for 1 MB of memory, no more 66.7 MB** (it used 1): on a server short of memory it waited
@@ -47,6 +84,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 - `db/3.13.0/update.sql`, section `pos-variants`: the index `ix_item_pos_article` on `item (name, nav_item_no)`, for that search.
 - `db/3.13.0/update.sql`: the version check (3.12.0 / 3.13.0), a `release-notes` section and `APP_VERSION` 3.13.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
+
+### Config
+- No new key. `configs/customers/parafendri-store.properties`: promotions, loyalty, payment methods and sellers from the headoffice, RFID, warranties,
+  communication and the choice of the customer in the POS off, the headoffice's address in its Tomcat form (`/zsretailws`).
+  `parafendri-headoffice.properties`: the payment methods, the sellers, the settings of the stores and the new promotion offers on. `docs/deploy-note.md` has the
+  upgrade from 3.12.0 and the scripts to run from each version since 3.6.0.
 
 ### Build
 - Version 3.13.0 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.13.0`.

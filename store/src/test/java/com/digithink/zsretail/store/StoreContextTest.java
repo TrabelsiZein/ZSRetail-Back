@@ -19,6 +19,7 @@ import com.digithink.zsretail.core.support.WholeContext;
 import com.digithink.zsretail.store.holink.controller.PaymentMethodStateAPI;
 import com.digithink.zsretail.store.holink.service.PaymentMethodListWriter;
 import com.digithink.zsretail.store.holink.service.PaymentMethodsDownHandler;
+import com.digithink.zsretail.store.holink.service.SellersDownHandler;
 
 /** 3.12.0: every bean of the store application, created together ({@link WholeContext}). */
 class StoreContextTest {
@@ -58,9 +59,18 @@ class StoreContextTest {
 	}
 
 	@Test
-	@DisplayName("A store that decides itself (ParaFendri): every bean is created, none of the head office's payment methods")
+	@DisplayName("A store that decides itself (ZEN's own store): every bean is created, none of the head office's payment methods")
 	void storeThatDecides() {
-		WholeContext.of(StoreApplication.class, "store", "parafendri-store.properties", folder, context -> each(context, 0));
+		WholeContext.of(StoreApplication.class, "store", "zen-own-store.properties", folder, context -> each(context, 0));
+	}
+
+	@Test
+	@DisplayName("3.13.0: ParaFendri's store file as it is (payment methods and sellers HEAD_OFFICE): every bean is created, theirs too")
+	void parafendriFollows() {
+		WholeContext.of(StoreApplication.class, "store", "parafendri-store.properties", folder, context -> {
+			each(context, 1);
+			assertEquals(1, context.getBeanNamesForType(SellersDownHandler.class).length);
+		});
 	}
 
 	private static void each(ConfigurableApplicationContext context, int expected) {

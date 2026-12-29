@@ -23,7 +23,7 @@ import com.digithink.zsretail.support.Installations;
 class RfidKeyTest {
 
 	private static final String KEY = "rfid.enabled";
-	/** 3.7.0 (03dc6685): ParaFendri's store file says rfid.enabled=true, the one file of configs/ with RFID on. */
+	/** 3.13.0: ParaFendri's store file says rfid.enabled=false (true from 3.7.0 to 3.12.0). */
 	private static final String PARAFENDRI_STORE = "customers/parafendri-store.properties";
 	static final String ZEN_OWN_STORE = "customers/zen-own-store.properties";
 
@@ -57,10 +57,10 @@ class RfidKeyTest {
 
 	@Test
 	@DisplayName("Every file of configs/ (EMTOP, Happyness, dev, rehearsal, customers): RFID off, no line, but ParaFendri's"
-			+ " store (3.7.0, rfid.enabled=true) and ZEN's own store (3.7.0, step Z1): on")
+			+ " store (3.13.0: the line says false) and ZEN's own store (3.7.0, step Z1): on")
 	void everyFileOff() throws Exception {
 		for (String file : Installations.machineFiles()) {
-			if (PARAFENDRI_STORE.equals(file) || ZEN_OWN_STORE.equals(file)) {
+			if (ZEN_OWN_STORE.equals(file)) {
 				assertEquals("true", Installations.file(Installations.MACHINES.resolve(file)).getProperty(KEY), file);
 				MockEnvironment env = Installations.machine(file);
 				assertTrue(NodeOwnership.isRfidSet(env), file);
@@ -68,7 +68,8 @@ class RfidKeyTest {
 				assertTrue(TestModes.of(env).isRfidEnabled(), file);
 				continue;
 			}
-			assertFalse(Installations.file(Installations.MACHINES.resolve(file)).containsKey(KEY), file);
+			assertEquals(PARAFENDRI_STORE.equals(file) ? "false" : null,
+					Installations.file(Installations.MACHINES.resolve(file)).getProperty(KEY), file);
 			assertOff(Installations.machine(file), file);
 		}
 		assertTrue(Installations.machineFiles().contains(PARAFENDRI_STORE));

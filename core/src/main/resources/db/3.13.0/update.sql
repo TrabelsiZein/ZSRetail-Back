@@ -1,5 +1,6 @@
 -- ============================================================
--- Version 3.13.0 (in progress) — the version check, the release notes, the index of the POS search by article, the version
+-- Version 3.13.0 (closed 2026-12-27, release notes completed 2026-12-29) — the version check, the release notes, the index of
+-- the POS search by article, the version
 -- ============================================================
 -- Deployment order (a database at 3.12.0; CHANGELOG.md, 3.13.0, "Before deployment"):
 --   1) Bring the database to 3.12.0 first (db/3.12.0/update.sql). This script stops, without changing anything, while
@@ -40,13 +41,18 @@ END
 GO
 
 -- >>> section release-notes
--- What the application shows of 3.13.0 (French), written again at each run. Empty until a step tells the users
--- something: each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
--- ('3.13.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
+-- What the application shows of 3.13.0 (French), from CHANGELOG.md at the close: deleted, then written again at each run
+-- (type 'NEW' | 'IMPROVE' | 'FIX').
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.13.0';
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.13.0', 'NEW', N'Écran de caisse : une seule tuile par article, ses tailles et couleurs dans une fenêtre. À activer dans Configuration générale › Comportement POS › « Regrouper les variantes dans l''écran de caisse ». Désactivé : rien ne change.'),
-('3.13.0', 'IMPROVE', N'Tailles et couleurs : le choix d''un article (« 1er choix », « 2e choix ») n''est plus affiché en caisse, sur les tickets et sur les étiquettes. Il reste visible dans la fiche article, colonne « Choix ».');
+('3.13.0', 'IMPROVE', N'Tailles et couleurs : le choix d''un article (« 1er choix », « 2e choix ») n''est plus affiché en caisse, sur les tickets et sur les étiquettes. Il reste visible dans la fiche article, colonne « Choix ».'),
+('3.13.0', 'IMPROVE', N'Badges : le code d''un badge peut contenir des caractères spéciaux (& ! % # $...), de 6 à 50 caractères, sans espace ni accent. Page Utilisateurs, onglet « Badge » : il suffit de scanner le badge. Si le badge est refusé, le message dit pourquoi : son format, ou l''utilisateur qui l''a déjà.'),
+('3.13.0', 'IMPROVE', N'Détails d''un ticket, d''un retour, d''une facture et d''une session : la même présentation partout. Les informations en haut, les lignes à gauche avec une recherche, les totaux toujours visibles à droite. Dans le ticket, un bouton affiche ou masque le HT, la TVA et le coût.'),
+('3.13.0', 'IMPROVE', N'Utilisateurs : désactiver un utilisateur qui a une session de caisse ouverte demande maintenant une confirmation. Le message donne la session, son ouverture et sa caisse, et dit ce qui va se passer.'),
+('3.13.0', 'IMPROVE', N'Vendeurs gérés par le headoffice : l''état de chaque vendeur dans chaque magasin. Après un changement, seul le vendeur changé est « En attente », les autres restent « Reçu ».'),
+('3.13.0', 'FIX', N'Badge scanné du côté « Mot de passe » (« Gestion », prise du tiroir, page de connexion) : il est lu comme un badge, là où les badges sont acceptés. Avant, il comptait comme un mot de passe erroné.'),
+('3.13.0', 'FIX', N'Application en arabe : les montants, les dates, les titres et les boutons se lisent dans le bon sens, à la caisse et dans les pages de gestion. Les textes qui restaient en anglais sont traduits.');
 GO
 -- <<< section release-notes
 

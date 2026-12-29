@@ -24,8 +24,9 @@ This folder holds every such file of the repository (code cleanup step 7: deploy
                              zen-headoffice and zen-store (3.1.0): the ZEN head office, configured as Happyness's with
                              erp.connector=zen (supply HEAD_OFFICE until step 9 of the item variants), and a store of
                              its network (erp.connector=none), every value a CHANGE_ME placeholder;
-                             parafendri-store (3.1.2): a store of a ParaFendri point de vente on the ERP as EMTOP's,
-                             erp.connector=parafendri (step 0: erp.sync.enabled=false), placeholders
+                             parafendri-headoffice and parafendri-store: the ParaFendri head office (catalogue only from the
+                             ERP, supplies no store) and a store of one of its points de vente, on the ERP too, its
+                             promotions, loyalty, payment methods and sellers from the head office (3.13.0), placeholders
   local\                     this PC's own files (e.g. test_happyness_ho.properties), never committed since
                              2026-10-11 (the Happyness head office moved to customers\happyness-headoffice); a file
                              committed here would be read by the tests, upgraded

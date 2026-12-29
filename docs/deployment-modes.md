@@ -210,7 +210,7 @@ from the type file, a file states the mode lines that preset gave, so every key 
 | `customers/store-prod.properties` | `store` | the customer without an ERP |
 | `customers/happyness-headoffice.properties` | `headoffice` + the catalogue only from the ERP, `erp.connector=happyness`, invoices from the ERP, no stock | the Happyness head office (was `local/happyness_ho.properties`, its own PC file, until 2026-10-11; `configs/local` is no longer in the repository) |
 | `customers/zen-headoffice.properties`, `customers/zen-store.properties` (3.1.0, item variants step 10) | `headoffice` as the Happyness head office with `erp.connector=zen` (supply `HEAD_OFFICE` until the live test of step 9b; the real installation `ERP`), `store` + the network lines with `erp.connector=none` | the ZEN head office and a store of its network, placeholders (`CHANGE_ME`) |
-| `customers/parafendri-store.properties` (3.1.1, ParaFendri step 0) | `store` + the NAV lines with `erp.connector=parafendri`, `erp.sync.enabled=false` | a store of a ParaFendri point de vente, placeholders (`CHANGE_ME`) |
+| `customers/parafendri-headoffice.properties`, `customers/parafendri-store.properties` | `headoffice` + the catalogue only from the ERP, supply `NONE`, no stock; `store` + the NAV lines with `erp.connector=parafendri`, promotions, loyalty, payment methods and sellers `HEAD_OFFICE` (3.13.0), sales to `ERP,HEAD_OFFICE` | the ParaFendri head office and a store of one of its points de vente, placeholders (`CHANGE_ME`) |
 
 "The NAV lines": catalogue, customers, supply `ERP`, sales to `ERP`, `erp.connector=emtop`. "The network lines": catalogue and supply
 `HEAD_OFFICE`, sales to `HEAD_OFFICE`.
@@ -418,7 +418,7 @@ the "Connect a store" procedure: `docs/modules/head-office.md`, "Head office lin
 
 | Key | Value | When absent |
 |---|---|---|
-| `headoffice.url` | Head office base URL including the context path, e.g. `http://localhost:888/zsretail/api`; a trailing slash is tolerated | no link (blank = absent) |
+| `headoffice.url` | Head office base URL including the context path: `http://<server>:<Tomcat's port>/zsretailws` for a head office in its Tomcat, `http://localhost:888/zsretail/api` for one run from the IDE or the dev scripts; a trailing slash is tolerated | no link (blank = absent) |
 | `headoffice.api-key` | The store's key, shown once on the head office Stores page | required when the URL is set |
 | `headoffice.heartbeat-interval-seconds` | Whole number, at least 1 | `60` |
 
