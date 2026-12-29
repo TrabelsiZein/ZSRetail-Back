@@ -3,6 +3,29 @@
 Gaps seen in the code and decided "not now". Each one names where it lives and what a fix would do; none is built.
 When one is taken, it moves to its module doc and the CHANGELOG, and leaves this file.
 
+## About forty store pages ask no right by their address (seen 2026-12-29, 3.13.0)
+
+Logged at the correction of the landing page; decided: no change now.
+
+**Where.** `src/router/index.js` (front): 41 store routes have `requiresAuth` but no `meta.resource`, so the router's guard
+(`canNavigate`) lets every signed-in person open them. The menu hides them by their right, an address typed by hand opens them:
+`admin-customers`, `admin-vendors`, `admin-sessions-history`, `tickets-history`, `purchase-history`, `purchase-new`,
+`admin-item-barcodes`, `admin-item-management`, `admin-item-categories`, `admin-item-sections`, `admin-statistics`,
+`admin-print-product-labels`, `admin-item-families`, `admin-item-subfamilies`, `admin-locations`, `admin-sales-prices`,
+`admin-sales-discounts`, `admin-promotions`, `admin-payment-methods`, `admin-quick-quantities`, `admin-invoices`,
+`admin-purchase-invoices`, `admin-general-setup`, `admin-erp-jobs`, `erp-job-statistics`, `admin-erp-communications`,
+`admin-returns`, `admin-data-import`, `admin-loyalty-member-functions`, `admin-loyalty-members`, `admin-loyalty-programs`,
+`admin-loyalty-transactions`, `admin-report-sales`, `admin-report-purchases`, `admin-report-stock`,
+`admin-report-stock-movements`, `admin-report-loyalty`, `admin-report-sessions`, `admin-report-promotions`,
+`admin-warranty-create`, `admin-warranty-list` (and `admin-license-expired`, open on purpose). The home page was one of them
+until 3.13.0 (`read:home`). The head office routes all ask their right. The API checks its own rights where it has some
+(`docs/modules/api-rights.md`); a page opened this way may still show data its calls do not refuse.
+
+**A fix would** give each route the `resource` and `action` of its menu entry (`src/navigation/vertical`, `user-menu.js`), after
+checking what a cashier opens from the till (the tickets and returns pages, the customers): those need the cashier's right or a
+till route of their own. `tools/router-guard-check.mjs` already tries every page of the menu with its right alone; it would also
+prove that a page is refused without it.
+
 ## Carried from 3.12.0
 
 Logged 2026-12-26, at the close of 3.12.0. None is built.
