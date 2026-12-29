@@ -208,6 +208,7 @@ POST /user-account/{id}/badge/generate | write:admin-users | write:admin-users o
 POST /user-account/{id}/badge/revoke | write:admin-users | write:admin-users or read:admin-headoffice-users
 POST /user-account/{id}/badge/reactivate | write:admin-users | write:admin-users or read:admin-headoffice-users
 DELETE /user-account/{id} | delete:admin-users | delete:admin-users or read:admin-headoffice-users
+POST /user-account/head-office-state/confirm | write:admin-users | -
 POST /app-roles | write:admin-roles | write:admin-roles or read:admin-headoffice-roles
 PUT /app-roles/{id} | write:admin-roles | write:admin-roles or read:admin-headoffice-roles
 DELETE /app-roles/{id} | delete:admin-roles | delete:admin-roles or read:admin-headoffice-roles

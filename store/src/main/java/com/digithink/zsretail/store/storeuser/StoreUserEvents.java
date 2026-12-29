@@ -11,6 +11,7 @@ import com.digithink.zsretail.core.eventlog.model.EventLogEntry;
 import com.digithink.zsretail.core.eventlog.service.EventLog;
 import com.digithink.zsretail.core.eventlog.service.NewEvent;
 import com.digithink.zsretail.core.model.UserAccount;
+import com.digithink.zsretail.core.service.OpenSessionOfUser;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
@@ -49,6 +50,30 @@ public class StoreUserEvents {
 		run(EventCode.USER_DISABLED, () -> eventLog.write(NewEvent.of(EventCode.USER_DISABLED).subject(user.getId(),
 				user.getUsername()).details("Utilisateur " + UserListWriter.label(user) + " désactivé : le headoffice l'avait demandé,"
 						+ " sa session de caisse est maintenant clôturée.")));
+	}
+
+	/** Switched off at once by the head office while they held an open session: it stays open. */
+	public void switchedOffNow(UserAccount user, OpenSessionOfUser.Held held) {
+		run(EventCode.USER_DISABLED, () -> eventLog.write(NewEvent.of(EventCode.USER_DISABLED).subject(user.getId(),
+				user.getUsername()).session(held.getSessionId(), held.getSessionNumber()).details("Utilisateur "
+						+ UserListWriter.label(user) + " désactivé tout de suite par le headoffice alors qu'une session de caisse était"
+						+ " ouverte à son nom : " + held.getSessionNumber() + (held.getPosMachine() == null ? ""
+								: ", poste de caisse « " + held.getPosMachine() + " »") + ". La session reste ouverte.")));
+	}
+
+	/** A list that would switch off every user of the head office here: held, nothing applied. Once for the same list. */
+	public void held(String version, int count) {
+		run(EventCode.USERS_HELD, () -> eventLog.write(NewEvent.of(EventCode.USERS_HELD).subject("USERS", "Utilisateurs")
+				.change(null, version).details("Liste du headoffice retenue (version " + version + ") : elle désactiverait les " + count
+						+ " utilisateurs actifs du headoffice de ce magasin. Rien n'est appliqué tant que l'administrateur du magasin"
+						+ " ne l'a pas confirmée sur la page Utilisateurs.")));
+	}
+
+	/** The store's administrator confirmed a held list: it is applied. */
+	public void heldConfirmed(String version, String by) {
+		run(EventCode.USERS_HELD, () -> eventLog.write(NewEvent.of(EventCode.USERS_HELD).subject("USERS", "Utilisateurs")
+				.change(version, "CONFIRMED").details("Liste du headoffice retenue (version " + version + ") confirmée par " + by
+						+ " : elle est appliquée, les utilisateurs du headoffice de ce magasin sont désactivés.")));
 	}
 
 	private void run(EventCode code, Runnable making) {

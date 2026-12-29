@@ -48,6 +48,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * addressed to it (docs/modules/store-users.md). As the sellers (HoSellerLists): nothing leaves before a user validated the list
  * once, then the version of each store's own list, told in the heartbeat answer, says what changed. The hash of a first password
  * goes only to a store that lacks it, by what that store told ({@link #load}): its version is told once the store told its users.
+ * A user is active only when the column says so, here as at a store's sign-in: an empty one is neither sent nor shown active.
  */
 @Service
 @ConditionalOnInstallation(Installation.HEAD_OFFICE_USERS)
@@ -109,19 +110,25 @@ public class HoStoreUserLists implements DownDomainProvider {
 			sent.add(new StoreUserListDTO.Role(role.getRoleKey(), role.getName(), role.getLabel(),
 					Boolean.TRUE.equals(role.getPosRole()), new ArrayList<>(role.getRights())));
 		}
-		List<HoUser> active = users.findByActiveTrue();
+		List<HoUser> all = users.findAll();
 		Map<Long, StoreTargets> stores = storesOf(targets.findAll());
 		Map<Long, StoreUserListDTO> contents = new HashMap<>();
 		for (Long storeId : storeIds) {
 			List<StoreUserListDTO.User> list = new ArrayList<>();
-			for (HoUser user : active) {
-				if (stores.getOrDefault(user.getId(), StoreTargets.all()).includes(storeId)) {
+			List<String> offNow = new ArrayList<>();
+			for (HoUser user : all) {
+				if (!stores.getOrDefault(user.getId(), StoreTargets.all()).includes(storeId)) {
+					continue;
+				}
+				if (Boolean.TRUE.equals(user.getActive())) {
 					list.add(new StoreUserListDTO.User(user.getUserKey(), user.getLogin(), user.getName(),
 							roleNames.get(user.getRoleId()), user.getBadgeNumber(), user.getBadgeCode(), user.getPasswordNumber(),
 							user.isMustChoose(), null));
+				} else if (Boolean.TRUE.equals(user.getOffNow())) {
+					offNow.add(user.getUserKey());
 				}
 			}
-			contents.put(storeId, StoreUserListDTO.of(sent, list));
+			contents.put(storeId, StoreUserListDTO.of(sent, list, offNow));
 		}
 		return contents;
 	}
@@ -246,7 +253,7 @@ public class HoStoreUserLists implements DownDomainProvider {
 		if (told != null && told.getRows() != null) {
 			Map<String, String> hashes = new HashMap<>();
 			users.findByActiveTrue().forEach(user -> hashes.put(user.getUserKey(), user.getPasswordHash()));
-			for (StoreUserPlan.Line line : StoreUserPlan.of(list, rolesOf(told), told.getRows()).getLines()) {
+			for (StoreUserPlan.Line line : StoreUserPlan.of(list, rolesOf(told), told.getRows(), store.getApiKeyHash()).getLines()) {
 				if (line.needsPassword()) {
 					line.getUser().setPasswordHash(hashes.get(line.getUser().getKey()));
 				}

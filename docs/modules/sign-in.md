@@ -49,6 +49,13 @@ Steps 1 and 2 of the rights of the API. Step 3, the right of each address that c
 3.13.0: a sign-in the server could not take (no answer, 404, 5xx) is no refusal: the login page says "Le serveur ne répond pas" until the
 next try (front `serverSilent`, `tools/server-stopped-check.mjs`).
 
+## An administrator's account (3.13.0)
+
+On every installation, only a user with the role ADMIN changes an account that has the role ADMIN: `PUT /user-account/{id}` (password, role,
+badge, active), its deletion and the three badge addresses answer **403 `ADMIN_ACCOUNT_ADMIN_ONLY`** `{username}` to anybody else, whatever the
+rights of their role (`UserAccountAPI.adminAccountRefused`, `UserAccountApiAccessTest`). Before, a role with `write:admin-users` could give the
+administrator a password of its own.
+
 ## Switching off a user who has an open session (3.13.0, store)
 
 `PUT /user-account/{id}` from active to inactive while the user holds an `OPENED` session: **409 `USER_HAS_OPEN_SESSION`**, nothing of the body

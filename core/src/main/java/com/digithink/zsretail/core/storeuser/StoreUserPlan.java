@@ -1,5 +1,7 @@
 package com.digithink.zsretail.core.storeuser;
 
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -10,9 +12,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO.RoleRow;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO.UserRow;
-import com.digithink.zsretail.core.link.dto.SellerListDTO;
 import com.digithink.zsretail.core.link.dto.StoreUserListDTO;
 import com.digithink.zsretail.core.seller.SellerListPlan;
 
@@ -22,6 +26,9 @@ import lombok.Getter;
  * 3.13.0: what a list of the head office does to the roles and the users of a store (docs/modules/store-users.md). The store
  * applies it; the head office runs the same rules on what the store told, to show the result before the list is validated. Nothing
  * is written here. Unlike the sellers, a user of the store the list does not have stays as they are: {@link #getToSettle}.
+ * <p>
+ * A list that would switch off every active user of the head office the store has is held ({@link #holds}): the store applies
+ * nothing of it until its administrator confirms.
  */
 @Getter
 public final class StoreUserPlan {
@@ -29,7 +36,10 @@ public final class StoreUserPlan {
 	public enum Kind {
 		/** Nobody has this login at the store: a new user, with the first password. */
 		CREATED,
-		/** The store's own user with the same login and the same name: the head office's from now on, history and password kept. */
+		/**
+		 * The store's own user with the same login and the same name: the head office's from now on, history and password kept. An
+		 * inactive one ({@link Line#reactivated}) starts as a new account: the head office's first password, not their old badge.
+		 */
 		TAKEN_OVER,
 		/** Already the head office's. */
 		KEPT,
@@ -53,9 +63,22 @@ public final class StoreUserPlan {
 			this.row = row;
 		}
 
-		/** The first password is to be written: a new account, or another one given since. Taken over: the store's stays. */
+		/** Taken over from an account that was inactive at the store: nobody used it, its old password and badge do not come back. */
+		public boolean reactivated() {
+			return kind == Kind.TAKEN_OVER && !row.isActive();
+		}
+
+		/**
+		 * The first password is to be written: a new account, an inactive one taken over, or a later one given since. An active user
+		 * taken over keeps the store's. Never an earlier one: a head office restored from a backup gives no old password again.
+		 */
 		public boolean needsPassword() {
-			return kind == Kind.CREATED || kind == Kind.KEPT && number(row.getPassword()) != user.getPasswordNumber();
+			return kind == Kind.CREATED || reactivated() || kind == Kind.KEPT && user.getPasswordNumber() > number(row.getPassword());
+		}
+
+		/** The badge the account had at the store goes: it is taken over inactive, and the head office's does not replace it. */
+		public boolean dropsOldBadge() {
+			return reactivated() && row.getBadgeMark() != null && !(badgeDecided() && badgeHolder == null);
 		}
 
 		/** The head office decided on the badge since the store's last one, refused or not. */
@@ -88,16 +111,30 @@ public final class StoreUserPlan {
 
 	private final List<RoleLine> roles = new ArrayList<>();
 	private final List<Line> lines = new ArrayList<>();
-	/** The head office's users the list does not have any more: inactive, once their open session is closed. */
+	/** The fewest active users of the head office a store has for a list that switches them all off to be held. */
+	public static final int HELD_FROM = 2;
+
+	/** The head office's users the list does not have any more: inactive, once their open session is closed, or at once ({@link #now}). */
 	private final List<UserRow> switchedOff = new ArrayList<>();
+	/** The keys the head office switched off at once. */
+	private final Set<String> offNow = new HashSet<>();
+	/** The active users of the head office the store has, without the ones who already wait for their closing. */
+	private int followed;
+	/** Among them, the ones this list switches off. */
+	private int followedOff;
 	/** The active users of the store the list does not know: they stay active. */
 	private final List<UserRow> toSettle = new ArrayList<>();
 
 	private StoreUserPlan() {
 	}
 
-	public static StoreUserPlan of(StoreUserListDTO list, Collection<RoleRow> storeRoles, Collection<UserRow> storeUsers) {
+	/** {@code secret}: the one of this store and its head office, for the marks of the badges ({@link #badgeMark}). */
+	public static StoreUserPlan of(StoreUserListDTO list, Collection<RoleRow> storeRoles, Collection<UserRow> storeUsers,
+			String secret) {
 		StoreUserPlan plan = new StoreUserPlan();
+		if (list.getOffNow() != null) {
+			plan.offNow.addAll(list.getOffNow());
+		}
 		Map<String, RoleRow> roleByName = new HashMap<>();
 		storeRoles.forEach(row -> roleByName.put(StoreUserRules.upper(row.getName()), row));
 		for (StoreUserListDTO.Role role : list.getRoles()) {
@@ -134,12 +171,42 @@ public final class StoreUserPlan {
 			}
 		}
 		for (UserRow row : storeUsers) {
-			if (row.isActive() && !concerned.contains(row) && !StoreUserRules.reservedLogin(row.getLogin())) {
+			if (!row.isActive() || StoreUserRules.reservedLogin(row.getLogin())) {
+				continue;
+			}
+			boolean counted = row.getKey() != null && !Boolean.TRUE.equals(row.getWaiting());
+			if (counted) {
+				plan.followed++;
+			}
+			if (!concerned.contains(row)) {
 				(row.getKey() == null ? plan.toSettle : plan.switchedOff).add(row);
+				if (counted) {
+					plan.followedOff++;
+				}
 			}
 		}
-		plan.checkBadges(storeUsers);
+		plan.checkBadges(storeUsers, secret);
 		return plan;
+	}
+
+	/** Switched off at once by the head office: inactive when the list is applied, whatever their session. */
+	public boolean now(UserRow row) {
+		return row.getKey() != null && offNow.contains(row.getKey());
+	}
+
+	/**
+	 * The list would switch off every active user of the head office this store has, {@link #HELD_FROM} or more, an empty list
+	 * included: more often a mistake at the head office (the wrong stores, a backup restored) than a decision, and the store would be
+	 * left with its administrator alone. The store applies nothing of it until its administrator confirms; a later list that leaves
+	 * one of them is applied as usual.
+	 */
+	public boolean holds() {
+		return followed >= HELD_FROM && followedOff == followed;
+	}
+
+	/** How many users a held list would switch off. */
+	public int heldCount() {
+		return followedOff;
 	}
 
 	/**
@@ -147,7 +214,7 @@ public final class StoreUserPlan {
 	 * it, unless they give it up in the same list (another badge, or switched off). A user refused keeps the badge they had, which
 	 * may refuse another one: looked at again until nothing changes.
 	 */
-	private void checkBadges(Collection<UserRow> storeUsers) {
+	private void checkBadges(Collection<UserRow> storeUsers, String secret) {
 		boolean again = true;
 		while (again) {
 			again = false;
@@ -158,13 +225,13 @@ public final class StoreUserPlan {
 				}
 			}
 			for (Line line : lines) {
-				if (line.row != null && line.badgeDecided() && line.badgeHolder == null) {
+				if (line.row != null && (line.reactivated() || line.badgeDecided() && line.badgeHolder == null)) {
 					givenUp.add(line.row);
 				}
 			}
 			for (Line line : lines) {
 				if (line.badgeDecided() && line.badgeHolder == null && line.user.getBadge() != null) {
-					String mark = badgeMark(line.user.getBadge());
+					String mark = badgeMark(secret, line.user.getBadge());
 					for (UserRow row : storeUsers) {
 						if (row != line.row && mark.equals(row.getBadgeMark()) && !givenUp.contains(row)) {
 							line.badgeHolder = row;
@@ -176,9 +243,28 @@ public final class StoreUserPlan {
 		}
 	}
 
-	/** What a store tells of a badge: enough to know the same one (whatever the capitals, as its database), never the code. */
-	public static String badgeMark(String badge) {
-		return badge == null || badge.trim().isEmpty() ? null : SellerListDTO.mark("badge:" + StoreUserRules.upper(badge));
+	/**
+	 * What a store tells of a badge: enough to know the same one (whatever the capitals, as its database), never the code. Keyed
+	 * (HMAC-SHA256, 16 characters) with the secret the store and its head office share ({@link StoreUserRules#markSecret}): who
+	 * reads what a store told cannot try badge codes against it without that secret, and two stores never tell the same mark.
+	 */
+	public static String badgeMark(String secret, String badge) {
+		if (badge == null || badge.trim().isEmpty()) {
+			return null;
+		}
+		try {
+			Mac mac = Mac.getInstance("HmacSHA256");
+			String key = secret == null || secret.isEmpty() ? "zsretail" : secret; // never an empty key: a store without one tells nobody
+			mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+			byte[] digest = mac.doFinal(("badge:" + StoreUserRules.upper(badge)).getBytes(StandardCharsets.UTF_8));
+			StringBuilder hex = new StringBuilder(16);
+			for (int i = 0; i < 8; i++) {
+				hex.append(Character.forDigit((digest[i] >> 4) & 0xF, 16)).append(Character.forDigit(digest[i] & 0xF, 16));
+			}
+			return hex.toString();
+		} catch (GeneralSecurityException e) {
+			throw new IllegalStateException("HmacSHA256 is not available", e);
+		}
 	}
 
 	public List<Line> lines(Kind kind) {
@@ -197,6 +283,10 @@ public final class StoreUserPlan {
 	}
 
 	private static int number(Integer value) {
+		return value == null ? 0 : value;
+	}
+
+	private static long number(Long value) {
 		return value == null ? 0 : value;
 	}
 }

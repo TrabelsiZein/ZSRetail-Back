@@ -102,10 +102,13 @@ public class UserAccount extends _BaseEntity implements UserDetails {
 	@Column(name = "head_office_key", length = 36)
 	private String headOfficeKey;
 
-	/** The number of the last first password of the head office dealt with: applied, or left for the user's own at the take over. */
+	/**
+	 * The number of the last first password of the head office dealt with (when it was given, in milliseconds): applied, or left for
+	 * the user's own at the take over. Only a later one is written.
+	 */
 	@JsonIgnore
 	@Column(name = "head_office_password")
-	private Integer headOfficePassword;
+	private Long headOfficePassword;
 
 	/** The number of the last decision of the head office on the badge applied here. */
 	@JsonIgnore

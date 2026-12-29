@@ -72,7 +72,7 @@ class HoStoreUserTablesTest {
 		List<String> ddl = hibernateDdl(UserAccount.class, AppRole.class);
 		String users = ddl.stream().filter(s -> s.startsWith("create table user_account ")).findFirst().get();
 		String roles = ddl.stream().filter(s -> s.startsWith("create table app_role ")).findFirst().get();
-		String[][] columns = { { "user_account", "head_office_key", "varchar(36)" }, { "user_account", "head_office_password", "int" },
+		String[][] columns = { { "user_account", "head_office_key", "varchar(36)" }, { "user_account", "head_office_password", "bigint" },
 				{ "user_account", "head_office_badge", "int" }, { "user_account", "password_to_choose", "bit" },
 				{ "user_account", "switch_off_waiting", "bit" }, { "app_role", "head_office_key", "varchar(36)" } };
 		for (String[] column : columns) {
@@ -81,6 +81,23 @@ class HoStoreUserTablesTest {
 			assertTrue(section().contains("if object_id(n'" + column[0] + "', n'u') is not null and col_length(n'" + column[0] + "', n'"
 					+ column[1] + "') is null alter table " + column[0] + " add " + definition + ";"), definition);
 		}
+	}
+
+	@Test
+	@DisplayName("A database that ran the section before the review's corrections gets the column of the switch-off at once and the"
+			+ " wider numbers of the passwords, each guarded: the section stays safe to run twice, on a store and on a head office")
+	void correctionsOfTheReview() throws Exception {
+		String section = section();
+		assertTrue(section.contains("if object_id(n'ho_user', n'u') is not null and col_length(n'ho_user', n'off_now') is null"
+				+ " alter table ho_user add off_now bit;"));
+		assertTrue(section.contains("if exists (select 1 from sys.columns where object_id = object_id(n'ho_user') and name ="
+				+ " n'password_number' and system_type_id = type_id(n'int')) alter table ho_user alter column password_number bigint not"
+				+ " null;"));
+		assertTrue(section.contains("if exists (select 1 from sys.columns where object_id = object_id(n'user_account') and name ="
+				+ " n'head_office_password' and system_type_id = type_id(n'int')) alter table user_account alter column"
+				+ " head_office_password bigint;"));
+		assertTrue(hibernateDdl(HoUser.class).get(0).contains(" off_now bit, ") && hibernateDdl(HoUser.class).get(0)
+				.contains(" password_number bigint not null,"), hibernateDdl(HoUser.class).get(0));
 	}
 
 	private static String section() throws Exception {

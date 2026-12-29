@@ -15,6 +15,30 @@ split pays the quantity saved before the change. The split works on the table's 
 is not the saved ticket any more, take the lines' new ids, then open the window. The other gaps of the split: below, "Split bill of a
 table ticket".
 
+## Users of the stores from the headoffice: what the review of 3.13.0 left
+
+Review of 2026-12-29 (`modules/store-users.md`). No security work in 3.13.0 (Zein's decision); what was already built before that
+decision stayed, the rest is here.
+
+- **Not built: the link must be https or a private network.** With `user.enabled`, the hashes of the first passwords and the badge codes
+  travel over `headoffice.url`. Nothing checks the address and the reference config files do not say it; `store-users.md` ("To switch it
+  on") does. ParaFendri's store file names an `http://` address by a host name: settled at the deployment, by Zein.
+- **Built, with a known limit: the mark of a badge is keyed** with the SHA-256 of the store's key. It protects a reader of what a store
+  told (`ho_user_report`, a heartbeat in a log). Who has the whole headoffice database has that secret too (`ho_store.api_key_hash`).
+  A real secret per store, unknown to the database, would need a new exchange.
+- **Built: the badge code only in the detail of one user, the first password by the store's rule, no stack trace in the page's error
+  log, an `ADMIN` account changed by an administrator only.** The last one applies to every installation (403
+  `ADMIN_ACCOUNT_ADMIN_ONLY`): a Responsable who was given `write:admin-users` no longer changes an administrator.
+- **Proposed, not built: nobody closes the session of a user switched off at once without the passation** (`CASHIER_CHANGE` off). Today
+  the headoffice switches them on again, they close, it switches them off "à la fermeture". The smallest fix: let the store's
+  administrator put such a user back to "waits for the closing of their session" (active, `switch_off_waiting`) while their session
+  is still open: the reverse of the store's switch-off, one more case of `PUT /user-account/{id}`.
+- **A list held when a whole team is replaced.** Two cashiers out and two in, in one go, is held as a mistake would be: nothing is
+  applied, the new users included, until the store's administrator confirms. To watch at ZEN and ParaFendri; a list that also creates
+  users could be let through if it proves a nuisance.
+- **The number of a badge decision is still a counter.** A headoffice restored from a backup applies its old decision on a badge
+  again (the store's differs). Only the first password was asked for; the same time stamp would do.
+
 ## A head office has no event log
 
 Seen 2026-12-23: `eventlog.enabled=true` refuses its start. Its changes of the discounts per item are in their own history only

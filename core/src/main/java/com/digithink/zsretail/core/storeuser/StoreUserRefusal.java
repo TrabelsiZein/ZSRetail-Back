@@ -48,7 +48,13 @@ public class StoreUserRefusal extends RuntimeException implements CodedRefusal {
 	/** A right no store has. */
 	public static final String ROLE_RIGHTS = "STORE_ROLE_RIGHTS";
 
+	/** A role without any right: who has it could do nothing, not even sign in to a page. */
+	public static final String ROLE_EMPTY = "STORE_ROLE_EMPTY";
+	/** The role loses rights (rights, users, stores, till): asked once, saved with confirmed: true. */
+	public static final String ROLE_LOSES_RIGHTS = "STORE_ROLE_LOSES_RIGHTS";
+
 	/** At a store. */
+	public static final String NOTHING_HELD = "STORE_USER_NOTHING_HELD";
 	public static final String HEAD_OFFICE_DECIDES = "STORE_USER_HEAD_OFFICE_DECIDES";
 	public static final String ROLE_HEAD_OFFICE_DECIDES = "STORE_ROLE_HEAD_OFFICE_DECIDES";
 

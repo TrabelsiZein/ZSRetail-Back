@@ -39,7 +39,8 @@ import lombok.extern.log4j.Log4j2;
  * one record, this store's roles and users, written by {@link UserListWriter} or refused whole. As the sellers
  * ({@link SellersDownHandler}), with three differences: the store tells its users first (the head office then sends only the first
  * passwords it lacks); a password that did not come is asked again at the next heartbeat; a user or a badge not taken is tried again
- * once the store's users changed.
+ * once the store's users changed; a list that would switch off every user of the head office here is held, nothing applied, until
+ * the store's administrator confirms it ({@link #confirmHeld}) or a later list leaves one of them.
  * <p>
  * A record holds passwords' hashes and badges: a failure is said by its kind and its class alone, never by its message, in the log,
  * in the exchange journal and to the head office.
@@ -52,6 +53,8 @@ public class UsersDownHandler implements DownHandler {
 	/** What the store's pages show. */
 	public enum State {
 		RECEIVED, WAITING, REFUSED, ERROR,
+		/** The list would switch off every user of the head office here: nothing applied, the administrator confirms or leaves it. */
+		HELD,
 		/** The list is not validated at the head office, or the head office is older. */
 		HEAD_OFFICE_NOT_READY,
 		/** The head office does not manage the users of its stores (user.enabled is not true there). */
@@ -69,6 +72,18 @@ public class UsersDownHandler implements DownHandler {
 		private String refusedVersion;
 		private String reason;
 		private Map<String, String> details;
+		/** The held list the store's administrator confirmed: applied at the next exchange, whatever it switches off. */
+		private String confirmedVersion;
+
+		/** Held, and not confirmed. */
+		boolean held() {
+			return UserListWriter.Held.REASON.equals(reason) && refusedVersion != null && !refusedVersion.equals(confirmedVersion);
+		}
+
+		/** Held, confirmed, not applied yet. */
+		boolean confirmed() {
+			return UserListWriter.Held.REASON.equals(reason) && refusedVersion != null && refusedVersion.equals(confirmedVersion);
+		}
 	}
 
 	private static final int TIMEOUT_SECONDS = 60;
@@ -182,11 +197,12 @@ public class UsersDownHandler implements DownHandler {
 		try {
 			Outcome applied = new Outcome();
 			UserListWriter.Done done = transactions.execute(status -> {
-				UserListWriter.Done written = writer.apply(read(record));
+				Outcome before = outcome().orElse(new Outcome());
+				UserListWriter.Done written = writer.apply(read(record), version != null && version.equals(before.getConfirmedVersion()));
 				if (written.changed()) {
 					events.received(version, written.getFrench(), written.getConflicts().size());
 				}
-				Outcome before = outcome().orElse(new Outcome());
+				written.getOffNow().forEach(events::switchedOffNow);
 				applied.setVersion(version);
 				applied.setReceivedAt(version != null && version.equals(before.getVersion()) && before.getReceivedAt() != null
 						? before.getReceivedAt() : LocalDateTime.now().withNano(0));
@@ -225,6 +241,32 @@ public class UsersDownHandler implements DownHandler {
 			} else {
 				result.addUnchanged();
 			}
+		} catch (UserListWriter.Held kept) {
+			Outcome outcome = transactions.execute(status -> {
+				Outcome before = outcome().orElse(new Outcome());
+				if (version == null || !version.equals(before.getRefusedVersion())
+						|| !UserListWriter.Held.REASON.equals(before.getReason())) {
+					events.held(version, kept.getCount());
+				}
+				Map<String, String> details = new LinkedHashMap<>();
+				details.put("count", String.valueOf(kept.getCount()));
+				before.setRefusedVersion(version);
+				before.setReason(UserListWriter.Held.REASON);
+				before.setDetails(details);
+				before.setConfirmedVersion(null);
+				track(DownRecordStatus.ERROR, kept.getMessage(), before);
+				return before;
+			});
+			if (handled == null) { // what this start applied, never what an earlier one did
+				outcome.setVersion(null);
+			}
+			last = outcome;
+			refused = told;
+			failure = null;
+			log.warn("Head office link: the head office's users and roles (version {}) held, nothing applied: the list would switch off"
+					+ " the {} active users of the head office this store has. The store's administrator confirms it on the Users page, or"
+					+ " leaves it: a later list that keeps one of them is applied as usual.", version, kept.getCount());
+			result.addError(StoreUserListDTO.CODE, kept.getMessage());
 		} catch (UserListWriter.Refused refusal) {
 			Outcome outcome = transactions.execute(status -> {
 				Outcome kept = outcome().orElse(new Outcome());
@@ -247,6 +289,34 @@ public class UsersDownHandler implements DownHandler {
 					refusal.getMessage());
 			result.addError(StoreUserListDTO.CODE, refusal.getMessage());
 		}
+	}
+
+	/**
+	 * The store's administrator confirms the list held: it is pulled again and applied, whatever it switches off. False: no list is
+	 * held. The confirmation is kept with the tracking row, so a restart before the next exchange does not lose it.
+	 */
+	public boolean confirmHeld(String by) {
+		Outcome confirmed = transactions.execute(status -> {
+			Outcome kept = outcome().orElse(null);
+			if (kept == null || !kept.held()) {
+				return null;
+			}
+			kept.setConfirmedVersion(kept.getRefusedVersion());
+			track(DownRecordStatus.ERROR, "held, then confirmed by the store's administrator: applied at the next exchange", kept);
+			events.heldConfirmed(kept.getRefusedVersion(), by);
+			return kept;
+		});
+		if (confirmed == null) {
+			return false;
+		}
+		Outcome told = last;
+		if (told != null && confirmed.getRefusedVersion().equals(told.getRefusedVersion())) {
+			told.setConfirmedVersion(confirmed.getConfirmedVersion());
+		}
+		refused = null; // asked again at the next heartbeat, or at once by who confirmed
+		log.warn("Head office link: the held list of users (version {}) confirmed by {}: applied at the next exchange with the head"
+				+ " office", confirmed.getRefusedVersion(), by);
+		return true;
 	}
 
 	/** Kept for the store's page and the next heartbeat; in the log once while the error stays of the same kind and cause. */
@@ -317,7 +387,7 @@ public class UsersDownHandler implements DownHandler {
 				report.setUnknownRights(outcome.getUnknownRights().isEmpty() ? null : outcome.getUnknownRights());
 			}
 			Outcome why = failure != null ? failure : outcome;
-			if (why != null) {
+			if (why != null && !why.confirmed()) {
 				report.setRefusedVersion(why.getRefusedVersion());
 				report.setReason(why.getReason());
 				report.setDetails(why.getDetails());
@@ -343,8 +413,9 @@ public class UsersDownHandler implements DownHandler {
 	}
 
 	/**
-	 * For the store's pages: {state, version, receivedAt, conflicts, unknownRights} of the list applied; {reason, details} when REFUSED
-	 * or ERROR. A head office that did not answer since the start: what the last start left.
+	 * For the store's pages: {state, version, receivedAt, conflicts, unknownRights} of the list applied; {reason, details} when REFUSED,
+	 * HELD (details.count: how many users the list would switch off) or ERROR. A head office that did not answer since the start:
+	 * what the last start left.
 	 */
 	public Map<String, Object> state() {
 		Outcome outcome = outcome().orElse(new Outcome());
@@ -355,14 +426,15 @@ public class UsersDownHandler implements DownHandler {
 		if (heard && told != null && told.isOff()) {
 			state = State.HEAD_OFFICE_OFF;
 		} else if (version == null) {
-			state = outcome.getReason() != null ? State.REFUSED : outcome.getVersion() != null ? State.RECEIVED
+			state = outcome.held() ? State.HELD : outcome.confirmed() ? State.WAITING : outcome.getReason() != null ? State.REFUSED
+					: outcome.getVersion() != null ? State.RECEIVED
 					: heard && (told == null || told.getMark() != null) ? State.HEAD_OFFICE_NOT_READY : State.WAITING;
 		} else if (version.equals(handled)) {
 			state = State.RECEIVED;
 		} else if (failed != null && version.equals(failed.getRefusedVersion())) {
 			state = State.ERROR;
 		} else {
-			state = version.equals(refused) ? State.REFUSED : State.WAITING;
+			state = !version.equals(refused) ? State.WAITING : outcome.held() ? State.HELD : State.REFUSED;
 		}
 		Map<String, Object> view = new LinkedHashMap<>();
 		view.put("state", state);
@@ -370,7 +442,7 @@ public class UsersDownHandler implements DownHandler {
 		view.put("receivedAt", outcome.getReceivedAt());
 		view.put("conflicts", outcome.getConflicts());
 		view.put("unknownRights", outcome.getUnknownRights());
-		Outcome why = state == State.ERROR ? failed : state == State.REFUSED ? outcome : null;
+		Outcome why = state == State.ERROR ? failed : state == State.REFUSED || state == State.HELD ? outcome : null;
 		if (why != null) {
 			view.put("reason", why.getReason());
 			view.put("details", why.getDetails());

@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 import org.slf4j.Logger;
@@ -25,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.model.AppRole;
+import com.digithink.zsretail.core.model.enumeration.DataOwner;
 import com.digithink.zsretail.core.security.FactoryPasswords;
 import com.digithink.zsretail.core.security.SystemRoles;
 import com.digithink.zsretail.core.service.BadgeService;
@@ -71,7 +73,12 @@ public class HoStoreUsers {
 		public String label;
 		public Boolean posRole;
 		public Set<String> rights;
+		/** The person saw which rights the role loses, for how many users and stores. */
+		public Boolean confirmed;
 	}
+
+	/** The right that opens the till: a role that loses it sells no more. */
+	static final String TILL_RIGHT = "read:cashier-interface";
 
 	private static final Logger log = LoggerFactory.getLogger(HoStoreUsers.class);
 
@@ -85,6 +92,8 @@ public class HoStoreUsers {
 	private final FactoryPasswords factory;
 	private final BadgeService badges;
 	private final TransactionTemplate transaction;
+	/** The time of a new first password, in milliseconds; a test's own. */
+	LongSupplier clock = System::currentTimeMillis;
 
 	public HoStoreUsers(HoUserRepository users, HoRoleRepository roles, HoUserStoreRepository targets, HoStoreUserLists lists,
 			HoStoreUserHistory history, StoreRepository stores, PasswordEncoder encoder, FactoryPasswords factory, BadgeService badges,
@@ -118,8 +127,14 @@ public class HoStoreUsers {
 		return rows;
 	}
 
-	public Map<String, Object> get(long id) {
-		return view(find(id));
+	/** {@code withBadge}: for who may change the user, the code of their badge too; the list and the others have hasBadge alone. */
+	public Map<String, Object> get(long id, boolean withBadge) {
+		HoUser user = find(id);
+		Map<String, Object> view = view(user);
+		if (withBadge) {
+			view.put("badgeCode", user.getBadgeCode());
+		}
+		return view;
 	}
 
 	public Map<String, Object> create(Form form, String by) {
@@ -173,18 +188,33 @@ public class HoStoreUsers {
 		});
 	}
 
-	/** Switched off, they become inactive in every store of theirs; switched on again, active in them. */
+	/** Switched off, they become inactive in every store of theirs once their session is closed; switched on again, active in them. */
 	public Map<String, Object> setActive(long id, boolean active, String by) {
+		return setActive(id, active, false, by);
+	}
+
+	/**
+	 * {@code now}, with a switch-off: inactive in each store when its list arrives, an open session or not (it stays open, as when a
+	 * store's administrator confirms the same on its Users page). A user already switched off may be switched off "at once" after.
+	 */
+	public Map<String, Object> setActive(long id, boolean active, boolean now, String by) {
 		return change(() -> {
 			HoUser user = find(id);
-			if (active(user) == active) {
+			boolean atOnce = !active && now;
+			if (active(user) == active && (!atOnce || Boolean.TRUE.equals(user.getOffNow()))) {
 				return user;
 			}
 			Map<String, String> same = history.fields(user, roles.findById(user.getRoleId()).orElse(null), storesOf(id));
-			history.changed(by, active ? Action.SWITCHED_ON : Action.SWITCHED_OFF, same, same);
+			Map<String, String> after = new LinkedHashMap<>(same);
+			if (!active) {
+				after.put(HoStoreUserHistory.WHEN, atOnce ? HoStoreUserHistory.NOW : HoStoreUserHistory.AT_CLOSING);
+			}
+			history.changed(by, active ? Action.SWITCHED_ON : Action.SWITCHED_OFF, same, after);
 			user.setActive(active);
+			user.setOffNow(atOnce ? Boolean.TRUE : null);
 			user.setUpdatedBy(by);
-			log.info("Users of the stores: {} ({}) switched {} by {}", user.getLogin(), user.getName(), active ? "on" : "off", by);
+			log.info("Users of the stores: {} ({}) switched {} by {}", user.getLogin(), user.getName(), active ? "on"
+					: atOnce ? "off at once" : "off, at the closing of their session", by);
 			return user;
 		});
 	}
@@ -257,7 +287,7 @@ public class HoStoreUsers {
 			role.setName(freeRoleName(asked.name));
 			role.setLabel(roleLabel(asked.label));
 			role.setPosRole(Boolean.TRUE.equals(asked.posRole));
-			role.setRights(rights(asked.rights));
+			role.setRights(rights(asked.rights, role.getLabel()));
 			role.setCreatedBy(by);
 			role.setUpdatedBy(by);
 			roles.saveAndFlush(role);
@@ -268,16 +298,31 @@ public class HoStoreUsers {
 		});
 	}
 
-	/** Its technical name never changes: one that comes with the form is left alone. */
+	/**
+	 * Its technical name never changes: one that comes with the form is left alone. Once the list is validated, a role that loses
+	 * rights is refused 409 STORE_ROLE_LOSES_RIGHTS, nothing changed, until the form says confirmed: true: the stores take the
+	 * rights off at their next heartbeat, for their own users of that role too.
+	 */
 	public Map<String, Object> updateRole(long id, RoleForm form, String by) {
 		return changeRole(() -> {
 			RoleForm asked = form == null ? new RoleForm() : form;
 			HoRole role = findRole(id);
 			String label = roleLabel(asked.label);
-			Set<String> rights = rights(asked.rights);
+			Set<String> rights = rights(asked.rights, label);
 			String labelBefore = role.getLabel();
 			Boolean posBefore = role.getPosRole();
 			Set<String> before = new TreeSet<>(role.getRights());
+			Set<String> lost = new TreeSet<>(before);
+			lost.removeAll(rights);
+			if (!lost.isEmpty() && !Boolean.TRUE.equals(asked.confirmed) && lists.validated().isPresent()) {
+				long people = users.findByActiveTrue().stream().filter(user -> role.getId().equals(user.getRoleId())).count();
+				long following = stores.findAll().stream().filter(store -> DataOwner.HEAD_OFFICE.name().equals(store.getOwnerUsers()))
+						.count();
+				throw StoreUserRefusal.conflict(StoreUserRefusal.ROLE_LOSES_RIGHTS, "The role " + labelBefore + " loses " + lost.size()
+						+ " right(s): " + String.join(", ", lost) + ". " + people + " active user(s) have it, " + following
+						+ " store(s) follow the head office. To save all the same, send confirmed: true.", "role", labelBefore, "rights",
+						new ArrayList<>(lost), "users", people, "stores", following, "till", lost.contains(TILL_RIGHT));
+			}
 			role.setLabel(label);
 			role.setPosRole(Boolean.TRUE.equals(asked.posRole));
 			role.setRights(rights);
@@ -426,17 +471,20 @@ public class HoStoreUsers {
 		user.setBadgeNumber(user.getBadgeNumber() + 1);
 	}
 
-	/** The rules of a store's Users page: one, and not one of the installations' passwords, which everybody knows. */
+	/**
+	 * The rule of a password chosen in a store ({@link FactoryPasswords#refusalOf}): long enough, not the login, not one of the
+	 * installations' passwords, which everybody knows. Its number is the time, later than the one before.
+	 */
 	private void givePassword(HoUser user, Form asked) {
 		if (asked.password == null || asked.password.trim().isEmpty()) {
 			throw StoreUserRefusal.badRequest(StoreUserRefusal.PASSWORD_REQUIRED, "A first password is required.");
 		}
-		if (factory.isOne(asked.password)) {
-			throw StoreUserRefusal.badRequest(FactoryPasswords.Refusal.PASSWORD_FACTORY.name(),
-					FactoryPasswords.Refusal.PASSWORD_FACTORY.getText());
+		FactoryPasswords.Refusal refusal = factory.refusalOf(user.getLogin(), asked.password);
+		if (refusal != null) {
+			throw StoreUserRefusal.badRequest(refusal.name(), refusal.getText());
 		}
 		user.setPasswordHash(encoder.encode(asked.password));
-		user.setPasswordNumber(user.getPasswordNumber() + 1);
+		user.setPasswordNumber(Math.max(clock.getAsLong(), user.getPasswordNumber() + 1));
 		user.setMustChoose(!Boolean.FALSE.equals(asked.mustChoose));
 	}
 
@@ -467,9 +515,13 @@ public class HoStoreUsers {
 		return kept(label);
 	}
 
-	private static Set<String> rights(Set<String> asked) {
+	private static Set<String> rights(Set<String> asked, String label) {
 		Set<String> rights = asked == null ? new HashSet<>() : new HashSet<>(asked);
 		rights.remove(null);
+		if (rights.isEmpty()) {
+			throw StoreUserRefusal.badRequest(StoreUserRefusal.ROLE_EMPTY, "The role " + label + " has no right: who has it could do"
+					+ " nothing in their store. Tick one right at least.", "role", label);
+		}
 		Set<String> unknown = StoreRights.unknown(rights);
 		if (!unknown.isEmpty()) {
 			throw StoreUserRefusal.badRequest(StoreUserRefusal.ROLE_RIGHTS, "No store has these rights: " + String.join(", ", unknown),
@@ -516,7 +568,7 @@ public class HoStoreUsers {
 		return view(user, roles.findById(user.getRoleId()).orElse(null), storesOf(user.getId()), lists.validated().isPresent());
 	}
 
-	/** loginLocked: neither the login changes nor the user is deleted. Never the password, in any form. */
+	/** loginLocked: neither the login changes nor the user is deleted. Never the password, in any form, nor the code of the badge. */
 	private static Map<String, Object> view(HoUser user, HoRole role, StoreTargets chosen, boolean locked) {
 		Map<String, Object> view = new LinkedHashMap<>();
 		view.put("id", user.getId());
@@ -525,8 +577,9 @@ public class HoStoreUsers {
 		view.put("roleId", user.getRoleId());
 		view.put("roleName", role == null ? null : role.getName());
 		view.put("roleLabel", role == null ? null : role.getLabel());
-		view.put("badgeCode", user.getBadgeCode());
+		view.put("hasBadge", user.getBadgeCode() != null);
 		view.put("active", active(user));
+		view.put("offNow", !active(user) && Boolean.TRUE.equals(user.getOffNow()));
 		view.put("allStores", chosen.isAllStores());
 		view.put("storeIds", new ArrayList<>(chosen.getStoreIds()));
 		view.put("mustChoose", user.isMustChoose());
@@ -546,7 +599,8 @@ public class HoStoreUsers {
 		return view;
 	}
 
+	/** As the lists and a store's sign-in: only when the column says so. */
 	private static boolean active(HoUser user) {
-		return !Boolean.FALSE.equals(user.getActive());
+		return Boolean.TRUE.equals(user.getActive());
 	}
 }

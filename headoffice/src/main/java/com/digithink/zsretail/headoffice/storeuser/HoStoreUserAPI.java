@@ -47,6 +47,8 @@ public class HoStoreUserAPI {
 
 	public static final class ActiveForm {
 		public Boolean active;
+		/** With active false: at once in each store, an open session or not; absent: at the closing of their session. */
+		public Boolean now;
 	}
 
 	/** The Stores page's right: it shows the state of each store. */
@@ -69,15 +71,19 @@ public class HoStoreUserAPI {
 		this.users = users;
 	}
 
-	/** [{id, login, name, roleId, roleName, roleLabel, badgeCode, active, allStores, storeIds, mustChoose, loginLocked}]. */
+	/**
+	 * [{id, login, name, roleId, roleName, roleLabel, hasBadge, active, offNow, allStores, storeIds, mustChoose, loginLocked}]: never
+	 * the code of a badge, which only the detail of one user gives, to who may change them.
+	 */
 	@GetMapping
 	public ResponseEntity<?> list() {
 		return read(storeUsers::list);
 	}
 
+	/** The same for one user; with write:admin-headoffice-store-users, badgeCode too: the form shows it to be changed. */
 	@GetMapping("/{id}")
 	public ResponseEntity<?> get(@PathVariable long id) {
-		return read(() -> storeUsers.get(id));
+		return read(() -> storeUsers.get(id, canWrite()));
 	}
 
 	/** {validated, validatedAt, validatedBy}. */
@@ -110,10 +116,11 @@ public class HoStoreUserAPI {
 		return write(() -> storeUsers.update(id, form, users.getCurrentUserName()));
 	}
 
-	/** {active}. Answers the user. */
+	/** {active, now}; now with active false: switched off at once, whatever their open session. Answers the user. */
 	@PutMapping("/{id}/active")
 	public ResponseEntity<?> active(@PathVariable long id, @RequestBody(required = false) ActiveForm form) {
-		return write(() -> storeUsers.setActive(id, form == null || !Boolean.FALSE.equals(form.active), users.getCurrentUserName()));
+		return write(() -> storeUsers.setActive(id, form == null || !Boolean.FALSE.equals(form.active),
+				form != null && Boolean.TRUE.equals(form.now), users.getCurrentUserName()));
 	}
 
 	/** {password, mustChoose}: another first password, in every store of theirs. Answers the user. */
@@ -160,7 +167,10 @@ public class HoStoreUserAPI {
 		return write(() -> storeUsers.createRole(form, users.getCurrentUserName()));
 	}
 
-	/** {label, posRole, rights}: its technical name never changes. Answers the role. */
+	/**
+	 * {label, posRole, rights, confirmed}: its technical name never changes. Answers the role. 400 STORE_ROLE_EMPTY without a right;
+	 * 409 STORE_ROLE_LOSES_RIGHTS {rights, users, stores, till} once the list is validated, until confirmed: true.
+	 */
 	@PutMapping("/roles/{id}")
 	public ResponseEntity<?> updateRole(@PathVariable long id, @RequestBody(required = false) HoStoreUsers.RoleForm form) {
 		return write(() -> storeUsers.updateRole(id, form, users.getCurrentUserName()));
@@ -219,7 +229,9 @@ public class HoStoreUserAPI {
 		} catch (StoreUserRefusal refused) {
 			return ResponseEntity.status(refused.getStatus()).body(refused.body());
 		} catch (RuntimeException e) {
-			log.error("The users of the stores: {}", e.getClass().getSimpleName(), e);
+			// neither its message nor its stack trace: a database's may quote a row, with the hash of a password or a badge
+			StackTraceElement[] trace = e.getStackTrace();
+			log.error("The users of the stores: {} at {}", e.getClass().getSimpleName(), trace.length == 0 ? "?" : trace[0]);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Collections.singletonMap("error", "Internal error"));
 		}
 	}

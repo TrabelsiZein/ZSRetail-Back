@@ -55,11 +55,21 @@ public class HoUser extends _BaseEntity {
 	@Column(name = "password_hash", nullable = false, length = 60)
 	private String passwordHash;
 
-	/** The number of the last first password given, from 1. */
+	/**
+	 * The number of the last first password given: when it was, in milliseconds, and never the same twice. A store writes only a
+	 * later one than it has: restored from a backup, this head office gives no old password again, and the next it gives is later.
+	 */
 	@Column(name = "password_number", nullable = false)
-	private int passwordNumber;
+	private long passwordNumber;
 
 	/** They choose their own password at their first sign-in in each store. */
 	@Column(name = "must_choose", nullable = false)
 	private boolean mustChoose = true;
+
+	/**
+	 * Switched off "at once": inactive in each store when its list arrives, an open session or not. Empty: at the closing of their
+	 * session. Emptied when they are switched on again.
+	 */
+	@Column(name = "off_now")
+	private Boolean offNow;
 }

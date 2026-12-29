@@ -13,10 +13,12 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO.RoleRow;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO.UserRow;
 import com.digithink.zsretail.core.link.dto.StoreUserListDTO;
@@ -40,6 +42,9 @@ import lombok.NoArgsConstructor;
  * {@link StoreUserPlan}, in the caller's transaction: whole, or {@link Refused} and nothing. No user is ever deleted and none
  * changes their id, so their sessions, tickets and scans stay theirs; {@code admin} and the role ADMIN are never touched. A list that
  * changes nothing writes nothing. Neither a password nor the code of a badge is ever in what it says.
+ * <p>
+ * A list that would switch off every active user of the head office here is not written ({@link Held}) until the store's
+ * administrator confirmed it.
  */
 @Component
 @ConditionalOnInstallation(Installation.USERS_FROM_HEAD_OFFICE)
@@ -61,6 +66,27 @@ public class UserListWriter {
 
 		public Refused(String what) {
 			super("This store cannot read the head office's list of users (" + what + "): it is older than its head office.");
+		}
+	}
+
+	/**
+	 * The list would leave this store without any of its users of the head office ({@link StoreUserPlan#holds}): nothing written,
+	 * until the store's administrator confirms this very list.
+	 */
+	@Getter
+	public static final class Held extends RuntimeException {
+
+		private static final long serialVersionUID = 1L;
+
+		public static final String REASON = HeadOfficeHeartbeatDTO.Users.HELD;
+
+		/** How many users it would switch off. */
+		private final int count;
+
+		public Held(int count) {
+			super("The head office's list would switch off the " + count + " active users of the head office this store has: held"
+					+ " until the store's administrator confirms it.");
+			this.count = count;
 		}
 	}
 
@@ -89,6 +115,8 @@ public class UserListWriter {
 		private final Set<String> unknownRights = new TreeSet<>();
 		/** The logins whose first password did not come: the head office sends it once it knows this store lacks it. */
 		private final List<String> withoutPassword = new ArrayList<>();
+		/** Switched off at once while they held an open session: who, and which session stays open. */
+		private final Map<UserAccount, OpenSessionOfUser.Held> offNow = new LinkedHashMap<>();
 
 		private void say(String fr, String en) {
 			french.add(fr);
@@ -107,6 +135,10 @@ public class UserListWriter {
 	/** Absent in the hand-built tests. */
 	@Autowired(required = false)
 	private RoleRights roleRights;
+
+	/** The store's key for its head office: the marks of the badges are made with it (StoreUserRules.markSecret), never told. */
+	@Value("${headoffice.api-key:}")
+	private String apiKey = "";
 
 	public UserListWriter(UserAccountRepository users, AppRoleRepository roles, OpenSessionOfUser sessions) {
 		this.users = users;
@@ -136,10 +168,18 @@ public class UserListWriter {
 		return rows;
 	}
 
-	private static UserRow row(UserAccount user) {
+	private UserRow row(UserAccount user) {
 		return new UserRow(user.getUsername(), user.getFullName(), user.getAppRole() == null ? null : user.getAppRole().getName(),
-				active(user), user.getHeadOfficeKey(), user.getHeadOfficePassword(), user.getHeadOfficeBadge(),
-				StoreUserPlan.badgeMark(user.getBadgeCode()), Boolean.TRUE.equals(user.getSwitchOffWaiting()) ? Boolean.TRUE : null);
+				active(user), user.getHeadOfficeKey(), user.getHeadOfficePassword(), user.getHeadOfficeBadge(), mark(user.getBadgeCode()),
+				Boolean.TRUE.equals(user.getSwitchOffWaiting()) ? Boolean.TRUE : null);
+	}
+
+	private String secret() {
+		return StoreUserRules.markSecret(apiKey == null ? "" : apiKey.trim());
+	}
+
+	private String mark(String badge) {
+		return StoreUserPlan.badgeMark(secret(), badge);
 	}
 
 	private static RoleRow row(AppRole role) {
@@ -150,6 +190,11 @@ public class UserListWriter {
 	// ─── The list applied ────────────────────────────────────────────
 
 	public Done apply(StoreUserListDTO list) {
+		return apply(list, false);
+	}
+
+	/** {@code confirmed}: the store's administrator confirmed this list, which switches off every user of the head office here. */
+	public Done apply(StoreUserListDTO list, boolean confirmed) {
 		check(list);
 		Map<UserRow, UserAccount> present = new IdentityHashMap<>();
 		List<UserRow> rows = new ArrayList<>();
@@ -160,7 +205,10 @@ public class UserListWriter {
 		}
 		Map<String, AppRole> byName = new HashMap<>();
 		roles.findAll().forEach(role -> byName.put(StoreUserRules.upper(role.getName()), role));
-		StoreUserPlan plan = StoreUserPlan.of(list, roleRows(), rows);
+		StoreUserPlan plan = StoreUserPlan.of(list, roleRows(), rows, secret());
+		if (plan.holds() && !confirmed) {
+			throw new Held(plan.heldCount());
+		}
 		Done done = new Done();
 		writeRoles(plan, byName, done);
 		freeBadges(plan, rows, present);
@@ -178,7 +226,7 @@ public class UserListWriter {
 					done);
 		}
 		for (UserRow gone : plan.getSwitchedOff()) {
-			switchOff(present.get(gone), done);
+			switchOff(present.get(gone), plan.now(gone), done);
 		}
 		users.flush();
 		return done;
@@ -273,7 +321,7 @@ public class UserListWriter {
 		Map<String, UserRow> wanted = new HashMap<>();
 		for (StoreUserPlan.Line line : plan.getLines()) {
 			if (line.badgeDecided() && line.getBadgeHolder() == null && line.getUser().getBadge() != null) {
-				wanted.put(StoreUserPlan.badgeMark(line.getUser().getBadge()), line.getRow());
+				wanted.put(mark(line.getUser().getBadge()), line.getRow());
 			}
 		}
 		boolean freed = false;
@@ -295,8 +343,8 @@ public class UserListWriter {
 		boolean password = line.needsPassword() && StoreUserRules.hash(given.getPasswordHash());
 		if (line.needsPassword() && !password) {
 			done.withoutPassword.add(given.getLogin());
-			if (present == null) {
-				return; // no account without a password: the head office sends it with the next list
+			if (present == null || line.reactivated()) {
+				return; // no account, and no inactive one active again, without its password: the head office sends it with the next list
 			}
 		}
 		UserAccount user = present == null ? new UserAccount() : present;
@@ -308,8 +356,8 @@ public class UserListWriter {
 			french.add("créé, rôle " + role.getLabel());
 			english.add("created, role " + role.getLabel());
 		} else if (line.getKind() == StoreUserPlan.Kind.TAKEN_OVER) {
-			french.add("repris avec son mot de passe");
-			english.add("taken over with their password");
+			french.add(line.reactivated() ? "repris" : "repris avec son mot de passe"); // inactive: "réactivé" and the password follow
+			english.add(line.reactivated() ? "taken over" : "taken over with their password");
 		}
 		if (!given.getLogin().equals(user.getUsername())) {
 			french.add("identifiant " + user.getUsername() + " → " + given.getLogin());
@@ -350,6 +398,10 @@ public class UserListWriter {
 		if (line.badgeDecided() && line.getBadgeHolder() == null) {
 			badge(user, given, french, english);
 			silent = true;
+		} else if (line.dropsOldBadge() && user.getBadgeCode() != null) { // an inactive account's badge never comes back with it
+			newBadge(user, null);
+			french.add("ancien badge retiré");
+			english.add("old badge taken off");
 		}
 		if (french.isEmpty() && !silent) {
 			return;
@@ -361,29 +413,45 @@ public class UserListWriter {
 	}
 
 	/** Another badge starts as new: not revoked, without a date. */
-	private static void badge(UserAccount user, StoreUserListDTO.User given, List<String> french, List<String> english) {
+	private void badge(UserAccount user, StoreUserListDTO.User given, List<String> french, List<String> english) {
 		String before = user.getBadgeCode();
 		user.setHeadOfficeBadge(given.getBadgeNumber());
-		if (Objects.equals(StoreUserPlan.badgeMark(before), StoreUserPlan.badgeMark(given.getBadge()))) {
+		if (Objects.equals(mark(before), mark(given.getBadge()))) {
 			return;
 		}
-		user.setBadgeCode(given.getBadge());
+		newBadge(user, given.getBadge());
+		french.add(given.getBadge() == null ? "badge retiré" : before == null ? "badge donné" : "badge remplacé");
+		english.add(given.getBadge() == null ? "badge taken off" : before == null ? "badge given" : "badge replaced");
+	}
+
+	private static void newBadge(UserAccount user, String badge) {
+		user.setBadgeCode(badge);
 		user.setBadgeRevoked(false);
 		user.setBadgeRevokedAt(null);
 		user.setBadgeRevokedBy(null);
 		user.setBadgeRevokeReason(null);
 		user.setBadgeExpirationDate(null);
-		french.add(given.getBadge() == null ? "badge retiré" : before == null ? "badge donné" : "badge remplacé");
-		english.add(given.getBadge() == null ? "badge taken off" : before == null ? "badge given" : "badge replaced");
 	}
 
-	private void switchOff(UserAccount user, Done done) {
+	/**
+	 * {@code now}: the head office switched them off at once. With an open session they are inactive all the same, as when the
+	 * store's administrator confirms it on the Users page: signed out at their next request, their session stays open.
+	 */
+	private void switchOff(UserAccount user, boolean now, Done done) {
 		OpenSessionOfUser.Held held = sessions.heldBy(user);
-		if (held == null) {
-			if (Boolean.TRUE.equals(user.getSwitchOffWaiting())) {
+		if (held != null && now) {
+			user.setActive(false);
+			user.setSwitchOffWaiting(null);
+			save(user);
+			done.offNow.put(user, held);
+			done.say(label(user) + " : désactivé tout de suite, sa session " + held.getSessionNumber() + " reste ouverte", label(user)
+					+ ": switched off at once, their session " + held.getSessionNumber() + " stays open");
+		} else if (held == null) {
+			if (Boolean.TRUE.equals(user.getSwitchOffWaiting()) && !now) {
 				return; // UserSwitchOff's: a few seconds after the closing
 			}
 			user.setActive(false);
+			user.setSwitchOffWaiting(null);
 			save(user);
 			done.say(label(user) + " : désactivé", label(user) + ": switched off");
 		} else if (!Boolean.TRUE.equals(user.getSwitchOffWaiting())) {
@@ -431,8 +499,9 @@ public class UserListWriter {
 		users.save(user);
 	}
 
+	/** As the sign-in reads it (JwtTokens): active only when the column says so, an empty one is an inactive user. */
 	private static boolean active(UserAccount user) {
-		return !Boolean.FALSE.equals(user.getActive());
+		return Boolean.TRUE.equals(user.getActive());
 	}
 
 	static String label(UserAccount user) {

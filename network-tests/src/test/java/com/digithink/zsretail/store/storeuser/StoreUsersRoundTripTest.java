@@ -68,6 +68,7 @@ import com.digithink.zsretail.core.security.FactoryPasswords;
 import com.digithink.zsretail.core.service.BadgeService;
 import com.digithink.zsretail.core.service.GeneralSetupService;
 import com.digithink.zsretail.core.service.OpenSessionOfUser;
+import com.digithink.zsretail.core.storeuser.StoreUserRules;
 import com.digithink.zsretail.core.support.JpaContext;
 import com.digithink.zsretail.headoffice.controller.HeadOfficeHeartbeatAPI;
 import com.digithink.zsretail.headoffice.model.Store;
@@ -174,18 +175,19 @@ class StoreUsersRoundTripTest {
 					? new OpenSessionOfUser.Held(1L, "SES-1", LocalDateTime.now(), "Caisse 1", false, false) : null;
 			UserListWriter writer = new UserListWriter(users(), context.getBean(AppRoleRepository.class), held) {
 				@Override
-				public Done apply(StoreUserListDTO list) {
+				public Done apply(StoreUserListDTO list, boolean confirmed) {
 					hashes.add(list.getUsers().stream().filter(user -> user.getPasswordHash() != null)
 							.map(StoreUserListDTO.User::getLogin).collect(Collectors.toCollection(TreeSet::new)));
 					list.getUsers().stream().map(StoreUserListDTO.User::getPasswordHash).filter(java.util.Objects::nonNull)
 							.forEach(secrets::add);
-					Done done = super.apply(list);
+					Done done = super.apply(list, confirmed);
 					if (broken) { // a message of the database that names a badge
 						throw new org.springframework.dao.DataIntegrityViolationException("duplicate key BADGE-SECRET-1");
 					}
 					return done;
 				}
 			};
+			put(writer, "apiKey", "k"); // the store's key: the head office keeps its SHA-256, the secret of the badges' marks
 			StoreUserEvents says = context.getBean(StoreUserEvents.class);
 			switchOff = new UserSwitchOff(users(), held, says, () -> now);
 			handler = new UsersDownHandler(writer, switchOff, says, context.getBean(DownRecordLog.class),
@@ -443,7 +445,7 @@ class StoreUsersRoundTripTest {
 			Store store = new Store();
 			store.setCode(code);
 			store.setName("Store " + code);
-			store.setApiKeyHash("hash-" + code);
+			store.setApiKeyHash(StoreUserRules.markSecret("k")); // as StoreService keeps it for the key "k"
 			return stores.save(store);
 		});
 	}
@@ -490,6 +492,22 @@ class StoreUsersRoundTripTest {
 		ok(api().active(id, form));
 	}
 
+	/** "Tout de suite". */
+	private void offAtOnce(long id) {
+		HoStoreUserAPI.ActiveForm form = new HoStoreUserAPI.ActiveForm();
+		form.active = false;
+		form.now = true;
+		ok(api().active(id, form));
+	}
+
+	private static long count(StoreSide store, String code) {
+		return store.events.stream().filter(event -> code.equals(event.getCode().name())).count();
+	}
+
+	private static Map<?, ?> params(ResponseEntity<?> answer) {
+		return (Map<?, ?>) ((Map<?, ?>) answer.getBody()).get("params");
+	}
+
 	private void newPassword(long id, String password, boolean mustChoose) {
 		secrets.add(password);
 		HoStoreUsers.Form form = new HoStoreUsers.Form();
@@ -504,6 +522,7 @@ class StoreUsersRoundTripTest {
 		form.label = label;
 		form.posRole = pos;
 		form.rights = new HashSet<>(Arrays.asList(rights));
+		form.confirmed = true; // the question of a role that loses rights: rolesThatLoseRights
 		return form;
 	}
 
@@ -673,6 +692,7 @@ class StoreUsersRoundTripTest {
 		StoreSide two = open("S2");
 		long amel = create("amel", "Amel", "POS_USER");
 		long bilel = create("bilel", "Bilel", "POS_USER");
+		create("chiheb", "Chiheb", "POS_USER"); // somebody stays: a list that switches off every user of a store is held (heldList)
 		validate();
 		opened.forEach(StoreSide::beat);
 		long there = one.user("amel").getId();
@@ -682,8 +702,9 @@ class StoreUsersRoundTripTest {
 		ok(api().update(amel, form("amel", "Amel", "POS_USER", "S2")));
 		active(bilel, false);
 		opened.forEach(StoreSide::beat);
-		assertEquals(Arrays.asList("admin ADMIN true", "amel POS_USER true", "bilel POS_USER false"), one.people());
-		assertEquals(Arrays.asList("admin ADMIN true", "amel POS_USER true", "bilel POS_USER false"), two.people());
+		List<String> then = Arrays.asList("admin ADMIN true", "amel POS_USER true", "bilel POS_USER false", "chiheb POS_USER true");
+		assertEquals(then, one.people());
+		assertEquals(then, two.people());
 		assertEquals("amel", logins(one.shown().getClosing()));
 		assertFalse(one.switchOff.refuses(one.user("amel")), "they finish their session");
 
@@ -704,7 +725,8 @@ class StoreUsersRoundTripTest {
 		active(bilel, true);
 		one.beat();
 		assertEquals(there, one.user("amel").getId().longValue());
-		assertEquals(Arrays.asList("admin ADMIN true", "amel POS_USER true", "bilel POS_USER true"), one.people());
+		assertEquals(Arrays.asList("admin ADMIN true", "amel POS_USER true", "bilel POS_USER true", "chiheb POS_USER true"),
+				one.people());
 		assertTrue(one.opens("amel", "Amel-Own-1"));
 
 		one.sessions.add("bilel"); // switched off then on again during the session: nothing happens
@@ -789,6 +811,266 @@ class StoreUsersRoundTripTest {
 		ok(api().deleteRole(nobody));
 		one.beat();
 		assertNull(one.context.getBean(AppRoleRepository.class).findByName("TEMP").get().getHeadOfficeKey());
+	}
+
+	@Test
+	@DisplayName("Review, finding 1: switched off \"tout de suite\": inactive in the store when the list arrives, their open session stays"
+			+ " open and the journal names it; switched off at the closing first, then at once: the same; the history says which")
+	void switchedOffAtOnce() {
+		StoreSide one = open("S1");
+		long amel = create("amel", "Amel", "POS_USER");
+		long bilel = create("bilel", "Bilel", "POS_USER");
+		create("chiheb", "Chiheb", "POS_USER");
+		validate();
+		one.beat();
+		one.sessions.add("amel");
+		one.sessions.add("bilel");
+
+		offAtOnce(amel);
+		active(bilel, false);
+		one.beat();
+		assertEquals(Arrays.asList("admin ADMIN true", "amel POS_USER false", "bilel POS_USER true", "chiheb POS_USER true"),
+				one.people());
+		assertNull(one.user("amel").getSwitchOffWaiting());
+		assertEquals(Boolean.TRUE, one.user("bilel").getSwitchOffWaiting(), "at the closing, as before");
+		assertTrue(one.events.stream().anyMatch(event -> "USER_DISABLED".equals(event.getCode().name())
+				&& event.getDetails().contains("tout de suite par le headoffice") && event.getDetails().contains("SES-1")),
+				"the session that stays open is named: " + one.lastEvent());
+		assertEquals("bilel", logins(one.shown().getClosing()));
+		assertEquals("RECEIVED RECEIVED", one.state());
+
+		offAtOnce(bilel); // already switched off, their session still open: at once after all
+		one.beat();
+		assertEquals("false null", one.user("bilel").getActive() + " " + one.user("bilel").getSwitchOffWaiting());
+		assertEquals("", logins(one.shown().getClosing()));
+		offAtOnce(bilel); // twice: nothing more
+		List<String> history = ((List<?>) ok(api().history(0, 50)).get("rows")).stream().map(Map.class::cast)
+				.filter(row -> "SWITCHED_OFF".equals(String.valueOf(row.get("action")))).map(row -> row.get("code") + " " + row.get("changes"))
+				.collect(Collectors.toList());
+		Collections.reverse(history);
+		assertEquals(Arrays.asList("amel [{field=when, new=NOW}]", "bilel [{field=when, new=AT_CLOSING}]",
+				"bilel [{field=when, new=NOW}]"), history);
+		Map<?, ?> row = ((List<?>) api().list().getBody()).stream().map(Map.class::cast).filter(user -> "amel".equals(user.get("login")))
+				.findFirst().get();
+		assertEquals("false true", row.get("active") + " " + row.get("offNow"));
+
+		active(amel, true); // back: the same user, and "at once" is forgotten
+		one.beat();
+		assertEquals(Boolean.TRUE, one.user("amel").getActive());
+		active(amel, false);
+		one.beat();
+		assertEquals("true true", one.user("amel").getActive() + " " + one.user("amel").getSwitchOffWaiting(),
+				"switched off again without \"at once\": at the closing of their session");
+	}
+
+	@Test
+	@DisplayName("Review, finding 4: a list that switches off every user of the head office a store has is held there, nothing applied,"
+			+ " and shown \"Liste retenue\" at the head office; a later list that keeps one releases it; the store's administrator"
+			+ " confirms it, a restart between the two included")
+	void heldList() {
+		StoreSide one = open("S1");
+		StoreSide two = open("S2");
+		long amel = create("amel", "Amel", "POS_USER");
+		long bilel = create("bilel", "Bilel", "POS_USER");
+		validate();
+		opened.forEach(StoreSide::beat);
+		List<String> both = Arrays.asList("admin ADMIN true", "amel POS_USER true", "bilel POS_USER true");
+
+		ok(api().update(amel, form("amel", "Amel", "POS_USER", "S2"))); // the wrong stores ticked: nobody left for S1
+		ok(api().update(bilel, form("bilel", "Bilel", "POS_USER", "S2")));
+		one.beat();
+		assertEquals(both, one.people());
+		assertEquals("HELD HELD", one.state());
+		assertEquals("HELD {count=2}", one.shown().getReason() + " " + one.shown().getDetails());
+		assertEquals("amel,bilel", logins(one.shown().getExpected().getSwitchedOff()));
+		assertEquals("{count=2}", String.valueOf(one.handler.state().get("details")));
+		assertTrue(one.lastEvent().contains("Liste du headoffice retenue") && one.lastEvent().contains("les 2 utilisateurs actifs"),
+				one.lastEvent());
+		one.beat();
+		one.start(); // a restart: still held, said once
+		one.beat();
+		assertEquals(both, one.people());
+		assertEquals("HELD HELD", one.state());
+		assertEquals(1, count(one, "USERS_HELD"));
+		assertEquals("RECEIVED RECEIVED", two.state(), "the other store has its own list");
+
+		ok(api().update(amel, form("amel", "Amel", "POS_USER"))); // corrected: a normal list releases it
+		one.beat();
+		assertEquals(Arrays.asList("admin ADMIN true", "amel POS_USER true", "bilel POS_USER false"), one.people());
+		assertEquals("RECEIVED RECEIVED", one.state());
+		assertNull(one.shown().getReason());
+		assertFalse(one.handler.confirmHeld("admin"), "nothing is held any more");
+
+		active(amel, false); // S2 has the two of them: both switched off, meant this time
+		active(bilel, false);
+		two.beat();
+		assertEquals(both, two.people());
+		assertEquals("HELD HELD", two.state());
+		one.beat();
+		assertEquals("RECEIVED RECEIVED", one.state(), "S1 had one active user of the head office left: applied as usual");
+		assertEquals(Boolean.FALSE, one.user("amel").getActive());
+
+		assertTrue(two.handler.confirmHeld("admin"));
+		assertNotEquals("HELD", String.valueOf(two.handler.state().get("state")));
+		two.start(); // the confirmation is kept with the tracking row
+		two.beat();
+		assertEquals(Arrays.asList("admin ADMIN true", "amel POS_USER false", "bilel POS_USER false"), two.people());
+		assertEquals("RECEIVED RECEIVED", two.state());
+		assertEquals(2, count(two, "USERS_HELD"), "held, then confirmed by the administrator");
+		assertFalse(two.handler.confirmHeld("admin"));
+	}
+
+	@Test
+	@DisplayName("Review, finding 2: an inactive account of the store taken over is active again with the head office's first password,"
+			+ " to be changed, and without its old badge; shown \"réactivé\" before the validation")
+	void inactiveAccountTakenOver() {
+		StoreSide one = open("S1");
+		secrets.add("BADGE-OLD-01");
+		secrets.add("Ancien-Pass-1");
+		UserAccount old = one.own("amel", "Amel", "POS_USER", "Ancien-Pass-1", "BADGE-OLD-01");
+		old.setActive(false);
+		long id = one.users().save(old).getId();
+		create("amel", "Amel", "POS_USER");
+		one.beat();
+		StoreUsersState.Person shown = one.shown().getExpected().getTakenOver().get(0);
+		assertEquals("amel true", shown.getLogin() + " " + shown.getReactivated());
+
+		validate();
+		one.beat();
+		UserAccount now = one.user("amel");
+		assertEquals(id + " true null true", now.getId() + " " + now.getActive() + " " + now.getBadgeCode() + " "
+				+ now.getPasswordToChoose());
+		assertTrue(one.opens("amel", "Premier-amel"), "the head office's first password");
+		assertFalse(one.opens("amel", "Ancien-Pass-1"), "never the one the inactive account had");
+		assertTrue(one.hashes.stream().anyMatch(sent -> sent.contains("amel")), "sent as for a new account");
+		assertTrue(one.lastEvent().contains("amel (Amel) : repris, réactivé, mot de passe donné, à changer à la première connexion,"
+				+ " ancien badge retiré"), one.lastEvent());
+		assertEquals("RECEIVED RECEIVED", one.state());
+		one.beat();
+		assertTrue(one.opens("amel", "Premier-amel"), "once");
+	}
+
+	@Test
+	@DisplayName("Review, finding 10: a head office restored from a backup does not give an old first password again; the one it gives"
+			+ " after is applied; a user whose active column is empty is inactive on both sides")
+	void restoredHeadOffice() {
+		StoreSide one = open("S1");
+		long amel = create("amel", "Amel", "POS_USER");
+		long bilel = create("bilel", "Bilel", "POS_USER");
+		validate();
+		one.beat();
+		newPassword(amel, "Nouveau-55", true);
+		one.beat();
+		one.chooses("amel", "Amel-Own-1");
+		JdbcTemplate jdbc = office.getBean(JdbcTemplate.class);
+		long given = jdbc.queryForObject("select password_number from ho_user where id = ?", Long.class, amel);
+		assertEquals(Long.valueOf(given), one.user("amel").getHeadOfficePassword());
+		assertTrue(given > 1_700_000_000_000L, "the number of a first password is its time: " + given);
+
+		// the backup of before "Nouveau-55": the first password of then, and its number
+		jdbc.update("update ho_user set password_hash = ?, password_number = ? where id = ?", ENCODER.encode("Premier-amel"),
+				given - 86_400_000L, amel);
+		one.beat();
+		assertTrue(one.opens("amel", "Amel-Own-1"), "the old first password is not given again");
+		assertEquals(new TreeSet<>(), one.hashes.get(one.hashes.size() - 1), "nor sent");
+		assertEquals("RECEIVED RECEIVED", one.state());
+
+		newPassword(amel, "Apres-Retour-1", true);
+		one.beat();
+		assertTrue(one.opens("amel", "Apres-Retour-1"), "a new one given after the restore is later than the store's: applied");
+		assertEquals(Boolean.TRUE, one.user("amel").getPasswordToChoose());
+
+		jdbc.update("update ho_user set active = null where id = ?", bilel); // by hand: empty is inactive, as at a store's sign-in
+		Map<?, ?> row = ((List<?>) api().list().getBody()).stream().map(Map.class::cast).filter(user -> "bilel".equals(user.get("login")))
+				.findFirst().get();
+		assertEquals(Boolean.FALSE, row.get("active"));
+		ok(api().update(amel, form("amel", "Amel Ben Ali", "POS_USER"))); // any change: the lists are told again
+		one.beat();
+		assertEquals(Boolean.FALSE, one.user("bilel").getActive(), "shown inactive, and not sent");
+		one.context.getBean(JdbcTemplate.class).update("update user_account set active = null where username = 'amel'");
+		assertTrue(one.handler.report() == null || one.handler.report().getRows().stream()
+				.noneMatch(told -> "amel".equals(told.getLogin()) && told.isActive()), "the store tells them inactive: they cannot sign in");
+	}
+
+	@Test
+	@DisplayName("Review, finding 3: a role without any right is refused; once the list is validated, a role that loses rights asks first,"
+			+ " naming the rights, the users and the stores, and the right to the till apart; adding rights asks nothing")
+	void rolesThatLoseRights() {
+		StoreSide one = open("S1");
+		create("amel", "Amel", "POS_USER");
+		create("bilel", "Bilel", "POS_USER");
+		active(create("chiheb", "Chiheb", "POS_USER"), false);
+		long cashier = role("POS_USER");
+		assertEquals("400 STORE_ROLE_EMPTY", refusal(api().createRole(roleForm("VIDE", "Vide", false))));
+		assertEquals("400 STORE_ROLE_EMPTY", refusal(api().updateRole(cashier, roleForm(null, "Caissier", true))));
+
+		HoStoreUsers.RoleForm less = roleForm(null, "Caissier", true, "read:cashier-interface", "read:home", "till:make-return");
+		less.confirmed = null;
+		ok(api().updateRole(cashier, less)); // before the validation nothing left the head office: no question
+		validate();
+		one.beat();
+		assertEquals(new TreeSet<>(Arrays.asList("read:cashier-interface", "read:home", "till:make-return")), one.rights("POS_USER"));
+
+		HoStoreUsers.RoleForm noTill = roleForm(null, "Caissier", true, "read:home", "read:admin-users");
+		noTill.confirmed = null;
+		ResponseEntity<?> asked = api().updateRole(cashier, noTill);
+		assertEquals("409 STORE_ROLE_LOSES_RIGHTS", refusal(asked));
+		assertEquals("[read:cashier-interface, till:make-return] 2 1 true", params(asked).get("rights") + " " + params(asked).get("users")
+				+ " " + params(asked).get("stores") + " " + params(asked).get("till"));
+		one.beat();
+		assertTrue(one.rights("POS_USER").contains("read:cashier-interface"), "nothing changed without the confirmation");
+
+		HoStoreUsers.RoleForm noDiscount = roleForm(null, "Caissier", true, "read:cashier-interface", "read:home");
+		noDiscount.confirmed = null;
+		asked = api().updateRole(cashier, noDiscount);
+		assertEquals("409 STORE_ROLE_LOSES_RIGHTS [till:make-return] false", refusal(asked) + " " + params(asked).get("rights") + " "
+				+ params(asked).get("till"));
+		noDiscount.confirmed = true;
+		ok(api().updateRole(cashier, noDiscount));
+		one.beat();
+		assertEquals(new TreeSet<>(Arrays.asList("read:cashier-interface", "read:home")), one.rights("POS_USER"));
+
+		HoStoreUsers.RoleForm more = roleForm(null, "Caissier", true, "read:cashier-interface", "read:home", "till:make-return");
+		more.confirmed = null;
+		ok(api().updateRole(cashier, more));
+	}
+
+	@Test
+	@DisplayName("Review, findings 5, 7 and 10: the code of a badge only in the detail of one user, for who may change them; the first"
+			+ " password by the rule of a store; an error of the page in the log without its text nor its stack trace")
+	void badgeCodePasswordRuleAndErrorLog() {
+		secrets.add("BADGE-TEST-07");
+		long amel = create(badge(form("amelie", "Amélie", "POS_USER"), "BADGE-TEST-07"), "Premier-1", true);
+		String list = String.valueOf(api().list().getBody());
+		assertTrue(list.contains("hasBadge=true") && !list.contains("BADGE-TEST-07") && !list.contains("badgeCode"), list);
+		assertEquals("BADGE-TEST-07", ok(api().get(amel)).get("badgeCode"));
+		String changed = String.valueOf(ok(api().update(amel, form("amelie", "Amélie B.", "POS_USER"))));
+		assertFalse(changed.contains("BADGE-TEST-07"), changed);
+		assertEquals("BADGE-TEST-07", office.getBean(JdbcTemplate.class).queryForObject("select badge_code from ho_user where id = ?",
+				String.class, amel), "a form without the badge leaves it as it is");
+		when(users.currentUserHasPermission(anyString())).thenAnswer(call -> "read:admin-headoffice-store-users".equals(call.getArgument(0)));
+		Map<?, ?> read = ok(api().get(amel));
+		assertEquals("true false", read.get("hasBadge") + " " + read.containsKey("badgeCode"));
+		when(users.currentUserHasPermission(anyString())).thenReturn(true);
+
+		HoStoreUsers.Form form = form("bilel", "Bilel", "POS_USER");
+		form.password = "abc";
+		assertEquals("400 PASSWORD_SHORT", refusal(api().create(form)));
+		form.login = "bilel-ben-ali";
+		form.password = "Bilel-Ben-Ali";
+		assertEquals("400 PASSWORD_IS_LOGIN", refusal(api().create(form)));
+		form.password = "abc";
+		assertEquals("400 PASSWORD_SHORT", refusal(api().password(amel, form)));
+		form.password = "AMELIE";
+		assertEquals("400 PASSWORD_IS_LOGIN", refusal(api().password(amel, form)));
+
+		when(users.getCurrentUserName()).thenThrow(new IllegalStateException("could not insert the row BADGE-SECRET-1"));
+		form.password = "Premier-2";
+		ResponseEntity<?> failed = api().create(form);
+		assertEquals("500 {error=Internal error}", failed.getStatusCodeValue() + " " + failed.getBody());
+		ILoggingEvent line = logs.list.stream().filter(one -> one.getLevel() == Level.ERROR).reduce((first, second) -> second).get();
+		assertNull(line.getThrowableProxy(), "no stack trace: its message may quote a row");
+		assertTrue(line.getFormattedMessage().contains("IllegalStateException at "), line.getFormattedMessage());
 	}
 
 	private long roleUsed(String role) {

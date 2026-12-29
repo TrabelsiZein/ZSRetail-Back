@@ -128,6 +128,11 @@ public class HeadOfficeHeartbeatDTO {
 
 		/** As the sellers': the store's database refused the list, it tries again. */
 		public static final String TECHNICAL_ERROR = Sellers.TECHNICAL_ERROR;
+		/**
+		 * Not refused: the list would switch off every active user of the head office the store has (details.count), so the store
+		 * applies nothing of it until its administrator confirms, or a later list leaves one of them.
+		 */
+		public static final String HELD = "HELD";
 
 		/** 16 characters of the content: the head office keeps it and tells it back. */
 		private String mark;
@@ -175,9 +180,9 @@ public class HeadOfficeHeartbeatDTO {
 		/** The head office's user this one is (StoreUserListDTO.User.key); null: the store's own. */
 		private String key;
 		/** The number of the last first password dealt with, of the last badge decision applied; null: none. */
-		private Integer password;
+		private Long password;
 		private Integer badge;
-		/** StoreUserPlan.badgeMark: tells the same badge, not its code; null: no badge. */
+		/** StoreUserPlan.badgeMark, made with the secret of this store and its head office: the same badge, not its code; null: none. */
 		private String badgeMark;
 		/** Switched off at the head office, once their open session is closed; null: no. */
 		private Boolean waiting;

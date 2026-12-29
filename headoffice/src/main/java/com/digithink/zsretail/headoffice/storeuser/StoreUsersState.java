@@ -46,7 +46,12 @@ public final class StoreUsersState {
 		/** The store refuses its present list whole and keeps what it has: reason, details. */
 		REFUSED,
 		/** The store could not write it for a technical cause and tries again at each heartbeat: reason TECHNICAL_ERROR, details. */
-		ERROR
+		ERROR,
+		/**
+		 * "Liste retenue": the list would switch off every active user of the head office the store has (details.count), so the
+		 * store applied nothing of it; its administrator confirms it there, or a later list that leaves one of them releases it.
+		 */
+		HELD
 	}
 
 	public enum Reason {
@@ -68,7 +73,11 @@ public final class StoreUsersState {
 		private final String holder;
 	}
 
-	/** A user, their role (its technical name); {@code storeRole}: the one they have at the store, when it is another one. */
+	/**
+	 * A user, their role (its technical name); {@code storeRole}: the one they have at the store, when it is another one;
+	 * {@code reactivated}: taken over from an inactive account, active again with the head office's first password and without the
+	 * badge it had; {@code now}: switched off at once, whatever their open session.
+	 */
 	@Getter
 	@AllArgsConstructor
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -77,6 +86,12 @@ public final class StoreUsersState {
 		private final String name;
 		private final String role;
 		private final String storeRole;
+		private final Boolean reactivated;
+		private final Boolean now;
+
+		Person(String login, String name, String role, String storeRole) {
+			this(login, name, role, storeRole, null, null);
+		}
 	}
 
 	/** A role the list changes there: the rights it gains and loses. */
@@ -142,12 +157,12 @@ public final class StoreUsersState {
 			state = !validated ? State.NOT_VALIDATED : told == null ? State.WAITING : state(told, list.getVersion());
 			if (told != null) {
 				toldAt = row.getReportedAt();
-				if (state == State.REFUSED || state == State.ERROR) {
+				if (state == State.REFUSED || state == State.ERROR || state == State.HELD) {
 					reason = told.getReason();
 					details = told.getDetails();
 				}
 				if (told.getRows() != null) {
-					compare(told, list);
+					compare(told, list, store.getApiKeyHash());
 				}
 			}
 		}
@@ -155,13 +170,14 @@ public final class StoreUsersState {
 
 	private static State state(HeadOfficeHeartbeatDTO.Users told, String version) {
 		if (version.equals(told.getRefusedVersion()) && told.getReason() != null) {
-			return HeadOfficeHeartbeatDTO.Users.TECHNICAL_ERROR.equals(told.getReason()) ? State.ERROR : State.REFUSED;
+			return HeadOfficeHeartbeatDTO.Users.TECHNICAL_ERROR.equals(told.getReason()) ? State.ERROR
+					: HeadOfficeHeartbeatDTO.Users.HELD.equals(told.getReason()) ? State.HELD : State.REFUSED;
 		}
 		return version.equals(told.getVersion()) ? State.RECEIVED : State.WAITING;
 	}
 
-	private void compare(HeadOfficeHeartbeatDTO.Users told, StoreUserListDTO list) {
-		StoreUserPlan plan = StoreUserPlan.of(list, HoStoreUserLists.rolesOf(told), told.getRows());
+	private void compare(HeadOfficeHeartbeatDTO.Users told, StoreUserListDTO list, String secret) {
+		StoreUserPlan plan = StoreUserPlan.of(list, HoStoreUserLists.rolesOf(told), told.getRows(), secret);
 		unknownRights = told.getUnknownRights();
 		conflicts = new ArrayList<>();
 		for (StoreUserPlan.Line line : plan.getLines()) {
@@ -176,7 +192,8 @@ public final class StoreUsersState {
 		closing = new ArrayList<>();
 		List<Person> off = new ArrayList<>();
 		for (UserRow gone : plan.getSwitchedOff()) {
-			(Boolean.TRUE.equals(gone.getWaiting()) ? closing : off).add(person(gone));
+			(Boolean.TRUE.equals(gone.getWaiting()) && !plan.now(gone) ? closing : off).add(new Person(gone.getLogin(), gone.getName(),
+					gone.getRole(), null, null, plan.now(gone) ? Boolean.TRUE : null));
 		}
 		if (state == State.RECEIVED) {
 			return;
@@ -225,7 +242,8 @@ public final class StoreUsersState {
 		for (StoreUserPlan.Line line : plan.lines(kind)) {
 			String role = line.getUser().getRole();
 			String there = line.getRow() == null || role.equalsIgnoreCase(line.getRow().getRole()) ? null : line.getRow().getRole();
-			people.add(new Person(line.getUser().getLogin(), line.getUser().getName(), role, there));
+			people.add(new Person(line.getUser().getLogin(), line.getUser().getName(), role, there,
+					line.reactivated() ? Boolean.TRUE : null, null));
 		}
 		return people;
 	}

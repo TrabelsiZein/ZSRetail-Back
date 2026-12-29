@@ -18,6 +18,10 @@ import lombok.ToString;
  * 3.13.0: the roles and the users a head office gives to one store (docs/modules/store-users.md): one record of the copies down
  * USERS, every role and the active users addressed to that store. The version is made from the content, as the sellers'
  * ({@link SellerListDTO}); a password and a badge count by their number, so neither is in it, not even as a mark.
+ * <p>
+ * The number of a first password is the time it was given (milliseconds, never the same twice for a user): a store writes one only
+ * when it is later than the one it has, so a head office restored from a backup does not bring an older password back, and the
+ * next one it gives is later than any the store has.
  */
 @Data
 @NoArgsConstructor
@@ -34,6 +38,12 @@ public class StoreUserListDTO {
 	private List<Role> roles = new ArrayList<>();
 
 	private List<User> users = new ArrayList<>();
+
+	/**
+	 * The keys of the users of this store switched off "at once": inactive when the list arrives, an open session or not. The others
+	 * the list does not have any more wait for the closing of their session. Sorted.
+	 */
+	private List<String> offNow = new ArrayList<>();
 
 	@Data
 	@NoArgsConstructor
@@ -67,8 +77,8 @@ public class StoreUserListDTO {
 		/** The badge decided; null: none. Never in a log. */
 		@ToString.Exclude
 		private String badge;
-		/** The number of the last first password given. */
-		private int passwordNumber;
+		/** The number of the last first password given: when it was, in milliseconds. */
+		private long passwordNumber;
 		/** The user chooses their own password at their first sign-in in the store. */
 		private boolean mustChoose;
 		/** The bcrypt hash of that first password: only to a store that lacks it (HoStoreUserLists). Never in a log. */
@@ -78,6 +88,11 @@ public class StoreUserListDTO {
 
 	/** These roles and users sorted by name and login, with their version. */
 	public static StoreUserListDTO of(Collection<Role> roles, Collection<User> users) {
+		return of(roles, users, Collections.emptyList());
+	}
+
+	/** The same, with the keys of the users switched off at once ({@link #offNow}). */
+	public static StoreUserListDTO of(Collection<Role> roles, Collection<User> users, Collection<String> offNow) {
 		StoreUserListDTO list = new StoreUserListDTO();
 		list.roles = new ArrayList<>(roles);
 		list.roles.sort(Comparator.comparing(Role::getName));
@@ -91,6 +106,11 @@ public class StoreUserListDTO {
 		for (User user : list.users) {
 			add(content, user.key, user.login, user.name, user.role, String.valueOf(user.badgeNumber),
 					String.valueOf(user.passwordNumber));
+		}
+		list.offNow = new ArrayList<>(offNow);
+		Collections.sort(list.offNow);
+		for (String key : list.offNow) { // none: the version of a list without them stays the one it was
+			add(content, "off-now", key);
 		}
 		list.version = SellerListDTO.mark(content.toString());
 		return list;

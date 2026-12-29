@@ -22,6 +22,7 @@ import com.digithink.zsretail.core.exception.RoleChangeRefusedException;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.security.FactoryPasswords;
+import com.digithink.zsretail.core.security.SystemRoles;
 import com.digithink.zsretail.core.service.BadgeService;
 import com.digithink.zsretail.core.service.OpenSessionOfUser;
 import com.digithink.zsretail.core.service.UserAccountService;
@@ -131,6 +132,27 @@ public class UserAccountAPI {
 				: StoreUserRefusal.conflict(StoreUserRefusal.HEAD_OFFICE_DECIDES,
 						"The user '" + user.getUsername() + "' is changed at the head office.", "username", user.getUsername());
 		return ResponseEntity.status(refusal.getStatus()).body(refusal.body());
+	}
+
+	static final String ADMIN_ACCOUNT_ADMIN_ONLY = "ADMIN_ACCOUNT_ADMIN_ONLY";
+
+	/**
+	 * 3.13.0: 403 for who changes an account with the role ADMIN (its password, role, badge, active, or deletes it) without having
+	 * that role: with write:admin-users alone, they could give the administrator another password or badge and sign in as them.
+	 * null: allowed.
+	 */
+	private ResponseEntity<?> adminAccountRefused(UserAccount target) {
+		if (!SystemRoles.isAdmin(target) || SystemRoles.isAdmin(currentUserProvider.getCurrentUser())) {
+			return null;
+		}
+		log.warn("UserAccountAPI: refused, the account {} has the role ADMIN and who changes it has not", target.getUsername());
+		Map<String, Object> params = new LinkedHashMap<>();
+		params.put("username", target.getUsername());
+		Map<String, Object> answer = new LinkedHashMap<>();
+		answer.put("error", "The account '" + target.getUsername() + "' is an administrator's: only an administrator changes it.");
+		answer.put("code", ADMIN_ACCOUNT_ADMIN_ONLY);
+		answer.put("params", params);
+		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(answer);
 	}
 
 	/** The 403 of a logged user whose role lacks the key; null when it holds it. */
@@ -309,6 +331,10 @@ public class UserAccountAPI {
 	 * Update user (admin only). 3.13.0: a user switched off while they hold an open session is refused 409 USER_HAS_OPEN_SESSION,
 	 * nothing changed, until the body says openSessionConfirmed: true. The deletion needs no such question: the database
 	 * refuses to delete a user who has a session, open or not.
+	 * <p>
+	 * A user of the head office is changed there (409), but for one thing: one the head office already switched off, who stays
+	 * active until their session is closed, may be switched off at once here, with the same question. Nothing else of the body is
+	 * read then.
 	 */
 	@PutMapping("/{id}")
 	public ResponseEntity<?> updateUser(@PathVariable Long id, @RequestBody Map<String, Object> request) {
@@ -322,7 +348,17 @@ public class UserAccountAPI {
 					.orElseThrow(() -> new RuntimeException("User not found with id: " + id));
 			ResponseEntity<?> decided = headOfficeDecides(user);
 			if (decided != null) {
-				return decided;
+				if (!Boolean.TRUE.equals(user.getSwitchOffWaiting()) || !Boolean.FALSE.equals(activeSent(request))) {
+					return decided;
+				}
+				Map<String, Object> only = new HashMap<>(); // the switch-off the head office asked for, sooner: nothing else
+				only.put("active", false);
+				only.put(OPEN_SESSION_CONFIRMED, request.get(OPEN_SESSION_CONFIRMED));
+				request = only;
+			}
+			ResponseEntity<?> adminOnly = adminAccountRefused(user);
+			if (adminOnly != null) {
+				return adminOnly;
 			}
 			// 3.4.0, event log step 9: the values before (the loaded user is changed in place)
 			Map<String, String> before = com.digithink.zsretail.core.eventlog.service.AdminEvents.describe(user);
@@ -435,6 +471,9 @@ public class UserAccountAPI {
 			UserAccount user = userAccountService.findById(id)
 					.orElseThrow(() -> new RuntimeException("User not found with id: " + id));
 			ResponseEntity<?> decided = headOfficeDecides(user);
+			if (decided == null) {
+				decided = adminAccountRefused(user);
+			}
 			if (decided != null) {
 				return decided;
 			}
@@ -486,6 +525,9 @@ public class UserAccountAPI {
 			UserAccount user = userAccountService.findById(id)
 					.orElseThrow(() -> new RuntimeException("User not found with id: " + id));
 			ResponseEntity<?> decided = headOfficeDecides(user);
+			if (decided == null) {
+				decided = adminAccountRefused(user);
+			}
 			if (decided != null) {
 				return decided;
 			}
@@ -528,6 +570,9 @@ public class UserAccountAPI {
 			UserAccount user = userAccountService.findById(id)
 					.orElseThrow(() -> new RuntimeException("User not found with id: " + id));
 			ResponseEntity<?> decided = headOfficeDecides(user);
+			if (decided == null) {
+				decided = adminAccountRefused(user);
+			}
 			if (decided != null) {
 				return decided;
 			}
@@ -564,6 +609,9 @@ public class UserAccountAPI {
 			UserAccount user = userAccountService.findById(id)
 					.orElseThrow(() -> new RuntimeException("User not found with id: " + id));
 			ResponseEntity<?> decided = headOfficeDecides(user);
+			if (decided == null) {
+				decided = adminAccountRefused(user);
+			}
 			if (decided != null) {
 				return decided;
 			}

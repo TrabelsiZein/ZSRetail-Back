@@ -1,6 +1,9 @@
 package com.digithink.zsretail.core.storeuser;
 
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 
 import com.digithink.zsretail.core.security.FactoryPasswords;
@@ -27,6 +30,24 @@ public final class StoreUserRules {
 	/** ADMIN: never edited nor sent. */
 	public static boolean reservedRole(String name) {
 		return SystemRoles.ADMIN.equals(upper(name));
+	}
+
+	/**
+	 * The secret a store and its head office share for the marks of the badges (StoreUserPlan.badgeMark): the SHA-256 of the store's
+	 * key, in hexadecimal. The store makes it from its {@code headoffice.api-key}; the head office keeps exactly that text for each
+	 * store (ho_store.api_key_hash) and never the key. Another key for the store: other marks, told again at the next heartbeat.
+	 */
+	public static String markSecret(String apiKey) {
+		try {
+			byte[] digest = MessageDigest.getInstance("SHA-256").digest((apiKey == null ? "" : apiKey).getBytes(StandardCharsets.UTF_8));
+			StringBuilder hex = new StringBuilder(digest.length * 2);
+			for (byte b : digest) {
+				hex.append(Character.forDigit((b >> 4) & 0xF, 16)).append(Character.forDigit(b & 0xF, 16));
+			}
+			return hex.toString();
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException("SHA-256 is not available", e);
+		}
 	}
 
 	public static boolean hash(String value) {

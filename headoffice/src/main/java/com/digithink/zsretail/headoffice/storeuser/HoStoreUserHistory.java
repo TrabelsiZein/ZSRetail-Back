@@ -41,6 +41,10 @@ public class HoStoreUserHistory {
 	static final String EVERY_STORE = "ALL";
 	/** A badge, whichever it is. */
 	static final String GIVEN = "GIVEN";
+	/** With a switch-off: at once, or at the closing of the session. */
+	static final String WHEN = "when";
+	static final String NOW = "NOW";
+	static final String AT_CLOSING = "AT_CLOSING";
 	/** Taken off before the row is written: tells another badge from the same one. */
 	private static final String BADGE_NUMBER = "badgeNumber";
 

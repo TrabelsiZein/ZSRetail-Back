@@ -68,7 +68,7 @@ class StoreFollowsUsersTest {
 		user.setPassword(context.getBean(PasswordEncoder.class).encode(given));
 		user.setPasswordToChoose(true);
 		user.setHeadOfficeKey("key-" + login);
-		user.setHeadOfficePassword(1);
+		user.setHeadOfficePassword(1L);
 		user.setHeadOfficeBadge(1);
 		user.setBadgeCode("BADGE-" + login);
 		user.setBadgeRevoked(false);
@@ -203,6 +203,86 @@ class StoreFollowsUsersTest {
 			context.getBean(org.springframework.jdbc.core.JdbcTemplate.class).update("update cashier_session set status = 'CLOSED'");
 			assertTrue(switchOff.refuses(row));
 			refused(409, "USER_SWITCHED_OFF", path, path.call("POST /cashier-session/open", amel, "{\"openingCash\":50}"));
+		});
+	}
+
+	@Test
+	@DisplayName("Review, finding 1: a user the head office switched off, who waits for the closing of their session, is switched off at"
+			+ " once by the store's administrator with the question of the open session; nothing else of them is changed here")
+	void switchedOffSoonerByTheStore() {
+		store("HEAD_OFFICE", (accounts, context) -> {
+			SignInPath path = accounts.path;
+			String admin = administrator(accounts, context);
+			UserAccount row = fromTheHeadOffice(context, path, "amel", "POS_USER", "Premier-1");
+			choose(path, "amel", "Premier-1", "Amel-Own-1");
+			String amel = path.signIn("amel", "Amel-Own-1");
+			MockHttpServletResponse open = path.call("POST /cashier-session/open", amel, "{\"openingCash\":50}");
+			assertEquals(200, open.getStatus(), SignInPath.text(open));
+			String address = "PUT /user-account/" + row.getId();
+			refused(409, "STORE_USER_HEAD_OFFICE_DECIDES", path, path.call(address, admin, "{\"active\":false}"));
+
+			row = path.account("amel");
+			row.setSwitchOffWaiting(true); // as the head office's list leaves them: active until their session is closed
+			path.users.save(row);
+			refused(409, "STORE_USER_HEAD_OFFICE_DECIDES", path, path.call(address, admin, "{\"fullName\":\"X\"}"));
+			refused(409, "STORE_USER_HEAD_OFFICE_DECIDES", path, path.call(address, admin, "{\"active\":true}"));
+			refused(409, "USER_HAS_OPEN_SESSION", path, path.call(address, admin, "{\"active\":false}"));
+			assertEquals("true true", path.account("amel").getActive() + " " + path.account("amel").getSwitchOffWaiting());
+
+			MockHttpServletResponse done = path.call(address, admin, "{\"active\":false,\"openSessionConfirmed\":true,"
+					+ "\"fullName\":\"X\",\"password\":\"Other-Pass-1\",\"badgeCode\":\"BADGE-OTHER\"}");
+			assertEquals(200, done.getStatus(), SignInPath.text(done));
+			UserAccount now = path.account("amel");
+			assertEquals("false null amel BADGE-amel", now.getActive() + " " + now.getSwitchOffWaiting() + " " + now.getFullName() + " "
+					+ now.getBadgeCode(), "switched off, and nothing else read");
+			assertNotNull(now.getHeadOfficeKey());
+			assertEquals(401, path.call("GET /general-setup", amel).getStatus(), "signed out at their next request");
+			assertNull(path.signIn("amel", "Other-Pass-1"));
+			String events = String.valueOf(context.getBean(com.digithink.zsretail.core.eventlog.repository.EventLogEntryRepository.class)
+					.findAll().stream().map(event -> event.getCode() + " " + event.getDetails()).collect(java.util.stream.Collectors.toList()));
+			assertTrue(events.contains("USER_DISABLED") && events.contains("alors qu'une session de caisse était ouverte à son nom"),
+					events);
+		});
+	}
+
+	@Test
+	@DisplayName("Review, findings 4 and 10: only the store's administrator confirms a held list, 409 when none is held; an account with"
+			+ " the role ADMIN is changed by an administrator only")
+	void administratorOnly() {
+		store("HEAD_OFFICE", (accounts, context) -> {
+			SignInPath path = accounts.path;
+			String admin = administrator(accounts, context);
+			AppRoleRepository roles = context.getBean(AppRoleRepository.class);
+			AppRole responsible = roles.findByName("RESPONSIBLE").get();
+			responsible.getPermissions().add("write:admin-users");
+			responsible.getPermissions().add("read:admin-users");
+			responsible.getPermissions().add("delete:admin-users");
+			roles.save(responsible);
+			UserAccount salma = fromTheHeadOffice(context, path, "salma", "RESPONSIBLE", "Premier-2");
+			salma.setHeadOfficeKey(null); // the store's own Responsable, with the right of the Users page
+			salma.setPasswordToChoose(null);
+			path.users.save(salma);
+			String responsibleToken = path.signIn("salma", "Premier-2");
+			assertNotNull(responsibleToken);
+
+			refused(403, "STORE_USER_FORBIDDEN", path, path.call("POST /user-account/head-office-state/confirm", responsibleToken, "{}"));
+			refused(409, "STORE_USER_NOTHING_HELD", path, path.call("POST /user-account/head-office-state/confirm", admin, "{}"));
+
+			String address = "/user-account/" + path.account("admin").getId();
+			String before = path.account("admin").getPassword();
+			for (String body : new String[] { "{\"password\":\"Taken-Pass-1\"}", "{\"active\":false}", "{\"badgeCode\":\"BADGE-TAKEN\"}",
+					"{\"appRoleId\":" + responsible.getId() + "}" }) {
+				refused(403, "ADMIN_ACCOUNT_ADMIN_ONLY", path, path.call("PUT " + address, responsibleToken, body));
+			}
+			refused(403, "ADMIN_ACCOUNT_ADMIN_ONLY", path, path.call("POST " + address + "/badge/generate", responsibleToken, "{}"));
+			refused(403, "ADMIN_ACCOUNT_ADMIN_ONLY", path, path.call("POST " + address + "/badge/revoke", responsibleToken, "{\"reason\":\"x\"}"));
+			refused(403, "ADMIN_ACCOUNT_ADMIN_ONLY", path, path.call("POST " + address + "/badge/reactivate", responsibleToken, "{}"));
+			refused(403, "ADMIN_ACCOUNT_ADMIN_ONLY", path, path.call("DELETE " + address, responsibleToken));
+			UserAccount still = path.account("admin");
+			assertEquals(before + " true null ADMIN", still.getPassword() + " " + still.getActive() + " " + still.getBadgeCode() + " "
+					+ still.getAppRole().getName());
+			assertNull(path.signIn("admin", "Taken-Pass-1"));
+			assertEquals(200, path.call("PUT " + address, admin, "{\"fullName\":\"Zein\"}").getStatus(), "an administrator still does");
 		});
 	}
 

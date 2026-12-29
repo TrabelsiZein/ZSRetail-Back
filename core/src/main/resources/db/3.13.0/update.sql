@@ -153,8 +153,17 @@ GO
 IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_user', N'U') IS NULL
 	create table ho_user (id bigint identity not null, active bit, created_at datetime2, created_by varchar(255), updated_at
 		datetime2, updated_by varchar(255), badge_code varchar(50), badge_number int not null, login nvarchar(50) not null,
-		must_choose bit not null, name nvarchar(100) not null, password_hash varchar(60) not null, password_number int not null,
-		role_id bigint not null, user_key varchar(36) not null, primary key (id));
+		must_choose bit not null, name nvarchar(100) not null, off_now bit, password_hash varchar(60) not null, password_number
+		bigint not null, role_id bigint not null, user_key varchar(36) not null, primary key (id));
+GO
+-- A database that ran this section before the review's corrections: the switch-off "at once", and the number of a first password
+-- as the time it was given (a bigint), on both sides.
+IF OBJECT_ID(N'ho_user', N'U') IS NOT NULL AND COL_LENGTH(N'ho_user', N'off_now') IS NULL
+	alter table ho_user add off_now bit;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'ho_user') AND name = N'password_number'
+		AND system_type_id = TYPE_ID(N'int'))
+	alter table ho_user alter column password_number bigint not null;
 GO
 IF OBJECT_ID(N'ho_user', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
 		WHERE name = N'UK_7u5pv1ovt9kmifsb6juv8xnog' AND object_id = OBJECT_ID(N'ho_user'))
@@ -197,7 +206,11 @@ IF OBJECT_ID(N'user_account', N'U') IS NOT NULL AND COL_LENGTH(N'user_account', 
 	alter table user_account add head_office_key varchar(36);
 GO
 IF OBJECT_ID(N'user_account', N'U') IS NOT NULL AND COL_LENGTH(N'user_account', N'head_office_password') IS NULL
-	alter table user_account add head_office_password int;
+	alter table user_account add head_office_password bigint;
+GO
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'user_account') AND name = N'head_office_password'
+		AND system_type_id = TYPE_ID(N'int'))
+	alter table user_account alter column head_office_password bigint;
 GO
 IF OBJECT_ID(N'user_account', N'U') IS NOT NULL AND COL_LENGTH(N'user_account', N'head_office_badge') IS NULL
 	alter table user_account add head_office_badge int;
