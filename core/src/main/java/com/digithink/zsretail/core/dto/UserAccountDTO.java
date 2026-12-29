@@ -34,6 +34,13 @@ public class UserAccountDTO {
 
 	/** 3.12.0: still the password given at the installation (the list of the Users page only). */
 	private boolean factoryPassword;
+
+	/** 3.13.0 (docs/modules/store-users.md), read only: one of the head office's users of this store. */
+	private boolean headOffice;
+	/** Switched off by the head office, inactive once their open session is closed. */
+	private boolean switchOffWaiting;
+	/** Still the first password they were given: they choose their own at their next sign-in. */
+	private boolean passwordToChoose;
 	
 	public static UserAccountDTO fromEntity(UserAccount user) {
 		UserAccountDTO dto = new UserAccountDTO();
@@ -58,6 +65,10 @@ public class UserAccountDTO {
 			dto.setBadgeRevokedById(user.getBadgeRevokedBy().getId());
 		}
 		dto.setBadgeRevokeReason(user.getBadgeRevokeReason());
+
+		dto.setHeadOffice(user.getHeadOfficeKey() != null);
+		dto.setSwitchOffWaiting(Boolean.TRUE.equals(user.getSwitchOffWaiting()));
+		dto.setPasswordToChoose(Boolean.TRUE.equals(user.getPasswordToChoose()));
 
 		return dto;
 	}

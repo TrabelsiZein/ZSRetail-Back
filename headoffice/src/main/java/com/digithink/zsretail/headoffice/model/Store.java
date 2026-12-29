@@ -307,6 +307,11 @@ public class Store extends _BaseEntity {
 	@Column(name = "owner_sellers", length = 20)
 	private String ownerSellers;
 
+	/** 3.13.0: DataOwner name the store reported for USERS; null: unknown, or a store before 3.13.0. */
+	@JsonIgnore
+	@Column(name = "owner_users", length = 20)
+	private String ownerUsers;
+
 	/** 3.12.0: the last change of the discounts per item the store said it has, 0: none; null: it never said. */
 	@JsonIgnore
 	@Column(name = "item_discounts_version")
@@ -320,7 +325,7 @@ public class Store extends _BaseEntity {
 	/**
 	 * Task 3.6: DataDomain name to DataOwner name as the store reported it at its last heartbeat, in DataDomain order
 	 * (the shape of GET /config "ownership"); null when the store reported nothing (unknown). A domain whose report
-	 * could not be read is null. 3.12.0: PAYMENT_METHODS and SELLERS only when they are the head office's.
+	 * could not be read is null. 3.12.0: PAYMENT_METHODS, SELLERS and (3.13.0) USERS only when they are the head office's.
 	 */
 	@JsonProperty("ownership")
 	public Map<String, String> getOwnership() {
@@ -339,6 +344,9 @@ public class Store extends _BaseEntity {
 		}
 		if (DataOwner.HEAD_OFFICE.name().equals(ownerSellers)) {
 			ownership.put(DataDomain.SELLERS.name(), ownerSellers);
+		}
+		if (DataOwner.HEAD_OFFICE.name().equals(ownerUsers)) {
+			ownership.put(DataDomain.USERS.name(), ownerUsers);
 		}
 		return ownership;
 	}

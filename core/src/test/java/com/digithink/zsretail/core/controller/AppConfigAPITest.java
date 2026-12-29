@@ -84,7 +84,7 @@ class AppConfigAPITest {
 			"pendingTicketsEnabled", // 3.9.1
 			"withdrawalNoteRequired", "withdrawalAuthorisationNumber", // 3.9.1
 			"cashCountInput", "cashDenominations", // 3.11.0
-			"itemDiscountEnabled", "paymentMethodEnabled", "storeSettingsEnabled", "headOfficeSellersEnabled",
+			"itemDiscountEnabled", "paymentMethodEnabled", "storeSettingsEnabled", "headOfficeSellersEnabled", "headOfficeUsersEnabled",
 			"posPageMinimum", "promotionNewOffers", // 3.12.0
 			"posGroupVariants"); // 3.13.0
 
@@ -217,6 +217,7 @@ class AppConfigAPITest {
 		owners.put("LOYALTY", loyalty);
 		owners.put("SUPPLY", supply);
 		owners.put("SELLERS", L); // 3.12.0
+		owners.put("USERS", L); // 3.13.0
 		assertEquals(owners, c.getOwnership(), "ownership");
 		assertEquals(new ArrayList<>(owners.keySet()), new ArrayList<>(c.getOwnership().keySet()),
 				"ownership key order");
@@ -381,7 +382,7 @@ class AppConfigAPITest {
 
 		JsonNode erp = mapper.valueToTree(dynamics());
 		assertEquals("\"STORE\"", erp.get("nodeType").toString());
-		assertEquals("{\"CATALOGUE\":\"ERP\",\"CUSTOMERS\":\"ERP\",\"PAYMENT_METHODS\":\"LOCAL\",\"PROMOTIONS\":\"LOCAL\",\"LOYALTY\":\"LOCAL\",\"SUPPLY\":\"ERP\",\"SELLERS\":\"LOCAL\"}",
+		assertEquals("{\"CATALOGUE\":\"ERP\",\"CUSTOMERS\":\"ERP\",\"PAYMENT_METHODS\":\"LOCAL\",\"PROMOTIONS\":\"LOCAL\",\"LOYALTY\":\"LOCAL\",\"SUPPLY\":\"ERP\",\"SELLERS\":\"LOCAL\",\"USERS\":\"LOCAL\"}",
 				erp.get("ownership").toString());
 		assertEquals("[\"ERP\"]", erp.get("salesUpstreams").toString());
 		assertEquals("[]", mapper.valueToTree(standalone()).get("salesUpstreams").toString());
@@ -630,6 +631,17 @@ class AppConfigAPITest {
 		AppConfigDTO store = config(new MockEnvironment().withProperty("seller.enabled", "true"), true, true);
 		assertFalse(store.isHeadOfficeSellersEnabled());
 		assertEquals("LOCAL", String.valueOf(new ObjectMapper().valueToTree(store).get("ownership").get("SELLERS").asText()));
+	}
+
+	@Test
+	@DisplayName("3.13.0: headOfficeUsersEnabled true only on a head office with user.enabled=true; a store says who decides its users")
+	void headOfficeUsersEnabled() throws Exception {
+		assertFalse(headOffice().isHeadOfficeUsersEnabled(), "no line");
+		assertTrue(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("user.enabled", "true"), true,
+				true).isHeadOfficeUsersEnabled());
+		AppConfigDTO store = config(new MockEnvironment().withProperty("user.enabled", "true"), true, true);
+		assertFalse(store.isHeadOfficeUsersEnabled());
+		assertEquals("LOCAL", new ObjectMapper().valueToTree(store).get("ownership").get("USERS").asText());
 	}
 
 	@Test

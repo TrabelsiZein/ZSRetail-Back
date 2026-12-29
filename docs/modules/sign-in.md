@@ -66,6 +66,8 @@ What happens then, and what the Users page says (`libs/open-session-warning.js`)
     drawer of the POS machine (`CASH_DRAWER_OWNER`), no other session opens on that machine meanwhile (`machineHeld`);
   - `CASHIER_CHANGE` on: another cashier allowed on the POS machine takes its drawer, then closes (`drawerTakeable`).
 
+A user switched off **by the headoffice** (`store-users.md`) is not concerned: they close their session first, then become inactive.
+
 The event `USER_DISABLED` names the session, its opening and its POS machine, and carries it (the session filter of the Journal finds it).
 
 **The deletion asks nothing**: a user who has a session, open or not, cannot be deleted, `cashier_session.cashier_id` refuses it (400, as before).
@@ -84,6 +86,8 @@ them, those of older versions too).
   `PASSWORD_CHANGE_REQUIRED` and gives **no sign-in**: nothing else of the API answers them. The login page asks for the new one and sends
   `POST /login/password {username, password, newPassword}` (204), then signs in with it. That address serves nobody else (409
   `PASSWORD_NOT_FACTORY`). "Gestion" and the drawer refuse such a password with the same code: it is changed on the login page.
+- **3.13.0: so does a user of the headoffice on the first password they were given** with "Doit choisir son mot de passe" (`store-users.md`,
+  "The first password"): the same refusal, the same page, the same address. Their new password must be another one (400 `PASSWORD_SAME`).
 - **`cashier` is never stopped**: several people may share it, and the first one would lock out the others. The Users page shows a warning
   on every active user who still has such a password (`factoryPassword` of `GET /user-account`); the administrator gives a new one there.
 - **By badge**: not concerned. **An existing user is never deleted, switched off nor changed** by the update.

@@ -91,6 +91,7 @@ final class AdminLabels {
 		r.put("read:admin-headoffice-sellers", "Vendeurs des magasins (consulter)");
 		r.put("read:admin-headoffice-store-orders", "Commandes des magasins (consulter)");
 		r.put("read:admin-headoffice-store-settings", "Réglages des magasins (consulter)");
+		r.put("read:admin-headoffice-store-users", "Utilisateurs des magasins (consulter)");
 		r.put("read:admin-holink-deliveries", "Réceptions du headoffice");
 		r.put("read:admin-holink-status", "Lien headoffice");
 		r.put("read:admin-inventory-counts", "Inventaires (consulter)");
@@ -157,6 +158,7 @@ final class AdminLabels {
 		r.put("write:admin-headoffice-sellers", "Vendeurs des magasins (modifier, valider)");
 		r.put("write:admin-headoffice-store-orders", "Commandes des magasins (poster, rejeter, relancer)");
 		r.put("write:admin-headoffice-store-settings", "Réglages des magasins (modifier, renvoyer)");
+		r.put("write:admin-headoffice-store-users", "Utilisateurs des magasins (modifier, valider)");
 		r.put("write:admin-headoffice-voucher-holds", "Bons entre magasins (libérer une réservation)");
 		r.put("write:admin-inventory-counts", "Inventaires (importer, valider, supprimer)");
 		r.put("write:admin-item-cost", "Ajuster le CMP (coût moyen)");

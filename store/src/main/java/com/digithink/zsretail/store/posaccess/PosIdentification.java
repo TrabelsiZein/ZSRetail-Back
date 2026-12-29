@@ -55,6 +55,13 @@ public final class PosIdentification {
 		this.factoryPasswords = factoryPasswords;
 	}
 
+	/** 3.13.0: who the head office switched off, their session closed since: as inactive (null: a store that decides itself). */
+	private java.util.function.Predicate<UserAccount> switchedOff;
+
+	public void setSwitchedOff(java.util.function.Predicate<UserAccount> switchedOff) {
+		this.switchedOff = switchedOff;
+	}
+
 	public PosIdentification(UserAccountRepository users, PasswordEncoder passwordEncoder, Supplier<LocalDateTime> clock) {
 		this.users = users;
 		this.passwordEncoder = passwordEncoder;
@@ -97,8 +104,8 @@ public final class PosIdentification {
 	}
 
 	/** The password or the badge is his: what is said now names nothing a stranger could not already see. */
-	private static Result checked(UserAccount user) {
-		return new Result(user, Boolean.TRUE.equals(user.getActive()) ? null
+	private Result checked(UserAccount user) {
+		return new Result(user, Boolean.TRUE.equals(user.getActive()) && (switchedOff == null || !switchedOff.test(user)) ? null
 				: forbidden(PosAccessRefusal.ACCOUNT_INACTIVE, "This account is deactivated."));
 	}
 

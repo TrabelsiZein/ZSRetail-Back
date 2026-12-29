@@ -34,6 +34,10 @@ Corrections:
 10. **The ticket details of the headoffice**: each line has its seller and the name of its promotion.
 11. **The ERP jobs page** writes the real schedule of each job.
 
+Managed from the headoffice, hidden by default:
+
+12. **The users and the roles of the stores**, sent to each store that follows. Hidden without `user.enabled=true` at the headoffice.
+
 ### Before deployment (a database at 3.12.0)
 In order and in detail: `docs/deploy-note.md`, "Upgrade from 3.12.0 to 3.13.0". An older database: the table of scripts of the same document.
 1. **A backup**, then **the script before the WAR** on each installation: `db/3.13.0/update.sql` (sqlcmd `-I -f 65001 -b`; in SSMS open it as UTF-8), then
@@ -41,11 +45,19 @@ In order and in detail: `docs/deploy-note.md`, "Upgrade from 3.12.0 to 3.13.0". 
    or 3.13.0. It may run any number of times.
 2. **The headoffice first, then every store.** A headoffice of 3.12.0 does not keep the promotion names a 3.13.0 store sends.
 3. **Every POS page reloaded (F5)** after the update of its store: a page of 3.12.0 still sells, with the screens of before.
-4. **Nothing else to do**: no new configuration key, no new right, no price that changes, nobody has to sign in again.
+4. **Nothing else to do**: no line to add for a customer who does not want the users from the headoffice, no price that changes, nobody has to
+   sign in again. **A database that already received the 3.13.0 script runs it again before the new WAR.**
 
 The steps in detail:
 
 ### Features
+- **The users and the roles of the stores managed from the headoffice.** Switch: `user.enabled=true` at the headoffice and
+  `ownership.users=HEAD_OFFICE` in each store that follows; missing: nothing changes. The headoffice creates the users (login, name, role, badge, stores)
+  and the roles, sees per store what the list will do, validates it once, and then every change reaches the stores within a heartbeat. The same login and
+  the same name: taken over with their history and their password. Another name, or a badge somebody has: not applied, shown. A user of the store
+  absent from the list stays active. Switched off with an open session: once it is closed. `admin` and the role ADMIN are never touched.
+  The headoffice gives a first password, to be changed at the first sign-in or not; the chosen one never leaves its store, only a hash travels.
+  `/admin/headoffice/store-users`, `GET /user-account/head-office-state`, events `USERS_RECEIVED` and `USERS_REFUSED`. `docs/modules/store-users.md`.
 - **The variants grouped by article in the POS screen** (ZEN), setting `POS_GROUP_VARIANTS`, off by default, a store only, also sent by the
   headoffice (37 settings). `articles=true` on the POS item lists and the search: one tile per ERP item number, grouped by the back end, never cut;
   `GET /item/pos/variants?article=`: the variants for sale of one. Without the parameter the answers are those of before.
@@ -78,6 +90,8 @@ The steps in detail:
   received before, and those of an older store, show the code as before.
 
 ### DB script
+- `db/3.13.0/update.sql`, section `users-from-headoffice`: at the headoffice seven tables (`ho_role`, `ho_role_right`, `ho_user`, `ho_user_store`,
+  `ho_user_list`, `ho_user_change`, `ho_user_report`) and `ho_store.owner_users`; everywhere five columns of `user_account` and `app_role.head_office_key`, empty.
 - `db/3.13.0/update.sql`, section `zen-choice`: the choice taken out of `item.variant_description`, where it ends with the item's own
   `choice_description`, on a store and on a headoffice.
 - `db/3.13.0/update.sql`, section `ho-line-promotion-name`: the column `ho_ticket_line.promotion_name` (headoffice only).
@@ -86,7 +100,8 @@ The steps in detail:
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Config
-- No new key. `configs/customers/parafendri-store.properties`: promotions, loyalty, payment methods and sellers from the headoffice, RFID, warranties,
+- `user.enabled` (headoffice, false) and `ownership.users` (store, `LOCAL`), both in the reference files. No customer file has them.
+- `configs/customers/parafendri-store.properties`: promotions, loyalty, payment methods and sellers from the headoffice, RFID, warranties,
   communication and the choice of the customer in the POS off, the headoffice's address in its Tomcat form (`/zsretailws`).
   `parafendri-headoffice.properties`: the payment methods, the sellers, the settings of the stores and the new promotion offers on. `docs/deploy-note.md` has the
   upgrade from 3.12.0 and the scripts to run from each version since 3.6.0.

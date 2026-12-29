@@ -223,8 +223,8 @@ class ModeQuestionTruthTableTest {
 		axes.put("node.type", new String[] { null, "HEAD_OFFICE" }); // STORE reads like absent (nodeTypeOf)
 		axes.put("headoffice.url", new String[] { null, "http://localhost:888/zsretail/api" });
 		for (DataDomain domain : DataDomain.ownershipDomains()) {
-			if (domain == DataDomain.PAYMENT_METHODS || domain == DataDomain.SELLERS) {
-				continue; // 3.12.0: left absent, so the grid stays the one frozen before it (ApplicationModeOwnershipTest has it)
+			if (domain == DataDomain.PAYMENT_METHODS || domain == DataDomain.SELLERS || domain == DataDomain.USERS) {
+				continue; // 3.12.0, 3.13.0: left absent, so the grid stays the one frozen before it (ApplicationModeOwnershipTest has it)
 			}
 			// Promotions and loyalty: LOCAL is their default and ERP is always refused
 			axes.put(domain.getPropertyKey(), domain.allows(DataOwner.ERP)

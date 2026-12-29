@@ -13,6 +13,7 @@ import javax.persistence.Transient;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import lombok.Data;
@@ -92,6 +93,34 @@ public class UserAccount extends _BaseEntity implements UserDetails {
 
 	@Column(name = "badge_revoke_reason", length = 500, nullable = true)
 	private String badgeRevokeReason;
+
+	// ─── 3.13.0, a store whose users are the head office's (docs/modules/store-users.md): never in JSON, the Users page reads
+	// UserAccountDTO
+
+	/** Which user of the head office this one is (StoreUserListDTO.User.key); null: this installation's own. */
+	@JsonIgnore
+	@Column(name = "head_office_key", length = 36)
+	private String headOfficeKey;
+
+	/** The number of the last first password of the head office dealt with: applied, or left for the user's own at the take over. */
+	@JsonIgnore
+	@Column(name = "head_office_password")
+	private Integer headOfficePassword;
+
+	/** The number of the last decision of the head office on the badge applied here. */
+	@JsonIgnore
+	@Column(name = "head_office_badge")
+	private Integer headOfficeBadge;
+
+	/** The password was given to them: they choose their own at their next sign-in with it (FactoryPasswords.mustChange). */
+	@JsonIgnore
+	@Column(name = "password_to_choose")
+	private Boolean passwordToChoose;
+
+	/** Switched off by the head office while they had an open session: inactive once it is closed, no other one opens. */
+	@JsonIgnore
+	@Column(name = "switch_off_waiting")
+	private Boolean switchOffWaiting;
 
 	@Override
 	public Collection<? extends GrantedAuthority> getAuthorities() {

@@ -102,6 +102,9 @@ public class ApplicationModeService {
 	/** 3.12.0: a head office with seller.enabled=true (NodeOwnership.isHeadOfficeSellersSet); false on a store. */
 	private boolean headOfficeSellersEnabled;
 
+	/** 3.13.0: a head office with user.enabled=true (NodeOwnership.isHeadOfficeUsersSet); false on a store. */
+	private boolean headOfficeUsersEnabled;
+
 	/** 3.12.0: promotion.new-offers.enabled=true (NodeOwnership.isPromotionNewOffersSet), a store and a head office alike. */
 	private boolean promotionNewOffersEnabled;
 
@@ -135,6 +138,7 @@ public class ApplicationModeService {
 		paymentMethodEnabled = NodeOwnership.isPaymentMethodSet(environment);
 		storeSettingsEnabled = NodeOwnership.isStoreSettingsSet(environment);
 		headOfficeSellersEnabled = NodeOwnership.isHeadOfficeSellersSet(environment);
+		headOfficeUsersEnabled = NodeOwnership.isHeadOfficeUsersSet(environment);
 		promotionNewOffersEnabled = NodeOwnership.isPromotionNewOffersSet(environment);
 	}
 
@@ -263,6 +267,11 @@ public class ApplicationModeService {
 		return headOfficeSellersEnabled;
 	}
 
+	/** 3.13.0: user.enabled=true on a head office: it manages the users and the roles of its stores (docs/modules/store-users.md). */
+	public boolean isHeadOfficeUsersEnabled() {
+		return headOfficeUsersEnabled;
+	}
+
 	/**
 	 * 3.12.0: promotion.new-offers.enabled=true: the progressive promotion, the linked offers and the amount per piece may be
 	 * created and changed here (PromotionNewOffers). Never asked by a price, a sale, a return nor a copy received.
@@ -378,6 +387,11 @@ public class ApplicationModeService {
 	/** 3.12.0 (ZEN): true on a store whose sellers are its head office's (ownership.sellers=HEAD_OFFICE): only consulted there. */
 	public boolean isSellersOwnedByHeadOffice() {
 		return ownership.ownerOf(DataDomain.SELLERS) == DataOwner.HEAD_OFFICE;
+	}
+
+	/** 3.13.0: true on a store whose users and roles are its head office's (ownership.users=HEAD_OFFICE): those are read only there. */
+	public boolean isUsersOwnedByHeadOffice() {
+		return ownership.ownerOf(DataDomain.USERS) == DataOwner.HEAD_OFFICE;
 	}
 
 	/** Where sales copies go: sales.upstream, derived from the mode flags when absent. Empty = nowhere. */

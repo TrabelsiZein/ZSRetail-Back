@@ -27,6 +27,7 @@ import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.paymentmethod.HoPaymentMethodLists;
 import com.digithink.zsretail.headoffice.security.StoreApiKeyFilter;
 import com.digithink.zsretail.headoffice.seller.HoSellerLists;
+import com.digithink.zsretail.headoffice.storeuser.HoStoreUserLists;
 import com.digithink.zsretail.headoffice.service.StoreService;
 import com.digithink.zsretail.headoffice.storesetting.HoStoreSettings;
 
@@ -78,6 +79,10 @@ public class HeadOfficeHeartbeatAPI {
 	/** 3.12.0: the sellers of the stores; null without seller.enabled=true: the stores that ask for them are told so. */
 	@Autowired(required = false)
 	private HoSellerLists sellers;
+
+	/** 3.13.0: the users and the roles of the stores; null without user.enabled=true: the stores that ask for them are told so. */
+	@Autowired(required = false)
+	private HoStoreUserLists users;
 
 	/** A head office that supplies its stores (any supply source but NONE). Used by the tests. */
 	public HeadOfficeHeartbeatAPI(StoreService storeService) {
@@ -141,6 +146,13 @@ public class HeadOfficeHeartbeatAPI {
 					: new HeadOfficeHeartbeatAnswerDTO.Sellers(null, null, true));
 		} else if (sellers != null) {
 			sellers.forget(store.getId());
+		}
+		// 3.13.0: the same for the users and the roles
+		if (ownedByHeadOffice(body, DataDomain.USERS)) {
+			answer.setUsers(users != null ? users.heartbeat(store.getId(), body.getUsers())
+					: new HeadOfficeHeartbeatAnswerDTO.Users(null, null, true));
+		} else if (users != null) {
+			users.forget(store.getId());
 		}
 		// 3.12.0: the settings sent to the stores: what the store told is kept first, then told back by its mark
 		if (storeSettings != null) {

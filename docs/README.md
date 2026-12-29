@@ -66,7 +66,9 @@ addresses) ·
 `api-rights` (3.12.0: the right each address that changes something needs, the one list `api-rights.txt`, `apirights.mode` LOG or REFUSE) ·
 `store-settings` (3.12.0: settings of the General setup sent by the head office to its stores, hidden without
 `storesettings.enabled=true` there: the rules, the 37 settings, the API, what a store tells) ·
-`pos-variants` (3.13.0: one tile per article in the POS screen and a window of its variants, `POS_GROUP_VARIANTS`, off by default)
+`pos-variants` (3.13.0: one tile per article in the POS screen and a window of its variants, `POS_GROUP_VARIANTS`, off by default) ·
+`store-users` (3.13.0: the users and the roles of the stores managed from the headoffice, hidden without `user.enabled=true` there,
+`ownership.users=HEAD_OFFICE` at a store: the rules, the first password, a switch-off with an open session, the API, the states)
 
 ## Specs and plans
 

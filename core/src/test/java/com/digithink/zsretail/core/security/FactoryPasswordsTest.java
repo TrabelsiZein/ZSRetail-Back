@@ -53,6 +53,17 @@ class FactoryPasswordsTest {
 	}
 
 	@Test
+	@DisplayName("3.13.0: whoever the head office asked it of must change it, whatever the password, even with signin.factory-passwords=true")
+	void askedByTheHeadOffice() {
+		UserAccount sami = user("sami", "Premier-1");
+		sami.setPasswordToChoose(true);
+		assertTrue(factory.mustChange(sami, "Premier-1"));
+		assertTrue(new FactoryPasswords(true, encoder).mustChange(sami, "Premier-1"));
+		sami.setPasswordToChoose(false);
+		assertFalse(factory.mustChange(sami, "Premier-1"));
+	}
+
+	@Test
 	@DisplayName("Shown on the Users page: the three of them; each password is checked once")
 	void stillHas() {
 		assertTrue(factory.stillHas(user("cashier", "cashier")));

@@ -134,7 +134,7 @@ public class CopiesDownJob implements LinkJob {
 	 */
 	static String nothingNew(DataDomain domain) {
 		return domain == DataDomain.CONVENTIONS ? "nothing new (conventions also arrive with each heartbeat)"
-				: domain == DataDomain.ITEM_DISCOUNTS || domain == DataDomain.STORE_SETTINGS || domain == DataDomain.SELLERS
+				: domain == DataDomain.ITEM_DISCOUNTS || domain == DataDomain.STORE_SETTINGS || domain == DataDomain.SELLERS || domain == DataDomain.USERS
 						? "nothing new (they also arrive with each heartbeat)" : "nothing new";
 	}
 

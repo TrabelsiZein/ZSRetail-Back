@@ -39,6 +39,8 @@ public enum DataDomain {
 	 * stores: the sellers arrive before a seller is made mandatory. A blank line is LOCAL.
 	 */
 	SELLERS("ownership.sellers", DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
+	/** 3.13.0: the users and the roles of the store, together (docs/modules/store-users.md). A blank line is LOCAL. */
+	USERS("ownership.users", DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	/** 3.5.0, step 5: the ticket templates, copied down to the stores whose switch is on; no ownership line. */
 	TICKET_TEMPLATES(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	/**

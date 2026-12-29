@@ -71,6 +71,12 @@ public class BadgeSignIn {
 		this.identification = new PosIdentification(users, passwordEncoder, LocalDateTime::now);
 	}
 
+	/** 3.13.0: who the head office switched off (absent on a store that decides its own users). */
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	void setSwitchOff(com.digithink.zsretail.store.storeuser.UserSwitchOff switchOff) {
+		identification.setSwitchedOff(switchOff::refuses);
+	}
+
 	/** This PC takes a badge at the login page: the change of cashier is on and it is an active POS machine. */
 	public boolean offeredAt(String address) {
 		return setting.badgeSignIn() && activeMachine(address).isPresent();

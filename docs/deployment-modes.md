@@ -268,6 +268,7 @@ questions). Values are trimmed and case-insensitive.
 | `ownership.promotions`, `ownership.loyalty` | `LOCAL`, `HEAD_OFFICE` | `LOCAL` |
 | `ownership.payment-methods` (3.12.0) | `LOCAL`, `HEAD_OFFICE` | `LOCAL`, for an empty value too |
 | `ownership.sellers` (3.12.0) | `LOCAL`, `HEAD_OFFICE` (with `seller.enabled=true` on the store, else read as `LOCAL`) | `LOCAL`, for an empty value too |
+| `ownership.users` (3.13.0) | `LOCAL`, `HEAD_OFFICE`: the users and the roles together (`modules/store-users.md`) | `LOCAL`, for an empty value too |
 | `sales.upstream` | comma list of `ERP`, `HEAD_OFFICE`; empty = none | none |
 
 Startup checks (the application does not start, the message names the key): an unknown value; `ERP` for promotions or
@@ -495,6 +496,8 @@ own questions stay `@ConditionalOnErpAbility` and `@ConditionalOnErpConnector` (
 | `STORE_SETTINGS` | 3.12.0: a head office that sends settings to its stores (`storesettings.enabled=true`, `modules/store-settings.md`). | 2 |
 | `HEAD_OFFICE_SELLERS` | 3.12.0: a headoffice that manages the sellers of its stores (`seller.enabled=true` there, `modules/sellers.md`). | 3 |
 | `SELLERS_FROM_HEAD_OFFICE` | 3.12.0: a linked store whose sellers are the headoffice's (`modules/sellers.md`). | 3 |
+| `HEAD_OFFICE_USERS` | 3.13.0: a headoffice that manages the users and the roles of its stores (`user.enabled=true`, `modules/store-users.md`). | 4 |
+| `USERS_FROM_HEAD_OFFICE` | 3.13.0: a linked store whose users and roles are the headoffice's (`modules/store-users.md`). | 5 |
 | `PAYMENT_METHOD_PAGES` | 3.12.0: a store, or such a head office: where `/payment-method` answers. | 2 |
 | `PAYMENT_METHODS_FROM_HEAD_OFFICE` | 3.12.0: a linked store whose payment methods are the head office's (`modules/payment-methods-head-office.md`). | 2 |
 | `LOYALTY_FROM_HEAD_OFFICE` | A linked store whose loyalty program and members are the head office's. | 8 |

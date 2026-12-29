@@ -46,6 +46,7 @@ GO
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.13.0';
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.13.0', 'NEW', N'Écran de caisse : une seule tuile par article, ses tailles et couleurs dans une fenêtre. À activer dans Configuration générale › Comportement POS › « Regrouper les variantes dans l''écran de caisse ». Désactivé : rien ne change.'),
+('3.13.0', 'NEW', N'Utilisateurs et rôles des magasins gérés par le headoffice, là où cette fonction est activée : le headoffice crée les utilisateurs, choisit leurs magasins et donne un premier mot de passe, que chacun remplace à sa première connexion. L''administrateur local « admin » de chaque magasin ne change pas.'),
 ('3.13.0', 'IMPROVE', N'Tailles et couleurs : le choix d''un article (« 1er choix », « 2e choix ») n''est plus affiché en caisse, sur les tickets et sur les étiquettes. Il reste visible dans la fiche article, colonne « Choix ».'),
 ('3.13.0', 'IMPROVE', N'Badges : le code d''un badge peut contenir des caractères spéciaux (& ! % # $...), de 6 à 50 caractères, sans espace ni accent. Page Utilisateurs, onglet « Badge » : il suffit de scanner le badge. Si le badge est refusé, le message dit pourquoi : son format, ou l''utilisateur qui l''a déjà.'),
 ('3.13.0', 'IMPROVE', N'Détails d''un ticket, d''un retour, d''une facture et d''une session : la même présentation partout. Les informations en haut, les lignes à gauche avec une recherche, les totaux toujours visibles à droite. Dans le ticket, un bouton affiche ou masque le HT, la TVA et le coût.'),
@@ -97,6 +98,100 @@ IF OBJECT_ID(N'ho_ticket_line', N'U') IS NOT NULL AND COL_LENGTH(N'ho_ticket_lin
 	ALTER TABLE ho_ticket_line ADD promotion_name nvarchar(255);
 GO
 -- <<< section ho-line-promotion-name
+
+-- >>> section users-from-headoffice
+-- 3.13.0: the users and the roles of the stores managed from the head office (docs/modules/store-users.md). A head office (guarded by
+-- ho_store): its seven tables and the column of ho_store. A store and a head office: the columns of user_account and app_role, every
+-- one empty: nobody changes. Hibernate's form (HoStoreUserTablesTest). Can be run again.
+-- The roles of the stores. The application writes the two first ones, Responsable and Caissier, at its start.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_role', N'U') IS NULL
+	create table ho_role (id bigint identity not null, active bit, created_at datetime2, created_by varchar(255), updated_at
+		datetime2, updated_by varchar(255), label nvarchar(100) not null, name varchar(50) not null, is_pos_role bit not null,
+		role_key varchar(36) not null, primary key (id));
+GO
+IF OBJECT_ID(N'ho_role', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'UK_mdhhf452h367l39dnu7npuv44' AND object_id = OBJECT_ID(N'ho_role'))
+	alter table ho_role add constraint UK_mdhhf452h367l39dnu7npuv44 unique (name);
+GO
+IF OBJECT_ID(N'ho_role', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'UK_bchihdh3t5q38kc3uuladk0cm' AND object_id = OBJECT_ID(N'ho_role'))
+	alter table ho_role add constraint UK_bchihdh3t5q38kc3uuladk0cm unique (role_key);
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_role_right', N'U') IS NULL
+	create table ho_role_right (role_id bigint not null, right_key varchar(100) not null, primary key (role_id, right_key));
+GO
+IF OBJECT_ID(N'ho_role_right', N'U') IS NOT NULL AND OBJECT_ID(N'FKqxx5fw8qtti4qwsjlqtf0velf', N'F') IS NULL
+	alter table ho_role_right add constraint FKqxx5fw8qtti4qwsjlqtf0velf foreign key (role_id) references ho_role;
+GO
+-- The users of the stores. Their password: the bcrypt hash of the first one only.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_user', N'U') IS NULL
+	create table ho_user (id bigint identity not null, active bit, created_at datetime2, created_by varchar(255), updated_at
+		datetime2, updated_by varchar(255), badge_code varchar(50), badge_number int not null, login nvarchar(50) not null,
+		must_choose bit not null, name nvarchar(100) not null, password_hash varchar(60) not null, password_number int not null,
+		role_id bigint not null, user_key varchar(36) not null, primary key (id));
+GO
+IF OBJECT_ID(N'ho_user', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'UK_7u5pv1ovt9kmifsb6juv8xnog' AND object_id = OBJECT_ID(N'ho_user'))
+	alter table ho_user add constraint UK_7u5pv1ovt9kmifsb6juv8xnog unique (login);
+GO
+IF OBJECT_ID(N'ho_user', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'UK_91g713rb9np7j7dh2al47ud6p' AND object_id = OBJECT_ID(N'ho_user'))
+	alter table ho_user add constraint UK_91g713rb9np7j7dh2al47ud6p unique (user_key);
+GO
+-- The stores of a user: no row, every store.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_user_store', N'U') IS NULL
+	create table ho_user_store (id bigint identity not null, store_id bigint not null, user_id bigint not null, primary key
+		(id));
+GO
+IF OBJECT_ID(N'ho_user_store', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'uk_ho_user_store' AND object_id = OBJECT_ID(N'ho_user_store'))
+	alter table ho_user_store add constraint uk_ho_user_store unique (user_id, store_id);
+GO
+-- The validation: one row once a user validated the list, none before (nothing is sent).
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_user_list', N'U') IS NULL
+	create table ho_user_list (id bigint identity not null, validated_at datetime2 not null, validated_by nvarchar(255) not
+		null, primary key (id));
+GO
+-- The history: who changed what and when, never a password nor a badge code.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_user_change', N'U') IS NULL
+	create table ho_user_change (id bigint identity not null, action varchar(20) not null, changed_at datetime2 not null,
+		changed_by nvarchar(255) not null, changes nvarchar(MAX), code nvarchar(50), name nvarchar(100), primary key (id));
+GO
+-- What each store that follows last told of its users and its roles: one row per store.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_user_report', N'U') IS NULL
+	create table ho_user_report (store_id bigint not null, mark varchar(16) not null, report nvarchar(MAX) not null,
+		reported_at datetime2 not null, primary key (store_id));
+GO
+-- Who decides the users of a store, from its heartbeat.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND COL_LENGTH(N'ho_store', N'owner_users') IS NULL
+	alter table ho_store add owner_users varchar(20);
+GO
+-- Which user of the head office a user is (empty: the installation's own), what was last applied, and what is to come.
+IF OBJECT_ID(N'user_account', N'U') IS NOT NULL AND COL_LENGTH(N'user_account', N'head_office_key') IS NULL
+	alter table user_account add head_office_key varchar(36);
+GO
+IF OBJECT_ID(N'user_account', N'U') IS NOT NULL AND COL_LENGTH(N'user_account', N'head_office_password') IS NULL
+	alter table user_account add head_office_password int;
+GO
+IF OBJECT_ID(N'user_account', N'U') IS NOT NULL AND COL_LENGTH(N'user_account', N'head_office_badge') IS NULL
+	alter table user_account add head_office_badge int;
+GO
+IF OBJECT_ID(N'user_account', N'U') IS NOT NULL AND COL_LENGTH(N'user_account', N'password_to_choose') IS NULL
+	alter table user_account add password_to_choose bit;
+GO
+IF OBJECT_ID(N'user_account', N'U') IS NOT NULL AND COL_LENGTH(N'user_account', N'switch_off_waiting') IS NULL
+	alter table user_account add switch_off_waiting bit;
+GO
+-- Which role of the head office a role is.
+IF OBJECT_ID(N'app_role', N'U') IS NOT NULL AND COL_LENGTH(N'app_role', N'head_office_key') IS NULL
+	alter table app_role add head_office_key varchar(36);
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL
+	PRINT N'3.13.0 users-from-headoffice: the seven tables ho_role, ho_role_right, ho_user, ho_user_store, ho_user_list, ho_user_change and ho_user_report, and the columns of ho_store, user_account and app_role are there.';
+ELSE
+	PRINT N'3.13.0 users-from-headoffice: the columns of user_account and app_role are there.';
+GO
+-- <<< section users-from-headoffice
 
 UPDATE APP_VERSION SET version = '3.13.0';
 

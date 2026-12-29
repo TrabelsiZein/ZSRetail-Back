@@ -11,6 +11,8 @@ import javax.persistence.FetchType;
 import javax.persistence.JoinColumn;
 import javax.persistence.Table;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
@@ -36,6 +38,11 @@ public class AppRole extends _BaseEntity {
     @CollectionTable(name = "app_role_permission", joinColumns = @JoinColumn(name = "role_id"))
     @Column(name = "permission_key")
     private Set<String> permissions = new HashSet<>();
+
+    /** 3.13.0: which role of the head office this one is (docs/modules/store-users.md); null: this installation's own. Read, never sent. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @Column(name = "head_office_key", length = 36)
+    private String headOfficeKey;
 
     public AppRole(String name, String label, boolean isPosRole) {
         this.name = name;

@@ -383,6 +383,13 @@ public class AppConfigDTO {
 	private boolean headOfficeSellersEnabled;
 
 	/**
+	 * 3.13.0: true on a head office with user.enabled=true: it manages the users and the roles of its stores (the page
+	 * "Utilisateurs des magasins"). False elsewhere, always on a store (ownership.USERS says who decides its users), and a missing
+	 * field (an older backend) reads as false: nothing shown.
+	 */
+	private boolean headOfficeUsersEnabled;
+
+	/**
 	 * 3.12.0: the lowest number of the POS page this store accepts (PosPageNumber.MINIMUM): a page below it reloads itself once
 	 * as it starts, and cannot save a ticket. Null on a head office (no till); a missing field (an older backend): no minimum.
 	 */

@@ -222,6 +222,15 @@ PUT /admin/headoffice/sellers/{id}/active | - | write:admin-headoffice-sellers
 POST /admin/headoffice/sellers/{id}/new-card | - | write:admin-headoffice-sellers
 DELETE /admin/headoffice/sellers/{id} | - | write:admin-headoffice-sellers
 POST /admin/headoffice/sellers/validate | - | write:admin-headoffice-sellers
+POST /admin/headoffice/store-users | - | write:admin-headoffice-store-users
+PUT /admin/headoffice/store-users/{id} | - | write:admin-headoffice-store-users
+PUT /admin/headoffice/store-users/{id}/active | - | write:admin-headoffice-store-users
+POST /admin/headoffice/store-users/{id}/password | - | write:admin-headoffice-store-users
+DELETE /admin/headoffice/store-users/{id} | - | write:admin-headoffice-store-users
+POST /admin/headoffice/store-users/validate | - | write:admin-headoffice-store-users
+POST /admin/headoffice/store-users/roles | - | write:admin-headoffice-store-users
+PUT /admin/headoffice/store-users/roles/{id} | - | write:admin-headoffice-store-users
+DELETE /admin/headoffice/store-users/roles/{id} | - | write:admin-headoffice-store-users
 PUT /general-setup/{id} | read:admin-general-setup | read:admin-headoffice-general-setup
 PUT /cash-denominations | read:admin-general-setup | -
 PUT /company-info | write:admin-company-information | read:admin-headoffice-company-information

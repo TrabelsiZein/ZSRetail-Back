@@ -188,7 +188,7 @@ public class PosAccessEvents {
 			case PosAccessRefusal.NO_ROLE:
 				return (who != null ? who : "l'utilisateur") + " n'a aucun rôle";
 			case FactoryPasswords.CHANGE_REQUIRED:
-				return (who != null ? who : "l'utilisateur") + " a encore le mot de passe donné à l'installation";
+				return (who != null ? who : "l'utilisateur") + " a encore le mot de passe qui lui a été donné";
 			case PosAccessRefusal.OFF_FOR_CASHIERS:
 				return "l'accès n'est pas ouvert sur les postes des caissiers";
 			case PosAccessRefusal.BADGE_NOT_ACCEPTED:

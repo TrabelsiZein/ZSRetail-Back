@@ -81,6 +81,12 @@ public class PosAccessService {
 		identification.setFactoryPasswords(factoryPasswords);
 	}
 
+	/** 3.13.0: who the head office switched off (absent on a store that decides its own users). */
+	@Autowired(required = false)
+	void setSwitchOff(com.digithink.zsretail.store.storeuser.UserSwitchOff switchOff) {
+		identification.setSwitchedOff(switchOff::refuses);
+	}
+
 	/**
 	 * @param issuer the request's URI (the token's issuer, as the login's)
 	 * @param address the request's address: the POS machine, for the tries and the events
