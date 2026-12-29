@@ -302,7 +302,9 @@ public class HeartbeatJob implements LinkJob {
 		try {
 			values.announced(announced);
 			if (values.isBehind()) {
-				puller.runDomain(values.getDomain());
+				puller.runDomain(values.getDomain()); // and what the store kept, at its end
+			} else if (announced != null) {
+				values.retry(); // 3.13.0: the rules of the drawer that wait for the end of the sessions
 			}
 			return values.tellSoon();
 		} catch (RuntimeException e) {

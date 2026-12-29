@@ -32,7 +32,7 @@ public final class StoreSettingsState {
 		REFUSED,
 		/** None refused, at least one the store changed since. */
 		DIFFERENT,
-		/** At least one not received yet, nothing else. */
+		/** At least one not received yet, or received and waiting for the end of the sessions; nothing else. */
 		WAITING,
 		/** Every setting set here has the same value in the store. */
 		UP_TO_DATE
@@ -46,7 +46,7 @@ public final class StoreSettingsState {
 		private String headOfficeValue;
 		/** Absent: the store has no such setting. */
 		private String storeValue;
-		/** Refused only: the code of the refusal, its English text, the values of its message. */
+		/** Refused: the code of the refusal, its English text, the values of its message. Waiting: SESSION_OPEN, or none. */
 		private String reason;
 		private String message;
 		private Map<String, Object> params;
@@ -113,6 +113,11 @@ public final class StoreSettingsState {
 		Long received = report.getReceived() == null ? null : report.getReceived().get(here);
 		HeadOfficeHeartbeatDTO.Refusal refusal = report.getRefused() == null ? null : report.getRefused().get(here);
 		boolean present = received != null && received >= setting.getRevision();
+		if (refusal != null && present && HeadOfficeHeartbeatDTO.StoreSettings.SESSION_OPEN.equals(refusal.getReason())) {
+			line.reason = refusal.getReason();
+			waiting.add(line);
+			return;
+		}
 		if (refusal != null && (present || HeadOfficeHeartbeatDTO.StoreSettings.TECHNICAL_ERROR.equals(refusal.getReason()))) {
 			line.reason = refusal.getReason();
 			line.message = refusal.getMessage();

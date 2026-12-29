@@ -121,6 +121,8 @@ public class HeadOfficeHeartbeatDTO {
 
 		/** The number of a setting the store could not write for a technical cause (its database): it tries again. */
 		public static final String TECHNICAL_ERROR = "TECHNICAL_ERROR";
+		/** 3.13.0: not refused: a rule of the drawer waits until no session is open in the store, which tries it at each heartbeat. */
+		public static final String SESSION_OPEN = "SESSION_OPEN";
 
 		/** 16 characters of the content: the head office keeps it and tells it back. */
 		private String mark;

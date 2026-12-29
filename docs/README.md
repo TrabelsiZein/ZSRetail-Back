@@ -65,7 +65,7 @@ hidden without `paymentmethod.enabled=true` there, `ownership.payment-methods=HE
 addresses) ·
 `api-rights` (3.12.0: the right each address that changes something needs, the one list `api-rights.txt`, `apirights.mode` LOG or REFUSE) ·
 `store-settings` (3.12.0: settings of the General setup sent by the head office to its stores, hidden without
-`storesettings.enabled=true` there: the rules, the 37 settings, the API, what a store tells) ·
+`storesettings.enabled=true` there: the rules, the 40 settings, the API, what a store tells) ·
 `pos-variants` (3.13.0: one tile per article in the POS screen and a window of its variants, `POS_GROUP_VARIANTS`, off by default) ·
 `store-company-info` (3.13.0: the company name, the logo, the matricule fiscal, the bank... of the stores sent by the head office, hidden
 without `companyinfo.enabled=true` there)

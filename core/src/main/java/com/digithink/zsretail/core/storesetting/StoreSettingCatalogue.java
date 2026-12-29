@@ -28,8 +28,9 @@ import lombok.Getter;
  * a store (StoreSettingCatalogueTest).
  * <p>
  * Never here: the store's own (DEFAULT_LOCATION, PASSENGER_CUSTOMER, RESPONSIBILITY_CENTER), the technical and state rows
- * (ERP_SYNC_*, markers, POS_AMOUNTS_3_DECIMALS), the three rules a session locks (CASH_DRAWER_OWNER, CASHIER_CHANGE,
- * CASHIER_CHANGE_COUNT) and the four settings of the payment methods' cards (PaymentMethodService.settingCodes()).
+ * (ERP_SYNC_*, markers, POS_AMOUNTS_3_DECIMALS) and the four settings of the payment methods' cards
+ * (PaymentMethodService.settingCodes()). 3.13.0: the three rules a session locks ({@link #SESSION_RULES}) are sent too: a store
+ * with an open session keeps them waiting.
  */
 public final class StoreSettingCatalogue {
 
@@ -61,6 +62,10 @@ public final class StoreSettingCatalogue {
 		}
 	}
 
+	/** 3.13.0: the rules of the drawer: never changed in a store while a session is open there, and one needs another. */
+	public static final List<String> SESSION_RULES = Collections.unmodifiableList(Arrays.asList(AppConfigAPI.CASH_DRAWER_OWNER,
+			AppConfigAPI.CASHIER_CHANGE, AppConfigAPI.CASHIER_CHANGE_COUNT));
+
 	private static final Map<String, Setting> SETTINGS = new LinkedHashMap<>();
 
 	static {
@@ -74,6 +79,9 @@ public final class StoreSettingCatalogue {
 		number("tillAndClosing", "TILL_GRANT_MAX_MINUTES", 1, LARGEST);
 		choice("tillAndClosing", AppConfigAPI.CASHIER_CLOSING_TICKET, "Z,DECLARED");
 		choice("tillAndClosing", AppConfigAPI.CASH_COUNT_INPUT, AppConfigAPI.CASH_COUNT_INPUT_OPTIONS);
+		choice("tillAndClosing", AppConfigAPI.CASH_DRAWER_OWNER, "CASHIER,POS_MACHINE");
+		choice("tillAndClosing", AppConfigAPI.CASHIER_CHANGE, "OFF,WITHOUT_COUNT");
+		choice("tillAndClosing", AppConfigAPI.CASHIER_CHANGE_COUNT, "NEVER,OPTIONAL,MANDATORY");
 		Setting opening = add("tillAndClosing", AppConfigAPI.FIXED_OPENING_AMOUNT, ConfigType.NUMBER);
 		opening.decimals = 3;
 		opening.emptyAllowed = true; // none

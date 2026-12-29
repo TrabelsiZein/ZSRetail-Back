@@ -60,6 +60,10 @@ The steps in detail:
   store within a heartbeat. No lock: the last change wins, "send again". The address, the phone and the e-mail stay the store's. API
   `/admin/headoffice/store-company-info`, rights `read:` and `write:admin-headoffice-store-company-info`, event `COMPANY_INFO_RECEIVED` in the
   store's journal. The logo travels once per change, never in a heartbeat.
+- **The three rules of the drawer sent with the settings of the stores** ("Le tiroir-caisse appartient", "Passation de caisse", the count at the
+  passation; 40 settings). A store applies them in the right order and never while a session is open: the value waits, is tried again
+  at each heartbeat and is applied once no session is open; the headoffice shows `SESSION_OPEN` in `waiting`. The drawer to the POS machine
+  is refused by a store without a registered, active one (`CASH_DRAWER_OWNER_NO_POS_MACHINE`). `docs/modules/store-settings.md`.
 - `PUT /company-info` takes `fields`, the names changed by the user: only these are written. A page opened before no longer puts old values
   back. Without `fields`: as before.
 

@@ -1,5 +1,6 @@
 package com.digithink.zsretail.store.holink.service;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -143,6 +144,30 @@ public abstract class SentValuesDownHandler implements DownHandler {
 	boolean handled(StoreSettingDTO received) {
 		Outcome before = records.find(getDomain(), received.getCode()).map(SentValuesDownHandler::outcome).orElse(null);
 		return before != null && before.getRevision() >= received.getRevision();
+	}
+
+	/** The reason kept with the last revision of a code; null: applied, or none received. */
+	String reasonOf(String code) {
+		return records.find(getDomain(), code).map(SentValuesDownHandler::outcome).map(Outcome::getReason).orElse(null);
+	}
+
+	/** The last value received of these codes, as it came; none: never received. */
+	List<StoreSettingDTO> last(List<String> codes) {
+		List<StoreSettingDTO> kept = new ArrayList<>();
+		for (String code : codes) {
+			records.find(getDomain(), code).map(SentValuesDownHandler::outcome).filter(outcome -> outcome.getValue() != null)
+					.ifPresent(outcome -> kept.add(new StoreSettingDTO(code, outcome.getValue(), outcome.getRevision())));
+		}
+		return kept;
+	}
+
+	/** Received and kept for later: tried again by {@link #retry}, told with the reason SESSION_OPEN. In the caller's transaction. */
+	void trackWaiting(StoreSettingDTO received, String value) {
+		Outcome outcome = new Outcome();
+		outcome.setRevision(received.getRevision());
+		outcome.setValue(value);
+		outcome.setReason(HeadOfficeHeartbeatDTO.StoreSettings.SESSION_OPEN);
+		records.track(getDomain(), received.getCode(), null, DownRecordStatus.WAITING, "waiting: a session is open", null, write(outcome));
 	}
 
 	/** The revision handled, in the caller's transaction: {@code value} as it is told; {@code refusal} null: applied. */
