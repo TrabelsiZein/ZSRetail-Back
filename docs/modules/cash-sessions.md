@@ -715,6 +715,15 @@ sent when true). The same rule on the page Écarts de caisse (`CashDifferencesSe
   to the expected cash, so showing it would tell the responsible what to find at the clôture.
 - **Écarts de caisse**: the fermeture difference and the écart d'ouverture of a session not finally closed, by the same
   rule (above, "Cash differences").
+- **Home page of a store** `GET /admin/dashboard/today` (3.13.0, `DashboardService`, `SessionAmounts.dayHidden`): the
+  day's total would tell what an open drawer holds, as on Caisse en direct. Without the right, while a session of the
+  day is not finally closed, `todaySalesAmount` and `todayReturnsAmount` are sent null with `amountsHidden: true`; the
+  numbers of tickets and returns, the open sessions and the pending tickets stay. The sessions of the day: those of
+  today's tickets and returns, and every session open now (so an open session without a ticket hides too). Once they
+  are all TERMINATED the amounts are sent to everybody, as the Sessions list then shows them. `Home.vue` shows "******"
+  and the eye note (`admin.dashboard.amountsHiddenNote`). The headoffice home page (`/admin/headoffice/dashboard/today`,
+  the copies of closed sessions) is not concerned: same answer as before, no `amountsHidden`. Tests:
+  `DashboardServiceTest`; front `tools/home-amounts-check.mjs`.
 
 **The Sessions' right on the server** (3.2.0): `/history` and `/{id}/details` answer 403 without
 `read:admin-sessions-history` (`CashierSessionAPI.SESSIONS_PERMISSION`), as Écarts de caisse. The till never calls them;

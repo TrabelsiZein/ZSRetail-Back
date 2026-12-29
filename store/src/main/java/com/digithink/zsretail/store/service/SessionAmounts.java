@@ -1,6 +1,7 @@
 package com.digithink.zsretail.store.service;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -19,7 +20,8 @@ import com.digithink.zsretail.store.dto.SessionDashboardDTO;
  * 3.2.0: the one rule of "Voir montants session" (read:view-session-amounts, docs/modules/cash-sessions.md, "Amounts
  * hidden"). Without it, the amounts that enter or reveal the expected cash of a session not finally closed (OPENED or
  * CLOSED) are not sent: the responsible's count at the clôture stays blind. Counts are kept; a TERMINATED session is
- * sent whole. Used by the Sessions list, the session details, the session ticket X / Z and the page Écarts de caisse.
+ * sent whole. Used by the Sessions list, the session details, the session ticket X / Z, the page Écarts de caisse and, since 3.13.0,
+ * the home page's amounts of the day ({@link #dayHidden}).
  * A user with the right gets every answer unchanged.
  * <p>
  * The cashier's own count at the fermeture (posUserClosureCash, the POS_USER count rows) is hidden too: it is close to
@@ -42,6 +44,15 @@ public final class SessionAmounts {
 	/** The rule: hidden without the right while the session is not finally closed. */
 	public static boolean hidden(boolean amountsVisible, SessionStatus status) {
 		return !amountsVisible && status != SessionStatus.TERMINATED;
+	}
+
+	/**
+	 * 3.13.0, the amounts of a day (the home page): hidden without the right while one of the day's sessions is not finally
+	 * closed, since the day's total would tell what its drawer holds. The day's sessions: those of its tickets and returns,
+	 * and the sessions open now.
+	 */
+	public static boolean dayHidden(boolean amountsVisible, Collection<SessionStatus> daySessions) {
+		return daySessions.stream().anyMatch(status -> hidden(amountsVisible, status));
 	}
 
 	/**

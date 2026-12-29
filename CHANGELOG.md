@@ -108,6 +108,10 @@ The steps in detail:
   address. Same right, same filters.
 
 ### Fixes
+- **The store's home page no longer shows the day's amounts to everybody**: `GET /admin/dashboard/today` follows the rule of "Voir montants
+  session" (`SessionAmounts.dayHidden`), as Caisse en direct. Without the right, while a session of the day is not finally closed, the sales
+  and returns amounts are sent null with `amountsHidden: true`; the numbers of tickets and returns stay. With the right nothing changes, and
+  the headoffice home page does not change. `docs/modules/cash-sessions.md`, "Amounts hidden".
 - **RFID: the refusals about the POS machine of a request have a code and their values** (unknown address, inactive machine, machine
   without a reader, inactive reader; `RfidException`, `{"error", "reason", "code", "params"}`, and `code`, `params` in
   `GET /rfid/my-machine`), so the front shows them in French, English and Arabic; the English message stays. The page "Postes de caisse"
