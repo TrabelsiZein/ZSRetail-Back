@@ -98,6 +98,10 @@ public enum Installation {
 	SELLERS_FROM_HEAD_OFFICE("A linked store whose sellers are the head office's.",
 			env -> NodeOwnership.isOwnedByHeadOffice(env, DataDomain.SELLERS)),
 
+	/** 3.13.0: a linked store whose users and roles are the head office's (ownership.users=HEAD_OFFICE). */
+	USERS_FROM_HEAD_OFFICE("A linked store whose users and roles are the head office's.",
+			env -> NodeOwnership.isOwnedByHeadOffice(env, DataDomain.USERS)),
+
 	/** A linked store whose goods come from the head office by BL (ownership.supply=HEAD_OFFICE written in its file). */
 	SUPPLY_FROM_HEAD_OFFICE("A linked store whose goods come from the head office by BL (ownership.supply=HEAD_OFFICE"
 			+ " written in its file).", NodeOwnership::isSupplyFromHeadOffice),
@@ -145,6 +149,10 @@ public enum Installation {
 	/** 3.12.0: a head office that manages the sellers of its stores (seller.enabled=true there). */
 	HEAD_OFFICE_SELLERS("A head office that manages the sellers of its stores: seller.enabled=true.",
 			NodeOwnership::isHeadOfficeSellersSet),
+
+	/** 3.13.0: a head office that manages the users and the roles of its stores (user.enabled=true). */
+	HEAD_OFFICE_USERS("A head office that manages the users and the roles of its stores: user.enabled=true.",
+			NodeOwnership::isHeadOfficeUsersSet),
 
 	/** 3.12.0: a head office that sends settings to its stores (storesettings.enabled=true). */
 	STORE_SETTINGS("A head office that sends settings to its stores: storesettings.enabled=true.",

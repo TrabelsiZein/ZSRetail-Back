@@ -264,7 +264,10 @@ public class ZZDataInitializer {
 				responsible.addAll(TRANSFER_RECEPTION_PERMISSIONS); // 3.6.0: a new database, the module on
 			}
 			AppRole responsibleRole = ensureRole("RESPONSIBLE", "Responsable", false, responsible);
-			giveTransferReceptionRightsOnce(responsibleRole);
+			// 3.13.0: the head office's Responsable is as the head office says: no right given here
+			if (!applicationModeService.isUsersOwnedByHeadOffice() || responsibleRole.getHeadOfficeKey() == null) {
+				giveTransferReceptionRightsOnce(responsibleRole);
+			}
 			ensureRole("POS_USER", "Caissier", true, POS_PERMISSIONS);
 		}
 		// Step E (3.1.0): the users of before without a role get the role of their enum's name by JDBC
@@ -544,6 +547,10 @@ public class ZZDataInitializer {
 		if (applicationModeService.isHeadOfficeSellersEnabled()) {
 			permissions.addAll(SellerSettings.HEAD_OFFICE_PERMISSIONS);
 		}
+		// 3.13.0: the users and the roles of the stores, checked by their API (HoStoreUserAPI)
+		if (applicationModeService.isHeadOfficeUsersEnabled()) {
+			permissions.addAll(com.digithink.zsretail.core.storeuser.StoreUserSettings.HEAD_OFFICE_PERMISSIONS);
+		}
 		// 3.7.0, loyalty members step 2b: the members import, checked by its API (LoyaltyImportAPI)
 		permissions.add(LOYALTY_IMPORT_PERMISSION);
 		// 3.8.0, loyalty levels B5: "run now" of the levels, checked by its API (LoyaltyLevelsAPI)
@@ -787,6 +794,19 @@ public class ZZDataInitializer {
 		POS_PERMISSIONS.addAll(TILL_PERMISSIONS); // step C: the cashier's too; the store restricts them on the Roles page
 		POS_PERMISSIONS.addAll(CART_PERMISSIONS); // 3.6.0: the cashier's too, as the five
 		POS_PERMISSIONS.addAll(RETURN_TYPE_PERMISSIONS); // 3.9.1: the cashier's too, as till:make-return
+	}
+
+	/**
+	 * 3.13.0: the roles a head office starts with for its stores (docs/modules/store-users.md): the ones of a new store, by their
+	 * name; the Responsable with "Réception transfert", which a store with that module gives him. ADMIN is each store's.
+	 */
+	public static java.util.List<AppRole> defaultStoreRoles() {
+		AppRole responsible = new AppRole("RESPONSIBLE", "Responsable", false);
+		responsible.setPermissions(new HashSet<>(RESPONSIBLE_PERMISSIONS));
+		responsible.getPermissions().addAll(TRANSFER_RECEPTION_PERMISSIONS);
+		AppRole cashier = new AppRole("POS_USER", "Caissier", true);
+		cashier.setPermissions(new HashSet<>(POS_PERMISSIONS));
+		return Arrays.asList(responsible, cashier);
 	}
 
 	/**

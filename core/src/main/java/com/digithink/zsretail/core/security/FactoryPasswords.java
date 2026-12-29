@@ -28,9 +28,9 @@ public class FactoryPasswords {
 	/** The code of the refusal of a sign-in until the new password is chosen. */
 	public static final String CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
 
-	public static final String CHANGE_REQUIRED_TEXT = "Ce compte a encore le mot de passe donné à l'installation : choisissez le vôtre à la"
-			+ " page de connexion. / This account still has the password given at the installation: choose your own on the sign-in page."
-			+ " / لا يزال هذا الحساب يستعمل كلمة المرور المعطاة عند التثبيت: اختر كلمة مرورك في صفحة تسجيل الدخول.";
+	public static final String CHANGE_REQUIRED_TEXT = "Ce compte a encore le mot de passe qui lui a été donné : choisissez le vôtre à la"
+			+ " page de connexion. / This account still has the password it was given: choose your own on the sign-in page."
+			+ " / لا يزال هذا الحساب يستعمل كلمة المرور التي أُعطيت له: اختر كلمة مرورك في صفحة تسجيل الدخول.";
 
 	/** The one user of a new installation, and its password until the first sign-in. */
 	public static final String ADMIN = "admin";
@@ -58,7 +58,10 @@ public class FactoryPasswords {
 				"The password must have at least " + SHORTEST + " characters.",
 				"يجب أن تتكون كلمة المرور من " + SHORTEST + " أحرف على الأقل."),
 		PASSWORD_IS_LOGIN("Le mot de passe ne peut pas être l'identifiant.", "The password cannot be the username.",
-				"لا يمكن أن تكون كلمة المرور هي اسم المستخدم.");
+				"لا يمكن أن تكون كلمة المرور هي اسم المستخدم."),
+		/** 3.13.0: the one they were given, typed again. */
+		PASSWORD_SAME("Choisissez un autre mot de passe que celui qui vous a été donné.",
+				"Choose another password than the one you were given.", "اختر كلمة مرور غير التي أُعطيت لك.");
 
 		private final String text;
 
@@ -86,8 +89,15 @@ public class FactoryPasswords {
 		}
 	}
 
-	/** This user just gave {@code typed}, their right password: another one is needed before anything else. */
+	/**
+	 * This user just gave {@code typed}, their right password: another one is needed before anything else. 3.13.0: also while the
+	 * head office asked it of them (UserAccount.passwordToChoose, docs/modules/store-users.md), whoever they are and whatever
+	 * signin.factory-passwords says.
+	 */
 	public boolean mustChange(UserAccount user, String typed) {
+		if (Boolean.TRUE.equals(user.getPasswordToChoose())) {
+			return true;
+		}
 		String login = login(user.getUsername());
 		return !kept && !CASHIER.equals(login) && given(login).contains(typed);
 	}

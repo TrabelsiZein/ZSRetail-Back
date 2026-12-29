@@ -24,6 +24,7 @@ import com.digithink.zsretail.core.model.AppRole;
 import com.digithink.zsretail.core.model.enumeration.BadgePermission;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.AppRoleService;
+import com.digithink.zsretail.core.storeuser.StoreUserRefusal;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -61,6 +62,26 @@ public class AppRoleAPI {
         }
         log.warn("AppRoleAPI: refused without the right {}", key);
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "The roles need the right " + key + "."));
+    }
+
+    /**
+     * 3.13.0 (docs/modules/store-users.md): 409 at a store whose users and roles are the head office's, for a new role (null) and for
+     * one of the head office's; null: allowed. A role of the store alone stays its own.
+     */
+    private ResponseEntity<?> headOfficeDecides(Long id) {
+        if (!applicationModeService.isUsersOwnedByHeadOffice()) {
+            return null;
+        }
+        AppRole role = id == null ? null : appRoleService.findAll().stream().filter(r -> id.equals(r.getId())).findFirst().orElse(null);
+        if (id != null && (role == null || role.getHeadOfficeKey() == null)) {
+            return null;
+        }
+        log.warn("AppRoleAPI: refused, the roles of this store are managed at the head office");
+        StoreUserRefusal refusal = role == null
+            ? StoreUserRefusal.conflict(StoreUserRefusal.ROLE_HEAD_OFFICE_DECIDES, "The roles of this store are created at the head office.")
+            : StoreUserRefusal.conflict(StoreUserRefusal.ROLE_HEAD_OFFICE_DECIDES,
+                "The role " + role.getLabel() + " is changed at the head office.", "label", role.getLabel());
+        return ResponseEntity.status(refusal.getStatus()).body(refusal.body());
     }
 
     // All available permission keys — single source of truth for the frontend UI
@@ -167,6 +188,10 @@ public class AppRoleAPI {
         if (refused != null) {
             return refused;
         }
+        refused = headOfficeDecides(null);
+        if (refused != null) {
+            return refused;
+        }
         String actor = currentUserProvider.getCurrentUser().getUsername();
         return ResponseEntity.ok(appRoleService.create(
             dto.getName(), dto.getLabel(),
@@ -181,6 +206,10 @@ public class AppRoleAPI {
         if (refused != null) {
             return refused;
         }
+        refused = headOfficeDecides(id);
+        if (refused != null) {
+            return refused;
+        }
         String actor = currentUserProvider.getCurrentUser().getUsername();
         return ResponseEntity.ok(appRoleService.update(
             id, dto.getLabel(),
@@ -192,6 +221,10 @@ public class AppRoleAPI {
     @DeleteMapping("/{id}")
     public ResponseEntity<?> delete(@PathVariable Long id) {
         ResponseEntity<?> refused = refusedWithout(DELETE_ROLES);
+        if (refused != null) {
+            return refused;
+        }
+        refused = headOfficeDecides(id);
         if (refused != null) {
             return refused;
         }

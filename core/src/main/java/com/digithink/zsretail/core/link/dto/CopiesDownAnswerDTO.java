@@ -24,6 +24,7 @@ public class CopiesDownAnswerDTO {
 	private String domain;
 
 	/** The records to save at the store, oldest change first. */
+	@lombok.ToString.Exclude // 3.13.0: a record may hold a password's hash (USERS)
 	private List<JsonNode> records = new ArrayList<>();
 
 	/** Codes deleted at the head office, or no longer addressed to this store. */

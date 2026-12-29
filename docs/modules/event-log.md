@@ -647,6 +647,9 @@ throws and, off, it builds and reads nothing. The rules:
 | User | created | `USER_CREATED` (Notable) | `UserAccountService.createUser` |
 | User | fields changed (name, e-mail, badge, its expiry) | `USER_UPDATED` (Notable) | `UserAccountAPI.updateUser` |
 | User | role changed | `USER_ROLE_CHANGED` (Alert) | `UserAccountAPI.updateUser` |
+| Users and roles from the headoffice (3.13.0, `store-users.md`) | a list applied that changed something / refused whole | `USERS_RECEIVED` / `USERS_REFUSED` | `StoreUserEvents` |
+| Users and roles from the headoffice | a list held (it would switch off every user of the headoffice in the store), then its confirmation by the store's administrator | `USERS_HELD` (Alert) | `StoreUserEvents` |
+| User | switched off at once by the headoffice with an open session, which one | `USER_DISABLED` | `StoreUserEvents.switchedOffNow` |
 | User | deactivated / reactivated | `USER_DISABLED` / `USER_ENABLED` (Notable); 3.13.0: deactivated with an open session, which one | `updateUser` |
 | User | password set by an admin | `PASSWORD_CHANGED` (Alert) | `UserAccountAPI.updateUser` |
 | User | deleted | `USER_DELETED` (Alert) | `UserAccountAPI.deleteUser` |

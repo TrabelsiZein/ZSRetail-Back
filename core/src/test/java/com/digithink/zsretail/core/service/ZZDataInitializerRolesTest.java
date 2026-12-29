@@ -287,6 +287,20 @@ class ZZDataInitializerRolesTest {
 				Collections.emptyMap()).get("ADMIN").getPermissions()));
 	}
 
+	@Test
+	@DisplayName("3.13.0: the two rights of the users of the stores given to a head office's ADMIN only with user.enabled=true; never on"
+			+ " a store")
+	void usersOfTheStores() throws Exception {
+		java.util.Set<String> rights = com.digithink.zsretail.core.storeuser.StoreUserSettings.HEAD_OFFICE_PERMISSIONS;
+		Map<String, AppRole> existing = existingRoles("read:home");
+		seedRoles(headOffice(), true, existing);
+		assertTrue(Collections.disjoint(rights, existing.get("ADMIN").getPermissions()));
+		seedRoles(headOffice().withProperty("user.enabled", "true"), true, existing);
+		assertTrue(existing.get("ADMIN").getPermissions().containsAll(rights));
+		assertTrue(Collections.disjoint(rights, seedRoles(new MockEnvironment().withProperty("user.enabled", "true"), true,
+				Collections.emptyMap()).get("ADMIN").getPermissions()));
+	}
+
 	/** The usernames initUsers() saves on a new database of this mode, the roles already seeded by ensureDefaultRoles(). */
 	private static List<String> seedUsers(MockEnvironment env, boolean standalone) throws Exception {
 		Map<String, AppRole> roles = seedRoles(env, standalone, Collections.emptyMap());

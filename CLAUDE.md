@@ -95,7 +95,8 @@ without one the type file applies. Step 8: a `spring.profiles.active` or `node.t
   (`write:admin-payment-methods`, with `paymentmethod.enabled`; without it no such API there) and its settings of the stores
   (`read:` and `write:admin-headoffice-store-settings`, with `storesettings.enabled`, the same), its company information of the stores
   (`read:` and `write:admin-headoffice-store-company-info`, with `companyinfo.enabled`, the same, 3.13.0), its sellers of the stores
-  (`read:` and `write:admin-headoffice-sellers`, with `seller.enabled` there, the same). **Since
+  (`read:` and `write:admin-headoffice-sellers`, with `seller.enabled` there, the same), and since 3.13.0 their users and roles
+  (`read:` and `write:admin-headoffice-store-users`, with `user.enabled`, the same; `docs/modules/store-users.md`). **Since
   3.12.0 every address that is not a read has its line in `core/src/main/resources/api-rights.txt`** (its right, OPEN and why, or CLOSED;
   `ApiRightsListTest` fails without it), read by `ApiRightsGuard`: `apirights.mode=LOG` (default) only writes in the log, REFUSE answers 403
   (`docs/modules/api-rights.md`). While it is LOG, a new endpoint that changes something sensitive also checks its permission itself, and

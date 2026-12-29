@@ -399,7 +399,7 @@ Read `SELECT version FROM APP_VERSION` first, never the version one remembers. T
 | 3.10.0 | 3.11.0, 3.12.0, 3.13.0 |
 | 3.11.0 | 3.12.0, 3.13.0 |
 | 3.12.0 | 3.13.0 |
-| 3.13.0, before 2026-12-29 | 3.13.0 again (the French release notes were completed that day; the tables of the company information of the stores at a headoffice); its licence is refused too |
+| 3.13.0, before 2026-12-29 or before the users of the stores from the headoffice | 3.13.0 again, **before the WAR** (the French release notes completed; the tables of the company information of the stores at a headoffice; the tables and the columns of the users of the stores); its licence is refused too |
 
 - One backup before the first script, the application stopped until the last one. Only the 3.13.0 WAR and front are installed, not those
   of the versions in between.
@@ -521,6 +521,18 @@ Hidden by default; `docs/modules/sellers.md`, "Sellers from the headoffice". In 
 5. **Validate the list.** The stores have it within 3 minutes.
 
 To go back: `LOCAL` (or no line) and a restart; the store keeps the sellers it has and edits them.
+
+## The users and the roles of the stores managed from the headoffice (3.13.0)
+
+Hidden by default; `docs/modules/store-users.md`, "To switch it on": `user.enabled=true` at the headoffice, `ownership.users=HEAD_OFFICE` in each
+store that follows. Of `configs/customers`, only `parafendri-headoffice.properties` has its line (the page is shown there); no store file has
+`ownership.users` yet, so every store keeps its own users. A database already at 3.13.0 runs `db/3.13.0/update.sql` again before the WAR.
+
+Before the validation, read the preview of each store: **its roles take the rights of the headoffice**, and an administrator other than `admin` who
+is taken over gets the role of the list. After it, allow the new users on the POS machines, in each store. A user of the store who is not in the list
+stays active.
+
+To go back: `LOCAL` (or no line) and a restart; the store keeps its users, their passwords and its roles, and edits them.
 
 ## The payment methods managed from the head office (3.12.0, ZEN)
 

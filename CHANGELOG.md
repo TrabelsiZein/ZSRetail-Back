@@ -34,14 +34,15 @@ Corrections:
 10. **The ticket details of the headoffice**: each line has its seller and the name of its promotion.
 11. **The ERP jobs page** writes the real schedule of each job.
 
-From the headoffice:
+From the headoffice, hidden by default:
 
 12. **The company information of the stores**: name, logo, matricule fiscal, bank... set once for every store. Hidden without
     `companyinfo.enabled=true` at the headoffice.
+13. **The users and the roles of the stores**, sent to each store that follows. Hidden without `user.enabled=true` at the headoffice.
 
 Licence:
 
-13. **A licence works on one physical machine.** Its ID is made of the hardware (UUID and motherboard), no longer of values copied with a disk: PCs
+14. **A licence works on one physical machine.** Its ID is made of the hardware (UUID and motherboard), no longer of values copied with a disk: PCs
    installed from one image each need their own. Every machine needs a new licence at the update.
 
 ### Before deployment (a database at 3.12.0)
@@ -54,11 +55,36 @@ In order and in detail: `docs/deploy-note.md`, "Upgrade from 3.12.0 to 3.13.0". 
 4. **A new licence for each machine, during the update**: the ones of before are refused and the application stays stopped until the new one is
    uploaded. The ID it is made with is shown by the Licence page of 3.13.0 only: have who makes the licences at hand. `docs/deploy-note.md`, "The licence of each machine".
 5. **Everybody signs in again once.**
-6. **Nothing else to do**: no configuration key to add (`companyinfo.enabled=true` at a headoffice only to show the new page), no price that changes.
+6. **Nothing else to do**: no configuration key to add (`companyinfo.enabled=true` at a headoffice only to show the new page; no line for a
+   customer who does not want the users from the headoffice), no price that changes. **A database that already received the 3.13.0 script
+   runs it again before the new WAR.**
 
 The steps in detail:
 
 ### Features
+- **The users and the roles of the stores managed from the headoffice.** Switch: `user.enabled=true` at the headoffice and
+  `ownership.users=HEAD_OFFICE` in each store that follows; missing: nothing changes. The headoffice creates the users (login, name, role, badge, stores)
+  and the roles, sees per store what the list will do, validates it once, and then every change reaches the stores within a heartbeat. The same login and
+  the same name: taken over with their history and their password. Another name, or a badge somebody has: not applied, shown. A user of the store
+  absent from the list stays active. Switched off with an open session: once it is closed. `admin` and the role ADMIN are never touched.
+  The headoffice gives a first password, to be changed at the first sign-in or not; the chosen one never leaves its store, only a hash travels.
+  `/admin/headoffice/store-users`, `GET /user-account/head-office-state`, events `USERS_RECEIVED` and `USERS_REFUSED`. `docs/modules/store-users.md`.
+  After its review (2026-12-29), before any store received it:
+  - **Switched off sooner.** The headoffice chooses "à la fermeture de sa session" or "tout de suite" (`PUT /{id}/active` `{now}`,
+    `ho_user.off_now`, the list's `offNow`); the store's administrator switches off a user of the headoffice who waits for their closing,
+    with the question `USER_HAS_OPEN_SESSION`. In both the session stays open, as for a store's own user.
+  - **An inactive account taken over** is active again with the headoffice's first password and without the badge it had ("réactivé" in the preview).
+  - **Roles**: 400 `STORE_ROLE_EMPTY` without a right; once the list is validated, 409 `STORE_ROLE_LOSES_RIGHTS` `{rights, users, stores, till}`
+    until `confirmed: true`.
+  - **"Liste retenue"**: a list that would switch off every active user of the headoffice a store has (two or more) is held there, nothing
+    applied; state `HELD` on both sides, event `USERS_HELD`, `POST /user-account/head-office-state/confirm` for the store's
+    administrator; a later list that keeps one releases it.
+  - **The number of a first password is its time**: a headoffice restored from a backup gives no old password again, the next one is applied.
+    A user whose `active` is empty is inactive everywhere, as at the sign-in.
+  - Built before security work was left out of this version, and kept: the list answers `hasBadge`, the code only in `GET /{id}` with the
+    write right; the first password follows a store's rule (`PASSWORD_SHORT`, `PASSWORD_IS_LOGIN`); the mark of a badge a store tells is
+    keyed with the SHA-256 of its key; the page's error log has no stack trace; **an account with the role `ADMIN` is changed by an
+    administrator only, in every installation** (403 `ADMIN_ACCOUNT_ADMIN_ONLY`). Left: `docs/roadmap/open-points.md`.
 - **The variants grouped by article in the POS screen** (ZEN), setting `POS_GROUP_VARIANTS`, off by default, a store only, also sent by the
   headoffice (37 settings). `articles=true` on the POS item lists and the search: one tile per ERP item number, grouped by the back end, never cut;
   `GET /item/pos/variants?article=`: the variants for sale of one. Without the parameter the answers are those of before.
@@ -126,16 +152,27 @@ The steps in detail:
   received before, and those of an older store, show the code as before.
 
 ### DB script
+- `db/3.13.0/update.sql`, section `users-from-headoffice`: at the headoffice seven tables (`ho_role`, `ho_role_right`, `ho_user`, `ho_user_store`,
+  `ho_user_list`, `ho_user_change`, `ho_user_report`) and `ho_store.owner_users`; everywhere five columns of `user_account` and `app_role.head_office_key`, empty.
+  After the review: `ho_user.off_now`, and `ho_user.password_number` and `user_account.head_office_password` as `bigint`; a database that ran
+  the section before gets them by guarded statements (run the script again).
 - `db/3.13.0/update.sql`, section `zen-choice`: the choice taken out of `item.variant_description`, where it ends with the item's own
   `choice_description`, on a store and on a headoffice.
 - `db/3.13.0/update.sql`, section `ho-line-promotion-name`: the column `ho_ticket_line.promotion_name` (headoffice only).
 - `db/3.13.0/update.sql`, section `pos-variants`: the index `ix_item_pos_article` on `item (name, nav_item_no)`, for that search.
 - `db/3.13.0/update.sql`, section `ho-company-info`: the tables `ho_company_info` and `ho_company_info_report` (headoffice only). Run the script again on
   a headoffice already at 3.13.0.
+- `db/3.13.0/update.sql`, section `release-notes` (French, written again at each run), completed at the final merge: the company information
+  of the stores, the three rules of the drawer with the settings of the stores, the users and the roles with their two ways to switch off
+  and the list held, the licence (a new one for each machine), the home page's amounts, the landing page, the RFID messages.
 - `db/3.13.0/update.sql`: the version check (3.12.0 / 3.13.0), a `release-notes` section and `APP_VERSION` 3.13.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Config
+- `user.enabled` (headoffice, false) and `ownership.users` (store, `LOCAL`), both in the reference files.
+  `configs/customers/parafendri-headoffice.properties` has `user.enabled=true` (the page is shown); ParaFendri's store file has no
+  `ownership.users` line: its stores keep their own users until it is added. The records of the installations follow
+  (`configuration-keys.txt`: the key at ParaFendri's headoffice; `installation-beans.txt`: its four classes of `headoffice.storeuser`, 87 to 91).
 - `companyinfo.enabled` of a headoffice, off by default (`GET /config` `storeCompanyInfoEnabled`): without it no page, no right, no address, nothing
   sent. No line in a store.
 - `configs/customers/parafendri-store.properties`: promotions, loyalty, payment methods and sellers from the headoffice, RFID, warranties,

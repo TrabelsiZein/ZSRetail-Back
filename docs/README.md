@@ -68,7 +68,9 @@ addresses) ·
 `storesettings.enabled=true` there: the rules, the 40 settings, the API, what a store tells) ·
 `pos-variants` (3.13.0: one tile per article in the POS screen and a window of its variants, `POS_GROUP_VARIANTS`, off by default) ·
 `store-company-info` (3.13.0: the company name, the logo, the matricule fiscal, the bank... of the stores sent by the head office, hidden
-without `companyinfo.enabled=true` there)
+without `companyinfo.enabled=true` there) ·
+`store-users` (3.13.0: the users and the roles of the stores managed from the headoffice, hidden without `user.enabled=true` there,
+`ownership.users=HEAD_OFFICE` at a store: the rules, the first password, a switch-off with an open session, the API, the states)
 
 ## Specs and plans
 

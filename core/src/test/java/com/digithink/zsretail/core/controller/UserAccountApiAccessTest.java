@@ -54,6 +54,7 @@ class UserAccountApiAccessTest {
 	private final UserAccountRepository accounts = mock(UserAccountRepository.class);
 
 	private final UserAccount target = new UserAccount();
+	private final UserAccount actor = new UserAccount();
 	private MockMvc mvc;
 
 	@BeforeEach
@@ -69,7 +70,6 @@ class UserAccountApiAccessTest {
 		target.setId(1L);
 		target.setUsername("admin");
 		target.setBadgeCode("THE-BADGE-CODE");
-		UserAccount actor = new UserAccount();
 		actor.setId(9L);
 		actor.setUsername("actor");
 		actor.setBadgeCode("MY-OWN-BADGE-CODE");
@@ -141,6 +141,39 @@ class UserAccountApiAccessTest {
 		assertEquals(200, status(post("/user-account/1/badge/reactivate")));
 		assertEquals(200, status(delete("/user-account/1")));
 		assertEquals(201, status(json(post("/user-account"), "{\"username\":\"x\",\"password\":\"y\",\"appRoleId\":1}")));
+	}
+
+	@Test
+	@DisplayName("3.13.0: an account with the role ADMIN is changed, given a badge or deleted by an administrator only, whatever the"
+			+ " rights of the role of who asks; the other accounts as before")
+	void adminAccountsAreTheAdministrators() throws Exception {
+		roleHolds(UserAccountAPI.READ_USERS, UserAccountAPI.WRITE_USERS, UserAccountAPI.DELETE_USERS);
+		com.digithink.zsretail.core.model.AppRole admin = new com.digithink.zsretail.core.model.AppRole("ADMIN", "Administrateur", false);
+		target.setAppRole(admin);
+		actor.setAppRole(new com.digithink.zsretail.core.model.AppRole("RESPONSIBLE", "Responsable", false));
+		String refused = mvc.perform(json(put("/user-account/1"), NEW_PASSWORD).accept(MediaType.APPLICATION_JSON)).andReturn()
+				.getResponse().getContentAsString();
+		assertTrue(refused.contains("\"code\":\"ADMIN_ACCOUNT_ADMIN_ONLY\""), refused);
+		assertEquals(403, status(json(put("/user-account/1"), NEW_PASSWORD)));
+		assertEquals(403, status(json(put("/user-account/1"), "{\"active\":false}")));
+		assertEquals(403, status(json(put("/user-account/1"), "{\"badgeCode\":\"ANOTHER-BADGE\"}")));
+		assertEquals(403, status(post("/user-account/1/badge/generate")));
+		assertEquals(403, status(json(post("/user-account/1/badge/revoke"), "{\"reason\":\"x\"}")));
+		assertEquals(403, status(post("/user-account/1/badge/reactivate")));
+		assertEquals(403, status(delete("/user-account/1")));
+		verify(users, never()).save(any());
+		verifyNoInteractions(badges);
+		assertTrue(target.getPassword() == null, "the password stays as it was");
+		assertEquals("THE-BADGE-CODE", target.getBadgeCode());
+
+		actor.setAppRole(admin);
+		assertEquals(200, status(json(put("/user-account/1"), NEW_PASSWORD)));
+		assertEquals("probe-password", target.getPassword());
+		assertEquals(200, status(post("/user-account/1/badge/generate")));
+
+		actor.setAppRole(new com.digithink.zsretail.core.model.AppRole("RESPONSIBLE", "Responsable", false));
+		target.setAppRole(new com.digithink.zsretail.core.model.AppRole("POS_USER", "Caissier", true));
+		assertEquals(200, status(json(put("/user-account/1"), "{\"fullName\":\"Amel\"}")), "a cashier's account: the right is enough");
 	}
 
 	@Test

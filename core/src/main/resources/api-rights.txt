@@ -208,6 +208,7 @@ POST /user-account/{id}/badge/generate | write:admin-users | write:admin-users o
 POST /user-account/{id}/badge/revoke | write:admin-users | write:admin-users or read:admin-headoffice-users
 POST /user-account/{id}/badge/reactivate | write:admin-users | write:admin-users or read:admin-headoffice-users
 DELETE /user-account/{id} | delete:admin-users | delete:admin-users or read:admin-headoffice-users
+POST /user-account/head-office-state/confirm | write:admin-users | -
 POST /app-roles | write:admin-roles | write:admin-roles or read:admin-headoffice-roles
 PUT /app-roles/{id} | write:admin-roles | write:admin-roles or read:admin-headoffice-roles
 DELETE /app-roles/{id} | delete:admin-roles | delete:admin-roles or read:admin-headoffice-roles
@@ -222,6 +223,15 @@ PUT /admin/headoffice/sellers/{id}/active | - | write:admin-headoffice-sellers
 POST /admin/headoffice/sellers/{id}/new-card | - | write:admin-headoffice-sellers
 DELETE /admin/headoffice/sellers/{id} | - | write:admin-headoffice-sellers
 POST /admin/headoffice/sellers/validate | - | write:admin-headoffice-sellers
+POST /admin/headoffice/store-users | - | write:admin-headoffice-store-users
+PUT /admin/headoffice/store-users/{id} | - | write:admin-headoffice-store-users
+PUT /admin/headoffice/store-users/{id}/active | - | write:admin-headoffice-store-users
+POST /admin/headoffice/store-users/{id}/password | - | write:admin-headoffice-store-users
+DELETE /admin/headoffice/store-users/{id} | - | write:admin-headoffice-store-users
+POST /admin/headoffice/store-users/validate | - | write:admin-headoffice-store-users
+POST /admin/headoffice/store-users/roles | - | write:admin-headoffice-store-users
+PUT /admin/headoffice/store-users/roles/{id} | - | write:admin-headoffice-store-users
+DELETE /admin/headoffice/store-users/roles/{id} | - | write:admin-headoffice-store-users
 PUT /general-setup/{id} | read:admin-general-setup | read:admin-headoffice-general-setup
 PUT /cash-denominations | read:admin-general-setup | -
 PUT /company-info | write:admin-company-information | read:admin-headoffice-company-information

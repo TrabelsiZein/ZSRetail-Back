@@ -40,7 +40,7 @@ public class InstallationSummary {
 		line.add("type " + ownership.getNodeType());
 		line.add("database " + databaseName(env.getProperty("spring.datasource.url")));
 		for (DataDomain domain : DataDomain.ownershipDomains()) {
-			if (domain != DataDomain.PAYMENT_METHODS && domain != DataDomain.SELLERS) {
+			if (domain != DataDomain.PAYMENT_METHODS && domain != DataDomain.SELLERS && domain != DataDomain.USERS) {
 				line.add(domain.name().toLowerCase() + " " + ownership.ownerOf(domain));
 			}
 		}
@@ -49,6 +49,9 @@ public class InstallationSummary {
 		}
 		if (ownership.ownerOf(DataDomain.SELLERS) != DataOwner.LOCAL) {
 			line.add("sellers " + ownership.ownerOf(DataDomain.SELLERS)); // 3.12.0: the same
+		}
+		if (ownership.ownerOf(DataDomain.USERS) != DataOwner.LOCAL) {
+			line.add("users " + ownership.ownerOf(DataDomain.USERS)); // 3.13.0: the same
 		}
 		line.add("sales to " + (ownership.getSalesUpstreams().isEmpty() ? "nowhere" : ownership.getSalesUpstreams()));
 		if (ownership.isErpCatalogueOnly()) {
@@ -92,6 +95,9 @@ public class InstallationSummary {
 		}
 		if (NodeOwnership.isHeadOfficeSellersSet(env)) {
 			line.add("sellers of the stores on"); // 3.12.0: off says nothing
+		}
+		if (NodeOwnership.isHeadOfficeUsersSet(env)) {
+			line.add("users of the stores on"); // 3.13.0: off says nothing
 		}
 		if (NodeOwnership.isStoreSettingsSet(env)) {
 			line.add("settings of the stores on"); // 3.12.0: off says nothing

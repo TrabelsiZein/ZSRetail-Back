@@ -69,6 +69,7 @@ import com.digithink.zsretail.store.holink.service.ItemDiscountDownHandler;
 import com.digithink.zsretail.store.holink.service.PaymentMethodsDownHandler;
 import com.digithink.zsretail.store.holink.service.SellersDownHandler;
 import com.digithink.zsretail.store.holink.service.CompanyInfoDownHandler;
+import com.digithink.zsretail.store.holink.service.UsersDownHandler;
 import com.digithink.zsretail.store.holink.service.StoreSettingsDownHandler;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -276,7 +277,8 @@ public class HeadOfficeClient {
 						.withPaymentMethodsOff(answer.body.getPaymentMethodsOff())
 						.withStoreSettings(answer.body.getStoreSettings()) // 3.12.0
 						.withSellers(answer.body.getSellers()) // 3.12.0
-						.withCompanyInfo(answer.body.getCompanyInfo()); // 3.13.0
+						.withCompanyInfo(answer.body.getCompanyInfo()) // 3.13.0
+						.withUsers(answer.body.getUsers()); // 3.13.0
 	}
 
 	/** 3.13.0: the company information the head office sends, on every linked store. */
@@ -286,6 +288,10 @@ public class HeadOfficeClient {
 	/** 3.12.0: the head office's sellers; no bean on a store that decides its own. */
 	@Autowired(required = false)
 	private ObjectProvider<SellersDownHandler> sellers;
+
+	/** 3.13.0: the head office's users and roles; no bean on a store that decides its own. */
+	@Autowired(required = false)
+	private ObjectProvider<UsersDownHandler> users;
 
 	/** 3.12.0: the settings the head office sends, on every linked store. */
 	@Autowired(required = false)
@@ -332,6 +338,10 @@ public class HeadOfficeClient {
 			SellersDownHandler followed = sellers == null ? null : sellers.getIfAvailable();
 			if (followed != null) {
 				body.setSellers(followed.report()); // the same
+			}
+			UsersDownHandler staff = users == null ? null : users.getIfAvailable();
+			if (staff != null) {
+				body.setUsers(staff.report()); // the same
 			}
 		}
 		return body;

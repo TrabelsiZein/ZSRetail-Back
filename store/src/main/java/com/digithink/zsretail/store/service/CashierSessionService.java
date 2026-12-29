@@ -163,6 +163,10 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 		if (existingSession.isPresent()) {
 			throw new IllegalStateException("Cashier already has an open session");
 		}
+		if (switchOff != null && switchOff.refuses(cashier)) { // 3.13.0
+			throw new com.digithink.zsretail.store.posmachine.DrawerRuleException("USER_SWITCHED_OFF", "The head office switched this"
+					+ " user off: no session can be opened.", "username", cashier.getUsername());
+		}
 		if (cashierChangeOn()) {
 			sessionPosMachineService.lockAt(remoteAddress); // 3.9.0: a responsible may open this machine at the same moment
 		}
@@ -202,6 +206,10 @@ public class CashierSessionService extends _BaseService<CashierSession, Long> {
 
 	@Autowired(required = false)
 	private com.digithink.zsretail.store.cashierchange.service.SessionOpeners sessionOpeners;
+
+	/** 3.13.0: who the head office switched off while they had a session (absent on a store that decides its own users). */
+	@Autowired(required = false)
+	private com.digithink.zsretail.store.storeuser.UserSwitchOff switchOff;
 
 	/** 3.11.0 (ZEN): the system amounts shown at the count, the methods ticked so (never cash). */
 	@Autowired(required = false)

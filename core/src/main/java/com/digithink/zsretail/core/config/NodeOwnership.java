@@ -114,6 +114,8 @@ import com.digithink.zsretail.erp.api.ErpAbility;
  * Sellers (3.7.0): {@code seller.enabled}, on a store its sellers module ({@link #isSellerSet}); on a head office, since 3.12.0,
  * the sellers managed there for its stores ({@link #isHeadOfficeSellersSet}).
  * <p>
+ * 3.13.0: {@code user.enabled}, a head office that manages the users and the roles of its stores ({@link #isHeadOfficeUsersSet}).
+ * <p>
  * The new promotion offers (3.12.0): {@code promotion.new-offers.enabled}, as convention.enabled, a store and a head office
  * alike ({@link #isPromotionNewOffersSet}). It hides their management, never their price.
  */
@@ -203,15 +205,17 @@ public final class NodeOwnership {
 	 * manages the sellers of its stores.
 	 */
 	public static final String SELLER_KEY = "seller.enabled";
+	/** 3.13.0: a head office that manages the users and the roles of its stores (true), or not (false, absent or blank). */
+	public static final String USER_KEY = "user.enabled";
 
 	/**
 	 * Domains a store receives as copies down from its head office today (step 3: promotions; step 4: loyalty; step 6:
-	 * catalogue; step 7A: supply, the BLs; 3.12.0: the payment methods, the sellers). An explicit owner HEAD_OFFICE for one of
+	 * catalogue; step 7A: supply, the BLs; 3.12.0: the payment methods, the sellers; 3.13.0: the users). An explicit owner HEAD_OFFICE for one of
 	 * them needs headoffice.url.
 	 */
 	static final Set<DataDomain> COPIES_DOWN_DOMAINS = Collections.unmodifiableSet(
 			EnumSet.of(DataDomain.CATALOGUE, DataDomain.PAYMENT_METHODS, DataDomain.PROMOTIONS, DataDomain.LOYALTY,
-					DataDomain.SUPPLY, DataDomain.SELLERS));
+					DataDomain.SUPPLY, DataDomain.SELLERS, DataDomain.USERS));
 
 	/** Largest batch a store may send in one request. */
 	public static final int SALES_PUSH_MAX_BATCH_SIZE = 1000;
@@ -778,6 +782,30 @@ public final class NodeOwnership {
 		return true;
 	}
 
+	/**
+	 * 3.13.0 (docs/modules/store-users.md): a head office that manages the users and the roles of its stores: user.enabled=true. Absent
+	 * or blank: false. Another value: off with one WARN, never a stop. False on a store, where the line does nothing
+	 * (ownership.users says who decides there). Also used by {@link Installation#HEAD_OFFICE_USERS}.
+	 */
+	public static boolean isHeadOfficeUsersSet(PropertyResolver env) {
+		String raw = env.getProperty(USER_KEY);
+		String value = raw == null ? "" : raw.trim();
+		if (value.isEmpty() || "false".equalsIgnoreCase(value) || nodeTypeOf(env) != NodeType.HEAD_OFFICE) {
+			return false;
+		}
+		if (!"true".equalsIgnoreCase(value)) {
+			if (USER_WARNED.add(raw)) {
+				org.apache.logging.log4j.LogManager.getLogger(NodeOwnership.class).warn("Users of the stores: {}='{}' is neither"
+						+ " true nor false: the head office does not manage them", USER_KEY, raw);
+			}
+			return false;
+		}
+		return true;
+	}
+
+	/** The wrong values of user.enabled already warned about (one WARN each). */
+	private static final Set<String> USER_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
 	/** The wrong values of seller.enabled already warned about (one WARN each), and an owner without the module. */
 	private static final Set<String> SELLER_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	private static final String OWNER_WITHOUT_MODULE = "\u0000owner";
@@ -993,6 +1021,7 @@ public final class NodeOwnership {
 		isCommunicationSet(env);
 		isConventionSet(env); // 3.6.0: a wrong value warns here, at the start, never stops it
 		isSellerSet(env); // 3.7.0: the same
+		isHeadOfficeUsersSet(env); // 3.13.0: the same
 		isItemDiscountSet(env); // 3.12.0: a wrong value warns here
 		isPaymentMethodSet(env); // 3.12.0: the same
 		isStoreSettingsSet(env); // 3.12.0: the same
@@ -1068,9 +1097,10 @@ public final class NodeOwnership {
 		return new NodeOwnership(nodeType, owners, upstreams);
 	}
 
-	/** 3.12.0: a blank line of the payment methods or the sellers is LOCAL, as an absent one; of another domain it stops the start. */
+	/** 3.12.0: a blank line of the payment methods, the sellers or the users is LOCAL, as an absent one; of another domain it stops the start. */
 	private static boolean isBlankLocal(DataDomain domain, String raw) {
-		return (domain == DataDomain.PAYMENT_METHODS || domain == DataDomain.SELLERS) && (raw == null || raw.trim().isEmpty());
+		return (domain == DataDomain.PAYMENT_METHODS || domain == DataDomain.SELLERS || domain == DataDomain.USERS)
+				&& (raw == null || raw.trim().isEmpty());
 	}
 
 	public NodeType getNodeType() {
@@ -1248,7 +1278,7 @@ public final class NodeOwnership {
 		}
 	}
 
-	/** Owners of the domains: catalogue, customers, promotions, loyalty, supply; payment methods and sellers LOCAL (3.12.0). */
+	/** Owners of the domains: catalogue, customers, promotions, loyalty, supply; payment methods, sellers and users LOCAL. */
 	private static Map<DataDomain, DataOwner> owners(DataOwner catalogue, DataOwner customers, DataOwner promotions,
 			DataOwner loyalty, DataOwner supply) {
 		Map<DataDomain, DataOwner> map = new EnumMap<>(DataDomain.class);
@@ -1259,6 +1289,7 @@ public final class NodeOwnership {
 		map.put(DataDomain.LOYALTY, loyalty);
 		map.put(DataDomain.SUPPLY, supply);
 		map.put(DataDomain.SELLERS, DataOwner.LOCAL);
+		map.put(DataDomain.USERS, DataOwner.LOCAL);
 		return map;
 	}
 

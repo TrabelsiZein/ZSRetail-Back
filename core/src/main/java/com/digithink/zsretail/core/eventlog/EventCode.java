@@ -227,6 +227,18 @@ public enum EventCode {
 	/** Step 9: a role renamed, its rights the same (the events keep the role's name as text). */
 	ROLE_RENAMED(EventSubject.ROLE, NOTABLE, "Rôle renommé"),
 	ROLE_DELETED(EventSubject.ROLE, ALERT, "Rôle supprimé"),
+	/**
+	 * 3.13.0: on a store whose users are the head office's, a list received changed something here: the users and the roles created,
+	 * taken over, changed, switched on or off (docs/modules/store-users.md). Nothing when the list changes nothing.
+	 */
+	USERS_RECEIVED(EventSubject.USER, ALERT, "Utilisateurs reçus du headoffice"),
+	/** 3.13.0: such a list refused whole; the store keeps its users. Once for the same list. */
+	USERS_REFUSED(EventSubject.USER, ALERT, "Utilisateurs du headoffice refusés"),
+	/**
+	 * 3.13.0: such a list held, it would switch off every active user of the head office the store has; and its confirmation by the
+	 * store's administrator. Once for the same list.
+	 */
+	USERS_HELD(EventSubject.USER, ALERT, "Liste d'utilisateurs du headoffice retenue"),
 
 	// ── Settings, prices, promotions ──
 	SETTING_CHANGED(EventSubject.SETTING, NOTABLE, "Paramètre changé"),

@@ -24,8 +24,8 @@ import lombok.extern.log4j.Log4j2;
 
 /**
  * 3.12.0 (docs/modules/sign-in.md): POST /login/password {username, password, newPassword}, without a sign-in: the current password
- * is the check. Only for an account that still has the password given at the installation, which gets no sign-in before it
- * (PASSWORD_CHANGE_REQUIRED). 204: the user signs in with the new one, as anybody. The passwords are never logged.
+ * is the check. Only for an account that still has the password given at the installation, or (3.13.0) the first one the head office
+ * gave them (docs/modules/store-users.md): it gets no sign-in before it (PASSWORD_CHANGE_REQUIRED). 204: the user signs in with the new one, as anybody. The passwords are never logged.
  */
 @RestController
 @RequiredArgsConstructor
@@ -67,11 +67,18 @@ public class NewPasswordAPI {
 		if (refusal != null) {
 			return refused(HttpStatus.BAD_REQUEST, refusal.name(), refusal.getText());
 		}
+		if (chosen.equals(password)) {
+			return refused(HttpStatus.BAD_REQUEST, FactoryPasswords.Refusal.PASSWORD_SAME.name(),
+					FactoryPasswords.Refusal.PASSWORD_SAME.getText());
+		}
+		boolean given = Boolean.TRUE.equals(user.getPasswordToChoose());
 		user.setPassword(encoder.encode(chosen));
+		user.setPasswordToChoose(null);
 		user.setUpdatedBy(user.getUsername());
 		users.save(user);
-		log.info("The user '{}' has their own password now (it was the one given at the installation)", user.getUsername());
-		adminEvents.ownPasswordChosen(user, request.getRemoteAddr());
+		log.info("The user '{}' has their own password now (it was the one {})", user.getUsername(),
+				given ? "the head office gave them" : "given at the installation");
+		adminEvents.ownPasswordChosen(user, given, request.getRemoteAddr());
 		return ResponseEntity.noContent().build();
 	}
 

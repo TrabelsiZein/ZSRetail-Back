@@ -166,6 +166,9 @@ import com.digithink.zsretail.support.Installations;
  * 3.13.0, ParaFendri's go-live: the lines of its two files alone changed (the store: promotions, loyalty, payment methods and
  * sellers HEAD_OFFICE, four modules off, the head office's address in its Tomcat; the head office: payment methods, sellers,
  * settings of the stores and new promotion offers on); every other configuration unchanged.
+ * <p>
+ * 3.13.0, users of the stores from the head office: the record gained ownership.users (LOCAL in both type files) and user.enabled (the
+ * head office type file says false, (none) on a store; no customer's file has either line): two keys more, every other line unchanged.
  */
 class ConfigurationKeysProofTest {
 

@@ -155,6 +155,8 @@ gives them back to a role restricted since). A store restricts them on the Roles
 
 - A user's badge: `badge_code` (unique when not null, `ux_user_account_badge_code`), an expiry, revoked or not; the
   Users page keeps the code, Generate, the expiry and Revoke / Reactivate. No list per user (step C).
+- **3.13.0, users from the headoffice** (`store-users.md`): the headoffice gives the badge of its users, the store cannot change it (409
+  `STORE_USER_HEAD_OFFICE_DECIDES`). A badge somebody else has in the store is refused for that user alone, who keeps the one they had.
 - **What a code may hold** (3.13.0, after its tag): every visible ASCII character, `!` (0x21) to `~` (0x7E), 6 to 50 of them; no space, no
   accent (`BadgeService.validateBadgeCode`; before: letters, digits, hyphens). The spaces around it are removed. Asked when a code is
   given (`POST` / `PUT /user-account`), never at a scan, and not for the code a user already has: a code stored before stays

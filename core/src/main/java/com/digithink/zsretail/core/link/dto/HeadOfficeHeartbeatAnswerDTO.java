@@ -118,6 +118,22 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 		private boolean off;
 	}
 
+	/** 3.13.0: only to a store that reports its users owned by the head office; absent from an older head office. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Users users;
+
+	/** As {@link Sellers}. The version is told once the store told its users: the head office then knows which password it lacks. */
+	@Data
+	@NoArgsConstructor
+	@lombok.AllArgsConstructor
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class Users {
+		private String version;
+		private String mark;
+		/** This head office does not manage the users of its stores (user.enabled is not true there). */
+		private boolean off;
+	}
+
 	@Data
 	@NoArgsConstructor
 	@lombok.AllArgsConstructor

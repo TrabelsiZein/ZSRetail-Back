@@ -22,9 +22,11 @@ import com.digithink.zsretail.core.exception.RoleChangeRefusedException;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.security.FactoryPasswords;
+import com.digithink.zsretail.core.security.SystemRoles;
 import com.digithink.zsretail.core.service.BadgeService;
 import com.digithink.zsretail.core.service.OpenSessionOfUser;
 import com.digithink.zsretail.core.service.UserAccountService;
+import com.digithink.zsretail.core.storeuser.StoreUserRefusal;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -114,6 +116,43 @@ public class UserAccountAPI {
 				FactoryPasswords.Refusal.PASSWORD_FACTORY.getText()));
 		answer.put("code", FactoryPasswords.Refusal.PASSWORD_FACTORY.name());
 		return ResponseEntity.badRequest().body(answer);
+	}
+
+	/**
+	 * 3.13.0 (docs/modules/store-users.md): 409 at a store whose users are the head office's, for a new user (null) and for one of the
+	 * head office's; null: allowed. The administrator and the store's own old users stay the store's to change and to switch off.
+	 */
+	private ResponseEntity<?> headOfficeDecides(UserAccount user) {
+		if (!applicationModeService.isUsersOwnedByHeadOffice() || (user != null && user.getHeadOfficeKey() == null)) {
+			return null;
+		}
+		log.warn("UserAccountAPI: refused, the users of this store are managed at the head office");
+		StoreUserRefusal refusal = user == null
+				? StoreUserRefusal.conflict(StoreUserRefusal.HEAD_OFFICE_DECIDES, "The users of this store are created at the head office.")
+				: StoreUserRefusal.conflict(StoreUserRefusal.HEAD_OFFICE_DECIDES,
+						"The user '" + user.getUsername() + "' is changed at the head office.", "username", user.getUsername());
+		return ResponseEntity.status(refusal.getStatus()).body(refusal.body());
+	}
+
+	static final String ADMIN_ACCOUNT_ADMIN_ONLY = "ADMIN_ACCOUNT_ADMIN_ONLY";
+
+	/**
+	 * 3.13.0: 403 for who changes an account with the role ADMIN (its password, role, badge, active, or deletes it) without having
+	 * that role: with write:admin-users alone, they could give the administrator another password or badge and sign in as them.
+	 * null: allowed.
+	 */
+	private ResponseEntity<?> adminAccountRefused(UserAccount target) {
+		if (!SystemRoles.isAdmin(target) || SystemRoles.isAdmin(currentUserProvider.getCurrentUser())) {
+			return null;
+		}
+		log.warn("UserAccountAPI: refused, the account {} has the role ADMIN and who changes it has not", target.getUsername());
+		Map<String, Object> params = new LinkedHashMap<>();
+		params.put("username", target.getUsername());
+		Map<String, Object> answer = new LinkedHashMap<>();
+		answer.put("error", "The account '" + target.getUsername() + "' is an administrator's: only an administrator changes it.");
+		answer.put("code", ADMIN_ACCOUNT_ADMIN_ONLY);
+		answer.put("params", params);
+		return ResponseEntity.status(HttpStatus.FORBIDDEN).body(answer);
 	}
 
 	/** The 403 of a logged user whose role lacks the key; null when it holds it. */
@@ -233,6 +272,9 @@ public class UserAccountAPI {
 	@PostMapping
 	public ResponseEntity<?> createUser(@RequestBody CreateUserRequestDTO request) {
 		ResponseEntity<?> refused = refusedWithout(WRITE_USERS);
+		if (refused == null) {
+			refused = headOfficeDecides(null);
+		}
 		if (refused != null) {
 			return refused;
 		}
@@ -289,6 +331,10 @@ public class UserAccountAPI {
 	 * Update user (admin only). 3.13.0: a user switched off while they hold an open session is refused 409 USER_HAS_OPEN_SESSION,
 	 * nothing changed, until the body says openSessionConfirmed: true. The deletion needs no such question: the database
 	 * refuses to delete a user who has a session, open or not.
+	 * <p>
+	 * A user of the head office is changed there (409), but for one thing: one the head office already switched off, who stays
+	 * active until their session is closed, may be switched off at once here, with the same question. Nothing else of the body is
+	 * read then.
 	 */
 	@PutMapping("/{id}")
 	public ResponseEntity<?> updateUser(@PathVariable Long id, @RequestBody Map<String, Object> request) {
@@ -300,6 +346,20 @@ public class UserAccountAPI {
 			log.info("UserAccountAPI::updateUser: " + id);
 			UserAccount user = userAccountService.findById(id)
 					.orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+			ResponseEntity<?> decided = headOfficeDecides(user);
+			if (decided != null) {
+				if (!Boolean.TRUE.equals(user.getSwitchOffWaiting()) || !Boolean.FALSE.equals(activeSent(request))) {
+					return decided;
+				}
+				Map<String, Object> only = new HashMap<>(); // the switch-off the head office asked for, sooner: nothing else
+				only.put("active", false);
+				only.put(OPEN_SESSION_CONFIRMED, request.get(OPEN_SESSION_CONFIRMED));
+				request = only;
+			}
+			ResponseEntity<?> adminOnly = adminAccountRefused(user);
+			if (adminOnly != null) {
+				return adminOnly;
+			}
 			// 3.4.0, event log step 9: the values before (the loaded user is changed in place)
 			Map<String, String> before = com.digithink.zsretail.core.eventlog.service.AdminEvents.describe(user);
 			OpenSessionOfUser.Held held = openSessions != null && !Boolean.FALSE.equals(user.getActive())
@@ -325,6 +385,7 @@ public class UserAccountAPI {
 						return known;
 					}
 					user.setPassword(password);
+					user.setPasswordToChoose(null); // 3.13.0: the administrator's, no longer the head office's first one
 					passwordSet = true;
 				}
 			}
@@ -345,11 +406,13 @@ public class UserAccountAPI {
 			}
 			if (activeSent(request) != null) {
 				user.setActive(activeSent(request));
+				user.setSwitchOffWaiting(null); // 3.13.0: decided here
 			}
 
 			// Badge fields
 			if (request.containsKey("badgeCode")) {
 				String badgeCode = (String) request.get("badgeCode");
+				String badgeBefore = user.getBadgeCode();
 				if (badgeCode != null && !badgeCode.trim().isEmpty()) {
 					ResponseEntity<?> badgeRefused = badgeRefusal(badgeCode, user);
 					if (badgeRefused != null) {
@@ -358,6 +421,9 @@ public class UserAccountAPI {
 					user.setBadgeCode(badgeCode.trim());
 				} else {
 					user.setBadgeCode(null);
+				}
+				if (!java.util.Objects.equals(badgeBefore, user.getBadgeCode())) {
+					user.setHeadOfficeBadge(null); // 3.13.0: no longer the one the head office gave
 				}
 			}
 
@@ -404,6 +470,13 @@ public class UserAccountAPI {
 			log.info("UserAccountAPI::deleteUser: " + id);
 			UserAccount user = userAccountService.findById(id)
 					.orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+			ResponseEntity<?> decided = headOfficeDecides(user);
+			if (decided == null) {
+				decided = adminAccountRefused(user);
+			}
+			if (decided != null) {
+				return decided;
+			}
 
 			// Prevent deleting yourself
 			UserAccount currentUser = currentUserProvider.getCurrentUser();
@@ -451,10 +524,18 @@ public class UserAccountAPI {
 			log.info("UserAccountAPI::generateBadgeCode: {}", id);
 			UserAccount user = userAccountService.findById(id)
 					.orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+			ResponseEntity<?> decided = headOfficeDecides(user);
+			if (decided == null) {
+				decided = adminAccountRefused(user);
+			}
+			if (decided != null) {
+				return decided;
+			}
 
 			boolean hadBadge = user.getBadgeCode() != null && !user.getBadgeCode().trim().isEmpty(); // 3.4.0
 			String badgeCode = badgeService.generateBadgeCode(user);
 			user.setBadgeCode(badgeCode);
+			user.setHeadOfficeBadge(null); // 3.13.0: no longer the one the head office gave
 
 			UserAccount updatedUser = userAccountService.save(user);
 			if (adminEvents != null) adminEvents.badgeGenerated(updatedUser, hadBadge); // 3.4.0, event log step 9
@@ -488,6 +569,13 @@ public class UserAccountAPI {
 			log.info("UserAccountAPI::revokeBadge: {}", id);
 			UserAccount user = userAccountService.findById(id)
 					.orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+			ResponseEntity<?> decided = headOfficeDecides(user);
+			if (decided == null) {
+				decided = adminAccountRefused(user);
+			}
+			if (decided != null) {
+				return decided;
+			}
 
 			String reason = request.get("reason");
 			UserAccount revokedBy = currentUserProvider.getCurrentUser();
@@ -520,6 +608,13 @@ public class UserAccountAPI {
 			log.info("UserAccountAPI::reactivateBadge: {}", id);
 			UserAccount user = userAccountService.findById(id)
 					.orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+			ResponseEntity<?> decided = headOfficeDecides(user);
+			if (decided == null) {
+				decided = adminAccountRefused(user);
+			}
+			if (decided != null) {
+				return decided;
+			}
 
 			String formerReason = user.getBadgeRevokeReason(); // 3.4.0: wiped by the reactivation
 			badgeService.reactivateBadge(user);

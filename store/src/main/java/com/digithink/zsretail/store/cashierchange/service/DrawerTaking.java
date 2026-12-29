@@ -91,6 +91,12 @@ public class DrawerTaking {
 		identification.setFactoryPasswords(factoryPasswords);
 	}
 
+	/** 3.13.0: who the head office switched off (absent on a store that decides its own users). */
+	@Autowired(required = false)
+	void setSwitchOff(com.digithink.zsretail.store.storeuser.UserSwitchOff switchOff) {
+		identification.setSwitchedOff(switchOff::refuses);
+	}
+
 	/** Who stands at this POS machine, identified and allowed to hold its drawer, and its open session. */
 	@Getter
 	@AllArgsConstructor

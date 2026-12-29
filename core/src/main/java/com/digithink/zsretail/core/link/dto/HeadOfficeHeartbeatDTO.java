@@ -112,6 +112,82 @@ public class HeadOfficeHeartbeatDTO {
 		private String key;
 	}
 
+	/**
+	 * 3.13.0: the users and the roles of this store and where it is with the head office's list; only from a store whose users are the
+	 * head office's, and only when the head office does not know it yet, as {@link #sellers}. An older one ignores it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Users users;
+
+	/** docs/modules/store-users.md, "What a store tells": never a password, nor a badge's code. */
+	@Data
+	@NoArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class Users {
+
+		/** As the sellers': the store's database refused the list, it tries again. */
+		public static final String TECHNICAL_ERROR = Sellers.TECHNICAL_ERROR;
+		/**
+		 * Not refused: the list would switch off every active user of the head office the store has (details.count), so the store
+		 * applies nothing of it until its administrator confirms, or a later list leaves one of them.
+		 */
+		public static final String HELD = "HELD";
+
+		/** 16 characters of the content: the head office keeps it and tells it back. */
+		private String mark;
+		/** The version of the list applied since the store's start; null: none. */
+		private String version;
+		/** The version of the last list refused, or not written, and why; null: it was not. */
+		private String refusedVersion;
+		private String reason;
+		private Map<String, String> details;
+		/** The rights of the last list applied this store does not know (it is older than its head office): left out. */
+		private List<String> unknownRights;
+		/** Every role of the store but ADMIN, by name. */
+		private List<RoleRow> roles;
+		/** Every user of the store, by login. */
+		private List<UserRow> rows;
+	}
+
+	/** A role of a store. */
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class RoleRow {
+		private String name;
+		private String label;
+		private boolean posRole;
+		private java.util.Set<String> rights = new java.util.TreeSet<>();
+		/** The head office's role this one is; null: the store's own. */
+		private String key;
+	}
+
+	/** A user of a store. */
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class UserRow {
+		private String login;
+		private String name;
+		/** The name of their role; null: none. */
+		private String role;
+		private boolean active;
+		/** The head office's user this one is (StoreUserListDTO.User.key); null: the store's own. */
+		private String key;
+		/** The number of the last first password dealt with, of the last badge decision applied; null: none. */
+		private Long password;
+		private Integer badge;
+		/** StoreUserPlan.badgeMark, made with the secret of this store and its head office: the same badge, not its code; null: none. */
+		private String badgeMark;
+		/** Switched off at the head office, once their open session is closed; null: no. */
+		private Boolean waiting;
+	}
+
 	/** {@code docs/modules/store-settings.md}, "What a store tells". */
 	@Data
 	@NoArgsConstructor
@@ -179,7 +255,7 @@ public class HeadOfficeHeartbeatDTO {
 
 	/** As sent before 3.10.0. */
 	public HeadOfficeHeartbeatDTO(String appVersion, Map<String, String> ownership, List<String> salesUpstreams) {
-		this(appVersion, ownership, salesUpstreams, null, null, null, null, null, null);
+		this(appVersion, ownership, salesUpstreams, null, null, null, null, null, null, null);
 	}
 
 	/** The version only, as sent before task 3.6. */
