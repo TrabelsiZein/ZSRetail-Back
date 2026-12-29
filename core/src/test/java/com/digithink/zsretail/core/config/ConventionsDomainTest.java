@@ -47,7 +47,8 @@ class ConventionsDomainTest {
 		assertTrue(DataDomain.CONVENTIONS.compareTo(DataDomain.PROMOTIONS) < 0);
 		assertEquals(Arrays.asList(DataDomain.CATALOGUE, DataDomain.CUSTOMERS, DataDomain.PAYMENT_METHODS, DataDomain.CONVENTIONS,
 				DataDomain.PROMOTIONS, DataDomain.LOYALTY, DataDomain.SUPPLY, DataDomain.SELLERS, DataDomain.USERS, DataDomain.TICKET_TEMPLATES,
-				DataDomain.VOUCHER_USES, DataDomain.STORE_SETTINGS, DataDomain.ITEM_DISCOUNTS), // 3.7.0 exchange 3f, 3.12.0: copies down only, last
+				DataDomain.VOUCHER_USES, DataDomain.STORE_SETTINGS, DataDomain.COMPANY_INFO,
+				DataDomain.ITEM_DISCOUNTS), // 3.7.0 exchange 3f, 3.12.0, 3.13.0: copies down only, last
 				Arrays.asList(DataDomain.values()));
 	}
 }

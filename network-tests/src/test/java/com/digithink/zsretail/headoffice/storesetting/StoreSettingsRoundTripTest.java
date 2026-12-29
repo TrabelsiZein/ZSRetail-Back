@@ -51,9 +51,12 @@ import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.controller.GeneralSetupAPI;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatAnswerDTO;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
+import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.GeneralSetup;
 import com.digithink.zsretail.core.model.enumeration.ConfigType;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
+import com.digithink.zsretail.core.model.enumeration.SessionStatus;
+import com.digithink.zsretail.core.repository.CashierSessionRepository;
 import com.digithink.zsretail.core.repository.GeneralSetupRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.GeneralSetupChangeListener;
@@ -67,6 +70,8 @@ import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
 import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
 import com.digithink.zsretail.headoffice.service.StoreService;
+import com.digithink.zsretail.store.cashierchange.service.CashierChangeSetting;
+import com.digithink.zsretail.store.cashierchange.service.CashierChangeSettingCheck;
 import com.digithink.zsretail.store.holink.client.HeadOfficeClient;
 import com.digithink.zsretail.store.holink.dto.HeadOfficeCallResult;
 import com.digithink.zsretail.store.holink.dto.PullAnswer;
@@ -80,6 +85,10 @@ import com.digithink.zsretail.store.holink.service.DownRecordLog;
 import com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus;
 import com.digithink.zsretail.store.holink.service.LinkExchangeLog;
 import com.digithink.zsretail.store.holink.service.StoreSettingsDownHandler;
+import com.digithink.zsretail.store.posmachine.model.PosMachine;
+import com.digithink.zsretail.store.posmachine.repository.PosMachineRepository;
+import com.digithink.zsretail.store.posmachine.service.CashDrawerSetting;
+import com.digithink.zsretail.store.posmachine.service.CashDrawerSettingCheck;
 import com.digithink.zsretail.store.seller.model.Seller;
 import com.digithink.zsretail.store.seller.repository.SellerRepository;
 import com.digithink.zsretail.store.seller.service.SellerModeCheck;
@@ -148,7 +157,8 @@ class StoreSettingsRoundTripTest {
 			}
 			context = JpaContext.start("settings_" + code, "store", file, CurrentUserProvider.class, new Journal(), check,
 					GeneralSetupService.class,
-					TaxStampRule.class, DownRecordLog.class, StoreSettingsDownHandler.class, SellerModeCheck.class);
+					TaxStampRule.class, DownRecordLog.class, StoreSettingsDownHandler.class, SellerModeCheck.class,
+					CashDrawerSetting.class, CashierChangeSetting.class, CashDrawerSettingCheck.class, CashierChangeSettingCheck.class);
 			row(DAYS, "10", ConfigType.NUMBER);
 			row(IMAGES, "true", ConfigType.BOOLEAN);
 			row("ENABLE_TAX_STAMP", "true", ConfigType.BOOLEAN);
@@ -213,6 +223,47 @@ class StoreSettingsRoundTripTest {
 			sellers.save(seller);
 		}
 
+		/** The three rules of the drawer, as a store has them. */
+		void rules(String owner, String change, String count) {
+			row("CASH_DRAWER_OWNER", owner, ConfigType.SELECT);
+			row("CASHIER_CHANGE", change, ConfigType.SELECT);
+			row("CASHIER_CHANGE_COUNT", count, ConfigType.SELECT);
+		}
+
+		String rules() {
+			return value("CASH_DRAWER_OWNER") + " " + value("CASHIER_CHANGE") + " " + value("CASHIER_CHANGE_COUNT");
+		}
+
+		void posMachine(boolean active) {
+			PosMachineRepository machines = context.getBean(PosMachineRepository.class);
+			PosMachine machine = machines.findFirstByNameIgnoreCase("Caisse 1").orElseGet(PosMachine::new);
+			machine.setName("Caisse 1");
+			machine.setIpAddress("10.0.0.1");
+			machine.setActive(active);
+			machines.save(machine);
+		}
+
+		CashierSession openSession() {
+			CashierSession session = new CashierSession();
+			session.setSessionNumber("S-" + System.nanoTime());
+			session.setStatus(SessionStatus.OPENED);
+			session.setOpenedAt(LocalDateTime.now());
+			session.setOpeningCash(0d);
+			return context.getBean(CashierSessionRepository.class).save(session);
+		}
+
+		void close(CashierSession session) {
+			session.setStatus(SessionStatus.CLOSED);
+			context.getBean(CashierSessionRepository.class).save(session);
+		}
+
+		/** The waiting lines of the head office's page: "CODE REASON". */
+		List<String> waits() {
+			return ((List<?>) api().stores().getBody()).stream().map(StoreSettingsState.class::cast)
+					.filter(one -> one.getCode().equals(code)).flatMap(one -> one.getWaiting().stream())
+					.map(line -> line.getCode() + " " + line.getReason()).sorted().collect(Collectors.toList());
+		}
+
 		List<String> sources() {
 			return context.getBean(JdbcTemplate.class).queryForList(
 					"select source from general_setup_change_log order by id", String.class);
@@ -223,7 +274,8 @@ class StoreSettingsRoundTripTest {
 			handler = new StoreSettingsDownHandler(context.getBean(GeneralSetupService.class),
 					context.getBean(GeneralSetupRepository.class), context.getBean(DownRecordLog.class),
 					context.getBean(com.digithink.zsretail.store.holink.repository.DownRecordRepository.class),
-					context.getBean(DownCursorRepository.class), context.getBean(PlatformTransactionManager.class));
+					context.getBean(DownCursorRepository.class), context.getBean(PlatformTransactionManager.class),
+					context.getBean(PosMachineRepository.class));
 			HeadOfficeClient client = client();
 			LinkExchangeLog exchanges = new LinkExchangeLog(mock(LinkExchangeRepository.class),
 					TransactionOperations.withoutTransaction(), 30);
@@ -400,7 +452,7 @@ class StoreSettingsRoundTripTest {
 		assertEquals(0, one.pulls);
 		assertEquals("UP_TO_DATE", one.shown());
 		assertEquals(Boolean.FALSE, line(DAYS).get("set"));
-		assertEquals(37, ((List<?>) api().list().getBody()).size());
+		assertEquals(40, ((List<?>) api().list().getBody()).size());
 
 		setOk(DAYS, "30");
 		assertEquals("waiting MAX_DAYS_FOR_RETURN 30/10", one.shown().substring("WAITING ".length()));
@@ -523,6 +575,142 @@ class StoreSettingsRoundTripTest {
 		one.beat();
 		assertEquals("60", one.value(DAYS));
 		assertEquals("REFUSED refused SELLER_MODE MANDATORY/null SETTING_ABSENT", one.shown());
+	}
+
+	private static final List<String> THREE_WAIT = Arrays.asList("CASHIER_CHANGE SESSION_OPEN", "CASHIER_CHANGE_COUNT SESSION_OPEN",
+			"CASH_DRAWER_OWNER SESSION_OPEN");
+
+	@Test
+	@DisplayName("3.13.0: the three rules of the drawer sent together, whatever their order: applied at once in the right one; and back")
+	void drawerRulesTogether() {
+		StoreSide one = open("S1");
+		one.rules("CASHIER", "OFF", "NEVER");
+		one.posMachine(true);
+		one.beat();
+		setOk("CASHIER_CHANGE_COUNT", "OPTIONAL");
+		setOk("CASHIER_CHANGE", "WITHOUT_COUNT");
+		setOk("CASH_DRAWER_OWNER", "POS_MACHINE");
+		one.beat();
+		assertEquals("POS_MACHINE WITHOUT_COUNT OPTIONAL", one.rules());
+		assertEquals("UP_TO_DATE", one.shown());
+		assertEquals(Arrays.asList("HO CASH_DRAWER_OWNER CASHIER -> POS_MACHINE", "HO CASHIER_CHANGE OFF -> WITHOUT_COUNT",
+				"HO CASHIER_CHANGE_COUNT NEVER -> OPTIONAL"), one.events);
+
+		setOk("CASH_DRAWER_OWNER", "CASHIER");
+		setOk("CASHIER_CHANGE", "OFF");
+		one.beat();
+		assertEquals("CASHIER OFF OPTIONAL", one.rules());
+		assertEquals("UP_TO_DATE", one.shown());
+	}
+
+	@Test
+	@DisplayName("3.13.0: a heartbeat between two of them: the one refused because of the other is applied when the other arrives")
+	void drawerRulesInTwoHeartbeats() {
+		StoreSide one = open("S1");
+		one.rules("CASHIER", "OFF", "NEVER");
+		one.posMachine(true);
+		one.beat();
+		setOk("CASHIER_CHANGE", "WITHOUT_COUNT");
+		one.beat();
+		assertEquals("REFUSED refused CASHIER_CHANGE WITHOUT_COUNT/OFF CASHIER_CHANGE_NEEDS_POS_MACHINE", one.shown());
+		one.beat();
+		assertEquals("CASHIER OFF NEVER", one.rules(), "not tried again by itself");
+		setOk("CASH_DRAWER_OWNER", "POS_MACHINE");
+		one.beat();
+		assertEquals("POS_MACHINE WITHOUT_COUNT NEVER", one.rules());
+		assertEquals("UP_TO_DATE", one.shown());
+	}
+
+	@Test
+	@DisplayName("3.13.0: a session open: the three wait, said so at the head office, the other settings applied; a start does not lose them; a"
+			+ " new value replaces the one that waits; applied at the heartbeat after the last session is closed, once")
+	void drawerRulesWait() {
+		StoreSide one = open("S1");
+		one.rules("CASHIER", "OFF", "NEVER");
+		one.posMachine(true);
+		CashierSession first = one.openSession();
+		CashierSession second = one.openSession();
+		one.beat();
+		setOk("CASH_DRAWER_OWNER", "POS_MACHINE");
+		setOk("CASHIER_CHANGE", "WITHOUT_COUNT");
+		setOk("CASHIER_CHANGE_COUNT", "OPTIONAL");
+		setOk(DAYS, "30");
+		one.beat();
+		assertEquals("CASHIER OFF NEVER", one.rules());
+		assertEquals("30", one.value(DAYS));
+		assertTrue(one.shown().startsWith("WAITING "), one.shown());
+		assertEquals(THREE_WAIT, one.waits());
+		assertEquals(1L, ((Map<?, ?>) line("CASHIER_CHANGE").get("stores")).get("waiting"));
+
+		one.close(first);
+		one.told.clear();
+		assertEquals(1, one.beat(), "one is still open: nothing new to tell");
+		assertNull(one.told.get(0).getStoreSettings());
+		one.start();
+		one.offline = true;
+		one.beat();
+		one.offline = false;
+		setOk("CASHIER_CHANGE_COUNT", "MANDATORY");
+		one.beat();
+		assertEquals(THREE_WAIT, one.waits());
+		assertEquals("CASHIER OFF NEVER", one.rules());
+
+		one.close(second);
+		int pulls = one.pulls;
+		one.beat();
+		assertEquals("POS_MACHINE WITHOUT_COUNT MANDATORY", one.rules());
+		assertEquals(pulls, one.pulls, "the store kept them: nothing asked again");
+		assertEquals("UP_TO_DATE", one.shown());
+		assertEquals(1, one.events.stream().filter(event -> event.contains("CASH_DRAWER_OWNER")).count());
+
+		one.change("CASHIER_CHANGE_COUNT", "NEVER"); // applied: the store may change it again
+		one.beat();
+		one.beat();
+		assertEquals("NEVER", one.value("CASHIER_CHANGE_COUNT"));
+		assertEquals("DIFFERENT different CASHIER_CHANGE_COUNT MANDATORY/NEVER", one.shown());
+	}
+
+	@Test
+	@DisplayName("3.13.0: given back to the cashier while a session is open: both wait, then in their order")
+	void drawerRulesBackWait() {
+		StoreSide one = open("S1");
+		one.rules("POS_MACHINE", "WITHOUT_COUNT", "NEVER");
+		one.posMachine(true);
+		CashierSession session = one.openSession();
+		one.beat();
+		setOk("CASH_DRAWER_OWNER", "CASHIER");
+		setOk("CASHIER_CHANGE", "OFF");
+		one.beat();
+		assertEquals(Arrays.asList("CASHIER_CHANGE SESSION_OPEN", "CASH_DRAWER_OWNER SESSION_OPEN"), one.waits());
+		one.close(session);
+		one.beat();
+		assertEquals("CASHIER OFF NEVER", one.rules());
+		assertEquals("UP_TO_DATE", one.shown());
+	}
+
+	@Test
+	@DisplayName("3.13.0: a store without a registered, active POS machine: refused with its reason, a session open or not; the store's own page"
+			+ " is as before; registered, then sent again: applied")
+	void drawerRulesWithoutPosMachine() {
+		StoreSide one = open("S1");
+		one.rules("CASHIER", "OFF", "NEVER");
+		one.posMachine(false);
+		CashierSession session = one.openSession();
+		one.beat();
+		setOk("CASH_DRAWER_OWNER", "POS_MACHINE");
+		setOk("CASHIER_CHANGE", "WITHOUT_COUNT");
+		one.beat();
+		assertEquals("CASHIER OFF NEVER", one.rules());
+		assertTrue(one.shown().contains("refused CASH_DRAWER_OWNER POS_MACHINE/CASHIER CASH_DRAWER_OWNER_NO_POS_MACHINE"), one.shown());
+		assertTrue(one.shown().contains("refused CASHIER_CHANGE WITHOUT_COUNT/OFF CASHIER_CHANGE_NEEDS_POS_MACHINE"), one.shown());
+		one.close(session);
+		one.posMachine(true);
+		one.beat();
+		assertEquals("CASHIER OFF NEVER", one.rules(), "a refusal is not tried again by itself");
+		assertEquals(200, api().sendAgain("CASH_DRAWER_OWNER").getStatusCodeValue());
+		one.beat();
+		assertEquals("POS_MACHINE WITHOUT_COUNT NEVER", one.rules(), "the change of cashier with it");
+		assertEquals("UP_TO_DATE", one.shown());
 	}
 
 	@Test

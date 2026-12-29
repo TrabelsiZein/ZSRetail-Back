@@ -5,6 +5,8 @@ import javax.persistence.Entity;
 import javax.persistence.Lob;
 import javax.persistence.Table;
 
+import org.hibernate.annotations.DynamicUpdate;
+
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
@@ -13,8 +15,12 @@ import lombok.NoArgsConstructor;
  * Stores company/store profile information used on all printed documents
  * (receipts, invoices, return vouchers). Always contains exactly one row
  * (id=1), seeded by ZZDataInitializer. No POST/DELETE endpoints exposed.
+ * <p>
+ * 3.13.0, @DynamicUpdate: only the columns changed are written, so a save of the page and what the head office sends at the
+ * same moment never undo each other.
  */
 @Entity
+@DynamicUpdate
 @Table(name = "company_information")
 @Data
 @EqualsAndHashCode(callSuper = false)

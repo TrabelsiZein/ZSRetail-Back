@@ -508,6 +508,12 @@ public class ZZDataInitializer {
 	/** 3.12.0 (ZEN): changing a setting of the stores, sending it again. */
 	public static final String STORE_SETTINGS_WRITE_PERMISSION = "write:admin-headoffice-store-settings";
 
+	/** 3.13.0, a head office with companyinfo.enabled=true: the page "Informations société des magasins". */
+	public static final String STORE_COMPANY_READ_PERMISSION = "read:admin-headoffice-store-company-info";
+
+	/** 3.13.0: changing the company information of the stores, sending it again. */
+	public static final String STORE_COMPANY_WRITE_PERMISSION = "write:admin-headoffice-store-company-info";
+
 	/**
 	 * A head office's ADMIN permissions: every head office page, the stores' orders when it takes them, "Ajuster le CMP"
 	 * when it keeps its own stock (headoffice.stock.enabled true).
@@ -531,6 +537,11 @@ public class ZZDataInitializer {
 		if (applicationModeService.isStoreSettingsEnabled()) {
 			permissions.add(STORE_SETTINGS_READ_PERMISSION);
 			permissions.add(STORE_SETTINGS_WRITE_PERMISSION);
+		}
+		// 3.13.0: the company information sent to the stores, checked by its API (HoCompanyInfoAPI)
+		if (applicationModeService.isStoreCompanyInfoEnabled()) {
+			permissions.add(STORE_COMPANY_READ_PERMISSION);
+			permissions.add(STORE_COMPANY_WRITE_PERMISSION);
 		}
 		// 3.12.0: the sellers of the stores, checked by their API (HoSellerAPI)
 		if (applicationModeService.isHeadOfficeSellersEnabled()) {

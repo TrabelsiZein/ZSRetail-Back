@@ -11,6 +11,8 @@ import javax.persistence.Table;
 
 import org.hibernate.annotations.Nationalized;
 
+import com.digithink.zsretail.headoffice.storesetting.StoreSettingsState;
+
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -22,7 +24,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "ho_store_setting")
 @Data
 @NoArgsConstructor
-public class HoStoreSetting {
+public class HoStoreSetting implements StoreSettingsState.Sent {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)

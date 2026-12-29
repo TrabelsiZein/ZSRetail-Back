@@ -54,7 +54,7 @@ class StoreSettingCatalogueTest {
 	@DisplayName("Every setting is a row of a store, changeable, of the same type and choices, and its first value is accepted")
 	void asTheStoreHasThem() {
 		Map<String, GeneralSetup> rows = storeRows();
-		assertEquals(37, StoreSettingCatalogue.all().size());
+		assertEquals(40, StoreSettingCatalogue.all().size());
 		for (Setting setting : StoreSettingCatalogue.all()) {
 			GeneralSetup row = rows.get(setting.getCode());
 			assertNotNull(row, setting.getCode());
@@ -71,8 +71,8 @@ class StoreSettingCatalogueTest {
 	@Test
 	@DisplayName("The settings kept at the store are not in the list, nor those that travel with the payment methods")
 	void leftOut() {
-		List<String> out = Arrays.asList("DEFAULT_LOCATION", "PASSENGER_CUSTOMER", "RESPONSIBILITY_CENTER", "CASH_DRAWER_OWNER",
-				"CASHIER_CHANGE", "CASHIER_CHANGE_COUNT", "POS_AMOUNTS_3_DECIMALS");
+		List<String> out = Arrays.asList("DEFAULT_LOCATION", "PASSENGER_CUSTOMER", "RESPONSIBILITY_CENTER",
+				"POS_AMOUNTS_3_DECIMALS");
 		out.forEach(code -> assertFalse(StoreSettingCatalogue.find(code).isPresent(), code));
 		PaymentMethodService.settingCodes().forEach(code -> assertFalse(StoreSettingCatalogue.find(code).isPresent(), code));
 		assertTrue(StoreSettingCatalogue.codes().stream().noneMatch(code -> code.startsWith("ERP_SYNC")));

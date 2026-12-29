@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatAnswerDTO.StoreSettings;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
 import com.digithink.zsretail.store.holink.client.HeadOfficeClient;
 import com.digithink.zsretail.store.holink.dto.HeadOfficeCallResult;
@@ -24,11 +25,13 @@ import com.digithink.zsretail.store.holink.service.ConventionRequiresOnline;
 import com.digithink.zsretail.store.holink.service.ForeignReturns;
 import com.digithink.zsretail.store.holink.service.ForeignVouchers;
 import com.digithink.zsretail.store.holink.service.VoucherSnapshot;
+import com.digithink.zsretail.store.holink.service.CompanyInfoDownHandler;
 import com.digithink.zsretail.store.holink.service.CopiesDownPuller;
 import com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus;
 import com.digithink.zsretail.store.holink.service.ItemDiscountDownHandler;
 import com.digithink.zsretail.store.holink.service.PaymentMethodsDownHandler;
 import com.digithink.zsretail.store.holink.service.SellersDownHandler;
+import com.digithink.zsretail.store.holink.service.SentValuesDownHandler;
 import com.digithink.zsretail.store.holink.service.UsersDownHandler;
 import com.digithink.zsretail.store.holink.service.StoreSettingsDownHandler;
 import com.digithink.zsretail.store.holink.service.LinkExchangeLog;
@@ -48,7 +51,7 @@ import lombok.extern.log4j.Log4j2;
  * step 6, part D3: every ONLINE answer also pulls CONVENTIONS (a blocked card within this rhythm), where the store has
  * their handler; a failure never changes the heartbeat's result. 3.7.0, exchange step 3 (A1): an ONLINE answer
  * announcing a VOUCHER_USES change the store does not have yet also pulls that domain. 3.12.0: the same for ITEM_DISCOUNTS,
- * PAYMENT_METHODS, SELLERS, USERS and STORE_SETTINGS.
+ * PAYMENT_METHODS, SELLERS, USERS and STORE_SETTINGS; 3.13.0: for COMPANY_INFO.
  */
 @Component
 @ConditionalOnInstallation(Installation.LINKED_TO_HEAD_OFFICE)
@@ -111,6 +114,10 @@ public class HeartbeatJob implements LinkJob {
 	/** 3.12.0: the settings the head office sends, on every linked store. */
 	@Autowired(required = false)
 	private ObjectProvider<StoreSettingsDownHandler> storeSettings;
+
+	/** 3.13.0: the company information the head office sends, on every linked store. */
+	@Autowired(required = false)
+	private ObjectProvider<CompanyInfoDownHandler> companyInfo;
 
 	/** 3.12.0: the sellers copied down, where they are the head office's; no bean elsewhere. */
 	@Autowired(required = false)
@@ -229,7 +236,8 @@ public class HeartbeatJob implements LinkJob {
 		// Before the settings: a seller made mandatory needs the sellers
 		more |= online && pullSellers(result);
 		more |= pullUsers(online ? result : null);
-		more |= online && pullStoreSettings(result);
+		more |= online && pullSentValues(storeSettings, result.getStoreSettings());
+		more |= online && pullSentValues(companyInfo, result.getCompanyInfo());
 		String detail = online ? "head office time " + result.getServerTime() : result.getMessage();
 		if (previous != result.getState()) {
 			log.info("Head office link: {} -> {} ({})", previous, result.getState(), detail);
@@ -286,25 +294,27 @@ public class HeartbeatJob implements LinkJob {
 	}
 
 	/**
-	 * 3.12.0 (ZEN): the settings the head office sends pulled now when it tells a change this store does not have. True when the
-	 * head office does not know the present settings of this store: the next heartbeat then comes after the catch-up delay and
-	 * tells them, once for the same settings. A head office that sends none: no request, no query. A failure never changes the
-	 * heartbeat's result.
+	 * 3.12.0 (ZEN): the settings the head office sends (3.13.0: the company information too) pulled now when it tells a change this
+	 * store does not have. True when the head office does not know the present values of this store: the next heartbeat then comes
+	 * after the catch-up delay and tells them, once for the same values. A head office that sends none: no request, no query. A
+	 * failure never changes the heartbeat's result.
 	 */
-	private boolean pullStoreSettings(HeadOfficeCallResult result) {
-		StoreSettingsDownHandler settings = storeSettings == null ? null : storeSettings.getIfAvailable();
+	private boolean pullSentValues(ObjectProvider<? extends SentValuesDownHandler> provider, StoreSettings announced) {
+		SentValuesDownHandler values = provider == null ? null : provider.getIfAvailable();
 		CopiesDownPuller puller = copiesDown == null ? null : copiesDown.getIfAvailable();
-		if (settings == null || puller == null) {
+		if (values == null || puller == null) {
 			return false;
 		}
 		try {
-			settings.announced(result.getStoreSettings());
-			if (settings.isBehind()) {
-				puller.runDomain(DataDomain.STORE_SETTINGS);
+			values.announced(announced);
+			if (values.isBehind()) {
+				puller.runDomain(values.getDomain()); // and what the store kept, at its end
+			} else if (announced != null) {
+				values.retry(); // 3.13.0: the rules of the drawer that wait for the end of the sessions
 			}
-			return settings.tellSoon();
+			return values.tellSoon();
 		} catch (RuntimeException e) {
-			log.warn("Head office link: the settings of the head office not pulled ({})", e.getMessage());
+			log.warn("Head office link: {} of the head office not pulled ({})", values.getDomain(), e.getMessage());
 			return false;
 		}
 	}

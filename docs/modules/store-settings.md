@@ -21,7 +21,7 @@ line to write.
 
 There is no "unset": a setting set once at the head office keeps a value there, and a new store receives it.
 
-## The settings (37)
+## The settings (40)
 
 `core.storesetting.StoreSettingCatalogue`, read by both sides. A setting of a store not in it is never written, whatever is received.
 
@@ -29,16 +29,35 @@ There is no "unset": a setting set once at the head office keeps a value there, 
 |---|---|
 | `posBehavior` | `POS_SHOW_IMAGES`, `POS_SHOW_STOCK`, `POS_HIDE_EMPTY_FAMILIES`, `POS_HIDE_EMPTY_SUB_FAMILIES`, `POS_CATALOGUE_VISIBLE`, `POS_GROUP_VARIANTS` (3.13.0) |
 | `returns` | `ENABLE_SIMPLE_RETURN`, `RETURN_VOUCHER_ENABLED`, `EXCHANGE_ENABLED`, `MAX_DAYS_FOR_RETURN`, `BLOCK_RETURN_FOR_PROMOTION` |
-| `tillAndClosing` | `TILL_GRANT_MAX_MINUTES`, `CASHIER_CLOSING_TICKET`, `CASH_COUNT_INPUT`, `FIXED_OPENING_AMOUNT`, `DRAWER_OPEN_BUTTON`, `PENDING_TICKETS_ENABLED`, `WITHDRAWAL_NOTE_REQUIRED`, `WITHDRAWAL_AUTHORISATION_NUMBER`, `VERIFY_PREVIOUS_SESSION_BEFORE_OPENING`, `ENABLE_PAYMENT_METHOD_CHANGE`, `POS_MANAGEMENT_FOR_CASHIERS`, `POS_MANAGEMENT_BADGE`, `POS_MANAGEMENT_IDLE_MINUTES`, `SELLER_MODE` |
+| `tillAndClosing` | `TILL_GRANT_MAX_MINUTES`, `CASHIER_CLOSING_TICKET`, `CASH_COUNT_INPUT`, `CASH_DRAWER_OWNER`, `CASHIER_CHANGE`, `CASHIER_CHANGE_COUNT` (these three: 3.13.0, below), `FIXED_OPENING_AMOUNT`, `DRAWER_OPEN_BUTTON`, `PENDING_TICKETS_ENABLED`, `WITHDRAWAL_NOTE_REQUIRED`, `WITHDRAWAL_AUTHORISATION_NUMBER`, `VERIFY_PREVIOUS_SESSION_BEFORE_OPENING`, `ENABLE_PAYMENT_METHOD_CHANGE`, `POS_MANAGEMENT_FOR_CASHIERS`, `POS_MANAGEMENT_BADGE`, `POS_MANAGEMENT_IDLE_MINUTES`, `SELLER_MODE` |
 | `taxStamp` | `ENABLE_TAX_STAMP`, `TAX_STAMP_VALUE_MILLIMES`, `TAX_STAMP_ERP_ITEM_CODE` |
 | `loyalty` | `LOYALTY_ENABLED`, `TOMBOLA_ENABLED` |
 | `stock` | `ALLOW_NEGATIVE_STOCK`, `ALLOW_DECIMAL_QUANTITY` |
 | `eventLog` | `EVENTLOG_STORE_FROM`, `EVENTLOG_AUTO_CLEANUP`, `EVENTLOG_KEEP_STEP_MONTHS`, `EVENTLOG_KEEP_NOTABLE_MONTHS`, `EVENTLOG_KEEP_ALERT_MONTHS` |
 
-Left out: the store's own (default location, walk-in customer, responsibility centre), the technical and state rows, the three rules a
-session locks (`CASH_DRAWER_OWNER`, `CASHIER_CHANGE`, `CASHIER_CHANGE_COUNT`) and the four of the payment methods' cards
-(`payment-methods-head-office.md`). A new setting of the stores to offer: one line in the catalogue; `StoreSettingCatalogueTest`
+Left out: the store's own (default location, walk-in customer, responsibility centre), the technical and state rows and the four
+of the payment methods' cards (`payment-methods-head-office.md`). A new setting of the stores to offer: one line in the catalogue; `StoreSettingCatalogueTest`
 compares it with the row `ZZDataInitializer` creates.
+
+## The three rules of the drawer (3.13.0)
+
+`CASH_DRAWER_OWNER`, `CASHIER_CHANGE`, `CASHIER_CHANGE_COUNT` change how the tills open and close. The checks of the store stay
+(`CashDrawerSettingCheck`, `CashierChangeSettingCheck`): none changes while a session is open, the change of cashier needs the drawer of the POS
+machine. `StoreSettingsDownHandler`:
+
+- **A session is open**: not refused, kept. The store tries again at each heartbeat the head office answers (3 minutes), by itself and without asking
+  the value again, also after a restart, and applies it once no session is open. The head office shows it in `waiting` with the
+  reason `SESSION_OPEN`. A newer value of the head office replaces the one that waits. A store that always has a session open at the
+  moment of its heartbeats keeps it waiting: every session of the store must be closed for up to 3 minutes.
+- **Together**: the drawer first, then the change of cashier, then the count; to give the drawer back to the cashier, the change of cashier off
+  first. One that needs another which waits, waits with it. One refused because of another (they arrived in two heartbeats) is tried again
+  when that other arrives.
+- **No registered, active POS machine** in the store: `POS_MACHINE` is refused, `CASH_DRAWER_OWNER_NO_POS_MACHINE` (no session could open any more).
+  Register it, then "send again". This check is for a value of the head office only: the store's own page takes the choice before its POS
+  machines are registered, as before.
+- Any other refusal: as every setting.
+
+A store built before these three (3.12.0, or 3.13.0 of the tag `v3.13.0`) refuses them, `UNKNOWN_SETTING`: send them again after its update.
 
 ## The head office
 
@@ -51,7 +70,7 @@ API `/admin/headoffice/store-settings` (404 without the switch). Rights, given t
 
 | Call | Answer |
 |---|---|
-| `GET /` | the 37, in the order of the store's page: `{code, section, type, options, min, max, decimals, emptyAllowed, set, value, changedAt, changedBy, stores: {different, refused, waiting}}`; the counts are of the active stores |
+| `GET /` | the 40, in the order of the store's page: `{code, section, type, options, min, max, decimals, emptyAllowed, set, value, changedAt, changedBy, stores: {different, refused, waiting}}`; the counts are of the active stores |
 | `PUT /{code}` `{value}` | sent to every store; answers the list. 400 `INVALID_VALUE` `{setting, value}`, 404 `UNKNOWN_SETTING` `{setting}`, 403 `FORBIDDEN` `{right}` |
 | `POST /{code}/send-again` | the value once more to every store, over what they changed; answers the list. 409 `NOT_SET` `{setting}` |
 | `GET /stores` | every store: `{storeId, code, name, active, state, toldAt, different, refused, waiting}`; each line `{code, headOfficeValue, storeValue}`, a refused one `reason, message, params` too |
@@ -60,7 +79,7 @@ API `/admin/headoffice/store-settings` (404 without the switch). Rights, given t
 A setting with the same value on both sides is in no list, whatever happened before.
 `reason`: a store rule's own code, `REFUSED` (a rule without one: `message`, in English), `INVALID_VALUE`, `UNKNOWN_SETTING` (a store of an
 older version), `SETTING_ABSENT` (its function is off in the store's file: `SELLER_MODE` without `seller.enabled`), `TECHNICAL_ERROR`
-(its database: tried again at each heartbeat, by itself).
+(its database: tried again at each heartbeat, by itself). A line of `waiting` has none, or `SESSION_OPEN` (above).
 
 `GET /config` `storeSettingsEnabled`: whether to show the page.
 
@@ -72,7 +91,7 @@ older version), `SETTING_ABSENT` (its function is off in the store's file: `SELL
   - Never set: "Non défini : chaque magasin garde sa valeur". Set: the badges of the stores that are different, refused it or wait for it
     (a click: store, its value, the head office's, why), and "Renvoyer à tous les magasins".
   - The save asks first (old value, new value, number of active stores; one warning line for each change that can stop sales:
-    `SELLER_MODE` = `MANDATORY`, `ALLOW_NEGATIVE_STOCK` = `false`, `ALLOW_DECIMAL_QUANTITY` = `false`), then sends one call per changed setting: one that fails is
+    `SELLER_MODE` = `MANDATORY`, `ALLOW_NEGATIVE_STOCK` = `false`, `ALLOW_DECIMAL_QUANTITY` = `false`; 3.13.0: one line when a rule of the drawer is among them), then sends one call per changed setting: one that fails is
     named, the others stay saved. A store older than 3.12.0 is named at the top: the settings do not reach it.
 - **Head office, Stores page**: a badge in "Géré par le headoffice" (the most serious of its states, every count in the tooltip); the store's
   detail lists its settings. No call without the switch or without one of the two rights.

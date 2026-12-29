@@ -56,7 +56,8 @@ setting has always passes:
 | `CASH_DRAWER_OWNER_CASHIER_CHANGE_ON` | the drawer given back to the cashier while the change of cashier is on |
 
 The page saves its rows one by one: when both settings change together it sends the change of cashier first to turn it
-off, last to turn it on (`GeneralSetupManagement.vue`, `saveAll`).
+off, last to turn it on (`GeneralSetupManagement.vue`, `saveAll`). 3.13.0: sent by the head office, the store puts them in that order itself and
+keeps them waiting while a session is open (`store-settings.md`, "The three rules of the drawer").
 
 ## The opening (step 3)
 

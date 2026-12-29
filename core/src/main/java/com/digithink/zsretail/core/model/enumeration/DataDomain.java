@@ -55,6 +55,11 @@ public enum DataDomain {
 	 */
 	STORE_SETTINGS(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	/**
+	 * 3.13.0: the company information a head office sends to its stores (companyinfo.enabled there), the same way. Its own domain,
+	 * not more settings: a 3.12 store pulls the settings and would refuse, once for all, a code it does not know.
+	 */
+	COMPANY_INFO(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
+	/**
 	 * 3.12.0 (ZEN): the discounts per item, copied down where the promotions are the head office's; no ownership line. Last: an
 	 * import of thousands of codes comes after everything else of a cycle.
 	 */

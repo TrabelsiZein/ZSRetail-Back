@@ -339,7 +339,8 @@ public class AppConfigAPI {
 				applicationModeService.isHeadOfficeUsersEnabled(), // 3.13.0: user.enabled
 				applicationModeService.isHeadOffice() ? null : Integer.valueOf(PosPageNumber.MINIMUM), // 3.12.0
 				applicationModeService.isPromotionNewOffersEnabled(), // 3.12.0: promotion.new-offers.enabled
-				"true".equalsIgnoreCase(generalSetupService.findValueByCode(POS_GROUP_VARIANTS)) // 3.13.0
+				"true".equalsIgnoreCase(generalSetupService.findValueByCode(POS_GROUP_VARIANTS)), // 3.13.0
+				applicationModeService.isStoreCompanyInfoEnabled() // 3.13.0: companyinfo.enabled
 		));
 	}
 

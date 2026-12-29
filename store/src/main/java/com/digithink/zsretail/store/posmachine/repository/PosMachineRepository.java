@@ -29,6 +29,9 @@ public interface PosMachineRepository extends _BaseRepository<PosMachine, Long> 
 	/** The machine at this address (normalised, PosMachineAddresses.normalise). */
 	Optional<PosMachine> findFirstByIpAddress(String ipAddress);
 
+	/** 3.13.0: whether a session could open on one, once the drawer belongs to the POS machine. */
+	boolean existsByActiveTrue();
+
 	/** The machines that read with this RFID reader. */
 	List<PosMachine> findByReader_Id(Long readerId);
 }

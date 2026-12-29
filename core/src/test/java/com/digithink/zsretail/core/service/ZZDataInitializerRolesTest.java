@@ -259,6 +259,21 @@ class ZZDataInitializerRolesTest {
 	}
 
 	@Test
+	@DisplayName("3.13.0: the two rights of the company information of the stores given to a head office's ADMIN only with"
+			+ " companyinfo.enabled=true; never on a store")
+	void companyInformationOfTheStores() throws Exception {
+		List<String> rights = java.util.Arrays.asList("read:admin-headoffice-store-company-info",
+				"write:admin-headoffice-store-company-info");
+		Map<String, AppRole> existing = existingRoles("read:home");
+		seedRoles(headOffice(), true, existing);
+		assertTrue(Collections.disjoint(rights, existing.get("ADMIN").getPermissions()));
+		seedRoles(headOffice().withProperty("companyinfo.enabled", "true"), true, existing);
+		assertTrue(existing.get("ADMIN").getPermissions().containsAll(rights));
+		assertTrue(Collections.disjoint(rights, seedRoles(new MockEnvironment().withProperty("companyinfo.enabled", "true"), true,
+				Collections.emptyMap()).get("ADMIN").getPermissions()));
+	}
+
+	@Test
 	@DisplayName("3.12.0: the two rights of the sellers of the stores given to a head office's ADMIN only with seller.enabled=true;"
 			+ " never on a store")
 	void sellersOfTheStores() throws Exception {

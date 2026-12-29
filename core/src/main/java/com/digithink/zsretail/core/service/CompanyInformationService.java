@@ -1,10 +1,13 @@
 package com.digithink.zsretail.core.service;
 
 import java.time.LocalDateTime;
+import java.util.EnumMap;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.digithink.zsretail.core.companyinfo.CompanyField;
 import com.digithink.zsretail.core.dto.CompanyInformationDTO;
 import com.digithink.zsretail.core.model.CompanyInformation;
 import com.digithink.zsretail.core.repository.CompanyInformationRepository;
@@ -35,32 +38,45 @@ public class CompanyInformationService {
 
     /**
      * Updates the singleton record. Always operates on id=1 regardless of any
-     * id that might be present in the payload.
+     * id that might be present in the payload. 3.13.0: only the fields named in {@code dto.fields}, all of them without it.
      */
     @Transactional
     public CompanyInformationDTO update(CompanyInformationDTO dto, String updatedBy) {
         CompanyInformation entity = repository.findById(SINGLETON_ID)
                 .orElseGet(this::createDefaultRecord);
 
-        entity.setCompanyName(dto.getCompanyName());
-        entity.setLogoBase64(dto.getLogoBase64());
-        entity.setMatriculeFiscal(dto.getMatriculeFiscal());
-        entity.setAddress(dto.getAddress());
-        entity.setCity(dto.getCity());
-        entity.setPostalCode(dto.getPostalCode());
-        entity.setCountry(dto.getCountry());
-        entity.setPhone(dto.getPhone());
-        entity.setFax(dto.getFax());
-        entity.setEmail(dto.getEmail());
-        entity.setWebsite(dto.getWebsite());
-        entity.setBankName(dto.getBankName());
-        entity.setBankAccount(dto.getBankAccount());
-        entity.setRib(dto.getRib());
-        entity.setInvoiceFooterNote(dto.getInvoiceFooterNote());
+        for (CompanyField field : CompanyField.values()) {
+            if (dto.getFields() == null || dto.getFields().contains(field.getCode())) {
+                field.set(entity, field.of(dto));
+            }
+        }
         entity.setUpdatedAt(LocalDateTime.now());
         entity.setUpdatedBy(updatedBy);
 
         return toDTO(repository.save(entity));
+    }
+
+    /**
+     * 3.13.0: writes what the head office sent, in the caller's transaction; the fields that are always the store's are never
+     * in it (CompanyField.sentField). Returns the value before of each field that really changed.
+     */
+    @Transactional
+    public Map<CompanyField, String> receive(Map<CompanyField, String> values) {
+        CompanyInformation entity = repository.findById(SINGLETON_ID).orElseGet(this::createDefaultRecord);
+        Map<CompanyField, String> before = new EnumMap<>(CompanyField.class);
+        values.forEach((field, value) -> {
+            String present = CompanyField.clean(field.of(entity));
+            if (field.isSent() && !present.equals(value)) {
+                before.put(field, present);
+                field.set(entity, value);
+            }
+        });
+        if (!before.isEmpty()) {
+            entity.setUpdatedAt(LocalDateTime.now());
+            entity.setUpdatedBy(PromotionService.HEAD_OFFICE_USER);
+            repository.save(entity);
+        }
+        return before;
     }
 
     /**
@@ -85,21 +101,9 @@ public class CompanyInformationService {
 
     private CompanyInformationDTO toDTO(CompanyInformation e) {
         CompanyInformationDTO dto = new CompanyInformationDTO();
-        dto.setCompanyName(e.getCompanyName());
-        dto.setLogoBase64(e.getLogoBase64());
-        dto.setMatriculeFiscal(e.getMatriculeFiscal());
-        dto.setAddress(e.getAddress());
-        dto.setCity(e.getCity());
-        dto.setPostalCode(e.getPostalCode());
-        dto.setCountry(e.getCountry());
-        dto.setPhone(e.getPhone());
-        dto.setFax(e.getFax());
-        dto.setEmail(e.getEmail());
-        dto.setWebsite(e.getWebsite());
-        dto.setBankName(e.getBankName());
-        dto.setBankAccount(e.getBankAccount());
-        dto.setRib(e.getRib());
-        dto.setInvoiceFooterNote(e.getInvoiceFooterNote());
+        for (CompanyField field : CompanyField.values()) {
+            field.set(dto, field.of(e));
+        }
         return dto;
     }
 }
