@@ -8,6 +8,16 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 First topic: the ERP jobs of the stores managed from the headoffice.
 
+### Enhancements
+- **A change of an ERP job is in the events**: turned on or off, or its schedule changed, before and after (`ERP_JOB_CHANGED`, "Tâche ERP modifiée",
+  Notable), one event for each value that really changes. Never the runs. Needs `eventlog.enabled`, as every event.
+
+### Fixes
+- **A change of an ERP job made while it runs is kept.** The scheduler and "Run now" wrote the whole job read before the run at its end: a job turned
+  off, or planned again, during its run came back as it was.
+- **A job turned off while the jobs before it run does not run any more in the same pass**: each job is read again just before its turn.
+- A job that is off has no next run any more after a "Run now".
+
 ### DB script
 - `db/3.14.0/update.sql`: the version check (3.13.1 / 3.14.0), an empty `release-notes` section and `APP_VERSION` 3.14.0.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.

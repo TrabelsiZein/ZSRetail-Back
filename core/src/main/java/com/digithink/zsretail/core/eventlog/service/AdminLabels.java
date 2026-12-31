@@ -7,8 +7,8 @@ import java.util.Map;
 /**
  * 3.4.0, event log step 9: the French labels of the screen, so that an event names a setting and a right as the
  * administrator sees them (AdminEvents; the technical key stays in the sentence and in the event's columns). WRITTEN BY
- * ZSRetail-Front tools/admin-labels-check.mjs --write from the General setup page and the Roles page; the same tool,
- * run with the front's checks, fails when this file and the screen differ. A key not here: the key itself.
+ * ZSRetail-Front tools/admin-labels-check.mjs --write from the General setup page, the Roles page and the ERP jobs page; the
+ * same tool, run with the front's checks, fails when this file and the screen differ. A key not here: the key itself.
  */
 final class AdminLabels {
 
@@ -17,6 +17,9 @@ final class AdminLabels {
 
 	/** A right's key → the Roles page's name (the till rights: AccessEvents.actionLabel). */
 	static final Map<String, String> RIGHTS;
+
+	/** 3.14.0: an ERP job's type → its name on the ERP jobs page. */
+	static final Map<String, String> ERP_JOBS;
 
 	static {
 		Map<String, String> s = new HashMap<>();
@@ -180,6 +183,19 @@ final class AdminLabels {
 		r.put("write:open-machine-session", "Ouvrir la session d'un poste");
 		r.put("write:purchase-new", "Nouvel achat (créer)");
 		RIGHTS = Collections.unmodifiableMap(r);
+		Map<String, String> j = new HashMap<>();
+		j.put("EXPORT_RETURNS", "Envoi des retours");
+		j.put("EXPORT_SESSIONS", "Envoi des sessions");
+		j.put("EXPORT_TICKETS", "Envoi des tickets");
+		j.put("IMPORT_CATALOGUE", "Import du catalogue");
+		j.put("IMPORT_CUSTOMERS", "Import des clients");
+		j.put("IMPORT_LOCATIONS", "Import des emplacements");
+		j.put("IMPORT_SALES_PRICES_AND_DISCOUNTS", "Import des prix et des remises");
+		j.put("IMPORT_SUPPLY_INVOICES", "Factures de l'ERP (franchise)");
+		j.put("POST_STORE_ORDERS", "Envoi des commandes des magasins");
+		j.put("SYNC_CATALOGUE", "Synchroniser le catalogue");
+		j.put("SYNC_ERP_DELETIONS", "Prix et remises supprimés dans l'ERP");
+		ERP_JOBS = Collections.unmodifiableMap(j);
 	}
 
 	private AdminLabels() {

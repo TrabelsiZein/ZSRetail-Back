@@ -15,6 +15,7 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
 import com.digithink.zsretail.core.eventlog.model.EventLogEntry;
 import com.digithink.zsretail.core.eventlog.service.AdminEvents;
 import com.digithink.zsretail.core.model.AppRole;
@@ -338,6 +339,31 @@ class AdminEventsTest {
 		assertEquals(Collections.singletonList("SETTING_CHANGED"), log.codes());
 		assertEquals("Paramètre « Comportement POS › Afficher le stock dans le POS » (POS_SHOW_STOCK) changé par le headoffice :"
 				+ " non → oui.", log.rows.get(0).getDetails());
+	}
+
+	@Test
+	@DisplayName("3.14.0, an ERP job: turned on or off, planned again, in the store or by the headoffice; no change, no event")
+	void erpJobs() {
+		events.erpJobSwitched(ErpSyncJobType.EXPORT_TICKETS, true, true, false);
+		events.erpJobPlanned(ErpSyncJobType.EXPORT_TICKETS, "0 0 2 * * *", "0 00 02 * * ?", true);
+		assertTrue(log.rows.isEmpty());
+
+		events.erpJobSwitched(ErpSyncJobType.EXPORT_TICKETS, false, true, true);
+		EventLogEntry on = log.rows.get(0);
+		assertEquals("ERP_JOB_CHANGED", on.getCode());
+		assertEquals(EventImportance.NOTABLE, on.getImportance());
+		assertEquals("EXPORT_TICKETS", on.getSubjectId());
+		assertEquals("Envoi des tickets", on.getSubjectLabel());
+		assertEquals("false", on.getOldValue());
+		assertEquals("true", on.getNewValue());
+		assertEquals("Tâche ERP « Envoi des tickets » changée par le headoffice : désactivée → activée.", on.getDetails());
+
+		events.erpJobPlanned(ErpSyncJobType.IMPORT_CATALOGUE, "0 0 * * * *", "0 20 2 * * *", false);
+		EventLogEntry planned = log.rows.get(1);
+		assertEquals("0 0 * * * *", planned.getOldValue());
+		assertEquals("0 20 2 * * *", planned.getNewValue());
+		assertEquals("Tâche ERP « Import du catalogue » changée : chaque heure, à la minute 0 → chaque jour à 02:20.",
+				planned.getDetails());
 	}
 
 	@Test

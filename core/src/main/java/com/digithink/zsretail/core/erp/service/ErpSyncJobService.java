@@ -2,21 +2,38 @@ package com.digithink.zsretail.core.erp.service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
+
+import javax.persistence.EntityManager;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.digithink.zsretail.core.erp.model.ErpSyncJob;
 import com.digithink.zsretail.core.erp.repository.ErpSyncJobRepository;
+import com.digithink.zsretail.core.erp.util.JobSchedule;
+import com.digithink.zsretail.core.eventlog.service.AdminEvents;
 import com.digithink.zsretail.core.repository._BaseRepository;
 import com.digithink.zsretail.core.service._BaseService;
 
 import lombok.RequiredArgsConstructor;
 
+/**
+ * The ERP jobs of this installation. 3.14.0: what a run writes and what a person changes never overwrite each other: each takes
+ * the job's row locked and as it is in the table at that moment, never the one read before the run (an import takes minutes).
+ */
 @Service
 @RequiredArgsConstructor
 public class ErpSyncJobService extends _BaseService<ErpSyncJob, Long> {
 
+	/** Length of erp_sync_job.last_status (ErpSyncJob.lastStatus). */
+	static final int LAST_STATUS_LENGTH = 100;
+
+	private static final String SYSTEM = "System";
+
 	private final ErpSyncJobRepository jobRepository;
+	private final EntityManager entityManager;
+	private final AdminEvents events;
 
 	@Override
 	protected _BaseRepository<ErpSyncJob, Long> getRepository() {
@@ -27,55 +44,78 @@ public class ErpSyncJobService extends _BaseService<ErpSyncJob, Long> {
 		return jobRepository.findByEnabledTrueOrderByJobTypeAsc();
 	}
 
-	public void markExecution(ErpSyncJob job, String status, LocalDateTime nextRun) {
-		markExecution(job, status, LocalDateTime.now(), nextRun);
+	/**
+	 * After a run, scheduled or "run now": its end, its status, and the next run counted from its end with the schedule and the
+	 * on/off the job has now. Off: no next run. Empty when the job no longer exists.
+	 */
+	@Transactional
+	public Optional<ErpSyncJob> finished(Long jobId, String status, LocalDateTime end) {
+		return locked(jobId).map(job -> {
+			job.setLastRunAt(end);
+			// Cut to the column: a longer status ("ERROR: " + a long message) failed the save (SQL Server 2628), so the
+			// status was lost and the other due jobs of that cycle were skipped
+			job.setLastStatus(status != null && status.length() > LAST_STATUS_LENGTH ? status.substring(0, LAST_STATUS_LENGTH)
+					: status);
+			job.setNextRunAt(nextRun(job, end));
+			return saved(job, SYSTEM);
+		});
 	}
 
-	/** Length of erp_sync_job.last_status (ErpSyncJob.lastStatus). */
-	static final int LAST_STATUS_LENGTH = 100;
-
-	public void markExecution(ErpSyncJob job, String status, LocalDateTime executionTime, LocalDateTime nextRun) {
-		job.setLastRunAt(executionTime);
-		// Cut to the column: a longer status ("ERROR: " + a long message) failed the save (SQL Server 2628), so the
-		// status was lost and the other due jobs of that cycle were skipped
-		job.setLastStatus(status != null && status.length() > LAST_STATUS_LENGTH ? status.substring(0, LAST_STATUS_LENGTH)
-				: status);
-		job.setNextRunAt(nextRun);
-		job.setUpdatedAt(LocalDateTime.now());
-		job.setUpdatedBy("System");
-		jobRepository.save(job);
+	/** The first run of a job that is on and has none planned (as created). */
+	@Transactional
+	public void planFirstRun(Long jobId, LocalDateTime now) {
+		locked(jobId).filter(job -> isOn(job) && job.getNextRunAt() == null).ifPresent(job -> {
+			job.setNextRunAt(nextRun(job, now));
+			saved(job, SYSTEM);
+		});
 	}
 
-	public void updateNextRun(ErpSyncJob job, LocalDateTime nextRun) {
-		job.setNextRunAt(nextRun);
-		job.setUpdatedAt(LocalDateTime.now());
-		job.setUpdatedBy("System");
-		jobRepository.save(job);
+	/**
+	 * A change made in this installation, by the logged user; null: this value stays. The next run is planned from now, never run
+	 * at once. One event for each value that changes (ERP_JOB_CHANGED). Empty when there is no such job.
+	 */
+	@Transactional
+	public Optional<ErpSyncJob> change(Long jobId, String description, String cronExpression, Boolean enabled) {
+		return locked(jobId).map(job -> {
+			boolean wasOn = isOn(job);
+			String before = job.getCronExpression();
+			if (description != null) {
+				job.setDescription(description);
+			}
+			if (cronExpression != null) {
+				job.setCronExpression(cronExpression);
+			}
+			if (enabled != null) {
+				job.setEnabled(enabled);
+			}
+			if (cronExpression != null || enabled != null) {
+				job.setNextRunAt(nextRun(job, LocalDateTime.now()));
+			}
+			ErpSyncJob saved = saved(job, currentUserProvider.getCurrentUserName());
+			events.erpJobSwitched(job.getJobType(), wasOn, isOn(job), false);
+			events.erpJobPlanned(job.getJobType(), before, job.getCronExpression(), false);
+			return saved;
+		});
 	}
 
-	public ErpSyncJob updateEnabled(Long jobId, Boolean enabled) {
-		ErpSyncJob job = findById(jobId)
-				.orElseThrow(() -> new RuntimeException("Job not found with id: " + jobId));
-		job.setEnabled(enabled);
+	/** The row locked until the transaction ends, then read again: the request may have loaded the job before the run. */
+	private Optional<ErpSyncJob> locked(Long jobId) {
+		Optional<ErpSyncJob> job = jobRepository.findByIdForUpdate(jobId);
+		job.ifPresent(entityManager::refresh);
+		return job;
+	}
+
+	private ErpSyncJob saved(ErpSyncJob job, String user) {
 		job.setUpdatedAt(LocalDateTime.now());
-		job.setUpdatedBy(currentUserProvider.getCurrentUserName());
+		job.setUpdatedBy(user);
 		return jobRepository.save(job);
 	}
 
-	public ErpSyncJob updateJob(Long jobId, String description, String cronExpression, Boolean enabled) {
-		ErpSyncJob job = findById(jobId)
-				.orElseThrow(() -> new RuntimeException("Job not found with id: " + jobId));
-		if (description != null) {
-			job.setDescription(description);
-		}
-		if (cronExpression != null) {
-			job.setCronExpression(cronExpression);
-		}
-		if (enabled != null) {
-			job.setEnabled(enabled);
-		}
-		job.setUpdatedAt(LocalDateTime.now());
-		job.setUpdatedBy(currentUserProvider.getCurrentUserName());
-		return jobRepository.save(job);
+	private static LocalDateTime nextRun(ErpSyncJob job, LocalDateTime reference) {
+		return isOn(job) ? JobSchedule.next(job.getCronExpression(), reference) : null;
+	}
+
+	private static boolean isOn(ErpSyncJob job) {
+		return Boolean.TRUE.equals(job.getEnabled());
 	}
 }

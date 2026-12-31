@@ -28,7 +28,7 @@ public enum EventSubject {
 	PURCHASE_ORDER,
 	/** One import run (Data import page). */
 	IMPORT,
-	/** One run of a synchronisation with the ERP or the head office. */
+	/** A synchronisation with the ERP or the head office: one run; 3.14.0: an ERP job, identified by its type (its change). */
 	SYNC,
 	/** Step 9: a payment method (its settings: money taken at the till). */
 	PAYMENT_METHOD,

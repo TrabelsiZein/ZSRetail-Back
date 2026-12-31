@@ -17,6 +17,8 @@ import java.util.stream.IntStream;
 
 import org.springframework.stereotype.Component;
 
+import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
+import com.digithink.zsretail.core.erp.util.JobSchedule;
 import com.digithink.zsretail.core.eventlog.EventCode;
 import com.digithink.zsretail.core.model.AppRole;
 import com.digithink.zsretail.core.model.LoyaltyProgram;
@@ -279,6 +281,38 @@ public class AdminEvents implements GeneralSetupChangeListener {
 					.details("Paramètre " + (label != null ? "« " + label + " » (" + code + ")" : code) + how
 							+ text(yesNo(before)) + " → " + text(yesNo(after)) + (secret ? " (valeur secrète, non écrite)." : ".")));
 		});
+	}
+
+	// ─── ERP jobs ────────────────────────────────────────────────────
+
+	/** 3.14.0: ErpSyncJobService.change, an ERP job turned on or off; {@code byHeadOffice}: sent by the head office. */
+	public void erpJobSwitched(ErpSyncJobType job, boolean before, boolean after, boolean byHeadOffice) {
+		if (before != after) {
+			erpJobChanged(job, String.valueOf(before), String.valueOf(after), before ? "activée" : "désactivée",
+					after ? "activée" : "désactivée", byHeadOffice);
+		}
+	}
+
+	/** The same, its schedule (a cron expression); written another way ("00" for "0"), it is not a change. */
+	public void erpJobPlanned(ErpSyncJobType job, String before, String after, boolean byHeadOffice) {
+		if (!JobSchedule.same(before, after)) {
+			erpJobChanged(job, before, after, inSentence(JobSchedule.inFrench(before)), inSentence(JobSchedule.inFrench(after)),
+					byHeadOffice);
+		}
+	}
+
+	private void erpJobChanged(ErpSyncJobType job, String before, String after, String saidBefore, String saidAfter,
+			boolean byHeadOffice) {
+		run("ERP_JOB_CHANGED", () -> {
+			String label = AdminLabels.ERP_JOBS.getOrDefault(job.name(), job.name());
+			eventLog.write(NewEvent.of(EventCode.ERP_JOB_CHANGED).subject(job.name(), label).change(before, after)
+					.details("Tâche ERP « " + label + " » changée" + (byHeadOffice ? " par le headoffice" : "") + " : " + saidBefore
+							+ " → " + saidAfter + "."));
+		});
+	}
+
+	private static String inSentence(String text) {
+		return Character.toLowerCase(text.charAt(0)) + text.substring(1);
 	}
 
 	/** A switch's value as the screen says it (true / false: oui / non); any other value as it is. */

@@ -102,6 +102,8 @@ Indexes:
   - `USER_ENABLED`, `USER_ROLE_CHANGED`
   - `ROLE_CREATED`, `ROLE_DELETED`
   - `ERP_SYNC_RUN`, `HEAD_OFFICE_SYNC_RUN`
+  - 3.14.0, ERP jobs (subject `SYNC`, Notable; `modules/erp-sync.md`): `ERP_JOB_CHANGED`, one per value of a job that really
+    changes (on / off, schedule), never its runs
   - 3.11.0, cash counted by notes and coins (subject `SETTING`, Notable; `modules/cash-count.md`):
     `CASH_DENOMINATIONS_CHANGED`, one per change of the store's list (`CashDenominations.change`)
   - 3.7.0, sellers (subject `SELLER`, Notable; `modules/sellers.md`): `SELLER_CREATED`, `SELLER_UPDATED`,
@@ -635,7 +637,7 @@ throws and, off, it builds and reads nothing. The rules:
 - A setting and a right are named as the screen names them, the key beside: "Paramètre « Comportement POS ›
   Afficher le stock dans le POS » (POS_SHOW_STOCK) changé : non → oui", "ajoutés Licence (read:admin-license)"; a
   switch's true / false says oui / non (the columns keep the raw value); a key without a label: the key. The labels
-  (`AdminLabels`, French) are written from the General setup and Roles pages by ZSRetail-Front
+  (`AdminLabels`, French; the ERP jobs too since 3.14.0) are written from the General setup, Roles and ERP jobs pages by ZSRetail-Front
   `tools/admin-labels-check.mjs --write`, and that check fails when they differ; the till rights by
   `AccessEvents.actionLabel`.
 - One event for a bulk gesture (an import), with its counts.
@@ -658,6 +660,7 @@ throws and, off, it builds and reads nothing. The rules:
 | Role | renamed (its label; the events keep the name as text) | `ROLE_RENAMED` (Notable, new) | `AppRoleService.update` |
 | Role | rights added / taken off | `ROLE_RIGHTS_CHANGED` (Alert) | `AppRoleService.update` |
 | Setting | a value changed (a secret masked) | `SETTING_CHANGED` (Notable) | `GeneralSetupService.updateFromAdmin` (a `GeneralSetupChangeListener`) |
+| ERP job | turned on or off, its schedule changed (3.14.0): before → after, "par le headoffice" when sent by it | `ERP_JOB_CHANGED` (Notable, new) | `ErpSyncJobService.change` |
 | Sales price, discount | created, changed, deleted | `PRICE_SAVED`, `PRICE_DELETED` (Notable) | `SalesPriceAPI`, `SalesDiscountAPI` |
 | Item | a local item's price on its card | `ITEM_PRICE_CHANGED` (Notable, new) | `ItemAPI.update` |
 | Item | own price set / head office price given back | `OWN_PRICE_SET`, `OWN_PRICE_GIVEN_BACK` (Notable) | `StoreCatalogueGuard` |
@@ -675,7 +678,7 @@ throws and, off, it builds and reads nothing. The rules:
 
 **Left out.** `ERP_SYNC_RUN` and `HEAD_OFFICE_SYNC_RUN` stay unwritten: an automatic job is not an administrator's
 gesture, and one event a run (every minute for the ERP poll) would bury the page in Steps; the jobs keep their own
-pages (ERP jobs, Head office link). The generic writes of the documents, the settings and the sales prices, which wrote no event or
+pages (ERP jobs, Head office link). A change of an ERP job is one (`ERP_JOB_CHANGED`, 3.14.0). The generic writes of the documents, the settings and the sales prices, which wrote no event or
 had no page, are closed since 3.12.0 (`sign-in.md`); PRICE_SAVED and PRICE_DELETED stay for the lines already written. The automatic give-back of own prices
 when the head office takes the right off is the link's (no admin gesture).
 

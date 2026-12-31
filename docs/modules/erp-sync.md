@@ -185,6 +185,19 @@ once the four rows are gone. A new installation is seeded with `IMPORT_CATALOGUE
 `ImportCatalogueJobTest` (order, stop at the first failure, warnings), `ErpSyncJobTypesUpgradeTest` (the batch, the
 script holding it, the startup run).
 
+**A job changed while jobs run** (3.14.0). A run takes minutes, and what it wrote at its end was the whole row read before it: a job
+turned off, or planned again, during the run came back as it was. Now:
+- `ErpSyncJobService` is the one writer: `finished` (after a run: end, status, next run), `planFirstRun` and `change` (on / off,
+  schedule, description) each take the row locked (`findByIdForUpdate`) and read again (`refresh`: a request may hold the row
+  of before the run), and write only their own values. The next run is counted with the schedule the job has now; off: none.
+- `ErpSyncScheduler` reads each job again just before its turn: one turned off, planned later or deleted while the jobs before it
+  ran does not run in that pass. "Run now" uses the same `finished`, and its answer is the job as it is now.
+- The next run and the words of a schedule are in one place, `core/erp/util/JobSchedule`. Only a step (`*/N`) counts from the end
+  of the last run; `0 0 * * * *`, the default of most jobs, is minute 0 of each hour. Its French words are those of the ERP jobs page
+  (`JobScheduleTest` and the front's `tools/erp-jobs-check.mjs` have the same list).
+- Each value that really changes writes the event `ERP_JOB_CHANGED` (`event-log.md`), never a run.
+- Tests: `ErpJobChangedDuringRunTest` (the real scheduler, API and service on H2), `JobScheduleTest`, `ErpSyncJobServiceTest`.
+
 **Removed job type `EXPORT_CUSTOMERS`** (3.1.1): never implemented (the runner only logged "not yet implemented", every
 connector's `pushCustomer` answered a failure, nothing called `ErpSynchronizationManager.pushCustomer`; with an ERP the
 customers come from it, the application never creates one). Gone: the job type, its operation `EXPORT_CUSTOMER`,

@@ -1,8 +1,6 @@
 package com.digithink.zsretail.core.erp.controller;
 
-import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -80,26 +78,18 @@ public class ErpSyncJobAdminController {
 		ErpSyncJob job = jobService.findById(id)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
 
-		LocalDateTime executionStart = LocalDateTime.now();
 		try {
 			jobRunner.run(job);
-			LocalDateTime executionEnd = LocalDateTime.now();
-			// Use execution end time to calculate next run, preserving exact seconds
-			LocalDateTime nextRun = computeNextRun(job, executionEnd);
-			jobService.markExecution(job, "SUCCESS", executionEnd, nextRun);
-			return ResponseEntity.ok(mapToDto(job));
+			// 3.14.0: the job as it is now, a change made during the run included, never the one read before it
+			return ResponseEntity.ok(mapToDto(jobService.finished(id, "SUCCESS", LocalDateTime.now()).orElse(job)));
 		} catch (ErpSyncWarningException warning) {
 			LOGGER.warn("ERP job {} run triggered warning: {}", job.getJobType(), warning.getMessage());
-			LocalDateTime executionEnd = LocalDateTime.now();
-			LocalDateTime nextRun = computeNextRun(job, executionEnd);
-			jobService.markExecution(job, "WARNING", executionEnd, nextRun);
+			jobService.finished(id, "WARNING", LocalDateTime.now());
 			return ResponseEntity.status(HttpStatus.BAD_REQUEST)
 					.body(java.util.Collections.singletonMap("error", warning.getMessage()));
 		} catch (Exception ex) {
 			LOGGER.error("Failed to execute ERP job {} immediately: {}", job.getJobType(), ex.getMessage(), ex);
-			LocalDateTime executionEnd = LocalDateTime.now();
-			LocalDateTime nextRun = computeNextRun(job, executionEnd);
-			jobService.markExecution(job, "ERROR", executionEnd, nextRun);
+			jobService.finished(id, "ERROR", LocalDateTime.now());
 			throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage(), ex);
 		}
 	}
@@ -113,21 +103,13 @@ public class ErpSyncJobAdminController {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enabled field is required");
 		}
 
-		ErpSyncJob job = jobService.updateEnabled(id, enabledDto.getEnabled());
-		LocalDateTime nextRun = job.getEnabled() ? computeNextRun(job, LocalDateTime.now()) : null;
-		job.setNextRunAt(nextRun);
-		jobService.updateNextRun(job, nextRun);
-
-		return ResponseEntity.ok(mapToDto(job));
+		return changed(id, null, null, enabledDto.getEnabled());
 	}
 
 	@PutMapping("{id}")
 	public ResponseEntity<ErpSyncJobViewDTO> updateJob(@PathVariable Long id,
 			@RequestBody ErpSyncJobUpdateDTO updateDto) {
 		ensureAdminAccess();
-
-		ErpSyncJob job = jobService.findById(id)
-				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
 
 		if (updateDto.getCronExpression() != null) {
 			// Validate CRON expression
@@ -139,20 +121,12 @@ public class ErpSyncJobAdminController {
 			}
 		}
 
-		job = jobService.updateJob(id, updateDto.getDescription(), updateDto.getCronExpression(),
-				updateDto.getEnabled());
+		return changed(id, updateDto.getDescription(), updateDto.getCronExpression(), updateDto.getEnabled());
+	}
 
-		// Recalculate next run if CRON changed or enabled status changed
-		// This calculates the next scheduled run time from NOW (when update happens),
-		// not immediately executing the job
-		if (updateDto.getCronExpression() != null || updateDto.getEnabled() != null) {
-			LocalDateTime now = LocalDateTime.now();
-			LocalDateTime nextRun = job.getEnabled() ? computeNextRun(job, now) : null;
-			job.setNextRunAt(nextRun);
-			jobService.updateNextRun(job, nextRun);
-		}
-
-		return ResponseEntity.ok(mapToDto(job));
+	private ResponseEntity<ErpSyncJobViewDTO> changed(Long id, String description, String cronExpression, Boolean enabled) {
+		return ResponseEntity.ok(mapToDto(jobService.change(id, description, cronExpression, enabled)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"))));
 	}
 
 	@GetMapping("{id}/statistics")
@@ -196,92 +170,6 @@ public class ErpSyncJobAdminController {
 		}
 
 		return dto;
-	}
-
-	private LocalDateTime computeNextRun(ErpSyncJob job, LocalDateTime reference) {
-		try {
-			String cron = job.getCronExpression();
-			// Check if it's an interval-based schedule that should preserve seconds
-			LocalDateTime nextRun = computeNextRunWithSecondsPreserved(cron, reference);
-			if (nextRun != null) {
-				return nextRun;
-			}
-			
-			// For time-based schedules, use standard CRON calculation
-			CronSequenceGenerator generator = new CronSequenceGenerator(cron);
-			Instant nextInstant = generator.next(toDate(reference)).toInstant();
-			return LocalDateTime.ofInstant(nextInstant, ZoneId.systemDefault());
-		} catch (IllegalArgumentException ex) {
-			LOGGER.error("Invalid cron expression '{}' for job {}. {}", job.getCronExpression(), job.getJobType(),
-					ex.getMessage());
-			return reference.plusMinutes(10);
-		}
-	}
-
-	/**
-	 * For interval-based CRON expressions (every N minutes/hours), calculate next run
-	 * by adding the interval to the reference time, preserving exact seconds.
-	 * Returns null if not an interval-based schedule.
-	 */
-	private LocalDateTime computeNextRunWithSecondsPreserved(String cron, LocalDateTime reference) {
-		if (cron == null) {
-			return null;
-		}
-		
-		String[] parts = cron.trim().split("\\s+");
-		if (parts.length < 5) {
-			return null;
-		}
-		
-		// Handle 6-field (with seconds) or 5-field CRON
-		boolean hasSeconds = parts.length == 6;
-		int secondIndex = hasSeconds ? 0 : -1;
-		int minuteIndex = hasSeconds ? 1 : 0;
-		int hourIndex = hasSeconds ? 2 : 1;
-		
-		String second = hasSeconds ? parts[secondIndex] : "0";
-		String minute = parts[minuteIndex];
-		String hour = parts[hourIndex];
-		
-		// Every N minutes: "0 */N * * * *" or "*/N * * * *"
-		if (minute.startsWith("*/") && hour.equals("*")) {
-			try {
-				int interval = Integer.parseInt(minute.substring(2));
-				// Add interval minutes to reference time, preserving seconds
-				return reference.plusMinutes(interval);
-			} catch (NumberFormatException e) {
-				// Not a valid interval, fall through to standard calculation
-			}
-		}
-		
-		// Every N hours: "0 M */N * * *" or "M */N * * *"
-		if (hour.startsWith("*/")) {
-			try {
-				int interval = Integer.parseInt(hour.substring(2));
-				// Add interval hours to reference time, preserving seconds
-				return reference.plusHours(interval);
-			} catch (NumberFormatException e) {
-				// Not a valid interval, fall through to standard calculation
-			}
-		}
-		
-		// Every N seconds: "*/N * * * * *"
-		if (hasSeconds && second.startsWith("*/") && minute.equals("*") && hour.equals("*")) {
-			try {
-				int interval = Integer.parseInt(second.substring(2));
-				// Add interval seconds to reference time
-				return reference.plusSeconds(interval);
-			} catch (NumberFormatException e) {
-				// Not a valid interval, fall through to standard calculation
-			}
-		}
-		
-		// Not an interval-based schedule, use standard CRON calculation
-		return null;
-	}
-
-	private java.util.Date toDate(LocalDateTime dateTime) {
-		return java.util.Date.from(dateTime.atZone(ZoneId.systemDefault()).toInstant());
 	}
 
 	private void ensureAdminAccess() {
