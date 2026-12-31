@@ -35,6 +35,7 @@ import com.digithink.zsretail.headoffice.service.HoLoyaltyReportService;
 import com.digithink.zsretail.headoffice.service.HoLoyaltyService;
 import com.digithink.zsretail.headoffice.service.HoPromotionService;
 import com.digithink.zsretail.headoffice.service.HoReturnsExport;
+import com.digithink.zsretail.headoffice.service.HoTicketsExport;
 import com.digithink.zsretail.headoffice.service.SalesCopyReceiver;
 import com.digithink.zsretail.headoffice.service.StoreService;
 
@@ -52,6 +53,7 @@ class OnHeadOfficeConditionTest {
 			ConsolidatedSalesService.class, ConsolidatedSalesAPI.class, CopiesDownFeed.class, HeadOfficeDownAPI.class,
 			HoPromotionService.class, HoPromotionTargetAPI.class, HoLoyaltyService.class, HoLoyaltyReceiver.class,
 			HoLoyaltyReportService.class, HoLoyaltyReportAPI.class, HoReturnsExport.class, HoListExportAPI.class,
+			HoTicketsExport.class,
 			HeadOfficeLoyaltyAPI.class };
 
 	/** True when the class gets a bean definition with this environment. */

@@ -37,6 +37,21 @@ public interface HoReturnRepository extends _BaseRepository<HoReturn, Long> {
 			@Param("dateTo") LocalDateTime dateTo, @Param("number") String number, @Param("status") String status,
 			@Param("sessionNumber") String sessionNumber, Pageable limit);
 
+	/** 3.14.0, the Excel file with the lines: how many rows it would have (a return without lines has one). */
+	@Query("select count(r) from HoReturn r left join r.lines l" + LIST_FILTERS)
+	long countLineRows(@Param("storeId") long storeId, @Param("dateFrom") LocalDateTime dateFrom,
+			@Param("dateTo") LocalDateTime dateTo, @Param("number") String number, @Param("status") String status,
+			@Param("sessionNumber") String sessionNumber);
+
+	/** 3.14.0, the Excel file with the lines: its rows as columns (HoReturnsExport.line reads them in this order), as the list. */
+	@Query("select r.store.id, r.returnNumber, r.returnDate, r.returnType, r.status, r.originalSalesNumber,"
+			+ " r.originalStoreCode, r.cashierName, r.cashierLogin, r.sessionNumber, l.itemCode, l.itemName, l.sellerCode,"
+			+ " l.sellerName, l.quantity, l.unitPrice, l.unitPriceIncludingVat, l.lineTotal, l.lineTotalIncludingVat, l.notes"
+			+ " from HoReturn r left join r.lines l" + LIST_FILTERS + " order by r.returnDate desc, r.id desc, l.lineNo")
+	List<Object[]> lineRows(@Param("storeId") long storeId, @Param("dateFrom") LocalDateTime dateFrom,
+			@Param("dateTo") LocalDateTime dateTo, @Param("number") String number, @Param("status") String status,
+			@Param("sessionNumber") String sessionNumber, Pageable limit);
+
 	/** Task 2.5: the returns list. */
 	@Query("select r from HoReturn r" + LIST_FILTERS)
 	Page<HoReturn> search(@Param("storeId") long storeId, @Param("dateFrom") LocalDateTime dateFrom,

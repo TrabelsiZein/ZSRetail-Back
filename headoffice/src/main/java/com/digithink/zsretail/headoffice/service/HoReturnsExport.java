@@ -1,5 +1,6 @@
 package com.digithink.zsretail.headoffice.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -15,14 +16,19 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.utils.ExportLimit;
+import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.repository.HoReturnRepository;
 import com.digithink.zsretail.headoffice.repository.HoTicketRepository;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
 import com.digithink.zsretail.headoffice.service.ConsolidatedSalesService.HistoryQuery;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 /**
  * 3.14.0, the Excel file of the head office's Returns page (docs/modules/list-exports.md): every return of the list's
@@ -39,8 +45,11 @@ public class HoReturnsExport {
 	private final HoReturnRepository returns;
 	private final HoTicketRepository tickets;
 	private final StoreRepository stores;
+	private final ItemRepository items;
 
-	public HoReturnsExport(HoReturnRepository returns, HoTicketRepository tickets, StoreRepository stores) {
+	public HoReturnsExport(HoReturnRepository returns, HoTicketRepository tickets, StoreRepository stores,
+			ItemRepository items) {
+		this.items = items;
 		this.returns = returns;
 		this.tickets = tickets;
 		this.stores = stores;
@@ -76,6 +85,52 @@ public class HoReturnsExport {
 			dates(rows, originals, from, Math.min(from + BLOCK, rows.size()));
 		}
 		return rows;
+	}
+
+	/**
+	 * "Retours avec lignes": one row per item line, its return repeated; a return without lines has one row, its item
+	 * empty. {@code max} counts these rows.
+	 */
+	@Transactional(readOnly = true)
+	public List<LineRow> lines(HistoryQuery query, int max) {
+		ExportLimit.check(returns.countLineRows(query.getStoreId(), query.getDateFrom(), query.getDateTo(),
+				query.getNumber(), query.getStatus(), query.getSessionNumber()), max);
+		List<Object[]> found = returns.lineRows(query.getStoreId(), query.getDateFrom(), query.getDateTo(),
+				query.getNumber(), query.getStatus(), query.getSessionNumber(), PageRequest.of(0, max + 1));
+		ExportLimit.check(found.size(), max);
+		Map<Long, Store> byId = new HashMap<>();
+		stores.findAll().forEach(store -> byId.put(store.getId(), store));
+		List<LineRow> rows = new ArrayList<>(found.size());
+		for (Object[] values : found) {
+			rows.add(line(values, byId.get((Long) values[0])));
+		}
+		ExportItemRow.fill(items, rows);
+		return rows;
+	}
+
+	private static LineRow line(Object[] values, Store store) {
+		LineRow row = new LineRow();
+		row.setStoreCode(store == null ? null : store.getCode());
+		row.setStoreName(store == null ? null : store.getName());
+		row.setReturnNumber((String) values[1]);
+		row.setReturnDate((LocalDateTime) values[2]);
+		row.setReturnType((String) values[3]);
+		row.setStatus((String) values[4]);
+		row.setOriginalSalesNumber((String) values[5]);
+		row.setOriginalStoreCode((String) values[6]);
+		row.setCashier(values[7] != null ? (String) values[7] : (String) values[8]);
+		row.setSessionNumber((String) values[9]);
+		row.setItemCode((String) values[10]);
+		row.setItemName((String) values[11]);
+		row.setSellerCode((String) values[12]);
+		row.setSellerName((String) values[13]);
+		row.setQuantity(Quantities.normalize((BigDecimal) values[14]));
+		row.setUnitPrice((Double) values[15]);
+		row.setUnitPriceIncludingVat((Double) values[16]);
+		row.setLineTotal((Double) values[17]);
+		row.setLineTotalIncludingVat((Double) values[18]);
+		row.setNotes((String) values[19]);
+		return row;
 	}
 
 	/** The original tickets' dates of these rows; none for a ticket not received yet. */
@@ -145,6 +200,25 @@ public class HoReturnsExport {
 		private String sessionNumber;
 		private String exchangeSalesNumber;
 		private Double forfeitedAmount;
+		private String notes;
+	}
+
+	/** One item line of the file with the lines; the return's amount and voucher are not repeated on it. */
+	@Data
+	@EqualsAndHashCode(callSuper = true)
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public static class LineRow extends ExportItemRow {
+		private String storeCode;
+		private String storeName;
+		private String returnNumber;
+		private LocalDateTime returnDate;
+		private String returnType;
+		private String status;
+		private String originalSalesNumber;
+		private String originalStoreCode;
+		private String cashier;
+		private String sessionNumber;
+		/** The line's own note. */
 		private String notes;
 	}
 }

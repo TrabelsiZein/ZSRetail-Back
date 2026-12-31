@@ -6,7 +6,9 @@ with the store always in the first two columns.
 | List | Address | Right | State |
 |---|---|---|---|
 | Returns | `GET /admin/headoffice/returns/export` | `read:admin-headoffice-returns` | step 1, built |
-| Tickets ("Tickets", "Tickets avec lignes") | | | step 2 |
+| Returns with lines | `GET /admin/headoffice/returns/lines/export` | the same | step 2, built |
+| Tickets | `GET /admin/headoffice/tickets/export` | `read:admin-headoffice-tickets` | step 2, built |
+| Tickets with lines | `GET /admin/headoffice/tickets/lines/export` | the same | step 2, built |
 | "Tickets avec lignes" of a store | | | step 3 |
 | Network vouchers | | | step 4 |
 | Sessions | | | step 5 |
@@ -18,12 +20,41 @@ with the store always in the first two columns.
   the file is written by `libs/excel-export.js`, as the store's Tickets history.
 - **50,000 rows in one file at most** (`core.utils.ExportLimit.MAX_ROWS`), counted before anything is read. Above it **no file**: 409
   `{error, code: EXPORT_TOO_MANY_ROWS, params: {total, max}}`, and the page says how many rows the filters give. A file cut without a
-  word would be read as the whole list. Written in about 10 s in Node on a development PC; the page does not answer meanwhile.
+  word would be read as the whole list. Written in 10 to 15 s in Node on a development PC; the page does not answer meanwhile.
 - **The right is the page's**, no new one. `HoListExportAPI` checks it itself: 403 `RIGHT_MISSING`. The addresses also have their line in
   `api-rights.txt`, in their own block, so `ApiRightsGuard` stands in front of them: a read is guarded **only when it has a line there**,
   every other read passes as before. `ApiRightsListTest` fails on a line whose address is gone.
 - **What the page hides is not in the file.** The stores' copies hold no cost.
 - A code or a number of a document is text in the file (its zeros stay), an amount a number to the millime, a date an Excel date.
+
+## The files with the lines
+
+The button of Tickets and of Returns is a menu of two files: "Tickets" / "Tickets avec lignes", "Retours" / "Retours avec lignes".
+A file with the lines has **one sheet, one row per item line, its document repeated on the left**.
+
+- **The limit counts the item lines**, not the documents.
+- **A document without lines has one row**, its item columns empty, and counts for one. The count of the rows is the count of the file.
+- **A line of quantity 0** is a row like the others, quantity 0 and totals 0. The sale saves one beside the free line when every piece of
+  a line is free: the file has the two rows, as the sheet "Lignes" of a store's export. It adds nothing to a sum. The printed receipt and
+  the details popup (`articleLines`) leave the first one out.
+- **The fiscal stamp is a line of its own** in the copies (`TAX_STAMP`), so a row of its own: there once, never repeated.
+- **The document's own amounts are not repeated**: neither its total, payments, voucher nor its discount on the whole ticket. So the sum of
+  the lines' totals is more than the ticket's total when the ticket has a discount of its own or paid with loyalty points; both are in "Tickets".
+- The item's name is the line's, as the store sent it. The variant, the family and the sub-family are those of the headoffice's item with
+  that code **today** (`ExportItemRow.fill`, by blocks of 1,000 codes): the copies do not carry them. Empty for a code it does not know.
+
+## The tickets
+
+`HoTicketsExport`, with the list's own filters (`HoTicketRepository.LIST_FILTERS`, and `CONVENTION_FILTER` before them when a convention is
+chosen, for its index).
+
+- "Tickets": store code and name, n°, date, status, cashier, session, customer, loyalty card, convention, HT, VAT, discount of the ticket,
+  loyalty reduction, total, **one column per payment method** the tickets use, paid, change, points, invoice n°, return n° of an exchange,
+  notes. Two payments of one method are added. A method is told by its code; two methods with one name have their code in the title.
+- "Tickets avec lignes": store, n°, date, status, cashier, session, customer; item code, item and variant, family, sub-family, seller,
+  quantity, unit prices, discount (%, amount, where it comes from, promotion), VAT, totals.
+- **HT and VAT are the ticket's as the store sent them.** For a ticket with a discount of its own, HT + VAT is the total since 3.1.0, and the
+  total before that discount on an older ticket.
 
 ## The returns
 
@@ -35,12 +66,14 @@ list), then the dates of their original tickets by blocks of 1,000 numbers.
 - **"Magasin du ticket d'origine"** only when a ticket of another store was returned: two stores may have the same ticket number, and the
   date is then that store's ticket's.
 - The date of the original ticket is empty when its copy has not arrived.
+- "Retours avec lignes": the return (store, n°, date, type, status, original ticket and its store, cashier, session), then the item, its seller,
+  quantity, unit prices, totals and the line's note. The copies of the returns carry no VAT rate nor discount by line.
 
 ## Adding a list
 
 1. Back end: a service that calls `ExportLimit.check` with the count before it reads, with the filters of the list; an address in
    `HoListExportAPI` with the page's right; its line in the block of `api-rights.txt`.
 2. Front: its columns in `libs/list-exports.js`, their labels in `admin.listExports.cols`, the mixin `libs/list-export-mixin.js`
-   (`exportList`, `exporting`) and `<excel-export-button>` in the page's `extra-actions`: disabled with a spinner while the file is prepared.
+   (`exportList`, `exporting`) and `<excel-export-button>` in the page's `extra-actions` (`choices`: a menu of files): disabled with a spinner while the file is prepared.
 
-Tests: `HoReturnsExportTest` (H2, the real queries), `ApiRightsGuardTest`, `ApiRightsListTest`; front `tools/list-exports-check.mjs`.
+Tests: `HoReturnsExportTest`, `HoTicketsExportTest` (H2, the real queries), `ApiRightsGuardTest`, `ApiRightsListTest`; front `tools/list-exports-check.mjs`.

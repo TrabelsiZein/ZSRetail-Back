@@ -283,6 +283,9 @@ POST /admin/headoffice/voucher-holds/{id}/release | - | write:admin-headoffice-v
 
 # The Excel files of the lists (3.14.0, docs/modules/list-exports.md): a read, guarded as it gives the whole list at once
 GET /admin/headoffice/returns/export | - | read:admin-headoffice-returns
+GET /admin/headoffice/returns/lines/export | - | read:admin-headoffice-returns
+GET /admin/headoffice/tickets/export | - | read:admin-headoffice-tickets
+GET /admin/headoffice/tickets/lines/export | - | read:admin-headoffice-tickets
 
 # The link of the stores: another door, with the key of the store (HeadOfficeApiSecurityConfig)
 POST /ho/communication/events | - | OPEN the key of the store is the check

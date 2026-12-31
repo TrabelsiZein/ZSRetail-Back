@@ -207,6 +207,11 @@ public interface ItemRepository extends _BaseRepository<Item, Long> {
 	/** Head office plan, step 6: the items of these codes. */
 	List<Item> findByItemCodeIn(Collection<String> itemCodes);
 
+	/** 3.14.0, the Excel files with the lines: [code, variant description, family, sub-family] of these items. */
+	@Query("select i.itemCode, i.variantDescription, f.name, sf.name from Item i left join i.itemFamily f"
+			+ " left join i.itemSubFamily sf where i.itemCode in :codes")
+	List<Object[]> variantAndFamilies(@Param("codes") Collection<String> itemCodes);
+
 	/** Step 6: every item code (the startup backfill of the catalogue copies). */
 	@Query("select i.itemCode from Item i")
 	List<String> findAllCodes();
