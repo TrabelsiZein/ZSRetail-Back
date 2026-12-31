@@ -401,8 +401,11 @@ promotion on the whole ticket or a convention, and the returns of such tickets: 
 
 **ParaFendri's B2C store** (a build of 3.13.1 later than the delivery of 2026-12-31): `erp.parafendri.b2c-payment-classes` takes the codes of its payment methods
 Aramex and Glovo, as written in Moyens de paiement, comma separated.
-- **Fill it only once Business Central has the two B2C fields in the header of `salesOrders`** (its `$metadata`). Without them it refuses each ticket paid by Aramex
-  or Glovo: it stays in the store and is sent again at each run. After the start, read the codes in the line "ERP connector parafendri": a mistyped one is not an
+- **Fill it only once Business Central has `partnerOrderNo` and `creditSale` in the header of `salesOrders` and in the payments of `posClosings`** (its `$metadata`).
+  Without them it refuses each ticket paid by Aramex or Glovo, and the **whole closing** of a session that has one: they stay in the store and are sent again at each run.
+- Fill it between two sessions, once the tickets and the closings of before are sent: else a closing marks payments whose tickets went without the two fields.
+- "Send to the ERP" is on for the two payment methods (Moyens de paiement): off, their payments are not in the closing at all.
+- After the start, read the codes in the line "ERP connector parafendri": a mistyped one is not an
   error, its tickets just go without the two fields.
 - **Leave `ENABLE_PAYMENT_METHOD_CHANGE` off in this store** (Configuration générale, "Autoriser le changement du mode de paiement"; off by default): changed after
   the ticket went, the payment method is right in the closing only, the order in Business Central keeps the B2C mark and the number of before.

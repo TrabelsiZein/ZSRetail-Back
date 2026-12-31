@@ -54,16 +54,17 @@ class ParafendriClosingExportTest {
 		connector = connector(() -> "PV-GREMDA");
 	}
 
-	private ParafendriConnector connector(java.util.function.Supplier<String> location) {
+	private ParafendriConnector connector(java.util.function.Supplier<String> location, String... b2cPaymentClasses) {
 		ParafendriProperties properties = new ParafendriProperties();
 		properties.setBaseUrl("http://bc.test:7048/BC280");
 		properties.setCompanyId(ParafendriConnectorTest.COMPANY_ID);
 		properties.setUsername("user");
 		properties.setPassword("secret");
+		properties.setB2cPaymentClasses(java.util.Arrays.asList(b2cPaymentClasses));
 		RestTemplate template = ParafendriConfig.restTemplate(properties);
 		server = MockRestServiceServer.bindTo(template).build();
 		return new ParafendriConnector(new ParafendriRestClient(template, properties),
-				ParafendriConnectorTest.location(location));
+				ParafendriConnectorTest.location(location), properties);
 	}
 
 	static String sample(String name) throws IOException {
@@ -124,6 +125,79 @@ class ParafendriClosingExportTest {
 		assertEquals(CLOSINGS, result.getUrl());
 		assertTrue(result.getActualRequestPayload() instanceof ParafendriClosing, "the body sent, for the log");
 		assertTrue(result.getActualResponsePayload() instanceof ParafendriClosingRow, "BC's answer, for the log");
+	}
+
+	private static ErpClosingPaymentDTO payment(String paymentClass, String ticketNo, String titleNo) {
+		ErpClosingPaymentDTO payment = new ErpClosingPaymentDTO();
+		payment.setPaymentClass(paymentClass);
+		payment.setAmount(new BigDecimal("10.0"));
+		payment.setTicketNo(ticketNo);
+		payment.setTitleNo(titleNo);
+		return payment;
+	}
+
+	/** A payment of payment() as it is posted: titleNo and the end of the line as given. */
+	private static String posted(String paymentClass, String ticketNo, String end) {
+		return "{\"paymentClass\":\"" + paymentClass + "\",\"customerNo\":\"C-GREMDA\",\"amount\":10.0,\"ticketNo\":\""
+				+ ticketNo + "\"" + end + "}";
+	}
+
+	@Test
+	@DisplayName("3.13.1: each B2C payment has creditSale true and its own N° titre as partnerOrderNo, two on one ticket"
+			+ " too; titleNo as before; missing or over 35 characters: left out, warned; the cash and the cheque: the sample's")
+	void b2cPayments() throws IOException {
+		connector = connector(() -> "PV-GREMDA", "ARAMEX", "GLOVO");
+		String number35 = "12345678901234567890123456789012345";
+		ErpSessionDTO session = session();
+		session.getPayments().add(payment("ARAMEX", "T-3", " AWB-1 "));
+		session.getPayments().add(payment("glovo", "T-3", number35));
+		session.getPayments().add(payment("ARAMEX", "T-4", number35 + "6"));
+		session.getPayments().add(payment("GLOVO", "T-5", null));
+		com.fasterxml.jackson.databind.ObjectMapper json = new com.fasterxml.jackson.databind.ObjectMapper();
+		com.fasterxml.jackson.databind.node.ObjectNode expected = (com.fasterxml.jackson.databind.node.ObjectNode) json
+				.readTree(sample("posClosing-request.json"));
+		com.fasterxml.jackson.databind.node.ArrayNode payments = (com.fasterxml.jackson.databind.node.ArrayNode) expected
+				.get("payments");
+		payments.add(json.readTree(posted("ARAMEX", "T-3", ",\"titleNo\":\"AWB-1\",\"partnerOrderNo\":\"AWB-1\",\"creditSale\":true")));
+		payments.add(json.readTree(posted("glovo", "T-3", ",\"titleNo\":\"" + number35 + "\",\"partnerOrderNo\":\"" + number35
+				+ "\",\"creditSale\":true")));
+		payments.add(json.readTree(posted("ARAMEX", "T-4", ",\"titleNo\":\"" + number35 + "6\",\"creditSale\":true")));
+		payments.add(json.readTree(posted("GLOVO", "T-5", ",\"creditSale\":true")));
+		server.expect(requestTo(LOOKUP))
+				.andRespond(withSuccess(ParafendriTicketExportTest.NONE, MediaType.APPLICATION_JSON));
+		server.expect(requestTo(ParafendriTicketExportTest.CUSTOMER))
+				.andRespond(withSuccess(ParafendriTicketExportTest.CUSTOMER_ROW, MediaType.APPLICATION_JSON));
+		server.expect(requestTo(CLOSINGS)).andExpect(method(HttpMethod.POST))
+				.andExpect(content().json(expected.toString(), true))
+				.andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
+						.body(sample("posClosing-answer.json")));
+		ErpOperationResult result = connector.pushClosing(session);
+		server.verify();
+		assertTrue(result.isSuccess(), result.getMessage());
+		assertEquals(java.util.Arrays.asList("partnerOrderNo not sent: the ARAMEX payment of ticket T-4 has a N° titre of 36"
+				+ " characters (" + number35 + "6), Business Central takes 35; the closing is sent without it",
+				"partnerOrderNo not sent: the GLOVO payment of ticket T-5 has no N° titre; the closing is sent without it"),
+				result.getWarnings());
+	}
+
+	@Test
+	@DisplayName("3.13.1: the key names the B2C classes and the closing has none, or the key is empty: exactly the body of"
+			+ " before, no warning")
+	void noB2cPayment() throws IOException {
+		for (String[] classes : new String[][] { { "ARAMEX", "GLOVO" }, {} }) {
+			connector = connector(() -> "PV-GREMDA", classes);
+			server.expect(requestTo(LOOKUP))
+					.andRespond(withSuccess(ParafendriTicketExportTest.NONE, MediaType.APPLICATION_JSON));
+			server.expect(requestTo(ParafendriTicketExportTest.CUSTOMER))
+					.andRespond(withSuccess(ParafendriTicketExportTest.CUSTOMER_ROW, MediaType.APPLICATION_JSON));
+			server.expect(requestTo(CLOSINGS)).andExpect(content().json(sample("posClosing-request.json"), true))
+					.andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
+							.body(sample("posClosing-answer.json")));
+			ErpOperationResult result = connector.pushClosing(session());
+			server.verify();
+			assertTrue(result.isSuccess(), result.getMessage());
+			assertTrue(result.getWarnings().isEmpty(), result.getWarnings().toString());
+		}
 	}
 
 	@Test

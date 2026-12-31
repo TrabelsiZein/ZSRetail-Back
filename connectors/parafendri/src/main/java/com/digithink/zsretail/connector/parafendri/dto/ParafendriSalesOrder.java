@@ -23,11 +23,11 @@ import lombok.Setter;
 public class ParafendriSalesOrder {
 
 	/**
-	 * 3.13.1: the names in Business Central of the two B2C fields, written here only. PROVISIONAL: Business Central has not
-	 * published them yet; erp.parafendri.b2c-payment-classes stays empty until it has them.
+	 * 3.13.1: the names in Business Central of the two B2C fields, in the header of salesOrders and in the payments of
+	 * posClosings (ParafendriClosing.Payment), written here only.
 	 */
-	public static final String EXTERNAL_DOCUMENT_NO = "externalDocumentNo";
-	public static final String B2C = "b2c";
+	public static final String PARTNER_ORDER_NO = "partnerOrderNo";
+	public static final String CREDIT_SALE = "creditSale";
 
 	@JsonProperty("ticketNo")
 	private String ticketNo;
@@ -75,13 +75,13 @@ public class ParafendriSalesOrder {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private String conventionNo;
 	/** 3.13.1: the N° titre of the ticket's B2C payment; left out of the body without one (ParafendriMapper.b2cFields). */
-	@JsonProperty(EXTERNAL_DOCUMENT_NO)
+	@JsonProperty(PARTNER_ORDER_NO)
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	private String externalDocumentNo;
+	private String partnerOrderNo;
 	/** 3.13.1: true for a ticket with a B2C payment; left out of the body otherwise, never false. */
-	@JsonProperty(B2C)
+	@JsonProperty(CREDIT_SALE)
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	private Boolean b2c;
+	private Boolean creditSale;
 	@JsonProperty("salesOrderLines")
 	private List<Line> salesOrderLines = new ArrayList<>();
 

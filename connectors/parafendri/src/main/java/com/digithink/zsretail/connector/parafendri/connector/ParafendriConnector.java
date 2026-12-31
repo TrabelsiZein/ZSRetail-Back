@@ -881,7 +881,7 @@ public class ParafendriConnector implements ErpConnector {
 						+ " customerNo on the stockPoints rows of location " + location, sessionDTO, null, address),
 						warnings);
 			}
-			closing = mapper.closing(sessionDTO, customerNo, location);
+			closing = mapper.closing(sessionDTO, customerNo, location, warnings);
 			ParafendriClosingRow created;
 			try {
 				created = client.postClosing(closing);

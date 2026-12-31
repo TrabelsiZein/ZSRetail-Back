@@ -71,5 +71,11 @@ public class ParafendriClosing {
 		private String drawerName;
 		@JsonProperty("ticketNo")
 		private String ticketNo;
+		/** 3.13.1: the N° titre of a B2C payment, beside titleNo; left out of the body without one (ParafendriMapper). */
+		@JsonProperty(ParafendriSalesOrder.PARTNER_ORDER_NO)
+		private String partnerOrderNo;
+		/** 3.13.1: true for a B2C payment; left out of the body otherwise, never false. */
+		@JsonProperty(ParafendriSalesOrder.CREDIT_SALE)
+		private Boolean creditSale;
 	}
 }

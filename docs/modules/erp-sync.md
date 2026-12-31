@@ -1076,7 +1076,7 @@ dependency on another connector:
     | line `lineDiscountPercent` | as EMTOP's (stored, else derived; a free line 100, its price kept) |
     | `promotionNo` | 3.13.1: the code of the promotion on the whole ticket (`SalesHeader.promotion`); **left out of the body without one** |
     | `conventionNo` | 3.13.1: the code of the ticket's convention (`SalesHeader.conventionId`), in the header only; left out without one |
-    | `externalDocumentNo`, `b2c` | 3.13.1, **provisional names** (`ParafendriSalesOrder`): the N° titre of the ticket's B2C payment, and true; both left out without such a payment (below) |
+    | `partnerOrderNo`, `creditSale` | 3.13.1: the N° titre of the ticket's B2C payment, and true; both left out without such a payment (below) |
     | line `promotionNo` | the promotion's code, else "" |
     | line `amountIncludingVAT` | **computed by BC**, never sent (read-only, as the header's) |
 
@@ -1086,12 +1086,13 @@ dependency on another connector:
     must have the two header fields (published on ParaFendri's BC on 2026-12-31): without them it refuses a body that
     carries one, so only the tickets with a promotion on the whole ticket or a convention.
   - **The B2C store** (3.13.1, `ParafendriMapper.b2cFields`): `erp.parafendri.b2c-payment-classes` names the payment methods
-    of a B2C sale (Aramex, Glovo), compared trimmed and whatever their case. A ticket with such a payment sends the two B2C
-    fields. Several such payments: the first recorded, with a warning. A N° titre missing or longer than 35 characters
-    (`EXTERNAL_DOCUMENT_NO_MAX`) is left out, never cut, with a warning; the ticket is still marked B2C and sent. The key
-    empty (the default): the body of before. The payments reach the connector in `ErpTicketDTO.payments`, filled by
-    `TicketExportService` for a ticket posted whole (ZEN does not read them). Not on a return, nor in the closing. BC must
-    have the two fields before the key is filled; the payment method change: `docs/deploy-note.md`.
+    of a B2C sale (Aramex, Glovo), compared trimmed and whatever their case. A ticket with such a payment sends
+    `partnerOrderNo` and `creditSale` (true). Several such payments: the first recorded, with a warning. A N° titre missing
+    or longer than 35 characters (`PARTNER_ORDER_NO_MAX`) is left out, never cut, with a warning; the ticket is still marked
+    and sent. In the closing, **each** such payment has the two fields, its own N° titre, by the same rule. The key empty
+    (the default): the bodies of before. The payments reach the connector in `ErpTicketDTO.payments`, filled by
+    `TicketExportService` for a ticket posted whole (ZEN does not read them). Not on a return. BC must have
+    the two fields, in both pages, before the key is filled; the payment method change: `docs/deploy-note.md`.
   - The communications log (since 3.6.0 one row per HTTP call, the lookup and the POST, the last with the message:
     "The communications log, one row per HTTP call" above): one row per ticket (`EXPORT_TICKET`): the body sent, Business Central's answer, the
     message with its number, `orderStatus` and the two totals ("ticket X posted as sales order N (orderStatus Entered,
@@ -1122,7 +1123,8 @@ dependency on another connector:
     `responsibleClosingAmount` the final closing's `verifiedBy` and `responsibleClosureCash`.
   - The payments: **one line per `Payment`** of those tickets, in order, with its ticket number; `paymentClass` the
     method's `code`; `customerNo` the point de vente's customer (as the tickets: the account they are invoiced to);
-    `titleNo`, `dueDate`, `drawerName` when stored (`issuingBank` has no field). **Cash** (`CLIENT_ESPECES`): received
+    `titleNo`, `dueDate`, `drawerName` when stored (`issuingBank` has no field); 3.13.1: `partnerOrderNo` and `creditSale`
+    on a B2C payment ("The B2C store" above), `titleNo` unchanged. **Cash** (`CLIENT_ESPECES`): received
     minus the ticket's change (taken off its cash payments in order). **Left out**: return vouchers and methods whose
     "send to the ERP" is off (`sentToErp`), pending and cancelled tickets, split-bill tickets (`splitAndPay` never made
     payment export rows: open point, table mode unused), and **a line of 0 or less** after the change (e.g. 5 cash +

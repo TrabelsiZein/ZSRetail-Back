@@ -39,10 +39,11 @@ An older database: the table of scripts of `docs/deploy-note.md` (from 3.11.0: 3
   convention is created and when a promotion's code changes, in the store and at the headoffice (`PROMOTION_CODE_TOO_LONG`, `CONVENTION_TOO_LONG` with max 20). One
   that already has a longer code still works, and is edited and saved as long as its code stays. A store never refuses the headoffice's for it. No table changed.
 
-- **ParaFendri's B2C store: a ticket paid by Aramex or Glovo goes to Business Central marked B2C, with the N° titre of that payment**, in the header of
-  `salesOrders`. Only with `erp.parafendri.b2c-payment-classes`; empty, the body is the one of before. Two such payments: the first recorded. A N° titre missing or
-  longer than 35 characters is left out, the ticket still sent; one warning in both cases. Returns and closings: unchanged. The names of the two fields are
-  provisional (`ParafendriSalesOrder`). **Not in the delivery of 3.13.1 built on 2026-12-31.**
+- **ParaFendri's B2C store: a ticket paid by Aramex or Glovo goes to Business Central marked B2C, with the N° titre of that payment**: `creditSale` (true) and
+  `partnerOrderNo` in the header of `salesOrders`, and on each such payment of the closing (`posClosings`), beside its `titleNo`. Only with
+  `erp.parafendri.b2c-payment-classes`; empty, the bodies are those of before. Two such payments on a ticket: the first recorded in the header, each its own in the
+  closing. A N° titre missing or longer than 35 characters is left out of `partnerOrderNo`, the ticket or the closing still sent, with a warning. Returns:
+  unchanged. **Not in the delivery of 3.13.1 built on 2026-12-31.**
 
 ### Fixes
 - **A licence of the old format (without `version`) is taken until 2027-02-28 included**, in place and at the upload: `LicenseFile.OLD_FORMAT_END`, one constant,
@@ -54,7 +55,7 @@ An older database: the table of scripts of `docs/deploy-note.md` (from 3.11.0: 3
 
 ### Config
 - `erp.parafendri.b2c-payment-classes` (a ParaFendri store, empty by default): the codes of the B2C payment methods, comma separated. The startup line of the
-  connector names them. To fill only once Business Central has the two fields.
+  connector names them. To fill only once Business Central has the two fields, in `salesOrders` and in the payments of `posClosings`.
 
 ### DB script
 - `db/3.13.1/update.sql`: the version check, the release notes, the version. A database already at 3.13.1 runs it again only to show the note of the badges.

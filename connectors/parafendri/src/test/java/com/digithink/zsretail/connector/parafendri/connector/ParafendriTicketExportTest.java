@@ -139,13 +139,13 @@ class ParafendriTicketExportTest {
 		server.expect(requestTo(LOOKUP)).andRespond(withSuccess(NONE, MediaType.APPLICATION_JSON));
 		server.expect(requestTo(CUSTOMER)).andRespond(withSuccess(CUSTOMER_ROW, MediaType.APPLICATION_JSON));
 		server.expect(requestTo(SALES_ORDERS)).andExpect(method(HttpMethod.POST))
-				.andExpect(jsonPath("$." + ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO).value("AWB-1"))
-				.andExpect(jsonPath("$." + ParafendriSalesOrder.B2C).value(true))
+				.andExpect(jsonPath("$." + ParafendriSalesOrder.PARTNER_ORDER_NO).value("AWB-1"))
+				.andExpect(jsonPath("$." + ParafendriSalesOrder.CREDIT_SALE).value(true))
 				.andRespond(withSuccess(sample("salesOrder-answer.json"), MediaType.APPLICATION_JSON));
 		server.expect(requestTo(LOOKUP)).andRespond(withSuccess(NONE, MediaType.APPLICATION_JSON));
 		server.expect(requestTo(SALES_ORDERS)).andExpect(method(HttpMethod.POST))
-				.andExpect(jsonPath("$." + ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO).doesNotExist())
-				.andExpect(jsonPath("$." + ParafendriSalesOrder.B2C).value(true))
+				.andExpect(jsonPath("$." + ParafendriSalesOrder.PARTNER_ORDER_NO).doesNotExist())
+				.andExpect(jsonPath("$." + ParafendriSalesOrder.CREDIT_SALE).value(true))
 				.andRespond(withSuccess(sample("salesOrder-answer.json"), MediaType.APPLICATION_JSON));
 		ErpOperationResult result = connector.pushTicket(ticket);
 		assertTrue(result.isSuccess(), result.getMessage());

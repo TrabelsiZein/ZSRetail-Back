@@ -249,14 +249,14 @@ class ParafendriSalesOrderMapperTest {
 		return ticket;
 	}
 
-	/** The body with these payments must be the sample plus this number (null: not in the body) and b2c true. */
+	/** The body with these payments must be the sample plus this number (null: not in the body) and creditSale true. */
 	private void assertB2c(String number, List<String> expectedWarnings, String... codesAndNumbers) throws Exception {
 		com.fasterxml.jackson.databind.node.ObjectNode expected = (com.fasterxml.jackson.databind.node.ObjectNode) new ObjectMapper()
 				.readTree(sample("salesOrder-request.json"));
 		if (number != null) {
-			expected.put(ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO, number);
+			expected.put(ParafendriSalesOrder.PARTNER_ORDER_NO, number);
 		}
-		expected.put(ParafendriSalesOrder.B2C, true);
+		expected.put(ParafendriSalesOrder.CREDIT_SALE, true);
 		List<String> warnings = new ArrayList<>();
 		String body = new ObjectMapper().writeValueAsString(b2c.salesOrder(paid(codesAndNumbers), "C-GREMDA", "PV-GREMDA", warnings));
 		JSONAssert.assertEquals(expected.toString(), body, true);
@@ -276,22 +276,22 @@ class ParafendriSalesOrderMapperTest {
 	}
 
 	@Test
-	@DisplayName("3.13.1: a B2C payment: b2c true and its N° titre, trimmed; the code whatever its case; beside another payment")
+	@DisplayName("3.13.1: a B2C payment: creditSale true and its N° titre, trimmed; the code whatever its case; beside another payment")
 	void b2cPayment() throws Exception {
 		assertB2c("AWB-1", Collections.emptyList(), "ARAMEX", " AWB-1 ");
 		assertB2c("G-7", Collections.emptyList(), "ESP", null, "CHQ", "1234567", "glovo", "G-7");
 	}
 
 	@Test
-	@DisplayName("3.13.1: a N° titre of 35 characters is sent; of 36, or missing: left out with a warning, b2c still true")
+	@DisplayName("3.13.1: a N° titre of 35 characters is sent; of 36, or missing: left out with a warning, creditSale still true")
 	void b2cNumberLeftOut() throws Exception {
 		String number35 = "12345678901234567890123456789012345";
 		assertB2c(number35, Collections.emptyList(), "ARAMEX", number35);
-		assertB2c(null, Collections.singletonList(ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO + " not sent: the N° titre "
-				+ number35 + "6 of ticket PV-GREMDA251031001 has 36 characters, Business Central takes 35; the ticket is sent"
-				+ " without it"), "ARAMEX", number35 + "6");
+		assertB2c(null, Collections.singletonList(ParafendriSalesOrder.PARTNER_ORDER_NO + " not sent: the ARAMEX payment"
+				+ " of ticket PV-GREMDA251031001 has a N° titre of 36 characters (" + number35 + "6), Business Central takes 35;"
+				+ " the ticket is sent without it"), "ARAMEX", number35 + "6");
 		for (String none : new String[] { null, " " }) {
-			assertB2c(null, Collections.singletonList(ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO + " not sent: the ARAMEX"
+			assertB2c(null, Collections.singletonList(ParafendriSalesOrder.PARTNER_ORDER_NO + " not sent: the ARAMEX"
 					+ " payment of ticket PV-GREMDA251031001 has no N° titre; the ticket is sent without it"), "ARAMEX", none);
 		}
 		b2c.salesOrder(paid("ARAMEX", null, "GLOVO", null), "C-GREMDA", "PV-GREMDA", null); // no list: no error
@@ -301,8 +301,16 @@ class ParafendriSalesOrderMapperTest {
 	@DisplayName("3.13.1: two B2C payments: the first recorded gives the number, one warning naming the ticket")
 	void twoB2cPayments() throws Exception {
 		assertB2c("G-7", Collections.singletonList("ticket PV-GREMDA251031001 has 2 B2C payments: "
-				+ ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO + " is the N° titre of the first recorded (GLOVO)"), "GLOVO", "G-7",
+				+ ParafendriSalesOrder.PARTNER_ORDER_NO + " is the N° titre of the first recorded (GLOVO)"), "GLOVO", "G-7",
 				"ARAMEX", "AWB-1");
+	}
+
+	@Test
+	@DisplayName("3.13.1: the names of the two fields as Business Central publishes them, on the header")
+	void b2cNames() {
+		com.fasterxml.jackson.databind.JsonNode order = json(b2c.salesOrder(paid("ARAMEX", "AWB-1"), "C", "L", null));
+		assertEquals("\"AWB-1\"", String.valueOf(order.get("partnerOrderNo")));
+		assertEquals("true", String.valueOf(order.get("creditSale")));
 	}
 
 	private static com.fasterxml.jackson.databind.JsonNode json(Object body) {

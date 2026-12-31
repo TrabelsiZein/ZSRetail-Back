@@ -45,7 +45,8 @@ public class ParafendriProperties {
 	private int readTimeoutSeconds = 600;
 	/**
 	 * 3.13.1, a store only: the codes of the payment methods of a B2C sale (Aramex, Glovo), comma separated. A ticket paid
-	 * with one of them has the two B2C fields in its header (ParafendriMapper.salesOrder). Empty: never sent.
+	 * with one of them has the two B2C fields in its header (ParafendriMapper.salesOrder), and so has that payment in the
+	 * closing (ParafendriMapper.closing). Empty: never sent.
 	 */
 	private List<String> b2cPaymentClasses = new ArrayList<>();
 

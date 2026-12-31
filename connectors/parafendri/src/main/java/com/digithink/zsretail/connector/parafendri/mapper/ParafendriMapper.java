@@ -512,8 +512,8 @@ public class ParafendriMapper {
 	 * 30). A longer code is left out, never cut (cut, it could be another promotion's), and never blocks the ticket.
 	 */
 	public static final int CODE_MAX = 20;
-	/** 3.13.1: the longest N° titre sent as the external document number (Business Central's Code[35]). */
-	public static final int EXTERNAL_DOCUMENT_NO_MAX = 35;
+	/** 3.13.1: the longest N° titre sent as partnerOrderNo, in a ticket's header and in a closing's payment. */
+	public static final int PARTNER_ORDER_NO_MAX = 35;
 	/**
 	 * The item code TicketExportService gives the tax stamp when the General Setup TAX_STAMP_ERP_ITEM_CODE is empty (the
 	 * local item's code, unknown to Business Central).
@@ -653,9 +653,12 @@ public class ParafendriMapper {
 	 * the closing as it is sent (SessionExportService.wholeClosing: the totals, the cashier and the responsible, one line
 	 * per payment with its ticket); here: locationCode and fenceNo (the session number), the dates as yyyy-MM-dd, the
 	 * amounts as decimals, and every payment's customerNo the point de vente's customer (the account the tickets are
-	 * invoiced to). Blank texts are left out.
+	 * invoiced to). Blank texts are left out. 3.13.1: a payment whose class is one of erp.parafendri.b2c-payment-classes
+	 * also has creditSale true and partnerOrderNo, its own N° titre ({@link #partnerOrderNo}); titleNo is sent as for any
+	 * payment. warnings may be null.
 	 */
-	public ParafendriClosing closing(ErpSessionDTO session, String customerNo, String locationCode) {
+	public ParafendriClosing closing(ErpSessionDTO session, String customerNo, String locationCode,
+			List<String> warnings) {
 		ParafendriClosing closing = new ParafendriClosing();
 		closing.setLocationCode(trimmed(locationCode));
 		closing.setFenceNo(trimmed(session.getSessionNumber()));
@@ -678,6 +681,11 @@ public class ParafendriMapper {
 			line.setDueDate(payment.getDueDate() == null ? null : payment.getDueDate().toString());
 			line.setDrawerName(blankToNull(payment.getDrawerName()));
 			line.setTicketNo(blankToNull(payment.getTicketNo()));
+			if (isB2c(payment.getPaymentClass())) {
+				line.setCreditSale(true);
+				line.setPartnerOrderNo(partnerOrderNo(payment.getTitleNo(), payment.getPaymentClass(), payment.getTicketNo(),
+						"closing", warnings));
+			}
 			closing.getPayments().add(line);
 		}
 		return closing;
@@ -710,37 +718,49 @@ public class ParafendriMapper {
 	}
 
 	/**
-	 * 3.13.1: a ticket with a payment whose method is one of erp.parafendri.b2c-payment-classes: b2c true, and the external
-	 * document number the N° titre of that payment. Several such payments: the first recorded, warned. A N° titre missing
-	 * or longer than {@link #EXTERNAL_DOCUMENT_NO_MAX} is left out (never cut), warned; b2c is still true. No such payment,
-	 * or the key empty: neither field, the body as before. warnings may be null.
+	 * 3.13.1: a ticket with a payment whose method is one of erp.parafendri.b2c-payment-classes: creditSale true, and
+	 * partnerOrderNo the N° titre of that payment ({@link #partnerOrderNo}). Several such payments: the first recorded,
+	 * warned. No such payment, or the key empty: neither field, the body as before. warnings may be null.
 	 */
 	private void b2cFields(ParafendriSalesOrder order, ErpTicketDTO ticket, List<String> warnings) {
 		List<ErpTicketPaymentDTO> payments = ticket.getPayments().stream()
-				.filter(payment -> b2cPaymentClasses.contains(classKey(payment.getPaymentMethodExternalId())))
+				.filter(payment -> isB2c(payment.getPaymentMethodExternalId()))
 				.collect(Collectors.toList());
 		if (payments.isEmpty()) {
 			return;
 		}
 		ErpTicketPaymentDTO first = payments.get(0);
-		String field = ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO;
-		String method = trimmed(first.getPaymentMethodExternalId());
-		order.setB2c(true);
+		order.setCreditSale(true);
 		if (payments.size() > 1) {
-			warn(warnings, "ticket " + order.getTicketNo() + " has " + payments.size() + " B2C payments: " + field
-					+ " is the N° titre of the first recorded (" + method + ")");
+			warn(warnings, "ticket " + order.getTicketNo() + " has " + payments.size() + " B2C payments: "
+					+ ParafendriSalesOrder.PARTNER_ORDER_NO + " is the N° titre of the first recorded ("
+					+ trimmed(first.getPaymentMethodExternalId()) + ")");
 		}
-		String number = blankToNull(first.getTitleNumber());
-		if (number == null) {
-			warn(warnings, field + " not sent: the " + method + " payment of ticket " + order.getTicketNo()
-					+ " has no N° titre; the ticket is sent without it");
-		} else if (number.length() > EXTERNAL_DOCUMENT_NO_MAX) {
-			warn(warnings, field + " not sent: the N° titre " + number + " of ticket " + order.getTicketNo() + " has "
-					+ number.length() + " characters, Business Central takes " + EXTERNAL_DOCUMENT_NO_MAX
-					+ "; the ticket is sent without it");
-		} else {
-			order.setExternalDocumentNo(number);
+		order.setPartnerOrderNo(partnerOrderNo(first.getTitleNumber(), first.getPaymentMethodExternalId(),
+				order.getTicketNo(), "ticket", warnings));
+	}
+
+	/** 3.13.1: the code of a payment method is one of erp.parafendri.b2c-payment-classes. */
+	private boolean isB2c(String code) {
+		return b2cPaymentClasses.contains(classKey(code));
+	}
+
+	/**
+	 * 3.13.1: the N° titre of a B2C payment as it is sent, trimmed; null, warned, when it is missing or longer than
+	 * {@link #PARTNER_ORDER_NO_MAX} (never cut): the document (ticket, closing) is sent without it.
+	 */
+	private static String partnerOrderNo(String titleNumber, String method, String ticketNo, String document,
+			List<String> warnings) {
+		String number = blankToNull(titleNumber);
+		if (number != null && number.length() <= PARTNER_ORDER_NO_MAX) {
+			return number;
 		}
+		warn(warnings, ParafendriSalesOrder.PARTNER_ORDER_NO + " not sent: the " + trimmed(method) + " payment of ticket "
+				+ trimmed(ticketNo) + (number == null ? " has no N° titre"
+						: " has a N° titre of " + number.length() + " characters (" + number + "), Business Central takes "
+								+ PARTNER_ORDER_NO_MAX)
+				+ "; the " + document + " is sent without it");
+		return null;
 	}
 
 	private static void warn(List<String> warnings, String warning) {
