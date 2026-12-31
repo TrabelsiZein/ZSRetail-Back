@@ -16,7 +16,7 @@ import lombok.Getter;
 
 /**
  * 3.12.0 (ZEN): where one store is with the settings of the head office, from what it last told; 3.13.0: with its company
- * information too ({@link HoCompanyInfoAPI}).
+ * information too ({@link HoCompanyInfoAPI}); 3.14.0: with the orders for its ERP jobs (StoreJobsState).
  */
 @Getter
 public final class StoreSettingsState {
@@ -62,7 +62,7 @@ public final class StoreSettingsState {
 	}
 
 	/** Whether a store's value is the head office's. */
-	interface Same {
+	public interface Same {
 		boolean same(String code, String headOfficeValue, String storeValue);
 	}
 
@@ -80,7 +80,7 @@ public final class StoreSettingsState {
 	private final List<Line> waiting = new ArrayList<>();
 
 	/** {@code told}: what the store last told (the JSON of HeadOfficeHeartbeatDTO.StoreSettings) and when; null: nothing yet. */
-	StoreSettingsState(Store store, Collection<? extends Sent> settings, String told, LocalDateTime toldAt, int[] fromVersion,
+	public StoreSettingsState(Store store, Collection<? extends Sent> settings, String told, LocalDateTime toldAt, int[] fromVersion,
 			Same same) {
 		this.storeId = store.getId();
 		this.code = store.getCode();

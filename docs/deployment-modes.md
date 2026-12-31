@@ -495,6 +495,7 @@ own questions stay `@ConditionalOnErpAbility` and `@ConditionalOnErpConnector` (
 | `PAYMENT_METHOD` | 3.12.0: a head office that manages the payment methods of its stores (`paymentmethod.enabled=true`, `modules/payment-methods-head-office.md`). | 4 |
 | `STORE_SETTINGS` | 3.12.0: a head office that sends settings to its stores (`storesettings.enabled=true`, `modules/store-settings.md`). | 2 |
 | `COMPANY_INFO` | 3.13.0: a head office that sends the company information of its stores (`companyinfo.enabled=true`, `modules/store-company-info.md`). | 2 |
+| `STORE_JOBS` | 3.14.0: a headoffice that sees and changes the ERP jobs of its stores (`storejobs.enabled=true`, `modules/store-jobs.md`). | 4 |
 | `HEAD_OFFICE_SELLERS` | 3.12.0: a headoffice that manages the sellers of its stores (`seller.enabled=true` there, `modules/sellers.md`). | 3 |
 | `SELLERS_FROM_HEAD_OFFICE` | 3.12.0: a linked store whose sellers are the headoffice's (`modules/sellers.md`). | 3 |
 | `HEAD_OFFICE_USERS` | 3.13.0: a headoffice that manages the users and the roles of its stores (`user.enabled=true`, `modules/store-users.md`). | 4 |

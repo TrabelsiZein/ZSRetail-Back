@@ -35,7 +35,7 @@ class ApiRightsDayTest {
 			}
 		}, "ownership.catalogue=LOCAL", "erp.connector=none", "erp.sync.enabled=false", "headoffice.stock.enabled=true",
 				"headoffice.supply.source=HEAD_OFFICE", "itemdiscount.enabled=true", "paymentmethod.enabled=true",
-				"storesettings.enabled=true", "seller.enabled=true", "convention.enabled=true", "communication.enabled=true",
+				"storesettings.enabled=true", "storejobs.enabled=true", "seller.enabled=true", "convention.enabled=true", "communication.enabled=true",
 				"apirights.mode=" + mode);
 	}
 }

@@ -169,6 +169,9 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.13.0, users of the stores from the head office: the record gained ownership.users (LOCAL in both type files) and user.enabled (the
  * head office type file says false, (none) on a store; no customer's file has either line): two keys more, every other line unchanged.
+ * <p>
+ * 3.14.0, ERP jobs of the stores from the head office: the record gained storejobs.enabled (the head office type file says false, no
+ * customer's file has the line): one key more and one line per configuration, false on a head office, (none) on a store.
  */
 class ConfigurationKeysProofTest {
 

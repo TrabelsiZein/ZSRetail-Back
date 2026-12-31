@@ -102,6 +102,9 @@ public class ApplicationModeService {
 	/** 3.13.0: a head office with companyinfo.enabled=true (NodeOwnership.isCompanyInfoSet); false on a store. */
 	private boolean storeCompanyInfoEnabled;
 
+	/** 3.14.0: a head office with storejobs.enabled=true (NodeOwnership.isStoreJobsSet); false on a store. */
+	private boolean storeJobsEnabled;
+
 	/** 3.12.0: a head office with seller.enabled=true (NodeOwnership.isHeadOfficeSellersSet); false on a store. */
 	private boolean headOfficeSellersEnabled;
 
@@ -141,6 +144,7 @@ public class ApplicationModeService {
 		paymentMethodEnabled = NodeOwnership.isPaymentMethodSet(environment);
 		storeSettingsEnabled = NodeOwnership.isStoreSettingsSet(environment);
 		storeCompanyInfoEnabled = NodeOwnership.isCompanyInfoSet(environment);
+		storeJobsEnabled = NodeOwnership.isStoreJobsSet(environment);
 		headOfficeSellersEnabled = NodeOwnership.isHeadOfficeSellersSet(environment);
 		headOfficeUsersEnabled = NodeOwnership.isHeadOfficeUsersSet(environment);
 		promotionNewOffersEnabled = NodeOwnership.isPromotionNewOffersSet(environment);
@@ -269,6 +273,11 @@ public class ApplicationModeService {
 	/** 3.13.0: companyinfo.enabled=true on a head office: it sends company information to its stores (page, API, copies). */
 	public boolean isStoreCompanyInfoEnabled() {
 		return storeCompanyInfoEnabled;
+	}
+
+	/** 3.14.0: storejobs.enabled=true on a head office: it sees and changes the ERP jobs of its stores (page, API, copies). */
+	public boolean isStoreJobsEnabled() {
+		return storeJobsEnabled;
 	}
 
 	/** 3.12.0: seller.enabled=true on a head office: it manages the sellers of its stores. A store asks {@link #isSellerEnabled}. */

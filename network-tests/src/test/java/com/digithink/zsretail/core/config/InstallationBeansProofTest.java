@@ -83,6 +83,9 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.12.0, the sellers from the head office: in the two new shapes "head office, sellers of the stores on" (HoSellerLists, HoSellers,
  * HoSellerHistory, HoSellerAPI) and "store, sellers from the head office" (SellerListWriter, SellersDownHandler, SellerStateAPI) only.
+ * <p>
+ * 3.14.0, storejobs.enabled: the ERP jobs of the stores (HoStoreJobs, HoStoreJobActions, HoStoreJobHistory, HoStoreJobAPI) decided by
+ * it (STORE_JOBS), in the new shape "head office, ERP jobs of the stores on" only.
  */
 class InstallationBeansProofTest {
 
@@ -90,7 +93,7 @@ class InstallationBeansProofTest {
 	static final List<String> ERP_CONDITIONS = Arrays.asList("OnErpAbilityCondition", "OnErpConnectorCondition");
 
 	/** Every class and @Bean method these questions decide, by name: a lost or new annotation shows here. */
-	static final int EXPECTED_DECIDED = 228; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
+	static final int EXPECTED_DECIDED = 232; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
 	// POS: the sale tags hook, the POS service and its API; item variants (ZEN), step 9: the stores'
 	// ERP customers for the invoices read (HoErpInvoiceCustomers); 3.1.1, orders to the head office: the API, the
 	// service, the status writer, the draft index (store); the reception and admin APIs, the service, the posting
@@ -172,7 +175,7 @@ class InstallationBeansProofTest {
 	// 3.13.0, the users of the stores from the head office: its list, its rules, its history, its API (HEAD_OFFICE_USERS), the store's
 	// writer, switch-off, events, handler and state API (USERS_FROM_HEAD_OFFICE) (218 to 227)
 	// 3.14.0, the ERP jobs of the stores from the head office: the handler of a linked store (StoreJobsDownHandler,
-	// LINKED_TO_HEAD_OFFICE) (227 to 228)
+	// LINKED_TO_HEAD_OFFICE) (227 to 228); its side of them: the link, the actions, the history, the API (STORE_JOBS) (228 to 232)
 
 	/** True for an annotation whose condition is an installation question (a class of config, not an ERP one). */
 	static boolean isQuestion(Annotation annotation) {
@@ -342,6 +345,7 @@ class InstallationBeansProofTest {
 		environments.put("head office, settings of the stores on", headOffice("storesettings.enabled=true")); // 3.12.0
 		environments.put("head office, sellers of the stores on", headOffice("seller.enabled=true")); // 3.12.0
 		environments.put("head office, company information of the stores on", headOffice("companyinfo.enabled=true")); // 3.13.0
+		environments.put("head office, ERP jobs of the stores on", headOffice("storejobs.enabled=true")); // 3.14.0
 		MockEnvironment sellersStore = Installations.type("store");
 		sellersStore.setProperty("seller.enabled", "true");
 		sellersStore.setProperty("ownership.sellers", "HEAD_OFFICE");

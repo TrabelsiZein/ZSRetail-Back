@@ -1,5 +1,6 @@
 -- ============================================================
--- Version 3.14.0 (in progress) — an index on the tickets waiting for the ERP, the release notes section and the version
+-- Version 3.14.0 (in progress) — an index on the tickets waiting for the ERP, the tables of the ERP jobs of the stores (a
+-- headoffice), the release notes section and the version
 -- ============================================================
 -- Deployment order (a database at 3.13.1; CHANGELOG.md, 3.14.0, "Before deployment"):
 --   1) Bring the database to 3.13.1 first (db/3.13.1/update.sql). This script stops, without changing anything, while
@@ -49,6 +50,32 @@ IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL
 		WHERE status = ''COMPLETED'' AND synchronization_status <> ''TOTALLY_SYNCHED''');
 GO
 -- <<< section erp-waiting
+
+-- >>> section ho-store-jobs
+-- The ERP jobs of the stores seen and changed from a headoffice (storejobs.enabled; docs/modules/store-jobs.md). A headoffice only
+-- (guarded by ho_store); a store has nothing to add. Hibernate's form (HoStoreJobTablesTest).
+-- The last order of each value (on or off, schedule) of each job of each store: no row at the beginning, nothing is sent.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_store_job_order', N'U') IS NULL
+	create table ho_store_job_order (id bigint identity not null, order_code varchar(64) not null, revision bigint not null, sent_at datetime2 not null, sent_by nvarchar(255) not null, store_id bigint not null, order_value varchar(64) not null, primary key (id));
+GO
+IF OBJECT_ID(N'ho_store_job_order', N'U') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sys.indexes
+		WHERE name = N'uk_ho_store_job_order' AND object_id = OBJECT_ID(N'ho_store_job_order'))
+	alter table ho_store_job_order add constraint uk_ho_store_job_order unique (store_id, order_code);
+GO
+-- What each store last told: its jobs and their last run, the documents waiting, the memory of its Tomcat. One row per store.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_store_job_report', N'U') IS NULL
+	create table ho_store_job_report (store_id bigint not null, mark varchar(16), memory_at datetime2, memory_max_mb bigint, memory_used_mb bigint, report nvarchar(MAX), reported_at datetime2, waiting varchar(1000), waiting_at datetime2, primary key (store_id));
+GO
+-- The history: one row per action, with what each store was sent.
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL AND OBJECT_ID(N'ho_store_job_change', N'U') IS NULL
+	create table ho_store_job_change (id bigint identity not null, action varchar(20) not null, changed_at datetime2 not null, changed_by nvarchar(255) not null, from_store nvarchar(50), gap_minutes int, job varchar(64), schedule varchar(64), stores nvarchar(MAX) not null, primary key (id));
+GO
+IF OBJECT_ID(N'ho_store', N'U') IS NOT NULL
+	PRINT N'3.14.0 ho-store-jobs: the tables ho_store_job_order, ho_store_job_report and ho_store_job_change are there.';
+ELSE
+	PRINT N'3.14.0 ho-store-jobs: nothing to add on a store.';
+GO
+-- <<< section ho-store-jobs
 
 -- >>> section release-notes
 -- What the application shows of 3.14.0 (French), written again at each run. Empty until a step tells the users something:

@@ -28,6 +28,11 @@ public enum ErpSyncJobType {
 	 * 3.1.1: the stores' orders posted into the ERP as sales orders (a head office with headoffice.storeorders.post=ERP,
 	 * ErpStoreOrderPosting).
 	 */
-	POST_STORE_ORDERS
+	POST_STORE_ORDERS;
+
+	/** 3.14.0: it sends documents to the ERP: a head office turns it on in a store only once confirmed, and never copies it. */
+	public boolean isExport() {
+		return this == EXPORT_TICKETS || this == EXPORT_RETURNS || this == EXPORT_SESSIONS || this == POST_STORE_ORDERS;
+	}
 }
 

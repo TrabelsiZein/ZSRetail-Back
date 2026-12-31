@@ -105,6 +105,9 @@ public class InstallationSummary {
 		if (NodeOwnership.isCompanyInfoSet(env)) {
 			line.add("company information of the stores on"); // 3.13.0: off says nothing
 		}
+		if (NodeOwnership.isStoreJobsSet(env)) {
+			line.add("ERP jobs of the stores on"); // 3.14.0: off says nothing
+		}
 		if (NodeOwnership.isPromotionNewOffersSet(env)) {
 			line.add("new promotion offers on"); // 3.12.0: off says nothing
 		}

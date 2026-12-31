@@ -29,6 +29,7 @@ import com.digithink.zsretail.headoffice.security.StoreApiKeyFilter;
 import com.digithink.zsretail.headoffice.seller.HoSellerLists;
 import com.digithink.zsretail.headoffice.storeuser.HoStoreUserLists;
 import com.digithink.zsretail.headoffice.service.StoreService;
+import com.digithink.zsretail.headoffice.storejob.HoStoreJobs;
 import com.digithink.zsretail.headoffice.storesetting.HoCompanyInfos;
 import com.digithink.zsretail.headoffice.storesetting.HoStoreSettings;
 
@@ -80,6 +81,10 @@ public class HeadOfficeHeartbeatAPI {
 	/** 3.13.0: the company information sent to the stores; null without companyinfo.enabled=true: nothing asked, nothing told. */
 	@Autowired(required = false)
 	private HoCompanyInfos companyInfos;
+
+	/** 3.14.0: the ERP jobs of the stores; null without storejobs.enabled=true: nothing asked, nothing told, nothing kept. */
+	@Autowired(required = false)
+	private HoStoreJobs storeJobs;
 
 	/** 3.12.0: the sellers of the stores; null without seller.enabled=true: the stores that ask for them are told so. */
 	@Autowired(required = false)
@@ -168,6 +173,11 @@ public class HeadOfficeHeartbeatAPI {
 		if (companyInfos != null) {
 			companyInfos.reported(store.getId(), body == null ? null : body.getCompanyInfo());
 			answer.setCompanyInfo(companyInfos.answer(store.getId()));
+		}
+		// 3.14.0: the same for the ERP jobs, with the documents waiting and the memory
+		if (storeJobs != null) {
+			storeJobs.reported(store.getId(), body == null ? null : body.getStoreJobs(), body == null ? null : body.getMemory());
+			answer.setStoreJobs(storeJobs.answer(store.getId()));
 		}
 		return answer;
 	}

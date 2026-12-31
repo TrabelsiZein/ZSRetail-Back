@@ -111,6 +111,9 @@ import com.digithink.zsretail.erp.api.ErpAbility;
  * <p>
  * Company information sent to the stores (3.13.0): {@code companyinfo.enabled}, the same ({@link #isCompanyInfoSet}).
  * <p>
+ * ERP jobs of the stores seen and changed from the head office (3.14.0): {@code storejobs.enabled}, the same
+ * ({@link #isStoreJobsSet}).
+ * <p>
  * Sellers (3.7.0): {@code seller.enabled}, on a store its sellers module ({@link #isSellerSet}); on a head office, since 3.12.0,
  * the sellers managed there for its stores ({@link #isHeadOfficeSellersSet}).
  * <p>
@@ -198,6 +201,8 @@ public final class NodeOwnership {
 	public static final String STORE_SETTINGS_KEY = "storesettings.enabled";
 	/** 3.13.0: a head office that sends company information to its stores (true), or not (false, absent or blank). */
 	public static final String COMPANY_INFO_KEY = "companyinfo.enabled";
+	/** 3.14.0: a head office that sees and changes the ERP jobs of its stores (true), or not (false, absent or blank). */
+	public static final String STORE_JOBS_KEY = "storejobs.enabled";
 	/** 3.12.0: the new promotion offers may be created and changed here (true), or not (false, absent or blank: the default). */
 	public static final String PROMOTION_NEW_OFFERS_KEY = "promotion.new-offers.enabled";
 	/**
@@ -748,6 +753,29 @@ public final class NodeOwnership {
 	private static final Set<String> COMPANY_INFO_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
 	/**
+	 * 3.14.0, the ERP jobs of the stores (docs/modules/store-jobs.md): read as {@link #isStoreSettingsSet}. A store never reads it:
+	 * false there. Also used by {@link Installation#STORE_JOBS}.
+	 */
+	public static boolean isStoreJobsSet(PropertyResolver env) {
+		String raw = env.getProperty(STORE_JOBS_KEY);
+		String value = raw == null ? "" : raw.trim();
+		if (value.isEmpty() || "false".equalsIgnoreCase(value) || nodeTypeOf(env) != NodeType.HEAD_OFFICE) {
+			return false;
+		}
+		if (!"true".equalsIgnoreCase(value)) {
+			if (STORE_JOBS_WARNED.add(raw)) {
+				org.apache.logging.log4j.LogManager.getLogger(NodeOwnership.class).warn("ERP jobs of the stores: {}='{}' is neither"
+						+ " true nor false: this head office does not follow them", STORE_JOBS_KEY, raw);
+			}
+			return false;
+		}
+		return true;
+	}
+
+	/** The wrong values of storejobs.enabled already warned about (one WARN each). */
+	private static final Set<String> STORE_JOBS_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/**
 	 * 3.7.0, sellers (docs/modules/sellers.md): seller.enabled, trimmed and case-insensitive. Absent or blank: false (the
 	 * module does nothing). Any value other than true or false is one WARN naming the key and the module off. Never a startup
 	 * stop. False on a head office, which never sells: there the key is {@link #isHeadOfficeSellersSet}'s. Also used by
@@ -1026,6 +1054,7 @@ public final class NodeOwnership {
 		isPaymentMethodSet(env); // 3.12.0: the same
 		isStoreSettingsSet(env); // 3.12.0: the same
 		isCompanyInfoSet(env); // 3.13.0: the same
+		isStoreJobsSet(env); // 3.14.0: the same
 		isPromotionNewOffersSet(env); // 3.12.0: the same
 		if (headOffice) {
 			checkWholeSeconds(env, OFFLINE_AFTER_KEY);

@@ -93,6 +93,7 @@ final class AdminLabels {
 		r.put("read:admin-general-setup", "Configuration générale");
 		r.put("read:admin-headoffice-sellers", "Vendeurs des magasins (consulter)");
 		r.put("read:admin-headoffice-store-company-info", "Informations société des magasins (consulter)");
+		r.put("read:admin-headoffice-store-jobs", "Tâches ERP des magasins (consulter)");
 		r.put("read:admin-headoffice-store-orders", "Commandes des magasins (consulter)");
 		r.put("read:admin-headoffice-store-settings", "Réglages des magasins (consulter)");
 		r.put("read:admin-headoffice-store-users", "Utilisateurs des magasins (consulter)");
@@ -161,6 +162,7 @@ final class AdminLabels {
 		r.put("write:admin-data-import", "Import données (exécuter)");
 		r.put("write:admin-headoffice-sellers", "Vendeurs des magasins (modifier, valider)");
 		r.put("write:admin-headoffice-store-company-info", "Informations société des magasins (modifier, renvoyer)");
+		r.put("write:admin-headoffice-store-jobs", "Tâches ERP des magasins (modifier, renvoyer, copier)");
 		r.put("write:admin-headoffice-store-orders", "Commandes des magasins (poster, rejeter, relancer)");
 		r.put("write:admin-headoffice-store-settings", "Réglages des magasins (modifier, renvoyer)");
 		r.put("write:admin-headoffice-store-users", "Utilisateurs des magasins (modifier, valider)");

@@ -2,11 +2,11 @@
 
 A headoffice sees the ERP jobs of its stores (on or off, schedule, last run and its result, documents waiting) and changes them. The
 store may still change them on its own page: **the last change wins**, nothing is locked. Hidden without `storejobs.enabled=true` at
-the headoffice (step 3); a store has no line to write.
+the headoffice (absent: false): no address, no right, and the stores are not asked for their jobs. A store has no line to write.
 
-Built: step 1 (the store's own jobs, `erp-sync.md`, "A job changed while jobs run") and step 2 (this page: the store tells its jobs and
-applies the orders). **Not built yet**: the headoffice's tables, API and switch (3), its page (4), the Stores page (5), "Run now" from
-there (6). Until step 3 no headoffice asks for the jobs: a store tells nothing and counts nothing.
+Built: step 1 (the store's own jobs, `erp-sync.md`, "A job changed while jobs run"), step 2 (the store tells its jobs and applies the
+orders) and step 3 (the headoffice: its tables, API, rights and switch). **Not built yet**: its page (4), the Stores page (5), "Run now"
+from there (6).
 
 ## The rules
 
@@ -70,7 +70,74 @@ its rows locked to its end), 5 seconds at most, left out when it fails. The tick
 **Memory**: `memory` `{usedMb, maxMb}` in every heartbeat, asked for or not: the Java heap of the store's Tomcat, what `-Xmx` limits (not
 the whole process). For the Stores page (step 5).
 
+## The headoffice
+
+### The tables (`db/3.14.0/update.sql`, section `ho-store-jobs`; a headoffice only)
+
+| Table | One row per | Holds |
+|---|---|---|
+| `ho_store_job_order` | store and code (`EXPORT_TICKETS.enabled`) | the last value sent, its revision, when, by whom. Empty at the beginning |
+| `ho_store_job_report` | store | what it told: its jobs and runs (JSON, with its mark), the documents waiting, the memory, each with its hour |
+| `ho_store_job_change` | action | who, when, the action, the job, the schedule asked for, the gap, the store copied, and the stores (JSON: each with the values it was sent; an export turned on: the documents it had waiting) |
+
+A heartbeat without `mark` keeps the jobs known and writes the documents waiting and the memory only. The memory is kept only where the
+switch is on.
+
+### The API `/admin/headoffice/store-jobs`
+
+Rights, given to ADMIN with the switch only: `read:admin-headoffice-store-jobs`, `write:admin-headoffice-store-jobs` (it reads too).
+`GET /config`: `storeJobsEnabled`. A target is `storeId`, or `allStores: true`: every active store that has the job.
+
+| Address | Body | What |
+|---|---|---|
+| `GET` | | every store: its state, its jobs, the last run and its result, the documents waiting, the memory |
+| `GET /history` | `page, size, from, to, action, by, job, store` | the actions, the last one first |
+| `PUT /{job}/enabled` | target, `enabled`, `confirmed` | on or off; the schedule stays |
+| `PUT /{job}/schedule` | target, `schedule`, `gapMinutes` | the schedule; on or off stays |
+| `POST /{job}/enabled/send-again`, `POST /{job}/schedule/send-again` | target, `confirmed` | the last value sent to each store, once more |
+| `POST /copy` | `fromStoreId`, `storeId` | on or off and the schedule of each job both stores have, as the first one last told them. **Never an export**; the hours are copied as they are |
+
+A write answers `{sent, skipped, stores}`: each store with its values, the active stores left out and why, and the new list. One write
+at a time; refused, nothing is sent nor written in the history. A value the store already has is sent too: what it told may be 3 minutes
+old, and it changes nothing there.
+
+**An export is turned on only once confirmed** (`EXPORT_TICKETS`, `EXPORT_RETURNS`, `EXPORT_SESSIONS`, `POST_STORE_ORDERS`), for one store,
+for all, and when "on" is sent again. Without `confirmed: true`: 409 `CONFIRM_EXPORT` `{job, documents, stores: [{storeId, code, name,
+enabled, schedule, waiting, waitingAt}]}`. `documents` is the sum of what the stores last counted; `waiting` null: not counted (always so
+for `POST_STORE_ORDERS`), so the sum may be too small. Turning one off, or changing its schedule, asks nothing.
+
+**One schedule for every store** (`ScheduleSpread`, the stores by code):
+
+| Schedule asked for | What each store gets |
+|---|---|
+| an hour of the day (`0 20 2 * * *`) | the gap after the store before it: 02:20, 02:30, 02:40... 10 minutes without `gapMinutes`, 0 to 720 |
+| the same, on some days only (`0 0 23 * * 0`) | the same, but never after midnight, which would be another day: `GAP_TOO_LARGE` with the largest gap that fits |
+| every hour, or some hours, at one minute (`0 0 * * * *`) | evenly over the 60 minutes, from the minute asked for: 3 stores, :00, :20, :40. The gap is not used |
+| a step or several minutes (`0 */15 * * * *`) | the same for all |
+
+The history keeps the schedule asked for and the hour of each store.
+
+Refusals `{error, code, params}`, 403 `FORBIDDEN` `{right}`:
+
+| Code | When |
+|---|---|
+| `TARGET_REQUIRED`, `WRONG_VALUE`, `WRONG_SCHEDULE`, `WRONG_GAP`, `GAP_TOO_LARGE`, `SAME_STORE` (400) | the request |
+| `UNKNOWN_STORE`, `UNKNOWN_JOB` (404) | |
+| `STORE_INACTIVE`, `NOT_CONNECTED`, `TOO_OLD`, `NOT_TOLD`, `NO_ERP`, `JOB_ABSENT`, `NEVER_SENT` (409) | one store: it cannot be sent this. Every store: it is in `skipped` with this reason (an inactive one is not named) |
+| `NO_STORE` `{job, skipped}`, `NOTHING_TO_COPY`, `CONFIRM_EXPORT` (409) | |
+
+### The state of a store
+
+`NOT_CONNECTED` (never called), `TOO_OLD` (before 3.14.0), `NOT_TOLD` (at its next heartbeats), `NO_ERP`; then, of its orders:
+`REFUSED`, `DIFFERENT` (the store changed one since), `WAITING` (not received yet), `UP_TO_DATE` (all applied, or none ever sent), the
+first one that is true. Each job has its two orders (`enabledOrder`, `scheduleOrder`: value, when, by whom, `APPLIED` / `WAITING` /
+`REFUSED` with its reason / `DIFFERENT`), null when none was sent. `schedulerOn` false: `erp.sync.enabled` is not true in the store's
+file, no job runs by itself there.
+
 ## The code
 
-`StoreJobsDownHandler` on `SentValuesDownHandler` (shared with the settings and the company information), on every linked store.
-Tests: `StoreJobsRoundTripTest` (network-tests), `JobScheduleTest`, `ZZDataInitializerErpJobsTest`.
+The store: `StoreJobsDownHandler` on `SentValuesDownHandler` (shared with the settings and the company information), on every linked store.
+The headoffice, package `headoffice.storejob`: `HoStoreJobs` (the link: what is told, the orders), `HoStoreJobActions` (what may be done),
+`HoStoreJobHistory`, `StoreJobsState`, `HoStoreJobAPI`.
+Tests: `StoreJobsRoundTripTest` (network-tests, both sides real), `HoStoreJobAPITest`, `ScheduleSpreadTest`, `HoStoreJobTablesTest`
+(headoffice), `JobScheduleTest`, `ZZDataInitializerErpJobsTest`.

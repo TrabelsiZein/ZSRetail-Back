@@ -83,6 +83,29 @@ class HeadOfficeContextTest {
 		});
 	}
 
+	@Test
+	@DisplayName("The ERP jobs of the stores: storejobs.enabled=true, the seven addresses and the stores' pull; without it: no address"
+			+ " (404), no bean, nothing to pull")
+	void erpJobsOfTheStores() {
+		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
+			assertEquals(7, storeJobAddresses(context));
+			assertEquals(1, context.getBeansOfType(DownDomainProvider.class).values().stream()
+					.filter(provider -> provider.getDomain() == DataDomain.STORE_JOBS).count());
+		}, "storejobs.enabled=true");
+		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
+			assertEquals(0, storeJobAddresses(context));
+			assertEquals(0, context.getBeansOfType(DownDomainProvider.class).values().stream()
+					.filter(provider -> provider.getDomain() == DataDomain.STORE_JOBS).count());
+			assertEquals(0, context.getBeanNamesForType(com.digithink.zsretail.headoffice.storejob.HoStoreJobs.class).length);
+		});
+	}
+
+	private static long storeJobAddresses(ConfigurableApplicationContext context) {
+		return context.getBeansOfType(RequestMappingHandlerMapping.class).values().stream()
+				.flatMap(all -> all.getHandlerMethods().keySet().stream()).filter(mapping -> mapping.getPatternsCondition()
+						.getPatterns().stream().anyMatch(address -> address.startsWith("/admin/headoffice/store-jobs"))).count();
+	}
+
 	private static long companyInfoAddresses(ConfigurableApplicationContext context) {
 		return context.getBeansOfType(RequestMappingHandlerMapping.class).values().stream()
 				.flatMap(all -> all.getHandlerMethods().keySet().stream()).filter(mapping -> mapping.getPatternsCondition()

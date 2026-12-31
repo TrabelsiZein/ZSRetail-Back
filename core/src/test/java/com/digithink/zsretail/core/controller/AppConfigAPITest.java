@@ -86,7 +86,8 @@ class AppConfigAPITest {
 			"cashCountInput", "cashDenominations", // 3.11.0
 			"itemDiscountEnabled", "paymentMethodEnabled", "storeSettingsEnabled", "headOfficeSellersEnabled", "headOfficeUsersEnabled",
 			"posPageMinimum", "promotionNewOffers", // 3.12.0
-			"posGroupVariants", "storeCompanyInfoEnabled"); // 3.13.0
+			"posGroupVariants", "storeCompanyInfoEnabled", // 3.13.0
+			"storeJobsEnabled"); // 3.14.0
 
 	private static final String L = "LOCAL";
 	private static final String HO = "HEAD_OFFICE";
@@ -627,6 +628,15 @@ class AppConfigAPITest {
 				"true"), true, true).isStoreCompanyInfoEnabled());
 		assertFalse(config(new MockEnvironment().withProperty("companyinfo.enabled", "true"), true, true)
 				.isStoreCompanyInfoEnabled(), "a store");
+	}
+
+	@Test
+	@DisplayName("3.14.0: storeJobsEnabled true only on a head office with storejobs.enabled=true")
+	void storeJobsEnabled() throws Exception {
+		assertFalse(headOffice().isStoreJobsEnabled(), "no line");
+		assertTrue(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("storejobs.enabled", "true"),
+				true, true).isStoreJobsEnabled());
+		assertFalse(config(new MockEnvironment().withProperty("storejobs.enabled", "true"), true, true).isStoreJobsEnabled(), "a store");
 	}
 
 	@Test

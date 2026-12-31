@@ -260,6 +260,11 @@ PUT /admin/headoffice/store-settings/{code} | - | write:admin-headoffice-store-s
 POST /admin/headoffice/store-settings/{code}/send-again | - | write:admin-headoffice-store-settings
 PUT /admin/headoffice/store-company-info | - | write:admin-headoffice-store-company-info
 POST /admin/headoffice/store-company-info/{code}/send-again | - | write:admin-headoffice-store-company-info
+PUT /admin/headoffice/store-jobs/{job}/enabled | - | write:admin-headoffice-store-jobs
+PUT /admin/headoffice/store-jobs/{job}/schedule | - | write:admin-headoffice-store-jobs
+POST /admin/headoffice/store-jobs/{job}/enabled/send-again | - | write:admin-headoffice-store-jobs
+POST /admin/headoffice/store-jobs/{job}/schedule/send-again | - | write:admin-headoffice-store-jobs
+POST /admin/headoffice/store-jobs/copy | - | write:admin-headoffice-store-jobs
 POST /admin/headoffice/store-orders/{id}/mark-posted | - | write:admin-headoffice-store-orders
 POST /admin/headoffice/store-orders/{id}/reject | - | write:admin-headoffice-store-orders
 POST /admin/headoffice/store-orders/{id}/retry | - | write:admin-headoffice-store-orders

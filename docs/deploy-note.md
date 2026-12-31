@@ -413,6 +413,18 @@ Aramex and Glovo, as written in Moyens de paiement, comma separated.
 **An installation at 3.11.0 or 3.12.0 goes straight to 3.13.1**: the scripts of the table below in order, then only the 3.13.1 WAR and the 3.13.1 front. The steps of
 "Upgrade from 3.12.0 to 3.13.0" above apply, but step 5: a licence of before still valid stays.
 
+## Upgrade from 3.13.1 to 3.14.0 (in progress: the ERP jobs of the stores)
+
+1. **The script before the WAR**: `db/3.14.0/update.sql`, on the headoffice and on each store. A database that received it before the version
+   is closed runs it again (it may run again): the headoffice's tables of the ERP jobs came with a later step.
+2. **On a new store database every ERP export is off, also for EMTOP and Happyness.** Before 3.14.0 the exports of the returns and of the
+   sessions were on at the first start; now all the jobs are off. After each installation, and after a store's database is made again, turn on
+   by hand the exports the customer uses (tickets, returns, sessions) and check their schedule: until then nothing reaches the ERP. A
+   database that exists keeps its jobs as they are.
+3. The ERP jobs of the stores, from the headoffice: hidden by default. `storejobs.enabled=true` in the headoffice's outside file shows them
+   (its page comes with a later step); nothing in the stores, which must be at 3.14.0. No customer's file has the line yet. Turning on an
+   export from there sends every document waiting in the store: read the number before confirming (`modules/store-jobs.md`).
+
 ### From an older version: the scripts to run
 
 Read `SELECT version FROM APP_VERSION` first, never the version one remembers. Then run each script of the row, **in this order, none left out**

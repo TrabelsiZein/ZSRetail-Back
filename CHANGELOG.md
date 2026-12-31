@@ -8,11 +8,18 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 First topic: the ERP jobs of the stores managed from the headoffice.
 
+### Features
+- **The headoffice sees and changes the ERP jobs of its stores** (`docs/modules/store-jobs.md`; its API, the page comes next). Hidden without
+  `storejobs.enabled=true`. For each store: its jobs, the last run and its result, the documents waiting, the memory. A job is turned on or off, or planned,
+  for one store or for all those that have it: an hour of the day with a gap between the stores (10 minutes), an hourly job spread over the 60 minutes. The
+  last order can be sent again, and the jobs of another store copied, never its exports. **An export is turned on only once confirmed**, with the stores and
+  the number of documents that will leave. One line of history per action. Two rights: `read:` and `write:admin-headoffice-store-jobs`.
+
 ### Enhancements
 - **A change of an ERP job is in the events**: turned on or off, or its schedule changed, before and after (`ERP_JOB_CHANGED`, "Tâche ERP modifiée",
   Notable), one event for each value that really changes. Never the runs. Needs `eventlog.enabled`, as every event.
-- **A store tells its ERP jobs to its headoffice and applies the changes sent from there** (`docs/modules/store-jobs.md`; the headoffice's side comes
-  with the next steps: until then nothing is told). On or off, schedule, last run, with the heartbeat and only when something changed; the documents
+- **A store tells its ERP jobs to its headoffice and applies the changes sent from there** (`docs/modules/store-jobs.md`; nothing is told
+  while the headoffice does not ask). On or off, schedule, last run, with the heartbeat and only when something changed; the documents
   waiting for each export every time. A change from the headoffice is the store's own locked change, its event says "par le headoffice"; one that
   cannot be applied is refused with its reason; the same one twice changes nothing. The store's page still changes a job: the last change wins.
 - The heartbeat has the memory of the store's Tomcat (used and maximum, MB), to be shown on the Stores page.
@@ -28,7 +35,11 @@ First topic: the ERP jobs of the stores managed from the headoffice.
 ### DB script
 - `db/3.14.0/update.sql`: the version check (3.13.1 / 3.14.0), an empty `release-notes` section and `APP_VERSION` 3.14.0.
   Section `erp-waiting`: the filtered index `ix_sales_header_erp_waiting` (the tickets waiting for the ERP).
+  Section `ho-store-jobs`, a headoffice only: the tables `ho_store_job_order`, `ho_store_job_report` and `ho_store_job_change`.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
+
+### Config
+- `storejobs.enabled` (headoffice, false by default): the ERP jobs of the stores.
 
 ### Build
 - Version 3.14.0 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.14.0`.

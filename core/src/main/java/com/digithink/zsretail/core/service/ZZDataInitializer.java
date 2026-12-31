@@ -514,6 +514,12 @@ public class ZZDataInitializer {
 	/** 3.13.0: changing the company information of the stores, sending it again. */
 	public static final String STORE_COMPANY_WRITE_PERMISSION = "write:admin-headoffice-store-company-info";
 
+	/** 3.14.0, a head office with storejobs.enabled=true: the page "Tâches ERP des magasins". */
+	public static final String STORE_JOBS_READ_PERMISSION = "read:admin-headoffice-store-jobs";
+
+	/** 3.14.0: changing the ERP jobs of the stores, sending a change again, copying the jobs of another store. */
+	public static final String STORE_JOBS_WRITE_PERMISSION = "write:admin-headoffice-store-jobs";
+
 	/**
 	 * A head office's ADMIN permissions: every head office page, the stores' orders when it takes them, "Ajuster le CMP"
 	 * when it keeps its own stock (headoffice.stock.enabled true).
@@ -542,6 +548,11 @@ public class ZZDataInitializer {
 		if (applicationModeService.isStoreCompanyInfoEnabled()) {
 			permissions.add(STORE_COMPANY_READ_PERMISSION);
 			permissions.add(STORE_COMPANY_WRITE_PERMISSION);
+		}
+		// 3.14.0: the ERP jobs of the stores, checked by their API (HoStoreJobAPI)
+		if (applicationModeService.isStoreJobsEnabled()) {
+			permissions.add(STORE_JOBS_READ_PERMISSION);
+			permissions.add(STORE_JOBS_WRITE_PERMISSION);
 		}
 		// 3.12.0: the sellers of the stores, checked by their API (HoSellerAPI)
 		if (applicationModeService.isHeadOfficeSellersEnabled()) {

@@ -162,6 +162,10 @@ public enum Installation {
 	COMPANY_INFO("A head office that sends company information to its stores: companyinfo.enabled=true.",
 			NodeOwnership::isCompanyInfoSet),
 
+	/** 3.14.0: a head office that sees and changes the ERP jobs of its stores (storejobs.enabled=true). */
+	STORE_JOBS("A head office that sees and changes the ERP jobs of its stores: storejobs.enabled=true.",
+			NodeOwnership::isStoreJobsSet),
+
 	/**
 	 * 3.12.0: where the payment methods and their accepted tickets have an API: every store, and a head office that manages them. A
 	 * head office without the switch answers 404, as before 3.12.0.

@@ -413,4 +413,10 @@ public class AppConfigDTO {
 	 * false: nothing shown.
 	 */
 	private boolean storeCompanyInfoEnabled;
+
+	/**
+	 * 3.14.0: true on a head office with storejobs.enabled=true: it sees and changes the ERP jobs of its stores (the page "Tâches ERP
+	 * des magasins"). False elsewhere, always on a store, and a missing field (an older backend) reads as false: nothing shown.
+	 */
+	private boolean storeJobsEnabled;
 }

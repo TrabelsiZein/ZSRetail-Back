@@ -57,7 +57,6 @@ import com.digithink.zsretail.core.eventlog.service.AdminEvents;
 import com.digithink.zsretail.core.link.dto.CopiesDownAnswerDTO;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatAnswerDTO;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
-import com.digithink.zsretail.core.link.dto.StoreSettingDTO;
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.ReturnHeader;
 import com.digithink.zsretail.core.model.SalesHeader;
@@ -74,9 +73,9 @@ import com.digithink.zsretail.core.support.InMemoryEventLog;
 import com.digithink.zsretail.core.support.JpaContext;
 import com.digithink.zsretail.core.support.TestModes;
 import com.digithink.zsretail.headoffice.model.Store;
+import com.digithink.zsretail.headoffice.repository.StoreRepository;
 import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
-import com.digithink.zsretail.headoffice.service.DownDomainProvider;
-import com.digithink.zsretail.headoffice.service.StoreTargets;
+import com.digithink.zsretail.headoffice.storejob.HoStoreJobActions.Form;
 import com.digithink.zsretail.store.erp.service.ReturnExportService;
 import com.digithink.zsretail.store.erp.service.SessionExportService;
 import com.digithink.zsretail.store.erp.service.TicketExportService;
@@ -95,39 +94,22 @@ import com.digithink.zsretail.store.holink.service.LinkExchangeLog;
 import com.digithink.zsretail.store.holink.service.StoreJobsDownHandler;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 /**
- * 3.14.0, step 2: the ERP jobs of a store told to its head office, and the head office's orders applied. The store is real, on its
- * own H2 database: heartbeat, puller, handler, the jobs' service and its events, the exports' counts. Of the head office, the feed is
- * real; the orders and the heartbeat's answer are this test's (its tables are step 3).
+ * 3.14.0: the ERP jobs of a store told to its head office, and the head office's orders applied. Both are real, each on its own H2
+ * database. The store: heartbeat, puller, handler, the jobs' service and its events, the exports' counts. The head office: the feed,
+ * its tables, what it keeps of a heartbeat and answers, its API (step 3).
  */
 class StoreJobsRoundTripTest {
 
-	private static final ObjectMapper JSON = new ObjectMapper();
+	private static final ObjectMapper JSON = new ObjectMapper().registerModule(new JavaTimeModule());
 	private static final String HOURLY = "0 0 * * * *";
 	private static final String NIGHTLY = "0 20 2 * * *";
 
-	/** The head office's orders, one row per code. */
-	static class Orders implements DownDomainProvider {
-		private final Map<String, StoreSettingDTO> rows = new LinkedHashMap<>();
-
-		@Override
-		public DataDomain getDomain() {
-			return DataDomain.STORE_JOBS;
-		}
-
-		@Override
-		public Map<String, JsonNode> load(Store store, List<String> codes) {
-			return codes.stream().filter(rows::containsKey).collect(Collectors.toMap(code -> code, code -> JSON.valueToTree(rows.get(code))));
-		}
-
-		@Override
-		public Map<String, StoreTargets> currentTargets() {
-			return rows.keySet().stream().collect(Collectors.toMap(code -> code, code -> StoreTargets.all()));
-		}
-	}
-
-	private static final Orders orders = new Orders();
+	private static final CurrentUserProvider users = mock(CurrentUserProvider.class);
+	/** The store, as its head office knows it. */
+	private static Store registered;
 	private static final InMemoryEventLog journal = new InMemoryEventLog();
 	/** The two databases: made once (a schema takes seconds), emptied before each test. */
 	private static AnnotationConfigApplicationContext office;
@@ -142,7 +124,6 @@ class StoreJobsRoundTripTest {
 	private boolean older;
 	private boolean erp = true;
 	private boolean broken;
-	private String mark;
 	private HeadOfficeHeartbeatDTO.StoreJobs known;
 	private StoreJobsDownHandler handler;
 	private HeartbeatJob heartbeat;
@@ -152,7 +133,18 @@ class StoreJobsRoundTripTest {
 		Map<String, Object> file = new HashMap<>();
 		file.put("node.type", "HEAD_OFFICE");
 		file.put("headoffice.supply.source", "NONE");
-		office = JpaContext.start("jobs_office" + unique(), "headoffice", file, orders, CopiesDownFeed.class);
+		file.put("storejobs.enabled", "true");
+		office = JpaContext.start("jobs_office" + unique(), "headoffice", file, users, CopiesDownFeed.class, HoStoreJobs.class,
+				HoStoreJobActions.class, HoStoreJobHistory.class, HoStoreJobAPI.class);
+		when(users.getCurrentUserName()).thenReturn("zen");
+		when(users.currentUserHasPermission(any())).thenReturn(true);
+		registered = new Store();
+		registered.setCode("S1");
+		registered.setName("Store 1");
+		registered.setApiKeyHash("hash");
+		registered.setAppVersion("3.14.0");
+		registered.setLastContact(LocalDateTime.now());
+		registered = office.getBean(StoreRepository.class).save(registered);
 		file = new HashMap<>();
 		file.put("node.type", "STORE");
 		file.put("headoffice.url", "http://ho/api");
@@ -163,9 +155,9 @@ class StoreJobsRoundTripTest {
 
 	@BeforeEach
 	void setUp() {
-		orders.rows.clear();
 		journal.rows.clear();
-		empty(office, "ho_down_change", "ho_down_sequence");
+		empty(office, "ho_down_change", "ho_down_sequence", "ho_store_job_order", "ho_store_job_report", "ho_store_job_change");
+		empty(context, "sales_header", "return_header", "cashier_session");
 		newDatabase();
 		context.getBean(JdbcTemplate.class).update("UPDATE erp_sync_job SET created_at = ?", LocalDateTime.now().minusYears(1));
 	}
@@ -274,10 +266,9 @@ class StoreJobsRoundTripTest {
 					if (!older) {
 						if (told.getStoreJobs() != null && told.getStoreJobs().getMark() != null) {
 							known = told.getStoreJobs();
-							mark = known.getMark();
 						}
-						answer.setStoreJobs(new HeadOfficeHeartbeatAnswerDTO.StoreSettings(
-								office.getBean(CopiesDownFeed.class).lastVersion(DataDomain.STORE_JOBS), mark));
+						office.getBean(HoStoreJobs.class).reported(registered.getId(), told.getStoreJobs(), told.getMemory());
+						answer.setStoreJobs(office.getBean(HoStoreJobs.class).answer(registered.getId()));
 					}
 					return withSuccess(JSON.writeValueAsString(answer), MediaType.APPLICATION_JSON).createResponse(request);
 				});
@@ -285,15 +276,12 @@ class StoreJobsRoundTripTest {
 		when(setup.findValueByCode("DEFAULT_LOCATION")).thenReturn("S1");
 		HeadOfficeClient real = spy(new HeadOfficeClient(rest, setup, "http://ho/api", "k", "3.14.0", mode));
 		ReflectionTestUtils.setField(real, "storeJobs", provider(handler, StoreJobsDownHandler.class));
-		Store store = new Store();
-		store.setId(1L);
-		store.setCode("S1");
 		doAnswer(call -> {
 			if (offline) {
 				return PullAnswer.failed(HeadOfficeCallResult.failure(HeadOfficeLinkState.OFFLINE, "connection refused"));
 			}
 			pulls++;
-			CopiesDownAnswerDTO page = office.getBean(CopiesDownFeed.class).pull(store, "store_jobs", call.getArgument(1), call.getArgument(2));
+			CopiesDownAnswerDTO page = office.getBean(CopiesDownFeed.class).pull(registered, "store_jobs", call.getArgument(1), call.getArgument(2));
 			return PullAnswer.delivered(page);
 		}).when(real).pull(eq(DataDomain.STORE_JOBS), any(), anyInt());
 		return real;
@@ -308,16 +296,49 @@ class StoreJobsRoundTripTest {
 		return count;
 	}
 
-	/** An order at the head office: code, value, code, value... together. */
+	/** An order at the head office: code, value, code, value... together, sent as it is, also what its API refuses. */
 	private void order(String... pairs) {
 		new TransactionTemplate(office.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+			Map<String, String> values = new LinkedHashMap<>();
 			for (int i = 0; i < pairs.length; i += 2) {
-				StoreSettingDTO before = orders.rows.get(pairs[i]);
-				orders.rows.put(pairs[i], new StoreSettingDTO(pairs[i], pairs[i + 1],
-						Math.max(before == null ? 0 : before.getRevision() + 1, System.currentTimeMillis())));
-				office.getBean(CopiesDownFeed.class).recordChange(DataDomain.STORE_JOBS, pairs[i], StoreTargets.all());
+				values.put(pairs[i], pairs[i + 1]);
 			}
+			office.getBean(HoStoreJobs.class).lock();
+			office.getBean(HoStoreJobs.class).send(Collections.singletonMap(registered.getId(), values), "zen");
 		});
+	}
+
+	/** Every order of the store, as it receives them. */
+	private List<JsonNode> everyOrder() {
+		return new ArrayList<>(office.getBean(HoStoreJobs.class).load(registered,
+				new ArrayList<>(office.getBean(HoStoreJobs.class).currentTargets().keySet())).values());
+	}
+
+	private long revision(String code) {
+		return office.getBean(HoStoreJobs.class).load(registered, Collections.singletonList(code)).get(code).get("revision").asLong();
+	}
+
+	private JsonNode shown() {
+		return JSON.valueToTree(office.getBean(HoStoreJobAPI.class).list().getBody()).get(0);
+	}
+
+	/** The state of the last order of a job as the head office's page shows it; null without one. */
+	private String shown(String job, String order) {
+		for (JsonNode one : shown().get("jobs")) {
+			if (one.get("job").asText().equals(job)) {
+				return one.get(order).isNull() ? null : one.get(order).get("state").asText();
+			}
+		}
+		throw new AssertionError(job);
+	}
+
+	private static Form form(Boolean enabled, String schedule, boolean confirmed) {
+		Form form = new Form();
+		form.setAllStores(true);
+		form.setEnabled(enabled);
+		form.setSchedule(schedule);
+		form.setConfirmed(confirmed);
+		return form;
 	}
 
 	private List<String> events() {
@@ -431,12 +452,12 @@ class StoreJobsRoundTripTest {
 				events().get(0));
 		assertEquals("Tâche ERP « Envoi des tickets » changée par le headoffice : désactivée → activée.", events().get(1));
 		assertEquals("true", known.getValues().get("EXPORT_TICKETS.enabled"));
-		assertEquals(orders.rows.get("EXPORT_TICKETS.enabled").getRevision(), known.getReceived().get("EXPORT_TICKETS.enabled"));
+		assertEquals(revision("EXPORT_TICKETS.enabled"), known.getReceived().get("EXPORT_TICKETS.enabled"));
 		assertTrue(known.getRefused() == null || known.getRefused().isEmpty());
 
 		// The store turns it off again; the head office's order comes back: its page twice, a start, its database restored
 		service().change(tickets.getId(), null, null, false);
-		handler.apply(orders.rows.values().stream().<JsonNode>map(JSON::valueToTree).collect(Collectors.toList()), Collections.emptyList());
+		handler.apply(everyOrder(), Collections.emptyList());
 		start();
 		context.getBean(DownCursorRepository.class).deleteAll();
 		int before = pulls;
@@ -577,6 +598,50 @@ class StoreJobsRoundTripTest {
 		beat();
 		assertTrue(job(ErpSyncJobType.EXPORT_TICKETS).getEnabled());
 		assertNotNull(known);
+	}
+
+	@Test
+	@DisplayName("From the head office's API: a schedule, then an export refused until it is confirmed with its real number of tickets;"
+			+ " applied, shown so; changed by the store since: shown different; sent again: applied again")
+	void fromTheApi() {
+		SalesHeader ticket = new SalesHeader();
+		ticket.setSalesNumber("API1");
+		ticket.setStatus(TransactionStatus.COMPLETED);
+		ticket.setSynchronizationStatus(SynchronizationStatus.NOT_SYNCHED);
+		context.getBean(SalesHeaderRepository.class).save(ticket);
+		HoStoreJobAPI api = office.getBean(HoStoreJobAPI.class);
+		beat();
+		beat();
+		assertEquals("UP_TO_DATE", shown().get("state").asText());
+		assertTrue(shown().get("memory").get("usedMb").asLong() > 0);
+
+		assertEquals(200, api.schedule("EXPORT_TICKETS", form(null, NIGHTLY, false)).getStatusCodeValue());
+		assertEquals("WAITING", shown("EXPORT_TICKETS", "scheduleOrder"));
+		beat();
+		assertEquals("APPLIED", shown("EXPORT_TICKETS", "scheduleOrder"));
+		assertNull(shown("EXPORT_TICKETS", "enabledOrder"));
+		assertEquals(NIGHTLY, job(ErpSyncJobType.EXPORT_TICKETS).getCronExpression());
+		assertFalse(job(ErpSyncJobType.EXPORT_TICKETS).getEnabled(), "its schedule alone");
+
+		JsonNode refused = JSON.valueToTree(api.enabled("EXPORT_TICKETS", form(true, null, false)).getBody());
+		assertEquals("CONFIRM_EXPORT", refused.get("code").asText());
+		assertEquals(1, refused.get("params").get("documents").asInt());
+		beat();
+		assertFalse(job(ErpSyncJobType.EXPORT_TICKETS).getEnabled());
+		assertEquals(200, api.enabled("EXPORT_TICKETS", form(true, null, true)).getStatusCodeValue());
+		beat();
+		assertTrue(job(ErpSyncJobType.EXPORT_TICKETS).getEnabled());
+		assertEquals("UP_TO_DATE", shown().get("state").asText());
+
+		service().change(job(ErpSyncJobType.EXPORT_TICKETS).getId(), null, HOURLY, false);
+		beat();
+		assertEquals("DIFFERENT", shown("EXPORT_TICKETS", "scheduleOrder"));
+		assertEquals("DIFFERENT", shown().get("state").asText());
+		assertEquals(200, api.scheduleAgain("EXPORT_TICKETS", form(null, null, false)).getStatusCodeValue());
+		beat();
+		assertEquals(NIGHTLY, job(ErpSyncJobType.EXPORT_TICKETS).getCronExpression());
+		assertFalse(job(ErpSyncJobType.EXPORT_TICKETS).getEnabled(), "on or off was not sent again");
+		assertEquals("APPLIED", shown("EXPORT_TICKETS", "scheduleOrder"));
 	}
 
 	@Test
