@@ -35,6 +35,10 @@ An older database: the table of scripts of `docs/deploy-note.md` (from 3.11.0: 3
 - **A promotion or convention code longer than 20 characters is left out** of what the two connectors send, on the lines too (`promotionNo` is `""`): Business
   Central takes 20. The ticket is sent, with one warning per run naming the code (`CODE_MAX` in `ParafendriMapper` and in `ZenMapper`).
 
+- **The code of a promotion and of a convention has 20 characters at most**, what Business Central keeps: a longer one is refused when a promotion or a
+  convention is created and when a promotion's code changes, in the store and at the headoffice (`PROMOTION_CODE_TOO_LONG`, `CONVENTION_TOO_LONG` with max 20). One
+  that already has a longer code still works, and is edited and saved as long as its code stays. A store never refuses the headoffice's for it. No table changed.
+
 ### Fixes
 - **A licence of the old format (without `version`) is taken until 2027-02-28 included**, in place and at the upload: `LicenseFile.OLD_FORMAT_END`, one constant,
   no key. It is compared with the ID of before (`OldMachineId`: the rules of 3.11.0), never with the hardware's: it works also where Windows gives no hardware

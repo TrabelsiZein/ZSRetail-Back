@@ -163,6 +163,15 @@ class ConventionDownHandlerTest {
 	}
 
 	@Test
+	@DisplayName("3.13.1: a convention whose code has 30 characters is applied, never refused for its length")
+	void longCode() {
+		String code = "MINISTERE-DE-LA-SANTE-PUBLIQUE";
+		assertEquals(30, code.length());
+		assertEquals(1, handler.apply(Collections.singletonList(convention(code, "Ministère")), none()).getApplied());
+		assertEquals("Ministère", byCode(code).getName());
+	}
+
+	@Test
 	@DisplayName("3.6.0 (ZEN): the accepted payment methods come with the copy (a code unknown here kept), change, and empty again")
 	void acceptedPaymentMethods() {
 		DownApplyResult first = handler.apply(Collections.singletonList(convention("MIN", "Ministère")), none());

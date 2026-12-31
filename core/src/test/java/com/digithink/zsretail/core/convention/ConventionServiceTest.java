@@ -109,20 +109,39 @@ class ConventionServiceTest {
 	}
 
 	@Test
-	@DisplayName("The code: required, A-Z 0-9 '-' only, at most 30, unique whatever its case")
+	@DisplayName("The code: required, A-Z 0-9 '-' only, at most 20 (3.13.1), unique whatever its case")
 	void codeRules() {
 		createRefused("CONVENTION_CODE_REQUIRED", f -> f.code = "   ");
 		assertEquals("MIN 01", createRefused("CONVENTION_CODE_INVALID", f -> f.code = "min 01").getParams().get("code"));
 		createRefused("CONVENTION_CODE_INVALID", f -> f.code = "MINÉ");
 		createRefused("CONVENTION_CODE_INVALID", f -> f.code = "MIN_01");
-		ConventionException tooLong = createRefused("CONVENTION_TOO_LONG", f -> f.code = repeat('A', 31));
+		ConventionException tooLong = createRefused("CONVENTION_TOO_LONG", f -> f.code = repeat('A', 21));
 		assertEquals("code", tooLong.getParams().get("field"));
-		assertEquals(30, tooLong.getParams().get("max"));
-		bed.create(ConventionTestBed.form(repeat('A', 30)));
+		assertEquals(20, tooLong.getParams().get("max"));
+		bed.create(ConventionTestBed.form(repeat('A', 20)));
 		bed.create(ConventionTestBed.form("MIN"));
 		assertEquals("MIN", createRefused("CONVENTION_CODE_TAKEN", f -> f.code = " min ").getParams().get("code"));
 		assertEquals(2, bed.conventions.count());
 		assertEquals(Arrays.asList("CONVENTION_CREATED", "CONVENTION_CREATED"), bed.log.codes(), "no event for a refusal");
+	}
+
+	@Test
+	@DisplayName("3.13.1: a convention of before with a longer code is still edited and saved, its code sent or not")
+	void longCodeOfBefore() {
+		long id = bed.create(ConventionTestBed.form("MIN"));
+		String before = repeat('B', 30);
+		bed.tx(() -> {
+			bed.conventions.findById(id).get().setCode(before);
+			return null;
+		});
+		for (String sent : new String[] { before, null }) {
+			Map<String, Object> saved = update(id, f -> {
+				f.code = sent;
+				f.name = "Renommée " + sent;
+			});
+			assertEquals(before, saved.get("code"));
+			assertEquals("Renommée " + sent, saved.get("name"));
+		}
 	}
 
 	@Test

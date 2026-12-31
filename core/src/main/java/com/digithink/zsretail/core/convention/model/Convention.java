@@ -48,7 +48,13 @@ import lombok.ToString;
 @NoArgsConstructor
 public class Convention extends _BaseEntity {
 
+	/** The column's length; a new code has {@link #NEW_CODE_LENGTH} characters at most since 3.13.1. */
 	public static final int CODE_LENGTH = 30;
+	/**
+	 * 3.13.1: the longest code of a new convention, what Business Central keeps of it. One created before, or received from
+	 * the headoffice, keeps its longer code (a code never changes after the creation).
+	 */
+	public static final int NEW_CODE_LENGTH = 20;
 	public static final int NAME_LENGTH = 150;
 	public static final int PREFIX_LENGTH = 30;
 	/** Decision 6: a generated number is the prefix, "-" and 5 digits. */

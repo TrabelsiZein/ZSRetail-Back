@@ -173,8 +173,8 @@ public class ConventionService {
 		if (code == null) {
 			throw ConventionException.refused("CONVENTION_CODE_REQUIRED", "A convention needs a code.");
 		}
-		if (code.length() > Convention.CODE_LENGTH) {
-			throw tooLong("code", Convention.CODE_LENGTH);
+		if (code.length() > Convention.NEW_CODE_LENGTH) { // 3.13.1: 20, was 30
+			throw tooLong("code", Convention.NEW_CODE_LENGTH);
 		}
 		if (!ConventionNumbers.wellFormed(code)) {
 			throw ConventionException.refused("CONVENTION_CODE_INVALID", "The code '" + code + "' may only hold the letters"

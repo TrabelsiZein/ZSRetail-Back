@@ -665,6 +665,18 @@ class HoPromotionServiceTest {
 	}
 
 	@Test
+	@DisplayName("3.13.1: created with its stores at the headoffice, a code over 20 characters is refused, nothing saved")
+	void codeTooLong() {
+		PromotionWithTargetsDTO body = new PromotionWithTargetsDTO();
+		body.setPromotion(promotion(null, "ABCDEFGHIJ1234567890X"));
+		body.setAllStores(true);
+		int before = promotions.size();
+		assertEquals("PROMOTION_CODE_TOO_LONG", org.junit.jupiter.api.Assertions.assertThrows(
+				com.digithink.zsretail.core.convention.ConventionException.class, () -> service.createWithTargets(body)).getCode());
+		assertEquals(before, promotions.size());
+	}
+
+	@Test
 	@DisplayName("3.12.0, topic 3: a progressive promotion goes with its steps to a store of 3.12.0; an older store, or one never"
 			+ " heard, gets it as removed (it could not read the kind); it goes out by itself at the heartbeat of the store"
 			+ " upgraded, once; storesTooOld names the stores that do not receive it")

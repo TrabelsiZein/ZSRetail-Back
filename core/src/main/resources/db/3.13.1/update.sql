@@ -42,7 +42,8 @@ GO
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.13.1';
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.13.1', 'FIX', N'Licence : une licence à l''ancien format est de nouveau acceptée sur sa machine, jusqu''au 28 février 2027 au plus tard, même si sa date de fin est plus éloignée. La page Licence affiche cette date. Chaque machine doit recevoir sa nouvelle licence avant le 28 février 2027.'),
-('3.13.1', 'IMPROVE', N'Badges : le code d''un badge déjà imprimé est accepté tel quel, de 1 à 50 caractères, avec des accents et des espaces. Seules les lettres d''un autre alphabet (arabe par exemple) sont refusées. Un badge reste celui d''une seule personne.');
+('3.13.1', 'IMPROVE', N'Badges : le code d''un badge déjà imprimé est accepté tel quel, de 1 à 50 caractères, avec des accents et des espaces. Seules les lettres d''un autre alphabet (arabe par exemple) sont refusées. Un badge reste celui d''une seule personne.'),
+('3.13.1', 'IMPROVE', N'Promotions et conventions : leur code a maintenant 20 caractères au plus, ce que garde l''ERP. Une promotion ou une convention qui a déjà un code plus long continue de fonctionner et peut être modifiée. « Dupliquer » propose un code libre pour la copie.');
 GO
 -- <<< section release-notes
 

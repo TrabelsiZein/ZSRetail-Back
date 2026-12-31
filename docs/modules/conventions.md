@@ -123,7 +123,8 @@ the rules and the events). Every change goes through `core.convention.service.Co
 
 ### The rules
 
-- **Code**: trimmed, upper-cased, A-Z, 0-9 and `-` only (`ConventionNumbers`, the card numbers' characters), at most 30,
+- **Code**: trimmed, upper-cased, A-Z, 0-9 and `-` only (`ConventionNumbers`, the card numbers' characters), at most 20 since
+  3.13.1 (`Convention.NEW_CODE_LENGTH`, what Business Central keeps; 30 before: such a convention is edited as before, and received from the headoffice as it is),
   unique whatever its case; never changed after the creation (a PUT giving another code is refused; the same code in
   any case, or none, is fine).
 - **Name and organisation**: required (blank is empty), trimmed, at most 150.

@@ -565,6 +565,16 @@ class PromotionDownHandlerTest {
 	}
 
 	@Test
+	@DisplayName("3.13.1: a code over 20 characters from the headoffice is applied, new and changed: never refused for its length")
+	void longCode() throws Exception {
+		Promotion p = hoPromotion("Action Outwear & Footwear 50%", PromotionScope.ALL_ITEMS);
+		assertEquals(1, apply(p).getApplied());
+		p.setDiscountPercentage(40.0);
+		assertEquals(1, apply(p).getApplied());
+		assertEquals(40.0, stored("Action Outwear & Footwear 50%").getDiscountPercentage());
+	}
+
+	@Test
 	@DisplayName("Code used by a local promotion: not saved, reported as an error; the local promotion untouched")
 	void codeClash() throws Exception {
 		Promotion mine = local("SALE", null, true);

@@ -11,7 +11,10 @@
 ### Database — New Tables & Columns
 
 **`promotion`** (Flyway migrations 018–021):
-- `code` (UNIQUE), `name`, `description`
+- `code` (UNIQUE), `name`, `description`. 3.13.1: a new code, or one that changes, has **20 characters at most** (what Business Central keeps), in
+  the store and at the headoffice: else 400 `PROMOTION_CODE_TOO_LONG` (`max`, `length`; `PromotionCodeRule`, in `PromotionService.save`). The column
+  keeps its length: a longer code of before still works and is saved as long as it does not change; a promotion received from the headoffice is
+  never refused for it (`saveReceived`). The form's field takes 20 characters. Tests: `PromotionCodeRuleTest`.
 - `promotion_type` (SIMPLE_DISCOUNT / QUANTITY_PROMOTION / CART_DISCOUNT)
 - `scope` (ITEM / ITEM_GROUP / ITEM_FAMILY / ITEM_SUBFAMILY / SECTION / CATEGORY / DIVISION / ALL_ITEMS / CART)
 - `item_id`, `item_family_id`, `item_sub_family_id` (nullable FKs — scope determines which is used)
@@ -1711,14 +1714,15 @@ A "Dupliquer" button (copy icon) among each row's actions on the Promotions page
 promotion form as a **new** promotion filled from the original: the title "Ajouter une Promotion", the "Créer" button,
 the checks of a new one, no field locked (the "used in a sale" lock is the original's). Nothing is saved before
 "Créer"; Cancel leaves nothing; the original is never written (its row is only read). Front only: the list's row holds
-every field the form needs (no new call).
+every field the form needs (no new call but the one of the proposed code, 3.13.1).
 
 - **Copied**: every field of the form (the kind, the value, every target: item or "all variants", family, sub-family,
   category, section, the group's items and NAV item numbers, the benefit item; the quantities and amounts; the days and
   hours; the dates; the priority; the description; "requires a code"), and at a head office the original's stores
   (changeable before "Créer").
-- **Not copied**: the id; the code (unique, the promo code typed at the till: empty and required again, its generate
-  button as for a new promotion); what records use in sales (counted from the sales, never a field of the form). The
+- **Not copied**: the id; the code (unique): since 3.13.1 the form proposes the original's with "-2", or "-3"... when it is taken
+  (`copyCode`; the codes in use read once, `GET /promotion/paginated?search=`), the original cut so that the whole has 20 characters at
+  most; it can be changed, its generate button as for a new promotion (before 3.13.1: empty); what records use in sales (counted from the sales, never a field of the form). The
   name is the original's + " (copie)" / " (copy)" / " (نسخة)", the original cut so that the whole fits the column's 255.
   The copy starts **inactive**. "Remise supplémentaire" (3.11.0): its days are the original's; the form says it was not copied.
 - **"Réservée à"**: kept only when the field is shown and the original's convention is among the choices

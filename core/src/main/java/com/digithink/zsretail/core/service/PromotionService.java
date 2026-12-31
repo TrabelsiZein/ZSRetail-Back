@@ -148,6 +148,8 @@ public class PromotionService extends _BaseService<Promotion, Long> {
 	@Override
 	@Transactional
 	public Promotion save(Promotion promotion) throws Exception {
+		PromotionCodeRule.check(promotion, promotion.getId() == null ? null
+				: promotionRepository.findById(promotion.getId()).orElse(null)); // 3.13.1: 20 characters at most
 		checkNewOffers(promotion.getId(), promotion); // 3.12.0
 		loadGroupItems(promotion);
 		if (targetRule != null) { // 3.10.0: several families, sub-families, sections or catégories
