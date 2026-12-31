@@ -24,7 +24,8 @@ import lombok.extern.log4j.Log4j2;
 
 /**
  * 3.12.0, the rights of the API, step 3 (docs/modules/api-rights.md): one check in front of every address that is not a read, by
- * the list {@link ApiRights}. {@code apirights.mode}: LOG (the default) refuses nothing and writes in the log what it would
+ * the list {@link ApiRights}, and in front of the reads that have a line in it (3.14.0, the Excel files of the lists; any other
+ * read passes). {@code apirights.mode}: LOG (the default) refuses nothing and writes in the log what it would
  * refuse, one line per user and address per day, never what the request holds; REFUSE answers 403 {@code {"error", "code"}}.
  * <p>
  * No query: the role's number comes with the check of the sign-in ({@link JWTAuthorizationFilter}), its rights from memory
@@ -74,7 +75,10 @@ public class ApiRightsGuard implements HandlerInterceptor {
 
 	@Override
 	public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws IOException {
-		if (read(request.getMethod()) || !ours(handler) || request.getDispatcherType() != DispatcherType.REQUEST) {
+		if (!ours(handler) || request.getDispatcherType() != DispatcherType.REQUEST) {
+			return true;
+		}
+		if (read(request.getMethod()) && !list.all().containsKey(address(request))) {
 			return true;
 		}
 		try {
@@ -92,7 +96,7 @@ public class ApiRightsGuard implements HandlerInterceptor {
 
 	/** True when the request goes on: the right is held, or the mode refuses nothing. */
 	private boolean allowed(HttpServletRequest request) {
-		String address = request.getMethod() + " " + request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+		String address = address(request);
 		Rule rule = list.of(address);
 		if (rule.getState() == State.OPEN) {
 			return true;
@@ -133,6 +137,10 @@ public class ApiRightsGuard implements HandlerInterceptor {
 	private static boolean refuse(HttpServletResponse response) throws IOException {
 		JWTAuthorizationFilter.answer(response, HttpServletResponse.SC_FORBIDDEN, RIGHT_MISSING, RIGHT_MISSING_TEXT);
 		return false;
+	}
+
+	private static String address(HttpServletRequest request) {
+		return request.getMethod() + " " + request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
 	}
 
 	private static boolean read(String method) {

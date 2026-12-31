@@ -23,6 +23,7 @@ import com.digithink.zsretail.headoffice.controller.HeadOfficeHeartbeatAPI;
 import com.digithink.zsretail.headoffice.controller.HeadOfficeLoyaltyAPI;
 import com.digithink.zsretail.headoffice.controller.HeadOfficePingAPI;
 import com.digithink.zsretail.headoffice.controller.HeadOfficeSalesAPI;
+import com.digithink.zsretail.headoffice.controller.HoListExportAPI;
 import com.digithink.zsretail.headoffice.controller.HoLoyaltyReportAPI;
 import com.digithink.zsretail.headoffice.controller.HoPromotionTargetAPI;
 import com.digithink.zsretail.headoffice.controller.StoreAPI;
@@ -33,6 +34,7 @@ import com.digithink.zsretail.headoffice.service.HoLoyaltyReceiver;
 import com.digithink.zsretail.headoffice.service.HoLoyaltyReportService;
 import com.digithink.zsretail.headoffice.service.HoLoyaltyService;
 import com.digithink.zsretail.headoffice.service.HoPromotionService;
+import com.digithink.zsretail.headoffice.service.HoReturnsExport;
 import com.digithink.zsretail.headoffice.service.SalesCopyReceiver;
 import com.digithink.zsretail.headoffice.service.StoreService;
 
@@ -49,7 +51,7 @@ class OnHeadOfficeConditionTest {
 			HeadOfficePingAPI.class, HeadOfficeHeartbeatAPI.class, SalesCopyReceiver.class, HeadOfficeSalesAPI.class,
 			ConsolidatedSalesService.class, ConsolidatedSalesAPI.class, CopiesDownFeed.class, HeadOfficeDownAPI.class,
 			HoPromotionService.class, HoPromotionTargetAPI.class, HoLoyaltyService.class, HoLoyaltyReceiver.class,
-			HoLoyaltyReportService.class, HoLoyaltyReportAPI.class,
+			HoLoyaltyReportService.class, HoLoyaltyReportAPI.class, HoReturnsExport.class, HoListExportAPI.class,
 			HeadOfficeLoyaltyAPI.class };
 
 	/** True when the class gets a bean definition with this environment. */

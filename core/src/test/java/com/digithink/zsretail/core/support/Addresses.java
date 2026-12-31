@@ -34,32 +34,42 @@ public final class Addresses {
 	}
 
 	public static Set<String> declared() {
+		return declared(false);
+	}
+
+	/** 3.14.0: the reads instead, as "GET /admin/headoffice/returns/export". */
+	public static Set<String> declaredReads() {
+		return declared(true);
+	}
+
+	private static Set<String> declared(boolean reads) {
 		Mappings mappings = new Mappings();
-		Set<String> writes = new TreeSet<>();
+		Set<String> found = new TreeSet<>();
 		for (Class<?> controller : controllers()) {
 			MethodIntrospector.selectMethods(controller,
 					(MethodIntrospector.MetadataLookup<RequestMappingInfo>) method -> AnnotatedElementUtils
 							.hasAnnotation(method, RequestMapping.class) ? mappings.of(method, controller) : null)
-					.values().forEach(mapping -> add(mapping, writes));
+					.values().forEach(mapping -> add(mapping, reads, found));
 		}
-		return writes;
+		return found;
 	}
 
 	public static Set<String> mapped(ApplicationContext context) {
 		Collection<RequestMappingHandlerMapping> all = context.getBeansOfType(RequestMappingHandlerMapping.class).values();
 		Set<String> writes = new TreeSet<>();
-		all.forEach(mapping -> mapping.getHandlerMethods().keySet().forEach(info -> add(info, writes)));
+		all.forEach(mapping -> mapping.getHandlerMethods().keySet().forEach(info -> add(info, false, writes)));
 		return writes;
 	}
 
-	private static void add(RequestMappingInfo mapping, Set<String> writes) {
+	private static void add(RequestMappingInfo mapping, boolean reads, Set<String> found) {
 		Set<RequestMethod> methods = mapping.getMethodsCondition().getMethods();
 		if (methods.isEmpty()) {
 			methods = EnumSet.of(RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE);
 		}
 		for (RequestMethod method : methods) {
-			if (method != RequestMethod.GET && method != RequestMethod.HEAD && method != RequestMethod.OPTIONS) {
-				mapping.getPatternsCondition().getPatterns().forEach(path -> writes.add(method + " " + path));
+			boolean read = method == RequestMethod.GET || method == RequestMethod.HEAD || method == RequestMethod.OPTIONS;
+			if (read == reads) {
+				mapping.getPatternsCondition().getPatterns().forEach(path -> found.add(method + " " + path));
 			}
 		}
 	}

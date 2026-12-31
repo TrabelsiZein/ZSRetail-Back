@@ -10,6 +10,7 @@
 #   -                             this application does not have the address
 #
 # A new address that is not a read is added here, or ApiRightsListTest (store and headoffice) fails.
+# A read has a line only when it is guarded as the others: the Excel files of the lists (3.14.0), in their own block.
 
 # The sign-in and the till
 POST /login/badge | OPEN this is the sign-in, by badge | -
@@ -279,6 +280,9 @@ POST /admin/headoffice/erp-invoices/match-stores | - | read:admin-headoffice-erp
 POST /admin/headoffice/erp-invoices/run-now | - | read:admin-headoffice-erp-invoices
 PUT /admin/headoffice/erp/reference-location | - | read:admin-headoffice-erp-reference-location
 POST /admin/headoffice/voucher-holds/{id}/release | - | write:admin-headoffice-voucher-holds
+
+# The Excel files of the lists (3.14.0, docs/modules/list-exports.md): a read, guarded as it gives the whole list at once
+GET /admin/headoffice/returns/export | - | read:admin-headoffice-returns
 
 # The link of the stores: another door, with the key of the store (HeadOfficeApiSecurityConfig)
 POST /ho/communication/events | - | OPEN the key of the store is the check

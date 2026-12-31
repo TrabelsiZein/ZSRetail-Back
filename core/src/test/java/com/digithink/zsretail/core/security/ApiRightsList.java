@@ -32,6 +32,7 @@ public final class ApiRightsList {
 		java.util.Arrays.asList(notHere).forEach(missing::remove);
 		Set<String> gone = new TreeSet<>(list.all().keySet());
 		gone.removeAll(written);
+		gone.removeAll(Addresses.declaredReads()); // 3.14.0: a read may have a line (the Excel files of the lists)
 		Set<String> unknown = new TreeSet<>();
 		Set<String> known = known();
 		for (Rule rule : list.all().values()) {

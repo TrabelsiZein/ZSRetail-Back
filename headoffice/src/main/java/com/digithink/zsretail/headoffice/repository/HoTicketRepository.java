@@ -131,6 +131,10 @@ public interface HoTicketRepository extends _BaseRepository<HoTicket, Long> {
 	/** Task 2.5: the tickets of these stores with these numbers (the returned tickets of a returns page). */
 	List<HoTicket> findByStoreIdInAndSalesNumberIn(Collection<Long> storeIds, Collection<String> salesNumbers);
 
+	/** 3.14.0, the Excel file of the returns: [store id, number, date] of the tickets with these numbers, every store (ix_ho_ticket_sales_number). */
+	@Query("select t.store.id, t.salesNumber, t.salesDate from HoTicket t where t.salesNumber in :numbers")
+	List<Object[]> salesDatesOf(@Param("numbers") Collection<String> salesNumbers);
+
 	long countByStatus(String status);
 
 	/**
