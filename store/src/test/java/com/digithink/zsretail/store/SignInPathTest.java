@@ -97,12 +97,14 @@ class SignInPathTest {
 		String admin = path.signIn(SignInPath.ADMIN, SignInPath.password(SignInPath.ADMIN));
 		String cashierRow = "PUT /user-account/" + path.account(SignInPath.CASHIER).getId();
 		String responsibleRow = "PUT /user-account/" + path.account(SignInPath.RESPONSIBLE).getId();
-		for (String code : new String[] { "KTR7B3&m!wD5", "N8pE%XCkvLqz", "a47tYJ9H#K#U", "sLDD3f!B$y8R" }) {
+		for (String code : new String[] { "KTR7B3&m!wD5", "N8pE%XCkvLqz", "a47tYJ9H#K#U", "sLDD3f!B$y8R",
+				"7", "\u00E9\u00E0&\u00E9'(-\u00E8_\u00E7", "Amira B\u00E9ji 12" }) { // 3.13.1: short, accents, spaces inside
 			String given = "{\"badgeCode\":\"" + code + "\"}";
 			ok(path.call(cashierRow, admin, given));
 			assertEquals(code, path.account(SignInPath.CASHIER).getBadgeCode());
 			ok(path.call("POST /login/badge", null, given));
 			ok(path.call("POST /badge/scan", cashier, "{\"permission\":\"EMPTY_CART\",\"badgeCode\":\"" + code + "\"}"));
+			ok(path.call("POST /badge/scan", cashier, "{\"permission\":\"EMPTY_CART\",\"badgeCode\":\" \u00A0" + code + " \"}"));
 			MockHttpServletResponse taken = path.call(responsibleRow, admin, given);
 			assertEquals(400, taken.getStatus());
 			assertEquals("BADGE_CODE_TAKEN", path.value(taken, "code"));

@@ -771,6 +771,29 @@ class StoreUsersRoundTripTest {
 	}
 
 	@Test
+	@DisplayName("3.13.1: a short badge, with accents, with spaces: given at the head office, in the store as it is; Arabic letters and 51"
+			+ " characters refused")
+	void printedBadges() {
+		StoreSide one = open("S1");
+		String[] codes = { "~7", "\u00E9\u00E0&\u00E9'(-\u00E8_\u00E7", "Amira B\u00E9ji 12" };
+		String[] logins = { "amel", "bilel", "chiraz" };
+		for (int i = 0; i < codes.length; i++) {
+			create(badge(form(logins[i], logins[i], "POS_USER"), "\u00A0" + codes[i] + " "), "Premier-" + i, true);
+		}
+		HoStoreUsers.Form refused = badge(form("dora", "Dora", "POS_USER"), "\u0634\u0627\u0631\u0629");
+		refused.password = "Premier-9";
+		assertEquals("400 BADGE_CODE_FORMAT", refusal(api().create(refused)));
+		refused.badgeCode = new String(new char[51]).replace('\0', 'A');
+		assertEquals("400 BADGE_CODE_FORMAT", refusal(api().create(refused)));
+		validate();
+		one.beat();
+		for (int i = 0; i < codes.length; i++) {
+			assertEquals(codes[i], one.user(logins[i]).getBadgeCode());
+		}
+		assertEquals("", conflicts(one));
+	}
+
+	@Test
 	@DisplayName("Roles: the rights of the head office replace the store's in every store; ADMIN is never sent; a new role arrives; one"
 			+ " deleted at the head office stays, the store's own; a right the store does not know is left out and shown")
 	void roles() {

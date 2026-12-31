@@ -13,6 +13,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.repository.UserAccountRepository;
 import com.digithink.zsretail.core.security.FactoryPasswords;
+import com.digithink.zsretail.core.service.BadgeService;
 
 /**
  * Who a person at a POS machine is, by password or by badge: the checks of POST /pos-access (3.6.0, "Gestion"), shared
@@ -90,7 +91,7 @@ public final class PosIdentification {
 
 	/** Whose badge it is: known, not revoked, not past its date (the rules of a badge scan at the till, BadgeService). */
 	public Result byBadge(String badgeCode) {
-		UserAccount owner = users.findByBadgeCode(badgeCode).orElse(null);
+		UserAccount owner = users.findByBadgeCode(BadgeService.trimmed(badgeCode)).orElse(null);
 		if (owner == null) {
 			return new Result(null, forbidden(PosAccessRefusal.BADGE_UNKNOWN, "This badge is not known."));
 		}

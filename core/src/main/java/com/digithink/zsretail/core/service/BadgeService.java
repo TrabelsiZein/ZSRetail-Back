@@ -17,6 +17,7 @@ import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.core.repository.BadgeScanLogRepository;
 import com.digithink.zsretail.core.repository.CashierSessionRepository;
 import com.digithink.zsretail.core.repository.UserAccountRepository;
+import com.digithink.zsretail.core.storeuser.StoreUserRules;
 
 import lombok.extern.log4j.Log4j2;
 
@@ -37,11 +38,12 @@ public class BadgeService {
 	public static final String BADGE_OWNER_INACTIVE = "BADGE_OWNER_INACTIVE";
 
 	/** The length of a badge code given to a user (50: badge_scan_log.scanned_badge_code, till_grant.badge_code). */
-	public static final int BADGE_CODE_MIN = 6;
+	public static final int BADGE_CODE_MIN = 1;
 	public static final int BADGE_CODE_MAX = 50;
 
-	/** Every visible ASCII character, "!" (0x21) to "~" (0x7E): a printed badge may hold any of them; no space, no accent. */
-	private static final String BADGE_CODE = "[!-~]{" + BADGE_CODE_MIN + "," + BADGE_CODE_MAX + "}";
+	/** The refusal of {@link #validateBadgeCode}, in English (the front has its own text for the code BADGE_CODE_FORMAT). */
+	public static final String BADGE_CODE_RULE = "Invalid badge code format: " + BADGE_CODE_MIN + " to " + BADGE_CODE_MAX
+			+ " characters, Latin letters only (accents and spaces are accepted).";
 
 	/** Step S (3.1.0): the random part of a generated badge code (was java.util.Random, predictable). */
 	private static final SecureRandom RANDOM = new SecureRandom();
@@ -60,15 +62,38 @@ public class BadgeService {
 	private com.digithink.zsretail.core.eventlog.service.AccessEvents accessEvents;
 
 	/**
+	 * 3.13.1: the code without the spaces around it, "" for none. The same characters as the front's trim(), the no-break space among
+	 * them (String.trim() leaves it): a code is saved as every scan sends it.
+	 */
+	public static String trimmed(String badgeCode) {
+		if (badgeCode == null) {
+			return "";
+		}
+		int from = 0;
+		int to = badgeCode.length();
+		while (from < to && space(badgeCode.charAt(from))) {
+			from++;
+		}
+		while (to > from && space(badgeCode.charAt(to - 1))) {
+			to--;
+		}
+		return badgeCode.substring(from, to);
+	}
+
+	private static boolean space(char c) {
+		return c <= ' ' || Character.isSpaceChar(c) || c == '\uFEFF';
+	}
+
+	/**
 	 * Find user by badge code
 	 * Validates expiration and revocation
 	 */
 	public Optional<UserAccount> findUserByBadgeCode(String badgeCode) {
-		if (badgeCode == null || badgeCode.trim().isEmpty()) {
+		if (trimmed(badgeCode).isEmpty()) {
 			return Optional.empty();
 		}
 
-		Optional<UserAccount> userOpt = userAccountRepository.findByBadgeCode(badgeCode.trim());
+		Optional<UserAccount> userOpt = userAccountRepository.findByBadgeCode(trimmed(badgeCode));
 		if (!userOpt.isPresent()) {
 			return Optional.empty();
 		}
@@ -138,8 +163,9 @@ public class BadgeService {
 	 * scan then writes no row, as for an action checked on its request; a refused one is logged as ever.
 	 */
 	@Transactional
-	public BadgeScanResult scanBadge(String badgeCode, BadgePermission permission, UserAccount scannedBy, Long sessionId,
+	public BadgeScanResult scanBadge(String scanned, BadgePermission permission, UserAccount scannedBy, Long sessionId,
 			boolean passLoggedByRequest) {
+		String badgeCode = trimmed(scanned);
 		BadgeScanResult result = new BadgeScanResult();
 		result.setBadgeCode(badgeCode);
 		result.setPermission(permission);
@@ -270,11 +296,12 @@ public class BadgeService {
 	}
 
 	/**
-	 * The format of a code given to a user, the spaces around it apart. Asked when a code is given only, never at a scan: a
-	 * code stored before opens what it opened.
+	 * 3.13.1: what a code given to a user may be, the spaces around it apart: not empty, 50 characters at most, only characters its
+	 * column keeps (another alphabet would come back as "????"). Asked when a code is given only, never at a scan.
 	 */
 	public boolean validateBadgeCode(String badgeCode) {
-		return badgeCode != null && badgeCode.trim().matches(BADGE_CODE);
+		String code = trimmed(badgeCode);
+		return !code.isEmpty() && code.length() <= BADGE_CODE_MAX && StoreUserRules.latin(code);
 	}
 
 	/**

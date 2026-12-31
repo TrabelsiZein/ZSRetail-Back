@@ -137,7 +137,7 @@ class UserAccountCreateBadgeTest {
 	@Test
 	@DisplayName("A badge code of a wrong format, or a date unreadable: refused, said, nothing saved")
 	void badFormat() throws Exception {
-		MockHttpServletResponse answer = create("AB 1", null);
+		MockHttpServletResponse answer = create(ARABIC, null);
 		assertEquals(400, answer.getStatus());
 		assertTrue(answer.getContentAsString().contains("Invalid badge code format"), answer.getContentAsString());
 		answer = create("CAISSIER-TEST-001", "31/12/2026");
@@ -145,6 +145,9 @@ class UserAccountCreateBadgeTest {
 		assertTrue(answer.getContentAsString().contains("Invalid badge expiration date"), answer.getContentAsString());
 		verify(accounts, never()).save(any());
 	}
+
+	/** Letters the column cannot keep. */
+	private static final String ARABIC = "\u0634\u0627\u0631\u0629 12";
 
 	/** Codes of real printed badges. */
 	private static final String[] PRINTED = { "KTR7B3&m!wD5", "N8pE%XCkvLqz", "a47tYJ9H#K#U", "sLDD3f!B$y8R" };
@@ -178,30 +181,43 @@ class UserAccountCreateBadgeTest {
 	}
 
 	@Test
-	@DisplayName("The rule: every visible ASCII character, 6 to 50; no space inside, no accent, nothing else")
+	@DisplayName("3.13.1, the rule: 1 to 50 characters, every one the column keeps (accents, spaces inside), no other alphabet")
 	void rule() {
 		BadgeService badges = new BadgeService();
-		for (char c = 0; c < 0x180; c++) {
-			assertEquals(c >= 0x21 && c <= 0x7E, badges.validateBadgeCode("ABC" + c + "DEF"), "character " + (int) c);
+		for (char c = 0; c < 0x180; c++) { // windows-1252, the code page of the columns
+			boolean kept = c < 0x80 || c >= 0xA0 && c <= 0xFF || "\u0152\u0153\u0160\u0161\u0178\u017D\u017E".indexOf(c) >= 0;
+			assertEquals(kept, badges.validateBadgeCode("ABC" + c + "DEF"), "character " + (int) c);
 		}
-		String fifty = new String(new char[50]).replace('\0', '#');
-		assertTrue(badges.validateBadgeCode("A!2$5&"), "6");
+		String fifty = new String(new char[50]).replace('\0', '\u00E9');
 		assertTrue(badges.validateBadgeCode(fifty), "50");
-		for (String refused : new String[] { null, "", "      ", "A!2$5", fifty + "#", "KTR7 B3&m", "KTR7B3\n&m!wD5" }) {
+		assertTrue(badges.validateBadgeCode("  " + fifty + " "), "50, the spaces around it apart");
+		for (String refused : new String[] { null, "", "      ", "\u00A0", fifty + "#", ARABIC, "\u4E2D" }) {
 			assertEquals(false, badges.validateBadgeCode(refused), String.valueOf(refused));
 		}
-		for (String before : new String[] { "CAISSIER-01", "AMIRA-4821", "123456", "abc-DEF-99" }) {
-			assertTrue(badges.validateBadgeCode(before), before);
+		for (String accepted : new String[] { "7", "A!2$5", "KTR7 B3&m", "\u00E9\u00E0\u00E9'(", "\u20AC1", "CAISSIER-01", "123456" }) {
+			assertTrue(badges.validateBadgeCode(accepted), accepted);
 		}
 	}
 
 	@Test
-	@DisplayName("A space, 5 or 51 characters: refused with the rule, at the creation and by an update, nothing saved")
+	@DisplayName("3.13.1: the spaces around a code go, as the front removes them, the no-break space too; those inside stay")
+	void spacesAround() throws Exception {
+		assertEquals("A  B", BadgeService.trimmed(" \u00A0\tA  B\r\n\uFEFF"));
+		assertEquals("", BadgeService.trimmed(null));
+		assertEquals("", BadgeService.trimmed(" \u00A0 "));
+		assertEquals(200, update(user(9, "OLD-1234"), "\u00A0Amira B\u00E9ji ").getStatus());
+		assertEquals("Amira B\u00E9ji", saved.get().getBadgeCode());
+		assertEquals(201, create("\u00A0\u00E9 7 ", null).getStatus());
+		assertEquals("\u00E9 7", saved.get().getBadgeCode());
+	}
+
+	@Test
+	@DisplayName("Arabic letters or 51 characters: refused with the rule, at the creation and by an update, nothing saved")
 	void refusedWithTheRule() throws Exception {
-		for (String wrong : new String[] { "KTR7 B3&m!wD5", "A!2$5", new String(new char[51]).replace('\0', 'A') }) {
+		for (String wrong : new String[] { ARABIC, new String(new char[51]).replace('\0', 'A') }) {
 			for (MockHttpServletResponse answer : new MockHttpServletResponse[] { create(wrong, null), update(user(9, "OLD-1234"), wrong) }) {
 				assertEquals(400, answer.getStatus(), wrong);
-				assertTrue(answer.getContentAsString().contains("\"code\":\"BADGE_CODE_FORMAT\",\"params\":{\"min\":6,\"max\":50}"),
+				assertTrue(answer.getContentAsString().contains("\"code\":\"BADGE_CODE_FORMAT\",\"params\":{\"min\":1,\"max\":50}"),
 						answer.getContentAsString());
 			}
 		}
@@ -209,7 +225,7 @@ class UserAccountCreateBadgeTest {
 	}
 
 	@Test
-	@DisplayName("An update: another user's code refused, their name said; their own code, and one stored before outside the rule, kept")
+	@DisplayName("An update: another user's code refused, their name said; their own code, and one stored before, kept")
 	void updateKeepsItsOwn() throws Exception {
 		UserAccount holder = user(4, "N8pE%XCkvLqz");
 		when(accounts.findByBadgeCode("N8pE%XCkvLqz")).thenReturn(Optional.of(holder));
@@ -220,7 +236,7 @@ class UserAccountCreateBadgeTest {
 		verify(accounts, never()).save(any());
 
 		assertEquals(200, update(holder, "N8pE%XCkvLqz").getStatus());
-		assertEquals(200, update(user(9, "-1234"), "-1234").getStatus(), "five characters, stored before");
-		assertEquals("-1234", saved.get().getBadgeCode());
+		assertEquals(200, update(user(9, "????"), "????").getStatus(), "stored before");
+		assertEquals("????", saved.get().getBadgeCode());
 	}
 }

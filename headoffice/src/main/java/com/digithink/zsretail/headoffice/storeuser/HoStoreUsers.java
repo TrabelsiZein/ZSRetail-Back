@@ -449,26 +449,36 @@ public class HoStoreUsers {
 		if (asked == null) {
 			return;
 		}
-		String badge = asked.trim().isEmpty() ? null : asked.trim();
+		String badge = BadgeService.trimmed(asked).isEmpty() ? null : BadgeService.trimmed(asked);
 		if (badge == null ? user.getBadgeCode() == null : badge.equals(user.getBadgeCode())) {
 			return;
 		}
 		if (badge != null) {
 			if (!badges.validateBadgeCode(badge)) {
-				throw StoreUserRefusal.badRequest(StoreUserRefusal.BADGE_FORMAT, "Invalid badge code format: "
-						+ BadgeService.BADGE_CODE_MIN + " to " + BadgeService.BADGE_CODE_MAX + " characters, letters without accents,"
-						+ " digits and signs, no space.", "min", BadgeService.BADGE_CODE_MIN, "max", BadgeService.BADGE_CODE_MAX);
+				throw StoreUserRefusal.badRequest(StoreUserRefusal.BADGE_FORMAT, BadgeService.BADGE_CODE_RULE, "min",
+						BadgeService.BADGE_CODE_MIN, "max", BadgeService.BADGE_CODE_MAX);
 			}
-			for (HoUser other : users.findAll()) { // as a store's database compares two badges: whatever the capitals
-				if (other.getBadgeCode() != null && other.getBadgeCode().equalsIgnoreCase(badge)
-						&& !other.getId().equals(user.getId())) {
-					throw StoreUserRefusal.badRequest(StoreUserRefusal.BADGE_TAKEN, "This badge is already the one of the user '"
-							+ other.getLogin() + "'.", "username", other.getLogin());
-				}
+			HoUser holder = holderOf(badge, user);
+			if (holder != null) {
+				throw StoreUserRefusal.badRequest(StoreUserRefusal.BADGE_TAKEN, "This badge is already the one of the user '"
+						+ holder.getLogin() + "'.", "username", holder.getLogin());
 			}
 		}
 		user.setBadgeCode(badge);
 		user.setBadgeNumber(user.getBadgeNumber() + 1);
+	}
+
+	/**
+	 * Who else has this badge, as a store's database compares two badges (its unique index would refuse the list): whatever the capitals,
+	 * and, 3.13.1, asked of this database too, for which "²" is "2" and "œ" is "oe". Null: nobody.
+	 */
+	private HoUser holderOf(String badge, HoUser user) {
+		for (HoUser other : users.findAll()) {
+			if (badge.equalsIgnoreCase(other.getBadgeCode()) && !other.getId().equals(user.getId())) {
+				return other;
+			}
+		}
+		return users.findFirstByBadgeCode(badge).filter(other -> !other.getId().equals(user.getId())).orElse(null);
 	}
 
 	/**

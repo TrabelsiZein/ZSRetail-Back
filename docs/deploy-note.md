@@ -387,15 +387,15 @@ the tickets received meanwhile show the promotion's code only. A store of 3.12.0
 "Regrouper les variantes dans l'écran de caisse" from the headoffice only once the stores are updated: a store of 3.12.0 does not know this setting
 and refuses it.
 
-## Upgrade from 3.13.0 to 3.13.1 (the licences of before)
+## Upgrade from 3.13.0 to 3.13.1 (the licences of before, the printed badges)
 
 Why and what: `CHANGELOG.md`, 3.13.1; `modules/licensing.md`, "The old format". In any order between the headoffice and its stores.
 1. Stop the application, back up the database.
 2. **The script before the WAR**: `db/3.13.1/update.sql`, the same command as above. It ends with "3.13.1: APP_VERSION is 3.13.1.".
-3. The 3.13.1 WAR of the installation's type. **The front is the one of 3.13.0**, unchanged. Start.
+3. The 3.13.1 WAR of the installation's type and the 3.13.1 front (two texts about the badges; the front of 3.13.0 works too). Start.
 4. The Licence page: "Valide" with an end on 2027-02-28 at the latest for a licence of before; a licence of version 2 as it was.
 
-**An installation at 3.11.0 or 3.12.0 goes straight to 3.13.1**: the scripts of the table below in order, then only the 3.13.1 WAR and the 3.13.0 front. The steps of
+**An installation at 3.11.0 or 3.12.0 goes straight to 3.13.1**: the scripts of the table below in order, then only the 3.13.1 WAR and the 3.13.1 front. The steps of
 "Upgrade from 3.12.0 to 3.13.0" above apply, but step 5: a licence of before still valid stays.
 
 ### From an older version: the scripts to run
@@ -416,7 +416,7 @@ Read `SELECT version FROM APP_VERSION` first, never the version one remembers. T
 | 3.13.0 | 3.13.1 |
 | 3.13.0, before 2026-12-29 or before the users of the stores from the headoffice | 3.13.0 again, then 3.13.1, **before the WAR** (the French release notes completed; the tables of the company information of the stores at a headoffice; the tables and the columns of the users of the stores) |
 
-- One backup before the first script, the application stopped until the last one. Only the 3.13.1 WAR and the 3.13.0 front are installed, not those
+- One backup before the first script, the application stopped until the last one. Only the 3.13.1 WAR and the 3.13.1 front are installed, not those
   of the versions in between.
 - A script refuses a database that is not at the version before its own: it stops and changes nothing. Do not go on with the next one.
 - **A database that received a script before its version was closed runs that script again first**, while `APP_VERSION` is still that

@@ -157,15 +157,22 @@ gives them back to a role restricted since). A store restricts them on the Roles
   Users page keeps the code, Generate, the expiry and Revoke / Reactivate. No list per user (step C).
 - **3.13.0, users from the headoffice** (`store-users.md`): the headoffice gives the badge of its users, the store cannot change it (409
   `STORE_USER_HEAD_OFFICE_DECIDES`). A badge somebody else has in the store is refused for that user alone, who keeps the one they had.
-- **What a code may hold** (3.13.0, after its tag): every visible ASCII character, `!` (0x21) to `~` (0x7E), 6 to 50 of them; no space, no
-  accent (`BadgeService.validateBadgeCode`; before: letters, digits, hyphens). The spaces around it are removed. Asked when a code is
-  given (`POST` / `PUT /user-account`), never at a scan, and not for the code a user already has: a code stored before stays
-  valid and its user can be edited. Refused 400: `BADGE_CODE_FORMAT` (`min`, `max`) or `BADGE_CODE_TAKEN` (`username`, who has it).
+- **What a code may hold** (3.13.1, for the badges ParaFendri had already printed): 1 to 50 characters (the columns of the scans), accents and
+  spaces inside included, of Latin letters only (windows-1252, `StoreUserRules.latin`): the columns would keep Arabic letters as `????`
+  (`BadgeService.validateBadgeCode`; 3.13.0: 6 to 50 visible ASCII characters). The spaces around it are removed when it is given and at
+  every scan (`BadgeService.trimmed`, the same characters as the front's `trim()`). The rule is asked when a code is
+  given (`POST` / `PUT /user-account`, the users of the stores at the headoffice), never at a scan nor when a store receives its list, and not
+  for the code a user already has. Refused 400: `BADGE_CODE_FORMAT` (`min`, `max`) or `BADGE_CODE_TAKEN` (`username`, who has it).
+- **A code of 1 or 2 characters** is read on the badge side only: scanned on the "Mot de passe" side it is taken for typing
+  (`scan-keys.js`, `SCAN_MIN_KEYS_BEFORE_ENTER`). Left as it is (Zein, 2026-12-31).
 - **Upper and lower case**: SQL Server compares the codes under the database's collation, and those of ZS Retail (French_CI_AS,
   SQL_Latin1_General_CP1_CI_AS) ignore the case. So `N8pE%XCkvLqz` and `n8pe%xckvlqz` are one code: two badges that differ by
   the case only cannot be given to two users (`BADGE_CODE_TAKEN`), and a scan whose case is changed (Caps Lock) still finds its user.
+  They also take `²` for `2` and `œ` for `oe` (not `é` for `e`). The headoffice asks its own database too (3.13.1, `HoStoreUsers.holderOf`):
+  two such badges in one list would break the unique index of every store.
 - **The scanner is a keyboard**: it must be set to the keyboard layout of Windows. Set to another one it types other characters (`é` for `2`
-  on a French keyboard): the code is refused when it is given, or not known when it is scanned. `^`, `~` and the grave accent are dead keys
+  on a French keyboard). Since 3.13.1 such a code is accepted when it is given, and then known only where the scanner and Windows are set the
+  same way: before giving the badges, scan one in Notepad and compare it with what is printed. `^`, `~` and the grave accent are dead keys
   on a French keyboard: not to be printed on a badge.
 - The code is a secret: it grants a till right. Since 3.1.2 it is not written in an entity's JSON nor in a `toString`
   (`UserAccount.badgeCode`), and the Users pages read it from `/user-account`, behind `read:admin-users`
@@ -292,7 +299,7 @@ Nothing changes for anyone on the day of the upgrade until an administrator edit
   body's grant), `BadgeScanLogOrderTest` (the history newest first),
   `AppConfigAPITest.tillActions` (the registry's order); helper `store.support.InMemoryTillRights` (the real guard over in-memory
   tables; `allowAll()` for the tests of something else).
-- The codes: `UserAccountCreateBadgeTest` (the rule, character by character, the two refusals), `SignInPathTest` (real codes given
+- The codes: `UserAccountCreateBadgeTest` (the rule, character by character, the two refusals), `HoStoreUserBadgeTest` (the headoffice), `SignInPathTest` (real codes given
   on the Users page, then found by the login page, "Gestion" and the till, over the real queries), `BadgeScanHistoryRightTest`.
 - Frontend: `tools/till-auth-check.mjs`; `tools/badge-code-check.mjs` (the badge field of the Users page, the codes as sent by every scan);
   `tools/badge-on-password-check.mjs` (the same codes scanned on the password side).

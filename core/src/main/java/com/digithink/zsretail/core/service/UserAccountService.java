@@ -105,8 +105,8 @@ public class UserAccountService extends _BaseService<UserAccount, Long> {
 		user.setPassword(request.getPassword());
 		user.setActive(true);
 		// 3.4.0: the badge of the add popup (checked by the API: format, unique code, date)
-		if (request.getBadgeCode() != null && !request.getBadgeCode().trim().isEmpty()) {
-			user.setBadgeCode(request.getBadgeCode().trim());
+		if (!BadgeService.trimmed(request.getBadgeCode()).isEmpty()) {
+			user.setBadgeCode(BadgeService.trimmed(request.getBadgeCode()));
 		}
 		if (request.getBadgeExpirationDate() != null && !request.getBadgeExpirationDate().trim().isEmpty()) {
 			user.setBadgeExpirationDate(LocalDateTime.parse(request.getBadgeExpirationDate().trim()));

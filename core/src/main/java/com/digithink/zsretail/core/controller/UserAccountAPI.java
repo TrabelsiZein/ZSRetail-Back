@@ -237,7 +237,7 @@ public class UserAccountAPI {
 	 * popup check it alike.
 	 */
 	private ResponseEntity<?> badgeRefusal(String badgeCode, UserAccount user) {
-		String code = badgeCode == null ? "" : badgeCode.trim();
+		String code = BadgeService.trimmed(badgeCode);
 		if (code.isEmpty() || (user != null && code.equals(user.getBadgeCode()))) {
 			return null;
 		}
@@ -245,8 +245,7 @@ public class UserAccountAPI {
 			Map<String, Object> rule = new LinkedHashMap<>();
 			rule.put("min", BadgeService.BADGE_CODE_MIN);
 			rule.put("max", BadgeService.BADGE_CODE_MAX);
-			return refusedBadge(BADGE_CODE_FORMAT, "Invalid badge code format: " + BadgeService.BADGE_CODE_MIN + " to "
-					+ BadgeService.BADGE_CODE_MAX + " characters, letters without accents, digits and signs, no space.", rule);
+			return refusedBadge(BADGE_CODE_FORMAT, BadgeService.BADGE_CODE_RULE, rule);
 		}
 		UserAccount holder = accountRepository.findByBadgeCode(code).orElse(null);
 		if (holder != null && (user == null || !holder.getId().equals(user.getId()))) {
@@ -411,14 +410,14 @@ public class UserAccountAPI {
 
 			// Badge fields
 			if (request.containsKey("badgeCode")) {
-				String badgeCode = (String) request.get("badgeCode");
+				String badgeCode = BadgeService.trimmed((String) request.get("badgeCode"));
 				String badgeBefore = user.getBadgeCode();
-				if (badgeCode != null && !badgeCode.trim().isEmpty()) {
+				if (!badgeCode.isEmpty()) {
 					ResponseEntity<?> badgeRefused = badgeRefusal(badgeCode, user);
 					if (badgeRefused != null) {
 						return badgeRefused;
 					}
-					user.setBadgeCode(badgeCode.trim());
+					user.setBadgeCode(badgeCode);
 				} else {
 					user.setBadgeCode(null);
 				}

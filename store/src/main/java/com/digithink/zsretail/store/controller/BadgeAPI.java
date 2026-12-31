@@ -117,7 +117,7 @@ public class BadgeAPI {
 			// an open session
 			if (result.isSuccess()) {
 				response.put("grant", tillGrantService.issue(permission, scannedBy, result.getScannedUser(),
-						badgeCode.trim(), sessionId, forRequest));
+						BadgeService.trimmed(badgeCode), sessionId, forRequest));
 			}
 
 			if (result.isSuccess()) {

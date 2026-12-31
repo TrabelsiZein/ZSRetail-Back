@@ -6,16 +6,25 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.13.1 — in progress (branch `release/3.13.1`, opened from tag `v3.13.0` on 2026-12-31)
 
-A hotfix of the licence for ZEN. The front is the one of 3.13.0, unchanged. A licence of version 2 (ParaFendri) works exactly as in 3.13.0.
+A hotfix of the licence for ZEN, and the badges ParaFendri had already printed. The front 3.13.1 changes two texts only (what a badge code may be): the
+front of 3.13.0 works too. A licence of version 2 (ParaFendri) works exactly as in 3.13.0.
 
 ### Before deployment (a database at 3.13.0)
 An older database: the table of scripts of `docs/deploy-note.md` (from 3.11.0: 3.12.0, 3.13.0, 3.13.1), and "Before deployment" of each version passed.
 1. **A backup, then the script before the WAR** on each installation: `db/3.13.1/update.sql` (sqlcmd `-I -f 65001 -b`; in SSMS open it as UTF-8). It stops, changing
    nothing, while `APP_VERSION` is not 3.13.0 or 3.13.1. It may run again. It changes no table: the release note and the version only.
-2. The 3.13.1 WAR of the installation's type, with the front of 3.13.0. No configuration key.
+2. The 3.13.1 WAR of the installation's type, with the front of 3.13.1. No configuration key.
 3. **A machine that has its licence of before needs no new one until 2027-02-28**, unless that licence ends sooner: **read its end first**. Licences ending on
    2027-01-01 were made: such a machine stops on 2027-01-02 and needs another file (`LicenseGenerator --old`, or version 2).
 4. **Every machine needs its licence of version 2 before 2027-02-28**: the day after, the old ones are refused and the application stops.
+
+### Enhancements
+- **A badge code is taken as it is printed**: 1 to 50 characters, accents and spaces inside included. Refused: an empty code, more than 50 characters,
+  the letters the column cannot keep (Arabic would be saved as `????`), another user's badge. Before: 6 to 50 characters, no accent, no space. The users of a
+  store and the users of the stores at the headoffice alike (`BadgeService.validateBadgeCode`). The code `BADGE_CODE_FORMAT` stays, `min` is 1.
+- **The spaces around a code** are removed when it is given and at every scan, the no-break space too (`BadgeService.trimmed`).
+- **Headoffice: two badges the database of a store takes for one** (`AB²` and `AB2`, `œ` and `oe`) are refused (`BADGE_CODE_TAKEN`), as those that differ by the
+  case only: the store would have refused its whole list of users.
 
 ### Fixes
 - **A licence of the old format (without `version`) is taken until 2027-02-28 included**, in place and at the upload: `LicenseFile.OLD_FORMAT_END`, one constant,
@@ -26,7 +35,7 @@ An older database: the table of scripts of `docs/deploy-note.md` (from 3.11.0: 3
 - **LicenseGenerator**: a fourth argument `--old` makes the old format, its end cut to 2027-02-28. Without it nothing changes.
 
 ### DB script
-- `db/3.13.1/update.sql`: the version check, the release note, the version.
+- `db/3.13.1/update.sql`: the version check, the release notes, the version. A database already at 3.13.1 runs it again only to show the note of the badges.
 
 ## 3.13.0 — closed 2026-12-27, completed 2026-12-29 (branch `release/3.13.0`, tag `v3.13.0`, opened from tag `v3.12.0` on 2026-12-26)
 
